@@ -630,6 +630,80 @@ async function pauseScreen(
   await expect.poll(shown).toBe('1')
 }
 
+const CUT_HINT = 'Toque para jogar'
+const CUT_PROMPT = /^Acertar o corte · Toque ou Espaço/
+
+/** Acertar o corte (#2721) waits for a tap (#3181): its hint comes after five
+ * seconds, the tap that starts it is not scored, and Space marks a cut. */
+async function cutGame(page: Page, info: TestInfo) {
+  const hint = page.getByRole('button', { name: CUT_HINT })
+  const game = page.getByText(CUT_PROMPT)
+  await expect(page.getByRole('progressbar')).toBeVisible()
+  await snap(page, info, 'loading', page.locator('[data-cut-area]'))
+  await page.clock.runFor(3000)
+  await expect(hint).toHaveCount(0)
+  await expect(game).toHaveCount(0)
+  await page.clock.runFor(2500)
+  await expect(hint).toBeVisible()
+  await snap(page, info, 'loading-hint', page.locator('[data-cut-area]'))
+  await page.getByText('O Farol de Areia').last().click()
+  await expect(game).toBeVisible()
+  await expect(hint).toHaveCount(0)
+  await expect(page.getByText(/Sequência/)).toHaveCount(0)
+  await snap(page, info, 'loading-game', page.locator('[data-cut-area]'))
+  await page.keyboard.press('Space')
+  await expect(
+    page.getByText(/^(Acertou|Errou)! · Sequência \d+ · Recorde \d+$/),
+  ).toBeVisible()
+}
+
+/** Opens the film with its source held, so the loading screen stays. */
+async function heldLoading(page: Page) {
+  await page.clock.install()
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9000101')
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
+  await reactHydrated(start)
+  const answer = await holdResolver(page)
+  await start.click()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Procurando fonte' }),
+  ).toBeVisible()
+  return answer
+}
+
+test('Space starts the game of the loading screen, and it goes on when the source arrives', async ({
+  page,
+}) => {
+  const answer = await heldLoading(page)
+  const media = Promise.withResolvers<void>()
+  await page.route('**/fixture.webm*', async (route) => {
+    await media.promise
+    await route.continue()
+  })
+  await page.keyboard.press('Space')
+  await expect(page.getByText(CUT_PROMPT)).toBeVisible()
+  answer()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Conectando' }),
+  ).toBeVisible()
+  await expect(page.getByText(CUT_PROMPT)).toBeVisible()
+  media.resolve()
+  await expect(page.getByText(CUT_PROMPT)).toHaveCount(0)
+})
+
+test('reduced motion has no game and no hint', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const answer = await heldLoading(page)
+  await page.clock.runFor(6000)
+  await expect(page.getByRole('button', { name: CUT_HINT })).toHaveCount(0)
+  await page.keyboard.press('Space')
+  await expect(page.getByText(CUT_PROMPT)).toHaveCount(0)
+  answer()
+})
+
 test('the player says the real step while loading, fades its controls after 5 s and walks them by keyboard', async ({
   page,
 }, info) => {
@@ -644,14 +718,7 @@ test('the player says the real step while loading, fades its controls after 5 s 
   await start.click()
   const step = page.getByRole('status').filter({ hasText: 'Procurando fonte' })
   await expect(step).toBeVisible()
-  // Acertar o corte (#2721) plays under the step, which stays the status.
-  const game = page.getByText(/^Acertar o corte · Toque ou Espaço/)
-  await expect(game).toBeVisible()
-  await snap(page, info, 'loading', page.locator('[data-cut-area]'))
-  await game.click()
-  await expect(
-    page.getByText(/^(Acertou|Errou)! · Sequência \d+ · Recorde \d+$/),
-  ).toBeVisible()
+  await cutGame(page, info)
   await expect(step).toBeVisible()
   answer()
   const video = page.getByLabel('Reprodução do filme')
@@ -4612,12 +4679,18 @@ for (const cancel of [false, true]) {
           await snap(page, info, 'cancel-landscape', frame)
         }
         await expect(frame.getByRole('status')).toHaveCount(1)
+        // A key on Cancelar is Cancelar's: the game does not start.
+        const cancelButton = page.getByRole('button', {
+          name: 'Cancelar',
+          exact: true,
+        })
+        await cancelButton.dispatchEvent('pointerdown', { isPrimary: true })
+        await cancelButton.dispatchEvent('keydown', { key: ' ' })
+        await expect(page.getByText(CUT_PROMPT)).toHaveCount(0)
         const aborted = page.waitForEvent('requestfailed', (req) =>
           req.url().endsWith('/resolver'),
         )
-        await page
-          .getByRole('button', { name: 'Cancelar', exact: true })
-          .click()
+        await cancelButton.click()
         release()
         await aborted
         await expect(video).toHaveCount(0)

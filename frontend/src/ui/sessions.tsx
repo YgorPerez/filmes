@@ -80,7 +80,7 @@ import {
   isKeptLeft,
   keptLeftLine,
   plainWarnings,
-} from '#/content/form-fields'
+} from '#/content/warnings'
 import { PairwiseAnswers } from './session-frame'
 import { PredictionBreakdownLoader } from './film-loaders'
 import { useSearchCovers } from './film-search'

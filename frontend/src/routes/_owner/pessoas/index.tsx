@@ -1,9 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
-import {
-  isPersonCreateRefusal,
-  typedOfQuery,
-  typedQuery,
-} from '#/content/person-action'
+import { typedOfQuery } from '#/content/person-action'
+import { isPersonCreateRefusal, typedQuery } from '#/content/new-person-search'
 import { readPeopleList } from '#/content/people'
 import { isPeopleNotice, isPeopleRefusal } from '#/content/gallery-search'
 import { PeopleList } from '#/ui/people'

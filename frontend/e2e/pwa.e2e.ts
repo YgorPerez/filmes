@@ -3,6 +3,8 @@
 // offline page a navigation without network gets. The manifest's fields
 // and icons are `src/platform/pwa.test.ts`'s.
 
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import type { Page } from '@playwright/test'
 import { expect, test, loginAsBruno, tab, snap, reactHydrated } from './support'
 
@@ -579,63 +581,223 @@ test(
   },
 )
 
-test('a waiting worker respects other tabs, forms, playback, casting and saved edits', async ({
-  page,
-  context,
-}, info) => {
-  await loginAsBruno(page)
-  await page.goto('/voce')
-  const other = await context.newPage()
-  await other.goto('/explorar')
-  await reactHydrated(tab(other, 'Explorar'))
-  await page.evaluate(async () => {
-    await navigator.serviceWorker.ready
-    await navigator.serviceWorker.register('/sw.js?next', { scope: '/' })
+/** Marks the document: a tab that loads another one loses the mark. */
+const mark = (page: Page) =>
+  page.evaluate(() => {
+    ;(window as { oldTab?: true }).oldTab = true
   })
-  const notice = page.getByRole('region', { name: 'Atualização' })
-  await expect(notice).toContainText('Atualização pronta')
-  await snap(page, info, 'you-ready')
-  // The page says the same, with the one tap on it too.
-  const sobre = page.getByRole('link', { name: /^Sobre o Finder/ })
-  await sobre.click()
-  await expect(
-    page
-      .getByRole('region', { name: 'Versão' })
-      .getByText('Atualização pronta'),
-  ).toBeVisible()
-  await snap(page, info, 'about-ready')
-  await tab(page, 'Você').click()
-  const apply = notice.getByRole('button', { name: 'Atualizar' })
-  await apply.click()
-  await expect(page.getByText(/Feche as outras abas/)).toBeVisible()
-  await snap(page, info, 'waiting')
-  await other.close()
-  for (const tag of ['textarea', 'video', 'div', 'edit']) {
-    await page.evaluate((kind) => {
-      if (kind === 'edit')
-        return localStorage.setItem(
-          'finder.edits.v1.test',
-          '{"person":"other"}',
+const marked = (page: Page) =>
+  page.evaluate(() => (window as { oldTab?: true }).oldTab === true)
+
+/** The app behind an address of its own, which can go on to a next version:
+ * its worker's script and its documents then say so. In front of the server,
+ * because Chrome checks for a new script by itself, past Playwright. */
+async function siteOf(server: string, run: (site: Site) => Promise<void>) {
+  let live = false
+  const proxy = createServer((request, response) => {
+    void (async () => {
+      const {
+        host: _host,
+        connection: _connection,
+        ...headers
+      } = request.headers
+      const answer = await fetch(server + request.url, {
+        method: request.method,
+        headers: headers as Record<string, string>,
+        redirect: 'manual',
+      })
+      const type = answer.headers.get('content-type') ?? ''
+      let body = Buffer.from(await answer.arrayBuffer())
+      if (
+        live &&
+        /javascript|html/u.test(type) &&
+        !request.url!.includes('/assets/')
+      )
+        body = Buffer.from(
+          body
+            .toString()
+            .replace(/^const BUILD = "\w+"/u, 'const BUILD = "next"')
+            .replace(/data-build="\w+"/u, 'data-build="next"'),
         )
-      const node = document.createElement(kind)
-      node.id = 'busy-test'
-      if (kind === 'div') node.dataset.casting = ''
-      document.body.append(node)
-    }, tag)
-    await apply.click()
-    await expect(page.getByText(/Conclua as alterações/)).toBeVisible()
-    await page.evaluate(() => {
-      document.querySelector('#busy-test')?.remove()
-      localStorage.removeItem('finder.edits.v1.test')
+      const kept = [...answer.headers].filter(
+        ([name]) =>
+          !/^(?:content-(?:length|encoding)|transfer-encoding|connection)$/u.test(
+            name,
+          ),
+      )
+      response.writeHead(answer.status, Object.fromEntries(kept)).end(body)
+    })().catch(() => response.destroy())
+  })
+  await new Promise<void>((done) => proxy.listen(0, 'localhost', done))
+  const { port } = proxy.address() as AddressInfo
+  try {
+    await run({
+      origin: `http://localhost:${port}`,
+      async release(page) {
+        await page.evaluate(async () => navigator.serviceWorker.ready)
+        live = true
+        await page.evaluate(async () => {
+          await (await navigator.serviceWorker.ready).update()
+        })
+      },
     })
+  } finally {
+    proxy.closeAllConnections()
+    proxy.close()
   }
-  await Promise.all([
-    page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame()),
-    apply.click(),
-  ])
-  await expect(sobre).toBeVisible()
-  await expect(notice).toHaveCount(0)
+}
+type Site = {
+  origin: string
+  /** The next version goes live, and `page` finds it. */
+  release: (page: Page) => Promise<void>
+}
+
+const updateTest = test.extend<{ site: Site }>({
+  site: ({ baseURL }, run) => siteOf(baseURL!, run),
 })
+
+const updateNotice = (page: Page) =>
+  page.getByRole('region', { name: 'Atualização' })
+const onNextVersion = (page: Page) =>
+  expect(page.locator('html[data-build="next"]')).toBeAttached()
+
+updateTest(
+  'Atualizar changes its own tab and leaves the one playing alone, which changes at its next page',
+  async ({ page, context, site }, info) => {
+    await loginAsBruno(page)
+    await page.goto(site.origin + '/voce')
+    const playing = await context.newPage()
+    await playing.goto(site.origin + '/explorar')
+    await reactHydrated(tab(playing, 'Explorar'))
+    await playing.evaluate(() => {
+      const video = document.createElement('video')
+      const canvas = document.createElement('canvas')
+      const pen = canvas.getContext('2d')!
+      video.srcObject = canvas.captureStream()
+      const draw = () => {
+        pen.fillRect(0, 0, 9, 9)
+        requestAnimationFrame(draw)
+      }
+      draw()
+      video.muted = true
+      document.body.append(video)
+      return video.play()
+    })
+    await mark(playing)
+    await site.release(page)
+
+    const notice = updateNotice(page)
+    await expect(notice).toContainText('Atualização pronta')
+    await snap(page, info, 'you-ready')
+    await mark(page)
+    await notice.getByRole('button', { name: 'Atualizar' }).click()
+    await onNextVersion(page)
+    expect(await marked(page)).toBe(false)
+    await expect(
+      page.getByRole('link', { name: /^Sobre o Finder/ }),
+    ).toBeVisible()
+    await expect(notice).toHaveCount(0)
+    await snap(page, info, 'you-updated')
+
+    // The other tab goes on, with the pages of its own version.
+    await tab(playing, 'Você').click()
+    await expect(updateNotice(playing)).toBeVisible()
+    expect(await marked(playing)).toBe(true)
+    await playing.getByRole('link', { name: /^Sobre o Finder/ }).click()
+    const version = playing.getByRole('region', { name: 'Versão' })
+    await expect(version.getByText('Atualização pronta')).toBeVisible()
+    await snap(playing, info, 'about-ready')
+    expect(await marked(playing)).toBe(true)
+    expect(
+      await playing
+        .locator('body > video')
+        .evaluate((video) => (video as HTMLVideoElement).paused),
+    ).toBe(false)
+
+    await playing.locator('body > video').evaluate((video) => video.remove())
+    await tab(playing, 'Sessões').click()
+    await expect(playing).toHaveURL(/\/sessoes$/)
+    await onNextVersion(playing)
+    expect(await marked(playing)).toBe(false)
+  },
+)
+
+updateTest(
+  'a waiting version holds for forms, playback, casting and saved edits',
+  async ({ page, site }, info) => {
+    await loginAsBruno(page)
+    await page.goto(site.origin + '/voce')
+    await site.release(page)
+    await mark(page)
+    const notice = updateNotice(page)
+    const apply = notice.getByRole('button', { name: 'Atualizar' })
+    const sessions = page.getByRole('heading', { name: 'Sessões', level: 1 })
+    const blocked = page.getByText(/Conclua as alterações/)
+    await expect(apply).toBeVisible()
+    // Neither the tap nor the next page takes it.
+    for (const kind of ['textarea', 'video', 'cast', 'toast', 'edit']) {
+      await page.evaluate((what) => {
+        if (what === 'edit')
+          return localStorage.setItem(
+            'finder.edits.v1.test',
+            '{"person":"other"}',
+          )
+        const node = document.createElement(
+          what === 'textarea' || what === 'video' ? what : 'div',
+        )
+        node.id = 'busy-test'
+        if (what === 'cast') node.dataset.casting = ''
+        if (what === 'toast') node.className = 'ds-toast'
+        if (node instanceof HTMLTextAreaElement) node.value = 'Ainda escrevendo'
+        document.body.append(node)
+      }, kind)
+      if (kind !== 'toast') {
+        await apply.click()
+        await expect(blocked).toBeVisible()
+        if (kind === 'video') await snap(page, info, 'you-blocked')
+      }
+      await tab(page, 'Sessões').click()
+      await expect(page).toHaveURL(/\/sessoes$/)
+      await expect(sessions).toBeVisible()
+      await page.goBack()
+      await expect(apply).toBeVisible()
+      expect(await marked(page)).toBe(true)
+      await page.evaluate(() => {
+        document.querySelector('#busy-test')?.remove()
+        localStorage.removeItem('finder.edits.v1.test')
+      })
+    }
+
+    // Free, the next page takes it, and Back returns to where she was.
+    await tab(page, 'Sessões').click()
+    await onNextVersion(page)
+    await expect(page).toHaveURL(/\/sessoes$/)
+    await expect(sessions).toBeVisible()
+    expect(await marked(page)).toBe(false)
+    expect(
+      await page.evaluate(
+        () => (history.state as { __TSR_index?: number }).__TSR_index,
+      ),
+    ).toBeGreaterThan(0)
+    await page.goBack()
+    await expect(page).toHaveURL(/\/voce$/)
+    await expect(
+      page.getByRole('link', { name: /^Sobre o Finder/ }),
+    ).toBeVisible()
+    // The only tab: the worker of its version takes over by itself.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          async () => (await navigator.serviceWorker.ready).waiting === null,
+        ),
+      )
+      .toBe(true)
+    await page.getByRole('link', { name: /^Sobre o Finder/ }).click()
+    await expect(
+      page.getByRole('region', { name: 'Versão' }).getByText('Em dia'),
+    ).toBeVisible()
+  },
+)
 
 test.describe('Apple installation', () => {
   test.use({

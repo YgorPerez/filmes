@@ -82,7 +82,8 @@ function observe(
 }
 
 // Snapshot storage is useful only after a service worker can serve the
-// offline reader. A browser without one still gets navigation recovery.
+// offline reader, and so is the watch for the next version (#3171). A
+// browser without one still gets navigation recovery.
 function snapshots(
   router: ReturnType<typeof useRouter>,
   person: string | null,
@@ -91,8 +92,8 @@ function snapshots(
   let stop: (() => void) | undefined
   void navigator.serviceWorker?.ready
     .then(() => import('./saved-pages'))
-    .then(({ listen }) => {
-      if (active) stop = listen(router, person)
+    .then(({ keepUp }) => {
+      if (active) stop = keepUp(router, person)
     })
     .catch(() => {})
   return () => {

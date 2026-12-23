@@ -51,7 +51,7 @@ import {
   failureOf,
   type Mutation,
 } from './form-post'
-import { type RestoreRefusal } from '#/content/person-action'
+import { type RestoreRefusal } from '#/content/taste-search'
 import { checkedSagaFilms, sagaCards, sagaSheetChoice } from './people'
 import type { JoinCodeCommand } from '#/content/session-link'
 import {
