@@ -152,7 +152,7 @@ import {
   type FilterState,
   type TriState,
 } from './ds/filter-state'
-import { PAGE_TITLE } from './ds/page-title'
+import { COLUMN, COLUMNS, PAGE_TITLE } from './ds/page-title'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { TriChip } from './ds/chip'
 import {
@@ -1939,11 +1939,11 @@ function NewSessionForm(props: NewSessionFormProps) {
       <RefusedForm alert={alert} refused={post.said} />
       <PostFailed failed={post.failed} />
       {state.filters.fields}
-      <div className={ASK_COLUMNS}>
-        <div className={ASK_COLUMN}>
+      <div className={COLUMNS}>
+        <div className={COLUMN}>
           <Questions form={props} state={state} />
         </div>
-        <div className={ASK_COLUMN}>
+        <div className={COLUMN}>
           <RequestShortcuts form={props} state={state} />
           <MoreGroups form={moreFormOf(props, state)} />
           <SaveProgram
@@ -2478,12 +2478,6 @@ function useTodayChoice(
  * fills `SessionFrame`'s column, so its bar's `mt-auto` reaches the
  * window's foot (#1532). */
 const ASK_FORM = 'flex flex-1 flex-col gap-section'
-
-/** The questions, then what fills or narrows the request; from 900px side
- * by side, so the time shows without a scroll (#2982). */
-const ASK_COLUMNS =
-  'flex flex-col gap-section min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-x-12'
-const ASK_COLUMN = 'flex min-w-0 flex-col gap-section'
 
 /** A form's bar at the window's foot (`data-action-bar`): Nova Sessão's
  * Recomendar and Editar o pedido's Salvar (#1166). `sticky` pins it on a
@@ -3407,11 +3401,11 @@ function SessionEditForm({
       <RefusedForm alert={alert} refused={post.said} />
       <PostFailed failed={post.failed} />
       {state.filters.fields}
-      <div className={ASK_COLUMNS}>
-        <div className={ASK_COLUMN}>
+      <div className={COLUMNS}>
+        <div className={COLUMN}>
           <EditQuestions page={page} state={state} refused={post.said} />
         </div>
-        <div className={ASK_COLUMN}>
+        <div className={COLUMN}>
           <EditWords asked={page.fields.request} refused={post.said} />
           <MoreGroups form={editMoreOf(page, state, post.said)} />
           <SaveProgram

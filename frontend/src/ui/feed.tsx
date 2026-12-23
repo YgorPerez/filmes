@@ -63,6 +63,7 @@ import type {
 } from '@filmes/engine'
 import { TextField } from './ds/field'
 import { cx } from './ds/cx'
+import { BESIDE, COLUMN, LEVEL, STAYS } from './ds/page-title'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { Landing } from './landing'
 
@@ -308,8 +309,8 @@ function Results({
 }
 
 // The frame of every screen under Amigos (#993, map #985): the design system's canvas, the 720px column with the 16px
-// gutter, the way back on a screen one step down (a Perfil's followers go back to the Perfil), the title set
-// condensed, a line under it, then the screen. While its data comes, `busy` tells the screen reader once, and the
+// gutter (from 900px the desktop's, with the title beside the screen), the way back on a screen one step down (a
+// Perfil's followers go back to the Perfil), the title set condensed, a line under it, then the screen. While its data comes, `busy` tells the screen reader once, and the
 // screen draws its own skeleton in place of what it waits for.
 
 type SocialPageProps = {
@@ -326,6 +327,8 @@ type SocialPageProps = {
   /** A head of its own in place of the title, the way back and `aside`:
    * Explorar's tabs over Chegou (#1478), whose current tab names it. */
   head?: ReactNode
+  /** The whole width for the content, under the head: a Lista's posters. */
+  wide?: boolean
   children: ReactNode
 }
 
@@ -374,33 +377,44 @@ export function SocialPage({
   busy = false,
   aside,
   head,
+  wide = false,
   children,
 }: SocialPageProps) {
   return (
     <div className="min-h-full bg-canvas font-ui text-fg">
       <main
         aria-busy={busy || undefined}
-        className="mx-auto flex max-w-page flex-col gap-6 px-gutter pt-3 min-[900px]:pt-8"
+        className={cx(
+          'mx-auto max-w-page px-gutter pt-3 min-[900px]:max-w-wide min-[900px]:pt-8',
+          wide ? COLUMN : BESIDE,
+          'gap-6',
+        )}
       >
-        {head}
-        <header
-          className={cx(
-            'flex flex-col gap-1',
-            back === undefined && head === undefined && 'pt-3',
-            head !== undefined && '-mt-3',
-          )}
-        >
-          {head === undefined && back && <ScreenBackLink back={back} />}
-          <PageTitle
-            title={title}
-            poster={poster}
-            lead={lead}
-            head={head}
-            aside={aside}
-          />
-          {busy && <p className="sr-only">Carregando…</p>}
-        </header>
-        {children}
+        <div className={cx(COLUMN, 'gap-6', !wide && STAYS)}>
+          {head}
+          <header
+            className={cx(
+              'flex flex-col gap-1',
+              back === undefined && head === undefined && 'pt-3',
+              head !== undefined && '-mt-3',
+            )}
+          >
+            {head === undefined && back && <ScreenBackLink back={back} />}
+            <PageTitle
+              title={title}
+              poster={poster}
+              lead={lead}
+              head={head}
+              aside={aside}
+            />
+            {busy && <p className="sr-only">Carregando…</p>}
+          </header>
+        </div>
+        {wide ? (
+          children
+        ) : (
+          <div className={cx(COLUMN, 'gap-6', back && LEVEL)}>{children}</div>
+        )}
       </main>
     </div>
   )
@@ -803,12 +817,12 @@ function Said({
             className="text-body-m"
             summaryClassName="flex min-h-11 items-center text-fg-2 underline underline-offset-3"
           >
-            <p className="text-pretty break-words whitespace-pre-line">
+            <p className="max-w-[65ch] text-pretty break-words whitespace-pre-line">
               {excerpt(text)}
             </p>
           </SpoilerFold>
         ) : (
-          <p className="text-body-m text-pretty break-words whitespace-pre-line">
+          <p className="max-w-[65ch] text-body-m text-pretty break-words whitespace-pre-line">
             {excerpt(text)}
           </p>
         ))}
@@ -843,7 +857,7 @@ function List({
         {list.ranked && ` · ${FEED.ranked}`}
       </p>
       {list.description !== null && (
-        <p className="text-body-m text-pretty break-words">
+        <p className="max-w-[65ch] text-body-m text-pretty break-words">
           {excerpt(list.description)}
         </p>
       )}
@@ -1055,6 +1069,7 @@ export function FriendsLanding({
       search={
         <>
           <FriendsMenu person={person} />
+          <FriendsRows person={person} />
           <SearchFold key={query} open={searchOpen}>
             {people}
           </SearchFold>
@@ -1072,19 +1087,29 @@ export function FriendsLanding({
   )
 }
 
-/** The ⋯ beside the search (#2972): her follows, the Pessoas and Bloqueados,
- * which Você's rows no longer hold. */
+/** Her follows, the Pessoas and Bloqueados, which Você's rows no longer hold
+ * (#2972). */
+const rowsOf = (person: string) => [
+  { href: `${perfil(person)}/seguindo`, label: friends.following },
+  { href: `${perfil(person)}/seguidores`, label: friends.followers },
+  { href: '/pessoas', label: friends.people },
+  { href: BLOCKED_PATH, label: friends.blocked },
+]
+
+/** The same rows open under the title, beside the Feed (#2962). */
+const FriendsRows = ({ person }: { person: string }) => (
+  <div className="hidden pt-6 min-[900px]:block">
+    <LinkList items={rowsOf(person)} />
+  </div>
+)
+
+/** The ⋯ beside the search, where there is no room for the rows. */
 function FriendsMenu({ person }: { person: string }) {
   return (
-    <div className="absolute top-0 right-[33px]">
+    <div className="absolute top-0 right-[33px] min-[900px]:hidden">
       <RowMenu label={friends.more}>
-        {[
-          [`${perfil(person)}/seguindo`, friends.following],
-          [`${perfil(person)}/seguidores`, friends.followers],
-          ['/pessoas', friends.people],
-          [BLOCKED_PATH, friends.blocked],
-        ].map(([href, label]) => (
-          <AppLink key={href} href={href!} className={MENU_ROW}>
+        {rowsOf(person).map(({ href, label }) => (
+          <AppLink key={href} href={href} className={MENU_ROW}>
             {label}
           </AppLink>
         ))}

@@ -4,6 +4,7 @@ import { useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
 import { Icon } from './ds/icons'
+import { FRAME } from './ds/page-title'
 import { NotFound, OutsideShell, SkipLink, SkipTarget } from './outside-shell'
 import { SHELL, TAB_HREFS, tabOf } from './came-from'
 import { useCameFrom } from './came-from'
@@ -16,9 +17,6 @@ import { useCameFrom } from './came-from'
 // the bar is on the page: one fixed bar at the bottom, never two. An admin also sees, over the page, the strip of a
 // push that keeps failing. No footer under the page: the sources' credits are a row of Você (#1537). The screens
 // inside keep their own look until their tickets (#991–#994) move them.
-
-/** The frame's column: 720px, and 1040px from 900px, the tab bar's. */
-const FRAME = 'max-w-page min-[900px]:max-w-wide'
 
 /** The room a screen's action bar takes at the bottom of the window, in
  * `--action-bar-room` on the page, so what is scrolled into view or

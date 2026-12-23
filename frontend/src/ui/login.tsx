@@ -27,7 +27,7 @@ import { Input } from './shadcn/input'
 import { BrandBar } from './outside-shell'
 import { SiteFooter } from './feed'
 import { NOTICES_PATH } from '#/content/paths'
-import { TextColumn } from './legal-page'
+import { ENTRIES, TextColumn } from './legal-page'
 import { HouseholdSignIn } from '@filmes/finder/screens'
 import { buttonClass } from './ds/button-class'
 import type {
@@ -728,13 +728,8 @@ export function Credits({
   back?: ScreenBack | undefined
 }) {
   return (
-    <TextColumn
-      title={CREDITS_PAGE.title}
-      lead={CREDITS_PAGE.lead}
-      back={back}
-      className="gap-6"
-    >
-      <ul aria-label={CREDITS_PAGE.sources} className="flex flex-col gap-4">
+    <TextColumn title={CREDITS_PAGE.title} lead={CREDITS_PAGE.lead} back={back}>
+      <ul aria-label={CREDITS_PAGE.sources} className={ENTRIES}>
         {credits.map(({ source, url, notice }) => (
           <li
             key={source}

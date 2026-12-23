@@ -286,8 +286,10 @@ const SETTINGS_ROWS = new Set([
   'Operações',
 ])
 
-/** Opens the ⋯ of Amigos. */
+/** Opens the ⋯ of Amigos; from 900px its rows are open beside the Feed
+ * (#2962). */
 export async function openFriendsMenu(page: Page) {
+  if ((page.viewportSize()?.width ?? 0) >= 900) return
   const more = page.getByRole('button', { name: 'Mais em Amigos' })
   await reactHydrated(more)
   await more.click()

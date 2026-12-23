@@ -13,9 +13,9 @@ export const DEFAULT_POSTER_SIZE: PosterSize = 'medium'
 export const posterSizeOf = (kept: unknown): PosterSize =>
   POSTER_SIZES.find((size) => size === kept) ?? DEFAULT_POSTER_SIZE
 
-/** The room the grid has: a phone, a tablet or the TV beside its rail, and a
- * desktop or the whole TV. */
-export type PosterRoom = 'phone' | 'middle' | 'wide'
+/** The room the grid has: a phone, a tablet or the TV beside its rail, a
+ * small desktop or the whole TV, and the site's two wider desktops (#2962). */
+export type PosterRoom = 'phone' | 'middle' | 'wide' | 'wider' | 'widest'
 
 /** The posters of a line in each room. */
 export const POSTER_COLUMNS: Readonly<
@@ -24,6 +24,8 @@ export const POSTER_COLUMNS: Readonly<
   phone: { large: 2, medium: 3, small: 4 },
   middle: { large: 3, medium: 4, small: 5 },
   wide: { large: 4, medium: 5, small: 6 },
+  wider: { large: 5, medium: 6, small: 7 },
+  widest: { large: 6, medium: 7, small: 8 },
 }
 
 /** Four to a line on a phone leave a title no room: posters alone. */

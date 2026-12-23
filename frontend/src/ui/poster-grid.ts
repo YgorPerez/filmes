@@ -18,11 +18,13 @@ import { POSTER_SIZE_KEY } from './poster-size-script'
 // the script needs of them (the rows of the virtual grid, the images'
 // widths) comes from here.
 
-/** From each width on, the room the grid has: base.css has the same two. */
+/** From each width on, the room the grid has: base.css has the same ones. */
 const ROOMS: ReadonlyArray<{ from: number; room: PosterRoom }> = [
   { from: 0, room: 'phone' },
   { from: 560, room: 'middle' },
   { from: 1040, room: 'wide' },
+  { from: 1360, room: 'wider' },
+  { from: 1680, room: 'widest' },
 ]
 
 const roomAt = (width: number) =>
@@ -84,9 +86,11 @@ const COLUMNS: Record<PosterSize, GridColumns> = {
 
 /** The width of a poster in each size, for its `srcset`. */
 const IMAGE_SIZES: Record<PosterSize, string> = {
-  large: '(min-width: 1040px) 243px, (min-width: 560px) 30vw, 46vw',
+  large:
+    '(min-width: 1360px) 224px, (min-width: 1040px) 243px, (min-width: 560px) 30vw, 46vw',
   medium: '(min-width: 1040px) 192px, (min-width: 560px) 22vw, 30vw',
-  small: '(min-width: 1040px) 158px, (min-width: 560px) 18vw, 22vw',
+  small:
+    '(min-width: 1360px) 166px, (min-width: 1040px) 158px, (min-width: 560px) 18vw, 22vw',
 }
 export const usePosterImage = () => IMAGE_SIZES[usePosterSize()]
 
@@ -96,7 +100,9 @@ function lineHeight(size: PosterSize) {
   const width = window.innerWidth
   const room = roomAt(width)
   const count = POSTER_COLUMNS[room][size]
-  const column = Math.min(width, width < 900 ? 720 : 1040) - 32
+  // `--container-wide` (tokens.css).
+  const wide = Math.min(Math.max(1040, width * 0.84), 1440)
+  const column = Math.min(width, width < 900 ? 720 : wide) - 32
   const poster = ((column - 12 * (count - 1)) / count) * 1.5
   return Math.round(poster + (postersOnly(room, size) ? 0 : 45))
 }

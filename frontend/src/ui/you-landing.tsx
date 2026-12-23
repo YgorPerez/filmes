@@ -26,8 +26,9 @@ import { TAB_LANDINGS } from './tab-landings'
 import { Icon } from './ds/icons'
 import { LinkList, type LinkListItem } from './ds/link-list'
 import { PageHeader } from './ds/page-head'
+import { BESIDE, LEVEL } from './ds/page-title'
 import { cx } from './ds/cx'
-import { BESIDE, Landing } from './landing'
+import { Landing } from './landing'
 
 // Você's landing (#1419) and Ajustes under it (#2972), apart from `feed.tsx`
 // so Amigos' Feed does not carry them (#1976).
@@ -189,7 +190,9 @@ export function SettingsLanding({
         )}
       >
         <PageHeader title={you.settings} back={YOU_BACK} />
-        <LinkList items={linksOf(SETTINGS_ROWS, pages)} />
+        <div className={LEVEL}>
+          <LinkList items={linksOf(SETTINGS_ROWS, pages)} />
+        </div>
       </div>
     </main>
   )
