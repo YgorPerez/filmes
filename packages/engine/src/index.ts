@@ -647,7 +647,6 @@ export {
 } from './households/access.ts'
 export {
   failureReport,
-  failureReports,
   failureReportTakesWords,
   keepFailureReport,
   type KeptReport,

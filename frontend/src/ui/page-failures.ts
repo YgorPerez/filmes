@@ -1,11 +1,13 @@
 import type { AnyRouter } from '@tanstack/react-router'
 import {
   anyWaiting,
+  rawOf,
   readWaiting,
   receiveFailures,
   reportFailure,
   saveWaiting,
   waitingOf,
+  type PageFailure,
 } from '@filmes/finder/failure-report'
 
 // What fails on any page of the site, on its way to the Relatórios de falha (#2929). In the entry, so it does the least:
@@ -38,7 +40,10 @@ export function watchPage(router: AnyRouter) {
           () =>
             saveWaiting([
               ...readWaiting(),
-              waitingOf(...said, VERSION, page()),
+              {
+                ...waitingOf(...said, VERSION, page()),
+                raw: rawOf((said[0] as PageFailure).error),
+              },
             ]),
         )
         .catch(() => {}),

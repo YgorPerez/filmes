@@ -1,7 +1,18 @@
-import { stackOf, TOLD } from './failure-report.ts'
+import { TOLD } from './failure-report.ts'
 
 // What a Relatório de falha says of an error (#2929): what kind it is, which of the messages every JavaScript engine has
 // it brought, and where. The message itself never goes: ours and the browser's can quote a name, a title or a link.
+
+/** Where `error` came from: each built file with its line and column, the
+ * innermost first, and nothing of what the error says. */
+export function stackOf(error: unknown): string[] {
+  const { stack, message } = (error ?? {}) as Partial<Error>
+  return (
+    String(stack)
+      .replace(String(message), '')
+      .match(/[\w.$~-]+\.m?js:\d+:\d+/g) ?? []
+  ).slice(0, 12)
+}
 
 /** Errors every engine words in its own way. */
 const REASONS: [reason: string, words: RegExp][] = [
@@ -21,9 +32,8 @@ const REASONS: [reason: string, words: RegExp][] = [
 /** The message of an error the server already reported as `request`. */
 export const failedRequest = (request: string) => `server_failure:${request}`
 
-/** What kind of error it is and the request it came from: what tells one
- * Falha from another, so also of one that waited (`waitingOf`). */
-export function kindOf(error: unknown) {
+/** What kind of error it is, and the request it came from. */
+function kindOf(error: unknown) {
   const { name, message } = (error ?? {}) as Partial<Error>
   const [told, react, request, chunk] = TOLD.exec(String(message)) ?? []
   const code = () => {

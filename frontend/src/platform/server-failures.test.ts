@@ -1,18 +1,13 @@
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import {
-  failureReports,
-  failures,
-  filmCards,
-  makeEngine,
-  type Engine,
-} from '@filmes/engine'
+import { failures, filmCards, makeEngine, type Engine } from '@filmes/engine'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { failedRequest } from '@filmes/finder/error-facts'
 import { notFound, redirect } from '@tanstack/react-router'
 import { OWNER_REQUIRED } from '#/content/required'
 import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
+import { keptReports } from '../../../packages/engine/test/failures/kept.ts'
 import {
   useFixture,
   type Fixture,
@@ -27,7 +22,7 @@ import { tvOrigin } from '../../test/finder'
 import * as engines from './engine'
 import { keepServerFailure, serveFailureReports } from './operations'
 import * as owners from './owners'
-import { timedEngine, withRequestScope } from './server-env'
+import { serverTimingHeader, timedEngine, withRequestScope } from './server-env'
 import {
   receiveServerFailures,
   reportThrown,
@@ -92,7 +87,7 @@ async function serverOn(fixture: Fixture) {
     vars: fixture.vars,
     reports: async () => {
       await Promise.all(kept)
-      return fixture.ok(failureReports, {}, admin)
+      return keptReports(fixture, admin)
     },
     failures: () => fixture.ok(failures, {}, admin),
     /** What a page sends. */
@@ -220,7 +215,7 @@ test('an engine run that breaks is a failure of the server, and a refusal is non
   const { engine, reports, vars } = await serverOn(useFixture())
   const app: Engine = timedEngine(engine)
   await withRequestScope(async () => {
-    await app.run(failureReports)
+    await app.run(failures)
   })
   expect(await reports()).toEqual([])
   const db = new DatabaseSync(vars.FILMES_BANCO!)
@@ -230,6 +225,30 @@ test('an engine run that breaks is a failure of the server, and a refusal is non
   expect(await reports()).toMatchObject([
     { report: { code: 'sqlite_error', reason: 'database_schema' } },
   ])
+})
+
+test('with the reports’ database locked, the page gets a 503 that says nothing to report', async () => {
+  const { engine, vars, failures: known } = await serverOn(useFixture())
+  vi.spyOn(engines, 'appEngine').mockReturnValue(timedEngine(engine))
+  withRequestScope(() => serverFailed(new Error('first')))
+  await known()
+  const db = new DatabaseSync(
+    vars.FILMES_REPORTS_DB ??
+      vars.FILMES_BANCO!.replace(/\.sqlite$/, '-reports.sqlite'),
+  )
+  db.exec('BEGIN EXCLUSIVE')
+  const request = new Request(tvOrigin + '/api/falhas', {
+    method: 'POST',
+    headers: { origin: tvOrigin, 'x-forwarded-for': '203.0.113.9' },
+    body: JSON.stringify({ watchers: [], report: PAGE }),
+  })
+  const said = await withRequestScope(async () => {
+    const answer = await serveFailureReports(request)
+    return [answer.status, serverTimingHeader([])]
+  }, 'POST /api/falhas')
+  db.close()
+  expect(said).toEqual([503, undefined])
+  expect(await known()).toHaveLength(1)
 })
 
 test('someone who gave up, and a report that fails, are no failure', async () => {

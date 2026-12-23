@@ -26,8 +26,14 @@ per_hour_per_ip = 20
 # Relatórios de falha (#2927): anyone may send one, so these hold a flood that
 # the limit of each device (`/api/falhas`) lets through.
 [failure_reports]
-# Falhas never seen before. Over it, a report of yet another is dropped.
+# Falhas never seen before. Over it, a report of yet another is dropped. The
+# server's own, the ones of Contas and the nameless ones are counted apart, so
+# that no invented report keeps a real one out.
 new_failures_per_day = 50
+nameless_failures_per_day = 15
+# How many nameless ones a day the admins are told of. The others wait in
+# Operações, or for the first report of the server or of a Conta.
+nameless_pushes_per_day = 5
 # Reports on the disk, at most about 20 KB each. Over it, the Falha with the
 # most loses its oldest.
 kept = 5000

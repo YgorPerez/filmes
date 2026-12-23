@@ -175,13 +175,13 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         if (!worker.isShutdown) worker.execute {
             val rows = runCatching { store.waiting.prune() }.getOrDefault(emptyList())
             if (rows.isEmpty() || failureWorker.isShutdown) return@execute
-            val own = if (rows.any { it.getString("login") == "CONTA" }) runCatching { account.reporter() } else Result.success(null)
+            val own = if (rows.any { it.getString("login") == WaitingFailures.Login.ACCOUNT.name }) runCatching { account.reporter() } else Result.success(null)
             failureWorker.execute {
                 runCatching {
                     store.waiting.flush(requests.failures) { login ->
                         when (login) {
-                            WaitingFailures.Login.CASA -> store.deviceToken()?.let(requests::reporter)
-                            WaitingFailures.Login.CONTA -> own.getOrElse { throw java.io.IOException(it) }
+                            WaitingFailures.Login.HOUSEHOLD -> store.deviceToken()?.let(requests::reporter)
+                            WaitingFailures.Login.ACCOUNT -> own.getOrElse { throw java.io.IOException(it) }
                             WaitingFailures.Login.GUEST -> null
                         }
                     }

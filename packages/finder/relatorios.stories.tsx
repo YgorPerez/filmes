@@ -14,20 +14,20 @@ export default {
 const press = () => undefined
 
 /** Changes stay on the page: the answer is what was asked. */
-const conta = async (
+const account = async (
   _: string,
   { automatic = true }: { automatic?: boolean },
 ) => ({
   reports: { automatic, notice: 'closed' },
 })
-const noConta = async () => ({ reports: null })
+const noAccount = async () => ({ reports: null })
 
 function Relatorios({
   television,
-  request = conta,
+  request = account,
 }: {
   television: boolean
-  request?: typeof conta | typeof noConta
+  request?: typeof account | typeof noAccount
 }) {
   return (
     <ScreenFrame television={television} tab="you">
@@ -50,5 +50,5 @@ export const TV = { ...tv, render: () => <Relatorios television /> }
 
 export const PhoneNoConta = {
   ...phone,
-  render: () => <Relatorios television={false} request={noConta} />,
+  render: () => <Relatorios television={false} request={noAccount} />,
 }
