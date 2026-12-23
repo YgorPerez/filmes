@@ -118,7 +118,7 @@ import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import { Icon, InlineIcon } from './ds/icons'
-import { AppLink } from './outside-shell'
+import { AppLink, ReportProblem } from './outside-shell'
 import { ratingText } from './ds/nota'
 import { AUDIO_PROFILE_PATH } from '#/content/paths'
 import { OverPicture } from './finder-skip'
@@ -890,6 +890,18 @@ const ACTION_ROWS = {
   },
 } satisfies Record<'float' | 'cast' | 'settings', MenuRow>
 
+/** "Relatar problema" (#2928), last: a report is about what is on the screen,
+ * so the film stops there while she writes. */
+const reportRow = (video: HTMLVideoElement | null): MenuRow => ({
+  label: 'Relatar problema',
+  render: ({ className, children }) => (
+    <ReportProblem className={className} onPress={() => video?.pause()}>
+      {children}
+    </ReportProblem>
+  ),
+  icon: <Icon name="flag" size={20} />,
+})
+
 type PanelProps = Pick<
   Props,
   'source' | 'player' | 'details' | 'episode' | 'advance'
@@ -937,7 +949,7 @@ function Panel(props: PanelProps) {
     return (
       <PlayerMenu
         title={optionsLabel}
-        rows={rows}
+        rows={[...rows, reportRow(video)]}
         busy={player.pending}
         onClose={onClose}
       />

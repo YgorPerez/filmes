@@ -31,3 +31,6 @@ new_failures_per_day = 50
 # Reports on the disk, at most about 20 KB each. Over it, the Falha with the
 # most loses its oldest.
 kept = 5000
+# Images sent with "Relatar problema", at most 1 MB each. Over it, whoever has
+# the most loses her oldest; the report stays.
+images_kept = 200

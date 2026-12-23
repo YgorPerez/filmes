@@ -107,7 +107,7 @@ import {
 import { replySubmit } from '#/content/session-mutations'
 import { lineLink, type LineLink } from '@filmes/engine/line-link'
 import { PlaybackBar, Poster as BillboardExamplePoster } from './ds/poster'
-import { BrandBar } from './outside-shell'
+import { BrandBar, ReportProblem } from './outside-shell'
 
 // The Cartaz's few icons, drawn inline so the MCP Apps view needs nothing
 // from outside: the ✓ of a marked option, the star, the expand of
@@ -3186,6 +3186,7 @@ export function BillboardExample({
         </section>
         <ExampleNext signedIn={signedIn} />
       </SessionFrame>
+      <ReportProblem />
     </div>
   )
 }

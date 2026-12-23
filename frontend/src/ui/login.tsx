@@ -24,7 +24,7 @@ import { PageHead, PageHeader } from './ds/page-head'
 import { Panel } from './ds/panel'
 import type { ScreenBack } from './ds/screen-back-link'
 import { Input } from './shadcn/input'
-import { BrandBar } from './outside-shell'
+import { BrandBar, ReportProblem } from './outside-shell'
 import { SiteFooter } from './feed'
 import { NOTICES_PATH } from '#/content/paths'
 import { TextColumn } from './legal-page'
@@ -260,7 +260,7 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
           </div>
         </section>
       </main>
-      <SiteFooter width="card" />
+      <SiteFooter width="card" still />
     </div>
   )
 }
@@ -306,7 +306,12 @@ export function TraktScreen({
     </main>
   )
   if (inApp) return body
-  return <div className="flex min-h-dvh flex-col">{body}</div>
+  return (
+    <div className="flex min-h-dvh flex-col">
+      {body}
+      <ReportProblem />
+    </div>
+  )
 }
 
 /** What the connection holds: sign in, consent and connect, or the

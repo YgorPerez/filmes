@@ -447,14 +447,16 @@ const CLIENT_WORDS = {
 } as const
 
 const failureNotification = (
-  { failure, state, client, code, version, fixedIn }: FailureNews,
+  { failure, state, client, code, version, fixedIn, button }: FailureNews,
   person: string,
 ): FailureNotification => ({
   kind: FailureNAME,
   session: null,
   failure,
   person,
-  title: `${state === 'new' ? 'Falha nova' : 'Falha voltou'}: ${code}`,
+  title: button
+    ? 'Problema relatado'
+    : `${state === 'new' ? 'Falha nova' : 'Falha voltou'}: ${code}`,
   body: [
     CLIENT_WORDS[client] + (version === null ? '' : `, versão ${version}`),
     ...(fixedIn === null ? [] : [`Corrigida em ${fixedIn}`]),

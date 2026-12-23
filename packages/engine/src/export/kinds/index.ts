@@ -266,16 +266,19 @@ const json = (value: unknown) =>
 const FAILURE_REPORTS = {
   kind: 'failure-reports',
   about:
-    'failure-reports/: os Relatórios de falha enviados pela sua Conta nos últimos 30 dias, como o servidor os guarda.',
+    'failure-reports/: os Relatórios de falha enviados pela sua Conta nos últimos 30 dias, como o servidor os guarda, e a imagem que você juntou a um deles (.jpg).',
 }
 
 const reportDocuments = (account: string) =>
   Effect.map(reportsOf(account), (reports) =>
-    reports.map((report): Document => ({
-      path: `${FAILURE_REPORTS.kind}/${report.id}.json`,
-      kind: FAILURE_REPORTS.kind,
-      content: json(report),
-    })),
+    reports.flatMap(({ image, ...report }): Document[] => {
+      const { kind } = FAILURE_REPORTS
+      const path = `${kind}/${report.id}`
+      return [
+        { path: `${path}.json`, kind, content: json(report) },
+        ...(image ? [{ path: `${path}.jpg`, kind, content: image }] : []),
+      ]
+    }),
   )
 
 const readme = (documents: readonly Document[]) => {

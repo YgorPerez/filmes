@@ -97,6 +97,7 @@ export function SharedHouseholdPage({ data, stale, search, ask }: PageProps) {
       palette={palette}
       wide={home}
       aside={data && <Bar data={data} search={search} />}
+      watchers={selected?.viewers.map((viewer) => viewer.person)}
     >
       <div
         className={cx(frame.page, selected && 'pb-tab-room min-[900px]:pb-0')}

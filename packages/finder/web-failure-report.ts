@@ -56,11 +56,14 @@ export function browserOf(agent: string, brave = false) {
   }
 }
 
+/** On a Casa's browser, the answer depends on who is watching. */
+async function ask(watchers: readonly string[]): Promise<unknown> {
+  const who = new URLSearchParams(watchers.map((w) => ['quem', w]))
+  return (await fetch(`${ADDRESS}?${who}`)).json()
+}
+
 async function send(report: { watchers: readonly string[]; report: object }) {
-  // On a Casa's browser, whose switch counts is who was watching.
-  const who = new URLSearchParams(report.watchers.map((w) => ['quem', w]))
-  const asked = await fetch(`${ADDRESS}?${who}`)
-  const { automatic } = (await asked.json()) as { automatic?: unknown }
+  const { automatic } = (await ask(report.watchers)) as { automatic?: unknown }
   if (automatic !== true) return
   await fetch(ADDRESS, {
     method: 'POST',
@@ -71,22 +74,56 @@ async function send(report: { watchers: readonly string[]; report: object }) {
   })
 }
 
+/** The report of `failure` on this browser, which runs `version` of the
+ * site. */
+export function siteReport(version: string, failure: Failure) {
+  const context = browserContext()
+  return {
+    ...failure,
+    client: 'site' as const,
+    version,
+    device: {
+      kind: context?.device,
+      network: context?.network,
+      ...browserOf(navigator.userAgent, 'brave' in navigator),
+    },
+  }
+}
+
 /** Sends the failures of this page, which runs `version` of the site. One
  * that does not arrive is lost in silence. */
 export const siteFailures =
   (version: string) => (failure: Failure, watchers: readonly string[]) => {
-    const context = browserContext()
-    void send({
-      watchers,
-      report: {
-        ...failure,
-        client: 'site',
-        version,
-        device: {
-          kind: context?.device,
-          network: context?.network,
-          ...browserOf(navigator.userAgent, 'brave' in navigator),
-        },
-      },
-    }).catch(() => undefined)
+    void send({ watchers, report: siteReport(version, failure) }).catch(
+      () => undefined,
+    )
   }
+
+/** What the button sends (#2928); `image` is a JPEG in base64. */
+export type ButtonReport = {
+  watchers: readonly string[]
+  report: object
+  text?: string
+  image?: string
+}
+
+/** Whether the button takes a text and an image from who is watching: a
+ * child sends neither. */
+export async function takesWords(watchers: readonly string[]) {
+  const { words } = (await ask(watchers)) as { words?: unknown }
+  return words === true
+}
+
+/** Sends one by the button; the answer's status, or 0 with no answer. */
+export async function sendByButton(report: ButtonReport) {
+  try {
+    const { status } = await fetch(`${ADDRESS}?botao=1`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(report),
+    })
+    return status
+  } catch {
+    return 0
+  }
+}

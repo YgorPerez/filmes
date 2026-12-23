@@ -244,7 +244,11 @@ describe('limits', () => {
         writes: { per_minute: 60, burst: 20 },
         quotas: { people: 200, open_sessions: 30, imports_per_day: 10 },
         sign_ups: { per_hour_per_ip: 20 },
-        failure_reports: { new_failures_per_day: 50, kept: 5000 },
+        failure_reports: {
+          new_failures_per_day: 50,
+          kept: 5000,
+          images_kept: 200,
+        },
       })
     })
 

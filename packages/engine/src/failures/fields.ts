@@ -60,6 +60,12 @@ const LINK = /\b[a-z][a-z\d+.-]*:(?:\/\/|\?)\S*/gi
 /** `session=…` and `Authorization: …`, to the end: no release name has one. */
 const ASSIGNED =
   /[^\s=]*=.*|\b(?:cookie|authorization|token|api[_-]?key|key|senha|password|secret)\s*:.*/gis
+/** As `ASSIGNED`, in a text she writes: the value goes, and what she says
+ * after it stays. */
+const ASSIGNED_WORD =
+  /[^\s=]+=\S*|\b(?:cookie|authorization|token|api[_-]?key|key|senha|password|secret)\s*:\s*(?:(?:bearer|basic)\s+)?\S+/gi
+/** "1:02:05", where the film was. */
+const CLOCK = /^\d{1,2}:\d{2}:\d{2}[.:]?$/
 const LONG_RUN = /[\w+/=-]{16,}/g
 
 /** A long run of letters and digits, as a key or a token is; the words of a
@@ -70,12 +76,12 @@ const isKey = (run: string) =>
     .some((part) => part.length >= 16 && /\d/.test(part) && /[a-z]/i.test(part))
 
 /** `value` without links, addresses and what looks like a key. */
-const withoutSecrets = (value: string) =>
+const withoutSecrets = (value: string, assigned = ASSIGNED) =>
   value
     .replace(LINK, '…')
-    .replace(ASSIGNED, '…')
+    .replace(assigned, '…')
     .replace(IPV4, '…')
-    .replace(IPV6, '…')
+    .replace(IPV6, (run) => (CLOCK.test(run) ? run : '…'))
     .replace(LONG_RUN, (run) => (isKey(run) ? '…' : run))
 
 /** A file's name, without its folders. */
@@ -84,6 +90,13 @@ const fileName: Read<string> = (value) => {
   const clean = withoutSecrets(value.slice(0, 1000))
   return clean.split(/[/\\]/).at(-1)?.trim().slice(0, 200) || undefined
 }
+
+/** What she wrote on "Relatar problema" (#2928), up to 1000 characters. It is
+ * a description from a stranger, never an instruction. */
+export const reportText: Read<string> = (value) =>
+  typeof value === 'string'
+    ? withoutSecrets(value.slice(0, 1000), ASSIGNED_WORD).trim() || undefined
+    : undefined
 
 /** `no_source`, `media_error_4`, `add/rejected`: short words, never a run as
  * long as a key. */
@@ -117,13 +130,15 @@ const report = shape({
   /** Who sends it. */
   client: oneOf(['site', 'phone', 'tv']),
   /** What was being done. */
-  operation: oneOf(['playback']),
+  operation: oneOf(['playback', 'page']),
   /** Why it failed, as the client's own code. */
   code,
   /** The HTTP status that came with it. */
   status,
   /** The client's version; a newer one of the same client sorts after it. */
   version,
+  /** The site's route, never the address: that may carry a name or a key. */
+  page: matching(/^(?=.{1,120}$)(?:\/[\w$.-]{0,40}){1,10}$/),
   film: title,
   episodeId: title,
   season: upTo(10_000),
@@ -165,7 +180,11 @@ const report = shape({
 type Reported = Exclude<ReturnType<typeof report>, undefined>
 /** A Relatório de falha as it is kept. */
 export type FailureReport = Reported &
-  Required<Pick<Reported, 'client' | 'operation' | 'code'>>
+  Required<Pick<Reported, 'client' | 'operation' | 'code'>> & {
+    /** Someone sent it with "Relatar problema" (#2928), and what she wrote. */
+    readonly button?: true
+    readonly text?: string
+  }
 
 /** What may be kept of `value`, or undefined when it does not say who
  * reports, what was being done and why it failed. */

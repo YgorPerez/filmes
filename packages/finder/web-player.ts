@@ -3,7 +3,11 @@ import {
   type ResolverAttempt,
   type ResolverTrace,
 } from './playback-trace'
-import { reportFailure, type FailureFile } from './failure-report'
+import {
+  describePlaying,
+  reportFailure,
+  type FailureFile,
+} from './failure-report'
 import { useEffect, useEffectEvent, useCallback, useRef, useState } from 'react'
 import {
   appLink,
@@ -1629,10 +1633,16 @@ function useSource(
    * Nothing about a file or link of her own ever leaves. */
   function reportFailed(failed: Failure, chosen?: number) {
     if (failed.terms || failed.refused || source?.supplied) return
+    reportFailure(...described(failed, chosen))
+  }
+  function described(
+    failed: Pick<Failure, 'code' | 'status'>,
+    chosen?: number,
+  ): Parameters<typeof reportFailure> {
     const { film, episode, shared, person } = props
     const place = source && playbackResume(source)
     const subtitles = place?.subtitles
-    reportFailure(
+    return [
       {
         operation: 'playback',
         code: failed.code ?? lastMedia.current,
@@ -1648,7 +1658,7 @@ function useSource(
         steps: trace.steps(),
       },
       shared?.viewers.map((v) => v.person) ?? [person],
-    )
+    ]
   }
   const [pending, setPending] = useState(false)
   const [replacement, setReplacement] = useState<{
@@ -1682,6 +1692,15 @@ function useSource(
     props.profile.maxResolution,
   )
   const [trace] = useState(playbackTrace)
+  // For "Relatar problema" (#2928): this play, with why it failed if it did.
+  useEffect(() =>
+    describePlaying(() => {
+      if (source?.supplied) return null
+      if (failure && !failure.terms && !failure.refused)
+        return described(failure)
+      return source || pending ? described({ code: 'reported' }) : undefined
+    }),
+  )
   const engine = useLocalEngine(props)
   /** When this play began, and the file shown for it until it plays or
    * fails: reported once to the anonymous aggregates (#2576). */

@@ -1,6 +1,6 @@
 import { homeLink } from '@filmes/finder/home-link'
 import { cx } from './ds/cx'
-import type { ReactNode, ComponentProps } from 'react'
+import { useState, type ReactNode, type ComponentProps } from 'react'
 import { JOIN_PATH } from '#/content/paths'
 import { buttonClass } from './ds/button-class'
 import { Logo } from './ds/logo'
@@ -149,6 +149,52 @@ export function NotFound({
 
 const TARGET = 'conteudo'
 
+/** "Relatar problema" (#2928): the last thing of every page's frame, and in
+ * the player's Opções. Its sheet (`report-problem.tsx`) loads when pressed.
+ * Every page loads this one: not compiled, it is half the size, and it draws
+ * a button. */
+export function ReportProblem({
+  className = 'mx-auto mt-auto min-h-11 px-4 font-ui text-caption text-fg-2 underline underline-offset-3 hover:text-fg',
+  onPress,
+  children = REPORT,
+  ...who
+}: {
+  className?: string
+  onPress?: () => void
+  children?: ReactNode
+  watchers?: readonly string[]
+  child?: boolean
+}) {
+  'use no memo'
+  const [sheet, setSheet] = useState<ReactNode>()
+  const open = () => {
+    onPress?.()
+    void loadSheet().then(
+      ({ ReportSheet }) =>
+        setSheet(
+          <ReportSheet
+            watchers={[]}
+            {...who}
+            onClose={() => setSheet(undefined)}
+          />,
+        ),
+      // Offline, or a page of before a deploy.
+      () =>
+        setSheet(<span role="alert">Sem conexão. Recarregue a página.</span>),
+    )
+  }
+  return (
+    <>
+      <button type="button" data-report="" className={className} onClick={open}>
+        {children}
+      </button>
+      {sheet}
+    </>
+  )
+}
+const loadSheet = () => import('./report-problem')
+export const REPORT = 'Relatar problema'
+
 /** The link, out of sight until the keyboard reaches it. */
 export function SkipLink() {
   return (
@@ -237,6 +283,8 @@ type OutsideShellProps = {
   /** What sits at the bar's right instead of "Entrar": the home's search
    * and profiles. */
   aside?: ReactNode
+  /** The profiles in use, on a Casa's browser. */
+  watchers?: readonly string[]
   children: ReactNode
 }
 
@@ -253,6 +301,7 @@ export function OutsideShell({
   wide = false,
   column = 'max-w-page',
   aside,
+  watchers,
   children,
 }: OutsideShellProps) {
   return (
@@ -296,6 +345,7 @@ export function OutsideShell({
         </div>
       </header>
       <SkipTarget>{children}</SkipTarget>
+      <ReportProblem watchers={watchers} />
     </div>
   )
 }

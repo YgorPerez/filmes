@@ -294,6 +294,14 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // What sends a Relatório de falha, on its own or by "Relatar problema"
+                // (#2928): read only once something failed or she pressed the button.
+                {
+                  name: 'failure-reports',
+                  test: /\/ui\/report-(?:problem|facts)\.tsx$|\/finder\/web-failure-report\.ts$/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // The open sheet and the open modal (#2870) are one popup on the
                 // same Dialog, loaded at the first press of a button.
                 {

@@ -163,3 +163,160 @@ test('a Conta of before sees the strip once, goes from it to the switch, and off
   await expect(strip).toBeHidden()
   expect(await automatic()).toBe(false)
 })
+
+test('with the switch off, she sends a page’s problem with a text and an image, seen before, and an admin reads them @layout', async ({
+  page,
+  browser,
+}, info) => {
+  const name = ownName('Relato')
+  const email = `${name.toLowerCase().replace(' ', '.')}@example.org`
+  await page.goto('/entrar')
+  await googleLogin(page, email)
+  await page.goto('/meu-gosto/conta')
+  const toggle = section(page, 'Relatórios de falha').getByRole('switch')
+  await reactHydrated(toggle)
+  await toggle.click()
+  await expect(toggle).not.toBeChecked()
+
+  await page.goto('/filme/tt9000301')
+  const button = page.getByRole('button', { name: 'Relatar problema' })
+  await reactHydrated(button)
+  await button.scrollIntoViewIfNeeded()
+  await snap(page, info, 'relatar-botao')
+  await button.focus()
+  await page.keyboard.press('Enter')
+  const sheet = page.getByRole('dialog', { name: 'Relatar problema' })
+  await sheet
+    .getByRole('textbox', { name: 'O que aconteceu?' })
+    .fill('O pôster não aparece')
+  await sheet.locator('input[type=file]').setInputFiles({
+    name: 'tela.png',
+    mimeType: 'image/png',
+    buffer: await page.screenshot(),
+  })
+  await expect(
+    sheet.getByRole('img', { name: 'A imagem que vai junto' }),
+  ).toBeVisible()
+  await snap(page, info, 'relatar-imagem')
+  const goes = sheet.getByRole('region', { name: 'O que vai junto' })
+  await expect(goes).toContainText('Jardim Suspenso')
+  await expect(goes).toContainText('chrome')
+  await goes.scrollIntoViewIfNeeded()
+  await snap(page, info, 'relatar-o-que-vai')
+  await sheet.getByRole('button', { name: 'Enviar' }).click()
+  await expect(sheet.getByText('Problema enviado. Obrigado!')).toBeVisible()
+  await snap(page, info, 'relatar-enviado')
+  await sheet.getByRole('button', { name: 'Fechar' }).last().click()
+  await expect(sheet).toBeHidden()
+  await expect(button).toBeFocused()
+
+  const admin = await browser.newPage()
+  await loginAsBruno(admin)
+  await admin.goto('/operacoes#falhas')
+  await section(admin, 'Falhas')
+    .getByRole('listitem')
+    .filter({ hasText: 'Problema relatado' })
+    .first()
+    .getByRole('link')
+    .click()
+  await section(admin, 'Relatórios').getByRole('link').first().click()
+  await expect(section(admin, 'O que a pessoa escreveu')).toContainText(
+    'O pôster não aparece',
+  )
+  await expect(section(admin, 'O que falhou')).toContainText(name)
+  const image = admin.getByRole('img', { name: 'Imagem que veio junto' })
+  await expect
+    .poll(() => image.evaluate((i: HTMLImageElement) => i.naturalWidth))
+    .toBeGreaterThan(100)
+  await snap(admin, info, 'operacoes-relato')
+  await admin.close()
+})
+
+test('from the player’s Opções a problem goes with the file and the last steps, and typing does not reach the player @layout', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  await page.route('**/api/tv/resolver', (route) =>
+    route.fulfill({
+      json: {
+        url: `http://localhost:${GOOGLE_PORT}/fixture.webm?token=SEGREDO`,
+        fileId: 'c'.repeat(64),
+        linkId: 'link-1',
+        next: 1,
+        remaining: 0,
+        sources: [1],
+        audio: ['pt-BR'],
+        sourceDetails: [
+          {
+            next: 1,
+            fileId: 'c'.repeat(64),
+            release: 'Mare.Baixa.2012.1080p.WEB-DL.mkv',
+            resolution: 1080,
+            codec: 'HEVC',
+            size: 2_147_483_648,
+            audio: ['pt-BR'],
+            addons: ['torrentio'],
+          },
+        ],
+      },
+    }),
+  )
+  await page.goto('/filme/tt9000301')
+  const start = page.getByRole('button', { name: /^Assistir filme/ })
+  await reactHydrated(start)
+  await start.click()
+  const video = page.locator('video')
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await page.mouse.move(100, 200)
+  await page.getByRole('button', { name: 'Opções', exact: true }).click()
+  const menu = page.getByRole('dialog', { name: 'Opções' })
+  const row = menu.getByRole('button', { name: 'Relatar problema' })
+  await row.scrollIntoViewIfNeeded()
+  await snap(page, info, 'player-opcoes-relatar')
+  await row.click()
+  const sheet = page.getByRole('dialog', { name: 'Relatar problema' })
+  const text = sheet.getByRole('textbox', { name: 'O que aconteceu?' })
+  await text.focus()
+  const muted = () => video.evaluate((v: HTMLVideoElement) => v.muted)
+  const before = await muted()
+  await page.keyboard.type('fim da legenda some k')
+  await expect(text).toHaveValue('fim da legenda some k')
+  expect(await muted()).toBe(before)
+  expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
+  await sheet.getByText('Arquivo e últimos passos').click()
+  await expect(sheet).toContainText('Mare.Baixa.2012.1080p.WEB-DL.mkv')
+  await expect(sheet).not.toContainText('SEGREDO')
+  await snap(page, info, 'player-relatar')
+  const sent = page.waitForRequest((request) =>
+    request.url().endsWith('/api/falhas?botao=1'),
+  )
+  await sheet.getByRole('button', { name: 'Enviar' }).click()
+  expect((await sent).postDataJSON()).toMatchObject({
+    watchers: ['bruno'],
+    text: 'fim da legenda some k',
+    report: {
+      operation: 'playback',
+      code: 'reported',
+      film: 'tt9000301',
+      file: { id: 'c'.repeat(64) },
+    },
+  })
+  await expect(sheet.getByText('Problema enviado. Obrigado!')).toBeVisible()
+  // Closing it leaves her in the player's menu, where she was.
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await expect(row).toBeVisible()
+})
+
+test('Entrar, which runs no script, takes a visitor to the sheet', async ({
+  page,
+}) => {
+  await page.goto('/entrar')
+  await page.getByRole('link', { name: 'Relatar problema' }).click()
+  const sheet = page.getByRole('dialog', { name: 'Relatar problema' })
+  await expect(sheet).toContainText('/entrar')
+  await sheet.getByRole('button', { name: 'Enviar' }).click()
+  await expect(sheet.getByText('Problema enviado. Obrigado!')).toBeVisible()
+})

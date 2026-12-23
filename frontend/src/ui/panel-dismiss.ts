@@ -35,7 +35,12 @@ export function usePanelDismiss(
       if (event.type === 'click') close()
     }
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return
+      // A sheet opened from inside it (Relatar problema) closes by its own.
+      if (
+        event.key !== 'Escape' ||
+        inside.current?.querySelector('dialog[open]')
+      )
+        return
       event.preventDefault()
       event.stopImmediatePropagation()
       close()

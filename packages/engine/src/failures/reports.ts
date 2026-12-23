@@ -15,21 +15,27 @@ import { engineError } from '../runtime/EngineError.ts'
 import { AccountAccess, Run } from '../runtime/Run.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
-import { failureReportOf, type FailureReport } from './fields.ts'
+import { failureReportOf, reportText, type FailureReport } from './fields.ts'
+import { bareJpeg } from './image.ts'
 import { joinFailure } from './join.ts'
 import { withReports } from './store.ts'
 
 // The Relatórios de falha (#2923): kept as they come, read by an admin in Operações.
 
+/** Whether "Relatar problema" takes a text and an image from `watchers`
+ * (#2928): not from a child, nor from a slug that is nobody's, which says
+ * nothing of who watched. */
+export const failureReportTakesWords = (watchers: readonly string[]) =>
+  groupLimit(watchers).pipe(
+    Effect.map((child) => child === null),
+    Effect.catchTag('EngineError', () => Effect.succeed(false)),
+  )
+
 /** The Conta a report is hers: the one that asks, else the own Conta of the
  * first of `watchers`. None when a child watched, which looks the same as
  * someone without a Conta: nothing kept says that a child did. */
 const reporterOf = Effect.fnUntraced(function* (watchers: readonly string[]) {
-  // A slug that is nobody's says nothing of who watched: no name either.
-  const child = yield* groupLimit(watchers).pipe(
-    Effect.catchTag('EngineError', () => Effect.succeed('unknown' as const)),
-  )
-  if (child !== null) return null
+  if (!(yield* failureReportTakesWords(watchers))) return null
   const access = yield* AccountAccess
   if (access !== null) return access.account
   const [first] = watchers
@@ -68,18 +74,50 @@ const makeRoom = (db: DatabaseSync, most: number) =>
     )
     .run(most)
 
+/** Past `most` images, whoever has the most loses her oldest, and the report
+ * stays. Everyone without a Conta counts as one. */
+const makeImageRoom = (db: DatabaseSync, most: number) =>
+  db
+    .prepare(
+      `DELETE FROM images WHERE (SELECT COUNT(*) FROM images) > ? AND id =
+         (SELECT MIN(id) FROM images JOIN reports USING (id)
+          GROUP BY account ORDER BY COUNT(*) DESC LIMIT 1)`,
+    )
+    .run(most)
+
+/** What someone adds to a report by "Relatar problema" (#2928). */
+interface Words {
+  readonly text?: unknown
+  /** A JPEG, whole. */
+  readonly image?: Uint8Array | undefined
+}
+
 /** Keeps what `report` may say (`failureReportOf`) and counts it in its Falha
  * (`joinFailure`). `watchers` are the Pessoas who were watching, already
  * checked by the edge; none for someone it does not know. Gives the number of
  * the report, or of the one it repeats, and what the admins are told
- * (`sendFailureNews`). */
+ * (`sendFailureNews`). With `button`, she sent it herself: it is kept even if
+ * it repeats another, with her text and image unless a child watched. */
 export const keepFailureReport = Effect.fnUntraced(function* (input: {
   readonly watchers: readonly string[]
   readonly report: unknown
+  readonly button?: Words | undefined
 }) {
-  const report = failureReportOf(input.report)
-  if (report === undefined)
+  const { button } = input
+  const said = failureReportOf(input.report)
+  if (said === undefined)
     return yield* engineError('invalid_usage', 'relatório de falha inválido')
+  const words =
+    button && (yield* failureReportTakesWords(input.watchers)) ? button : {}
+  const text = reportText(words.text)
+  const image = words.image && bareJpeg(words.image)
+  if (words.image && !image)
+    return yield* engineError('invalid_usage', 'imagem inválida')
+  const report: FailureReport = {
+    ...said,
+    ...(button && { button: true }),
+    ...(text && { text }),
+  }
   const account = yield* reporterOf(input.watchers)
   const { failure_reports: limits } = yield* accountLimits
   const { today } = yield* Run
@@ -90,12 +128,16 @@ export const keepFailureReport = Effect.fnUntraced(function* (input: {
     if (joined === null) return null
     const since = iso(now - REPEAT_MS)
     const same = repeated(db, joined.failure, account, report, since)
-    if (same !== undefined) return { id: Number(same), ...joined }
+    if (same !== undefined && !button) return { id: Number(same), ...joined }
     const { lastInsertRowid } = db
       .prepare(
         'INSERT INTO reports (day, at, account, report, failure) VALUES (?, ?, ?, ?, ?)',
       )
       .run(today, iso(now), account, JSON.stringify(report), joined.failure)
+    if (image) {
+      db.prepare('INSERT INTO images VALUES (?, ?)').run(lastInsertRowid, image)
+      makeImageRoom(db, limits.images_kept)
+    }
     makeRoom(db, limits.kept)
     return { id: Number(lastInsertRowid), ...joined }
   })
@@ -105,19 +147,22 @@ export const keepFailureReport = Effect.fnUntraced(function* (input: {
   )
 })
 
+const IMAGE = '(SELECT image FROM images WHERE id = reports.id) AS image'
+
 /** The reports of a Conta, oldest first, as "Baixar meus dados" gives
  * them (#2925): everything kept about each. */
 export const reportsOf = Effect.fnUntraced(function* (account: string) {
   const { today } = yield* Run
   const rows = yield* withReports(today, (db) =>
     db
-      .prepare('SELECT * FROM reports WHERE account = ? ORDER BY id')
+      .prepare(`SELECT *, ${IMAGE} FROM reports WHERE account = ? ORDER BY id`)
       .all(account),
   )
   return rows.map((row) => ({
     id: Number(row['id']),
     at: text(row, 'at'),
     report: JSON.parse(text(row, 'report')) as FailureReport,
+    image: row['image'] as Uint8Array | null,
   }))
 })
 
@@ -187,12 +232,18 @@ export const failureReports = Effect.gen(function* () {
   return yield* Effect.forEach(rows, readReport)
 })
 
-/** One report by its number, for an admin; null once it is deleted. */
+/** One report by its number, for an admin, with its image (a JPEG, in
+ * base64); null once it is deleted. */
 export const failureReport = Effect.fnUntraced(function* (id: number) {
   yield* admin
   const { today } = yield* Run
   const row = yield* withReports(today, (db) =>
-    db.prepare('SELECT * FROM reports WHERE id = ?').get(id),
+    db.prepare(`SELECT *, ${IMAGE} FROM reports WHERE id = ?`).get(id),
   )
-  return row === undefined ? null : yield* readReport(row)
+  if (row === undefined) return null
+  const image = row['image'] as Uint8Array | null
+  return {
+    ...(yield* readReport(row)),
+    image: image && Buffer.from(image).toString('base64'),
+  }
 })

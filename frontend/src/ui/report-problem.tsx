@@ -1,0 +1,283 @@
+import type { FailureReport } from '@filmes/engine'
+import { playingNow } from '@filmes/finder/failure-report'
+import {
+  sendByButton,
+  siteReport,
+  takesWords,
+} from '@filmes/finder/web-failure-report'
+import { useRouter } from '@tanstack/react-router'
+import { REPORT_SPOT } from '#/content/terms'
+import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Button } from './ds/button'
+import { buttonClass } from './ds/button-class'
+import { TextArea } from './ds/field'
+import { Notice } from './ds/notice'
+import SheetDialog from './ds/sheet-dialog'
+import { REPORT } from './outside-shell'
+import { Facts, FileFacts, Steps, whatFacts, whereFacts } from './report-facts'
+
+// The sheet of "Relatar problema" (#2928), which its button (`ReportProblem`, `outside-shell.tsx`) loads when pressed.
+// It shows what goes, as it was at that moment, and sends it only when she says so. The switch of the automatic
+// reports does not hold it. On a Perfil infantil, which only the server knows, it takes no text and no image.
+
+const COPY = {
+  title: REPORT,
+  lead: 'Mande o que está acontecendo agora, para a gente repetir e consertar.',
+  text: 'O que aconteceu?',
+  textHint: 'Se quiser. Não escreva senha nem chave.',
+  pick: 'Juntar uma imagem',
+  change: 'Trocar a imagem',
+  remove: 'Tirar a imagem',
+  image: 'A imagem que vai junto',
+  wrongImage: 'Não deu para abrir esta imagem. Escolha outra.',
+  what: 'O que vai junto',
+  more: 'Arquivo e últimos passos',
+  kept: 'Vai com a sua Conta, se você entrou com uma. Só a administração lê, e some em 30 dias.',
+  plain: 'Vai sem nome. Só a administração lê, e some em 30 dias.',
+  send: 'Enviar',
+  sending: 'Enviando…',
+  sent: 'Problema enviado. Obrigado!',
+  close: 'Fechar',
+  busy: 'Você já mandou vários agora há pouco. Tente de novo mais tarde.',
+  failed: 'Não deu para enviar. Confira a conexão e tente de novo.',
+}
+
+/** What is happening now: the play, or the page. The address stays: it may
+ * carry a name or a key. */
+function happening(page: string | undefined) {
+  const play = playingNow()
+  if (play) return play
+  const failure = { operation: 'page' as const, code: 'reported', page }
+  // Nothing about a file of her own leaves, its title included.
+  if (play === null) return [failure, []] as const
+  const film = /\btt\d{7,10}\b/.exec(location.href)?.[0]
+  return [{ ...failure, film }, []] as const
+}
+
+const MAX_SIDE = 1600
+/** The server takes 1 MB; base64 makes it a third longer. */
+const MAX_LENGTH = 1_390_000
+
+/** Any picture as a JPEG in base64: drawn again, smaller, so it leaves
+ * without where and when it was taken. */
+async function jpegOf(file: File) {
+  const picture = await createImageBitmap(file)
+  const scale = Math.min(1, MAX_SIDE / Math.max(picture.width, picture.height))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(picture.width * scale))
+  canvas.height = Math.max(1, Math.round(picture.height * scale))
+  const context = canvas.getContext('2d')!
+  // What is clear in the picture would turn black.
+  context.fillStyle = 'white'
+  context.fillRect(0, 0, canvas.width, canvas.height)
+  context.drawImage(picture, 0, 0, canvas.width, canvas.height)
+  picture.close()
+  for (const quality of [0.85, 0.6, 0.3]) {
+    const [head, image] = canvas.toDataURL('image/jpeg', quality).split(',')
+    if (head?.startsWith('data:image/jpeg') && image!.length <= MAX_LENGTH)
+      return image
+  }
+  throw new Error('no JPEG that fits')
+}
+
+/** Keeps her typing from the player's keys, which hear every one inside
+ * it. */
+function useOwnKeys(box: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const element = box.current
+    const stop = (event: Event) => event.stopPropagation()
+    element?.addEventListener('keydown', stop)
+    return () => element?.removeEventListener('keydown', stop)
+  }, [box])
+}
+
+function useReport(who: readonly string[]) {
+  const router = useRouter({ warn: false })
+  const [{ watchers, report }] = useState(() => {
+    const [failure, playing] = happening(
+      // The link of `/entrar`, which has no script to open this there.
+      location.hash === REPORT_SPOT
+        ? '/entrar'
+        : router?.state.matches.at(-1)?.routeId,
+    )
+    return {
+      watchers: playing.length > 0 ? playing : who,
+      report: siteReport(
+        import.meta.env.FINDER_VERSION,
+        failure,
+      ) as FailureReport,
+    }
+  })
+  /** Whether it takes her text and image; unknown until the server says. */
+  const [words, setWords] = useState<boolean>()
+  const [state, setState] = useState<'open' | 'sending' | 'sent'>('open')
+  const [problem, setProblem] = useState<string>()
+  useEffect(() => {
+    takesWords(watchers).then(setWords, () => setWords(false))
+  }, [watchers])
+  const send = async (text: string, image: string | undefined) => {
+    setState('sending')
+    setProblem(undefined)
+    const said = words ? { text: text.trim() || undefined, image } : {}
+    const status = await sendByButton({ watchers, report, ...said })
+    setState(status === 204 ? 'sent' : 'open')
+    if (status !== 204) setProblem(status === 429 ? COPY.busy : COPY.failed)
+  }
+  return { report, words, state, problem, send }
+}
+
+export function ReportSheet({
+  watchers,
+  child = false,
+  onClose,
+}: {
+  /** The profiles in use on a Casa's browser. */
+  watchers: readonly string[]
+  /** A child chosen on a Session's link, whom the server cannot tell. */
+  child?: boolean
+  onClose: () => void
+}) {
+  const { report, words, state, problem, send } = useReport(watchers)
+  const [text, setText] = useState('')
+  const [image, setImage] = useState<string>()
+  const box = useRef<HTMLDivElement>(null)
+  useOwnKeys(box)
+  const sent = state === 'sent'
+  const writes = words === true && !child
+  return (
+    <div ref={box} className="contents">
+      <SheetDialog
+        open
+        onClose={onClose}
+        title={COPY.title}
+        footer={
+          sent ? (
+            <Button size="lg" autoFocus onClick={onClose}>
+              {COPY.close}
+            </Button>
+          ) : (
+            <Button
+              size="lg"
+              disabled={words === undefined || state === 'sending'}
+              onClick={() =>
+                void send(writes ? text : '', writes ? image : undefined)
+              }
+            >
+              {state === 'sending' ? COPY.sending : COPY.send}
+            </Button>
+          )
+        }
+      >
+        {sent ? (
+          <Notice tone="ok">{COPY.sent}</Notice>
+        ) : (
+          <div className="flex flex-col gap-5">
+            <p className="text-body-m text-pretty">{COPY.lead}</p>
+            {writes && (
+              <>
+                <TextArea
+                  label={COPY.text}
+                  hint={COPY.textHint}
+                  maxLength={1000}
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                />
+                <ImageField image={image} change={setImage} />
+              </>
+            )}
+            <WhatGoes report={report} />
+            <p className="text-caption text-pretty text-fg-2">
+              {words === false || child ? COPY.plain : COPY.kept}
+            </p>
+            {problem && <Notice tone="alert">{problem}</Notice>}
+          </div>
+        )}
+      </SheetDialog>
+    </div>
+  )
+}
+
+function ImageField({
+  image,
+  change,
+}: {
+  image: string | undefined
+  change: (image: string | undefined) => void
+}) {
+  const [wrong, setWrong] = useState(false)
+  const pick = async (file: File | undefined) => {
+    if (!file) return
+    const jpeg = await jpegOf(file).catch(() => undefined)
+    setWrong(jpeg === undefined)
+    change(jpeg)
+  }
+  return (
+    <div className="flex flex-col items-start gap-3">
+      {image && (
+        <img
+          src={`data:image/jpeg;base64,${image}`}
+          alt={COPY.image}
+          className="max-h-60 max-w-full rounded-sm border border-line"
+        />
+      )}
+      <div className="flex flex-wrap gap-2">
+        <label
+          className={buttonClass({
+            variant: 'secondary',
+            className:
+              'focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-brand-ink',
+          })}
+        >
+          {image ? COPY.change : COPY.pick}
+          <input
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={(event) => {
+              void pick(event.target.files?.[0])
+              // The same file picked again is a change too.
+              event.target.value = ''
+            }}
+          />
+        </label>
+        {image && (
+          <Button variant="quiet" onClick={() => change(undefined)}>
+            {COPY.remove}
+          </Button>
+        )}
+      </div>
+      {wrong && <Notice tone="alert">{COPY.wrongImage}</Notice>}
+    </div>
+  )
+}
+
+/** Everything the report says, by the names Operações gives it. */
+function WhatGoes({ report }: { report: FailureReport }) {
+  const { film, file, steps } = report
+  return (
+    <section aria-label={COPY.what} className="flex flex-col gap-3">
+      <h3 className="text-title-s">{COPY.what}</h3>
+      <Facts
+        facts={[
+          [
+            'Título',
+            film && (document.querySelector('h1')?.textContent || film),
+          ],
+          ...whatFacts(report),
+          ...whereFacts(report),
+        ]}
+      />
+      {(file || steps) && (
+        <details>
+          <summary className={buttonClass({ variant: 'quiet' })}>
+            {COPY.more}
+          </summary>
+          <div className="flex flex-col gap-4 pt-2">
+            {file && <FileFacts file={file} />}
+            {steps && <Steps steps={steps} />}
+          </div>
+        </details>
+      )}
+    </section>
+  )
+}

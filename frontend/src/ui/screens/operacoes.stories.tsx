@@ -62,7 +62,8 @@ const FAILURES: Failure[] = [
   },
 ]
 
-const FAILED: KeptReport = {
+const FAILED: KeptReport & { image: string | null } = {
+  image: null,
   id: 12,
   failure: 3,
   at: '2026-11-20T23:41:00Z',

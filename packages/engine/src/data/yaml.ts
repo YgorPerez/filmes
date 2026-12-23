@@ -855,6 +855,7 @@ const Limits = Schema.Struct({
   failure_reports: Schema.Struct({
     new_failures_per_day: Positive,
     kept: Positive,
+    images_kept: Positive,
   }),
 })
 

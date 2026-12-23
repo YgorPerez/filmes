@@ -46,6 +46,14 @@ const MIGRATIONS: readonly string[] = [
   ALTER TABLE reports ADD COLUMN failure INTEGER;
   CREATE INDEX reports_failure ON reports (failure);
   `,
+  // The image of a report sent with "Relatar problema" (#2928), apart so that a list of reports reads none. It goes
+  // with its report, whoever deletes it: SQLite's foreign keys are on in every connection of Node.
+  `
+  CREATE TABLE images (
+    id INTEGER PRIMARY KEY REFERENCES reports (id) ON DELETE CASCADE,
+    image BLOB NOT NULL
+  ) STRICT;
+  `,
 ]
 
 const open = (path: string) => {

@@ -30,10 +30,13 @@ export type FailureFile = {
 }
 
 export type Failure = {
-  operation: 'playback'
-  /** Why it failed: `no_source`, `media_error_4`, `media_stalled`. */
+  operation: 'playback' | 'page'
+  /** Why it failed: `no_source`, `media_error_4`, `media_stalled`; or
+   * `reported`, when nothing had failed and she said so (#2928). */
   code: string
   status?: number
+  /** The site's route (`/filme/$id`), never the address. */
+  page?: string
   film?: string
   episodeId?: string
   season?: number
@@ -72,3 +75,20 @@ export function reportFailure(...said: Parameters<FailureReceiver>) {
     /* A report that fails is not a failure to report. */
   }
 }
+
+/** What "Relatar problema" (#2928) says of the title that is playing, or that
+ * failed to: null when nothing about it may leave (a file of her own). */
+type Playing = () => Parameters<FailureReceiver> | null | undefined
+
+let playing: Playing | undefined
+
+/** The player says how to describe its play; returns how to stop. */
+export function describePlaying(describe: Playing) {
+  playing = describe
+  return () => {
+    if (playing === describe) playing = undefined
+  }
+}
+
+/** The play as it is now; undefined with none. */
+export const playingNow = () => playing?.()
