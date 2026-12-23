@@ -382,3 +382,27 @@ await test('a TV without a camera installs the app: no camera feature is require
       feature,
     )
 })
+
+// Android 17 closes the local network to an app that targets it, and one that
+// targets less must not ask (#3145): the remote of the whole TV asks on her
+// tap on Controlar a TV toda, once the target gets there.
+// https://developer.android.com/privacy-and-security/local-network-permission
+await test('the app asks for the local network only from the target SDK that closes it', () => {
+  const versions = readFileSync(
+    new URL(
+      'node_modules/react-native/gradle/libs.versions.toml',
+      import.meta.url,
+    ),
+    'utf8',
+  )
+  const target = Number(/^targetSdk = "(\d+)"/m.exec(versions)?.[1])
+  const manifest = readFileSync(
+    new URL(
+      'modules/finder-device/android/src/main/AndroidManifest.xml',
+      import.meta.url,
+    ),
+    'utf8',
+  )
+  assert.ok(target > 0)
+  assert.equal(manifest.includes('ACCESS_LOCAL_NETWORK'), target >= 37)
+})

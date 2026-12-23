@@ -7,7 +7,9 @@ import { type ShelfScreen } from './app-screens'
 import { type SentTitle } from './live'
 import { ask } from './question'
 import { remoteLink } from './remote-link'
+import { wholeTv, type WholeTvFrame } from './whole-tv'
 import { toast } from './toast'
+import { tvPath, tvRoute } from './tv-path'
 import { titleFromPhone, tvBar, watchOnTv } from './watch-on-tv'
 
 const send = (action: string) => (message: object) =>
@@ -24,6 +26,62 @@ export const tvLink = remoteLink(
     return () => clearTimeout(timer)
   },
 )
+
+const missed = () => toast('A TV não recebeu o último toque.')
+
+/** The remote of the whole TV (#3145), outside Finder. */
+export const wholeLink = wholeTv(
+  (action, body) => device.wholeTv(action, JSON.stringify(body)),
+  missed,
+)
+
+export const useWholeTv = () =>
+  useSyncExternalStore(wholeLink.subscribe, wholeLink.state)
+
+/** Sends a touch the one way that reaches the TV now. */
+export const sendToTv = tvRoute({
+  path: () => tvPath(tvLink.state(), wholeLink.state()),
+  finder: tvLink.send,
+  google: wholeLink.press,
+  // As a TV's own remote repeats: a pause, then steps.
+  repeat: (run) => {
+    let timer = setTimeout(function step() {
+      timer = setTimeout(step, 120)
+      run()
+    }, 450)
+    return () => clearTimeout(timer)
+  },
+  lost: missed,
+})
+
+/** Connects to the TV of the remote for as long as the remote is on the
+ * screen, whether Finder is open there or not: that is what lets it change
+ * its way without a tap. */
+export function useWholeTvOpen(tv?: string) {
+  useEffect(() => {
+    const frames = DeviceEventEmitter.addListener(
+      'FinderWholeTv',
+      (data: string) => wholeLink.receive(JSON.parse(data) as WholeTvFrame),
+    )
+    wholeLink.load()
+    return () => {
+      frames.remove()
+      wholeLink.cancel()
+    }
+  }, [])
+  useEffect(() => {
+    wholeLink.follow(AppState.currentState === 'background' ? undefined : tv)
+    const app = AppState.addEventListener('change', (state) => {
+      if (state === 'active') wholeLink.follow(tv)
+      // Reading the code on the TV leaves the app open; anything else lets go.
+      else if (state === 'background') wholeLink.follow(undefined)
+    })
+    return () => {
+      app.remove()
+      wholeLink.follow(undefined)
+    }
+  }, [tv])
+}
 
 /** Spends the code of a TV's QR, however it was read: one scan connects. */
 export const claimRemote = tvLink.claim
@@ -87,10 +145,14 @@ export function useFollowTvs(household?: string, person?: string) {
     if (household === undefined || person === undefined) return
     const frames = DeviceEventEmitter.addListener(
       'FinderControl',
-      (data: string) =>
-        tvLink.receive(
-          JSON.parse(data) as Parameters<typeof tvLink.receive>[0],
-        ),
+      (data: string) => {
+        const frame = JSON.parse(data) as Parameters<typeof tvLink.receive>[0]
+        // Removed on the TV, the phone keeps no other way into it (#3145).
+        const { tv } = tvLink.state()
+        if (tv && frame.type === 'closed' && frame.forgotten)
+          wholeLink.forget(tv.id)
+        tvLink.receive(frame)
+      },
     )
     const app = AppState.addEventListener('change', (state) => {
       if (state === 'active') tvLink.resume()

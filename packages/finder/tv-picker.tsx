@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
-import { connectCode, type RemoteLinkState } from './remote-link'
+import { connectCode, type RemoteLinkState, type RemoteTv } from './remote-link'
 import { Input } from './ui/input'
 
 /** What to do for a TV that is not in the list. Only a TV that does not know
@@ -21,9 +21,14 @@ export function TvPicker({
   tvs,
   lost,
   notice,
+  outside = [],
+  expect,
   control,
   claim,
 }: Pick<RemoteLinkState, 'tvs' | 'lost' | 'notice'> & {
+  /** The TVs it also controls with Finder closed (#3145), closed now. */
+  outside?: readonly RemoteTv[]
+  expect?: (tv: RemoteTv) => void
   control: (id: string) => void
   claim: (code: string) => void
 }) {
@@ -49,6 +54,16 @@ export function TvPicker({
       {tvs?.map(({ id, name }) => (
         <Choice key={id} onPress={() => control(id)}>
           <Text className={label}>{name}</Text>
+        </Choice>
+      ))}
+      {outside.map((tv) => (
+        <Choice
+          key={tv.id}
+          onPress={() => expect?.(tv)}
+          accessibilityLabel={`${tv.name}, com o Finder fechado`}
+        >
+          <Text className={label}>{tv.name}</Text>
+          <Text className={body}>Finder fechado</Text>
         </Choice>
       ))}
       <Text className={body}>{help({ tvs, lost })}</Text>

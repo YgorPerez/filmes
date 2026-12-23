@@ -230,6 +230,10 @@ _Evitar_: parear o celular, Receber do celular
 Um celular que leu o QR de Conectar celular e que a TV aceita de novo sem outra leitura, até alguém o remover em "Controles conectados", o celular ou a TV sair da Casa, ou quem leu o QR deixar de ser membro. Vale para uma Casa (#3035). Um navegador também: cada login dele no site é um controle lembrado [`isBrowserRemote`], que sair do site encerra (#3040).
 _Evitar_: celular pareado, controle aprovado
 
+**Controle da TV toda** [whole TV, `WholeTv`, `wholeTv`]:
+O controle remoto do celular fora do Finder: o início da TV, os outros apps e desligar, pelo protocolo do controle remoto do Google na rede local. Cada celular configura a TV uma vez [setup, `TvSetups`], com o código do Google que ela mostra. O caminho de uma tecla [path, `tvPath`] é o do Finder enquanto ele está aberto na TV, e o do Google fora dele (#3145).
+_Evitar_: controle do Google, pareamento do Google
+
 **QR do Finder** [Finder QR, `FinderQr`]:
 Um endereço do próprio site que o Finder põe num QR: o do Pareamento da TV (`tv`), o de Conectar celular (`control`), o da autorização de administração (`admin`) e o Link da Sessão (`session`). O leitor do app recusa qualquer outro (#3034).
 

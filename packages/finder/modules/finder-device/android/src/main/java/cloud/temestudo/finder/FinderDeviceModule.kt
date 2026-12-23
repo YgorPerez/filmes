@@ -33,6 +33,7 @@ class FinderDeviceModule : Module() {
         AsyncFunction("prepare") { body: String? -> bridge.prepare(body) }
         AsyncFunction("view") { body: String -> bridge.view(body) }
         AsyncFunction("control") { action: String, body: String -> bridge.control(action, body) }
+        AsyncFunction("wholeTv") { action: String, body: String -> bridge.wholeTv(action, body) }
         AsyncFunction("scanQr") { promise: ExpoPromise -> bridge.scanQr(promise.react()) }
         AsyncFunction("finishPractice") { bridge.finishPractice() }
         AsyncFunction("accountZip") { json: String, paired: Boolean, promise: ExpoPromise ->

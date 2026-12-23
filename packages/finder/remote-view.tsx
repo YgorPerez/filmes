@@ -35,13 +35,20 @@ export type RemoteViewProps = {
   leave: () => void
   /** The TVs to choose from, with none in control. */
   picker: ReactNode
+  /** The keys go to the TV outside Finder (#3145), which says nothing of a
+   * field or a film there; `muted`: its sound, as it said last. */
+  outside?: { muted?: boolean }
+  /** What there is of the whole TV's remote, under the rest. */
+  whole?: ReactNode
+  /** Its setup, in place of everything else. */
+  setup?: ReactNode
 }
 
 /** A phone this low, or one lying down, gets lower keys. */
 const SHORT = 720
 
 export function RemoteView(props: RemoteViewProps) {
-  const { tv, back, leave, picker } = props
+  const { tv, back, leave, picker, outside, whole, setup } = props
   const typing = useKeyboardShown()
   const { width, height } = useViewport()
   // Lying down, the keys go beside the rest.
@@ -68,11 +75,16 @@ export function RemoteView(props: RemoteViewProps) {
           style={{ flex: 1 }}
           contentContainerClassName="gap-4 p-gutter"
         >
-          <PageTitle>{tv ?? 'Controlar TV'}</PageTitle>
-          {tv === undefined ? picker : <Now {...props} />}
+          {setup ?? (
+            <>
+              <PageTitle>{tv ?? 'Controlar TV'}</PageTitle>
+              {tv === undefined ? picker : !outside && <Now {...props} />}
+              {whole}
+            </>
+          )}
         </ScrollView>
         {/* The keyboard needs the room, and she is not pressing keys then. */}
-        {tv !== undefined && !typing && (
+        {tv !== undefined && !typing && !setup && (
           <Keys {...props} short={height < SHORT} beside={beside} />
         )}
       </View>
@@ -280,6 +292,7 @@ function Keys({
   keys,
   volume,
   screen,
+  outside,
   short,
   beside,
 }: RemoteViewProps & { short: boolean; beside: boolean }) {
@@ -295,7 +308,7 @@ function Keys({
       <Chevron to={name} />
     </Button>
   )
-  const muted = screen?.volume?.muted
+  const muted = outside ? outside.muted : screen?.volume?.muted
   return (
     <View
       className={

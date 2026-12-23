@@ -29,6 +29,7 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'No Explorar, Dar notas vem primeiro. No ⋯ de um card, dê nota, marque Já vi ou guarde na Minha lista.',
       'Relatar problema conta o que deu errado, no site, no celular e na TV.',
       'O celular vira o controle da TV: leia o QR de Conectar celular, no menu dela, e use setas, volume e teclado.',
+      'Com o Finder fechado na TV, o mesmo controle comanda a TV toda, no mesmo Wi-Fi: toque em Controlar a TV toda.',
       'Assistir na TV, na página de um filme ou episódio, manda o título do celular para a TV.',
       'No computador, Controlar TV fica na página da Casa, em Ajustes técnicos, Aparelhos.',
     ],
