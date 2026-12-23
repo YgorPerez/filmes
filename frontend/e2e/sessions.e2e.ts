@@ -231,7 +231,10 @@ test('two decades on the Gênero e época step reach the request (#1506, #1531)'
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one group per project')
-  await loginAsBruno(page)
+  // No film passes both decades, and an open Session with no film is redone
+  // by the next request of the same group (#547): hers alone.
+  const { email } = await ownOwner('Nina')
+  await loginAs(page, email)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
   const era = await toStep(page, 'genero')
@@ -2397,8 +2400,11 @@ test('Editar o pedido saved with no change keeps every value (#2980)', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one Session per project')
+  // No film passes all of this, and an open Session with no film is redone
+  // by the next request of the same group (#547): a group of this test alone.
+  const { person } = await ownPerson('Lia')
   const id = await openIdAsBruno({
-    attendees: ['bruno', 'iara'],
+    attendees: ['bruno', person],
     count: 3,
     request: 'tudo de uma vez',
     moods: ['leve'],
@@ -2445,12 +2451,13 @@ test("Editar o pedido saves Só o que temos asked with the Casa's Coleção and 
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one Session per project')
-  const casa = 'casa-dos-discos'
-  await engineRun((engine) =>
-    engine.run(
-      createHousehold({ name: 'Casa dos discos', members: ['bruno'] }),
-      { owner: 'bruno' },
-    ),
+  // Her Session has no film, and the next request of the same group would
+  // redo it (#547): a Dono of this test alone.
+  const { person: owner, email } = await ownOwner('Gil')
+  const { household: casa } = await engineRun((engine) =>
+    engine.run(createHousehold({ name: 'Casa dos discos', members: [] }), {
+      owner,
+    }),
   )
   await engineRun((engine) =>
     engine.run(
@@ -2459,17 +2466,19 @@ test("Editar o pedido saves Só o que temos asked with the Casa's Coleção and 
         film: 'tt9000101',
         format: 'disc',
       }),
-      { owner: 'bruno' },
+      { owner },
     ),
   )
-  const id = await openIdAsBruno({
-    attendees: ['bruno'],
-    household: casa,
-    onlyOurs: {},
-  })
+  const { session } = await engineRun((engine) =>
+    engine.run(
+      recommendSession({ attendees: [owner], household: casa, onlyOurs: {} }),
+      { owner },
+    ),
+  )
+  const { id } = session
   const before = await requestAsked(id)
   expect(before.onlyOurs).toEqual({ services: [], household: casa })
-  await loginAsBruno(page)
+  await loginAs(page, email)
   const form = await editForm(page, id)
   await toStep(page, 'onde')
   await expect(
