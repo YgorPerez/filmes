@@ -21,6 +21,7 @@ function landing(app: App, screen: Menu) {
     administer,
     back,
     downloadsFrom,
+    scanQr,
     setScreen,
     shortcut,
     switchProfile,
@@ -53,6 +54,7 @@ function landing(app: App, screen: Menu) {
         ...(home.id && {
           household: () => administer(home.id!, undefined, from('household')),
         }),
+        ...(!device.television && { scan: scanQr }),
         downloads: () => downloadsFrom(from('downloads')),
         settings: () =>
           setScreen({ ...screen, settings: true, focus: undefined }),

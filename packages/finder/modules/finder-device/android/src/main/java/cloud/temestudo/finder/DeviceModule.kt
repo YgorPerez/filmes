@@ -82,6 +82,13 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         val media = link?.let { suppliedLink(it) ?: return promise.resolve("invalid") }
         supplied.open(activity, media) { promise.resolve(it) }
     }
+    private val scanner = QrLauncher().also { context.addActivityEventListener(it) }
+
+    /** Ler QR (#3038): answers what `scan-qr.ts` reads. */
+    fun scanQr(promise: Promise) {
+        val activity = reactApplicationContext.currentActivity ?: return promise.resolve(QrLauncher.CANCELED)
+        scanner.open(activity) { promise.resolve(it) }
+    }
     private val pages = SavedPages(context)
     // Kept pages answer apart from the network, which may hold the worker for a minute.
     private val shelfWorker = Executors.newSingleThreadExecutor()

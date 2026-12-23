@@ -19,6 +19,10 @@ the audio the device cannot decode (AC3, E-AC3, DTS, TrueHD).
 Copyright The Jellyfin Project, The Android Open Source Project and the FFmpeg
 developers. Source: https://github.com/jellyfin/jellyfin-androidx-media
 
+AndroidX CameraX 1.5.1 (Apache-2.0, under the license text below), the camera
+that ZXing reads QR codes from. Copyright The Android Open Source Project.
+Source: https://android.googlesource.com/platform/frameworks/support
+
 React, React Native TV and Hermes (MIT)
 MIT License
 

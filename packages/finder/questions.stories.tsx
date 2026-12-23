@@ -2,6 +2,7 @@ import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { ask, type Question } from './question'
 import { QuestionDialog } from './questions'
+import { scanOutcome } from './scan-qr'
 import { framed, phone, tv } from './story-rooms'
 
 // Every kind of question the app asks (#2871), through `ask` as a screen
@@ -38,6 +39,17 @@ const NAMED: Question = {
   title: 'Passar a vez sem votar em tudo?',
   cancel: 'Continuar votando',
   answers: [{ text: 'Passar mesmo assim', onPress: say('Passar') }],
+}
+
+/** What Ler QR says when it opens nothing (#3038). */
+function scanned(reading: object) {
+  const { question } = scanOutcome(
+    JSON.stringify(reading),
+    'https://finder.temestudo.cloud',
+    say('Abrir os ajustes'),
+  )
+  if (!question) throw new Error('Ler QR says nothing')
+  return question
 }
 
 function Asks({ question }: { question: Question }) {
@@ -91,6 +103,22 @@ export const PhoneConfirm = { ...phone, ...asks(CONFIRM) }
 export const PhoneDanger = { ...phone, ...asks(DANGER) }
 export const PhoneThree = { ...phone, ...asks(THREE) }
 export const PhoneNamed = { ...phone, ...asks(NAMED) }
+export const PhoneCameraDenied = {
+  ...phone,
+  ...asks(scanned({ status: 'denied' })),
+}
+export const PhoneCameraBlocked = {
+  ...phone,
+  ...asks(scanned({ status: 'blocked' })),
+}
+export const PhoneNoCamera = {
+  ...phone,
+  ...asks(scanned({ status: 'unavailable' })),
+}
+export const PhoneOtherQr = {
+  ...phone,
+  ...asks(scanned({ status: 'read', text: 'https://example.org/' })),
+}
 export const TVConfirm = { ...tv, ...onTv(CONFIRM) }
 export const TVDanger = { ...tv, ...onTv(DANGER) }
 export const TVThree = { ...tv, ...onTv(THREE) }
