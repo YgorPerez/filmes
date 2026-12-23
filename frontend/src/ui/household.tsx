@@ -2388,7 +2388,13 @@ const TvRemote = lazy(() => import('./tv-remote'))
 
 /** Controlar TV (#3040): the remote of any TV of the Casa with Finder open,
  * from this browser. */
-function HouseholdRemote({ household, self }: { household: string; self: string }) {
+function HouseholdRemote({
+  household,
+  self,
+}: {
+  household: string
+  self: string
+}) {
   const [open, setOpen] = useState<boolean>()
   const close = () => setOpen(false)
   if (open)
