@@ -190,8 +190,10 @@ export function Stars({
   predicted = false,
   confidence,
   lead,
+  forYou = false,
   className = 'text-title-s',
   size = 16,
+  maxScale = Infinity,
 }: {
   /** 1 to 10, as stored or predicted. */
   rating: number
@@ -200,14 +202,19 @@ export function Stars({
   confidence?: number | null
   /** What comes before the star, "Sua nota ·", heard with it. */
   lead?: string
+  /** "pra você" after a Nota prevista. */
+  forYou?: boolean
   /** The words' type, without a colour. */
   className?: string
   /** The star's side, by the words' type. */
   size?: number
+  /** How far the phone's font size may grow it, over a poster. */
+  maxScale?: number
 }) {
   const colors = useColors()
   const { fontScale } = useViewport()
-  const side = size * fontScale
+  const side = size * Math.min(fontScale, maxScale)
+  const limit = maxScale === Infinity ? undefined : maxScale
   const words = `${className} ${predicted ? 'text-mark-ink' : 'text-fg'}`
   return (
     <View
@@ -222,13 +229,20 @@ export function Stars({
         .join(' ')}
       className="shrink flex-row flex-wrap items-center gap-1"
     >
-      {lead && <Text className={words}>{lead}</Text>}
+      {lead && (
+        <Text className={words} maxFontSizeMultiplier={limit}>
+          {lead}
+        </Text>
+      )}
       <Image
         source={FULL}
         tintColor={predicted ? colors.markInk : colors.brandInk}
         style={{ width: side, height: side }}
       />
-      <Text className={words}>{starsText(rating)}</Text>
+      <Text className={words} maxFontSizeMultiplier={limit}>
+        {starsText(rating)}
+        {forYou && ' ' + STAR_SCALE.forYou}
+      </Text>
     </View>
   )
 }

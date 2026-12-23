@@ -2,7 +2,7 @@
 // `frontend/lint/theme-color.ts`: the color written by hand in the code (a
 // `#121417`, an `rgb()` or a `color-mix()` in a string). The app's color
 // is a DESIGN.md token, in `ui/tokens.css`: on screen, the theme class
-// (`text-ink`, `bg-surface`, `bg-sticker-orange`); in a `style`, the
+// (`text-ink`, `bg-surface`, `bg-sunken`); in a `style`, the
 // variable (`var(--color-case)`), which also follows the dark theme.
 //
 // `shadcn/no-raw-colors` already catches the color in classes (`bg-[#fff]`)

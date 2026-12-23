@@ -14,6 +14,7 @@ import {
   type GallerySearch,
 } from '#/content/gallery-search'
 import {
+  digitRating,
   GALLERY_RATING,
   GALLERY,
   galleryViewOf,
@@ -56,8 +57,6 @@ import {
   useBeforeUnload,
   useLeaveQuestion,
 } from './mutation-submit'
-import { RatingDisc } from './people'
-import { RatingScale } from './rating-scale'
 import {
   RATINGS,
   lastTaken,
@@ -104,6 +103,7 @@ import { RatingStrip } from './rating-strip'
 import { EmptyState, Notice } from './ds/notice'
 import { LoadMore, VirtualGrid } from './ds/virtual-grid'
 import { FinderCard } from './ds/finder-card'
+import { StarScale, Stars } from './ds/star-scale'
 import { cardLabel } from '@filmes/finder/home'
 import type { MorePages } from './feed'
 import { useBack } from './came-from'
@@ -178,7 +178,7 @@ function RatingPending({
 }
 
 // Dar notas's Catálogo search (#923): the Catálogo combobox (#924), each film with her Nota; the film picked opens the
-// 1–10 scale under the field: a tap puts the Nota in the draft, with no reload, so the page stays where she was, and
+// scale of stars under the field: a tap puts the Nota in the draft, with no reload, so the page stays where she was, and
 // the field takes the focus back.
 
 /** A film of the results, as the draft keeps it. */
@@ -299,7 +299,7 @@ const ratingText = (pending: number | undefined, rated: number | undefined) =>
       ? undefined
       : RATINGS.yourRating(rated)
 
-/** The film she picked: its row and the 1–10 scale under it. */
+/** The film she picked: its row and the scale under it. */
 function PickedFilm({
   film,
   rated,
@@ -317,14 +317,16 @@ function PickedFilm({
   return (
     <div className="flex flex-col gap-sm rounded-card border border-rule bg-surface p-lg">
       <div className="flex items-center gap-md">
-        {pending !== undefined && <RatingDisc>{pending}</RatingDisc>}
+        {pending !== undefined && (
+          <Stars rating={pending} className="text-title-m" />
+        )}
         <SearchResultRow
           item={filmItem(film)}
           poster={covers[film.id] ?? null}
           aside={ratingText(pending, rated)}
         />
       </div>
-      <RatingScale
+      <StarScale
         label={RATINGS.scaleOf(label)}
         value={pending ?? rated ?? null}
         onRate={onRate}
@@ -339,10 +341,6 @@ function PickedFilm({
 // tabs with the Notas of this sitting, how many she has toward `[rating_percentile] min_ratings` (the one goal every
 // screen says), and Pronto. The draft is the one the Galeria's rating mode keeps too (`rating-draft.ts`). The Fila de
 // Notas is that rating mode (#571): the screen links to it under the search.
-
-/** The Nota a digit key gives on the rating card: 1 to 9, and 0 for 10. */
-const digitRating = (key: string) =>
-  /^[0-9]$/.test(key) ? Number(key) || 10 : null
 
 /** How the screen asks for a film's card (poster, synopsis, directors):
  * the route's server function; none in the tests and the stories that
@@ -867,7 +865,7 @@ function GoalBlock({ goal, onMore }: { goal: number; onMore: () => void }) {
   )
 }
 
-/** The last tap, on its disc as it sticks on, with "Voltar ao anterior". */
+/** The last tap's Nota, as it sticks on, with "Voltar ao anterior". */
 function LastTaken({
   draft,
   queue,
@@ -886,7 +884,7 @@ function LastTaken({
     <div className="-mb-lg flex min-h-touch items-center gap-md">
       {entry ? (
         <span key={draft.history.length} className="motion-safe:animate-stick">
-          <RatingDisc>{entry.rating}</RatingDisc>
+          <Stars rating={entry.rating} className="text-title-m" />
         </span>
       ) : null}
       <span className="min-w-0 flex-1 truncate text-meta text-ink-2">
@@ -903,7 +901,7 @@ function LastTaken({
   )
 }
 
-/** The Notas not yet written, each on its orange disc with "Tirar"; only
+/** The Notas not yet written, each in stars with "Tirar"; only
  * when there is one. */
 function DraftList({
   draft,
@@ -928,7 +926,9 @@ function DraftList({
             key={id}
             className="flex items-center gap-lg border-rule py-sm not-first:border-t"
           >
-            <RatingDisc>{entry.rating}</RatingDisc>
+            <span aria-hidden="true">
+              <Stars rating={entry.rating} className="w-14 text-title-m" />
+            </span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="font-display text-row-title">{entry.title}</span>
               <Meta
@@ -1011,12 +1011,8 @@ function RatingBar({ draft, count, goal, onSend, onAnswer }: RatingBarProps) {
   )
 }
 
-/** Circles the bar shows, "+N" among them when the draft has more: three
- * keep "7 de 10 Notas" and "Pronto · 7" on one line at 390px (#274). */
-const BAR_DISCS = 3
-
-/** The last Notas of the draft on small discs (three, or two and "+N"), and how
- * many she has: toward the ten, or just how many once she has them. */
+/** The last Nota of the draft, and how many she has: toward the goal, or
+ * just how many once she has them. */
 function Progress({
   draft,
   count,
@@ -1026,19 +1022,13 @@ function Progress({
   count: number
   goal: number
 }) {
-  const all = draft.history.filter((id) => id in draft.ratings)
-  const recent = all
-    .slice(all.length > BAR_DISCS ? 1 - BAR_DISCS : -BAR_DISCS)
-    .map((id) => [id, draft.ratings[id]?.rating ?? 0] as const)
-  const hidden = all.length - recent.length
+  const last = draft.history.findLast((id) => id in draft.ratings)
+  const rating = last === undefined ? undefined : draft.ratings[last]?.rating
   return (
-    <div className="flex min-w-0 items-center gap-sm">
-      {recent.length > 0 && (
-        <span aria-hidden="true" className="flex shrink-0 -space-x-2">
-          {recent.map(([id, rating]) => (
-            <SmallDisc key={id}>{rating}</SmallDisc>
-          ))}
-          {hidden > 0 && <SmallDisc muted>{`+${hidden}`}</SmallDisc>}
+    <div className="flex min-w-0 items-center gap-md">
+      {rating !== undefined && (
+        <span aria-hidden="true" className="shrink-0">
+          <Stars rating={rating} className="text-title-m" />
         </span>
       )}
       <span
@@ -1051,29 +1041,11 @@ function Progress({
   )
 }
 
-/** A Nota of the draft in the bar: the orange disc, small; `muted`, the
- * count of the ones it leaves out. */
-function SmallDisc({
-  children,
-  muted = false,
-}: {
-  children: ReactNode
-  muted?: boolean
-}) {
-  return (
-    <span
-      className={`inline-grid size-7 place-items-center rounded-round border-2 border-surface font-display text-meta-strong tabular-nums ${muted ? 'bg-surface-2 text-ink' : 'bg-sticker-orange text-on-sticker'}`}
-    >
-      {children}
-    </span>
-  )
-}
-
 /** The film to rate: on its tape (the poster, or the title on the cover),
  * the Portuguese title with the original under it, the directors, the
  * year and the runtime, the synopsis in two lines, the genres; then the
- * one scale of 1 to 10 (`RatingScale`, #923). A tap on a number is the
- * Nota; with the focus on the card, so is a digit key (0 for 10). No "Não
+ * one scale in stars (`StarScale`, #2964). A tap on a half is the Nota;
+ * with the focus on the card, a digit key gives that many stars. No "Não
  * vi": she picked the film herself (#923). */
 function FilmCardView({
   film,
@@ -1121,7 +1093,7 @@ function FilmCardView({
         <CardDetails film={film} card={card} titleRef={titleRef} />
       </div>
       <div className="border-t border-rule pt-xl">
-        <RatingScale
+        <StarScale
           value={pending ?? rated ?? null}
           hint={rated === undefined ? undefined : RATINGS.ratedNow(rated)}
           onRate={onRate}
@@ -1188,7 +1160,7 @@ const ratingBack = (view: { person: string; name: string; self: boolean }) =>
     : { href: `/pessoas/${view.person}`, label: view.name }
 
 // The Galeria's rating mode (#569, map #452): the films a Pessoa has not seen, most voted first, with the Galeria's
-// filters. A tap on a poster opens the 1–10 strip at the foot of the screen; a Nota (seen is said with one, #1542)
+// filters. A tap on a poster opens the strip of stars at the foot of the screen; a Nota (seen is said with one, #1542)
 // goes to the draft, which "Pronto" writes in one commit. "Não vi" is no Fact: the film leaves the grid for that
 // Pessoa in this browser only (localStorage, so the page works without it). When the Dono rates for herself, her
 // Notas wait in the one draft Dar notas keeps too (#923): a Nota given there is pending here, and this Pronto writes

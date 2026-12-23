@@ -21,7 +21,7 @@ export const Card: StoryObj<typeof FinderCard> = {
             title: SAMPLE_FILMS[0]!.title,
             year: SAMPLE_FILMS[0]!.year,
             runtimeMinutes: 120,
-            predicted: { value: 8.4, confidence: 0.7 },
+            predicted: { value: 8.6, confidence: 0.7 },
             imdbRating: 7.9,
           }}
         />
@@ -46,7 +46,7 @@ export const Card: StoryObj<typeof FinderCard> = {
     try {
       for (const [scale, runtime, confidence, imdb] of [
         [16, true, true, true],
-        [21, false, true, true],
+        [21, false, false, true],
         [25, false, false, true],
         [32, false, false, false],
       ] as const) {
@@ -60,7 +60,7 @@ export const Card: StoryObj<typeof FinderCard> = {
         await expect(movie!.innerText.includes('2h')).toBe(runtime)
         await expect(movie!.innerText.includes('70%')).toBe(confidence)
         await expect(movie!.innerText.includes('IMDb 7,9')).toBe(imdb)
-        await expect(movie!.innerText).toContain('previsto 8,4')
+        await expect(movie!.innerText).toMatch(/4,5\s+pra você/)
         await expect(series!.innerText.includes('3 temporadas')).toBe(runtime)
         await expect(series!.innerText).toContain('IMDb 8,4')
         if (!runtime) {
@@ -122,7 +122,7 @@ export const SealAndSkeleton: StoryObj<typeof FinderCard> = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.getByText('Escolha do app')).toBeVisible()
-    await expect(page.getByText('9')).toBeVisible()
+    await expect(page.getByText('4,5')).toBeVisible()
   },
 }
 

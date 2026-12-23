@@ -8,7 +8,7 @@
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { personView, recommend, recommendSession } from '@filmes/engine'
-import { type Locator, type Page } from '@playwright/test'
+import { type Locator, type Page, type TestInfo } from '@playwright/test'
 import {
   addOwner,
   addPerson,
@@ -510,7 +510,7 @@ test('the rating mode writes five Notas in one Pronto', async ({
   const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
   const titles: string[] = []
   // Tapped before the page hydrates, a poster does nothing: tap again.
-  for (const [i, key] of ['8', '7', '9', '0', '5'].entries()) {
+  for (const [i, key] of ['4', '3', '5', '2', '1'].entries()) {
     const label = (await buttons.nth(i).getAttribute('aria-label')) ?? ''
     titles.push(label.replace(/ \(\d{4}\).*$/, ''))
     await expect(async () => {
@@ -543,9 +543,26 @@ test('the rating mode writes five Notas in one Pronto', async ({
     await expect(section(page, 'Notas').getByText(title)).toBeVisible()
 })
 
+/** Four stars on the open strip by keyboard (#2964): an arrow goes from the
+ * heading onto the stars and walks them half by half. */
+async function giveFourByKeyboard(page: Page, info: TestInfo) {
+  const half = (stars: string) =>
+    page
+      .getByRole('dialog', { name: /^Nota de / })
+      .getByRole('button', { name: `${stars} de 5 estrelas`, exact: true })
+  await page.keyboard.press('ArrowRight')
+  await expect(half('0,5')).toBeFocused()
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowLeft')
+  await expect(half('4,5')).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await snap(page, info, 'galeria-avaliar-estrelas')
+  await page.keyboard.press('Enter')
+}
+
 test('the Nota sheet opens film details and returns with its draft', async ({
   page,
-}) => {
+}, info) => {
   const name = ownName('Detalhes')
   const email = `${name.toLowerCase().replace(' ', '.')}@example.org`
   await addOwner(name, email)
@@ -561,10 +578,7 @@ test('the Nota sheet opens film details and returns with its draft', async ({
     })
   }).toPass()
 
-  await page
-    .getByRole('dialog', { name: /^Nota de / })
-    .getByRole('button', { name: 'Nota 8' })
-    .click()
+  await giveFourByKeyboard(page, info)
   await posters.nth(1).click()
   await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
   const nota = page.getByRole('dialog', { name: /^Nota de / })
@@ -577,18 +591,23 @@ test('the Nota sheet opens film details and returns with its draft', async ({
   await details.getByRole('button', { name: 'Fechar' }).click()
 
   await expect(nota).toBeVisible()
-  await nota.getByRole('button', { name: 'Nota 7' }).click()
+  await nota
+    .getByRole('button', { name: '3,5 de 5 estrelas', exact: true })
+    .click()
   await expect(page.getByText('2 notas a gravar')).toBeVisible()
   await page.getByRole('button', { name: 'Pronto' }).click()
   await expect(
     page.getByRole('status').filter({ hasText: '2 notas salvas.' }),
   ).toBeVisible()
   await page.reload()
-  for (const [index, value] of [8, 7].entries()) {
+  for (const [index, value] of ['4', '3,5'].entries()) {
     await posters.nth(index).click()
     await expect(nota).toContainText(name)
     await expect(
-      nota.getByRole('button', { name: 'Nota ' + value }),
+      nota.getByRole('button', {
+        name: value + ' de 5 estrelas',
+        exact: true,
+      }),
     ).toHaveAttribute('aria-pressed', 'true')
     await nota.getByRole('button', { name: 'Fechar' }).click()
     await expect(posters.nth(index)).toBeFocused()
@@ -673,8 +692,12 @@ test('the rating mode asks before a tab takes the draft away', async ({
   // the first Nota of the draft (#1558), and the browser's scroll
   // anchoring keeps the posters in place.
   const before = (await buttons.nth(1).boundingBox())?.y ?? 0
-  await strip.getByRole('button', { name: 'Nota 8' }).click()
-  await expect(buttons.nth(1)).toHaveAccessibleName(/, Já vi · 8 de 10$/)
+  await strip
+    .getByRole('button', { name: '4 de 5 estrelas', exact: true })
+    .click()
+  await expect(buttons.nth(1)).toHaveAccessibleName(
+    /, Já vi · 4 de 5 estrelas$/,
+  )
   expect(
     Math.abs(((await buttons.nth(1).boundingBox())?.y ?? 0) - before),
   ).toBeLessThan(2)
@@ -735,10 +758,12 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
     .getByRole('button', { name: /^Já vi/ })
     .click()
   await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
-  await page.getByRole('button', { name: 'Nota 8' }).click()
+  await page
+    .getByRole('button', { name: '4 de 5 estrelas', exact: true })
+    .click()
   // The write is a commit to filmes-dados: slow on a busy machine.
   await expect(
-    poster.getByRole('link', { name: /Já vi · 8 de 10/ }),
+    poster.getByRole('link', { name: /Já vi · 4 de 5 estrelas/ }),
   ).toBeVisible({
     timeout: 15_000,
   })
@@ -799,10 +824,14 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
     .getByRole('button', { name: /^Já vi/ })
     .click()
   await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
-  await page.getByRole('button', { name: 'Nota 9' }).click()
+  await page
+    .getByRole('button', { name: '4,5 de 5 estrelas', exact: true })
+    .click()
   // The write is a commit to filmes-dados: slow on a busy machine.
   await expect(
-    vila.getByRole('link', { name: /3 temporadas, IMDb 8,4, Já vi · 9 de 10/ }),
+    vila.getByRole('link', {
+      name: /3 temporadas, IMDb 8,4, Já vi · 4,5 de 5 estrelas/,
+    }),
   ).toBeVisible({
     timeout: 15_000,
   })
@@ -979,7 +1008,9 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   await expect(page.getByText('2 filmes da saga a gravar')).toBeAttached()
   await snap(page, info, 'avaliar-saga-folha')
   await sheet.getByRole('button', { name: 'Próximo' }).click()
-  await sheet.getByRole('button', { name: 'Nota 8' }).click()
+  await sheet
+    .getByRole('button', { name: '4 de 5 estrelas', exact: true })
+    .click()
   await snap(page, info, 'avaliar-saga-nota')
   await sheet.getByRole('button', { name: 'Pular' }).click()
   await sheet.getByRole('button', { name: 'Gravar', exact: true }).click()
@@ -1013,8 +1044,8 @@ test('two offline gallery tabs preserve both ratings and require a choice after 
   }
   await context.setOffline(true)
   await Promise.all([
-    page.getByRole('button', { name: 'Nota 8', exact: true }).click(),
-    other.getByRole('button', { name: 'Nota 6', exact: true }).click(),
+    page.getByRole('button', { name: '4 de 5 estrelas', exact: true }).click(),
+    other.getByRole('button', { name: '3 de 5 estrelas', exact: true }).click(),
   ])
   const pending = page.getByRole('complementary', {
     name: 'Alterações pendentes',
