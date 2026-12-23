@@ -382,8 +382,7 @@ function filtersOf(
   person: string | null,
   clauses: ReadonlyArray<Clause>,
 ): { where: string[]; params: Array<string | number> } {
-  // A request with no filter at all still has a WHERE.
-  const where = ['TRUE', ...clauses.map((clause) => clause.sql)]
+  const where = clauses.map((clause) => clause.sql)
   const params: Array<string | number> = clauses.flatMap(
     (clause) => clause.params,
   )
@@ -422,7 +421,8 @@ function filtersOf(
     )
     params.push(person, person)
   }
-  return { where, params }
+  // A request with no filter at all still has a WHERE.
+  return { where: where.length > 0 ? where : ['TRUE'], params }
 }
 
 /** The offer types and the year shortcut are of their lists (#1177). */
