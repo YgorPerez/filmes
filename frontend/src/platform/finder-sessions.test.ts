@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  addReaction,
   history,
   makeEngine,
   readSession,
@@ -9,6 +10,7 @@ import {
   yamlToJson,
 } from '@filmes/engine'
 import type { HomeSessions } from '@filmes/finder/home-sessions'
+import type { SessionListed } from '@filmes/finder/personal'
 import type { SessionView } from '@filmes/finder/session-view'
 import type { TellForm } from '@filmes/finder/tell'
 import {
@@ -156,6 +158,66 @@ test('Sessões no celular: the list says who is in an open Sessão, and its film
   expect((await post('sessao-hoje', { session, film })).status).toBe(200)
   const filmTitle = (await read(session)).tonight!.title
   expect(await listed()).toMatchObject({ people, filmTitle })
+})
+
+test('the Sessões list leads with posters, who was there and their stars (#2981)', async () => {
+  const { engine, get, post, read } = await brunoPhone(useFixture())
+  const open = async (attendees: string[]) => {
+    const opened = await engine.run(recommendSession({ attendees }), {
+      owner: 'bruno',
+    })
+    if (opened.exitCode !== 0) throw new Error('open')
+    return opened.output.session.id
+  }
+  const rows = async () => {
+    const { sessions } = (await (await get('sessoes')).json()) as {
+      sessions: SessionListed[]
+    }
+    return new Map(sessions.map((s) => [s.id, s.row]))
+  }
+  const tonight = await open(['bruno', 'iara'])
+  const cards = (await read(tonight)).cards
+  const listed = (await rows()).get(tonight)
+  expect(listed).toMatchObject({
+    when: 'Hoje',
+    state: 'open',
+    people: [
+      { person: 'bruno', name: 'Você' },
+      { person: 'iara', name: 'Iara' },
+    ],
+  })
+  // Its first films, by the title the Cartaz says, and how many more.
+  expect(listed!.films.map(({ id, title }) => ({ id, title }))).toEqual(
+    cards.slice(0, 3).map(({ id, title }) => ({ id, title })),
+  )
+  expect(listed!.more ?? 0).toBe(cards.length - 3)
+  expect(listed).not.toHaveProperty('chosen')
+
+  // Only Iara's Como foi: the list has her stars, and Contar is still to come.
+  const film = cards[1]!.id
+  const quick = await engine.run(
+    addReaction({ session: tonight, person: 'iara', film, rating: 9 }),
+  )
+  expect(quick.exitCode).toBe(0)
+  expect((await rows()).get(tonight)).toMatchObject({
+    state: 'told',
+    chosen: true,
+    films: [{ id: film, title: cards[1]!.title }],
+    people: [{ name: 'Você' }, { name: 'Iara', rating: 9 }],
+  })
+  expect(await read(tonight)).toMatchObject({ open: false, partial: true })
+  const told = {
+    film,
+    answers: [{ person: 'bruno', rating: 7 }],
+  }
+  expect((await post('sessao-contar', { session: tonight, told })).status).toBe(
+    200,
+  )
+  expect(await read(tonight)).not.toHaveProperty('partial')
+  expect((await rows()).get(tonight)?.people).toEqual([
+    { person: 'bruno', name: 'Você', rating: 7 },
+    { person: 'iara', name: 'Iara', rating: 9 },
+  ])
 })
 
 test('the owner can retry feedback for the confirmed film without duplicating history (#2361)', async () => {

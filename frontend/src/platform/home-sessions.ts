@@ -4,11 +4,11 @@
 // chosen on a device of the Casa. Server only.
 
 import {
-  chosenReactions,
   filmCovers,
   requestToday,
-  type BillboardReaction,
+  toldReactions,
   type Engine,
+  type ToldReaction,
 } from '@filmes/engine'
 import type {
   HomeAttendee,
@@ -23,7 +23,7 @@ import type { SessionItem } from './session-item'
 export interface HomeShelf {
   today(): Promise<string | null>
   covers(films: readonly string[]): Promise<Record<string, string | null>>
-  reactions(session: string): Promise<readonly BillboardReaction[] | null>
+  reactions(session: string): Promise<readonly ToldReaction[] | null>
 }
 
 export const homeShelf = (engine: Engine): HomeShelf => ({
@@ -31,7 +31,7 @@ export const homeShelf = (engine: Engine): HomeShelf => ({
   covers: async (films) =>
     valueOf(await engine.run(filmCovers({ films }))) ?? {},
   reactions: async (session) =>
-    valueOf(await engine.run(chosenReactions({ session }))),
+    valueOf(await engine.run(toldReactions([session])))?.[session] ?? null,
 })
 
 /** How many of tonight's titles its card names. */
@@ -50,11 +50,11 @@ const isTonight = (s: SessionItem, person: string, today: string | null) =>
   s.date === today &&
   s.attendees.some((a) => a.person === person)
 
-/** Who was there, `self` first and as "Você". */
-function peopleOf(
-  { attendees }: SessionItem,
+/** Who was there, `self` first and as "Você", with what each gave. */
+export function peopleOf(
+  { attendees }: Pick<SessionItem, 'attendees'>,
   self: string | undefined,
-  reactions: readonly BillboardReaction[] = [],
+  reactions: readonly ToldReaction[] = [],
 ): HomeAttendee[] {
   const hers = attendees.filter((a) => a.person === self)
   const others = attendees.filter((a) => a.person !== self)
@@ -63,14 +63,13 @@ function peopleOf(
     return {
       person,
       name: person === self ? 'Você' : name,
-      // The engine writes a Nota as text, 1 to 10: "8,3".
-      ...(given?.rating && { rating: Number(given.rating.replace(',', '.')) }),
-      ...(given?.reaction && { level: given.reaction }),
+      ...(given?.rating != null && { rating: given.rating }),
+      ...(given?.report && { level: given.report }),
     }
   })
 }
 
-const stateOf = (s: SessionItem): HomeSession['state'] =>
+export const stateOf = (s: SessionItem): HomeSession['state'] =>
   s.toTell ? 'to-tell' : s.open ? 'open' : 'told'
 
 async function lastSession(

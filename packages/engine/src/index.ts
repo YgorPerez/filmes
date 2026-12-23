@@ -373,6 +373,7 @@ export {
   openSession,
   openSessions,
   readSessionSummary,
+  isPartial,
   recommendationFields,
   sessionContext,
   type OpenSession,

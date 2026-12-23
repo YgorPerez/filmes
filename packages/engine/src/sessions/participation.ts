@@ -137,26 +137,45 @@ const toldReaction = (value: YamlValue): ToldReaction | null => {
 const upToOf = (value: YamlValue | undefined) =>
   typeof value === 'string' && { upTo: value }
 
+/** The Feedback a Session's file keeps, or null while it is open. */
+const feedbackIn = (id: string, front: YamlMapping): ToldFeedback | null => {
+  if (isOpen(front)) return null
+  const chosen = front.get('chosen')
+  const feedback = front.get('feedback')
+  const list = isMapping(feedback) ? feedback.get('reactions') : null
+  return {
+    session: id,
+    chosen: pyTruthy(chosen) ? pyStrValue(chosen ?? null) : null,
+    reactions: isSequence(list)
+      ? list.flatMap((r) => toldReaction(r) ?? [])
+      : [],
+    ...(isMapping(feedback) && upToOf(feedback.get('up_to'))),
+    ...(isPartial(front) && { partial: true as const }),
+  }
+}
+
 /** The Feedback of Session `id`, or null while it is open. */
 export const recordedFeedback = (
   id: string,
 ): Effect.Effect<ToldFeedback | null, EngineError, EngineServices> =>
-  Effect.gen(function* () {
-    const { frontmatter } = yield* readSession(id)
-    if (isOpen(frontmatter)) return null
-    const chosen = frontmatter.get('chosen')
-    const feedback = frontmatter.get('feedback')
-    const list = isMapping(feedback) ? feedback.get('reactions') : null
-    return {
-      session: id,
-      chosen: pyTruthy(chosen) ? pyStrValue(chosen ?? null) : null,
-      reactions: isSequence(list)
-        ? list.flatMap((r) => toldReaction(r) ?? [])
-        : [],
-      ...(isMapping(feedback) && upToOf(feedback.get('up_to'))),
-      ...(isPartial(frontmatter) && { partial: true as const }),
-    }
-  })
+  Effect.map(readSession(id), ({ frontmatter }) => feedbackIn(id, frontmatter))
+
+/** What each Presente gave the film of each told Session of `sessions`, by
+ * id, in one run whatever their number: Início and the Sessões list
+ * (#2981). An open one, one that saw nothing and one the request may not
+ * read are left out. */
+export const toldReactions = Effect.fnUntraced(function* (
+  sessions: ReadonlyArray<string>,
+) {
+  const told: Record<string, ReadonlyArray<ToldReaction>> = {}
+  for (const id of sessions) {
+    const feedback = yield* recordedFeedback(id).pipe(
+      Effect.orElseSucceed(() => null),
+    )
+    if (feedback?.chosen) told[id] = feedback.reactions
+  }
+  return told
+})
 
 // A guest on the Link da Sessão becomes a Pessoa (#399, map #395). Someone whose name is not on the link taps "Não
 // estou na lista" and gives her name: she becomes a Pessoa in filmes-dados, the Session keeps her slug in

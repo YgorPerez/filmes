@@ -4,7 +4,7 @@ import {
   answerBillboard,
   billboard,
   billboardModel,
-  chosenReactions,
+  toldReactions,
   filmDetails,
   personVeto,
   recommendSession,
@@ -183,15 +183,38 @@ describe('model', () => {
   })
 
   describe('the closed Cartaz (#264)', () => {
-    test('chosenReactions is null while open and for "não vimos nada"', async () => {
+    test('toldReactions reads many Sessions at once, only the told ones (#2981)', async () => {
       const fixture = useFixture()
-      const session = await recommend(fixture, { attendees: ['dono', 'iara'] })
-      const id = session.session.id
-      const open = await fixture.ok(chosenReactions({ session: id }))
-      await fixture.ok(recordFeedback({ session: id, film: null }))
-      const none = await fixture.ok(chosenReactions({ session: id }))
+      const seen = await recommend(fixture, { attendees: ['dono', 'iara'] })
+      const open = await recommend(fixture, { attendees: ['dono', 'teo'] })
+      const none = await recommend(fixture, { attendees: ['iara', 'teo'] })
+      await fixture.ok(
+        recordFeedback({ session: none.session.id, film: null }),
+      )
+      await fixture.ok(
+        recordFeedback({
+          session: seen.session.id,
+          film: seen.films[0]!.id,
+          ratings: ['dono=8/10'],
+          reports: ['iara=gostou'],
+        }),
+      )
 
-      expect([open, none]).toEqual([null, null])
+      const read = await fixture.ok(
+        toldReactions([
+          seen.session.id,
+          open.session.id,
+          none.session.id,
+          'nada-assim',
+        ]),
+      )
+
+      expect(read).toEqual({
+        [seen.session.id]: [
+          { person: 'bruno', rating: 8, report: null, comment: null },
+          { person: 'iara', rating: null, report: 'liked', comment: null },
+        ],
+      })
     })
   })
 

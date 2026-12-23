@@ -25,13 +25,16 @@ import {
   test,
 } from './support'
 
-/** Opens a Session for `attendees`, as Bruno; gives its id. */
-const openSession = async (attendees: string[]) =>
+/** Opens a Session for `attendees`, as Bruno, today or on `day`; gives its
+ * id. */
+const openSession = async (attendees: string[], day = '2026-11-20') =>
   (
-    await engineRun((engine) =>
-      engine.run(recommendSession({ attendees, count: 3 }), {
-        owner: 'bruno',
-      }),
+    await engineRun(
+      (engine) =>
+        engine.run(recommendSession({ attendees, count: 3 }), {
+          owner: 'bruno',
+        }),
+      { FILMES_HOJE: day },
     )
   ).session.id
 
@@ -77,22 +80,18 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one group per project')
-  const first = await openSession(['dono', 'rosa', 'quim'])
+  const first = await openSession(['dono', 'rosa', 'quim'], '2026-11-19')
   await loginAsBruno(page)
   await snap(page, info, 'inicio')
 
-  // Sessões leads to its Feedback (the home shows only the latest, and the
-  // other project opens its own at the same time).
+  // The notice over Sessões leads to the ones to tell, and a tap there to its
+  // Feedback (#2981).
   await tab(page, 'Sessões').click()
-  await page.getByRole('link', { name: 'Para contar', exact: true }).click()
+  await expect(page.getByRole('list', { name: 'Sessões' })).toBeVisible()
+  await snap(page, info, 'sessoes')
+  await page.getByRole('link', { name: /^\d+ Sess(ão|ões) para contar$/ }).click()
   await expect(page).toHaveURL(/\/sessoes\?filtro=para-contar$/)
-  await page
-    .getByRole('listitem')
-    .filter({
-      has: page.locator(`a[href="/sessoes/${first}"]`),
-    })
-    .getByRole('link', { name: 'Contar como foi' })
-    .click()
+  await page.locator(`a[href="/sessoes/${first}/contar"]`).click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${first}/contar$`))
   await expect(satisfaction(page)).toContainText(
     'Ninguém deste grupo está atrás dos outros',
@@ -129,9 +128,23 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   await expect(page.getByRole('checkbox', { name: 'Quim' })).toBeChecked()
   await page.goto('/feedback')
   await expect(page).toHaveURL(/\/sessoes\?filtro=para-contar$/)
-  await expect(page.locator(`a[href="/sessoes/${first}"]`)).toHaveCount(0)
-  await page.getByRole('link', { name: 'Todas' }).click()
-  await expect(page.locator(`a[href="/sessoes/${first}"]`)).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Para contar' }),
+  ).toBeVisible()
+  await expect(page.locator(`a[href="/sessoes/${first}/contar"]`)).toHaveCount(
+    0,
+  )
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: 'Sessões', exact: true })
+    .click()
+  // The told one has everyone's stars.
+  await expect(page.locator(`a[href="/sessoes/${first}"]`)).toContainText(
+    'Quim',
+  )
+  await expect(
+    page.locator(`a[href="/sessoes/${first}"]`).getByText(starsLabel(9)),
+  ).toBeAttached()
 
   // The same group again: Rosa left the first Session the least satisfied.
   const next = await openSession(['dono', 'rosa', 'quim'])

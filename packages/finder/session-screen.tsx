@@ -560,7 +560,7 @@ function SessionBody({
       key="tell"
       access={access}
       session={view.id}
-      told={!view.open}
+      told={!view.open && !view.partial}
       open={openTelling}
       primary={telling}
       preferred={telling && landing}

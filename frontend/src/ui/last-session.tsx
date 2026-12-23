@@ -1,7 +1,6 @@
 import { useHydrated, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import type {
-  HomeAttendee,
   HomeSession,
   HomeSessions,
 } from '@filmes/finder/home-sessions'
@@ -12,25 +11,11 @@ import {
   sessionPath,
 } from '#/content/paths'
 import { repeatSession } from '#/content/sessions'
+import { Attendees } from './attendee-stars'
 import { AppLink, BusyLabel, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
-import { Stars } from './ds/stars'
 import { RowCover } from './row-cover'
-
-/** Who was there and, once told, what she gave: "Você ★ 3". */
-function Attendee({ person }: { person: HomeAttendee }) {
-  const level = LAST_SESSION.level(person)
-  return (
-    <li className="flex items-baseline gap-1">
-      {person.name}
-      {person.rating !== undefined && <Stars rating={person.rating} />}
-      {person.rating === undefined && level && (
-        <span className="text-fg-2">{level}</span>
-      )}
-    </li>
-  )
-}
 
 /** Refazer, in one tap: asks, then goes to the Sessão it opened. By hand,
  * for the shared forms come with the Friends screen's code. */
@@ -123,14 +108,7 @@ export function LastSession({ sessions }: { sessions: HomeSessions }) {
               <p className="text-caption text-fg-2">
                 {LAST_SESSION.when(last, today)}
               </p>
-              <ul
-                aria-label={LAST_SESSION.people}
-                className="flex flex-wrap gap-x-4 gap-y-1 text-body-m"
-              >
-                {last.people.map((person) => (
-                  <Attendee key={person.person} person={person} />
-                ))}
-              </ul>
+              <Attendees people={last.people} />
             </div>
           </div>
           <Actions last={last} today={today} />

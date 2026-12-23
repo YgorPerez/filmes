@@ -1,3 +1,8 @@
+import {
+  openFirst,
+  toTell,
+  type SessionRow,
+} from '@filmes/finder/session-list'
 import { createServerFn } from '@tanstack/react-start'
 import {
   isNoteToken,
@@ -24,28 +29,27 @@ export const readSessions = createServerFn({ method: 'GET' })
     )
   })
 
-/** The Sessions `/sessoes` lists. "Para contar": the open ones, which
- * still wait for their Feedback. */
-export const listedSessions = <S extends { open: boolean }>(
-  sessions: S[] | null,
+/** The Sessions `/sessoes` lists, the ones not told first. "Para contar":
+ * the ones its notice counts (#2981). */
+export const listedSessions = (
+  sessions: SessionRow[] | null,
   pendingOnly: boolean,
-): S[] | null =>
-  pendingOnly ? (sessions?.filter((session) => session.open) ?? null) : sessions
+) => sessions && openFirst(pendingOnly ? toTell(sessions) : sessions)
 
-/** A Session that was already told, among `sessions`: what they saw
- * (#272). Undefined when `id` is not one. */
+/** A Session that was already told: what they saw (#272). Undefined when
+ * `session` is not one. */
 export function toldSession(
-  sessions:
-    | readonly {
-        id: string
+  session:
+    | {
         open: boolean
         chosen: { title: string | null } | null
         attendees: readonly { owner: boolean }[]
-      }[]
+      }
+    | 'unknown'
     | null,
-  id: string,
 ): { title: string | null; outside?: true; mine: boolean } | undefined {
-  const told = sessions?.find((s) => s.id === id && !s.open)
+  const told =
+    session && session !== 'unknown' && !session.open ? session : undefined
   return (
     told && {
       title: told.chosen?.title ?? null,
@@ -57,6 +61,17 @@ export function toldSession(
     }
   )
 }
+
+/** What the told Session `id` saw, for the way in to Contar como foi that
+ * comes late (#272). */
+export const readToldSession = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data: id }) => {
+    requireOwner(context.owner)
+    const { appSession } = await import('#/platform/sessions')
+    return toldSession(await appSession(id, context.owner.person))
+  })
 
 /** What `/` shows (`homeData`): the setup guide, the latest Sessão and the
  * MCP address. A request with no Dono is refused, as above. */

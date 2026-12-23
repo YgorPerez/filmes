@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { billboard } from '../billboard/billboard.ts'
 import { engineError } from '../runtime/EngineError.ts'
-import { listSessions, type SessionSummary } from '../sessions/directory.ts'
+import { isPartial, listSessions, type SessionSummary } from '../sessions/directory.ts'
 import { withOpenWords } from '../sessions/open-words.ts'
 import { pyStrValue } from '../data/yaml.ts'
 import {
@@ -85,6 +85,7 @@ export const tvSessionRead = Effect.fnUntraced(function* (
       votes &&
       attendees.length > 1 && { responses: sharedResponses(front) }),
     waiting: waitingOf(front),
+    partial: isPartial(front),
     sharedPlan: votes ? sharedPlanOf(front) : undefined,
     shared: votes ? sharedTurnOf(front) : undefined,
     date: pyStrValue(front.get('date') ?? ''),
@@ -125,7 +126,7 @@ export const tvVote = Effect.fnUntraced(function* (
   })
 })
 
-/** How many Sessões the device lists: the latest of its Casa. */
+/** How many told Sessões the device lists: the latest of its Casa. */
 const LISTED = 5
 
 const textsOf = (values: unknown) =>
@@ -137,6 +138,10 @@ const textsOf = (values: unknown) =>
 const listedFor = (group: Group) => (s: SessionSummary) =>
   s.household?.household === group.h.slug &&
   ofTheCasa(group, textsOf(s.attendees))
+
+/** The members of the Casa, as a Sessão's page names its Presentes. */
+const namedMembers = (group: Group) =>
+  group.members.map(({ slug, name, owner }) => ({ person: slug, name, owner }))
 
 /** The Sessões Início says of `person`, the profile chosen on the device
  * (#2944): those of the Casa she is in, the latest first, and the members
@@ -151,11 +156,7 @@ export const tvHomeSessions = Effect.fnUntraced(function* (
     sessions: sessions
       .filter(listedFor(group))
       .filter((s) => textsOf(s.attendees).includes(person)),
-    people: group.members.map(({ slug, name, owner }) => ({
-      person: slug,
-      name,
-      owner,
-    })),
+    people: namedMembers(group),
   }
 })
 
@@ -173,32 +174,23 @@ export const tvRepeatSession = Effect.fnUntraced(function* (
   return yield* tvSession(token, attendees, asked)
 })
 
-/** Keep all open slots when the device also requests recent responses. An
- * open one names its Presentes, all members this device may show, and its
- * confirmed film (#2822). */
+/** The Sessões of the Casa the device lists, the latest first: every open
+ * one and, with `includeTold`, the last told ones. An open one names its
+ * Presentes, all members this device may show, and its confirmed film
+ * (#2822); `people`, the members who may be named. */
 export const tvSessions = Effect.fnUntraced(function* (
   token: GroupAccess,
   includeTold = false,
 ) {
   const group = yield* groupMembers(token)
   const { sessions } = yield* listSessions
-  const listed = sessions.filter(
-    (s) => (s.open || (includeTold && !!s.chosen)) && listedFor(group)(s),
-  )
-  const named = yield* withOpenWords([
-    ...listed.filter((s) => s.open).slice(0, LISTED),
-    ...listed.filter((s) => !s.open).slice(0, LISTED),
-  ])
+  const listed = sessions.filter(listedFor(group))
+  const told = includeTold ? listed.filter((s) => !s.open && s.chosen) : []
   return {
-    sessions: named.map((s) => ({
-      id: s.id,
-      date: s.date,
-      version: s.version,
-      ...(!s.open && { told: true }),
-      ...(includeTold &&
-        (s.chosen || s.tonight) && { film: s.chosen ?? s.tonight }),
-      ...(s.people && { people: s.people }),
-      ...(s.filmTitle && { filmTitle: s.filmTitle }),
-    })),
+    sessions: yield* withOpenWords([
+      ...listed.filter((s) => s.open),
+      ...told.slice(0, LISTED),
+    ]),
+    people: namedMembers(group),
   }
 })

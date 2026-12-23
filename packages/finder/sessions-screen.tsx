@@ -1,21 +1,29 @@
-import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
-import { useCallback } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { BackLink, ListRow, PageTitle } from './page-parts'
+import { useCallback, useEffect, useState } from 'react'
+import { BackHandler, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
-import { body } from './cinema'
-import { sessionDay, type SessionAccess } from './session-access'
-import { sessionLine } from './session-view'
-import type { SessionListed } from './personal'
+import { alert, body } from './cinema'
+import type { SessionAccess } from './session-access'
+import {
+  openFirst,
+  SESSION_LIST,
+  toTell,
+  type SessionRow,
+} from './session-list'
+import { SessionRows } from './session-rows'
 import { Busy, Failed, useRead } from './social-parts'
+import type { TellForm } from './tell'
+import { TellScreen } from './tell-session'
 import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
 
 // The Sessões on the phone and the TV (#2172, map #2146): the way to Pedir
-// filme (`ask-screen.tsx`), the open ones, any of which opens, and the way
-// in with a Código.
+// filme (`ask-screen.tsx`), a notice that counts the ones to tell and opens
+// them (#2981), every Sessão by its posters, and the way in with a Código.
 
 export type SessionsScreenProps = {
   enter: () => void
+  tv: boolean
   access: SessionAccess
   /** Opens Pedir filme. */
   ask: () => void
@@ -25,12 +33,30 @@ export type SessionsScreenProps = {
 
 export function SessionsScreen({
   access,
+  tv,
   ask,
   back,
   enter,
   open,
 }: SessionsScreenProps) {
-  const list = useRead(useCallback(() => access.sessions(), [access]))
+  const read = useCallback(
+    async () => openFirst((await access.sessions()).map((s) => s.row)),
+    [access],
+  )
+  const list = useRead(read)
+  const [telling, tell] = useState(false)
+  const rows = typeof list.value === 'string' ? [] : list.value
+  if (telling)
+    return (
+      <ToTell
+        access={access}
+        tv={tv}
+        rows={toTell(rows)}
+        told={list.reload}
+        close={() => tell(false)}
+      />
+    )
+  const notice = SESSION_LIST.notice(toTell(rows).length)
   return (
     <ScrollView
       // The app's frame gives the margin; the ring needs its room (#2709).
@@ -38,18 +64,19 @@ export function SessionsScreen({
       contentContainerClassName="gap-4 px-5 py-1"
     >
       <BackLink preferred={false} label="Início" onPress={back} />
-      <PageTitle>Sessões</PageTitle>
+      <PageTitle>{SESSION_LIST.title}</PageTitle>
       <Button focusable hasTVPreferredFocus onPress={ask}>
         <Words>+ Pedir filme</Words>
       </Button>
+      {notice && <ListRow title={notice} onPress={() => tell(true)} />}
       {list.value === 'busy' ? (
         <Busy />
-      ) : list.value === 'failed' || list.value === 'missing' ? (
+      ) : typeof list.value === 'string' ? (
         <Failed>Não deu para ler as Sessões. Confira a conexão.</Failed>
-      ) : list.value.length === 0 ? (
-        <Text className={body}>Nenhuma Sessão aberta.</Text>
+      ) : rows.length === 0 ? (
+        <Text className={body}>{SESSION_LIST.empty}</Text>
       ) : (
-        <Listed sessions={list.value} open={open} />
+        <SessionRows rows={rows} tv={tv} open={open} />
       )}
       <Choice onPress={enter}>
         <Text className={label}>Entrar com código de Sessão</Text>
@@ -58,24 +85,81 @@ export function SessionsScreen({
   )
 }
 
-function Listed({
-  sessions,
-  open,
+/** Android's Back takes this step back, not the page's. */
+function useBack(step: () => void) {
+  useEffect(() => {
+    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
+      step()
+      return true
+    })
+    return () => handler.remove()
+  }, [step])
+}
+
+/** What the notice opens: the Sessões still to tell, each a tap from Contar
+ * como foi. */
+function ToTell({
+  access,
+  tv,
+  rows,
+  told,
+  close,
 }: {
-  sessions: SessionListed[]
-  open: (id: string) => void
+  access: SessionAccess
+  tv: boolean
+  rows: readonly SessionRow[]
+  /** One was told: the list is read again. */
+  told: () => void
+  close: () => void
 }) {
-  return (
-    <View className="gap-2.5">
-      <SectionTitle>Abertas e recentes</SectionTitle>
-      {sessions.map((session) => (
-        <ListRow
-          key={session.id}
-          title={sessionDay(session)}
-          detail={session.told ? 'Contada' : sessionLine(session)}
-          onPress={() => open(session.id)}
+  const [telling, setTelling] = useState<{ id: string; form: TellForm }>()
+  const [failed, fail] = useState(false)
+  const leave = () => (telling ? setTelling(undefined) : close())
+  useBack(leave)
+  const open = (id: string) => {
+    fail(false)
+    access.form(id).then(
+      (form) => setTelling({ id, form }),
+      () => fail(true),
+    )
+  }
+  if (telling)
+    return (
+      <View className="gap-4 py-1">
+        <BackLink
+          preferred={false}
+          label={SESSION_LIST.toTell}
+          onPress={leave}
         />
-      ))}
-    </View>
+        <TellScreen
+          access={access}
+          session={telling.id}
+          form={telling.form}
+          television={tv}
+          done={() => {
+            setTelling(undefined)
+            told()
+          }}
+        />
+      </View>
+    )
+  return (
+    <ScrollView className="-mx-5" contentContainerClassName="gap-4 px-5 py-1">
+      <BackLink
+        preferred={rows.length === 0}
+        label={SESSION_LIST.title}
+        onPress={leave}
+      />
+      <PageTitle>{SESSION_LIST.toTell}</PageTitle>
+      {failed && (
+        <Text accessibilityRole="alert" className={alert}>
+          Não deu para abrir. Confira a conexão e tente de novo.
+        </Text>
+      )}
+      {rows.length === 0 && (
+        <Text className={body}>{SESSION_LIST.allTold}</Text>
+      )}
+      <SessionRows rows={rows} tv={tv} open={open} telling />
+    </ScrollView>
   )
 }

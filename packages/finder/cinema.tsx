@@ -299,7 +299,7 @@ export function Artwork({
 
 /** What she saw of a title, along the bottom edge of its poster: the
  * web's PlaybackBar, a `line` track under the velvet. */
-function ProgressBar({ percent }: { percent: number }) {
+export function ProgressBar({ percent }: { percent: number }) {
   return (
     <View className="absolute inset-x-0 bottom-0 h-1 bg-line">
       <View
