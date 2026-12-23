@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { receiveConnection } from './connection'
 import { NotOpened, WaysOut } from './not-opened'
 import { framed, phone, tv } from './story-rooms'
@@ -24,6 +24,8 @@ function Erro({
   online?: boolean
 }) {
   useState(() => receiveConnection(() => online))
+  // The next story finds the connection back.
+  useEffect(() => () => receiveConnection(() => true), [])
   return (
     <ScreenFrame television={television} tab="today">
       <WaysOut value={{ home: press, downloads: press }}>
