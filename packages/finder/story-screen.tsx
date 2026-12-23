@@ -1,5 +1,5 @@
 // A screen story's page (#2723, spec #2709 D15): the page in the frame the
-// app gives it (`framed` in `index.tsx`), inside her shell when the page has
+// app gives it (`framed` in `app-pages.tsx`), inside her shell when the page has
 // a tab: the phone's bar under it, the TV's rail beside it. The tabs press
 // nothing; the story shows where she is.
 import type { ReactNode } from 'react'

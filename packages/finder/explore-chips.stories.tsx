@@ -19,7 +19,7 @@ import { catalogLayout, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 
 // Explorar on the phone and the TV (#2716, spec #2709 D5): two rows over
-// the cards, as `index.tsx` lays them out. The search with Filtros and the
+// the cards, as `explore-screen.tsx` lays them out. The search with Filtros and the
 // quiet Dar notas, then the chip row in `EXPLORE_ROW`'s order: the kind,
 // the Destaques, the quick filters, Ordenar and what is on. Lançamentos
 // and Chegou show the Destaque on, with no filter of the Galeria. In her shell, on

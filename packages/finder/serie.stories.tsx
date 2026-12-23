@@ -36,10 +36,10 @@ import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
 
 // The page of a series on the phone and the TV (#2723, path `/serie/$id`),
-// in the order of the `shelf` view's `if (film)` in `index.tsx`: the header
+// in the order of `title-screen.tsx`: the header
 // with her next episode to play, then the page's sections with the
 // episodes among them, and the synopsis last. The episodes are
-// `ShowEpisodes`, which `index.tsx` keeps to itself and which reads her
+// `ShowEpisodes` (`show-episodes.tsx`), which reads her
 // history from the server: `Episodes` below draws the same pieces from the
 // story's seasons and history. Continuar T2:E4 and Escolher episódio, on
 // the TV who is watching, her progress, and the season she is on with a
@@ -80,7 +80,7 @@ function download(target: Season | Episode) {
   )
 }
 
-/** `ShowEpisodes` of `index.tsx`, from the story's seasons and her history. */
+/** `ShowEpisodes` of `show-episodes.tsx`, from the story's seasons and her history. */
 function Episodes({
   television,
   viewer,
