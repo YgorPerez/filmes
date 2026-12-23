@@ -1,5 +1,6 @@
 import type { FailureReport } from '@filmes/engine'
-import { playingNow, type Failure } from '@filmes/finder/failure-report'
+import type { Failure } from '@filmes/finder/failure-report'
+import { playingNow } from '@filmes/finder/playback-outcome'
 import {
   sendByButton,
   siteReport,

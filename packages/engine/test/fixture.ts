@@ -238,7 +238,8 @@ export interface Fixture {
   readonly database: string
   /** The config folder (English TOML). */
   readonly config: string
-  /** users.sqlite, the sqlite store's documents. */
+  /** users.sqlite as the engine finds it: with the documents on the sqlite
+   * store, beside the database on the git one. */
   readonly usersDb: string
   /** The documents of the store this run is on. */
   readonly docs: Documents
@@ -292,9 +293,9 @@ const fixtureVars = (root: string) => {
   const data = join(root, 'data')
   const database = join(root, 'filmes.sqlite')
   const config = join(root, 'config')
-  const usersDb = join(root, 'users.sqlite')
+  const usersDb = join(root, onSqlite ? 'users.sqlite' : 'filmes-users.sqlite')
   const vars: Vars = {
-    ...(TEST_STORE === 'sqlite' && {
+    ...(onSqlite && {
       FILMES_DATA_STORE: 'sqlite',
       FILMES_USERS_DB: usersDb,
     }),

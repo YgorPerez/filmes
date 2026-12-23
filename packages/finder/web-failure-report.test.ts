@@ -1,7 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { failedRequest } from './error-facts.ts'
-import { WAITING, type PageFailure } from './failure-report.ts'
+import {
+  saveWaiting,
+  WAITING,
+  waitingOf,
+  type PageFailure,
+} from './failure-report.ts'
 import { browserOf, siteFailures } from './web-failure-report.ts'
 
 const AGENTS: [agent: string, (string | undefined)[]][] = [
@@ -130,6 +135,43 @@ void test('an error of the page leaves with its kind, place and title, and nothi
   })
   assert.doesNotMatch(JSON.stringify(report), /lia|example/)
   assert.deepEqual(waiting(), [])
+})
+
+void test('an error a page could not send leaves later as the same failure, and nothing it said waits', async () => {
+  const { fail, state, waiting, flush } = device()
+  const errors = [
+    at(OURS, new TypeError('lia@example.org is not a function')),
+    at(OURS, new DOMException('Lia said no', 'NotAllowedError')),
+    at(OURS, new Error('Minified React error #418; visit lia.example')),
+    at(OURS, new TypeError('Failed to fetch dynamically imported module: lia')),
+    at(OURS, new Error(failedRequest('5b1c3a52-7c0b-4f43-9f0e-0a4be8b1c9d2'))),
+  ]
+  for (const error of errors) {
+    const failure = { operation: 'page', error } as const
+    saveWaiting([waitingOf(failure, [], 'V1', { who: 'lia' })])
+    assert.doesNotMatch(JSON.stringify(waiting()[0]?.failure), /lia/i)
+    await flush()
+    await fail(failure)
+  }
+  const kinds = state.took.map(({ report }) => [
+    report.code,
+    report.request,
+    report.stack,
+  ])
+  assert.deepEqual(
+    kinds.filter((_, i) => i % 2 === 0),
+    kinds.filter((_, i) => i % 2 === 1),
+  )
+  assert.deepEqual(
+    kinds.filter((_, i) => i % 2 === 0).map(([code]) => code),
+    [
+      'type_error',
+      'not_allowed_error',
+      'react_418',
+      'chunk_missing',
+      'server_error',
+    ],
+  )
 })
 
 void test('with no connection it waits, counted, and leaves once there is one', async () => {

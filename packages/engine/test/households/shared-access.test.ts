@@ -5,7 +5,7 @@ import {
   setHouseholdLogin,
   signInHousehold,
 } from '../../src/index.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { onSqlite, useFixture, type Fixture } from '../fixture.ts'
 
 // The Acesso compartilhado's status (#2135): a Dono member reads whether it
 // is on, with the identifier saved sealed next to the hash; never the password.
@@ -56,7 +56,8 @@ test('shared access: a login saved before the migration reads as date only, from
   await f.ok(setHouseholdLogin(CASA, 'sala-azul', PASSWORD), ENV, AS_BRUNO)
   const setAt = unmigrate(f.usersDb)
 
-  expect(await read(f)).toEqual({ configuredOn: setAt })
+  // The change that set it, and so its date, is in users.sqlite only there.
+  expect(await read(f)).toEqual(onSqlite ? { configuredOn: setAt } : {})
   await f.ok(signInHousehold('sala-azul', PASSWORD))
 })
 
