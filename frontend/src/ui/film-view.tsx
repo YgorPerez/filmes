@@ -25,9 +25,9 @@ import { hasMenu } from './film-marks'
 // 1. the first screen (#2948): the art, the poster beside the title (the
 //    Brazilian one, the original under it), the facts that matter (year,
 //    duration, genres, the ClassInd seal) and the two Notas; then Assistir,
-//    Minha lista, Já vi and her stars, all in the thumb's reach. What she
-//    seldom does is in the ⋯ at its top;
-// 2. the diary of a watch and what the app knows she did with it;
+//    Minha lista, Já vi, her stars and the diary of a watch, all in the
+//    thumb's reach. What she seldom does is in the ⋯ at its top;
+// 2. why she rated it so, and what the app knows she did with it;
 // 3. the tabs (#2975), which stay at the top, and the part one of them opens:
 //    Episódios, a series' seasons (#529), which it opens on; Sobre, what a
 //    film opens on (`film-about-tab`); Elenco; and Parecidos (#2978), once
@@ -122,7 +122,13 @@ export function FilmView({
         {show.controls}
         <FilmWatch page={page} paged={paged} extras={extras} />
         {session?.top}
-        <OwnActions key={page.id} {...own} address={address} page={page} />
+        <OwnActions
+          key={page.id}
+          {...own}
+          address={address}
+          mediaSlot={mediaSlot}
+          page={page}
+        />
       </FilmHead>
       <div className={cx('[&:not(:has(>*>*))]:hidden', column)}>
         <OwnPart page={page} notice={own.notice} />

@@ -280,7 +280,8 @@ export const CardActions: Story = {
       await userEvent.keyboard('{Enter}')
       const body = within(canvasElement.ownerDocument.body)
       const actions = within(await body.findByRole('dialog', { name: title }))
-      const details = actions.getByRole('link', { name: 'Ver detalhes' })
+      // The keyboard opens it with no press before: its choices load then.
+      const details = await actions.findByRole('link', { name: 'Ver detalhes' })
       await expect((details as HTMLAnchorElement).href).not.toContain(
         'continuar=sim',
       )

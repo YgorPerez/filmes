@@ -1,52 +1,12 @@
 import { FILM_PAGE, viewerFacts } from './film-declared'
-import { signInPath, titlePath } from '#/content/paths'
-import { AppLink } from './ds/button'
-import { buttonClass } from './ds/button-class'
-import { FilmActionStatus, FilmActions, FilmDiary } from './film-actions'
+import { FilmActionStatus, FilmActions, RatedWhy } from './film-actions'
+import type { MediaSlot } from './film-more'
 import type { FilmPage, FilmPageViewer } from '@filmes/engine'
 import {
   type FilmNotice,
   type FilmRefusal,
   filmActionPath,
 } from '#/content/person-action'
-
-/** Where her own part would be, for whoever has no Conta: Entrar, and each thing an account does with the film, saying what
- * it does; every one leads to `/entrar` and back to this page (`back`, its path). */
-function FilmSignIn({ back, kind }: { back: string; kind: 'film' | 'show' }) {
-  const { signIn } = FILM_PAGE
-  const href = signInPath(back)
-  return (
-    <section
-      aria-label={kind === 'show' ? FILM_PAGE.youShow : FILM_PAGE.you}
-      className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-4"
-    >
-      <p className="max-w-[60ch] text-body-m text-pretty">
-        {signIn.lead[kind]}
-      </p>
-      <AppLink
-        href={href}
-        className={buttonClass({ className: 'sm:self-start' })}
-      >
-        {signIn.enter}
-      </AppLink>
-      <ul className="grid gap-2 min-[560px]:grid-cols-3">
-        {signIn.actions.map((action) => (
-          <li key={action.label}>
-            <AppLink
-              href={href}
-              className="flex h-full min-h-11 flex-col gap-0.5 rounded-md border border-line bg-canvas px-3 py-2.5 text-fg no-underline hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-            >
-              <span className="text-control-m">{action.label}</span>
-              <span className="text-caption text-pretty text-fg-2">
-                {action.does[kind]}
-              </span>
-            </AppLink>
-          </li>
-        ))}
-      </ul>
-    </section>
-  )
-}
 
 export type OwnPartProps = {
   page: FilmPage
@@ -63,17 +23,17 @@ export type OwnPartProps = {
 }
 
 /** Her part of the first screen (#2948): her marks, her stars and what the
- * last one did. A visitor's lead to Entrar, and in a sheet each says what it
- * does (#1175); with no viewer otherwise (the sheet of a read that had none),
- * only what the last action said. */
+ * last one did. A visitor's lead to Entrar; with no viewer otherwise (the
+ * sheet of a read that had none), only what the last action said. */
 export function OwnActions({
   address,
+  mediaSlot,
   page,
   notice,
   refusal,
   undoUntil,
   visitor = false,
-}: OwnPartProps) {
+}: OwnPartProps & { mediaSlot?: MediaSlot }) {
   const { kind } = page
   const status = (
     <FilmActionStatus
@@ -85,17 +45,19 @@ export function OwnActions({
     />
   )
   if (!page.viewer && !visitor) return status
-  if (!page.viewer && address === undefined)
-    return <FilmSignIn back={titlePath(page.id, kind)} kind={kind} />
   return (
     <section aria-label={kind === 'show' ? FILM_PAGE.youShow : FILM_PAGE.you}>
-      <FilmActions page={page} address={address} status={status} />
+      <FilmActions
+        page={page}
+        address={address}
+        mediaSlot={mediaSlot}
+        status={status}
+      />
     </section>
   )
 }
 
-/** Under the first screen, over the tabs: the diary of a watch and why she
- * rated it so, and what the app knows she did with the title. */
+/** Under the first screen, over the tabs: why she rated the title so, and what the app knows she did with the title. */
 export function OwnPart({
   page,
   notice,
@@ -108,7 +70,7 @@ export function OwnPart({
   )
   return (
     <div className="flex flex-col gap-5 empty:hidden">
-      <FilmDiary page={{ ...page, viewer }} notice={notice} />
+      <RatedWhy page={{ ...page, viewer }} notice={notice} />
       <ViewerFacts facts={facts} />
       <Reviews statements={viewer.statements} />
     </div>

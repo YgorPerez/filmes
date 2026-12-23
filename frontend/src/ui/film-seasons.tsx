@@ -51,7 +51,7 @@ const SHOW_SEASONS = {
 // Progresso leaves them out, and nothing marks up to one. A show the Catálogo has no episodes of says so, never that she
 // finished it (#1042).
 
-/** Where she is in the show, above the seasons. With no next episode she
+/** Where she is in the show, beside the season's button. With no next episode she
  * finished it only if she saw one: no episode at all is a Catálogo with
  * none, never "terminou" (#1042). */
 function Where({ progress }: { progress: ShowPageProgress }) {
@@ -61,7 +61,7 @@ function Where({ progress }: { progress: ShowPageProgress }) {
   if (next === null)
     return <p className="text-title-s">{SHOW_SEASONS.finished(last)}</p>
   return (
-    <div className="flex flex-col gap-1 rounded-md bg-sunken px-3.5 py-3">
+    <div className="flex min-w-0 flex-1 basis-36 flex-col">
       <p className="text-caption text-fg-2">
         {last === null ? SHOW_SEASONS.notStarted : SHOW_SEASONS.stopped(last)}
       </p>
@@ -376,7 +376,8 @@ export function ShowSeasons({
       aria-labelledby={`${SEASONS_ANCHOR}-titulo`}
       className="flex scroll-mt-6 flex-col gap-group"
     >
-      <h2 id={`${SEASONS_ANCHOR}-titulo`} className="text-title-m">
+      {/* The tab over it says Episódios; the page's outline keeps the name. */}
+      <h2 id={`${SEASONS_ANCHOR}-titulo`} className="sr-only">
         {SHOW_SEASONS.title}
       </h2>
       {done && page.viewer && (
@@ -389,9 +390,11 @@ export function ShowSeasons({
       {page.seasons.length === 0 ? (
         <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
       ) : (
-        progress && <Where progress={progress} />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          {browse.selector}
+          {progress && <Where progress={progress} />}
+        </div>
       )}
-      {browse.selector}
       <FinderEpisodePicker
         selection={show.selection}
         key={page.id}

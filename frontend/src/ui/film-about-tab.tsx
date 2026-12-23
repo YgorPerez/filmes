@@ -36,10 +36,8 @@ export function FilmAboutTab({
   const around = (
     <>
       <FilmViewWatch providers={view?.watch ?? null} />
-      {view?.friends && (
-        <FriendsWatched friends={view.friends} kind={page.kind} />
-      )}
-      <FilmCollectionsAndReviews page={page} />
+      {view?.friends && <FriendsWatched friends={view.friends} />}
+      <FilmCollectionsAndReviews page={page} related={view?.about.related} />
       {view?.social && <FilmSocial social={view.social} kind={page.kind} />}
     </>
   )

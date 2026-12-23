@@ -34,10 +34,19 @@ export type MenuRow = {
 const rowClass =
   'flex min-h-12 w-full shrink-0 items-center gap-3 rounded-sm px-2 text-left text-body-m hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg data-disabled:opacity-40 data-hidden:hidden [&_svg]:shrink-0'
 
-function RowBody({ row, opens }: { row: MenuRow; opens: boolean }) {
+function RowBody({
+  row,
+  opens,
+  icons,
+}: {
+  row: MenuRow
+  opens: boolean
+  /** Another row has an icon: this one keeps its room, so the words line up. */
+  icons: boolean
+}) {
   return (
     <>
-      {row.icon && (
+      {icons && (
         <span className="grid size-6 place-items-center [&_svg]:size-5">
           {row.icon}
         </span>
@@ -51,11 +60,19 @@ function RowBody({ row, opens }: { row: MenuRow; opens: boolean }) {
   )
 }
 
-function Row({ row, open }: { row: MenuRow; open: () => void }) {
+function Row({
+  row,
+  icons,
+  open,
+}: {
+  row: MenuRow
+  icons: boolean
+  open: () => void
+}) {
   if ('render' in row)
     return row.render({
       className: rowClass,
-      children: <RowBody row={row} opens={false} />,
+      children: <RowBody row={row} opens={false} icons={icons} />,
     })
   return (
     <button
@@ -64,7 +81,7 @@ function Row({ row, open }: { row: MenuRow; open: () => void }) {
       onClick={open}
       className={rowClass}
     >
-      <RowBody row={row} opens />
+      <RowBody row={row} opens icons={icons} />
     </button>
   )
 }
@@ -150,7 +167,9 @@ export function PlayerMenu({
   onClose: () => void
 }) {
   const [opened, setOpened] = useState<string>()
-  const dialog = useRef<HTMLDialogElement>(null)
+  // Turning the phone draws the panel anew, as a sheet or beside the picture:
+  // its keys and the place she had in it go to the new one.
+  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null)
   const view = useRef(opened)
   const left = useRef<string>(undefined)
   const back = useCallback(() => {
@@ -161,32 +180,36 @@ export function PlayerMenu({
     view.current = opened
   }, [opened])
   useEffect(() => {
-    const element = dialog.current
-    if (element) return menuKeys(element, () => view.current, back)
-  }, [back])
+    if (dialog) return menuKeys(dialog, () => view.current, back)
+  }, [dialog, back])
   useEffect(() => {
-    const element = dialog.current
-    if (!element) return
+    if (!dialog) return
     if (!opened && left.current)
-      element
+      dialog
         .querySelector<HTMLElement>(
           `[data-menu-row="${CSS.escape(left.current)}"]`,
         )
         ?.focus()
-    else focusView(element, opened)
-  }, [opened])
+    else focusView(dialog, opened)
+  }, [dialog, opened])
   const row = rows.find((r) => r.label === opened)
+  const icons = rows.some((r) => r.icon)
   return (
     <PanelFrame
       title={row?.label ?? title}
-      frame={dialog}
+      frame={setDialog}
       onClose={onClose}
       onBack={row && back}
     >
       <div data-menu-body className="flex flex-col gap-1">
         {!row &&
           rows.map((r) => (
-            <Row key={r.label} row={r} open={() => setOpened(r.label)} />
+            <Row
+              key={r.label}
+              row={r}
+              icons={icons}
+              open={() => setOpened(r.label)}
+            />
           ))}
         {row && 'list' in row && (
           <Choices group={row.list} disabled={busy} legend={false} />

@@ -58,7 +58,7 @@ export function SeasonSelector({
       <View className="flex-row flex-wrap items-center gap-2">
         <View
           className="grow max-w-full"
-          style={{ flexBasis: 170 * fontScale }}
+          style={{ flexBasis: 150 * fontScale }}
         >
           <Choice
             accessibilityLabel={seasonLabel(chosen.number)}

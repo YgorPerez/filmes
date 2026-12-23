@@ -15,7 +15,7 @@ import { buttonClass, HEAD_COLUMN } from './ds/button-class'
 import { cx } from './ds/cx'
 import { ownSourceText } from './account-labels'
 import { editScope, hasMenu, onOwnList, seenBy } from './film-marks'
-import { RareActions } from './film-more'
+import { type MediaSlot, RareActions } from './film-more'
 import { RatingForm, FilmWhy } from './film-rating'
 import { FilmWatchForm } from './film-watch'
 
@@ -165,7 +165,7 @@ function SeenMark({ viewer, action, kind }: Mark & { kind: Kind }) {
 function SeenElsewhere({ sources }: { sources: readonly string[] }) {
   if (sources.length === 0) return null
   return (
-    <p className="text-body-m text-fg-2">
+    <p className={cx('text-body-m text-fg-2', HEAD_COLUMN)}>
       {FILM_ACTIONS.seenElsewhere(
         sources.map((source) => ownSourceText(source) ?? source),
       )}
@@ -174,16 +174,19 @@ function SeenElsewhere({ sources }: { sources: readonly string[] }) {
 }
 
 /** What she does most with the title, in its first screen (#2948), on the page and in a poster's sheet: Minha lista,
- * Já vi, and her stars, which a link opens on (`#sua-nota`). The rare actions are in the ⋯ over it (`film-more.tsx`), or
+ * Já vi, her stars, which a link opens on (`#sua-nota`), and the diary of a watch. The rare actions are in the ⋯ over it (`film-more.tsx`), or
  * here when they are too few for a menu. For a visitor, each one leads to Entrar and back. */
 export function FilmActions({
   page,
   address,
+  mediaSlot,
   status,
 }: {
   page: FilmPage
   /** The page's own address; none in a sheet. */
   address?: string
+  /** Where the player puts her own media, with no ⋯ to have them. */
+  mediaSlot?: MediaSlot
   /** What the last form did, under the buttons that did it. */
   status?: ReactNode
 }) {
@@ -222,17 +225,32 @@ export function FilmActions({
           <SeenElsewhere sources={viewer.seenElsewhere} />
         </div>
       )}
+      {viewer && (
+        <DiaryForm kind={kind} action={action} rating={viewer.rating} />
+      )}
       {!hasMenu(page, address) && (
-        <div className="flex flex-wrap gap-2 empty:hidden">
-          <RareActions page={page} address={address} variant="secondary" />
-        </div>
+        <>
+          {/* A visitor's Compartilhar, alone, is as wide as the two marks. */}
+          <div
+            className={cx(
+              viewer ? PAIR : cx('flex flex-col', HEAD_COLUMN),
+              'empty:hidden',
+            )}
+          >
+            <RareActions page={page} address={address} variant="secondary" />
+          </div>
+          <div
+            ref={mediaSlot}
+            className={cx('flex flex-col gap-group empty:hidden', HEAD_COLUMN)}
+          />
+        </>
       )}
     </section>
   )
 }
 
-/** What she says of the title once she rated it, and the diary of a watch. */
-export function FilmDiary({
+/** What she says of the title once she rated it. */
+export function RatedWhy({
   page,
   notice,
 }: {
@@ -242,20 +260,17 @@ export function FilmDiary({
 }) {
   const { viewer, kind } = page
   const { rating } = viewer
-  const action = filmActionPath(page.id)
-  if (kind === 'show' && !rating) return null
+  if (!rating) return null
   return (
-    <div {...editScope(page)} className="flex flex-col gap-group">
-      <DiaryForm kind={kind} action={action} rating={rating} />
-      {rating && (
-        <FilmWhy
-          action={action}
-          kind={kind}
-          viewer={viewer}
-          rating={rating.value}
-          notice={notice}
-        />
-      )}
+    // A line of writing, never the whole of a wide page.
+    <div {...editScope(page)} className="flex max-w-120 flex-col gap-group">
+      <FilmWhy
+        action={filmActionPath(page.id)}
+        kind={kind}
+        viewer={viewer}
+        rating={rating.value}
+        notice={notice}
+      />
     </div>
   )
 }
@@ -274,12 +289,9 @@ function DiaryForm({
   const watch = rating?.watch
   if (kind === 'show' && !watch) return null
   return (
-    <details>
+    <details className={HEAD_COLUMN}>
       <summary
-        className={buttonClass({
-          variant: 'secondary',
-          className: 'w-full sm:w-auto',
-        })}
+        className={buttonClass({ variant: 'secondary', className: 'w-full' })}
       >
         <Icon name="plus" size={20} />
         Registrar no diário

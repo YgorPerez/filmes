@@ -4,12 +4,12 @@
 // written out when they are too few for a menu (map #2937, D37).
 import { type ReactNode, useEffect, useState } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
-import { link } from './access'
 import { More } from './card-menu'
 import { CARD_MENU } from './card-menu-words'
 import type { finderClient } from './client'
 import { editResult, storageFailed } from './edit-feedback'
 import type { FilmInput } from './edits'
+import { MarkGlyph, type MarkIcon } from './mark-glyph'
 import type { ViewNode } from './native-refs'
 import type { PersonalClient } from './personal'
 import { Stars, StarScale } from './star-scale'
@@ -137,14 +137,17 @@ export function useTitleActions({
 
 type TitleActions = ReturnType<typeof useTitleActions>
 
-/** A mark of hers, on or off, by its name alone: the ✓ says it is on. */
+/** A mark of hers, on or off, by its name alone: the check, in the place of
+ * its icon, says it is on. */
 function Mark({
+  icon,
   on,
   busy,
   disabled,
   press,
   children,
 }: {
+  icon: MarkIcon
   on: boolean
   busy: boolean
   disabled?: boolean
@@ -159,12 +162,18 @@ function Mark({
       disabled={disabled}
       accessibilityState={{ selected: on, busy, disabled }}
       onPress={press}
-      className={fontScale >= 1.4 ? 'w-full' : 'min-w-36 flex-1'}
+      className={fontScale >= 1.4 ? 'w-full' : SHARE}
     >
-      <Text className="text-center">{(on ? '✓ ' : '') + children}</Text>
+      <View className="flex-row items-center justify-center gap-2">
+        <MarkGlyph icon={on ? 'check' : icon} />
+        <Text>{children}</Text>
+      </View>
     </Button>
   )
 }
+
+/** A button's share of a row on the page. */
+const SHARE = 'min-w-36 flex-1'
 
 const isWant = ({ kind }: TitleAction) => kind === 'want' || kind === 'unwant'
 
@@ -198,6 +207,7 @@ export function TitleMarks({
     <View className="gap-3">
       <View className="flex-row flex-wrap gap-2">
         <Mark
+          icon="plus"
           on={list?.kind !== 'want'}
           busy={busy}
           // An import put it there: it does not leave from here.
@@ -210,6 +220,7 @@ export function TitleMarks({
           registration
         ) : (
           <Mark
+            icon="eye"
             on={seen}
             busy={busy}
             disabled={seen && !!you.seenElsewhere}
@@ -268,8 +279,8 @@ function Undo({ ms, press }: { ms: number; press: () => void }) {
 }
 
 /** The host's rare actions (Baixar, Usar arquivo ou link próprio, Remover de
- * Continuar assistindo), as full-width choices of the `menu`, or as words on the
- * page. `close` closes the menu. Each has its key. */
+ * Continuar assistindo), as full-width choices of the `menu`, or as buttons of
+ * the page. `close` closes the menu. Each has its key. */
 export type RareActions = (menu: boolean, close: () => void) => ReactNode[]
 
 /** Nunca mais, or a Tirar o Veto for each of hers. */
@@ -289,13 +300,13 @@ function Vetoes({
     <Button
       key={actionKeys(vetoes)[index]}
       focusable
-      variant={menu ? 'secondary' : 'quiet'}
+      className={menu ? undefined : SHARE}
       onPress={() => {
         close()
         actions.run(action)
       }}
     >
-      <Text className={menu ? undefined : link}>{actionLabel(action)}</Text>
+      <Text className="text-center">{actionLabel(action)}</Text>
     </Button>
   ))
 }
@@ -311,11 +322,17 @@ type RareProps = { rare: RareActions; you?: TitleYou; actions: TitleActions }
 
 const stay = () => undefined
 
-/** The rare actions on the page, in words. */
+/** The rare actions on the page, as her marks are over them. */
 export function RareRow({ rare, you, actions }: RareProps) {
   return (
-    <View className="flex-row flex-wrap items-center gap-x-4">
-      {rare(false, stay)}
+    <View className="flex-row flex-wrap gap-2">
+      {rare(false, stay)
+        .filter(Boolean)
+        .map((action, index) => (
+          <View key={index} className={SHARE}>
+            {action}
+          </View>
+        ))}
       <Vetoes you={you} actions={actions} menu={false} close={stay} />
     </View>
   )

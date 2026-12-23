@@ -69,8 +69,13 @@ const VARIANTS: Record<ButtonVariant, string> = {
     'rounded-md border-(length:--border-width-stroke) border-error bg-raised text-error hover:bg-sunken',
   // The quiet one that opens a removal (Apagar), before its confirm.
   remove: cx(QUIET, 'min-h-11 text-error'),
-  // The secondary that stays pressed (`aria-pressed`).
-  choice: cx(SECONDARY, CHOSEN_PRESSED),
+  // The secondary that stays pressed (`aria-pressed`). One an import keeps
+  // so cannot be pressed, and is true all the same: never faded.
+  choice: cx(
+    SECONDARY,
+    CHOSEN_PRESSED,
+    'aria-pressed:aria-disabled:opacity-100',
+  ),
   // A row of the title page's ⋯: the words from the left edge.
   menu: 'w-full justify-start gap-3 rounded-sm px-3 text-left text-fg hover:bg-sunken',
 }

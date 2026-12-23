@@ -11,7 +11,7 @@ export const WATCH = {
   /** TMDB knows the film and has no offer of it in Brazil. */
   none: 'Não achei onde assistir no Brasil.',
   /** The link out to TMDB's watch page, which sends to JustWatch. */
-  more: 'ver onde assistir',
+  more: 'Ver onde assistir',
   /** For a screen reader: the link opens another site in a new tab. */
   newTab: '(abre em outra aba)',
   /** The day TMDB gave the offers (#1175): "conferido em 8 dez". */

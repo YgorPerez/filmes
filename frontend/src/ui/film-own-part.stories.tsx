@@ -4,8 +4,7 @@ import { OwnActions, OwnPart } from './film-own-part'
 import { FILM_PAGE } from './screens/title-samples.fixture'
 
 // Her part of the title page (#2974, #2948): what she does with the title in
-// its first screen, then the diary, and what
-// the app knows she did with it.
+// its first screen, and under it what the app knows she did with it.
 
 const meta = {
   title: 'Title page/Own part',
@@ -28,6 +27,7 @@ export const AfterNaoVi: Story = {
   args: { address: undefined, notice: 'nao-vi' },
 }
 
+/** No address to share: her marks alone, which lead to Entrar. */
 export const VisitorInASheet: Story = {
   args: {
     page: { ...FILM_PAGE, viewer: null },
