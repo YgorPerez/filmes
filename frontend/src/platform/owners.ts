@@ -1,4 +1,5 @@
 import { attemptLimit } from './attempt-limit'
+import { devicePage, escapeHtml } from './device-page'
 import { existsSync } from 'node:fs'
 import {
   createHmac,
@@ -1618,57 +1619,6 @@ export const ownerOf = (authInfo: AuthInfo | undefined): string | null =>
 /** Whether that Dono has `admin: true` (read with her on every request). */
 export const adminOf = (authInfo: AuthInfo | undefined): boolean =>
   (authInfo?.extra?.owner as Owner | undefined)?.admin === true
-
-const escapeHtml = (text: string) =>
-  text.replace(
-    /[&<>"']/g,
-    (char) =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
-        char
-      ]!,
-  )
-
-/** A small page of its own, outside the app: the device flow is reached
- * from any phone, logged in or not, and needs no script. */
-function devicePage(title: string, body: string, status = 200) {
-  return new Response(
-    `<!doctype html>
-<html lang="pt-BR">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="same-origin">
-<title>${escapeHtml(title)} · Finder</title>
-<style>
-/* System colors, not the app's theme: this page is outside the app and
-   follows the phone's light or dark mode by itself. */
-:root { color-scheme: light dark; }
-body { margin: 0; padding: 32px 16px; background: Canvas; color: CanvasText;
-  font: 17px/1.5 system-ui, sans-serif; }
-main { max-width: 26rem; margin: 0 auto; }
-h1 { font-size: 1.4rem; margin: 0 0 1rem; }
-.code { font: 600 1.8rem/1 ui-monospace, monospace; letter-spacing: .12em; }
-label { display: block; margin-bottom: .75rem; }
-input { display: block; width: 100%; box-sizing: border-box; margin-top: .25rem; padding: .6rem;
-  font: 600 1.3rem ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; }
-button { width: 100%; padding: .8rem; border: 0; border-radius: 8px; background: AccentColor;
-  color: AccentColorText; font: inherit; font-weight: 600; }
-</style>
-</head>
-<body><main><h1>${escapeHtml(title)}</h1>${body}</main></body>
-</html>`,
-    {
-      status,
-      headers: {
-        'cache-control': 'no-store',
-        'content-type': 'text/html; charset=utf-8',
-        'content-security-policy':
-          "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'",
-        'x-frame-options': 'DENY',
-      },
-    },
-  )
-}
 
 // The web login and the Dono gate. Any verified Google login is an account (#497, ADR 0010), Dono of her own Pessoa:
 // the first one makes the account and the Pessoa, and lands on the home's setup guide. The gate is the account and
