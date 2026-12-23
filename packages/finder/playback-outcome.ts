@@ -2,6 +2,7 @@
 // aggregates (#2576): a coarse device class and network type, the provider
 // that lists the file and how it arrived. Never the file, the link or who
 // watches.
+import type { Failure } from './failure-report.ts'
 import type { SourceDetail } from './source-details.ts'
 
 /** The coarse device classes and network types the anonymous history
@@ -89,3 +90,23 @@ export function outcomeAttempt(source: {
   const provider = sourceDetails?.find((d) => d.fileId === fileId)?.addons?.[0]
   return route && provider ? { fileId, provider, route } : undefined
 }
+
+/** What "Relatar problema" (#2928) says of the title that is playing, or that
+ * failed to: null when nothing about it may leave (a file of her own). */
+type Playing = () =>
+  | readonly [failure: Failure, watchers: readonly string[]]
+  | null
+  | undefined
+
+let playing: Playing | undefined
+
+/** The player says how to describe its play; returns how to stop. */
+export function describePlaying(describe: Playing) {
+  playing = describe
+  return () => {
+    if (playing === describe) playing = undefined
+  }
+}
+
+/** The play as it is now; undefined with none. */
+export const playingNow = () => playing?.()

@@ -12,7 +12,7 @@ import {
   Zip,
 } from '../../src/index.ts'
 import { asAdmin, signUp } from '../data/accounts.ts'
-import { useFixture, type Fixture } from '../fixture.ts'
+import { onSqlite, useFixture, type Fixture } from '../fixture.ts'
 import { jpeg } from './jpeg.ts'
 
 // "Relatar problema" (#2928): a report someone sends, with a text and an image if she wants.
@@ -169,9 +169,9 @@ test('a day full of new failures still takes the button’s, and the other way r
   expect(await f.ok(failures, {}, await asAdmin(f))).toHaveLength(2)
 })
 
-test('the image is in Baixar meus dados, and goes with her Conta', async () => {
+test('the image is in Baixar meus dados', async () => {
   const f = useFixture()
-  const { as, account, person } = await signUp(f, 'lia-sub', 'Lia Nova')
+  const { as, account } = await signUp(f, 'lia-sub', 'Lia Nova')
   const { id } = await send(f, { text: 'Travou', image: jpeg() }, as)
   await send(f, { image: jpeg('of someone else') })
 
@@ -186,6 +186,15 @@ test('the image is in Baixar meus dados, and goes with her Conta', async () => {
   expect(Buffer.from(zip.read(`${path}.jpg`)).toString('latin1')).toContain(
     'pixels',
   )
+})
+
+// The git store refuses to delete a Conta.
+test.skipIf(!onSqlite)('the image goes with her Conta', async () => {
+  const f = useFixture()
+  const { as, person } = await signUp(f, 'lia-sub', 'Lia Nova')
+  await send(f, { image: jpeg() }, as)
+  await send(f, { image: jpeg('of someone else') })
+  expect(onDisk(f)).toContain('pixels')
 
   await f.ok(deleteMyAccount({ confirm: person }), {}, as)
   expect(onDisk(f)).not.toContain('pixels')

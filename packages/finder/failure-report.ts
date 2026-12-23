@@ -113,6 +113,12 @@ export function receiveFailures(receiver: FailureReceiver) {
   }
 }
 
+/** The messages that say what an error is, without what they quote: React's
+ * build numbers its own, the server gives the page its request's number
+ * (`failedRequest`), and a chunk or the network that is missing. */
+export const TOLD =
+  /^Minified React error #(\d{1,4})|^server_failure:([\da-f-]{36})$|(dynamically imported module|Importing a module script failed)|^(?:Failed to fetch(?! dyn)|Load failed|NetworkError|network error)/
+
 /** A failure as it waits on the device (#2929): what a page can say of it
  * with nothing else loaded. */
 export type WaitingFailure = {
@@ -126,6 +132,9 @@ export type WaitingFailure = {
   failure: Pick<PageFailure, 'code' | 'request' | 'stack'> &
     Omit<Partial<Failure>, 'operation'> & {
       operation: (Failure | PageFailure)['operation']
+      /** What `errorFacts` needs to say its kind as it leaves: of the
+       * message, only the words of `TOLD`. */
+      error?: { name?: string | undefined; message?: string | undefined }
     }
   /** How many times it failed. */
   times?: number
@@ -138,20 +147,24 @@ export type FailurePage = {
   who?: string | undefined
 }
 
-/** A failure ready to wait. Of an `error` only the place goes. */
+/** A failure ready to wait. Of an `error` only the kind and the place go. */
 export function waitingOf(
   { error, ...said }: PageFailure | (Failure & { error?: undefined }),
   watchers: readonly string[],
   version: string,
   { who, route }: FailurePage,
 ): WaitingFailure {
-  const place = error !== undefined && { code: 'error', stack: stackOf(error) }
+  const { name, message } = (error ?? {}) as Partial<Error>
+  const facts = error !== undefined && {
+    error: { name, message: TOLD.exec(String(message))?.[0] },
+    stack: stackOf(error),
+  }
   return {
     at: Date.now(),
     version,
     who,
     watchers,
-    failure: { route, ...place, ...said },
+    failure: { route, ...facts, ...said },
   }
 }
 
@@ -196,23 +209,3 @@ export async function reportsLeave(watchers: readonly string[]) {
     return false
   }
 }
-
-/** What "Relatar problema" (#2928) says of the title that is playing, or that
- * failed to: null when nothing about it may leave (a file of her own). */
-type Playing = () =>
-  | readonly [failure: Failure, watchers: readonly string[]]
-  | null
-  | undefined
-
-let playing: Playing | undefined
-
-/** The player says how to describe its play; returns how to stop. */
-export function describePlaying(describe: Playing) {
-  playing = describe
-  return () => {
-    if (playing === describe) playing = undefined
-  }
-}
-
-/** The play as it is now; undefined with none. */
-export const playingNow = () => playing?.()

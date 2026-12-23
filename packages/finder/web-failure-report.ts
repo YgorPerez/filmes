@@ -1,4 +1,4 @@
-import { errorFacts, isCancelled } from './error-facts.ts'
+import { errorFacts, isCancelled, kindOf } from './error-facts.ts'
 import {
   readWaiting,
   saveWaiting,
@@ -96,13 +96,14 @@ export function siteReport(version: string, failure: object) {
  * device, or a server that cannot take it. */
 async function sent({ at, version, watchers, failure, times }: WaitingFailure) {
   if (!(await leaves(watchers))) return true
+  const { error, ...told } = failure
   const { status } = await fetch(ADDRESS, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       watchers,
       report: {
-        ...siteReport(version, failure),
+        ...siteReport(version, { ...told, ...(error && kindOf(error)) }),
         times,
         waited: Date.now() - at,
       },
@@ -132,11 +133,12 @@ const MONTH_MS = 30 * 86_400_000
 
 /** Two that say the same are one failure that came again. */
 const said = ({ who, failure }: WaitingFailure) => {
-  const { operation, code, film, episodeId, request, stack } = failure
+  const { operation, code, error, film, episodeId, request, stack } = failure
   return JSON.stringify([
     who,
     operation,
     code,
+    error,
     film,
     episodeId,
     request,
