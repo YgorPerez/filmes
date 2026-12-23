@@ -222,6 +222,11 @@ export {
   expandSeed,
 } from './recommendation/candidates.ts'
 export {
+  similarTitles,
+  type SimilarTitle,
+  type SimilarTitlesRequest,
+} from './recommendation/similar-titles.ts'
+export {
   type Attribution,
   TRAKT_ATTRIBUTION,
   type CreditSource,

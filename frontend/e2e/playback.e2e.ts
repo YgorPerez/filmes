@@ -1637,18 +1637,20 @@ test('Casa series playback resumes for each viewer and binds progress to the res
   await snap(page, info, 'casa-episodes')
   const row = page.locator('[id="tt9050733"]')
   const more = row.getByRole('button', { name: /^Mais sobre T2E1/ })
-  if (await more.isVisible()) await more.click()
-  const mark = row.getByRole('button', { name: 'Vi até aqui' })
-  page.once('dialog', async (dialog) => {
-    expect(dialog.message()).toMatch(/Marcar 2 episódios como vistos por Teo/)
-    await dialog.accept()
-  })
+  await more.click()
+  const sheet = page.getByRole('dialog', { name: /^T2E1/ })
+  const mark = sheet.getByRole('button', { name: 'Vi até aqui, T2E1' })
   await mark.click()
-  const undo = page.getByRole('button', { name: 'Desfazer', exact: true })
+  await expect(
+    sheet.getByText(/Marcar 2 episódios como vistos por Teo/),
+  ).toBeVisible()
+  await sheet.getByRole('button', { name: 'Confirmar' }).click()
+  const undo = sheet.getByRole('button', { name: 'Desfazer Vi até aqui, T2E1' })
   await expect(undo).toBeVisible()
   await snap(page, info, 'household-marked')
   await undo.click()
-  await expect(undo).toBeHidden()
+  await expect(mark).toBeVisible()
+  await sheet.getByRole('button', { name: 'Fechar' }).click()
   await browseSeason(page, 2)
   const read = page.waitForResponse('**/api/casa/posicao')
   await start.click()
@@ -5823,6 +5825,41 @@ test('a file of this device or an authorized link replaces the video only once i
   const again = await startFilm(page, start)
   await expect(again).toHaveAttribute('src', /fixture/)
   await expect(again).not.toHaveAttribute('src', /^blob:|media\.example/)
+})
+
+test('an episode takes her own file from its sheet, before anything plays', async ({
+  page,
+}) => {
+  await loginAsBruno(page)
+  await isolateEpisodePosition(page)
+  const resolved: string[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/resolver')) resolved.push('asked')
+  })
+  await page.goto('/serie/tt9050703')
+  await browseSeason(page, 1)
+  const more = page.getByRole('button', { name: /^Mais sobre T1E2 / })
+  await reactHydrated(more)
+  await more.click()
+  const sheet = page.getByRole('dialog', { name: /^T1E2/ })
+  await sheet.getByText('Usar arquivo ou link próprio').click()
+  await sheet
+    .getByLabel('Arquivo deste aparelho')
+    .setInputFiles(new URL('./fixture.webm', import.meta.url).pathname)
+  await expect(sheet).toBeHidden()
+  const video = page.getByLabel('Reprodução de T1E2')
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  expect(resolved).toEqual([])
+  // Another episode takes over: the file goes with its player.
+  const seasons = page.getByRole('button', { name: /Escolher temporada/ })
+  await seasons.click()
+  await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
+  await page.getByRole('button', { name: 'Reproduzir T2E1' }).click()
+  await expect(page.getByLabel('Reprodução de T2E1')).toBeVisible()
+  await expect(video).toHaveCount(0)
 })
 
 for (const better of ['late', 'within'] as const)

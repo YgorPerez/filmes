@@ -24,6 +24,7 @@ export const TAB_IDS: Record<TitleTab, string> = {
   episodes: 'episodios',
   about: 'sobre',
   cast: 'elenco',
+  similar: 'parecidos',
 }
 
 /** The tab `id` is in, or null for one no tab knows. An episode's is its IMDb
@@ -39,9 +40,9 @@ export function tabOfAnchor(id: string): TitleTab | null {
     : null
 }
 
-/** The tabs `page` has; it opens on the first. */
-export const tabsOf = (page: FilmPage) =>
-  titleTabs({ kind: page.kind, cast: page.details.cast.length })
+/** The tabs `page` has, with that many Parecidos; it opens on the first. */
+export const tabsOf = (page: FilmPage, similar: number) =>
+  titleTabs({ kind: page.kind, cast: page.details.cast.length, similar })
 
 // The Tag Genome's tags that name a prize or a list (`config/tag_labels.toml`): on a page with "Prêmios e listas",
 // the Ficha leaves them to it (#1297).

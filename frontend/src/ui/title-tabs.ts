@@ -64,9 +64,18 @@ function hold(bar: HTMLElement, tab: TitleTab) {
 
 export function useTitleTabs(
   page: FilmPage,
-  { paged, first }: { paged: boolean; first?: TitleTab },
+  {
+    paged,
+    first,
+    similar,
+  }: {
+    paged: boolean
+    first?: TitleTab
+    /** How many Parecidos it has; they come after the page. */
+    similar: number
+  },
 ) {
-  const tabs = tabsOf(page)
+  const tabs = tabsOf(page, similar)
   const bar = useRef<HTMLDivElement>(null)
   const [hydrating] = useState(useSyncExternalStore(nothing, isNo, isYes))
   const address = useSyncExternalStore(subscribeHash, readHash, noHash)
@@ -94,6 +103,9 @@ export function useTitleTabs(
   const landed = useRef(!hydrating)
   useEffect(() => {
     if (landed.current || !hash) return
+    const asked = tabOfAnchor(hash)
+    // Parecidos comes once it is read, and she lands on it then.
+    if (asked && !tabs.includes(asked)) return
     landed.current = true
     const [visit] = performance.getEntriesByType('navigation')
     if (

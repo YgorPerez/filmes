@@ -6,7 +6,7 @@ import {
   type Engine,
   type Outcome,
 } from '@filmes/engine'
-import type { TitleActionDone, TitlePage } from '@filmes/finder/title-page'
+import type { TitleActionDone } from '@filmes/finder/title-page'
 import {
   parseFilmAction,
   UNSEE_UNDO_MS,
@@ -17,7 +17,13 @@ import { episodeKey, changeEpisodes } from './episode-marks'
 import { missing, reply, unavailable } from './app-reply'
 import { runFilmAction } from './film-action'
 import { ownerAuthor, peopleFromEngine, type Acting } from './people'
-import { personalShowProgress, titlePage, type Log } from './title-page'
+import { similarCards } from './similar-titles'
+import {
+  personalShowProgress,
+  titlePage,
+  type Allowed,
+  type Log,
+} from './title-page'
 import { makeUnseenSends } from './unsee'
 
 // The title page on the phone and the TV (#2153): `titulo` reads the view
@@ -42,37 +48,62 @@ export function askedOf(body: Record<string, unknown>): Asked | null {
     : null
 }
 
-/** Her page of the title, read through the TV's grant. */
-async function pageFor(
+/** What `read` gives of the title through the TV's grant, or why the grant
+ * failed. */
+async function granted<T>(
   engine: Engine,
   token: string,
-  { person, film }: Asked,
-  log: Log,
-): Promise<TitlePage | 'unknown' | null | Outcome<never>> {
+  person: string,
+  read: (allowed: Allowed) => Promise<T>,
+): Promise<T | Outcome<never>> {
   let refused: Outcome<never> | null = null
-  const page = await titlePage(engine, film, person, {
-    log,
-    allowed: async (ids) => {
-      const kept = await engine.run(tvTitles(token, person, ids))
-      if (kept.exitCode === 0) return kept.output
-      refused ??= kept
-      return []
-    },
+  const page = await read(async (ids) => {
+    const kept = await engine.run(tvTitles(token, person, ids))
+    if (kept.exitCode === 0) return kept.output
+    refused ??= kept
+    return []
   })
   return refused ?? page
 }
 
-/** `pageFor`'s answer as the app hears it; `refused` says why the grant
+/** Her page of the title. */
+const pageFor = (
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+) =>
+  granted(engine, token, person, (allowed) =>
+    titlePage(engine, film, person, { log, allowed }),
+  )
+
+/** What `granted` read as the app hears it; `refused` says why the grant
  * failed, as the other TV reads do. */
-function pageReply(
-  page: Awaited<ReturnType<typeof pageFor>>,
+function pageReply<T extends object>(
+  page: T | 'unknown' | null | Outcome<never>,
   refused: (outcome: Outcome<never>) => Response,
-  done?: (page: TitlePage) => unknown,
+  done?: (page: T) => unknown,
 ) {
   if (page === null) return unavailable()
   if (page === 'unknown') return missing()
   if ('exitCode' in page) return refused(page)
   return reply(done ? done(page) : page)
+}
+
+/** `titulo` with `part: 'similar'` (#2978): the titles most like it, which
+ * the app asks for apart. Under `titulo`, an action every APK out there may
+ * send. */
+export async function appSimilarTitles(
+  engine: Engine,
+  token: string,
+  { person, film }: Asked,
+  log: Log,
+  refused: (outcome: Outcome<never>) => Response,
+) {
+  const cards = await granted(engine, token, person, (allowed) =>
+    similarCards(engine, film, person, { log, allowed }),
+  )
+  return pageReply(cards, refused, (titles) => ({ titles }))
 }
 
 /** `titulo`: the title page as the profile sees it. */

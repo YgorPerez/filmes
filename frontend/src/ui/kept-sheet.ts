@@ -174,8 +174,8 @@ export function takeSheet(film?: string): KeptSheet | null {
   return kept
 }
 
-/** A ref for a sheet's body: a plain click on a name's link inside it
- * keeps the sheet (`kept()`) for Back. A click for a new tab leaves this
+/** A ref for a sheet's body: a plain click on the link of a name, or of
+ * another title (#2978), inside it keeps the sheet (`kept()`) for Back. A click for a new tab leaves this
  * screen as it is. A native listener in the capture phase, so the link's
  * own click goes on as before. */
 export function nameClicks(kept: () => KeptSheet) {
@@ -185,7 +185,7 @@ export function nameClicks(kept: () => KeptSheet) {
       const target = event.target as Element | null
       const link = target?.closest?.('a[href]')
       const href = link?.getAttribute('href') ?? ''
-      if (!href.startsWith('/nome/') || !plain(event, link)) return
+      if (!/^\/(?:nome|filme|serie)\//.test(href) || !plain(event, link)) return
       keepSheet(kept(), node.closest('[data-sheet-body]'))
     }
     node.addEventListener('click', listen, true)

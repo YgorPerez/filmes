@@ -100,16 +100,15 @@ test('Bruno wants a film from its page, rates it, and Meu gosto → Notas has it
   ).toBeVisible()
   await expect(list).toHaveAttribute('aria-pressed', 'true')
   // What is rare is in the ⋯ at the top (#2948).
-  const similar = page.getByRole('link', {
-    name: 'Nova Sessão parecida com este',
-  })
-  await expect(similar).toBeHidden()
+  const veto = page.getByRole('button', { name: 'Nunca mais' })
+  await expect(veto).toBeHidden()
   await page.getByRole('button', { name: 'Mais opções' }).click()
-  await expect(similar).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Nunca mais' })).toBeVisible()
+  await expect(veto).toBeVisible()
   await expect(page.getByRole('button', { name: 'Compartilhar' })).toBeVisible()
+  // It is over the Parecidos (#2978).
+  await expect(page.getByText(/^Nova Sessão parecida/)).toBeHidden()
   await page.keyboard.press('Escape')
-  await expect(similar).toBeHidden()
+  await expect(veto).toBeHidden()
 
   const actions = page.getByRole('region', {
     name: 'O que fazer com este filme',
@@ -444,6 +443,62 @@ test(
     await expect.poll(gap).toBe(0)
   },
 )
+
+// Escrever Cartas and what is most like it (tests/fixture/LEIAME.md, "Algo
+// igual X").
+const LETTERS = 'tt9006701'
+
+test(
+  'Parecidos has the Parecido in its order, and asks for a Sessão of more like it',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    // A visitor reads them, and has no Sessão to ask for.
+    await page.goto(`/filme/${LETTERS}`)
+    const tab = tabsIn(page).getByRole('tab', { name: 'Parecidos' })
+    await tab.click()
+    const films = page.locator('#parecidos').getByRole('listitem')
+    const order = [/Tinta e Papel/, /Mesa de Domingo/, /Rascunho/]
+    await expect(films).toHaveText(order)
+    const ask = page.getByRole('link', {
+      name: 'Nova Sessão parecida com este',
+    })
+    await expect(ask).toHaveCount(0)
+
+    // A link to the tab lands on it, though it comes after the page.
+    await loginAsBruno(page)
+    await page.goto('/creditos')
+    await page.goto(`/filme/${LETTERS}#parecidos`)
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    await expect(films).toHaveText(order)
+    await snap(page, info, 'filme-parecidos')
+
+    // Back from one of them finds the tab again.
+    await films.first().getByRole('link').first().click()
+    await expect(page).toHaveURL(/\/filme\/tt9006716$/)
+    await page.goBack()
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+
+    await ask.click()
+    await expect(page).toHaveURL(`/sessoes/nova?parecido=${LETTERS}`)
+  },
+)
+
+test('Parecidos marks what she saw, as any card does', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one project writes this fixture')
+  await loginAsBruno(page)
+  await page.goto('/filme/tt9006712')
+  const seen = page.getByRole('button', { name: 'Já vi' })
+  await reactHydrated(seen)
+  await seen.click()
+  await expect(seen).toHaveAttribute('aria-pressed', 'true')
+  await page.goto(`/filme/${LETTERS}#parecidos`)
+  await expect(
+    page.locator('#parecidos').getByRole('link', { name: /^Rascunho.*Já vi/ }),
+  ).toBeVisible()
+  await seen.click()
+})
 
 test('she reads the synopsis before Onde assistir', async ({ page }) => {
   await loginAsBruno(page)

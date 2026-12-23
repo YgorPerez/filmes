@@ -1205,7 +1205,7 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
     }
     case 'list':
       return (
-        <ul className="list-disc space-y-xs pl-xl text-meta">
+        <ul className="flex list-disc flex-col gap-xs pl-xl text-meta">
           {block.items.map((item) => (
             <li key={item}>{item}</li>
           ))}
@@ -1578,7 +1578,7 @@ function Done({
         </div>
       </div>
       {warnings.length > 0 && (
-        <ul className="list-disc space-y-xs pl-2xl text-meta text-ink-2">
+        <ul className="flex list-disc flex-col gap-xs pl-2xl text-meta text-ink-2">
           {warnings.map((warning) => (
             <li key={warning}>{warning}</li>
           ))}
@@ -1787,7 +1787,7 @@ const OPERATIONS_PUSH_COPY = OPERATIONS.push
  * operation as it ran ("pessoa criar Lia"), so in code type. */
 function Queued({ status }: { status: PushStatus }) {
   return (
-    <ul className="list-disc space-y-2xs pl-xl text-meta">
+    <ul className="flex list-disc flex-col gap-2xs pl-xl text-meta">
       {status.queued.map((subject) => (
         <li key={subject} className="wrap-anywhere">
           <code className="font-mono">{subject}</code>

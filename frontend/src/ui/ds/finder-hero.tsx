@@ -82,7 +82,7 @@ export function HeroFade() {
   return (
     <div
       aria-hidden="true"
-      className="h-24 shrink-0 bg-linear-to-t from-canvas to-transparent min-[600px]:hidden"
+      className="h-24 shrink-0 hero-fade min-[600px]:hidden"
     />
   )
 }

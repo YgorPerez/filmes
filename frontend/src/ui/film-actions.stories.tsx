@@ -32,22 +32,19 @@ export const Page: Story = {
       canvas.getByRole('button', { name: 'Já vi', pressed: false }),
     ).toBeVisible()
     await expect(canvas.getByRole('group', { name: 'Sua nota' })).toBeVisible()
-    // Three rare actions or more are the ⋯'s, over the art.
-    await expect(canvas.queryByText('Nunca mais')).toBeNull()
+    // Two rare actions are no menu: they are written out (D37).
+    for (const name of ['Compartilhar', 'Nunca mais'])
+      await expect(canvas.getByRole('button', { name })).toBeVisible()
   },
 }
 
 export const PageOfAShow: Story = { args: { page: SHOW_PAGE } }
 
-/** Two rare actions are no menu: they are written out (D37). */
+/** One rare action is no menu: it is written out (D37). */
 export const PageOfAVisitor: Story = {
   args: { page: { ...FILM_PAGE, viewer: null } },
   play: async ({ canvas }) => {
-    for (const name of [
-      'Minha lista',
-      'Já vi',
-      'Nova Sessão parecida com este',
-    ])
+    for (const name of ['Minha lista', 'Já vi'])
       await expect(canvas.getByRole('link', { name })).toBeVisible()
     await expect(
       canvas.getByRole('button', { name: 'Compartilhar' }),

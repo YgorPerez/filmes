@@ -65,6 +65,13 @@ const related = [
   { id: 'tt9000901', title: 'Maré Baixa', year: 2015 },
 ] as const
 
+/** The Parecidos of either page. */
+const SIMILAR = [
+  { ...related[0], seen: 8, imdbRating: 7.4 },
+  ...related.slice(1),
+  { id: 'tt9000403', title: 'A Volta do Mar', year: 2011, imdbRating: 6.9 },
+]
+
 export const FILM_PAGE: TitlePage = {
   id: FILM.id,
   about: {
@@ -313,6 +320,7 @@ export const downloads = {
 /** The title page's client: `page` for any title it reads. */
 export const titleClient = (page: TitlePage) => ({
   title: async () => page,
+  similarTitles: async () => SIMILAR,
   rateTitle: async () => ({ notice: '', page }),
   seenTitle: async () => ({ notice: '', page }),
   unseeTitle: async () => ({ notice: '', page }),

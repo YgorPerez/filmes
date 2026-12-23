@@ -1,9 +1,4 @@
-import {
-  earlierEpisodes,
-  hideEarlier,
-  seasonLabel,
-  synopsisLabel,
-} from './title-page'
+import { earlierEpisodes, hideEarlier, seasonLabel } from './title-page'
 import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   Image,
@@ -18,6 +13,13 @@ import { Choice, label, link } from './access'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
 import { useViewport } from './viewport-root'
 import type { Episode, Season } from './client'
+import { episodeOffer } from './episode-marks'
+import {
+  EpisodeMenu,
+  HistoryButton,
+  type EpisodeExtras,
+  type EpisodeHistory,
+} from './episode-menu'
 import { ProgressBar } from './cinema'
 import { runtimeText } from './title-card'
 import { useColors } from './palette'
@@ -161,44 +163,58 @@ export function PhoneEpisode({
   item,
   seriesImage,
   play,
-  download,
-  mark,
-  menu,
+  history,
+  more,
   next,
   watched,
   percent = 0,
   position,
+  television = Platform.isTV,
 }: {
   targetRef?: React.RefObject<ViewNode | null>
   preferred: boolean
   item: Episode
   seriesImage?: string | null
   play: () => void
-  download: ReactNode
-  mark: ReactNode
-  /** The ⋯, beside the name. */
-  menu?: ReactNode
+  /** Vi até aqui, or its undo. */
+  history?: EpisodeHistory
+  /** What an episode that plays offers besides, in its sheet. */
+  more?: EpisodeExtras
   next: boolean
   watched?: boolean
   /** How much of it she saw, 0 to 100. */
   percent?: number
   position?: number
+  television?: boolean
 }) {
   const { width } = useViewport()
-  const beside = Platform.isTV || width >= BESIDE_FROM
+  const [cut, measure] = useState(false)
+  const beside = television || width >= BESIDE_FROM
+  const offer = episodeOffer({ more: !!more, mark: !!history, cut })
+  const synopsis = item.synopsis && (
+    <Synopsis text={item.synopsis} whole={offer === 'synopsis'} cut={measure} />
+  )
   const name = (
     <View className="min-w-0 shrink grow basis-0 gap-1">
       <Text className={label}>
         {item.code} · {item.title}
       </Text>
       <Facts {...{ item, position, next, watched }} />
-      {beside && item.synopsis && (
-        <Text numberOfLines={2} className="text-body-m text-fg-2">
-          {item.synopsis}
-        </Text>
-      )}
+      {beside && synopsis}
     </View>
   )
+  const action =
+    offer === 'menu' ? (
+      <EpisodeMenu
+        item={item}
+        history={history}
+        more={more}
+        television={television}
+      />
+    ) : (
+      offer === 'mark' &&
+      history && <HistoryButton compact history={history} code={item.code} />
+    )
   const picture = (
     <EpisodePicture
       item={item}
@@ -209,45 +225,38 @@ export function PhoneEpisode({
   )
   return (
     <View ref={targetRef} collapsable={false} className="gap-1">
-      {/* The ring's room is given back, so the picture keeps the margin. */}
-      <View className="m-[-6px]">
-        <Choice
-          card
-          preferred={preferred}
-          accessibilityLabel={episodePlayLabel(item, {
-            watched,
-            position,
-            next,
-          })}
-          onPress={play}
-        >
-          {beside ? (
-            <View className="flex-row items-center gap-gutter self-stretch">
-              <View className="w-[46%]">{picture}</View>
-              {name}
-            </View>
-          ) : (
-            picture
-          )}
-        </Choice>
+      <View className="flex-row items-start gap-2">
+        {/* The ring's room is given back, so the picture keeps the margin. */}
+        <View className="m-[-6px] shrink grow basis-0">
+          <Choice
+            card
+            preferred={preferred}
+            accessibilityLabel={episodePlayLabel(item, {
+              watched,
+              position,
+              next,
+            })}
+            onPress={play}
+          >
+            {beside ? (
+              <View className="flex-row items-start gap-gutter self-stretch">
+                <View className="w-[46%]">{picture}</View>
+                {name}
+              </View>
+            ) : (
+              picture
+            )}
+          </Choice>
+        </View>
+        {beside && action}
       </View>
       {!beside && (
         <View className="flex-row items-start gap-2 pt-2">
           {name}
-          {menu}
+          {action}
         </View>
       )}
-      <EpisodeFoot
-        item={item}
-        beside={beside}
-        actions={
-          <>
-            {beside && menu}
-            {mark}
-            {download}
-          </>
-        }
-      />
+      {!beside && synopsis}
     </View>
   )
 }
@@ -343,64 +352,34 @@ function EpisodePicture({
   )
 }
 
-/** The synopsis on the phone, its whole on a tap, and the actions at the
- * row's end, the download last: in one place on every episode, with or
- * without a ⋯ (#2885). */
-function EpisodeFoot({
-  item,
-  beside,
-  actions,
+/** Two lines of it, the rest in the sheet: `whole` where there is no sheet
+ * to read it in. */
+function Synopsis({
+  text,
+  whole,
+  cut,
 }: {
-  item: Episode
-  /** Its first two lines are beside the picture already. */
-  beside: boolean
-  actions: ReactNode
+  text: string
+  whole: boolean
+  /** Whether two lines leave some of it out. */
+  cut: (cut: boolean) => void
 }) {
-  const [overflow, measure] = useState(false)
-  const [expanded, setExpanded] = useState(false)
   return (
-    <>
-      {item.synopsis && (
-        <View>
-          <Text
-            accessible={false}
-            importantForAccessibility="no"
-            className={
-              'absolute opacity-0 text-body-m ' + (beside ? 'w-1/2' : 'w-full')
-            }
-            onTextLayout={(event) =>
-              measure(event.nativeEvent.lines.length > 2)
-            }
-          >
-            {item.synopsis}
-          </Text>
-          {(!beside || expanded) && (
-            <Text
-              className="text-body-m text-fg-2"
-              numberOfLines={expanded ? undefined : 2}
-            >
-              {item.synopsis}
-            </Text>
-          )}
-        </View>
-      )}
-      <View className="flex-row flex-wrap items-center gap-2">
-        {item.synopsis && overflow && (
-          <Choice
-            expanded={expanded}
-            quiet
-            accessibilityLabel={
-              (expanded ? 'Recolher' : 'Ler') + ' sinopse de ' + item.code
-            }
-            onPress={() => setExpanded(!expanded)}
-          >
-            <Text className={link}>{synopsisLabel(expanded)}</Text>
-          </Choice>
-        )}
-        <View className="ml-auto flex-row flex-wrap items-center gap-2">
-          {actions}
-        </View>
-      </View>
-    </>
+    <View>
+      <Text
+        accessible={false}
+        importantForAccessibility="no"
+        className="absolute w-full opacity-0 text-body-m"
+        onTextLayout={(event) => cut(event.nativeEvent.lines.length > 2)}
+      >
+        {text}
+      </Text>
+      <Text
+        className="text-body-m text-fg-2"
+        numberOfLines={whole ? undefined : 2}
+      >
+        {text}
+      </Text>
+    </View>
   )
 }

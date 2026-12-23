@@ -223,7 +223,7 @@ export function FilmActions({
         </div>
       )}
       {!hasMenu(page, address) && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 empty:hidden">
           <RareActions page={page} address={address} variant="secondary" />
         </div>
       )}

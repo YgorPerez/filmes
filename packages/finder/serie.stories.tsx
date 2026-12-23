@@ -1,13 +1,15 @@
 import { useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
-import type { Episode, Season } from './client'
 import { DownloadAction } from './downloads'
+import { EPISODE_MENU, episodeMark } from './episode-marks'
 import { BackLink } from './page-parts'
 import { PhoneEpisode, SeasonCards, SeasonSelector } from './phone-episodes'
 import { PlayLabel } from './play-action'
+import { phoneDestination } from './send-to-phone'
 import { EpisodePicker } from './screens'
 import { ScreenFrame } from './story-screen'
+import { find, press as pressing, type Play } from './story-press'
 import { framed, phone, tv } from './story-rooms'
 import {
   account,
@@ -45,8 +47,8 @@ import { ViewingChoices } from './viewing-choices'
 // `ShowEpisodes` (`show-episodes.tsx`), which reads her
 // history from the server: `Episodes` below draws the same pieces from the
 // story's seasons and history. Continuar T2:E4 and Escolher episódio, on
-// the TV who is watching, her progress, and the season she is on with a
-// Vi até aqui on her next episode.
+// the TV who is watching, her progress, and the season she is on, each
+// episode with its ⋯ (`episode-menu.tsx`, #2977).
 
 export default {
   title: 'Screens/Serie',
@@ -66,22 +68,16 @@ const INTERRUPTED = {
   position: resume?.position,
 }
 
-/** A season's or an episode's Baixar, as the page offers it. */
-function download(target: Season | Episode) {
-  const season = 'episodes' in target
-  return (
-    <DownloadAction
-      client={downloads}
-      mode={season ? 'season' : 'single'}
-      title={
-        season ? 'Baixar temporada ' + target.number : 'Baixar ' + target.code
-      }
-      short={season ? 'Baixar temporada inteira' : undefined}
-      icon={!season}
-      save={done}
-    />
-  )
-}
+const sendToPhone = phoneDestination(
+  'casa-demo',
+  ANA.person,
+  (words, run) => (
+    <Choice onPress={run}>
+      <Text className={label}>{words}</Text>
+    </Choice>
+  ),
+  async () => ({ name: ANA.name, phones: [], items: [] }),
+)
 
 /** `ShowEpisodes` of `show-episodes.tsx`, from the story's seasons and her history. */
 function Episodes({
@@ -98,6 +94,7 @@ function Episodes({
   viewer?: ShowProgressView
 }) {
   const [current, setCurrent] = useState<number>()
+  const [undo, setUndo] = useState<string>()
   const progress = SHOW_PROGRESS
   const { play: primary } = showAction(
     SEASONS.flatMap((s) => s.episodes.filter((e) => e.playable)),
@@ -147,7 +144,15 @@ function Episodes({
                 seasons={SEASONS}
                 chosen={chosen}
                 select={setCurrent}
-                download={download(chosen)}
+                download={
+                  <DownloadAction
+                    client={downloads}
+                    mode="season"
+                    title={'Baixar temporada ' + chosen.number}
+                    short="Baixar temporada inteira"
+                    save={done}
+                  />
+                }
               />
               <SeasonCards
                 key={number}
@@ -164,28 +169,10 @@ function Episodes({
             </View>
           )}
           row={(item, resumed) => {
-            const watched = progress.watched.includes(item.episode)
+            const { episode } = item
             const next = viewer ? viewer.next === item.code : resumed
-            const mark = !watched && next && (
-              <Choice
-                quiet
-                compact
-                accessibilityLabel={`Vi até aqui, ${item.code}, ${progress.name}`}
-                onPress={press}
-              >
-                <Text className={label}>Vi até aqui</Text>
-              </Choice>
-            )
-            const menu = !watched && !next && (
-              <Choice
-                quiet
-                compact
-                accessibilityLabel={'Mais sobre ' + item.code}
-                onPress={press}
-              >
-                <Text className={label}>•••</Text>
-              </Choice>
-            )
+            const watched = progress.watched.includes(episode)
+            const state = episodeMark(episode, { ...progress, undo })
             return (
               <PhoneEpisode
                 key={item.episode}
@@ -197,11 +184,34 @@ function Episodes({
                 watched={watched}
                 percent={resumed && resume ? cardInfo(resume).percent : 0}
                 next={next}
-                mark={mark}
-                menu={menu}
+                television={television}
+                history={
+                  state && {
+                    state,
+                    name: progress.name,
+                    press: () =>
+                      setUndo(state === 'undo' ? undefined : episode),
+                  }
+                }
+                more={() => (
+                  <>
+                    <DownloadAction
+                      client={downloads}
+                      mode="single"
+                      title={
+                        television ? EPISODE_MENU.toTv : EPISODE_MENU.toPhone
+                      }
+                      save={done}
+                    />
+                    {television ? (
+                      sendToPhone(SHOW.id, item.season, episode)
+                    ) : (
+                      <SuppliedChoice inSheet />
+                    )}
+                  </>
+                )}
                 position={resumed ? INTERRUPTED.position : undefined}
                 play={press}
-                download={download(item)}
               />
             )
           }}
@@ -222,9 +232,7 @@ function Serie({ television }: { television: boolean }) {
       <TitleSections
         title={SHOW.title}
         group={false}
-        rare={(menu) => [
-          !television && <SuppliedChoice key="proprio" menu={menu} />,
-        ]}
+        rare={() => []}
         account={account}
         name={ANA.name}
         listen={listen}
@@ -233,6 +241,7 @@ function Serie({ television }: { television: boolean }) {
         client={client}
         television={television}
         open={press}
+        askSimilar={press}
         show
         synopsis={SHOW.synopsis}
         room={pageRoom(pageWidth(width, television), television, 'film')}
@@ -272,17 +281,30 @@ function Serie({ television }: { television: boolean }) {
   )
 }
 
-type Play = { canvas: { findByText: (text: string) => Promise<HTMLElement> } }
+type Page = Play & {
+  canvas: { findByText: (text: string) => Promise<HTMLElement> }
+}
 
 /** The episodes come with her progress, once the page is read. */
-const episodes = async ({ canvas }: Play) => {
+const episodes = async ({ canvas }: Page) => {
   await canvas.findByText('Continuar T2:E4')
 }
 
-export const Phone = {
-  ...phone,
-  render: () => <Serie television={false} />,
-  play: episodes,
+/** The ⋯ of the episode she is on: marked, Vi até aqui is its own undo,
+ * and back (#2918). */
+async function menu(page: Page) {
+  await episodes(page)
+  const click = pressing(page.userEvent)
+  await click('Mais sobre T2:E4')
+  await click(`Vi até aqui, T2:E4, ${ANA.name}`)
+  await click(`Desfazer Vi até aqui, T2:E4, ${ANA.name}`)
+  await find('[role=button]', `Vi até aqui, T2:E4, ${ANA.name}`)
 }
 
-export const TV = { ...tv, render: () => <Serie television />, play: episodes }
+const phonePage = { ...phone, render: () => <Serie television={false} /> }
+const tvPage = { ...tv, render: () => <Serie television /> }
+
+export const Phone = { ...phonePage, play: episodes }
+export const PhoneMenu = { ...phonePage, play: menu }
+export const TV = { ...tvPage, play: episodes }
+export const TVMenu = { ...tvPage, play: menu }

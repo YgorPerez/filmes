@@ -270,7 +270,13 @@ import { titlePage } from './title-page'
 import { peopleFromEngine, type Acting } from './people'
 import { parseFilmAction } from '#/content/person-action'
 import { runFilmAction } from './film-action'
-import { appTitle, appTitleAction, askedOf, writeSeen } from './app-title'
+import {
+  appSimilarTitles,
+  appTitle,
+  appTitleAction,
+  askedOf,
+  writeSeen,
+} from './app-title'
 import { makeUnseenSends } from './unsee'
 import { CASA_MARKS } from '#/content/person-action'
 import { withMarks, withTitleCards } from './title-cards'
@@ -3893,9 +3899,9 @@ const PLAY: Readonly<Record<string, Play>> = {
   gosto: (engine, token, body) => appTaste(engine, token, body, result),
   titulo: async (engine, token, body) => {
     const asked = askedOf(body)
-    return asked
-      ? appTitle(engine, token, asked, logEngineError, result)
-      : invalid()
+    if (!asked) return invalid()
+    const read = body.part === 'similar' ? appSimilarTitles : appTitle
+    return read(engine, token, asked, logEngineError, result)
   },
   acao: async (engine, token, body) => {
     const asked = askedOf(body)

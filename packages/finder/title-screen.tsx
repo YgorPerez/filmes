@@ -7,8 +7,9 @@ import { device, network, pages, request, client, account } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
 import { PLAYBACK_OFF, shelfPlay } from './app-viewing'
-import { phoneAction } from './client'
+import { phoneAction, type Episode, type Profile } from './client'
 import { DownloadAction } from './downloads'
+import { EPISODE_MENU } from './episode-marks'
 import { cardInfo, withProgress } from './home'
 import { Brand } from './cinema'
 import { clockText } from './live'
@@ -82,12 +83,12 @@ export function titlePage(
       <View className={open ? 'w-full gap-2' : undefined}>{content}</View>
     ),
   )
-  // On an episode's row, words alone: its picture plays it.
+  // In an episode's sheet, one of its actions.
   const sendEpisode = phoneDestination(
     household,
     primary.person,
     (words, run, landing) => (
-      <Choice quiet preferred={landing} onPress={run}>
+      <Choice preferred={landing} onPress={run}>
         <Text className={label}>{words}</Text>
       </Choice>
     ),
@@ -141,9 +142,10 @@ export function titlePage(
       />
     ),
     films && device.television && sendToPhone(film.id),
-    // A series offers it once: the file or the link is hers and is tied to
-    // no Episode.
-    !device.television && plays && <SuppliedChoice key="proprio" menu={menu} />,
+    // A series offers it in the sheet of each episode (#2977).
+    films && !device.television && (
+      <SuppliedChoice key="proprio" inSheet={menu} />
+    ),
     resume && cardInfo(resume).continuing && (
       <Choice key="remover" quiet={!menu} onPress={remove(close)}>
         <Text className={label}>Remover de Continuar assistindo</Text>
@@ -200,7 +202,16 @@ export function titlePage(
           device.television && film.kind !== 'show' ? null : film.synopsis
         }
         room={pageRoom('film')}
-        open={(card) => setScreen({ ...screen, film: card })}
+        // Back from it brings her here again.
+        open={(card) =>
+          setScreen({
+            ...screen,
+            film: card,
+            from: screen,
+            fromSession: undefined,
+          })
+        }
+        askSimilar={() => app.askSimilar(screen, film)}
       >
         {({ page, actions, more, draw, openTab }) => {
           const header = (play?: ReactNode) => (
@@ -253,12 +264,6 @@ export function titlePage(
             )
           return film.kind === 'show' ? (
             <ShowEpisodes
-              paired={
-                device.television && plays
-                  ? (season, id) =>
-                      (id ? sendEpisode : sendSeason)(film.id, season, id)
-                  : undefined
-              }
               lookupCode={screen.film?.lookupCode}
               reveal={(node) =>
                 frame.reveal(node, device.television ? 0 : TABS_ROOM)
@@ -269,47 +274,41 @@ export function titlePage(
               resume={resume}
               // A Casa that does not play (#2610) offers no
               // download: the notice stands in for it.
-              download={(target) =>
+              download={(season) =>
                 plays && (
-                  <DownloadAction
-                    key={'episodes' in target ? target.number : target.episode}
-                    client={client}
-                    description={[
-                      film.title,
-                      viewers[0].name,
-                      ...('episodes' in target
-                        ? target.episodes
-                        : [target]
-                      ).map((item) => item.code),
-                    ].join(' · ')}
-                    mode={'episodes' in target ? 'season' : 'single'}
-                    title={
-                      'episodes' in target
-                        ? 'Baixar temporada ' + target.number
-                        : 'Baixar ' + target.code
-                    }
-                    short={
-                      'episodes' in target
-                        ? 'Baixar temporada inteira'
-                        : undefined
-                    }
-                    icon={!('episodes' in target)}
-                    save={async ({ quality, cellular }) => {
-                      const { person, name } = viewers[0]
-                      await afterDownload(
-                        () =>
-                          client.downloadEpisodes(
-                            viewers,
-                            { ...film, household },
-                            'episodes' in target ? target.episodes : [target],
-                            quality,
-                            cellular,
-                          ),
-                        () => library(person, name),
-                      )
-                    }}
-                  />
+                  <>
+                    {device.television && sendSeason(film.id, season.number)}
+                    <EpisodesDownload
+                      key={season.number}
+                      app={app}
+                      film={film}
+                      viewers={viewers}
+                      episodes={season.episodes}
+                      season={season.number}
+                    />
+                  </>
                 )
+              }
+              more={
+                plays
+                  ? (item, { close, first }) => (
+                      <>
+                        <EpisodesDownload
+                          app={app}
+                          film={film}
+                          viewers={viewers}
+                          episodes={[item]}
+                          first={first}
+                          leave={close}
+                        />
+                        {device.television ? (
+                          sendEpisode(film.id, item.season, item.episode)
+                        ) : (
+                          <SuppliedChoice inSheet />
+                        )}
+                      </>
+                    )
+                  : undefined
               }
               profiles={profiles}
               viewerProgress={page?.viewerProgress}
@@ -362,6 +361,66 @@ export function titlePage(
         }}
       </TitleSections>
     </>
+  )
+}
+
+/** Downloads a season, or an episode from its sheet, and opens Downloads. */
+function EpisodesDownload({
+  app,
+  film,
+  viewers,
+  episodes,
+  season,
+  first,
+  leave,
+}: {
+  app: App
+  film: Film
+  viewers: Profile[]
+  episodes: readonly Episode[]
+  /** The whole of it. */
+  season?: number
+  first?: boolean
+  /** Closes the sheet it is in: Downloads opens under it. */
+  leave?: () => void
+}) {
+  const { afterDownload, household, library } = app
+  const { person, name } = viewers[0]
+  return (
+    <DownloadAction
+      client={client}
+      preferred={first}
+      description={[
+        film.title,
+        name,
+        ...episodes.map((item) => item.code),
+      ].join(' · ')}
+      mode={season === undefined ? 'single' : 'season'}
+      title={
+        season === undefined
+          ? device.television
+            ? EPISODE_MENU.toTv
+            : EPISODE_MENU.toPhone
+          : 'Baixar temporada ' + season
+      }
+      short={season === undefined ? undefined : 'Baixar temporada inteira'}
+      save={async ({ quality, cellular }) => {
+        await afterDownload(
+          () =>
+            client.downloadEpisodes(
+              viewers,
+              { ...film, household },
+              episodes,
+              quality,
+              cellular,
+            ),
+          () => {
+            leave?.()
+            return library(person, name)
+          },
+        )
+      }}
+    />
   )
 }
 
