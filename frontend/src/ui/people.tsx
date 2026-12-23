@@ -76,7 +76,6 @@ import {
 import {
   Alert,
   Disclosure,
-  Meta,
   PlainNotice,
   PostFailed,
   Submit,
@@ -90,10 +89,12 @@ import {
   useRefusedInPlace,
   Section,
 } from './person-parts'
+import { Meta } from './meta-line'
 import { OwnerTag } from './owner-tag'
 import { FavoritesEditor } from './favorites-editor'
 import { PROFILE_WORDS } from '@filmes/finder/profile-words'
-import { RowArrow, Breakable } from './ds/avatar'
+import { Breakable } from './ds/avatar'
+import { RowArrow } from './ds/row-arrow'
 import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
 import { ScreenBackLink } from './ds/screen-back-link'

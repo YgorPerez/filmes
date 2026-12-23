@@ -22,7 +22,7 @@ import { Option } from './ds/option'
 import { Poster } from './ds/poster'
 import { Sheet } from './ds/sheet'
 import { StarScale } from './ds/star-scale'
-import { Stars } from './ds/stars'
+import { EntryStars } from './diary-grid'
 import { SpoilerFold } from './feed'
 import { PostAnswers, ValidatedForm } from './post-form'
 
@@ -173,9 +173,7 @@ function Facts({ item }: { item: HistoryCard }) {
     <p className="flex flex-wrap gap-x-3 font-ui text-caption text-fg-2 tabular-nums">
       <span>{item.day === null ? 'sem data' : shortDate(item.day)}</span>
       <span>{DIARY.source(item.source.kind)}</span>
-      {item.rating !== null && (
-        <Stars rating={item.rating} className="font-semibold text-fg" />
-      )}
+      {item.rating !== null && <EntryStars rating={item.rating} />}
       {item.rewatch && <span>{DIARY.rewatch}</span>}
       {item.visibility === 'private' && (
         <span className="rounded-xs bg-sunken px-1.5 font-semibold text-fg">

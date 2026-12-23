@@ -43,7 +43,7 @@ import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 import { claimKeeperActionSubmit } from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
 import { ImportsFrame } from './imports'
-import { RowArrow } from './ds/avatar'
+import { RowArrow } from './ds/row-arrow'
 import tmdbLogo from './tmdb-logo.svg?url'
 import type { ReactNode } from 'react'
 

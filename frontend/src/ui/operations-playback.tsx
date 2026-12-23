@@ -4,7 +4,8 @@ import {
 } from '#/content/operations'
 import type { PlaybackHousehold } from '#/platform/operations'
 import { shortDate } from './dates'
-import { Item, Items, Meta, Section, Submit } from './person-parts'
+import { Item, Items, Section, Submit } from './person-parts'
+import { Meta } from './meta-line'
 import { ValidatedForm } from './post-form'
 
 // Reprodução liberada (#2610): every Casa on Operações, with the switch that lets it play. Off for a new Casa.

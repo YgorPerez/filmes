@@ -44,12 +44,11 @@ export const Route = createFileRoute('/u/$handle/historico/$id')({
   loaderDeps: ({ search }) => ({ before: search.antes }),
   loader: async ({ params, context, deps, location }) => {
     if (params.id === WHOLE) {
-      const own = context.owner?.person === params.handle
       await loadWhole(
         context.queryClient,
         params.handle,
-        own,
-        own && followerIn(location.search),
+        context.owner,
+        location.search,
       )
       return { page: null, reactions: null, meta: [] }
     }
@@ -82,9 +81,11 @@ export const Route = createFileRoute('/u/$handle/historico/$id')({
 async function loadWhole(
   queryClient: Parameters<typeof loadProfile>[0],
   handle: string,
-  own: boolean,
-  asFollower: boolean,
+  owner: { person: string } | null | undefined,
+  search: Parameters<typeof followerIn>[0],
 ) {
+  const own = owner?.person === handle
+  const asFollower = own && followerIn(search)
   if (own && !asFollower) throw redirect({ href: HISTORY_PATH })
   if (!(await loadProfile(queryClient, handle, asFollower))) throw notFound()
 }
