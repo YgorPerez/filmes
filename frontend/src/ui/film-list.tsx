@@ -24,6 +24,7 @@ import {
   useId,
 } from 'react'
 import {
+  OURS_COLLECTION,
   dropped,
   MY_LISTS,
   reorderFilms,
@@ -1972,7 +1973,7 @@ export function HouseholdChips({
   )
 }
 
-// Só o que temos (#500) on Nova Sessão and on the edit form: the Onde step opens on a two-way choice, "Tanto faz | Só
+// Só o que temos (#500) on Nova Sessão and on the edit form: Onde assistir opens on a two-way choice, "Tanto faz | Só
 // o que temos" (#1581), Tanto faz picked unless the request already asks Só o que temos (a Casa's Padrões, a draft).
 // The radios are `so-o-que-temos`, `sim` or `nao`. With a Casa that has Serviços, the line under it names them and
 // they are what the Session asks for: Nova Sessão leaves them to the engine, which takes the Casa's when the Session
@@ -2102,6 +2103,8 @@ export function OnlyOurs({
   children?: ReactNode
 }) {
   const { household } = choice
+  // Only an open Session holds it with no service: its Casa's Coleção.
+  const collection = sendHousehold && asked?.services?.length === 0
   const box = useRef<HTMLDivElement>(null)
   const [chosen, setChosen] = useState<Choice>(
     asked !== undefined || open ? ONLY_OURS_ON : 'nao',
@@ -2136,7 +2139,12 @@ export function OnlyOurs({
         hidden={chosen !== ONLY_OURS_ON}
         className="flex flex-col gap-lg"
       >
-        <p className="text-body-m text-pretty text-fg-2">{ONLY_OURS.lead}</p>
+        <p className="text-body-m text-pretty text-fg-2">
+          {collection ? ONLY_OURS.collectionLead : ONLY_OURS.lead}
+        </p>
+        {collection && (
+          <input type="hidden" name={OURS_COLLECTION} value="sim" />
+        )}
         {household ? (
           <>
             <p className="text-meta text-ink-2">

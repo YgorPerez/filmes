@@ -16,13 +16,7 @@ import { chipMoods, HOUSEHOLD_DEFAULTS } from './household-settings'
 import { TriChip } from './ds/chip'
 import { Option } from './ds/option'
 import { SelectField, ActionTextField } from './person-parts'
-import {
-  movedSteps,
-  ONLY_OURS,
-  listSizeOf,
-  type StepScreenId,
-  REQUEST_STEPS,
-} from './request-summary'
+import { movedSteps, ONLY_OURS, listSizeOf } from './request-summary'
 import { Button, BusyLabel, AppLink } from './ds/button'
 import {
   sessionCountSubmit,
@@ -33,6 +27,7 @@ import { Icon } from './ds/icons'
 import type { StaleSession } from '@filmes/engine'
 import { PENDING_FEEDBACK_PATH, feedbackPath } from '#/content/paths'
 import { listed } from './dates'
+import { ASK_FILM } from '@filmes/finder/ask-words'
 
 // The form of what a Programa marks: a Casa's Padrões (#489) and a
 // Programa on Meu gosto (#1154) are the same fields.
@@ -391,33 +386,32 @@ const COUNT_PATH = '/sessoes/nova/contar'
 /** How long the count waits after the last tap. */
 const COUNT_DELAY = 300
 
-/** The fields that never change the count: the screen she is on and the
- * sentence, which only Ler reads. */
-const IGNORED = new Set(['passo', 'pedido'])
+/** The field that never changes the count: the sentence, which only Ler
+ * reads. */
+const IGNORED = 'pedido'
 
 /** The form's fields as a body; the same fields, the same key. */
 function countBodyOf(data: FormData): string {
   const body = new URLSearchParams()
   for (const [name, value] of data)
-    if (typeof value === 'string' && !IGNORED.has(name))
-      body.append(name, value)
+    if (typeof value === 'string' && name !== IGNORED) body.append(name, value)
   return body.toString()
 }
 
 /** A failure reads as a count the engine could not give. */
 const FAILED: RequestCount = { total: null, uncounted: [], narrowing: [] }
 
-/** The count of the form `data` while `on`, asked at `path` (Editar o
+/** The count of the form `data`, asked at `path` (Editar o
  * pedido's own, #1640): the last answer (null before the first) and
  * whether the form changed since. */
-function useLiveCount(data: FormData | null, on: boolean, path?: string) {
+function useLiveCount(data: FormData | null, path?: string) {
   const [answer, setAnswer] = useState<{
     key: string
     count: RequestCount
   } | null>(null)
   const key = data === null ? null : countBodyOf(data)
   useEffect(() => {
-    if (!on || key === null) return
+    if (key === null) return
     const stale = new AbortController()
     const timer = setTimeout(() => {
       const fields = new FormData()
@@ -443,15 +437,15 @@ function useLiveCount(data: FormData | null, on: boolean, path?: string) {
       stale.abort()
       clearTimeout(timer)
     }
-  }, [key, on, path])
+  }, [key, path])
   return {
     count: answer?.count ?? null,
     stale: answer !== null && answer.key !== key,
   }
 }
 
-// Pedir filme's live count (#1634, map #1503): under each step that narrows the list, and on the Resumo, how many
-// films pass with what is set so far, and the warning when few do, with the steps to loosen. It came back from the
+// Pedir filme's live count (#1634, map #1503): over the bar, how many
+// films pass with what is set so far, and the warning when few do, with what to loosen. It came back from the
 // Ajustar sheet (#1424) that the steps (#1531) took away. No spinner: the last count stays, in italics, while the
 // next comes.
 
@@ -459,20 +453,10 @@ function useLiveCount(data: FormData | null, on: boolean, path?: string) {
  * bound (the Restrições it cannot read take more out). */
 const FEW_FLOOR = 20
 
-/** The screens that show the count: the steps that narrow, the Resumo. */
-const COUNTED_SCREENS: readonly StepScreenId[] = [
-  'clima',
-  'parecido',
-  'tempo',
-  'onde',
-  'limites',
-  'genero',
-  'origem',
-  'tags',
-  'resumo',
-]
+/** Where the screen asks what the count reads, by the names it shows. */
+const COUNTED = { ...ASK_FILM.groups, clima: 'Clima', tempo: 'Tempo' }
 
-/** The warning of few: how many, and the steps set to loosen. */
+/** The warning of few: how many, and what to loosen. */
 function Few({
   count,
   total,
@@ -484,13 +468,13 @@ function Few({
   asked: number
   show: boolean
 }) {
-  const steps = count.narrowing.map((step) => REQUEST_STEPS.steps[step].line)
+  const places = count.narrowing.map((place) => COUNTED[place])
   return (
     <p className="flex items-start gap-2.5 rounded-md border border-error bg-raised px-3.5 py-3 text-body-m text-pretty text-fg">
       <Icon name="alert" size={20} className="mt-px shrink-0 text-error" />
       <span className="min-w-0">
         {LIVE_COUNT.few(total, asked, nounOf(show))}
-        {LIVE_COUNT.loosen(steps)}
+        {LIVE_COUNT.loosen(places)}
       </span>
     </p>
   )
@@ -541,23 +525,19 @@ function LiveCount({
   )
 }
 
-/** The count of the form as `data` holds it, on the screens that show it.
- * Editar o pedido (#1640) asks its own `path` and says the Session's kind
- * (`show`), which its form does not post. */
-export function StepCount({
-  screen,
+/** The count of the form as `data` holds it. Editar o pedido (#1640) asks
+ * its own `path` and says the Session's kind (`show`), which its form does
+ * not post. */
+export function PassingCount({
   data,
   path,
   show,
 }: {
-  screen: StepScreenId
   data: FormData | null
   path?: string
   show?: boolean
 }) {
-  const on = COUNTED_SCREENS.includes(screen)
-  const { count, stale } = useLiveCount(data, on, path)
-  if (!on) return null
+  const { count, stale } = useLiveCount(data, path)
   return (
     <LiveCount
       count={count}
@@ -568,7 +548,7 @@ export function StepCount({
   )
 }
 
-// Como foi? on step 1 of Pedir filme (#1655): one thin line. One Sessão asks how it went and leads to its Feedback;
+// Como foi? on Pedir filme (#1655): one thin line. One Sessão asks how it went and leads to its Feedback;
 // more lead to the Sessões left to tell.
 
 const LINK =

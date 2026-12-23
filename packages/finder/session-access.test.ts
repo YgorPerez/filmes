@@ -377,3 +377,29 @@ void test('a failed Cartaz edit retries the same draft and only the Casa supplie
     body: { op: 'agir', path: 'sessao-editar', body: draft },
   })
 })
+
+void test('Editar o pedido reads the current request, and a refusal says its field on both (#2980)', async () => {
+  const asked = { version: 3, fields: { duracao: ['120'] }, labels: {} }
+  const { request, calls } = recorder(({ body }) => {
+    const act = (body?.body ?? body) as { form?: true }
+    return act.form ? { ok: true, ...asked } : { error: 'anos' }
+  })
+  const client = finderClient(request)
+  const tv = casaSessions(client, 'bruno')
+  const phone = personalSessions(personalClient(request), client)
+  const change = {
+    session: 's1',
+    version: 3,
+    whole: true as const,
+    guide: { desde: ['99'] },
+  }
+  for (const access of [tv, phone]) {
+    const { version, fields } = await access.asked('s1')
+    assert.deepEqual({ version, fields, labels: {} }, asked)
+    await assert.rejects(access.edit(change), { message: 'anos' })
+  }
+  assert.deepEqual(calls[0], {
+    action: 'sessao-editar',
+    body: { session: 's1', person: 'bruno', form: true },
+  })
+})

@@ -43,6 +43,19 @@ export const ASK_FILM = {
   } satisfies Record<AskGroup, string>,
 } as const
 
+/** Editar o pedido (#2980): the same screen, filled with the current
+ * request of an open Sessão. */
+export const EDIT_REQUEST = {
+  open: 'Editar pedido',
+  title: 'Editar o pedido',
+  lead: 'Os filmes que ainda valem ficam no lugar; os outros dão vaga a novos. Mudar o Clima troca a lista toda.',
+  /** After the kind: a redo keeps it (#512). */
+  kindFixed: 'para trocar, abra outra Sessão',
+  words: 'O pedido',
+  submit: 'Salvar e refazer',
+  submitting: 'Refazendo a lista…',
+} as const
+
 /** "3 ajustes" beside Mais ajustes; null with none set. */
 export const moreSet = (n: number) =>
   n === 0 ? null : n === 1 ? '1 ajuste' : `${n} ajustes`

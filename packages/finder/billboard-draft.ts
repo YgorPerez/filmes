@@ -5,7 +5,6 @@ import type { SessionAccess } from './session-access'
 import type {
   BillboardChange,
   BillboardMark,
-  RequestChange,
   SessionView,
 } from './session-view'
 
@@ -69,12 +68,12 @@ export function useBillboardDraft(
       () => set('refresh'),
     )
   /** Whether it was saved; what she marked stays when it was not. */
-  const save = async (edit: BillboardChange | RequestChange) => {
+  const send = async () => {
     if (busy.current) return false
     busy.current = true
     set('sending')
     try {
-      await access.edit(edit)
+      await access.edit(pending)
       keep(undefined)
       await refresh()
       busy.current = false
@@ -93,8 +92,7 @@ export function useBillboardDraft(
     mark: (film: string, mark: BillboardMark) =>
       change({ marks: { ...pending.marks, [film]: mark } }),
     change,
-    save,
-    send: () => save(pending),
+    send,
     refresh,
     discard: () => {
       set(undefined)
