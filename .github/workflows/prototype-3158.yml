@@ -1,0 +1,41 @@
+# PROTOTYPE (#3158), throwaway: lives only on ticket/3158-prototype and is
+# never merged. Times the start of an HDR film on a runner, which has no
+# graphics card (#3150). No secrets, no deploy.
+name: Prototype 3158
+on:
+  push:
+    branches: [ticket/3158-prototype]
+permissions:
+  contents: read
+concurrency:
+  group: prototype-3158
+  cancel-in-progress: true
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CLIPS: /tmp/clips
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
+      - run: FAST=veryfast bash frontend/prototype-3158/clips.sh "$CLIPS"
+      - name: The machine
+        run: nproc; google-chrome --version; lscpu | grep 'Model name'
+      - name: Start, the clip of the tests
+        run: node frontend/prototype-3158/start.ts /e2e/hdr-tracks.mkv 7 soft
+      - name: Start, 1080p
+        run: node frontend/prototype-3158/start.ts /clips/count-1080.mkv 5 soft
+      - name: Clock, 360p
+        if: always()
+        run: node frontend/prototype-3158/clock.ts /clips/count-360.mkv soft rate keep
+      - name: Keeping up, 1080p
+        if: always()
+        run: node frontend/prototype-3158/sustain.ts /clips/count-1080.mkv soft 1:24 2:36 3:48
