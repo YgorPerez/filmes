@@ -247,6 +247,8 @@ const MORE_SCREENS = [
   'page-skeleton.tsx',
   'explore-chips.tsx',
   'title-sections.tsx',
+  'favorites-screen.tsx',
+  'profile-top.tsx',
 ]
 const KOTLIN =
   'modules/finder-device/android/src/main/java/cloud/temestudo/finder/'

@@ -245,6 +245,9 @@ export type ProfileView = {
    * before has none. */
   readonly listCovers?: Readonly<Record<string, string | null>>
   readonly favorites: readonly FavoriteView[]
+  /** The Avatar she chose, only in her own view of it (#2984). */
+  readonly avatar?: string
+  readonly today?: string
   /** Her own Perfil seen as a follower: `closed` when no one else sees it. */
   readonly asFollower?: 'open' | 'closed'
   /** Whether she follows it; `null` where there is no button (her own, or no Conta). */

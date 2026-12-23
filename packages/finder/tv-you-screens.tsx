@@ -5,7 +5,7 @@ import { ImportScreen } from './import-screen'
 import { PersonalStatsArea } from './personal-stats-screen'
 import { SiteQrScreen } from './site-links'
 import { TasteScreen } from './taste-screen'
-import { PairedFriends, TvSocial } from './tv-social'
+import { OwnProfile, PairedFriends, TvSocial } from './tv-social'
 import { type App } from './use-app'
 
 /** Her Perfil, Listas, Meu gosto, friends and Estatísticas. */
@@ -47,13 +47,27 @@ export function socialPage(
         back={() => setScreen(screen.menu)}
       />
     )
+  if (screen.section !== 'preview')
+    return (
+      <TvSocial
+        origin={device.origin}
+        section={screen.section}
+        key={screen.person}
+        client={client}
+        person={screen.person}
+        from={screen.back ? 'Perfil' : 'Você'}
+        back={() => setScreen(screen.back ?? screen.menu)}
+        openTitle={titleFrom(screen)}
+      />
+    )
   return (
-    <TvSocial
+    <OwnProfile
       origin={device.origin}
-      section={screen.section}
       key={screen.person}
       client={client}
       person={screen.person}
+      name={screen.menu.back?.chooser.name ?? screen.person}
+      open={(section) => setScreen({ ...screen, section, back: screen })}
       friends={
         // The Amigos tab is only her own Conta's, on a phone.
         device.television || verifiedPerson !== screen.person

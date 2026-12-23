@@ -13,16 +13,19 @@ import {
   entryLabel,
   type DiaryMonth,
 } from '@filmes/finder/diary'
-import { seenText, type SeenCounts } from '@filmes/finder/seen-words'
+import { LATEST, latestDay, PROFILE_WORDS } from '@filmes/finder/profile-words'
+import type { SeenCounts } from '@filmes/finder/seen-words'
 import type { HistorySeries } from '@filmes/finder/social-views'
 import { watchPagePath } from '#/content/person-action'
 import type { HistoryCard } from '#/platform/lists'
+import { AppLink } from './ds/button'
 import { Icon } from './ds/icons'
 import { Poster } from './ds/poster'
 import { Stars } from './ds/stars'
 import { LoadMore } from './ds/virtual-grid'
 import type { MorePages } from './feed'
 import { usePosterImage } from './poster-grid'
+import { HEAD_ACTION, LATEST_GRID } from './profile-top'
 
 // The Diário's posters (#2983, map #2937 D31): what a Pessoa saw, by month, each entry its poster with the day and her
 // Nota under it, and the ones without a day in a group after the months. The grid is Explorar's, in the size she chose
@@ -53,7 +56,16 @@ const CARD =
 
 const itemId = (item: HistoryCard) => `vez-${item.id.replace(/[^\w-]/g, '-')}`
 
-function Card({ item, sizes }: { item: HistoryCard; sizes: string }) {
+function Card({
+  item,
+  sizes,
+  day = dayMark,
+}: {
+  item: HistoryCard
+  sizes: string
+  /** How the day is said: "sáb 12" under its month's title. */
+  day?: (day: string) => string
+}) {
   return (
     <>
       <Poster
@@ -66,7 +78,7 @@ function Card({ item, sizes }: { item: HistoryCard; sizes: string }) {
         aria-hidden="true"
         className="flex h-[1lh] items-center gap-x-2 overflow-hidden text-caption whitespace-nowrap text-fg-2 tabular-nums"
       >
-        {item.day !== null && <span>{dayMark(item.day)}</span>}
+        {item.day !== null && <span>{day(item.day)}</span>}
         {item.rating !== null && (
           <Stars rating={item.rating} className="font-semibold text-fg" />
         )}
@@ -92,20 +104,18 @@ const Month = memo(DrawnMonth, (was, now) => {
 function DrawnMonth({
   month,
   sizes,
-  heading: Heading,
   opens,
 }: {
   month: DiaryMonth<HistoryCard>
   sizes: string
-  heading: 'h2' | 'h3'
   opens: Opens
 }) {
   const id = `mes-${month.key || 'sem-data'}`
   return (
     <section aria-labelledby={id} className="flex flex-col gap-group">
-      <Heading id={id} className="text-title-m text-fg">
+      <h2 id={id} className="text-title-m text-fg">
         {month.title}
-      </Heading>
+      </h2>
       <ul className="poster-grid">
         {month.items.map((item) => {
           const card = <Card item={item} sizes={sizes} />
@@ -162,12 +172,10 @@ function useNearEnd(ask: (() => void) | undefined) {
 export function DiaryMonths({
   diary,
   more,
-  heading = 'h2',
   opens,
 }: {
   diary: DiaryView
   more?: MorePages
-  heading?: 'h2' | 'h3'
   opens: Opens
 }) {
   const sizes = usePosterImage()
@@ -186,13 +194,7 @@ export function DiaryMonths({
   return (
     <div ref={list} className="flex flex-col gap-section">
       {diaryMonths(items).map((month) => (
-        <Month
-          key={month.key}
-          month={month}
-          sizes={sizes}
-          heading={heading}
-          opens={opens}
-        />
+        <Month key={month.key} month={month} sizes={sizes} opens={opens} />
       ))}
       {more && diary.more && (
         // Another end after each page: one still near then calls the next.
@@ -212,44 +214,81 @@ export function DiaryMonths({
   )
 }
 
-/** The Perfil's Diário, as whoever looks sees it, or `note` when there is nothing to show but something to say (her own
+/** The latest of a Perfil's Diário (#2984), as whoever looks sees it, each poster with its day and Nota and leading to the
+ * entry's page, and "Ver tudo" (`all`) to the whole; or `note` when there is nothing to show but something to say (her own
  * switch off); nothing at all when there is neither. */
-export function ProfileDiary({
+export function LatestEntries({
   handle,
-  diary,
-  more,
+  items,
+  today,
+  all,
   note,
 }: {
   handle: string
-  diary: DiaryView
-  more?: MorePages
+  items: readonly HistoryCard[]
+  today: string | null
+  all: string
   note?: ReactNode
 }) {
-  const opens = useMemo(
-    () => ({ hrefOf: (item: HistoryCard) => watchPagePath(handle, item) }),
-    [handle],
-  )
-  if (diary.items.length === 0 && note === undefined) return null
+  const words = PROFILE_WORDS.diary
+  if (items.length === 0 && note === undefined) return null
   return (
     <section
       id="historico"
       aria-labelledby="historico-titulo"
       className="flex scroll-mt-4 flex-col gap-group"
     >
-      <header className="flex items-baseline justify-between gap-2">
-        <h2 id="historico-titulo" className="text-title-l text-fg">
-          {DIARY.title}
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="historico-titulo" className="text-title-m text-fg">
+          {words.title}
         </h2>
-        {diary.items.length > 0 && (
-          <span className="text-caption text-fg-2 tabular-nums">
-            {seenText(diary.counts)}
-          </span>
+        {items.length > 0 && (
+          <AppLink
+            href={all}
+            aria-label={words.allLabel}
+            className={HEAD_ACTION}
+          >
+            {words.all}
+          </AppLink>
         )}
-      </header>
+      </div>
       {note !== undefined && <p className="text-body-m text-fg-2">{note}</p>}
-      {diary.items.length > 0 && (
-        <DiaryMonths diary={diary} more={more} heading="h3" opens={opens} />
+      {items.length > 0 && (
+        <ul className={LATEST_GRID}>
+          {items.slice(0, LATEST).map((item) => (
+            <li key={item.id} className="min-w-0">
+              <a
+                href={watchPagePath(handle, item)}
+                aria-label={entryLabel(item)}
+                className={CARD}
+              >
+                <Card
+                  item={item}
+                  sizes="(min-width: 560px) 120px, 33vw"
+                  day={(day) => latestDay(day, today)}
+                />
+              </a>
+            </li>
+          ))}
+        </ul>
       )}
     </section>
   )
+}
+
+/** A Perfil's whole Diário (#2984), by month, each poster leading to the entry's page. */
+export function ProfileDiaryMonths({
+  handle,
+  diary,
+  more,
+}: {
+  handle: string
+  diary: DiaryView
+  more?: MorePages
+}) {
+  const opens = useMemo(
+    () => ({ hrefOf: (item: HistoryCard) => watchPagePath(handle, item) }),
+    [handle],
+  )
+  return <DiaryMonths diary={diary} more={more} opens={opens} />
 }

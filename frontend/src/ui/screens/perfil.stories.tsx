@@ -1,12 +1,16 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { YOU_BACK } from '../dates'
-import { ProfileDiary } from '../diary-grid'
+import { LatestEntries, ProfileDiaryMonths } from '../diary-grid'
+import { Screen } from '../ds/page-head'
+import { OwnFavorites } from '../own-favorites'
+import { FollowButton } from '../profile'
 import {
-  FollowButton,
   ProfileFavorites,
   ProfileLists,
+  ProfileMenu,
   ProfileScreen,
-} from '../profile'
+  ProfileSkeleton,
+} from '../profile-screen'
 import { PublicShell } from '../shell'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 import {
@@ -31,14 +35,13 @@ export default {
   args: {
     back: { href: '/amigos', label: 'Amigos' },
     profile: SAMPLE_PROFILE,
-    history: (
-      <ProfileDiary
+    menu: <ProfileMenu profile={SAMPLE_PROFILE} />,
+    latest: (
+      <LatestEntries
         handle={SAMPLE_PROFILE.handle}
-        diary={{
-          items: HISTORY,
-          counts: { films: 214, viewings: 231, shows: 6 },
-          more: false,
-        }}
+        items={HISTORY}
+        today="2026-11-20"
+        all={`/u/${SAMPLE_PROFILE.handle}/historico/tudo`}
       />
     ),
     favorites: <ProfileFavorites favorites={FAVORITES} />,
@@ -63,17 +66,81 @@ export default {
 
 export const Web: StoryObj<typeof ProfileScreen> = {}
 
-/** Bruno's own: the way back is Você, and his links take Seguir's place. */
+const own = {
+  back: YOU_BACK,
+  profile: { ...SAMPLE_PROFILE, handle: STORY_OWNER.person, name: 'Bruno' },
+  avatar: 'fox',
+  own: true,
+  menu: undefined,
+  follow: undefined,
+  favorites: <OwnFavorites handle={STORY_OWNER.person} favorites={FAVORITES} />,
+}
+
+/** Bruno's own: his Avatar, Editar on the Favoritos, and no ⋯. */
 export const Own: StoryObj<typeof ProfileScreen> = {
-  args: {
-    back: YOU_BACK,
-    profile: { ...SAMPLE_PROFILE, handle: STORY_OWNER.person, name: 'Bruno' },
-    own: true,
-    follow: undefined,
-  },
+  args: own,
   render: (args) => (
     <PublicShell owner={STORY_OWNER} handle={STORY_OWNER.person}>
       <ProfileScreen {...args} />
+    </PublicShell>
+  ),
+}
+
+/** With no Favoritos, his own offers to pick them. */
+export const OwnWithoutFavorites: StoryObj<typeof ProfileScreen> = {
+  ...Own,
+  args: {
+    ...own,
+    favorites: <OwnFavorites handle={STORY_OWNER.person} favorites={[]} />,
+  },
+}
+
+/** Someone else's with nothing yet: no gap where the Favoritos would be. */
+export const Empty: StoryObj<typeof ProfileScreen> = {
+  args: {
+    profile: {
+      ...SAMPLE_PROFILE,
+      counts: {
+        ...SAMPLE_PROFILE.counts,
+        watched: 0,
+        history: 0,
+        shows: 0,
+        lists: 0,
+      },
+    },
+    favorites: <ProfileFavorites favorites={[]} />,
+    latest: undefined,
+    lists: undefined,
+  },
+}
+
+export const Loading: StoryObj<typeof ProfileScreen> = {
+  render: (args) => (
+    <PublicShell owner={STORY_OWNER} handle={SAMPLE_PROFILE.handle}>
+      <ProfileSkeleton back={args.back} />
+    </PublicShell>
+  ),
+}
+
+/** `/u/olga/historico/tudo`: the whole Diário, where "Ver tudo" leads. */
+export const Diary: StoryObj<typeof ProfileScreen> = {
+  render: () => (
+    <PublicShell owner={STORY_OWNER} handle={SAMPLE_PROFILE.handle}>
+      <Screen
+        title="Diário de Olga"
+        lead="214 filmes · 231 vezes · 6 séries"
+        back={{ href: '/u/olga', label: 'Olga' }}
+        wide
+      >
+        <ProfileDiaryMonths
+          handle={SAMPLE_PROFILE.handle}
+          diary={{
+            items: HISTORY,
+            counts: { films: 214, viewings: 231, shows: 6 },
+            more: false,
+          }}
+        />
+      </Screen>
     </PublicShell>
   ),
 }

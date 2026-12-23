@@ -192,6 +192,7 @@ const PROFILE: ProfileView = {
     },
   ],
   follow: null,
+  today: '2026-11-20',
 }
 
 const LIST: ListView = {
@@ -222,6 +223,7 @@ const FRIEND: ProfileView = {
   lists: [{ ...LISTS[0]!, owner: 'iara', title: 'Domingo com chuva' }],
   favorites: PROFILE.favorites,
   follow: { following: false },
+  today: '2026-11-20',
 }
 
 /** What Iara saw in one week: more films than a row holds. */

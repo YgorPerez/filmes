@@ -77,6 +77,25 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
     expect(html).toContain('<meta name="robots" content="noindex"')
     await snap(anonymous, info, 'profile-public')
 
+    // Her number of films and "Ver tudo" open the whole Diário, by month.
+    await expect(
+      anonymous.getByRole('link', { name: '1 filme' }),
+    ).toHaveAttribute('href', `/u/${dona.slug}/historico/tudo`)
+    await anonymous.getByRole('link', { name: 'Ver tudo do Diário' }).click()
+    await expect(
+      anonymous.getByRole('heading', {
+        level: 1,
+        name: `Diário de ${dona.name}`,
+      }),
+    ).toBeVisible()
+    await expect(
+      anonymous.getByRole('link', { name: /^O Farol de Areia/ }),
+    ).toBeVisible()
+    await expect(anonymous.getByRole('main')).not.toContainText('dormi')
+    await expect(anonymous.getByRole('main').getByRole('listitem')).toHaveCount(
+      1,
+    )
+
     // She closes it on Meu gosto.
     await page.goto('/meu-gosto/conta')
     const toggle = page.getByRole('switch', { name: 'Perfil público' })
@@ -145,4 +164,51 @@ test('an unknown handle and a Pessoa without a Conta are the 404', async ({
       page.getByRole('link', { name: 'Entrar' }).first(),
     ).toBeVisible()
   }
+})
+
+test('she picks and orders her Favoritos on her own Perfil', async ({
+  page,
+  browser,
+}, info) => {
+  const slug = info.project.name === 'desktop' ? 'tarsila' : 'anita'
+  await addOwner(slug, `${slug}@example.org`)
+  await loginAs(page, `${slug}@example.org`)
+  await page.goto(`/u/${slug}`)
+
+  await page.getByRole('button', { name: /^Escolher seus Favoritos/ }).click()
+  const sheet = page.getByRole('dialog', { name: 'Favoritos' })
+  for (const film of ['O Farol de Areia', 'Pequenos Milagres']) {
+    await sheet.getByRole('combobox', { name: 'Filme' }).fill(film)
+    await sheet.getByRole('option', { name: film }).first().click()
+    await sheet.getByRole('button', { name: 'Pôr nos Favoritos' }).click()
+    // The sheet stays, with the film in the list.
+    await expect(
+      sheet.getByRole('listitem').filter({ hasText: film }),
+    ).toBeVisible()
+  }
+  await sheet.getByRole('button', { name: 'Subir Pequenos Milagres' }).click()
+  await expect(sheet.getByRole('listitem').first()).toContainText('Milagres')
+  await snap(page, info, 'profile-favorites-editor')
+  await page.keyboard.press('Escape')
+
+  const visitor = await browser.newContext()
+  try {
+    const anonymous = await visitor.newPage()
+    for (const reader of [page, anonymous]) {
+      if (reader === anonymous) await reader.goto(`/u/${slug}`)
+      const films = reader
+        .getByRole('region', { name: 'Favoritos' })
+        .getByRole('listitem')
+      await expect(films).toHaveText([/Milagres/, /Farol/])
+    }
+    await expect(
+      anonymous.getByRole('button', { name: 'Editar Favoritos' }),
+    ).toHaveCount(0)
+  } finally {
+    await visitor.close()
+  }
+
+  // Her whole Diário is the one she edits.
+  await page.goto(`/u/${slug}/historico/tudo`)
+  await expect(page).toHaveURL(/\/diario$/)
 })

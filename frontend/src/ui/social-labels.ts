@@ -1,7 +1,6 @@
 import { FEED_ITEM } from '@filmes/finder/feed-words'
 import { shortDate } from './dates'
 import type { ReactionAnswer } from '#/content/person-action'
-import { FOLLOWER_VIEW } from './came-from'
 import { FOLLOW_ROWS } from '@filmes/finder/you-words'
 
 /** "1 entrada", "3 entradas". */
@@ -181,39 +180,11 @@ export const FEED_WORDS = {
 }
 
 export const PROFILE = {
-  memberSince: (date: string) => `No Finder desde ${date}`,
-  counts: {
-    label: 'Em números',
-    watched: (n: number) => count(n, 'filme', 'filmes'),
-    lists: (n: number) => count(n, 'Lista', 'Listas'),
-    followers: (n: number) => count(n, 'seguidor', 'seguidores'),
-    following: (n: number) => `${n.toLocaleString('pt-BR')} seguindo`,
-  },
   statsHint: 'Filmes, horas e a Retrospectiva',
-  closed: 'Seu Perfil está fechado: só você vê esta página.',
-  /** On her own Perfil (#1039): what it is, and where she fills it. */
+  /** On her own Perfil (#1039). */
   own: {
-    lead: 'Assim os outros veem você.',
-    history: {
-      label: 'Seu Diário',
-      hint: 'Cada filme que você viu, e o que achou',
-    },
-    lists: { label: 'Suas Listas', hint: 'Criar e editar Listas de filmes' },
-    /** The follower's view of it (#1683). */
-    asFollower: {
-      label: FOLLOWER_VIEW.link,
-      hint: 'Sem o que só você vê',
-    },
     settings: { label: 'Perfil público', hint: 'Abrir ou fechar o Perfil' },
   },
-  /** Her Favoritos (#1174): "O Farol de Areia (2012)". */
-  favorites: {
-    title: 'Favoritos',
-    titled: (title: string, year: number | null) =>
-      year === null ? title : `${title} (${year})`,
-  },
-  /** No Lista and nothing in the Histórico to show (#929). */
-  nothingYet: 'Nada público no Diário nem nas Listas ainda.',
   /** A watch on its page (#602, #1743). */
   watch: {
     forgotten: 'não lembra quando',
