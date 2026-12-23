@@ -20,7 +20,7 @@ function useConnectPhone() {
   useEffect(() => {
     let known: RememberedRemote[] = []
     const codes = connectInvite({
-      ask: () =>  send({ type: 'invite' }),
+      ask: () => send({ type: 'invite' }),
       show: setInvite,
       later: (run, ms) => {
         const timer = setTimeout(run, ms)
