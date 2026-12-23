@@ -542,10 +542,11 @@ test('the Dono saves the form as a Programa, taps it on a new form and manages i
   )
 
   // Meu gosto lists it, and takes it out.
-  await page.goto('/meu-gosto')
+  await page.goto('/meu-gosto?aba=programas')
   const mine = page.getByRole('region', { name: 'Programas' })
   await expect(mine.getByText(name, { exact: true })).toBeVisible()
   await snap(page, info, 'meu-gosto-programas')
+  await mine.getByText(name, { exact: true }).click()
   await mine.getByRole('button', { name: `Excluir o Programa ${name}` }).click()
   await expect(mine.getByRole('status')).toHaveText('Programa excluído.')
   await expect(mine.getByText(name, { exact: true })).toHaveCount(0)

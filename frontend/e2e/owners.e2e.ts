@@ -120,23 +120,13 @@ async function feedbackSpeakingForHerself(page: Page, dono: Dono, id: string) {
   )
 }
 
-/** Meu gosto's O que você disse tab, with the Vetos, Declarados and
- * Relatos (#1300). */
-const ownRefine = (page: Page) =>
-  page
-    .getByRole('navigation', { name: 'Partes de Meu gosto' })
-    .getByRole('link', { name: 'Você disse' })
-    .click()
-
 async function writeOwnTaste(page: Page, dono: Dono) {
   // Taste on her own page, Meu gosto.
   await page.goto(`/pessoas/${dono.slug}`)
   await expect(page).toHaveURL(/\/meu-gosto$/)
-  // Declarados is in the O que você disse tab (#1300).
-  await ownRefine(page)
-  const area = section(page, 'Declarados')
-  await area.getByText('Acrescentar Declarado', { exact: true }).click()
-  const form = area.getByRole('form', { name: 'Acrescentar Declarado' })
+  const area = section(page, 'O que você disse')
+  await area.getByText('Dizer do que gosto', { exact: true }).click()
+  const form = area.getByRole('form', { name: 'Dizer do que gosto' })
   await form.getByLabel('O que foi dito').fill(`a ${dono.name} gosta de drama`)
   await form.getByRole('button', { name: 'Salvar' }).click()
   // The notice shows in the section that posted; Meu gosto has other
@@ -212,9 +202,8 @@ test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
 
   // On his own page, no Relato form: what he says of himself is Declarado.
   await bruno.goto('/meu-gosto')
-  await ownRefine(bruno)
-  await expect(section(bruno, 'Declarados')).toBeVisible()
-  await expect(section(bruno, 'Relatos')).toHaveCount(0)
+  await expect(section(bruno, 'O que você disse')).toBeVisible()
+  await expect(section(bruno, 'O que contaram de você')).toHaveCount(0)
   await snap(bruno, info, 'relato-bruno-own-page')
 
   // On Vera's, a Dono too, he tells what he saw her like.
@@ -236,8 +225,7 @@ test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
   const vera = await browser.newPage()
   await loginAs(vera, 'vera@example.org')
   await vera.goto('/pessoas/vera')
-  await ownRefine(vera)
-  const hers = section(vera, 'Relatos')
+  const hers = section(vera, 'O que contaram de você')
   await expect(hers).toContainText('a Vera adora suspense')
   await expect(hers).toContainText('descrição de Bruno')
   await expect(hers.getByText('Acrescentar Relato')).toHaveCount(0)
@@ -368,8 +356,8 @@ test("the admin's own page offers no way out", async ({ page }, info) => {
   makeBrunoAdmin()
   await loginAs(page, 'bruno@example.org')
   await page.goto('/pessoas/bruno')
-  // Her own page has no Acesso at all (#273), even in the O que você disse tab.
-  await ownRefine(page)
+  // Her own page has no Acesso at all (#273).
+  await expect(section(page, 'O que você disse')).toBeVisible()
   await expect(section(page, 'Acesso')).toHaveCount(0)
   await expect(
     page.getByRole('button', { name: /Tirar o acesso/ }),
@@ -388,7 +376,7 @@ test('a Dono who is not admin sees no Acesso', async ({ page }, info) => {
 })
 
 // The Programas the app comes with are hers to change (#1154): Meu gosto
-// lists them with hers, Editar makes her version of one, and Restaurar
+// leads to them with hers, a row opens to make her version of one, and Restaurar
 // padrões brings it back as it came. Only her own have Excluir (#1364).
 test('a Dona edits an app Programa and restores it, and excludes her own', async ({
   page,
@@ -410,6 +398,8 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
   })
   await loginAs(page, email)
   await page.goto('/meu-gosto')
+  await page.getByRole('link', { name: 'Programas' }).click()
+  await expect(page).toHaveURL(/\?aba=programas$/)
   const mine = page.getByRole('region', { name: 'Programas' })
   // A row by its Programa's name, and the line under the name that says
   // whose it is and what it marks (the row holds the edit form too).
@@ -428,7 +418,7 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
   await snap(page, info, 'meu-gosto-programas-do-app')
 
   const edit = mine.getByRole('form', { name: 'Editar o Programa Encontro' })
-  await row('Encontro').getByText('Editar', { exact: true }).click()
+  await row('Encontro').getByText('Encontro', { exact: true }).click()
   await reactHydrated(edit)
   await edit.getByLabel('Duração máxima', { exact: false }).fill('95')
   await snap(page, info, 'meu-gosto-programa-editar')
@@ -449,7 +439,7 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
   const chips = page.locator('#pedir-frase')
   await expect(chips.getByRole('button', { name: /^Encontro/u })).toBeVisible()
 
-  await page.goto('/meu-gosto')
+  await page.goto('/meu-gosto?aba=programas')
   await mine.getByRole('button', { name: 'Restaurar padrões' }).click()
   await expect(mine.getByRole('status')).toHaveText(
     'Programas do app restaurados.',
@@ -457,6 +447,7 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
   await expect(meta('Encontro')).toHaveText(/^do app · romântico/u)
 
   // Her own Programa has Excluir.
+  await mine.getByText('Sexta leve', { exact: true }).click()
   await mine
     .getByRole('button', { name: 'Excluir o Programa Sexta leve' })
     .click()
@@ -466,8 +457,8 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
 
 // Você and Meu gosto at 390px (#1098, #1230): Você names each place once
 // (Programas and the Trakt live in Meu gosto, not in rows of their own),
-// Meu gosto's two tabs fit with no edge hidden (#1419), and O que você disse
-// (#1300) scrolls no sideways.
+// and Meu gosto is one page that scrolls no sideways, Importar one tap away
+// (#2985).
 test(
   'Você and Meu gosto fit a 390px phone',
   { tag: '@layout' },
@@ -490,22 +481,15 @@ test(
     await snap(page, info, 'you-390')
 
     await page.goto('/meu-gosto')
-    const tabs = page.getByRole('navigation', { name: /Meu gosto/u })
-    await expect(tabs.getByRole('link', { name: 'Gosto' })).toBeInViewport({
-      ratio: 1,
-    })
-    await expect(tabs.getByRole('link', { name: 'Você disse' })).toBeInViewport(
-      { ratio: 1 },
-    )
-    await expect(tabs).not.toHaveAttribute('data-more', /./u)
-    await snap(page, info, 'my-taste-tabs-390', tabs)
-
-    await page.goto('/meu-gosto?aba=disse')
+    await expect(
+      page.getByRole('link', { name: 'Importar e exportar' }),
+    ).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('region', { name: 'Favoritos' })).toHaveCount(0)
     await expect(page.getByRole('region', { name: 'Vetos' })).toBeVisible()
     const page390 = await page.evaluate(
       () => document.documentElement.scrollWidth,
     )
     expect(page390).toBeLessThanOrEqual(390)
-    await snap(page, info, 'said-390')
+    await snap(page, info, 'my-taste-390')
   },
 )
