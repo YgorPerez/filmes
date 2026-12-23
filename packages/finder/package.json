@@ -9,6 +9,7 @@
     "./diary": "./diary.ts",
     "./app-links": "./app-links.ts",
     "./ask-words": "./ask-words.ts",
+    "./request-guide": "./request-guide.ts",
     "./cut-game": "./cut-game.ts",
     "./discovery": "./discovery.ts",
     "./playback-terms-copy": "./playback-terms-copy.ts",

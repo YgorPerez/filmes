@@ -12,7 +12,7 @@ import type {
   SessionEditRefusal,
 } from '#/content/session-request'
 
-import { ASK_FILM, ASK_REFUSALS } from '@filmes/finder/ask-words'
+import { ASK_FILM, ASK_REFUSALS, EDIT_REQUEST } from '@filmes/finder/ask-words'
 import { SESSION_LIST } from '@filmes/finder/session-list'
 import {
   sharedVoting,
@@ -1012,13 +1012,6 @@ export const SESSIONS = {
     similar: 'Parecido com',
     similarNone: 'Nenhum filme ainda. Busque acima e toque em Usar.',
     unseen: 'Só filmes que ninguém viu',
-    /** The "Já vi?" of the Sessão's Filtros (#1294). */
-    seenLabel: 'Já viram?',
-    unseenOnly: 'Só o que ninguém viu',
-    unseenToo: 'Também os já vistos',
-    /** Nova Sessão's rating line: the age is the Presentes' (#1276). */
-    ratingByChild:
-      'Segue a criança mais nova: marque-a em Quem vai assistir, ou escolha um Programa com criança.',
     noSlow: 'Nada lento',
     noViolence: 'Nada violento',
     noSad: 'Nada triste',
@@ -1083,17 +1076,18 @@ export const SESSION_EDIT = {
   form: SESSIONS.form,
   unavailable: SESSIONS.unavailable,
   back: 'Voltar à Sessão',
-  title: 'Editar o pedido',
+  title: EDIT_REQUEST.title,
   label: 'Editar o pedido da Sessão',
-  lead: 'Os filmes que ainda valem ficam no lugar; os outros dão vaga a novos. Mudar o Clima troca a lista toda.',
+  lead: EDIT_REQUEST.lead,
+  kindFixed: EDIT_REQUEST.kindFixed,
   /** Beside what an open Session asked, on its Cartaz (#2957). */
-  menu: 'Editar pedido',
+  menu: EDIT_REQUEST.open,
   /** Come from the Cartaz's acrescentar with a list filter (#1221). */
   filled: (words: readonly string[]) =>
-    `${words.map((w) => `“${w}”`).join(', ')}, do Cartaz, já ${words.length > 1 ? 'estão' : 'está'} nos Filtros. Para valer, toque em Salvar e refazer.`,
-  words: 'O pedido',
+    `${words.map((w) => `“${w}”`).join(', ')}, do Cartaz, já ${words.length > 1 ? 'estão' : 'está'} no pedido. Para valer, toque em Salvar e refazer.`,
+  words: EDIT_REQUEST.words,
   wordsHint: 'opcional. As palavras ficam guardadas com a Sessão.',
-  submit: 'Salvar e refazer',
+  submit: EDIT_REQUEST.submit,
   /** The save bar's line (#1166): what this edit puts in and takes out of the request, against the form as it came. */
   changed: (added: readonly string[], removed: readonly string[]) =>
     added.length + removed.length === 0
