@@ -21,6 +21,9 @@ export type CardMenuMarks = {
   onSeen: () => MarkAnswer
   onRate: (rating: number) => MarkAnswer
   onList: () => MarkAnswer
+  /** Puts the film in a new Lista of hers (#2986); none where she has no
+   * Listas. `failed` keeps the form as she left it. */
+  onNewList?: (title: string) => Promise<'close' | 'failed' | void>
   /** Takes back what she has just said; none while there is nothing. */
   onUndo?: () => MarkAnswer
   /** Why the last one changed nothing. */

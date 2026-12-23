@@ -8,6 +8,7 @@ import {
   showsLine,
   statsOf,
   statsTiles,
+  viewingsLine,
   totalHours,
   withoutDuration,
   type PersonalStats,
@@ -56,6 +57,7 @@ const stats: PersonalStats = {
   years: [2024, 2025],
   totals: {
     films: 12,
+    viewings: 15,
     minutes: 1530,
     withoutDuration: 1,
     directors: 1,
@@ -79,6 +81,13 @@ const stats: PersonalStats = {
   rankings: { genres: [], countries: [], directors: [], cast: [] },
   shows: { shows: 1, episodes: 8, minutes: 400, finished: 1 },
 }
+
+await test('the stats say how many times she saw them (#2959)', () => {
+  assert.equal(viewingsLine(stats), 'Vistos 15 vezes, com as Reprises.')
+  const once = { ...stats.totals, films: 1, viewings: 1 }
+  assert.equal(viewingsLine({ totals: once }), 'Visto 1 vez.')
+  assert.equal(viewingsLine({ totals: { ...once, films: 0, viewings: 0 } }), '')
+})
 
 await test('the stats say her films, hours, directors and countries as the site does (#2113)', () => {
   assert.deepEqual(statsTiles(stats), [

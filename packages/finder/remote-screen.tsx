@@ -3,11 +3,12 @@
 import { useEffect, useState } from 'react'
 import { AppState, DeviceEventEmitter } from 'react-native'
 import { device } from './app-device'
-import { claimRemote, tvLink, usePlaybackRemote, useTvLink } from './app-remote'
+import { claimRemote, tvLink, useTvLink } from './app-remote'
 import type { App } from './use-app'
 import { remoteKeys, RENEW_MS } from './remote-control'
 import { RemoteView } from './remote-view'
 import { TvPicker } from './tv-picker'
+import { usePlaybackRemote } from './use-playback-remote'
 
 /** The keys, let go when she leaves the page or the app. */
 function useKeys() {
@@ -51,7 +52,7 @@ function useVolumeButtons(connected: boolean) {
 function Remote({ back }: { back: () => void }) {
   const link = useTvLink()
   const { tv, frame, screen } = link
-  const playback = usePlaybackRemote(frame)
+  const playback = usePlaybackRemote(tvLink.send, frame)
   const keys = useKeys()
   useVolumeButtons(!!tv)
   return (

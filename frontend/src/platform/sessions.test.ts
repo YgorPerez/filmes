@@ -62,7 +62,7 @@ import { signedUp } from '../../../packages/engine/test/consent.ts'
 import {
   parseSessionRequest,
   type SessionRequestForm,
-} from '#/content/session-request'
+} from '#/content/request-form'
 import {
   newSessionDraft,
   repeatDraft,
@@ -671,15 +671,13 @@ describe('sessions', () => {
         ['climas', 'tenso'],
         ['sem-tristeza', 'sim'],
         ['duracao', '90'],
-        ['passo', 'quem'],
         [
           'pedido',
           'eu e o Quim, algo leve, dos anos 90, até 2h, 3 filmes, com pipoca, nada de terror',
         ],
       ])
 
-      // Back on the step "Ler" was tapped on (#1504).
-      expect(location).toMatch(/^\/sessoes\/nova\?nota=[\w-]+&passo=quem$/)
+      expect(location).toMatch(/^\/sessoes\/nova\?nota=[\w-]+$/)
       expect(draft).toEqual({
         fields: {
           attendees: ['bruno', 'iara', 'quim'],
@@ -3091,6 +3089,25 @@ describe('lists', () => {
         ORIGIN,
       )
       expect(location(refused)).toBe('/listas?erro=falha')
+    })
+  })
+
+  it('gives her Listas with the posters of the first four films of each', async () => {
+    const fixture = useFixture()
+    const ana = await signUp(fixture, 'ana', 'Ana')
+    const films = ['101', '102', '103', '104', '105'].map((n) => 'tt9000' + n)
+    await fixture.ok(
+      listCreate({
+        title: 'Cinco',
+        items: films.map((film) => ({ film })),
+      }),
+      {},
+      ana.as,
+    )
+    await withEngine(fixture, async (engine) => {
+      const mine = await myLists(engine, ana.owner)
+      expect(mine?.lists.map((list) => list.title)).toEqual(['Cinco'])
+      expect(Object.keys(mine!.covers).sort()).toEqual(films.slice(0, 4))
     })
   })
 

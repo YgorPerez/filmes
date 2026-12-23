@@ -60,6 +60,13 @@ async function until(peer: LiveDevice, type: string) {
     if (frame.type === type) return frame
   }
 }
+/** What the TV hears next, besides who connects to it. */
+async function heard(tv: LiveDevice) {
+  for (;;) {
+    const frame = await tv.next()
+    if (frame.type !== 'remotes' && frame.type !== 'claimed') return frame
+  }
+}
 async function openTv(tv: LiveDevice) {
   tv.send({ type: 'open', household })
   return until(tv, 'opened')
@@ -236,13 +243,6 @@ test('a remembered phone presses keys, changes the volume and types, with nothin
   const stranger = await connect(baseURL!, false)
   await openTv(tv)
   await scanned(tv, phone)
-  /** What the TV hears next, besides its list of phones. */
-  const heard = async () => {
-    for (;;) {
-      const frame = await tv.next()
-      if (frame.type !== 'remotes') return frame
-    }
-  }
   const screen = {
     type: 'screen',
     at: 'app',
@@ -262,7 +262,7 @@ test('a remembered phone presses keys, changes the volume and types, with nothin
     { type: 'submit' },
   ]) {
     phone.send(sent)
-    expect(await heard()).toEqual(sent)
+    expect(await heard(tv)).toEqual(sent)
   }
 })
 
@@ -321,7 +321,7 @@ test('removing the phone ends its connection, and only another scan brings it ba
   await scanned(tv, back)
 })
 
-test('leaving the Casa and disconnecting the TV end the connections with nothing sent', async ({
+test('leaving the Casa and disconnecting the TV end the connections at their next word', async ({
   baseURL,
 }) => {
   const tv = await connect(baseURL!, true)
@@ -333,8 +333,10 @@ test('leaving the Casa and disconnecting the TV end the connections with nothing
   await engineRun((engine) =>
     engine.run(removeHouseholdMember({ household, person: 'teo' }), as),
   )
-  // The server checks what is open every 15 s.
-  await expect.poll(phone.closeCode, { timeout: 25_000 }).toBeDefined()
+  // With nothing said, the server's own check ends it (`live.test.ts`).
+  phone.send({ type: 'watch', household, person: 'teo' })
+  await expect.poll(phone.closeCode).toBeDefined()
+  tv.send({ type: 'screen', at: 'app' })
   await expect
     .poll(async () => (await until(tv, 'remotes')).remotes)
     .toMatchObject([{ id: other.id }])
@@ -398,8 +400,8 @@ async function openRemote(inside: Page | Locator) {
 /** The Casa's page with the remote open, connected by the TV's code. */
 async function controlledFromSite(tv: LiveDevice, page: Page) {
   await loginAsBruno(page)
-  await page.goto('/casas/casa-do-bruno')
-  const panel = page.getByRole('region', { name: 'Finder TV' })
+  await page.goto('/casas/casa-do-bruno?ajustes=tecnicos#tvs')
+  const panel = page.getByRole('region', { name: 'Aparelhos' })
   await openRemote(panel)
   const { code } = await invite(tv)
   await panel.getByLabel('Código da TV').fill(code)
@@ -408,22 +410,15 @@ async function controlledFromSite(tv: LiveDevice, page: Page) {
   await expect(pad).toBeFocused()
   return { panel, pad }
 }
-/** What the TV hears next, besides its list of remotes. */
-async function heard(tv: LiveDevice) {
-  for (;;) {
-    const frame = await tv.next()
-    if (frame.type !== 'remotes') return frame
-  }
-}
-
 test('a computer connects by the code and its keyboard is the remote of the TV (#3040)', async ({
   page,
   baseURL,
-}) => {
+}, info) => {
   const tv = await connect(baseURL!, true)
   await openTv(tv)
   tv.send({ type: 'screen', at: 'app' })
   const { panel, pad } = await controlledFromSite(tv, page)
+  await snap(page, info, 'controlar-tv', panel)
   const pressed = async (key: string) => {
     for (const action of ['down', 'up'])
       expect(await heard(tv)).toEqual({ type: 'key', key, action })
@@ -492,7 +487,7 @@ test('the site controls what the TV plays, and another tab takes the TV over', a
 
   // The TV is remembered: no code in the second tab.
   const tab = await page.context().newPage()
-  await tab.goto('/casas/casa-do-bruno')
+  await tab.goto('/casas/casa-do-bruno?ajustes=tecnicos#tvs')
   await openRemote(tab)
   await expect(
     tab.getByRole('application', { name: 'Setas e OK da TV' }),
@@ -543,6 +538,10 @@ test('the QR read by the camera of a phone offers the app, and connects nothing 
     page.getByRole('link', { name: 'Abrir no Finder' }),
   ).toHaveAttribute('href', 'finder://controle?codigo=ABCDEFGH')
   await snap(page, info, 'controle')
+  await expect(page.getByText('ABCDEFGH')).toBeHidden()
+  await page.getByText('Não consigo abrir o Finder').click()
+  await expect(page.getByText('ABCDEFGH')).toBeVisible()
+  await snap(page, info, 'controle-codigo')
   await page.goto('/controle?codigo=outra-coisa')
   await expect(page.getByRole('link', { name: 'Abrir no Finder' })).toHaveCount(
     0,

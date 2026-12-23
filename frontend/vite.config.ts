@@ -4,10 +4,12 @@ import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { nitro } from 'nitro/vite'
 import { defineConfig, minifySync, type PluginOption } from 'vite-plus'
+import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { localWorkers } from '../scripts/local-workers'
 import { routePreloads } from './scripts/route-preloads'
+import { hasSourceMaps, sourceMapFiles } from './scripts/source-maps'
 import { thirdPartyNotices } from './scripts/third-party-notices'
 
 // Vitest only needs React and the notices' virtual module (a test that
@@ -42,6 +44,16 @@ const appPlugins = (): PluginOption[] => [
       },
     },
   }),
+  // `src/start.ts` is the server's alone.
+  {
+    name: 'no-start-in-the-browser',
+    enforce: 'pre',
+    applyToEnvironment: ({ name }) => name === 'client',
+    load: {
+      filter: { id: /\/src\/start\.ts$/ },
+      handler: () => 'export const startInstance = undefined',
+    },
+  },
   routePreloads(),
   // The notices page's data, and the build's check that each library the
   // player loads on demand has its notice and stays out of the normal
@@ -68,10 +80,15 @@ const appPlugins = (): PluginOption[] => [
       }
     },
   },
+  // The maps a Relatório de falha reads (#2929), never beside the files.
+  sourceMapFiles(),
   nitro({
+    // The plugin above takes these too.
+    sourcemap: hasSourceMaps(),
     features: { websocket: true },
     plugins: ['./server/process-exit.ts'],
     handlers: [
+      { route: '/meu-gosto/audio', handler: './server/old-audio.ts' },
       { route: '/api/tv/ao-vivo', handler: './server/live.ts' },
       // The WebTorrent tracker of the pages that play one torrent (#2574).
       { route: '/api/tv/sinal', handler: './server/signal.ts' },
@@ -93,9 +110,28 @@ const THEME_COLOR = /--color-case:\s*(#[0-9a-f]{6});/u.exec(
   readFileSync(new URL('src/ui/tokens.css', import.meta.url), 'utf8'),
 )?.[1]
 
+/** The commit the build is of, with its time in UTC first so that a later
+ * version sorts after: `20261222.153012-7ac8dd0a4`. A Relatório de falha
+ * says it (#2924). */
+function siteVersion() {
+  const git = spawnSync(
+    'git',
+    [
+      'log',
+      '-1',
+      '--date=format-local:%Y%m%d.%H%M%S',
+      '--format=%cd-%h',
+      '--abbrev=9',
+    ],
+    { encoding: 'utf8', env: { ...process.env, TZ: 'UTC' } },
+  )
+  return git.status === 0 ? git.stdout.trim() : 'dev'
+}
+
 export default defineConfig({
   define: {
     'import.meta.env.FINDER_THEME_COLOR': JSON.stringify(THEME_COLOR),
+    'import.meta.env.FINDER_VERSION': JSON.stringify(siteVersion()),
     'import.meta.env.FINDER_BUILD': JSON.stringify(Date.now().toString(36)),
   },
   environments: {
@@ -109,10 +145,10 @@ export default defineConfig({
               includeDependenciesRecursively: false,
               minSize: 4096,
               groups: [
-                // The personal history and comparison pages share profile controls.
+                // The Diário with its entry's sheet, and the comparison pages, share profile controls.
                 {
                   name: 'people-pages',
-                  test: /\/routes\/_owner\/(?:historico\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
+                  test: /\/ui\/(?:diary(?:-entry)?|watch-meta)\.tsx$|\/routes\/_owner\/(?:diario\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -133,7 +169,7 @@ export default defineConfig({
                 // Você, Ajustes and Sobre o Finder both read the version and its news.
                 {
                   name: 'you-pages',
-                  test: /\/ui\/(?:about-page|you-landing|updates)\.tsx$|\/packages\/finder\/release-notes\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
+                  test: /\/ui\/(?:about-page|you-landing|updates)\.tsx$|\/packages\/finder\/(?:release-notes|about-words)\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -163,7 +199,7 @@ export default defineConfig({
                 // repeat the same imports when split into tiny chunks.
                 {
                   name: 'session-pages',
-                  test: /\/ui\/sessions\.tsx$|\/routes\/_owner\/sessoes\/(?:nova|index|\$sessao\/(?:index|pedido|contar))\.tsx\?/,
+                  test: /\/ui\/session(?:s|-list)\.tsx$|\/routes\/_owner\/sessoes\/(?:nova|index|\$sessao\/(?:index|pedido|contar))\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -175,11 +211,33 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                {
+                  // Reprodução and Meu perfil (#2961) save through one form.
+                  name: 'playback-settings',
+                  test: /\/(?:routes\/_owner\/(?:reproducao|voce_\.perfil)\.tsx\?|ui\/(?:audio-profile-page|my-profile-page|preferences-form|settings-head|subtitle-languages|subtitle-appearance-fields|ds\/avatar-gallery)\.tsx$|finder\/avatars\.ts$)/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // Operações, the Falhas and their reports (#2927), with what only
+                // they read: an admin's pages cost nobody else a byte.
+                {
+                  name: 'operations-pages',
+                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-playback)\.tsx$|\/content\/operations-page\.ts$|\/failures\/words\.ts$/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // The Termos de uso and the privacy policy (#2532, #2533) share their layout: one chunk, off every
                 // other page, instead of a route chunk each and one for the layout.
                 {
                   name: 'legal-pages',
                   test: /\/(?:routes\/(?:termos|privacidade)\.tsx\?|ui\/(?:legal-page|terms|privacy-policy)\.tsx$)/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The sign-up step and the deletion page it links to (#2925).
+                {
+                  name: 'consent-pages',
+                  test: /\/(?:routes\/aceite\/(?:index|excluir-conta)\.tsx\?|ui\/consent-step\.tsx$|content\/consent\.ts$)/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -207,7 +265,7 @@ export default defineConfig({
                 {
                   // Keep TV controls and preset fields with the household routes that use them.
                   name: 'household',
-                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|finder\/approval\.tsx$)/,
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|ui\/approval-request\.ts$|finder\/approval\.tsx$)/,
                   priority: 7,
                 },
                 {
@@ -232,7 +290,7 @@ export default defineConfig({
                 // the client entry. Avoid a separate request for each one.
                 {
                   name: 'reads',
-                  test: /\/content\/(?:gallery|film-page|lists)\.ts$/,
+                  test: /\/content\/(?:gallery|film-page|lists|import-actions)\.ts$/,
                   minSize: 0,
                 },
                 // Both public account entry points use the same login UI and
@@ -243,10 +301,12 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The Casa film page and the personal ficha share one player.
+                // The title page, one file per part (#2974), and the player it
+                // opens: each reads the other's pieces, so a screen that loads
+                // one always loads both.
                 {
                   name: 'viewing',
-                  test: /\/(?:ui\/(?:film-watch|continue-in-app|show-controls|season-previews)\.tsx$|finder\/(?:web-player|episode-marks)\.ts$)/,
+                  test: /\/ui\/(?:film-(?:about|actions|cast|details|evidence|form|head|own-part|rating|reasons|screen|seasons|sheet|shortcuts|social|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:title-back\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
                   priority: 7,
                 },
                 // The invite and the steps it shows (#2946): one file, that only
@@ -268,10 +328,13 @@ export default defineConfig({
                   priority: 7,
                   includeDependenciesRecursively: true,
                 },
-                // Widely used by editors and detail screens, but not by Home.
+                // Widely used by editors and detail screens, but not by Home. How she
+                // watches is here too: Você and Reprodução read it without the player.
+                // It reads `shared`, so nothing Explore loads goes here: `shared` reads Explore,
+                // and that loop breaks initialization.
                 {
                   name: 'film-labels',
-                  test: /\/ui\/film-declared\.ts$/,
+                  test: /\/(?:ui\/(?:film-(?:declared|sections|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff))\.ts$/,
                   priority: 7,
                 },
                 // The credits page and the frame it shares with the libraries' notices,
@@ -279,6 +342,14 @@ export default defineConfig({
                 {
                   name: 'credits-pages',
                   test: /\/(?:routes\/creditos\.tsx\?|ui\/credits-shell\.tsx$)/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // What sends a Relatório de falha, on its own or by "Relatar problema"
+                // (#2928): read only once something failed or she pressed the button.
+                {
+                  name: 'failure-reports',
+                  test: /\/ui\/report-(?:problem|facts|values)\.tsx?$|\/finder\/web-failure-report\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -317,15 +388,14 @@ export default defineConfig({
                   priority: 7,
                   includeDependenciesRecursively: true,
                 },
-                // Cap shared chunks after grouping by fan-out. A minimum size can strand a dependency
-                // in a chunk that imports this one, breaking initialization.
-                // So can the cap: the two halves import each other, and one reads the other's
-                // words before they exist. A page loads both anyway, so keep it above the group's size.
+                // What most screens share, in one chunk without a `maxSize`: cut in two, the
+                // halves import each other, and one reads the other's words before they
+                // exist, so no page opens (#2982). A page loads both anyway. A `minSize` can
+                // strand a dependency in the same way.
                 {
                   name: 'shared',
                   minShareCount: 25,
                   priority: 3,
-                  maxSize: 900000,
                 },
                 // Give the authenticated shell and Home their own static
                 // dependencies before grouping the rest by fan-out. `theme-of`, a few
@@ -339,9 +409,10 @@ export default defineConfig({
                 },
                 {
                   // The card of the last Sessão is on almost every Início (#2944):
-                  // in the same file, it costs no request of its own.
+                  // in the same file, it costs no request of its own. Nor does the
+                  // visitor's read, one line (#3034).
                   name: 'home',
-                  test: /\/routes\/index\.tsx\?|\/ui\/last-session\.tsx$/,
+                  test: /\/routes\/index\.tsx\?|\/ui\/last-session\.tsx$|\/content\/visitor-home\.ts$/,
                   priority: 8,
                   includeDependenciesRecursively: true,
                 },

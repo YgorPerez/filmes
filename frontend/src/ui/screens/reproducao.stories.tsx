@@ -3,9 +3,8 @@ import { PlaybackSettings } from '../audio-profile-page'
 import { onScreen } from './screen.fixture'
 import { PLAYBACK_PROFILE } from './shared-household.fixture'
 
-// `/reproducao`, Bruno's playback preferences: theme, audio, subtitles,
-// quality and episodes, his Avatar and PIN, then this browser's and the
-// Casa's settings.
+// `/reproducao`, Bruno's playback preferences: audio, subtitles and their
+// look, video and episodes, then what this browser keeps.
 
 export default {
   title: 'Screens/Reproducao',

@@ -2,11 +2,13 @@
 // this holds its standard input, and when that closes the build ends with
 // all the processes under it (#2886).
 import { spawn, spawnSync } from 'node:child_process'
+import { SOURCE_MAPS_KEY } from './source-maps-key.ts'
 
 const windows = process.platform === 'win32'
 const build = spawn('pnpm', ['build'], {
   stdio: ['ignore', 'inherit', 'inherit'],
   shell: windows,
+  env: { ...process.env, FILMES_SOURCE_MAPS_KEY: SOURCE_MAPS_KEY },
   // A process group of its own, which is ended as one.
   detached: !windows,
   // On Windows this process has no console, so its children would each open

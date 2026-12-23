@@ -1,15 +1,10 @@
 // This phone's connection to the TVs that remember it (#3035), over the
 // native socket.
-import {
-  useEffect,
-  useEffectEvent,
-  useState,
-  useSyncExternalStore,
-} from 'react'
+import { useEffect, useEffectEvent, useSyncExternalStore } from 'react'
 import { AppState, DeviceEventEmitter } from 'react-native'
 import { device } from './app-device'
 import { type ShelfScreen } from './app-screens'
-import { liveController, type RemoteFrame, type SentTitle } from './live'
+import { type SentTitle } from './live'
 import { ask } from './question'
 import { remoteLink } from './remote-link'
 import { toast } from './toast'
@@ -108,13 +103,4 @@ export function useFollowTvs(household?: string, person?: string) {
       tvLink.leave()
     }
   }, [household, person])
-}
-
-/** What the TV plays, with one use for each report it sends. */
-export function usePlaybackRemote(frame?: RemoteFrame) {
-  const [remote] = useState(() => liveController(tvLink.send))
-  useEffect(() => {
-    if (frame) remote.receive(frame)
-  }, [frame, remote])
-  return remote
 }

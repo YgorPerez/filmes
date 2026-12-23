@@ -1,9 +1,12 @@
 import type {
   ClaimRefusal,
+  PhoneFrame,
+  PhoneReply,
   RemoteFrame,
   TitleAnswer,
   TvScreen,
 } from './live.ts'
+import { isTvCode } from './tv-code.ts'
 
 // The side of the TVs' remote (#3035), a phone or a browser (#3040): it
 // follows which TVs that remember it are open, takes one, and takes it again
@@ -16,6 +19,8 @@ export type RemoteLinkState = {
   tvs?: readonly RemoteTv[]
   /** The one it controls. */
   tv?: RemoteTv
+  /** The one it controlled, away for now: it takes it again by itself. */
+  lost?: RemoteTv
   /** What that TV said last. */
   frame?: RemoteFrame
   /** Where that TV is, the field on it that takes a text and its volume. */
@@ -27,7 +32,7 @@ export type RemoteLinkState = {
 }
 type Wire = {
   /** Connects anew, saying this first. */
-  open: (hello: object) => void
+  open: (hello: Extract<PhoneFrame, { type: 'claim' | 'watch' }>) => void
   send: (message: object) => void
   close: () => void
 }
@@ -61,7 +66,7 @@ const LAST_WAIT = 60_000
 /** The code as typed: any case, with spaces or hyphens. */
 export const connectCode = (typed: string) => {
   const code = typed.toUpperCase().replace(/[\s-]/g, '')
-  return /^[A-HJ-NP-Z]{8}$/.test(code) ? code : undefined
+  return isTvCode(code) ? code : undefined
 }
 
 export function remoteLink(
@@ -109,15 +114,18 @@ export function remoteLink(
     const why = (['revoked', 'forgotten', 'taken'] as const).find(
       (each) => frame[each],
     )
-    set({ notice: why ? words[why] : state.notice })
+    const again = wanted !== undefined && !frame.revoked
+    const lost = again ? (state.tv ?? state.lost) : undefined
+    set({ lost, notice: why ? words[why] : state.notice })
     if (!viewer || frame.revoked) return
     callOff = later(connect, wait)
     wait = Math.min(wait * 2, LAST_WAIT)
   }
   function listed(tvs: readonly RemoteTv[]) {
-    const here = (id?: string) => tvs.some((tv) => tv.id === id)
-    if (state.tv && !here(state.tv.id)) set({ tvs, notice: state.notice })
-    else set({ ...state, tvs })
+    const here = (id?: string) => tvs.find((tv) => tv.id === id)
+    const tv = here(state.tv?.id)
+    if (state.tv && !tv) set({ tvs, lost: state.tv, notice: state.notice })
+    else set({ ...state, tvs, tv })
     if (wanted !== undefined && !state.tv && here(wanted))
       wire.send({ type: 'control', id: wanted })
   }
@@ -166,7 +174,7 @@ export function remoteLink(
     },
     control: (id: string) => {
       wanted = id
-      set({ ...state, notice: undefined })
+      set({ ...state, lost: undefined, notice: undefined })
       wire.send({ type: 'control', id })
     },
     /** Stops controlling, still remembered. */
@@ -181,11 +189,7 @@ export function remoteLink(
       frame:
         | Exclude<RemoteFrame, { type: 'idle' | 'closed' }>
         | { type: 'idle' }
-        | TvScreen
-        | { type: 'tvs'; tvs: readonly RemoteTv[] }
-        | { type: 'connected'; tv: string; name: string }
-        | { type: 'refused'; reason: ClaimRefusal }
-        | { type: 'title'; answer: TitleAnswer }
+        | PhoneReply
         | ({ type: 'closed' } & Ending),
     ) {
       switch (frame.type) {

@@ -33,9 +33,7 @@ const LINKS: Record<ExportFormat, string> = {
 /** Opens Levar daqui from the Notas section of the page on screen:
  * Importar e exportar (#1301), then its link at the foot (#1421). */
 async function openImportExport(page: Page) {
-  await section(page, 'Notas')
-    .getByRole('link', { name: 'Importar e exportar' })
-    .click()
+  await page.getByRole('link', { name: 'Importar e exportar' }).click()
   await page.getByRole('link', { name: 'Levar daqui para outro app' }).click()
 }
 

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
-import { MODEL } from '../billboard.fixture'
+import { LONG_MODEL, MODEL } from '../billboard.fixture'
 import { SessionScreen } from '../sessions'
 import { onScreen } from './screen.fixture'
 import { OPEN_SESSION, TOLD_SESSION } from './session-samples.fixture'
@@ -28,15 +28,6 @@ export default {
 
 export const Web: StoryObj<typeof SessionScreen> = {}
 
-/** A night for two: "Por que para nós" keeps a button's height beside the
- * poster (#2832). */
-export const SharedReason: StoryObj<typeof SessionScreen> = {
-  play: async ({ canvas }) => {
-    const [button] = canvas.getAllByRole('button', { name: 'Por que para nós' })
-    await expect(button!.getBoundingClientRect().height).toBeLessThan(60)
-  },
-}
-
 const PREDICTED = [
   { person: 'bruno', value: 8.31, text: '8,3', raters: 12, confidence: 0.84 },
   { person: 'iara', value: 7.1, text: '7,1', raters: 9, confidence: 0.6 },
@@ -53,6 +44,74 @@ const cards = MODEL.films.map((film, i) => ({
   ...(i === 0 && { predictedRatings: PREDICTED }),
 }))
 
+/** Fifteen films (#2957): the first on the first screen, four on one, and
+ * what the Restrições took out in one line after the last. */
+export const Long: StoryObj<typeof SessionScreen> = {
+  args: { page: { ...open, billboard: LONG_MODEL } },
+  play: async ({ canvas }) => {
+    const rows = canvas.getAllByRole('article')
+    await expect(rows).toHaveLength(15)
+    const at = rows.map((row) => row.getBoundingClientRect())
+    const tabs = 57
+    await expect(at[0]!.bottom).toBeLessThan(844 - tabs)
+    await expect(at[3]!.bottom - at[0]!.top).toBeLessThan(844 - tabs)
+    const removed = canvas.getByText('34 tirados pelos limites')
+    await expect(removed.getBoundingClientRect().top).toBeGreaterThan(
+      at[14]!.bottom,
+    )
+    await expect(canvas.getAllByText('Trazer de volta')[0]).not.toBeVisible()
+  },
+}
+
+/** While she still has Votos to give, Votar has a row of its own (#2428). */
+export const Voting: StoryObj<typeof SessionScreen> = {
+  args: {
+    page: {
+      ...open,
+      billboard: MODEL,
+      voteLink: '/participar/votar?sessao=s-1',
+    },
+  },
+}
+
+/** A film's row, open among its neighbours. */
+export const RowOpen: StoryObj<typeof SessionScreen> = {
+  args: Long.args,
+  play: async ({ canvas, userEvent }) => {
+    const row = within(canvas.getAllByRole('article')[0]!)
+    const [title] = row.getAllByRole('button')
+    await userEvent.click(title!)
+    await expect(title).toHaveAttribute('aria-expanded', 'true')
+    await expect(row.getByText('Ver detalhes')).toBeVisible()
+  },
+}
+
+/** One tap opens each Presente's reasons, with Trocar and Já vi. */
+export const Opened: StoryObj<typeof SessionScreen> = {
+  args: { page: { ...open, billboard: LONG_MODEL } },
+  play: async ({ canvas, userEvent }) => {
+    const row = within(canvas.getAllByRole('article')[1]!)
+    const title = row.getByRole('button', { name: /Sal & Ferrugem/ })
+    await expect(title).toHaveAttribute('aria-expanded', 'false')
+    await expect(row.queryByRole('button', { name: 'Trocar' })).toBeNull()
+    await userEvent.click(title)
+    const why = row.getByRole('list', { name: 'Por que cada um vai gostar' })
+    await expect(why).toContainElement(
+      within(why).getByRole('img', { name: 'Força forte' }),
+    )
+    await expect(why).toHaveTextContent('MovieLens')
+    await expect(why).toHaveTextContent('Iara: sem fato sobre este filme')
+    await userEvent.click(row.getByRole('button', { name: 'Trocar' }))
+    await expect(row.getByRole('button', { name: 'Já vi' })).toBeVisible()
+    await userEvent.click(title)
+    // Closed, the row still says what she marked.
+    await expect(row.getByText('Trocar')).toBeVisible()
+    const removed = canvas.getByText('34 tirados pelos limites')
+    await userEvent.click(removed)
+    await expect(canvas.getByText('22 tirados por nada triste')).toBeVisible()
+  },
+}
+
 /** Iara's Já vi takes her Nota in stars, and the film's sheet asks how much
  * the Dono wants to see it in words: nothing else there reads as a Nota
  * (#2965). */
@@ -62,6 +121,7 @@ export const Marks: StoryObj<typeof SessionScreen> = {
     const page = within(document.body)
     const [card] = canvas.getAllByRole('article')
     const film = within(card!)
+    await userEvent.click(film.getByRole('button', { name: /As Horas Lentas/ }))
     await expect(film.getByText(/^Nota prevista para Iara/)).toHaveTextContent(
       'Nota prevista para Iara: 3,5 de 5 estrelas, com 60% de confiança',
     )
@@ -76,7 +136,7 @@ export const Marks: StoryObj<typeof SessionScreen> = {
     })
     await userEvent.click(half)
     await expect(half).toHaveAttribute('aria-pressed', 'true')
-    await userEvent.click(film.getAllByRole('link')[0]!)
+    await userEvent.click(film.getByRole('button', { name: 'Ver detalhes' }))
     const interest = await page.findByRole('radiogroup', {
       name: 'Vontade de ver',
     })

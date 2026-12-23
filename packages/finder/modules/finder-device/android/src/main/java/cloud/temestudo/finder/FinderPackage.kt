@@ -26,6 +26,7 @@ import java.io.File
 class FinderPackage : Package {
     override fun createApplicationLifecycleListeners(context: Context) = listOf(object : ApplicationLifecycleListener {
         override fun onCreate(application: Application) {
+            AppCrashes.watch(application)
             DownloadStore(application).discardInterrupted()
             application.registerActivityLifecycleCallbacks(OnScreen { shown ->
                 TorrentEngine.onScreen(shown)

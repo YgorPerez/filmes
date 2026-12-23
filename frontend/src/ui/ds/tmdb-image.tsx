@@ -37,7 +37,7 @@ const BOX = {
 export type ImageLoad = 'priority' | 'eager' | 'lazy'
 
 /** A poster or backdrop from TMDB, with `srcset`, the `sizes` of its slot,
- * the intrinsic `width` and `height` and `decoding="async"`. */
+ * the intrinsic `width` and `height`. */
 export function TmdbImage({
   src,
   kind,
@@ -66,7 +66,8 @@ export function TmdbImage({
       srcSet={srcSet}
       sizes={srcSet === undefined ? undefined : sizes}
       {...BOX[kind]}
-      decoding="async"
+      // The first picture paints with the page, not a frame after it.
+      decoding={load === 'priority' ? 'sync' : 'async'}
       loading={load === 'lazy' ? 'lazy' : 'eager'}
       fetchPriority={load === 'priority' ? 'high' : rest.fetchPriority}
     />

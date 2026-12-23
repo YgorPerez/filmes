@@ -20,7 +20,8 @@ import { phoneDestination } from './send-to-phone'
 import { afterFilm, type SessionAccess } from './session-access'
 import { ShowEpisodes } from './show-episodes'
 import { SuppliedChoice } from './supplied-choice'
-import { TellSession } from './tell-session'
+import type { TellForm } from './tell'
+import { TellButton, TellScreen } from './tell-session'
 import { ActionCell, TitleHeader, TitleSections } from './title-sections'
 import { toast } from './toast'
 import { TvAction } from './tv-action'
@@ -199,7 +200,7 @@ export function titlePage(
                 <PlaybackResponse
                   key={film.id + chooser.person}
                   shelf={screen}
-                  film={film.id}
+                  film={film}
                 />
               )}
               {viewers.length > 1 && (
@@ -453,29 +454,42 @@ function GetReady({ body }: { body: string }) {
   return null
 }
 
-function PlaybackResponse({
-  shelf,
-  film,
-}: {
-  shelf: ShelfScreen
-  film: string
-}) {
+function PlaybackResponse({ shelf, film }: { shelf: ShelfScreen; film: Film }) {
   const [match, setMatch] = useState<{ access: SessionAccess; id: string }>()
+  const [form, setForm] = useState<TellForm>()
+  const [told, tell] = useState(false)
   useEffect(() => {
     let active = true
     async function find() {
       const access = shelf.fromSession?.access ?? (await sessionAccess(shelf))
       const id =
         shelf.fromSession?.id ??
-        (await access.sessions()).find((s) => !s.told && s.film === film)?.id
+        (await access.sessions()).find((s) => !s.told && s.film === film.id)?.id
       if (active && id) setMatch({ access, id })
     }
     void find().catch(() => undefined)
     return () => {
       active = false
     }
-  }, [shelf, film])
-  return match ? (
-    <TellSession access={match.access} session={match.id} film={film} />
-  ) : null
+  }, [shelf, film.id])
+  if (!match) return null
+  if (told) return <Text className={label}>Sessão contada.</Text>
+  return form ? (
+    <TellScreen
+      access={match.access}
+      session={match.id}
+      form={form}
+      film={{
+        id: film.id,
+        title: film.title,
+        ...(film.year && { year: film.year }),
+        ...(film.poster && { poster: film.poster }),
+      }}
+      television={device.television}
+      done={() => tell(true)}
+      close={() => setForm(undefined)}
+    />
+  ) : (
+    <TellButton access={match.access} session={match.id} open={setForm} />
+  )
 }

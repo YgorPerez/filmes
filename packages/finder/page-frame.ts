@@ -29,6 +29,7 @@ export function pageFrame() {
   let node: ScrollNode | null = null
   let last: ScrollNode | null = null
   let offset = 0
+  const watchers = new Set<(offset: number) => void>()
   return {
     attach: (next: ScrollNode | null) => {
       node = next
@@ -39,6 +40,14 @@ export function pageFrame() {
     },
     scrolled: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       offset = event.nativeEvent.contentOffset.y
+      for (const watcher of watchers) watcher(offset)
+    },
+    /** Tells `watcher` where the page is as it scrolls, until the cleanup. */
+    watch: (watcher: (offset: number) => void) => {
+      watchers.add(watcher)
+      return () => {
+        watchers.delete(watcher)
+      }
     },
     /** Brings a part of the page just under its top. */
     reveal: (target: Measured) => {

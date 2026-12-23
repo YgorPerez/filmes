@@ -212,8 +212,8 @@ test('with reduced motion the still stays until she asks for the trailer', async
   await expect(page.getByTitle(/^Trailer de /)).toHaveCount(0)
 })
 
-// Hoje open to a visitor (#2063, map #2059): no taste, but the invitation
-// to Entrar, Nos cinemas and the Catálogo's most voted films by genre, each
+// Hoje open to a visitor (#2063, #2989): no taste, but a title's art with the
+// invitation to Entrar, an example of the Cartaz, Nos cinemas and the Catálogo's most voted films by genre, each
 // poster on the film's page. Her page may be kept 10 minutes, is indexable
 // and has the site's preview; Entrar brings her back, to Bruno's Hoje,
 // which stays private.
@@ -242,6 +242,17 @@ test('a visitor opens Hoje without taste, and Entrar brings her back', async ({
   await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(
     0,
   )
+  // The film whose art it is, asked for at the top of the page.
+  const invitation = main.getByRole('region', { name: /^Entre e o Finder/ })
+  await expect(invitation.locator('a[href^="/filme/"]')).toBeVisible()
+  expect(html).toMatch(
+    /<link rel="preload" as="image"[^>]*image\.tmdb\.org[^>]*fetchPriority="high"/i,
+  )
+  await expect(
+    main
+      .getByRole('region', { name: 'O Cartaz de uma noite' })
+      .getByRole('link', { name: 'Ver o exemplo inteiro' }),
+  ).toHaveAttribute('href', '/exemplo')
   const cinema = page.getByRole('region', { name: 'Nos cinemas' })
   await expect(cinema).toBeVisible()
   await expect(page.getByRole('region', { name: 'Drama' })).toBeVisible()
@@ -284,6 +295,31 @@ async function inView(row: Locator, card: Locator): Promise<boolean> {
   return box.x >= view.x - 1 && box.x + box.width <= view.x + view.width + 1
 }
 
+// The worker would answer the scripts the test holds.
+const heldTest = test.extend({ serviceWorkers: 'block' })
+
+heldTest(
+  'Ver todos stays in place as the page hydrates',
+  async ({ page }, info) => {
+    heldTest.skip(info.project.name === 'mobile', 'a finger has no arrows')
+    await homeWithShelves(page)
+    const scripts = Promise.withResolvers<void>()
+    await page.route('**/assets/*.js', async (route) => {
+      await scripts.promise
+      await route.continue()
+    })
+    await page.goto('/', { waitUntil: 'commit' })
+    const row = page.getByRole('region', { name: 'Para você', exact: true })
+    const all = row.getByRole('link', { name: 'Ver todos de Para você' })
+    await expect(all).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    const before = (await all.boundingBox())!
+    scripts.resolve()
+    await expect(row.getByRole('button', { name: 'Próximos' })).toBeEnabled()
+    expect((await all.boundingBox())!.x).toBeCloseTo(before.x, 0)
+  },
+)
+
 test("Ver todos opens the shelf's page, under Hoje", async ({ page }, info) => {
   // Each shelf keeps more than its row (#1479): "Ver todos" beside the
   // arrows opens every film of it, in her taste order.
@@ -321,6 +357,31 @@ test("Ver todos opens the shelf's page, under Hoje", async ({ page }, info) => {
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
   await page.goBack()
   await expect(grid).toBeVisible()
+})
+
+test.describe('without the service worker', () => {
+  // Once it holds the scripts, a reload takes them from its cache, past the route below.
+  test.use({ serviceWorkers: 'block' })
+
+  test('Ver todos does not move as the arrows come', async ({ page }, info) => {
+    test.skip(info.project.name === 'mobile', 'a finger drags the row')
+    // The arrows take the script to show. They used to push the link aside as
+    // they came, and a click at that moment ended on an arrow (#3018).
+    await homeWithShelves(page)
+    const row = page.getByRole('region', { name: 'Para você', exact: true })
+    const link = row
+      .getByRole('link', { name: 'Ver todos de Para você' })
+      .first()
+    const next = row.getByRole('button', { name: 'Próximos' })
+    await expect(next).toBeVisible()
+    const place = await link.boundingBox()
+
+    await page.route('**/assets/*.js', (route) => route.abort())
+    await page.reload()
+    await expect(link).toBeVisible()
+    await expect(next).toHaveCount(0)
+    expect((await link.boundingBox())?.x).toBe(place?.x)
+  })
 })
 
 test('with a mouse, the next arrow moves Para você', async ({ page }, info) => {
@@ -445,7 +506,7 @@ test("every tab's page starts on the bar's edge, wide page or narrow", async ({
     '/amigos',
     '/voce',
     '/lancamentos',
-    '/historico',
+    '/diario',
     '/listas',
     '/sessoes/nova',
   ]) {

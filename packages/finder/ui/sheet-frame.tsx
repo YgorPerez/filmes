@@ -5,7 +5,7 @@
 // `onRequestClose`. `side` puts the panel at the bottom (the phone's sheet)
 // or in the middle (the TV and a dialog).
 import type { ReactNode } from 'react'
-import { Modal, View } from 'react-native'
+import { KeyboardAvoidingView, Modal, View } from 'react-native'
 import { useInsets } from '../viewport-root'
 
 export type Side = 'center' | 'bottom'
@@ -46,20 +46,27 @@ export function SheetFrame({
       animationType="fade"
       onRequestClose={close}
     >
-      <View
-        className={
-          side === 'bottom'
-            ? 'flex-1 justify-end'
-            : 'flex-1 items-center justify-center p-4'
-        }
-        style={
-          side === 'bottom'
-            ? { paddingTop: top }
-            : { paddingTop: 16 + top, paddingBottom: 16 + bottom }
-        }
+      {/* A phone's sheet with a field stands on the keyboard. */}
+      <KeyboardAvoidingView
+        behavior="padding"
+        enabled={side === 'bottom'}
+        style={{ flex: 1 }}
       >
-        {children}
-      </View>
+        <View
+          className={
+            side === 'bottom'
+              ? 'flex-1 justify-end'
+              : 'flex-1 items-center justify-center p-4'
+          }
+          style={
+            side === 'bottom'
+              ? { paddingTop: top }
+              : { paddingTop: 16 + top, paddingBottom: 16 + bottom }
+          }
+        >
+          {children}
+        </View>
+      </KeyboardAvoidingView>
     </Modal>
   )
 }

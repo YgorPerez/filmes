@@ -30,13 +30,19 @@ for (const name of [
   'people',
   'film',
   'friends',
+  'flag',
 ]) {
   const paths =
     name === 'connect'
       ? '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.75 18.25h2.5"/>'
       : icons
-          .match(new RegExp('  ' + name + ': [(]\\s*<>([\\s\\S]*?)</>'))
-          ?.at(1)
+          .match(
+            new RegExp(
+              '  ' + name + ': (?:[(]\\s*<>([\\s\\S]*?)</>|(<path [^>]*/>))',
+            ),
+          )
+          ?.slice(1)
+          .find(Boolean)
   if (!paths) throw new Error('Missing icon ' + name)
   raster(
     name,
@@ -49,8 +55,14 @@ for (const name of [
 
 // The star of a Nota (packages/finder/star-scale.tsx): its outline, and the
 // filled one the scale cuts in halves.
-const star = icons.match(/ {2}star: \(\s*(<path [^>]*\/>)/)?.at(1)
-if (!star) throw new Error('Missing icon star')
+const shape = (name: string) => {
+  const path = icons
+    .match(new RegExp(' {2}' + name + ': \\(\\s*(<path [^>]*/>)'))
+    ?.at(1)
+  if (!path) throw new Error('Missing icon ' + name)
+  return path
+}
+const star = shape('star')
 for (const [name, fill] of [
   ['star', 'none'],
   ['star-full', 'white'],
@@ -59,6 +71,18 @@ for (const [name, fill] of [
     name,
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 18 18" fill="${fill}" stroke="white" stroke-width="1.5" stroke-linejoin="round">${star}</svg>`,
     192,
+  )
+
+// Curtir and Comentar in Amigos (packages/finder/social-parts.tsx).
+for (const [name, icon, fill] of [
+  ['heart', 'heart', 'none'],
+  ['heart-full', 'heart', 'white'],
+  ['comment', 'comment', 'none'],
+])
+  raster(
+    name,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${fill}" stroke="white" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${shape(icon)}</svg>`,
+    96,
   )
 
 raster(

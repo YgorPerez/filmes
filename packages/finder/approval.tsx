@@ -86,7 +86,7 @@ export function ApprovalForm({
             <input type="hidden" name="personal" value={personal} />
             <p>
               Quem estiver com o aparelho poderá abrir ou fechar seu Perfil (@
-              {personal}), mostrar ou ocultar seu Histórico e alterar ou remover
+              {personal}), mostrar ou ocultar seu Diário e alterar ou remover
               seu PIN. Confira o aparelho e o código. A autorização termina ao
               sair ou após 5 minutos sem atividade.
             </p>

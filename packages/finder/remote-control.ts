@@ -10,10 +10,13 @@ import type {
 // What the phone's remote does with a touch (#3036), apart from how it looks
 // (`remote-view.tsx`).
 
-/** How often a held key is said again: the TV lets go of a silent one. */
+/** How often a held arrow is said again: the TV lets go of a silent one. */
 export const RENEW_MS = 1000
 /** React Native says a touch's press up to this long after the finger is up. */
 const SAME_TOUCH_MS = 300
+
+/** The keys the TV repeats while held. The others act once for each press. */
+const ARROWS = new Set<RemoteKey>(['up', 'down', 'left', 'right'])
 
 export function remoteKeys(
   send: (frame: RemoteInput) => void,
@@ -21,13 +24,13 @@ export function remoteKeys(
   repeat: (run: () => void) => () => void,
   now = Date.now,
 ) {
-  let held: { key: RemoteKey; stop: () => void } | undefined
+  let held: { key: RemoteKey; stop?: () => void } | undefined
   let ended = -Infinity
   const say = (key: RemoteKey, action: 'down' | 'up') =>
     send({ type: 'key', key, action })
   function release() {
     if (!held) return
-    held.stop()
+    held.stop?.()
     say(held.key, 'up')
     held = undefined
     ended = now()
@@ -36,7 +39,10 @@ export function remoteKeys(
     down(key: RemoteKey) {
       release()
       say(key, 'down')
-      held = { key, stop: repeat(() => say(key, 'down')) }
+      held = {
+        key,
+        ...(ARROWS.has(key) && { stop: repeat(() => say(key, 'down')) }),
+      }
     },
     up(key: RemoteKey) {
       if (held?.key === key) release()

@@ -1,5 +1,8 @@
 // The app on this device: the native module, the clients that read the
 // server through it and the pages kept on it.
+import * as Updates from 'expo-updates'
+import { bundleName, watchErrors } from './app-errors'
+import version from './app-version.json'
 import { downloadReceiver, finderClient } from './client'
 import { FinderDevice } from './device'
 import { finderQrUrl } from './finder-qr'
@@ -8,6 +11,7 @@ import { keptAnswer } from './loading'
 import { devicePageStore, authorizedPages } from './page-cache'
 import { personalClient } from './personal'
 import { type SitePath } from './site-pages'
+import { toast } from './toast'
 
 export const device: {
   origin: string
@@ -24,7 +28,25 @@ export const device: {
   /** The phone's scanner (#3038): the answer `scanOutcome` reads. */
   scanQr(): Promise<string>
   call(action: string, body: string | null): Promise<string>
+  /** Writes what is about to close the app (#2935). */
+  crashed: (failure: string) => void
 } = FinderDevice
+
+const globals = globalThis as {
+  ErrorUtils?: Parameters<typeof watchErrors>[0]['errors']
+  HermesInternal?: Parameters<typeof watchErrors>[0]['hermes']
+}
+/** Hears the errors of every screen (#2935), and where she is as one comes. */
+export const lookAt = watchErrors({
+  errors: globals.ErrorUtils,
+  hermes: globals.HermesInternal,
+  bundle: bundleName(
+    version.code,
+    Updates.isEmbeddedLaunch ? null : Updates.updateId,
+  ),
+  call: (action, body) => device.call(action, body),
+  crashed: device.crashed,
+})
 
 let practiced = device.practiced
 /** Whether this device has done the Sessão's practice. */
@@ -38,6 +60,13 @@ export async function network(action: string, body?: Record<string, unknown>) {
   return JSON.parse(
     await device.call(action, body ? JSON.stringify(body) : null),
   )
+}
+
+/** A page of the site the app has none for, in the browser. */
+export function openWeb(path: string) {
+  device
+    .call('navegador', JSON.stringify({ path }))
+    .catch(() => toast('Não foi possível abrir o navegador.'))
 }
 
 /** The native player, with the play's JSON. */

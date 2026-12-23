@@ -67,7 +67,16 @@ type Hooks = {
   message: (peer: Peer, message: { text: () => string }) => void
   close: (peer: Peer) => void
 }
+// The clock of the check of every connection is the test's.
+let sweep = () => {}
+const clock = vi.spyOn(globalThis, 'setInterval').mockImplementation(((
+  run: () => void,
+) => {
+  sweep = run
+  return { unref: () => {} }
+}) as unknown as typeof setInterval)
 const { default: handler } = await import('./live')
+clock.mockRestore()
 const { crossws: live } = handler({} as never) as unknown as {
   crossws: Hooks
 }
@@ -204,6 +213,64 @@ test('the phone removed on the TV closes as forgotten, and the other stays', asy
   bruno!.leave()
 })
 
+test('a phone that missed the answer connects with the code it spent, and nobody else does', async () => {
+  const tv = await openTv()
+  tv.say({ type: 'invite' })
+  const { code } = await tv.next('invite')
+  const phone = connect('celular')
+  phone.say(claim(code))
+  await phone.next('connected')
+  // The network dropped with the answer on its way.
+  phone.leave()
+  tv.say({ type: 'invite' })
+  await tv.next('invite')
+  const other = connect('outro')
+  other.say(claim(code))
+  expect(await other.next('refused')).toMatchObject({ reason: 'used' })
+  const back = connect('celular')
+  back.say(claim(code))
+  expect(await back.next('connected')).toMatchObject({ tv: 'tv-da-sala' })
+  // Removed on the TV, it needs a new code as anyone else.
+  tv.say({ type: 'forget', remote: 'celular' })
+  expect(await back.closed()).toBe(LIVE_CLOSE.forgotten)
+  const removed = connect('celular')
+  removed.say(claim(code))
+  expect(await removed.next('refused')).toMatchObject({ reason: 'used' })
+  for (const each of [tv, other, removed]) each.leave()
+})
+
+test('the TV hears that its code was spent, and not that a phone it knows came back', async () => {
+  const { tv, phone, code } = await controlled()
+  expect(await tv.next('claimed')).toEqual({
+    type: 'claimed',
+    code,
+    name: 'Celular de iara',
+  })
+  phone.leave()
+  const back = connect('celular')
+  back.say({ type: 'watch', household, person: 'iara' })
+  await back.next('tvs')
+  back.say({ type: 'control', id: 'tv-da-sala' })
+  await back.next('connected')
+  // Nor the same phone saying its code again.
+  back.say(claim(code))
+  await back.next('connected')
+  tv.say({ type: 'invite' })
+  await tv.next('invite')
+  expect(tv.heard().filter((type) => type === 'claimed')).toHaveLength(1)
+  tv.leave()
+  back.leave()
+})
+
+test('every open connection is checked now and then, with nothing sent', async () => {
+  const { tv, phone } = await controlled()
+  members = ['bruno']
+  sweep()
+  expect(await phone.closed()).toBe(LIVE_CLOSE.revoked)
+  members = ['iara', 'bruno']
+  tv.leave()
+})
+
 async function controlled() {
   const tv = await openTv()
   tv.say({ type: 'invite' })
@@ -211,7 +278,7 @@ async function controlled() {
   const phone = connect('celular')
   phone.say(claim(code))
   await phone.next('connected')
-  return { tv, phone }
+  return { tv, phone, code }
 }
 
 test('keys, volume and text reach the TV as sent, and nothing else does', async () => {

@@ -1,6 +1,6 @@
 import { PRIVACY_PATH, TERMS } from '#/content/terms'
 import { AppLink } from './ds/button'
-import type { ScreenBack } from './ds/screen-back-link'
+import type { ScreenBack } from './ds/screen-back'
 import {
   LEGAL_LINK as LINK,
   LegalList as List,
@@ -67,8 +67,8 @@ function WhatYouPublish() {
         vista.
       </p>
       <p>
-        Você escolhe se o seu Perfil e o seu Histórico são públicos ou privados,
-        e pode mudar isso quando quiser.
+        Você escolhe se o seu Perfil e o seu Diário são públicos ou privados, e
+        pode mudar isso quando quiser.
       </p>
       <p>
         No Finder você também cadastra outras pessoas: quem vê filmes com você,
@@ -122,7 +122,7 @@ function Moderation() {
       </p>
       <p>
         Você pode bloquear qualquer Perfil. O Bloqueio vale para os dois lados:
-        nenhum vê o Perfil, o Histórico, as Listas e os comentários do outro, e
+        nenhum vê o Perfil, o Diário, as Listas e os comentários do outro, e
         quem seguia deixa de seguir.
       </p>
       <p>

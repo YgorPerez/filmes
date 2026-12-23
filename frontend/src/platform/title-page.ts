@@ -27,14 +27,8 @@ import type {
 } from '@filmes/finder/title-page'
 import { ownSourceText } from '#/ui/account-labels'
 import { FILM_ACTIONS } from '#/ui/film-declared'
-import {
-  FILM_DETAILS,
-  FILM_PAGE,
-  foreignRating,
-  ratingCountry,
-  viewerFacts,
-  whyTitle,
-} from '#/ui/film-declared'
+import { FILM_DETAILS, foreignRating, ratingCountry } from '#/ui/ficha-words'
+import { FILM_PAGE, viewerFacts, whyTitle } from '#/ui/film-declared'
 import { titleCards, type CardSource } from './title-cards'
 
 // The title page's view model (#2153, ADR 0017): the one place the server

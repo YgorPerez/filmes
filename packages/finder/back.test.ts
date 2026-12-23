@@ -134,6 +134,19 @@ void test('her other pages go back to where they opened, else to Início', () =>
       to: { kind: 'menu', settings: undefined, focus: 'settings', back: home },
     },
   )
+  // Ajustes técnicos goes back to the Casa, and the Casa to Você (#2988).
+  assert.deepEqual(
+    backStep({ kind: 'household', technical: true, menu }, true),
+    {
+      step: 'show',
+      to: {
+        kind: 'household',
+        technical: undefined,
+        focus: 'Ajustes técnicos',
+        menu,
+      },
+    },
+  )
   // Amigos opens from her Perfil where it has no tab, and goes back there.
   const profile = { kind: 'social', menu }
   // The TV's remote (#3036) covers any page and goes back to it.
@@ -152,8 +165,21 @@ void test('her other pages go back to where they opened, else to Início', () =>
   assert.deepEqual(backStep({ kind: 'accounts' }, true), {
     step: 'return-home',
   })
-  for (const kind of ['import', 'device', 'social', 'site'])
+  for (const kind of [
+    'import',
+    'device',
+    'reports',
+    'social',
+    'site',
+    'household',
+  ])
     assert.deepEqual(backStep({ kind, menu }, true), { step: 'show', to: menu })
+  // Importar goes back to the Meu gosto that opened it (#2985).
+  const taste = { kind: 'social', section: 'taste', menu }
+  assert.deepEqual(backStep({ kind: 'import', menu, back: taste }, true), {
+    step: 'show',
+    to: taste,
+  })
   assert.deepEqual(backStep({ kind: 'about', back: menu }, true), {
     step: 'show',
     to: menu,
@@ -174,6 +200,15 @@ void test('her other pages go back to where they opened, else to Início', () =>
   assert.deepEqual(backStep({ kind: 'session', back: home, list }, true), {
     step: 'show',
     to: list,
+  })
+  // Pedir filme (#2956), from the Sessões or from Início.
+  assert.deepEqual(backStep({ kind: 'ask', back: home, list }, true), {
+    step: 'show',
+    to: list,
+  })
+  assert.deepEqual(backStep({ kind: 'ask', back: home }, true), {
+    step: 'show',
+    to: home,
   })
   assert.deepEqual(backStep({ kind: 'session', back: home }, true), {
     step: 'show',

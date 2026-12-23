@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { NEW_LIST } from '@filmes/finder/list-card'
 import type { SeenMark } from '@filmes/finder/title-card'
 import type {
   SeenAnswer,
@@ -33,6 +34,9 @@ export type CardSends = {
   readonly unsee: (film: MarkedFilm) => Sent<{ due: number }>
   readonly restore: (film: MarkedFilm) => Sent<object>
   readonly list: (film: MarkedFilm, on: boolean) => Sent<WatchlistAnswer>
+  /** A new Lista of hers with the film (#2986); none where she has no
+   * Listas (`/perfis`). */
+  readonly newList?: (film: MarkedFilm, title: string) => Sent<object>
   /** Hears what each card says after a mark. */
   readonly keep?: (film: string, facts: CardFacts) => void
 }
@@ -186,6 +190,14 @@ export function useCardMarks(
         if (done === undefined) return 'close'
         if ('notice' in done) say(film, { notice: done.notice })
       },
+      onNewList:
+        sends.newList &&
+        (async (title) => {
+          const done = await sends.newList!(now(film), title)
+          if (done === undefined) return 'close'
+          if ('notice' in done) return 'failed'
+          say(film, { notice: NEW_LIST.made(title) })
+        }),
       onUndo: undo(film),
       notice: of(film)?.notice,
     }),

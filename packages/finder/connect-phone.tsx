@@ -1,15 +1,47 @@
 // Conectar celular (#3035), on the TV: the QR a phone of the Casa reads once,
 // and the phones this TV remembers. `connect-screen.tsx` keeps them current.
-import { Text, View } from 'react-native'
+import { useEffect, useRef } from 'react'
+import { Platform, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import type { RememberedRemote } from './live'
+import type { ViewNode } from './native-refs'
 import { BackLink, PageTitle, SectionTitle } from './page-parts'
 import { QrFirst } from './qr-first'
+import { landFocus } from './tv-focus'
+
+/** Removing a phone takes its button away with the TV's focus on it: the next
+ * one takes the focus, or the QR's link when it was the last. */
+function useFocusAfterRemoval(remotes: readonly RememberedRemote[]) {
+  const link = useRef<ViewNode>(null)
+  const buttons = useRef(new Map<string, ViewNode>())
+  const removed = useRef<{ id: string; next?: string }>(undefined)
+  useEffect(() => {
+    const gone = removed.current
+    if (!gone || remotes.some(({ id }) => id === gone.id)) return
+    removed.current = undefined
+    const next = gone.next && buttons.current.get(gone.next)
+    landFocus(Platform.isTV, next || link.current)
+  }, [remotes])
+  return {
+    link,
+    button: (id: string) => (node: ViewNode | null) => {
+      if (node) buttons.current.set(id, node)
+      else buttons.current.delete(id)
+    },
+    removing: (id: string) => {
+      const at = remotes.findIndex((each) => each.id === id)
+      const next = remotes[at + 1] ?? remotes[at - 1]
+      removed.current = { id, next: next?.id }
+    },
+  }
+}
+
+const NONE: readonly RememberedRemote[] = []
 
 export function ConnectPhoneView({
   invite,
-  remotes = [],
+  remotes = NONE,
   forget,
   back,
 }: {
@@ -19,19 +51,19 @@ export function ConnectPhoneView({
   forget: (id: string) => void
   back: () => void
 }) {
+  const { link, button, removing } = useFocusAfterRemoval(remotes)
   return (
     <>
       <BackLink onPress={back} />
       <PageTitle>Conectar celular</PageTitle>
       {invite ? (
         <QrFirst
-          // Another code starts hidden again.
-          key={invite.code}
+          link={link}
           television
           qr={invite.qr}
           label="QR para conectar o celular"
           code={invite.code}
-          codeHelp="No app do celular, abra Você › Controlar TV. No computador, abra a página da Casa no site e escolha Controlar TV. Digite este código:"
+          codeHelp="No app do celular, abra Você › Controlar TV. No computador, abra a Casa no site e, em Ajustes técnicos › Aparelhos, escolha Controlar TV. Digite este código:"
         >
           <Text className={body}>
             Leia o QR com o celular que tem o app Finder, na mesma Casa desta
@@ -51,10 +83,14 @@ export function ConnectPhoneView({
         {remotes.map(({ id, name, connected }) => (
           <Choice
             key={id}
+            ref={button(id)}
             accessibilityLabel={
               'Remover ' + name + (connected ? ', conectado' : '')
             }
-            onPress={() => forget(id)}
+            onPress={() => {
+              removing(id)
+              forget(id)
+            }}
           >
             <Text className={label}>
               {name + (connected ? ' · conectado' : '') + ' · Remover'}

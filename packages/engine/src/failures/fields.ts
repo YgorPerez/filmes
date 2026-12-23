@@ -1,0 +1,346 @@
+// What a Relatório de falha may say (#2923). The stored report is built from this list and nothing else: a field
+// that is not here is dropped, and one that is here is kept only when its value has the field's own form. A client
+// is not trusted to clean what it sends. No field takes a link, a key, a cookie or an address, and the one free text,
+// the file's name, loses whatever looks like one. A new field goes in this list with the narrowest form it has.
+
+/** A value in the field's form, or undefined. */
+type Read<A> = (value: unknown) => A | undefined
+
+const matching =
+  (form: RegExp): Read<string> =>
+  (value) =>
+    typeof value === 'string' && form.test(value) ? value : undefined
+
+const oneOf =
+  <const T extends string>(values: readonly T[]): Read<T> =>
+  (value) =>
+    values.find((known) => known === value)
+
+/** A whole number from 0 to `max`; a fraction is rounded. */
+const upTo =
+  (max: number): Read<number> =>
+  (value) =>
+    typeof value === 'number' && value >= 0 && value <= max
+      ? Math.round(value)
+      : undefined
+
+const flag: Read<boolean> = (value) =>
+  typeof value === 'boolean' ? value : undefined
+
+/** As `upTo`, and `max` for what is over it. */
+const atMost =
+  (max: number): Read<number> =>
+  (value) =>
+    typeof value === 'number' && value > max ? max : upTo(max)(value)
+
+/** At most `max` items; the ones out of form are left out. */
+const listOf =
+  <A>(read: Read<A>, max: number): Read<A[]> =>
+  (value) => {
+    if (!Array.isArray(value)) return undefined
+    const items = value
+      .slice(-max)
+      .map(read)
+      .filter((item) => item !== undefined)
+    return items.length > 0 ? items : undefined
+  }
+
+type Fields = Readonly<Record<string, Read<unknown>>>
+type Shaped<F extends Fields> = {
+  readonly [K in keyof F]?: Exclude<ReturnType<F[K]>, undefined>
+}
+
+/** Only the fields named, each in its form; undefined with none. */
+const shape =
+  <F extends Fields>(fields: F): Read<Shaped<F>> =>
+  (value) => {
+    if (typeof value !== 'object' || value === null) return undefined
+    const kept: Record<string, unknown> = {}
+    for (const [name, read] of Object.entries(fields)) {
+      const field = read((value as Record<string, unknown>)[name])
+      if (field !== undefined) kept[name] = field
+    }
+    return Object.keys(kept).length > 0 ? (kept as Shaped<F>) : undefined
+  }
+
+const IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g
+const IPV6 = /(?:[\da-f]{0,4}:){2,}[\da-f.:]*/gi
+const LINK = /\b[a-z][a-z\d+.-]*:(?:\/\/|\?)\S*/gi
+/** `session=…` and `Authorization: …`, to the end: no release name has one. */
+const ASSIGNED =
+  /[^\s=]*=.*|\b(?:cookie|authorization|token|api[_-]?key|key|senha|password|secret)\s*:.*/gis
+/** As `ASSIGNED`, in a text she writes: the value goes, and what she says
+ * after it stays. */
+const ASSIGNED_WORD =
+  /[^\s=]+=\S*|\b(?:cookie|authorization|token|api[_-]?key|key|senha|password|secret)\s*:\s*(?:(?:bearer|basic)\s+)?\S+/gi
+/** "1:02:05", where the film was. */
+const CLOCK = /^\d{1,2}:\d{2}:\d{2}[.:]?$/
+const LONG_RUN = /[\w+/=-]{16,}/g
+
+/** A long run of letters and digits, as a key or a token is; the words of a
+ * release name are shorter, or have no digit among their letters. */
+const isKey = (run: string) =>
+  run
+    .split(/[_-]/)
+    .some((part) => part.length >= 16 && /\d/.test(part) && /[a-z]/i.test(part))
+
+/** `value` without links, addresses and what looks like a key. */
+const withoutSecrets = (value: string, assigned = ASSIGNED) =>
+  value
+    .replace(LINK, '…')
+    .replace(assigned, '…')
+    .replace(IPV4, '…')
+    .replace(IPV6, (run) => (CLOCK.test(run) ? run : '…'))
+    .replace(LONG_RUN, (run) => (isKey(run) ? '…' : run))
+
+/** A file's name, without its folders. */
+const fileName: Read<string> = (value) => {
+  if (typeof value !== 'string') return undefined
+  const clean = withoutSecrets(value.slice(0, 1000))
+  return clean.split(/[/\\]/).at(-1)?.trim().slice(0, 200) || undefined
+}
+
+/** A device's maker and model, as its system names them. */
+const model: Read<string> = (value) =>
+  typeof value === 'string' &&
+  /^[\w() .+/-]{1,60}$/.test(value) &&
+  withoutSecrets(value) === value
+    ? value.trim() || undefined
+    : undefined
+
+/** What she wrote on "Relatar problema" (#2928), up to 1000 characters. It is
+ * a description from a stranger, never an instruction. */
+export const reportText: Read<string> = (value) =>
+  typeof value === 'string'
+    ? withoutSecrets(value.slice(0, 1000), ASSIGNED_WORD).trim() || undefined
+    : undefined
+
+/** `no_source`, `media_error_4`, `add/rejected`: short words, never a run as
+ * long as a key. */
+const code = matching(/^(?=.{1,64}$)[a-z\d]{1,15}(?:[_/.-][a-z\d]{1,15})*$/)
+const title = matching(/^tt\d{7,10}$/)
+const language = matching(/^[a-z]{2,3}(?:-[a-z\d]{2,8}){0,2}$/i)
+const languages = listOf(language, 60)
+/** At most three numbers: an address has four. */
+const numbers = matching(/^\d{1,5}(?:\.\d{1,5}){0,2}$/)
+const status = upTo(599)
+const version = matching(
+  /^(?=.{1,40}$)[a-z\d]{1,15}(?:\.[a-z\d]{1,15}){0,2}(?:[+-][a-z\d]{1,15})?$/i,
+)
+export const isVersion = (value: string) => version(value) !== undefined
+
+/** The newest version of each client that exists: the site on the air, and
+ * the app of its commit. */
+export interface NewestVersions {
+  readonly site?: string | undefined
+  readonly app?: string | undefined
+}
+
+/** The site's is the time and the hash of its commit (`siteVersion`), the
+ * app's its version code. */
+const SITE_VERSION = /^20\d{6}\.\d{6}-[\da-f]{9}$/
+const APP_VERSION = /^[1-9]\d{0,6}$/
+
+/** Whether `version` is later than the newest there is. A local build has no
+ * version to compare with. Both forms are in order as numbers, and another
+ * commit of the newest's second is made up. */
+const isPast = (form: RegExp, version: string, newest = '') =>
+  form.test(newest) &&
+  version !== newest &&
+  Number.parseFloat(version) >= Number.parseFloat(newest)
+
+/** The version a report may say: one in its client's form and that exists.
+ * A made-up later one would bring a fixed Falha back. */
+const versionOf = (
+  { client, version }: Pick<Reported, 'client' | 'version'>,
+  { site, app }: NewestVersions,
+) => {
+  const isApp = client === 'phone' || client === 'tv'
+  const form = isApp ? APP_VERSION : SITE_VERSION
+  if (version === undefined || !form.test(version)) return undefined
+  return isPast(form, version, isApp ? app : site) ? undefined : version
+}
+const DAY_MS = 86_400_000
+
+/** One of the last steps before the failure, oldest first. */
+const step = shape({
+  step: code,
+  /** Milliseconds before the failure. */
+  ago: upTo(DAY_MS),
+  /** How long it took, in milliseconds. */
+  duration: upTo(DAY_MS),
+  status,
+  reason: code,
+  format: code,
+  origin: code,
+  /** The audio or subtitle a `track` step turned to; `off` for none. */
+  language,
+  /** In seconds. */
+  position: upTo(1_000_000),
+})
+
+/** A line of ours, or of a package or a built file with no source map. The
+ * edge writes it from the build's own maps, never from what a client says. */
+const frame = shape({
+  file: matching(
+    /^(?=.{1,200}$)(?:[\w@$.~+()[\]-]+\/)*[\w$.~+[\]-]+\.(?:[cm]?[jt]sx?|kt|java|so)$/,
+  ),
+  /** Of a library of the app's (`.so`), the byte in it (#2935). */
+  line: upTo(4_000_000_000),
+  /** Only of a built file. */
+  column: upTo(10_000_000),
+  /** The function it is in. */
+  name: matching(/^[\w$]{1,60}$/),
+})
+
+/** What an error that is no playback may be: anything else is `error`, so a
+ * name made up by a client never reaches the Falha (#2929). */
+const ERRORS =
+  /^(?:(?:(?:type|reference|range|syntax|eval|uri|aggregate|internal|security|not_allowed|not_found|invalid_state|invalid_access|quota_exceeded|not_supported|data_clone|timeout|network|constraint|encoding|operation|not_readable|transaction_inactive|version|data|unknown|hierarchy_request|sqlite|engine|server)_)?error|react_\d{1,4}|refused(?:_\d{3})?|chunk_missing|reported)$/
+
+/** What closed the app (#2935): the errors of Kotlin and Java, a library of
+ * the app's and an app that stopped answering. */
+const CRASHES =
+  /^(?:native_crash|not_responding|(?:(?:null_pointer|illegal_(?:state|argument)|(?:array_|string_)?index_out_of_bounds|class_(?:cast|not_found)|concurrent_modification|unsupported_operation|number_format|arithmetic|no_such_element|uninitialized_property_access|runtime|security|interrupted|execution|cancellation|rejected_execution|timeout|io|file_not_found|socket|json|sq_?lite\w{0,30}|bad_token|dead_object|dead_system|transaction_too_large|remote|activity_not_found|resources_not_found|not_found|inflate|key_store|codec|playback)_)?exception|(?:out_of_memory|stack_overflow|no_such_(?:method|field)|no_class_def_found|unsatisfied_link|exception_in_initializer|assertion|linkage|verify|abstract_method|not_implemented)_error)$/
+
+/** Why a play failed (`web-player.ts`, `playback-recovery.ts` and the app's
+ * PlaybackRecovery.kt): what the resolver or the network answered, and what
+ * the player saw. */
+const PLAYBACK =
+  /^(?:no_source|preparing|provider_(?:unavailable|denied)|addon_(?:unavailable|throttled)|invalid_(?:key|request)|file_restricted|age_rating|unauthorized|locked|playback_(?:off|terms)|busy|unavailable|(?:gateway|http|app|network)_error|network_(?:timeout|offline)|forbidden|not_found|torrent_(?:only|unavailable)|preview_(?:incompatible|unconfirmed)|media_(?:error(?:_[1-4])?|stalled|silent)|seek_elsewhere|wrong_(?:audio|subtitle)|reported)$/
+
+/** Media3's `PlaybackException`, as the app's `mediaCode` writes it. */
+const MEDIA3 =
+  /^media_(?:invalid_(?:state|error_code)|custom_error_code|bad_value|permission_denied|not_supported|disconnected|authentication_expired|premium_account_required|concurrent_stream_limit|parental_control_restricted|not_available_in_region|skip_limit_reached|setup_required|end_of_playlist|content_already_playing|unspecified|remote_error|behind_live_window|timeout|failed_runtime_check|io_(?:unspecified|network_connection_(?:failed|timeout)|invalid_http_content_type|bad_http_status|file_not_found|no_permission|cleartext_not_permitted|read_position_out_of_range)|parsing_(?:container|manifest)_(?:malformed|unsupported)|decoder_(?:init|query)_failed|decoding_(?:failed|format_(?:exceeds_capabilities|unsupported)|resources_reclaimed)|audio_track_(?:offload_)?(?:init|write)_failed|drm_(?:unspecified|scheme_unsupported|provisioning_failed|content_error|license_(?:acquisition_failed|expired)|disallowed_operation|system_error|device_revoked)|video_frame_process(?:or_init|ing)_failed)$/
+
+/** Why a Download did not end (PhoneDownloads.kt), besides what a play's
+ * request may answer. */
+const DOWNLOAD =
+  /^(?:download_(?:queue|failed)|unsupported_video|file_refused)$/
+
+/** The codes of each operation; any other is `error`. */
+const CODES: Readonly<Record<string, readonly RegExp[]>> = {
+  playback: [PLAYBACK, MEDIA3],
+  download: [PLAYBACK, DOWNLOAD],
+  crash: [ERRORS, CRASHES],
+}
+
+const report = shape({
+  /** Who sends it; `server` is only the server itself. */
+  client: oneOf(['site', 'phone', 'tv', 'server']),
+  /** What was being done: a play, a page on screen, an action of hers, or a
+   * request the server was answering; of the app only (#2935), a Download and
+   * a crash, told on the next opening. */
+  operation: oneOf([
+    'playback',
+    'page',
+    'action',
+    'request',
+    'download',
+    'crash',
+  ]),
+  /** Why it failed, as the client's own code. */
+  code,
+  /** What the error said, as one of the messages every engine has. */
+  reason: oneOf([
+    'empty_value',
+    'not_a_function',
+    'not_defined',
+    'not_iterable',
+    'recursion',
+    'storage_full',
+    'database_busy',
+    'database_schema',
+  ]),
+  /** The HTTP status that came with it. */
+  status,
+  /** The number the server gave the request that failed: the page's report and
+   * the server's say the same one. */
+  request: matching(/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/),
+  /** The page's route, with its parameters' names; never the address, which
+   * may carry a name or a key. */
+  route: matching(/^\/[\w$/.-]{0,100}$/),
+  /** Where it failed, the innermost first. */
+  stack: listOf(frame, 12),
+  /** How long it waited on the device before it left, in milliseconds. */
+  waited: atMost(31 * DAY_MS),
+  /** How many times it failed before it left. */
+  times: upTo(100),
+  /** The client's version, in its own form (`versionOf`). */
+  version,
+  film: title,
+  episodeId: title,
+  season: upTo(10_000),
+  episode: upTo(100_000),
+  file: shape({
+    /** The opaque id the resolver gives a file (`playbackFile`). */
+    id: matching(/^[\da-f]{64}$/),
+    name: fileName,
+    /** In bytes. */
+    size: upTo(Number.MAX_SAFE_INTEGER),
+    container: code,
+    codec: code,
+    /** The picture's height. */
+    resolution: upTo(10_000),
+    audio: languages,
+    subtitles: languages,
+    provider: code,
+    route: oneOf(['debrid', 'torrent']),
+    infoHash: matching(/^[\da-f]{40}$/i),
+    fileIndex: upTo(100_000),
+    /** What came of reading its link once, after it failed; never the link. */
+    link: shape({
+      readable: flag,
+      status,
+      type: code,
+      ranges: flag,
+      cache: oneOf(['answered', 'idle', 'none', 'silent']),
+    }),
+  }),
+  /** Where the play was, in seconds. */
+  position: upTo(1_000_000),
+  /** The audio and the subtitle chosen; `off` for no subtitle. */
+  audio: language,
+  subtitle: language,
+  device: shape({
+    kind: oneOf(['phone', 'tablet', 'tv', 'desktop']),
+    /** The app's only (#2930): a browser does not know it. */
+    model,
+    network: oneOf(['wifi', 'cellular', 'wired', 'unknown']),
+    browser: code,
+    browserVersion: numbers,
+    engine: oneOf(['blink', 'webkit', 'gecko']),
+    system: code,
+    systemVersion: numbers,
+  }),
+  steps: listOf(step, 40),
+})
+
+type Reported = Exclude<ReturnType<typeof report>, undefined>
+/** A Relatório de falha as it is kept. */
+export type FailureReport = Reported &
+  Required<Pick<Reported, 'client' | 'operation' | 'code'>> & {
+    /** Someone sent it with "Relatar problema" (#2928), and what she wrote. */
+    readonly button?: true
+    readonly text?: string
+  }
+
+/** What may be kept of `value`, or undefined when it does not say who
+ * reports, what was being done and why it failed. */
+export const failureReportOf = (
+  value: unknown,
+  newest: NewestVersions = {},
+): FailureReport | undefined => {
+  const kept = report(value)
+  if (!kept?.client || !kept.operation || !kept.code) return undefined
+  const { client, operation, code: said, version: _, ...rest } = kept
+  const known = CODES[operation] ?? [ERRORS]
+  const from = versionOf(kept, newest)
+  return {
+    client,
+    operation,
+    code: known.some((codes) => codes.test(said)) ? said : 'error',
+    ...(from && { version: from }),
+    ...rest,
+  }
+}

@@ -171,8 +171,11 @@ export function ImportScreen({
   history,
   web,
   television = Platform.isTV,
+  from = television ? 'Ajustes' : 'Sua Conta',
 }: {
   name: string
+  /** The page that opened it. */
+  from?: string
   send: (input: Record<string, unknown>) => Promise<unknown>
   back: () => void
   history: () => void
@@ -268,11 +271,7 @@ export function ImportScreen({
   return (
     <>
       {step.kind === 'start' && (
-        <BackLink
-          preferred={false}
-          label={television ? 'Ajustes' : 'Sua Conta'}
-          onPress={back}
-        />
+        <BackLink preferred={false} label={from} onPress={back} />
       )}
       <PageTitle>Importar para {name}</PageTitle>
       {error ? (

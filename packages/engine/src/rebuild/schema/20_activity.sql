@@ -539,49 +539,46 @@ UNION
 SELECT n.fato_id FROM notas n
   JOIN hidden_sessions h ON h.person = n.pessoa AND h.session = n.sessao;
 
--- Assistidas (#609, map #586): the Já vistos with a real watch date, one per
--- Pessoa, film and day. A Reprise is one with the Rewatch flag or with an
--- earlier Assistida of the same film. Stats by year and calendar read here;
--- all-time totals read ja_vistos. An app watch with a day is one, its "já
--- tinha visto" (`watch_notes`) the flag. A watch that was a Diário entry
--- (#1744, a `diario:` Fato) keeps the Diário's rule (#927): without the
--- Revisão, for a film she already has an earlier Assistida of (an import, the
--- Cartaz, another entry), it logs that same viewing again and is no
--- Assistida. `privada` is 1 when only "só eu" watches (#1742; a hidden
--- Sessão's, map #1740) give the day:
--- out of public stats.
+-- The Fatos that say she watched a title (#2959, map #2937, D31): what the
+-- Histórico lists and every count of what she saw reads. A Já visto of any
+-- source, or a Nota she gave; a Declarado, a Relato, the Nota of a Pergunta
+-- par a par and the one derived from her episodes say what she likes, and
+-- are left to `ja_vistos`, which the Recomendação reads. `day` is when she
+-- watched it, null when nothing says: the watch date, or the line's date for
+-- the Netflix, a CSV of Já vistos and the Stremio add-on (gone in #1818).
+-- `marcada` is her rewatch mark, `privada` a "só eu" Fato.
+CREATE VIEW watch_facts AS
+SELECT j.fato_id, j.pessoa, j.filme_id, j.data, j.fonte, j.sessao, NULL AS nota,
+       CASE WHEN j.assistida <> '' THEN j.assistida
+            WHEN j.sessao IS NULL
+             AND (j.fato_id LIKE 'netflix:%' OR j.fato_id LIKE 'csv:%'
+                  OR (j.fonte = 'Stremio' AND j.fato_id LIKE 'vistos:%'))
+            THEN j.data END AS day,
+       max(j.reprise, coalesce(w.rewatched, 0)) AS marcada,
+       j.fato_id IN (SELECT fato_id FROM private_facts) AS privada
+FROM ja_visto j LEFT JOIN watch_notes w ON w.fato_id = j.fato_id
+UNION ALL
+SELECT n.fato_id, n.pessoa, n.filme_id, n.data, n.fonte, n.sessao, n.nota,
+       CASE WHEN n.assistida <> '' THEN n.assistida
+            WHEN n.sessao IS NULL AND n.fonte = 'Stremio'
+             AND n.fato_id LIKE 'vistos:%'
+            THEN n.data END,
+       coalesce(w.rewatched, 0),
+       n.fato_id IN (SELECT fato_id FROM private_facts)
+FROM notas n LEFT JOIN watch_notes w ON w.fato_id = n.fato_id
+WHERE n.tipo = 'nota' AND n.par_a_par = 0
+  AND n.fato_id NOT LIKE 'notas_de_episodios:%';
+
+-- Assistidas (#609, map #586): her watches with a day, one per Pessoa, film
+-- and day, as the Histórico lists them. A Reprise is one with the rewatch
+-- mark or with an earlier Assistida of the same film. Stats by year and the
+-- calendar read here. `privada` is 1 when only "só eu" watches (#1742; a
+-- hidden Sessão's, map #1740) give the day: out of public stats.
 CREATE VIEW assistidas AS
-WITH fatos AS (
-    SELECT j.fato_id, j.pessoa, j.filme_id, j.assistida AS data, j.fonte,
-           max(j.reprise, coalesce(w.rewatched, 0)) AS reprise,
-           j.fato_id IN (SELECT fato_id FROM private_facts) AS privada
-    FROM ja_visto j LEFT JOIN watch_notes w ON w.fato_id = j.fato_id
-    WHERE j.assistida IS NOT NULL
-    UNION ALL
-    SELECT n.fato_id, n.pessoa, n.filme_id, n.assistida, n.fonte,
-           coalesce(w.rewatched, 0), n.fato_id IN (SELECT fato_id FROM private_facts)
-    FROM notas n LEFT JOIN watch_notes w ON w.fato_id = n.fato_id
-    WHERE n.assistida IS NOT NULL
-), outras AS (
-    SELECT * FROM fatos WHERE fato_id NOT LIKE 'diario:%'
-), diario AS (
-    SELECT * FROM fatos WHERE fato_id LIKE 'diario:%'
-), marcadas AS (
-    SELECT pessoa, filme_id, data, fonte, reprise, privada FROM outras
-    UNION ALL
-    SELECT d.pessoa, d.filme_id, d.data, d.fonte, d.reprise, d.privada
-    FROM diario d
-    WHERE d.reprise
-       OR (NOT EXISTS (SELECT 1 FROM outras o
-                       WHERE o.pessoa = d.pessoa AND o.filme_id = d.filme_id
-                         AND o.data < d.data)
-           AND NOT EXISTS (SELECT 1 FROM diario e
-                           WHERE e.pessoa = d.pessoa AND e.filme_id = d.filme_id
-                             AND e.data < d.data))
-), dias AS (
-    SELECT pessoa, filme_id, data, min(fonte) AS fonte, max(reprise) AS marcada,
-           min(privada) AS privada
-    FROM marcadas GROUP BY pessoa, filme_id, data
+WITH dias AS (
+    SELECT pessoa, filme_id, day AS data, min(fonte) AS fonte,
+           max(marcada) AS marcada, min(privada) AS privada
+    FROM watch_facts WHERE day IS NOT NULL GROUP BY pessoa, filme_id, day
 )
 SELECT pessoa, filme_id, data, fonte,
        CASE WHEN marcada = 1

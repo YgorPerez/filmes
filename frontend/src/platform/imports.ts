@@ -81,7 +81,7 @@ import {
   peopleDirectory,
 } from './engine'
 import type { RateCommand, MutationFields } from '#/content/form-fields'
-import type { QueueActionCommand } from '#/content/operations'
+import type { QueueActionCommand } from '#/content/import-actions'
 import {
   type Mutation,
   type Result,
@@ -120,7 +120,6 @@ import {
   rateAction,
   ratingQueuePage,
   ratingsFromEngine,
-  tasteSummaryOf,
 } from './people'
 import type { GuestJoinCommand } from '#/content/session-link'
 import { fromThisSite, serverEnv, requestAccount } from './server-env'
@@ -1044,10 +1043,6 @@ export const appRatingsOf = (
   films: readonly string[],
   owner: { person: string },
 ) => myRatingsOf(films, owner, appRatings())
-
-/** Meu gosto's look at the logged-in Dono's taste. */
-export const appTasteSummary = (owner: { person: string }) =>
-  tasteSummaryOf(owner, appRatings())
 
 /** Pronto's route for the app: the logged-in Dono, the process's engine. */
 export const serveRate = async (request: RateCommand) => {

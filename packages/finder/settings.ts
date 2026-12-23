@@ -16,11 +16,16 @@ export const SETTINGS = {
   /** Only a phone signs in as a person (#2102). */
   account: {
     title: 'Sua Conta',
-    lead: 'Seu Perfil, Listas, Histórico, Amigos e Estatísticas.',
+    lead: 'Seu Perfil, Listas, Diário, Amigos e Estatísticas.',
   },
   device: {
     title: 'Este aparelho',
     lead: 'Qualidade máxima e armazenamento valem para todos os perfis só neste aparelho.',
+  },
+  /** Of the profile in use, on every device of hers (#2930). */
+  reports: {
+    title: 'Relatórios de falha',
+    lead: 'Quando um filme não abre ou algo quebra, o Finder manda um relatório ao nosso servidor, com o título, o arquivo, o aparelho e os últimos passos, para a gente repetir a falha e consertar. Só a administração lê, e ele é apagado em 30 dias.',
   },
   household: {
     title: 'Minha Casa',
@@ -47,6 +52,20 @@ export type PlaybackPreferences = {
   subtitleFont: string
   subtitlePosition: string
 }
+
+/** Meu perfil on the site (#2961): her Avatar, her PIN and the theme, or
+ * those of a Pessoa she keeps. Here, and not in the site's `paths.ts`,
+ * which every page loads. */
+export const MY_PROFILE_PATH = '/voce/perfil'
+export const myProfilePathOf = (person?: string) =>
+  MY_PROFILE_PATH + personQuery(person)
+
+/** Reprodução on the site, hers or that of a Pessoa she keeps. */
+export const audioProfilePathOf = (person?: string) =>
+  '/reproducao' + personQuery(person)
+
+const personQuery = (person?: string) =>
+  person === undefined ? '' : `?pessoa=${encodeURIComponent(person)}`
 
 type Options = readonly (readonly [string, string])[]
 

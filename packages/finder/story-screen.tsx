@@ -2,9 +2,11 @@
 // app gives it (`framed` in `app-pages.tsx`), inside her shell when the page has
 // a tab: the phone's bar under it, the TV's rail beside it. The tabs press
 // nothing; the story shows where she is.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { Brand, Navigation } from './cinema'
+import { pageFrame } from './page-frame'
+import { PageFrameContext } from './use-landing'
 import { deviceDestinations, type Destination } from './navigation'
 import { pageRoom, pageWidth, RAIL_WIDTH, type PageLayout } from './viewport'
 import { useInsets, useViewport } from './viewport-root'
@@ -33,6 +35,8 @@ export function ScreenFrame({
   children: ReactNode
 }) {
   const { width, height } = useViewport()
+  const [frame] = useState(pageFrame)
+  const { attach, scrolled } = frame
   const { bottom } = useInsets()
   const items =
     tab &&
@@ -50,6 +54,10 @@ export function ScreenFrame({
   const phone = !!tab && !television
   const page = scrolls ? (
     <ScrollView
+      ref={attach}
+      onScroll={scrolled}
+      // Every frame, as Android tells it.
+      scrollEventThrottle={16}
       className="bg-canvas"
       contentContainerStyle={{
         ...pageRoom(pageWidth(width, television && !!tab), television, layout),
@@ -59,7 +67,9 @@ export function ScreenFrame({
       }}
     >
       {!phone && <Brand />}
-      <View style={{ gap: 16 }}>{children}</View>
+      <View style={{ gap: 16 }}>
+        <PageFrameContext value={frame}>{children}</PageFrameContext>
+      </View>
     </ScrollView>
   ) : (
     children

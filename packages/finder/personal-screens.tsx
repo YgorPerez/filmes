@@ -1,8 +1,11 @@
+import { BlockScreen } from './feed-block'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { backName, PAGE_NAMES } from './page-names'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { AccountZip } from './account-zip'
-import { EpisodeHistory } from './episode-history'
+import { DiaryPage, ProfileDiaryScreen } from './diary-screen'
+import { ProfileTop } from './profile-top'
+import { PROFILE_WORDS } from './profile-words'
 import { PhoneEdits } from './phone-edits'
 import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
@@ -11,13 +14,12 @@ import { Choice, label, link, primaryLabel } from './access'
 import { body, alert } from './cinema'
 import { PersonCsv } from './person-csv'
 import { FriendsSection } from './friends-screens'
-import { ListRows, ListScreen, NewList } from './personal-lists'
+import { ListScreen, MyLists } from './personal-lists'
 import type { PageEvent } from './page-cache'
 import { PersonalStatsArea } from './personal-stats-screen'
 import { ImportScreen } from './import-screen'
 import { SiteLinks } from './site-links'
 import {
-  appendPage,
   signedInState,
   type PersonalClient,
   type PersonalPairing,
@@ -29,13 +31,7 @@ import {
   type SocialNav,
   type SocialRoute,
 } from './social-parts'
-import {
-  FollowsScreen,
-  ProfileHeader,
-  ProfileScreen,
-  ReactionsScreen,
-  WatchCard,
-} from './social-screens'
+import { FollowsScreen, ProfileScreen, ReactionsScreen } from './social-screens'
 import { HiddenCode } from './qr-first'
 import { ask } from './question'
 import { toast } from './toast'
@@ -56,64 +52,18 @@ const NOTICES = {
     'Uma Pessoa do Finder já tem esse e-mail. Reivindique-a no site e entre de novo.',
 }
 
-/** Her Histórico, the pages read so far, with "Mais do Histórico". */
-function HistorySection({
-  history,
-  remove,
-  more,
-  nextPage,
-  nav,
-}: {
-  history: HistoryView
-  remove: (episode: string) => Promise<void>
-  more: 'idle' | 'busy' | 'failed'
-  nextPage: () => void
-  nav: SocialNav
-}) {
-  return (
-    <>
-      <PageTitle>Histórico</PageTitle>
-      <EpisodeHistory
-        series={history.series ?? []}
-        remove={remove}
-        openTitle={nav.openTitle}
-      />
-      {!history.series?.length && history.items.length === 0 && (
-        <Text className={body}>
-          O que você vir aparece aqui, do mais novo para o mais antigo.
-        </Text>
-      )}
-      {history.items.map((watch, index) => (
-        <WatchCard key={`${watch.id}-${index}`} watch={watch} nav={nav} />
-      ))}
-      {more === 'failed' && (
-        <Failed>Não foi possível ler mais. Tente de novo.</Failed>
-      )}
-      {history.next && more !== 'busy' && (
-        <Choice onPress={nextPage}>
-          <Text className={label}>Mais do Histórico</Text>
-        </Choice>
-      )}
-    </>
-  )
-}
-
 /** The screen a route opens over the tabs. */
 function RouteScreen({
   importedHistory,
-  remove,
   state,
-  more,
-  nextPage,
+  change,
   route,
   nav,
   back,
   from,
 }: {
-  remove: (episode: string) => Promise<void>
   state: Extract<State, { kind: 'in' }>
-  more: 'idle' | 'busy' | 'failed'
-  nextPage: () => void
+  change: (history: HistoryView) => void
   route: SocialRoute
   nav: SocialNav
   back: () => void
@@ -142,6 +92,19 @@ function RouteScreen({
           from={from}
         />
       )
+    case 'diary':
+      return (
+        <ProfileDiaryScreen
+          nav={nav}
+          handle={route.handle}
+          name={route.name}
+          asFollower={route.asFollower}
+          from={from}
+          back={back}
+        />
+      )
+    case 'block':
+      return <BlockScreen route={route} nav={nav} from={from} back={back} />
     case 'reactions':
       return (
         <ReactionsScreen
@@ -181,13 +144,10 @@ function RouteScreen({
       return (
         <>
           <BackLink label={from} onPress={back} />
-          <PageTitle>Listas</PageTitle>
-          <NewList nav={nav} actor={state.profile.profile.name} />
-          <ListRows
-            open={(list) =>
-              nav.go({ kind: 'list', id: list.id, owner: list.owner })
-            }
+          <MyLists
+            nav={nav}
             lists={state.profile.lists}
+            covers={state.profile.listCovers}
           />
         </>
       )
@@ -195,12 +155,17 @@ function RouteScreen({
       return (
         <>
           <BackLink label={from} onPress={back} />
-          <HistorySection
+          <DiaryPage
             history={state.history}
-            remove={remove}
-            more={more}
-            nextPage={nextPage}
+            change={change}
+            read={nav.account.history}
+            removeEpisode={(episode) =>
+              nav.account.removeEpisode(nav.me, episode)
+            }
+            edit={(post) => nav.account.act('diario', post)}
             nav={nav}
+            openTitle={nav.openTitle}
+            television={false}
           />
         </>
       )
@@ -239,10 +204,25 @@ function YouTab({
         />
       ))}
       <SiteLinks open={nav.account.openSite} />
-      <ProfileHeader view={profile} nav={nav} />
+      <ProfileTop
+        view={profile}
+        origin={nav.account.origin}
+        opens={{
+          title: nav.openTitle,
+          diary: () => nav.go({ kind: 'history' }),
+          lists: () => nav.go({ kind: 'lists' }),
+          follows: (side) =>
+            nav.go({
+              kind: 'follows',
+              handle: nav.me,
+              name: profile.profile.name,
+              side,
+            }),
+        }}
+      />
       {profile.profile.public ? (
         <ListRow
-          title="Como os outros me veem"
+          title={PROFILE_WORDS.asFollower.label}
           preferred={focus === 'profile'}
           onPress={() =>
             nav.go({ kind: 'profile', handle: nav.me, asFollower: true })
@@ -410,9 +390,9 @@ export function PersonalArea({
             </Text>
           )}
           <Text className={body}>
-            Entre com a sua Conta do Google para ver o seu Perfil, o seu
-            Histórico, as suas Listas, as suas Estatísticas e os seus Amigos
-            neste celular, como no site. O acesso da Casa continua como está.
+            Entre com a sua Conta do Google para ver o seu Perfil, o seu Diário,
+            as suas Listas, as suas Estatísticas e os seus Amigos neste celular,
+            como no site. O acesso da Casa continua como está.
           </Text>
           <Choice primary onPress={() => void signIn()}>
             <Text className={primaryLabel}>Entrar com Google</Text>
@@ -508,7 +488,6 @@ function SignedIn({
   )
   const [focus, setFocus] = useState<SocialRoute['kind']>()
   const [tab, setTab] = useState<'you' | 'friends'>('you')
-  const [more, setMore] = useState<'idle' | 'busy' | 'failed'>('idle')
   const nav: SocialNav = {
     account,
     me: state.profile.profile.handle,
@@ -532,22 +511,6 @@ function SignedIn({
     })
     return () => listener.remove()
   })
-  async function nextPage() {
-    setMore('busy')
-    try {
-      const page = await account.history(state.history.next)
-      change({
-        ...state,
-        history: {
-          ...appendPage(state.history, page),
-          series: state.history.series,
-        },
-      })
-      setMore('idle')
-    } catch {
-      setMore('failed')
-    }
-  }
   if (top)
     return (
       <RouteScreen
@@ -555,13 +518,8 @@ function SignedIn({
           setStack([{ kind: 'history' }])
           void signedInState(account, nav.me).then(change)
         }}
-        remove={async (episode) => {
-          await account.removeEpisode(nav.me, episode)
-          change({ ...state, history: await account.history() })
-        }}
         state={state}
-        more={more}
-        nextPage={() => void nextPage()}
+        change={(history) => change({ ...state, history })}
         key={stack.length}
         route={top}
         nav={nav}
@@ -573,12 +531,8 @@ function SignedIn({
       />
     )
   if (friendsOnly)
-    return (
-      <>
-        {backButton}
-        <FriendsSection nav={nav} />
-      </>
-    )
+    // A tab of its own: nothing is above it.
+    return <FriendsSection nav={nav} />
   return (
     <>
       {backButton}

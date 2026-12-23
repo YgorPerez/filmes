@@ -120,6 +120,9 @@ export type TvReply =
   /** The whole list again, when a phone came, left, was renamed or removed. */
   | { type: 'remotes'; remotes: RememberedRemote[] }
   | { type: 'invite'; code: string; url: string; expiresIn: number }
+  /** Someone spent the code: the TV shows another. A phone that comes back
+   * is only in `remotes`. */
+  | { type: 'claimed'; code: string; name: string }
   | SentTitle
   | RemoteInput
 

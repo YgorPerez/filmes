@@ -7,6 +7,7 @@ import {
   personStats,
   listCreate,
   personSeen,
+  avatarSet,
 } from '@filmes/engine'
 import {
   useFixture,
@@ -116,6 +117,42 @@ test('TV: her Perfil and Listas as her followers see them, never what only she s
   expect((await api('lista', deviceToken, { person: 'bruno' })).status).toBe(
     400,
   )
+})
+
+test('TV: the profile reads her Diário a page at a time, edits an entry and removes it (#2983)', async () => {
+  const { api, deviceToken, engine } = await pairedWithLists(useFixture())
+  const seen = await engine.run(
+    personSeen({ person: 'bruno', film: 'tt9000401', watched: '2026-11-10' }),
+    { owner: 'bruno' },
+  )
+  expect(seen.exitCode).toBe(0)
+  const post = (data: Record<string, unknown>) =>
+    api('diario', deviceToken, { person: 'bruno', ...data })
+  const read = async (data: Record<string, unknown> = {}) =>
+    (await (await post({ personal: true, ...data })).json()) as HistoryView
+  const entry = async () =>
+    (await read()).items.find((item) => item.film === 'tt9000401')
+  const found = (await entry())!
+  expect(found).toMatchObject({ day: '2026-11-10', editable: true })
+  const post1 = { action: 'editar', origin: 'app', id: found.id }
+  expect(
+    (await post({ entry: { ...post1, rating: '7', onlyMe: 'sim' } })).status,
+  ).toBe(200)
+  expect(await entry()).toMatchObject({ rating: 7, visibility: 'private' })
+  // Without `personal` it is the public preview: what is "só eu" stays out.
+  expect(
+    (await read({ personal: false })).items.map((item) => item.id),
+  ).not.toContain((await entry())!.id)
+  expect((await post({ before: '' })).status).toBe(400)
+  expect((await post({ entry: { ...post1, day: 'ontem' } })).status).toBe(400)
+  expect(
+    (await post({ person: 'ninguem', entry: post1 })).status,
+  ).toBeGreaterThanOrEqual(400)
+  // An edit gives the entry a new id.
+  const { id } = (await entry())!
+  const removal = { ...post1, action: 'apagar', id }
+  expect((await post({ entry: removal })).status).toBe(200)
+  expect((await entry())?.id).not.toBe(id)
 })
 
 async function watchEpisode(engine: Engine) {
@@ -302,6 +339,31 @@ test('only personal history groups episodes and accepts corrections from local s
   })
 })
 
+test('TV: a Lista made from a card holds its title, and Listas gives the first posters of each (#2986)', async () => {
+  const { api, deviceToken } = await pairedWithLists(useFixture())
+  const post = (action: string, data: Record<string, unknown>) =>
+    api(action, deviceToken, { person: 'bruno', ...data })
+  const made = await post('lista-criar', {
+    title: 'Para o domingo',
+    film: 'tt9000102',
+  })
+  expect(made.status).toBe(200)
+  const { id } = (await made.json()) as { id: string }
+  const { profile } = (await (
+    await post('perfil', { personal: true })
+  ).json()) as { profile: ProfileView }
+  expect(profile.lists.find((list) => list.id === id)).toMatchObject({
+    title: 'Para o domingo',
+    visibility: 'private',
+    items: [{ film: 'tt9000102' }],
+  })
+  expect(profile.listCovers).toHaveProperty('tt9000102')
+  for (const film of [7, 'x'.repeat(40)])
+    expect((await post('lista-criar', { title: 'Outra', film })).status).toBe(
+      400,
+    )
+})
+
 test('TV: a locked profile opens neither its Perfil nor its Listas without the PIN (#2155)', async () => {
   const { api, partial } = await protectedPair(useFixture())
   for (const action of ['lista-criar', 'lista-salvar']) {
@@ -389,8 +451,28 @@ async function pairedFriends(fixture: Fixture) {
     kind: 'account',
     login: { person: 'iara' },
   })
-  return { api, deviceToken, hidden, friends }
+  return { api, deviceToken, engine, hidden, friends }
 }
+
+test('her chosen Avatar comes with her own view of her Perfil, and with no one else’s (#2984)', async () => {
+  const { api, deviceToken, engine, friends } =
+    await pairedFriends(useFixture())
+  await engine.run(
+    avatarSet({
+      author: { name: 'Bruno', email: 'bruno@example.org' },
+      person: 'bruno',
+      avatar: 'fox',
+    }),
+  )
+  const mine = async (personal: boolean) => {
+    const page = await api('perfil', deviceToken, { person: 'bruno', personal })
+    return ((await page.json()) as { profile: ProfileView }).profile
+  }
+  expect(await mine(true)).toMatchObject({ avatar: 'fox' })
+  expect(await mine(false)).not.toHaveProperty('avatar')
+  const another = await friends('iara', 'perfil', { de: 'bruno' })
+  expect(await another.json()).not.toHaveProperty('avatar')
+})
 
 test('Amigos follows the unlocked Pessoa, including after switching profiles', async () => {
   const { api, deviceToken, hidden, friends } =

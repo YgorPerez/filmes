@@ -1,6 +1,7 @@
 // The addresses of Finder's QRs (#3034), made and read in one place, so the
 // TV, the site and the phone's scanner agree. Pure: the caller gives the
 // site's origin, which a fixture build changes.
+import { TV_CODE } from './tv-code.ts'
 
 /** What a Finder QR says. */
 export type FinderQr =
@@ -23,8 +24,8 @@ export type FinderQr =
 // Every address is matched whole, as Finder writes it: a parameter more, in
 // another order or percent-encoded is not one of ours.
 const addresses: [FinderQr['kind'], RegExp][] = [
-  ['tv', /^\/tv\?codigo=(?<code>[A-HJ-NP-Z]{8})$/u],
-  ['control', /^\/controle\?codigo=(?<code>[A-HJ-NP-Z]{8})$/u],
+  ['tv', new RegExp(`^/tv\\?codigo=(?<code>${TV_CODE})$`, 'u')],
+  ['control', new RegExp(`^/controle\\?codigo=(?<code>${TV_CODE})$`, 'u')],
   [
     'admin',
     /^\/casas\/(?<household>[a-z0-9-]+)\?aparelho=(?<device>[0-9a-f]{16})&aprovar=(?<code>ADM-[0-9A-F]{10})#tvs$/u,
