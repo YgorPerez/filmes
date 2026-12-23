@@ -554,6 +554,50 @@ it('the last steps tell the source, the link, the tracks, the seeks and each rec
   ])
 })
 
+it('the last steps tell what the converter answered', async () => {
+  using _ = reporting()
+  const usual = fetch
+  let up = false
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.endsWith('conversao'))
+      return up
+        ? Response.json({ url: LINK, duration: 40, audio: [] })
+        : Response.json({}, { status: 503 })
+    return usual(url, init)
+  })
+  resolver = () =>
+    Response.json({
+      ...FILES[0],
+      url: LINK,
+      download: 'D0WNL0AD',
+      sources: [1],
+      sourceDetails: FILES,
+      remaining: 0,
+    })
+  const { player, breaks } = open()
+  await act(() => player().play(0))
+  await act(async () => void (await player().source!.converted!.ask()))
+  up = true
+  await act(async () => void (await player().source!.converted!.ask()))
+  await act(async () =>
+    player().fileStart().note({
+      step: 'conversion',
+      reason: 'failed',
+      format: 'server',
+      origin: 'connection',
+    }),
+  )
+  await breaks()
+  await settled()
+  const { steps } = (posted[0] as Sent).report
+  expect(steps.filter((s) => s.step === 'conversion')).toMatchObject([
+    { reason: 'unavailable' },
+    { reason: 'available' },
+    { reason: 'failed', format: 'server', origin: 'connection' },
+  ])
+  expect(JSON.stringify(posted)).not.toContain('D0WNL0AD')
+})
+
 it('nothing her own file does becomes a step or a report', async () => {
   using _ = reporting()
   const { player, breaks } = open()
