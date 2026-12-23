@@ -69,7 +69,7 @@ export function historyPreview({
   const film =
     watch.year === null ? watch.title : `${watch.title} (${watch.year})`
   const { rating } = watch
-  const description = `${rating === null ? '' : `${starsLabel(rating)} · `}${film} no Histórico de ${author.name}`
+  const description = `${rating === null ? '' : `${starsLabel(rating)} · `}${film} no Diário de ${author.name}`
   const id = new URLSearchParams({ pessoa: author.handle, id: watch.id })
   return {
     path: pagePath(author.handle, watch),

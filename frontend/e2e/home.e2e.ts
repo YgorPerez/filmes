@@ -212,8 +212,8 @@ test('with reduced motion the still stays until she asks for the trailer', async
   await expect(page.getByTitle(/^Trailer de /)).toHaveCount(0)
 })
 
-// Hoje open to a visitor (#2063, map #2059): no taste, but the invitation
-// to Entrar, Nos cinemas and the Catálogo's most voted films by genre, each
+// Hoje open to a visitor (#2063, #2989): no taste, but a title's art with the
+// invitation to Entrar, an example of the Cartaz, Nos cinemas and the Catálogo's most voted films by genre, each
 // poster on the film's page. Her page may be kept 10 minutes, is indexable
 // and has the site's preview; Entrar brings her back, to Bruno's Hoje,
 // which stays private.
@@ -242,6 +242,17 @@ test('a visitor opens Hoje without taste, and Entrar brings her back', async ({
   await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(
     0,
   )
+  // The film whose art it is, asked for at the top of the page.
+  const invitation = main.getByRole('region', { name: /^Entre e o Finder/ })
+  await expect(invitation.locator('a[href^="/filme/"]')).toBeVisible()
+  expect(html).toMatch(
+    /<link rel="preload" as="image"[^>]*image\.tmdb\.org[^>]*fetchPriority="high"/i,
+  )
+  await expect(
+    main
+      .getByRole('region', { name: 'O Cartaz de uma noite' })
+      .getByRole('link', { name: 'Ver o exemplo inteiro' }),
+  ).toHaveAttribute('href', '/exemplo')
   const cinema = page.getByRole('region', { name: 'Nos cinemas' })
   await expect(cinema).toBeVisible()
   await expect(page.getByRole('region', { name: 'Drama' })).toBeVisible()
@@ -445,7 +456,7 @@ test("every tab's page starts on the bar's edge, wide page or narrow", async ({
     '/amigos',
     '/voce',
     '/lancamentos',
-    '/historico',
+    '/diario',
     '/listas',
     '/sessoes/nova',
   ]) {

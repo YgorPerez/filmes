@@ -56,9 +56,11 @@ import {
   syncSession,
   billboardSource,
 } from './facts.ts'
+import type { StoredConstraint } from '../recommendation/constraints.ts'
 import {
   DEFAULT_SERIES_ORDER,
   SERIES_ORDER_MODES,
+  storedFilters,
 } from '../recommendation/constraints/index.ts'
 import {
   editSession,
@@ -1088,7 +1090,7 @@ function draftConstraints(front: YamlMapping) {
   const list = isMapping(context) ? context.get('constraints') : undefined
   const stored = (isSequence(list) ? list : [])
     .filter(isMapping)
-    .map((item) => yamlToJson(item) as Record<string, unknown>)
+    .map((item) => yamlToJson(item) as StoredConstraint)
   const films = stored.find((c) => c['name'] === 'similar')?.['films']
   const people = stored.find((c) => c['name'] === 'with_person')?.['people']
   const exceptions = stored.find((c) => c['name'] === 'exceptions')?.['films']
@@ -1116,17 +1118,9 @@ function draftConstraints(front: YamlMapping) {
       },
     }),
     // The list filters (#988), without the labels the version kept.
-    ...(lists !== undefined && {
-      filters: {
-        ...(isRecord(lists['include']) && { include: lists['include'] }),
-        ...(isRecord(lists['exclude']) && { exclude: lists['exclude'] }),
-      },
-    }),
+    ...(lists !== undefined && { filters: storedFilters(lists) }),
   }
 }
-
-const isRecord = (value: unknown): value is Record<string, never> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** The redo's warning about a keep it ignored speaks of `--manter`, which
  * the edit never asked. */

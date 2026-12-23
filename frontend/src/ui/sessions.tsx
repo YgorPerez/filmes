@@ -5,6 +5,7 @@ import {
   missingOf,
   type SessionView as SessionViewModel,
 } from '@filmes/finder/session-view'
+import { TELL } from '@filmes/finder/tell'
 import { AppLink } from './ds/button'
 import {
   lazy,
@@ -13,7 +14,6 @@ import {
   useRef,
   type MouseEvent,
   type ReactNode,
-  Fragment,
   useEffect,
   useState,
 } from 'react'
@@ -53,7 +53,6 @@ import {
   feedbackPath,
   sessionPath,
   SESSIONS_PATH,
-  PENDING_FEEDBACK_PATH,
   sessionDeletePath,
   groupStatsPath,
   titlePath,
@@ -61,7 +60,7 @@ import {
 import { sessionEditPath } from '#/content/session-request'
 import { ownerPredictionBreakdown } from '#/content/film-page'
 import type { CartazPage } from '#/platform/film-page'
-import type { PageReading, SessionItem } from '#/platform/sessions'
+import type { PageReading } from '#/platform/sessions'
 import {
   Billboard,
   BillboardRequest,
@@ -72,18 +71,10 @@ import {
 import { BILLBOARD, titleKind, type TitleKind } from './billboard-lines'
 import { forgetMarks, openStorage, panelWords } from './billboard-marks'
 import { usePageBody } from './page-pending'
-import { RowArrow } from './ds/avatar'
-import { Slip } from './ds/page-head'
 import { PAGE_TITLE } from './ds/page-title'
 import { Notice } from './ds/notice'
-import {
-  Avatars,
-  SessionDate,
-  NewSessionLink,
-  SessionFrame,
-} from './session-frame'
+import { SessionDate, NewSessionLink, SessionFrame } from './session-frame'
 import { DJ_PANEL } from './household-settings'
-import { CHOSEN_CURRENT } from './ds/button-class'
 import {
   childLimitOf,
   isKeptLeft,
@@ -93,10 +84,8 @@ import {
 import { PairwiseAnswers } from './session-frame'
 import { PredictionBreakdownLoader } from './film-loaders'
 import { NOMINATE } from './gallery-query'
-import { HOUSEHOLD_DEFAULTS } from './household-settings'
 import { openVoting, useVotingKept } from './vote-sides'
 import { FilmTitle } from './ds/film-cover'
-import { Poster } from './ds/poster'
 import { sessionNoteQuery } from './my-taste-queries'
 
 // The way in to an open Session from the Cartaz's head (#396, #1037): one "Chamar" (#1509), in the Session's ⋯ since #1533,
@@ -441,252 +430,6 @@ function SessionSurprise({
     <SurpriseSheet page={page}>
       <Drawn page={page} surprise={surprise} look={look} confirm={confirm} />
     </SurpriseSheet>
-  )
-}
-
-/** "Contar como foi": the Session's Feedback form. */
-function FeedbackLink({ session }: { session: string }) {
-  return (
-    <AppLink
-      href={feedbackPath(session)}
-      className={buttonVariants({ variant: 'option', className: 'self-start' })}
-    >
-      {SESSIONS.list.feedback}
-    </AppLink>
-  )
-}
-
-/** What a closed Session ended with. */
-function outcome(s: SessionItem): ReactNode {
-  const { list } = SESSIONS
-  if (!s.chosen) return list.nothing
-  if (s.chosen.title === null) return list.outside
-  return (
-    <>
-      {list.saw} {s.chosen.title}
-    </>
-  )
-}
-
-/** An open Session's shelf by title (#272): what the night was, at a glance; the first three, and how many more. */
-function shelfOf(s: SessionItem): ReactNode {
-  const titles = s.recommendation.map((film) => film.title)
-  if (titles.length === 0) return SESSIONS.films(0)
-  return (
-    <>
-      {titles.slice(0, 3).map((title, index) => (
-        <Fragment key={title}>
-          {index > 0 && ' · '}
-          {title}
-        </Fragment>
-      ))}
-      {titles.length > 3 && SESSIONS.list.more(titles.length - 3)}
-    </>
-  )
-}
-
-/** Who watched, as the row's caption: "Você" for the Dono looking, first (#1427). */
-const whoOf = (s: SessionItem, viewer: string | undefined) =>
-  SESSIONS.list.who(
-    s.attendees.some((a) => a.person === viewer),
-    s.attendees.filter((a) => a.person !== viewer).map((a) => a.name),
-  )
-
-/** What was asked, in one quiet line (#272): the Dono's words and what she added later; the Climas and Restrições only when
- * she typed no words, as they say the same thing. */
-const askedOf = (s: SessionItem) => {
-  const said = [s.request, ...s.additions.map((a) => `+ ${a}`)].filter(
-    (text): text is string => Boolean(text),
-  )
-  if (said.length > 0) return said.join(' ')
-  return [...s.moods, ...s.constraints].join(', ')
-}
-
-/** Who watched, then "aberta", "para contar" from the day after its current version, or "contada" (#272, #936); no version
- * number, which is the engine's. */
-function RowState({
-  session: s,
-  viewer,
-}: {
-  session: SessionItem
-  viewer: string | undefined
-}) {
-  const { list } = SESSIONS
-  return (
-    <span className="text-caption text-fg-2">
-      {whoOf(s, viewer)}
-      {s.household &&
-        ` · ${s.household.name ?? HOUSEHOLD_DEFAULTS.sessionHouseholdDeleted}`}
-      {' · '}
-      <span className={s.open ? 'text-fg' : undefined}>
-        {s.toTell ? list.toTell : s.open ? list.open : list.told}
-      </span>
-    </span>
-  )
-}
-
-function SessionRow({
-  session: s,
-  viewer,
-}: {
-  session: SessionItem
-  viewer: string | undefined
-}) {
-  const asked = askedOf(s)
-  return (
-    <li>
-      <Slip
-        as="article"
-        head={
-          <AppLink
-            href={sessionPath(s.id)}
-            className="flex min-h-touch items-center gap-lg text-fg no-underline hover:underline"
-          >
-            <Avatars
-              people={s.attendees.map((a) => ({
-                slug: a.person,
-                name: a.name,
-              }))}
-            />
-            <span className="flex min-w-0 flex-1 flex-col gap-2xs">
-              <span className="text-title-m">
-                <SessionDate date={s.date} />
-              </span>
-              <RowState session={s} viewer={viewer} />
-            </span>
-            <RowArrow />
-          </AppLink>
-        }
-      >
-        <div className="flex flex-col gap-sm">
-          <div className="min-w-0">
-            <p className="font-medium text-pretty">
-              {s.open ? shelfOf(s) : outcome(s)}
-            </p>
-            <SessionPosters posters={s.posters} />
-            {asked && (
-              <p className="mt-2xs text-caption text-fg-2 wrap-anywhere">
-                {asked}
-              </p>
-            )}
-          </div>
-          {s.open && (
-            <div className="flex justify-end">
-              <FeedbackLink session={s.id} />
-            </div>
-          )}
-        </div>
-      </Slip>
-    </li>
-  )
-}
-
-function SessionPosters({ posters }: { posters: SessionItem['posters'] }) {
-  if (!posters?.length) return null
-  return (
-    <div className="mt-sm flex gap-sm">
-      {posters.map(({ id, ...poster }) => (
-        <Poster key={id} {...poster} sizes="64px" className="w-16" />
-      ))}
-    </div>
-  )
-}
-
-/** No Session, or none to tell (#272): what a Session is and the way to one, or what goes here once a film was seen. */
-function EmptyList({ pendingOnly }: { pendingOnly: boolean }) {
-  const { list } = SESSIONS
-  return (
-    <section className="flex flex-col items-start gap-md">
-      <h2 className="text-title-m">
-        {pendingOnly ? list.pendingEmpty : list.empty}
-      </h2>
-      <p className="max-w-[60ch] text-fg-2">
-        {pendingOnly ? list.pendingEmptyLead : list.emptyLead}
-      </p>
-      {!pendingOnly && <NewSessionLink>{list.emptyAction}</NewSessionLink>}
-    </section>
-  )
-}
-
-/** The open Sessions first, then the told ones, each the latest first (#272). */
-const openFirst = (sessions: readonly SessionItem[]) => [
-  ...sessions.filter((s) => s.open),
-  ...sessions.filter((s) => !s.open),
-]
-
-/** The history or the Sessions still waiting for Feedback. */
-export function SessionList({
-  sessions,
-  pendingOnly = false,
-  viewer,
-  deleted = false,
-}: {
-  sessions: SessionItem[] | null
-  pendingOnly?: boolean
-  /** A Session was just deleted (#936). */
-  deleted?: boolean
-  /** The Dono looking: the list links to the Estatísticas of her Sessions (#623). */
-  viewer?: string
-}) {
-  const { list } = SESSIONS
-  const filters = [
-    { href: SESSIONS_PATH, label: list.all, current: !pendingOnly },
-    { href: PENDING_FEEDBACK_PATH, label: list.pending, current: pendingOnly },
-  ]
-  return (
-    // A tab's own page: no way back, as in the other tabs (#2832).
-    <SessionFrame wide>
-      <header className="flex flex-wrap items-center justify-between gap-lg">
-        <h1 className={PAGE_TITLE}>{list.title}</h1>
-        <div className="flex flex-wrap items-center gap-sm">
-          {/* One velvet button (#272): the empty list has its own. */}
-          {(pendingOnly || (sessions?.length ?? 0) > 0) && (
-            <NewSessionLink>{list.create}</NewSessionLink>
-          )}
-          {viewer !== undefined && (sessions?.length ?? 0) > 0 && (
-            <AppLink
-              href={groupStatsPath([viewer])}
-              className={buttonVariants({ variant: 'option' })}
-            >
-              {list.stats}
-            </AppLink>
-          )}
-        </div>
-      </header>
-      <nav
-        aria-label={list.filters}
-        className="flex flex-wrap gap-sm border-b border-line pb-xl"
-      >
-        {filters.map(({ href, label, current }) => (
-          <AppLink
-            key={href}
-            href={href}
-            aria-current={current ? 'page' : undefined}
-            className={buttonVariants({
-              variant: 'option',
-              className: CHOSEN_CURRENT,
-            })}
-          >
-            {label}
-          </AppLink>
-        ))}
-      </nav>
-      {deleted && <Notice tone="ok">{list.deleted}</Notice>}
-      {sessions === null ? (
-        <Alert>{SESSIONS.unavailable}</Alert>
-      ) : sessions.length === 0 ? (
-        <EmptyList pendingOnly={pendingOnly} />
-      ) : (
-        <ul
-          aria-label={pendingOnly ? list.pending : list.title}
-          className="flex flex-col gap-md min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start"
-        >
-          {openFirst(sessions).map((session) => (
-            <SessionRow key={session.id} session={session} viewer={viewer} />
-          ))}
-        </ul>
-      )}
-    </SessionFrame>
   )
 }
 
@@ -1060,7 +803,7 @@ function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
         <li>
           <AppLink href={feedbackPath(s.id)} className={MENU_ROW}>
             <InlineIcon name="film" />
-            {SESSIONS.list.feedback}
+            {TELL.title}
           </AppLink>
         </li>
       )}
@@ -1484,7 +1227,7 @@ function Tape({ page }: TapeProps) {
             href={`${feedbackPath(s.id)}?corrigir=sim`}
             className={buttonVariants({ variant: 'link' })}
           >
-            {s.partial ? SESSIONS.list.feedback : session.correct}
+            {s.partial ? TELL.title : session.correct}
           </AppLink>
         )}
       </div>

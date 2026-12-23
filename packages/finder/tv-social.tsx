@@ -8,7 +8,8 @@ import {
 import { BackHandler, Text } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
-import { EpisodeHistory } from './episode-history'
+import { DIARY } from './diary'
+import { DiaryPage, DiaryPosters } from './diary-screen'
 import type { TvProfile } from './client'
 import { ListEditor } from './list-editor'
 import { NewListHead } from './new-list'
@@ -30,21 +31,21 @@ import { FriendsSection } from './friends-screens'
 import { ListCards, ListPage, ListRows } from './personal-lists'
 import { backName } from './page-names'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
-import {
-  Favorites,
-  SeenLine,
-  WatchCard,
-  ProfileScreen,
-  FollowsScreen,
-} from './social-screens'
-import type { ListView } from './social-views'
+import { Favorites, ProfileScreen, FollowsScreen } from './social-screens'
+import type { HistoryView, ListView } from './social-views'
 
 export type SocialSection = 'history' | 'lists' | 'preview'
 
 /** The TV client's reads of a Perfil and a Lista. */
 type Reads = Pick<
   ReturnType<typeof finderClient>,
-  'removeEpisode' | 'createList' | 'saveList' | 'search' | 'sharedList'
+  | 'removeEpisode'
+  | 'diary'
+  | 'editDiary'
+  | 'createList'
+  | 'saveList'
+  | 'search'
+  | 'sharedList'
 > & {
   socialProfile: (person: string, personal: boolean) => Promise<TvProfile>
   socialList: (
@@ -54,25 +55,24 @@ type Reads = Pick<
   ) => Promise<ListView>
 }
 
-/** Histórico or Listas, the section as the title and the Pessoa under it; or her whole Perfil, as others see it.
+/** Diário or Listas, the section as the title and the Pessoa under it; or her whole Perfil, as others see it.
  * `newList` is the head of Listas. */
 function ProfilePage({
   newList,
-  remove,
+  diary,
   section,
   page,
   open,
-  openTitle,
   friends,
   back,
 }: {
   /** The head of Listas, with its +. */
   newList: ReactNode
   section: SocialSection
-  remove: (episode: string) => Promise<void>
+  /** The months of posters, read-only in the preview. */
+  diary: ReactNode
   page: TvProfile
   open: (id: string) => void
-  openTitle?: OpenTitle
   friends?: () => void
   back: () => void
 }) {
@@ -86,15 +86,16 @@ function ProfilePage({
         {friends && <ListRow title="Amigos" onPress={friends} />}
       </>
     )
+  if (section === 'history')
+    return (
+      <>
+        <BackLink label="Você" onPress={back} />
+        {diary}
+      </>
+    )
   return (
     <>
       <BackLink label="Você" onPress={back} />
-      {section === 'history' && (
-        <>
-          <PageTitle>Histórico</PageTitle>
-          <Text className={body}>{profile.name}</Text>
-        </>
-      )}
       {section === 'lists' && (
         <>
           {newList}
@@ -125,23 +126,10 @@ function ProfilePage({
           />
         </>
       )}
-      {section !== 'lists' && (
+      {section === 'preview' && page.history.items.length > 0 && (
         <>
-          {section === 'preview' && <SectionTitle>Histórico</SectionTitle>}
-          {section === 'history' && <SeenLine history={page.history} />}
-          {section === 'history' && (
-            <EpisodeHistory
-              series={page.history.series ?? []}
-              remove={remove}
-              openTitle={openTitle}
-            />
-          )}
-          {!page.history.series?.length && page.history.items.length === 0 && (
-            <Text className={body}>Nenhum registro no Histórico.</Text>
-          )}
-          {page.history.items.map((watch) => (
-            <WatchCard key={watch.id} watch={watch} openTitle={openTitle} />
-          ))}
+          <SectionTitle>{DIARY.title}</SectionTitle>
+          {diary}
         </>
       )}
     </>
@@ -171,8 +159,7 @@ export function TvSocial({
     () => client.socialProfile(person, section !== 'preview'),
     [client, person, section],
   )
-  const { value, reload } = useRead(readProfile)
-  const [updated, setUpdated] = useState<{ person: string; page: TvProfile }>()
+  const { value, reload, set } = useRead(readProfile)
   const [opened, setOpened] = useState<string | null>(null)
   const [shared, setShared] = useState<string | null>(null)
   const readList = useCallback(
@@ -229,6 +216,12 @@ export function TvSocial({
         )}
       </>
     )
+  const posters = {
+    history: value.history,
+    change: (history: HistoryView) => set({ ...value, history }),
+    openTitle,
+    television: true,
+  }
   return (
     <>
       <ProfilePage
@@ -251,18 +244,25 @@ export function TvSocial({
             )}
           />
         }
-        section={section}
-        page={
-          section === 'history' && updated?.person === person
-            ? updated.page
-            : value
+        diary={
+          section === 'history' ? (
+            <DiaryPage
+              {...posters}
+              person={value.profile.profile.name}
+              read={(before) => client.diary(person, before)}
+              edit={(post) => client.editDiary(person, post)}
+              removeEpisode={(episode) => client.removeEpisode(person, episode)}
+            />
+          ) : (
+            <DiaryPosters
+              {...posters}
+              read={(before) => client.diary(person, before, false)}
+            />
+          )
         }
-        remove={async (episode) => {
-          await client.removeEpisode(person, episode)
-          setUpdated({ person, page: await readProfile() })
-        }}
+        section={section}
+        page={value}
         open={setOpened}
-        openTitle={openTitle}
         friends={friends}
         back={back}
       />

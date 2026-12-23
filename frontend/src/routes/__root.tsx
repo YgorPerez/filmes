@@ -120,7 +120,7 @@ function RootNotFound() {
 
 // A direct visit to Entrar only needs ordinary links. Keep the head (including
 // the manifest and CSS) and register the worker without booting the SPA.
-// On Explore and title pages, start scripts from the end of the document.
+// On Explore, title pages and a visitor's Início, start scripts from the end of the document.
 // Module preloads compete with the stylesheet and the first usable links.
 function ContentFirstHead() {
   return useTags().map((tag) =>
@@ -136,9 +136,8 @@ function Root() {
   const staticLogin = import.meta.env.SSR && pathname === '/entrar'
   const contentFirst =
     staticLogin ||
-    pathname === '/explorar' ||
-    pathname.startsWith('/filme/') ||
-    pathname.startsWith('/serie/')
+    (!owner && pathname === '/') ||
+    /^\/(explorar$|filme\/|serie\/)/.test(pathname)
   useServiceWorker()
   useTrackCameFrom()
   return (

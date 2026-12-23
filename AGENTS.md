@@ -185,7 +185,7 @@ As decisões do Dono (e as do agente que ele aceitou) sobre o comportamento do m
 - `docs/decisions/recommendation.md`: Recomendação, Candidato, nota mínima, Evidência, Força, Elo, Clima, tag, Parecido, Painel, Restrição, Veto, Já visto, Nota prevista, Confiança, Aposta, Satisfação, Época, Leitura do pedido, Como o app escolhe.
 - `docs/decisions/sessions.md`: Sessão, Pedir filme, Editar o pedido, Presentes, refazer, Mantidos, Cartaz, Votos, swipe, match, Hoje é este, Indicação, Link da Sessão, convidado, Quem já viu?, Falta, Contar como foi, Programas.
 - `docs/decisions/catalog.md`: Catálogo, Explorar, Galeria, Filtros de lista, busca, página do filme e do nome, Ficha técnica, títulos, rótulos das tags, Onde assistir, Lançamentos, Prateleiras, Dica.
-- `docs/decisions/social.md`: Perfil, Visibilidade (`canSee`), Histórico, Diário, Já viu, Listas, Favoritos, Seguir, Feed, Resenhas, Curtidas, comentários, Bloqueio, Denúncia, Oculto.
+- `docs/decisions/social.md`: Perfil, Visibilidade (`canSee`), Diário, Já viu, Listas, Favoritos, Seguir, Feed, Resenhas, Curtidas, comentários, Bloqueio, Denúncia, Oculto.
 - `docs/decisions/stats.md`: Estatísticas, Retrospectiva, Assistida, Reprise, Progresso, Comparar o gosto.
 - `docs/decisions/ratings-and-imports.md`: Notas, Letterboxd, Trakt, IMDb, Netflix, CSV, Watchlist, Lista do Finder, Sagas, Dar notas, Avaliar, Escala de nota.
 - `docs/decisions/accounts.md`: Conta, Dono, Acesso, cadastro, reivindicar, limites, MCP nas Contas, Baixar meus dados, Restaurar, Excluir minha conta.

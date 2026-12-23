@@ -7,7 +7,6 @@ import {
   strongestLine,
   cardNotes,
   inviteWords,
-  sessionLine,
   tellFirst,
   sharedAnswer,
   currentReaction,
@@ -76,15 +75,6 @@ void test('the invite says where to type the code', () => {
   assert.equal(
     inviteWords(invite, false),
     'Digite o código em cinema.temestudo.cloud/participar.',
-  )
-})
-
-void test('an open Sessão reads by who is in it, and by its film once confirmed', () => {
-  const people = members.map((m) => m.name)
-  assert.equal(sessionLine({ people }), 'Bruno, Iara e Teo')
-  assert.equal(
-    sessionLine({ people, filmTitle: 'Cais' }),
-    'Bruno, Iara e Teo · Cais',
   )
 })
 

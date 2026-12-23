@@ -302,15 +302,6 @@ export const SlipWithTitle: SlipStory = {
   },
 }
 
-export const SlipWithHead: SlipStory = {
-  args: slipMeta.args,
-  render: () => (
-    <Slip as="article" head={<strong>Sessão de 21/11</strong>}>
-      <p>Bruno e Vera, algo leve.</p>
-    </Slip>
-  ),
-}
-
 const HREFS = {
   today: '#hoje',
   explore: '#explorar',

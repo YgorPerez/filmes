@@ -1,10 +1,7 @@
 import { Toggle } from './ui/toggle'
 import { useState, type ReactNode } from 'react'
 import { Modal, ScrollView, Text, View } from 'react-native'
-import { Field } from './social-parts'
-import { ASK_FILM } from './ask-words'
-import { Guide } from './request-sheet'
-import { guideFields, type Picks } from './request-guide'
+import { RequestEditor } from './edit-request'
 import { Choice, label, primaryLabel } from './access'
 import { alert, body, heading } from './cinema'
 import { BackLink } from './page-parts'
@@ -20,6 +17,7 @@ type Props = {
   editor: Editor
   access: SessionAccess
   draft: BillboardDraft
+  tv: boolean
 }
 
 /** Trocar and Já vi of one film, on what its row opens. */
@@ -115,30 +113,6 @@ function MoodChoices({
   )
 }
 
-function useRequestDraft() {
-  const [picks, pick] = useState<Picks>({})
-  const [words, write] = useState('')
-  const [preset, choose] = useState<string>()
-  const guide = guideFields(picks)
-  const changed = !!(Object.keys(guide).length || words.trim() || preset)
-  const reset = () => {
-    pick({})
-    write('')
-    choose(undefined)
-  }
-  return {
-    picks,
-    pick,
-    words,
-    write,
-    preset,
-    choose,
-    guide,
-    changed,
-    reset,
-  }
-}
-
 /** Sends what she marked, or drops it: on the page and on what a row opens,
  * whose `sent` closes it. */
 export function SendMarks({
@@ -190,65 +164,6 @@ export function SendStatus({ draft }: { draft: BillboardDraft }) {
   )
 }
 
-function RequestForm({
-  view,
-  editor,
-  access,
-  request,
-}: Pick<Props, 'view' | 'editor' | 'access'> & {
-  request: ReturnType<typeof useRequestDraft>
-}) {
-  const [open, show] = useState(false)
-  return (
-    <>
-      <Text className={heading}>Editar pedido</Text>
-      <Text className={body}>{view.request}</Text>
-      <Text className={body}>
-        Os critérios que você não mudar continuam valendo.
-      </Text>
-      <Field
-        title="O que vocês querem ver?"
-        value={request.words}
-        change={request.write}
-        limit={400}
-      />
-      {editor.presets?.map((p) => (
-        <Toggle
-          key={p}
-          pressed={p === request.preset}
-          onPressedChange={() =>
-            request.choose(p === request.preset ? undefined : p)
-          }
-        >
-          <Text className={label}>{p}</Text>
-        </Toggle>
-      ))}
-      {Object.entries(request.picks).map(
-        ([key, items]) =>
-          items.length > 0 && (
-            <Text key={key} className={body}>
-              {items.map((i) => i.summary ?? i.label).join(' · ')}
-            </Text>
-          ),
-      )}
-      <Choice onPress={() => show(true)}>
-        <Text className={label}>{ASK_FILM.more}</Text>
-      </Choice>
-      {open && (
-        <Guide
-          editing
-          access={access}
-          chosen={editor.person}
-          people={[]}
-          picks={request.picks}
-          change={request.pick}
-          close={() => show(false)}
-        />
-      )}
-    </>
-  )
-}
-
 /** A page of its own over the Cartaz. */
 function Sheet({
   close,
@@ -287,100 +202,30 @@ function MoodSheet({
   )
 }
 
-/** Editar pedido, with a draft of its own: it redoes the list whatever the
- * rows say. */
-function RequestSheet({
-  view,
-  editor,
-  access,
-  draft,
-  request,
-  close,
-}: Props & {
-  request: ReturnType<typeof useRequestDraft>
-  close: () => void
-}) {
-  const { status } = draft
-  const send = () =>
-    draft.save({
-      session: view.id,
-      version: editor.version,
-      guide: request.guide,
-      request: request.words,
-      preset: request.preset,
-    })
-  return (
-    <Sheet close={close}>
-      <RequestForm
-        view={view}
-        editor={editor}
-        access={access}
-        request={request}
-      />
-      {status === 'failed' && <NotSent />}
-      {request.changed && (
-        <Choice
-          primary
-          onPress={() =>
-            void send().then((ok) => {
-              if (!ok) return
-              request.reset()
-              close()
-            })
-          }
-        >
-          <Text className={primaryLabel}>
-            {status === 'sending'
-              ? 'Enviando…'
-              : status === 'failed'
-                ? 'Tentar de novo'
-                : 'Enviar alterações'}
-          </Text>
-        </Choice>
-      )}
-      <Choice
-        quiet
-        onPress={() => {
-          request.reset()
-          draft.discard()
-          close()
-        }}
-      >
-        <Text className={label}>Descartar edição</Text>
-      </Choice>
-    </Sheet>
-  )
-}
-
 /** What changes the whole list, after it: Clima and the request. */
-export function BillboardEditor(props: Props) {
-  const { editor, draft } = props
-  const request = useRequestDraft()
-  const [shown, show] = useState<'moods' | 'request'>()
+export function BillboardEditor({ view, editor, access, draft, tv }: Props) {
+  const [moods, show] = useState(false)
   const close = () => {
-    if (draft.status !== 'sending') show(undefined)
+    if (draft.status !== 'sending') show(false)
   }
   return (
     <>
-      {editor.choices.length > 0 && !request.changed && (
-        <Choice onPress={() => show('moods')}>
+      {editor.choices.length > 0 && (
+        <Choice onPress={() => show(true)}>
           <Text className={label}>Mudar o clima</Text>
         </Choice>
       )}
       {/* The request makes a new list, and the marks belong to this one. */}
       {!draft.marked && (
-        <Choice onPress={() => show('request')}>
-          <Text className={label}>
-            {request.changed ? 'Continuar edição' : 'Editar pedido'}
-          </Text>
-        </Choice>
+        <RequestEditor
+          view={view}
+          editor={editor}
+          access={access}
+          tv={tv}
+          saved={draft.refresh}
+        />
       )}
-      {shown === 'moods' && (
-        <MoodSheet editor={editor} draft={draft} close={close} />
-      )}
-      {shown === 'request' && (
-        <RequestSheet {...props} request={request} close={close} />
-      )}
+      {moods && <MoodSheet editor={editor} draft={draft} close={close} />}
     </>
   )
 }

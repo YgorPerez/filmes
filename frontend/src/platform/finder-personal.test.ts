@@ -35,6 +35,7 @@ import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
 import type { PersonalStats } from '@filmes/finder/personal-stats'
 import type {
+  HistoryView,
   FeedView,
   ListView,
   ListsView,
@@ -797,6 +798,52 @@ test('Entrada pessoal: from the phone she opens another Perfil and follows it, a
   expect((await act(ask, 'seguir', { handle: 'bruno', on: true })).status).toBe(
     400,
   )
+})
+
+test('Entrada pessoal: from the phone she edits and removes an entry of her Diário, as on the site (#2983)', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  const seen = await engine.run(
+    personSeen({
+      person: 'bruno',
+      film: 'tt9000401',
+      watched: '2026-11-10',
+      author: { name: 'Bruno', email: 'bruno@example.org' },
+    }),
+    { owner: 'bruno', account },
+  )
+  expect(seen.exitCode).toBe(0)
+  const entry = async () => {
+    const reply = await ask('historico', bearer('phone'))
+    const { items } = (await reply.json()) as HistoryView
+    return items.find((item) => item.film === 'tt9000401')
+  }
+  const id = (await entry())!.id
+  const post = { action: 'editar', origin: 'app', id }
+  const edited = await act(ask, 'diario', {
+    ...post,
+    day: '12/11/2026',
+    rating: '7',
+    thought: 'Bonito.',
+    onlyMe: 'sim',
+  })
+  expect(await edited.json()).toEqual({ ok: true })
+  expect(await entry()).toMatchObject({
+    day: '2026-11-12',
+    rating: 7,
+    text: 'Bonito.',
+    visibility: 'private',
+  })
+  const refused = await act(ask, 'diario', { ...post, day: '31/02/2026' })
+  expect(refused.status).toBe(400)
+  expect(await refused.json()).toEqual({ error: 'pedido' })
+  expect((await act(ask, 'diario', { ...post, day: 12 })).status).toBe(400)
+  // An edit gives the entry a new id.
+  const removal = { ...post, action: 'apagar', id: (await entry())!.id }
+  expect((await act(ask, 'diario', removal)).status).toBe(200)
+  expect((await entry())?.id).not.toBe(removal.id)
+  const gone = await act(ask, 'diario', removal)
+  expect(gone.status).toBe(404)
+  expect(await gone.json()).toEqual({ error: 'alvo' })
 })
 
 test('Entrada pessoal: from the phone she hearts and comments on another Perfil, as on the site (#2155)', async () => {

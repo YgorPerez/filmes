@@ -61,24 +61,21 @@ export function AppLink(props: Props) {
 }
 
 const LOST = {
-  home: homeLink.label,
+  home: 'Ir para o início',
   notFound: {
     title: 'Não achamos esta página',
     lead: 'O endereço pode ter mudado, ou o link veio cortado.',
-    home: 'Ir para o início',
     sessions: 'Ver Sessões',
   },
   /** Logged out: no Sessão to have lost, and Entrar is the way in. */
   notFoundAlone: {
     lead: 'O endereço pode ter mudado, ou veio cortado.',
-    signIn: 'Entrar',
     /** The guest who came for a Sessão (#1037). */
     joinCode: 'Tenho um código de Sessão',
   },
   sessionNotFound: {
     title: 'Não achamos esta Sessão',
     lead: 'Ela pode ter sido excluída, ou o endereço veio cortado. As outras continuam em Sessões.',
-    home: 'Ir para o início',
     sessions: 'Ver todas as Sessões',
   },
   /** A Casa the Dono is not in looks the same as one that does not exist
@@ -86,7 +83,6 @@ const LOST = {
   householdNotFound: {
     title: 'Não achamos esta Casa',
     lead: 'Ela pode ter sido excluída, você pode não estar nela, ou o endereço veio cortado.',
-    home: 'Ir para o início',
     sessions: 'Ver as Casas',
   },
 } as const
@@ -113,7 +109,7 @@ export function NotFound({
     return (
       <Page title={LOST.notFound.title} lead={LOST.notFoundAlone.lead}>
         <AppLink href="/entrar" className={buttonClass()}>
-          {LOST.notFoundAlone.signIn}
+          {SHELL.signIn}
         </AppLink>
         <AppLink
           href={JOIN_PATH}
@@ -131,7 +127,7 @@ export function NotFound({
   return (
     <Page title={copy.title} lead={copy.lead}>
       <AppLink href="/" className={buttonClass()}>
-        {copy.home}
+        {LOST.home}
       </AppLink>
       <AppLink
         href={what === 'household' ? '/casas' : '/sessoes'}

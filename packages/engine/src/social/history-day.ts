@@ -113,7 +113,7 @@ export const historyDay = (
     )
       return yield* engineError(
         'not_found',
-        `nenhum dia de import do Histórico é '${id}'`,
+        `nenhum dia de import do Diário é '${id}'`,
       )
     return {
       id,
