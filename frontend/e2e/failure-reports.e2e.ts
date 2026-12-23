@@ -1,8 +1,10 @@
 // A play that fails on the site ends as a Falha in Operações (#2927), with its
 // Relatório (#2924), over this file's own fixture copy, where Bruno is an admin.
 
+import { DatabaseSync } from 'node:sqlite'
 import { GOOGLE_PORT } from './servers'
 import {
+  engineRoot,
   expect,
   googleLogin,
   loginAsBruno,
@@ -18,6 +20,16 @@ import {
 test.beforeAll(() => {
   makeBrunoAdmin()
 })
+
+/** The number of the last report the server kept. */
+function newestReport() {
+  const db = new DatabaseSync(`${engineRoot()}/filmes-reports.sqlite`)
+  try {
+    return Number(db.prepare('SELECT MAX(id) AS id FROM reports').get()?.id)
+  } finally {
+    db.close()
+  }
+}
 
 test('a play that fails is a failure in Operações, with its report: Conta, title, file, version, browser and last steps @layout', async ({
   page,
@@ -173,9 +185,7 @@ test('the case of #2919: a link the page may not read, whose start the service w
   expect(readers).toContain('worker')
   expect(readers).toContain('media')
 
-  await page.goto('/operacoes#falhas')
-  const reports = section(page, 'Relatórios de falha')
-  await reports.getByRole('listitem').first().getByRole('link').click()
+  await page.goto(`/operacoes/relatorios/${newestReport()}`)
   const file = section(page, 'Arquivo')
   await expect(file).toContainText('o player não pôde ler')
   await expect(file).toContainText('respondeu ao player')

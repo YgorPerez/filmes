@@ -1,4 +1,4 @@
-import { mkdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   failureReports,
@@ -9,8 +9,14 @@ import {
 } from '@filmes/engine'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { failedRequest } from '@filmes/finder/error-facts'
+import { notFound, redirect } from '@tanstack/react-router'
+import { OWNER_REQUIRED } from '#/content/required'
 import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
-import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
 import {
   keepMaps,
   sealMap,
@@ -21,12 +27,12 @@ import { tvOrigin } from '../../test/finder'
 import * as engines from './engine'
 import { keepServerFailure, serveFailureReports } from './operations'
 import * as owners from './owners'
+import { timedEngine, withRequestScope } from './server-env'
 import {
   receiveServerFailures,
+  reportThrown,
   serverFailed,
-  timedEngine,
-  withRequestScope,
-} from './server-env'
+} from './server-failures'
 
 // What the server says of its own failures, and the stack in our lines (#2929).
 
@@ -56,8 +62,7 @@ function sealed(folder: string) {
   return folder
 }
 
-async function server() {
-  const fixture = useFixture()
+async function serverOn(fixture: Fixture) {
   const engine = makeEngine(fixture.vars)
   const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   const owner = vi.spyOn(owners, 'currentOwner').mockResolvedValue(null)
@@ -113,7 +118,7 @@ const PAGE = {
 }
 
 test('a page’s built lines become our file, line and function, and what no map knows stays built', async () => {
-  const { send, reports, failures: known } = await server()
+  const { send, reports, failures: known } = await serverOn(useFixture())
   expect((await send(PAGE)).status).toBe(204)
   const [kept] = await reports()
   expect(kept!.report.stack).toEqual([
@@ -126,7 +131,7 @@ test('a page’s built lines become our file, line and function, and what no map
 })
 
 test('a page says neither a place of ours nor a failure of the server', async () => {
-  const { send, reports, failures: known } = await server()
+  const { send, reports, failures: known } = await serverOn(useFixture())
   const forged = [
     { file: 'frontend/src/bruno.ts', line: 1, name: 'bruno' },
     'frontend/bruno.ts:1:1',
@@ -140,7 +145,7 @@ test('a page says neither a place of ours nor a failure of the server', async ()
 })
 
 test('a failure of the server is kept once for its request, with nothing the error said', async () => {
-  const { reports } = await server()
+  const { reports } = await serverOn(useFixture())
   const secret = 'bruno@example.org saw https://example.org/f.mkv?token=T0K3N'
   const request = withRequestScope(() => {
     const first = serverFailed(new TypeError(secret))
@@ -164,7 +169,7 @@ test('a failure of the server is kept once for its request, with nothing the err
 })
 
 test('an engine run that breaks is a failure of the server, and a refusal is none', async () => {
-  const { engine, reports, vars } = await server()
+  const { engine, reports, vars } = await serverOn(useFixture())
   const app: Engine = timedEngine(engine)
   await withRequestScope(async () => {
     await app.run(failureReports)
@@ -180,7 +185,7 @@ test('an engine run that breaks is a failure of the server, and a refusal is non
 })
 
 test('someone who gave up, and a report that fails, are no failure', async () => {
-  const { reports } = await server()
+  const { reports } = await serverOn(useFixture())
   const gone = new AbortController()
   gone.abort()
   withRequestScope(
@@ -197,7 +202,7 @@ test('someone who gave up, and a report that fails, are no failure', async () =>
 })
 
 test('off, the server keeps none', async () => {
-  const { reports } = await server()
+  const { reports } = await serverOn(useFixture())
   vi.stubEnv('FILMES_FAILURE_REPORTS', 'off')
   serverFailed(new Error('x'))
   expect(await reports()).toEqual([])
@@ -222,5 +227,28 @@ test('the maps are read only with their key, and the last week’s stay', () => 
   utimesSync(join(kept, 'gone.js'), old, old)
   keepMaps(later, kept)
   expect(sourceMaps([kept], KEY)(line)[0]).toMatchObject({ line: 42 })
-  expect(() => utimesSync(join(kept, 'gone.js'), old, old)).toThrow()
+  expect(existsSync(join(kept, 'gone.js'))).toBe(false)
+})
+
+test('a server function that throws gives the page the number alone, and an expected refusal goes as it is', async () => {
+  const { reports } = await serverOn(useFixture())
+  const thrown = (error: unknown) =>
+    withRequestScope(() =>
+      reportThrown(() => Promise.reject(error)).catch(
+        (given: unknown) => given,
+      ),
+    )
+  for (const expected of [
+    new Error(OWNER_REQUIRED),
+    new Error('Forbidden'),
+    redirect({ href: '/entrar' }),
+    notFound(),
+    new Response(null, { status: 409 }),
+  ])
+    expect(await thrown(expected)).toBe(expected)
+  expect(await reports()).toEqual([])
+  const given = (await thrown(new Error('bruno'))) as Error
+  const [kept] = await reports()
+  expect(given.message).toBe(failedRequest(kept!.report.request!))
+  expect(await withRequestScope(() => reportThrown(async () => 1))).toBe(1)
 })

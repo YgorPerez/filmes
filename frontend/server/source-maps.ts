@@ -26,7 +26,10 @@ import { gunzipSync, gzipSync } from 'node:zlib'
  * function of ours starts and ends. */
 export type BuiltMap = SourceMapPayload & {
   readonly functions: Readonly<
-    Record<string, readonly (readonly [name: string, from: number, to: number])[]>
+    Record<
+      string,
+      readonly (readonly [name: string, from: number, to: number])[]
+    >
   >
 }
 
@@ -105,8 +108,7 @@ export function sourceMaps(folders: readonly string[], secret?: string) {
       const said = String(given)
       const [, file, line, column] = FRAME.exec(said) ?? []
       if (!file) return []
-      const frame =
-        known.get(said) ?? find(file, Number(line), Number(column))
+      const frame = known.get(said) ?? find(file, Number(line), Number(column))
       if (known.size > 1000) known.clear()
       known.set(said, frame)
       return [frame]

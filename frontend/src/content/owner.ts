@@ -1,3 +1,4 @@
+import { ADMIN_REQUIRED, OWNER_REQUIRED } from './required'
 import type { ThemePreference } from '@filmes/finder/viewer-theme'
 import { within } from './form-fields'
 import { createMiddleware, createServerFn } from '@tanstack/react-start'
@@ -116,9 +117,6 @@ export const ownerView = (
         ...(owner.failureNotice && { failureNotice: owner.failureNotice }),
       }
     : null
-
-export const OWNER_REQUIRED = 'Dono required'
-export const ADMIN_REQUIRED = 'admin required'
 
 /** A server function that acts as the Dono stops here without one: the
  * page gate does not protect a server function. */

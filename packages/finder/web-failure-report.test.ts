@@ -79,7 +79,8 @@ function device() {
   }
   const fetch = (_: string, init?: { body: string }) => {
     if (!state.online) return Promise.reject(new TypeError('Failed to fetch'))
-    if (!init) return Promise.resolve(Response.json({ automatic: state.automatic }))
+    if (!init)
+      return Promise.resolve(Response.json({ automatic: state.automatic }))
     if (state.status === 204)
       state.took.push(JSON.parse(init.body) as (typeof state.took)[number])
     return Promise.resolve(new Response(null, { status: state.status }))
@@ -103,7 +104,10 @@ function device() {
   }
 }
 
-const at = (place: string, error: Error = new TypeError('x is not a function')) => {
+const at = (
+  place: string,
+  error: Error = new TypeError('x is not a function'),
+) => {
   error.stack = `${error.name}: ${error.message}\n    at f (${place})`
   return error
 }

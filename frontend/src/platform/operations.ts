@@ -13,6 +13,7 @@ import {
 import { torrentOfFile } from '../../server/playback-file'
 import { keepMaps, sourceMaps } from '../../server/source-maps'
 import { errorFacts } from '@filmes/finder/error-facts'
+import { stackOf } from '@filmes/finder/failure-report'
 import { invalid, reply, unavailable } from './app-reply'
 import { object } from './is-object'
 import { fromThisSite, serverEnv } from './server-env'
@@ -1256,25 +1257,37 @@ export function readSourceMaps() {
 
 /** The stack in our files and lines. The client only says the built ones:
  * what the maps do not know stays so and never tells one Falha from another. */
+const inSource = (stack: unknown) => (frames ?? readSourceMaps())(stack)
 const withSource = (report: object) => ({
   ...report,
-  stack: (frames ?? readSourceMaps())((report as { stack?: unknown }).stack),
+  stack: inSource((report as { stack?: unknown }).stack),
 })
 
 /** Keeps a failure of the server itself (#2929) and tells the admins. It has
  * the technical part only: no Conta, no address, nothing the request said. */
-export async function keepServerFailure(error: unknown, request: string) {
+export async function keepServerFailure(
+  error: unknown,
+  request: string,
+  caller?: Error,
+) {
   if (serverEnv().FILMES_FAILURE_REPORTS !== 'on') return
+  const facts = errorFacts(error)
+  // Between the two, only Effect running the call.
+  const stack = [
+    ...inSource(facts.stack),
+    ...inSource(caller && stackOf(caller)),
+  ].filter(({ file }) => !file.startsWith('node_modules/effect/'))
   const kept = await appEngine().run(
     keepFailureReport({
       watchers: [],
-      report: withSource({
-        ...errorFacts(error),
+      report: {
+        ...facts,
+        stack,
         client: 'server',
         operation: 'request',
         request,
         version: import.meta.env.FINDER_VERSION,
-      }),
+      },
     }),
   )
   if (kept.exitCode === 0) {

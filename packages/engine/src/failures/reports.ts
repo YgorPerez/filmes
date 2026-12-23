@@ -56,7 +56,9 @@ const repeated = (
          AND report ->> 'client' = ? AND report ->> 'film' IS ? AND report ->> 'episodeId' IS ?
        ORDER BY id DESC LIMIT 1`,
     )
-    .get(failure, account, since, client, film ?? null, episodeId ?? null)?.['id']
+    .get(failure, account, since, client, film ?? null, episodeId ?? null)?.[
+    'id'
+  ]
 
 /** The Falha the server already counted for the same request (#2929): the
  * page only says who met it and where. */

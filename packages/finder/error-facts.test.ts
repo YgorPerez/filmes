@@ -29,7 +29,12 @@ const SAID: [name: string, message: string, code: string, reason?: string][] = [
     'Failed to fetch dynamically imported module: https://finder.example/assets/a.js',
     'chunk_missing',
   ],
-  ['ReferenceError', "Can't find variable: x", 'reference_error', 'not_defined'],
+  [
+    'ReferenceError',
+    "Can't find variable: x",
+    'reference_error',
+    'not_defined',
+  ],
   ['NotAllowedError', 'play() can only be…', 'not_allowed_error'],
   ['Error', 'Minified React error #418; visit https://…', 'react_418'],
   ['Error', 'bruno@example.org não pode ver Maré Baixa', 'error'],

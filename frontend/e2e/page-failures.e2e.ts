@@ -87,7 +87,9 @@ test('a failure of the server and the page it broke are one failure', async ({
   await reactHydrated(history)
   const db = new DatabaseSync(`${engineRoot()}/filmes.sqlite`)
   const rename = (from: string, to: string) =>
-    db.exec(`PRAGMA legacy_alter_table = ON; ALTER TABLE ${from} RENAME TO ${to}`)
+    db.exec(
+      `PRAGMA legacy_alter_table = ON; ALTER TABLE ${from} RENAME TO ${to}`,
+    )
   rename('filmes', 'filmes_away')
   try {
     const sent = reportSent(page)
@@ -99,6 +101,10 @@ test('a failure of the server and the page it broke are one failure', async ({
   }
 
   await openFailure(page, 'Servidor')
+  // Of the page's own read, not of what runs every query.
+  await expect(section(page, 'O que falhou')).toContainText(
+    /frontend\/src\/platform\/(?!engine|server-env)/,
+  )
   const reports = section(page, 'Relatórios')
   await expect(
     reports.getByRole('listitem').filter({ hasText: 'Bruno' }),

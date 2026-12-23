@@ -338,9 +338,9 @@ describe.skipIf(NO_BASH)('the app address on the VPS (#1807)', () => {
     )
     expect(vps.log.join('\n')).not.toContain(sourceMaps)
     const wrong = "x'; echo"
-    expect(() =>
-      vps.publish(SHA_3, undefined, { sourceMaps: wrong }),
-    ).toThrow(/^(?!.*echo).*FILMES_SOURCE_MAPS_KEY/)
+    expect(() => vps.publish(SHA_3, undefined, { sourceMaps: wrong })).toThrow(
+      /^(?!.*echo).*FILMES_SOURCE_MAPS_KEY/,
+    )
   })
 })
 

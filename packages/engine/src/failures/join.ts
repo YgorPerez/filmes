@@ -29,12 +29,18 @@ export interface FailureSignature {
   readonly at?: string | undefined
 }
 
+/** What every query and every engine call goes through: a place there would
+ * make all of them one Falha. */
+const PLUMBING =
+  /^packages\/engine\/src\/(?:sqlite|runtime)\/|^frontend\/src\/platform\/(?:engine|server-env)\.ts$/
+
 /** The line itself stays out: any edit above it moves it, and a fixed Falha
  * would come back as a new one. */
 const placeOf = ({ stack = [] }: FailureReport) => {
-  const ours = stack.find(({ file }) =>
-    /^(?:frontend|packages)\//.test(file ?? ''),
+  const known = stack.filter(({ file = '' }) =>
+    /^(?:frontend|packages)\//.test(file),
   )
+  const ours = known.find(({ file = '' }) => !PLUMBING.test(file)) ?? known[0]
   return ours && [ours.file, ours.name].filter(Boolean).join(' ')
 }
 
