@@ -1,5 +1,6 @@
 import type { TitleAbout, WatchOffers } from './title-page.ts'
 import type { TitleCard } from './title-card.ts'
+import { starsAmount } from './stars.ts'
 
 // The Sessão's view model (#2156, map #2146, ADR 0017): what the web's
 // Cartaz, the phone and the TV show of one Sessão. The server builds it
@@ -452,12 +453,15 @@ export function sharedAnswer(
   }
   return choice
 }
+/** "4,5 estrelas", never cut at the end of a line. */
+const proposed = (rating: number) => starsAmount(rating).replace(' ', '\u00a0')
+
 const proposedLabels = {
   ...voteLabels,
-  love: 'Gostei muito · 9',
-  like: 'Gostei · 7',
-  dislike: 'Não gostei · 4',
-  hate: 'Odiei · 2',
+  love: 'Gostei muito · ' + proposed(9),
+  like: 'Gostei · ' + proposed(7),
+  dislike: 'Não gostei · ' + proposed(4),
+  hate: 'Odiei · ' + proposed(2),
 }
 export const voteLabel = (vote: SharedChoice, stage: SharedStage) =>
   (stage === 'proposal' ? proposedLabels : voteLabels)[vote]

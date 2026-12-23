@@ -96,11 +96,11 @@ test('editing the Presentes of a told Session opens the correction', async ({
   await expect(
     page
       .getByRole('group', { name: /^Você/ })
-      .getByRole('radio', { name: 'Nota 8', exact: true }),
+      .getByRole('radio', { name: '4 de 5 estrelas', exact: true }),
   ).toBeChecked()
   await page
     .getByRole('group', { name: /^Teo/ })
-    .getByRole('radio', { name: 'Nota 9', exact: true })
+    .getByRole('radio', { name: '4,5 de 5 estrelas', exact: true })
     .check()
   await snap(page, info, 'told-correction')
   await page.getByRole('button', { name: 'Gravar a correção' }).click()

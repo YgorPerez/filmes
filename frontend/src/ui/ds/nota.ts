@@ -20,19 +20,6 @@ export function ratingFromFive(rating: number): string {
   return ratingText(Math.round(rating * 20) / 10)
 }
 
-/** How sure a Nota prevista is (#1702), 0 to 1, as a percentage: "80%". */
-function formatConfidence(confidence: number): string {
-  return `${Math.round(confidence * 100)}%`
-}
-
-/** A Presente's Nota prevista on a line of several (#1702): "8,3 (84%)",
- * or the bare "8,3" when the version did not keep how sure it is. */
-export function noteWithConfidence(text: string, confidence?: number): string {
-  return confidence === undefined
-    ? text
-    : `${text} (${formatConfidence(confidence)})`
-}
-
 /** A number as the page writes it: pt-BR, "1.234" and "0,5". */
 export const formatNumber = (value: number) => value.toLocaleString('pt-BR')
 
