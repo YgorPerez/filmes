@@ -33,9 +33,15 @@ type Job = {
 
 /** The jobs that hold a secret of the repository or a token that writes. */
 const holding = readdirSync(WORKFLOWS).flatMap((file) => {
-  const { jobs } = parse(readFileSync(join(WORKFLOWS, file), 'utf8'), {
-    merge: true,
-  }) as { jobs: Record<string, Job> }
+  const { permissions, jobs } = parse(
+    readFileSync(join(WORKFLOWS, file), 'utf8'),
+    {
+      merge: true,
+    },
+  ) as { permissions?: object; jobs: Record<string, Job> }
+  // A job that says nothing of its token has this one.
+  if (JSON.stringify(permissions) !== '{"contents":"read"}')
+    throw new Error(`${file}: the token of a job has to be read-only`)
   return Object.entries(jobs)
     .filter(
       ([, job]) =>
