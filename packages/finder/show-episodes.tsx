@@ -1,6 +1,7 @@
 // A series' episodes on its page.
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
+import { listRead } from './app-openings'
 import { Choice, label, PinPrompt, primaryLabel } from './access'
 import { device, network, pages, client, liveAccount } from './app-device'
 import { type Episode, type Season, type Profile } from './client'
@@ -127,7 +128,9 @@ export function ShowEpisodes({
   useEffect(() => {
     let active = true
     if (seasons !== undefined) return
-    void client.seasons(person, show).then(
+    const asked = client.seasons(person, show)
+    const leave = listRead(asked)
+    void asked.then(
       (rows) => {
         if (active) setSeasons(rows)
       },
@@ -137,6 +140,7 @@ export function ShowEpisodes({
     )
     return () => {
       active = false
+      leave()
     }
   }, [person, show, seasons])
   const selectedSeason = seasonFor(seasons ?? [], current, {

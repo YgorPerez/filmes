@@ -214,6 +214,31 @@ void test('a server that is busy keeps it waiting, and one that refuses it does 
   assert.deepEqual(waiting(), [])
 })
 
+void test('a slow page leaves with its own route, title and time, and one of another route is another', async () => {
+  const { fail, state, waiting, flush } = device()
+  const slow = (route: string, film?: string) =>
+    ({ operation: 'page', code: 'slow', route, film, took: 4200 }) as const
+  state.online = false
+  await fail(slow('/filme/$id', 'tt9000102'))
+  await fail(slow('/filme/$id', 'tt9000102'))
+  await fail(slow('/explorar'))
+  await fail(slow('/voce'))
+  assert.equal(waiting().length, 3)
+  state.online = true
+  await flush()
+  const [film, explore] = state.took.map(({ report }) => report)
+  assert.partialDeepStrictEqual(film, {
+    code: 'slow',
+    route: '/filme/$id',
+    film: 'tt9000102',
+    took: 4200,
+    times: 2,
+  })
+  // Not the title of the page she went to meanwhile.
+  assert.equal(explore?.route, '/explorar')
+  assert.equal(explore?.film, undefined)
+})
+
 void test('while the server cannot say whether it may leave it waits, and a no deletes it', async () => {
   const { fail, state, waiting, flush } = device()
   state.automatic = null
