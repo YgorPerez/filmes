@@ -527,7 +527,8 @@ type SessionHeadProps = {
 }
 
 /** The date, the vote while she has one, and the ⋯ on one line (#3132), then the Presentes. Under 410px "Retomar votação"
- * leaves the date less room than its own size takes, so beside a vote it is a step smaller. */
+ * leaves the date less room than its own size takes, so beside a vote it is a step smaller; under 360px the button's
+ * words take two lines. */
 function SessionHead({ page, onNominated, confirms }: SessionHeadProps) {
   const s = page.session
   const [layer, setLayer] = useState<HeadLayer>(null)
@@ -608,7 +609,8 @@ function VoteButton({
       }}
       className={buttonVariants({
         variant: kept || outline ? 'option' : 'primary',
-        className: 'max-[410px]:px-group',
+        className:
+          'max-[410px]:px-group max-[359px]:max-w-24 max-[359px]:whitespace-normal',
       })}
     >
       {kept ? SESSIONS.session.voteBack : SESSIONS.session.vote}
