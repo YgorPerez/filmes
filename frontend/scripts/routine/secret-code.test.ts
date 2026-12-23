@@ -88,18 +88,21 @@ const PACKAGES = new Map(
   ),
 )
 
+/** Where an import of ours points, without its extension perhaps. */
+function pathOf(specifier: string, from: string) {
+  if (specifier.startsWith('.')) return resolve(dirname(from), specifier)
+  if (specifier.startsWith('#/'))
+    return join(ROOT, 'frontend/src', specifier.slice(2))
+  const name = specifier.split('/').slice(0, 2).join('/')
+  const ours = PACKAGES.get(name)
+  if (ours === undefined) return undefined
+  const inside = `.${specifier.slice(name.length)}`
+  return join(ROOT, ours.folder, ours.exports?.[inside] ?? inside)
+}
+
 /** The file of ours an import names, or undefined for a dependency. */
 function fileOf(specifier: string, from: string) {
-  let path = specifier.startsWith('.')
-    ? resolve(dirname(from), specifier)
-    : undefined
-  if (specifier.startsWith('#/'))
-    path = join(ROOT, 'frontend/src', specifier.slice(2))
-  for (const [name, { folder, exports }] of PACKAGES)
-    if (specifier === name || specifier.startsWith(`${name}/`)) {
-      const inside = `.${specifier.slice(name.length)}`
-      path = join(ROOT, folder, exports?.[inside] ?? inside)
-    }
+  const path = pathOf(specifier, from)
   if (path === undefined) return undefined
   const found = ['', '.ts', '.tsx', '.js', '/index.ts']
     .map((end) => path + end)

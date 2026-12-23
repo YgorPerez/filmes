@@ -71,21 +71,36 @@ const TURNED_OFF =
 /** Whether it has a byte or a mark that no reader sees. */
 export const hasUnseen = (text: string) => /[^\P{Cc}\t\n\r]|\p{Cf}/u.test(text)
 
+/** Why the routine may not change this file by itself. */
+function placeProblem(path: string) {
+  if (!ALLOWED.some((allowed) => allowed.test(path)) || CONFIG.test(path))
+    return `${path} is outside what the routine may change`
+  return REFUSED.some((refused) => refused.test(path))
+    ? `${path} holds or guards a secret: the owner changes it`
+    : null
+}
+
+function testProblem({ status, path, added }: Change) {
+  if (!isTest(path)) return null
+  if (status === 'D') return `${path}: a test is deleted`
+  return TURNED_OFF.test(added) ? `${path}: a test is turned off` : null
+}
+
+function fileProblem(change: Change) {
+  const { status, mode, path, added } = change
+  const place = placeProblem(path)
+  if (place !== null) return place
+  if (status !== 'D' && mode !== '100644') return `${path} is not a plain file`
+  return hasUnseen(added)
+    ? `${path} has bytes or marks that no reader sees`
+    : testProblem(change)
+}
+
 /** Why the routine may not publish this fix by itself. */
 export function changeProblems(changes: readonly Change[]): string[] {
-  const problems = changes.flatMap(({ status, mode, path, added }) => {
-    if (!ALLOWED.some((allowed) => allowed.test(path)) || CONFIG.test(path))
-      return [`${path} is outside what the routine may change`]
-    if (REFUSED.some((refused) => refused.test(path)))
-      return [`${path} holds or guards a secret: the owner changes it`]
-    if (status !== 'D' && mode !== '100644')
-      return [`${path} is not a plain file`]
-    if (hasUnseen(added))
-      return [`${path} has bytes or marks that no reader sees`]
-    if (!isTest(path)) return []
-    if (status === 'D') return [`${path}: a test is deleted`]
-    return TURNED_OFF.test(added) ? [`${path}: a test is turned off`] : []
-  })
+  const problems = changes
+    .map(fileProblem)
+    .filter((problem) => problem !== null)
   if (!changes.some(({ path }) => runnerOf(path) !== null))
     problems.push('no test changed')
   if (

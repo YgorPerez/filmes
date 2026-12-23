@@ -22,10 +22,8 @@ import {
   ROOT,
 } from '../../packages/engine/test/paths.ts'
 import { appEnv, startApp } from './anon-copy.ts'
-import type { Play } from './failure-case.ts'
+import { HOUSEHOLD, LOGIN, type Play } from './failure-case.ts'
 
-export const HOUSEHOLD = 'casa-do-bruno'
-export const LOGIN = 'bruno@example.org'
 const PERSON = 'bruno'
 /** The fixture's episode the source is under (`playOf`). */
 const EPISODE = { episode: 'tt9050732', season: 1, number: 2 }

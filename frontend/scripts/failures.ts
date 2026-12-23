@@ -39,6 +39,8 @@ import {
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client'
 import {
+  HOUSEHOLD,
+  LOGIN,
   playOf,
   publicSummary,
   unmatchedOf,
@@ -53,11 +55,7 @@ const NOTICE =
 const STATES = ['new', 'investigating', 'fixed', 'not_repeated', 'ignored']
 
 /** `failure-site.ts`, which only `play` loads: it runs the product. */
-type Site = typeof import('./failure-site.ts')
-type Serve = Site['serveCase']
-/** The account the site here starts with, and its Casa. */
-const LOGIN: Site['LOGIN'] = 'bruno@example.org'
-const HOUSEHOLD: Site['HOUSEHOLD'] = 'casa-do-bruno'
+type Serve = (typeof import('./failure-site.ts'))['serveCase']
 
 /** The script's world. */
 export type FailuresIo = Io & {

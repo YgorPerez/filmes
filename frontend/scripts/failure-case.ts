@@ -5,6 +5,10 @@
 
 import type { AUDIO_LANGUAGES, FailureReport } from '@filmes/engine'
 
+/** The fixture's Casa and account the site here is served to. */
+export const HOUSEHOLD = 'casa-do-bruno'
+export const LOGIN = 'bruno@example.org'
+
 /** What this PC has to repeat a failure with. */
 export type Machine = {
   /** Installed browsers by engine, with their version. */
