@@ -68,6 +68,7 @@
     "./page-shape": "./page-shape.ts",
     "./transfer": "./transfer.ts",
     "./edits": "./edits.ts",
+    "./list-card": "./list-card.ts",
     "./dates": "./dates.ts",
     "./release-notes": "./release-notes.ts",
     "./stars": "./stars.ts",
