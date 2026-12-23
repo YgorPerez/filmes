@@ -95,7 +95,7 @@ function VisibilityChoice() {
         </Option>
       ))}
       <p className="text-caption text-fg-2">
-        Você muda isso quando quiser em Meu gosto.
+        Você muda isso quando quiser em Ajustes, na Conta.
       </p>
     </fieldset>
   )

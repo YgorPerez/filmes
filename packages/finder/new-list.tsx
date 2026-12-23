@@ -121,7 +121,7 @@ export function NewListHead({
           </Text>
           <View className="pt-3">
             <Button variant="primary" focusable onPress={show}>
-              <Text>{NEW_LIST.title}</Text>
+              <Text>{'+ ' + NEW_LIST.title}</Text>
             </Button>
           </View>
         </View>

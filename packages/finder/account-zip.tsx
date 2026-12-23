@@ -209,8 +209,8 @@ export function AccountZip({
             uma pasta segura. O CSV de uma Pessoa não restaura a Conta.
           </Text>
           <Text className={body}>
-            Você também pode baixar ou restaurar pelo site em Meu gosto → Meus
-            dados.
+            Você também pode baixar ou restaurar pelo site, em Ajustes, nos
+            seus Dados.
           </Text>
           {!!(busy || message) && (
             <Text accessibilityLiveRegion="polite" className={body}>

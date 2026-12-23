@@ -21,7 +21,7 @@ export const ASK_FILM = {
   mood: 'Qual o clima de hoje?',
   moodHint: 'Toque uma vez para querer, duas para evitar, três para limpar.',
   /** The TV's: its remote presses OK. */
-  moodRemoteHint: 'OK puxa, OK de novo é nada de, mais um volta ao normal.',
+  moodRemoteHint: 'OK uma vez para querer, duas para evitar, três para limpar.',
   time: 'Quanto tempo vocês têm?',
   words: 'Em uma frase',
   /** The chip that opens the minutes field. */

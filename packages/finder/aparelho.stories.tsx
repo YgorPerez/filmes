@@ -23,7 +23,7 @@ const press = () => undefined
 function Aparelho({ television }: { television: boolean }) {
   return (
     <ScreenFrame television={television} tab="you">
-      <BackLink label="Você" onPress={press} />
+      <BackLink label="Ajustes" onPress={press} />
       <PageTitle>{SETTINGS.device.title}</PageTitle>
       <Text className={body}>{SETTINGS.device.lead}</Text>
       <QualitySettings value={1080} choose={press} />
