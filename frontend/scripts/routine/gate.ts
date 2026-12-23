@@ -67,15 +67,15 @@ const plain = (text: string) =>
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()} `
 
+const says = (said: string, words: string) =>
+  words.trim() !== '' && said.includes(words)
+
 /** Whether `text`, bound for a public place, says one of the `secrets`: what
  * the person watched, who she is, or this machine's user. */
 export function leaks(text: string, secrets: readonly string[]) {
   const said = plain(text)
   return (
-    secrets.some((secret) => {
-      const words = plain(secret)
-      return words.trim() !== '' && said.includes(words)
-    }) ||
+    secrets.some((secret) => says(said, plain(secret))) ||
     /real-debrid\.com\/d\//i.test(text) ||
     /[\w.+-]+@(?!example\.|users\.noreply\.)[\w-]+\.[a-z]{2,}/i.test(text)
   )

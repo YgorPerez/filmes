@@ -49,7 +49,7 @@ export type SandboxRun = {
   writable?: readonly (readonly [string, string])[]
 }
 
-export type Ended = { code: number | null; output: string; errors: string }
+type Ended = { code: number | null; output: string; errors: string }
 
 /** The part of an output that is kept, from its end. */
 const KEPT = 4 * 1024 * 1024
@@ -80,12 +80,14 @@ function android(layer: string) {
     ),
     ...pair('--ro-bind', sdk, `${HOME}/Android/Sdk`),
     ...pair('--ro-bind-try', maven, `${HOME}/.m2/repository`),
-    ...['--setenv', 'ANDROID_HOME', `${HOME}/Android/Sdk`],
+    '--setenv',
+    'ANDROID_HOME',
+    `${HOME}/Android/Sdk`,
   ]
 }
 
 /** `bwrap`'s arguments. */
-export function sandboxArgs(
+function sandboxArgs(
   { checkout, layer }: Sandbox,
   { command, cwd = '.', env = {}, readable = [], writable = [] }: SandboxRun,
 ): string[] {
@@ -96,6 +98,8 @@ export function sandboxArgs(
   const accounts = join(layer, 'passwd')
   const { uid, gid } = { uid: process.getuid!(), gid: process.getgid!() }
   writeFileSync(accounts, `agent:x:${uid}:${gid}::${HOME}:/bin/bash\n`)
+  const hosts = join(layer, 'hosts')
+  writeFileSync(hosts, '127.0.0.1 localhost\n')
   const node = dirname(realpathSync(process.execPath))
   const corepack = join(homedir(), '.cache', 'node', 'corepack')
   return [
@@ -111,6 +115,8 @@ export function sandboxArgs(
     ]),
     ...ETC.flatMap((name) => pair('--ro-bind-try', `/etc/${name}`)),
     ...pair('--ro-bind', accounts, '/etc/passwd'),
+    // The app's stand-in servers listen on `localhost`.
+    ...pair('--ro-bind', hosts, '/etc/hosts'),
     ...pair('--ro-bind-try', '/opt/google/chrome'),
     '--proc',
     '/proc',

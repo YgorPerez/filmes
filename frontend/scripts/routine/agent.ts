@@ -37,7 +37,7 @@ const SCHEMA = {
 }
 
 /** What the agent said, or null when it is not in the form. */
-export function outcomeOf(output: string): Outcome | null {
+function outcomeOf(output: string): Outcome | null {
   try {
     const { structured_output: said } = JSON.parse(output) as {
       structured_output?: Partial<Outcome>
@@ -118,14 +118,24 @@ export async function runAgent({
   try {
     const { output } = await runInSandbox(sandbox, {
       command: [
-        ...['node', '/opt/routine/relay.ts', '/door/model', String(PORT)],
-        ...['/opt/routine/claude', '--print', '--output-format', 'json'],
-        ...['--json-schema', JSON.stringify(SCHEMA)],
+        'node',
+        '/opt/routine/relay.ts',
+        '/door/model',
+        String(PORT),
+        '/opt/routine/claude',
+        '--print',
+        '--output-format',
+        'json',
+        '--json-schema',
+        JSON.stringify(SCHEMA),
         '--strict-mcp-config',
         '--no-session-persistence',
         // The sandbox is what holds it, not a list of commands.
         '--dangerously-skip-permissions',
-        ...['--model', 'opus', '--tools', 'Bash,Edit,Read,Write'],
+        '--model',
+        'opus',
+        '--tools',
+        'Bash,Edit,Read,Write',
       ],
       env: {
         ANTHROPIC_BASE_URL: `http://127.0.0.1:${PORT}`,

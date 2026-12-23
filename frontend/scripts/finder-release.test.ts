@@ -108,8 +108,13 @@ async function pc() {
     )
     git('add', '-A')
     git(
-      ...['-c', 'user.name=a', '-c', 'user.email=a@example.org'],
-      ...['commit', '-qm', name],
+      '-c',
+      'user.name=a',
+      '-c',
+      'user.email=a@example.org',
+      'commit',
+      '-qm',
+      name,
     )
     git('update-ref', 'refs/remotes/origin/master', 'HEAD')
     return git('rev-parse', 'HEAD')
@@ -235,7 +240,9 @@ test('a release goes to teste and then to estavel; one that fell in between goes
   const commit = p.version(1107, '1.2.0-beta.28')
 
   writeFileSync(p.at('broken'), '')
-  await expect(p.release.publish(commit, 'failure 3')).rejects.toThrow()
+  await expect(p.release.publish(commit, 'failure 3')).rejects.toThrow(
+    'Command failed',
+  )
   expect(p.codeAt('teste')).toBe(1106)
   execFileSync('rm', [p.at('broken')])
 

@@ -12,7 +12,7 @@ import {
   privateWords,
   type Change,
 } from './gate.ts'
-import { OWNER, type GitHub } from './github.ts'
+import { OWNER, type GitHub, type Published } from './github.ts'
 import type { Proof } from './proof.ts'
 import type { Release } from '../finder-release.ts'
 import { discard } from './sandbox.ts'
@@ -26,7 +26,7 @@ const RETURNS = 2
 /** How long one run waits for GitHub, and how long before the owner hears. */
 const WAIT_MS = 75 * MINUTE
 const LATE_MS = 6 * 60 * MINUTE
-export const VERSION_FILE = 'packages/finder/app-version.json'
+const VERSION_FILE = 'packages/finder/app-version.json'
 
 /** What the steps reach, which a test replaces. */
 export type World = {
@@ -34,10 +34,7 @@ export type World = {
   /** `failures.ts`, with the routine's own folder of cases. */
   failures: (...argv: string[]) => Promise<{ exit: number; out: string }>
   workspace: Repository
-  github: Pick<
-    GitHub,
-    'open' | 'read' | 'checks' | 'failedLogs' | 'merge' | 'appUpdated'
-  >
+  github: Omit<GitHub, 'token'>
   agent: (run: Omit<AgentRun, 'login'>) => Promise<Outcome | null>
   prove: (
     workspace: Repository,
@@ -75,7 +72,10 @@ const tell = (
 ) =>
   asked(
     world,
-    ...['state', String(failure), state, '--tell'],
+    'state',
+    String(failure),
+    state,
+    '--tell',
     ...(lacking.length > 0 ? ['--lacking', lacking.join(',')] : []),
   )
 
@@ -163,15 +163,11 @@ async function judged(
   return null
 }
 
-async function investigate(world: World, job: Job): Promise<Next> {
-  const { state, workspace } = world
-  if (job.tries >= TRIES) return toOwner(world, job)
-  job.tries += 1
-  state.save(job)
-  job.base = await workspace.update(job.base ?? undefined)
-  await asked(world, 'state', String(job.failure), 'investigating')
-  const report = String(job.report)
-  const prepared = JSON.parse(await asked(world, 'prepare', report)) as {
+/** What the agent is given of the report, and what must not leave with it. */
+async function caseOf(world: World, report: string) {
+  const { folder, play, playable, untrusted } = JSON.parse(
+    await asked(world, 'prepare', report),
+  ) as {
     folder: string
     play: object
     playable: boolean
@@ -182,49 +178,75 @@ async function investigate(world: World, job: Job): Promise<Next> {
       untrusted: { data: Kept }
     }
   ).untrusted
-  const known = {
-    secrets: [...privateWords(data), ...world.user],
-    summary: await asked(world, 'summary', report),
+  return {
+    folder,
+    known: {
+      secrets: [...privateWords(data), ...world.user],
+      summary: await asked(world, 'summary', report),
+    },
+    evidence: [
+      await asked(world, 'show', report, '--fenced'),
+      '',
+      `The case here: ${JSON.stringify({ play, playable })}`,
+      // Words of `failure-case.ts`, without the report's own beside them.
+      `Not as reported: ${untrusted.unmatched.map(({ what }) => what).join(', ') || 'nothing'}`,
+    ].join('\n'),
   }
-  const { play, playable, untrusted } = prepared
-  const evidence = [
-    await asked(world, 'show', report, '--fenced'),
-    '',
-    `The case here: ${JSON.stringify({ play, playable })}`,
-    // Words of `failure-case.ts`, without the report's own beside them.
-    `Not as reported: ${untrusted.unmatched.map(({ what }) => what).join(', ') || 'nothing'}`,
-  ].join('\n')
+}
 
+/** A new layer over the clone, with the last try's changes. */
+async function layerFor({ state, workspace }: World, job: Job) {
   const layer = state.at('work')
   discard(layer)
   const sandbox = { checkout: workspace.checkout, layer }
   if (job.fix !== null) {
-    const paths = (await workspace.changes(job.base, job.fix))
+    const paths = (await workspace.changes(job.base!, job.fix))
       .filter(({ status }) => status !== 'D')
       .map(({ path }) => path)
     await workspace.place(job.fix, paths, sandbox)
   }
-  for (let round = 0; round < ROUNDS; round++) {
+  return sandbox
+}
+
+/** The agent once; null when its answer goes back to it. */
+async function round(
+  world: World,
+  job: Job,
+  { known, ...given }: Awaited<ReturnType<typeof caseOf>>,
+  sandbox: AgentRun['sandbox'],
+): Promise<Next | null> {
+  const outcome = await world.agent({
+    ...given,
+    sandbox,
+    report: job.report,
+    feedback: job.feedback,
+  })
+  if (outcome === null) throw new Error('the agent gave no answer')
+  if (outcome.outcome === 'not_repeated' && job.pr === null)
+    return notRepeated(world, job.failure, outcome.lacking)
+  if (outcome.outcome !== 'fixed') return toOwner(world, job)
+  job.feedback = await judged(world, job, outcome, known)
+  if (job.feedback === null) {
+    job.phase = 'proved'
+    return 'on'
+  }
+  world.state.save(job)
+  return null
+}
+
+async function investigate(world: World, job: Job): Promise<Next> {
+  const { state, workspace } = world
+  if (job.tries >= TRIES) return toOwner(world, job)
+  job.tries += 1
+  state.save(job)
+  job.base = await workspace.update(job.base ?? undefined)
+  await asked(world, 'state', String(job.failure), 'investigating')
+  const given = await caseOf(world, String(job.report))
+  const sandbox = await layerFor(world, job)
+  for (let rounds = 0; rounds < ROUNDS; rounds++) {
     if (state.paused) return 'later'
-    const outcome = await world.agent({
-      sandbox,
-      folder: prepared.folder,
-      report: job.report,
-      evidence,
-      feedback: job.feedback,
-    })
-    if (outcome === null) throw new Error('the agent gave no answer')
-    if (outcome.outcome === 'needs_owner') return toOwner(world, job)
-    if (outcome.outcome === 'not_repeated')
-      return job.pr === null
-        ? notRepeated(world, job.failure, outcome.lacking)
-        : toOwner(world, job)
-    job.feedback = await judged(world, job, outcome, known)
-    if (job.feedback === null) {
-      job.phase = 'proved'
-      return 'on'
-    }
-    state.save(job)
+    const next = await round(world, job, given, sandbox)
+    if (next !== null) return next
   }
   return toOwner(world, job)
 }
@@ -265,91 +287,112 @@ async function commitProblems({ workspace }: World, job: Job) {
   return problems
 }
 
-async function merge(world: World, job: Job): Promise<Next> {
-  const { github, state } = world
+/** Looks every minute, for as long as one run waits. */
+async function until(
+  world: World,
+  look: () => Promise<Next | null>,
+): Promise<Next> {
   const deadline = world.now() + WAIT_MS
-  const paths = (await world.workspace.changes(job.base!, job.head!)).map(
-    ({ path }) => path,
-  )
   for (;;) {
-    const pr = await github.read(job.pr!)
-    if (pr.state === 'MERGED' && pr.merge !== null && pr.head === job.head) {
-      job.merge = pr.merge
-      job.phase = 'merged'
-      job.since = world.now()
-      return 'on'
-    }
-    if (pr.state === 'CLOSED') {
-      if (job.native) world.release.free(holderOf(job))
-      return 'over'
-    }
-    const checks = checksState(await github.checks(job.head!), paths)
-    if (checks.state === 'red') {
-      if (job.returns >= RETURNS || pr.head !== job.head)
-        return toOwner(world, job)
-      job.returns += 1
-      job.feedback = `CI failed: ${checks.names.join(', ')}\n${await github.failedLogs(job.head!)}`
-      job.phase = 'investigating'
-      return 'on'
-    }
-    if (checks.state === 'green' && pr.mergeable !== 'UNKNOWN') {
-      if (state.paused) return 'later'
-      const problems = [
-        ...mergeProblems(
-          pr,
-          {
-            pr: job.pr!,
-            branch: job.branch,
-            head: job.head!,
-            proof: job.proof,
-          },
-          OWNER,
-        ),
-        ...(await commitProblems(world, job)),
-      ]
-      if (problems.length > 0) return toOwner(world, job)
-      await github.merge(job.pr!, job.head!)
-      // Read again: what GitHub says of the PR is what counts.
-      continue
-    }
-    if (world.now() - job.since > LATE_MS) return toOwner(world, job)
+    const next = await look()
+    if (next !== null) return next
     if (world.now() > deadline) return 'later'
     await world.wait(MINUTE)
   }
 }
 
-/** Waits until the live site is of a commit that has the fix. */
-async function confirm(world: World, job: Job): Promise<Next> {
+const isLate = (world: World, job: Job) => world.now() - job.since > LATE_MS
+
+/** A PR that is no longer open: what GitHub says of it is what counts. */
+function ended(world: World, job: Job, pr: Published): Next | null {
+  if (pr.state === 'MERGED' && pr.merge !== null && pr.head === job.head) {
+    job.merge = pr.merge
+    job.phase = 'merged'
+    job.since = world.now()
+    return 'on'
+  }
+  if (pr.state !== 'CLOSED') return null
+  if (job.native) world.release.free(holderOf(job))
+  return 'over'
+}
+
+/** Red checks: the agent reads what they said, up to twice. */
+async function sentBack(world: World, job: Job, names: string[]) {
+  job.returns += 1
+  job.feedback = `CI failed: ${names.join(', ')}\n${await world.github.failedLogs(job.head!)}`
+  job.phase = 'investigating'
+  return 'on' as const
+}
+
+async function mergeGreen(
+  world: World,
+  job: Job,
+  pr: Published,
+): Promise<Next | null> {
+  if (world.state.paused) return 'later'
+  const { pr: number, branch, head, proof } = job
+  const problems = [
+    ...mergeProblems(pr, { pr: number!, branch, head: head!, proof }, OWNER),
+    ...(await commitProblems(world, job)),
+  ]
+  if (problems.length > 0) return toOwner(world, job)
+  await world.github.merge(number!, head!)
+  return ended(world, job, await world.github.read(number!))
+}
+
+async function merge(world: World, job: Job): Promise<Next> {
+  const { github, workspace } = world
+  const paths = (await workspace.changes(job.base!, job.head!)).map(
+    ({ path }) => path,
+  )
+  return until(world, async () => {
+    const pr = await github.read(job.pr!)
+    const over = ended(world, job, pr)
+    if (over !== null) return over
+    const checks = checksState(await github.checks(job.head!), paths)
+    if (checks.state === 'red')
+      return job.returns < RETURNS && pr.head === job.head
+        ? sentBack(world, job, checks.names)
+        : toOwner(world, job)
+    if (checks.state === 'green' && pr.mergeable !== 'UNKNOWN')
+      return mergeGreen(world, job, pr)
+    return isLate(world, job) ? toOwner(world, job) : null
+  })
+}
+
+/** The version the site and, for an app fixed by an update, the app have,
+ * once it is of a commit with the fix and the site works. */
+async function liveVersion(world: World, job: Job, byUpdate: boolean) {
   const { workspace, github } = world
-  const deadline = world.now() + WAIT_MS
   const has = (commit: string) => workspace.isAncestor(job.merge!, commit)
-  const paths = (await workspace.changes(job.base!, job.fix!)).map(
+  await workspace.fetch()
+  const version = await world.live()
+  const commit = /-([\da-f]{9,40})$/.exec(version ?? '')?.[1]
+  if (commit === undefined || !(await has(commit))) return null
+  if (!(await world.siteWorks())) return null
+  return byUpdate && !(await github.appUpdated(has)) ? null : version
+}
+
+async function confirm(world: World, job: Job): Promise<Next> {
+  const paths = (await world.workspace.changes(job.base!, job.fix!)).map(
     ({ path }) => path,
   )
   const byUpdate =
-    !job.native && paths.some((path) => path.startsWith('packages/finder/'))
-  for (;;) {
-    await workspace.fetch()
-    const version = await world.live()
-    const commit = /-([\da-f]{9,40})$/.exec(version ?? '')?.[1]
-    if (
-      version !== null &&
-      commit !== undefined &&
-      (await has(commit)) &&
-      (await world.siteWorks()) &&
-      (job.client === 'site' || !byUpdate || (await github.appUpdated(has)))
-    ) {
-      job.version = version
+    job.client !== 'site' &&
+    !job.native &&
+    paths.some((path) => path.startsWith('packages/finder/'))
+  return until(world, async () => {
+    job.version = await liveVersion(world, job, byUpdate)
+    if (job.version !== null) {
       job.phase = job.native ? 'release' : 'fixed'
       return 'on'
     }
-    if (world.now() - job.since > LATE_MS && !job.told) {
+    if (isLate(world, job) && !job.told) {
       await tell(world, job.failure, 'investigating', ['owner'])
       job.told = true
     }
-    if (world.now() > deadline) return 'later'
-    await world.wait(MINUTE)
-  }
+    return null
+  })
 }
 
 async function publishApk(world: World, job: Job): Promise<Next> {
@@ -370,8 +413,12 @@ async function publishApk(world: World, job: Job): Promise<Next> {
 async function settle(world: World, job: Job): Promise<Next> {
   await asked(
     world,
-    ...['state', String(job.failure), 'fixed'],
-    ...['--version', job.version!, '--tell'],
+    'state',
+    String(job.failure),
+    'fixed',
+    '--version',
+    job.version!,
+    '--tell',
   )
   return 'over'
 }

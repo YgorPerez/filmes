@@ -25,12 +25,12 @@ import { parseEnv } from 'node:util'
 import { checkLive } from '../check-live.ts'
 import { releaseHere } from '../finder-release.ts'
 import { runAgent } from './agent.ts'
-import { GitHub } from './github.ts'
+import { makeGitHub } from './github.ts'
 import { prove } from './proof.ts'
 import { discard } from './sandbox.ts'
 import { State, type Job, type LastRun } from './state.ts'
 import { advance, newJob, notRepeated, type World } from './steps.ts'
-import { run, Workspace } from './workspace.ts'
+import { inTurn, run, Workspace } from './workspace.ts'
 
 const SITE = 'finder.temestudo.cloud'
 const REPOSITORY = 'https://github.com/YgorPerez/filmes.git'
@@ -102,7 +102,7 @@ async function work(world: World): Promise<LastRun> {
   try {
     // What a run that died left, before anything new.
     await clean(world)
-    for (const job of state.jobs()) await go(job.failure, async () => job)
+    await inTurn(state.jobs(), (job) => go(job.failure, async () => job))
     for (;;) {
       if (state.paused) break
       const next = (await news(world))?.find(
@@ -163,7 +163,7 @@ const FOLDER =
   )
 
 function realWorld(state: State): World {
-  const github = new GitHub()
+  const github = makeGitHub()
   const workspace = new Workspace(state.at('repo'), github.token)
   const command = join(import.meta.dirname, '..', 'failures.ts')
   return {

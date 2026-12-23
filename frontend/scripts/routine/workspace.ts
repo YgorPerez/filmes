@@ -36,6 +36,16 @@ export const run: Execute = async (command, args, options = {}) => {
   })
 }
 
+/** One at a time, in order: this PC has other work. */
+export const inTurn = <A, B>(
+  items: readonly A[],
+  each: (item: A) => Promise<B>,
+) =>
+  items.reduce<Promise<B[]>>(
+    async (before, item) => [...(await before), await each(item)],
+    Promise.resolve([]),
+  )
+
 /** The clone as the steps use it. */
 export type Repository = Pick<
   Workspace,
@@ -140,7 +150,12 @@ export class Workspace {
         GIT_COMMITTER_NAME: AUTHOR.name,
         GIT_COMMITTER_EMAIL: AUTHOR.email,
       },
-      ...['commit-tree', tree, '-p', parent, '-m', message],
+      'commit-tree',
+      tree,
+      '-p',
+      parent,
+      '-m',
+      message,
     )
 
   /** A commit on `parent` that changes one file. The checkout stays. */
@@ -158,7 +173,9 @@ export class Workspace {
     await this.gitWith(index, 'read-tree', parent)
     await this.gitWith(
       index,
-      ...['update-index', '--cacheinfo', `100644,${blob},${path}`],
+      'update-index',
+      '--cacheinfo',
+      `100644,${blob},${path}`,
     )
     const tree = await this.gitWith(index, 'write-tree')
     return this.commitTree(tree, parent, message)
@@ -176,8 +193,8 @@ export class Workspace {
       to,
     )
     const parts = raw.split('\0').filter(Boolean)
-    const changes: Change[] = []
-    for (let i = 0; i + 1 < parts.length; i += 2) {
+    const files = parts.flatMap((_, i) => (i % 2 ? [] : [i]))
+    return inTurn(files, async (i) => {
       const [, mode = '', , , status = ''] = parts[i]!.split(' ')
       const path = parts[i + 1]!
       const diff = await this.git(
@@ -195,9 +212,8 @@ export class Workspace {
         .filter((line) => line.startsWith('+') && !line.startsWith('+++ '))
         .map((line) => line.slice(1))
         .join('\n')
-      changes.push({ status, mode, path, added })
-    }
-    return changes
+      return { status, mode, path, added }
+    })
   }
 
   /** Writes these files of `commit` over the checkout of a new sandbox. */
@@ -213,7 +229,5 @@ export class Workspace {
 
   /** The branch is the routine's alone: a new try replaces the last. */
   push = (commit: string, branch: string) =>
-    this.remote(
-      ...['push', '--quiet', 'origin', `+${commit}:refs/heads/${branch}`],
-    )
+    this.remote('push', '--quiet', 'origin', `+${commit}:refs/heads/${branch}`)
 }

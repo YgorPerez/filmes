@@ -5,12 +5,14 @@ import { mkdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { isTest, runnerOf, type Change } from './gate.ts'
 import { discard, runInSandbox, type Sandbox } from './sandbox.ts'
-import type { Repository } from './workspace.ts'
+import { inTurn, type Repository } from './workspace.ts'
 
 const MINUTE = 60_000
 const RESULTS = '/tmp/results'
 
 type Results = Map<string, 'passed' | 'failed'>
+
+type Ran = { results: Results; said: string }
 
 type Runner = {
   cwd: string
@@ -79,9 +81,14 @@ function runnersFor(paths: readonly string[]): Runner[] {
     runners.push({
       cwd: folder,
       command: [
-        ...['pnpm', 'exec', 'vp', 'test', 'run'],
+        'pnpm',
+        'exec',
+        'vp',
+        'test',
+        'run',
         ...files.map((file) => file.slice(folder.length + 1)),
-        ...['--reporter=json', `--outputFile=${RESULTS}`],
+        '--reporter=json',
+        `--outputFile=${RESULTS}`,
       ],
       read: cat,
       parse: vitest,
@@ -90,7 +97,9 @@ function runnersFor(paths: readonly string[]): Runner[] {
     runners.push({
       cwd: '.',
       command: [
-        ...['node', '--test', '--test-reporter=junit'],
+        'node',
+        '--test',
+        '--test-reporter=junit',
         `--test-reporter-destination=${RESULTS}`,
         ...of('node'),
       ],
@@ -131,34 +140,40 @@ function runnersFor(paths: readonly string[]): Runner[] {
   return runners
 }
 
-async function resultsOf(sandbox: Sandbox, runners: readonly Runner[]) {
-  const results: Results = new Map()
-  let said = ''
-  for (const { cwd, command, env, read, parse } of runners) {
-    rmSync(join(sandbox.layer, 'tmp', 'results'), { force: true })
-    const ended = await runInSandbox(sandbox, {
-      cwd,
-      command,
-      ...(env && { env }),
-      timeoutMs: 25 * MINUTE,
-    })
-    said += `${ended.output}\n${ended.errors}`.slice(-4000)
-    const written = await runInSandbox(sandbox, {
-      cwd,
-      command: read,
-      timeoutMs: MINUTE,
-    })
-    if (written.code !== 0) continue
-    try {
-      for (const [name, passed] of parse(written.output))
-        // Two of one name: the failure is what counts.
-        if (results.get(name) !== 'failed')
-          results.set(name, passed ? 'passed' : 'failed')
-    } catch {
-      // A run that broke left no results: nothing is proven by it.
-    }
+/** One runner's results and the end of what it said. */
+async function ran(
+  sandbox: Sandbox,
+  { cwd, command, env, read, parse }: Runner,
+) {
+  rmSync(join(sandbox.layer, 'tmp', 'results'), { force: true })
+  const ended = await runInSandbox(sandbox, {
+    cwd,
+    command,
+    ...(env && { env }),
+    timeoutMs: 25 * MINUTE,
+  })
+  const written = await runInSandbox(sandbox, {
+    cwd,
+    command: read,
+    timeoutMs: MINUTE,
+  })
+  const said = `${ended.output}\n${ended.errors}`.slice(-4000)
+  try {
+    return { said, results: written.code === 0 ? parse(written.output) : [] }
+  } catch {
+    // A run that broke left no results: nothing is proven by it.
+    return { said, results: [] }
   }
-  return { results, said }
+}
+
+async function resultsOf(sandbox: Sandbox, runners: readonly Runner[]) {
+  const all = await inTurn(runners, (runner) => ran(sandbox, runner))
+  const results: Results = new Map()
+  for (const [name, passed] of all.flatMap((one) => one.results))
+    // Two of one name: the failure is what counts.
+    if (results.get(name) !== 'failed')
+      results.set(name, passed ? 'passed' : 'failed')
+  return { results, said: all.map(({ said }) => said).join('') }
 }
 
 /** The runtime version of the app, which changes with its native code: an
@@ -167,8 +182,12 @@ async function runtimeOf(sandbox: Sandbox) {
   const { output, code, errors } = await runInSandbox(sandbox, {
     cwd: 'packages/finder',
     command: [
-      ...['pnpm', 'exec', 'expo-updates', 'runtimeversion:resolve'],
-      ...['--platform', 'android'],
+      'pnpm',
+      'exec',
+      'expo-updates',
+      'runtimeversion:resolve',
+      '--platform',
+      'android',
     ],
     timeoutMs: 5 * MINUTE,
   })
@@ -211,8 +230,10 @@ export async function prove(
   if ((await workspace.git('rev-parse', 'HEAD')) !== base)
     throw new Error('the clone is not at the commit the fix started from')
   const runners = runnersFor(paths)
-  const was = await resultsOf(before, runners)
-  const is = await resultsOf(after, runners)
+  const sides = [before, after]
+  const [was, is] = (await inTurn(sides, (side) =>
+    resultsOf(side, runners),
+  )) as [Ran, Ran]
   const tests = [...is.results]
     .filter(
       ([name, now]) => now === 'passed' && was.results.get(name) === 'failed',
@@ -234,6 +255,6 @@ export async function prove(
       `\`vp check\` fails:\n${`${check.output}\n${check.errors}`.slice(-4000)}`,
     )
   const app = paths.some((path) => path.startsWith('packages/finder/'))
-  const native = app && (await runtimeOf(before)) !== (await runtimeOf(after))
-  return { tests, problems, native }
+  const runtimes = new Set(app ? await inTurn(sides, runtimeOf) : [])
+  return { tests, problems, native: runtimes.size > 1 }
 }

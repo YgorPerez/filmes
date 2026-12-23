@@ -14,7 +14,6 @@
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -154,26 +153,54 @@ if test "$now" != ${code}; then
 fi
 test "$(readlink ${channel})" = ${code}\n`
 
-async function publish(world: ReleaseWorld, commit: string, who: string) {
-  const held = holder(world)
-  if (held?.who !== who) throw new Error('the release lock is not held')
-  const { code, name } = held.version
-  const { teste, estavel } = await world.published()
-  // A run that died between the two channels goes on from its own folder.
+/** This version's own folder: the one a run that died left ready, or a new
+ * one. */
+function folderFor(
+  world: ReleaseWorld,
+  { code, name }: Version,
+  commit: string,
+) {
   const own = folders(world).find((folder) => markOf(folder)?.code === code)
   const ready = own !== undefined && existsSync(join(own, 'teste.sha256'))
   if (own !== undefined && !ready) rmSync(own, { recursive: true })
-  const last = finished(world).find((folder) => codeIn(folder) < code)
-  if (last === undefined) throw new Error('there is no last release here')
-  const before = codeIn(last)
-  if (teste.code !== before && teste.code !== code)
-    throw new Error(`teste is at ${teste.code}, and the last one here is not`)
-  const folder = ready ? own : mkdtempSync(join(world.folder, `${name}.`))
+  const folder = ready ? own : join(world.folder, `${name}-${code}`)
+  mkdirSync(folder, { recursive: true, mode: 0o700 })
   writeFileSync(
     join(folder, 'mark.json'),
     JSON.stringify({ code, commit } satisfies Mark),
   )
   writeFileSync(join(folder, 'notes.txt'), `${NOTES}\n`)
+  return { folder, ready }
+}
+
+/** The last release here, which must be the one `teste` has. */
+function lastBefore(world: ReleaseWorld, code: number, teste: number) {
+  const last = finished(world).find((folder) => codeIn(folder) < code)
+  if (last === undefined) throw new Error('there is no last release here')
+  if (![codeIn(last), code].includes(teste))
+    throw new Error(`teste is at ${teste}, and the last one here is not`)
+  return last
+}
+
+/** Only its own: the ones made by hand are their makers'. */
+function tidy(world: ReleaseWorld, folder: string) {
+  const old = finished(world).filter((path) => markOf(path) !== null)
+  for (const path of [
+    join(folder, 'src'),
+    join(folder, 'tmp'),
+    ...old.slice(KEPT),
+  ])
+    rmSync(path, { recursive: true, force: true })
+}
+
+async function publish(world: ReleaseWorld, commit: string, who: string) {
+  const held = holder(world)
+  if (held?.who !== who) throw new Error('the release lock is not held')
+  const { code, name } = held.version
+  const { teste, estavel } = await world.published()
+  const last = lastBefore(world, code, teste.code)
+  const before = codeIn(last)
+  const { folder, ready } = folderFor(world, held.version, commit)
   const stable = estavel === code ? before : estavel
   const step = (...args: string[]) =>
     world.execute('bash', [join(world.workspace.checkout, SCRIPT), ...args], {
@@ -202,13 +229,7 @@ async function publish(world: ReleaseWorld, commit: string, who: string) {
   await step('promote')
   vps.run(`set -eu\ncd ${SERVER}\n${pointed('estavel', code, stable)}`)
   await step('verify', 'estavel')
-  for (const name of ['src', 'tmp'])
-    rmSync(join(folder, name), { recursive: true, force: true })
-  // Only its own: the ones made by hand are their makers'.
-  for (const old of finished(world)
-    .filter((path) => markOf(path) !== null)
-    .slice(KEPT))
-    rmSync(old, { recursive: true, force: true })
+  tidy(world, folder)
   free(world, who)
 }
 

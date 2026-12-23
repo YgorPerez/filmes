@@ -293,7 +293,7 @@ async function news(io: FailuresIo) {
 
 function setState(
   io: FailuresIo,
-  { id, state = '', version, lacking, tell }: Asked,
+  { id, state, version, lacking, tell }: Asked,
 ) {
   if (!STATES.includes(state)) throw usage(`state: ${STATES.join('|')}`)
   if ((state === 'fixed') !== (version !== undefined))

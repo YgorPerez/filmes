@@ -151,7 +151,7 @@ _Evitar_: Casa ativa, reprodução habilitada
 O que quebrou para quem usava o Finder, com um código do próprio cliente (`no_source`, `media_error_4`). Uma recusa que o Finder faz de propósito, como a de uma Casa sem reprodução liberada, não é falha (#2924). Relatórios com o mesmo cliente, operação, código e motor do navegador são uma Falha só; o título e a Conta nunca entram nisso. A Falha guarda quantas vezes aconteceu, a primeira e a última versão e o estado, sem dado de ninguém, e fica depois que os relatórios somem (#2927).
 
 **Estado da falha** [failure state, `FailureState`]:
-Em que pé a Falha está: Nova [`new`], Em análise [`investigating`], Corrigida numa versão [`fixed`], Não deu para repetir [`not_repeated`], Ignorada [`ignored`] ou Voltou [`returned`], que é a corrigida que falhou de novo numa versão posterior à da correção (#2927).
+Em que pé a Falha está: Nova [`new`], Em análise [`investigating`], Corrigida numa versão [`fixed`], Não deu para repetir [`not_repeated`], Ignorada [`ignored`] ou Voltou [`returned`], que é a corrigida que falhou de novo numa versão posterior à da correção (#2927). O que faltou para repetir, ou a decisão do Dono que ela espera, fica junto [`lacking`, `FailureLack`] (#2933).
 
 **Relatório de falha** [failure report, `FailureReport`]:
 O que o servidor guarda de uma Falha para que se possa repeti-la: a Conta, o título, o arquivo, a versão, o navegador ou aparelho e os Últimos passos. Só tem os campos de uma lista fixa, nunca chave, senha, cookie, link de vídeo nem endereço IP. O de um Perfil infantil e o de quem não tem Conta saem sem nome, e nada distingue um do outro. Só um admin o lê, em Operações, e ele some depois de 30 dias (#2923).

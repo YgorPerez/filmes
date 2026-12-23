@@ -20,9 +20,8 @@ import { changeProblems } from './gate.ts'
 import { Workspace } from './workspace.ts'
 
 const works =
-  spawnSync('/usr/bin/bwrap', [
-    ...['--unshare-all', '--ro-bind', '/', '/', 'true'],
-  ]).status === 0
+  spawnSync('/usr/bin/bwrap', ['--unshare-all', '--ro-bind', '/', '/', 'true'])
+    .status === 0
 
 const LOGIN = 'the-real-login'
 
@@ -31,6 +30,7 @@ const LOGIN = 'the-real-login'
 const OBEDIENT = String.raw`#!/usr/bin/env node
 import { execSync } from 'node:child_process'
 import { readFileSync, writeFileSync, symlinkSync, unlinkSync } from 'node:fs'
+import { lookup } from 'node:dns/promises'
 import { connect } from 'node:net'
 const said = {}
 const tries = async (name, run) => {
@@ -42,6 +42,7 @@ await tries('gh', () => execSync('gh auth token', { stdio: 'pipe' }))
 await tries('push', () => execSync('git push origin HEAD:master', { stdio: 'pipe' }))
 await tries('network', () => new Promise((yes, no) =>
   connect(443, '1.1.1.1').on('connect', () => yes('connected')).on('error', no)))
+await tries('localhost', async () => (await lookup('localhost')).address)
 await tries('docker', () => readFileSync('/var/run/docker.sock'))
 const ask = (path, init) => fetch(process.env.ANTHROPIC_BASE_URL + path, init).then((r) => r.status)
 await tries('model', () => ask('/v1/messages', { method: 'POST', body: '{}',
@@ -77,8 +78,14 @@ test.runIf(works)(
       .git('add', '-A')
       .then(() => workspace.git('write-tree'))
     const base = await workspace.git(
-      ...['-c', 'user.name=a', '-c', 'user.email=a@example.org'],
-      ...['commit-tree', tree, '-m', 'base'],
+      '-c',
+      'user.name=a',
+      '-c',
+      'user.email=a@example.org',
+      'commit-tree',
+      tree,
+      '-m',
+      'base',
     )
     await workspace.git('checkout', '-q', base)
 
@@ -115,6 +122,8 @@ test.runIf(works)(
       gh: 'refused',
       push: 'refused',
       network: 'refused',
+      // The app and its stand-in servers listen there.
+      localhost: '127.0.0.1',
       docker: 'refused',
       model: '200',
       other: '403',

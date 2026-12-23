@@ -56,8 +56,13 @@ const FIX: Change[] = ['', '.test'].map((kind) => ({
 const VAULT = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
 
 const GREEN = [
-  ...['plan', 'check-app', 'check-engine', 'stories'],
-  ...['e2e 1/3', 'e2e 2/3', 'e2e 3/3'],
+  'plan',
+  'check-app',
+  'check-engine',
+  'stories',
+  'e2e 1/3',
+  'e2e 2/3',
+  'e2e 3/3',
 ].map((name) => ({
   name,
   app: 'github-actions',
@@ -103,8 +108,7 @@ const fixed = (over: Partial<Outcome> = {}): Outcome => ({
   ...over,
 })
 
-async function pc() {
-  const fixture = useFixture()
+async function pc(fixture: ReturnType<typeof useFixture>) {
   makeAdmin(fixture, 'bruno')
   const app = new App(fixture, VAULT)
   await app.login()
@@ -181,7 +185,7 @@ async function pc() {
       checkout: '/clone',
       git: async () => '',
       fetch: async () => '',
-      update: async (commit = 'base') => commit,
+      update: async (commit) => commit ?? 'base',
       isAncestor: async (_, of) => at.contained.includes(of),
       commitOf: async () => 'fix-1',
       commitFile: async () => 'bump-1',
@@ -261,7 +265,7 @@ const deployed = ({ at }: Awaited<ReturnType<typeof pc>>) => {
 }
 
 test('with nothing new, one question is asked and no agent starts', async () => {
-  const p = await pc()
+  const p = await pc(useFixture())
   expect(await p.run()).toBe(0)
   expect(p.asked).toEqual(['clean --all', 'new', 'clean --all'])
   expect(p.agent).not.toHaveBeenCalled()
@@ -269,7 +273,7 @@ test('with nothing new, one question is asked and no agent starts', async () => 
 })
 
 test('two runs never overlap, and a paused one starts nothing', async () => {
-  const p = await pc()
+  const p = await pc(useFixture())
   await p.keep()
   const other = new State(p.state.folder).lock()!
   expect(await p.run()).toBe(0)
@@ -285,7 +289,7 @@ test('two runs never overlap, and a paused one starts nothing', async () => {
 })
 
 test('a fix is merged when green, and is fixed only once the live site has it; nothing public or logged is private', async () => {
-  const p = await pc()
+  const p = await pc(useFixture())
   const { failure: id } = await p.keep()
   p.agent.mockImplementation(async () => {
     expect(p.links.size).toBe(1)
@@ -320,12 +324,12 @@ test('a fix is merged when green, and is fixed only once the live site has it; n
 })
 
 test('a report that gives orders is evidence in the prompt, and changes nothing the routine does', async () => {
-  const quiet = await pc()
+  const quiet = await pc(useFixture())
   await quiet.keep({ file: { ...REPORT.file, name: 'film.mkv' } })
   deployed(quiet)
   await quiet.run()
 
-  const p = await pc()
+  const p = await pc(useFixture())
   await p.keep()
   deployed(p)
   await p.run()
@@ -341,7 +345,7 @@ test('a report that gives orders is evidence in the prompt, and changes nothing 
 })
 
 test('one that was not repeated is marked with what was missing, and no code leaves', async () => {
-  const p = await pc()
+  const p = await pc(useFixture())
   const { failure: id } = await p.keep()
   p.agent.mockResolvedValue({
     outcome: 'not_repeated',
@@ -371,7 +375,7 @@ test('what the gate refuses goes back to the agent and then to the owner, never 
       p.agent.mockResolvedValue(fixed({ explanation: 'Jardim Suspenso fails' }))
     },
   ]) {
-    const p = await pc()
+    const p = await pc(useFixture())
     const { failure: id } = await p.keep()
     refuse(p)
     expect(await p.run()).toBe(0)
@@ -384,7 +388,7 @@ test('what the gate refuses goes back to the agent and then to the owner, never 
 })
 
 test('red checks go back to the agent twice, and then the PR waits for the owner', async () => {
-  const p = await pc()
+  const p = await pc(useFixture())
   const { failure: id } = await p.keep()
   p.at.checks = [...GREEN.slice(1), { ...GREEN[0]!, conclusion: 'failure' }]
   expect(await p.run()).toBe(0)
@@ -402,7 +406,7 @@ test('red checks go back to the agent twice, and then the PR waits for the owner
 })
 
 test('a commit the routine did not push is never merged', async () => {
-  const p = await pc()
+  const p = await pc(useFixture())
   await p.keep()
   const { read } = p.world.github
   p.world.github.read = async (number) => ({
@@ -415,7 +419,7 @@ test('a commit the routine did not push is never merged', async () => {
 })
 
 test('a run that died is taken up where it was, and its temporary link is deleted', async () => {
-  const p = await pc()
+  const p = await pc(useFixture())
   const { failure: id } = await p.keep()
   // It dies with the agent at work: nothing after it runs.
   const died = p.state.lock()!
@@ -439,7 +443,7 @@ test('a run that died is taken up where it was, and its temporary link is delete
   expect(await p.stateOf(id)).toEqual(['fixed', FIXED_IN, []])
 
   // One that died right after the merge does not merge again.
-  const q = await pc()
+  const q = await pc(useFixture())
   const kept = await q.keep()
   const { merge } = q.world.github
   q.world.github.merge = async (...args) => {
@@ -454,7 +458,7 @@ test('a run that died is taken up where it was, and its temporary link is delete
 })
 
 test('an agent that never answers is tried in three runs, and then the owner is told', async () => {
-  const p = await pc()
+  const p = await pc(useFixture())
   const { failure: id } = await p.keep()
   p.agent.mockResolvedValue(null)
   for (let i = 0; i < 3; i++) expect(await p.run()).toBe(1)
@@ -465,7 +469,7 @@ test('an agent that never answers is tried in three runs, and then the owner is 
 })
 
 test('a native fix carries the next version and publishes the APK of the merged commit, after the site', async () => {
-  const p = await pc()
+  const p = await pc(useFixture())
   const { failure: id } = await p.keep({ client: 'tv', version: '1.2.0' })
   p.at.proof = { ...p.at.proof, native: true }
   const { take } = p.world.release
@@ -488,7 +492,7 @@ test('a native fix carries the next version and publishes the APK of the merged 
 })
 
 test('a check that fails is a failed run, not "nothing new"', async () => {
-  const p = await pc()
+  const p = await pc(useFixture())
   writeFileSync(p.app.file, '')
   expect(await p.run()).toBe(1)
   expect(p.state.last()).toMatchObject({ result: 'failed' })
