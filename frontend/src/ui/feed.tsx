@@ -1,4 +1,4 @@
-import { Stars } from './ds/star-scale'
+import { Stars } from './ds/stars'
 import { Button, FormButton, AppLink, BusyLabel } from './ds/button'
 import {
   type ReactNode,

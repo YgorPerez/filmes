@@ -37,7 +37,8 @@ import { type MorePages, LoadMoreFoot, PagedList, SpoilerFold } from './feed'
 import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
 import { historySubmit } from '#/content/lists'
-import { StarScale, Stars } from './ds/star-scale'
+import { StarScale } from './ds/star-scale'
+import { Stars } from './ds/stars'
 
 // The Histórico (#1743, map #1740), in place of the Diário: every time she watched a film, newest first by the day, from
 // every source (`history`). Each watch is the poster, the title (to the film's page), the day (or that she does not

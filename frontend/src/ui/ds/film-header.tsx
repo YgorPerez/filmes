@@ -8,7 +8,7 @@ import { Poster } from './poster'
 import { formatNota } from './nota'
 import { Skeleton, SkeletonText } from './skeleton'
 import { Icon } from './icons'
-import { Stars } from './star-scale'
+import { Stars } from './stars'
 
 // The head of a film's page (#986), the screen the owner found "horrible" on the phone: one column at 390px with
 // nothing side by side that does not fit. The poster beside the title block, the title condensed and large, the

@@ -14,7 +14,7 @@ import {
 import { createPortal } from 'react-dom'
 import type { ClassIndRating } from '@filmes/engine'
 import { Icon, InlineIcon } from './ds/icons'
-import { Stars } from './ds/star-scale'
+import { Stars } from './ds/stars'
 import { CutGame, type CutRecord } from './ds/cut-game'
 import { openStorage } from './open-storage'
 import { usePanelDismiss } from './panel-dismiss'

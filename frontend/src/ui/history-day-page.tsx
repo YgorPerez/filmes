@@ -1,4 +1,4 @@
-import { Stars } from './ds/star-scale'
+import { Stars } from './ds/stars'
 import type { HistoryDay, PublicCommentJson } from '@filmes/engine'
 import type { ReactNode } from 'react'
 import {

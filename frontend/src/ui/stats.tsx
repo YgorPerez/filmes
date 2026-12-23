@@ -67,7 +67,7 @@ import {
   LineChart,
 } from './ds/bar-list'
 import { ties } from './ds/nota'
-import { Stars } from './ds/star-scale'
+import { Stars } from './ds/stars'
 import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'
 import { SegmentedLinks } from './ds/segmented-links'

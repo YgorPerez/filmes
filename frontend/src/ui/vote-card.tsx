@@ -15,7 +15,7 @@ import { VOTES } from './vote-sides'
 import { GROW, type useSwipe, type Cue } from './vote-sides'
 import { SwipeStamp } from './session-frame'
 import { FilmTitle } from './ds/film-cover'
-import { Stars } from './ds/star-scale'
+import { Stars } from './ds/stars'
 import { useHydrated } from './post-form'
 
 // One film's card on the swipe's deck (#420, the Dono's choice of 2026-11-28: Tinder's card): the whole poster at the

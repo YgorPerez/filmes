@@ -2,7 +2,7 @@ import type { HistoryItem } from '@filmes/engine'
 import { shortDate } from './dates'
 import { PROFILE } from './social-labels'
 import { SpoilerFold } from './feed'
-import { Stars } from './ds/star-scale'
+import { Stars } from './ds/stars'
 
 // What a watch of her Histórico says on its page (#594, #602, #1744; on the design system in #993): the day she watched it
 // (or that she does not remember), her Nota, whether she saw it again, then what she thought, a paragraph per blank line,
