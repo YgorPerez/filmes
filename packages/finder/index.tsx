@@ -4067,7 +4067,7 @@ function Finder({ children }: { children: ReactNode }) {
           {/* The TV's rail has it, and Você is a row of it (#2931). */}
           {!rail && screen.kind !== 'menu' && (
             <Choice quiet onPress={() => report()}>
-              <Text className={link}>{optionRowLabel('report')}</Text>
+              <Text className={body}>{optionRowLabel('report')}</Text>
             </Choice>
           )}
         </View>

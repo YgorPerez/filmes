@@ -108,9 +108,9 @@ class FailureReportTest {
         .setSystemFeature("amazon.hardware.fire_tv", true)
 
     /** The only source of the title plays. */
-    private fun play(audio: String = "pt-BR") {
+    private fun play(audio: String = "pt-BR", sources: String = "[1]") {
         screen.answer(JSONObject().put("url", "https://fixture.test/1").put("next", 1).put("fileId", file).put("linkId", "link-1")
-            .put("sources", JSONArray("[1]")).put("audio", JSONArray().put(audio))
+            .put("sources", JSONArray(sources)).put("audio", JSONArray().put(audio))
             .put("sourceDetails", JSONArray().put(JSONObject().put("next", 1).put("fileId", file)
                 .put("release", "Farol.2020.1080p.mkv").put("size", 7_000_000_000).put("codec", "HEVC").put("resolution", 1080)
                 .put("audio", JSONArray().put(audio)).put("addons", JSONArray().put("torrentio")))))
@@ -354,10 +354,12 @@ class FailureReportTest {
 
     @Test fun aFailureOnTheScreenKeepsItsOwnCode() {
         screen.automatic = false
-        play()
+        play(sources = "[1,2]")
         goOn(4)
         fail()
         findNothing()
+        // The way to the options from there: it lists the files, and the message stays under it.
+        screen.window.decorView.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Trocar fonte" }.performClick()
         report()
         press("Enviar")
         val said = reports().single()

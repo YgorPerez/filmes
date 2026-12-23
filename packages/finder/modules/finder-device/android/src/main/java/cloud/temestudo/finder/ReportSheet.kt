@@ -118,10 +118,12 @@ internal class ReportSheet(
             }, LinearLayout.LayoutParams(-2, content.dp(48)).apply { topMargin = content.dp(12) })
             content.addView(more, spaced(12))
         }
-        content.addView(kept, spaced(16))
-        content.addView(problems, spaced(12))
         scroll.addView(content)
-        frame(scroll, send)
+        frame(scroll, send, column().apply {
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(kept)
+            addView(problems)
+        })
     }
 
     override fun onStart() {
@@ -158,7 +160,6 @@ internal class ReportSheet(
             problems.text = if (status == 429) "Você já mandou vários agora há pouco. Tente de novo mais tarde."
                 else "Não deu para enviar. Confira a conexão e tente de novo."
             problems.visibility = View.VISIBLE
-            scroll.post { scroll.smoothScrollTo(0, problems.bottom) }
         }
     }
 
@@ -188,14 +189,14 @@ internal class ReportSheet(
         attach.post { attach.requestRectangleOnScreen(android.graphics.Rect(0, -picture.height, attach.width, attach.height)) }
     }
 
-    /** The sheet at the foot of the phone, in the middle of the TV, with [body] between its title and [action]. */
-    private fun frame(body: View, action: Button) {
+    /** The sheet at the foot of the phone, in the middle of the TV, with [body] between its title and [action], and [foot] always seen above it. */
+    private fun frame(body: View, action: Button, foot: View? = null) {
         val sheet = column().apply {
             isClickable = true
             background = GradientDrawable().apply {
                 val round = dp(20).toFloat()
-                val foot = if (tv) round else 0f
-                cornerRadii = floatArrayOf(round, round, round, round, foot, foot, foot, foot)
+                val low = if (tv) round else 0f
+                cornerRadii = floatArrayOf(round, round, round, round, low, low, low, low)
                 setColor(token(R.color.finder_raised))
             }
             addView(LinearLayout(host).apply {
@@ -209,6 +210,7 @@ internal class ReportSheet(
             })
             (body.parent as? ViewGroup)?.removeView(body)
             addView(body, LinearLayout.LayoutParams(-1, 0, 1f))
+            foot?.let(::addView)
             addView(action, LinearLayout.LayoutParams(if (tv) -2 else -1, dp(52)).apply { setMargins(dp(20), dp(8), dp(20), dp(16)) })
         }
         setContentView(FrameLayout(host).apply {

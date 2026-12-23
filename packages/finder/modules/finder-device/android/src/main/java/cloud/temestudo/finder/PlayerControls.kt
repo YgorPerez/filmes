@@ -172,6 +172,12 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
     var floating = false
         private set
+    /** "Relatar problema" is open: the pause screen would cover the picture she may send. */
+    var reporting = false
+        set(value) {
+            field = value
+            bands()
+        }
 
     init {
         isClickable = true
@@ -402,7 +408,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         topActions.visibility = ready
         if (prepared) nudge.refresh() else nudge.visibility = GONE
         chrome.background.alpha = if (prepared) 255 else 0
-        val on = paused && rested && !floating && !shown && pauseTitle.text.isNotBlank()
+        val on = paused && rested && !reporting && !floating && !shown && pauseTitle.text.isNotBlank()
         dim.visibility = if (on) VISIBLE else GONE
         pauseInfo.visibility = if (on) VISIBLE else GONE
     }

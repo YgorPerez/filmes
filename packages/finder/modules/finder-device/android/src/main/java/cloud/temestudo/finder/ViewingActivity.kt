@@ -166,7 +166,11 @@ open class ViewingActivity : Activity() {
         val said = described(code, status).put("file", file?.put("link", failures.link(file.getString("id"))))
         problem = ReportSheet(this, Problem(requests.failures.reportOf(this, said), download?.title ?: filmTitle, people()) {
             device?.let(requests::reporter)
-        }, torrentWorker, requests.failures).apply { show() }
+        }, torrentWorker, requests.failures).apply {
+            overlay.reporting = true
+            setOnDismissListener { overlay.reporting = false }
+            show()
+        }
     }
 
     /** Reads why the link of [source] failed, before another file takes its place. */
@@ -1241,7 +1245,6 @@ open class ViewingActivity : Activity() {
         failures.again()
         lastMedia = "media_error" to null
         lastFailed = null
-        shownFailure = null
     }
 
     private fun countCandidate(data: JSONObject) {
@@ -1913,6 +1916,7 @@ open class ViewingActivity : Activity() {
         race?.cancel()
         stopLanguageSearch()
         if (ended) return
+        shownFailure = null
         if (manual) resetAttempts()
         if (manual) outcomes.search()
         nextEpisode.clear()
