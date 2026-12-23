@@ -1412,6 +1412,37 @@ type FilmRowProps = {
   onChange?: (marks: FilmMarks) => void
 }
 
+/** The row's title, whose button stretches over the closed row. */
+function RowTitle({
+  id,
+  film,
+  level,
+  open,
+  toggle,
+}: {
+  id: string
+  film: BillboardFilm
+  level: 2 | 3
+  open: boolean
+  toggle: () => void
+}) {
+  const Title = level === 3 ? 'h3' : 'h2'
+  return (
+    <Title id={id} className="scroll-mt-24 text-title-s wrap-anywhere">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={`${id}-motivos`}
+        onClick={toggle}
+        className="line-clamp-2 cursor-pointer text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-ink"
+      >
+        <span className="text-fg-2 tabular-nums">{film.position} </span>
+        {film.title}
+      </button>
+    </Title>
+  )
+}
+
 /** A film of the Cartaz (#2957). The title is the button, stretched over
  * the closed row; the one film everyone already told opens by itself. */
 function FilmRow(props: FilmRowProps) {
@@ -1420,7 +1451,6 @@ function FilmRow(props: FilmRowProps) {
   const [open, setOpen] = useState(Boolean(film.reactions))
   const fraction = useContext(PlaybackFractions)[film.id]
   const id = `filme-${film.id}`
-  const Title = level === 3 ? 'h3' : 'h2'
   return (
     <article aria-labelledby={id} data-swap={marks?.swap || undefined}>
       <div className="group/row relative flex gap-md p-md hover:bg-sunken">
@@ -1433,18 +1463,13 @@ function FilmRow(props: FilmRowProps) {
           className={`w-14 shrink-0 self-start rounded-sm ${marks?.swap ? 'opacity-60' : ''}`}
         />
         <div className="flex min-w-0 flex-1 flex-col gap-2xs">
-          <Title id={id} className="scroll-mt-24 text-title-s wrap-anywhere">
-            <button
-              type="button"
-              aria-expanded={open}
-              aria-controls={`${id}-motivos`}
-              onClick={() => setOpen(!open)}
-              className="line-clamp-2 cursor-pointer text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-ink"
-            >
-              <span className="text-fg-2 tabular-nums">{film.position} </span>
-              {film.title}
-            </button>
-          </Title>
+          <RowTitle
+            id={id}
+            film={film}
+            level={level}
+            open={open}
+            toggle={() => setOpen(!open)}
+          />
           <div className="flex flex-wrap items-center gap-x-sm gap-y-2xs">
             <RowFacts film={film} people={people} />
             <RowStamps

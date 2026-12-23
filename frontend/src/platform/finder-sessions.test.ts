@@ -106,21 +106,6 @@ test('Sessões no celular: lists the open Sessões she sees and reads one as her
     expect(card.groupTitle).not.toHaveProperty('you')
     expect(card.groupTitle).not.toHaveProperty('lines')
   }
-  // Her own phone says who each reason is about, as the site's Cartaz (#2957).
-  const reasons = view.cards.flatMap((card) => card.why?.lines ?? [])
-  expect(reasons).toContainEqual(
-    expect.objectContaining({
-      who: expect.arrayContaining(['Você']),
-      strength: expect.stringMatching(/^(strong|moderate|weak)$/u),
-      source: expect.any(String),
-    }),
-  )
-  expect(reasons.map((line) => line.text).join(' ')).not.toMatch(/ de 10 /u)
-  for (const { why, reason } of view.cards) {
-    expect(why).toBeDefined()
-    if (why?.lines.length)
-      expect(why.lines.map((line) => line.text)).toContain(reason?.text)
-  }
   const [first, second] = view.cards.map((card) => card.id)
   const voted = await post('sessao-votar', {
     session: id,
@@ -267,6 +252,28 @@ test('Pedir filme reopens with the same visible request from words or the guide 
     (await post('sessao-pedir', { attendees, guide: { casa: ['outra'] } }))
       .status,
   ).toBe(400)
+})
+
+test('Sessões no celular: her own phone says who each reason is about, as the site’s Cartaz (#2957)', async () => {
+  const { post, read } = await brunoPhone(useFixture())
+  const { id } = (await (
+    await post('sessao-pedir', { attendees: ['bruno', 'iara'] })
+  ).json()) as { id: string }
+  const { cards } = await read(id)
+  const reasons = cards.flatMap((card) => card.why?.lines ?? [])
+  expect(reasons).toContainEqual(
+    expect.objectContaining({
+      who: expect.arrayContaining(['Você']),
+      strength: expect.stringMatching(/^(strong|moderate|weak)$/u),
+      source: expect.any(String),
+    }),
+  )
+  // In stars, as every screen writes a Nota (#2966).
+  expect(reasons.map((line) => line.text).join(' ')).not.toMatch(/ de 10 /u)
+  const reasoned = cards.filter((card) => card.reason)
+  expect(reasoned.length).toBeGreaterThan(0)
+  for (const { why, reason } of reasoned)
+    expect(why?.lines).toContainEqual(reason)
 })
 
 test('Cartaz retries an interrupted edit, keeps positions and records only the named Já vi (#2359)', async () => {
