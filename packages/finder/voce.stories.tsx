@@ -49,6 +49,7 @@ function Voce({
           lists: press,
           stats: press,
           household: press,
+          downloads: press,
           settings: press,
           about: press,
         }}

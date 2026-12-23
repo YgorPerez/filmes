@@ -33,6 +33,8 @@
     "./invitation": "./invitation.ts",
     "./handoff": "./handoff.ts",
     "./home": "./home.ts",
+    "./trailer": "./trailer.ts",
+    "./use-trailer": "./use-trailer.ts",
     "./title-card": "./title-card.ts",
     "./session-view": "./session-view.ts",
     "./title-page": "./title-page.ts",
@@ -71,7 +73,7 @@
     "./you-words": "./you-words.ts"
   },
   "scripts": {
-    "test": "node --test question.test.ts app-config.test.ts edits.test.ts episode-marks.test.ts avatars.test.ts explore-chrome.test.ts client.test.ts handoff.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts local-service.test.ts subtitles.test.ts source-details.test.ts play-labels.test.ts embedded-audio.test.ts converted-file.test.ts kept-links.test.ts picture-conversion.test.ts skip-markers.test.ts subtitle-delay.test.ts local-reading.test.ts subtitle-appearance.test.ts viewport.test.ts tv-focus.test.ts personal.test.ts player-options.test.ts playback-recovery.test.ts personal-stats.test.ts loading.test.ts page-cache.test.ts session-view.test.ts invitation.test.ts session-access.test.ts title-page.test.ts supplied-media.test.ts source-race.test.ts language-search.test.ts playback-outcome.test.ts choice-look.test.ts cut-game.test.ts routes.test.ts back.test.ts filter-navigation.test.ts filter-facets.test.ts page-frame.test.ts stars.test.ts",
+    "test": "node --test question.test.ts app-config.test.ts edits.test.ts episode-marks.test.ts avatars.test.ts explore-chrome.test.ts client.test.ts handoff.test.ts home.test.ts last-viewers.test.ts theme.test.ts settings.test.ts local-service.test.ts subtitles.test.ts source-details.test.ts play-labels.test.ts embedded-audio.test.ts converted-file.test.ts kept-links.test.ts picture-conversion.test.ts skip-markers.test.ts subtitle-delay.test.ts local-reading.test.ts subtitle-appearance.test.ts viewport.test.ts tv-focus.test.ts personal.test.ts player-options.test.ts playback-recovery.test.ts personal-stats.test.ts loading.test.ts page-cache.test.ts session-view.test.ts invitation.test.ts session-access.test.ts title-page.test.ts supplied-media.test.ts source-race.test.ts language-search.test.ts playback-outcome.test.ts choice-look.test.ts cut-game.test.ts routes.test.ts back.test.ts filter-navigation.test.ts filter-facets.test.ts page-frame.test.ts stars.test.ts trailer.test.ts",
     "typecheck": "tsc --noEmit",
     "apk": "pnpm run prebuild && cd android && ./gradlew assembleDebug :finder-device:testDebugUnitTest",
     "prebuild": "EXPO_NO_GIT_STATUS=1 expo prebuild --clean --platform android --no-install",

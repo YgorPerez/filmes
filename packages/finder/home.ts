@@ -196,16 +196,20 @@ export type TrailerDevice = {
  * costs more than it gives. */
 export const TRAILER_MIN_MEMORY_GB = 4
 
-/** Whether the hero's trailer starts by itself. Never without a trailer,
- * on a device low on memory, with Save-Data or reduced motion: there the
- * hero stays a still and "Ver trailer" starts it on request. */
-export function trailerAutoplay(
+/** How the hero's trailer starts (#1953, #2971): by itself after a still
+ * moment; only when she asks for it, on a device low on memory or with
+ * Save-Data or reduced motion; or never, with no trailer to play. */
+export function trailerStart(
   trailer: string | null | undefined,
   device: TrailerDevice,
-) {
-  if (!youtubeId(trailer)) return false
-  if (device.lowMemory || device.saveData || device.reducedMotion) return false
-  return device.memory === undefined || device.memory >= TRAILER_MIN_MEMORY_GB
+): 'itself' | 'asked' | 'never' {
+  if (!youtubeId(trailer)) return 'never'
+  const held =
+    device.lowMemory ||
+    device.saveData ||
+    device.reducedMotion ||
+    (device.memory !== undefined && device.memory < TRAILER_MIN_MEMORY_GB)
+  return held ? 'asked' : 'itself'
 }
 
 const YOUTUBE =
@@ -215,26 +219,6 @@ const YOUTUBE =
 export function youtubeId(trailer: string | null | undefined) {
   const match = trailer ? YOUTUBE.exec(trailer) : null
   return match ? (match[1] ?? match[2] ?? null) : null
-}
-
-/** The privacy-enhanced embed of the trailer: muted, without controls or
- * related videos, looping, inline on a phone. */
-export function trailerEmbed(trailer: string | null | undefined) {
-  const id = youtubeId(trailer)
-  if (!id) return null
-  const params = new URLSearchParams({
-    autoplay: '1',
-    mute: '1',
-    controls: '0',
-    loop: '1',
-    playlist: id,
-    playsinline: '1',
-    rel: '0',
-    modestbranding: '1',
-    disablekb: '1',
-    iv_load_policy: '3',
-  })
-  return `https://www.youtube-nocookie.com/embed/${id}?${params}`
 }
 
 /** The same movie can occur in Continuar, Para você and a mood row. */

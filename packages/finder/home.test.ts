@@ -32,8 +32,7 @@ import {
   groupShelf,
   returnToShelf,
   homeRows,
-  trailerAutoplay,
-  trailerEmbed,
+  trailerStart,
   youtubeId,
 } from './home.ts'
 
@@ -200,29 +199,18 @@ void test('an empty home has no hero, and one with only progress leads with it',
   assert.equal(homeHero(rows)?.id, 'z')
 })
 
-void test('the trailer plays muted by itself only where it exists and the device can afford it', () => {
+void test('the trailer starts by itself only where it exists and the device can afford it', () => {
   const trailer = 'https://www.youtube.com/watch?v=hOrAsPtBr01'
-  assert.equal(trailerAutoplay(trailer, {}), true)
-  assert.equal(trailerAutoplay(trailer, { memory: 8 }), true)
-  assert.equal(trailerAutoplay(trailer, { memory: 2 }), false)
-  assert.equal(trailerAutoplay(trailer, { lowMemory: true }), false)
-  assert.equal(trailerAutoplay(trailer, { saveData: true }), false)
-  assert.equal(trailerAutoplay(trailer, { reducedMotion: true }), false)
-  assert.equal(trailerAutoplay(null, {}), false)
-  assert.equal(trailerAutoplay('https://evil.example/watch?v=x', {}), false)
-})
-
-void test('only a YouTube link becomes a muted, privacy-enhanced embed', () => {
+  assert.equal(trailerStart(trailer, {}), 'itself')
+  assert.equal(trailerStart(trailer, { memory: 8 }), 'itself')
+  assert.equal(trailerStart(trailer, { memory: 2 }), 'asked')
+  assert.equal(trailerStart(trailer, { lowMemory: true }), 'asked')
+  assert.equal(trailerStart(trailer, { saveData: true }), 'asked')
+  assert.equal(trailerStart(trailer, { reducedMotion: true }), 'asked')
+  assert.equal(trailerStart(null, {}), 'never')
+  assert.equal(trailerStart('https://evil.example/watch?v=x', {}), 'never')
   assert.equal(youtubeId('https://youtu.be/abcDEF123'), 'abcDEF123')
   assert.equal(youtubeId('https://www.youtube.com/watch?v=a&b=c'), null)
-  const embed = new URL(
-    trailerEmbed('https://www.youtube.com/watch?v=hOrAsPtBr01')!,
-  )
-  assert.equal(embed.origin, 'https://www.youtube-nocookie.com')
-  assert.equal(embed.pathname, '/embed/hOrAsPtBr01')
-  assert.equal(embed.searchParams.get('mute'), '1')
-  assert.equal(embed.searchParams.get('autoplay'), '1')
-  assert.equal(trailerEmbed(undefined), null)
 })
 
 void test('film thresholds, dismissal and episode progress apply across poster rows', () => {

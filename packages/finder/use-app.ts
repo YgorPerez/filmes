@@ -132,6 +132,9 @@ export function useApp() {
     void open(home, { shelves: true })
   }, [open, lastShelf])
   const { offline, shelves, clearShelves } = useKeptPages(reread, restart)
+  // Whether Início's own question, every few seconds, went unanswered: a
+  // connection lost there turns up before any page is read (#2955).
+  const [unanswered, setUnanswered] = useState(false)
   useEffect(
     () =>
       pages.listen((event) => {
@@ -509,20 +512,26 @@ export function useApp() {
     }
   }, [screen, setScreen, target, open, launchPhone])
   const checkPairing = () => void pairing.current?.check()
-  async function library(person: string, name: string) {
+  /** `menu`: the Você she came from, which Back returns to (#2955). */
+  async function library(person: string, name: string, menu?: Menu) {
     await open(
       async () => ({
         kind: 'library',
         person,
         name,
         films: await client.library(person),
+        menu,
       }),
-      { shape: 'list', tab: 'download' },
+      { shape: 'list', tab: 'you' },
     )
   }
-  function downloads() {
-    void open(client.downloads, { shape: 'list', tab: 'download' })
+  function downloadsFrom(menu?: Menu) {
+    void open(async () => ({ ...(await client.downloads()), menu }), {
+      shape: 'list',
+      tab: 'you',
+    })
   }
+  const downloads = () => downloadsFrom()
   /** `focus`: the row she comes back from. */
   function settings(from?: ShelfScreen, focus?: MenuRow) {
     const back = from ?? lastShelf.last()
@@ -746,7 +755,7 @@ export function useApp() {
         void open(launchPhone, { shelves: true })
         return true
       case 'downloads':
-        downloads()
+        downloadsFrom(step.menu as Menu | undefined)
         return true
       case 'shelf':
         showShelf(step.to as ShelfScreen)
@@ -1005,6 +1014,7 @@ export function useApp() {
     column,
     discoverFilms,
     downloads,
+    downloadsFrom,
     forgetTarget,
     goHome,
     homeResume,
@@ -1045,6 +1055,7 @@ export function useApp() {
     setScreen,
     setSelected,
     setSelectedRow,
+    setUnanswered,
     setViewingRevision,
     settings,
     shelfOffset,
@@ -1063,6 +1074,7 @@ export function useApp() {
     target,
     titleFrom,
     tvSearch,
+    unanswered,
     verifiedPerson,
     viewingRevision,
     watch,

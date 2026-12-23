@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { Text } from 'react-native'
 import { Choice, Credential, label, link } from './access'
-import { button, signOut } from './app-buttons'
+import { signOut } from './app-buttons'
 import { device, network, pages, request } from './app-device'
 import { type Screen } from './app-screens'
 import { heading, body } from './cinema'
@@ -16,7 +16,7 @@ export function devicePage(
   app: App,
   screen: Extract<Screen, { kind: 'device' }>,
 ) {
-  const { back, downloads, settings } = app
+  const { back, settings } = app
   const { id, deviceName } = screen.home
   return (
     <>
@@ -33,7 +33,6 @@ export function devicePage(
       )}
       <DeviceQuality />
       <StorageSettings television={device.television} />
-      {button('Downloads', downloads)}
       {signOut(app, screen.menu.back?.chooser.person)}
     </>
   )

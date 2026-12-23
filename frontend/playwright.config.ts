@@ -33,6 +33,10 @@ export default defineConfig({
     // The Chrome installed on the machine; GitHub's ubuntu image has it too.
     channel: 'chrome',
     screenshot: 'only-on-failure',
+    // The home's hero asks YouTube for its trailer (#2971): no test does.
+    launchOptions: {
+      args: ['--host-resolver-rules=MAP www.youtube-nocookie.com ~NOTFOUND'],
+    },
   },
   projects: [
     {

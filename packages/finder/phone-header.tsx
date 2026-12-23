@@ -1,6 +1,6 @@
-// The phone's header: the brand, Downloads and the control of a TV.
+// The phone's header: the brand and the control of a TV.
 import { useEffect, useState } from 'react'
-import { DeviceEventEmitter, Image, ScrollView, Text, View } from 'react-native'
+import { DeviceEventEmitter, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { device, network } from './app-device'
 import { PLAYBACK_OFF } from './app-viewing'
@@ -12,7 +12,6 @@ import {
   playbackButtons,
   type RemoteFrame,
 } from './live'
-import { useColors } from './palette'
 import { type Film } from './screens'
 import { theme } from './theme'
 import { Input } from './ui/input'
@@ -20,8 +19,6 @@ import { useViewport } from './viewport-root'
 
 export function PhoneRemote({
   onHome,
-  downloads,
-  inDownloads,
   film,
   household,
   person,
@@ -30,8 +27,6 @@ export function PhoneRemote({
   beforeCast,
 }: {
   onHome: () => void
-  downloads: () => void
-  inDownloads: boolean
   film?: Film
   /** The Casa plays nothing (#2610): no "Assistir na TV". */
   closed?: boolean
@@ -43,7 +38,6 @@ export function PhoneRemote({
   viewer: string
 }) {
   const [destination, setDestination] = useState('')
-  const color = useColors()
   const [frame, setFrame] = useState<RemoteFrame>()
   const [remote] = useState(() =>
     liveController((message) =>
@@ -77,8 +71,8 @@ export function PhoneRemote({
     <View
       style={{
         paddingHorizontal: theme.spacing.gutter,
-        paddingTop: height < 480 ? 8 : 20,
-        paddingBottom: 10,
+        // The brand's own target brings the air around it.
+        paddingVertical: 4,
       }}
     >
       <View
@@ -90,22 +84,6 @@ export function PhoneRemote({
         }}
       >
         <Brand onHome={onHome} />
-        <Choice
-          compact
-          quiet
-          onPress={downloads}
-          selected={inDownloads}
-          accessibilityLabel="Downloads"
-        >
-          <Image
-            source={{ uri: 'asset:/download.png' }}
-            style={{
-              width: 24,
-              height: 24,
-              tintColor: inDownloads ? color.brandInk : color.fg,
-            }}
-          />
-        </Choice>
         {inactive && (
           <Choice
             compact
