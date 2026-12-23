@@ -221,7 +221,7 @@ export async function personSessionView(
   person: string,
 ): Promise<Outcome<SessionView>> {
   const [made, read, votes] = await Promise.all([
-    engine.run(billboard({ session: id })),
+    engine.run(billboard({ session: id }), { owner: person }),
     engine.run(readSession(id)),
     engine.run(sessionVotesOf(id, person)),
   ])
@@ -254,6 +254,7 @@ async function personSource(
   const open = model.open && !model.tonight?.confirmed
   return {
     billboard: model,
+    evidence: attends,
     waiting: waitingOf(front),
     date: pyStrValue(front.get('date') ?? ''),
     invite: open && attends ? await sessionInvite(engine, model.session) : null,

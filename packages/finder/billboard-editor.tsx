@@ -1,32 +1,28 @@
-import { Checkbox } from './ui/checkbox'
 import { Toggle } from './ui/toggle'
-import { useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Modal, ScrollView, Text, View } from 'react-native'
 import { Field } from './social-parts'
 import { Guide } from './sessions-screen'
 import { guideFields, type Picks } from './request-guide'
 import { Choice, label, primaryLabel } from './access'
 import { alert, body, heading } from './cinema'
+import { BackLink } from './page-parts'
+import type { BillboardDraft, Editor } from './billboard-draft'
 import type { SessionAccess } from './session-access'
-import type {
-  BillboardChange,
-  BillboardMark,
-  SessionView,
-  SessionCard,
-} from './session-view'
+import type { BillboardMark, SessionView } from './session-view'
 import { StarScale } from './star-scale'
 import { starsLabel } from './stars'
 import { BarRoom } from './viewport-root'
 
 type Props = {
   view: SessionView
-  editor: NonNullable<SessionView['editor']>
+  editor: Editor
   access: SessionAccess
-  again: () => Promise<void>
-  details: (card: SessionCard) => ReactNode
+  draft: BillboardDraft
 }
 
-function FilmMarks({
+/** Trocar and Já vi of one film, on what its row opens. */
+export function FilmMarks({
   mark,
   change,
   view,
@@ -44,7 +40,7 @@ function FilmMarks({
       >
         <Text className={label}>{mark.swap ? '✓ Trocar' : 'Trocar'}</Text>
       </Toggle>
-      <Text className={body}>Já vi · Escolha quem assistiu e dê uma nota.</Text>
+      <Text className={body}>Já vi: escolha quem assistiu e dê a nota.</Text>
       {view.members.map(({ person, name }) => {
         const value = mark.ratings[person]
         return (
@@ -84,14 +80,14 @@ function MoodChoices({
   chosen,
   choose,
 }: {
-  editor: Props['editor']
+  editor: Editor
   chosen: readonly string[]
   choose: (next: string[]) => void
 }) {
   return (
     <>
-      <Text className={heading}>Clima</Text>
-      <Text className={body}>Mudar o clima refaz a lista inteira.</Text>
+      <Text className={heading}>Mudar o clima</Text>
+      <Text className={body}>Outro clima refaz a lista inteira.</Text>
       <View className="flex-row flex-wrap gap-2">
         {editor.choices.map((mood) => {
           const on = chosen.includes(mood)
@@ -118,76 +114,16 @@ function MoodChoices({
   )
 }
 
-function Draft({
-  view,
-  editor,
-  details,
-  draft,
-  change,
-}: Pick<Props, 'view' | 'editor' | 'details'> & {
-  draft: BillboardChange
-  change: (next: BillboardChange) => void
-}) {
-  return (
-    <>
-      <Text className={heading}>Editar o Cartaz</Text>
-      <Text className={body}>{view.request}</Text>
-      {view.cards.map((card) => (
-        <View key={card.id} className="gap-2">
-          <Text className={heading}>
-            {card.number}. {card.title}
-          </Text>
-          {details(card)}
-          <FilmMarks
-            view={view}
-            mark={draft.marks[card.id] ?? { swap: false, ratings: {} }}
-            change={(mark) =>
-              change({ ...draft, marks: { ...draft.marks, [card.id]: mark } })
-            }
-          />
-        </View>
-      ))}
-      {editor.removed?.map(({ id, title }) => {
-        const back = draft.bringBack ?? []
-        const selected = back.includes(id)
-        return (
-          <Checkbox
-            key={id}
-            checked={selected}
-            onCheckedChange={() =>
-              change({
-                ...draft,
-                bringBack: selected
-                  ? back.filter((f) => f !== id)
-                  : [...back, id],
-              })
-            }
-          >
-            <Text className={label + ' shrink'}>Trazer de volta {title}</Text>
-          </Checkbox>
-        )
-      })}
-      <MoodChoices
-        editor={editor}
-        chosen={draft.moods}
-        choose={(moods) => change({ ...draft, moods })}
-      />
-    </>
-  )
-}
-
 function useRequestDraft() {
   const [picks, pick] = useState<Picks>({})
   const [words, write] = useState('')
   const [preset, choose] = useState<string>()
-  const [adjusting, adjust] = useState(false)
   const guide = guideFields(picks)
   const changed = !!(Object.keys(guide).length || words.trim() || preset)
   const reset = () => {
     pick({})
     write('')
     choose(undefined)
-    adjust(false)
   }
   return {
     picks,
@@ -196,90 +132,71 @@ function useRequestDraft() {
     write,
     preset,
     choose,
-    adjusting,
-    adjust,
     guide,
     changed,
     reset,
   }
 }
 
-function hasMarks(pending: BillboardChange, editor: Props['editor']) {
+/** Sends what she marked, or drops it: on the page and on what a row opens,
+ * whose `sent` closes it. */
+export function SendMarks({
+  draft,
+  primary = true,
+  sent,
+}: {
+  draft: BillboardDraft
+  /** The screen's one velvet button, unless it has another. */
+  primary?: boolean
+  sent?: () => void
+}) {
+  const { status } = draft
+  if (status === 'sending') return <Text className={body}>Enviando…</Text>
+  if (!draft.marked) return null
   return (
-    !!pending.bringBack?.length ||
-    Object.values(pending.marks).some(
-      (m) => m.swap || Object.keys(m.ratings).length > 0,
-    ) ||
-    editor.choices.some(
-      (m) => pending.moods.includes(m) !== editor.moods.includes(m),
-    )
+    <View className="gap-2">
+      {status === 'failed' && <NotSent />}
+      <Choice
+        primary={primary}
+        onPress={() => void draft.send().then((ok) => ok && sent?.())}
+      >
+        <Text className={primary ? primaryLabel : label}>
+          {status === 'failed' ? 'Tentar de novo' : 'Enviar alterações'}
+        </Text>
+      </Choice>
+      <Choice quiet onPress={draft.discard}>
+        <Text className={label}>Descartar alterações</Text>
+      </Choice>
+    </View>
   )
 }
 
-function useDraft({ view, editor, access, again }: Props) {
-  const request = useRequestDraft()
-  const [visible, show] = useState(false)
-  const [draft, change] = useState<BillboardChange>()
-  const [status, set] = useState<'sending' | 'failed' | 'saved' | 'refresh'>()
-  const busy = useRef(false)
-  const pending: BillboardChange = draft ?? {
-    session: view.id,
-    version: editor.version,
-    marks: {},
-    moods: editor.moods,
-  }
-  const dirty = request.changed || hasMarks(pending, editor)
-  const send = async () => {
-    if (busy.current) return
-    busy.current = true
-    set('sending')
-    try {
-      await access.edit(
-        request.adjusting
-          ? {
-              session: view.id,
-              version: editor.version,
-              guide: request.guide,
-              request: request.words,
-              preset: request.preset,
-            }
-          : pending,
-      )
-      request.reset()
-      change(undefined)
-      show(false)
-      set('saved')
-      await again().catch(() => set('refresh'))
-    } catch {
-      set('failed')
-    }
-    busy.current = false
-  }
-  const close = () => {
-    if (!busy.current) show(false)
-  }
-  return {
-    request,
-    visible,
-    show,
-    dirty,
-    status,
-    set,
-    pending,
-    change,
-    send,
-    close,
-  }
-}
+const NotSent = () => (
+  <Text accessibilityRole="alert" className={alert}>
+    Não deu para enviar. Suas alterações continuam aqui.
+  </Text>
+)
 
-type State = ReturnType<typeof useDraft>
+/** What came of the last send, on the page. */
+export function SendStatus({ draft }: { draft: BillboardDraft }) {
+  if (draft.status === 'saved' && !draft.marked)
+    return <Text className={body}>Alterações salvas.</Text>
+  if (draft.status !== 'refresh') return null
+  return (
+    <Choice onPress={() => void draft.refresh()}>
+      <Text className={label}>Alterações salvas. Atualizar Cartaz</Text>
+    </Choice>
+  )
+}
 
 function RequestForm({
   view,
   editor,
   access,
   request,
-}: Pick<Props, 'view' | 'editor' | 'access'> & { request: State['request'] }) {
+}: Pick<Props, 'view' | 'editor' | 'access'> & {
+  request: ReturnType<typeof useRequestDraft>
+}) {
   const [open, show] = useState(false)
   return (
     <>
@@ -331,116 +248,137 @@ function RequestForm({
   )
 }
 
-function EditForm({
+/** A page of its own over the Cartaz. */
+function Sheet({
+  close,
+  children,
+}: {
+  close: () => void
+  children: ReactNode
+}) {
+  return (
+    <Modal onRequestClose={close}>
+      <BarRoom className="bg-sunken">
+        <ScrollView className="bg-sunken" contentContainerClassName="p-6 gap-4">
+          <BackLink label="Voltar ao Cartaz" onPress={close} />
+          {children}
+        </ScrollView>
+      </BarRoom>
+    </Modal>
+  )
+}
+
+/** Clima on the draft the rows write on. */
+function MoodSheet({
+  editor,
+  draft,
+  close,
+}: Pick<Props, 'editor' | 'draft'> & { close: () => void }) {
+  return (
+    <Sheet close={close}>
+      <MoodChoices
+        editor={editor}
+        chosen={draft.pending.moods}
+        choose={(moods) => draft.change({ moods })}
+      />
+      <SendMarks draft={draft} sent={close} />
+    </Sheet>
+  )
+}
+
+/** Editar pedido, with a draft of its own: it redoes the list whatever the
+ * rows say. */
+function RequestSheet({
   view,
   editor,
-  details,
   access,
-  state,
-}: Props & { state: State }) {
-  const { dirty, status, set, pending, change, send, close } = state
+  draft,
+  request,
+  close,
+}: Props & {
+  request: ReturnType<typeof useRequestDraft>
+  close: () => void
+}) {
+  const { status } = draft
+  const send = () =>
+    draft.save({
+      session: view.id,
+      version: editor.version,
+      guide: request.guide,
+      request: request.words,
+      preset: request.preset,
+    })
   return (
-    <>
-      <Choice preferred onPress={close}>
-        <Text className={label}>Voltar ao Cartaz</Text>
-      </Choice>
-      {state.request.adjusting ? (
-        <RequestForm
-          view={view}
-          editor={editor}
-          access={access}
-          request={state.request}
-        />
-      ) : (
-        <Draft
-          view={view}
-          editor={editor}
-          draft={pending}
-          change={change}
-          details={details}
-        />
-      )}
-      {status === 'failed' && (
-        <Text accessibilityRole="alert" className={alert}>
-          Não deu para enviar. Suas alterações continuam aqui.
-        </Text>
-      )}
-      {dirty && (
-        <Choice primary onPress={() => void send()}>
+    <Sheet close={close}>
+      <RequestForm
+        view={view}
+        editor={editor}
+        access={access}
+        request={request}
+      />
+      {status === 'failed' && <NotSent />}
+      {request.changed && (
+        <Choice
+          primary
+          onPress={() =>
+            void send().then((ok) => {
+              if (!ok) return
+              request.reset()
+              close()
+            })
+          }
+        >
           <Text className={primaryLabel}>
-            {status === 'failed' ? 'Tentar de novo' : 'Enviar alterações'}
+            {status === 'sending'
+              ? 'Enviando…'
+              : status === 'failed'
+                ? 'Tentar de novo'
+                : 'Enviar alterações'}
           </Text>
         </Choice>
       )}
       <Choice
         quiet
         onPress={() => {
-          change(undefined)
-          state.request.reset()
-          set(undefined)
+          request.reset()
+          draft.discard()
           close()
         }}
       >
         <Text className={label}>Descartar edição</Text>
       </Choice>
-    </>
+    </Sheet>
   )
 }
 
+/** What changes the whole list, after it: Clima and the request. */
 export function BillboardEditor(props: Props) {
-  const state = useDraft(props)
-  const { visible, show, dirty, status, set, close } = state
-  const { again } = props
+  const { editor, draft } = props
+  const request = useRequestDraft()
+  const [shown, show] = useState<'moods' | 'request'>()
+  const close = () => {
+    if (draft.status !== 'sending') show(undefined)
+  }
   return (
     <>
-      <Choice
-        onPress={() => {
-          if (!dirty) state.request.adjust(false)
-          show(true)
-        }}
-      >
-        <Text className={label}>
-          {dirty ? 'Continuar edição' : 'Editar o Cartaz'}
-        </Text>
-      </Choice>
-      {!dirty && (
-        <Choice
-          onPress={() => {
-            state.request.adjust(true)
-            show(true)
-          }}
-        >
-          <Text className={label}>Editar pedido</Text>
+      {editor.choices.length > 0 && !request.changed && (
+        <Choice onPress={() => show('moods')}>
+          <Text className={label}>Mudar o clima</Text>
         </Choice>
       )}
-      {status === 'saved' && <Text className={body}>Alterações salvas.</Text>}
-      {status === 'refresh' && (
-        <Choice
-          onPress={() =>
-            void again().then(
-              () => set('saved'),
-              () => set('refresh'),
-            )
-          }
-        >
-          <Text className={label}>Alterações salvas. Atualizar Cartaz</Text>
+      {/* The request makes a new list, and the marks belong to this one. */}
+      {!draft.marked && (
+        <Choice onPress={() => show('request')}>
+          <Text className={label}>
+            {request.changed ? 'Continuar edição' : 'Editar pedido'}
+          </Text>
         </Choice>
       )}
-      {visible && (
-        <Modal onRequestClose={close}>
-          <BarRoom className="bg-sunken">
-            <ScrollView
-              className="bg-sunken"
-              contentContainerClassName="p-6 gap-4"
-            >
-              {status === 'sending' ? (
-                <Text className={body}>Enviando…</Text>
-              ) : (
-                <EditForm {...props} state={state} />
-              )}
-            </ScrollView>
-          </BarRoom>
-        </Modal>
+      {shown === 'moods' && (
+        <MoodSheet editor={editor} draft={draft} close={close} />
+      )}
+      {shown === 'request' && (
+        <RequestSheet {...props} request={request} close={close} />
       )}
     </>
   )

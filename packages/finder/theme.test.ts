@@ -198,6 +198,7 @@ const SCREENS = [
   'about-screen.tsx',
   'access.tsx',
   'card-menu.tsx',
+  'cartaz-list.tsx',
   'cinema.tsx',
   'downloads.tsx',
   'index.tsx',
