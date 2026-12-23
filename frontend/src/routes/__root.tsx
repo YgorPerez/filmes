@@ -16,7 +16,7 @@ import { viewingPath, viewerTheme } from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
 import NavigationRecovery from '#/ui/navigation-recovery'
 import { Intro } from '#/ui/intro'
-import { NotFound, OutsideShell } from '#/ui/outside-shell'
+import { OutsideShell, VisitorNotFound } from '#/ui/outside-shell'
 import { reportSheet } from '#/ui/report-sheet'
 import { useTrackCameFrom } from '#/ui/came-from'
 import { useServiceWorker, titleOf } from '#/ui/page-pending'
@@ -30,6 +30,9 @@ import { siteOrigin } from '#/content/site-origin'
 // chunk (#898).
 const AppShell = lazy(async () => ({
   default: (await import('#/ui/shell')).AppShell,
+}))
+const NotFound = lazy(async () => ({
+  default: (await import('#/ui/not-found')).NotFound,
 }))
 
 reportSheet.load = () => import('#/ui/report-problem')
@@ -89,7 +92,7 @@ function RootNotFound() {
   if (!owner)
     return (
       <OutsideShell>
-        <NotFound owner={false} />
+        <VisitorNotFound />
       </OutsideShell>
     )
   return (

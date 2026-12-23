@@ -4,7 +4,13 @@ import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
 import { Icon } from './ds/icons'
-import { NotFound, OutsideShell, SkipLink, SkipTarget } from './outside-shell'
+import {
+  OutsideShell,
+  SkipLink,
+  SkipTarget,
+  VisitorNotFound,
+} from './outside-shell'
+import { NotFound } from './not-found'
 import { ReportProblem } from './report-button'
 import { SHELL, TAB_HREFS, tabOf } from './came-from'
 import { useCameFrom } from './came-from'
@@ -236,7 +242,7 @@ export function PublicNotFound({ owner }: { owner: ShellOwner | null }) {
   if (!owner)
     return (
       <OutsideShell>
-        <NotFound owner={false} />
+        <VisitorNotFound />
       </OutsideShell>
     )
   return (
