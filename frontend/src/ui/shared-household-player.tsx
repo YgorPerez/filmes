@@ -481,18 +481,34 @@ function useEpisodeHistory(
       if (!viewer || !progress || !count) return null
       const inSight = progress.next === code || (!progress.next && count === 1)
       const button = (
-        <Button
-          variant="quiet"
-          className={inSight ? '-ms-2' : undefined}
+        <SeenUpToHere
+          inSight={inSight}
           disabled={status === 'saving' || !!retry || status === 'refresh'}
           onClick={() => mark(episode, count)}
-        >
-          Vi até aqui
-        </Button>
+        />
       )
       return inSight ? { mark: button } : { more: button }
     },
   }
+}
+
+function SeenUpToHere({
+  inSight,
+  ...button
+}: {
+  inSight: boolean
+  disabled: boolean
+  onClick: () => void
+}) {
+  return (
+    <Button
+      {...button}
+      variant="quiet"
+      className={inSight ? '-ms-2' : undefined}
+    >
+      Vi até aqui
+    </Button>
+  )
 }
 
 /** How the last change to the Histórico went, and what she can do of it. */

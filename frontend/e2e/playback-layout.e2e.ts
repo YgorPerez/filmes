@@ -103,10 +103,9 @@ test(
     expect(await around()).toEqual(before)
     await snap(page, info, 'episode-card-playing')
     const whole = () => page.evaluate(() => Boolean(document.fullscreenElement))
-    await video.hover()
     await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
     await expect.poll(whole).toBe(true)
-    await page.evaluate(() => document.exitFullscreen())
+    await page.getByRole('button', { name: 'Sair da tela cheia' }).press('f')
     await expect.poll(whole).toBe(false)
     await expect.poll(around).toEqual(before)
   },

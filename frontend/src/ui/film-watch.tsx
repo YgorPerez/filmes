@@ -283,6 +283,28 @@ export function AfterFilm(props: FilmPlayerProps) {
   )
 }
 
+/** What the player says once the episode or the film is over. */
+function seenLine(
+  player: ReturnType<typeof usePlayer>,
+  viewing: ReturnType<typeof useViewing>,
+  playback: FilmPlayerProps,
+) {
+  if (player.finished) return 'Episódio visto.'
+  // Without a retry there is nothing to press: only the line.
+  return playback.episode && !viewing.retry && viewing.message
+}
+
+function Seen({
+  slot,
+  children,
+}: {
+  slot?: HTMLElement | null
+  children: ReactNode
+}) {
+  if (!slot) return <p role="status">{children}</p>
+  return createPortal(<span role="status">{children}</span>, slot)
+}
+
 function ViewingOutcome({
   player,
   viewing,
@@ -300,11 +322,8 @@ function ViewingOutcome({
     (playback.responseSession || playback.shared?.session)
   )
     return <AfterFilm {...playback} />
-  const seen = player.finished
-    ? 'Episódio visto.'
-    : playback.episode && !viewing.retry && viewing.message
-  if (slot && seen) return createPortal(<span role="status">{seen}</span>, slot)
-  if (player.finished) return <p role="status">{seen}</p>
+  const seen = seenLine(player, viewing, playback)
+  if (seen) return <Seen slot={slot}>{seen}</Seen>
   return <ViewingPrompt viewing={viewing} />
 }
 

@@ -192,21 +192,25 @@ function MarkButtons({
   )
 }
 
-/** One episode as the page draws it: what she may play, and what marks it. */
-function PageEpisodeCard({
-  preview,
-  settled,
-  episode,
-  page,
-  seen,
-  mark,
-  count,
-  viewerName,
-  playing,
-  select,
-  advance,
-  currentHousehold,
-}: {
+/** Where she stands in an episode, and its facts. */
+function standing(
+  page: FilmPage,
+  episode: PageEpisode,
+  mark: 'next' | 'later' | null,
+) {
+  const interrupted =
+    page.viewer?.episodePlayback?.interrupted === episode.episode
+  return {
+    status: interrupted ? 'Continuar' : mark === 'next' ? 'A seguir' : null,
+    facts: SHOW_SEASONS.meta(
+      episode.year,
+      episode.runtime && runtimeText(episode.runtime),
+    ),
+    fraction: interrupted ? page.viewer?.playbackFraction : undefined,
+  }
+}
+
+type PageEpisodeCardProps = {
   preview: Preview
   settled: boolean
   episode: PageEpisode
@@ -221,9 +225,23 @@ function PageEpisodeCard({
   select: () => void
   advance: (id: string, household: string) => void
   currentHousehold?: string
-}) {
-  const interrupted =
-    page.viewer?.episodePlayback?.interrupted === episode.episode
+}
+
+/** One episode as the page draws it: what she may play, and what marks it. */
+function PageEpisodeCard({
+  preview,
+  settled,
+  episode,
+  page,
+  seen,
+  mark,
+  count,
+  viewerName,
+  playing,
+  select,
+  advance,
+  currentHousehold,
+}: PageEpisodeCardProps) {
   const button = mark && page.viewer && (
     <MarkUpTo
       viewerName={viewerName}
@@ -241,13 +259,8 @@ function PageEpisodeCard({
       settled={settled}
       art={page.details.backdrop ?? page.poster}
       show={page.title}
-      status={interrupted ? 'Continuar' : mark === 'next' ? 'A seguir' : null}
-      facts={SHOW_SEASONS.meta(
-        episode.year,
-        episode.runtime && runtimeText(episode.runtime),
-      )}
+      {...standing(page, episode, mark)}
       seen={seen}
-      fraction={interrupted ? page.viewer?.playbackFraction : undefined}
       play={
         player && {
           ...player,

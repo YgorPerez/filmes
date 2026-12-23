@@ -4,7 +4,7 @@ import { episodePlayLabel, watchedLabel } from '@filmes/finder/play-labels'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
 import { Button } from './ds/button'
 import { Icon, PlayIcon } from './ds/icons'
-import { PlaybackBar } from './ds/poster'
+import { PlaybackBar } from './ds/playback-bar'
 import { FilmPlayer, PhoneDownload } from './film-watch'
 import type { Preview } from './season-previews'
 
@@ -26,19 +26,7 @@ export type EpisodePlay = Omit<FilmPlayerProps, 'episode' | 'position'> & {
   select: () => void
 }
 
-export function EpisodeCard({
-  item,
-  settled = true,
-  art,
-  show,
-  status,
-  facts,
-  seen = false,
-  fraction,
-  play,
-  mark,
-  more,
-}: {
+type EpisodeCardProps = 
   item: Preview
   /** False while its still may yet come. */
   settled?: boolean
@@ -59,7 +47,21 @@ export function EpisodeCard({
   mark?: ReactNode
   /** What waits behind the ⋯. */
   more?: ReactNode
-}) {
+}
+
+export function EpisodeCard({
+  item,
+  settled = true,
+  art,
+  show,
+  status,
+  facts,
+  seen = false,
+  fraction,
+  play,
+  mark,
+  more,
+}: EpisodeCardProps) {
   const [outcome, setOutcome] = useState<HTMLElement | null>(null)
   const [extras, setExtras] = useState<HTMLElement | null>(null)
   const still = (start?: () => void) => (
@@ -236,16 +238,18 @@ function Picture({
  * down to a tone. */
 function Composed({ item, art }: { item: Preview; art?: string | null }) {
   const [season, number] = item.code?.match(/\d+/gu) ?? []
+  const [failed, fail] = useState<string>()
   return (
     <div
       aria-hidden="true"
       className="absolute inset-0 flex flex-col justify-between p-gutter"
     >
-      {art && (
+      {art && art !== failed && (
         <img
           alt=""
           loading="lazy"
           src={art}
+          onError={() => fail(art)}
           className="absolute inset-0 size-full object-cover opacity-25"
         />
       )}
