@@ -22,7 +22,6 @@ export default {
     onChange: fn(),
     resultCount: 1284,
     onApply: fn(),
-    toggle: true,
   },
 } satisfies Meta<typeof FilterPages>
 

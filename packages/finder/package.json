@@ -14,6 +14,7 @@
     "./episode-marks": "./episode-marks.ts",
     "./filter-query": "./filter-query.ts",
     "./filter-fields": "./filter-fields.ts",
+    "./filter-cycle": "./filter-cycle.ts",
     "./filter-options": "./filter-options.ts",
     "./explore-chrome": "./explore-chrome.ts",
     "./explore-words": "./explore-words.ts",

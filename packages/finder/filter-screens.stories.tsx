@@ -16,19 +16,24 @@ export default {
 type Play = {
   canvas: {
     getByText: (text: string) => HTMLElement
+    getByLabelText: (text: string) => HTMLElement
     queryByText: (text: string) => HTMLElement | null
   }
   userEvent: { click: (element: HTMLElement) => Promise<void> }
 }
 
-/** Gênero opens over the facets, a value changes the count live, and
+/** Gênero opens over the facets, a value changes the count live and goes
+ * around the cycle (#2941), and
  * Voltar comes back to the facets, the new choice on Gênero's line. */
 async function twoLevels({ canvas, userEvent }: Play) {
   await userEvent.click(canvas.getByText('Gênero'))
-  if (!canvas.queryByText('Excluir')) throw new Error('No facet screen')
-  await userEvent.click(canvas.getByText('Comédia'))
+  const comedy = (state: string) => canvas.getByLabelText('Comédia' + state)
+  await userEvent.click(comedy(''))
   if (!canvas.queryByText('Ver 160 títulos'))
     throw new Error('The count did not follow the choice')
+  await userEvent.click(comedy(', incluído'))
+  await userEvent.click(comedy(', excluído'))
+  await userEvent.click(comedy(''))
   await userEvent.click(canvas.getByText('Voltar'))
   if (!canvas.queryByText('Drama, Crime, Comédia +1'))
     throw new Error('The facets did not show the new choice')
@@ -45,6 +50,18 @@ export const PhoneTwoLevels = {
   ...phone,
   render: () => <Filtros television={false} start={FACETS} />,
   play: twoLevels,
+}
+
+/** Tipo leads back to Todos (#2918). */
+export const PhoneKind = {
+  ...phone,
+  render: () => <Filtros television={false} start={FACETS} />,
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(canvas.getByText('Tipo'))
+    canvas.getByLabelText('Filmes, incluído')
+    await userEvent.click(canvas.getByLabelText('Todos'))
+    canvas.getByLabelText('Todos, incluído')
+  },
 }
 
 export const TV = {

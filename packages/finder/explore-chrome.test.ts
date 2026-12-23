@@ -71,7 +71,28 @@ void test('the quick chips say what is on, and a choice toggles its value', () =
   const horror = genres.choices.find((c) => c.key === 'Horror')
   assert.deepEqual(horror?.next, { genero: 'Drama,Horror', nota: 7 })
   const drama = genres.choices.find((c) => c.key === 'Drama')
-  assert.deepEqual(drama?.next, { nota: 7 })
+  assert.deepEqual(drama?.next, { 'sem-genero': 'Drama', nota: 7 })
+})
+
+void test('three taps on a value of a quick menu include it, exclude it and take it off', () => {
+  const drama = (search: Parameters<typeof exploreChrome>[0]) =>
+    quick(exploreChrome(search, options), 'genres')?.choices.find(
+      (c) => c.key === 'Drama',
+    )
+  assert.equal(drama({})?.state, 'none')
+  assert.equal(drama({ genero: 'Drama' })?.state, 'include')
+  const excluded = drama({ genero: 'Drama' })?.next ?? {}
+  assert.deepEqual(excluded, { 'sem-genero': 'Drama' })
+  assert.equal(drama(excluded)?.state, 'exclude')
+  assert.equal(drama(excluded)?.on, false)
+  assert.deepEqual(drama(excluded)?.next, {})
+  // A service excluded outside the row of logos stays in the menu, to go.
+  const services = quick(
+    exploreChrome({ 'sem-servico': 119 }, options),
+    'services',
+  )
+  assert.equal(services?.choices[0]?.key, '119')
+  assert.equal(services?.choices[0]?.state, 'exclude')
 })
 
 void test('Onde assistir offers the row of services with their logos', () => {

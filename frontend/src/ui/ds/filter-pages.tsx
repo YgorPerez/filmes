@@ -28,14 +28,13 @@ import {
 } from './filter-state'
 import { Icon } from './icons'
 import { Notice } from './notice'
-import { Segmented } from './segmented'
 import { Skeleton } from './skeleton'
 
 // The filters on a phone (spec #2709 D7, #2717): two full screens over the page, on shadcn's Dialog. The first lists
 // the facets, each with a line of what it has on, then the screen's other controls (a minimum, a year); a tap on a
 // facet opens its own screen, with every value as a chip, a field that narrows a long list or finds what a large one
-// does not list (people, tags), and Incluir/Excluir. Voltar and Esc go up one level, Fechar closes. The foot has the
-// one primary, Ver N títulos, live as she taps, and a quiet Limpar for what the screen shows: every facet on the
+// does not list (people, tags); each tap is a step of the cycle (#2941: include, exclude, off). Voltar and Esc go up one level, Fechar closes. The foot has the
+// one primary, Ver N títulos, live as she taps, the cycle's rule over a facet's, and a quiet Limpar for what the screen shows: every facet on the
 // first, the facet on the second. Which level shows is `navigation`, the shared state of `@filmes/finder`; from 900px
 // the centered sheet (`filter-sheet.tsx`) stays.
 
@@ -55,8 +54,6 @@ type FilterPagesProps = {
   title?: string
   /** An uncounted filter is on outside the facets: the count is "até". */
   upTo?: boolean
-  /** Incluir/Excluir over a facet's values, in place of the tap's cycle. */
-  toggle?: boolean
 }
 
 export function FilterPages(props: FilterPagesProps) {
@@ -106,11 +103,8 @@ function PagesBody({
   onChange,
   onFound,
   extra,
-  toggle = false,
   facet,
 }: LevelProps) {
-  const [selection, setSelection] = useState<'include' | 'exclude'>('include')
-  const chooses = toggle && facet?.includeOnly !== true
   return (
     <div
       // A new screen starts at its top.
@@ -119,13 +113,10 @@ function PagesBody({
     >
       {facet ? (
         <FacetPage
-          group={chooses ? { ...facet, selection } : facet}
+          group={facet}
           filters={filters}
           onChange={onChange}
           onFound={onFound}
-          selection={
-            chooses ? { value: selection, onChange: setSelection } : undefined
-          }
         />
       ) : (
         <>
@@ -161,21 +152,28 @@ function PagesFoot({
     )
   const on = activeCount(filters, facet?.id)
   return (
-    <footer className="flex shrink-0 items-center gap-2 border-t border-line bg-raised px-gutter pt-3 pb-sheet-foot">
-      {on > 0 && (
-        <Button
-          variant="quiet"
-          onClick={() =>
-            onChange(facet ? clearGroup(filters, facet.id) : EMPTY_FILTERS)
-          }
-        >
-          {FILTER_SHEET.clearGroup}
-        </Button>
+    <footer className="flex shrink-0 flex-col gap-2 border-t border-line bg-raised px-gutter pt-3 pb-sheet-foot">
+      {facet && !facet.includeOnly && (
+        <p className="text-center text-caption text-fg-2">
+          {FILTER_SHEET.hint}
+        </p>
       )}
-      <ApplyButton count={resultCount} onApply={onApply}>
-        {resultCount !== null &&
-          FILTER_SHEET.apply(resultCount, noun, { upTo })}
-      </ApplyButton>
+      <div className="flex items-center gap-2">
+        {on > 0 && (
+          <Button
+            variant="quiet"
+            onClick={() =>
+              onChange(facet ? clearGroup(filters, facet.id) : EMPTY_FILTERS)
+            }
+          >
+            {FILTER_SHEET.clearGroup}
+          </Button>
+        )}
+        <ApplyButton count={resultCount} onApply={onApply}>
+          {resultCount !== null &&
+            FILTER_SHEET.apply(resultCount, noun, { upTo })}
+        </ApplyButton>
+      </div>
     </footer>
   )
 }
@@ -232,23 +230,18 @@ const plain = (text: string) =>
 /** Whether `text` has what she typed, `asked` already plain. */
 const has = (text: string, asked: string) => plain(text).indexOf(asked) >= 0
 
-/** One facet's screen: its values, the field that narrows or finds them,
- * and Incluir/Excluir. */
+/** One facet's screen: its values, and the field that narrows or finds
+ * them. */
 function FacetPage({
   group,
   filters,
   onChange,
   onFound,
-  selection,
 }: {
   group: FilterGroup
   filters: FilterState
   onChange: (filters: FilterState) => void
   onFound?: (group: string, option: FilterOption) => void
-  selection?: {
-    value: 'include' | 'exclude'
-    onChange: (value: 'include' | 'exclude') => void
-  }
 }) {
   const [narrow, setNarrow] = useState('')
   const search = useFound(group.search, group.options)
@@ -259,14 +252,6 @@ function FacetPage({
   return (
     <div className="flex flex-col gap-4">
       {group.hint && <p className="text-caption text-fg-2">{group.hint}</p>}
-      {selection && (
-        <Segmented
-          label={FILTER_PAGES.selection}
-          options={FILTER_PAGES.selections}
-          value={selection.value}
-          onChange={selection.onChange}
-        />
-      )}
       <NarrowField group={group} value={narrow} onChange={setNarrow} />
       <GroupSearch
         group={group}
@@ -355,10 +340,5 @@ function ApplyButton({
 }
 
 const FILTER_PAGES = {
-  selection: 'Ao marcar um valor',
-  selections: [
-    { value: 'include', label: 'Incluir' },
-    { value: 'exclude', label: 'Excluir' },
-  ] as const,
   narrow: (title: string) => `Buscar em ${title}`,
 }
