@@ -324,6 +324,18 @@ const tasteNeighbourhood = (
     return result
   })
 
+/** Reads `person`'s taste neighbours into the memo, for her next page. */
+export const warmTaste = (
+  db: Connection,
+  person: string,
+  weights: Weights,
+  today: string,
+): Effect.Effect<void, SqliteError> =>
+  Effect.gen(function* () {
+    const scale = yield* readRatingScale(db, person, weights)
+    yield* tasteNeighbourhood(db, person, scale, weights, today)
+  })
+
 /** Her taste neighbours and the calibration's comparisons, from the sample's ratings of the films she rated (`own`). */
 const neighbourhoodOf = (
   db: Connection,
