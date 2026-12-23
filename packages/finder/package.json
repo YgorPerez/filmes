@@ -38,6 +38,7 @@
     "./navigation": "./navigation.ts",
     "./home-link": "./home-link.ts",
     "./title-facts": "./title-facts.ts",
+    "./card-menu": "./card-menu.ts",
     "./web-player": "./web-player.ts",
     "./supplied-media": "./supplied-media.ts",
     "./source-details": "./source-details.ts",

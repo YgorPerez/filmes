@@ -1,11 +1,10 @@
 import { CONTINUE_TITLE, cardLabel, homeRows } from '@filmes/finder/home'
 import { useEffect, useRef, useState } from 'react'
+import type { CardMarks } from '../card-marks'
 import { AppLink } from './button'
-import { MENU_ROW } from './button-class'
-import { cx } from './cx'
 import type { HomeFilm } from './finder-home'
 import { FinderCard } from './finder-card'
-import { CardMenu } from './card-menu'
+import { CARD_ACTION, CardMenu } from './card-menu'
 import { ShelfItem, ShelfRow } from './shelf-row'
 
 // Continuar assistindo on the signed-in home (#2027): the Finder's row (#1973) as a shelf of the home, with the
@@ -28,9 +27,11 @@ export function ContinueRow({
   unfinished,
   href,
   labels,
+  marks,
   onRemove,
 }: {
   unfinished: readonly HomeFilm[]
+  marks?: CardMarks
   href: (film: HomeFilm) => string
   labels: ContinueRowLabels
   onRemove?: (film: HomeFilm) => Promise<boolean>
@@ -61,6 +62,7 @@ export function ContinueRow({
           <ShelfItem key={film.id}>
             <ContinueCard
               film={film}
+              marks={marks}
               href={href(film)}
               priority={i < 3}
               labels={labels}
@@ -81,43 +83,47 @@ export function ContinueRow({
 /** One card of the row: its page, and the ⋯ beside its title. */
 function ContinueCard({
   film,
+  marks,
   href,
   priority,
   labels,
   remove,
 }: {
   film: HomeFilm
+  marks?: CardMarks
   href: string
   priority: boolean
   labels: ContinueRowLabels
   remove?: (film: HomeFilm) => Promise<void>
 }) {
+  const card = marks?.film(film) ?? film
+  const play = film.kind === 'show' ? href : href + '#continuar'
   return (
-    <div className="relative">
+    <CardMenu
+      label={labels.options(film.title)}
+      film={card}
+      href={href.split('#')[0]!}
+      playHref={play}
+      row="continuar"
+      marks={marks?.menu(film)}
+      actions={(close) =>
+        remove && (
+          <RemoveButton
+            labels={labels}
+            onRemove={() => remove(film)}
+            close={close}
+          />
+        )
+      }
+    >
       <AppLink
-        href={film.kind === 'show' ? href : href + '#continuar'}
-        aria-label={cardLabel(film) + ', continuar assistindo'}
+        href={play}
+        aria-label={cardLabel(card) + ', continuar assistindo'}
         className="block rounded-md no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
       >
-        <FinderCard menu film={film} priority={priority} />
+        <FinderCard menu film={card} priority={priority} />
       </AppLink>
-      <CardMenu
-        label={labels.options(film.title)}
-        film={film}
-        href={href.split('#')[0]!}
-        row="continuar"
-      >
-        {(close) =>
-          remove && (
-            <RemoveButton
-              labels={labels}
-              onRemove={() => remove(film)}
-              close={close}
-            />
-          )
-        }
-      </CardMenu>
-    </div>
+    </CardMenu>
   )
 }
 
@@ -139,7 +145,7 @@ function RemoveButton({
         setBusy(true)
         void onRemove().finally(close)
       }}
-      className={cx(MENU_ROW, 'min-h-12 w-full text-left')}
+      className={CARD_ACTION}
     >
       {labels.remove}
     </button>

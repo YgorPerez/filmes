@@ -1,50 +1,194 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, userEvent, waitFor, within } from 'storybook/test'
-import { CardMenu } from './card-menu'
+import {
+  expect,
+  fireEvent,
+  fn,
+  userEvent,
+  waitFor,
+  within,
+} from 'storybook/test'
+import { sameFacts, useCardMarks, type CardSends } from '../card-marks'
+import { STORY_SENDS } from '../card-marks.fixture'
+import { CARD_ACTION, CardMenu } from './card-menu'
+import { CARD_LINK, FinderCard } from './finder-card'
+import type { HomeFilm } from './finder-home'
 import { dark } from './theme-decorators'
+
+const CAIS: HomeFilm = { id: '1', title: 'Cais', year: 2024 }
+
+/** A card of a shelf, whose link says when it was followed. */
+function Card({
+  film = CAIS,
+  sends,
+  onFollow,
+}: {
+  film?: HomeFilm
+  sends?: CardSends
+  onFollow?: () => void
+}) {
+  const marks = useCardMarks(sends, sameFacts)
+  const card = marks?.film(film) ?? film
+  return (
+    <CardMenu
+      film={card}
+      href="/filme/1"
+      playHref="/filme/1#continuar"
+      row="para-voce"
+      marks={marks?.menu(film)}
+      actions={(close) => (
+        <button type="button" className={CARD_ACTION} onClick={close}>
+          Remover de Continuar assistindo
+        </button>
+      )}
+    >
+      <a
+        href="/filme/1"
+        className={CARD_LINK}
+        onClick={(event) => {
+          event.preventDefault()
+          onFollow?.()
+        }}
+      >
+        <FinderCard menu film={card} />
+      </a>
+    </CardMenu>
+  )
+}
 
 export default {
   title: 'Design system/Card menu',
-  component: CardMenu,
+  component: Card,
+  args: { sends: STORY_SENDS, onFollow: fn() },
   parameters: { axe: true, tapTargets: true },
-  // The card it stands over.
   decorators: [
     (Story) => (
-      <div className="relative m-4 h-64 w-36">
+      <div className="m-4 w-36">
         <Story />
       </div>
     ),
     dark,
   ],
-} satisfies Meta<typeof CardMenu>
+} satisfies Meta<typeof Card>
 
-export const Options: StoryObj<typeof CardMenu> = {
-  args: {
-    film: { id: '1', title: 'Cais' },
-    href: '/filme/1',
-    row: 'para-voce',
-    playHref: '/filme/1?continuar=sim',
-  },
+type Story = StoryObj<typeof Card>
+
+const options = (canvas: HTMLElement) =>
+  within(canvas).getByRole('button', { name: 'Opções: Cais' })
+
+const sheet = (canvas: HTMLElement) =>
+  within(canvas.ownerDocument.body).findByRole('dialog', { name: 'Cais' })
+
+const names = (elements: HTMLElement[]) =>
+  elements.map((element) => element.textContent)
+
+/** What plays, her marks, then the row's own (#2968). */
+export const Options: Story = {
   play: async ({ canvasElement }) => {
-    const button = within(canvasElement).getByRole('button', {
-      name: 'Opções: Cais',
-    })
-    await userEvent.click(button)
-    const body = within(canvasElement.ownerDocument.body)
-    const dialog = await body.findByRole('dialog', { name: 'Cais' })
+    await userEvent.click(options(canvasElement))
+    const dialog = within(await sheet(canvasElement))
+    await expect(names(dialog.getAllByRole('link'))).toEqual([
+      'Assistir',
+      'Ver detalhes',
+    ])
+    await expect(dialog.getAllByRole('button', { pressed: false })).toHaveLength(
+      12,
+    )
+    await userEvent.click(dialog.getByRole('button', { name: 'Fechar' }))
+    await waitFor(() => expect(options(canvasElement)).toHaveFocus())
+  },
+}
+
+/** Já vi, the stars and Minha lista answer in the sheet and on the card,
+ * and Desfazer takes the first two back. */
+export const Marks: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(options(canvasElement))
+    const dialog = within(await sheet(canvasElement))
+    const pressed = (name: string, on: boolean) =>
+      waitFor(() =>
+        expect(dialog.getByRole('button', { name })).toHaveAttribute(
+          'aria-pressed',
+          String(on),
+        ),
+      )
+    await userEvent.click(dialog.getByRole('button', { name: 'Já vi' }))
+    await pressed('Já vi', true)
+    await userEvent.click(
+      dialog.getByRole('button', { name: '4,5 de 5 estrelas' }),
+    )
+    await pressed('4,5 de 5 estrelas', true)
+    await userEvent.click(dialog.getByRole('button', { name: 'Minha lista' }))
+    await pressed('Minha lista', true)
     await expect(
-      within(dialog)
-        .getAllByRole('link')
-        .map((link) => link.textContent),
-    ).toEqual(['Assistir', 'Ver detalhes'])
-    await userEvent.keyboard('{Escape}')
-    await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
-    // The first press swaps the plain button for Base UI's trigger, which
-    // takes the focus back when the panel closes.
+      canvasElement.querySelector('a[href="/filme/1"]'),
+    ).toHaveTextContent('4,5')
+    await userEvent.click(dialog.getByRole('button', { name: 'Desfazer' }))
+    await pressed('Já vi', false)
+    await pressed('Minha lista', true)
+  },
+}
+
+/** A press on a Já vi from before is Não vi, which Desfazer brings back. */
+export const Unmarks: Story = {
+  args: { film: { ...CAIS, seen: 8 } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(options(canvasElement))
+    const dialog = within(await sheet(canvasElement))
+    const seen = dialog.getByRole('button', { name: 'Já vi' })
+    await expect(seen).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(seen)
+    await waitFor(() => expect(seen).toHaveAttribute('aria-pressed', 'false'))
+    await userEvent.click(dialog.getByRole('button', { name: 'Desfazer' }))
     await waitFor(() =>
       expect(
-        within(canvasElement).getByRole('button', { name: 'Opções: Cais' }),
-      ).toHaveFocus(),
+        dialog.getByRole('button', { name: '4 de 5 estrelas' }),
+      ).toHaveAttribute('aria-pressed', 'true'),
     )
+  },
+}
+
+/** A finger held on the card opens the sheet: not the browser's menu of
+ * the link, nor the title once it lifts. A tap still opens the title. */
+export const LongPress: Story = {
+  play: async ({ canvasElement, args }) => {
+    const card = within(canvasElement).getByRole('link')
+    const touch = { pointerType: 'touch', isPrimary: true, button: 0 }
+    await fireEvent.pointerDown(card, touch)
+    await expect(fireEvent.contextMenu(card)).toBe(false)
+    const dialog = within(await sheet(canvasElement))
+    await fireEvent.pointerUp(card, touch)
+    await expect(fireEvent.touchEnd(card)).toBe(false)
+    await expect(args.onFollow).not.toHaveBeenCalled()
+    await userEvent.click(dialog.getByRole('button', { name: 'Fechar' }))
+    await fireEvent.pointerDown(card, touch)
+    await fireEvent.pointerUp(card, touch)
+    await expect(fireEvent.touchEnd(card)).toBe(true)
+    await fireEvent.click(card)
+    await expect(args.onFollow).toHaveBeenCalledOnce()
+  },
+}
+
+/** An import's list is changed at its service. */
+export const Imported: Story = {
+  args: { film: { ...CAIS, watchlist: 'Letterboxd' } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(options(canvasElement))
+    const dialog = within(await sheet(canvasElement))
+    await expect(
+      dialog.getByText('Para tirar, tire no Letterboxd.'),
+    ).toBeVisible()
+    await expect(
+      dialog.queryByRole('button', { name: 'Minha lista' }),
+    ).toBeNull()
+  },
+}
+
+/** Nothing to mark without an account. */
+export const Visitor: Story = {
+  args: { sends: undefined },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(options(canvasElement))
+    const dialog = within(await sheet(canvasElement))
+    await expect(dialog.queryByRole('button', { name: 'Já vi' })).toBeNull()
   },
 }

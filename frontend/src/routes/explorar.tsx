@@ -38,8 +38,7 @@ import {
   galleryViewOf,
   nominationSessionsQuery,
   postNominate,
-  postSeen,
-  postWatchlist,
+  cardSends,
 } from '#/ui/gallery-query'
 import { useKeptListPages } from '#/ui/social-queries'
 import { PageSkeleton } from '#/ui/page-skeleton'
@@ -350,8 +349,7 @@ function CatalogRoute({ search }: { search: GallerySearch }) {
       arrivals={arrivals}
       sessions={sessions}
       sendNominate={postNominate}
-      sendSeen={postSeen(owner?.person)}
-      sendWatchlist={postWatchlist(owner?.person)}
+      sends={owner ? cardSends(owner.person) : undefined}
     />
   )
 }
@@ -376,8 +374,7 @@ function ReleasesRoute({ search }: { search: ReleasesHighlight }) {
   const navigate = useNavigate({ from: Route.fullPath })
   return (
     <FilmSheetHost
-      sendSeen={postSeen(person)}
-      sendWatchlist={postWatchlist(person)}
+      sends={person ? cardSends(person) : undefined}
     >
       <Releases
         page={releases}

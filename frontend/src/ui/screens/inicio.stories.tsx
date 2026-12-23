@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, waitFor, within } from 'storybook/test'
 import farolBackdrop from '../fixture-posters/tt9000101-backdrop.svg?url'
 import { Home } from '../home'
+import { STORY_SENDS } from '../card-marks.fixture'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 import { OPEN_SESSION } from './session-samples.fixture'
 import { FILM_PAGE, SAMPLE_CARDS } from './title-samples.fixture'
@@ -69,7 +70,7 @@ export default {
         },
       ],
     },
-    list: async () => ({ watchlist: 'filmes' }),
+    sends: STORY_SENDS,
     shows: null,
     unfinished: [],
     toTell: '/sessoes?contar=1',

@@ -5,6 +5,7 @@ import { changeTitle } from '#/content/shared-household-actions'
 import { Button } from './ds/button'
 import { Alert } from './ds/notice'
 import { RatingStrip } from './rating-strip'
+import { useCasaMarks } from './shared-household-marks'
 import { GridRating } from './shared-household-viewer'
 import { ProfileShelf } from './shelf-page'
 
@@ -79,6 +80,7 @@ function RatingGrid({
           marks[f.id] === undefined ? f : { ...f, seen: marks[f.id] },
         )}
         href={href}
+        marks={useCasaMarks()}
         rate={rating ? choose : undefined}
       />
       {open && (

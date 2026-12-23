@@ -14,6 +14,7 @@ import {
 } from 'react'
 import { IconButton } from '../ds/button'
 import { cx } from '../ds/cx'
+import { inSheet } from './utils'
 
 // shadcn's Carousel (#1337), on Embla, as `button.tsx` is shadcn's Button:
 // the same pieces (Carousel, CarouselContent, CarouselItem and the two
@@ -184,7 +185,8 @@ export function Carousel({
     }
   }
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!on) return
+    // A card's sheet has arrows of its own (the stars).
+    if (!on || inSheet(event.target)) return
     if (event.key === 'ArrowLeft') prev()
     else if (event.key === 'ArrowRight') next()
     else return

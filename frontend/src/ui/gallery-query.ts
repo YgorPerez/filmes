@@ -1,12 +1,14 @@
 import { saveEdit } from '#/content/edits'
+import { CARD_MENU, importedFrom } from '@filmes/finder/card-menu'
+import { filmActionPath, filmSearch, UNSEE_UNDO_MS } from '#/content/person-action'
+import type { CardSends, MarkedFilm } from './card-marks'
+import { FILM_ACTIONS } from './film-declared'
 import { LIST_FILTERS, offered } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
-import { starsLabel } from '@filmes/finder/stars'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import {
   nominateFromGallerySubmit,
-  markSeenSubmit,
-  toggleWatchlistSubmit,
+  filmActionSubmit,
   readGallery,
   readNominationSessions,
   readPosterMark,
@@ -18,14 +20,7 @@ import { useState } from 'react'
 import {
   GALLERY_NOMINATE,
   type NominateAnswer,
-  GALLERY_SEEN,
-  type SeenAnswer,
-  type SeenRefusal,
   type SeenSaid,
-  type UndoToken,
-  GALLERY_WATCHLIST,
-  type WatchlistAnswer,
-  type WatchlistRefusal,
   type RatingModeSearch,
   type GallerySearch,
   LIST_GROUPS,
@@ -545,33 +540,8 @@ export const GALLERY = {
   /** The next page did not come. */
   moreFailed: 'Não deu para trazer mais filmes.',
   retry: 'Tentar de novo',
-  /** The poster's button that opens the strip of stars. */
-  seenButton: (title: string, mark: number | 'seen' | null) =>
-    mark === null
-      ? `Já vi ${title}`
-      : `Já vi ${title}: ${mark === 'seen' ? 'sem nota' : `nota ${starsLabel(mark)}`}`,
-  /** The ⋯ menu's row that opens the strip (#2718). */
-  seenAction: 'Já vi',
-  undo: 'Desfazer',
-  /** The ⋯ menu's toggle (#566). */
-  wantToWatch: 'Quero ver',
-  /** A film only an imported list has: removed at its service. */
-  onImported: (service: string) => `Na sua lista do ${service}`,
-  removeAt: (service: string) => `Para tirar, tire no ${service}.`,
-  listRefusals: {
-    pedido: 'Não deu para salvar: o pedido chegou incompleto.',
-    alvo: 'Este filme não está no Catálogo. Nada foi salvo.',
-    importado:
-      'Este filme está numa lista importada. Tire-o no serviço de onde ela veio.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
-  },
-  seenRefusals: {
-    pedido: 'Não deu para salvar: a nota chegou incompleta.',
-    alvo: 'Este filme não está no Catálogo. Nada foi salvo.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
-  },
+  /** Why a card's sheet changed nothing. */
+  markFailed: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
   /** The menu's Indicação (#567): one row per open Session, or a new one
    * like the film. */
   nominate: 'Indicar para a Sessão',
@@ -643,12 +613,7 @@ export function useNominations(send: SendNominate | undefined) {
 
 export type Nominations = ReturnType<typeof useNominations>
 
-// The Galeria's one-tap Já vi (#562): which poster's strip is open, what each poster says now (the view's stamp, or
-// what she just said), the Fatos "Desfazer" takes back, and why the last post wrote nothing. What she said holds for
-// the poster it was said over: a newer one (the sheet stamped it, #1695, or the Galeria was read again) says its own.
-
-/** Posts the strip's form; the answer, or `indisponivel` with none. */
-export type SendSeen = (form: FormData) => Promise<SeenAnswer | undefined>
+// What a card's sheet posts (#562, #566, #2968): `card-marks.ts` keeps what each card says since.
 
 function valueOf(form: FormData, key: string) {
   const value = form.get(key)
@@ -688,28 +653,6 @@ async function quick(form: FormData, person: string, gallery: string) {
   })
   return result.gallery
 }
-export const postSeen =
-  (person?: string): SendSeen =>
-  async (form) => {
-    if (!person) return galleryAnswer(markSeenSubmit(GALLERY_SEEN, form))
-    try {
-      const result = await quick(form, person, 'seen')
-      return result && 'mark' in result ? result : undefined
-    } catch {
-      return { error: 'indisponivel' }
-    }
-  }
-
-type Mark = number | 'seen' | null
-
-/** What a poster says after a post: its stamp, what Desfazer takes, and
- * the poster it was said over. */
-type Said = {
-  readonly mark: Mark
-  readonly undo: readonly UndoToken[]
-  readonly over: GalleryFilm
-}
-
 const formOf = (fields: ReadonlyArray<readonly [string, string]>) => {
   const form = new FormData()
   for (const [name, value] of fields) form.append(name, value)
@@ -719,112 +662,75 @@ const formOf = (fields: ReadonlyArray<readonly [string, string]>) => {
 const saidField = (said: SeenSaid) =>
   said === 'seen' ? 'sem' : said === 'rewatch' ? 'reveria' : String(said)
 
-export function useSeenMarks(send: SendSeen | undefined) {
-  const [said, setSaid] = useState<Readonly<Record<string, Said>>>({})
-  const [open, setOpen] = useState<GalleryFilm | null>(null)
-  const [refused, setRefused] = useState<SeenRefusal | null>(null)
-  const post = async (film: GalleryFilm, fields: Array<[string, string]>) => {
-    if (!send) return
-    const form = formOf(fields)
-    form.set('_version', JSON.stringify(markOf(film)))
-    form.set('_title', film.title)
-    const answer = await send(form)
-    if (!answer) return
-    if ('error' in answer) return setRefused(answer.error)
-    setRefused(null)
-    setSaid((now) => ({ ...now, [film.id]: { ...answer, over: film } }))
-  }
-  const saidOf = (film: GalleryFilm) => {
-    const entry = said[film.id]
-    return entry?.over === film ? entry : undefined
-  }
-  const markOf = (film: GalleryFilm): Mark =>
-    saidOf(film)?.mark ?? film.seen ?? null
-  return {
-    open,
-    refused,
-    setOpen,
-    markOf,
-    undoOf: (film: GalleryFilm) => saidOf(film)?.undo ?? [],
-    say: (film: GalleryFilm, value: SeenSaid) => {
-      setOpen(null)
-      return post(film, [
-        ['filme', film.id],
-        ['nota', saidField(value)],
-      ])
-    },
-    undo: (film: GalleryFilm) =>
-      post(film, [
-        ['filme', film.id],
-        ...(saidOf(film)?.undo ?? []).map((token): [string, string] => [
-          'desfazer',
-          token,
-        ]),
-      ]),
+/** Her Já vi, or the Fatos "Desfazer" takes back, through the queue of
+ * this device; nothing while it waits there. */
+async function postSeen(
+  person: string,
+  film: MarkedFilm,
+  fields: ReadonlyArray<readonly [string, string]>,
+) {
+  const form = formOf([
+    ...fields,
+    ['filme', film.id],
+    ['_version', JSON.stringify(film.seen ?? null)],
+    ['_title', film.title],
+  ])
+  try {
+    const result = await quick(form, person, 'seen')
+    return result && 'mark' in result ? result : undefined
+  } catch {
+    return { notice: GALLERY.markFailed }
   }
 }
 
-export type SeenMarks = ReturnType<typeof useSeenMarks>
-
-// The Galeria's "Quero ver" (#566): the list each poster is on now (the view's, or what the last toggle answered),
-// and why the last toggle wrote nothing. The toggle's answer holds for the poster it was over: a newer one (the sheet
-// stamped it, #1695, or the Galeria was read again) says its own.
-
-/** Posts the toggle's form; the answer, or `indisponivel` with none. */
-export type SendWatchlist = (
-  form: FormData,
-) => Promise<WatchlistAnswer | undefined>
-
-export const postWatchlist =
-  (person?: string): SendWatchlist =>
-  async (form) => {
-    if (!person)
-      return galleryAnswer(toggleWatchlistSubmit(GALLERY_WATCHLIST, form))
-    try {
-      const result = await quick(form, person, 'list')
-      return result && 'watchlist' in result ? result : undefined
-    } catch {
-      return { error: 'indisponivel' }
+async function postList(person: string, film: MarkedFilm, on: boolean) {
+  const service = importedFrom(film.watchlist)
+  if (service && !on)
+    return {
+      notice: `${CARD_MENU.onImported(service)}. ${CARD_MENU.removeAt(service)}`,
     }
-  }
-
-export function useWatchlistMarks(send: SendWatchlist | undefined) {
-  const [lists, setLists] = useState<
-    Readonly<
-      Record<
-        string,
-        { readonly list: string | null; readonly over: GalleryFilm }
-      >
-    >
-  >({})
-  const [refused, setRefused] = useState<WatchlistRefusal | null>(null)
-  const listOf = (film: GalleryFilm): string | null => {
-    const toggled = lists[film.id]
-    return toggled?.over === film ? toggled.list : (film.watchlist ?? null)
-  }
-  return {
-    refused,
-    listOf,
-    toggle: async (film: GalleryFilm) => {
-      if (!send) return
-      const form = new FormData()
-      form.append('filme', film.id)
-      form.append('lista', listOf(film) === 'filmes' ? 'nao' : 'sim')
-      form.set('_version', JSON.stringify(listOf(film)))
-      form.set('_title', film.title)
-      const answer = await send(form)
-      if (!answer) return
-      if ('error' in answer) return setRefused(answer.error)
-      setRefused(null)
-      setLists((now) => ({
-        ...now,
-        [film.id]: { list: answer.watchlist, over: film },
-      }))
-    },
+  const form = formOf([
+    ['filme', film.id],
+    ['lista', on ? 'sim' : 'nao'],
+    ['_version', JSON.stringify(film.watchlist ?? null)],
+    ['_title', film.title],
+  ])
+  try {
+    const result = await quick(form, person, 'list')
+    return result && 'watchlist' in result ? result : undefined
+  } catch {
+    return { notice: GALLERY.markFailed }
   }
 }
 
-export type WatchlistMarks = ReturnType<typeof useWatchlistMarks>
+/** Não vi and its Desfazer, as the film's page posts them (#2029): the
+ * answer is the address that page would go to. */
+async function postUnsee(film: string, action: 'nao-vi' | 'desfazer-nao-vi') {
+  const answer = await filmActionSubmit(
+    filmActionPath(film),
+    formOf([['acao', action]]),
+  ).catch(() => null)
+  const said = answer && 'to' in answer && answer.to
+  const query = new URL(said || '/?erro=indisponivel', 'https://app.invalid')
+    .searchParams
+  const { feito, erro, ate } = filmSearch(Object.fromEntries(query))
+  if (!feito) return { notice: FILM_ACTIONS.refusals[erro ?? 'falha'] }
+  return { due: ate ?? Date.now() + UNSEE_UNDO_MS }
+}
+
+/** What the cards of `person`'s pages post. */
+export const cardSends = (person: string): CardSends => ({
+  seen: (film, said) => postSeen(person, film, [['nota', saidField(said)]]),
+  undo: (film, tokens) =>
+    postSeen(
+      person,
+      film,
+      tokens.map((token) => ['desfazer', token] as const),
+    ),
+  unsee: ({ id }) => postUnsee(id, 'nao-vi'),
+  restore: ({ id }) => postUnsee(id, 'desfazer-nao-vi'),
+  list: (film, on) => postList(person, film, on),
+})
 
 // The Galeria's pages as TanStack Query holds them (#894): one infinite query per address, which the route's loader
 // fills and the screen grows as the grid scrolls. Client-safe.

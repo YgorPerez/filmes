@@ -252,11 +252,13 @@ import { continuations, handoffTarget, readPlace } from './finder-handoff'
 import { appTaste } from './app-taste'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { titlePage } from './title-page'
-import { peopleFromEngine } from './people'
+import { peopleFromEngine, type Acting } from './people'
 import { parseFilmAction } from '#/content/person-action'
 import { runFilmAction } from './film-action'
-import { appTitle, appTitleAction, askedOf } from './app-title'
-import { withLists, withTitleCards } from './title-cards'
+import { appTitle, appTitleAction, askedOf, writeSeen } from './app-title'
+import { makeUnseenSends } from './unsee'
+import { CASA_MARKS } from '#/content/person-action'
+import { withMarks, withTitleCards } from './title-cards'
 import { editBillboard, deviceCriteria } from './billboard-actions'
 import {
   deviceSessionRead,
@@ -1870,7 +1872,7 @@ async function groupShelf(
     !attendees.includes(chooser)
   )
     return result(read)
-  const films = await withLists(engine, chooser, read.output.films)
+  const films = await withMarks(engine, chooser, read.output.films)
   return response({ ...read.output, films })
 }
 
@@ -3848,7 +3850,7 @@ async function cardedShelves<Row extends ShelfRow>(
   if (read.exitCode !== 0) return result(read)
   const [rows, unfinished] = await Promise.all([
     cardedRows(engine, person, read.output.shelves),
-    withLists(engine, person, read.output.unfinished),
+    withMarks(engine, person, read.output.unfinished),
   ])
   return response({ ...read.output, ...rows, unfinished })
 }
@@ -5075,6 +5077,23 @@ async function householdTitleAction(
   return selectedTitleAction(page.you.actions, action)
 }
 
+/** Já vi without a Nota, Não vi and its Desfazer, from a card's sheet
+ * (#2968): false for any other action. The page read after it says whether
+ * it went. */
+async function marksSeen(
+  engine: Engine,
+  by: Acting,
+  film: string,
+  action: string,
+) {
+  const { seen, unsee, restore } = CASA_MARKS
+  if (action === seen) await writeSeen(engine, by, film)
+  else if (action === unsee) await makeUnseenSends(engine).unsee(by, film)
+  else if (action === restore) await makeUnseenSends(engine).restore(by, film)
+  else return false
+  return true
+}
+
 function selectedTitleAction(
   actions: NonNullable<TitlePage['you']>['actions'],
   action: string,
@@ -5127,15 +5146,24 @@ export async function householdTitle(
   const page = await read()
   if (!page || page === 'unknown') return null
   if (!action) return page
-  const choice = await householdTitleAction(engine, film, person, page, action)
-  if (!choice) return null
-  const done = await runFilmAction(
-    peopleFromEngine(engine),
-    { person, name: person, email: '' },
-    choice,
-    film,
-  )
-  if (done.exitCode !== 0) return null
+  const by = { person, name: person, email: '' }
+  if (!(await marksSeen(engine, by, film, action))) {
+    const choice = await householdTitleAction(
+      engine,
+      film,
+      person,
+      page,
+      action,
+    )
+    if (!choice) return null
+    const done = await runFilmAction(
+      peopleFromEngine(engine),
+      by,
+      choice,
+      film,
+    )
+    if (done.exitCode !== 0) return null
+  }
   const updated = await read()
   return updated === 'unknown' ? null : updated
 }
