@@ -1932,7 +1932,6 @@ function LongAnswer({
 
 function Vetoes({ slug, page }: Part) {
   const { vetoes } = PERSON
-  const refused = useRefusedField('vetos')
   const editingIn = useEditingIn()
   return (
     <TastePart
@@ -1958,39 +1957,46 @@ function Vetoes({ slug, page }: Part) {
           </EditableItem>
         ))}
       </TopList>
-      {!editingIn(page.vetoes) && (
-        <FoldRow
-          id="acrescentar-veto"
-          summary={vetoes.add}
-          open={refused !== null || undefined}
-        >
-          <ActionForm
-            slug={slug}
-            action="vetar"
-            label={vetoes.add}
-            problem={refused}
-          >
-            <ActionTextField
-              name="texto"
-              label={vetoes.text}
-              hint={vetoes.textHint}
-              placeholder={vetoes.placeholder}
-            />
-            <TargetField
-              name="alvo"
-              label={PERSON.target}
-              scope="all"
-              groups={page.tagGroups}
-            />
-            {/* Below a rule, apart from the group pills (#273). */}
-            <div className="border-t border-rule pt-xl">
-              {/* The page's next step holds the velvet (#2731). */}
-              <Submit variant="commit">{vetoes.save}</Submit>
-            </div>
-          </ActionForm>
-        </FoldRow>
-      )}
+      {!editingIn(page.vetoes) && <AddVeto slug={slug} page={page} />}
     </TastePart>
+  )
+}
+
+/** The form that adds a Veto, folded. */
+function AddVeto({ slug, page }: Part) {
+  const { vetoes } = PERSON
+  const refused = useRefusedField('vetos')
+  return (
+    <FoldRow
+      id="acrescentar-veto"
+      summary={vetoes.add}
+      open={refused !== null || undefined}
+    >
+      <ActionForm
+        slug={slug}
+        action="vetar"
+        label={vetoes.add}
+        problem={refused}
+      >
+        <ActionTextField
+          name="texto"
+          label={vetoes.text}
+          hint={vetoes.textHint}
+          placeholder={vetoes.placeholder}
+        />
+        <TargetField
+          name="alvo"
+          label={PERSON.target}
+          scope="all"
+          groups={page.tagGroups}
+        />
+        {/* Below a rule, apart from the group pills (#273). */}
+        <div className="border-t border-rule pt-xl">
+          {/* The page's next step holds the velvet (#2731). */}
+          <Submit variant="commit">{vetoes.save}</Submit>
+        </div>
+      </ActionForm>
+    </FoldRow>
   )
 }
 
