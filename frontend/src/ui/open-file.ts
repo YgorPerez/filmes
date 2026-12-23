@@ -119,34 +119,37 @@ class LinkFile implements EmbeddedFile {
     return this.changing
   }
 
+  /** The converter's play of `track` from `at`; undefined when it gives none. */
+  private async follow(
+    { way, at }: Place,
+    element: HTMLVideoElement,
+    track: number,
+    lost: (reason: SwitchFailure) => void,
+  ) {
+    if (!(await this.convert())) return undefined
+    return this.file[way](element, track, at, lost).catch(() => undefined)
+  }
+
   private async run(
-    way: 'play' | 'start',
+    way: Place['way'],
     element: HTMLVideoElement,
     track: number,
     time: number,
-    lost?: (reason: SwitchFailure) => void,
+    lost: (reason: SwitchFailure) => void = () => undefined,
   ): Promise<EmbeddedPlayback> {
     const { file } = this
     if (file.reader === 'converter')
-      return file[way](element, track, time, (reason) => lost?.(reason))
+      return file[way](element, track, time, lost)
     let stopped = false
     let playback: EmbeddedPlayback | undefined
     const leave = async (reason: SwitchFailure) => {
-      if (stopped) return
+      const place = placeOf(element, { way, at: time })
       if (reason === 'slow') pictureTooSlow()
-      // Before its first frame the element stands at 0, wherever it starts;
-      // later, the film goes on from where it is.
-      const begun = element.readyState !== HTMLMediaElement.HAVE_NOTHING
-      const at = begun ? element.currentTime : time
-      const next =
-        (await this.convert()) && !stopped
-          ? await this.file[begun ? 'play' : way](element, track, at, (why) =>
-              lost?.(why),
-            ).catch(() => undefined)
-          : undefined
-      if (!next) return stopped || lost?.(reason)
-      if (stopped) next.stop()
-      else playback = next
+      // Its reads end, and so does what it does on a seek.
+      playback?.stop()
+      playback = await this.follow(place, element, track, lost)
+      if (stopped) playback?.stop()
+      else if (!playback) lost(reason)
     }
     try {
       playback = await file[way](
@@ -167,3 +170,12 @@ class LinkFile implements EmbeddedFile {
     }
   }
 }
+
+type Place = { way: 'play' | 'start'; at: number }
+
+/** Where the film goes on: before its first frame the element stands at 0,
+ * wherever it starts; later, from where it is. */
+const placeOf = (element: HTMLVideoElement, start: Place): Place =>
+  element.readyState === HTMLMediaElement.HAVE_NOTHING
+    ? start
+    : { way: 'play', at: element.currentTime }
