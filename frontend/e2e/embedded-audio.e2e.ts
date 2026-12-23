@@ -797,9 +797,6 @@ test(
     })
     await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
     await pauseAt(video, 8, true)
-    await expect(
-      page.getByRole('group', { name: 'Atraso da legenda' }),
-    ).toBeVisible()
     await expect(page.getByText(/^O áudio em alemão depende/)).toBeVisible()
     const phone = info.project.name === 'mobile'
     await clearOfControls(

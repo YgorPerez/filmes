@@ -70,6 +70,7 @@ import {
   useSeekThumbnails,
   delayLabel,
   NUDGE_STEP,
+  steppedDelay,
   subtitleCredit,
   subtitleSections,
   type ListedTrack,
@@ -1401,11 +1402,9 @@ function Playing(props: Pick<Props, 'details' | 'episode'>) {
 /** At the top, the way back and Detalhes; what is playing is in the bar. */
 function TopBar({
   open,
-  children,
 }: {
   /** Opens Detalhes, when there is something to tell. */
   open?: BarActionsProps['open']
-  children?: ReactNode
 }) {
   return (
     <div
@@ -1432,27 +1431,28 @@ function TopBar({
           <InlineIcon name="info" />
         </button>
       )}
-      {children}
     </div>
   )
 }
 
-/** In the middle, play or pause between the two 10-second jumps; in a wide
- * frame under a mouse they are at the bar's left, as on a streaming
- * service. A touch screen keeps them here, held sideways too. */
+/** At the centre of the picture, whatever the bars take (#3183), play or
+ * pause between the two 10-second jumps; in a wide frame under a mouse they
+ * are at the bar's left, as on a streaming service. A touch screen keeps them
+ * here, held sideways too. Play is smaller in a small frame, clear of the
+ * bar. */
 function Center() {
   const seek = tap + ' size-11 bg-scrim/50 [&_svg]:size-6'
   return (
     <div
       data-dpad
       data-controls-middle
-      className="pointer-events-auto m-auto flex items-center gap-6 pointer-fine:@lg:hidden"
+      className="pointer-events-auto absolute inset-0 m-auto flex size-fit items-center gap-6 pointer-fine:@lg:hidden"
     >
       <SeekButton seconds={-10} className={seek}>
         <SeekIcon className="-scale-x-100" />
       </SeekButton>
       <PlayButton
-        className={tap + ' size-14 bg-scrim/50 [&_svg]:size-8'}
+        className={tap + ' size-12 bg-scrim/50 [&_svg]:size-8 @lg:size-14'}
         render={(attrs, state) => (
           <button {...attrs}>
             {state.paused ? <PlayIcon /> : <PauseIcon />}
@@ -1667,6 +1667,30 @@ function expand(frame: HTMLElement) {
   }
 }
 
+/** The lock is missing from TypeScript's DOM, and from Safari. */
+type Turning = { lock?: (to: 'landscape') => Promise<void> }
+
+/** Asked for, full screen on a touch device is held sideways where the
+ * browser allows it, and let go however she leaves (#3183). Entered by
+ * turning the phone it holds nothing, so turning it upright leaves it. */
+function holdSideways() {
+  if (!matchMedia('(pointer: coarse)').matches) return
+  const { orientation } = screen
+  const release = () => {
+    if (document.fullscreenElement) return
+    document.removeEventListener('fullscreenchange', release)
+    orientation.unlock()
+  }
+  // A refusal leaves full screen as it is.
+  void (orientation as Turning).lock?.('landscape').then(
+    () => {
+      document.addEventListener('fullscreenchange', release)
+      release()
+    },
+    () => undefined,
+  )
+}
+
 function Fullscreen() {
   const frame = useContainer()
   const store = useMediaStore()
@@ -1680,7 +1704,8 @@ function Fullscreen() {
     // A visible popover cannot enter native fullscreen.
     collapse(frame)
     await store.requestFullscreen().catch(() => undefined)
-    if (!document.fullscreenElement && !store.isFullscreen) expand(frame)
+    if (document.fullscreenElement) holdSideways()
+    else if (!store.isFullscreen) expand(frame)
   }
   useHotkey({ keys: 'f', onActivate: toggle })
   useDoubleTapGesture(toggle, { pointer: 'mouse' })
@@ -1822,7 +1847,6 @@ function Chrome({
   episode,
   panel,
   src,
-  delay,
   ...row
 }: Pick<Props, 'details' | 'episode'> &
   Omit<Parameters<typeof Row>[0], 'title'> & {
@@ -1831,7 +1855,6 @@ function Chrome({
     panel: boolean
     /** What the player reads, for the seek-bar thumbnails. */
     src?: string
-    delay: PlayerControls['subtitleDelay']
   }) {
   const idle = useFade(frame, panel)
   useTurnToFullscreen(frame)
@@ -1857,13 +1880,11 @@ function Chrome({
           'pointer-events-none absolute inset-0 z-10 flex flex-col ' + fade
         }
       >
-        <TopBar open={details && row.open}>
-          <SubtitleNudge delay={delay} />
-        </TopBar>
+        <TopBar open={details && row.open} />
         {!panel && <Center />}
         <div
           data-controls-bottom
-          className="pointer-events-auto mt-auto flex flex-col gap-1 px-3 pb-3 @lg:px-5"
+          className="pointer-events-auto mt-auto flex flex-col px-3 @lg:gap-1 @lg:px-5 @lg:pb-3"
         >
           <Progress src={src} />
           <Row
@@ -1876,54 +1897,26 @@ function Chrome({
   )
 }
 
-/** While a subtitle shows, a quick nudge of its delay at the right of the
- * top bar, clear of the bottom row in a small frame (#2642): − and + move it 0,5 s, as G and H do, saved for the file as the
- * panel's Atraso da legenda. The value reads between them. */
-function SubtitleNudge({ delay }: { delay: PlayerControls['subtitleDelay'] }) {
+/** While a subtitle shows, G and H move its delay 0,5 s (#2642), saved for
+ * the file as the panel's Atraso da legenda, and the notice says where it is:
+ * its buttons are only in Legenda (#3183). */
+function DelayKeys(props: {
+  delay: PlayerControls['subtitleDelay']
+  tell: (notice: string) => void
+}) {
   const showing = useMediaStore((s) => s.subtitlesShowing)
-  if (!showing) return null
-  return <Nudge delay={delay} />
+  return showing && <DelayHotkeys {...props} />
 }
 
-function Nudge({ delay }: { delay: PlayerControls['subtitleDelay'] }) {
-  const earlier = () => delay.shift(-1, NUDGE_STEP)
-  const later = () => delay.shift(1, NUDGE_STEP)
-  useHotkey({ keys: 'g', onActivate: earlier })
-  useHotkey({ keys: 'h', onActivate: later })
-  const step = tap + ' size-11 text-title-s'
-  return (
-    <div
-      role="group"
-      aria-label="Atraso da legenda"
-      className="ms-auto flex items-center gap-1 rounded-full bg-canvas/60 ps-3"
-    >
-      <span className="text-caption text-fg-2">Legenda</span>
-      <button
-        type="button"
-        aria-label="0,5 s antes"
-        data-hint="0,5 s antes (g)"
-        className={step}
-        onClick={earlier}
-      >
-        −
-      </button>
-      <output
-        aria-live="polite"
-        className="min-w-14 text-center text-body-m tabular-nums"
-      >
-        {delayLabel(delay.value)}
-      </output>
-      <button
-        type="button"
-        aria-label="0,5 s depois"
-        data-hint="0,5 s depois (h)"
-        className={step}
-        onClick={later}
-      >
-        +
-      </button>
-    </div>
-  )
+function DelayHotkeys({ delay, tell }: Parameters<typeof DelayKeys>[0]) {
+  const move = (by: -1 | 1) => {
+    delay.shift(by, NUDGE_STEP)
+    const next = steppedDelay(delay.value, by, NUDGE_STEP)
+    tell('Atraso da legenda: ' + delayLabel(next))
+  }
+  useHotkey({ keys: 'g', onActivate: () => move(-1) })
+  useHotkey({ keys: 'h', onActivate: () => move(1) })
+  return null
 }
 
 /** The keys a streaming service answers to, on the focused player. */
@@ -2387,7 +2380,6 @@ function PlaybackControls({
       <Chrome
         frame={frame}
         panel={Boolean(panel)}
-        delay={props.player.subtitleDelay}
         // A remuxed file's frames come from the file, not the playlist.
         src={source.file ?? source.url}
         details={details}
@@ -2396,6 +2388,7 @@ function PlaybackControls({
         episodes={episodes}
         open={open}
       />
+      <DelayKeys delay={props.player.subtitleDelay} tell={props.tell} />
       <OverPicture
         video={video}
         markers={props.markers ?? source.markers}
@@ -2833,16 +2826,23 @@ function watchControls(frame: HTMLElement, setRoom: (room: CueRoom) => void) {
       : undefined
   }
   // A side panel covers the picture's right: the lines center on the rest.
-  const panel = () =>
-    frame.querySelector(':scope > dialog[open]')?.getBoundingClientRect()
-      .width ?? 0
+  // Under the picture, on an upright phone, it takes its foot (#3183).
+  const panel = () => {
+    const box = frame
+      .querySelector(':scope > dialog[open]')
+      ?.getBoundingClientRect()
+    if (!box) return {}
+    return box.width < frame.clientWidth
+      ? { right: box.width }
+      : { foot: box.height }
+  }
   const measure = () => {
     const bottom = shown('bottom')
     const middle = shown('middle')
     setRoom({
       bottom: bottom?.height ?? 0,
       top: shown('top')?.height ?? 0,
-      right: panel(),
+      ...panel(),
       // On a touch screen, play and the jumps sit mid-picture: the line
       // waits for them to fade unless it fits between them and the bar.
       covered:
