@@ -11,7 +11,7 @@ export const FILMS: readonly Film[] = [
     year: 2012,
     runtimeMinutes: 104,
     poster: farol,
-    predicted: { value: 8.4, confidence: 0.72 },
+    predicted: { value: 8.6, confidence: 0.72 },
     imdbRating: 7.6,
   },
   {

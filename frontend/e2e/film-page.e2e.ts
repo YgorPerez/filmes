@@ -135,7 +135,7 @@ test('Bruno wants a film from its page, rates it under Vi, and Meu gosto → Not
   await snap(page, info, 'filme-com-nota')
 
   await page.goto('/meu-gosto/notas?buscar=Porão Escuro')
-  await expect(page.getByText('sua nota 7 de 10')).toBeVisible()
+  await expect(page.getByText('sua nota 3,5 de 5 estrelas')).toBeVisible()
 })
 
 test('Não vi: Vi taps off a seen film, and Desfazer brings it back', async ({
