@@ -171,7 +171,7 @@ test('a day full of new failures still takes the button’s, and the other way r
 
 test('the image is in Baixar meus dados', async () => {
   const f = useFixture()
-  const { as, account, person } = await signUp(f, 'lia-sub', 'Lia Nova')
+  const { as, account } = await signUp(f, 'lia-sub', 'Lia Nova')
   const { id } = await send(f, { text: 'Travou', image: jpeg() }, as)
   await send(f, { image: jpeg('of someone else') })
 
