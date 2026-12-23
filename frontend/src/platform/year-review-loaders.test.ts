@@ -46,8 +46,6 @@ vi.mock('#/content/household-collection', async (original) => ({
   ...(await original<object>()),
   readHouseholdPage: fake('page', () => answers.household),
   readDefaultsChoices: fake('choices', () => ({ moods: [] })),
-  readHouseholdCollection: fake('collection', () => []),
-  readHouseholdListSection: fake('list', () => null),
   readHouseholdStats: fake('stats', () => null),
   readHouseholdShows: fake('shows', () => []),
 }))
@@ -98,8 +96,6 @@ describe('a Casa’s page', () => {
     expect(await load()).toEqual({
       household: { slug: 'casa-1' },
       choices: { moods: [] },
-      collection: [],
-      list: null,
       stats: null,
       shows: [],
     })

@@ -1,7 +1,8 @@
-import { createFileRoute, notFound } from '@tanstack/react-router'
+import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import {
   moderationSearch,
   commentParam,
+  HISTORY_PATH,
   historyWatchPath,
   watchPagePath,
   isReactionAnswer,
@@ -18,6 +19,10 @@ import {
   HistoryWatchScreen,
   HistoryWatchSkeleton,
 } from '#/ui/history-watch-page'
+import { PageSkeleton } from '#/ui/page-skeleton'
+import { ProfileDiary } from '#/ui/profile-diary'
+import { followerIn, WHOLE } from '#/ui/profile-top'
+import { loadProfile } from '#/ui/social-queries'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { historyPreviewMeta } from '#/ui/history-preview'
 import { noindexPreviewHead } from '#/ui/route-head'
@@ -28,6 +33,7 @@ import { noindexPreviewHead } from '#/ui/route-head'
 // Perfil, a Bloqueio either way, Oculto, her Histórico off), of someone else or gone, is the 404. Never indexed; a public
 // watch has its link preview (#2000), "Ana viu X" with her Nota, from a visitor's read. Denunciar
 // and an admin's Ocultar on a comment post to `/moderacao/acao` (#604), which comes back here with `?moderacao=`.
+// The id `tudo` is the Perfil's whole Diário (#2984); her own is `/diario`, where she edits it.
 export const Route = createFileRoute('/u/$handle/historico/$id')({
   validateSearch: (search: Record<string, unknown>) => ({
     reacao: isReactionAnswer(search.reacao) ? search.reacao : undefined,
@@ -36,7 +42,16 @@ export const Route = createFileRoute('/u/$handle/historico/$id')({
     ...moderationSearch(search),
   }),
   loaderDeps: ({ search }) => ({ before: search.antes }),
-  loader: async ({ params, context, deps }) => {
+  loader: async ({ params, context, deps, location }) => {
+    if (params.id === WHOLE) {
+      await loadWhole(
+        context.queryClient,
+        params.handle,
+        context.owner,
+        location.search,
+      )
+      return { page: null, reactions: null, meta: [] }
+    }
     const page = await readHistoryWatchPage({
       data: { handle: params.handle, id: params.id, before: deps.before },
     })
@@ -62,18 +77,29 @@ export const Route = createFileRoute('/u/$handle/historico/$id')({
   component: EntryRoute,
 })
 
+/** The Perfil under its whole Diário; her own, unless read as a follower, is on `/diario`. */
+async function loadWhole(
+  queryClient: Parameters<typeof loadProfile>[0],
+  handle: string,
+  owner: { person: string } | null | undefined,
+  search: Parameters<typeof followerIn>[0],
+) {
+  const own = owner?.person === handle
+  const asFollower = own && followerIn(search)
+  if (own && !asFollower) throw redirect({ href: HISTORY_PATH })
+  if (!(await loadProfile(queryClient, handle, asFollower))) throw notFound()
+}
+
 /** The pt-BR 404, in the frame of whoever looks. */
 function EntryNotFound() {
   return <PublicNotFound owner={Route.useRouteContext().owner} />
 }
 
 function EntryPending() {
+  const { handle, id } = Route.useParams()
   return (
-    <PublicShell
-      owner={Route.useRouteContext().owner}
-      handle={Route.useParams().handle}
-    >
-      <HistoryWatchSkeleton />
+    <PublicShell owner={Route.useRouteContext().owner} handle={handle}>
+      {id === WHOLE ? <PageSkeleton shape="grid" /> : <HistoryWatchSkeleton />}
     </PublicShell>
   )
 }
@@ -81,7 +107,17 @@ function EntryPending() {
 function EntryRoute() {
   const { owner } = Route.useRouteContext()
   const { page, reactions } = Route.useLoaderData()
+  const { handle } = Route.useParams()
   const search = Route.useSearch()
+  if (page === null)
+    return (
+      <PublicShell owner={owner} handle={handle}>
+        <ProfileDiary
+          handle={handle}
+          asFollower={owner?.person === handle && followerIn(search)}
+        />
+      </PublicShell>
+    )
   const notice = (
     <ModerationNotice
       notice={search.moderacao}

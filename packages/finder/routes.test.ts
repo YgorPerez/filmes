@@ -75,6 +75,7 @@ void test('every other page has a path, the site one when the site has it', () =
     about: '/voce/sobre',
     import: '/voce/importar',
     site: '/voce/no-site',
+    household: '/voce/casa',
     administration: '/voce/administrar',
     downloads: '/downloads',
     login: '/entrar',
@@ -86,6 +87,10 @@ void test('every other page has a path, the site one when the site has it', () =
   assert.equal(
     screenPath({ kind: 'menu', settings: true }, false),
     '/voce/ajustes',
+  )
+  assert.equal(
+    screenPath({ kind: 'household', technical: true }, false),
+    '/voce/ajustes-tecnicos',
   )
   assert.equal(
     screenPath({ kind: 'session', id: 'abc' }, false),

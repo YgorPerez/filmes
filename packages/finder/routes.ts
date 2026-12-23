@@ -9,6 +9,7 @@ type Shown = {
   person?: string
   section?: string
   settings?: true
+  technical?: true
   film?: { id: string; kind?: string }
   search?: {
     query?: string
@@ -73,6 +74,8 @@ export function screenPath(
       return '/'
     case 'menu':
       return screen.settings ? '/voce/ajustes' : '/voce'
+    case 'household':
+      return screen.technical ? '/voce/ajustes-tecnicos' : '/voce/casa'
     case 'session':
       return '/sessoes/' + screen.id
     case 'library':

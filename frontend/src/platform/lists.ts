@@ -87,7 +87,6 @@ import {
   listHouseholds,
   readHouseholdList,
   removeFromHouseholdList,
-  type HouseholdListFilm,
   householdProgress,
   markHouseholdEpisodes,
   requestToday,
@@ -859,6 +858,10 @@ export type ProfilePage = {
   lists: readonly FilmListJson[]
   /** Her Favoritos (#1174), each with its poster. */
   favorites: readonly ProfileFavorite[]
+  /** The Avatar she chose (#1951), only in her own view: to anyone else, her initial. */
+  avatar?: string
+  /** Hoje: the latest of the Diário say the year of another one. */
+  today?: string
   /** Only on her own Perfil seen as a follower (#1683): `open`, or
    * `closed` when no one else sees it (closed or Oculto), and then the
    * page holds her name and nothing of hers. */
@@ -879,9 +882,11 @@ export async function profilePage(
   if (as === 'follower' && profile === 'unknown')
     return closedToFollowers(engine, handle, viewer)
   if (profile === null || profile === 'unknown') return profile
-  const [lists, favorites] = await Promise.all([
+  const [lists, favorites, avatar, day] = await Promise.all([
     engine.run(listsOf({ handle, viewer, as })),
     withPosters(engine, profile.favorites),
+    viewer === handle && as === 'self' ? avatarIn(engine, handle) : undefined,
+    engine.run(requestToday),
   ])
   if (lists.exitCode !== 0) {
     logEngineError(lists)
@@ -891,8 +896,16 @@ export async function profilePage(
     profile,
     lists: lists.output.lists,
     favorites,
+    ...(avatar !== undefined && { avatar }),
+    ...(day.exitCode === 0 && { today: day.output }),
     ...(as === 'follower' && { asFollower: 'open' as const }),
   }
+}
+
+/** The Avatar `person` chose; none while she keeps her initial. */
+async function avatarIn(engine: Engine, person: string) {
+  const read = await engine.run(audioProfile({ person }), { owner: person })
+  return read.exitCode === 0 ? read.output.avatar : undefined
 }
 
 /** Her own Perfil that no follower sees (closed, or Oculto): her name and
@@ -1162,15 +1175,15 @@ export const appWatchesPage = (
 export async function appYou(owner: Owner) {
   const engine = appEngine()
   const person = owner.person
-  const [audio, profile, years, today] = await Promise.all([
-    engine.run(audioProfile({ person }), { owner: person }),
+  const [avatar, profile, years, today] = await Promise.all([
+    avatarIn(engine, person),
     profileSwitch(engine, owner),
     engine.run(yearsInReview({ person })),
     engine.run(requestToday),
   ])
   return {
     person,
-    avatar: audio.exitCode === 0 ? audio.output.avatar : undefined,
+    avatar,
     visibility: profile?.public ?? null,
     year:
       (years.exitCode === 0 ? years.output[0] : undefined) ??
@@ -1828,30 +1841,9 @@ export const serveReactions = async (request: ReactionsCommand) => {
 // as herself; a Presente posts from the Link da Sessão
 // (`household-list.ts`). Server only.
 
-/** The list's section of a Casa's page: its films, the latest first. */
-export type HouseholdListSection = {
-  films: readonly HouseholdListFilm[]
-}
-
 const failed = (outcome: Outcome<unknown>): null => {
   if (outcome.exitCode !== 0) logEngineError(outcome)
   return null
-}
-
-/** The section of `/casas/<slug>`; null when the engine cannot run (the
- * Casa itself the page already read). */
-async function householdListSection(
-  engine: Engine,
-  household: string,
-  owner: Owner,
-): Promise<HouseholdListSection | null> {
-  const list = await engine.run(readHouseholdList({ household }), {
-    owner: owner.person,
-  })
-  // A Casa she is not in is the page's 404: nothing to log.
-  if (list.exitCode !== 0)
-    return list.output.error.code === 'unknown_household' ? null : failed(list)
-  return { films: list.output.films }
 }
 
 /** What the Queremos ver search says beside each film members saw
@@ -1971,9 +1963,6 @@ export async function householdListAction(
 }
 
 // --- the app's ---------------------------------------------------------------
-
-export const appHouseholdListSection = (household: string, owner: Owner) =>
-  householdListSection(appEngine(), household, owner)
 
 export const appHouseholdSeenLines = (
   household: string,

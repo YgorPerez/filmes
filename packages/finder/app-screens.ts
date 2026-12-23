@@ -7,9 +7,11 @@ import {
   type Profile,
   type ShelfData,
 } from './client'
+import { type HouseholdHome } from './household-page'
 import { type opening, type Opening, type Tab } from './loading'
 import { type Film } from './screens'
 import { type SessionAccess } from './session-access'
+import { type ProfileSection } from './profile-sections'
 import { type MenuRow } from './settings-screens'
 import { type SitePath } from './site-pages'
 import { type Search } from './title-search'
@@ -33,6 +35,18 @@ export type Menu = {
   settings?: true
   home: ProfilesHome
   back?: ShelfScreen
+}
+
+/** The Casa (#2988), back to Você, and its Ajustes técnicos, back to it. */
+export type HouseholdScreen = {
+  kind: 'household'
+  /** This device, which the code is for. */
+  id: string
+  home: HouseholdHome
+  menu: Menu
+  technical?: true
+  /** The part she came back from. */
+  focus?: string
 }
 
 export type Screen =
@@ -65,7 +79,14 @@ export type Screen =
       list?: SessionsScreen
       originCard?: string
     }
-  | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
+  /** `section`: what she came to change, Meu perfil or Reprodução (#2961). */
+  | {
+      kind: 'accounts'
+      id: string
+      profiles: Profile[]
+      section?: ProfileSection
+      menu?: Menu
+    }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
   /** Sobre o Finder (#2945), back to Você or to the page before it. */
@@ -86,10 +107,15 @@ export type Screen =
       id: string
       code: string
       personal?: string
+      section?: ProfileSection
       path?: string
       /** Her Você, when she came from it: leaving goes back to it. */
       menu?: Menu
+      /** The Casa's page (#2988) and the part of it she opened: the code
+       * leads to that part, and leaving goes back to the page. */
+      household?: { from: HouseholdScreen; section: string }
     }
+  | HouseholdScreen
   /** `tab`: the page that failed keeps her tabs (#2170). */
   | {
       kind: 'error'

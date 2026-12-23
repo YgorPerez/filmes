@@ -285,7 +285,7 @@ Celular primeiro, 390×844. O ritmo é um só, com um token para cada distância
 - Na margem, o que rola de lado sai dela (`-mx-gutter px-gutter`) e o primeiro item continua alinhado com o título.
 - O Início da TV é a exceção à margem: os cards ficam ao lado do trilho recolhido, e o anel de foco sai para fora da linha do título.
 
-As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi e Diário.
+As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário, Perfil e a Casa.
 
 A partir de 900px, a coluna é a mesma do app (720px, ou 1040px na variante larga), as abas sobem para uma barra no topo e a folha de filtros vira painel à direita, com a página visível atrás.
 
@@ -352,13 +352,17 @@ No app do celular e da TV, toda pergunta é o AlertDialog de `packages/finder/qu
 
 Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e nome; a atual em brand-ink com o ícone preenchido e `aria-current="page"`. A partir de 900px, uma barra no topo com a marca do Finder (o F e o nome, em SVG na página) à esquerda e as quatro abas lado a lado, a atual com fundo brand-tint.
 
-### Lista de lugares: `fold-row.tsx`
+### Lista de lugares: `link-list.tsx`
 
 O que mora numa aba, uma linha por tela: o nome e a seta. Você e Ajustes são essas listas, sem legenda nem título de grupo (#2972): o nome basta para dizer o que abre. A legenda fica para a lista em que os nomes não bastam (Pessoas). Linha de 56px ou mais, em raised, separada por fio de 1px; o nome do grupo vai em cima, em overline, na mesma margem do título da tela.
 
 ### Diário: `diary-grid.tsx`
 
 O que ela viu, em pôsteres por mês (#2983). O título do mês em title-m; embaixo, a grade do Explorar no tamanho que ela escolheu lá (no app, 3 por linha no celular e 5 na TV e no tablet). Sob cada pôster, uma linha só: o dia ("qui 19") e as estrelas em número, com o cadeado no que só ela vê (no app, "só você" numa segunda linha). O nome do filme fica no pôster e no nome acessível. Nenhuma ação na grade: o toque abre a folha da entrada (`diary-entry.tsx`), com Editar em quiet e Apagar em perigo lado a lado e o formulário de cada um embaixo dos dois. O que está longe da tela guarda o lugar sem se desenhar (`content-visibility` no site, blocos de três linhas no app), e é isso que deixa mil entradas rolarem.
+
+### Perfil: `profile-screen.tsx`, `profile-top.tsx` (app)
+
+O mesmo desenho no dela e no de outra Pessoa. Em cima, o Avatar, o nome e desde quando; no de outra, o ⋯ à direita e Seguir embaixo, o único botão velvet. Depois, em seções: os Favoritos, quatro por linha, com "Editar" no título do dela; as contagens, quatro peças iguais com o número em title-m e a palavra em caption, com contorno; as seis últimas do Diário, três por linha no celular e seis onde é largo, com "Ver tudo" no título; as Listas; as linhas de menu. Uma seção vazia não aparece; só o convite "Escolher seus Favoritos" ocupa o lugar dela, no próprio Perfil.
 
 ### Tela: `page-head.tsx`
 

@@ -42,6 +42,15 @@ function changeFavorite(
   )
 }
 
+/** One place up in her order (#2984), as the site's "Subir"; the first one stays. */
+function raiseFavorite({ people, owner, view, target }: TasteChange) {
+  const films = view.favorites.map((f) => f.film)
+  const place = films.indexOf(target)
+  if (place < 1) return
+  films.splice(place - 1, 2, target, films[place - 1]!)
+  return people.act(owner.person, { kind: 'favorites', films }, owner)
+}
+
 function editableRating(view: PersonView, film: string) {
   const rating = view.ratings?.find(
     (r) => r.filmId === film && r.kind === 'rating',
@@ -126,6 +135,7 @@ function changeTaste(
   if (!isFilm(change.target)) return null
   if (action === 'favorite' || action === 'unfavorite')
     return changeFavorite(change, action === 'favorite')
+  if (action === 'raise') return raiseFavorite(change)
   return changeRating(change, action)
 }
 

@@ -8,7 +8,7 @@ import { useState } from 'react'
 import { nextTriState, type TriState } from './filter-state'
 import { ActionHint, PressedPill } from './segmented-links'
 import { Option, OptionHint } from './option'
-import { OwnerTag } from '../person-parts'
+import { OwnerTag } from '../owner-tag'
 
 export default { title: 'Design system/Button' } satisfies Meta
 

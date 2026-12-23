@@ -72,6 +72,7 @@ const appPlugins = (): PluginOption[] => [
     features: { websocket: true },
     plugins: ['./server/process-exit.ts'],
     handlers: [
+      { route: '/meu-gosto/audio', handler: './server/old-audio.ts' },
       { route: '/api/tv/ao-vivo', handler: './server/live.ts' },
       // The WebTorrent tracker of the pages that play one torrent (#2574).
       { route: '/api/tv/sinal', handler: './server/signal.ts' },
@@ -172,6 +173,13 @@ export default defineConfig({
                   // and route shell. Compress their thin wrappers together.
                   name: 'title-pages',
                   test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?|nome\/\$id)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  // Reprodução and Meu perfil (#2961) save through one form.
+                  name: 'playback-settings',
+                  test: /\/(?:routes\/_owner\/(?:reproducao|voce_\.perfil)\.tsx\?|ui\/(?:audio-profile-page|my-profile-page|preferences-form|settings-head|subtitle-languages|subtitle-appearance-fields|ds\/avatar-gallery)\.tsx$|finder\/avatars\.ts$)/,
                   minSize: 0,
                   priority: 7,
                 },

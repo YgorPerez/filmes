@@ -1,3 +1,4 @@
+import type { HouseholdHome } from './household-page.ts'
 import { shownSessions } from './home-sessions.ts'
 import { personalClient, type SessionListed } from './personal.ts'
 import {
@@ -214,6 +215,8 @@ export function afterViewing<
 export type TasteChange =
   | 'favorite'
   | 'unfavorite'
+  /** One place up among the Favoritos (#2984). */
+  | 'raise'
   | 'veto'
   | 'unveto'
   | 'clear'
@@ -566,6 +569,9 @@ export function finderClient(request: Request) {
         | { saved: true; signedOut: true }
       return 'signedOut' in result ? { kind: 'login' as const } : result
     },
+    /** The Casa's page (#2988): what anyone on the device may see. */
+    household: async () =>
+      (await request('administrar', { action: 'home' })) as HouseholdHome,
     /** The live status of the Casa's services (#2132), asked after the
      * administration page opens; it changes nothing. */
     async serviceStatus(this: void) {

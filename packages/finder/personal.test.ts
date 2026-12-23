@@ -14,11 +14,9 @@ import {
   followWords,
   listSaveBody,
   listsWords,
-  memberSince,
   moveItem,
   personalClient,
   signedInState,
-  profileCounts,
   watchDetails,
   writeupDetails,
 } from './personal.ts'
@@ -29,6 +27,7 @@ import type {
   ListJsonView,
   WatchView,
 } from './social-views.ts'
+import { latestDay, PROFILE_WORDS } from './profile-words.ts'
 import { SITE_PAGES } from './site-pages.ts'
 
 const feedWatch: WatchView = {
@@ -68,34 +67,22 @@ await test('a watch says its day, Nota, Reprise, Fonte and "só você" in the si
   )
 })
 
-await test('a Perfil header says since when, the counts and the follow button (#2155)', () => {
-  assert.equal(memberSince('2026-11-02'), 'No Finder desde novembro de 2026')
+await test('a Perfil says since when, its numbers and the follow button (#2155, #2984)', () => {
+  const { counts, since } = PROFILE_WORDS
+  assert.equal(since('2026-11-02'), 'No Finder desde 2 nov 2026')
   assert.deepEqual(
-    profileCounts({
-      counts: {
-        watched: 1,
-        history: 1,
-        shows: 0,
-        lists: 2,
-        followers: 1,
-        following: 0,
-      },
-    }),
-    ['1 filme · 1 vez', '2 Listas', '1 seguidor', 'seguindo 0'],
+    [
+      counts.watched(1),
+      counts.watched(1234),
+      counts.lists(2),
+      counts.followers(1),
+      counts.following(0),
+    ],
+    ['1 filme', '1.234 filmes', '2 Listas', '1 seguidor', '0 seguindo'],
   )
-  assert.equal(
-    profileCounts({
-      counts: {
-        watched: 987,
-        history: 1234,
-        shows: 3,
-        lists: 1,
-        followers: 0,
-        following: 0,
-      },
-    })[0],
-    '987 filmes · 1.234 vezes · 3 séries',
-  )
+  // The latest of the Diário say the year only when it is another one.
+  assert.equal(latestDay('2026-11-18', '2026-11-20'), '18 nov')
+  assert.equal(latestDay('2025-11-18', '2026-11-20'), '18 nov 2025')
   assert.deepEqual(followWords('Ana', false), {
     state: null,
     action: 'Seguir',

@@ -47,7 +47,8 @@ import {
   SPOILER,
 } from './social-labels'
 import { SegmentedLinks } from './ds/segmented-links'
-import { LinkList, RowMenu } from './ds/fold-row'
+import { RowMenu } from './ds/fold-row'
+import { LinkList } from './ds/link-list'
 import type { ListPages } from './social-queries'
 import {
   LoadMore,

@@ -1,5 +1,7 @@
 import type { AdminPage } from './administration'
+import { managersLine } from './household-page'
 import { Manage } from './manage'
+import { FAROL, HOUSEHOLD, MILAGRES } from './story-casa'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { ACCOUNT, ORIGIN } from './story-you'
@@ -31,6 +33,11 @@ const CASA: AdminPage = {
     { id: 337, name: 'Disney+' },
     { id: 119, name: 'Prime Video' },
   ],
+  collection: [
+    { ...FAROL, format: 'disc' },
+    { ...MILAGRES, format: 'file' },
+  ],
+  wanted: [{ ...MILAGRES, addedByName: 'Iara', addedOn: '2026-11-18' }],
   service: 'premiumize',
   deepl: true,
   openSubtitles: false,
@@ -38,14 +45,23 @@ const CASA: AdminPage = {
   saved: true,
 }
 
-function Administrar({ television }: { television: boolean }) {
+function Administrar({
+  television,
+  section,
+}: {
+  television: boolean
+  section?: string
+}) {
   return (
     <ScreenFrame television={television}>
       <Manage
         account={ACCOUNT}
         id="aparelho-7f3a"
         code="482913"
-        path="/casas/casa-moreira"
+        path="/casas/casa-moreira#tvs"
+        part={section}
+        managers={managersLine(HOUSEHOLD.members, 'ana')}
+        search={async () => []}
         television={television}
         origin={ORIGIN}
         send={async () => CASA}
@@ -72,6 +88,21 @@ type Play = {
 async function authorize({ canvas, userEvent }: Play) {
   await userEvent.click(canvas.getByText('Já autorizei'))
   await canvas.findByText('Casa Moreira')
+}
+
+/** The code a Dono types on the site, and who can. */
+export const PhoneCode = {
+  ...phone,
+  render: () => <Administrar television={false} section="Coleção" />,
+}
+
+/** The part she tapped on the Casa opens alone (#2988). */
+export const PhoneCollection = {
+  ...PhoneCode,
+  play: async (play: Play) => {
+    await authorize(play)
+    await play.canvas.findByText('Outros ajustes da Casa')
+  },
 }
 
 export const Phone = {

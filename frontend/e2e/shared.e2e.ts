@@ -18,6 +18,7 @@ import {
   pastSignUpStep,
   velvets,
   unfold,
+  openTechnical,
 } from './support'
 
 // On desktop, the sign-in test and Continuar assistindo both configure the
@@ -27,6 +28,7 @@ test.describe.configure({ mode: 'default' })
 
 async function checkMembershipChanges(page: Page, info: TestInfo) {
   const roster = page.getByRole('region', { name: 'Quem está' })
+  await unfold(roster)
   await roster
     .getByRole('listitem')
     .filter({ hasText: 'Iara' })
@@ -157,6 +159,7 @@ async function configureCasa(
   await expect(page).toHaveURL(casa + '#membros')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Bruno')
   await snap(page, info, 'household')
+  await openTechnical(page)
   const access = page.getByRole('region', { name: 'Acesso compartilhado' })
   await unfold(access)
   await page.getByLabel('Identificador da Casa').fill(identifier)
@@ -168,6 +171,7 @@ async function configureCasa(
     `Ativo: identificador ${identifier}, salvo em 20 nov 2026`,
   )
 
+  await page.goto(casa)
   await checkMembershipChanges(page, info)
   const signIn = await page.request.post('/api/casa/entrar', {
     headers: { origin: new URL(page.url()).origin },
@@ -183,6 +187,10 @@ async function configureCasa(
       return tab
     }),
   )
+  await unfold(members.getByRole('region', { name: 'Quem está' }))
+  await unfold(services.getByRole('region', { name: 'Serviços' }))
+  await openTechnical(devices)
+  await unfold(devices.getByRole('region', { name: 'Aparelhos' }))
   await context.clearCookies()
 
   return { slug, casa, identifier, password, members, services, devices }
@@ -356,14 +364,17 @@ async function checkSettings(page: Page, info: TestInfo) {
   const profile = page.getByRole('region', { name: 'Meu perfil · Iara' })
   await expect(profile).toContainText('Idioma de áudio preferido')
   await expect(
-    profile.getByRole('link', { name: 'Mudar com a minha Conta' }),
-  ).toBeVisible()
+    profile.getByRole('link', { name: 'Mudar avatar, PIN e tema' }),
+  ).toHaveAttribute('href', '/voce/perfil')
+  await expect(
+    profile.getByRole('link', { name: 'Mudar a reprodução' }),
+  ).toHaveAttribute('href', '/reproducao')
   await expect(profile).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await snap(page, info, 'settings-profile', profile)
   await openProfileMenu(page)
   await menu.getByRole('link', { name: 'Este aparelho' }).click()
   const device = page.getByRole('region', { name: 'Este aparelho' })
-  await device.getByRole('radio', { name: 'HD (720p)' }).check()
+  await device.getByLabel(/^Qualidade máxima/).selectOption('720')
   await expect(
     device.getByText('Qualidade salva neste navegador.'),
   ).toBeVisible()
@@ -376,15 +387,15 @@ async function checkSettings(page: Page, info: TestInfo) {
   await expect(
     household.getByRole('link', { name: /Administrar a Casa/ }),
   ).toBeVisible()
-  await expect(household.getByRole('radio')).toHaveCount(0)
+  await expect(household.getByRole('combobox')).toHaveCount(0)
   await snap(page, info, 'settings-household', household)
   await page.goto('/perfis?pessoa=bruno&ajustes=aparelho')
   await page.reload()
   await expect(
     page
       .getByRole('region', { name: 'Este aparelho' })
-      .getByRole('radio', { name: 'HD (720p)' }),
-  ).toBeChecked()
+      .getByLabel(/^Qualidade máxima/),
+  ).toHaveValue('720')
 }
 
 async function checkProfileShelves(page: Page, info: TestInfo) {
@@ -702,10 +713,11 @@ test(
     expect((await post('open', proof)).status()).toBe(403)
     await loginAsBruno(page)
     await page.goto('/casas/' + slug + '#tvs')
-    const panel = page.locator('details').filter({
+    // The devices are in Ajustes técnicos, and their old address leads there.
+    const panel = page.locator('#tvs details details').filter({
       hasText: 'Administrar no aparelho ' + tv.id.slice(-4).toUpperCase(),
     })
-    await expect(page).toHaveURL('/casas/' + slug + '#tvs')
+    await expect(page).toHaveURL('/casas/' + slug + '?ajustes=tecnicos#tvs')
     await expect(async () => {
       if (!(await panel.getByLabel('Código de administração').isVisible()))
         await panel.locator('summary').click()
@@ -745,7 +757,7 @@ async function checkPersonalApproval(
   const account = (await (
     await post('start', undefined, { personal: 'bruno' })
   ).json()) as { proof: string; code: string }
-  const personal = page.locator('details').filter({
+  const personal = page.locator('#tvs details details').filter({
     hasText: 'Autorizar minha Conta no aparelho ' + id.slice(-4).toUpperCase(),
   })
   await personal.locator('summary').click()
@@ -910,7 +922,7 @@ test('phone Conta and PIN links resume on their personal pages after login', asy
     await page.getByRole('button', { name: 'Continuar' }).click()
     await pastSignUpStep(page)
     await expect(page).toHaveURL(
-      path.endsWith('#pin') ? '/reproducao#pin' : path,
+      path.endsWith('#pin') ? '/voce/perfil#pin' : path,
     )
     await snap(page, info, path.endsWith('conta') ? 'account' : 'pin')
   }

@@ -214,6 +214,8 @@ const SCREENS = [
   'home-downloads.tsx',
   'home-hero.tsx',
   'home-screen.tsx',
+  'household-films.tsx',
+  'household-screen.tsx',
   'login-screen.tsx',
   'manage-screens.tsx',
   'phone-header.tsx',
@@ -246,10 +248,14 @@ const MORE_SCREENS = [
   'social-screens.tsx',
   'tv-social.tsx',
   'settings-screens.tsx',
+  'playback-settings.tsx',
+  'profile-sections.tsx',
   'visibility.native.tsx',
   'page-skeleton.tsx',
   'explore-chips.tsx',
   'title-sections.tsx',
+  'favorites-screen.tsx',
+  'profile-top.tsx',
 ]
 const KOTLIN =
   'modules/finder-device/android/src/main/java/cloud/temestudo/finder/'

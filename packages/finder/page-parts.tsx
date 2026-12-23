@@ -61,6 +61,21 @@ export function SectionTitle({ children }: { children: ReactNode }) {
   return <Text variant="h2">{children}</Text>
 }
 
+/** What a row ends on: the arrow, which turns while open, or its mark. */
+function RowMark({ mark, expanded }: { mark?: '×' | '+'; expanded?: boolean }) {
+  return (
+    <Text
+      accessible={false}
+      className={cn(
+        'text-title-m text-fg-2',
+        expanded === true && 'rotate-180',
+      )}
+    >
+      {mark ?? (expanded === undefined ? '›' : '⌄')}
+    </Text>
+  )
+}
+
 /** A row that opens a page: its name, a line under it and the arrow. One
  * that opens in place (`expanded`) points down, and up while open. A
  * button's words are centred; a row's start at the left. */
@@ -73,6 +88,7 @@ export function ListRow({
   onPress,
   selected,
   expanded,
+  mark,
   preferred = false,
   accessibilityLabel,
   testID,
@@ -89,6 +105,9 @@ export function ListRow({
   /** Whether what it opens in place is open; none for a row that opens a
    * page. */
   expanded?: boolean
+  /** The arrow's place, for a row that acts at once: "×" takes it off, "+"
+   * puts it in. Its name says so in `accessibilityLabel`. */
+  mark?: '×' | '+'
   /** The TV's focus lands here when the page opens. */
   preferred?: boolean
   accessibilityLabel?: string
@@ -115,15 +134,7 @@ export function ListRow({
           {detail && <Text className="text-body-m text-fg-2">{detail}</Text>}
         </View>
         {aside && <Text className="text-body-m text-fg-2">{aside}</Text>}
-        <Text
-          accessible={false}
-          className={cn(
-            'text-title-m text-fg-2',
-            expanded === true && 'rotate-180',
-          )}
-        >
-          {expanded === undefined ? '›' : '⌄'}
-        </Text>
+        <RowMark mark={mark} expanded={expanded} />
       </View>
     </Button>
   )

@@ -1,5 +1,11 @@
 import { ABOUT } from './about-words'
-import { BackLink, ListRow, PageTitle, RowGroup } from './page-parts'
+import {
+  BackLink,
+  ListRow,
+  PageTitle,
+  RowGroup,
+  SectionTitle,
+} from './page-parts'
 import { Button } from './ui/button'
 import { TextClassContext } from './ui/text'
 import {
@@ -15,14 +21,7 @@ import { ScrollView, Text, View } from 'react-native'
 import { avatarGroups, avatarOf } from './avatars'
 import { Choice, Credential, dangerLabel, label, ProfileAvatar } from './access'
 import { body, heading } from './cinema'
-import {
-  MAX_QUALITIES,
-  PLAYBACK_CHOICES,
-  PLAYBACK_SWITCHES,
-  SETTINGS,
-  optionLabel,
-  type PlaybackPreferences,
-} from './settings'
+import { MAX_QUALITIES, SETTINGS, optionLabel } from './settings'
 import { ask } from './question'
 import { toast } from './toast'
 
@@ -193,81 +192,57 @@ function Picker({
   )
 }
 
-export function PlaybackSettings({
-  person,
-  playback,
-  save,
+/** A choice of a list: its name and what it is now, and the list in a sheet. */
+export function ChoiceField({
+  title,
+  options,
+  value,
+  choose,
 }: {
-  person: string
-  playback: PlaybackPreferences
-  save: (command: {
-    action: 'playback'
-    person: string
-    profile: PlaybackPreferences
-  }) => void
+  title: string
+  options: readonly (readonly [string, string])[]
+  value: string
+  choose: (value: string) => void
 }) {
-  const [choice, setChoice] = useState<(typeof PLAYBACK_CHOICES)[number]>()
-  const close = () => setChoice(undefined)
-  const update = (patch: Partial<PlaybackPreferences>) =>
-    save({ action: 'playback', person, profile: { ...playback, ...patch } })
+  const [open, setOpen] = useState(false)
+  const current = optionLabel(options, value)
   return (
-    <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header" className={label}>
-        Tema, áudio e legendas
-      </Text>
-      {PLAYBACK_CHOICES.map((item) => {
-        const [field, title, options] = item
-        const value = optionLabel(options, playback[field] ?? 'system')
-        return (
-          <Choice
-            key={field}
-            accessibilityLabel={title + ', ' + value + ', escolher'}
-            onPress={() => setChoice(item)}
-          >
-            <View className="flex-row items-center gap-3 self-stretch">
-              <View style={{ flex: 1 }}>
-                <Text className={hint}>{title}</Text>
-                <Text className={label}>{value}</Text>
-              </View>
-              <Text accessible={false} className={label}>
-                ⌄
+    <>
+      <Choice
+        accessibilityLabel={title + ', ' + current + ', escolher'}
+        onPress={() => setOpen(true)}
+      >
+        <View className="flex-row items-center gap-3 self-stretch">
+          <View style={{ flex: 1 }}>
+            <Text className={hint}>{title}</Text>
+            <Text className={label}>{current}</Text>
+          </View>
+          <Text accessible={false} className={label}>
+            ⌄
+          </Text>
+        </View>
+      </Choice>
+      {open && (
+        <Picker title={title} close={() => setOpen(false)}>
+          {options.map(([id, text]) => (
+            <Choice
+              key={id}
+              selected={id === value}
+              preferred={id === value}
+              onPress={() => {
+                setOpen(false)
+                if (id !== value) choose(id)
+              }}
+            >
+              <Text className={label}>
+                {id === value ? '✓ ' : ''}
+                {text}
               </Text>
-            </View>
-          </Choice>
-        )
-      })}
-      {choice && (
-        <Picker title={choice[1]} close={close}>
-          {choice[2].map(([value, title]) => {
-            const selected = (playback[choice[0]] ?? 'system') === value
-            return (
-              <Choice
-                key={value}
-                selected={selected}
-                preferred={selected}
-                onPress={() => {
-                  close()
-                  if (!selected) update({ [choice[0]]: value })
-                }}
-              >
-                <Text className={label}>
-                  {selected ? '✓ ' : ''}
-                  {title}
-                </Text>
-              </Choice>
-            )
-          })}
+            </Choice>
+          ))}
         </Picker>
       )}
-      {PLAYBACK_SWITCHES.map(([field, title]) => (
-        <PreferenceSwitch
-          key={field}
-          title={title}
-          on={playback[field]}
-          toggle={() => update({ [field]: !playback[field] })}
-        />
-      ))}
-    </View>
+    </>
   )
 }
 
@@ -413,9 +388,7 @@ export function PinSettings({
   const valid = /^\d{4}$/.test(value)
   return (
     <View style={{ gap: 10 }}>
-      <Text accessibilityRole="header" className={label}>
-        PIN do perfil
-      </Text>
+      <SectionTitle>PIN do perfil</SectionTitle>
       <Text className={body}>
         {pin
           ? 'Este perfil pede um PIN de quatro dígitos para abrir.'
