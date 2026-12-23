@@ -93,9 +93,11 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
   // The TV's closed field stays a button when a title comes back (#2884).
   const asked = searchEntry(search, device.television)
   const entry = selected && asked !== 'shortcut' ? 'field' : asked
+  // Back from the filters, the TV's focus is on what opened them (#2918).
+  const { returned } = search
   const highlight = preferredHighlight(
     search.results?.chrome,
-    selected ? undefined : search.highlight,
+    selected || returned ? undefined : search.highlight,
     device.television,
   )
   const filters = search.filters
@@ -144,6 +146,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
       search: {
         ...search,
         focusSearch: false,
+        returned: undefined,
         query: search.query || applied.q || '',
       },
     })
@@ -279,7 +282,10 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
         {filters && status && (
           <FiltersChip
             filters={filters}
-            preferred={!search.results?.chrome && !films.length}
+            preferred={
+              returned === 'filters' ||
+              (!returned && !search.results?.chrome && !films.length)
+            }
             onPress={() => editFilters()}
           />
         )}
@@ -364,7 +370,8 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
                 )
               }
               television={device.television}
-              preferred={!highlight && !films.length}
+              preferred={!highlight && !returned && !films.length}
+              returned={returned}
             />
           )}
           {status?.notice && <Text className={label}>{status.notice}</Text>}
@@ -402,6 +409,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
               preferred={
                 device.television &&
                 !highlight &&
+                !returned &&
                 item.id === first?.id &&
                 !unfinished.some((film) => film.id === item.id)
               }

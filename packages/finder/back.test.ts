@@ -68,6 +68,8 @@ void test('a facet a chip of Explorar opened goes back to Explorar (#2770)', () 
         facet: undefined,
         straight: undefined,
         draft: undefined,
+        // The TV's focus goes back to that chip (#2918).
+        returned: 'genero',
       },
     },
   })
@@ -88,6 +90,8 @@ void test('Explorar closes the filters, then the rating, then the search', () =>
           facet: undefined,
           straight: undefined,
           draft: undefined,
+          // The TV's focus goes back to Filtros (#2918).
+          returned: 'filters',
         },
       },
     },

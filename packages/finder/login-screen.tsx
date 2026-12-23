@@ -29,12 +29,12 @@ export function loginPage(
         }
         refused={screen.refused}
         pair={() => void open(client.challenge)}
-        returned={screen.from === 'pair'}
+        returned={screen.from}
       />
       <Choice onPress={invitation.enter}>
         <Text className={label}>Tenho um código de Sessão</Text>
       </Choice>
-      <Choice onPress={downloads}>
+      <Choice preferred={screen.from === 'downloads'} onPress={downloads}>
         <Text className={label}>Downloads neste aparelho</Text>
       </Choice>
       {yourAccount(app)}

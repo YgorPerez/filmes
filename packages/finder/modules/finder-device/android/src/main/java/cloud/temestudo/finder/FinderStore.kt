@@ -225,6 +225,11 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     fun localFile(person: String, film: String) =
         if (locked(person)) null else downloads.file(person, film)
 
+    fun localPlace(person: String, film: String) =
+        if (locked(person)) null else downloads.place(person, film)
+
+    fun keepPlace(film: Download, ms: Int) = downloads.savePlace(film.person, film.id, ms)
+
     // Before the first roster (including upgrades), the server still checks every request.
     fun member(person: String) = preferences.read(3)?.let { JSONObject(it).has(person) } ?: true
 

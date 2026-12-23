@@ -1,4 +1,6 @@
 import type { ComponentProps } from 'react'
+import { Text } from 'react-native'
+import { Choice, label } from './access'
 import { Catalog } from './cinema'
 import type { ShelfData } from './client'
 import { deviceDestinations } from './navigation'
@@ -36,7 +38,7 @@ function Inicio({
   shelf?: ShelfData
 } & Pick<
   ComponentProps<typeof Catalog>,
-  'dismissInvitation' | 'recovery' | 'retry'
+  'dismissInvitation' | 'recovery' | 'retry' | 'saved'
 >) {
   const menu = deviceDestinations({
     television,
@@ -79,6 +81,25 @@ export const PhoneInBars = {
 }
 
 export const TV = { ...tv, render: () => <Inicio television /> }
+
+/** Shelves kept on the TV, with newer ones to load: beside the title, so the
+ * first row's heading stays on the page (#2918). */
+export const TVSaved = {
+  ...tv,
+  render: () => (
+    <Inicio
+      television
+      saved={
+        <>
+          <Text className={label}>Salvo em 22/12/2026, 23:18</Text>
+          <Choice onPress={press}>
+            <Text className={label}>Atualizar Prateleiras</Text>
+          </Choice>
+        </>
+      }
+    />
+  ),
+}
 
 // Her Sessão in progress takes the hero's place.
 const SESSION: ShelfData = { ...SHELF, session: 'sessao' }

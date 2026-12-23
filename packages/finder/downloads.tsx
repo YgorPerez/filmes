@@ -19,6 +19,7 @@ import type {
 
 import { Choice, dangerLabel, label, primaryLabel } from './access'
 import { body, alert } from './cinema'
+import { ask } from './question'
 import { PageTitle, SectionTitle } from './page-parts'
 import { PreferenceSwitch } from './settings-screens'
 import { useColors } from './palette'
@@ -137,35 +138,52 @@ export function Library({
   play,
   continuing,
   children,
+  television = Platform.isTV,
 }: {
   name: string
+  /** The device the question names; a story says which. */
+  television?: boolean
   films: Download[]
   /** The room on the device, under the title. */
   children?: ReactNode
   discard: (id: string, saved: boolean) => Promise<unknown>
   retry: (id: string) => Promise<void>
-  play: (id: string) => void
+  play: (film: Download) => void
   /** Whether she left this title halfway (#2885). */
-  continuing?: (id: string) => boolean
+  continuing?: (film: Download) => boolean
 }) {
   const [error, fail] = useState('')
+  /** A film kept here goes for good, so it is asked first (#2918), as every
+   * removal is. */
+  function remove(film: Download, run: () => void) {
+    ask({
+      title: 'Remover download?',
+      text:
+        film.title +
+        (television
+          ? ' sai desta TV. Para assistir sem internet, baixe de novo.'
+          : ' sai deste celular. Para assistir sem internet, baixe de novo.'),
+      answers: [{ text: 'Remover', danger: true, onPress: run }],
+    })
+  }
   function action(
     film: Download,
     text: string,
     run: () => Promise<unknown>,
     look?: 'quiet' | 'remove',
   ) {
+    const act = () => {
+      fail('')
+      void run().catch(() =>
+        fail('Não foi possível concluir a ação em ' + film.title + '.'),
+      )
+    }
     return (
       <Action
         look={look}
         title={text + ' · ' + film.title}
         short={text}
-        run={() => {
-          fail('')
-          void run().catch(() =>
-            fail('Não foi possível concluir a ação em ' + film.title + '.'),
-          )
-        }}
+        run={() => (look === 'remove' ? remove(film, act) : act())}
       />
     )
   }
@@ -191,7 +209,7 @@ export function Library({
           )}
           {group.items.map((film) => {
             const { progress } = film
-            const watch = continuing?.(film.id) ? 'Continuar' : 'Assistir'
+            const watch = continuing?.(film) ? 'Continuar' : 'Assistir'
             const failed =
               progress === 'failed' ||
               progress === 'unsupported' ||
@@ -224,7 +242,7 @@ export function Library({
                       title={watch + ' · ' + film.title}
                       short={watch}
                       look="play"
-                      run={() => play(film.id)}
+                      run={() => play(film)}
                     />
                   )}
                   {failed &&

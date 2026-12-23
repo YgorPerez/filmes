@@ -729,10 +729,12 @@ export function Catalog({
   menu,
   frame,
   notice,
+  saved,
 }: {
-  /** What stands above the rows: when they were saved, and the way to newer
-   * ones. */
+  /** What stands above the rows: the Notas to settle. */
   notice?: ReactNode
+  /** When the TV's kept shelves were saved, and the way to newer ones. */
+  saved?: ReactNode
   offset: { x: number; y: number; index: number }
   saveOffset: (value: { x: number; y: number; index: number }) => void
   /** Her open Sessões: the last answer at once, then read again (#2711). */
@@ -856,6 +858,7 @@ export function Catalog({
   // Until the first focus, the card it lands on.
   const current =
     preview ?? (initial && start && { film: start, row: initial.key })
+  const previewed = tv && (!active || preview) ? current : undefined
   const cue = current && cardActions(current.film, current.row)
   const edge = tv ? 'px-1.5' : 'px-4'
   const ask = request && (
@@ -893,16 +896,28 @@ export function Catalog({
           tv && (start ? 'ml-[78px]' : 'ml-[254px]'),
         )}
       >
+        {saved && !previewed && (
+          <View className={edge + ' items-start gap-2'}>{saved}</View>
+        )}
         {notice && (
           <View className={edge + ' items-start gap-2'}>{notice}</View>
         )}
-        {tv && (!active || preview) && current && (
-          <Preview
-            key={current.film.id}
-            film={current.film}
-            cue={cue?.primary === 'play' ? cue.play : null}
-            cueHidden={offCards || expanded}
-          />
+        {previewed && (
+          <View>
+            <Preview
+              key={previewed.film.id}
+              film={previewed.film}
+              cue={cue?.primary === 'play' ? cue.play : null}
+              cueHidden={offCards || expanded}
+            />
+            {/* Beside the words, over the still: a line of its own pushed
+                the first shelf's heading out of the page (#2918). */}
+            {saved && (
+              <View className="absolute right-0 bottom-1 flex-row items-center gap-3 rounded-md bg-canvas p-1.5 pl-3">
+                {saved}
+              </View>
+            )}
+          </View>
         )}
         {!current && !active && (
           <View className={edge + ' gap-2.5 py-4'}>
