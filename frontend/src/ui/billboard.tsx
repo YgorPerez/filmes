@@ -1680,6 +1680,38 @@ const toggled = (bringBack: readonly string[], id: string) =>
     ? bringBack.filter((other) => other !== id)
     : [...bringBack, id]
 
+/** One film the Restrições took out, with the way back. */
+function RemovedFilm({
+  film,
+  on,
+  toggle,
+}: {
+  film: NonNullable<BillboardModel['removed']>[number]['films'][number]
+  on: boolean
+  toggle: () => void
+}) {
+  return (
+    <li className="flex items-center justify-between gap-md px-md py-xs">
+      <span className="min-w-0 text-body-m wrap-anywhere">
+        {film.title}
+        {film.tag !== null && (
+          <span className="block text-caption text-fg-2">{film.tag}</span>
+        )}
+      </span>
+      <SessionButton
+        type="button"
+        aria-pressed={on}
+        aria-label={REMOVED.bringBackLabel(film.title)}
+        onClick={toggle}
+        variant="toggle-subtle"
+        className="shrink-0"
+      >
+        {on ? REMOVED.brought : REMOVED.bringBack}
+      </SessionButton>
+    </li>
+  )
+}
+
 function RemovedStrip({
   billboard,
   bringBack,
@@ -1710,34 +1742,14 @@ function RemovedStrip({
               {group.text}
             </h2>
             <ul className="divide-y divide-line rounded-md border border-line bg-raised">
-              {group.films.map((film) => {
-                const on = back.has(film.id)
-                return (
-                  <li
-                    key={film.id}
-                    className="flex items-center justify-between gap-md px-md py-xs"
-                  >
-                    <span className="min-w-0 text-body-m wrap-anywhere">
-                      {film.title}
-                      {film.tag !== null && (
-                        <span className="block text-caption text-fg-2">
-                          {film.tag}
-                        </span>
-                      )}
-                    </span>
-                    <SessionButton
-                      type="button"
-                      aria-pressed={on}
-                      aria-label={REMOVED.bringBackLabel(film.title)}
-                      onClick={() => onChange(toggled(bringBack, film.id))}
-                      variant="toggle-subtle"
-                      className="shrink-0"
-                    >
-                      {on ? REMOVED.brought : REMOVED.bringBack}
-                    </SessionButton>
-                  </li>
-                )
-              })}
+              {group.films.map((film) => (
+                <RemovedFilm
+                  key={film.id}
+                  film={film}
+                  on={back.has(film.id)}
+                  toggle={() => onChange(toggled(bringBack, film.id))}
+                />
+              ))}
             </ul>
           </section>
         ))}
@@ -2312,6 +2324,47 @@ function useRedone(
   }
 }
 
+/** What was asked, with its edit, and the legend, in one row (#934): the films
+ * come first on a phone's screen. The Painel's line is in the page's ⋯
+ * (#1533). */
+function RequestLine({
+  billboard,
+  request,
+  editPath,
+  legend,
+}: {
+  billboard: BillboardModel
+  request: boolean
+  editPath: string | null
+  legend: boolean
+}) {
+  if (!request && !legend) return null
+  return (
+    <div className="flex items-start justify-between gap-md">
+      {request && (
+        <BillboardRequest
+          billboard={billboard}
+          after={
+            editPath !== null && (
+              <AppLink
+                href={editPath}
+                className={buttonVariants({ variant: 'link' })}
+              >
+                {SESSION_EDIT.menu}
+              </AppLink>
+            )
+          }
+        />
+      )}
+      {legend && (
+        <div className="flex shrink-0 items-center gap-sm">
+          <Legend />
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** The web: the request beside the legend, what left, the shelf and what
  * comes after it. */
 function PageTop({
@@ -2338,32 +2391,7 @@ function PageTop({
       {/* Nothing above the list (a told Session, no Painel, no Falta)
           leaves no empty band between two of the page's gaps (#1238). */}
       <div className="flex flex-col gap-xs empty:hidden">
-        {/* One row (#934): the films come first on a phone's screen. The
-            Painel's line is in the page's ⋯ (#1533). */}
-        {(request || legend) && (
-          <div className="flex items-start justify-between gap-md">
-            {request && (
-              <BillboardRequest
-                billboard={billboard}
-                after={
-                  editPath !== null && (
-                    <AppLink
-                      href={editPath}
-                      className={buttonVariants({ variant: 'link' })}
-                    >
-                      {SESSION_EDIT.menu}
-                    </AppLink>
-                  )
-                }
-              />
-            )}
-            {legend && (
-              <div className="flex shrink-0 items-center gap-sm">
-                <Legend />
-              </div>
-            )}
-          </div>
-        )}
+        <RequestLine {...{ billboard, request, editPath, legend }} />
         <ShortfallStrip billboard={billboard} />
         {billboard.open && redone && (
           <Dropped

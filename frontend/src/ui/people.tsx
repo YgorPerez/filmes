@@ -122,13 +122,8 @@ import type { ShowsView } from '#/platform/film-page'
 import { ShowProgress } from './stale-sessions'
 import { InlineIcon, InlineIcon as Icon } from './ds/icons'
 import { Notice } from './ds/notice'
-import {
-  SETTINGS_BACK,
-  TAB_LANDINGS,
-  YOU_BACK,
-  shortDate,
-  weekdayDate,
-} from './dates'
+import { SETTINGS_BACK, YOU_BACK, shortDate, weekdayDate } from './dates'
+import { TAB_LANDINGS } from './tab-landings'
 import { StarScale } from './ds/star-scale'
 import { Stars } from './ds/stars'
 import { ClaimLinkRow } from './login'
@@ -2800,11 +2795,29 @@ const seenSource = (s: ReturnType<typeof seenOf>[number]) =>
     ? PERSON.sourceText(s.source)
     : PERSON.ratingSource(s.source)
 
-function Seen({ slug, page }: Part) {
+function AddSeen({ slug }: { slug: string }) {
   const { seen } = PERSON
   const refused = useRefusedField('vistos')
-  const editingIn = useEditingIn()
   const hint = useSourceHint(seen.source)
+  return (
+    <FoldRow summary={seen.add} open={refused !== null || undefined}>
+      <ActionForm slug={slug} action="visto" label={seen.add} problem={refused}>
+        <TargetField name="filme" label={PERSON.film} scope="films" />
+        <StarScale
+          name="nota"
+          formValue={(n) => `${n}/10`}
+          none={PERSON.noRating}
+        />
+        <ActionTextField name="fonte" label={PERSON.source} hint={hint} />
+        <Submit variant="commit">{PERSON.save}</Submit>
+      </ActionForm>
+    </FoldRow>
+  )
+}
+
+function Seen({ slug, page }: Part) {
+  const { seen } = PERSON
+  const editingIn = useEditingIn()
   const items = seenOf(page)
   return (
     <Panel
@@ -2843,25 +2856,7 @@ function Seen({ slug, page }: Part) {
           </EditableItem>
         ))}
       </TopList>
-      {!editingIn(items) && (
-        <FoldRow summary={seen.add} open={refused !== null || undefined}>
-          <ActionForm
-            slug={slug}
-            action="visto"
-            label={seen.add}
-            problem={refused}
-          >
-            <TargetField name="filme" label={PERSON.film} scope="films" />
-            <StarScale
-              name="nota"
-              formValue={(n) => `${n}/10`}
-              none={PERSON.noRating}
-            />
-            <ActionTextField name="fonte" label={PERSON.source} hint={hint} />
-            <Submit variant="commit">{PERSON.save}</Submit>
-          </ActionForm>
-        </FoldRow>
-      )}
+      {!editingIn(items) && <AddSeen slug={slug} />}
     </Panel>
   )
 }

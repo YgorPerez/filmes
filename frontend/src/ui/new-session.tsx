@@ -3,6 +3,14 @@ import { Checkbox } from './shadcn/checkbox'
 import { SessionButton } from './session-button'
 import { SESSION_PARAMS, fieldsOf, listStateOf } from '#/content/gallery-search'
 import {
+  isSessionRequestRefusal,
+  type SessionRequestRefusal,
+  sessionEditBack,
+  sessionEditPath,
+  type SessionEditRefusal,
+  isSessionEditRefusal,
+} from '#/content/session-request'
+import {
   type SessionRequestForm,
   draftOf,
   PRESENT_CHILD,
@@ -13,8 +21,6 @@ import {
   READ_SENTENCE,
   readSessionContext,
   UNSEEN_SHOWN,
-  isSessionRequestRefusal,
-  type SessionRequestRefusal,
   fillFromHousehold,
   DEFAULT_KIND_CHOICE,
   KIND_CHOICES,
@@ -26,11 +32,7 @@ import {
   panelField,
   type SessionOffer,
   MAX_CHILD_AGE,
-  sessionEditBack,
-  sessionEditPath,
-  type SessionEditRefusal,
-  isSessionEditRefusal,
-} from '#/content/session-request'
+} from '#/content/request-form'
 import {
   useEffect,
   useLayoutEffect,

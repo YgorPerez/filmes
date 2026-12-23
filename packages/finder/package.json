@@ -75,6 +75,7 @@
     "./edits": "./edits.ts",
     "./list-card": "./list-card.ts",
     "./dates": "./dates.ts",
+    "./relative-day": "./relative-day.ts",
     "./release-notes": "./release-notes.ts",
     "./stars": "./stars.ts",
     "./filter-navigation": "./filter-navigation.ts",

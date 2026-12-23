@@ -317,15 +317,14 @@ export default defineConfig({
                   priority: 7,
                   includeDependenciesRecursively: true,
                 },
-                // Cap shared chunks after grouping by fan-out. A minimum size can strand a dependency
-                // in a chunk that imports this one, breaking initialization.
-                // So can the cap: the two halves import each other, and one reads the other's
-                // words before they exist. A page loads both anyway, so keep it above the group's size.
+                // What most screens share, in one chunk without a `maxSize`: cut in two, the
+                // halves import each other, and one reads the other's words before they
+                // exist, so no page opens (#2982). A page loads both anyway. A `minSize` can
+                // strand a dependency in the same way.
                 {
                   name: 'shared',
                   minShareCount: 25,
                   priority: 3,
-                  maxSize: 900000,
                 },
                 // Give the authenticated shell and Home their own static
                 // dependencies before grouping the rest by fan-out. `theme-of`, a few

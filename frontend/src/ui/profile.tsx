@@ -39,7 +39,8 @@ import type {
   BlockedPerson,
   PublicCommentJson,
 } from '@filmes/engine'
-import { shortDate, TAB_LANDINGS, YOU_BACK } from './dates'
+import { shortDate, YOU_BACK } from './dates'
+import { TAB_LANDINGS } from './tab-landings'
 import { LinkRow, LinkList } from './ds/fold-row'
 import {
   type MorePages,
