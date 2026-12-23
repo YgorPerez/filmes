@@ -1,4 +1,5 @@
 import { Text } from 'react-native'
+import { UpdateNotice } from './about-parts'
 import { Choice, label, ProfileAvatar } from './access'
 import { SettingsMenu } from './settings-screens'
 import { ScreenFrame } from './story-screen'
@@ -8,6 +9,7 @@ import { ANA, ORIGIN } from './story-you'
 // Você on the phone and the TV (#2723, #2808): the menu her tab opens, with
 // her face and the site's three groups, then Trocar perfil. The phone adds
 // Sua Conta and Sair do perfil; the TV, Importar histórico and No celular.
+// While an update waits, its notice stands over the rows (#2945).
 
 export default {
   title: 'Screens/Voce',
@@ -23,13 +25,21 @@ const choice = (text: string) => (
   </Choice>
 )
 
-function Voce({ television }: { television: boolean }) {
+function Voce({
+  television,
+  updateReady = false,
+}: {
+  television: boolean
+  updateReady?: boolean
+}) {
   return (
     <ScreenFrame television={television} tab="you">
       <SettingsMenu
         name={ANA.name}
         avatar={<ProfileAvatar profile={ANA} size={72} origin={ORIGIN} />}
         back={press}
+        version="1.2.0"
+        notice={updateReady && <UpdateNotice update={press} />}
         rows={{
           taste: press,
           history: press,
@@ -41,6 +51,7 @@ function Voce({ television }: { television: boolean }) {
           profile: press,
           device: press,
           household: press,
+          about: press,
           ...(television ? { import: press, site: press } : { account: press }),
         }}
       >
@@ -52,5 +63,10 @@ function Voce({ television }: { television: boolean }) {
 }
 
 export const Phone = { ...phone, render: () => <Voce television={false} /> }
+
+export const PhoneUpdateReady = {
+  ...phone,
+  render: () => <Voce television={false} updateReady />,
+}
 
 export const TV = { ...tv, render: () => <Voce television /> }

@@ -34,17 +34,15 @@ export function useStableApk() {
 export function ApkLink({
   children,
   onClick,
+  className = buttonClass({ variant: 'secondary' }),
 }: {
   children: ReactNode
   onClick?: MouseEventHandler<HTMLAnchorElement>
+  /** A row's own look, in place of the button's. */
+  className?: string
 }) {
   return (
-    <a
-      href={STABLE_APK}
-      download
-      className={buttonClass({ variant: 'secondary' })}
-      onClick={onClick}
-    >
+    <a href={STABLE_APK} download className={className} onClick={onClick}>
       {children}
     </a>
   )

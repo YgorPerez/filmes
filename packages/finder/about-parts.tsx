@@ -1,0 +1,192 @@
+// Sobre o Finder on the phone and the TV (#2945), drawn from what
+// `about-screen.tsx` reads. The site's is `frontend/src/ui/about-page.tsx`.
+import { type ReactNode, useState } from 'react'
+import { View } from 'react-native'
+import {
+  ABOUT,
+  LEGAL_PAGES,
+  UPDATE_STATE,
+  type UpdateState,
+} from './about-words'
+import { shortDate } from './dates'
+import { ListRow, ReadingRow, SectionTitle } from './page-parts'
+import { RELEASE_NOTES } from './release-notes'
+import { PreferenceSwitch } from './settings-screens'
+import { Button } from './ui/button'
+import { Text } from './ui/text'
+
+const CARD = 'gap-3 rounded-md border border-line bg-raised p-4'
+
+/** What came of her last tap on Atualizar. */
+function Message({ children }: { children?: string }) {
+  return children ? <Text role="alert">{children}</Text> : null
+}
+
+/** Você's notice, there only while an update waits. */
+export function UpdateNotice({
+  busy = false,
+  message,
+  update,
+}: {
+  busy?: boolean
+  message?: string
+  update: () => void
+}) {
+  return (
+    <View className={CARD}>
+      <View className="flex-row items-center gap-3">
+        <Text variant="h3" className="flex-1">
+          {UPDATE_STATE.ready}
+        </Text>
+        <Button variant="primary" focusable disabled={busy} onPress={update}>
+          <Text>{ABOUT.update}</Text>
+        </Button>
+      </View>
+      <Message>{message}</Message>
+    </View>
+  )
+}
+
+/** The version, whether it is the last one, and the one tap for either. */
+export function VersionCard({
+  logo,
+  version,
+  build,
+  state,
+  message,
+  check,
+  update,
+  busy = false,
+}: {
+  /** The wordmark, where the page has none over it. */
+  logo?: ReactNode
+  version?: string
+  build?: string
+  state: UpdateState
+  message?: string
+  check: () => void
+  update: () => void
+  busy?: boolean
+}) {
+  const ready = state === 'ready'
+  return (
+    <View className={CARD}>
+      {logo}
+      <View className="flex-row items-center gap-3">
+        <View className="flex-1 gap-0.5">
+          {version && <Text variant="h2">{ABOUT.version(version)}</Text>}
+          <Text
+            accessibilityLiveRegion="polite"
+            className={ready ? 'text-fg' : 'text-fg-2'}
+          >
+            {state === 'current' ? '✓ ' : ''}
+            {UPDATE_STATE[state]}
+          </Text>
+        </View>
+        {!ready && (
+          <Button
+            focusable
+            disabled={busy || state === 'checking' || state === 'preparing'}
+            onPress={check}
+          >
+            <Text>{ABOUT.check}</Text>
+          </Button>
+        )}
+      </View>
+      {ready && (
+        <Button variant="primary" focusable disabled={busy} onPress={update}>
+          <Text>{ABOUT.update}</Text>
+        </Button>
+      )}
+      <Message>{message}</Message>
+      {build && (
+        <Text selectable variant="small">
+          {ABOUT.build(build)}
+        </Text>
+      )}
+    </View>
+  )
+}
+
+/** The news by date, one open at a time, the latest from the start. */
+export function News() {
+  const [open, setOpen] = useState<string | undefined>(RELEASE_NOTES[0].date)
+  return (
+    <View className="gap-group">
+      <SectionTitle>{ABOUT.news}</SectionTitle>
+      <View className="gap-2">
+        {RELEASE_NOTES.map(({ date, title, notes }) => {
+          const shown = open === date
+          return (
+            <View key={date} className="gap-2">
+              <ListRow
+                title={title}
+                detail={shortDate(date)}
+                expanded={shown}
+                onPress={() => setOpen(shown ? undefined : date)}
+              />
+              {shown && (
+                <ReadingRow className="gap-1.5 px-3 pb-2">
+                  {notes.map((note) => (
+                    <View key={note} className="flex-row gap-2">
+                      <Text className="text-fg-2">•</Text>
+                      <Text className="flex-1 text-fg-2">{note}</Text>
+                    </View>
+                  ))}
+                </ReadingRow>
+              )}
+            </View>
+          )
+        })}
+      </View>
+    </View>
+  )
+}
+
+/** The terms, the privacy policy and the credits: the phone opens each in
+ * the browser, and a TV, which has none, says where to read it. */
+export function Legal({
+  origin,
+  open,
+}: {
+  origin: string
+  /** None on a TV. */
+  open?: (path: string) => void
+}) {
+  return (
+    <View className="gap-group">
+      <SectionTitle>{ABOUT.legal}</SectionTitle>
+      <View className="gap-2">
+        {LEGAL_PAGES.map(({ path, label }) =>
+          open ? (
+            <ListRow key={path} title={label} onPress={() => open(path)} />
+          ) : (
+            <ReadingRow key={path} className="bg-raised px-3 py-2.5">
+              <Text variant="h3">{label}</Text>
+              <Text className="text-fg-2">
+                {origin.replace(/^https?:\/\//, '') + path}
+              </Text>
+            </ReadingRow>
+          ),
+        )}
+      </View>
+    </View>
+  )
+}
+
+/** Whether this device takes the versions still being tested. */
+export function TestVersions({
+  on,
+  toggle,
+}: {
+  on: boolean
+  toggle: () => void
+}) {
+  return (
+    <PreferenceSwitch
+      title="Receber versões de teste"
+      on={on}
+      toggle={toggle}
+    />
+  )
+}

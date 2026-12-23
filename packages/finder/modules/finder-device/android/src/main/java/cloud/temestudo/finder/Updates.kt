@@ -3,143 +3,107 @@ package cloud.temestudo.finder
 import cloud.temestudo.finder.device.BuildConfig
 
 import android.app.Activity
-import android.app.AlertDialog
+import android.content.Context
+import com.facebook.react.bridge.Promise
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
 import java.io.InputStream
 
 data class Update(val code: Int, val sha256: String)
 
-private val Activity.running get() = BuildConfig.VERSION_CODE
-private val Activity.preferences get() = getSharedPreferences("finder_updates", 0)
+private const val STABLE = "estavel"
+private const val TEST = "teste"
 
-private fun JSONArray.summary(from: Int, through: Int) = (0 until length()).mapNotNull {
-    val entry = optJSONObject(it) ?: return@mapNotNull null
-    val code = entry.optInt("code")
-    if (code <= from || code > through) return@mapNotNull null
-    if (!entry.has("name")) return@mapNotNull null
-    val notes = entry.optString("notes")
-    "${entry.getString("name")} · $code" + if (notes.isBlank()) "" else "\n$notes"
-}.joinToString("\n\n")
+private val downloads = OkHttpClient.Builder().followRedirects(false).build()
 
-internal fun showNews(activity: Activity) {
-    val prefs = activity.preferences
-    val code = activity.running
-    if (!prefs.contains("seen")) prefs.edit().putInt("seen", code).apply()
-    val from = prefs.getInt("seen", code)
-    if (from >= code || activity.isDestroyed || activity.isFinishing) return
-    val news = JSONArray(prefs.getString("history", null) ?: return).summary(from, code)
-    if (news.isBlank()) return
-    AlertDialog.Builder(activity).setTitle("Novidades do Finder").setMessage(news)
-        .setPositiveButton("Entendi", null)
-        .setOnDismissListener { prefs.edit().putInt("seen", code).apply() }
-        .show().cinemaDialog()
-}
-
-fun offerUpdate(
-    activity: Activity, channel: String, body: String, manual: Boolean = false,
-    prepared: Boolean = false, safe: () -> Boolean = { true }, install: (Update) -> Unit,
-) {
-    val history = JSONArray(body)
-    val latest = history.getJSONObject(0)
-    val update = Update(latest.getInt("code"), latest.getString("sha256"))
-    val newer = update.code > activity.running
-    if (!manual && (!newer || prepared || !safe())) return
-    val title = when {
-        !newer -> "Finder atualizado"
-        prepared -> "Atualização pronta"
-        else -> "Instalar APK ${latest.getString("name")}?"
-    }
-    val status = when {
-        !newer -> ""
-        !safe() -> "\n\nTermine a atividade em andamento antes de atualizar."
-        prepared -> "\n\nO Finder vai atualizar na próxima abertura ou agora, se preferir."
-        else -> ""
-    }
-    val label = if (channel == "teste") "de teste" else "estável"
-    val versions = history.summary(0, Int.MAX_VALUE)
-    val dialog = AlertDialog.Builder(activity)
-        .setTitle(title)
-        .setMessage("APK ${BuildConfig.VERSION_NAME} · Finder ${activity.running}\nCanal $label$status\n\nHistórico de versões\n$versions")
-        .setNegativeButton(if (newer) "Agora não" else "Fechar", null)
-    if (newer && safe()) dialog.setPositiveButton(if (prepared) "Atualizar agora" else "Instalar") { _, _ ->
-        if (safe() && updateChannel(activity) == channel) install(update)
-    }
-    dialog.show().cinemaDialog()
-}
-
-private val downloads = okhttp3.OkHttpClient.Builder().followRedirects(false).build()
-
-private fun fetch(activity: Activity, path: String, reportFailure: Boolean, read: (InputStream) -> () -> Unit) {
-    fun deliver(action: () -> Unit) = activity.runOnUiThread {
-        if (!activity.isFinishing && !activity.isDestroyed) {
-            runCatching(action).onFailure { if (reportFailure) failure(activity) }
-        }
-    }
-    val request = okhttp3.Request.Builder().url("$ORIGIN/android/$path").build()
-    downloads.newCall(request).enqueue(object : okhttp3.Callback {
-        override fun onFailure(call: okhttp3.Call, e: java.io.IOException) {
-            if (reportFailure) deliver { failure(activity) }
-        }
-        override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
-            runCatching {
-                response.use {
-                    check(it.isSuccessful)
-                    read(requireNotNull(it.body).byteStream())
-                }
-            }.onSuccess { deliver(it) }.onFailure { if (reportFailure) deliver { failure(activity) } }
+/** Reads a file of the site's `/android/`; [read] gets its bytes, or what failed, off the UI thread. */
+private fun fetchRelease(path: String, read: (Result<InputStream>) -> Unit) {
+    val request = Request.Builder().url("$ORIGIN/android/$path").build()
+    downloads.newCall(request).enqueue(object : Callback {
+        override fun onFailure(call: Call, e: IOException) = read(Result.failure(e))
+        override fun onResponse(call: Call, response: Response) = response.use {
+            val body = it.body
+            read(if (it.isSuccessful && body != null) Result.success(body.byteStream()) else Result.failure(IOException("${it.code}")))
         }
     })
 }
 
-private fun failure(activity: Activity) {
-    AlertDialog.Builder(activity).setMessage("Não foi possível atualizar o Finder. Tente novamente mais tarde.")
-        .setPositiveButton("Fechar", null).show().cinemaDialog()
-}
-
-fun checkUpdates(
-    activity: Activity,
-    channel: String,
-    manual: Boolean,
-    safe: () -> Boolean = { true },
-    fetch: (Activity, String, Boolean, (InputStream) -> () -> Unit) -> Unit = ::fetch,
+/**
+ * The APK side of Sobre o Finder (#2945): the version this phone or TV runs, the newer one its channel has, and its
+ * installation. The page draws it all; the JavaScript's own updates are expo-updates' (#2757). [safe] says whether
+ * nothing would be lost by leaving the app now.
+ */
+internal class AppUpdates(
+    context: Context,
+    private val safe: () -> Boolean,
+    private val fetch: (String, (Result<InputStream>) -> Unit) -> Unit = ::fetchRelease,
 ) {
-    fetch(activity, "$channel/versions.json", manual) { body ->
-        val json = body.bufferedReader().readText()
-        return@fetch {
-            if (updateChannel(activity) == channel) {
-                val latest = JSONArray(json).getJSONObject(0)
-                activity.preferences.edit().putString("history", json).apply()
-                offerUpdate(activity, channel, json, manual, safe = safe) { update ->
-                    android.widget.Toast.makeText(activity, "Baixando atualização…", android.widget.Toast.LENGTH_LONG).show()
-                    fetch(activity, "${update.code}/Finder.apk", true) download@{ apk ->
-                        val intent = installer(activity, update, apk)
-                        return@download {
-                            if (safe() && updateChannel(activity) == channel) {
-                                activity.startActivity(intent)
-                            } else {
-                                activity.contentResolver.delete(requireNotNull(intent.data), null, null)
-                            }
+    private val kept = context.getSharedPreferences("finder_updates", 0)
+
+    private fun channel() = kept.getString("channel", null) ?: STABLE
+
+    /** The version its channel had at the last check, when this one is older. */
+    private fun waiting(): JSONObject? {
+        val latest = JSONObject(kept.getString("latest", null) ?: return null)
+        return latest.takeIf { it.getInt("code") > BuildConfig.VERSION_CODE }
+    }
+
+    fun status(): JSONObject = JSONObject().put("code", BuildConfig.VERSION_CODE).put("name", BuildConfig.VERSION_NAME)
+        .put("test", channel() == TEST).put("safe", safe()).put("waiting", waiting()?.getString("name") ?: JSONObject.NULL)
+
+    /** `estado`, `verificar`, `canal` or `instalar`; refused with `busy` while leaving the app would lose something. */
+    fun act(input: JSONObject, activity: Activity?, promise: Promise) {
+        when (input.getString("action")) {
+            "verificar" -> check(promise)
+            "canal" -> {
+                // What the other channel had is not this one's.
+                kept.edit().putString("channel", if (input.getBoolean("test")) TEST else STABLE).remove("latest").apply()
+                check(promise)
+            }
+            "instalar" -> install(activity, promise)
+            else -> promise.resolve(status().toString())
+        }
+    }
+
+    private fun check(promise: Promise) {
+        val asked = channel()
+        fetch("$asked/versions.json") { answer ->
+            answer.mapCatching { body ->
+                val latest = JSONArray(body.bufferedReader().readText()).getJSONObject(0)
+                val update = JSONObject().put("code", latest.getInt("code")).put("name", latest.getString("name"))
+                    .put("sha256", latest.getString("sha256"))
+                if (channel() == asked) kept.edit().putString("latest", update.toString()).apply()
+                status().toString()
+            }.onSuccess { promise.resolve(it) }.onFailure { promise.reject("offline", "Unable to check for updates") }
+        }
+    }
+
+    private fun install(activity: Activity?, promise: Promise) {
+        val asked = channel()
+        val latest = waiting()
+        if (activity == null || latest == null) return promise.reject("missing", "No update to install")
+        if (!safe()) return promise.reject("busy", "Finder is in use")
+        val update = Update(latest.getInt("code"), latest.getString("sha256"))
+        fetch("${update.code}/Finder.apk") { answer ->
+            answer.mapCatching { installer(activity, update, it) }
+                .onFailure { promise.reject("offline", "Unable to download the update") }
+                .onSuccess { intent ->
+                    activity.runOnUiThread {
+                        if (safe() && channel() == asked && !activity.isFinishing) {
+                            activity.startActivity(intent)
+                            promise.resolve("{}")
+                        } else {
+                            activity.contentResolver.delete(requireNotNull(intent.data), null, null)
+                            promise.reject("busy", "Finder is in use")
                         }
                     }
                 }
-            }
         }
     }
-}
-
-fun updateChannel(activity: Activity) =
-    activity.getSharedPreferences("finder_updates", 0).getString("channel", null) ?: "estavel"
-
-fun chooseChannel(activity: Activity, check: (String) -> Unit) {
-    val options = listOf("estavel", "teste")
-    AlertDialog.Builder(activity)
-        .setTitle("Canal de atualizações")
-        .setSingleChoiceItems(arrayOf("Estável", "Teste"), options.indexOf(updateChannel(activity))) { dialog, index ->
-            val channel = options[index]
-            activity.getSharedPreferences("finder_updates", 0).edit().putString("channel", channel).apply()
-            dialog.dismiss()
-            check(channel)
-        }
-        .setNegativeButton("Cancelar", null)
-        .show().styleOptions()
 }

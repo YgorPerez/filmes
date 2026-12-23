@@ -4,17 +4,17 @@ import { Button } from './ds/button'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { Avatar } from './ds/avatar'
-import { Updates } from './updates'
-import { InstallRow } from './install-sheet'
+import { WaitingUpdate } from './updates'
+import { ABOUT } from '@filmes/finder/about-words'
+import { SITE_VERSION } from '@filmes/finder/release-notes'
 import { HISTORY_PATH, BLOCKED_PATH } from '#/content/person-action'
 import {
   AUDIO_PROFILE_PATH,
   followerViewPath,
   ACCOUNT_PAGE,
   MY_DATA_PAGE,
-  CREDITS_PATH,
+  ABOUT_PATH,
 } from '#/content/paths'
-import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 import { TAB_LANDINGS } from './dates'
 import { Icon } from './ds/icons'
 import { LinkList, LinkRow } from './ds/fold-row'
@@ -148,10 +148,9 @@ function useShortcutFocus(handle: string) {
 
 /** Você, the one menu of her own places (#1419): her name and e-mail,
  * her taste (one door, Meu gosto, which holds Notas and Importar, #1456),
- * her record, her account and devices (with "Instalar o app"
- * on a phone's browser, #1302), Operações for an admin, the sources'
- * credits (#1537), Sair, and last, quiet, the version (#2834). Each
- * place once (#1230): what lives in Meu gosto (Programas, Como o app
+ * her record, her account and devices, Operações for an admin, Sobre o
+ * Finder (the version, the news, the app and the legal pages, #2945) and
+ * last Sair; a notice on top while an update waits. Each place once (#1230): what lives in Meu gosto (Programas, Como o app
  * escolhe, Importar, the queue, the Trakt) is reached from there, and
  * Meu gosto has no row of Você's (its Diário, Estatísticas, Dados and
  * Conta are here only). */
@@ -194,6 +193,7 @@ export function YouLanding({
           }}
         />
       }
+      notice={<WaitingUpdate />}
       lead={
         <>
           <span className="sr-only">{you.signedInAs} </span>
@@ -215,18 +215,15 @@ export function YouLanding({
         <LinkList
           title={you.settings}
           items={settingsLinks(admin, pushFailing)}
-        >
-          <InstallRow />
-        </LinkList>
+        />
         <Logout />
-        <Updates />
       </div>
     </Landing>
   )
 }
 
-/** Her account and devices, Operações for an admin, and last the privacy
- * policy, the terms (#2532) and the sources' credits (#1537). */
+/** Her account and devices, Operações for an admin, and last Sobre o Finder
+ * with the version (#2945). */
 const settingsLinks = (admin: boolean, pushFailing: boolean) => [
   { href: AUDIO_PROFILE_PATH, ...you.playback },
   { href: MY_DATA_PAGE, ...you.data },
@@ -241,9 +238,11 @@ const settingsLinks = (admin: boolean, pushFailing: boolean) => [
         },
       ]
     : []),
-  { href: PRIVACY_PATH, ...you.privacy },
-  { href: TERMS_PATH, ...you.terms },
-  { href: CREDITS_PATH, ...you.credits },
+  {
+    href: ABOUT_PATH,
+    label: ABOUT.title,
+    aside: ABOUT.version(SITE_VERSION),
+  },
 ]
 
 function Logout() {

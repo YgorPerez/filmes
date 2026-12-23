@@ -13,8 +13,8 @@ export const device: {
   practiced: boolean
   finishPractice(): void
   television: boolean
-  updates(manual: boolean): void
-  updateScreen(safe: boolean, ready: boolean): void
+  /** Whether an update may leave this page (#2945). */
+  updateScreen(safe: boolean): void
   editingForm: (active: boolean) => void
   view(body: string): void
   /** Looks for the sources [body] would play, ahead of the tap (#2803); null when its page was left. */
