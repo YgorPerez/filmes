@@ -163,6 +163,12 @@ export function homeHero<F>(rows: readonly HomeRow<F>[]): F | undefined {
   return heroRow(rows)?.films[0]
 }
 
+/** The row the hero opened, under a hero that stands still (the site, the
+ * phone): its film goes to the row's end, so one poster does not show twice
+ * on the first screen (#2947). The TV's hero is the card in focus. */
+export const behindHero = <F>(films: readonly F[]): readonly F[] =>
+  films.length > 1 ? [...films.slice(1), films[0]!] : films
+
 export function homeFeature<F>(
   rows: readonly HomeRow<F>[],
   attendees?: readonly string[],

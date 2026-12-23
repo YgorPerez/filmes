@@ -41,18 +41,11 @@ type Frame = keyof typeof FRAMES
 const BOX =
   'max-[599px]:first:mt-gutter max-[599px]:[h1+&]:mt-gutter relative isolate mx-gutter flex aspect-[2/3] max-h-[max(26rem,calc(100svh-7rem))] flex-col justify-end overflow-clip rounded-md border border-line bg-sunken text-fg min-[600px]:mx-0 min-[600px]:aspect-auto min-[600px]:max-h-none min-[600px]:min-h-[clamp(30rem,66svh,44rem)] min-[600px]:justify-center min-[600px]:rounded-none min-[600px]:border-0'
 
-/** The words' room: on a phone, all of it on the dark, so they read over a
- * white poster however many lines they take. */
+/** The words' room: on a phone, the room itself, so they read over a white
+ * poster however many lines they take, and the title printed on the poster
+ * never shows through them. */
 const WORDS =
-  'flex flex-col px-gutter pb-gutter min-[600px]:w-full min-[600px]:bg-transparent min-[600px]:py-10'
-/** How dark it is on a phone, and the way up to it. A picture that ends
- * over the words leaves nothing under them. */
-const DARK = {
-  over: 'bg-canvas/96',
-  overFade: 'from-canvas/96',
-  whole: 'bg-canvas',
-  wholeFade: 'from-canvas',
-}
+  'flex flex-col bg-canvas px-gutter pb-gutter min-[600px]:w-full min-[600px]:bg-transparent min-[600px]:py-10'
 const LINES =
   'flex flex-col gap-2 min-[600px]:w-[calc(50%-1rem)] min-[600px]:max-w-108'
 
@@ -120,9 +113,9 @@ function NoPicture() {
   )
 }
 
-/** The dark the words of a wide hero stand on; they end before it does. */
+/** The dark the words of a wide hero stand on, on the picture's left. */
 const SHADE = (
-  <div className="absolute inset-0 hidden bg-linear-to-r from-canvas/90 from-50% via-canvas/55 via-68% to-transparent min-[600px]:block" />
+  <div className="hero-shade absolute inset-0 hidden min-[600px]:block" />
 )
 
 function HeroArt({ film }: { film: HomeFilm }) {
@@ -187,7 +180,7 @@ function ListToggle({ film, list }: { film: HomeFilm; list: ListTitle }) {
         size="hero"
         className="grow min-[600px]:min-h-control-lg min-[600px]:grow-0"
       >
-        <Icon name={now === null ? 'bookmark' : 'check'} size={20} />
+        <Icon name={now === null ? 'plus' : 'check'} size={20} />
         {HERO_LIST}
       </Button>
       <p
@@ -319,18 +312,9 @@ export function FinderHero({
       <HeroArt key={film.id} film={film} />
       <div
         aria-hidden="true"
-        className={cx(
-          'h-24 shrink-0 bg-linear-to-t to-transparent min-[600px]:hidden',
-          film.poster ? DARK.overFade : DARK.wholeFade,
-        )}
+        className="h-24 shrink-0 bg-linear-to-t from-canvas to-transparent min-[600px]:hidden"
       />
-      <div
-        className={cx(
-          film.poster ? DARK.over : DARK.whole,
-          WORDS,
-          FRAMES[frame],
-        )}
-      >
+      <div className={cx(WORDS, FRAMES[frame])}>
         <div className={LINES}>
           <HeroWords title={title} film={film} />
           <HeroActions
@@ -349,6 +333,7 @@ export function FinderHero({
             key={film.id}
             film={film}
             asked={asked}
+            stoppable={start === 'itself'}
             failed={() => ask(false)}
           >
             {SHADE}
@@ -370,7 +355,7 @@ export function FinderHeroSkeleton() {
       className={BOX}
     >
       <ShadcnSkeleton className="absolute inset-0 -z-1" />
-      <div className={cx(DARK.over, WORDS, 'pt-gutter', FRAMES.column)}>
+      <div className={cx(WORDS, 'pt-gutter', FRAMES.column)}>
         <div className={LINES}>
           <ShadcnSkeleton className="h-3 w-1/4" />
           <ShadcnSkeleton className="h-9 w-3/4 min-[900px]:h-12" />

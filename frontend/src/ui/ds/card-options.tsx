@@ -36,7 +36,7 @@ export function CardOptions({
         </a>
       )}
       {marks && <Marks film={film} marks={marks} close={close} />}
-      <div className="-mx-3 flex flex-col">
+      <div className="flex flex-col gap-3">
         <a data-reload className={CARD_ACTION} href={href}>
           {actions.details}
         </a>
@@ -74,6 +74,7 @@ function Marks({
         {CARD_MENU.seen}
       </Toggle>
       <StarScale
+        centred
         label={CARD_MENU.stars}
         value={typeof mark === 'number' ? mark : null}
         onRate={(rating) => say(() => marks.onRate(rating))}

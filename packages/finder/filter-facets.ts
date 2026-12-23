@@ -8,7 +8,7 @@ import {
   type ExploreQuickChip,
   type QuickChipId,
 } from './explore-chrome.ts'
-import { GALLERY_PARAMS, MAIN_GROUPS } from './filter-fields.ts'
+import { GALLERY_PARAMS, MAIN_GROUPS, openBelow } from './filter-fields.ts'
 import { facetSummary, type FacetSummary } from './filter-navigation.ts'
 import { gallerySearch } from './filter-query.ts'
 import { KIND_WORDS } from './kind-choices.ts'
@@ -175,7 +175,7 @@ export function firstScreen(
       ?.options.find((option) => option.value === value)?.label ?? value
   // In a group, Já vi is the switch "Só o que ninguém viu".
   const quick = quickOver(
-    chips.filter((chip) => !(grupo && chip.id === 'seen')),
+    chips.filter((chip) => !openBelow(chip) && !(grupo && chip.id === 'seen')),
     search,
     labelOf,
   )

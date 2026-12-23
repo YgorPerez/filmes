@@ -1,0 +1,18 @@
+/* The dark on the left of a wide hero (`finder-hero.tsx`): the stops of
+ * `packages/finder/hero-shade.ts`, which the TV draws. The hero's story
+ * compares the two. */
+@layer components {
+  .hero-shade {
+    background-image: linear-gradient(
+      to right,
+      color-mix(in srgb, var(--color-canvas) 92%, transparent) 0%,
+      color-mix(in srgb, var(--color-canvas) 90%, transparent) 25%,
+      color-mix(in srgb, var(--color-canvas) 85%, transparent) 38%,
+      color-mix(in srgb, var(--color-canvas) 75%, transparent) 50%,
+      color-mix(in srgb, var(--color-canvas) 58%, transparent) 62%,
+      color-mix(in srgb, var(--color-canvas) 36%, transparent) 74%,
+      color-mix(in srgb, var(--color-canvas) 14%, transparent) 87%,
+      transparent 100%
+    );
+  }
+}

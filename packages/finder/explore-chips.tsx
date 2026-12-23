@@ -136,7 +136,8 @@ export function ExploreChips({
     key === shown
       ? ({ nativeEvent: { layout } }: LayoutChangeEvent) =>
           scroller.current?.scrollTo({
-            x: Math.max(0, layout.x - 16),
+            // Flush: a sliver of the chip before it read as a cut (#2947).
+            x: Math.max(0, layout.x),
             animated: false,
           })
       : undefined

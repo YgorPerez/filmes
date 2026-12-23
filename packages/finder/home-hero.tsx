@@ -8,13 +8,14 @@ import { Image, TVFocusGuideView, View } from 'react-native'
 import { asset } from './asset'
 import type { CardMarks } from './card-marks'
 import { TrailerPicture, useHeroTrailer } from './hero-trailer'
+import { heroShade } from './hero-shade'
 import type { ViewNode } from './native-refs'
 import { PlayLabel } from './play-action'
 import type { Film } from './screens'
 import { theme } from './theme'
 import { heroAction, HERO_LIST, titleFacts } from './title-facts'
 import { TITLE_PAGE } from './title-page'
-import { TRAILER_SOUND } from './trailer'
+import { TRAILER_PLAY, TRAILER_SOUND } from './trailer'
 import { Button } from './ui/button'
 import { Skeleton } from './ui/skeleton'
 import { Text } from './ui/text'
@@ -27,13 +28,14 @@ const dark = (alpha: number) =>
   Math.round(alpha * 255)
     .toString(16)
     .padStart(2, '0')
-/** Flat under the words, then out to the right edge. */
-const LEFT = `linear-gradient(to right, ${dark(0.9)} 0%, ${dark(0.9)} 50%, ${dark(0.55)} 68%, ${dark(0)} 100%)`
 const SHADE = (
-  <View className="absolute inset-0" style={{ backgroundImage: LEFT }} />
+  <View
+    className="absolute inset-0"
+    style={{ backgroundImage: heroShade(dark) }}
+  />
 )
-const base = (alpha: number) =>
-  `linear-gradient(to top, ${dark(alpha)} 0%, ${dark(0)} 100%)`
+/** The way up from the words' room on the phone. */
+const FOOT = `linear-gradient(to top, ${dark(1)} 0%, ${dark(0)} 100%)`
 
 /** TMDB's poster at the width the hero needs: a card's is 185px wide. */
 const large = (poster: string) =>
@@ -186,7 +188,6 @@ export function Hero({
   const facts = titleFacts(film)
   const action = heroAction(film)
   const trailer = useHeroTrailer(film, tv)
-  const alpha = film.poster ? 0.96 : 1
   const words = (
     <>
       {!!title && (
@@ -225,6 +226,15 @@ export function Hero({
       </Button>
       {marks && (
         <ListButton film={film} row={row} marks={marks} focus={focus} />
+      )}
+      {trailer.stop && (
+        <Button
+          focusable
+          onFocus={(event) => focus?.(event.currentTarget as ViewNode)}
+          onPress={trailer.stop}
+        >
+          <Text>{trailer.stopped ? TRAILER_PLAY.on : TRAILER_PLAY.off}</Text>
+        </Button>
       )}
       {trailer.sound && (
         <Button
@@ -277,10 +287,10 @@ export function Hero({
         </View>
       ) : (
         <>
-          <View className="h-24" style={{ backgroundImage: base(alpha) }} />
+          <View className="h-24" style={{ backgroundImage: FOOT }} />
           <View
             className="gap-2 px-gutter pb-gutter"
-            style={{ backgroundColor: dark(alpha) }}
+            style={{ backgroundColor: dark(1) }}
           >
             {words}
             {buttons}

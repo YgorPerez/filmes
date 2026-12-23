@@ -461,7 +461,7 @@ function PosterSizes() {
 /** Dar notas, first in the chip row (#2970): the star in the velvet of her
  * own Notas; while she rates, the way back. */
 const rateLook = (rating: boolean) => ({
-  className: buttonClass({ variant: 'secondary', className: RATE }),
+  className: buttonClass({ size: 'seat', className: 'whitespace-nowrap' }),
   children: rating ? (
     EXPLORE_WORDS.backToExplore
   ) : (
@@ -471,8 +471,6 @@ const rateLook = (rating: boolean) => ({
     </>
   ),
 })
-
-const RATE = 'px-3 text-control-s whitespace-nowrap'
 
 /** Explorar and Dar notas (#1803), a link from each to the other with the
  * same search, filters and order; `rating`, while in Dar notas. */

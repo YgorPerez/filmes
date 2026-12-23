@@ -375,7 +375,6 @@ function GalleryQuickFilters({
   hrefOf,
   marks = true,
   openFacet,
-  everyFacet = false,
 }: {
   options: GalleryView['options']
   search: GallerySearch
@@ -384,45 +383,44 @@ function GalleryQuickFilters({
   hrefOf?: HrefOf
   /** Onde assistir and Já vi; off in the rating mode. */
   marks?: boolean
-  /** On a phone, the filters' screen of a facet (#2717). */
-  openFacet: (facet: string) => void
-  /** Every list chip opens its screen there, not Gênero's alone: Filtros'
-   * Rápidos (#2969). */
-  everyFacet?: boolean
+  /** On a phone, the filters' screen of a facet (#2717). None in Filtros'
+   * Rápidos: the lists are open as chips under it (#2947). */
+  openFacet?: (facet: string) => void
 }) {
   const place = { go, hrefOf }
-  const screenOf = (facet: string) =>
-    everyFacet ? () => openFacet(facet) : undefined
+  const lists = openFacet !== undefined
   return (
     <>
-      <QuickMenu
-        {...place}
-        name={GALLERY.genre}
-        choices={listOf(options, search, 'genres')}
-        single={false}
-        onPhone={() => openFacet('genres')}
-      />
-      <QuickMenu
-        {...place}
-        name={GALLERY.decade}
-        choices={listOf(options, search, 'decades')}
-        single={false}
-        onPhone={screenOf('decades')}
-      />
+      {lists && (
+        <>
+          <QuickMenu
+            {...place}
+            name={GALLERY.genre}
+            choices={listOf(options, search, 'genres')}
+            single={false}
+            onPhone={() => openFacet('genres')}
+          />
+          <QuickMenu
+            {...place}
+            name={GALLERY.decade}
+            choices={listOf(options, search, 'decades')}
+            single={false}
+          />
+        </>
+      )}
       <QuickMenu
         {...place}
         name={GALLERY.quickRating}
         choices={ratingChoices(search)}
         single
       />
-      {marks && (
+      {lists && marks && (
         <QuickMenu
           {...place}
           name={GALLERY.services}
           choices={serviceChoices(options, search)}
           single={false}
           foot={GALLERY.justWatch}
-          onPhone={screenOf('services')}
         />
       )}
       {marks && <SeenToggle search={search} {...place} />}
@@ -1183,7 +1181,7 @@ export function SlowRead({ onRetry }: { onRetry?: () => void }) {
 function Page({ children }: { children: ReactNode }) {
   return (
     <div className="bg-canvas font-ui text-fg">
-      <main className="mx-auto flex w-full max-w-page flex-col gap-group px-gutter pt-2 min-[560px]:gap-4 min-[900px]:max-w-wide min-[900px]:pt-6">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-group px-gutter pt-4 min-[560px]:gap-4 min-[900px]:max-w-wide min-[900px]:pt-6">
         {children}
       </main>
     </div>
@@ -1435,22 +1433,20 @@ export function GalleryFilters({
       onFound={learn}
       noun={nounOf(search)}
       on={filtersOn}
-      others={(applied) => otherChips(applied, options.topRated.size, !rating)}
+      others={(applied) => otherChips(applied, options.topRated.size, true)}
       more={moreOn}
       // Dar notas lists what she has not seen, whatever she clears.
       clear={(draft) => ({
         ...unfiltered(draft),
         ...(rating && draft.visto && { visto: draft.visto }),
       })}
-      quick={(draft, set, openFacet) => (
+      quick={(draft, set) => (
         <GalleryQuickFilters
           options={options}
           search={draft}
           go={set}
           hrefOf={rating?.hrefOf}
           marks={flags.marks}
-          openFacet={openFacet}
-          everyFacet
         />
       )}
       extra={(draft, set) => (

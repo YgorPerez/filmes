@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { HERO_SHADE } from '@filmes/finder/hero-shade'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import farolBackdrop from '../fixture-posters/tt9000101-backdrop.svg?url'
 import black from '../fixture-posters/black.svg?url'
@@ -67,15 +68,20 @@ async function reads(canvas: HTMLElement, ground: readonly number[]) {
   const phone = innerWidth < 600
   const words = hero.querySelector('h2')!.parentElement!
   const room = words.parentElement!
-  // On a phone the words' own room is the dark; on a wide screen, a layer
-  // that is flat for half of its width.
-  const layer = hero.querySelector<HTMLElement>('[class*="to-r"]')!
+  // On a phone the words' own room is the dark; on a wide screen, the shade,
+  // at its thinnest under them: the half of its width, where they end.
+  const layer = hero.querySelector<HTMLElement>('.hero-shade')!
+  const shades = getComputedStyle(layer).backgroundImage.match(
+    /(?:oklab|oklch|rgba?|color)\([^()]*\)/g,
+  )!
+  // The site's stylesheet and the TV's gradient are the same shade.
+  await expect(
+    shades.map((color) => Number(/[/,] *([\d.]+)\)$/.exec(color)?.[1])),
+  ).toEqual(HERO_SHADE.map(([alpha]) => alpha))
   const dark = over(
     phone
       ? getComputedStyle(room).backgroundColor
-      : /(?:oklab|oklch|rgb|color|color-mix)\([^()]*\)/.exec(
-          getComputedStyle(layer).backgroundImage,
-        )![0],
+      : shades[HERO_SHADE.findIndex(([, at]) => at === 50)]!,
     ground,
   )
   const end = phone

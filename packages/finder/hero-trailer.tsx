@@ -41,22 +41,32 @@ export function useHeroTrailer(film: Film, tv: boolean) {
     )
     return () => listener.remove()
   }, [])
-  const [state, set] = useState({ film: '', loud: false })
+  const [state, set] = useState({ film: '', loud: false, stopped: false })
   const plays = tv && trailerStart(film.trailer, affords) === 'itself'
-  const showing = plays && stage.front && !stage.left
   const played = plays && state.film === film.id
+  const stopped = played && state.stopped
+  const showing = plays && stage.front && !stage.left && !stopped
   return {
     /** The film to play now. */
     film: showing ? film : undefined,
     loud: played && showing && state.loud,
     /** Each time it comes into view, the sound is off again. */
-    started: () => set({ film: film.id, loud: false }),
+    started: () => set({ film: film.id, loud: false, stopped: false }),
     /** She chose the title: it stops before the player, or the terms a
      * first play asks, stands over it, until she is back from the player. */
     leave: () => setStage((now) => ({ ...now, left: true })),
     /** Hers to turn on once it has played. It stays while the title does:
      * the remote may be on it when the trailer stops. */
-    sound: played ? () => set({ film: film.id, loud: !state.loud }) : undefined,
+    sound:
+      played && !stopped
+        ? () => set({ film: film.id, loud: !state.loud, stopped: false })
+        : undefined,
+    stopped,
+    /** Hers to stop it, the still back in its place, and to have it again
+     * (WCAG 2.2.2, #2947). */
+    stop: played
+      ? () => set({ film: film.id, loud: false, stopped: !stopped })
+      : undefined,
   }
 }
 

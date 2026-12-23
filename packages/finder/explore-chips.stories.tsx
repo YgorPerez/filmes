@@ -209,7 +209,7 @@ export const PhoneReleases = {
 export const PhoneTopRated = {
   ...phone,
   render: () => <Explore filters={{ maior_nota: 'sim' }} television={false} />,
-  play: wholeHeader('Os 250 de maior nota, ligado'),
+  play: wholeHeader('Top 250, ligado'),
 }
 
 export const PhoneRating = {
