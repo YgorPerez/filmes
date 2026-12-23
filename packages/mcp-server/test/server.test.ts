@@ -58,10 +58,16 @@ describe('server', () => {
           'export',
           'consult',
           'evaluate',
+          'failures',
+          'set_failure_state',
+          'failure_link',
         ],
       )
       for (const tool of tools)
-        assert.match(tool.description ?? '', /Sessão|Pessoa|Recomendação|banco/)
+        assert.match(
+          tool.description ?? '',
+          /Sessão|Pessoa|Recomendação|banco|Falha/,
+        )
       assert.deepEqual(
         TOOLS.map((t) => t.name),
         tools.map((t) => t.name),

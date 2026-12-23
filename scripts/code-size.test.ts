@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
 import config from '../vite.config.ts'
 import {
-  AREAS,
-  type CodeBudget,
+  type CodeSize,
   countLines,
-  isBudgetFile,
-  judgeBudget,
+  isShippedFile,
   measureTree,
-} from './code-budget.ts'
+  sizeReport,
+} from './code-size.ts'
 
 it('measures LOC at 80 columns without wider overrides', () => {
   const { fmt } = config
@@ -16,7 +15,7 @@ it('measures LOC at 80 columns without wider overrides', () => {
     expect(options?.printWidth ?? 80).toBeLessThanOrEqual(80)
 })
 
-describe('isBudgetFile', () => {
+describe('isShippedFile', () => {
   it('includes tracked shipped source, css and sql files in the three areas', () => {
     for (const file of [
       'frontend/src/ui/home.tsx',
@@ -26,7 +25,7 @@ describe('isBudgetFile', () => {
       'packages/engine/src/rebuild/schema/10_catalogo.sql',
       'packages/mcp-server/src/tools/recommend.ts',
     ])
-      expect(isBudgetFile(file)).toBe(true)
+      expect(isShippedFile(file)).toBe(true)
   })
 
   it('excludes tests, stories, fixtures and test helper folders', () => {
@@ -41,7 +40,7 @@ describe('isBudgetFile', () => {
       'packages/mcp-server/test/connect.ts',
       'packages/mcp-server/test/recommend.test.ts',
     ])
-      expect(isBudgetFile(file)).toBe(false)
+      expect(isShippedFile(file)).toBe(false)
   })
 
   it('excludes generated routeTree.gen.ts, non-code assets, and files outside the three areas', () => {
@@ -50,10 +49,10 @@ describe('isBudgetFile', () => {
       'frontend/src/ui/favicon.svg',
       'frontend/src/ui/app-icon-192.png',
       'packages/mcp-server/package.json',
-      'scripts/code-budget.ts',
+      'scripts/code-size.ts',
       'README.md',
     ])
-      expect(isBudgetFile(file)).toBe(false)
+      expect(isShippedFile(file)).toBe(false)
   })
 })
 
@@ -88,61 +87,25 @@ describe('measureTree', () => {
   })
 })
 
-describe('judgeBudget', () => {
-  const baseline: CodeBudget = {
+describe('sizeReport', () => {
+  const size = (frontend: number, engine: number): CodeSize => ({
     areas: {
-      'frontend/src': { loc: 10000 },
-      'packages/engine/src': { loc: 10000 },
-      'packages/mcp-server': { loc: 10000 },
+      'frontend/src': { loc: frontend },
+      'packages/engine/src': { loc: engine },
+      'packages/mcp-server': { loc: 5 },
     },
-    total: { loc: 30000 },
-  }
-
-  it('passes when at baseline or within +2% / -10% band', () => {
-    const within: CodeBudget = {
-      areas: {
-        'frontend/src': { loc: 10200 },
-        'packages/engine/src': { loc: 9000 },
-        'packages/mcp-server': { loc: 10000 },
-      },
-      total: { loc: 29200 },
-    }
-    const result = judgeBudget({ actual: within, ceiling: baseline })
-    expect(result.passes).toBe(true)
-    expect(result.over).toEqual([])
-    expect(result.tighten).toEqual([])
+    total: { loc: frontend + engine + 5 },
   })
 
-  it('fails when LOC exceeds ceiling by more than 2%', () => {
-    const grown: CodeBudget = {
-      ...baseline,
-      areas: { ...baseline.areas, 'frontend/src': { loc: 10201 } },
-    }
-    const result = judgeBudget({ actual: grown, ceiling: baseline })
-    expect(result.passes).toBe(false)
-    expect(result.over).toEqual([
-      { scope: 'frontend/src', actual: 10201, ceiling: 10000 },
-    ])
-    expect(result.report).toContain('above ceiling')
+  it('shows what grew and what shrank, and leaves out the rest', () => {
+    const report = sizeReport(size(100, 50), size(130, 50))
+    expect(report).toContain('| `frontend/src` | 100 | 130 | +30 |')
+    expect(report).toContain('| total | 155 | 185 | +30 |')
+    expect(report).not.toContain('packages/engine/src')
+    expect(sizeReport(size(100, 50), size(90, 50))).toContain('| -10 |')
   })
 
-  it('fails when LOC drops more than 10% below ceiling without tightening', () => {
-    const shrunk: CodeBudget = {
-      areas: { ...baseline.areas, 'packages/mcp-server': { loc: 8999 } },
-      total: { loc: 28999 },
-    }
-    const result = judgeBudget({ actual: shrunk, ceiling: baseline })
-    expect(result.passes).toBe(false)
-    expect(result.tighten).toHaveLength(1)
-    expect(result.report).toContain('.github/code-budget.json')
-    expect(result.report).toContain('packages/mcp-server')
-  })
-
-  it('covers the three shipped areas', () => {
-    expect(AREAS).toEqual([
-      'frontend/src',
-      'packages/engine/src',
-      'packages/mcp-server',
-    ])
+  it('says nothing when nothing changed size', () => {
+    expect(sizeReport(size(1, 1), size(1, 1))).toBe('')
   })
 })

@@ -29,6 +29,11 @@ import {
   importTool,
 } from './admin.ts'
 import {
+  failureLinkTool,
+  failuresTool,
+  setFailureStateTool,
+} from './failures.ts'
+import {
   historyTool,
   householdTool,
   listAddFilmTool,
@@ -81,4 +86,7 @@ export const TOOLS: ReadonlyArray<Tool> = [
   exportTool,
   consultTool,
   evaluateTool,
+  failuresTool,
+  setFailureStateTool,
+  failureLinkTool,
 ] as ReadonlyArray<Tool>

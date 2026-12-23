@@ -109,7 +109,7 @@ function save(file: string, tokens: TokenFile) {
   renameSync(next, file)
 }
 
-function load(file: string): TokenFile | null {
+export function load(file: string): TokenFile | null {
   try {
     return JSON.parse(readFileSync(file, 'utf8')) as TokenFile
   } catch {
@@ -200,7 +200,7 @@ async function locked<T>(io: Io, body: () => Promise<T>) {
 
 /** A live access token: the saved one, or a refreshed one. Null with no
  * login or a refused refresh. */
-async function liveToken(io: Io) {
+export async function liveToken(io: Io) {
   const fresh = (tokens: TokenFile | null) =>
     tokens !== null && tokens.expires_at - io.now() > MARGIN_MS
   const first = load(io.file)
@@ -248,7 +248,7 @@ export async function headers(io: Io) {
 }
 
 /** The real world, from the environment. */
-function realIo(): Io {
+export function realIo(): Io {
   return {
     origin: (process.env.FILMES_MCP_ORIGIN ?? DEFAULT_ORIGIN).replace(
       /\/$/,
