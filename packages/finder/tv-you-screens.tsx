@@ -5,6 +5,7 @@ import { ImportScreen } from './import-screen'
 import { PersonalStatsArea } from './personal-stats-screen'
 import { SiteQrScreen } from './site-links'
 import { TasteScreen } from './taste-screen'
+import { TASTE_WORDS } from './taste-words'
 import { OwnProfile, PairedFriends, TvSocial } from './tv-social'
 import { type App } from './use-app'
 
@@ -22,6 +23,16 @@ export function socialPage(
         name={screen.menu.back?.chooser.name ?? screen.person}
         client={liveClient}
         back={() => setScreen(screen.menu)}
+        bring={() => {
+          const profile = screen.menu.back?.chooser
+          if (profile)
+            setScreen({
+              kind: 'import',
+              menu: screen.menu,
+              profile,
+              back: screen,
+            })
+        }}
       />
     )
   if (screen.section === 'friends')
@@ -93,7 +104,8 @@ export function importPage(
       send={(input) =>
         network('importar', { ...input, person: screen.profile.person })
       }
-      back={() => setScreen(screen.menu)}
+      from={screen.back && TASTE_WORDS.title}
+      back={() => setScreen(screen.back ?? screen.menu)}
       history={() =>
         setScreen({
           kind: 'social',

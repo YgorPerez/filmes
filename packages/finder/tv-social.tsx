@@ -344,7 +344,7 @@ export function OwnProfile({
   openTitle,
 }: {
   origin: string
-  client: Pick<ReturnType<typeof finderClient>, 'taste' | 'search'> &
+  client: Pick<ReturnType<typeof finderClient>, 'tasteView' | 'search'> &
     Pick<Reads, 'socialProfile'> & {
       friends: (person: string) => PersonalClient
     }

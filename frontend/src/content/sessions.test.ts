@@ -356,15 +356,17 @@ describe('sessions', () => {
     })
   })
 
-  describe('Meu gosto’s tabs (#926)', () => {
-    it('opens on Gosto, or the tab the query names', () => {
+  describe('Meu gosto’s parts (#926, #2985)', () => {
+    it('opens on her taste, or the part the query names', () => {
       expect(myTasteTab({})).toBe('gosto')
       expect(myTasteTab({ aba: 'dados' })).toBe('dados')
+      expect(myTasteTab({ aba: 'notas' })).toBe('notas')
       expect(myTasteTab({ aba: 'outra' })).toBe('gosto')
     })
 
-    it('an old Ajustes link lands on O que você disse (#1300)', () => {
-      expect(myTasteTab({ aba: 'afinar' })).toBe('disse')
+    it('what she said is on her taste’s page, where its old links land (#2985)', () => {
+      expect(myTasteTab({ aba: 'disse' })).toBe('gosto')
+      expect(myTasteTab({ aba: 'afinar' })).toBe('gosto')
     })
 
     it('an old Avisos link lands on Conta, which holds them (#1364)', () => {
@@ -373,12 +375,12 @@ describe('sessions', () => {
       expect(myTasteTabParam('outra')).toBeUndefined()
     })
 
-    it('comes back to the tab of the form that posted', () => {
-      expect(myTasteTab({ em: 'vetos', feito: 'gravado' })).toBe('disse')
-      expect(myTasteTab({ em: 'declarados', feito: 'gravado' })).toBe('disse')
-      expect(myTasteTab({ item: 'declarados:abc123' })).toBe('disse')
-      expect(myTasteTab({ item: 'vetos:abc123' })).toBe('disse')
-      expect(myTasteTab({ em: 'vistos', feito: 'gravado' })).toBe('gosto')
+    it('comes back to the part of the form that posted', () => {
+      expect(myTasteTab({ em: 'vetos', feito: 'gravado' })).toBe('gosto')
+      expect(myTasteTab({ em: 'declarados', feito: 'gravado' })).toBe('gosto')
+      expect(myTasteTab({ item: 'vetos:abc123' })).toBe('gosto')
+      // A Nota taken out of the list of them.
+      expect(myTasteTab({ em: 'vistos', feito: 'removido' })).toBe('notas')
       expect(myTasteTab({ em: 'nome', erro: 'nome-usado' })).toBe('conta')
       expect(myTasteTab({ em: 'cuidam' })).toBe('conta')
       expect(myTasteTab({ perfil: 'fechado' })).toBe('conta')
@@ -386,12 +388,12 @@ describe('sessions', () => {
       expect(myTasteTab({ restaurar: 'abc' })).toBe('dados')
       expect(myTasteTab({ 'restauro-erro': 'falha' })).toBe('dados')
       expect(myTasteTab({ erro: 'meus-dados' })).toBe('dados')
-      expect(myTasteTab({ programa: 'salvo' })).toBe('gosto')
+      expect(myTasteTab({ programa: 'salvo' })).toBe('programas')
     })
 
     it('gives each part its address: Dados and Conta are pages (#1419)', () => {
       expect(myTastePath('gosto')).toBe('/meu-gosto')
-      expect(myTastePath('disse')).toBe('/meu-gosto?aba=disse')
+      expect(myTastePath('notas')).toBe('/meu-gosto?aba=notas')
       expect(myTastePath('dados', 'conector')).toBe('/meu-gosto/dados#conector')
       expect(myTastePath('conta', 'perfil')).toBe('/meu-gosto/conta#perfil')
     })

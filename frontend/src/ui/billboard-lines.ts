@@ -647,7 +647,6 @@ export const PROGRAMS = {
     /** Whose each one is, before what it marks. */
     fixed: 'do app',
     changed: 'do app, mudado por você',
-    edit: 'Editar',
     editLabel: (name: string) => `Editar o Programa ${name}`,
     name: 'Nome',
     editSubmit: 'Salvar Programa',
