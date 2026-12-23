@@ -1,7 +1,6 @@
 import type { PlaybackProfileJson } from '@filmes/engine'
 import { SETTINGS, THEME_OPTIONS } from '@filmes/finder/settings'
-import { Avatar } from './ds/avatar'
-import { AvatarGallery } from './ds/avatar-gallery'
+import { AvatarGallery, GalleryAvatar } from './ds/avatar-gallery'
 import { Button } from './ds/button'
 import { FoldRow } from './ds/fold-row'
 import { Alert, PlainNotice } from './ds/notice'
@@ -49,10 +48,10 @@ function AvatarSection({ profile }: { profile: PlaybackProfileJson }) {
     <Panel
       head={
         <div className="flex items-center gap-4">
-          <Avatar
+          <GalleryAvatar
             key={avatar}
-            large
-            person={{ ...person, ...(avatar && { id: avatar }) }}
+            person={person}
+            {...(avatar && { avatar })}
           />
           <h2 id="avatar" className="min-w-0 text-title-l wrap-anywhere">
             {name}

@@ -90,22 +90,7 @@ export function ProfileSettings({
         </div>
       )}
       {playback ? (
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-          {PLAYBACK_CHOICES.map(([field, title, options]) => (
-            <Row
-              key={field}
-              title={title}
-              value={optionLabel(options, playback[field] ?? 'system')}
-            />
-          ))}
-          {PLAYBACK_SWITCHES.map(([field, title]) => (
-            <Row
-              key={field}
-              title={title}
-              value={playback[field] ? 'Ligado' : 'Desligado'}
-            />
-          ))}
-        </dl>
+        <PlaybackChoices playback={playback} />
       ) : (
         <p>Escolha um perfil para ver o áudio, as legendas e o PIN dele.</p>
       )}
@@ -122,6 +107,28 @@ export function ProfileSettings({
         </AppLink>
       </div>
     </section>
+  )
+}
+
+/** What she chose, read only. */
+function PlaybackChoices({ playback }: { playback: PlaybackPreferences }) {
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
+      {PLAYBACK_CHOICES.map(([field, title, options]) => (
+        <Row
+          key={field}
+          title={title}
+          value={optionLabel(options, playback[field] ?? 'system')}
+        />
+      ))}
+      {PLAYBACK_SWITCHES.map(([field, title]) => (
+        <Row
+          key={field}
+          title={title}
+          value={playback[field] ? 'Ligado' : 'Desligado'}
+        />
+      ))}
+    </dl>
   )
 }
 
