@@ -96,6 +96,9 @@ function open(props: FilmPlayerProps = film) {
   }
 }
 
+/** The steps of the play; a link's test runs beside them, at no set place. */
+const ordered = (steps: Body[]) => steps.filter((s) => s.step !== 'link_test')
+
 /** Plays, breaks both files, and tells what she saw at each step. */
 async function brokenPlay() {
   const { player, breaks } = open()
@@ -153,12 +156,11 @@ it('says the title, the last file, the version and the steps once the play ends,
     },
   })
   const { report } = posted[0] as { report: { steps: Body[] } }
-  expect(report.steps.map((s) => s.step)).toEqual([
+  expect(ordered(report.steps).map((s) => s.step)).toEqual([
     'start',
     'source',
     'media',
     'recovery',
-    'link_test',
     'replacement',
     'source',
     'media',
@@ -303,6 +305,36 @@ it('the case of #2919: the report names the link the page may not read and the c
     readable: false,
     cache: 'answered',
   })
+})
+
+it('no link is read while no report may leave: nobody to send it, off, refused to say, or a file of her own', async () => {
+  await brokenPlay()
+  expect(read).toEqual([])
+  cleanup()
+
+  using _ = reporting()
+  for (const ask of [
+    async () => Response.json({ automatic: false }),
+    async () => new Response('<html>', { status: 502 }),
+    () => Promise.reject(new TypeError('offline')),
+    () => new Promise<Response>(() => {}),
+  ]) {
+    localStorage.clear()
+    reports.ask = ask
+    const steps = await brokenPlay()
+    // The next file, and the failure after it, wait for no answer.
+    expect(steps[1]).toMatchObject({ url: `${LINK}/2`, pending: false })
+    expect(steps[2]!.message).toContain('As tentativas automáticas terminaram')
+    expect(read).toEqual([])
+    cleanup()
+  }
+
+  reports.ask = async () => Response.json({ automatic: true })
+  const { player, breaks } = open()
+  await act(async () => player().supply(`${LINK}/own.webm`))
+  await breaks()
+  await settled()
+  expect(read).toEqual([])
 })
 
 it('a link that never answers holds only the report', async () => {
@@ -537,7 +569,10 @@ it('the last steps tell the source, the link, the tracks, the seeks and each rec
   await breaks()
   await settled()
   const { steps } = (posted[0] as Sent).report
-  expect(steps.map((s) => [s.step, s.reason])).toEqual([
+  expect(steps).toContainEqual(
+    expect.objectContaining({ step: 'link_test', reason: 'unreadable' }),
+  )
+  expect(ordered(steps).map((s) => [s.step, s.reason])).toEqual([
     ['start', 'success'],
     ['source', 'automatic'],
     ['link', 'opened'],
@@ -546,7 +581,6 @@ it('the last steps tell the source, the link, the tracks, the seeks and each rec
     ['seek', 'landed'],
     ['media', 'error'],
     ['recovery', 'next_file'],
-    ['link_test', 'unreadable'],
     ['replacement', 'success'],
     ['source', 'replacement'],
     ['recovery', 'playing'],

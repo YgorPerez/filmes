@@ -5,6 +5,7 @@ import {
 } from './playback-trace'
 import {
   reportFailure,
+  reportsLeave,
   type FailureFile,
   type FailureStep,
 } from './failure-report'
@@ -1638,17 +1639,20 @@ function useSource(
     const { url } = failed
     const file = failed.fileId ?? url
     if (tested.current.get(file)?.url === url) return
-    const link = testLink(url)
+    const link = testLink(url, reportsLeave(watchers()))
     tested.current.set(file, { url, link })
-    void link.then(({ readable, status, type }) =>
-      trace.note({
-        step: 'link_test',
-        reason: readable ? 'readable' : 'unreadable',
-        status,
-        format: type,
-      }),
-    )
+    void link.then((read) => {
+      if (read)
+        trace.note({
+          step: 'link_test',
+          reason: read.readable ? 'readable' : 'unreadable',
+          status: read.status,
+          format: read.type,
+        })
+    })
   }
+  const watchers = () =>
+    props.shared?.viewers.map((v) => v.person) ?? [props.person]
   /** Why the last file did not play. */
   const lastMedia = useRef('media_error')
   /** The Relatório de falha of a play that ended without a film (#2924).
@@ -1672,7 +1676,7 @@ function useSource(
     const once = `${code} ${id}`
     if (told.current.has(once)) return
     told.current.add(once)
-    const { film, episode, shared, person } = props
+    const { film, episode } = props
     const place = source && playbackResume(source)
     const subtitles = place?.subtitles
     const failure = {
@@ -1688,11 +1692,10 @@ function useSource(
       steps: trace.steps(),
       ...said,
     }
-    const watchers = shared?.viewers.map((v) => v.person) ?? [person]
     const test = id && tested.current.get(id)
-    if (!test) return reportFailure({ ...failure, file }, watchers)
+    if (!test) return reportFailure({ ...failure, file }, watchers())
     void test.link.then((link) =>
-      reportFailure({ ...failure, file: { ...file, link } }, watchers),
+      reportFailure({ ...failure, file: { ...file, link } }, watchers()),
     )
   }
   const wantedAudio = () =>

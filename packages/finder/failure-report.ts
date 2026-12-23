@@ -69,10 +69,11 @@ export type Failure = {
 }
 
 /** Who was watching, by slug: only the server says whose report it is. */
-export type FailureReceiver = (
-  failure: Failure,
-  watchers: readonly string[],
-) => void
+export type FailureReceiver = {
+  /** Whether a report about `watchers` may leave on its own. */
+  leaves: (watchers: readonly string[]) => Promise<boolean>
+  send: (failure: Failure, watchers: readonly string[]) => void
+}
 
 let receive: FailureReceiver | undefined
 
@@ -86,10 +87,20 @@ export function receiveFailures(receiver: FailureReceiver) {
 
 /** Says that something failed. It never waits, throws or answers, so what
  * failed goes on the same whether or not a report leaves. */
-export function reportFailure(...said: Parameters<FailureReceiver>) {
+export function reportFailure(...said: Parameters<FailureReceiver['send']>) {
   try {
-    receive?.(...said)
+    receive?.send(...said)
   } catch {
     /* A report that fails is not a failure to report. */
+  }
+}
+
+/** Whether a report may leave, for what is done only for one (#2926): with
+ * nobody to send it, or no answer, it may not. */
+export async function reportsLeave(watchers: readonly string[]) {
+  try {
+    return (await receive?.leaves(watchers)) === true
+  } catch {
+    return false
   }
 }
