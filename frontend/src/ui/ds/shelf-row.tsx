@@ -20,7 +20,7 @@ export function ShelfRow({
       frame={(content) => (
         <section aria-labelledby={id} className="font-ui">
           <Carousel deferDrag={deferDrag}>
-            <div className="flex flex-col gap-3">{content}</div>
+            <div className="flex flex-col gap-group">{content}</div>
           </Carousel>
         </section>
       )}
@@ -29,7 +29,9 @@ export function ShelfRow({
           <h2 id={id} className="text-title-m text-fg">
             {title}
           </h2>
-          <div className="flex items-center gap-1">
+          {/* 44px targets over the 24px of the title, so the row stands as
+              far from the one above with them or without. */}
+          <div className="-my-2.5 flex items-center gap-1">
             {aside}
             <CarouselPrevious />
             <CarouselNext />

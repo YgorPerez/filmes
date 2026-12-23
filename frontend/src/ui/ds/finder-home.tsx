@@ -81,11 +81,14 @@ function FinderRow({
 }) {
   const id = 'finder-row-' + row.key
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h2 id={id} className="px-4 text-title-m text-fg sm:px-8 lg:px-12">
+    <section aria-labelledby={id} className="flex flex-col gap-group">
+      <h2
+        id={id}
+        className="px-gutter text-title-m text-fg min-[900px]:px-gutter-wide"
+      >
         {row.title}
       </h2>
-      <ol className="flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:scroll-px-8 sm:px-8 lg:scroll-px-12 lg:px-12">
+      <ol className="flex snap-x snap-mandatory scroll-px-gutter gap-group overflow-x-auto px-gutter -my-2 py-2 [scrollbar-width:none] min-[900px]:scroll-px-gutter-wide min-[900px]:px-gutter-wide">
         {row.films.map((film, column) => {
           const play = cardActions(film, row.key).primary === 'play'
           const details = href(film.id)
@@ -212,7 +215,7 @@ function HomeLead({
   return feature?.kind === 'session' ? (
     <section
       aria-labelledby="active-session"
-      className="mx-4 mt-4 flex flex-col gap-2 rounded-md bg-raised p-4 sm:mx-8 lg:mx-12"
+      className="mx-gutter mt-4 flex flex-col gap-2 rounded-md bg-raised p-4 min-[900px]:mx-gutter-wide"
     >
       <h2 id="active-session" className="text-title-l">
         {feature.title}
@@ -235,7 +238,7 @@ function HomeLead({
       trailerDevice={trailerDevice}
     />
   ) : (
-    <div className="px-4 pt-8 sm:px-8 lg:px-12">{empty}</div>
+    <div className="px-gutter pt-8 min-[900px]:px-gutter-wide">{empty}</div>
   )
 }
 
@@ -258,7 +261,7 @@ export function FinderHome({
     return () => node.removeEventListener('keydown', keys)
   }, [])
   return (
-    <div ref={home} className="flex flex-col gap-6 pb-12">
+    <div ref={home} className="flex flex-col gap-section">
       <h1 className="sr-only">{heading}</h1>
       <HomeLead
         attendees={attendees}
@@ -267,7 +270,7 @@ export function FinderHome({
         empty={empty}
         trailerDevice={trailerDevice}
       />
-      <div className="px-4 sm:px-8 lg:px-12">
+      <div className="px-gutter min-[900px]:px-gutter-wide">
         <a
           data-reload
           href="/perfis"
@@ -280,11 +283,9 @@ export function FinderHome({
           Pedir filme
         </a>
       </div>
-      <div className="flex flex-col gap-6">
-        {rows.map((row, index) => (
-          <FinderRow key={row.key} row={row} index={index} href={href} />
-        ))}
-      </div>
+      {rows.map((row, index) => (
+        <FinderRow key={row.key} row={row} index={index} href={href} />
+      ))}
     </div>
   )
 }

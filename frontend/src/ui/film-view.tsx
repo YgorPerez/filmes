@@ -3186,7 +3186,7 @@ type Covers = Readonly<Record<string, string | null>>
 function Page({ children }: { children: ReactNode }) {
   return (
     <div className="bg-canvas font-ui text-fg">
-      <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-gutter pt-2 min-[900px]:max-w-wide min-[900px]:pt-6">
         {children}
       </main>
     </div>
@@ -3637,7 +3637,7 @@ export function UnknownName() {
 // stamps the film's poster in the Explorar she came from (#1695), which then reads no page again.
 
 const MAIN =
-  'mx-auto flex w-full max-w-page flex-col bg-canvas px-4 pt-2 pb-tab-room font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-6'
+  'mx-auto flex w-full max-w-page flex-col bg-canvas px-gutter pt-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-6'
 
 type FilmScreenProps = {
   page: FilmPage | null
@@ -3679,7 +3679,7 @@ export function FilmScreen({
           !visitor && <ScreenBackLink back={back} />
         )}
         {page === null ? (
-          <div className="py-10">
+          <div className="pt-10">
             <EmptyState icon="alert" title={FILM_PAGE.unavailableTitle}>
               {FILM_PAGE.unavailable}
             </EmptyState>
@@ -3727,7 +3727,7 @@ export function FilmScreenSkeleton({ visitor = false }: { visitor?: boolean }) {
 export function UnknownFilm() {
   const { unknown } = FILM_PAGE
   return (
-    <main className={`${MAIN} py-10`}>
+    <main className={`${MAIN} pt-10`}>
       <EmptyState
         icon="film"
         title={unknown.title}

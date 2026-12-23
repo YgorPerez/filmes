@@ -109,7 +109,7 @@ function PagesBody({
     <div
       // A new screen starts at its top.
       key={facet?.id ?? ''}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4"
+      className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-gutter py-4"
     >
       {facet ? (
         <FacetPage
@@ -125,7 +125,9 @@ function PagesBody({
             filters={filters}
             onOpen={(id) => onNavigate(openFacet(navigation, id))}
           />
-          {extra && <div className="mt-6 flex flex-col gap-4">{extra}</div>}
+          {extra && (
+            <div className="mt-section flex flex-col gap-4">{extra}</div>
+          )}
         </>
       )}
     </div>
@@ -150,7 +152,7 @@ function PagesFoot({
     )
   const on = activeCount(filters, facet?.id)
   return (
-    <footer className="flex shrink-0 flex-col gap-2 border-t border-line bg-raised px-4 pt-3 pb-sheet-foot">
+    <footer className="flex shrink-0 flex-col gap-2 border-t border-line bg-raised px-gutter pt-3 pb-sheet-foot">
       {facet && !facet.includeOnly && (
         <p className="text-center text-caption text-fg-2">
           {FILTER_SHEET.hint}

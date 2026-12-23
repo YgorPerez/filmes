@@ -122,11 +122,28 @@
   --text-poster-title--font-weight: 780;
   --text-poster-title--letter-spacing: -0.01em;
 
-  /* The phone's safe area under the bars, and the room the page leaves
-   * under itself for the tab bar. */
+  /* The rhythm (#2938; DESIGN.md, Layout): the page's margin, the gap
+   * between two sections and the gap inside one. `gutter-wide` is the margin
+   * of the TV and of the Casa's pages that run from edge to edge on a wide
+   * window. */
+  --spacing-gutter: 16px;
+  --spacing-gutter-wide: 48px;
+  --spacing-section: 32px;
+  --spacing-group: 12px;
+  /* The heights of a control: every one, and the page's one large action. */
+  --spacing-control: 44px;
+  --spacing-control-lg: 52px;
+
+  /* The phone's safe area under the bars; the tab bar, its line included;
+   * and the end of a page over it: the bar and one section gap. The shells
+   * leave that room, and a page adds none. */
   --spacing-safe-bottom: env(safe-area-inset-bottom);
   --spacing-sheet-foot: max(12px, env(safe-area-inset-bottom));
-  --spacing-tab-room: calc(88px + env(safe-area-inset-bottom));
+  --spacing-tab-bar: 57px;
+  --spacing-tab-room: calc(
+    var(--spacing-tab-bar) + var(--spacing-section) +
+      env(safe-area-inset-bottom)
+  );
   /* A toast rides over the tab bar. */
   --spacing-toast-lift: calc(72px + env(safe-area-inset-bottom));
 
