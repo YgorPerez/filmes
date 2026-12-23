@@ -30,7 +30,7 @@ import type {
 } from '@filmes/engine'
 import { MODERATION_ACTION, profilePath } from '#/content/person-action'
 import { buttonClass } from './ds/button-class'
-import { ValidatedForm } from './post-form'
+import { ValidatedForm, useHydrated } from './post-form'
 import {
   Alert,
   Disclosure,
@@ -1020,9 +1020,10 @@ function SavedQueries() {
 }
 
 /** The read-only SQL console: a plain GET of this page, so the query is in
- * the address. Consultar is the
- * page's orange button, except while pushes fail (`quiet`): then the push's
- * retry is. */
+ * the address. Inert until the page hydrates, as the forms that post: React
+ * puts the last query back in the field then, over what she typed (#3066).
+ * Consultar is the page's orange button, except while pushes fail (`quiet`):
+ * then the push's retry is. */
 function ConsultSection({
   answer,
   schema,
@@ -1034,7 +1035,12 @@ function ConsultSection({
 }) {
   return (
     <Section id="consultar" title={COPY.title} lead={COPY.lead}>
-      <form method="get" action="/operacoes" className="flex flex-col gap-xl">
+      <form
+        inert={!useHydrated()}
+        method="get"
+        action="/operacoes"
+        className="flex flex-col gap-xl"
+      >
         <FieldLabel label={COPY.label}>
           <Textarea
             name="sql"
