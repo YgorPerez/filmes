@@ -45,6 +45,14 @@ function Part({ row, children }: { row: ReactNode; children?: ReactNode }) {
   )
 }
 
+/** The first posters of `films`. */
+const covers = (films: readonly HouseholdFilm[] | null, count: number) =>
+  films?.slice(0, count).map(({ film, title, poster }) => (
+    <View key={film} className="w-16">
+      <Artwork lettering film={{ id: film, title, poster }} />
+    </View>
+  ))
+
 export function HouseholdFirstPage({
   home,
   origin,
@@ -61,20 +69,14 @@ export function HouseholdFirstPage({
   technical: () => void
 }) {
   const lines = householdLines(home)
-  const row = (title: string, detail: string, open = () => edit(title)) => (
+  const row = (title: string, detail: string, open?: () => void) => (
     <ListRow
       title={title}
       detail={detail}
       preferred={focus === title}
-      onPress={open}
+      onPress={open ?? (() => edit(title))}
     />
   )
-  const covers = (films: readonly HouseholdFilm[] | null) =>
-    films?.slice(0, posters).map(({ film, title, poster }) => (
-      <View key={film} className="w-16">
-        <Artwork lettering film={{ id: film, title, poster }} />
-      </View>
-    ))
   return (
     <>
       <BackLink label="Você" preferred={false} onPress={back} />
@@ -92,10 +94,10 @@ export function HouseholdFirstPage({
         </Part>
         <Part row={row(HOUSEHOLD_PAGE.services, lines.services)} />
         <Part row={row(HOUSEHOLD_PAGE.collection, lines.collection)}>
-          {covers(home.collection)}
+          {covers(home.collection, posters)}
         </Part>
         <Part row={row(HOUSEHOLD_PAGE.wanted, lines.wanted)}>
-          {covers(home.wanted)}
+          {covers(home.wanted, posters)}
         </Part>
         <RowGroup>
           {row(HOUSEHOLDS.page.rename, 'O nome da Casa')}

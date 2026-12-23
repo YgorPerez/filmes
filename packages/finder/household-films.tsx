@@ -40,6 +40,45 @@ const lineOf = (film: OwnedFilm | WantedFilm) =>
     ? HOUSEHOLD_PAGE.formats[film.format]
     : `${film.addedByName} pôs na lista`
 
+type Save = (command: Record<string, unknown>) => void
+
+/** A film: a tap asks, then takes it off. */
+function FilmRow({
+  part,
+  film,
+  save,
+}: {
+  part: Part
+  film: OwnedFilm | WantedFilm
+  save: Save
+}) {
+  const words = WORDS[part]
+  return (
+    <ListRow
+      title={titled(film)}
+      detail={lineOf(film)}
+      leading={
+        <Cover film={film.film} title={film.title} poster={film.poster} />
+      }
+      mark="×"
+      accessibilityLabel={words.remove(film.title)}
+      onPress={() =>
+        ask({
+          title: words.remove(film.title) + '?',
+          text: 'A mudança vale para toda a Casa.',
+          answers: [
+            {
+              text: 'Tirar',
+              danger: true,
+              onPress: () => save({ action: part + '-tirar', film: film.film }),
+            },
+          ],
+        })
+      }
+    />
+  )
+}
+
 export function HouseholdFilms({
   part,
   films,
@@ -51,7 +90,7 @@ export function HouseholdFilms({
   films: readonly (OwnedFilm | WantedFilm)[] | null
   /** None without a profile on the device: it searches as her. */
   search?: Search
-  save: (command: Record<string, unknown>) => void
+  save: Save
 }) {
   const [format, setFormat] = useState<string>('disco')
   const words = WORDS[part]
@@ -61,30 +100,7 @@ export function HouseholdFilms({
     <View className="gap-3">
       {films.length === 0 && <Text className={body}>{words.empty}</Text>}
       {films.map((film) => (
-        <ListRow
-          key={film.film}
-          title={titled(film)}
-          detail={lineOf(film)}
-          leading={
-            <Cover film={film.film} title={film.title} poster={film.poster} />
-          }
-          mark="×"
-          accessibilityLabel={words.remove(film.title)}
-          onPress={() =>
-            ask({
-              title: words.remove(film.title) + '?',
-              text: 'A mudança vale para toda a Casa.',
-              answers: [
-                {
-                  text: 'Tirar',
-                  danger: true,
-                  onPress: () =>
-                    save({ action: part + '-tirar', film: film.film }),
-                },
-              ],
-            })
-          }
-        />
+        <FilmRow key={film.film} part={part} film={film} save={save} />
       ))}
       {search && (
         <>

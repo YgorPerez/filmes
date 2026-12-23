@@ -12,7 +12,7 @@ import {
   type WantedFilm,
 } from '@filmes/finder/household-page'
 import { PickField } from './household-field'
-import { ActionForm, HouseholdTechnical } from './household-technical'
+import { HouseholdForm, HouseholdTechnical } from './household-technical'
 import {
   type ReactNode,
   useEffect,
@@ -1233,7 +1233,7 @@ function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
       {!last && self && <LeaveRow slug={slug} member={member} />}
       {!last && !self && (
         <RemoveFold label={page.remove} what={member.name}>
-          <ActionForm
+          <HouseholdForm
             values={{ pessoa: member.person }}
             slug={slug}
             action="tirar"
@@ -1256,7 +1256,7 @@ function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
                 </Button>
               </>
             )}
-          </ActionForm>
+          </HouseholdForm>
         </RemoveFold>
       )}
     </li>
@@ -1276,7 +1276,7 @@ function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
       >
         {page.leave}
       </summary>
-      <ActionForm
+      <HouseholdForm
         values={{ pessoa: member.person }}
         slug={slug}
         action="tirar"
@@ -1296,8 +1296,36 @@ function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
             </Button>
           </>
         )}
-      </ActionForm>
+      </HouseholdForm>
     </details>
+  )
+}
+
+/** Who is in it: each one's face and name. */
+function MemberFaces({
+  household,
+  self,
+  colorOf,
+}: {
+  household: HouseholdPage
+  self: string
+  colorOf: (person: string) => number
+}) {
+  return (
+    <ul
+      aria-label={page.members}
+      className="flex flex-wrap gap-x-6 gap-y-group"
+    >
+      {household.members.map((member) => (
+        <li key={member.person} className="flex items-center gap-2">
+          <MemberName
+            member={member}
+            color={colorOf(member.person)}
+            self={member.person === self}
+          />
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -1322,20 +1350,7 @@ function Members({
       edit={page.editMembers}
       open={refused}
       state={
-        <ul
-          aria-label={page.members}
-          className="flex flex-wrap gap-x-6 gap-y-group"
-        >
-          {household.members.map((member) => (
-            <li key={member.person} className="flex items-center gap-2">
-              <MemberName
-                member={member}
-                color={colorOf(member.person)}
-                self={member.person === self}
-              />
-            </li>
-          ))}
-        </ul>
+        <MemberFaces household={household} self={self} colorOf={colorOf} />
       }
     >
       <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
@@ -1369,7 +1384,7 @@ function Members({
 /** "Pôr na Casa": whom, among the Pessoas not in it. */
 function AddMember({ household }: { household: HouseholdPage }) {
   return (
-    <ActionForm
+    <HouseholdForm
       slug={household.household}
       action="por"
       label={page.add}
@@ -1398,7 +1413,7 @@ function AddMember({ household }: { household: HouseholdPage }) {
           </Button>
         </>
       )}
-    </ActionForm>
+    </HouseholdForm>
   )
 }
 
@@ -1409,7 +1424,7 @@ function DeleteRow({ household }: { household: HouseholdPage }) {
       <p className="max-w-[60ch] text-meta text-pretty text-ink-2">
         {page.deleteLead}
       </p>
-      <ActionForm
+      <HouseholdForm
         slug={household.household}
         action="excluir"
         label={page.delete}
@@ -1430,7 +1445,7 @@ function DeleteRow({ household }: { household: HouseholdPage }) {
             />
           </Button>
         )}
-      </ActionForm>
+      </HouseholdForm>
     </FoldRow>
   )
 }
@@ -1459,7 +1474,7 @@ function Manage({
         open={nameRefused}
         rule={false}
       >
-        <ActionForm
+        <HouseholdForm
           slug={household.household}
           action="renomear"
           label={page.rename}
@@ -1479,7 +1494,7 @@ function Manage({
               <RenameSubmit busy={busy} />
             </>
           )}
-        </ActionForm>
+        </HouseholdForm>
       </FoldRow>
       <DeleteRow household={household} />
     </RowMenu>
@@ -2239,8 +2254,7 @@ function TvPairingForm({
           <p className="text-body-m text-fg-2">
             Quem usar {phone ? 'este celular' : 'esta TV'} poderá ver as
             sugestões de cada pessoa da Casa e registrar filmes e notas em nome
-            dela. Você pode desconectar {phone ? 'o celular' : 'a TV'} nos
-            Ajustes técnicos da Casa.
+            dela. Dá para desconectar nos Ajustes técnicos da Casa.
           </p>
           <Button type="submit" disabled={busy}>
             <BusyLabel

@@ -243,6 +243,12 @@ export function sharedAccess(
   }
 }
 
+const label = ({ person, name, owner }: HouseholdPerson) => ({
+  person,
+  name,
+  owner,
+})
+
 async function adminPage(
   port: typeof householdsFromEngine,
   serviceOptions: typeof servicesOf,
@@ -286,11 +292,6 @@ async function adminPage(
   const options = serviceOptions(h, services)
   const { offered, unlisted } = serviceGroups(options)
   const current = new Set(h.members)
-  const label = ({ person, name, owner }: HouseholdPerson) => ({
-    person,
-    name,
-    owner,
-  })
   return {
     name: h.name,
     members: members(h, people.output).map(label),

@@ -40,7 +40,9 @@ test('Finder TV: only a same-origin Dono member approves a code, only the pollin
   expect((await api('token', pollToken)).status).toBe(202)
   const answers = await Promise.all([act(code), act(code)])
   expect(answers).toContainEqual({ to: '/tv?erro=codigo' })
-  expect(answers).toContainEqual({ to: '/casas/' + tvCasa + '?ajustes=tecnicos&feito=tv' })
+  expect(answers).toContainEqual({
+    to: '/casas/' + tvCasa + '?ajustes=tecnicos&feito=tv',
+  })
   const { deviceToken, id } = (await (
     await api('token', pollToken)
   ).json()) as { deviceToken: string; id: string }

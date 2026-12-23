@@ -4,6 +4,7 @@ import { ApprovalForm } from '@filmes/finder/approval'
 import { BrowserCasting } from '@filmes/finder/casting'
 import {
   DEBRID_STATUS,
+  DEEPL_STATUS,
   DebridFields,
   DeviceList,
   HOUSEHOLDS,
@@ -23,13 +24,10 @@ import type { HouseholdPage } from '#/platform/households'
 import { shortDate } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass, FIELD } from './ds/button-class'
-import { Select } from './ds/field'
 import { FoldSection } from './ds/fold-row'
 import { Alert } from './ds/notice'
 import { HouseholdAccessForm } from './household-access'
-import { HouseholdDeeplSection } from './household-deepl'
-import { SecretField } from './household-field'
-import { HouseholdOpenSubtitlesSection } from './household-opensubtitles'
+import { PickField, RequiredField, SecretField } from './household-field'
 import {
   ServiceStatusBadge,
   useServiceStatus,
@@ -106,7 +104,7 @@ function SharedAccess({ household, answered }: TechnicalProps) {
 }
 
 /** A form of the page, with its `acao`: `children` see whether it posts. */
-export function ActionForm({
+export function HouseholdForm({
   values,
   slug,
   action,
@@ -116,7 +114,7 @@ export function ActionForm({
 }: {
   values?: Record<string, string | undefined>
   slug: string
-  action: 'renomear' | 'por' | 'tirar' | 'excluir' | 'debrid' | 'debrid-remover'
+  action: string
   label: string
   className?: string
   children: (busy: boolean) => ReactNode
@@ -217,10 +215,57 @@ function deviceApprovals(household: HouseholdPage, self: string, id: string) {
   )
 }
 
+/** A device: disconnecting it, sending it a title, and what it asks. */
+function Device({
+  household,
+  self,
+  device: { id, pairedOn, target, name },
+  suffix,
+}: Pick<TechnicalProps, 'household' | 'self'> & {
+  device: NonNullable<HouseholdPage['tvs']>[number]
+  suffix: string
+}) {
+  return (
+    <div className="flex flex-col gap-sm">
+      <ValidatedForm
+        action="/tv"
+        submit={tvSubmit}
+        values={{ casa: household.household, tv: id }}
+        className="flex flex-wrap items-center justify-between gap-md"
+      >
+        {(busy) => (
+          <>
+            <p>
+              {name ?? (target ? 'TV' : 'Aparelho')} · {suffix} · conectado em{' '}
+              {shortDate(pairedOn)}
+            </p>
+            <Button type="submit" variant="secondary" disabled={busy}>
+              {target ? 'Desconectar TV' : 'Desconectar aparelho'}
+            </Button>
+            {target && (
+              <BrowserCasting
+                household={household.household}
+                person={self}
+                viewer={
+                  household.members.find((member) => member.person === self)
+                    ?.name ?? self
+                }
+                id={id}
+                field={FIELD}
+                button={remoteButton}
+              />
+            )}
+          </>
+        )}
+      </ValidatedForm>
+      {deviceApprovals(household, self, id)}
+    </div>
+  )
+}
+
 /** The Casa's devices, what each one asks to do for a Dono, and the way to
  * connect one more. */
 function HouseholdTvs({ household, self, answered }: TechnicalProps) {
-  const slug = household.household
   return (
     <QuietSection
       id="tvs"
@@ -236,42 +281,14 @@ function HouseholdTvs({ household, self, answered }: TechnicalProps) {
       ) : (
         <DeviceList
           devices={household.tvs}
-          row={({ id, pairedOn, target, name }, suffix, command) => (
-            <div key={id} className="flex flex-col gap-sm">
-              <ValidatedForm
-                action="/tv"
-                submit={tvSubmit}
-                values={{ casa: household.household, tv: command.device }}
-                className="flex flex-wrap items-center justify-between gap-md"
-              >
-                {(busy) => (
-                  <>
-                    <p>
-                      {name ?? (target ? 'TV' : 'Aparelho')} · {suffix} ·
-                      conectado em {shortDate(pairedOn)}
-                    </p>
-                    <Button type="submit" variant="secondary" disabled={busy}>
-                      {target ? 'Desconectar TV' : 'Desconectar aparelho'}
-                    </Button>
-                    {target && (
-                      <BrowserCasting
-                        household={slug}
-                        person={self}
-                        viewer={
-                          household.members.find(
-                            (member) => member.person === self,
-                          )?.name ?? self
-                        }
-                        id={id}
-                        field={FIELD}
-                        button={remoteButton}
-                      />
-                    )}
-                  </>
-                )}
-              </ValidatedForm>
-              {deviceApprovals(household, self, id)}
-            </div>
+          row={({ id, pairedOn, target, name }, suffix) => (
+            <Device
+              key={id}
+              household={household}
+              self={self}
+              device={{ id, pairedOn, target, name }}
+              suffix={suffix}
+            />
           )}
         />
       )}
@@ -301,10 +318,9 @@ function HouseholdDebridFields({
   return (
     <DebridFields
       select={(title, options) => (
-        <Select
+        <PickField
           label={title}
           name="servico-debrid"
-          required
           defaultValue={initial}
           onChange={(event) =>
             setService(event.currentTarget.value as DebridService)
@@ -422,6 +438,59 @@ function RealDebrid({
   )
 }
 
+/** How the saved key answers, and the forms that save and remove it. */
+function DebridBody({
+  household,
+  debrid,
+}: Pick<HouseholdPage, 'debrid'> & { household: string }) {
+  const copy = HOUSEHOLDS.page
+  return (
+    <div className="flex flex-col gap-md">
+      {debrid !== null && (
+        <ServiceStatusBadge
+          household={household}
+          service="debrid"
+          copy={DEBRID_STATUS}
+        />
+      )}
+      {debrid?.service === 'real-debrid' && (
+        <RealDebrid
+          key={household + debrid.configuredOn + String(debrid.torrentio)}
+          household={household}
+          enabled={!!debrid.torrentio}
+        />
+      )}
+      <HouseholdForm
+        slug={household}
+        action="debrid"
+        label={copy.debrid}
+        className="flex flex-col gap-md"
+        values={{ 'servico-debrid': debrid?.service ?? 'real-debrid' }}
+      >
+        {(busy) => (
+          <HouseholdDebridFields
+            busy={busy}
+            initial={debrid?.service ?? 'real-debrid'}
+          />
+        )}
+      </HouseholdForm>
+      {debrid !== null && (
+        <HouseholdForm
+          slug={household}
+          action="debrid-remover"
+          label={copy.debridRemove}
+        >
+          {(busy) => (
+            <Submit disabled={busy}>
+              {busy ? copy.debridRemoving : copy.debridRemove}
+            </Submit>
+          )}
+        </HouseholdForm>
+      )}
+    </div>
+  )
+}
+
 function HouseholdDebridSection({
   household,
   debrid,
@@ -451,49 +520,7 @@ function HouseholdDebridSection({
       <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
         {copy.debridLead}
       </p>
-      <div className="flex flex-col gap-md">
-        {debrid !== null && (
-          <ServiceStatusBadge
-            household={household}
-            service="debrid"
-            copy={DEBRID_STATUS}
-          />
-        )}
-        {debrid?.service === 'real-debrid' && (
-          <RealDebrid
-            key={household + debrid.configuredOn + String(debrid.torrentio)}
-            household={household}
-            enabled={!!debrid.torrentio}
-          />
-        )}
-        <ActionForm
-          slug={household}
-          action="debrid"
-          label={copy.debrid}
-          className="flex flex-col gap-md"
-          values={{ 'servico-debrid': debrid?.service ?? 'real-debrid' }}
-        >
-          {(busy) => (
-            <HouseholdDebridFields
-              busy={busy}
-              initial={debrid?.service ?? 'real-debrid'}
-            />
-          )}
-        </ActionForm>
-        {debrid !== null && (
-          <ActionForm
-            slug={household}
-            action="debrid-remover"
-            label={copy.debridRemove}
-          >
-            {(busy) => (
-              <Submit disabled={busy}>
-                {busy ? copy.debridRemoving : copy.debridRemove}
-              </Submit>
-            )}
-          </ActionForm>
-        )}
-      </div>
+      <DebridBody household={household} debrid={debrid} />
     </QuietSection>
   )
 }
@@ -544,6 +571,153 @@ function SubtitleServices({
           account={openSubtitles}
         />
       </QuietSection>
+    </>
+  )
+}
+
+function DeeplKeyForm({ household }: { household: string }) {
+  const copy = HOUSEHOLDS.page
+  return (
+    <HouseholdForm
+      slug={household}
+      action="deepl"
+      label={copy.deeplSave}
+      className="flex flex-col gap-md"
+    >
+      {(busy) => (
+        <>
+          <SecretField
+            label={copy.deeplKey}
+            busy={busy}
+            name="chave"
+            maxLength={200}
+            placeholder={copy.debridKeyHint}
+          />
+          <Submit disabled={busy}>
+            {busy ? copy.debridSaving : copy.deeplSave}
+          </Submit>
+        </>
+      )}
+    </HouseholdForm>
+  )
+}
+
+// The Casa's DeepL key (#1944): a write-only field, like the debrid key. With
+// it, a film with no subtitle in the profile's language gets a translated
+// one. The fold around it says since when the key is saved (#2836), and once
+// DeepL answers, this says how much of the month it used (#2133).
+
+function HouseholdDeeplSection({
+  household,
+  deepl,
+}: {
+  household: string
+  deepl: HouseholdPage['deepl']
+}) {
+  const copy = HOUSEHOLDS.page
+  return (
+    <>
+      <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
+        {copy.deeplLead}
+      </p>
+      <div className="flex flex-col">
+        <ServiceSiteLink site={SERVICE_SITES.deepl.signUp} />
+        <ServiceSiteLink site={SERVICE_SITES.deepl.key} />
+      </div>
+      {deepl !== null && (
+        <ServiceStatusBadge
+          household={household}
+          service="deepl"
+          copy={DEEPL_STATUS}
+        />
+      )}
+      <DeeplKeyForm household={household} />
+      {deepl !== null && (
+        <HouseholdForm
+          slug={household}
+          action="deepl-remover"
+          label={copy.deeplRemove}
+        >
+          {(busy) => (
+            <Submit disabled={busy}>
+              {busy ? copy.debridRemoving : copy.deeplRemove}
+            </Submit>
+          )}
+        </HouseholdForm>
+      )}
+    </>
+  )
+}
+
+// The Casa's OpenSubtitles.com account (#1956): a Dono links it, and the
+// subtitles the Casa downloads from OpenSubtitles.com count against its
+// quota; without it, they come from the other sources (#2653). The password is write-only: the
+// fold around this only says which account and since when (#2836).
+
+function LoginFields({ busy }: { busy: boolean }) {
+  const copy = OPEN_SUBTITLES
+  return (
+    <>
+      <RequiredField
+        label={copy.username}
+        name="usuario"
+        maxLength={256}
+        autoComplete="off"
+      />
+      <SecretField
+        label={copy.password}
+        busy={busy}
+        name="senha"
+        maxLength={256}
+        placeholder={copy.passwordHint}
+      />
+      <Submit disabled={busy}>{busy ? copy.linking : copy.link}</Submit>
+    </>
+  )
+}
+
+function HouseholdOpenSubtitlesSection({
+  household,
+  account,
+}: {
+  household: string
+  account: HouseholdPage['openSubtitles']
+}) {
+  const copy = OPEN_SUBTITLES
+  return (
+    <>
+      <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
+        {copy.lead}
+      </p>
+      <ServiceSiteLink site={SERVICE_SITES.openSubtitles} />
+      {account !== null && (
+        <ServiceStatusBadge
+          household={household}
+          service="opensubtitles"
+          copy={copy}
+        />
+      )}
+      <HouseholdForm
+        slug={household}
+        action="opensubtitles"
+        label={copy.link}
+        className="flex flex-col gap-md"
+      >
+        {(busy) => <LoginFields busy={busy} />}
+      </HouseholdForm>
+      {account !== null && (
+        <HouseholdForm
+          slug={household}
+          action="opensubtitles-remover"
+          label={copy.unlink}
+        >
+          {(busy) => (
+            <Submit disabled={busy}>
+              {busy ? copy.unlinking : copy.unlink}
+            </Submit>
+          )}
+        </HouseholdForm>
+      )}
     </>
   )
 }

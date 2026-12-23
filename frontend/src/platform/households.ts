@@ -1533,7 +1533,7 @@ async function deviceHome(engine: Engine, token: string) {
 /** The Casa's Sessions with names for slugs and the posters of what they
  * saw; null when they did not open (logged). */
 async function historyOf(
-  { covers }: Households,
+  households: Households,
   history: Outcome<HouseholdHistory>,
   people: readonly HouseholdPerson[],
 ): Promise<HouseholdHistoryView | null> {
@@ -1541,7 +1541,7 @@ async function historyOf(
   const nameOf = (slug: string) =>
     people.find((p) => p.person === slug)?.name ?? slug
   const { sessions, satisfaction, reviewYears } = history.output
-  const posters = await covers([
+  const posters = await households.covers([
     ...new Set(sessions.flatMap((s) => s.chosen ?? [])),
   ])
   return {

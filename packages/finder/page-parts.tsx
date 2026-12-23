@@ -61,6 +61,21 @@ export function SectionTitle({ children }: { children: ReactNode }) {
   return <Text variant="h2">{children}</Text>
 }
 
+/** What a row ends on: the arrow, which turns while open, or its mark. */
+function RowMark({ mark, expanded }: { mark?: '×' | '+'; expanded?: boolean }) {
+  return (
+    <Text
+      accessible={false}
+      className={cn(
+        'text-title-m text-fg-2',
+        expanded === true && 'rotate-180',
+      )}
+    >
+      {mark ?? (expanded === undefined ? '›' : '⌄')}
+    </Text>
+  )
+}
+
 /** A row that opens a page: its name, a line under it and the arrow. One
  * that opens in place (`expanded`) points down, and up while open. A
  * button's words are centred; a row's start at the left. */
@@ -119,15 +134,7 @@ export function ListRow({
           {detail && <Text className="text-body-m text-fg-2">{detail}</Text>}
         </View>
         {aside && <Text className="text-body-m text-fg-2">{aside}</Text>}
-        <Text
-          accessible={false}
-          className={cn(
-            'text-title-m text-fg-2',
-            expanded === true && 'rotate-180',
-          )}
-        >
-          {mark ?? (expanded === undefined ? '›' : '⌄')}
-        </Text>
+        <RowMark mark={mark} expanded={expanded} />
       </View>
     </Button>
   )

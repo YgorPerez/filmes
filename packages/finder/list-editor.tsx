@@ -9,6 +9,20 @@ import type { ListView, ListItemView } from './social-views'
 type Match = { id: string; title: string; year?: number | null; kind?: string }
 export type Search = (query: string) => Promise<readonly Match[]>
 
+function FoundFilm({
+  match: { id, title, year = null },
+  add,
+}: {
+  match: Match
+  add: (item: ListItemView) => void
+}) {
+  return (
+    <Choice onPress={() => add({ film: id, title, year, note: null })}>
+      <Text className={label}>Adicionar {titled({ title, year })}</Text>
+    </Choice>
+  )
+}
+
 export function AddFilm({
   title = 'Filme para a Lista',
   search,
@@ -55,19 +69,16 @@ export function AddFilm({
         <Text className={body}>Nenhum filme novo encontrado.</Text>
       )}
       {Array.isArray(results) &&
-        results.map(({ id, title, year }) => (
-          <Choice
-            key={id}
-            onPress={() => {
-              add({ film: id, title, year: year ?? null, note: null })
+        results.map((match) => (
+          <FoundFilm
+            key={match.id}
+            match={match}
+            add={(item) => {
+              add(item)
               setResults(null)
               setQuery('')
             }}
-          >
-            <Text className={label}>
-              Adicionar {titled({ title, year: year ?? null })}
-            </Text>
-          </Choice>
+          />
         ))}
     </>
   )
