@@ -79,9 +79,12 @@ test('without network, a navigation shows the offline page', async ({
     page.getByRole('heading', { level: 1, name: 'Sem conexão' }),
   ).toBeVisible()
   await expect(
-    page.getByText('O Finder volta quando a internet voltar.'),
+    page.getByText('A página abre sozinha quando a conexão voltar.'),
   ).toBeVisible()
   await context.setOffline(false)
+  await expect(page.getByRole('heading', { name: 'Sem conexão' })).toHaveCount(
+    0,
+  )
 })
 
 test(
@@ -269,6 +272,7 @@ test(
     )
     await snap(cold, info, 'slow-cold-open')
     await expect(cold.locator('main')).toHaveText('Abrindo a página')
+    await expect(cold.locator('html')).toHaveAttribute('data-theme', 'dark')
     // Kept since the first install: a stalled server cannot hold its paint.
     const styled = await cold.evaluate(async () => {
       const link = document.querySelector<HTMLLinkElement>(

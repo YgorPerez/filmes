@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path'
 import { openStorage } from '#/ui/billboard-marks'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement, type ReactElement } from 'react'
+import { viewingPath } from '@filmes/finder/viewer-theme'
 import { OFFLINE } from '#/ui/lost-page'
 import { OfflinePage, SlowPage } from '#/ui/offline-page'
 
@@ -174,7 +175,7 @@ const SLOW_PAGE = standaloneHtml(
   SlowPage,
   `<meta name="referrer" content="same-origin">` +
     `<style>${stylesheet.replaceAll("'./", `'${PREFIX}`)}</style>`,
-  slowReader,
+  `const viewingPath = ${viewingPath.toString()};\n${slowReader}`,
 )
 
 const PWA_FILES: ReadonlyMap<string, PwaFile> = new Map<string, PwaFile>([

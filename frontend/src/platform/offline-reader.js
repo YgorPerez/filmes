@@ -12,16 +12,17 @@ const waiting = new AbortController()
 let returned = reload
 function watchConnection() {
   const { signal } = waiting
-  const pulse = setInterval(() => {
+  const ask = () => {
     if (!navigator.onLine) return
     fetch('/manifest.webmanifest', { method: 'HEAD', cache: 'no-store' })
       .then(({ ok }) => {
         if (ok && !signal.aborted) returned()
       })
       .catch(() => {})
-  }, 5000)
+  }
+  const pulse = setInterval(ask, 5000)
   signal.addEventListener('abort', () => clearInterval(pulse))
-  addEventListener('online', () => returned(), { signal })
+  addEventListener('online', ask, { signal })
 }
 
 function authorized() {

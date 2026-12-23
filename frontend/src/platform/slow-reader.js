@@ -68,5 +68,8 @@ function wait() {
   addEventListener('pageshow', back)
   ask()
 }
+// The room of the page to come, so it does not flash.
+if (viewingPath(location.pathname))
+  document.documentElement.dataset.theme = 'dark'
 show(SHAPES.find(([path]) => path.test(location.pathname))?.[1] ?? 'text')
 wait()

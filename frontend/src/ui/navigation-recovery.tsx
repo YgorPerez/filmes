@@ -31,7 +31,10 @@ function observe(router: ReturnType<typeof useRouter>, dropped: () => void) {
       router.options.defaultPendingMs = Infinity
       if (!hrefChanged || returning === toLocation.href) return
       const drop = () => {
-        clear()
+        window.clearTimeout(limit)
+        // Its reads end at this same moment, and the router only leaves the
+        // page once the browser has gone back: none may end the video.
+        behindVideo(() => {})
         returning = fromLocation?.href ?? '/'
         dropped()
         // Undo the pending push so Back still closes the playing sheet.

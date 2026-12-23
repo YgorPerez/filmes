@@ -310,9 +310,7 @@ function CatalogRoute({ search }: { search: GallerySearch }) {
   }
   const sessions =
     useQuery({ ...nominationSessionsQuery(), enabled: !visitor }).data ?? []
-  const { list, failed } = useKeptListPages(
-    galleryQuery(search, person),
-  )
+  const { list, failed } = useKeptListPages(galleryQuery(search, person))
   if (list === null)
     return failed ? <LoadFailed /> : <PageSkeleton shape="grid" />
   return (

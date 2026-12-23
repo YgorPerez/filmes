@@ -136,10 +136,12 @@ it('without a connection it waits, and the page opens when it returns', async ()
 })
 
 it('a change she makes is never sent twice nor cut short', async () => {
-  const send = vi.fn(() => Promise.reject(new TypeError('network')))
-  vi.stubGlobal('fetch', send)
-  await expect(readFetch('/_serverFn/rate', { method: 'POST' })).rejects.toThrow(
-    'network',
+  const send = vi.fn<() => Promise<Response>>(() =>
+    Promise.reject(new TypeError('network')),
   )
+  vi.stubGlobal('fetch', send)
+  await expect(
+    readFetch('/_serverFn/rate', { method: 'POST' }),
+  ).rejects.toThrow('network')
   expect(send).toHaveBeenCalledTimes(1)
 })
