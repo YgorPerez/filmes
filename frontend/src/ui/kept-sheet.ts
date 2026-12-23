@@ -25,7 +25,47 @@ export type KeptSheet = {
   vote?: true
 }
 
-type Stored = KeptSheet & { at: string; when: number }
+/** Where she was in the title's page inside the sheet (#2975): the tab's
+ * anchor and how far down. */
+type SheetPlace = { tab?: string; scroll: number }
+
+type Stored = KeptSheet & { at: string; when: number; place?: SheetPlace }
+
+/** The place of the last sheet taken back, until its page takes it. */
+let taken: (SheetPlace & { film: string }) | null = null
+
+const placeIn = (body: Element | null | undefined): SheetPlace | undefined =>
+  body
+    ? {
+        tab:
+          body
+            .querySelector('[data-title-tabs] [aria-selected="true"]')
+            ?.getAttribute('aria-controls') ?? undefined,
+        scroll: body.scrollTop,
+      }
+    : undefined
+
+/** Where she left the sheet of `film`, when Back opens it again: a search
+ * opens its sheet from the history, before anything takes the kept one. */
+function placeOf(film: string): SheetPlace | undefined {
+  if (taken?.film === film) return taken
+  const kept = stored()
+  return kept?.film === film ? kept.place : undefined
+}
+
+/** The tab the sheet of `film` was left on, when Back opened it again. */
+export const restoredTab = (film: string): string | null =>
+  placeOf(film)?.tab ?? null
+
+/** Puts the sheet around `node` back where she left it, once. */
+export function restorePlace(film: string, node: Element | null) {
+  const body = node?.closest('[data-sheet-body]')
+  const place = placeOf(film)
+  if (body && place) body.scrollTop = place.scroll
+  taken = null
+  const kept = stored()
+  if (kept?.place) write({ ...kept, place: undefined })
+}
 
 const here = () => `${window.location.pathname}${window.location.search}`
 
@@ -37,40 +77,44 @@ function storage(): Storage | null {
   }
 }
 
-/** Keeps `kept` for Back to this address. */
-function keepSheet(kept: KeptSheet) {
+function write(kept: Stored) {
   try {
-    storage()?.setItem(
-      KEY,
-      JSON.stringify({ ...kept, at: here(), when: Date.now() }),
-    )
+    storage()?.setItem(KEY, JSON.stringify(kept))
   } catch {
     // Storage full or off: Back shows the screen alone.
   }
 }
 
+/** Keeps `kept` for Back to this address. */
+const keepSheet = (kept: KeptSheet, body: Element | null | undefined) =>
+  write({ ...kept, at: here(), when: Date.now(), place: placeIn(body) })
+
+/** What is kept for this address and still fresh. */
+function stored(): Stored | null {
+  try {
+    const kept = JSON.parse(storage()?.getItem(KEY) ?? '{}') as Partial<Stored>
+    return typeof kept.film === 'string' &&
+      kept.at === here() &&
+      typeof kept.when === 'number' &&
+      Date.now() - kept.when <= FRESH_MS
+      ? (kept as Stored)
+      : null
+  } catch {
+    return null
+  }
+}
+
 /** The sheet kept for this address, if any, left in place. */
 export function peekSheet(): KeptSheet | null {
-  try {
-    const raw = storage()?.getItem(KEY)
-    if (!raw) return null
-    const kept = JSON.parse(raw) as Partial<Stored>
-    if (
-      typeof kept.film !== 'string' ||
-      kept.at !== here() ||
-      typeof kept.when !== 'number' ||
-      Date.now() - kept.when > FRESH_MS
-    )
-      return null
-    return {
+  const kept = stored()
+  return (
+    kept && {
       film: kept.film,
       ...(kept.section === 'people' && { section: 'people' as const }),
       ...(kept.state !== undefined && { state: kept.state }),
       ...(kept.vote === true && { vote: true as const }),
     }
-  } catch {
-    return null
-  }
+  )
 }
 
 /** The vote a sheet was kept from (#1585), still fresh: its address,
@@ -106,7 +150,13 @@ const plain = (event: MouseEvent, link: Element | null | undefined) =>
 export const keepOnOpen =
   (kept: () => KeptSheet) =>
   (event: { nativeEvent: MouseEvent; currentTarget: Element }) => {
-    if (plain(event.nativeEvent, event.currentTarget)) keepSheet(kept())
+    if (plain(event.nativeEvent, event.currentTarget))
+      keepSheet(
+        kept(),
+        event.currentTarget
+          .closest('dialog')
+          ?.querySelector('[data-sheet-body]'),
+      )
   }
 
 /** The sheet kept for this address, taken: a second Back, or a reload,
@@ -114,6 +164,8 @@ export const keepOnOpen =
 export function takeSheet(film?: string): KeptSheet | null {
   const kept = peekSheet()
   if (!kept || (film !== undefined && kept.film !== film)) return null
+  const place = stored()?.place
+  taken = place ? { ...place, film: kept.film } : null
   try {
     storage()?.removeItem(KEY)
   } catch {
@@ -122,8 +174,8 @@ export function takeSheet(film?: string): KeptSheet | null {
   return kept
 }
 
-/** A ref for a sheet's body: a plain click on a name's link inside it
- * keeps the sheet (`kept()`) for Back. A click for a new tab leaves this
+/** A ref for a sheet's body: a plain click on the link of a name, or of
+ * another title (#2978), inside it keeps the sheet (`kept()`) for Back. A click for a new tab leaves this
  * screen as it is. A native listener in the capture phase, so the link's
  * own click goes on as before. */
 export function nameClicks(kept: () => KeptSheet) {
@@ -133,8 +185,8 @@ export function nameClicks(kept: () => KeptSheet) {
       const target = event.target as Element | null
       const link = target?.closest?.('a[href]')
       const href = link?.getAttribute('href') ?? ''
-      if (!href.startsWith('/nome/') || !plain(event, link)) return
-      keepSheet(kept())
+      if (!/^\/(?:nome|filme|serie)\//.test(href) || !plain(event, link)) return
+      keepSheet(kept(), node.closest('[data-sheet-body]'))
     }
     node.addEventListener('click', listen, true)
     return () => node.removeEventListener('click', listen, true)

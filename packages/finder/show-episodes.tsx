@@ -4,19 +4,22 @@ import { Text, View } from 'react-native'
 import { Choice, label, PinPrompt, primaryLabel } from './access'
 import { device, network, pages, client, liveAccount } from './app-device'
 import { type Episode, type Season, type Profile } from './client'
-import { confirmEpisodes, episodeCounts } from './episode-marks'
+import { confirmEpisodes, episodeCounts, MARK_WORDS } from './episode-marks'
+import type { EpisodeExtras } from './episode-menu'
 import { type ViewNode } from './native-refs'
 import { savedOn, pageKey } from './page-cache'
 import { personalClient } from './personal'
-import { PhoneEpisode, SeasonSelector } from './phone-episodes'
+import { PhoneEpisode, SeasonCards, SeasonSelector } from './phone-episodes'
 import { PlayLabel } from './play-action'
 import { ask } from './question'
 import { EpisodePicker } from './screens'
 import { useShowProgress } from './show-progress'
 import { theme } from './theme'
+import { cardInfo, type CardProgress } from './title-card'
 import {
   showAction,
   seasonFor,
+  seasonStart,
   chooseEpisode,
   caughtUpLabel,
   type ShowProgressView,
@@ -32,33 +35,41 @@ export function ShowEpisodes({
   seriesImage,
   resume,
   download,
-  paired,
+  more,
   initialAttendees,
   profiles,
   play,
   onTv,
   getReady,
   viewerProgress,
-  header,
-  actions,
+  layout,
+  open,
 }: {
   lookupCode?: string
   reveal: (target: ViewNode) => void
   chooser: Pick<Profile, 'person' | 'name'>
   viewerProgress?: ShowProgressView
-  /** The top of the page, with the series' play action in it. */
-  header: (play?: ReactNode) => ReactNode
-  actions: ReactNode
+  /** The page around it: its top, with the series' play action (`play`) and
+   * what stands under it, and Episódios. */
+  layout: (parts: {
+    play?: ReactNode
+    under?: ReactNode
+    episodes: ReactNode
+  }) => ReactNode
+  /** Opens Episódios. */
+  open: () => void
   show: string
   seriesImage?: string | null
-  resume?: { episode?: Episode; position: number }
-  paired?: (season: number, episodeId?: string) => ReactNode
-  download: (target: Season | Episode) => ReactNode
+  resume?: CardProgress & { episode?: Episode; position: number }
+  /** Beside the season's button. */
+  download: (season: Season) => ReactNode
+  /** What the sheet of an episode that plays offers. */
+  more?: (episode: Episode, ...sheet: Parameters<EpisodeExtras>) => ReactNode
   initialAttendees: string[]
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
-  /** Assistir na TV (#3037), on the phone; `row`: beside an episode. */
-  onTv?: (episode: Episode, row?: boolean) => ReactNode
+  /** Assistir na TV (#3037), on the phone. */
+  onTv?: (episode: Episode) => ReactNode
   getReady: (episode: Episode, attendees: string[]) => ReactNode
 }) {
   const [pairedClient] = useState(() =>
@@ -78,7 +89,6 @@ export function ShowEpisodes({
     device.television ? undefined : liveAccount,
     pairedClient,
   )
-  const [menu, setMenu] = useState<string>()
   const { progress } = history
   const [seasons, setSeasons] = useState<Season[] | null>()
   const [current, setCurrent] = useState<number | undefined>(() =>
@@ -158,17 +168,13 @@ export function ShowEpisodes({
     }
   }, [person, show, seasonNumber])
   if (seasons === undefined)
-    return (
-      <>
-        {header(<Skeleton className="h-11 min-w-48" />)}
-        {actions}
-      </>
-    )
+    return layout({
+      play: <Skeleton className="h-11 min-w-48" />,
+      episodes: null,
+    })
   if (seasons === null)
-    return (
-      <>
-        {header()}
-        {actions}
+    return layout({
+      episodes: (
         <Choice
           onPress={() => {
             setSeasons(undefined)
@@ -176,20 +182,17 @@ export function ShowEpisodes({
         >
           <Text className={label}>Tentar buscar episódios novamente</Text>
         </Choice>
-      </>
-    )
+      ),
+    })
   if (!selectedSeason)
-    return (
-      <>
-        {header()}
-        {actions}
+    return layout({
+      episodes: (
         <Text className={label}>Sem episódios numerados no Catálogo.</Text>
-      </>
-    )
+      ),
+    })
   if (locked)
-    return (
-      <>
-        {header()}
+    return layout({
+      under: (
         <PinPrompt
           profile={locked}
           television={device.television}
@@ -200,8 +203,9 @@ export function ShowEpisodes({
             setLocked(undefined)
           }}
         />
-      </>
-    )
+      ),
+      episodes: null,
+    })
   const counts = episodeCounts(seasons, new Set(progress?.watched))
   const chosen = selectedSeason
   const target =
@@ -209,11 +213,45 @@ export function ShowEpisodes({
     chosen.episodes.find((e) => e.episode === interrupted) ??
     chosen.episodes.find((e) => e.code === viewer?.next) ??
     chosen.episodes[0]
+  // A code she looked for is in sight, wherever she is in the show.
+  const found = chosen.episodes.findIndex((e) => e.code === lookupCode)
+  const start = viewer
+    ? Math.min(
+        seasonStart(chosen.episodes, { interrupted, next: viewer.next }),
+        found < 0 ? chosen.episodes.length : found,
+      )
+    : undefined
   const focus = episodesFocus(step, !!primary)
-  return (
-    <>
-      {primary && getReady(primary.item, attendees)}
-      {header(
+  /** Vi até aqui on `item`, what takes it back, or how it goes. */
+  function historyOf(item: Episode) {
+    const state = history.markOf(item.episode)
+    if (!state) return undefined
+    const count = counts.get(item.episode) ?? 0
+    const change = () => {
+      setCurrent(item.season)
+      void history.change(item.episode)
+    }
+    const press = {
+      mark: () => {
+        if (count <= 1) change()
+        else
+          ask({
+            title: MARK_WORDS.mark,
+            text: confirmEpisodes(chooser.name, count),
+            answers: [{ text: 'Confirmar', onPress: change }],
+          })
+      },
+      undo: change,
+      saving: () => undefined,
+      retry: history.retry,
+      refresh: history.retry,
+    }
+    return { state, name: chooser.name, press: press[state] }
+  }
+  return layout({
+    play: (
+      <>
+        {primary && getReady(primary.item, attendees)}
         <View className="flex-row flex-wrap items-center gap-2">
           {primary && (
             <Choice
@@ -230,180 +268,135 @@ export function ShowEpisodes({
             primary={!primary}
             preferred={focus.choose}
             onPress={() => {
-              if (targetRef.current) reveal(targetRef.current)
+              open()
               setStep('episode')
+              // Once Episódios, which may have been closed, has a layout.
+              requestAnimationFrame(() => {
+                if (targetRef.current) reveal(targetRef.current)
+              })
             }}
           >
             <Text className={primary ? label : primaryLabel}>
               {chooseEpisode}
             </Text>
           </Choice>
-        </View>,
-      )}
-      {device.television && (
-        <>
-          {savedAt && (
-            <Text className={label}>
-              Episódios salvos em {savedOn(savedAt)}
-            </Text>
-          )}
-          <Text className={label}>Quem está assistindo?</Text>
-          <View className="flex-row flex-wrap gap-2">
-            {profiles.map((profile) => {
-              const selected = attendees.includes(profile.person)
-              const name = (
-                <Text
-                  className={label}
-                  style={{
-                    color: selected ? theme.color.brandInk : theme.color.fg,
-                  }}
-                >
-                  {selected ? '✓ ' : ''}
-                  {profile.name}
-                </Text>
-              )
-              return profile.person === person ? (
-                <View key={person} className="p-[13px]">
-                  {name}
-                </View>
-              ) : (
-                <Choice
-                  key={profile.person}
-                  selected={selected}
-                  onPress={() =>
-                    !selected && profile.locked
-                      ? setLocked(profile)
-                      : setAttendees(
-                          selected
-                            ? attendees.filter((id) => id !== profile.person)
-                            : [...attendees, profile.person],
-                        )
-                  }
-                >
-                  {name}
-                </Choice>
-              )
-            })}
-          </View>
-        </>
-      )}
-      {history.busy ? (
-        <Text accessibilityLiveRegion="polite" className={label}>
-          Salvando…
-        </Text>
-      ) : history.failed ? (
-        <Choice quiet onPress={history.retry}>
-          <Text className={label}>
-            {history.failed === 'refresh'
-              ? 'Falha ao atualizar o progresso. Atualizar novamente'
-              : 'Não foi possível confirmar a gravação. Tentar salvar de novo'}
-          </Text>
-        </Choice>
-      ) : (
-        progress && (
-          <Text accessibilityLiveRegion="polite" className={label}>
-            {progress.name} · {progress.watched.length} de{' '}
-            {seasons.reduce((sum, row) => sum + row.episodes.length, 0)} vistos
-            {progress.next ? ' · Próximo: ' + progress.next : ''}
-          </Text>
-        )
-      )}
-      {actions}
-      <EpisodePicker
-        seasons={[chosen]}
-        resume={interrupted}
-        season={(_, rows) => (
-          <View style={{ gap: 8 }}>
-            <SeasonSelector
-              seasons={seasons}
-              chosen={chosen}
-              select={(number) => {
-                setStep('season')
-                setCurrent(number)
-              }}
-              download={
-                <>
-                  {paired?.(chosen.number)}
-                  {download(chosen)}
-                </>
-              }
-            />
-            {rows}
-          </View>
+        </View>
+      </>
+    ),
+    under: device.television && (
+      <>
+        {savedAt && (
+          <Text className={label}>Episódios salvos em {savedOn(savedAt)}</Text>
         )}
-        row={(item, resumed) => {
-          const watched = (progress ?? viewer)?.watched.includes(item.episode)
-          const undo = history.undo === item.episode
-          const next = viewer ? viewer.next === item.code : resumed
-          const count = counts.get(item.episode) ?? 0
-          const mark =
-            progress &&
-            !history.busy &&
-            !history.failed &&
-            (undo || !watched) &&
-            (!undo && !next && menu !== item.episode ? (
-              <Choice
-                quiet
-                compact
-                accessibilityLabel={'Mais sobre ' + item.code}
-                onPress={() => setMenu(item.episode)}
-              >
-                <Text className={label}>•••</Text>
-              </Choice>
-            ) : (
-              <Choice
-                quiet
-                compact
-                accessibilityLabel={
-                  (undo ? 'Desfazer marcação até ' : 'Vi até aqui, ') +
-                  item.code +
-                  ', ' +
-                  progress.name
-                }
-                onPress={() => {
-                  setCurrent(item.season)
-                  const change = () => {
-                    setMenu(undefined)
-                    void history.change(item.episode)
-                  }
-                  if (undo || count <= 1) change()
-                  else
-                    ask({
-                      title: 'Vi até aqui',
-                      text: confirmEpisodes(progress.name, count),
-                      answers: [{ text: 'Confirmar', onPress: change }],
-                    })
-                }}
-              >
-                <Text className={label}>
-                  {undo ? 'Desfazer' : 'Vi até aqui'}
-                </Text>
-              </Choice>
-            ))
-          return (
-            <PhoneEpisode
-              key={item.episode}
-              targetRef={item === target ? targetRef : undefined}
-              preferred={focus.episode && item === target}
-              item={details?.get(item.episode) ?? item}
-              seriesImage={seriesImage}
-              watched={watched}
-              resumed={resumed}
-              next={next}
-              mark={mark}
-              position={resumed ? resume?.position : undefined}
-              play={() => play(item, attendees)}
-              download={
-                <>
-                  {onTv?.(item, true)}
-                  {paired?.(item.season, item.episode)}
-                  {download(item)}
-                </>
-              }
-            />
+        {profiles.length > 1 && (
+          <>
+            <Text className={label}>Quem está assistindo?</Text>
+            <View className="flex-row flex-wrap gap-2">
+              {profiles.map((profile) => {
+                const selected = attendees.includes(profile.person)
+                const name = (
+                  <Text
+                    className={label}
+                    style={{
+                      color: selected ? theme.color.brandInk : theme.color.fg,
+                    }}
+                  >
+                    {selected ? '✓ ' : ''}
+                    {profile.name}
+                  </Text>
+                )
+                return profile.person === person ? (
+                  <View key={person} className="p-[13px]">
+                    {name}
+                  </View>
+                ) : (
+                  <Choice
+                    key={profile.person}
+                    selected={selected}
+                    onPress={() =>
+                      !selected && profile.locked
+                        ? setLocked(profile)
+                        : setAttendees(
+                            selected
+                              ? attendees.filter((id) => id !== profile.person)
+                              : [...attendees, profile.person],
+                          )
+                    }
+                  >
+                    {name}
+                  </Choice>
+                )
+              })}
+            </View>
+          </>
+        )}
+      </>
+    ),
+    episodes: (
+      <View className="gap-4">
+        {history.busy ? (
+          <Text accessibilityLiveRegion="polite" className={label}>
+            Salvando…
+          </Text>
+        ) : history.failed ? (
+          <Choice quiet onPress={history.retry}>
+            <Text className={label}>
+              {history.failed === 'refresh'
+                ? 'Falha ao atualizar o progresso. Atualizar novamente'
+                : 'Não foi possível confirmar a gravação. Tentar salvar de novo'}
+            </Text>
+          </Choice>
+        ) : (
+          progress && (
+            <Text accessibilityLiveRegion="polite" className={label}>
+              {progress.name} · {progress.watched.length} de{' '}
+              {seasons.reduce((sum, row) => sum + row.episodes.length, 0)}{' '}
+              vistos
+              {progress.next ? ' · Próximo: ' + progress.next : ''}
+            </Text>
           )
-        }}
-      />
-    </>
-  )
+        )}
+        <EpisodePicker
+          seasons={[chosen]}
+          resume={interrupted}
+          season={(_, rows) => (
+            <View className="gap-group">
+              <SeasonSelector
+                seasons={seasons}
+                chosen={chosen}
+                select={(number) => {
+                  setStep('season')
+                  setCurrent(number)
+                }}
+                download={download(chosen)}
+              />
+              <SeasonCards key={chosen.number} start={start}>
+                {rows}
+              </SeasonCards>
+            </View>
+          )}
+          row={(item, resumed) => {
+            const watched = (progress ?? viewer)?.watched.includes(item.episode)
+            const next = viewer ? viewer.next === item.code : resumed
+            return (
+              <PhoneEpisode
+                key={item.episode}
+                targetRef={item === target ? targetRef : undefined}
+                preferred={focus.episode && item === target}
+                item={details?.get(item.episode) ?? item}
+                seriesImage={seriesImage}
+                watched={watched}
+                percent={resumed && resume ? cardInfo(resume).percent : 0}
+                next={next}
+                history={historyOf(item)}
+                more={more && ((sheet) => more(item, sheet))}
+                position={resumed ? resume?.position : undefined}
+                play={() => play(item, attendees)}
+              />
+            )
+          }}
+        />
+      </View>
+    ),
+  })
 }

@@ -1,7 +1,6 @@
 import {
   offerGroups,
   TITLE_PAGE,
-  titleShortcuts,
   type CastEntry,
   type TitlePage,
 } from '@filmes/finder/title-page'
@@ -219,11 +218,12 @@ function Ficha({ rows }: { rows: NonNullable<TitlePage['about']['ficha']> }) {
 /** Onde assistir, Por que, Elenco and Ficha técnica: the ones it has. */
 export function CasaSections({ page }: { page: TitlePage }) {
   const { about, you, watch } = page
-  const drawn = {
-    watch: <Watch key="watch" watch={watch} />,
-    why: <Why key="why" you={you} />,
-    cast: <Cast key="cast" cast={about.cast ?? []} />,
-    ficha: <Ficha key="ficha" rows={about.ficha ?? []} />,
-  }
-  return <>{titleShortcuts(page).map((key) => drawn[key])}</>
+  return (
+    <>
+      <Watch watch={watch} />
+      {you && <Why you={you} />}
+      {!!about.cast?.length && <Cast cast={about.cast} />}
+      {!!about.ficha?.length && <Ficha rows={about.ficha} />}
+    </>
+  )
 }

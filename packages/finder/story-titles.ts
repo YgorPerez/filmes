@@ -65,6 +65,13 @@ const related = [
   { id: 'tt9000901', title: 'Maré Baixa', year: 2015 },
 ] as const
 
+/** The Parecidos of either page. */
+const SIMILAR = [
+  { ...related[0], seen: 8, imdbRating: 7.4 },
+  ...related.slice(1),
+  { id: 'tt9000403', title: 'A Volta do Mar', year: 2011, imdbRating: 6.9 },
+]
+
 export const FILM_PAGE: TitlePage = {
   id: FILM.id,
   about: {
@@ -73,7 +80,17 @@ export const FILM_PAGE: TitlePage = {
     imdbUrl: 'https://www.imdb.com/title/tt9000101/',
     ficha: [
       { label: 'Direção', value: 'Helena Prates' },
-      { label: 'Roteiro', value: 'Helena Prates, Caio Vilela' },
+      {
+        label: 'Roteiro',
+        value: 'Helena Prates, Caio Vilela, Iara Souto, Dora Lins, Beto Maia',
+        names: [
+          'Helena Prates',
+          'Caio Vilela',
+          'Iara Souto',
+          'Dora Lins',
+          'Beto Maia',
+        ],
+      },
       { label: 'País', value: 'Brasil' },
     ],
     cast: [
@@ -81,7 +98,7 @@ export const FILM_PAGE: TitlePage = {
       { id: 'nm9000002', name: 'Otávio Reis', character: 'Seu Dito' },
       { name: 'Joana Lessa', character: 'Cida' },
     ],
-    related: [{ heading: 'Parecidos', films: [...related] }],
+    related: [{ heading: 'Série: Trilogia da Maré', films: [...related] }],
     distinctions: ['venceu o Kikito de Melhor Filme em Gramado'],
     critics: ['91% no Rotten Tomatoes'],
   },
@@ -179,7 +196,8 @@ export const SHOW_PAGE: TitlePage = {
     why: [
       { text: 'Você viu nove episódios em duas semanas', strength: 'forte' },
     ],
-    actions: [{ kind: 'unwant' }],
+    watched: true,
+    actions: [{ kind: 'unwant' }, { kind: 'veto' }],
   },
 }
 
@@ -205,6 +223,7 @@ const episode = (season: number, number: number): Episode => ({
   code: `T${season}:E${number}`,
   title: TITLES[(number - 1 + season) % TITLES.length]!,
   synopsis: SYNOPSES[number % SYNOPSES.length],
+  runtime: 28 + number,
   playable: true,
 })
 
@@ -301,6 +320,7 @@ export const downloads = {
 /** The title page's client: `page` for any title it reads. */
 export const titleClient = (page: TitlePage) => ({
   title: async () => page,
+  similarTitles: async () => SIMILAR,
   rateTitle: async () => ({ notice: '', page }),
   seenTitle: async () => ({ notice: '', page }),
   unseeTitle: async () => ({ notice: '', page }),

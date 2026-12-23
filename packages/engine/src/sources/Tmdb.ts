@@ -715,7 +715,8 @@ function episodeDetails(body: unknown, season: number) {
       ...(title && { title }),
       ...(synopsis && { synopsis }),
       ...(still.startsWith('/') && {
-        still: 'https://image.tmdb.org/t/p/w300' + still,
+        // As wide as the episode's card, which leads with it (#2976).
+        still: 'https://image.tmdb.org/t/p/w780' + still,
       }),
     })
   }

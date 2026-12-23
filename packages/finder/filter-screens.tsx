@@ -48,8 +48,8 @@ import {
 
 // The filters on the phone and the TV (#2770, spec #2709 D7): two full
 // screens, each a route of its own over Explorar (`/explorar/filtros` and
-// `/explorar/filtros/<faceta>`). The first (#2969) opens on Rápidos, the
-// row's quick filters, then the main facets as chips, then Mais filtros, a
+// `/explorar/filtros/<faceta>`). The first (#2969) opens on Rápidos,
+// Nota mínima and Já vi, then the main facets as chips, then Mais filtros, a
 // row per facet left with what it has on; a facet's screen has its values as chips, each press a
 // step of the cycle (#2941: include, exclude, off), and a field that narrows
 // a long list or finds what a large one does not list (people, tags). Back
@@ -61,7 +61,7 @@ import {
 
 export type FilterScreenProps = {
   groups: readonly Group[]
-  /** The row's quick chips, for Rápidos (#2969). */
+  /** The row's quick chips, which Rápidos takes its own from (#2969). */
   quick?: readonly ExploreQuickChip[]
   draft: FilterDraft
   /** The facet open; none on the facets' screen. */

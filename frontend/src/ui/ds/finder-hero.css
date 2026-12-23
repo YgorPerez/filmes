@@ -28,4 +28,44 @@
       );
     }
   }
+
+  /* A title page's still (#2948; `film-header.tsx`): on a phone it is gone
+   * where the poster and the title start; on a wide page it thins out to the
+   * left, under the words, and at the foot. */
+  .film-still {
+    aspect-ratio: 16 / 9;
+    max-height: 20rem;
+    opacity: 0.85;
+    mask-image: linear-gradient(to bottom, #000 12%, transparent 51%);
+    @container head (width >= 58rem) {
+      max-height: none;
+      height: 32rem;
+      aspect-ratio: auto;
+      object-position: 50% 25%;
+      opacity: 1;
+      mask-image:
+        linear-gradient(to top, transparent, #000 45%),
+        linear-gradient(
+          to right,
+          rgb(0 0 0 / 0.06) 20%,
+          rgb(0 0 0 / 0.15) 38%,
+          rgb(0 0 0 / 0.35) 55%,
+          #000 90%
+        );
+      mask-composite: intersect;
+    }
+  }
+
+  /* The same over the page's trailer, a frame no mask fades. */
+  .film-shade {
+    background-image:
+      linear-gradient(to top, var(--color-canvas), transparent 45%),
+      linear-gradient(
+        to right,
+        color-mix(in srgb, var(--color-canvas) 94%, transparent) 20%,
+        color-mix(in srgb, var(--color-canvas) 85%, transparent) 38%,
+        color-mix(in srgb, var(--color-canvas) 65%, transparent) 55%,
+        transparent 90%
+      );
+  }
 }

@@ -1603,6 +1603,7 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
   if (props.technical)
     return (
       <Screen
+        beside
         title={HOUSEHOLD_PAGE.technical}
         back={{
           href: householdPath(household.household),
@@ -1773,7 +1774,12 @@ export function HouseholdList({
   gone?: boolean
 }) {
   return (
-    <Screen title={HOUSEHOLDS.title} lead={HOUSEHOLDS.lead} back={YOU_BACK}>
+    <Screen
+      beside
+      title={HOUSEHOLDS.title}
+      lead={HOUSEHOLDS.lead}
+      back={YOU_BACK}
+    >
       {deleted && <PlainNotice>{HOUSEHOLDS.deleted}</PlainNotice>}
       {gone && <Alert>{HOUSEHOLDS.gone}</Alert>}
       {households === null ? (
@@ -1870,6 +1876,7 @@ export function NewHousehold({
   const nameRefused = refusal === 'nome' || refusal === 'nome-longo'
   return (
     <Screen
+      beside
       title={copy.title}
       lead={copy.lead}
       back={{ href: '/casas', label: copy.back }}
@@ -2167,6 +2174,7 @@ export function TvPairingScreen({
 }) {
   return (
     <Screen
+      beside
       title={phone ? 'Conectar este celular' : 'Conectar o Finder TV'}
       lead={
         code

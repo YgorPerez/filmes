@@ -94,7 +94,7 @@ async function journey(page: Page, origin: string) {
           heading.textContent.includes('Pequenos Milagres') &&
           [...document.querySelectorAll('a[href^="/entrar"]')].some(
             (link) =>
-              link.textContent.trim() === 'Vi' && link.checkVisibility(),
+              link.textContent.trim() === 'Já vi' && link.checkVisibility(),
           )
         )
       })

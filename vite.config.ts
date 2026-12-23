@@ -35,10 +35,14 @@ const IGNORED = [
 ]
 
 export default defineConfig({
-  // The tests of the root scripts (the push hook) and of CI
-  // (`.github/scripts/`). Each package has its own `test`.
+  // The tests of the root scripts (the push hook), of CI (`.github/scripts/`)
+  // and of the browser extension. Each other package has its own `test`.
   test: {
-    include: ['scripts/**/*.test.ts', '.github/scripts/**/*.test.ts'],
+    include: [
+      'scripts/**/*.test.ts',
+      '.github/scripts/**/*.test.ts',
+      'packages/extension/test/*.test.ts',
+    ],
     environment: 'node',
     maxWorkers: localWorkers(1),
     globalSetup: ['scripts/end-with-runner.ts'],

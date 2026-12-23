@@ -81,7 +81,12 @@ import {
   optionRowLabel,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
-import { PLAYBACK_QUALITIES } from '@filmes/finder/settings'
+import { browserStorage, PLAYBACK_QUALITIES } from '@filmes/finder/settings'
+import {
+  awaitExtension,
+  declineExtension,
+  extensionPage,
+} from '@filmes/finder/extension'
 import './finder-player.css'
 import {
   DelayStepper,
@@ -2248,7 +2253,7 @@ function watchLoading(
 // own classes: a generic one here (mx-auto) would be generated again after
 // the app's stylesheet and beat its responsive variants (finder-player.css).
 const fit =
-  '[--player-room:var(--spacing-tab-room)] min-[900px]:[--player-room:4rem] ms-auto me-auto max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] [&:fullscreen]:max-w-none scroll-mb-(--player-room) min-[900px]:scroll-mt-(--player-room) min-[900px]:scroll-mb-0'
+  '[--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))] ms-auto me-auto max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] [&:fullscreen]:max-w-none scroll-mb-(--player-room) min-[900px]:scroll-mt-(--player-room) min-[900px]:scroll-mb-0'
 
 const frameClass =
   fit +
@@ -2629,7 +2634,8 @@ function LanguageNotice({
         />
       )
   }
-  const plays = player.preferredInApp ?? elsewhere?.motor
+  const extension = elsewhere?.extension && EXTENSION
+  const plays = player.preferredInApp ?? (extension || elsewhere?.motor)
   if (elsewhere && plays && (!offer || offer.status === 'ask'))
     return (
       <LanguageElsewhere
@@ -2689,11 +2695,20 @@ function LanguageElsewhere({
   under: boolean
 }) {
   const { language, converter, motor, close } = elsewhere
+  // The app has no way to install it, and the Motor asks for more.
+  const extension = app || !EXTENSION ? undefined : elsewhere.extension
+  const [installing, setInstalling] = useState(false)
+  useEffect(() => {
+    if (!installing || !extension) return
+    // The extension only speaks to a page opened after it.
+    return awaitExtension(extension, () => location.reload())
+  }, [installing, extension])
   const { note, action } = languageElsewhereLabels(
     language,
-    app ? 'app' : 'motor',
+    app ? 'app' : extension ? 'extension' : 'motor',
     converter,
   )
+  const href = extension ? extensionPage(EXTENSION) : motor
   return (
     <LanguageBox
       under={under}
@@ -2702,18 +2717,32 @@ function LanguageElsewhere({
         app ? (
           <FinderLink {...app} label={action} className={languageAction} />
         ) : (
-          motor && (
-            <AppLink href={motor} rel="noreferrer" className={languageAction}>
+          href && (
+            <AppLink
+              href={href}
+              rel="noreferrer"
+              className={languageAction}
+              {...(extension && {
+                target: '_blank',
+                onClick: () => setInstalling(true),
+              })}
+            >
               {action}
             </AppLink>
           )
         )
       }
       dismiss="Agora não"
-      onDismiss={close}
+      onDismiss={() => {
+        if (extension) declineExtension(browserStorage())
+        close()
+      }}
     />
   )
 }
+
+/** The extension's ID in the store; empty until it is published (#3116). */
+const EXTENSION = import.meta.env.FINDER_EXTENSION
 
 const languageAction = tap + ' min-h-11 shrink-0 px-4 text-control-m'
 

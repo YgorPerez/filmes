@@ -177,7 +177,7 @@ export function SessionList({
       {some && (
         <ul
           aria-label={pendingOnly ? SESSION_LIST.toTell : SESSION_LIST.title}
-          className="grid gap-3 min-[900px]:grid-cols-2"
+          className="grid gap-3 min-[900px]:grid-cols-2 min-[1360px]:grid-cols-3"
         >
           {sessions.map((row) => (
             <Row key={row.id} row={row} telling={pendingOnly} />

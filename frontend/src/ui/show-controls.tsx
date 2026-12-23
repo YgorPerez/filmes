@@ -6,17 +6,22 @@ import {
   type ShowProgressView,
 } from '@filmes/finder/title-page'
 import { Button } from './ds/button'
+import { HEAD_COLUMN } from './ds/button-class'
+import { cx } from './ds/cx'
 import { PlayIcon } from './ds/icons'
 
 /** The header and the episode rows share a single player selection. */
 export function useShowControls(
   available: readonly { episode: string; code: string | null }[],
   viewerProgress?: ShowProgressView,
+  /** Opens the part of the page the episodes are in. */
+  open?: () => void,
 ) {
   const seasons = useId()
   const selection = useState<{ id: string; household?: string }>()
   const { play, caughtUp } = showAction(available, viewerProgress)
   function reveal(episode?: string) {
+    open?.()
     const section = document.querySelector<HTMLElement>(
       `[data-seasons="${CSS.escape(seasons)}"]`,
     )
@@ -31,12 +36,13 @@ export function useShowControls(
     seasons,
     selection,
     controls: available.length > 0 && (
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={cx('flex flex-wrap items-center gap-2', HEAD_COLUMN)}>
         {play && (
           // The screen's one velvet until an episode is open: its row
           // then carries the play action (#2719, One Velvet Rule).
           <Button
             variant={selection[0] ? 'secondary' : 'primary'}
+            className="min-h-control-lg grow"
             onClick={() => {
               selection[1]({ id: play.item.episode })
               reveal(play.item.episode)
@@ -49,6 +55,7 @@ export function useShowControls(
         {caughtUp && <p className="text-body-m">{caughtUpLabel}</p>}
         <Button
           variant={play ? 'secondary' : 'primary'}
+          className={play ? 'min-h-control-lg' : 'min-h-control-lg grow'}
           onClick={() => reveal()}
         >
           {chooseEpisode}

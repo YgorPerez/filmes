@@ -26,7 +26,7 @@ export type BackScreen = {
   shelves?: boolean
   film?: unknown
   fromSession?: unknown
-  /** The Histórico whose row opened this title (#2885). */
+  /** What opened this title: a Histórico (#2885), or another title (#2978). */
   from?: unknown
   pending?: unknown
   search?: Search
