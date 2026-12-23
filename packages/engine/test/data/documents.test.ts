@@ -246,6 +246,8 @@ describe('limits', () => {
         sign_ups: { per_hour_per_ip: 20 },
         failure_reports: {
           new_failures_per_day: 50,
+          nameless_failures_per_day: 15,
+          nameless_pushes_per_day: 5,
           kept: 5000,
           images_kept: 200,
         },
