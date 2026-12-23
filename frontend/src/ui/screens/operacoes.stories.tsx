@@ -63,6 +63,15 @@ const FAILURES: Failure[] = [
     vouched: false,
     lastVersion: FAILURE.firstVersion,
   },
+  {
+    ...FAILURE,
+    id: 4,
+    operation: 'page',
+    code: 'slow',
+    route: '/filme/$id/',
+    count: 7,
+    accounts: 2,
+  },
 ]
 
 const FAILED: KeptReport & { image: string | null } = {
@@ -201,9 +210,34 @@ const SERVER: KeptReport = {
 
 export const Web: StoryObj<typeof Operations> = {}
 
+const SLOW: KeptReport = {
+  id: 14,
+  failure: 4,
+  at: '2026-11-20T21:07:00Z',
+  account: 'Bruno',
+  title: { title: 'Cidade de Vidro', year: 2012 },
+  report: {
+    client: 'site',
+    operation: 'page',
+    code: 'slow',
+    route: '/filme/$id/',
+    took: 4210,
+    version: '20261120.101500-7ac8dd0a4',
+    film: 'tt9000301',
+    device: { kind: 'desktop', browser: 'chrome', browserVersion: '143.0' },
+  },
+}
+
 /** `/operacoes/falhas/3`, one Falha with a report of it. */
 export const Falha: StoryObj<typeof Operations> = {
   render: () => <FailureScreen failure={{ ...FAILURE, reports: [FAILED] }} />,
+}
+
+/** A page slow to open (#3167): its route, and how long each one took. */
+export const TelaLenta: StoryObj<typeof Operations> = {
+  render: () => (
+    <FailureScreen failure={{ ...FAILURES[3]!, reports: [SLOW] }} />
+  ),
 }
 
 /** `/operacoes/relatorios/12`, one Relatório de falha. */

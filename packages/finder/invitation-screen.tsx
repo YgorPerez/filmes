@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { Linking, Modal, ScrollView, Text, View } from 'react-native'
 import type { ScrollNode } from './native-refs'
+import { screenOpening } from './app-openings'
 import { PageSkeleton } from './page-skeleton'
 import { Choice, label, link, primaryLabel } from './access'
 import { body, alert } from './cinema'
@@ -74,8 +75,13 @@ function useGuest({ send, initial, exit }: Props) {
     }),
   )
   useEffect(() => {
-    if (initial) void session.post({ path: initial })
-    return () => session.exit()
+    if (!initial) return () => session.exit()
+    const opened = screenOpening('/participar')
+    void session.post({ path: initial }).finally(() => opened())
+    return () => {
+      opened()
+      session.exit()
+    }
   }, [initial, session])
   const post = (data: object) => {
     if (!busy) {
