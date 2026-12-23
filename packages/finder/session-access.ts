@@ -75,12 +75,14 @@ export type SessionAccess = ReturnType<typeof responses> & {
     shared?: SharedAction,
   ) => Promise<void>
   confirmTonight: (session: string, film: string) => Promise<void>
-  /** Pedir filme: the Presentes and her words; the new Sessão's id. */
+  /** What Pedir filme offers. */
   guide: FinderClient['guide']
   lookup: FinderClient['options']
   search: FinderClient['search']
   /** Asks again as Sessão `session` was asked; the new one's id. */
   again: (session: string) => Promise<string>
+  /** Pedir filme: the Presentes and her words; the new Sessão's id. It
+   * throws the refusal's code as the message (`askRefusal`). */
   ask: (
     attendees: string[],
     words?: string,
@@ -132,10 +134,11 @@ export function casaSessions(
     again: client.repeat,
     async ask(attendees, words, guide) {
       const request = words?.trim()
-      const { session } = await client.group(attendees, {
+      const { session, refused } = await client.group(attendees, {
         ...(request && { request }),
         ...(guide && { guide }),
       })
+      if (refused) throw new Error(refused)
       if (!session) throw new Error('No session opened')
       return session
     },

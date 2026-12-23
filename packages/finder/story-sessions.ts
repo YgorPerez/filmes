@@ -1,10 +1,58 @@
 // The Sessões the screen stories read (#2723): a Casa's access that answers
 // from memory, with no server, and the Presentes of one Sessão.
 import type { SessionListed } from './personal'
+import type { RequestGuide } from './request-guide'
 import type { SessionAccess } from './session-access'
 import type { SessionMember, SessionView } from './session-view'
 
 const done = async () => undefined
+
+const browse = (...labels: string[]) =>
+  labels.map((label) => ({ id: label, label }))
+
+const ruler = (name: string, label: string, steps: string[]) => ({
+  name,
+  label,
+  defaultStep: 3,
+  steps: steps.map((step) => ({ label: step })),
+})
+
+/** What Pedir filme offers in the stories. */
+const GUIDE: RequestGuide = {
+  lists: {
+    genres: browse('Aventura', 'Comédia', 'Drama', 'Suspense', 'Terror'),
+    moods: ['leve', 'pra rir', 'tenso', 'pra chorar', 'romântico'],
+    countries: browse('Brasil', 'França', 'Japão'),
+    languages: browse('português', 'inglês'),
+    services: [
+      { id: 8, name: 'Netflix' },
+      { id: 119, name: 'Prime Video' },
+    ],
+    awards: browse('Oscar de Melhor Filme', 'Palma de Ouro'),
+    curatedLists: browse('Melhores do cinema brasileiro'),
+    tags: [
+      { name: 'praia', label: 'Praia' },
+      { name: 'heist', label: 'Assalto' },
+    ],
+  },
+  moods: ['leve', 'pra rir', 'tenso', 'pra chorar', 'romântico'],
+  sliders: [
+    ruler('ritmo', 'Ritmo', [
+      'Bem lento',
+      'Lento',
+      'Tanto faz',
+      'Ágil',
+      'Sem respiro',
+    ]),
+    ruler('fama', 'Fama', [
+      'Escondido',
+      'Pouco visto',
+      'Tanto faz',
+      'Conhecido',
+      'Todo mundo viu',
+    ]),
+  ],
+}
 
 export const MEMBERS: SessionMember[] = [
   { person: 'iara', name: 'Iara', initial: 'I', color: 1, voted: true },
@@ -17,9 +65,12 @@ export const MEMBERS: SessionMember[] = [
 export function storySessions({
   listed = [],
   view,
+  refused,
 }: {
   listed?: SessionListed[]
   view?: SessionView
+  /** Pedir filme is refused with this code. */
+  refused?: string
 }): SessionAccess {
   return {
     personal: false,
@@ -38,23 +89,13 @@ export function storySessions({
     edit: done,
     vote: done,
     confirmTonight: done,
-    guide: async () => ({
-      lists: {
-        genres: [],
-        moods: [],
-        countries: [],
-        languages: [],
-        services: [],
-        awards: [],
-        curatedLists: [],
-        tags: [],
-      },
-      moods: [],
-      sliders: [],
-    }),
+    guide: async () => GUIDE,
     lookup: async () => [],
     search: async () => [],
     again: async () => 'sessao-nova',
-    ask: async () => 'sessao-nova',
+    ask: async () => {
+      if (refused) throw new Error(refused)
+      return 'sessao-nova'
+    },
   }
 }

@@ -565,24 +565,18 @@ function refusalOf(outcome: { output: ErrorOutput }): SessionRequestRefusal {
   }
 }
 
-/** The step of Pedir filme the form was posted from (`passo`, #1504), as
- * a query parameter after `sep` to come back to it; none without one. The
- * page's route checks the step. */
-function stepParam(form: RequestCommand['data'], sep: '?' | '&'): string {
+/** The step of Editar o pedido the form was posted from (`passo`, #1504), as
+ * a query parameter to come back to it; none without one. The page's route
+ * checks the step. */
+function stepParam(form: RequestCommand['data']): string {
   const step = form.step?.trim() || undefined
-  return step && /^[a-z]+$/.test(step) ? `${sep}passo=${step}` : ''
+  return step && /^[a-z]+$/.test(step) ? `&passo=${step}` : ''
 }
 
-/** Back to Nova Sessão with the note `token`, on the step the form was
- * posted from (#1504): a Casa, a Programa or "Ler" fill the steps and
- * leave her where she was. */
-function backToStep(
-  form: RequestCommand['data'],
-  token: string | undefined,
-): Result {
-  const note = token ? `?nota=${token}` : ''
-  return destination(`/sessoes/nova${note}${stepParam(form, note ? '&' : '?')}`)
-}
+/** Back to Pedir filme with the note `token`: a Casa, a Programa or "Ler"
+ * fill the form. */
+const backToForm = (token: string | undefined): Result =>
+  destination(`/sessoes/nova${token ? `?nota=${token}` : ''}`)
 
 /** "Salvar como Programa" (#635): saves the form's Climas and Restrições
  * under the name in `programa-nome`, and goes back to `path` with the form
@@ -610,7 +604,7 @@ async function saveProgramAndBack(
     programs,
   )
   return refused === null
-    ? back('programa=salvo', stepParam(form, '&'))
+    ? back('programa=salvo', stepParam(form))
     : back(`erro=${refused}`)
 }
 
@@ -693,7 +687,7 @@ async function readSentence(
     form: mergeReadFields(draftOf(form), read.fields),
     reading: read.reading,
   })
-  return backToStep(form, token)
+  return backToForm(token)
 }
 
 /** The request Recomendar opens (#1071). A sentence "Ler" did not read
@@ -772,7 +766,7 @@ async function applyHousehold(
     reading: notes.recall(form.note?.trim() || undefined)?.reading,
     ...(name !== undefined && { filled: { by: 'household', name } }),
   })
-  return backToStep(form, token)
+  return backToForm(token)
 }
 
 type HouseholdChoice = Extract<
@@ -831,7 +825,7 @@ async function applyPreset(
     reading: notes.recall(form.note?.trim() || undefined)?.reading,
     ...(preset && { filled: { by: 'preset', name: preset.name } }),
   })
-  return backToStep(form, token)
+  return backToForm(token)
 }
 
 /** `draft` with the Programa on top; a child Programa keeps the child's
@@ -975,8 +969,8 @@ export async function sessionRequestAction(
   )
 }
 
-/** `POST /sessoes/nova/preparar` (#1583): Pedir filme's Resumo posts the
- * form here as it opens, and the Recomendação its Recomendar would open is
+/** `POST /sessoes/nova/preparar` (#1583): Pedir filme posts the
+ * form here once it rests, and the Recomendação its Recomendar would open is
  * computed now, written nowhere, for that open to take. Always 204: a
  * request the form would refuse, or a failed preparation, leaves the open
  * to compute (and refuse) as before. Only a Dono, from this site. */

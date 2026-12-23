@@ -189,6 +189,14 @@ void test('on the Casa, Pedir filme opens the group’s Sessão with the Present
   assert.equal(await access.ask(['iara', 'teo']), 's9')
 })
 
+void test('a refused Pedir filme names its field, on the Casa as in her Conta (#2956)', async () => {
+  const { request } = recorder(() => ({ films: [], refused: 'anos' }))
+  const access = casaSessions(finderClient(request), 'iara')
+  await assert.rejects(access.ask(['iara', 'teo'], '', { desde: ['19'] }), {
+    message: 'anos',
+  })
+})
+
 void test('a listed Sessão says its day, and Pedir filme waits for enough Presentes (#2172)', () => {
   assert.equal(sessionDay({ id: 's1', date: '2026-12-18' }), 'Sessão de 18/12')
   assert.equal(sessionDay({ id: 's1', date: '' }), 'Sessão s1')

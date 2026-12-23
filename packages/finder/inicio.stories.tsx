@@ -112,6 +112,7 @@ function Inicio({
         attendees={[ANA.name]}
         sessions={answer}
         openSession={press}
+        ask={press}
         repeatSession={async () => undefined}
         offset={OFFSET}
         saveOffset={press}
