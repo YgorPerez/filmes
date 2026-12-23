@@ -24,14 +24,10 @@ function native(automatic: boolean, sent = 'sent') {
 
 const settled = () => new Promise((done) => setImmediate(done))
 
-void test('a failure of a screen leaves only when who was there lets it', async () => {
+void test('a failure of a screen goes to the device, which asks for whoever was there', async () => {
   const off = native(false)
   const stop = receiveFailures(appFailures(off.call, () => false))
-  reportFailure(FAILURE, ['ana'])
-  await settled()
-  assert.deepEqual(off.asked, [
-    { action: 'falha', guest: false, watchers: ['ana'] },
-  ])
+  assert.equal(await reportsLeave(['ana']), false)
   stop()
   const on = native(true)
   receiveFailures(appFailures(on.call, () => true))
@@ -43,6 +39,7 @@ void test('a failure of a screen leaves only when who was there lets it', async 
     guest: true,
     watchers: ['ana'],
     report: FAILURE,
+    automatic: true,
   })
 })
 

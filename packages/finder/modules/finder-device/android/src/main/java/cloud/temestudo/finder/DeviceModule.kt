@@ -66,6 +66,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
     private val downloads = PhoneDownloads(context, store, ::locallyPlayable, { event ->
         context.emitDeviceEvent("FinderDownload", event.toString())
+    }, failed = { token, person, failure ->
+        failureWorker.execute {
+            runCatching { requests.failures.tell(context, Viewers(requests.reporter(token), listOf(person)), failure) }
+        }
     })
     private val worker = java.util.concurrent.ThreadPoolExecutor(1, 1, 0, java.util.concurrent.TimeUnit.MILLISECONDS,
         java.util.concurrent.LinkedBlockingQueue())
@@ -120,6 +124,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
 
     private fun reconnect() {
+        sendFailures()
         if (!worker.isShutdown) worker.execute {
             runCatching {
                 if (store.hasEvents()) {
@@ -151,7 +156,42 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         PlaybackSettingsLink.recover = { action -> reactApplicationContext.emitDeviceEvent("FinderPlaybackRecovery", action) }
         connectivity?.registerDefaultNetworkCallback(network)
         deliveryWorker.execute { retryDepartures() }
+        // Before the screens say who is there now: a crash is of whoever was there last.
+        failureWorker.execute {
+            runCatching {
+                val (people, guest) = store.waiting.watching()
+                val login = store.waiting.loginOf(people, guest)
+                for (crash in AppCrashes.collect(context)) {
+                    val at = crash.remove("at") as Long
+                    store.waiting.keep(login, people, requests.failures.reportOf(context, crash), at)
+                }
+            }
+            sendFailures()
+        }
     }
+
+    /** The failures that waited, once there is a network. Only [worker] may refresh her Conta's token. */
+    private fun sendFailures() {
+        if (!worker.isShutdown) worker.execute {
+            val rows = runCatching { store.waiting.prune() }.getOrDefault(emptyList())
+            if (rows.isEmpty() || failureWorker.isShutdown) return@execute
+            val own = if (rows.any { it.getString("login") == "CONTA" }) runCatching { account.reporter() } else Result.success(null)
+            failureWorker.execute {
+                runCatching {
+                    store.waiting.flush(requests.failures) { login ->
+                        when (login) {
+                            WaitingFailures.Login.CASA -> store.deviceToken()?.let(requests::reporter)
+                            WaitingFailures.Login.CONTA -> own.getOrElse { throw java.io.IOException(it) }
+                            WaitingFailures.Login.GUEST -> null
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** An error of the screens that ends the app (app-errors.ts). */
+    fun crashed(failure: String) = AppCrashes.screens(reactApplicationContext, JSONObject(failure))
 
     override fun invalidate() {
         reactApplicationContext.removeActivityEventListener(picker)
@@ -438,22 +478,36 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
 
     /**
      * A Relatório de falha of the screens (#2930, app-failure-report.ts): whether one about `watchers` may leave, or,
-     * with a `report`, whether it arrived. It always answers, and nothing the server says of it signs this device out.
+     * with a `report`, whether it arrived; one that leaves on its own (`automatic`) waits here when it does not
+     * (#2935). `running` says who is on the screen and which JavaScript runs, for a crash. It always answers, and
+     * nothing the server says of it signs this device out.
      */
     private fun tellFailure(input: JSONObject, promise: Promise) = worker.execute {
-        val people = input.optJSONArray("watchers") ?: JSONArray()
-        val watchers = List(people.length()) { people.getString(it) }
-        // Whose login says who she is: the Casa's for its profiles, else her own Conta's; a guest has none.
-        val token = store.deviceToken()
-        val bearer = if (input.optBoolean("guest")) null
-            else token?.takeIf { watchers.isNotEmpty() }?.let(requests::reporter)
-                ?: runCatching { account.reporter() }.getOrNull() ?: token?.let(requests::reporter)
+        val watchers = input.optJSONArray("watchers")?.strings().orEmpty()
+        val guest = input.optBoolean("guest")
+        input.optString("running").takeIf { it.isNotEmpty() }?.let { bundle ->
+            AppCrashes.running(bundle)
+            failureWorker.execute {
+                runCatching { store.waiting.watching(watchers, guest) }
+                promise.resolve("{}")
+            }
+            return@execute
+        }
+        val login = store.waiting.loginOf(watchers, guest)
+        val bearer = when (login) {
+            WaitingFailures.Login.CASA -> store.deviceToken()?.let(requests::reporter)
+            WaitingFailures.Login.CONTA -> runCatching { account.reporter() }.getOrNull()
+            WaitingFailures.Login.GUEST -> null
+        }
         // The network takes its time apart from the screens' requests.
         failureWorker.execute {
             val report = input.optJSONObject("report")
             val answer = if (report == null)
                 JSONObject().put("automatic", runCatching { requests.failures.leave(bearer, watchers) }.getOrDefault(false))
-            else JSONObject().put("sent", requests.failures.send(reactApplicationContext, bearer, watchers, report).name.lowercase())
+            else JSONObject().put("sent", when {
+                !input.optBoolean("automatic") -> requests.failures.send(reactApplicationContext, bearer, watchers, report)
+                else -> requests.failures.tell(reactApplicationContext, Viewers(bearer, watchers, login), report)
+            }.name.lowercase())
             promise.resolve(answer.toString())
         }
     }
@@ -659,6 +713,9 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     return@execute
                 }
                 val result = JSONObject(data)
+                if (action == "relatorios") result.optJSONObject("reports")?.let {
+                    store.waiting.leave(listOf(JSONObject(requireNotNull(body)).getString("person")), it.optBoolean("automatic"))
+                }
                 if (action == "administrar" && result.optBoolean("signedOut")) {
                     reactApplicationContext.runOnUiQueueThread { remote.close() }
                     downloads.cancel()

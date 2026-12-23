@@ -121,10 +121,10 @@ open class ViewingActivity : Activity() {
     private var broke: PlaybackException? = null
 
     /** The chooser first: the TV follows the switch of who is watching. */
-    private fun viewers(device: String): PlayFailures.Viewers {
+    private fun viewers(device: String): Viewers {
         val audience = handoff?.audience ?: session.getJSONArray("attendees")
         val people = List(audience.length()) { audience.getString(it) }
-        return PlayFailures.Viewers(requests.reporter(device), (listOf(chooser) + people).distinct())
+        return Viewers(requests.reporter(device), (listOf(chooser) + people).distinct())
     }
 
     private fun tellFailure(code: String, data: JSONObject? = playingSource?.data, status: Int? = null, chosen: Pair<String, String>? = null) {
@@ -156,7 +156,7 @@ open class ViewingActivity : Activity() {
         val failure = JSONObject().put("operation", "playback").put("code", code).put("film", item.show ?: item.id)
             .put("position", titleView?.player?.currentPosition?.div(1000)).put("steps", trace.steps())
         if (item.show != null) failure.put("episodeId", item.id).put("season", item.season).put("episode", item.number)
-        failures.tell(PlayFailures.Viewers(requests.reporter(device), listOf(item.person)), failure, null)
+        failures.tell(Viewers(requests.reporter(device), listOf(item.person)), failure, null)
     }
 
     /** The alternatives preparing side by side after a failure (#2588). */
