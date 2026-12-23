@@ -4,15 +4,13 @@ import cloud.temestudo.finder.device.BuildConfig
 
 import android.app.Activity
 import android.app.Application
-import android.app.AlertDialog
-import android.content.DialogInterface
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowAlertDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -27,75 +25,58 @@ class UpdateTest {
         assertTrue(page.exists())
     }
 
-    @Test fun updateNowChecksSafetyAgainAtConfirmation() {
-        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        var safe = true
-        var applied = false
-        val history = """[{"code":${BuildConfig.VERSION_CODE + 1},"name":"next","sha256":"fixture"}]"""
-        fun offer() = offerUpdate(activity, "estavel", history, true, true, { safe }) { applied = true }
-        fun confirm() {
-            ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    private val context = org.robolectric.RuntimeEnvironment.getApplication()
+    private val next = BuildConfig.VERSION_CODE + 1
+    private fun releases(code: Int) = """[{"code":$code,"name":"1.3.0","sha256":"aa","notes":"Novo"},{"code":1085,"name":"1.1"}]"""
+
+    private fun AppUpdates.ask(action: String, vararg more: Pair<String, Any>) = Answer().also { answer ->
+        act(JSONObject(mapOf("action" to action, *more)), Robolectric.buildActivity(Activity::class.java).setup().get(), answer)
+    }
+
+    @Test fun theChecksAnswerSaysWhatRunsAndWhatWaits() {
+        val asked = mutableListOf<String>()
+        var published = BuildConfig.VERSION_CODE
+        val updates = AppUpdates(context, { true }) { path, read ->
+            asked += path
+            read(Result.success(releases(published).byteInputStream()))
         }
-        offer()
-        safe = false
-        confirm()
-        assertFalse(applied)
+        val current = JSONObject(updates.ask("verificar").value!!)
+        assertEquals(BuildConfig.VERSION_CODE, current.getInt("code"))
+        assertEquals(BuildConfig.VERSION_NAME, current.getString("name"))
+        assertTrue(current.isNull("waiting"))
+        published = next
+        assertEquals("1.3.0", JSONObject(updates.ask("verificar").value!!).getString("waiting"))
+        // Você reads it at the next launch without asking the site again.
+        assertEquals("1.3.0", AppUpdates(context, { true }, { _, _ -> fail() }).status().getString("waiting"))
+        assertEquals(listOf("estavel/versions.json", "estavel/versions.json"), asked)
+    }
+
+    @Test fun theTestChannelIsOptInSurvivesRestartAndForgetsTheOtherOnesVersion() {
+        val updates = AppUpdates(context, { true }) { path, read ->
+            read(if (path.startsWith("estavel")) Result.success(releases(next).byteInputStream()) else Result.failure(java.io.IOException()))
+        }
+        assertEquals("1.3.0", JSONObject(updates.ask("verificar").value!!).getString("waiting"))
+        assertFalse(updates.status().getBoolean("test"))
+        assertEquals("offline", updates.ask("canal", "test" to true).refused)
+        val restarted = AppUpdates(context, { true }).status()
+        assertTrue(restarted.getBoolean("test"))
+        assertTrue(restarted.isNull("waiting"))
+    }
+
+    @Test fun nothingIsDownloadedWhileTheAppIsInUseOrUpToDate() {
+        val asked = mutableListOf<String>()
+        var safe = false
+        var published = next
+        val updates = AppUpdates(context, { safe }) { path, read ->
+            asked += path
+            read(Result.success(releases(published).byteInputStream()))
+        }
+        updates.ask("verificar")
+        assertEquals("busy", updates.ask("instalar").refused)
         safe = true
-        offer()
-        confirm()
-        assertTrue(applied)
-    }
-
-    @Test fun skippedReleasesShareOneDismissibleSummary() {
-        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val current = BuildConfig.VERSION_CODE
-        val history = """[{"code":${current + 1},"name":"future"},{"code":$current,"name":"B","notes":"Busca mais rápida"},{"code":${current - 1},"name":"A","notes":"Melhorias no player"},{"code":${current - 2},"name":"old"}]"""
-        activity.getSharedPreferences("finder_updates", 0).edit().putInt("seen", current - 2)
-            .putString("history", history).commit()
-        showNews(activity)
-        val dialog = ShadowAlertDialog.getLatestAlertDialog()
-        val message = dialog.findViewById<android.widget.TextView>(android.R.id.message).text.toString()
-        assertTrue(message.contains("Busca mais rápida"))
-        assertTrue(message.contains("Melhorias no player"))
-        assertFalse(message.contains("future"))
-        assertFalse(message.contains("old"))
-        dialog.dismiss()
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        showNews(activity)
-        assertSame(dialog, ShadowAlertDialog.getLatestAlertDialog())
-    }
-
-    @Test fun testChannelIsOptInAndSurvivesRestart() {
-        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        assertEquals("estavel", updateChannel(activity))
-        var selected = ""
-        chooseChannel(activity) { selected = it }
-        val dialog = ShadowAlertDialog.getLatestAlertDialog()
-        val list = dialog.listView
-        list.performItemClick(null, 1, 1)
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        assertEquals("teste", selected)
-        assertEquals("teste", updateChannel(Robolectric.buildActivity(Activity::class.java).setup().get()))
-    }
-    @Test fun installationNeedsAConfirmedNewerVersion() {
-        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
-        var requested = 0
-        fun offer(code: Int) = offerUpdate(activity, "estavel",
-            """[{"code":$code,"name":"1.3.0","sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"code":1085,"name":"1.1"}]"""
-        ) { requested = it.code }
-        offer(BuildConfig.VERSION_CODE)
-        assertNull(ShadowAlertDialog.getLatestAlertDialog())
-        val next = BuildConfig.VERSION_CODE + 1
-        offer(next)
-        assertEquals(0, requested)
-        val dialog = ShadowAlertDialog.getLatestAlertDialog() as AlertDialog
-        dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        assertEquals(0, requested)
-        offer(next)
-        ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        assertEquals(next, requested)
+        published = BuildConfig.VERSION_CODE
+        updates.ask("verificar")
+        assertEquals("missing", updates.ask("instalar").refused)
+        assertEquals(listOf("estavel/versions.json", "estavel/versions.json"), asked)
     }
 }

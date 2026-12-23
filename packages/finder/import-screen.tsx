@@ -268,7 +268,11 @@ export function ImportScreen({
   return (
     <>
       {step.kind === 'start' && (
-        <BackLink preferred={false} label="Você" onPress={back} />
+        <BackLink
+          preferred={false}
+          label={television ? 'Ajustes' : 'Sua Conta'}
+          onPress={back}
+        />
       )}
       <PageTitle>Importar para {name}</PageTitle>
       {error ? (

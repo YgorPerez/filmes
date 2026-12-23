@@ -10,6 +10,7 @@ import {
   type VirtualizerOptions,
 } from '@tanstack/react-virtual'
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -21,6 +22,7 @@ import {
 import { cx } from './cx'
 import { Button } from './button'
 import { FinderCardSkeleton } from './finder-card'
+import { holdPlace, takePlace } from './grid-place'
 import { SkeletonText } from './skeleton'
 
 // A long list in a grid that scrolls with the page (#894, map #887): only the rows near the screen are on the page,
@@ -231,7 +233,32 @@ function useWindowRows(options: RowOptions) {
   useLayoutEffect(() => store.virtualizer._didMount(), [store])
   useLayoutEffect(() => store.virtualizer._willUpdate())
   const rows = useSyncExternalStore(store.subscribe, store.read, serverRows)
-  return { rows, measure: store.virtualizer.measureElement }
+  /** Where a row starts on the page, measured or estimated. */
+  const startOf = useCallback(
+    (row: number) => store.virtualizer.measurementsCache[row]?.start,
+    [store],
+  )
+  return { rows, startOf, measure: store.virtualizer.measureElement }
+}
+
+/** Another number of columns puts her item in another row (#2942): goes to
+ * where that row is expected, then holds it as the rows over it are drawn. */
+function useHeldRow(
+  list: RefObject<HTMLElement | null>,
+  count: number,
+  startOf: (row: number) => number | undefined,
+) {
+  useLayoutEffect(() => {
+    const place = takePlace(list.current)
+    if (!place) return
+    const row = Math.floor(place.index / count)
+    const start = startOf(row)
+    if (start !== undefined) window.scrollTo(0, start - place.top)
+    holdPlace(
+      () => list.current?.querySelector(`[data-index="${row}"]`),
+      place.top,
+    )
+  }, [list, count, startOf])
 }
 
 export function VirtualGrid<T>({
@@ -253,7 +280,7 @@ export function VirtualGrid<T>({
   renderItem: (item: T, index: number) => ReactNode
   columns: GridColumns
   /** A row's height before it is measured, in px. */
-  estimateRow: number
+  estimateRow: number | (() => number)
   /** A row near the end is on screen: the place to fetch the next page. */
   onEnd?: () => void
   label: string
@@ -270,14 +297,25 @@ export function VirtualGrid<T>({
   const list = useRef<HTMLUListElement & HTMLOListElement>(null)
   const place = useListPlace(list)
   const rows = Math.ceil(items.length / count)
-  const { rows: virtual, measure } = useWindowRows({
+  const {
+    rows: virtual,
+    measure,
+    startOf,
+  } = useWindowRows({
     count: rows,
-    estimateRow,
+    // On the server no row is measured, nor estimated.
+    estimateRow:
+      typeof estimateRow === 'number'
+        ? estimateRow
+        : hydrated
+          ? estimateRow()
+          : 0,
     scrollMargin: place.top,
     gap: place.gap,
     columns: count,
     enabled: hydrated,
   })
+  useHeldRow(list, count, startOf)
   const drawn = hydrated ? virtual.drawn : []
   const seen = hydrated ? virtual.seen : -1
   useEffect(() => {
@@ -298,7 +336,13 @@ export function VirtualGrid<T>({
       : undefined
   const List = ordered ? 'ol' : 'ul'
   return (
-    <List ref={list} aria-label={label} className={className} style={padding}>
+    <List
+      ref={list}
+      aria-label={label}
+      data-first={from}
+      className={className}
+      style={padding}
+    >
       {items.slice(from, to).map((item, i) => {
         const index = from + i
         const rowStart = index % count === 0
@@ -306,7 +350,9 @@ export function VirtualGrid<T>({
           <li
             key={keyOf(item)}
             id={itemId?.(index, item)}
-            data-index={rowStart ? index / count : undefined}
+            // Every item says its row: one that started a row before the
+            // columns changed is still measured, as tall as its new row.
+            data-index={Math.floor(index / count)}
             ref={rowStart && hydrated ? measure : undefined}
             className={cx('min-w-0', itemClassName)}
           >
@@ -358,7 +404,7 @@ export function LoadMore({
         </div>
       )}
       {loading && skeletons > 0 && shape === 'cards' && (
-        <div className="grid w-full grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4 min-[1040px]:grid-cols-5">
+        <div className="poster-grid w-full">
           {Array.from({ length: skeletons }, (_, i) => (
             <FinderCardSkeleton
               key={i}

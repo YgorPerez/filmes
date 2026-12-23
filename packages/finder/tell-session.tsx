@@ -3,6 +3,7 @@ import { Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
 import { body, alert } from './cinema'
 import { SectionTitle } from './page-parts'
+import { StarScale } from './star-scale'
 import type { SessionAccess, SessionResponse, Report } from './session-access'
 
 const levels = {
@@ -78,21 +79,12 @@ export function TellSession({
       ) : (
         <>
           <SectionTitle>{draft.title}</SectionTitle>
-          <Text className={body}>
-            Nota de {draft.name}
-            {draft.rating ? ' • ' + draft.rating + ' de 10' : ''}
-          </Text>
-          <View className="flex-row flex-wrap gap-2">
-            {Array.from({ length: 10 }, (_, i) => i + 1).map((rating) => (
-              <Choice
-                key={rating}
-                selected={rating === draft.rating}
-                onPress={() => edit({ ...draft, rating })}
-              >
-                <Text className={label}>{rating}</Text>
-              </Choice>
-            ))}
-          </View>
+          <StarScale
+            title={'Nota de ' + draft.name}
+            rating={draft.rating}
+            focus
+            choose={(rating) => edit({ ...draft, rating })}
+          />
           {draft.others.map(({ person, name }) => (
             <View key={person} className="gap-2">
               <Text className={body}>Relato sobre {name} (opcional)</Text>

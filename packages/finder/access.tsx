@@ -15,7 +15,8 @@ import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Text as Words } from './ui/text'
 import { PageTitle, ReadingRow, SectionTitle } from './page-parts'
-import { RatingScale } from './rating-scale'
+import { StarScale } from './star-scale'
+import { starsLabel } from './stars'
 import { TextField } from './text-field'
 import { ink, body, alert } from './cinema'
 import {
@@ -90,6 +91,7 @@ export const FillsCell = createContext(false)
 export function Choice({
   ref,
   onPress,
+  onLongPress,
   children,
   accessibilityLabel,
   expanded,
@@ -106,9 +108,9 @@ export function Choice({
   width,
   testID,
 }: {
-  /** Optional when a primitive's trigger gives it (`DropdownMenuTrigger
-   * asChild`, #2748). */
+  /** Optional when a primitive's trigger gives it (`asChild`, #2748). */
   onPress?: () => void
+  onLongPress?: () => void
   ref?: Ref<ViewNode>
   // The tag Android TV focus reports in FinderFocus (FinderHost.kt).
   testID?: string
@@ -145,6 +147,7 @@ export function Choice({
       hasTVPreferredFocus={preferred}
       disabled={disabled}
       onPress={onPress}
+      onLongPress={onLongPress}
       testID={testID}
       variant={choiceVariant({ compact, quiet, card, primary, danger })}
       size={compact ? 'chip' : card ? 'card' : 'default'}
@@ -209,15 +212,15 @@ export function Login({
   signIn,
   refused,
   pair,
-  returned = false,
+  returned,
 }: {
   television: boolean
   editing: (active: boolean) => void
   signIn: (identifier: string, password: string) => void
   refused?: boolean
   pair: () => void
-  /** She came back from the pairing: the TV's focus is where she left. */
-  returned?: boolean
+  /** Where she came back from: the TV's focus is on the way there. */
+  returned?: 'pair' | 'downloads'
 }) {
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
@@ -266,7 +269,7 @@ export function Login({
           )}
         />
       </TVFocusGuideView>
-      <Choice preferred={returned} onPress={pair}>
+      <Choice preferred={returned === 'pair'} onPress={pair}>
         <Text className={label}>
           {television ? 'Entrar com QR' : 'Entrar pelo navegador'}
         </Text>
@@ -595,10 +598,7 @@ function RatingSteps({
         key={viewer.person}
         viewer={viewer}
         scale={(title) => (
-          <View style={{ gap: 8 }}>
-            <Text className={label}>{title} (opcional)</Text>
-            <RatingScale focus choose={advance} />
-          </View>
+          <StarScale title={title + ' (opcional)'} focus choose={advance} />
         )}
         skip={(title) => (
           <Choice onPress={() => advance()}>
@@ -611,7 +611,7 @@ function RatingSteps({
     <>
       {viewers.map(({ person, name }) => (
         <Text key={person} className={label}>
-          {name} · {ratings[person] ?? 'Sem nota'}
+          {name} · {ratings[person] ? starsLabel(ratings[person]) : 'Sem nota'}
         </Text>
       ))}
       {status === 'failed' && (
@@ -772,7 +772,7 @@ export function WatchTogether({
                     <Text className={primaryLabel}>Confirmar</Text>
                   </Choice>
                   <Choice quiet onPress={close}>
-                    <Text className={link}>Cancelar</Text>
+                    <Text className={label + ' text-center'}>Cancelar</Text>
                   </Choice>
                 </>
               ))}

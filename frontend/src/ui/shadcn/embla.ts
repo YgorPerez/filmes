@@ -1,5 +1,6 @@
 import useEmblaCarousel from 'embla-carousel-react'
 import { useEffect, useRef, useImperativeHandle, type Ref } from 'react'
+import { inSheet } from './utils'
 
 export type Api = ReturnType<typeof useEmblaCarousel>[1] | null
 
@@ -12,7 +13,11 @@ function useWheel(api: Api) {
     const root = api.rootNode()
     let last = 0
     const wheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return
+      if (
+        inSheet(event.target) ||
+        Math.abs(event.deltaX) <= Math.abs(event.deltaY)
+      )
+        return
       event.preventDefault()
       if (event.timeStamp - last < 600 || Math.abs(event.deltaX) < 4) return
       last = event.timeStamp
@@ -44,6 +49,8 @@ export default function Embla({ viewport, ref }: EmblaProps) {
     containScroll: 'trimSnaps',
     slidesToScroll: 'auto',
     watchFocus: false,
+    // A finger or a wheel in a card's sheet is not the row's.
+    watchDrag: (_, event) => !inSheet(event.target),
   })
   useWheel(api)
   useEffect(() => {

@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { TextField } from './ds/field'
 import { FilmIdentity, Shelf, type Film } from '@filmes/finder/screens'
-import { FilmCard } from './home'
+import { FilmCard, MarkedCards } from './home'
+import type { CardMarks, CardSends } from './card-marks'
+import { CardMenu } from './ds/card-menu'
 import { AppLink } from './ds/button'
 import {
   listOf,
@@ -14,20 +16,32 @@ import type { ShelfFilm } from '#/platform/sessions'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
+import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { cardLabel } from '@filmes/finder/home'
+import { starsAmount, starsText } from '@filmes/finder/stars'
 import { titleFacts } from '@filmes/finder/title-facts'
-import { FinderCard, FinderCardSkeleton } from './ds/finder-card'
+import { CARD_LINK, FinderCard, FinderCardSkeleton } from './ds/finder-card'
 import { SkeletonText } from './ds/skeleton'
 import { type MorePages, SocialPage } from './feed'
 import { SHELF_PAGE } from './session-actions'
 import type { ReleasesPage } from '#/platform/open-releases'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
-import { GALLERY_SIZES, GalleryPoster, QuickMenu, type Choice } from './gallery'
-import { TriToggle } from './list-filters'
+import { usePosterImage } from './poster-grid'
+import { GalleryPoster, QuickMenu, type Choice } from './gallery'
+import { ListFilterControls, TriToggle } from './list-filters'
 import type { Release } from '@filmes/engine'
 import { shortDate } from './dates'
-import { ExploreHeader, HighlightChips, KindChips } from './explore-header'
+import { readReleases } from '#/content/gallery'
+import { rateModeHref } from '#/content/gallery-search'
+import {
+  DisplayButton,
+  ExploreHeader,
+  FiltersButton,
+  HighlightChips,
+  KindChips,
+  RateLink,
+} from './explore-header'
 import { useVisitorSignIn } from './visitor-sign-in'
 
 // A shelf's own page (#1479): `/prateleiras/<slug>`, where "Ver todos" of a Hoje row leads. Every film the shelf
@@ -57,8 +71,11 @@ const BACK = { href: '/', label: SHELF_PAGE.back }
 export function ShelfScreen({
   page,
   more,
+  sends,
 }: {
   page: ShelfScreenPage
+  /** What the cards post (#2968). */
+  sends?: CardSends
   /** The next page; none, the grid holds what it has. */
   more?: MorePages
 }) {
@@ -70,23 +87,27 @@ export function ShelfScreen({
       lead={SHELF_PAGE.lead(page.total)}
       back={BACK}
     >
-      <Shelf
-        films={page.films}
-        grid={(films, render) => (
-          <VirtualGrid
-            items={films}
-            keyOf={(film) => film.id}
-            columns={COLUMNS}
-            estimateRow={POSTER_ROW}
-            onEnd={auto}
-            label={SHELF_PAGE.grid(page.title)}
-            ordered
-            className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4"
-            renderItem={render}
-          />
-        )}
-        card={(film, priority) => <FilmCard film={film} priority={priority} />}
-      />
+      <MarkedCards sends={sends}>
+        <Shelf
+          films={page.films}
+          grid={(films, render) => (
+            <VirtualGrid
+              items={films}
+              keyOf={(film) => film.id}
+              columns={COLUMNS}
+              estimateRow={POSTER_ROW}
+              onEnd={auto}
+              label={SHELF_PAGE.grid(page.title)}
+              ordered
+              className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4"
+              renderItem={render}
+            />
+          )}
+          card={(film, priority) => (
+            <FilmCard film={film} priority={priority} />
+          )}
+        />
+      </MarkedCards>
       {hasMore && (
         <LoadMore
           loading={more.loading}
@@ -134,17 +155,15 @@ export function UnknownShelf() {
 
 const RELEASES = {
   search: 'Buscar pelo título em português ou original',
-  placeholder: 'Buscar nos lançamentos',
+  placeholder: 'Buscar lançamentos',
   noMatch: 'Nenhum lançamento encontrado. Tente outro título.',
   sections: { now: 'Nos cinemas', coming: 'Chegando' },
   empty: {
     now: 'Nada nos cinemas agora.',
     coming: 'Nada estreando nos próximos meses.',
   },
-  /** The Ordenar button (#1543). */
+  /** Ordenar's choices (#1543). */
   sort: {
-    label: 'Ordenar',
-    by: (order: string) => `Ordenar: ${order}`,
     popularidade: 'Popularidade',
     data: 'Data',
     nota: 'Nota prevista',
@@ -157,8 +176,8 @@ const RELEASES = {
     justWatch: 'dados: JustWatch',
     predicted: 'Nota prevista',
     any: 'Tanto faz',
-    atLeast: (n: number) => `${n} ou mais`,
-    predictedChip: (n: number) => `Prevista ${n}+`,
+    atLeast: (n: number) => `${starsAmount(n)} ou mais`,
+    predictedChip: (n: number) => `Prevista ${starsText(n)}+ estrelas`,
     list: 'Na minha lista',
     seenAny: 'Tanto faz',
     seenYes: 'Já vi',
@@ -371,11 +390,66 @@ function OwnerFilters({
   )
 }
 
+/** How many of the Lançamentos' filters are on: each value of a list, and
+ * each of the others; the order is none. */
+const releasesOn = (search: ReleasesSearch) =>
+  Object.entries(search).flatMap(([name, value]) =>
+    name === 'ordem' ? [] : String(value).split(','),
+  ).length
+
+const countReleases = async (search: ReleasesSearch) =>
+  (await readReleases({ data: search }))?.items.length ?? null
+
+const NO_LISTS = { listOf: () => ({}), groups: () => [] }
+
+/** The Lançamentos' own Filtros (#2970): the row's quick filters over a
+ * draft, as Rápidos; they have no other. */
+function ReleasesSheet({
+  page,
+  search,
+  go,
+  visitor,
+  children,
+}: {
+  page: ReleasesPage | null
+  search: ReleasesSearch
+  go: Go
+  visitor: boolean
+  children: (open: () => void) => ReactNode
+}) {
+  return (
+    <ListFilterControls
+      {...NO_LISTS}
+      applied={search}
+      withList={(value) => value}
+      count={countReleases}
+      onApply={go}
+      onFound={() => undefined}
+      on={releasesOn}
+      clear={({ ordem }) => (ordem === undefined ? {} : { ordem })}
+      sheet={{ title: EXPLORE_WORDS.filters, size: 'center' }}
+      pages
+      inline
+      opener={(open) => children(() => open())}
+      quick={(draft, set) =>
+        page && (
+          <ReleasesFilters
+            page={page}
+            search={draft}
+            go={set}
+            visitor={visitor}
+          />
+        )
+      }
+    />
+  )
+}
+
 /** The Lançamentos' orders: a visitor's has no Nota prevista (#2062). */
 const ORDERS = ['popularidade', 'data', 'nota'] as const
 const VISITOR_ORDERS = ['popularidade', 'data'] as const
 
-function ReleasesOrder({
+function ReleasesDisplay({
   search,
   go,
   orders,
@@ -386,10 +460,7 @@ function ReleasesOrder({
 }) {
   const order = search.ordem ?? 'popularidade'
   return (
-    <QuickMenu
-      name={RELEASES.sort.label}
-      single
-      words={RELEASES.sort.by(RELEASES.sort[order])}
+    <DisplayButton
       choices={orders.map((value) => ({
         key: value,
         label: RELEASES.sort[value],
@@ -413,14 +484,14 @@ function ReleasesOrder({
 // popular, and the original title under the title when it differs, and the search matches either title.
 // A film the Catálogo has opens its film sheet (#2458) and carries the Dono's Nota prevista in the aisle light; one it does not is a
 // card with no link and TMDB's credit under it. Redrawn on the design system's poster cards in #992. Over the
-// sections, the filter row of #1543 with the order in its Ordenar button; a line says how many films outside the
+// sections, the filter row of #1543, with the order in Ordenar beside the search (#2942); a line says how many films outside the
 // Catálogo a filter about her left out.
 
 type Section = 'now' | 'coming'
 
-/** The same width as the Galeria's cards, for the `srcset`. */
-const GRID =
-  'relative grid grid-cols-2 gap-x-3 gap-y-5 min-[600px]:grid-cols-5 min-[900px]:grid-cols-6'
+function OutsideCard(props: ComponentProps<typeof FinderCard>) {
+  return <FinderCard {...props} sizes={usePosterImage()} />
+}
 
 function releaseItem(
   item: ReleasesPage['items'][number],
@@ -443,14 +514,13 @@ function releaseItem(
   // Out of the Catálogo: the same card, with no link (#2718).
   const card = (
     <>
-      <FinderCard
+      <OutsideCard
         film={{
           id: String(item.tmdbId),
           title: item.title,
           poster: item.poster,
         }}
         priority={first}
-        sizes={GALLERY_SIZES}
         release={{ date, originalTitle: item.originalTitle }}
       />
       <span className="sr-only">
@@ -497,7 +567,7 @@ function ReleaseSection({
       {items.length === 0 ? (
         <p className="text-body-m text-fg-2">{RELEASES.empty[section]}</p>
       ) : (
-        <ul className={GRID}>
+        <ul className="poster-grid relative">
           {items.map((item, i) =>
             releaseItem(item, year, i + 1, section === 'now' && i < 3),
           )}
@@ -625,8 +695,8 @@ function FilteredEmpty({
 }
 
 /** The Lançamentos as a Destaque of Explorar (#2715): under its header,
- * the box searching their titles, the kinds leading to the Galeria, the
- * Destaques with Lançamentos on, their filters and Ordenar; then Nos
+ * the box searching their titles, their own Filtros, the kinds leading to the Galeria, the
+ * Destaques with Lançamentos on and their filters, Ordenar beside the box; then Nos
  * cinemas and Chegando. */
 export function Releases({
   page,
@@ -647,43 +717,54 @@ export function Releases({
   const visitor = useVisitorSignIn() !== null
   return (
     <>
-      <ExploreHeader
-        search={
-          <search className="min-w-0 flex-1">
-            <TextField
-              type="search"
-              label={RELEASES.search}
-              hideLabel
-              placeholder={RELEASES.placeholder}
-              icon="search"
-              autoComplete="off"
-              value={query}
-              onChange={(event) => setQuery(event.currentTarget.value)}
-            />
-          </search>
-        }
-        row={{
-          kinds: <KindChips none />,
-          highlights: (
-            <HighlightChips current="lancamentos" arrivals={arrivals} />
-          ),
-          quick: page && (
-            <ReleasesFilters
-              page={page}
-              search={search}
-              go={onSearch}
-              visitor={visitor}
-            />
-          ),
-          sort: (
-            <ReleasesOrder
-              search={search}
-              go={onSearch}
-              orders={visitor ? VISITOR_ORDERS : ORDERS}
-            />
-          ),
-        }}
-      />
+      <ReleasesSheet
+        page={page}
+        search={search}
+        go={(next) => onSearch?.(next)}
+        visitor={visitor}
+      >
+        {(open) => (
+          <ExploreHeader
+            search={
+              <>
+                <search className="min-w-0 flex-1">
+                  <TextField
+                    type="search"
+                    label={RELEASES.search}
+                    hideLabel
+                    placeholder={RELEASES.placeholder}
+                    icon="search"
+                    autoComplete="off"
+                    value={query}
+                    onChange={(event) => setQuery(event.currentTarget.value)}
+                  />
+                </search>
+                <FiltersButton on={releasesOn(search)} onOpen={open} />
+                <ReleasesDisplay
+                  search={search}
+                  go={onSearch}
+                  orders={visitor ? VISITOR_ORDERS : ORDERS}
+                />
+              </>
+            }
+            rate={!visitor && <RateLink href={rateModeHref({})} />}
+            row={{
+              kinds: <KindChips none />,
+              highlights: (
+                <HighlightChips current="lancamentos" arrivals={arrivals} />
+              ),
+              quick: page && (
+                <ReleasesFilters
+                  page={page}
+                  search={search}
+                  go={onSearch}
+                  visitor={visitor}
+                />
+              ),
+            }}
+          />
+        )}
+      </ReleasesSheet>
       {page === null ? (
         <div role="alert">
           <EmptyState icon="alert" title={RELEASES.failed}>
@@ -722,11 +803,47 @@ export function ProfileFilm({ item }: { item: Film }) {
   )
 }
 
+/** A card of `/perfis`, with the menu of the one who chooses. */
+function ProfileCard({
+  film,
+  href,
+  priority,
+  marks,
+}: {
+  film: Film
+  href: string
+  priority: boolean
+  marks?: CardMarks
+}) {
+  const card = marks?.film(film) ?? film
+  return (
+    <CardMenu
+      film={card}
+      row="explorar"
+      href={href}
+      playHref={href + '&continuar=sim'}
+      marks={marks?.menu(film)}
+    >
+      <a
+        data-reload
+        href={href}
+        aria-label={cardLabel(card)}
+        className={CARD_LINK}
+      >
+        <FinderCard menu film={card} priority={priority} />
+      </a>
+    </CardMenu>
+  )
+}
+
 export function ProfileShelf({
   films,
   href,
   rate,
+  marks,
 }: {
+  /** What the one who chooses says of the cards (#2968). */
+  marks?: CardMarks
   rate?: (film: Film) => void
   films: readonly Film[]
   href?: (id: string) => string
@@ -735,7 +852,7 @@ export function ProfileShelf({
     <Shelf
       films={films}
       grid={(films, render) => (
-        <ol className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <ol className="poster-grid">
           {films.map((f, i) => (
             <li key={f.id}>{render(f, i)}</li>
           ))}
@@ -752,9 +869,12 @@ export function ProfileShelf({
             <FinderCard film={f} priority={priority} />
           </button>
         ) : href ? (
-          <a data-reload href={href(f.id)} aria-label={cardLabel(f)}>
-            <FinderCard film={f} priority={priority} />
-          </a>
+          <ProfileCard
+            film={f}
+            href={href(f.id)}
+            priority={priority}
+            marks={marks}
+          />
         ) : (
           <FilmCard film={f} priority={priority} />
         )

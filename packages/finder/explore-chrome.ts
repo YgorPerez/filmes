@@ -1,4 +1,5 @@
-import { HIGHLIGHTS, LIST_GROUPS } from './filter-fields.ts'
+import { nextTriState, type TriState } from './filter-cycle.ts'
+import { HIGHLIGHTS, LIST_GROUPS, MAIN_GROUPS } from './filter-fields.ts'
 import {
   GALLERY_RATINGS,
   LIST_FILTERS,
@@ -59,6 +60,9 @@ export type ExploreChoice<S = GallerySearch> = {
   readonly key: string
   readonly label: string
   readonly on: boolean
+  /** A list's value, which `next` takes one step along the cycle (#2941);
+   * `on` only while it is included. */
+  readonly state?: TriState
   readonly next: S
   /** A service's logo before its name. */
   readonly logo?: { name: string; logo: string | null }
@@ -121,18 +125,17 @@ export type ExploreChrome = {
   readonly sort?: ExploreSort
   readonly quick: ReadonlyArray<ExploreQuickChip>
   readonly active: ReadonlyArray<ExploreActiveChip>
-  /** How many filters are on that the quick chips do not show: Mais
-   * filtros' count. */
+  /** How many filters are on under Mais filtros. */
   readonly more: number
 }
 
 type QuickGroup = 'genres' | 'decades' | 'services'
 
-/** The query with the list value turned on, or off when it is on; an
+/** The query with a Destaque's value turned on, or off when it is on; an
  * excluded value turns into an included one. */
-export function quickToggled(
+function quickToggled(
   search: GallerySearch,
-  group: QuickGroup | 'awards' | 'curatedLists',
+  group: 'awards' | 'curatedLists',
   value: string,
 ): GallerySearch {
   const state = galleryListState(search)
@@ -140,6 +143,21 @@ export function quickToggled(
   return withListState(search, {
     ...state,
     [group]: now === 'include' ? others : { ...others, [value]: 'include' },
+  })
+}
+
+/** The query with the list value one step along the cycle. */
+function cycled(
+  search: GallerySearch,
+  group: QuickGroup,
+  value: string,
+): GallerySearch {
+  const state = galleryListState(search)
+  const { [value]: now = 'none', ...others } = state[group] ?? {}
+  const next = nextTriState(now)
+  return withListState(search, {
+    ...state,
+    [group]: next === 'none' ? others : { ...others, [value]: next },
   })
 }
 
@@ -169,7 +187,8 @@ export function listChoices(
     key: option.value,
     label: option.label,
     on: state[group]?.[option.value] === 'include',
-    next: quickToggled(search, group, option.value),
+    state: state[group]?.[option.value] ?? 'none',
+    next: cycled(search, group, option.value),
   }))
 }
 
@@ -203,16 +222,23 @@ export function serviceChoices(
 ): ExploreChoice[] {
   const all = listChoices(options, search, 'services')
   if (options.serviceRow.length === 0) return all
+  const onNow = new Map(
+    all.flatMap(({ key, on, state }) => [[key, { on, state }] as const]),
+  )
   const row = options.serviceRow.map((service) => ({
     key: String(service.id),
     label: service.name,
-    on: all.find((c) => c.key === String(service.id))?.on ?? false,
-    next: quickToggled(search, 'services', String(service.id)),
+    on: false,
+    state: 'none' as const,
+    next: cycled(search, 'services', String(service.id)),
+    ...onNow.get(String(service.id)),
     logo: { name: service.name, logo: service.logo },
   }))
   // A service on that the row does not show stays in the menu, to go.
   return [
-    ...all.filter((c) => c.on && !row.some((r) => r.key === c.key)),
+    ...all.filter(
+      (c) => c.state !== 'none' && !row.some((r) => r.key === c.key),
+    ),
     ...row,
   ]
 }
@@ -251,8 +277,18 @@ export const seenChoices = (search: GallerySearch): ExploreChoice[] =>
     ),
   }))
 
-/** What a chip says: its name, or what is on (a single value's own words,
- * a list's value after the name, or how many). */
+/** The choices a chip counts: those on, those a list leaves out, and never
+ * the one that is the filter off. */
+export const chosenOf = <S>(
+  choices: readonly ExploreChoice<S>[],
+  single: boolean,
+) =>
+  choices.filter(
+    (c, i) => (c.on || c.state === 'exclude') && !c.any && !(single && i === 0),
+  )
+
+/** What a chip says of what `chosenOf` gives: its name, or what is on (a
+ * single value's own words, a list's value after the name, or how many). */
 export function chipWords<S>(
   name: string,
   on: readonly ExploreChoice<S>[],
@@ -261,9 +297,15 @@ export function chipWords<S>(
   const [first] = on
   if (first === undefined) return name
   if (single) return first.chip ?? first.label
-  if (on.length === 1) return `${name}: ${first.label}`
+  if (on.length === 1)
+    return `${name}: ${first.state === 'exclude' ? 'sem ' : ''}${first.label}`
   return `${name} · ${on.length}`
 }
+
+/** Limpar on Filtros' first screen: every filter off, keeping the kind, the
+ * order and the words. */
+export const unfiltered = ({ tipo, ordem, q }: GallerySearch) =>
+  gallerySearch({ tipo, ordem, q })
 
 /** The order's choices: the default one is never written. */
 export function sortChoices(
@@ -328,20 +370,18 @@ export const otherChips = (
     }
   })
 
-/** The list groups Explorar's quick chips hold (#1478). */
-const QUICK_GROUPS: readonly string[] = ['genres', 'decades', 'services']
-
-/** How many filters are on that the quick chips do not show. */
+/** How many filters are on under Mais filtros: all but Rápidos' and the
+ * facets open on Filtros' first screen (#2969). */
 export function moreOn(search: GallerySearch): number {
   const state = galleryListState(search)
-  const quick =
-    QUICK_GROUPS.reduce(
+  const shown =
+    MAIN_GROUPS.reduce(
       (n, group) => n + Object.keys(state[group] ?? {}).length,
       0,
     ) +
     (search.nota === undefined ? 0 : 1) +
     (search.visto === undefined ? 0 : 1)
-  return filtersOn(search) - quick
+  return filtersOn(search) - shown
 }
 
 /** Each list value on as a chip: its name from the options, or the value. */
@@ -369,6 +409,48 @@ function listChips(
   )
 }
 
+/** A quick chip with what it says of its choices. */
+function quickChip(
+  chip: Omit<ExploreQuickChip, 'text' | 'on'>,
+): ExploreQuickChip {
+  const on = chosenOf(chip.choices, chip.single)
+  return {
+    ...chip,
+    text: chipWords(chip.name, on, chip.single),
+    on: on.length > 0,
+  }
+}
+
+/** The row's quick chips over another query: Filtros' Rápidos (#2969) say
+ * of its draft what the row says once it applies. `labelOf` names a value on
+ * that the chip does not list. */
+export function quickOver(
+  chips: readonly ExploreQuickChip[],
+  search: GallerySearch,
+  labelOf: (group: QuickGroup, value: string) => string,
+): ExploreQuickChip[] {
+  const listed = (group: QuickGroup, was: readonly ExploreChoice[]) => {
+    const state = galleryListState(search)[group] ?? {}
+    const values = was.filter((c) => !c.any)
+    const missing = Object.keys(state)
+      .filter((key) => !values.some((c) => c.key === key))
+      .map((key) => ({ key, label: labelOf(group, key) }))
+    const choices = [...missing, ...values].map((choice) => ({
+      ...choice,
+      on: state[choice.key] === 'include',
+      state: state[choice.key] ?? ('none' as const),
+      next: cycled(search, group, choice.key),
+    }))
+    return group === 'services' ? choices : withAny(search, group, choices)
+  }
+  const over = ({ id, choices }: ExploreQuickChip) => {
+    if (id === 'rating') return ratingChoices(search)
+    if (id === 'seen') return seenChoices(search)
+    return listed(id, choices)
+  }
+  return chips.map((chip) => quickChip({ ...chip, choices: over(chip) }))
+}
+
 /** The quick chips: Gênero, Década, Nota mínima and, for a Pessoa, Onde
  * assistir and Já vi. */
 function quickChips(
@@ -382,19 +464,14 @@ function quickChips(
     choices: ExploreChoice[],
     single: boolean,
     foot?: string,
-  ): ExploreQuickChip => {
-    // A single menu's first choice is the filter off: never on.
-    const on = choices.filter((c, i) => c.on && !c.any && !(single && i === 0))
-    return {
+  ) =>
+    quickChip({
       id,
       name,
-      text: chipWords(name, on, single),
-      on: on.length > 0,
       single,
       choices,
       ...(foot !== undefined && { foot }),
-    }
-  }
+    })
   const words = EXPLORE_WORDS
   const list = (group: 'genres' | 'decades') =>
     withAny(search, group, listChoices(options, search, group))
@@ -561,14 +638,13 @@ export function highlightChoices(
 
 /** The parts of Explorar's chip row, in the order every client draws
  * them (#2715, spec #2709 D5): the kind, the Destaques of their own
- * (Lançamentos, Chegou), the shelves, the quick filters, Ordenar and the
- * chips of what is on. */
+ * (Lançamentos, Chegou), the shelves, the quick filters and the chips of
+ * what is on. Ordenar is beside Filtros, over the row (#2942). */
 export const EXPLORE_ROW = [
   'kinds',
   'highlights',
   'shelves',
   'quick',
-  'sort',
   'active',
 ] as const
 export type ExploreRowPart = (typeof EXPLORE_ROW)[number]

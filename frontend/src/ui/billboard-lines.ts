@@ -1,10 +1,10 @@
 import type { LineLink } from '@filmes/engine/line-link'
-import { reactionLine } from './session-actions'
 import type { Billboard, BillboardDropped } from '@filmes/engine'
 import type {
   ProgramAnswer,
   ProgramSaveRefusal,
 } from '#/content/gallery-search'
+import { interestText } from './interest'
 import { REQUEST_READING_MAX_LENGTH } from '@filmes/engine/reading-limits'
 import type { ReplyRefusal, SessionNotice } from '#/content/owner'
 import type {
@@ -184,10 +184,7 @@ export const BILLBOARD = {
       `${names}: sem fato sobre ${NOUN[kind].this}`,
     /** What the Dono gave it in this Session (#272). */
     notes: 'Você marcou',
-    notesStars: (n: number) => `${n} de 5 estrelas`,
-    /** Beside the stars given, so they never read as a Nota (#272). */
-    notesStarsText: (n: number) => `${n} de 5`,
-    /** Once the Session takes marks, only her comments stay in this line: the stars are back in their controls (#272). */
+    /** Once the Session takes marks, only her comments stay in this line: the Vontade is back in its control (#272). */
     notesComments: 'Você comentou',
     swapStamp: 'Trocar',
     seenStamp: 'Já vi',
@@ -222,7 +219,7 @@ export const BILLBOARD = {
       `Já vi ${NOUN[kind].the} ${n}`,
     all: 'Todos',
     ratingLabel: (who: string, n: number, kind: TitleKind = 'film') =>
-      `nota de ${who} para ${NOUN[kind].the} ${n}, de 1 a 10`,
+      `nota de ${who} para ${NOUN[kind].the} ${n}`,
     note: (name: string | null) =>
       name === null ? 'Sua nota' : `Nota de ${name}`,
     /** Over the scale while her Já vi has no Nota (#1542). */
@@ -235,20 +232,18 @@ export const BILLBOARD = {
     thoughtLabel: (who: string, n: number, kind: TitleKind = 'film') =>
       `o que ${who} achou ${kind === 'show' ? 'da série' : 'do filme'} ${n}`,
     swap: 'Trocar',
-    /** Why the Trocar came on by itself (#326): "Trocar marcado: você já viu", "Trocar marcado: 2 estrelas". */
+    /** Why the Trocar came on by itself (#326): "Trocar marcado: você já viu", "Trocar marcado: pouca vontade de ver". */
     swapWhy: {
       seen: (who: readonly string[]) =>
         `Trocar marcado: ${joinList(who)} ${who.length === 1 ? 'já viu' : 'já viram'}`,
-      stars: (n: number) =>
-        `Trocar marcado: ${plural(n, 'estrela', 'estrelas')}`,
+      stars: (n: number) => `Trocar marcado: ${interestText(n)}`,
     },
-    /** The stars are no Nota (1 to 10): how the suggestion landed (#1043). */
-    stars: 'o que achou da sugestão',
+    /** The Vontade de ver, in words so it never reads as a Nota (#2965). */
+    interest: 'Vontade de ver',
     /** The face of "Já vi ▾" (#1409): how many are marked. */
     seenCount: (n: number) => (n === 0 ? 'Já vi' : `Já vi · ${n}`),
     /** The Já vi sheet's title (#1409). */
     seenSheet: (title: string) => `Quem já viu ${title}?`,
-    star: (value: number) => `${value} de 5`,
     comment: 'comentário',
     openComment: 'Comentar',
     commentLabel: (n: number, kind: TitleKind = 'film') =>
@@ -270,7 +265,7 @@ export const BILLBOARD = {
      * list stays on screen until the new one comes (#1084). */
     redoing: 'Refazendo a lista…',
     nothing: 'Nada marcado ainda.',
-    /** The bar's left side before any mark: only what each card shows (#966; the stars are in its fold). */
+    /** The bar's left side before any mark: only what each card shows (#966; the Vontade is in its sheet). */
     hint: 'Marque Já vi ou Trocar',
     /** The acrescentar's words the reading did not take (#272): the Cartaz is not redone until the Dono decides. */
     unread: (words: readonly string[]) =>
@@ -296,7 +291,7 @@ export const BILLBOARD = {
     editRequest: 'Editar o pedido',
     sendAnyway: 'Enviar assim',
     edit: 'Corrigir',
-    /** What was marked, in a sentence: "2 trocados, 1 nunca mais e 1 já visto" (#1409), "2 filmes com estrelas": each part a
+    /** What was marked, in a sentence: "2 trocados, 1 nunca mais e 1 já visto" (#1409), "2 filmes com a vontade marcada": each part a
      * number and its noun (#1449). Empty with nothing marked. */
     summary: (
       counts: {
@@ -319,7 +314,7 @@ export const BILLBOARD = {
           counts.seen > 0 && plural(counts.seen, 'já visto', 'já vistos'),
           (counts.rewatch ?? 0) > 0 && `${counts.rewatch} Reveria`,
           counts.stars > 0 &&
-            `${plural(counts.stars, NOUN[kind].one, NOUN[kind].many)} com estrelas`,
+            `${plural(counts.stars, NOUN[kind].one, NOUN[kind].many)} com a vontade marcada`,
           counts.comments > 0 &&
             plural(counts.comments, 'comentário', 'comentários'),
           counts.addition && '1 acréscimo ao pedido',
@@ -331,7 +326,7 @@ export const BILLBOARD = {
 } as const
 
 // The words of the chosen film on a closed Cartaz (#264): what each Presente was predicted to give beside how she
-// received it, both on the 1 to 10 scale of the Já vi (#272).
+// received it, both in stars (`reaction-line.tsx`).
 
 export const CHOSEN = {
   /** "Filme escolhido", or "Série escolhida" in a show Sessão (#804). */
@@ -343,7 +338,6 @@ export const CHOSEN = {
   comment: (text: string) => `“${text}”`,
   /** The Presentes with no Reação, in one muted line (#272). */
   noReaction: (names: string) => `${names}: sem reação`,
-  reactionLine,
 } as const
 
 // The words of Nada agradou? (#549): after two versions with every film Trocado or Já vi, the Cartaz asks for a new
@@ -908,9 +902,8 @@ export const SESSIONS = {
     /** A Dono who was there corrects a told Session (#344). */
     correct: 'Corrigir o que contei',
     diary: 'Dar a minha nota',
-    /** The Cartaz's stars and comments on the film they saw (#272). */
+    /** The Cartaz's Vontade and comments on the film they saw (#272). */
     onCartaz: 'No Cartaz:',
-    stars: (n: number) => `${n} de 5 ★`,
     others: (n: number) =>
       n === 1 ? 'O outro filme da prateleira' : `Os outros ${n} da prateleira`,
     shelf: 'A prateleira da noite',

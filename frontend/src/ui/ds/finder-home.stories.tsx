@@ -81,7 +81,8 @@ export const Home: Story = {
   },
 }
 
-/** A device low on memory keeps the still and offers the trailer. */
+/** A device low on memory keeps the still and offers the trailer; a phone
+ * only keeps the still (#2971). */
 export const TrailerOnRequest: Story = {
   args: {
     rows: homeRows({
@@ -103,6 +104,12 @@ export const TrailerOnRequest: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await expect(page.queryByTitle(/Trailer de/)).toBeNull()
+    if (innerWidth < 600) {
+      await expect(
+        page.queryByRole('button', { name: 'Ver trailer' }),
+      ).toBeNull()
+      return
+    }
     const trailer = page.getByRole('button', { name: 'Ver trailer' })
     const request = page.getByRole('link', { name: 'Pedir filme' })
     await expect(trailer).toBeVisible()
@@ -188,19 +195,17 @@ export const ContinueWatching: Story = {
         .parentElement!,
     )
     const watched = row.getByRole('link', {
-      name: /2h, previsto 8,4, confiança 70%, IMDb 7,9, Já vi · 8 de 10/,
+      name: /2h, Nota prevista para você: 4 de 5 estrelas, com 70% de confiança, IMDb 7,9, Já vi · 4 de 5 estrelas/,
     })
     const menu = row.getByRole('button', {
       name: /Opções: Uma noite/,
     })
-    await expect(watched).toHaveTextContent('IMDb 7,9')
+    // One score, her Nota prevista, and the ⋯ clear of the poster and of what
+    // is written on it (#2940).
+    await expect(watched).not.toHaveTextContent('IMDb')
     const fallback = within(watched).getAllByText(/Uma noite muito longa/)[0]!
-    await expect(fallback.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-      menu.getBoundingClientRect().bottom,
-    )
-    const stamp = within(watched).getByText('8')
-    await expect(stamp.getBoundingClientRect().right).toBeLessThanOrEqual(
-      menu.getBoundingClientRect().left,
+    await expect(fallback.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      menu.getBoundingClientRect().top,
     )
     await expect(
       row.getByRole('link', { name: /visto 38%, continuar assistindo$/ }),
@@ -286,7 +291,8 @@ export const CardActions: Story = {
           }) as HTMLAnchorElement
         ).href,
       ).toBe((details as HTMLAnchorElement).href + '&continuar=sim')
-      await userEvent.keyboard('{Escape}')
+      actions.getByRole('button', { name: 'Fechar' }).focus()
+      await userEvent.keyboard('{Enter}')
       await waitFor(() => expect(more).toHaveFocus())
       await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
       await expect(more.getBoundingClientRect().top).toBe(top)

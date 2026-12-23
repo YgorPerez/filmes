@@ -1,13 +1,15 @@
-import { Text } from 'react-native'
+import { Text, View } from 'react-native'
+import { UpdateNotice } from './about-parts'
 import { Choice, label, ProfileAvatar } from './access'
-import { SettingsMenu } from './settings-screens'
+import { SettingsPage, YouMenuPage } from './settings-screens'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { ANA, ORIGIN } from './story-you'
 
-// Você on the phone and the TV (#2723, #2808): the menu her tab opens, with
-// her face and the site's three groups, then Trocar perfil. The phone adds
-// Sua Conta and Sair do perfil; the TV, Importar histórico and No celular.
+// Você on the phone and the TV (#2723, #2972): the menu her tab opens, with
+// her face, which opens her Perfil, the site's rows and the ways out of the
+// profile; then Ajustes. While an update waits, its notice stands over the
+// rows (#2945).
 
 export default {
   title: 'Screens/Voce',
@@ -18,39 +20,74 @@ export default {
 const press = () => undefined
 
 const choice = (text: string) => (
-  <Choice onPress={press}>
-    <Text className={label}>{text}</Text>
-  </Choice>
+  <View className="flex-1">
+    <Choice onPress={press}>
+      <Text className={label}>{text}</Text>
+    </Choice>
+  </View>
 )
 
-function Voce({ television }: { television: boolean }) {
+function Voce({
+  television,
+  updateReady = false,
+}: {
+  television: boolean
+  updateReady?: boolean
+}) {
   return (
     <ScreenFrame television={television} tab="you">
-      <SettingsMenu
+      <YouMenuPage
         name={ANA.name}
-        avatar={<ProfileAvatar profile={ANA} size={72} origin={ORIGIN} />}
-        back={press}
+        avatar={<ProfileAvatar profile={ANA} size={56} origin={ORIGIN} />}
+        back={television ? press : undefined}
+        version="1.2.0"
+        notice={updateReady && <UpdateNotice update={press} />}
         rows={{
+          preview: press,
           taste: press,
           history: press,
           lists: press,
           stats: press,
-          review: press,
-          preview: press,
-          friends: press,
-          profile: press,
-          device: press,
           household: press,
-          ...(television ? { import: press, site: press } : { account: press }),
+          downloads: press,
+          settings: press,
+          about: press,
         }}
       >
         {choice('Trocar perfil')}
         {!television && choice('Sair do perfil')}
-      </SettingsMenu>
+      </YouMenuPage>
     </ScreenFrame>
   )
 }
 
 export const Phone = { ...phone, render: () => <Voce television={false} /> }
 
+export const PhoneUpdateReady = {
+  ...phone,
+  render: () => <Voce television={false} updateReady />,
+}
+
 export const TV = { ...tv, render: () => <Voce television /> }
+
+function Ajustes({ television }: { television: boolean }) {
+  return (
+    <ScreenFrame television={television} tab="you">
+      <SettingsPage
+        back={press}
+        rows={{
+          playback: press,
+          device: press,
+          ...(television ? { import: press, site: press } : { account: press }),
+        }}
+      />
+    </ScreenFrame>
+  )
+}
+
+export const PhoneSettings = {
+  ...phone,
+  render: () => <Ajustes television={false} />,
+}
+
+export const TVSettings = { ...tv, render: () => <Ajustes television /> }

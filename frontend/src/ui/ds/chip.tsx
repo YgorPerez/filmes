@@ -1,7 +1,7 @@
 import { Badge } from '../shadcn/badge'
 import { ShadcnButton } from '../shadcn/button'
 import { cx } from './cx'
-import type { TriState } from './filter-state'
+import { stateWord, type TriState } from '@filmes/finder/filter-cycle'
 import { Icon, InlineIcon } from './icons'
 import type { ReactNode } from 'react'
 
@@ -21,12 +21,6 @@ export function Chip({ children }: { children: string }) {
 // fg colour, with the no-entry mark and the name struck through. The three
 // differ in fill, icon and line, never by colour alone. The shape is a
 // seat: rounder on top than at the foot.
-
-const TRI_STATE_WORDS: Record<TriState, string> = {
-  include: 'incluído',
-  exclude: 'excluído',
-  none: '',
-}
 
 export function TriChip({
   label,
@@ -60,9 +54,7 @@ export function TriChip({
       >
         {label}
       </span>
-      {state !== 'none' && (
-        <span className="sr-only">, {TRI_STATE_WORDS[state]}</span>
-      )}
+      {state !== 'none' && <span className="sr-only">{stateWord(state)}</span>}
     </ShadcnButton>
   )
 }

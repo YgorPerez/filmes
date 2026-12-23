@@ -345,17 +345,6 @@ export type NominateFromGalleryInput = ReturnType<
 >
 export type NominateFromGalleryCommand = Command<NominateFromGalleryInput>
 
-export const markSeenInput = input(
-  { film: 'filme', rating: 'nota' },
-  { undo: 'desfazer' },
-)
-export type MarkSeenInput = ReturnType<typeof markSeenInput.read>
-export type MarkSeenCommand = Command<MarkSeenInput>
-
-const toggleWatchlistInput = input({ film: 'filme', on: 'lista' })
-export type ToggleWatchlistInput = ReturnType<typeof toggleWatchlistInput.read>
-export type ToggleWatchlistCommand = Command<ToggleWatchlistInput>
-
 export const showActionInput = input(
   {
     requestId: 'operacao',
@@ -424,25 +413,6 @@ const nominateFromGalleryMutation = createServerFn({ method: 'POST' })
 export const nominateFromGallerySubmit = submit(
   nominateFromGalleryMutation,
   nominateFromGalleryInput.read,
-)
-
-const markSeenMutation = createServerFn({ method: 'POST' })
-  .validator(markSeenInput.decode)
-  .handler(async ({ data }) => {
-    const { serveMarkSeen } = await import('#/platform/people')
-    return serveMarkSeen({ ...requestContext(), data })
-  })
-export const markSeenSubmit = submit(markSeenMutation, markSeenInput.read)
-
-const toggleWatchlistMutation = createServerFn({ method: 'POST' })
-  .validator(toggleWatchlistInput.decode)
-  .handler(async ({ data }) => {
-    const { serveToggleWatchlist } = await import('#/platform/people')
-    return serveToggleWatchlist({ ...requestContext(), data })
-  })
-export const toggleWatchlistSubmit = submit(
-  toggleWatchlistMutation,
-  toggleWatchlistInput.read,
 )
 
 const showActionMutation = createServerFn({ method: 'POST' })

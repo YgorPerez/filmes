@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { SessionScreen } from './session-screen'
-import type { SessionCard, SessionView } from './session-view'
+import type { SessionAccess, SessionResponse } from './session-access'
+import type { BillboardChange, SessionCard, SessionView } from './session-view'
 import { FILMS } from './story-films'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
@@ -21,6 +22,10 @@ export default {
 }
 
 const press = () => undefined
+
+/** The Notas Contar como foi sent, and the Cartaz's replies. */
+const saved: number[] = []
+const marked: BillboardChange[] = []
 
 const [farol, milagres] = FILMS
 
@@ -113,14 +118,25 @@ function Sessao({
   television,
   view,
   today = '2026-12-22',
+  told,
 }: {
   television: boolean
   view: SessionView
+  /** What Contar como foi opens with. */
+  told?: Partial<SessionResponse>
   today?: string
 }) {
   // One access per story: a new one each render would read the Sessão
   // again from the start.
-  const [access] = useState(() => storySessions({ view }))
+  const [access] = useState((): SessionAccess => {
+    const kept = storySessions({ view })
+    return {
+      ...kept,
+      response: async (id) => ({ ...(await kept.response(id)), ...told }),
+      tell: async (_id, { rating }) => void saved.push(rating),
+      edit: async (change) => void ('marks' in change && marked.push(change)),
+    }
+  })
   return (
     <ScreenFrame television={television} tab="sessions">
       <SessionScreen
@@ -167,4 +183,86 @@ export const PhoneDayAfter = {
 export const TVDayAfter = {
   ...tv,
   render: () => <Sessao television view={CONFIRMED} today={NEXT_DAY} />,
+}
+
+type Play = { userEvent: { click: (element: Element) => Promise<void> } }
+
+/** A button by its name, once it is on the page; a Modal's is outside the
+ * story. */
+async function button(name: string) {
+  for (let i = 0; i < 50; i++) {
+    const found = [...document.querySelectorAll('[role=button], button')].find(
+      (node) => (node.getAttribute('aria-label') ?? node.textContent) === name,
+    )
+    if (found) return found
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error('No button ' + name)
+}
+
+function check(holds: boolean, what: string) {
+  if (!holds) throw new Error(what)
+}
+
+const isSelected = (node: Element) =>
+  node.getAttribute('aria-selected') === 'true'
+
+/** A Nota told before the stars opens on its stars, and goes back as it was
+ * (#2965). */
+const keeps = async ({ userEvent }: Play) => {
+  saved.length = 0
+  await userEvent.click(await button('Contar como foi'))
+  check(isSelected(await button('3,5 de 5 estrelas')), 'A 7 is not 3,5 stars')
+  await userEvent.click(await button('Gravar resposta'))
+  await button('Contar como foi')
+  check(saved.join() === '7', 'The Nota changed: ' + saved.join())
+}
+
+const TOLD = { rating: 7 }
+
+export const PhoneTold = {
+  ...phone,
+  render: () => (
+    <Sessao television={false} view={MATCHED} today={NEXT_DAY} told={TOLD} />
+  ),
+  play: keeps,
+}
+
+/** Half a star, by a tap on the phone and by OK on the remote. */
+const tells = async ({ userEvent }: Play) => {
+  saved.length = 0
+  await userEvent.click(await button('Contar como foi'))
+  await userEvent.click(await button('4,5 de 5 estrelas'))
+  check(isSelected(await button('4,5 de 5 estrelas')), 'No Nota was taken')
+}
+
+export const PhoneTelling = { ...PhoneDayAfter, play: tells }
+export const TVTelling = { ...TVDayAfter, play: tells }
+
+/** The Cartaz's Já vi: each one's Nota in stars, and the same half again
+ * takes it off. */
+export const PhoneMarks = {
+  ...phone,
+  render: () => (
+    <Sessao
+      television={false}
+      view={{
+        ...OPEN,
+        cards: CARDS.slice(0, 1),
+        editor: { person: 'ana', version: 1, choices: ['leve'], moods: [] },
+      }}
+    />
+  ),
+  play: async ({ userEvent }: Play) => {
+    marked.length = 0
+    await userEvent.click(await button('Editar o Cartaz'))
+    await userEvent.click(await button('Iara'))
+    const half = await button('4 de 5 estrelas')
+    await userEvent.click(half)
+    check(isSelected(half), 'No Nota was taken')
+    await button('Iara · 4 de 5 estrelas')
+    await userEvent.click(half)
+    check(!isSelected(half), 'The Nota stayed')
+    await userEvent.click(half)
+  },
 }

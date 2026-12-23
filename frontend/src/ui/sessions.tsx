@@ -1,3 +1,4 @@
+import { interestText } from './interest'
 import { Modal } from './ds/modal'
 import { SessionButton } from './session-button'
 import {
@@ -689,7 +690,7 @@ export function SessionList({
   )
 }
 
-/** `/sessoes/<id>`: the Session and its Cartaz (Já vi, Trocar, stars, comments, acrescentar; Enviar posts to
+/** `/sessoes/<id>`: the Session and its Cartaz (Já vi, Trocar, Vontade de ver, comments, acrescentar; Enviar posts to
  * `/sessoes/<id>/responder`). `page` is `'unknown'` when there is no Session by that id, null when the engine cannot run on
  * this server; `notice` and `refusal` are what the form or the last reply said, and `words` the acrescentar's words the
  * reading did not take, `filters` the ones it read as a list filter (#1221) and `excluded` what they take out, when they
@@ -1487,7 +1488,7 @@ type Notes = NonNullable<
   NonNullable<CartazPage['billboard']>['films'][number]['notes']
 >
 
-/** What the Cartaz kept of the film they saw (#272): its stars and the comments, in the clerk's hand. */
+/** What the Cartaz kept of the film they saw (#272): its Vontade de ver and the comments. */
 function CartazNotes({ notes }: { notes: Notes | undefined }) {
   const { session } = SESSIONS
   if (!notes || (notes.stars === null && notes.comments.length === 0))
@@ -1495,7 +1496,7 @@ function CartazNotes({ notes }: { notes: Notes | undefined }) {
   return (
     <p className="flex flex-wrap items-baseline gap-x-sm gap-y-2xs text-caption text-fg-2">
       <span>{session.onCartaz}</span>
-      {notes.stars !== null && <span>{session.stars(notes.stars)}</span>}
+      {notes.stars !== null && <span>{interestText(notes.stars)}</span>}
       {notes.comments.map((comment) => (
         <span key={comment} className="text-body-m text-fg">
           “{comment}”

@@ -72,6 +72,7 @@ void test('every other page has a path, the site one when the site has it', () =
     friends: '/amigos',
     accounts: '/voce/contas',
     device: '/voce/aparelho',
+    about: '/voce/sobre',
     import: '/voce/importar',
     site: '/voce/no-site',
     administration: '/voce/administrar',
@@ -82,6 +83,10 @@ void test('every other page has a path, the site one when the site has it', () =
   }
   for (const [kind, path] of Object.entries(paths))
     assert.equal(screenPath({ kind }, false), path, kind)
+  assert.equal(
+    screenPath({ kind: 'menu', settings: true }, false),
+    '/voce/ajustes',
+  )
   assert.equal(
     screenPath({ kind: 'session', id: 'abc' }, false),
     '/sessoes/abc',

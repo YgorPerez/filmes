@@ -12,7 +12,7 @@ import { noindexHead } from '#/ui/route-head'
 // Amigos (#987) opens on the Feed (#1456, #1976): Seguindo, the Feed, and
 // Resenhas (`?aba=resenhas`, #1680), under the search for a Perfil to
 // follow (`?pessoa=`, #929) behind the header's icon. Her follows, the
-// Pessoas and Bloqueados live in Você, under "Amigos e privacidade".
+// Pessoas and Bloqueados are behind the ⋯ beside it (#2972).
 type Search = { pessoa?: string; aba?: 'resenhas' }
 
 export const Route = createFileRoute('/_owner/amigos/')({
@@ -35,12 +35,14 @@ export const Route = createFileRoute('/_owner/amigos/')({
 })
 
 function FriendsRoute() {
+  const { owner } = Route.useRouteContext()
   const { people } = Route.useLoaderData()
   const { aba } = Route.useSearch()
   const tab: FriendsTab = aba ?? 'feed'
   const { page, list } = useFeedPages()
   return (
     <FriendsLanding
+      person={owner.person}
       query={people.query}
       searchOpen={
         people.query !== '' || (tab === 'feed' && page.items.length === 0)

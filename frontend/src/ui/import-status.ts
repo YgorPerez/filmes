@@ -9,7 +9,7 @@ import type {
 import type { SourceFilms } from '@filmes/engine'
 import { shortDate } from './dates'
 import type { GuestImportRefusal, JoinCodeRefusal } from '#/content/paths'
-import { ratingText } from './ds/nota'
+import { starsAmount, starsLabel } from '@filmes/finder/stars'
 import { openStorage } from './billboard-marks'
 
 const count = (n: number, one: string, many: string) =>
@@ -553,10 +553,10 @@ export const QUEUE = {
         ? 'Conta no seu gosto quando você resolver.'
         : `Conta no seu gosto e no de ${names(people)} quando você resolver.`
       : `Conta no gosto de ${names(people)} quando você resolver.`,
-  /** The Nota the file gave, who first (#1421): "Você deu 6 · da
-   * planilha", "Quim deu 7 · do Letterboxd", "· da Netflix". */
+  /** The Nota the file gave, who first (#1421): "Você deu 3 estrelas · da
+   * planilha", "Quim deu 3,5 estrelas · do Letterboxd", "· da Netflix". */
   rating: (rating: number, source: string, who: string) =>
-    `${who} deu ${rating} · ${source.startsWith(CSV) ? 'da planilha' : source === 'Netflix' ? 'da Netflix' : `do ${source}`}`,
+    `${who} deu ${starsAmount(rating)} · ${source.startsWith(CSV) ? 'da planilha' : source === 'Netflix' ? 'da Netflix' : `do ${source}`}`,
   /** The file a CSV's Nota came from, after the line, if any. */
   ratingFile: (source: string) =>
     source.startsWith(CSV) ? source.slice(CSV.length) : null,
@@ -871,9 +871,9 @@ export const RATINGS = {
   lead: 'Busque um filme que viu e dê nota. Toque em Pronto no fim.',
   unavailable: 'Não deu para abrir a tela de Notas. O erro ficou registrado.',
   queueLabel: 'Filme para dar Nota',
-  rate: (n: number) => `Nota ${n}`,
+  rate: starsLabel,
   /** The scale of a film found, in its own row (#923). */
-  scaleOf: (title: string) => `Nota de 1 a 10 para ${title}`,
+  scaleOf: (title: string) => `Nota para ${title}`,
   /** The film on the card, in words. */
   directedBy: (names: readonly string[]) => `Direção: ${names.join(', ')}`,
   runtime: ratingDraftMinutes,
@@ -885,7 +885,7 @@ export const RATINGS = {
   undoLabel: (title: string) => `Voltar a ${title}`,
   /** What a screen reader hears after a tap. */
   announceRated: (rating: number, title: string) =>
-    `Nota ${rating} para ${title}.`,
+    `Nota ${starsLabel(rating)} para ${title}.`,
   announceSkipped: (title: string) => `${title} pulado.`,
   announceUndone: (title: string) => `De volta a ${title}.`,
   /** Where the Fila's card was (#571); the link's words are not the
@@ -930,12 +930,12 @@ export const RATINGS = {
   /** The search's field (#924). */
   searchLabel: 'Filme para dar nota',
   /** A film she already gave a Nota (#274). */
-  yourRating: (rating: number) => `sua nota ${ratingText(rating)}`,
+  yourRating: (rating: number) => `sua nota ${starsLabel(rating)}`,
   /** A film found with a Nota in the draft (#923). */
   pendingRating: (rating: number) =>
-    `nota ${ratingText(rating)}, ainda não salva`,
+    `nota ${starsLabel(rating)}, ainda não salva`,
   ratedNow: (rating: number) =>
-    `Sua nota: ${rating}. Toque em outra para mudar.`,
+    `Sua nota: ${starsLabel(rating)}. Toque em outra para mudar.`,
   refusals: {
     pedido: 'Não deu para salvar. As Notas continuam aqui; tente de novo.',
     alvo: 'Um dos filmes não está no Catálogo. Tire-o e tente de novo.',

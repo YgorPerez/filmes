@@ -200,7 +200,7 @@ class LanguageOrderTest {
         val viewing = open(tv = tv)
         val button = viewing.screen().allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Assistir em outro idioma" }
         assertTrue(viewing.screen().allViews.filterIsInstance<Button>().any { it.isShown && it.text == "Cancelar" })
-        if (tv) assertTrue(button.hasFocus())
+        if (tv) assertTrue(viewing.screen().allViews.filterIsInstance<CutGame>().single().hasFocus())
         val late = viewing.answer
         button.performClick()
         shadowOf(Looper.getMainLooper()).idle()

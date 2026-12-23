@@ -8,17 +8,18 @@ import {
   Scripts,
   useLocation,
 } from '@tanstack/react-router'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import css from '../ui/app.css?url'
 // Inlined as a data URL so the tab's icon costs no request (perf budget).
 import icon from '../../public/favicon.svg?inline'
+import { POSTER_SIZE_SCRIPT } from '#/ui/poster-size-script'
 import { viewingPath, viewerTheme } from '@filmes/finder/viewer-theme'
 import { ownerQuery } from '#/content/owner'
 import NavigationRecovery from '#/ui/navigation-recovery'
 import { Intro } from '#/ui/intro'
 import { NotFound, OutsideShell } from '#/ui/outside-shell'
 import { useTrackCameFrom } from '#/ui/came-from'
-import { useServiceWorker, titleOf } from '#/ui/page-pending'
+import { useAppInvite, useServiceWorker, titleOf } from '#/ui/page-pending'
 import { rootPreview } from '#/ui/link-preview'
 import { siteOrigin } from '#/content/site-origin'
 
@@ -29,6 +30,26 @@ import { siteOrigin } from '#/content/site-origin'
 const AppShell = lazy(async () => ({
   default: (await import('#/ui/shell')).AppShell,
 }))
+
+const loadInvite = () => import('#/ui/app-invite')
+
+/** The app invite, loaded with no Suspense: a boundary that shows its
+ * fallback while the page hydrates makes React hold the page's own boundary
+ * back 300 ms, and the first taps are lost. */
+function AppInvite() {
+  const path = useAppInvite()
+  const [Invite, setInvite] =
+    useState<typeof import('#/ui/app-invite').default>()
+  useEffect(() => {
+    if (!path) return
+    loadInvite().then(
+      (loaded) => setInvite(() => loaded.default),
+      // Without network, no invite on this visit.
+      () => {},
+    )
+  }, [path])
+  return path && Invite ? <Invite path={path} /> : null
+}
 
 /** What every route reads from the router's context. */
 interface RouterContext {
@@ -121,7 +142,8 @@ function Root() {
   useServiceWorker()
   useTrackCameFrom()
   return (
-    // The intro's script marks <html> before hydration (`ui/intro.tsx`).
+    // Two scripts mark <html> before hydration: the size of the posters and
+    // the intro (`ui/intro.tsx`).
     <html
       lang="pt-BR"
       data-theme={viewerTheme(viewingPath(pathname), owner?.theme)}
@@ -129,9 +151,11 @@ function Root() {
     >
       <head>{contentFirst ? <ContentFirstHead /> : <HeadContent />}</head>
       <body>
+        <script>{POSTER_SIZE_SCRIPT}</script>
         <Intro />
         <Outlet />
         <NavigationRecovery />
+        <AppInvite />
         {staticLogin ? (
           <script>{`try {localStorage.removeItem('finder.pages.v1')} catch {} if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', {scope:'/'}).catch(() => {}))`}</script>
         ) : (

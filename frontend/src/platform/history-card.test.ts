@@ -151,7 +151,7 @@ it('a public watch has its title, description and card, never the Resenha', asyn
   expect(meta).toContainEqual({ title: `${tag('og:title') ?? ''} · Finder` })
   expect(tag('og:title')).toMatch(/^Ana viu /)
   expect(tag('og:description')).toMatch(
-    /^Nota 8 de 10 · .+ no Histórico de Ana$/,
+    /^4 de 5 estrelas · .+ no Histórico de Ana$/,
   )
   expect(tag('description')).toBe(tag('og:description'))
   expect(tag('og:url')).toBe(

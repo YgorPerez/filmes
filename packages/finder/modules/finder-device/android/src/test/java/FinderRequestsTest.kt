@@ -292,7 +292,7 @@ class FinderRequestsTest {
         events.onPlaybackStateChanged(androidx.media3.common.Player.STATE_ENDED)
         val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
         assertNotNull(dialog)
-        org.robolectric.Shadows.shadowOf(dialog).clickOnItem(8)
+        dialog.window!!.decorView.allViews.single { it.contentDescription == starsLabel(9) }.performClick()
         controller.pause().stop().destroy()
         val reports = mutableListOf<JSONObject>()
         store.sync(token) { reports.add(it); 200 }
@@ -300,6 +300,40 @@ class FinderRequestsTest {
         assertTrue(reports[1].getBoolean("completed"))
         assertEquals(9, reports.last().getInt("rating"))
         assertEquals(reports[1].getLong("at"), reports.last().getLong("at"))
+        store.signOut()
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aDownloadGoesOnFromWhereItStoppedAndSaysSo() {
+        store.pair(token)
+        store.rememberLocks(token, token, JSONObject("""{"profiles":[{"person":"iara"}]}"""))
+        store.beginDownload(token, film).use {
+            it.copy("clip".byteInputStream(), 4) {}
+            it.publish()
+        }
+        fun open(place: Int): org.robolectric.android.controller.ActivityController<LocalPlayer> {
+            val intent = android.content.Intent().putExtra("viewing",
+                JSONObject().put("offline", true).put("person", "iara").put("film", film.id).put("position", place).toString())
+            return org.robolectric.Robolectric.buildActivity(LocalPlayer::class.java, intent).also { it.get().store = store; it.setup() }
+        }
+        fun player(controller: org.robolectric.android.controller.ActivityController<LocalPlayer>) =
+            controller.get().window.decorView.allViews.filterIsInstance<PhoneVideo>().single().view!!.player!!
+        // It never played here: where her shelves say she stopped.
+        val first = open(7000)
+        assertEquals(7000L, player(first).currentPosition)
+        PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        player(first).seekTo(18000)
+        PlayerEvents.listener.pause(player(first))
+        first.pause().stop().destroy()
+        assertEquals(18000, DownloadStore(app).place("iara", film.id))
+        assertEquals(listOf(film), DownloadStore(app).library("iara"))
+        // It played here since: this device knows better.
+        val second = open(7000)
+        assertEquals(18000L, player(second).currentPosition)
+        PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_READY)
+        PlayerEvents.listener.onPlaybackStateChanged(androidx.media3.common.Player.STATE_ENDED)
+        second.pause().stop().destroy()
+        assertEquals(0, DownloadStore(app).place("iara", film.id))
         store.signOut()
     }
 

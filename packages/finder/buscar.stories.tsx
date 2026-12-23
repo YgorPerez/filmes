@@ -1,6 +1,6 @@
 import { Text } from 'react-native'
 import { label } from './access'
-import { CardMenu } from './cinema'
+import { CardMenu } from './card-menu'
 import { withProgress } from './home'
 import { ScreenFrame } from './story-screen'
 import { framed, tv } from './story-rooms'
@@ -11,7 +11,7 @@ import { searchScope } from './tv-title-search'
 import { TvSearch } from './tv-search'
 
 // Buscar on the TV (#2723, path `/buscar`): the live search the rail's
-// Buscar opens, as the `shelf` view draws it in `index.tsx` for a search
+// Buscar opens, as `explore-screen.tsx` draws it for a search
 // with no filters. The Finder's keyboard on the left, what she typed over
 // it, and the titles that match on the right, each with its menu. Only the
 // TV has this page: the phone searches in Explorar's field (Screens/Explorar).
@@ -40,14 +40,17 @@ function Buscar() {
             field={field}
             films={FOUND}
             open={press}
-            menu={(film) => (
+            menu={(film, result) => (
               <CardMenu
                 film={film}
                 row="explore"
                 tv
+                inline
                 select={press}
                 resume={press}
-              />
+              >
+                {result}
+              </CardMenu>
             )}
           >
             <Text className={label}>{searchScope(QUERY)}</Text>

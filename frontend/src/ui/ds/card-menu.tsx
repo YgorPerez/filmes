@@ -1,68 +1,123 @@
-import type { ReactNode } from 'react'
-import { cardActions } from '@filmes/finder/home'
-import { buttonClass } from './button-class'
+import { useRef, useState, type ReactNode } from 'react'
+import { CARD_MENU } from '@filmes/finder/card-menu-words'
+import { Button } from './button'
 import type { HomeFilm } from './finder-home'
-import { Icon, PlayIcon } from './icons'
-import { cx } from './cx'
-import { Popover } from './popover'
+import { Icon } from './icons'
+import { HOLDABLE, useLongPress } from './long-press'
+import { onDemand } from './on-demand'
+import { preloadSheet, Sheet } from './sheet'
 
-// The ⋯ over a card's corner (DESIGN.md, Card do Finder e menu de opções): a panel under it (`Popover`, shadcn's
-// Popover, #2745) with the film's name, the play when there is one, Ver detalhes, and the row's own actions.
+// A card and its menu (#2940, #2968; DESIGN.md, Card do Finder e menu de opções): the ⋯ beside the title and a finger
+// held on the card open one sheet, named by the film. It plays, marks Já vi, rates and lists without leaving the page,
+// then gives the row's own actions.
 
-type CardMenuProps = {
-  label?: string
-  playHref?: string
-  children?: (close: () => void) => ReactNode
-  href: string
-  film: HomeFilm
-  row: string
+/** `close` when the answer is on the page behind the sheet (an edit kept
+ * on this device shows in its panel). */
+export type MarkAnswer = Promise<'close' | void>
+
+/** What she says of the film in the sheet; none for who has no account.
+ * The film the card draws brings her Já vi and her list. */
+export type CardMenuMarks = {
+  onSeen: () => MarkAnswer
+  onRate: (rating: number) => MarkAnswer
+  onList: () => MarkAnswer
+  /** Takes back what she has just said; none while there is nothing. */
+  onUndo?: () => MarkAnswer
+  /** Why the last one changed nothing. */
+  notice?: string | null
 }
 
-export function CardMenu({
-  href,
-  film,
-  row,
-  playHref,
-  children,
-  label,
-}: CardMenuProps) {
-  const actions = cardActions(film, row)
+export type CardMenuProps = {
+  film: HomeFilm
+  row: string
+  /** The film's page. */
+  href: string
+  playHref?: string
+  label?: string
+  marks?: CardMenuMarks
+  /** The row's own actions, after the film's. */
+  actions?: (close: () => void) => ReactNode
+  /** The card, a link. */
+  children: ReactNode
+}
+
+export type CardOptionsProps = Omit<CardMenuProps, 'label' | 'children'> & {
+  close: () => void
+}
+
+/** What the sheet holds, with the stars' scale: a page of posters draws no
+ * sheet until one opens. */
+const options = onDemand<CardOptionsProps>(
+  async () => (await import('./card-options')).CardOptions,
+)
+
+function Options(props: CardOptionsProps) {
+  const [now] = useState(options.isLoaded)
+  return options.draw(now, props, null)
+}
+
+export function CardMenu({ label, children, ...menu }: CardMenuProps) {
+  const [open, setOpen] = useState(false)
+  const dots = useRef<HTMLButtonElement>(null)
+  const show = () => {
+    // The sheet gives the focus back to what had it: always the ⋯.
+    dots.current?.focus({ preventScroll: true })
+    setOpen(true)
+  }
+  const close = () => setOpen(false)
+  const { film } = menu
   return (
-    <Popover
-      label={label ?? 'Opções: ' + film.title}
-      title={film.title}
-      align="end"
-      triggerClassName="group absolute top-0 right-0 grid size-12 cursor-pointer place-items-center rounded-round text-fg focus-visible:outline-2 focus-visible:outline-fg"
-      trigger={
-        <span className="grid size-8 place-items-center rounded-round bg-canvas group-hover:bg-sunken">
+    <div className="relative min-w-0">
+      <div className={HOLDABLE} {...useLongPress(show)}>
+        {children}
+      </div>
+      {/* Over the card, which is a link: a poster's room, then the ⋯ as tall as the caption, clear of the picture. Its
+          dots end where the poster does, and the target runs on into the gap before the next card. */}
+      <div
+        data-card-menu=""
+        className="pointer-events-none absolute inset-0 flex flex-col items-end"
+      >
+        <span className="aspect-[2/3] w-full shrink-0" />
+        <button
+          ref={dots}
+          type="button"
+          aria-label={label ?? CARD_MENU.options(film.title)}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onPointerDown={() => {
+            void preloadSheet()
+            void options.preload()
+          }}
+          onClick={show}
+          className="group pointer-events-auto -mr-3 flex min-h-11 w-11 flex-1 cursor-pointer justify-center rounded-sm pt-1.5 pl-1.5 text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
+        >
           <Icon name="more" size={20} />
-        </span>
-      }
-      popupClassName="w-72 gap-2 p-md"
+        </button>
+      </div>
+      <Sheet
+        open={open}
+        onClose={close}
+        title={film.title}
+        action={<Undo marks={menu.marks} close={close} />}
+      >
+        <Options {...menu} close={close} />
+      </Sheet>
+    </div>
+  )
+}
+
+/** In the header, so it comes and goes without moving what is under her
+ * finger. */
+function Undo({ marks, close }: { marks?: CardMenuMarks; close: () => void }) {
+  const undo = marks?.onUndo
+  if (!undo) return null
+  return (
+    <Button
+      type="button"
+      variant="quiet"
+      onClick={() => void undo().then((then) => then && close())}
     >
-      {(close) => (
-        <>
-          <p className="line-clamp-2 text-title-s text-balance">{film.title}</p>
-          {actions.play && playHref && (
-            <a
-              data-reload
-              className={cx(buttonClass({ variant: 'primary' }), 'min-h-12')}
-              href={playHref}
-            >
-              <PlayIcon />
-              {actions.play}
-            </a>
-          )}
-          <a
-            data-reload
-            className={cx(buttonClass({ variant: 'secondary' }), 'min-h-12')}
-            href={href}
-          >
-            {actions.details}
-          </a>
-          {children?.(close)}
-        </>
-      )}
-    </Popover>
+      {CARD_MENU.undo}
+    </Button>
   )
 }

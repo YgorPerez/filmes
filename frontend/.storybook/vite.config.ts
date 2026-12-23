@@ -65,7 +65,6 @@ const RN_PRIMITIVES = [
   'avatar',
   'checkbox',
   'dialog',
-  'dropdown-menu',
   'hooks',
   'portal',
   'separator',

@@ -20,11 +20,11 @@ export function OfflinePage({
   copy?: typeof OFFLINE | typeof SLOW
 }) {
   return (
-    <div className="flex min-h-dvh flex-col pb-tab-room min-[900px]:pb-0">
+    <div className="flex min-h-dvh flex-col pb-tab-room min-[900px]:pb-section">
       <SkipLink />
       <TabBar hrefs={TAB_HREFS} />
       <SkipTarget>
-        <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8">
+        <main className="mx-auto flex w-full max-w-page flex-col gap-section px-gutter pt-8">
           <div className="flex flex-col gap-1">
             <h1 className={PAGE_TITLE}>{copy.title}</h1>
             <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">

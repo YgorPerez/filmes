@@ -26,20 +26,17 @@ for (const name of [
   'explore',
   'search',
   'you',
-  'download',
   'receiver',
   'people',
   'film',
   'friends',
 ]) {
   const paths =
-    name === 'download'
-      ? '<path d="M12 3v12m-5-5 5 5 5-5 M4 16v4h16v-4"/>'
-      : name === 'receiver'
-        ? '<path d="M3 8V4h18v15h-7 M3 11a8 8 0 0 1 8 8 M3 15a4 4 0 0 1 4 4 M3 19h.1"/>'
-        : icons
-            .match(new RegExp('  ' + name + ': [(]\\s*<>([\\s\\S]*?)</>'))
-            ?.at(1)
+    name === 'receiver'
+      ? '<path d="M3 8V4h18v15h-7 M3 11a8 8 0 0 1 8 8 M3 15a4 4 0 0 1 4 4 M3 19h.1"/>'
+      : icons
+          .match(new RegExp('  ' + name + ': [(]\\s*<>([\\s\\S]*?)</>'))
+          ?.at(1)
   if (!paths) throw new Error('Missing icon ' + name)
   raster(
     name,
@@ -49,6 +46,20 @@ for (const name of [
     96,
   )
 }
+
+// The star of a Nota (packages/finder/star-scale.tsx): its outline, and the
+// filled one the scale cuts in halves.
+const star = icons.match(/ {2}star: \(\s*(<path [^>]*\/>)/)?.at(1)
+if (!star) throw new Error('Missing icon star')
+for (const [name, fill] of [
+  ['star', 'none'],
+  ['star-full', 'white'],
+])
+  raster(
+    name,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="3 3 18 18" fill="${fill}" stroke="white" stroke-width="1.5" stroke-linejoin="round">${star}</svg>`,
+    192,
+  )
 
 raster(
   'scrim',

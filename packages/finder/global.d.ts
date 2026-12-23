@@ -11,3 +11,8 @@ declare module '*?url' {
   const url: string
   export default url
 }
+
+// The stories draw one of the site's icons into an image (story-react-native.tsx).
+declare module 'react-dom/server' {
+  export function renderToStaticMarkup(node: import('react').ReactNode): string
+}

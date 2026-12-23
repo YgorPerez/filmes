@@ -14,6 +14,8 @@ import type {
   SessionView,
   SessionCard,
 } from './session-view'
+import { StarScale } from './star-scale'
+import { starsLabel } from './stars'
 import { BarRoom } from './viewport-root'
 
 type Props = {
@@ -53,28 +55,22 @@ function FilmMarks({
             >
               <Text className={label}>
                 {name}
-                {value ? ' · Nota ' + value : ''}
+                {value ? ' · ' + starsLabel(value) : ''}
               </Text>
             </Choice>
             {person === selected && (
-              <View className="flex-row flex-wrap gap-2">
-                {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-                  <Toggle
-                    key={n}
-                    size="chip"
-                    accessibilityLabel={'Nota ' + n + ' para ' + name}
-                    pressed={value === n}
-                    onPressedChange={() => {
-                      const ratings = { ...mark.ratings }
-                      if (value === n) delete ratings[person]
-                      else ratings[person] = n
-                      change({ ...mark, ratings })
-                    }}
-                  >
-                    <Text className={label}>{n}</Text>
-                  </Toggle>
-                ))}
-              </View>
+              <StarScale
+                title={null}
+                rating={value}
+                focus
+                // The same half again takes the Nota off.
+                choose={(n) => {
+                  const ratings = { ...mark.ratings }
+                  if (value === n) delete ratings[person]
+                  else ratings[person] = n
+                  change({ ...mark, ratings })
+                }}
+              />
             )}
           </View>
         )

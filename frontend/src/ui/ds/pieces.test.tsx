@@ -83,13 +83,13 @@ describe('pieces', () => {
         <FilmRow
           title="Central do Brasil"
           facts="1998"
-          reason="Deu 10 de 10."
+          reason="Deu 5 estrelas."
           predicted={8.4}
           href="/f"
         />,
       )
       expect(screen.getByRole('link').textContent).toContain(
-        '8,4 previsto para você',
+        'Nota prevista para você: 4 de 5 estrelas',
       )
       cleanup()
       render(
@@ -128,12 +128,17 @@ describe('pieces', () => {
             title: 'Corra!',
             year: 2017,
             runtimeMinutes: 104,
+            predicted: { value: 8.6, confidence: 0.7 },
+            imdbRating: 7.8,
           }}
         />,
       )
       expect(screen.getByRole('heading', { name: 'Corra!' })).toBeTruthy()
       expect(screen.getByText('Escolha do app')).toBeTruthy()
-      expect(screen.getByText('2017 · 1h44')).toBeTruthy()
+      // The year and one score: the Nota prevista over the IMDb (#2940).
+      expect(screen.getByText('2017')).toBeTruthy()
+      expect(screen.getByText('4,5')).toBeTruthy()
+      expect(screen.queryByText(/IMDb|1h44|70%/)).toBeNull()
       render(<FinderCardSkeleton />)
     })
 
@@ -157,7 +162,9 @@ describe('pieces', () => {
         'Amélie',
       )
       expect(screen.getByText('IMDb · 800 mil votos')).toBeTruthy()
-      expect(screen.getByText('previsto')).toBeTruthy()
+      expect(
+        screen.getByText('Nota prevista para você: 4 de 5 estrelas'),
+      ).toBeTruthy()
       cleanup()
       render(
         <FilmHeader film={{ title: 'Amélie', facts: '2001', imdb: 8.3 }} />,
@@ -373,7 +380,7 @@ describe('pieces', () => {
 
 describe('evidence-line', () => {
   // A film's title inside an Evidência line is set apart from the scores
-  // around it (#1088): "deu 8,5 de 10 a 50% (2011)" read "50%" as a score.
+  // around it (#1088): "deu 4 estrelas a 50% (2011)" read "50%" as a score.
 
   afterEach(cleanup)
 
@@ -414,12 +421,12 @@ describe('evidence-line', () => {
       ).toEqual(['Fronteira', 'Maré Baixa', 'Cais'])
     })
 
-    it('keeps the whole text, and a line with no film as it is', () => {
+    it('says the Nota in stars and keeps the rest, and a line with no film as it is', () => {
       const { container } = render(
-        <EvidenceText text="deu 8,5 de 10 a 50% (2011), também com Anjelica Huston" />,
+        <EvidenceText text="deu 8 de 10 a 50% (2011), também com Anjelica Huston" />,
       )
       expect(container.textContent).toBe(
-        'deu 8,5 de 10 a 50% (2011), também com Anjelica Huston',
+        'deu 4 estrelas a 50% (2011), também com Anjelica Huston',
       )
       expect(
         titles(

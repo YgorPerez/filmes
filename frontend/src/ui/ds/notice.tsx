@@ -114,7 +114,7 @@ export function EmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="mx-auto flex max-w-[340px] flex-col items-center px-4 py-12 text-center font-ui text-fg">
+    <div className="mx-auto flex max-w-[340px] flex-col items-center px-4 pt-section text-center font-ui text-fg">
       <span className="mb-4 inline-flex size-14 items-center justify-center rounded-t-seat-top rounded-b-seat-bottom bg-sunken text-fg-2">
         <Icon name={icon} size={28} />
       </span>

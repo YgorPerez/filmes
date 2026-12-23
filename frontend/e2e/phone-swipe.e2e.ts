@@ -181,18 +181,18 @@ async function practiceReactions(page: Page, mobile: boolean) {
     page.getByRole('button', { name, exact: true }).click()
   await expect(heading('O que achou?')).toBeVisible()
   await expect(phoneSwipe(page).getByRole('article')).toHaveCount(0)
-  await choose('Gostei · 7')
+  await choose('Gostei · 3,5 estrelas')
   await snap(page, test.info(), 'first-error', phoneSwipe(page))
   await expect(
     page.getByText('Tente de novo. Toque em Gostei muito.'),
   ).toBeVisible()
-  await choose('Odiei · 2')
+  await choose('Odiei · 1 estrela')
   await expect(
-    page.getByRole('button', { name: 'Gostei muito · 9' }),
+    page.getByRole('button', { name: 'Gostei muito · 4,5 estrelas' }),
   ).toHaveCSS('outline-width', '2px')
   await expect(page.getByText('Toque em Gostei muito.')).toBeVisible()
   await snap(page, test.info(), 'practice-reaction', phoneSwipe(page))
-  if (mobile) await choose('Gostei muito · 9')
+  if (mobile) await choose('Gostei muito · 4,5 estrelas')
   else await page.keyboard.press('ArrowUp')
   await expect(heading('Veria de novo hoje?')).toBeVisible()
   await choose('Quero')
@@ -235,7 +235,7 @@ async function practiceByButton(page: Page) {
     await button.press('Enter')
   }
   for (const [question, name] of [
-    ['O que achou?', 'Gostei muito · 9'],
+    ['O que achou?', 'Gostei muito · 4,5 estrelas'],
     ['Veria de novo hoje?', 'Topo'],
   ] as const) {
     await expect(dialog.getByRole('heading', { name: question })).toBeFocused()
@@ -454,17 +454,17 @@ test(
       await choose(name)
     }
     await snap(page, test.info(), 'mixed-vote', phoneSwipe(page))
-    await react('Gostei · 7')
+    await react('Gostei · 3,5 estrelas')
     await choose('Desfazer')
-    await react('Odiei · 2')
+    await react('Odiei · 1 estrela')
     await choose('Desfazer')
     await choose('Já vi')
     await snap(page, test.info(), 'mixed-reaction', phoneSwipe(page))
-    await choose('Gostei muito · 9')
+    await choose('Gostei muito · 4,5 estrelas')
     await snap(page, test.info(), 'mixed-rewatch', phoneSwipe(page))
     await choose('Quero')
     await resumeMixedTurn(page)
-    await react('Não gostei · 4')
+    await react('Não gostei · 2 estrelas')
     await vote(page, 'Não')
     await expect(
       page.getByRole('heading', { name: `Passe o celular para ${guest.name}` }),
@@ -474,7 +474,7 @@ test(
       0,
     )
     await choose('Já vi')
-    await choose('Gostei muito · 9')
+    await choose('Gostei muito · 4,5 estrelas')
     await choose('Topo')
     await expect(
       page.getByRole('heading', { name: 'Deu match!' }),
@@ -490,8 +490,8 @@ async function answerRewatch(page: Page, title: string) {
   await control('Voltar à votação').click()
   await expect(dialog.getByRole('article')).toContainText(title)
   await control('Já vi').click()
-  if (mobile) await control('Gostei muito · 9').tap()
-  else await control('Gostei muito · 9').press('Enter')
+  if (mobile) await control('Gostei muito · 4,5 estrelas').tap()
+  else await control('Gostei muito · 4,5 estrelas').press('Enter')
   const question = dialog.getByText('Veria de novo hoje?')
   await expect(question).toBeFocused()
   await expect(dialog.getByRole('article')).toHaveCount(0)
@@ -502,12 +502,12 @@ async function answerRewatch(page: Page, title: string) {
   if (mobile) await control('Voltar').tap()
   else await control('Voltar').press('Enter')
   await expect(dialog.getByText('O que achou?')).toBeFocused()
-  await control('Gostei muito · 9').click()
+  await control('Gostei muito · 4,5 estrelas').click()
   await control('Voltar').click()
   await control('Voltar à votação').click()
   await expect(dialog.getByRole('article')).toContainText(title)
   await control('Já vi').click()
-  await control('Gostei muito · 9').click()
+  await control('Gostei muito · 4,5 estrelas').click()
   await expect(question).toBeFocused()
   if (mobile) await control('Topo').tap()
   else await page.keyboard.press('ArrowUp')
@@ -533,10 +533,10 @@ async function reactOnSameCard(page: Page) {
     .getByRole('group', { name: 'O que achou?' })
     .getByRole('button')
   await expect(choices).toHaveText([
-    'Odiei · 2',
-    'Não gostei · 4',
-    'Gostei · 7',
-    'Gostei muito · 9',
+    'Odiei · 1 estrela',
+    'Não gostei · 2 estrelas',
+    'Gostei · 3,5 estrelas',
+    'Gostei muito · 4,5 estrelas',
   ])
   for (const choice of await choices.all())
     await expect(choice).toBeInViewport()
@@ -560,7 +560,7 @@ async function reactOnSameCard(page: Page) {
   ).toBeVisible()
   await expect(dialog.getByRole('article')).toContainText(title)
   await control('Já vi').click()
-  if (mobile) await control('Odiei · 2').tap()
+  if (mobile) await control('Odiei · 1 estrela').tap()
   else await page.keyboard.press('ArrowDown')
   await expect(
     phoneSwipe(page).getByText('Filme 2 de 8', { exact: true }).first(),
@@ -679,14 +679,14 @@ test(
       dialog.getByText('Filme 1 de 1', { exact: true }).first(),
     ).toBeVisible()
     await choose('Já vi')
-    await choose('Gostei muito · 9')
+    await choose('Gostei muito · 4,5 estrelas')
     await expect(dialog.getByText('Veria de novo hoje?')).toBeVisible()
     await page.reload()
     if (!(await dialog.isVisible()))
       await page.getByRole('link', { name: 'Retomar votação' }).click()
     await expect(dialog.getByText('Veria de novo hoje?')).toHaveCount(0)
     await choose('Já vi')
-    await choose('Gostei muito · 9')
+    await choose('Gostei muito · 4,5 estrelas')
     await expect(dialog.getByText('Veria de novo hoje?')).toBeVisible()
     await choose('Hoje não')
     await expect(dialog.getByText('Nenhum filme em comum')).toBeVisible()
@@ -1184,7 +1184,7 @@ for (const own of [true, false])
       await dialog.getByRole('button', { name: 'Já vi', exact: true }).click()
       await expect(
         dialog.getByRole('button', {
-          name: own ? 'Gostei' : 'Gostei · 7',
+          name: own ? 'Gostei' : 'Gostei · 3,5 estrelas',
           exact: true,
         }),
       ).toBeVisible()
@@ -1263,7 +1263,7 @@ networkTest(
     await choose('Quero')
     await at(3)
     await choose('Já vi')
-    await choose('Gostei muito · 9')
+    await choose('Gostei muito · 4,5 estrelas')
     const network = await holdVoting(page)
     const save = network.hold('POST')
     await choose('Topo')
@@ -1275,7 +1275,7 @@ networkTest(
     await at(3)
     expect(await rating(films[2]!.id)).toBeNull()
     await choose('Já vi')
-    await choose('Gostei muito · 9')
+    await choose('Gostei muito · 4,5 estrelas')
     const commit = network.hold('POST')
     await choose('Topo')
     await commit.arrived.promise
@@ -1286,7 +1286,7 @@ networkTest(
     await at(3)
     await expect(dialog.getByRole('article')).toBeVisible()
     await choose('Já vi')
-    await choose('Gostei muito · 9')
+    await choose('Gostei muito · 4,5 estrelas')
     await choose('Topo')
     await at(4)
     expect(network.writes()).toBe(4)

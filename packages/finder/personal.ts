@@ -11,6 +11,7 @@ import {
   statsOf,
 } from './personal-stats.ts'
 import { MONTHS, plural } from './personal-words.ts'
+import { shownSessions } from './home-sessions.ts'
 import type { SessionView } from './session-view.ts'
 import type { SitePath } from './site-pages.ts'
 import type {
@@ -400,6 +401,10 @@ export function personalClient(request: Request, origin = '') {
       if (!done || !('ok' in done)) throw new Error('Invalid action response')
       return done
     },
+    /** Tonight's Sessão and the last one, for Início (#2944). */
+    async homeSessions(this: void) {
+      return shownSessions(await read('sessoes', { como: 'inicio' }))
+    },
     /** The open Sessões she sees (#2172). */
     async sessions(this: void) {
       return shaped<{ sessions: SessionListed[] }>(
@@ -459,14 +464,13 @@ export const dayText = (day: string) => {
   return `${date}/${month}/${year}`
 }
 
-/** The line under a watch's title: the day, the Nota, Reprise, where from
+/** The line under a watch's title, whose Nota the card draws: the day, Reprise, where from
  * and "só você", in the site's words. */
 export function watchDetails(
   watch: WatchView & Partial<Pick<HistoryWatchView, 'visibility'>>,
 ) {
   return [
     watch.day ? dayText(watch.day) : 'Não lembro o dia',
-    watch.rating !== null && `Nota ${watch.rating}`,
     watch.rewatch && 'Reprise',
     SOURCES[watch.source.kind],
     watch.visibility === 'private' && 'Só você',
@@ -616,7 +620,6 @@ export function feedDetails(item: FeedItemView) {
           ? `Numa Sessão em ${dayText(item.watch.day)}`
           : 'Numa Sessão',
         companyText(item.with),
-        item.watch.rating !== null && `Nota ${item.watch.rating}`,
       ]
         .filter(Boolean)
         .join(' · ')
@@ -650,13 +653,12 @@ export function countsText(
     .join(' · ')
 }
 
-/** The line under a Resenha's title: who, the day, the Nota, Reprise and the Curtidas and comments. */
+/** The line under a Resenha's title: who, the day, Reprise and the Curtidas and comments. */
 export function writeupDetails(writeup: WriteupView) {
   const { watch } = writeup
   return [
     writeup.person.name,
     watch.day ? dayText(watch.day) : 'Não lembra quando',
-    watch.rating !== null && `Nota ${watch.rating}`,
     watch.rewatch && 'Reprise',
     countsText(writeup.counts),
   ]

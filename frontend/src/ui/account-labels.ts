@@ -14,8 +14,8 @@ import {
   FLAG_REASONS,
 } from '#/content/person-action'
 import { listed, MONTHS } from './dates'
-import { ratingFromFive } from './ds/nota'
 import type { Bonus } from '@filmes/engine'
+import { starsAmount } from '@filmes/finder/stars'
 import { HOME } from './session-actions'
 
 export const LOGIN = {
@@ -33,7 +33,7 @@ export const LOGIN = {
       },
       {
         title: 'Jardim Suspenso',
-        why: 'Está na lista de Teo, e Iara deu 9 a um parecido',
+        why: 'Está na lista de Teo, e Iara deu 4,5 estrelas a um parecido',
       },
       { title: 'Cais 2', why: 'Pra rir, até 2h, e ninguém viu' },
     ],
@@ -531,14 +531,12 @@ export const PERSON = {
      * Notas her taste neighbours, chosen without each one, could predict:
      * fewer than her count when no neighbour rated a film (#1420). */
     predictionError: (error: number, films: number, name: string | null) => {
-      const rounded = Math.round(error * 10) / 10
-      const points = rounded < 2 ? 'ponto' : 'pontos'
       const whose = name === null ? '' : ` de ${name}`
       const these =
         films === 1
           ? `Na 1 nota${whose}`
           : `Nas ${films.toLocaleString('pt-BR')} notas${whose}`
-      return `${these} que deu para testar, a previsão errou ${rounded.toLocaleString('pt-BR')} ${points} em média.`
+      return `${these} que deu para testar, a previsão errou ${starsAmount(error)} em média.`
     },
     rate: 'Dar notas',
     // The page's own title (#274, #1301): each app's card brings in and
@@ -693,7 +691,7 @@ export const PERSON = {
     ({
       alvo: 'Esse filme ou nome não está no Catálogo. Busque de novo e escolha um resultado.',
       pedido:
-        'Falta um campo ou um valor não vale. Confira o texto, o alvo e a Nota de 1 a 10.',
+        'Falta um campo ou um valor não vale. Confira o texto, o alvo e a Nota.',
       item: `Esse item já não está no arquivo de ${name}.`,
       repetido: `Assim ele ficaria igual a outro item do arquivo de ${name}. Nada mudou.`,
       email: `Para entrar, ${name} precisa de um e-mail do Google válido.`,
@@ -832,15 +830,10 @@ export const PERSON = {
       : `https://www.wikidata.org/wiki/${id}`,
   /** An engine label in plain words: "tag: chuva" is the tag “chuva”. */
   plainLabel: (label: string) => label.replace(/^tag: (.+)$/, 'a tag “$1”'),
-  /** A Nota on the 1 to 10 scale she gives it on (the rating screen, the
-   * Cartaz's Já vi): the engine keeps it from 0,5 to 5, so 4.5 is "nota 9 de 10"
-   * (#268). */
-  ratingText: (rating: number) => `nota ${ratingFromFive(rating)}`,
   sourceText,
   /** Where a Nota came from, by its service on the page of the Pessoa
-   * (`name`), with the stars it had there when the source rates on 5:
-   * "Letterboxd (4,5★)". */
-  ratingSource: (rating: number, source: string | null, name = '') => {
+   * (`name`): the Nota beside it is in stars, as the service has it. */
+  ratingSource: (source: string | null, name = '') => {
     if (source === null) return null
     // The rating screen's Notas (the engine's `RATING_SCREEN_SOURCE`).
     if (source === 'notas no site') return 'Dar notas'
@@ -851,15 +844,11 @@ export const PERSON = {
         : (new RegExp(`^(.+?) d[eoa] ${escapeRegExp(name)}$`).exec(
             source,
           )?.[1] ?? null)
-    const label = sourceText(service ?? source)
-    if (label === null) return null
-    return /letterboxd/i.test(label)
-      ? `${label} (${String(rating).replace('.', ',')}★)`
-      : label
+    return sourceText(service ?? source)
   },
   /** What is wrong with a field, under it (`formProblem`). */
   fieldProblem: ({ field, problem }: { field: string; problem: string }) => {
-    if (problem === 'rating') return 'A Nota vai de 1 a 10.'
+    if (problem === 'rating') return 'A Nota vai de 0,5 a 5 estrelas.'
     if (problem === 'film')
       return field === 'filme'
         ? 'Falta o filme: busque pelo título e escolha um resultado.'
@@ -1027,11 +1016,7 @@ export const PERSON_CHILD_AGE = {
 } as const
 
 // The words of the Compatibilidade on the Pessoa page (#403): how close each other Pessoa rates the films both rated,
-// and the films where they agree and diverge most, each Nota on the 1 to 10 of the Já vi.
-
-/** "8,5", and "9" for a whole Nota (#1098). */
-const nota = (n: number) =>
-  n.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+// and the films where they agree and diverge most, each Nota in stars.
 
 export const COMPATIBILITY = {
   title: 'Compatibilidade',
@@ -1063,9 +1048,6 @@ export const COMPATIBILITY = {
   diverge: 'Discordam em',
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
-  /** Each one's Nota, 1 to 10, as Brazil writes it: "Bruno 9 · Quim 8,5". */
-  ratings: (name: string, mine: number, other: string, theirs: number) =>
-    `${name} ${nota(mine)} · ${other} ${nota(theirs)}`,
 } as const
 
 // "Seu nome" (#926): Meu gosto's Conta and the Guia de início.

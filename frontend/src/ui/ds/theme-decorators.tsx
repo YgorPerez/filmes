@@ -185,6 +185,7 @@ export const SAMPLE_GROUPS: readonly FilterGroup[] = [
   {
     id: 'genre',
     title: 'Gênero',
+    main: true,
     options: GENRES.map((g) => ({
       value: g,
       label: g,
@@ -193,6 +194,7 @@ export const SAMPLE_GROUPS: readonly FilterGroup[] = [
   {
     id: 'decade',
     title: 'Década',
+    main: true,
     options: DECADES.map((d) => ({ value: d, label: `Anos ${d}` })),
   },
   {

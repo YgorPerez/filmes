@@ -42,6 +42,7 @@ export function TextField({
     return (
       <Button
         size="field"
+        className={input.className}
         focusable
         hasTVPreferredFocus={preferred || mode === 'returned'}
         accessibilityLabel={value ? `${label}, ${shown}` : label}

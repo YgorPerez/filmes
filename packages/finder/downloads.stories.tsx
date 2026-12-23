@@ -10,7 +10,7 @@ import { downloads } from './story-titles'
 
 // Downloads on the phone and the TV (#2723): the room on this device, the
 // download preferences and each profile's titles, one under a PIN, as
-// `views.downloads` in `index.tsx` draws them. Outside her shell: it opens
+// `downloads-screen.tsx` draws them. Outside her shell: it opens
 // offline too, so the phone gives the way back on the page (#2885).
 
 export default {
@@ -24,7 +24,7 @@ const press = () => undefined
 function Downloads({ television }: { television: boolean }) {
   return (
     <ScreenFrame television={television}>
-      {!television && <BackLink onPress={press} />}
+      {!television && <BackLink label="Você" onPress={press} />}
       <PageTitle>Downloads</PageTitle>
       <DownloadDestination client={downloads} television={television} />
       <DownloadAction

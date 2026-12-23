@@ -1,6 +1,16 @@
 import type { CatalogMemory } from './catalog-memory.ts'
 import { pick, type Filters, type Group, type Option } from './discovery.ts'
-import { facetSummary } from './filter-navigation.ts'
+import type { TriState } from './filter-cycle.ts'
+import {
+  moreOn,
+  quickOver,
+  type ExploreChrome,
+  type ExploreQuickChip,
+  type QuickChipId,
+} from './explore-chrome.ts'
+import { GALLERY_PARAMS, MAIN_GROUPS } from './filter-fields.ts'
+import { facetSummary, type FacetSummary } from './filter-navigation.ts'
+import { gallerySearch } from './filter-query.ts'
 import { KIND_WORDS } from './kind-choices.ts'
 import { clearGallery, switchKind } from './title-search.ts'
 
@@ -8,10 +18,9 @@ import { clearGallery, switchKind } from './title-search.ts'
 // each with a line of what it has on, and one facet's values, included or
 // excluded; client-safe, so the node tests read it.
 
-/** What a value press needs besides the facet: Incluir/Excluir, and the
- * kind's memory for a switch of Tipo (#2714). */
+/** What a press on Tipo needs besides the facet: the kind's memory
+ * (#2714). */
 export type ValueContext = {
-  excluding?: boolean
   memory?: CatalogMemory
   otherFilters?: Filters
 }
@@ -22,7 +31,7 @@ export type FacetRow = {
   key: string
   title: string
   /** What it has on; null with nothing. */
-  summary: string | null
+  summary: FacetSummary | null
   on: boolean
   /** A switch that a press turns, with no screen of its own. */
   toggle?: boolean
@@ -31,7 +40,7 @@ export type FacetRow = {
 export type FacetValue = {
   value: string
   label: string
-  state: 'include' | 'exclude' | 'none'
+  state: TriState
 }
 
 /** The words of the filter screens, the same on the phone and the TV. */
@@ -41,9 +50,6 @@ export const FILTER_SCREEN_WORDS = {
   back: 'Voltar',
   clear: 'Limpar',
   nobodySaw: 'Só o que ninguém viu',
-  include: 'Incluir',
-  exclude: 'Excluir',
-  selection: 'Ao marcar um valor',
   findOptions: 'Buscar opções',
   narrow: (title: string) => `Buscar em ${title}`,
   /** The one velvet: how many titles the filters leave, live. */
@@ -111,22 +117,101 @@ export function facetRows(
     ])
     const summary =
       facetSummary([...group.options, ...found], on) ??
-      (key === 'tipo' ? KIND_WORDS.all : null)
+      (key === 'tipo'
+        ? facetSummary([], { [KIND_WORDS.all]: 'include' })
+        : null)
     return { key, title, summary, on: facetOn(group, filters) }
   })
 }
 
+/** The facet each quick chip opens (#2770): its key among the groups. */
+export const QUICK_FACETS: Readonly<Record<QuickChipId, string>> = {
+  genres: GALLERY_PARAMS.genres.include,
+  decades: GALLERY_PARAMS.decades.include,
+  services: GALLERY_PARAMS.services.include,
+  rating: 'nota',
+  seen: 'visto',
+}
+
+/** The chip Explorar's row shows whole (#2970): the one she just picked, by
+ * its own key or its facet's, else the Destaque on, else the kind. */
+export function shownChip(
+  { kinds, highlights, shelves, quick }: ExploreChrome,
+  picked?: string,
+) {
+  const lists = [...highlights, ...shelves]
+  const find = (key?: string) =>
+    lists.find((chip) => chip.on && chip.key === key)?.key ??
+    quick.find((chip) => chip.on && QUICK_FACETS[chip.id] === key)?.id
+  return (
+    find(picked) ??
+    lists.find((chip) => chip.on)?.key ??
+    kinds?.find((chip) => chip.on)?.key
+  )
+}
+
+/** The order's facet, which Ordenar opens with the size of the posters
+ * (#2942): no row of Filtros. */
+export const SORT_FACET = 'ordem'
+
+const MAIN_KEYS: readonly string[] = MAIN_GROUPS.map(
+  (group) => GALLERY_PARAMS[group].include,
+)
+
+/** Filtros' first screen (#2969): the row's quick chips over the draft, the
+ * facets open as chips, and the others, a row each, with how many filters
+ * are on there. A facet Rápidos has is no row, nor is the order. */
+export function firstScreen(
+  groups: readonly Group[],
+  filters: Filters,
+  found: readonly Option[] = [],
+  chips: readonly ExploreQuickChip[] = [],
+) {
+  const { grupo, ...own } = filters
+  const search = gallerySearch(own)
+  const labelOf = (group: QuickChipId, value: string) =>
+    groups
+      .find((g) => g.key === QUICK_FACETS[group])
+      ?.options.find((option) => option.value === value)?.label ?? value
+  // In a group, Já vi is the switch "Só o que ninguém viu".
+  const quick = quickOver(
+    chips.filter((chip) => !(grupo && chip.id === 'seen')),
+    search,
+    labelOf,
+  )
+  const above = new Set([
+    ...MAIN_KEYS,
+    SORT_FACET,
+    ...quick.map((chip) => QUICK_FACETS[chip.id]),
+  ])
+  return {
+    quick,
+    main: groups.filter((group) => MAIN_KEYS.includes(group.key)),
+    rows: facetRows(groups, filters, found).filter(
+      (row) => !above.has(row.key),
+    ),
+    more: moreOn(search),
+  }
+}
+
+/** Todos among the kinds (#2918): the value of no `tipo`. */
+const EVERY_KIND = ''
+
 /** One facet's values: its options, those a search found, and any on that
- * neither lists. */
+ * neither lists. Tipo starts at Todos, its default. */
 export function facetValues(
   group: Group,
   filters: Filters,
   found: readonly Option[] = [],
 ): FacetValue[] {
   const { included, excluded } = chosen(group, filters)
-  const on = new Set(included)
+  const kinds = group.key === 'tipo'
+  const on = new Set(kinds && included.length === 0 ? [EVERY_KIND] : included)
   const off = new Set(excluded)
-  const options = new Map(group.options.map((o) => [o.value, o.label]))
+  const options = new Map([
+    ...(kinds ? [[EVERY_KIND, KIND_WORDS.all] as const] : []),
+    ...group.options.map((o) => [o.value, o.label] as const),
+  ])
   for (const o of found)
     if (!options.has(o.value)) options.set(o.value, o.label)
   for (const v of [...included, ...excluded])
@@ -138,20 +223,23 @@ export function facetValues(
     .map(([value, label]) => ({
       value,
       label,
-      state: on.has(value) ? 'include' : off.has(value) ? 'exclude' : 'none',
+      // As the address reads it: on both sides, a value is excluded.
+      state: off.has(value) ? 'exclude' : on.has(value) ? 'include' : 'none',
     }))
 }
 
-/** A press on a value: on or off, included or excluded; a kind switches
- * the Galeria's kind. */
+/** A press on a value: one step along the cycle, or on and off; a kind
+ * switches the Galeria's kind, and Todos leaves the one that is on. */
 export function chooseValue(
   group: Group,
   filters: Filters,
   value: string,
-  { excluding = false, memory, otherFilters }: ValueContext = {},
+  { memory, otherFilters }: ValueContext = {},
 ): Filters {
-  if (group.key !== 'tipo') return pick(filters, group, value, excluding)
-  const on = filters.tipo === value
+  if (group.key !== 'tipo') return pick(filters, group, value)
+  const every = value === EVERY_KIND
+  if (every && !filters.tipo) return filters
+  const on = every || filters.tipo === value
   return switchKind(filters, on ? undefined : value, {
     memory,
     left: otherFilters,

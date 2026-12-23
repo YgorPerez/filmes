@@ -37,7 +37,7 @@ describe('the Como foi card', () => {
   it('is the film’s alone: no key and no Presente in its address', () => {
     const card = quickReactionCard(FILM)
     expect(card.path).toBe('/cartao/como-foi.jpg?filme=tt9000100')
-    expect(card.shows).toEqual({ revision: 1, title: 'Cais 2', poster: null })
+    expect(card.shows).toEqual({ revision: 2, title: 'Cais 2', poster: null })
   })
 
   it('draws the film’s card from the Catálogo, read once with no Conta, cached for a day when current', async () => {

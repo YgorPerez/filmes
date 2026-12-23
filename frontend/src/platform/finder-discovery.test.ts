@@ -92,7 +92,7 @@ test('Finder: Explorar sends the chips the web draws: sort, quick, logos, remova
     'services',
     'seen',
   ])
-  expect(chrome.quick[0]).toMatchObject({ text: 'Gênero: Drama', on: true })
+  expect(chrome.quick[0]).toMatchObject({ text: 'Gênero · 2', on: true })
   expect(chrome.active).toContainEqual(
     expect.objectContaining({
       label: 'Drama',

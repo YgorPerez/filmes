@@ -1,9 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { YouLanding } from '../you-landing'
+import { SettingsLanding, YouLanding } from '../you-landing'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 
-// `/voce`, Você's landing (#987): Bruno's name, his record, his account and
-// Sair, under the Você tab.
+// `/voce`, Você's landing (#987): Bruno's face and name, a row for each of
+// his pages and Sair, under the Você tab; and Ajustes (#2972), as an admin
+// sees it.
 
 export default {
   title: 'Screens/Voce',
@@ -11,15 +12,19 @@ export default {
   ...onScreen('/voce'),
   args: {
     avatar: undefined,
-    visibility: true,
-    review: '/pessoas/bruno/retrospectiva/2026',
+    profile: true,
     name: STORY_OWNER.name,
     email: STORY_OWNER.email,
     handle: STORY_OWNER.person,
     stats: '/pessoas/bruno/estatisticas',
-    admin: false,
-    pushFailing: false,
   },
 } satisfies Meta<typeof YouLanding>
 
 export const Web: StoryObj<typeof YouLanding> = {}
+
+export const Settings: StoryObj<typeof YouLanding> = {
+  ...onScreen('/voce/ajustes'),
+  render: () => (
+    <SettingsLanding handle={STORY_OWNER.person} admin pushFailing={false} />
+  ),
+}

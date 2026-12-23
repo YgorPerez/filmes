@@ -1,4 +1,6 @@
 import { attendeeSlugs } from './session-selection'
+import type { HomeSessions } from '@filmes/finder/home-sessions'
+import { homeSessions, homeShelf, type HomeShelf } from './home-sessions'
 import { playbackFractions } from './playback-fractions'
 import { homeRows, shelfContext } from './shelf-context'
 import { titleCards } from './title-cards'
@@ -19,6 +21,7 @@ import {
   destination,
   type Result,
   failureOf,
+  parameter,
   rejected,
 } from './form-post'
 import {
@@ -51,7 +54,7 @@ import {
   type ListedPreset,
   type RecommendSessionRequest,
   sessionRedoRequest,
-  type SessionSummary,
+  repeatSession,
   streamingServices,
   feedbackEpisodes,
   recordedFeedback,
@@ -70,13 +73,8 @@ import {
   type SurpriseDraw,
   confirmTonight,
   reopenVotes,
-  chosenReactions,
-  filmCovers,
-  requestToday,
   SETUP_STEPS,
-  type BillboardReaction,
   staleSessions,
-  type StaleSession,
   type SetupStep,
   type SetupStepState,
   shelfPage,
@@ -91,6 +89,14 @@ import {
   SESSIONS_PATH,
 } from '#/content/paths'
 import { appEngine, logEngineError } from './engine'
+import { valueOf } from './engine-log'
+import {
+  sessionFilms,
+  type SessionFilm,
+  sessionItem,
+  type SessionItem,
+  type SessionPerson,
+} from './session-item'
 import {
   appNotes,
   appPrograms,
@@ -138,9 +144,7 @@ import {
   moodChoices,
   sessionPeople,
   type SessionEdits,
-  type SessionPerson,
 } from './households'
-import { sessionFilms, type SessionFilm } from './session-link'
 import { appQuickReactionLink } from './imports'
 import type { ReplyRefusal } from '#/content/owner'
 import type { SetupSkipCommand } from '#/content/people-mutations'
@@ -230,47 +234,7 @@ export const pageReading = (reading: RequestReading): PageReading => ({
 // in `casa`, which the Session records (`household`); "Lá em casa" or the Casa's name in the sentence does the same
 // through "Ler". Server only.
 
-export type { SessionPerson } from './households'
-
-/** A Session, as the list and its page show it. */
-export type SessionItem = {
-  posters?: {
-    id: string
-    title: string
-    src: string | null
-    fraction: number
-  }[]
-  id: string
-  date: string
-  request: string | null
-  attendees: SessionPerson[]
-  recommendation: SessionFilm[]
-  open: boolean
-  /** What the Feedback chose: the film, or null ("não vimos nada", or
-   * still open); its title is null when the Catálogo does not have it
-   * (#1034). */
-  chosen: { id: string; title: string | null } | null
-  moods: string[]
-  /** The Restrições' labels ("até 2h", "com criança de 7 anos"). */
-  constraints: string[]
-  /** The current version: 2 after one redo (#272). */
-  version: number
-  /** Open and its current version from before today: "para contar" from
-   * the day after (#936). */
-  toTell: boolean
-  /** What the Dono added from the Cartaz, in order. */
-  additions: string[]
-  /** The Casa it started from (#489): its name to a Dono in it, `deleted`
-   * once it is gone; null or absent without one, or one she does not
-   * see. */
-  household?: { name: string | null; deleted: boolean } | null
-  /** Told only by Como foi (#1074): the page offers Contar, not Corrigir
-   * (#1076). */
-  partial?: true
-  /** The slug of the Dono who opened it; absent when the file does not
-   * say (#1223). */
-  opener?: string
-}
+export type { SessionItem, SessionPerson } from './session-item'
 
 /** A Programa as the form offers it: its name, what it marks, and
  * whether it is the Dono's own (#635). */
@@ -354,36 +318,6 @@ export interface Sessions {
 
 const ok = <A>(output: A): Outcome<A> => ({ exitCode: 0, output })
 
-function item(
-  s: SessionSummary,
-  people: ReadonlyMap<string, SessionPerson>,
-): SessionItem {
-  const recommendation = sessionFilms(s.recommendation)
-  return {
-    id: s.id,
-    date: s.date,
-    request: typeof s.request === 'string' ? s.request : null,
-    attendees: attendeeSlugs(s.attendees).map(
-      (person) => people.get(person) ?? { person, name: person, owner: false },
-    ),
-    recommendation,
-    open: s.open,
-    chosen: s.chosen === null ? null : { id: s.chosen, title: s.chosenTitle },
-    moods: [...s.moods],
-    constraints: [...s.constraints],
-    version: s.version,
-    toTell: s.toTell,
-    additions: [...s.additions],
-    household:
-      s.household === null ||
-      (s.household.name === null && !s.household.deleted)
-        ? null
-        : { name: s.household.name, deleted: s.household.deleted },
-    ...(s.partial && { partial: true as const }),
-    ...(s.owner !== null && { opener: s.owner }),
-  }
-}
-
 /** Sends, off the request, the Convites of Session `session` opened by the
  * Dono `owner` (#585). */
 export type Invite = (session: string, owner: string) => void
@@ -464,7 +398,7 @@ export function sessionsFromEngine(
       const known = await people()
       if (known.exitCode !== 0) return known
       const byslug = new Map(known.output.map((p) => [p.person, p]))
-      return ok(listed.output.sessions.map((s) => item(s, byslug)))
+      return ok(listed.output.sessions.map((s) => sessionItem(s, byslug)))
     },
     async one(id) {
       const [found, known] = await Promise.all([
@@ -478,7 +412,7 @@ export function sessionsFromEngine(
       if (found.output === null) return ok(null)
       if (known.exitCode !== 0) return known
       const byslug = new Map(known.output.map((p) => [p.person, p]))
-      return ok(item(found.output, byslug))
+      return ok(sessionItem(found.output, byslug))
     },
     async options() {
       // Side by side: TMDB's list of services may wait on the network.
@@ -580,13 +514,6 @@ async function rateableSlugs(
         .map((p) => p.slug),
     ),
   )
-}
-
-/** The outcome's value, or null (logged) when the engine failed. */
-function valueOf<A>(outcome: Outcome<A>): A | null {
-  if (outcome.exitCode === 0) return outcome.output
-  logEngineError(outcome)
-  return null
 }
 
 /** What `/sessoes` lists; null when the engine cannot run here. */
@@ -1211,6 +1138,52 @@ export const appRepeatDraft = async (id: string, viewer: string) => {
     await appEngine().run(sessionRedoRequest(id), { owner: viewer }),
   )
   return asked && repeatDraft(asked)
+}
+
+/** Refazer on Início (#2944): opens a Sessão with the group and the request
+ * of Sessão `id`, as `person`, and invites the other Presentes. */
+export async function repeatFor(engine: Engine, person: string, id: string) {
+  const opened = await engine.run(repeatSession(id), { owner: person })
+  if (opened.exitCode === 0)
+    void inviteAttendees(opened.output.session.id, person)
+  return opened
+}
+
+/** To the Sessão it opened, or to Nova Sessão
+ * filled as that one was asked, saying why not. */
+async function repeatAction(
+  http: Request,
+  owner: Owner | null,
+  id: string,
+  engine: Engine,
+  notes: Notes,
+  origin: string | undefined,
+): Promise<Result> {
+  const poster = authorize(http, owner, origin)
+  if (isResult(poster)) return poster
+  const opened = await repeatFor(engine, poster.person, id)
+  if (opened.exitCode !== 0) {
+    const query = new URLSearchParams({ repetir: id, erro: refusalOf(opened) })
+    return destination(`/sessoes/nova?${query}`)
+  }
+  const { session, warnings } = opened.output
+  const token = notes.remember({ warnings: [...warnings], addition: null })
+  return destination(
+    `${sessionPath(session.id)}?feito=aberta${token ? `&nota=${token}` : ''}`,
+  )
+}
+
+/** The Refazer's route for the app. */
+export async function serveRepeat(http: Request, id: string) {
+  const { owner, origin } = await identity(http)
+  return repeatAction(
+    http,
+    owner,
+    parameter(id),
+    appEngine(),
+    appNotes(),
+    origin,
+  )
 }
 
 // --- editing an open Session's request (#372) ------------------------------------
@@ -2001,9 +1974,6 @@ export const serveReopen = async (request: ReopenCommand, id: string) => {
 /** A step as the home shows it. */
 export type SetupStepView = SetupStepState
 
-/** The Sessão the home shows. */
-export type LatestSession = SessionItem
-
 /** Where the Dono stands in the guide: every step, done, skipped or
  * pending, her Notas toward the 10 of Meu gosto, and whether she has
  * fewer than the ruler's minimum, which calls her to the rating mode
@@ -2023,41 +1993,10 @@ export type HomeData = {
   /** The guide, also once complete (the home hides it then); null when the
    * engine cannot say. */
   setup: SetupView | null
-  /** The latest Sessão she was in still to tell, else the latest one;
-   * null with none. */
-  latest: LatestSession | null
+  /** Tonight's Sessão and the last one (#2944). */
+  sessions: HomeSessions
   /** Where the Claude app connects (`/mcp`); null without `APP_ORIGIN`. */
   mcpUrl: string | null
-  /** Today (`YYYY-MM-DD`), so the latest Sessão says "Hoje" or "Ontem";
-   * null when the engine cannot say. */
-  today: string | null
-  /** The latest Sessão's covers by IMDb id; a film missing or null has
-   * none, and its row shows the tape's spine. */
-  covers: Record<string, string | null>
-  /** Her open Sessões from before today, the latest first: the home asks
-   * how each went (#546). */
-  stale: StaleSession[]
-  /** The counted latest Sessão's chosen film: each Presente's Nota
-   * prevista beside what she gave (#1459). Absent while open, for "não
-   * vimos nada" or when the engine cannot say. */
-  reactions?: readonly BillboardReaction[]
-}
-
-/** What the home asks the engine besides the guide and the Sessions:
- * today's date, the latest Sessão's covers and her stale Sessões. */
-export interface HomeShelf {
-  today(): Promise<string | null>
-  covers(films: readonly string[]): Promise<Record<string, string | null>>
-  stale(person: string): Promise<StaleSession[]>
-  /** The chosen film's reactions of counted Sessão `session`; null when
-   * there are none or the engine cannot say. */
-  reactions?(session: string): Promise<readonly BillboardReaction[] | null>
-}
-
-const NO_SHELF: HomeShelf = {
-  today: async () => null,
-  covers: async () => ({}),
-  stale: async () => [],
 }
 
 /** The Claude app holds a connection (an OAuth grant) for the email. */
@@ -2093,13 +2032,10 @@ async function startData(
   }
 }
 
-/** The films whose covers the latest Sessão shows: its list, and the
- * chosen film when the list does not have it (#1459). */
-const coverFilms = (s: SessionItem) => {
-  const films = s.recommendation.map((f) => f.id)
-  return s.chosen === null || films.includes(s.chosen.id)
-    ? films
-    : [...films, s.chosen.id]
+const NO_SHELF: HomeShelf = {
+  today: async () => null,
+  covers: async () => ({}),
+  reactions: async () => null,
 }
 
 /** What `/` shows to the logged-in Dono, from the guide and every Sessão
@@ -2112,38 +2048,15 @@ export async function homeData(
   origin: string | undefined,
   shelf: HomeShelf = NO_SHELF,
 ): Promise<HomeData> {
-  const seen = sessions ?? []
-  const attended = seen.filter((s) =>
-    s.attendees.some((a) => a.person === owner.person),
-  )
-  // The ones she was in; with none, the ones she opened: a Dono who only
-  // opened Sessões for the child she cares for is past the start too, and
-  // her home shows them, not the first visit's guide (#1223). Never the
-  // others her Conta sees (a Dono of before keeps every Pessoa, #815).
-  const mine =
-    attended.length > 0
-      ? attended
-      : seen.filter((s) => s.opener === owner.person)
-  // The latest still to tell comes first (#272): it is the one waiting
-  // for her, with "Contar como foi" at hand.
-  const latest = mine.find((s) => s.open) ?? mine[0] ?? null
-  const told = latest !== null && !latest.open && latest.chosen !== null
-  const [start, today, covers, stale, reactions] = await Promise.all([
+  const { person } = owner
+  const [start, hers] = await Promise.all([
     startData(owner, source, origin),
-    shelf.today(),
-    latest ? shelf.covers(coverFilms(latest)) : {},
-    shelf.stale(owner.person),
-    told && shelf.reactions ? shelf.reactions(latest.id) : null,
+    homeSessions(person, sessions ?? [], shelf, {
+      today: await shelf.today(),
+      self: person,
+    }),
   ])
-  return {
-    person: owner.person,
-    ...start,
-    latest,
-    today,
-    covers,
-    stale,
-    ...(reactions !== null && reactions.length > 0 && { reactions }),
-  }
+  return { person, ...start, sessions: hers }
 }
 
 const isSetupStep = (value: unknown): value is SetupStep =>
@@ -2186,21 +2099,11 @@ async function appStaleSessions(person: string) {
   ]
 }
 
-/** Today and the covers from the app's engine. */
-const appShelf: HomeShelf = {
-  today: async () => valueOf(await appEngine().run(requestToday)),
-  covers: async (films) =>
-    valueOf(await appEngine().run(filmCovers({ films }))) ?? {},
-  stale: appStaleSessions,
-  reactions: async (session) =>
-    valueOf(await appEngine().run(chosenReactions({ session }))),
-}
-
 /** Her stale Sessões and today, for Nova Sessão (#546). */
 export const appStale = async (person: string) => {
   const [sessions, today] = await Promise.all([
     appStaleSessions(person),
-    appShelf.today(),
+    homeShelf(appEngine()).today(),
   ])
   return { sessions, today }
 }
@@ -2212,7 +2115,7 @@ export const appHome = async (owner: SetupGuideOwner) =>
     appSetupGuide(appConnected),
     await appSessionList(owner.person),
     serverEnv().APP_ORIGIN,
-    appShelf,
+    homeShelf(appEngine()),
   )
 
 /** Meu gosto's part of the guide for the app, for the logged-in Dono. */
@@ -2231,9 +2134,11 @@ export const serveSetupSkip = async (request: SetupSkipCommand) => {
 
 /** A film on a shelf, as the home draws it: the title card's view model (#2151, ADR 0017). */
 export type ShelfFilm = TitleCard & {
-  /** Only the film the home opens on carries these two (#2830). */
+  /** Only the film the home opens on carries these three (#2830). */
   readonly synopsis?: string
   readonly backdrop?: string
+  /** Its trailer on YouTube, which only a wide hero plays (#2971). */
+  readonly trailer?: string
 }
 
 /** One row of the home. */
@@ -2272,9 +2177,11 @@ const NONE: HomeShelves = { failed: true, shelves: [] }
 const heroFacts = (film: {
   synopsis: string | null
   backdrop?: string | null
+  trailer?: string
 }) => ({
   ...(film.synopsis && { synopsis: film.synopsis }),
   ...(film.backdrop && { backdrop: film.backdrop }),
+  ...(film.trailer && { trailer: film.trailer }),
 })
 
 /** Her shelves; none when the engine refused them (the log says why). */
@@ -2375,7 +2282,7 @@ export async function appSessionRows(viewer: string) {
   const fractions = await playbackFractions(appEngine(), viewer, films)
   const ids = new Set(Object.keys(fractions))
   if (!ids.size) return sessions
-  const covers = await appShelf.covers([...ids])
+  const covers = await homeShelf(appEngine()).covers([...ids])
   return sessions.map((session, index) => ({
     ...session,
     posters: visible[index]

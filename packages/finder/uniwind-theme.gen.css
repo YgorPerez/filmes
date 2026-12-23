@@ -44,6 +44,12 @@
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 20px;
+  --spacing-gutter: 16px;
+  --spacing-gutter-wide: 48px;
+  --spacing-section: 32px;
+  --spacing-group: 12px;
+  --spacing-control: 44px;
+  --spacing-control-lg: 52px;
   --color-background: #130c10;
   --color-foreground: #f6eff2;
   --color-card: #1d151a;

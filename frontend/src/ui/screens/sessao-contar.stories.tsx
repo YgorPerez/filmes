@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, waitFor } from 'storybook/test'
+import { expect, waitFor, within } from 'storybook/test'
 import { FeedbackScreen } from '../operations'
 import { onScreen } from './screen.fixture'
 import { OPEN_SESSION } from './session-samples.fixture'
@@ -52,5 +52,38 @@ export const Web: StoryObj<typeof FeedbackScreen> = {
     await waitFor(() =>
       expect(canvasElement.querySelectorAll('[role=combobox]')).toHaveLength(1),
     )
+  },
+}
+
+/** A night told before the stars (#2965): each Nota opens on its stars, and
+ * the form still posts the number it had. */
+export const Kept: StoryObj<typeof FeedbackScreen> = {
+  args: {
+    correcting: true,
+    film: 'tt0140888',
+    draft: {
+      bruno: { reaction: 'nota:7', comment: 'Chorei no fim.' },
+      iara: { reaction: 'nota:10' },
+    },
+  },
+  play: async ({ canvas, canvasElement }) => {
+    const form = canvasElement.querySelector('form')!
+    const posted = () => {
+      const data = new FormData(form)
+      return ['bruno', 'iara'].map((who) => data.get('reacao.' + who))
+    }
+    await expect(posted()).toEqual(['nota:7', 'nota:10'])
+    await expect(
+      within(canvas.getByRole('group', { name: 'Sua nota' })).getByRole(
+        'radio',
+        { name: '3,5 de 5 estrelas' },
+      ),
+    ).toBeChecked()
+    await expect(
+      within(canvas.getByRole('group', { name: 'Nota de Iara' })).getByRole(
+        'radio',
+        { name: '5 de 5 estrelas' },
+      ),
+    ).toBeChecked()
   },
 }

@@ -3,12 +3,15 @@ package cloud.temestudo.finder
 import cloud.temestudo.finder.device.R
 import cloud.temestudo.finder.device.BuildConfig
 
-import android.view.ViewGroup
+import android.widget.Toast
 import java.util.concurrent.Executor
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Bound to one playing title. The phone's queue outlives both this button and the activity. */
+/**
+ * Opções › Baixar on the phone (#2973), bound to one playing title: the row starts the download and
+ * then tells how it goes. The phone's queue outlives both this row and the activity.
+ */
 internal class PlayerDownload(
     private val controls: PlayerControls,
     private val queue: PhoneDownloads,
@@ -37,7 +40,9 @@ internal class PlayerDownload(
         request.optJSONArray("episodes")?.optJSONObject(0)?.put("successorCode", immediate.getString("code"))
     }
 
-    private val button = controls.downloadAction()
+    /** Null before she asks for it, "" once saved; only the main thread touches it. */
+    private var progress: String? = null
+    private var closed = false
     private val subscription = queue.observe { event ->
         if (event.optString("person") == person) {
             if (event.has("films")) update(event.getJSONArray("films"))
@@ -46,13 +51,6 @@ internal class PlayerDownload(
     }
 
     init {
-        button.setOnClickListener {
-            if (queue.preferences() == null) options() else {
-                android.widget.Toast.makeText(button.context, destination(), android.widget.Toast.LENGTH_LONG).show()
-                start(null)
-            }
-        }
-        render(null)
         worker.execute { runCatching { queue.current(person, ::update) } }
     }
 
@@ -64,33 +62,57 @@ internal class PlayerDownload(
     }
 
     private fun status(progress: String) {
-        button.post { render(progress) }
+        controls.post { if (!closed) render(progress) }
     }
 
-    private fun render(progress: String?) {
-        val label = when (progress) {
-            null -> "Baixar"
+    /** The row follows the download. One that stops while she watches also says so over the player. */
+    private fun render(now: String) {
+        val before = progress
+        if (now == before) return
+        progress = now
+        controls.panel.renew(LABEL)
+        if (before != null) trouble(now)?.let { Toast.makeText(controls.context, it, Toast.LENGTH_LONG).show() }
+    }
+
+    private fun trouble(progress: String) = when {
+        progress == "failed" -> "Download interrompido. Tente de novo em Opções."
+        progress == "unsupported" -> "Vídeo incompatível. Escolha outra qualidade para baixar em Opções."
+        progress.startsWith("space:") -> "Download interrompido. " + progress.removePrefix("space:")
+        else -> null
+    }
+
+    fun row(): MenuRow {
+        val now = progress
+        val value = when (now) {
+            null -> null
             "wifi" -> BuildConfig.DOWNLOAD_WIFI
             "offline" -> BuildConfig.DOWNLOAD_OFFLINE
             "queued" -> BuildConfig.DOWNLOAD_QUEUED
-            "failed" -> "Tentar novamente"
+            "failed" -> "Interrompido · Tentar novamente"
             "unsupported" -> "Vídeo incompatível · Tente outra qualidade"
             "" -> "Baixado"
-            else -> progress.removePrefix("space:")
+            else -> now.removePrefix("space:")
         }
-        button.text = if ('%' in label) label.split(" · ").first { '%' in it } else label
-        button.contentDescription = label
-        button.isEnabled = progress == null || progress in listOf("failed", "unsupported") || progress.startsWith("space:")
+        return MenuRow(LABEL, R.drawable.player_download, value,
+            act = if (now == null || trouble(now) != null) ::ask else null)
+    }
+
+    /** The first download asks for the quality and the network; one this phone cannot play, for another quality. */
+    private fun ask() {
+        if (progress == "unsupported" || queue.preferences() == null) return options()
+        Toast.makeText(controls.context, destination(), Toast.LENGTH_LONG).show()
+        start(null)
     }
 
     private fun destination(): String {
         val title = request.optJSONArray("episodes")?.getJSONObject(0)?.getString("title") ?: request.getString("title")
-        return "$title · ${request.getString("name")} · Neste celular · ${storageSize(button.context.filesDir.usableSpace)} livres"
+        return "$title · ${request.getString("name")} · Neste celular · ${storageSize(controls.context.filesDir.usableSpace)} livres"
     }
 
     private fun options() {
-        var quality = 0
-        var cellular = false
+        val saved = queue.preferences()
+        var quality = saved?.optInt("quality") ?: 0
+        var cellular = saved?.optBoolean("cellular") ?: false
         controls.openMenu(destination(), rows = {
             val qualities = PanelSection("quality", "Qualidade", BuildConfig.DOWNLOAD_QUALITIES.map { value ->
                 PanelChoice(if (value == 0) "Padrão" else "${value}p", quality == value) {
@@ -130,7 +152,11 @@ internal class PlayerDownload(
     }
 
     override fun close() {
+        closed = true
         subscription.close()
-        (button.parent as ViewGroup).removeView(button)
+    }
+
+    private companion object {
+        val LABEL = PlayerOptions.label("download")
     }
 }

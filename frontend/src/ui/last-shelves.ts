@@ -6,6 +6,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import type { readHomeShelves } from '#/content/gallery'
 import { ownerQuery } from '#/content/owner'
+import type { CardFacts, CardSends } from './card-marks'
 
 type HomeShelves = Awaited<ReturnType<typeof readHomeShelves>>
 
@@ -42,3 +43,44 @@ export function useLastShelves(
   }, [client, person, shelves])
   return keptShelves(client, person)
 }
+
+/** What Início's cards and its hero post (#2943, #2968), as Explorar's do,
+ * and the shelves kept for her return say it too. The queue comes with the
+ * first mark, never with the page. */
+export function homeSends(client: QueryClient, person: string): CardSends {
+  const sends = async () => (await import('./gallery-query')).cardSends(person)
+  return {
+    seen: async (film, said) => (await sends()).seen(film, said),
+    undo: async (film, tokens) => (await sends()).undo(film, tokens),
+    unsee: async (film) => (await sends()).unsee(film),
+    restore: async (film) => (await sends()).restore(film),
+    list: async (film, on) => (await sends()).list(film, on),
+    keep: (film, facts) =>
+      client.setQueryData<HomeShelves>(shelvesKey(person), (kept) =>
+        kept ? withFacts(kept, film, facts) : kept,
+      ),
+  }
+}
+
+/** `kept` with `facts` on every card of `film`. */
+const withFacts = (
+  kept: HomeShelves,
+  film: string,
+  { seen, watchlist }: CardFacts,
+): HomeShelves => ({
+  ...kept,
+  shelves: kept.shelves.map((shelf) => ({
+    ...shelf,
+    films: shelf.films.map((card) =>
+      card.id === film
+        ? {
+            ...card,
+            ...(seen !== undefined && { seen: seen ?? undefined }),
+            ...(watchlist !== undefined && {
+              watchlist: watchlist ?? undefined,
+            }),
+          }
+        : card,
+    ),
+  })),
+})

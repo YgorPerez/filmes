@@ -16,8 +16,8 @@ import {
 // (`docs/agents/operations.md`), users.sqlite's tables (`DataStore.ts`, `server-env.ts`), the cookies (`owners.ts`,
 // `households.ts`), the push subscription (`push.ts`), the sign-up IP sweep (`owners.ts`, in auth.sqlite, which no
 // backup copies), the torrent's peers and STUN (`packages/finder/browser-torrent.ts`, the app's and the Motor do
-// filmes) and the trailer's frame (`film-view.tsx`). A change to what is kept, for how long or with whom is a
-// new version: bump `PRIVACY_POLICY`.
+// filmes) and the trailer's frame (`film-view.tsx`, and the home's `ds/hero-trailer.tsx` and the TV's `TrailerView.kt`,
+// #2971). A change to what is kept, for how long or with whom is a new version: bump `PRIVACY_POLICY`.
 
 function Controller() {
   return (
@@ -182,10 +182,13 @@ function OutsideServices() {
           Unidos).
         </li>
         <li>
-          <strong>O trailer.</strong> Ao tocar em &quot;Ver o trailer&quot; na
-          página de um filme, a página carrega o player do YouTube (Google,
-          Estados Unidos), pelo endereço youtube-nocookie.com. Antes do toque,
-          nada do YouTube carrega.
+          <strong>O trailer.</strong> O player é do YouTube (Google, Estados
+          Unidos), pelo endereço youtube-nocookie.com. Num computador e na TV, o
+          Início carrega e toca sozinho, sem som, o trailer do filme em
+          destaque, depois de alguns segundos. Num celular, com pouca memória ou
+          com o aparelho pedindo menos movimento ou economia de dados, ele não
+          carrega sozinho. Na página de um filme, ele só carrega quando você
+          toca em &quot;Ver o trailer&quot;.
         </li>
       </List>
     </>

@@ -9,12 +9,11 @@ import {
 import { ROW_PAGE } from '#/content/paths'
 import { readHomeShelves, readShelfPage } from '#/content/gallery'
 import { nameSearch, readProblemParam } from '#/content/person-action'
-import { PENDING_FEEDBACK_PATH } from '#/content/paths'
 import { openPageHeaders } from '#/content/open-page'
 import { adminPushAlert } from '#/content/push-alert'
 import { SITE } from '#/ui/link-preview'
 import { Home } from '#/ui/home'
-import { keptShelves, useLastShelves } from '#/ui/last-shelves'
+import { homeSends, keptShelves, useLastShelves } from '#/ui/last-shelves'
 import { OpenPage, OpenPageFailed, OpenPagePending } from '#/ui/open-page'
 import { PageSkeleton } from '#/ui/page-skeleton'
 
@@ -108,8 +107,6 @@ function HomePage() {
   )
   if (data.visitor !== null || !owner) return null
   const { home, shows, shelves, unfinished, fractions } = data
-  // Hoje's landing is the home, and its end lists what lives under the
-  // tab besides it (#987), `toTell` among them.
   return (
     <Home
       name={
@@ -126,12 +123,12 @@ function HomePage() {
       home={home}
       shelves={shelves}
       lastShelves={lastShelves}
+      sends={homeSends(queryClient, owner.person)}
       loadShelf={loadShelf}
       shows={shows}
       unfinished={unfinished}
       fractions={fractions}
       showDone={readShowDone(search)}
-      toTell={PENDING_FEEDBACK_PATH}
     />
   )
 }

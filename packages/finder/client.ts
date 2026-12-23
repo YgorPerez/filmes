@@ -1,3 +1,4 @@
+import { shownSessions } from './home-sessions.ts'
 import { personalClient, type SessionListed } from './personal.ts'
 import {
   reviewOf,
@@ -72,6 +73,9 @@ export type Download = Pick<Film, 'id' | 'title'> & {
   season?: number
   number?: number
   progress?: string
+  /** Where this device's player left the file, in ms: 0 once seen to the
+   * end, none when it never played here (#2918). */
+  position?: number
 }
 export function libraryGroups(films: Download[]) {
   const groups = new Map<string, { heading?: string; items: Download[] }>()
@@ -106,7 +110,8 @@ export function freeSpaceText(bytes: number) {
 export type DownloadEvent =
   | { revoked: true }
   | { person: string; films: Download[] }
-  | (Download & { person: string; progress: string })
+  /** One title's step; none in `progress` once it is ready. */
+  | (Download & { person: string })
 
 export function updateLibrary(
   person: string,
@@ -117,6 +122,32 @@ export function updateLibrary(
   if (event.person !== person) return films
   if ('films' in event) return event.films
   return films.map((film) => (film.id === event.id ? event : film))
+}
+
+/** Where a download stops until something changes: the Wi-Fi, the room on
+ * the phone or her. */
+const STOPPED = /^(wifi|offline|failed|unsupported|space:)/
+
+/** The titles on their way to this device, for any profile, after an event
+ * (#2955): each one by its profile and its id. */
+export function downloading(
+  active: readonly string[],
+  event: DownloadEvent,
+): readonly string[] {
+  if ('revoked' in event) return []
+  const { person } = event
+  const key = ({ id }: Pick<Download, 'id'>) => person + ' ' + id
+  const films = 'films' in event ? event.films : [event]
+  const others =
+    'films' in event
+      ? active.filter((item) => !item.startsWith(person + ' '))
+      : active.filter((item) => item !== key(event))
+  return [
+    ...others,
+    ...films
+      .filter(({ progress }) => progress && !STOPPED.test(progress))
+      .map(key),
+  ]
 }
 
 export type Episode = {
@@ -266,7 +297,7 @@ export type Downloads = {
 }
 export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
 export type Home =
-  | { kind: 'login'; refused?: boolean; from?: 'pair' }
+  | { kind: 'login'; refused?: boolean; from?: 'pair' | 'downloads' }
   | Pairing
   | {
       kind: 'profiles'
@@ -663,7 +694,7 @@ export function finderClient(request: Request) {
       const body = { person, retry }
       return request('download', body)
     },
-    async library(person: string) {
+    async library(this: void, person: string) {
       return (await request('downloads', { person })) as Download[]
     },
     /** Where the phone starts (#2149): its Casa online; offline, what it
@@ -860,6 +891,19 @@ export function finderClient(request: Request) {
         attendees,
       })) as ShelfData
       return { title: 'Para você', films, ...(session && { session }) }
+    },
+    /** The Casa asks again as its Sessão `session` was asked (#2944); the
+     * new Sessão's id. */
+    async repeat(this: void, session: string) {
+      const opened = (await request('sessao', {
+        repeat: session,
+      })) as ShelfData
+      if (!opened.session) throw new Error('No session opened')
+      return opened.session
+    },
+    /** Tonight's Sessão of the Casa and the last one `person` was in. */
+    async homeSessions(this: void, person: string) {
+      return shownSessions(await request('sessoes', { home: person }))
     },
     /** Recent open and told Sessões of the Casa. */
     async sessions(this: void) {
@@ -1099,10 +1143,18 @@ export function phoneAction(
   return 'Continuar de ' + clockText(position) + quality
 }
 
-/** Whether her shelves say she left a film or an episode halfway. */
-export function halfWatched(unfinished: ShelfData['unfinished'], id: string) {
-  return !!unfinished?.some(
-    (item) => (item.episode?.episode ?? item.id) === id && item.position > 0,
+/** Where a download goes on from, in ms, 0 from the start: what this device
+ * played of the file, which her shelves may not have heard of yet, else what
+ * they say (#2918). */
+export function downloadPlace(
+  film: Pick<Download, 'id' | 'position'>,
+  unfinished: ShelfData['unfinished'],
+) {
+  return (
+    film.position ??
+    unfinished?.find((item) => (item.episode?.episode ?? item.id) === film.id)
+      ?.position ??
+    0
   )
 }
 

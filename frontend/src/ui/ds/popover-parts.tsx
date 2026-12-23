@@ -24,7 +24,7 @@ import {
   type MenuLinkProps,
   type PopoverProps,
 } from './popover-shared'
-import { themeOf } from './theme-of'
+import { sheetOf, themeOf } from './theme-of'
 
 // What `popover.tsx` loads on the first press: the menus and panels whole, on shadcn's pieces over Base UI.
 
@@ -52,17 +52,26 @@ type PanelProps = Omit<PopoverProps, 'kind' | 'children' | 'defaultOpen'> & {
   open: boolean
   setOpen: (open: boolean) => void
   popup: RefObject<HTMLDivElement | null>
+  /** The sheet the first press was in. */
+  host?: HTMLElement
   children: ReactNode
 }
 
-/** The room of the screen around the trigger, once it opens. */
-function useTheme(open: boolean) {
+/** Where what opens goes: the room of the screen around the trigger and, in
+ * a sheet, the sheet itself (`host`), since a modal `<dialog>` covers the
+ * body and takes no press out of it (#2969). */
+function usePlace(open: boolean, host: HTMLElement | undefined) {
   const anchor = useRef<HTMLButtonElement>(null)
   const [theme, setTheme] = useState<string>()
+  const [container, setContainer] = useState(host)
   useLayoutEffect(() => {
     if (open) setTheme(themeOf(anchor.current))
   }, [open])
-  return { anchor, theme }
+  // Before the first press, so nothing that opens moves.
+  useLayoutEffect(() => {
+    setContainer(sheetOf(anchor.current))
+  }, [])
+  return { anchor, theme, container }
 }
 
 function MenuPanel({
@@ -75,9 +84,10 @@ function MenuPanel({
   title,
   align,
   popupClassName,
+  host,
   children,
 }: PanelProps) {
-  const { anchor, theme } = useTheme(open)
+  const { anchor, theme, container } = usePlace(open, host)
   return (
     <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger
@@ -92,6 +102,7 @@ function MenuPanel({
         aria-label={title}
         align={align}
         theme={theme}
+        container={container}
         className={popupClassName}
       >
         <MenuRow.Provider value={MenuLinkRow}>{children}</MenuRow.Provider>
@@ -110,9 +121,10 @@ function PopoverPanel({
   title,
   align,
   popupClassName,
+  host,
   children,
 }: PanelProps) {
-  const { anchor, theme } = useTheme(open)
+  const { anchor, theme, container } = usePlace(open, host)
   return (
     <ShadcnPopover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -127,6 +139,7 @@ function PopoverPanel({
         aria-label={title}
         align={align}
         theme={theme}
+        container={container}
         className={popupClassName}
       >
         {children}
@@ -141,7 +154,7 @@ export function LoadedPopover({
   children,
   align = 'start',
   ...props
-}: PopoverProps & { startOpen: boolean }) {
+}: PopoverProps & { startOpen: boolean; host?: HTMLElement }) {
   const [open, setOpen] = useState(startOpen)
   const popup = useRef<HTMLDivElement>(null)
   const close = useCallback(() => setOpen(false), [])

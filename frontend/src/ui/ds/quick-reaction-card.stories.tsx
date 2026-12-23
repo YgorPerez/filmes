@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { QuickReactionCard } from './quick-reaction-card'
 import { dark } from './theme-decorators'
-import { QUICK_REACTION } from '../social-labels'
+import { QUICK_REACTION } from '../quick-reaction-labels'
 
 // The Como foi link's preview (#1998, map #1993): the question about the film beside its poster, and the scale she
 // taps. The poster here is the spine a poster that did not come shows: the stories run without TMDB.
@@ -25,7 +25,7 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
-/** The film's question, its spine and the ten cells of the scale. */
+/** The film's question, its spine and the scale's five stars. */
 export const Film: Story = {
   play: async ({ canvasElement }) => {
     const card = within(canvasElement).getByRole('img', {
@@ -33,7 +33,7 @@ export const Film: Story = {
     })
     await expect(card).toHaveAttribute('viewBox', '0 0 1200 630')
     await expect(card.querySelectorAll('rect[rx="6"]')).toHaveLength(1)
-    await expect(card.querySelectorAll('rect[rx="8"]')).toHaveLength(10)
+    await expect(card.querySelectorAll('g[fill="none"] path')).toHaveLength(5)
   },
 }
 

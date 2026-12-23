@@ -68,6 +68,8 @@ void test('a facet a chip of Explorar opened goes back to Explorar (#2770)', () 
         facet: undefined,
         straight: undefined,
         draft: undefined,
+        // The TV's focus goes back to that chip (#2918).
+        returned: 'genero',
       },
     },
   })
@@ -88,6 +90,8 @@ void test('Explorar closes the filters, then the rating, then the search', () =>
           facet: undefined,
           straight: undefined,
           draft: undefined,
+          // The TV's focus goes back to Filtros (#2918).
+          returned: 'filters',
         },
       },
     },
@@ -122,6 +126,20 @@ void test('her other pages go back to where they opened, else to Início', () =>
     to: home,
   })
   assert.deepEqual(backStep(menu, true), { step: 'return-home' })
+  // Ajustes (#2972) goes back to Você, on the row that opened it.
+  assert.deepEqual(
+    backStep({ kind: 'menu', settings: true, back: home }, true),
+    {
+      step: 'show',
+      to: { kind: 'menu', settings: undefined, focus: 'settings', back: home },
+    },
+  )
+  // Amigos opens from her Perfil where it has no tab, and goes back there.
+  const profile = { kind: 'social', menu }
+  assert.deepEqual(backStep({ kind: 'social', menu, back: profile }, true), {
+    step: 'show',
+    to: profile,
+  })
   assert.deepEqual(backStep({ kind: 'accounts', menu }, true), {
     step: 'show',
     to: menu,
@@ -131,6 +149,15 @@ void test('her other pages go back to where they opened, else to Início', () =>
   })
   for (const kind of ['import', 'device', 'social', 'site'])
     assert.deepEqual(backStep({ kind, menu }, true), { step: 'show', to: menu })
+  assert.deepEqual(backStep({ kind: 'about', back: menu }, true), {
+    step: 'show',
+    to: menu,
+  })
+  const login = { kind: 'login' }
+  assert.deepEqual(backStep({ kind: 'about', back: login }, false), {
+    step: 'show',
+    to: login,
+  })
   for (const kind of ['you', 'friends', 'sessions']) {
     assert.deepEqual(backStep({ kind, back: home }, true), {
       step: 'show',
@@ -160,6 +187,20 @@ void test('a failed page leaves; Downloads goes back to her launch', () => {
   })
   for (const kind of ['library', 'unlock'])
     assert.deepEqual(backStep({ kind }, false), { step: 'downloads' })
+})
+
+void test('Downloads opened from Você goes back to its row (#2955)', () => {
+  const menu = { kind: 'menu', focus: 'downloads' }
+  assert.deepEqual(backStep({ kind: 'downloads', menu }, true), {
+    step: 'show',
+    to: menu,
+  })
+  // A profile's downloads and its PIN keep the way back.
+  for (const kind of ['library', 'unlock'])
+    assert.deepEqual(backStep({ kind, menu }, true), {
+      step: 'downloads',
+      menu,
+    })
 })
 
 void test('Back never returns to the login or the picker once she is in', () => {

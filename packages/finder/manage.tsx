@@ -276,7 +276,7 @@ export function Manage({
           }}
         >
           <BackLink
-            label="Você"
+            label="Ajustes"
             preferred={checkingSession || Boolean(data)}
             onPress={hooks.exit}
           />
@@ -290,7 +290,7 @@ export function Manage({
       {!personal || !data ? (
         <PageTitle>
           {personal
-            ? SETTINGS.profile.title + ' · @' + personal
+            ? 'Reprodução · @' + personal
             : (data?.name ?? SETTINGS.household.title)}
         </PageTitle>
       ) : null}

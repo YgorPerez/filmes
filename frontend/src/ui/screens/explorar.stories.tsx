@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, within } from 'storybook/test'
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
 import { GalleryScreen } from '../gallery'
+import { choosePosterSize } from '../poster-grid'
+import { STORY_SENDS } from '../card-marks.fixture'
 import { onScreen } from './screen.fixture'
 import { SAMPLE_CARDS } from './title-samples.fixture'
 
@@ -49,6 +51,7 @@ export default {
     search: {},
     onSearch: fn(),
     sessions: [],
+    sends: STORY_SENDS,
   },
 } satisfies Meta<typeof GalleryScreen>
 
@@ -72,5 +75,96 @@ export const Filtered: StoryObj<typeof GalleryScreen> = {
     await expect(
       canvasElement.querySelector('main :is(a, button)[class~="bg-brand"]'),
     ).toBeNull()
+  },
+}
+
+/** Filtros opens on Rápidos, the row's quick filters over the draft, and
+ * the main facets as chips (#2969): a tap on one shows in both. */
+export const Filters: StoryObj<typeof GalleryScreen> = {
+  args: Filtered.args,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: /^Filtros/ }),
+    )
+    const dialog = await within(document.body).findByRole(
+      'dialog',
+      { name: 'Filtros' },
+      { timeout: 10_000 },
+    )
+    const quick = within(
+      within(dialog).getByRole('region', { name: 'Rápidos' }),
+    )
+    await expect(
+      quick.getAllByRole('button', { name: /^Gênero · 2/ })[0],
+    ).toBeInTheDocument()
+    await expect(quick.getByRole('link', { name: 'Não vi' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    // A menu opens over the sheet, once it is up, and leaves it open.
+    await Promise.all(dialog.getAnimations().map((move) => move.finished))
+    await userEvent.click(quick.getByRole('button', { name: 'Nota mínima' }))
+    await userEvent.click(
+      await within(document.body).findByRole('menuitem', { name: '7 ou mais' }),
+    )
+    await waitFor(() =>
+      expect(quick.getByRole('button', { name: 'Nota 7+' })).toBeVisible(),
+    )
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Comédia' }),
+    )
+    await waitFor(() =>
+      expect(
+        quick.getAllByRole('button', { name: /^Gênero · 3/ })[0],
+      ).toBeInTheDocument(),
+    )
+  },
+}
+
+/** Ordenar is beside Filtros, whatever the chips do (#2942): the order, and
+ * how many posters fit a line, three on a phone until she says so. */
+export const Order: StoryObj<typeof GalleryScreen> = {
+  play: async ({ canvasElement }) => {
+    const button = within(canvasElement).getByRole('button', {
+      name: 'Ordenar e exibir: Mais votados',
+    })
+    const filters = within(canvasElement).getByRole('button', {
+      name: /^Filtros/,
+    })
+    const [mine, theirs] = [button, filters].map((each) =>
+      each.getBoundingClientRect(),
+    )
+    await expect(mine?.height).toBeGreaterThanOrEqual(44)
+    await expect(mine?.width).toBeGreaterThanOrEqual(44)
+    await expect(mine?.height).toBe(theirs?.height)
+    await expect(mine?.top).toBe(theirs?.top)
+    await userEvent.click(button)
+    const panel = within(
+      await within(document.body).findByRole(
+        'dialog',
+        { name: 'Ordenar e exibir' },
+        { timeout: 10_000 },
+      ),
+    )
+    await expect(
+      panel.getByRole('link', { name: 'Mais votados' }),
+    ).toHaveAttribute('aria-current', 'true')
+    const phone = window.innerWidth < 560
+    const smallest = await panel.findByRole(
+      'radio',
+      { name: phone ? '4' : '6' },
+      { timeout: 10_000 },
+    )
+    const line = () =>
+      getComputedStyle(
+        within(canvasElement).getByRole('list', { name: 'Títulos' }),
+      ).gridTemplateColumns.split(' ').length
+    await expect(line()).toBe(phone ? 3 : 5)
+    try {
+      await userEvent.click(smallest)
+      await waitFor(() => expect(line()).toBe(phone ? 4 : 6))
+    } finally {
+      choosePosterSize('medium')
+    }
   },
 }

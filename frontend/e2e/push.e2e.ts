@@ -323,7 +323,7 @@ test('a Presente opts in to the Lembrete from the Session link', async ({
     const answer = (name: string) =>
       participant.getByRole('button', { name, exact: true })
     await answer('Já vi').click()
-    await answer('Gostei muito · 9').click()
+    await answer('Gostei muito · 4,5 estrelas').click()
     await answer('Quero').click()
     const offer = participant.getByRole('complementary', {
       name: 'Quer um lembrete amanhã pra dar a nota?',

@@ -12,6 +12,7 @@ import {
   expect,
   loginAs,
   loginAsBruno,
+  openVia,
   snap,
   test,
   engineRun,
@@ -38,8 +39,7 @@ test('Bruno saves his Finder TV audio and subtitle preferences', async ({
   await expect(
     page.getByRole('link', { name: /Áudio e legendas|Reprodução/ }),
   ).toHaveCount(0)
-  await page.goto('/voce')
-  await page.getByRole('link', { name: /^Reprodução/ }).click()
+  await openVia(page, 'Você', 'Reprodução')
   await expect(page).toHaveURL(/\/reproducao$/u)
   await expect(
     page.getByRole('heading', { level: 1, name: 'Reprodução' }),

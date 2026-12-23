@@ -90,7 +90,7 @@ export type ComboOption<T> = {
   readonly key: string
   readonly item: SearchItem
   readonly value: T
-  /** What the row says after its meta ("sua nota 8 de 10", "Na lista"). */
+  /** What the row says after its meta ("sua nota 4 de 5 estrelas", "Na lista"). */
   readonly aside?: ReactNode
   /** The whole of a title of it is what she typed (the engine's `exact`). */
   readonly exact?: boolean

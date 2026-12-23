@@ -129,7 +129,7 @@ test('the home reads the shelves as their own Dono, and draws the ones with film
   ).toEqual(filled.map((row) => [row.title, row.films.map((film) => film.id)]))
 })
 
-test('only the film the home opens on carries its synopsis and backdrop', async () => {
+test('only the film the home opens on carries its synopsis, backdrop and trailer', async () => {
   const { engine } = await pairedDevice(withRecordings(useFixture()))
   vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
   const own = await engine.run(accountShelves('bruno'), { owner: 'bruno' })
@@ -142,6 +142,7 @@ test('only the film the home opens on carries its synopsis and backdrop', async 
       ...film,
       synopsis: `Sinopse de ${film.id}`,
       backdrop: `https://image.tmdb.org/t/p/w1280/${film.id}.jpg`,
+      trailer: `https://www.youtube.com/watch?v=${film.id}`,
     })),
   }))
   const run = engine.run.bind(engine)
@@ -154,11 +155,12 @@ test('only the film the home opens on carries its synopsis and backdrop', async 
   const { shelves } = await appHomeShelves('bruno')
   const told = shelves
     .flatMap((row) => row.films)
-    .filter((film) => film.synopsis || film.backdrop)
+    .filter((film) => film.synopsis || film.backdrop || film.trailer)
   expect(new Set(told.map((film) => film.id))).toEqual(new Set([lead.id]))
   expect(told[0]).toMatchObject({
     synopsis: `Sinopse de ${lead.id}`,
     backdrop: `https://image.tmdb.org/t/p/w1280/${lead.id}.jpg`,
+    trailer: `https://www.youtube.com/watch?v=${lead.id}`,
   })
 })
 

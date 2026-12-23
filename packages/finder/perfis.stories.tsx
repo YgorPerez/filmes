@@ -7,7 +7,7 @@ import { ScreenFrame } from './story-screen'
 // Perfis on the phone and the TV (#2723): "Quem está assistindo?" over the
 // Casa's profiles, one under a PIN and one Infantil, with Ana and Iara
 // marked as last time; then the session code and Gerenciar perfis, as
-// `views.profiles` in `index.tsx` draws them. Outside her shell.
+// `profiles-screen.tsx` draws them. Outside her shell.
 
 export default {
   title: 'Screens/Perfis',

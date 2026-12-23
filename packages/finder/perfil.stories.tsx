@@ -6,7 +6,8 @@ import { ACCOUNT, ORIGIN, TV_CLIENT } from './story-you'
 
 // Como os outros me veem on the phone and the TV (#2723): Ana's Perfil read
 // as her followers read it, with her Favoritos, her public Listas and her
-// Histórico. Both open it from the menu's shortcut as the Casa's profile.
+// Histórico. Both open it from her face over Você; the TV, which has
+// no Amigos tab, opens Amigos here (#2972).
 // Then Iara's Perfil, as Ana opens it from Amigos.
 
 export default {
@@ -25,6 +26,7 @@ function Perfil({ television }: { television: boolean }) {
         section="preview"
         client={TV_CLIENT}
         person="ana"
+        friends={television ? press : undefined}
         back={press}
       />
     </ScreenFrame>

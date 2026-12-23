@@ -286,7 +286,7 @@ export function TraktScreen({
 }) {
   const body = (
     <main
-      className={`mx-auto flex w-full max-w-page flex-col gap-6 px-4 pb-10 min-[900px]:pt-6 ${inApp ? 'pt-2' : 'pt-6'}`}
+      className={`mx-auto flex w-full max-w-page flex-col gap-6 px-gutter min-[900px]:pt-6 ${inApp ? 'pt-2' : 'pt-6'}`}
     >
       <PageHeader
         title={TRAKT.heading}

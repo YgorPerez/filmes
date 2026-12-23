@@ -3,6 +3,7 @@ import {
   publicYearInReviewImagePath,
   publicYearInReviewPath,
 } from '#/content/paths'
+import { starsLabel, starsText } from '@filmes/finder/stars'
 import { linkPreview, type CardImage, type Meta } from './link-preview'
 import { yearInReviewTitle } from './page-pending'
 
@@ -14,7 +15,7 @@ import { yearInReviewTitle } from './page-pending'
 // Her Retrospectiva's preview (#628) lives here too, one module of her pages' previews: few files import the helper.
 
 /** Bump when the drawing changes and the data does not. */
-const REVISION = 1
+const REVISION = 2
 
 /** What the card draws, as plain data: its hash is the image's `v`. */
 export interface HistoryCardShows {
@@ -23,7 +24,7 @@ export interface HistoryCardShows {
   readonly who: string
   readonly title: string
   readonly year: number | null
-  /** "8 de 10", or null without a Nota. */
+  /** "4", beside its star, or null without a Nota. */
   readonly rating: string | null
   /** TMDB's poster, or null: the spine with the initial. */
   readonly poster: string | null
@@ -67,8 +68,8 @@ export function historyPreview({
   const title = `${who} ${watch.title}`
   const film =
     watch.year === null ? watch.title : `${watch.title} (${watch.year})`
-  const rating = watch.rating === null ? null : `${watch.rating} de 10`
-  const description = `${rating === null ? '' : `Nota ${rating} · `}${film} no Histórico de ${author.name}`
+  const { rating } = watch
+  const description = `${rating === null ? '' : `${starsLabel(rating)} · `}${film} no Histórico de ${author.name}`
   const id = new URLSearchParams({ pessoa: author.handle, id: watch.id })
   return {
     path: pagePath(author.handle, watch),
@@ -81,7 +82,7 @@ export function historyPreview({
         who,
         title: watch.title,
         year: watch.year,
-        rating,
+        rating: rating === null ? null : starsText(rating),
         poster: cover ? cover.replace('/w185/', '/w342/') : null,
         label: `${title}: ${description}`,
       },

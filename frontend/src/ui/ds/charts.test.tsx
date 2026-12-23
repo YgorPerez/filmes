@@ -96,13 +96,22 @@ describe('charts', () => {
     ])
   })
 
-  it('a histogram has a row for each Nota from 1 to 10', () => {
+  it('a histogram has a row for each half star, and keeps every Nota', () => {
     render(
       <Histogram caption="Notas" counts={[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]} />,
     )
     expect(rowsOf('Notas')).toEqual([
-      'Nota|Filmes',
-      ...Array.from({ length: 10 }, (_, index) => `${index + 1}|${index}`),
+      'Estrelas|Filmes',
+      '0,5|0',
+      '1|1',
+      '1,5|2',
+      '2|3',
+      '2,5|4',
+      '3|5',
+      '3,5|6',
+      '4|7',
+      '4,5|8',
+      '5|9',
     ])
   })
 

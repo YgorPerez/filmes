@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { PrivacyPolicy } from '../privacy-policy'
-import { YOU_BACK } from '../dates'
+import { ABOUT_BACK } from '../dates'
 import { onScreen } from './screen.fixture'
 
 // `/privacidade`, the privacy policy (#2532), in the light bar it has for
@@ -16,5 +16,5 @@ export const Web: StoryObj<typeof PrivacyPolicy> = {}
 
 /** Opened from Você by a Dono: the way back to it (#2837). */
 export const SignedIn: StoryObj<typeof PrivacyPolicy> = {
-  args: { back: YOU_BACK },
+  args: { back: ABOUT_BACK },
 }

@@ -74,7 +74,7 @@ async function journey(page: Page, origin: string) {
     await page.waitForFunction(
       () =>
         !document.documentElement.hasAttribute('data-intro') &&
-        document.querySelector('[data-chip-row]')?.checkVisibility() &&
+        document.querySelector('[data-chip-row] a')?.checkVisibility() &&
         document
           .querySelector('[aria-label="Títulos"] a[href^="/filme/"]')
           ?.checkVisibility(),

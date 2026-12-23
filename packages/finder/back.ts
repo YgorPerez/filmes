@@ -17,6 +17,8 @@ type Search = {
   draft?: unknown
   rating?: unknown
   back?: unknown
+  /** What opened the filters she left: Filtros or a facet's chip (#2918). */
+  returned?: string
 }
 
 export type BackScreen = {
@@ -31,6 +33,8 @@ export type BackScreen = {
   back?: unknown
   list?: unknown
   menu?: unknown
+  /** Ajustes, over Você (#2972). */
+  settings?: true
 }
 
 export type BackStep<S> =
@@ -46,7 +50,8 @@ export type BackStep<S> =
   | { step: 'leave' }
   /** The phone's launch again, which opens on her profile. */
   | { step: 'launch' }
-  | { step: 'downloads' }
+  /** The profiles with downloads, with the way back to Você. */
+  | { step: 'downloads'; menu?: unknown }
   /** A shelf screen again, opening it if it was still on its way. */
   | { step: 'shelf'; to: S }
   | { step: 'show'; to: S; clearSelection?: true }
@@ -77,11 +82,16 @@ function nextStep<S extends BackScreen>(
     case 'error':
       return { step: 'leave' }
     case 'downloads':
-      return { step: 'return-home' }
+      return screen.menu ? show(screen.menu) : { step: 'return-home' }
     case 'library':
     case 'unlock':
-      return { step: 'downloads' }
+      return {
+        step: 'downloads',
+        ...(screen.menu !== undefined && { menu: screen.menu }),
+      }
     case 'menu':
+      if (screen.settings)
+        return show({ ...screen, settings: undefined, focus: 'settings' })
       return screen.back
         ? { step: 'shelf', to: screen.back as S }
         : { step: 'return-home' }
@@ -89,9 +99,12 @@ function nextStep<S extends BackScreen>(
       return screen.menu ? show(screen.menu) : { step: 'return-home' }
     case 'import':
     case 'device':
-    case 'social':
     case 'site':
       return show(screen.menu)
+    case 'social':
+      return show(screen.back ?? screen.menu)
+    case 'about':
+      return show(screen.back)
     case 'pair':
       return show({ kind: 'login', from: 'pair' })
     case 'you':
@@ -136,6 +149,7 @@ function shelfStep<S extends BackScreen>(screen: S): BackStep<S> {
                 facet: undefined,
                 straight: undefined,
                 draft: undefined,
+                returned: (search.straight && search.facet) || 'filters',
               },
       },
     }

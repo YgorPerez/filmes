@@ -92,10 +92,12 @@ async function postComment(page: Page, text: string) {
 async function expectWatchBody(page: Page, withReview: boolean) {
   if (withReview) {
     await expect(page.getByText('Valeu esperar.')).toBeVisible()
-    await expect(page.getByLabel('nota 9 de 10')).toBeVisible()
+    await expect(
+      page.getByText('4,5 de 5 estrelas', { exact: true }),
+    ).toBeVisible()
   } else {
     await expect(page.getByRole('article')).toHaveCount(0)
-    await expect(page.getByLabel(/^nota .* de 10/)).toHaveCount(0)
+    await expect(page.getByText(/de 5 estrelas/)).toHaveCount(0)
   }
 }
 

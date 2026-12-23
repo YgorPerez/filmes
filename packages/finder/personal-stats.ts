@@ -1,12 +1,7 @@
 // The compact statistics returned by /api/pessoal/estatisticas.
 import { plural } from './personal-words.ts'
-import {
-  STATS,
-  dayName,
-  monthName,
-  oneDecimal,
-  rankingTitles,
-} from './stats-words.ts'
+import { meanStarsLabel } from './stars.ts'
+import { STATS, dayName, monthName, rankingTitles } from './stats-words.ts'
 
 /** An item of a ranking, most watched first. */
 export type PersonalRank = {
@@ -219,8 +214,6 @@ export function statsOf(value: unknown): PersonalStats {
 
 const count = (n: number) => n.toLocaleString('pt-BR')
 
-const mean = (value: number) => count(oneDecimal(value))
-
 export function totalHours(stats: PersonalStats) {
   const hours = Math.round((stats.totals.minutes + stats.shows.minutes) / 60)
   return `${count(hours)} ${STATS.all.hours(hours)}`
@@ -272,11 +265,11 @@ export function calendarLines({
 export const barLabel = (key: string) =>
   key.length === 7 ? monthName(key) : key
 
-/** A ranking's or a decade's line: "12 filmes · média 7,5". */
+/** A ranking's or a decade's line: "12 filmes · média 3,8 de 5 estrelas". */
 export const rankDetails = (item: { films: number; mean: number | null }) =>
   [
     plural(item.films, 'filme', 'filmes'),
-    item.mean !== null && `média ${mean(item.mean)}`,
+    item.mean !== null && `média ${meanStarsLabel(item.mean)}`,
   ]
     .filter(Boolean)
     .join(' · ')

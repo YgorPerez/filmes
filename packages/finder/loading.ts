@@ -5,7 +5,7 @@ import type { PageShape } from './page-shape.ts'
 // last shelves stay, and only the content area shows the page's skeleton.
 
 /** A tab of the phone's bar and the TV's rail. */
-export type Tab = Destination | 'download'
+export type Tab = Destination
 
 type Screen = {
   switching?: boolean
@@ -32,12 +32,13 @@ const TABS: Readonly<Record<string, Tab>> = {
   sessions: 'sessions',
   session: 'sessions',
   friends: 'friends',
-  downloads: 'download',
-  library: 'download',
-  unlock: 'download',
   menu: 'you',
   you: 'you',
+  downloads: 'you',
+  library: 'you',
+  unlock: 'you',
   device: 'you',
+  about: 'you',
   accounts: 'you',
   social: 'you',
   import: 'you',
@@ -125,7 +126,7 @@ export function homeReturn<S extends { shelf: unknown; pending?: unknown }>(
 
 /** The last answer of a read, per person, there at once on her next visit
  * while the read runs again (#2711); a failed read keeps the last one. */
-export function keptAnswer<T>(read: () => Promise<T>) {
+export function keptAnswer<T>(read: (person: string) => Promise<T>) {
   const kept = new Map<string, { last(): T | undefined; read(): Promise<T> }>()
   return (person: string) => {
     const known = kept.get(person)
@@ -134,7 +135,7 @@ export function keptAnswer<T>(read: () => Promise<T>) {
     const answer = {
       last: () => last,
       async read() {
-        last = await read()
+        last = await read(person)
         return last
       },
     }

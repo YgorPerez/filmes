@@ -388,7 +388,7 @@ export const Details: StoryObj<typeof meta> = {
             facts={[2019, '45 min', 'Drama']}
             ageRating="14"
             ratings={[
-              { text: 'Nota prevista: 8 de 10', predicted: true },
+              { text: 'Nota prevista: 4 de 5 estrelas', predicted: true },
               { text: 'IMDb 7,9' },
             ]}
             synopsis="Na cidade pequena, a chegada de uma família muda o verão."

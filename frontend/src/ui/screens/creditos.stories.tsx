@@ -2,11 +2,11 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { Credit } from '@filmes/engine'
 import { CreditsShell } from '../credits-shell'
 import { Credits } from '../login'
-import { YOU_BACK } from '../dates'
+import { ABOUT_BACK } from '../dates'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 
 // `/creditos`, the sources' credits (#292), as a Dono reads them in the app
-// shell, with the way back to Você. A few of the engine's sources, with their notices.
+// shell, with the way back to Sobre o Finder. A few of the engine's sources, with their notices.
 
 const credits: readonly Credit[] = [
   {
@@ -38,7 +38,7 @@ export default {
   title: 'Screens/Creditos',
   component: Credits,
   ...onScreen('/creditos', 'none'),
-  args: { credits, back: YOU_BACK },
+  args: { credits, back: ABOUT_BACK },
   render: (args) => (
     <CreditsShell owner={STORY_OWNER}>
       <Credits {...args} />
