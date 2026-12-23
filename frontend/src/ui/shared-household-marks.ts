@@ -1,7 +1,7 @@
 import type { SharedHouseholdAsk } from '#/content/shared-household'
 import { changeTitle } from '#/content/shared-household-actions'
 import { CASA_MARKS, UNSEE_UNDO_MS } from '#/content/person-action'
-import { OWN_LIST } from '@filmes/finder/card-menu'
+import { OWN_LIST } from '@filmes/finder/card-menu-words'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { use } from 'react'
 import {

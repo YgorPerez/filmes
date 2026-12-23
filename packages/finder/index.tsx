@@ -160,7 +160,6 @@ function Finder({ children }: { children: ReactNode }) {
         />
       )}
       {remote}
-      {marks?.scale}
       {phone &&
         screen.kind === 'shelf' &&
         screen.profiles.length > 1 &&

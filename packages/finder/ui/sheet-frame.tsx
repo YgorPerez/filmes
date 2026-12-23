@@ -1,5 +1,5 @@
-// The window of the React Native Reusables overlays (#2748): Dialog,
-// AlertDialog and DropdownMenu open in a Modal rather than the Portal, so
+// The window of the React Native Reusables overlays (#2748): Dialog and
+// AlertDialog open in a Modal rather than the Portal, so
 // the TV's D-pad stays inside them (a portal leaves the screen behind
 // focusable) and the screen's palette reaches them. Back is the Modal's
 // `onRequestClose`. `side` puts the panel at the bottom (the phone's sheet)

@@ -1,6 +1,6 @@
 import { Text } from 'react-native'
 import { label } from './access'
-import { CardMenu } from './cinema'
+import { CardMenu } from './card-menu'
 import { withProgress } from './home'
 import { ScreenFrame } from './story-screen'
 import { framed, tv } from './story-rooms'
@@ -40,7 +40,7 @@ function Buscar() {
             field={field}
             films={FOUND}
             open={press}
-            menu={(film) => (
+            menu={(film, result) => (
               <CardMenu
                 film={film}
                 row="explore"
@@ -48,7 +48,9 @@ function Buscar() {
                 inline
                 select={press}
                 resume={press}
-              />
+              >
+                {result}
+              </CardMenu>
             )}
           >
             <Text className={label}>{searchScope(QUERY)}</Text>

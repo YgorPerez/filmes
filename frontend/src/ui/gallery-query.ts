@@ -1,5 +1,5 @@
 import { saveEdit } from '#/content/edits'
-import { CARD_MENU, importedFrom } from '@filmes/finder/card-menu'
+import { CARD_MENU, importedFrom } from '@filmes/finder/card-menu-words'
 import { filmActionPath, filmSearch, UNSEE_UNDO_MS } from '#/content/person-action'
 import type { CardSends, MarkedFilm } from './card-marks'
 import { FILM_ACTIONS } from './film-declared'

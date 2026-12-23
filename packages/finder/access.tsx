@@ -91,6 +91,7 @@ export const FillsCell = createContext(false)
 export function Choice({
   ref,
   onPress,
+  onLongPress,
   children,
   accessibilityLabel,
   expanded,
@@ -107,9 +108,9 @@ export function Choice({
   width,
   testID,
 }: {
-  /** Optional when a primitive's trigger gives it (`DropdownMenuTrigger
-   * asChild`, #2748). */
+  /** Optional when a primitive's trigger gives it (`asChild`, #2748). */
   onPress?: () => void
+  onLongPress?: () => void
   ref?: Ref<ViewNode>
   // The tag Android TV focus reports in FinderFocus (FinderHost.kt).
   testID?: string
@@ -146,6 +147,7 @@ export function Choice({
       hasTVPreferredFocus={preferred}
       disabled={disabled}
       onPress={onPress}
+      onLongPress={onLongPress}
       testID={testID}
       variant={choiceVariant({ compact, quiet, card, primary, danger })}
       size={compact ? 'chip' : card ? 'card' : 'default'}

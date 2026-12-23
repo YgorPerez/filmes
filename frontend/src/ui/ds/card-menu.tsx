@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { CARD_MENU, importedFrom } from '@filmes/finder/card-menu'
+import { CARD_MENU, importedFrom } from '@filmes/finder/card-menu-words'
 import { cardActions } from '@filmes/finder/home'
 import type { SeenMark } from '@filmes/finder/title-card'
 import { Button } from './button'

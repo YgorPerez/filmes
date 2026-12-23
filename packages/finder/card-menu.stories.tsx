@@ -1,6 +1,8 @@
-import { View } from 'react-native'
+import { useState } from 'react'
+import { Text, View } from 'react-native'
 import { useCardMarks } from './card-marks'
-import { CardMenu, TitleCard } from './cinema'
+import { CardMenu } from './card-menu'
+import { TitleCard } from './cinema'
 import { Choice } from './access'
 import { evenCards } from './story-cards'
 import { FILMS, FULL_SHELF } from './story-films'
@@ -8,8 +10,8 @@ import { framed, phone, tv } from './story-rooms'
 import { ANA, FILM_PAGE, titleClient } from './story-titles'
 import type { TitlePage } from './title-page'
 
-// The ⋯ of a title card (#1973), beside its title (#2940); open, it offers what plays, the details, her Já vi and
-// Quero ver (#2806) and Fechar.
+// A title card and its sheet (#2968): the ⋯ beside the title (#2940) and a
+// long press open what plays, Já vi, her stars, Minha lista and the details.
 
 export default { title: 'Screens/CardMenu', decorators: [framed] }
 
@@ -20,22 +22,43 @@ const press = () => undefined
 const listed = { ...film, watchlist: 'filmes' }
 const imported = { ...film, watchlist: 'Letterboxd' }
 
-/** Her page after Quero ver: the title is on her list. */
-const page: TitlePage = {
-  ...FILM_PAGE,
-  you: FILM_PAGE.you && { ...FILM_PAGE.you, actions: [{ kind: 'unwant' }] },
-}
-const unrated: TitlePage = {
-  ...page,
-  you: page.you && { ...page.you, rating: undefined, watched: false },
-}
-const client = {
-  ...titleClient(unrated),
-  seenTitle: async () => ({
-    notice: 'Salvo como visto.',
-    page: { ...unrated, you: unrated.you && { ...unrated.you, watched: true } },
-  }),
-  titleAction: async () => ({ notice: 'Na sua lista para ver.', page }),
+/** The site, which keeps what she says of the one title. */
+function siteOf(mark?: { rating?: number; watched?: boolean }) {
+  let you = { rating: undefined, watched: false, ...mark }
+  let wants = false
+  const say = (notice: string, next: Partial<typeof you> = {}) => {
+    you = { ...you, ...next }
+    const page: TitlePage = {
+      ...FILM_PAGE,
+      you: FILM_PAGE.you && {
+        ...FILM_PAGE.you,
+        ...you,
+        actions: [{ kind: wants ? 'unwant' : 'want' }],
+      },
+    }
+    return Promise.resolve({ notice, page })
+  }
+  return {
+    ...titleClient(FILM_PAGE),
+    rateTitle: (_person: string, _film: string, rating: number) =>
+      say('Nota salva.', { rating, watched: true }),
+    seenTitle: () => say('Salvo como visto.', { watched: true }),
+    unseeTitle: async (_person: string, _film: string, undo = false) =>
+      undo
+        ? say('Voltou como estava.', { watched: true, ...mark })
+        : {
+            ...(await say('Não vi.', { rating: undefined, watched: false })),
+            undoMs: 10_000,
+          },
+    titleAction: (
+      _person: string,
+      _film: string,
+      { kind }: { kind: string },
+    ) => {
+      wants = kind === 'want'
+      return say(wants ? 'Na sua lista para ver.' : 'Fora da sua lista.')
+    },
+  }
 }
 
 function Card({
@@ -45,102 +68,120 @@ function Card({
   onTv: boolean
   film?: typeof film
 }) {
+  const [client] = useState(() =>
+    siteOf(
+      typeof shown.seen === 'number'
+        ? { rating: shown.seen, watched: true }
+        : undefined,
+    ),
+  )
+  const [followed, follow] = useState(false)
   const marks = useCardMarks(client, ANA)
   const card = marks?.film(shown) ?? shown
   return (
     <View className="p-4" style={{ width: onTv ? 212 : 176 }}>
-      <View>
-        <View className="p-1.5">
-          <TitleCard film={card} menu />
-        </View>
-        <CardMenu
-          film={card}
-          marks={marks}
-          row="para-voce"
-          tv={onTv}
-          select={press}
-          resume={press}
-        />
-      </View>
-      {marks?.scale}
+      <CardMenu
+        film={card}
+        marks={marks}
+        row="para-voce"
+        tv={onTv}
+        select={press}
+        resume={press}
+      >
+        {(hold) => (
+          <Choice
+            card
+            testID="card"
+            accessibilityLabel={shown.title}
+            onPress={() => follow(true)}
+            {...hold}
+          >
+            <TitleCard film={card} menu />
+          </Choice>
+        )}
+      </CardMenu>
+      {followed && <Text className="text-body-m text-fg">Abriu</Text>}
     </View>
   )
 }
 
 type Play = {
   canvas: { getByLabelText: (text: string) => HTMLElement }
+  canvasElement: HTMLElement
   userEvent: { click: (element: HTMLElement) => Promise<void> }
 }
 
-/** An option of the open menu, which the Modal draws outside the canvas. */
-function option(text: string) {
-  const node = [...document.querySelectorAll('[role="menuitem"]')].find(
-    (item) => item.textContent === text,
+/** A button of the open sheet, which the Modal draws outside the canvas. */
+const find = (words: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
+    (node) =>
+      (node.getAttribute('aria-label') ?? node.textContent) === words,
   )
-  if (!(node instanceof HTMLElement)) throw new Error('No ' + text)
-  return node
-}
 
-/** Quero ver answers in the open menu, with its new state. */
-async function wants(play: Play) {
-  await open(play)
-  await play.userEvent.click(option('Quero ver'))
-  option('✓ Quero ver')
-}
-
-/** Já vi closes the menu and opens her scale of Notas. On the phone only:
- * the TV gives the focus back with a call the browser does not have. */
-async function rates(play: Play) {
-  await open(play)
-  await play.userEvent.click(option('Já vi'))
-  if (!document.body.textContent?.includes('Avaliando como Ana'))
-    throw new Error('The scale did not open')
-}
-
-/** The scale also takes a Já vi without a Nota (#2841). */
-async function ratesNothing(play: Play) {
-  await rates(play)
-  const press = await waited('Vi sem nota')
-  await play.userEvent.click(press)
-  await play.userEvent.click(
-    play.canvas.getByLabelText('Opções: ' + film.title),
-  )
-  option('✓ Já vi')
-}
-
-/** A button of the scale, once her page has answered. */
-async function waited(text: string) {
-  for (let i = 0; i < 50; i++) {
-    const node = [...document.querySelectorAll('[role="button"]')].find(
-      (item) => item.textContent === text,
-    )
-    if (node instanceof HTMLElement) return node
+/** The same, once the site has answered. */
+async function button(words: string) {
+  for (let i = 0; i < 60; i++) {
+    const node = find(words)
+    if (node) return node
     await new Promise(requestAnimationFrame)
   }
-  throw new Error('No ' + text)
+  throw new Error('No ' + words)
 }
 
-/** On her list as the card says it, in any row (#2841). */
-async function listedAlready(play: Play) {
-  await open(play)
-  option('✓ Quero ver')
-}
-
-/** An import's list is changed at its service: the menu says so. */
-async function listedElsewhere(play: Play) {
-  await listedAlready(play)
-  await play.userEvent.click(option('✓ Quero ver'))
-  if (!document.body.textContent?.includes('tire no Letterboxd'))
-    throw new Error('The menu did not say where to take it off')
-  option('✓ Quero ver')
-}
-
-/** The menu, open: its trigger pressed as a person presses it. A press
- * is a discrete event, so React has drawn the menu when the click returns. */
+/** The sheet, open: its ⋯ pressed as a person presses it. */
 async function open({ canvas, userEvent }: Play) {
   await userEvent.click(canvas.getByLabelText('Opções: ' + film.title))
-  if (!document.body.textContent?.includes('Ver detalhes'))
-    throw new Error('The menu did not open')
+  await button('Ver detalhes')
+}
+
+/** Já vi, her stars and Minha lista answer in the open sheet. */
+async function marks(play: Play) {
+  const click = async (words: string) =>
+    play.userEvent.click(await button(words))
+  await open(play)
+  await click('Já vi')
+  await button('✓ Já vi')
+  await click('4,5 de 5 estrelas')
+  await play.userEvent.click(await button('Minha lista'))
+  await button('✓ Minha lista')
+  const rated = await button('4,5 de 5 estrelas')
+  if (rated.getAttribute('aria-selected') !== 'true')
+    throw new Error('Her Nota is not on the stars')
+}
+
+/** Já vi again is Não vi, and Desfazer brings her Nota back. */
+async function unmarks({ canvas, userEvent }: Play) {
+  await userEvent.click(canvas.getByLabelText('Opções: ' + seen.title))
+  await userEvent.click(await button('✓ Já vi'))
+  await userEvent.click(await button('Desfazer'))
+  await button('✓ Já vi')
+}
+
+/** An import's list is changed at its service: the sheet says so. */
+async function listedElsewhere(play: Play) {
+  await open(play)
+  if (!document.body.textContent?.includes('tire no Letterboxd'))
+    throw new Error('The sheet did not say where to take it off')
+  if (find('Minha lista') || find('✓ Minha lista'))
+    throw new Error('The sheet offers to take it off')
+}
+
+async function listedAlready(play: Play) {
+  await open(play)
+  await button('✓ Minha lista')
+}
+
+/** The card held: the sheet opens, and the title does not. */
+async function held({ canvas, canvasElement }: Play) {
+  const card = canvas.getByLabelText(film.title)
+  const at = { bubbles: true, cancelable: true, button: 0, detail: 1 }
+  card.dispatchEvent(new MouseEvent('mousedown', at))
+  await new Promise((done) => setTimeout(done, 700))
+  card.dispatchEvent(new MouseEvent('mouseup', at))
+  card.dispatchEvent(new MouseEvent('click', at))
+  await button('Ver detalhes')
+  if (canvasElement.textContent?.includes('Abriu'))
+    throw new Error('The long press opened the title')
 }
 
 export const Phone = { ...phone, render: () => <Card onTv={false} /> }
@@ -155,37 +196,32 @@ export const TV = { ...tv, render: () => <Card onTv /> }
 
 export const TVOpen = { ...tv, render: () => <Card onTv />, play: open }
 
-export const PhoneWants = {
+export const PhoneHeld = {
   ...phone,
   render: () => <Card onTv={false} />,
-  play: wants,
+  play: held,
 }
 
-export const TVWants = { ...tv, render: () => <Card onTv />, play: wants }
+export const TVHeld = { ...tv, render: () => <Card onTv />, play: held }
 
-export const PhoneRates = {
+export const PhoneMarks = {
   ...phone,
   render: () => <Card onTv={false} />,
-  play: rates,
+  play: marks,
 }
 
-/** A title with her Nota: Já vi says it, and Quero ver stays out. */
-export const PhoneSeen = {
+export const TVMarks = { ...tv, render: () => <Card onTv />, play: marks }
+
+/** A title with her Nota. */
+export const PhoneUnmarks = {
   ...phone,
   render: () => <Card onTv={false} film={seen} />,
-  play: ({ canvas, userEvent }: Play) =>
-    userEvent.click(canvas.getByLabelText('Opções: ' + seen.title)),
+  play: unmarks,
 }
 
 export const PhoneListed = {
   ...phone,
   render: () => <Card onTv={false} film={listed} />,
-  play: listedAlready,
-}
-
-export const TVListed = {
-  ...tv,
-  render: () => <Card onTv film={listed} />,
   play: listedAlready,
 }
 
@@ -195,10 +231,10 @@ export const PhoneListedElsewhere = {
   play: listedElsewhere,
 }
 
-export const PhoneSeenWithoutRating = {
-  ...phone,
-  render: () => <Card onTv={false} />,
-  play: ratesNothing,
+export const TVListedElsewhere = {
+  ...tv,
+  render: () => <Card onTv film={imported} />,
+  play: listedElsewhere,
 }
 
 /** Explorar's grid at three to a line, the narrowest a card gets (#2940). */
@@ -206,18 +242,20 @@ function Grid({ width, onTv = false }: { width: number; onTv?: boolean }) {
   return (
     <View className="flex-row flex-wrap gap-3">
       {FULL_SHELF.map((item) => (
-        <View key={item.id} className="pb-1">
-          <Choice card width={width} testID="card" onPress={press}>
-            <TitleCard film={item} menu />
-          </Choice>
-          <CardMenu
-            film={item}
-            row="explore"
-            tv={onTv}
-            select={press}
-            resume={press}
-          />
-        </View>
+        <CardMenu
+          key={item.id}
+          film={item}
+          row="explore"
+          tv={onTv}
+          select={press}
+          resume={press}
+        >
+          {(hold) => (
+            <Choice card width={width} testID="card" onPress={press} {...hold}>
+              <TitleCard film={item} menu />
+            </Choice>
+          )}
+        </CardMenu>
       ))}
     </View>
   )
