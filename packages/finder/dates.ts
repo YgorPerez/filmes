@@ -17,6 +17,22 @@ export const MONTHS = [
   'dez',
 ] as const
 
+/** A month in full, for a sentence or a title. */
+export const MONTH_NAMES = [
+  'janeiro',
+  'fevereiro',
+  'março',
+  'abril',
+  'maio',
+  'junho',
+  'julho',
+  'agosto',
+  'setembro',
+  'outubro',
+  'novembro',
+  'dezembro',
+] as const
+
 const DAY = /^(\d{4})-(\d{2})-(\d{2})/
 
 /** The calendar day of an ISO date or timestamp, as written: no time zone
@@ -42,4 +58,10 @@ export function shortDate(iso: string, currentYear?: number): string {
   const { year, month, day } = parts
   const date = `${day} ${MONTHS[month - 1]}`
   return year === currentYear ? date : `${date} ${year}`
+}
+
+/** "8 dez": a day close to today, whose year nobody asks (#1175). */
+export function dayAndMonth(iso: string): string {
+  const parts = partsOf(iso)
+  return parts ? shortDate(iso, parts.year) : iso
 }

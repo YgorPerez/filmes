@@ -1,3 +1,4 @@
+import { MONTHS } from '@filmes/finder/dates'
 import { AppLink } from './button'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { FoldRow } from './fold-row'
@@ -583,21 +584,6 @@ export interface CalendarDay {
   readonly count: number
 }
 
-const MONTHS = [
-  'jan.',
-  'fev.',
-  'mar.',
-  'abr.',
-  'mai.',
-  'jun.',
-  'jul.',
-  'ago.',
-  'set.',
-  'out.',
-  'nov.',
-  'dez.',
-]
-
 /** A day's square, the step to the next, and the month row on top, in px. */
 const CELL = 12
 const CALENDAR_HEAT_STEP = 14
@@ -616,7 +602,7 @@ const utc = (date: string) => Date.parse(`${date}T00:00:00Z`)
 /** "5 de dez.": the day and the month, as the table says it. */
 const dayName = (date: string) => {
   const [, month = 1, day = 1] = date.split('-').map(Number)
-  return `${day} de ${MONTHS[month - 1]}`
+  return `${day} de ${MONTHS[month - 1]}.`
 }
 
 /** Each day of `year`, with its week column and weekday row. */
@@ -688,7 +674,7 @@ export function CalendarHeat({
                   x={cell.column * CALENDAR_HEAT_STEP}
                   y={TOP - 4}
                 >
-                  {MONTHS[cell.monthStart]}
+                  {`${MONTHS[cell.monthStart]}.`}
                 </text>
               )}
               <rect

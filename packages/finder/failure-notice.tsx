@@ -59,10 +59,10 @@ export function FailureNotice({
             see()
           }}
         >
-          <Text className={label}>Ver ou desligar</Text>
+          <Text className={label}>{SETTINGS.reports.see}</Text>
         </Choice>
         <Choice onPress={close}>
-          <Text className={label}>Entendi</Text>
+          <Text className={label}>{SETTINGS.reports.seen}</Text>
         </Choice>
       </View>
     </View>
@@ -109,14 +109,12 @@ export function FailureReportsScreen({
       {reports && (
         <>
           <PreferenceSwitch
-            title="Mandar relatórios de falha sozinho"
+            title={SETTINGS.reports.switch}
             on={reports.automatic}
             toggle={() => change(!reports.automatic)}
           />
           <Text className={body}>
-            {reports.automatic
-              ? 'Ligado em todos os seus aparelhos.'
-              : 'Desligado em todos os seus aparelhos.'}
+            {reports.automatic ? SETTINGS.reports.on : SETTINGS.reports.off}
           </Text>
         </>
       )}
@@ -130,7 +128,7 @@ export function FailureReportsScreen({
         <>
           <Text accessibilityRole="alert" className={alert}>
             {reports
-              ? 'Não deu para mudar agora. Confira a conexão e tente de novo.'
+              ? SETTINGS.reports.failed
               : 'Não deu para ler esta escolha agora. Confira a conexão e tente de novo.'}
           </Text>
           {reports === undefined && (
@@ -149,7 +147,7 @@ export function FailureReportsScreen({
       )}
       {policy ? (
         <Choice onPress={policy}>
-          <Text className={label}>O que vai em um relatório</Text>
+          <Text className={label}>{SETTINGS.reports.more}</Text>
         </Choice>
       ) : (
         <Text className={body}>

@@ -54,7 +54,7 @@ import {
 } from '@filmes/finder/home'
 
 import { removeFromContinue } from '#/content/continue-watching'
-import { REMOVE_CONTINUE } from './remove-continue'
+import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import { VisitorActions } from './open-page'
 import { useVisitorSignIn } from './visitor-sign-in'
 import { ShelfRow, ShelfItem } from './ds/shelf-row'

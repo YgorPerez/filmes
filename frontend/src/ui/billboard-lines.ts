@@ -1,3 +1,4 @@
+import { SAVE_REFUSALS, listed, plural } from '@filmes/finder/words'
 import type { LineLink } from '@filmes/engine/line-link'
 import type { Billboard, BillboardDropped } from '@filmes/engine'
 import type {
@@ -22,15 +23,6 @@ import {
 } from '@filmes/finder/session-view'
 
 // The Cartaz's words (#111).
-
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`
-
-/** "a", "a e b", "a, b e c". */
-const joinList = (items: readonly string[], conjunction: 'e' | 'ou' = 'e') =>
-  items.length <= 1
-    ? items.join('')
-    : `${items.slice(0, -1).join(', ')} ${conjunction} ${items.at(-1)}`
 
 /** Each run of words in quotes: “nada de animação”, “xpto”. */
 const quoted = (words: readonly string[]) =>
@@ -143,7 +135,7 @@ export const BILLBOARD = {
   strength: { strong: 'forte', moderate: 'moderada', weak: 'fraca' },
   /** Who an Evidência or a Nota prevista is about, in the Cartaz's names (#277): "Você e Iara", "Iara e você". */
   names: (people: readonly { label: string; owner: boolean }[]) =>
-    joinList(
+    listed(
       people.map((p, i) =>
         p.owner && i > 0 ? p.label.toLowerCase() : p.label,
       ),
@@ -185,11 +177,11 @@ export const BILLBOARD = {
     swapStamp: 'Trocar',
     seenStamp: 'Já vi',
     /** Who marked Já vi, for a screen reader, when not every Presente did (#272): the stamp shows their initials. */
-    seenStampWho: (names: readonly string[]) => `Já vi: ${joinList(names)}`,
+    seenStampWho: (names: readonly string[]) => `Já vi: ${listed(names)}`,
     /** A Já visto the engine knows, with no Já vi marked here (#272). */
     seenBeforeStamp: 'Visto antes',
     seenBeforeStampWho: (names: readonly string[]) =>
-      `Visto antes: ${joinList(names)}`,
+      `Visto antes: ${listed(names)}`,
   },
 
   section: {
@@ -231,7 +223,7 @@ export const BILLBOARD = {
     /** Why the Trocar came on by itself (#326): "Trocar marcado: você já viu", "Trocar marcado: pouca vontade de ver". */
     swapWhy: {
       seen: (who: readonly string[]) =>
-        `Trocar marcado: ${joinList(who)} ${who.length === 1 ? 'já viu' : 'já viram'}`,
+        `Trocar marcado: ${listed(who)} ${who.length === 1 ? 'já viu' : 'já viram'}`,
       stars: (n: number) => `Trocar marcado: ${interestText(n)}`,
     },
     /** The Vontade de ver, in words so it never reads as a Nota (#2965). */
@@ -283,7 +275,7 @@ export const BILLBOARD = {
     understoodFilters: (filters: readonly string[]) =>
       `Entendi ${quoted(filters)}.`,
     applyExclusion: (names: readonly string[]) =>
-      `Tirar ${joinList(names)} e refazer`,
+      `Tirar ${listed(names)} e refazer`,
     editRequest: 'Editar o pedido',
     sendAnyway: 'Enviar assim',
     edit: 'Corrigir',
@@ -303,7 +295,7 @@ export const BILLBOARD = {
       },
       kind: TitleKind = 'film',
     ) =>
-      joinList(
+      listed(
         [
           counts.swap > 0 && plural(counts.swap, 'trocado', 'trocados'),
           counts.never > 0 && `${counts.never} nunca mais`,
@@ -604,12 +596,6 @@ export const SESSION_QR = {
   code: 'Código da Sessão',
 } as const
 
-/** "Bruno, Iara e Quim". */
-function listed(names: readonly string[]): string {
-  if (names.length <= 1) return names.join('')
-  return `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
-}
-
 // The Presentes' names in one line, beside their avatars (`session-parts.tsx`). Code, not a component: it stays out
 // of the component files, as Fast Refresh needs.
 
@@ -694,7 +680,7 @@ const sessionCopyQuoted = (words: string) => `“${words}”`
 const ambiguity = (words: string, candidates: readonly string[]) =>
   candidates.length === 0
     ? `${sessionCopyQuoted(words)} não está no Catálogo`
-    : `${sessionCopyQuoted(words)} pode ser ${joinList(candidates, 'ou')}`
+    : `${sessionCopyQuoted(words)} pode ser ${listed(candidates, 'ou')}`
 
 const films = (n: number) =>
   n === 0 ? 'nenhum filme' : n === 1 ? '1 filme' : `${n} filmes`
@@ -775,7 +761,7 @@ export const SESSIONS = {
         'Só um Dono entre os Presentes confirma o filme de hoje.',
       indisponivel:
         'Não deu para salvar a resposta agora. Tente de novo daqui a pouco.',
-      falha: 'Não deu para salvar. O erro ficou registrado.',
+      falha: SAVE_REFUSALS.falha,
     } satisfies Record<ReplyRefusal, string>,
     addition: (text: string) =>
       `Anotei “${text}” nesta Sessão. Para guardar um gosto,`,
@@ -794,7 +780,7 @@ export const SESSIONS = {
     additionPeople: (names: readonly string[]) =>
       names.length === 1
         ? `${capital(names[0] ?? '')} entrou na Sessão.`
-        : `${capital(joinList(names))} entraram na Sessão.`,
+        : `${capital(listed(names))} entraram na Sessão.`,
     additionNotUnderstood: (words: readonly string[]) =>
       `Deixei ${quoted(words)} só como anotação.`,
     additionAmbiguous: (words: string, candidates: readonly string[]) =>
@@ -1025,7 +1011,7 @@ export const SESSIONS = {
     today: (others: readonly string[], at: string | null) => {
       const when = at ? ` às ${at}` : ''
       return others.length > 0
-        ? `Você já abriu a Sessão de hoje com ${joinList(others)}${when}.`
+        ? `Você já abriu a Sessão de hoje com ${listed(others)}${when}.`
         : `Você já abriu uma Sessão só sua hoje${when}.`
     },
     /** After it, once the Dono presses Recomendar (#933). */
@@ -1050,7 +1036,7 @@ export const SESSIONS = {
     'limite-sessoes':
       'Sua conta já tem o máximo de Sessões abertas. Conte como foi ou exclua uma antes de abrir outra.',
     indisponivel: 'Não deu para recomendar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
+    falha: SAVE_REFUSALS.falha,
   } satisfies Record<SessionRequestRefusal, string>,
 } as const
 

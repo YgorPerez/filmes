@@ -10,7 +10,7 @@ import { FileTransfer } from './file-transfer'
 import { ListRow, SectionTitle } from './page-parts'
 import { PersonCsv } from './person-csv'
 import { PlaybackSettings } from './playback-settings'
-import { SETTINGS, THEME_OPTIONS } from './settings'
+import { PLAYBACK_LABELS, SETTINGS, THEME_OPTIONS } from './settings'
 import { AvatarSettings, ChoiceField, PinSettings } from './settings-screens'
 import type { ThemePreference } from './viewer-theme'
 
@@ -93,7 +93,7 @@ function Profile({
       <View className="gap-2">
         <SectionTitle>Aparência</SectionTitle>
         <ChoiceField
-          title="Tema no celular e na web"
+          title={PLAYBACK_LABELS.theme}
           options={THEME_OPTIONS}
           value={playback.theme ?? 'system'}
           choose={(theme) =>

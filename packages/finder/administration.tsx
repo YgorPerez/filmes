@@ -1,3 +1,4 @@
+import { SAVE_REFUSALS } from './words'
 import { VisibilitySwitch } from './visibility'
 import { shortDate } from './dates'
 import type { ReactNode } from 'react'
@@ -148,8 +149,7 @@ export const HOUSEHOLDS = {
     acesso:
       'Não foi possível salvar o acesso. Confira a senha ou tente outro identificador.',
     acao: 'O formulário veio incompleto. Tente de novo.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
+    ...SAVE_REFUSALS,
   },
 } as const
 

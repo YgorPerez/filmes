@@ -85,10 +85,10 @@ export function FailureNoticeStrip({
             onClick={close}
             className={`inline-flex min-h-11 items-center font-semibold ${LINK}`}
           >
-            Ver ou desligar
+            {SETTINGS.reports.see}
           </AppLink>
           <Button variant="secondary" onClick={close}>
-            Entendi
+            {SETTINGS.reports.seen}
           </Button>
         </div>
       </div>
@@ -127,25 +127,19 @@ export function FailureReportSwitch({
       ) : (
         <div className="flex items-center gap-3">
           <Switch
-            aria-label="Mandar relatórios de falha sozinho"
+            aria-label={SETTINGS.reports.switch}
             checked={on}
             disabled={busy}
             onCheckedChange={change}
           />
           <p role="status" className="text-body-m text-fg-2">
-            {on
-              ? 'Ligado em todos os seus aparelhos.'
-              : 'Desligado em todos os seus aparelhos. O botão Relatar problema continua funcionando.'}
+            {on ? SETTINGS.reports.on : SETTINGS.reports.off}
           </p>
         </div>
       )}
-      {failed && (
-        <Alert>
-          Não deu para mudar agora. Confira a conexão e tente de novo.
-        </Alert>
-      )}
+      {failed && <Alert>{SETTINGS.reports.failed}</Alert>}
       <AppLink href={PRIVACY_PATH} className={`self-start ${LINK}`}>
-        O que vai em um relatório
+        {SETTINGS.reports.more}
       </AppLink>
     </Panel>
   )

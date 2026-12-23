@@ -1,5 +1,5 @@
+import { WATCH, offerGroups } from '@filmes/finder/watch-offers'
 import {
-  offerGroups,
   TITLE_PAGE,
   type CastEntry,
   type TitlePage,
@@ -120,14 +120,14 @@ function Why({ you }: { you: TitlePage['you'] }) {
 function Watch({ watch }: { watch: TitlePage['watch'] }) {
   if (!watch)
     return (
-      <Section title={TITLE_PAGE.watch}>
-        <Quiet>{TITLE_PAGE.unavailable}</Quiet>
+      <Section title={WATCH.title}>
+        <Quiet>{WATCH.unavailable}</Quiet>
       </Section>
     )
   const groups = offerGroups(watch)
   return (
-    <Section title={TITLE_PAGE.watch}>
-      {groups.length === 0 && <Quiet>{TITLE_PAGE.noOffer}</Quiet>}
+    <Section title={WATCH.title}>
+      {groups.length === 0 && <Quiet>{WATCH.none}</Quiet>}
       <dl className="flex flex-wrap gap-x-6 gap-y-3">
         {groups.map(({ label, offers }) => (
           <div key={label} className="flex flex-col gap-1.5">
@@ -145,7 +145,7 @@ function Watch({ watch }: { watch: TitlePage['watch'] }) {
         ))}
       </dl>
       <p className="text-caption text-fg-2">
-        {TITLE_PAGE.checked(watch.checkedOn)}
+        {`${WATCH.attribution} · ${WATCH.checked(watch.checkedOn)}`}
       </p>
     </Section>
   )

@@ -1,9 +1,13 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { PROFILE_HEADERS } from '#/content/owner'
-import { FollowListScreen, FollowListSkeleton } from '#/ui/profile'
-import { useListPages } from '#/ui/social-queries'
-import { followListQuery, followListView } from '#/ui/social-queries'
-import { PublicNotFound, PublicShell } from '#/ui/shell'
+import { FollowListPage, FollowListPending } from '#/ui/profile'
+import { PublicNotFound } from '#/ui/shell'
+import {
+  followListQuery,
+  followListView,
+  loadFollowList,
+  useListPages,
+} from '#/ui/social-queries'
 import { noindexHead } from '#/ui/route-head'
 
 // Who follows a Perfil (#599, map #459), open to anyone where the
@@ -12,13 +16,10 @@ import { noindexHead } from '#/ui/route-head'
 // scrolls (#895, map #887); an old link with `?pagina=` opens the first page.
 export const Route = createFileRoute('/u/$handle/seguidores')({
   loader: async ({ params, context }) => {
-    const query = followListQuery(params.handle, 'followers')
-    const list = await context.queryClient.ensureInfiniteQueryData(query)
-    const first = list.pages[0] ?? null
-    if (first === 'unknown' || first === null)
-      context.queryClient.removeQueries({ queryKey: query.queryKey })
-    if (first === 'unknown') throw notFound()
-    if (first === null) throw new Error('follow list unavailable')
+    if (
+      !(await loadFollowList(context.queryClient, params.handle, 'followers'))
+    )
+      throw notFound()
   },
   head: noindexHead,
   headers: () => PROFILE_HEADERS,
@@ -32,35 +33,21 @@ function FollowersNotFound() {
 }
 
 function FollowersPending() {
-  return (
-    <PublicShell
-      owner={Route.useRouteContext().owner}
-      handle={Route.useParams().handle}
-    >
-      <FollowListSkeleton />
-    </PublicShell>
-  )
+  const { owner } = Route.useRouteContext()
+  return <FollowListPending owner={owner} handle={Route.useParams().handle} />
 }
 
 function FollowersRoute() {
   const { owner } = Route.useRouteContext()
   const { handle } = Route.useParams()
-  const list = useListPages(followListQuery(handle, 'followers'))
-  const view = followListView(list.pages)
-  if (view === null) return null
-  const screen = (
-    <FollowListScreen
-      side="followers"
-      handle={view.profile.handle}
-      name={view.profile.name}
-      list={view.list}
-      more={list}
-      own={owner?.person === view.profile.handle}
-    />
-  )
+  const more = useListPages(followListQuery(handle, 'followers'))
   return (
-    <PublicShell owner={owner} handle={handle}>
-      {screen}
-    </PublicShell>
+    <FollowListPage
+      side="followers"
+      owner={owner}
+      handle={handle}
+      view={followListView(more.pages)}
+      more={more}
+    />
   )
 }

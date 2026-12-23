@@ -5,6 +5,8 @@
 // Each host lays out the header (poster, title, facts) from its own card,
 // and plays the title its own way.
 
+import { plural } from './words.ts'
+import type { WatchOffers } from './watch-offers.ts'
 import { FEED_ITEM } from './feed-words.ts'
 import {
   meanStars,
@@ -17,26 +19,6 @@ import type { TitleCard } from './title-card.ts'
 
 /** Someone with a Perfil, as the social sections name her. */
 export type TitlePerson = { readonly handle: string; readonly name: string }
-
-/** One service that offers the title: TMDB's id, its name, its logo. */
-export type WatchOffer = {
-  readonly id: number
-  readonly name: string
-  readonly logo: string | null
-}
-
-/** Onde assistir in Brazil, by kind of offer, empty with none of it. */
-export type WatchOffers = {
-  /** TMDB's watch page for Brazil. */
-  readonly link: string | null
-  /** `YYYY-MM-DD`, the day TMDB answered. */
-  readonly checkedOn: string
-  readonly flatrate: readonly WatchOffer[]
-  readonly free: readonly WatchOffer[]
-  readonly ads: readonly WatchOffer[]
-  readonly rent: readonly WatchOffer[]
-  readonly buy: readonly WatchOffer[]
-}
 
 /** Amigos que viram: the latest watch of each Pessoa she follows. */
 export type FriendsWatchedView = {
@@ -219,9 +201,6 @@ export type TitleActionDone = {
 
 // The words of the page every host says the same.
 
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`
-
 const isYou = (who: string) => who === 'Você'
 
 /** Below this many raters the Nota prevista is less sure (#1793). */
@@ -308,52 +287,11 @@ export function breakdownLines(
   ]
 }
 
-/** The kinds of offer, in the order the page shows them, and their words. */
-const OFFER_GROUPS = [
-  { label: 'assinatura', kinds: ['flatrate'] },
-  { label: 'grátis ou com anúncios', kinds: ['free', 'ads'] },
-  { label: 'aluguel', kinds: ['rent'] },
-  { label: 'compra', kinds: ['buy'] },
-] as const
-
-/** The offers grouped as Onde assistir shows them, each service once per
- * group, the empty groups left out. */
-export function offerGroups(watch: WatchOffers) {
-  return OFFER_GROUPS.flatMap(({ label, kinds }) => {
-    const seen = new Set<number>()
-    const offers = kinds
-      .flatMap((kind) => watch[kind])
-      .filter((offer) => !seen.has(offer.id) && seen.add(offer.id))
-    return offers.length ? [{ label, offers }] : []
-  })
-}
-
-const MONTHS = [
-  'jan',
-  'fev',
-  'mar',
-  'abr',
-  'mai',
-  'jun',
-  'jul',
-  'ago',
-  'set',
-  'out',
-  'nov',
-  'dez',
-]
-
 /** The words of the title page on the phone and the TV. */
 export const TITLE_PAGE = {
   rating: (rating: string) => `Classificação: ${rating}`,
-  watch: 'Onde assistir',
   why: 'Por que',
-  unavailable: 'Ofertas indisponíveis agora.',
   noReasons: 'Ainda não há motivos para mostrar.',
-  noOffer: 'Não achei onde assistir no Brasil.',
-  /** The day TMDB answered, `YYYY-MM-DD`: "dados: JustWatch · conferido em 8 dez". */
-  checked: (iso: string) =>
-    `dados: JustWatch · conferido em ${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1] ?? ''}`,
   friends: 'Amigos que viram',
   friendsAverage: (average: number) =>
     `Média dos amigos: ${meanStarsLabel(average)}`,

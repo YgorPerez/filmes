@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import {
+  SUPPLIED,
   checkSupplied,
   suppliedLink,
   suppliedReport,
@@ -17,7 +18,6 @@ import { Icon } from './ds/icons'
 type Said = { ok: boolean; message: string }
 type Supplied = Parameters<typeof checkSupplied>[0]
 
-const LABEL = 'Usar arquivo ou link próprio'
 const close = (src?: string) => src && URL.revokeObjectURL(src)
 
 /** Checks the last choice, and keeps the object URL of the file playing
@@ -82,7 +82,7 @@ export function SuppliedMedia({
   const { said, setSaid, check, cancel } = useSuppliedCheck(supply, playing)
   const checking = said === 'checking'
   return (
-    <div role="group" aria-label={LABEL} className="w-full">
+    <div role="group" aria-label={SUPPLIED.label} className="w-full">
       <details>
         <summary
           className={
@@ -97,7 +97,7 @@ export function SuppliedMedia({
           {(look === 'menu' || look === 'column') && (
             <Icon name="picture" size={20} />
           )}
-          {LABEL}
+          {SUPPLIED.label}
         </summary>
         <div
           className={cx(
@@ -105,10 +105,7 @@ export function SuppliedMedia({
             look === 'menu' && 'p-3',
           )}
         >
-          <p className="text-caption text-fg-2">
-            Um arquivo deste aparelho ou um link https que você pode acessar.
-            Ele toca só aqui: o Finder não guarda nem envia o arquivo ou o link.
-          </p>
+          <p className="text-caption text-fg-2">{SUPPLIED.lead}</p>
           <FileField checking={checking} check={check} />
           <LinkForm
             checking={checking}
@@ -172,7 +169,7 @@ function LinkForm({
         else
           refuse({
             ok: false,
-            message: 'Cole um link https://, sem usuário nem senha.',
+            message: SUPPLIED.invalid,
           })
       }}
     >
@@ -180,12 +177,12 @@ function LinkForm({
         name="link"
         type="url"
         autoComplete="off"
-        label="Link HTTPS do vídeo"
+        label={SUPPLIED.link}
         placeholder="https://"
       />
       <div className="flex gap-2">
         <Button type="submit" variant="secondary" disabled={checking}>
-          Abrir link
+          {SUPPLIED.open}
         </Button>
         {checking && (
           <Button variant="quiet" onClick={cancel}>

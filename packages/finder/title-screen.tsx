@@ -1,4 +1,5 @@
 // The page of a film or a series.
+import { REMOVE_CONTINUE } from './remove-continue'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { AppState, Text, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
@@ -113,7 +114,7 @@ export function titlePage(
             ),
           },
         }),
-      () => toast('Não foi possível remover. Tente novamente.'),
+      () => toast(REMOVE_CONTINUE.failed),
     )
   }
   const rare: RareActions = (menu, close) => [
@@ -148,7 +149,7 @@ export function titlePage(
     ),
     resume && cardInfo(resume).continuing && (
       <Choice key="remover" onPress={remove(close)}>
-        <Text className={label}>Remover de Continuar assistindo</Text>
+        <Text className={label}>{REMOVE_CONTINUE.remove}</Text>
       </Choice>
     ),
   ]

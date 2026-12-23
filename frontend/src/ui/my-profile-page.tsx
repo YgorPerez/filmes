@@ -1,5 +1,9 @@
 import type { PlaybackProfileJson } from '@filmes/engine'
-import { SETTINGS, THEME_OPTIONS } from '@filmes/finder/settings'
+import {
+  PLAYBACK_LABELS,
+  SETTINGS,
+  THEME_OPTIONS,
+} from '@filmes/finder/settings'
 import { AvatarGallery, GalleryAvatar } from './ds/avatar-gallery'
 import { Button } from './ds/button'
 import { FoldRow } from './ds/fold-row'
@@ -93,7 +97,7 @@ function ThemeSection({ profile }: { profile: PlaybackProfileJson }) {
         >
           <PreferenceSelect
             name="tema"
-            label="Tema no celular e na web"
+            label={PLAYBACK_LABELS.theme}
             options={THEME_OPTIONS}
             defaultValue={profile.profile.theme ?? 'system'}
           />

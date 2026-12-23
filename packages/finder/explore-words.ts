@@ -1,3 +1,4 @@
+import { listed } from './words.ts'
 import { SORT_LABELS } from './filter-options.ts'
 import { KIND_WORDS } from './kind-choices.ts'
 
@@ -5,11 +6,6 @@ import { KIND_WORDS } from './kind-choices.ts'
 // page's entry chunk can say them without it. Client-safe.
 
 const thousands = (n: number) => n.toLocaleString('pt-BR')
-
-const andList = (items: readonly string[]) =>
-  items.length <= 1
-    ? items.join('')
-    : `${items.slice(0, -1).join(', ')} e ${items.at(-1)}`
 
 /** An offer in a chip's few words (#1177). */
 const OFFER_WORDS = {
@@ -25,6 +21,12 @@ export const EXPLORE_WORDS = {
   any: 'Qualquer',
   genre: 'Gênero',
   decade: 'Década',
+  /** #1703: until her first stored set is there, the page is Mais votados. */
+  computing: 'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
+  /** No title is left. */
+  none: 'Nenhum título com esses filtros',
+  /** The search alone, without the filters. */
+  everywhere: 'Buscar em todo o catálogo',
   /** The quick bar's chip (#1478). */
   quickRating: 'Nota mínima',
   ratingOf: (n: number) => `${n.toLocaleString('pt-BR')} ou mais`,
@@ -40,7 +42,7 @@ export const EXPLORE_WORDS = {
       rating === 'L' ? 'Livre' : `Até ${rating} anos`,
     /** The offers that count, when not the default (#1177). */
     oferta: (offers: readonly (keyof typeof OFFER_WORDS)[]) =>
-      `Conta: ${andList(offers.map((offer) => OFFER_WORDS[offer]))}`,
+      `Conta: ${listed(offers.map((offer) => OFFER_WORDS[offer]))}`,
     /** Away from the sheet's "Lançamento" (#1235), the chip names it. */
     ano: { este: 'Lançados este ano', passado: 'Lançados no ano passado' },
   },

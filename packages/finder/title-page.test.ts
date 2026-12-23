@@ -2,7 +2,6 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import { finderClient } from './client.ts'
 import {
-  TITLE_PAGE,
   actionKeys,
   titleTabs,
   showAction,
@@ -10,11 +9,10 @@ import {
   seasonStart,
   earlierEpisodes,
   breakdownLines,
-  offerGroups,
   firstNames,
   moreNames,
-  type WatchOffers,
 } from './title-page.ts'
+import { WATCH, offerGroups, type WatchOffers } from './watch-offers.ts'
 
 await test('Como chegamos nisso says each step, and one sentence without neighbours', () => {
   const breakdown = {
@@ -77,10 +75,7 @@ await test('Onde assistir groups the offers, free and with ads together, each se
     { label: 'assinatura', offers: [netflix] },
     { label: 'grátis ou com anúncios', offers: [pluto] },
   ])
-  assert.equal(
-    TITLE_PAGE.checked(watch.checkedOn),
-    'dados: JustWatch · conferido em 8 dez',
-  )
+  assert.equal(WATCH.checked(watch.checkedOn), 'conferido em 8 dez')
 })
 
 await test('the app reads the title page and runs its actions for the profile', async () => {

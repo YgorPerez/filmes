@@ -6,7 +6,7 @@ import { Artwork, body } from './cinema'
 import { PageTitle, ReadingRow, SectionTitle } from './page-parts'
 import { Stars } from './star-scale'
 import { toast } from './toast'
-import { plural } from './personal-words'
+import { plural } from './words'
 import {
   chosenLine,
   chosenTitle,

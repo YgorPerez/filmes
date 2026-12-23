@@ -1,3 +1,4 @@
+import { listed } from '@filmes/finder/words'
 import type {
   ReportLevel,
   StatsShows,
@@ -2942,30 +2943,24 @@ export function PublicYearInReviewScreen({
 }
 
 /** "Bruno", "Bruno e Iara", "Bruno, Iara e Teo". */
-const together = (names: readonly string[]) =>
-  names.length <= 1
-    ? names.join('')
-    : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
-
 const GROUP_STATS = {
   /** "Estatísticas de Iara e Teo"; with the Dono who looks, "Suas
    * estatísticas com Iara" (#1096). */
   title: (names: readonly string[]) =>
     names[0] !== YOU
-      ? `Estatísticas de ${together(names)}`
+      ? `Estatísticas de ${listed(names)}`
       : names.length === 1
         ? 'Suas estatísticas'
-        : `Suas estatísticas com ${together(names.slice(1))}`,
+        : `Suas estatísticas com ${listed(names.slice(1))}`,
   lead: (names: readonly string[]) =>
     names.length === 1
       ? `As Sessões em que ${names[0]} esteve, de todos os tempos: o que pediu, o que viu e quem puxou a escolha.`
-      : `As Sessões que ${together(names)} dividiram, de todos os tempos: o que pediram, o que viram e quem puxou a escolha.`,
-  unavailable:
-    'Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.',
+      : `As Sessões que ${listed(names)} dividiram, de todos os tempos: o que pediram, o que viram e quem puxou a escolha.`,
+  unavailable: STATS.unavailable,
   empty: (names: readonly string[]) =>
     names.length === 1
       ? `${capitalized(names[0] ?? '')} ainda não esteve em nenhuma Sessão.`
-      : `${capitalized(together(names))} ainda não dividiram uma Sessão.`,
+      : `${capitalized(listed(names))} ainda não dividiram uma Sessão.`,
   newSession: 'Pedir filme',
   tiles: {
     sessions: (n: number) => (n === 1 ? 'Sessão' : 'Sessões'),
@@ -2986,7 +2981,7 @@ const GROUP_STATS = {
     none: 'Nenhuma Sessão contada ainda. Conte como foi, e o filme escolhido aparece aqui.',
     caption: 'Filmes escolhidos, com a reação de cada um',
     untitled: 'Filme sem título',
-    pickedBy: (names: readonly string[]) => `puxou: ${together(names)}`,
+    pickedBy: (names: readonly string[]) => `puxou: ${listed(names)}`,
     reaction: (reaction: ReportLevel | null) =>
       reaction === null
         ? 'sem reação'
@@ -3003,7 +2998,7 @@ const GROUP_STATS = {
     title: 'Mais trocados',
     lead: 'Os filmes trocados em mais Sessões.',
     caption: 'Filmes trocados, em quantas Sessões',
-    by: (names: readonly string[]) => `trocado por ${together(names)}`,
+    by: (names: readonly string[]) => `trocado por ${listed(names)}`,
   },
   moods: {
     title: 'Climas pedidos',
@@ -3040,11 +3035,11 @@ const GROUP_YEAR_IN_REVIEW = {
   /** The Casa's name, or the group's names. */
   title: (household: string | null, names: readonly string[], year: number) =>
     household === null
-      ? `Retrospectiva de ${year} de ${together(names)}`
+      ? `Retrospectiva de ${year} de ${listed(names)}`
       : `${household}: Retrospectiva de ${year}`,
   lead: (household: string | null, names: readonly string[], year: number) =>
     household === null
-      ? `O ${year} de ${together(names)} no cinema, contado pelas Sessões que dividiram.`
+      ? `O ${year} de ${listed(names)} no cinema, contado pelas Sessões que dividiram.`
       : `O ${year} no cinema, contado pelas Sessões que saíram desta Casa.`,
   backToHousehold: 'Casa',
   backToGroup: 'Estatísticas do grupo',
@@ -3052,14 +3047,14 @@ const GROUP_YEAR_IN_REVIEW = {
     'Não deu para ler a Retrospectiva agora. Tente de novo daqui a pouco.',
   empty: (household: string | null, names: readonly string[], year: number) =>
     household === null
-      ? `${together(names)} não dividiram nenhuma Sessão em ${year}.`
+      ? `${listed(names)} não dividiram nenhuma Sessão em ${year}.`
       : `Nenhuma Sessão saiu desta Casa em ${year}.`,
   /** A year not offered yet (#927). */
   soon: (household: string | null, names: readonly string[], year: number) => ({
     title: `Ainda pouco em ${year}`,
     body:
       household === null
-        ? `A Retrospectiva de ${year} de ${together(names)} abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`
+        ? `A Retrospectiva de ${year} de ${listed(names)} abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`
         : `A Retrospectiva de ${year} desta Casa abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`,
   }),
   tiles: GROUP_STATS.tiles,
@@ -3486,7 +3481,7 @@ function Compatibility({
   if (pairs.length === 0) return null
   const rows = members.flatMap((a, i) =>
     members.slice(i + 1).map((b) => ({
-      names: capitalized(together([a.name, b.name])),
+      names: capitalized(listed([a.name, b.name])),
       pair: pairs.find(
         ({ people }) => people.includes(a.slug) && people.includes(b.slug),
       ),

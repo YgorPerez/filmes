@@ -14,7 +14,7 @@ import { TextField } from './field'
 import {
   GroupSearch,
   useFound,
-  ValueChip,
+  ValueChips,
   type FilterGroup,
   type FilterOption,
 } from './filter-sheet'
@@ -22,11 +22,10 @@ import {
   activeCount,
   FILTER_SHEET,
   clearGroup,
-  stateOf,
-  tapValue,
   type FilterState,
 } from './filter-state'
-import { FilterSections, type FirstScreenProps } from './filter-sections'
+import { FilterSections } from './filter-sections'
+import type { FilterSheetProps } from './filter-sheet-panel'
 import { Icon } from './icons'
 import { Notice } from './notice'
 import { Skeleton } from './skeleton'
@@ -39,24 +38,12 @@ import { Skeleton } from './skeleton'
 // first, the facet on the second. Which level shows is `navigation`, the shared state of `@filmes/finder`; from 900px
 // the centered sheet (`filter-sheet.tsx`) stays.
 
-type FilterPagesProps = FirstScreenProps & {
+type FilterPagesProps = Omit<
+  FilterSheetProps,
+  'open' | 'onClose' | 'use' | 'size'
+> & {
   navigation: FilterNavigation
   onNavigate: (next: FilterNavigation) => void
-  groups: readonly FilterGroup[]
-  filters: FilterState
-  onChange: (filters: FilterState) => void
-  /** How many results the filters leave; `null` while it is counted. */
-  resultCount: number | null
-  noun?: { one: string; many: string; none?: string }
-  onApply: () => void
-  /** Limpar on the first screen; none, nothing is on. */
-  onClear?: () => void
-  onFound?: (group: string, option: FilterOption) => void
-  /** The other controls, under the facets. */
-  extra?: ReactNode
-  title?: string
-  /** An uncounted filter is on outside the facets: the count is "até". */
-  upTo?: boolean
 }
 
 export function FilterPages(props: FilterPagesProps) {
@@ -286,17 +273,12 @@ function FacetPage({
         onFound={onFound}
         search={search}
       />
-      <div className="flex flex-wrap gap-2">
-        {shown.map((option) => (
-          <ValueChip
-            key={option.value}
-            group={group}
-            option={option}
-            state={stateOf(filters, group.id, option.value)}
-            onCycle={() => onChange(tapValue(group, filters, option.value))}
-          />
-        ))}
-      </div>
+      <ValueChips
+        group={group}
+        options={shown}
+        filters={filters}
+        onChange={onChange}
+      />
       {group.note && <Notice>{group.note}</Notice>}
     </div>
   )

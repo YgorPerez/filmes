@@ -1,3 +1,4 @@
+import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import type { LoginRefusal } from '#/content/paths'
 import type { TraktError, PeopleRefusal } from '#/content/gallery-search'
@@ -378,7 +379,7 @@ export const PEOPLE = {
         'Esse ano não dá idade de criança. Use 4 algarismos, de 18 anos atrás até este ano.',
       'limite-pessoas':
         'Sua conta já cuida do máximo de Pessoas. Tire uma antes de criar outra.',
-      indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+      indisponivel: SAVE_REFUSALS.indisponivel,
       falha: 'Não deu para criar a Pessoa. O erro ficou registrado.',
     } satisfies Record<PersonCreateRefusal, string>,
   },
@@ -680,8 +681,7 @@ export const PERSON = {
       exportar: 'Não deu para gerar o CSV agora. Tente de novo daqui a pouco.',
       'meus-dados':
         'Não deu para montar o arquivo dos seus dados agora. Tente de novo daqui a pouco.',
-      indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
-      falha: 'Não deu para salvar. O erro ficou registrado.',
+      ...SAVE_REFUSALS,
     }) satisfies Record<PersonRefusal, string>,
 
   // Fields.
@@ -923,8 +923,8 @@ export const CHOICE_DONE: Readonly<Record<ChoiceDone, string>> = {
 
 export const CHOICE_REFUSALS: Readonly<Record<ChoiceRefusal, string>> = {
   invalido: 'Algum valor não vale. Confira e salve de novo.',
-  falha: 'Não deu para salvar. O erro ficou registrado.',
-  indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+  falha: SAVE_REFUSALS.falha,
+  indisponivel: SAVE_REFUSALS.indisponivel,
 }
 
 // Meu gosto's part of the setup guide (#222): the connector's address, and the steps she skipped, which the home
@@ -1084,7 +1084,7 @@ export const MODERATION = {
     texto: 'Com o motivo "Outro", conte o que aconteceu, em até 1.000 letras.',
     sumiu:
       'Isso não está mais aqui. Saiu do ar, já foi decidido ou foi bloqueado.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    indisponivel: SAVE_REFUSALS.indisponivel,
     falha: 'Não deu para salvar.',
   } satisfies Record<ModerationRefusal, string>,
 } as const

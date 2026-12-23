@@ -1,3 +1,4 @@
+import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { Input } from './shadcn/input'
 import { pairedPhoneLink, returnToPhone } from '@filmes/finder/handoff'
 import { serviceGroups } from '@filmes/finder/service-ids'
@@ -40,7 +41,7 @@ import {
   NEW_HOUSEHOLD_POST,
   householdPath,
 } from '#/content/session-request'
-import { WATCH } from './service-ids'
+import { WATCH } from '@filmes/finder/watch-offers'
 import { ServiceLogo } from './explore-tabs'
 import {
   householdCollectionSubmit,
@@ -287,8 +288,7 @@ const COLLECTION = {
     filme: 'Escolha um filme da busca.',
     catalogo: 'Esse filme não está no Catálogo.',
     formato: 'Diga se a Casa tem o filme em disco ou em arquivo.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
+    ...SAVE_REFUSALS,
   } satisfies Record<CollectionRefusal, string>,
 } as const
 

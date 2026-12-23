@@ -90,7 +90,9 @@ export function EpisodeHistory({
                         {mark.editable && (
                           <Choice
                             quiet
-                            accessibilityLabel={`Desmarcar ${mark.code ?? mark.title}`}
+                            accessibilityLabel={DIARY.unmark(
+                              mark.code ?? mark.title,
+                            )}
                             onPress={() => void correct(mark.episode)}
                           >
                             <Text className={label}>×</Text>

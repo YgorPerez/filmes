@@ -5,6 +5,7 @@ import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { ListRow, SectionTitle } from './page-parts'
 import {
+  PLAYBACK_LABELS,
   LANGUAGES,
   PLAYBACK_QUALITIES,
   PREFERRED_AUDIO,
@@ -12,6 +13,7 @@ import {
 } from './settings'
 import { ChoiceField, PreferenceSwitch } from './settings-screens'
 import {
+  SAMPLE_CUE,
   APPEARANCE_CHOICES,
   SUBTITLE_PRESETS,
   cueData,
@@ -55,7 +57,7 @@ export function PlaybackSettings({
     <View className="gap-section">
       <Group title="Áudio">
         <ChoiceField
-          title="Idioma de áudio preferido"
+          title={PLAYBACK_LABELS.preferredAudioLanguage}
           options={PREFERRED_AUDIO}
           value={playback.preferredAudioLanguage}
           choose={(preferredAudioLanguage) =>
@@ -63,7 +65,7 @@ export function PlaybackSettings({
           }
         />
         <ChoiceField
-          title="Idioma de áudio alternativo"
+          title={PLAYBACK_LABELS.fallbackAudioLanguage}
           options={LANGUAGES}
           value={playback.fallbackAudioLanguage}
           choose={(fallbackAudioLanguage) => update({ fallbackAudioLanguage })}
@@ -71,7 +73,7 @@ export function PlaybackSettings({
       </Group>
       <Group title="Legendas">
         <ChoiceField
-          title="Idioma das legendas"
+          title={PLAYBACK_LABELS.subtitleLanguage}
           options={LANGUAGES}
           value={playback.subtitleLanguage}
           // The first language cannot also be one of the next.
@@ -85,7 +87,7 @@ export function PlaybackSettings({
           }
         />
         <PreferenceSwitch
-          title="Só mostrar legendas quando o áudio não estiver no meu idioma"
+          title={PLAYBACK_LABELS.subtitlesOnlyWhenAudioDiffers}
           on={playback.subtitlesOnlyWhenAudioDiffers}
           toggle={() =>
             update({
@@ -95,7 +97,7 @@ export function PlaybackSettings({
           }
         />
         <PreferenceSwitch
-          title="Sincronizar automaticamente as legendas feitas para outra versão do filme"
+          title={PLAYBACK_LABELS.subtitleAutosync}
           on={playback.subtitleAutosync}
           toggle={() =>
             update({ subtitleAutosync: !playback.subtitleAutosync })
@@ -115,7 +117,7 @@ export function PlaybackSettings({
       </Group>
       <Group title="Episódios">
         <PreferenceSwitch
-          title="Reproduzir o próximo episódio automaticamente"
+          title={PLAYBACK_LABELS.autoplay}
           on={playback.autoplay}
           toggle={() => update({ autoplay: !playback.autoplay })}
         />
@@ -178,7 +180,6 @@ function CaptionLook({
   )
 }
 
-const SAMPLE = 'Assim fica a legenda.'
 const { color } = tokens
 const COLORS: Record<string, string> = {
   white: color['subtitle-white'],
@@ -226,7 +227,7 @@ function CaptionLine({ look }: { look: SubtitleAppearance }) {
               transform: [{ translateX: left }, { translateY: top }],
             }}
           >
-            {SAMPLE}
+            {SAMPLE_CUE}
           </Text>
         ))}
       <Text
@@ -240,7 +241,7 @@ function CaptionLine({ look }: { look: SubtitleAppearance }) {
           }),
         }}
       >
-        {SAMPLE}
+        {SAMPLE_CUE}
       </Text>
     </>
   )
