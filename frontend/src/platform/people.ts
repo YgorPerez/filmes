@@ -1799,6 +1799,14 @@ export const appPeople = () => peopleFromEngine(appEngine())
 export const appPeopleList = (owner: Owner) =>
   peopleList(appPeople(), owner.person)
 
+/** A Pessoa's name as `owner` sees it, or her handle. */
+export async function appPersonName(person: string, owner: Owner) {
+  const found = await appEngine().run(resolvePerson(person), {
+    owner: owner.person,
+  })
+  return found.exitCode === 0 ? found.output.name : `@${person}`
+}
+
 /** A Pessoa's page for the app, as the logged-in Dono sees it. */
 export const appPersonPage = (person: string, owner: Owner) =>
   personPage(person, appPeople(), owner)

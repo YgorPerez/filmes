@@ -2,7 +2,6 @@
 // same checks of who she is, where the form came from and what the engine lets her do. `owners.ts` keeps what was asked
 // and spends it before calling this, so it runs once. Server only.
 
-import { readHousehold, resolvePerson } from '@filmes/engine'
 import type { AskedDeed, GoogleWaitPage } from '#/content/google-wait'
 import { householdPath } from '#/content/session-request'
 import {
@@ -11,7 +10,6 @@ import {
   personPath,
 } from '#/content/paths'
 import { parseAction } from '#/content/person-action'
-import { appEngine } from './engine'
 import {
   currentlyAsked,
   currentRightsHolder,
@@ -19,8 +17,8 @@ import {
   type Owner,
   type Waiting,
 } from './owners'
-import { runHouseholdAction } from './households'
-import { runPersonAction } from './people'
+import { appHouseholdName, runHouseholdAction } from './households'
+import { appPersonName, runPersonAction } from './people'
 import { runAccountDeletion, runClaimKeeperAction } from './push'
 import { serverEnv } from './server-env'
 
@@ -91,10 +89,10 @@ async function deedOf(
     return { deed: { kind: 'account' }, back: ACCOUNT_DELETION_PAGE }
   if (action === 'casa')
     return {
-      deed: { kind: 'household', name: await householdName(target, owner) },
+      deed: { kind: 'household', name: await appHouseholdName(target, owner) },
       back: householdPath(target),
     }
-  const name = await personName(target, owner)
+  const name = await appPersonName(target, owner)
   if (action === 'entregar')
     return {
       deed: { kind: input.action === 'revogar' ? 'revokeLink' : 'link', name },
@@ -108,24 +106,10 @@ async function deedOf(
     case 'revoke':
       return { deed: { kind: 'revoke', name }, back }
     case 'dropKeeper': {
-      const keeper = await personName(asked.keeper, owner)
+      const keeper = await appPersonName(asked.keeper, owner)
       return { deed: { kind: 'dropKeeper', name, keeper }, back }
     }
     default:
       return { deed: { kind: 'person', name }, back }
   }
-}
-
-async function personName(slug: string, owner: Owner) {
-  const found = await appEngine().run(resolvePerson(slug), {
-    owner: owner.person,
-  })
-  return found.exitCode === 0 ? found.output.name : `@${slug}`
-}
-
-async function householdName(slug: string, owner: Owner) {
-  const found = await appEngine().run(readHousehold({ household: slug }), {
-    owner: owner.person,
-  })
-  return found.exitCode === 0 ? found.output.name : slug
 }

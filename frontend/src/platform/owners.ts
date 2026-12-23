@@ -36,6 +36,7 @@ import {
   ACCOUNT_DELETION_PAGE,
   CONFIRM_PATH,
   confirmPath,
+  type ConfirmRefusal,
   CONSENT_DELETION_PAGE,
   isClaimKey,
   loginBack,
@@ -2171,13 +2172,8 @@ export class Auth {
     clear: string,
   ) {
     const [key = '', id = ''] = result.payload.split('|')
-    const session = this.verifiedSession(request)
-    if (!session?.account || session.hash !== key)
-      return redirect(confirmPath('expirou'), [clear])
-    if (
-      (await this.options.accounts.idBySubject(result.sub)) !== session.account
-    )
-      return redirect(confirmPath('conta'), [clear])
+    const refusal = await this.notHers(request, key, result.sub)
+    if (refusal) return redirect(confirmPath(refusal), [clear])
     // Deleting her Conta is one of her rights: no sign-up step first.
     const owner = await (this.asked(request)?.action === 'conta'
       ? this.rightsHolder(request)
@@ -2195,6 +2191,19 @@ export class Auth {
       clear,
       ...(cookie ? [cookie] : []),
     ])
+  }
+
+  /** Why the trip to Google does not count for this browser: it began in
+   * another login (`key`), or Google's account is not this Conta's. */
+  private async notHers(
+    request: Request,
+    key: string,
+    sub: string,
+  ): Promise<ConfirmRefusal | null> {
+    const session = this.verifiedSession(request)
+    if (!session?.account || session.hash !== key) return 'expirou'
+    const account = await this.options.accounts.idBySubject(sub)
+    return account === session.account ? null : 'conta'
   }
 
   /** The recent proof of a login: `scope` alone, for a few minutes. */
