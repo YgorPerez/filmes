@@ -1,3 +1,4 @@
+import type { KeptReport } from '@filmes/engine'
 import { createServerFn } from '@tanstack/react-start'
 import {
   within,
@@ -98,6 +99,38 @@ export const readPlaybackHouseholds = createServerFn({ method: 'GET' })
     const { appPlaybackHouseholds } = await import('#/platform/operations')
     return appPlaybackHouseholds()
   })
+
+/** The newest Relatórios de falha (#2924); null when they did not load.
+ * Only an admin: the engine refuses anyone else on its own too. */
+export const readFailureReports = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireAdmin(context.owner)
+    const { appFailureReports } = await import('#/platform/operations')
+    return appFailureReports()
+  })
+
+/** One Relatório de falha by its number; null when there is none. */
+export const readFailureReport = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((id: unknown) => (typeof id === 'number' ? id : 0))
+  .handler(async ({ context, data }) => {
+    requireAdmin(context.owner)
+    const { appFailureReport } = await import('#/platform/operations')
+    return appFailureReport(data)
+  })
+
+/** Whose report it is when it is nobody's. */
+export const NO_ACCOUNT = 'Sem Conta'
+
+/** The title a report is about, with its episode: "Cidade de Vidro T1E2". */
+export function failureTitle({ title, report }: KeptReport) {
+  const { film, season, episode } = report
+  const name = title?.title ?? film ?? 'Título desconhecido'
+  return season === undefined || episode === undefined
+    ? name
+    : `${name} T${season}E${episode}`
+}
 
 type PlaybackToggle = { household: string; enabled: boolean } | null
 

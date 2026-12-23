@@ -16,7 +16,8 @@ import { savePerson } from '../people/people.ts'
 import type { Person } from '../people/Person.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import { displayTitleSql, searchKey } from '../catalog/title.ts'
+import { titleAndYear } from '../catalog/search.ts'
+import { searchKey } from '../catalog/title.ts'
 import type { LetterboxdRow } from './backups.ts'
 
 /** Runs a reader that throws the `EngineError` of a bad file (as Python
@@ -638,15 +639,8 @@ export const tasteChange = (
       if (!before.seen.has(film) && !after.ratings.has(film)) newSeen += 1
     const titles = new Map<string, { title: string; year: number | null }>()
     for (const { film } of changed) {
-      const row = yield* db.get(
-        `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
-        film,
-      )
-      if (row !== undefined)
-        titles.set(film, {
-          title: String(row.titulo),
-          year: row.ano === null ? null : Number(row.ano),
-        })
+      const known = yield* titleAndYear(db, film)
+      if (known !== undefined) titles.set(film, known)
     }
     return {
       newRatings,

@@ -86,6 +86,10 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
     return title && `Editar ${title}`
   },
   '/_owner/operacoes': 'Operações',
+  '/_owner/operacoes_/falhas/$numero': (data) => {
+    const id = read(data, 'report', 'id')
+    return typeof id === 'number' ? `Falha ${id}` : null
+  },
   // The link's pages: the names until a Presente is chosen (#275).
   '/participar': (data) => text(read(data, 'title')),
   '/participar/votar': 'Votar',

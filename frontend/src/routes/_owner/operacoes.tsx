@@ -3,6 +3,7 @@ import {
   readEvaluationPanel,
   readOperationsPage,
   readReplayJob,
+  readFailureReports,
   readPlaybackHouseholds,
   consultSql,
   isOperationsNotice,
@@ -10,7 +11,7 @@ import {
 } from '#/content/operations'
 import { readFlagsQueue } from '#/content/owner'
 import { moderationSearch } from '#/content/person-action'
-import { FlagsQueue, Operations } from '#/ui/operations'
+import { FailureReportsSection, FlagsQueue, Operations } from '#/ui/operations'
 import { PlaybackSection } from '#/ui/operations-playback'
 import { ModerationStatus } from '#/ui/profile'
 
@@ -31,19 +32,20 @@ export const Route = createFileRoute('/_owner/operacoes')({
   // A post loads the page again itself, once (`useMutationSubmit`), the shell's
   // strip of a failing push with it.
   loader: async ({ deps }) => {
-    const [page, flags, households] = await Promise.all([
+    const [page, flags, households, reports] = await Promise.all([
       readOperationsPage({ data: deps }),
       readFlagsQueue(),
       readPlaybackHouseholds(),
+      readFailureReports(),
     ])
-    return { page, flags, households }
+    return { page, flags, households, reports }
   },
   component: OperationsPage,
 })
 
 function OperationsPage() {
   const search = Route.useSearch()
-  const { page, flags, households } = Route.useLoaderData()
+  const { page, flags, households, reports } = Route.useLoaderData()
   const { feito } = search
   return (
     <Operations
@@ -57,6 +59,7 @@ function OperationsPage() {
         notice={search.moderacao}
         refusal={search['moderacao-erro']}
       />
+      <FailureReportsSection reports={reports} />
       <FlagsQueue flags={flags} />
       <PlaybackSection
         households={households}

@@ -1,0 +1,175 @@
+// What a Relatório de falha may say (#2923). The stored report is built from this list and nothing else: a field
+// that is not here is dropped, and one that is here is kept only when its value has the field's own form. A client
+// is not trusted to clean what it sends. No field takes a link, a key, a cookie or an address, and the one free text,
+// the file's name, loses whatever looks like one. A new field goes in this list with the narrowest form it has.
+
+/** A value in the field's form, or undefined. */
+type Read<A> = (value: unknown) => A | undefined
+
+const matching =
+  (form: RegExp): Read<string> =>
+  (value) =>
+    typeof value === 'string' && form.test(value) ? value : undefined
+
+const oneOf =
+  <const T extends string>(values: readonly T[]): Read<T> =>
+  (value) =>
+    values.find((known) => known === value)
+
+/** A whole number from 0 to `max`; a fraction is rounded. */
+const upTo =
+  (max: number): Read<number> =>
+  (value) =>
+    typeof value === 'number' && value >= 0 && value <= max
+      ? Math.round(value)
+      : undefined
+
+/** At most `max` items; the ones out of form are left out. */
+const listOf =
+  <A>(read: Read<A>, max: number): Read<A[]> =>
+  (value) => {
+    if (!Array.isArray(value)) return undefined
+    const items = value
+      .slice(-max)
+      .map(read)
+      .filter((item) => item !== undefined)
+    return items.length > 0 ? items : undefined
+  }
+
+type Fields = Readonly<Record<string, Read<unknown>>>
+type Shaped<F extends Fields> = {
+  readonly [K in keyof F]?: Exclude<ReturnType<F[K]>, undefined>
+}
+
+/** Only the fields named, each in its form; undefined with none. */
+const shape =
+  <F extends Fields>(fields: F): Read<Shaped<F>> =>
+  (value) => {
+    if (typeof value !== 'object' || value === null) return undefined
+    const kept: Record<string, unknown> = {}
+    for (const [name, read] of Object.entries(fields)) {
+      const field = read((value as Record<string, unknown>)[name])
+      if (field !== undefined) kept[name] = field
+    }
+    return Object.keys(kept).length > 0 ? (kept as Shaped<F>) : undefined
+  }
+
+const IPV4 = /\b(?:\d{1,3}\.){3}\d{1,3}\b/g
+const IPV6 = /(?:[\da-f]{0,4}:){2,}[\da-f.:]*/gi
+const LINK = /\b[a-z][a-z\d+.-]*:(?:\/\/|\?)\S*/gi
+/** `session=…` and `Authorization: …`, to the end: no release name has one. */
+const ASSIGNED =
+  /[^\s=]*=.*|\b(?:cookie|authorization|token|api[_-]?key|key|senha|password|secret)\s*:.*/gis
+const LONG_RUN = /[\w+/=-]{16,}/g
+
+/** A long run of letters and digits, as a key or a token is; the words of a
+ * release name are shorter, or have no digit among their letters. */
+const isKey = (run: string) =>
+  run
+    .split(/[_-]/)
+    .some((part) => part.length >= 16 && /\d/.test(part) && /[a-z]/i.test(part))
+
+/** `value` without links, addresses and what looks like a key. */
+const withoutSecrets = (value: string) =>
+  value
+    .replace(LINK, '…')
+    .replace(ASSIGNED, '…')
+    .replace(IPV4, '…')
+    .replace(IPV6, '…')
+    .replace(LONG_RUN, (run) => (isKey(run) ? '…' : run))
+
+/** A file's name, without its folders. */
+const fileName: Read<string> = (value) => {
+  if (typeof value !== 'string') return undefined
+  const clean = withoutSecrets(value.slice(0, 1000))
+  return clean.split(/[/\\]/).at(-1)?.trim().slice(0, 200) || undefined
+}
+
+/** `no_source`, `media_error_4`, `add/rejected`: short words, never a run as
+ * long as a key. */
+const code = matching(/^(?=.{1,64}$)[a-z\d]{1,15}(?:[_/.-][a-z\d]{1,15})*$/)
+const title = matching(/^tt\d{7,10}$/)
+const language = matching(/^[a-z]{2,3}(?:-[a-z\d]{2,8}){0,2}$/i)
+const languages = listOf(language, 60)
+/** At most three numbers: an address has four. */
+const numbers = matching(/^\d{1,5}(?:\.\d{1,5}){0,2}$/)
+const status = upTo(599)
+const DAY_MS = 86_400_000
+
+/** One of the last steps before the failure, oldest first. */
+const step = shape({
+  step: code,
+  /** Milliseconds before the failure. */
+  ago: upTo(DAY_MS),
+  /** How long it took, in milliseconds. */
+  duration: upTo(DAY_MS),
+  status,
+  reason: code,
+  format: code,
+  origin: code,
+})
+
+const report = shape({
+  /** Who sends it. */
+  client: oneOf(['site', 'phone', 'tv']),
+  /** What was being done. */
+  operation: oneOf(['playback']),
+  /** Why it failed, as the client's own code. */
+  code,
+  /** The HTTP status that came with it. */
+  status,
+  /** The client's version; a newer one of the same client sorts after it. */
+  version: matching(
+    /^(?=.{1,40}$)[a-z\d]{1,15}(?:\.[a-z\d]{1,15}){0,2}(?:[+-][a-z\d]{1,15})?$/i,
+  ),
+  film: title,
+  episodeId: title,
+  season: upTo(10_000),
+  episode: upTo(100_000),
+  file: shape({
+    /** The opaque id the resolver gives a file (`playbackFile`). */
+    id: matching(/^[\da-f]{64}$/),
+    name: fileName,
+    /** In bytes. */
+    size: upTo(Number.MAX_SAFE_INTEGER),
+    container: code,
+    codec: code,
+    /** The picture's height. */
+    resolution: upTo(10_000),
+    audio: languages,
+    subtitles: languages,
+    provider: code,
+    route: oneOf(['debrid', 'torrent']),
+    infoHash: matching(/^[\da-f]{40}$/i),
+    fileIndex: upTo(100_000),
+  }),
+  /** Where the play was, in seconds. */
+  position: upTo(1_000_000),
+  /** The audio and the subtitle chosen; `off` for no subtitle. */
+  audio: language,
+  subtitle: language,
+  device: shape({
+    kind: oneOf(['phone', 'tablet', 'tv', 'desktop']),
+    network: oneOf(['wifi', 'cellular', 'wired', 'unknown']),
+    browser: code,
+    browserVersion: numbers,
+    engine: code,
+    system: code,
+    systemVersion: numbers,
+  }),
+  steps: listOf(step, 40),
+})
+
+type Reported = Exclude<ReturnType<typeof report>, undefined>
+/** A Relatório de falha as it is kept. */
+export type FailureReport = Reported &
+  Required<Pick<Reported, 'client' | 'operation' | 'code'>>
+
+/** What may be kept of `value`, or undefined when it does not say who
+ * reports, what was being done and why it failed. */
+export const failureReportOf = (value: unknown): FailureReport | undefined => {
+  const kept = report(value)
+  return kept?.client && kept.operation && kept.code
+    ? (kept as FailureReport)
+    : undefined
+}

@@ -10,6 +10,8 @@ Depois da troca, o filmes-dados é o export da noite: o `db:publish --build` con
 
 Com `FILMES_DATA_STORE=sqlite` e `FILMES_BACKUPS`, o app faz às 04:00 de São Paulo o backup da noite (`packages/engine/src/data/nightly.ts`, #480): uma cópia `VACUUM INTO` do users.sqlite na pasta (as 7 mais novas e, antes delas, a mais nova de 4 semanas, nenhuma com 30 dias ou mais), o export para o clone do filmes-dados num commit sem pai "nightly export <data>", que substitui o da noite anterior, com as mensagens de `changes` desde o último que o remoto recebeu, e o push com lease pela fila de sempre, com o banner do admin quando falha.
 
+Os Relatórios de falha (#2924) ficam em `FILMES_REPORTS_DB` (ou `<banco>-reports.sqlite`; na imagem, `/data/reports.sqlite`), sem backup nem export. `FILMES_FAILURE_REPORTS=on` liga o envio; sem ela, `/api/falhas` recusa e o que já chegou continua legível em Operações até expirar.
+
 ## Votação compartilhada (#2232)
 
 Com `FILMES_USERS_DB` definido, rode `pnpm data:voting` na raiz ou `node .output/ops/data-store.mjs voting` na imagem. O DataStore lê as Sessões e imprime um JSON agregado. A janela inclui Hoje (`through`, horário de São Paulo) e os 29 dias anteriores, pela data de início. É uma fotografia do estado atual. Sessões excluídas ou anteriores à instrumentação ficam de fora.

@@ -42,6 +42,7 @@ const ENGINE_AREAS = [
   'evaluation',
   'evidence',
   'export',
+  'failures',
   'households',
   'imports',
   'notifications',

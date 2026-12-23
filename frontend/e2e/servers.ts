@@ -158,6 +158,8 @@ export function appEnv(file: string): Record<string, string> {
     FILMES_DDD_CHAVE: 'e2e',
     FILMES_DEBRID_CHAVE: 'e2e-debrid-encryption-key',
     FILMES_VAPID_CHAVE: `${process.env.E2E_VAPID_KEY}`,
+    // A failed play leaves its Relatório de falha (#2924).
+    FILMES_FAILURE_REPORTS: 'on',
     PORT: String(port),
     // Nor does the resolver ask the public trackers (#2814).
     FILMES_SEED_SCRAPE: 'off',
@@ -177,6 +179,7 @@ export function preload(file: string): string[] {
     return ['--import', './e2e/torrent-addons.ts']
   return [
     'live.e2e.ts',
+    'failure-reports.e2e.ts',
     'playback.e2e.ts',
     'browser-torrent.e2e.ts',
     'playback-layout.e2e.ts',
