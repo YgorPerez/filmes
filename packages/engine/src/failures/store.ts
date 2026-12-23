@@ -29,6 +29,23 @@ const MIGRATIONS: readonly string[] = [
   CREATE INDEX reports_day ON reports (day);
   CREATE INDEX reports_account ON reports (account);
   `,
+  // The Falhas (#2927): no personal data, so they outlive their reports.
+  `
+  CREATE TABLE failures (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    signature TEXT NOT NULL UNIQUE,
+    state TEXT NOT NULL,
+    fixed_in TEXT,
+    count INTEGER NOT NULL,
+    first_version TEXT,
+    last_version TEXT,
+    first_on TEXT NOT NULL,
+    last_on TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX failures_first_on ON failures (first_on);
+  ALTER TABLE reports ADD COLUMN failure INTEGER;
+  CREATE INDEX reports_failure ON reports (failure);
+  `,
 ]
 
 const open = (path: string) => {
@@ -48,8 +65,13 @@ const expire = (db: DatabaseSync, today: string) =>
     .prepare('DELETE FROM reports WHERE day <= date(?, ?)')
     .run(today, `-${KEPT_DAYS} days`)
 
-/** `run` on the reports kept today. All synchronous. */
-export const withReports = <A>(today: string, run: (db: DatabaseSync) => A) =>
+/** `run` on the reports kept today and the Falhas, in one write transaction,
+ * and `after` once it is committed. All synchronous. */
+export const withReports = <A>(
+  today: string,
+  run: (db: DatabaseSync) => A,
+  after?: (db: DatabaseSync) => void,
+) =>
   Effect.gen(function* () {
     const { usersPool, path } = yield* Environment
     const file = yield* path('reports')
@@ -57,8 +79,15 @@ export const withReports = <A>(today: string, run: (db: DatabaseSync) => A) =>
       try: () => {
         const db = usersPool.take(file, open)
         try {
+          db.exec('BEGIN IMMEDIATE')
           expire(db, today)
-          return run(db)
+          const done = run(db)
+          db.exec('COMMIT')
+          after?.(db)
+          return done
+        } catch (error) {
+          if (db.isTransaction) db.exec('ROLLBACK')
+          throw error
         } finally {
           usersPool.release(db)
         }

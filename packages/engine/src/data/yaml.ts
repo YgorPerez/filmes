@@ -852,6 +852,10 @@ const Limits = Schema.Struct({
     imports_per_day: Count,
   }),
   sign_ups: Schema.Struct({ per_hour_per_ip: Positive }),
+  failure_reports: Schema.Struct({
+    new_failures_per_day: Positive,
+    kept: Positive,
+  }),
 })
 
 export type Limits = typeof Limits.Type

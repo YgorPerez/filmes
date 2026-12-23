@@ -71,7 +71,7 @@ import type {
   LinkSeenCheckInput,
 } from '#/content/form-fields'
 import type { RequestCommand } from './session-mutations'
-import type { QueueActionCommand } from './operations'
+import type { QueueActionCommand } from './import-actions'
 
 // The list filters of the filter sheet (#989, map #985) as fields of a form or of an address: each list filter of the
 // engine (`ListFilters`, #988) is two fields, the values to include and the values to exclude, each a repeated field

@@ -1,10 +1,14 @@
+import { createECDH, generateKeyPairSync } from 'node:crypto'
 import {
   addHouseholdMember,
   childBirthYearSet,
   failureReports,
+  failures,
   makeEngine,
+  pushSubscriptions,
   setFailureReportChoice,
   setHouseholdLogin,
+  subscribePush,
 } from '@filmes/engine'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
@@ -17,12 +21,14 @@ import { playbackFile } from '../../server/playback-file'
 import { protectedPair, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
 import * as engines from './engine'
 import {
+  appFailure,
   appFailureReport,
-  appFailureReports,
+  appFailures,
   serveFailureReports,
 } from './operations'
 import { serveHouseholdLogin } from './households'
 import * as owners from './owners'
+import { appPushSettings } from './push'
 
 // `/api/falhas` (#2924): who may send a Relatório de falha, and whose it is.
 
@@ -32,6 +38,9 @@ const REPORT = {
   code: 'no_source',
   film: 'tt9000102',
 }
+
+/** Each test's own address, as Nginx gives it: the limit is of the process. */
+let address = 0
 
 async function site(fixture: Fixture, reports = 'on') {
   const engine = makeEngine(fixture.vars)
@@ -50,16 +59,18 @@ async function site(fixture: Fixture, reports = 'on') {
   )
   if (signed.kind !== 'account') throw new Error('no account')
   const admin = await asAdmin(fixture)
+  const here = `192.0.2.${++address}`
   const send = (body: unknown, headers: Record<string, string> = {}) =>
     serveFailureReports(
       new Request(tvOrigin + '/api/falhas', {
         method: 'POST',
-        headers: { origin: tvOrigin, ...headers },
+        headers: { origin: tvOrigin, 'x-forwarded-for': here, ...headers },
         body: typeof body === 'string' ? body : JSON.stringify(body),
       }),
     )
   return {
     send,
+    admin,
     logIn: () => owner.mockResolvedValue(tvOwner),
     kept: () => fixture.ok(failureReports, {}, admin),
     /** The Casa's browser, and its cookie. */
@@ -121,8 +132,10 @@ test('a visitor, and a slug or a Casa that is not the browser’s, leave no name
   expect((await send({ watchers: ['bruno'], report: REPORT })).status).toBe(204)
   const shared = await casa()
   // Vera is no member of this Casa.
-  await send({ watchers: ['vera'], report: REPORT }, shared)
-  await send({ watchers: ['../bruno'], report: REPORT }, shared)
+  // Each of another title: the same one again would only count.
+  const film = (id: string) => ({ ...REPORT, film: id })
+  await send({ watchers: ['vera'], report: film('tt9000103') }, shared)
+  await send({ watchers: ['../bruno'], report: film('tt9000104') }, shared)
   expect((await kept()).map((r) => r.account)).toEqual([null, null, null])
 })
 
@@ -136,8 +149,10 @@ test('on a Casa’s browser the report is of the profile that watched, and of no
     bruno,
   )
   const shared = await casa()
+  let film = 9000101
   const from = async (...watchers: string[]) => {
-    expect((await send({ watchers, report: REPORT }, shared)).status).toBe(204)
+    const report = { ...REPORT, film: `tt${film++}` }
+    expect((await send({ watchers, report }, shared)).status).toBe(204)
     return (await kept())[0]!.account
   }
   expect(await from('bruno')).toBe('Bruno')
@@ -162,7 +177,7 @@ test('off, the server says so and keeps nothing', async () => {
 
 test('the switch off on her Conta stops her login and her profile on a Casa’s browser, and leaves the others', async () => {
   const fixture = useFixture()
-  const { send, logIn, kept, casa } = await site(fixture)
+  const { send, logIn, kept, casa, admin } = await site(fixture)
   await fixture.ok(
     setFailureReportChoice({ person: 'bruno', automatic: false }),
   )
@@ -184,6 +199,8 @@ test('the switch off on her Conta stops her login and her profile on a Casa’s 
   expect(await asks([])).toBe(false)
   expect((await send({ watchers: [], report: REPORT })).status).toBe(403)
   expect(await kept()).toEqual([])
+  // Nor does it count in a Falha.
+  expect(await fixture.ok(failures, {}, admin)).toEqual([])
 })
 
 test('a paired device reads and changes the strip and the switch of the profile in use, past her PIN', async () => {
@@ -232,6 +249,70 @@ test('what Operações reads refuses whoever is not an admin', async () => {
   await send({ watchers: [], report: REPORT })
   const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
   onTestFinished(() => logged.mockRestore())
-  expect(await appFailureReports()).toBeNull()
+  expect(await appFailures()).toBeNull()
+  expect(await appFailure(1)).toBeNull()
   expect(await appFailureReport(1)).toBeNull()
+})
+
+test('a device that sends too many waits, and another goes on', async () => {
+  const { send, logIn, kept } = await site(useFixture())
+  const body = { watchers: [], report: REPORT }
+  for (let n = 0; n < 30; n++) expect((await send(body)).status).toBe(204)
+  expect((await send(body)).status).toBe(429)
+  const elsewhere = { 'x-forwarded-for': '198.51.100.7' }
+  expect((await send(body, elsewhere)).status).toBe(204)
+  // On an address many share, who is logged in is not held by the others.
+  logIn()
+  expect((await send(body)).status).toBe(204)
+  expect(await kept()).toHaveLength(2)
+})
+
+test('a new failure is pushed to the admin at once, and its repeat is not', async () => {
+  const fixture = useFixture()
+  const { send, admin } = await site(fixture)
+  const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  vi.stubEnv(
+    'FILMES_VAPID_CHAVE',
+    privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64'),
+  )
+  const browser = createECDH('prime256v1')
+  browser.generateKeys()
+  const subscribe = (person: string) =>
+    fixture.ok(
+      subscribePush(person, {
+        endpoint: `https://push.example/${person}`,
+        keys: {
+          p256dh: browser.getPublicKey('base64url'),
+          auth: Buffer.alloc(16).toString('base64url'),
+        },
+        device: 'Chrome no Android',
+      }),
+    )
+  await subscribe(admin.owner!)
+  await subscribe('iara')
+  const pushed: string[] = []
+  vi.stubGlobal('fetch', async (url: string) => {
+    pushed.push(url)
+    // The browser is gone, so the admin's subscription goes too: the push
+    // has ended when it has.
+    return new Response(null, { status: 410 })
+  })
+  onTestFinished(() => void vi.unstubAllGlobals())
+  const body = { watchers: [], report: REPORT }
+
+  expect((await send(body)).status).toBe(204)
+  await vi.waitFor(async () =>
+    expect(await fixture.ok(pushSubscriptions(admin.owner!))).toEqual([]),
+  )
+  await subscribe(admin.owner!)
+  expect((await send(body)).status).toBe(204)
+  expect(pushed).toEqual([`https://push.example/${admin.owner}`])
+})
+
+test('only an admin is offered the notice of failures', async () => {
+  await site(useFixture())
+  const kinds = async (admin: boolean) =>
+    (await appPushSettings({ person: 'bruno', admin }))!.kinds
+  expect(await kinds(true)).toContain('failure')
+  expect(await kinds(false)).toEqual(['reminder', 'invite', 'arrival'])
 })

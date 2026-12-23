@@ -1,16 +1,28 @@
-import type { FailureReport, KeptReport } from '@filmes/engine'
+import type { Failure, FailureReport, KeptReport } from '@filmes/engine'
 import type { ReactNode } from 'react'
-import { failureTitle, NO_ACCOUNT } from '#/content/operations'
-import { filmPath } from '#/content/paths'
-import { dateTime } from './dates'
+import {
+  FAILURE_CLIENTS,
+  failureState,
+  failureTitle,
+  NO_ACCOUNT,
+  failureAccounts,
+  failureTimes,
+  failureVersions,
+} from '#/content/operations-page'
+import { failurePath, failureReportPath, filmPath } from '#/content/paths'
+import { dateTime, shortDate } from './dates'
 import { AppLink } from './ds/button'
 import { Screen } from './ds/page-head'
-import { Section } from './person-parts'
+import { Item, Items, Meta, Section } from './person-parts'
 
-// One Relatório de falha (#2924), at `/operacoes/falhas/<n>`.
+// The Falhas on Operações (#2927), one of them, at `/operacoes/falhas/<n>`, and one of its Relatórios (#2924), at `/operacoes/relatorios/<n>`.
 
 const COPY = {
-  number: (id: number) => `Falha ${id}`,
+  failure: (id: number) => `Falha ${id}`,
+  reports: 'Relatórios',
+  reportsLead: 'Os mais novos. Cada um é apagado depois de 30 dias.',
+  noReports: 'Os relatórios desta falha já foram apagados.',
+  number: (id: number) => `Relatório ${id}`,
   what: 'O que falhou',
   where: 'Onde',
   file: 'Arquivo',
@@ -18,7 +30,6 @@ const COPY = {
   steps: 'Últimos passos',
   noSteps: 'Nenhum passo registrado.',
 }
-const CLIENTS = { site: 'Site', phone: 'Celular', tv: 'TV' }
 const OPERATIONS = { playback: 'Reprodução' }
 
 const joined = (parts: readonly (string | number | null | undefined)[]) =>
@@ -109,6 +120,111 @@ function Steps({ steps }: { steps: NonNullable<FailureReport['steps']> }) {
   )
 }
 
+const FAILURES = {
+  title: 'Falhas',
+  lead: 'O que quebrou para quem usa o Finder. Falhas iguais são uma só.',
+  empty: 'Nenhuma falha até agora.',
+  unavailable: 'Não deu para carregar as falhas. Recarregue a página.',
+}
+
+/** The Falhas; `failures` is null when they did not load. */
+export function FailuresSection({
+  failures,
+}: {
+  failures: readonly Failure[] | null
+}) {
+  return (
+    <Section id="falhas" title={FAILURES.title} lead={FAILURES.lead}>
+      {failures === null ? (
+        <p className="text-ink-2">{FAILURES.unavailable}</p>
+      ) : (
+        <Items empty={FAILURES.empty}>
+          {failures.map((failure) => (
+            <Item key={failure.id}>
+              <AppLink
+                href={failurePath(failure.id)}
+                className="flex min-h-touch items-center font-semibold underline"
+              >
+                Falha {failure.id}: {failure.code}
+              </AppLink>
+              <span className="text-meta font-semibold">
+                {failureState(failure)}
+              </span>
+              <Meta
+                parts={[
+                  FAILURE_CLIENTS[failure.client],
+                  failure.engine ?? null,
+                  failureTimes(failure.count),
+                  failureAccounts(failure.accounts),
+                  shortDate(failure.lastOn),
+                ]}
+              />
+              <Meta parts={[failureVersions(failure)]} />
+            </Item>
+          ))}
+        </Items>
+      )}
+    </Section>
+  )
+}
+
+/** One Falha, with the reports of it still kept. */
+export function FailureScreen({
+  failure,
+}: {
+  failure: Failure & { reports: readonly KeptReport[] }
+}) {
+  return (
+    <Screen
+      title={COPY.failure(failure.id)}
+      back={{ href: '/operacoes#falhas', label: 'Operações' }}
+    >
+      <Section id="o-que" title={COPY.what}>
+        <Facts
+          facts={[
+            ['Estado', failureState(failure)],
+            ['O quê', OPERATIONS[failure.operation]],
+            ['Código', failure.code],
+            ['Cliente', FAILURE_CLIENTS[failure.client]],
+            ['Motor', failure.engine],
+            ['Vezes', failure.count],
+            ['Contas em 30 dias', failure.accounts],
+            ['Primeira versão', failure.firstVersion ?? undefined],
+            ['Última versão', failure.lastVersion ?? undefined],
+            ['Primeiro dia', shortDate(failure.firstOn)],
+            ['Último dia', shortDate(failure.lastOn)],
+          ]}
+        />
+      </Section>
+      <Section
+        id="relatorios"
+        title={COPY.reports}
+        lead={failure.reports.length > 0 ? COPY.reportsLead : undefined}
+      >
+        <Items empty={COPY.noReports}>
+          {failure.reports.map((kept) => (
+            <Item key={kept.id}>
+              <AppLink
+                href={failureReportPath(kept.id)}
+                className="flex min-h-touch items-center font-semibold underline"
+              >
+                {COPY.number(kept.id)}: {failureTitle(kept)}
+              </AppLink>
+              <Meta
+                parts={[
+                  dateTime(kept.at),
+                  kept.account ?? NO_ACCOUNT,
+                  browserOf(kept.report),
+                ]}
+              />
+            </Item>
+          ))}
+        </Items>
+      </Section>
+    </Screen>
+  )
+}
+
 /** One report, whole. */
 export function FailureReportScreen({ kept }: { kept: KeptReport }) {
   const { report } = kept
@@ -123,7 +239,10 @@ export function FailureReportScreen({ kept }: { kept: KeptReport }) {
   return (
     <Screen
       title={COPY.number(kept.id)}
-      back={{ href: '/operacoes#falhas', label: 'Operações' }}
+      back={{
+        href: failurePath(kept.failure),
+        label: COPY.failure(kept.failure),
+      }}
     >
       <Section id="o-que" title={COPY.what}>
         <Facts
@@ -151,7 +270,7 @@ export function FailureReportScreen({ kept }: { kept: KeptReport }) {
       <Section id="onde" title={COPY.where}>
         <Facts
           facts={[
-            ['Cliente', CLIENTS[report.client]],
+            ['Cliente', FAILURE_CLIENTS[report.client]],
             ['Versão', report.version],
             ['Navegador', browserOf(report)],
             ['Motor', device.engine],

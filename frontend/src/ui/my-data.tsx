@@ -18,7 +18,7 @@ import { FieldLabel } from './ds/chip'
 import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
 import { Alert, PlainNotice } from './ds/notice'
-import { restoreSubmit } from '#/content/operations'
+import { restoreSubmit } from '#/content/import-actions'
 import { RESTORE_PATH, type RestoreRefusal } from '#/content/person-action'
 import { FilePicker } from './ds/file-picker'
 import {

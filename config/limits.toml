@@ -22,3 +22,12 @@ imports_per_day = 10
 # New Contas a client IP may make in an hour, in the login callback.
 [sign_ups]
 per_hour_per_ip = 20
+
+# Relatórios de falha (#2927): anyone may send one, so these hold a flood that
+# the limit of each device (`/api/falhas`) lets through.
+[failure_reports]
+# Falhas never seen before. Over it, a report of yet another is dropped.
+new_failures_per_day = 50
+# Reports on the disk, at most about 20 KB each. Over it, the Falha with the
+# most loses its oldest.
+kept = 5000

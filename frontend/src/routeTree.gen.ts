@@ -111,6 +111,7 @@ import { Route as UHandleSeguindoRouteImport } from './routes/u/$handle/seguindo
 import { Route as OwnerCasasCasaIndexRouteImport } from './routes/_owner/casas/$casa/index'
 import { Route as OwnerEstatisticasRetrospectivaAnoRouteImport } from './routes/_owner/estatisticas/retrospectiva/$ano'
 import { Route as OwnerOperacoesFalhasNumeroRouteImport } from './routes/_owner/operacoes_.falhas.$numero'
+import { Route as OwnerOperacoesRelatoriosNumeroRouteImport } from './routes/_owner/operacoes_.relatorios.$numero'
 import { Route as OwnerPessoasPessoaIndexRouteImport } from './routes/_owner/pessoas/$pessoa/index'
 import { Route as OwnerPessoasPessoaEntregarRouteImport } from './routes/_owner/pessoas/$pessoa/entregar'
 import { Route as OwnerPessoasPessoaEstatisticasRouteImport } from './routes/_owner/pessoas/$pessoa/estatisticas'
@@ -655,6 +656,12 @@ const OwnerOperacoesFalhasNumeroRoute =
     path: '/operacoes/falhas/$numero',
     getParentRoute: () => OwnerRoute,
   } as any)
+const OwnerOperacoesRelatoriosNumeroRoute =
+  OwnerOperacoesRelatoriosNumeroRouteImport.update({
+    id: '/operacoes_/relatorios/$numero',
+    path: '/operacoes/relatorios/$numero',
+    getParentRoute: () => OwnerRoute,
+  } as any)
 const OwnerPessoasPessoaIndexRoute = OwnerPessoasPessoaIndexRouteImport.update({
   id: '/pessoas/$pessoa/',
   path: '/pessoas/$pessoa/',
@@ -876,6 +883,7 @@ export interface FileRoutesByFullPath {
   '/u/$handle/': typeof UHandleIndexRoute
   '/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
   '/operacoes/falhas/$numero': typeof OwnerOperacoesFalhasNumeroRoute
+  '/operacoes/relatorios/$numero': typeof OwnerOperacoesRelatoriosNumeroRoute
   '/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
@@ -999,6 +1007,7 @@ export interface FileRoutesByTo {
   '/u/$handle': typeof UHandleIndexRoute
   '/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
   '/operacoes/falhas/$numero': typeof OwnerOperacoesFalhasNumeroRoute
+  '/operacoes/relatorios/$numero': typeof OwnerOperacoesRelatoriosNumeroRoute
   '/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
@@ -1125,6 +1134,7 @@ export interface FileRoutesById {
   '/u/$handle/': typeof UHandleIndexRoute
   '/_owner/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
   '/_owner/operacoes_/falhas/$numero': typeof OwnerOperacoesFalhasNumeroRoute
+  '/_owner/operacoes_/relatorios/$numero': typeof OwnerOperacoesRelatoriosNumeroRoute
   '/_owner/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/_owner/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/_owner/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
@@ -1251,6 +1261,7 @@ export interface FileRouteTypes {
     | '/u/$handle/'
     | '/estatisticas/retrospectiva/$ano'
     | '/operacoes/falhas/$numero'
+    | '/operacoes/relatorios/$numero'
     | '/pessoas/$pessoa/entregar'
     | '/pessoas/$pessoa/estatisticas'
     | '/pessoas/$pessoa/importar'
@@ -1374,6 +1385,7 @@ export interface FileRouteTypes {
     | '/u/$handle'
     | '/estatisticas/retrospectiva/$ano'
     | '/operacoes/falhas/$numero'
+    | '/operacoes/relatorios/$numero'
     | '/pessoas/$pessoa/entregar'
     | '/pessoas/$pessoa/estatisticas'
     | '/pessoas/$pessoa/importar'
@@ -1499,6 +1511,7 @@ export interface FileRouteTypes {
     | '/u/$handle/'
     | '/_owner/estatisticas/retrospectiva/$ano'
     | '/_owner/operacoes_/falhas/$numero'
+    | '/_owner/operacoes_/relatorios/$numero'
     | '/_owner/pessoas/$pessoa/entregar'
     | '/_owner/pessoas/$pessoa/estatisticas'
     | '/_owner/pessoas/$pessoa/importar'
@@ -2312,6 +2325,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerOperacoesFalhasNumeroRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/_owner/operacoes_/relatorios/$numero': {
+      id: '/_owner/operacoes_/relatorios/$numero'
+      path: '/operacoes/relatorios/$numero'
+      fullPath: '/operacoes/relatorios/$numero'
+      preLoaderRoute: typeof OwnerOperacoesRelatoriosNumeroRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/pessoas/$pessoa/': {
       id: '/_owner/pessoas/$pessoa/'
       path: '/pessoas/$pessoa'
@@ -2497,6 +2517,7 @@ interface OwnerRouteChildren {
   OwnerSessoesIndexRoute: typeof OwnerSessoesIndexRoute
   OwnerEstatisticasRetrospectivaAnoRoute: typeof OwnerEstatisticasRetrospectivaAnoRoute
   OwnerOperacoesFalhasNumeroRoute: typeof OwnerOperacoesFalhasNumeroRoute
+  OwnerOperacoesRelatoriosNumeroRoute: typeof OwnerOperacoesRelatoriosNumeroRoute
   OwnerPessoasPessoaEntregarRoute: typeof OwnerPessoasPessoaEntregarRoute
   OwnerPessoasPessoaEstatisticasRoute: typeof OwnerPessoasPessoaEstatisticasRoute
   OwnerPessoasPessoaImportarRoute: typeof OwnerPessoasPessoaImportarRoute
@@ -2547,6 +2568,7 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerEstatisticasRetrospectivaAnoRoute:
     OwnerEstatisticasRetrospectivaAnoRoute,
   OwnerOperacoesFalhasNumeroRoute: OwnerOperacoesFalhasNumeroRoute,
+  OwnerOperacoesRelatoriosNumeroRoute: OwnerOperacoesRelatoriosNumeroRoute,
   OwnerPessoasPessoaEntregarRoute: OwnerPessoasPessoaEntregarRoute,
   OwnerPessoasPessoaEstatisticasRoute: OwnerPessoasPessoaEstatisticasRoute,
   OwnerPessoasPessoaImportarRoute: OwnerPessoasPessoaImportarRoute,

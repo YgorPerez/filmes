@@ -1,0 +1,130 @@
+import type { Failure, KeptReport } from '@filmes/engine'
+import { createServerFn } from '@tanstack/react-start'
+import { consultSql } from './operations'
+import { ownerMiddleware, requireAdmin } from './owner'
+
+// What the pages of Operações read. Their routes load this file in the loader: it goes in the `operations-pages`
+// chunk (`vite.config.ts`), off the entry that every page loads. `operations.ts` is in the entry.
+
+/** What `/operacoes` shows (`operationsPage`), with the console's answer
+ * when the query has `sql`. Only an admin: the page gate does not protect
+ * a server function. */
+export const readOperationsPage = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((data: unknown) => {
+    const query = data as { sql?: unknown } | undefined
+    return { sql: consultSql(query?.sql) }
+  })
+  .handler(async ({ context, data }) => {
+    requireAdmin(context.owner)
+    const { appOperationsPage } = await import('#/platform/operations')
+    return appOperationsPage(data.sql)
+  })
+
+/** The evaluation's progress, which the page reads again while it runs. */
+export const readEvaluationPanel = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireAdmin(context.owner)
+    const { appEvaluationPanel } = await import('#/platform/operations')
+    return appEvaluationPanel()
+  })
+
+/** The replay of the Sessions (#553), which the page reads again while
+ * it runs in the admin worker (#1032). */
+export const readReplayJob = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireAdmin(context.owner)
+    const { appReplayJob } = await import('#/platform/operations')
+    return appReplayJob()
+  })
+
+/** A Casa as the Operações list shows it. */
+export type PlaybackHousehold = {
+  household: string
+  name: string
+  members: number
+  /** The day an admin let it play; null while it plays nothing. */
+  enabledOn: string | null
+}
+
+/** Every Casa and whether it plays (#2610); null for anyone but an admin. */
+export const readPlaybackHouseholds = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireAdmin(context.owner)
+    const { appPlaybackHouseholds } = await import('#/platform/operations')
+    return appPlaybackHouseholds()
+  })
+
+/** The Falhas (#2927); null when they did not load. Only an admin: the
+ * engine refuses anyone else on its own too. */
+export const readFailures = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .handler(async ({ context }) => {
+    requireAdmin(context.owner)
+    const { appFailures } = await import('#/platform/operations')
+    return appFailures()
+  })
+
+/** A number from an address; 0, which nothing has, for anything else. */
+const numbered = (text: unknown) =>
+  typeof text === 'string' && /^\d{1,15}$/.test(text) ? Number(text) : 0
+
+/** One Falha with its reports, by its number; null when there is none. */
+export const readFailure = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(numbered)
+  .handler(async ({ context, data }) => {
+    requireAdmin(context.owner)
+    const { appFailure } = await import('#/platform/operations')
+    return appFailure(data)
+  })
+
+/** One Relatório de falha by its number; null when there is none. */
+export const readFailureReport = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(numbered)
+  .handler(async ({ context, data }) => {
+    requireAdmin(context.owner)
+    const { appFailureReport } = await import('#/platform/operations')
+    return appFailureReport(data)
+  })
+
+export const FAILURE_CLIENTS = { site: 'Site', phone: 'Celular', tv: 'TV' }
+
+/** Where a Falha stands. */
+export const failureState = ({ state, fixedIn }: Failure) =>
+  ({
+    new: 'Nova',
+    investigating: 'Em análise',
+    fixed: `Corrigida na versão ${fixedIn}`,
+    not_repeated: 'Não deu para repetir',
+    ignored: 'Ignorada',
+    returned: `Voltou depois da versão ${fixedIn}`,
+  })[state]
+
+export const failureTimes = (n: number) => (n === 1 ? '1 vez' : `${n} vezes`)
+
+/** Contas among the reports still kept. */
+export const failureAccounts = (n: number) =>
+  n === 1 ? '1 Conta em 30 dias' : `${n} Contas em 30 dias`
+
+/** The first and the last version it was seen in. */
+export const failureVersions = ({ firstVersion, lastVersion }: Failure) =>
+  firstVersion === lastVersion
+    ? firstVersion && `Versão ${firstVersion}`
+    : `Da versão ${firstVersion} à ${lastVersion}`
+
+/** Whose report it is when it is nobody's. */
+export const NO_ACCOUNT = 'Sem Conta'
+
+/** The title a report is about, with its episode: "Cidade de Vidro T1E2". */
+export function failureTitle({ title, report }: KeptReport) {
+  const { film, season, episode } = report
+  const name = title?.title ?? film ?? 'Título desconhecido'
+  return season === undefined || episode === undefined
+    ? name
+    : `${name} T${season}E${episode}`
+}

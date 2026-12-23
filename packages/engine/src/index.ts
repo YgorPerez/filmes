@@ -653,6 +653,14 @@ export {
 } from './failures/reports.ts'
 export { type FailureReport } from './failures/fields.ts'
 export {
+  failure,
+  failures,
+  setFailureState,
+  type Failure,
+  type FailureChange,
+} from './failures/failures.ts'
+export { type FailureNews, type FailureState } from './failures/join.ts'
+export {
   failureReportChoice,
   failureReportsLeave,
   setFailureReportChoice,
@@ -698,6 +706,7 @@ export {
   type PushOutcome,
   type Tally as NotificationTally,
   sendSessionInvites,
+  sendFailureNews,
   type PushKeys,
   type NewPushSubscription,
   type PushSubscription,
@@ -708,6 +717,7 @@ export {
   unsubscribePush,
   setPushKinds,
   dropPushSubscription,
+  type FailureNotification,
   type FilmNotification,
   type Notification,
   type NotificationKind,

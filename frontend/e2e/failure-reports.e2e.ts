@@ -1,5 +1,5 @@
-// A play that fails on the site ends as a Relatório de falha in Operações
-// (#2924), over this file's own fixture copy, where Bruno is an admin.
+// A play that fails on the site ends as a Falha in Operações (#2927), with its
+// Relatório (#2924), over this file's own fixture copy, where Bruno is an admin.
 
 import { GOOGLE_PORT } from './servers'
 import {
@@ -19,7 +19,7 @@ test.beforeAll(() => {
   makeBrunoAdmin()
 })
 
-test('a play that fails is a report in Operações: Conta, title, file, version, browser and last steps @layout', async ({
+test('a play that fails is a failure in Operações, with its report: Conta, title, file, version, browser and last steps @layout', async ({
   page,
 }, info) => {
   await loginAsBruno(page)
@@ -68,14 +68,22 @@ test('a play that fails is a report in Operações: Conta, title, file, version,
   ).toBeVisible()
 
   await page.goto('/operacoes#falhas')
-  const reports = section(page, 'Relatórios de falha')
-  const row = reports.getByRole('listitem').first()
-  await expect(row).toContainText('Bruno')
-  await expect(row).toContainText('media_error_4')
-  await snap(page, info, 'operacoes-falhas', reports)
-  await row.getByRole('link').click()
+  const failures = section(page, 'Falhas')
+  const failed = failures.getByRole('listitem').first()
+  await expect(failed).toContainText('media_error_4')
+  await expect(failed).toContainText('Nova')
+  await expect(failed).toContainText('1 Conta em 30 dias')
+  await expect(failed).not.toContainText('Bruno')
+  await snap(page, info, 'operacoes-falhas', failures)
+  await failed.getByRole('link').click()
 
   await expect(page).toHaveURL(/\/operacoes\/falhas\/\d+$/)
+  const row = section(page, 'Relatórios').getByRole('listitem').first()
+  await expect(row).toContainText('Bruno')
+  await snap(page, info, 'operacoes-falha')
+  await row.getByRole('link').click()
+
+  await expect(page).toHaveURL(/\/operacoes\/relatorios\/\d+$/)
   const what = section(page, 'O que falhou')
   await expect(what).toContainText('Bruno')
   await expect(what).toContainText('media_error_4')
@@ -93,7 +101,7 @@ test('a play that fails is a report in Operações: Conta, title, file, version,
   await expect(steps.getByRole('listitem').first()).toContainText('start')
   await expect(steps).toContainText('media')
   await expect(page.locator('body')).not.toContainText('SEGREDO')
-  await snap(page, info, 'operacoes-falha')
+  await snap(page, info, 'operacoes-relatorio')
 })
 
 test('a Conta of before sees the strip once, goes from it to the switch, and off sends nothing @layout', async ({

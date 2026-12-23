@@ -81,7 +81,7 @@ import {
   peopleDirectory,
 } from './engine'
 import type { RateCommand, MutationFields } from '#/content/form-fields'
-import type { QueueActionCommand } from '#/content/operations'
+import type { QueueActionCommand } from '#/content/import-actions'
 import {
   type Mutation,
   type Result,

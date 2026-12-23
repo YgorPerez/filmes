@@ -3,7 +3,7 @@
 // has its data again, runs what the screen asked for only then, and never
 // sends a post twice: an answer it cannot go by is said in place. The
 // server's side is faked at `fetch`, the page's data at the route's loader.
-import { queueActionSubmit } from '#/content/operations'
+import { queueActionSubmit } from '#/content/import-actions'
 import {
   createMemoryHistory,
   createRootRoute,

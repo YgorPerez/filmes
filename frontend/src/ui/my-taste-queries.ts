@@ -1,12 +1,10 @@
 import { queryOptions, type QueryClient, useQuery } from '@tanstack/react-query'
 import {
+  readTraktPage,
   readRestorePreview,
   readPushSettings,
-  readTraktPage,
-  LINK_PUSH_PATH,
-  PUSH_KEY_PATH,
-  PUSH_PATH,
-} from '#/content/operations'
+} from '#/content/import-actions'
+import { LINK_PUSH_PATH, PUSH_KEY_PATH, PUSH_PATH } from '#/content/operations'
 import { readMyModeration, readProfileSwitch } from '#/content/owner'
 import { readConnections } from '#/content/connections'
 import { readFailureReportChoice } from '#/content/failure-reports'

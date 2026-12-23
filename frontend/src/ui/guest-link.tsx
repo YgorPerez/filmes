@@ -11,7 +11,7 @@ import { FormButton, AppLink, BusyLabel } from './ds/button'
 import {
   guestImportSubmit,
   quickReactionImportSubmit,
-} from '#/content/operations'
+} from '#/content/import-actions'
 import { guestJoinSubmit } from '#/content/session-link'
 import {
   useId,

@@ -9,6 +9,7 @@ import {
   failureReportChoice,
   failureReports,
   failureReportsLeave,
+  failures,
   keepFailureReport,
   setFailureReportChoice,
   Zip,
@@ -169,20 +170,19 @@ test('Baixar meus dados has her reports and no one else’s', async () => {
 })
 
 test.skipIf(!onSqlite)(
-  'the Conta deleted takes her reports with her, bytes and all',
+  'the Conta deleted takes her reports with her, bytes and all, and the Falha they were in stays counted and known',
   async () => {
     const f = useFixture()
     const admin = await asAdmin(f)
-    const { as, person } = await signUp(f, 'lia-sub', 'Lia Nova')
-    for (const [who, code] of [
-      [as, 'hers_alone'],
-      [{}, 'nobodys'],
-    ] as const)
-      await f.ok(
-        keepFailureReport({ watchers: [], report: { ...REPORT, code } }),
+    const { as, account, person } = await signUp(f, 'lia-sub', 'Lia Nova')
+    const keep = (who: object, code: string, film: string) =>
+      f.ok(
+        keepFailureReport({ watchers: [], report: { ...REPORT, code, film } }),
         {},
         who,
       )
+    await keep(as, 'hers_alone', 'tt9000301')
+    await keep({}, 'nobodys', 'tt9000102')
 
     await f.ok(deleteMyAccount({ confirm: person }), {}, as)
 
@@ -192,6 +192,16 @@ test.skipIf(!onSqlite)(
       .filter((name) => name.includes('-reports.sqlite'))
       .map((name) => readFileSync(join(f.root, name), 'latin1'))
       .join('')
-    expect(disk).not.toContain('hers_alone')
+    // Its code is the Falha's too; the title and the Conta were only hers.
+    expect(disk).toContain('nobodys')
+    expect(disk).not.toContain('tt9000301')
+    expect(disk).not.toContain(account)
+
+    const known = async () =>
+      (await f.ok(failures, {}, admin)).find((x) => x.code === 'hers_alone')
+    expect(await known()).toMatchObject({ state: 'new', count: 1, accounts: 0 })
+    const again = await keep({}, 'hers_alone', 'tt9000102')
+    expect(again.news).toBeNull()
+    expect(await known()).toMatchObject({ count: 2, accounts: 0 })
   },
 )

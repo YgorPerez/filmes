@@ -165,8 +165,17 @@ test('a child, a profile without a Conta and a stranger leave the same nameless 
     {},
     { owner: 'bruno' },
   )
+  // Each of another title: the same one again would only count.
+  let film = 9000102
   const keep = (watchers: string[], who = {}) =>
-    f.ok(keepFailureReport({ watchers, report: REPORT }), {}, who)
+    f.ok(
+      keepFailureReport({
+        watchers,
+        report: { ...REPORT, film: `tt${film++}` },
+      }),
+      {},
+      who,
+    )
 
   await keep([person])
   await keep(['iara'])
@@ -185,7 +194,13 @@ test('a child, a profile without a Conta and a stranger leave the same nameless 
     null,
     null,
   ])
-  const nameless = kept.slice(0, 5).map((r) => ({ ...r, id: 0, at: '' }))
+  const nameless = kept.slice(0, 5).map((r) => ({
+    ...r,
+    id: 0,
+    at: '',
+    title: null,
+    report: { ...r.report, film: '' },
+  }))
   for (const report of nameless) expect(report).toEqual(nameless[0])
 })
 
@@ -207,14 +222,17 @@ test('nobody but an admin reads a report', async () => {
 test('a report lives 30 days, then its bytes are gone and its number is not used again', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)
-  const keep = { watchers: [], report: { ...REPORT, code: 'first_failure' } }
+  const keep = { watchers: [], report: REPORT }
   const { id } = await f.ok(keepFailureReport(keep))
 
   const last = { FILMES_HOJE: '2026-12-19' }
   expect(await f.ok(failureReport(id), last, admin)).not.toBeNull()
+  expect(onDisk(f)).toContain('Mare.Baixa')
   const after = { FILMES_HOJE: '2026-12-20' }
   expect(await f.ok(failureReport(id), after, admin)).toBeNull()
-  expect(onDisk(f)).not.toContain('first_failure')
+  // Its title and file are gone; its Falha stays (`failures.test.ts`).
+  expect(onDisk(f)).not.toContain('tt9000102')
+  expect(onDisk(f)).not.toContain('Mare.Baixa')
   const next = await f.ok(keepFailureReport(keep), after)
   expect(next.id).toBeGreaterThan(id)
 })

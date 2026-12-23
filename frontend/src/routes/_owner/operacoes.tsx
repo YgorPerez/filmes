@@ -1,17 +1,14 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import {
-  readEvaluationPanel,
-  readOperationsPage,
-  readReplayJob,
-  readFailureReports,
-  readPlaybackHouseholds,
   consultSql,
   isOperationsNotice,
   isOperationsRefusal,
 } from '#/content/operations'
+import { readEvaluationPanel, readReplayJob } from '#/content/operations-page'
 import { readFlagsQueue } from '#/content/owner'
 import { moderationSearch } from '#/content/person-action'
-import { FailureReportsSection, FlagsQueue, Operations } from '#/ui/operations'
+import { FailuresSection } from '#/ui/failure-report-screen'
+import { FlagsQueue, Operations } from '#/ui/operations'
 import { PlaybackSection } from '#/ui/operations-playback'
 import { ModerationStatus } from '#/ui/profile'
 
@@ -32,20 +29,22 @@ export const Route = createFileRoute('/_owner/operacoes')({
   // A post loads the page again itself, once (`useMutationSubmit`), the shell's
   // strip of a failing push with it.
   loader: async ({ deps }) => {
-    const [page, flags, households, reports] = await Promise.all([
+    const { readFailures, readOperationsPage, readPlaybackHouseholds } =
+      await import('#/content/operations-page')
+    const [page, flags, households, failures] = await Promise.all([
       readOperationsPage({ data: deps }),
       readFlagsQueue(),
       readPlaybackHouseholds(),
-      readFailureReports(),
+      readFailures(),
     ])
-    return { page, flags, households, reports }
+    return { page, flags, households, failures }
   },
   component: OperationsPage,
 })
 
 function OperationsPage() {
   const search = Route.useSearch()
-  const { page, flags, households, reports } = Route.useLoaderData()
+  const { page, flags, households, failures } = Route.useLoaderData()
   const { feito } = search
   return (
     <Operations
@@ -59,7 +58,7 @@ function OperationsPage() {
         notice={search.moderacao}
         refusal={search['moderacao-erro']}
       />
-      <FailureReportsSection reports={reports} />
+      <FailuresSection failures={failures} />
       <FlagsQueue flags={flags} />
       <PlaybackSection
         households={households}

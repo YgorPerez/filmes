@@ -1,16 +1,20 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import type { KeptReport } from '@filmes/engine'
+import type { Failure, KeptReport } from '@filmes/engine'
 import type { EvaluationPanel, ReplayJob } from '#/platform/operations'
-import { FailureReportScreen } from '../failure-report-screen'
-import { FailureReportsSection, FlagsQueue, Operations } from '../operations'
+import {
+  FailureReportScreen,
+  FailureScreen,
+  FailuresSection,
+} from '../failure-report-screen'
+import { FlagsQueue, Operations } from '../operations'
 import { PlaybackSection } from '../operations-playback'
 import { ModerationStatus } from '../profile'
 import { onScreen } from './screen.fixture'
 
 // `/operacoes`, Operações, which only an admin opens: the push of
 // filmes-dados up to date, the console with the schema, the evaluation and
-// the replay idle, no Denúncia waiting, the Casas the player may serve and one
-// play that failed, whose own page is the other story.
+// the replay idle, no Denúncia waiting, the Casas the player may serve and
+// three Falhas; one of them and one of its reports have stories of their own.
 
 const EVALUATION: EvaluationPanel = {
   folder: 'ready',
@@ -19,8 +23,48 @@ const EVALUATION: EvaluationPanel = {
   previous: null,
 }
 const REPLAY: ReplayJob = { state: 'idle' }
+const FAILURE: Failure = {
+  id: 3,
+  client: 'site',
+  operation: 'playback',
+  code: 'media_error_4',
+  engine: 'blink',
+  state: 'new',
+  fixedIn: null,
+  count: 12,
+  accounts: 3,
+  firstVersion: '20261118.190210-5e88866f6',
+  lastVersion: '20261120.101500-7ac8dd0a4',
+  firstOn: '2026-11-18',
+  lastOn: '2026-11-20',
+}
+const FAILURES: Failure[] = [
+  FAILURE,
+  {
+    ...FAILURE,
+    id: 1,
+    code: 'media_stalled',
+    engine: 'webkit',
+    state: 'returned',
+    fixedIn: '20261119.120000-0cad1bf2c',
+    count: 5,
+    accounts: 1,
+  },
+  {
+    ...FAILURE,
+    id: 2,
+    code: 'no_source',
+    state: 'fixed',
+    fixedIn: '20261119.120000-0cad1bf2c',
+    count: 1,
+    accounts: 0,
+    lastVersion: FAILURE.firstVersion,
+  },
+]
+
 const FAILED: KeptReport = {
   id: 12,
+  failure: 3,
   at: '2026-11-20T23:41:00Z',
   account: 'Bruno',
   title: { title: 'Cidade de Vidro', year: 2012 },
@@ -117,7 +161,7 @@ export default {
             },
           ]}
         />
-        <FailureReportsSection reports={[FAILED]} />
+        <FailuresSection failures={FAILURES} />
       </>
     ),
   },
@@ -125,7 +169,12 @@ export default {
 
 export const Web: StoryObj<typeof Operations> = {}
 
-/** `/operacoes/falhas/12`, one Relatório de falha. */
+/** `/operacoes/falhas/3`, one Falha with a report of it. */
 export const Falha: StoryObj<typeof Operations> = {
+  render: () => <FailureScreen failure={{ ...FAILURE, reports: [FAILED] }} />,
+}
+
+/** `/operacoes/relatorios/12`, one Relatório de falha. */
+export const Relatorio: StoryObj<typeof Operations> = {
   render: () => <FailureReportScreen kept={FAILED} />,
 }
