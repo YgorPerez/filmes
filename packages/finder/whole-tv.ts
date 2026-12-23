@@ -6,7 +6,11 @@ import type { RemoteTv } from './remote-link.ts'
 // itself is native (WholeTv.kt), and here is what to ask of it.
 
 export type TvKey =
-  RemoteKey | 'volume-up' | 'volume-down' | 'volume-mute' | 'power'
+  | RemoteKey
+  | 'volume-up'
+  | 'volume-down'
+  | 'volume-mute'
+  | 'power'
 
 type Connection =
   | 'connecting'
@@ -106,23 +110,23 @@ export function wholeTv(
     },
     /** Looks for the TVs of this network: this is where the phone first uses
      * it, on her tap. */
-    start(tv: RemoteTv) {
+    start: (tv: RemoteTv) => {
       set({ setup: { tv, step: 'search', nearby: [] } })
       act('search', {})
     },
-    choose(service: string) {
+    choose: (service: string) => {
       const { setup } = state
       if (!setup) return
       set({ setup: { ...setup, step: 'asking' } })
       act('pair', { tv: setup.tv.id, name: setup.tv.name, service })
     },
     /** What she read on the TV goes to the TV and is not kept. */
-    code(code: string) {
+    code: (code: string) => {
       if (!state.setup) return
       set({ setup: { ...state.setup, step: 'checking' } })
       act('code', { code })
     },
-    cancel() {
+    cancel: () => {
       if (!state.setup) return
       set({ setup: undefined })
       act('cancel', {})
@@ -137,8 +141,7 @@ export function wholeTv(
           // The end of a setup connects, with the key it left.
           return state.setup ? undefined : connect()
         case 'nearby':
-          if (state.setup)
-            set({ setup: { ...state.setup, nearby: frame.tvs } })
+          if (state.setup) set({ setup: { ...state.setup, nearby: frame.tvs } })
           return
         case 'setup':
           return stepped(frame.step)
@@ -156,8 +159,7 @@ export function wholeTv(
   }
 }
 
-const STILL =
-  'Com o Finder aberto na TV, o controle funciona de qualquer rede.'
+const STILL = 'Com o Finder aberto na TV, o controle funciona de qualquer rede.'
 const WORDS: Record<Connection, string> = {
   connecting: 'Conectando à TV…',
   ready:
