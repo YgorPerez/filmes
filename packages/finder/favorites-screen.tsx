@@ -11,7 +11,7 @@ import { Busy, Cover, Failed, useRead } from './social-parts'
 import type { FavoriteView } from './social-views'
 import { Text } from './ui/text'
 
-type Client = Pick<ReturnType<typeof finderClient>, 'taste' | 'search'>
+type Client = Pick<ReturnType<typeof finderClient>, 'tasteView' | 'search'>
 type Found = { id: string; title: string; year?: number | null }
 
 const words = PROFILE_WORDS.favorites
@@ -36,7 +36,7 @@ export function FavoritesScreen({
     async (target: string, action: TasteChange) => {
       setState('busy')
       try {
-        await client.taste(person, { target, action })
+        await client.tasteView(person, { target, action })
         set(await read())
         setState('idle')
         return true

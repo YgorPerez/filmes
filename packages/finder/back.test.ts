@@ -149,6 +149,12 @@ void test('her other pages go back to where they opened, else to Início', () =>
   })
   for (const kind of ['import', 'device', 'social', 'site'])
     assert.deepEqual(backStep({ kind, menu }, true), { step: 'show', to: menu })
+  // Importar goes back to the Meu gosto that opened it (#2985).
+  const taste = { kind: 'social', section: 'taste', menu }
+  assert.deepEqual(backStep({ kind: 'import', menu, back: taste }, true), {
+    step: 'show',
+    to: taste,
+  })
   assert.deepEqual(backStep({ kind: 'about', back: menu }, true), {
     step: 'show',
     to: menu,

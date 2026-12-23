@@ -780,19 +780,11 @@ export const PERSON = {
     revoking: 'Tirando…',
   },
 
-  reactions: {
-    love: 'ama',
-    like: 'gosta de',
-    dislike: 'não gosta de',
-    hate: 'odeia',
-  } satisfies Record<Reaction, string>,
+  reactions: TASTE_WORDS.reactions satisfies Record<Reaction, string>,
   /** A Declarado with no reaction, as the page says it. */
-  about: 'sobre',
+  about: TASTE_WORDS.about,
   /** A Declarado's text: a Letterboxd tag in words, the rest in quotes. */
-  statementText: (text: string) => {
-    const tag = /^tag: (.+)$/.exec(text)?.[1]
-    return tag === undefined ? `“${text}”` : `Marcou com a tag “${tag}”`
-  },
+  statementText: TASTE_WORDS.statement,
   /** Where a target's title leads: the film to its page in the app
    * (#1039), an entity to the Wikidata. */
   targetUrl: (id: string) =>
@@ -800,7 +792,7 @@ export const PERSON = {
       ? `/filme/${encodeURIComponent(id)}`
       : `https://www.wikidata.org/wiki/${id}`,
   /** An engine label in plain words: "tag: chuva" is the tag “chuva”. */
-  plainLabel: (label: string) => label.replace(/^tag: (.+)$/, 'a tag “$1”'),
+  plainLabel: TASTE_WORDS.target,
   sourceText,
   /** Where a Nota came from, by its service on the page of the Pessoa
    * (`name`): the Nota beside it is in stars, as the service has it. */

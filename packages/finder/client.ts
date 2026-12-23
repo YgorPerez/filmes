@@ -29,6 +29,7 @@ import {
   rememberedViewers,
   type LastViewers,
 } from './last-viewers.ts'
+import type { TASTE_GROUPS } from './taste-words.ts'
 import type { HistoryView, ListView, ProfileView } from './social-views.ts'
 
 export type Profile = {
@@ -229,6 +230,18 @@ export type TasteItem = {
   rating?: number
   derived?: boolean
   editable?: boolean
+}
+/** Meu gosto (#2985). A server from before it, or an answer to a change, brings only the items. */
+export type TasteView = {
+  items: TasteItem[]
+  /** The names she likes most, by kind. */
+  likes?: Record<(typeof TASTE_GROUPS)[number], string[]>
+  said?: {
+    text: string
+    /** What it is about, in the page's words: "gosta de Walter Salles". */
+    about?: string
+  }[]
+  compatibility?: { name: string; shared: number; agreement: number }[]
 }
 type Request = (
   action:
@@ -500,6 +513,18 @@ export function downloadReceiver(
 }
 
 export function finderClient(request: Request) {
+  async function tasteView(
+    person: string,
+    change?: { target: string; action: TasteChange },
+  ): Promise<TasteView> {
+    const view = (await request('gosto', {
+      person,
+      ...change,
+    })) as TasteView & { person: string }
+    if (view.person !== person || !Array.isArray(view.items))
+      throw new Error('Invalid taste response')
+    return view
+  }
   async function downloads(): Promise<Downloads> {
     return {
       kind: 'downloads',
@@ -1019,18 +1044,7 @@ export function finderClient(request: Request) {
         ? ('pending' as const)
         : undefined
     },
-    async taste(
-      person: string,
-      change?: { target: string; action: TasteChange },
-    ) {
-      const view = (await request('gosto', { person, ...change })) as {
-        person: string
-        items: TasteItem[]
-      }
-      if (view.person !== person || !Array.isArray(view.items))
-        throw new Error('Invalid taste response')
-      return view.items
-    },
+    tasteView,
     /** Her title page (#2153), the view model the web's `/filme` reads. */
     async title(person: string, film: string) {
       const page = (await request('titulo', { person, film })) as TitlePage

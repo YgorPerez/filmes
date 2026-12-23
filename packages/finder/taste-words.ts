@@ -23,6 +23,20 @@ export const TASTE_WORDS = {
     add: 'Acrescentar Veto',
   },
   said: 'O que você disse',
+  /** What she feels for what a line of hers is about; none says only `about`. */
+  reactions: {
+    love: 'ama',
+    like: 'gosta de',
+    dislike: 'não gosta de',
+    hate: 'odeia',
+  },
+  about: 'sobre',
+  /** A line of hers: a Letterboxd tag in words, the rest in quotes. */
+  statement: (text: string) => {
+    const tag = /^tag: (.+)$/.exec(text)?.[1]
+    return tag === undefined ? `“${text}”` : `Marcou com a tag “${tag}”`
+  },
+  target: (label: string) => label.replace(/^tag: (.+)$/, 'a tag “$1”'),
   /** What another Dono told of her. */
   told: 'O que contaram de você',
   compatibility: {
