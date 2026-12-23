@@ -122,18 +122,6 @@ export const searchable = (text: string): string[] =>
 
 export const searchesCatalog = (chars: string[]) => chars.length >= 2
 
-/** A search result's line: its original title when it differs, its kind
- * and its year. */
-export function titleDetail(item: Film) {
-  return [
-    item.originalTitle !== item.title && item.originalTitle,
-    item.kind === 'show' ? 'Série' : 'Filme',
-    item.year,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
-
 /** The shortcut to the kind of the title leading the Catálogo, when the
  * page is of the other one: Filmes and Séries trade places; Todos and
  * Anime already hold both (#2714). */

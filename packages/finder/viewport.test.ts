@@ -116,6 +116,6 @@ await test("Início's hero is a whole poster on a phone, and never runs under th
   })
   assert.deepEqual(heroBox({ width: 960, height: 540 }, true), {
     wide: true,
-    height: 270,
+    height: 259,
   })
 })

@@ -244,9 +244,11 @@
   --text-title-s: 1rem;
   --text-caption: 0.78125rem;
 
-  /* Leave the corners free for the menu and the playback indicators. */
+  /* Leave the foot free for the playback indicators. */
   & .cover-title {
     position: relative;
+    /* Under the clamp, padding would show the top of a fourth line. */
+    padding-block: 0;
     top: 50%;
     transform: translateY(-50%);
   }

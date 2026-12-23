@@ -19,7 +19,7 @@ export const Card: StoryObj<typeof FinderCard> = {
           film={{
             id: SAMPLE_FILMS[0]!.id,
             title: SAMPLE_FILMS[0]!.title,
-            year: SAMPLE_FILMS[0]!.year,
+            year: 1998,
             runtimeMinutes: 120,
             predicted: { value: 8.6, confidence: 0.7 },
             imdbRating: 7.9,
@@ -44,35 +44,29 @@ export const Card: StoryObj<typeof FinderCard> = {
     const root = canvasElement.ownerDocument.documentElement
     const size = root.style.fontSize
     try {
-      for (const [scale, runtime, confidence, imdb] of [
-        [16, true, true, true],
-        [21, false, false, true],
-        [25, false, false, true],
-        [32, false, false, false],
+      for (const [scale, year, forYou] of [
+        [16, true, true],
+        [21, true, false],
+        [25, false, false],
+        [32, false, false],
       ] as const) {
         root.style.fontSize = scale + 'px'
-        await expect(
-          parseFloat(
-            getComputedStyle(movie!.querySelector('[data-card-fact]')!)
-              .fontSize,
-          ),
-        ).toBeCloseTo(scale * 0.78125)
-        await expect(movie!.innerText.includes('2h')).toBe(runtime)
-        await expect(movie!.innerText.includes('70%')).toBe(confidence)
-        await expect(movie!.innerText.includes('IMDb 7,9')).toBe(imdb)
-        await expect(movie!.innerText).toMatch(/4,5\s+pra você/)
-        await expect(series!.innerText.includes('3 temporadas')).toBe(runtime)
+        const facts = movie!.querySelector<HTMLElement>('[data-card-fact]')!
+        await expect(parseFloat(getComputedStyle(facts).fontSize)).toBeCloseTo(
+          scale * 0.78125,
+        )
+        // One score, on the one line, with no confidence and no length.
+        await expect(facts.innerText.includes('1998')).toBe(year)
+        await expect(facts.innerText.includes('pra você')).toBe(forYou)
+        await expect(facts.innerText).toContain('4,5')
+        await expect(movie!.innerText).not.toMatch(/IMDb|70%|2h/)
         await expect(series!.innerText).toContain('IMDb 8,4')
-        if (!runtime) {
-          const title = within(series!)
-            .getAllByText(/A viagem extraordinária/)
-            .at(-1)!
-          // Two lines at most, so a row's cards keep one height (#2938).
-          await expect(title.clientHeight).toBeLessThanOrEqual(
-            Math.ceil(parseFloat(getComputedStyle(title).lineHeight) * 2),
-          )
-        }
-        await expect(series!.offsetTop).toBe(movie!.offsetTop)
+        for (const text of [facts.lastElementChild!, facts])
+          await expect(
+            Math.round(text.getBoundingClientRect().bottom),
+          ).toBeLessThanOrEqual(Math.ceil(facts.getBoundingClientRect().bottom))
+        // A long title, a short one, the same card (#2940).
+        await expect(series!.scrollHeight).toBe(movie!.scrollHeight)
         await expect(movie!.scrollWidth).toBeLessThanOrEqual(movie!.clientWidth)
       }
     } finally {
@@ -127,7 +121,7 @@ export const SealAndSkeleton: StoryObj<typeof FinderCard> = {
 }
 
 /** A Lançamento: its date where the year goes and the original title
- * under the title (#1971); one out of the Catálogo has no link. */
+ * under them (#1971, #2940); one out of the Catálogo has no link. */
 export const Release: StoryObj<typeof FinderCard> = {
   render: () => (
     <div className="w-[160px] p-4">
