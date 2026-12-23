@@ -58,6 +58,7 @@ import {
   Suspense,
   type MouseEvent,
   useRef,
+  type ComponentProps,
   type ReactNode,
   useCallback,
   useEffect,
