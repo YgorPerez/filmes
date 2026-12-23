@@ -43,7 +43,9 @@ class LiveSocket(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                main.post { if (socket === webSocket) receive(JSONObject(text)) }
+                // A frame can hold a PIN, and a failure to read one would quote it.
+                val frame = runCatching { JSONObject(text) }.getOrNull() ?: return
+                main.post { if (socket === webSocket) receive(frame) }
             }
 
             /** `forgotten`: the TV removed this phone. With neither, it may connect again by itself. */

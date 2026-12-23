@@ -170,4 +170,28 @@ class LiveHostTest {
         now += 5 * 60_000
         assertFalse(host.busy())
     }
+
+    @Test fun aRemotesKeyNeverReachesThePlayersCommandsAndHoldsAnUpdate() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv",${phones(true)}}""")
+        val player = Player()
+        host.attach(player)
+        server("""{"type":"key","key":"home","action":"down"}""")
+        server("""{"type":"text","value":"1234"}""")
+        assertTrue(player.received.isEmpty())
+        assertTrue(host.busy())
+        assertTrue(connections.last().sent.none { "1234" in it.toString() })
+    }
+
+    @Test fun aReportTooLongForTheServerGoesWithoutTheNames() {
+        host.onScreen(true)
+        server("""{"type":"opened","id":"tv","remotes":[]}""")
+        val player = Player()
+        host.attach(player)
+        val names = JSONArray(List(60) { "Português do Brasil, legenda ${it + 1} para surdos" })
+        host.report(player, JSONObject().put("type", "state").put("subtitles", JSONArray(listOf(1))).put("subtitleNames", names))
+        assertFalse(connections.last().sent.last().has("subtitleNames"))
+        host.report(player, JSONObject().put("type", "state").put("subtitleNames", JSONArray(listOf("Português"))))
+        assertTrue(connections.last().sent.last().has("subtitleNames"))
+    }
 }

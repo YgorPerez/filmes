@@ -169,7 +169,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         PlaybackSettingsLink.recover = null
         if (PlaybackSettingsLink.downloads === downloads) PlaybackSettingsLink.downloads = null
         connectivity?.unregisterNetworkCallback(network)
-        reactApplicationContext.runOnUiQueueThread { remote.close() }
+        reactApplicationContext.runOnUiQueueThread {
+            remote.close()
+            VolumeKeys.open = null
+        }
         downloads.close()
         worker.shutdownNow()
         shelfWorker.shutdownNow()
@@ -217,6 +220,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 "open" -> store.deviceToken()?.let { remote.connect(it, body) }
                 "send" -> remote.send(body)
                 "close" -> remote.close()
+                // The phone's side buttons belong to the TV while its remote is on the screen (#3036).
+                "volume" -> VolumeKeys.open = if (body == "on") VolumeKeys { change ->
+                    reactApplicationContext.emitDeviceEvent("FinderVolumeKey", change)
+                } else null
             }
         }
     }

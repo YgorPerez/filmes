@@ -33,6 +33,10 @@ internal class LiveHost(
         FinderHost.reactContext(context)?.emitDeviceEvent("FinderControl", frame.toString())
     },
     private val clock: () -> Long = SystemClock::elapsedRealtime,
+    /** Hands the app's pages what a phone's remote asks of them. */
+    page: (event: String, body: String?) -> Unit = { event, body ->
+        FinderHost.reactContext(context)?.emitDeviceEvent(event, body)
+    },
 ) {
     /** The player on the screen: it takes what the phones send it, and what changes about them. */
     internal interface Viewing {
@@ -47,6 +51,7 @@ internal class LiveHost(
     private var wait = FIRST_WAIT
     private var shown = false
     private var viewing: Viewing? = null
+    private val remote by lazy { TvRemote(context, { if (open) send(it) }, page) }
     @Volatile private var commanded: Long? = null
 
     /** The server answered this connection. */
@@ -87,6 +92,7 @@ internal class LiveHost(
     private fun left() {
         open = false
         remotes = remotes.map { it.copy(connected = false) }
+        remote.phones(false)
     }
 
     /** [viewing] is on the screen, and its Presentes watch. */
@@ -108,8 +114,11 @@ internal class LiveHost(
 
     /** What the player on the screen plays now. */
     fun report(viewing: Viewing, state: JSONObject) {
-        if (open && this.viewing === viewing) send(state)
+        if (open && this.viewing === viewing) send(state.fitting())
     }
+
+    /** The server closes a connection over a longer frame: a title with dozens of tracks goes without their names. */
+    private fun JSONObject.fitting() = apply { if (toString().length > FRAME_LIMIT) NAMES.forEach(::remove) }
 
     /** Asks for the code of "Conectar celular": the answer comes as an `invite`. */
     fun invite() = send(JSONObject().put("type", "invite"))
@@ -145,11 +154,13 @@ internal class LiveHost(
                 tell(frame)
                 viewing?.receive(frame)
                 announce()
+                remote.phones(remotes.any { it.connected })
             }
             "remotes" -> {
                 remotes = Remote.list(frame)
                 tell(frame)
                 viewing?.receive(frame)
+                remote.phones(remotes.any { it.connected })
             }
             "invite" -> controlInvite(frame, context)?.let {
                 tell(it)
@@ -164,6 +175,10 @@ internal class LiveHost(
                 main.postDelayed(again, wait)
                 wait = minOf(wait * 2, LAST_WAIT)
             }
+            "key", "volume", "text", "submit" -> {
+                commanded = clock()
+                remote.receive(frame)
+            }
             else -> {
                 commanded = clock()
                 viewing?.receive(frame)
@@ -174,6 +189,8 @@ internal class LiveHost(
     companion object {
         private const val FIRST_WAIT = 3_000L
         private const val LAST_WAIT = 60_000L
+        private const val FRAME_LIMIT = 2_000
+        private val NAMES = listOf("sourceNames", "audioNames", "subtitleNames")
         const val BUSY_MS = 5 * 60_000L
         @Volatile private var shared: LiveHost? = null
 
