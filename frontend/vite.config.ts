@@ -112,7 +112,7 @@ export default defineConfig({
                 // The Diário with its entry's sheet, and the comparison pages, share profile controls.
                 {
                   name: 'people-pages',
-                  test: /\/ui\/diary(?:-entry)?\.tsx$|\/routes\/_owner\/(?:diario\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
+                  test: /\/ui\/(?:diary(?:-entry)?|watch-meta)\.tsx$|\/routes\/_owner\/(?:diario\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
