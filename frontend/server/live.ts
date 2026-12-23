@@ -5,7 +5,13 @@ import { defineWebSocketHandler } from 'nitro'
 import { serverFetch } from 'nitro/app'
 import { attemptLimit } from '#/platform/attempt-limit'
 import { CODE_LIFETIME, connectCodes } from './connect-codes'
-import { choiceNames, isInput, remoteInput, tvScreen } from './remote-frames'
+import {
+  choiceNames,
+  isInput,
+  isTitleAnswer,
+  remoteInput,
+  tvScreen,
+} from './remote-frames'
 
 // Two kinds of TV share this socket (ADR 0014, "Live controls"). An app from
 // before #3035 connects with `host` for one viewing and approves each sender.
@@ -420,12 +426,29 @@ function apply(c: Controller, m: Frame, basis: Frame) {
 /** A key, a volume step or a text (#3036). It has no sample: the last one
  * wins. The phone and the TV are checked again for each. */
 async function press(c: Controller, m: Frame) {
-  const { tv } = c
   const input = remoteInput(m)
-  if (!input) return
+  if (input) await pass(c, input)
+}
+/** A title for a TV with nothing open (#3037). It names the phone and its
+ * Pessoa, for the TV to ask when someone else is chosen on it. */
+async function sendTitle(c: Controller, { film, ...m }: Frame) {
+  const target = episodeFields(m)
+  if (!target || !filmId(film)) return
+  const { person: chooser, remote: controller } = c
+  await pass(c, { type: 'title', film, ...target, chooser, controller })
+}
+async function pass(c: Controller, frame: Frame) {
+  const { tv } = c
   const [open, allowed] = await Promise.all([active(tv), current(c)])
   if (!open) return reject(tv.peer)
-  if (allowed) send(tv.peer, input)
+  if (allowed) send(tv.peer, frame)
+}
+/** What the TV did with the title goes to the phone that sent it. */
+function answerTitle(tv: Viewing, { controller, answer }: Frame) {
+  if (!isTitleAnswer(answer)) return
+  return tellControllers(tv, (c) => {
+    if (c.remote === controller) send(c.peer, { type: 'title', answer })
+  })
 }
 
 const matches = (c: Controller, m: Frame) =>
@@ -587,6 +610,7 @@ function receiveApp(tv: Viewing, m: Frame) {
     return changeRemotes(tv, { forget: m.remote })
   if (m.type === 'viewing') return startViewing(tv, m.attendees)
   if (m.type === 'screen') return showScreen(tv, tvScreen(m))
+  if (m.type === 'title') return answerTitle(tv, m)
   if (m.type === 'idle' || (tv.attendees.length > 0 && playback(m)))
     return publish(tv, m)
 }
@@ -710,6 +734,7 @@ function receivePhone(phone: Phone, m: Frame) {
   if (aboutPhone.has(m.type)) return changePhone(phone, m)
   const c = controls.get(phone.peer.id)
   if (!c) return
+  if (m.type === 'title') return sendTitle(c, m)
   return isInput(m) ? press(c, m) : command(c, m)
 }
 async function changePhone(phone: Phone, m: Frame) {

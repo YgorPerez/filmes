@@ -71,6 +71,22 @@ export type RemoteInput =
   /** The keyboard's Enter, on the focused field. */
   | { type: 'submit' }
 
+/** Assistir na TV with nothing playing there (#3037): `film` is the series'
+ * for an episode. The server adds who sends it. It has no nonce, since it
+ * replaces nothing: a TV whose player is open answers `busy`. */
+export type TvTitle = { film: string } & (
+  | { episodeId?: never; season?: never; episode?: never }
+  | { episodeId: string; season: number; episode: number }
+)
+export type SentTitle = {
+  type: 'title'
+  chooser: string
+  controller: string
+} & TvTitle
+/** What the TV did with it. `asking`: the phone's profile is not the one
+ * chosen there, and the TV asks. `nobody`: no one is chosen on it. */
+export type TitleAnswer = 'opening' | 'asking' | 'nobody' | 'busy'
+
 /** Where the TV is, sent on change and relayed to its remotes. The field is
  * the focused one, never with its value. */
 export type TvScreen = {
@@ -102,6 +118,7 @@ export type TvFrame =
   | { type: 'viewing'; attendees: string[] }
   | { type: 'invite' }
   | { type: 'forget'; remote: string }
+  | { type: 'title'; controller: string; answer: TitleAnswer }
   | TvScreen
 
 /** To the TV. `expiresIn` is in seconds. */
@@ -110,6 +127,7 @@ export type TvReply =
   /** The whole list again, when a phone came, left, was renamed or removed. */
   | { type: 'remotes'; remotes: RememberedRemote[] }
   | { type: 'invite'; code: string; url: string; expiresIn: number }
+  | SentTitle
   | RemoteInput
 
 /** From the phone: `claim` spends a code, `watch` follows the open TVs that
@@ -118,6 +136,7 @@ export type PhoneFrame =
   | { type: 'claim'; household: string; person: string; code: string }
   | { type: 'watch'; household: string; person: string }
   | { type: 'control'; id: string }
+  | ({ type: 'title' } & TvTitle)
   | RemoteInput
 
 /** To the phone. */
@@ -125,6 +144,7 @@ export type PhoneReply =
   | { type: 'connected'; tv: string; name: string }
   | { type: 'refused'; reason: ClaimRefusal }
   | { type: 'tvs'; tvs: { id: string; name: string }[] }
+  | { type: 'title'; answer: TitleAnswer }
   | TvScreen
 
 export function liveController(send: (frame: object) => void, now = Date.now) {

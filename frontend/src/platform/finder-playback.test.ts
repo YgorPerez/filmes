@@ -2794,6 +2794,23 @@ test('a throttled provider cancels its peer before grant revalidation can stall'
   expect(provider).toHaveBeenCalledTimes(2)
 })
 
+test('the TV can name any title the addons may play, before it asks who watches (#3037)', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const cast = async (film: string, attendees = ['bruno']) =>
+    api('transmitir', deviceToken, { household: tvCasa, attendees, film })
+  const titles = async (film: string) => (await cast(film)).json()
+  expect(await titles('tt9000102')).toEqual([
+    { film: 'tt9000102', title: expect.any(String) },
+  ])
+  expect(await titles('tt9050703')).toContainEqual({
+    film: 'tt9050703',
+    title: 'Estação Norte',
+    item: expect.objectContaining({ episode: 'tt9050733', code: 'T2E1' }),
+  })
+  expect(await titles('tt0999999')).toEqual([])
+  expect((await cast('tt9000102', ['vera'])).ok).toBe(false)
+})
+
 test('refreshing a cached browser listing asks the addons again without opening another file', async () => {
   const { post, engine } = personalPlayback(useFixture())
   const key = 'refresh-real-debrid-fixture'

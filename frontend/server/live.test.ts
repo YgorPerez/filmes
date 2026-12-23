@@ -255,3 +255,43 @@ test('the phone hears the names of the audios, the subtitles and the sources', a
   tv.leave()
   phone.leave()
 })
+
+test('a title reaches a TV with nothing open, as the phone that sent it, and the answer goes back', async () => {
+  const { tv, phone } = await controlled()
+  const episode = {
+    film: 'tt9050703',
+    episodeId: 'tt9050733',
+    season: 2,
+    episode: 1,
+  }
+  phone.say({ type: 'title', ...episode, chooser: 'bruno', extra: 1 })
+  expect(await tv.next('title')).toEqual({
+    type: 'title',
+    ...episode,
+    chooser: 'iara',
+    controller: 'celular',
+  })
+  tv.say({ type: 'title', controller: 'celular', answer: 'asking', extra: 1 })
+  expect(await phone.next('title')).toEqual({ type: 'title', answer: 'asking' })
+  // None of these is a title, or an answer a TV gives.
+  phone.say({ type: 'title', film: 'Fronteira' })
+  phone.say({ type: 'title', film: 'tt9050703', episodeId: 'tt9050733' })
+  tv.say({ type: 'title', controller: 'celular', answer: 'other' })
+  tv.say({ type: 'title', controller: 'celular', answer: 'nobody' })
+  expect(await phone.next('title')).toEqual({ type: 'title', answer: 'nobody' })
+  phone.say({ type: 'title', film: 'tt9000102' })
+  expect((await tv.next('title')).film).toBe('tt9000102')
+  tv.leave()
+  phone.leave()
+})
+
+test('a phone that left the Casa plays nothing on the TV', async () => {
+  const { tv, phone } = await controlled()
+  members = ['bruno']
+  phone.say({ type: 'title', film: 'tt9000102' })
+  expect(await phone.closed()).toBe(LIVE_CLOSE.revoked)
+  tv.say({ type: 'invite' })
+  await tv.next('invite')
+  expect(tv.heard()).not.toContain('title')
+  tv.leave()
+})
