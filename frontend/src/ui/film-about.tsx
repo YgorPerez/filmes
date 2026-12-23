@@ -2,7 +2,9 @@ import { type Kind, FILM_ACTIONS, FILM_PAGE } from './film-declared'
 import { SECTION_IDS } from './film-sections'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
+import { FilmCover } from './ds/film-cover'
 import {
+  type TitleAbout,
   type WatchOffers as WatchProviders,
   TITLE_PAGE,
 } from '@filmes/finder/title-page'
@@ -73,7 +75,7 @@ export function FilmViewWatch({
   const heading = useId()
   if (providers == null)
     return (
-      <section id={SECTION_IDS.watch}>
+      <section id={SECTION_IDS.watch} className="flex flex-col gap-2">
         <h2 className="text-title-m">{WATCH.title}</h2>
         <p className="text-body-m text-fg-2">{TITLE_PAGE.unavailable}</p>
       </section>
@@ -172,7 +174,17 @@ export function FilmSynopsis({ page }: { page: FilmPage }) {
 }
 
 /** The prizes, the critics, and the films it goes with. */
-export function FilmCollectionsAndReviews({ page }: { page: FilmPage }) {
+export function FilmCollectionsAndReviews({
+  page,
+  related = [],
+}: {
+  page: FilmPage
+  /** The same films as cards, which bring their posters. */
+  related?: TitleAbout['related']
+}) {
+  const posters = new Map(
+    related.flatMap(({ films }) => films.map((film) => [film.id, film.poster])),
+  ).set(page.id, page.poster ?? undefined)
   return (
     <>
       <Lines
@@ -185,25 +197,30 @@ export function FilmCollectionsAndReviews({ page }: { page: FilmPage }) {
           key={series.id}
           heading={FILM_PAGE.series(series.name)}
           films={series.films}
+          posters={posters}
         />
       ))}
       {page.tmdbCollection && (
         <RelatedFilms
           heading={FILM_PAGE.tmdbCollection(page.tmdbCollection.name)}
           films={page.tmdbCollection.films}
+          posters={posters}
         />
       )}
     </>
   )
 }
 
-/** The films of a series or a TMDB collection, in release order. */
+/** The films of a series or a TMDB collection, in release order, each with
+ * its poster. */
 function RelatedFilms({
   heading,
   films,
+  posters,
 }: {
   heading: string
   films: ReadonlyArray<RelatedFilm & { readonly current?: boolean }>
+  posters: ReadonlyMap<string, string | undefined>
 }) {
   const id = useId()
   return (
@@ -217,11 +234,17 @@ function RelatedFilms({
           return (
             <li
               key={film.id}
-              className="flex min-h-11 items-center gap-3 border-b border-line last:border-b-0"
+              className="flex items-center gap-3 border-b border-line py-2 last:border-b-0"
             >
               <span className="w-5 shrink-0 text-caption text-fg-2 tabular-nums">
                 {n + 1}
               </span>
+              <FilmCover
+                poster={posters.get(film.id) ?? null}
+                title={film.title}
+                sizes="40px"
+                small
+              />
               {film.current ? (
                 <span aria-current="page" className="text-control-m">
                   {label}

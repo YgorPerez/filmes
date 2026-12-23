@@ -194,6 +194,8 @@ function Selector({ seasons, current, select }: SelectorProps) {
   }
   return (
     <div
+      // Open, the seasons take the row.
+      className={open ? 'w-full' : undefined}
       onKeyDown={(event) => {
         if (open && event.key === 'Escape') {
           event.stopPropagation()

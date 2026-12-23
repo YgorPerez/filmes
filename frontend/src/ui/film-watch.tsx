@@ -39,7 +39,7 @@ import {
 } from '@filmes/finder/web-player'
 import { VlcGuidance } from './vlc-guidance'
 import { PlaybackTerms } from './playback-terms'
-import { SuppliedMedia } from './supplied-media'
+import { type MediaLook, SuppliedMedia } from './supplied-media'
 import {
   HeldContinuation,
   OpenInFinder,
@@ -51,6 +51,7 @@ import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
 import { buttonClass, HEAD_COLUMN } from './ds/button-class'
+import { cx } from './ds/cx'
 import { TextField } from './ds/field'
 import { TextArea } from './ds/text-area'
 import { FormButton, AppLink, Button, BusyLabel } from './ds/button'
@@ -373,6 +374,8 @@ type Still = (play: () => void) => ReactNode
 export type FilmPlayerSlots = {
   /** Where her own media and the download go (`Extras`). */
   extras?: HTMLElement | null
+  /** How that place draws them. */
+  extrasLook?: MediaLook
   /** An episode's card: its picture, whose place the video takes. */
   still?: Still
   /** Where the card says the episode was seen, on a line it already has. */
@@ -381,15 +384,11 @@ export type FilmPlayerSlots = {
   onSupplied?: () => void
 }
 
-/** Her own media and the download, as their place draws them: an episode's
- * sheet, the page's ⋯, or neither. */
-const lookOf = ({ still, extras }: FilmPlayerSlots) =>
-  still ? 'sheet' : extras ? 'menu' : undefined
-
 export function FilmPlayer({
   fullWidth,
   extras,
   still,
+  extrasLook: look = still && 'sheet',
   outcome,
   onSupplied,
   ...props
@@ -406,7 +405,6 @@ export function FilmPlayer({
     ? !player.failure?.mediaFailed
     : player.pending && !player.torrents
   const inPicture = !opened && still
-  const look = lookOf({ still, extras })
   const actions = (
     <SourceActions
       fullWidth={fullWidth}
@@ -512,8 +510,7 @@ export function PhoneDownload({
   look,
   ...props
 }: FilmPlayerProps & {
-  /** In the page's ⋯, a row of it; in an episode's sheet, as its others. */
-  look?: 'menu' | 'sheet'
+  look?: MediaLook
 }) {
   return (
     <PairedDownload
@@ -528,8 +525,8 @@ export function PhoneDownload({
       button={(label, run) => (
         <Button
           variant={look === 'menu' ? 'menu' : 'secondary'}
-          icon={look === 'menu' ? 'install' : undefined}
-          className={look === 'sheet' ? 'min-h-12 w-full' : undefined}
+          icon={look && look !== 'sheet' ? 'install' : undefined}
+          className={cx(look === 'sheet' && 'min-h-12', look && 'w-full')}
           onClick={run}
         >
           {label}

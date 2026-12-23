@@ -422,6 +422,9 @@ test(
     await expect(tabs).toBeVisible()
     const body = sheet.locator('[data-sheet-body]')
     const gap = async () => (await topOf(tabs)) - (await topOf(body))
+    // Once the sheet has slid in: a click on a tab that still moves is tried
+    // again, and each try scrolls the sheet its own way.
+    await tabs.getByRole('tab', { name: 'Elenco' }).click({ trial: true })
     await body.evaluate((node) => (node.scrollTop = node.scrollHeight))
     await expect.poll(gap).toBe(0)
     await snap(page, info, 'folha-abas-presas')

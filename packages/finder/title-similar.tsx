@@ -66,7 +66,7 @@ export function SimilarTitles({
   open: (card: TitleCard) => void
 }) {
   return (
-    <>
+    <View className="gap-3">
       <View className="flex-row">
         <Choice onPress={ask}>
           <Text className={label}>
@@ -86,6 +86,6 @@ export function SimilarTitles({
           </View>
         ))}
       </View>
-    </>
+    </View>
   )
 }

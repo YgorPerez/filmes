@@ -284,44 +284,48 @@ export function ShowEpisodes({
         {savedAt && (
           <Text className={label}>Episódios salvos em {savedOn(savedAt)}</Text>
         )}
-        <Text className={label}>Quem está assistindo?</Text>
-        <View className="flex-row flex-wrap gap-2">
-          {profiles.map((profile) => {
-            const selected = attendees.includes(profile.person)
-            const name = (
-              <Text
-                className={label}
-                style={{
-                  color: selected ? theme.color.brandInk : theme.color.fg,
-                }}
-              >
-                {selected ? '✓ ' : ''}
-                {profile.name}
-              </Text>
-            )
-            return profile.person === person ? (
-              <View key={person} className="p-[13px]">
-                {name}
-              </View>
-            ) : (
-              <Choice
-                key={profile.person}
-                selected={selected}
-                onPress={() =>
-                  !selected && profile.locked
-                    ? setLocked(profile)
-                    : setAttendees(
-                        selected
-                          ? attendees.filter((id) => id !== profile.person)
-                          : [...attendees, profile.person],
-                      )
-                }
-              >
-                {name}
-              </Choice>
-            )
-          })}
-        </View>
+        {profiles.length > 1 && (
+          <>
+            <Text className={label}>Quem está assistindo?</Text>
+            <View className="flex-row flex-wrap gap-2">
+              {profiles.map((profile) => {
+                const selected = attendees.includes(profile.person)
+                const name = (
+                  <Text
+                    className={label}
+                    style={{
+                      color: selected ? theme.color.brandInk : theme.color.fg,
+                    }}
+                  >
+                    {selected ? '✓ ' : ''}
+                    {profile.name}
+                  </Text>
+                )
+                return profile.person === person ? (
+                  <View key={person} className="p-[13px]">
+                    {name}
+                  </View>
+                ) : (
+                  <Choice
+                    key={profile.person}
+                    selected={selected}
+                    onPress={() =>
+                      !selected && profile.locked
+                        ? setLocked(profile)
+                        : setAttendees(
+                            selected
+                              ? attendees.filter((id) => id !== profile.person)
+                              : [...attendees, profile.person],
+                          )
+                    }
+                  >
+                    {name}
+                  </Choice>
+                )
+              })}
+            </View>
+          </>
+        )}
       </>
     ),
     episodes: (

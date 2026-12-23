@@ -123,7 +123,7 @@ export function titlePage(
         client={client}
         mode="single"
         preferred={menu && device.television}
-        title={device.television ? 'Baixar nesta TV' : 'Baixar'}
+        title={device.television ? 'Baixar nesta TV' : EPISODE_MENU.toPhone}
         description={film.title + ' · ' + viewers[0].name}
         save={({ quality, cellular }) =>
           afterDownload(
@@ -147,7 +147,7 @@ export function titlePage(
       <SuppliedChoice key="proprio" inSheet={menu} />
     ),
     resume && cardInfo(resume).continuing && (
-      <Choice key="remover" quiet={!menu} onPress={remove(close)}>
+      <Choice key="remover" onPress={remove(close)}>
         <Text className={label}>Remover de Continuar assistindo</Text>
       </Choice>
     ),
@@ -161,7 +161,7 @@ export function titlePage(
             ? 'Voltar'
             : search
               ? 'Resultados'
-              : 'Catálogo'
+              : 'Voltar'
       }
       onPress={back}
     />
@@ -403,7 +403,7 @@ function EpisodesDownload({
             : EPISODE_MENU.toPhone
           : 'Baixar temporada ' + season
       }
-      short={season === undefined ? undefined : 'Baixar temporada inteira'}
+      short={season === undefined ? undefined : 'Baixar temporada'}
       save={async ({ quality, cellular }) => {
         await afterDownload(
           () =>

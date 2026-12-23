@@ -427,6 +427,27 @@ test('the episode menu keeps touch targets and returns focus after browsing seas
   await expect(opener).toBeFocused()
 })
 
+test('turning the phone keeps the place in an open episode menu', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await loginAsBruno(page)
+  await page.goto('/serie/tt9050703')
+  const start = page.getByRole('button', { name: 'Reproduzir T1E2' })
+  await reactHydrated(start)
+  await start.click()
+  await page.getByRole('button', { name: 'Episódios', exact: true }).click()
+  const menu = page.getByRole('dialog', { name: 'Episódios' })
+  const current = menu.getByRole('button', { name: /T1E2/ })
+  await expect(current).toBeFocused()
+  // Upright, the side panel is a sheet: a new dialog, out of the picture.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.locator('dialog.finder-player-sheet')).toBeVisible()
+  await expect(current).toBeFocused()
+  await page.keyboard.press('ArrowUp')
+  await expect(menu.getByRole('combobox', { name: 'Temporada' })).toBeFocused()
+})
+
 for (const episode of [true, false])
   for (const success of [true, false])
     test(`MKV audio without the Motor in a ${episode ? 'series' : 'film'}: ${success ? '720p success' : 'exhaustion'} @layout`, async ({

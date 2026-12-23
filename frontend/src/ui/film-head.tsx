@@ -105,28 +105,24 @@ const PLAYBACK_OFF = 'A reprodução não está liberada nas suas Casas.'
 
 type FilmWatchProps = {
   page: FilmPage
-  /** The title's own page (an address to share), where Assistir takes the column's width. */
+  /** The title's own page (an address to share), with its ⋯. */
   paged: boolean
-  /** The ⋯, where the page's player puts what is not Assistir. */
+  /** The ⋯, or the place under her marks in a sheet, where the player puts
+   * what is not Assistir. */
   extras?: HTMLElement | null
 }
 
 /** Assistir, or why none of her Casas plays the film. */
 export function FilmWatch(props: FilmWatchProps) {
-  const { page, paged } = props
+  const { page } = props
   if (page.kind === 'show') return null
   if (page.viewer?.playbackOff)
     return <p className="text-body-m text-fg-2">{PLAYBACK_OFF}</p>
   if (page.viewer === null)
     return (
-      // In the sheet, Entrar has the velvet where her part would be.
       <AppLink
         href={signInPath(titlePath(page.id, 'film'))}
-        className={buttonClass({
-          variant: paged ? 'primary' : 'secondary',
-          size: 'lg',
-          className: HEAD_COLUMN,
-        })}
+        className={buttonClass({ size: 'lg', className: HEAD_COLUMN })}
       >
         <PlayIcon />
         Assistir
@@ -171,8 +167,9 @@ function FilmPlayback({
   return (
     <FilmPlayer
       key={page.id}
-      fullWidth={paged}
-      extras={paged ? extras : undefined}
+      fullWidth
+      extras={extras}
+      extrasLook={paged ? 'menu' : 'column'}
       resumeNow={
         paged &&
         typeof window !== 'undefined' &&

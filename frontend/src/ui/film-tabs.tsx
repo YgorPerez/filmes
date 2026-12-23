@@ -49,10 +49,11 @@ export function FilmTabs({
       data-title-tabs=""
       className={cx(
         'sticky z-5 border-b border-line',
-        // The sheet's body has a margin around it, which the row covers.
+        // The sheet's body has a margin around it, which the row covers, and
+        // one pixel more: a rounded scroll showed the text under it.
         linked
           ? 'top-(--page-top,0px) bg-canvas'
-          : '-top-4 -mx-4 bg-raised px-4',
+          : '-top-[17px] -mx-4 bg-raised px-4 pt-px',
       )}
     >
       <div
@@ -93,18 +94,24 @@ function Tab({
     'aria-controls': TAB_IDS[name],
     tabIndex: open ? 0 : -1,
     className: cx(
-      '-mb-px inline-flex min-h-12 cursor-pointer items-center border-b-2 text-control-m no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
-      open
-        ? 'border-brand font-bold text-fg'
-        : 'border-transparent text-fg-2 hover:text-fg',
+      // Room for the focus ring around the word; the line under it is as
+      // wide as the word alone.
+      '-mx-2 -mb-px inline-flex cursor-pointer rounded-sm px-2 text-control-m no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink',
+      open ? 'font-bold text-fg' : 'text-fg-2 hover:text-fg',
+    ),
+    children: (
+      <span
+        className={cx(
+          'inline-flex min-h-12 items-center border-b-2',
+          open ? 'border-brand' : 'border-transparent',
+        )}
+      >
+        {TITLE_TABS[name]}
+      </span>
     ),
   } as const
   if (!linked)
-    return (
-      <button type="button" {...props} onClick={() => choose(name)}>
-        {TITLE_TABS[name]}
-      </button>
-    )
+    return <button type="button" {...props} onClick={() => choose(name)} />
   return (
     <a
       {...props}
@@ -114,9 +121,7 @@ function Tab({
         event.preventDefault()
         choose(name)
       }}
-    >
-      {TITLE_TABS[name]}
-    </a>
+    />
   )
 }
 

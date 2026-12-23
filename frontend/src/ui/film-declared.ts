@@ -8,6 +8,7 @@ import { CARD_MENU } from '@filmes/finder/card-menu-words'
 import { listed, shortDate } from './dates'
 import { FILM_REFUSALS } from './film-refusals'
 import type { FilmPageViewer } from '@filmes/engine'
+import { onOwnList } from './film-marks'
 import { ownSourceText } from './account-labels'
 
 /** A film or a Série de TV. */
@@ -150,38 +151,6 @@ export const FILM_PAGE = {
   whyNeutral: 'O que o Finder sabe',
   /** The tabs' name, for a screen reader (#2975). */
   parts: 'Partes da página',
-  /** Where her part would be, with no Conta (#1175): each action says
-   * what it does, and leads to Entrar and back. */
-  signIn: {
-    lead: {
-      film: 'Com uma conta, o Finder diz por que este filme pode ser para você e guarda o que você acha dele.',
-      show: 'Com uma conta, o Finder diz por que esta série pode ser para você e guarda o que você acha dela.',
-    },
-    enter: 'Entrar',
-    actions: [
-      {
-        label: CARD_MENU.list,
-        does: {
-          film: 'Entre para guardar o filme na sua lista.',
-          show: 'Entre para guardar a série na sua lista.',
-        },
-      },
-      {
-        label: 'Dar nota',
-        does: {
-          film: 'Entre para dar de meia a 5 estrelas: é por elas que o Finder aprende o seu gosto.',
-          show: 'Entre para dar de meia a 5 estrelas: é por elas que o Finder aprende o seu gosto.',
-        },
-      },
-      {
-        label: 'Já vi',
-        does: {
-          film: 'Entre para marcar que você já viu este filme.',
-          show: 'Entre para marcar os episódios que você já viu.',
-        },
-      },
-    ],
-  },
   unavailableTitle: 'A página não abriu',
   unavailable: 'O erro ficou registrado. Tente de novo daqui a pouco.',
   unknown: {
@@ -207,7 +176,8 @@ export function viewerFacts(viewer: FilmPageViewer): string[] {
       : []
   return [
     ...seen,
-    ...(viewer.watchlist
+    // On her own Lista, Minha lista pressed says it.
+    ...(viewer.watchlist && !onOwnList(viewer)
       ? [
           FILM_PAGE.watchlist(
             ownSourceText(viewer.watchlist.source) ?? viewer.watchlist.source,

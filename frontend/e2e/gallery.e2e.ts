@@ -286,6 +286,18 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   await expect(page).toHaveURL(/\/entrar\?voltar=%2Fexplorar%3Favaliar%3D1$/)
   await page.goto('/explorar')
 
+  // A poster's sheet has the page's marks, which lead to Entrar and the film.
+  const poster = page
+    .getByRole('link', { name: 'Pequenos Milagres (2019)' })
+    .first()
+  await reactHydrated(poster)
+  await poster.click()
+  const film = page.getByRole('dialog', { name: 'Filme' })
+  await expect(
+    film.getByRole('link', { name: 'Minha lista', exact: true }),
+  ).toHaveAttribute('href', '/entrar?voltar=%2Ffilme%2Ftt9000601')
+  await film.getByRole('button', { name: 'Fechar' }).click()
+
   await pick(page, 'Gênero', 'Drama')
   await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
   await expect(resultCount(page)).not.toHaveText(`${catalogSize} títulos`)

@@ -1,6 +1,7 @@
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { DownloadAction } from './downloads'
+import { EPISODE_MENU } from './episode-marks'
 import { BackLink } from './page-parts'
 import { PlayLabel } from './play-action'
 import { phoneDestination } from './send-to-phone'
@@ -63,7 +64,7 @@ const rareFor =
       key="baixar"
       client={downloads}
       mode="single"
-      title={television ? 'Baixar nesta TV' : 'Baixar'}
+      title={television ? 'Baixar nesta TV' : EPISODE_MENU.toPhone}
       description={FILM.title + ' · ' + ANA.name}
       save={done}
     />,
@@ -104,7 +105,7 @@ function Filme({ television }: { television: boolean }) {
             <>
               {!television && (
                 <View className="flex-row items-center justify-between">
-                  <BackLink label="Catálogo" onPress={press} />
+                  <BackLink label="Voltar" onPress={press} />
                   {more}
                 </View>
               )}
@@ -186,7 +187,7 @@ export const PhoneMenu = {
     await play.userEvent.click(play.canvas.getByLabelText('Mais opções'))
     await new Promise(requestAnimationFrame)
     for (const words of [
-      'Baixar',
+      EPISODE_MENU.toPhone,
       'Usar arquivo ou link próprio',
       'Nunca mais',
     ])

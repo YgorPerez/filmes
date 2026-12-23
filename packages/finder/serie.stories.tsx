@@ -119,16 +119,7 @@ function Episodes({
         </Choice>
       </View>
     ),
-    under: television && (
-      <>
-        <Text className={label}>Quem está assistindo?</Text>
-        <View className="flex-row flex-wrap gap-2">
-          <View className="p-[13px]">
-            <Text className={label}>✓ {ANA.name}</Text>
-          </View>
-        </View>
-      </>
-    ),
+    under: null,
     episodes: (
       <View className="gap-4">
         <Text accessibilityLiveRegion="polite" className={label}>
@@ -149,7 +140,7 @@ function Episodes({
                     client={downloads}
                     mode="season"
                     title={'Baixar temporada ' + chosen.number}
-                    short="Baixar temporada inteira"
+                    short="Baixar temporada"
                     save={done}
                   />
                 }
@@ -255,7 +246,7 @@ function Serie({ television }: { television: boolean }) {
                 <>
                   {!television && (
                     <View className="flex-row items-center justify-between">
-                      <BackLink label="Catálogo" onPress={press} />
+                      <BackLink label="Voltar" onPress={press} />
                       {more}
                     </View>
                   )}

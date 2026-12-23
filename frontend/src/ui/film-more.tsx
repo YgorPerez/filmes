@@ -38,7 +38,7 @@ function RareForm({
     <FilmForm
       action={filmActionPath(page.id)}
       values={values}
-      className="flex max-w-full"
+      className="flex max-w-full flex-col"
     >
       {(busy) => (
         <Button type="submit" disabled={busy} variant={variant} icon={icon}>
