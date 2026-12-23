@@ -3,12 +3,9 @@ import { type SetStateAction, useCallback, useRef, useState } from 'react'
 import { type Screen, type ScreenLoader, type OpenOptions } from './app-screens'
 import { screenNavigation } from './client'
 import { device } from './app-device'
-import {
-  connectionLost,
-  isOffline,
-  leaveOpening,
-  screenOpening,
-} from './app-openings'
+import { connectionLost, leaveOpening, screenOpening } from './app-openings'
+import { isOnline } from './connection'
+import { deadline, PAGE_LIMIT_MS } from './page-read'
 import { opening, screenTab, shellAfter, freshScreen } from './loading'
 import { openingPath, screenPath } from './routes'
 
@@ -37,17 +34,21 @@ export function useScreen() {
   )
   const open = useCallback(
     async (load: ScreenLoader, options: OpenOptions = {}) => {
-      const { shelves = false } = options
-      const isCurrent = navigation.begin()
+      const { shelves = false, instead } = options
+      const current = navigation.begin()
+      // Nothing it still does after the limit reaches her.
+      let over = false
+      const isCurrent = () => !over && current()
       shown.current = { load, isCurrent }
       setScreen((current) => opening(current, options))
       const opened = screenOpening(openingPath(options))
       try {
-        const result = await load(isCurrent)
+        const result = await deadline(load(isCurrent), PAGE_LIMIT_MS)
         opened(screenPath(result, device.television))
         if (isCurrent()) setScreen(result)
       } catch (error) {
-        if (isCurrent() && isOffline(error)) connectionLost()
+        const offline = !isOnline()
+        if (isCurrent() && offline) connectionLost()
         opened()
         if (!isCurrent()) return
         const code =
@@ -56,13 +57,19 @@ export function useScreen() {
           setScreen({ kind: 'login' })
           return
         }
-        setScreen((current) => ({
-          kind: 'error',
-          retry: load,
-          options,
-          timeout: code === 'timeout',
-          tab: screenTab(current),
-        }))
+        over = true
+        const kept = instead
+          ? await deadline(instead(), 1000).catch(() => undefined)
+          : undefined
+        if (!current()) return
+        setScreen(
+          (before) =>
+            kept ?? {
+              kind: 'error',
+              ...(offline && { waiting: { load, options } }),
+              tab: screenTab(before),
+            },
+        )
       }
     },
     [navigation, setScreen],

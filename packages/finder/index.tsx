@@ -10,6 +10,7 @@ import { framed } from './app-pages'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
 import { InvitationScreen } from './invitation-screen'
+import { WaysOut } from './not-opened'
 import { offlineNote } from './page-cache'
 import { pageFrame } from './page-frame'
 import { Palette } from './palette'
@@ -39,9 +40,11 @@ function Finder({ children }: { children: ReactNode }) {
     cardWidth,
     changeGroup,
     discoverFilms,
+    downloads,
     goHome,
     household,
     invitation,
+    leaveUnopened,
     navigation,
     offline,
     phone,
@@ -193,8 +196,10 @@ function Finder({ children }: { children: ReactNode }) {
             }}
           />
         )}
-      <Routes value={routes}>{children}</Routes>
-      {transient && !inShell && <Transient>{transient}</Transient>}
+      <WaysOut value={{ home: leaveUnopened, downloads }}>
+        <Routes value={routes}>{children}</Routes>
+        {transient && !inShell && <Transient>{transient}</Transient>}
+      </WaysOut>
       <Questions />
     </Palette>
   )

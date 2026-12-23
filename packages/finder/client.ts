@@ -14,7 +14,7 @@ import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
 import type { DiaryDone, DiaryPost } from './diary.ts'
-import { deadline } from './page-cache.ts'
+import { deadline } from './page-read.ts'
 import type { Film } from './screens'
 import type { PlaybackPreferences } from './settings'
 import {
@@ -33,6 +33,9 @@ import {
 } from './last-viewers.ts'
 import type { TASTE_GROUPS } from './taste-words.ts'
 import type { HistoryView, ListView, ProfileView } from './social-views.ts'
+
+/** How long a launch waits for her Conta to say who she is. */
+const CONTA_LIMIT_MS = 5000
 
 export type Profile = {
   locked?: boolean
@@ -537,6 +540,11 @@ export function finderClient(request: Request) {
       profiles: (await request('downloads')) as Downloads['profiles'],
     }
   }
+  /** What still plays with no answer from the server: her downloads. */
+  async function keptDownloads(this: void) {
+    const local = await downloads()
+    return local.profiles.length ? local : undefined
+  }
   async function onlinePhone(): Promise<Downloads | Home> {
     const screen = await home()
     if (screen.kind !== 'login') return screen
@@ -663,6 +671,7 @@ export function finderClient(request: Request) {
       return home()
     },
     downloads,
+    keptDownloads,
     onlinePhone,
     async downloadSpace(): Promise<number | 'unsupported' | 'full'> {
       const { available } = (await request('download-space')) as {
@@ -749,13 +758,13 @@ export function finderClient(request: Request) {
         if (screen.kind !== 'profiles') return screen
         // The remembered Casa choice can seed the picker, never identify the account.
         if (!account) return screen
-        // A Conta that says nothing leaves her on the picker, never on a
-        // launch without an end (#2885).
+        // A Conta that says nothing leaves her on the picker, with time left
+        // in the page's limit for it to open (#2885, #3170).
         const self = await deadline(
           account
             .signedIn()
             .then((signed) => (signed ? account.profile() : undefined)),
-          10000,
+          CONTA_LIMIT_MS,
         ).then(
           (page) => page?.profile.handle,
           () => undefined,
@@ -770,8 +779,8 @@ export function finderClient(request: Request) {
         const last = { people: [self], chooser: self }
         return { ...screen, last, start: launchViewers(screen.profiles, last) }
       } catch (error) {
-        const local = await downloads().catch(() => null)
-        if (local?.profiles.length) return local
+        const local = await keptDownloads().catch(() => undefined)
+        if (local) return local
         throw error
       }
     },

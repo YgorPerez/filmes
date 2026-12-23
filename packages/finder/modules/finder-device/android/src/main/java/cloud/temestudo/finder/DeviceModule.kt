@@ -141,12 +141,16 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
+            // A page that waits for it opens by itself (#3170).
+            reactApplicationContext.emitDeviceEvent("FinderConnection", null)
             reconnect()
             if (!worker.isShutdown)
                 worker.execute { runCatching { downloads.resume() } }
         }
     }
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
+    /** Whether there is a network now: a read that failed does not say why. */
+    fun online() = connectivity?.activeNetwork != null
     private val csv = CsvPicker(worker)
     private val playback = ViewingLauncher(::reconnect) { reactApplicationContext.emitDeviceEvent("FinderPlayback", it) }
     init {

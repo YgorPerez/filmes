@@ -142,16 +142,21 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
           {show(app, screen, frame)}
         </PageFrameContext>
         {/* Before her profile there is no Você to reach it from. */}
-        {['login', 'pair', 'error'].includes(screen.kind) && (
+        {['login', 'pair'].includes(screen.kind) && (
           <ListRow
             title={ABOUT.title}
             onPress={() => app.setScreen({ kind: 'about', back: screen })}
           />
         )}
         {/* The TV's rail has it, and Você is a row of it (#2931). */}
-        {!rail && (screen.kind !== 'menu' || screen.settings) && (
-          <ListRow title={optionRowLabel('report')} onPress={() => report()} />
-        )}
+        {!rail &&
+          screen.kind !== 'error' &&
+          (screen.kind !== 'menu' || screen.settings) && (
+            <ListRow
+              title={optionRowLabel('report')}
+              onPress={() => report()}
+            />
+          )}
       </View>
     </ScrollView>
   )

@@ -12,7 +12,8 @@ import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
 import { cn } from './cn'
 import { Image, Linking, ScrollView, Text, View } from 'react-native'
 import { listRead } from './app-openings'
-import { phoneRead, pageKey, savedOn, type PageEvent } from './page-cache'
+import { PartNotOpened } from './not-opened'
+import { pageKey, savedOn, type PageEvent } from './page-cache'
 import { Choice, label, link } from './access'
 import { TitleCard as Poster } from './cinema'
 import { ReadingRow, SectionTitle } from './page-parts'
@@ -154,8 +155,7 @@ export function TitleSections({
     const fail = () => {
       if (active) setFailedAttempt(attempt)
     }
-    const read = client.title(person, film)
-    const load = phoneRead(read, fail)
+    const load = client.title(person, film)
     void load.then((page) => {
       if (active) setShown({ page })
     }, fail)
@@ -230,7 +230,9 @@ export function TitleSections({
             </Text>
           ))}
           {!page && failedAttempt === attempt && (
-            <Unread retry={() => retry((n) => n + 1)} />
+            <PartNotOpened again={() => retry((n) => n + 1)}>
+              Só temos os dados da capa. Os detalhes não abriram.
+            </PartNotOpened>
           )}
           {savedAt && (
             <Text className={quiet}>Salvo em {savedOn(savedAt)}</Text>
@@ -266,20 +268,6 @@ export function TitleSections({
     </TitleScroll>
   )
   return children({ page, actions, more, draw, openTab: choose })
-}
-
-/** The page could not be read: what the card said stands. */
-function Unread({ retry }: { retry: () => void }) {
-  return (
-    <View className="gap-2">
-      <Text className={quiet}>
-        Só temos os dados da capa. Não foi possível carregar os detalhes ainda.
-      </Text>
-      <Choice onPress={retry}>
-        <Text className={label}>Tentar novamente</Text>
-      </Choice>
-    </View>
-  )
 }
 
 /** Sobre, in the web's order: the synopsis, Por que, Onde assistir, the

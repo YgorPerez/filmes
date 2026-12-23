@@ -479,8 +479,6 @@ export function Catalog({
   ask,
   repeatSession,
   dismissInvitation,
-  recovery,
-  retry,
   shelf,
   tv,
   selected,
@@ -513,8 +511,6 @@ export function Catalog({
   repeatSession: (id: string) => Promise<void>
   chooser: string
   dismissInvitation?: () => void
-  recovery?: 'pending' | 'failed'
-  retry?: () => void
   shelf: ShelfData
   tv: boolean
   selected?: string
@@ -716,31 +712,23 @@ export function Catalog({
         {!current && !active && (
           <View className={edge + ' gap-2.5 py-4'}>
             <Text accessibilityRole="header" className={heading}>
-              {recovery === 'pending'
-                ? 'Tentando abrir as prateleiras de novo…'
-                : recovery === 'failed'
-                  ? 'Prateleiras indisponíveis'
-                  : 'Sem títulos por aqui'}
+              Sem títulos por aqui
             </Text>
             <Text className={body}>
               Abra Explorar para buscar filmes e séries ou mude de perfil.
             </Text>
-            {retry && (tv || recovery !== 'pending') && (
-              <View className={tv ? 'items-start' : undefined}>
-                {/* The TV's remote stays here while it tries: with no
-                    shelves there is nothing else on the page to stand on. */}
-                <Button
-                  variant="primary"
-                  focusable
-                  hasTVPreferredFocus={tv}
-                  onPress={recovery === 'pending' ? undefined : retry}
-                >
-                  <Words>
-                    {recovery === 'pending' ? 'Tentando…' : 'Tentar novamente'}
-                  </Words>
-                </Button>
-              </View>
-            )}
+            <View className={tv ? 'items-start' : undefined}>
+              {/* With no shelves there is nothing else on the page for the
+                  TV's remote to stand on. */}
+              <Button
+                variant="primary"
+                focusable
+                hasTVPreferredFocus={tv}
+                onPress={() => menu.find(({ id }) => id === 'explore')?.go()}
+              >
+                <Words>Abrir Explorar</Words>
+              </Button>
+            </View>
           </View>
         )}
         <ScrollView

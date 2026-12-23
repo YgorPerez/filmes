@@ -1,3 +1,4 @@
+import { NotOpened } from './not-opened'
 import { BackLink, ListRow, PageTitle } from './page-parts'
 import { useCallback, useEffect, useState } from 'react'
 import { BackHandler, ScrollView, Text, View } from 'react-native'
@@ -11,7 +12,7 @@ import {
   type SessionRow,
 } from './session-list'
 import { SessionRows } from './session-rows'
-import { Busy, Failed, useRead } from './social-parts'
+import { Busy, useRead } from './social-parts'
 import type { TellForm } from './tell'
 import { TellScreen } from './tell-session'
 import { Button } from './ui/button'
@@ -73,7 +74,7 @@ export function SessionsScreen({
       {list.value === 'busy' ? (
         <Busy />
       ) : typeof list.value === 'string' ? (
-        <Failed>Não deu para ler as Sessões. Confira a conexão.</Failed>
+        <NotOpened again={list.again} />
       ) : rows.length === 0 ? (
         <Text className={body}>{SESSION_LIST.empty}</Text>
       ) : (
