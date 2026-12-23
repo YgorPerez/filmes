@@ -1,12 +1,9 @@
-import { FileTransfer } from './file-transfer'
-import { AccountZip } from './account-zip'
 import type { ThemePreference } from './viewer-theme'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState, BackHandler, Linking, Text, View } from 'react-native'
 import {
   DebridFields,
   DeviceList,
-  AccountAdministration,
   type AccountPage,
   MemberList,
   DEEPL_STATUS,
@@ -23,7 +20,6 @@ import { HouseholdFilms } from './household-films'
 import { HOUSEHOLD_PAGE } from './household-page'
 import type { Search } from './list-editor'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
-import { PersonCsv } from './person-csv'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
 import { heading, codeStyle, body } from './cinema'
@@ -37,10 +33,11 @@ import {
 } from './access'
 import { SETTINGS } from './settings'
 import {
-  AvatarSettings,
-  PinSettings,
-  PlaybackSettings,
-} from './settings-screens'
+  PROFILE_TITLES,
+  ProfileSections,
+  type ProfileSection,
+} from './profile-sections'
+import { PinSettings } from './settings-screens'
 
 import type { PersonalClient, PersonalPairing } from './personal'
 import { ask } from './question'
@@ -55,12 +52,16 @@ type Props = {
   code: string
   path?: string
   /** The part of the Casa she tapped (#2988): it opens after the code. */
-  section?: string
+  part?: string
   /** Who can give the code: the Casa's Donos. */
   managers?: string
   /** Films for the Coleção and Queremos ver, as her profile searches. */
   search?: Search
   personal?: string
+  /** What of her profile the page is about (#2961). */
+  section?: ProfileSection
+  /** Meu perfil also leads to Reprodução, under the same authorization. */
+  both?: boolean
   /** The app's address, where the Avatars are (#1951). */
   origin: string
   send: (
@@ -105,10 +106,12 @@ export function Manage({
   id,
   code,
   path,
-  section,
+  part,
   managers,
   search,
   personal,
+  section = 'profile',
+  both = false,
   origin,
   send,
   serviceStatus,
@@ -128,6 +131,12 @@ export function Manage({
   const [deadline, setDeadline] = useState(() => Date.now() + 300_000)
   const [hooks] = useState(() => administrationExit(exit, !television))
   const web = path && origin + path
+  const [shown, setShown] = useState(section)
+  const back = () => {
+    if (shown === section) return hooks.back()
+    setShown(section)
+    return true
+  }
   // The page each status answer belongs to: an older one is dropped.
   const pages = useRef(0)
   /** The Casa page opens without the live status of its services, and it
@@ -143,13 +152,15 @@ export function Manage({
     if (AppState.currentState) hooks.state(AppState.currentState)
     const timer = setTimeout(hooks.timeout, Math.max(0, deadline - Date.now()))
     const listener = AppState.addEventListener('change', hooks.state)
-    const back = BackHandler.addEventListener('hardwareBackPress', hooks.back)
     return () => {
       clearTimeout(timer)
-      back.remove()
       listener.remove()
     }
   }, [hooks, deadline])
+  useEffect(() => {
+    const listener = BackHandler.addEventListener('hardwareBackPress', back)
+    return () => listener.remove()
+  })
   async function change(command: Command, verified = false) {
     if ((!verified && busy) || !hooks.active()) return
     hooks.opening()
@@ -288,9 +299,9 @@ export function Manage({
           }}
         >
           <BackLink
-            label="Ajustes"
+            label={shown === section ? 'Ajustes' : PROFILE_TITLES[section]}
             preferred={checkingSession || Boolean(data)}
-            onPress={hooks.exit}
+            onPress={back}
           />
           {data && busy && (
             <Text accessibilityRole="progressbar" className={body}>
@@ -299,13 +310,11 @@ export function Manage({
           )}
         </View>
       )}
-      {!personal || !data ? (
-        <PageTitle>
-          {personal
-            ? 'Reprodução · @' + personal
-            : (data?.name ?? section ?? SETTINGS.household.title)}
-        </PageTitle>
-      ) : null}
+      <PageTitle>
+        {personal
+          ? PROFILE_TITLES[shown] + (data ? '' : ' · @' + personal)
+          : (data?.name ?? part ?? SETTINGS.household.title)}
+      </PageTitle>
       {message !== '' && (
         <Text accessibilityRole="alert" className={label}>
           {message}
@@ -432,91 +441,24 @@ export function Manage({
               />
             </View>
           ) : (
-            <View
-              className="gap-6"
-              pointerEvents={busy ? 'none' : 'auto'}
-              accessibilityState={{ busy }}
-            >
-              <Text className={body}>{SETTINGS.profile.lead}</Text>
-              <AvatarSettings
-                person={data.person}
-                name={data.name}
-                {...(data.avatar && { avatar: data.avatar })}
-                origin={origin}
-                save={(command) => void change(command)}
-              />
-              <PlaybackSettings
-                person={data.person}
-                playback={data.playback}
-                save={(command) => void change(command)}
-              />
-              {!data.confirmPin && (
-                <>
-                  <FileTransfer
-                    key={'files-' + data.person}
-                    person={data.person}
-                    television={television}
-                    picker={hooks.picker}
-                  />
-                  {!television && (
-                    <>
-                      <AccountZip
-                        key={`zip-${data.person}`}
-                        person={data.person}
-                        picker={hooks.picker}
-                      />
-                      <PersonCsv
-                        key={data.person}
-                        name={data.name}
-                        person={data.person}
-                        picker={hooks.picker}
-                      />
-                    </>
-                  )}
-                </>
-              )}
-              {data.confirmPin ? (
-                <>
-                  <Text className={label}>
-                    Confirmar Conta para importar, exportar CSV, usar o ZIP ou
-                    alterar o PIN de @{data.person}
-                  </Text>
-                  <Text className={body}>
-                    Na página da Casa, em Ajustes técnicos, abra Aparelhos,
-                    escolha Autorizar minha Conta no aparelho{' '}
-                    {id.slice(-4).toUpperCase()} e digite o código.
-                  </Text>
-                  <Text selectable className={codeStyle}>
-                    {code}
-                  </Text>
-                  <Choice onPress={() => void change({ action: 'open' })}>
-                    <Text className={label}>Já autorizei</Text>
-                  </Choice>
-                </>
-              ) : (
-                <PinSettings
-                  person={data.person}
-                  pin={data.pin}
-                  television={television}
-                  save={(command) => void change(command)}
-                />
-              )}
-              <Text accessibilityRole="header" className={label}>
-                Privacidade
-              </Text>
-              <AccountAdministration
-                person={data.person}
-                open={data.public}
-                showHistory={data.showHistory}
-                save={(command) => void change(command)}
-              />
-            </View>
+            <ProfileSections
+              data={data}
+              section={shown}
+              openPlayback={both ? () => setShown('playback') : undefined}
+              id={id}
+              code={code}
+              origin={origin}
+              television={television}
+              busy={busy}
+              picker={hooks.picker}
+              change={(command) => void change(command)}
+            />
           )
         ) : (
           <Settings
             data={data}
             id={id}
-            asked={section}
+            asked={part}
             search={search}
             television={television}
             save={(cmd) => void change(cmd)}

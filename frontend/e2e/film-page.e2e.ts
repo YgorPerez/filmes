@@ -251,12 +251,16 @@ test('she sees whom she follows on the film and logs that she saw it', async ({
   await diary.getByLabel('O que achou').fill('Uma tarde no cinema.')
   await diary.getByRole('button', { name: 'Salvar' }).click()
   await expect(vi).toHaveAttribute('aria-pressed', 'true')
-  await page.goto('/historico')
-  const entry = page
-    .getByRole('list', { name: 'Histórico' })
+  await page.goto('/diario')
+  const poster = page
+    .getByRole('main')
     .getByRole('listitem')
-  await expect(entry).toHaveCount(1)
-  await expect(entry.locator(`a[href="/filme/${FILM}"]`).first()).toBeVisible()
+    .getByRole('button')
+  await expect(poster).toHaveCount(1)
+  await reactHydrated(poster)
+  await poster.click()
+  const entry = page.getByRole('dialog')
+  await expect(entry.locator(`a[href="/filme/${FILM}"]`)).toBeVisible()
   await expect(entry).toContainText('Uma tarde no cinema.')
 })
 

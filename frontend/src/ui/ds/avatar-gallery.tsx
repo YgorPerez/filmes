@@ -15,6 +15,17 @@ interface Person {
   readonly name: string
 }
 
+/** Her at the size of the gallery: with an Avatar, or her initial. */
+export function GalleryAvatar({
+  person,
+  avatar,
+}: {
+  person: Person
+  avatar?: string
+}) {
+  return <Avatar large person={{ ...person, ...(avatar && { id: avatar }) }} />
+}
+
 export function AvatarGallery({
   person,
   current,
@@ -40,7 +51,7 @@ export function AvatarGallery({
               className="sr-only"
             />
             <span aria-hidden="true">
-              <Avatar large person={person} />
+              <GalleryAvatar person={person} />
             </span>
             Só a inicial
           </label>
@@ -60,7 +71,7 @@ export function AvatarGallery({
                   className="sr-only"
                 />
                 <span aria-hidden="true">
-                  <Avatar large person={{ ...person, id: avatar.id }} />
+                  <GalleryAvatar person={person} avatar={avatar.id} />
                 </span>
                 {avatar.name}
               </label>

@@ -635,7 +635,7 @@ export const historyWatch = (
     if (found === undefined)
       return yield* engineError(
         'not_found',
-        `nenhuma vez do Histórico é '${input.id}'`,
+        `nenhuma vez do Diário é '${input.id}'`,
       )
     return readBy(self)(found)
   })

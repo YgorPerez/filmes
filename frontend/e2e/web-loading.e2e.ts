@@ -316,7 +316,7 @@ test('Back from a page whose code never came keeps the focus on the link she ope
 }) => {
   await loginAsBruno(page)
   await page.goto('/voce')
-  const row = page.getByRole('link', { name: 'Histórico', exact: true })
+  const row = page.getByRole('link', { name: 'Diário', exact: true })
   await reactHydrated(row)
   const { promise, resolve } = Promise.withResolvers<void>()
   await page.route('**/assets/**', async (route) => {
@@ -325,7 +325,7 @@ test('Back from a page whose code never came keeps the focus on the link she ope
   })
   try {
     await row.press('Enter')
-    await expect(page).toHaveURL(/\/historico/)
+    await expect(page).toHaveURL(/\/diario/)
     // Você is hidden, not gone, so she comes back to the same one.
     await expect(row).toBeHidden()
     await page.goBack()

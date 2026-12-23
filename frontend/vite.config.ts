@@ -72,6 +72,7 @@ const appPlugins = (): PluginOption[] => [
     features: { websocket: true },
     plugins: ['./server/process-exit.ts'],
     handlers: [
+      { route: '/meu-gosto/audio', handler: './server/old-audio.ts' },
       { route: '/api/tv/ao-vivo', handler: './server/live.ts' },
       // The WebTorrent tracker of the pages that play one torrent (#2574).
       { route: '/api/tv/sinal', handler: './server/signal.ts' },
@@ -109,10 +110,10 @@ export default defineConfig({
               includeDependenciesRecursively: false,
               minSize: 4096,
               groups: [
-                // The personal history and comparison pages share profile controls.
+                // The Diário with its entry's sheet, and the comparison pages, share profile controls.
                 {
                   name: 'people-pages',
-                  test: /\/routes\/_owner\/(?:historico\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
+                  test: /\/ui\/(?:diary(?:-entry)?|watch-meta)\.tsx$|\/routes\/_owner\/(?:diario\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -172,6 +173,13 @@ export default defineConfig({
                   // and route shell. Compress their thin wrappers together.
                   name: 'title-pages',
                   test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?|nome\/\$id)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  // Reprodução and Meu perfil (#2961) save through one form.
+                  name: 'playback-settings',
+                  test: /\/(?:routes\/_owner\/(?:reproducao|voce_\.perfil)\.tsx\?|ui\/(?:audio-profile-page|my-profile-page|preferences-form|settings-head|subtitle-languages|subtitle-appearance-fields|ds\/avatar-gallery)\.tsx$|finder\/avatars\.ts$)/,
                   minSize: 0,
                   priority: 7,
                 },

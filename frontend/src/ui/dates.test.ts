@@ -205,6 +205,7 @@ describe('the tab of an address', () => {
     ['/voce', 'you'],
     ['/meu-gosto/notas', 'you'],
     ['/diario', 'you'],
+    ['/diario', 'you'],
     ['/historico', 'you'],
     ['/listas/abc', 'you'],
     ['/casas/nova', 'you'],

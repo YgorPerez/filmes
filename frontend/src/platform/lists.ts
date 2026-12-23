@@ -106,6 +106,7 @@ import type {
   ProfileSwitchCommand,
   ShowHistoryCommand,
   HistoryCommand,
+  HistoryInput,
   HouseholdListCommand,
   LinkListCommand,
   HouseholdShowsCommand,
@@ -1354,7 +1355,10 @@ export type HistoryScreenPage = {
   next: string | null
 }
 
-/** A page of the Histórico of `person` after `before`, as `viewer` sees it (`as` her follower on her own, #1683);
+/** How many entries a page of the Diário brings: a few screens of posters, on every client. */
+const DIARY_PAGE = 60
+
+/** A page of the Diário of `person` after `before`, as `viewer` sees it (`as` her follower on her own, #1683);
  * `'unknown'` where she has no Perfil for him, null when the engine cannot run (logged). */
 export async function historyPage(
   engine: Engine,
@@ -1368,6 +1372,7 @@ export async function historyPage(
     history({
       person,
       viewer,
+      limit: DIARY_PAGE,
       ...(as === 'follower' && { as }),
       ...(before !== undefined && { before }),
     }),
@@ -1518,7 +1523,7 @@ const DONE: Record<HistoryPost['kind'], HistoryNotice> = {
 const feedBack = (params: Record<string, string>): Result =>
   destination(`${HISTORY_PATH}?${new URLSearchParams(params).toString()}`)
 
-/** `POST /historico/enviar`: edits or removes a watch of the logged-in Dono's Histórico, and goes back to it saying what it
+/** `POST /historico/enviar`: edits or removes a watch of the logged-in Dono's Diário, and goes back to it saying what it
  * did (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this site: the page gate does not cover this route. */
 export async function historyAction(
   request: HistoryCommand,
@@ -1530,17 +1535,41 @@ export async function historyAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const post = parseHistoryForm(request.data)
-  if (post === null) return feedBack({ erro: 'pedido' })
+  return feedBack(
+    await runHistory(request.data, poster, people, trakt, sessions),
+  )
+}
+
+/** What a post did to her Diário, or why not. */
+type HistoryAnswer =
+  | { erro: HistoryRefusal }
+  | { feito: HistoryNotice; aviso?: HistoryWarning }
+
+async function runHistory(
+  data: HistoryInput,
+  poster: Owner,
+  people: People,
+  trakt: TraktWatches,
+  sessions: SessionWatches,
+): Promise<HistoryAnswer> {
+  const post = parseHistoryForm(data)
+  if (post === null) return { erro: 'pedido' }
   const outcome = await write(post, poster, people, trakt, sessions)
   if (outcome.exitCode !== 0)
-    return feedBack({ erro: feedRefusalOf(outcome as { output: ErrorOutput }) })
+    return { erro: feedRefusalOf(outcome as { output: ErrorOutput }) }
   const warning = post.origin === 'trakt' ? warningOf(outcome) : null
-  return feedBack({
-    feito: DONE[post.kind],
-    ...(warning !== null && { aviso: warning }),
-  })
+  return { feito: DONE[post.kind], ...(warning !== null && { aviso: warning }) }
 }
+
+/** The same post from the phone, as her Conta, or from the Casa's TV, as its profile (#2983). */
+export const writeDiary = (engine: Engine, data: HistoryInput, poster: Owner) =>
+  runHistory(
+    data,
+    poster,
+    peopleFromEngine(engine),
+    traktWatchesFromEngine(engine),
+    sessionWatchesFromEngine(engine),
+  )
 
 export async function appRemoveEpisode(owner: Owner, episode: string) {
   const { person, name, email } = owner
@@ -1551,7 +1580,7 @@ export async function appRemoveEpisode(owner: Owner, episode: string) {
   return result.exitCode === 0
 }
 
-/** A page of the Histórico for the app. */
+/** A page of the Diário for the app. */
 export const appHistoryPage = (
   person: string,
   viewer: string | null,

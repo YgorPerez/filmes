@@ -364,14 +364,17 @@ async function checkSettings(page: Page, info: TestInfo) {
   const profile = page.getByRole('region', { name: 'Meu perfil · Iara' })
   await expect(profile).toContainText('Idioma de áudio preferido')
   await expect(
-    profile.getByRole('link', { name: 'Mudar com a minha Conta' }),
-  ).toBeVisible()
+    profile.getByRole('link', { name: 'Mudar avatar, PIN e tema' }),
+  ).toHaveAttribute('href', '/voce/perfil')
+  await expect(
+    profile.getByRole('link', { name: 'Mudar a reprodução' }),
+  ).toHaveAttribute('href', '/reproducao')
   await expect(profile).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await snap(page, info, 'settings-profile', profile)
   await openProfileMenu(page)
   await menu.getByRole('link', { name: 'Este aparelho' }).click()
   const device = page.getByRole('region', { name: 'Este aparelho' })
-  await device.getByRole('radio', { name: 'HD (720p)' }).check()
+  await device.getByLabel(/^Qualidade máxima/).selectOption('720')
   await expect(
     device.getByText('Qualidade salva neste navegador.'),
   ).toBeVisible()
@@ -384,15 +387,15 @@ async function checkSettings(page: Page, info: TestInfo) {
   await expect(
     household.getByRole('link', { name: /Administrar a Casa/ }),
   ).toBeVisible()
-  await expect(household.getByRole('radio')).toHaveCount(0)
+  await expect(household.getByRole('combobox')).toHaveCount(0)
   await snap(page, info, 'settings-household', household)
   await page.goto('/perfis?pessoa=bruno&ajustes=aparelho')
   await page.reload()
   await expect(
     page
       .getByRole('region', { name: 'Este aparelho' })
-      .getByRole('radio', { name: 'HD (720p)' }),
-  ).toBeChecked()
+      .getByLabel(/^Qualidade máxima/),
+  ).toHaveValue('720')
 }
 
 async function checkProfileShelves(page: Page, info: TestInfo) {
@@ -785,7 +788,7 @@ async function checkPersonalApproval(
   expect(saved.showHistory).toBe(!visibility.showHistory)
   await page.goto('/meu-gosto/conta')
   const toggle = page.getByRole('switch', {
-    name: 'Mostrar meu Histórico no Perfil',
+    name: 'Mostrar meu Diário no Perfil',
   })
   await expect(toggle).toHaveAttribute(
     'aria-checked',
@@ -919,7 +922,7 @@ test('phone Conta and PIN links resume on their personal pages after login', asy
     await page.getByRole('button', { name: 'Continuar' }).click()
     await pastSignUpStep(page)
     await expect(page).toHaveURL(
-      path.endsWith('#pin') ? '/reproducao#pin' : path,
+      path.endsWith('#pin') ? '/voce/perfil#pin' : path,
     )
     await snap(page, info, path.endsWith('conta') ? 'account' : 'pin')
   }

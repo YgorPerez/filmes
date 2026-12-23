@@ -248,6 +248,8 @@ const MORE_SCREENS = [
   'social-screens.tsx',
   'tv-social.tsx',
   'settings-screens.tsx',
+  'playback-settings.tsx',
+  'profile-sections.tsx',
   'visibility.native.tsx',
   'page-skeleton.tsx',
   'explore-chips.tsx',

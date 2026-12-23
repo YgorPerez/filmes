@@ -19,6 +19,7 @@ import {
   runFollow,
   runListCreate,
   runListSave,
+  writeDiary,
   watchesPage,
   writeupsPage,
   type FeedCard,
@@ -48,6 +49,8 @@ import {
   type SocialActions,
   type WriteupsView,
 } from '@filmes/finder/social-views'
+import type { DiaryDone, DiaryPost } from '@filmes/finder/diary'
+import { WATCH_TEXT_MAX } from '#/content/person-action'
 import {
   LIST_ID,
   invalid,
@@ -113,17 +116,13 @@ async function readProfile(url: URL, engine: Engine, caller: SocialCaller) {
 
 async function readHistory(url: URL, engine: Engine, caller: SocialCaller) {
   const handle = handleOf(url, caller)
-  const before = url.searchParams.get('antes')
-  if (
-    handle === null ||
-    (before !== null && (before === '' || before.length > CURSOR_MAX))
-  )
-    return invalid()
+  const before = url.searchParams.get('antes') ?? undefined
+  if (handle === null || !isDiaryCursor(before)) return invalid()
   const page = await historyPage(
     engine,
     handle,
     caller.owner.person,
-    before ?? undefined,
+    before,
     handle === caller.owner.person &&
       url.searchParams.get('como') === 'seguidor'
       ? 'follower'
@@ -390,7 +389,67 @@ const BODIES: {
       : null,
   bloquear: ({ handle }) =>
     isText(handle, 64) && HANDLE.test(handle) ? { handle } : null,
+  diario: diaryBody,
 }
+
+const DIARY_FIELDS = [
+  'action',
+  'origin',
+  'id',
+  'day',
+  'unknownDay',
+  'rating',
+  'thought',
+  'rewatch',
+  'spoiler',
+  'onlyMe',
+] as const
+
+/** An edit or a removal of an entry of the Diário, as the site's form sends it; `parseHistoryForm` says what it means. */
+function diaryBody(body: Record<string, unknown>): DiaryPost | null {
+  const fields: Partial<Record<(typeof DIARY_FIELDS)[number], string>> = {}
+  for (const name of DIARY_FIELDS) {
+    const value = body[name]
+    if (value === undefined) continue
+    if (!isText(value, WATCH_TEXT_MAX)) return null
+    fields[name] = value
+  }
+  return fields as DiaryPost
+}
+
+const DIARY_STATUS = {
+  pedido: 400,
+  alvo: 404,
+  indisponivel: 503,
+  falha: 503,
+} as const
+
+async function editDiary(engine: Engine, poster: Owner, post: DiaryPost) {
+  const answer = await writeDiary(engine, post, poster)
+  if ('erro' in answer)
+    return reply({ error: answer.erro }, DIARY_STATUS[answer.erro])
+  const done: DiaryDone = {
+    ok: true,
+    ...(answer.aviso && { warning: answer.aviso }),
+  }
+  return reply(done)
+}
+
+/** The Casa's TV edits an entry as the profile it shows. */
+export async function editTvDiary(
+  engine: Engine,
+  person: string,
+  entry: Record<string, unknown>,
+) {
+  const post = diaryBody(entry)
+  return post
+    ? editDiary(engine, { person, name: person, email: '', admin: false }, post)
+    : invalid()
+}
+
+/** The `antes` of a page of the Diário: none, or the last page's `next`. */
+export const isDiaryCursor = (before: unknown): before is string | undefined =>
+  before === undefined || (isText(before, CURSOR_MAX) && before !== '')
 
 type ListBody = SocialActions['lista-salvar']
 
@@ -468,6 +527,7 @@ const RUNS: { [A in SocialAction]: Run<A> } = {
     done(await moderationFromEngine(engine).flag(target, reason, text)),
   bloquear: async (engine, _poster, { handle }) =>
     done(await moderationFromEngine(engine).block(handle)),
+  diario: editDiary,
 }
 
 export const isSocialAction = (action: string): action is SocialAction =>

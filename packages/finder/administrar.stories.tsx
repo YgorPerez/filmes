@@ -59,7 +59,7 @@ function Administrar({
         id="aparelho-7f3a"
         code="482913"
         path="/casas/casa-moreira#tvs"
-        section={section}
+        part={section}
         managers={managersLine(HOUSEHOLD.members, 'ana')}
         search={async () => []}
         television={television}

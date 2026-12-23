@@ -3,7 +3,7 @@
 
 export const YOU_ROWS = [
   { id: 'taste', label: 'Meu gosto' },
-  { id: 'history', label: 'Histórico' },
+  { id: 'history', label: 'Diário' },
   { id: 'lists', label: 'Listas' },
   { id: 'stats', label: 'Estatísticas' },
   { id: 'household', label: 'Casa' },
@@ -14,6 +14,8 @@ export const YOU_ROWS = [
 ] as const
 
 export const SETTINGS_ROWS = [
+  /** Her Avatar, her PIN and the theme (#2961). */
+  { id: 'profile', label: 'Meu perfil' },
   { id: 'playback', label: 'Reprodução' },
   /** The app's: the site has no device of its own to set. */
   { id: 'device', label: 'Este aparelho' },

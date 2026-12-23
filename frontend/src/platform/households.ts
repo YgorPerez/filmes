@@ -80,7 +80,7 @@ import {
   fileKey,
   recordFingerprint,
 } from '../../server/fingerprints'
-import { AUDIO_PROFILE_PATH } from '#/content/paths'
+import { MY_PROFILE_PATH } from '@filmes/finder/settings'
 import { viewerFilters } from '@filmes/finder/filter-fields'
 import {
   discoverySearch,
@@ -5691,7 +5691,7 @@ async function savePin(owner: Owner, person: string, form: FormData) {
   const done = remove ? 'feito=removido' : 'feito=pin'
   const query = person === owner.person ? '' : 'pessoa=' + person + '&'
   const status = saved.exitCode === 0 ? done : 'erro=pin'
-  return sharedRedirect(AUDIO_PROFILE_PATH + '?' + query + status + '#pin')
+  return sharedRedirect(MY_PROFILE_PATH + '?' + query + status + '#pin')
 }
 
 function validLookupQuery(query: unknown): query is string {

@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import { watchPagePath, type ReactionAnswer } from '#/content/person-action'
 import type { ReactionsData } from '#/platform/lists'
 import { shortDate } from './dates'
-import { WatchMeta, WatchText } from './history-watch-text'
+import { WatchText } from './history-watch-text'
+import { WatchMeta } from './watch-meta'
 import { Notice } from './ds/notice'
 import { SkeletonText } from './ds/skeleton'
 import { PROFILE, REACTIONS } from './social-labels'
@@ -67,7 +68,7 @@ export function HistoryWatchScreen({
     <SocialPage
       poster={<EntryCover watch={watch} cover={cover} linked={linked} />}
       title={<EntryTitle watch={watch} linked={linked} />}
-      lead={<WatchMeta watch={watch} />}
+      lead={<WatchMeta watch={watch} noDay={PROFILE.watch.forgotten} />}
       back={{
         href: `/u/${encodeURIComponent(author.handle)}#historico`,
         label: `${PROFILE.entry.of} ${author.name}`,
