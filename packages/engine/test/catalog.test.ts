@@ -33,6 +33,8 @@ import {
   sagaFilms,
   sagas,
   seedGrid,
+  popularTags,
+  warmGallery,
   warmSeedGrids,
   filmPage,
   importLetterboxd,
@@ -1080,6 +1082,29 @@ describe('catalog search', () => {
     )
     db.close()
   }
+
+  describe('warmGallery', () => {
+    test('counts the tags once after the start, and the first Explorar reads them (#3168)', async () => {
+      const fixture = useFixture()
+      const fresh = await fixture.ok(popularTags())
+      expect(fresh.tags.length).toBeGreaterThan(0)
+      await withEngine(fixture, async (engine) => {
+        expect(await engine.run(warmGallery)).toMatchObject({ exitCode: 0 })
+
+        // The same file without the tags' films: nobody asked for the tags,
+        // and they still have the counts of the warm-up.
+        const db = new DatabaseSync(fixture.database)
+        db.exec('DELETE FROM posicoes_das_tags')
+        db.close()
+        expect(await engine.run(popularTags())).toEqual({
+          exitCode: 0,
+          output: fresh,
+        })
+      })
+      // A fresh engine counts again, and finds none.
+      expect(await fixture.ok(popularTags())).toEqual({ tags: [] })
+    })
+  })
 
   describe('warmSeedGrids', () => {
     test('measures the seeds once after the start, and a group’s grid reads them (#1557)', async () => {
