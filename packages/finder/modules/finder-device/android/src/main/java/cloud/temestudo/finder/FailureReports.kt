@@ -54,6 +54,7 @@ internal class FailureReports(client: OkHttpClient, private val waiting: Waiting
 
     /** Sends [failure] on its own, if one about [viewers] may leave; it waits when it does not get there (#2935). */
     fun tell(context: Context, viewers: Viewers, failure: JSONObject): Answer {
+        if (AppCrashes.own) return Answer.REFUSED
         val report = reportOf(context, failure)
         val answer = try {
             // Her login could not be renewed now. Without it this would pass for a visitor's, past her switch.
@@ -110,7 +111,7 @@ internal class FailureReports(client: OkHttpClient, private val waiting: Waiting
 }
 
 /** Who was there, and the token of the [login] that says so. */
-internal data class Viewers(val bearer: String?, val people: List<String>, val login: WaitingFailures.Login = WaitingFailures.Login.CASA)
+internal data class Viewers(val bearer: String?, val people: List<String>, val login: WaitingFailures.Login = WaitingFailures.Login.HOUSEHOLD)
 
 /** `Google Chromecast HD`; the maker once when the model already begins with it. */
 internal fun deviceModel(maker: String, model: String) =

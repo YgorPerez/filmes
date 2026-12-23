@@ -7,8 +7,27 @@ import type { Stream } from './addons/stremio'
 const torrents = new Map<string, { infoHash: string; fileIndex: number }>()
 const MAX_TORRENTS = 5000
 
-/** The torrent file behind an id this process gave, while it is known. */
-export const torrentOfFile = (id: string) => torrents.get(id)
+/** The title each torrent was last listed for. */
+const listedFor = new Map<string, string>()
+
+export function rememberListing(film: string, streams: readonly Stream[]) {
+  for (const { hash } of streams) {
+    listedFor.delete(hash.toLowerCase())
+    listedFor.set(hash.toLowerCase(), film)
+    const oldest = listedFor.keys().next().value
+    if (listedFor.size > MAX_TORRENTS && oldest !== undefined)
+      listedFor.delete(oldest)
+  }
+}
+
+/** The torrent file behind an id this process gave, while it is known, if the
+ * addons listed it for `film`. */
+export function torrentOfFile(id: unknown, film: unknown) {
+  const torrent = torrents.get(String(id))
+  return torrent && listedFor.get(torrent.infoHash) === film
+    ? torrent
+    : undefined
+}
 
 function remember(
   id: string,

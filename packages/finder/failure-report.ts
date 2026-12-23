@@ -85,17 +85,6 @@ export type PageFailure = {
   stack?: string[]
 }
 
-/** Where `error` came from: each built file with its line and column, the
- * innermost first, and nothing of what the error says. */
-export function stackOf(error: unknown): string[] {
-  const { stack, message } = (error ?? {}) as Partial<Error>
-  return (
-    String(stack)
-      .replace(String(message), '')
-      .match(/[\w.$~-]+\.m?js:\d+:\d+/g) ?? []
-  ).slice(0, 12)
-}
-
 /** Who was watching, by slug: only the server says whose report it is. */
 export type FailureReceiver = {
   /** Whether a report about `watchers` may leave on its own. */
@@ -132,12 +121,26 @@ export type WaitingFailure = {
   failure: Pick<PageFailure, 'code' | 'request' | 'stack'> &
     Omit<Partial<Failure>, 'operation'> & {
       operation: (Failure | PageFailure)['operation']
-      /** What `errorFacts` needs to say its kind as it leaves: of the
-       * message, only the words of `TOLD`. */
-      error?: { name?: string | undefined; message?: string | undefined }
     }
   /** How many times it failed. */
   times?: number
+  /** The error (`rawOf`) of a page that could not load what tells it, until
+   * the next page takes its facts. */
+  raw?: unknown
+}
+
+/** An error as JSON keeps it, with what caused it. Of what it says, only the
+ * words of `TOLD`: the rest can quote a name, a title or a link. */
+export function rawOf(error: unknown): unknown {
+  const { name, message, stack, cause } = (error ?? {}) as Error
+  return (
+    stack && {
+      name,
+      message: TOLD.exec(message)?.[0],
+      stack: stack.replace(message, ''),
+      cause: rawOf(cause),
+    }
+  )
 }
 
 /** What a page knows of itself as something fails: its route, with the
@@ -147,24 +150,20 @@ export type FailurePage = {
   who?: string | undefined
 }
 
-/** A failure ready to wait. Of an `error` only the kind and the place go. */
+/** A failure ready to wait, with its `error` left out. */
 export function waitingOf(
-  { error, ...said }: PageFailure | (Failure & { error?: undefined }),
+  failed: PageFailure | (Failure & { error?: undefined }),
   watchers: readonly string[],
   version: string,
   { who, route }: FailurePage,
 ): WaitingFailure {
-  const { name, message } = (error ?? {}) as Partial<Error>
-  const facts = error !== undefined && {
-    error: { name, message: TOLD.exec(String(message))?.[0] },
-    stack: stackOf(error),
-  }
+  const { error: _, ...said } = failed
   return {
     at: Date.now(),
     version,
     who,
     watchers,
-    failure: { route, ...facts, ...said },
+    failure: { route, ...said },
   }
 }
 
@@ -188,13 +187,14 @@ export const saveWaiting = (failures: WaitingFailure[]) =>
   localStorage.setItem(WAITING, JSON.stringify(failures.slice(-20)))
 
 /** Says that something failed. It never waits, throws or answers, so what
- * failed goes on the same whether or not a report leaves. */
+ * failed goes on the same whether or not a report leaves. With a file of her
+ * own on the player, nothing at all is said (#2923). */
 export function reportFailure(
   failure: Failure | PageFailure,
   watchers: readonly string[] = [],
 ) {
   try {
-    receive?.send(failure, watchers)
+    if (playingNow() !== null) receive?.send(failure, watchers)
   } catch {
     /* A report that fails is not a failure to report. */
   }
@@ -209,3 +209,23 @@ export async function reportsLeave(watchers: readonly string[]) {
     return false
   }
 }
+
+/** What "Relatar problema" (#2928) says of the title that is playing, or that
+ * failed to: null when nothing about it may leave (a file of her own). */
+type Playing = () =>
+  | readonly [failure: Failure, watchers: readonly string[]]
+  | null
+  | undefined
+
+let playing: Playing | undefined
+
+/** The player says how to describe its play; returns how to stop. */
+export function describePlaying(describe: Playing) {
+  playing = describe
+  return () => {
+    if (playing === describe) playing = undefined
+  }
+}
+
+/** The play as it is now; undefined with none. */
+export const playingNow = () => playing?.()

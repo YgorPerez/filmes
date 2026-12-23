@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test'
-import { describePlaying } from '@filmes/finder/playback-outcome'
+import { describePlaying } from '@filmes/finder/failure-report'
 import { ReportSheet } from '../report-problem'
 import { onScreen } from './screen.fixture'
 

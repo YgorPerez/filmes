@@ -1,4 +1,4 @@
-import { errorFacts, isCancelled, kindOf } from './error-facts.ts'
+import { errorFacts, isCancelled } from './error-facts.ts'
 import {
   readWaiting,
   saveWaiting,
@@ -66,14 +66,15 @@ export function browserOf(agent: string, brave = false) {
 }
 
 /** On a Casa's browser, the answer depends on who is watching. */
-async function ask(watchers: readonly string[]): Promise<unknown> {
-  const who = new URLSearchParams(watchers.map((w) => ['quem', w]))
-  return (await fetch(`${ADDRESS}?${who}`)).json()
-}
+const ask = (watchers: readonly string[]) =>
+  fetch(`${ADDRESS}?${new URLSearchParams(watchers.map((w) => ['quem', w]))}`)
 
+/** Throws when the server did not say: that is no no. */
 async function leaves(watchers: readonly string[]) {
-  const { automatic } = (await ask(watchers)) as { automatic?: unknown }
-  return automatic === true
+  const answer = await ask(watchers)
+  const { automatic } = (await answer.json()) as { automatic?: unknown }
+  if (!answer.ok || typeof automatic !== 'boolean') throw new Error('No answer')
+  return automatic
 }
 
 /** The report of `failure` on this browser, which runs `version` of the
@@ -96,14 +97,13 @@ export function siteReport(version: string, failure: object) {
  * device, or a server that cannot take it. */
 async function sent({ at, version, watchers, failure, times }: WaitingFailure) {
   if (!(await leaves(watchers))) return true
-  const { error, ...told } = failure
   const { status } = await fetch(ADDRESS, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       watchers,
       report: {
-        ...siteReport(version, { ...told, ...(error && kindOf(error)) }),
+        ...siteReport(version, failure),
         times,
         waited: Date.now() - at,
       },
@@ -133,12 +133,11 @@ const MONTH_MS = 30 * 86_400_000
 
 /** Two that say the same are one failure that came again. */
 const said = ({ who, failure }: WaitingFailure) => {
-  const { operation, code, error, film, episodeId, request, stack } = failure
+  const { operation, code, film, episodeId, request, stack } = failure
   return JSON.stringify([
     who,
     operation,
     code,
-    error,
     film,
     episodeId,
     request,
@@ -166,6 +165,7 @@ export const siteFailures = (
   page: () => FailurePage = () => ({}),
 ) => {
   async function drain() {
+    takeRaw()
     for (;;) {
       const [first] = readWaiting()
       if (!first) return
@@ -176,6 +176,18 @@ export const siteFailures = (
       const rest = readWaiting().filter(({ at }) => at !== first.at)
       if (rest.length > 0) saveWaiting(rest)
       else localStorage.removeItem(WAITING)
+    }
+  }
+  /** What a page that could not load this left has no code yet
+   * (`page-failures.ts`): its errors are told, or dropped, as any other. */
+  function takeRaw() {
+    const waiting = readWaiting()
+    const told = waiting.filter(({ failure }) => failure.code)
+    if (told.length === waiting.length) return
+    saveWaiting(told)
+    for (const { raw, ...left } of waiting) {
+      const facts = !left.failure.code && siteError(raw)
+      if (facts) wait({ ...left, failure: { ...left.failure, ...facts } })
     }
   }
   /** One tab at a time, or each would send them all. */
@@ -234,7 +246,7 @@ export type ButtonReport = {
 /** Whether the button takes a text and an image from who is watching: a
  * child sends neither. */
 export async function takesWords(watchers: readonly string[]) {
-  const { words } = (await ask(watchers)) as { words?: unknown }
+  const { words } = (await (await ask(watchers)).json()) as { words?: unknown }
   return words === true
 }
 

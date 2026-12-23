@@ -7,7 +7,6 @@ import {
   deleteMyAccount,
   exportMyData,
   failureReportChoice,
-  failureReports,
   failureReportsLeave,
   failures,
   keepFailureReport,
@@ -17,6 +16,7 @@ import {
 import { signedUp } from '../consent.ts'
 import { asAdmin, setAccountRow, signUp } from '../data/accounts.ts'
 import { onSqlite, useFixture, type Fixture } from '../fixture.ts'
+import { keptReports } from './kept.ts'
 
 // What a Conta knows of the Relatórios de falha and decides about them (#2925): the strip, the switch, her copy and
 // her deletion.
@@ -150,9 +150,9 @@ test('Baixar meus dados has her reports and no one else’s', async () => {
       {},
       as,
     )
-  const { id } = await keep(lia.as, 'hers')
-  await keep(rui.as, 'his')
-  await keep({}, 'nobodys')
+  const { id } = await keep(lia.as, 'media_error_1')
+  await keep(rui.as, 'media_error_2')
+  await keep({}, 'no_source')
 
   const { content } = await f.ok(exportMyData({ account: lia.account }))
   const zip = new Zip(Buffer.from(content))
@@ -160,7 +160,7 @@ test('Baixar meus dados has her reports and no one else’s', async () => {
   const path = `failure-reports/${id}.json`
   expect(JSON.parse(text(path))).toMatchObject({
     id,
-    report: { ...REPORT, code: 'hers' },
+    report: { ...REPORT, code: 'media_error_1' },
   })
   expect(
     zip.names().filter((name) => name.startsWith('failure-reports/')),
@@ -181,26 +181,26 @@ test.skipIf(!onSqlite)(
         {},
         who,
       )
-    await keep(as, 'hers_alone', 'tt9000301')
-    await keep({}, 'nobodys', 'tt9000102')
+    await keep(as, 'media_silent', 'tt9000301')
+    await keep({}, 'no_source', 'tt9000102')
 
     await f.ok(deleteMyAccount({ confirm: person }), {}, as)
 
-    const kept = await f.ok(failureReports, {}, admin)
-    expect(kept.map((r) => r.report.code)).toEqual(['nobodys'])
+    const kept = await keptReports(f, admin)
+    expect(kept.map((r) => r.report.code)).toEqual(['no_source'])
     const disk = readdirSync(f.root)
       .filter((name) => name.includes('-reports.sqlite'))
       .map((name) => readFileSync(join(f.root, name), 'latin1'))
       .join('')
     // Its code is the Falha's too; the title and the Conta were only hers.
-    expect(disk).toContain('nobodys')
+    expect(disk).toContain('no_source')
     expect(disk).not.toContain('tt9000301')
     expect(disk).not.toContain(account)
 
     const known = async () =>
-      (await f.ok(failures, {}, admin)).find((x) => x.code === 'hers_alone')
+      (await f.ok(failures, {}, admin)).find((x) => x.code === 'media_silent')
     expect(await known()).toMatchObject({ state: 'new', count: 1, accounts: 0 })
-    const again = await keep({}, 'hers_alone', 'tt9000102')
+    const again = await keep({}, 'media_silent', 'tt9000102')
     expect(again.news).toBeNull()
     expect(await known()).toMatchObject({ count: 2, accounts: 0 })
   },

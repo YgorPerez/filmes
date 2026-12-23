@@ -33,6 +33,7 @@ class WaitingFailuresTest {
     private var online = true
     private var automatic = """{"automatic":true}"""
     private var status = 204
+    private var asked = 200
     private val sent = mutableListOf<JSONObject>()
     private val bearers = mutableListOf<String?>()
     private val client = OkHttpClient.Builder().addInterceptor { chain ->
@@ -43,16 +44,16 @@ class WaitingFailuresTest {
             sent += JSONObject(okio.Buffer().also { request.body!!.writeTo(it) }.readUtf8())
         }
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("fixture")
-            .code(if (request.method == "GET") 200 else status).body(automatic.toResponseBody()).build()
+            .code(if (request.method == "GET") asked else status).body(automatic.toResponseBody()).build()
     }.build()
 
     private fun failures(from: FinderStore = store) = FinderRequests(client, from).failures
     private fun fail(code: String, person: String = "bruno") = failures().tell(app, Viewers("casa.token", listOf(person)),
         JSONObject().put("operation", "playback").put("code", code).put("film", "tt9000101"))
-    private fun flush(from: FinderStore = reopened(), conta: String? = null) = from.waiting.flush(failures(from)) {
+    private fun flush(from: FinderStore = reopened(), account: String? = null) = from.waiting.flush(failures(from)) {
         when (it) {
-            WaitingFailures.Login.CASA -> from.deviceToken()
-            WaitingFailures.Login.CONTA -> conta
+            WaitingFailures.Login.HOUSEHOLD -> from.deviceToken()
+            WaitingFailures.Login.ACCOUNT -> account
             WaitingFailures.Login.GUEST -> null
         }
     }
@@ -116,10 +117,10 @@ class WaitingFailuresTest {
 
     @Test fun hersWaitsWhenHerLoginCannotBeRenewedInsteadOfLeavingAsAVisitors() {
         DeviceRecords(app) { key }.write(PERSONAL_SLOT, """{"client":"phone"}""")
-        val hers = Viewers(null, emptyList(), WaitingFailures.Login.CONTA)
+        val hers = Viewers(null, emptyList(), WaitingFailures.Login.ACCOUNT)
         assertEquals(FailureReports.Answer.LATER, failures().tell(app, hers, JSONObject().put("code", "render")))
         assertEquals(emptyList<String>(), codes())
-        flush(conta = "conta")
+        flush(account = "conta")
         assertEquals(listOf<String?>("Bearer conta"), bearers)
     }
 
@@ -137,16 +138,53 @@ class WaitingFailuresTest {
         fun signIn(client: String) = records.write(PERSONAL_SLOT, """{"client":"$client"}""")
         online = false
         fail("of_the_casa")
-        store.waiting.keep(WaitingFailures.Login.CONTA, emptyList(), JSONObject().put("code", "of_the_conta"))
+        store.waiting.keep(WaitingFailures.Login.ACCOUNT, emptyList(), JSONObject().put("code", "of_the_conta"))
         signIn("first")
-        store.waiting.keep(WaitingFailures.Login.CONTA, emptyList(), JSONObject().put("code", "of_the_first"))
+        store.waiting.keep(WaitingFailures.Login.ACCOUNT, emptyList(), JSONObject().put("code", "of_the_first"))
         signIn("second")
         store.revoke("casa.token")
         store.pair("another.token")
         assertEquals(emptyList<JSONObject>(), store.waiting.prune())
         online = true
-        flush(conta = "token")
+        flush(account = "token")
         assertEquals(emptyList<String>(), codes())
+    }
+
+    @Test fun signingOutOfHerContaDeletesHersAtOnce() {
+        val records = DeviceRecords(app) { key }
+        online = false
+        fail("of_the_casa")
+        records.write(PERSONAL_SLOT, """{"client":"phone","refresh":"r","access":"a","expires":0}""")
+        store.waiting.keep(WaitingFailures.Login.ACCOUNT, emptyList(), JSONObject().put("code", "hers"))
+        PersonalAccount(client, records).signOut()
+        assertFalse(records.read(WAITING_FAILURES)!!.contains("hers"))
+        online = true
+        flush(account = "a")
+        assertEquals(listOf("of_the_casa"), codes())
+    }
+
+    /** The server could not read her switch (#2923). */
+    @Test fun aServerThatCannotTellDeletesNothing() {
+        asked = 503
+        assertEquals(FailureReports.Answer.LATER, fail("no_source"))
+        flush()
+        asked = 200
+        flush()
+        assertEquals(listOf("no_source"), codes())
+    }
+
+    @Test fun nothingIsToldWhileAFileOfHerOwnPlays() {
+        AppCrashes.collect(app)
+        val play = org.robolectric.Robolectric.buildActivity(SuppliedActivity::class.java,
+            android.content.Intent().setData(android.net.Uri.parse("https://private.test/video.mp4"))).create()
+        assertTrue("Android still closes the app", crash(IllegalStateException()))
+        assertEquals(FailureReports.Answer.REFUSED, fail("no_source"))
+        ended(ApplicationExitInfo.REASON_CRASH_NATIVE, byteArrayOf(), after = 0)
+        assertEquals(emptyList<JSONObject>(), AppCrashes.collect(app))
+        play.destroy()
+        assertEquals(emptyList<String>(), codes())
+        crash(IllegalStateException())
+        assertEquals("illegal_state_exception", AppCrashes.collect(app).single().getString("code"))
     }
 
     private fun crash(error: Throwable): Boolean {

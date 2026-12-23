@@ -153,8 +153,8 @@ test('a day full of new failures still takes the button’s, and the other way r
   writeFileSync(
     file,
     readFileSync(file, 'utf8').replace(
-      /new_failures_per_day = \d+/,
-      'new_failures_per_day = 1',
+      /nameless_failures_per_day = \d+/,
+      'nameless_failures_per_day = 1',
     ),
   )
   const fails = (code: string) =>

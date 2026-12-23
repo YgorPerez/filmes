@@ -5,10 +5,10 @@ import {
   childBirthYearSet,
   exportData,
   failureReport,
-  failureReports,
   keepFailureReport,
 } from '../../src/index.ts'
 import { asAdmin, signUp } from '../data/accounts.ts'
+import { keptReports } from './kept.ts'
 import { onSqlite, useFixture, type Fixture } from '../fixture.ts'
 
 // The Relatórios de falha (#2923), kept and read through the engine.
@@ -85,7 +85,7 @@ test('a report is kept whole, with its Conta and title, and an admin reads it by
   // Only the one read by its number brings its image.
   const { image, ...listed } = kept!
   expect(image).toBeNull()
-  expect(await f.ok(failureReports, {}, admin)).toEqual([listed])
+  expect(await keptReports(f, admin)).toEqual([listed])
   expect(await f.ok(failureReport(id + 1), {}, admin)).toBeNull()
 })
 
@@ -137,7 +137,7 @@ test('a report stuffed with a key, a cookie, a tokened link and an address keeps
       }),
     )
 
-  const kept = JSON.stringify(await f.ok(failureReports, {}, admin))
+  const kept = JSON.stringify(await keptReports(f, admin))
   for (const text of [kept, onDisk(f)])
     for (const secret of [
       key,
@@ -197,7 +197,7 @@ test('a child, a profile without a Conta and a stranger leave the same nameless 
   await keep([person, 'teo'])
   await keep([person, 'teo'], as)
 
-  const kept = await f.ok(failureReports, {}, admin)
+  const kept = await keptReports(f, admin)
   expect(kept.map((r) => r.account).reverse()).toEqual([
     'Lia Nova',
     null,
@@ -226,7 +226,6 @@ test('nobody but an admin reads a report', async () => {
   )
   for (const who of [as, {}, { owner: 'bruno' }]) {
     const refused = { output: { error: { reason: 'not_admin' } } }
-    expect(await f.run(failureReports, {}, who)).toMatchObject(refused)
     expect(await f.run(failureReport(id), {}, who)).toMatchObject(refused)
   }
 })
@@ -247,6 +246,23 @@ test('a report lives 30 days, then its bytes are gone and its number is not used
   expect(onDisk(f)).not.toContain('Mare.Baixa')
   const next = await f.ok(keepFailureReport(keep), after)
   expect(next.id).toBeGreaterThan(id)
+})
+
+test('one that waited on the device lives 30 days from when it failed, however long it says it waited', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const DAY = 86_400_000
+  const keep = async (waited: number, film: string) => {
+    const report = { ...REPORT, film, waited }
+    return (await f.ok(keepFailureReport({ watchers: [], report }))).id
+  }
+  const waited = await keep(10 * DAY, 'tt9000102')
+  const old = await keep(400 * DAY, 'tt9000301')
+  const read = (id: number, day: string) =>
+    f.ok(failureReport(id), { FILMES_HOJE: day }, admin)
+  expect(await read(old, '2026-11-20')).toBeNull()
+  expect(await read(waited, '2026-12-09')).not.toBeNull()
+  expect(await read(waited, '2026-12-10')).toBeNull()
 })
 
 test.skipIf(!onSqlite)(

@@ -4,6 +4,7 @@ import {
   type ResolverTrace,
 } from './playback-trace'
 import {
+  describePlaying,
   reportFailure,
   reportsLeave,
   type FailureFile,
@@ -60,7 +61,6 @@ import {
   outcomeAttempt,
   type OutcomeAttempt,
   watchConnection,
-  describePlaying,
 } from './playback-outcome'
 import {
   closeLocal,

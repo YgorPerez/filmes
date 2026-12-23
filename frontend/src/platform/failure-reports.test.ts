@@ -3,24 +3,28 @@ import {
   addHouseholdMember,
   childBirthYearSet,
   failureReport,
-  failureReports,
   failures,
   makeEngine,
   pushSubscriptions,
   setFailureReportChoice,
   setHouseholdLogin,
+  setProfilePin,
   subscribePush,
+  type Engine,
+  type KeptReport,
 } from '@filmes/engine'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
+import { keptReports } from '../../../packages/engine/test/failures/kept.ts'
 import { signedUp } from '../../../packages/engine/test/consent.ts'
 import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { jpeg } from '../../../packages/engine/test/failures/jpeg.ts'
-import { playbackFile } from '../../server/playback-file'
+import { playbackFile, rememberListing } from '../../server/playback-file'
 import { protectedPair, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
+import type { Stream } from '../../server/addons/stremio'
 import * as engines from './engine'
 import {
   appFailure,
@@ -77,8 +81,26 @@ async function site(fixture: Fixture, reports = 'on') {
   return {
     send,
     admin,
+    /** What the server says before one leaves. */
+    asks: async (who: string[], headers: Record<string, string> = {}) => {
+      const query = new URLSearchParams(who.map((w) => ['quem', w]))
+      const asked = await serveFailureReports(
+        new Request(`${tvOrigin}/api/falhas?${query}`, { headers }),
+      )
+      const said = (await asked.json()) as object
+      return { status: asked.status, ...said }
+    },
+    /** No run of the engine answers from here on. */
+    breaks: () =>
+      app.mockReturnValue({
+        ...engine,
+        run: async () => ({
+          exitCode: 1,
+          output: { error: { code: 'internal', message: 'locked' } },
+        }),
+      } as unknown as Engine),
     logIn: () => owner.mockResolvedValue(tvOwner),
-    kept: () => fixture.ok(failureReports, {}, admin),
+    kept: () => keptReports(fixture, admin),
     /** The Casa's browser, and its cookie. */
     casa: async () => {
       await fixture.ok(
@@ -109,6 +131,7 @@ test('a report is of the Conta that is logged in, whoever the body says, and nam
   const { send, logIn, kept } = await site(fixture)
   logIn()
   const torrent = { hash: 'C'.repeat(40), index: 3 }
+  rememberListing(REPORT.film, [torrent as Stream])
   const answer = await send({
     account: 'someone-else',
     watchers: ['vera'],
@@ -132,17 +155,94 @@ test('a report is of the Conta that is logged in, whoever the body says, and nam
   expect(JSON.stringify(await kept())).not.toContain('someone-else')
 })
 
-test('a visitor, and a slug or a Casa that is not the browser’s, leave no name', async () => {
-  const { send, kept, casa } = await site(useFixture())
-  // No login: a name in the body is only a claim.
-  expect((await send({ watchers: ['bruno'], report: REPORT })).status).toBe(204)
+test('a visitor leaves no name, and nothing leaves of someone whose switch the server cannot tell', async () => {
+  const { send, kept, asks, casa } = await site(useFixture())
+  expect((await send({ watchers: [], report: REPORT })).status).toBe(204)
+  const status = async (who: string[], headers = {}) =>
+    (await send({ watchers: who, report: REPORT }, headers)).status
+  // Only a page whose login ended names someone, and it waits for the login.
+  const ended = { cookie: '__Host-session=gone' }
+  const lost = { cookie: 'finder_casa=gone' }
+  for (const [who, headers] of [
+    [['bruno'], {}],
+    [[], ended],
+    [[], lost],
+    [['iara'], lost],
+  ] as const) {
+    expect(await asks([...who], headers)).toMatchObject({ status: 503 })
+    expect(await status([...who], headers)).toBe(503)
+  }
+  // Vera is no member of this Casa, and no wait would tell.
   const shared = await casa()
-  // Vera is no member of this Casa.
-  // Each of another title: the same one again would only count.
-  const film = (id: string) => ({ ...REPORT, film: id })
-  await send({ watchers: ['vera'], report: film('tt9000103') }, shared)
-  await send({ watchers: ['../bruno'], report: film('tt9000104') }, shared)
-  expect((await kept()).map((r) => r.account)).toEqual([null, null, null])
+  expect(await asks(['vera'], shared)).toMatchObject({
+    status: 200,
+    automatic: false,
+  })
+  expect(await status(['vera'], shared)).toBe(403)
+  expect((await kept()).map((r) => r.account)).toEqual([null])
+})
+
+test('on a Casa’s browser that names nobody, everyone’s switch counts, and so does a locked profile’s', async () => {
+  const fixture = useFixture()
+  const { send, asks, casa } = await site(fixture)
+  const shared = await casa()
+  expect(await asks([], shared)).toMatchObject({ automatic: true })
+  await fixture.ok(setProfilePin('bruno', '0123'), {}, { owner: 'bruno' })
+  expect(await asks(['bruno'], shared)).toMatchObject({
+    automatic: true,
+    words: false,
+  })
+  await fixture.ok(
+    setFailureReportChoice({ person: 'bruno', automatic: false }),
+  )
+  for (const who of [[], ['bruno'], ['iara', 'bruno']]) {
+    expect(await asks(who, shared)).toMatchObject({
+      status: 200,
+      automatic: false,
+    })
+    expect((await send({ watchers: who, report: REPORT }, shared)).status).toBe(
+      403,
+    )
+  }
+})
+
+test('while the server cannot read her switch it says neither yes nor no', async () => {
+  const { send, logIn, asks, breaks, kept } = await site(useFixture())
+  logIn()
+  breaks()
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  onTestFinished(() => logged.mockRestore())
+  expect((await asks([])).status).toBe(503)
+  expect((await send({ watchers: [], report: REPORT })).status).toBe(503)
+  // A paired device's Casa cannot be read either.
+  const device = { authorization: `Bearer ${tvCasa}.${'x'.repeat(43)}` }
+  expect((await asks(['bruno'], device)).status).toBe(503)
+  vi.restoreAllMocks()
+  expect(await kept()).toEqual([])
+})
+
+test('a torrent the client names is never kept, nor one listed for another title', async () => {
+  const { send, kept } = await site(useFixture())
+  const torrent = { hash: 'd'.repeat(40), index: 1 } as Stream
+  const id = playbackFile(torrent)
+  const named = { infoHash: 'e'.repeat(40), fileIndex: 7 }
+  const from = async (client: string, film: string, file: object) => {
+    const report = { ...REPORT, client, film, file: { ...named, ...file } }
+    expect((await send({ watchers: [], report })).status).toBe(204)
+    const [{ report: last }] = (await kept()) as [KeptReport]
+    return last.file
+  }
+  expect(await from('site', 'tt9000101', { id })).toEqual({ id })
+  rememberListing('tt9000103', [torrent])
+  expect(await from('phone', 'tt9000102', { id })).toEqual({ id })
+  expect(await from('phone', 'tt9000103', { id })).toEqual({
+    id,
+    infoHash: torrent.hash,
+    fileIndex: 1,
+  })
+  expect(await from('tv', 'tt9000104', { name: 'Filme.mkv' })).toEqual({
+    name: 'Filme.mkv',
+  })
 })
 
 test('on a Casa’s browser the report is of the profile that watched, and of nobody for a child or one without a Conta', async () => {
@@ -183,26 +283,17 @@ test('off, the server says so and keeps nothing', async () => {
 
 test('the switch off on her Conta stops her login and her profile on a Casa’s browser, and leaves the others', async () => {
   const fixture = useFixture()
-  const { send, logIn, kept, casa, admin } = await site(fixture)
+  const { send, logIn, kept, casa, admin, asks } = await site(fixture)
   await fixture.ok(
     setFailureReportChoice({ person: 'bruno', automatic: false }),
   )
-  const asks = async (who: string[], headers: Record<string, string> = {}) => {
-    const query = new URLSearchParams(who.map((w) => ['quem', w]))
-    const asked = await serveFailureReports(
-      new Request(`${tvOrigin}/api/falhas?${query}`, { headers }),
-    )
-    return ((await asked.json()) as { automatic: boolean }).automatic
-  }
   const shared = await casa()
-  expect(await asks(['bruno'], shared)).toBe(false)
+  expect(await asks(['bruno'], shared)).toMatchObject({ automatic: false })
   expect(
     (await send({ watchers: ['bruno'], report: REPORT }, shared)).status,
   ).toBe(403)
-  // A stranger who says her name asks for nobody.
-  expect(await asks(['bruno'])).toBe(true)
   logIn()
-  expect(await asks([])).toBe(false)
+  expect(await asks([])).toMatchObject({ status: 200, automatic: false })
   expect((await send({ watchers: [], report: REPORT })).status).toBe(403)
   expect(await kept()).toEqual([])
   // Nor does it count in a Falha.
@@ -269,9 +360,9 @@ test('the button takes no text or image from a child, nor on a Casa’s browser 
   expect(await words(['bruno', 'teo'], shared)).toBe(false)
   expect(await words([], shared)).toBe(false)
   expect(await words(['vera'], shared)).toBe(false)
-  // A visitor may write, and a name she gives tells her nothing of anyone.
   expect(await words([])).toBe(true)
-  expect(await words(['teo'])).toBe(true)
+  // Only a page whose login ended names someone, who may be a child.
+  expect(await words(['teo'])).toBe(false)
 })
 
 test('a paired device reads and changes the strip and the switch of the profile in use, past her PIN', async () => {
@@ -315,7 +406,6 @@ test('a paired device reports for the profile in use, under her switch, and is n
       system: 'android',
       systemVersion: '14',
     },
-    file: { infoHash: 'a'.repeat(40), fileIndex: 2 },
   }
   let film = 100
   /** Another title each time: equal ones only count. */
@@ -341,15 +431,12 @@ test('a paired device reports for the profile in use, under her switch, and is n
     status: 204,
     kept: { account: 'Bruno', report: { ...report, film: 'tt9000101' } },
   })
-  // Her PIN was not given here, or she is of another Casa: no name.
+  // Her PIN was not given here: no name. Of another Casa: nothing.
   expect(await from(device, 'bruno')).toMatchObject({
     status: 204,
     kept: { account: null },
   })
-  expect(await from(both, 'vera')).toMatchObject({
-    status: 204,
-    kept: { account: null },
-  })
+  expect((await from(both, 'vera')).status).toBe(403)
   expect(await leaves(both, 'bruno')).toEqual([
     200,
     { automatic: true, words: true },
@@ -373,12 +460,13 @@ test('a paired device reports for the profile in use, under her switch, and is n
   // Signed out, or never paired: refused, never with what unpairs the app.
   for (const token of [`${tvCasa}.${'x'.repeat(43)}`, 'nobody', '']) {
     expect((await from(token, 'bruno')).status).toBe(403)
+    // No answer about her switch: what waits on the device stays.
     expect(await leaves(token, 'bruno')).toEqual([
-      200,
+      503,
       { automatic: false, words: false },
     ])
   }
-  expect(await kept()).toHaveLength(3)
+  expect(await kept()).toHaveLength(2)
 })
 
 test('a phone signed in to her Conta reports as she does on the site', async () => {
@@ -440,6 +528,18 @@ test('a device that sends too many waits, and another goes on', async () => {
   logIn()
   expect((await send(body)).status).toBe(204)
   expect(await kept()).toHaveLength(2)
+})
+
+test('an IPv6 device is limited by its network, and its neighbour is not', async () => {
+  const { send } = await site(useFixture())
+  const from = async (ip: string) =>
+    (await send({ watchers: [], report: REPORT }, { 'x-forwarded-for': ip }))
+      .status
+  for (let n = 0; n < 30; n++)
+    expect(await from(`2001:db8:0:7::${n.toString(16)}`)).toBe(204)
+  expect(await from('2001:0db8:0000:0007:aaaa:bbbb:cccc:dddd')).toBe(429)
+  expect(await from('2001:db8:0:8::1')).toBe(204)
+  expect(await from('::ffff:198.51.100.90')).toBe(204)
 })
 
 test('a new failure is pushed to the admin at once, and its repeat is not', async () => {

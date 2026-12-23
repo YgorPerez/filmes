@@ -100,7 +100,7 @@ async function keyOf(engine: Engine, as: As, household: string): Promise<Key> {
 }
 
 /** Her first Casa that has one; else why one with Real-Debrid may not. */
-async function casaKey(engine: Engine, as: As): Promise<Key> {
+async function householdKey(engine: Engine, as: As): Promise<Key> {
   const listed = await engine.run(listHouseholds({}), as)
   if (listed.exitCode !== 0) return { error: 'no_debrid' }
   const keys = await Promise.all(
@@ -117,10 +117,10 @@ async function casaKey(engine: Engine, as: As): Promise<Key> {
 /** The links an admin may open with her Casa's account. */
 export function failureLinks(engine: Engine, as: As): FailureLinks {
   const withKey = async <A>(work: (key: string) => Promise<A>) => {
-    const casa = await casaKey(engine, as)
-    if ('error' in casa) return casa
+    const household = await householdKey(engine, as)
+    if ('error' in household) return household
     try {
-      return await work(casa.key)
+      return await work(household.key)
     } catch (error) {
       return { error: reason(error) }
     }
