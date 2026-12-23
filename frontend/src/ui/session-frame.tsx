@@ -1,13 +1,8 @@
+import { useBrokenImage } from './ds/use-broken-image'
 import { SessionButton } from './session-button'
 import { AppLink } from './ds/button'
 import { ScreenBackLink } from './ds/screen-back-link'
-import {
-  type ReactNode,
-  useEffect,
-  useRef,
-  useState,
-  type FormEventHandler,
-} from 'react'
+import { type ReactNode, type FormEventHandler } from 'react'
 import { InlineIcon } from './ds/icons'
 import { personColors } from '@filmes/engine/person-colors'
 import { Avatar } from './ds/avatar'
@@ -121,13 +116,7 @@ export function SessionCover({
   load?: ImageLoad
   className?: string
 }) {
-  const [broken, setBroken] = useState(false)
-  const image = useRef<HTMLImageElement>(null)
-  // A poster that failed before hydration fired no onError React saw.
-  useEffect(() => {
-    const img = image.current
-    if (img?.complete && img.naturalWidth === 0) setBroken(true)
-  }, [])
+  const { broken, image, onError } = useBrokenImage()
   return (
     <div
       className={cx(
@@ -143,7 +132,7 @@ export function SessionCover({
           sizes={sizes}
           load={load}
           alt=""
-          onError={() => setBroken(true)}
+          onError={onError}
           className="absolute inset-0 size-full object-cover"
         />
       ) : (

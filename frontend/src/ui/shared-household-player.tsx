@@ -1,3 +1,4 @@
+import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import {
   episodeCounts,
   confirmEpisodes,
@@ -262,9 +263,9 @@ function RemoveFromContinue({ household, selected, item }: CasaPlayerProps) {
         className="self-start"
         onClick={() => void dismiss()}
       >
-        Remover de Continuar assistindo
+        {REMOVE_CONTINUE.remove}
       </Button>
-      {failed && <p role="alert">Não foi possível remover. Tente novamente.</p>}
+      {failed && <p role="alert">{REMOVE_CONTINUE.failed}</p>}
     </>
   )
 }

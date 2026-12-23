@@ -1,11 +1,5 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type MouseEvent,
-  type ReactNode,
-  type Ref,
-} from 'react'
+import { useBrokenImage } from './use-broken-image'
+import { useState, type MouseEvent, type ReactNode, type Ref } from 'react'
 import { coverWordStyle } from './nota'
 import { TmdbImage, type ImageLoad } from './tmdb-image'
 import { AppLink } from './button'
@@ -119,13 +113,7 @@ export function FilmCover({
    * tapes keeps one height whatever the title (#1105). */
   className?: string
 }) {
-  const [broken, setBroken] = useState(false)
-  const image = useRef<HTMLImageElement>(null)
-  // A poster that failed before hydration fired no onError React saw.
-  useEffect(() => {
-    const img = image.current
-    if (img?.complete && img.naturalWidth === 0) setBroken(true)
-  }, [])
+  const { broken, image, onError } = useBrokenImage()
   return (
     <BlankCover
       className={className ?? (small ? 'w-10' : '')}
@@ -138,7 +126,7 @@ export function FilmCover({
             sizes={sizes}
             load={load}
             alt=""
-            onError={() => setBroken(true)}
+            onError={onError}
             className="absolute inset-0 size-full object-cover"
           />
         ) : (

@@ -2,6 +2,7 @@
 // of Para você, and the rows below it, in one order on the web, the phone and
 // the TV. The host only draws what this decides.
 
+import { youtubeId } from './youtube.ts'
 import { heroAction } from './title-facts.ts'
 import { cardInfo, type CardProgress } from './title-card.ts'
 export { cardInfo, cardLabel, type CardProgress } from './title-card.ts'
@@ -216,15 +217,6 @@ export function trailerStart(
     device.reducedMotion ||
     (device.memory !== undefined && device.memory < TRAILER_MIN_MEMORY_GB)
   return held ? 'asked' : 'itself'
-}
-
-const YOUTUBE =
-  /^https:\/\/(?:www\.)?youtube\.com\/watch\?v=([\w-]{6,20})$|^https:\/\/youtu\.be\/([\w-]{6,20})$/
-
-/** The YouTube video id of a trailer link the server sent, or null. */
-export function youtubeId(trailer: string | null | undefined) {
-  const match = trailer ? YOUTUBE.exec(trailer) : null
-  return match ? (match[1] ?? match[2] ?? null) : null
 }
 
 /** The same movie can occur in Continuar, Para você and a mood row. */

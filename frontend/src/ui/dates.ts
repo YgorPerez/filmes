@@ -1,32 +1,12 @@
-import { MONTHS, partsOf, shortDate } from '@filmes/finder/dates'
+import { MONTH_NAMES, partsOf, shortDate } from '@filmes/finder/dates'
 
 // The dates a page shows, in PT-BR and short (#268): "1 jun 2025", and the
 // year left out when the caller says it is the current one. Code, not a
 // component: a screen's `Meta` line and the page titles take it.
 
-export { MONTHS, shortDate }
+export { MONTHS, dayAndMonth, shortDate } from '@filmes/finder/dates'
+export { listed } from '@filmes/finder/words'
 export { weekdayDate } from './weekday-date'
-
-const MONTH_NAMES = [
-  'janeiro',
-  'fevereiro',
-  'março',
-  'abril',
-  'maio',
-  'junho',
-  'julho',
-  'agosto',
-  'setembro',
-  'outubro',
-  'novembro',
-  'dezembro',
-] as const
-
-/** "8 dez": a day close to today, whose year nobody asks (#1175). */
-export function dayAndMonth(iso: string): string {
-  const parts = partsOf(iso)
-  return parts ? shortDate(iso, parts.year) : iso
-}
 
 const CLOCK = new Intl.DateTimeFormat('pt-BR', {
   hour: '2-digit',
@@ -79,10 +59,3 @@ export const BACK_TO_EXPLORE = {
   href: '/explorar',
   label: 'Explorar',
 } as const
-
-/** A list in words (#2029), the one join of the app's copy: "a, b e c"; `last` is the word before the last item ("ou"
- * for choices). */
-export const listed = (items: readonly string[], last: 'e' | 'ou' = 'e') =>
-  items.length <= 1
-    ? (items[0] ?? '')
-    : `${items.slice(0, -1).join(', ')} ${last} ${items.at(-1)}`

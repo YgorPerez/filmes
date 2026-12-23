@@ -1,3 +1,4 @@
+import { youtubeId } from './youtube.ts'
 import { catalogPage, highlightVisit } from './catalog-memory.ts'
 import { estimateProgress } from './page-shape.ts'
 import type { Filters } from './discovery.ts'
@@ -33,7 +34,6 @@ import {
   returnToShelf,
   homeRows,
   trailerStart,
-  youtubeId,
 } from './home.ts'
 
 void test('Explorar opens on its cards on the phone, and Buscar on the keyboard', () => {

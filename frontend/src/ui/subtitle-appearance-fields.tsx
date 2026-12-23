@@ -1,3 +1,4 @@
+import { SAMPLE_CUE } from '@filmes/finder/subtitle-appearance'
 import { useState } from 'react'
 import {
   APPEARANCE_CHOICES,
@@ -9,7 +10,7 @@ import {
 import { Option } from './ds/option'
 import { InlineIcon } from './ds/icons'
 import { SelectField } from './person-parts'
-import { CueArea, CueLine, SAMPLE_CUE } from './subtitle-cue'
+import { CueArea, CueLine } from './subtitle-cue'
 
 // Você › Reprodução › Aparência da legenda (#2045, map #2041): the same presets and options as the player's Opções
 // (`finder-player-appearance.tsx`), in the page's form, with the line drawn live over a bright and a dark frame.

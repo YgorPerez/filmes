@@ -581,7 +581,7 @@ export function PersonalStatsArea({
       {shown.kind === 'error' && (
         <>
           <Text accessibilityRole="alert" className={alert}>
-            Não deu para ler as estatísticas agora. Tente de novo daqui a pouco.
+            {STATS.unavailable}
           </Text>
           <Choice
             primary

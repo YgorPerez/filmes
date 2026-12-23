@@ -115,7 +115,7 @@ import type { SessionHouseholdChoice } from '#/platform/sessions'
 import { HOUSEHOLD_DEFAULTS } from './household-settings'
 import { presetSummary, ONLY_OURS } from './request-summary'
 import { Segmented } from './ds/segmented'
-import { asHeld } from './service-ids'
+import { asHeld } from '@filmes/finder/service-ids'
 import { ServiceLogo } from './explore-tabs'
 
 // Her Lista's editor (#596, map #459), at `/listas/<id>`: the title, the description, numbered or not, public or

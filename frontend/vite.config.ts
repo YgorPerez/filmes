@@ -419,9 +419,10 @@ export default defineConfig({
                   // Friends and Explore share the list controls. Keep filters
                   // and forms here so Explore only adds its grid
                   // and the carousel, which the Histórico Feed no longer uses.
-                  // The Casa's fields are built on the ones here.
+                  // The Casa's fields are built on the ones here, and
+                  // `service-ids` names the services they toggle.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|sheet)\.tsx)$)|\/finder\/service-ids\.ts$/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },

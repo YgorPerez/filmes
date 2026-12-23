@@ -1,3 +1,4 @@
+import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { Checkbox } from './shadcn/checkbox'
 import {
   EXAMPLE_PATH,
@@ -404,8 +405,8 @@ const CLAIM_KEEPER = {
   refusals: {
     pedido: 'Não entendi o pedido. Tente de novo.',
     dono: 'Esta Pessoa já entra com a própria conta.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    falha: SAVE_REFUSALS.falha,
+    indisponivel: SAVE_REFUSALS.indisponivel,
   } satisfies Record<ClaimKeeperRefusal, string>,
 } as const
 

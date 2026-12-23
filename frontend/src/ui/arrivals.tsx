@@ -2,7 +2,7 @@ import { AppLink } from './ds/button'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { ARRIVALS_HREF, filmPath } from '#/content/paths'
 import { rateModeHref } from '#/content/gallery-search'
-import { WATCH } from './service-ids'
+import { WATCH } from '@filmes/finder/watch-offers'
 import { ServiceLogo } from './explore-tabs'
 import { GalleryFilters, GalleryTitleSearch, useTitleSearch } from './gallery'
 import {

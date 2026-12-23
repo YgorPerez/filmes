@@ -1,7 +1,10 @@
-import { AppLink } from './ds/button'
 import { cx } from './ds/cx'
-import { dayAndMonth } from './dates'
-import { WATCH, type ProviderGroup, providerGroups } from './service-ids'
+import {
+  WATCH,
+  offerGroups,
+  type OfferGroup,
+} from '@filmes/finder/watch-offers'
+import { WatchFoot } from './watch-foot'
 import type { WatchProvider, WatchProviders } from '@filmes/engine'
 import { useState, useId } from 'react'
 import { initialsOf as providerInitials } from './social-queries'
@@ -77,7 +80,7 @@ export function WatchProvidersBlock({
 }) {
   const heading = useId()
   if (providers === undefined) return null
-  const groups = providerGroups(providers)
+  const groups = offerGroups(providers)
   return (
     <section aria-labelledby={heading} className="flex flex-col gap-1.5">
       <p id={heading} className="text-overline text-fg-2 uppercase">
@@ -86,29 +89,18 @@ export function WatchProvidersBlock({
       {groups.length === 0 ? (
         <p className="text-body-m text-fg-2">{WATCH.none}</p>
       ) : (
-        groups.map((group) => <Offers key={group.key} group={group} />)
+        groups.map((group) => <Offers key={group.label} group={group} />)
       )}
-      <p className="flex flex-wrap items-center gap-x-2 text-caption text-fg-2">
-        {groups.length > 0 && providers.link !== null && (
-          <AppLink
-            href={providers.link}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-control items-center text-caption text-fg underline"
-          >
-            {WATCH.more}
-            <span className="sr-only"> {WATCH.newTab}</span>
-          </AppLink>
-        )}
-        <span>{WATCH.attribution}</span>
-        <span>{WATCH.checked(dayAndMonth(providers.checkedOn))}</span>
-      </p>
+      <WatchFoot
+        link={groups.length > 0 ? providers.link : null}
+        checkedOn={providers.checkedOn}
+      />
     </section>
   )
 }
 
 /** One kind of offer: its name, then the services' logos. */
-function Offers({ group }: { group: ProviderGroup }) {
+function Offers({ group }: { group: OfferGroup }) {
   const label = useId()
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

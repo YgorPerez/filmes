@@ -1,4 +1,4 @@
-import { plural } from './personal-words.ts'
+import { plural } from './words.ts'
 
 // The Listas page's card and the form of a new one (#2986), in the same words
 // on the site, the phone and the TV. The form opens behind the page's + and

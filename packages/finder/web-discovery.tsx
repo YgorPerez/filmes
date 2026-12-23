@@ -1,3 +1,4 @@
+import { EXPLORE_WORDS } from './explore-words'
 import { canExpand, catalogSearch, clearGallery } from './title-search'
 import { viewerFilters } from './filter-fields'
 import {
@@ -606,7 +607,7 @@ export function createWebDiscovery({
   }) {
     const next = all ? catalogSearch(filters) : clearGallery(filters)
     if (Object.keys(next).length === Object.keys(filters).length) return null
-    const label = all ? 'Buscar em todo o catálogo' : 'Limpar filtros'
+    const label = all ? EXPLORE_WORDS.everywhere : 'Limpar filtros'
     const group = groupChoice(person, next, chooser)
     if (!group)
       return (

@@ -1,3 +1,4 @@
+import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { capitalized } from '@filmes/finder/stats-words'
 import type {
   HouseholdDefaultsRefusal,
@@ -26,8 +27,7 @@ export const HOUSEHOLD_DEFAULTS = {
     anos: 'Os anos precisam estar entre 1870 e 2100, o primeiro antes do segundo.',
     crianca: 'A idade da criança vai até 17 anos.',
     pedido: 'Algum padrão não vale: confira os Climas e as Restrições.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
+    ...SAVE_REFUSALS,
   } satisfies Record<HouseholdDefaultsRefusal, string>,
   chips: {
     title: 'Casa',

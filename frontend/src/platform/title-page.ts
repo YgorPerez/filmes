@@ -24,8 +24,8 @@ import type {
   TitlePage,
   TitleSocial,
   TitleYou,
-  WatchOffers,
 } from '@filmes/finder/title-page'
+import type { WatchOffers } from '@filmes/finder/watch-offers'
 import { firstNames } from '@filmes/finder/title-page'
 import { ownSourceText } from '#/ui/account-labels'
 import { FILM_ACTIONS } from '#/ui/film-declared'

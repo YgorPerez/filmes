@@ -1,3 +1,4 @@
+import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { DEFAULT_SIZE, sessionListState } from '#/content/request-fields'
 import { LIST_FILTERS } from './gallery-query'
 import type { KeyboardEvent } from 'react'
@@ -27,7 +28,7 @@ import type {
   SeenReaction,
 } from '@filmes/engine'
 import { capitalized, DJ_PANEL } from './household-settings'
-import { WATCH } from './service-ids'
+import { WATCH } from '@filmes/finder/watch-offers'
 import {
   ASK_FILM,
   ASK_GROUPS,
@@ -972,8 +973,7 @@ export const FEEDBACK = {
       'Mais de um filme tem esse título. Ponha o ano entre parênteses ou use o ID do IMDb (tt…).',
     pedido: 'Um valor do formulário não vale. Confira e grave de novo.',
     fechada: 'Esta Sessão já está fechada.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
+    ...SAVE_REFUSALS,
   } satisfies Record<FeedbackRefusal, string>,
 } as const
 

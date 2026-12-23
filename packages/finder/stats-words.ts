@@ -1,9 +1,9 @@
-import { MONTHS } from './personal-words.ts'
+import { MONTHS, MONTH_NAMES } from './dates.ts'
 import { meanStarsLabel, starsAmount } from './stars.ts'
 
 export const count = (n: number) => n.toLocaleString('pt-BR')
 
-const SHORT_MONTHS = MONTHS.map((month) => `${month.slice(0, 3)}.`)
+const SHORT_MONTHS = MONTHS.map((month) => `${month}.`)
 
 /** A month of `YYYY-MM`, short: "jan.". */
 export const monthName = (month: string) =>
@@ -193,7 +193,7 @@ export const STATS = {
       `${count(n)} ${n === 1 ? 'filme' : 'filmes'} ${when}`,
     inYearBar: (year: string) => `em ${year}`,
     inMonthBar: (month: string) =>
-      `em ${MONTHS[Number(month.slice(5, 7)) - 1] ?? month} de ${month.slice(0, 4)}`,
+      `em ${MONTH_NAMES[Number(month.slice(5, 7)) - 1] ?? month} de ${month.slice(0, 4)}`,
     onWeekday: [
       'às segundas',
       'às terças',

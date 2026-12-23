@@ -1,7 +1,7 @@
 // Meu gosto (#2985, map #2937 D33) as the site, the phone and the TV say it: what she likes, her Vetos, what she said
 // and her Compatibilidade, in this order, then the way to her Notas.
 
-import { plural } from './personal-words.ts'
+import { plural } from './words.ts'
 
 export const TASTE_WORDS = {
   title: 'Meu gosto',

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import type { PlaybackProfile, PlaybackProfileJson } from '@filmes/engine'
 import {
+  PLAYBACK_LABELS,
   LANGUAGES,
   PREFERRED_AUDIO,
   PLAYBACK_QUALITIES,
@@ -135,10 +136,10 @@ function EpisodeSection({ values }: { values: PlaybackProfile }) {
       lead="Antes do próximo episódio, você tem 10 segundos para cancelar."
     >
       <CheckField name="reproducao-automatica" checked={values.autoplay}>
-        Reproduzir o próximo episódio automaticamente
+        {PLAYBACK_LABELS.autoplay}
       </CheckField>
       <CheckField name="pular-aberturas" checked={values.autoSkip}>
-        Pular aberturas e resumos automaticamente
+        {PLAYBACK_LABELS.autoSkip}
       </CheckField>
     </Panel>
   )
@@ -153,13 +154,13 @@ function AudioSection({ values }: { values: PlaybackProfile }) {
     >
       <PreferenceSelect
         name="audio-preferido"
-        label="Idioma de áudio preferido"
+        label={PLAYBACK_LABELS.preferredAudioLanguage}
         options={PREFERRED_AUDIO}
         defaultValue={values.preferredAudioLanguage}
       />
       <PreferenceSelect
         name="audio-alternativo"
-        label="Idioma de áudio alternativo"
+        label={PLAYBACK_LABELS.fallbackAudioLanguage}
         options={LANGUAGES}
         defaultValue={values.fallbackAudioLanguage}
       />
@@ -188,11 +189,10 @@ function SubtitleSection({
         name="legenda-audio-diferente"
         checked={values.subtitlesOnlyWhenAudioDiffers}
       >
-        Só mostrar legendas quando o áudio não estiver no meu idioma
+        {PLAYBACK_LABELS.subtitlesOnlyWhenAudioDiffers}
       </CheckField>
       <CheckField name="legenda-sincronizar" checked={values.subtitleAutosync}>
-        Sincronizar automaticamente as legendas feitas para outra versão do
-        filme
+        {PLAYBACK_LABELS.subtitleAutosync}
       </CheckField>
     </Panel>
   )

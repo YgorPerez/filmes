@@ -1,11 +1,8 @@
+import { SAVE_REFUSALS, plural } from '@filmes/finder/words'
 import { FEED_ITEM } from '@filmes/finder/feed-words'
 import { shortDate } from './dates'
 import type { ReactionAnswer } from '#/content/person-action'
 import { FOLLOW_ROWS } from '@filmes/finder/you-words'
-
-/** "1 entrada", "3 entradas". */
-const count = (n: number, one: string, many: string) =>
-  `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
 
 // The start of a long text for a card (the Feed's Resenha, #599).
 
@@ -29,14 +26,14 @@ export const SPOILER = {
 
 export const REACTIONS = {
   title: 'Curtidas e comentários',
-  hearts: (n: number) => count(n, 'curtida', 'curtidas'),
+  hearts: (n: number) => plural(n, 'curtida', 'curtidas'),
   heart: 'Curtir',
   hearted: 'Curtiu',
   heartBusy: 'Enviando…',
   signIn: 'Entre para curtir e comentar',
   comments: {
     title: 'Comentários',
-    count: (n: number) => count(n, 'comentário', 'comentários'),
+    count: (n: number) => plural(n, 'comentário', 'comentários'),
     empty: 'Nenhum comentário ainda.',
     more: 'Aqui aparecem só os 50 primeiros comentários.',
     label: 'Seu comentário',
@@ -65,7 +62,7 @@ export const REACTIONS = {
     pedido: 'O comentário precisa de um texto, de até 2.000 letras.',
     alvo: 'Isso não está mais aqui. Foi apagado, ficou privado ou você não pode mais ver.',
     conta: 'Só quem entrou com a própria Conta curte e comenta.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    indisponivel: SAVE_REFUSALS.indisponivel,
     falha: 'Não deu para salvar.',
   } satisfies Record<ReactionAnswer, string>,
 } as const
@@ -190,7 +187,7 @@ export const PROFILE = {
     forgotten: 'não lembra quando',
     spoiler: SPOILER.show,
     reactions: (hearts: number, comments: number) =>
-      `${count(hearts, 'curtida', 'curtidas')} · ${count(comments, 'comentário', 'comentários')}`,
+      `${plural(hearts, 'curtida', 'curtidas')} · ${plural(comments, 'comentário', 'comentários')}`,
   },
   entry: {
     of: 'Diário de',
