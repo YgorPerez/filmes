@@ -626,7 +626,7 @@ function LoadingLines({
       </div>
       <p
         role="status"
-        className="min-h-[2lh] text-caption text-fg-2 tabular-nums @lg:min-h-[1lh] @lg:text-body-m"
+        className="min-h-[2lh] text-caption tabular-nums @lg:min-h-[1lh] @lg:text-body-m"
       >
         {loadingLine(step)}
       </p>

@@ -192,7 +192,7 @@ export function CutGame({
       {hint && (
         <button
           type="button"
-          className="absolute inset-0 m-auto h-11 w-fit rounded-full px-4 text-caption text-fg-2 focus-visible:outline-2 focus-visible:outline-fg"
+          className="absolute inset-0 m-auto h-11 w-fit rounded-full px-4 text-caption focus-visible:outline-2 focus-visible:outline-fg"
           onClick={press}
         >
           {CUT_WORDS.hint.touch}
