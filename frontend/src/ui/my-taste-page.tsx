@@ -1,9 +1,13 @@
-import { type MyTastePart, importsPath, personPath } from '#/content/paths'
+import {
+  type MyTastePart,
+  importsPath,
+  MY_TASTE,
+  personPath,
+} from '#/content/paths'
 import {
   readProblemParam,
   bonusField,
   CHOICE_ACTION,
-  CHOICE_PATH,
   linkField,
   minimumField,
   RATING_STEPS,
@@ -30,11 +34,9 @@ import { PersonScreen } from './people'
 import { ProgramList } from './household'
 import { choiceSettingsSubmit } from '#/content/people-mutations'
 import type { Bonus, ChoiceSettingsJson, ChoiceValues } from '@filmes/engine'
-import { CHOICE, CHOICE_DONE, CHOICE_REFUSALS } from './account-labels'
+import { CHOICE, CHOICE_DONE, CHOICE_REFUSALS, PERSON } from './account-labels'
 import { formatNumber } from './ds/nota'
 import { Screen } from './ds/page-head'
-import { LinkList } from './ds/fold-row'
-import { YOU_BACK } from './dates'
 import { ValidatedForm } from './post-form'
 import { Alert, PlainNotice } from './ds/notice'
 import { SelectField, Submit } from './person-parts'
@@ -262,7 +264,7 @@ function choiceHead(
   const person = other === true ? settings?.person : undefined
   const back =
     person === undefined
-      ? YOU_BACK
+      ? { href: MY_TASTE, label: PERSON.myTaste }
       : { href: personPath(person, false), label: settings?.name ?? person }
   const title =
     person === undefined ? CHOICE.title : CHOICE.titleOf(settings?.name ?? '')
@@ -327,23 +329,12 @@ export function ChoiceSettingsScreen({
   )
 }
 
-/** Meu gosto's way to the screen, in the Gosto tab. */
-function ChoiceSettingsLink() {
-  // A menu row with its chevron, as Você's (#1456): it leads to a page.
-  return (
-    <LinkList
-      items={[{ href: CHOICE_PATH, label: CHOICE.link, hint: CHOICE.linkLead }]}
-    />
-  )
-}
-
-// Meu gosto (map #218), the logged-in Dono's own Pessoa page, in two tabs (#926, #1419): Gosto (her glance,
-// Favoritos, Notas, taste and Programas) and O que você disse (her Vetos, Declarados and Relatos, #1300); and the two
-// pages Você leads to that were tabs of it (#1419): Dados e apps (the connector and the setup guide's leftovers,
-// "Seus dados" with its download, #605, and restore, #642) and Conta (her name, her Perfil's switch, #594,
-// her browsers' Avisos, #582, who keeps her, whom she blocks, #604, her connected phones and apps, #2112, and Excluir
-// minha conta). Each loads only what it
-// shows; the notice of her hidden Perfil is on every one.
+// Meu gosto (map #218), the logged-in Dono's own Pessoa page: what she likes, her Vetos, what she said and her
+// Compatibilidade (#2985), and the lists of her Notas and her Programas. Você's Dados and Conta are parts of the same
+// page (#1419): Dados e apps (the connector and the setup guide's leftovers, "Seus dados" with its download, #605, and
+// restore, #642) and Conta (her name, her Perfil's switch, #594, her browsers' Avisos, #582, who keeps her, whom she
+// blocks, #604, her connected phones and apps, #2112, and Excluir minha conta). Each loads only what it shows; the
+// notice of her hidden Perfil is on every one.
 
 type MyTastePageProps = {
   person: string
@@ -361,9 +352,7 @@ export function MyTastePage({ person, part, search, data }: MyTastePageProps) {
       page={page}
       tab={part}
       start={data.start}
-      trakt={data.trakt}
       pending={data.pending}
-      taste={data.taste}
       push={data.push}
       profile={
         profile && (
@@ -380,12 +369,7 @@ export function MyTastePage({ person, part, search, data }: MyTastePageProps) {
       spot={em}
       problem={readProblemParam(campo)}
       saved={item}
-      programs={
-        <>
-          <ChoiceSettingsLink />
-          <ProgramList programs={programs} answer={programa} />
-        </>
-      }
+      programs={<ProgramList programs={programs} answer={programa} />}
       myData={<MyDataPart search={search} restore={restore} />}
       banner={
         <Banner person={person} search={search} hidden={moderation.hidden} />

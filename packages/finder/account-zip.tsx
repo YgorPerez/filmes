@@ -180,7 +180,7 @@ export function AccountZip({
     else
       setMessage(
         result === 'interrupted'
-          ? 'Não foi possível confirmar o resultado. Confira o Histórico e faça uma nova prévia antes de repetir.'
+          ? 'Não foi possível confirmar o resultado. Confira o Diário e faça uma nova prévia antes de repetir.'
           : outcome(result),
       )
   }

@@ -9,7 +9,7 @@ test('Dica: the old link opens Pedir filme', async ({ page }) => {
   await page.goto('/dica')
   await expect(page).toHaveURL(/\/sessoes\/nova$/)
   await expect(
-    page.getByRole('heading', { level: 1, name: 'Quem vai assistir?' }),
+    page.getByRole('heading', { level: 1, name: 'Pedir filme' }),
   ).toBeVisible()
 
   await page.goto('/dica?tipo=serie&clima=tanto-faz')

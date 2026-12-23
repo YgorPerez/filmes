@@ -171,8 +171,8 @@ async function castFromBrowser(tv: Receiver, page: Page, info: TestInfo) {
   tv.send({ type: 'host', household, attendees: ['iara'] })
   const { id } = await tv.next()
   await loginAsBruno(page)
-  await page.goto('/casas/casa-do-bruno')
-  const panel = page.getByRole('region', { name: 'Finder TV' })
+  await page.goto('/casas/casa-do-bruno?ajustes=tecnicos#tvs')
+  const panel = page.getByRole('region', { name: 'Aparelhos' })
   await panel
     .getByRole('button', {
       name: 'Controlar TV ' + String(id).slice(-4).toUpperCase(),

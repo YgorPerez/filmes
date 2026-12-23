@@ -50,8 +50,7 @@ import {
 } from './visibility.ts'
 import { readHouseholds } from '../households/Household.ts'
 import { visibleListCount } from './lists.ts'
-import { history } from './history.ts'
-import { profileWatchedMarks } from './watched.ts'
+import { seenCounts } from './history.ts'
 
 // Seguir (#597, map #459, ADR 0012): a Pessoa with her own Conta follows a public Perfil, one way and with no
 // approval, and stops when she wants. Whom she follows is her document `follows/<slug>.md`:
@@ -751,7 +750,7 @@ export const trimKeepers = (input: TrimKeepersInput) =>
 // The Perfil (#591, map #459, ADR 0012): what anyone may read of a Pessoa with her own Conta, at `/u/<handle>`, and
 // the switch she turns it off with on Meu gosto. The Perfil has her name, the day her Conta was made and how many
 // public Diário entries and Listas she has, whom she follows and who follows her, her Favoritos (#1174) and, with
-// her switch on, how many films she watched (#1677, `watched.ts`); the e-mail and the rest of her taste never. Not
+// her switch on, how much she saw (#2959, `history.ts`); the e-mail and the rest of her taste never. Not
 // public, not claimed or not there: all answer `not_found`, so a handle tells nothing.
 
 export interface PublicProfileInput {
@@ -773,15 +772,18 @@ export interface PublicProfile {
   readonly public: boolean
   /** Only for her: "Mostrar meu Histórico no Perfil" (#1743). */
   readonly showHistory?: boolean
-  /** What the Perfil lists, as many as the viewer may see: the Listas (#595), follows (#597) and the films of "Já viu"
-   * (#1677, zero with her switch off). */
+  /** What the Perfil lists, as many as the viewer may see: the Listas (#595), the follows (#597) and what she saw
+   * (`SeenCounts`, #2959), zero for anyone else with her Histórico off the Perfil. */
   readonly counts: {
     readonly lists: number
     readonly followers: number
     readonly following: number
+    /** Filmes vistos. */
     readonly watched: number
-    /** The watches of her Histórico (#1743), zero with her switch off. */
+    /** Vezes: the watches of those films in her Histórico (#1743). */
     readonly history: number
+    /** Séries vistas. */
+    readonly shows: number
   }
   /** Her Favoritos (#660), up to 4, in her order: public with the Perfil
    * (#1174). */
@@ -819,6 +821,11 @@ export const publicProfile = (
     if (person === null || !rule.canSeeProfile(person.slug))
       return yield* notFound(input.handle)
     const follows = yield* followCounts(rule, person.slug)
+    const seen = yield* seenCounts({
+      person: person.slug,
+      viewer: input.viewer,
+      ...(input.as !== undefined && { as: input.as }),
+    })
     return {
       ...hiddenNotice(rule, profileTarget(person.slug)),
       handle: person.slug,
@@ -831,13 +838,9 @@ export const publicProfile = (
       counts: {
         lists: yield* visibleListCount(person.slug, rule),
         ...follows,
-        watched: (yield* profileWatchedMarks(rule, person.slug)).length,
-        history: (yield* history({
-          person: person.slug,
-          viewer: input.viewer,
-          ...(input.as !== undefined && { as: input.as }),
-          limit: 1,
-        })).total,
+        watched: seen.films,
+        history: seen.viewings,
+        shows: seen.shows,
       },
       favorites: yield* (yield* Sqlite).read((db) =>
         favoritesOf(db, person.slug),
@@ -903,8 +906,8 @@ export const setShowHistory = (
   Effect.map(
     changeVisibility(
       input,
-      `${input.show ? 'mostra' : 'esconde'} o Histórico`,
-      'só a própria Pessoa decide se mostra o Histórico',
+      `${input.show ? 'mostra' : 'esconde'} o Diário`,
+      'só a própria Pessoa decide se mostra o Diário',
     ),
     (result) => ({ ...result, show: input.show }),
   )

@@ -88,6 +88,7 @@ const appPlugins = (): PluginOption[] => [
     features: { websocket: true },
     plugins: ['./server/process-exit.ts'],
     handlers: [
+      { route: '/meu-gosto/audio', handler: './server/old-audio.ts' },
       { route: '/api/tv/ao-vivo', handler: './server/live.ts' },
       // The WebTorrent tracker of the pages that play one torrent (#2574).
       { route: '/api/tv/sinal', handler: './server/signal.ts' },
@@ -144,10 +145,10 @@ export default defineConfig({
               includeDependenciesRecursively: false,
               minSize: 4096,
               groups: [
-                // The personal history and comparison pages share profile controls.
+                // The Diário with its entry's sheet, and the comparison pages, share profile controls.
                 {
                   name: 'people-pages',
-                  test: /\/routes\/_owner\/(?:historico\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
+                  test: /\/ui\/(?:diary(?:-entry)?|watch-meta)\.tsx$|\/routes\/_owner\/(?:diario\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -168,7 +169,7 @@ export default defineConfig({
                 // Você, Ajustes and Sobre o Finder both read the version and its news.
                 {
                   name: 'you-pages',
-                  test: /\/ui\/(?:about-page|you-landing|updates)\.tsx$|\/packages\/finder\/release-notes\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
+                  test: /\/ui\/(?:about-page|you-landing|updates)\.tsx$|\/packages\/finder\/(?:release-notes|about-words)\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -198,7 +199,7 @@ export default defineConfig({
                 // repeat the same imports when split into tiny chunks.
                 {
                   name: 'session-pages',
-                  test: /\/ui\/sessions\.tsx$|\/routes\/_owner\/sessoes\/(?:nova|index|\$sessao\/(?:index|pedido|contar))\.tsx\?/,
+                  test: /\/ui\/session(?:s|-list)\.tsx$|\/routes\/_owner\/sessoes\/(?:nova|index|\$sessao\/(?:index|pedido|contar))\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -207,6 +208,13 @@ export default defineConfig({
                   // and route shell. Compress their thin wrappers together.
                   name: 'title-pages',
                   test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?|nome\/\$id)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  // Reprodução and Meu perfil (#2961) save through one form.
+                  name: 'playback-settings',
+                  test: /\/(?:routes\/_owner\/(?:reproducao|voce_\.perfil)\.tsx\?|ui\/(?:audio-profile-page|my-profile-page|preferences-form|settings-head|subtitle-languages|subtitle-appearance-fields|ds\/avatar-gallery)\.tsx$|finder\/avatars\.ts$)/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -293,10 +301,12 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The Casa film page and the personal ficha share one player.
+                // The title page, one file per part (#2974), and the player it
+                // opens: each reads the other's pieces, so a screen that loads
+                // one always loads both.
                 {
                   name: 'viewing',
-                  test: /\/(?:ui\/(?:film-watch|continue-in-app|show-controls|season-previews)\.tsx$|finder\/(?:web-player|episode-marks)\.ts$)/,
+                  test: /\/ui\/(?:film-(?:about|actions|cast|details|evidence|form|head|own-part|rating|reasons|screen|seasons|sheet|shortcuts|social|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:title-back\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
                   priority: 7,
                 },
                 // The invite and the steps it shows (#2946): one file, that only
@@ -318,10 +328,13 @@ export default defineConfig({
                   priority: 7,
                   includeDependenciesRecursively: true,
                 },
-                // Widely used by editors and detail screens, but not by Home.
+                // Widely used by editors and detail screens, but not by Home. How she
+                // watches is here too: Você and Reprodução read it without the player.
+                // It reads `shared`, so nothing Explore loads goes here: `shared` reads Explore,
+                // and that loop breaks initialization.
                 {
                   name: 'film-labels',
-                  test: /\/ui\/film-declared\.ts$/,
+                  test: /\/(?:ui\/(?:film-(?:declared|sections|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff))\.ts$/,
                   priority: 7,
                 },
                 // The credits page and the frame it shares with the libraries' notices,
@@ -375,15 +388,14 @@ export default defineConfig({
                   priority: 7,
                   includeDependenciesRecursively: true,
                 },
-                // Cap shared chunks after grouping by fan-out. A minimum size can strand a dependency
-                // in a chunk that imports this one, breaking initialization.
-                // So can the cap: the two halves import each other, and one reads the other's
-                // words before they exist. A page loads both anyway, so keep it above the group's size.
+                // What most screens share, in one chunk without a `maxSize`: cut in two, the
+                // halves import each other, and one reads the other's words before they
+                // exist, so no page opens (#2982). A page loads both anyway. A `minSize` can
+                // strand a dependency in the same way.
                 {
                   name: 'shared',
                   minShareCount: 25,
                   priority: 3,
-                  maxSize: 900000,
                 },
                 // Give the authenticated shell and Home their own static
                 // dependencies before grouping the rest by fan-out. `theme-of`, a few

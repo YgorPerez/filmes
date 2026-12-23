@@ -683,13 +683,18 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     "lista-criar", "lista-salvar",
                     "nome", "importar", "baixar", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
                     "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje", "retomar",
-                    "desmarcar-episodio", "termos-reproducao", "relatorios" ->
+                    "desmarcar-episodio", "diario", "termos-reproducao", "relatorios" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }
                 if (action == "retomar" && status in 400..499 && status != 401) {
                     // A refused Continuar no app (#2571) names why; the device stays paired.
                     promise.resolve(data)
+                    return@execute
+                }
+                if (action == "diario" && status in setOf(400, 404)) {
+                    // Why the entry did not change (#2983), for the sheet to say.
+                    promise.reject("refused", runCatching { JSONObject(data).optString("error") }.getOrDefault(""))
                     return@execute
                 }
                 if (status !in 200..299) {

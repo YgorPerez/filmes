@@ -241,12 +241,12 @@ describe('feed', () => {
       publicProfile({ handle: 'beto', viewer: 'beto' }),
     )
     expect(own.showHistory).toBe(false)
-    expect(own.counts.watched).toBe(0)
+    expect(own.counts.watched).toBeGreaterThan(0)
     expect(own.counts.history).toBeGreaterThan(0)
     expect(
       (await fixture.ok(publicProfile({ handle: 'beto', viewer: 'ana' })))
-        .counts.history,
-    ).toBe(0)
+        .counts,
+    ).toMatchObject({ watched: 0, history: 0, shows: 0 })
 
     await fixture.ok(
       setShowHistory({ person: 'beto', show: true }),

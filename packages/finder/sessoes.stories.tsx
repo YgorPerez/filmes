@@ -1,11 +1,15 @@
+import { useState } from 'react'
+import type { SessionRow } from './session-list'
 import { SessionsScreen } from './sessions-screen'
+import { FILMS } from './story-films'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { storySessions } from './story-sessions'
+import type { TellFilm } from './tell'
 
-// Sessões on the phone and the TV (#2723): Pedir filme with Ana and
-// Iara in the room, then the Casa's Sessões, the open ones first and two on
-// the same day, and the way in with a Código. As in the app, the page sits
+// Sessões on the phone and the TV (#2723): the way to Pedir filme
+// (`pedir.stories.tsx`), the notice of the ones to tell, then the Casa's
+// Sessões by their posters, and the way in with a Código. As in the app, the page sits
 // in the frame's own scroll and margin.
 
 export default {
@@ -16,43 +20,86 @@ export default {
 
 const press = () => undefined
 
-const access = storySessions({
-  listed: [
-    { id: 's-1220', date: '2026-12-20T21:10:00Z', people: ['Iara', 'Ana'] },
-    {
-      id: 's-1220b',
-      date: '2026-12-20T18:40:00Z',
-      film: 'tt9000101',
-      people: ['Iara', 'Teo', 'Ana'],
-      filmTitle: 'O Farol de Areia',
-    },
-    { id: 's-1213', date: '2026-12-13T19:55:00Z', told: true },
-    { id: 's-1206', date: '2026-12-06T21:30:00Z', told: true },
-  ],
-})
+const ana = { person: 'ana', name: 'Ana' }
+const iara = { person: 'iara', name: 'Iara' }
+const teo = { person: 'teo', name: 'Teo' }
+const [FAROL, MILAGRES, CAIS] = FILMS.map(({ id, title, poster }) => ({
+  id,
+  title,
+  poster,
+})) as [TellFilm, TellFilm, TellFilm]
 
-const PROFILES = [
-  { person: 'ana', name: 'Ana' },
-  { person: 'iara', name: 'Iara' },
-  { person: 'teo', name: 'Teo' },
+const ROWS: SessionRow[] = [
+  {
+    id: 's-1220',
+    date: '2026-12-20',
+    when: 'Hoje',
+    people: [iara, ana],
+    films: [FAROL, CAIS, { ...MILAGRES, progress: 0.4 }],
+    more: 2,
+    state: 'open',
+  },
+  {
+    id: 's-1218',
+    date: '2026-12-18',
+    when: 'Sexta',
+    people: [iara, teo, ana],
+    films: [MILAGRES, FAROL, CAIS],
+    state: 'to-tell',
+  },
+  {
+    id: 's-1217',
+    date: '2026-12-17',
+    when: 'Quinta',
+    people: [iara, ana],
+    films: [CAIS],
+    chosen: true,
+    state: 'to-tell',
+  },
+  {
+    id: 's-1213',
+    date: '2026-12-13',
+    when: '13 dez',
+    people: [
+      { ...iara, rating: 9 },
+      { ...teo, level: 'liked' },
+      { ...ana, rating: 6 },
+    ],
+    films: [FAROL],
+    chosen: true,
+    state: 'told',
+  },
+  {
+    id: 's-1206',
+    date: '2026-12-06',
+    when: '6 dez',
+    people: [{ ...iara, rating: 10 }, ana],
+    films: [MILAGRES],
+    chosen: true,
+    state: 'told',
+  },
 ]
+
+const accessOf = (rows: readonly SessionRow[]) =>
+  storySessions({
+    listed: rows.map((row) => ({ id: row.id, date: row.date, row })),
+  })
 
 function Sessoes({
   television,
-  viewers = ['ana', 'iara'],
+  rows = ROWS,
 }: {
   television: boolean
-  viewers?: string[]
+  rows?: readonly SessionRow[]
 }) {
+  const [access] = useState(() => accessOf(rows))
   return (
     <ScreenFrame television={television} tab="sessions">
       <SessionsScreen
         enter={press}
         tv={television}
         access={access}
-        profiles={PROFILES}
-        viewers={viewers}
-        chosen="ana"
+        ask={press}
         back={press}
         open={press}
       />
@@ -62,10 +109,50 @@ function Sessoes({
 
 export const Phone = { ...phone, render: () => <Sessoes television={false} /> }
 
-/** Ana alone: the hint says why Recomendar já waits (#2885). */
-export const PhoneAlone = {
+type Play = { userEvent: { click: (element: Element) => Promise<void> } }
+
+const buttons = () => [...document.querySelectorAll('[role=button]')]
+const nameOf = (node: Element) => node.getAttribute('aria-label') ?? ''
+
+/** A button whose name starts with `words`, once it is on the page. */
+async function button(words: string) {
+  for (let i = 0; i < 50; i++) {
+    const found = buttons().find((node) => nameOf(node).startsWith(words))
+    if (found) return found
+    await new Promise(requestAnimationFrame)
+  }
+  throw new Error('No button ' + words)
+}
+
+/** The notice opens the ones to tell; a tap there opens Contar como foi,
+ * and its way back comes here. */
+export const PhoneToTell = {
   ...phone,
-  render: () => <Sessoes television={false} viewers={['ana']} />,
+  render: () => <Sessoes television={false} />,
+  play: async ({ userEvent }: Play) => {
+    await userEvent.click(await button('2 Sessões para contar'))
+    await userEvent.click(await button('Cais'))
+    await userEvent.click(await button('Voltar para Para contar'))
+    await button('Cais')
+    if (buttons().some((node) => nameOf(node).startsWith('O Farol')))
+      throw new Error('A told Sessão among the ones to tell')
+  },
+}
+
+/** Nothing to tell: no notice. */
+export const PhoneAllTold = {
+  ...phone,
+  render: () => (
+    <Sessoes
+      television={false}
+      rows={ROWS.filter((row) => row.state === 'told')}
+    />
+  ),
+  play: async () => {
+    await button('O Farol de Areia')
+    if (buttons().some((node) => nameOf(node).includes('para contar')))
+      throw new Error('A notice with nothing to tell')
+  },
 }
 
 export const TV = { ...tv, render: () => <Sessoes television /> }

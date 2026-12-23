@@ -5,6 +5,8 @@ import {
   filmSearch,
   UNSEE_UNDO_MS,
 } from '#/content/person-action'
+import { newList } from '@filmes/finder/edits'
+import { NEW_LIST } from '@filmes/finder/list-card'
 import { starsLabel } from '@filmes/finder/stars'
 import type { CardSends, MarkedFilm } from './card-marks'
 import { FILM_REFUSALS } from './film-refusals'
@@ -704,6 +706,17 @@ async function postList(person: string, film: MarkedFilm, on: boolean) {
   }
 }
 
+/** A new Lista with the film, as `/listas` makes one (#2986). */
+async function postNewList(person: string, film: MarkedFilm, title: string) {
+  const made = await saveEdit({
+    id: crypto.randomUUID(),
+    person,
+    ...newList(title, film.id),
+  }).catch(() => ({ to: '' }))
+  if ('listId' in made && made.listId) return {}
+  return made.to === undefined ? undefined : { notice: NEW_LIST.failed }
+}
+
 /** Não vi and its Desfazer, as the film's page posts them (#2029): the
  * answer is the address that page would go to. */
 async function postUnsee(film: string, action: 'nao-vi' | 'desfazer-nao-vi') {
@@ -731,6 +744,7 @@ export const cardSends = (person: string): CardSends => ({
   unsee: ({ id }) => postUnsee(id, 'nao-vi'),
   restore: ({ id }) => postUnsee(id, 'desfazer-nao-vi'),
   list: (film, on) => postList(person, film, on),
+  newList: (film, title) => postNewList(person, film, title),
 })
 
 // The Galeria's pages as TanStack Query holds them (#894): one infinite query per address, which the route's loader

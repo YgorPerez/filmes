@@ -31,8 +31,10 @@ export type Opening = {
 const TABS: Readonly<Record<string, Tab>> = {
   sessions: 'sessions',
   session: 'sessions',
+  ask: 'sessions',
   friends: 'friends',
   menu: 'you',
+  household: 'you',
   you: 'you',
   downloads: 'you',
   library: 'you',

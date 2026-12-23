@@ -1,36 +1,36 @@
+import { personHref, initialsOf } from './ficha-words'
+import { PageCast } from './film-cast'
+import { hasDetails } from './ficha-words'
+import { SECTION_IDS, SECTION_SCROLL } from './film-sections'
 import type {
+  FilmDetails as Details,
   ClassIndRating,
-  ContentNote,
   ContentNotes,
-  CastMember,
+  ContentNote,
   DetailEntity,
   FilmCrew,
-  FilmDetails as Details,
+  CastMember,
 } from '@filmes/engine'
-import { Chip } from './ds/chip'
 import {
   ageRatingLabel,
-  foreignRating,
   foreignRatingPrefix,
+  foreignRating,
+  ratingCountry,
   CREW_ROLES,
-  hasDetails,
-  SECTION_IDS,
-  SECTION_SCROLL,
   FILM_DETAILS,
-} from './film-declared'
-import { AppLink } from './ds/button'
-import { useState, useId, type ReactNode } from 'react'
-import type { LoadContentNotes } from './film-declared'
+} from './ficha-words'
+import type { LoadContentNotes } from './film-loaders'
+import { Chip } from './ds/chip'
 import { FoldRow } from './ds/fold-row'
-import { PendingLine } from './ds/button'
+import { AppLink, PendingLine } from './ds/button'
+import { useState, type ReactNode, useId } from 'react'
 import {
-  Carousel,
-  CarouselContent,
   CarouselItem,
-  CarouselNext,
+  Carousel,
   CarouselPrevious,
+  CarouselNext,
+  CarouselContent,
 } from './shadcn/carousel'
-import { ratingCountry } from './film-declared'
 
 type Rated = Pick<Details, 'ageRating' | 'convertedRating'>
 
@@ -258,15 +258,6 @@ const PAGE_LINK =
 // (`tap-target`).
 const PERSON_LINK =
   'tap-target inline-block min-h-6 leading-6 text-ink underline decoration-rule underline-offset-3 hover:decoration-ink'
-
-const personHref = (id: string) => `/nome/${encodeURIComponent(id)}`
-
-/** "AR" of "Ana Ribeira": the first and the last word's initials. */
-const initialsOf = (name: string) => {
-  const words = name.trim().split(/\s+/).filter(Boolean)
-  const ends = words.length > 1 ? [words[0]!, words.at(-1)!] : words
-  return ends.map((word) => word[0]!.toLocaleUpperCase('pt-BR')).join('')
-}
 
 const names = (list: ReadonlyArray<{ readonly name: string }>) =>
   list.map(({ name }) => name).join(', ')
@@ -563,86 +554,7 @@ export function FilmDetails({
   )
 }
 
-function PageFace({ member }: { member: CastMember }) {
-  const ring = 'size-16 shrink-0 rounded-full border border-line bg-sunken'
-  return member.photo ? (
-    <img
-      src={member.photo}
-      alt=""
-      width={64}
-      height={64}
-      decoding="async"
-      loading="lazy"
-      className={`${ring} object-cover`}
-    />
-  ) : (
-    <span
-      aria-hidden="true"
-      className={`${ring} inline-flex items-center justify-center text-title-s text-fg-2`}
-    >
-      {initialsOf(member.name)}
-    </span>
-  )
-}
-
-function PageCastItem({ member }: { member: CastMember }) {
-  const body = (
-    <>
-      <PageFace member={member} />
-      <span className="text-control-s break-words text-fg">{member.name}</span>
-    </>
-  )
-  return (
-    <CarouselItem className="w-22">
-      <div className="flex flex-col items-center gap-1 text-center">
-        {member.id ? (
-          <AppLink
-            href={personHref(member.id)}
-            className="flex flex-col items-center gap-1.5 rounded-md hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-          >
-            {body}
-          </AppLink>
-        ) : (
-          body
-        )}
-        {member.character && (
-          <span className="text-caption break-words text-fg-2">
-            {member.character}
-          </span>
-        )}
-      </div>
-    </CarouselItem>
-  )
-}
-
-function PageCast({ cast }: { cast: ReadonlyArray<CastMember> }) {
-  const heading = useId()
-  if (cast.length === 0) return null
-  return (
-    <Carousel>
-      <div
-        id={SECTION_IDS.cast}
-        className={`flex flex-col gap-2 ${SECTION_SCROLL}`}
-      >
-        <div className="flex items-center justify-between gap-3">
-          <h3 id={heading} className="text-title-s">
-            {FILM_DETAILS.cast}
-          </h3>
-          <div className="flex gap-1">
-            <CarouselPrevious />
-            <CarouselNext />
-          </div>
-        </div>
-        <CarouselContent aria-labelledby={heading} variant="cast">
-          {cast.map((member) => (
-            <PageCastItem key={member.id || member.name} member={member} />
-          ))}
-        </CarouselContent>
-      </div>
-    </Carousel>
-  )
-}
-
+/** The Ficha técnica of the title page. */
 export function FilmViewDetails({ details }: { details: Details }) {
   const heading = useId()
   if (!hasDetails(details)) return null

@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { PRIVACY_EMAIL } from '#/content/terms'
-import { PageHeader } from './ds/page-head'
-import type { ScreenBack } from './ds/screen-back-link'
+import { PageHeader } from './ds/page-header'
+import type { ScreenBack } from './ds/screen-back'
 import { OutsideShell } from './outside-shell'
 import { longDate } from './dates'
 

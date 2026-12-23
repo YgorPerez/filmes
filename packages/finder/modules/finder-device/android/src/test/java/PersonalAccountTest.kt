@@ -173,10 +173,15 @@ class PersonalAccountTest {
         assertEquals(200 to """{"person":"bruno"}""", account.read("perfil"))
         assertEquals("Bearer access-1", site.seen.last().second)
 
-        site.routes["/api/pessoal/feed"] = mutableListOf(200 to """{"items":[],"next":null}""")
+        site.routes["/api/pessoal/feed"] = mutableListOf(200 to """{"items":[],"next":null}""", 200 to """{"items":[],"next":null}""")
         site.routes["/api/pessoal/resenhas"] = mutableListOf(200 to """{"items":[],"next":null}""")
         assertEquals(200, account.read("feed").first)
         assertEquals(200, account.read("resenhas").first)
+        // The Feed's blocks, and a page of one (#2960).
+        site.routes["/api/pessoal/bloco"] = mutableListOf(200 to """{"block":{"watches":[]}}""")
+        assertEquals(200, account.read("feed", mapOf("blocos" to "1")).first)
+        assertEquals("1", site.urls.last().queryParameter("blocos"))
+        assertEquals(200, account.read("bloco", mapOf("de" to "ana", "id" to "semana-2026-11-16")).first)
         assertThrows(IllegalArgumentException::class.java) { account.read("seguir") }
     }
 
@@ -263,6 +268,9 @@ class PersonalAccountTest {
         // A refusal keeps its code for the screen to say.
         site.routes["/api/pessoal/lista-criar"] = mutableListOf(400 to """{"error":"name_required"}""")
         assertEquals(400 to """{"error":"name_required"}""", account.act("lista-criar", "{}"))
+        // An entry of her Diário (#2983), and why it did not change.
+        site.routes["/api/pessoal/diario"] = mutableListOf(404 to """{"error":"alvo"}""")
+        assertEquals(404 to """{"error":"alvo"}""", account.act("diario", """{"action":"apagar"}"""))
         assertThrows(IllegalArgumentException::class.java) { account.act("perfil", "{}") }
         assertThrows(IllegalArgumentException::class.java) { account.act("../tv/sair", "{}") }
     }

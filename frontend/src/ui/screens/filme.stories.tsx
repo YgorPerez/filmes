@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
-import { FilmScreen } from '../film-view'
+import { FilmScreen } from '../film-screen'
 import { onScreen } from './screen.fixture'
 import { FILM_PAGE, playable } from './title-samples.fixture'
 

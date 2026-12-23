@@ -45,13 +45,14 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/_owner/amigos': 'Amigos',
   '/_owner/voce': 'Você',
   '/_owner/voce_/ajustes': 'Ajustes',
+  '/_owner/voce_/perfil': 'Meu perfil',
   '/_owner/voce_/sobre': 'Sobre o Finder',
   '/_owner/dica': 'Me dá uma dica',
   '/entrar': 'Entrar',
   '/aceite': 'Antes de começar',
   '/exemplo': 'Um exemplo de Cartaz',
   '/_owner/sessoes/': 'Sessões',
-  '/_owner/sessoes/nova': 'Nova Sessão',
+  '/_owner/sessoes/nova': 'Pedir filme',
   '/_owner/sessoes/$sessao/': (data) => {
     const date = text(read(data, 'page', 'session', 'date'))
     return date && `Sessão de ${weekdayDate(date)}`
@@ -87,7 +88,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/creditos_/bibliotecas': 'Bibliotecas de terceiros',
   '/u/$handle/': (data) => text(read(data, 'page', 'profile', 'name')),
   '/u/$handle/lista/$id': (data) => text(read(data, 'list', 'title')),
-  '/_owner/listas/': 'Suas Listas',
+  '/_owner/listas/': 'Listas',
   '/_owner/listas/$id': (data) => {
     const title = text(read(data, 'list', 'title'))
     return title && `Editar ${title}`

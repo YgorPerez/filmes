@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vite-plus/test'
 import {
   withCorrection,
   draftFor,
-  listedSessions,
   sessionPageInput,
   surpriseInput,
   surpriseParam,
@@ -39,13 +38,8 @@ import {
   requireOwner,
 } from './owner'
 import { childLimitOf, plainWarnings, input } from './form-fields'
-import {
-  countRequestOf,
-  dropped,
-  listDone,
-  listRefusal,
-  reorderFilms,
-} from './session-request'
+import { dropped, listDone, listRefusal, reorderFilms } from './session-request'
+import { countRequestOf } from './request-form'
 import { showActionInput } from '#/content/gallery'
 import {
   parseShowMarking,
@@ -67,7 +61,8 @@ import {
   watchPagePath,
 } from './person-action'
 import { listEdit, editOf } from './lists'
-import { moderationActionInput, reactionsInput } from '#/content/lists'
+import { moderationActionInput } from '#/content/lists'
+import { reactionsInput } from '#/content/reactions'
 import { FLAG_REASONS as ENGINE_REASONS } from '@filmes/engine'
 
 describe('sessions', () => {
@@ -356,15 +351,17 @@ describe('sessions', () => {
     })
   })
 
-  describe('Meu gosto’s tabs (#926)', () => {
-    it('opens on Gosto, or the tab the query names', () => {
+  describe('Meu gosto’s parts (#926, #2985)', () => {
+    it('opens on her taste, or the part the query names', () => {
       expect(myTasteTab({})).toBe('gosto')
       expect(myTasteTab({ aba: 'dados' })).toBe('dados')
+      expect(myTasteTab({ aba: 'notas' })).toBe('notas')
       expect(myTasteTab({ aba: 'outra' })).toBe('gosto')
     })
 
-    it('an old Ajustes link lands on O que você disse (#1300)', () => {
-      expect(myTasteTab({ aba: 'afinar' })).toBe('disse')
+    it('what she said is on her taste’s page, where its old links land (#2985)', () => {
+      expect(myTasteTab({ aba: 'disse' })).toBe('gosto')
+      expect(myTasteTab({ aba: 'afinar' })).toBe('gosto')
     })
 
     it('an old Avisos link lands on Conta, which holds them (#1364)', () => {
@@ -373,12 +370,12 @@ describe('sessions', () => {
       expect(myTasteTabParam('outra')).toBeUndefined()
     })
 
-    it('comes back to the tab of the form that posted', () => {
-      expect(myTasteTab({ em: 'vetos', feito: 'gravado' })).toBe('disse')
-      expect(myTasteTab({ em: 'declarados', feito: 'gravado' })).toBe('disse')
-      expect(myTasteTab({ item: 'declarados:abc123' })).toBe('disse')
-      expect(myTasteTab({ item: 'vetos:abc123' })).toBe('disse')
-      expect(myTasteTab({ em: 'vistos', feito: 'gravado' })).toBe('gosto')
+    it('comes back to the part of the form that posted', () => {
+      expect(myTasteTab({ em: 'vetos', feito: 'gravado' })).toBe('gosto')
+      expect(myTasteTab({ em: 'declarados', feito: 'gravado' })).toBe('gosto')
+      expect(myTasteTab({ item: 'vetos:abc123' })).toBe('gosto')
+      // A Nota taken out of the list of them.
+      expect(myTasteTab({ em: 'vistos', feito: 'removido' })).toBe('notas')
       expect(myTasteTab({ em: 'nome', erro: 'nome-usado' })).toBe('conta')
       expect(myTasteTab({ em: 'cuidam' })).toBe('conta')
       expect(myTasteTab({ perfil: 'fechado' })).toBe('conta')
@@ -386,12 +383,12 @@ describe('sessions', () => {
       expect(myTasteTab({ restaurar: 'abc' })).toBe('dados')
       expect(myTasteTab({ 'restauro-erro': 'falha' })).toBe('dados')
       expect(myTasteTab({ erro: 'meus-dados' })).toBe('dados')
-      expect(myTasteTab({ programa: 'salvo' })).toBe('gosto')
+      expect(myTasteTab({ programa: 'salvo' })).toBe('programas')
     })
 
     it('gives each part its address: Dados and Conta are pages (#1419)', () => {
       expect(myTastePath('gosto')).toBe('/meu-gosto')
-      expect(myTastePath('disse')).toBe('/meu-gosto?aba=disse')
+      expect(myTastePath('notas')).toBe('/meu-gosto?aba=notas')
       expect(myTastePath('dados', 'conector')).toBe('/meu-gosto/dados#conector')
       expect(myTastePath('conta', 'perfil')).toBe('/meu-gosto/conta#perfil')
     })
@@ -560,31 +557,9 @@ describe('sessions', () => {
   })
 
   // What the Sessions' server functions decide before and after the
-  // engine: which Sessions "para contar" lists, the Session page's input,
-  // and the told Session a Feedback link finds.
-
-  const THERE = [{ owner: true }, { owner: false }]
-  const SESSIONS = [
-    { id: 'aberta', open: true, chosen: null, attendees: THERE },
-    {
-      id: 'vimos',
-      open: false,
-      chosen: { title: 'Fronteira' },
-      attendees: THERE,
-    },
-    { id: 'nada', open: false, chosen: null, attendees: [{ owner: false }] },
-  ]
+  // engine: the Session page's input and the told Session a Feedback link finds.
 
   describe('the Sessions server functions', () => {
-    it('lists every Session, or only the open ones for “para contar”', () => {
-      expect(listedSessions(SESSIONS, false)).toBe(SESSIONS)
-      expect(listedSessions(SESSIONS, true)?.map((s) => s.id)).toEqual([
-        'aberta',
-      ])
-      expect(listedSessions(null, true)).toBeNull()
-      expect(listedSessions(null, false)).toBeNull()
-    })
-
     it('takes the Session’s slug and only a note’s token', () => {
       expect(sessionPageInput({ session: 's1', note: 'tok-1' })).toEqual({
         session: 's1',
@@ -615,16 +590,19 @@ describe('sessions', () => {
 
     it('finds what a told Session saw, and nothing for an open or unknown one', () => {
       // `mine`: the Dono looking was there, and may correct it (#344).
-      expect(toldSession(SESSIONS, 'vimos')).toEqual({
-        title: 'Fronteira',
-        mine: true,
-      })
-      expect(toldSession(SESSIONS, 'nada')).toEqual({
-        title: null,
-        mine: false,
-      })
-      expect(toldSession(SESSIONS, 'aberta')).toBeUndefined()
-      expect(toldSession(null, 'vimos')).toBeUndefined()
+      const there = [{ owner: true }, { owner: false }]
+      const seen = {
+        open: false,
+        chosen: { title: 'Fronteira' },
+        attendees: there,
+      }
+      expect(toldSession(seen)).toEqual({ title: 'Fronteira', mine: true })
+      expect(
+        toldSession({ ...seen, chosen: null, attendees: [{ owner: false }] }),
+      ).toEqual({ title: null, mine: false })
+      expect(toldSession({ ...seen, open: true, chosen: null })).toBeUndefined()
+      expect(toldSession('unknown')).toBeUndefined()
+      expect(toldSession(null)).toBeUndefined()
     })
 
     it('a page with neither a note nor a Session to repeat has no draft', async () => {
@@ -1249,13 +1227,20 @@ describe('csv-map', () => {
       for (const alvo of [
         'imports:ana.letterboxd.2023-03-12',
         'imports:ana.trakt.r2023-03-12',
+        'watches:ana.semana-2026-11-16',
+        'watches:ana.import-letterboxd-2026-11-16',
       ])
         expect(
           parseReactionForm(
             reactionFormForm({ acao: 'curtir', alvo, voltar: day }),
           ),
         ).toEqual({ kind: 'heart', target: alvo, back: day })
-      for (const alvo of ['imports:ana', 'imports:ana.letterboxd.12-03-2023'])
+      for (const alvo of [
+        'imports:ana',
+        'imports:ana.letterboxd.12-03-2023',
+        'watches:ana',
+        'watches:ana.semana-16-11-2026',
+      ])
         expect(
           parseReactionForm(
             reactionFormForm({ acao: 'curtir', alvo, voltar: day }),

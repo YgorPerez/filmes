@@ -1278,28 +1278,6 @@ const feedbackOf = (id: string, front: YamlMapping) => {
   }
 }
 
-/** The chosen film's reactions of a counted Session, each Presente's
- * stored Nota prevista beside what she gave, as the Cartaz shows them but
- * without its cards: the home's "Última Sessão" (#1459). Null while open
- * or "não vimos nada". Reads only. */
-export const chosenReactions = (input: {
-  readonly session: string
-}): Effect.Effect<
-  ReadonlyArray<BillboardReaction> | null,
-  EngineError,
-  EngineServices
-> =>
-  Effect.gen(function* () {
-    const { frontmatter: front } = yield* readSession(input.session)
-    const feedback = feedbackOf(input.session, front)
-    if (feedback === null) return null
-    const attendees = texts(front.get('attendees'))
-    const item = mappings(front.get('recommendation')).find(
-      (film) => pyStrValue(film.get('id') ?? null) === feedback.chosen,
-    )
-    return reactionsOf(predictionsOf(item, attendees), feedback, attendees)
-  })
-
 function requestDetails(
   front: YamlMapping,
   people: ReturnType<typeof billboardPeople>,

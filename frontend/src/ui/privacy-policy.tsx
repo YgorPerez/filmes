@@ -1,7 +1,7 @@
 import { ACCOUNT_PAGE, MY_DATA_PAGE } from '#/content/paths'
 import { PRIVACY_POLICY, TERMS_PATH } from '#/content/terms'
 import { AppLink } from './ds/button'
-import type { ScreenBack } from './ds/screen-back-link'
+import type { ScreenBack } from './ds/screen-back'
 import {
   LEGAL_LINK as LINK,
   LegalList as List,
@@ -16,7 +16,7 @@ import {
 // (`docs/agents/operations.md`), users.sqlite's tables (`DataStore.ts`, `server-env.ts`), the cookies (`owners.ts`,
 // `households.ts`), the push subscription (`push.ts`), the sign-up IP sweep (`owners.ts`, in auth.sqlite, which no
 // backup copies), the torrent's peers and STUN (`packages/finder/browser-torrent.ts`, the app's and the Motor do
-// filmes), the trailer's frame (`film-view.tsx`, and the home's `ds/hero-trailer.tsx` and the TV's `TrailerView.kt`,
+// filmes), the trailer's frame (`trailer-player.tsx`, and the home's `ds/hero-trailer.tsx` and the TV's `TrailerView.kt`,
 // #2971) and the Relatórios de falha (`packages/engine/src/failures/`, spec #2923, whose site, app and button the text
 // covers whole). A change to what is kept, for how long or with whom is a new version: bump `PRIVACY_POLICY`.
 

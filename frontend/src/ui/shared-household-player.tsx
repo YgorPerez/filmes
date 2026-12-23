@@ -557,7 +557,7 @@ function HistoryNotice({
   return (
     <div role="status">
       {status === 'saving' && 'Salvando…'}
-      {status === 'saved' && 'Histórico atualizado. '}
+      {status === 'saved' && 'Diário atualizado. '}
       {retry && (
         <>
           Não foi possível confirmar a alteração.{' '}

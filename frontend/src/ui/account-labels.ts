@@ -16,6 +16,7 @@ import {
 import { listed, MONTHS } from './dates'
 import type { Bonus } from '@filmes/engine'
 import { starsAmount } from '@filmes/finder/stars'
+import { TASTE_WORDS } from '@filmes/finder/taste-words'
 import { HOME } from './session-actions'
 
 export const LOGIN = {
@@ -414,33 +415,7 @@ export const PERSON = {
       ? `Seu nome nas Sessões: ${name}`
       : `Seu nome nas Sessões: ${name} (também ${others.join(', ')})`
   },
-  glance: {
-    title: 'Seu gosto em uma olhada',
-    /** At zero, no count and no countdown: the next step already says to
-     * give Notas (#274). */
-    notes: (n: number) =>
-      n === 0
-        ? 'Nenhuma Nota ainda'
-        : n === 1
-          ? '1 Nota'
-          : `${n.toLocaleString('pt-BR')} Notas`,
-    toGoal: (n: number, goal: number) => `faltam ${goal - n} para ${goal}`,
-    /** The genres and directors of the films she liked, each part with
-     * its label (#274). */
-    likes: (genres: readonly string[], directors: readonly string[]) =>
-      `Pelas suas Notas, você gosta ${likedParts(genres, directors)}.`,
-    /** The next step, a button as on another Pessoa's page (#273). */
-    steps: {
-      rate: 'Dar notas a filmes que você viu',
-      connector: 'Ligar o conector no Claude',
-      questions: 'Responder as perguntas abertas',
-      queue: (n: number) =>
-        n === 1
-          ? 'Resolver 1 filme da importação'
-          : `Resolver ${n.toLocaleString('pt-BR')} filmes da importação`,
-      ask: 'Pedir um filme para hoje',
-    },
-  },
+  likesTitle: (name: string) => `Do que ${name} mais gosta`,
   /** Another Pessoa's page under her name (#273): how much the filmes knows
    * of her, and the one thing to do next. */
   summary: {
@@ -549,14 +524,10 @@ export const PERSON = {
     change: 'Mudar',
     changeLabel: (title: string) => `Mudar a Nota de ${title}`,
     removeWhat: (title: string) => `a Nota de ${title}`,
-    /** Her Trakt connection, under the buttons (#274). */
-    trakt: {
-      state: (connected: boolean) =>
-        connected ? 'Trakt conectado' : 'Trakt não conectado',
-      // The one name of the action, on every page (#348).
-      link: (connected: boolean) =>
-        connected ? 'ver a conexão' : 'Conectar o Trakt',
-    },
+    removed: 'Nota tirada.',
+    /** Too few Notas yet for the app to read her taste well. */
+    toGoal: (n: number, missing: number) =>
+      `${n === 1 ? '1 Nota' : `${n} Notas`}. Com mais ${missing}, o Finder conhece melhor o seu gosto.`,
     retry: 'Baixar de novo:',
     retryImdb: 'CSV do IMDb',
     retryLetterboxd: 'CSV do Letterboxd',
@@ -588,7 +559,6 @@ export const PERSON = {
         : `Nenhuma Nota ainda. Traga o histórico de ${name} do Letterboxd, do Trakt, do IMDb ou do Simkl.`,
     noDatabase: 'As Notas aparecem depois que o banco for reconstruído.',
   },
-  contents: 'Nesta página',
   owner: 'Dono',
   aliases: (aliases: readonly string[]) =>
     namesOnly(aliases).length === 0
@@ -751,9 +721,7 @@ export const PERSON = {
       about === null ? 'não curte' : `não curte ${about}`,
   },
   vetoes: {
-    title: 'Vetos',
-    empty: 'Nenhum Veto.',
-    add: 'Acrescentar Veto',
+    ...TASTE_WORDS.vetoes,
     text: 'O Veto, como foi dito',
     placeholder: 'ex.: nunca vê terror',
     /** The phrase is optional once the target is there (#1275). */
@@ -764,8 +732,6 @@ export const PERSON = {
   /** The way to Como o app escolhe, where the elo weights took the place
    * of the Ajustes (#1300). */
   choice: {
-    ownText:
-      'Quanto pesa ter a mesma direção, o mesmo elenco ou o mesmo gênero de um filme de que você gostou fica em Como o app escolhe.',
     text: (name: string) =>
       `Quanto pesa, para ${name}, ter a mesma direção, o mesmo elenco ou o mesmo gênero de um filme de que gostou fica em Como o app escolhe.`,
     link: 'Ver Como o app escolhe',
@@ -773,21 +739,26 @@ export const PERSON = {
   stated: {
     title: 'Declarados',
     lead: (name: string) => `O que ${name} disse do próprio gosto.`,
-    ownLead: 'O que você disse do seu gosto.',
+    ownTitle: TASTE_WORDS.said,
     empty: 'Nenhum Declarado.',
+    ownEmpty: 'Você ainda não disse nada.',
     add: 'Acrescentar Declarado',
+    ownAdd: 'Dizer do que gosto',
     source: 'conversa com o Dono',
   },
   reports: {
     title: 'Relatos',
     lead: (name: string) => `O que um Dono contou do gosto de ${name}.`,
-    ownLead: 'O que outro Dono contou do seu gosto.',
+    ownTitle: TASTE_WORDS.told,
     empty: 'Nenhum Relato.',
+    ownEmpty: 'Ninguém contou nada ainda.',
     add: 'Acrescentar Relato',
     source: reportSource,
   },
   seen: {
     title: 'Já vistos',
+    lead: (name: string) =>
+      `A conta é de tudo o que ${name} viu. A lista abaixo traz só o que foi dito aqui.`,
     empty:
       'Nenhum filme visto sem Nota. Os que têm Nota já contam como vistos.',
     add: 'Acrescentar Já visto',
@@ -810,19 +781,11 @@ export const PERSON = {
     revoking: 'Tirando…',
   },
 
-  reactions: {
-    love: 'ama',
-    like: 'gosta de',
-    dislike: 'não gosta de',
-    hate: 'odeia',
-  } satisfies Record<Reaction, string>,
+  reactions: TASTE_WORDS.reactions satisfies Record<Reaction, string>,
   /** A Declarado with no reaction, as the page says it. */
-  about: 'sobre',
+  about: TASTE_WORDS.about,
   /** A Declarado's text: a Letterboxd tag in words, the rest in quotes. */
-  statementText: (text: string) => {
-    const tag = /^tag: (.+)$/.exec(text)?.[1]
-    return tag === undefined ? `“${text}”` : `Marcou com a tag “${tag}”`
-  },
+  statementText: TASTE_WORDS.statement,
   /** Where a target's title leads: the film to its page in the app
    * (#1039), an entity to the Wikidata. */
   targetUrl: (id: string) =>
@@ -830,7 +793,7 @@ export const PERSON = {
       ? `/filme/${encodeURIComponent(id)}`
       : `https://www.wikidata.org/wiki/${id}`,
   /** An engine label in plain words: "tag: chuva" is the tag “chuva”. */
-  plainLabel: (label: string) => label.replace(/^tag: (.+)$/, 'a tag “$1”'),
+  plainLabel: TASTE_WORDS.target,
   sourceText,
   /** Where a Nota came from, by its service on the page of the Pessoa
    * (`name`): the Nota beside it is in stars, as the service has it. */
@@ -889,8 +852,6 @@ export const CHOICE = {
   title: 'Como o app escolhe',
   titleOf: (name: string) => `Como o app escolhe para ${name}`,
   lead: 'Os números que o app usa para escolher para você. Numa Sessão com outras pessoas, vale a nota mínima mais alta entre vocês e a média dos pontos a favor do filme; o peso de cada ligação vale só para o seu gosto.',
-  link: 'Como o app escolhe',
-  linkLead: 'Nota mínima, votos e quanto pesa cada coisa.',
   unavailable:
     'Não deu para ler suas escolhas agora. Tente de novo daqui a pouco.',
   changed: (count: number) =>
@@ -1020,33 +981,16 @@ export const PERSON_CHILD_AGE = {
 // and the films where they agree and diverge most, each Nota in stars.
 
 export const COMPATIBILITY = {
-  title: 'Compatibilidade',
-  /** `name` null: her own page, in the second person (#972). */
-  lead: (name: string | null) =>
-    name === null
-      ? 'O quanto você concorda com cada Pessoa nos filmes com nota dos dois lados, cada nota lida na escala de quem a deu.'
-      : `O quanto ${name} concorda com cada Pessoa nos filmes com nota dos dois lados, cada nota lida na escala de quem a deu.`,
   /** No Pessoa shares the minimum of films with her; `name` null on her
    * own page. */
   none: (name: string | null, minShared: number) =>
     name === null
       ? `A compatibilidade aparece quando alguém der nota a ${minShared} filmes que você também avaliou.`
       : `A compatibilidade aparece quando alguém der nota a ${minShared} filmes que ${name} também avaliou.`,
-  /** Her own name in the Notas line, on her own page. */
+  /** The Dono who looks, on another's page. */
   you: 'Você',
-  /** The agreement, 0 to 1, as a whole percentage. */
-  agreement: (value: number) => `${Math.round(value * 100)}% de acordo`,
-  shared: (n: number) =>
-    n === 1 ? '1 filme em comum' : `${n} filmes em comum`,
-  /** The link to the two side by side (#622). */
-  compare: 'Comparar',
-  compareLabel: (name: string) => `Comparar com ${name}`,
-  /** The fold of one Pessoa's films (#1364). */
-  films: 'Onde concordam e discordam',
   /** The fold of the Pessoas past the first five (#1364). */
   seeAll: (n: number) => `Ver todos (${n.toLocaleString('pt-BR')})`,
-  agree: 'Concordam em',
-  diverge: 'Discordam em',
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
 } as const
@@ -1084,7 +1028,7 @@ export const MODERATION = {
     open: 'Bloquear',
     title: (name: string) => `Bloquear ${name}?`,
     lead: (name: string) =>
-      `Você e ${name} deixam de ver o Perfil, o Histórico e as Listas um do outro, e quem seguia quem deixa de seguir. Para desbloquear, vá em Amigos, Bloqueados. O Seguir não volta.`,
+      `Você e ${name} deixam de ver o Perfil, o Diário e as Listas um do outro, e quem seguia quem deixa de seguir. Para desbloquear, vá em Amigos, Bloqueados. O Seguir não volta.`,
     confirm: 'Bloquear',
     sending: 'Salvando…',
   },
@@ -1158,8 +1102,8 @@ const TARGET_KINDS: Readonly<
   },
   // A watch that was an entry of the Diário keeps its target (#1744).
   diary: {
-    label: (name) => `Vez no Histórico de ${name}`,
-    subject: (name) => `a vez no Histórico de ${name}`,
+    label: (name) => `Vez no Diário de ${name}`,
+    subject: (name) => `a vez no Diário de ${name}`,
   },
   list: {
     label: (name) => `Lista de ${name}`,
@@ -1173,6 +1117,11 @@ const TARGET_KINDS: Readonly<
   imports: {
     label: (name) => `Dia de import de ${name}`,
     subject: (name) => `o dia de import de ${name}`,
+  },
+  // A block of the Feed (#2960).
+  watches: {
+    label: (name) => `Filmes que ${name} viu`,
+    subject: (name) => `os filmes que ${name} viu`,
   },
   comment: {
     label: (name) => `Comentário de ${name}`,

@@ -1,5 +1,7 @@
 import type { finderClient, PhonePlayback } from './client.ts'
 import type { PersonalClient, SessionListed } from './personal.ts'
+import type { AskedRequest } from './request-guide.ts'
+import type { TellForm, Told } from './tell.ts'
 import type {
   BillboardChange,
   RequestChange,
@@ -30,31 +32,29 @@ export function afterFilm(
 
 type FinderClient = ReturnType<typeof finderClient>
 
-export type Report = { person: string; level: 'liked' | 'neutral' | 'disliked' }
-type Submission = { film: string; rating: number; reports: Report[] }
-export type SessionResponse = {
-  name: string
-  film: string
-  title: string
-  rating: number | null
-  others: { person: string; name: string }[]
-  reports: Report[]
-}
-
-function responses(send: (body: object) => Promise<unknown>) {
+/** Contar como foi (#2958): what its screen starts with, and what it sends. */
+function telling(send: (body: object) => Promise<unknown>) {
   return {
-    async response(session: string) {
-      const result = (await send({ session })) as SessionResponse
-      if (!result?.film) throw new Error('Missing session film')
-      return result
+    async form(session: string) {
+      const form = (await send({ session, form: true })) as TellForm
+      if (!Array.isArray(form?.people)) throw new Error('No form')
+      return form
     },
-    async tell(session: string, data: Submission) {
-      await send({ session, ...data })
+    async tell(session: string, told: Told) {
+      await send({ session, told })
     },
   }
 }
 
-export type SessionAccess = ReturnType<typeof responses> & {
+/** The current request, or nothing to edit. */
+function askedOf(answer: unknown) {
+  const asked = answer as AskedRequest
+  if (!asked?.fields || typeof asked.version !== 'number')
+    throw new Error('No request')
+  return asked
+}
+
+export type SessionAccess = ReturnType<typeof telling> & {
   /** She acts as her own Conta. */
   personal: boolean
   /** Recent Sessões, with open ones first. */
@@ -65,7 +65,11 @@ export type SessionAccess = ReturnType<typeof responses> & {
     revision?: string,
     shared?: boolean,
   ) => Promise<SessionView | null>
+  /** The marks of the Cartaz or the request; a refused request throws its
+   * code as the message (`askRefusal`). */
   edit: (change: BillboardChange | RequestChange) => Promise<void>
+  /** The current request of the Sessão, for Editar o pedido to start with. */
+  asked: (session: string) => Promise<AskedRequest>
   vote: (session: string, film: string, vote: SessionVote) => Promise<void>
   sharedVote?: (
     session: string,
@@ -75,12 +79,14 @@ export type SessionAccess = ReturnType<typeof responses> & {
     shared?: SharedAction,
   ) => Promise<void>
   confirmTonight: (session: string, film: string) => Promise<void>
-  /** Pedir filme: the Presentes and her words; the new Sessão's id. */
+  /** What Pedir filme offers. */
   guide: FinderClient['guide']
   lookup: FinderClient['options']
   search: FinderClient['search']
   /** Asks again as Sessão `session` was asked; the new one's id. */
   again: (session: string) => Promise<string>
+  /** Pedir filme: the Presentes and her words; the new Sessão's id. It
+   * throws the refusal's code as the message (`askRefusal`). */
   ask: (
     attendees: string[],
     words?: string,
@@ -119,7 +125,7 @@ export function casaSessions(
 ): SessionAccess {
   return {
     personal: false,
-    ...responses((body) => client.tell(voter, body)),
+    ...telling((body) => client.tell(voter, body)),
     guide: client.guide,
     lookup: client.options,
     search: client.search,
@@ -128,14 +134,17 @@ export function casaSessions(
     vote: (session, film, vote) => client.vote(session, voter, film, vote),
     sharedVote: client.vote,
     edit: (change) => client.editBillboard(voter, change),
+    asked: async (session) =>
+      askedOf(await client.askedRequest(voter, session)),
     confirmTonight: client.confirmTonight,
     again: client.repeat,
     async ask(attendees, words, guide) {
       const request = words?.trim()
-      const { session } = await client.group(attendees, {
+      const { session, refused } = await client.group(attendees, {
         ...(request && { request }),
         ...(guide && { guide }),
       })
+      if (refused) throw new Error(refused)
       if (!session) throw new Error('No session opened')
       return session
     },
@@ -150,7 +159,7 @@ export function personalSessions(
 ): SessionAccess {
   return {
     personal: true,
-    ...responses((body) => account.sessionAct('sessao-contar', body)),
+    ...telling((body) => account.sessionAct('sessao-contar', body)),
     guide: client.guide,
     lookup: client.options,
     search: client.search,
@@ -165,6 +174,11 @@ export function personalSessions(
     read: account.session,
     async edit(change) {
       await account.sessionAct('sessao-editar', change)
+    },
+    async asked(session) {
+      return askedOf(
+        await account.sessionAct('sessao-editar', { session, form: true }),
+      )
     },
     async vote(session, film, vote) {
       await account.sessionAct('sessao-votar', { session, film, vote })
@@ -190,12 +204,6 @@ export function personalSessions(
       return id
     },
   }
-}
-
-/** "Sessão de 18/12": a Sessão in the list, by the day it was opened. */
-export function sessionDay({ id, date }: SessionListed) {
-  const [, month, day] = /^\d{4}-(\d{2})-(\d{2})/.exec(date) ?? []
-  return month && day ? `Sessão de ${day}/${month}` : `Sessão ${id}`
 }
 
 /** What Pedir filme still needs, or null when it can ask: the Casa opens a

@@ -1,11 +1,14 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import {
   browseCatalog,
   type Engine,
+  filmDetails,
   genreInPortuguese,
   type Outcome,
   releases,
 } from '@filmes/engine'
 import type { TitleCard } from '@filmes/finder/title-card'
+import { spoiledOnFailure, visitorCache } from './open-page'
 import { titleCards, type CardSource } from './title-cards'
 import { galleryHref } from '#/content/gallery-search'
 import { releasesHref, ROW_PAGE } from '#/content/paths'
@@ -24,8 +27,18 @@ type Row = {
   readonly films: ReadonlyArray<RowFilm>
 }
 
-/** Hoje's rows for a visitor, as `Shelves` draws them (`HomeShelves`). */
-type VisitorShelves = {
+/** The film whose art a visitor's Hoje opens on. */
+export type VisitorHero = {
+  readonly id: string
+  readonly title: string
+  readonly year?: number | null
+  readonly backdrop: string
+}
+
+/** Hoje for a visitor: the art it opens on, null with none, and its rows,
+ * as `Shelves` draws them (`HomeShelves`). */
+export type VisitorHomeData = {
+  readonly hero: VisitorHero | null
   readonly shelves: ReadonlyArray<Row>
 }
 
@@ -126,12 +139,49 @@ async function genreRow(
   }
 }
 
-/** Hoje's rows for a visitor: Nos cinemas, then the genres'. A row with
- * no film, or that the engine refused, is left out. */
+/** How many films of a row may give the page its art, by the row's place:
+ * Nos cinemas' first, then the first of two genres. */
+const HERO_CANDIDATES = [4, 1, 1]
+
+/** What the art needs of each film's Ficha. */
+type Fichas = ReadonlyArray<{ readonly backdrop: string | null }> | null
+
+/** Reads the Fichas of the films in `key`, or gives up with null. */
+type ReadArt = (key: string, read: () => Promise<Fichas>) => Promise<Fichas>
+
+/** The first film of the rows with a backdrop (#2989); null when none has
+ * one, or the engine refused. */
+async function heroOf(
+  engine: Engine,
+  log: Log,
+  rows: readonly Row[],
+  readArt: ReadArt,
+): Promise<VisitorHero | null> {
+  // Nos cinemas may be missing: the genres keep their places after it.
+  const ordered =
+    rows[0]?.key === 'cinema' ? rows : [{ films: [] as RowFilm[] }, ...rows]
+  const films = HERO_CANDIDATES.flatMap(
+    (count, place) => ordered[place]?.films.slice(0, count) ?? [],
+  )
+  if (films.length === 0) return null
+  const ids = films.map((film) => film.id)
+  const fichas = await readArt(ids.join(), async () =>
+    valueOf(log)(await engine.run(filmDetails({ films: ids }))),
+  )
+  const at = fichas?.findIndex((ficha) => ficha.backdrop !== null) ?? -1
+  const film = films[at]
+  const backdrop = fichas?.[at]?.backdrop
+  if (!film || !backdrop) return null
+  return { id: film.id, title: film.title, year: film.year, backdrop }
+}
+
+/** Hoje for a visitor: its art, then Nos cinemas and the genres'. A row
+ * with no film, or that the engine refused, is left out. */
 export async function visitorHome(
   engine: Engine,
   log: Log,
-): Promise<VisitorShelves> {
+  readArt: ReadArt = (_, read) => read(),
+): Promise<VisitorHomeData> {
   const listed = await Promise.all([
     cinemaRow(engine, log),
     ...VISITOR_GENRES.map((genre) => genreRow(engine, log, genre)),
@@ -144,16 +194,42 @@ export async function visitorHome(
   const cards =
     titles.length === 0 ? [] : await titleCards(engine, null, titles, log)
   const cardOf = new Map(cards.map((card) => [card.id, card]))
-  const rows = listed.map(
-    (row): Row | null =>
-      row && {
-        ...row,
-        films: row.films.flatMap(({ id }) => cardOf.get(id) ?? []),
-      },
-  )
-  return {
-    shelves: rows.filter(
-      (row): row is Row => row !== null && row.films.length > 0,
-    ),
-  }
+  const shelves = listed
+    .map(
+      (row): Row | null =>
+        row && {
+          ...row,
+          films: row.films.flatMap(({ id }) => cardOf.get(id) ?? []),
+        },
+    )
+    .filter((row): row is Row => row !== null && row.films.length > 0)
+  return { hero: await heroOf(engine, log, shelves, readArt), shelves }
+}
+
+/** How long the page waits for its art. A Ficha the cache lacks asks TMDB,
+ * which may take 10 s a try. */
+const ART_WAIT_MS = 300
+
+/** Hoje for visitors as the app serves it: kept 10 minutes. Art that is late
+ * (`late` settles first) leaves the page with none, and that page is not
+ * kept. Its one read goes on, shared by every load until it ends. */
+export function visitorHomeReader(
+  engineOf: () => Engine,
+  log: Log,
+  late: () => Promise<unknown> = () => sleep(ART_WAIT_MS),
+): () => Promise<VisitorHomeData> {
+  const homes = visitorCache<VisitorHomeData>()
+  const arts = visitorCache<Fichas>()
+  return () =>
+    homes.read('home', (spoil) =>
+      visitorHome(spoiledOnFailure(engineOf(), spoil), log, (key, read) =>
+        Promise.race([
+          arts.read(key, read),
+          late().then(() => {
+            spoil()
+            return null
+          }),
+        ]),
+      ),
+    )
 }

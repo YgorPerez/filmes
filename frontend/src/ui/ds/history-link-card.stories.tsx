@@ -20,7 +20,7 @@ const frame = (theme: 'dark' | 'light') =>
   }
 
 const meta = {
-  title: 'Design system/Link card/Histórico',
+  title: 'Design system/Link card/Diário',
   component: HistoryLinkCard,
   parameters: { axe: true },
   args: {
@@ -30,7 +30,7 @@ const meta = {
     rating: '4',
     poster: farol,
     label:
-      'Ana viu O Farol de Areia: 4 de 5 estrelas · O Farol de Areia (2012) no Histórico de Ana',
+      'Ana viu O Farol de Areia: 4 de 5 estrelas · O Farol de Areia (2012) no Diário de Ana',
   },
   decorators: [frame('dark')],
 } satisfies Meta<typeof HistoryLinkCard>
@@ -61,8 +61,7 @@ export const WithNota: Story = {
 export const WithoutNota: Story = {
   args: {
     rating: null,
-    label:
-      'Ana viu O Farol de Areia: O Farol de Areia (2012) no Histórico de Ana',
+    label: 'Ana viu O Farol de Areia: O Farol de Areia (2012) no Diário de Ana',
   },
   play: async ({ canvasElement }) => {
     const texts = textsOf(canvasElement)

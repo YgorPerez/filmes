@@ -1,5 +1,5 @@
 import { Stars } from './ds/stars'
-import { Button, FormButton, AppLink, BusyLabel } from './ds/button'
+import { Button, AppLink } from './ds/button'
 import { ReportProblem } from './report-button'
 import { REPORT } from './report-sheet'
 import {
@@ -22,21 +22,30 @@ import {
   BLOCKED_PATH,
   historyWatchPath,
   watchPagePath,
+  isReactionAnswer,
+  REACTIONS_SEND_PATH,
 } from '#/content/person-action'
+import { reactionsSubmit } from '#/content/reactions'
+import { blockRow, FEED_ITEM } from '@filmes/finder/feed-words'
+import { starsLabel } from '@filmes/finder/stars'
+import { PostAnswers, ValidatedForm } from './post-form'
 import type {
+  BlockWatchCard,
   FeedCard,
   FeedScreenPage,
   WriteupCard,
   WriteupsScreenPage,
 } from '#/platform/lists'
-import { shortDate, TAB_LANDINGS } from './dates'
-import { buttonClass, MENU_ROW } from './ds/button-class'
+import { shortDate } from './dates'
+import { TAB_LANDINGS } from './tab-landings'
+import { MENU_ROW } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { Poster } from './ds/poster'
 import { Icon } from './ds/icons'
 import {
-  PROFILE,
+  blockWhen,
   FEED,
+  REACTIONS,
   FEED_WORDS,
   WATCHED,
   WRITEUPS,
@@ -45,66 +54,27 @@ import {
   SPOILER,
 } from './social-labels'
 import { SegmentedLinks } from './ds/segmented-links'
-import { LinkList, RowMenu } from './ds/fold-row'
+import { RowMenu } from './ds/fold-row'
+import { LinkList } from './ds/link-list'
 import type { ListPages } from './social-queries'
-import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
-import type { FollowSuggestion, ProfileMatch } from '@filmes/engine'
+import {
+  LoadMore,
+  type LoadMoreWords,
+  VirtualGrid,
+  type GridColumns,
+} from './ds/virtual-grid'
+import type {
+  FeedCompany,
+  FollowSuggestion,
+  ProfileMatch,
+} from '@filmes/engine'
 import { TextField } from './ds/field'
 import { cx } from './ds/cx'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { Landing } from './landing'
 
-// The foot of a list that grows as it scrolls (#894): the button that asks for the next page by hand (by keyboard, or
-// where scrolling did not), what it waits for while the page comes, and why it did not come, with the way to ask
-// again.
-
 /** The next page, as the route's infinite query gives it. */
 export type MorePages = Pick<ListPages<unknown>, 'more' | 'loading' | 'failed'>
-
-/** The list's words: the button, while it waits, the failure and the
- * button after it. */
-export interface MoreWords {
-  readonly more: string
-  readonly loading: string
-  readonly failed: string
-  readonly retry: string
-}
-
-function MoreButton({
-  more,
-  words,
-  onMore,
-}: {
-  more: MorePages
-  words: MoreWords
-  /** Asks for the page by hand. */
-  onMore: () => void
-}) {
-  const failed = more.failed && !more.loading
-  return (
-    <div className="flex flex-col items-center gap-xs">
-      {failed && (
-        <p role="status" className="text-meta text-ink-2">
-          {words.failed}
-        </p>
-      )}
-      <FormButton
-        type="button"
-        aria-disabled={more.loading}
-        onClick={() => {
-          if (!more.loading) onMore()
-        }}
-        variant="option"
-      >
-        <BusyLabel
-          busy={more.loading}
-          label={failed ? words.retry : words.more}
-          pending={words.loading}
-        />
-      </FormButton>
-    </div>
-  )
-}
 
 // A list of rows that grows as it scrolls (#895, map #887): the Feed, the Diário, the Perfil's Diário and the follow
 // lists. Only the rows near the screen are drawn (`VirtualGrid` with one column); the next page comes when the end
@@ -128,7 +98,7 @@ export function PagedList<T>({
   more,
   hasMore,
   words,
-  Foot = MoreButton,
+  Foot = LoadMoreFoot,
 }: {
   items: ReadonlyArray<T>
   keyOf: (item: T) => string
@@ -145,12 +115,11 @@ export function PagedList<T>({
   more?: MorePages
   /** Whether a page comes after the last one read. */
   hasMore: boolean
-  words: MoreWords
-  /** The foot that asks for the next page: the old world's button, or
-   * the design system's (`ds/load-more.tsx`) on a screen that moved. */
+  words: LoadMoreWords
+  /** The foot that asks for the next page. */
   Foot?: ComponentType<{
     more: MorePages
-    words: MoreWords
+    words: LoadMoreWords
     onMore: () => void
   }>
 }) {
@@ -217,7 +186,7 @@ export function LoadMoreFoot({
   onMore,
 }: {
   more: MorePages
-  words: MoreWords
+  words: LoadMoreWords
   onMore: () => void
 }) {
   return (
@@ -470,12 +439,12 @@ export function SpoilerFold({
 
 // The Feed (#599, map #459; redesigned for the phone in #993, map #985): what the Pessoas she follows watched and the Listas
 // they made or changed, newest first (`feed`, #598). Each row is the poster, who did what and when, the title, her Nota, the
-// start of her text (folded when it has a Spoiler), its Curtidas and comments, and the way to it: the poster, the title and
-// the button open the watch's own page, where she hearts and comments, or the Lista's (#1039). The list grows as it scrolls
+// start of her text (folded when it has a Spoiler), the heart and the balloon with their counts, and the way to it: the
+// poster and the title open the watch's own page, or the Lista's (#1039). The list grows as it scrolls
 // (#895): the next page comes as its end nears the screen, and the button at the foot asks for it by hand. The people search
 // (#929) sits under the title, empty Feed or not; on the empty one it also suggests the Pessoas of her Sessões and Casas.
-// Since #1746 (map #1740) the timeline is their Histórico: every watch, on the day watched, the days of an import gathered
-// into one card that opens the list of its films, and a Sessão's film with who watched with her.
+// Since #1746 (map #1740) the timeline is their Histórico: every watch, on the day watched, and a Sessão's film with who
+// watched with her. What one Pessoa saw close together is one card (#2960), a row of posters that opens the rest.
 
 /** A row before it is measured: the poster's height and its margins. */
 const CARD_ROW = 132
@@ -484,8 +453,8 @@ const keyOf = (item: FeedCard) => {
   switch (item.kind) {
     case 'list':
       return `l-${item.list.id}`
-    case 'imports':
-      return `i-${item.person.handle}-${item.at}-${item.source.kind}-${item.watches[0]?.id ?? ''}`
+    case 'block':
+      return `b-${item.target}`
     default:
       return `${item.kind[0]}-${item.person.handle}-${item.watch.id}`
   }
@@ -496,9 +465,11 @@ const keyOf = (item: FeedCard) => {
 export function FeedList({
   page,
   more,
+  onHeart,
 }: {
   page: FeedScreenPage
   more?: MorePages
+  onHeart?: OnHeart
 }) {
   const { items, next } = page
   if (items.length === 0)
@@ -513,15 +484,14 @@ export function FeedList({
         items={items}
         keyOf={keyOf}
         itemId={(item) => `feed-${keyOf(item)}`}
-        renderItem={(item) => <FeedRow item={item} />}
+        renderItem={(item) => <FeedRow item={item} onHeart={onHeart} />}
         label={FEED.title}
         className="flex flex-col border-b border-line"
-        itemClassName="flex gap-3 border-t border-line py-3.5"
+        itemClassName="flex gap-3 border-t border-line py-3.5 first:border-t-0"
         estimateRow={CARD_ROW}
         more={more}
         hasMore={next !== null}
         words={FEED_WORDS}
-        Foot={LoadMoreFoot}
       />
       {next === null && (
         <p className="pt-4 text-center text-caption text-fg-2">{FEED.end}</p>
@@ -530,81 +500,242 @@ export function FeedList({
   )
 }
 
+/** Her heart on `target` went through: the list says it in place. */
+export type OnHeart = (target: string, hearted: boolean) => void
+
 /** One card of the Feed: the poster, who and what, the title, the Nota,
- * the Resenha, its reactions and the way to it. Resenhas uses it too
- * (#1680). */
-function FeedRow({ item }: { item: FeedCard }) {
-  const { person, counts } = item
-  const title = titleOf(item)
+ * the Resenha, the heart and the balloon. Resenhas uses it too (#1680). */
+function FeedRow({ item, onHeart }: { item: FeedCard; onHeart?: OnHeart }) {
+  if (item.kind === 'block') return <Block item={item} onHeart={onHeart} />
+  const film = item.kind === 'list' ? item.list : item.watch
   const href = hrefOf(item)
   return (
     <>
       {/* The title is the link a screen reader hears. */}
-      <AppLink
-        href={href}
-        tabIndex={-1}
-        aria-hidden="true"
-        className="block w-16 shrink-0 self-start"
-      >
-        <Poster
-          src={item.poster}
-          title={title}
-          sizes="64px"
-          className="rounded-sm"
-        />
-      </AppLink>
+      {item.kind !== 'list' && (
+        <AppLink
+          href={href}
+          tabIndex={-1}
+          aria-hidden="true"
+          className="block w-16 shrink-0 self-start"
+        >
+          <Poster
+            src={item.poster}
+            title={film.title}
+            sizes="64px"
+            className="rounded-sm"
+          />
+        </AppLink>
+      )}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <p className="text-caption text-fg-2">
-          <AppLink
-            href={`/u/${person.handle}`}
-            className="tap-target font-semibold text-fg underline-offset-3 hover:underline"
-          >
-            {headline(item)}
-          </AppLink>{' '}
-          <When item={item} />
+          <Person item={item} /> <When item={item} />
         </p>
         <h2 className="text-title-s text-balance font-stretch-semi-condensed">
           <AppLink
             href={href}
             className="tap-target text-fg underline-offset-3 hover:underline"
           >
-            {title}
+            {film.title}
           </AppLink>
         </h2>
-        {item.kind === 'list' && <List item={item} />}
-        {(item.kind === 'watch' || item.kind === 'session') && (
+        {item.kind === 'list' ? (
+          <List item={item} href={href} />
+        ) : (
           <Said
             rating={item.watch.rating}
             text={item.watch.text}
             spoiler={item.watch.spoiler}
           />
         )}
-        {item.kind === 'session' && <Company item={item} />}
-        {item.kind === 'imports' && <Imports item={item} />}
-        {counts && (counts.hearts > 0 || counts.comments > 0) && (
-          <p className="flex items-center gap-1.5 text-caption text-fg-2 tabular-nums">
-            <Icon name="heart" size={16} />
-            {PROFILE.watch.reactions(counts.hearts, counts.comments)}
-          </p>
-        )}
-        <AppLink
-          href={href}
-          className={buttonClass({
-            variant: 'quiet',
-            className: '-ml-2 self-start',
-          })}
-        >
-          {item.kind === 'list' ? FEED.seeList : FEED.seeEntry}
-        </AppLink>
+        {item.kind === 'session' && <Company company={item.with} />}
+        <Answers item={item} href={href} onHeart={onHeart} />
       </div>
     </>
+  )
+}
+
+/** Who did it, to her Perfil. */
+const Person = ({ item }: { item: FeedCard }) => (
+  <AppLink
+    href={`/u/${item.person.handle}`}
+    className="tap-target font-semibold text-fg underline-offset-3 hover:underline"
+  >
+    {headline(item)}
+  </AppLink>
+)
+
+/** A row of up to 5 posters under a headline. */
+const ROW = 'grid max-w-[560px] grid-cols-5 gap-2'
+const ROW_SIZES = '(min-width: 600px) 106px, 18vw'
+
+/** What she saw close together (#2960): a row of posters, whose last place opens the rest. */
+function Block({
+  item,
+  onHeart,
+}: {
+  item: Extract<FeedCard, { kind: 'block' }>
+  onHeart?: OnHeart
+}) {
+  const href = hrefOf(item)
+  const { shown, rest } = blockRow(item.films, item.watches)
+  return (
+    <div className="flex min-w-0 flex-1 flex-col gap-1">
+      <h2 className="text-title-s font-stretch-semi-condensed">
+        <Person item={item} />
+      </h2>
+      <p className="text-caption text-fg-2 tabular-nums">{blockWhen(item)}</p>
+      <ul className={cx(ROW, 'pt-2')}>
+        {shown.map((watch) => (
+          <li key={watch.id}>
+            <WatchTile
+              handle={item.person.handle}
+              watch={watch}
+              sizes={ROW_SIZES}
+            />
+          </li>
+        ))}
+        {rest > 0 && (
+          <li>
+            <AppLink
+              href={href}
+              aria-label={FEED_ITEM.seeAll(item.films)}
+              className="flex aspect-[2/3] items-center justify-center rounded-sm bg-sunken text-title-s text-fg tabular-nums hover:underline"
+            >
+              {FEED_ITEM.more(rest)}
+            </AppLink>
+          </li>
+        )}
+      </ul>
+      <Answers item={item} href={href} onHeart={onHeart} />
+    </div>
+  )
+}
+
+/** A film of a block: the poster to its watch's page, with her stars under it. */
+export function WatchTile({
+  handle,
+  watch,
+  sizes,
+}: {
+  handle: string
+  watch: BlockWatchCard
+  sizes: string
+}) {
+  const { rating } = watch
+  return (
+    <AppLink
+      href={watchPagePath(handle, watch)}
+      aria-label={
+        rating === null ? watch.title : `${watch.title}, ${starsLabel(rating)}`
+      }
+      className="flex flex-col gap-1"
+    >
+      <Poster
+        src={watch.poster}
+        title={watch.title}
+        sizes={sizes}
+        className="rounded-sm"
+      />
+      {rating !== null && (
+        <Stars rating={rating} className="text-caption text-fg-2" />
+      )}
+    </AppLink>
+  )
+}
+
+const ANSWER =
+  'inline-flex min-h-touch min-w-touch cursor-pointer items-center gap-1.5 text-caption text-fg-2 tabular-nums hover:text-fg'
+
+/** The heart, given here, and the balloon, which opens the comments on the item's page (#2960), each with its count. */
+function Answers({
+  item: { counts, target },
+  href,
+  onHeart,
+}: {
+  item: FeedCard
+  href: string
+  onHeart?: OnHeart
+}) {
+  const [refused, setRefused] = useState<string>()
+  if (!counts) return null
+  const { hearts, comments, hearted } = counts
+  const heart = (
+    <>
+      <Icon
+        name="heart"
+        size={20}
+        filled={hearted}
+        className={hearted ? 'text-brand-ink' : undefined}
+      />
+      {hearts > 0 && hearts.toLocaleString('pt-BR')}
+    </>
+  )
+  const said = `${FEED_ITEM.heart}, ${FEED_ITEM.hearts(hearts)}`
+  return (
+    <div className="flex flex-wrap items-center">
+      {hearted === undefined ? (
+        <p className="inline-flex min-h-touch min-w-touch items-center gap-1.5 text-caption text-fg-2 tabular-nums">
+          {heart}
+          <span className="sr-only">{FEED_ITEM.hearts(hearts)}</span>
+        </p>
+      ) : (
+        <PostAnswers
+          onAnswer={(to) => {
+            const answer = new URL(to, location.origin).searchParams.get(
+              'reacao',
+            )
+            setRefused(
+              isReactionAnswer(answer) ? REACTIONS.answers[answer] : undefined,
+            )
+            if (answer === null) onHeart?.(target, !hearted)
+            return true
+          }}
+        >
+          <ValidatedForm
+            submit={reactionsSubmit}
+            values={{
+              acao: hearted ? 'descurtir' : 'curtir',
+              alvo: target,
+              voltar: '/amigos',
+            }}
+            action={REACTIONS_SEND_PATH}
+          >
+            {(busy) => (
+              <button
+                type="submit"
+                aria-pressed={hearted}
+                aria-label={said}
+                disabled={busy}
+                className={ANSWER}
+              >
+                {heart}
+              </button>
+            )}
+          </ValidatedForm>
+        </PostAnswers>
+      )}
+      <AppLink
+        href={`${href}#curtidas`}
+        aria-label={`${FEED_ITEM.comment}, ${FEED_ITEM.comments(comments)}`}
+        className={ANSWER}
+      >
+        <Icon name="comment" size={20} />
+        {comments > 0 && comments.toLocaleString('pt-BR')}
+      </AppLink>
+      {refused !== undefined && (
+        <p role="alert" className="text-caption text-fg">
+          {refused}
+        </p>
+      )}
+    </div>
   )
 }
 
 /** The day after the headline: of an entry, the day she watched ("em 3
  * dez 2026", or that she does not remember), never the day she wrote it,
  * which only orders the Feed (#1108); of a Lista, the day it changed. */
-function When({ item }: { item: FeedCard }) {
+function When({ item }: { item: Exclude<FeedCard, { kind: 'block' }> }) {
   switch (item.kind) {
     case 'session':
       return (
@@ -618,47 +749,26 @@ function When({ item }: { item: FeedCard }) {
           · <span className="tabular-nums">{shortDate(item.at)}</span>
         </>
       )
-    case 'imports':
-      return (
+    default:
+      return item.watch.day === null ? (
         <>
-          <Day day={item.day} />{' '}
-          {FEED.via(FEED.sources[item.source.kind] ?? FEED.otherSource)}
+          · <span>{FEED.forgot}</span>
         </>
+      ) : (
+        <span className="tabular-nums">
+          {FEED.on(shortDate(item.watch.day))}
+        </span>
       )
-    default:
-      return <Day day={item.watch.day} />
   }
 }
 
-/** The day she watched it, or that she does not remember. */
-function Day({ day }: { day: string | null }) {
-  return day === null ? (
-    <>
-      · <span>{FEED.forgot}</span>
-    </>
-  ) : (
-    <span className="tabular-nums">{FEED.on(shortDate(day))}</span>
-  )
-}
-
-const titleOf = (item: FeedCard) => {
-  switch (item.kind) {
-    case 'list':
-      return item.list.title
-    case 'imports':
-      return FEED.importTitle(item.watches.map((watch) => watch.title))
-    default:
-      return item.watch.title
-  }
-}
-
-/** The page the card opens: the Lista's, the watch's, the import day's. */
+/** The page the card opens: the Lista's, the watch's, the block's. */
 const hrefOf = (item: FeedCard) => {
   const { handle } = item.person
   switch (item.kind) {
     case 'list':
       return publicListPath(handle, item.list.id)
-    case 'imports':
+    case 'block':
       return historyWatchPath(handle, item.id)
     default:
       return watchPagePath(handle, item.watch)
@@ -670,8 +780,8 @@ const headline = (item: FeedCard) => {
   switch (item.kind) {
     case 'list':
       return item.list.created ? FEED.newList(name) : FEED.changedList(name)
-    case 'imports':
-      return FEED.watchedMany(name, item.watches.length)
+    case 'block':
+      return FEED_ITEM.watchedMany(name, item.films)
     default:
       return item.watch.rewatch ? FEED.rewatched(name) : FEED.watched(name)
   }
@@ -714,42 +824,24 @@ function Said({
 }
 
 /** Who watched a Sessão's film with her, when the viewer may know. */
-function Company({ item }: { item: Extract<FeedCard, { kind: 'session' }> }) {
+export function Company({ company }: { company: FeedCompany }) {
   const line = FEED.with(
-    item.with.named.map((person) => person.name),
-    item.with.you,
-    item.with.others,
+    company.named.map((person) => person.name),
+    company.you,
+    company.others,
   )
   return line === null ? null : <p className="text-caption text-fg-2">{line}</p>
 }
 
-/** The films of an import day, folded: each with her Nota, to her mark. */
-function Imports({ item }: { item: Extract<FeedCard, { kind: 'imports' }> }) {
-  return (
-    <details className="text-body-m">
-      <summary className="flex min-h-11 cursor-pointer items-center text-fg-2 underline underline-offset-3">
-        {FEED.seeFilms(item.watches.length)}
-      </summary>
-      <ul className="flex flex-col gap-1 pb-1">
-        {item.watches.map((watch) => (
-          <li key={watch.id} className="flex items-baseline gap-2">
-            <AppLink
-              href={watchPagePath(item.person.handle, watch)}
-              className="tap-target text-fg underline-offset-3 hover:underline"
-            >
-              {watch.title}
-            </AppLink>
-            {watch.rating !== null && (
-              <Stars rating={watch.rating} className="text-caption text-fg-2" />
-            )}
-          </li>
-        ))}
-      </ul>
-    </details>
-  )
-}
-
-function List({ item }: { item: Extract<FeedCard, { kind: 'list' }> }) {
+/** What a Lista has: how many films, what she wrote of it and the posters of
+ * the first ones, in the places of a block's row. */
+function List({
+  item,
+  href,
+}: {
+  item: Extract<FeedCard, { kind: 'list' }>
+  href: string
+}) {
   const { list } = item
   return (
     <>
@@ -763,9 +855,22 @@ function List({ item }: { item: Extract<FeedCard, { kind: 'list' }> }) {
         </p>
       )}
       {list.preview.length > 0 && (
-        <p className="line-clamp-2 text-caption text-fg-2">
-          {list.preview.map((film) => film.title).join(' · ')}
-        </p>
+        <AppLink
+          href={href}
+          tabIndex={-1}
+          aria-hidden="true"
+          className={cx(ROW, 'pt-1')}
+        >
+          {list.preview.map((film) => (
+            <Poster
+              key={film.film}
+              src={film.poster}
+              title={film.title}
+              sizes={ROW_SIZES}
+              className="rounded-sm"
+            />
+          ))}
+        </AppLink>
       )}
     </>
   )
@@ -819,7 +924,9 @@ const headingAt = (items: readonly WriteupCard[], index: number) => {
 export function WriteupsList({
   page,
   more,
+  onHeart,
 }: {
+  onHeart?: OnHeart
   /** The pages read so far, as one. */
   page: WriteupsScreenPage
   /** The next page; none, the list holds what it has. */
@@ -843,10 +950,15 @@ export function WriteupsList({
           return (
             <>
               {heading !== null && (
-                <h3 className="pt-4 pb-1 text-title-s">{heading}</h3>
+                <h3 className="pt-4 text-title-s">{heading}</h3>
               )}
-              <div className="flex gap-3 border-t border-line py-3.5">
-                <FeedRow item={item} />
+              <div
+                className={cx(
+                  'flex gap-3 border-line py-3.5',
+                  heading === null && 'border-t',
+                )}
+              >
+                <FeedRow item={item} onHeart={onHeart} />
               </div>
             </>
           )
@@ -857,7 +969,6 @@ export function WriteupsList({
         more={more}
         hasMore={next !== null}
         words={FEED_WORDS}
-        Foot={LoadMoreFoot}
       />
       {next === null && (
         <p className="pt-4 text-center text-caption text-fg-2">
@@ -989,7 +1100,7 @@ export function FriendsLanding({
  * which Você's rows no longer hold. */
 function FriendsMenu({ person }: { person: string }) {
   return (
-    <div className="absolute top-0 right-11">
+    <div className="absolute top-0 right-[33px]">
       <RowMenu label={friends.more}>
         {[
           [`${perfil(person)}/seguindo`, friends.following],
@@ -1043,7 +1154,8 @@ function SearchFold({
         onClick={() => {
           asked.current = true
         }}
-        className="absolute top-0 right-0 flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-brand-ink transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden"
+        // The glyph, not its 44px, ends on the margin.
+        className="absolute top-0 -right-[11px] flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-brand-ink transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden"
       >
         <Icon name="search" size={22} className="group-open:hidden" />
         <Icon name="close" size={22} className="hidden group-open:inline" />

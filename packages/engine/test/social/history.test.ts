@@ -251,6 +251,7 @@ test('with "Mostrar meu Histórico no Perfil" off, the others see none of it, he
   expect(await fixture.ok(history({ person: 'beto', viewer: 'ana' }))).toEqual({
     items: [],
     total: 0,
+    counts: { films: 0, viewings: 0, shows: 0 },
     next: null,
   })
   expect(
@@ -686,13 +687,9 @@ describe('an import day', () => {
     expect(importDayTarget('olga', DAY)).toBe(TARGET)
   })
 
-  test('an import day of the Feed has its id, its target and its page', async () => {
+  test('an import day has its id, its target and its page', async () => {
     const fixture = useFixture()
     await setUp(fixture)
-
-    const { items } = await fixture.ok(feed({ viewer: 'ana' }))
-    const day = items.find((item) => item.kind === 'imports')
-    expect(day).toMatchObject({ id: DAY, target: TARGET, day: '2023-03-12' })
 
     for (const viewer of ['ana', null]) {
       const page = await fixture.ok(
@@ -791,8 +788,6 @@ describe('an import day', () => {
         fixture.run(historyDay({ person: 'olga', viewer: 'ana', id: DAY })),
       ),
     ).toBe('not_found')
-    const { items } = await fixture.ok(feed({ viewer: 'ana' }))
-    expect(items.some((item) => item.kind === 'imports')).toBe(false)
     for (const viewer of ['olga', 'carla'])
       expect(
         await fixture.ok(historyDay({ person: 'olga', viewer, id: DAY })),

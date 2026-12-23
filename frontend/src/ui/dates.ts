@@ -1,4 +1,3 @@
-import { FOLLOW_ROWS } from '@filmes/finder/you-words'
 import { MONTHS, partsOf, shortDate } from '@filmes/finder/dates'
 
 // The dates a page shows, in PT-BR and short (#268): "1 jun 2025", and the
@@ -52,29 +51,6 @@ export function longDate(iso: string): string {
   return `${day} de ${MONTH_NAMES[month - 1]} de ${year}`
 }
 
-export const TAB_LANDINGS = {
-  explore: {
-    title: 'Explorar',
-  },
-  friends: {
-    title: 'Amigos',
-    /** What the ⋯ beside the title opens (#2972): her follows, the Pessoas
-     * and Bloqueados, out of the Feed's way (#1976). */
-    more: 'Mais em Amigos',
-    following: FOLLOW_ROWS.following,
-    followers: FOLLOW_ROWS.followers,
-    people: 'Pessoas',
-    blocked: 'Bloqueados',
-  },
-  you: {
-    signedInAs: 'Entrou com',
-    profile: 'Seu Perfil',
-    settings: 'Ajustes',
-    pushFailing: 'envio falhando',
-    logout: 'Sair',
-  },
-} as const
-
 /** "20 nov 2026, 22:54", in Brasília's time, from an instant. */
 export function dateTime(iso: string) {
   const local = new Date(iso).toLocaleString('sv-SE', {
@@ -101,7 +77,7 @@ export const ABOUT_BACK = {
 /** The way back from a screen under Explorar to its landing (#992). */
 export const BACK_TO_EXPLORE = {
   href: '/explorar',
-  label: TAB_LANDINGS.explore.title,
+  label: 'Explorar',
 } as const
 
 /** A list in words (#2029), the one join of the app's copy: "a, b e c"; `last` is the word before the last item ("ou"

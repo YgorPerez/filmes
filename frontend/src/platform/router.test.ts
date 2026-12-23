@@ -15,6 +15,7 @@ import {
   Route as ImportPerson,
 } from '#/routes/_owner/pessoas/$pessoa/importar'
 import { Route as Screen } from '#/routes/_owner/diario/index'
+import { Route as OldHistory } from '#/routes/_owner/historico/index'
 import { Route as Household } from '#/routes/_owner/casas/$casa'
 import { Route as List } from '#/routes/_owner/casas/index'
 import { Route as New } from '#/routes/_owner/casas/nova'
@@ -136,12 +137,20 @@ describe('moved-routes', () => {
 
 describe('operations-routes', () => {
   describe('the Diário routes', () => {
-    // The Diário gave way to the Histórico (#1743): its old address opens
-    // `/historico`, and `?filme=` the film's page, where a Nota is a watch.
-    it('sends an old /diario link to the Histórico or the film', () => {
-      const where = (search: object) => {
+    // The Histórico is the Diário (#2983): its address opens `/diario`. `?filme=` was the first Diário's form, and opens
+    // the film's page, where a Nota is a watch (#1743).
+    it('sends /historico to the Diário, and an old /diario?filme= to the film', () => {
+      const where = (
+        route: typeof Screen | typeof OldHistory,
+        given: object,
+      ) => {
+        const read = route.options.validateSearch as
+          | ((given: object) => object)
+          | undefined
         try {
-          ;(Screen.options.beforeLoad as (ctx: object) => void)({ search })
+          ;(route.options.beforeLoad as (ctx: object) => void)({
+            search: read?.(given) ?? given,
+          })
         } catch (thrown) {
           const answer = thrown as {
             options: { href: string; statusCode: number }
@@ -150,12 +159,13 @@ describe('operations-routes', () => {
         }
         return null
       }
-      expect(where({})).toEqual(['/historico', 301])
-      expect(where({ filme: 'tt9000101' })).toEqual([
+      expect(where(OldHistory, {})).toEqual(['/diario', 301])
+      expect(where(Screen, {})).toBeNull()
+      expect(where(Screen, { filme: 'tt9000101' })).toEqual([
         '/filme/tt9000101#sua-nota',
         301,
       ])
-      expect(where({ filme: 'Q1' })).toEqual(['/historico', 301])
+      expect(where(Screen, { filme: 'Q1' })).toBeNull()
     })
   })
   describe('the Lista da Casa routes (#502)', () => {

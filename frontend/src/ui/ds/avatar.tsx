@@ -1,5 +1,4 @@
 import { Fragment, useState } from 'react'
-import { Icon } from './icons'
 
 // A Presente's colour (DESIGN.md, Avatares; The One Color Per Person Rule): one per Pessoa by her slug
 // (`personColors` of the engine, #1224), the same on every phone and screen, in her avatar in the legend and in the
@@ -119,18 +118,5 @@ export function Breakable({ text }: { text: string }) {
         </Fragment>
       ))}
     </span>
-  )
-}
-
-// The chevron at the end of a row that leads to another page (DESIGN.md, Prateleira de navegação), the same "›" as
-// `LinkList` and `FilmRow`, in `ink-2`; the long arrow made the Pessoas rows the odd ones out (#1366).
-
-export function RowArrow({ className = '' }: { className?: string }) {
-  return (
-    <Icon
-      name="chevronRight"
-      size={16}
-      className={`shrink-0 text-ink-2 ${className}`}
-    />
   )
 }

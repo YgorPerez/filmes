@@ -949,10 +949,8 @@ export const FILM_RATING_ID = 'sua-nota'
 export const tmdbFilmUrl = (tmdbId: number) =>
   `https://www.themoviedb.org/movie/${tmdbId}`
 
-// Meu gosto's parts (#926, map #919). Meu gosto holds only her taste, in two tabs, each a link (`?aba=`) (#1419, map
-// #1209): Gosto is the page as it opens; O que você disse holds what she said of
-// her taste (the Vetos, the Declarados and the Relatos), where the Ajustes were until they went into Como o app
-// escolhe (#1300). Dados e apps (the connector and her package) and Conta (her name, her Perfil, her
+// Meu gosto's parts (#926, map #919). Meu gosto is one page (#2985, map #2937 D33): what she likes, her Vetos, what she
+// said and her Compatibilidade. Two lists it leads to are views of it (`?aba=`): her Notas and her Programas. Dados e apps (the connector and her package) and Conta (her name, her Perfil, her
 // browsers' Avisos, who keeps her, whom she blocks and, last, Excluir minha conta) are pages of their own, reached
 // from Você's rows: they were tabs here too, so the same places were a tap away from two menus.
 //
@@ -960,14 +958,19 @@ export const tmdbFilmUrl = (tmdbId: number) =>
 // ficha it was (`em`) or what it did (`perfil`, `restauro`, `moderacao`...). One that comes back to Meu
 // gosto with a ficha of Dados or Conta goes on to that page, as the old `?aba=dados` and `?aba=conta` links do.
 
-/** Meu gosto's tabs. */
-export const MY_TASTE_TABS = ['gosto', 'disse'] as const
-export type MyTasteTab = (typeof MY_TASTE_TABS)[number]
+/** Meu gosto, and the two lists it leads to. */
+export type MyTasteTab = 'gosto' | 'notas' | 'programas'
 
-/** Every part: the two tabs and the two pages that were tabs. */
+/** Every part: those and the two pages that were tabs. */
 export type MyTastePart = MyTasteTab | 'dados' | 'conta'
 
-const PARTS: readonly MyTastePart[] = ['gosto', 'disse', 'dados', 'conta']
+const PARTS: readonly MyTastePart[] = [
+  'gosto',
+  'notas',
+  'programas',
+  'dados',
+  'conta',
+]
 
 const isPart = (value: unknown): value is MyTastePart =>
   typeof value === 'string' && (PARTS as readonly string[]).includes(value)
@@ -980,19 +983,13 @@ export const ACCOUNT_PAGE = `${MY_TASTE}/conta`
 const SPOT_PARTS: Partial<Record<string, MyTastePart>> = {
   nome: 'conta',
   cuidam: 'conta',
-  vetos: 'disse',
-  declarados: 'disse',
-  relatos: 'disse',
+  // A Nota taken out of the list: on her own page, nothing else is a Já visto.
+  vistos: 'notas',
 }
 
-/** An item of O que você disse edited in place (`?item=`): a Veto, a Declarado or a Relato of her file. */
-const isSaidItem = (value: unknown) =>
-  typeof value === 'string' && /^(vetos|declarados|relatos):/.test(value)
-
-/** The tabs that went away, and where their links land: the Ajustes tab
- * became O que você disse (#1300), and Avisos went into Conta (#1364). */
+/** The tab that went into Conta (#1364). O que você disse, once a tab, is on
+ * the page itself, where an unknown name lands. */
 const OLD_TABS: Partial<Record<string, MyTastePart>> = {
-  afinar: 'disse',
   avisos: 'conta',
 }
 
@@ -1006,6 +1003,7 @@ export const myTasteTabParam = (value: unknown): MyTastePart | undefined =>
 
 /** What a query that is not a spot says of the part it came from. */
 const ANSWER_PARTS: ReadonlyArray<readonly [string, MyTastePart]> = [
+  ['programa', 'programas'],
   ['perfil', 'conta'],
   ['moderacao', 'conta'],
   ['moderacao-erro', 'conta'],
@@ -1019,7 +1017,6 @@ export function myTasteTab(search: Record<string, unknown>): MyTastePart {
   const named = myTasteTabParam(search.aba)
   if (named) return named
   if (typeof search.em === 'string') return SPOT_PARTS[search.em] ?? 'gosto'
-  if (isSaidItem(search.item)) return 'disse'
   if (search.erro === 'meus-dados') return 'dados'
   const answer = ANSWER_PARTS.find(([key]) => search[key] !== undefined)
   return answer?.[1] ?? 'gosto'
@@ -1027,17 +1024,18 @@ export function myTasteTab(search: Record<string, unknown>): MyTastePart {
 
 const PART_PATHS: Readonly<Record<MyTastePart, string>> = {
   gosto: MY_TASTE,
-  disse: `${MY_TASTE}?aba=disse`,
+  notas: `${MY_TASTE}?aba=notas`,
+  programas: `${MY_TASTE}?aba=programas`,
   dados: MY_DATA_PAGE,
   conta: ACCOUNT_PAGE,
 }
 
-/** A part's address: a tab of Meu gosto, or the page Dados or Conta. With `at`, the ficha in it (`#conector`). */
+/** A part's address: a view of Meu gosto, or the page Dados or Conta. With `at`, the ficha in it (`#conector`). */
 export const myTastePath = (part: MyTastePart, at?: string) =>
   `${PART_PATHS[part]}${at ? `#${at}` : ''}`
 
 /** Where a Meu gosto address that opens Dados or Conta goes now (#1419): the page, with the rest of its query (`?em=nome`,
- * without `aba`); null when it opens one of Meu gosto's tabs. `query` is the address's own, as the browser sent it. */
+ * without `aba`); null when it opens Meu gosto itself. `query` is the address's own, as the browser sent it. */
 export function movedPart(query: string): string | null {
   const params = new URLSearchParams(query)
   const part = myTasteTab(Object.fromEntries(params))
@@ -1077,12 +1075,3 @@ export function moved(path: string, search: string): never {
 
 // The audio and subtitle preferences (#1802) of the logged-in Dono or a Person she keeps.
 export const AUDIO_PROFILE_PATH = '/reproducao'
-export const AUDIO_PROFILE_ACTION = `${AUDIO_PROFILE_PATH}/enviar`
-
-/** Her Avatar's form, on the same page (#1951). */
-export const AVATAR_ACTION = `${AUDIO_PROFILE_PATH}/avatar`
-
-export const audioProfilePathOf = (person?: string) =>
-  person === undefined
-    ? AUDIO_PROFILE_PATH
-    : `${AUDIO_PROFILE_PATH}?pessoa=${encodeURIComponent(person)}`

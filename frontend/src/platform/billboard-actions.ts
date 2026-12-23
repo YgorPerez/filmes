@@ -1,14 +1,6 @@
 import {
   billboard,
   answerBillboard,
-  editSessionRequest,
-  sessionRequestEditDraft,
-  groupLimit,
-  stricterRating,
-  mergeReadFields,
-  readRequest,
-  presets,
-  type SessionRequestEdit,
   readSession,
   tvSessionRead,
   sharedTurnOf,
@@ -19,12 +11,9 @@ import {
   billboardText,
   type BillboardMarks,
 } from '@filmes/engine/billboard-text'
-import {
-  deviceRequestFields,
-  parseSessionEdit,
-} from '#/content/session-request'
 import { invalid, reply } from './app-reply'
 import { redoBillboard } from './billboard-redo'
+import { adjustRequest, askedRequest } from './device-request'
 import { holding, oneAtATime } from './session-votes'
 
 // A read without a viewer names the Sessão's actual Dono. A turn, the
@@ -46,7 +35,7 @@ export function billboardEditor(model: Billboard, person?: string) {
     ...(model.askRequest && { presets: model.askRequest.presets }),
     ...(model.removed?.length && {
       removed: model.removed.flatMap((group) =>
-        group.films.map(({ id, title }) => ({ id, title })),
+        group.films.map(({ id, title }) => ({ id, title, limit: group.text })),
       ),
     }),
   }
@@ -223,119 +212,14 @@ export async function editBillboard(
       const model = await editable(engine, id, person, token)
       if (
         !model ||
-        model.version !== body.version ||
+        (body.form !== true && model.version !== body.version) ||
         !billboardEditor(model, person)
       )
         return invalid()
+      if (body.form === true) return askedRequest(engine, model)
       if (body.guide !== undefined)
         return adjustRequest(engine, model, body, person, token !== undefined)
       return saveMarks(engine, model, person, body)
     }),
   )
-}
-
-// Neither a sentence nor a Programa may grant membership or change the host.
-export const deviceCriteria = [
-  'moods',
-  'duration',
-  'child',
-  'year',
-  'language',
-  'unseen',
-  'noSlow',
-  'noViolence',
-  'noSad',
-  'noMoods',
-  'onlyMoods',
-  'tags',
-  'minRating',
-  'withPeople',
-  'onlyOurs',
-  'watchlistOnly',
-  'similar',
-  'count',
-  'panel',
-  'filters',
-] as const
-
-async function withPreset(
-  engine: Engine,
-  model: Billboard,
-  body: Record<string, unknown>,
-  fields: SessionRequestEdit,
-) {
-  let changes = fields
-  if (body.preset !== undefined) {
-    if (
-      typeof body.preset !== 'string' ||
-      !model.askRequest?.presets.includes(body.preset)
-    )
-      return null
-    const listed = await engine.run(presets({ viewer: null }))
-    if (listed.exitCode !== 0) return null
-    const preset = listed.output.find((p) => p.name === body.preset)
-    if (!preset) return null
-    changes = mergeReadFields(changes, preset.fields)
-  }
-  return changes
-}
-
-async function requestChanges(
-  engine: Engine,
-  model: Billboard,
-  body: Record<string, unknown>,
-) {
-  const attendees = model.attendees.map((p) => p.slug)
-  const form = deviceRequestFields({
-    attendees,
-    request: body.request,
-    guide: body.guide,
-  })
-  if (!form) return null
-  const parsed = parseSessionEdit(form)
-  if ('refused' in parsed) return null
-  const { attendees: _people, ...fields } = parsed.ok
-  const changes = await withPreset(engine, model, body, fields)
-  if (!changes) return null
-  if (!fields.request) return changes
-  const read = await engine.run(
-    readRequest({ text: fields.request, fields: deviceCriteria }),
-  )
-  if (read.exitCode !== 0) return null
-  return mergeReadFields(changes, read.output.request)
-}
-
-async function adjustRequest(
-  engine: Engine,
-  model: Billboard,
-  body: Record<string, unknown>,
-  person: string,
-  paired: boolean,
-) {
-  const changes = await requestChanges(engine, model, body)
-  if (!changes) return invalid()
-  const before = await engine.run(sessionRequestEditDraft(model.session))
-  if (before.exitCode !== 0) return invalid()
-  const { attendees, ...current } = before.output
-  const edit = mergeReadFields(current, changes)
-  const filters = { ...current.filters, ...changes.filters, ...edit.filters }
-  const limit = await engine.run(groupLimit(attendees))
-  if (limit.exitCode !== 0) return invalid()
-  if (paired && limit.output)
-    filters.maxAgeRating = stricterRating(
-      filters.maxAgeRating,
-      limit.output.maxRating,
-    )
-  const done = await engine.run(
-    editSessionRequest(model.session, {
-      ...edit,
-      version: model.version,
-      attendees: undefined,
-      filters,
-      moods: changes.moods.length ? changes.moods : current.moods,
-      similar: changes.similar ?? current.similar,
-    }),
-    { owner: person },
-  )
-  return done.exitCode === 0 ? reply({ ok: true }) : invalid()
 }

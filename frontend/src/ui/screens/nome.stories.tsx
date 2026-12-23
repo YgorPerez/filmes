@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { NameScreen } from '../film-view'
+import { NameScreen } from '../name-screen'
 import { onScreen } from './screen.fixture'
 import { NAME_COVERS, NAME_PAGE } from './title-samples.fixture'
 

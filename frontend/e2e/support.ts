@@ -76,8 +76,7 @@ export async function engineRun<A>(
 }
 
 /** A watch of hers with the film page's Nota (#1742), once: a retry finds
- * her Histórico already holding the film and writes nothing. In place of
- * a Diário entry (#1744). */
+ * her Diário already holding the film and writes nothing. */
 export async function writeWatch(
   slug: string,
   watch: {
@@ -279,9 +278,11 @@ const FRIENDS_ROWS = new Set([
 
 /** Você's rows inside Ajustes (#2972). */
 const SETTINGS_ROWS = new Set([
+  'Meu perfil',
   'Reprodução',
   'Avisos',
   'Conta',
+  'Relatórios de falha',
   'Dados',
   'Operações',
 ])
@@ -364,72 +365,72 @@ export async function pastTutorial(page: Page): Promise<boolean> {
   return true
 }
 
-/** The screens of Nova Sessão, a step each (#1480, twelve since #1531): the question that
- * names it and its line in the summary. */
-const STEPS = {
-  quem: ['Quem vai assistir?', 'Quem'],
-  tipo: ['Filme ou série?', 'Tipo'],
-  clima: ['Qual o clima de hoje?', 'Clima'],
-  parecido: ['Parecido com um filme ou com alguém?', 'Parecido'],
-  tempo: ['Quanto tempo vocês têm?', 'Tempo'],
-  onde: ['Onde vocês vão assistir?', 'Onde'],
-  limites: ['Algum limite?', 'Limites'],
-  genero: ['Gênero e época', 'Gênero'],
-  origem: ['Origem e prêmios', 'Origem'],
-  tags: ['Algum subgênero ou tag?', 'Tags'],
-  painel: ['O Painel', 'Painel'],
-  grupo: ['Como o grupo escolhe', 'Grupo'],
-  // Nova Sessão's summary, and Editar o pedido's (#1481).
-  resumo: [/^(Resumo da noite|Editar o pedido)$/u, ''],
+/** The questions of Pedir filme's screen (#2956), Editar o pedido's too
+ * (#2980), by the name of each. */
+const QUESTIONS = {
+  quem: 'Quem vai assistir?',
+  clima: 'Qual o clima de hoje?',
+  tempo: 'Quanto tempo vocês têm?',
 } as const
 
-export type NewSessionStep = keyof typeof STEPS
+/** The groups of Mais ajustes. */
+const MORE = {
+  parecido: 'Parecido com',
+  onde: 'Onde assistir',
+  limites: 'Limites',
+  genero: 'Gênero e época',
+  origem: 'Origem e prêmios',
+  tags: 'Tags',
+  painel: 'Painel',
+  grupo: 'Como o grupo escolhe',
+} as const
 
-const stepScreen = (page: Page, step: NewSessionStep) => {
-  const [name] = STEPS[step]
-  return page.getByRole(
-    'region',
-    typeof name === 'string' ? { name, exact: true } : { name },
-  )
+/** A place of the screen: `tipo` and `resumo` are the form itself. */
+type NewSessionStep =
+  | keyof typeof QUESTIONS
+  | keyof typeof MORE
+  | 'tipo'
+  | 'resumo'
+
+/** Opens a fold of the page once: its summary closes an open one. */
+async function openFold(fold: Locator) {
+  if ((await fold.getAttribute('open')) === null)
+    await fold.locator('> summary').click()
 }
 
-/** Whether the page is one of the steps (#1480): Nova Sessão, or
- * Editar o pedido (#1481). */
+/** The sentence of Pedir filme, its fold open over the Programas too. */
+export async function sentence(page: Page) {
+  const field = page.getByLabel('Em uma frase', { exact: false })
+  await openFold(page.locator('details').filter({ has: field }))
+  return field
+}
+
+/** Whether the page asks for a film: Pedir filme (#2956), or Editar o
+ * pedido (#2980). */
 export const onSteps = (page: Page) =>
   /^\/sessoes\/(nova|[^/]+\/pedido)$/u.test(new URL(page.url()).pathname)
 
-/** Goes to `step` of Nova Sessão (#1480) or Editar o pedido, keeping what the form holds:
- * Continuar up to the summary, then the step's line in it. Each move
- * changes the address (`?passo=`), which also says the page hydrated. */
+/** What asks `step` on the one screen of Pedir filme (#2956) and Editar o
+ * pedido (#2980): its question, or its group with Mais ajustes open over
+ * it. */
 export async function toStep(page: Page, step: NewSessionStep) {
-  const screen = stepScreen(page, step)
-  if (await screen.isVisible()) return screen
-  const summary = stepScreen(page, 'resumo')
-  const next = page
-    .locator('[data-action-bar]')
-    .getByRole('button', { name: /^(Ajustar pedido|Continuar|Ver o resumo)$/u })
-  for (let moves = 0; moves <= 12 && !(await summary.isVisible()); moves++) {
-    const before = page.url()
-    await expect(async () => {
-      // A previous click can finish between retries. On the summary
-      // there is no next button and retrying would wait forever.
-      if (page.url() !== before || (await summary.isVisible())) return
-      await next.click({ timeout: 1000 })
-      await expect(page).not.toHaveURL(before, { timeout: 1000 })
-    }).toPass()
-  }
-  if (step !== 'resumo') {
-    const line = summary.getByRole('button', {
-      name: new RegExp(`^${STEPS[step][1]}: `, 'u'),
-      includeHidden: true,
+  const form = page.getByRole('form', {
+    name: /^(Pedir filme|Editar o pedido da Sessão)$/u,
+  })
+  await reactHydrated(form)
+  if (step === 'tipo' || step === 'resumo') return form
+  if (step in QUESTIONS)
+    return page.getByRole('region', {
+      name: QUESTIONS[step as keyof typeof QUESTIONS],
+      exact: true,
     })
-    // A step left as "tanto faz" is in the fold under the ones set (#1593).
-    if (!(await line.isVisible()))
-      await summary.getByText(/^Mais \d+ sem escolha$/u).click()
-    await line.click()
-  }
-  await expect(screen).toBeVisible()
-  return screen
+  await openFold(page.locator('#mais-ajustes'))
+  const group = page.getByRole('region', {
+    name: MORE[step as keyof typeof MORE],
+    exact: true,
+  })
+  await openFold(group.locator('> details'))
+  return group
 }
 
 /** Marks `name` among the Presentes of Nova Sessão or of an edit: her
@@ -476,10 +477,9 @@ export async function recommendNew(page: Page, { swipe = false } = {}) {
       .waitFor()
       .then(() => false),
   ])
-  // "Recomendar já" on a step, "Recomendar" on the summary (#1480).
   await page
     .locator('[data-action-bar]')
-    .getByRole('button', { name: /^Recomendar( já)?$/u })
+    .getByRole('button', { name: 'Recomendar', exact: true })
     .click()
   const another = page.getByRole('button', { name: 'Abrir outra' })
   const asked = await Promise.race([
@@ -630,9 +630,18 @@ export async function newCasa(
   )
 }
 
-/** Opens a section of the Casa's page that starts folded (#2836). */
+/** Opens the editing of a part of the Casa's page, or a part of its Ajustes
+ * técnicos: both start folded (#2836, #2988). */
 export const unfold = (section: Locator) =>
   section.locator('summary').first().click()
+
+/** From the Casa's page to its Ajustes técnicos (#2988). */
+export async function openTechnical(page: Page) {
+  await page.getByRole('link', { name: /^Ajustes técnicos/ }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Ajustes técnicos',
+  )
+}
 
 export async function expectTouchTarget(control: Locator) {
   const box = await control.boundingBox()
@@ -650,4 +659,15 @@ export async function sizeText(
   await page.evaluate((percent) => {
     document.documentElement.style.fontSize = percent + '%'
   }, scale)
+}
+
+/** A film's row on the Cartaz, opened (#2957): its title is the button, and
+ * the reasons and the marks come under it. */
+export async function openFilmRow(row: Locator) {
+  const title = row.getByRole('heading').first().getByRole('button')
+  await reactHydrated(title)
+  if ((await title.getAttribute('aria-expanded')) === 'false')
+    await title.click()
+  await expect(title).toHaveAttribute('aria-expanded', 'true')
+  return row
 }
