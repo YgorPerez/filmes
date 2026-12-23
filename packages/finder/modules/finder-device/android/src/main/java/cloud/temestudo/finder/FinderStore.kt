@@ -13,7 +13,13 @@ import org.json.JSONObject
 
 const val ORIGIN = BuildConfig.ORIGIN
 
-class FinderStore(context: Context, private val now: () -> Long = System::currentTimeMillis, key: ((String) -> SecretKey)? = null) {
+class FinderStore internal constructor(
+    context: Context, private val now: () -> Long = System::currentTimeMillis, private val tvKeys: TvKeys,
+    key: ((String) -> SecretKey)? = null,
+) {
+    constructor(context: Context, now: () -> Long = System::currentTimeMillis, key: ((String) -> SecretKey)? = null) :
+        this(context, now, AndroidTvKeys, key)
+
     private val preferences = DeviceRecords(context, key)
     private val settings = FinderQualitySettings(context)
     private val downloads = DownloadStore(context)
@@ -26,6 +32,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         const val LOCAL_APPEARANCE = 7
         const val DELIVERY_ACCESS = 11
         const val LAST_FILES = 12
+        const val WHOLE_TVS = 13
         /** Ends a last file she chose by hand (#2705). */
         private const val PICKED = "+"
         private const val SHOW_TORRENT = "torrent:"
@@ -262,6 +269,23 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         }
     }
 
+    /** The TVs set up for the remote of the whole TV (#3145), kept for as long as the phone is in this Casa. */
+    internal val wholeTvs = object : TvSetups {
+        override fun read() = synchronized(DownloadStore.lock) {
+            preferences.read(WHOLE_TVS)?.let(::JSONObject) ?: JSONObject()
+        }
+        override fun write(setups: JSONObject) = synchronized(DownloadStore.lock) {
+            (deviceToken() != null).also { if (it) preferences.write(WHOLE_TVS, setups.toString()) }
+        }
+        override fun watch(left: () -> Unit) = deviceToken()?.let { monitor(it, JSONObject(), left) }
+    }
+
+    /** Without its record a key opens nothing, so one the Keystore fails to erase stops no sign-out. */
+    private fun forgetWholeTvs() {
+        preferences.write(WHOLE_TVS, null)
+        runCatching { tvKeys.clear() }
+    }
+
     fun beginDownload(token: String, film: Download) =
         downloads.Pending(film) { token == deviceToken() && member(film.person) }
 
@@ -272,6 +296,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             preferences.write(PLAYBACK_EVENTS, null)
             preferences.write(LOCAL_APPEARANCE, null)
             preferences.write(LAST_FILES, null)
+            forgetWholeTvs()
             preferences.write(0, null)
             stopRevoked()
             downloads.saveJobs(emptyList())
@@ -289,6 +314,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         val personal = runCatching { preferences.read(PERSONAL_SLOT) }.getOrNull()
         preferences.clear()
         personal?.let { preferences.write(PERSONAL_SLOT, it) }
+        forgetWholeTvs()
         stopRevoked()
         downloads.clear()
     }
