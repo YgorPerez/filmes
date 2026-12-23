@@ -10,6 +10,7 @@ import { signInPath, titlePath } from '#/content/paths'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-screen'
 import { OpenShell } from '#/ui/shell'
 import { linkPreview } from '#/ui/link-preview'
+import { UntilOpen } from '#/ui/lost-page'
 import { noindexPreviewHead } from '#/ui/route-head'
 
 // A film's page (#472), by its IMDb id, with "Amigos que viram" (#600)
@@ -68,7 +69,9 @@ function FilmPending() {
   const { owner, path, signIn } = useFrame()
   return (
     <OpenShell owner={owner} path={path} signIn={signIn}>
-      <FilmScreenSkeleton visitor={!owner} />
+      <UntilOpen>
+        <FilmScreenSkeleton visitor={!owner} />
+      </UntilOpen>
     </OpenShell>
   )
 }

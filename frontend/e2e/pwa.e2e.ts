@@ -147,8 +147,12 @@ test(
     await snap(page, info, 'offline-card')
     await expect(page.locator('main section')).toContainText('2019')
     await expect(page.getByRole('button', { name: 'Voltar' })).toBeVisible()
+    // The page opens by itself as the connection returns (#3169).
+    await expect(
+      page.getByRole('button', { name: 'Tentar de novo' }),
+    ).toHaveCount(0)
     await context.setOffline(false)
-    await page.getByRole('button', { name: 'Tentar de novo' }).click()
+    await expect(page.getByText(/Dados do cartão/)).toHaveCount(0)
     await expect(page.locator('h1')).toContainText('Pequenos Milagres')
   },
 )
@@ -226,83 +230,9 @@ test('a saved page expires after a week', async ({ page, context }) => {
   await expect(page.getByRole('heading', { name: 'Sem conexão' })).toBeVisible()
 })
 
-test.describe('client navigation', () => {
-  test.use({ serviceWorkers: 'block' })
-  test('a stalled navigation offers recovery and ends the wait', async ({
-    page,
-  }) => {
-    await loginAsBruno(page)
-    await page.goto('/voce')
-    await page.clock.install()
-    const stalled = Promise.withResolvers<void>()
-    await page.route('**/_serverFn/**', async (route) => {
-      await stalled.promise
-      await route.continue()
-    })
-    await reactHydrated(tab(page, 'Explorar'))
-    const request = page.waitForRequest('**/_serverFn/**')
-    await tab(page, 'Explorar').click()
-    await request
-    await expect(page).toHaveURL(/\/explorar$/)
-    await page.clock.fastForward(3000)
-    await expect(page.getByText('A página está demorando.')).toBeVisible()
-    await page.clock.fastForward(7000)
-    await expect(page).toHaveURL(/\/voce$/)
-    stalled.resolve()
-    await expect(page.getByText('O tempo de espera acabou.')).toBeVisible()
-    await page.getByRole('button', { name: 'Voltar', exact: true }).click()
-    await expect(page).toHaveURL(/\/voce$/)
-  })
-
-  test('retry leaves the stalled request behind without reloading the document @layout', async ({
-    page,
-  }, info) => {
-    await loginAsBruno(page)
-    await page.goto('/voce')
-    await page.clock.install()
-    await page.evaluate(() => {
-      document.documentElement.dataset.sameDocument = 'yes'
-    })
-    const release = Promise.withResolvers<void>()
-    let stalled = true
-    await page.route('**/_serverFn/**', async (route) => {
-      if (stalled) await release.promise
-      await route.continue()
-    })
-    try {
-      await reactHydrated(tab(page, 'Explorar'))
-      const first = page.waitForRequest('**/_serverFn/**')
-      await tab(page, 'Explorar').click()
-      const initial = await first
-      await page.clock.fastForward(3000)
-      const retry = page.getByRole('button', { name: 'Tentar de novo' })
-      await expect(retry).toBeVisible()
-      await snap(page, info, 'retry')
-      stalled = false
-      const fresh = page.waitForRequest(
-        (request) =>
-          new URL(request.url()).pathname === new URL(initial.url()).pathname,
-      )
-      await retry.click()
-      await fresh
-      await expect(
-        page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
-      ).toBeVisible({ timeout: 6000 })
-      await page.clock.fastForward(10000)
-      await expect(page).toHaveURL(/\/explorar$/)
-      await expect(page.locator('html')).toHaveAttribute(
-        'data-same-document',
-        'yes',
-      )
-    } finally {
-      release.resolve()
-    }
-  })
-})
-
-// A cold open (#2685): the worker is installed, no page of ours is open, and
-// the server holds the document until the test lets it go. The hold stands
-// for the slow server, which the fixture's own never is.
+// A page the browser loads (#2685): the worker is installed, no page of ours
+// is open, and the server holds the document until the test lets it go. The
+// hold stands for the slow server, which the fixture's own never is.
 async function coldOpen(page: Page, path: string) {
   const context = page.context()
   await page.goto('/entrar')
@@ -315,6 +245,7 @@ async function coldOpen(page: Page, path: string) {
     await ((await held.promise) === 'fail' ? route.abort() : route.continue())
   })
   const cold = await context.newPage()
+  await cold.clock.install()
   await page.close()
   const titles: string[] = []
   cold.on('domcontentloaded', () => {
@@ -324,14 +255,12 @@ async function coldOpen(page: Page, path: string) {
     )
   })
   await cold.goto(origin + path, { waitUntil: 'commit' })
-  await expect(
-    cold.getByRole('heading', { level: 1, name: 'A página está demorando.' }),
-  ).toBeVisible()
+  await expect(cold.locator('main[aria-busy=true]')).toBeVisible()
   return { cold, held, titles, requests: () => asked }
 }
 
 test(
-  'a slow cold open says so, then the page opens by itself from the one request',
+  'a slow cold open shows the skeleton, then the page opens by itself from the one request',
   { tag: '@layout' },
   async ({ page }, info) => {
     const { cold, held, titles, requests } = await coldOpen(
@@ -339,6 +268,7 @@ test(
       '/filme/tt9000601',
     )
     await snap(cold, info, 'slow-cold-open')
+    await expect(cold.locator('main')).toHaveText('Abrindo a página')
     // Kept since the first install: a stalled server cannot hold its paint.
     const styled = await cold.evaluate(async () => {
       const link = document.querySelector<HTMLLinkElement>(
@@ -347,27 +277,38 @@ test(
       return (await caches.match(link!.href))?.ok
     })
     expect(styled).toBe(true)
-    const retry = cold.getByRole('button', { name: 'Tentar de novo' })
-    const bar = await cold
-      .getByRole('navigation', { name: 'Principal' })
-      .boundingBox()
-    const button = await retry.boundingBox()
-    if (info.project.name === 'mobile')
-      expect(button!.y + button!.height).toBeLessThanOrEqual(bar!.y)
-    else expect(bar!.y + bar!.height).toBeLessThanOrEqual(button!.y)
-    await retry.click()
-    await expect(cold.getByRole('status')).toContainText('Ainda sem resposta.')
-    expect((await retry.boundingBox())!.y).toBe(button!.y)
-    await snap(cold, info, 'slow-cold-open-retry')
 
     held.resolve('answer')
     await expect(cold.locator('h1')).toContainText('Pequenos Milagres')
     await expect(cold).toHaveURL(/\/filme\/tt9000601$/)
     expect(requests()).toBe(1)
     expect(titles.join()).not.toContain('Sem conexão')
-    // The page took the message's place in the history.
+    // The page took the skeleton's place in the history.
     await cold.goBack()
     expect(cold.url()).toBe('about:blank')
+  },
+)
+
+test(
+  'a cold open that takes 10 s did not open, with the way home alone',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    const { cold, held, requests } = await coldOpen(page, '/filme/tt9000601')
+    try {
+      await cold.clock.fastForward(7000)
+      const error = cold.getByRole('alert')
+      await expect(
+        error.getByRole('heading', { name: 'Esta página não abriu' }),
+      ).toBeVisible()
+      await expect(error.getByRole('button')).toHaveCount(0)
+      await snap(cold, info, 'cold-open-not-opened')
+      expect(requests()).toBe(1)
+      await error.getByRole('link', { name: 'Ir para o início' }).click()
+      await expect(cold).toHaveURL(/\/$/)
+      await expect(cold.locator('h1')).toBeVisible()
+    } finally {
+      held.resolve('answer')
+    }
   },
 )
 
@@ -377,62 +318,42 @@ test('a slow cold open follows the redirect it was waiting for', async ({
   const { cold, held, requests } = await coldOpen(page, '/voce')
   held.resolve('answer')
   await expect(cold).toHaveURL(/\/entrar/)
-  await expect(cold.locator('h1')).not.toContainText('demorando')
+  await expect(cold.locator('h1')).toBeVisible()
   expect(requests()).toBe(1)
 })
 
-test('a slow cold open whose network then fails says "Sem conexão"', async ({
+test('a slow cold open whose network then fails is asked once more, then says "Sem conexão"', async ({
   page,
 }) => {
   const { cold, held, requests } = await coldOpen(page, '/filme/tt9000601')
   held.resolve('fail')
   await expect(cold.getByRole('heading', { name: 'Sem conexão' })).toBeVisible()
-  expect(requests()).toBe(1)
+  expect(requests()).toBe(2)
 })
 
-test('a controlled document can still open after the warning', async ({
+test('a page she left for a slow one gives way to its skeleton', async ({
   page,
   context,
 }) => {
   await page.goto('/explorar')
   await page.evaluate(async () => navigator.serviceWorker.ready)
+  await page.waitForFunction(() => navigator.serviceWorker.controller)
   const release = Promise.withResolvers<void>()
+  let asked = 0
   await context.route('**/filme/tt9000601', async (route) => {
+    asked += 1
     await release.promise
     await route.continue()
   })
-  const opened: string[] = []
-  page.on('response', (response) => {
-    if (response.request().isNavigationRequest()) opened.push(response.url())
-  })
   try {
-    // Playwright locators wait for the new document to commit. Observe
-    // the controls on the outgoing page while that request is pending.
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) => {
-          const observer = new MutationObserver(() => {
-            const warning = document.querySelector('[role=alert]')?.textContent
-            if (
-              warning?.includes('A página está demorando.') &&
-              warning.includes('Tentar de novo') &&
-              warning.includes('Voltar')
-            ) {
-              observer.disconnect()
-              // The worker asks about the same 3 s: give it the time to
-              // put its own message here, which it must not (#2685).
-              setTimeout(resolve, 1000)
-            }
-          })
-          observer.observe(document.body, { childList: true, subtree: true })
-          location.assign('/filme/tt9000601')
-        }),
-    )
+    await page.goto('/filme/tt9000601', { waitUntil: 'commit' })
+    await expect(page.locator('main[aria-busy=true]')).toBeVisible()
+    await expect(page.getByRole('alert')).toHaveCount(0)
   } finally {
     release.resolve()
   }
   await expect(page.locator('h1')).toContainText('Pequenos Milagres')
-  expect(opened).toHaveLength(1)
+  expect(asked).toBe(1)
 })
 
 test.describe('Android installation', () => {

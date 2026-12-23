@@ -217,7 +217,6 @@ const loadMoreMeta = {
       more: 'Mais filmes',
       loading: 'Carregando mais filmes',
       failed: 'Não deu para trazer mais filmes.',
-      retry: 'Tentar de novo',
     },
   },
   parameters: { axe: true, tapTargets: true },
@@ -266,7 +265,7 @@ export const LoadMoreFailed: LoadMoreStory = {
       'Não deu para trazer mais filmes.',
     )
     await expect(
-      page.getByRole('button', { name: 'Tentar de novo' }),
+      page.getByRole('button', { name: 'Mais filmes' }),
     ).toBeVisible()
   },
 }

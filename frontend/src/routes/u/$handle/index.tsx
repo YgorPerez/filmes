@@ -22,6 +22,7 @@ import {
   ProfileScreen,
   ProfileSkeleton,
 } from '#/ui/profile-screen'
+import { UntilOpen } from '#/ui/lost-page'
 import { OwnFavorites } from '#/ui/own-favorites'
 import { wholeDiaryPath } from '#/ui/profile-top'
 import { useListPages } from '#/ui/social-queries'
@@ -96,7 +97,9 @@ function ProfilePending() {
   const { handle } = Route.useParams()
   return (
     <PublicShell owner={owner} handle={handle}>
-      <ProfileSkeleton back={useProfileBack(handle, owner?.person)} />
+      <UntilOpen>
+        <ProfileSkeleton back={useProfileBack(handle, owner?.person)} />
+      </UntilOpen>
     </PublicShell>
   )
 }

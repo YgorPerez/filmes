@@ -35,7 +35,8 @@ import {
   asksForAPessoa,
 } from '#/content/gallery-search'
 import { arrivalsTab } from '#/ui/social-queries'
-import { FilmSheetHost, GalleryScreen, SlowRead } from '#/ui/gallery'
+import { FilmSheetHost, GalleryScreen } from '#/ui/gallery'
+import { LoadFailed } from '#/ui/lost-page'
 import {
   ratingModeQuery,
   galleryQuery,
@@ -309,33 +310,13 @@ function CatalogRoute({ search }: { search: GallerySearch }) {
   }
   const sessions =
     useQuery({ ...nominationSessionsQuery(), enabled: !visitor }).data ?? []
-  const { list, failed, slow, retry } = useKeptListPages(
+  const { list, failed } = useKeptListPages(
     galleryQuery(search, person),
   )
-  // A read that failed or takes long says so, with Tentar de novo, never a
-  // skeleton for good (#2710).
   if (list === null)
-    return failed ? (
-      <GalleryScreen
-        gallery={null}
-        search={search}
-        arrivals={arrivals}
-        onRetry={retry}
-      />
-    ) : (
-      <>
-        {slow && (
-          <div className="mx-auto w-full max-w-page px-4 pt-4 min-[900px]:max-w-wide">
-            <SlowRead onRetry={retry} />
-          </div>
-        )}
-        <PageSkeleton shape="grid" />
-      </>
-    )
+    return failed ? <LoadFailed /> : <PageSkeleton shape="grid" />
   return (
     <GalleryScreen
-      slow={slow}
-      onRetry={retry}
       sheet={
         search.q
           ? {

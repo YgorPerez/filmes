@@ -2,9 +2,9 @@ import { readdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { openStorage } from '#/ui/billboard-marks'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { createElement } from 'react'
-import { OfflinePage } from '#/ui/offline-page'
-import { OFFLINE, SLOW } from '#/ui/account-labels'
+import { createElement, type ReactElement } from 'react'
+import { OFFLINE } from '#/ui/lost-page'
+import { OfflinePage, SlowPage } from '#/ui/offline-page'
 
 // The app serves its face and the license under /fonts/.
 import archivoLicense from '../fonts/archivo-OFL.txt?raw'
@@ -78,7 +78,7 @@ import worker from './service-worker.js?raw'
 
 /** Where the offline page is served and cached. */
 const OFFLINE_PATH = '/sem-conexao'
-/** The page of a cold open the server is slow to answer (#2685). */
+/** The skeleton of a page the server is slow to answer (#2685). */
 const SLOW_PATH = '/demorando'
 
 /** A light color of the design tokens (`ui/ds/tokens.css`): its first
@@ -122,17 +122,18 @@ const MANIFEST = {
 }
 
 const standaloneHtml = (
-  copy: typeof OFFLINE | typeof SLOW,
+  title: string,
+  page: () => ReactElement,
   fonts: string,
   script: string,
 ) =>
   `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">` +
   `<meta name="viewport" content="width=device-width, initial-scale=1">` +
-  `<title>${copy.title.replace(/\.$/u, '')} · Finder</title>` +
+  `<title>${title}</title>` +
   fonts +
   `<link rel="stylesheet" href="${css}">` +
   `<link rel="icon" type="image/svg+xml" href="${favicon}">` +
-  `</head><body>${renderToStaticMarkup(createElement(OfflinePage, { copy }))}<script type="module">${script}</script></body></html>`
+  `</head><body>${renderToStaticMarkup(createElement(page))}<script type="module">${script}</script></body></html>`
 
 import { APP_PAGE } from '#/content/offline-path'
 // Nitro's server and public directories are siblings in the image and in e2e.
@@ -160,7 +161,8 @@ interface PwaFile {
 
 const MONTH = 'public, max-age=2592000'
 const OFFLINE_PAGE = standaloneHtml(
-  OFFLINE,
+  `${OFFLINE.title} · Finder`,
+  OfflinePage,
   `<link rel="stylesheet" href="/fonts/fonts.css">`,
   `const openStorage = ${openStorage.toString()};\n${reader}`,
 )
@@ -168,7 +170,8 @@ const OFFLINE_PAGE = standaloneHtml(
 // stylesheet of fonts holds its first paint. The referrer carries the tab's
 // id to the worker, whatever policy the document's address asks for.
 const SLOW_PAGE = standaloneHtml(
-  SLOW,
+  'Finder',
+  SlowPage,
   `<meta name="referrer" content="same-origin">` +
     `<style>${stylesheet.replaceAll("'./", `'${PREFIX}`)}</style>`,
   slowReader,

@@ -45,14 +45,16 @@ const appPlugins = (): PluginOption[] => [
       },
     },
   }),
-  // `src/start.ts` is the server's alone.
+  // `src/start.ts` is the server's alone; the browser's is how it reads.
   {
     name: 'no-start-in-the-browser',
     enforce: 'pre',
     applyToEnvironment: ({ name }) => name === 'client',
     load: {
       filter: { id: /\/src\/start\.ts$/ },
-      handler: () => 'export const startInstance = undefined',
+      handler: () =>
+        `import { readFetch } from '#/ui/page-reads'
+export const startInstance = { getOptions: () => ({ serverFns: { fetch: readFetch } }) }`,
     },
   },
   routePreloads(),
