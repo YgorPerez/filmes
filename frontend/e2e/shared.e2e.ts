@@ -171,6 +171,7 @@ async function configureCasa(
     `Ativo: identificador ${identifier}, salvo em 20 nov 2026`,
   )
 
+  await page.goto(casa)
   await checkMembershipChanges(page, info)
   const signIn = await page.request.post('/api/casa/entrar', {
     headers: { origin: new URL(page.url()).origin },
@@ -186,6 +187,10 @@ async function configureCasa(
       return tab
     }),
   )
+  await unfold(members.getByRole('region', { name: 'Quem está' }))
+  await unfold(services.getByRole('region', { name: 'Serviços' }))
+  await openTechnical(devices)
+  await unfold(devices.getByRole('region', { name: 'Aparelhos' }))
   await context.clearCookies()
 
   return { slug, casa, identifier, password, members, services, devices }
