@@ -280,7 +280,7 @@ async function protectProfiles(page: Page, info: TestInfo, settings: string) {
   await expect(page).toHaveURL(/\/voce\/perfil\?pessoa=iara#pin$/u)
   await expect(
     page.getByText(
-      /Sem PIN, qualquer pessoa com acesso à Casa pode ver o histórico/,
+      /Sem PIN, qualquer pessoa da Casa pode abrir este perfil/,
     ),
   ).toBeVisible()
   await expect(

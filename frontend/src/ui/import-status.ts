@@ -882,7 +882,7 @@ export const RATINGS = {
   /** Where the Fila's card was (#571); the link's words are not the
    * title's (#923). */
   ratingMode: {
-    title: 'Avaliar o que já vi',
+    title: 'Dar notas',
     text: 'Na Galeria, os filmes mais votados que você ainda não marcou: dê nota a muitos de uma vez.',
     link: 'Abrir a Galeria para avaliar',
   },

@@ -1024,7 +1024,7 @@ function PersonColumns({
     )
   return (
     <>
-      <div className="grid gap-4 min-[900px]:grid-cols-2 min-[900px]:items-start">
+      <div className="grid gap-section min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-x-6">
         <div className={column}>
           <FavoritesSlip
             slug={slug}
@@ -1070,7 +1070,7 @@ function PersonColumns({
   )
 }
 
-const column = 'flex min-w-0 flex-col gap-4'
+const column = 'flex min-w-0 flex-col gap-section'
 
 type OwnPartProps = {
   tab: MyTastePart
@@ -1234,7 +1234,6 @@ function AccountTab({
   const problem = useRefusedField('nome')
   return (
     <Halves
-      className="gap-4"
       left={
         <>
           <NameSlip

@@ -339,7 +339,7 @@ test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept 
   await toStep(page, 'quem')
   // Iara has few Notas, but is not coming: no link for her (#971).
   await expect(
-    page.getByRole('link', { name: 'Avaliar o que Iara já viu' }),
+    page.getByRole('link', { name: 'Dar notas como Iara' }),
   ).toHaveCount(0)
   // "Criar pessoa nova" is the combobox's last option (#1156).
   await pickOther(page, page.getByRole('option', { name: 'Criar pessoa nova' }))
@@ -1624,7 +1624,7 @@ test('a guest opens a name from the film sheet and Back lands on the same card',
     ).toBeVisible()
     await expect(participant.getByText(/sua nota|você já viu/u)).toHaveCount(0)
     await expect(
-      participant.getByRole('link', { name: /^Nova Sessão com/u }),
+      participant.getByRole('link', { name: /^Pedir filme com/u }),
     ).toHaveCount(0)
     await expect(
       participant.getByRole('region', { name: 'Você e este nome' }),

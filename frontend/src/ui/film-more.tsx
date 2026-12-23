@@ -146,9 +146,10 @@ export function FilmMore({
         aria-expanded={open}
         aria-controls={panel}
         disabled={waiting}
-        variant="secondary"
+        variant="neutral"
         size="square"
         icon="more"
+        className="-mr-2.5 rounded-full hover:bg-sunken hover:no-underline"
         onClick={() => setOpen(!open)}
       />
       <div

@@ -627,9 +627,9 @@ export const PROGRAMS = {
   },
   list: {
     title: 'Programas',
-    lead: 'Os que já vêm no app e os seus, como aparecem em Nova Sessão. O que você muda ou exclui aqui vale só para você.',
+    lead: 'Os que já vêm no app e os seus, como aparecem em Pedir filme. O que você muda ou exclui aqui vale só para você.',
     empty:
-      'Nenhum Programa. Em Nova Sessão, marque os Climas e as Restrições e toque em Salvar como Programa.',
+      'Nenhum Programa. Em Pedir filme, marque os Climas e as Restrições e toque em Salvar como Programa.',
     /** Whose each one is, before what it marks. */
     fixed: 'do app',
     changed: 'do app, mudado por você',
@@ -812,7 +812,7 @@ export const SESSIONS = {
 
   editAttendees: {
     title: 'Editar Presentes',
-    back: 'Voltar à Sessão',
+    back: 'Sessão',
     redo: 'Refazer com estes Presentes',
     correct: 'Continuar para a correção',
     /** While the redo runs, the page from before stays (#1084). */
@@ -830,7 +830,7 @@ export const SESSIONS = {
     /** Under the Presentes, before the links to the rating mode of those below the ruler's minimum (#571, #933). */
     fewRatings: 'Poucas Notas, a lista acerta menos:',
     /** With more than one of them: the names follow, each a link. */
-    fewRatingsMany: 'Poucas Notas, a lista acerta menos. Avaliar o que já viu:',
+    fewRatingsMany: 'Poucas Notas, a lista acerta menos. Dar notas como:',
     /** The Dono herself, among those names. */
     ratingModeOwnShort: 'você',
     /** Under the Presentes of Nova Sessão (#971): a Pessoa made right there, by name, and checked. */
@@ -852,8 +852,8 @@ export const SESSIONS = {
       create: 'Criar pessoa nova',
       createNamed: (name: string) => `Criar pessoa nova: ${name}`,
     },
-    ratingModeLabel: (name: string) => `Avaliar o que ${name} já viu`,
-    ratingModeOwnLabel: 'Avaliar o que já vi',
+    ratingModeLabel: (name: string) => `Dar notas como ${name}`,
+    ratingModeOwnLabel: 'Dar notas',
     rule: 'Regra de escolha',
     rules: {
       padrao: 'Padrão, favorece quem gostou menos nas últimas Sessões',
@@ -1045,7 +1045,7 @@ export const SESSION_EDIT = {
   /** Nova Sessão's fields, the same here. */
   form: SESSIONS.form,
   unavailable: SESSIONS.unavailable,
-  back: 'Voltar à Sessão',
+  back: 'Sessão',
   title: EDIT_REQUEST.title,
   label: 'Editar o pedido da Sessão',
   lead: EDIT_REQUEST.lead,

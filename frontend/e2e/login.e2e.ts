@@ -34,7 +34,6 @@ test(
       .boundingBox()
     expect(mark!.x).toBeCloseTo(title!.x, 0)
     await page
-      .getByRole('banner')
       .getByRole('link', { name: 'Entrar', exact: true })
       .click()
     await expect(page).toHaveURL(/\/entrar\?voltar=%2F$/)
@@ -87,13 +86,13 @@ test('a visitor reads the example Cartaz from Entrar, with no account', async ({
   ])
   await expect(page.getByText('Iara: sim, em 1º lugar')).toBeAttached()
   // Read-only, but for the page's own "Relatar problema": the way on is the
-  // sign-in, and the way back is Entrar.
+  // sign-in, and the way back is Início.
   await expect(page.getByRole('button')).toHaveText(['Relatar problema'])
   await expect(
     page.getByRole('link', { name: 'Entrar com Google' }),
   ).toHaveAttribute('href', '/auth/google')
-  await page.getByRole('link', { name: 'Entrar', exact: true }).click()
-  await expect(page).toHaveURL(/\/entrar$/)
+  await page.getByRole('link', { name: 'Início', exact: true }).click()
+  await expect(page).toHaveURL(/\/$/)
   await expect(robots).toHaveCount(0)
 })
 
@@ -151,11 +150,11 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
     0,
   )
   await expect(
-    guide.getByRole('link', { name: 'Avaliar o que já vi' }),
+    guide.getByRole('link', { name: 'Dar notas' }),
   ).toBeVisible()
   await snap(page, info, 'primeira-visita')
   // The guide's call is the one velvet: Pedir filme is an outline (#2731).
-  await expect(velvets(page)).toHaveText(['Avaliar o que já vi'])
+  await expect(velvets(page)).toHaveText(['Dar notas'])
   // After the name, "Traga o seu gosto": a card per source, each opening
   // its row of the import page (#1512).
   await expect(

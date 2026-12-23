@@ -57,6 +57,7 @@ import { removeFromContinue } from '#/content/continue-watching'
 import { REMOVE_CONTINUE } from '@filmes/finder/remove-continue'
 import { VisitorActions } from './open-page'
 import { useVisitorSignIn } from './visitor-sign-in'
+import { Poster } from './ds/poster'
 import { ShelfRow, ShelfItem } from './ds/shelf-row'
 
 const ContinueRow = import.meta.env.SSR
@@ -126,10 +127,8 @@ const NEW_SESSION = '/sessoes/nova'
  * to a second request. */
 function TonightSession({
   session: s,
-  today,
 }: {
   session: NonNullable<HomeSessions['tonight']>
-  today: string | null
 }) {
   const { tonight } = HOME
   return (
@@ -142,20 +141,23 @@ function TonightSession({
           {tonight.title}
         </h2>
         <span className="text-caption text-fg-2">
-          {tonight.when(s.date, today, s.people)}
+          {tonight.people(s.people)}
         </span>
       </div>
       {s.films.length > 0 && (
         <ol
           aria-label={tonight.films}
-          className="flex flex-col gap-1 text-body-m"
+          className="flex flex-col gap-2 text-body-m"
         >
           {s.films.map((title, i) => (
-            <li key={title} className="flex min-w-0 gap-2">
-              <span className="w-4 shrink-0 text-fg-2 tabular-nums">
-                {i + 1}
-              </span>
-              <span className="min-w-0 truncate">{title}</span>
+            <li key={title} className="flex min-w-0 items-center gap-3">
+              <Poster
+                src={s.posters?.[i] ?? null}
+                title={title}
+                sizes="40px"
+                className="w-10 shrink-0 rounded-sm"
+              />
+              <span className="min-w-0">{title}</span>
             </li>
           ))}
         </ol>
@@ -775,14 +777,14 @@ function OpenHome({
 }: Omit<HomeProps, 'sends'> & { children: ReactNode }) {
   const { home, shelves, unfinished } = props
   const recommends = useRecommends(props)
-  const { tonight, today } = home.sessions
+  const { tonight } = home.sessions
   return (
     <main className={PAGE}>
       {!tonight && (
         <HomeRecommendation shelves={shelves} unfinished={unfinished} />
       )}
       <div className={cx(COLUMN, (tonight || !recommends) && TOP)}>
-        {tonight && <TonightSession session={tonight} today={today} />}
+        {tonight && <TonightSession session={tonight} />}
         <Ask secondary={tonight !== null || recommends} />
         {children}
         <Suspense fallback={null}>

@@ -94,6 +94,22 @@ async function lastSession(
   }
 }
 
+async function tonightOf(
+  s: SessionItem,
+  shelf: HomeShelf,
+  self: string | undefined,
+): Promise<HomeSessions['tonight']> {
+  const films = s.recommendation.slice(0, TONIGHT_TITLES)
+  const covers = await shelf.covers(films.map((film) => film.id))
+  return {
+    id: s.id,
+    date: s.date,
+    people: peopleOf(s, self).map((p) => p.name),
+    films: films.map((film) => film.title),
+    posters: films.map((film) => covers[film.id] ?? null),
+  }
+}
+
 /** The Sessões of `sessions` (the latest first) that Início shows `person`:
  * the ones she was in; with none, the ones she opened for others (#1223). */
 export async function homeSessions(
@@ -113,16 +129,7 @@ export async function homeSessions(
   const [last, ...before] = others
   return {
     today,
-    tonight: tonight
-      ? {
-          id: tonight.id,
-          date: tonight.date,
-          people: peopleOf(tonight, self).map((p) => p.name),
-          films: tonight.recommendation
-            .slice(0, TONIGHT_TITLES)
-            .map((film) => film.title),
-        }
-      : null,
+    tonight: tonight ? await tonightOf(tonight, shelf, self) : null,
     last: last ? await lastSession(last, shelf, self) : null,
     waiting: before.filter((s) => s.toTell).length,
   }

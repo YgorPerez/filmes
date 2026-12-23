@@ -231,15 +231,9 @@ function Counter({ ratings, needed }: { ratings: number; needed: number }) {
 }
 
 /** Where her Notas get done: the Galeria's rating mode, Dar notas
- * (#571, #1508); the words say whether she is below the minimum. `lead`: the page's one
+ * (#571, #1508). `lead`: the page's one
  * velvet button, on the first visit (#1109). */
-function RateLink({
-  fewRatings,
-  lead = false,
-}: {
-  fewRatings: boolean
-  lead?: boolean
-}) {
+function RateLink({ lead = false }: { lead?: boolean }) {
   const { taste } = HOME.guide.steps
   return (
     <AppLink
@@ -250,24 +244,18 @@ function RateLink({
           : buttonVariants({ variant: 'option' })
       }
     >
-      {fewRatings ? taste.ratingMode : taste.rate}
+      {taste.rate}
     </AppLink>
   )
 }
 
 /** Where Meu gosto gets done past the first visit: her Notas, or an
  * import of her history. The first visit has "Traga o seu gosto" (#1512). */
-function TasteActions({
-  person,
-  fewRatings,
-}: {
-  person: string
-  fewRatings: boolean
-}) {
+function TasteActions({ person }: { person: string }) {
   const { taste } = HOME.guide.steps
   return (
     <>
-      <RateLink fewRatings={fewRatings} />
+      <RateLink />
       <AppLink
         href={importsPath(person, true)}
         className={buttonVariants({ variant: 'option' })}
@@ -286,8 +274,6 @@ type StepProps = {
   ratings: number
   /** `[rating_percentile] min_ratings`: the goal of the counter (#923). */
   needed: number
-  /** Below the ruler's minimum: the rating mode (#571). */
-  fewRatings: boolean
   /** The home's first visit: Meu gosto holds its one call (#1109). */
   lead: boolean
 }
@@ -300,7 +286,6 @@ function StepContent({
   mcpUrl,
   ratings,
   needed,
-  fewRatings,
   lead,
   skip,
 }: Omit<StepProps, 'n'> & { skip: boolean }) {
@@ -310,7 +295,7 @@ function StepContent({
         <BringTasteSources person={person} self orRate={BRING_TASTE.orRate} />
       </Suspense>
       <div className="flex flex-wrap items-center gap-1.5">
-        <RateLink fewRatings={fewRatings} lead />
+        <RateLink lead />
         {skip && (
           <Skip step="taste" name={HOME.guide.steps.taste.bring.title} />
         )}
@@ -320,7 +305,7 @@ function StepContent({
     <>
       <Counter ratings={ratings} needed={needed} />
       <div className="flex flex-wrap items-center gap-1.5">
-        <TasteActions person={person} fewRatings={fewRatings} />
+        <TasteActions person={person} />
         {skip && <Skip step="taste" name={HOME.guide.steps.taste.name} />}
       </div>
     </>
@@ -475,7 +460,6 @@ export function StepList({
           mcpUrl={mcpUrl}
           ratings={setup.ratings}
           needed={setup.needed}
-          fewRatings={setup.fewRatings}
           lead={lead}
         />
       ))}

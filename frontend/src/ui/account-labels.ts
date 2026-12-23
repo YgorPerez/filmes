@@ -447,9 +447,9 @@ export const PERSON = {
     /** The next step, a button: short, it is in capitals (#273). */
     steps: {
       import: (name: string) => `Trazer o histórico de ${name}`,
-      rate: (name: string) => `Avaliar o que ${name} já viu`,
+      rate: (name: string) => `Dar notas como ${name}`,
       veto: (name: string) => `Dizer o que ${name} não vê`,
-      ask: (name: string) => `Pedir um filme com ${name}`,
+      ask: (name: string) => `Pedir filme com ${name}`,
     },
   },
   /** The fold of what fine-tunes her taste: Declarados, Relatos,
@@ -502,7 +502,7 @@ export const PERSON = {
   notes: {
     title: 'Notas',
     /** A Pessoa she keeps, below the ruler's minimum (#571). */
-    ratingMode: (name: string) => `Avaliar o que ${name} já viu`,
+    ratingMode: (name: string) => `Dar notas como ${name}`,
     /** How far the Nota prevista misses, said as a person would (#1364):
      * `name` null on Meu gosto, where it speaks to her. `films` are the
      * Notas her taste neighbours, chosen without each one, could predict:
@@ -798,7 +798,8 @@ export const PERSON = {
   /** Where a Nota came from, by its service on the page of the Pessoa
    * (`name`): the Nota beside it is in stars, as the service has it. */
   ratingSource: (source: string | null, name = '') => {
-    if (source === null) return null
+    // Said on the site, by her: where, she knows (#2990).
+    if (source === null || source === 'página do filme') return null
     // The rating screen's Notas (the engine's `RATING_SCREEN_SOURCE`).
     if (source === 'notas no site') return 'Dar notas'
     // "Letterboxd do Bruno" on Bruno's own page: the service alone (#274).

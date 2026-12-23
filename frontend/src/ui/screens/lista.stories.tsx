@@ -13,7 +13,6 @@ export default {
   component: FilmListEditor,
   ...onScreen(`/listas/${list.id}`),
   args: {
-    actor: STORY_OWNER.name,
     list,
     covers: POSTERS,
     fractions: { tt9000601: 0.4 },

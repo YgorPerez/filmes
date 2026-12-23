@@ -9,6 +9,7 @@ import {
 import { AppLink, Button } from './ds/button'
 import { useRouter } from '@tanstack/react-router'
 import { useLayoutEffect } from 'react'
+import { personColors } from '@filmes/engine/person-colors'
 import { Avatar } from './ds/avatar'
 import { WaitingUpdate } from './updates'
 import { ABOUT } from '@filmes/finder/about-words'
@@ -112,7 +113,7 @@ export function YouLanding({
         medium
         person={{
           name,
-          color: 1,
+          color: personColors([handle]).get(handle) ?? 1,
           initial: name.slice(0, 1).toUpperCase(),
           ...(avatar && { id: avatar }),
         }}

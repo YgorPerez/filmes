@@ -711,10 +711,12 @@ function HeartButton({
           <span className={compact ? 'sr-only' : undefined}>
             {heartLabel(busy, hearted)}
           </span>
-          <span className="text-fg-2">
-            {!compact && '· '}
-            {tally}
-          </span>
+          {(compact || hearts > 0) && (
+            <span className="text-fg-2">
+              {!compact && '· '}
+              {tally}
+            </span>
+          )}
         </button>
       )}
     </ValidatedForm>
@@ -1154,7 +1156,7 @@ export function ProfileSwitch({
         showHistory={showHistory}
         web={web}
       />
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="-mx-2 flex flex-wrap items-center gap-2.5">
         <AppLink
           href={`/u/${handle}`}
           className={buttonClass({ variant: 'quiet' })}

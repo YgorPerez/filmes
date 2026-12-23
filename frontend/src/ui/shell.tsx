@@ -205,7 +205,8 @@ export function OpenShell({
 }) {
   if (!owner)
     return (
-      <OutsideShell signIn={signIn} column={FRAME}>
+      // The home's first screen is Entrar itself (#2990).
+      <OutsideShell signIn={path !== '/' && signIn} column={FRAME}>
         {children}
       </OutsideShell>
     )

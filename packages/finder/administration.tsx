@@ -362,7 +362,7 @@ export function AccountAdministration({
         action="history"
         title="Mostrar meu Diário no Perfil"
         on={showHistory}
-        description="Quando você ativa esta opção, seu Perfil e o Feed de quem segue você mostram os filmes que viu e suas notas, inclusive os importados. O que você marcou como “só eu” continua privado. Se desativar, só você vê seu Diário. A visibilidade das Listas não muda."
+        description="Quem abre o seu Perfil ou segue você vê os filmes que você viu e as suas notas, também os importados. O que está como “só eu” continua privado."
       />
     </>
   )

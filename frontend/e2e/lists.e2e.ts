@@ -63,7 +63,7 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
   await loginAs(page, dona.email)
 
   await page.goto('/meu-gosto/conta')
-  await page.getByRole('link', { name: 'Suas Listas' }).click()
+  await page.getByRole('link', { name: 'Listas', exact: true }).click()
   await expect(page).toHaveURL(/\/listas$/)
   await expect(
     page.getByRole('heading', { name: 'Nenhuma Lista ainda' }),
@@ -117,7 +117,6 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
   ])
 
   await page.goto('/listas/' + id)
-  await expect(page.getByText(`Editando como ${dona.name}`)).toBeVisible()
   await expect(editorFilms(page)).toHaveText([
     /Cidade de Vidro/,
     /O Farol de Areia/,

@@ -41,6 +41,7 @@ import type {
 } from '@filmes/engine'
 import { shortDate } from './dates'
 import { AppLink, Button, FormButton } from './ds/button'
+import { cx } from './ds/cx'
 import { PRIVACY_PATH, TERMS_PATH } from '#/content/terms'
 import { claimKeeperActionSubmit } from '#/content/people-mutations'
 import { MutationForm } from '#/ui/post-form'
@@ -100,7 +101,7 @@ export function HouseholdLoginForm({ household }: { household?: string }) {
 // same link lands on Google once the server has sign-in again, or back on
 // this refusal. Both pages end with the footer that
 // links the sources' credits. On `/entrar` the bar and the footer take the
-// card's 464px, so the mark sits over the card's left edge.
+// page's column, so the mark sits over its left edge.
 
 /** Under the title: the refusal, the deleted Conta, or the lead. */
 function LoginLead({
@@ -158,14 +159,14 @@ function LoginIntro() {
         href={EXAMPLE_PATH}
         className={buttonClass({
           variant: 'quiet',
-          className: '-mt-2 self-start',
+          className: '-mt-2 -ml-2 self-start',
         })}
       >
         {intro.example}
       </a>
       <ol
         aria-label={intro.stepsLabel}
-        className="flex list-decimal flex-col gap-1 pl-6 text-body-m text-pretty"
+        className="flex list-decimal flex-col gap-1 pl-4 text-body-m text-pretty"
       >
         {intro.steps.map((step) => (
           <li key={step}>{step}</li>
@@ -207,13 +208,22 @@ function TermsNote() {
   )
 }
 
+/** One column of a card's width; from 900px what the Finder is and the card,
+ * side by side (#2990). */
+const LOGIN_COLUMN = 'max-w-[464px] min-[900px]:max-w-page'
+
 /** `deleted`: she just deleted her Conta (#606), and the page says so.
  * `back`: the title's page the login comes back to (#1175). */
 export function Login({ refusal, deleted = false, back }: LoginProps) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <BrandBar column="max-w-[464px]" />
-      <main className="mx-auto flex w-full max-w-[464px] flex-col gap-8 px-4 py-8 sm:pt-14">
+      <BrandBar column={LOGIN_COLUMN} />
+      <main
+        className={cx(
+          LOGIN_COLUMN,
+          'mx-auto flex w-full flex-col gap-8 px-4 py-8 sm:pt-14 min-[900px]:grid min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-x-12',
+        )}
+      >
         <LoginIntro />
         <section
           aria-labelledby="entrar"
@@ -229,27 +239,21 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
             <LoginLead refusal={refusal} deleted={deleted} />
             <a
               href={googleLoginPath(back)}
-              className={buttonClass({ className: 'sm:self-start' })}
+              className={buttonClass()}
             >
               {googleButtonLabel(refusal)}
             </a>
             <a
               href="/perfis"
               data-reload
-              className={buttonClass({
-                variant: 'secondary',
-                className: 'sm:self-start',
-              })}
+              className={buttonClass({ variant: 'secondary' })}
             >
               Entrar com uma Casa
             </a>
             {/* Votar numa Sessão needs no account (#1037). */}
             <a
               href={JOIN_PATH}
-              className={buttonClass({
-                variant: 'quiet',
-                className: 'sm:self-start',
-              })}
+              className={buttonClass({ variant: 'quiet' })}
             >
               {LOGIN.joinCode}
             </a>
@@ -262,7 +266,7 @@ export function Login({ refusal, deleted = false, back }: LoginProps) {
           </div>
         </section>
       </main>
-      <SiteFooter width="card" still />
+      <SiteFooter width="login" still />
     </div>
   )
 }

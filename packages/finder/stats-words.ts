@@ -52,13 +52,7 @@ export const STATS = {
   outsideCatalog: 'Um filme fora do Catálogo',
   seen: 'Vistos',
   title: (own: boolean, name: string) =>
-    own ? 'Suas estatísticas' : `Estatísticas de ${name}`,
-  lead: (own: boolean, name: string, year: number | null) => {
-    const when = year === null ? 'de todos os tempos' : `em ${year}`
-    return own
-      ? `Os filmes que você ${year === null ? 'já viu' : 'viu'}, ${when}: quantos, quanto tempo, como você dá nota e o que mais aparece.`
-      : `Os filmes que ${name} ${year === null ? 'já viu' : 'viu'}, ${when}: quantos, quanto tempo, como dá nota e o que mais aparece.`
-  },
+    own ? 'Estatísticas' : `Estatísticas de ${name}`,
   /** The kind switch (#629). */
   kinds: {
     label: 'O que contar',
@@ -313,7 +307,7 @@ export const STATS = {
   },
   /** The link from her page. */
   link: (own: boolean, name: string) =>
-    own ? 'Suas estatísticas' : `Estatísticas de ${name}`,
+    own ? 'Estatísticas' : `Estatísticas de ${name}`,
 }
 
 /** A name at the start of a label: "Você", not "você". */

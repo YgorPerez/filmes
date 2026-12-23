@@ -166,6 +166,7 @@ import {
   type AskGroup,
   type AskPlace,
 } from '@filmes/finder/ask-words'
+import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { FoldRow } from './ds/fold-row'
 import { flushSync } from 'react-dom'
@@ -1454,7 +1455,7 @@ export function NewSession(props: NewSessionProps) {
           {options !== null && (
             <AppLink
               href="/sessoes/nova?limpar=sim"
-              className="inline-flex min-h-control items-center text-control-s underline"
+              className={buttonClass({ variant: 'quiet', className: '-mr-2' })}
             >
               {REQUEST_WORDS.clear}
             </AppLink>

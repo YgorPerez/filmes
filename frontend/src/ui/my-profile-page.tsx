@@ -1,4 +1,5 @@
 import type { PlaybackProfileJson } from '@filmes/engine'
+import { personColors } from '@filmes/engine/person-colors'
 import {
   PLAYBACK_LABELS,
   SETTINGS,
@@ -52,7 +53,11 @@ export function MyProfile({
 /** Her face and name, and the gallery under them (#1951). */
 function AvatarSection({ profile }: { profile: PlaybackProfileJson }) {
   const { person: id, name, avatar } = profile
-  const person = { name, initial: name.slice(0, 1).toUpperCase(), color: 1 }
+  const person = {
+    name,
+    initial: name.slice(0, 1).toUpperCase(),
+    color: personColors([id]).get(id) ?? 1,
+  }
   return (
     <Panel
       head={
@@ -129,9 +134,6 @@ function PinSection({
       }
     >
       <p className="text-body-m text-fg-2">{SETTINGS.pinAccess}</p>
-      {profile.protected && (
-        <p className="text-body-m text-fg-2">{SETTINGS.withoutPin}</p>
-      )}
       {done === 'pin' && <PlainNotice>PIN atualizado.</PlainNotice>}
       {done === 'removido' && <PlainNotice>PIN removido.</PlainNotice>}
       {refusal && <Alert>Não deu para salvar o PIN. Use quatro números.</Alert>}

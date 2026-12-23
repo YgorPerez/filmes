@@ -80,7 +80,6 @@ import { createPortal } from 'react-dom'
 import { PAGE_TITLE } from './ds/page-title'
 import {
   NewBadge,
-  FilmNumber,
   StateBadge,
   NightRequest,
   SessionFrame,
@@ -2709,8 +2708,7 @@ const FILMS: readonly ExampleFilm[] = [
 ]
 
 const EXAMPLE = {
-  back: 'Entrar',
-  overline: 'Exemplo',
+  back: 'Início',
   title: 'O Cartaz de uma noite',
   lead: 'É isto que o Finder responde quando alguém pede um filme: a lista, o porquê de cada um e os Votos de quem vai assistir. Esta noite é inventada, com filmes e pessoas que não existem.',
   /** The night's request, as the Cartaz says it. */
@@ -2763,7 +2761,7 @@ function ExampleTonight() {
       aria-labelledby="exemplo-hoje"
       className="flex flex-col gap-1 rounded-md border border-line bg-raised p-4"
     >
-      <h2 id="exemplo-hoje" className="text-overline text-fg-2 uppercase">
+      <h2 id="exemplo-hoje" className="text-title-s text-fg-2">
         {tonight.label}
       </h2>
       <p className="text-title-m font-stretch-condensed">{tonight.title}</p>
@@ -2777,7 +2775,7 @@ function ExampleTonight() {
 function ExampleVotes({ votes }: { votes: readonly ExampleVote[] }) {
   return (
     <div className="flex flex-col gap-2">
-      <h4 className="text-overline text-fg-2 uppercase">{EXAMPLE.votes}</h4>
+      <h4 className="text-title-s">{EXAMPLE.votes}</h4>
       <ul className="flex flex-wrap gap-x-4 gap-y-2">
         {votes.map((vote) => (
           <li key={vote.person} className="text-control-s">
@@ -2825,7 +2823,7 @@ function ExampleWhy({ film }: { film: ExampleFilm }) {
   )
 }
 
-/** One film of the list: its number and written cover, its facts, the
+/** One film of the list, a row as the Cartaz's (#2990): its number and written cover, its facts, the
  * Nota prevista of whoever has one, the "Por que" and the Votos. */
 function ExampleFilmCard({
   film,
@@ -2835,15 +2833,12 @@ function ExampleFilmCard({
   position: number
 }) {
   return (
-    <li className="grid grid-cols-[88px_1fr] gap-x-4 gap-y-3 rounded-md border border-line bg-raised p-4 min-[900px]:grid-cols-[128px_1fr]">
-      <Poster
-        title={film.title}
-        className="self-start min-[900px]:row-span-2"
-      />
+    <li className="grid grid-cols-[56px_1fr] gap-x-3 gap-y-3 p-3 not-first:border-t not-first:border-line">
+      <Poster title={film.title} className="self-start rounded-sm" />
       <div className="flex min-w-0 flex-col gap-1">
-        <h3 className="flex items-start gap-2 text-title-m font-stretch-condensed">
-          <FilmNumber compact>{position}</FilmNumber>
-          <span className="min-w-0 text-balance">{film.title}</span>
+        <h3 className="text-title-s">
+          <span className="text-fg-2 tabular-nums">{position} </span>
+          {film.title}
         </h3>
         <p className="text-caption text-fg-2">{film.facts.join(' · ')}</p>
         {film.predicted.length > 0 && (
@@ -2858,7 +2853,7 @@ function ExampleFilmCard({
           </p>
         )}
       </div>
-      <div className="col-span-2 flex flex-col gap-4 min-[900px]:col-span-1 min-[900px]:col-start-2">
+      <div className="col-span-2 flex flex-col gap-4 min-[600px]:col-span-1 min-[600px]:col-start-2">
         <ExampleWhy film={film} />
         <ExampleVotes votes={film.votes} />
       </div>
@@ -2899,13 +2894,10 @@ export function BillboardExample({
     <div className="flex min-h-dvh flex-col bg-canvas pb-section">
       <BrandBar column="max-w-page" />
       <SessionFrame
-        back={signedIn ? EXAMPLE.cta.home : EXAMPLE.back}
-        backTo={signedIn ? '/' : '/entrar'}
+        back={EXAMPLE.back}
+        backTo="/"
       >
         <header className="flex flex-col gap-2">
-          <p className="text-overline text-fg-2 uppercase">
-            {EXAMPLE.overline}
-          </p>
           <h1 className={PAGE_TITLE}>{EXAMPLE.title}</h1>
           <p className="text-body-m text-pretty text-fg-2">{EXAMPLE.lead}</p>
         </header>
@@ -2919,7 +2911,7 @@ export function BillboardExample({
             {EXAMPLE.filmsLabel}
           </h2>
           <EvidenceKey />
-          <ol className="flex flex-col gap-3">
+          <ol className="rounded-md border border-line bg-raised">
             {EXAMPLE.films.map((film, index) => (
               <ExampleFilmCard
                 key={film.title}

@@ -546,7 +546,7 @@ export const GALLERY = {
     others.length === 0
       ? `Sessão de ${day}`
       : `Sessão de ${day} com ${listed(others)}`,
-  newSessionLike: 'Nova Sessão com este',
+  newSessionLike: 'Pedir algo parecido',
   nominated: {
     entrou: (title: string) => `${title} entrou na Sessão.`,
     'na-lista': (title: string) =>

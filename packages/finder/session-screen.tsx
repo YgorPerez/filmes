@@ -70,7 +70,7 @@ export type SessionScreenProps = {
   /** Who reads, votes and confirms here (`session-access.ts`). */
   access: SessionAccess
   back: () => void
-  /** "Voltar às Sessões" or "Voltar às Prateleiras". */
+  /** Where it goes: "Sessões" or "Início". */
   backLabel: string
   originCard?: string
   open: (card: SessionCard) => void
@@ -175,7 +175,7 @@ export function SessionScreen(props: SessionScreenProps) {
       <View className="gap-4 py-1">
         <BackLink
           preferred={false}
-          label="Voltar à Sessão"
+          label="Sessão"
           onPress={() => tell(undefined)}
         />
         <TellScreen

@@ -870,8 +870,8 @@ function FewRatings({ people }: { people: readonly SessionPerson[] }) {
   // than the chips above it (#1158).
   const many = people.length > 1
   return (
-    <div className="flex flex-col gap-1 rounded-md border border-line px-2.5 py-2 text-caption">
-      <p className="text-fg-2">
+    <div className="flex flex-wrap items-center gap-x-3 rounded-md border border-line px-3 text-caption">
+      <p className="py-2 text-fg-2">
         {many ? SESSIONS.form.fewRatingsMany : SESSIONS.form.fewRatings}
       </p>
       <ul className="flex flex-wrap gap-x-3.5">

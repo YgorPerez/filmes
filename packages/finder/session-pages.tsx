@@ -75,10 +75,10 @@ export function sessionPage(
       back={back}
       backLabel={
         screen.list
-          ? 'Voltar às Sessões'
+          ? 'Sessões'
           : screen.back.film
             ? 'Voltar'
-            : 'Voltar às Prateleiras'
+            : 'Início'
       }
       posterWidth={cardWidth}
       originCard={screen.originCard}

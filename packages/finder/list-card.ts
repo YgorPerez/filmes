@@ -32,7 +32,7 @@ export function listDetails(list: {
 export const LIST_TITLE_MAX = 100
 
 export const NEW_LIST = {
-  /** The page's +, and the sheet it opens. */
+  /** The page's button, and the sheet it opens. */
   title: 'Nova Lista',
   field: 'Título',
   hint: 'Só você vê. Deixe pública quando estiver pronta.',

@@ -23,7 +23,7 @@ import {
   type RefObject,
   type ComponentProps,
 } from 'react'
-import { buttonClass, formButtonClass } from './ds/button-class'
+import { buttonClass } from './ds/button-class'
 import {
   type CollectionNotice,
   type CollectionRefusal,
@@ -105,7 +105,7 @@ import type { ShowFormTarget } from './show-form'
 import { SHOW_PROGRESS } from './import-status'
 import type { GroupStatsPage } from '#/platform/stats'
 import { personColors } from '@filmes/engine/person-colors'
-import { Icon, InlineIcon } from './ds/icons'
+import { Icon } from './ds/icons'
 import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
 import { Poster } from './ds/poster'
@@ -295,7 +295,7 @@ const COLLECTION = {
 const SERVICES = {
   title: HOUSEHOLD_PAGE.services,
   edit: 'Mudar os serviços',
-  lead: 'Os streamings que a Casa tem. O “só o que temos” deixa só os filmes que um deles tem.',
+  lead: 'Os streamings que a Casa tem. “Só o que temos” deixa só os filmes que um deles tem.',
   common: 'Os mais comuns',
   search: 'Outro serviço',
   searchHint: 'busque pelo nome',
@@ -589,7 +589,7 @@ function HouseholdHistorySection({
           </p>
           <AppLink
             href={`/sessoes/nova?${new URLSearchParams({ casa: household }).toString()}`}
-            className={buttonClass({ variant: 'secondary' })}
+            className={buttonClass()}
           >
             {HISTORY.start}
           </AppLink>
@@ -1660,7 +1660,7 @@ function useOldAddress(slug: string) {
 type HouseholdPartsProps = HouseholdScreenProps & { household: HouseholdPage }
 
 /** Who is in it, what it has and how its Sessões start, two abreast on a
- * wide screen, then the way to Ajustes técnicos. */
+ * wide screen. */
 function HouseholdParts({
   household,
   self,
@@ -1705,20 +1705,12 @@ function HouseholdParts({
           {...defaults}
         />
       )}
-      <LinkList
-        items={[
-          {
-            href: householdTechnicalPath(slug),
-            label: HOUSEHOLD_PAGE.technical,
-            hint: technicalLine(household.technical),
-          },
-        ]}
-      />
     </>
   )
 }
 
-/** What the Casa did: its series, its Sessões and its Estatísticas. */
+/** What the Casa did: its series, its Sessões and its Estatísticas; last,
+ * the way to Ajustes técnicos (#2990). */
 function HouseholdRest({ household, shows, year, stats }: HouseholdPartsProps) {
   return (
     <>
@@ -1731,6 +1723,15 @@ function HouseholdRest({ household, shows, year, stats }: HouseholdPartsProps) {
       {stats !== undefined && (
         <HouseholdStatsSection stats={stats} year={year} />
       )}
+      <LinkList
+        items={[
+          {
+            href: householdTechnicalPath(household.household),
+            label: HOUSEHOLD_PAGE.technical,
+            hint: technicalLine(household.technical),
+          },
+        ]}
+      />
     </>
   )
 }
@@ -1778,7 +1779,6 @@ export function HouseholdList({
     <Screen
       beside
       title={HOUSEHOLDS.title}
-      lead={HOUSEHOLDS.lead}
       back={YOU_BACK}
     >
       {deleted && <PlainNotice>{HOUSEHOLDS.deleted}</PlainNotice>}
@@ -1788,7 +1788,9 @@ export function HouseholdList({
       ) : (
         <>
           {households.length === 0 ? (
-            <p className="text-fg-2">{HOUSEHOLDS.empty}</p>
+            <p className="text-fg-2">
+              {HOUSEHOLDS.empty} {HOUSEHOLDS.lead}
+            </p>
           ) : (
             <ul className="flex flex-col gap-1.5" aria-label={HOUSEHOLDS.title}>
               {households.map((entry) => (
@@ -1938,37 +1940,23 @@ export function SaveProgram({
   const { save } = PROGRAMS
   const refused = isSaveRefusal(refusal) ? refusal : undefined
   return (
-    <details
+    <FoldRow
       id="salvar-programa"
+      summary={save.summary}
       open={saved || refused !== undefined}
-      className="scroll-mt-4 open:basis-full"
     >
-      <summary
-        className={formButtonClass({
-          variant: 'option',
-          className: 'w-fit list-none gap-2 [&::-webkit-details-marker]:hidden',
-        })}
-      >
-        <InlineIcon
-          name="chevron"
-          className="size-4 shrink-0 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
-        />
-        {save.summary}
-      </summary>
-      <div className="mt-2 flex flex-col gap-2.5 rounded-md border border-line p-3.5">
-        {saved && <ProgramsPlainNotice>{save.saved}</ProgramsPlainNotice>}
-        <p className="text-body-m text-fg-2">{save.lead}</p>
-        <ActionTextField
-          name="programa-nome"
-          label={save.name}
-          hint={save.nameHint}
-          refusal={refused && PROGRAMS.refusals[refused]}
-        />
-        <Submit name="salvar-programa" value="sim" disabled={busy}>
-          {save.submit}
-        </Submit>
-      </div>
-    </details>
+      {saved && <ProgramsPlainNotice>{save.saved}</ProgramsPlainNotice>}
+      <p className="text-body-m text-fg-2">{save.lead}</p>
+      <ActionTextField
+        name="programa-nome"
+        label={save.name}
+        hint={save.nameHint}
+        refusal={refused && PROGRAMS.refusals[refused]}
+      />
+      <Submit name="salvar-programa" value="sim" disabled={busy}>
+        {save.submit}
+      </Submit>
+    </FoldRow>
   )
 }
 

@@ -1698,6 +1698,8 @@ export function YearTabs({
   current: number | null
   pathOf: (year: number | null) => string
 }) {
+  // One period is no choice (#2990).
+  if (tabs.length < 2) return null
   return (
     <nav aria-label={STATS.tabs.label} className="flex flex-wrap gap-2">
       {tabs.map((year) => (
@@ -1747,7 +1749,6 @@ export function StatsScreen({
   return (
     <Screen
       title={STATS.title(own, name)}
-      lead={STATS.lead(own, name, year)}
       back={back}
       wide
     >
@@ -2849,7 +2850,6 @@ export function PublicStatsScreen({
   return (
     <Screen
       title={STATS.title(false, name)}
-      lead={STATS.lead(false, name, year)}
       back={{ href: `/u/${handle}`, label: PUBLIC_STATS.back(name) }}
       wide
     >
@@ -2952,10 +2952,6 @@ const GROUP_STATS = {
       : names.length === 1
         ? 'Suas estatísticas'
         : `Suas estatísticas com ${listed(names.slice(1))}`,
-  lead: (names: readonly string[]) =>
-    names.length === 1
-      ? `As Sessões em que ${names[0]} esteve, de todos os tempos: o que pediu, o que viu e quem puxou a escolha.`
-      : `As Sessões que ${listed(names)} dividiram, de todos os tempos: o que pediram, o que viram e quem puxou a escolha.`,
   unavailable: STATS.unavailable,
   empty: (names: readonly string[]) =>
     names.length === 1
@@ -3125,7 +3121,6 @@ export function GroupStatsScreen({
   return (
     <Screen
       title={GROUP_STATS.title(names)}
-      lead={GROUP_STATS.lead(names) + (year === null ? '' : ' Ano: ' + year)}
       back={back}
       wide
     >
