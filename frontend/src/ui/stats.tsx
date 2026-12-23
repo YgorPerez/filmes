@@ -2026,6 +2026,11 @@ function StatsTiles({ totals }: { totals: ShownStats['totals'] }) {
           label={tiles.countries(totals.countries)}
         />
       </div>
+      {totals.films > 0 && (
+        <p className="text-meta text-ink-2 tabular-nums">
+          {STATS.viewings(totals.films, totals.viewings)}
+        </p>
+      )}
       {totals.withoutDuration > 0 && (
         <p className="text-meta text-ink-2">
           {STATS.withoutDuration(totals.withoutDuration)}

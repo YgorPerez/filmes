@@ -38,7 +38,7 @@ function HistoryRoute() {
       : {
           items: read.flatMap((page) => page.items),
           series: first.series,
-          total: first.total,
+          counts: first.counts,
           more: read.at(-1)?.next != null,
         }
   // A post changed a watch: the pages read are read again as the page goes to the answer.
