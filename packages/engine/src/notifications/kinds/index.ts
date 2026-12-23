@@ -46,6 +46,7 @@ import {
 import { quietSessions } from '../../sessions/redo.ts'
 import { displayTitleSql } from '../../catalog/title.ts'
 import { authorFor } from '../../sessions/directory.ts'
+import type { FailureNews } from '../../failures/join.ts'
 
 // The Chegou [arrival] (#657, map #461): a film someone in a Casa wants arrived on one of the Casa's Serviços. Once
 // a day, for each Casa with Serviços, the films on its members' current Watchlists (less what each has seen, as Só
@@ -205,13 +206,15 @@ const arrival: NotificationKind = {
 /** Where tapping an Aviso about a Session leads: the Como foi page of the
  * Session and the Pessoa (`quickReaction`), Contar como foi of the Session
  * (`tell`), or the Session link with the Pessoa chosen (`sessionLink`); an
- * Aviso about a film leads to the film's page (`film`, the Chegou, #657).
+ * Aviso about a film leads to the film's page (`film`, the Chegou, #657), and
+ * one about a Falha to its page in Operações (`failure`, #2927).
  * The sender builds the URL. */
 export type NotificationTarget =
   | 'quickReaction'
   | 'tell'
   | 'sessionLink'
   | 'film'
+  | 'failure'
 
 interface NotificationBase {
   readonly kind: string
@@ -226,7 +229,7 @@ interface NotificationBase {
 /** An Aviso about a Session, remembered in its file (`notified.ts`). */
 export interface SessionNotification extends NotificationBase {
   readonly session: string
-  readonly target: Exclude<NotificationTarget, 'film'>
+  readonly target: Exclude<NotificationTarget, 'film' | 'failure'>
 }
 
 /** An Aviso about a film, which its kind remembered when it found it due:
@@ -237,7 +240,18 @@ export interface FilmNotification extends NotificationBase {
   readonly target: 'film'
 }
 
-export type Notification = SessionNotification | FilmNotification
+/** An Aviso about a Falha, for an admin; the Falha's own row says that it
+ * was told (`joinFailure`). */
+export interface FailureNotification extends NotificationBase {
+  readonly session: null
+  readonly failure: number
+  readonly target: 'failure'
+}
+
+export type Notification =
+  | SessionNotification
+  | FilmNotification
+  | FailureNotification
 
 export interface NotificationKind {
   readonly name: string
@@ -414,12 +428,48 @@ const reminder: NotificationKind = {
     }),
 }
 
+// The Falha [failure] (#2927): each admin learns at once of a Falha never seen, or of a fixed one that came back
+// (`sendFailureNews`), and never of a repeat. It says the technical part only: who met it and on which title stay in
+// Operações. Like the Convite, one that reached no browser is not tried again.
+
+const FailureNAME = 'failure'
+
+const failureKind: NotificationKind = {
+  name: FailureNAME,
+  field: null,
+  due: () => Effect.succeed([]),
+}
+
+const CLIENT_WORDS = {
+  site: 'No site',
+  phone: 'No celular',
+  tv: 'Na TV',
+} as const
+
+const failureNotification = (
+  { failure, state, client, code, version, fixedIn }: FailureNews,
+  person: string,
+): FailureNotification => ({
+  kind: FailureNAME,
+  session: null,
+  failure,
+  person,
+  title: `${state === 'new' ? 'Falha nova' : 'Falha voltou'}: ${code}`,
+  body: [
+    CLIENT_WORDS[client] + (version === null ? '' : `, versão ${version}`),
+    ...(fixedIn === null ? [] : [`Corrigida em ${fixedIn}`]),
+  ].join('. '),
+  target: 'failure',
+  tag: `${FailureNAME}:${failure}`,
+})
+
 // Deliver Avisos in this order.
 
 export const NOTIFICATION_KINDS: ReadonlyArray<NotificationKind> = [
   reminder,
   invite,
   arrival,
+  failureKind,
 ]
 
 /** The kind by name; an unknown one is `invalid_usage`. */
@@ -819,7 +869,11 @@ export interface Tally {
 
 /** What the Aviso is about, for the log. */
 const subject = (notification: Notification) =>
-  notification.session ?? notification.film
+  notification.target === 'film'
+    ? notification.film
+    : notification.target === 'failure'
+      ? notification.tag
+      : notification.session
 
 /** One Aviso to every browser of hers that takes its kind. */
 const deliver = (
@@ -833,7 +887,7 @@ const deliver = (
       (s) => takesKind(s, notification.kind),
     )
     if (browsers.length === 0) return
-    // An Aviso about a film was remembered by its kind (the Chegou).
+    // One about no Session was remembered by its kind (the Chegou, the Falha).
     const mark =
       notification.session === null
         ? null
@@ -1065,26 +1119,40 @@ export const dueNotifications = (kind: string) =>
     return yield* (yield* notificationKind(kind)).due(today)
   })
 
-// Sending the Convites of a Session (#585): called by the app right after the commit that opened the Session or
-// changed its Presentes, off the request path. It never fails: what goes wrong is logged, and the Session stays as
-// it was.
+// Avisos sent as soon as they are due, by the app and off the request path. It never fails: what goes wrong is
+// logged.
 
-/** The Convites Session `session` owes, to the browsers that take them;
- * null when they could not be worked out. */
-export const sendSessionInvites = (
-  session: string,
+/** Sends what is `due` now to the browsers that take it; null when it could
+ * not be worked out. */
+const sendAtOnce = (
+  about: string,
+  due: ReturnType<NotificationKind['due']>,
   send: NotificationSend,
 ): Effect.Effect<Tally | null, never, EngineServices | Run> =>
   Effect.gen(function* () {
     const { today } = yield* Run
     const tally: Tally = { sent: 0, dropped: 0, failed: 0 }
-    yield* deliverAll(yield* sessionInvites(session), today, send, tally)
+    yield* deliverAll(yield* due, today, send, tally)
     return tally
   }).pipe(
     Effect.catchCause((cause) =>
-      Effect.as(
-        Effect.logError(`notifications: invites of ${session}`, cause),
-        null,
-      ),
+      Effect.as(Effect.logError(`notifications: ${about}`, cause), null),
     ),
+  )
+
+/** The Convites Session `session` owes (#585), right after the commit that
+ * opened it or changed its Presentes; the Session stays as it was. */
+export const sendSessionInvites = (session: string, send: NotificationSend) =>
+  sendAtOnce(`invites of ${session}`, sessionInvites(session), send)
+
+/** Tells the admins what `keepFailureReport` said is news (#2927). */
+export const sendFailureNews = (news: FailureNews, send: NotificationSend) =>
+  sendAtOnce(
+    `failure ${news.failure}`,
+    Effect.map(readPeople, (people) =>
+      people
+        .filter((person) => person.admin)
+        .map((person) => failureNotification(news, person.slug)),
+    ),
+    send,
   )

@@ -759,6 +759,11 @@ export const SESSION_DELETED = `feito=${SESSION_DELETED_NOTICE}`
 export const sessionPath = (session: string) =>
   `${SESSIONS_PATH}/${encodeURIComponent(session)}`
 
+/** A Falha, and one of its Relatórios, in Operações (#2927). */
+export const failurePath = (failure: number) => `/operacoes/falhas/${failure}`
+export const failureReportPath = (report: number) =>
+  `/operacoes/relatorios/${report}`
+
 /** Where the Dono tells how the Sessão went. */
 export const feedbackPath = (session: string) =>
   `${sessionPath(session)}/contar`

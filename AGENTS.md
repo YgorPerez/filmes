@@ -21,7 +21,7 @@ packages/engine/           o motor, com Effect v4 (ADR 0003); sem nada de tela n
   src/evidence/            Evidência, régua de Força (ruler.ts), redação (wording.ts)
   src/compat/              formatação, datas e valores tipados que preservam o fato_id e a ordem
   src/notifications/       Avisos: kinds/<tipo>.ts (o que vence hoje), listados em kinds/index.ts, e quem já recebeu (notified.ts)
-  src/failures/            Relatórios de falha: os campos que se guardam (fields.ts) e o banco próprio deles, de 30 dias (store.ts, ADR 0010)
+  src/failures/            Relatórios de falha: os campos que se guardam (fields.ts) , as Falhas em que os iguais se juntam (join.ts) e o banco próprio deles, de 30 dias (store.ts, ADR 0010)
   src/reading/             Leitura do pedido: a frase do Dono nos campos do pedido; readers/<domínio>.ts, vocabulário em config/request_reading.toml
   src/data/                o `DataStore`, a costura de todo dado de usuário (a pasta filmes-dados ou `users.sqlite`, ADR 0010), e as migrações de `users.sqlite` em users-schema/
   src/stats/               Estatísticas: o período dá o conjunto de filmes (film-set.ts), seções em sections/<domínio>.ts, listada em sections/index.ts; group/ dá as do grupo (#612)

@@ -1,4 +1,4 @@
-import type { SQLOutputValue } from 'node:sqlite'
+import type { DatabaseSync, SQLOutputValue } from 'node:sqlite'
 import { Clock, Effect } from 'effect'
 import { titleAndYear } from '../catalog/search.ts'
 import {
@@ -7,6 +7,7 @@ import {
   existingUsers,
   readAccounts,
 } from '../data/DataStore.ts'
+import { accountLimits } from '../data/yaml.ts'
 import { groupLimit } from '../households/child-limit.ts'
 import { requireAdmin } from '../households/playback-gate.ts'
 import { readPersonBySlug } from '../people/people.ts'
@@ -15,6 +16,7 @@ import { AccountAccess, Run } from '../runtime/Run.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite } from '../sqlite/Sqlite.ts'
 import { failureReportOf, type FailureReport } from './fields.ts'
+import { joinFailure } from './join.ts'
 import { withReports } from './store.ts'
 
 // The Relatórios de falha (#2923): kept as they come, read by an admin in Operações.
@@ -35,9 +37,42 @@ const reporterOf = Effect.fnUntraced(function* (watchers: readonly string[]) {
   return yield* readAccounts((db) => accountByPerson(db, first)?.id ?? null)
 })
 
-/** Keeps what `report` may say (`failureReportOf`). `watchers` are the
- * Pessoas who were watching, already checked by the edge; none for someone it
- * does not know. */
+/** How long the same Falha, of the same Conta on the same title, only
+ * counts. */
+const REPEAT_MS = 600_000
+
+/** The report that this one repeats, if any. Someone without a Conta is told
+ * from another only by the title. */
+const repeated = (
+  db: DatabaseSync,
+  failure: number,
+  account: string | null,
+  { film, episodeId }: FailureReport,
+  since: string,
+) =>
+  db
+    .prepare(
+      `SELECT id FROM reports WHERE failure = ? AND account IS ? AND at > ?
+         AND report ->> 'film' IS ? AND report ->> 'episodeId' IS ?
+       ORDER BY id DESC LIMIT 1`,
+    )
+    .get(failure, account, since, film ?? null, episodeId ?? null)?.['id']
+
+/** Past `most` reports, the Falha with the most loses its oldest: a flood
+ * drops its own. */
+const makeRoom = (db: DatabaseSync, most: number) =>
+  db
+    .prepare(
+      `DELETE FROM reports WHERE (SELECT COUNT(*) FROM reports) > ? AND id =
+         (SELECT MIN(id) FROM reports GROUP BY failure ORDER BY COUNT(*) DESC LIMIT 1)`,
+    )
+    .run(most)
+
+/** Keeps what `report` may say (`failureReportOf`) and counts it in its Falha
+ * (`joinFailure`). `watchers` are the Pessoas who were watching, already
+ * checked by the edge; none for someone it does not know. Gives the number of
+ * the report, or of the one it repeats, and what the admins are told
+ * (`sendFailureNews`). */
 export const keepFailureReport = Effect.fnUntraced(function* (input: {
   readonly watchers: readonly string[]
   readonly report: unknown
@@ -46,17 +81,28 @@ export const keepFailureReport = Effect.fnUntraced(function* (input: {
   if (report === undefined)
     return yield* engineError('invalid_usage', 'relatório de falha inválido')
   const account = yield* reporterOf(input.watchers)
+  const { failure_reports: limits } = yield* accountLimits
   const { today } = yield* Run
-  const at = new Date(yield* Clock.currentTimeMillis).toISOString()
-  return yield* withReports(today, (db) => ({
-    id: Number(
-      db
-        .prepare(
-          'INSERT INTO reports (day, at, account, report) VALUES (?, ?, ?, ?)',
-        )
-        .run(today, at, account, JSON.stringify(report)).lastInsertRowid,
-    ),
-  }))
+  const now = yield* Clock.currentTimeMillis
+  const iso = (time: number) => new Date(time).toISOString()
+  const kept = yield* withReports(today, (db) => {
+    const joined = joinFailure(db, report, today, limits.new_failures_per_day)
+    if (joined === null) return null
+    const since = iso(now - REPEAT_MS)
+    const same = repeated(db, joined.failure, account, report, since)
+    if (same !== undefined) return { id: Number(same), ...joined }
+    const { lastInsertRowid } = db
+      .prepare(
+        'INSERT INTO reports (day, at, account, report, failure) VALUES (?, ?, ?, ?, ?)',
+      )
+      .run(today, iso(now), account, JSON.stringify(report), joined.failure)
+    makeRoom(db, limits.kept)
+    return { id: Number(lastInsertRowid), ...joined }
+  })
+  return (
+    kept ??
+    (yield* engineError('rate_limited', 'falhas novas demais num dia só'))
+  )
 })
 
 /** A Relatório de falha as an admin reads it. */
@@ -65,6 +111,8 @@ export interface KeptReport {
   readonly id: number
   /** The instant it came, in UTC. */
   readonly at: string
+  /** The number of its Falha. */
+  readonly failure: number
   /** The name of the Conta's Pessoa; null for someone without a Conta. */
   readonly account: string | null
   readonly title: {
@@ -79,7 +127,8 @@ const accountName = Effect.fnUntraced(function* (id: string) {
   return account && (yield* readPersonBySlug(account.person)).name
 })
 
-const read = Effect.fnUntraced(function* (
+/** A row of `reports` as an admin reads it. */
+export const readReport = Effect.fnUntraced(function* (
   row: Readonly<Record<string, SQLOutputValue>>,
 ) {
   const report = JSON.parse(text(row, 'report')) as FailureReport
@@ -89,6 +138,7 @@ const read = Effect.fnUntraced(function* (
   const kept: KeptReport = {
     id: Number(row['id']),
     at: text(row, 'at'),
+    failure: Number(row['failure']),
     account: typeof account === 'string' ? yield* accountName(account) : null,
     title:
       (film && (yield* sqlite.read((db) => titleAndYear(db, film)))) || null,
@@ -97,7 +147,7 @@ const read = Effect.fnUntraced(function* (
   return kept
 })
 
-const admin = requireAdmin('só um admin lê os relatórios de falha')
+export const admin = requireAdmin('só um admin lê os relatórios de falha')
 
 /** The newest reports, for an admin. */
 export const failureReports = Effect.gen(function* () {
@@ -106,7 +156,7 @@ export const failureReports = Effect.gen(function* () {
   const rows = yield* withReports(today, (db) =>
     db.prepare('SELECT * FROM reports ORDER BY id DESC LIMIT 50').all(),
   )
-  return yield* Effect.forEach(rows, read)
+  return yield* Effect.forEach(rows, readReport)
 })
 
 /** One report by its number, for an admin; null once it is deleted. */
@@ -116,5 +166,5 @@ export const failureReport = Effect.fnUntraced(function* (id: number) {
   const row = yield* withReports(today, (db) =>
     db.prepare('SELECT * FROM reports WHERE id = ?').get(id),
   )
-  return row === undefined ? null : yield* read(row)
+  return row === undefined ? null : yield* readReport(row)
 })

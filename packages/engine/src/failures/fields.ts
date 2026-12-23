@@ -94,6 +94,10 @@ const languages = listOf(language, 60)
 /** At most three numbers: an address has four. */
 const numbers = matching(/^\d{1,5}(?:\.\d{1,5}){0,2}$/)
 const status = upTo(599)
+const version = matching(
+  /^(?=.{1,40}$)[a-z\d]{1,15}(?:\.[a-z\d]{1,15}){0,2}(?:[+-][a-z\d]{1,15})?$/i,
+)
+export const isVersion = (value: string) => version(value) !== undefined
 const DAY_MS = 86_400_000
 
 /** One of the last steps before the failure, oldest first. */
@@ -119,9 +123,7 @@ const report = shape({
   /** The HTTP status that came with it. */
   status,
   /** The client's version; a newer one of the same client sorts after it. */
-  version: matching(
-    /^(?=.{1,40}$)[a-z\d]{1,15}(?:\.[a-z\d]{1,15}){0,2}(?:[+-][a-z\d]{1,15})?$/i,
-  ),
+  version,
   film: title,
   episodeId: title,
   season: upTo(10_000),

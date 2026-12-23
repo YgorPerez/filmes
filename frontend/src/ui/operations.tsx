@@ -3,8 +3,11 @@ import { Textarea } from './shadcn/textarea'
 import { SessionButton } from './session-button'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import {
-  failureTitle,
-  NO_ACCOUNT,
+  FAILURE_CLIENTS,
+  failureAccounts,
+  failureState,
+  failureTimes,
+  failureVersions,
   type OperationsRefusal,
   type OperationsNotice,
 } from '#/content/operations'
@@ -31,7 +34,7 @@ import type {
   NotificationRun,
   PushStatus,
   SessionsReplay,
-  KeptReport,
+  Failure,
 } from '@filmes/engine'
 import { MODERATION_ACTION, profilePath } from '#/content/person-action'
 import { buttonClass } from './ds/button-class'
@@ -72,7 +75,12 @@ import {
   type FeedbackDraft,
   type FeedbackRefusal,
 } from '#/content/session-request'
-import { feedbackPath, sessionPath, NOT_SEEN } from '#/content/paths'
+import {
+  failurePath,
+  feedbackPath,
+  sessionPath,
+  NOT_SEEN,
+} from '#/content/paths'
 import type {
   FeedbackAttendee,
   FeedbackPage,
@@ -752,45 +760,45 @@ function FlagItem({ flag }: { flag: FlagView }) {
 }
 
 const FAILURES = {
-  title: 'Relatórios de falha',
-  lead: 'O que falhou no site, com o que é preciso para repetir. Cada um é apagado depois de 30 dias.',
-  empty: 'Nenhuma falha nos últimos 30 dias.',
-  unavailable: 'Não deu para carregar os relatórios. Recarregue a página.',
+  title: 'Falhas',
+  lead: 'O que quebrou para quem usa o Finder. Falhas iguais são uma só.',
+  empty: 'Nenhuma falha até agora.',
+  unavailable: 'Não deu para carregar as falhas. Recarregue a página.',
 }
 
-/** The newest reports; `reports` is null when they did not load. */
-export function FailureReportsSection({
-  reports,
+/** The Falhas; `failures` is null when they did not load. */
+export function FailuresSection({
+  failures,
 }: {
-  reports: readonly KeptReport[] | null
+  failures: readonly Failure[] | null
 }) {
   return (
     <Section id="falhas" title={FAILURES.title} lead={FAILURES.lead}>
-      {reports === null ? (
+      {failures === null ? (
         <p className="text-ink-2">{FAILURES.unavailable}</p>
       ) : (
         <Items empty={FAILURES.empty}>
-          {reports.map((kept) => (
-            <Item key={kept.id}>
+          {failures.map((failure) => (
+            <Item key={failure.id}>
               <AppLink
-                href={`/operacoes/falhas/${kept.id}`}
+                href={failurePath(failure.id)}
                 className="flex min-h-touch items-center font-semibold underline"
               >
-                Falha {kept.id}: {failureTitle(kept)}
+                Falha {failure.id}: {failure.code}
               </AppLink>
+              <span className="text-meta font-semibold">
+                {failureState(failure)}
+              </span>
               <Meta
                 parts={[
-                  dateTime(kept.at),
-                  kept.account ?? NO_ACCOUNT,
-                  kept.report.code,
-                  [
-                    kept.report.device?.browser,
-                    kept.report.device?.browserVersion,
-                  ]
-                    .filter(Boolean)
-                    .join(' '),
+                  FAILURE_CLIENTS[failure.client],
+                  failure.engine ?? null,
+                  failureTimes(failure.count),
+                  failureAccounts(failure.accounts),
+                  shortDate(failure.lastOn),
                 ]}
               />
+              <Meta parts={[failureVersions(failure)]} />
             </Item>
           ))}
         </Items>

@@ -15,9 +15,12 @@ import { invalid, reply, unavailable } from './app-reply'
 import { object } from './is-object'
 import { fromThisSite, serverEnv } from './server-env'
 import {
+  failure,
   failureReport,
-  failureReports,
+  failures,
   keepFailureReport,
+  sendFailureNews,
+  type FailureNews,
   playbackHouseholds,
   setHouseholdPlayback,
   notificationSchedule,
@@ -63,7 +66,7 @@ import {
   watchedMark,
   type WatchedMarkPage,
 } from '@filmes/engine'
-import { filmPath, feedbackPath } from '#/content/paths'
+import { failurePath, filmPath, feedbackPath } from '#/content/paths'
 import { appEngine, engineWarmed, logEngineError, appAdminJobs } from './engine'
 import { quickReactionLink } from './imports'
 import { signedSessionLink } from './session-link'
@@ -100,7 +103,7 @@ import {
   householdDefaultsFromEngine,
   type DefaultsChoices,
 } from './households'
-import type { Owner } from './owners'
+import { clientIpHash, requestLimit, type Owner } from './owners'
 import { ownerAuthor } from './people'
 import { spoiledOnFailure, visitorCache } from './open-page'
 import { visitorHome } from './visitor-home'
@@ -317,7 +320,7 @@ export function serveVapidPublicKey(
 // and the tag that makes a newer Aviso of the Session replace the older.
 // The address is the Como foi page of the Pessoa, signed today, Contar
 // como foi of the Session, the Session link with her chosen (the Convite,
-// #585), or the film's page (the Chegou, #657). Without the VAPID key or the site's origin the sender
+// #585), the film's page (the Chegou, #657) or the Falha's (#2927). Without the VAPID key or the site's origin the sender
 // does not start, and no Convite goes. The Convites of a Session go right
 // after the commit that opened it or changed its Presentes, in the
 // background (`inviteAttendees`). Server only.
@@ -348,6 +351,8 @@ async function addressOf(
 ): Promise<string | null> {
   const origin = serverEnv(env).APP_ORIGIN
   if (!origin) return null
+  if (notification.target === 'failure')
+    return new URL(failurePath(notification.failure), origin).href
   if (notification.target === 'film')
     return new URL(filmPath(notification.film), origin).href
   if (notification.target === 'sessionLink')
@@ -422,30 +427,52 @@ export function startNotificationSender(
   })
 }
 
-/** The Convites Session `session` owes (#585), sent as `owner` acts, off
- * the request: the Session's page never waits for them and never fails by
- * them. Nothing without the VAPID key or the site's origin. */
-export function inviteAttendees(
-  session: string,
-  owner: string,
-  engine: Engine = appEngine(),
-  env: NodeJS.ProcessEnv = process.env,
-  pushFetch: typeof fetch = globalThis.fetch,
+/** Runs an Aviso's sending off the request: the page never waits for it and
+ * never fails by it. Nothing without the VAPID key or the site's origin. */
+async function sendNow(
+  sending: (send: NotificationSend) => Parameters<Engine['run']>[0],
+  owner: string | undefined,
+  engine: Engine,
+  env: NodeJS.ProcessEnv,
+  pushFetch: typeof fetch,
 ): Promise<void> {
   const { FILMES_VAPID_CHAVE, APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv(env)
-  if (!FILMES_VAPID_CHAVE || !APP_ORIGIN) return Promise.resolve()
+  if (!FILMES_VAPID_CHAVE || !APP_ORIGIN) return
   const send = notificationSender({
     engine,
     database: AUTH_DATABASE_PATH,
     env,
     fetch: pushFetch,
   })
-  return engine
-    .run(sendSessionInvites(session, send), { owner })
-    .then((outcome) => {
-      if (outcome.exitCode !== 0) logEngineError(outcome)
-    })
+  const outcome = await engine.run(sending(send), owner ? { owner } : undefined)
+  if (outcome.exitCode !== 0) logEngineError(outcome)
 }
+
+/** The Convites Session `session` owes (#585), sent as `owner` acts. */
+export const inviteAttendees = (
+  session: string,
+  owner: string,
+  engine: Engine = appEngine(),
+  env: NodeJS.ProcessEnv = process.env,
+  pushFetch: typeof fetch = globalThis.fetch,
+) =>
+  sendNow(
+    (send) => sendSessionInvites(session, send),
+    owner,
+    engine,
+    env,
+    pushFetch,
+  )
+
+/** Tells the admins of a Falha that is news (#2927). */
+const tellAdmins = (news: FailureNews) =>
+  sendNow(
+    (send) => sendFailureNews(news, send),
+    undefined,
+    appEngine(),
+    process.env,
+    globalThis.fetch,
+  )
 
 // Operações (map #72, W7), only for a Pessoa with `admin: true`: the push of filmes-dados (#121's status, and a push
 // now), the last run of the daily Avisos (#584), `evaluate` with its live progress and its report (#103), the replay
@@ -1169,6 +1196,12 @@ const MAX_BYTES = 32_768
  * report arrives. */
 const reportsLeave = () => serverEnv().FILMES_FAILURE_REPORTS === 'on'
 
+const HOUR = 3_600_000
+
+/** What one device may send: a client's address and the Conta logged in on
+ * it, since a phone's address may be shared by many. In memory only. */
+const deviceLimit = requestLimit({ max: 30, windowMs: HOUR, waitMs: HOUR })
+
 async function bodyOf(request: Request) {
   if (Number(request.headers.get('content-length')) > MAX_BYTES) return null
   const text = await request.text()
@@ -1200,6 +1233,10 @@ export async function serveFailureReports(request: Request) {
     return reply({ error: 'unauthorized' }, 401)
   if (!fromThisSite(request, origin)) return reply({}, 403)
   if (!reportsLeave()) return reply({ error: 'reports_off' }, 403)
+  const device = `${clientIpHash(request)} ${owner?.person ?? ''}`
+  if (deviceLimit.waiting(device, Date.now()))
+    return reply({ error: 'busy' }, 429)
+  deviceLimit.count(device, Date.now())
   const body = await bodyOf(request)
   if (!body) return invalid()
   const said = Array.isArray(body.watchers)
@@ -1220,27 +1257,30 @@ export async function serveFailureReports(request: Request) {
     }),
     owner ? { owner: owner.person } : undefined,
   )
-  if (kept.exitCode === 0) return new Response(null, { status: 204 })
+  if (kept.exitCode === 0) {
+    if (kept.output.news) void tellAdmins(kept.output.news)
+    return new Response(null, { status: 204 })
+  }
   if (kept.output.error.code === 'invalid_usage') return invalid()
   logEngineError(kept)
-  return unavailable()
+  return kept.output.error.code === 'rate_limited'
+    ? reply({ error: 'busy' }, 429)
+    : unavailable()
 }
 
-/** The newest reports for Operações; null when the engine could not say. */
-export async function appFailureReports() {
-  const read = await appEngine().run(failureReports)
+/** What Operações reads; null when the engine could not say, or when there
+ * is none by that number. */
+async function readOrNull<A>(reading: Promise<Outcome<A>>) {
+  const read = await reading
   if (read.exitCode === 0) return read.output
   logEngineError(read)
   return null
 }
-
-/** One report for Operações; null when there is none by that number. */
-export async function appFailureReport(id: number) {
-  const read = await appEngine().run(failureReport(id))
-  if (read.exitCode === 0) return read.output
-  logEngineError(read)
-  return null
-}
+export const appFailures = () => readOrNull(appEngine().run(failures))
+export const appFailure = (id: number) =>
+  readOrNull(appEngine().run(failure(id)))
+export const appFailureReport = (id: number) =>
+  readOrNull(appEngine().run(failureReport(id)))
 
 // --- `/saude` -----------------------------------------------------------------
 

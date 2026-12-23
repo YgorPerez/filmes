@@ -1,4 +1,4 @@
-import type { KeptReport } from '@filmes/engine'
+import type { Failure, KeptReport } from '@filmes/engine'
 import { createServerFn } from '@tanstack/react-start'
 import {
   within,
@@ -100,25 +100,64 @@ export const readPlaybackHouseholds = createServerFn({ method: 'GET' })
     return appPlaybackHouseholds()
   })
 
-/** The newest Relatórios de falha (#2924); null when they did not load.
- * Only an admin: the engine refuses anyone else on its own too. */
-export const readFailureReports = createServerFn({ method: 'GET' })
+/** The Falhas (#2927); null when they did not load. Only an admin: the
+ * engine refuses anyone else on its own too. */
+export const readFailures = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .handler(async ({ context }) => {
     requireAdmin(context.owner)
-    const { appFailureReports } = await import('#/platform/operations')
-    return appFailureReports()
+    const { appFailures } = await import('#/platform/operations')
+    return appFailures()
+  })
+
+/** A number from an address; 0, which nothing has, for anything else. */
+const numbered = (text: unknown) =>
+  typeof text === 'string' && /^\d{1,15}$/.test(text) ? Number(text) : 0
+
+/** One Falha with its reports, by its number; null when there is none. */
+export const readFailure = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(numbered)
+  .handler(async ({ context, data }) => {
+    requireAdmin(context.owner)
+    const { appFailure } = await import('#/platform/operations')
+    return appFailure(data)
   })
 
 /** One Relatório de falha by its number; null when there is none. */
 export const readFailureReport = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator((id: unknown) => (typeof id === 'number' ? id : 0))
+  .validator(numbered)
   .handler(async ({ context, data }) => {
     requireAdmin(context.owner)
     const { appFailureReport } = await import('#/platform/operations')
     return appFailureReport(data)
   })
+
+export const FAILURE_CLIENTS = { site: 'Site', phone: 'Celular', tv: 'TV' }
+
+/** Where a Falha stands. */
+export const failureState = ({ state, fixedIn }: Failure) =>
+  ({
+    new: 'Nova',
+    investigating: 'Em análise',
+    fixed: `Corrigida na versão ${fixedIn}`,
+    not_repeated: 'Não deu para repetir',
+    ignored: 'Ignorada',
+    returned: `Voltou depois da versão ${fixedIn}`,
+  })[state]
+
+export const failureTimes = (n: number) => (n === 1 ? '1 vez' : `${n} vezes`)
+
+/** Contas among the reports still kept. */
+export const failureAccounts = (n: number) =>
+  n === 1 ? '1 Conta em 30 dias' : `${n} Contas em 30 dias`
+
+/** The first and the last version it was seen in. */
+export const failureVersions = ({ firstVersion, lastVersion }: Failure) =>
+  firstVersion === lastVersion
+    ? firstVersion && `Versão ${firstVersion}`
+    : `Da versão ${firstVersion} à ${lastVersion}`
 
 /** Whose report it is when it is nobody's. */
 export const NO_ACCOUNT = 'Sem Conta'
@@ -199,7 +238,7 @@ export const readPushSettings = createServerFn({ method: 'GET' })
   .handler(async ({ context }) => {
     requireOwner(context.owner)
     const { appPushSettings } = await import('#/platform/push')
-    return appPushSettings(context.owner.person)
+    return appPushSettings(context.owner)
   })
 
 export const readTraktPage = createServerFn({ method: 'GET' }).handler(

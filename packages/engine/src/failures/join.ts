@@ -1,0 +1,116 @@
+import type { DatabaseSync } from 'node:sqlite'
+import type { FailureReport } from './fields.ts'
+
+// Equal Relatórios de falha are one Falha (#2927). What makes them equal is technical and nothing else: never the
+// title or the Conta. The Falha's row has no personal data, so it stays after its reports expire, and one seen
+// months ago is not new again.
+
+/** `returned` ("voltou") is only given here, when a fixed one fails in a later version. */
+export const FAILURE_STATES = [
+  'new',
+  'investigating',
+  'fixed',
+  'not_repeated',
+  'ignored',
+  'returned',
+] as const
+export type FailureState = (typeof FAILURE_STATES)[number]
+
+/** What makes two reports the same Falha, as the row keeps it. A part no
+ * report had before is left out while it is undefined: the ones already kept
+ * go on matching. */
+export interface FailureSignature {
+  readonly client: FailureReport['client']
+  readonly operation: FailureReport['operation']
+  readonly code: string
+  /** The browser's engine. */
+  readonly engine?: string | undefined
+}
+
+const signatureOf = (report: FailureReport): FailureSignature => ({
+  client: report.client,
+  operation: report.operation,
+  code: report.code,
+  engine: report.device?.engine,
+})
+
+/** Whether `version` came after `than`, both of the same client. The site's
+ * begin with the time of their commit, so their text is in order. */
+const isLater = (version: string, than: string) => version > than
+
+/** What an admin is told at once: a Falha never seen, or a fixed one that
+ * came back. */
+export interface FailureNews extends FailureSignature {
+  readonly failure: number
+  readonly state: 'new' | 'returned'
+  readonly version: string | null
+  /** The version that should have fixed it. */
+  readonly fixedIn: string | null
+}
+
+interface Known {
+  id: number
+  state: FailureState
+  fixed_in: string | null
+  first_version: string | null
+  last_version: string | null
+}
+
+/** Counts `report` in its Falha, a new one when none is equal. Null when it
+ * would be the day's one too many new Falha: with invented codes, a flood
+ * would fill the disk and the admins' phones. */
+export const joinFailure = (
+  db: DatabaseSync,
+  report: FailureReport,
+  today: string,
+  newPerDay: number,
+): { failure: number; news: FailureNews | null } | null => {
+  const said = signatureOf(report)
+  const signature = JSON.stringify(said)
+  const version = report.version ?? null
+  const known = db
+    .prepare('SELECT * FROM failures WHERE signature = ?')
+    .get(signature) as unknown as Known | undefined
+  if (known === undefined) {
+    const { n } = db
+      .prepare('SELECT COUNT(*) AS n FROM failures WHERE first_on = ?')
+      .get(today)!
+    if (Number(n) >= newPerDay) return null
+    const failure = Number(
+      db
+        .prepare(
+          `INSERT INTO failures
+             (signature, state, count, first_version, last_version, first_on, last_on)
+           VALUES (?1, 'new', 1, ?2, ?2, ?3, ?3)`,
+        )
+        .run(signature, version, today).lastInsertRowid,
+    )
+    const news = { ...said, failure, state: 'new', version } as const
+    return { failure, news: { ...news, fixedIn: null } }
+  }
+  const { id, fixed_in: fixedIn } = known
+  const returned =
+    known.state === 'fixed' &&
+    version !== null &&
+    fixedIn !== null &&
+    isLater(version, fixedIn)
+  // A report that waited offline may be of an older version than the first.
+  const first =
+    version && known.first_version && isLater(version, known.first_version)
+      ? known.first_version
+      : (version ?? known.first_version)
+  const last =
+    version && known.last_version && isLater(known.last_version, version)
+      ? known.last_version
+      : (version ?? known.last_version)
+  db.prepare(
+    `UPDATE failures SET state = ?, count = count + 1,
+       first_version = ?, last_version = ?, last_on = ? WHERE id = ?`,
+  ).run(returned ? 'returned' : known.state, first, last, today, id)
+  return {
+    failure: id,
+    news: returned
+      ? { ...said, failure: id, state: 'returned', version, fixedIn }
+      : null,
+  }
+}
