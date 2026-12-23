@@ -332,7 +332,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The e2e's key (`e2e/servers.ts`), which seals nothing secret.
       - name: Build
+        env:
+          FILMES_SOURCE_MAPS_KEY: e2e-source-maps-key
         run: pnpm build
 
       - name: Bundle budget

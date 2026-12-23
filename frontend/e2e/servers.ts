@@ -5,6 +5,7 @@
 // started when the file's first test needs them (#2886): `run.ts` holds the
 // servers, and `server-test.ts` asks it for each test's.
 
+import { SOURCE_MAPS_KEY } from './source-maps-key.ts'
 import {
   cpSync,
   existsSync,
@@ -160,6 +161,8 @@ export function appEnv(file: string): Record<string, string> {
     FILMES_VAPID_CHAVE: `${process.env.E2E_VAPID_KEY}`,
     // A failed play leaves its Relatório de falha (#2924).
     FILMES_FAILURE_REPORTS: 'on',
+    // Its lines are ours (#2929).
+    FILMES_SOURCE_MAPS_KEY: SOURCE_MAPS_KEY,
     PORT: String(port),
     // Nor does the resolver ask the public trackers (#2814).
     FILMES_SEED_SCRAPE: 'off',

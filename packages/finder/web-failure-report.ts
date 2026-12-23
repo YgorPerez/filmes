@@ -1,4 +1,13 @@
-import type { FailureReceiver } from './failure-report.ts'
+import { errorFacts, isCancelled } from './error-facts.ts'
+import {
+  readWaiting,
+  saveWaiting,
+  WAITING,
+  waitingOf,
+  type FailurePage,
+  type FailureReceiver,
+  type WaitingFailure,
+} from './failure-report.ts'
 import { browserContext } from './playback-outcome.ts'
 
 // The site's Relatórios de falha on their way out (#2924). The server is asked first whether one may leave, only
@@ -64,35 +73,134 @@ async function leaves(watchers: readonly string[]) {
   return automatic === true
 }
 
-async function send(report: { watchers: readonly string[]; report: object }) {
-  if (!(await leaves(report.watchers))) return
-  await fetch(ADDRESS, {
+/** Sends one; false while it has to wait: no connection, too many from this
+ * device, or a server that cannot take it. */
+async function sent({ at, version, watchers, failure, times }: WaitingFailure) {
+  if (!(await leaves(watchers))) return true
+  const context = browserContext()
+  const { status } = await fetch(ADDRESS, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(report),
-    // She may leave the page that failed.
-    keepalive: true,
-  })
-}
-
-/** Sends the failures of this page, which runs `version` of the site. One
- * that does not arrive is lost in silence. */
-export const siteFailures = (version: string): FailureReceiver => ({
-  leaves,
-  send: (failure, watchers) => {
-    const context = browserContext()
-    void send({
+    body: JSON.stringify({
       watchers,
       report: {
         ...failure,
         client: 'site',
         version,
+        times,
+        waited: Date.now() - at,
         device: {
           kind: context?.device,
           network: context?.network,
           ...browserOf(navigator.userAgent, 'brave' in navigator),
         },
       },
-    }).catch(() => undefined)
-  },
-})
+    }),
+    // She may leave the page that failed.
+    keepalive: true,
+  })
+  return status !== 429 && status < 500
+}
+
+/** What `error` says, or none when it is not the site's to fix: someone gave
+ * up, or the code is a browser extension's or of no file of ours. */
+function siteError(error: unknown) {
+  const stack = String((error as Error | null | undefined)?.stack)
+  const facts = errorFacts(error)
+  if (isCancelled(error) || /-extension:\/\//.test(stack)) return undefined
+  return facts.request || stack.includes(`${location.origin}/assets/`)
+    ? facts
+    : undefined
+}
+
+/** The failed requests this page reported: the error it met and the answer's
+ * own number say the same one. */
+const reported = new Set<string>()
+
+const MONTH_MS = 30 * 86_400_000
+
+/** Two that say the same are one failure that came again. */
+const said = ({ who, failure }: WaitingFailure) => {
+  const { operation, code, film, episodeId, request, stack } = failure
+  return JSON.stringify([
+    who,
+    operation,
+    code,
+    film,
+    episodeId,
+    request,
+    stack?.[0],
+  ])
+}
+
+/** Puts `failure` with the ones that wait, or counts it in an equal one. */
+function wait(failure: WaitingFailure) {
+  const waiting = readWaiting()
+  const same = waiting.find((other) => said(other) === said(failure))
+  if (same) same.times = (same.times ?? 1) + 1
+  else waiting.push(failure)
+  // The moment is its number here.
+  while (!same && waiting.some((w) => w !== failure && w.at === failure.at))
+    failure.at++
+  saveWaiting(waiting)
+}
+
+/** The failures of this device on their way out, from a page that runs
+ * `version` of the site: each one waits on the device until the server has
+ * it, so a lost connection or a closed page loses none. */
+export const siteFailures = (
+  version: string,
+  page: () => FailurePage = () => ({}),
+) => {
+  async function drain() {
+    for (;;) {
+      const [first] = readWaiting()
+      if (!first) return
+      const leaves = first.who === page().who && Date.now() - first.at < MONTH_MS
+      if (leaves && !(await sent(first))) return
+      // Another may have come meanwhile.
+      const rest = readWaiting().filter(({ at }) => at !== first.at)
+      if (rest.length > 0) saveWaiting(rest)
+      else localStorage.removeItem(WAITING)
+    }
+  }
+  /** One tab at a time, or each would send them all. */
+  async function flush() {
+    const { locks } = navigator as { locks?: LockManager }
+    try {
+      await (locks ? locks.request(WAITING, drain) : drain())
+    } catch {
+      /* They wait for the next page, or for the connection. */
+    }
+  }
+  async function keep(...[failure, watchers]: Parameters<FailureReceiver['send']>) {
+    const waiting = waitingOf(failure, watchers, version, page())
+    if (failure.operation !== 'playback')
+      // A page of a title is about it.
+      waiting.failure.film = /\/(tt\d{7,10})(?:\/|$)/.exec(location.pathname)?.[1]
+    if ('error' in failure) {
+      const facts = siteError(failure.error)
+      if (!facts) return
+      Object.assign(waiting.failure, facts)
+      // A page on its way out gives up its requests as if the network had
+      // failed; by the end of this it is gone.
+      if (facts.code === 'network_error')
+        await new Promise((done) => setTimeout(done, 1000))
+    }
+    const { request } = waiting.failure
+    if (request && reported.has(request)) return
+    if (request) reported.add(request)
+    try {
+      wait(waiting)
+    } catch {
+      // No storage in this browser: it goes now or never.
+      await sent(waiting).catch(() => undefined)
+    }
+    await flush()
+  }
+  return {
+    leaves,
+    flush,
+    send: (...said) => void keep(...said),
+  } satisfies FailureReceiver & { flush: () => Promise<void> }
+}

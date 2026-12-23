@@ -1,10 +1,11 @@
 import { authDatabasePath } from './auth-database-path'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Engine } from '@filmes/engine'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { DatabasePool, connectionCache } from '@filmes/engine/sqlite-pool'
 import { observer } from '@filmes/engine/sqlite-observer'
+import { isCancelled } from '@filmes/finder/error-facts'
 
 // The log of each request on the server, modeled on pesquisa-relacionamentos
 // (`frontend/src/platform/request-log.ts`): one stdout line per request, `GET /sessoes 200 12ms`, which `docker logs`
@@ -71,14 +72,35 @@ type Scope = {
   readonly label: string
   /** What `requestMemo` worked out, by key. */
   readonly memo: Map<string, unknown>
+  /** Aborted once nobody waits for the answer. */
+  readonly signal: AbortSignal | undefined
+  /** The number of the request once it failed (`serverFailed`). */
+  failure: string | null
 }
 
 const scope = new AsyncLocalStorage<Scope>()
 
+const newScope = (
+  label = '',
+  signal?: AbortSignal,
+  failure: string | null = null,
+): Scope => ({
+  account: null,
+  timings: [],
+  label,
+  memo: new Map(),
+  signal,
+  failure,
+})
+
 /** Runs one request in a scope of its own, with no Conta yet. `label` names
  * the request in the slow-call log line. */
-export const withRequestScope = <A>(run: () => A, label = ''): A =>
-  scope.run({ account: null, timings: [], label, memo: new Map() }, run)
+export const withRequestScope = <A>(
+  run: () => A,
+  label = '',
+  signal?: AbortSignal,
+): A =>
+  scope.run(newScope(label, signal), run)
 
 /** The request's Conta, found by the login. */
 export function setRequestAccount(account: string): void {
@@ -110,6 +132,35 @@ export function requestMemo<A>(key: string, compute: () => A): A {
   if (!memo) return compute()
   if (!memo.has(key)) memo.set(key, compute())
   return memo.get(key) as A
+}
+
+// A failure of the server (#2929): an error nobody expected, once for each request, on its way to the Relatórios de
+// falha. `operations.ts` keeps it; before that names itself, and in a test, it goes nowhere.
+
+type FailureKeeper = (error: unknown, request: string) => Promise<unknown>
+let keepFailure: FailureKeeper | undefined
+
+export function receiveServerFailures(keeper: FailureKeeper | undefined) {
+  keepFailure = keeper
+}
+
+/** Reports `error`, unless whoever asked gave up or the request already
+ * reported one: what follows an error is the same failure. Never waits. */
+export function serverFailed(error: unknown): string {
+  const current = scope.getStore()
+  if (current?.failure) return current.failure
+  const request = randomUUID()
+  if (isCancelled(error) || current?.signal?.aborted) return request
+  if (current) current.failure = request
+  // A report that fails is not a failure to report, neither the one a page
+  // sends nor this one, which runs as a request that already failed.
+  if (current?.label.endsWith(' /api/falhas')) return request
+  void scope
+    .run(newScope('', undefined, request), async () =>
+      keepFailure?.(error, request),
+    )
+    .catch(() => undefined)
+  return request
 }
 
 // Whether a form post came from this site, for the Link da Sessão's
@@ -157,6 +208,11 @@ export const serverEnv = (env: NodeJS.ProcessEnv = process.env) => ({
   /** `on`: the clients send Relatórios de falha (#2924). Off by default, and
    * in production until the release (#2934). */
   FILMES_FAILURE_REPORTS: optional(env.FILMES_FAILURE_REPORTS),
+  /** What seals the build's source maps (#2929), the same in the build and
+   * here. Without it a report has the built files' lines. */
+  FILMES_SOURCE_MAPS_KEY: optional(env.FILMES_SOURCE_MAPS_KEY),
+  /** Where the maps of the last week's builds stay (`keepMaps`). */
+  FILMES_SOURCE_MAPS: optional(env.FILMES_SOURCE_MAPS),
   /** The e2e's stand-in for Google; ignored unless APP_ORIGIN is local. */
   GOOGLE_STUB_ORIGIN: optional(env.GOOGLE_STUB_ORIGIN),
 })
@@ -218,7 +274,11 @@ export function timedEngine(
     }
     const start = now()
     try {
-      return await base.run(effect, { ...options, onTiming })
+      return await base.run(effect, {
+        ...options,
+        onTiming,
+        onInternal: (error) => void serverFailed(error),
+      })
     } finally {
       const ms = now() - start
       recordEngineTiming({ name, ms })
@@ -241,11 +301,16 @@ export function timedEngine(
 export function serverTimingHeader(
   timings: readonly EngineTiming[],
 ): string | undefined {
-  if (timings.length === 0) return undefined
+  // A failed request says its number (#2929): the page reads it there
+  // (`useFailedRequests`), whatever the answer says.
+  const failure = scope.getStore()?.failure
+  const failed = failure ? [`failure;desc="${failure}"`] : []
+  if (timings.length === 0) return failed[0]
   const dur = (ms: number) => Math.round(ms * 10) / 10
   const calls = timings.filter((t) => t.part !== true)
   const total = calls.reduce((sum, t) => sum + t.ms, 0)
   return [
+    ...failed,
     `engine;desc="${calls.length} engine calls";dur=${dur(total)}`,
     ...timings
       .slice(0, MAX_ENTRIES)

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { browserOf } from './web-failure-report.ts'
+import { failedRequest } from './error-facts.ts'
+import { WAITING, type PageFailure } from './failure-report.ts'
+import { browserOf, siteFailures } from './web-failure-report.ts'
 
 const AGENTS: [agent: string, (string | undefined)[]][] = [
   [
@@ -53,4 +55,157 @@ void test('Brave says who it is beside the user agent of Chrome', () => {
     [browser, browserVersion, engine],
     ['brave', '143.0', 'blink'],
   )
+})
+
+/** This device: what it keeps, whether it is connected, and what the server
+ * took. The page is `route`, of whoever is `who`. */
+function device() {
+  const kept = new Map<string, string>()
+  const state = {
+    online: true,
+    automatic: true,
+    status: 204,
+    who: 'lia' as string | undefined,
+    took: [] as { watchers: string[]; report: Record<string, unknown> }[],
+  }
+  const localStorage = {
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+    removeItem: (key: string) => void kept.delete(key),
+  }
+  const location = {
+    origin: 'https://finder.example',
+    pathname: '/filme/tt9000301',
+  }
+  const fetch = (_: string, init?: { body: string }) => {
+    if (!state.online) return Promise.reject(new TypeError('Failed to fetch'))
+    if (!init) return Promise.resolve(Response.json({ automatic: state.automatic }))
+    if (state.status === 204)
+      state.took.push(JSON.parse(init.body) as (typeof state.took)[number])
+    return Promise.resolve(new Response(null, { status: state.status }))
+  }
+  Object.assign(globalThis, { localStorage, location, fetch })
+  const reports = siteFailures('V1', () => ({
+    route: '/_owner/filme/$id',
+    who: state.who,
+  }))
+  return {
+    state,
+    waiting: () =>
+      JSON.parse(kept.get(WAITING) ?? '[]') as Record<string, unknown>[],
+    flush: reports.flush,
+    /** Reports a failure and waits until it left or waits. */
+    fail: async (failure: PageFailure) => {
+      reports.send(failure, [])
+      // One flush at a time (`navigator.locks`): this one ends after its own.
+      await reports.flush()
+    },
+  }
+}
+
+const at = (place: string, error: Error = new TypeError('x is not a function')) => {
+  error.stack = `${error.name}: ${error.message}\n    at f (${place})`
+  return error
+}
+const OURS = 'https://finder.example/assets/film-AbCdEf12.js:1:20'
+
+void test('an error of the page leaves with its kind, place and title, and nothing it said', async () => {
+  const { fail, state, waiting } = device()
+  const error = at(OURS, new TypeError('lia@example.org is not a function'))
+  await fail({ operation: 'page', error })
+  assert.equal(state.took.length, 1)
+  const { report } = state.took[0]!
+  assert.partialDeepStrictEqual(report, {
+    client: 'site',
+    operation: 'page',
+    code: 'type_error',
+    reason: 'not_a_function',
+    route: '/_owner/filme/$id',
+    film: 'tt9000301',
+    stack: ['film-AbCdEf12.js:1:20'],
+  })
+  assert.doesNotMatch(JSON.stringify(report), /lia|example/)
+  assert.deepEqual(waiting(), [])
+})
+
+void test('with no connection it waits, counted, and leaves once there is one', async () => {
+  const { fail, state, waiting, flush } = device()
+  state.online = false
+  await fail({ operation: 'page', error: at(OURS) })
+  await fail({ operation: 'page', error: at(OURS) })
+  assert.equal(waiting().length, 1)
+  assert.doesNotMatch(JSON.stringify(waiting()), /is not a function/)
+  await flush()
+  assert.equal(waiting().length, 1)
+  state.online = true
+  await flush()
+  assert.deepEqual(waiting(), [])
+  assert.equal(state.took[0]?.report.times, 2)
+  assert.equal(typeof state.took[0]?.report.waited, 'number')
+})
+
+void test('a server that is busy keeps it waiting, and one that refuses it does not', async () => {
+  const { fail, state, waiting, flush } = device()
+  for (const status of [503, 429]) {
+    state.status = status
+    await fail({ operation: 'page', error: at(OURS) })
+    assert.equal(waiting().length, 1)
+  }
+  state.status = 400
+  await flush()
+  assert.deepEqual(waiting(), [])
+})
+
+void test('only the newest 20 wait', async () => {
+  const { fail, state, waiting } = device()
+  state.online = false
+  for (let line = 1; line <= 23; line++)
+    await fail({
+      operation: 'page',
+      error: at(OURS.replace(':1:20', `:${line}:20`)),
+    })
+  assert.equal(waiting().length, 20)
+  assert.match(JSON.stringify(waiting().at(-1)), /js:23:20/)
+})
+
+void test('what waited for one login never leaves in another, nor with the reports off', async () => {
+  const { fail, state, waiting, flush } = device()
+  state.online = false
+  await fail({ operation: 'page', error: at(OURS) })
+  state.online = true
+  state.who = undefined
+  await flush()
+  assert.deepEqual(waiting(), [])
+  state.automatic = false
+  await fail({ operation: 'page', error: at(OURS) })
+  assert.deepEqual(waiting(), [])
+  assert.deepEqual(state.took, [])
+})
+
+void test('an extension, code that is not ours and someone who gave up are none', async () => {
+  const { fail, state, waiting } = device()
+  const errors = [
+    at(`chrome-extension://abc/x.js:1:1)\n    at g (${OURS}`),
+    at('moz-extension://abc/x.js:1:1'),
+    at('https://ads.example/x.js:1:1'),
+    new TypeError('ResizeObserver loop'),
+    at(OURS, new DOMException('The user aborted a request.', 'AbortError')),
+    null,
+  ]
+  for (const error of errors) await fail({ operation: 'page', error })
+  assert.deepEqual(state.took, [])
+  assert.deepEqual(waiting(), [])
+})
+
+void test('a failure the server already has goes with its number', async () => {
+  const { fail, state } = device()
+  const request = '0f52f556-d2d4-4609-8e2f-dd56d2d4d609'
+  await fail({ operation: 'page', error: new Error(failedRequest(request)) })
+  // What the answer itself says of it is no other.
+  await fail({ operation: 'page', code: 'server_error', request })
+  assert.equal(state.took.length, 1)
+  assert.partialDeepStrictEqual(state.took[0]?.report, {
+    code: 'server_error',
+    request,
+  })
 })

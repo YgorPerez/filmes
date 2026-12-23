@@ -1,0 +1,61 @@
+import type { AnyRouter } from '@tanstack/react-router'
+import {
+  readWaiting,
+  receiveFailures,
+  reportFailure,
+  saveWaiting,
+  WAITING,
+  waitingOf,
+} from '@filmes/finder/failure-report'
+
+// What fails on any page of the site, on its way to the Relatórios de falha (#2929). In the entry, so it does the least:
+// what says and sends a failure (`web-failure-report`) loads only once there is one, since it shares a chunk with the
+// player. A page that cannot load it (no connection, or a chunk that a deploy took away) leaves the failure on the
+// device, and the next page sends it.
+
+const VERSION = import.meta.env.FINDER_VERSION
+let sender: () => Promise<
+  ReturnType<typeof import('@filmes/finder/web-failure-report').siteFailures>
+>
+
+/** Hears the failures of the page `router` draws. */
+export function watchPage(router: AnyRouter) {
+  const page = () => {
+    const { routeId, context } = router.state.matches.at(-1) ?? {}
+    return { route: routeId, who: context?.owner?.person }
+  }
+  sender = async () =>
+    (await import('@filmes/finder/web-failure-report')).siteFailures(
+      VERSION,
+      page,
+    )
+  receiveFailures({
+    leaves: async (watchers) => (await sender()).leaves(watchers),
+    send: (...said) =>
+      void sender()
+        .then(
+          (reports) => reports.send(...said),
+          () =>
+            saveWaiting([...readWaiting(), waitingOf(...said, VERSION, page())]),
+        )
+        .catch(() => {}),
+  })
+  addEventListener('error', ({ error }) => pageFailed(error))
+  addEventListener('unhandledrejection', ({ reason }) => pageFailed(reason))
+  addEventListener('online', sendWaitingFailures)
+}
+
+export const pageFailed = (error: unknown) =>
+  reportFailure({ operation: 'page', error })
+
+/** Sends what waits on this device, if anything does. */
+export function sendWaitingFailures() {
+  try {
+    if (WAITING in localStorage)
+      void sender()
+        .then((reports) => reports.flush())
+        .catch(() => {})
+  } catch {
+    /* A browser that keeps nothing. */
+  }
+}

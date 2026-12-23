@@ -363,17 +363,20 @@ mv -f ${APP_ENV}.new ${APP_ENV}`
 const APP_ORIGIN = `https://${APP.host}`
 
 /** The volume, users.sqlite's place in it and the app's address, in
- * `app.env`; the addon settings and MediaFusion's databases the deploy
+ * `app.env`, with the source maps' key when the deploy brings it (#2929);
+ * the addon settings and MediaFusion's databases the deploy
  * brings, and the addresses of Comet and our MediaFusion for the app while
  * the VPS has what each needs. */
 function volumeStep(
   paths: VpsPaths,
   settings: AddonSettings,
   stores?: MediaFusionStores,
+  sourceMaps?: string,
 ) {
   return String.raw`${ensureVolume(paths)}${setAppEnv({
     APP_ORIGIN,
     FILMES_USERS_DB: USERS_DB,
+    ...(sourceMaps && { FILMES_SOURCE_MAPS_KEY: sourceMaps }),
   })}
 echo "users.sqlite is ${USERS_DB}; the app is ${APP_ORIGIN}."
 ${addonSettings(paths, settings)}${mediafusionStores(paths, stores)}`
@@ -1162,6 +1165,7 @@ export function publishPlan({
   mediafusion,
   addons = {},
   updates,
+  sourceMaps,
   paths = ON_VPS,
 }: {
   sha: string
@@ -1169,6 +1173,9 @@ export function publishPlan({
   /** The private key the site signs the app's updates with (#2757); without
    * it the VPS keeps the one it has. */
   updates?: string
+  /** What sealed the build's source maps (#2929); without it the VPS keeps
+   * the one it has. */
+  sourceMaps?: string
   /** The addon settings; each one left out keeps the VPS's. */
   addons?: AddonSettings
   /** MediaFusion's databases; without them the VPS keeps the ones it has. */
@@ -1178,6 +1185,10 @@ export function publishPlan({
   checkSha(sha)
   if (data) checkDataRepo(data)
   checkSettings(addons, mediafusion, updates)
+  if (sourceMaps !== undefined && !/^[\w-]{32,}$/.test(sourceMaps))
+    throw new Error(
+      'FILMES_SOURCE_MAPS_KEY is not 32 or more letters, digits, - and _.',
+    )
   return [
     {
       name: 'Upload',
@@ -1185,7 +1196,10 @@ export function publishPlan({
       script: 'rm -rf upload && mkdir -p upload',
     },
     { name: 'Pull', script: pullImage(sha) },
-    { name: 'Volume', script: volumeStep(paths, addons, mediafusion) },
+    {
+      name: 'Volume',
+      script: volumeStep(paths, addons, mediafusion, sourceMaps),
+    },
     ...(data ? [{ name: 'Data repo', script: dataRepo(data, paths) }] : []),
     ...(updates
       ? [{ name: 'Updates key', script: updatesKey(updates, paths) }]
