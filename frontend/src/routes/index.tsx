@@ -9,7 +9,6 @@ import {
 import { ROW_PAGE } from '#/content/paths'
 import { readHomeShelves, readShelfPage } from '#/content/gallery'
 import { nameSearch, readProblemParam } from '#/content/person-action'
-import { PENDING_FEEDBACK_PATH } from '#/content/paths'
 import { openPageHeaders } from '#/content/open-page'
 import { adminPushAlert } from '#/content/push-alert'
 import { SITE } from '#/ui/link-preview'
@@ -108,8 +107,6 @@ function HomePage() {
   )
   if (data.visitor !== null || !owner) return null
   const { home, shows, shelves, unfinished, fractions } = data
-  // Hoje's landing is the home, and its end lists what lives under the
-  // tab besides it (#987), `toTell` among them.
   return (
     <Home
       name={
@@ -132,7 +129,6 @@ function HomePage() {
       unfinished={unfinished}
       fractions={fractions}
       showDone={readShowDone(search)}
-      toTell={PENDING_FEEDBACK_PATH}
     />
   )
 }

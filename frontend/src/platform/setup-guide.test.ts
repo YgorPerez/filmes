@@ -22,7 +22,7 @@ import {
   sessionEditsFromEngine,
   type SessionEdits,
 } from './households'
-import { sessionEditAction, homeData, type LatestSession } from './sessions'
+import { sessionEditAction, homeData, type SessionItem } from './sessions'
 
 const RECORDINGS = new URL('../../../tests/fixture/gravacoes', import.meta.url)
   .pathname
@@ -339,7 +339,11 @@ describe('setup-guide', () => {
     return { source, skipped }
   }
 
-  const session = (id: string, attendees: string[]): LatestSession => ({
+  const session = (
+    id: string,
+    attendees: string[],
+    more: Partial<SessionItem> = {},
+  ): SessionItem => ({
     id,
     date: id.slice(0, 10),
     request: null,
@@ -356,50 +360,88 @@ describe('setup-guide', () => {
     version: 1,
     toTell: false,
     additions: [],
+    ...more,
   })
 
-  describe('homeData, on the shelf and a failing engine', () => {
-    it('asks the shelf for her stale Sessões (#546)', async () => {
-      const stale = [
+  describe("homeData's Sessões (#2944)", () => {
+    const TODAY = '2026-11-20'
+    const toTell = { toTell: true }
+    const told = {
+      open: false,
+      chosen: { id: 'tt1', title: 'O Farol de Areia' },
+    }
+    const shelf = {
+      today: async () => TODAY,
+      covers: async (films: readonly string[]) =>
+        Object.fromEntries(films.map((id) => [id, `/${id}.jpg`])),
+      reactions: async () => [
         {
-          id: '2026-11-18-1',
-          date: '2026-11-18',
-          attendees: ['bruno'],
-          tonight: null,
+          person: 'teo',
+          predicted: null,
+          rating: '8,5',
+          reaction: null,
+          comment: null,
         },
-      ]
-      const people: string[] = []
-      const home = await homeData(BRUNO, fakeSource().source, [], ORIGIN, {
-        today: async () => '2026-11-20',
-        covers: async () => ({}),
-        stale: async (person) => {
-          people.push(person)
-          return stale
+        {
+          person: 'bruno',
+          predicted: '7,1',
+          rating: null,
+          reaction: 'liked' as const,
+          comment: null,
         },
+      ],
+    }
+    const sessionsOf = async (...items: SessionItem[]) =>
+      (await homeData(BRUNO, fakeSource().source, items, ORIGIN, shelf))
+        .sessions
+
+    it('has none before her first one', async () => {
+      expect(await sessionsOf(session('2026-11-19-1', ['iara']))).toEqual({
+        today: TODAY,
+        tonight: null,
+        last: null,
+        waiting: 0,
       })
-      expect(people).toEqual(['bruno'])
-      expect(home.stale).toEqual(stale)
     })
 
-    it('asks the shelf for today and for the covers of the latest Sessão only', async () => {
-      const asked: string[][] = []
-      const home = await homeData(
-        BRUNO,
-        fakeSource().source,
-        [session('2026-11-19-1', ['bruno'])],
-        ORIGIN,
-        {
-          today: async () => '2026-11-20',
-          covers: async (films) => {
-            asked.push([...films])
-            return { tt1: 'https://image.example/tt1.jpg' }
-          },
-          stale: async () => [],
-        },
+    it("keeps tonight's on the top and the one before as the last", async () => {
+      const { tonight, last } = await sessionsOf(
+        session(TODAY + '-1', ['teo', 'bruno']),
+        session('2026-11-18-1', ['bruno'], toTell),
       )
-      expect(home.today).toBe('2026-11-20')
-      expect(home.covers).toEqual({ tt1: 'https://image.example/tt1.jpg' })
-      expect(asked).toEqual([home.latest?.recommendation.map((f) => f.id)])
+      expect(tonight).toMatchObject({
+        id: TODAY + '-1',
+        people: ['Você', 'teo'],
+      })
+      expect(last).toMatchObject({ id: '2026-11-18-1', state: 'to-tell' })
+    })
+
+    it('shows what they saw in the last one with what each one gave', async () => {
+      expect(
+        (await sessionsOf(session('2026-11-18-1', ['teo', 'bruno'], told)))
+          .last,
+      ).toEqual({
+        id: '2026-11-18-1',
+        date: '2026-11-18',
+        state: 'told',
+        film: { title: 'O Farol de Areia', poster: '/tt1.jpg' },
+        people: [
+          { name: 'Você', level: 'liked' },
+          { name: 'teo', rating: 8.5 },
+        ],
+      })
+    })
+
+    it('counts the others still to tell, not the one on the card', async () => {
+      const waiting = await sessionsOf(
+        session('2026-11-19-1', ['bruno'], toTell),
+        session('2026-11-18-1', ['bruno'], toTell),
+        session('2026-11-17-1', ['bruno'], told),
+        session('2026-11-16-1', ['bruno'], toTell),
+        session('2026-11-15-1', ['teo'], toTell),
+      )
+      expect(waiting.last?.id).toBe('2026-11-19-1')
+      expect(waiting.waiting).toBe(2)
     })
   })
 
@@ -414,11 +456,8 @@ describe('setup-guide', () => {
       expect(home).toEqual({
         person: 'bruno',
         setup: null,
-        latest: null,
         mcpUrl: null,
-        today: null,
-        covers: {},
-        stale: [],
+        sessions: { today: null, tonight: null, last: null, waiting: 0 },
       })
     })
   })

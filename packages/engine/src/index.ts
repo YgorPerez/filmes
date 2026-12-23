@@ -464,6 +464,7 @@ export {
   redoSession,
   editSessionAttendees,
   sessionRedoRequest,
+  repeatSession,
   lastActivity,
   type QuietSession,
   quietSessions,

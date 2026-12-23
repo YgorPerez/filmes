@@ -146,7 +146,9 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   // Before her first Nota, the guide leaves the catalog and requests available.
   await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   await expect(guide.getByText('Conector no Claude')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: /Para contar/ })).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Última Sessão' })).toHaveCount(
+    0,
+  )
   await expect(
     guide.getByRole('link', { name: 'Avaliar o que já vi' }),
   ).toBeVisible()

@@ -11,6 +11,7 @@ import {
   statsOf,
 } from './personal-stats.ts'
 import { MONTHS, plural } from './personal-words.ts'
+import { shownSessions } from './home-sessions.ts'
 import type { SessionView } from './session-view.ts'
 import type { SitePath } from './site-pages.ts'
 import type {
@@ -399,6 +400,10 @@ export function personalClient(request: Request, origin = '') {
       })) as SocialActionResult
       if (!done || !('ok' in done)) throw new Error('Invalid action response')
       return done
+    },
+    /** Tonight's Sessão and the last one, for Início (#2944). */
+    async homeSessions(this: void) {
+      return shownSessions(await read('sessoes', { como: 'inicio' }))
     },
     /** The open Sessões she sees (#2172). */
     async sessions(this: void) {

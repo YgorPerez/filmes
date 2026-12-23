@@ -7,6 +7,7 @@ import { Choice, label } from './access'
 import { Catalog } from './cinema'
 import type { ShelfData } from './client'
 import { deviceDestinations } from './navigation'
+import type { HomeSession, HomeSessions } from './home-sessions'
 import { PageSkeleton } from './page-skeleton'
 import type { Film } from './screens'
 import { evenCards } from './story-cards'
@@ -36,18 +37,49 @@ const OFFSET = { x: 0, y: 0, index: 0 }
 /** Nothing to show: her shelves did not come. */
 const NO_SHELF: ShelfData = { title: '', films: [] }
 
+const NONE: HomeSessions = {
+  today: '2026-11-20',
+  tonight: null,
+  last: null,
+  waiting: 0,
+}
+
+const TO_TELL: HomeSession = {
+  id: '2026-11-17-iara',
+  date: '2026-11-17',
+  people: [{ name: 'Ana' }, { name: 'Iara' }],
+  film: { title: FULL_SHELF[1]!.title, poster: FULL_SHELF[1]!.poster ?? null },
+  state: 'to-tell',
+}
+
+const TOLD: HomeSession = {
+  ...TO_TELL,
+  people: [
+    { name: 'Ana', rating: 6 },
+    { name: 'Iara', rating: 9 },
+    { name: 'Teo', level: 'liked' },
+  ],
+  state: 'told',
+}
+
 function Inicio({
   television,
   shelf = SHELF,
+  sessions,
   ...rest
 }: {
   television: boolean
   shelf?: ShelfData
+  sessions?: Partial<HomeSessions>
 } & Pick<
   ComponentProps<typeof Catalog>,
   'dismissInvitation' | 'recovery' | 'retry' | 'marks' | 'saved'
 >) {
   const [listed, list] = useState(false)
+  const [answer] = useState(() => {
+    const shown = { ...NONE, ...sessions }
+    return { last: () => shown, read: async () => shown }
+  })
   const marks: CardMarks = {
     film: (film) => film,
     listed: () => listed,
@@ -74,7 +106,9 @@ function Inicio({
       <Catalog
         chooser={ANA.name}
         attendees={[ANA.name]}
+        sessions={answer}
         openSession={press}
+        repeatSession={async () => undefined}
         offset={OFFSET}
         saveOffset={press}
         resume={press}
@@ -160,6 +194,50 @@ export const PhoneSession = {
 export const TVSession = {
   ...tv,
   render: () => <Inicio television shelf={SESSION} />,
+}
+
+/** The last Sessão ends the page, after every shelf (#2944). */
+function endsWithSession({ canvasElement }: Room) {
+  const titles = [
+    ...canvasElement.querySelectorAll<HTMLElement>('[role="heading"], h1, h2'),
+  ].map((title) => title.textContent)
+  const order = [
+    'O que vai ser hoje?',
+    'Continuar assistindo',
+    'Para você',
+    'Última Sessão',
+  ].map((title) => titles.indexOf(title))
+  if (order.some((at, i) => at < 0 || at <= (order[i - 1] ?? -1)))
+    throw new Error('Início is out of order: ' + titles.join(', '))
+  canvasElement
+    .querySelector('[aria-label^="Ver: Sessão"]')
+    ?.scrollIntoView({ block: 'end' })
+}
+
+export const PhoneToTell = {
+  ...phone,
+  render: () => (
+    <Inicio television={false} sessions={{ last: TO_TELL, waiting: 2 }} />
+  ),
+  play: endsWithSession,
+}
+
+export const TVToTell = {
+  ...tv,
+  render: () => <Inicio television sessions={{ last: TO_TELL, waiting: 2 }} />,
+  play: endsWithSession,
+}
+
+export const PhoneTold = {
+  ...phone,
+  render: () => <Inicio television={false} sessions={{ last: TOLD }} />,
+  play: endsWithSession,
+}
+
+export const TVTold = {
+  ...tv,
+  render: () => <Inicio television sessions={{ last: TOLD }} />,
+  play: endsWithSession,
 }
 
 /** Her taste is new: the invitation over the rows. */

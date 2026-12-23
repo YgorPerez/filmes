@@ -27,7 +27,8 @@ import { shelfCardWidth } from './viewport'
 import { Separator } from './ui/separator'
 import { PosterArt, CinemaRow } from './posters'
 import type { Film } from './screens'
-import type { SessionListed } from './personal'
+import type { HomeSessions } from './home-sessions'
+import { AskFilm, LastSession } from './last-session'
 import type { ShelfData } from './client'
 import {
   restoreCard,
@@ -450,10 +451,11 @@ export function TitleCard({
 export function Catalog({
   offset,
   saveOffset,
-  personalSessions,
+  sessions,
   chooser,
   attendees,
   openSession,
+  repeatSession,
   dismissInvitation,
   recovery,
   retry,
@@ -475,13 +477,16 @@ export function Catalog({
   saved?: ReactNode
   offset: { x: number; y: number; index: number }
   saveOffset: (value: { x: number; y: number; index: number }) => void
-  /** Her open Sessões: the last answer at once, then read again (#2711). */
-  personalSessions?: {
-    last(): SessionListed[] | undefined
-    read(): Promise<SessionListed[]>
+  /** Tonight's Sessão and the last one: the last answer at once, then read
+   * again (#2711). A group has none: its own is `shelf.session`. */
+  sessions?: {
+    last(): HomeSessions | undefined
+    read(): Promise<HomeSessions>
   }
   attendees: string[]
   openSession: (id: string) => void
+  /** Asks again as that Sessão was asked, and opens the new one. */
+  repeatSession: (id: string) => Promise<void>
   chooser: string
   dismissInvitation?: () => void
   recovery?: 'pending' | 'failed'
@@ -536,27 +541,28 @@ export function Catalog({
   const [own] = useState(pageFrame)
   const page = frame ?? own
   const { attach, scrolled } = page
-  // Her Sessão de hoje comes from the last answer, so Início does not
-  // move when the new one comes (#2711).
-  const [personal, setPersonal] = useState(() =>
-    personalSessions?.last()?.find((s) => s.active),
-  )
+  // Her Sessões come from the last answer, so Início does not move when the
+  // new one comes (#2711).
+  const [read, setRead] = useState(() => sessions?.last())
   useEffect(() => {
     let current = true
-    if (personalSessions)
-      void personalSessions
+    if (sessions)
+      void sessions
         .read()
-        .then((sessions) => {
-          if (current) setPersonal(sessions.find((s) => s.active))
+        .then((came) => {
+          if (current) setRead(came)
         })
         .catch(() => {})
     return () => {
       current = false
     }
-  }, [personalSessions])
-  const hers = personalSessions ? personal : undefined
-  const session = shelf.session ?? hers?.id
-  const feature = homeFeature(rows, shelf.session ? attendees : hers?.active)
+  }, [sessions])
+  const hers = sessions ? read : undefined
+  const session = shelf.session ?? hers?.tonight?.id
+  const feature = homeFeature(
+    rows,
+    shelf.session ? attendees : hers?.tonight?.people,
+  )
   const active = feature?.kind === 'session' ? feature : undefined
   const request = menu.find((item) => item.id === 'sessions')
   const hero = feature?.kind === 'recommendation' ? feature.film : undefined
@@ -617,13 +623,6 @@ export function Catalog({
     })
   }
   const edge = tv ? 'px-1.5' : 'px-gutter'
-  const ask = request && (
-    <View className={tv ? edge + ' items-start' : edge}>
-      <Button focusable onPress={request.go}>
-        <Words>Pedir filme</Words>
-      </Button>
-    </View>
-  )
   return (
     <View className="flex-1 flex-row bg-canvas">
       {tv && (
@@ -786,7 +785,11 @@ export function Catalog({
               resume={() => resume(hero)}
             />
           )}
-          {(!tv || !rows.length) && ask}
+          {request && (
+            <View className={edge}>
+              <AskFilm ask={request.go} />
+            </View>
+          )}
           {rows.map((row, index) => {
             return (
               <Fragment key={row.key}>
@@ -914,11 +917,20 @@ export function Catalog({
                     )
                   })}
                 </CinemaRow>
-                {/* Under the first row, so the TV opens on a whole one. */}
-                {tv && index === 0 && ask}
               </Fragment>
             )
           })}
+          {hers?.last && (
+            <View className={edge}>
+              <LastSession
+                sessions={hers}
+                tv={tv}
+                open={openSession}
+                again={repeatSession}
+                pending={request?.go}
+              />
+            </View>
+          )}
         </ScrollView>
       </View>
     </View>

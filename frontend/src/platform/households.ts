@@ -263,6 +263,8 @@ import { editBillboard, deviceCriteria } from './billboard-actions'
 import {
   deviceSessionRead,
   deviceSessions,
+  deviceHomeSessions,
+  deviceRepeat,
   deviceVote,
   deviceVoteAsked,
 } from './device-sessions'
@@ -1841,6 +1843,8 @@ async function deviceFilmRequest(
   token: string,
   body: Record<string, unknown>,
 ) {
+  if (typeof body.repeat === 'string')
+    return result(await deviceRepeat(engine, token, body.repeat))
   if (
     body.guide === undefined &&
     body.request === undefined &&
@@ -3768,10 +3772,15 @@ const PLAY: Readonly<Record<string, Play>> = {
         )
       : invalid(),
   sessao: deviceFilmRequest,
-  // The Sessões of the Casa on its screen (#2156): the list, and one as
+  // The Sessões of the Casa on its screen (#2156): the list (or, with
+  // `home`, what Início shows that profile, #2944), and one as
   // the Sessão's view model, `{same: true}` while its revision holds.
   sessoes: async (engine, token, body) =>
-    result(await deviceSessions(engine, token, body.includeTold === true)),
+    result(
+      typeof body.home === 'string'
+        ? await deviceHomeSessions(engine, token, body.home)
+        : await deviceSessions(engine, token, body.includeTold === true),
+    ),
   'sessao-ler': async (engine, token, { session, revision, person, shared }) =>
     typeof session === 'string' &&
     (revision === undefined || typeof revision === 'string') &&

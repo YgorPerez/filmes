@@ -385,7 +385,9 @@ O começo do Início e da Casa (#2943), igual no app (`packages/finder/home-hero
 - O destaque é a sala escura nos dois temas.
 - Falta uma imagem: o pôster e a imagem de fundo se substituem, e sem as duas fica o F do Finder.
 - O esqueleto usa a caixa do destaque (`BOX` no site, `heroBox` no app): mude a altura só ali.
-- Com o destaque, "Pedir filme" é secundário. Com uma Sessão hoje, ele sai e "Voltar para a Sessão" é o veludo; na primeira visita, o veludo é do guia e Assistir é secundário.
+- Com o destaque, "Pedir filme" é secundário. Com uma Sessão hoje, o destaque sai e "Voltar para a Sessão" é o veludo; na primeira visita, o veludo é do guia e Assistir é secundário.
+
+Abaixo dele, a pergunta e "Pedir filme" ficam numa linha só, também a 360px: se faltar largura, quebra a pergunta, nunca o botão. A Última Sessão (`last-session.tsx`, no site e no app) fecha a página: um cartão em `raised` com o `RowCover` grande, os nomes com as estrelas e as ações secundárias, embaixo no celular e à direita a partir de 900px e na TV. As Sessões que faltam contar são uma linha de 44px no pé do mesmo cartão (#2944).
 
 ### Card do Finder e menu de opções
 

@@ -20,6 +20,7 @@ import {
   listSessions,
   rebuild,
   recommendSession,
+  repeatSession,
   recordFeedback,
   satisfactionNow,
   attendeeOptions,
@@ -1450,5 +1451,30 @@ describe('satisfaction', () => {
     } finally {
       await engine.dispose()
     }
+  })
+})
+
+test('repeatSession opens a new Sessão with the group, the request and the Casa of the old one (#2944)', async () => {
+  const fixture = useFixture()
+  const owner = { owner: 'bruno' }
+  const asked = {
+    attendees: ['bruno', 'iara'],
+    household: 'casa-do-bruno',
+    moods: ['leve'],
+    maxDuration: 110,
+    count: 3,
+  }
+  const first = await fixture.ok(recommendSession(asked), {}, owner)
+  const again = await fixture.ok(
+    repeatSession(first.session.id),
+    { FILMES_HOJE: '2026-11-25' },
+    owner,
+  )
+  expect(again.session.id).toBe('2026-11-25-iara')
+  const { frontmatter } = await fixture.ok(readSession(again.session.id))
+  expect(yamlToJson(frontmatter)).toMatchObject({
+    attendees: ['bruno', 'iara'],
+    household: 'casa-do-bruno',
+    context: { moods: ['leve'], max_duration: 110 },
   })
 })

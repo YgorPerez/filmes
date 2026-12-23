@@ -57,25 +57,6 @@ function shelf() {
   )
 }
 
-/** The latest Sessão on Início (#1041): its title and day over its films,
- * a row each, the list the page draws (`home-parts.tsx`). */
-function latestSession() {
-  return (
-    <section className="mt-8">
-      {line(35, 'text-title-m')}
-      {line(55, 'text-caption')}
-      <div className="mt-3 divide-y divide-line overflow-hidden rounded-md border border-line">
-        {repeat(5, () => (
-          <div className="flex min-h-14 items-center gap-3 px-3 py-1.5">
-            <Skeleton shape="sm" className="aspect-[2/3] w-8 shrink-0" />
-            {line(60, 'text-title-s')}
-          </div>
-        ))}
-      </div>
-    </section>
-  )
-}
-
 function paragraphs() {
   return (
     <div className="mt-4 text-body-l">
@@ -89,10 +70,12 @@ function paragraphs() {
 const SHAPES: Record<PageShape, () => ReactNode> = {
   home: () => (
     <>
-      {title('70%')}
-      {line(85, 'mt-4 text-body-m')}
-      <Skeleton shape="md" className="mt-4 h-12" />
-      {latestSession()}
+      <div className="flex items-center justify-between gap-4">
+        {line(45, 'text-title-l')}
+        <Skeleton shape="md" className="h-11 w-36 shrink-0" />
+      </div>
+      {shelf()}
+      {shelf()}
     </>
   ),
   list: () => (

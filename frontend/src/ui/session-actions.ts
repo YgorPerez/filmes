@@ -5,6 +5,7 @@ import {
   type ButtonSize,
   type ButtonVariant,
 } from './ds/button-class'
+import { relativeDay } from '@filmes/finder/dates'
 import { cx } from './ds/cx'
 import type { ImportSource } from '#/content/gallery-search'
 
@@ -229,56 +230,6 @@ export const isFirstVisit = (setup: Setup) =>
  * once the home has no guide. */
 export const isSkipped = (step: Step) => setupState(step) === 'skipped'
 
-const WEEKDAYS = [
-  'Domingo',
-  'Segunda',
-  'Terça',
-  'Quarta',
-  'Quinta',
-  'Sexta',
-  'Sábado',
-]
-const MONTHS = [
-  'jan',
-  'fev',
-  'mar',
-  'abr',
-  'mai',
-  'jun',
-  'jul',
-  'ago',
-  'set',
-  'out',
-  'nov',
-  'dez',
-]
-
-const DAY_MS = 86_400_000
-
-/** The UTC midnight of "2026-11-21"; null when it is not a date. */
-const utc = (iso: string) => {
-  const [year, month, date] = iso.split('-').map(Number)
-  if (!year || !month || !date) return null
-  const when = Date.UTC(year, month - 1, date)
-  return Number.isNaN(when) ? null : when
-}
-
-/** The Sessão's day from today: "Hoje", "Ontem", the weekday alone within
- * the week ("Sexta"), then "Sexta, 21 nov". Without today, the last; the
- * date itself when it is not one. */
-const day = (iso: string, today: string | null) => {
-  const when = utc(iso)
-  if (when === null) return iso
-  const now = today === null ? null : utc(today)
-  const ago = now === null ? null : Math.round((now - when) / DAY_MS)
-  const date = new Date(when)
-  const weekday = WEEKDAYS[date.getUTCDay()] ?? ''
-  if (ago === 0) return 'Hoje'
-  if (ago === 1) return 'Ontem'
-  if (ago !== null && ago > 1 && ago < 7) return weekday
-  return `${weekday}, ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}`
-}
-
 /** "Você e Teo", "Você, Teo e Ana". */
 const together = (names: readonly string[]) =>
   names.length < 2
@@ -287,10 +238,7 @@ const together = (names: readonly string[]) =>
 
 export const HOME = {
   request: 'Pedir filme',
-  ask: {
-    title: 'O que vai ser hoje?',
-    lead: 'Saem 5 filmes, cada um com o motivo de quem está na sala gostar dele.',
-  },
+  ask: 'O que vai ser hoje?',
   guide: {
     title: 'Para começar',
     firstPayoff:
@@ -340,29 +288,12 @@ export const HOME = {
     ],
     auto: 'Este passo se marca sozinho quando o Claude entrar com o seu e-mail.',
   },
-  latest: {
-    title: 'Última Sessão',
-    /** Its title on the night it was opened: nothing to tell yet (#936). */
-    tonight: 'Sessão de hoje',
+  tonight: {
+    title: 'Sessão de hoje',
     when: (date: string, today: string | null, names: readonly string[]) =>
-      `${day(date, today)} · ${together(names)}`,
-    you: 'Você',
+      `${relativeDay(date, today)} · ${together(names)}`,
     films: 'Filmes da Sessão',
-    open: 'Falta contar como foi',
-    openText: 'Viram algum? Conte qual e o que cada um achou.',
-    feedback: 'Contar como foi',
-    chosen: (title: string | null) =>
-      title === null ? 'Viram um filme fora do Catálogo' : `Viram ${title}`,
-    nothing: 'Não viram nada',
     back: 'Voltar para a Sessão',
-    /** The counted Sessão's way to its page (#1459). */
-    see: 'Ver a Sessão',
-    /** The counted Sessão's lines, one per Presente (#1459). */
-    reactions: 'O que cada um achou',
-    again: 'Refazer com:',
-    againWhat: (names: readonly string[], constraints: readonly string[]) =>
-      [together(names), ...constraints].join(', '),
-    none: 'Sua primeira Sessão aparece aqui.',
   },
 } as const
 
@@ -404,18 +335,13 @@ export const SHELF_PAGE = {
 /** "domingo", "ontem", "sexta, 21 nov": the day inside a sentence, where
  * Portuguese writes it in lower case (#1298). */
 const midDay = (date: string, today: string | null) => {
-  const said = day(date, today)
+  const said = relativeDay(date, today)
   return said.charAt(0).toLowerCase() + said.slice(1)
 }
 
 export const STALE_SESSIONS = {
-  label: 'Sessões para contar',
   title: (film: string | null, date: string, today: string | null) =>
     `Como foi ${film ?? `a Sessão de ${midDay(date, today)}`}?`,
-  text: 'Viram algum filme? Contar ajuda a acertar nas próximas. Se não viram, a Sessão sai, e o gosto que ela gravou fica.',
-  feedback: 'Contar como foi',
-  nothing: 'Não vimos nada: excluir a Sessão',
-  deleting: 'Excluindo…',
   /** Pedir filme's thin line (#1655): Hoje has the cards. */
   line: {
     count: (n: number) => `${n} Sessões para contar.`,

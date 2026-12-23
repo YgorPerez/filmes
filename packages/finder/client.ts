@@ -1,3 +1,4 @@
+import { shownSessions } from './home-sessions.ts'
 import { personalClient, type SessionListed } from './personal.ts'
 import {
   reviewOf,
@@ -863,6 +864,19 @@ export function finderClient(request: Request) {
         attendees,
       })) as ShelfData
       return { title: 'Para você', films, ...(session && { session }) }
+    },
+    /** The Casa asks again as its Sessão `session` was asked (#2944); the
+     * new Sessão's id. */
+    async repeat(this: void, session: string) {
+      const opened = (await request('sessao', {
+        repeat: session,
+      })) as ShelfData
+      if (!opened.session) throw new Error('No session opened')
+      return opened.session
+    },
+    /** Tonight's Sessão of the Casa and the last one `person` was in. */
+    async homeSessions(this: void, person: string) {
+      return shownSessions(await request('sessoes', { home: person }))
     },
     /** Recent open and told Sessões of the Casa. */
     async sessions(this: void) {

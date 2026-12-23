@@ -1,0 +1,91 @@
+// The Sessões on Início (#2944, map #2937, D7 and D8), one view model for the
+// site, the phone and the TV: tonight's, on the top of the page, and the last
+// one, a card at its end, with the words both clients say.
+
+import { relativeDay } from './dates.ts'
+
+/** Who was there, with what she gave the film once told, 1 to 10. */
+export type HomeAttendee = {
+  name: string
+  rating?: number
+  level?: 'liked' | 'neutral' | 'disliked'
+}
+
+export type HomeSession = {
+  id: string
+  /** `YYYY-MM-DD`. */
+  date: string
+  people: HomeAttendee[]
+  /** What they saw, else the film of Hoje é este. */
+  film?: {
+    /** Null for a film the Catálogo does not have. */
+    title: string | null
+    poster: string | null
+  }
+  state: 'open' | 'to-tell' | 'told'
+  /** The Casa asks for two or more (ADR 0014): it cannot redo this one. */
+  single?: true
+}
+
+export type HomeSessions = {
+  /** Null when the engine cannot say. */
+  today: string | null
+  /** The open one of today she is in. */
+  tonight: {
+    id: string
+    date: string
+    people: string[]
+    /** The first titles of its list. */
+    films: string[]
+  } | null
+  /** The latest of the others. */
+  last: HomeSession | null
+  /** How many more wait to be told, besides `last`. */
+  waiting: number
+}
+
+/** The server's answer, or the error of one that is not it. */
+export function shownSessions(value: unknown) {
+  const sessions = value as HomeSessions | null
+  if (!sessions || !('last' in sessions) || !('tonight' in sessions))
+    throw new Error('Invalid home sessions response')
+  return sessions
+}
+
+const LEVELS = {
+  liked: 'gostou',
+  neutral: 'neutro',
+  disliked: 'não gostou',
+} as const
+
+export const LAST_SESSION = {
+  title: 'Última Sessão',
+  people: 'Quem estava',
+  see: 'Ver',
+  again: 'Refazer',
+  asking: 'Refazendo…',
+  failed: 'Não deu para refazer. Tente de novo.',
+  tell: 'Contar como foi',
+  /** What they saw, or what is left to say of it. */
+  headline({ film, state }: HomeSession) {
+    if (film) {
+      const title = film.title ?? 'Um filme fora do Catálogo'
+      return state === 'to-tell' ? `Como foi ${title}?` : title
+    }
+    if (state === 'told') return 'Não viram nada'
+    return state === 'to-tell' ? 'Viram algum filme?' : 'Ainda sem filme'
+  },
+  when: ({ date }: Pick<HomeSession, 'date'>, today: string | null) =>
+    relativeDay(date, today),
+  /** What she said with no Nota. */
+  level: ({ level }: HomeAttendee) => level && LEVELS[level],
+  /** The names of the buttons, which say which Sessão. */
+  label: (action: string, session: HomeSession, today: string | null) =>
+    `${action}: Sessão de ${relativeDay(session.date, today).toLowerCase()}`,
+  /** The others still to tell, and the way to them; none, no words. */
+  waiting({ last, waiting }: HomeSessions) {
+    if (waiting === 0) return null
+    const more = last?.state === 'to-tell' ? 'Mais ' : ''
+    return `${more}${waiting} ${waiting === 1 ? 'Sessão' : 'Sessões'} para contar`
+  },
+}

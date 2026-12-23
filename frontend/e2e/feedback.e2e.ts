@@ -14,8 +14,10 @@ import {
 } from '@filmes/engine'
 import { type Page } from '@playwright/test'
 import {
+  addOwner,
   engineRun,
   expect,
+  loginAs,
   loginAsBruno,
   reactHydrated,
   tab,
@@ -257,34 +259,43 @@ test('the Dono corrects a told Session, from the tape given back (#344)', async 
   expect(told?.reactions.find((r) => r.person === 'bruno')?.rating).toBe(6)
 })
 
-test('the home asks how a Session from before today went; "Não vimos nada" removes it (#546)', async ({
+test('the home ends in her last Session: Contar como foi, and Refazer in one tap (#2944)', async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== 'desktop', 'one stale Session for both')
+  const name = `Refaz ${info.project.name}`
+  const email = `refaz-${info.project.name}@example.org`
+  const person = `refaz-${info.project.name}`
+  await addOwner(name, email)
   const { id } = (
     await engineRun(
       (engine) =>
-        engine.run(recommendSession({ attendees: ['dono'], count: 3 }), {
-          owner: 'bruno',
-        }),
+        engine.run(
+          recommendSession({ attendees: [person], moods: ['leve'], count: 3 }),
+          { owner: person },
+        ),
       { FILMES_HOJE: '2026-11-19' },
     )
   ).session
-  await loginAsBruno(page)
+  await loginAs(page, email)
 
-  const asked = page.getByRole('region', { name: 'Sessões para contar' })
-  const card = asked
-    .getByRole('article')
-    .filter({ has: page.locator(`a[href="/sessoes/${id}/contar"]`) })
-  await expect(card.getByRole('heading')).toHaveText(
-    'Como foi a Sessão de ontem?',
+  const last = page.getByRole('region', { name: 'Última Sessão' })
+  await expect(
+    last.getByRole('link', { name: 'Contar como foi' }),
+  ).toHaveAttribute('href', `/sessoes/${id}/contar`)
+  await snap(page, info, 'inicio-ultima-sessao')
+  const again = last.getByRole('button', { name: /^Refazer/ })
+  await reactHydrated(again)
+  await again.click()
+
+  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-/)
+  await page.goto('/')
+  await expect(
+    page.getByRole('region', { name: 'Sessão de hoje' }),
+  ).toBeVisible()
+  await expect(last.getByRole('link', { name: /^Ver/ })).toHaveAttribute(
+    'href',
+    `/sessoes/${id}`,
   )
-  await snap(page, info, 'inicio-como-foi')
-  await card.getByRole('button', { name: 'Não vimos nada' }).click()
-
-  await expect(page).toHaveURL(/\/$/)
-  await expect(card).toHaveCount(0)
-  expect(await stillOpen(id)).toBe(false)
 })
 
 test.describe('feedback validation', () => {

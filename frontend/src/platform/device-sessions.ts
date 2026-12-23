@@ -7,11 +7,14 @@ import {
   waitingOf,
   tvSessionRead,
   tvSessions,
+  tvHomeSessions,
+  tvRepeatSession,
   tvVote,
   type Billboard,
   type Engine,
   type Outcome,
 } from '@filmes/engine'
+import type { HomeSessions } from '@filmes/finder/home-sessions'
 import {
   isSharedAction,
   type SharedAction,
@@ -21,6 +24,8 @@ import {
   type SharedVote,
 } from '@filmes/finder/session-view'
 import { billboardEditor } from './billboard-actions'
+import { homeSessions, homeShelf } from './home-sessions'
+import { sessionItem } from './sessions'
 import { sessionInvite } from './session-link'
 import { sessionView, type SessionSource } from './session-view'
 import { voteNow } from './session-votes'
@@ -79,6 +84,33 @@ export const deviceSessions = (
   token: string,
   includeTold = false,
 ) => engine.run(tvSessions(token, includeTold))
+
+/** Início's Sessões for `person`, the profile chosen on the device `token`
+ * of a Casa: only the Casa's, with everyone named. */
+export async function deviceHomeSessions(
+  engine: Engine,
+  token: string,
+  person: string,
+): Promise<Outcome<HomeSessions>> {
+  const read = await engine.run(tvHomeSessions(token, person))
+  if (read.exitCode !== 0) return read
+  const people = new Map(read.output.people.map((p) => [p.person, p]))
+  const shelf = homeShelf(engine)
+  return {
+    exitCode: 0,
+    output: await homeSessions(
+      person,
+      read.output.sessions.map((s) => sessionItem(s, people)),
+      shelf,
+      { today: await shelf.today() },
+    ),
+  }
+}
+
+/** Refazer on Início (#2944): the Casa asks again as its Sessão `session`
+ * was asked. */
+export const deviceRepeat = (engine: Engine, token: string, session: string) =>
+  engine.run(tvRepeatSession(token, session))
 
 /** A Voto as the phone and the TV send it (#2172). */
 export type VoteAsked = {

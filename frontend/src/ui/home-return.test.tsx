@@ -32,11 +32,8 @@ vi.mock('#/content/sessions', async (original) => ({
     home: {
       person: 'bruno',
       setup: null,
-      latest: null,
+      sessions: { today: '2026-11-20', tonight: null, last: null, waiting: 0 },
       mcpUrl: null,
-      today: '2026-11-20',
-      covers: {},
-      stale: [],
     },
     shows: null,
     unfinished: [],
