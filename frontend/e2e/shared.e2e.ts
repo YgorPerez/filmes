@@ -782,6 +782,13 @@ test(
     expect(answer.headers()['referrer-policy']).toBe('no-referrer')
     expect(answer.headers()['cache-control']).toContain('no-store')
     await snap(page, info, 'approval-qr')
+    // An id that reads as a number arrives whole: the page looks it up.
+    await page.goto(url.replace(tv.id, '12e4567890123456'))
+    await expect(
+      page.getByText('O aparelho deste QR não está nesta Casa.'),
+    ).toBeVisible()
+    await page.goto(url)
+    await expect(code).toHaveValue(started.code)
     // Opening the page approved nothing.
     expect((await post('open', started.proof)).status()).toBe(403)
     await reactHydrated(code)
