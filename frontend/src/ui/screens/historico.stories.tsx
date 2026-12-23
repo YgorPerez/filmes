@@ -14,7 +14,7 @@ export default {
   args: {
     history: {
       items: HISTORY.map((watch) => ({ ...watch, editable: true })),
-      total: HISTORY.length,
+      counts: { films: 48, viewings: 69, shows: 3 },
       more: false,
     },
   },

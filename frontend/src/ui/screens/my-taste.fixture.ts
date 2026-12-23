@@ -37,6 +37,7 @@ const PAGE: PersonPage = {
   ],
   reports: [],
   seen: [],
+  watched: { films: 48, viewings: 69, shows: 3 },
   openQuestions: [],
   favorites: [
     {

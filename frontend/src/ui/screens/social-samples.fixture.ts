@@ -143,7 +143,14 @@ export const SAMPLE_PROFILE: PublicProfile = {
   name: 'Olga',
   memberSince: '2025-03-14',
   public: true,
-  counts: { lists: 2, followers: 12, following: 8, watched: 214, history: 3 },
+  counts: {
+    lists: 2,
+    followers: 12,
+    following: 8,
+    watched: 214,
+    history: 231,
+    shows: 6,
+  },
   favorites: [
     { film: 'tt9000101', title: 'O Farol de Areia', year: 2012 },
     { film: 'tt9000601', title: 'Milagres de Domingo', year: 2019 },
