@@ -77,6 +77,10 @@ test('what holds or guards a secret, and what the routine itself relies on, is t
     'frontend/server/viewing-grants.ts',
     'frontend/src/platform/owners.ts',
     'frontend/src/platform/mcp-endpoint.ts',
+    'frontend/src/content/owner.ts',
+    'frontend/src/start.ts',
+    'frontend/src/server.ts',
+    'packages/engine/src/households/history.ts',
   ])
     expect(changeProblems([FIX, TEST, change(path)])).toEqual([
       expect.stringContaining(path),

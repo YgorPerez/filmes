@@ -451,6 +451,18 @@ test('the day’s count is not made anew by a clock that goes back or a file tha
   }
 })
 
+test('a first run that never ended, and left no job, does not give the day’s starts again', () => {
+  const [today, tomorrow] = ['2026-11-21', '2026-11-22'] as const
+  const state = new State(tempFolder('starts'))
+  for (let i = 0; i < 12; i++) {
+    state.openCount(today)
+    state.countStart(today, true)
+  }
+  state.openCount(today)
+  expect(state.mayStart(today, true)).toBe(false)
+  expect(state.mayStart(tomorrow, true)).toBe(true)
+})
+
 test('a site that a merged change turned against it gives the routine none of its own words', async () => {
   const p = await pc(useFixture())
   await p.keep()

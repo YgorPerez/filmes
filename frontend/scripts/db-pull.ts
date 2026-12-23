@@ -21,8 +21,8 @@
 import { closeSync, mkdirSync, openSync, readSync, statSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { databasePath, makeEngine, SCHEMA_VERSION } from '@filmes/engine'
-import { REPO } from './db-build.ts'
+import { SCHEMA_VERSION } from '@filmes/engine/schema-version'
+import { localDatabase, REPO } from './db-build.ts'
 import {
   liveDatabaseProbe,
   parseLiveDatabaseProbe,
@@ -132,21 +132,6 @@ function parseCommand(argv: readonly string[]) {
   }
 }
 
-/** This machine's database path, as the engine resolves it. */
-async function localDatabase(
-  env: Record<string, string | undefined>,
-  config: string,
-) {
-  const engine = makeEngine({ ...env, FILMES_CONFIG: config })
-  try {
-    const outcome = await engine.run(databasePath)
-    if (outcome.exitCode !== 0) throw new Error(outcome.output.error.message)
-    return resolve(outcome.output)
-  } finally {
-    await engine.dispose()
-  }
-}
-
 if (import.meta.main) {
   try {
     const argv = process.argv.slice(2)
@@ -157,10 +142,10 @@ if (import.meta.main) {
       env: process.env,
       connect: (target) => overSsh({ ...target, key: keyFile(target.key) }),
       say: (line) => console.log(`[db] ${line}`),
-      database: await localDatabase(
-        process.env,
-        resolve(here, config ?? join(REPO, 'config')),
-      ),
+      database: localDatabase({
+        config: resolve(here, config ?? join(REPO, 'config')),
+        env: process.env,
+      }),
       schema: SCHEMA_VERSION,
     })
   } catch (error) {

@@ -25,7 +25,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.5'
-          cache-dependency-path: packages/pc-service/go.sum
+          # Any job may write the cache, and a tag publishes what this one builds.
+          cache: false
       - working-directory: packages/pc-service
         run: |
           go vet ./...
@@ -69,7 +70,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.5'
-          cache-dependency-path: packages/pc-service/go.sum
+          # Any job may write the cache, and a tag publishes what this one builds.
+          cache: false
       - working-directory: packages/pc-service
         run: go test ./...
       - run: dotnet tool install --global wix --version 5.0.2

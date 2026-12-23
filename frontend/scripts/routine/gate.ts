@@ -28,10 +28,11 @@ const REFUSED = [
   // What a report may say, the limits, and the schema and migrations of every database: the routine itself relies on
   // the first two.
   /^packages\/engine\/src\/(failures|data|rebuild|runtime|sqlite)\//,
-  // Who someone is, and what they may see and do.
-  /^packages\/engine\/src\/(people\/(accounts|consent)|households\/(access|sealed|child-limit|playback-gate)|social\/(visibility|moderation))\.ts$/,
-  /^frontend\/src\/platform\/(owners|site-sign-in|auth-database-path|device-sessions|mcp-endpoint|finder-handoff|form-post|server-env)\.ts$/,
-  /^frontend\/server\/(viewing-grants|administration|debrid-account)\.ts$/,
+  // Who someone is, and what they may see and do: every file with an access check of its own.
+  /^packages\/engine\/src\/(households\/|(people\/(accounts|consent|profile-approval)|social\/(visibility|moderation))\.ts$)/,
+  /^frontend\/src\/(start|server|content\/owner)\.ts$/,
+  /^frontend\/src\/platform\/(owners|site-sign-in|auth-database-path|device-sessions|mcp-endpoint|form-post|server-env|households|lists|people|operations|push|imports|trakt|invitation|paired-download|session-(link|votes)|finder-(handoff|personal|import|tv-social|cursors))\.ts$/,
+  /^frontend\/server\/(viewing-grants|administration|debrid-account|failure-link|live|signaling|file-transfer|person-csv|account-zip)\.ts$/,
   // Loaded by the deploy, by the build of the app and by the routine, beside their keys.
   /^frontend\/server\/(source-maps|addons\/release)\.ts$/,
   /^packages\/finder\/app-links\.ts$/,

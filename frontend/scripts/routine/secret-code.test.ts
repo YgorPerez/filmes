@@ -26,32 +26,68 @@ type Step = {
   'working-directory'?: string
 }
 type Job = {
+  needs?: string | string[]
   steps?: Step[]
   permissions?: Record<string, string>
   defaults?: { run?: { 'working-directory'?: string } }
 }
 
-/** The jobs that hold a secret of the repository or a token that writes. */
-const holding = readdirSync(WORKFLOWS).flatMap((file) => {
-  const { permissions, jobs } = parse(
-    readFileSync(join(WORKFLOWS, file), 'utf8'),
-    {
-      merge: true,
-    },
-  ) as { permissions?: object; jobs: Record<string, Job> }
+const jobs = readdirSync(WORKFLOWS).flatMap((file) => {
+  const workflow = parse(readFileSync(join(WORKFLOWS, file), 'utf8'), {
+    merge: true,
+  }) as { permissions?: object; jobs: Record<string, Job> }
   // A job that says nothing of its token has this one.
-  if (JSON.stringify(permissions) !== '{"contents":"read"}')
+  if (JSON.stringify(workflow.permissions) !== '{"contents":"read"}')
     throw new Error(`${file}: the token of a job has to be read-only`)
-  return Object.entries(jobs)
-    .filter(
-      ([, job]) =>
-        job.steps !== undefined &&
-        // `needs.secrets` is a job of that name.
-        (/(?<!needs\.)\bsecrets\./.test(JSON.stringify(job)) ||
-          Object.values(job.permissions ?? {}).includes('write')),
-    )
-    .map(([name, job]) => ({ name: `${file} ${name}`, job }))
+  return Object.entries(workflow.jobs).map(([name, job]) => ({
+    name: `${file} ${name}`,
+    job,
+    needs: [job.needs ?? []].flat().map((needed) => `${file} ${needed}`),
+  }))
 })
+
+// `needs.secrets` is a job of that name.
+const hasSecret = (job: Job) =>
+  /(?<!needs\.)\bsecrets\./.test(JSON.stringify(job))
+const writes = ({ permissions = {} }: Job, what?: readonly string[]) =>
+  Object.entries(permissions).some(
+    ([name, access]) => access === 'write' && (what?.includes(name) ?? true),
+  )
+
+/** The jobs that hold a secret of the repository or a token that writes. */
+const holding = jobs.filter(
+  ({ job }) => job.steps !== undefined && (hasSecret(job) || writes(job)),
+)
+
+/** What the jobs that publish are made from, however far back. The ones that
+ * only write an issue or a comment take words from the others, never code. */
+const feeding = (() => {
+  const names = new Set<string>()
+  const queue = holding.filter(
+    ({ job }) => hasSecret(job) || writes(job, ['contents', 'packages']),
+  )
+  for (const { needs } of queue)
+    for (const next of jobs.filter(({ name }) => needs.includes(name))) {
+      if (names.has(next.name)) continue
+      names.add(next.name)
+      queue.push(next)
+    }
+  return jobs.filter(({ name }) => names.has(name))
+})()
+
+/** The steps of a job that read a cache, which a job of merged code may have
+ * filled. */
+const cachesOf = ({ steps = [] }: Job) =>
+  steps.flatMap(({ uses = '', with: given = {} }) => {
+    const reads =
+      /^(actions\/cache|gradle)/.test(uses) ||
+      ('cache' in given && given.cache !== false) ||
+      // These two have one unless told not to.
+      (uses.startsWith('actions/setup-go') && given.cache !== false) ||
+      (/setup-buildx/.test(uses) && given['cache-binary'] !== false) ||
+      /type=gha/.test(JSON.stringify(given))
+    return reads ? [uses] : []
+  })
 
 /** The scripts a job runs with `node`, from the repository's root. */
 const scriptsOf = ({ steps = [], defaults }: Job) =>
@@ -75,6 +111,7 @@ const HERE = [
   'frontend/scripts/app-map.ts',
   'frontend/scripts/vps.ts',
   'frontend/scripts/db-publish.ts',
+  'frontend/scripts/db-pull.ts',
   'frontend/scripts/cloudflare.ts',
   'frontend/vite.config.ts',
   'packages/finder/app.config.ts',
@@ -182,27 +219,48 @@ test('the owner hears of a change to anything the routine loads', () => {
   ).toEqual([])
 })
 
-test('a job with a secret builds and tests nothing, and takes nothing from a cache a job of merged code may fill', () => {
+test('a job with a secret builds and tests nothing', () => {
   expect(holding.map(({ name }) => name)).toContain('deploy.yml image')
   for (const { name, job } of holding)
-    for (const { run = '', uses = '', with: given = {} } of job.steps!) {
+    for (const { run = '' } of job.steps!)
       expect([name, /\b(pnpm|npx|expo|vp|gradlew)\b/.exec(run)?.[0]]).toEqual([
         name,
         undefined,
       ])
-      const caches = [
-        /^(actions\/cache|gradle)/.test(uses),
-        'cache' in given,
-        /type=gha/.test(JSON.stringify(given)),
-        /setup-buildx/.test(uses) && given['cache-binary'] !== false,
-      ]
-      expect([name, uses, ...caches]).toEqual([
-        name,
-        uses,
-        false,
-        false,
-        false,
-        false,
-      ])
-    }
+})
+
+test('neither it nor a job it is made from takes anything from a cache, which merged code may have filled', () => {
+  expect(feeding.map(({ name }) => name)).toEqual(
+    expect.arrayContaining([
+      'deploy.yml build',
+      'app-update.yml export',
+      'pc-service.yml linux',
+      'pr.yml auto-fix',
+    ]),
+  )
+  expect(
+    [...holding, ...feeding].flatMap(({ name, job }) =>
+      cachesOf(job).map((cache) => `${name}: ${cache}`),
+    ),
+  ).toEqual([])
+})
+
+/** A file that decides who may do something: it reads who asks, defines what
+ * every call goes through, compares a signature or refuses someone. */
+const CHECKS =
+  /timingSafeEqual|createMiddleware\(|createCsrfMiddleware\(|headers\.get\(\s*'(?:authorization|cookie|origin)'|asserts owner|, 40[13]\)|status: 40[13]\b/
+
+test('a file with an access check of its own is the owner’s to change', () => {
+  const found = ['frontend/src', 'frontend/server', 'packages/engine/src']
+    .flatMap((folder) =>
+      readdirSync(join(ROOT, folder), {
+        recursive: true,
+        encoding: 'utf8',
+      }).map((name) => `${folder}/${name}`),
+    )
+    .filter((path) => /\.tsx?$/.test(path) && !/\.test\.|storybook/.test(path))
+    .filter((path) => CHECKS.test(readFileSync(join(ROOT, path), 'utf8')))
+  expect(found).toContain('frontend/src/content/owner.ts')
+  expect(found.length).toBeGreaterThan(20)
+  expect(found.filter(allowed)).toEqual([])
 })

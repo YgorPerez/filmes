@@ -116,11 +116,12 @@ export class State {
   pause = () => writeFileSync(this.at('paused'), '')
   resume = () => rmSync(this.at('paused'), { force: true })
 
-  /** The count starts with the first run ever; from then on, one that is not
-   * there was lost. */
+  /** The count starts with the first run ever, and one that is there is never
+   * replaced; from then on, one that is not there was lost. */
   openCount(today: string) {
-    if (this.last() === null && this.jobs().length === 0)
-      this.write(this.at('starts.json'), { day: today, all: 0, strangers: 0 })
+    const file = this.at('starts.json')
+    if (!existsSync(file) && this.last() === null && this.jobs().length === 0)
+      this.write(file, { day: today, all: 0, strangers: 0 })
   }
 
   /** The starts of the latest day seen, `today` or one after it: a clock that

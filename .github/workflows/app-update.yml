@@ -90,10 +90,9 @@ jobs:
           persist-credentials: false
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
+        # No cache: any job may write it, and the update is made of this.
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
 
       # The runtime version the APK computed at its build, from the same

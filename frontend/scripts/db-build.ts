@@ -5,8 +5,9 @@
 //
 // The rest of the build's environment is the caller's: the dumps
 // (`FILMES_CATALOGO`, or the catalog path of the config's `local.toml`),
-// `FILMES_HOJE`... The deploy's `VPS_*` stay out: the engine has code that
-// merged with nobody reading it (#2923).
+// `FILMES_HOJE`... Only the names of `ENGINE_ENV` go: the caller has the
+// deploy's keys, and the engine has code that merged with nobody reading it
+// (#2923).
 //
 // Runs on plain `node`, which reads TypeScript by itself.
 
@@ -40,11 +41,16 @@ export const spawnRunner: Runner = (command, args, { cwd, env }) => {
   }
 }
 
+/** What the engine answered: the last line. Its log may come before. */
+const answerOf = ({ stdout }: Ran): unknown =>
+  JSON.parse(stdout.trim().split('\n').at(-1) ?? '')
+
 /** The engine's error, from its `{"error": {...}}` output when it gave
  * one. */
-function engineError({ status, stdout, stderr }: Ran) {
+function engineError(ran: Ran) {
+  const { status, stdout, stderr } = ran
   try {
-    const { error } = JSON.parse(stdout) as {
+    const { error } = answerOf(ran) as {
       error?: { code: string; message: string }
     }
     if (error) return `${error.code}: ${error.message}`
@@ -52,6 +58,59 @@ function engineError({ status, stdout, stderr }: Ran) {
     // Not JSON: the process never started, or crashed before printing.
   }
   return `exit ${status ?? 'signal'}\n${stdout}${stderr}`.trim()
+}
+
+/** All that a process of the engine gets of the caller's environment. A new
+ * name goes here only when the engine reads it, and never a key. */
+const ENGINE_ENV = [
+  'HOME',
+  'PATH',
+  'TMPDIR',
+  'TZ',
+  'XDG_DATA_HOME',
+  'FILMES_BANCO',
+  'FILMES_CACHE',
+  'FILMES_CATALOGO',
+  'FILMES_DADOS',
+  'FILMES_DATA_STORE',
+  'FILMES_HOJE',
+  'FILMES_LOCAL',
+  'FILMES_PESOS',
+  'FILMES_RESULT_CACHE_MB',
+  'FILMES_SQLITE_MMAP_MB',
+  'FILMES_USERS_DB',
+  'FILMES_VERSOES',
+]
+
+const engineEnv = (env: Record<string, string | undefined>) =>
+  Object.fromEntries(
+    Object.entries(env).filter(([name]) => ENGINE_ENV.includes(name)),
+  )
+
+/** This machine's database path, as the engine resolves it with the config
+ * folder `config`. */
+export function localDatabase({
+  config,
+  env,
+  run = spawnRunner,
+}: {
+  config: string
+  env: Record<string, string | undefined>
+  run?: Runner
+}): string {
+  const result = run(
+    process.execPath,
+    [join(import.meta.dirname, 'db-path.ts')],
+    {
+      cwd: process.cwd(),
+      env: { ...engineEnv(env), FILMES_CONFIG: resolve(config) },
+    },
+  )
+  if (result.status !== 0)
+    throw new Error(
+      `the engine could not say where the database is: ${engineError(result)}`,
+    )
+  return resolve(answerOf(result) as string)
 }
 
 /** The engine's `rebuild` as a process. */
@@ -76,9 +135,7 @@ export function buildDatabase({
   const result = run(process.execPath, [REBUILD_SCRIPT], {
     cwd: REPO,
     env: {
-      ...Object.fromEntries(
-        Object.entries(env).filter(([name]) => !name.startsWith('VPS_')),
-      ),
+      ...engineEnv(env),
       FILMES_DADOS: resolve(data),
       FILMES_CONFIG: resolve(config),
       FILMES_BANCO: database,

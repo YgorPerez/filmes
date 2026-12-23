@@ -99,10 +99,9 @@ jobs:
       - &node
         name: Setup Node.js
         uses: actions/setup-node@v4
+        # No cache: any job may write it, and the image is made of this.
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
 
       - &install
         name: Install dependencies

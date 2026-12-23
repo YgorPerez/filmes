@@ -4,7 +4,14 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
-import { buildDatabase, checkDataCheckout, headOf } from './db-build.ts'
+import {
+  buildDatabase,
+  checkDataCheckout,
+  headOf,
+  localDatabase,
+  type Runner,
+} from './db-build.ts'
+import { useFixture } from '../../packages/engine/test/fixture.ts'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 /** git with a fixed author and nothing of the caller's `GIT_*`. */
@@ -95,22 +102,51 @@ describe('headOf', () => {
   })
 })
 
-it('the engine builds the database without the way into the VPS', () => {
-  let given: Record<string, string | undefined> = {}
-  buildDatabase({
-    data: '/data',
-    config: '/config',
-    database: '/db.sqlite',
-    env: { PATH: '/bin', VPS_HOST: 'vps', VPS_SSH_KEY: 'a key' },
-    run: (_command, _args, { env }) => {
-      given = env
-      return { status: 0, stdout: '', stderr: '' }
-    },
+describe('the engine’s own processes', () => {
+  const KEYS = {
+    VPS_HOST: 'vps',
+    VPS_SSH_KEY: 'a key',
+    CLOUDFLARE_API_TOKEN: 'a token',
+    FILMES_SOURCE_MAPS_KEY: 'a key',
+    FILMES_DATA_KEY: 'a key',
+    FILMES_TMDB_CHAVE: 'a key',
+    GH_TOKEN: 'a token',
+    // One that nobody thought of.
+    SOMETHING_NEW: 'a key',
+  }
+
+  it('get what they read and none of the caller’s keys', () => {
+    const given: Record<string, string | undefined>[] = []
+    const env = { PATH: '/bin', FILMES_CATALOGO: '/dumps', ...KEYS }
+    const run: Runner = (_command, _args, options) => {
+      given.push(options.env)
+      return { status: 0, stdout: '"/db.sqlite"', stderr: '' }
+    }
+    buildDatabase({
+      data: '/data',
+      config: '/config',
+      database: '/db.sqlite',
+      env,
+      run,
+    })
+    expect(localDatabase({ config: '/config', env, run })).toBe('/db.sqlite')
+    const both = {
+      PATH: '/bin',
+      FILMES_CATALOGO: '/dumps',
+      FILMES_CONFIG: '/config',
+    }
+    expect(given).toEqual([
+      { ...both, FILMES_DADOS: '/data', FILMES_BANCO: '/db.sqlite' },
+      both,
+    ])
   })
-  expect(given).toEqual({
-    PATH: '/bin',
-    FILMES_DADOS: '/data',
-    FILMES_CONFIG: '/config',
-    FILMES_BANCO: '/db.sqlite',
+
+  it('say where the database is, or why not', () => {
+    const { config } = useFixture()
+    const env = { PATH: process.env.PATH, FILMES_BANCO: '/here/db.sqlite' }
+    expect(localDatabase({ config, env })).toBe('/here/db.sqlite')
+    expect(() => localDatabase({ config: '/nowhere', env })).toThrow(
+      /could not say where the database is/,
+    )
   })
 })

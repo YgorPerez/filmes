@@ -122,10 +122,10 @@ jobs:
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
+        # No cache: any job may write it, and `auto-fix-push` pushes this
+        # job's patch.
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
