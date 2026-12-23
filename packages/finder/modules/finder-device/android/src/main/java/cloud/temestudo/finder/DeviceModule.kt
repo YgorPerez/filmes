@@ -443,11 +443,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private fun tellFailure(input: JSONObject, promise: Promise) = worker.execute {
         val people = input.optJSONArray("watchers") ?: JSONArray()
         val watchers = List(people.length()) { people.getString(it) }
-        // Whose login says who she is: the Casa's for its profiles, else her own Conta's; a guest has none.
-        val token = store.deviceToken()
-        val bearer = if (input.optBoolean("guest")) null
-            else token?.takeIf { watchers.isNotEmpty() }?.let(requests::reporter)
-                ?: runCatching { account.reporter() }.getOrNull() ?: token?.let(requests::reporter)
+        val bearer = requests.reporter(input.optBoolean("guest"), watchers, store.deviceToken(), account)
         // The network takes its time apart from the screens' requests.
         failureWorker.execute {
             val report = input.optJSONObject("report")

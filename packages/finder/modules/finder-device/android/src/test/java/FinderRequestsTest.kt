@@ -1448,4 +1448,33 @@ class FinderRequestsTest {
         }
         assertEquals("new.grant", store.deviceToken())
     }
+
+    /** What `/api/falhas` got as its login, for a report about [watchers] from this device. */
+    private fun loginsOf(guest: Boolean, watchers: List<String>, account: PersonalAccount): List<String?> {
+        val logins = mutableListOf<String?>()
+        val requests = FinderRequests(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            assertEquals("/api/falhas", request.url.encodedPath)
+            assertNull(request.header("Cookie"))
+            logins += request.header("Authorization")
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"automatic":true}""".toResponseBody()).build()
+        }.build(), store)
+        val bearer = requests.reporter(guest, watchers, "fixture.grant", account)
+        requests.failures.leave(bearer, watchers)
+        requests.failures.send(app, bearer, watchers, JSONObject().put("code", "render"))
+        return logins
+    }
+
+    @Test fun aGuestsReportLeavesWithoutTheLoginOfThisDevice() {
+        // The phone is paired with a Casa and signed in to a Conta: neither may say who the guest is.
+        val records = DeviceRecords(app) { key }
+        records.write(PERSONAL_SLOT, """{"client":"phone","access":"conta","refresh":"r","expires":${Long.MAX_VALUE}}""")
+        val account = PersonalAccount(okhttp3.OkHttpClient(), records)
+        assertEquals(listOf(null, null), loginsOf(true, emptyList(), account))
+        // Even if a screen named someone.
+        assertEquals(listOf(null, null), loginsOf(true, listOf("iara"), account))
+        assertEquals(List(2) { "Bearer fixture.grant" }, loginsOf(false, listOf("iara"), account))
+        assertEquals(List(2) { "Bearer conta" }, loginsOf(false, emptyList(), account))
+    }
 }
