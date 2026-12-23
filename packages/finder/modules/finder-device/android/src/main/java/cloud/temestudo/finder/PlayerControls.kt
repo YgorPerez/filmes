@@ -26,7 +26,7 @@ import java.util.Locale
  * Our own player controls (#1941), the same on phone and TV, over the title's Media3 view
  * (which shows no controls of its own). The web player (#1972) mirrors the same three bands:
  *
- * - top, over a gradient: Voltar and the ⓘ of Detalhes; on the phone, Baixar beside them;
+ * - top, over a gradient: Voltar and the ⓘ of Detalhes;
  * - centre, on the phone: −10 s, play or pause, +10 s;
  * - bottom, over a gradient: the seek bar between the elapsed and the remaining time, and under
  *   it one row of [actions] (#2053): on TV the transport at the left, then the title, then the
@@ -70,7 +70,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         setPadding(dp(12), 0, dp(12), 0)
     }
 
-    /** Detalhes and, on the phone, Baixar: the top bar's buttons that need a title on screen. */
+    /** Detalhes: the top bar's button that needs a title on screen. */
     private val topActions = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
 
     /** The pause screen: what is on, over the dimmed frame. */
@@ -308,11 +308,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             transport.addView(forward)
         }
         displayAction(false)
-    }
-
-    fun downloadAction() = Button(context).apply {
-        cinemaStyle()
-        topActions.addView(this)
     }
 
     /** A button at the right of the bottom row: its [icon], named [label] for TalkBack. */

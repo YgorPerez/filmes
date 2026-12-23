@@ -40,10 +40,11 @@ class SourceTest {
         start()
         val media = player
         phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"},{"person":"iara"}]}"""))
-        bar("Baixar").performClick()
+        download().performClick()
         phone.worker.runAll()
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(bar("Aguardando conexão").isShown)
+        assertEquals("Baixar, Aguardando conexão", download().contentDescription)
+        closePanel()
         val library = org.json.JSONArray(phone.downloads.list("""{"person":"bruno"}"""))
         assertEquals(1, library.length())
         assertEquals(Download("bruno", "Bruno", "tt9050714", "Vila Serena · T2E2 · O Farol",
@@ -59,20 +60,20 @@ class SourceTest {
         start()
         val media = player
         phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"},{"person":"iara"}]}"""))
-        bar("Baixar").performClick()
+        download().performClick()
         screen.allViews.single { it.isShown && it.contentDescription == "Qualidade, Padrão" }.performClick()
         shownButton("720p").performClick()
         closePanel()
         assertNull(phone.downloads.preferences())
         assertEquals("[]", phone.downloads.list("""{"person":"bruno"}"""))
-        bar("Baixar").performClick()
+        download().performClick()
         screen.allViews.single { it.isShown && it.contentDescription == "Qualidade, Padrão" }.performClick()
         shownButton("1080p").performClick()
         screen.allViews.single { it.isShown && it.contentDescription == "Salvar e baixar" }.performClick()
         assertEquals(13000L, player.currentPosition)
         phone.worker.runAll()
         shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(bar("Aguardando Wi-Fi").isShown)
+        assertEquals("Baixar, Aguardando Wi-Fi", download().contentDescription)
         val film = org.json.JSONArray(phone.downloads.list("""{"person":"bruno"}""")).getJSONObject(0)
         assertEquals("tt9000101", film.getString("id"))
         assertEquals("wifi", film.getString("progress"))
@@ -95,18 +96,45 @@ class SourceTest {
             okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
                 .code(if (failed) 503 else 200).message("fixture").body(body.toResponseBody()).build()
         }.build()
-        fun tap(label: String) {
-            bar(label).performClick()
+        // The top bar holds Voltar and Detalhes only: the download is in Opções (#2973).
+        assertEquals(listOf("Voltar", "Detalhes"), topBar())
+        fun tap() {
+            download().performClick()
             phone.worker.runAll()
             shadowOf(Looper.getMainLooper()).idle()
         }
-        tap("Baixar")
+        tap()
+        assertEquals("Download interrompido. Tente de novo em Opções.", ShadowToast.getTextOfLatestToast())
+        assertEquals("Baixar, Interrompido · Tentar novamente", download().contentDescription)
         failed = false
-        tap("Tentar novamente")
-        assertTrue(bar("Baixado").isShown)
+        tap()
+        assertEquals("Baixar, Baixado", download().contentDescription)
+        assertFalse(download().isClickable)
         assertEquals("clip", phone.store.localFile("bruno", "tt9000101")!!.readText())
         assertSame(media, player)
         assertTrue(player.playWhenReady)
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aDownloadThisPhoneCannotPlayAsksForAnotherQuality() {
+        phone.playable = false
+        start()
+        phone.store.rememberLocks("fixture", "fixture", JSONObject("""{"profiles":[{"person":"bruno"}]}"""))
+        phone.downloads.configure(JSONObject("""{"quality":720}"""))
+        phone.network = okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val body = if (request.url.encodedPath == "/api/tv/resolver")
+                """{"url":"https://fixture.test/clip"}""" else "clip"
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(200).message("fixture").body(body.toResponseBody()).build()
+        }.build()
+        download().performClick()
+        phone.worker.runAll()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Vídeo incompatível. Escolha outra qualidade para baixar em Opções.", ShadowToast.getTextOfLatestToast())
+        assertEquals("Baixar, Vídeo incompatível · Tente outra qualidade", download().contentDescription)
+        download().performClick()
+        assertNotNull(screen.allViews.single { it.isShown && it.contentDescription == "Qualidade, 720p" })
     }
 
     /** Two languages in each stream, with the first track playing. */
@@ -168,7 +196,8 @@ class SourceTest {
             FinderStore(this) { key }.also { it.pair("fixture") }
         }
         var network: okhttp3.OkHttpClient? = null
-        override val downloads by lazy { PhoneDownloads(this, store, { true }, {}, { network }, { it.run() }) }
+        var playable = true
+        override val downloads by lazy { PhoneDownloads(this, store, { playable }, {}, { network }, { it.run() }) }
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         lateinit var params: android.app.PictureInPictureParams
         override fun enterPictureInPictureMode(value: android.app.PictureInPictureParams): Boolean {
@@ -320,6 +349,19 @@ class SourceTest {
 
     /** A button of the bar, named for TalkBack. */
     private fun bar(label: String) = screen.allViews.filterIsInstance<Button>().single { it.contentDescription == label }
+
+    /** Opções' Baixar, two taps from the player. */
+    private fun download(): android.view.View {
+        closePanel()
+        bar("Opções").performClick()
+        return screen.allViews.single { it.isShown && it.tag == "menu:Baixar" }
+    }
+
+    /** The buttons beside Voltar, at the top of the player. */
+    private fun topBar(): List<String> {
+        val bar = bar("Voltar").parent as ViewGroup
+        return bar.allViews.filterIsInstance<Button>().filter { it.isShown }.map { (it.contentDescription ?: it.text).toString() }.toList()
+    }
 
     private fun closePanel() {
         screen.allViews.filterIsInstance<Button>().singleOrNull { it.isShown && it.text == "Fechar" }?.performClick()
@@ -754,7 +796,7 @@ class SourceTest {
             intent.putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno","iara"],"chooser":"iara","details":{"title":"Farol"}}""")
             start()
             bar("Opções").performClick()
-            assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Imagem", "menu:Você › Reprodução"),
+            assertEquals(listOf("menu:Fonte", "menu:Velocidade", "menu:Qualidade", "menu:Imagem", "menu:Baixar", "menu:Você › Reprodução"),
                 screen.allViews.filter { it.isShown && (it.tag as? String)?.startsWith("menu:") == true }.map { it.tag }.toList())
             // On the phone: Velocidade is only in Opções, Detalhes at the top.
             assertTrue(screen.allViews.none { it.contentDescription == "Velocidade" })

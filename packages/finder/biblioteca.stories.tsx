@@ -8,7 +8,7 @@ import { downloads } from './story-titles'
 
 // Her downloads on this device, `/downloads/$pessoa`, on the phone and the
 // TV (#2723): a film, one still on its way and two episodes of a season,
-// as `views.library` in `index.tsx` draws them. A profile under a PIN asks
+// as `downloads-screen.tsx` draws them. A profile under a PIN asks
 // for it first (`views.unlock`): the Pin stories. The phone's inbox of
 // titles sent from the site shows only with one pending, and is left out.
 

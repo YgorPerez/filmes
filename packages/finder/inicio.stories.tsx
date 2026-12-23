@@ -7,8 +7,8 @@ import { framed, framedInBars, phone, tv } from './story-rooms'
 import { ANA, noChoices, SHELF } from './story-titles'
 import { ViewingChoices } from './viewing-choices'
 
-// Início on the phone and the TV (#2723, path `/`): her Prateleiras as the
-// `shelf` view lays them out in `index.tsx`. On the phone, the hero over
+// Início on the phone and the TV (#2723, path `/`): her Prateleiras as
+// `home-screen.tsx` lays them out. On the phone, the hero over
 // Continuar assistindo, Pedir filme and the rows, the tab bar under them;
 // on the TV, the focused title's preview over the rows, with the Catálogo's
 // own rail. The Notas to settle come first and there are none; the phone's

@@ -1,7 +1,7 @@
 // The title page's sections on the phone and the TV (#2153): what the web's
 // `/filme` shows beside its header, read from the same view model
 // (title-page.ts). The play button, the downloads and the episodes stay in
-// index.tsx, the host's own, and it places what this reads: the header's
+// title-screen.tsx, the host's own, and it places what this reads: the header's
 // notes, the actions and the tabs. On the TV each row is focusable in D-pad
 // order: the actions, Onde assistir, Por quê, the cast, the related films.
 

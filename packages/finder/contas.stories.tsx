@@ -7,7 +7,7 @@ import { PROFILES } from './story-you'
 
 // Perfil (the Casa's profiles) on the phone and the TV (#2723): who to
 // change audio, legendas, PIN and Visibilidade of, when the one on the
-// screen is not hers. The same page `index.tsx` draws for `accounts`.
+// screen is not hers. The same page `manage-screens.tsx` draws for `accounts`.
 
 export default {
   title: 'Screens/Contas',
