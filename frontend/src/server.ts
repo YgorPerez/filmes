@@ -7,12 +7,8 @@ import {
 import { engineReady, warmEngine } from '#/platform/engine'
 import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
-import {
-  keepServerFailure,
-  readSourceMaps,
-  startNotificationSender,
-  tellAdmins,
-} from '#/platform/operations'
+import { keepServerFailure, readSourceMaps } from '#/platform/failure-reports'
+import { startNotificationSender, tellAdmins } from '#/platform/operations'
 import { appUnseenSends } from '#/platform/film-page'
 import {
   requestTimings,

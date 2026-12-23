@@ -31,7 +31,7 @@ import {
   appFailureReport,
   appFailures,
   serveFailureReports,
-} from './operations'
+} from './failure-reports'
 import { serveHouseholdLogin } from './households'
 import * as owners from './owners'
 import { appPushSettings } from './push'

@@ -104,10 +104,10 @@ import {
   SelectField,
   Alert,
   PostFailed,
-  Item,
   Submit,
   ActionTextField,
 } from './person-parts'
+import { Item } from './section-parts'
 import { Button, AppLink, BusyLabel, FormButton } from './ds/button'
 import {
   sessionRequestSubmit,

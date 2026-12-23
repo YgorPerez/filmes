@@ -86,15 +86,13 @@ import { householdYearInReviewPath, sessionPath } from '#/content/paths'
 import { weekdayDate, shortDate, YOU_BACK } from './dates'
 import { YearTabs, ReviewYears, GroupStatsSections } from './stats'
 import {
-  Meta,
   OwnerTag,
   Alert as ProgramsAlert,
-  Item,
-  Items,
   PlainNotice as ProgramsPlainNotice,
   Submit,
   ActionTextField,
 } from './person-parts'
+import { Meta, Item, Items } from './section-parts'
 import type { HouseholdListSection, HouseholdShowsView } from '#/platform/lists'
 import type { StreamingService } from '@filmes/engine'
 import { ARRIVALS_HREF } from '#/content/paths'

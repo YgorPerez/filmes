@@ -14,7 +14,7 @@ import { failurePath, failureReportPath, filmPath } from '#/content/paths'
 import { dateTime, shortDate } from './dates'
 import { AppLink } from './ds/button'
 import { Screen } from './ds/page-head'
-import { Item, Items, Meta, Section } from './person-parts'
+import { Item, Items, Meta, Section } from './section-parts'
 import { Facts, FileFacts, Steps } from './report-facts'
 import { browserOf, OPERATIONS, whatFacts, whereFacts } from './report-values'
 
