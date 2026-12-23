@@ -1052,6 +1052,24 @@ describe('pwa', () => {
       expect(worker.caches.stores.has('filmes-old')).toBe(false)
     })
 
+    it('finds the files of whatever version a tab is on (#3171)', async () => {
+      const old = '/assets/app-Ab12Cd34.js'
+      const next = '/assets/app-Ef56Gh78.js'
+      const worker = await startWorker(ok, undefined, [old])
+      await worker.lifecycle('install')
+      // The next version waits: its files are in its own cache.
+      worker.caches.stores.set(
+        'filmes-offline-next',
+        new Map([[ORIGIN + next, 'staged']]),
+      )
+      expect(await (await worker.get(old))?.text()).toContain('precached')
+      expect(await (await worker.get(next))?.text()).toBe('staged')
+      expect(worker.fetched).toEqual([])
+      // One no cache has comes from the server, which keeps the old ones.
+      const gone = '/assets/app-Ij90Kl12.js'
+      expect(await (await worker.get(gone))?.text()).toContain('network')
+    })
+
     it('precaches only the two fallbacks on install, without forcing cache reload', async () => {
       const worker = await startWorker(ok)
       await worker.lifecycle('install')
@@ -1156,13 +1174,11 @@ describe('pwa', () => {
       expect(await fallback!.text()).toBe(`precached ${ORIGIN}/sem-conexao`)
     })
 
-    it('leaves assets, fonts, icons, and non-navigation requests to the browser HTTP cache', async () => {
+    it('leaves fonts, icons, and non-navigation requests to the browser HTTP cache', async () => {
       const worker = await startWorker(ok)
       await worker.lifecycle('install')
 
       for (const path of [
-        '/assets/index-Ab12Cd34.js',
-        '/assets/styles-Ab12Cd34.css',
         '/fonts/archivo-latin-var.woff2',
         '/fonts/fonts.css',
         '/icons/app-icon-192.png?finder',
