@@ -21,6 +21,13 @@ name: Finder client
       - 'frontend/src/ui/ds/tokens.css'
       - '.github/scripts/run-tests.ts'
       - '.github/workflows/finder.yml'
+  # On the commit `auto-fix-push` of `pr.yml` pushed.
+  workflow_dispatch:
+    inputs:
+      base:
+        description: The branch the PR goes into
+        type: string
+        required: true
 permissions:
   contents: read
 jobs:
@@ -33,7 +40,7 @@ jobs:
       GRADLE_OPTS: >-
         -Dorg.gradle.internal.repository.max.retries=5
         -Dorg.gradle.internal.repository.initial.backoff=2000
-      TEST_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
+      TEST_BASE: ${{ (github.base_ref || inputs.base) && format('origin/{0}', github.base_ref || inputs.base) || '' }}
     steps:
       - uses: actions/checkout@v4
         with:

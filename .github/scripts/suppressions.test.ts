@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import {
   raisedQueryCeilings,
-  countInGrep,
   findDirective,
   judge,
   readDiff,
@@ -113,17 +112,13 @@ describe('readDiff', () => {
           'packages/rules/package.json',
           '+    "fallow": "fallow health --min-score 50",',
         ),
-        diff('.github/suppression-ceiling.json', '+    "fallow-ignore": 1,'),
         diff('.github/test-ceiling.json', '+    "frontend/src/a.test.ts": 9,'),
-        diff('.github/code-budget.json', '+      "loc": 160000,'),
       ].join('\n'),
     )
     expect([...read.configuration.keys()]).toEqual([
       'frontend/doctor.config.ts',
       'packages/rules/package.json',
-      '.github/suppression-ceiling.json',
       '.github/test-ceiling.json',
-      '.github/code-budget.json',
     ])
   })
   it('a deleted auditor configuration is listed too', () => {
@@ -206,87 +201,33 @@ describe('readDiff', () => {
   })
 })
 
-describe('countInGrep', () => {
-  it('counts each directive in the tree, from the `git grep` output', () => {
-    const output = [
-      `abc:frontend/src/ui/a.tsx:3:// ${OX}-next-line x -- reason`,
-      `abc:frontend/src/ui/b.tsx:9:  // ${OX} y -- reason`,
-      `abc:frontend/src/ui/b.tsx:20:const t = "text that quotes ${OX}"`,
-      `abc:packages/content/src/c.ts:1:// ${TS} reason`,
-      `abc:frontend/src/routeTree.gen.ts:3:// @ts-${'nocheck'}`,
-      `abc:docs/x.md:1:// ${OX}`,
-    ].join('\n')
-    expect(countInGrep(output)).toEqual({
-      'oxlint-disable': 2,
-      '@ts-expect-error': 1,
-    })
-  })
-})
-
 describe('judge', () => {
+  const finding = {
+    file: 'a.ts',
+    line: 1,
+    name: 'oxlint-disable',
+    text: '// oxlint-disable-next-line x',
+  }
   const nothing = {
     withoutReason: [],
     withReason: [],
     configuration: new Map<string, string[]>(),
   }
-  const finding = {
-    file: 'frontend/src/ui/a.tsx',
-    line: 3,
-    name: 'oxlint-disable',
-    text: '// …',
-  }
 
-  it('with nothing new and at the ceiling, passes', () => {
-    const { passes } = judge({
-      ...nothing,
-      count: {},
-      ceiling: {},
-    })
-    expect(passes).toBe(true)
+  it('with nothing new, passes', () => {
+    expect(judge(nothing).passes).toBe(true)
   })
 
-  it('above the ceiling fails', () => {
-    const { passes, lines } = judge({
-      ...nothing,
-      withReason: [finding],
-      count: { 'oxlint-disable': 1 },
-      ceiling: { 'oxlint-disable': 0 },
-    })
+  it('without a reason, fails', () => {
+    const { passes, lines } = judge({ ...nothing, withoutReason: [finding] })
     expect(passes).toBe(false)
-    expect(lines.join('\n')).toContain(
-      'oxlint-disable: 1, and the ceiling is 0',
-    )
+    expect(lines.join('\n')).toContain('`a.ts:1` oxlint-disable')
   })
 
-  it('without a reason always fails', () => {
-    const { passes } = judge({
-      ...nothing,
-      withoutReason: [finding],
-      count: { 'oxlint-disable': 1 },
-      ceiling: { 'oxlint-disable': 1 },
-    })
-    expect(passes).toBe(false)
-  })
-
-  it('with a reason and at the ceiling, passes and lists it', () => {
-    const { passes, lines } = judge({
-      ...nothing,
-      withReason: [finding],
-      count: { 'oxlint-disable': 1 },
-      ceiling: { 'oxlint-disable': 1 },
-    })
+  it('with a reason, passes and lists it', () => {
+    const { passes, lines } = judge({ ...nothing, withReason: [finding] })
     expect(passes).toBe(true)
-    expect(lines.join('\n')).toContain('### New suppressions')
-  })
-
-  it('below the ceiling passes and asks to lower it', () => {
-    const { passes, lines } = judge({
-      ...nothing,
-      count: {},
-      ceiling: { '@ts-expect-error': 2 },
-    })
-    expect(passes).toBe(true)
-    expect(lines.join('\n')).toContain('lower in')
+    expect(lines.join('\n')).toContain('`a.ts:1` oxlint-disable')
   })
 })
 
