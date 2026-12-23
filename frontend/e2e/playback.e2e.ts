@@ -2798,10 +2798,11 @@ test('the home shelf resumes the same episode at the confirmed seek', async ({
   await page.goto('/')
   await snap(page, info, 'resume-home')
   // The Finder's card in Continuar assistindo (#2027) opens the series at
-  // the episode, which resumes at the saved seek.
+  // the episode, which resumes at the saved seek. Its name also says "Já vi"
+  // once another test watched an episode of hers on this server.
   const resume = page
     .getByRole('region', { name: 'Continuar assistindo' })
-    .getByRole('link', { name: /^Estação Norte \(\d{4}\), T2E1,/ })
+    .getByRole('link', { name: /^Estação Norte \(\d{4}\),(?: Já vi,)? T2E1,/ })
   await reactHydrated(resume)
   await resume.click()
   await expect(video).toBeVisible()
