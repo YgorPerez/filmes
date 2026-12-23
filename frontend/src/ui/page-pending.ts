@@ -34,6 +34,10 @@ const text = (value: unknown) => (typeof value === 'string' ? value : null)
 
 const NOT_FOUND = 'Página não encontrada'
 
+const numbered = (name: string, key: string) => (data: unknown) => {
+  const id = read(data, key, 'id')
+  return typeof id === 'number' ? `${name} ${id}` : null
+}
 const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/': 'Início',
   '/explorar': 'Explorar',
@@ -86,14 +90,8 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
     return title && `Editar ${title}`
   },
   '/_owner/operacoes': 'Operações',
-  '/_owner/operacoes_/falhas/$numero': (data) => {
-    const id = read(data, 'failure', 'id')
-    return typeof id === 'number' ? `Falha ${id}` : null
-  },
-  '/_owner/operacoes_/relatorios/$numero': (data) => {
-    const id = read(data, 'report', 'id')
-    return typeof id === 'number' ? `Relatório ${id}` : null
-  },
+  '/_owner/operacoes_/falhas/$numero': numbered('Falha', 'failure'),
+  '/_owner/operacoes_/relatorios/$numero': numbered('Relatório', 'report'),
   // The link's pages: the names until a Presente is chosen (#275).
   '/participar': (data) => text(read(data, 'title')),
   '/participar/votar': 'Votar',

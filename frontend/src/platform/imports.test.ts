@@ -16,7 +16,7 @@ import {
   type ImportRun,
   type QueueAction,
 } from '#/content/gallery-search'
-import { queueActionInput } from '#/content/operations'
+import { queueActionInput } from '#/content/import-actions'
 import { mutation } from '../../test/mutation'
 import { zipOf } from '../../../packages/engine/test/imports/zip.ts'
 import {

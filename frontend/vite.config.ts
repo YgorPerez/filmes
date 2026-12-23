@@ -180,6 +180,14 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // Operações, the Falhas and their reports (#2927), with what only
+                // they read: an admin's pages cost nobody else a byte.
+                {
+                  name: 'operations-pages',
+                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-playback)\.tsx$|\/content\/operations-page\.ts$/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // The Termos de uso and the privacy policy (#2532, #2533) share their layout: one chunk, off every
                 // other page, instead of a route chunk each and one for the layout.
                 {
@@ -237,7 +245,7 @@ export default defineConfig({
                 // the client entry. Avoid a separate request for each one.
                 {
                   name: 'reads',
-                  test: /\/content\/(?:gallery|film-page|lists)\.ts$/,
+                  test: /\/content\/(?:gallery|film-page|lists|import-actions)\.ts$/,
                   minSize: 0,
                 },
                 // Both public account entry points use the same login UI and

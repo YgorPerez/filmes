@@ -1,17 +1,13 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import {
-  readEvaluationPanel,
-  readOperationsPage,
-  readReplayJob,
-  readFailures,
-  readPlaybackHouseholds,
   consultSql,
   isOperationsNotice,
   isOperationsRefusal,
 } from '#/content/operations'
-import { readFlagsQueue } from '#/content/owner'
+import { readEvaluationPanel, readReplayJob } from '#/content/operations-page'
 import { moderationSearch } from '#/content/person-action'
-import { FailuresSection, FlagsQueue, Operations } from '#/ui/operations'
+import { FailuresSection } from '#/ui/failure-report-screen'
+import { FlagsQueue, Operations } from '#/ui/operations'
 import { PlaybackSection } from '#/ui/operations-playback'
 import { ModerationStatus } from '#/ui/profile'
 
@@ -32,6 +28,12 @@ export const Route = createFileRoute('/_owner/operacoes')({
   // A post loads the page again itself, once (`useMutationSubmit`), the shell's
   // strip of a failing push with it.
   loader: async ({ deps }) => {
+    const {
+      readFailures,
+      readFlagsQueue,
+      readOperationsPage,
+      readPlaybackHouseholds,
+    } = await import('#/content/operations-page')
     const [page, flags, households, failures] = await Promise.all([
       readOperationsPage({ data: deps }),
       readFlagsQueue(),

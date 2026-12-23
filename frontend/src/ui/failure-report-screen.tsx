@@ -5,14 +5,17 @@ import {
   failureState,
   failureTitle,
   NO_ACCOUNT,
-} from '#/content/operations'
+  failureAccounts,
+  failureTimes,
+  failureVersions,
+} from '#/content/operations-page'
 import { failurePath, failureReportPath, filmPath } from '#/content/paths'
 import { dateTime, shortDate } from './dates'
 import { AppLink } from './ds/button'
 import { Screen } from './ds/page-head'
 import { Item, Items, Meta, Section } from './person-parts'
 
-// One Falha (#2927), at `/operacoes/falhas/<n>`, and one of its Relatórios (#2924), at `/operacoes/relatorios/<n>`.
+// The Falhas on Operações (#2927), one of them, at `/operacoes/falhas/<n>`, and one of its Relatórios (#2924), at `/operacoes/relatorios/<n>`.
 
 const COPY = {
   failure: (id: number) => `Falha ${id}`,
@@ -114,6 +117,54 @@ function Steps({ steps }: { steps: NonNullable<FailureReport['steps']> }) {
         </li>
       ))}
     </ol>
+  )
+}
+
+const FAILURES = {
+  title: 'Falhas',
+  lead: 'O que quebrou para quem usa o Finder. Falhas iguais são uma só.',
+  empty: 'Nenhuma falha até agora.',
+  unavailable: 'Não deu para carregar as falhas. Recarregue a página.',
+}
+
+/** The Falhas; `failures` is null when they did not load. */
+export function FailuresSection({
+  failures,
+}: {
+  failures: readonly Failure[] | null
+}) {
+  return (
+    <Section id="falhas" title={FAILURES.title} lead={FAILURES.lead}>
+      {failures === null ? (
+        <p className="text-ink-2">{FAILURES.unavailable}</p>
+      ) : (
+        <Items empty={FAILURES.empty}>
+          {failures.map((failure) => (
+            <Item key={failure.id}>
+              <AppLink
+                href={failurePath(failure.id)}
+                className="flex min-h-touch items-center font-semibold underline"
+              >
+                Falha {failure.id}: {failure.code}
+              </AppLink>
+              <span className="text-meta font-semibold">
+                {failureState(failure)}
+              </span>
+              <Meta
+                parts={[
+                  FAILURE_CLIENTS[failure.client],
+                  failure.engine ?? null,
+                  failureTimes(failure.count),
+                  failureAccounts(failure.accounts),
+                  shortDate(failure.lastOn),
+                ]}
+              />
+              <Meta parts={[failureVersions(failure)]} />
+            </Item>
+          ))}
+        </Items>
+      )}
+    </Section>
   )
 }
 

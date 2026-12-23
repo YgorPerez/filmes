@@ -2,15 +2,7 @@ import { Checkbox } from './shadcn/checkbox'
 import { Textarea } from './shadcn/textarea'
 import { SessionButton } from './session-button'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
-import {
-  FAILURE_CLIENTS,
-  failureAccounts,
-  failureState,
-  failureTimes,
-  failureVersions,
-  type OperationsRefusal,
-  type OperationsNotice,
-} from '#/content/operations'
+import type { OperationsRefusal, OperationsNotice } from '#/content/operations'
 import { dateTime, shortDate, YOU_BACK } from './dates'
 import { QUICK_REACTION } from './social-labels'
 import type {
@@ -34,7 +26,6 @@ import type {
   NotificationRun,
   PushStatus,
   SessionsReplay,
-  Failure,
 } from '@filmes/engine'
 import { MODERATION_ACTION, profilePath } from '#/content/person-action'
 import { buttonClass } from './ds/button-class'
@@ -49,7 +40,6 @@ import {
   Items,
   SelectField,
   ActionTextField,
-  Meta,
 } from './person-parts'
 import { MODERATION, targetLabel } from './account-labels'
 import {
@@ -75,12 +65,7 @@ import {
   type FeedbackDraft,
   type FeedbackRefusal,
 } from '#/content/session-request'
-import {
-  failurePath,
-  feedbackPath,
-  sessionPath,
-  NOT_SEEN,
-} from '#/content/paths'
+import { feedbackPath, sessionPath, NOT_SEEN } from '#/content/paths'
 import type {
   FeedbackAttendee,
   FeedbackPage,
@@ -756,54 +741,6 @@ function FlagItem({ flag }: { flag: FlagView }) {
         ))}
       </div>
     </li>
-  )
-}
-
-const FAILURES = {
-  title: 'Falhas',
-  lead: 'O que quebrou para quem usa o Finder. Falhas iguais são uma só.',
-  empty: 'Nenhuma falha até agora.',
-  unavailable: 'Não deu para carregar as falhas. Recarregue a página.',
-}
-
-/** The Falhas; `failures` is null when they did not load. */
-export function FailuresSection({
-  failures,
-}: {
-  failures: readonly Failure[] | null
-}) {
-  return (
-    <Section id="falhas" title={FAILURES.title} lead={FAILURES.lead}>
-      {failures === null ? (
-        <p className="text-ink-2">{FAILURES.unavailable}</p>
-      ) : (
-        <Items empty={FAILURES.empty}>
-          {failures.map((failure) => (
-            <Item key={failure.id}>
-              <AppLink
-                href={failurePath(failure.id)}
-                className="flex min-h-touch items-center font-semibold underline"
-              >
-                Falha {failure.id}: {failure.code}
-              </AppLink>
-              <span className="text-meta font-semibold">
-                {failureState(failure)}
-              </span>
-              <Meta
-                parts={[
-                  FAILURE_CLIENTS[failure.client],
-                  failure.engine ?? null,
-                  failureTimes(failure.count),
-                  failureAccounts(failure.accounts),
-                  shortDate(failure.lastOn),
-                ]}
-              />
-              <Meta parts={[failureVersions(failure)]} />
-            </Item>
-          ))}
-        </Items>
-      )}
-    </Section>
   )
 }
 

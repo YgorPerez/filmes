@@ -1,7 +1,7 @@
 import {
   PLAYBACK_TOGGLE_PATH,
   playbackToggleSubmit,
-} from '#/content/operations'
+} from '#/content/operations-page'
 import type { PlaybackHousehold } from '#/platform/operations'
 import { shortDate } from './dates'
 import { Item, Items, Meta, Section, Submit } from './person-parts'

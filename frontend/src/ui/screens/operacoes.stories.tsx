@@ -1,8 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { Failure, KeptReport } from '@filmes/engine'
 import type { EvaluationPanel, ReplayJob } from '#/platform/operations'
-import { FailureReportScreen, FailureScreen } from '../failure-report-screen'
-import { FailuresSection, FlagsQueue, Operations } from '../operations'
+import {
+  FailureReportScreen,
+  FailureScreen,
+  FailuresSection,
+} from '../failure-report-screen'
+import { FlagsQueue, Operations } from '../operations'
 import { PlaybackSection } from '../operations-playback'
 import { ModerationStatus } from '../profile'
 import { onScreen } from './screen.fixture'
