@@ -1,0 +1,184 @@
+import { expect, test } from 'vite-plus/test'
+import {
+  changeProblems,
+  checksState,
+  leaks,
+  mergeProblems,
+  type Change,
+  type Check,
+  type PullRequest,
+} from './gate.ts'
+
+const change = (path: string, over: Partial<Change> = {}): Change => ({
+  status: 'M',
+  mode: '100644',
+  path,
+  added: 'const answer = 42',
+  ...over,
+})
+const FIX = change('frontend/src/ui/finder-player.tsx')
+const TEST = change('frontend/src/ui/finder-player.test.tsx')
+
+test('the routine publishes changes to the product and its tests, and to nothing that decides, builds or instructs', () => {
+  expect(changeProblems([FIX, TEST])).toEqual([])
+  expect(
+    changeProblems([
+      change(
+        'packages/finder/modules/finder-device/android/src/main/java/cloud/temestudo/finder/Player.kt',
+      ),
+      change(
+        'packages/finder/modules/finder-device/android/src/test/java/cloud/temestudo/finder/PlayerTest.kt',
+      ),
+    ]),
+  ).toEqual([])
+  for (const path of [
+    '.github/workflows/pr.yml',
+    '.github/test-ceiling.json',
+    'AGENTS.md',
+    'docs/agents/operations.md',
+    'frontend/scripts/routine/gate.ts',
+    'frontend/scripts/failures.ts',
+    'scripts/affected.ts',
+    'package.json',
+    'frontend/package.json',
+    'pnpm-lock.yaml',
+    'frontend/vite.config.ts',
+    'frontend/src/.npmrc',
+    'packages/engine/test/global-setup.ts',
+    'packages/finder/app.config.ts',
+    'packages/finder/app-version.json',
+    'packages/finder/plugins/signing.ts',
+    'packages/finder/certs/updates.pem',
+    'packages/finder/modules/finder-device/android/build.gradle',
+    'packages/finder/modules/finder-device/android/engine/build.sh',
+    'packages/mcp-server/src/instructions.ts',
+  ])
+    expect([path, changeProblems([FIX, TEST, change(path)]).length]).toEqual([
+      path,
+      1,
+    ])
+})
+
+test('a fix has a test, and no test is deleted, turned off or a link', () => {
+  expect(changeProblems([FIX])).toEqual(['no test changed'])
+  expect(changeProblems([TEST])).toEqual(['nothing but tests changed'])
+  for (const over of [
+    { status: 'D' },
+    { mode: '120000' },
+    { mode: '160000' },
+    { added: "test.skip('plays', () => {})" },
+    { added: "  it.only('plays', () => {})" },
+    { added: "test.describe.fixme('plays', () => {})" },
+  ])
+    expect(
+      changeProblems([FIX, TEST, change('frontend/e2e/play.e2e.ts', over)]),
+    ).toHaveLength(1)
+})
+
+test('what the report says of a person stays out of what is published', () => {
+  const secrets = ['Jardim Suspenso', 'Lia Nova', 'tt9000301', '']
+  for (const text of [
+    "film('jardim suspenso')",
+    'const jardim_suspenso = 1',
+    'Lia  NOVA saw it',
+    'imdb tt9000301.',
+    'https://real-debrid.com/d/ABC',
+    'lia@gmail.com',
+  ])
+    expect([text, leaks(text, secrets)]).toEqual([text, true])
+  for (const text of ['jardim', 'bruno@example.org', 'tt90003011', '@finder/x'])
+    expect([text, leaks(text, secrets)]).toEqual([text, false])
+})
+
+const checks = (...names: string[]): Check[] => [
+  ...names.map((name) => ({
+    name,
+    app: 'github-actions',
+    status: 'completed',
+    conclusion: 'success',
+  })),
+  {
+    name: 'GitGuardian Security Checks',
+    app: 'gitguardian',
+    status: 'completed',
+    conclusion: 'success',
+  },
+]
+const ALL = [
+  'plan',
+  'check-app',
+  'check-engine',
+  'stories',
+  'e2e 1/3',
+  'e2e 2/3',
+  'e2e 3/3',
+]
+
+test('green is every expected check, passed; a missing, skipped or running one is waited for', () => {
+  const site = ['frontend/src/a.ts']
+  expect(checksState(checks(...ALL), site).state).toBe('green')
+  expect(checksState([], site).state).toBe('waiting')
+  expect(checksState(checks(...ALL.slice(1)), site)).toEqual({
+    state: 'waiting',
+    names: ['plan'],
+  })
+  const other = (over: Partial<Check>) => [
+    ...checks(...ALL.slice(1)),
+    { ...checks('plan')[0]!, ...over },
+  ]
+  expect(checksState(other({ conclusion: 'skipped' }), site).state).toBe(
+    'waiting',
+  )
+  expect(checksState(other({ app: 'someone' }), site).state).toBe('waiting')
+  expect(
+    checksState(other({ status: 'in_progress', conclusion: null }), site).state,
+  ).toBe('waiting')
+  for (const conclusion of ['failure', 'cancelled', 'timed_out'])
+    expect(checksState(other({ conclusion }), site)).toEqual({
+      state: 'red',
+      names: ['plan'],
+    })
+
+  const app = ['packages/finder/web-player.ts']
+  expect(checksState(checks(...ALL), app)).toMatchObject({
+    state: 'waiting',
+    names: ['android', 'screens (before)', 'screens (after)'],
+  })
+})
+
+test('only the routine’s own proven commit is merged', () => {
+  const pr: PullRequest = {
+    number: 7,
+    state: 'OPEN',
+    author: 'YgorPerez',
+    base: 'master',
+    branch: 'routine/failure-1-x',
+    head: 'abc',
+    fork: false,
+    draft: false,
+    mergeable: 'MERGEABLE',
+  }
+  const proven = {
+    pr: 7,
+    branch: pr.branch,
+    head: 'abc',
+    proof: { commit: 'abc', tests: ['plays'] },
+  }
+  expect(mergeProblems(pr, proven, 'YgorPerez')).toEqual([])
+  for (const over of [
+    { number: 8 },
+    { state: 'CLOSED' },
+    { author: 'someone' },
+    { fork: true },
+    { draft: true },
+    { base: 'spec/1-x' },
+    { branch: 'ticket/1-x' },
+    { head: 'def' },
+    { mergeable: 'CONFLICTING' },
+  ] as Partial<PullRequest>[])
+    expect(mergeProblems({ ...pr, ...over }, proven, 'YgorPerez')).toHaveLength(
+      1,
+    )
+  for (const proof of [null, { commit: 'abc', tests: [] }])
+    expect(mergeProblems(pr, { ...proven, proof }, 'YgorPerez')).toHaveLength(1)
+})

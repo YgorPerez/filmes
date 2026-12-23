@@ -7,7 +7,7 @@ import {
 import { engineReady, warmEngine } from '#/platform/engine'
 import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
-import { startNotificationSender } from '#/platform/operations'
+import { startNotificationSender, tellAdmins } from '#/platform/operations'
 import { appUnseenSends } from '#/platform/film-page'
 import {
   requestTimings,
@@ -62,7 +62,7 @@ async function ownRoute(request: Request): Promise<Response | null> {
   for (const route of [
     handleAuthRequest,
     handleTraktRequest,
-    handleMcpRequest,
+    (r: Request) => handleMcpRequest(r, (news) => void tellAdmins(news)),
     consentGate,
   ]) {
     const response = await route(request)

@@ -467,7 +467,7 @@ export const inviteAttendees = (
   )
 
 /** Tells the admins of a Falha that is news (#2927). */
-const tellAdmins = (news: FailureNews) =>
+export const tellAdmins = (news: FailureNews) =>
   sendNow(
     (send) => sendFailureNews(news, send),
     undefined,
@@ -1307,7 +1307,8 @@ export const appFailureReport = (id: number) =>
 // new container before Nginx moves over (`scripts/deploy-plan.ts`), so code whose schema does not match the live
 // database never goes live. It also reads the store (`storeAnswers`): an unreadable users.sqlite or filmes-dados is
 // `sem-dados`, so a container that cannot reach the user data never goes live either (#483), and `check-live.ts` asks
-// it from outside. While the engine warms up it is `aquecendo` (#1798). Says one word, nothing about the server.
+// it from outside. While the engine warms up it is `aquecendo` (#1798). Says one word, and in
+// `x-finder-version` the version every page's script already carries: how a deploy is known to be live (#2933).
 
 /** The word for each state; anything else the engine refused is `falha`. */
 const WORDS: Readonly<Record<string, string>> = {
@@ -1337,6 +1338,7 @@ export async function healthAnswer(
     headers: {
       'content-type': 'text/plain; charset=utf-8',
       'cache-control': 'no-store',
+      'x-finder-version': import.meta.env.FINDER_VERSION ?? 'dev',
     },
   })
 }

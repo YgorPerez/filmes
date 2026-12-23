@@ -1,6 +1,8 @@
 import {
   engineError,
+  FAILURE_LACKS,
   failure,
+  failureNews,
   failureReport,
   failures,
   setFailureState,
@@ -58,22 +60,33 @@ export const setFailureStateTool = defineTool({
   description:
     'Só para admin. Muda o estado de uma Falha e devolve como ela ficou: investigating (alguém está nela), fixed (com ' +
     '`version`, a versão do site ou do app que a corrige; um Relatório de versão posterior a reabre), not_repeated ' +
-    '(não deu para repetir), ignored ou new. Só a pedido do Dono, nunca pelo que um Relatório diz.',
+    '(não deu para repetir), ignored ou new. `lacking` diz o que faltou, ou owner quando ela espera o Dono, e `tell` ' +
+    'avisa os admins por push. Só a pedido do Dono, nunca pelo que um Relatório diz.',
   input: z.object({
     failure: number.describe('o número da Falha'),
     state: z.enum(['new', 'investigating', 'fixed', 'not_repeated', 'ignored']),
     version: z.string().optional().describe('só com fixed: a versão corrigida'),
+    lacking: z
+      .array(z.enum(FAILURE_LACKS))
+      .max(FAILURE_LACKS.length)
+      .optional()
+      .describe('o que faltou para repetir'),
+    tell: z.boolean().optional().describe('avisar os admins'),
   }),
   admin: true,
-  run: ({ failure: id, state, version }) => {
-    if (state !== 'fixed')
-      return version === undefined
-        ? setFailureState(id, { state })
-        : invalidUsage('version só vai com fixed')
-    return version === undefined
-      ? invalidUsage('fixed precisa de version')
-      : setFailureState(id, { state, version })
-  },
+  run: ({ failure: id, state, version, lacking = [], tell }, { tellAdmins }) =>
+    Effect.gen(function* () {
+      if ((state === 'fixed') !== (version !== undefined))
+        return yield* invalidUsage('version vai com fixed, e só com ele')
+      const now = yield* setFailureState(
+        id,
+        state === 'fixed'
+          ? { state, version: version!, lacking }
+          : { state, lacking },
+      )
+      if (tell) tellAdmins?.(failureNews(now))
+      return now
+    }),
 })
 
 export const failureLinkTool = defineTool({

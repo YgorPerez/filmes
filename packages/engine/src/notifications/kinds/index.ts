@@ -46,7 +46,11 @@ import {
 import { quietSessions } from '../../sessions/redo.ts'
 import { displayTitleSql } from '../../catalog/title.ts'
 import { authorFor } from '../../sessions/directory.ts'
-import type { FailureNews } from '../../failures/join.ts'
+import type {
+  FailureLack,
+  FailureNews,
+  FailureState,
+} from '../../failures/join.ts'
 
 // The Chegou [arrival] (#657, map #461): a film someone in a Casa wants arrived on one of the Casa's Serviços. Once
 // a day, for each Casa with Serviços, the films on its members' current Watchlists (less what each has seen, as Só
@@ -429,7 +433,7 @@ const reminder: NotificationKind = {
 }
 
 // The Falha [failure] (#2927): each admin learns at once of a Falha never seen, or of a fixed one that came back
-// (`sendFailureNews`), and never of a repeat. It says the technical part only: who met it and on which title stay in
+// (`sendFailureNews`), and never of a repeat; and of where the hourly routine left one (#2933). It says the technical part only: who met it and on which title stay in
 // Operações. Like the Convite, one that reached no browser is not tried again.
 
 const FailureNAME = 'failure'
@@ -446,18 +450,43 @@ const CLIENT_WORDS = {
   tv: 'Na TV',
 } as const
 
+const FAILURE_TITLES: Readonly<Record<FailureState, string>> = {
+  new: 'Falha nova',
+  returned: 'Falha voltou',
+  investigating: 'Falha espera você',
+  fixed: 'Falha corrigida',
+  not_repeated: 'Falha não repetida',
+  ignored: 'Falha ignorada',
+}
+
+/** What a Falha lacks; Operações says it in the same words. */
+const LACK_WORDS: Readonly<Record<FailureLack, string>> = {
+  file: 'o arquivo',
+  browser: 'o navegador',
+  app: 'o app',
+  device: 'o aparelho',
+  network: 'a rede',
+  account: 'os dados da Conta',
+  server: 'o servidor',
+  steps: 'os passos',
+  owner: 'a sua decisão',
+}
+
 const failureNotification = (
-  { failure, state, client, code, version, fixedIn }: FailureNews,
+  { failure, state, client, code, version, fixedIn, lacking = [] }: FailureNews,
   person: string,
 ): FailureNotification => ({
   kind: FailureNAME,
   session: null,
   failure,
   person,
-  title: `${state === 'new' ? 'Falha nova' : 'Falha voltou'}: ${code}`,
+  title: `${FAILURE_TITLES[state]}: ${code}`,
   body: [
     CLIENT_WORDS[client] + (version === null ? '' : `, versão ${version}`),
     ...(fixedIn === null ? [] : [`Corrigida em ${fixedIn}`]),
+    ...(lacking.length === 0
+      ? []
+      : [`Falta: ${lacking.map((word) => LACK_WORDS[word]).join(', ')}`]),
   ].join('. '),
   target: 'failure',
   tag: `${FailureNAME}:${failure}`,

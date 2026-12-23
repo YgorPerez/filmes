@@ -1,4 +1,4 @@
-import type { Failure, KeptReport } from '@filmes/engine'
+import type { Failure, FailureLack, KeptReport } from '@filmes/engine'
 import { createServerFn } from '@tanstack/react-start'
 import { consultSql } from './operations'
 import { ownerMiddleware, requireAdmin } from './owner'
@@ -94,16 +94,32 @@ export const readFailureReport = createServerFn({ method: 'GET' })
 
 export const FAILURE_CLIENTS = { site: 'Site', phone: 'Celular', tv: 'TV' }
 
+const LACKS: Readonly<Record<FailureLack, string>> = {
+  file: 'o arquivo',
+  browser: 'o navegador',
+  app: 'o app',
+  device: 'o aparelho',
+  network: 'a rede',
+  account: 'os dados da Conta',
+  server: 'o servidor',
+  steps: 'os passos',
+  owner: 'a sua decisão',
+}
+
 /** Where a Falha stands. */
-export const failureState = ({ state, fixedIn }: Failure) =>
-  ({
+export const failureState = ({ state, fixedIn, lacking }: Failure) => {
+  const said = {
     new: 'Nova',
     investigating: 'Em análise',
     fixed: `Corrigida na versão ${fixedIn}`,
     not_repeated: 'Não deu para repetir',
     ignored: 'Ignorada',
     returned: `Voltou depois da versão ${fixedIn}`,
-  })[state]
+  }[state]
+  return lacking.length === 0
+    ? said
+    : `${said}. Falta: ${lacking.map((word) => LACKS[word]).join(', ')}`
+}
 
 export const failureTimes = (n: number) => (n === 1 ? '1 vez' : `${n} vezes`)
 

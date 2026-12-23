@@ -6,7 +6,7 @@
 //   pnpm failures prepare <report> [--no-link]
 //   pnpm failures play <report> [--port 3600] # the site here with that file, until Ctrl+C
 //   pnpm failures clean <report> | clean --all
-//   pnpm failures state <n> investigating|fixed|not_repeated|ignored|new [--version <v>]
+//   pnpm failures state <n> investigating|fixed|not_repeated|ignored|new [--version <v>] [--lacking file,owner] [--tell]
 //   pnpm failures summary <report>            # Markdown for an issue or a PR: the technical part only
 //
 // Standard output is one line of JSON (`summary` and `--fenced` aside), everything else goes to standard error.
@@ -291,11 +291,20 @@ async function news(io: FailuresIo) {
   }
 }
 
-function setState(io: FailuresIo, id: number, state = '', version?: string) {
+function setState(
+  io: FailuresIo,
+  { id, state = '', version, lacking, tell }: Asked,
+) {
   if (!STATES.includes(state)) throw usage(`state: ${STATES.join('|')}`)
   if ((state === 'fixed') !== (version !== undefined))
     throw usage('--version goes with fixed, and only with it')
-  const change = { failure: id, state, ...(version && { version }) }
+  const change = {
+    failure: id(),
+    state,
+    ...(version && { version }),
+    ...(lacking && { lacking: lacking.split(',') }),
+    ...(tell && { tell }),
+  }
   return call<Failure>(io, 'set_failure_state', change)
 }
 
@@ -307,6 +316,8 @@ function parsed(argv: readonly string[]) {
       options: {
         all: { type: 'boolean' },
         fenced: { type: 'boolean' },
+        lacking: { type: 'string' },
+        tell: { type: 'boolean' },
         'no-link': { type: 'boolean' },
         port: { type: 'string', default: '3600' },
         version: { type: 'string' },
@@ -396,7 +407,7 @@ const COMMANDS = new Map<
   [
     'state',
     async (io, asked) => {
-      const now = await setState(io, asked.id(), asked.state, asked.version)
+      const now = await setState(io, asked)
       return json({ failure: now.id, state: now.state, fixedIn: now.fixedIn })
     },
   ],

@@ -46,6 +46,8 @@ const MIGRATIONS: readonly string[] = [
   ALTER TABLE reports ADD COLUMN failure INTEGER;
   CREATE INDEX reports_failure ON reports (failure);
   `,
+  // Why a Falha waits or could not be repeated (#2933): words of a fixed list.
+  'ALTER TABLE failures ADD COLUMN lacking TEXT',
 ]
 
 const open = (path: string) => {
