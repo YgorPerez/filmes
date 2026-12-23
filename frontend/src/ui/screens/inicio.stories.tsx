@@ -6,6 +6,9 @@ import { STORY_SENDS } from '../card-marks.fixture'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 import { OPEN_SESSION, TOLD_SESSION } from './session-samples.fixture'
 import { FILM_PAGE, SAMPLE_CARDS } from './title-samples.fixture'
+// `home.tsx` loads this piece on its own; here it comes with the story, so no
+// check waits for a file.
+import '../home-latest'
 
 // `/`, Início as a Dono reads it (#987): the recommendation, Pedir filme,
 // her Prateleiras and what lives under Hoje. Bruno is past the guide and
