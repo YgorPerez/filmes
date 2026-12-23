@@ -96,7 +96,7 @@ import {
   type ExternalSubtitle,
   type SubtitleCandidate,
 } from './subtitles'
-export { delayLabel, NUDGE_STEP } from './subtitle-delay'
+export { delayLabel, NUDGE_STEP, steppedDelay } from './subtitle-delay'
 export {
   languageName,
   subtitleCredit,
