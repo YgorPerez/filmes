@@ -2,12 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { Text, View, AppState, DeviceEventEmitter } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
+import { starsLabel } from './stars'
 
 type Pending = {
   id: string
   title: string
   day: string
+  /** The Nota of this device, 1 to 10. */
   mine: number
+  /** The saved one; 0 without one. */
   current: number
 }
 type Read = (
@@ -76,12 +79,14 @@ export function ViewingChoices({
       <Choice onPress={() => void decide(row, false)}>
         <Text className={label}>
           {row.current
-            ? 'Manter a nota salva · ' + row.current
+            ? 'Manter a nota salva · ' + starsLabel(row.current)
             : 'Manter sem nota'}
         </Text>
       </Choice>
       <Choice onPress={() => void decide(row, true)}>
-        <Text className={label}>Usar a deste aparelho · {row.mine}</Text>
+        <Text className={label}>
+          Usar a deste aparelho · {starsLabel(row.mine)}
+        </Text>
       </Choice>
     </View>
   ))

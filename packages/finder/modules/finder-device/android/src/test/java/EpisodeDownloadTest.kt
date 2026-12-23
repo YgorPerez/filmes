@@ -587,7 +587,13 @@ class EpisodeDownloadTest {
             content.allViews.filterIsInstance<android.widget.Button>()
                 .single { it.contentDescription == "Avaliar episódio anterior" }.performClick()
             val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
-            shadowOf(dialog).clickOnItem(7)
+            val scale = dialog.findViewById<android.view.View>(android.R.id.custom).allViews
+                .filter { it.isClickable && it.contentDescription != null }
+            // Ten halves of a star (#2967), given as the stored 1 to 10.
+            assertEquals(listOf("0,5", "1", "1,5", "2", "2,5", "3", "3,5", "4", "4,5", "5").map { "$it de 5 estrelas" },
+                scale.map { it.contentDescription }.toList())
+            scale.elementAt(7).performClick()
+            assertFalse(dialog.isShowing)
             val events = mutableListOf<JSONObject>()
             device.sync(token) { events.add(it); 200 }
             assertEquals(listOf(13000, 0, 0), events.map { it.getInt("position") })

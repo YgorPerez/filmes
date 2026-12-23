@@ -784,7 +784,12 @@ function Films({
             <span>{COMPATIBILITY.film(film.title, film.year)}</span>
             <Meta
               parts={[
-                COMPATIBILITY.ratings(mine, film.mine, theirs, film.theirs),
+                <span key="mine" className="inline-flex gap-1">
+                  {mine} <Stars rating={film.mine} />
+                </span>,
+                <span key="theirs" className="inline-flex gap-1">
+                  {theirs} <Stars rating={film.theirs} />
+                </span>,
               ]}
             />
           </li>

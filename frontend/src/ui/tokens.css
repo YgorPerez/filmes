@@ -97,7 +97,7 @@
   --text-control--line-height: 1.2;
   --text-control--font-weight: 500;
   /* A field's label, a fieldset's legend, a summary that opens, the
-   * Já vi note's name and the number on the 1 to 10 scale. */
+   * Já vi note's name. */
   --text-field-label: 14px;
   --text-field-label--font-weight: 700;
   --text-label: 12px;
@@ -109,7 +109,7 @@
   --text-slip-title--line-height: 1;
   --text-slip-title--font-weight: 800;
   --text-slip-title--letter-spacing: 0.08em;
-  /* A count in `font-display` ("1 de 3 feitos", "4 de 10") and the title on a cover
+  /* A count in `font-display` ("1 de 3 feitos", "4 de 20") and the title on a cover
    * with no poster. */
   --text-meta-strong: 13px;
   --text-meta-strong--font-weight: 700;

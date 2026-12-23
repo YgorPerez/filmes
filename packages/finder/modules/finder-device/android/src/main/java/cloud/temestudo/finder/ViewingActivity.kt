@@ -474,12 +474,10 @@ open class ViewingActivity : Activity() {
         if (!ended && current.show != null) offerDownload(person, current)
         if (at == null || ended || store.deviceToken() == null || !store.member(person)) return
         fun rate() {
-            AlertDialog.Builder(this).setTitle("Sua nota · ${current.title}")
-                .setItems(Array(10) { "Nota ${it + 1}" }) { _, i ->
-                    store.record(current, 0, true, i + 1, at)
-                    ratePrevious?.visibility = View.GONE
-                }
-                .setNegativeButton("Sem nota", null).show().styleOptions()
+            askNota(current.title) { rating ->
+                store.record(current, 0, true, rating, at)
+                ratePrevious?.visibility = View.GONE
+            }
         }
         if (!nextEpisode.offered) return rate()
         val button = ratePrevious ?: overlay.action("Avaliar episódio anterior", R.drawable.player_rate) {}.also { ratePrevious = it }

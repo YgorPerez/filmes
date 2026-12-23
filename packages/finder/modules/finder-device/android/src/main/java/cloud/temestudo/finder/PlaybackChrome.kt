@@ -192,21 +192,3 @@ internal fun AlertDialog.cinemaDialog() = apply {
         }
     }
 }
-
-internal fun AlertDialog.styleOptions() {
-    cinemaDialog()
-    listView.apply {
-        divider = null
-        setPadding(dp(8), dp(4), dp(8), dp(12))
-        selector = pill(token(R.color.finder_brand), dp(12))
-        setOnHierarchyChangeListener(object : android.view.ViewGroup.OnHierarchyChangeListener {
-            override fun onChildViewAdded(parent: View, child: View) {
-                (child as? TextView)?.apply {
-                    typeface = cinemaFont("archivo-strong")
-                    setTextColor(token(R.color.finder_fg))
-                }
-            }
-            override fun onChildViewRemoved(parent: View, child: View) = Unit
-        })
-    }
-}
