@@ -295,7 +295,7 @@ export default defineConfig({
                 // the client entry. Avoid a separate request for each one.
                 {
                   name: 'reads',
-                  test: /\/content\/(?:gallery|film-page|name-covers|lists|import-actions)\.ts$/,
+                  test: /\/content\/(?:gallery|film-page|lists|import-actions)\.ts$/,
                   minSize: 0,
                 },
                 // Both public account entry points use the same login UI and
@@ -311,7 +311,7 @@ export default defineConfig({
                 // one always loads both.
                 {
                   name: 'viewing',
-                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:title-back|title-tabs|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews|name-grid)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:title-back|title-tabs|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
                   priority: 7,
                 },
                 // The invite and the steps it shows (#2946): one file, that only
