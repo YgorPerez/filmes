@@ -1,6 +1,7 @@
 import type { ComponentProps } from 'react'
 import { Catalog } from './cinema'
 import type { ShelfData } from './client'
+import { FailureNotice } from './failure-notice'
 import { deviceDestinations } from './navigation'
 import { ScreenFrame } from './story-screen'
 import { framed, framedInBars, phone, tv } from './story-rooms'
@@ -36,7 +37,7 @@ function Inicio({
   shelf?: ShelfData
 } & Pick<
   ComponentProps<typeof Catalog>,
-  'dismissInvitation' | 'recovery' | 'retry'
+  'dismissInvitation' | 'recovery' | 'retry' | 'notice'
 >) {
   const menu = deviceDestinations({
     television,
@@ -79,6 +80,25 @@ export const PhoneInBars = {
 }
 
 export const TV = { ...tv, render: () => <Inicio television /> }
+
+/** The policy changed (#2930): the strip above the rows, until she closes it. */
+const policyChanged = (
+  <FailureNotice
+    person={ANA.person}
+    request={async () => ({ reports: { automatic: true, notice: 'shown' } })}
+    see={press}
+  />
+)
+
+export const PhonePolicy = {
+  ...phone,
+  render: () => <Inicio television={false} notice={policyChanged} />,
+}
+
+export const TVPolicy = {
+  ...tv,
+  render: () => <Inicio television notice={policyChanged} />,
+}
 
 // Her Sessão in progress takes the hero's place.
 const SESSION: ShelfData = { ...SHELF, session: 'sessao' }

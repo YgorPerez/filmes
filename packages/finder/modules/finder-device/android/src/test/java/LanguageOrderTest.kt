@@ -27,6 +27,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class])
 class LanguageOrderTest {
     class Viewing : ViewingActivity() {
+        override val requests by lazy { offline(store) }
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
             FoundSubtitles(emptyList())
         override val torrentWorker = java.util.concurrent.Executor { it.run() }

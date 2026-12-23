@@ -327,7 +327,7 @@ export function FailureReportScreen({ kept }: { kept: KeptReport }) {
             ['Navegador', browserOf(report)],
             ['Motor', device.engine],
             ['Sistema', joined([device.system, device.systemVersion])],
-            ['Aparelho', device.kind],
+            ['Aparelho', joined([device.kind, device.model])],
             ['Rede', device.network],
           ]}
         />

@@ -38,6 +38,7 @@ const TABS: Readonly<Record<string, Tab>> = {
   menu: 'you',
   you: 'you',
   device: 'you',
+  reports: 'you',
   accounts: 'you',
   social: 'you',
   import: 'you',

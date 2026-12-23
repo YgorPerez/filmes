@@ -13,6 +13,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal class ViewingLauncher(private val resume: () -> Unit = {}, private val returned: (String) -> Unit) : BaseActivityEventListener() {
@@ -85,6 +86,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     // Kept pages answer apart from the network, which may hold the worker for a minute.
     private val shelfWorker = Executors.newSingleThreadExecutor()
     private val pageWorker = Executors.newSingleThreadExecutor()
+    private val failureWorker = Executors.newSingleThreadExecutor()
     init {
         worker.execute { downloads.resume() }
     }
@@ -164,6 +166,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         worker.shutdownNow()
         shelfWorker.shutdownNow()
         pageWorker.shutdownNow()
+        failureWorker.shutdownNow()
         deliveryWorker.shutdownNow()
     }
 
@@ -433,6 +436,24 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
 
+    /**
+     * A Relatório de falha of the screens (#2930, app-failure-report.ts): whether one about `watchers` may leave, or,
+     * with a `report`, whether it arrived. It always answers, and nothing the server says of it signs this device out.
+     */
+    private fun tellFailure(input: JSONObject, promise: Promise) = worker.execute {
+        val people = input.optJSONArray("watchers") ?: JSONArray()
+        val watchers = List(people.length()) { people.getString(it) }
+        val bearer = requests.reporter(input.optBoolean("guest"), watchers, store.deviceToken(), account)
+        // The network takes its time apart from the screens' requests.
+        failureWorker.execute {
+            val report = input.optJSONObject("report")
+            val answer = if (report == null)
+                JSONObject().put("automatic", runCatching { requests.failures.leave(bearer, watchers) }.getOrDefault(false))
+            else JSONObject().put("sent", requests.failures.send(reactApplicationContext, bearer, watchers, report).name.lowercase())
+            promise.resolve(answer.toString())
+        }
+    }
+
     fun call(action: String, body: String?, promise: Promise) {
         if (action == "continuacao") {
             val held = body?.let { JSONObject(it).optString("held") }.orEmpty()
@@ -456,6 +477,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     .onSuccess { promise.resolve(it ?: "null") }
                     .onFailure { promise.reject("offline", "Unable to read saved page") }
             }
+            return
+        }
+        if (action == "falha") {
+            tellFailure(JSONObject(requireNotNull(body)), promise)
             return
         }
         // A cold recommendation may run for tens of seconds. Keep Explore
@@ -596,7 +621,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     "lista-criar", "lista-salvar",
                     "nome", "importar", "baixar", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
                     "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje", "retomar",
-                    "desmarcar-episodio", "termos-reproducao" ->
+                    "desmarcar-episodio", "termos-reproducao", "relatorios" ->
                         requests.request(action, requireNotNull(token), body)
                     else -> error("Unsupported device request")
                 }

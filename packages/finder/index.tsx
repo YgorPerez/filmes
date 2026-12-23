@@ -171,6 +171,9 @@ import { PairScreen } from './pair-screen'
 import { confirmEpisodes, episodeCounts } from './episode-marks'
 import { useShowProgress } from './show-progress'
 import { personalClient } from './personal'
+import { receiveFailures } from './failure-report'
+import { appFailures } from './app-failure-report'
+import { FailureNotice, FailureReportsScreen } from './failure-notice'
 import { PersonalArea } from './personal-screens'
 import { ImportScreen } from './import-screen'
 import { PersonalStatsArea } from './personal-stats-screen'
@@ -245,6 +248,12 @@ async function network(action: string, body?: Record<string, unknown>) {
   return JSON.parse(
     await device.call(action, body ? JSON.stringify(body) : null),
   )
+}
+/** A page of the site the app has none for, in the browser. */
+function openWeb(path: string) {
+  device
+    .call('navegador', JSON.stringify({ path }))
+    .catch(() => toast('Não foi possível abrir o navegador.'))
 }
 /** The native player, with the play's JSON. */
 const openPlayer = (body: string) => device.view(body)
@@ -511,6 +520,11 @@ type SessionsScreen = {
   access: SessionAccess
   back: ShelfScreen
 }
+/** Relatórios de falha of `person`, as Você read her profile now. */
+function reportsOf(person: string, menu: Menu): Screen {
+  const profile = menu.home.profiles.find((p) => p.person === person)
+  return profile ? { kind: 'reports', profile, menu } : menu
+}
 /** The pages of hers Você opens (#1952). */
 type Shortcut =
   | 'friends'
@@ -553,6 +567,8 @@ type Screen =
   | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
   | Menu
   | { kind: 'device'; home: ProfilesHome; menu: Menu }
+  /** Relatórios de falha of the profile in use (#2930). */
+  | { kind: 'reports'; profile: Profile; menu: Menu }
   | { kind: 'import'; menu: Menu; profile: Profile }
   | { kind: 'site'; target?: SitePath; menu: Menu }
   /** Her Perfil and Listas on the TV (#2155), back to the menu. */
@@ -1305,6 +1321,17 @@ function homeResumeState() {
 function Finder({ children }: { children: ReactNode }) {
   useEditSync(account, device.television)
   const invitation = useInvitation()
+  const guest = invitation.start !== null
+  useEffect(
+    () =>
+      receiveFailures(
+        appFailures(
+          (action, body) => device.call(action, body),
+          () => guest,
+        ),
+      ),
+    [guest],
+  )
   const {
     screen,
     shelfShell,
@@ -1705,6 +1732,23 @@ function Finder({ children }: { children: ReactNode }) {
         const next = await home()
         return next.kind === 'profiles'
           ? { kind: 'menu', home: next, back, focus }
+          : next
+      },
+      { shape: 'list', tab: 'you' },
+    )
+  }
+  /** From the strip on Início, with Você behind it. */
+  function seeReports(back: ShelfScreen) {
+    void open(
+      async () => {
+        const next = await home()
+        return next.kind === 'profiles'
+          ? reportsOf(back.chooser.person, {
+              kind: 'menu',
+              home: next,
+              back,
+              focus: 'reports',
+            })
           : next
       },
       { shape: 'list', tab: 'you' },
@@ -2592,6 +2636,10 @@ function Finder({ children }: { children: ReactNode }) {
             profile: () => profileSettings(from('profile')),
             device: () =>
               setScreen({ kind: 'device', home, menu: from('device') }),
+            ...(shelf && {
+              reports: () =>
+                setScreen(reportsOf(shelf.chooser.person, from('reports'))),
+            }),
             ...(home.id && {
               household: () =>
                 administer(home.id!, undefined, from('household')),
@@ -2636,6 +2684,28 @@ function Finder({ children }: { children: ReactNode }) {
           {button('Downloads', downloads)}
           {signOut(screen.menu.back?.chooser.person)}
         </>
+      )
+    },
+    reports: (screen) => {
+      const { profile } = screen
+      // Você reads the profiles again, which locks the ones with a PIN.
+      return profile.locked ? (
+        <PinPrompt
+          profile={profile}
+          television={device.television}
+          unlock={client.unlock}
+          cancel={back}
+          done={() =>
+            setScreen({ ...screen, profile: { ...profile, locked: false } })
+          }
+        />
+      ) : (
+        <FailureReportsScreen
+          person={profile.person}
+          request={network}
+          policy={device.television ? undefined : () => openWeb('/privacidade')}
+          back={back}
+        />
       )
     },
     session: (screen) => {
@@ -3190,6 +3260,11 @@ function Finder({ children }: { children: ReactNode }) {
               frame={frame}
               notice={
                 <>
+                  <FailureNotice
+                    person={screen.chooser.person}
+                    request={network}
+                    see={() => seeReports(screen)}
+                  />
                   {kept.length > 0 && (
                     <Text className={label}>
                       Salvo em {savedOn(kept[0].savedAt)}
@@ -3727,9 +3802,7 @@ function Finder({ children }: { children: ReactNode }) {
     if (place.page === 'site') {
       // In a browser, never in the app: the site's verified link would come
       // straight back here (#2788).
-      void device
-        .call('navegador', JSON.stringify({ path: placePath(place) }))
-        .catch(() => toast('Não foi possível abrir o navegador.'))
+      openWeb(placePath(place))
       return
     }
     const filters = place.page === 'explore' ? place.filters : undefined

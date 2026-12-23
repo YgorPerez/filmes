@@ -4818,6 +4818,30 @@ export async function casaWatchers(request: Request, people: string[]) {
   return watchers?.some((p) => p.locked) === false ? people : []
 }
 
+/** The device a Casa's token is of, for a Relatório de falha of the app
+ * (#2930), and who was watching among the slugs it says. Someone locked still
+ * counts for the switch (`asked`), and leaves no name. The refusal is never a
+ * 401 or a 410: either would unpair the device. */
+export async function reportingDevice(token: string) {
+  if (!deviceBearer('', token)) return forbidden()
+  const paired = await appEngine().run(tvProfiles(token))
+  if (paired.exitCode !== 0)
+    return result(paired).status === 503
+      ? response({ error: 'unavailable' }, 503)
+      : forbidden()
+  const { id, profiles } = paired.output
+  return {
+    id,
+    watchers(people: string[]) {
+      const known = selectedProfiles(people, profiles)
+      return {
+        watchers: known?.some((p) => p.locked) === false ? people : [],
+        asked: people.filter((p) => profiles.some((q) => q.person === p)),
+      }
+    },
+  }
+}
+
 function selectProfiles(entry: SharedSession, primary: string) {
   if (entry.primary !== primary) {
     delete entry.savedHome

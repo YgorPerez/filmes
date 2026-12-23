@@ -100,6 +100,19 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         }
     }
 
+    /** Relatórios de falha (#2930), with the Casa's token of [token] as [reporter] gives it. */
+    val failures by lazy { FailureReports(client) }
+
+    fun reporter(token: String) = bearer(token, castProof)
+
+    /** Whose login says who she is: the Casa's of [token] for its profiles, else her own Conta's. A guest's report has
+     * neither, whoever this device belongs to. */
+    fun reporter(guest: Boolean, watchers: List<String>, token: String?, account: PersonalAccount): String? {
+        if (guest) return null
+        val household = token?.let(::reporter)
+        return household?.takeIf { watchers.isNotEmpty() } ?: runCatching { account.reporter() }.getOrNull() ?: household
+    }
+
     private fun bearer(token: String, proof: String?) = store.bearer(token) + (proof?.let { ".$it" } ?: "")
 
     fun request(action: String, token: String, body: String? = null, trace: PlaybackTrace.Attempt? = null): Pair<Int, String> {

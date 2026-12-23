@@ -52,9 +52,17 @@ const signatureOf = (report: FailureReport): FailureSignature => ({
   at: placeOf(report),
 })
 
-/** Whether `version` came after `than`, both of the same client. The site's
- * begin with the time of their commit, so their text is in order. */
-const isLater = (version: string, than: string) => version > than
+/** Whether `version` came after `than`, both of the same `client`. The site's
+ * begin with the time of their commit, so their text is in order; the app's
+ * are its version code, a number (#2930). */
+const isLater = (
+  client: FailureReport['client'],
+  version: string,
+  than: string,
+) =>
+  client === 'site'
+    ? version > than
+    : version.localeCompare(than, 'en', { numeric: true }) > 0
 
 /** What an admin is told at once: a Falha never seen, or a fixed one that
  * came back. */
@@ -112,14 +120,18 @@ export const joinFailure = (
     known.state === 'fixed' &&
     version !== null &&
     fixedIn !== null &&
-    isLater(version, fixedIn)
+    isLater(report.client, version, fixedIn)
   // A report that waited offline may be of an older version than the first.
   const first =
-    version && known.first_version && isLater(version, known.first_version)
+    version &&
+    known.first_version &&
+    isLater(report.client, version, known.first_version)
       ? known.first_version
       : (version ?? known.first_version)
   const last =
-    version && known.last_version && isLater(known.last_version, version)
+    version &&
+    known.last_version &&
+    isLater(report.client, known.last_version, version)
       ? known.last_version
       : (version ?? known.last_version)
   db.prepare(

@@ -156,6 +156,7 @@ class SubtitlesTest {
     }
 
     class RealDebridPhone : ViewingActivity() {
+        override val requests by lazy { offline(store) }
         override val store by lazy {
             val key = KeyGenerator.getInstance("AES").generateKey()
             FinderStore(this) { key }.also { it.pair("fixture") }
