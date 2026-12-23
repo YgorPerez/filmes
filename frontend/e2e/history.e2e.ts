@@ -1,9 +1,9 @@
-// The Histórico (#1743, map #1740), over the build and on the fixture copy:
-// a Dono gives a Nota on the film's page, opens her Histórico from Você,
-// edits the watch (day, Nota, what she thought, spoiler) and removes it.
-// Each project logs in as a Dono of its own, so the phone's Histórico and
-// the desktop's never meet on the shared server. `E2E_SCREENSHOTS=<folder>`
-// saves a capture of each screen.
+// The Diário (#1743, #2983), over the build and on the fixture copy: a Dono
+// gives a Nota on the film's page, opens her Diário from Você, opens the
+// entry by its poster, edits it (day, Nota, what she thought, spoiler) and
+// removes it. Each project logs in as a Dono of its own, so the phone's
+// Diário and the desktop's never meet on the shared server.
+// `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { markEpisodes } from '@filmes/engine'
 import {
@@ -11,26 +11,24 @@ import {
   addOwner,
   expect,
   loginAs,
-  notice,
   openVia,
   reactHydrated,
   snap,
   test,
 } from './support'
 
-test('a Nota is a watch she edits and removes in her Histórico', async ({
+test('a Nota is an entry she edits and removes in her Diário', async ({
   page,
 }, info) => {
-  const email = `historico-${info.project.name}@example.org`
-  await addOwner(`Histórico ${info.project.name}`, email)
+  const email = `diario-${info.project.name}@example.org`
+  await addOwner(`Diário ${info.project.name}`, email)
   await loginAs(page, email)
 
-  // The Histórico is the row of Você where the Diário was.
-  await openVia(page, 'Você', 'Histórico')
-  await expect(page).toHaveURL(/\/historico$/)
-  await expect(page.getByText('Nada no Histórico ainda')).toBeVisible()
+  await openVia(page, 'Você', 'Diário')
+  await expect(page).toHaveURL(/\/diario$/)
+  await expect(page.getByText('Nada no Diário ainda')).toBeVisible()
 
-  // A Nota on the film's page is a watch.
+  // A Nota on the film's page is an entry.
   await page.goto('/filme/tt9000101')
   const vi = page.getByRole('button', { name: 'Vi', exact: true })
   await reactHydrated(vi)
@@ -43,19 +41,21 @@ test('a Nota is a watch she edits and removes in her Histórico', async ({
     page.getByRole('status').filter({ hasText: 'Nota salva.' }),
   ).toBeVisible()
 
-  // An old Diário link opens the Histórico.
-  await page.goto('/diario')
-  await expect(page).toHaveURL(/\/historico$/)
-  const list = page.getByRole('list', { name: 'Histórico' })
-  const row = list.getByRole('listitem')
-  await expect(row).toHaveCount(1)
-  await expect(row).toContainText('O Farol de Areia')
-  await expect(row).toContainText('4,5 de 5 estrelas')
-  await snap(page, info, 'historico-lista')
+  // An old Histórico link opens the Diário.
+  await page.goto('/historico')
+  await expect(page).toHaveURL(/\/diario$/)
+  const poster = page.getByRole('button', { name: /^O Farol de Areia/ })
+  await expect(poster).toHaveCount(1)
+  await expect(poster).toHaveAccessibleName(/4,5 de 5 estrelas/)
+  await reactHydrated(poster)
+  await snap(page, info, 'diario')
 
-  await row.getByText('Editar', { exact: true }).click()
-  const edit = page.getByRole('form', { name: 'Editar O Farol de Areia' })
-  await edit.getByLabel('Quando você viu').fill('18/11/2026')
+  await poster.click()
+  const sheet = page.getByRole('dialog', { name: 'O Farol de Areia (2012)' })
+  await expect(sheet).toContainText('no Finder')
+  await sheet.getByRole('button', { name: 'Editar', exact: true }).click()
+  const edit = sheet.getByRole('form', { name: 'Editar O Farol de Areia' })
+  await edit.getByLabel('Quando você viu').fill('18/10/2026')
   await edit
     .getByRole('radio', { name: '3,5 de 5 estrelas', exact: true })
     .check()
@@ -63,21 +63,26 @@ test('a Nota is a watch she edits and removes in her Histórico', async ({
     .getByRole('textbox', { name: /^O que achou/ })
     .fill('A última meia hora, no farol.')
   await edit.getByRole('checkbox', { name: 'Tem spoiler' }).check()
-  await snap(page, info, 'historico-editar')
+  await snap(page, info, 'diario-editar')
   await edit.getByRole('button', { name: 'Salvar' }).click()
 
-  await expect(notice(page)).toHaveText('Pronto: mudou.')
-  await expect(row).toContainText('18 nov 2026')
-  await expect(row).toContainText('3,5 de 5 estrelas')
-  // Folded behind the Spoiler (the Editar form's textarea holds it too).
+  // The sheet closes over the entry, in the month of its new day.
+  await expect(sheet).toBeHidden()
+  await expect(page.getByText('Pronto: mudou.')).toBeVisible()
   await expect(
-    row.locator('p', { hasText: 'A última meia hora, no farol.' }),
-  ).toBeHidden()
+    page.getByRole('region', { name: 'Outubro de 2026' }).getByRole('button'),
+  ).toHaveAccessibleName(/3,5 de 5 estrelas/)
 
-  await row.getByText('Apagar', { exact: true }).click()
-  await row.getByRole('button', { name: 'Sim, apagar' }).click()
-  await expect(notice(page)).toHaveText('Apagado do Histórico.')
-  await expect(page.getByText('Nada no Histórico ainda')).toBeVisible()
+  await poster.click()
+  await expect(sheet).toContainText('18 out 2026')
+  // Folded behind the Spoiler.
+  await expect(
+    sheet.locator('p', { hasText: 'A última meia hora, no farol.' }),
+  ).toBeHidden()
+  await sheet.getByRole('button', { name: 'Apagar', exact: true }).click()
+  await sheet.getByRole('button', { name: 'Sim, apagar' }).click()
+  await expect(page.getByText('Apagado do Diário.')).toBeVisible()
+  await expect(page.getByText('Nada no Diário ainda')).toBeVisible()
 })
 
 test('private episodes @layout', async ({ page }, info) => {
@@ -102,8 +107,9 @@ test('private episodes @layout', async ({ page }, info) => {
       ),
     )
   await loginAs(page, email)
-  await page.goto('/historico')
+  await page.goto('/diario')
   await snap(page, info, 'episodios-inicio')
+  await page.getByText('Episódios que você marcou').click()
   await page
     .getByText(/Vila Serena/)
     .first()
@@ -114,6 +120,7 @@ test('private episodes @layout', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Desmarcar T1E1' }).click()
   await expect(page.getByText(/Chegada/)).toHaveCount(0)
   await page.reload()
+  await page.getByText('Episódios que você marcou').click()
   await page
     .getByText(/Vila Serena/)
     .first()

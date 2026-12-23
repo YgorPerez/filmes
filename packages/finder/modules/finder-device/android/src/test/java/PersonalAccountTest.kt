@@ -268,6 +268,9 @@ class PersonalAccountTest {
         // A refusal keeps its code for the screen to say.
         site.routes["/api/pessoal/lista-criar"] = mutableListOf(400 to """{"error":"name_required"}""")
         assertEquals(400 to """{"error":"name_required"}""", account.act("lista-criar", "{}"))
+        // An entry of her Diário (#2983), and why it did not change.
+        site.routes["/api/pessoal/diario"] = mutableListOf(404 to """{"error":"alvo"}""")
+        assertEquals(404 to """{"error":"alvo"}""", account.act("diario", """{"action":"apagar"}"""))
         assertThrows(IllegalArgumentException::class.java) { account.act("perfil", "{}") }
         assertThrows(IllegalArgumentException::class.java) { account.act("../tv/sair", "{}") }
     }

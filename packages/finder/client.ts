@@ -11,6 +11,7 @@ import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
 import type { Filters, Discovery, Option } from './discovery'
 import { clockText } from './live.ts'
+import type { DiaryDone, DiaryPost } from './diary.ts'
 import { deadline } from './page-cache.ts'
 import type { Film } from './screens'
 import type { PlaybackPreferences } from './settings'
@@ -250,6 +251,7 @@ type Request = (
     | 'amigos'
     | 'estatisticas'
     | 'desmarcar-episodio'
+    | 'diario'
     | 'perfil'
     | 'lista'
     | 'lista-criar'
@@ -813,6 +815,22 @@ export function finderClient(request: Request) {
       if (!page?.profile?.profile || !Array.isArray(page.history?.items))
         throw new Error('Invalid profile response')
       return page
+    },
+    /** The page of her Diário after `before`; the first without it. */
+    async diary(person: string, before?: string | null, personal = true) {
+      const page = (await request('diario', {
+        person,
+        ...(personal && { personal }),
+        ...(before && { before }),
+      })) as HistoryView
+      if (!Array.isArray(page?.items)) throw new Error('Invalid diary response')
+      return page
+    },
+    /** Edits or removes an entry of her Diário. */
+    async editDiary(person: string, entry: DiaryPost) {
+      const done = (await request('diario', { person, entry })) as DiaryDone
+      if (!done?.ok) throw new Error('Invalid diary response')
+      return done
     },
     async createList(person: string, title: string, film?: string) {
       const result = (await request('lista-criar', {

@@ -25,14 +25,14 @@ import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { SocialPage } from '#/ui/feed'
 import { shortDate } from '#/ui/dates'
 import { PROFILE } from '#/ui/social-labels'
-import { WATCH_HISTORY } from '#/ui/watch-labels'
 import {
   profileHistoryQuery,
   profileQuery,
   profileView,
   type ProfileView,
 } from '#/ui/social-queries'
-import { ProfileHistory } from '#/ui/history'
+import { DIARY } from '@filmes/finder/diary'
+import { ProfileDiary } from '#/ui/diary-grid'
 import { myTastePath } from '#/content/paths'
 import { readProfilePreview } from '#/content/social-preview'
 import { noindexPreviewHead } from '#/ui/route-head'
@@ -42,8 +42,8 @@ import { noindexPreviewHead } from '#/ui/route-head'
 // without her own Conta and an unknown handle are the same 404. Never indexed (`noindex`, in the head and the header).
 // Denunciar and Bloquear (#604) post to `/moderacao/acao`, which comes back here with `?moderacao=`, and a post reads the
 // Perfil again. `?como=seguidor` on her own Perfil (#1683, map #1676) reads it as one of her followers does, under a bar
-// that says so: no "só você", no private watch, no control of hers; on anyone else's it is ignored. Her Histórico (#1743,
-// map #1740), in place of the Diário and of "Já viu", grows as it scrolls, in its own infinite query by the engine's cursor.
+// that says so: no "só você", no private watch, no control of hers; on anyone else's it is ignored. Her Diário (#1743,
+// #2983), in place of "Já viu", grows as it scrolls, in its own infinite query by the engine's cursor.
 export const Route = createFileRoute('/u/$handle/')({
   validateSearch: (search: Record<string, unknown>) => ({
     seguir: followNotice(search.seguir),
@@ -239,7 +239,7 @@ function FollowerProfile({ page }: { page: ProfileView }) {
   )
 }
 
-/** Her Histórico (#1743), a page at a time; on her own Perfil with the switch off, her whole list, under the line that says
+/** Her Diário (#1743), a page at a time; on her own Perfil with the switch off, her whole list, under the line that says
  * no one else sees it and where to turn it on. */
 function History({
   handle,
@@ -253,9 +253,9 @@ function History({
   const list = useListPages(profileHistoryQuery(handle, asFollower))
   const read = list.pages.filter((page) => page !== null)
   return (
-    <ProfileHistory
+    <ProfileDiary
       handle={handle}
-      history={{
+      diary={{
         items: read.flatMap((page) => page.items),
         counts: read[0]?.counts ?? { films: 0, viewings: 0, shows: 0 },
         more: read.at(-1)?.next != null,
@@ -267,7 +267,7 @@ function History({
             href={myTastePath('conta', 'perfil')}
             className="underline underline-offset-3"
           >
-            {WATCH_HISTORY.section.off}
+            {DIARY.off}
           </AppLink>
         ),
       })}

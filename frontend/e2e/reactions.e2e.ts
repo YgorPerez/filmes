@@ -1,5 +1,5 @@
 // Curtidas and comments (#602, map #459): Dona B marks a public watch
-// (a Diário entry before #1744); Dona A, another Conta, opens its page from B's Perfil, hearts it
+// (an entry of the Diário); Dona A, another Conta, opens its page from B's Perfil, hearts it
 // and comments; a visitor with no login reads both, with the way in; B
 // removes A's comment on her entry. Then A comments on B's public Lista,
 // and B reports the comment from the Lista's page (#604's dialog). One
@@ -144,7 +144,7 @@ test('one Conta hearts and comments on another’s watch, which she removes @lay
     await writeEntry(b.slug, withReview)
     await loginAs(page, a.email)
     await page.goto(`/u/${b.slug}`)
-    await page.getByRole('link', { name: 'O Farol de Areia (2012)' }).click()
+    await page.getByRole('link', { name: /^O Farol de Areia/ }).click()
     // The watch's own page (#1747).
     await expect(page).toHaveURL(new RegExp(`/u/${b.slug}/historico/[^/?]+$`))
     const path = new URL(page.url()).pathname

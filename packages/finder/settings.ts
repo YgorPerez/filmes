@@ -16,7 +16,7 @@ export const SETTINGS = {
   /** Only a phone signs in as a person (#2102). */
   account: {
     title: 'Sua Conta',
-    lead: 'Seu Perfil, Listas, Histórico, Amigos e Estatísticas.',
+    lead: 'Seu Perfil, Listas, Diário, Amigos e Estatísticas.',
   },
   device: {
     title: 'Este aparelho',
