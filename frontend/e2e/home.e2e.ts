@@ -334,21 +334,29 @@ test("Ver todos opens the shelf's page, under Hoje", async ({ page }, info) => {
   await expect(grid).toBeVisible()
 })
 
-test('Ver todos does not move as the arrows come', async ({ page }) => {
-  // The arrows take the script to show. They used to push the link aside as
-  // they came, and a click at that moment ended on an arrow (#3018).
-  await homeWithShelves(page)
-  const row = page.getByRole('region', { name: 'Para você', exact: true })
-  const link = row.getByRole('link', { name: 'Ver todos de Para você' }).first()
-  const next = row.getByRole('button', { name: 'Próximos' })
-  await expect(next).toBeVisible()
-  const place = await link.boundingBox()
+test.describe('without the service worker', () => {
+  // Once it holds the scripts, a reload takes them from its cache, past the route below.
+  test.use({ serviceWorkers: 'block' })
 
-  await page.route('**/assets/*.js', (route) => route.abort())
-  await page.reload()
-  await expect(link).toBeVisible()
-  await expect(next).toHaveCount(0)
-  expect((await link.boundingBox())?.x).toBe(place?.x)
+  test('Ver todos does not move as the arrows come', async ({ page }, info) => {
+    test.skip(info.project.name === 'mobile', 'a finger drags the row')
+    // The arrows take the script to show. They used to push the link aside as
+    // they came, and a click at that moment ended on an arrow (#3018).
+    await homeWithShelves(page)
+    const row = page.getByRole('region', { name: 'Para você', exact: true })
+    const link = row
+      .getByRole('link', { name: 'Ver todos de Para você' })
+      .first()
+    const next = row.getByRole('button', { name: 'Próximos' })
+    await expect(next).toBeVisible()
+    const place = await link.boundingBox()
+
+    await page.route('**/assets/*.js', (route) => route.abort())
+    await page.reload()
+    await expect(link).toBeVisible()
+    await expect(next).toHaveCount(0)
+    expect((await link.boundingBox())?.x).toBe(place?.x)
+  })
 })
 
 test('with a mouse, the next arrow moves Para você', async ({ page }, info) => {
