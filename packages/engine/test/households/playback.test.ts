@@ -28,6 +28,7 @@ import {
   playbackPositions,
   tvShelves,
   unfinishedFilms,
+  filmPage,
   tvSession,
   tvTonight,
   tvWatched,
@@ -388,6 +389,24 @@ test('Continuar assistindo keeps the length she played, Remover hides a title un
   })
   await f.ok(dismissPlayback(token, 'iara', VILA))
   expect((await unfinished()).find((t) => t.id === VILA)).toBeUndefined()
+})
+
+test('Finder TV: a series in Continuar has the wide image its page brought (#3178)', async () => {
+  const { f, token } = await viewingFixture(useFixture())
+  const tmdb = { FILMES_TMDB_CHAVE: 'x', FILMES_GRAVACOES: RECORDINGS }
+  await f.ok(
+    markEpisodes({ person: 'iara', show: VILA, episodes: ['tt9050711'] }),
+  )
+  const resumed = async () =>
+    (await f.ok(tvShelves(token, 'iara'), tmdb)).unfinished.find(
+      (title) => title.id === VILA,
+    )
+  // The home asks TMDB for no series' image of its own.
+  expect(await resumed()).not.toHaveProperty('backdrop')
+  await f.ok(filmPage({ id: VILA }), tmdb)
+  expect(await resumed()).toMatchObject({
+    backdrop: 'https://image.tmdb.org/t/p/w1280/vIlAfUnDo.jpg',
+  })
 })
 
 test("the web home's Continuar assistindo is the TV's: the same titles, with the length she played, Remover and her series", async () => {

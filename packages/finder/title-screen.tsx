@@ -215,6 +215,11 @@ export function titlePage(
         askSimilar={() => app.askSimilar(screen, film)}
       >
         {({ page, actions, more, draw, openTab }) => {
+          // A series' wide image comes with its page (#3178): the player opens on it.
+          const wide = {
+            ...film,
+            backdrop: film.backdrop ?? page?.about.backdrop,
+          }
           const header = (play?: ReactNode) => (
             <>
               {!phone && <Brand onHome={goHome} />}
@@ -271,7 +276,7 @@ export function titlePage(
               }
               key={film.id}
               show={film.id}
-              seriesImage={film.backdrop || film.poster}
+              seriesImage={wide.backdrop || film.poster}
               resume={resume}
               // A Casa that does not play (#2610) offers no
               // download: the notice stands in for it.
@@ -326,10 +331,14 @@ export function titlePage(
                 )
               }
               initialAttendees={attendees}
-              play={(episode, attendees) => view(film.id, episode, attendees)}
+              play={(episode, attendees) =>
+                view(film.id, episode, attendees, wide)
+              }
               getReady={(episode, attendees) =>
                 plays && (
-                  <GetReady body={playBody(film.id, episode, attendees)} />
+                  <GetReady
+                    body={playBody(film.id, episode, attendees, wide)}
+                  />
                 )
               }
             />
