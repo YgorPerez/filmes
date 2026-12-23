@@ -1555,11 +1555,12 @@ test(
   },
 )
 
-// #2969: Filtros opens on Rápidos, the row's quick filters over the draft, and
-// on the main facets' chips. One state: what a tap turns on there shows in the
-// row after Ver N títulos, and the row's shows in Rápidos.
+// #2969: Filtros opens on Rápidos, Nota mínima and Já vi over the draft, and
+// on the main facets' chips; no filter is in both (#3131). One state: what a
+// tap turns on there shows in the row after Ver N títulos, and the row's shows
+// there.
 test(
-  'Rápidos and the row say the same, and two genres and a decade take three taps',
+  'Filtros and the row say the same, and two genres and a decade take three taps',
   { tag: '@layout' },
   async ({ page }, info) => {
     await loginAsBruno(page)
@@ -1574,7 +1575,14 @@ test(
     await snap(page, info, 'filtros-rapidos')
     for (const value of ['Drama', 'Comédia', 'anos 2010'])
       await filters.getByRole('button', { name: value, exact: true }).click()
-    await expect(chip(quick, 'Gênero · 2')).toBeVisible()
+    // Rápidos has Nota mínima's menu and Já vi, and no main facet.
+    await expect(quick.getByRole('button')).toHaveText(['Nota mínima'])
+    await expect(quick.getByRole('link')).toHaveText([
+      'Tanto faz',
+      'Já vi',
+      'Não vi',
+    ])
+    await expect(filters.getByText('2 escolhidos')).toBeVisible()
     // Já vi and a menu change the draft too, and Filtros stays open.
     await quick.getByRole('link', { name: 'Não vi' }).click()
     await quick.getByRole('button', { name: 'Nota mínima' }).click()
@@ -1593,13 +1601,14 @@ test(
     await page.goto('/explorar?sem-genero=Drama&visto=nao&ordem=ano')
     await expect(chip(row, 'Gênero: sem Drama')).toBeVisible()
     await openSheet(page)
-    await expect(chip(quick, 'Gênero: sem Drama')).toBeVisible()
+    const drama = filters.getByRole('button', { name: /^Drama/ })
+    await expect(drama).toHaveAttribute('data-state', 'exclude')
     await expect(quick.getByRole('link', { name: 'Não vi' })).toHaveAttribute(
       'aria-current',
       'true',
     )
     await filters.getByRole('button', { name: /^Limpar( tudo)?$/ }).click()
-    await expect(chip(quick, 'Gênero')).toBeVisible()
+    await expect(drama).toHaveAttribute('data-state', 'none')
     await apply.click()
     await expect(page).toHaveURL(/\/explorar\?ordem=ano$/)
     // Neither the menu nor the screens left an entry behind.
@@ -1635,22 +1644,25 @@ test(
     await snap(page, info, 'filtros-facetas')
 
     // The browser's Back pops a level too, and stays on Explorar.
-    await facets.getByRole('button', { name: /^Gênero/ }).click()
+    const all = facets
+      .getByRole('region', { name: 'Gênero' })
+      .getByRole('button', { name: /^Ver todos/ })
+    await all.click()
     const genre = sheet(page, 'Gênero')
     await expect(genre).toBeVisible()
     await page.goBack()
     await expect(facets).toBeVisible()
     await expect(page).toHaveURL(/\/explorar\?ordem=ano$/)
 
-    await facets.getByRole('button', { name: /^Gênero/ }).click()
+    await all.click()
     const drama = genre.getByRole('button', { name: /^Drama/ })
     await drama.click()
     await expect(drama).toHaveAttribute('data-state', 'include')
     await snap(page, info, 'filtros-genero')
     await genre.getByRole('button', { name: 'Voltar' }).click()
     await expect(
-      facets.getByRole('button', { name: /^Gênero.*Drama/ }),
-    ).toBeVisible()
+      facets.getByRole('button', { name: /^Drama/ }),
+    ).toHaveAttribute('data-state', 'include')
     await facets.getByRole('button', { name: /^Ver \d+ títulos?$/ }).click()
     await expect(facets).toBeHidden()
     await expect(page).toHaveURL(/\/explorar\?genero=Drama&ordem=ano$/)
