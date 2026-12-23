@@ -46,6 +46,20 @@ const EMSCRIPTEN = '4.0.21'
 
 const read = (path: string) => readFileSync(path, 'utf8')
 
+const emscriptenNotice = (commit: string): Notice => ({
+  name: `Emscripten ${EMSCRIPTEN} (código de ligação e libc musl)`,
+  license: 'MIT OR NCSA',
+  source: `https://github.com/emscripten-core/emscripten/tree/${commit}`,
+  texts: [
+    { title: 'LICENSE', text: read(join(VENDORED, 'emscripten-LICENSE.txt')) },
+    {
+      title: 'musl COPYRIGHT',
+      text: read(join(VENDORED, 'musl-COPYRIGHT.txt')),
+    },
+  ],
+  includes: [],
+})
+
 /** The FFmpeg build and the Emscripten glue inlined in Mediabunny's decoder
  * package `name`, from the provenance its README records. */
 const ffmpegEmbedded =
@@ -92,22 +106,7 @@ const ffmpegEmbedded =
           .map((file) => ({ title: file, text: read(join(licenses, file)) })),
         includes: [],
       },
-      {
-        name: `Emscripten ${EMSCRIPTEN} (código de ligação e libc musl)`,
-        license: 'MIT OR NCSA',
-        source: `https://github.com/emscripten-core/emscripten/tree/${emscripten[2]}`,
-        texts: [
-          {
-            title: 'LICENSE',
-            text: read(join(VENDORED, 'emscripten-LICENSE.txt')),
-          },
-          {
-            title: 'musl COPYRIGHT',
-            text: read(join(VENDORED, 'musl-COPYRIGHT.txt')),
-          },
-        ],
-        includes: [],
-      },
+      emscriptenNotice(emscripten[2]!),
     ]
   }
 
