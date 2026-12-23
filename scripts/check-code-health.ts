@@ -174,9 +174,10 @@ if (import.meta.main) {
   const reportFile = options.report
   const baseBranch = positionals[0] ?? 'origin/master'
 
-  const publish = (report: string) => {
+  // The report file is the PR comment's part: only what got worse.
+  const publish = (report: string, worse = false) => {
     console.log(report)
-    if (reportFile) writeFileSync(reportFile, `${report}\n`)
+    if (reportFile && worse) writeFileSync(reportFile, `${report}\n`)
     if (process.env.GITHUB_STEP_SUMMARY)
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`)
   }
@@ -223,6 +224,7 @@ if (import.meta.main) {
   const { passed, report } = codeHealthReport(found)
   publish(
     `${report}\n\nMeasured against ${mergeBase.slice(0, 8)}, the merge base with ${baseBranch}.`,
+    !passed,
   )
   process.exit(passed ? 0 : 1)
 }
