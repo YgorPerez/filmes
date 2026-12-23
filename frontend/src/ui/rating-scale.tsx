@@ -80,9 +80,8 @@ type SubmitProps = Common & {
 
 export type RatingScaleProps = FieldProps | TapProps | SubmitProps
 
-/** The ends of the scale, which the cells' names already say; the
- * Galeria's rating strip shows them too (#1297). */
-export function RatingEnds() {
+/** The ends of the scale, which the cells' names already say. */
+function RatingEnds() {
   return (
     <div
       aria-hidden="true"

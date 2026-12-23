@@ -1,9 +1,10 @@
-import { cardInfo, seenRating } from '@filmes/finder/title-card'
+import { cardInfo, type SeenMark } from '@filmes/finder/title-card'
 import type { HomeFilm } from './finder-home'
 import { Icon } from './icons'
 import { Poster } from './poster'
 import { cx } from './cx'
 import { Skeleton, SkeletonText } from './skeleton'
+import { Stars } from './star-scale'
 
 /** The link around a card: the whole card opens the title. */
 export const CARD_LINK =
@@ -26,7 +27,7 @@ type FinderCardProps = {
 
 /** The Finder's one title card (#1973), on every screen since #2718: the poster with her Já vi (#2151),
  * a thin bar along its bottom edge for what she saw and the episode tag of
- * a series, then the title and the year with the previsto and the IMDb
+ * a series, then the title and the year with the Nota prevista in stars (#2964) and the IMDb
  * rating. The link around it carries the
  * words (`cardLabel`). A page whose heading already names the title
  * draws it without the caption. */
@@ -70,12 +71,7 @@ export function FinderCard({
               {film.episode.code}
             </span>
           )}
-          {film.seen != null && (
-            <span className="inline-flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 font-ui text-overline whitespace-nowrap text-fg tabular-nums">
-              <Icon name="check" size={12} />
-              {seenRating(film.seen)}
-            </span>
-          )}
+          {film.seen != null && <SeenSeal mark={film.seen} />}
         </span>
       </div>
       {caption && (
@@ -87,6 +83,37 @@ export function FinderCard({
         />
       )}
     </div>
+  )
+}
+
+/** Her Já vi over the poster's foot: her Nota in stars, or a check for a
+ * title she saw without one (#2964). */
+function SeenSeal({ mark }: { mark: SeenMark }) {
+  return (
+    <span className="inline-flex h-7 items-center rounded-sm bg-canvas px-2 text-title-s text-fg">
+      {mark === 'seen' ? (
+        <Icon name="check" size={18} />
+      ) : (
+        <Stars rating={mark} className="[&_svg]:size-5" />
+      )}
+    </span>
+  )
+}
+
+/** The Nota prevista, "★ 4,5 pra você", and how sure it is where the card
+ * has the room. */
+function Predicted({
+  rating,
+  confidence,
+}: {
+  rating: number
+  confidence?: string | null
+}) {
+  return (
+    <span className="flex flex-wrap items-center gap-x-1 font-semibold text-mark-ink">
+      <Stars rating={rating} predicted forYou className="whitespace-normal" />
+      <span className="hidden @min-[8rem]:inline">· {confidence}</span>
+    </span>
   )
 }
 
@@ -129,15 +156,16 @@ function CardCaption({
         ) : (
           when && <span className="hidden @min-[6.9rem]:inline">{when}</span>
         )}
-        {prediction && (
-          <span className="font-semibold text-mark-ink">
-            {prediction}
-            <span className="hidden @min-[5.8rem]:inline"> · {confidence}</span>
-          </span>
+        {prediction !== undefined && (
+          <Predicted rating={prediction} confidence={confidence} />
         )}
         {imdb && (
           <span
-            className={prediction ? 'hidden @min-[4.9rem]:inline' : undefined}
+            className={
+              prediction === undefined
+                ? undefined
+                : 'hidden @min-[4.9rem]:inline'
+            }
           >
             {imdb}
           </span>
