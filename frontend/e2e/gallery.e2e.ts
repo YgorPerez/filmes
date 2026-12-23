@@ -551,7 +551,8 @@ test('the rating mode writes five Notas in one Pronto', async ({
   // Written, nothing waits: the bar at the foot is gone.
   await expect(page.getByText('5 notas a gravar')).toHaveCount(0)
 
-  await page.goto('/meu-gosto?aba=notas')
+  await page.goto(`/pessoas/${slug}`)
+  await section(page, 'Notas').getByText('Ver as Notas, uma a uma').click()
   for (const title of titles)
     await expect(section(page, 'Notas').getByText(title)).toBeVisible()
 })
