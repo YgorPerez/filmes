@@ -16,6 +16,9 @@ import {
   test,
 } from './support'
 
+// One test takes a table away from the server they share: another's page beside
+// it would fail too, and be a Falha of its own.
+test.describe.configure({ mode: 'default' })
 test.beforeAll(() => {
   makeBrunoAdmin()
 })
@@ -141,16 +144,23 @@ test('a page that cannot load what sends the failure leaves it for the next one,
   )
   await page.goto('/voce')
   await expect.poll(waiting).toContain('"raw":')
+  expect(await waiting()).not.toContain('SEGREDO')
 
   await context.unroute('**/assets/web-failure-report-*.js')
   const sent = reportSent(page)
   await page.goto('/voce')
   expect((await sent).status()).toBe(204)
-  // What the error said stayed on the device, and is gone from it.
   const body = (await sent).request().postData()
   expect(body).toContain('"code":"type_error"')
   expect(body).not.toContain('SEGREDO')
   await expect.poll(waiting).toBeNull()
+
+  // The same error on a page that could send it is the same failure.
+  await page.evaluate(() => sessionStorage.removeItem('broken'))
+  const again = reportSent(page)
+  await page.goto('/voce')
+  expect((await again).status()).toBe(204)
+  await openFailure(page, 'page-pending.ts')
 
   // Where every sign-out ends.
   await page.evaluate(() => localStorage.setItem('finder.failures', '[]'))

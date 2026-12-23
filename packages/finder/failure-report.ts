@@ -102,6 +102,12 @@ export function receiveFailures(receiver: FailureReceiver) {
   }
 }
 
+/** The messages that say what an error is, without what they quote: React's
+ * build numbers its own, the server gives the page its request's number
+ * (`failedRequest`), and a chunk or the network that is missing. */
+export const TOLD =
+  /^Minified React error #(\d{1,4})|^server_failure:([\da-f-]{36})$|(dynamically imported module|Importing a module script failed)|^(?:Failed to fetch(?! dyn)|Load failed|NetworkError|network error)/
+
 /** A failure as it waits on the device (#2929): what a page can say of it
  * with nothing else loaded. */
 export type WaitingFailure = {
@@ -118,9 +124,23 @@ export type WaitingFailure = {
     }
   /** How many times it failed. */
   times?: number
-  /** The error of a page that could not load what tells it: this device's
-   * alone, until the next page takes its facts and deletes it. */
+  /** The error (`rawOf`) of a page that could not load what tells it, until
+   * the next page takes its facts. */
   raw?: unknown
+}
+
+/** An error as JSON keeps it, with what caused it. Of what it says, only the
+ * words of `TOLD`: the rest can quote a name, a title or a link. */
+export function rawOf(error: unknown): unknown {
+  const { name, message, stack, cause } = (error ?? {}) as Error
+  return (
+    stack && {
+      name,
+      message: TOLD.exec(message)?.[0],
+      stack: stack.replace(message, ''),
+      cause: rawOf(cause),
+    }
+  )
 }
 
 /** What a page knows of itself as something fails: its route, with the
