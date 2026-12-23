@@ -34,7 +34,7 @@ import {
   type Visibility,
 } from './visibility.ts'
 import { displayTitleSql } from '../catalog/title.ts'
-import type { FeedPerson } from './watched.ts'
+import type { FeedPerson } from './feed.ts'
 
 // A Lista (`FilmList`, #595, map #459): a Pessoa's own collection of films, ranked or not, with a note per film,
 // public or only hers. Its document is `lists/<owner>/<id>.md` in filmes-dados, only frontmatter, read and written

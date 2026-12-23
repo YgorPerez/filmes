@@ -541,9 +541,9 @@ const noneUnseen = <A, R>(
   )
 
 /** Every watch of her Histórico the viewer sees, as `history` gives them; none of a Perfil the viewer does not see. */
-export const wholeHistory = (person: string, viewer: Viewer) =>
+export const wholeHistory = (person: string, viewer: Viewer, as?: ViewAs) =>
   noneUnseen(
-    Effect.map(readHistory(person, viewer), ({ self, watches }) =>
+    Effect.map(readHistory(person, viewer, as), ({ self, watches }) =>
       watches.map(({ item }) => readBy(self)(item)),
     ),
   )
