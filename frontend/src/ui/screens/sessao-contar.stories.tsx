@@ -73,6 +73,8 @@ export const Web: StoryObj<typeof FeedbackScreen> = {
     await expect(
       canvas.queryByRole('button', { name: 'Gravar e fechar a Sessão' }),
     ).toBeNull()
+    // Only the posters, until one is chosen (#2982).
+    await expect(canvas.getAllByRole('region')).toHaveLength(1)
     await userEvent.click(
       canvas.getByRole('button', { name: /^Central do Brasil/u }),
     )
@@ -83,6 +85,9 @@ export const Web: StoryObj<typeof FeedbackScreen> = {
     await expect(
       canvas.getByRole('button', { name: 'Gravar e fechar a Sessão' }),
     ).toBeEnabled()
+    await expect(
+      canvas.getByRole('region', { name: 'Satisfação' }),
+    ).toBeVisible()
     await userEvent.click(canvas.getByRole('button', { name: 'Trocar' }))
     await expect(
       canvas.getByRole('button', { name: /^Central do Brasil/u }),

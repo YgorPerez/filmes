@@ -3,6 +3,9 @@
 
 import { expect, loginAsBruno, snap, test } from './support'
 
+/** Every screen is measured, also after one that is off. */
+const expectAll = expect.configure({ soft: true })
+
 const SCREENS = [
   '/',
   '/explorar',
@@ -32,35 +35,37 @@ test(
     await loginAsBruno(page)
     // Short enough for every screen to scroll to its end.
     await page.setViewportSize({ width: 412, height: 320 })
-    const ends: Record<string, number> = {}
     for (const path of SCREENS) {
       await page.goto(path)
       await page.waitForLoadState('networkidle')
-      ends[path] = await page.evaluate(() => {
-        scrollTo({ top: document.body.scrollHeight, behavior: 'instant' })
-        const bar = document.querySelector('[data-tab-bar] nav')!
-        // What is seen in the page: words, pictures, fields and boxes, and
-        // the whole of a link or a button, which a finger takes.
-        const seen = [...document.querySelectorAll('#conteudo *')].filter(
-          (el) =>
-            el.checkVisibility() &&
-            !el.closest('.sr-only') &&
-            (el.matches('a, button, img, svg, input') ||
-              getComputedStyle(el).borderBottomWidth !== '0px' ||
-              [...el.childNodes].some(
-                (node) => node.nodeType === 3 && node.nodeValue?.trim(),
-              )),
-        )
-        const last = Math.max(
-          ...seen.map((el) => el.getBoundingClientRect().bottom),
-        )
-        return Math.round(bar.getBoundingClientRect().top - last)
-      })
+      const end = () =>
+        page.evaluate(() => {
+          scrollTo({ top: document.body.scrollHeight, behavior: 'instant' })
+          const bar = document.querySelector('[data-tab-bar] nav')!
+          // What is seen in the page: words, pictures, fields and boxes, and
+          // the whole of a link or a button, which a finger takes.
+          const seen = [...document.querySelectorAll('#conteudo *')].filter(
+            (el) =>
+              el.checkVisibility() &&
+              !el.closest('.sr-only') &&
+              (el.matches('a, button, img, svg, input') ||
+                getComputedStyle(el).borderBottomWidth !== '0px' ||
+                [...el.childNodes].some(
+                  (node) => node.nodeType === 3 && node.nodeValue?.trim(),
+                )),
+          )
+          const last = Math.max(
+            ...seen.map((el) => el.getBoundingClientRect().bottom),
+          )
+          return Math.round(bar.getBoundingClientRect().top - last)
+        })
+      // The Diário draws a card once it is near (`content-visibility`), so a
+      // page takes its real height only after the scroll. The page's height
+      // is whole pixels and its text's is not: an end can round one off.
+      await expectAll
+        .poll(async () => Math.abs((await end()) - 32) <= 1, { message: path })
+        .toBe(true)
       await snap(page, info, `end${path.replaceAll('/', '_')}`)
     }
-    // The page's height is whole pixels and its text's is not, so an end can
-    // round one off.
-    const off = Object.entries(ends).filter(([, end]) => Math.abs(end - 32) > 1)
-    expect(off).toEqual([])
   },
 )

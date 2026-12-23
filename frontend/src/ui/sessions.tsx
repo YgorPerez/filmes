@@ -83,6 +83,8 @@ import {
 } from '#/content/form-fields'
 import { PairwiseAnswers } from './session-frame'
 import { PredictionBreakdownLoader } from './film-loaders'
+import { useSearchCovers } from './film-search'
+import { RowCover } from './row-cover'
 import { NOMINATE } from './gallery-query'
 import { openVoting, useVotingKept } from './vote-sides'
 import { FilmTitle } from './ds/film-cover'
@@ -1182,6 +1184,11 @@ function Tape({ page }: TapeProps) {
   const { billboard } = page
   const { card, reactions } = returnedReactions(billboard)
   const { title, filmPage, diary } = returnedFilm(page)
+  // Off the shelf, its poster is asked, as on Contar como foi (#2982).
+  const known = card?.poster
+  const film = s.chosen?.id
+  const covers = useSearchCovers(film && !known ? [film] : [])
+  const poster = known ?? (film && covers[film]) ?? null
   const again = `/sessoes/nova?${new URLSearchParams({
     presentes: s.attendees.map((a) => a.person).join(','),
   }).toString()}`
@@ -1194,12 +1201,15 @@ function Tape({ page }: TapeProps) {
         {session.returned}
       </h2>
       {title ? (
-        <FilmTitle
-          as="p"
-          title={title}
-          href={filmPage}
-          titleClassName="text-title-m"
-        />
+        <div className="flex items-center gap-lg">
+          <RowCover src={poster} large />
+          <FilmTitle
+            as="p"
+            title={title}
+            href={filmPage}
+            titleClassName="text-title-m"
+          />
+        </div>
       ) : (
         <p className="text-title-m">{session.returnedNothing}</p>
       )}

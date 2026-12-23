@@ -877,19 +877,27 @@ const VOTING = 'filmes-votacao:'
 const OPEN_EVENT = 'filmes-votar'
 const SAVED_EVENT = 'filmes-votacao'
 
-/** Asks the Session page's swipe to open. */
+/** The Session whose Votar nobody has opened yet. */
+let unopened: string | null = null
+
+/** Asks the Session page's swipe to open: now, or as soon as it listens. The
+ * head may be ready before the swipe is, and the press was lost (#2982). */
 export function openVoting(session: string) {
-  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: session }))
+  unopened = session
+  window.dispatchEvent(new Event(OPEN_EVENT))
 }
 
 /** Calls `open` whenever Votar asks for the swipe of `session`; gives
  * what stops listening. */
 export function onOpenVoting(session: string, open: () => void) {
-  const listen = (event: Event) => {
-    if ((event as CustomEvent<unknown>).detail === session) open()
+  const take = () => {
+    if (unopened !== session) return
+    unopened = null
+    open()
   }
-  window.addEventListener(OPEN_EVENT, listen)
-  return () => window.removeEventListener(OPEN_EVENT, listen)
+  window.addEventListener(OPEN_EVENT, take)
+  take()
+  return () => window.removeEventListener(OPEN_EVENT, take)
 }
 
 const local = () => (typeof window === 'undefined' ? null : openStorage())

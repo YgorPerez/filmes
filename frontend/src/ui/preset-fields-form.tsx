@@ -4,12 +4,12 @@ import { ValidatedForm } from './post-form'
 import { controlValues, STALE_SESSIONS } from './session-actions'
 import { SESSIONS } from './billboard-lines'
 import { useState, type ReactNode, useEffect } from 'react'
+import { type HouseholdDefaults } from '#/content/session-request'
 import {
-  type HouseholdDefaults,
   MAX_CHILD_AGE,
   type Uncounted,
   type RequestCount,
-} from '#/content/session-request'
+} from '#/content/request-form'
 import type { DefaultsChoices } from '#/platform/households'
 import { DjPanel, PanelButton, usePanel } from './adjust'
 import { chipMoods, HOUSEHOLD_DEFAULTS } from './household-settings'

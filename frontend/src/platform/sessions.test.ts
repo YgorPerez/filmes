@@ -62,7 +62,7 @@ import { signedUp } from '../../../packages/engine/test/consent.ts'
 import {
   parseSessionRequest,
   type SessionRequestForm,
-} from '#/content/session-request'
+} from '#/content/request-form'
 import {
   newSessionDraft,
   repeatDraft,
