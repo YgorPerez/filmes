@@ -19,7 +19,6 @@ import { useMutationSubmit } from './mutation-submit'
 import {
   FOLLOW,
   FOLLOW_LIST,
-  PROFILE,
   PROFILE_SWITCH,
   SHOW_HISTORY,
   REACTIONS,
@@ -34,8 +33,6 @@ import {
 } from 'react'
 import type {
   FollowPerson,
-  FilmListJson,
-  PublicProfile,
   BlockedPerson,
   PublicCommentJson,
 } from '@filmes/engine'
@@ -48,19 +45,13 @@ import {
   SocialPage,
   ProfileSearch,
 } from './feed'
-import { SkeletonText, Skeleton } from './ds/skeleton'
-import type { ScreenBack } from './ds/screen-back-link'
+import { SkeletonText } from './ds/skeleton'
 import { useBack, FOLLOWER_VIEW } from './came-from'
 import { AppLink, BusyLabel, Button } from './ds/button'
 import { Icon, type IconName } from './ds/icons'
-import type { ProfileFavorite } from '#/platform/favorites'
 import type { ReactionsData } from '#/platform/lists'
-import { FavoritePosters } from './favorite-posters'
-import { followerViewPath, publicStatsPath, myTastePath } from '#/content/paths'
 import {
   BLOCKED_PATH,
-  profilePath,
-  HISTORY_PATH,
   MODERATION_ACTION,
   type ModerationNotice as Done,
   type ModerationRefusal,
@@ -71,8 +62,6 @@ import {
 import { MODERATION, targetSubject, REASON_OPTIONS } from './account-labels'
 import { MY_LISTS } from '#/content/session-request'
 import { Panel } from './ds/panel'
-import { FILM_LIST } from './list-words'
-import { PUBLIC_STATS } from './household-settings'
 import { Choices, TextArea } from './ds/field'
 import { Sheet } from './ds/sheet'
 import { cx } from './ds/cx'
@@ -82,11 +71,8 @@ import { cx } from './ds/cx'
 // (`profile-moderation.tsx`) and an Ocultar (`comment-moderation.tsx`). Its own button sends, Cancelar closes; Esc
 // and a tap on the dimmed room close too.
 
-type ModerationDialogProps = {
+type ModerationSheetProps = {
   values?: Record<string, string | undefined>
-  /** The button that opens it. */
-  open: string
-  icon?: IconName
   title: string
   lead: string
   back: string
@@ -97,13 +83,12 @@ type ModerationDialogProps = {
   children?: ReactNode
 }
 
-/** A quiet button in the neutral ink that raises a sheet with a form posted to
- * `/moderacao/acao`, which goes back to `back`: the lead, the fields,
- * the form's own submit and Cancelar. */
-export function ModerationDialog({
+/** A sheet with a form posted to `/moderacao/acao`, which goes back to
+ * `back`: the lead, the fields, the form's own submit and Cancelar. */
+export function ModerationSheet({
+  shown,
+  close,
   values,
-  open,
-  icon,
   title,
   lead,
   back,
@@ -111,9 +96,47 @@ export function ModerationDialog({
   sending,
   danger = false,
   children,
-}: ModerationDialogProps) {
+}: ModerationSheetProps & { shown: boolean; close: () => void }) {
+  return (
+    <Sheet open={shown} onClose={close} title={title} description={lead}>
+      {/* The page stays (a Perfil, an entry): once it has the answer,
+          the sheet closes over it. */}
+      <PostAnswers onAnswer={() => close}>
+        <ValidatedForm
+          submit={moderationActionSubmit}
+          values={{ ...values, voltar: back }}
+          action={MODERATION_ACTION}
+          className="flex flex-col gap-5"
+        >
+          {(busy) => (
+            <>
+              {children}
+              <DialogActions
+                busy={busy}
+                danger={danger}
+                label={submit}
+                pending={sending}
+                close={close}
+              />
+            </>
+          )}
+        </ValidatedForm>
+      </PostAnswers>
+    </Sheet>
+  )
+}
+
+/** A quiet button in the neutral ink that raises the sheet. */
+export function ModerationDialog({
+  open,
+  icon,
+  ...sheet
+}: ModerationSheetProps & {
+  /** The button that opens it. */
+  open: string
+  icon?: IconName
+}) {
   const [shown, setShown] = useState(false)
-  const close = () => setShown(false)
   // The sheet opens only with the JavaScript: until the page hydrates the
   // button waits disabled, or a tap would be lost (#984).
   const live = useHydrated()
@@ -129,31 +152,7 @@ export function ModerationDialog({
       >
         {open}
       </Button>
-      <Sheet open={shown} onClose={close} title={title} description={lead}>
-        {/* The page stays (a Perfil, an entry): once it has the answer,
-            the sheet closes over it. */}
-        <PostAnswers onAnswer={() => close}>
-          <ValidatedForm
-            submit={moderationActionSubmit}
-            values={{ ...values, voltar: back }}
-            action={MODERATION_ACTION}
-            className="flex flex-col gap-5"
-          >
-            {(busy) => (
-              <>
-                {children}
-                <DialogActions
-                  busy={busy}
-                  danger={danger}
-                  label={submit}
-                  pending={sending}
-                  close={close}
-                />
-              </>
-            )}
-          </ValidatedForm>
-        </PostAnswers>
-      </Sheet>
+      <ModerationSheet {...sheet} shown={shown} close={() => setShown(false)} />
     </>
   )
 }
@@ -189,30 +188,27 @@ function DialogActions({
   )
 }
 
-/** Denunciar `target` (`profile:beto`), which the sheet calls `subject`
- * ("o Perfil de Beto"); the form goes back to `back`. */
-export function FlagDialog({
-  target,
-  subject,
-  back,
-}: {
-  target: string
-  subject: string
-  back: string
-}) {
+/** What Denunciar is about: `target` (`profile:beto`), which the sheet
+ * calls `subject` ("o Perfil de Beto"); the form goes back to `back`. */
+type Flagged = { target: string; subject: string; back: string }
+
+const flagForm = ({ target, subject, back }: Flagged) => {
+  const { flag } = MODERATION
+  return {
+    values: { acao: 'denunciar', alvo: target },
+    title: flag.title(subject),
+    lead: flag.lead,
+    back,
+    submit: flag.send,
+    sending: flag.sending,
+  }
+}
+
+function FlagFields() {
   const { flag } = MODERATION
   const [reason, setReason] = useState<string>()
   return (
-    <ModerationDialog
-      values={{ acao: 'denunciar', alvo: target }}
-      open={flag.open}
-      icon="flag"
-      title={flag.title(subject)}
-      lead={flag.lead}
-      back={back}
-      submit={flag.send}
-      sending={flag.sending}
-    >
+    <>
       <Choices
         legend={flag.reason}
         name="motivo"
@@ -228,7 +224,33 @@ export function FlagDialog({
         maxLength={1000}
         required={reason === 'other'}
       />
+    </>
+  )
+}
+
+/** Denunciar as a button, with its sheet. */
+export function FlagDialog(flagged: Flagged) {
+  return (
+    <ModerationDialog
+      {...flagForm(flagged)}
+      open={MODERATION.flag.open}
+      icon="flag"
+    >
+      <FlagFields />
     </ModerationDialog>
+  )
+}
+
+/** Denunciar's sheet alone, opened from a Perfil's ⋯ (#2984). */
+export function FlagSheet({
+  shown,
+  close,
+  ...flagged
+}: Flagged & { shown: boolean; close: () => void }) {
+  return (
+    <ModerationSheet {...flagForm(flagged)} shown={shown} close={close}>
+      <FlagFields />
+    </ModerationSheet>
   )
 }
 
@@ -989,32 +1011,6 @@ export function FollowerViewBar({
   )
 }
 
-// Her Favoritos on the Perfil (#1174, map #1173): up to 4 posters in her order, each a link to the film's page, the
-// title under it. Public with the Perfil, as the engine decides; none, the section does not show.
-
-export function ProfileFavorites({
-  favorites,
-}: {
-  favorites: readonly ProfileFavorite[]
-}) {
-  if (favorites.length === 0) return null
-  return (
-    <section
-      id="favoritos"
-      aria-labelledby="favoritos-titulo"
-      className="scroll-mt-4 font-ui text-fg"
-    >
-      <h2
-        id="favoritos-titulo"
-        className="mb-2 px-1 text-overline text-fg-2 uppercase"
-      >
-        {PROFILE.favorites.title}
-      </h2>
-      <FavoritePosters favorites={favorites} />
-    </section>
-  )
-}
-
 /** Bloqueados, in Meu gosto's Conta tab: a link to the screen under Amigos
  * (#604, #993), with how many she blocks; null `count` when the engine
  * could not say. */
@@ -1030,48 +1026,6 @@ export function BlockedPeople({ count }: { count: number | null }) {
         },
       ]}
     />
-  )
-}
-
-// Denunciar and Bloquear on a Perfil (#604, map #459; quiet buttons beside Seguir in #993), for the Perfil page
-// (#594) to place in one line:
-//
-//   <ProfileModeration profile={{ handle, name }} viewer={viewer} />
-//
-// Nothing for nobody logged in, nor on her own Perfil. Desbloquear is in Amigos, Bloqueados (`blocked-people.tsx`):
-// once blocked, the Perfil is gone for her, both ways.
-
-export function ProfileModeration({
-  profile,
-  viewer,
-}: {
-  profile: { handle: string; name: string }
-  /** The logged-in Pessoa, null for nobody. */
-  viewer: string | null
-}) {
-  if (viewer === null || viewer === profile.handle) return null
-  const back = profilePath(profile.handle)
-  const target = `profile:${profile.handle}`
-  const { block } = MODERATION
-  return (
-    <div className="-ml-2 flex flex-wrap gap-1">
-      <FlagDialog
-        target={target}
-        subject={targetSubject(target, profile.name)}
-        back={back}
-      />
-      <ModerationDialog
-        values={{ acao: 'bloquear', perfil: profile.handle }}
-        open={block.open}
-        icon="block"
-        title={block.title(profile.name)}
-        lead={block.lead(profile.name)}
-        back={back}
-        submit={block.confirm}
-        sending={block.sending}
-        danger
-      ></ModerationDialog>
-    </div>
   )
 }
 
@@ -1169,15 +1123,6 @@ export function ProfileSwitch({
   )
 }
 
-// `/u/<handle>` (#594, map #459; redesigned for the phone in #993, map #985): a Pessoa's Perfil, open to anyone. Her name
-// and since when she is here; her numbers as four tiles (the Diário and the Listas jump to their sections, the follows open
-// their lists); Seguir (#599) as the screen's one red button, with Denunciar and Bloquear (#604) quiet beside it; her
-// Estatísticas (#627); her Favoritos (#1174); her Listas (#596); then her Histórico (#1743, map #1740), which took the place
-// of the Diário and of "Já viu": every watch, newest first, growing as it scrolls, when her switch shows it. What the engine
-// gives is already what the visitor may see (the Visibilidade). An empty section does not show: with no Lista and nothing in
-// the Histórico, one line says so instead of two empty blocks (#929). On her own, one line says this is how others see her,
-// and the links lead to her Histórico, her Listas and the switch that opens or closes the Perfil (#1039).
-
 const FRIENDS_BACK = { href: '/amigos', label: TAB_LANDINGS.friends.title }
 
 /** The way back of the Perfil `handle` as `viewer` reads it: where they
@@ -1186,208 +1131,9 @@ const FRIENDS_BACK = { href: '/amigos', label: TAB_LANDINGS.friends.title }
 export function useProfileBack(
   handle: string,
   viewer: string | null | undefined,
-): ScreenBack | undefined {
+) {
   const back = useBack(viewer === handle ? YOU_BACK : FRIENDS_BACK)
   return viewer ? back : undefined
-}
-
-export function ProfileScreen({
-  profile,
-  follow,
-  notice,
-  moderation,
-  lists,
-  favorites,
-  own = false,
-  back,
-  banner,
-  history,
-}: {
-  profile: PublicProfile
-  /** The way back (`useProfileBack`); none for a visitor. */
-  back?: ScreenBack
-  /** Over everything: the follower's-view bar (#1683). */
-  banner?: ReactNode
-  /** Her own Perfil (#1039): how others see it, and where she fills it. */
-  own?: boolean
-  /** The follow button (#599), for a logged-in Pessoa on another's Perfil. */
-  follow?: ReactNode
-  /** What an admin's Oculto and the last Moderação form say (#604). */
-  notice?: ReactNode
-  /** Denunciar and Bloquear (#604). */
-  moderation?: ReactNode
-  /** Her Listas (#596); none when she has none to show. */
-  lists?: ReactNode
-  /** Her Favoritos (#1174), which draw nothing when she has none. */
-  favorites?: ReactNode
-  /** Her Histórico (#1743), after the Listas, which draws nothing when it has nothing. */
-  history?: ReactNode
-}) {
-  return (
-    <SocialPage
-      title={profile.name}
-      lead={PROFILE.memberSince(shortDate(profile.memberSince))}
-      back={back}
-    >
-      {banner}
-      {(!profile.public || notice) && (
-        <div className="flex flex-col gap-2 empty:hidden">
-          {!profile.public && <Notice>{PROFILE.closed}</Notice>}
-          {notice}
-        </div>
-      )}
-      <Counts profile={profile} />
-      {(follow || moderation) && (
-        <div className="flex flex-col gap-2">
-          {follow}
-          {moderation}
-        </div>
-      )}
-      {own && <p className="text-body-m text-fg-2">{PROFILE.own.lead}</p>}
-      <LinkList
-        items={[
-          {
-            href: publicStatsPath(profile.handle),
-            label: PUBLIC_STATS.link,
-            hint: PROFILE.statsHint,
-          },
-          ...(own
-            ? [
-                { href: HISTORY_PATH, ...PROFILE.own.history },
-                { href: MY_LISTS, ...PROFILE.own.lists },
-                {
-                  href: followerViewPath(profile.handle),
-                  ...PROFILE.own.asFollower,
-                },
-                {
-                  href: myTastePath('conta', 'perfil'),
-                  ...PROFILE.own.settings,
-                },
-              ]
-            : []),
-        ]}
-      />
-      {favorites}
-      {lists}
-      {lists === undefined &&
-        !profile.counts.history &&
-        !profile.counts.shows && (
-          <p className="text-body-m text-fg-2">{PROFILE.nothingYet}</p>
-        )}
-      {history}
-    </SocialPage>
-  )
-}
-
-/** "12 seguidores" as a tile: the number big, the word under it. */
-function Tile({ text, href }: { text: string; href: string }) {
-  const space = text.indexOf(' ')
-  const number = text.slice(0, space)
-  const word = text.slice(space + 1)
-  return (
-    <AppLink
-      href={href}
-      className="flex h-full min-h-16 flex-col justify-center rounded-md border border-line bg-raised px-2 py-2 text-center text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
-    >
-      <span className="text-title-m tabular-nums">{number}</span>{' '}
-      <span className="text-caption text-fg-2">{word}</span>
-    </AppLink>
-  )
-}
-
-/** Her four numbers: the Histórico and the Listas jump to their sections, the follows open their lists. */
-function Counts({ profile }: { profile: PublicProfile }) {
-  const { counts } = PROFILE
-  const perfil = `/u/${profile.handle}`
-  return (
-    <ul aria-label={counts.label} className="grid grid-cols-4 gap-2 font-ui">
-      <li>
-        <Tile text={counts.watched(profile.counts.watched)} href="#historico" />
-      </li>
-      <li>
-        <Tile text={counts.lists(profile.counts.lists)} href="#listas" />
-      </li>
-      <li>
-        <Tile
-          text={counts.followers(profile.counts.followers)}
-          href={`${perfil}/seguidores`}
-        />
-      </li>
-      <li>
-        <Tile
-          text={counts.following(profile.counts.following)}
-          href={`${perfil}/seguindo`}
-        />
-      </li>
-    </ul>
-  )
-}
-
-/** Her Listas in short, a row each; "Suas Listas" on her own Perfil. */
-export function ProfileLists({
-  lists,
-  href,
-  mine,
-}: {
-  lists: readonly FilmListJson[]
-  href: (list: FilmListJson) => string
-  /** Her own Perfil: the way to all of hers, the private ones too. */
-  mine?: string
-}) {
-  return (
-    <section
-      id="listas"
-      aria-label={FILM_LIST.shelf.title}
-      className="scroll-mt-4"
-    >
-      <LinkList
-        title={FILM_LIST.shelf.title}
-        items={[
-          ...lists.map((list) => ({
-            href: href(list),
-            label: list.title,
-            hint: [
-              FILM_LIST.films(list.items.length),
-              list.ranked && FILM_LIST.ranked,
-              list.visibility === 'private' && FILM_LIST.private,
-            ]
-              .filter(Boolean)
-              .join(' · '),
-          })),
-          ...(mine === undefined
-            ? []
-            : [{ href: mine, label: FILM_LIST.shelf.mine }]),
-        ]}
-      />
-    </section>
-  )
-}
-
-/** The Perfil while it loads: the name, the four tiles, the button and
- * three entries, each in its own shape. */
-export function ProfileSkeleton({ back }: { back?: ScreenBack }) {
-  return (
-    <SocialPage title={<SkeletonText width="55%" />} back={back} busy>
-      <div className="grid grid-cols-4 gap-2">
-        {[0, 1, 2, 3].map((tile) => (
-          <Skeleton shape="md" key={tile} className="h-16" />
-        ))}
-      </div>
-      <Skeleton shape="md" className="h-11 w-full" />
-      <div className="flex flex-col">
-        {[0, 1, 2].map((row) => (
-          <div
-            key={row}
-            className="flex flex-col gap-1.5 border-t border-line py-3.5"
-          >
-            <SkeletonText width="60%" className="text-title-s" />
-            <SkeletonText width="35%" className="text-caption" />
-            <SkeletonText width="90%" />
-          </div>
-        ))}
-      </div>
-    </SocialPage>
-  )
 }
 
 // Bloqueados, under Amigos (#604; its own screen in #993, map #985): whom she blocks, a row each with Desbloquear.

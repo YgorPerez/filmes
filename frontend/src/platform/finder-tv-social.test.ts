@@ -7,6 +7,7 @@ import {
   personStats,
   listCreate,
   personSeen,
+  avatarSet,
 } from '@filmes/engine'
 import {
   useFixture,
@@ -450,8 +451,28 @@ async function pairedFriends(fixture: Fixture) {
     kind: 'account',
     login: { person: 'iara' },
   })
-  return { api, deviceToken, hidden, friends }
+  return { api, deviceToken, engine, hidden, friends }
 }
+
+test('her chosen Avatar comes with her own view of her Perfil, and with no one else’s (#2984)', async () => {
+  const { api, deviceToken, engine, friends } =
+    await pairedFriends(useFixture())
+  await engine.run(
+    avatarSet({
+      author: { name: 'Bruno', email: 'bruno@example.org' },
+      person: 'bruno',
+      avatar: 'fox',
+    }),
+  )
+  const mine = async (personal: boolean) => {
+    const page = await api('perfil', deviceToken, { person: 'bruno', personal })
+    return ((await page.json()) as { profile: ProfileView }).profile
+  }
+  expect(await mine(true)).toMatchObject({ avatar: 'fox' })
+  expect(await mine(false)).not.toHaveProperty('avatar')
+  const another = await friends('iara', 'perfil', { de: 'bruno' })
+  expect(await another.json()).not.toHaveProperty('avatar')
+})
 
 test('Amigos follows the unlocked Pessoa, including after switching profiles', async () => {
   const { api, deviceToken, hidden, friends } =

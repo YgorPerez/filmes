@@ -31,7 +31,7 @@ import {
   choicePathOf,
   type ShowDone,
 } from '#/content/person-action'
-import { audioProfilePathOf } from '#/content/paths'
+import { audioProfilePathOf, myProfilePathOf } from '@filmes/finder/settings'
 import type { PersonEntry, PersonPage } from '#/platform/people'
 import {
   type PeopleRefusal,
@@ -74,10 +74,8 @@ import {
   COMPATIBILITY,
 } from './account-labels'
 import {
-  OwnerTag,
   Alert,
   Disclosure,
-  Meta,
   PlainNotice,
   PostFailed,
   Submit,
@@ -91,7 +89,12 @@ import {
   useRefusedInPlace,
   Section,
 } from './person-parts'
-import { RowArrow, Breakable } from './ds/avatar'
+import { Meta } from './meta-line'
+import { OwnerTag } from './owner-tag'
+import { FavoritesEditor } from './favorites-editor'
+import { PROFILE_WORDS } from '@filmes/finder/profile-words'
+import { Breakable } from './ds/avatar'
+import { RowArrow } from './ds/row-arrow'
 import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
 import { ScreenBackLink } from './ds/screen-back-link'
@@ -102,7 +105,6 @@ import { SegmentedLinks } from './ds/segmented-links'
 import type {
   Compatibility,
   CompatibilityFilm,
-  FavoriteJson,
   Keeper,
   TasteAnalysis,
   TasteItem,
@@ -801,21 +803,9 @@ function Films({
 }
 
 const FAVORITES = {
-  title: 'Favoritos',
   lead: 'Até 4 filmes, na ordem escolhida. Não mexem na Recomendação.',
   ownLead: 'Até 4 filmes, na sua ordem. Não mexem na Recomendação.',
   empty: 'Nenhum Favorito ainda.',
-  edit: 'Editar Favoritos',
-  add: 'Acrescentar Favorito',
-  full: 'Já são 4 Favoritos: tire um para pôr outro.',
-  film: 'Filme',
-  save: 'Pôr nos Favoritos',
-  up: (title: string) => `Subir ${title}`,
-  down: (title: string) => `Descer ${title}`,
-  remove: (title: string) => `Tirar ${title} dos Favoritos`,
-  removeShort: 'Tirar',
-  titled: (title: string, year: number | null) =>
-    year === null ? title : `${title} (${year})`,
 } as const
 
 // Meu gosto's "Quem cuida de você" (#518): the Contas that kept her before she claimed her Pessoa.
@@ -862,18 +852,7 @@ const TASTE_ANALYSIS = {
 }
 
 // Favoritos on the Pessoa page (#660): up to 4 films she picked, in her order, as posters (#2834). "Editar Favoritos" folds the
-// editor: each film moves up or down or leaves, and the Catálogo search adds one at the end while there is room. Each
-// change posts the whole new list (`acao=favoritos`, `filmes`).
-
-type Favorite = Pick<FavoriteJson, 'film' | 'title' | 'year'>
-
-/** The list with the film at `from` moved to `to`. */
-const moved = (films: readonly string[], from: number, to: number) => {
-  const list = [...films]
-  const [film] = list.splice(from, 1)
-  if (film !== undefined) list.splice(to, 0, film)
-  return list
-}
+// editor (`favorites-editor.tsx`), the one her Perfil opens in a sheet (#2984).
 
 function FavoritesSlip({
   slug,
@@ -894,7 +873,7 @@ function FavoritesSlip({
   return (
     <Panel
       id="favoritos"
-      title={FAVORITES.title}
+      title={PROFILE_WORDS.favorites.title}
       aside={`${favorites.length}/${FAVORITES_MAX}`}
       lead={own ? FAVORITES.ownLead : FAVORITES.lead}
     >
@@ -904,126 +883,10 @@ function FavoritesSlip({
       ) : (
         <FavoritePosters favorites={favorites} />
       )}
-      <FoldRow summary={FAVORITES.edit} open={open}>
+      <FoldRow summary={PROFILE_WORDS.favorites.editLabel} open={open}>
         <FavoritesEditor slug={slug} favorites={favorites} />
       </FoldRow>
     </Panel>
-  )
-}
-
-type FavoritesEditorProps = {
-  slug: string
-  favorites: readonly Favorite[]
-}
-
-/** Up, down and out for each film, then the add form or why there is none. */
-function FavoritesEditor({ slug, favorites }: FavoritesEditorProps) {
-  const films = favorites.map((f) => f.film)
-  return (
-    <>
-      {favorites.length > 0 && (
-        <ul className="flex flex-col">
-          {favorites.map((f, i) => (
-            <FavoriteRow
-              key={f.film}
-              slug={slug}
-              favorite={f}
-              index={i}
-              films={films}
-            />
-          ))}
-        </ul>
-      )}
-      {favorites.length < FAVORITES_MAX ? (
-        // A new list draws a new form: the film just saved leaves the
-        // search, so it is not added twice (#1041).
-        <ActionForm
-          values={{ filmes: films.join(','), adicionar: 'sim' }}
-          key={films.join(',')}
-          slug={slug}
-          action="favoritos"
-          label={FAVORITES.add}
-        >
-          <TargetField name="filme" label={FAVORITES.film} scope="films" />
-          <Submit variant="commit">{FAVORITES.save}</Submit>
-        </ActionForm>
-      ) : (
-        <p className="text-meta text-ink-2">{FAVORITES.full}</p>
-      )}
-    </>
-  )
-}
-
-/** One Favorito: its title, then up, down and out. */
-function FavoriteRow({
-  slug,
-  favorite: f,
-  index: i,
-  films,
-}: {
-  slug: string
-  favorite: Favorite
-  index: number
-  films: readonly string[]
-}) {
-  return (
-    <li className="flex flex-wrap items-center justify-between gap-sm border-rule py-sm not-first:border-t">
-      <span className="min-w-0 flex-1 basis-[200px]">
-        {FAVORITES.titled(f.title, f.year)}
-      </span>
-      <span className="flex flex-wrap gap-xs">
-        {i > 0 && (
-          <Change
-            slug={slug}
-            films={moved(films, i, i - 1)}
-            label={FAVORITES.up(f.title)}
-          >
-            <Icon name="chevron" className="size-5 rotate-180" />
-          </Change>
-        )}
-        {i < films.length - 1 && (
-          <Change
-            slug={slug}
-            films={moved(films, i, i + 1)}
-            label={FAVORITES.down(f.title)}
-          >
-            <Icon name="chevron" className="size-5" />
-          </Change>
-        )}
-        <Change
-          slug={slug}
-          films={films.filter((film) => film !== f.film)}
-          label={FAVORITES.remove(f.title)}
-        >
-          {FAVORITES.removeShort}
-        </Change>
-      </span>
-    </li>
-  )
-}
-
-/** One button that posts the list as it would be after it. */
-function Change({
-  slug,
-  films,
-  label,
-  children,
-}: {
-  slug: string
-  films: readonly string[]
-  label: string
-  children: ReactNode
-}) {
-  return (
-    <ActionForm
-      values={{ filmes: films.join(',') }}
-      slug={slug}
-      action="favoritos"
-      label={label}
-      className=""
-    >
-      <Submit aria-label={label}>{children}</Submit>
-    </ActionForm>
   )
 }
 
@@ -2359,6 +2222,14 @@ function ChoiceSettingsRow({ page }: { page: PersonPage }) {
       >
         Ajustar reprodução
       </AppLink>
+      {!own && (
+        <AppLink
+          href={myProfilePathOf(page.person)}
+          className="inline-flex min-h-touch items-center text-meta text-ink underline underline-offset-3"
+        >
+          Avatar e PIN
+        </AppLink>
+      )}
     </div>
   )
 }

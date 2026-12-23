@@ -812,9 +812,9 @@ test('Qualidade switches to the best source under the cap at the paused time for
     'Até 1080p',
   )
   await page.goto('/reproducao')
-  await expect(page.getByRole('combobox', { name: 'Qualidade' })).toHaveValue(
-    '0',
-  )
+  await expect(
+    page.getByRole('combobox', { name: 'Qualidade', exact: true }),
+  ).toHaveValue('0')
 })
 
 test('the bar puts the title in the middle and Opções opens a menu whose rows show their value and open their own list', async ({

@@ -76,7 +76,7 @@ import { Panel } from './ds/panel'
 import { Columns, type ColumnItem, StatTile } from './ds/stat-tile'
 import { personColors } from '@filmes/engine/person-colors'
 import { Avatar } from './ds/avatar'
-import { Alert, Meta } from './person-parts'
+import { Meta } from './meta-line'
 import { FoldRow } from './ds/fold-row'
 import { CHOSEN_CURRENT, formButtonClass, buttonClass } from './ds/button-class'
 import type {
@@ -102,7 +102,7 @@ import {
   YEAR_IN_REVIEW_CARD,
 } from './year-in-review-words'
 import { FilmCover } from './ds/film-cover'
-import { Alert as GroupStatsAlert } from './ds/notice'
+import { Alert, Alert as GroupStatsAlert } from './ds/notice'
 import { NewSessionLink } from './session-frame'
 import { householdPath } from '#/content/session-request'
 

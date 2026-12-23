@@ -161,7 +161,8 @@ export function RowMenu({
   open?: boolean
   /** The panel's width, for a menu that holds a form. */
   panelClassName?: string
-  children: ReactNode
+  /** A function gets what closes the menu. */
+  children: ReactNode | ((close: () => void) => ReactNode)
 }) {
   return (
     <Popover

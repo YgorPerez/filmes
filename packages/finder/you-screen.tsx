@@ -95,7 +95,8 @@ function settingsPage(app: App, screen: Menu) {
       back={back}
       rows={{
         ...(home.id && {
-          playback: () => profileSettings(from('playback')),
+          profile: () => profileSettings(from('profile'), 'profile'),
+          playback: () => profileSettings(from('playback'), 'playback'),
         }),
         device: () => setScreen({ kind: 'device', home, menu: from('device') }),
         ...(ownAccount && {

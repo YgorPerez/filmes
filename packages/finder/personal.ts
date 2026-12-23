@@ -11,10 +11,9 @@ import {
   statsOf,
 } from './personal-stats.ts'
 import { NO_LISTS } from './list-card.ts'
-import { MONTHS, plural } from './personal-words.ts'
+import { plural } from './personal-words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
-import { seenText } from './seen-words.ts'
 import type { SessionView } from './session-view.ts'
 import type { SitePath } from './site-pages.ts'
 import type {
@@ -489,29 +488,6 @@ export function watchDetails(
   ]
     .filter(Boolean)
     .join(' · ')
-}
-
-/** "No Finder desde novembro de 2026", as her Perfil says it. */
-export function memberSince(day: string) {
-  const [year, month] = day.split('-')
-  const name = MONTHS[Number(month) - 1]
-  return name ? `No Finder desde ${name} de ${year}` : ''
-}
-
-/** The counts as the Perfil's header shows them, singular or plural. */
-export function profileCounts({
-  counts,
-}: Pick<ProfileView['profile'], 'counts'>) {
-  return [
-    seenText({
-      films: counts.watched,
-      viewings: counts.history,
-      shows: counts.shows,
-    }),
-    plural(counts.lists, 'Lista', 'Listas'),
-    plural(counts.followers, 'seguidor', 'seguidores'),
-    `seguindo ${counts.following}`,
-  ]
 }
 
 /** The follow button of a Perfil, in the site's words: "Seguir", or "Você segue Ana." with "Deixar de seguir". */

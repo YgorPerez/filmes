@@ -37,6 +37,7 @@ import {
   loginBack,
   type LoginRefusal,
 } from '#/content/paths'
+import { myProfilePathOf } from '@filmes/finder/settings'
 import {
   appLinkEngine,
   logEngineError,
@@ -1778,8 +1779,7 @@ function operation(action: string | null, target: string, self: string) {
     case 'pin':
       return {
         label: 'alterar o PIN de @' + target,
-        back:
-          '/reproducao' + (target === self ? '' : '?pessoa=' + target) + '#pin',
+        back: myProfilePathOf(target === self ? undefined : target) + '#pin',
       }
     case 'casa':
       return { label: 'administrar a Casa ' + target, back: '/casas/' + target }

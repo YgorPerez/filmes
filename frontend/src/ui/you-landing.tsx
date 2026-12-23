@@ -1,5 +1,5 @@
 import { forgetLinks } from '@filmes/finder/kept-links'
-import { browserStorage } from '@filmes/finder/settings'
+import { browserStorage, MY_PROFILE_PATH } from '@filmes/finder/settings'
 import {
   SETTINGS_ROWS,
   YOU_ROWS,
@@ -154,7 +154,7 @@ export function YouLanding({
   )
 }
 
-/** Ajustes (#2972): how she watches, her notices, her Conta and her data,
+/** Ajustes (#2972): her Avatar and PIN (#2961), how she watches, her notices, her Conta and her data,
  * and Operações for an admin, saying so while the push keeps failing. */
 export function SettingsLanding({
   handle,
@@ -167,6 +167,7 @@ export function SettingsLanding({
 }) {
   useRowFocus(handle)
   const pages: Partial<Record<SettingsRow, Omit<LinkListItem, 'label'>>> = {
+    profile: { href: MY_PROFILE_PATH },
     playback: { href: AUDIO_PROFILE_PATH },
     notifications: { href: `${ACCOUNT_PAGE}#avisos` },
     account: { href: ACCOUNT_PAGE },

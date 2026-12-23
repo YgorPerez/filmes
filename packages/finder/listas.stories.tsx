@@ -42,6 +42,7 @@ function TvLists({ client = TV_CLIENT }: { client?: typeof TV_CLIENT }) {
         section="lists"
         client={client}
         person="ana"
+        from="Você"
         back={press}
       />
     </ScreenFrame>

@@ -30,7 +30,7 @@ function SubtitlePreview({ appearance }: { appearance: SubtitleAppearance }) {
       data-cue-preview
       role="img"
       aria-label={`Prévia da legenda: ${presetOf(appearance)?.label ?? 'Personalizada'}`}
-      className="@container relative aspect-video w-full max-w-[560px] overflow-hidden rounded-md border border-line"
+      className="@container relative aspect-[5/2] w-full max-w-[560px] sm:aspect-video overflow-hidden rounded-md border border-line"
     >
       <CueArea appearance={appearance}>
         <CueLine appearance={appearance}>{SAMPLE_CUE}</CueLine>
@@ -79,7 +79,8 @@ function customHeight(field: string, position: string) {
     : []
 }
 
-/** The presets, Personalizar and the preview, posted with the form. */
+/** The preview and the presets, and every choice of a look of her own folded
+ * under Personalizar (#2961), all posted with the form. */
 export function SubtitleAppearanceFields({
   initial,
 }: {
@@ -88,7 +89,6 @@ export function SubtitleAppearanceFields({
   const [look, setLook] = useState(() => appearanceOf(initial))
   // A preset sets every select at once: they start again from it.
   const [version, setVersion] = useState(0)
-  const [custom] = useState(() => !presetOf(initial))
   return (
     <div className="flex flex-col gap-lg">
       <SubtitlePreview appearance={look} />
@@ -99,7 +99,7 @@ export function SubtitleAppearanceFields({
           setVersion((v) => v + 1)
         }}
       />
-      <details open={custom} className="group flex flex-col gap-lg">
+      <details className="group">
         {/* As in the player's Aparência da legenda (#2052). */}
         <summary className="flex min-h-touch cursor-pointer list-none items-center gap-sm py-sm font-display text-control">
           Personalizar

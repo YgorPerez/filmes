@@ -11,8 +11,8 @@ import { SessionButton } from './session-button'
 import { BusyLabel, AppLink } from './ds/button'
 import { SessionCover } from './session-frame'
 import { titlePath } from '#/content/paths'
+import { Slip } from './ds/slip'
 import { Alert, Notice } from './ds/notice'
-import { Slip } from './ds/page-head'
 
 // Continuar assistindo (#520): a Pessoa's shows in progress, each with its cover, the next episode ("T2E5 a seguir")
 // and its title, a "Vi" that marks it, and a sheet that marks every episode up to the one picked. Her page also lists

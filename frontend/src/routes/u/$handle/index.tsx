@@ -7,32 +7,37 @@ import {
   PROFILE_HEADERS,
 } from '#/content/owner'
 import { MY_LISTS, publicListPath } from '#/content/session-request'
-import { moderationSearch } from '#/content/person-action'
+import { HISTORY_PATH, moderationSearch } from '#/content/person-action'
 import {
   FollowButton,
   FollowerViewBar,
-  ProfileLists,
-  ProfileScreen,
-  ProfileSkeleton,
-  ProfileModeration,
-  ProfileFavorites,
+  HiddenProfileNotice,
+  ModerationNotice,
   useProfileBack,
 } from '#/ui/profile'
+import {
+  ProfileFavorites,
+  ProfileLists,
+  ProfileMenu,
+  ProfileScreen,
+  ProfileSkeleton,
+} from '#/ui/profile-screen'
+import { OwnFavorites } from '#/ui/own-favorites'
+import { wholeDiaryPath } from '#/ui/profile-top'
 import { useListPages } from '#/ui/social-queries'
 import { PostAnswers } from '#/ui/post-form'
-import { HiddenProfileNotice, ModerationNotice } from '#/ui/profile'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { SocialPage } from '#/ui/feed'
-import { shortDate } from '#/ui/dates'
-import { PROFILE } from '#/ui/social-labels'
+import { PROFILE_WORDS } from '@filmes/finder/profile-words'
 import {
+  loadProfile,
   profileHistoryQuery,
   profileQuery,
   profileView,
   type ProfileView,
 } from '#/ui/social-queries'
 import { DIARY } from '@filmes/finder/diary'
-import { ProfileDiary } from '#/ui/diary-grid'
+import { LatestEntries } from '#/ui/diary-grid'
 import { myTastePath } from '#/content/paths'
 import { readProfilePreview } from '#/content/social-preview'
 import { noindexPreviewHead } from '#/ui/route-head'
@@ -42,8 +47,8 @@ import { noindexPreviewHead } from '#/ui/route-head'
 // without her own Conta and an unknown handle are the same 404. Never indexed (`noindex`, in the head and the header).
 // Denunciar and Bloquear (#604) post to `/moderacao/acao`, which comes back here with `?moderacao=`, and a post reads the
 // Perfil again. `?como=seguidor` on her own Perfil (#1683, map #1676) reads it as one of her followers does, under a bar
-// that says so: no "só você", no private watch, no control of hers; on anyone else's it is ignored. Her Diário (#1743,
-// #2983), in place of "Já viu", grows as it scrolls, in its own infinite query by the engine's cursor.
+// that says so: no "só você", no private watch, no control of hers; on anyone else's it is ignored. The latest of her Diário
+// (#1743, #2984) is the start of the list its whole Diário grows, which then opens with what is already here.
 export const Route = createFileRoute('/u/$handle/')({
   validateSearch: (search: Record<string, unknown>) => ({
     seguir: followNotice(search.seguir),
@@ -57,21 +62,12 @@ export const Route = createFileRoute('/u/$handle/')({
       context.owner?.person,
       deps.como,
     )
-    const query = profileQuery(params.handle, asFollower)
-    const [pages, follow, , meta] = await Promise.all([
-      context.queryClient.ensureInfiniteQueryData(query),
+    const [known, follow, meta] = await Promise.all([
+      loadProfile(context.queryClient, params.handle, asFollower),
       readFollowState({ data: { handle: params.handle } }),
-      context.queryClient.ensureInfiniteQueryData(
-        profileHistoryQuery(params.handle, asFollower),
-      ),
       readProfilePreview({ data: params.handle }),
     ])
-    const first = pages.pages[0] ?? null
-    if (first === 'unknown' || first === null)
-      context.queryClient.removeQueries({ queryKey: query.queryKey })
-    if (first === 'unknown') throw notFound()
-    // The engine cannot run here: the page that failed to open.
-    if (first === null) throw new Error('profile unavailable')
+    if (!known) throw notFound()
     return { follow, meta }
   },
   // Its link preview (#1999), read as a visitor in the loader.
@@ -124,7 +120,6 @@ function ProfileRoute() {
         <FollowerProfile page={page} />
       </PublicShell>
     )
-  const { profile } = page
   const posted = () => {
     void queryClient.invalidateQueries({ queryKey: query.queryKey })
     return false
@@ -132,37 +127,57 @@ function ProfileRoute() {
   return (
     <PublicShell owner={owner} handle={handle}>
       <PostAnswers onAnswer={posted}>
-        <ProfileScreen
-          profile={profile}
-          own={viewer === profile.handle}
-          back={back}
-          history={
-            <History
-              handle={profile.handle}
-              off={viewer === profile.handle && profile.showHistory === false}
-            />
-          }
-          favorites={<ProfileFavorites favorites={page.favorites} />}
-          lists={ownedLists(page, viewer)}
-          follow={
-            owner &&
-            viewer !== profile.handle && (
-              <ProfileFollow name={owner.name} profile={profile} />
-            )
-          }
-          notice={
-            <ProfileNotices
-              search={search}
-              hidden={profile.hidden}
-              forAdmin={viewer !== profile.handle}
-            />
-          }
-          moderation={
-            <ProfileModeration profile={profile} viewer={viewer ?? null} />
-          }
-        />
+        <OpenProfile page={page} back={back} />
       </PostAnswers>
     </PublicShell>
+  )
+}
+
+/** The Perfil as its Dona or whoever visits sees it, with what each may do. */
+function OpenProfile({
+  page,
+  back,
+}: {
+  page: ProfileView
+  back: ReturnType<typeof useProfileBack>
+}) {
+  const { owner } = Route.useRouteContext()
+  const search = Route.useSearch()
+  const { profile } = page
+  const own = owner?.person === profile.handle
+  const other = own ? undefined : owner
+  return (
+    <ProfileScreen
+      profile={profile}
+      avatar={page.avatar}
+      own={own}
+      back={back}
+      latest={
+        <Latest
+          handle={profile.handle}
+          today={page.today}
+          own={own}
+          off={own && profile.showHistory === false}
+        />
+      }
+      favorites={
+        own ? (
+          <OwnFavorites handle={profile.handle} favorites={page.favorites} />
+        ) : (
+          <ProfileFavorites favorites={page.favorites} />
+        )
+      }
+      lists={ownedLists(page, owner?.person)}
+      follow={other && <ProfileFollow name={other.name} profile={profile} />}
+      notice={
+        <ProfileNotices
+          search={search}
+          hidden={profile.hidden}
+          forAdmin={!own}
+        />
+      }
+      menu={other && <ProfileMenu profile={profile} />}
+    />
   )
 }
 
@@ -213,7 +228,7 @@ function FollowerProfile({ page }: { page: ProfileView }) {
     return (
       <SocialPage
         title={profile.name}
-        lead={PROFILE.memberSince(shortDate(profile.memberSince))}
+        lead={PROFILE_WORDS.since(profile.memberSince)}
       >
         <FollowerViewBar
           state={profile.public ? 'hidden' : 'closed'}
@@ -225,7 +240,7 @@ function FollowerProfile({ page }: { page: ProfileView }) {
     <ProfileScreen
       profile={profile}
       banner={<FollowerViewBar state="open" back={back} />}
-      history={<History handle={profile.handle} asFollower />}
+      latest={<Latest handle={profile.handle} today={page.today} asFollower />}
       favorites={<ProfileFavorites favorites={page.favorites} />}
       lists={
         page.lists.length === 0 ? undefined : (
@@ -239,28 +254,28 @@ function FollowerProfile({ page }: { page: ProfileView }) {
   )
 }
 
-/** Her Diário (#1743), a page at a time; on her own Perfil with the switch off, her whole list, under the line that says
- * no one else sees it and where to turn it on. */
-function History({
+/** The latest of her Diário; on her own Perfil with the switch off, under the line that says no one else sees it and where
+ * to turn it on. */
+function Latest({
   handle,
+  today,
+  own = false,
   asFollower = false,
   off = false,
 }: {
   handle: string
+  today: string | null
+  own?: boolean
   asFollower?: boolean
   off?: boolean
 }) {
-  const list = useListPages(profileHistoryQuery(handle, asFollower))
-  const read = list.pages.filter((page) => page !== null)
+  const { pages } = useListPages(profileHistoryQuery(handle, asFollower))
   return (
-    <ProfileDiary
+    <LatestEntries
       handle={handle}
-      diary={{
-        items: read.flatMap((page) => page.items),
-        counts: read[0]?.counts ?? { films: 0, viewings: 0, shows: 0 },
-        more: read.at(-1)?.next != null,
-      }}
-      more={list}
+      items={pages[0]?.items ?? []}
+      today={today}
+      all={own ? HISTORY_PATH : wholeDiaryPath(handle, asFollower)}
       {...(off && {
         note: (
           <AppLink
