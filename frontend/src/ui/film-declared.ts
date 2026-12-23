@@ -67,10 +67,6 @@ export const FILM_ACTIONS = {
     contra: 'contra',
   } satisfies Record<StatementSide, string>,
   state: 'Gravar no meu gosto',
-  similar: {
-    film: 'Nova Sessão parecida com este',
-    show: 'Nova Sessão parecida com esta',
-  } satisfies ByKind,
   trailer: 'Ver o trailer',
   imdb: 'Abrir no IMDb',
   letterboxd: 'Abrir no Letterboxd',

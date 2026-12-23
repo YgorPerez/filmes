@@ -10,6 +10,7 @@ import { FILM_PAGE } from './film-declared'
 import { FilmAboutTab } from './film-about-tab'
 import { PageCast } from './film-cast'
 import { ShowSeasons } from './film-seasons'
+import { SimilarTitles, useSimilarTitles } from './film-similar'
 import { FilmTabPanel, FilmTabs } from './film-tabs'
 import { useTitleTabs } from './title-tabs'
 import { SkeletonText } from './ds/skeleton'
@@ -28,7 +29,8 @@ import { hasMenu } from './film-marks'
 // 2. the diary of a watch and what the app knows she did with it;
 // 3. the tabs (#2975), which stay at the top, and the part one of them opens:
 //    Episódios, a series' seasons (#529), which it opens on; Sobre, what a
-//    film opens on (`film-about-tab`); and Elenco.
+//    film opens on (`film-about-tab`); Elenco; and Parecidos (#2978), once
+//    they are read (`film-similar`).
 //
 // Each part is a file of its own (#2974), and this one only puts them in order: `film-head`, `film-more` (the ⋯),
 // `film-own-part` (with `film-actions` and `film-rating`), `film-tabs`, `film-seasons`, `film-about-tab` (with
@@ -90,7 +92,12 @@ export function FilmView({
   ...own
 }: FilmViewProps) {
   const paged = address !== undefined
-  const parts = useTitleTabs(page, { paged, first: tab })
+  const similar = useSimilarTitles(page)
+  const parts = useTitleTabs(page, {
+    paged,
+    first: tab,
+    similar: similar.titles.length,
+  })
   const show = usePageShowControls(page, view, () => parts.choose('episodes'))
   const [extras, mediaSlot] = useState<HTMLElement | null>(null)
   const column = paged ? PAGE : undefined
@@ -139,6 +146,9 @@ export function FilmView({
           </FilmTabPanel>
           <FilmTabPanel {...parts} name="cast">
             <PageCast cast={page.details.cast} />
+          </FilmTabPanel>
+          <FilmTabPanel {...parts} name="similar">
+            <SimilarTitles page={page} {...similar} />
           </FilmTabPanel>
         </div>
       </div>

@@ -241,6 +241,7 @@ function Serie({ television }: { television: boolean }) {
         client={client}
         television={television}
         open={press}
+        askSimilar={press}
         show
         synopsis={SHOW.synopsis}
         room={pageRoom(pageWidth(width, television), television, 'film')}

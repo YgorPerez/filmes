@@ -114,6 +114,16 @@ export const readTitleBundle = createServerFn({ method: 'GET' })
     return { page, view, preview }
   })
 
+/** The titles most like one (#2978), the page's Parecidos: read once the
+ * page is up, for whoever reads it, logged in or not. */
+export const readSimilarTitles = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(pathSlug)
+  .handler(async ({ context, data }) => {
+    const { appSimilarTitles } = await import('#/platform/film-page')
+    return appSimilarTitles(data, context.owner?.person ?? null)
+  })
+
 /** The link preview of a title (#1995) for `/entrar?voltar=` (`loginBack`):
  * read as a visitor, with no Conta; null out of the Catálogo. */
 export const readTitlePreview = createServerFn({ method: 'GET' })

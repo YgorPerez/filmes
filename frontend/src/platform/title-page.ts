@@ -44,7 +44,7 @@ export type Log = (outcome: Exclude<Outcome<never>, { exitCode: 0 }>) => void
 
 /** The ids of `ids` the reader may see (a child's limit on the TV);
  * absent, all of them. */
-type Allowed = (ids: readonly string[]) => Promise<readonly string[]>
+export type Allowed = (ids: readonly string[]) => Promise<readonly string[]>
 
 type Reader = { person: string; name: string }
 

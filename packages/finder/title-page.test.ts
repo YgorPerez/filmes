@@ -112,15 +112,38 @@ await test('the app reads the title page and runs its actions for the profile', 
   await assert.rejects(client.title('bruno', 'tt0000001'))
 })
 
+await test('Parecidos are read under titulo, and a server from before them has none', async () => {
+  const card = { id: 'tt9006716', title: 'Tinta e Papel' }
+  const asked: unknown[] = []
+  let answer: unknown = { titles: [card] }
+  const client = finderClient(async (path, body) => {
+    asked.push([path, body])
+    return answer
+  })
+  assert.deepEqual(await client.similarTitles('bruno', 'tt9006701'), [card])
+  assert.deepEqual(asked, [
+    ['titulo', { person: 'bruno', film: 'tt9006701', part: 'similar' }],
+  ])
+  answer = { id: 'tt9006701', about: {} }
+  assert.deepEqual(await client.similarTitles('bruno', 'tt9006701'), [])
+})
+
 await test('a film opens on Sobre and a series on Episódios, and no tab is empty', () => {
-  assert.deepEqual(titleTabs({ kind: 'film', cast: 3 }), ['about', 'cast'])
-  assert.deepEqual(titleTabs({ kind: 'show', cast: 3 }), [
-    'episodes',
+  assert.deepEqual(titleTabs({ kind: 'film', cast: 3, similar: 0 }), [
     'about',
     'cast',
   ])
-  assert.deepEqual(titleTabs({ kind: 'film', cast: 0 }), ['about'])
-  assert.deepEqual(titleTabs({ kind: 'show', cast: 0 }), ['episodes', 'about'])
+  assert.deepEqual(titleTabs({ kind: 'show', cast: 3, similar: 24 }), [
+    'episodes',
+    'about',
+    'cast',
+    'similar',
+  ])
+  assert.deepEqual(titleTabs({ kind: 'film', cast: 0, similar: 0 }), ['about'])
+  assert.deepEqual(titleTabs({ kind: 'show', cast: 0, similar: 0 }), [
+    'episodes',
+    'about',
+  ])
 })
 
 await test('a row of the Ficha shows three names and says how many wait', () => {

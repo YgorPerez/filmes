@@ -1,12 +1,12 @@
 import type { BillboardPerson } from '@filmes/engine'
 import type { FilmSheet as SheetData } from '#/platform/session-votes'
-import { type ReactNode, useContext, useEffect, useId, useState } from 'react'
-import { type FilmViewData, filmViewQuery } from './my-taste-queries'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import {
-  QueryClient,
-  QueryClientContext,
-  useQuery,
-} from '@tanstack/react-query'
+  type FilmViewData,
+  filmViewQuery,
+  usePageClient,
+} from './my-taste-queries'
+import { useQuery } from '@tanstack/react-query'
 import { type After, useFilmAnswer, TitleSheet, NoFilm } from './film-sheet'
 import { PostAnswers } from './post-form'
 import { FilmViewSkeleton, FilmView } from './film-view'
@@ -79,17 +79,9 @@ type SessionSheetState =
   | { status: 'failed' }
   | { status: 'ready'; data: FilmViewData }
 
-/** Where nothing provides a client (a story, a test), the sheet's own. */
-let fallback: QueryClient | null = null
-
-const fallbackClient = () =>
-  (fallback ??= new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  }))
-
 /** The sheet, reading the film's page. */
 export function SessionFilmSheet(props: SessionFilmSheetProps) {
-  const client = useContext(QueryClientContext) ?? fallbackClient()
+  const client = usePageClient()
   const query = useQuery(filmViewQuery(props.id), client)
   const state: SessionSheetState = query.isPending
     ? { status: 'loading' }

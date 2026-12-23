@@ -376,6 +376,11 @@ export const TITLE_PAGE = {
     veto: 'Nunca mais',
     unveto: (text: string) => `Tirar o Veto “${text}”`,
   },
+  /** Over the Parecidos: the new Sessão with the title as its Parecido. */
+  similar: {
+    film: 'Nova Sessão parecida com este',
+    show: 'Nova Sessão parecida com esta',
+  },
   /** The ⋯ with the title's rare actions. */
   more: 'Mais opções',
   /** This phone sends it once there is a connection. */
@@ -389,21 +394,28 @@ export const inMenu = (actions: number) => actions >= 3
 
 /** The parts of a title's page (map #2937, D25), one at a time under tabs
  * that stay at its top. */
-export type TitleTab = 'episodes' | 'about' | 'cast'
+export type TitleTab = 'episodes' | 'about' | 'cast' | 'similar'
 
 export const TITLE_TABS: Readonly<Record<TitleTab, string>> = {
   episodes: 'Episódios',
   about: 'Sobre',
   cast: 'Elenco',
+  similar: 'Parecidos',
 }
 
 /** The tabs a title has, in order; it opens on the first. One with nothing
  * in it is not there. */
-export function titleTabs(title: { kind: 'film' | 'show'; cast: number }) {
+export function titleTabs(title: {
+  kind: 'film' | 'show'
+  cast: number
+  /** How many Parecidos were found, once they are read. */
+  similar: number
+}) {
   const has: Record<TitleTab, boolean> = {
     episodes: title.kind === 'show',
     about: true,
     cast: title.cast > 0,
+    similar: title.similar > 0,
   }
   return (Object.keys(TITLE_TABS) as TitleTab[]).filter((tab) => has[tab])
 }

@@ -5,7 +5,7 @@ import { FILM_PAGE } from './film-declared'
 import { TAB_IDS } from './film-sections'
 import type { useTitleTabs } from './title-tabs'
 
-// The tabs of a title's page (#2975, map #2937 D25), over the part she reads: Episódios, Sobre, Elenco. They stay at the
+// The tabs of a title's page (#2975, map #2937 D25), over the part she reads: Episódios, Sobre, Elenco, Parecidos. They stay at the
 // top while she scrolls: under the desktop's bar (`--page-top`, which the shell says), at the very top of a phone, and
 // under the sheet's header. The parts not open stay in the page, hidden, so what she opened in one is as she left it.
 

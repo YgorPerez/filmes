@@ -166,6 +166,16 @@ export function picksOf(guide: RequestGuide, asked: AskedRequest): Picks {
   return picks
 }
 
+/** What a Nova Sessão parecida starts with, from the page of `title`. */
+export const similarPicks = (title: {
+  id: string
+  title: string
+  kind?: 'film' | 'show' | null
+}): Picks => ({
+  parecido: [{ value: title.id, label: title.title }],
+  ...(title.kind === 'show' && { tipo: [{ value: 'serie', label: 'Série' }] }),
+})
+
 export function guideFields(picks: Picks) {
   const fields: Record<string, string[]> = {}
   for (const [key, items] of Object.entries(picks)) {

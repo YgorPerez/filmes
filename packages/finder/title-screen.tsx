@@ -202,7 +202,16 @@ export function titlePage(
           device.television && film.kind !== 'show' ? null : film.synopsis
         }
         room={pageRoom('film')}
-        open={(card) => setScreen({ ...screen, film: card })}
+        // Back from it brings her here again.
+        open={(card) =>
+          setScreen({
+            ...screen,
+            film: card,
+            from: screen,
+            fromSession: undefined,
+          })
+        }
+        askSimilar={() => app.askSimilar(screen, film)}
       >
         {({ page, actions, more, draw, openTab }) => {
           const header = (play?: ReactNode) => (

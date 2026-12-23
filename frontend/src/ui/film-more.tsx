@@ -2,13 +2,13 @@ import type { FilmPage } from '@filmes/engine'
 import { TITLE_PAGE } from '@filmes/finder/title-page'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { filmActionPath } from '#/content/person-action'
-import { Button, AppLink } from './ds/button'
-import { buttonClass, MENU_PANEL } from './ds/button-class'
+import { Button } from './ds/button'
+import { MENU_PANEL } from './ds/button-class'
 import { cx } from './ds/cx'
 import { Icon, type IconName } from './ds/icons'
 import { FILM_ACTIONS } from './film-declared'
 import { FilmForm } from './film-form'
-import { editScope, ownVetoes, similarPath } from './film-marks'
+import { editScope, ownVetoes } from './film-marks'
 import { useHydrated } from './post-form'
 import { ShareButton } from './share-button'
 
@@ -49,8 +49,7 @@ function RareForm({
   )
 }
 
-/** Compartilhar, Nova Sessão parecida, and Nunca mais or Tirar o Veto. A
- * sheet has no address to share, and there the Veto comes with a low Nota. */
+/** Compartilhar, and Nunca mais or Tirar o Veto. A sheet has no address to share, and there the Veto comes with a low Nota. */
 export function RareActions({
   page,
   address,
@@ -60,7 +59,7 @@ export function RareActions({
   address?: string
   variant: Look
 }) {
-  const { kind, viewer } = page
+  const { viewer } = page
   const vetoes = ownVetoes(viewer)
   return (
     <>
@@ -73,10 +72,6 @@ export function RareActions({
           variant={variant}
         />
       )}
-      <AppLink href={similarPath(page)} className={buttonClass({ variant })}>
-        <Icon name="film" size={20} />
-        {FILM_ACTIONS.similar[kind]}
-      </AppLink>
       {vetoes.map((veto) => (
         <RareForm
           key={veto.id}

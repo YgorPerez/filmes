@@ -1,6 +1,6 @@
 // The title page's parts on the phone and the TV (#2153, #2975): what the
 // web's `/filme` shows, read from the same view model (title-page.ts), under
-// the same tabs (title-scroll.tsx): Episódios, Sobre and Elenco. The play
+// the same tabs (title-scroll.tsx): Episódios, Sobre, Elenco and Parecidos. The play
 // button, the downloads and the episodes stay in title-screen.tsx, the host's
 // own, and it places what this reads: her marks (title-actions.tsx), under the
 // header (title-header.tsx). On the TV each row is focusable in D-pad order:
@@ -25,6 +25,11 @@ import {
   type RareActions,
 } from './title-actions'
 import { TitlePart, TitleScroll } from './title-scroll'
+import {
+  SimilarTitles,
+  useSimilarTitles,
+  type SimilarClient,
+} from './title-similar'
 import type { TitleCard } from './title-card.ts'
 import {
   TITLE_PAGE,
@@ -46,9 +51,10 @@ const quiet = 'text-body-m text-fg-2'
 const small = 'text-caption text-fg-2'
 
 /** The app's reads and writes of the title page (`finderClient`). */
-type TitleClient = ActionClient & {
-  title(person: string, film: string): Promise<TitlePage>
-}
+type TitleClient = ActionClient &
+  SimilarClient & {
+    title(person: string, film: string): Promise<TitlePage>
+  }
 
 /** The page's sections under the header, for the profile `person`;
  * episodes remain available while the page loads or if it fails. */
@@ -71,6 +77,7 @@ export function TitleSections({
   listen,
   television,
   open,
+  askSimilar,
 }: {
   group: boolean
   title: string
@@ -106,8 +113,10 @@ export function TitleSections({
   listen: (handler: (event: PageEvent) => void) => () => void
   client: TitleClient
   television: boolean
-  /** Opens a related title's page. */
+  /** Opens the page of another title, from a card on this one. */
   open: (card: TitleCard) => void
+  /** Opens Pedir filme with the title as its Parecido. */
+  askSimilar: () => void
 }) {
   const [personal, setPersonal] = useState(false)
   useEffect(() => {
@@ -155,6 +164,13 @@ export function TitleSections({
   }, [client, person, film, attempt, listen])
   const [chosen, choose] = useState<TitleTab>()
   const page = shown?.page
+  const similar = useSimilarTitles({
+    client,
+    person,
+    film,
+    ready: page !== undefined,
+    listen,
+  })
   const act = useTitleActions({
     client,
     account,
@@ -192,6 +208,7 @@ export function TitleSections({
   const tabs = titleTabs({
     kind: show || page?.kind === 'show' ? 'show' : 'film',
     cast: page?.about.cast?.length ?? 0,
+    similar: similar.length,
   })
   const draw = (head: ReactNode, episodes?: ReactNode) => (
     <TitleScroll
@@ -229,6 +246,17 @@ export function TitleSections({
       {page?.about.cast && (
         <TitlePart name="cast">
           <Faces cast={page.about.cast} television={television} />
+        </TitlePart>
+      )}
+      {similar.length > 0 && (
+        <TitlePart name="similar">
+          <SimilarTitles
+            titles={similar}
+            show={show}
+            television={television}
+            ask={askSimilar}
+            open={open}
+          />
         </TitlePart>
       )}
     </TitleScroll>

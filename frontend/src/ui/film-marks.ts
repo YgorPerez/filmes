@@ -1,7 +1,6 @@
 import type { FilmPage, FilmPageViewer } from '@filmes/engine'
 import { filmVersion } from '@filmes/finder/edits'
 import { inMenu } from '@filmes/finder/title-page'
-import { signInPath, titlePath } from '#/content/paths'
 
 // What the title page's first screen knows of her marks and of its rare actions (#2948). Code, not a component.
 
@@ -29,19 +28,17 @@ export const onOwnList = ({ watchlist }: FilmPageViewer) =>
 export const ownVetoes = (viewer: FilmPageViewer | null) =>
   viewer?.vetoes.filter((veto) => veto.onFilm) ?? []
 
-/** The new Sessão with the title as its Parecido; a visitor goes to Entrar and back. */
-export const similarPath = ({ id, kind, viewer }: FilmPage) =>
-  viewer
-    ? `/sessoes/nova?parecido=${encodeURIComponent(id)}${kind === 'show' ? '&tipo=serie' : ''}`
-    : signInPath(titlePath(id, kind))
+/** The new Sessão with the title as its Parecido. */
+export const similarPath = ({ id, kind }: FilmPage) =>
+  `/sessoes/nova?parecido=${encodeURIComponent(id)}${kind === 'show' ? '&tipo=serie' : ''}`
 
-/** Whether the page's rare actions are enough for a ⋯: Compartilhar, Nova
- * Sessão parecida, Nunca mais (or one Tirar o Veto each), and what a film
- * that plays adds, her own media and the download. A sheet has none. */
+/** Whether the page's rare actions are enough for a ⋯: Compartilhar,
+ * Nunca mais (or one Tirar o Veto each), and what a film that plays adds, her
+ * own media and the download. A sheet has none. */
 export const hasMenu = ({ kind, viewer }: FilmPage, address?: string) =>
   address !== undefined &&
   inMenu(
-    2 +
+    1 +
       (viewer ? Math.max(1, ownVetoes(viewer).length) : 0) +
       (kind === 'film' && viewer?.playbackPosition ? 2 : 0),
   )

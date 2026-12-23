@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect } from 'storybook/test'
 import { FilmScreen } from '../film-screen'
 import { onScreen } from './screen.fixture'
+import { withSimilar } from './similar.fixture'
 import { FILM_PAGE, playable } from './title-samples.fixture'
 
 // `/filme/$id`, a film's page (#472) as a Dono reads it in the app shell:
@@ -64,5 +65,21 @@ export const Abas: StoryObj<typeof FilmScreen> = {
     await expect(tab('Sobre')).toHaveFocus()
     await expect(order[0]).toBeVisible()
     await expect(window.location.hash).toBe('')
+  },
+}
+
+/** Parecidos, once they are read: the Nova Sessão parecida over them, and
+ * what she saw marked. */
+export const Parecidos: StoryObj<typeof FilmScreen> = {
+  decorators: [withSimilar(FILM_PAGE)],
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('tab', { name: 'Parecidos' }))
+    await expect(window.location.hash).toBe('#parecidos')
+    await expect(
+      canvas.getByRole('link', { name: 'Nova Sessão parecida com este' }),
+    ).toHaveAttribute('href', '/sessoes/nova?parecido=tt9000101')
+    await expect(
+      canvas.getByRole('link', { name: /^Cidade de Deus/ }),
+    ).toHaveAccessibleName(/sua nota/)
   },
 }
