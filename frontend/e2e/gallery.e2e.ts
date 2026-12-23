@@ -654,7 +654,7 @@ test('the rating mode keeps the Pessoa after a filter, and Classificação até 
   await loginAsBruno(page)
   await page.goto(`/pessoas/${slug}`)
   const rate = page
-    .getByRole('link', { name: `Avaliar o que ${name} já viu` })
+    .getByRole('link', { name: `Dar notas como ${name}` })
     .first()
   await reactHydrated(rate)
   await rate.click()

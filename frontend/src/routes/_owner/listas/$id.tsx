@@ -33,7 +33,6 @@ function ListEditorRoute() {
   return (
     <>
       <FilmListEditor
-        actor={Route.useRouteContext().owner.name}
         list={list}
         covers={covers}
         fractions={fractions}

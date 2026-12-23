@@ -426,7 +426,7 @@ type SwipeOptions = {
 }
 
 /** The card dragged: it follows the finger along its axis, gets the
- * sticker of the answer near the line, and answers past it or with a
+ * stamp of the answer near the line, and answers past it or with a
  * flick. A tap opens the sheet. */
 export function useSwipe({ card, answer, tap, enabled, short }: SwipeOptions) {
   const [dragged, setDragged] = useState({ card, at: STILL })

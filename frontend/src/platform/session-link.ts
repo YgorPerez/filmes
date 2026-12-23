@@ -103,7 +103,7 @@ export type LinkPerson = {
 
 /** A film of the current screen, with its public card (null when the
  * Catálogo no longer has it), the chosen Presente's standing Voto on it
- * and whether it came in after her last Voto (`new`, the NOVO sticker on
+ * and whether it came in after her last Voto (`new`, the NOVO badge on
  * the swipe and the ranking, #380). */
 export type LinkFilm =
   import('@filmes/finder/invitation').LinkFilm<PublicFilmCard>
@@ -118,7 +118,7 @@ export type SessionLinkView = {
   owner: string | null
   attendees: LinkPerson[]
   selected: LinkPerson | null
-  /** The night's shelf label, the Cartaz's words (#939): the duration,
+  /** The night's request line, the Cartaz's words (#939): the duration,
    * the Climas and the Restrições the Dono asked for. */
   shelf: string[]
   /** The current screen, only once a Presente is chosen. */
@@ -678,7 +678,7 @@ async function questionsLeft(
   )
 }
 
-/** The shelf label's parts, as the Cartaz says them (#939), without the
+/** The request line's parts, as the Cartaz says them (#939), without the
  * IMDb floor, which holds for every Recomendação. */
 const shelfOf = (front: YamlMapping): string[] => requestLabelParts(front, null)
 

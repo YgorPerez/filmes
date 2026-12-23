@@ -2,8 +2,8 @@ import type { ChangeEvent, ReactNode } from 'react'
 import { CHOSEN_CHECKED } from './button-class'
 import { InlineIcon as Icon } from './icons'
 
-// An option to mark (DESIGN.md, Opções): a 44px pill with a 1.5px `rule-strong` outline, as the time chips and the
-// free seat (#1353), on `surface`, Archivo 14px; marked, the one chosen look (`ds/chosen.ts`, #1215, #1350): the
+// An option to mark: a 44px pill with a 1.5px `line-strong` outline, as the time chips and the
+// free seat (#1353), on `raised`, in control-s; marked, the one chosen look (`ds/button-class.ts`, #1215, #1350): the
 // velvet outline, 2px, on the light velvet, in ink and bold, with the 16px ✓ before the text. Here the option is a
 // native checkbox or radio inside its label, so a plain form posts it, the keyboard and the screen reader get the
 // real control, and the pill only draws its state (`has-checked`) and the focus ring of the input in it.
@@ -20,11 +20,11 @@ import { InlineIcon as Icon } from './icons'
 /** The padding of a markable pill: the room of the ✓ while unmarked. With
  * `aria-pressed` (a button) instead of a checked input, see `PRESSED_PILL` in
  * `button-class.ts`. */
-const MARK_PILL = 'rounded-pill px-3xl has-checked:px-[9.5px]'
+const MARK_PILL = 'rounded-full px-5.5 has-checked:px-[9.5px]'
 
 const SHAPES = {
   pill: MARK_PILL,
-  row: 'w-full rounded-nav-row px-lg py-sm leading-snug',
+  row: 'w-full rounded-md px-3 py-2 leading-snug',
 } as const
 
 /** The option's text with the width of its bold, marked weight kept in
@@ -103,7 +103,7 @@ export function Option({
   }
   return (
     <label
-      className={`group/option relative inline-flex min-h-touch cursor-pointer items-center gap-sm border-(length:--border-width-stroke) border-rule-strong bg-surface font-display text-control text-ink select-none has-checked:border-2 ${CHOSEN_CHECKED} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${SHAPES[shape]}`}
+      className={`group/option relative inline-flex min-h-control cursor-pointer items-center gap-2 border-(length:--border-width-stroke) border-line-strong bg-raised text-control-s text-fg select-none has-checked:border-2 ${CHOSEN_CHECKED} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink ${SHAPES[shape]}`}
     >
       {type === 'radio' ? (
         <input type="radio" {...input} />

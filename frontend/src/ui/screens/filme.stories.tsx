@@ -76,7 +76,7 @@ export const Parecidos: StoryObj<typeof FilmScreen> = {
     await userEvent.click(canvas.getByRole('tab', { name: 'Parecidos' }))
     await expect(window.location.hash).toBe('#parecidos')
     await expect(
-      canvas.getByRole('link', { name: 'Nova Sessão parecida com este' }),
+      canvas.getByRole('link', { name: 'Pedir filme parecido com este' }),
     ).toHaveAttribute('href', '/sessoes/nova?parecido=tt9000101')
     await expect(
       canvas.getByRole('link', { name: /^Cidade de Deus/ }),

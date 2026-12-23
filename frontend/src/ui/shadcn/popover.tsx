@@ -40,7 +40,7 @@ function PopoverContent({
           data-slot="popover-content"
           data-theme={theme}
           className={cn(
-            'flex max-h-(--available-height) max-w-[calc(100vw-16px)] origin-(--transform-origin) flex-col overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-lg font-ui text-fg outline-none transition-opacity duration-(--duration-state) data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none',
+            'flex max-h-(--available-height) max-w-[calc(100vw-16px)] origin-(--transform-origin) flex-col overflow-y-auto overscroll-contain rounded-md border border-line bg-raised p-3 font-ui text-fg outline-none transition-opacity duration-(--duration-state) data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-none',
             String(className ?? ''),
           )}
           {...props}

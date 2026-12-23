@@ -1,9 +1,9 @@
 // The Diário (#2983, map #2937 D31): what a Pessoa saw, by month, as the site, the phone and the TV show it. Its
 // words, the months of a page of entries (`HistoryView`), and what a screen reader hears of a poster.
 
-import { partsOf, shortDate } from './dates.ts'
+import { WATCH_FORM } from './watch-form.ts'
+import { MONTH_NAMES, partsOf, shortDate } from './dates.ts'
 import { FEED_ITEM } from './feed-words.ts'
-import { MONTHS } from './personal-words.ts'
 import { starsLabel } from './stars.ts'
 
 const IMPORTS = FEED_ITEM.sources
@@ -24,6 +24,7 @@ export const DIARY = {
   episodes: 'Episódios que você marcou',
   episodesHint: 'Só você vê',
   episodeRefused: 'Não deu para desmarcar. Confira a fonte ou tente de novo.',
+  unmark: (episode: string) => `Desmarcar ${episode}`,
   source: (kind: string) => {
     if (kind === 'app') return 'no Finder'
     if (kind === 'session') return 'numa Sessão'
@@ -45,19 +46,12 @@ export const DIARY = {
       : `Veio do ${name}: mude lá.`
   },
   edit: {
+    ...WATCH_FORM,
     open: 'Editar',
     title: (film: string) => `Editar ${film}`,
-    day: 'Quando você viu',
     dayHint: 'dd/mm/aaaa; em branco fica como está',
-    dayFormat: 'dd/mm/aaaa',
-    forgot: 'Não lembro',
     rating: 'Sua nota',
     noRating: 'Sem nota',
-    rewatch: 'Já tinha visto antes',
-    text: 'O que achou',
-    textHint: 'opcional, até 20.000 letras',
-    spoiler: 'Tem spoiler',
-    onlyMe: 'Só eu',
     onlyMeHint:
       'Marcado, só você vê esta vez; sem marcar, ela aparece no seu Perfil.',
     /** A Sessão's watch (map #1740). */
@@ -65,8 +59,6 @@ export const DIARY = {
       'Marcado, só você vê esta Sessão no seu Diário, e seu nome sai do "com quem" dos outros.',
     /** A watch her connected Trakt gave (#1745). */
     traktHint: 'O dia e a nota mudam também no seu Trakt.',
-    save: 'Salvar',
-    saving: 'Salvando…',
   },
   remove: {
     open: 'Apagar',
@@ -148,7 +140,7 @@ export type DiaryMonth<T> = {
 function monthTitle(day: string | null) {
   const parts = day === null ? null : partsOf(day)
   if (!parts) return DIARY.undated
-  const name = MONTHS[parts.month - 1]!
+  const name = MONTH_NAMES[parts.month - 1]!
   return `${name[0]!.toUpperCase()}${name.slice(1)} de ${parts.year}`
 }
 

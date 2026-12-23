@@ -78,9 +78,9 @@ export const InlineIconOne: InlineIconStory = {
 export const InlineIconAll: InlineIconStory = {
   args: inlineIconMeta.args,
   render: () => (
-    <ul className="flex flex-col gap-sm">
+    <ul className="flex flex-col gap-2">
       {NAMES.map((name) => (
-        <li key={name} className="flex items-center gap-sm">
+        <li key={name} className="flex items-center gap-2">
           <InlineIcon name={name} />
           {name}
         </li>

@@ -135,7 +135,7 @@ function AppLink() {
   if (!android || !participation || participation.selected?.owner) return null
   return (
     <a
-      className="min-h-touch inline-flex items-center text-link underline"
+      className="min-h-control inline-flex items-center text-control-s underline"
       href={guestIntent(new URL(here, origin).href)}
     >
       Abrir no app
@@ -157,7 +157,7 @@ function SessionLinkRoute() {
           <>
             <LinkUnavailable closed={closed} />
             <Link
-              className="min-h-touch inline-flex items-center text-link underline"
+              className="min-h-control inline-flex items-center text-control-s underline"
               to="/"
               replace
             >

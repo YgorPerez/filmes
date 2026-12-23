@@ -560,7 +560,7 @@ test('a Dona with no history is sent to the rating mode, and rates from it filte
   const email = `${slug}@example.org`
   await addOwner(`Nina ${info.project.name}`, email)
   await loginAs(page, email)
-  await page.getByRole('link', { name: 'Avaliar o que já vi' }).click()
+  await page.getByRole('link', { name: 'Dar notas' }).click()
   await expect(page).toHaveURL(/\/explorar\?avaliar=1$/)
 
   // Dar notas is that page (#1508): she rates from it filtered, by the

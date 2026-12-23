@@ -1,7 +1,5 @@
 import { progressPercent } from '@filmes/finder/progress'
 
-// `max-w-96`, never `max-w-sm`: while `tokens.css` has a `--spacing-sm`, that name is 8px (#2828).
-
 export function EstimateBar({ estimate }: { estimate: string }) {
   const percent = progressPercent(estimate)
   return (

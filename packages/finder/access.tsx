@@ -508,7 +508,7 @@ export function Viewers({
         </Text>
       )}
       mode={(title, toggle, group) => (
-        <Choice quiet onPress={toggle}>
+        <Choice onPress={toggle}>
           {group && <LeavesGroup leave={toggle} />}
           <Text className={label}>{title}</Text>
         </Choice>

@@ -84,11 +84,11 @@ export function WhyLines({
  * sentences the phone and the TV say too. */
 function TitleBreakdown({ breakdown }: { breakdown: PredictionBreakdownView }) {
   return (
-    <details className="group text-evidence">
-      <summary className="cursor-pointer text-meta text-fg-2">
+    <details className="group text-body-m">
+      <summary className="cursor-pointer text-caption text-fg-2">
         {BREAKDOWN.title}
       </summary>
-      <ul className="mt-xs flex flex-col gap-xs border-l-2 border-rule pl-md tabular-nums">
+      <ul className="mt-1.5 flex flex-col gap-1.5 border-l-2 border-line pl-2.5 tabular-nums">
         {breakdownLines(breakdown).map((line) => (
           <li key={line}>{line}</li>
         ))}

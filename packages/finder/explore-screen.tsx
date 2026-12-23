@@ -418,7 +418,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
         search.query === applied.q &&
         canExpand(applied, search.results) && (
           <Choice onPress={() => explore(catalogSearch(applied))}>
-            <Text className={label}>Buscar em todo o catálogo</Text>
+            <Text className={label}>{EXPLORE_WORDS.everywhere}</Text>
           </Choice>
         )}
       {messages}

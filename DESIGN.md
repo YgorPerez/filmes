@@ -33,6 +33,21 @@ colors:
   on-swipe-like: '#ffffff'
   swipe-dislike: '#b85c00'
   on-swipe-dislike: '#ffffff'
+  on-person: '#ffffff'
+  person-1: '#2c62c4'
+  person-2: '#1b7a50'
+  person-3: '#a63d8d'
+  person-4: '#8a5a2b'
+  person-5: '#6650c4'
+  person-6: '#0b7676'
+  classind-l: '#0c9447'
+  classind-10: '#0f7dc2'
+  classind-12: '#f8c411'
+  classind-14: '#e67824'
+  classind-16: '#db2827'
+  classind-18: '#1d1815'
+  on-classind: '#ffffff'
+  on-classind-light: '#1a1216'
   dark-canvas: '#130c10'
   dark-raised: '#1d151a'
   dark-sunken: '#2a1f25'
@@ -61,6 +76,13 @@ colors:
   dark-on-swipe-like: '#130c10'
   dark-swipe-dislike: '#f59a3c'
   dark-on-swipe-dislike: '#130c10'
+  dark-on-person: '#130c10'
+  dark-person-1: '#6c9cf0'
+  dark-person-2: '#4cbf8a'
+  dark-person-3: '#e07ccb'
+  dark-person-4: '#d0a06a'
+  dark-person-5: '#a593f5'
+  dark-person-6: '#3fc1c1'
 typography:
   display:
     fontFamily: 'Archivo, system-ui, sans-serif'
@@ -172,7 +194,7 @@ components:
     current: '{colors.brand-ink}'
 ---
 
-<!-- Mundo escolhido para o redesenho do mapa #985 no #986 (ADR 0013). O código está em frontend/src/ui/ds/ (tokens em ds/tokens.css) e as histórias na seção "Design system" do Storybook. As telas que ainda não mudaram seguem docs/design/locadora-de-bairro.md. Quando este arquivo e ds/tokens.css divergirem, acerte um pelo outro. -->
+<!-- O mundo do app desde o redesenho do mapa #985 (#986, ADR 0013). O código está em frontend/src/ui/ds/ (tokens em ds/tokens.css) e as histórias na seção "Design system" do Storybook. Quando este arquivo e ds/tokens.css divergirem, acerte um pelo outro. -->
 
 # Design System: Finder
 
@@ -194,7 +216,7 @@ Celular primeiro, a 390×844. A partir de 900px, as abas sobem para o topo e a f
 
 **Key Characteristics:**
 
-- Um vermelho e um âmbar, cada um com um papel. Nenhuma outra cor de destaque, fora a única exceção: os quatro lados do swipe.
+- Um vermelho e um âmbar, cada um com um papel. Nenhuma outra cor de destaque, fora as exceções escritas em Colors (os lados do swipe, as Pessoas, a Classificação indicativa).
 - Archivo (variável no peso e na largura) para tudo: a largura estreita faz os títulos, a normal o que se lê.
 - Filtros de três estados, desenhados como poltronas: incluir, excluir, nada.
 - Chapado: profundidade por tom e por fio de 1px, nunca por sombra.
@@ -237,17 +259,25 @@ A Pessoa escolhe branco, amarelo (`#ffeb3b`), ciano (`#4dd0e1`) ou verde (`#8bc3
 
 Só o swipe do Link da Sessão as usa (#1340): enquanto o cartão vai para um lado, a tela inteira toma a cor dele, mais forte quanto mais longe, e o carimbo no cartão a veste, com o texto em `on-swipe-*` a 4,5:1 ou mais. **Não** (swipe-no) vermelho, **Sim** (swipe-yes) verde, **Vi e gostei** (swipe-like) azul, **Vi e não gostei** (swipe-dislike) âmbar. A cor nunca diz sozinha: o carimbo escreve o Voto. Fora do swipe, elas não aparecem.
 
-São a única exceção sancionada à paleta (#1340, #1415): verde, vermelho, azul e âmbar valem só aqui, porque cada lado precisa de uma cor que não se confunda com as outras três num relance, e nem o veludo nem a luz do corredor podem ser um Voto. O treino usa as mesmas cores, o carimbo e os botões do swipe. Os pontos indicam o passo e Pular fica sempre à vista. Depois de dois erros o cartão demonstra o gesto uma vez, com uma indicação fixa para quem reduz o movimento.
+Verde, vermelho, azul e âmbar valem só aqui (#1340, #1415), porque cada lado precisa de uma cor que não se confunda com as outras três num relance, e nem o veludo nem a luz do corredor podem ser um Voto. O treino usa as mesmas cores, o carimbo e os botões do swipe. Os pontos indicam o passo e Pular fica sempre à vista. Depois de dois erros o cartão demonstra o gesto uma vez, com uma indicação fixa para quem reduz o movimento.
+
+### As cores das Pessoas
+
+Seis cores (`person-1` a `person-6`, com a inicial em `on-person`), uma por Pessoa, a mesma no Avatar, no Cartaz e nos gráficos do grupo. A cor vem sempre com a inicial ou o nome ao lado. Um gráfico de uma Pessoa só usa fg-2: o veludo é o que ela escolheu.
+
+### A Classificação indicativa
+
+O selo da Ficha (`film-details.tsx`) usa as cores oficiais (`classind-l` a `classind-18`), iguais nos dois temas, com o número em `on-classind` ou `on-classind-light`.
 
 ### Named Rules
 
 - **The Two Lights Rule.** Vermelho é o que você escolheu ou vai fazer. Âmbar é o que o app acha. Uma tela que pinta outra coisa de vermelho ou âmbar está mentindo sobre quem decidiu. A exceção é a barra de progresso do player, na luz do corredor por decisão do Dono (#2052).
-- **The Swipe Exception.** Os quatro lados do swipe (swipe-no, swipe-yes, swipe-like, swipe-dislike) são as únicas cores fora dos neutros, do veludo, da luz do corredor e de erro/ok, e só no swipe e no tutorial dele.
+- **The Swipe Exception.** Os quatro lados do swipe (swipe-no, swipe-yes, swipe-like, swipe-dislike) aparecem só no swipe e no tutorial dele. Fora delas, das cores das Pessoas e do selo da Classificação indicativa, toda cor é um neutro, o veludo, a luz do corredor ou erro/ok.
 - **The One Velvet Rule.** Um botão vermelho cheio por tela (ou por folha). O resto é secundário ou quieto; o escolhido é contorno de veludo sobre o veludo claro, nunca cheio, e o botão desligado é neutro (sunken, texto fg-2), nunca um veludo apagado (#1350).
 
 ## Typography
 
-**Archivo**, da Omnibus-Type, variável no peso (100 a 900) e na largura (62% a 125%), servida da origem do app (`frontend/src/fonts/archivo-latin-var.woff2`, OFL). Uma família só: a hierarquia vem da largura e do tamanho, não de uma segunda fonte. A largura estreita (`font-stretch: condensed`) faz o título do filme e da página, que cabe em duas linhas a 390px; a normal faz o texto, o controle e o número.
+**Archivo**, da Omnibus-Type, variável no peso (100 a 900) e na largura (62% a 125%), servida da origem do app (`frontend/src/fonts/archivo-latin-var.woff2`, OFL). Uma família só, fora o que a máquina escreve ou lê (um log, um arquivo, um comando), em `font-mono`: a hierarquia vem da largura e do tamanho, não de uma segunda fonte. A largura estreita (`font-stretch: condensed`) faz o título do filme e da página, que cabe em duas linhas a 390px; a normal faz o texto, o controle e o número.
 
 ### Hierarchy
 
@@ -356,7 +386,7 @@ O que precisa de resposta antes de a página seguir, sobre o mesmo Dialog da fol
 
 ### Popover, menu e combobox: `popover.tsx`, `combobox.tsx`
 
-Tudo o que abre sobre a página sem ser uma folha é do shadcn sobre o Base UI (#2745): um menu de links é o `Menu` (o DropdownMenu, `shadcn/dropdown-menu.tsx`), como os chips do Explorar; um painel de qualquer coisa é o `Popover` (`shadcn/popover.tsx`), como o ⋯ de uma linha, o Ordenar do Explorar, o menu do perfil e o "?" do Cartaz; um campo que abre uma lista enquanto se digita é o `Combobox` (`shadcn/combobox.tsx`), como a busca do Catálogo e "Chamar mais alguém". Fecham num segundo toque no que os abriu, num toque fora e no Esc, que devolve o foco; o Voltar do celular fecha antes de sair da página e não deixa entrada no histórico, nem quando a escolha muda a página por código (`dismiss.ts`). Painel no tom elevado com fio de 1px e sem sombra; linhas de 44px. O Base UI deles vem num pedaço só, no primeiro toque (o gatilho até lá é um botão igual) ou quando o combobox aparece.
+Tudo o que abre sobre a página sem ser uma folha é do shadcn sobre o Base UI (#2745): um menu de links é o `Menu` (o DropdownMenu, `shadcn/dropdown-menu.tsx`), como os chips do Explorar; um painel de qualquer coisa é o `Popover` (`shadcn/popover.tsx`), como o ⋯ de uma linha, o Ordenar do Explorar, o menu do perfil e o "?" do Cartaz; um campo que abre uma lista enquanto se digita é o `Combobox` (`shadcn/combobox.tsx`), como a busca do Catálogo e "Chamar mais alguém". O ⋯ é um só em toda tela, `MENU_DOTS` de `button-class.ts`: três pontos sem contorno, com alvo de 44px (#2990). Fecham num segundo toque no que os abriu, num toque fora e no Esc, que devolve o foco; o Voltar do celular fecha antes de sair da página e não deixa entrada no histórico, nem quando a escolha muda a página por código (`dismiss.ts`). Painel no tom elevado com fio de 1px e sem sombra; linhas de 44px. O Base UI deles vem num pedaço só, no primeiro toque (o gatilho até lá é um botão igual) ou quando o combobox aparece.
 
 No app do celular e da TV, toda pergunta é o AlertDialog de `packages/finder/questions.tsx` (#2871): folha embaixo no celular, painel no meio na TV, a resposta que age em cima e a saída segura por último, em texto. O toque fora cancela.
 
@@ -374,7 +404,7 @@ O que ela viu, em pôsteres por mês (#2983). O título do mês em title-m; emba
 
 ### Perfil: `profile-screen.tsx`, `profile-top.tsx` (app)
 
-O mesmo desenho no dela e no de outra Pessoa. Em cima, o Avatar, o nome e desde quando; no de outra, o ⋯ à direita e Seguir embaixo, o único botão velvet. Depois, em seções: os Favoritos, quatro por linha, com "Editar" no título do dela; as contagens, quatro peças iguais com o número em title-m e a palavra em caption, com contorno; as seis últimas do Diário, três por linha no celular e seis onde é largo, com "Ver tudo" no título; as Listas, até 4 cartões, com "Ver as 12 Listas" para o resto; as linhas de menu. Uma seção vazia não aparece; só o convite "Escolher seus Favoritos" ocupa o lugar dela, no próprio Perfil.
+O mesmo desenho no dela e no de outra Pessoa. Em cima, o Avatar, o nome e desde quando; no de outra, o ⋯ à direita e Seguir embaixo, o único botão velvet. Depois, em seções: os Favoritos, quatro por linha, com "Editar" no título do dela; as contagens, quatro peças iguais com o número em title-m e a palavra em caption, com contorno; as seis últimas do Diário, três por linha no celular e seis onde é largo, com "Ver tudo" no título; as Listas, até 4 cartões, com "Ver tudo" no título do dela e "Ver as 12 Listas" embaixo no de outra; as linhas de menu. Uma seção vazia não aparece; só o convite "Escolher seus Favoritos" ocupa o lugar dela, no próprio Perfil.
 
 ### Meu gosto: `taste-sections.tsx`, `taste-screen.tsx` (app)
 
@@ -382,19 +412,19 @@ Seções direto na página, com o título e, à direita, a conta. O que só se l
 
 ### Tela: `page-head.tsx`
 
-Uma tela dentro de uma aba (Notas, Diário, Casas, Operações). No topo à esquerda fica a volta para a página da aba ou para a tela de cima ("‹ Você", "‹ Meu gosto"), com 44px, e ela continua lá mesmo quando a tela tem barra de ação própria. Embaixo vêm o título em display estreito, uma linha do que a tela guarda e, à direita do título, a ação da tela quando ela tem uma ("Ver a Lista"). A coluna é a de "A largura do computador", com a margem de 16px e o `section` entre as partes; `beside` põe o conteúdo ao lado do título. `ScreenBackLink` (`screen-back-link.tsx`) é a única volta do site (#2828): 44px de altura, a seta de 20px com o traço na margem do texto e 4px até o título. `PageHeader`, `Screen`, `SessionFrame` e `ImportsFrame` já a trazem; a tela que desenha o próprio cabeçalho (Meu gosto) a usa sozinha, e a volta que é um passo da mesma tela passa `onClick` no lugar do endereço. A tela leva a classe `ds-bridge` (`bridge.css`), que liga os nomes de cor e de fonte antigos aos da sala. Assim, uma peça antiga dividida com outras abas, como as seções da Pessoa ou a busca de filme, já se lê como a sala até mudar também. Os botões não passam pela ponte: a tela que mudou desenha os seus com `button.tsx`.
+Uma tela dentro de uma aba (Notas, Diário, Casas, Operações). A página da própria aba não tem volta, no site e no celular. No topo à esquerda fica a volta para a página da aba ou para a tela de cima ("‹ Você", "‹ Meu gosto"), com 44px, e ela continua lá mesmo quando a tela tem barra de ação própria. Embaixo vêm o título em display estreito, uma linha do que a tela guarda e, à direita do título, a ação da tela quando ela tem uma ("Ver a Lista"). A coluna é a de "A largura do computador", com a margem de 16px e o `section` entre as partes; `beside` põe o conteúdo ao lado do título. `ScreenBackLink` (`screen-back-link.tsx`) é a única volta do site (#2828): 44px de altura, a seta de 20px com o traço na margem do texto e 4px até o título. `PageHeader`, `Screen`, `SessionFrame` e `ImportsFrame` já a trazem; a tela que desenha o próprio cabeçalho (Meu gosto) a usa sozinha, e a volta que é um passo da mesma tela passa `onClick` no lugar do endereço.
 
 ### Painel: `panel.tsx`
 
-Uma parte da tela, sobre raised, separada da sala por um fio de 1px, com cantos md. O título vai em title-m e, à direita, um aparte curto (uma contagem, uma data); embaixo, uma linha do que o painel guarda. É o lugar da antiga ficha nas telas de Você. Um título de painel é sempre title-m, também na seção que não pode virar `Panel`. O número com o que ele conta (`StatTile`) usa a mesma caixa: raised, fio de 1px, cantos md.
+Uma parte da tela, sobre raised, separada da sala por um fio de 1px, com cantos md. O título vai em title-m e, à direita, um aparte curto (uma contagem, uma data); embaixo, uma linha do que o painel guarda. Um título de painel é sempre title-m, também na seção que não pode virar `Panel`. O número com o que ele conta (`StatTile`) usa a mesma caixa: raised, fio de 1px, cantos md.
 
 ### Botões: `button.tsx`
 
-O Button do shadcn (`shadcn/button.tsx`, um `<button>` simples), com as variantes da sala: primary (veludo, um por tela), secondary (contorno line-strong), quiet (só texto, brand-ink; `neutral` é o mesmo em fg-2, para o que pede cuidado e não é escolha dela), danger (contorno e texto na cor de erro, nunca cheio, com o ícone da lixeira quando apaga). md tem a altura `control` e lg, `control-lg` (Layout). Botão de ícone sempre 44×44 e com nome (`IconButton`). Links e telas que ainda não mudaram usam as classes de `button-class.ts` (`buttonClass`, `formButtonClass`). Nenhum botão laranja sobra.
+O Button do shadcn (`shadcn/button.tsx`, um `<button>` simples), com as variantes da sala: primary (veludo, um por tela), secondary (contorno line-strong), quiet (só texto, brand-ink; `neutral` é o mesmo em fg-2, para o que pede cuidado e não é escolha dela), danger (contorno e texto na cor de erro, nunca cheio, com o ícone da lixeira quando apaga). md tem a altura `control` e lg, `control-lg` (Layout). Botão de ícone sempre 44×44 e com nome (`IconButton`). Um link com cara de botão usa as classes de `button-class.ts` (`buttonClass`, `formButtonClass`).
 
 ### Campos e seleção: `field.tsx`
 
-Campo de texto (o Input do shadcn), área de texto (o Textarea) e seleção com rótulo em cima (o Label) (escondido só quando o contexto já diz, como a busca), dica e erro embaixo, ligados por `aria-describedby`. A seleção é o NativeSelect do shadcn, o `<select>` nativo com a seta desenhada: o celular abre o seletor do sistema, que todo mundo conhece. Uma escolha entre poucas opções escritas (o motivo de uma Denúncia) é `Choices`: rádios num `fieldset`, uma linha de 44px por opção. O foco do campo é um anel só, de 2px em fg, rente à caixa: o contorno de veludo com o anel afastado era um anel duplo que parecia a ação da tela. A busca de filme (`catalog-combobox.tsx`, a da Indicação) leva a lupa no começo e um exemplo como placeholder ("Ex.: Central do Brasil (1998)"), com o rótulo em cima do mesmo jeito (#1458).
+Campo de texto (o Input do shadcn), área de texto (o Textarea) e seleção com rótulo em cima (o Label) (escondido só quando o contexto já diz, como a busca), dica e erro embaixo, cada um na sua linha (nunca ao lado do rótulo, #2990), ligados por `aria-describedby`. A seleção é o NativeSelect do shadcn, o `<select>` nativo com a seta desenhada: o celular abre o seletor do sistema, que todo mundo conhece. Uma escolha entre poucas opções escritas (o motivo de uma Denúncia) é `Choices`: rádios num `fieldset`, uma linha de 44px por opção. O foco do campo é um anel só, de 2px em fg, rente à caixa: o contorno de veludo com o anel afastado era um anel duplo que parecia a ação da tela. A busca de filme (`catalog-combobox.tsx`, a da Indicação) leva a lupa no começo e um exemplo como placeholder ("Ex.: Central do Brasil (1998)"), com o rótulo em cima do mesmo jeito (#1458).
 
 ### Segmentado: `segmented.tsx`
 
@@ -527,7 +557,7 @@ Um por vez, acima da barra de abas, ou da barra de ação da tela, nunca sobre e
 
 ### As telas de Hoje (#991)
 
-A home, a Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como foi já estão na sala. Uma peça fora de `ds/` faz a ponte enquanto as outras abas não mudam, `session-frame.tsx`: a moldura (a sala de ponta a ponta, a coluna da página e o `ScreenBackLink`, que a página de uma aba não leva; o fundo da barra de ação vai de ponta a ponta da janela, com o conteúdo na coluna, #2832) e as marcas (o número do filme num quadrado com contorno, as palavras de estado na capa, a capa sem moldura e o pedido numa linha de fatos, com as palavras do Dono num fundo sunken). "novo", "escolha do app" e "Aposta" levam a luz do corredor; "sim" leva o veludo; "trocar", a poltrona ocupada. Os botões dessas telas vêm de `session-actions.ts`, sobre `ds/button-class.ts`.
+A Nova Sessão, o Cartaz, o Link da Sessão e o swipe, Contar como foi e Como foi dividem as peças de `session-frame.tsx`, fora de `ds/`: a moldura (a sala de ponta a ponta, a coluna da página e o `ScreenBackLink`, que a página de uma aba não leva; o fundo da barra de ação vai de ponta a ponta da janela, com o conteúdo na coluna, #2832) e as marcas (as palavras de estado na capa, a capa sem moldura e o pedido numa linha de fatos, com as palavras do Dono num fundo sunken). "novo", "escolha do app" e "Aposta" levam a luz do corredor; "sim" leva o veludo; "trocar", a poltrona ocupada. Os botões dessas telas vêm de `session-actions.ts`, sobre `ds/button-class.ts`.
 
 ### Ícones: `icons.tsx`
 

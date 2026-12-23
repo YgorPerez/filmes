@@ -133,7 +133,7 @@ function SeenOptions({
   onSkip: () => void
 }) {
   return (
-    <div className="flex flex-wrap gap-xs">
+    <div className="flex flex-wrap gap-1.5">
       {onSeen && (
         <Option
           label={GALLERY_RATING.seenNoRating}
@@ -179,7 +179,7 @@ export function RatingStrip({
       ref={group}
       tabIndex={-1}
       aria-labelledby={heading}
-      className="static m-0 flex w-full max-w-none flex-col gap-sm border-0 bg-transparent p-0 text-inherit outline-none"
+      className="static m-0 flex w-full max-w-none flex-col gap-2 border-0 bg-transparent p-0 text-inherit outline-none"
     >
       <Head id={heading} title={title} onClose={onClose} />
       <StarScale

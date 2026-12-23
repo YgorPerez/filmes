@@ -116,7 +116,7 @@ import { SheetWantedToggle } from './guest-link'
 import { LinkFilmList, VotedOptions } from './session-link'
 import { VoteCard } from './vote-card'
 import type { LinkPerson } from '#/platform/session-link'
-import { PosterCover, TapeCase } from './ds/film-cover'
+import { PosterCover, BlankCover } from './ds/film-cover'
 import { openStorage } from './billboard-marks'
 import { WatchProvidersBlock } from './explore-tabs'
 
@@ -179,7 +179,7 @@ function VoteAsk({
   return (
     <section
       aria-labelledby="pedir-votos"
-      className="flex flex-col gap-md rounded-md border border-line bg-raised p-xl"
+      className="flex flex-col gap-2.5 rounded-md border border-line bg-raised p-4"
     >
       <h2
         id="pedir-votos"
@@ -187,14 +187,14 @@ function VoteAsk({
       >
         {VOTE_ASK.title}
       </h2>
-      <p className="text-caption text-pretty text-fg-2">{VOTE_ASK.lead}</p>
+      <p className="text-body-m text-pretty text-fg-2">{VOTE_ASK.lead}</p>
       {moods.length > 0 && (
-        <fieldset className="flex flex-col gap-xs">
-          <legend className="mb-xs text-control-s">
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 text-control-s">
             {VOTE_ASK.moods}{' '}
             <span className="font-normal text-fg-2">{VOTE_ASK.moodsHint}</span>
           </legend>
-          <div className="flex flex-wrap gap-sm">
+          <div className="flex flex-wrap gap-2">
             {moods.map((mood) => (
               <Option key={mood} name="pedir-clima" value={mood}>
                 {mood}
@@ -203,7 +203,7 @@ function VoteAsk({
           </div>
         </fieldset>
       )}
-      <label className="flex flex-col gap-xs">
+      <label className="flex flex-col gap-1.5">
         <span className="text-control-s">
           {VOTE_ASK.request}{' '}
           <span className="font-normal text-fg-2">{VOTE_ASK.requestHint}</span>
@@ -579,7 +579,7 @@ function VotingCard({
         </p>
       ))}
       {status && (
-        <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-xs px-4 pb-xs">
+        <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-1.5 px-4 pb-1.5">
           {status}
         </div>
       )}
@@ -607,7 +607,7 @@ function DeckButtons({
   quitting?: boolean
 }) {
   return (
-    <div className="mx-auto w-full max-w-page px-4 pt-sm pb-tab-safe">
+    <div className="mx-auto w-full max-w-page px-4 pt-2 pb-sheet-foot">
       <VoteButtons cast={answer} cue={cue} held={swipe.held} busy={quitting} />
     </div>
   )
@@ -634,7 +634,7 @@ function DeckStage({
   const quitting = state?.quitting
   return (
     <div
-      className={`grid min-h-64 flex-1 place-items-center px-sm py-xs [container-type:size] ${quitting ? 'opacity-50' : ''}`}
+      className={`grid min-h-64 flex-1 place-items-center px-2 py-1.5 [container-type:size] ${quitting ? 'opacity-50' : ''}`}
     >
       {next && (
         <VoteCard
@@ -713,7 +713,7 @@ function VotingDialog({
           role="status"
           className={
             busy
-              ? 'absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-md bg-raised px-lg py-md text-body-m border border-line'
+              ? 'absolute top-1/2 left-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-md bg-raised px-3 py-2.5 text-body-m border border-line'
               : 'sr-only'
           }
         >
@@ -794,7 +794,7 @@ function DeckBar({
   return (
     <>
       <div className="mx-auto w-full max-w-[30rem] px-4 pt-top-safe">
-        <div className="flex items-center gap-sm">
+        <div className="flex items-center gap-2">
           {deckNavigation(step, live, () => setQuitting(true))}
           {voter && (
             <span aria-hidden="true">
@@ -843,7 +843,7 @@ function deckNavigation(
     <button
       type="button"
       aria-label={stage === 'rewatch' ? 'Voltar' : 'Voltar à votação'}
-      className="-ml-sm grid size-touch shrink-0 place-items-center"
+      className="-ml-2 grid size-control shrink-0 place-items-center"
       onClick={cancel}
     >
       {BACK_ARROW}
@@ -861,7 +861,7 @@ function DeckProgress({
   busy: boolean
 }) {
   return (
-    <div className="flex min-h-touch flex-wrap items-center gap-x-sm">
+    <div className="flex min-h-control flex-wrap items-center gap-x-2">
       <span className="whitespace-nowrap text-caption text-fg-2 tabular-nums">
         {VOTES.of(place, total)}
       </span>
@@ -881,7 +881,7 @@ function DeckProgress({
           onClick={back ?? undefined}
           disabled={!back || busy}
           variant="tool"
-          className="-mr-sm min-w-touch"
+          className="-mr-2 min-w-control"
         >
           <InlineIcon name="undo" className="size-5" />
           {VOTES.back}
@@ -905,7 +905,7 @@ function DeckExit({
   close?: () => void
 }) {
   const look =
-    '-ml-sm grid size-touch shrink-0 cursor-pointer place-items-center rounded-full text-fg'
+    '-ml-2 grid size-control shrink-0 cursor-pointer place-items-center rounded-full text-fg'
   return voted ? (
     <button
       type="button"
@@ -950,7 +950,7 @@ function HelpButton({
       aria-expanded={expanded}
       aria-description={expanded === undefined ? 'Treinar' : undefined}
       aria-label={VOTES.help}
-      className="grid size-touch cursor-pointer place-items-center rounded-full text-control-m text-fg"
+      className="grid size-control cursor-pointer place-items-center rounded-full text-control-m text-fg"
     >
       <span
         aria-hidden="true"
@@ -986,7 +986,7 @@ function DeckLeave({
   close?: () => void
 }) {
   return (
-    <div className="mx-auto w-full max-w-[492px] px-4 pb-xs">
+    <div className="mx-auto w-full max-w-[492px] px-4 pb-1.5">
       <DiscardVotes
         question={VOTES.leaveAsk(voted)}
         keep={stay}
@@ -1016,7 +1016,7 @@ function DiscardVotes({
     <div
       role="group"
       aria-label={question}
-      className="flex flex-col gap-sm rounded-md border border-line bg-raised p-lg text-fg"
+      className="flex flex-col gap-2 rounded-md border border-line bg-raised p-3 text-fg"
     >
       <p
         ref={(element) => element?.focus()}
@@ -1025,7 +1025,7 @@ function DiscardVotes({
       >
         {question}
       </p>
-      <div className="flex flex-wrap items-center gap-md">
+      <div className="flex flex-wrap items-center gap-2.5">
         <SessionButton type="button" onClick={keep} variant="option">
           {label}
         </SessionButton>
@@ -1185,7 +1185,7 @@ function VoteCards(props: VoteCardsProps) {
           onSubmit(event)
         }}
         aria-busy={sending}
-        className="flex flex-col gap-lg"
+        className="flex flex-col gap-3"
       >
         {film ? (
           <DeckCard film={film} state={state} options={props} />
@@ -1291,14 +1291,14 @@ function VoteButtons({
 }) {
   const live = useHydrated()
   return (
-    <div className="mx-auto flex w-full max-w-88 items-start justify-between gap-xs">
+    <div className="mx-auto flex w-full max-w-88 items-start justify-between gap-1.5">
       {deckButtons.map((button) => (
         <button
           key={button.vote}
           type="button"
           disabled={!live || busy}
           onClick={() => cast(button.vote)}
-          className="flex w-16 cursor-pointer flex-col items-center gap-xs text-caption leading-tight text-fg disabled:cursor-default"
+          className="flex w-16 cursor-pointer flex-col items-center gap-1.5 text-caption leading-tight text-fg disabled:cursor-default"
         >
           <ButtonFace
             icon={button.icon}
@@ -1379,7 +1379,7 @@ function VoteRecap({
       <p role="status" className="sr-only">
         {sending ? VOTES.sending : said}
       </p>
-      <div className="flex flex-col gap-xs">
+      <div className="flex flex-col gap-1.5">
         <h2 ref={recap} tabIndex={-1} className="text-title-m outline-none">
           {VOTES.summary(...tally(votes))}
         </h2>
@@ -1456,7 +1456,7 @@ function RecapActions({
   return (
     // Sticks to the screen's foot: on a phone, five rows push Enviar votos
     // out of sight (#939).
-    <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-lg bg-canvas px-4 pt-sm pb-tab-safe">
+    <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 bg-canvas px-4 pt-2 pb-sheet-foot">
       <SessionButton type="submit" disabled={sending}>
         <BusyLabel busy={sending} label={VOTES.send} pending={VOTES.sending} />
       </SessionButton>
@@ -1488,7 +1488,7 @@ const recapVote = {
 } as const satisfies Record<LinkVote, Vote>
 
 const SWITCH_OPEN =
-  'grid grid-cols-4 gap-2xs rounded-md border border-line bg-raised p-1'
+  'grid grid-cols-4 gap-1 rounded-md border border-line bg-raised p-1'
 
 /** A recap row's switch, open or closed, and where the focus goes once
  * she opened or closed it: open, the chosen side; closed, "mudar". */
@@ -1532,13 +1532,13 @@ function RecapRow({
   const selected = recapVote[vote]
   const chosen = (choice: (typeof BUTTONS)[number]) => choice.vote === selected
   return (
-    <li className="flex flex-col gap-xs border-b border-line py-md last:border-b-0">
+    <li className="flex flex-col gap-1.5 border-b border-line py-2.5 last:border-b-0">
       <RecapTitle title={title} never={vote === 'never'} rewatch={rewatch} />
       <div
         ref={group}
         role="group"
         aria-label={VOTES.voteOn(title)}
-        className={open ? SWITCH_OPEN : 'flex flex-wrap items-center gap-sm'}
+        className={open ? SWITCH_OPEN : 'flex flex-wrap items-center gap-2'}
       >
         {open ? (
           BUTTONS.map((choice) => (
@@ -1604,7 +1604,7 @@ function RecapAnswer({
 }) {
   return (
     <>
-      <span className="inline-flex min-h-touch items-center gap-2xs rounded-md border-2 border-brand bg-brand-tint px-sm font-bold text-fg">
+      <span className="inline-flex min-h-control items-center gap-1 rounded-md border-2 border-brand bg-brand-tint px-2 font-bold text-fg">
         <InlineIcon name={answer.icon} className="size-[18px]" />
         {answer.label}
       </span>
@@ -1614,7 +1614,7 @@ function RecapAnswer({
         disabled={sending}
         onClick={change}
         variant="link"
-        className="min-h-touch"
+        className="min-h-control"
       >
         {VOTES.change}
       </SessionButton>
@@ -1641,7 +1641,7 @@ function RecapChoice({
       aria-pressed={chosen}
       disabled={sending}
       onClick={() => onChange(choice.vote)}
-      className={`flex min-h-touch cursor-pointer flex-col items-center justify-center gap-2xs rounded-md border-2 border-transparent px-2xs py-xs text-center text-caption leading-tight text-fg-2 hover:text-fg disabled:cursor-default disabled:opacity-60 ${CHOSEN_PRESSED}`}
+      className={`flex min-h-control cursor-pointer flex-col items-center justify-center gap-1 rounded-md border-2 border-transparent px-1 py-1.5 text-center text-caption leading-tight text-fg-2 hover:text-fg disabled:cursor-default disabled:opacity-60 ${CHOSEN_PRESSED}`}
     >
       <InlineIcon name={choice.icon} className="size-[18px]" />
       {choice.label}
@@ -1672,7 +1672,7 @@ function VoteResults({
   }, [sent])
   const unvoted = deck.films.filter((f) => !f.mine).length
   return (
-    <div className="flex flex-col gap-lg">
+    <div className="flex flex-col gap-3">
       <h2 ref={heading} tabIndex={-1} className="text-title-m outline-none">
         {VOTES.lineup}
       </h2>
@@ -1943,7 +1943,7 @@ export function VoteScreen({
   return (
     <ContentNotesLoader value={linkContentNotes(link)}>
       <PredictionBreakdownLoader value={linkPredictionBreakdown(link)}>
-        <section aria-labelledby="votar" className="flex flex-col gap-lg">
+        <section aria-labelledby="votar" className="flex flex-col gap-3">
           {!voting && header('cards')}
           {screen === 'vote' && cards && (
             <VoteCards
@@ -2294,7 +2294,7 @@ function StarterGrid({
   return (
     <div
       key={help ? 'help' : 'members'}
-      className="grid min-h-20 w-full grid-cols-2 gap-sm overflow-y-auto overscroll-contain p-1"
+      className="grid min-h-20 w-full grid-cols-2 gap-2 overflow-y-auto overscroll-contain p-1"
     >
       {help && (
         <p className="col-span-2 text-body-m text-fg-2">{sharedVoting.help}</p>
@@ -2305,7 +2305,7 @@ function StarterGrid({
           key={member.person}
           aria-label={sharedVoting.start(member.name)}
           onClick={() => start(member.person)}
-          className="flex min-w-0 cursor-pointer flex-col items-center justify-center gap-sm rounded-md bg-sunken px-sm py-md text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg active:bg-lifted"
+          className="flex min-w-0 cursor-pointer flex-col items-center justify-center gap-2 rounded-md bg-sunken px-2 py-2.5 text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg active:bg-lifted"
         >
           <Avatar person={member} large />
           {member.name}
@@ -2522,7 +2522,7 @@ function SharedPause({
   const { lead, starters } = sharedVoting.pause(turn, current.turns)
   return (
     <Between title={sharedVoting.lost} lead={lead}>
-      <div className="flex w-full flex-col gap-sm">
+      <div className="flex w-full flex-col gap-2">
         {starters.map((member) => (
           <SessionButton
             type="button"
@@ -2553,7 +2553,7 @@ function MatchPoster({
       ref={featured ? rise : undefined}
       className={featured ? 'w-[min(56vw,32dvh,240px)]' : 'w-20 shrink-0'}
     >
-      <TapeCase
+      <BlankCover
         cover={
           <PosterCover
             src={film.card?.poster ?? null}
@@ -2594,9 +2594,9 @@ function SharedMatches({
       {failed && <p role="alert">Não deu para confirmar. Tente de novo.</p>}
       <div className="flex w-full flex-col divide-y divide-line text-left">
         {films.map((film) => (
-          <div key={film.id} className="flex items-center gap-md py-md">
+          <div key={film.id} className="flex items-center gap-2.5 py-2.5">
             <MatchPoster film={film} />
-            <div className="flex flex-col items-start gap-xs">
+            <div className="flex flex-col items-start gap-1.5">
               <h3 className="text-title-m">{film.title}</h3>
               {voteLines(film.namedVotes).map((line) => (
                 <p className="text-body-m text-fg-2" key={line}>
@@ -2607,7 +2607,7 @@ function SharedMatches({
                 disabled={saving}
                 type="button"
                 variant="commit"
-                className="mt-xs"
+                className="mt-1.5"
                 aria-label={sharedVoting.choose + ' · ' + film.title}
                 onClick={() => void select(film.id)}
               >
@@ -2664,8 +2664,8 @@ type ReactionPromptProps = {
 function ReactionPrompt({ stage, film, cast, practice }: ReactionPromptProps) {
   const question = sharedQuestion(stage)
   return (
-    <div className="m-auto flex w-full max-w-[30rem] flex-col gap-xl px-4 py-xl">
-      <div className="flex items-center gap-lg">
+    <div className="m-auto flex w-full max-w-[30rem] flex-col gap-3.5 px-4 py-3.5">
+      <div className="flex items-center gap-3">
         <MatchPoster film={film} />
         <div className="min-w-0">
           <p className="text-body-m text-fg-2 wrap-anywhere">{film.title}</p>
@@ -2673,19 +2673,19 @@ function ReactionPrompt({ stage, film, cast, practice }: ReactionPromptProps) {
             key={stage}
             ref={focusHeading}
             tabIndex={-1}
-            className="mt-xs text-title-l text-balance outline-none"
+            className="mt-1.5 text-title-l text-balance outline-none"
           >
             {question}
           </h2>
           {practice && (
-            <p role="status" className="mt-xs text-body text-fg">
+            <p role="status" className="mt-1.5 text-body-m text-fg">
               {practice.hint
                 ? 'Tente de novo. ' + practice.hint
                 : 'Toque em ' + practice.title + '.'}
             </p>
           )}
           {stage === 'reaction' && (
-            <p className="mt-xs text-caption text-fg-2">
+            <p className="mt-1.5 text-caption text-fg-2">
               Sua nota será mantida
             </p>
           )}
@@ -2696,15 +2696,15 @@ function ReactionPrompt({ stage, film, cast, practice }: ReactionPromptProps) {
         aria-label={question}
         className={
           stage === 'rewatch'
-            ? 'grid grid-cols-3 gap-sm'
-            : 'grid grid-cols-2 gap-sm'
+            ? 'grid grid-cols-3 gap-2'
+            : 'grid grid-cols-2 gap-2'
         }
       >
         {reactionOptions(stage).map(({ direction, label, choice }) => (
           <button
             key={direction}
             type="button"
-            className={`min-h-16 rounded-md border border-line bg-raised px-xs py-md text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg active:bg-sunken ${practice?.highlight === choice ? 'outline-2 outline-fg' : ''}`}
+            className={`min-h-16 rounded-md border border-line bg-raised px-1.5 py-2.5 text-title-s hover:bg-lifted focus-visible:outline-2 focus-visible:outline-fg active:bg-sunken ${practice?.highlight === choice ? 'outline-2 outline-fg' : ''}`}
             onClick={() => cast(answerSide[direction])}
           >
             {label}
@@ -3014,7 +3014,7 @@ function Ask({
   return (
     <PhoneDialog>
       <form
-        className="flex w-full flex-col gap-lg text-left"
+        className="flex w-full flex-col gap-3 text-left"
         action={(form) => {
           const words = form.get('pedido')
           send({
@@ -3160,7 +3160,7 @@ function PhoneDialog({
   return (
     <VotingDialog>
       <div
-        className={`mx-auto flex w-full max-w-[30rem] flex-1 flex-col items-center justify-center px-4 pt-top-safe pb-tab-safe text-center wrap-anywhere ${compact ? 'min-h-0 gap-sm' : 'gap-md'}`}
+        className={`mx-auto flex w-full max-w-[30rem] flex-1 flex-col items-center justify-center px-4 pt-top-safe pb-sheet-foot text-center wrap-anywhere ${compact ? 'min-h-0 gap-2' : 'gap-2.5'}`}
       >
         {children}
       </div>
@@ -3222,7 +3222,7 @@ function HandOffActions({
         </p>
       )}
       {!shared && <p className="text-body-l text-fg-2">{handoff.lead}</p>}
-      <div className="flex w-full flex-col gap-sm">
+      <div className="flex w-full flex-col gap-2">
         <SessionButton type="button" onClick={start} variant="big">
           {handoff.start(name)}
         </SessionButton>
@@ -3331,7 +3331,7 @@ function Match({
       <MatchPoster film={film} featured />
       <p className="text-title-l text-balance">{film.title}</p>
       {film.namedVotes && (
-        <div className="flex flex-col gap-xs text-body-m">
+        <div className="flex flex-col gap-1.5 text-body-m">
           {voteLines(film.namedVotes).map((line) => (
             <p key={line}>{line}</p>
           ))}
@@ -3394,7 +3394,7 @@ function Between({
  * (#1415). */
 function StepDots({ place, total }: { place: number; total: number }) {
   return (
-    <p className="flex flex-1 items-center gap-xs">
+    <p className="flex flex-1 items-center gap-1.5">
       <span className="sr-only">{VOTES.tutorial.of(place, total)}</span>
       {Array.from({ length: total }, (_, at) => (
         <span
@@ -3456,7 +3456,7 @@ function PracticeHeader({
   close: () => void
 }) {
   return (
-    <div className="mx-auto flex w-full max-w-[30rem] items-center gap-sm px-4 pt-top-safe">
+    <div className="mx-auto flex w-full max-w-[30rem] items-center gap-2 px-4 pt-top-safe">
       <span className="text-title-s">Treino</span>
       <StepDots place={place} total={practiceSteps.length} />
       <SessionButton type="button" onClick={close} variant="tool">
@@ -3496,7 +3496,7 @@ function SwipeTutorial({ close, film }: { close: () => void; film?: Film }) {
         <>
           <SwipeTint cue={cue} held={swipe.held} />
           <DeckStage motion={practice} film={example} />
-          <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-xs px-4 py-sm">
+          <div className="mx-auto flex w-full max-w-[30rem] flex-col gap-1.5 px-4 py-2">
             <h2
               key={expected}
               ref={focusHeading}
@@ -3508,7 +3508,7 @@ function SwipeTutorial({ close, film }: { close: () => void; film?: Film }) {
                 <span aria-hidden="true"> {step.arrow}</span>
               )}
             </h2>
-            <p role="status" className="text-body text-fg-2">
+            <p role="status" className="text-body-m text-fg-2">
               {lesson.hint ||
                 ('direction' in step &&
                   'Arraste ' + step.direction + ' ou use o botão.')}

@@ -1,4 +1,5 @@
-import { plural } from './personal-words.ts'
+import { EXPLORE_WORDS } from './explore-words.ts'
+import { plural } from './words.ts'
 import { nextTriState } from './filter-cycle.ts'
 import { INDIVIDUAL_FILTERS } from './filter-fields.ts'
 import { useEffect } from 'react'
@@ -32,8 +33,7 @@ export const resultCount = (total: number) =>
 export function discoveryStatus(page: Discovery) {
   const notice = [
     ...(page.warnings ?? []),
-    page.computing &&
-      'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
+    page.computing && EXPLORE_WORDS.computing,
   ]
     .filter(Boolean)
     .join(' ')

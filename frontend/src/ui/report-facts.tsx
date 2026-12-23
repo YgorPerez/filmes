@@ -7,12 +7,12 @@ import { clock, joined, type Fact } from './report-values'
 /** Names and values, the ones the report does not say left out. */
 export function Facts({ facts }: { facts: readonly Fact[] }) {
   return (
-    <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-lg gap-y-sm text-meta">
+    <dl className="grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-3 gap-y-2 text-caption">
       {facts
         .filter(([, value]) => value !== undefined && value !== '')
         .map(([name, value]) => (
           <div key={name} className="contents">
-            <dt className="text-ink-2">{name}</dt>
+            <dt className="text-fg-2">{name}</dt>
             <dd className="break-words">{value}</dd>
           </div>
         ))}
@@ -79,13 +79,13 @@ export function Steps({
   steps: NonNullable<FailureReport['steps']>
 }) {
   return (
-    <ol className="flex flex-col gap-sm text-meta">
+    <ol className="flex flex-col gap-2 text-caption">
       {steps.map((step) => (
         <li
           key={[step.ago, step.step, step.reason, step.origin].join(' ')}
-          className="flex flex-wrap gap-x-md"
+          className="flex flex-wrap gap-x-2.5"
         >
-          <span className="text-ink-2 tabular-nums">
+          <span className="text-fg-2 tabular-nums">
             {((step.ago ?? 0) / 1000).toLocaleString('pt-BR', {
               minimumFractionDigits: 1,
               maximumFractionDigits: 1,

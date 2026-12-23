@@ -31,7 +31,7 @@ const BringTasteSources = import.meta.env.SSR
 
 // --- the guide -------------------------------------------------------------------
 
-/** The step's mark: its number in a ring while pending, a violet check
+/** The step's mark: its number in a ring while pending, a check
  * when done, its number in a faint ring when skipped. */
 type StepState = keyof typeof HOME.guide.state
 
@@ -179,7 +179,7 @@ export function ConnectorBody({
 }) {
   return (
     <>
-      <code className="block rounded-md bg-raised px-lg py-md font-mono text-caption break-all text-fg">
+      <code className="block rounded-md bg-raised px-3 py-2.5 font-mono text-caption break-all text-fg">
         {url}
       </code>
       {!done && <ConnectorHow />}
@@ -194,7 +194,7 @@ function ConnectorHow() {
   const { guide } = HOME
   return (
     <>
-      <ol className="flex list-decimal flex-col gap-2xs pl-3xl text-body-m">
+      <ol className="flex list-decimal flex-col gap-1 pl-5.5 text-body-m">
         {guide.how.map((line) => (
           <li key={line}>{line}</li>
         ))}
@@ -215,7 +215,7 @@ function Counter({ ratings, needed }: { ratings: number; needed: number }) {
     <div
       role="img"
       aria-label={HOME.guide.counterLabel(ratings, needed)}
-      className="flex items-center gap-sm"
+      className="flex items-center gap-2"
     >
       <span className="h-3.5 w-full max-w-[200px] overflow-hidden rounded-full border border-line-strong">
         <span
@@ -231,15 +231,9 @@ function Counter({ ratings, needed }: { ratings: number; needed: number }) {
 }
 
 /** Where her Notas get done: the Galeria's rating mode, Dar notas
- * (#571, #1508); the words say whether she is below the minimum. `lead`: the page's one
+ * (#571, #1508). `lead`: the page's one
  * velvet button, on the first visit (#1109). */
-function RateLink({
-  fewRatings,
-  lead = false,
-}: {
-  fewRatings: boolean
-  lead?: boolean
-}) {
+function RateLink({ lead = false }: { lead?: boolean }) {
   const { taste } = HOME.guide.steps
   return (
     <AppLink
@@ -250,24 +244,18 @@ function RateLink({
           : buttonVariants({ variant: 'option' })
       }
     >
-      {fewRatings ? taste.ratingMode : taste.rate}
+      {taste.rate}
     </AppLink>
   )
 }
 
 /** Where Meu gosto gets done past the first visit: her Notas, or an
  * import of her history. The first visit has "Traga o seu gosto" (#1512). */
-function TasteActions({
-  person,
-  fewRatings,
-}: {
-  person: string
-  fewRatings: boolean
-}) {
+function TasteActions({ person }: { person: string }) {
   const { taste } = HOME.guide.steps
   return (
     <>
-      <RateLink fewRatings={fewRatings} />
+      <RateLink />
       <AppLink
         href={importsPath(person, true)}
         className={buttonVariants({ variant: 'option' })}
@@ -286,8 +274,6 @@ type StepProps = {
   ratings: number
   /** `[rating_percentile] min_ratings`: the goal of the counter (#923). */
   needed: number
-  /** Below the ruler's minimum: the rating mode (#571). */
-  fewRatings: boolean
   /** The home's first visit: Meu gosto holds its one call (#1109). */
   lead: boolean
 }
@@ -300,7 +286,6 @@ function StepContent({
   mcpUrl,
   ratings,
   needed,
-  fewRatings,
   lead,
   skip,
 }: Omit<StepProps, 'n'> & { skip: boolean }) {
@@ -309,8 +294,8 @@ function StepContent({
       <Suspense fallback={null}>
         <BringTasteSources person={person} self orRate={BRING_TASTE.orRate} />
       </Suspense>
-      <div className="flex flex-wrap items-center gap-xs">
-        <RateLink fewRatings={fewRatings} lead />
+      <div className="flex flex-wrap items-center gap-1.5">
+        <RateLink lead />
         {skip && (
           <Skip step="taste" name={HOME.guide.steps.taste.bring.title} />
         )}
@@ -319,15 +304,15 @@ function StepContent({
   ) : step.step === 'taste' ? (
     <>
       <Counter ratings={ratings} needed={needed} />
-      <div className="flex flex-wrap items-center gap-xs">
-        <TasteActions person={person} fewRatings={fewRatings} />
+      <div className="flex flex-wrap items-center gap-1.5">
+        <TasteActions person={person} />
         {skip && <Skip step="taste" name={HOME.guide.steps.taste.name} />}
       </div>
     </>
   ) : (
     <>
       {mcpUrl && <ConnectorBody url={mcpUrl} />}
-      <div className="flex flex-wrap items-center gap-xs">
+      <div className="flex flex-wrap items-center gap-1.5">
         {mcpUrl && <CopyAddress url={mcpUrl} label={HOME.guide.copyAddress} />}
         {skip && (
           <Skip step="connector" name={HOME.guide.steps.connector.name} />
@@ -367,7 +352,7 @@ function Skipped({ n, ...content }: StepProps) {
   return (
     <StepFrame state="skipped" n={n}>
       <details className="group">
-        <summary className="relative flex min-h-7 cursor-pointer list-none flex-wrap items-center gap-x-sm after:absolute after:inset-x-0 after:-inset-y-2 [&::-webkit-details-marker]:hidden">
+        <summary className="relative flex min-h-7 cursor-pointer list-none flex-wrap items-center gap-x-2 after:absolute after:inset-x-0 after:-inset-y-2 [&::-webkit-details-marker]:hidden">
           <h3 className="text-title-s">{copy.name}</h3>
           <span className="text-caption text-fg-2">
             {guide.state.skipped} ·{' '}
@@ -379,7 +364,7 @@ function Skipped({ n, ...content }: StepProps) {
             </span>
           </span>
         </summary>
-        <div className="mt-sm flex flex-col items-start gap-sm">
+        <div className="mt-2 flex flex-col items-start gap-2">
           <p className="text-body-m text-pretty text-fg-2">{copy.text}</p>
           <StepContent {...content} lead={false} skip={false} />
         </div>
@@ -398,9 +383,9 @@ function StepFrame({
   children: ReactNode
 }) {
   return (
-    <li className="flex gap-md py-lg first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-line">
+    <li className="flex gap-2.5 py-3 first:pt-0 last:pb-0 [&+li]:border-t [&+li]:border-line">
       <Mark state={state} n={n} />
-      <div className="flex min-w-0 flex-1 flex-col gap-sm">{children}</div>
+      <div className="flex min-w-0 flex-1 flex-col gap-2">{children}</div>
     </li>
   )
 }
@@ -428,9 +413,9 @@ export function Guide({
   return (
     <section
       aria-labelledby="guia"
-      className="flex flex-col gap-lg rounded-md border border-line bg-raised p-xl"
+      className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4"
     >
-      <div className="flex flex-col gap-xs">
+      <div className="flex flex-col gap-1.5">
         <h2 id="guia" className="text-title-m">
           {HOME.guide.title}
         </h2>
@@ -475,7 +460,6 @@ export function StepList({
           mcpUrl={mcpUrl}
           ratings={setup.ratings}
           needed={setup.needed}
-          fewRatings={setup.fewRatings}
           lead={lead}
         />
       ))}

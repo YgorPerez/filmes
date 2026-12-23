@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { cx } from './cx'
 import { InlineIcon as Icon, Icon as RowMenuIcon } from './icons'
-import { MENU_PANEL } from './button-class'
+import { MENU_DOTS, MENU_PANEL } from './button-class'
 import { Popover } from './popover'
 
 // A fold with no box of its own (#274): a row of the touch height, its
@@ -44,21 +44,21 @@ export function FoldRow({
         if (event.currentTarget.open) onOpen?.()
       }}
       className={cx(
-        'scroll-mt-2xl',
-        rule ? 'border-t border-rule' : undefined,
+        'scroll-mt-4',
+        rule ? 'border-t border-line' : undefined,
         className,
       )}
     >
-      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-md font-display text-row-title select-none [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-control cursor-pointer list-none items-center justify-between gap-2.5 text-title-s select-none [&::-webkit-details-marker]:hidden">
         {summary}
         {/* Only its own fold turns it: a group variant would match an open
             fold around this one too. */}
         <Icon
           name="chevron"
-          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
+          className="size-[18px] shrink-0 text-fg-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
         />
       </summary>
-      <div className="flex flex-col gap-lg pt-xs pb-md">{children}</div>
+      <div className="flex flex-col gap-3 pt-1.5 pb-2.5">{children}</div>
     </details>
   )
 }
@@ -88,7 +88,7 @@ export function RowMenu({
       label={label}
       defaultOpen={open}
       align="end"
-      triggerClassName="relative z-10 inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-fg-2 transition-colors duration-(--duration-state) hover:bg-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink"
+      triggerClassName={MENU_DOTS}
       trigger={<RowMenuIcon name="more" size={22} />}
       popupClassName={cx(`w-max max-w-72 ${MENU_PANEL}`, panelClassName)}
     >

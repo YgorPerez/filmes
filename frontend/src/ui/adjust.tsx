@@ -94,13 +94,13 @@ export function AdjustSection({
     <section
       id={id}
       aria-labelledby={heading}
-      className="flex scroll-mt-16 flex-col gap-lg"
+      className="flex scroll-mt-16 flex-col gap-3"
     >
-      <div className="flex flex-col gap-xs">
+      <div className="flex flex-col gap-1.5">
         <h3 id={heading} className="text-title-m">
           {title}
         </h3>
-        {lead && <p className="text-meta text-ink-2">{lead}</p>}
+        {lead && <p className="text-body-m text-fg-2">{lead}</p>}
       </div>
       {children}
     </section>
@@ -691,7 +691,7 @@ function SeedFilters({
     <div
       role="group"
       aria-label={SEED_GRID.filters}
-      className="flex min-w-0 items-center gap-xs"
+      className="flex min-w-0 items-center gap-1.5"
     >
       <TriToggle
         label={SEED_GRID.seenLabel}
@@ -760,25 +760,25 @@ function Picks({
 }) {
   if (chosen.length === 0) return null
   return (
-    <div className="flex flex-col gap-xs">
+    <div className="flex flex-col gap-1.5">
       <span className="text-control-s">{SEED_GRID.chosen(chosen.length)}</span>
       <ul
         aria-label={SEED_GRID.chosen(chosen.length)}
-        className="flex flex-wrap gap-sm"
+        className="flex flex-wrap gap-2"
       >
         {chosen.map((film) => {
           const label = film.label ?? film.id
           return (
             <li
               key={film.id}
-              className="flex min-h-touch items-center gap-xs rounded-full border border-fg bg-raised pl-md text-caption font-semibold"
+              className="flex min-h-control items-center gap-1.5 rounded-full border border-fg bg-raised pl-2.5 text-caption font-semibold"
             >
               {label}
               <button
                 type="button"
                 onClick={() => onRemove(film.id)}
                 aria-label={SEED_GRID.remove(label)}
-                className="grid min-h-touch min-w-touch place-items-center"
+                className="grid min-h-control min-w-control place-items-center"
               >
                 <Icon name="close" className="size-4" />
               </button>
@@ -809,13 +809,13 @@ function Tile({
   const label = tileLabel(tile)
   return (
     <CarouselItem className="w-[30%] max-w-32 min-w-24">
-      <div className="flex flex-col gap-xs">
+      <div className="flex flex-col gap-1.5">
         <button
           type="button"
           aria-pressed={picked}
           aria-disabled={dim || undefined}
           onClick={() => !dim && onToggle(tile)}
-          className={`relative flex flex-col gap-xs rounded-md text-left ${picked ? 'ring-4 ring-ink ring-offset-2 ring-offset-surface' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
+          className={`relative flex flex-col gap-1.5 rounded-md text-left ${picked ? 'ring-4 ring-fg ring-offset-2 ring-offset-raised' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
         >
           <SessionCover
             poster={tile.poster}
@@ -826,7 +826,7 @@ function Tile({
           {picked && (
             <span
               aria-hidden
-              className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-ink text-surface"
+              className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-fg text-raised"
             >
               <Icon name="check" className="size-4" />
             </span>
@@ -858,14 +858,14 @@ function Waiting({
   const shows = kind === 'show'
   if (state === 'noAttendees')
     return (
-      <p className="text-caption text-fg-2">
+      <p className="text-body-m text-fg-2">
         {shows ? SEED_GRID.showNoAttendees : SEED_GRID.noAttendees}
       </p>
     )
   return (
     <div
       aria-busy="true"
-      className="-mx-1 flex gap-md overflow-hidden px-1 py-1.5"
+      className="-mx-1 flex gap-2.5 overflow-hidden px-1 py-1.5"
     >
       <p role="status" className="sr-only">
         {shows ? SEED_GRID.showLoading : SEED_GRID.loading}
@@ -929,12 +929,12 @@ function Head({
   ready: boolean
 }) {
   return (
-    <div className="flex items-start justify-between gap-md">
-      <div className="flex flex-col gap-xs">
+    <div className="flex items-start justify-between gap-2.5">
+      <div className="flex flex-col gap-1.5">
         <h3 id={heading} className="text-control-s">
           {kind === 'show' ? SEED_GRID.showTitle : SEED_GRID.title}
         </h3>
-        <p className="text-caption text-fg-2">{SEED_GRID.lead}</p>
+        <p className="text-body-m text-fg-2">{SEED_GRID.lead}</p>
       </div>
       {ready && (
         <div className="flex shrink-0 gap-1">
@@ -974,7 +974,7 @@ export function SeedGrid({
   return (
     <section aria-labelledby={heading}>
       <Carousel>
-        <div className="flex flex-col gap-md">
+        <div className="flex flex-col gap-2.5">
           <Head heading={heading} kind={kind} ready={state === 'ready'} />
           {picks}
           {full && (
@@ -1082,14 +1082,14 @@ function Chosen({ chip, chips }: { chip: TagChip; chips: TagChips }) {
   return (
     <li
       ref={controlValues({ tags: chip.name })}
-      className="inline-flex max-w-full items-center gap-sm rounded-pill border-(length:--border-width-stroke) border-brand bg-brand-tint py-xs pl-lg font-bold text-fg"
+      className="inline-flex max-w-full items-center gap-2 rounded-full border-(length:--border-width-stroke) border-brand bg-brand-tint py-1.5 pl-3 font-bold text-fg"
     >
       <span className="min-w-0 [overflow-wrap:anywhere]">{chip.label}</span>
       <button
         type="button"
         aria-label={TAG_PICKER.remove(chip.label)}
         onClick={() => chips.remove(chip.name)}
-        className="grid min-h-touch min-w-touch shrink-0 place-items-center"
+        className="grid min-h-control min-w-control shrink-0 place-items-center"
       >
         <Icon name="close" className="size-4" />
       </button>
@@ -1105,11 +1105,11 @@ function Result({ tag, onPick }: { tag: TagMatch; onPick: () => void }) {
         type="button"
         onClick={onPick}
         aria-label={TAG_PICKER.add(labelOf(tag))}
-        className="flex min-h-touch w-full flex-col items-start rounded-nav-row px-lg py-sm text-left hover:bg-surface-2"
+        className="flex min-h-control w-full flex-col items-start rounded-md px-3 py-2 text-left hover:bg-sunken"
       >
         <span className="font-semibold">{labelOf(tag)}</span>
         {tag.label !== null && (
-          <span lang="en" className="text-meta text-ink-2">
+          <span lang="en" className="text-caption text-fg-2">
             {tag.name}
           </span>
         )}
@@ -1130,19 +1130,19 @@ function Results({
 }) {
   if ('refused' in answer)
     return (
-      <p role="status" className="text-meta text-ink-2">
+      <p role="status" className="text-caption text-fg-2">
         {answer.refused === 'curta' ? TAG_PICKER.short : TAG_PICKER.failed}
       </p>
     )
   const tags = answer.found.filter((tag) => !chosen.has(tag.name))
   if (tags.length === 0)
     return (
-      <p role="status" className="text-meta text-ink-2">
+      <p role="status" className="text-caption text-fg-2">
         {TAG_PICKER.none}
       </p>
     )
   return (
-    <ul className="flex flex-col rounded-card border border-rule bg-surface">
+    <ul className="flex flex-col rounded-md border border-line bg-raised">
       {tags.map((tag) => (
         <Result key={tag.name} tag={tag} onPick={() => onPick(tag)} />
       ))}
@@ -1163,8 +1163,8 @@ function Popular({
   const left = popular.filter((tag) => !chosen.has(tag.name))
   if (left.length === 0) return null
   return (
-    <div className="flex flex-wrap items-center gap-sm">
-      <span className="font-display text-label text-ink-2 uppercase">
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-overline text-fg-2 uppercase">
         {TAG_PICKER.popular}
       </span>
       {left.map((tag) => (
@@ -1173,7 +1173,7 @@ function Popular({
           type="button"
           onClick={() => onPick(tag)}
           aria-label={TAG_PICKER.add(labelOf(tag))}
-          className="inline-flex min-h-touch items-center gap-xs rounded-pill border border-rule px-lg text-meta font-semibold"
+          className="inline-flex min-h-control items-center gap-1.5 rounded-full border border-line px-3 text-caption font-semibold"
         >
           <Icon name="plus" className="size-3.5 shrink-0" />
           {labelOf(tag)}
@@ -1211,12 +1211,12 @@ export function TagPicker({
     setQuery('')
   }
   return (
-    <div className="flex flex-col gap-sm">
-      <label htmlFor={field} className="font-display text-field-label">
+    <div className="flex flex-col gap-2">
+      <label htmlFor={field} className="text-control-s leading-snug">
         {TAG_PICKER.label}
       </label>
       {chips.chips.length > 0 && (
-        <ul aria-label={TAG_PICKER.label} className="flex flex-wrap gap-sm">
+        <ul aria-label={TAG_PICKER.label} className="flex flex-wrap gap-2">
           {chips.chips.map((chip) => (
             <Chosen key={chip.name} chip={chip} chips={chips} />
           ))}
@@ -1236,7 +1236,7 @@ export function TagPicker({
         autoComplete="off"
         enterKeyHint="search"
       />
-      <p id={hint} className="text-meta text-ink-2">
+      <p id={hint} className="text-caption text-fg-2">
         {searching ? TAG_PICKER.searching : said}
       </p>
       {answer && <Results answer={answer} chosen={chosen} onPick={pick} />}
@@ -1279,16 +1279,16 @@ export function SliderRow({
           : undefined
       }
       aria-labelledby={label}
-      className="flex flex-col gap-xs pb-lg"
+      className="flex flex-col gap-1.5 pb-3"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-x-md">
-        <span id={label} className="font-display text-field-label">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-2.5">
+        <span id={label} className="text-control-s">
           {slider.label}
         </span>
-        <span aria-hidden className="text-meta font-semibold">
+        <span aria-hidden className="text-caption font-semibold">
           {at && capitalized(at.label)}
           {atDefault && (
-            <span className="font-normal text-ink-2">
+            <span className="font-normal text-fg-2">
               {' · '}
               {DJ_PANEL.defaultStep}
             </span>
@@ -1310,7 +1310,7 @@ export function SliderRow({
             ? `${capitalized(at.label)}, ${DJ_PANEL.defaultStep}`
             : capitalized(at.label))
         }
-        className="panel-range min-h-touch w-full cursor-pointer"
+        className="panel-range min-h-control w-full cursor-pointer"
         style={fillOf(slider, step)}
       />
       <Scale slider={slider} />
@@ -1431,7 +1431,7 @@ const SHEET_CLOSED = 'max-[899px]:hidden'
 /** The head's classes in the phone's sheet: stuck to its top as the
  * réguas scroll under it (#1227), on the sheet's own surface. */
 const HEAD_STUCK =
-  'max-[899px]:sticky max-[899px]:top-0 max-[899px]:z-10 max-[899px]:-mx-xl max-[899px]:border-b max-[899px]:border-rule max-[899px]:bg-surface max-[899px]:px-xl max-[899px]:pt-xl max-[899px]:pb-md'
+  'max-[899px]:sticky max-[899px]:top-0 max-[899px]:z-10 max-[899px]:-mx-4 max-[899px]:border-b max-[899px]:border-line max-[899px]:bg-raised max-[899px]:px-4 max-[899px]:pt-3.5 max-[899px]:pb-2.5'
 
 /** The panel's title; in the open sheet, stuck to its top. */
 function PanelHead({
@@ -1445,11 +1445,11 @@ function PanelHead({
 }) {
   const Heading = level === 2 ? 'h2' : 'h3'
   return (
-    <div className={`flex flex-col gap-xs ${stuck ? HEAD_STUCK : ''}`}>
+    <div className={`flex flex-col gap-1.5 ${stuck ? HEAD_STUCK : ''}`}>
       <Heading id={heading} className="text-title-m">
         {DJ_PANEL.title}
       </Heading>
-      <p className="text-meta text-ink-2">{DJ_PANEL.lead}</p>
+      <p className="text-body-m text-fg-2">{DJ_PANEL.lead}</p>
     </div>
   )
 }
@@ -1458,7 +1458,7 @@ function PanelHead({
  * Dono scrolled (#933); only on a phone. */
 function PanelFoot({ onClose }: { onClose: () => void }) {
   return (
-    <div className="sticky bottom-0 -mx-xl border-t border-rule bg-surface px-xl pt-sm pb-tab-safe min-[900px]:hidden">
+    <div className="sticky bottom-0 -mx-4 border-t border-line bg-raised px-4 pt-2 pb-sheet-foot min-[900px]:hidden">
       <Button size="lg" onClick={onClose}>
         {DJ_PANEL.done}
       </Button>
@@ -1482,19 +1482,19 @@ export function PanelButton({
 }) {
   const text = summary.join(' · ')
   return (
-    <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
+    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
       <AppLink
         href={`#${panel}`}
         onClick={(e) => {
           e.preventDefault()
           onOpen()
         }}
-        className={formButtonClass({ variant: 'commit', className: 'gap-sm' })}
+        className={formButtonClass({ variant: 'commit', className: 'gap-2' })}
       >
         <InlineIcon name="tools" className="size-4 shrink-0" />
         {DJ_PANEL.adjust}
       </AppLink>
-      <span className="min-w-0 text-meta text-ink-2">
+      <span className="min-w-0 text-caption text-fg-2">
         {text === '' ? DJ_PANEL.allDefault : text}
       </span>
     </div>
@@ -1506,7 +1506,7 @@ const Scrim = ({ onClose }: { onClose: () => void }) => (
   <div
     aria-hidden
     onClick={onClose}
-    className="fixed inset-0 z-30 bg-case/55 min-[900px]:hidden"
+    className="fixed inset-0 z-30 bg-scrim min-[900px]:hidden"
   />
 )
 
@@ -1553,7 +1553,7 @@ export function DjPanel({
         tabIndex={-1}
         aria-labelledby={heading}
         onKeyDown={closeOnEscape}
-        className={`flex scroll-mt-2xl flex-col gap-xl rounded-card border border-rule bg-surface p-xl outline-none ${open ? SHEET_OPEN : SHEET_CLOSED}`}
+        className={`flex scroll-mt-4 flex-col gap-3.5 rounded-md border border-line bg-raised p-4 outline-none ${open ? SHEET_OPEN : SHEET_CLOSED}`}
       >
         <PanelHead heading={heading} level={level} stuck={open} />
         {sliders.map((slider) => (

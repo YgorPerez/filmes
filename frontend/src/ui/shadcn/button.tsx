@@ -16,7 +16,7 @@ import { cn } from './utils'
 // (`ds/button-class.ts`, DESIGN.md, Botões): `primary` is the screen's one
 // velvet, `secondary`, `quiet` and `danger` the rest, each 44px tall at
 // least. `FormButton` takes the form controls' variants (`option`,
-// `commit`...), for the screens of the old world. `size="icon"` is a round
+// `commit`...). `size="icon"` is a round
 // 44px button that is only a drawn icon, with no variant's box.
 
 const ICON =

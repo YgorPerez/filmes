@@ -1,3 +1,5 @@
+import { SAVE_REFUSALS } from '@filmes/finder/words'
+
 const films = (n: number) =>
   `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`
 
@@ -19,7 +21,8 @@ export const FILM_LIST = {
   shelf: {
     title: 'Listas',
     empty: 'Nenhuma Lista pública ainda.',
-    mine: 'Suas Listas',
+    mine: 'Ver tudo',
+    mineLabel: 'Ver todas as suas Listas',
   },
 } as const
 
@@ -37,7 +40,7 @@ export const MY_LISTS_COPY = {
     muitos: 'Uma Lista vai até 500 filmes.',
     filme: 'Um dos filmes não está no Catálogo.',
     falha: 'Não deu para fazer isso com esta Lista.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
+    indisponivel: SAVE_REFUSALS.indisponivel,
   },
   unavailable:
     'Não deu para abrir as Listas agora. Tente de novo daqui a pouco.',

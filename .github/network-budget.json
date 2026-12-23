@@ -1,18 +1,18 @@
 {
   "readme": "Per-route E2E network ceilings measured by frontend/e2e/perf-budget.e2e.ts against the built fixture app: `ceiling` on the desktop project, `phoneCeiling` on the mobile one, whose Início also offers the Finder for Android. Ceilings only go down: regressions >3% fail, and improvements >10% below ceiling fail until this file is tightened. Raising a ceiling is flagged by .github/scripts/suppressions.ts.",
-  "reason": "Raised on ticket #2713 (spec #2709, 2026-12-22): Explorar's first page under Todos mixes films and Séries de TV, each title with its kind, so the /explorar read grew from 13478 to 13888 bytes. Raised on ticket #2717 (spec #2709, 2026-12-22): nav:/amigos JS +3457 bytes, the phone filters' level state and Back handling in list-filters.tsx, which shares a chunk with the social screens; the full-screen pages themselves load on demand. Lowered on ticket #2747's second part (spec #2709, 2026-12-22): the sheet's Base UI Dialog and the segmented control's RadioGroup load on demand, so nav:/amigos JS goes from 241806 to 158558 bytes in 2 requests; cold:/ JS 689083 to 682063. CSS +742 bytes for the Checkbox and Switch. Phone ceilings added on ticket #2864 (2026-12-22): its Início loads the install offer (install-sheet, finder-apk and the APK's HEAD, 3 requests and 17 kB of JS), and Amigos then has finder-apk already. Raised on spec #2937's first wave (2026-12-23): CSS 118654 bytes, the one spacing rhythm, the star scale, the poster grid that fits the phone and the hero's fades, while later waves still use the classes these replace; Início on the desktop makes 11 requests, the eleventh the hero's trailer player (hero-trailer, 5 kB), which the phone never loads. nav:/amigos JS +11 kB: the folding rows and options (fold-row, option, popover) are no longer in Início's file, which lost 22 kB in the same wave, so Amigos is the first to load them. nav:/explorar JS +2 kB: one header for every Destaque (#2970).",
+  "reason": "Raised on ticket #2713 (spec #2709, 2026-12-22): Explorar's first page under Todos mixes films and Séries de TV, each title with its kind, so the /explorar read grew from 13478 to 13888 bytes. Raised on ticket #2717 (spec #2709, 2026-12-22): nav:/amigos JS +3457 bytes, the phone filters' level state and Back handling in list-filters.tsx, which shares a chunk with the social screens; the full-screen pages themselves load on demand. Lowered on ticket #2747's second part (spec #2709, 2026-12-22): the sheet's Base UI Dialog and the segmented control's RadioGroup load on demand, so nav:/amigos JS goes from 241806 to 158558 bytes in 2 requests; cold:/ JS 689083 to 682063. CSS +742 bytes for the Checkbox and Switch. Phone ceilings added on ticket #2864 (2026-12-22): its Início loads the install offer (install-sheet, finder-apk and the APK's HEAD, 3 requests and 17 kB of JS), and Amigos then has finder-apk already. Raised on spec #2937's first wave (2026-12-23): CSS 118654 bytes, the one spacing rhythm, the star scale, the poster grid that fits the phone and the hero's fades, while later waves still use the classes these replace; Início on the desktop makes 11 requests, the eleventh the hero's trailer player (hero-trailer, 5 kB), which the phone never loads. nav:/amigos JS +11 kB: the folding rows and options (fold-row, option, popover) are no longer in Início's file, which lost 22 kB in the same wave, so Amigos is the first to load them. nav:/explorar JS +2 kB: one header for every Destaque (#2970). Lowered on ticket #2873 (2026-12-23): CSS 108086 bytes, without the classes of the old look.",
   "ceiling": {
     "cold:/entrar": {
       "requests": 4,
       "jsBytes": 0,
-      "cssBytes": 118654,
+      "cssBytes": 108086,
       "apiBytes": 0,
       "serverFns": 0
     },
     "cold:/": {
       "requests": 11,
       "jsBytes": 682063,
-      "cssBytes": 118654,
+      "cssBytes": 108086,
       "apiBytes": 0,
       "serverFns": 0
     },
@@ -35,14 +35,14 @@
     "cold:/entrar": {
       "requests": 4,
       "jsBytes": 0,
-      "cssBytes": 118654,
+      "cssBytes": 108086,
       "apiBytes": 0,
       "serverFns": 0
     },
     "cold:/": {
       "requests": 13,
       "jsBytes": 699943,
-      "cssBytes": 118654,
+      "cssBytes": 108086,
       "apiBytes": 0,
       "serverFns": 0
     },

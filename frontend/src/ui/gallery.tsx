@@ -620,10 +620,10 @@ function useGalleryFilters(
 }
 
 // The Galeria's Indicação (#567): in a poster's ⋯ menu, one row per open Session where she is a Presente, which
-// nominates the film for it (#506); with no open Session, "Nova Sessão com este", the form with the Parecido filled
+// nominates the film for it (#506); with no open Session, "Pedir algo parecido", the form with the Parecido filled
 // (#473).
 
-/** The menu's rows: a Session each, or "Nova Sessão com este". */
+/** The menu's rows: a Session each, or "Pedir algo parecido". */
 function NominateRows({
   film,
   sessions,
@@ -769,7 +769,7 @@ function GalleryPosterLink({
 /** The foot of the screen where an open strip or a refusal sits: the
  * raised tone, the sheet's rounded top, over the safe area. */
 export const FOOT =
-  'sticky bottom-0 z-10 -mx-gutter flex flex-col gap-3 rounded-t-lg border-x border-t border-line bg-raised px-gutter pt-3 pb-bar-safe font-ui text-fg min-[900px]:mx-0'
+  'sticky bottom-0 z-10 -mx-gutter flex flex-col gap-3 rounded-t-lg border-x border-t border-line bg-raised px-gutter pt-3 pb-sheet-foot font-ui text-fg min-[900px]:mx-0'
 
 // Each editorial shelf toggles its own filter and keeps the others, search and order.
 // On the phone the row scrolls sideways

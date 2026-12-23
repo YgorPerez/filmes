@@ -1,3 +1,5 @@
+import { ASK_FILM } from '@filmes/finder/ask-words'
+import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { capitalized } from '@filmes/finder/stats-words'
 import type {
   HouseholdDefaultsRefusal,
@@ -12,7 +14,7 @@ import type { WantedList } from '#/platform/session-link'
 
 export const HOUSEHOLD_DEFAULTS = {
   title: 'Padrões',
-  lead: 'O que toda Sessão desta Casa já começa marcando. Na nova Sessão, dá para mudar tudo.',
+  lead: 'O que toda Sessão desta Casa já começa marcando. Em Pedir filme, dá para mudar tudo.',
   none: 'Sem padrões: a Sessão começa só com quem está na Casa.',
   edit: 'Mudar os padrões',
   moods: 'Clima',
@@ -26,8 +28,7 @@ export const HOUSEHOLD_DEFAULTS = {
     anos: 'Os anos precisam estar entre 1870 e 2100, o primeiro antes do segundo.',
     crianca: 'A idade da criança vai até 17 anos.',
     pedido: 'Algum padrão não vale: confira os Climas e as Restrições.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
+    ...SAVE_REFUSALS,
   } satisfies Record<HouseholdDefaultsRefusal, string>,
   chips: {
     title: 'Casa',
@@ -43,9 +44,9 @@ export const HISTORY = {
   title: 'Sessões da Casa',
   /** None yet: a Session of the same people opened without the Casa is
    * not one of hers, which a first look does not guess (#973). */
-  none: 'Nenhuma Sessão saiu desta Casa ainda. Uma Sessão com as mesmas pessoas só aparece aqui se você abrir pela Casa.',
-  /** Nova Sessão filled from the Casa, as its chip fills it. */
-  start: 'Abrir uma Sessão pela Casa',
+  none: 'Nenhuma Sessão saiu desta Casa ainda. Uma Sessão com as mesmas pessoas só aparece aqui se você pedir o filme pela Casa.',
+  /** Pedir filme filled from the Casa, as its chip fills it. */
+  start: ASK_FILM.title,
   /** A member's Satisfação over the Casa's Sessions, as the line of the
    * Cartaz says it ("Teo: 22% nas últimas Sessões"). */
   satisfaction: (name: string, value: number, sessions: number) =>

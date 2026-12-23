@@ -19,9 +19,9 @@ export const ASK_FILM = {
   title: 'Pedir filme',
   who: 'Quem vai assistir?',
   mood: 'Qual o clima de hoje?',
-  moodHint: 'Um toque puxa, outro é nada de, três voltam ao normal.',
+  moodHint: 'Toque uma vez para querer, duas para evitar, três para limpar.',
   /** The TV's: its remote presses OK. */
-  moodRemoteHint: 'OK puxa, OK de novo é nada de, mais um volta ao normal.',
+  moodRemoteHint: 'OK uma vez para querer, duas para evitar, três para limpar.',
   time: 'Quanto tempo vocês têm?',
   words: 'Em uma frase',
   /** The chip that opens the minutes field. */

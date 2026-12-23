@@ -1,4 +1,5 @@
-import type { TitleAbout, WatchOffers } from './title-page.ts'
+import type { TitleAbout } from './title-page.ts'
+import type { WatchOffers } from './watch-offers.ts'
 import type { TitleCard } from './title-card.ts'
 import { starsAmount } from './stars.ts'
 

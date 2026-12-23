@@ -697,8 +697,8 @@ describe('pwa', () => {
         start_url: '/',
         scope: '/',
         display: 'standalone',
-        theme_color: '#17181b',
-        background_color: '#eef1f4',
+        theme_color: '#130c10',
+        background_color: '#f6f3f4',
       })
     })
 
@@ -783,8 +783,6 @@ describe('pwa', () => {
       expect(source).not.toContain("cache: 'reload'")
       expect(source).not.toContain('cacheFirst')
       expect(source).not.toContain('fonts.css')
-      expect(source).not.toContain('rubik')
-      expect(source).not.toContain('permanent-marker')
       expect(source).toContain("addEventListener('push'")
       expect(source).toContain("addEventListener('notificationclick'")
     })

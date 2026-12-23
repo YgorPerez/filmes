@@ -31,7 +31,7 @@ export function OfflinePage({
               {copy.lead}
             </p>
           </div>
-          <form method="get" className="flex flex-wrap gap-sm">
+          <form method="get" className="flex flex-wrap gap-2">
             <FormButton type="submit">{copy.retry}</FormButton>
             <FormButton type="button" variant="option">
               Voltar

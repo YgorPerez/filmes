@@ -31,7 +31,7 @@ function Perfis({ television }: { television: boolean }) {
       <Choice onPress={press}>
         <Text className={label}>Tenho um código de Sessão</Text>
       </Choice>
-      <Choice quiet onPress={press}>
+      <Choice onPress={press}>
         <Text className={label}>Gerenciar perfis</Text>
       </Choice>
     </ScreenFrame>

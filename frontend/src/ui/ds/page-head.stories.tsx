@@ -3,7 +3,6 @@ import { expect, fn, within } from 'storybook/test'
 import { Halves } from './halves'
 import { PageHead, PageHeader } from './page-header'
 import { Screen } from './page-head'
-import { Slip } from './slip'
 import { Panel } from './panel'
 import { ScreenBackLink } from './screen-back-link'
 import { dark, light } from './theme-decorators'
@@ -326,31 +325,6 @@ export const PanelDark: PanelStory = {
   parameters: panelMeta.parameters,
   args: panelMeta.args,
   decorators: [dark],
-}
-
-// The rental slip: with its title and aside, and with a head of its own.
-
-const slipMeta = {
-  component: Slip,
-  args: {
-    id: 'latest',
-    title: 'Última Sessão',
-    aside: '21/11',
-    lead: 'O que vocês viram e o que acharam.',
-    children: <p>Bruno e Vera, algo leve.</p>,
-  },
-} satisfies Meta<typeof Slip>
-
-type SlipStory = StoryObj<typeof slipMeta>
-
-export const SlipWithTitle: SlipStory = {
-  render: (args) => <slipMeta.component {...args} />,
-  args: slipMeta.args,
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole('region', { name: 'Última Sessão' }),
-    ).toBeVisible()
-  },
 }
 
 const HREFS = {

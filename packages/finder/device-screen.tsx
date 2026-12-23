@@ -96,7 +96,7 @@ function DeviceName({
           </Choice>
         </>
       ) : (
-        <Choice quiet onPress={() => edit(true)}>
+        <Choice onPress={() => edit(true)}>
           <Text className={label}>Renomear aparelho</Text>
         </Choice>
       )}

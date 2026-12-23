@@ -165,7 +165,7 @@ export function PageSkeleton({ shape = 'text' }: { shape?: PageShape }) {
   return (
     <main
       aria-busy="true"
-      className="mx-auto w-full max-w-page px-gutter pt-2xl min-[900px]:max-w-wide"
+      className="mx-auto w-full max-w-page px-gutter pt-4 min-[900px]:max-w-wide"
     >
       <p role="status" className="sr-only">
         {OPENING}

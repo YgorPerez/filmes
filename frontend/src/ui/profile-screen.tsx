@@ -365,7 +365,7 @@ export function ProfileMenu({
   )
 }
 
-/** Her Listas, a card each as on their own page; "Suas Listas" on her own Perfil. */
+/** Her Listas, a card each as on their own page. Hers open whole on that page (#2990); another's, here. */
 export function ProfileLists({
   lists,
   covers,
@@ -387,7 +387,18 @@ export function ProfileLists({
       aria-label={shelf.title}
       className="flex scroll-mt-4 flex-col gap-group"
     >
-      <h2 className="text-title-m">{shelf.title}</h2>
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-title-m">{shelf.title}</h2>
+        {mine !== undefined && (
+          <AppLink
+            href={mine}
+            aria-label={shelf.mineLabel}
+            className={HEAD_ACTION}
+          >
+            {shelf.mine}
+          </AppLink>
+        )}
+      </div>
       <ul className={cx('grid gap-group min-[560px]:grid-cols-2', CARDS)}>
         {lists.slice(0, all ? undefined : LISTS_OPEN).map((list) => (
           <li key={list.id} className="min-w-0">
@@ -395,13 +406,14 @@ export function ProfileLists({
           </li>
         ))}
       </ul>
-      {!all && lists.length > LISTS_OPEN && (
-        <Button className="self-start" onClick={() => setAll(true)}>
+      {mine === undefined && !all && lists.length > LISTS_OPEN && (
+        <Button
+          variant="secondary"
+          className="self-start"
+          onClick={() => setAll(true)}
+        >
           {PROFILE_WORDS.allLists(lists.length)}
         </Button>
-      )}
-      {mine !== undefined && (
-        <LinkList items={[{ href: mine, label: shelf.mine }]} />
       )}
     </section>
   )

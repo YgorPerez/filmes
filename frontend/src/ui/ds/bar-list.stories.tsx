@@ -46,7 +46,7 @@ export const BarListPeople: BarListStory = {
   },
 }
 
-/** Films, each with its tape; one without a poster shows its initial. */
+/** Films, each with its cover; one without a poster shows its initial. */
 export const BarListFilms: BarListStory = {
   render: (args) => <barListMeta.component {...args} />,
   parameters: barListMeta.parameters,
@@ -316,7 +316,7 @@ export const StatTileRow: StatTileStory = {
   parameters: statTileMeta.parameters,
   args: statTileMeta.args,
   render: () => (
-    <div className="grid grid-cols-2 gap-sm sm:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       <StatTile value={1234} label="filmes" />
       <StatTile value={2310} label="horas" />
       <StatTile value="7,4" label="nota média" />

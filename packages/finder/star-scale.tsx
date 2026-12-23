@@ -247,7 +247,11 @@ export function Stars({
       ]
         .filter(Boolean)
         .join(' ')}
-      className="shrink flex-row flex-wrap items-center gap-1"
+      className={cn(
+        'shrink flex-row items-center gap-1',
+        // A number alone never leaves its star, however tight the chip.
+        (lead || forYou) && 'flex-wrap',
+      )}
     >
       {lead && (
         <Text className={words} maxFontSizeMultiplier={limit}>

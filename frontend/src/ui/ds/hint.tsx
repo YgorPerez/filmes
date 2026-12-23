@@ -1,6 +1,6 @@
 import { type PointerEvent, type ReactNode, useId, useRef } from 'react'
 
-// A word with a hint under it (DESIGN.md, Nota prevista): the word is a button whose name is `label`, and a native
+// A word with a hint under it: the word is a button whose name is `label`, and a native
 // popover under it, running right, says `hint`. A tap or a click opens it (a tap outside or Esc closes it), and so
 // does a mouse over it. The popover repeats the hint to the eye only: a screen reader hears it once, in the button's
 // name. An invisible 44px box centred on the word takes the tap (#268). Without CSS anchor positioning (Firefox,
@@ -45,7 +45,7 @@ export function Hint({
         onPointerEnter={hover(true)}
         onPointerLeave={hover(false)}
         style={{ anchorName: anchor }}
-        className="relative cursor-pointer underline decoration-dotted underline-offset-2 after:absolute after:top-1/2 after:left-1/2 after:h-touch after:w-[max(100%,44px)] after:-translate-1/2 after:content-['']"
+        className="relative cursor-pointer underline decoration-dotted underline-offset-2 after:absolute after:top-1/2 after:left-1/2 after:h-control after:w-[max(100%,44px)] after:-translate-1/2 after:content-['']"
       >
         <span aria-hidden="true">{children}</span>
       </button>
@@ -62,7 +62,7 @@ export function Hint({
         popover="auto"
         aria-hidden="true"
         style={{ positionAnchor: anchor }}
-        className="inset-auto m-0 mt-1 w-max max-w-[calc(100vw-32px)] rounded-field border border-rule bg-surface px-sm py-xs text-meta text-ink [position-area:bottom_span-right] [position-try-fallbacks:flip-block]"
+        className="inset-auto m-0 mt-1 w-max max-w-[calc(100vw-32px)] rounded-md border border-line bg-raised px-2 py-1.5 text-caption text-fg [position-area:bottom_span-right] [position-try-fallbacks:flip-block]"
       >
         {hint}
       </span>

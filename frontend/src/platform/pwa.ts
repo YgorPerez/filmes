@@ -6,14 +6,11 @@ import { createElement } from 'react'
 import { OfflinePage } from '#/ui/offline-page'
 import { OFFLINE, SLOW } from '#/ui/account-labels'
 
-// The app serves both faces and their licenses under /fonts/.
+// The app serves its face and the license under /fonts/.
 import archivoLicense from '../fonts/archivo-OFL.txt?raw'
 import archivoVar from '../fonts/archivo-latin-var.woff2?inline'
-import marker from '../fonts/permanent-marker-latin-400.woff2?inline'
-import markerLicense from '../fonts/permanent-marker-LICENSE.txt?raw'
 
 const PREFIX = '/fonts/'
-const HAND = 'permanent-marker-latin-400.woff2'
 const FACE = 'archivo-latin-var.woff2'
 const stylesheet = `@font-face {
   font-family: 'Archivo';
@@ -22,14 +19,6 @@ const stylesheet = `@font-face {
   font-stretch: 62% 125%;
   font-display: swap;
   src: url('./${FACE}') format('woff2');
-}
-
-@font-face {
-  font-family: 'Permanent Marker';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url('./${HAND}') format('woff2');
 }
 `
 
@@ -47,8 +36,6 @@ interface File {
 const TEXT = 'text/plain; charset=utf-8'
 
 const FILES: ReadonlyMap<string, File> = new Map<string, File>([
-  [HAND, { body: bytesOf(marker), type: 'font/woff2' }],
-  ['permanent-marker-LICENSE.txt', { body: markerLicense, type: TEXT }],
   [FACE, { body: bytesOf(archivoVar), type: 'font/woff2' }],
   ['fonts.css', { body: stylesheet, type: 'text/css; charset=utf-8' }],
   ['archivo-OFL.txt', { body: archivoLicense, type: TEXT }],
@@ -83,7 +70,7 @@ import icon512 from '../../public/brand/app-icon-512.png?inline'
 import iconMaskable from '../../public/brand/app-icon-maskable-512.png?inline'
 import appleTouchIcon from '../../public/brand/apple-touch-icon.png?inline'
 import favicon from '../../public/favicon.svg?inline'
-import tokens from '#/ui/tokens.css?raw'
+import tokens from '#/ui/ds/tokens.css?raw'
 import reader from './offline-reader.js?raw'
 import slowReader from './slow-reader.js?raw'
 import workerPush from './service-worker-push.js?raw'
@@ -94,7 +81,7 @@ const OFFLINE_PATH = '/sem-conexao'
 /** The page of a cold open the server is slow to answer (#2685). */
 const SLOW_PATH = '/demorando'
 
-/** A light color of the design tokens (`ui/tokens.css`): its first
+/** A light color of the design tokens (`ui/ds/tokens.css`): its first
  * declaration, before the dark ones. */
 const token = (name: string): string => {
   const color = new RegExp(`--color-${name}:\\s*(#[0-9a-f]{6});`, 'u').exec(
@@ -123,8 +110,8 @@ const MANIFEST = {
   start_url: '/',
   scope: '/',
   display: 'standalone',
-  theme_color: token('case'),
-  background_color: token('ground'),
+  theme_color: token('logo-shade'),
+  background_color: token('canvas'),
   icons: ICONS.map(({ file, sizes, ...rest }) => ({
     // The previous art can remain in the browser cache for a month.
     src: `/icons/${file}?finder`,

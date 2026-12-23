@@ -1,5 +1,10 @@
 import type { PlaybackProfileJson } from '@filmes/engine'
-import { SETTINGS, THEME_OPTIONS } from '@filmes/finder/settings'
+import { personColors } from '@filmes/engine/person-colors'
+import {
+  PLAYBACK_LABELS,
+  SETTINGS,
+  THEME_OPTIONS,
+} from '@filmes/finder/settings'
 import { AvatarGallery, GalleryAvatar } from './ds/avatar-gallery'
 import { Button } from './ds/button'
 import { FoldRow } from './ds/fold-row'
@@ -48,7 +53,11 @@ export function MyProfile({
 /** Her face and name, and the gallery under them (#1951). */
 function AvatarSection({ profile }: { profile: PlaybackProfileJson }) {
   const { person: id, name, avatar } = profile
-  const person = { name, initial: name.slice(0, 1).toUpperCase(), color: 1 }
+  const person = {
+    name,
+    initial: name.slice(0, 1).toUpperCase(),
+    color: personColors([id]).get(id) ?? 1,
+  }
   return (
     <Panel
       head={
@@ -93,7 +102,7 @@ function ThemeSection({ profile }: { profile: PlaybackProfileJson }) {
         >
           <PreferenceSelect
             name="tema"
-            label="Tema no celular e na web"
+            label={PLAYBACK_LABELS.theme}
             options={THEME_OPTIONS}
             defaultValue={profile.profile.theme ?? 'system'}
           />
@@ -125,9 +134,6 @@ function PinSection({
       }
     >
       <p className="text-body-m text-fg-2">{SETTINGS.pinAccess}</p>
-      {profile.protected && (
-        <p className="text-body-m text-fg-2">{SETTINGS.withoutPin}</p>
-      )}
       {done === 'pin' && <PlainNotice>PIN atualizado.</PlainNotice>}
       {done === 'removido' && <PlainNotice>PIN removido.</PlainNotice>}
       {refusal && <Alert>Não deu para salvar o PIN. Use quatro números.</Alert>}
@@ -144,7 +150,7 @@ function PinForm({ profile }: { profile: PlaybackProfileJson }) {
       className="flex flex-wrap items-end gap-3"
     >
       <input type="hidden" name="pessoa" value={profile.person} />
-      <label className="flex flex-col gap-2 font-display text-field-label">
+      <label className="flex flex-col gap-2 text-control-s">
         Novo PIN
         <Input
           className="w-36"

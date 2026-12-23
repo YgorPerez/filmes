@@ -1,3 +1,4 @@
+import { PENDING_EDITS } from './edit-words'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { ask, type Question } from './question'
@@ -28,7 +29,7 @@ const DANGER: Question = {
 }
 const THREE: Question = {
   title: 'Há alterações suas neste aparelho.',
-  text: 'Enviar exige internet. Trocar de perfil mantém suas alterações.',
+  text: PENDING_EDITS.leave.note,
   answers: [
     { text: 'Enviar e sair', onPress: say('Enviar') },
     { text: 'Descartar e sair', onPress: () => ask(DANGER) },

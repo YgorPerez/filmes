@@ -45,9 +45,9 @@ const copy = HOUSEHOLD_DEFAULTS
 
 const form = SESSIONS.form
 
-const pills = 'flex flex-wrap gap-sm'
+const pills = 'flex flex-wrap gap-2'
 
-const grid = 'grid grid-cols-1 gap-lg sm:grid-cols-2'
+const grid = 'grid grid-cols-1 gap-3 sm:grid-cols-2'
 
 const CHILD_OPTIONS = [
   { value: '', label: form.childNone },
@@ -105,12 +105,12 @@ function MoodChips({
     <div
       role="group"
       aria-labelledby={`${id}-climas`}
-      className="flex flex-col gap-xs"
+      className="flex flex-col gap-1.5"
     >
-      <span id={`${id}-climas`} className="font-display text-field-label">
+      <span id={`${id}-climas`} className="text-control-s">
         {copy.moods}
       </span>
-      <span className="text-meta text-ink-2">{FILTER_SHEET.hint}</span>
+      <span className="text-caption text-fg-2">{FILTER_SHEET.hint}</span>
       <div className={pills}>
         {options.map(({ value: mood }) => (
           <MoodChip
@@ -168,14 +168,14 @@ function DefaultsToggles({
         </Option>
       </div>
       {(hasServices || defaults.onlyOurs) && (
-        <div className="flex flex-wrap items-center gap-x-md gap-y-xs">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
           <Option
             name="so-o-que-temos"
             defaultChecked={defaults.onlyOurs !== undefined}
           >
             {ONLY_OURS.chip}
           </Option>
-          <span className="text-meta text-ink-2">
+          <span className="text-caption text-fg-2">
             {ONLY_OURS.householdLead}
           </span>
         </div>
@@ -292,7 +292,7 @@ export function PresetFieldsForm({
       values={values}
       action={action}
       label={label}
-      className="flex flex-col gap-xl"
+      className="flex flex-col gap-3.5"
     >
       {(busy) => (
         <>
@@ -504,13 +504,13 @@ function LiveCount({
       aria-live="polite"
       aria-busy={stale}
       className={cx(
-        'flex flex-col gap-sm',
+        'flex flex-col gap-2',
         // In italics, not faded: faded text fails the contrast check.
         stale && 'italic',
       )}
     >
       {count !== null && (
-        <p className="text-meta text-fg-2">
+        <p className="text-caption text-fg-2">
           {total === null
             ? LIVE_COUNT.unknown
             : `${LIVE_COUNT.passing(total, nounOf(show))}${LIVE_COUNT.without(count.uncounted)}.`}
@@ -567,7 +567,7 @@ export function StaleLine({
   const { title, line } = STALE_SESSIONS
   const one = sessions.length === 1
   return (
-    <p className="text-meta text-pretty text-fg-2">
+    <p className="text-caption text-pretty text-fg-2">
       {one
         ? title(first.tonight?.title ?? null, first.date, today)
         : line.count(sessions.length)}{' '}

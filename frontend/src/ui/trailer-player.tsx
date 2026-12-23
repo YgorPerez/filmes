@@ -1,3 +1,4 @@
+import { youtubeId } from '@filmes/finder/youtube'
 import { AppLink, FormButton } from './ds/button'
 import { formButtonClass } from './ds/button-class'
 import { useState } from 'react'
@@ -23,22 +24,6 @@ const TRAILER = {
 } as const
 
 const EMBED = 'https://www.youtube-nocookie.com/embed/'
-
-const ID = /^[\w-]+$/u
-
-/** The video of a YouTube watch link (the engine's, #289); `null` for any other address. */
-function youtubeId(trailer: string): string | null {
-  let url: URL
-  try {
-    url = new URL(trailer)
-  } catch {
-    return null
-  }
-  const id = url.searchParams.get('v')
-  return /(^|\.)youtube\.com$/u.test(url.hostname) && id && ID.test(id)
-    ? id
-    : null
-}
 
 function YoutubeLink({ trailer }: { trailer: string }) {
   return (
@@ -77,7 +62,7 @@ export function TrailerPlayer({
   }
   if (!playing)
     return (
-      <div className="flex flex-wrap items-center gap-x-lg">
+      <div className="flex flex-wrap items-center gap-x-3">
         <FormButton
           type="button"
           aria-label={TRAILER.playLabel(title)}
@@ -106,7 +91,7 @@ function PlayingTrailer({
 }: TrailerPlayerProps & { id: string; close: () => void }) {
   return (
     <div
-      className="flex flex-col gap-xs"
+      className="flex flex-col gap-1.5"
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
         event.preventDefault()
@@ -121,9 +106,10 @@ function PlayingTrailer({
         allowFullScreen
         // YouTube refuses to play an embed that sends no referrer.
         referrerPolicy="strict-origin-when-cross-origin"
-        className="aspect-video w-full rounded-panel border-0 bg-case"
+        data-theme="dark"
+        className="aspect-video w-full rounded-md border-0 bg-canvas"
       />
-      <div className="flex flex-wrap items-center gap-x-lg">
+      <div className="flex flex-wrap items-center gap-x-3">
         <FormButton
           type="button"
           aria-label={TRAILER.closeLabel(title)}

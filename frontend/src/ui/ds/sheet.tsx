@@ -41,9 +41,6 @@ export type SheetProps = {
   footer?: ReactNode
   /** Dark in both themes, over the swipe's deck (#420). */
   dark?: boolean
-  /** Inside, the old pieces' colour names read as the room's
-   * (`ds/bridge.css`). */
-  bridge?: boolean
   /** Takes the focus as it opens (a search field); the sheet itself
    * without it. */
   initialFocus?: RefObject<HTMLElement | null>

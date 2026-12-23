@@ -41,11 +41,11 @@ const COPY = {
 
 function Stack({ stack }: { stack: NonNullable<FailureReport['stack']> }) {
   return (
-    <ol className="flex flex-col gap-sm text-meta">
+    <ol className="flex flex-col gap-2 text-caption">
       {stack.map(({ file, line, column, name }) => {
         const place = [file, line, column].filter(Boolean).join(':')
         return (
-          <li key={place} className="flex flex-wrap gap-x-md">
+          <li key={place} className="flex flex-wrap gap-x-2.5">
             {name && <span className="font-semibold">{name}</span>}
             <span className="break-all">{place}</span>
           </li>
@@ -71,18 +71,18 @@ export function FailuresSection({
   return (
     <Section id="falhas" title={FAILURES.title} lead={FAILURES.lead}>
       {failures === null ? (
-        <p className="text-ink-2">{FAILURES.unavailable}</p>
+        <p className="text-fg-2">{FAILURES.unavailable}</p>
       ) : (
         <Items empty={FAILURES.empty}>
           {failures.map((failure) => (
             <Item key={failure.id}>
               <AppLink
                 href={failurePath(failure.id)}
-                className="flex min-h-touch items-center font-semibold underline"
+                className="flex min-h-control items-center font-semibold underline"
               >
                 Falha {failure.id}: {failureName(failure)}
               </AppLink>
-              <span className="text-meta font-semibold">
+              <span className="text-caption font-semibold">
                 {failureState(failure)}
               </span>
               <Meta
@@ -143,7 +143,7 @@ export function FailureScreen({
             <Item key={kept.id}>
               <AppLink
                 href={failureReportPath(kept.id)}
-                className="flex min-h-touch items-center font-semibold underline"
+                className="flex min-h-control items-center font-semibold underline"
               >
                 {COPY.number(kept.id)}: {failureTitle(kept)}
               </AppLink>
@@ -238,14 +238,14 @@ export function FailureReportScreen({
             {report.file ? (
               <FileFacts file={report.file} />
             ) : (
-              <p className="text-ink-2">{COPY.noFile}</p>
+              <p className="text-fg-2">{COPY.noFile}</p>
             )}
           </Section>
           <Section id="passos" title={COPY.steps}>
             {report.steps ? (
               <Steps steps={report.steps} />
             ) : (
-              <p className="text-ink-2">{COPY.noSteps}</p>
+              <p className="text-fg-2">{COPY.noSteps}</p>
             )}
           </Section>
         </>

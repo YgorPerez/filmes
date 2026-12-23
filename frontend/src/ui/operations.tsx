@@ -50,6 +50,7 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { FieldLabel } from './ds/chip'
 import { InlineIcon } from './ds/icons'
+import { PAGE_TITLE } from './ds/page-title'
 import { Screen } from './ds/page-head'
 import { MutationForm } from '#/ui/post-form'
 import {
@@ -703,9 +704,9 @@ function FlagItem({ flag }: { flag: FlagView }) {
   return (
     <li
       aria-label={label}
-      className="flex flex-col gap-sm rounded-field border border-rule p-lg"
+      className="flex flex-col gap-2 rounded-md border border-line p-3"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-sm">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
         {isProfile(flag) ? (
           <AppLink
             href={profilePath(flag.owner)}
@@ -716,17 +717,17 @@ function FlagItem({ flag }: { flag: FlagView }) {
         ) : (
           <span className="font-semibold">{label}</span>
         )}
-        <span className="text-meta text-ink-2">
+        <span className="text-caption text-fg-2">
           {MODERATION.queue.by(flag.reporterName, shortDate(flag.on))}
         </span>
       </div>
       <p>
         <span className="font-semibold">{FLAG_REASON_LABELS[flag.reason]}</span>
         {flag.text !== '' && (
-          <span className="text-ink-2"> · “{flag.text}”</span>
+          <span className="text-fg-2"> · “{flag.text}”</span>
         )}
       </p>
-      <div className="flex flex-wrap gap-sm">
+      <div className="flex flex-wrap gap-2">
         {answers.map((answer) => (
           <AnswerPost key={answer} flag={flag} answer={answer} />
         ))}
@@ -743,9 +744,9 @@ export function FlagsQueue({ flags }: { flags: readonly FlagView[] | null }) {
       {flags === null ? (
         <Alert>{queue.unavailable}</Alert>
       ) : flags.length === 0 ? (
-        <p className="text-ink-2">{queue.none}</p>
+        <p className="text-fg-2">{queue.none}</p>
       ) : (
-        <ul className="flex flex-col gap-md">
+        <ul className="flex flex-col gap-2.5">
           {flags.map((flag) => (
             <FlagItem key={flag.id} flag={flag} />
           ))}
@@ -771,7 +772,7 @@ function ActionPost({
   action: 'avaliar' | 'repetir' | 'enviar'
   className?: string
   submitClassName?: string
-  /** The page's orange button (the push's retry while pushes fail). */
+  /** The page's velvet button (the push's retry while pushes fail). */
   primary?: boolean
   /** The button's words, when not the action's own. */
   label?: string
@@ -810,7 +811,7 @@ function ActionPost({
  * the setting an admin looks up, smaller and in ink-2. */
 function Detail({ children }: { children: ReactNode }) {
   return (
-    <small className="mt-xs block text-meta wrap-anywhere text-ink-2">
+    <small className="mt-1.5 block text-caption wrap-anywhere text-fg-2">
       {children}
     </small>
   )
@@ -827,7 +828,7 @@ const consultHref = (sql: string) =>
   `/operacoes?sql=${encodeURIComponent(sql)}#consultar`
 
 function Cell({ value }: { value: ConsultValue }) {
-  if (value === null) return <span className="text-ink-2">{COPY.null}</span>
+  if (value === null) return <span className="text-fg-2">{COPY.null}</span>
   const text = String(value)
   if (text.length <= LONG_CELL) return <>{text}</>
   return (
@@ -889,17 +890,17 @@ function ConsultTable({
 }) {
   const { box, wide } = useSideways<HTMLDivElement>()
   return (
-    <div className="flex flex-col gap-xs border-t border-rule pt-xl">
-      <h3 id="resultado-consulta" className="font-display text-step-title">
+    <div className="flex flex-col gap-1.5 border-t border-line pt-3.5">
+      <h3 id="resultado-consulta" className="text-title-s">
         {COPY.results}
       </h3>
-      <p role="status" className="text-meta text-ink-2">
+      <p role="status" className="text-caption text-fg-2">
         {answer.total === 0
           ? COPY.empty
           : COPY.rows(answer.total, answer.rows.length)}
       </p>
       {wide && (
-        <p className="text-meta text-ink-2">
+        <p className="text-caption text-fg-2">
           {COPY.sideways(answer.columns.length)}
         </p>
       )}
@@ -909,7 +910,7 @@ function ConsultTable({
           role="region"
           aria-labelledby="resultado-consulta"
           tabIndex={0}
-          className="max-h-[60vh] overflow-auto rounded-field border border-rule min-[900px]:max-h-[50vh]"
+          className="max-h-[60vh] overflow-auto rounded-md border border-line min-[900px]:max-h-[50vh]"
         >
           <Rows answer={answer} />
         </div>
@@ -925,14 +926,14 @@ function Rows({
   answer: Exclude<ConsultAnswer, { error: unknown }>
 }) {
   return (
-    <table className="w-max min-w-full text-left text-meta tabular-nums">
-      <thead className="sticky top-0 bg-surface-2 font-display font-bold">
+    <table className="w-max min-w-full text-left text-caption tabular-nums">
+      <thead className="sticky top-0 bg-sunken font-bold">
         <tr>
           {answer.columns.map((column) => (
             <th
               key={column.key}
               scope="col"
-              className="px-md py-xs whitespace-nowrap"
+              className="px-2.5 py-1.5 whitespace-nowrap"
             >
               {column.name}
             </th>
@@ -941,11 +942,11 @@ function Rows({
       </thead>
       <tbody>
         {answer.rows.map((row) => (
-          <tr key={row.key} className="border-t border-rule">
+          <tr key={row.key} className="border-t border-line">
             {row.cells.map((cell) => (
               <td
                 key={cell.key}
-                className="px-md py-sm align-top whitespace-nowrap"
+                className="px-2.5 py-2 align-top whitespace-nowrap"
               >
                 <Cell value={cell.value} />
               </td>
@@ -962,22 +963,22 @@ function Rows({
 function Tables({ schema }: { schema: readonly SchemaTable[] }) {
   return (
     <Disclosure summary={COPY.tables(schema.length)}>
-      <p className="mb-md text-meta text-ink-2">{COPY.tablesHint}</p>
-      <ul className="flex flex-col gap-sm">
+      <p className="mb-2.5 text-body-m text-fg-2">{COPY.tablesHint}</p>
+      <ul className="flex flex-col gap-2">
         {schema.map((table) => (
           <li key={table.name} className="flex flex-col">
-            <span className="flex flex-wrap items-baseline gap-sm">
+            <span className="flex flex-wrap items-baseline gap-2">
               <AppLink
                 href={consultHref(`SELECT * FROM ${table.name} LIMIT 20`)}
-                className="inline-flex min-h-touch items-center font-mono font-semibold text-ink underline underline-offset-3"
+                className="inline-flex min-h-control items-center font-mono font-semibold text-fg underline underline-offset-3"
               >
                 {table.name}
               </AppLink>
               {table.kind === 'view' && (
-                <span className="text-meta text-ink-2">{COPY.view}</span>
+                <span className="text-caption text-fg-2">{COPY.view}</span>
               )}
             </span>
-            <span className="font-mono text-meta text-ink-2">
+            <span className="font-mono text-caption text-fg-2">
               {table.columns.join(', ')}
             </span>
           </li>
@@ -990,11 +991,9 @@ function Tables({ schema }: { schema: readonly SchemaTable[] }) {
 /** A few queries the admin runs often, as plain links. */
 function SavedQueries() {
   return (
-    <nav aria-label={COPY.saved} className="flex flex-col gap-xs">
-      <p className="font-display text-label text-ink-2 uppercase">
-        {COPY.saved}
-      </p>
-      <ul className="flex flex-wrap gap-xs">
+    <nav aria-label={COPY.saved} className="flex flex-col gap-1.5">
+      <p className="text-overline text-fg-2 uppercase">{COPY.saved}</p>
+      <ul className="flex flex-wrap gap-1.5">
         {COPY.queries.map((query) => (
           <li key={query.name}>
             <AppLink
@@ -1013,7 +1012,7 @@ function SavedQueries() {
 /** The read-only SQL console: a plain GET of this page, so the query is in
  * the address. Inert until the page hydrates, as the forms that post: React
  * puts the last query back in the field then, over what she typed (#3066).
- * Consultar is the page's orange button, except while pushes fail (`quiet`):
+ * Consultar is the page's velvet button, except while pushes fail (`quiet`):
  * then the push's retry is. */
 function ConsultSection({
   answer,
@@ -1030,7 +1029,7 @@ function ConsultSection({
         inert={!useHydrated()}
         method="get"
         action="/operacoes"
-        className="flex flex-col gap-xl"
+        className="flex flex-col gap-3.5"
       >
         <FieldLabel label={COPY.label}>
           <Textarea
@@ -1084,7 +1083,7 @@ function CopyButton({
     }
   }
   return (
-    <span className="inline-flex flex-wrap items-center gap-sm">
+    <span className="inline-flex flex-wrap items-center gap-2">
       <Button
         type="button"
         onClick={copy}
@@ -1095,7 +1094,7 @@ function CopyButton({
         <InlineIcon name="copy" className="size-4" />
         {label}
       </Button>
-      <span role="status" className="text-meta text-ink-2 empty:hidden">
+      <span role="status" className="text-caption text-fg-2 empty:hidden">
         {state === 'copied' && OPERATIONS.copied}
         {state === 'manual' && OPERATIONS.copyManual}
       </span>
@@ -1123,12 +1122,12 @@ const ALIGN = { left: 'text-left', right: 'text-right', center: 'text-center' }
  * the last column (the calibration's "Sobe?") is never past the edge, and
  * a cell with no Notas leaves the stack. */
 const REPORT_TABLE = [
-  'w-full text-meta tabular-nums',
-  '[&_td]:px-sm [&_td]:py-xs [&_th]:px-sm [&_th]:py-xs',
+  'w-full text-caption tabular-nums',
+  '[&_td]:px-2 [&_td]:py-1.5 [&_th]:px-2 [&_th]:py-1.5',
   'max-sm:block max-sm:[&_tbody]:block max-sm:[&_thead]:sr-only',
-  'max-sm:[&_tr]:block max-sm:[&_tr]:py-xs max-sm:[&_th]:block max-sm:[&_th]:px-0',
-  'max-sm:[&_td]:flex max-sm:[&_td]:justify-between max-sm:[&_td]:gap-md max-sm:[&_td]:px-0 max-sm:[&_td]:py-2xs max-sm:[&_td]:text-right',
-  'max-sm:[&_td]:before:text-left max-sm:[&_td]:before:text-ink-2 max-sm:[&_td]:before:content-[attr(data-label)]',
+  'max-sm:[&_tr]:block max-sm:[&_tr]:py-1.5 max-sm:[&_th]:block max-sm:[&_th]:px-0',
+  'max-sm:[&_td]:flex max-sm:[&_td]:justify-between max-sm:[&_td]:gap-2.5 max-sm:[&_td]:px-0 max-sm:[&_td]:py-1 max-sm:[&_td]:text-right',
+  'max-sm:[&_td]:before:text-left max-sm:[&_td]:before:text-fg-2 max-sm:[&_td]:before:content-[attr(data-label)]',
 ].join(' ')
 
 function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
@@ -1138,7 +1137,7 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
         <div className="scrollbar-pointer overflow-x-auto">
           <table className={REPORT_TABLE}>
             <thead>
-              <tr className="border-b border-rule font-display">
+              <tr className="border-b border-line">
                 {block.head.map((cell, i) => (
                   <th
                     key={cell}
@@ -1152,7 +1151,7 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
             </thead>
             <tbody>
               {block.rows.map((row) => (
-                <tr key={row.join('|')} className="border-b border-rule">
+                <tr key={row.join('|')} className="border-b border-line">
                   {row.map((cell, i) =>
                     i === 0 ? (
                       <th
@@ -1168,7 +1167,7 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
                       <td
                         key="empty"
                         colSpan={block.head.length - i}
-                        className="text-left text-ink-2 max-sm:block! max-sm:text-left!"
+                        className="text-left text-fg-2 max-sm:block! max-sm:text-left!"
                       >
                         {cell}
                       </td>
@@ -1176,7 +1175,7 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
                       <td
                         key={block.head[i] ?? cell}
                         data-label={block.head[i]}
-                        className={`sm:whitespace-nowrap ${ALIGN[block.align[i] ?? 'left']} ${cell === OPERATIONS_REPORT_COPY.noRatingsCell ? 'text-ink-2 max-sm:hidden!' : ''}`}
+                        className={`sm:whitespace-nowrap ${ALIGN[block.align[i] ?? 'left']} ${cell === OPERATIONS_REPORT_COPY.noRatingsCell ? 'text-fg-2 max-sm:hidden!' : ''}`}
                       >
                         {cell}
                       </td>
@@ -1191,12 +1190,12 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
     case 'code': {
       const toml = weights ? weightsToml(block.text) : null
       return (
-        <div className="flex flex-col gap-sm">
+        <div className="flex flex-col gap-2">
           {toml && (
             <CopyButton text={toml} label={OPERATIONS_REPORT_COPY.copyToml} />
           )}
           <pre
-            className={`max-h-[50vh] overflow-auto rounded-field bg-surface-2 p-md font-mono text-meta ${toml ? '' : 'wrap-anywhere whitespace-pre-wrap'}`}
+            className={`max-h-[50vh] overflow-auto rounded-md bg-sunken p-2.5 font-mono text-caption ${toml ? '' : 'wrap-anywhere whitespace-pre-wrap'}`}
           >
             {toml ?? block.text}
           </pre>
@@ -1205,14 +1204,14 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
     }
     case 'list':
       return (
-        <ul className="flex list-disc flex-col gap-xs pl-xl text-meta">
+        <ul className="flex list-disc flex-col gap-1.5 pl-3.5 text-caption">
           {block.items.map((item) => (
             <li key={item}>{item}</li>
           ))}
         </ul>
       )
     case 'paragraph':
-      return <p className="text-meta text-pretty">{block.text}</p>
+      return <p className="text-caption text-pretty">{block.text}</p>
   }
 }
 
@@ -1222,14 +1221,14 @@ function Block({ block, weights }: { block: ReportBlock; weights: boolean }) {
 function Report({ report }: { report: EvaluationReport | null }) {
   if (report === null)
     return (
-      <p className="text-meta text-ink-2">{OPERATIONS_REPORT_COPY.noReport}</p>
+      <p className="text-body-m text-fg-2">{OPERATIONS_REPORT_COPY.noReport}</p>
     )
   const sections = tidyReport(parseReport(report.text), report.names)
   const file = `/operacoes/relatorio.md?data=${report.date}`
   return (
-    <div className="flex flex-col gap-md border-t border-rule pt-xl">
-      <div className="flex flex-wrap items-center justify-between gap-sm">
-        <h3 className="font-display text-step-title">
+    <div className="flex flex-col gap-2.5 border-t border-line pt-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-title-s">
           {OPERATIONS_REPORT_COPY.report(report.date)}
         </h3>
         <AppLink
@@ -1242,7 +1241,7 @@ function Report({ report }: { report: EvaluationReport | null }) {
       </div>
       {sections.map((section) => (
         <Disclosure key={section.title} summary={section.title}>
-          <div className="flex flex-col gap-md">
+          <div className="flex flex-col gap-2.5">
             {section.blocks
               .filter(
                 (block) =>
@@ -1257,7 +1256,7 @@ function Report({ report }: { report: EvaluationReport | null }) {
                 />
               ))}
             {section.title === OperationsGRID_SECTION && (
-              <p className="text-meta">
+              <p className="text-caption">
                 {OPERATIONS_REPORT_COPY.gridFile}{' '}
                 <AppLink
                   href={file}
@@ -1315,12 +1314,12 @@ function Running({
     if (focus) status.current?.focus()
   }, [focus])
   return (
-    <div className="flex flex-col gap-sm rounded-field bg-surface-2 p-lg">
+    <div className="flex flex-col gap-2 rounded-md bg-sunken p-3">
       <div
         ref={status}
         tabIndex={-1}
         aria-live="polite"
-        className="flex justify-between gap-lg font-semibold"
+        className="flex justify-between gap-3 font-semibold"
       >
         <p>{job.message || EVALUATION_COPY.running}</p>
         <p className="tabular-nums">{Math.floor(job.progress)}%</p>
@@ -1329,13 +1328,13 @@ function Running({
         aria-label={EVALUATION_COPY.progress}
         max={100}
         value={job.progress}
-        className="h-2.5 w-full appearance-none overflow-hidden rounded-pill bg-surface [&::-moz-progress-bar]:bg-ink [&::-webkit-progress-bar]:bg-surface [&::-webkit-progress-value]:bg-ink"
+        className="h-2.5 w-full appearance-none overflow-hidden rounded-full bg-raised [&::-moz-progress-bar]:bg-fg [&::-webkit-progress-bar]:bg-raised [&::-webkit-progress-value]:bg-fg"
       />
-      <div className="flex flex-wrap items-center justify-between gap-sm text-meta text-ink-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-fg-2">
         <p>{EVALUATION_COPY.startedBy(job.by, job.startedAt, job.grid)}</p>
         <AppLink
           href="/operacoes#avaliar"
-          className="inline-flex min-h-touch items-center text-ink underline underline-offset-3"
+          className="inline-flex min-h-control items-center text-fg underline underline-offset-3"
         >
           {EVALUATION_COPY.refresh}
         </AppLink>
@@ -1345,9 +1344,9 @@ function Running({
 }
 
 const TABLE =
-  'w-full text-left text-meta tabular-nums [&_td]:py-xs [&_td]:pr-md [&_th]:py-xs [&_th]:pr-md'
+  'w-full text-left text-caption tabular-nums [&_td]:py-1.5 [&_td]:pr-2.5 [&_th]:py-1.5 [&_th]:pr-2.5'
 
-const CAPTION = 'pb-xs text-left font-display text-label text-ink-2 uppercase'
+const CAPTION = 'pb-1.5 text-left text-overline text-fg-2 uppercase'
 
 function Measures({ result }: { result: EvaluationSummary }) {
   const noMovielens = result.warnings.some((w) =>
@@ -1362,11 +1361,11 @@ function Measures({ result }: { result: EvaluationSummary }) {
     ],
   ] as const
   return (
-    <div className="flex flex-col gap-xs">
+    <div className="flex flex-col gap-1.5">
       <table className={TABLE}>
         <caption className={CAPTION}>{EVALUATION_COPY.measures}</caption>
         <thead>
-          <tr className="border-b border-rule font-display">
+          <tr className="border-b border-line">
             <th scope="col">{EVALUATION_COPY.sample}</th>
             <th scope="col">{EVALUATION_COPY.count}</th>
             <th scope="col">{EVALUATION_COPY.recall}</th>
@@ -1375,11 +1374,11 @@ function Measures({ result }: { result: EvaluationSummary }) {
         </thead>
         <tbody>
           {samples.map(([name, m, empty]) => (
-            <tr key={name} className="border-b border-rule">
+            <tr key={name} className="border-b border-line">
               <th scope="row">{name}</th>
               <td>{m.people}</td>
               {m.people === 0 ? (
-                <td colSpan={2} className="text-ink-2">
+                <td colSpan={2} className="text-fg-2">
                   {empty}
                 </td>
               ) : (
@@ -1392,7 +1391,7 @@ function Measures({ result }: { result: EvaluationSummary }) {
           ))}
         </tbody>
       </table>
-      <p className="text-meta text-ink-2">{EVALUATION_COPY.legend}</p>
+      <p className="text-body-m text-fg-2">{EVALUATION_COPY.legend}</p>
     </div>
   )
 }
@@ -1415,14 +1414,14 @@ function BestRow({
   // today's ties only with sets that do not, which "sem ganho" says.
   const tie = gain && entry.tie
   return (
-    <tr className="border-b border-rule align-top">
+    <tr className="border-b border-line align-top">
       <th scope="row" className="whitespace-nowrap">
         {EVALUATION_COPY.bestRow(rank)}
       </th>
       <td className="min-w-[16ch]">
-        <span className="flex flex-col items-start gap-2xs">
+        <span className="flex flex-col items-start gap-1">
           {current ? (
-            <span className="text-ink-2">{EVALUATION_COPY.current}</span>
+            <span className="text-fg-2">{EVALUATION_COPY.current}</span>
           ) : (
             entry.changes.map((change) => (
               <span key={`${change.section}.${change.key}`}>
@@ -1431,7 +1430,7 @@ function BestRow({
             ))
           )}
           {(current || tie || noGain) && (
-            <span className="flex flex-wrap gap-xs">
+            <span className="flex flex-wrap gap-1.5">
               {current && <Tag>{EVALUATION_COPY.currentTag}</Tag>}
               {tie && <Tag>{EVALUATION_COPY.tie}</Tag>}
               {noGain && <Tag>{EVALUATION_COPY.noGain}</Tag>}
@@ -1455,7 +1454,7 @@ function BestRow({
 /** A word in a pill, after a row's name: "atual", "empate". */
 function Tag({ children }: { children: string }) {
   return (
-    <span className="rounded-pill border border-rule px-sm font-display text-label text-ink-2 uppercase">
+    <span className="rounded-full border border-line px-2 text-overline text-fg-2 uppercase">
       {children}
     </span>
   )
@@ -1474,7 +1473,7 @@ function Best({
 }) {
   const current = best.findIndex((entry) => entry.changes.length === 0)
   return (
-    <div className="flex flex-col gap-xs">
+    <div className="flex flex-col gap-1.5">
       <p className="font-semibold text-pretty">
         {EVALUATION_COPY.gridVerdict(combinations, current, best.length)}
       </p>
@@ -1482,7 +1481,7 @@ function Best({
         <table className={TABLE}>
           <caption className={CAPTION}>{EVALUATION_COPY.best}</caption>
           <thead>
-            <tr className="border-b border-rule font-display">
+            <tr className="border-b border-line">
               <th scope="col" aria-label={EVALUATION_COPY.rank} />
               <th scope="col">{EVALUATION_COPY.changes}</th>
               <th scope="col">{EVALUATION_COPY.recall}</th>
@@ -1501,7 +1500,7 @@ function Best({
           </tbody>
         </table>
       </div>
-      <p className="text-meta text-ink-2">{EVALUATION_COPY.bestHint}</p>
+      <p className="text-body-m text-fg-2">{EVALUATION_COPY.bestHint}</p>
     </div>
   )
 }
@@ -1524,20 +1523,16 @@ function Verdict({
       ? EVALUATION_COPY.delta(people.recall50, previous.recall50, previous.date)
       : null
   return (
-    <div className="flex flex-col gap-xs">
-      <p
-        ref={line}
-        tabIndex={-1}
-        className="font-display text-step-title text-pretty"
-      >
+    <div className="flex flex-col gap-1.5">
+      <p ref={line} tabIndex={-1} className="text-title-s text-pretty">
         {EVALUATION_COPY.verdict(people.recall50, people.people)}
-        {delta && <span className="text-ink-2"> {delta}</span>}
+        {delta && <span className="text-fg-2"> {delta}</span>}
       </p>
-      <p className="text-meta text-ink-2">
+      <p className="text-caption text-fg-2">
         {EVALUATION_COPY.priority(result.priority)}
       </p>
       {people.people < SMALL_SAMPLE && (
-        <p className="flex items-start gap-sm text-meta">
+        <p className="flex items-start gap-2 text-caption">
           <InlineIcon name="alert" className="mt-px size-[16px] shrink-0" />
           {EVALUATION_COPY.smallSample}
         </p>
@@ -1560,16 +1555,16 @@ function Done({
     (w) => !OperationsNO_MOVIELENS.test(w),
   )
   return (
-    <div className="flex flex-col gap-xl">
-      <p role="status" className="text-meta text-ink-2">
+    <div className="flex flex-col gap-3.5">
+      <p role="status" className="text-caption text-fg-2">
         {EVALUATION_COPY.done(job.finishedAt)}
       </p>
       <Verdict result={result} previous={previous} settled={settled} />
-      <div className="grid gap-2xl sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] sm:items-start">
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] sm:items-start">
         <Measures result={result} />
         <div className="flex flex-col">
           <h3 className={CAPTION}>{EVALUATION_COPY.onlineTitle}</h3>
-          <p className="text-meta">
+          <p className="text-caption">
             {EVALUATION_COPY.online(
               result.online.sessions,
               result.online.rateTop5,
@@ -1578,7 +1573,7 @@ function Done({
         </div>
       </div>
       {warnings.length > 0 && (
-        <ul className="flex list-disc flex-col gap-xs pl-2xl text-meta text-ink-2">
+        <ul className="flex list-disc flex-col gap-1.5 pl-4 text-caption text-fg-2">
           {warnings.map((warning) => (
             <li key={warning}>{warning}</li>
           ))}
@@ -1640,10 +1635,10 @@ function RunForm() {
   return (
     <ActionPost
       action="avaliar"
-      className="flex flex-wrap items-center gap-xl border-t border-rule pt-xl"
+      className="flex flex-wrap items-center gap-3.5 border-t border-line pt-3.5"
       submitClassName="sm:ml-auto"
     >
-      <label className="flex min-h-touch cursor-pointer items-center gap-md">
+      <label className="flex min-h-control cursor-pointer items-center gap-2.5">
         <Checkbox
           name="grade"
           value="sim"
@@ -1654,7 +1649,10 @@ function RunForm() {
           <span id="avaliar-pesos" className="block font-semibold">
             {EVALUATION_COPY.grid}
           </span>
-          <span id="avaliar-pesos-ajuda" className="block text-meta text-ink-2">
+          <span
+            id="avaliar-pesos-ajuda"
+            className="block text-caption text-fg-2"
+          >
             {EVALUATION_COPY.gridHint}
           </span>
         </span>
@@ -1754,7 +1752,7 @@ function NotificationsSection({ run }: { run: NotificationRun | null }) {
       lead={OPERATIONS_NOTIFICATIONS_COPY.lead}
     >
       {run === null ? (
-        <p className="text-meta text-ink-2">
+        <p className="text-body-m text-fg-2">
           {OPERATIONS_NOTIFICATIONS_COPY.never}
         </p>
       ) : run.finished_at === null ? (
@@ -1762,8 +1760,8 @@ function NotificationsSection({ run }: { run: NotificationRun | null }) {
           {OPERATIONS_NOTIFICATIONS_COPY.unfinished(run.started_at)}
         </Alert>
       ) : (
-        <div className="flex flex-col gap-2xs">
-          <p className="text-meta text-ink-2">
+        <div className="flex flex-col gap-1">
+          <p className="text-caption text-fg-2">
             {OPERATIONS_NOTIFICATIONS_COPY.last(run.started_at)}
           </p>
           <p
@@ -1787,7 +1785,7 @@ const OPERATIONS_PUSH_COPY = OPERATIONS.push
  * operation as it ran ("pessoa criar Lia"), so in code type. */
 function Queued({ status }: { status: PushStatus }) {
   return (
-    <ul className="flex list-disc flex-col gap-2xs pl-xl text-meta">
+    <ul className="flex list-disc flex-col gap-1 pl-3.5 text-caption">
       {status.queued.map((subject) => (
         <li key={subject} className="wrap-anywhere">
           <code className="font-mono">{subject}</code>
@@ -1819,7 +1817,7 @@ function PushQueue({
       {failing && <p>{OPERATIONS_PUSH_COPY.nextStep}</p>}
       {status.lastError && (
         <Disclosure summary={OPERATIONS_PUSH_COPY.lastError}>
-          <pre className="text-meta break-words whitespace-pre-wrap">
+          <pre className="text-caption break-words whitespace-pre-wrap">
             {status.lastError}
           </pre>
         </Disclosure>
@@ -1868,7 +1866,7 @@ function QueueLine({
       className={
         failing
           ? 'font-semibold tabular-nums'
-          : 'text-meta text-ink-2 tabular-nums'
+          : 'text-caption text-fg-2 tabular-nums'
       }
     >
       {queue}
@@ -1896,7 +1894,7 @@ function PushSection({
       ) : status.enabled ? (
         <PushQueue status={status} retried={retried} />
       ) : (
-        <p className="text-meta text-ink-2">
+        <p className="text-caption text-fg-2">
           {OPERATIONS_PUSH_COPY.off}
           <Detail>
             <code>{OPERATIONS_PUSH_COPY.remoteSetting}</code>
@@ -1913,7 +1911,7 @@ const OPERATIONS_REPLAY_COPY = OPERATIONS.replay
 function Summary({ replay }: { replay: SessionsReplay }) {
   const { summary } = replay
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-xl gap-y-xs text-meta tabular-nums">
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3.5 gap-y-1.5 text-caption tabular-nums">
       <dt className="font-bold">{OPERATIONS_REPLAY_COPY.summary}</dt>
       <dd>{OPERATIONS_REPLAY_COPY.sessions(summary.sessions)}</dd>
       <dt>{OPERATIONS_REPLAY_COPY.refused}</dt>
@@ -1933,10 +1931,10 @@ function Sessions({ replay }: { replay: SessionsReplay }) {
       role="region"
       aria-label={OPERATIONS_REPLAY_COPY.table}
       tabIndex={0}
-      className="max-h-[60vh] overflow-auto rounded-field border border-rule"
+      className="max-h-[60vh] overflow-auto rounded-md border border-line"
     >
-      <table className="w-max min-w-full text-left text-meta tabular-nums">
-        <thead className="sticky top-0 bg-surface-2 font-display font-bold">
+      <table className="w-max min-w-full text-left text-caption tabular-nums">
+        <thead className="sticky top-0 bg-sunken font-bold">
           <tr>
             {[
               OPERATIONS_REPLAY_COPY.session,
@@ -1944,7 +1942,7 @@ function Sessions({ replay }: { replay: SessionsReplay }) {
               OPERATIONS_REPLAY_COPY.votes,
               OPERATIONS_REPLAY_COPY.old,
             ].map((name) => (
-              <th key={name} scope="col" className="px-md py-xs">
+              <th key={name} scope="col" className="px-2.5 py-1.5">
                 {name}
               </th>
             ))}
@@ -1952,15 +1950,15 @@ function Sessions({ replay }: { replay: SessionsReplay }) {
         </thead>
         <tbody>
           {replay.sessions.map((s) => (
-            <tr key={s.session} className="border-t border-rule">
-              <th scope="row" className="px-md py-xs font-normal">
+            <tr key={s.session} className="border-t border-line">
+              <th scope="row" className="px-2.5 py-1.5 font-normal">
                 <code className="font-mono">{s.session}</code>
               </th>
-              <td className="px-md py-xs">{s.refusedTop5}</td>
-              <td className="px-md py-xs">
+              <td className="px-2.5 py-1.5">{s.refusedTop5}</td>
+              <td className="px-2.5 py-1.5">
                 {OPERATIONS_REPLAY_COPY.votesOf(s.meanVotesTop5)}
               </td>
-              <td className="px-md py-xs">
+              <td className="px-2.5 py-1.5">
                 {OPERATIONS_REPLAY_COPY.percent(s.before1970Top5)}
               </td>
             </tr>
@@ -1982,14 +1980,14 @@ function OperationsReplayRunning({
   return (
     <div
       aria-live="polite"
-      className="flex flex-col gap-sm rounded-field bg-surface-2 p-lg"
+      className="flex flex-col gap-2 rounded-md bg-sunken p-3"
     >
       <p className="font-semibold">{OPERATIONS_REPLAY_COPY.running}</p>
-      <div className="flex flex-wrap items-center justify-between gap-sm text-meta text-ink-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-caption text-fg-2">
         <p>{OPERATIONS_REPLAY_COPY.startedBy(job.by, job.startedAt)}</p>
         <AppLink
           href="/operacoes#repetir"
-          className="inline-flex min-h-touch items-center text-ink underline underline-offset-3"
+          className="inline-flex min-h-control items-center text-fg underline underline-offset-3"
         >
           {OPERATIONS_REPLAY_COPY.refresh}
         </AppLink>
@@ -2004,7 +2002,7 @@ function Result({ replay }: { replay: ReplayAnswer }) {
     <>
       <Summary replay={replay} />
       {replay.sessions.length === 0 ? (
-        <p className="text-meta text-ink-2">{OPERATIONS_REPLAY_COPY.none}</p>
+        <p className="text-body-m text-fg-2">{OPERATIONS_REPLAY_COPY.none}</p>
       ) : (
         <Sessions replay={replay} />
       )}
@@ -2055,7 +2053,7 @@ function ReplaySection({
       )}
       {job.state === 'done' && (
         <>
-          <p className="text-meta text-ink-2">
+          <p className="text-caption text-fg-2">
             {OPERATIONS_REPLAY_COPY.done(job.by, job.finishedAt)}
           </p>
           <Result replay={job.result} />
@@ -2093,14 +2091,14 @@ export function Operations({
       {showRefusal && <Alert>{OPERATIONS.refusals[refusal]}</Alert>}
       {failing && push}
       <div
-        className={`grid grid-cols-1 gap-3xl ${failing ? '' : 'min-[900px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] min-[900px]:items-start'}`}
+        className={`grid grid-cols-1 gap-section ${failing ? '' : 'min-[900px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] min-[900px]:items-start'}`}
       >
         <ConsultSection
           answer={page.consult}
           schema={page.schema}
           quiet={failing}
         />
-        <div className="flex flex-col gap-3xl min-[900px]:sticky min-[900px]:top-xl">
+        <div className="flex flex-col gap-section min-[900px]:sticky min-[900px]:top-3.5">
           {/* Beside a long console, the push stays in view. */}
           {!failing && push}
           <NotificationsSection run={page.notifications} />
@@ -2196,8 +2194,8 @@ function NotOpen({
 }) {
   const { form } = FEEDBACK
   return (
-    <section className="flex flex-col gap-lg">
-      <h1 className="text-display font-stretch-condensed">
+    <section className="flex flex-col gap-3">
+      <h1 className={PAGE_TITLE}>
         {told
           ? told.outside
             ? form.toldOutside
@@ -2205,7 +2203,7 @@ function NotOpen({
           : form.unknown}
       </h1>
       {!told && <p className="text-fg-2">{form.unknownLead}</p>}
-      <div className="flex flex-wrap items-center gap-lg">
+      <div className="flex flex-wrap items-center gap-3">
         <AppLink
           href={told ? sessionPath(session) : '/sessoes'}
           className={buttonVariants({ variant: 'option' })}
@@ -2237,10 +2235,10 @@ function Heading({
   const { form } = FEEDBACK
   return (
     <div className="flex flex-col gap-group">
-      <h1 className="text-display font-stretch-condensed">
+      <h1 className={PAGE_TITLE}>
         {correcting ? form.correctTitle : form.title}
       </h1>
-      <div className="flex items-center gap-lg">
+      <div className="flex items-center gap-3">
         <Avatars
           people={page.attendees.map((a) => ({ slug: a.person, name: a.name }))}
         />
@@ -2433,7 +2431,7 @@ function PlainSection({
 }) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-group">
-      <div className="flex flex-col gap-xs">
+      <div className="flex flex-col gap-1.5">
         <h2 id={id} className="text-title-m">
           {title}
         </h2>
@@ -2542,7 +2540,7 @@ function ConfirmButtons({
 }) {
   const { form } = FEEDBACK
   return (
-    <div className="flex flex-wrap justify-end gap-sm">
+    <div className="flex flex-wrap justify-end gap-2">
       <SessionButton type="button" variant="option" onClick={close}>
         {form.confirmBack}
       </SessionButton>
@@ -2656,9 +2654,9 @@ function Reaction({
   const value = kept?.reaction ?? ''
   const hers = own ? keptRating(value) : null
   return (
-    <fieldset className="group/reaction flex min-w-0 flex-col border-line py-lg first:pt-0 last:pb-0 not-first:border-t">
+    <fieldset className="group/reaction flex min-w-0 flex-col border-line py-3 first:pt-0 last:pb-0 not-first:border-t">
       <legend className="float-left w-full">
-        <span className="flex items-center gap-sm text-title-s">
+        <span className="flex items-center gap-2 text-title-s">
           <PersonAvatar
             person={{ slug: attendee.person, name: attendee.name }}
             people={group}
@@ -2669,11 +2667,11 @@ function Reaction({
       {hers === null ? (
         <ReactionStars attendee={attendee} name={name} value={value} />
       ) : (
-        <p className="clear-left pt-sm text-body-m text-fg">
+        <p className="clear-left pt-2 text-body-m text-fg">
           {form.theirOwn(attendee.owner ? form.you : attendee.name, hers)}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-sm pt-sm">
+      <div className="flex flex-wrap items-center gap-2 pt-2">
         {hers === null && (
           <ReactionPills attendee={attendee} name={name} value={value} />
         )}
@@ -2695,7 +2693,7 @@ function ReactionStars({
 }) {
   const { form } = FEEDBACK
   return (
-    <div className="clear-left pt-sm">
+    <div className="clear-left pt-2">
       {/* "sem nota" is a pill below, on the same field. */}
       <StarScale
         name={name}
@@ -2712,7 +2710,7 @@ function ReactionStars({
 
 /** The same pill as `Option`, so what goes with the stars has one shape. */
 const FOLD_PILL =
-  'flex min-h-touch w-fit cursor-pointer list-none items-center rounded-pill border-(length:--border-width-stroke) border-rule-strong bg-surface px-3xl font-display text-control text-ink select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus [&::-webkit-details-marker]:hidden'
+  'flex min-h-control w-fit cursor-pointer list-none items-center rounded-full border-(length:--border-width-stroke) border-line-strong bg-raised px-5.5 text-control-s text-fg select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden'
 
 /** Under the stars, one line of what she may want and most nights does not:
  * the Relato of another Presente (gostou, neutro, não gostou, #272) in "não
@@ -2733,7 +2731,7 @@ function ReactionPills({
       {!attendee.owner && (
         <details open={value.startsWith('relato:')} className="open:basis-full">
           <summary className={FOLD_PILL}>{form.noRatingKnown}</summary>
-          <div className="flex flex-wrap gap-sm pt-sm">
+          <div className="flex flex-wrap gap-2 pt-2">
             {Object.entries(REPORT_CHOICES).map(([report, label]) => (
               <Option
                 key={report}
@@ -2770,7 +2768,7 @@ function ReactionComment({
   return (
     <details open={Boolean(comment)} className="open:basis-full">
       <summary className={FOLD_PILL}>{form.openComment}</summary>
-      <div className="pt-sm">
+      <div className="pt-2">
         <ActionTextField
           name={`comentario.${attendee.person}`}
           label={
@@ -2817,9 +2815,9 @@ function QuickLinks({ links }: { links: ReadonlyArray<QuickLink> }) {
   const { share } = QUICK_REACTION
   return (
     <PlainSection id="como-foi" title={share.title} lead={share.lead}>
-      <ul className="flex flex-col gap-md">
+      <ul className="flex flex-col gap-2.5">
         {links.map(({ person, name, url }) => (
-          <li key={person} className="flex flex-wrap items-center gap-sm">
+          <li key={person} className="flex flex-wrap items-center gap-2">
             <CopyAddress
               url={url}
               label={share.copy(name)}

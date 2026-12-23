@@ -213,7 +213,7 @@ export function GroupSearch({
 }
 
 /** A value's chip, in the group's words when it has its own. */
-export function ValueChip({
+function ValueChip({
   group,
   option,
   state,
@@ -233,6 +233,33 @@ export function ValueChip({
       strike={words === undefined}
       onCycle={onCycle}
     />
+  )
+}
+
+/** Values of a group as chips; each tap is a step of its cycle. */
+export function ValueChips({
+  group,
+  options,
+  filters,
+  onChange,
+}: {
+  group: FilterGroup
+  options: readonly FilterOption[]
+  filters: FilterState
+  onChange: (filters: FilterState) => void
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map((option) => (
+        <ValueChip
+          key={option.value}
+          group={group}
+          option={option}
+          state={stateOf(filters, group.id, option.value)}
+          onCycle={() => onChange(tapValue(group, filters, option.value))}
+        />
+      ))}
+    </div>
   )
 }
 
@@ -300,17 +327,12 @@ export function FilterGroupSection({
       {group.hint && (
         <p className="-mt-2 mb-3 text-caption text-fg-2">{group.hint}</p>
       )}
-      <div className="flex flex-wrap gap-2">
-        {shown.map((option) => (
-          <ValueChip
-            key={option.value}
-            group={group}
-            option={option}
-            state={stateOf(filters, group.id, option.value)}
-            onCycle={() => onChange(tapValue(group, filters, option.value))}
-          />
-        ))}
-      </div>
+      <ValueChips
+        group={group}
+        options={shown}
+        filters={filters}
+        onChange={onChange}
+      />
       {group.note && <Notice className="mt-3">{group.note}</Notice>}
       <GroupSearch {...props} search={search} />
       {long && (

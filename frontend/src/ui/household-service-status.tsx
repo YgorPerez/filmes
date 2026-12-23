@@ -47,7 +47,7 @@ export function ServiceStatusBadge<Service extends keyof ServiceDetails>({
   return (
     <p
       data-service-status={status.state}
-      className={cx('text-meta', STATUS_INK[status.state])}
+      className={cx('text-caption', STATUS_INK[status.state])}
     >
       {statusLine(status, copy)}
     </p>

@@ -84,7 +84,7 @@ const entityText = (entity: EntityMatch) =>
 type TagGroup = { key: string; label: string }
 
 const PILL =
-  'flex min-h-touch cursor-pointer items-center rounded-pill border-(length:--border-width-stroke) border-rule bg-surface px-lg font-display text-control text-ink select-none peer-checked:border-2 peer-checked:border-ink peer-checked:bg-surface-2 peer-checked:font-bold peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus'
+  'flex min-h-control cursor-pointer items-center rounded-full border-(length:--border-width-stroke) border-line bg-raised px-3 text-control-s text-fg select-none peer-checked:border-2 peer-checked:border-fg peer-checked:bg-sunken peer-checked:font-bold peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand-ink'
 
 /** The tag groups as pills, radios: a second tap on the marked one lets
  * it go. */
@@ -100,11 +100,9 @@ function GroupPills({
   onMark: (key: string) => void
 }) {
   return (
-    <fieldset className="flex flex-col gap-xs">
-      <legend className="mb-xs font-display text-field-label">
-        {PERSON.groupsLabel}
-      </legend>
-      <div className="flex flex-wrap gap-xs">
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="mb-1.5 text-control-s">{PERSON.groupsLabel}</legend>
+      <div className="flex flex-wrap gap-1.5">
         {groups.map(({ key, label }) => (
           <label key={key} className="flex">
             <input
@@ -191,7 +189,7 @@ export function TargetField({
   return (
     <div
       ref={controlValues({ [name]: picked?.id ?? '' })}
-      className="flex flex-col gap-lg"
+      className="flex flex-col gap-3"
     >
       <TargetSearch
         name={name}
@@ -337,15 +335,15 @@ function TargetChip({
   onClear: () => void
 }) {
   return (
-    <div className="flex flex-col gap-xs">
-      <span className="font-display text-field-label">{label}</span>
-      <span className="flex items-center gap-xs self-start rounded-pill border border-rule bg-surface-2 py-1 pr-1 pl-3">
+    <div className="flex flex-col gap-1.5">
+      <span className="text-control-s">{label}</span>
+      <span className="flex items-center gap-1.5 self-start rounded-full border border-line bg-sunken py-1 pr-1 pl-3">
         <span>{picked.label}</span>
         <button
           type="button"
           aria-label={PERSON.clearTarget(picked.label)}
           onClick={onClear}
-          className="flex size-touch cursor-pointer items-center justify-center rounded-pill text-ink-2"
+          className="flex size-control cursor-pointer items-center justify-center rounded-full text-fg-2"
         >
           {/* The drawn +, turned into a ×, as the chosen films'. */}
           <Icon name="plus" className="size-[16px] rotate-45" />
@@ -398,7 +396,7 @@ export function SessionFilmLookup({
         [name]: fill ? (chosen ?? typed) : undefined,
       })}
       aria-label={CATALOG_SEARCH.title}
-      className="flex flex-col gap-lg"
+      className="flex flex-col gap-3"
     >
       <CatalogCombobox
         label={label}
@@ -463,13 +461,13 @@ function ChosenChip({
 }) {
   const label = film.label ?? film.id
   return (
-    <li className="flex items-center gap-xs rounded-pill border border-rule bg-surface-2 py-1 pr-1 pl-3">
+    <li className="flex items-center gap-1.5 rounded-full border border-line bg-sunken py-1 pr-1 pl-3">
       <span>{label}</span>
       <button
         type="button"
         aria-label={CATALOG_SEARCH.remove(label)}
         onClick={() => onRemove(film.id)}
-        className="flex size-touch cursor-pointer items-center justify-center rounded-pill text-ink-2"
+        className="flex size-control cursor-pointer items-center justify-center rounded-full text-fg-2"
       >
         {/* The drawn +, turned into a ×, as the folds' close. */}
         <Icon name="plus" className="size-[16px] rotate-45" />
@@ -506,12 +504,12 @@ export function ChosenFilms({
   })
   if (!shown) return <span ref={collect} className="contents" />
   return (
-    <div ref={collect} className="flex flex-col gap-xs">
-      <span className="font-display text-field-label">{label}</span>
+    <div ref={collect} className="flex flex-col gap-1.5">
+      <span className="text-control-s">{label}</span>
       {films.length === 0 ? (
-        <p className="text-meta text-ink-2">{empty}</p>
+        <p className="text-caption text-fg-2">{empty}</p>
       ) : (
-        <ul className="flex flex-wrap gap-sm">
+        <ul className="flex flex-wrap gap-2">
           {films.map((film) => (
             <ChosenChip key={film.id} film={film} onRemove={onRemove} />
           ))}
@@ -785,7 +783,7 @@ function SagaFilmRating({
         load="eager"
         className="w-40"
       />
-      <p className="text-center text-row-title text-balance">{yearOf(film)}</p>
+      <p className="text-center text-title-s text-balance">{yearOf(film)}</p>
       {/* The digits' room on the left too: the stars stand centred. */}
       <div className="w-full max-w-94 pl-12">
         <StarScale
@@ -948,7 +946,6 @@ function SagaSheet({
           onClose={onClose}
           title={saga.label}
           size="center"
-          bridge
           footer={
             <Foot
               step={step}
@@ -1082,7 +1079,7 @@ function SagaCover({
         disabled={opening}
         aria-label={SAGA_PICKER.open(saga.label, saga.films)}
         aria-busy={opening || undefined}
-        className="flex w-full min-w-0 cursor-pointer flex-col gap-2xs rounded-md border-2 border-transparent p-2xs text-left transition-[border-color] duration-(--duration-state) hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-progress"
+        className="flex w-full min-w-0 cursor-pointer flex-col gap-1 rounded-md border-2 border-transparent p-1 text-left transition-[border-color] duration-(--duration-state) hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink disabled:cursor-progress"
       >
         <SessionCover
           poster={saga.poster}
@@ -1106,7 +1103,7 @@ function SagaCover({
  * never the form around it. */
 function SagaSearch({ list }: { list: ReturnType<typeof useSagaList> }) {
   return (
-    <div className="flex flex-col gap-sm">
+    <div className="flex flex-col gap-2">
       <TextField
         type="search"
         icon="search"
@@ -1145,7 +1142,7 @@ function SagaCovers({
   const { search } = list
   const shown = search ? search.found : sagas
   return (
-    <div className="flex flex-col gap-md">
+    <div className="flex flex-col gap-2.5">
       {loading && !search ? (
         <p className="text-fg-2" role="status">
           {SAGA_PICKER.loading}
@@ -1157,7 +1154,7 @@ function SagaCovers({
           {SAGA_PICKER.none(search.query)}
         </p>
       ) : (
-        <ul className="grid grid-cols-3 gap-sm sm:grid-cols-4">
+        <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4">
           {shown.map((saga) => (
             <SagaCover
               key={saga.id}
@@ -1277,8 +1274,8 @@ export function SagaPicker({
   const chosen = useChosenSaga(readers, onPending)
   const [saved, setSaved] = useState<string | null>(null)
   return (
-    <section aria-labelledby="sagas" className="flex flex-col gap-md">
-      <div className="flex flex-col gap-xs">
+    <section aria-labelledby="sagas" className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-1.5">
         <h2 id="sagas" className="text-title-m">
           {SAGA_PICKER.title}
         </h2>

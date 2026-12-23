@@ -81,7 +81,7 @@ function RatingGrid({
         rate={rating ? choose : undefined}
       />
       {open && (
-        <div className="sticky bottom-0 z-10 flex flex-col gap-3 rounded-t-lg border border-line bg-raised px-4 pt-3 pb-bar-safe">
+        <div className="sticky bottom-0 z-10 flex flex-col gap-3 rounded-t-lg border border-line bg-raised px-4 pt-3 pb-sheet-foot">
           {status === 'failed' && (
             <Alert>Não foi possível confirmar a nota.</Alert>
           )}

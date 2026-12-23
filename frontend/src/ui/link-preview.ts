@@ -12,8 +12,8 @@ export const SITE = {
     'O Finder escolhe o filme da noite para quem vai assistir junto, e diz por que cada um vai gostar.',
 } as const
 
-/** The browser's bar, the case's colour (`--color-case` of `ui/tokens.css`,
- * the manifest's `theme_color`), which the build writes in. */
+/** The browser's bar, the dark room (`--color-logo-shade` of
+ * `ui/ds/tokens.css`, the manifest's `theme_color`), which the build writes in. */
 export const THEME_COLOR = import.meta.env.FINDER_THEME_COLOR
 
 /** A card's address: its route's path and what it shows. The path takes

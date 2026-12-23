@@ -1,3 +1,4 @@
+import { SAMPLE_CUE } from '@filmes/finder/subtitle-appearance'
 import { useState } from 'react'
 import {
   APPEARANCE_CHOICES,
@@ -9,7 +10,7 @@ import {
 import { Option } from './ds/option'
 import { InlineIcon } from './ds/icons'
 import { SelectField } from './person-parts'
-import { CueArea, CueLine, SAMPLE_CUE } from './subtitle-cue'
+import { CueArea, CueLine } from './subtitle-cue'
 
 // Você › Reprodução › Aparência da legenda (#2045, map #2041): the same presets and options as the player's Opções
 // (`finder-player-appearance.tsx`), in the page's form, with the line drawn live over a bright and a dark frame.
@@ -48,9 +49,9 @@ function Presets({
 }) {
   const preset = presetOf(appearance)
   return (
-    <fieldset className="flex flex-col gap-sm">
-      <legend className="mb-sm text-meta text-ink-2">Estilo</legend>
-      <div className="flex flex-wrap gap-sm">
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-caption text-fg-2">Estilo</legend>
+      <div className="flex flex-wrap gap-2">
         {SUBTITLE_PRESETS.map(({ id, label, values }) => (
           <Option
             key={id}
@@ -90,7 +91,7 @@ export function SubtitleAppearanceFields({
   // A preset sets every select at once: they start again from it.
   const [version, setVersion] = useState(0)
   return (
-    <div className="flex flex-col gap-lg">
+    <div className="flex flex-col gap-3">
       <SubtitlePreview appearance={look} />
       <Presets
         appearance={look}
@@ -101,14 +102,14 @@ export function SubtitleAppearanceFields({
       />
       <details className="group">
         {/* As in the player's Aparência da legenda (#2052). */}
-        <summary className="flex min-h-touch cursor-pointer list-none items-center gap-sm py-sm font-display text-control">
+        <summary className="flex min-h-control cursor-pointer list-none items-center gap-2 py-2 text-control-s">
           Personalizar
           <InlineIcon
             name="chevron"
             className="size-5 transition-transform group-open:rotate-180"
           />
         </summary>
-        <div className="mt-sm grid gap-lg sm:grid-cols-2">
+        <div className="mt-2 grid gap-3 sm:grid-cols-2">
           {APPEARANCE_CHOICES.map(([field, label, options]) => (
             <SelectField
               key={`${field}-${version}`}

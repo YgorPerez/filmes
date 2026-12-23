@@ -1,3 +1,4 @@
+import { PublicShell, type ShellOwner } from './shell'
 import { reactionsSubmit } from '#/content/reactions'
 import { AccountAdministration } from '@filmes/finder/administration'
 import {
@@ -609,7 +610,7 @@ function RemoveComment({
       >
         {(busy) => (
           <>
-            <p className="text-caption text-fg-2">{COPY.removeWarning}</p>
+            <p className="text-body-m text-fg-2">{COPY.removeWarning}</p>
             <Button
               type="submit"
               variant="danger"
@@ -710,10 +711,11 @@ function HeartButton({
           <span className={compact ? 'sr-only' : undefined}>
             {heartLabel(busy, hearted)}
           </span>
-          <span className="text-fg-2">
-            {!compact && '· '}
-            {tally}
-          </span>
+          {(compact || hearts > 0) && (
+            <span className="text-fg-2">
+              {compact ? tally : <>· {tally}</>}
+            </span>
+          )}
         </button>
       )}
     </ValidatedForm>
@@ -965,7 +967,7 @@ function NobodyYet({
 }
 
 /** A follow list while it loads: the title and five rows. */
-export function FollowListSkeleton() {
+function FollowListSkeleton() {
   return (
     <SocialPage title={<SkeletonText width="70%" />} busy>
       <div className="overflow-hidden rounded-md border border-line bg-raised">
@@ -980,6 +982,49 @@ export function FollowListSkeleton() {
         ))}
       </div>
     </SocialPage>
+  )
+}
+
+type FollowRoute = { owner: ShellOwner | null; handle: string }
+
+/** The page of a follow list while it loads, in its frame. */
+export function FollowListPending(frame: FollowRoute) {
+  return (
+    <PublicShell {...frame}>
+      <FollowListSkeleton />
+    </PublicShell>
+  )
+}
+
+/** The page of a follow list, `/u/<handle>/seguidores` and `/seguindo`: it
+ * grows as it scrolls. */
+export function FollowListPage({
+  owner,
+  handle,
+  side,
+  view,
+  more,
+}: FollowRoute & {
+  side: 'followers' | 'following'
+  /** Whose it is and who is in it; null when it could not be read. */
+  view: {
+    profile: { handle: string; name: string }
+    list: Parameters<typeof FollowListScreen>[0]['list']
+  } | null
+  more: MorePages
+}) {
+  if (view === null) return null
+  return (
+    <PublicShell owner={owner} handle={handle}>
+      <FollowListScreen
+        side={side}
+        handle={view.profile.handle}
+        name={view.profile.name}
+        list={view.list}
+        more={more}
+        own={owner?.person === view.profile.handle}
+      />
+    </PublicShell>
   )
 }
 
@@ -1110,7 +1155,7 @@ export function ProfileSwitch({
         showHistory={showHistory}
         web={web}
       />
-      <div className="flex flex-wrap items-center gap-md">
+      <div className="-mx-2 flex flex-wrap items-center gap-2.5">
         <AppLink
           href={`/u/${handle}`}
           className={buttonClass({ variant: 'quiet' })}
