@@ -1,4 +1,3 @@
-import { useRouter } from '@tanstack/react-router'
 import { createElement, useSyncExternalStore, useEffect } from 'react'
 import type { PageShape } from '@filmes/finder/page-shape'
 import { PageSkeleton } from './page-skeleton'
@@ -231,29 +230,8 @@ const register = () => {
   navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
 }
 
-/** Takes a waiting version between two pages. Its code loads only once
- * there is another version than the active one. */
-function useNextVersion() {
-  const router = useRouter()
-  useEffect(() => {
-    const stop = new AbortController()
-    const { signal } = stop
-    void navigator.serviceWorker?.ready.then((reg) => {
-      const load = () => {
-        void import('./next-version')
-          .then(({ takeNextVersion }) => takeNextVersion(router, reg, signal))
-          .catch(() => {})
-      }
-      if (reg.installing || reg.waiting) load()
-      else reg.addEventListener('updatefound', load, { once: true, signal })
-    })
-    return () => stop.abort()
-  }, [router])
-}
-
 /** Registers `/sw.js` after the page's `load`. */
 export function useServiceWorker() {
-  useNextVersion()
   useEffect(hideAndroidPrompt, [])
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return

@@ -592,7 +592,7 @@ const marked = (page: Page) =>
 /** The app behind an address of its own, which can go on to a next version:
  * its worker's script and its documents then say so. In front of the server,
  * because Chrome checks for a new script by itself, past Playwright. */
-async function siteOf(server: string, use: (site: Site) => Promise<void>) {
+async function siteOf(server: string, run: (site: Site) => Promise<void>) {
   let live = false
   const proxy = createServer((request, response) => {
     void (async () => {
@@ -631,7 +631,7 @@ async function siteOf(server: string, use: (site: Site) => Promise<void>) {
   await new Promise<void>((done) => proxy.listen(0, 'localhost', done))
   const { port } = proxy.address() as AddressInfo
   try {
-    await use({
+    await run({
       origin: `http://localhost:${port}`,
       async release(page) {
         await page.evaluate(async () => navigator.serviceWorker.ready)
@@ -653,7 +653,7 @@ type Site = {
 }
 
 const updateTest = test.extend<{ site: Site }>({
-  site: ({ baseURL }, use) => siteOf(baseURL!, use),
+  site: ({ baseURL }, run) => siteOf(baseURL!, run),
 })
 
 const updateNotice = (page: Page) =>

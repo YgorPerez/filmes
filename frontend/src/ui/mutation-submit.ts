@@ -284,6 +284,9 @@ export function useMarkedAtHydration(
 // `useLeaveQuestion`. Once the piece's own form is on its way (`sent`), nothing asks.
 
 let unsavedPieces = 0
+function countUnsaved(delta: number) {
+  unsavedPieces += delta
+}
 /** Whether a piece on the page holds changes not saved. */
 export const holdsUnsaved = () => unsavedPieces > 0
 
@@ -299,9 +302,9 @@ export function useBeforeUnload(
       if (!sent.current) event.preventDefault()
     }
     window.addEventListener('beforeunload', ask)
-    unsavedPieces++
+    countUnsaved(1)
     return () => {
-      unsavedPieces--
+      countUnsaved(-1)
       window.removeEventListener('beforeunload', ask)
     }
   }, [unsaved, sent])

@@ -137,8 +137,26 @@ function documents(show: (url: string | null) => void) {
   }
 }
 
+/** Takes a waiting version between two pages. Its code loads only once
+ * there is another version than the active one. */
+function nextVersion(router: ReturnType<typeof useRouter>) {
+  const stop = new AbortController()
+  const { signal } = stop
+  void navigator.serviceWorker?.ready.then((reg) => {
+    const load = () => {
+      void import('./next-version')
+        .then(({ takeNextVersion }) => takeNextVersion(router, reg, signal))
+        .catch(() => {})
+    }
+    if (reg.installing || reg.waiting) load()
+    else reg.addEventListener('updatefound', load, { once: true, signal })
+  })
+  return () => stop.abort()
+}
+
 export default function NavigationRecovery() {
   const router = useRouter()
+  useEffect(() => nextVersion(router), [router])
   const { owner } = useRouteContext({ from: '__root__' })
   const person = owner?.person ?? null
   useEffect(() => snapshots(router, person), [router, person])
