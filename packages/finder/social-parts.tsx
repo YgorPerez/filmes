@@ -29,6 +29,7 @@ export type SocialRoute =
   | { kind: 'profile'; handle: string; asFollower?: boolean }
   | { kind: 'list'; id: string; owner: string }
   | { kind: 'block'; person: SocialPerson; block: BlockHeadView }
+  | { kind: 'diary'; handle: string; name: string; asFollower?: boolean }
   | { kind: 'reactions'; target: string; title: string }
   | {
       kind: 'follows'
@@ -47,6 +48,8 @@ export type SocialNav = {
   me: string
   actor: string
   paired?: boolean
+  /** Where the Avatars are, when the account does not say (a paired one). */
+  origin?: string
   go: (route: SocialRoute) => void
   /** Opens a title's page, once her shelves are behind it (#2885). */
   openTitle?: OpenTitle

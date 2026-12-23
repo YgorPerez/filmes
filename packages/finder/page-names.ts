@@ -5,6 +5,7 @@ export const PAGE_NAMES: Readonly<Record<SocialRoute['kind'], string>> = {
   profile: 'Perfil',
   list: 'Lista',
   block: 'Filmes',
+  diary: 'Diário',
   reactions: 'Comentários',
   follows: 'Seguidores',
   import: 'Importar histórico',

@@ -3,7 +3,9 @@ import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { backName, PAGE_NAMES } from './page-names'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { AccountZip } from './account-zip'
-import { DiaryPage } from './diary-screen'
+import { DiaryPage, ProfileDiaryScreen } from './diary-screen'
+import { ProfileTop } from './profile-top'
+import { PROFILE_WORDS } from './profile-words'
 import { PhoneEdits } from './phone-edits'
 import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
@@ -29,12 +31,7 @@ import {
   type SocialNav,
   type SocialRoute,
 } from './social-parts'
-import {
-  FollowsScreen,
-  ProfileHeader,
-  ProfileScreen,
-  ReactionsScreen,
-} from './social-screens'
+import { FollowsScreen, ProfileScreen, ReactionsScreen } from './social-screens'
 import { ask } from './question'
 import { toast } from './toast'
 
@@ -92,6 +89,17 @@ function RouteScreen({
           owner={route.owner}
           back={back}
           from={from}
+        />
+      )
+    case 'diary':
+      return (
+        <ProfileDiaryScreen
+          nav={nav}
+          handle={route.handle}
+          name={route.name}
+          asFollower={route.asFollower}
+          from={from}
+          back={back}
         />
       )
     case 'block':
@@ -195,10 +203,25 @@ function YouTab({
         />
       ))}
       <SiteLinks open={nav.account.openSite} />
-      <ProfileHeader view={profile} nav={nav} />
+      <ProfileTop
+        view={profile}
+        origin={nav.account.origin}
+        opens={{
+          title: nav.openTitle,
+          diary: () => nav.go({ kind: 'history' }),
+          lists: () => nav.go({ kind: 'lists' }),
+          follows: (side) =>
+            nav.go({
+              kind: 'follows',
+              handle: nav.me,
+              name: profile.profile.name,
+              side,
+            }),
+        }}
+      />
       {profile.profile.public ? (
         <ListRow
-          title="Como os outros me veem"
+          title={PROFILE_WORDS.asFollower.label}
           preferred={focus === 'profile'}
           onPress={() =>
             nav.go({ kind: 'profile', handle: nav.me, asFollower: true })

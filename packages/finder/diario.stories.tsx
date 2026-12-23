@@ -43,6 +43,7 @@ export const TV = {
         section="history"
         client={TV_CLIENT}
         person="ana"
+        from="Você"
         back={press}
         openTitle={press}
       />

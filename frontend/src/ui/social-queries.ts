@@ -329,6 +329,26 @@ export function followListView(
   }
 }
 
+/** Reads the Perfil at `handle` and the start of its Diário into their
+ * queries: false where it has none for who looks. */
+export async function loadProfile(
+  client: QueryClient,
+  handle: string,
+  asFollower: boolean,
+): Promise<boolean> {
+  const query = profileQuery(handle, asFollower)
+  const [read] = await Promise.all([
+    client.ensureInfiniteQueryData(query),
+    client.ensureInfiniteQueryData(profileHistoryQuery(handle, asFollower)),
+  ])
+  const first = read.pages[0] ?? null
+  if (first === 'unknown' || first === null)
+    client.removeQueries({ queryKey: query.queryKey })
+  // The engine cannot run here: the page that failed to open.
+  if (first === null) throw new Error('profile unavailable')
+  return first !== 'unknown'
+}
+
 /** The Perfil the pages hold: the first page's Perfil, Favoritos and Listas; null when it could not be read. */
 export function profileView(
   pages: ReadonlyArray<ProfilePage | 'unknown' | null>,
@@ -340,6 +360,8 @@ export function profileView(
     ...(first.asFollower && { asFollower: first.asFollower }),
     lists: first.lists,
     favorites: first.favorites,
+    avatar: first.avatar,
+    today: first.today ?? null,
   }
 }
 
