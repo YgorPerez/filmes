@@ -75,6 +75,16 @@ test('Para você on the home, and a tap opens the film', async ({
   await expect(
     page.getByRole('link', { name: 'Pedir filme', exact: true }),
   ).toBeVisible()
+  // Minha lista answers in place and is there when she comes back (#2943).
+  const list = page.getByRole('button', { name: 'Minha lista' })
+  const before = await list.getAttribute('aria-pressed')
+  const after = String(before === 'false')
+  await list.click()
+  await expect(list).toHaveAttribute('aria-pressed', after)
+  await page.reload()
+  await expect(list).toHaveAttribute('aria-pressed', after)
+  await list.click()
+  await expect(list).toHaveAttribute('aria-pressed', String(before))
   await first.click()
   await expect(page).toHaveURL(new RegExp(`${href}$`))
 })
