@@ -1,5 +1,5 @@
 import { ARCHIVO, CONDENSED, fitText, fontOf, wrapText } from './card-text'
-import { CardLine, CardPoster, LinkCard } from './link-card'
+import { CardLine, CardPoster, CardStars, LinkCard } from './link-card'
 
 // The link preview of one watch of a Pessoa's Histórico (#2000, map #1993), the old Diário entry: the film's poster on
 // the left; on the right "Ana viu" ("reviu"), the film's title and year and her Nota when there is one, over the
@@ -34,7 +34,7 @@ function TitleLines({ lines, top }: { lines: readonly string[]; top: number }) {
   )
 }
 
-/** Her Nota, "8 de 10", under its label. */
+/** Her Nota, the star and "4", under its label. */
 function Rating({ rating, y }: { rating: string; y: number }) {
   return (
     <>
@@ -47,9 +47,9 @@ function Rating({ rating, y }: { rating: string; y: number }) {
       >
         NOTA
       </CardLine>
-      <CardLine x={LEFT} y={y + 76} role="display" size={72}>
+      <CardStars x={LEFT} y={y + 76} role="display" size={72}>
         {rating}
-      </CardLine>
+      </CardStars>
     </>
   )
 }
@@ -66,7 +66,7 @@ export function HistoryLinkCard({
   who: string
   title: string
   year: number | null
-  /** "8 de 10", or null without a Nota. */
+  /** "4,5", beside its star, or null without a Nota. */
   rating: string | null
   /** TMDB's poster, or null: the spine with the initial. */
   poster: string | null

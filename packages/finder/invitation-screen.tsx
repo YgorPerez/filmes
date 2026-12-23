@@ -19,6 +19,8 @@ import {
 } from './invitation'
 import { CardVote, Practice } from './session-screen'
 import { sharedQuestion } from './session-view'
+import { StarScale } from './star-scale'
+import { starsLabel } from './stars'
 import { BarRoom } from './viewport-root'
 import { toast } from './toast'
 
@@ -238,7 +240,7 @@ function Entry({
 function Step(page: Page) {
   const { view, post, tv } = page
   if (view.rating != null)
-    return <SectionTitle>Anotado: {view.rating} de 10</SectionTitle>
+    return <SectionTitle>Anotado: {starsLabel(view.rating)}</SectionTitle>
   if (!view.selected)
     return (
       <>
@@ -279,14 +281,13 @@ function Films({ view, go, post }: Page) {
             main('Contar como foi', () => tell(true))
           ) : (
             <>
-              <Text className={body}>{view.selected}, qual é a sua nota?</Text>
-              <View className="flex-row flex-wrap gap-2">
-                {Array.from({ length: 10 }, (_, i) => i + 1).map((rating) =>
-                  button(String(rating), () =>
-                    post({ action: 'tell', film: view.film, rating }),
-                  ),
-                )}
-              </View>
+              <StarScale
+                title={view.selected + ', qual é a sua nota?'}
+                focus
+                choose={(rating) =>
+                  post({ action: 'tell', film: view.film, rating })
+                }
+              />
               {button('Agora não', () => tell(false))}
             </>
           )}

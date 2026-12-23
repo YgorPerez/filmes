@@ -69,6 +69,7 @@ export const IARA_PAGE: Props<typeof PersonScreen>['page'] = {
   seen: [],
   openQuestions: [],
   favorites: [],
+  predictionError: { films: 11, meanAbsoluteError: 1.2 },
   ratings: [
     {
       filmId: 'tt9000401',
@@ -161,7 +162,32 @@ export const IARA_PAGE: Props<typeof PersonScreen>['page'] = {
   compatibility: {
     person: 'iara',
     minShared: 10,
-    others: [],
+    others: [
+      {
+        person: 'bruno',
+        name: 'Bruno',
+        shared: 11,
+        agreement: 0.86,
+        agree: [
+          {
+            filmId: 'tt9000401',
+            title: 'Fronteira',
+            year: 2013,
+            mine: 8,
+            theirs: 8,
+          },
+        ],
+        diverge: [
+          {
+            filmId: 'tt9000101',
+            title: 'O Farol de Areia',
+            year: 2012,
+            mine: 5,
+            theirs: 10,
+          },
+        ],
+      },
+    ],
   },
   ratingMode: true,
   progress: {

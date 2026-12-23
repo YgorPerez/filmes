@@ -309,7 +309,7 @@ export function SessionFrame({
       className="flex flex-1 flex-col overflow-x-clip bg-canvas font-ui text-fg"
     >
       <main
-        className={`mx-auto flex w-full max-w-page flex-1 flex-col gap-6 px-4 pb-10 has-[[data-action-bar]]:pb-0 ${wayBack ? 'pt-2 min-[900px]:pt-6' : 'pt-6 min-[900px]:pt-10'} ${wide ? 'min-[900px]:max-w-wide' : ''}`}
+        className={`mx-auto flex w-full max-w-page flex-1 flex-col gap-6 px-gutter ${wayBack ? 'pt-2 min-[900px]:pt-6' : 'pt-6 min-[900px]:pt-10'} ${wide ? 'min-[900px]:max-w-wide' : ''}`}
       >
         {/* 4px over the title, not the column's 24. */}
         {wayBack && <div className="-mb-5 flex">{wayBack}</div>}

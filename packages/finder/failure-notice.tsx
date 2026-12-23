@@ -103,7 +103,7 @@ export function FailureReportsScreen({
   }
   return (
     <>
-      <BackLink label="Você" onPress={back} />
+      <BackLink label="Ajustes" onPress={back} />
       <PageTitle>{SETTINGS.reports.title}</PageTitle>
       <Text className={body}>{SETTINGS.reports.lead}</Text>
       {reports && (

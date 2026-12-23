@@ -1,6 +1,20 @@
 import { Slot, Stack } from 'expo-router'
-import { createContext, use, useEffect, useState, type ReactNode } from 'react'
-import { Platform, StyleSheet, Text, View } from 'react-native'
+import {
+  createContext,
+  Fragment,
+  use,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react'
+import {
+  Platform,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native'
+import { cn } from './cn'
 import { RAIL_WIDTH } from './viewport'
 import { pageFrame, showFrame, type PageFrame } from './page-frame'
 import { inShellPath } from './routes'
@@ -46,9 +60,12 @@ export function PageStack() {
 /** A page's route: it draws the page she sees on its path and keeps it, its
  * scroll included, while she is on a page above. One outside her shell is not
  * gone back to: while the stack takes it away it shows the page on its way,
- * so Perfis never flashes between the skeleton and Início (#2709). */
+ * so Perfis never flashes between the skeleton and Início (#2709). A new font
+ * size draws the page again: React Native measures again only the text that
+ * changed (#2918). */
 export function RoutePage({ path }: { path: string }) {
   const routes = use(Context)
+  const { fontScale } = useWindowDimensions()
   const [frame] = useState(pageFrame)
   const current = routes?.path === path ? routes.screen : undefined
   const [kept, keep] = useState(current)
@@ -57,7 +74,8 @@ export function RoutePage({ path }: { path: string }) {
   useEffect(() => (here ? showFrame(frame) : undefined), [here, frame])
   const left = inShellPath(path) ? undefined : routes?.onItsWay
   const shown = current ?? left ?? kept
-  return shown ? routes?.framed(shown, frame) : null
+  if (!shown) return null
+  return <Fragment key={fontScale}>{routes?.framed(shown, frame)}</Fragment>
 }
 
 /** The page on its way, over the one she is on. */
@@ -79,7 +97,12 @@ export function ShellLayout() {
       {chrome?.offline && (
         <Text
           accessibilityRole="text"
-          className="px-4 py-1 text-caption text-fg-2"
+          className={cn(
+            'px-4 py-1 text-caption text-fg-2',
+            // The TV's pages keep that much free at their top: over it, the
+            // line takes no room from Início's shelves (#2918).
+            Platform.isTV && 'absolute inset-x-0 top-0 z-10 bg-canvas',
+          )}
         >
           {chrome.offline}
         </Text>

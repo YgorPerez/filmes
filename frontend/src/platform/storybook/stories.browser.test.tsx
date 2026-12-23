@@ -1,7 +1,7 @@
 // Each story opens in a real Chrome (`vitest.stories.config.ts`): a site
 // story (`src/ui/`) on mobile and on desktop, a finder story
 // (`packages/finder/`, #2722) on the phone or the TV its tag names. It breaks if it throws, if its `play` fails or if it
-// writes an error or warning to the console; a story with
+// writes an error or warning to the console, or if it says a Nota out of 10 (`ten-scale.ts`); a story with
 // `parameters: { axe: true }` also breaks on an axe violation in either
 // theme (`axe.ts`), and one with `parameters: { tapTargets: true }` on a
 // control under 44×44 (`tap-targets.ts`). Runs with `pnpm test:stories`,
@@ -20,6 +20,7 @@ import {
 import { userEvent } from 'vite-plus/test/browser/context'
 import { axeBothThemes } from './axe'
 import { smallTapTargets } from './tap-targets'
+import { notasOutOfTen } from './ten-scale'
 
 // A key pressed on a field as a person presses it, for a story's play (#1450). In this test it is Chrome's own
 // keyboard, whose trusted events let the browser run its microtask
@@ -110,6 +111,7 @@ describe.each(FILES)('%s', (_file, mod) => {
   const stories = roomStories(mod)
   it.each(stories)('%s', async (_name, story) => {
     await story.run()
+    expect(notasOutOfTen()).toEqual([])
     expect(story.parameters.tapTargets ? smallTapTargets() : []).toEqual([])
     const violations = story.parameters.axe ? await axeBothThemes() : []
     expect(violations).toEqual([])

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { FeedList, FriendsLanding, FriendsTabs, ProfileSearch } from '../feed'
 import { WRITEUPS } from '../social-labels'
-import { onScreen } from './screen.fixture'
+import { onScreen, STORY_OWNER } from './screen.fixture'
 import {
   SAMPLE_FEED,
   PROFILE_RESULTS,
@@ -16,6 +16,7 @@ export default {
   component: FriendsLanding,
   ...onScreen('/amigos'),
   args: {
+    person: STORY_OWNER.person,
     query: '',
     searchOpen: false,
     people: (

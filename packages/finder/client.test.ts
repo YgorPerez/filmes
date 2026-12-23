@@ -4,10 +4,11 @@ import {
   finderClient,
   chooseViewer,
   type Profile,
-  halfWatched,
+  downloadPlace,
   phoneAction,
   afterViewing,
   updateLibrary,
+  downloading,
   freeSpaceText,
   libraryGroups,
   discoveryViewers,
@@ -301,12 +302,17 @@ await test('a download says Continuar for the film or the episode she left halfw
       },
     },
   ]
-  const half = (id: string) => halfWatched(unfinished, id)
-  assert.ok(half('tt9000101'))
-  assert.ok(half('tt9000702'))
-  assert.ok(!half('tt9000703'))
-  assert.ok(!half('tt9000802'))
-  assert.ok(!halfWatched(undefined, 'tt9000101'))
+  const place = (id: string, position?: number) =>
+    downloadPlace({ id, position }, unfinished)
+  assert.equal(place('tt9000702'), 90000)
+  assert.equal(place('tt9000703'), 0)
+  assert.equal(place('tt9000802'), 0)
+  assert.equal(downloadPlace({ id: 'tt9000702' }, undefined), 0)
+  // What this device played is newer than her shelves, which offline never
+  // hear of it (#2918): stopped, or seen to the end.
+  assert.equal(downloadPlace({ id: 'tt9000102', position: 1200 }, []), 1200)
+  assert.equal(place('tt9000702', 4000), 4000)
+  assert.equal(place('tt9000702', 0), 0)
 })
 
 await test('the film offers the last native position and quality only to its viewer', () => {
@@ -1312,6 +1318,43 @@ await test('an open library drops pending episodes on revocation and accepts ret
     return {}
   })
   await client.retry('bruno', visible[1].id)
+})
+
+await test('Início knows what is downloading, for anyone on the phone (#2955)', () => {
+  const film = (id: string, progress?: string) => ({
+    id,
+    title: id,
+    quality: 720,
+    ...(progress && { progress }),
+  })
+  const queue = downloading([], {
+    person: 'iara',
+    films: [film('saved'), film('now', '≈40%'), film('next', 'queued')],
+  })
+  assert.equal(queue.length, 2)
+  // Another profile's title starts, then ends, and hers go on.
+  const started = downloading(queue, { person: 'bruno', ...film('now', '≈1%') })
+  assert.equal(started.length, 3)
+  // Its next step is not another download.
+  assert.equal(
+    downloading(started, { person: 'bruno', ...film('now', '≈2%') }).length,
+    3,
+  )
+  // The phone says a finished title with no progress.
+  const ended = { person: 'bruno', ...film('now') }
+  assert.deepEqual(downloading(started, ended), queue)
+  // What stopped is not downloading: it waits for Wi-Fi, or for her.
+  for (const stop of ['wifi', 'offline', 'failed', 'unsupported', 'space: 1'])
+    assert.deepEqual(
+      downloading([], { person: 'iara', films: [film('now', stop)] }),
+      [],
+    )
+  // Canceled: the profile's whole library comes again, without it.
+  assert.deepEqual(
+    downloading(queue, { person: 'iara', films: [film('saved')] }),
+    [],
+  )
+  assert.deepEqual(downloading(queue, { revoked: true }), [])
 })
 
 await test('the Downloads PIN opens only the local library', async () => {

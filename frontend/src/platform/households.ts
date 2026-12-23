@@ -254,15 +254,20 @@ import { continuations, handoffTarget, readPlace } from './finder-handoff'
 import { appTaste } from './app-taste'
 import type { TitlePage } from '@filmes/finder/title-page'
 import { titlePage } from './title-page'
-import { peopleFromEngine } from './people'
+import { peopleFromEngine, type Acting } from './people'
 import { parseFilmAction } from '#/content/person-action'
 import { runFilmAction } from './film-action'
-import { appTitle, appTitleAction, askedOf } from './app-title'
-import { withLists, withTitleCards } from './title-cards'
+import { appTitle, appTitleAction, askedOf, writeSeen } from './app-title'
+import { makeUnseenSends } from './unsee'
+import { CASA_MARKS } from '#/content/person-action'
+import { withMarks, withTitleCards } from './title-cards'
 import { editBillboard, deviceCriteria } from './billboard-actions'
+import type { SessionPerson } from './session-item'
 import {
   deviceSessionRead,
   deviceSessions,
+  deviceHomeSessions,
+  deviceRepeat,
   deviceVote,
   deviceVoteAsked,
 } from './device-sessions'
@@ -291,25 +296,6 @@ import { object } from './is-object'
 // current version (`sessionRequestEditDraft`), and saving redoes the Session with every film on the screen kept where
 // it still passes (`editSessionRequest`). Only a Dono among the Presentes edits, and a told Session has no edit. The
 // form's route is `sessionEditAction`, in `sessions.ts`. Server only.
-
-/** A Pessoa as the Sessions screens name her. `owner`: she is the Dono
- * looking (the logged-in Pessoa), or, with no one logged in, any Dono. */
-export type SessionPerson = {
-  person: string
-  name: string
-  owner: boolean
-  /** In the new Session form's options only: she has fewer Notas than the
-   * ruler's minimum and the Dono who looks may rate for her (herself, or a
-   * Pessoa who is no Dono), so the form links her to the rating mode
-   * (#571). */
-  ratingMode?: true
-  /** She is a child (#1116): her age today, which turns the child
-   * Restrição on when she is a Presente ("por causa de"). */
-  childAge?: number
-  /** With `childAge`: the year she was born, which says why the age is
-   * what it is ("nasceu em 2017", #1212). */
-  childBirthYear?: number
-}
 
 /** Every Pessoa as `viewer` (the logged-in Dono's slug) sees them, she
  * first; `toChoose`, only whom she may call as a Presente (#1156): the
@@ -1841,6 +1827,8 @@ async function deviceFilmRequest(
   token: string,
   body: Record<string, unknown>,
 ) {
+  if (typeof body.repeat === 'string')
+    return result(await deviceRepeat(engine, token, body.repeat))
   if (
     body.guide === undefined &&
     body.request === undefined &&
@@ -1872,7 +1860,7 @@ async function groupShelf(
     !attendees.includes(chooser)
   )
     return result(read)
-  const films = await withLists(engine, chooser, read.output.films)
+  const films = await withMarks(engine, chooser, read.output.films)
   return response({ ...read.output, films })
 }
 
@@ -3808,10 +3796,15 @@ const PLAY: Readonly<Record<string, Play>> = {
         )
       : invalid(),
   sessao: deviceFilmRequest,
-  // The Sessões of the Casa on its screen (#2156): the list, and one as
+  // The Sessões of the Casa on its screen (#2156): the list (or, with
+  // `home`, what Início shows that profile, #2944), and one as
   // the Sessão's view model, `{same: true}` while its revision holds.
   sessoes: async (engine, token, body) =>
-    result(await deviceSessions(engine, token, body.includeTold === true)),
+    result(
+      typeof body.home === 'string'
+        ? await deviceHomeSessions(engine, token, body.home)
+        : await deviceSessions(engine, token, body.includeTold === true),
+    ),
   'sessao-ler': async (engine, token, { session, revision, person, shared }) =>
     typeof session === 'string' &&
     (revision === undefined || typeof revision === 'string') &&
@@ -3890,7 +3883,7 @@ async function cardedShelves<Row extends ShelfRow>(
   if (read.exitCode !== 0) return result(read)
   const [rows, unfinished] = await Promise.all([
     cardedRows(engine, person, read.output.shelves),
-    withLists(engine, person, read.output.unfinished),
+    withMarks(engine, person, read.output.unfinished),
   ])
   return response({ ...read.output, ...rows, unfinished })
 }
@@ -5169,6 +5162,23 @@ async function householdTitleAction(
   return selectedTitleAction(page.you.actions, action)
 }
 
+/** Já vi without a Nota, Não vi and its Desfazer, from a card's sheet
+ * (#2968): false for any other action. The page read after it says whether
+ * it went. */
+async function marksSeen(
+  engine: Engine,
+  by: Acting,
+  film: string,
+  action: string,
+) {
+  const { seen, unsee, restore } = CASA_MARKS
+  if (action === seen) await writeSeen(engine, by, film)
+  else if (action === unsee) await makeUnseenSends(engine).unsee(by, film)
+  else if (action === restore) await makeUnseenSends(engine).restore(by, film)
+  else return false
+  return true
+}
+
 function selectedTitleAction(
   actions: NonNullable<TitlePage['you']>['actions'],
   action: string,
@@ -5221,15 +5231,19 @@ export async function householdTitle(
   const page = await read()
   if (!page || page === 'unknown') return null
   if (!action) return page
-  const choice = await householdTitleAction(engine, film, person, page, action)
-  if (!choice) return null
-  const done = await runFilmAction(
-    peopleFromEngine(engine),
-    { person, name: person, email: '' },
-    choice,
-    film,
-  )
-  if (done.exitCode !== 0) return null
+  const by = { person, name: person, email: '' }
+  if (!(await marksSeen(engine, by, film, action))) {
+    const choice = await householdTitleAction(
+      engine,
+      film,
+      person,
+      page,
+      action,
+    )
+    if (!choice) return null
+    const done = await runFilmAction(peopleFromEngine(engine), by, choice, film)
+    if (done.exitCode !== 0) return null
+  }
   const updated = await read()
   return updated === 'unknown' ? null : updated
 }

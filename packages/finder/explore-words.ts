@@ -28,7 +28,7 @@ export const EXPLORE_WORDS = {
   /** The quick bar's chip (#1478). */
   quickRating: 'Nota mínima',
   ratingOf: (n: number) => `${n.toLocaleString('pt-BR')} ou mais`,
-  topRated: (n: number) => `Os ${thousands(n)} de maior nota`,
+  topRated: (n: number) => `Top ${thousands(n)}`,
   /** The chips of the filters that are not a list (#1102). */
   chips: {
     nota: (n: number) => `Nota ${n.toLocaleString('pt-BR')}+`,
@@ -56,10 +56,17 @@ export const EXPLORE_WORDS = {
   services: 'Onde assistir',
   justWatch: 'dados: JustWatch',
   sort: 'Ordem',
-  /** The button in the filter row (#1543): the order on. */
+  /** The button beside Filtros (#2942) and what it opens: the order, then
+   * the size of the posters. */
+  display: 'Ordenar e exibir',
+  displayNow: (order: string) => `Ordenar e exibir: ${order}`,
+  perLine: 'Pôsteres por linha',
+  /** The order on, for the apps that still draw it in the row (#1543). */
   sortBy: (order: string) => `Ordenar: ${order}`,
   sorts: SORT_LABELS,
-  /** Explorar's sheet of what the quick chips do not hold (#1478). */
+  /** Filtros' first section: the row's quick filters (#2969). */
+  quick: 'Rápidos',
+  /** Filtros' last section: the facets that are not open above it. */
   moreFilters: 'Mais filtros',
   ...KIND_WORDS,
   kinds: 'Tipo de título',
@@ -72,6 +79,8 @@ export const EXPLORE_WORDS = {
    * and, with a Casa that has Serviços, Chegou. */
   releases: 'Lançamentos',
   arrivals: 'Chegou',
+  /** The order each of them has of its own (#2970), under Ordenar. */
+  ownOrder: { lancamentos: 'Popularidade', chegou: 'Chegou por último' },
   /** Chegou with nothing in it, on the phone and the TV (#2868). */
   noArrivals:
     'Nada chegou ainda. O Finder confere os serviços da Casa uma vez por dia.',

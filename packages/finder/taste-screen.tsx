@@ -1,6 +1,7 @@
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { SearchField } from './search-field'
-import { RatingScale } from './rating-scale'
+import { StarScale } from './star-scale'
+import { starsLabel } from './stars'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
 import { Text as Words } from './ui/text'
 import { useEffect, useState } from 'react'
@@ -21,8 +22,7 @@ function details(item: TasteItem) {
     item.rating != null &&
       (item.derived ? 'Nota calculada pelos episódios' : 'Sua nota') +
         ' · ' +
-        item.rating.toLocaleString('pt-BR') +
-        '/10',
+        starsLabel(item.rating),
   ]
     .filter(Boolean)
     .join('  ·  ')
@@ -194,7 +194,7 @@ export function TasteScreen({
                 {current?.veto
                   ? change('Tirar Veto', 'unveto')
                   : change('Nunca mais', 'veto')}
-                <RatingScale rating={current?.rating} choose={apply} />
+                <StarScale rating={current?.rating} choose={apply} />
                 {current?.editable && change('Tirar nota', 'clear')}
               </>
             )}

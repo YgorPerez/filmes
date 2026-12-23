@@ -1,0 +1,43 @@
+/* Which halves of the star scale are filled (`star-scale.tsx`). The checked
+ * radio or the pressed button says it, with every half before it, so the
+ * scale is right before the page hydrates and after a form resets. While she
+ * points, drags or moves the focus, `data-preview` puts the previewed halves
+ * (`data-on`, the last one `data-now`) over them. */
+@layer components {
+  .star-half {
+    color: var(--color-line-strong);
+
+    & svg {
+      fill: transparent;
+      stroke: currentColor;
+      transition: fill var(--duration-state) var(--ease-house);
+    }
+
+    & > .star-now {
+      display: none;
+    }
+  }
+
+  .star-scale:not([data-preview])
+    .star-half:is(
+      :has(:checked),
+      [aria-pressed='true'],
+      :has(~ .star-half :checked),
+      :has(~ .star-half[aria-pressed='true'])
+    ),
+  .star-half[data-on] {
+    color: var(--color-brand);
+
+    & svg {
+      fill: currentColor;
+    }
+  }
+
+  .star-scale:not([data-preview])
+    .star-half:is(:has(:checked), [aria-pressed='true']),
+  .star-half[data-now] {
+    & > .star-now {
+      display: block;
+    }
+  }
+}

@@ -42,7 +42,7 @@ test('a Dono creates a Casa with two Pessoas, renames it, takes one out and dele
   const name = `Casa ${info.project.name}`
   await loginAsBruno(page)
   // The Casas are under Você (#987).
-  await openVia(page, 'Você', 'Casas')
+  await openVia(page, 'Você', 'Casa')
   await expect(page).toHaveURL(/\/casas$/)
   await expect(tab(page, 'Você')).toHaveAttribute('aria-current', 'page')
   await snap(page, info, 'casas')

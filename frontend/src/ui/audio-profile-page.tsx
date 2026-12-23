@@ -3,7 +3,7 @@ import { Button } from './ds/button'
 import { ownerQuery } from '#/content/owner'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
-import { YOU_BACK } from './dates'
+import { SETTINGS_BACK } from './dates'
 import type { PlaybackProfile, PlaybackProfileJson } from '@filmes/engine'
 import { audioProfileSubmit, avatarSubmit } from '#/content/people-mutations'
 import {
@@ -378,7 +378,7 @@ function headOf(profile: PlaybackProfileJson | null, other: boolean) {
   if (person === undefined)
     return {
       title: 'Reprodução',
-      back: YOU_BACK,
+      back: SETTINGS_BACK,
     }
   const name = profile?.name ?? person
   return {

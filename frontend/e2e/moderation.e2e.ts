@@ -108,7 +108,7 @@ test('a Bloqueio hides both ways until Desbloquear', async ({
   expect(await sees(rui, 'lia')).toBe(false)
   expect(await sees(lia, 'rui')).toBe(false)
 
-  await openVia(rui, 'Você', 'Bloqueados')
+  await openVia(rui, 'Amigos', 'Bloqueados')
   await rui.getByRole('button', { name: 'Desbloquear lia' }).click()
   await expect(rui.getByRole('status')).toHaveText('Perfil desbloqueado.')
   await expect(

@@ -448,10 +448,12 @@ open class ViewingActivity : Activity() {
             lastPosition = null
             completion = at
             store.record(item, 0, true, at = at)
+            store.keepPlace(item, 0)
         } else if (localReady && !localEnded && ms != lastPosition) {
             completion = null
             lastPosition = ms
             store.record(item, ms)
+            store.keepPlace(item, ms)
         }
     }
 
@@ -489,6 +491,10 @@ open class ViewingActivity : Activity() {
         releaseTitle()
         val playback = TitlePlayback(runCatching { store.localPlan(person) }.getOrNull())
         store.appearance(person)?.let { playback.appearance = it }
+        // Where she stopped: on this device, else what her shelves said as the app opened the film (#2918).
+        val place = store.localPlace(person, film)
+            ?: session.optInt("position").takeIf { session.optString("film") == film }
+        playback.restore(place ?: 0)
         media = playback
         val view = titleView(this, playback)
         val player = view.createTitlePlayer(playback)
@@ -552,12 +558,10 @@ open class ViewingActivity : Activity() {
         if (!ended && current.show != null) offerDownload(person, current)
         if (at == null || ended || store.deviceToken() == null || !store.member(person)) return
         fun rate() {
-            AlertDialog.Builder(this).setTitle("Sua nota · ${current.title}")
-                .setItems(Array(10) { "Nota ${it + 1}" }) { _, i ->
-                    store.record(current, 0, true, i + 1, at)
-                    ratePrevious?.visibility = View.GONE
-                }
-                .setNegativeButton("Sem nota", null).show().styleOptions()
+            askNota(current.title) { rating ->
+                store.record(current, 0, true, rating, at)
+                ratePrevious?.visibility = View.GONE
+            }
         }
         if (!nextEpisode.offered) return rate()
         val button = ratePrevious ?: overlay.action("Avaliar episódio anterior", R.drawable.player_rate) {}.also { ratePrevious = it }
@@ -936,7 +940,7 @@ open class ViewingActivity : Activity() {
         return optionRows(source, sourceSummary(details, active),
             speedPanel(), quality, if (phone == null) appearanceMenu() else null, float, settings,
             receiverCode?.let { code -> remoteRow(code, controllers.toList()) { decision(it, false) } },
-            picture = titleView?.let { picture().section(it) }, report = ::reportProblem)
+            picture = titleView?.let { picture().section(it) }, download = playerDownload?.row(), report = ::reportProblem)
     }
 
     /** What is on, for the bar, the pause screen and Detalhes: the film and its episode line. */
@@ -1264,7 +1268,7 @@ open class ViewingActivity : Activity() {
         loading.action.visibility = View.VISIBLE
         loading.alternative.text = "Cancelar"
         loading.alternative.visibility = if (another) View.VISIBLE else View.GONE
-        if (isTelevision() && !(another && loading.alternative.hasFocus())) loading.action.requestFocus()
+        if (isTelevision() && !(another && loading.alternative.hasFocus())) loading.holdFocus()
     }
 
     /** "Assistir em outro idioma": the files in her language stop, and any other plays. */

@@ -1,13 +1,21 @@
 import type { Filters, Group } from '@filmes/finder/discovery'
 import { pick } from '@filmes/finder/discovery'
 import {
+  EXPLORE_HIGHLIGHTS,
   filtersOn,
+  moreOn,
   otherChips,
+  quickOver,
+  unfiltered,
   type ExploreChoice,
   type ExploreChrome,
 } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
-import { GALLERY_PARAMS, LIST_GROUPS } from '@filmes/finder/filter-fields'
+import {
+  GALLERY_PARAMS,
+  LIST_GROUPS,
+  MAIN_GROUPS,
+} from '@filmes/finder/filter-fields'
 import { LIST_FILTERS } from '@filmes/finder/filter-options'
 import {
   discoverySearch,
@@ -22,7 +30,14 @@ import {
 import { TitleSearch, titleFilters } from '@filmes/finder/title-search'
 import type { ExploreHeadProps } from '@filmes/finder/web-discovery'
 import { useQuery } from '@tanstack/react-query'
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  use,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { countDraft, lookupOptions } from '#/content/shared-household-actions'
 import { TriChip } from './ds/chip'
 import { IconButton } from './ds/button'
@@ -33,14 +48,18 @@ import { Segmented } from './ds/segmented'
 import {
   ChipLink,
   ExploreHeader,
+  DisplayButton,
   FiltersButton,
   HighlightChips,
   KindChips,
+  OwnOrder,
+  RateToggle,
   ShelfChips,
 } from './explore-header'
 import { QuickMenu } from './gallery'
-import { GALLERY } from './gallery-query'
+import { GALLERY, labelIn } from './gallery-query'
 import { ListFilterControls, TriToggle } from './list-filters'
+import { GridRating } from './shared-household-viewer'
 
 // Explorar's header in a Casa session (#2831): the site's own two rows and
 // Filtros sheet, over the chips and the filters the server sends the phone
@@ -56,8 +75,7 @@ function unlisted(group: Group | FilterGroup, on: object = {}) {
 
 type Names = Readonly<Record<string, Readonly<Record<string, string>>>>
 
-/** The list groups the row's chips hold: the sheet shows the rest. */
-const QUICK = new Set(['genres', 'decades', 'services'])
+const MAIN = new Set<string>(MAIN_GROUPS)
 
 /** The groups too large to list, each found by a search. */
 const SEARCHES: Partial<Record<ListGroup, string>> = {
@@ -69,10 +87,8 @@ const SEARCHES: Partial<Record<ListGroup, string>> = {
 }
 
 const SHEET = {
-  toggle: true,
   title: EXPLORE_WORDS.filters,
   size: 'center',
-  upTo: (draft: GallerySearch) => serviceOn(draft),
 } as const
 
 const serviceOn = (search: GallerySearch) =>
@@ -144,6 +160,7 @@ function useListGroups(
             id,
             title: group.title,
             options: group.options,
+            main: MAIN.has(id),
             ...(id === 'services' && {
               hint: LIST_FILTERS.servicesHint,
               uncounted: true,
@@ -313,10 +330,15 @@ function QuickChips({
   hrefOf,
   go,
   openFacet,
+  everyFacet = false,
 }: Go<GallerySearch> & {
   quick: ExploreChrome['quick']
   openFacet: (facet: string) => void
+  /** Every list chip opens its screen on the phone, not Gênero's alone:
+   * Filtros' Rápidos (#2969). */
+  everyFacet?: boolean
 }) {
+  const opens = (id: string) => id === 'genres' || (everyFacet && MAIN.has(id))
   return quick.map((chip) =>
     chip.id === 'seen' ? (
       <TriToggle
@@ -342,7 +364,7 @@ function QuickChips({
         foot={chip.foot}
         hrefOf={hrefOf}
         go={go}
-        onPhone={chip.id === 'genres' ? () => openFacet('genres') : undefined}
+        onPhone={opens(chip.id) ? () => openFacet(chip.id) : undefined}
       />
     ),
   )
@@ -451,7 +473,7 @@ const highlighted = (choices: ExploreChrome['highlights']) =>
     return { ...choice, next: destaque ? { destaque } : {} }
   })
 
-/** The row's chips: kinds, Destaques, quick filters and Ordenar. */
+/** The row's chips: kinds, Destaques, quick filters and what is on. */
 function headerRow(
   { filters, page: { groups, chrome }, hrefOf, open }: ExploreHeadProps,
   { search, own, served }: ReturnType<typeof useCasaSearch>,
@@ -483,32 +505,71 @@ function headerRow(
         )}
       </>
     ),
-    sort: chrome?.sort && (
-      <QuickMenu
-        name={EXPLORE_WORDS.sort}
-        words={chrome.sort.text}
-        single
-        choices={chrome.sort.choices}
-        {...served}
-      />
-    ),
     active: band,
   }
 }
 
+/** The chips of what is on that is no list's value, the server's own words
+ * for the highest rated. */
+function casaChips(
+  applied: GallerySearch,
+  groups: readonly Group[],
+  alone: boolean,
+) {
+  const topRated = groups.find((group) => group.key === 'maior_nota')
+    ?.options[0]?.label
+  return otherChips(applied, 0, alone).map((chip) =>
+    chip.key === 'maior_nota' && topRated !== undefined
+      ? { ...chip, label: topRated }
+      : chip,
+  )
+}
+
+/** Ordenar, or in Lançamentos the order they have (#2970); a group has
+ * none. */
+function CasaDisplay({
+  head: { page, filters, hrefOf },
+  served,
+}: { head: ExploreHeadProps } & Pick<
+  ReturnType<typeof useCasaSearch>,
+  'served'
+>) {
+  const sort = page.chrome?.sort
+  if (sort) return <DisplayButton choices={sort.choices} {...served} />
+  const own = EXPLORE_HIGHLIGHTS.find((key) => key === filters.destaque)
+  return (
+    own && (
+      <OwnOrder order={EXPLORE_WORDS.ownOrder[own]} href={hrefOf(filters)} />
+    )
+  )
+}
+
+/** Dar notas for the one who chooses, over this page's own grid. */
+function CasaRate() {
+  const { chooser, rating = false, setRating } = use(GridRating)
+  return (
+    chooser &&
+    setRating && (
+      <RateToggle
+        name={chooser.name}
+        rating={rating}
+        onToggle={() => setRating(!rating)}
+      />
+    )
+  )
+}
+
 export function CasaExploreHead(props: ExploreHeadProps) {
   const { person, filters, page, open } = props
-  const { groups } = page
+  const { groups, chrome } = page
   const casa = useCasaSearch(props)
   const { search, count, apply } = casa
   const { named, learn } = useListGroups(person, groups, search)
   const alone = !filters.grupo
-  const topRated = groups.find((group) => group.key === 'maior_nota')
   return (
     <ListFilterControls
       applied={search}
-      groups={(state) => named(state).filter(({ id }) => !QUICK.has(id))}
-      named={named}
+      groups={named}
       inline
       pages
       opener={(openSheet, on, band) => (
@@ -516,11 +577,11 @@ export function CasaExploreHead(props: ExploreHeadProps) {
           search={
             <>
               <Search filters={filters} go={open} />
-              {!filters.destaque && (
-                <FiltersButton on={on} onOpen={() => openSheet()} />
-              )}
+              <FiltersButton on={on} onOpen={() => openSheet()} />
+              <CasaDisplay head={props} served={casa.served} />
             </>
           }
+          rate={<CasaRate />}
           row={headerRow(props, casa, band, openSheet)}
         />
       )}
@@ -532,12 +593,24 @@ export function CasaExploreHead(props: ExploreHeadProps) {
       onFound={learn}
       noun={nounOf(search)}
       on={filtersOn}
-      others={(applied) =>
-        otherChips(applied, 0, alone).map((chip) =>
-          chip.key === 'maior_nota' && topRated?.options[0]
-            ? { ...chip, label: topRated.options[0].label }
-            : chip,
-        )
+      others={(applied) => casaChips(applied, groups, alone)}
+      more={moreOn}
+      clear={unfiltered}
+      quick={
+        chrome &&
+        ((draft, set, openFacet) => (
+          <QuickChips
+            quick={quickOver(
+              chrome.quick,
+              draft,
+              labelIn(named(galleryListState(draft))),
+            )}
+            hrefOf={casa.own.hrefOf}
+            go={set}
+            openFacet={openFacet}
+            everyFacet
+          />
+        ))
       }
       extra={(draft, set) => (
         <Extras groups={groups} draft={draft} set={set} alone={alone} />

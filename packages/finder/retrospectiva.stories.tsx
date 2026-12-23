@@ -1,11 +1,10 @@
-import { PersonalArea } from './personal-screens'
 import { PersonalStatsArea } from './personal-stats-screen'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { ACCOUNT, TV_STATS } from './story-you'
 
 // Retrospectiva on the phone and the TV (#2723): Ana's latest year in
-// review, opened straight from the shortcut, and the way to share it (a link
+// review, opened straight from Sua Conta's shortcut, and the way to share it (a link
 // on the phone, a QR on the TV).
 
 export default {
@@ -20,14 +19,11 @@ export const Phone = {
   ...phone,
   render: () => (
     <ScreenFrame television={false} tab="you">
-      <PersonalArea
-        initial={{ person: 'ana', kind: 'review' }}
-        viewer="ana"
-        friendsOnly={false}
+      <PersonalStatsArea
+        shortcut
         account={ACCOUNT}
-        openUrl={press}
+        from="Sua Conta"
         back={press}
-        accountChanged={press}
       />
     </ScreenFrame>
   ),

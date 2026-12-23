@@ -44,12 +44,9 @@ export const VOTES = {
     card: 'Filme de exemplo',
     skip: 'Pular',
   },
-  /** Her own Nota prevista on the card: "previsto 8,3". */
   /** The Cartaz's order, rating first (#1238); the public card has no
    * votes to add. */
   imdb: (rating: string) => `${rating} IMDb`,
-  /** "previsto pra você", the sheet's "previsto" with whose it is. */
-  predicted: (text: string) => `previsto pra você ${text}`,
   of: (n: number, total: number) => `Filme ${n} de ${total}`,
   /** What a screen reader hears when the card changes. */
   now: (n: number, total: number, title: string) =>

@@ -266,6 +266,8 @@ await test('only what the APK compiles or carries moves the runtime version (#28
     }),
     // Hoje's icon, which the APK carries as a PNG.
     changed(replace(ICONS, 'M14.5 6.5v2', 'M14.5 6v2')),
+    // The star of a Nota, a single path (#2939).
+    changed(replace(ICONS, 'M12 4.5l2.3 4.7', 'M12 4l2.3 5.2')),
   ])
   assert.equal(same, before)
   assert.equal(new Set([before, ...moved]).size, 1 + moved.length)

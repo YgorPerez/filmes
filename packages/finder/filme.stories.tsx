@@ -23,9 +23,9 @@ import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
 
 // The title page of a film on the phone and the TV (#2723, path
-// `/filme/$id`), in the order of the `shelf` view's `if (film)` in
-// `index.tsx`: the header with the IMDb's note and the previsto, the
-// actions two to a row, then the tabs and the page's sections
+// `/filme/$id`), in the order of `title-screen.tsx`: the header with the
+// IMDb's note and the previsto, the actions two to a row, then the tabs and
+// the page's sections
 // (title-sections.tsx) as the server built them. The phone plays under the
 // header and reads the synopsis after the actions; the TV puts the synopsis
 // and Assistir nesta TV in the header and offers Baixar no celular.

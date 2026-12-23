@@ -35,14 +35,22 @@ await test('Como chegamos nisso says each step, and one sentence without neighbo
   }
   assert.deepEqual(breakdownLines(breakdown).slice(0, 5), [
     '2 de 6 pessoas de gosto parecido deram nota a este filme.',
-    'Na sua escala, dariam de 6,0 a 8,0; no meio, 7,0.',
+    'Na sua escala, dariam de 3 a 4 estrelas; no meio, 3,5.',
     'Cada uma tem por volta de 12 filmes em comum com você.',
     'Com só duas pessoas, a confiança fica baixa: elas não dizem quanto as outras discordariam.',
-    'Antes da Calibração: 7,2 · depois: 6,9',
+    'Antes da Calibração: 3,6 · depois: 3,4, que arredondamos para 3,5 estrelas.',
   ])
   assert.equal(
     breakdownLines(breakdown)[5],
-    'Seus vizinhos dão notas mais altas que você: descontamos 0,3.',
+    'Seus vizinhos dão notas mais altas que você: descontamos 0,2 estrela.',
+  )
+  assert.match(
+    breakdownLines(breakdown)[6] ?? '',
+    /^Confiança: 42%\. É a chance de a sua nota ficar a até 0,5 estrela desta: .*variam 0,6 estrela /,
+  )
+  assert.match(
+    breakdownLines(breakdown)[7] ?? '',
+    /^Nota segura: 2,5 estrelas,/,
   )
   assert.deepEqual(breakdownLines({ ...breakdown, prediction: null }), [
     'Hoje não há vizinhos de gosto que bastem para explicar esta nota.',

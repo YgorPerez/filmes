@@ -5,6 +5,7 @@ import {
   exploreChrome,
   EXPLORE_ROW,
   highlightChoices,
+  quickOver,
   type ExploreOptions,
 } from './explore-chrome.ts'
 
@@ -71,7 +72,77 @@ void test('the quick chips say what is on, and a choice toggles its value', () =
   const horror = genres.choices.find((c) => c.key === 'Horror')
   assert.deepEqual(horror?.next, { genero: 'Drama,Horror', nota: 7 })
   const drama = genres.choices.find((c) => c.key === 'Drama')
-  assert.deepEqual(drama?.next, { nota: 7 })
+  assert.deepEqual(drama?.next, { 'sem-genero': 'Drama', nota: 7 })
+})
+
+void test('a quick chip says what it leaves out too', () => {
+  const chrome = exploreChrome(
+    { 'sem-genero': 'Horror', decada: 1990, 'sem-decada': 2000 },
+    options,
+  )
+  assert.deepEqual(
+    chrome.quick.slice(0, 2).map((chip) => [chip.text, chip.on]),
+    [
+      ['Gênero: sem Terror', true],
+      ['Década · 2', true],
+    ],
+  )
+})
+
+void test('Rápidos in Filtros says of a draft what the row says once it applies', () => {
+  const row = exploreChrome({ genero: 'Drama' }, options).quick
+  const label = () => 'Prime Video'
+  const draft = {
+    'sem-genero': 'Drama',
+    decada: 1990,
+    nota: 7.5,
+    servico: 119,
+    visto: 'nao',
+  } as const
+  const quick = quickOver(row, draft, label)
+  assert.deepEqual(
+    quick.map((chip) => [chip.text, chip.on]),
+    [
+      ['Gênero: sem Drama', true],
+      ['Década: anos 90', true],
+      ['Nota 7,5+', true],
+      ['Onde assistir: Prime Video', true],
+      ['Não vi', true],
+    ],
+  )
+  // A choice there goes on from the draft, not from the row.
+  const drama = quick[0]?.choices.find((c) => c.key === 'Drama')
+  assert.deepEqual(drama?.next, {
+    decada: 1990,
+    nota: 7.5,
+    servico: 119,
+    visto: 'nao',
+  })
+  assert.deepEqual(
+    quickOver(quick, {}, label).map((chip) => chip.text),
+    ['Gênero', 'Década', 'Nota mínima', 'Onde assistir', 'Já vi'],
+  )
+})
+
+void test('three taps on a value of a quick menu include it, exclude it and take it off', () => {
+  const drama = (search: Parameters<typeof exploreChrome>[0]) =>
+    quick(exploreChrome(search, options), 'genres')?.choices.find(
+      (c) => c.key === 'Drama',
+    )
+  assert.equal(drama({})?.state, 'none')
+  assert.equal(drama({ genero: 'Drama' })?.state, 'include')
+  const excluded = drama({ genero: 'Drama' })?.next ?? {}
+  assert.deepEqual(excluded, { 'sem-genero': 'Drama' })
+  assert.equal(drama(excluded)?.state, 'exclude')
+  assert.equal(drama(excluded)?.on, false)
+  assert.deepEqual(drama(excluded)?.next, {})
+  // A service excluded outside the row of logos stays in the menu, to go.
+  const services = quick(
+    exploreChrome({ 'sem-servico': 119 }, options),
+    'services',
+  )
+  assert.equal(services?.choices[0]?.key, '119')
+  assert.equal(services?.choices[0]?.state, 'exclude')
 })
 
 void test('Onde assistir offers the row of services with their logos', () => {
@@ -121,8 +192,10 @@ void test('each filter on is a removable chip, the query without it', () => {
     votos: 100000,
     visto: 'nao',
   })
-  // Mais filtros counts what the quick chips do not show: Brasil and votos.
+  // Mais filtros counts what is neither in Rápidos nor in an open facet:
+  // Brasil and votos, and not the Clima.
   assert.equal(chrome.more, 2)
+  assert.equal(exploreChrome({ clima: 'leve', votos: 1000 }, options).more, 1)
 })
 
 void test('Destaques toggle independently and preserve search, order and ordinary alternatives', () => {
@@ -189,7 +262,6 @@ function chipRow(chrome: ReturnType<typeof exploreChrome>): string[] {
     highlights: chrome.highlights.map((c) => c.key),
     shelves: chrome.shelves.map((c) => c.key),
     quick: chrome.quick.map((c) => c.id),
-    sort: chrome.sort ? ['ordem'] : [],
     active: chrome.active.map((c) => c.key),
   }
   return EXPLORE_ROW.flatMap((part) =>
@@ -197,7 +269,7 @@ function chipRow(chrome: ReturnType<typeof exploreChrome>): string[] {
   )
 }
 
-void test('the chip row reads kind, Destaques, quick filters, Ordenar and what is on, in that order', () => {
+void test('the chip row reads kind, Destaques, quick filters and what is on, with Ordenar beside Filtros over it', () => {
   const chrome = exploreChrome({ tipo: 'filme', genero: 'Drama' }, options, {
     arrivals: true,
   })
@@ -217,7 +289,6 @@ void test('the chip row reads kind, Destaques, quick filters, Ordenar and what i
     'quick:rating',
     'quick:services',
     'quick:seen',
-    'sort:ordem',
     'active:genres:Drama',
   ])
 })

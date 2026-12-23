@@ -26,7 +26,7 @@ import type { PersonalClient } from './personal'
 import { FriendsSection } from './friends-screens'
 import { ListPage, ListRows } from './personal-lists'
 import { backName } from './page-names'
-import { BackLink, PageTitle, SectionTitle } from './page-parts'
+import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import {
   Favorites,
   WatchCard,
@@ -59,6 +59,7 @@ function ProfilePage({
   page,
   open,
   openTitle,
+  friends,
   back,
 }: {
   create: ReactNode
@@ -67,6 +68,7 @@ function ProfilePage({
   page: TvProfile
   open: (id: string) => void
   openTitle?: OpenTitle
+  friends?: () => void
   back: () => void
 }) {
   const { profile } = page.profile
@@ -74,7 +76,9 @@ function ProfilePage({
     return (
       <>
         <BackLink label="Você" onPress={back} />
+        <PageTitle>{profile.name}</PageTitle>
         <Text className={body}>Seu Perfil não está público.</Text>
+        {friends && <ListRow title="Amigos" onPress={friends} />}
       </>
     )
   return (
@@ -93,6 +97,8 @@ function ProfilePage({
           <PageTitle>{profile.name}</PageTitle>
           <Text className={body}>{memberSince(profile.memberSince)}</Text>
           <Text className={body}>{profileCounts(profile).join(' · ')}</Text>
+          <Text className={body}>Assim os outros veem o seu Perfil.</Text>
+          {friends && <ListRow title="Amigos" onPress={friends} />}
           <Favorites favorites={page.profile.favorites} />
         </>
       )}
@@ -134,6 +140,7 @@ export function TvSocial({
   section,
   client,
   person,
+  friends,
   back,
   openTitle,
 }: {
@@ -141,6 +148,8 @@ export function TvSocial({
   section: SocialSection
   client: Reads
   person: string
+  /** Opens Amigos from her Perfil, where no tab does (#2972). */
+  friends?: () => void
   back: () => void
   openTitle?: OpenTitle
 }) {
@@ -230,6 +239,7 @@ export function TvSocial({
         }}
         open={setOpened}
         openTitle={openTitle}
+        friends={friends}
         back={back}
       />
       {section === 'lists' && (
@@ -287,7 +297,7 @@ export function PairedFriends({
   if (typeof value !== 'object' || value.profile.handle !== person)
     return (
       <>
-        <BackLink label="Você" onPress={back} />
+        <BackLink label="Perfil" onPress={back} />
         <Failed>
           Para abrir Amigos, escolha um perfil com Conta e desbloqueie se
           precisar.
@@ -332,7 +342,7 @@ export function PairedFriends({
     return <ListPage read={readList} back={pop} from={from} />
   return (
     <>
-      <BackLink label="Você" onPress={back} />
+      <BackLink label="Perfil" onPress={back} />
       <FriendsSection nav={nav} />
     </>
   )

@@ -1,9 +1,11 @@
-import { cardInfo, seenRating } from '@filmes/finder/title-card'
+import { STAR_SCALE } from '@filmes/finder/stars'
+import { cardInfo, type SeenMark } from '@filmes/finder/title-card'
 import type { HomeFilm } from './finder-home'
 import { Icon } from './icons'
 import { Poster } from './poster'
 import { cx } from './cx'
 import { Skeleton, SkeletonText } from './skeleton'
+import { Stars } from './stars'
 
 /** The link around a card: the whole card opens the title. */
 export const CARD_LINK =
@@ -18,6 +20,8 @@ type FinderCardProps = {
   heading?: 'h2' | 'h3'
   sizes?: string
   open?: boolean
+  /** A `CardMenu` stands beside the title: leaves it the room. */
+  menu?: boolean
   release?: ReleaseCaption
   /** Over the poster's upper corner: the one thing the card must not
    * lose (Escolha do app, Novo). */
@@ -26,8 +30,7 @@ type FinderCardProps = {
 
 /** The Finder's one title card (#1973), on every screen since #2718: the poster with her Já vi (#2151),
  * a thin bar along its bottom edge for what she saw and the episode tag of
- * a series, then the title and the year with the previsto and the IMDb
- * rating. The link around it carries the
+ * a series, then the caption (#2940). The link around it carries the
  * words (`cardLabel`). A page whose heading already names the title
  * draws it without the caption. */
 export function FinderCard({
@@ -37,6 +40,7 @@ export function FinderCard({
   heading,
   sizes,
   open,
+  menu = false,
   release,
   seal,
 }: FinderCardProps) {
@@ -70,17 +74,14 @@ export function FinderCard({
               {film.episode.code}
             </span>
           )}
-          {film.seen != null && (
-            <span className="inline-flex items-center gap-1 rounded-xs border border-line bg-raised px-1.5 py-0.5 font-ui text-overline whitespace-nowrap text-fg tabular-nums">
-              <Icon name="check" size={12} />
-              {seenRating(film.seen)}
-            </span>
-          )}
+          {film.seen != null && <SeenSeal mark={film.seen} />}
         </span>
       </div>
       {caption && (
         <CardCaption
           title={film.title}
+          year={film.year}
+          menu={menu}
           heading={heading}
           facts={facts}
           release={release}
@@ -90,60 +91,80 @@ export function FinderCard({
   )
 }
 
+/** Her Já vi over the poster's foot: her Nota in stars, or a check for a
+ * title she saw without one (#2964). */
+function SeenSeal({ mark }: { mark: SeenMark }) {
+  return (
+    <span className="inline-flex h-7 items-center rounded-sm bg-canvas px-2 text-title-s text-fg">
+      {mark === 'seen' ? (
+        <Icon name="check" size={18} />
+      ) : (
+        <Stars rating={mark} className="[&_svg]:size-5" />
+      )}
+    </span>
+  )
+}
+
+/** The title on one line, then the year and one score (#2940): the Nota
+ * prevista, or the IMDb rating where there is none. Both lines are there on
+ * every card, so a shelf keeps one height. A narrow card leaves "pra você"
+ * out, and the narrowest the year; a score that still does not fit drops off
+ * the line whole. */
 function CardCaption({
   title,
+  year,
   heading,
   facts,
   release,
+  menu,
 }: {
   title: string
+  year?: number | null
   heading?: 'h2' | 'h3'
   release?: ReleaseCaption
   facts: ReturnType<typeof cardInfo>
+  menu: boolean
 }) {
   const Title = heading ?? 'span'
-  const { when, prediction, confidence, imdb } = facts
+  const { prediction, imdb } = facts
   return (
-    <>
+    <div data-card-caption="" className="flex flex-col gap-0.5">
       <Title
         aria-hidden={Title === 'span'}
-        className="text-title-s font-semibold leading-tight text-fg wrap-anywhere"
+        className={cx(
+          'truncate text-title-s font-semibold leading-tight text-fg',
+          menu && 'pr-6',
+        )}
       >
         {title}
       </Title>
-      {release?.originalTitle && (
-        <span
-          aria-hidden="true"
-          className="line-clamp-2 text-caption text-fg-2"
-        >
-          {release.originalTitle}
-        </span>
-      )}
       <span
         aria-hidden="true"
         data-card-fact
-        className="flex flex-wrap gap-x-1.5 text-caption leading-snug text-fg-2 tabular-nums wrap-anywhere"
+        className="flex h-[1lh] flex-wrap gap-x-2 overflow-hidden text-caption text-fg-2 tabular-nums"
       >
         {release ? (
           <span>{release.date}</span>
         ) : (
-          when && <span className="hidden @min-[6.9rem]:inline">{when}</span>
+          year && <span className="hidden @min-[5.25rem]:inline">{year}</span>
         )}
-        {prediction && (
-          <span className="font-semibold text-mark-ink">
-            {prediction}
-            <span className="hidden @min-[5.8rem]:inline"> · {confidence}</span>
-          </span>
-        )}
-        {imdb && (
-          <span
-            className={prediction ? 'hidden @min-[4.9rem]:inline' : undefined}
-          >
-            {imdb}
+        {prediction === undefined ? (
+          imdb && <span>{imdb}</span>
+        ) : (
+          <span className="inline-flex gap-1 font-semibold text-mark-ink">
+            <Stars rating={prediction} predicted />
+            <span className="hidden @min-[8.5rem]:inline">
+              {STAR_SCALE.forYou}
+            </span>
           </span>
         )}
       </span>
-    </>
+      {release?.originalTitle && (
+        <span aria-hidden="true" className="truncate text-caption text-fg-2">
+          {release.originalTitle}
+        </span>
+      )}
+    </div>
   )
 }
 
@@ -152,8 +173,10 @@ export function FinderCardSkeleton({ className }: { className?: string }) {
   return (
     <div aria-hidden="true" className={cx('flex flex-col gap-1.5', className)}>
       <Skeleton shape="md" className="aspect-[2/3]" />
-      <SkeletonText width="85%" className="text-title-s" />
-      <SkeletonText width="55%" className="text-caption" />
+      <div className="flex flex-col gap-0.5">
+        <SkeletonText width="85%" className="text-title-s" />
+        <SkeletonText width="55%" className="text-caption" />
+      </div>
     </div>
   )
 }
@@ -161,9 +184,9 @@ export function FinderCardSkeleton({ className }: { className?: string }) {
 /** A shelf while it loads: its title's bar and a row of card skeletons. */
 export function ShelfRowSkeleton() {
   return (
-    <div aria-hidden="true" className="flex flex-col gap-3">
+    <div aria-hidden="true" className="flex flex-col gap-group">
       <Skeleton className="h-6 w-2/5" />
-      <div className="-mx-4 flex gap-3 overflow-hidden px-4">
+      <div className="-mx-gutter flex gap-group overflow-hidden px-gutter">
         {[0, 1, 2, 3].map((n) => (
           <FinderCardSkeleton
             key={n}

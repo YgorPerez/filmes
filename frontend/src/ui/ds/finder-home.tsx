@@ -8,6 +8,7 @@ import {
   type TrailerDevice,
 } from '@filmes/finder/home'
 import { useEffect, useRef, type ReactNode } from 'react'
+import type { CardMarks } from '../card-marks'
 import { FinderHero, HeroActions } from './finder-hero'
 import { FinderCard } from './finder-card'
 import { CardMenu } from './card-menu'
@@ -34,6 +35,8 @@ export type HomeFilm = CardProgress & {
   imdbRating?: number | null
   kind?: 'film' | 'show'
   trailer?: string | null
+  /** The list of hers it is on: `filmes`, or the service it came from. */
+  watchlist?: string | null
   /** Continuar assistindo: where she stopped. */
   position?: number
   /** The Casa she stopped in, which Remover names (#2030). */
@@ -70,55 +73,87 @@ function walk(home: HTMLElement, event: KeyboardEvent) {
   target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 
+/** A card of a row, under its sheet. */
+function RowCard({
+  film: given,
+  row,
+  index,
+  priority,
+  href,
+  marks,
+}: {
+  film: HomeFilm
+  row: string
+  index: number
+  priority: boolean
+  marks?: CardMarks
+  href: (id: string) => string
+}) {
+  const film = marks?.film(given) ?? given
+  const play = cardActions(film, row).primary === 'play'
+  const details = href(film.id)
+  const playback = details + '&continuar=sim'
+  return (
+    <CardMenu
+      href={details}
+      playHref={playback}
+      film={film}
+      row={row}
+      marks={marks?.menu(given)}
+    >
+      <a
+        data-reload
+        href={play ? playback : details}
+        data-home-row={index}
+        aria-label={cardLabel(film) + (play ? ', continuar assistindo' : '')}
+        className={cx(
+          'block rounded-md no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
+          HERO_FOCUS,
+        )}
+      >
+        <FinderCard menu film={film} priority={priority} />
+      </a>
+    </CardMenu>
+  )
+}
+
 function FinderRow({
   row,
   index,
   href,
+  marks,
 }: {
   row: HomeRow<HomeFilm>
   index: number
+  marks?: CardMarks
   href: (id: string) => string
 }) {
   const id = 'finder-row-' + row.key
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h2 id={id} className="px-4 text-title-m text-fg sm:px-8 lg:px-12">
+    <section aria-labelledby={id} className="flex flex-col gap-group">
+      <h2
+        id={id}
+        className="px-gutter text-title-m text-fg min-[900px]:px-gutter-wide"
+      >
         {row.title}
       </h2>
-      <ol className="flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 py-2 [scrollbar-width:none] sm:scroll-px-8 sm:px-8 lg:scroll-px-12 lg:px-12">
-        {row.films.map((film, column) => {
-          const play = cardActions(film, row.key).primary === 'play'
-          const details = href(film.id)
-          const playback = details + '&continuar=sim'
-          return (
-            <li
-              key={film.id}
-              className="relative shrink-0 snap-start"
-              style={{ width: 'clamp(112px, 22.5vw, 160px)' }}
-            >
-              <a
-                data-reload
-                href={play ? playback : details}
-                data-home-row={index}
-                aria-label={
-                  cardLabel(film) + (play ? ', continuar assistindo' : '')
-                }
-                className={cx(
-                  'block rounded-md no-underline motion-safe:transition-transform motion-safe:focus-visible:scale-105',
-                  HERO_FOCUS,
-                )}
-              >
-                <FinderCard film={film} priority={index < 2 && column < 6} />
-              </a>
-              <CardMenu
-                href={details}
-                playHref={playback}
-                film={film}
-                row={row.key}
-              />
-            </li>
-          )
-        })}
+      <ol className="flex snap-x snap-mandatory scroll-px-gutter gap-group overflow-x-auto px-gutter -my-2 py-2 [scrollbar-width:none] min-[900px]:scroll-px-gutter-wide min-[900px]:px-gutter-wide">
+        {row.films.map((film, column) => (
+          <li
+            key={film.id}
+            className="shrink-0 snap-start"
+            style={{ width: 'clamp(112px, 22.5vw, 160px)' }}
+          >
+            <RowCard
+              film={film}
+              row={row.key}
+              index={index}
+              priority={index < 2 && column < 6}
+              href={href}
+              marks={marks}
+            />
+          </li>
+        ))}
       </ol>
     </section>
   )
@@ -193,6 +228,8 @@ type FinderHomeProps = {
   /** What an empty home says. */
   empty: ReactNode
   trailerDevice?: TrailerDevice
+  /** What the one who chooses says of the cards (#2968). */
+  marks?: CardMarks
 }
 
 /** Where the hero's button goes: it plays at once, or a series she has not
@@ -206,13 +243,13 @@ function HomeLead({
   href,
   empty,
   trailerDevice,
-}: Omit<FinderHomeProps, 'heading'>) {
+}: Omit<FinderHomeProps, 'heading' | 'marks'>) {
   const feature = homeFeature(rows, attendees)
   const first = rows.find((row) => row.key === 'grupo')?.films[0]
   return feature?.kind === 'session' ? (
     <section
       aria-labelledby="active-session"
-      className="mx-4 mt-4 flex flex-col gap-2 rounded-md bg-raised p-4 sm:mx-8 lg:mx-12"
+      className="mx-gutter mt-4 flex flex-col gap-2 rounded-md bg-raised p-4 min-[900px]:mx-gutter-wide"
     >
       <h2 id="active-session" className="text-title-l">
         {feature.title}
@@ -235,7 +272,7 @@ function HomeLead({
       trailerDevice={trailerDevice}
     />
   ) : (
-    <div className="px-4 pt-8 sm:px-8 lg:px-12">{empty}</div>
+    <div className="px-gutter pt-8 min-[900px]:px-gutter-wide">{empty}</div>
   )
 }
 
@@ -246,6 +283,7 @@ export function FinderHome({
   heading,
   empty,
   trailerDevice,
+  marks,
 }: FinderHomeProps) {
   const home = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -258,7 +296,7 @@ export function FinderHome({
     return () => node.removeEventListener('keydown', keys)
   }, [])
   return (
-    <div ref={home} className="flex flex-col gap-6 pb-12">
+    <div ref={home} className="flex flex-col gap-section">
       <h1 className="sr-only">{heading}</h1>
       <HomeLead
         attendees={attendees}
@@ -267,7 +305,7 @@ export function FinderHome({
         empty={empty}
         trailerDevice={trailerDevice}
       />
-      <div className="px-4 sm:px-8 lg:px-12">
+      <div className="px-gutter min-[900px]:px-gutter-wide">
         <a
           data-reload
           href="/perfis"
@@ -280,11 +318,15 @@ export function FinderHome({
           Pedir filme
         </a>
       </div>
-      <div className="flex flex-col gap-6">
-        {rows.map((row, index) => (
-          <FinderRow key={row.key} row={row} index={index} href={href} />
-        ))}
-      </div>
+      {rows.map((row, index) => (
+        <FinderRow
+          key={row.key}
+          row={row}
+          index={index}
+          href={href}
+          marks={marks}
+        />
+      ))}
     </div>
   )
 }

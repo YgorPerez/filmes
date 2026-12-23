@@ -1,4 +1,5 @@
 import { plural } from './personal-words.ts'
+import { nextTriState } from './filter-cycle.ts'
 import { INDIVIDUAL_FILTERS } from './filter-fields.ts'
 import { useEffect } from 'react'
 import type { Film } from './screens'
@@ -72,28 +73,27 @@ export function usePredictionRetry(
 
 const values = (field?: string) => (field ? field.split(',') : [])
 
-/** The gallery's comma lists. Press again to remove an included or excluded value. */
-export function pick(
-  filters: Filters,
-  group: Group,
-  value: string,
-  excluding = false,
-) {
+/** The gallery's comma lists. A press takes a value of a facet that excludes
+ * one step along the cycle, and turns any other on or off. */
+export function pick(filters: Filters, group: Group, value: string) {
   const { cursor: _, ...next } = filters
   const { key, exclude } = group
   const had = values(next[key]).includes(value)
-  const excluded = exclude && values(next[exclude]).includes(value)
   const write = (field: string, add: boolean) => {
     const list = values(next[field]).filter((item) => item !== value)
     if (add) list.push(value)
     if (list.length) next[field] = list.join(',')
     else delete next[field]
   }
-  if (exclude || key === 'grupo' || key === 'oferta') {
+  if (exclude) {
+    // A link may name a value on both sides: it reads as excluded.
+    const excluded = values(next[exclude]).includes(value)
+    const state = nextTriState(excluded ? 'exclude' : had ? 'include' : 'none')
+    write(key, state === 'include')
+    write(exclude, state === 'exclude')
+  } else if (key === 'grupo' || key === 'oferta') {
     if (key === 'oferta') next[key] ??= 'assinatura,gratis'
-    const add = !excluded && !values(next[key]).includes(value)
-    write(key, add && !(exclude && excluding))
-    if (exclude) write(exclude, add && excluding)
+    write(key, !values(next[key]).includes(value))
   } else if (had || (key === 'ordem' && value === 'votos')) delete next[key]
   else next[key] = value
   if (!next.servico && !next['sem-servico']) delete next.oferta

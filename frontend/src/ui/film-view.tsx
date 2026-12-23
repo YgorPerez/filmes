@@ -41,7 +41,8 @@ import {
 } from './ds/film-header'
 import { Hint, PageHeader } from './ds/page-head'
 import { ScreenBackLink } from './ds/screen-back-link'
-import { noteWithConfidence, ratingText } from './ds/nota'
+import { StarScale } from './ds/star-scale'
+import { Stars } from './ds/stars'
 import { sessionSourceText, ownSourceText } from './account-labels'
 import {
   buttonClass,
@@ -95,7 +96,6 @@ import {
 import { TextArea, TextField } from './ds/field'
 import { Sheet } from './ds/sheet'
 import { useHydrated, ValidatedForm, PostAnswers } from './post-form'
-import { RatingScale } from './rating-scale'
 import { FilmPlayer, FilmWatchForm, PLAY_WIDTH } from './film-watch'
 import { shortDate, dayAndMonth, BACK_TO_EXPLORE } from './dates'
 import {
@@ -115,6 +115,7 @@ import {
   TITLE_PAGE,
   breakdownLines,
 } from '@filmes/finder/title-page'
+import { meanStarsLabel, starsLabel } from '@filmes/finder/stars'
 import { scoreOf, strongestLine } from '#/content/player-details'
 import { ServiceLogo } from './explore-tabs'
 import { WATCH, providerGroups, type ProviderGroup } from './service-ids'
@@ -256,16 +257,35 @@ type PredictedEntry = {
   slug: string
   /** "Você" or her name. */
   label: string
-  /** "8,3". */
-  text: string
-  /** How sure it is, 0 to 1 (#1702): "8,3 (84%)". */
+  /** 1 to 10. */
+  value: number
+  /** How sure it is, 0 to 1 (#1702). */
   confidence?: number
 }
 
-const shownText = (entry: PredictedEntry) =>
-  noteWithConfidence(entry.text, entry.confidence)
+/** "84%", or nothing when the version did not keep how sure it is. */
+const sureness = (confidence?: number) =>
+  confidence === undefined ? '' : ` (${Math.round(confidence * 100)}%)`
 
-/** The "previsto" line where each name opens her panel below it: "previsto · Você 8,3 · Iara 7,1 · como chegamos nisso?
+/** One Nota prevista on the line: "★ 4 (84%)", in the aisle light. */
+function PredictedStars({
+  who,
+  value,
+  confidence,
+}: {
+  who: string
+  value: number
+  confidence?: number
+}) {
+  return (
+    <span className="font-semibold whitespace-nowrap text-mark-ink">
+      <Stars rating={value} predicted who={who} confidence={confidence} />
+      <span aria-hidden="true">{sureness(confidence)}</span>
+    </span>
+  )
+}
+
+/** The "previsto" line where each name opens her panel below it: "previsto · Você ★ 4 · Iara ★ 3,5 · como chegamos nisso?
  * Toque no nome.", the last sentence on the Cartaz's first card only (#1405). The number is the app's reading, in the aisle
  * light's ink, outside the button (mark-ink never on a button); the invitation is said once, at the end (#1349). */
 function ExplainedPredicted({
@@ -296,14 +316,21 @@ function ExplainedPredicted({
               type="button"
               aria-expanded={shown?.person === entry.slug}
               aria-controls={shown?.person === entry.slug ? panel : undefined}
-              aria-label={BREAKDOWN.open(entry.label, shownText(entry))}
+              aria-label={BREAKDOWN.open(
+                entry.label,
+                starsLabel(entry.value) + sureness(entry.confidence),
+              )}
               onClick={() => toggle(entry.slug, film)}
               className="relative inline-flex min-h-6 cursor-pointer items-center underline decoration-dotted underline-offset-2 after:absolute after:top-1/2 after:left-1/2 after:h-touch after:w-[max(100%,44px)] after:-translate-1/2 after:content-['']"
             >
               {entry.label}
             </button>{' '}
-            <span aria-hidden="true" className="font-semibold text-mark-ink">
-              {shownText(entry)}
+            <span aria-hidden="true">
+              <PredictedStars
+                who={entry.label}
+                value={entry.value}
+                confidence={entry.confidence}
+              />
             </span>
           </span>
         ))}
@@ -325,7 +352,7 @@ const FRIENDS_WATCHED = {
   /** "esta série" on a Série de TV's page (#1043). */
   empty: (kind: 'film' | 'show' = 'film') =>
     `Ninguém que você segue registrou ${kind === 'show' ? 'esta série' : 'este filme'}.`,
-  average: (n: number) => `Média dos amigos: ${ratingText(n)}`,
+  average: (n: number) => `Média dos amigos: ${meanStarsLabel(n)}`,
 } as const
 
 // "Em N Listas" and "Nos Favoritos de" (#1174, map #1173), on the film page: the public Listas that hold the film, the ones
@@ -532,11 +559,8 @@ function Friend({ friend }: { friend: FriendWatched }) {
         )}
       </p>
       {entry.rating !== null && (
-        <p
-          aria-label={FEED.ratingLabel(entry.rating)}
-          className="text-control-s text-fg tabular-nums"
-        >
-          {FEED.rating(entry.rating)}
+        <p className="text-control-s text-fg">
+          <Stars rating={entry.rating} />
         </p>
       )}
       {entry.writeup !== null && (
@@ -624,7 +648,7 @@ type PredictedProps = {
   explain?: boolean
 }
 
-/** Each Presente's Nota prevista, in the people's order, under the title of "Por que": "previsto · Ana 8,3 (84%) · Iara 7,1
+/** Each Presente's Nota prevista, in the people's order, under the title of "Por que": "previsto · Ana ★ 4 (84%) · Iara ★ 3,5
  * (60%)", the numbers in the aisle light's ink, each with how sure it is when the version kept its spread (#1702). Her name
  * carries the hint of how many taste neighbours back it, when the version kept it; where the page gives a loader (#651), it
  * opens "Como chegamos nisso" instead, unless `explain` is off (the Cartaz card, #1644). A Presente with no Nota prevista is
@@ -651,7 +675,7 @@ export function Predicted({
         entries={shown.map(({ person, rating }) => ({
           slug: person.slug,
           label: person.label,
-          text: rating.text,
+          value: rating.value,
           ...(rating.confidence !== undefined && {
             confidence: rating.confidence,
           }),
@@ -676,9 +700,11 @@ export function Predicted({
                 {person.label}
               </Hint>
             )}{' '}
-            <span className="font-semibold whitespace-nowrap text-mark-ink">
-              {noteWithConfidence(rating.text, rating.confidence)}
-            </span>
+            <PredictedStars
+              who={person.label}
+              value={rating.value}
+              confidence={rating.confidence}
+            />
           </span>
         )
       })}
@@ -1221,12 +1247,13 @@ function RatingForm({
     >
       {(busy) => (
         <>
-          <RatingScale
+          <StarScale
             label={
               rating
                 ? rating.id.startsWith('notas_de_episodios:')
-                  ? 'Nota calculada pelos episódios: ' + rating.text
-                  : FILM_ACTIONS.ratingNow(rating.text, shortDate(rating.date))
+                  ? 'Nota calculada pelos episódios: ' +
+                    starsLabel(rating.value)
+                  : FILM_ACTIONS.ratingNow(rating.value, shortDate(rating.date))
                 : FILM_ACTIONS.yourRating
             }
             submit="nota"
@@ -1528,7 +1555,7 @@ function SeenFace({
           <>
             {' '}
             · <span className="sr-only">Nota </span>
-            {viewer.rating.value.toLocaleString('pt-BR')}/10
+            <Stars rating={viewer.rating.value} />
           </>
         )}
       </span>
@@ -2797,7 +2824,7 @@ function WhyLines({
         {viewer.predicted && (
           <p className="text-caption text-fg-2">
             {FILM_PAGE.predicted(
-              viewer.predicted.text,
+              viewer.predicted.value,
               viewer.predicted.raters,
               viewer.predicted.confidence,
             )}
@@ -3186,7 +3213,7 @@ type Covers = Readonly<Record<string, string | null>>
 function Page({ children }: { children: ReactNode }) {
   return (
     <div className="bg-canvas font-ui text-fg">
-      <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6">
+      <main className="mx-auto flex w-full max-w-page flex-col gap-6 px-gutter pt-2 min-[900px]:max-w-wide min-[900px]:pt-6">
         {children}
       </main>
     </div>
@@ -3637,7 +3664,7 @@ export function UnknownName() {
 // stamps the film's poster in the Explorar she came from (#1695), which then reads no page again.
 
 const MAIN =
-  'mx-auto flex w-full max-w-page flex-col bg-canvas px-4 pt-2 pb-tab-room font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-6'
+  'mx-auto flex w-full max-w-page flex-col bg-canvas px-gutter pt-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-6'
 
 type FilmScreenProps = {
   page: FilmPage | null
@@ -3679,7 +3706,7 @@ export function FilmScreen({
           !visitor && <ScreenBackLink back={back} />
         )}
         {page === null ? (
-          <div className="py-10">
+          <div className="pt-10">
             <EmptyState icon="alert" title={FILM_PAGE.unavailableTitle}>
               {FILM_PAGE.unavailable}
             </EmptyState>
@@ -3727,7 +3754,7 @@ export function FilmScreenSkeleton({ visitor = false }: { visitor?: boolean }) {
 export function UnknownFilm() {
   const { unknown } = FILM_PAGE
   return (
-    <main className={`${MAIN} py-10`}>
+    <main className={`${MAIN} pt-10`}>
       <EmptyState
         icon="film"
         title={unknown.title}

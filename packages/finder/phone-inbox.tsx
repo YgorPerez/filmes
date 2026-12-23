@@ -10,6 +10,7 @@ export function PhoneInbox({
   name,
   open,
   films,
+  unanswered,
 }: {
   receiver: ReturnType<typeof downloadReceiver>
   household: string
@@ -17,6 +18,8 @@ export function PhoneInbox({
   name: string
   open?: () => void
   films?: Download[]
+  /** Whether the server could not be reached, each time it is asked. */
+  unanswered?: (offline: boolean) => void
 }) {
   const [items, setItems] = useState<Incoming[]>([])
   const [failed, setFailed] = useState(false)
@@ -27,10 +30,18 @@ export function PhoneInbox({
         .read(household, person, films, () => current)
         .then(
           (result) => {
-            if (current) setItems(result)
+            if (!current) return
+            setItems(result)
+            unanswered?.(false)
           },
-          () => {
-            if (current) setItems([])
+          (error: unknown) => {
+            if (!current) return
+            setItems([])
+            unanswered?.(
+              error instanceof Object &&
+                'code' in error &&
+                error.code === 'offline',
+            )
           },
         )
     }
@@ -39,8 +50,9 @@ export function PhoneInbox({
     return () => {
       current = false
       clearInterval(timer)
+      unanswered?.(false)
     }
-  }, [household, person, films, receiver])
+  }, [household, person, films, receiver, unanswered])
   async function accept(item: Incoming, cancel = false) {
     try {
       await receiver.accept(household, { person, name }, item, cancel)

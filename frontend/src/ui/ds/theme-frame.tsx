@@ -82,7 +82,8 @@ const TYPE = [
   {
     name: 'body-m · 15',
     cls: 'text-body-m',
-    sample: 'Deu 10 de 10 a Central do Brasil (1998), também de Walter Salles.',
+    sample:
+      'Deu 5 estrelas a Central do Brasil (1998), também de Walter Salles.',
   },
   { name: 'control-m · 15', cls: 'text-control-m', sample: 'Ver 1.284 filmes' },
   {

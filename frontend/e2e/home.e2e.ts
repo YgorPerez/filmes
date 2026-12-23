@@ -63,20 +63,153 @@ test('Para você on the home, and a tap opens the film', async ({
   }))
   expect(widths.page).toBeLessThanOrEqual(widths.screen)
 
-  const first = forYou.locator('a[href^="/filme/"]').first()
+  const films = forYou.locator('a[href^="/filme/"]')
+  const first = films.first()
   await expect(first.getByRole('heading', { level: 3 })).toBeVisible()
   const href = await first.getAttribute('href')
   expect(href).toMatch(/^\/filme\/tt\d+$/)
-  // The page opens on the shelf's first film, whose Assistir is the screen's
-  // one velvet button (#2830).
+  // The page opens on one of the shelf's films, whose Assistir is the
+  // screen's one velvet button (#2830). The row under it starts at the next
+  // one (#2947).
   const watch = page.getByRole('main').getByRole('link', { name: 'Assistir' })
-  await expect(watch).toHaveAttribute('href', `${href}#continuar`)
+  const opened = (await watch.getAttribute('href'))!.replace('#continuar', '')
+  expect(opened).not.toBe(href)
+  await expect(forYou.locator(`a[href="${opened}"]`)).toHaveCount(1)
   await expect(velvets(page)).toHaveText(['Assistir'])
   await expect(
     page.getByRole('link', { name: 'Pedir filme', exact: true }),
   ).toBeVisible()
+  // Minha lista answers in place and is there when she comes back (#2943).
+  const list = page.getByRole('button', { name: 'Minha lista' })
+  const before = await list.getAttribute('aria-pressed')
+  const after = String(before === 'false')
+  await list.click()
+  await expect(list).toHaveAttribute('aria-pressed', after)
+  await page.reload()
+  await expect(list).toHaveAttribute('aria-pressed', after)
+  await list.click()
+  await expect(list).toHaveAttribute('aria-pressed', String(before))
   await first.click()
   await expect(page).toHaveURL(new RegExp(`${href}$`))
+})
+
+/** YouTube's player, as far as the hero talks to it: it answers the page's
+ * hello that it plays, and says back what the page told it of the sound. */
+const PLAYER = `<body style="background:teal"><script>
+onmessage = ({ data }) => {
+  const { event, func } = JSON.parse(data)
+  if (event === 'listening')
+    parent.postMessage('{"event":"infoDelivery","info":{"playerState":1}}', '*')
+  if (func?.endsWith('ute')) document.body.append(func)
+}</script>`
+
+/** The home on a stopped clock, with the trailers it asked YouTube for. */
+async function homeWithTrailer(page: Page, plays: boolean) {
+  await homeWithShelves(page)
+  const asked: string[] = []
+  await page.route('https://www.youtube-nocookie.com/**', (route) => {
+    asked.push(route.request().url())
+    return plays
+      ? route.fulfill({ contentType: 'text/html', body: PLAYER })
+      : route.abort()
+  })
+  await page.clock.install()
+  await page.goto('/')
+  const watch = page.getByRole('main').getByRole('link', { name: 'Assistir' })
+  await reactHydrated(watch)
+  await watch.focus()
+  return { asked, watch, trailer: page.getByTitle(/^Trailer de /) }
+}
+
+test(
+  'after a still moment the hero plays its trailer muted, never on a phone',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    const { asked, watch, trailer } = await homeWithTrailer(page, true)
+    expect(asked).toEqual([])
+    await page.clock.runFor(3_500)
+    if (info.project.name === 'mobile') {
+      await page.clock.runFor(10_000)
+      expect(asked).toEqual([])
+      await expect(trailer).toHaveCount(0)
+      return
+    }
+    // It says it plays, and only then is it in view, with its sound to turn on.
+    const sound = page.getByRole('button', { name: 'Ligar o som' })
+    await expect(async () => {
+      await page.clock.runFor(1_000)
+      await expect(sound).toBeVisible({ timeout: 500 })
+    }).toPass()
+    expect(new URL(asked[0]!).searchParams.get('mute')).toBe('1')
+    await expect(watch).toBeFocused()
+    await snap(page, info, 'home-trailer')
+    await sound.click()
+    const player = page.frameLocator('iframe[title^="Trailer de "]')
+    await expect(player.locator('body')).toContainText('unMute')
+    await page.getByRole('button', { name: 'Desligar o som' }).click()
+    await expect(player.locator('body')).toContainText('unMutemute')
+
+    // She stops it, the still is back, and the same button plays it again.
+    await page.getByRole('button', { name: 'Parar trailer' }).click()
+    await expect(trailer).toHaveCount(0)
+    await expect(sound).toHaveCount(0)
+    const again = page.getByRole('button', { name: 'Ver trailer' })
+    await expect(again).toBeFocused()
+    await page.clock.runFor(10_000)
+    await expect(trailer).toHaveCount(0)
+    await again.click()
+    await expect(async () => {
+      await page.clock.runFor(1_000)
+      await expect(sound).toBeVisible({ timeout: 500 })
+    }).toPass()
+
+    // Out of view it stops, and comes back after another still moment.
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight))
+    await expect(trailer).toHaveCount(0)
+    await page.evaluate(() => scrollTo(0, 0))
+    await expect(async () => {
+      await page.clock.runFor(1_000)
+      await expect(sound).toBeVisible({ timeout: 500 })
+    }).toPass()
+    expect(asked).toHaveLength(3)
+  },
+)
+
+test('a trailer that does not play leaves the still, and says nothing', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'a phone asks for no trailer')
+  const { asked, trailer } = await homeWithTrailer(page, false)
+  await expect(async () => {
+    await page.clock.runFor(1_000)
+    expect(asked).toHaveLength(1)
+  }).toPass()
+  await expect(trailer).toHaveCount(1)
+  await page.clock.runFor(21_000)
+  await expect(trailer).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Ligar o som' })).toHaveCount(0)
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('with reduced motion the still stays until she asks for the trailer', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'a phone asks for no trailer')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { asked } = await homeWithTrailer(page, true)
+  await page.clock.runFor(10_000)
+  expect(asked).toEqual([])
+  await page.getByRole('button', { name: 'Ver trailer' }).click()
+  const stop = page.getByRole('button', { name: 'Parar trailer' })
+  await expect(stop).toBeFocused()
+  await expect(async () => {
+    await page.clock.runFor(1_000)
+    await expect(page.getByRole('button', { name: 'Ligar o som' })).toBeVisible(
+      { timeout: 500 },
+    )
+  }).toPass()
+  await stop.click()
+  await expect(page.getByTitle(/^Trailer de /)).toHaveCount(0)
 })
 
 // Hoje open to a visitor (#2063, map #2059): no taste, but the invitation
@@ -218,6 +351,42 @@ test('with a mouse, the next arrow moves Para você', async ({ page }, info) => 
   }))
   expect(widths.page).toBeLessThanOrEqual(widths.screen)
 })
+
+// A finger held on a card (#2968) opens its sheet, not the film nor the
+// browser's menu; her list changes there and is put back.
+test(
+  'a long press on a card opens its sheet, and Minha lista answers there',
+  { tag: '@layout' },
+  async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'a finger')
+    await homeWithShelves(page)
+    const card = page
+      .getByRole('region', { name: 'Para você', exact: true })
+      .locator('a[href^="/filme/"]')
+      .first()
+    await reactHydrated(card)
+    await card.scrollIntoViewIfNeeded()
+    const box = (await card.boundingBox())!
+    const at = { x: box.x + box.width / 2, y: box.y + box.height / 3 }
+    const touch = await page.context().newCDPSession(page)
+    const sheet = page.getByRole('dialog')
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [at],
+    })
+    await expect(sheet).toBeVisible()
+    await touch.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+    })
+    const list = sheet.getByRole('button', { name: 'Minha lista' })
+    for (const on of ['true', 'false']) {
+      await list.click()
+      await expect(list).toHaveAttribute('aria-pressed', on)
+    }
+    await expect(page).toHaveURL(/\/$/)
+  },
+)
 
 test('the first keyboard action pages the home shelf without a mouse', async ({
   page,

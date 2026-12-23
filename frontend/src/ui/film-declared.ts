@@ -1,10 +1,9 @@
 import {
   type FilmNotice,
-  type FilmRefusal,
   type StatementSide,
   REWATCH_STATEMENT,
 } from '#/content/person-action'
-import { ratingText } from './ds/nota'
+import { predictedLabel, starsLabel } from '@filmes/finder/stars'
 import type {
   ClassIndRating,
   NameRole,
@@ -21,6 +20,7 @@ import type {
 import { createContext, useContext } from 'react'
 import { listed, shortDate } from './dates'
 import { ownSourceText } from './account-labels'
+import { FILM_REFUSALS } from './film-refusals'
 import { yearInReviewTitle } from './page-pending'
 
 type ByKind = { readonly film: string; readonly show: string }
@@ -34,10 +34,10 @@ export const FILM_ACTIONS = {
   yourRating: 'Sua nota',
   /** Her Nota now and its day, the scale's name over the cells that
    * change it (#923, #1087): the one line that says it. */
-  ratingNow: (value: string, date: string) =>
-    `Sua nota: ${ratingText(value)} · ${date}`,
-  /** Under the scale (#970): a tap on a number gives the Nota. */
-  rateHint: 'Um toque no número grava a nota.',
+  ratingNow: (value: number, date: string) =>
+    `Sua nota: ${starsLabel(value)} · ${date}`,
+  /** Under the scale (#970): a tap gives the Nota. */
+  rateHint: 'Toque na estrela, ou na metade dela, para gravar.',
   want: 'Quero ver',
   unwant: 'Tirar da minha lista',
   logWatch: 'Registrar que vi',
@@ -110,16 +110,7 @@ export const FILM_ACTIONS = {
   showNotices: {
     vetado: 'Veto gravado: a série não aparece mais nas suas Sessões.',
   } satisfies Partial<Record<FilmNotice, string>>,
-  refusals: {
-    pedido: 'Faltou um campo, ou a nota não é de 1 a 10.',
-    item: 'Esse Veto já não está no seu arquivo.',
-    indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
-    falha: 'Não deu para salvar. O erro ficou registrado.',
-    'visto-fora':
-      'Este filme veio de um import ou de uma Sessão: o Já visto não sai por aqui.',
-    expirou:
-      'Passaram os 10 segundos do Desfazer. Marque Vi de novo se quiser.',
-  } satisfies Record<FilmRefusal, string>,
+  refusals: FILM_REFUSALS,
 } as const
 
 /** The Ficha técnica's words (#561). A pair is the label for one and for
@@ -328,7 +319,7 @@ export const NAME_PAGE = {
         : `${parts.slice(0, -1).join(', ')} e ${parts.at(-1)}`
     return line.charAt(0).toUpperCase() + line.slice(1)
   },
-  rated: (value: number) => `sua nota: ${ratingText(value)}`,
+  rated: (value: number) => `sua nota: ${starsLabel(value)}`,
   seen: 'você já viu',
   you: 'Você e este nome',
   /** Her elo weight on a role of the name, said only when it changes the
@@ -411,8 +402,8 @@ export const FILM_PAGE = {
    * quotes around it. */
   review: 'Sua resenha',
   /** With how sure it is (#1702). */
-  predicted: (value: string, raters: number, confidence: number) =>
-    `Nota prevista para você: ${value}, com ${Math.round(confidence * 100)}% de confiança, pela nota de ${raters} ${raters === 1 ? 'pessoa' : 'pessoas'} de gosto parecido`,
+  predicted: (value: number, raters: number, confidence: number) =>
+    `${predictedLabel({ value, confidence })}, pela nota de ${raters} ${raters === 1 ? 'pessoa' : 'pessoas'} de gosto parecido`,
   /** Not a promise the lines may not keep (#1043). */
   why: 'Por que pode ser para você',
   /** The same list, on a film she saw or whose strongest line weighs
@@ -446,8 +437,8 @@ export const FILM_PAGE = {
       {
         label: 'Dar nota',
         does: {
-          film: 'Entre para dar uma nota de 1 a 10: é por elas que o Finder aprende o seu gosto.',
-          show: 'Entre para dar uma nota de 1 a 10: é por elas que o Finder aprende o seu gosto.',
+          film: 'Entre para dar de meia a 5 estrelas: é por elas que o Finder aprende o seu gosto.',
+          show: 'Entre para dar de meia a 5 estrelas: é por elas que o Finder aprende o seu gosto.',
         },
       },
       {
@@ -627,7 +618,6 @@ export const YEAR_IN_REVIEW_CARD = {
     `${yearInReviewCardFilmsFilms(filmCount)} · ${hours(hourCount)}`,
   top: 'As maiores Notas',
   firstAndLast: 'O primeiro e o último',
-  rating: ratingText,
   /** TMDB's name where its posters are (the credits' rule). */
   posters: 'Pôsteres: TMDB',
   share: {
@@ -688,7 +678,6 @@ export const YEAR_IN_REVIEW = {
     title: 'As maiores Notas',
     caption: (year: number) => `Os filmes de ${year} com as suas maiores Notas`,
   },
-  rating: ratingText,
   people: {
     title: 'Quem mais apareceu',
     director: 'Diretor',

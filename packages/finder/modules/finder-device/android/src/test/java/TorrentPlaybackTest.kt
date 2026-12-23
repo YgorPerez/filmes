@@ -169,7 +169,12 @@ class TorrentPlaybackTest {
         controller.pause().stop().destroy()
     }
 
-    /** #2819: the film goes on from a source that was ready all along. */
+    /**
+     * #2819: the film goes on from a source that was ready all along. Paused, as every test that seeks
+     * past the 20 s of a source that played well: a playing title has moved before it is ready, by as much
+     * as the machine is slow, and the seek then falls short of them (#3014).
+     */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun twoSourcesStayReadyForAsLongAsTheFilmPlaysAndTakeOverWhenItStops() {
         answerSix()
         playing('a')
@@ -202,6 +207,7 @@ class TorrentPlaybackTest {
             })
     }
 
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
     @Test fun onWifiTheTorrentThatPlayedWaitsForTheNextPlay() {
         onWifi()
         val stops = fake.stops
@@ -269,9 +275,9 @@ class TorrentPlaybackTest {
             idle()
             assertSame(first, player())
             assertEquals(1, phone.asked.size)
-            val baixar = (phone.findViewById<ViewGroup>(android.R.id.content)).allViews
-                .filterIsInstance<Button>().count { it.contentDescription == "Baixar" }
-            assertEquals(1, baixar)
+            val screen = phone.findViewById<ViewGroup>(android.R.id.content)
+            screen.allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()
+            assertEquals(1, screen.allViews.count { it.tag == "menu:Baixar" })
         }
     }
 

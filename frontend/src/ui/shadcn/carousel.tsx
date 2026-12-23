@@ -14,6 +14,7 @@ import {
 } from 'react'
 import { IconButton } from '../ds/button'
 import { cx } from '../ds/cx'
+import { inSheet } from './utils'
 
 // shadcn's Carousel (#1337), on Embla, as `button.tsx` is shadcn's Button:
 // the same pieces (Carousel, CarouselContent, CarouselItem and the two
@@ -184,7 +185,8 @@ export function Carousel({
     }
   }
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!on) return
+    // A card's sheet has arrows of its own (the stars).
+    if (!on || inSheet(event.target)) return
     if (event.key === 'ArrowLeft') prev()
     else if (event.key === 'ArrowRight') next()
     else return
@@ -220,8 +222,8 @@ export function Carousel({
 // list's padding puts the first card at the column's edge, and under Embla the last slot's margin ends the last one
 // there. The Galeria's links wrap from 900px.
 const GUTTER = {
-  viewport: '-mx-4',
-  list: 'scroll-px-4 px-4 group-data-[carousel=on]/carousel:[&>li:last-child]:mr-4',
+  viewport: '-mx-gutter',
+  list: 'scroll-px-gutter px-gutter group-data-[carousel=on]/carousel:[&>li:last-child]:mr-gutter',
 }
 const RING = {
   viewport: '-mx-1',
@@ -234,7 +236,11 @@ const WRAPS = {
 
 const VARIANTS = {
   /** A shelf of poster cards (Hoje, the Galeria). */
-  shelf: { viewport: GUTTER.viewport, list: `${GUTTER.list} gap-3 pb-2` },
+  // The 8px a card's focus ring needs under it is not the shelf's room.
+  shelf: {
+    viewport: `${GUTTER.viewport} -mb-2`,
+    list: `${GUTTER.list} gap-group pb-2`,
+  },
   /** The cast on the film's page. */
   cast: {
     viewport: GUTTER.viewport,

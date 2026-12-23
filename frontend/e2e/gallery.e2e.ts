@@ -8,7 +8,7 @@
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import { personView, recommend, recommendSession } from '@filmes/engine'
-import { type Locator, type Page } from '@playwright/test'
+import { type Locator, type Page, type TestInfo } from '@playwright/test'
 import {
   addOwner,
   addPerson,
@@ -47,8 +47,8 @@ const posters = (page: Page) =>
     .getByRole('list', { name: /^(Títulos|Filmes|Anime)$/ })
     .getByRole('listitem')
 
-/** A poster's ⋯ menu (#2718): Já vi, Quero ver and the Indicação live
- * there, as on Início. Before the page hydrates, the button does nothing. */
+/** A poster's ⋯ sheet (#2968): Já vi, her stars, Minha lista and the
+ * Indicação live there, as on Início. Before the page hydrates, the button does nothing. */
 async function cardMenu(page: Page, poster: Locator) {
   const menu = page
     .getByRole('dialog')
@@ -317,15 +317,16 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
   await page.goto('/explorar?ordem=nota')
   const shelves = page.getByRole('navigation', { name: 'Destaques' })
 
-  await shelves.getByRole('link', { name: 'Os 250 de maior nota' }).click()
+  await shelves.getByRole('link', { name: 'Top 250' }).click()
   await expect(page).toHaveURL(/\/explorar\?maior_nota=sim&ordem=nota$/)
   await expect(resultCount(page)).toHaveText('2 títulos')
   await expect(posters(page).first().getByRole('link')).toHaveAccessibleName(
     /^As Horas Lentas \(2021\), 1h44, IMDb 7,4/,
   )
-  await expect(
-    shelves.getByRole('link', { name: 'Os 250 de maior nota' }),
-  ).toHaveAttribute('aria-current', 'page')
+  await expect(shelves.getByRole('link', { name: 'Top 250' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
   await snap(page, info, 'galeria-prateleira')
   await shelves.getByRole('link', { name: 'Criterion' }).click()
   await expect(page).toHaveURL(/curadoria=Q1204187&maior_nota=sim&ordem=nota$/)
@@ -333,7 +334,7 @@ test('a shelf opens the filtered Galeria with the filter in the address', async 
 
   await shelves.getByRole('link', { name: 'Palma de Ouro' }).click()
   await expect(page).toHaveURL(/premio=Q179808&maior_nota=sim&ordem=nota$/)
-  await shelves.getByRole('link', { name: 'Os 250 de maior nota' }).click()
+  await shelves.getByRole('link', { name: 'Top 250' }).click()
   await expect(page).toHaveURL(/premio=Q179808&ordem=nota$/)
   await expect(page.getByText('Nenhum título com esses filtros')).toBeVisible()
   await expect(
@@ -363,8 +364,10 @@ test(
         .filter({ hasText: 'Onde assistir' }),
     ).toBeVisible()
     await expect(
-      page.getByRole('button', { name: 'Tirar Já vi? Sim' }),
-    ).toBeVisible()
+      page
+        .locator('[data-chip-row]')
+        .getByRole('link', { name: 'Já vi', exact: true }),
+    ).toHaveAttribute('aria-current', 'true')
     await snap(page, info, 'galeria-modo-dar-notas')
 
     await page.getByRole('link', { name: 'Voltar ao Explorar' }).click()
@@ -375,12 +378,10 @@ test(
   },
 )
 
-// Dar notas starts at "Já vi? Não" (#1977): a chip she takes away, and
+// Dar notas starts at "Não vi" (#1977): the row's switch takes it away, and
 // the address keeps her choice (`todos=1`) through a reload, so the films
 // she rated come back, in the grid and in the count.
-test('Dar notas starts at Já vi? Não, and taking it away sticks', async ({
-  page,
-}) => {
+test('Dar notas starts at Não vi, and Tanto faz sticks', async ({ page }) => {
   await loginAsBruno(page)
   await page.goto('/galeria/avaliar?q=farol')
   await expect(page).toHaveURL(/\/explorar\?avaliar=1&q=farol$/)
@@ -390,9 +391,18 @@ test('Dar notas starts at Já vi? Não, and taking it away sticks', async ({
   await expect(farol).toHaveCount(0)
   const unseen = Number((await count.innerText()).replace(/\D/g, ''))
 
-  const chip = page.getByRole('button', { name: 'Tirar Já vi? Não' })
-  await reactHydrated(chip)
-  await chip.click()
+  const seen = page.locator('[data-chip-row]')
+  const unset = seen.getByRole('link', { name: 'Tanto faz' })
+  await expect(seen.getByRole('link', { name: 'Não vi' })).toHaveAttribute(
+    'aria-current',
+    'true',
+  )
+  // The switch says it: no chip says it again (#2947).
+  await expect(
+    page.getByRole('button', { name: 'Tirar Já vi? Não' }),
+  ).toHaveCount(0)
+  await reactHydrated(unset)
+  await unset.click()
   await expect(page).toHaveURL(/[?&]todos=1(&|$)/)
   await expect(page).not.toHaveURL(/[?&]visto=/)
   await expect(farol).toBeVisible()
@@ -402,7 +412,7 @@ test('Dar notas starts at Já vi? Não, and taking it away sticks', async ({
 
   await page.reload()
   await expect(page).toHaveURL(/[?&]todos=1(&|$)/)
-  await expect(chip).toHaveCount(0)
+  await expect(unset).toHaveAttribute('aria-current', 'true')
   await expect(farol).toBeVisible()
 })
 
@@ -419,7 +429,9 @@ test('Dar notas keeps both an unrestricted grid and an explicit Já vi filter', 
   await expect(
     page.getByRole('button', { name: 'Tirar Já vi? Não' }),
   ).toHaveCount(0)
-  await expect(page.getByText('Avaliando como Bruno')).toBeVisible()
+  await expect(
+    page.getByText('Mais 9 notas e a gente começa a acertar'),
+  ).toBeVisible()
   await explore.click()
   await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
   await expect(
@@ -454,7 +466,9 @@ test('a logo turns its service on, and the offer type says what counts', async (
     page.getByRole('link', { name: 'Guardiões: Hora Final (2026)' }),
   ).toBeVisible()
   await snap(page, info, 'galeria-servicos')
-  await pick(page, 'Onde assistir', 'Netflix')
+  await pick(page, 'Onde assistir', 'Netflix , incluído')
+  await expect(page).toHaveURL(/\/explorar\?sem-servico=8$/)
+  await pick(page, 'Onde assistir', 'Netflix , excluído')
   await expect(page).toHaveURL(/\/explorar$/)
   await expect(menu).toBeHidden()
 
@@ -508,7 +522,7 @@ test('the rating mode writes five Notas in one Pronto', async ({
   const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
   const titles: string[] = []
   // Tapped before the page hydrates, a poster does nothing: tap again.
-  for (const [i, key] of ['8', '7', '9', '0', '5'].entries()) {
+  for (const [i, key] of ['4', '3', '5', '2', '1'].entries()) {
     const label = (await buttons.nth(i).getAttribute('aria-label')) ?? ''
     titles.push(label.replace(/ \(\d{4}\).*$/, ''))
     await expect(async () => {
@@ -532,8 +546,10 @@ test('the rating mode writes five Notas in one Pronto', async ({
     page.getByRole('status').filter({ hasText: '5 notas salvas.' }),
   ).toBeVisible()
   await expect(
-    page.getByText('Mais 15 notas e a gente começa a acertar'),
+    page.getByText('Mais 15 notas e a gente começa a acertar', { exact: true }),
   ).toBeVisible()
+  // Written, nothing waits: the bar at the foot is gone.
+  await expect(page.getByText('5 notas a gravar')).toHaveCount(0)
 
   await page.goto(`/pessoas/${slug}`)
   await section(page, 'Notas').getByText('Ver as Notas, uma a uma').click()
@@ -541,9 +557,26 @@ test('the rating mode writes five Notas in one Pronto', async ({
     await expect(section(page, 'Notas').getByText(title)).toBeVisible()
 })
 
+/** Four stars on the open strip by keyboard (#2964): an arrow goes from the
+ * heading onto the stars and walks them half by half. */
+async function giveFourByKeyboard(page: Page, info: TestInfo) {
+  const half = (stars: string) =>
+    page
+      .getByRole('dialog', { name: /^Nota de / })
+      .getByRole('button', { name: `${stars} de 5 estrelas`, exact: true })
+  await page.keyboard.press('ArrowRight')
+  await expect(half('0,5')).toBeFocused()
+  await page.keyboard.press('End')
+  await page.keyboard.press('ArrowLeft')
+  await expect(half('4,5')).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await snap(page, info, 'galeria-avaliar-estrelas')
+  await page.keyboard.press('Enter')
+}
+
 test('the Nota sheet opens film details and returns with its draft', async ({
   page,
-}) => {
+}, info) => {
   const name = ownName('Detalhes')
   const email = `${name.toLowerCase().replace(' ', '.')}@example.org`
   await addOwner(name, email)
@@ -559,10 +592,7 @@ test('the Nota sheet opens film details and returns with its draft', async ({
     })
   }).toPass()
 
-  await page
-    .getByRole('dialog', { name: /^Nota de / })
-    .getByRole('button', { name: 'Nota 8' })
-    .click()
+  await giveFourByKeyboard(page, info)
   await posters.nth(1).click()
   await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
   const nota = page.getByRole('dialog', { name: /^Nota de / })
@@ -575,18 +605,23 @@ test('the Nota sheet opens film details and returns with its draft', async ({
   await details.getByRole('button', { name: 'Fechar' }).click()
 
   await expect(nota).toBeVisible()
-  await nota.getByRole('button', { name: 'Nota 7' }).click()
+  await nota
+    .getByRole('button', { name: '3,5 de 5 estrelas', exact: true })
+    .click()
   await expect(page.getByText('2 notas a gravar')).toBeVisible()
   await page.getByRole('button', { name: 'Pronto' }).click()
   await expect(
     page.getByRole('status').filter({ hasText: '2 notas salvas.' }),
   ).toBeVisible()
   await page.reload()
-  for (const [index, value] of [8, 7].entries()) {
+  for (const [index, value] of ['4', '3,5'].entries()) {
     await posters.nth(index).click()
     await expect(nota).toContainText(name)
     await expect(
-      nota.getByRole('button', { name: 'Nota ' + value }),
+      nota.getByRole('button', {
+        name: value + ' de 5 estrelas',
+        exact: true,
+      }),
     ).toHaveAttribute('aria-pressed', 'true')
     await nota.getByRole('button', { name: 'Fechar' }).click()
     await expect(posters.nth(index)).toBeFocused()
@@ -671,8 +706,12 @@ test('the rating mode asks before a tab takes the draft away', async ({
   // the first Nota of the draft (#1558), and the browser's scroll
   // anchoring keeps the posters in place.
   const before = (await buttons.nth(1).boundingBox())?.y ?? 0
-  await strip.getByRole('button', { name: 'Nota 8' }).click()
-  await expect(buttons.nth(1)).toHaveAccessibleName(/, Já vi · 8 de 10$/)
+  await strip
+    .getByRole('button', { name: '4 de 5 estrelas', exact: true })
+    .click()
+  await expect(buttons.nth(1)).toHaveAccessibleName(
+    /, Já vi · 4 de 5 estrelas$/,
+  )
   expect(
     Math.abs(((await buttons.nth(1).boundingBox())?.y ?? 0) - before),
   ).toBeLessThan(2)
@@ -711,11 +750,11 @@ test('the rating mode asks before a tab takes the draft away', async ({
   await expect(page.getByRole('button', { name: first })).toHaveCount(0)
 })
 
-// The poster's Já vi (#562): a Dono of this test alone (each project has
+// The stars of the poster's sheet (#562, #2968): a Dono of this test alone (each project has
 // its own, as they share the server) rates a film she has not seen 8 from
 // the grid. The poster wears the stamp, Meu gosto lists the Nota, and with
 // "Não vi" on, the film leaves the grid on reload.
-test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
+test('a poster’s stars write a Nota of 8 and stamp the poster', async ({
   page,
 }, info) => {
   const email = `gal-${info.project.name}@example.org`
@@ -727,23 +766,19 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   const label =
     (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
   const title = label.replace(/ \(\d{4}\).*$/, '')
-  await (
-    await cardMenu(page, poster)
-  )
-    .getByRole('button', { name: /^Já vi/ })
+  const menu = await cardMenu(page, poster)
+  await menu
+    .getByRole('button', { name: '4 de 5 estrelas', exact: true })
     .click()
-  await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
-  await page.getByRole('button', { name: 'Nota 8' }).click()
   // The write is a commit to filmes-dados: slow on a busy machine.
   await expect(
-    poster.getByRole('link', { name: /Já vi · 8 de 10/ }),
+    poster.getByRole('link', { name: /Já vi · 4 de 5 estrelas/ }),
   ).toBeVisible({
     timeout: 15_000,
   })
   await snap(page, info, 'galeria-ja-vi')
-  const undo = (await cardMenu(page, poster)).getByRole('button', {
-    name: 'Desfazer',
-  })
+  // The sheet is still open, and takes back what she has just said.
+  const undo = menu.getByRole('button', { name: 'Desfazer' })
   await expect(undo).toBeVisible()
   await page.context().setOffline(true)
   await undo.click()
@@ -763,13 +798,13 @@ test('a poster’s Já vi writes a Nota of 8 and stamps the poster', async ({
   const row = section(page, 'Notas').getByRole('listitem').filter({
     hasText: title,
   })
-  await expect(row.getByText('nota 8 de 10')).toBeVisible()
+  await expect(row.getByText('4 de 5 estrelas', { exact: true })).toBeVisible()
 })
 
 // Filmes / Séries (#531): a Dono of this test alone switches to the Séries
 // de TV, which are the fixture's four, and rates Vila Serena 9 from its
 // poster: a Nota of the show, on Meu gosto like a film's.
-test('the Séries list the fixture’s shows, and a poster’s Já vi writes a show Nota', async ({
+test('the Séries list the fixture’s shows, and a poster’s stars write a show Nota', async ({
   page,
 }, info) => {
   const email = `gal-series-${info.project.name}@example.org`
@@ -794,13 +829,13 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
   await (
     await cardMenu(page, vila)
   )
-    .getByRole('button', { name: /^Já vi/ })
+    .getByRole('button', { name: '4,5 de 5 estrelas', exact: true })
     .click()
-  await expect(page.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
-  await page.getByRole('button', { name: 'Nota 9' }).click()
   // The write is a commit to filmes-dados: slow on a busy machine.
   await expect(
-    vila.getByRole('link', { name: /3 temporadas, IMDb 8,4, Já vi · 9 de 10/ }),
+    vila.getByRole('link', {
+      name: /3 temporadas, IMDb 8,4, Já vi · 4,5 de 5 estrelas/,
+    }),
   ).toBeVisible({
     timeout: 15_000,
   })
@@ -810,7 +845,9 @@ test('the Séries list the fixture’s shows, and a poster’s Já vi writes a s
   const row = section(page, 'Notas').getByRole('listitem').filter({
     hasText: 'Vila Serena',
   })
-  await expect(row.getByText('nota 9')).toBeVisible()
+  await expect(
+    row.getByText('4,5 de 5 estrelas', { exact: true }),
+  ).toBeVisible()
 })
 
 // Todos, Filmes, Séries and Anime (#2713): Todos is the default and mixes
@@ -847,10 +884,10 @@ test('Todos mixes films and séries, each poster opens its own page, and Anime p
   ).toHaveAttribute('href', '/filme/tt9271301')
 })
 
-// "Quero ver" (#566): a Dono of this test alone puts the first film of the
-// grid on her Lista do Finder from the poster's bookmark (#1043); "Na minha
+// "Minha lista" (#566, #2968): a Dono of this test alone puts the first film of the
+// grid on her Lista do Finder from the poster's sheet; "Na minha
 // lista" shows it; taking it off, it leaves that filter.
-test('“Quero ver” puts a film on her list and takes it off', async ({
+test('“Minha lista” puts a film on her list and takes it off', async ({
   page,
 }, info) => {
   const email = `lia-${info.project.name}@example.org`
@@ -862,21 +899,21 @@ test('“Quero ver” puts a film on her list and takes it off', async ({
   const label =
     (await poster.getByRole('link').first().getAttribute('aria-label')) ?? ''
   const toggle = (await cardMenu(page, poster)).getByRole('button', {
-    name: 'Quero ver',
+    name: 'Minha lista',
   })
   await toggle.click()
   // The write is a commit to filmes-dados: slow on a busy machine.
   await expect(toggle).toHaveAttribute('aria-pressed', 'true', {
     timeout: 15_000,
   })
-  await snap(page, info, 'galeria-quero-ver')
+  await snap(page, info, 'galeria-minha-lista')
 
   await page.goto('/explorar?lista=sim')
   await expect(posters(page)).toHaveCount(1)
   const listed = posters(page).first()
   await expect(listed.getByRole('link', { name: label })).toBeVisible()
   const off = (await cardMenu(page, listed)).getByRole('button', {
-    name: 'Quero ver',
+    name: 'Minha lista',
   })
   await off.click()
   await expect(off).toHaveAttribute('aria-pressed', 'false', {
@@ -977,7 +1014,9 @@ test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   await expect(page.getByText('2 filmes da saga a gravar')).toBeAttached()
   await snap(page, info, 'avaliar-saga-folha')
   await sheet.getByRole('button', { name: 'Próximo' }).click()
-  await sheet.getByRole('button', { name: 'Nota 8' }).click()
+  await sheet
+    .getByRole('button', { name: '4 de 5 estrelas', exact: true })
+    .click()
   await snap(page, info, 'avaliar-saga-nota')
   await sheet.getByRole('button', { name: 'Pular' }).click()
   await sheet.getByRole('button', { name: 'Gravar', exact: true }).click()
@@ -1005,14 +1044,13 @@ test('two offline gallery tabs preserve both ratings and require a choice after 
     await (
       await cardMenu(tab, posters(tab).first())
     )
-      .getByRole('button', { name: /^Já vi/ })
-      .click()
-    await expect(tab.getByRole('dialog', { name: /^Nota de / })).toBeVisible()
+      .getByRole('button', { name: '4 de 5 estrelas', exact: true })
+      .waitFor()
   }
   await context.setOffline(true)
   await Promise.all([
-    page.getByRole('button', { name: 'Nota 8', exact: true }).click(),
-    other.getByRole('button', { name: 'Nota 6', exact: true }).click(),
+    page.getByRole('button', { name: '4 de 5 estrelas', exact: true }).click(),
+    other.getByRole('button', { name: '3 de 5 estrelas', exact: true }).click(),
   ])
   const pending = page.getByRole('complementary', {
     name: 'Alterações pendentes',
@@ -1023,7 +1061,7 @@ test('two offline gallery tabs preserve both ratings and require a choice after 
   await other.close()
   await context.setOffline(false)
   await expect(retry).toHaveCount(0)
-  await expect(pending).toContainText(/No servidor · Nota [68]/)
+  await expect(pending).toContainText(/No servidor · [34] de 5 estrelas/)
   await snap(page, info, 'galeria-conflito')
   await pending.getByText('Manter a do servidor').click()
   await expect(pending).toHaveCount(0)
@@ -1104,7 +1142,7 @@ test(
 )
 
 test(
-  'the sheet clears a repeated choice and still allows exclusion',
+  'three taps on a value include it, exclude it and take it off',
   { tag: '@layout' },
   async ({ page }) => {
     await loginAsBruno(page)
@@ -1118,11 +1156,11 @@ test(
     const award = facet.getByRole('button', { name: /^Palma de Ouro/ })
     await award.click()
     await expect(award).toHaveAttribute('data-state', 'include')
-    await award.click()
-    await expect(award).toHaveAttribute('data-state', 'none')
-    await facet.getByText('Excluir', { exact: true }).click()
+    // The browser puts a space before a visually hidden word.
+    await expect(award).toHaveAccessibleName('Palma de Ouro , incluído')
     await award.click()
     await expect(award).toHaveAttribute('data-state', 'exclude')
+    await expect(award).toHaveAccessibleName('Palma de Ouro , excluído')
     await award.click()
     await expect(award).toHaveAttribute('data-state', 'none')
     if (onPhone(page))
@@ -1200,7 +1238,9 @@ test(
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Explorar')
     // Spec #2709 D6: the search row, then the chip row, then the posters.
     const search = await page.getByRole('search').boundingBox()
-    const chips = await page.locator('[data-chip-row]').boundingBox()
+    // From 560px the row has no box of its own: its chips wrap with Dar notas.
+    const row = page.locator('[data-chip-row]')
+    const chips = await (onPhone(page) ? row : row.locator('..')).boundingBox()
     const poster = await posters(page).first().boundingBox()
     expect(search && chips && poster).toBeTruthy()
     if (!search || !chips || !poster) return
@@ -1214,6 +1254,294 @@ test(
   },
 )
 
+// Ordenar (#2942, map #2937 D12 to D14): beside Filtros over the chips, in
+// Explorar and in Dar notas, with the order and the size of the posters,
+// which this browser keeps.
+const orderButton = (page: Page) =>
+  page.getByRole('button', { name: /^Ordenar e exibir: / })
+
+async function openOrder(page: Page) {
+  const panel = page.getByRole('dialog', { name: 'Ordenar e exibir' })
+  await expect(async () => {
+    if (!(await panel.isVisible())) await orderButton(page).click()
+    await expect(panel).toBeVisible({ timeout: 1000 })
+  }).toPass()
+  return panel
+}
+
+const postersInALine = (page: Page) =>
+  page
+    .getByRole('list', { name: /^(Títulos|Filmes)$/ })
+    .evaluate(
+      (list) => getComputedStyle(list).gridTemplateColumns.split(' ').length,
+    )
+
+test(
+  'Ordenar stays in view beside Filtros wherever the chips are, in Explorar and in Dar notas',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    const width = Math.min(page.viewportSize()!.width, 1280)
+    // The narrowest phone, or the desktop as it is.
+    if (width < 560) await page.setViewportSize({ width: 360, height: 740 })
+    for (const path of ['/explorar', '/explorar?avaliar=1']) {
+      await page.goto(path)
+      await reactHydrated(orderButton(page))
+      const row = page.locator('[data-chip-row]')
+      const filters = page.getByRole('button', { name: /^Filtros/ })
+      for (const at of [0, 0.5, 1]) {
+        await row.evaluate((element, share) => {
+          element.scrollLeft = element.scrollWidth * share
+        }, at)
+        await expect(orderButton(page)).toBeInViewport({ ratio: 1 })
+        await expect(filters).toBeInViewport({ ratio: 1 })
+      }
+      const [search, filter, order] = await Promise.all(
+        [page.getByRole('searchbox').first(), filters, orderButton(page)].map(
+          (each) => each.boundingBox(),
+        ),
+      )
+      for (const box of [search, filter, order]) {
+        expect(box!.height).toBeGreaterThanOrEqual(44)
+        expect(box!.width).toBeGreaterThanOrEqual(44)
+        expect(Math.abs(box!.height - order!.height)).toBeLessThan(1)
+        expect(Math.abs(box!.y - order!.y)).toBeLessThan(1)
+      }
+      await expect(
+        page.locator('[data-chip-row]').getByText(/Mais votados/),
+      ).toHaveCount(0)
+      await snap(
+        page,
+        info,
+        'ordenar' + (path.includes('avaliar') ? '-notas' : ''),
+      )
+    }
+  },
+)
+
+// #2970: one header for every Destaque. The search, Filtros, Ordenar and
+// Dar notas (Voltar ao Explorar while she rates) stay where they are,
+// whatever list is under them, and the chip she picked is whole.
+test(
+  'the header keeps its place in every Destaque, with the picked chip whole and posters on the first screen',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    const phone = page.viewportSize()!.width < 560
+    if (phone) await page.setViewportSize({ width: 390, height: 844 })
+    const spots: Record<string, number>[] = []
+    for (const [path, picked, name] of [
+      ['/explorar', 'Todos', 'plain'],
+      ['/explorar?tipo=anime', 'Anime', 'anime'],
+      ['/explorar?destaque=lancamentos', 'Lançamentos', 'lancamentos'],
+      ['/explorar?destaque=chegou', 'Chegou', 'chegou'],
+      ['/explorar?maior_nota=sim', 'Top 250', 'maior-nota'],
+      ['/explorar?avaliar=1', 'Todos', 'notas'],
+      ['/explorar?avaliar=1&sagas=sim', 'Sagas', 'notas-sagas'],
+      ['/explorar?avaliar=1&maior_nota=sim', 'Top 250', 'notas-maior-nota'],
+    ] as const) {
+      await page.goto(path)
+      const rate = page.getByRole('link', {
+        name: path.includes('avaliar') ? 'Voltar ao Explorar' : 'Dar notas',
+        exact: true,
+      })
+      await reactHydrated(orderButton(page))
+      const [search, filters, order, mode] = await Promise.all(
+        [
+          page.getByRole('searchbox').first(),
+          page.getByRole('button', { name: /^Filtros/ }),
+          orderButton(page),
+          rate,
+        ].map((each) => each.boundingBox()),
+      )
+      spots.push({
+        top: Math.round(search!.y),
+        left: Math.round(search!.x),
+        filters: Math.round(filters!.y),
+        order: Math.round(order!.y),
+        end: Math.round(order!.x + order!.width),
+        rate: Math.round(mode!.y),
+        rateLeft: Math.round(mode!.x),
+      })
+      const row = page.locator('[data-chip-row]')
+      const chip = row.getByRole('link', { name: picked, exact: true })
+      await expect(chip).toHaveAttribute('aria-current', 'page')
+      await expect
+        .poll(async () => {
+          const [inside, box] = await Promise.all([
+            // From 560px the row has no box of its own, and the chips wrap.
+            (phone ? row : row.locator('..')).boundingBox(),
+            chip.boundingBox(),
+          ])
+          return (
+            box!.x >= inside!.x &&
+            box!.x + box!.width <= inside!.x + inside!.width
+          )
+        })
+        .toBe(true)
+      if (path === '/explorar?avaliar=1' && phone) {
+        const posters = page
+          .getByRole('list', { name: 'Filmes' })
+          .getByRole('button')
+        for (const n of [0, 1, 2])
+          await expect(posters.nth(n)).toBeInViewport({ ratio: 1 })
+      }
+      await snap(page, info, `cabecalho-${name}`)
+    }
+    for (const spot of spots) expect(spot).toEqual(spots[0])
+  },
+)
+
+test(
+  'a chip picked half out of sight comes whole into the row',
+  { tag: '@layout' },
+  async ({ page }) => {
+    test.skip(page.viewportSize()!.width >= 560, 'the row wraps there')
+    await loginAsBruno(page)
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto('/explorar')
+    const row = page.locator('[data-chip-row]')
+    const chip = row.getByRole('link', { name: 'Criterion', exact: true })
+    await reactHydrated(chip)
+    const inside = (await row.boundingBox())!
+    // Half of it past the row's end.
+    await row.evaluate((element) => (element.scrollLeft = 0))
+    const start = (await chip.boundingBox())!
+    await row.evaluate(
+      (element, by) => (element.scrollLeft = by),
+      start.x + start.width / 2 - (inside.x + inside.width),
+    )
+    await chip.dispatchEvent('click')
+    await expect(chip).toHaveAttribute('aria-current', 'page')
+    await expect
+      .poll(async () => {
+        const box = (await chip.boundingBox())!
+        return box.x + box.width <= inside.x + inside.width
+      })
+      .toBe(true)
+  },
+)
+
+// Filtros in a Destaque of its own (#2970): the Lançamentos' own filters
+// there; in Chegou, which has none, the Galeria's, which leave it.
+test(
+  'Filtros in Lançamentos filters them, and in Chegou leads to the Galeria',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?destaque=lancamentos')
+    await openSheet(page)
+    const panel = sheet(page)
+    await snap(page, info, 'filtros-lancamentos')
+    await panel.getByRole('link', { name: 'Não vi', exact: true }).click()
+    await panel.getByRole('button', { name: /^Ver \d+/ }).click()
+    await expect(page).toHaveURL(/destaque=lancamentos&visto=nao$/)
+    await expect(page.getByRole('button', { name: /^Filtros/ })).toContainText(
+      '1',
+    )
+
+    await page.goto('/explorar?destaque=chegou')
+    await openSheet(page)
+    await panel.getByRole('button', { name: 'Drama', exact: true }).click()
+    await snap(page, info, 'filtros-chegou')
+    await panel.getByRole('button', { name: /^Ver \d+/ }).click()
+    await expect(page).toHaveURL(/\/explorar\?genero=Drama$/)
+  },
+)
+
+test(
+  'a phone shows three posters a line, and a chosen size keeps her place and survives a reload',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    const phone = page.viewportSize()!.width < 560
+    await page.goto('/explorar')
+    await reactHydrated(orderButton(page))
+    expect(await postersInALine(page)).toBe(phone ? 3 : 5)
+
+    // Down the list with the panel open, the first poster she sees whole.
+    const panel = await openOrder(page)
+    await snap(page, info, 'ordenar-e-exibir')
+    const seen = () =>
+      page
+        .getByRole('list', { name: 'Títulos' })
+        .getByRole('listitem')
+        .evaluateAll((items) => {
+          const item = items.find(
+            (each) => each.getBoundingClientRect().top >= 64,
+          )
+          return {
+            title: item
+              ?.querySelector('[data-card-title]')
+              ?.getAttribute('data-card-title'),
+            top: item?.getBoundingClientRect().top ?? 0,
+          }
+        })
+    await page.mouse.wheel(0, 600)
+    let before = await seen()
+    await expect
+      .poll(async () => {
+        const last = before
+        const down = await page.evaluate(() => window.scrollY)
+        before = await seen()
+        return down >= 600 && before.top === last.top
+      })
+      .toBe(true)
+    const size = phone ? '4' : '6'
+    await panel
+      .getByRole('radio', { name: size })
+      .evaluate((radio: HTMLElement) => radio.click())
+    await expect.poll(() => postersInALine(page)).toBe(Number(size))
+    // It is on the page at the height it had, in its new line.
+    const poster = page.locator(`[data-card-title="${before.title}"]`)
+    await expect
+      .poll(async () => {
+        const box = await poster.boundingBox()
+        return box && Math.abs(box.y - before.top)
+      })
+      .toBeLessThan(2)
+    await snap(page, info, 'capas-menores')
+
+    await page.reload()
+    // Already in the first paint, before React.
+    expect(await postersInALine(page)).toBe(Number(size))
+    await reactHydrated(orderButton(page))
+    expect(await postersInALine(page)).toBe(Number(size))
+    if (phone) {
+      const card = posters(page).first()
+      await expect(card.locator('[data-card-caption]')).toBeHidden()
+      // The ⋯ has no caption to stand in: a long press opens the sheet, and
+      // the keyboard still finds the ⋯, on the poster.
+      const dots = page.getByRole('button', { name: /^Opções: / }).first()
+      await expect(dots).toHaveCSS('opacity', '0')
+      const sheet = page.getByRole('dialog')
+      await page.evaluate(() => window.scrollTo(0, 0))
+      await expect(card).toBeInViewport()
+      const box = (await card.boundingBox())!
+      const at = { x: box.x + box.width / 2, y: box.y + box.height / 3 }
+      const touch = await page.context().newCDPSession(page)
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchStart',
+        touchPoints: [at],
+      })
+      await expect(sheet).toBeVisible()
+      await touch.send('Input.dispatchTouchEvent', {
+        type: 'touchEnd',
+        touchPoints: [],
+      })
+      await page.keyboard.press('Escape')
+      await expect(sheet).toBeHidden()
+      await card.getByRole('link').first().focus()
+      await page.keyboard.press('Tab')
+      await expect(dots).toBeFocused()
+      await expect(dots).toHaveCSS('opacity', '1')
+      await snap(page, info, 'opcoes-no-teclado')
+    }
+    await page.goto('/explorar?avaliar=1')
+    expect(await postersInALine(page)).toBe(Number(size))
+  },
+)
+
 test(
   'a search without catalog suggestions keeps the empty state',
   { tag: '@layout' },
@@ -1224,6 +1552,59 @@ test(
       page.getByText('Nenhum título com esses filtros'),
     ).toBeVisible()
     await snap(page, info, 'empty-search')
+  },
+)
+
+// #2969: Filtros opens on Rápidos, the row's quick filters over the draft, and
+// on the main facets' chips. One state: what a tap turns on there shows in the
+// row after Ver N títulos, and the row's shows in Rápidos.
+test(
+  'Rápidos and the row say the same, and two genres and a decade take three taps',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?ordem=ano')
+    const filters = sheet(page, 'Filtros')
+    const quick = filters.getByRole('region', { name: 'Rápidos' })
+    const row = page.locator('[data-chip-row]')
+    const chip = (where: typeof row, name: string) =>
+      where.getByRole('button', { name, exact: true })
+    const apply = filters.getByRole('button', { name: /^Ver \d+ títulos?$/ })
+    await openSheet(page)
+    await snap(page, info, 'filtros-rapidos')
+    for (const value of ['Drama', 'Comédia', 'anos 2010'])
+      await filters.getByRole('button', { name: value, exact: true }).click()
+    await expect(chip(quick, 'Gênero · 2')).toBeVisible()
+    // Já vi and a menu change the draft too, and Filtros stays open.
+    await quick.getByRole('link', { name: 'Não vi' }).click()
+    await quick.getByRole('button', { name: 'Nota mínima' }).click()
+    await page.getByRole('menuitem', { name: '6 ou mais', exact: true }).click()
+    await expect(chip(quick, 'Nota 6+')).toBeVisible()
+    await apply.click()
+    await expect(filters).toBeHidden()
+    await expect(page).toHaveURL(
+      /genero=Drama%2CComedy&decada=2010&ordem=ano&visto=nao&nota=6$/,
+    )
+    await expect(chip(row, 'Gênero · 2')).toBeVisible()
+    await expect(chip(row, 'Década: anos 2010')).toBeVisible()
+    await expect(chip(row, 'Nota 6+')).toBeVisible()
+
+    // The other way round: the row's choice, then Limpar.
+    await page.goto('/explorar?sem-genero=Drama&visto=nao&ordem=ano')
+    await expect(chip(row, 'Gênero: sem Drama')).toBeVisible()
+    await openSheet(page)
+    await expect(chip(quick, 'Gênero: sem Drama')).toBeVisible()
+    await expect(quick.getByRole('link', { name: 'Não vi' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
+    await filters.getByRole('button', { name: /^Limpar( tudo)?$/ }).click()
+    await expect(chip(quick, 'Gênero')).toBeVisible()
+    await apply.click()
+    await expect(page).toHaveURL(/\/explorar\?ordem=ano$/)
+    // Neither the menu nor the screens left an entry behind.
+    await page.goBack()
+    await expect(page).toHaveURL(/sem-genero=Drama&visto=nao&ordem=ano$/)
   },
 )
 

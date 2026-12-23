@@ -203,7 +203,7 @@ const FILM_TITLE: TitlePage = {
     predicted: {
       value: 8.4,
       confidence: 0.72,
-      caption: 'Nota prevista: 8,4, com 72% de confiança',
+      caption: 'Nota prevista para você: 4 de 5 estrelas, com 72% de confiança',
     },
   },
 }

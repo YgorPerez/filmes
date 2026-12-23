@@ -2,6 +2,7 @@ import { createElement, useSyncExternalStore, useEffect } from 'react'
 import type { PageShape } from '@filmes/finder/page-shape'
 import { PageSkeleton } from './page-skeleton'
 import { weekdayDate } from './dates'
+import { openStorage } from './open-storage'
 
 /** `pendingComponent` of a route that looks like `shape`. */
 export const pendingShape = (shape: PageShape) =>
@@ -43,6 +44,8 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/explorar': 'Explorar',
   '/_owner/amigos': 'Amigos',
   '/_owner/voce': 'Você',
+  '/_owner/voce_/ajustes': 'Ajustes',
+  '/_owner/voce_/sobre': 'Sobre o Finder',
   '/_owner/dica': 'Me dá uma dica',
   '/entrar': 'Entrar',
   '/aceite': 'Antes de começar',
@@ -170,6 +173,49 @@ const subscribe = () => () => {}
 export function useInstallPath(): InstallPath {
   return useSyncExternalStore(subscribe, clientPath, () => 'none')
 }
+
+/** Whether this is the browser inside another app. */
+export const insideAnotherApp = () => IN_APP.test(navigator.userAgent)
+
+// The app invite (`app-invite.tsx`, #2946): who gets it is decided here, so a phone already invited, a computer and the
+// installed app load nothing of it.
+
+export type InvitePath = StepsPath | 'android'
+
+// A TV's browser says Android too, and the sheet is a phone's.
+const TELEVISION = /\bTV\b|\bAFT/u
+
+const INVITED = 'filmes:instalar-agora-nao'
+/** Its "Agora não" when the invite was at the end of Início (#2864). */
+const INVITED_ON_ANDROID = 'finder.android.dismissed'
+
+/** This phone is never invited again. */
+export function answerAppInvite() {
+  try {
+    openStorage()?.setItem(INVITED, '1')
+  } catch {
+    // A full storage keeps nothing.
+  }
+}
+
+function askInvite(): InvitePath | null {
+  const path = clientPath()
+  if (path === 'none' || path === 'migration') return null
+  if (TELEVISION.test(navigator.userAgent)) return null
+  // With no storage it would come back on every visit.
+  const store = openStorage()
+  if (!store || store.getItem(INVITED) || store.getItem(INVITED_ON_ANDROID))
+    return null
+  return path
+}
+
+// Asked once per page load: the sheet marks the phone as it opens.
+let invite: InvitePath | null | undefined
+const invited = () => (invite === undefined ? (invite = askInvite()) : invite)
+
+/** How to install, on a phone that was not invited yet; else null. */
+export const useAppInvite = () =>
+  useSyncExternalStore(subscribe, invited, () => null)
 
 // Leave the desktop browser's own install UI intact.
 function hideAndroidPrompt() {

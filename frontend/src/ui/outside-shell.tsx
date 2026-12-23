@@ -181,6 +181,8 @@ type OutsideShellProps = {
   /** The bar's column: the page's 720px, or the signed-in shell's for the
    * screens they share. */
   column?: string
+  /** The tab bar is on the page (the Casa's): the end of the page clears it. */
+  tabs?: boolean
   /** What sits at the bar's right instead of "Entrar": the home's search
    * and profiles. */
   aside?: ReactNode
@@ -201,6 +203,7 @@ export function OutsideShell({
   palette,
   wide = false,
   column = 'max-w-page',
+  tabs = false,
   aside,
   watchers,
   children,
@@ -209,7 +212,8 @@ export function OutsideShell({
     <div
       data-theme={dark ? 'dark' : palette}
       className={cx(
-        'flex min-h-dvh flex-col',
+        'flex min-h-dvh flex-col has-[[data-action-bar]]:pb-0',
+        tabs ? 'pb-tab-room min-[900px]:pb-section' : 'pb-section',
         (dark || palette) && 'bg-canvas font-ui text-fg',
         (dark || palette === 'dark') && 'scheme-dark',
         palette === 'light' && 'scheme-light',
@@ -226,9 +230,9 @@ export function OutsideShell({
         <div
           className={
             wide
-              ? 'flex min-h-16 items-center justify-between px-4 sm:px-8 lg:px-12'
+              ? 'flex min-h-16 items-center justify-between px-gutter min-[900px]:px-gutter-wide'
               : cx(
-                  'mx-auto flex min-h-14 items-center justify-between px-4',
+                  'mx-auto flex min-h-14 items-center justify-between px-gutter',
                   column,
                 )
           }

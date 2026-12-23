@@ -78,7 +78,7 @@ export function Screen({
     <main className="ds-bridge bg-canvas font-ui text-fg">
       <div
         className={cx(
-          'mx-auto flex flex-col gap-6 px-4 pt-2 pb-10 min-[900px]:pt-6',
+          'mx-auto flex flex-col gap-6 px-gutter pt-2 min-[900px]:pt-6',
           wide ? 'max-w-wide' : 'max-w-page',
         )}
       >

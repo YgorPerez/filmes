@@ -5,6 +5,7 @@ import {
   useEffect,
   useId,
 } from 'react'
+import { evidenceInStars } from '@filmes/engine/star-wording'
 import type { VoteDeck } from '#/platform/session-votes'
 import { AgeRating } from './film-details'
 import { InlineIcon as Icon } from './ds/icons'
@@ -14,6 +15,7 @@ import { VOTES } from './vote-sides'
 import { GROW, type useSwipe, type Cue } from './vote-sides'
 import { SwipeStamp } from './session-frame'
 import { FilmTitle } from './ds/film-cover'
+import { Stars } from './ds/stars'
 import { useHydrated } from './post-form'
 
 // One film's card on the swipe's deck (#420, the Dono's choice of 2026-11-28: Tinder's card): the whole poster at the
@@ -34,16 +36,15 @@ function cardFacts(film: Film): string[] {
   ]
 }
 
-/** "previsto pra você 8,3": her own Nota prevista, if the engine has one. */
-function ownPrediction(film: Film, viewer: string | null): string | null {
-  const own = film.sheet?.predictedRatings.find((p) => p.person === viewer)
-  return own ? VOTES.predicted(own.text) : null
-}
+/** Her own Nota prevista, 1 to 10, if the engine has one. */
+const ownPrediction = (film: Film, viewer: string | null) =>
+  film.sheet?.predictedRatings.find((p) => p.person === viewer)?.value ?? null
 
 /** Her first reason to like the film (#939): the strongest line of her
  * own Evidence that does not weigh against it. */
 function ownReason(film: Film): string | null {
-  return film.sheet?.lines.find((line) => !line.against)?.text ?? null
+  const line = film.sheet?.lines.find(({ against }) => !against)
+  return line ? evidenceInStars(line.text) : null
 }
 
 /** The card's width: the whole poster (2:3) in the space between the bar
@@ -179,9 +180,28 @@ type CardTextProps = {
   titleId: string
   /** The top card's title, which takes the focus. */
   heading: RefObject<HTMLHeadingElement | null> | undefined
-  prediction: string | null
+  prediction: number | null
   synopsis: string | null
   reason: string | null
+}
+
+/** The ClassInd badge (#573) and the public facts; her own Nota prevista
+ * has its line under them: the facts line stays short and never wraps into
+ * a dot (rounds 2 to 5 of #420). Each fact stays whole. */
+function CardFacts({ film }: Pick<CardTextProps, 'film'>) {
+  return (
+    <div className="flex items-center gap-sm">
+      {film.card?.ageRating && <AgeRating rating={film.card.ageRating} />}
+      <p className="text-caption text-fg tabular-nums">
+        {cardFacts(film).map((fact, i) => (
+          <Fragment key={fact}>
+            {i > 0 && ' · '}
+            <span className="whitespace-nowrap">{fact}</span>
+          </Fragment>
+        ))}
+      </p>
+    </div>
+  )
 }
 
 /** The card's words over the poster's foot: NOVO, the title, the original
@@ -216,23 +236,11 @@ function CardText({
         titleClassName="line-clamp-3 min-w-0 text-display font-stretch-condensed text-balance outline-none"
         originalClassName="truncate text-fg-2"
       />
-      {/* The ClassInd badge (#573) and the public facts, then her own
-          Nota prevista on its line: the facts line stays short and never
-          wraps into a dot (rounds 2 to 5 of #420). Each fact stays
-          whole. */}
-      <div className="flex items-center gap-sm">
-        {film.card?.ageRating && <AgeRating rating={film.card.ageRating} />}
-        <p className="text-caption text-fg tabular-nums">
-          {cardFacts(film).map((fact, i) => (
-            <Fragment key={fact}>
-              {i > 0 && ' · '}
-              <span className="whitespace-nowrap">{fact}</span>
-            </Fragment>
-          ))}
+      <CardFacts film={film} />
+      {prediction !== null && (
+        <p className="text-caption">
+          <Stars rating={prediction} predicted forYou />
         </p>
-      </div>
-      {prediction && (
-        <p className="text-caption text-fg tabular-nums">{prediction}</p>
       )}
       {synopsis && (
         <p

@@ -165,6 +165,21 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // Você, Ajustes and Sobre o Finder both read the version and its news.
+                {
+                  name: 'you-pages',
+                  test: /\/ui\/(?:about-page|you-landing|updates)\.tsx$|\/packages\/finder\/release-notes\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The phone's filters and the desktop's sheet share their first
+                // screen, and load when Filtros first opens.
+                {
+                  name: 'filter-panels',
+                  test: /\/ui\/ds\/filter-(?:pages|sections|sheet-panel)\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // Keep the small routes that open the same settings or
                 // import screens together instead of repeating their imports.
                 {
@@ -284,7 +299,15 @@ export default defineConfig({
                   test: /\/(?:ui\/(?:film-watch|continue-in-app|show-controls|season-previews)\.tsx$|finder\/(?:web-player|episode-marks)\.ts$)/,
                   priority: 7,
                 },
-                // The APK's link is on an Android phone's Início (`install-sheet.tsx`)
+                // The invite and the steps it shows (#2946): one file, that only
+                // a phone not invited yet loads.
+                {
+                  name: 'app-invite',
+                  test: /\/ui\/(?:app-invite|apple-install)\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The APK's link is in the invite (`app-invite.tsx`), in Sobre o Finder
                 // and in the player. With the `useQuery` it takes along, it stays out
                 // of the other screens' chunks: from there, it brought 1.2 MB of
                 // their code to the first page (#2864).
@@ -318,10 +341,12 @@ export default defineConfig({
                   priority: 7,
                 },
                 // The open sheet and the open modal (#2870) are one popup on the
-                // same Dialog, loaded at the first press of a button.
+                // same Dialog, loaded at the first press of a button. The question
+                // of the vote is a few lines on that modal, not a file of its own,
+                // and so is what a card's sheet holds.
                 {
                   name: 'sheet-dialog',
-                  test: /\/ui\/ds\/(?:sheet|modal)-dialog\.tsx$/,
+                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|voting-prompt)\.tsx$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -331,10 +356,9 @@ export default defineConfig({
                 // the Friends screen, and the Friends screen none of the popovers.
                 // The data attributes are what those pieces read of the tooltip and the
                 // collapsible: in another chunk, this one imports it back and breaks initialization.
-                // `theme-of` is theirs too, too small for a file of its own.
                 {
                   name: 'floating',
-                  test: /\/ui\/ds\/theme-of\.ts$|\/node_modules\/(?:@floating-ui\/|@base-ui\/utils\/|@base-ui\/react\/(?:floating-ui-react|internals|utils|merge-props|use-render|field|fieldset|form|direction-provider|csp-provider|tooltip\/trigger\/TooltipTriggerDataAttributes|collapsible\/(?:panel|trigger)\/Collapsible\w+DataAttributes))/,
+                  test: /\/node_modules\/(?:@floating-ui\/|@base-ui\/utils\/|@base-ui\/react\/(?:floating-ui-react|internals|utils|merge-props|use-render|field|fieldset|form|direction-provider|csp-provider|tooltip\/trigger\/TooltipTriggerDataAttributes|collapsible\/(?:panel|trigger)\/Collapsible\w+DataAttributes))/,
                   minShareCount: 2,
                   priority: 7,
                 },
@@ -353,23 +377,29 @@ export default defineConfig({
                 },
                 // Cap shared chunks after grouping by fan-out. A minimum size can strand a dependency
                 // in a chunk that imports this one, breaking initialization.
+                // So can the cap: the two halves import each other, and one reads the other's
+                // words before they exist. A page loads both anyway, so keep it above the group's size.
                 {
                   name: 'shared',
                   minShareCount: 25,
                   priority: 3,
-                  maxSize: 600000,
+                  maxSize: 900000,
                 },
                 // Give the authenticated shell and Home their own static
-                // dependencies before grouping the rest by fan-out.
+                // dependencies before grouping the rest by fan-out. `theme-of`, a few
+                // lines, goes with the shell: next to the popovers that read it, it
+                // brought all of Base UI's sheets to Amigos (#2944).
                 {
                   name: 'shell',
-                  test: /\/routes\/_owner\.tsx\?/,
+                  test: /\/routes\/_owner\.tsx\?|\/ui\/ds\/theme-of\.ts$/,
                   priority: 9,
                   includeDependenciesRecursively: true,
                 },
                 {
+                  // The card of the last Sessão is on almost every Início (#2944):
+                  // in the same file, it costs no request of its own.
                   name: 'home',
-                  test: /\/routes\/index\.tsx\?/,
+                  test: /\/routes\/index\.tsx\?|\/ui\/last-session\.tsx$/,
                   priority: 8,
                   includeDependenciesRecursively: true,
                 },
@@ -379,7 +409,7 @@ export default defineConfig({
                   // and the carousel, which the Histórico Feed no longer uses.
                   // The Casa's fields are built on the ones here.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|rating-scale|post-form|household-field)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },

@@ -1,3 +1,4 @@
+import { useState, type ComponentProps } from 'react'
 import { forgetLinks } from '@filmes/finder/kept-links'
 import { browserStorage } from '@filmes/finder/settings'
 import {
@@ -16,7 +17,6 @@ import type {
 import { Avatar } from './ds/avatar'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { cx } from './ds/cx'
 import {
   FINDER_MENU_ITEM,
   FinderBarActions,
@@ -40,6 +40,7 @@ import { CasaGrid } from './shared-household-grid'
 import { useTitleOrigin } from './shared-household-origin'
 import { CasaPlayer } from './shared-household-player'
 import { CasaViewers } from './shared-household-title'
+import { useCasaMarks } from './shared-household-marks'
 import { activeViewer, GridRating } from './shared-household-viewer'
 import { ProfileFilm } from './shelf-page'
 
@@ -96,12 +97,11 @@ export function SharedHouseholdPage({ data, stale, search, ask }: PageProps) {
     <OutsideShell
       palette={palette}
       wide={home}
+      tabs={!!selected}
       aside={data && <Bar data={data} search={search} />}
       watchers={selected?.viewers.map((viewer) => viewer.person)}
     >
-      <div
-        className={cx(frame.page, selected && 'pb-tab-room min-[900px]:pb-0')}
-      >
+      <div className={frame.page}>
         {stale && (
           <Alert>Mostrando dados salvos. Não foi possível atualizar.</Alert>
         )}
@@ -135,6 +135,7 @@ function Casa({
   const router = useRouter()
   const { pessoa, explorar, filme, continuar } = search
   const { selected } = data
+  const [rating, setRating] = useState(false)
   useRememberViewers(data.household, selected)
   return (
     <>
@@ -144,7 +145,9 @@ function Casa({
           data-theme="dark"
           className={`flex flex-col bg-canvas text-fg scheme-dark ${filme ? 'gap-6' : 'gap-4'}`}
         >
-          <GridRating value={{ chooser: activeViewer(selected), ask }}>
+          <GridRating
+            value={{ chooser: activeViewer(selected), ask, rating, setRating }}
+          >
             <Browser
               selected={selected}
               query={explorar}
@@ -165,35 +168,40 @@ function Casa({
             />
           </GridRating>
         </div>
-      ) : data.locked ? (
-        <Unlock
-          person={data.locked.person}
-          name={data.locked.name}
-          search={search}
-        />
       ) : (
-        <Picker
-          household={data.household}
-          profiles={data.profiles}
-          erro={search.erro}
-        />
+        <Entry data={data} search={search} />
       )}
     </>
   )
 }
 
+/** "Quem está assistindo?", or the PIN of who was picked. */
+function Entry({
+  data: { household, locked, profiles },
+  search,
+}: {
+  data: View
+  search: SharedHouseholdSearch
+}) {
+  return locked ? (
+    <Unlock person={locked.person} name={locked.name} search={search} />
+  ) : (
+    <Picker household={household} profiles={profiles} erro={search.erro} />
+  )
+}
+
 const FRAME = {
   page: {
-    page: 'mx-auto flex w-full max-w-page flex-col gap-6 px-4 py-8',
+    page: 'mx-auto flex w-full max-w-page flex-col gap-section px-gutter pt-8',
     settings: 'contents',
   },
   explore: {
-    page: 'mx-auto flex w-full max-w-page flex-col gap-4 px-4 pt-2 pb-10 min-[900px]:max-w-wide min-[900px]:pt-6',
+    page: 'mx-auto flex w-full max-w-page flex-col gap-4 px-gutter pt-4 min-[900px]:max-w-wide min-[900px]:pt-6',
     settings: 'contents',
   },
   home: {
     page: 'flex w-full flex-col',
-    settings: 'flex flex-col gap-4 px-4 pb-4 sm:px-8 lg:px-12',
+    settings: 'flex flex-col gap-4 px-gutter pb-4 min-[900px]:px-gutter-wide',
   },
 }
 
@@ -389,8 +397,13 @@ function Unlock({
   )
 }
 
+/** The home whose cards mark and rate as the profile that chooses. */
+function CasaHome(props: ComponentProps<typeof FinderHome>) {
+  return <FinderHome {...props} marks={useCasaMarks()} />
+}
+
 const Browser = createWebDiscovery({
-  Home: FinderHome,
+  Home: CasaHome,
   Shelf: CasaGrid,
   Detail: ProfileFilm,
   Viewers: CasaViewers,

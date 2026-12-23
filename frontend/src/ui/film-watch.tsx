@@ -46,7 +46,7 @@ import {
   PreferredInApp,
 } from './continue-in-app'
 import { PlayIcon } from './ds/icons'
-import { RatingScale } from './rating-scale'
+import { StarScale } from './ds/star-scale'
 import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
@@ -56,7 +56,8 @@ import { FormButton, AppLink, Button, BusyLabel } from './ds/button'
 import { Option } from './ds/option'
 import { ValidatedForm } from './post-form'
 import { filmActionSubmit } from '#/content/gallery'
-import { FILM_WATCH, REMOVE_CONTINUE } from './social-labels'
+import { REMOVE_CONTINUE } from './remove-continue'
+import { FILM_WATCH } from './watch-labels'
 import { removeFromContinue } from '#/content/continue-watching'
 
 // The watch of her Nota (#1742, map #1740): a Nota given on the page is a watch of today in her Histórico; under the scale
@@ -139,7 +140,7 @@ function ViewingPrompt({
           <ViewerRating
             viewer={viewing.viewer}
             scale={(label) => (
-              <RatingScale
+              <StarScale
                 label={label}
                 onRate={(rating) => void viewing.record(rating)}
               />
@@ -297,7 +298,7 @@ export function AfterFilm(props: FilmPlayerProps) {
           <details>
             <summary>Contar como foi</summary>
             <div inert={status === 'saving'}>
-              <RatingScale
+              <StarScale
                 label={'Nota de ' + viewer.name}
                 onRate={(rating) => void tell(rating)}
               />

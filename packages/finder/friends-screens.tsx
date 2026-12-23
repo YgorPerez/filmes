@@ -23,6 +23,7 @@ import {
   useRead,
   type SocialNav,
 } from './social-parts'
+import { FOLLOW_ROWS } from './you-words'
 import type { FeedItemView, SocialPerson, WriteupView } from './social-views'
 
 // Amigos on a phone (#2111, #2155): Seguindo, her Feed, and the Resenhas, as the site shows them, with posters, the
@@ -82,6 +83,7 @@ function FeedCard({ item, nav }: { item: FeedItemView; nav: SocialNav }) {
         <PersonLine nav={nav} person={item.person} words={feedHeadline(item)} />
       }
       title={itemTitle(item)}
+      rating={watch?.rating}
       details={[feedDetails(item), counted].filter(Boolean).join(' · ')}
       text={
         watch?.text ?? (item.kind === 'list' ? item.list.description : null)
@@ -134,6 +136,7 @@ function WriteupCard({
         ) : undefined
       }
       title={titled(watch)}
+      rating={watch.rating}
       details={writeupDetails(writeup)}
       text={watch.text}
       spoiler={watch.spoiler}
@@ -271,17 +274,22 @@ export function FriendsSection({ nav }: { nav: SocialNav }) {
     <>
       <PageTitle>Amigos</PageTitle>
       <Text className={body}>Agindo como {nav.actor}</Text>
-      <ListRow
-        title="Quem eu sigo"
-        onPress={() =>
-          nav.go({
-            kind: 'follows',
-            handle: nav.me,
-            name: nav.actor,
-            side: 'following',
-          })
-        }
-      />
+      <View className="gap-2">
+        {(['following', 'followers'] as const).map((side) => (
+          <ListRow
+            key={side}
+            title={FOLLOW_ROWS[side]}
+            onPress={() =>
+              nav.go({
+                kind: 'follows',
+                handle: nav.me,
+                name: nav.actor,
+                side,
+              })
+            }
+          />
+        ))}
+      </View>
       <FindPeople nav={nav} />
       <Tabs
         value={tab}

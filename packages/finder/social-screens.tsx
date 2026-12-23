@@ -32,6 +32,7 @@ import type {
   ProfileView,
 } from './social-views'
 import { ask } from './question'
+import { FOLLOW_ROWS } from './you-words'
 
 // Another Perfil, the follow lists and an item's Curtidas and comments on the phone (#2155), as the site's
 // `/u/<handle>`, `/seguidores` and the reactions under a watch or a Lista show them. What she may see is the engine's.
@@ -119,6 +120,7 @@ export function WatchCard({
   return (
     <EntryCard
       title={titled(watch)}
+      rating={watch.rating}
       details={watchDetails(watch)}
       text={watch.text}
       spoiler={watch.spoiler}
@@ -314,7 +316,11 @@ export function FollowsScreen({
     <>
       <BackLink label={from} onPress={back} />
       <PageTitle>
-        {side === 'followers' ? `Seguidores de ${name}` : `${name} segue`}
+        {handle === nav.me
+          ? FOLLOW_ROWS[side]
+          : side === 'followers'
+            ? `Seguidores de ${name}`
+            : `${name} segue`}
       </PageTitle>
       {value === 'busy' && <Busy />}
       {(value === 'failed' || value === 'missing') && (

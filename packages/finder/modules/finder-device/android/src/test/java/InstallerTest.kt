@@ -4,7 +4,6 @@ import cloud.temestudo.finder.device.BuildConfig
 
 import android.app.Activity
 import android.app.Application
-import android.content.DialogInterface
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.Signature
@@ -13,6 +12,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
 import java.util.concurrent.FutureTask
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,7 +20,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowAlertDialog
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class)
@@ -67,43 +66,49 @@ class InstallerTest {
     private fun contents(intent: Intent) =
         activity.contentResolver.openInputStream(intent.data!!)!!.bufferedReader().use { it.readText() }
 
-    private fun selectChannel(index: Int) {
-        chooseChannel(activity) {}
-        ShadowAlertDialog.getLatestAlertDialog().listView.performItemClick(null, index, index.toLong())
-        shadowOf(android.os.Looper.getMainLooper()).idle()
-    }
-
-    private fun confirmTestUpdate(): () -> Unit {
-        selectChannel(1)
+    /** Her tap on Atualizar in the test channel; the answer brings the APK when called. */
+    private fun confirmTestUpdate(answer: Answer): Pair<AppUpdates, () -> Unit> {
         lateinit var deliver: () -> Unit
-        checkUpdates(activity, "teste", true) { _, path, _, read ->
+        val updates = AppUpdates(activity, { safe }) { path, read ->
             when (path) {
-                "teste/versions.json" -> {
-                    val json = """[{"code":$version,"name":"next","sha256":"${hash("test")}"}]"""
-                    json.byteInputStream().use(read).invoke()
-                }
-                "$version/Finder.apk" -> deliver = fixture("test").use(read)
+                "teste/versions.json", "estavel/versions.json" ->
+                    read(Result.success("""[{"code":$version,"name":"next","sha256":"${hash("test")}"}]""".byteInputStream()))
+                "$version/Finder.apk" -> deliver = { fixture("test").use { read(Result.success(it)) } }
                 else -> fail(path)
             }
         }
-        ShadowAlertDialog.getLatestAlertDialog().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-        shadowOf(android.os.Looper.getMainLooper()).idle()
-        return deliver
+        updates.act(JSONObject().put("action", "canal").put("test", true), activity, Answer())
+        updates.act(JSONObject().put("action", "instalar"), activity, answer)
+        return updates to { deliver() }
     }
+    private var safe = true
 
     @Test fun switchingToStableDiscardsOnlyTheSupersededTestDownload() {
         val pending = download("pending")
-        val deliver = confirmTestUpdate()
-        selectChannel(0)
+        val answer = Answer()
+        val (updates, deliver) = confirmTestUpdate(answer)
+        updates.act(JSONObject().put("action", "canal").put("test", false), activity, Answer())
         deliver()
         assertNull(shadowOf(activity).nextStartedActivity)
+        assertEquals("busy", answer.refused)
         assertEquals("pending", contents(pending))
         assertEquals(1, folder.listFiles()!!.size)
     }
 
+    @Test fun aFilmStartedDuringTheDownloadKeepsTheInstallerClosed() {
+        val answer = Answer()
+        val (_, deliver) = confirmTestUpdate(answer)
+        safe = false
+        deliver()
+        assertNull(shadowOf(activity).nextStartedActivity)
+        assertEquals("busy", answer.refused)
+    }
+
     @Test fun unchangedChannelLaunchesTheConfirmedInstaller() {
-        confirmTestUpdate().invoke()
+        val answer = Answer()
+        confirmTestUpdate(answer).second()
         assertEquals("test", contents(shadowOf(activity).nextStartedActivity))
+        assertEquals("{}", answer.value)
     }
 
     @Test fun rejectedDownloadCannotReplaceAPendingInstall() {

@@ -3,6 +3,8 @@
 // read as they came by the web routes and by `/api/pessoal/*` on the phone and the TV. Plain JSON types: each host
 // draws them its own way, and the words several hosts say live in `personal.ts`.
 
+import { starsLabel } from './stars.ts'
+
 /** A Pessoa with her own Conta, as a social page names her. */
 export type SocialPerson = { readonly handle: string; readonly name: string }
 
@@ -295,9 +297,8 @@ export function seriesLabel(item: HistorySeries) {
     item.title +
     ' · ' +
     (item.derived ? 'Nota derivada dos episódios' : 'Nota da série') +
-    ' ' +
-    String(item.rating).replace('.', ',') +
-    ' de 10'
+    ' · ' +
+    starsLabel(item.rating)
   )
 }
 export function seasonLabel(group: HistorySeries['seasons'][number]) {
@@ -316,7 +317,7 @@ export function episodeLabel(
     item.code,
     item.title,
     item.date?.split('-').reverse().join('/') ?? 'Sem data',
-    item.rating !== null && 'Nota ' + item.rating + ' de 10',
+    item.rating !== null && starsLabel(item.rating),
     item.source,
     !item.editable && 'Somente leitura',
   ]

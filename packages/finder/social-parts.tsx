@@ -9,6 +9,7 @@ import {
   type SocialAction,
   type SocialActions,
 } from './social-views'
+import { Stars } from './star-scale'
 import { TextField } from './text-field'
 import { cn } from './cn'
 import { ReadingRow } from './page-parts'
@@ -72,6 +73,7 @@ export function Cover({
 export function EntryCard({
   headline,
   title,
+  rating = null,
   details,
   text,
   spoiler,
@@ -81,6 +83,8 @@ export function EntryCard({
 }: {
   headline?: ReactNode
   title: string
+  /** Her Nota, 1 to 10, drawn under the title. */
+  rating?: number | null
   details: string
   text: string | null
   spoiler: boolean
@@ -95,6 +99,7 @@ export function EntryCard({
   const words = (
     <>
       <Text className={label}>{title}</Text>
+      {rating !== null && <Stars rating={rating} />}
       {details !== '' && <Text className={body}>{details}</Text>}
     </>
   )

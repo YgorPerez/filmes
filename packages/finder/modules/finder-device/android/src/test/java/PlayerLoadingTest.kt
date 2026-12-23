@@ -184,6 +184,28 @@ class PlayerLoadingTest {
         assertTrue(screen.startupKey(ok))
     }
 
+    @Test fun theRemoteStandsOnTheGameUntilAnArrowGivesOkBack() {
+        // A remote, not a finger: Android gives a button no focus in touch mode.
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        org.robolectric.Shadows.shadowOf(activity.getSystemService(android.app.UiModeManager::class.java))
+            .currentModeType = android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+        val tv = PlayerLoading(activity, OkHttpClient())
+        activity.setContentView(tv)
+        tv.search()
+        tv.action.visibility = View.VISIBLE
+        tv.holdFocus()
+        assertFalse(tv.action.hasFocus())
+        assertTrue(tv.startupKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        // A new step keeps the game.
+        tv.buffer(20)
+        tv.action.visibility = View.VISIBLE
+        tv.holdFocus()
+        assertFalse(tv.action.hasFocus())
+        assertTrue(tv.startupKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(tv.action.hasFocus())
+    }
+
     @Test fun disabledAnimationsLeaveOnlyStartupDetailsAndControls() {
         Settings.Global.putFloat(screen.context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         screen.search()

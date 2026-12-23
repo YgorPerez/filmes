@@ -146,6 +146,7 @@ import {
 import { cartazWanted } from './lists'
 import type { SessionView } from '@filmes/finder/session-view'
 import { sessionView } from './session-view'
+import { withMarks } from './title-cards'
 
 // The Notas de conteúdo of one film (#639), for the section that loads them when it opens: the film sheet of the Link
 // da Sessão, and any Dono page. Server only. Does the Dog Die is a network source, so only a Dono or whoever holds a
@@ -1331,17 +1332,18 @@ const appShelf = () => showShelfFromEngine(appEngine())
 
 /** Her shows for the app. */
 export async function appUnfinishedFilms(owner: string) {
-  const result = await appEngine().run(unfinishedFilms(episodeAvailability()), {
+  const engine = appEngine()
+  const result = await engine.run(unfinishedFilms(episodeAvailability()), {
     owner,
   })
-  return result.exitCode === 0
-    ? result.output.filter(
-        (f) =>
-          f.episode ||
-          hasFilmSource(f.household, f.id) ||
-          process.env.FILMES_PLAYBACK_SOURCES === undefined,
-      )
-    : []
+  if (result.exitCode !== 0) return []
+  const films = result.output.filter(
+    (f) =>
+      f.episode ||
+      hasFilmSource(f.household, f.id) ||
+      process.env.FILMES_PLAYBACK_SOURCES === undefined,
+  )
+  return withMarks(engine, owner, films)
 }
 
 export const appPlaybackFractions = (owner: string) =>

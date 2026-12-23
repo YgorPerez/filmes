@@ -13,6 +13,7 @@ import {
   type FilmPageViewer,
   type Outcome,
 } from '@filmes/engine'
+import { evidenceInStars } from '@filmes/engine/star-wording'
 import type {
   FichaRow,
   FriendsWatchedView,
@@ -327,7 +328,7 @@ function youOf(
     watched: !!(viewer.rating || viewer.seen),
     whyTitle: whyTitle(viewer),
     why: viewer.lines.map((line) => ({
-      text: line.text,
+      text: evidenceInStars(line.text),
       strength: line.strength,
       ...present({
         against: line.against ? (true as const) : null,
@@ -346,7 +347,7 @@ function youOf(
         value: predicted.value,
         confidence: predicted.confidence,
         caption: FILM_PAGE.predicted(
-          predicted.text,
+          predicted.value,
           predicted.raters,
           predicted.confidence,
         ),

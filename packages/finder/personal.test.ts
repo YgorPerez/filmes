@@ -53,10 +53,7 @@ const watch: HistoryWatchView = {
 }
 
 await test('a watch says its day, Nota, Reprise, Fonte and "só você" in the site words (#2102)', () => {
-  assert.equal(
-    watchDetails(watch),
-    '20/11/2026 · Nota 8 · Reprise · Finder · Só você',
-  )
+  assert.equal(watchDetails(watch), '20/11/2026 · Reprise · Finder · Só você')
   assert.equal(
     watchDetails({
       ...watch,
@@ -290,7 +287,7 @@ await test('a Feed item opens with what the site says of it, and names what a Cu
   assert.equal(feedHeadline(session), 'Ana viu')
   assert.equal(
     feedDetails(session),
-    'Numa Sessão em 15/11/2026 · com você, Caio e mais 2 pessoas · Nota 8',
+    'Numa Sessão em 15/11/2026 · com você, Caio e mais 2 pessoas',
   )
   assert.equal(companyText({ named: [], you: false, others: 0 }), null)
   assert.equal(
@@ -310,7 +307,7 @@ await test('a Resenha says who, when, the Nota and its Curtidas (#2111)', () => 
       counts: { hearts: 1, comments: 2 },
       popular: true,
     }),
-    'Ana · Não lembra quando · Nota 9 · 1 Curtida · 2 comentários',
+    'Ana · Não lembra quando · 1 Curtida · 2 comentários',
   )
 })
 

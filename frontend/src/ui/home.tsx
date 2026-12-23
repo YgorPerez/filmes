@@ -1,4 +1,4 @@
-import { News } from './releases'
+import type { HomeSessions } from '@filmes/finder/home-sessions'
 import { AppLink } from './ds/button'
 
 import {
@@ -15,15 +15,15 @@ import {
 } from 'react'
 import { SHELVES_NOW_PATH, sessionPath } from '#/content/paths'
 import type {
-  LatestSession,
   HomeData,
   HomeShelves,
   ShelfFilm,
   ShelfPageView,
   ShelfView,
 } from '#/platform/sessions'
-import { buttonClass, PAGE_ACTION } from './ds/button-class'
-import { HOME, SHELVES, hasNotas, isFirstVisit } from './session-actions'
+import { buttonClass, CARD_ACTION, PAGE_ACTION } from './ds/button-class'
+import { cx } from './ds/cx'
+import { HOME, SHELVES, isFirstVisit } from './session-actions'
 
 import { Icon as DsIcon } from './ds/icons'
 
@@ -31,25 +31,32 @@ import { filmPath, titlePath } from '#/content/paths'
 import { ROW_MAX, shelfPath } from '#/content/paths'
 import { CardMenu } from './ds/card-menu'
 import {
+  sameFacts,
+  useCardMarks,
+  type CardMarks,
+  type CardSends,
+} from './card-marks'
+import {
   FinderCard,
   FinderCardSkeleton,
   ShelfRowSkeleton,
 } from './ds/finder-card'
 import type { ShowDone } from '#/content/person-action'
 import type { ShowsView } from '#/platform/film-page'
-import { LinkList } from './ds/fold-row'
 import type { HomeFilm } from './ds/finder-home'
 import { FinderHero, FinderHeroSkeleton } from './ds/finder-hero'
 import {
   cardLabel,
+  behindHero,
   homeFeature,
   homeRows,
   orderedShelves,
 } from '@filmes/finder/home'
 
 import { removeFromContinue } from '#/content/continue-watching'
-import { REMOVE_CONTINUE } from './social-labels'
-import { useInstallPath } from './page-pending'
+import { REMOVE_CONTINUE } from './remove-continue'
+import { VisitorActions } from './open-page'
+import { useVisitorSignIn } from './visitor-sign-in'
 import { ShelfRow, ShelfItem } from './ds/shelf-row'
 
 const ContinueRow = import.meta.env.SSR
@@ -58,57 +65,48 @@ const ContinueRow = import.meta.env.SSR
       default: (await import('./ds/continue-row')).ContinueRow,
     }))
 
-const InstallInvite = lazy(async () => ({
-  default: (await import('./install-sheet')).InstallInvite,
-}))
-
-const StaleSessions = import.meta.env.SSR
-  ? (await import('./stale-sessions')).StaleSessions
-  : lazy(async () => ({
-      default: (await import('./stale-sessions')).StaleSessions,
-    }))
-
 const ShowProgress = import.meta.env.SSR
   ? (await import('./stale-sessions')).ShowProgress
   : lazy(async () => ({
       default: (await import('./stale-sessions')).ShowProgress,
     }))
 
-const Latest = import.meta.env.SSR
-  ? (await import('./home-latest')).Latest
-  : lazy(async () => ({ default: (await import('./home-latest')).Latest }))
+const LastSession = import.meta.env.SSR
+  ? (await import('./last-session')).LastSession
+  : lazy(async () => ({
+      default: (await import('./last-session')).LastSession,
+    }))
 
 const Guide = import.meta.env.SSR
   ? (await import('./home-guide')).Guide
   : lazy(async () => ({ default: (await import('./home-guide')).Guide }))
 
 // The home's parts in the Sala de cinema (DESIGN.md, #991): the recommendation with Assistir, the screen's one velvet
-// button (#2830); the question and "Pedir filme"; the latest Sessão as a short list of its films, or once counted, a card with what they saw and how it went
-// (#1459); and the setup guide while a step is pending. The guide is never in the way of asking for a film.
+// button (#2830); the question and "Pedir filme" on one line; her titles in progress, the
+// shelves and the last Sessão, one card at the end (#2944); and the setup guide while a step is pending. The guide is never in the way of asking for a film.
 
 // --- the request ---------------------------------------------------------------
 
-/** The page's title, what a request gives back, and "Pedir filme", full
- * width under the thumb, the one way in: the Dica's link went with the step-by-step flow (#1480). The velvet is
+/** The question and "Pedir filme" on one line (#2944). The velvet is
  * Assistir's in the recommendation above (#2830), the way back's with tonight's Sessão (#1417) and the guide's Dar
  * notas on the first visit (#1109, #2731): there this one is an outline, and velvet only with none of them. */
 function Ask({ secondary }: { secondary: boolean }) {
-  const { ask } = HOME
   return (
-    <section aria-labelledby="pedir" className="flex flex-col gap-4">
+    <section
+      aria-labelledby="pedir"
+      className="flex items-center justify-between gap-4"
+    >
       <h1
         id="pedir"
-        className="text-display text-balance font-stretch-condensed min-[900px]:text-display-wide"
+        className="min-w-0 text-title-m text-balance min-[900px]:text-title-l"
       >
-        {ask.title}
+        {HOME.ask}
       </h1>
-      <p className="text-body-m text-pretty text-fg-2">{ask.lead}</p>
       <AppLink
         href={NEW_SESSION}
         className={buttonClass({
           variant: secondary ? 'secondary' : 'primary',
-          size: 'lg',
-          className: PAGE_ACTION,
+          className: 'shrink-0',
         })}
       >
         <DsIcon name="plus" size={20} />
@@ -120,28 +118,7 @@ function Ask({ secondary }: { secondary: boolean }) {
 
 const NEW_SESSION = '/sessoes/nova'
 
-/** Before the first Sessão: where it will show. */
-function NoSession() {
-  return (
-    <p className="rounded-md border border-line-strong px-4 py-6 text-center text-body-m text-fg-2">
-      {HOME.latest.none}
-    </p>
-  )
-}
-
-/** Who was there, the Dono first and as "Você". */
-const attendeesOf = (s: LatestSession, person: string) => {
-  const others = s.attendees.filter((a) => a.person !== person)
-  const names = others.map((a) => a.name)
-  return others.length < s.attendees.length
-    ? [HOME.latest.you, ...names]
-    : names
-}
-
 // --- tonight's Sessão -----------------------------------------------------------
-
-/** How many of tonight's titles the card names. */
-const TONIGHT_TITLES = 3
 
 /** Tonight's open Sessão she is in (#1417), first on the page: the day,
  * who is in it, its first titles and the way back, the screen's one
@@ -149,15 +126,12 @@ const TONIGHT_TITLES = 3
  * to a second request. */
 function TonightSession({
   session: s,
-  person,
   today,
 }: {
-  session: LatestSession
-  person: string
-  today: string
+  session: NonNullable<HomeSessions['tonight']>
+  today: string | null
 }) {
-  const { latest } = HOME
-  const titles = s.recommendation.slice(0, TONIGHT_TITLES)
+  const { tonight } = HOME
   return (
     <section
       aria-labelledby="sessao-de-hoje"
@@ -165,23 +139,23 @@ function TonightSession({
     >
       <div className="flex flex-col">
         <h2 id="sessao-de-hoje" className="text-title-m">
-          {latest.tonight}
+          {tonight.title}
         </h2>
         <span className="text-caption text-fg-2">
-          {latest.when(s.date, today, attendeesOf(s, person))}
+          {tonight.when(s.date, today, s.people)}
         </span>
       </div>
-      {titles.length > 0 && (
+      {s.films.length > 0 && (
         <ol
-          aria-label={latest.films}
+          aria-label={tonight.films}
           className="flex flex-col gap-1 text-body-m"
         >
-          {titles.map((film, i) => (
-            <li key={film.id} className="flex min-w-0 gap-2">
+          {s.films.map((title, i) => (
+            <li key={title} className="flex min-w-0 gap-2">
               <span className="w-4 shrink-0 text-fg-2 tabular-nums">
                 {i + 1}
               </span>
-              <span className="min-w-0 truncate">{film.title}</span>
+              <span className="min-w-0 truncate">{title}</span>
             </li>
           ))}
         </ol>
@@ -190,7 +164,7 @@ function TonightSession({
         href={sessionPath(s.id)}
         className={buttonClass({ size: 'lg', className: PAGE_ACTION })}
       >
-        {latest.back}
+        {tonight.back}
       </AppLink>
     </section>
   )
@@ -261,7 +235,7 @@ export function Shelves({
   )
   const rows = visitor ? staggerOpenings(populated) : orderedShelves(populated)
   return (
-    <div className="flex flex-col gap-8 font-ui text-fg">
+    <div className="flex flex-col gap-section font-ui text-fg">
       {rows.map((shelf, n) => (
         <GrowingRow
           key={`${shelf.key}-${shelf.title}`}
@@ -361,7 +335,7 @@ function GrowingRow({
           <AppLink
             href={shelf.href ?? shelfPath(shelf.slug)}
             aria-label={SHELVES.seeAllLabel(shelf.title)}
-            className="inline-flex min-h-11 items-center px-2 text-control-s text-fg-2 underline underline-offset-4 hover:text-fg"
+            className="inline-flex -mr-2 min-h-11 items-center px-2 text-control-s text-fg-2 underline underline-offset-4 hover:text-fg"
           >
             {SHELVES.seeAll}
           </AppLink>
@@ -402,6 +376,22 @@ const playPath = (id: string) => filmPath(id) + '#continuar'
 
 const PlaybackFractions = createContext<Record<string, number>>({})
 
+/** What she says of the page's titles from their cards and the hero
+ * (#2968); none for a visitor. */
+const Marks = createContext<CardMarks | undefined>(undefined)
+
+/** Marks the cards under it, all of them together: a film stands in more
+ * than one row. */
+export function MarkedCards({
+  sends,
+  children,
+}: {
+  sends?: CardSends
+  children: ReactNode
+}) {
+  return <Marks value={useCardMarks(sends, sameFacts)}>{children}</Marks>
+}
+
 export function FilmCard({
   heading = 'h2',
   film,
@@ -411,26 +401,33 @@ export function FilmCard({
   heading?: 'h2' | 'h3'
   priority: boolean
 }) {
+  const marks = useContext(Marks)
+  const visitor = useVisitorSignIn()
   const card = {
-    ...film,
+    ...(marks?.film(film) ?? film),
     progress: useContext(PlaybackFractions)[film.id] ?? film.progress,
   }
   return (
-    <div className="relative">
+    <CardMenu
+      film={card}
+      row="shelf"
+      href={filmPath(film.id)}
+      playHref={visitor === null ? playPath(film.id) : undefined}
+      marks={marks?.menu(film)}
+      actions={() =>
+        visitor !== null && (
+          <VisitorActions title={film.title} className={CARD_ACTION} />
+        )
+      }
+    >
       <a
         href={filmPath(film.id)}
         aria-label={cardLabel(card)}
         className="group block rounded-md font-ui text-fg no-underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brand-ink"
       >
-        <FinderCard film={card} priority={priority} heading={heading} />
+        <FinderCard menu film={card} priority={priority} heading={heading} />
       </a>
-      <CardMenu
-        film={card}
-        row="shelf"
-        href={filmPath(film.id)}
-        playHref={playPath(film.id)}
-      />
-    </div>
+    </CardMenu>
   )
 }
 
@@ -456,7 +453,7 @@ function SeeAllCard({ shelf }: { shelf: ShelfView }) {
  * screen reader. */
 function ShelvesLoading() {
   return (
-    <div aria-busy="true" className="flex flex-col gap-8 font-ui">
+    <div aria-busy="true" className="flex flex-col gap-section font-ui">
       <p role="status" className="sr-only">
         {SHELVES.loading}
       </p>
@@ -466,21 +463,30 @@ function ShelvesLoading() {
   )
 }
 
-// The home, Hoje's landing, in the Sala de cinema (DESIGN.md, #991): the question and "Pedir filme", her Prateleiras
-// under it (#654), the latest Sessão she was in with its pending Feedback (or, with none, where it will show) and her
-// shows in progress (Continuar assistindo, #520). Before all, "Como foi?" for each open Sessão from before today
-// (#546); then, when she is in tonight's open Sessão, its card with the way back, above the question, and no latest
-// Sessão further down (#1417).
+// The home, Hoje's landing, in the order the site, the phone and the TV share (#2944): tonight's Sessão with the way
+// back when she is in one (#1417), else the recommendation; "Pedir filme"; her titles in progress (#520); her
+// Prateleiras (#654); and the last Sessão with what it still asks.
 
 type ShelvesProps = {
   shelves: Promise<HomeShelves> | HomeShelves
   load?: ShelfLoader
+  /** The hero over them, whose film goes to the end of the row it opened. */
+  hero?: (shelves: HomeShelves) => { title: string } | null
 }
 
 /** The shelves once the engine has ranked them. */
-function LoadedShelves({ shelves, load }: ShelvesProps) {
+function LoadedShelves({ shelves, load, hero }: ShelvesProps) {
   const came = shelves instanceof Promise ? use(shelves) : shelves
-  return <Shelves shelves={came} load={load} />
+  const lead = hero?.(came)?.title
+  const under = {
+    ...came,
+    shelves: came.shelves.map((shelf) =>
+      shelf.title === lead
+        ? { ...shelf, films: behindHero(shelf.films) }
+        : shelf,
+    ),
+  }
+  return <Shelves shelves={under} load={load} />
 }
 
 /** Her shelves: streamed in while the engine ranks them, or drawn at once
@@ -494,74 +500,44 @@ function HomeShelvesRows(props: ShelvesProps) {
   )
 }
 
-function HomeStaleSessions({ home }: { home: HomeData }) {
-  if (home.stale.length === 0) return null
-  return (
-    <Suspense fallback={null}>
-      <StaleSessions sessions={home.stale} today={home.today} back="/" />
-    </Suspense>
-  )
-}
+/** The page: the hero runs past the column, from edge to edge on a wide
+ * screen (#2943), and the rest stands in it. */
+const PAGE =
+  'flex w-full min-w-0 flex-col gap-section overflow-x-clip bg-canvas font-ui text-fg'
+const COLUMN =
+  'mx-auto flex w-full max-w-page min-w-0 flex-col gap-section px-gutter min-[900px]:max-w-wide'
+/** The room over a column that opens the page. */
+const TOP = 'pt-6 min-[900px]:pt-10'
 
 /** The setup invitation above the catalog until dismissed. */
 function FirstVisit({
   home,
   setup,
   name,
+  hero,
   children,
 }: {
   home: HomeData
   setup: GuideSetup
   name?: ReactNode
+  hero: ReactNode
   children: ReactNode
 }) {
   return (
-    <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-10 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
-      <Suspense fallback={null}>
-        <Guide
-          setup={setup}
-          person={home.person}
-          mcpUrl={home.mcpUrl}
-          name={name}
-        />
-      </Suspense>
-      {children}
-      <HomeStaleSessions home={home} />
+    <main className={PAGE}>
+      <div className={cx(COLUMN, TOP)}>
+        <Suspense fallback={null}>
+          <Guide
+            setup={setup}
+            person={home.person}
+            mcpUrl={home.mcpUrl}
+            name={name}
+          />
+        </Suspense>
+      </div>
+      {hero}
+      <div className={COLUMN}>{children}</div>
     </main>
-  )
-}
-
-/** Tonight's open Sessão when she is among its Presentes (#1417). */
-const tonightOf = ({ latest: s, person, today }: HomeData) =>
-  s !== null &&
-  s.open &&
-  today !== null &&
-  s.date === today &&
-  s.attendees.some((a) => a.person === person)
-    ? { session: s, today }
-    : null
-
-/** She has a Sessão, or one still to tell: past the empty box, which never
- * shows with the "Para contar" row. */
-const hasSession = ({ latest, stale }: HomeData) =>
-  latest !== null || stale.length > 0
-
-/** Her last Sessão; with none, where it will show. */
-function LatestOrNone({ home }: { home: HomeData }) {
-  const latest = home.latest
-  if (!latest) return hasSession(home) ? null : <NoSession />
-  return (
-    <Suspense fallback={null}>
-      <Latest
-        who={attendeesOf(latest, home.person)}
-        session={latest}
-        person={home.person}
-        today={home.today}
-        covers={home.covers}
-        asked={home.stale.some((s) => s.id === latest.id)}
-        reactions={home.reactions}
-      />
-    </Suspense>
   )
 }
 
@@ -577,15 +553,14 @@ type HomeProps = {
   lastShelves?: HomeShelves
   /** Brings more films to a shelf's row near its end (#1479). */
   loadShelf?: ShelfLoader
+  /** What the cards and the hero post (#2943, #2968). */
+  sends?: CardSends
   /** Her shows; null when the engine cannot say. */
   shows?: ShowsView | null
   /** What the last marking did. */
   showDone?: ShowDone
   /** The guide's question of her name (#926), on the first visit. */
   name?: ReactNode
-  /** The Sessões waiting for their Como foi; without it, no "Mais em
-   * Hoje" at the end. */
-  toTell?: string
 }
 
 /** The home's list of her shows under the Finder's row of the Continuar
@@ -617,15 +592,6 @@ function HomeShows({
   )
 }
 
-function HomeInstallInvite() {
-  if (useInstallPath() === 'none') return null
-  return (
-    <Suspense fallback={null}>
-      <InstallInvite />
-    </Suspense>
-  )
-}
-
 /** A card's page: a series' at the episode to watch. */
 const continueHref = (film: HomeFilm) =>
   film.kind === 'show'
@@ -635,10 +601,12 @@ const continueHref = (film: HomeFilm) =>
 
 /** Continuar assistindo, the Finder's row (#2027). */
 function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
+  const marks = useContext(Marks)
   if (!unfinished.length) return null
   return (
     <Suspense fallback={null}>
       <ContinueRow
+        marks={marks}
         unfinished={unfinished}
         href={continueHref}
         labels={REMOVE_CONTINUE}
@@ -646,11 +614,6 @@ function ContinueWatching({ unfinished = [] }: Pick<HomeProps, 'unfinished'>) {
       />
     </Suspense>
   )
-}
-
-const PENDING_FEEDBACK = {
-  label: 'Para contar',
-  hint: 'Sessões que esperam o Como foi',
 }
 
 /** The title the page opens with, as in the app: the first of Para você,
@@ -672,6 +635,7 @@ type RecommendationProps = Pick<HomeProps, 'unfinished'> & {
 /** The large recommendation with Assistir (#2830), drawn as the app's and
  * the Casa's. */
 function Recommendation({ shelves, unfinished, primary }: RecommendationProps) {
+  const marks = useContext(Marks)
   const resolved = shelves instanceof Promise ? use(shelves) : shelves
   const feature = featureOf(resolved, unfinished)
   if (!feature) return null
@@ -680,18 +644,23 @@ function Recommendation({ shelves, unfinished, primary }: RecommendationProps) {
     <FinderHero
       frame="column"
       reload={false}
+      list={marks?.list}
       primary={primary}
       title={title}
-      film={film}
+      film={marks?.film(film) ?? film}
       href={film.kind === 'show' ? continueHref(film) : playPath(film.id)}
     />
   )
 }
 
-function HomeRecommendation(props: RecommendationProps) {
+function HomeRecommendation({
+  shelves,
+  ...props
+}: Omit<RecommendationProps, 'shelves'> & Pick<HomeProps, 'shelves'>) {
+  if (!shelves) return null
   return (
     <Suspense fallback={<FinderHeroSkeleton />}>
-      <Recommendation {...props} />
+      <Recommendation shelves={shelves} {...props} />
     </Suspense>
   )
 }
@@ -723,14 +692,19 @@ function HomeCatalog({
   shows = null,
   unfinished,
   showDone,
-}: HomeProps) {
+  hero,
+}: HomeProps & { hero: boolean }) {
   return (
     <>
       <ContinueWatching unfinished={unfinished} />
       <HomeShows shows={shows} showDone={showDone} unfinished={unfinished} />
       {shelves && (
         <PlaybackFractions value={fractions}>
-          <HomeShelvesRows shelves={shelves} load={loadShelf} />
+          <HomeShelvesRows
+            shelves={shelves}
+            load={loadShelf}
+            hero={hero ? (came) => featureOf(came, unfinished) : undefined}
+          />
         </PlaybackFractions>
       )}
     </>
@@ -740,56 +714,67 @@ function HomeCatalog({
 /** The home page, for the Dono who is logged in. `shelves` come later
  * than the rest, or with it when the server waited for them; without
  * them, no row. */
-export function Home(given: HomeProps) {
+export function Home({ sends, ...props }: HomeProps) {
+  return (
+    <MarkedCards sends={sends}>
+      <HomePage {...props} />
+    </MarkedCards>
+  )
+}
+
+function HomePage(given: Omit<HomeProps, 'sends'>) {
   // A read again of the page (a return to Início) brings shelves still on
   // their way: the ones on the screen stay until they arrive (#2710), and
   // the page opens on the last ones she saw (#2877).
   const shelvesNow = useDeferredValue(given.shelves, given.lastShelves)
   const props = { ...given, shelves: shelvesNow }
-  const { home, shelves, unfinished, name, toTell } = props
+  const { home, shelves, unfinished, name } = props
   const setup = home.setup
-  const recommends = useRecommends(props)
-  const catalog = <HomeCatalog {...props} />
+  const catalog = <HomeCatalog {...props} hero={!home.sessions.tonight} />
   // A Dono with a Sessão is past the start: the guide is for a new account.
-  if (setup !== null && home.latest === null && isFirstVisit(setup))
+  const { tonight, last } = home.sessions
+  if (setup !== null && !tonight && !last && isFirstVisit(setup))
     return (
-      <FirstVisit home={home} setup={setup} name={name}>
-        {shelves && (
+      <FirstVisit
+        home={home}
+        setup={setup}
+        name={name}
+        hero={
           <HomeRecommendation
             shelves={shelves}
             unfinished={unfinished}
             primary={false}
           />
-        )}
+        }
+      >
         <Ask secondary />
         {catalog}
       </FirstVisit>
     )
-  const told = setup === null || hasNotas(setup)
-  const tonight = tonightOf(home)
+  return <OpenHome {...props}>{catalog}</OpenHome>
+}
+
+/** Início past the first visit: tonight's Sessão, or the recommendation. */
+function OpenHome({
+  children,
+  ...props
+}: Omit<HomeProps, 'sends'> & { children: ReactNode }) {
+  const { home, shelves, unfinished } = props
+  const recommends = useRecommends(props)
+  const { tonight, today } = home.sessions
   return (
-    <main className="mx-auto flex w-full max-w-page min-w-0 flex-col overflow-x-clip gap-8 bg-canvas px-4 pt-6 pb-2 font-ui text-fg min-[900px]:max-w-wide min-[900px]:pt-10">
-      {tonight ? (
-        <TonightSession
-          session={tonight.session}
-          person={home.person}
-          today={tonight.today}
-        />
-      ) : (
-        shelves && (
-          <HomeRecommendation shelves={shelves} unfinished={unfinished} />
-        )
+    <main className={PAGE}>
+      {!tonight && (
+        <HomeRecommendation shelves={shelves} unfinished={unfinished} />
       )}
-      <Ask secondary={tonight !== null || recommends} />
-      {catalog}
-      <HomeStaleSessions home={home} />
-      {/* Tonight's card above already shows it (#1417). */}
-      {!tonight && <LatestOrNone home={home} />}
-      <News />
-      <HomeInstallInvite />
-      {toTell && told && hasSession(home) && (
-        <LinkList items={[{ href: toTell, ...PENDING_FEEDBACK }]} />
-      )}
+      <div className={cx(COLUMN, (tonight || !recommends) && TOP)}>
+        {tonight && <TonightSession session={tonight} today={today} />}
+        <Ask secondary={tonight !== null || recommends} />
+        {children}
+        <Suspense fallback={null}>
+          <LastSession sessions={home.sessions} />
+        </Suspense>
+      </div>
     </main>
   )
 }

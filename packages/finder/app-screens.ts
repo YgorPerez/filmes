@@ -1,0 +1,150 @@
+// The screens she can be on, and the frame each one takes.
+import { type client } from './app-device'
+import {
+  type Download,
+  type Downloads,
+  type Home,
+  type Profile,
+  type ShelfData,
+} from './client'
+import { type opening, type Opening, type Tab } from './loading'
+import { type Film } from './screens'
+import { type SessionAccess } from './session-access'
+import { type MenuRow } from './settings-screens'
+import { type SitePath } from './site-pages'
+import { type Search } from './title-search'
+import { type SocialSection } from './tv-social'
+
+export type ProfilesHome = Extract<Home, { kind: 'profiles' }>
+export type ShelfScreen = Extract<Screen, { kind: 'shelf' }>
+type SessionsScreen = {
+  kind: 'sessions'
+  access: SessionAccess
+  back: ShelfScreen
+}
+
+/** The pages of hers Você opens (#1952). */
+export type Shortcut = 'history' | 'lists' | 'taste' | 'stats' | 'preview'
+/** Você (#1952), and Ajustes under it (#2972); from the shelves it goes
+ * back to them. */
+export type Menu = {
+  focus?: MenuRow
+  kind: 'menu'
+  settings?: true
+  home: ProfilesHome
+  back?: ShelfScreen
+}
+
+export type Screen =
+  | Opening
+  /** Sua Conta on a phone (#2102), back to where it opened. */
+  | {
+      kind: 'you'
+      initial?: {
+        person: string
+        kind: 'stats' | 'history' | 'lists'
+      }
+      back?: Screen
+    }
+  | { kind: 'friends'; back: ShelfScreen }
+  /** The open Sessões and Pedir filme (#2172), back to the home. */
+  | SessionsScreen
+  /** A Sessão (#2156), back to the list it opened from, or the home. */
+  | {
+      kind: 'session'
+      id: string
+      access: SessionAccess
+      back: ShelfScreen
+      list?: SessionsScreen
+      originCard?: string
+    }
+  | { kind: 'accounts'; id: string; profiles: Profile[]; menu?: Menu }
+  | Menu
+  | { kind: 'device'; home: ProfilesHome; menu: Menu }
+  /** Relatórios de falha of the profile in use (#2930). */
+  | { kind: 'reports'; profile: Profile; menu: Menu }
+  /** Sobre o Finder (#2945), back to Você or to the page before it. */
+  | { kind: 'about'; back: Screen }
+  | { kind: 'import'; menu: Menu; profile: Profile }
+  | { kind: 'site'; target?: SitePath; menu: Menu }
+  /** Her Perfil and Listas on the TV (#2155), back to the menu. */
+  | {
+      kind: 'social'
+      section: SocialSection | 'friends' | 'taste' | 'stats'
+      person: string
+      menu: Menu
+      /** Her Perfil, which opened Amigos (#2972). */
+      back?: Screen
+    }
+  | {
+      kind: 'administration'
+      id: string
+      code: string
+      personal?: string
+      path?: string
+      /** Her Você, when she came from it: leaving goes back to it. */
+      menu?: Menu
+    }
+  /** `tab`: the page that failed keeps her tabs (#2170). */
+  | {
+      kind: 'error'
+      retry?: ScreenLoader
+      /** What she was opening (#2709): the same options try it again. */
+      options?: OpenOptions
+      timeout?: boolean
+      tab?: Tab
+    }
+  | Exclude<Awaited<ReturnType<typeof client.startPhone>>, Downloads>
+  /** Downloads and its pages, back to Você when it opened them (#2955). */
+  | (Downloads & { menu?: Menu })
+  | { kind: 'unlock'; person: string; name: string; menu?: Menu }
+  | {
+      kind: 'library'
+      person: string
+      name: string
+      films: Download[]
+      menu?: Menu
+    }
+  | {
+      kind: 'shelf'
+      household: string
+      shelf: ShelfData
+      recovery?: Promise<
+        { kind: 'ready'; shelf: ShelfData } | { kind: 'refused' | 'failed' }
+      >
+      failedShelves?: boolean
+      film?: Film & { lookupCode?: string }
+      fromSession?: Extract<Screen, { kind: 'session' }>
+      /** The Histórico whose row opened this title (#2885). */
+      from?: Extract<Screen, { kind: 'you' | 'friends' | 'social' }>
+      target: boolean
+      /** The Casa plays nothing (#2610): no play action, no download. */
+      playback?: false
+      viewers: Profile[]
+      chooser: Profile
+      profiles: Profile[]
+      search?: Search
+      /** Her shelves on their way at a cold launch: the shell's Início
+       * opens them (#2170). */
+      pending?: ScreenLoader
+    }
+
+export type ScreenLoader = (isCurrent: () => boolean) => Promise<Screen>
+
+export type OpenOptions = Parameters<typeof opening>[1]
+
+/** Which page a screen shows, for its frame and its chrome. */
+export function pageOf(screen: Screen) {
+  if (screen.kind !== 'shelf') return screen.kind
+  if (screen.film) return 'film'
+  if (screen.search?.editing && screen.search.filters) return 'filters'
+  return screen.search ? 'search' : 'shelf'
+}
+
+/** The width a page takes: one on its way takes that of the page it stands
+ * for. */
+export function layoutOf(screen: Screen) {
+  if (screen.kind !== 'start') return pageOf(screen)
+  if (screen.shape === 'film') return 'film'
+  return screen.shape === 'home' || screen.shape === 'grid' ? 'search' : 'start'
+}

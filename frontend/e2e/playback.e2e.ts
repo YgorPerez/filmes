@@ -1291,7 +1291,9 @@ test('a shelf link plays the film, records one viewing past 90% and accepts a la
   await seek(10)
   await seek(58)
   expect(reports).toHaveLength(1)
-  await prompt.getByRole('button', { name: 'Nota 9', exact: true }).click()
+  await prompt
+    .getByRole('button', { name: '4,5 de 5 estrelas', exact: true })
+    .click()
   await expect(
     page.getByRole('status').filter({ hasText: 'Nota salva.' }),
   ).toBeVisible()
@@ -1306,7 +1308,7 @@ test('a shelf link plays the film, records one viewing past 90% and accepts a la
   await page.reload()
   // The Nota is on Vi (#1975); the scale under it stays folded.
   await expect(
-    page.getByRole('button', { name: /^Vi .*Nota 9\/10/ }),
+    page.getByRole('button', { name: /^Vi .*Nota 4,5 de 5 estrelas/ }),
   ).toHaveAttribute('aria-pressed', 'true')
 })
 
@@ -1741,7 +1743,9 @@ test('a Casa browser confirms the film and records only the selected viewers, ea
     .toBe(56)
   await expect(second).toBeVisible()
   expect(reports).toHaveLength(1)
-  await second.getByRole('button', { name: 'Nota 7', exact: true }).click()
+  await second
+    .getByRole('button', { name: '3,5 de 5 estrelas', exact: true })
+    .click()
   await expect(second).toHaveCount(0)
   await expectGroupRatings(film, null, 3.5)
 
@@ -1771,10 +1775,14 @@ async function replayGroup(page: Page, film: string) {
     v.pause()
     v.currentTime = 56
   })
-  await prompt.getByRole('button', { name: 'Nota 9', exact: true }).click()
+  await prompt
+    .getByRole('button', { name: '4,5 de 5 estrelas', exact: true })
+    .click()
   await expect(second).toBeVisible()
   await expectGroupRatings(film, 4.5, 3.5)
-  await second.getByRole('button', { name: 'Nota 6', exact: true }).click()
+  await second
+    .getByRole('button', { name: '3 de 5 estrelas', exact: true })
+    .click()
   await expect(second).toHaveCount(0)
   await expectGroupRatings(film, 4.5, 3)
 }
@@ -2040,6 +2048,10 @@ async function failBothSources(page: Page) {
 
 /** The stable APK, there to download while `ready`. */
 async function serveStableApk(context: BrowserContext) {
+  // A phone already invited to install: the sheet (#2946) is `pwa.e2e.ts`'s.
+  await context.addInitScript(() =>
+    localStorage.setItem('filmes:instalar-agora-nao', '1'),
+  )
   const apk = { ready: true }
   await context.route('**/android/estavel/Finder.apk', (route) =>
     apk.ready
@@ -2970,7 +2982,7 @@ test('offline playback appears once in another device’s history and resumes on
     .getByRole('list', { name: 'Histórico' })
     .getByRole('listitem')
     .filter({ hasText: 'Cidade de Vidro' })
-    .filter({ hasText: '9 de 10' })
+    .filter({ hasText: '4,5 de 5 estrelas' })
   await expect(row).toHaveCount(1)
   const { seen } = await engineRun((engine) => engine.run(personView(person)))
   expect(

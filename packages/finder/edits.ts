@@ -1,3 +1,4 @@
+import { starsLabel } from './stars.ts'
 import type { ListJsonView } from './social-views'
 
 type WatchFields = {
@@ -100,7 +101,7 @@ export function editLabel(row: Edit) {
       : rating === 'reveria'
         ? 'Reveria'
         : rating
-          ? 'Nota ' + row.input.rating
+          ? starsLabel(Number(rating))
           : (labels[row.input.action ?? ''] ?? 'Alteração')
   return [
     row.input.title || row.film,

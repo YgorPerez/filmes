@@ -1,6 +1,6 @@
 import { quickReactionPath } from '#/content/paths'
 import { linkPreview, type CardImage } from './link-preview'
-import { QUICK_REACTION } from './social-labels'
+import { QUICK_REACTION } from './quick-reaction-labels'
 
 // The Como foi link's preview (#1998, map #1993): "Como foi <filme>?" with "Dá a nota em 1 toque" and the film's card.
 // The card is the film's alone (`/cartao/como-foi.jpg?filme=<tconst>`), so its address carries neither the link's
@@ -15,7 +15,7 @@ type CardFilm = { id: string; title: string; poster: string | null }
 export const quickReactionCard = (film: CardFilm) =>
   ({
     path: `/cartao/como-foi.jpg?${new URLSearchParams({ filme: film.id })}`,
-    shows: { revision: 1, title: film.title, poster: film.poster },
+    shows: { revision: 2, title: film.title, poster: film.poster },
   }) satisfies CardImage
 
 /** The page's tags: the film's question and card, for the link of `person`

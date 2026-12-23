@@ -79,6 +79,8 @@ export type SessionAccess = ReturnType<typeof responses> & {
   guide: FinderClient['guide']
   lookup: FinderClient['options']
   search: FinderClient['search']
+  /** Asks again as Sessão `session` was asked; the new one's id. */
+  again: (session: string) => Promise<string>
   ask: (
     attendees: string[],
     words?: string,
@@ -127,6 +129,7 @@ export function casaSessions(
     sharedVote: client.vote,
     edit: (change) => client.editBillboard(voter, change),
     confirmTonight: client.confirmTonight,
+    again: client.repeat,
     async ask(attendees, words, guide) {
       const request = words?.trim()
       const { session } = await client.group(attendees, {
@@ -168,6 +171,13 @@ export function personalSessions(
     },
     async confirmTonight(session, film) {
       await account.sessionAct('sessao-hoje', { session, film })
+    },
+    async again(session) {
+      const { id } = await account.sessionAct('sessao-pedir', {
+        repeat: session,
+      })
+      if (!id) throw new Error('No session opened')
+      return id
     },
     async ask(attendees, words, guide) {
       const request = words?.trim()

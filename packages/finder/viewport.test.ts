@@ -2,6 +2,10 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
   catalogLayout,
+  keptOffset,
+  posterGrid,
+  pageRoom,
+  heroBox,
   insideBars,
   NO_INSETS,
   pagePadding,
@@ -21,9 +25,9 @@ void test('after the landscape player closes, the page follows the measured port
   assert.deepEqual(size, { ...portrait, scale: 2.625, fontScale: 1 })
   const page = catalogLayout(size.width, false)
   assert.equal(page.columns, 2)
-  assert.equal(page.cardWidth, 179)
+  assert.equal(page.cardWidth, 183)
   assert.equal(Math.round(page.posterWidth), 115)
-  assert.equal(page.narrowPadding(560), 20)
+  assert.equal(page.narrowPadding(560), 16)
 })
 
 void test('rotating portrait, landscape and back gives the same portrait layout', () => {
@@ -47,6 +51,15 @@ void test('the TV keeps five columns and its wider gutter', () => {
   assert.equal(tv.columns, 5)
   assert.equal(tv.gutter, 48)
   assert.equal(tv.narrowPadding(680), 300)
+})
+
+void test('every page of the phone has one margin and ends one section gap above the tabs', () => {
+  for (const layout of ['compact', 'film', 'wide'] as const) {
+    const room = pageRoom(412, false, layout)
+    assert.equal(room.paddingHorizontal, 16)
+    assert.equal(room.paddingBottom, 32)
+  }
+  assert.equal(pageRoom(960, true, 'wide').paddingHorizontal, 48)
 })
 
 void test('a TV page beside the rail lays out in the width it has', () => {
@@ -90,4 +103,53 @@ void test('a page keeps clear of the system bars and the tab bar paints under th
     paddingBottom: 0,
     paddingLeft: 0,
   })
+})
+
+await test("Início's hero is a whole poster on a phone, and never runs under the tab bar", () => {
+  assert.deepEqual(heroBox({ width: 412, height: 851 }, false), {
+    wide: false,
+    height: 570,
+  })
+  // A short phone crops the poster instead.
+  assert.equal(heroBox({ width: 360, height: 616 }, false).height, 446)
+  assert.deepEqual(heroBox({ width: 844, height: 390 }, false), {
+    wide: true,
+    height: 320,
+  })
+  assert.deepEqual(heroBox({ width: 960, height: 540 }, true), {
+    wide: true,
+    height: 259,
+  })
+})
+
+await test("Explorar's grid starts at three posters a line on a phone, with two and four to choose", () => {
+  const grid = posterGrid(412, false, 'medium')
+  assert.equal(grid.columns, 3)
+  assert.equal(grid.cardWidth, 118)
+  assert.equal(grid.posters, false)
+  assert.equal(posterGrid(412, false, 'large').columns, 2)
+  // Four leave a title no room.
+  const small = posterGrid(360, false, 'small')
+  assert.equal(small.columns, 4)
+  assert.equal(small.posters, true)
+})
+
+await test('a chosen size means the columns that fit the screen', () => {
+  const columns = (width: number, television: boolean) =>
+    (['large', 'medium', 'small'] as const).map(
+      (size) => posterGrid(width, television, size).columns,
+    )
+  assert.deepEqual(columns(844, false), [3, 4, 5])
+  assert.deepEqual(columns(720, true), [3, 4, 5])
+  assert.deepEqual(columns(960, true), [4, 5, 6])
+  assert.equal(posterGrid(720, true, 'small').posters, false)
+})
+
+await test('another number of posters a line keeps the first one she saw', () => {
+  const three = { columns: 3, line: 200 }
+  const four = { columns: 4, line: 100 }
+  // The eighth line of three starts at the 25th poster: the sixth of four.
+  assert.equal(keptOffset(300 + 8 * 200, 300, three, four), 300 + 6 * 100)
+  assert.equal(keptOffset(300 + 8 * 200 + 100, 300, three, four), 950)
+  assert.equal(keptOffset(120, 300, three, four), 120)
 })
