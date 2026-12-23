@@ -5,6 +5,7 @@ import {
   useEffect,
   useId,
 } from 'react'
+import { evidenceInStars } from '@filmes/engine/star-wording'
 import type { VoteDeck } from '#/platform/session-votes'
 import { AgeRating } from './film-details'
 import { InlineIcon as Icon } from './ds/icons'
@@ -14,7 +15,7 @@ import { VOTES } from './vote-sides'
 import { GROW, type useSwipe, type Cue } from './vote-sides'
 import { SwipeStamp } from './session-frame'
 import { FilmTitle } from './ds/film-cover'
-import { Stars } from './ds/star-scale'
+import { Stars } from './ds/stars'
 import { useHydrated } from './post-form'
 
 // One film's card on the swipe's deck (#420, the Dono's choice of 2026-11-28: Tinder's card): the whole poster at the
@@ -42,7 +43,8 @@ const ownPrediction = (film: Film, viewer: string | null) =>
 /** Her first reason to like the film (#939): the strongest line of her
  * own Evidence that does not weigh against it. */
 function ownReason(film: Film): string | null {
-  return film.sheet?.lines.find((line) => !line.against)?.text ?? null
+  const line = film.sheet?.lines.find(({ against }) => !against)
+  return line ? evidenceInStars(line.text) : null
 }
 
 /** The card's width: the whole poster (2:3) in the space between the bar

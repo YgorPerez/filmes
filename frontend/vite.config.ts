@@ -347,7 +347,7 @@ export default defineConfig({
                   // and the carousel, which the Histórico Feed no longer uses.
                   // The Casa's fields are built on the ones here.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|rating-scale|post-form|household-field)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|sheet)\.tsx)$)/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },

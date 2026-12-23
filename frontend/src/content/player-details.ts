@@ -1,4 +1,5 @@
 import type { FilmPage } from '@filmes/engine'
+import { evidenceInStars } from '@filmes/engine/star-wording'
 
 // What a player tells of the film besides its sources: the pause screen (#2050, #2052) and Detalhes (#2055). The
 // web builds it on the film page; the Android player gets it in the resolver's answer (#2057).
@@ -11,12 +12,12 @@ const rank = (line: ViewerLine) =>
   ['weak', 'moderate', 'strong'].indexOf(line.strength)
 
 /** Her strongest Evidência for the film, the first of the ficha's lines of
- * that Força (#2052); none that weighs against it. */
+ * that Força (#2052), in stars; none that weighs against it. */
 export function strongestLine({ lines }: Viewer) {
   let best: ViewerLine | undefined
   for (const line of lines)
     if (!line.against && (!best || rank(line) > rank(best))) best = line
-  return best?.text ?? null
+  return best ? evidenceInStars(best.text) : null
 }
 
 /** Her Nota, else her Nota prevista (#2050). */

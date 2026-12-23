@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { BillboardReaction } from '@filmes/engine'
-import { Stars } from './ds/star-scale'
+import { Stars } from './ds/stars'
 
 // Each Presente on the film of a told Sessão, as the Cartaz and Última Sessão say it (#1459, #2965): the Nota prevista
 // the version stored, in amber, beside her own Nota or her Relato: "Você: previsto ★ 4 · deu ★ 3".

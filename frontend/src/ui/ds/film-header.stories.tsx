@@ -132,7 +132,8 @@ const filmRowMeta = {
   args: {
     title: 'Central do Brasil',
     facts: '1998 · Walter Salles · 1h 53',
-    reason: 'Deu 10 de 10 a Ainda Estou Aqui (2024), também de Walter Salles.',
+    reason:
+      'Deu 5 estrelas a Ainda Estou Aqui (2024), também de Walter Salles.',
     predicted: 8.4,
     href: '#filme',
   },

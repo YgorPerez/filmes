@@ -8,18 +8,6 @@ export function formatNota(n: number): string {
   })
 }
 
-/** A Nota as every screen writes it (#1367): "6 de 10", "8,5 de 10". A string is a
- * Nota the engine already wrote ("8,5"). The one format, so the Perfil, the Feed, the Diário and the name page agree. */
-export function ratingText(n: number | string): string {
-  return `${typeof n === 'number' ? n.toLocaleString('pt-BR') : n} de 10`
-}
-
-/** A Nota or a mean the engine keeps from 0,5 to 5, on the scale of 1 to
- * 10 with one decimal at most: 4.25 is "8,5 de 10". */
-export function ratingFromFive(rating: number): string {
-  return ratingText(Math.round(rating * 20) / 10)
-}
-
 /** A number as the page writes it: pt-BR, "1.234" and "0,5". */
 export const formatNumber = (value: number) => value.toLocaleString('pt-BR')
 

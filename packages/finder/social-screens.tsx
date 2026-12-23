@@ -120,6 +120,7 @@ export function WatchCard({
   return (
     <EntryCard
       title={titled(watch)}
+      rating={watch.rating}
       details={watchDetails(watch)}
       text={watch.text}
       spoiler={watch.spoiler}

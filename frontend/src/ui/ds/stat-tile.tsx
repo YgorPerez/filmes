@@ -11,8 +11,8 @@ export function StatTile({
   value,
   label,
 }: {
-  /** A number is written in pt-BR; a text ("8,3", "12 dias") as it is. */
-  value: number | string
+  /** A number is written in pt-BR; a text ("12 dias") or a `Stars` as it is. */
+  value: ReactNode
   label: string
 }) {
   return (

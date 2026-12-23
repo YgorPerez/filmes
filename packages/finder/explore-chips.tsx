@@ -80,6 +80,10 @@ export function Seat({
   )
 }
 
+/** The facet a chip of the row opens (#2770). */
+const facetOf = (id: keyof typeof QUICK_FACETS | 'sort') =>
+  id === 'sort' ? 'ordem' : QUICK_FACETS[id]
+
 export function ExploreChips({
   chrome,
   filters,
@@ -117,9 +121,9 @@ export function ExploreChips({
     (item) => item.on,
   )
   const start =
-    (returned === 'ordem'
-      ? 'sort'
-      : chrome.quick.find(({ id }) => QUICK_FACETS[id] === returned)?.id) ??
+    ([...chrome.quick.map(({ id }) => id), 'sort'] as const).find(
+      (id) => facetOf(id) === returned,
+    ) ??
     highlight ??
     (preferred ? (on?.key ?? chrome.quick[0]?.id) : undefined)
   const reveal = (x: number) =>
@@ -160,9 +164,7 @@ export function ExploreChips({
           : undefined
       }
       selected={chip.on}
-      onPress={() =>
-        facet(chip.id === 'sort' ? 'ordem' : QUICK_FACETS[chip.id])
-      }
+      onPress={() => facet(facetOf(chip.id))}
       label={chip.text}
     >
       {chip.text} ›

@@ -1,0 +1,311 @@
+// A card and its menu on the phone and the TV (#2940, #2968), as the site's
+// (`frontend/src/ui/ds/card-menu.tsx`): the ⋯ beside the title and a long
+// press on the card (OK held, on the TV) open one sheet, named by the film. It
+// plays, marks Já vi, rates and lists without leaving the page, then opens the
+// details.
+import { useState, type ReactNode } from 'react'
+import { Pressable, ScrollView, View } from 'react-native'
+import type { CardMarks } from './card-marks'
+import { CARD_MENU, importedFrom } from './card-menu-words'
+import { cardActions } from './home'
+import type { ViewNode } from './native-refs'
+import { useColors } from './palette'
+import { PlayLabel } from './play-action'
+import type { Film } from './screens'
+import { StarScale } from './star-scale'
+import { theme } from './theme'
+import { TITLE_PAGE } from './title-page'
+import { landFocus } from './tv-focus'
+import { Button } from './ui/button'
+import { Dialog, DialogContent } from './ui/dialog'
+import { Text } from './ui/text'
+import { PageFrameContext } from './use-landing'
+
+/** What the card takes to open its menu, and to have the focus back. */
+export type Hold = {
+  ref: (node: ViewNode | null) => void
+  onLongPress: () => void
+}
+
+type CardMenuProps = {
+  film: Film
+  row: string
+  tv: boolean
+  /** The ⋯ stands beside a result, not over a card. */
+  inline?: boolean
+  select: () => void
+  resume: () => void
+  /** None for a profile that cannot mark. */
+  marks?: CardMarks
+  /** The card. */
+  children: (hold: Hold) => ReactNode
+}
+
+/** The two pieces that open the sheet, and which did: it has the focus
+ * back. */
+function openers() {
+  const nodes: Record<'card' | 'dots', ViewNode | null> = {
+    card: null,
+    dots: null,
+  }
+  let last: keyof typeof nodes = 'dots'
+  return {
+    card: (node: ViewNode | null) => {
+      nodes.card = node
+    },
+    dots: (node: ViewNode | null) => {
+      nodes.dots = node
+    },
+    by: (piece: keyof typeof nodes) => {
+      last = piece
+    },
+    node: () => nodes[last],
+  }
+}
+
+export function CardMenu({ inline, children, ...menu }: CardMenuProps) {
+  const { film, tv } = menu
+  const [opener] = useState(openers)
+  const [open, setOpen] = useState(false)
+  const openFrom = (piece: 'card' | 'dots') => () => {
+    opener.by(piece)
+    setOpen(true)
+  }
+  /** Back on what opened it, as the remote left it. */
+  function close() {
+    setOpen(false)
+    landFocus(tv, opener.node())
+  }
+  const more = (
+    <Pressable
+      ref={(node: ViewNode | null) => opener.dots(node)}
+      focusable
+      accessibilityRole="button"
+      accessibilityLabel={CARD_MENU.options(film.title)}
+      accessibilityState={{ expanded: open }}
+      onPress={openFrom('dots')}
+      className={
+        'items-center border-[3px] border-transparent focus:border-fg ' +
+        (inline
+          ? 'min-h-12 min-w-12 justify-center rounded-md'
+          : // The dots stand on the title's line and end where the
+            // poster does; on the TV the ring keeps off the words.
+            'min-h-11 flex-1 self-end rounded-sm pt-[3px] ' +
+            (tv ? 'mr-0.5 w-8' : 'w-11 pl-3'))
+      }
+    >
+      <More bare />
+    </Pressable>
+  )
+  const held = children({ ref: opener.card, onLongPress: openFrom('card') })
+  return (
+    <View className={inline ? 'flex-row items-center' : 'pb-1'}>
+      {inline ? <View className="flex-1">{held}</View> : held}
+      {inline ? (
+        more
+      ) : (
+        // Over the card, a button of its own: the room of the poster, then
+        // the ⋯ as tall as the caption and clear of the picture. It ends
+        // below the card (the box's padding), which is how the D-pad finds it
+        // going down.
+        <View
+          className="absolute inset-0 pt-1.5"
+          style={{ pointerEvents: 'box-none' }}
+        >
+          <View className="px-1.5" style={{ pointerEvents: 'none' }}>
+            <View className="aspect-[2/3]" />
+          </View>
+          {more}
+        </View>
+      )}
+      <Dialog open={open} onOpenChange={(next) => next || close()}>
+        <DialogContent side={tv ? 'center' : 'bottom'}>
+          {/* The sheet has a scroll of its own, not the page's. */}
+          <PageFrameContext value={null}>
+            <Options {...menu} close={close} />
+          </PageFrameContext>
+        </DialogContent>
+      </Dialog>
+    </View>
+  )
+}
+
+/** The "more" of a title card, `bare` beside its title, and of a vote, on a
+ * disc: three drawn dots inside the target of the button around them. */
+export function More({ bare = false }: { bare?: boolean }) {
+  const colors = useColors()
+  return (
+    <View
+      className={
+        'flex-row items-center justify-center gap-[3px] rounded-full ' +
+        (bare ? 'size-5' : 'size-8')
+      }
+      // Over a poster: the dark room's, in the light theme too.
+      style={!bare && { backgroundColor: theme.color.canvas }}
+    >
+      {[0, 1, 2].map((dot) => (
+        <View
+          key={dot}
+          className="size-1 rounded-full"
+          style={{ backgroundColor: bare ? colors.fg2 : theme.color.fg }}
+        />
+      ))}
+    </View>
+  )
+}
+
+type OptionsProps = Omit<CardMenuProps, 'inline' | 'children'> & {
+  close: () => void
+}
+
+function Options({
+  film,
+  row,
+  tv,
+  select,
+  resume,
+  marks,
+  close,
+}: OptionsProps) {
+  const actions = cardActions(film, row)
+  const undo = marks?.undo(film)
+  const { busy, notice, say } = useSay()
+  const leave = (go: () => void) => () => {
+    close()
+    go()
+  }
+  return (
+    <ScrollView className="grow-0" contentContainerClassName="gap-3 p-4">
+      {/* Desfazer comes and goes here without moving what she is on. */}
+      <View className="min-h-12 flex-row items-center gap-3">
+        <Text
+          accessibilityRole="header"
+          numberOfLines={2}
+          className="flex-1 text-title-m text-fg"
+        >
+          {film.title}
+        </Text>
+        {undo && (
+          <Button variant="quiet" focusable onPress={() => say(undo)}>
+            <Text>{CARD_MENU.undo}</Text>
+          </Button>
+        )}
+      </View>
+      {actions.play && (
+        <Button
+          variant="primary"
+          focusable
+          hasTVPreferredFocus={tv}
+          onPress={leave(resume)}
+        >
+          <PlayLabel>{actions.play}</PlayLabel>
+        </Button>
+      )}
+      {marks && (
+        <Marks
+          film={film}
+          row={row}
+          marks={marks}
+          busy={busy}
+          say={say}
+          first={tv && !actions.play}
+        />
+      )}
+      <Text
+        accessibilityLiveRegion="polite"
+        className={'text-body-m text-fg-2 ' + (notice ? '' : 'hidden')}
+      >
+        {notice}
+      </Text>
+      <Button
+        focusable
+        hasTVPreferredFocus={tv && !actions.play && !marks}
+        onPress={leave(select)}
+      >
+        <Text>{actions.details}</Text>
+      </Button>
+      {/* The TV has Back. */}
+      {!tv && (
+        <Button
+          variant="quiet"
+          focusable
+          className="items-center"
+          onPress={close}
+        >
+          <Text>{CARD_MENU.close}</Text>
+        </Button>
+      )}
+    </ScrollView>
+  )
+}
+
+/** One mark at a time, and what the site said of the last. */
+function useSay() {
+  const [status, tell] = useState<{ busy?: boolean; notice?: string }>({})
+  return {
+    ...status,
+    say: (send: () => Promise<string>) => {
+      if (status.busy) return
+      tell({ ...status, busy: true })
+      void send()
+        .catch(() => TITLE_PAGE.failed)
+        .then((notice) => tell({ notice }))
+    },
+  }
+}
+
+/** Já vi, her stars and Minha lista: each answers in place. */
+function Marks({
+  film,
+  row,
+  marks,
+  busy,
+  say,
+  first,
+}: {
+  film: Film
+  row: string
+  marks: CardMarks
+  busy?: boolean
+  say: (send: () => Promise<string>) => void
+  /** The remote starts on Já vi. */
+  first: boolean
+}) {
+  const seen = film.seen ?? null
+  const listed = marks.listed(film, row)
+  const service = importedFrom(film.watchlist)
+  return (
+    <>
+      <Button
+        focusable
+        hasTVPreferredFocus={first}
+        selected={seen !== null}
+        accessibilityState={{ selected: seen !== null, busy }}
+        onPress={() =>
+          say(() => marks.see(film, seen === null ? 'seen' : null))
+        }
+      >
+        <Text>{(seen === null ? '' : '✓ ') + CARD_MENU.seen}</Text>
+      </Button>
+      <StarScale
+        title={CARD_MENU.stars}
+        rating={typeof seen === 'number' ? seen : null}
+        choose={(rating) => say(() => marks.see(film, rating))}
+      />
+      {service && listed ? (
+        <Text className="text-body-m text-fg-2">
+          {CARD_MENU.onImported(service)}. {CARD_MENU.removeAt(service)}
+        </Text>
+      ) : (
+        <Button
+          focusable
+          selected={listed}
+          accessibilityState={{ selected: listed, busy }}
+          onPress={() => say(() => marks.list(film, !listed))}
+        >
+          <Text>{(listed ? '✓ ' : '') + CARD_MENU.list}</Text>
+        </Button>
+      )}
+    </>
+  )
+}

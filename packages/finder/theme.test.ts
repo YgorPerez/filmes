@@ -197,6 +197,7 @@ const SCREENS = [
   'about-parts.tsx',
   'about-screen.tsx',
   'access.tsx',
+  'card-menu.tsx',
   'cinema.tsx',
   'downloads.tsx',
   'index.tsx',

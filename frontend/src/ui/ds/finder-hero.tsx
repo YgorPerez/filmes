@@ -154,11 +154,11 @@ function HeroArt({ film }: { film: HomeFilm }) {
 }
 
 /** Puts the hero's title on her list or takes it off: the list it is on
- * now, or why nothing changed. */
+ * now, why nothing changed, or nothing while it waits on this device. */
 export type ListTitle = (
   film: HomeFilm,
   on: boolean,
-) => Promise<{ watchlist: string | null } | { notice: string }>
+) => Promise<{ watchlist: string | null } | { notice: string } | undefined>
 
 /** Minha lista: pressed while the title is on a list of hers, it answers in
  * place. A newer card says its own. */
@@ -171,8 +171,9 @@ function ListToggle({ film, list }: { film: HomeFilm; list: ListTitle }) {
   const toggle = () =>
     start(async () => {
       const answer = await list({ ...film, watchlist: now }, now === null)
-      tell('notice' in answer ? answer.notice : '')
-      if ('watchlist' in answer) say({ on: answer.watchlist, over: from })
+      tell(answer && 'notice' in answer ? answer.notice : '')
+      if (answer && 'watchlist' in answer)
+        say({ on: answer.watchlist, over: from })
     })
   return (
     <>

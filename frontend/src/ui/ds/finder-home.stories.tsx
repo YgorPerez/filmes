@@ -291,7 +291,8 @@ export const CardActions: Story = {
           }) as HTMLAnchorElement
         ).href,
       ).toBe((details as HTMLAnchorElement).href + '&continuar=sim')
-      await userEvent.keyboard('{Escape}')
+      actions.getByRole('button', { name: 'Fechar' }).focus()
+      await userEvent.keyboard('{Enter}')
       await waitFor(() => expect(more).toHaveFocus())
       await waitFor(() => expect(body.queryByRole('dialog')).toBeNull())
       await expect(more.getBoundingClientRect().top).toBe(top)

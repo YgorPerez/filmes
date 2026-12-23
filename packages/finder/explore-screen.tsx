@@ -1,4 +1,5 @@
 // Explorar and Buscar: the search, the chips and the results.
+import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { button } from './app-buttons'
@@ -6,7 +7,8 @@ import { device, liveClient } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { shelfPlay } from './app-viewing'
 import { highlightVisit } from './catalog-memory'
-import { CardMenu, TitleCard } from './cinema'
+import { CardMenu, type Hold } from './card-menu'
+import { TitleCard } from './cinema'
 import { discoveryStatus, type Filters } from './discovery'
 import { ExploreChips, FiltersChip } from './explore-chips'
 import { EXPLORE_WORDS } from './explore-words'
@@ -159,8 +161,13 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
       item,
     )
   }
-  const resultMenu = (item: Film, inline = false) => (
+  const resultMenu = (
+    item: Film,
+    card: (hold: Hold) => ReactNode,
+    inline = false,
+  ) => (
     <CardMenu
+      key={item.id}
       film={withProgress(item, shelf.unfinished ?? [])}
       row="explore"
       marks={marks}
@@ -168,7 +175,9 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
       inline={inline}
       select={() => openResult(item)}
       resume={() => playResult(item)}
-    />
+    >
+      {card}
+    </CardMenu>
   )
   const change = (query: string) =>
     search.live
@@ -186,7 +195,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
               withProgress(item, shelf.unfinished ?? []),
             )}
             open={openResult}
-            menu={(item) => resultMenu(item, true)}
+            menu={(item, result) => resultMenu(item, result, true)}
           >
             {kept && (
               <Text className={label}>Salvo em {savedOn(kept.savedAt)}</Text>
@@ -397,9 +406,10 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
       <Shelf
         films={films}
         grid={(items, render) => items.map(render)}
-        card={(item) => (
-          <View key={item.id} className="pb-1">
+        card={(item) =>
+          resultMenu(item, (hold) => (
             <Choice
+              {...hold}
               accessibilityLabel={cardLabel(
                 withProgress(item, shelf.unfinished ?? []),
               )}
@@ -419,9 +429,8 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
                 film={withProgress(item, shelf.unfinished ?? [])}
               />
             </Choice>
-            {resultMenu(item)}
-          </View>
-        )}
+          ))
+        }
       />
       {search?.results?.next && (
         <Choice

@@ -1,4 +1,5 @@
 import { Checkbox } from './shadcn/checkbox'
+import { EvidenceText } from './ds/film-header'
 import { Textarea } from './shadcn/textarea'
 import { SessionButton } from './session-button'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
@@ -2978,7 +2979,9 @@ function Satisfaction({ page }: { page: FeedbackPage }) {
             : [
                 <Item key={c.person}>
                   {/* Small, under the block's own lead (#272). */}
-                  <span className="text-caption text-fg">{c.line}</span>
+                  <span className="text-caption text-fg">
+                    <EvidenceText text={c.line} />
+                  </span>
                 </Item>,
               ],
         )}

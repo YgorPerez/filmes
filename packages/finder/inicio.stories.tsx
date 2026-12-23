@@ -55,8 +55,8 @@ function Inicio({
       list(on)
       return 'Salvo.'
     },
-    rate: press,
-    scale: null,
+    see: async () => 'Salvo.',
+    undo: () => undefined,
   }
   const menu = deviceDestinations({
     television,

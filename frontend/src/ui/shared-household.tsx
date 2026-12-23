@@ -1,3 +1,4 @@
+import type { ComponentProps } from 'react'
 import { forgetLinks } from '@filmes/finder/kept-links'
 import { browserStorage } from '@filmes/finder/settings'
 import {
@@ -39,6 +40,7 @@ import { CasaGrid } from './shared-household-grid'
 import { useTitleOrigin } from './shared-household-origin'
 import { CasaPlayer } from './shared-household-player'
 import { CasaViewers } from './shared-household-title'
+import { useCasaMarks } from './shared-household-marks'
 import { activeViewer, GridRating } from './shared-household-viewer'
 import { ProfileFilm } from './shelf-page'
 
@@ -386,8 +388,13 @@ function Unlock({
   )
 }
 
+/** The home whose cards mark and rate as the profile that chooses. */
+function CasaHome(props: ComponentProps<typeof FinderHome>) {
+  return <FinderHome {...props} marks={useCasaMarks()} />
+}
+
 const Browser = createWebDiscovery({
-  Home: FinderHome,
+  Home: CasaHome,
   Shelf: CasaGrid,
   Detail: ProfileFilm,
   Viewers: CasaViewers,
