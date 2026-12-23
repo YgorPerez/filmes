@@ -814,8 +814,12 @@ export function finderClient(request: Request) {
         throw new Error('Invalid profile response')
       return page
     },
-    async createList(person: string, title: string) {
-      const result = (await request('lista-criar', { person, title })) as {
+    async createList(person: string, title: string, film?: string) {
+      const result = (await request('lista-criar', {
+        person,
+        title,
+        film,
+      })) as {
         id: string
       }
       if (!result.id) throw new Error('Invalid list')

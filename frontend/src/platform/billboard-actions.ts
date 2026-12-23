@@ -35,7 +35,7 @@ export function billboardEditor(model: Billboard, person?: string) {
     ...(model.askRequest && { presets: model.askRequest.presets }),
     ...(model.removed?.length && {
       removed: model.removed.flatMap((group) =>
-        group.films.map(({ id, title }) => ({ id, title })),
+        group.films.map(({ id, title }) => ({ id, title, limit: group.text })),
       ),
     }),
   }

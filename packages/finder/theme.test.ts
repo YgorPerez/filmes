@@ -200,6 +200,7 @@ const SCREENS = [
   'about-screen.tsx',
   'access.tsx',
   'card-menu.tsx',
+  'cartaz-list.tsx',
   'cinema.tsx',
   'downloads.tsx',
   'index.tsx',
@@ -231,9 +232,11 @@ const SCREENS = [
   'posters.tsx',
 ]
 const MORE_SCREENS = [
+  'feed-block.tsx',
   'friends-screens.tsx',
   'last-session.tsx',
   'personal-lists.tsx',
+  'new-list.tsx',
   'personal-screens.tsx',
   'personal-stats-screen.tsx',
   'social-parts.tsx',

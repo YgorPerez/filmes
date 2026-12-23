@@ -3091,6 +3091,25 @@ describe('lists', () => {
     })
   })
 
+  it('gives her Listas with the posters of the first four films of each', async () => {
+    const fixture = useFixture()
+    const ana = await signUp(fixture, 'ana', 'Ana')
+    const films = ['101', '102', '103', '104', '105'].map((n) => 'tt9000' + n)
+    await fixture.ok(
+      listCreate({
+        title: 'Cinco',
+        items: films.map((film) => ({ film })),
+      }),
+      {},
+      ana.as,
+    )
+    await withEngine(fixture, async (engine) => {
+      const mine = await myLists(engine, ana.owner)
+      expect(mine?.lists.map((list) => list.title)).toEqual(['Cinco'])
+      expect(Object.keys(mine!.covers).sort()).toEqual(films.slice(0, 4))
+    })
+  })
+
   it('is null when the engine cannot answer', async () => {
     const fixture = useFixture()
     const ana = await signUp(fixture, 'ana', 'Ana')

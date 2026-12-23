@@ -81,7 +81,6 @@ const NOUN = {
     many: 'filmes',
     the: 'o filme',
     this: 'este filme',
-    these: 'estes filmes',
     none: 'Nenhum filme',
     chosen: 'Filme escolhido',
     list: 'Os filmes do Cartaz',
@@ -91,7 +90,6 @@ const NOUN = {
     many: 'séries',
     the: 'a série',
     this: 'esta série',
-    these: 'estas séries',
     none: 'Nenhuma série',
     chosen: 'Série escolhida',
     list: 'As séries do Cartaz',
@@ -120,9 +118,6 @@ export const BILLBOARD = {
   legendLead: 'Os pontos antes de cada motivo dizem a Força da Evidência.',
   againstLegend: (kind: TitleKind = 'film') =>
     `a Evidência fala contra ${NOUN[kind].the}, como um Já visto.`,
-  /** The Evidência every film of a section shares, said once under its title (#272), folded behind one line (#1589). */
-  shared: 'Fatos de cada um',
-  sharedCount: (n: number) => `Fatos de cada um · ${n}`,
   /** The lines of a film's sheet by elo (#1591): "Elenco · 2". */
   elo: {
     director: 'Direção',
@@ -141,9 +136,6 @@ export const BILLBOARD = {
     `Mais ${n} em ${label.toLocaleLowerCase('pt-BR')}`,
   /** The lines through no elo, past the first few. */
   more: (n: number) => `Mais ${plural(n, 'motivo', 'motivos')}`,
-  /** Who has no Fato about any film of the section, said there once. */
-  sharedWithoutFact: (names: string, kind: TitleKind = 'film') =>
-    `${names}: sem fato sobre ${NOUN[kind].these}`,
   empty: (kind: TitleKind = 'film') =>
     `${NOUN[kind].none} passou nas Restrições. Abra outra Sessão com menos limites.`,
   strength: { strong: 'forte', moderate: 'moderada', weak: 'fraca' },
@@ -158,7 +150,11 @@ export const BILLBOARD = {
   /** After the Falta, when cards came in from outside the request (#1229). */
   shortfallMarked: 'Cada um está marcado como fora do pedido.',
   card: {
-    poster: (title: string) => `Capa de ${title}`,
+    /** The row's one Nota when nobody predicted hers. */
+    rowImdb: (rating: string | null) =>
+      rating === null ? 'sem nota no IMDb' : `${rating} IMDb`,
+    noFact: (kind: TitleKind = 'film') => `Sem fato sobre ${NOUN[kind].this}`,
+    details: 'Ver detalhes',
     bet: 'aposta',
     betHint:
       'Aposta: pouca Evidência, mas quem tem gosto parecido deu nota alta',
@@ -325,6 +321,10 @@ export const BILLBOARD = {
       ),
   },
 } as const
+
+/** Year and length of a card's chips, which the genres follow. */
+export const rowFacts = (chips: readonly string[]) =>
+  chips.filter((chip) => /^\d/u.test(chip))
 
 // The words of the chosen film on a closed Cartaz (#264): what each Presente was predicted to give beside how she
 // received it, both in stars (`reaction-line.tsx`).
@@ -1112,7 +1112,7 @@ export const SESSION_EDIT = {
   label: 'Editar o pedido da Sessão',
   lead: EDIT_REQUEST.lead,
   kindFixed: EDIT_REQUEST.kindFixed,
-  /** In the head's ⋯ menu of an open Session. */
+  /** Beside what an open Session asked, on its Cartaz (#2957). */
   menu: EDIT_REQUEST.open,
   /** Come from the Cartaz's acrescentar with a list filter (#1221). */
   filled: (words: readonly string[]) =>

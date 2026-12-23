@@ -1,3 +1,4 @@
+import { DEFAULT_SIZE, sessionListState } from '#/content/request-fields'
 import { LIST_FILTERS } from './gallery-query'
 import type { KeyboardEvent } from 'react'
 import {
@@ -6,8 +7,6 @@ import {
   SESSION_OFFERS,
   UNSEEN_SHOWN,
   type SessionOffer,
-  DEFAULT_SIZE,
-  sessionListState,
   type SessionRequestForm,
   type FeedbackRefusal,
 } from '#/content/session-request'

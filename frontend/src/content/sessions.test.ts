@@ -67,7 +67,8 @@ import {
   watchPagePath,
 } from './person-action'
 import { listEdit, editOf } from './lists'
-import { moderationActionInput, reactionsInput } from '#/content/lists'
+import { moderationActionInput } from '#/content/lists'
+import { reactionsInput } from '#/content/reactions'
 import { FLAG_REASONS as ENGINE_REASONS } from '@filmes/engine'
 
 describe('sessions', () => {
@@ -1249,13 +1250,20 @@ describe('csv-map', () => {
       for (const alvo of [
         'imports:ana.letterboxd.2023-03-12',
         'imports:ana.trakt.r2023-03-12',
+        'watches:ana.semana-2026-11-16',
+        'watches:ana.import-letterboxd-2026-11-16',
       ])
         expect(
           parseReactionForm(
             reactionFormForm({ acao: 'curtir', alvo, voltar: day }),
           ),
         ).toEqual({ kind: 'heart', target: alvo, back: day })
-      for (const alvo of ['imports:ana', 'imports:ana.letterboxd.12-03-2023'])
+      for (const alvo of [
+        'imports:ana',
+        'imports:ana.letterboxd.12-03-2023',
+        'watches:ana',
+        'watches:ana.semana-16-11-2026',
+      ])
         expect(
           parseReactionForm(
             reactionFormForm({ acao: 'curtir', alvo, voltar: day }),

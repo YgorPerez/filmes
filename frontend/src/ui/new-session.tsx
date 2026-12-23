@@ -1,3 +1,4 @@
+import { sessionListState } from '#/content/request-fields'
 import { Checkbox } from './shadcn/checkbox'
 import { SessionButton } from './session-button'
 import { SESSION_PARAMS, fieldsOf, listStateOf } from '#/content/gallery-search'
@@ -29,7 +30,6 @@ import {
   sessionEditPath,
   type SessionEditRefusal,
   isSessionEditRefusal,
-  sessionListState,
 } from '#/content/session-request'
 import {
   useEffect,

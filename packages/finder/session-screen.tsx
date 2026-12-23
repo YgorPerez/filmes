@@ -1,32 +1,27 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BackHandler,
   AccessibilityInfo,
   Animated,
   Easing,
   Image,
-  Modal,
   ScrollView,
   Share,
   Text,
   View,
 } from 'react-native'
-import type { ViewNode } from './native-refs'
 import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
-import { BillboardEditor } from './billboard-editor'
+import { Cartaz } from './cartaz-list'
 import { BackLink, PageTitle, SectionTitle } from './page-parts'
 import { Button } from './ui/button'
 import { Choice, label, link, primaryLabel } from './access'
-import { GroupDetails } from './title-sections'
 import { More } from './card-menu'
 import { alert, body, heading, Artwork, TitleCard } from './cinema'
 import { sessionFollow } from './client'
 import { PageSkeleton } from './page-skeleton'
 import { readSessionScreen, type SessionAccess } from './session-access'
 import {
-  groupWhy,
-  type GroupTitle,
   firstPractice,
   practiceCue,
   repeatPractice,
@@ -45,7 +40,6 @@ import {
   sharedVoting,
   votingTransition,
   type SharedAction,
-  cardNotes,
   inviteWords,
   tellFirst,
   missingOf,
@@ -58,8 +52,6 @@ import {
   type SharedVote,
   voteLines,
 } from './session-view'
-import { BarRoom } from './viewport-root'
-import { landFocus } from './tv-focus'
 import { ask } from './question'
 
 // The Sessão on the phone and the TV (#2156, map #2146): the same view
@@ -610,206 +602,30 @@ function SessionBody({
           <Text className={primaryLabel}>Votar</Text>
         </Choice>
       )}
-      {view.editor && (
-        <BillboardEditor
-          key={view.editor.person + ':' + view.editor.version}
-          editor={view.editor}
-          view={view}
-          access={access}
-          tv={tv}
-          again={again}
-          details={(card) => (
-            <CartazTitle
-              card={card}
-              tv={tv}
-              preferred={false}
-              open={open}
-              group
-            />
-          )}
-        />
-      )}
-      {view.invite && <Invite invite={view.invite} tv={tv} />}
-      {/* To the screen's edges, with the first poster under the title: the
-       * card's own 6px (its focus ring) come out of the page's margin. The
-       * cards stretch to the tallest, so the votes under them line up
-       * whatever each one says. */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        className="-mx-5"
-        contentContainerClassName="px-3.5 pb-1"
-      >
-        {view.cards.map((card, index) => (
-          <View key={card.id} className="gap-1" style={{ width: posterWidth }}>
-            <CartazTitle
-              card={card}
-              tv={tv}
-              preferred={
-                originCard
-                  ? card.id === originCard
-                  : !choose && !view.shared && index === 0 && !view.tonight
-              }
-              open={open}
-              group={view.members.length > 1}
-              listed
-            />
-            {!choose && !view.shared && view.canVote && (
-              <CardVote card={card} vote={vote} />
-            )}
-          </View>
-        ))}
-      </ScrollView>
+      {/* The TV is where the others read the QR; on the phone the films come
+       * first. */}
+      {tv && view.invite && <Invite invite={view.invite} tv />}
+      <Cartaz
+        view={view}
+        tv={tv}
+        access={access}
+        again={again}
+        main={!voting && !canTell && !view.tonight}
+        preferred={
+          originCard ??
+          (choose || view.shared || view.tonight
+            ? undefined
+            : view.cards[0]?.id)
+        }
+        open={open}
+        votes={
+          !choose && !view.shared && view.canVote
+            ? (card) => <CardVote card={card} vote={vote} />
+            : undefined
+        }
+      />
+      {!tv && view.invite && <Invite invite={view.invite} tv={false} />}
     </>
-  )
-}
-
-/** Keep both the film and the opener mounted while the room looks at its
- * details. A refreshed list can reorder the film without changing its key. */
-function CartazTitle({
-  card,
-  tv,
-  preferred,
-  open,
-  group,
-  listed = false,
-}: {
-  card: SessionCard
-  tv: boolean
-  preferred: boolean
-  /** In the Sessão's own row: with Novo, who nominated it and what it broke
-   * of the request, as tall as the row. */
-  listed?: boolean
-  open: SessionScreenProps['open']
-  group: boolean
-}) {
-  const poster = useRef<ViewNode>(null)
-  const why = useRef<ViewNode>(null)
-  const [from, inspect] = useState<'poster' | 'why' | null>(null)
-  const title = card.groupTitle
-  const notes = listed ? cardNotes(card) : []
-  const seal = listed && card.new ? 'Novo' : undefined
-  const restore = useRef<ViewNode | null>(null)
-  const close = () => {
-    restore.current = from === 'poster' ? poster.current : why.current
-    inspect(null)
-  }
-  // Android accepts focus requests only after the modal window is gone.
-  useEffect(() => {
-    if (from || !restore.current) return
-    landFocus(tv, restore.current)
-    restore.current = null
-  }, [from, tv])
-  // In the row the poster takes what is left, so what comes under it stands
-  // at the same height on every card.
-  const Poster = listed ? View : Fragment
-  return (
-    <>
-      <Poster {...(listed && { className: 'grow' })}>
-        <Choice
-          ref={poster}
-          card
-          preferred={preferred && !from}
-          accessibilityLabel={[
-            card.number + '. ' + card.title,
-            ...(seal ? [seal] : []),
-            ...notes,
-          ].join(', ')}
-          onPress={() => (group && title ? inspect('poster') : open(card))}
-        >
-          <TitleCard
-            seal={seal}
-            film={
-              group
-                ? {
-                    id: card.id,
-                    title: card.title,
-                    poster: card.poster,
-                    year: card.year,
-                    imdbRating: card.imdbRating,
-                    kind: card.kind,
-                  }
-                : card
-            }
-          />
-          {notes.map((note) => (
-            <Text key={note} className="text-caption text-fg-2">
-              {note}
-            </Text>
-          ))}
-        </Choice>
-      </Poster>
-      {group && title && (
-        // As wide as the poster over it, clear of the next card's.
-        <View className="px-1.5">
-          <Choice ref={why} onPress={() => inspect('why')}>
-            <Text className={label}>{groupWhy}</Text>
-          </Choice>
-        </View>
-      )}
-      {title && from && (
-        <RoomTitle
-          card={card}
-          title={title}
-          tv={tv}
-          expanded={from === 'poster'}
-          close={close}
-        />
-      )}
-    </>
-  )
-}
-
-function RoomTitle({
-  card,
-  title,
-  tv,
-  expanded,
-  close,
-}: {
-  card: Pick<SessionCard, 'id' | 'title' | 'poster'>
-  title: GroupTitle
-  tv: boolean
-  expanded: boolean
-  close: () => void
-}) {
-  const [details, expand] = useState(expanded)
-  return (
-    <Modal onRequestClose={close}>
-      <BarRoom className="bg-canvas">
-        <ScrollView
-          className="bg-canvas"
-          contentContainerClassName={tv ? 'gap-4 p-7' : 'gap-4 p-4.5'}
-        >
-          <BackLink preferred label="Voltar ao Cartaz" onPress={close} />
-          <PageTitle>{card.title}</PageTitle>
-          <SectionTitle>{groupWhy}</SectionTitle>
-          {title.reasons.map((line) => (
-            <Text key={line} className={body}>
-              {line}
-            </Text>
-          ))}
-          {!details ? (
-            <Choice onPress={() => expand(true)}>
-              <Text className={label}>Ver detalhes</Text>
-            </Choice>
-          ) : (
-            <>
-              {title.synopsis && <Text className={body}>{title.synopsis}</Text>}
-              <GroupDetails
-                page={{ id: card.id, about: title.about, watch: title.watch }}
-                television={tv}
-              />
-              <BackLink
-                preferred={false}
-                label="Voltar ao Cartaz"
-                onPress={close}
-              />
-            </>
-          )}
-        </ScrollView>
-      </BarRoom>
-    </Modal>
   )
 }
 

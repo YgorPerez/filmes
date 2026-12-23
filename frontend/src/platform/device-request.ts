@@ -1,3 +1,4 @@
+import { requestGuideOf } from '#/content/request-fields'
 import {
   groupLimit,
   mergeReadFields,
@@ -17,7 +18,6 @@ import type { AskedRequest } from '@filmes/finder/request-guide'
 import {
   deviceRequestFields,
   parseSessionEdit,
-  requestGuideOf,
   type SessionRequestEditForm,
 } from '#/content/session-request'
 import { SESSION_PARAMS } from '#/content/gallery-search'

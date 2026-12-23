@@ -1210,7 +1210,7 @@ async function expectSwapped(
   [first, second, third]: readonly (string | undefined)[],
 ) {
   const onCartaz = (title?: string) =>
-    page.getByRole('heading', { level: 3 }).filter({ hasText: title })
+    page.getByRole('article').filter({ hasText: title })
   await expect(onCartaz(second)).toHaveCount(0)
   await expect(onCartaz(first)).toHaveCount(1)
   await expect(onCartaz(third)).toHaveCount(1)
@@ -1985,7 +1985,7 @@ test(
 
     await page.reload()
     const onCartaz = (title?: string) =>
-      page.getByRole('heading', { level: 3 }).filter({ hasText: title })
+      page.getByRole('article').filter({ hasText: title })
     await expect(onCartaz(first)).toHaveCount(0)
     await expect(onCartaz(second)).toHaveCount(0)
     await expect(onCartaz(third)).toHaveCount(1)
@@ -2443,7 +2443,7 @@ test('Editar o pedido saved with no change keeps every value (#2980)', async ({
   expect(await requestAsked(id)).toEqual(before)
 })
 
-test('on Editar o pedido another time is one tap and Salvar, and a refusal opens on its field (#2980)', async ({
+test('Editar o pedido opens a refusal on its field, and changes the time in three taps from the Sessão (#2980)', async ({
   page,
 }, info) => {
   const id = await openIdAsBruno({
@@ -2468,9 +2468,11 @@ test('on Editar o pedido another time is one tap and Salvar, and a refusal opens
   await expect(since).toBeFocused()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido$`))
   await snap(page, info, 'sessao-editar-pedido-recusa')
-  await since.fill('')
-  await until.fill('')
 
+  // Three taps from the Sessão: Editar pedido, the time, Salvar.
+  await page.goto(`/sessoes/${id}`)
+  await page.getByRole('link', { name: 'Editar pedido' }).click()
+  await reactHydrated(form)
   await form.getByRole('button', { name: '2h', exact: true }).click()
   await expect(form.getByText('Entra: até 2h. Sai: até 2h30.')).toBeVisible()
   await save.click()
