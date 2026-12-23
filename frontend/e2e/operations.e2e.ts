@@ -13,6 +13,7 @@ import {
   loginAsBruno,
   makeBrunoAdmin,
   openVia,
+  reactHydrated,
   section,
   snap,
   test,
@@ -30,11 +31,11 @@ test('the admin consults the database, read-only', async ({ page }, info) => {
   await snap(page, info, 'operacoes')
 
   const consult = section(page, 'Consultar o banco')
-  await consult
-    .getByLabel('SQL')
-    .fill(
-      "SELECT slug, nome FROM pessoas WHERE slug IN ('bruno', 'iara') ORDER BY slug",
-    )
+  const sql = consult.getByLabel('SQL')
+  await reactHydrated(sql)
+  await sql.fill(
+    "SELECT slug, nome FROM pessoas WHERE slug IN ('bruno', 'iara') ORDER BY slug",
+  )
   await consult.getByRole('button', { name: 'Consultar' }).click()
   await expect(page).toHaveURL(/\/operacoes\?sql=/)
   const table = consult.getByRole('table')
@@ -47,7 +48,9 @@ test('the admin consults the database, read-only', async ({ page }, info) => {
   await expect(consult.getByRole('status')).toHaveText('2 linhas.')
   await snap(page, info, 'operacoes-consulta')
 
-  await consult.getByLabel('SQL').fill('DELETE FROM pessoas')
+  // Consultar opened the page again.
+  await reactHydrated(sql)
+  await sql.fill('DELETE FROM pessoas')
   await consult.getByRole('button', { name: 'Consultar' }).click()
   await expect(consult.getByRole('alert')).toContainText(
     'O console só lê o banco. Use um SELECT.',
@@ -55,6 +58,36 @@ test('the admin consults the database, read-only', async ({ page }, info) => {
   await expect(consult.getByRole('alert')).toContainText('read_only')
   await snap(page, info, 'operacoes-consulta-recusada')
 })
+
+// The worker would answer the scripts the test holds.
+const heldTest = test.extend({ serviceWorkers: 'block' })
+
+heldTest(
+  'the SQL field takes no text the page would lose as it hydrates',
+  async ({ page }) => {
+    await loginAsBruno(page)
+    const scripts = Promise.withResolvers<void>()
+    await page.route('**/assets/*.js', async (route) => {
+      await scripts.promise
+      await route.continue()
+    })
+    const last = 'SELECT nome FROM pessoas'
+    await page.goto('/operacoes?sql=' + encodeURIComponent(last), {
+      waitUntil: 'commit',
+    })
+    const sql = section(page, 'Consultar o banco').getByLabel('SQL')
+    await expect(sql).toHaveValue(last)
+    await sql.focus()
+    await expect(sql).not.toBeFocused()
+
+    scripts.resolve()
+    await reactHydrated(sql)
+    await sql.focus()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' LIMIT 1')
+    await expect(sql).toHaveValue(last + ' LIMIT 1')
+  },
+)
 
 /** An Avaliar whose post the server refuses: the button waits while it
  * goes, and the form stays as it was. */
