@@ -1,5 +1,5 @@
 import type { FailureReport } from '@filmes/engine'
-import { joined, type Fact } from './report-values'
+import { clock, joined, type Fact } from './report-values'
 
 // What a Relatório de falha says, as names and values: an admin reads it in Operações (`failure-report-screen.tsx`),
 // and whoever sends one sees the same before it leaves (`report-problem.tsx`, #2928).
@@ -23,6 +23,25 @@ export function Facts({ facts }: { facts: readonly Fact[] }) {
 const gigabytes = (bytes: number) =>
   `${(bytes / 1024 ** 3).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} GB`
 
+const CACHES = {
+  answered: 'respondeu ao player',
+  idle: 'tinha o arquivo e não foi usado',
+  none: 'não tinha o arquivo',
+  silent: 'não respondeu',
+}
+
+type FileLink = NonNullable<NonNullable<FailureReport['file']>['link']>
+
+const linkOutcome = (link: FileLink) =>
+  [
+    link.readable ? 'o player pôde ler' : 'o player não pôde ler',
+    link.status && `HTTP ${link.status}`,
+    link.type,
+    link.readable && (link.ranges ? 'aceita trechos' : 'não aceita trechos'),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+
 export function FileFacts({
   file,
 }: {
@@ -45,6 +64,9 @@ export function FileFacts({
         ['Legendas', file.subtitles?.join(', ')],
         ['Veio de', joined([file.provider, file.route])],
         ['Torrent', joined([file.infoHash, file.fileIndex])],
+        ['Link depois da falha', file.link && linkOutcome(file.link)],
+        // On the site, the service worker keeps the video.
+        ['Cache do vídeo', file.link?.cache && CACHES[file.link.cache]],
         ['Id', file.id],
       ]}
     />
@@ -78,6 +100,8 @@ export function Steps({
               step.duration ? `${step.duration} ms` : undefined,
               step.format === 'none' ? undefined : step.format,
               step.origin,
+              step.language,
+              step.position === undefined ? undefined : clock(step.position),
             ]
               .filter(Boolean)
               .join(' · ')}

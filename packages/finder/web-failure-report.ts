@@ -1,4 +1,4 @@
-import type { Failure } from './failure-report.ts'
+import type { Failure, FailureReceiver } from './failure-report.ts'
 import { browserContext } from './playback-outcome.ts'
 
 // The site's Relatórios de falha on their way out (#2924). The server is asked first whether one may leave, only
@@ -62,9 +62,13 @@ async function ask(watchers: readonly string[]): Promise<unknown> {
   return (await fetch(`${ADDRESS}?${who}`)).json()
 }
 
+async function leaves(watchers: readonly string[]) {
+  const { automatic } = (await ask(watchers)) as { automatic?: unknown }
+  return automatic === true
+}
+
 async function send(report: { watchers: readonly string[]; report: object }) {
-  const { automatic } = (await ask(report.watchers)) as { automatic?: unknown }
-  if (automatic !== true) return
+  if (!(await leaves(report.watchers))) return
   await fetch(ADDRESS, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -92,12 +96,14 @@ export function siteReport(version: string, failure: Failure) {
 
 /** Sends the failures of this page, which runs `version` of the site. One
  * that does not arrive is lost in silence. */
-export const siteFailures =
-  (version: string) => (failure: Failure, watchers: readonly string[]) => {
+export const siteFailures = (version: string): FailureReceiver => ({
+  leaves,
+  send: (failure, watchers) => {
     void send({ watchers, report: siteReport(version, failure) }).catch(
       () => undefined,
     )
-  }
+  },
+})
 
 /** What the button sends (#2928); `image` is a JPEG in base64. */
 export type ButtonReport = {

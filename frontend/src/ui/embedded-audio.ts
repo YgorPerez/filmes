@@ -55,10 +55,14 @@ type State = {
   failure?: string
 }
 
+/** Hears what came of a track she chose (#2926): another one goes on when it
+ * `failed`. */
+type Heard = (language?: string, failed?: SwitchFailure | 'restored') => void
+
 export type EmbeddedAudio = State & {
   /** Reads the file's tracks, once. */
   request: () => void
-  choose: (id: number) => void
+  choose: (id: number, heard: Heard) => void
 }
 
 /** Only a file this page may read: never a playlist, a data or blob URL. */
@@ -110,6 +114,7 @@ class EmbeddedSession {
   private original?: string
   private stopGuard?: () => void
   private stopped = false
+  private heard?: Heard
 
   constructor(
     private readonly url: string | undefined,
@@ -163,11 +168,19 @@ class EmbeddedSession {
   private guard(video: HTMLVideoElement) {
     const failed = (event: Event) => {
       event.stopImmediatePropagation()
-      this.set({ failure: RESTORED })
+      this.lost()
       this.restore(video)
     }
     video.addEventListener('error', failed, true)
     this.stopGuard = () => video.removeEventListener('error', failed, true)
+  }
+
+  /** The track that was on the screen stopped. */
+  private lost() {
+    const { tracks, playing, switching } = this.state
+    const track = tracks.find(({ id }) => id === (switching ?? playing))
+    this.set({ failure: RESTORED })
+    this.heard?.(track?.language, 'restored')
   }
 
   /** Gives the element its own file back where it was. */
@@ -182,19 +195,22 @@ class EmbeddedSession {
     this.set({ playing: home(video, this.state.tracks) })
   }
 
-  choose = (id: number) => {
+  choose = (id: number, heard: Heard) => {
     // From the notice over the picture, the list was perhaps never opened.
     this.request()
     const { video, file } = this
     const { playing, switching } = this.state
     if (!video || !file || id === playing || switching !== undefined) return
+    this.heard = heard
+    const chosen = () => this.state.tracks.find((item) => item.id === id)
     this.set({ failure: undefined, switching: id })
     if (this.original === undefined)
       this.original = video.currentSrc || video.getAttribute('src') || ''
     void this.attempt(video, file, id)
       .then(() => {
-        const track = this.state.tracks.find((item) => item.id === id)
+        const track = chosen()
         this.set({ playing: id })
+        if (!this.stopped) heard(track?.language)
         if (track && this.file === file)
           this.tell(
             switchNotice({ kind: 'audio', label: embeddedLabel(track) }),
@@ -206,6 +222,11 @@ class EmbeddedSession {
           failure:
             error instanceof Restored ? RESTORED : FAILURES[reason ?? 'format'],
         })
+        if (!this.stopped)
+          heard(
+            chosen()?.language,
+            error instanceof Restored ? 'restored' : (reason ?? 'format'),
+          )
       })
       .finally(() => this.set({ switching: undefined }))
   }
@@ -230,7 +251,7 @@ class EmbeddedSession {
     this.guard(video)
     try {
       this.playback = await file.play(video, id, time, () => {
-        this.set({ failure: RESTORED })
+        this.lost()
         this.restore(video)
       })
     } catch {

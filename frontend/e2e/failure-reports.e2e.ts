@@ -109,6 +109,88 @@ test('a play that fails is a failure in Operações, with its report: Conta, tit
   await snap(page, info, 'operacoes-relatorio')
 })
 
+test('the case of #2919: a link the page may not read, whose start the service worker fetched, is named with the worker', async ({
+  page,
+  context,
+}, info) => {
+  // The worker as it was: once it met such a link, it left the next ranges to
+  // the page, and the browser refuses those (Opaque Response Blocking). The
+  // clip is too short for a second range, so its start is cut and the refusal
+  // is this test's.
+  await context.route('**/sw.js', async (route) => {
+    const response = await route.fetch()
+    const now = await response.text()
+    const then = now.replace(/if \(\s*video &&/, '$& !video.opaque &&')
+    expect(then).not.toBe(now)
+    await route.fulfill({ response, body: then })
+  })
+  const url = 'https://media.example/audio-tracks.mkv'
+  const readers: string[] = []
+  await context.route(url, async (route) => {
+    const request = route.request()
+    const by = request.serviceWorker() ? 'worker' : request.resourceType()
+    // Read by the page once, before the play; by nobody after it.
+    const open = by === 'fetch' && !readers.includes('fetch')
+    readers.push(by)
+    if (by === 'media' && readers.includes('worker'))
+      return route.abort('blockedbyresponse')
+    const response = await route.fetch({
+      url: `http://localhost:${GOOGLE_PORT}/no-cors/audio-tracks.mkv`,
+      headers: { range: by === 'worker' ? 'bytes=0-20000' : 'bytes=0-0' },
+    })
+    await route.fulfill({
+      response,
+      headers: {
+        ...response.headers(),
+        // Playwright lets any page read an answer that does not say who may.
+        'access-control-allow-origin': open ? '*' : 'https://media.example',
+      },
+    })
+  })
+  await loginAsBruno(page)
+  await page.waitForFunction(() => navigator.serviceWorker.controller)
+  await page.route('**/api/tv/posicao', (route) =>
+    route.fulfill({ json: { position: 7000, revisions: [] } }),
+  )
+  await page.route('**/api/tv/resolver', (route) =>
+    route.fulfill({
+      json: {
+        url,
+        fileId: 'b'.repeat(64),
+        next: 1,
+        remaining: 0,
+        sources: [1],
+      },
+    }),
+  )
+  await page.goto('/filme/tt9000301')
+  const start = page.getByRole('button', {
+    name: /^(?:Assistir filme|Continuar de)/,
+  })
+  await reactHydrated(start)
+  const sent = page.waitForResponse(
+    (response) =>
+      response.url().endsWith('/api/falhas') &&
+      response.request().method() === 'POST',
+  )
+  await start.click()
+  expect((await sent).status()).toBe(204)
+  expect(readers).toContain('worker')
+  expect(readers).toContain('media')
+
+  await page.goto('/operacoes#falhas')
+  const reports = section(page, 'Relatórios de falha')
+  await reports.getByRole('listitem').first().getByRole('link').click()
+  const file = section(page, 'Arquivo')
+  await expect(file).toContainText('o player não pôde ler')
+  await expect(file).toContainText('respondeu ao player')
+  const steps = section(page, 'Últimos passos')
+  await expect(steps).toContainText('cache')
+  await expect(steps).toContainText('given')
+  await expect(page.locator('body')).not.toContainText('media.example')
+  await snap(page, info, 'operacoes-falha-link')
+})
+
 test('a Conta of before sees the strip once, goes from it to the switch, and off sends nothing @layout', async ({
   page,
 }, info) => {

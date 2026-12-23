@@ -15,7 +15,7 @@ export const browserOf = ({ device = {} }: Pick<FailureReport, 'device'>) =>
   joined([device.browser, device.browserVersion])
 
 /** "1:02:05", from seconds. */
-const clock = (seconds: number) =>
+export const clock = (seconds: number) =>
   [seconds / 3600, (seconds / 60) % 60, seconds % 60]
     .map((part) => String(Math.floor(part)).padStart(2, '0'))
     .join(':')

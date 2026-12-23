@@ -24,6 +24,9 @@ const upTo =
       ? Math.round(value)
       : undefined
 
+const flag: Read<boolean> = (value) =>
+  typeof value === 'boolean' ? value : undefined
+
 /** At most `max` items; the ones out of form are left out. */
 const listOf =
   <A>(read: Read<A>, max: number): Read<A[]> =>
@@ -124,6 +127,10 @@ const step = shape({
   reason: code,
   format: code,
   origin: code,
+  /** The audio or subtitle a `track` step turned to; `off` for none. */
+  language,
+  /** In seconds. */
+  position: upTo(1_000_000),
 })
 
 const report = shape({
@@ -159,6 +166,14 @@ const report = shape({
     route: oneOf(['debrid', 'torrent']),
     infoHash: matching(/^[\da-f]{40}$/i),
     fileIndex: upTo(100_000),
+    /** What came of reading its link once, after it failed; never the link. */
+    link: shape({
+      readable: flag,
+      status,
+      type: code,
+      ranges: flag,
+      cache: oneOf(['answered', 'idle', 'none', 'silent']),
+    }),
   }),
   /** Where the play was, in seconds. */
   position: upTo(1_000_000),

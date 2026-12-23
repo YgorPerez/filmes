@@ -29,6 +29,13 @@ const REPORT = {
     route: 'debrid',
     infoHash: 'b'.repeat(40),
     fileIndex: 2,
+    link: {
+      readable: false,
+      status: 206,
+      type: 'video/x-matroska',
+      ranges: true,
+      cache: 'answered',
+    },
   },
   position: 754.6,
   audio: 'pt-BR',
@@ -44,6 +51,8 @@ const REPORT = {
   },
   steps: [
     { step: 'start', ago: 5200, duration: 812, status: 200, reason: 'success' },
+    { step: 'track', ago: 900, reason: 'subtitle', language: 'off' },
+    { step: 'seek', ago: 400, reason: 'landed', position: 754 },
     { step: 'media', ago: 3, reason: 'error' },
   ],
 }

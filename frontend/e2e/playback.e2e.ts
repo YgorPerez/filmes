@@ -2012,22 +2012,29 @@ test('a failed manual switch keeps the working source without handoff', async ({
   await expect(video).toHaveJSProperty('videoHeight', 96)
 })
 
-/** Both sources fail. `attempts` has each source the browser fetched, in
+/** Both sources fail. `attempts` has each source the player fetched, in
  * order: each once, since only the element React put in the page gets a
- * `src`. `resolved` has the `from` of each resolve the player asked the
+ * `src`. `tested` has the links read once more for the report (#2926), in
+ * any order: each once. `resolved` has the `from` of each resolve the player asked the
  * server for: each source once. */
 async function failBothSources(page: Page) {
   const attempts: string[] = []
+  const tested: string[] = []
   const resolved: number[] = []
   await page.route(/\/fixture(?:-96)?\.webm$/, async (route) => {
-    attempts.push(new URL(route.request().url()).pathname)
+    const request = route.request()
+    // The player reads a file as media; the test, one byte of it.
+    const byTest =
+      request.resourceType() === 'fetch' &&
+      request.headers().range === 'bytes=0-0'
+    ;(byTest ? tested : attempts).push(new URL(request.url()).pathname)
     await route.fulfill({ contentType: 'video/webm', body: 'invalid' })
   })
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.endsWith('/resolver'))
       resolved.push((request.postDataJSON() as { from: number }).from)
   })
-  return { attempts, resolved }
+  return { attempts, tested, resolved }
 }
 
 /** The stable APK, there to download while `ready`. */
@@ -2174,7 +2181,7 @@ test.describe('Android fallback', () => {
       name: /^(Assistir filme|Continuar de )/u,
     })
     await reactHydrated(start)
-    const { attempts, resolved } = await failBothSources(page)
+    const { attempts, tested, resolved } = await failBothSources(page)
     await page.route('**/api/tv/posicao', (route) =>
       route.fulfill({ json: { position: 2220000, revisions: [0] } }),
     )
@@ -2188,6 +2195,9 @@ test.describe('Android fallback', () => {
     await expect(vlc).toHaveAttribute('href', /;l\.position=2220000;/)
     await expect(vlc).toBeVisible()
     expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
+    await expect
+      .poll(() => tested.toSorted())
+      .toEqual(['/fixture-96.webm', '/fixture.webm'])
     expect(resolved).toEqual([0, 1])
     const app = page.getByRole('link', { name: 'Continuar no app' })
     await expect(app).toHaveAttribute(
@@ -2364,10 +2374,13 @@ for (const [device, agent] of [
       await browseSeason(page, 2)
       const start = page.getByRole('button', { name: 'Reproduzir T2E1' })
       await reactHydrated(start)
-      const { attempts, resolved } = await failBothSources(page)
+      const { attempts, tested, resolved } = await failBothSources(page)
       await start.click()
       await expect(await vlcLink(page)).toBeVisible()
       expect(attempts).toEqual(['/fixture.webm', '/fixture-96.webm'])
+      await expect
+        .poll(() => tested.toSorted())
+        .toEqual(['/fixture-96.webm', '/fixture.webm'])
       expect(resolved).toEqual([0, 1])
       const app = page.getByRole('link', { name: 'Continuar no app' })
       if (device !== 'phone') {
