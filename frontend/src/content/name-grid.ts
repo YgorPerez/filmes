@@ -1,17 +1,10 @@
 import type { NameFilm, NamePage, NameRole } from '@filmes/engine'
+import type { NameSearch } from './name-search'
 
-// The name page's grid (#3179): what its address keeps, and the titles it shows. The route validates its search with
-// this, in the entry chunk, so nothing here imports more than types.
+// The name page's grid (#3179): the roles and the order its address asks for, and the titles it shows.
 
 /** The orders the grid has; the newest first is the default, never written. */
-const NAME_ORDERS = ['ano', 'votos'] as const
-export type NameOrder = (typeof NAME_ORDERS)[number]
-
-/** The name page's query: the roles that filter it, by comma (`papel=direcao,elenco`), and its order. */
-export type NameSearch = {
-  readonly papel?: string
-  readonly ordem?: Exclude<NameOrder, 'ano'>
-}
+type NameOrder = 'ano' | 'votos'
 
 /** Each role in the address. */
 const ROLE_PARAMS = {
@@ -54,16 +47,6 @@ export const inOrder = (
   order: NameOrder,
 ): NameSearch => (order === 'ano' ? rest : { ...rest, ordem: order })
 
-/** The query of an address: what it does not know is dropped. */
-export const nameGridSearch = (raw: Record<string, unknown>): NameSearch =>
-  inOrder(
-    withRoles(
-      {},
-      rolesOn({ papel: typeof raw.papel === 'string' ? raw.papel : '' }),
-    ),
-    raw.ordem === 'votos' ? 'votos' : 'ano',
-  )
-
 /** The page of the name `id` with `search`. */
 export const nameHref = (id: string, { papel, ordem }: NameSearch) => {
   const query = [papel && `papel=${papel}`, ordem && `ordem=${ordem}`]
@@ -86,8 +69,8 @@ export function nameTitles(
   page: NamePage,
   search: NameSearch = {},
 ): NameFilm[] {
-  const on = rolesOn(search)
-  const chosen = page.roles.filter(({ role }) => on.includes(role))
+  const on = new Set(rolesOn(search))
+  const chosen = page.roles.filter(({ role }) => on.has(role))
   const shown = chosen.length > 0 ? chosen : page.roles
   const titles = new Map(
     shown.flatMap(({ films }) => films.map((film) => [film.id, film] as const)),

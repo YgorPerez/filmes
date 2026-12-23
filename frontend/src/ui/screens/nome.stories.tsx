@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { type ComponentProps, useState } from 'react'
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test'
-import type { NameSearch } from '#/content/name-grid'
+import type { NameSearch } from '#/content/name-search'
 import { NameScreen } from '../name-screen'
 import { onScreen } from './screen.fixture'
 import { LONG_NAME_PAGE, NAME_COVERS, NAME_PAGE } from './title-samples.fixture'

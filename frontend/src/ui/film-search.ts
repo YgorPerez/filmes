@@ -165,7 +165,7 @@ export function useLiveSearch(
 // or a story gives its own, or none, and the rows show the title's initial on the cover.
 
 /** The posters of some films, by id. */
-export type LoadCovers = (
+type LoadCovers = (
   films: readonly string[],
 ) => Promise<Readonly<Record<string, string | null>>>
 
@@ -175,14 +175,11 @@ const Covers = createContext<LoadCovers | null>(null)
 export const SearchCoversProvider = Covers.Provider
 
 /** The posters of `films` known so far: each film is asked once, after it
- * shows, so a search never waits on them. `own` asks in place of the
- * provider's (the name page, which a visitor reads too, #3179). */
+ * shows, so a search never waits on them. */
 export function useSearchCovers(
   films: readonly string[],
-  own?: LoadCovers,
 ): Readonly<Record<string, string | null>> {
-  const shared = useContext(Covers)
-  const load = own ?? shared
+  const load = useContext(Covers)
   const [covers, setCovers] = useState<Record<string, string | null>>({})
   const [asked] = useState(() => new Set<string>())
   const shown = films.join(' ')

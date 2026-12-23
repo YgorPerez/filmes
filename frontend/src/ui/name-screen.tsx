@@ -1,4 +1,5 @@
-import { type ReactNode, useCallback, useState } from 'react'
+import { type ReactNode, useMemo } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import type {
   NamePage,
   NamePerson,
@@ -9,8 +10,8 @@ import { SORT_LABELS } from '@filmes/finder/filter-options'
 import type { ExploreChoice } from '@filmes/finder/explore-chrome'
 import { type SeenMark, cardLabel } from '@filmes/finder/title-card'
 import { CHOICE_PATH } from '#/content/person-action'
+import type { NameSearch } from '#/content/name-search'
 import {
-  type NameSearch,
   inOrder,
   nameHref,
   nameTitles,
@@ -26,7 +27,6 @@ import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { CARD_LINK, FinderCard } from './ds/finder-card'
 import { VirtualGrid } from './ds/virtual-grid'
 import { DisplayButton, ShelfChips } from './explore-header'
-import { type LoadCovers, useSearchCovers } from './film-search'
 import { usePosterGrid, usePosterImage } from './poster-grid'
 import { initialsOf } from './social-queries'
 
@@ -44,6 +44,11 @@ import { initialsOf } from './social-queries'
 // vote's card, the way back is "Voltar à votação" (#1585), and Back comes to that card.
 
 type Covers = Readonly<Record<string, string | null>>
+
+/** The posters of some titles, by id. */
+type LoadCovers = (titles: readonly string[]) => Promise<Covers>
+
+const noCovers: LoadCovers = async () => ({})
 
 /** The screen's column, on the design system's canvas. */
 function Page({ children }: { children: ReactNode }) {
@@ -256,15 +261,16 @@ function NamePageViewerPart({
 const roleChoices = (
   page: NamePage,
   search: NameSearch,
-): ExploreChoice<NameSearch>[] =>
-  page.roles.length < 2
-    ? []
-    : page.roles.map(({ role }) => ({
-        key: role,
-        label: NAME_PAGE.roles[role],
-        on: rolesOn(search).includes(role),
-        next: toggleRole(search, role),
-      }))
+): ExploreChoice<NameSearch>[] => {
+  if (page.roles.length < 2) return []
+  const on = new Set(rolesOn(search))
+  return page.roles.map(({ role }) => ({
+    key: role,
+    label: NAME_PAGE.roles[role],
+    on: on.has(role),
+    next: toggleRole(search, role),
+  }))
+}
 
 /** The orders, in Explorar's words, the default one first. */
 const orderChoices = (search: NameSearch): ExploreChoice<NameSearch>[] =>
@@ -314,40 +320,48 @@ function NameTitles({
   )
 }
 
+/** `load` as one title at a time: the titles asked in the same moment go in
+ * one call. */
+function onePoster(load: LoadCovers) {
+  let films: string[] = []
+  let reading: ReturnType<LoadCovers> | null = null
+  return async (id: string) => {
+    films.push(id)
+    reading ??= Promise.resolve().then(() => {
+      const asked = films
+      films = []
+      reading = null
+      return load(asked)
+    })
+    return (await reading)[id] ?? null
+  }
+}
+
 function TitleGrid({
   titles,
   covers,
-  loadCovers,
+  loadCovers = noCovers,
 }: {
   titles: readonly NameFilm[]
   covers: Covers
   loadCovers?: LoadCovers
 }) {
   const grid = usePosterGrid()
-  const [near, setNear] = useState({ from: 0, to: 0 })
-  const onNear = useCallback(
-    (from: number, to: number) => setNear({ from, to }),
-    [],
-  )
-  const read = useSearchCovers(
-    titles
-      .slice(near.from, near.to)
-      .flatMap(({ id }) => (id in covers ? [] : [id])),
-    loadCovers,
-  )
+  const poster = useMemo(() => onePoster(loadCovers), [loadCovers])
   return (
     <VirtualGrid
       items={titles}
       keyOf={(film) => film.id}
       {...grid}
-      onNear={onNear}
       label={NAME_PAGE.titles}
       ordered
       className="poster-grid relative"
-      renderItem={(film, i) => (
+      renderItem={(film, i, near) => (
         <NameTitle
           film={film}
-          poster={covers[film.id] ?? read[film.id] ?? null}
+          cover={covers[film.id]}
+          readPoster={poster}
+          near={near}
           priority={i === 0}
         />
       )}
@@ -358,13 +372,26 @@ function TitleGrid({
 /** A title of the name on the one title card (#2718). */
 function NameTitle({
   film,
-  poster,
+  cover,
+  readPoster,
+  near,
   priority,
 }: {
   film: NameFilm
-  poster: string | null
+  /** The poster the page brought: null where TMDB has none, undefined when
+   * the card reads it, once it is near the screen. */
+  cover: string | null | undefined
+  readPoster: (id: string) => Promise<string | null>
+  near: boolean
   priority: boolean
 }) {
+  const { data: read = null } = useQuery({
+    queryKey: ['name-poster', film.id],
+    queryFn: () => readPoster(film.id),
+    enabled: near && cover === undefined,
+    staleTime: Infinity,
+    retry: false,
+  })
   const sizes = usePosterImage()
   const seen: SeenMark | null =
     film.viewer?.rating ?? (film.viewer?.seen ? 'seen' : null)
@@ -372,7 +399,7 @@ function NameTitle({
     id: film.id,
     title: film.title,
     year: film.year,
-    poster,
+    poster: cover ?? read,
     imdbRating: film.imdbRating,
     seen,
   }

@@ -1,11 +1,8 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { useCallback } from 'react'
-import {
-  TITLE_HEADERS,
-  loadNameCovers,
-  readNamePage,
-} from '#/content/film-page'
-import { nameGridSearch } from '#/content/name-grid'
+import { TITLE_HEADERS, readNamePage } from '#/content/film-page'
+import { loadNameCovers } from '#/content/name-covers'
+import { nameGridSearch } from '#/content/name-search'
 import { signInPath } from '#/content/paths'
 import { NameScreen, UnknownName } from '#/ui/name-screen'
 import { pendingShape } from '#/ui/page-pending'

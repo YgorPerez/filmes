@@ -271,7 +271,6 @@ export function VirtualGrid<T>({
   columns,
   estimateRow,
   onEnd,
-  onNear,
   label,
   className,
   itemClassName,
@@ -280,16 +279,14 @@ export function VirtualGrid<T>({
 }: {
   items: ReadonlyArray<T>
   keyOf: (item: T) => string
-  /** What goes in the item's `<li>`. */
-  renderItem: (item: T, index: number) => ReactNode
+  /** What goes in the item's `<li>`; `near`, when its row is by the screen:
+   * more are drawn, up to the whole tail, than are worth reading for. */
+  renderItem: (item: T, index: number, near: boolean) => ReactNode
   columns: GridColumns
   /** A row's height before it is measured, in px. */
   estimateRow: number | (() => number)
   /** A row near the end is on screen: the place to fetch the next page. */
   onEnd?: () => void
-  /** The items near the screen, from `from` up to `to`, as they change: what
-   * to read for them. Fewer than are drawn, which may be the whole tail. */
-  onNear?: (from: number, to: number) => void
   label: string
   /** The `<ul>`'s classes: the grid, its columns and gaps. */
   className: string
@@ -328,11 +325,6 @@ export function VirtualGrid<T>({
   useEffect(() => {
     if (rows > 0 && seen >= rows - END_ROWS) onEnd?.()
   }, [seen, rows, onEnd])
-  const top = hydrated ? virtual.top : -1
-  useEffect(() => {
-    if (top < 0) return
-    onNear?.(Math.max(0, top - OVERSCAN) * count, (seen + 1 + OVERSCAN) * count)
-  }, [top, seen, count, onNear])
   const first = drawn[0]
   const last = drawn.at(-1)
   const [from, to] =
@@ -346,6 +338,9 @@ export function VirtualGrid<T>({
           paddingBottom: Math.max(virtual.total - (last.end - place.top), 0),
         }
       : undefined
+  const top = hydrated ? virtual.top : -1
+  const isNear = (row: number) =>
+    top >= 0 && row >= top - OVERSCAN && row <= seen + OVERSCAN
   const List = ordered ? 'ol' : 'ul'
   return (
     <List
@@ -368,7 +363,7 @@ export function VirtualGrid<T>({
             ref={rowStart && hydrated ? measure : undefined}
             className={cx('min-w-0', itemClassName)}
           >
-            {renderItem(item, index)}
+            {renderItem(item, index, isNear(Math.floor(index / count)))}
           </li>
         )
       })}
