@@ -4,6 +4,7 @@ import {
   use,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useState,
   type ReactNode,
 } from 'react'
@@ -21,6 +22,26 @@ export const WaysOut = createContext<{
   downloads?: () => void
 }>({ home: () => undefined })
 
+const Unopened = createContext<(unopened: boolean) => void>(() => undefined)
+
+/** `after` follows the page only while it is open: the one way out of a page
+ * that did not open stands alone. */
+export function AfterPage({
+  after,
+  children,
+}: {
+  after: ReactNode
+  children: ReactNode
+}) {
+  const [unopened, setUnopened] = useState(false)
+  return (
+    <>
+      <Unopened value={setUnopened}>{children}</Unopened>
+      {!unopened && after}
+    </>
+  )
+}
+
 /** Reads again when the connection returns. */
 function useConnectionBack(waiting: boolean, again: () => void) {
   const read = useEffectEvent(again)
@@ -31,6 +52,11 @@ function useConnectionBack(waiting: boolean, again: () => void) {
  * works until it returns and the page opens by `again`. */
 export function NotOpened({ again }: { again: () => void }) {
   const { home, downloads } = use(WaysOut)
+  const tell = use(Unopened)
+  useLayoutEffect(() => {
+    tell(true)
+    return () => tell(false)
+  }, [tell])
   const [offline] = useState(() => !isOnline())
   useConnectionBack(offline, again)
   if (!offline)

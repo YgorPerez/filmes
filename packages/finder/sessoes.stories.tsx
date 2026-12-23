@@ -88,11 +88,17 @@ const accessOf = (rows: readonly SessionRow[]) =>
 function Sessoes({
   television,
   rows = ROWS,
+  failed = false,
 }: {
   television: boolean
+  failed?: boolean
   rows?: readonly SessionRow[]
 }) {
-  const [access] = useState(() => accessOf(rows))
+  const [access] = useState(() =>
+    failed
+      ? { ...accessOf(rows), sessions: () => Promise.reject(new Error()) }
+      : accessOf(rows),
+  )
   return (
     <ScreenFrame television={television} tab="sessions">
       <SessionsScreen
@@ -152,6 +158,17 @@ export const PhoneAllTold = {
     await button('O Farol de Areia')
     if (buttons().some((node) => nameOf(node).includes('para contar')))
       throw new Error('A notice with nothing to tell')
+  },
+}
+
+/** The list did not come: the way out stands alone. */
+export const PhoneFailed = {
+  ...phone,
+  render: () => <Sessoes television={false} failed />,
+  play: async () => {
+    await button('Ir para o início')
+    if (buttons().some((node) => nameOf(node).includes('Pedir filme')))
+      throw new Error('Another button beside the way out')
   },
 }
 

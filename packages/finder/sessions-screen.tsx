@@ -57,6 +57,8 @@ export function SessionsScreen({
         close={() => tell(false)}
       />
     )
+  if (list.value === 'failed' || list.value === 'missing')
+    return <NotOpened again={list.again} />
   const notice = SESSION_LIST.notice(toTell(rows).length)
   return (
     <ScrollView
@@ -73,8 +75,6 @@ export function SessionsScreen({
       {notice && <ListRow title={notice} onPress={() => tell(true)} />}
       {list.value === 'busy' ? (
         <Busy />
-      ) : typeof list.value === 'string' ? (
-        <NotOpened again={list.again} />
       ) : rows.length === 0 ? (
         <Text className={body}>{SESSION_LIST.empty}</Text>
       ) : (
