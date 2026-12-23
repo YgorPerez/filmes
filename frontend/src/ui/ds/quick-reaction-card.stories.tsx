@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import { QuickReactionCard } from './quick-reaction-card'
 import { dark } from './theme-decorators'
-import { QUICK_REACTION } from '../social-labels'
+import { QUICK_REACTION } from '../quick-reaction-labels'
 
 // The Como foi link's preview (#1998, map #1993): the question about the film beside its poster, and the scale she
 // taps. The poster here is the spine a poster that did not come shows: the stories run without TMDB.

@@ -5,7 +5,7 @@ import { SessionButton } from './session-button'
 import { FLAG_REASON_LABELS } from '@filmes/finder/social-views'
 import type { OperationsRefusal, OperationsNotice } from '#/content/operations'
 import { shortDate, SETTINGS_BACK } from './dates'
-import { QUICK_REACTION } from './social-labels'
+import { QUICK_REACTION } from './quick-reaction-labels'
 import type {
   EvaluationJob,
   ConsultAnswer,

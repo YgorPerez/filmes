@@ -1,6 +1,6 @@
 import { quickReactionPath } from '#/content/paths'
 import { linkPreview, type CardImage } from './link-preview'
-import { QUICK_REACTION } from './social-labels'
+import { QUICK_REACTION } from './quick-reaction-labels'
 
 // The Como foi link's preview (#1998, map #1993): "Como foi <filme>?" with "Dá a nota em 1 toque" and the film's card.
 // The card is the film's alone (`/cartao/como-foi.jpg?filme=<tconst>`), so its address carries neither the link's

@@ -19,7 +19,7 @@ export const Route = createFileRoute('/cartao/como-foi.jpg')({
           import('#/platform/imports'),
           import('#/platform/card-image'),
           import('#/ui/ds/quick-reaction-card'),
-          import('#/ui/social-labels'),
+          import('#/ui/quick-reaction-labels'),
           import('#/ui/quick-reaction-preview'),
         ])
         const film = /^tt\d+$/u.test(id)
