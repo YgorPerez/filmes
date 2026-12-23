@@ -226,7 +226,7 @@ export const SkeletonLines: SkeletonStory = {
 
 const breakableMeta = {
   component: Breakable,
-  args: { text: 'Nota 8 no CSV minhas_notas_do_letterboxd-2024.csv' },
+  args: { text: '4 estrelas · da planilha minhas_notas_do_letterboxd-2024.csv' },
   decorators: [
     (BreakableStory) => (
       <div className="w-[180px] rounded-card border border-rule bg-surface p-lg font-display text-row-title">
@@ -246,7 +246,7 @@ export const BreakableAtSeparators: BreakableStory = {
   play: async ({ canvasElement }) => {
     const text = canvasElement.querySelector('span')!
     await expect(text.textContent).toBe(
-      'Nota 8 no CSV minhas_notas_do_letterboxd-2024.csv',
+      '4 estrelas · da planilha minhas_notas_do_letterboxd-2024.csv',
     )
     await expect(text.querySelectorAll('wbr').length).toBe(5)
   },

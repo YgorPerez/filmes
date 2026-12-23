@@ -1105,7 +1105,6 @@ export const FEEDBACK = {
     noRating: 'sem nota',
     /** Folds the Relato under the Nota: one scale per row (#1074). */
     noRatingKnown: 'não sei a nota',
-    ratings: 'Nota',
     /** Her own Nota from Como foi, kept as hers (#1074). */
     theirOwn: (name: string, rating: number) =>
       `${name} deu ${starsLabel(rating)} pelo Como foi.`,
@@ -1123,7 +1122,6 @@ export const FEEDBACK = {
     anotherFilm: 'outro filme',
     ratingLabel: (name: string) => `Nota de ${name}`,
     reports: 'Relato',
-    rating: (value: string) => `Nota ${value}`,
     comment: 'Comentário',
     openComment: 'comentar',
     submit: 'Gravar e fechar a Sessão',

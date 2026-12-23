@@ -15,7 +15,7 @@ type CardFilm = { id: string; title: string; poster: string | null }
 export const quickReactionCard = (film: CardFilm) =>
   ({
     path: `/cartao/como-foi.jpg?${new URLSearchParams({ filme: film.id })}`,
-    shows: { revision: 1, title: film.title, poster: film.poster },
+    shows: { revision: 2, title: film.title, poster: film.poster },
   }) satisfies CardImage
 
 /** The page's tags: the film's question and card, for the link of `person`
