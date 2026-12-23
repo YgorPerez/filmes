@@ -66,7 +66,7 @@ function browserLink(viewer: Viewer) {
     keys,
     /** Follows the TVs while the remote is open, and takes the only one there
      * is, as the phone's bar does. */
-    start() {
+    start: () => {
       const listed = link.subscribe(() => {
         const { tv, tvs } = link.state()
         if (!tvs) return
@@ -110,7 +110,7 @@ export default function TvRemote({
       submit={() => link.send({ type: 'submit' })}
       control={link.control}
       claim={link.claim}
-      leave={link.release}
+      leave={() => link.release()}
       close={close}
     />
   )

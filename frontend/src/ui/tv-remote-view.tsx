@@ -78,11 +78,12 @@ function tvKey(event: ReactKeyboardEvent) {
 
 /** Lets go of what is held wherever it ends: the key or the pointer can come
  * up outside the remote, or after its button is gone. */
-function useRelease({ up, release }: TvRemoteViewProps['keys']) {
+function useRelease(keys: TvRemoteViewProps['keys']) {
   useEffect(() => {
+    const release = () => keys.release()
     const keyUp = (event: KeyboardEvent) => {
       const key = KEYS.get(event.key)
-      if (key) up(key)
+      if (key) keys.up(key)
     }
     window.addEventListener('keyup', keyUp)
     for (const end of ['pointerup', 'pointercancel', 'blur'])
@@ -93,7 +94,7 @@ function useRelease({ up, release }: TvRemoteViewProps['keys']) {
         window.removeEventListener(end, release)
       release()
     }
-  }, [up, release])
+  }, [keys])
 }
 
 /** Keeps the focus in the remote when what held it goes away (the picker, the
@@ -127,7 +128,7 @@ function useKeptFocus(release: () => void) {
 export function TvRemoteView(props: TvRemoteViewProps) {
   const { tv, notice, keys, leave, close } = props
   const title = useId()
-  const { root, pad } = useKeptFocus(keys.release)
+  const { root, pad } = useKeptFocus(() => keys.release())
   useRelease(keys)
   function press(event: ReactKeyboardEvent) {
     const key = tv && tvKey(event)
@@ -272,16 +273,17 @@ function Keys({
         {(['up', 'left', 'right', 'down'] as const).map((name) => {
           const [label, place, turn] = ARROWS[name]
           return (
-            <Button
-              key={name}
-              {...hold(name)}
-              variant="secondary"
-              tabIndex={-1}
-              aria-label={label}
-              className={cx('h-14 w-20', held, place)}
-            >
-              <Icon name="chevronRight" className={turn} />
-            </Button>
+            <div key={name} className={place}>
+              <Button
+                {...hold(name)}
+                variant="secondary"
+                tabIndex={-1}
+                aria-label={label}
+                className={cx('h-14 w-20', held)}
+              >
+                <Icon name="chevronRight" className={turn} />
+              </Button>
+            </div>
           )
         })}
         <Button
