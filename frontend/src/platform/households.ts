@@ -170,7 +170,6 @@ import {
   subtitleAppearanceSet,
   sharedProgress,
   tvSync,
-  tvDebrid,
   playbackCredential,
   playCredential,
   acceptPlaybackTerms,
@@ -4166,22 +4165,6 @@ function play(
     : invalid()
 }
 
-/** The service and key of the TV's own Casa (#1812), or `{debrid: null}`.
- * A server without `FILMES_DEBRID_CHAVE` cannot open a stored key: that is
- * the server's fault, not the TV's. The key never goes to a log. */
-async function debrid(engine: Engine, token: string) {
-  if (process.env.FILMES_PLAYBACK_SOURCES !== undefined)
-    return response({ error: 'retired' }, 410)
-  const read = await engine.run(tvDebrid(token))
-  if (read.exitCode === 0 && read.output.debrid?.service === 'real-debrid')
-    return forbidden()
-  if (read.exitCode !== 0 && read.output.error.reason === 'playback_off')
-    return result(read)
-  return read.exitCode !== 0 && read.output.error.code === 'invalid_usage'
-    ? response({ error: 'unavailable' }, 503)
-    : result(read)
-}
-
 function soleViewer(viewers: unknown, owner: Owner): viewers is [TvViewer] {
   return (
     Array.isArray(viewers) &&
@@ -4613,8 +4596,9 @@ export async function tvRequest(
   origin: string | undefined,
   owner?: Owner | null,
 ) {
-  const read = action === 'perfis' || action === 'debrid'
-  if (request.method !== (read ? 'GET' : 'POST'))
+  // It gave a paired TV its Casa's debrid key (#3446); no key leaves the server.
+  if (action === 'debrid') return response({ error: 'retired' }, 410)
+  if (request.method !== (action === 'perfis' ? 'GET' : 'POST'))
     return response({ error: 'method' }, 405)
   if (action === 'aprovar')
     return origin && request.headers.get('origin') === origin
@@ -4766,7 +4750,6 @@ const DEVICE_ANSWERS = new Map<
     (request, engine, { delivery }, token) =>
       deviceProfiles(request, engine, delivery, token),
   ],
-  ['debrid', (_, engine, __, token) => debrid(engine, token)],
   [
     'controles',
     async (request, engine, __, token) =>

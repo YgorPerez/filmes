@@ -6,6 +6,7 @@ import {
   accountShelves,
   shelfPage,
   addToCollection,
+  debridCredentialOf,
   deleteHousehold,
   editSessionRequest,
   householdCollection,
@@ -53,8 +54,6 @@ import {
   makeEngine,
   personState,
   billboardModel,
-  pairTv,
-  tvDebrid,
 } from '../../src/index.ts'
 import { useFixture, type Fixture, FIXTURE_TODAY } from '../fixture.ts'
 import { RECORDINGS, recordingsCopy } from '../sources/support.ts'
@@ -584,6 +583,9 @@ const debrid = (service: DebridService, key = DEBRID_KEY) =>
 const DEBRID_ENV = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
 const readDebrid = (fixture: Fixture) =>
   fixture.ok(readHouseholdDebrid(casa), DEBRID_ENV, AS_BRUNO)
+/** What the server plays with. */
+const credential = (fixture: Fixture) =>
+  fixture.ok(debridCredentialOf(CASA), DEBRID_ENV)
 
 test('debrid: stores an encrypted write-only key and returns only its service and date', async () => {
   const fixture = useFixture()
@@ -592,9 +594,9 @@ test('debrid: stores an encrypted write-only key and returns only its service an
   expect(saved).toEqual({ service: 'torbox', configuredOn: '2026-11-20' })
   expect(JSON.stringify(saved)).not.toContain(DEBRID_KEY)
   expect(await readDebrid(fixture)).toEqual(saved)
-  const tv = await asBruno(fixture, pairTv(CASA))
-  expect(await fixture.ok(tvDebrid(tv.deviceToken), DEBRID_ENV)).toEqual({
-    debrid: { service: 'torbox', key: DEBRID_KEY },
+  expect(await credential(fixture)).toEqual({
+    service: 'torbox',
+    key: DEBRID_KEY,
   })
 })
 
@@ -607,12 +609,12 @@ test('debrid: replaces the credential, removes it, and refuses to return the key
     AS_BRUNO,
   )
   expect(replacement.service).toBe('real-debrid')
-  const tv = await asBruno(fixture, pairTv(CASA))
-  expect(await fixture.ok(tvDebrid(tv.deviceToken), DEBRID_ENV)).toEqual({
-    debrid: { service: 'real-debrid', key: 'another-fake-key' },
+  expect(await credential(fixture)).toEqual({
+    service: 'real-debrid',
+    key: 'another-fake-key',
   })
   expect(
-    await fixture.run(tvDebrid(tv.deviceToken), {
+    await fixture.run(debridCredentialOf(CASA), {
       FILMES_DEBRID_CHAVE: undefined,
     }),
   ).toMatchObject({
@@ -621,9 +623,7 @@ test('debrid: replaces the credential, removes it, and refuses to return the key
   })
   await fixture.ok(removeHouseholdDebrid(casa), DEBRID_ENV, AS_BRUNO)
   expect(await readDebrid(fixture)).toBeNull()
-  expect(await fixture.ok(tvDebrid(tv.deviceToken), DEBRID_ENV)).toEqual({
-    debrid: null,
-  })
+  expect(await credential(fixture)).toBeNull()
 })
 
 test('debrid: only a Dono member can manage a credential', async () => {

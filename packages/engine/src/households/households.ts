@@ -392,8 +392,8 @@ export const setHouseholdDebrid = Effect.fnUntraced(function* (input: {
   return { service: input.service, configuredOn }
 })
 
-/** The clear key, for a caller that already proved its right to the Casa:
- * only `tvDebrid`, after the device token of a TV paired with it. */
+/** Server only: the clear key, for a caller that already proved its right to
+ * the Casa. Never put it in an answer to a device or a browser (#3446). */
 export const debridCredentialOf = Effect.fnUntraced(function* (
   household: string,
   installation?: unknown,
