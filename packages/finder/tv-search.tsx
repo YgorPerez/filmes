@@ -1,3 +1,4 @@
+import { titleWord } from '@filmes/engine/title-word'
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import {
   Keyboard,
@@ -133,7 +134,6 @@ function FinderKeyboard({
  * What the line may cut comes last. */
 function ResultFacts({ film }: { film: Film }) {
   const { prediction, length, imdb } = cardInfo(film)
-  const kind = film.kind === 'show' ? 'Série' : 'Filme'
   const rest = [
     film.originalTitle !== film.title && film.originalTitle,
     length,
@@ -143,7 +143,7 @@ function ResultFacts({ film }: { film: Film }) {
   return (
     <View className="flex-row items-center gap-1">
       <Text className={words + ' shrink-0'}>
-        {[kind, film.year].filter(Boolean).join(' · ')}
+        {[titleWord(film), film.year].filter(Boolean).join(' · ')}
         {(prediction !== undefined || rest.length > 0) && ' ·'}
       </Text>
       {prediction !== undefined && (

@@ -3,6 +3,7 @@ package cloud.temestudo.finder
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -58,6 +59,15 @@ internal fun Activity.navigationBarFollowsPage(root: View) {
         if (bars.isAppearanceLightNavigationBars != light) bars.isAppearanceLightNavigationBars = light
         true
     }
+}
+
+/**
+ * The browser's return from her sign-in (#3198), kept as the activity's intent. When Android ended the app meanwhile, it
+ * recreates the activity with the old intent and gives this one at once, which Expo drops while the app loads: the
+ * screens then start from the activity's. MainActivity calls it (`with-finder-android.cjs`).
+ */
+fun Activity.keepSignInReturn(intent: Intent) {
+    if (intent.dataString?.startsWith("$RETURN_URL?") == true) this.intent = intent
 }
 
 internal class FinderActivity : ReactActivityLifecycleListener {

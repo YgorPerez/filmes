@@ -1,4 +1,9 @@
-import { filmPage, firstSentence, type FilmPage } from '@filmes/engine'
+import {
+  filmPage,
+  firstSentence,
+  titleWord,
+  type FilmPage,
+} from '@filmes/engine'
 import { linkPreview, type CardImage, type Meta } from '#/ui/link-preview'
 import type { TitleCardShows } from '#/ui/ds/title-link-card'
 import { appEngine, logEngineError } from './engine'
@@ -25,6 +30,7 @@ const COPY = {
   seasons: (n: number) => (n === 1 ? '1 temporada' : `${n} temporadas`),
   film: 'Um filme no Finder',
   show: 'Uma série no Finder',
+  anime: 'Um anime no Finder',
 } as const
 
 /** Bump when the drawing changes and the data does not. */
@@ -48,21 +54,27 @@ export function titlePreview(page: Catalog): TitlePreview {
       ? null
       : COPY.directors(page.directors.slice(0, 2).map((d) => d.name))
   const year = when(page)
+  const anime = page.anime ? titleWord(page) : null
   const facts =
     page.kind === 'show'
       ? [
+          anime,
           year,
           page.seasons.length > 0 ? COPY.seasons(page.seasons.length) : null,
         ]
-      : [year, page.duration]
+      : [anime, year, page.duration]
   const sentence =
     page.synopsisLanguage === 'pt' ? firstSentence(page.synopsis) : null
+  const known = [
+    year,
+    credit,
+    page.imdbRatingText && COPY.imdbWords(page.imdbRatingText),
+  ].filter(Boolean)
   const description =
     sentence?.trim() ||
-    [year, credit, page.imdbRatingText && COPY.imdbWords(page.imdbRatingText)]
-      .filter(Boolean)
-      .join(' · ') ||
-    (page.kind === 'show' ? COPY.show : COPY.film)
+    (known.length > 0
+      ? [...(anime ? [anime] : []), ...known].join(' · ')
+      : COPY[page.anime ? 'anime' : page.kind])
   const kind = page.kind === 'show' ? 'serie' : 'filme'
   return {
     title: page.title,

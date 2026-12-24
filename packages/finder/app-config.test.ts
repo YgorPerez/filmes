@@ -17,7 +17,7 @@ import { test } from 'node:test'
 import { promisify } from 'node:util'
 import config, { updatesFor } from './app.config.ts'
 import { readHandoff } from './handoff.ts'
-import { LINK_HOST } from './app-links.ts'
+import { LINK_HOST, SIGN_IN_RETURN } from './app-links.ts'
 import { linkPlace } from './routes.ts'
 
 // What expo prebuild writes into MainActivity (#2754): the links the app
@@ -317,10 +317,17 @@ await test("a link to the site's film, série, name, Sessão and Explorar opens 
   }
 })
 
+await test('the browser hands the app her sign-in over a verified link, on that exact address (#3198)', () => {
+  assert.ok(verified(`https://finder.temestudo.cloud${SIGN_IN_RETURN}`))
+  assert.ok(!verified(`https://finder.temestudo.cloud${SIGN_IN_RETURN}/outro`))
+})
+
 await test("the site keeps the pages the app has no route for, and its old name's redirect", () => {
   for (const link of [
     'https://finder.temestudo.cloud/',
     'https://finder.temestudo.cloud/entrar',
+    'https://finder.temestudo.cloud/oauth/authorize',
+    'https://finder.temestudo.cloud/oauth/device',
     'https://finder.temestudo.cloud/downloads',
     'https://finder.temestudo.cloud/voce/contas',
     'https://finder.temestudo.cloud/explorar/x',

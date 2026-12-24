@@ -1,4 +1,4 @@
-import { ApkLink, useStableApk } from './finder-apk'
+import { ApkLink, OpenInstalled, useStableApk } from './finder-apk'
 import { AppLink } from './ds/button'
 import {
   lazy,
@@ -85,6 +85,7 @@ function ApkRow({ migration }: { migration: boolean }) {
       <ApkLink className={ROW}>
         <RowWords title={COPY.apk} hint={COPY.apkHint} />
       </ApkLink>
+      <OpenInstalled />
     </RowSection>
   )
 }

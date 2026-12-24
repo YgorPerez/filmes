@@ -1,3 +1,9 @@
+import {
+  animeOf,
+  titleKindOf,
+  titleKindSql,
+  type TitleKindMark,
+} from '../catalog/title-kind.ts'
 import { createHash } from 'node:crypto'
 import { Effect } from 'effect'
 import { displayTitleSql } from '../catalog/title.ts'
@@ -29,12 +35,11 @@ import { visibilityFor, type Viewer, type Visibility } from './visibility.ts'
 // Bloqueio, an Oculto Perfil and a Pessoa without her own Conta show nothing, through `visibilityFor`.
 
 /** A film she watched, as the public side shows it. */
-export interface WatchedMark {
+export interface WatchedMark extends TitleKindMark {
   readonly film: string
   /** The Catálogo's title, or the id of a film that left it. */
   readonly title: string
   readonly year: number | null
-  readonly kind: 'film' | 'show'
   /** Her Nota now, from 1 to 10; `null` without one. */
   readonly rating: number | null
   /** The day her latest mark of it was recorded; `null` for a film she
@@ -46,13 +51,12 @@ export interface WatchedMark {
 
 /** Escolha da Sessão [session pick]: the film of a Sessão, for one of its
  * Presentes. */
-export interface SessionPick {
+export interface SessionPick extends TitleKindMark {
   /** Stable, names no one: the order key of the Feed uses it. */
   readonly id: string
   readonly film: string
   readonly title: string
   readonly year: number | null
-  readonly kind: 'film' | 'show'
   /** The Sessão's day. */
   readonly day: string
   /** Her Nota that night, from 1 to 10; `null` without one. */
@@ -67,18 +71,17 @@ interface PublicMarks {
   readonly marks: readonly WatchedMark[]
 }
 
-interface FilmRow {
+interface FilmRow extends TitleKindMark {
   readonly film: string
   readonly title: string
   readonly year: number | null
-  readonly kind: 'film' | 'show'
 }
 
 const filmOf = (row: Record<string, unknown>): FilmRow => ({
   film: String(row['film']),
   title: String(row['title'] ?? row['film']),
   year: typeof row['year'] === 'number' ? row['year'] : null,
-  kind: row['kind'] === 'show' ? 'show' : 'film',
+  ...titleKindOf(row),
 })
 
 /** A stored Nota (0,5 to 5) on the scale of 1 to 10. */
@@ -102,7 +105,7 @@ const markRows = (db: Connection, people: string) =>
   db.all(
     `SELECT v.pessoa AS person, v.filme_id AS film, max(v.data) AS recorded,
             ${RATING} AS rating,
-            ${displayTitleSql('f')} AS title, f.ano AS year, f.kind AS kind
+            ${displayTitleSql('f')} AS title, f.ano AS year, ${titleKindSql('f')}
        FROM ja_vistos v LEFT JOIN filmes f ON f.id = v.filme_id
       WHERE v.pessoa IN (SELECT value FROM json_each(?))
         AND v.fato_id NOT IN ${HIDDEN_FACTS}
@@ -117,7 +120,7 @@ const toldPicks = (db: Connection, people: string) =>
             (SELECT r.nota FROM reacoes r
               WHERE r.sessao = s.id AND r.pessoa = p.pessoa AND r.tipo = 'nota'
               LIMIT 1) AS rating,
-            ${displayTitleSql('f')} AS title, f.ano AS year, f.kind AS kind
+            ${displayTitleSql('f')} AS title, f.ano AS year, ${titleKindSql('f')}
        FROM sessoes s
        JOIN sessao_presentes p ON p.sessao = s.id
        LEFT JOIN filmes f ON f.id = s.escolhido
@@ -139,7 +142,7 @@ const openSessions = (db: Connection, people: string) =>
 
 const filmRow = (db: Connection, film: string) =>
   db.get(
-    `SELECT f.id AS film, ${displayTitleSql('f')} AS title, f.ano AS year, f.kind AS kind
+    `SELECT f.id AS film, ${displayTitleSql('f')} AS title, f.ano AS year, ${titleKindSql('f')}
        FROM filmes f WHERE f.id = ?`,
     film,
   )
@@ -324,6 +327,7 @@ const profileFilms = (
     title: picks[0]!.title,
     year: picks[0]!.year,
     kind: picks[0]!.kind,
+    ...animeOf(picks[0]!),
     rating: ratings.get(picks[0]!.film) ?? null,
     recorded: null,
     nights: picks.map((pick) => pick.day),

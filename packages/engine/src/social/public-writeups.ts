@@ -1,3 +1,8 @@
+import {
+  titleKindOf,
+  titleKindSql,
+  type TitleKindMark,
+} from '../catalog/title-kind.ts'
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
 import { readPersonBySlug } from '../people/people.ts'
@@ -257,14 +262,13 @@ export interface PublicWriteupsInput {
 }
 
 /** A watch with what she wrote of it. */
-export interface WriteupWatch {
+export interface WriteupWatch extends TitleKindMark {
   /** The Diário entry's id for a former entry (#1744), else the watch's Fato: what its page names. */
   readonly id: string
   readonly film: string
   /** The Catálogo's title, or the id of a film that left it. */
   readonly title: string
   readonly year: number | null
-  readonly kind: 'film' | 'show'
   /** The day she watched it; `null`: "não lembro". */
   readonly watched: string | null
   /** 1 to 10. */
@@ -387,7 +391,7 @@ const WRITTEN_SQL = `
     SELECT fato_id, pessoa, filme_id, data, assistida, nota FROM notas
   )
   SELECT x.fato_id, w.entry, x.pessoa AS person, x.filme_id AS film,
-         ${displayTitleSql('f')} AS title, f.ano AS year, f.kind,
+         ${displayTitleSql('f')} AS title, f.ano AS year, ${titleKindSql('f')},
          x.assistida AS watched, x.nota AS rating, w.rewatched, w.writeup,
          w.spoiler, x.data AS created
     FROM watch_notes w JOIN fatos x ON x.fato_id = w.fato_id
@@ -445,7 +449,7 @@ const visibleRows = (
               film: String(row['film']),
               title: String(row['title'] ?? row['film']),
               year: typeof row['year'] === 'number' ? row['year'] : null,
-              kind: row['kind'] === 'show' ? 'show' : 'film',
+              ...titleKindOf(row),
               watched: text(row['watched']),
               rating:
                 typeof rating === 'number'

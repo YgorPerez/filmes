@@ -83,6 +83,7 @@ import { placePath, routeMove, screenPath, type Place } from './routes'
 import { type ProfileSection } from './profile-sections'
 import { type Film } from './screens'
 import { type MenuRow } from './settings-screens'
+import { useAccountReturn } from './use-account-return'
 import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
 import { useKeptPages } from './use-kept-pages'
@@ -373,6 +374,7 @@ export function useApp() {
                 id: page.id,
                 title: result.title,
                 kind: page.kind,
+                anime: page.anime,
               },
             }
           },
@@ -404,6 +406,9 @@ export function useApp() {
         setVerifiedPerson(
           'pinProfile' in next ? next.pinProfile.person : start?.chooser.person,
         )
+      // Her Conta without a Casa (#3198): in, with the login under it.
+      if (next.kind === 'login' && (await account.signedIn()))
+        return { kind: 'you', back: next }
       if (next.kind !== 'profiles') return next
       if (!start) return next
       const load = () => openViewers(next, start.viewers, start.chooser)
@@ -749,6 +754,11 @@ export function useApp() {
     setPlayback(undefined)
     void open(launchPhone, { switching: true, shelves: true })
   }
+  const continueAccount = useAccountReturn({
+    setScreen,
+    interrupt,
+    accountChanged,
+  })
   const [exit] = useState(exitGuard)
   useEffect(() => {
     if (screen.kind === 'shelf') lastShelf.keep(screen)
@@ -943,6 +953,7 @@ export function useApp() {
             title: page.title ?? '',
             year: page.year,
             kind: page.kind ?? 'film',
+            anime: page.anime,
           },
         }
       },
@@ -1107,6 +1118,7 @@ export function useApp() {
     checkPairing,
     clearShelves,
     column,
+    continueAccount,
     discoverFilms,
     downloads,
     downloadsFrom,

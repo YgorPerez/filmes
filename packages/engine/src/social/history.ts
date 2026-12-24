@@ -1,3 +1,8 @@
+import {
+  titleKindOf,
+  titleKindSql,
+  type TitleKindMark,
+} from '../catalog/title-kind.ts'
 import { Effect } from 'effect'
 import { titleColumnsSql, titlesOfRow } from '../catalog/title.ts'
 import type { DataStore } from '../data/DataStore.ts'
@@ -70,14 +75,13 @@ export interface HistorySource {
 }
 
 /** Uma vez no Histórico [history item]. */
-export interface HistoryItem {
+export interface HistoryItem extends TitleKindMark {
   /** The `fato_id` of the Fato that leads it: stable across rebuilds, and what an edit of an app watch names. */
   readonly id: string
   readonly film: string
   readonly title: string
   readonly originalTitle: string | null
   readonly year: number | null
-  readonly kind: 'film' | 'show'
   /** The day she watched it; `null` when nothing says ("não lembro"). */
   readonly day: string | null
   /** The day it entered the filmes (the leading Fato's date). */
@@ -197,7 +201,7 @@ const RANK: Readonly<Record<HistorySourceKind, number>> = {
 const FACTS_SQL = `
   SELECT x.*, w.entry AS diary_id, w.writeup AS app_writeup,
          w.spoiler AS app_spoiler,
-         ${titleColumnsSql('f')}, f.ano AS year, f.kind AS kind
+         ${titleColumnsSql('f')}, f.ano AS year, ${titleKindSql('f')}
     FROM watch_facts x
     LEFT JOIN watch_notes w ON w.fato_id = x.fato_id
     LEFT JOIN filmes f ON f.id = x.filme_id
@@ -307,7 +311,7 @@ const build = (
       ? { title: lead.film, originalTitle: null }
       : titlesOfRow(lead.row)),
     year: typeof year === 'number' ? year : null,
-    kind: lead.row['kind'] === 'show' ? ('show' as const) : ('film' as const),
+    ...titleKindOf(lead.row),
     day: lead.day,
     recorded: lead.recorded,
     source: lead.source,

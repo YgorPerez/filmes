@@ -1813,6 +1813,37 @@ test('Bruno returns from Casa title details to the same filtered result', async 
   )
 })
 
+test('the kinds combine in the Casa’s Explorar too (#3172)', async ({
+  page,
+}, info) => {
+  await enterCasa(page)
+  await page.goto(
+    '/perfis?' + new URLSearchParams({ pessoa: 'bruno', explorar: '' }),
+  )
+  const kinds = page.getByRole('navigation', { name: 'Tipo de título' })
+  const kind = (name: string, state = '') =>
+    kinds.getByRole('link', { name: new RegExp(`^${name}\\s*${state}$`) })
+  const film = page.getByRole('link', { name: /^Pequenos Milagres/ }).first()
+  const anime = page.getByRole('link', { name: /^Pequenos Espíritos/ }).first()
+  await reactHydrated(kind('Filmes'))
+  await expect(film).toBeVisible()
+
+  await kind('Filmes').click()
+  await kind('Filmes', ', incluído').click()
+  await expect(kind('Filmes', ', excluído')).toBeVisible()
+  await expect(anime).toBeVisible()
+  await expect(film).toHaveCount(0)
+
+  await kind('Anime').click()
+  await kind('Anime', ', incluído').click()
+  await expect(kind('Anime', ', excluído')).toBeVisible()
+  await expect(anime).toHaveCount(0)
+  await expect(
+    page.getByRole('link', { name: /^Vila Serena/ }).first(),
+  ).toBeVisible()
+  await snap(page, info, 'casa-tipos')
+})
+
 async function expectTitleBeforeEpisodes(page: Page, start: Locator) {
   const actions = page.getByRole('region', { name: 'Sobre o título' })
   await expect(

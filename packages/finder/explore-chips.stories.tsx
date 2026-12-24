@@ -217,7 +217,26 @@ export const PhoneRating = {
   render: () => (
     <Explore filters={{ tipo: 'anime' }} television={false} rating />
   ),
-  play: wholeHeader('Anime, ligado', 'Voltar ao Explorar, Iara'),
+  play: wholeHeader('Anime, incluído', 'Voltar ao Explorar, Iara'),
+}
+
+/** Séries without Anime (#3172): the check, and the strike. */
+const NO_ANIME = { tipo: 'serie', 'sem-tipo': 'anime' }
+
+export const PhoneKinds = {
+  ...phone,
+  render: () => <Explore filters={NO_ANIME} television={false} />,
+  play: ({ canvas }: Play) => {
+    canvas.getByLabelText('Filmes')
+    canvas.getByLabelText('Séries, incluído')
+    canvas.getByLabelText('Anime, excluído')
+  },
+}
+
+export const TVKinds = {
+  ...tv,
+  render: () => <Explore filters={NO_ANIME} television />,
+  play: PhoneKinds.play,
 }
 
 export const TVReleases = {

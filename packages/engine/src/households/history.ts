@@ -1,3 +1,4 @@
+import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
 import { filmTileMeta } from '../catalog/film-page.ts'
@@ -582,7 +583,7 @@ function profileList(
  * empty, never the home. */
 const homeReleases = releases({}).pipe(
   Effect.map(({ items }) =>
-    items.flatMap((item) =>
+    items.flatMap<ReturnType<typeof card>>((item) =>
       item.filmId === null
         ? []
         : [
@@ -650,6 +651,7 @@ const card = (film: RecommendedFilm) => ({
   runtimeMinutes: film.runtimeMinutes,
   genres: film.genres,
   imdbRating: film.imdbRating,
+  ...animeOf(film),
 })
 
 /** Her Nota prevista on a card (#2151): the value and how sure it is,
@@ -780,7 +782,7 @@ const yearAndRuntime = Effect.fnUntraced(function* (
   ids: readonly string[],
 ) {
   const rows = yield* db.all(
-    'SELECT id, ano, duracao_min FROM filmes WHERE id IN (SELECT value FROM json_each(?))',
+    `SELECT id, ano, duracao_min, ${animeSql('filmes')} FROM filmes WHERE id IN (SELECT value FROM json_each(?))`,
     JSON.stringify(ids),
   )
   return new Map(rows.map((row) => [text(row, 'id'), row]))
@@ -795,6 +797,7 @@ function cardProgress(p: Position, row: Row | undefined) {
     (!p.completed && p.duration) || (minutes ? minutes * 60000 : undefined)
   return {
     year: row && numOrNull(row, 'ano'),
+    ...animeOf(row ?? {}),
     lengthMs,
     dismissed: p.dismissed,
   }
@@ -840,6 +843,20 @@ const episodeCredentials = Effect.fnUntraced(function* (
   return credentials
 })
 
+/** A title she stopped in the middle of. */
+interface Unfinished {
+  id: string
+  title: string
+  household: string
+  position: number
+  year?: number | null
+  anime?: true
+  lengthMs?: number
+  dismissed?: boolean
+  kind?: 'show'
+  episode?: EpisodeJson & { code: string }
+}
+
 const unfinished = Effect.fnUntraced(function* (
   person: Person,
   households: ReadonlySet<string>,
@@ -862,17 +879,7 @@ const unfinished = Effect.fnUntraced(function* (
       const byId = yield* yearAndRuntime(db, ids)
       const shows = positions.filter((p) => p.episode).map((p) => p.film)
       const read = yield* episodeCatalog(db, shows)
-      return positions.flatMap<{
-        id: string
-        title: string
-        household: string
-        position: number
-        year?: number | null
-        lengthMs?: number
-        dismissed?: boolean
-        kind?: 'show'
-        episode?: EpisodeJson & { code: string }
-      }>((p) => {
+      return positions.flatMap<Unfinished>((p) => {
         const { film: id, household, position } = p
         const title = titles.get(id)
         if (!title) return []

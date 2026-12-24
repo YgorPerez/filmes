@@ -124,7 +124,6 @@ function SessionFilmSheetView({
   after?: After
 }) {
   const page = state.status === 'ready' ? state.data.page : null
-  const shown = page !== null && page !== 'unknown' ? page.kind : kind
   const ready = page !== null && page !== 'unknown'
   useOpenOn(section, ready)
   const top = <SheetTop actions={actions} film={ready ? page : null} />
@@ -139,7 +138,7 @@ function SessionFilmSheetView({
   return (
     <TitleSheet
       id={id}
-      shown={shown}
+      title={ready ? page : { kind }}
       onClose={onClose}
       dark={dark}
       vote={vote}
