@@ -1,11 +1,4 @@
-import {
-  memo,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { memo, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   DIARY,
   dayMark,
@@ -24,7 +17,7 @@ import { AppLink } from './ds/button'
 import { Icon } from './ds/icons'
 import { SeenSeal } from './ds/finder-card'
 import { Poster } from './ds/poster'
-import { LoadMore } from './ds/virtual-grid'
+import { LoadMore, useNearEnd } from './ds/virtual-grid'
 import type { MorePages } from './feed'
 import { usePosterImage } from './poster-grid'
 import { HEAD_ACTION, LATEST_GRID } from './profile-top'
@@ -175,26 +168,6 @@ function DrawnMonth({
       </ul>
     </section>
   )
-}
-
-/** How far from the screen the end calls the next page: a few lines of posters, so scrolling seldom meets it. */
-const AHEAD = '1600px'
-
-/** Calls `ask` when the element the ref is on is near the screen. */
-function useNearEnd(ask: (() => void) | undefined) {
-  const [end, setEnd] = useState<Element | null>(null)
-  useEffect(() => {
-    if (!end || !ask) return
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) ask()
-      },
-      { rootMargin: `${AHEAD} 0px` },
-    )
-    observer.observe(end)
-    return () => observer.disconnect()
-  }, [end, ask])
-  return setEnd
 }
 
 /** The months, and the foot that brings the next page as she nears it. `opens` keeps its identity between draws. */

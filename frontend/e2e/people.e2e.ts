@@ -251,7 +251,7 @@ test('a Pessoa’s Estatísticas open from her page (#620)', async ({
   await expect(
     page.getByRole('heading', { level: 1, name: 'Estatísticas de Quim' }),
   ).toBeVisible()
-  await expect(section(page, 'Notas')).toBeVisible()
+  await expect(section(page, 'Notas de Quim')).toBeVisible()
   await snap(page, info, 'estatisticas')
 })
 
@@ -415,9 +415,9 @@ test.describe('account and statistics', () => {
     await loginAsBruno(page)
     await page.goto('/pessoas/quim/estatisticas?ano=2024')
     await expect(
-      page.getByText('Quim não tem nenhum filme visto com data em 2024.'),
+      page.getByText('Quim não tem nenhum título com data em 2024.'),
     ).toBeVisible()
     await page.goto('/pessoas/quim/estatisticas?ano=tudo')
-    await expect(section(page, 'Notas')).toBeVisible()
+    await expect(section(page, 'Notas de Quim')).toBeVisible()
   })
 })

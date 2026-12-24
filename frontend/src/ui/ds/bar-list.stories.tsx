@@ -2,13 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
 import farol from '../fixture-posters/tt9000101.svg?url'
 import milagres from '../fixture-posters/tt9000601.svg?url'
-import {
-  BarList,
-  Histogram,
-  HistogramPair,
-  LineChart,
-  CalendarHeat,
-} from './bar-list'
+import { BarList, HistogramPair, LineChart } from './bar-list'
 import { ChartTable, StatTile } from './stat-tile'
 
 export default { title: 'Design system/BarList' } satisfies Meta
@@ -66,33 +60,6 @@ export const BarListInHerColour: BarListStory = {
   render: (args) => <barListMeta.component {...args} />,
   parameters: barListMeta.parameters,
   args: { ...barListMeta.args, color: 2 },
-}
-
-// How her Notas spread from 1 to 10 (#611).
-
-const histogramMeta = {
-  component: Histogram,
-  parameters: { axe: true },
-  args: { caption: 'Notas', counts: [1, 0, 2, 4, 9, 18, 40, 52, 31, 12] },
-} satisfies Meta<typeof Histogram>
-
-type HistogramStory = StoryObj<typeof histogramMeta>
-
-export const HistogramRatings: HistogramStory = {
-  render: (args) => <histogramMeta.component {...args} />,
-  parameters: histogramMeta.parameters,
-  args: histogramMeta.args,
-  play: async ({ canvasElement }) => {
-    const table = within(canvasElement).getByRole('table', { name: 'Notas' })
-    await expect(within(table).getAllByRole('row')).toHaveLength(11)
-  },
-}
-
-/** Nothing rated yet: ten empty columns, still labelled. */
-export const HistogramEmpty: HistogramStory = {
-  render: (args) => <histogramMeta.component {...args} />,
-  parameters: histogramMeta.parameters,
-  args: { ...histogramMeta.args, counts: [] },
 }
 
 // Two Pessoas' Notas from 1 to 10, side by side (#622).
@@ -250,46 +217,6 @@ export const LineChartOnePoint: LineChartStory = {
     labels: ['5/12'],
     series: [{ person: person(4, 'Quim'), values: [0.5] }],
   },
-}
-
-// A year of Assistidas as a calendar (#611).
-
-/** Some days of 2026 with one to five films. */
-const DAYS = Array.from({ length: 120 }, (_, index) => {
-  const day = new Date(Date.UTC(2026, 0, 1 + ((index * 37) % 365)))
-  return { date: day.toISOString().slice(0, 10), count: (index % 5) + 1 }
-})
-
-const calendarHeatMeta = {
-  component: CalendarHeat,
-  parameters: { axe: true },
-  args: { caption: 'Assistidas em 2026', year: 2026, days: DAYS },
-} satisfies Meta<typeof CalendarHeat>
-
-type CalendarHeatStory = StoryObj<typeof calendarHeatMeta>
-
-export const CalendarHeatYear: CalendarHeatStory = {
-  render: (args) => <calendarHeatMeta.component {...args} />,
-  parameters: calendarHeatMeta.parameters,
-  args: calendarHeatMeta.args,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    const table = canvas.getByRole('table', { name: 'Assistidas em 2026' })
-    await expect(within(table).getAllByRole('row')).toHaveLength(
-      new Set(DAYS.map((day) => day.date)).size + 1,
-    )
-    // 53 weeks scroll inside the calendar, never the page.
-    await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
-      window.innerWidth,
-    )
-  },
-}
-
-/** A year with nothing: every day empty, the table only its head. */
-export const CalendarHeatEmpty: CalendarHeatStory = {
-  render: (args) => <calendarHeatMeta.component {...args} />,
-  parameters: calendarHeatMeta.parameters,
-  args: { ...calendarHeatMeta.args, days: [] },
 }
 
 // A stat as a number and what it counts (#611), alone and in a row of four.

@@ -13,6 +13,7 @@ import {
   type Weights,
 } from '../runtime/EngineError.ts'
 import { Run, cachedRead } from '../runtime/Run.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import {
   Tmdb,
   TMDB_ATTRIBUTION,
@@ -282,6 +283,45 @@ export const filmCovers = (
     return Object.fromEntries(
       request.films.map((id) => [id, cards.get(id)?.poster ?? null]),
     )
+  })
+
+export interface PeoplePhotosRequest {
+  /** Wikidata ids. */
+  readonly people: ReadonlyArray<string>
+}
+
+const ACTORS = `SELECT item, min(imdb) AS imdb FROM atores_imdb
+  WHERE item IN (SELECT value FROM json_each(?1)) GROUP BY item`
+
+/** Each person's photo URL, or null, by Wikidata id (#3194): looked up as
+ * the page of her name does, and never an error. */
+export const peoplePhotos = ({
+  people,
+}: PeoplePhotosRequest): Effect.Effect<
+  Record<string, string | null>,
+  never,
+  Sqlite | Tmdb | Run
+> =>
+  Effect.gen(function* () {
+    const rows = yield* (yield* Sqlite)
+      .read((db) => db.all(ACTORS, JSON.stringify(people)))
+      .pipe(Effect.orElseSucceed(() => []))
+    const imdb = new Map(
+      rows.map((row) => [text(row, 'item'), text(row, 'imdb')]),
+    )
+    const tmdb = yield* Tmdb
+    const photos = yield* Effect.forEach(
+      people,
+      (wikidata) =>
+        Effect.map(
+          tmdb
+            .personPhoto({ imdb: imdb.get(wikidata) ?? null, wikidata })
+            .pipe(Effect.orElseSucceed(() => null)),
+          (photo) => [wikidata, photo] as const,
+        ),
+      { concurrency: ON_DEMAND_CONCURRENCY },
+    )
+    return Object.fromEntries(photos)
   })
 
 // What a screen shows so a Pessoa knows a film before she rates it (#274): the Catalog's year, runtime and

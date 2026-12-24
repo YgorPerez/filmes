@@ -12,16 +12,26 @@ export type DiaryBlock<T> = {
   readonly items: readonly T[]
 }
 
+/** `items` in blocks of `size`. */
+export const blocksOf = <T>(
+  items: readonly T[],
+  size: number,
+): readonly DiaryBlock<T>[] =>
+  Array.from({ length: Math.ceil(items.length / size) }, (_, at) => ({
+    key: String(at),
+    items: items.slice(at * size, (at + 1) * size),
+  }))
+
 /** The months of `items`, each in blocks of `size` entries. */
 export function diaryBlocks<T extends { readonly day: string | null }>(
   items: readonly T[],
   size: number,
 ): readonly DiaryBlock<T>[] {
   return diaryMonths(items).flatMap(({ key, title, items: of }) =>
-    Array.from({ length: Math.ceil(of.length / size) }, (_, at) => ({
+    blocksOf(of, size).map((block, at) => ({
+      ...block,
       key: `${key}/${at}`,
       ...(at === 0 && { title }),
-      items: of.slice(at * size, (at + 1) * size),
     })),
   )
 }

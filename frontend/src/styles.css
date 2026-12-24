@@ -13,6 +13,7 @@
 @import './ui/shadcn/theme.gen.css';
 @import './ui/ds/star-scale.css';
 @import './ui/ds/finder-hero.css';
+@import './ui/ds/tap-chart.css';
 @import './ui/intro.css';
 /* Scan src (also used by Storybook), leaving tests and build tools out. */
 @source not './**/*.test.{ts,tsx}';

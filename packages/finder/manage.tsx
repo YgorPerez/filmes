@@ -58,6 +58,8 @@ type Props = {
   /** Films for the Coleção and Queremos ver, as her profile searches. */
   search?: Search
   personal?: string
+  /** The profile in use, which Ajustes opened this from; none from the picker. */
+  inUse?: string
   /** What of her profile the page is about (#2961). */
   section?: ProfileSection
   /** Meu perfil also leads to Reprodução, under the same authorization. */
@@ -110,6 +112,7 @@ export function Manage({
   managers,
   search,
   personal,
+  inUse,
   section = 'profile',
   both = false,
   origin,
@@ -237,7 +240,7 @@ export function Manage({
         return
       }
     }
-    await handleApproval(await account.authorizeProfile(id), false)
+    await handleApproval(await account.authorizeProfile(id, inUse), false)
   }
   async function verifySelf() {
     if (checking.current || !hooks.active()) return
@@ -268,7 +271,7 @@ export function Manage({
     if (!checkingSession || checking.current) return
     checking.current = true
     void account
-      .authorizeProfile(id)
+      .authorizeProfile(id, inUse)
       .then((result) => {
         if (mounted.current) return handleApproval(result, true)
       })

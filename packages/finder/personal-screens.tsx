@@ -185,6 +185,8 @@ function RouteScreen({
         <PersonalStatsArea
           account={nav.account}
           shortcut={route.kind === 'review'}
+          openTitle={nav.openTitle}
+          explore={nav.explore}
           from={from}
           back={back}
         />
@@ -283,7 +285,6 @@ export function PersonalArea({
   from,
   initial,
   viewer,
-  alone = false,
   waiting = false,
   notice,
   friendsOnly,
@@ -293,13 +294,12 @@ export function PersonalArea({
   listen,
   accountChanged,
   openTitle,
+  explore,
 }: {
   initial?: { person: string; kind: 'history' | 'lists' | 'stats' }
   /** The page the way back opens, when it has a name. */
   from?: string
   viewer?: string
-  /** No Casa on this phone: her Conta is who uses it (#3198). */
-  alone?: boolean
   /** Entrar has just opened her browser (#3198). */
   waiting?: boolean
   /** Why the browser's return did not sign her in. */
@@ -312,12 +312,13 @@ export function PersonalArea({
   /** Hears when her kept pages came newer, or her Conta was refused (#2152). */
   listen?: (listener: (event: PageEvent) => void) => () => void
   openTitle?: OpenTitle
+  explore?: SocialNav['explore']
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const read = useCallback(async (): Promise<State> => {
-    const next = await signedInState(account, viewer, alone)
+    const next = await signedInState(account, viewer)
     return next.kind === 'out' && waiting ? { kind: 'browser' } : next
-  }, [account, viewer, alone, waiting])
+  }, [account, viewer, waiting])
   const load = useCallback(() => {
     setState({ kind: 'loading' })
     void read().then(setState)
@@ -477,6 +478,7 @@ export function PersonalArea({
           signOut={() => signOut(state.profile.profile.handle)}
           backButton={backButton}
           openTitle={openTitle}
+          explore={explore}
         />
       )
   }
@@ -494,6 +496,7 @@ function SignedIn({
   signOut,
   backButton,
   openTitle,
+  explore,
 }: {
   account: PersonalClient
   state: Extract<State, { kind: 'in' }>
@@ -504,6 +507,7 @@ function SignedIn({
   friendsOnly: boolean
   backButton: ReactNode
   openTitle?: OpenTitle
+  explore?: SocialNav['explore']
 }) {
   const [stack, setStack] = useState<SocialRoute[]>(
     initial ? [{ kind: initial }] : [],
@@ -516,6 +520,7 @@ function SignedIn({
     actor: state.profile.profile.name,
     go: (route) => setStack((open) => [...open, route]),
     openTitle,
+    explore,
   }
   const top = stack.at(-1)
   function back() {
