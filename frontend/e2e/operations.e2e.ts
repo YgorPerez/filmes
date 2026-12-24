@@ -308,6 +308,9 @@ test('the admin saves Chaves do Finder and authorizes a Casa', async ({
     'Casa autorizada a usar a Chave do Finder.',
   )
   await expect(casa).toContainText('Usa a Chave do Finder desde')
+  await expect(casa).toContainText(
+    'Nenhuma abertura pela Chave do Finder em 90 dias',
+  )
   await snap(page, info, 'operacoes-casa-autorizada', casas)
   await casa
     .getByRole('button', { name: `Tirar a Chave do Finder de ${name}` })

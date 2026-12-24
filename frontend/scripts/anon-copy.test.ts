@@ -18,6 +18,7 @@ vi.hoisted(() => {
 
 import {
   saveEditReceipt,
+  countPlatformOpen,
   setHouseholdPlatformKey,
   setPlatformKey,
   createClaimLink,
@@ -159,7 +160,8 @@ async function production(fixture: Fixture) {
     vera,
   )
   await fixture.ok(createClaimLink({ person: 'teo' }), {}, vera)
-  // A Chave do Finder and a Casa that may use it (#3448).
+  // A Chave do Finder, a Casa that may use it (#3448) and what it opened
+  // (#3452).
   makeAdmin(fixture, 'vera')
   await fixture.ok(
     setPlatformKey({ service: 'torbox', key: 'fake-platform-key' }),
@@ -171,6 +173,7 @@ async function production(fixture: Fixture) {
     {},
     vera,
   )
+  await fixture.ok(countPlatformOpen('casa-do-bruno'))
   // What the Stremio add-on left in production before it was retired (#1818).
   fixture.docs.write('stremio/vera.json', '{"hash":"x","opened":[]}\n')
 }
@@ -186,9 +189,11 @@ const joinReleases = (fixture: Fixture) =>
 const lent = (usersDb: string) => {
   const db = new DatabaseSync(usersDb, { readOnly: true })
   try {
-    return ['platform_keys', 'household_platform_key'].map(
-      (table) => db.prepare(`SELECT * FROM ${table}`).all().length,
-    )
+    return [
+      'platform_keys',
+      'household_platform_key',
+      'platform_key_opens',
+    ].map((table) => db.prepare(`SELECT * FROM ${table}`).all().length)
   } finally {
     db.close()
   }
@@ -219,7 +224,7 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
   await production(fixture)
   await joinReleases(fixture)
   const out = tempFolder('anon-copy')
-  expect(lent(fixture.usersDb)).toEqual([1, 1])
+  expect(lent(fixture.usersDb)).toEqual([1, 1, 1])
   const counts = await makeCopy({
     raw: { database: fixture.database, usersDb: fixture.usersDb },
     out,
@@ -238,7 +243,7 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
       expect.soft(mentions(text, original), `${original} in ${file}`).toBe(0)
   }
 
-  expect(lent(join(out, 'users.sqlite'))).toEqual([0, 0])
+  expect(lent(join(out, 'users.sqlite'))).toEqual([0, 0, 0])
   const users = new DatabaseSync(join(out, 'users.sqlite'), { readOnly: true })
   const accounts = users
     .prepare('SELECT email, google_sub, person FROM accounts ORDER BY email')

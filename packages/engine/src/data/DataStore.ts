@@ -333,6 +333,16 @@ const USERS_MIGRATIONS: readonly string[] = [
   DROP TABLE household_debrid;
   ALTER TABLE household_debrid_keys RENAME TO household_debrid;
   `,
+  // How many files each Casa opened through a Chave do Finder, by day
+  // (#3452): kept for 90 days, with nothing of what or who.
+  `
+  CREATE TABLE platform_key_opens (
+    household TEXT NOT NULL,
+    day TEXT NOT NULL,
+    opens INTEGER NOT NULL,
+    PRIMARY KEY (household, day)
+  ) STRICT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
@@ -1026,6 +1036,7 @@ const HOUSEHOLD_TABLES = [
   'household_passwords',
   'household_links',
   'household_platform_key',
+  'platform_key_opens',
   'household_playback',
 ]
 

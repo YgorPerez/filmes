@@ -659,6 +659,10 @@ export {
   setHouseholdPlatformKey,
 } from './households/playback-gate.ts'
 export {
+  type PlatformOpens,
+  countPlatformOpen,
+} from './households/platform-opens.ts'
+export {
   type PlatformKey,
   platformKeys,
   platformKeyCredentials,
