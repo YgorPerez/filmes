@@ -5,6 +5,7 @@ import android.app.ActivityManager
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -149,6 +150,17 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             }
         }
     }
+    // Before the callback below, which reads it from another thread.
+    private val warming = lazy {
+        TorrentEngine.of(reactApplicationContext, LiveSocket.http)?.let { engine ->
+            val asking = FinderRequests(LiveSocket.http, store)
+            SourceWarmup(engine, store, Executors.newCachedThreadPool(), { reactApplicationContext.playbackContext() }, { reactApplicationContext.onWifi() }, asking::cancelResolution) { body ->
+                store.deviceToken()?.let { asking.resolve(it, body) }
+            }
+        }
+    }
+
+    private val warmup by warming
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             // A page that waits for it opens by itself (#3170).
@@ -156,6 +168,13 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             reconnect()
             if (!worker.isShutdown)
                 worker.execute { runCatching { downloads.resume() } }
+        }
+
+        /** Told right after [onAvailable] too, once the device knows what the network is. */
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            // The engine is not looked for before a title page asks, and a page back on the screen prepares again.
+            if (warming.isInitialized() && reactApplicationContext.lifecycleState == com.facebook.react.common.LifecycleState.RESUMED)
+                warmup?.networkChanged()
         }
     }
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -247,19 +266,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             worker.activeCount == 0 && worker.queue.isEmpty() && runCatching { !store.pendingSync() }.getOrDefault(false)
     })
 
-    private val warmup by lazy {
-        TorrentEngine.of(reactApplicationContext, LiveSocket.http)?.let { engine ->
-            val asking = FinderRequests(LiveSocket.http, store)
-            SourceWarmup(engine, store, Executors.newCachedThreadPool(), { reactApplicationContext.playbackContext() }, asking::cancelResolution) { body ->
-                store.deviceToken()?.let { asking.resolve(it, body) }
-            }
-        }
-    }
-
     /** The title page shows what [body] would play, in the shape of [view], or was left (null) (#2803). */
     fun prepare(body: String?) {
         if (body == null) warmup?.leave()
-        else if (!playback.active() && reactApplicationContext.onWifi()) warmup?.prepare(JSONObject(body))
+        else if (!playback.active()) warmup?.prepare(JSONObject(body))
     }
 
     fun view(body: String) {

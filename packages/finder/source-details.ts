@@ -32,6 +32,8 @@ export type SourceDetail = {
   channels?: string
   /** The addons that list it. */
   addons?: string[]
+  /** Known to play by itself for whoever asks (#3315). */
+  selfSufficient?: true
 }
 
 /** A source as Opções › Fonte lists it. */

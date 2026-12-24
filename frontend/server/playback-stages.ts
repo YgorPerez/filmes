@@ -217,7 +217,8 @@ export function recordPlay(body: unknown) {
   return true
 }
 
-const resolving = new AsyncLocalStorage<Stage[]>()
+/** Takes each stage of a resolver call as it ends. */
+const resolving = new AsyncLocalStorage<(stage: Stage) => void>()
 
 /** `run`, its time kept as `stage` of the resolver call it is part of; outside
  * one, just `run`. What throws failed, and so did what `worked` refuses. */
@@ -226,8 +227,8 @@ export async function timed<A>(
   run: () => Promise<A>,
   worked: (done: A) => boolean = () => true,
 ): Promise<A> {
-  const stages = resolving.getStore()
-  if (!stages) return run()
+  const ends = resolving.getStore()
+  if (!ends) return run()
   const began = performance.now()
   let ended: Ended = 'failed'
   try {
@@ -235,18 +236,28 @@ export async function timed<A>(
     if (worked(done)) ended = 'ok'
     return done
   } finally {
-    stages.push({ stage, ms: performance.now() - began, ended })
+    ends({ stage, ms: performance.now() - began, ended })
   }
 }
 
-/** Whether the call starts a play, not one more file of it. */
-const starts = ({ from, manual, failedFiles }: Record<string, unknown>) =>
-  !from &&
-  manual !== true &&
-  !(Array.isArray(failedFiles) && failedFiles.length > 0)
+/** Whether the call starts a play, not one more file of it, nor the rest of
+ * its list (#3239). */
+const starts = (body: Record<string, unknown>) => {
+  const { from, manual, failedFiles, list, step } = body
+  return (
+    !from &&
+    manual !== true &&
+    !(list === true && step === true) &&
+    !(Array.isArray(failedFiles) && failedFiles.length > 0)
+  )
+}
+
+const said = ({ stage, ms, ended }: Stage) =>
+  `${stage} ${Math.round(ms)}ms${ended === 'ok' ? '' : ' failed'}`
 
 /** `run`, one resolver call, with the time of each stage in it counted and in
- * one log line. A call its client gave up on says nothing. */
+ * one log line. An addon the answer did not wait for (#3239) is counted, and
+ * has a line, when it ends. A call its client gave up on says nothing. */
 export async function timeResolver(
   body: Record<string, unknown>,
   route: 'debrid' | 'torrent' | 'list',
@@ -254,23 +265,29 @@ export async function timeResolver(
   run: () => Promise<Response>,
 ) {
   const stages: Stage[] = []
+  let ends = (stage: Stage) => void stages.push(stage)
   const whole = starts(body) ? 'resolver' : 'resolver-next'
-  const answer = await resolving.run(stages, () =>
-    timed(whole, run, (reply) => reply.status === 200),
+  const answer = await resolving.run(
+    (stage) => ends(stage),
+    () => timed(whole, run, (reply) => reply.status === 200),
   )
-  if (signal?.aborted) return answer
+  if (signal?.aborted) {
+    ends = () => {}
+    return answer
+  }
   const context = record(body.context) ? body.context : {}
   const labels = {
     client: body.browser === true || body.motor === true ? 'site' : 'app',
     device: oneOf(DEVICE_CLASSES, context.device) ?? 'unknown',
     route,
   }
-  keep(labels, stages)
-  const said = stages.map(
-    ({ stage, ms, ended }) =>
-      `${stage} ${Math.round(ms)}ms${ended === 'ok' ? '' : ' failed'}`,
-  )
   const { client, device } = labels
-  console.log(`resolver: ${client} ${device} ${route}: ${said.join(', ')}`)
+  const line = `resolver: ${client} ${device} ${route}: `
+  keep(labels, stages)
+  console.log(line + stages.map(said).join(', '))
+  ends = (stage) => {
+    keep(labels, [stage])
+    console.log(line + said(stage) + ' late')
+  }
   return answer
 }

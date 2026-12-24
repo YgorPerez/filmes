@@ -45,6 +45,8 @@ import {
 } from '../../test/finder'
 import { tvPairing, tvRequest } from './households'
 import { closeFingerprints } from '../../server/fingerprints'
+import { closeFileTracks, knownTracks } from '../../server/file-tracks'
+import { audioTrack, matroska, videoTrack } from '../../test/matroska'
 import { processSignaling } from '../../server/signaling'
 import { fingerprints, uploaded } from '../../test/fingerprints'
 import { join } from 'node:path'
@@ -1135,14 +1137,14 @@ test('a source reaches the player without the site it was found on or its seeds 
   }
 })
 
-/** Real-Debrid holds nothing and Torrentio and Brazuca each list one 1080p
- * file of the film, alike in all but the addon. */
-function equivalentAddons(key: string) {
-  const listing = (hash: string, file: string) =>
+/** Real-Debrid holds nothing and Torrentio and Brazuca each list one file of
+ * the film, alike in all but the addon and Torrentio's `quality`. */
+function equivalentAddons(key: string, quality = '1080p') {
+  const listing = (hash: string, file: string, name = '1080p') =>
     Response.json({
       streams: [
         {
-          name: '1080p',
+          name,
           title: 'Film 👤 40',
           infoHash: hash.repeat(40),
           behaviorHints: { filename: file },
@@ -1152,7 +1154,8 @@ function equivalentAddons(key: string) {
   forgetAddonAnswers()
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
-    if (url.host === 'torrentio.test') return listing('c', 'Film.T.mp4')
+    if (url.host === 'torrentio.test')
+      return listing('c', 'Film.T.mp4', quality)
     if (url.host.endsWith('brazuca.test')) return listing('d', 'Film.B.mp4')
     if (url.host !== 'api.real-debrid.com')
       return new Response(null, { status: 503 })
@@ -1168,12 +1171,15 @@ const phoneOnData = { device: 'phone', network: 'cellular' }
 
 /** A browser on a Casa with Real-Debrid where Torrentio and Brazuca list
  * equivalent files: the order of their providers, and its reports. */
-async function aggregatePlayback(fixture: ReturnType<typeof useFixture>) {
+async function aggregatePlayback(
+  fixture: ReturnType<typeof useFixture>,
+  quality?: string,
+) {
   const { post, engine } = personalPlayback(fixture)
   const key = 'aggregates-real-debrid'
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
-  equivalentAddons(key)
+  equivalentAddons(key, quality)
   forgetPlaybackAggregates()
   onTestFinished(forgetPlaybackAggregates)
   await post('verificar', { household, enabled: true })
@@ -1223,6 +1229,21 @@ test('equivalent sources follow how each provider played on comparable devices (
   const wifi = { device: 'phone', network: 'wifi' }
   expect(await providers({ context: wifi })).toEqual(['torrentio', 'brazuca'])
   expect(await providers()).toEqual(['torrentio', 'brazuca'])
+})
+
+test('a phone that says what she picked gets 1080p before 4K, unless she picked 4K; a tablet or a client that says nothing gets 4K (#3240)', async () => {
+  const { providers } = await aggregatePlayback(useFixture(), '2160p')
+  const fourK = ['torrentio', 'brazuca']
+  const phone = {
+    context: phoneOnData,
+    maxResolution: 2160,
+    pickedQuality: false,
+  }
+  expect(await providers(phone)).toEqual(['brazuca', 'torrentio'])
+  expect(await providers({ ...phone, pickedQuality: true })).toEqual(fourK)
+  const tablet = { device: 'tablet', network: 'wifi' }
+  expect(await providers({ context: tablet })).toEqual(fourK)
+  expect(await providers()).toEqual(fourK)
 })
 
 test('a play report keeps only anonymous counts, and one out of the coarse categories counts nothing (#2576)', async () => {
@@ -1514,6 +1535,135 @@ test("A browser gets the converted version of a Real-Debrid link, for whoever ma
     (await post('conversao', { ...request, attendees: ['iara'] })).status,
   ).not.toBe(200)
   expect(asked).toHaveLength(before)
+})
+
+/** A Casa with Real-Debrid, whose link's host answers what a test says. The
+ * addon lists the file as `listed` does. */
+async function playedFile(
+  fixture: ReturnType<typeof useFixture>,
+  key: string,
+  host: (init: RequestInit) => Promise<Response>,
+  listed: { filename?: string; fileIdx?: number } = {},
+) {
+  vi.stubEnv(
+    'FILMES_FILE_TRACKS',
+    join(tempFolder('file-tracks'), 'file-tracks.sqlite'),
+  )
+  onTestFinished(closeFileTracks)
+  const { post, engine } = personalPlayback(fixture)
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key)
+  account.valid = true
+  const provider = fetch as unknown as (
+    input: string,
+    init: RequestInit,
+  ) => Promise<Response>
+  let reads = 0
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (url.host === 'cdn.example') {
+      reads++
+      return host(init)
+    }
+    if (url.host !== 'torrentio.test') return provider(input, init)
+    const { filename, fileIdx } = listed
+    return Response.json({
+      streams: [
+        {
+          name: 'Torrentio 1080p',
+          infoHash: 'a'.repeat(40),
+          fileIdx,
+          behaviorHints: { filename },
+        },
+      ],
+    })
+  })
+  await post('verificar', { household, enabled: true })
+  const play = (more: object = { browser: true }) =>
+    post('resolver', {
+      household,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+      ...more,
+    })
+  const id = playbackFile({ hash: 'a'.repeat(40), index: listed.fileIdx })
+  return { play, reads: () => reads, known: () => knownTracks([id]).get(id) }
+}
+const germanFirst = () =>
+  new Response(
+    matroska([
+      videoTrack('V_MPEG4/ISO/AVC', 1920, 800),
+      audioTrack({ codec: 'A_AAC', language: 'ger', channels: 2 }),
+      audioTrack({ codec: 'A_AAC', language: 'eng', channels: 2 }),
+    ]),
+  )
+
+test("a play on the website answers before the file's tracks are read, and they are kept for every Casa (#3314)", async () => {
+  const start = Promise.withResolvers<Response>()
+  const { play, reads, known } = await playedFile(
+    useFixture(),
+    'tracks-website',
+    () => start.promise,
+    { fileIdx: 1 },
+  )
+  // The host has not answered yet, and the play has.
+  const answer = await play()
+  expect(answer.status).toBe(200)
+  expect(await answer.json()).toMatchObject({
+    url: 'https://cdn.example/movie.mp4',
+  })
+  expect(reads()).toBe(1)
+  expect(known()).toBeUndefined()
+  start.resolve(germanFirst())
+  await vi.waitFor(() =>
+    expect(known()?.audio.map((t) => t.language)).toEqual(['de', 'en']),
+  )
+  // What is known is not read again.
+  expect((await play()).status).toBe(200)
+  expect(reads()).toBe(1)
+})
+
+test('neither a failed read nor a broken store changes a play (#3314)', async () => {
+  const { play, reads, known } = await playedFile(
+    useFixture(),
+    'tracks-broken',
+    () => Promise.reject(new TypeError('https://cdn.example/movie.mp4')),
+    { fileIdx: 1 },
+  )
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  const answer = await (await play()).json()
+  expect(reads()).toBe(1)
+  expect(known()).toBeUndefined()
+  vi.stubEnv('FILMES_FILE_TRACKS', '/nowhere/at/all.sqlite')
+  const again = await play()
+  expect(again.status).toBe(200)
+  expect(await again.json()).toEqual(answer)
+  expect(JSON.stringify(warn.mock.calls)).not.toContain('cdn.example')
+})
+
+test.each([
+  ['the app', { fileIdx: 1 }, {}],
+  [
+    'a listing without the place of the file',
+    { filename: 'film.mp4' },
+    { browser: true },
+  ],
+  [
+    'a listing whose place is another file',
+    { filename: 'film.mp4', fileIdx: 0 },
+    { browser: true },
+  ],
+])('no track is learnt from %s (#3314)', async (name, listed, more) => {
+  const { play, reads } = await playedFile(
+    useFixture(),
+    'tracks-none-' + name,
+    async () => germanFirst(),
+    listed,
+  )
+  expect((await play(more)).status).toBe(200)
+  expect(reads()).toBe(0)
 })
 
 /** 20 plays per provider and route on phones on mobile data: files played
@@ -1887,6 +2037,154 @@ test('a device that checks torrents side by side learns each one it plays by its
       refresh: true,
     }),
   ).toBeUndefined()
+})
+
+/** What the app on `estavel` when #3235 went out (1.2.0-beta.30, 87e315d3c)
+ * sends at the tap, on a phone: it goes on file by file, and knows neither
+ * `more` nor `pickedQuality`. "Até 4K" in its player sends the same. */
+const oldAppPlay = {
+  film: 'tt9000102',
+  household: playback.household,
+  attendees: ['bruno'],
+  from: 0,
+  failedFiles: [],
+  step: true,
+  blocked: [],
+  links: [],
+  audio: 'pt-BR',
+  requestedAudio: 'pt-BR',
+  chooser: 'bruno',
+  sources: true,
+  maxResolution: 2160,
+  torrents: true,
+  check: true,
+  capabilities: { video: ['H.264', 'HEVC'], audio: ['AC-3', 'E-AC-3'] },
+  context: { device: 'phone', network: 'wifi' },
+  title: true,
+  details: true,
+}
+
+test('an app from before #3240 leads with the highest quality on a phone, since "Até 4K" and a play\'s start ask the same (#3359)', async () => {
+  forgetAddonAnswers()
+  onTestFinished(forgetAddonAnswers)
+  const { post } = personalPlayback(useFixture())
+  const listed = (hash: string, resolution: string) => ({
+    name: 'Torrentio ' + resolution,
+    title: 'Film.2021.Dublado.' + resolution + '.mkv\n👤 3',
+    infoHash: hash.repeat(40),
+  })
+  vi.stubGlobal('fetch', async (input: string) =>
+    Response.json({
+      streams:
+        new URL(input).host === 'torrentio.test'
+          ? [listed('b', '1080p'), listed('c', '2160p')]
+          : [],
+    }),
+  )
+  const heights = async (request: object) => {
+    const answer = await post('resolver', request)
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { resolution: number }[]
+    }
+    return sourceDetails.map((d) => d.resolution)
+  }
+  expect(await heights(oldAppPlay)).toEqual([2160, 1080])
+  expect(await heights({ ...oldAppPlay, maxResolution: 1080 })).toEqual([1080])
+  // One that tells her choice from a start gets 1080p first (#3240).
+  const said = (pickedQuality: boolean) =>
+    heights({ ...oldAppPlay, pickedQuality })
+  expect(await said(false)).toEqual([1080, 2160])
+  expect(await said(true)).toEqual([2160, 1080])
+})
+
+test('a player that goes on file by file starts before the slowest addon and then gets the rest of the list; an older one gets it whole (#3239)', async () => {
+  forgetAddonAnswers()
+  onTestFinished(forgetAddonAnswers)
+  const { post } = personalPlayback(useFixture())
+  const listed = (hash: string, resolution: string) => ({
+    name: 'Torrentio ' + resolution,
+    title: 'Film.2021.Dublado.' + resolution + '.mkv\n👤 3',
+    infoHash: hash.repeat(40),
+  })
+  const late = Promise.withResolvers<Response>()
+  vi.stubGlobal('fetch', async (input: string) =>
+    new URL(input).host === 'torrentio.test'
+      ? Response.json({ streams: [listed('b', '1080p')] })
+      : late.promise,
+  )
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+    failedFiles: [],
+  }
+  const older = post('resolver', oldAppPlay)
+  // What a player that gets the late files says: the play it asks for.
+  const player = { ...request, step: true, play: 'the-play' }
+  const first = await post('resolver', player)
+  const started = (await first.json()) as { remaining: number }
+  expect(started).toMatchObject({ next: 1, sources: [1], more: true })
+  // It goes on asking: the late addon may bring more files.
+  expect(started.remaining).toBeGreaterThan(0)
+  // The app without `more` in it would keep the short list (#3359).
+  let cut = false
+  void older.then(() => (cut = true))
+  const rest = post('resolver', { ...player, list: true })
+  for (let i = 0; i < 50; i++) await new Promise(setImmediate)
+  expect(cut).toBe(false)
+  late.resolve(Response.json({ streams: [listed('c', '2160p')] }))
+  const whole = (await (await rest).json()) as { sources: number[] }
+  expect(whole.sources).toEqual([2, 1])
+  const answer = await (await older).json()
+  expect(answer).toMatchObject({
+    next: 1,
+    sources: [1, 2],
+    sourceDetails: [{ resolution: 2160 }, { resolution: 1080 }],
+  })
+  expect(answer).not.toHaveProperty('more')
+})
+
+test('two devices of one person on one title keep their own numbers, one under another list (#3359)', async () => {
+  forgetAddonAnswers()
+  onTestFinished(forgetAddonAnswers)
+  const { post } = personalPlayback(useFixture())
+  const listed = (hash: string, resolution: string) => ({
+    name: 'Torrentio ' + resolution,
+    title: 'Film.2021.Dublado.' + resolution + '.mkv\n👤 3',
+    infoHash: hash.repeat(40),
+  })
+  const late = Promise.withResolvers<Response>()
+  vi.stubGlobal('fetch', async (input: string) =>
+    new URL(input).host === 'torrentio.test'
+      ? Response.json({ streams: [listed('b', '1080p')] })
+      : late.promise,
+  )
+  type Answer = {
+    sources: number[]
+    torrent: { infoHash: string }
+  }
+  const ask = async (play: string, more: object = {}) =>
+    (await (
+      await post('resolver', {
+        ...oldAppPlay,
+        context: { device: 'tv', network: 'wired' },
+        play,
+        ...more,
+      })
+    ).json()) as Answer
+  expect((await ask('living-room')).sources).toEqual([1])
+  const rest = ask('living-room', { list: true })
+  late.resolve(Response.json({ streams: [listed('c', '2160p')] }))
+  expect((await rest).sources).toEqual([2, 1])
+  // The other device starts with everything there: the 4K file is its first.
+  const other = await ask('the-bedroom')
+  expect(other.sources).toEqual([1, 2])
+  expect(other.torrent.infoHash).toBe('c'.repeat(40))
+  // What the first shows as its second is still the 4K file.
+  const picked = await ask('living-room', { from: 1, manual: true })
+  expect(picked.torrent.infoHash).toBe('c'.repeat(40))
 })
 
 test("a profile that asks for the original audio gets a file in the title's own language first (#2702)", async () => {

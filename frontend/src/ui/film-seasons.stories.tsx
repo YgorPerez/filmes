@@ -9,7 +9,7 @@ import type { FilmPage } from '@filmes/engine'
 // she reads and its episodes, each with what plays or marks it.
 
 function Seasons({ page }: { page: FilmPage }) {
-  const show = useShowControls([])
+  const show = useShowControls([], () => undefined)
   return <ShowSeasons show={show} page={page} />
 }
 

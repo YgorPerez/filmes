@@ -24,6 +24,10 @@ import {
   torrentSources,
   validateAccount,
 } from '../../server/real-debrid'
+import { learnBeside } from '../../server/learn-tracks'
+import { directLink } from '../../server/direct-link'
+import { asPlay } from '../../server/play-first'
+import { checkTracks } from '../../server/track-check'
 import type { Stream } from '../../server/addons/stremio'
 import {
   browserOpens,
@@ -33,6 +37,7 @@ import {
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
+import { playbackContextOf } from '../../server/playback-aggregates'
 import { timeResolver } from '../../server/playback-stages'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import {
@@ -2043,35 +2048,6 @@ const viewer = (v: unknown): v is TvViewer =>
   typeof v.person === 'string' &&
   (v.rating === undefined || typeof v.rating === 'number')
 
-function exposesKey(value: string, key?: string) {
-  if (!key) return false
-  // A player may decode a nested link again. Reject deeper nesting.
-  for (let depth = 0; depth < 4; depth++) {
-    if (value.includes(key)) return true
-    if (!/%[a-f0-9]{2}/i.test(value)) return false
-    value = decodeURIComponent(value)
-  }
-  return true
-}
-
-const fixtureClip = (value: string, url: URL) =>
-  /^http:\/\/localhost:\d+$/.test(process.env.APP_ORIGIN ?? '') &&
-  /^http:\/\/localhost:\d+\/fixture(?:-96)?\.webm$/.test(value) &&
-  url.origin === process.env.GOOGLE_STUB_ORIGIN
-
-function directLink(value: unknown, key?: string) {
-  if (typeof value !== 'string') return null
-  try {
-    const url = new URL(value)
-    if (url.protocol !== 'https:' && !fixtureClip(value, url)) return null
-    if (url.username || url.password || url.hash) return null
-    if ([value, url.href].some((link) => exposesKey(link, key))) return null
-    return url.href
-  } catch {
-    return null
-  }
-}
-
 type PlaybackSource = Record<string, unknown>
 
 function fileLink(data: unknown, file: string, key: string) {
@@ -2440,11 +2416,8 @@ async function addonPlayback(
       response(playbackOptions(found.choices, body, undefined))
     )
   }
-  const resolved = await resolveAddon(
-    request,
-    key,
-    { ...sourceOptions(body), ...recovery },
-    check,
+  const resolved = await asPlay(key, () =>
+    resolveAddon(request, key, { ...sourceOptions(body), ...recovery }, check),
   )
   if (resolved instanceof Response) return resolved
   if (resolved.advance)
@@ -2471,6 +2444,7 @@ async function addonPlayback(
         title,
         step: {
           remaining: resolved.remaining,
+          more: resolved.more,
           skipped: resolved.skipped || undefined,
           rejectedFiles: resolved.rejectedFiles,
         },
@@ -2488,13 +2462,18 @@ async function addonPlayback(
     check(),
   ])
   if (denied) return denied
+  // The page cannot read the link and hears its first audio track (#3110).
+  if (body.browser === true) learnBeside(resolved, url, key)
   return response({
     url,
     remaining: resolved.remaining,
+    more: resolved.more,
     linkId: resolved.linkId,
     fileId: resolved.fileId,
     rejectedFiles: resolved.rejectedFiles,
     ...addonSource(resolved, body),
+    // The page plays the link at once, and asks no converter (#3315).
+    selfSufficient: resolved.selfSufficient,
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
     audio: resolved.audio,
@@ -2522,7 +2501,14 @@ async function torrentAnswer(
     options: ReturnType<typeof sourceOptions>
     choices: Choice[]
     title: string
-    step: { remaining?: number; skipped?: number; rejectedFiles?: string[] }
+    step: {
+      remaining?: number
+      /** Addons still answer: the client asks for the rest of the list
+       * (#3239). */
+      more?: boolean
+      skipped?: number
+      rejectedFiles?: string[]
+    }
   },
   check: () => Promise<Response | null> = async () => null,
 ) {
@@ -2583,6 +2569,40 @@ const originalOf = ({ originalAudio: known }: Record<string, unknown>) =>
 const listing = (body: Record<string, unknown>) =>
   body.refresh === true || body.list === true
 
+/** The play a request is part of, from a client that can ask for the late
+ * files afterwards: it names each play with an id of its own (`play`), so two
+ * devices on one title never share numbers (#3359). With it, who watches and
+ * what changes the order of the whole list. Its files keep their numbers while
+ * addons still answer (#3239). A client that names none, as the app did until
+ * 1.2.0-beta.30, gets the whole list. */
+function playOf({ play, ...body }: Record<string, unknown>) {
+  if (!validId(play, /^[\w-]{8,64}$/)) return undefined
+  const { film, season, episode, household, attendees } = body
+  const { avoidAudio, maxResolution, pickedQuality } = body
+  const title = [film, season, episode, household, attendees]
+  const order = [avoidAudio, maxResolution, Boolean(pickedQuality)]
+  return JSON.stringify([play, ...title, ...order])
+}
+
+/** Whether she picked the quality in the player, as the client says. An older
+ * one on a phone asks the same at a start and after "Até 4K" (#3359): above
+ * 1080p it gets the order from before #3240, never her choice undone. */
+function qualityPicked({
+  pickedQuality,
+  maxResolution,
+  context,
+}: {
+  pickedQuality?: unknown
+  maxResolution?: unknown
+  context?: unknown
+}) {
+  if (typeof pickedQuality === 'boolean') return pickedQuality
+  return (
+    playbackContextOf(context)?.device === 'phone' &&
+    !(validResolution(maxResolution) && maxResolution <= 1080)
+  )
+}
+
 function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution } = body
   return {
@@ -2612,11 +2632,14 @@ function sourceOptions(body: Record<string, unknown>) {
       ? new Set(body.failedFiles)
       : undefined,
     resolution: body.resolution,
+    play: playOf(body),
     language:
       audio === 'original'
         ? originalOf(body)
         : (AUDIO_LANGUAGES.find((l) => l === audio) ?? 'pt-BR'),
     cap: validResolution(maxResolution) ? maxResolution : undefined,
+    device: playbackContextOf(body.context)?.device,
+    pickedQuality: qualityPicked(body),
     browser: body.browser === true,
     remux: body.remux === true,
     motor: body.motor === true,
@@ -2713,7 +2736,7 @@ async function torrentPlayback(
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
   const options = sourceOptions(body)
-  const found = await torrentSources(request, options)
+  const found = await torrentSources(request, options, undefined, listing(body))
   if (found.error !== undefined) return addonFailure(found.error)
   const choices = found.choices
     .filter((c) => !options.blocked?.has(playbackFile(c)))
@@ -2737,7 +2760,13 @@ async function torrentPlayback(
     options,
     choices,
     title,
-    step: { remaining: options.step ? remainingFiles(eligible) : undefined },
+    step: {
+      remaining:
+        options.step || found.more
+          ? remainingFiles(options.step ? eligible : choices, found.toCome)
+          : undefined,
+      more: found.more,
+    },
   })
 }
 function torrentDetails(
@@ -2793,9 +2822,8 @@ function besideTorrents(
   if (body.check !== true || body.webTorrents !== true || body.manual === true)
     return undefined
   const options = sourceOptions(body)
-  const later = choices.filter(
-    (c) => c.next > selected.next && !refusedFile(c, options),
-  )
+  const place = choices.findIndex((c) => c.next === selected.next)
+  const later = choices.slice(place + 1).filter((c) => !refusedFile(c, options))
   const link = later.findIndex((c) => c.route !== 'torrent')
   const torrents = later
     .slice(0, link < 0 ? undefined : link)
@@ -3092,11 +3120,11 @@ function dynamicPlayback(
   )
 }
 
-async function sourceAnswer(
+/** What `asked` plays and the credential for it, once whoever watches may. */
+async function authorizedPlay(
   engine: Engine,
   token: string | BrowserAccess | null,
   asked: Record<string, unknown>,
-  recovery: PlaybackRecovery,
   owner?: Owner,
 ) {
   const request = playbackRequest(asked)
@@ -3110,7 +3138,47 @@ async function sourceAnswer(
       owner ? { owner: owner.person } : undefined,
     )
   const access = await allowedPlayback(engine, request, authorizePlayback)
-  if (access instanceof Response) return access
+  return access instanceof Response
+    ? access
+    : { request, access, authorizePlayback }
+}
+
+/** A Conferência do arquivo (#3316): the website asks which file plays by
+ * itself in the wanted language, and files nobody knows yet are looked at. */
+async function checkPlayback(
+  engine: Engine,
+  token: BrowserAccess | null,
+  asked: Record<string, unknown>,
+  owner?: Owner,
+  signal?: AbortSignal,
+) {
+  const play = await authorizedPlay(engine, token, asked, owner)
+  if (play instanceof Response) return play
+  const { request, access, authorizePlayback } = play
+  if (!(await addonTitle(engine, request, asked))) return invalid()
+  const credential = access.output
+  if (!dynamicSources() || !credential?.torrentio) return response({})
+  const body = { ...asked, originalAudio: await originals(engine, asked) }
+  const found = await checkTracks(
+    request,
+    credential.key,
+    { ...sourceOptions(body), signal },
+    addonAuthorization(authorizePlayback, credential.key),
+  )
+  if (found instanceof Response) return found
+  return found.error === undefined ? response(found) : addonFailure(found.error)
+}
+
+async function sourceAnswer(
+  engine: Engine,
+  token: string | BrowserAccess | null,
+  asked: Record<string, unknown>,
+  recovery: PlaybackRecovery,
+  owner?: Owner,
+) {
+  const play = await authorizedPlay(engine, token, asked, owner)
+  if (play instanceof Response) return play
+  const { request, access, authorizePlayback } = play
   if (asked.navigationOnly === true)
     return response(await playbackEpisodes(engine, request, access.output))
   const body = { ...asked, originalAudio: await originals(engine, asked) }
@@ -3221,10 +3289,9 @@ async function convertedAnswer(
   if (credential?.service !== 'real-debrid')
     return response({ error: 'no_source' }, 404)
   try {
-    const file = await convertedFile(
-      credential.key,
-      download,
-      AbortSignal.timeout(10_000),
+    const { key } = credential
+    const file = await asPlay(key, () =>
+      convertedFile(key, download, AbortSignal.timeout(10_000)),
     )
     return file ? response(file) : response({ error: 'no_source' }, 404)
   } catch {
@@ -3439,6 +3506,7 @@ type Choice = {
   next: number
   resolution?: unknown
   route?: 'torrent'
+  selfSufficient?: true
 } & Partial<Omit<Stream, 'resolution'>>
 
 /** What each source is, for the player's list of them (#2046). */
@@ -3459,6 +3527,7 @@ const sourceDetail = ({ next, resolution, ...stream }: Choice) =>
     ambiguousAudio: stream.ambiguousAudio,
     channels: stream.channels,
     addons: stream.addons,
+    selfSufficient: stream.selfSufficient,
   }) satisfies SourceDetail
 
 /** The torrent behind a file the device plays by its own peers, for it to
@@ -4296,6 +4365,7 @@ const PERSONAL_PLAY: Readonly<
 > = {
   baixar: pairedDownload,
   resolver: resolvePlayback,
+  conferir: checkPlayback,
   legendas: subtitlesPlayback,
   conversao: conversionPlayback,
   remover: personalDismiss,
@@ -5728,6 +5798,12 @@ const SHARED_BOUND = new Map<
   ],
 ])
 
+/** The ones that look for a source, which answer before anything plays. */
+const SHARED_SOURCE = new Map([
+  ['resolver', resolveShared],
+  ['conferir', checkShared],
+])
+
 async function sharedPlayback(request: Request, action: string) {
   const entry = sharedSession(request)
   if (!entry) return response({ error: 'unauthorized' }, 401)
@@ -5750,8 +5826,8 @@ function playSelection(
 ) {
   const selection = sharedSelection(entry, body)
   if (!selection) return invalid()
-  if (action === 'resolver')
-    return resolveShared(request, entry, body, selection)
+  const source = SHARED_SOURCE.get(action)
+  if (source) return source(request, entry, body, selection)
   if (action === 'posicao') return sharedPosition(entry, body, selection)
   // It names no title, and a play that found no source reports too (#3236).
   if (action === 'desfecho') return outcomeAnswer(body)
@@ -5786,6 +5862,49 @@ async function sharedWatch(
   )
 }
 
+/** Why the shared browser may not play the Episode it asks for, if so. */
+async function refusedEpisode(
+  { access }: SharedSession,
+  { attendees, film, episode }: NonNullable<ReturnType<typeof sharedSelection>>,
+) {
+  if (typeof episode !== 'object') return null
+  const check = await appEngine().run(
+    tvPosition(access, attendees, film, undefined, undefined, {
+      ...episode,
+      completed: false,
+    }),
+  )
+  return check.exitCode === 0 ? null : result(check)
+}
+
+/** `checkPlayback` with what a play here asks first. Nothing is confirmed as
+ * tonight's film, and nothing counts as playing. */
+async function checkShared(
+  request: Request,
+  entry: SharedSession,
+  body: Record<string, unknown>,
+  selection: NonNullable<ReturnType<typeof sharedSelection>>,
+) {
+  const { session, attendees } = selection
+  const refused = await refusedEpisode(entry, selection)
+  if (refused) return refused
+  const engine = appEngine()
+  if (session) {
+    const open = await engine.run(
+      restoreGroup(entry.access, session, attendees),
+    )
+    if (open.exitCode !== 0) return result(open)
+  }
+  const answer = await checkPlayback(
+    engine,
+    entry.access,
+    body,
+    undefined,
+    request.signal,
+  )
+  return sharedSession(request) === entry ? answer : invalid()
+}
+
 async function resolveShared(
   request: Request,
   entry: SharedSession,
@@ -5795,19 +5914,8 @@ async function resolveShared(
   const { key, film, session } = selection
   const engine = appEngine()
   const episode = selection.episode
-  if (typeof episode === 'object') {
-    const check = await engine.run(
-      tvPosition(
-        entry.access,
-        selection.attendees,
-        film,
-        undefined,
-        undefined,
-        { ...episode, completed: false },
-      ),
-    )
-    if (check.exitCode !== 0) return result(check)
-  }
+  const refused = await refusedEpisode(entry, selection)
+  if (refused) return refused
   const source = await resolvePlayback(
     engine,
     entry.access,
@@ -5817,6 +5925,9 @@ async function resolveShared(
   )
   if (source.status !== 200) return source
   if (sharedSession(request) !== entry) return invalid()
+  // A list plays nothing: it confirms no film (#3359), and what plays in
+  // another tab goes on (#3241).
+  if (listing(body)) return source
   if (session && typeof episode !== 'object') {
     const confirmed = await engine.run(
       tvTonight(entry.access, session, film, selection.attendees),

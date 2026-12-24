@@ -18,11 +18,19 @@ export type KeptSource = Pick<
   | 'container'
   | 'file'
   | 'sourceDetails'
+  | 'selfSufficient'
 > & {
   /** Real-Debrid's name for the download, to ask its converted version. */
   download?: string
 }
-type Kept = { key: string; at: number; source: KeptSource }
+type Kept = {
+  key: string
+  at: number
+  source: KeptSource
+  /** The file known to play by itself (#3317), learned after `source` was on
+   * the screen: the next resume starts from it. */
+  better?: KeptSource
+}
 
 const KEY = 'finder:links'
 const KEPT = 20
@@ -53,6 +61,24 @@ function write(storage: BrowserStorage | undefined, kept: Kept[]) {
   }
 }
 
+function keptOf(source: Source): KeptSource {
+  const { url, fileId, linkId, next, audio, originalAudio, container, file } =
+    source
+  return {
+    url,
+    fileId,
+    linkId,
+    next,
+    audio,
+    originalAudio,
+    container,
+    file,
+    sourceDetails: source.sourceDetails?.filter((d) => d.fileId === fileId),
+    selfSufficient: source.selfSufficient,
+    download: source.converted?.download,
+  }
+}
+
 /** Keeps the link of what plays; anything else that plays (a torrent, the
  * Motor's address, a file of hers) forgets the title's. */
 export function keepLink(
@@ -64,28 +90,56 @@ export function keepLink(
   const others = read(storage, now).filter((k) => k.key !== key)
   if (source.local || source.supplied || !/^https?:/.test(source.url))
     return write(storage, others)
-  const { url, fileId, linkId, next, audio, originalAudio, container, file } =
-    source
-  const kept: KeptSource = {
-    url,
-    fileId,
-    linkId,
-    next,
-    audio,
-    originalAudio,
-    container,
-    file,
-    sourceDetails: source.sourceDetails?.filter((d) => d.fileId === fileId),
-    download: source.converted?.download,
-  }
-  write(storage, [{ key, at: now, source: kept }, ...others].slice(0, KEPT))
+  const before = read(storage, now).find((k) => k.key === key)
+  // The same file going on is no reason to forget the better one.
+  const better =
+    before?.source.fileId === source.fileId ? before?.better : undefined
+  const kept = { key, at: now, source: keptOf(source), better }
+  write(storage, [kept, ...others].slice(0, KEPT))
 }
 
-export const keptLink = (
+/** Keeps `better` beside the link that plays, for the next resume. */
+export function keepBetter(
   storage: BrowserStorage | undefined,
   key: string,
+  better: Source,
+) {
+  write(
+    storage,
+    read(storage, Date.now()).map((k) =>
+      k.key === key ? { ...k, better: keptOf(better) } : k,
+    ),
+  )
+}
+
+/** The link a resume starts from: the last file's, or, on a page that plays
+ * `alone` (no Motor, no Extension), the better one learned since, unless she
+ * picked the last (#3317). The Extension reads any track of a file, so there
+ * none is played as one that needs no reading. None when the check already
+ * found one, `checked`, that this page has no link of (#3318): the server
+ * gives it. */
+export function resumeLink(
+  storage: BrowserStorage | undefined,
+  key: string,
+  last: { fileId?: string; picked?: boolean },
+  alone: boolean,
+  checked?: string,
   now = Date.now(),
-) => read(storage, now).find((k) => k.key === key)?.source
+): KeptSource | undefined {
+  const { source, better } = read(storage, now).find((k) => k.key === key) ?? {}
+  if (!source?.fileId || source.fileId !== last.fileId) return undefined
+  if (!alone) return { ...source, selfSufficient: undefined }
+  const kept = better && mayMove(last, better.fileId) ? better : source
+  return checked && !kept.selfSufficient && mayMove(last, checked)
+    ? undefined
+    : kept
+}
+
+/** Whether a resume may play `fileId`: the file she picked by hand stays. */
+export const mayMove = (
+  last: { fileId?: string; picked?: boolean },
+  fileId: string | undefined,
+) => !last.picked || last.fileId === fileId
 
 export function forgetLink(storage: BrowserStorage | undefined, key: string) {
   write(

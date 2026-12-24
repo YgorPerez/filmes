@@ -989,6 +989,163 @@ test.describe('the game until the first frame (#3237)', () => {
   })
 })
 
+/** Two Real-Debrid links that play in Portuguese only converted, and whose
+ * converted film the test lets go or takes away, each for itself. */
+async function twoConversions(page: Page) {
+  const gate = () => Promise.withResolvers<'film' | 'none'>()
+  const film = [gate(), gate()]
+  const asked: number[] = []
+  /** The files whose request for film the page gave up on. */
+  const leftBehind: number[] = []
+  const timings: { route: string; stages: Record<string, number> }[] = []
+  const at = (url: string) => Number(/converted-(\d)/u.exec(url)?.[1])
+  await isolateEpisodePosition(page)
+  const sourceDetails = ['a', 'b'].map((id, index) => ({
+    next: index + 1,
+    fileId: id.repeat(64),
+    resolution: 1080,
+    audio: ['en', 'pt-BR'],
+  }))
+  await page.route('**/api/tv/resolver', async (route) => {
+    const { expectedFile } = route.request().postDataJSON() as {
+      expectedFile?: string
+    }
+    const file = sourceDetails[expectedFile?.startsWith('b') ? 1 : 0]!
+    asked.push(file.next - 1)
+    await route.fulfill({
+      json: {
+        ...file,
+        sources: [1, 2],
+        sourceDetails,
+        originalAudio: ['pt'],
+        linkId: 'link-' + file.next,
+        download: 'E2E' + file.next,
+        remux: true,
+        url: `http://localhost:${GOOGLE_PORT}/no-cors/audio-tracks/${file.next}.mkv`,
+      },
+    })
+  })
+  await page.route('**/api/tv/conversao', async (route) => {
+    const { download } = route.request().postDataJSON() as { download: string }
+    await route.fulfill({
+      json: {
+        url: `http://localhost:${GOOGLE_PORT}/converted-${Number(download.at(-1)) - 1}/{audio}`,
+        duration: 40,
+        video: 'h264',
+        audio: [
+          { track: 'eng1', language: 'eng', codec: 'aac', channels: 1 },
+          { track: 'ger1', language: 'por', codec: 'aac', channels: 1 },
+        ],
+      },
+    })
+  })
+  await page.route(/\/converted-\d\//u, async (route) => {
+    const url = new URL(route.request().url())
+    if ((await film[at(url.href)]!.promise) === 'none')
+      return route.abort().catch(() => {})
+    const [, audio] = /converted-\d\/(\w+)/u.exec(url.pathname)!
+    url.pathname = `/converted/${audio}/none/aac/full.mp4`
+    // The page may have left meanwhile.
+    await route
+      .fulfill({ response: await route.fetch({ url: url.href }) })
+      .catch(() => {})
+  })
+  page.on('requestfailed', (request) => {
+    if (/converted-\d/u.test(request.url())) leftBehind.push(at(request.url()))
+  })
+  await page.route('**/api/tv/desfecho', (route) => {
+    const body = route.request().postDataJSON() as (typeof timings)[number]
+    if ('stages' in body) timings.push(body)
+    return route.fulfill({ status: 204 })
+  })
+  return { film, asked, leftBehind, timings }
+}
+
+test.describe('a conversion that says nothing for 2 s (#3242)', () => {
+  test.use({ serviceWorkers: 'block' })
+
+  test('the next source is prepared behind the same game, and plays when it is ready first @layout', async ({
+    page,
+  }) => {
+    const { film, asked, leftBehind, timings } = await twoConversions(page)
+    await tapPlay(page)
+    const area = page.locator('[data-cut-area]')
+    await expect(area).toContainText('Conectando')
+    await startTheCut(page)
+    const gaps = await watchForGaps(page)
+    await hitTheCut(page)
+    const streak = area.getByText('Acertou! · Sequência 1 · Recorde 1')
+    await expect(streak).toBeVisible()
+    await expect.poll(() => asked).toEqual([0, 1])
+    await expect(page.locator('video')).toHaveCount(2)
+    await expect(streak).toBeVisible()
+    expect(await gaps()).toBe(0)
+
+    film[1]!.resolve('film')
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(area).toHaveCount(0)
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    await expect(page.locator('video')).toHaveCount(1)
+    // The slow one stopped asking, and the play is timed once.
+    expect(leftBehind).toEqual([0])
+    await expect.poll(() => timings.length).toBe(1)
+    expect(timings[0]).toMatchObject({
+      route: 'debrid',
+      stages: {
+        firstFrame: expect.any(Number),
+        playerReady: expect.any(Number),
+      },
+    })
+    film[0]!.resolve('film')
+    expect(asked).toEqual([0, 1])
+  })
+
+  test('the first one keeps its place when its film comes first', async ({
+    page,
+  }) => {
+    const { film, asked, leftBehind } = await twoConversions(page)
+    await tapPlay(page)
+    await expect(page.locator('video')).toHaveCount(2)
+    film[0]!.resolve('film')
+    await expect(page.locator('video')).toHaveCount(1)
+    const video = page.getByLabel('Reprodução do filme')
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    expect(leftBehind).toEqual([1])
+    expect(asked).toEqual([0, 1])
+  })
+
+  test('a conversion that fails does not play the link in English while the next one prepares', async ({
+    page,
+  }) => {
+    const { film, asked } = await twoConversions(page)
+    const links: string[] = []
+    page.on('request', (request) => {
+      if (request.url().endsWith('/audio-tracks/1.mkv'))
+        links.push(request.url())
+    })
+    await tapPlay(page)
+    await expect(page.locator('video')).toHaveCount(2)
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(video).toHaveAttribute('data-audio-track', '2')
+    film[0]!.resolve('none')
+    // The page asks three times before it gives the converter up.
+    await expect(video).not.toHaveAttribute('data-audio-track', {
+      timeout: 10_000,
+    })
+    film[1]!.resolve('film')
+    await expect
+      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+      .toBeGreaterThan(0)
+    await expect(video).toHaveAttribute('data-audio-track', '2')
+    expect(links).toEqual([])
+    expect(asked).toEqual([0, 1])
+  })
+})
+
 /** The bar (#2043): the title in the middle, Voz, Legenda, Velocidade,
  * Opções and Tela cheia on the right, Detalhes up top. */
 async function expectBar(
@@ -1110,6 +1267,14 @@ test('Qualidade switches to the best source under the cap at the paused time for
   await expect(page.getByRole('button', { name: /^Qualidade/ })).toContainText(
     'Até 1080p',
   )
+  // Above 1080p she asks for more than a play starts with: the file that
+  // played last does not come back in its place (#3240).
+  await page.getByRole('button', { name: /^Qualidade/ }).click()
+  const higher = page.waitForRequest('**/api/tv/resolver')
+  await page.getByRole('radio', { name: 'Até 4K' }).click()
+  const asked = (await higher).postDataJSON() as Record<string, unknown>
+  expect(asked).toMatchObject({ maxResolution: 2160, pickedQuality: true })
+  expect(asked).not.toHaveProperty('preferredFile')
   await page.goto('/reproducao')
   await expect(
     page.getByRole('combobox', { name: 'Qualidade', exact: true }),
@@ -5209,6 +5374,120 @@ test('a film reopened after a reload plays from its link while the resolver is s
   await confirmed
   await expect.poll(time).toBeGreaterThan(before)
   await expect(again).toHaveAttribute('src', src!)
+})
+
+test.describe('the list before the tap (#3241)', () => {
+  test.use({ earlySources: true })
+
+  type Asked = Record<string, unknown>
+  /** Every resolver request; a list stays on its way until the end. */
+  async function resolverRequests(page: Page, api: 'tv' | 'casa' = 'tv') {
+    const asked = { lists: [] as Asked[], plays: [] as Asked[] }
+    await page.route(`**/api/${api}/resolver`, (route) => {
+      const body = route.request().postDataJSON() as Asked
+      if (!body.list) {
+        asked.plays.push(body)
+        return route.continue()
+      }
+      asked.lists.push(body)
+    })
+    return asked
+  }
+
+  test('the film’s page asks for the list after 1 s, and a tap does not wait for it', async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    await isolateEpisodePosition(page)
+    const asked = await resolverRequests(page)
+    await page.goto('/filme/tt9000101')
+    const button = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(button)
+    await expect.poll(() => asked.lists.length).toBe(1)
+    expect(asked.lists[0]).toMatchObject({
+      film: 'tt9000101',
+      attendees: ['bruno'],
+      list: true,
+    })
+    expect(asked.plays).toEqual([])
+    await expect(page.locator('video')).toHaveCount(0)
+    await startFilm(page, button)
+    expect(asked.plays).toHaveLength(1)
+    expect(asked.lists).toHaveLength(1)
+  })
+
+  test('a page left before 1 s asks nothing', async ({ page }) => {
+    await loginAsBruno(page)
+    const asked = await resolverRequests(page)
+    const start = new Date()
+    await page.clock.install({ time: start })
+    await page.clock.pauseAt(new Date(start.getTime() + 1000))
+    await page.goto('/filme/tt9000101')
+    const button = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(button)
+    await page.clock.runFor(900)
+    // The site goes on in the same document.
+    await page.getByRole('link', { name: 'Início' }).first().click()
+    await expect(button).toHaveCount(0)
+    await page.clock.runFor(5000)
+    expect(asked.lists).toEqual([])
+  })
+
+  test('the page of a series asks for the episode of its main button', async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    await isolateEpisodePosition(page)
+    const asked = await resolverRequests(page)
+    await page.goto('/serie/tt9050703')
+    const main = page.getByRole('button', { name: /^(Assistir|Continuar) T/ })
+    const code = /T(\d+)E(\d+)/.exec(await main.innerText())!
+    await expect.poll(() => asked.lists.length).toBe(1)
+    expect(asked.lists[0]).toMatchObject({
+      film: 'tt9050703',
+      season: Number(code[1]),
+      episode: Number(code[2]),
+    })
+    await reactHydrated(main)
+    await main.click()
+    await expect.poll(() => asked.plays.length).toBe(1)
+    expect(asked.plays[0]!.episodeId).toBe(asked.lists[0]!.episodeId)
+  })
+
+  test('in the Casa’s browser, a film and a series ask too', async ({
+    page,
+  }) => {
+    await enterCasa(page)
+    const asked = await resolverRequests(page, 'casa')
+    await page.goto('/perfis?pessoa=bruno&explorar=&filme=tt9000101')
+    await expect.poll(() => asked.lists.length).toBe(1)
+    expect(asked.lists[0]).toMatchObject({
+      film: 'tt9000101',
+      attendees: ['bruno'],
+    })
+    await page.goto('/perfis?pessoa=bruno&filme=tt9050703')
+    await expect.poll(() => asked.lists.length).toBe(2)
+    expect(asked.lists[1]).toMatchObject({
+      film: 'tt9050703',
+      episodeId: expect.any(String),
+    })
+    expect(asked.plays).toEqual([])
+  })
+
+  test('a visitor’s page asks nothing', async ({ page }) => {
+    const asked = await resolverRequests(page)
+    await page.clock.install()
+    await page.goto('/filme/tt9000101')
+    await expect(
+      page.getByRole('link', { name: 'Assistir', exact: true }),
+    ).toBeVisible()
+    await page.clock.runFor(5000)
+    expect(asked.lists).toEqual([])
+  })
 })
 
 // Pausing in the mobile audio tests must leave Bruno's next episode
