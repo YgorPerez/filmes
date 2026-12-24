@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { discover, forgetAddonAnswers } from '../sources'
+import { discoverUntil, forgetAddonAnswers } from '../sources'
 import { mediafusionAt } from './mediafusion'
 import { stremioAddon } from './stremio'
 
@@ -51,7 +51,7 @@ const film = { film: 'tt0063350', from: 0 }
 const signal = () => AbortSignal.timeout(15000)
 const torrentioCount = async () => {
   forgetAddonAnswers()
-  return (await discover(film, signal(), [torrentio])).length
+  return (await discoverUntil(film, signal(), [torrentio])).streams.length
 }
 
 test('our MediaFusion is asked with live search on, and its torrents join the others, one per infoHash', async () => {
@@ -60,7 +60,10 @@ test('our MediaFusion is asked with live search on, and its torrents join the ot
   )
   const alone = await torrentioCount()
 
-  const found = await discover(film, signal(), [torrentio, ours])
+  const { streams: found } = await discoverUntil(film, signal(), [
+    torrentio,
+    ours,
+  ])
 
   expect(asked).toEqual([
     {
@@ -98,7 +101,10 @@ test('resolution stops waiting for a cold title, and the request goes on until M
   )
   const alone = await torrentioCount()
 
-  const found = await discover(film, signal(), [torrentio, cold])
+  const { streams: found } = await discoverUntil(film, signal(), [
+    torrentio,
+    cold,
+  ])
 
   expect(found).toHaveLength(alone)
   expect(hungUp).toBe(false)
@@ -109,7 +115,10 @@ test('our MediaFusion unreachable leaves the list to the other addons', async ()
   stub(() => Promise.reject(new TypeError('fetch failed')))
   const alone = await torrentioCount()
 
-  const found = await discover(film, signal(), [torrentio, ours])
+  const { streams: found } = await discoverUntil(film, signal(), [
+    torrentio,
+    ours,
+  ])
 
   expect(found).toHaveLength(alone)
 })

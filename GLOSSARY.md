@@ -273,11 +273,15 @@ Uma cópia local de um título para uma Pessoa assistir sem internet em um apare
 **Fonte de reprodução** [playback source, `PlaybackSource`]:
 Uma opção de mídia autorizada para um filme ou episódio de uma Casa. O Finder resolve uma opção por vez e entrega ao aparelho o link direto para reproduzir.
 
+**Qualidade escolhida** [picked quality, `pickedQuality`]:
+A Qualidade acima de 1080p que a Pessoa escolheu no player, naquela reprodução: a maior vem primeiro. A Qualidade do perfil é só um limite e não conta como escolhida (#3240).
+_Evitar_: qualidade preferida
+
 **Via** [route, `PlaybackRoute`: debrid `debrid`, pares do aparelho `torrent`]:
 Por onde um arquivo chega ao aparelho: pelo Serviço de debrid da Casa ou pelos pares que o próprio aparelho alcança (o motor do app, o Motor do filmes ou os pares WebRTC do navegador). Quem assiste nunca vê a via; a ordem das fontes e o histórico anônimo a usam (#2578, mapa #2567).
 
 **Fonte independente** [independent source, `independent`]:
-Uma Fonte de reprodução que o aparelho toca sozinho, pela via dos pares dele, sem passar pelo debrid da Casa. Com o Real-Debrid ligado, ela concorre com o debrid pela melhor via, sem vantagem fixa para nenhuma; sem debrid, é a única via (#2568, #2578).
+Uma Fonte de reprodução que o aparelho toca sozinho, pela via dos pares dele, sem passar pelo debrid da Casa. Com o Real-Debrid ligado, ela concorre com o debrid pela melhor via; um arquivo que o debrid já guarda, com 1080p ou mais, vem antes de uma qualidade maior (#3240). Sem debrid, é a única via (#2568, #2578).
 _Evitar_: fonte P2P, torrent (na interface)
 
 **Histórico anônimo** [playback aggregates, `playbackAggregates`, `aggregates`; desfecho [`PlaybackOutcome`]; contexto [`PlaybackContext`]]:
@@ -285,6 +289,15 @@ As contagens que o servidor guarda, em memória, de como os arquivos de cada pro
 
 **Etapas da reprodução** [playback stages, `playbackStages`, `PLAY_STAGES`; no player [`playTimer`, `PlayStages`]]:
 Quanto tempo leva cada parte da espera entre o toque e o primeiro quadro: no servidor, cada add-on, a contagem de seeds e o Real-Debrid; no player, lista, primeiro par, primeiros bytes, player pronto e primeiro quadro, ou a falha, ou a desistência dela antes dele. O servidor guarda só contagens por faixa de tempo, com as mesmas proibições do Histórico anônimo, e o operador lê as medianas com `data:playback` (#3236).
+
+**Faixas do arquivo** [file tracks, `FileTracks`]:
+As faixas de áudio de um arquivo, na ordem dele, cada uma com idioma, codec, canais e se é comentário ou audiodescrição, e o codec e o tamanho da imagem. O servidor as aprende quando o site abre um arquivo do Real-Debrid: lê até 256 KB do começo dele e, se isso não basta, usa a lista do próprio Real-Debrid. O idioma que o arquivo não declara é desconhecido, nunca inglês. Valem por arquivo, para todas as Casas, e não guardam Pessoa, Casa, título, link nem hora (#3314, spec #3110).
+
+**Arquivo autossuficiente** [self-sufficient file, `selfSufficient`]:
+Um arquivo que toca sozinho no site, no idioma pedido, sem o Conversor, o Motor nem o app: o navegador abre o link do Real-Debrid, a primeira faixa de áudio é comprovadamente do idioma, ele decodifica essa faixa e a imagem, e a imagem tem 720p ou mais. Depende do navegador e do idioma, então é julgado a cada pedido, pelas Faixas do arquivo (#3315, #3316, spec #3110).
+
+**Conferência do arquivo** [track check, `checkTracks`; na página [`TitleCheck`, `CheckAnswer`]]:
+O servidor abre no Real-Debrid arquivos de Faixas ainda desconhecidas, na ordem das fontes, até achar um Arquivo autossuficiente, com no máximo 5 arquivos e 20 segundos. Depois remove da conta só o que ela mesma acrescentou (#3316). O site a pede com a página do título aberta e, durante um episódio, para o próximo (#3318).
 
 **Marcadores do episódio** [episode markers, `EpisodeMarkers`]:
 Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Vêm do IntroDB, por episódio; quando ele não tem nenhum, vêm da Impressão do áudio, por arquivo. Um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946, #1947).

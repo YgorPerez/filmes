@@ -49,6 +49,7 @@ const player = {
   failure: undefined,
   play: () => Promise.resolve(),
   chooseSource: () => Promise.resolve(),
+  chooseQuality: () => Promise.resolve(),
   settle: () => Promise.resolve(),
   video: () => null,
   finished: false,
@@ -76,11 +77,15 @@ const player = {
     languages: [],
     unheard: idle,
     plays: idle,
+    converting: idle,
+    besideOver: idle,
+    another: () => Promise.resolve(undefined),
     note: idle,
   }),
   note: idle,
   audioChosen: idle,
   awaitingTap: idle,
+  askedFirst: undefined,
 } satisfies ReturnType<typeof usePlayer>
 
 const meta = {

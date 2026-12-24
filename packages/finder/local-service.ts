@@ -186,19 +186,22 @@ export function rememberLocalService(
   }
 }
 
+/** Whether this browser found the Motor before, running now or not. */
+export function metLocalService(storage: Storage | undefined) {
+  try {
+    return storage?.getItem(MOTOR_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
 /** The Motor, when this browser found it before and it answers now; else
  * null, without touching the loopback. */
 export async function knownLocalService(
   storage: Storage | undefined,
   fetcher: Fetch = fetch,
 ): Promise<LocalService | null> {
-  let known = false
-  try {
-    known = storage?.getItem(MOTOR_KEY) === '1'
-  } catch {
-    known = false
-  }
-  if (!known) return null
+  if (!metLocalService(storage)) return null
   const found = await findLocalService(fetcher)
   return found?.kind === 'motor' ? found : null
 }

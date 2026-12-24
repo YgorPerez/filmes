@@ -13,7 +13,7 @@ export const GERMAN = 880
 export const COMMENTARY = 1320
 
 /** She stopped at `position`, in ms, and nothing she does here is saved. */
-async function saveNothing(page: Page, position: number) {
+export async function saveNothing(page: Page, position: number) {
   await page.route('**/api/tv/posicao', (route) => {
     const sample = route.request().postDataJSON() as { position?: number }
     return route.fulfill({
@@ -58,10 +58,13 @@ export async function playFile(
     position = 0,
     remux = false,
     converted,
+    selfSufficient = false,
     startsWithin,
     styledSubtitles,
     next = file,
     starts = true,
+    asks = false,
+    unread = false,
   }: {
     /** The profile's audio: what the title's original is, here. */
     language?: string
@@ -71,6 +74,9 @@ export async function playFile(
     /** A Real-Debrid link with a converted version, and the languages the
      * addons name (#2879), the first track's first. */
     converted?: string[]
+    /** The server knows that `file` plays by itself here (#3315); not what
+     * follows it. */
+    selfSufficient?: boolean
     /** How long the picture may take, in ms, when the page converts it to
      * H.264: the CI has no graphics card, so its processor decodes and
      * encodes a whole stretch before the first frame (#3142). */
@@ -81,13 +87,20 @@ export async function playFile(
     next?: string
     /** Whether to wait until the film goes on. */
     starts?: boolean
+    /** Another language than hers would play: she says it may (#3319). */
+    asks?: boolean
+    /** The server has nothing of the converted version. */
+    unread?: boolean
   } = {},
 ) {
   await saveNothing(page, position)
   let given = file
+  let alone = selfSufficient
   await page.route('**/api/tv/resolver', async (route) => {
     const url = clipUrl(given)
+    const known = alone && { selfSufficient: true, remux: undefined }
     given = next
+    alone = false
     const original = (await (await route.fetch()).json()) as object
     await route.fulfill({
       json: {
@@ -100,6 +113,7 @@ export async function playFile(
           styledSubtitles: [{ language: 'pt', url: '/film.ass' }],
         }),
         ...(converted && { download: 'E2EDOWNLOAD1', audio: converted }),
+        ...known,
       },
     })
   })
@@ -108,6 +122,7 @@ export async function playFile(
   )
   await page.route('**/api/tv/conversao', (route) =>
     route.fulfill({
+      status: unread ? 502 : 200,
       json: {
         url: `http://localhost:${GOOGLE_PORT}/converted/{audio}/{subtitles}/{audioCodec}/{quality}.{format}`,
         duration: 40,
@@ -132,6 +147,8 @@ export async function playFile(
   const video = page.getByLabel('Reprodução do filme')
   await video.waitFor({ state: 'visible' })
   if (!starts) return video
+  if (asks)
+    await page.getByRole('button', { name: 'Assistir em outro idioma' }).click()
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {
       timeout: startsWithin,

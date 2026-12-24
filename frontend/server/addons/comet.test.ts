@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { discover, forgetAddonAnswers } from '../sources'
+import { discoverUntil, forgetAddonAnswers } from '../sources'
 import { cometAt } from './comet'
 import { stremioAddon } from './stremio'
 
@@ -41,7 +41,7 @@ const film = { film: 'tt0063350', from: 0 }
 const signal = () => AbortSignal.timeout(15000)
 const torrentioCount = async () => {
   forgetAddonAnswers()
-  return (await discover(film, signal(), [torrentio])).length
+  return (await discoverUntil(film, signal(), [torrentio])).streams.length
 }
 
 test("Comet's torrents join the others', with their resolution, file name and seeds", async () => {
@@ -50,7 +50,10 @@ test("Comet's torrents join the others', with their resolution, file name and se
   )
   const alone = await torrentioCount()
 
-  const found = await discover(film, signal(), [torrentio, comet])
+  const { streams: found } = await discoverUntil(film, signal(), [
+    torrentio,
+    comet,
+  ])
 
   expect(asked).toContain('filmes-comet:8000/stream/movie/tt0063350.json')
   expect(found).toHaveLength(alone + 4)
@@ -68,7 +71,10 @@ test('Comet unreachable leaves the list to the other addons', async () => {
   stub(() => Promise.reject(new TypeError('fetch failed')))
   const alone = await torrentioCount()
 
-  const found = await discover(film, signal(), [torrentio, comet])
+  const { streams: found } = await discoverUntil(film, signal(), [
+    torrentio,
+    comet,
+  ])
 
   expect(found).toHaveLength(alone)
 })
@@ -85,7 +91,10 @@ test('Comet slower than its time is left out, and the others answer', async () =
   )
   const alone = await torrentioCount()
 
-  const found = await discover(film, signal(), [torrentio, slow])
+  const { streams: found } = await discoverUntil(film, signal(), [
+    torrentio,
+    slow,
+  ])
 
   expect(found).toHaveLength(alone)
 })

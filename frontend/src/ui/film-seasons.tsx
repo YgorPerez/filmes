@@ -19,7 +19,9 @@ import { MarkAction, type MarkPlace } from './episode-menu'
 import { type Preview, useSeason } from './season-previews'
 import { runtimeText } from '@filmes/finder/title-card'
 import { EpisodeCard } from './episode-card'
+import { playerOf } from './episode-player'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
+import { useEarlySources } from '@filmes/finder/web-player'
 
 type MarkedEpisodes = Extract<ShowDone, { kind: 'marked' }>
 
@@ -299,27 +301,6 @@ function PageEpisodeCard({
   )
 }
 
-/** The episode in the player of her Casa that plays it, when one does. */
-function playerOf(
-  page: FilmPage,
-  { season, number, code, episode }: PageEpisode,
-  episodeTitle: string,
-  current: string | undefined,
-) {
-  const playback = page.viewer?.episodePlayback
-  const household = current ?? playback?.households[`${season}:${number}`]
-  if (!page.viewer || !playback || !household) return undefined
-  if (!season || !number || !code) return undefined
-  return {
-    household,
-    film: page.id,
-    details: { ...page, backdrop: page.details.backdrop, episodeTitle },
-    person: page.viewer.person,
-    profile: playback.profile,
-    episode: { season, episode: number, code, episodeId: episode },
-  }
-}
-
 function episodeMarking(
   page: FilmPage,
   watched: ReadonlySet<string>,
@@ -359,6 +340,7 @@ function usePageSeason(
   show: ShowSeasonsProps['show'],
   resume: ReturnType<typeof useEpisodeHash>,
 ) {
+  useMainEpisode(page, show, resume)
   return useSeason(
     page.id,
     page.seasons,
@@ -367,6 +349,23 @@ function usePageSeason(
     page.viewer?.episodePlayback?.interrupted,
     page.viewer?.progress?.next?.code,
     !!page.viewer,
+  )
+}
+
+/** Looks for the sources of the episode the page's main button plays
+ * (#3241), until one plays. */
+function useMainEpisode(
+  page: FilmPage,
+  { main, selection }: ShowSeasonsProps['show'],
+  resume: string,
+) {
+  const episode = page.seasons
+    .flatMap((s) => s.episodes)
+    .find((e) => e.episode === main)
+  const player = episode && playerOf(page, episode, episode.title, undefined)
+  useEarlySources(
+    player && { ...player, position: 0 },
+    Boolean(selection[0] ?? resume),
   )
 }
 

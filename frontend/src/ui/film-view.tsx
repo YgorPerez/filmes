@@ -9,6 +9,7 @@ import { OwnActions, OwnPart, type OwnPartProps } from './film-own-part'
 import { FILM_PAGE } from './film-declared'
 import { FilmAboutTab } from './film-about-tab'
 import { PageCast } from './film-cast'
+import { playerOf } from './episode-player'
 import { ShowSeasons } from './film-seasons'
 import { SimilarTitles } from './film-similar'
 import { useSimilarTitles } from './similar-titles'
@@ -73,6 +74,10 @@ function usePageShowControls(
           ),
         )
       : [],
+    (episode) => {
+      const player = playerOf(page, episode, episode.title)
+      return player && { ...player, position: 0 }
+    },
     view?.viewerProgress && {
       ...view.viewerProgress,
       interrupted: playback?.interrupted,
