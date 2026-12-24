@@ -8,7 +8,8 @@ import {
   within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import type { Filters } from '@filmes/finder/discovery'
+import type { Filters, Option } from '@filmes/finder/discovery'
+import type { FindOptions } from '@filmes/finder/filter-page'
 import { FiltersPanel } from '../filter-panel'
 import {
   FILTER_GROUPS,
@@ -27,6 +28,7 @@ describe('Filtros', () => {
   const open = (
     applied: Filters = {},
     count: (filters: Filters) => Promise<number | null> = async () => 12,
+    find: FindOptions = findSample,
   ) =>
     render(
       <FiltersPanel
@@ -37,7 +39,7 @@ describe('Filtros', () => {
         }
         count={count}
         words={(n) => (n === 0 ? 'Nenhum filme' : `Ver ${n} filmes`)}
-        find={findSample}
+        find={find}
         onApply={apply}
       />,
     )
@@ -153,5 +155,73 @@ describe('Filtros', () => {
     await tap(/^Esporte/)
     await tap('Histórico')
     expect(names()).toEqual(before)
+  })
+
+  /** Filtros on `row`, with the searches answered by hand. */
+  const openRow = async (row: string) => {
+    const asked = new Map<string, PromiseWithResolvers<readonly Option[]>[]>()
+    open({}, undefined, (_key, text) => {
+      const answer = Promise.withResolvers<readonly Option[]>()
+      asked.set(text, [...(asked.get(text) ?? []), answer])
+      return answer.promise
+    })
+    await tap(row)
+    return async (text: string) => {
+      await waitFor(() => expect(asked.has(text)).toBe(true))
+      return asked.get(text)!
+    }
+  }
+  const field = () => dialog().getByRole('searchbox')
+  const searching = () => dialog().queryByText('Buscando…') !== null
+  const bones = () =>
+    screen.getByRole('dialog').querySelectorAll('[data-searching] > *').length
+
+  it('shows chips on their way from the first letter, and never an old answer under new text', async () => {
+    const answers = await openRow('Pessoas, saga e estúdio')
+    expect(searching()).toBe(false)
+    await userEvent.type(field(), 'f')
+    expect(searching()).toBe(true)
+    expect(bones()).toBeGreaterThan(0)
+    await userEvent.type(field(), 'er')
+    const [people, ...others] = await answers('fer')
+    expect(searching()).toBe(true)
+    people!.resolve([{ value: 'Q1', label: 'Fernanda Montenegro' }])
+    for (const other of others) other.resolve([])
+    await dialog().findByRole('button', { name: 'Fernanda Montenegro' })
+    expect(searching()).toBe(false)
+    expect(bones()).toBe(0)
+    await userEvent.type(field(), 'r')
+    expect(
+      dialog().queryByRole('button', { name: 'Fernanda Montenegro' }),
+    ).toBeNull()
+    expect(searching()).toBe(true)
+  })
+
+  it('says when nothing came, when the connection failed and when it is too short', async () => {
+    const answers = await openRow('Pessoas, saga e estúdio')
+    await userEvent.type(field(), 'x')
+    await dialog().findByText('Digite pelo menos 2 letras.')
+    await userEvent.type(field(), 'y')
+    for (const each of await answers('xy')) each.resolve([])
+    await dialog().findByText('Nada encontrado com “xy”.')
+    await userEvent.type(field(), 'z')
+    const [lost, ...empty] = await answers('xyz')
+    lost!.reject(new Error('offline'))
+    for (const each of empty) each.resolve([])
+    // One of its filters could not be asked: nothing found would be a guess.
+    await dialog().findByText('Não deu para buscar agora.')
+    expect(searching()).toBe(false)
+  })
+
+  it('keeps what the page lists while it looks for more, and no search for a page that lists it all', async () => {
+    await openRow('Tags')
+    await userEvent.type(field(), 'lo')
+    expect(button('loop temporal')).toBeTruthy()
+    expect(bones()).toBeGreaterThan(0)
+    cleanup()
+    await openRow('Ver todos, Gênero')
+    await userEvent.type(field(), 'dra')
+    expect(button('Drama')).toBeTruthy()
+    expect(searching()).toBe(false)
   })
 })

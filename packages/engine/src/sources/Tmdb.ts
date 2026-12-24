@@ -151,6 +151,8 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //                                  gave no pt-BR overview for the show (#934)
 //     sinopse-tv-<id>-en-US        GET /tv/<id>?language=en-US
 //     temporada-<id>-<season>-pt-BR GET /tv/<id>/season/<season>?language=pt-BR
+//     temporada-<id>-<season>-en-US the same in English, whose names place a borrowed
+//                                  episode picture (#3368)
 //     classificacao-tv-<id>        GET /tv/<id>/content_ratings, for the `child` Restrição
 //     extras-tv-<id>               GET /tv/<id>?language=pt-BR&append_to_response=credits,images
 //                                  &include_image_language=pt,null,en, for the Ficha técnica's
@@ -253,6 +255,8 @@ export interface Card {
   readonly poster: string | null
   readonly titlePt: string | null
   readonly overview: string | null
+  /** TMDB answered, and has no title by this IMDb id (#3368). */
+  readonly unknown: boolean
 }
 
 type SourceError = EngineError | SqliteError
@@ -484,6 +488,7 @@ const cardOf = (answer: CachedAnswer | undefined): Card => {
     poster: posterUrl(field(entry, 'poster_path')),
     titlePt: truthy(title) ? String(title) : null,
     overview: overviewOf(entry),
+    unknown: answer !== undefined && found === undefined,
   }
 }
 
@@ -748,7 +753,7 @@ const showBackdropsIn = (
     )
   })
 
-interface EpisodeDetails {
+export interface EpisodeDetails {
   readonly title?: string
   readonly synopsis?: string
   readonly still?: string
@@ -781,6 +786,7 @@ export class Tmdb extends Context.Service<
     readonly season: (
       show: string,
       season: number,
+      language?: 'pt-BR' | 'en-US',
     ) => Effect.Effect<ReadonlyMap<number, EpisodeDetails>, SourceError, Run>
     /** The film search's results; `undefined` when TMDB is out. */
     readonly movies: (
@@ -911,6 +917,11 @@ export class Tmdb extends Context.Service<
     readonly cachedShowBackdrops: (
       tconsts: ReadonlyArray<string>,
     ) => Effect.Effect<ReadonlyMap<string, string>, SourceError, Run>
+    /** Of `tconsts`, the ones a cached answer says TMDB does not know; never
+     * asks TMDB nor creates the cache. */
+    readonly cachedUnknown: (
+      tconsts: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyArray<string>, SourceError, Run>
     /** Whether the cache holds the film's extras from before #1403, which
      * `extras` asks again; never asks TMDB nor creates the cache. */
     readonly staleExtras: (
@@ -1095,7 +1106,7 @@ export class Tmdb extends Context.Service<
               ),
             )
           }),
-        season: (show, season) =>
+        season: (show, season, language = 'pt-BR') =>
           Effect.gen(function* () {
             const found = foundOf(yield* find(show))
             const id = idOf(found)
@@ -1103,9 +1114,9 @@ export class Tmdb extends Context.Service<
               return new Map<number, EpisodeDetails>()
             const answer = yield* ask(
               POSTERS,
-              `temporada-${id}-${season}-pt-BR`,
+              `temporada-${id}-${season}-${language}`,
               `/tv/${id}/season/${season}`,
-              { language: 'pt-BR' },
+              { language },
             )
             return episodeDetails(answer?.body, season)
           }),
@@ -1243,6 +1254,17 @@ export class Tmdb extends Context.Service<
             return null
           }),
         cachedShowBackdrops: (tconsts) => showBackdropsIn(cache, tconsts),
+        cachedUnknown: (tconsts) =>
+          Effect.gen(function* () {
+            const { today } = yield* Run
+            const key = (id: string) => `find-${id}-pt-BR`
+            const finds = yield* cache.readMany(
+              POSTERS.folder,
+              tconsts.map(key),
+              today,
+            )
+            return tconsts.filter((id) => cardOf(finds.get(key(id))).unknown)
+          }),
         collectionParts: (id) =>
           TMDB_ID.test(String(id))
             ? Effect.map(

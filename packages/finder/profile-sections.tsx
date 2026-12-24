@@ -45,6 +45,10 @@ export function ProfileSections({
   return (
     <View
       className="gap-section"
+      // Always a view of its own: one that came and went with `busy` would
+      // take what it holds off the window, and with it the TV's focus and
+      // Personalizar's open page (#3369).
+      collapsable={false}
       style={{ pointerEvents: busy ? 'none' : 'auto' }}
       accessibilityState={{ busy }}
     >
@@ -52,6 +56,7 @@ export function ProfileSections({
         <PlaybackSettings
           person={data.person}
           playback={data.playback}
+          television={props.television}
           save={change}
         />
       ) : (

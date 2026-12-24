@@ -153,8 +153,21 @@ export const PageFindsNothing: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
     await userEvent.type(page.getByRole('searchbox'), 'xyz')
-    await expect(await page.findByRole('status')).toHaveTextContent(
-      'Nada encontrado com “xyz”.',
-    )
+    await expect(
+      await page.findByText('Nada encontrado com “xyz”.'),
+    ).toBeVisible()
+  },
+}
+
+/** A search on its way: the shapes of chips from the first letter, where the
+ * answer comes. */
+export const PageSearching: Story = {
+  args: {
+    navigation: openFilters('com'),
+    find: () => new Promise(() => undefined),
+  },
+  play: async () => {
+    await userEvent.type(panel().getByRole('searchbox'), 'fern')
+    await expect(panel().getByText('Buscando…')).toBeInTheDocument()
   },
 }

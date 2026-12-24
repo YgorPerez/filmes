@@ -569,7 +569,7 @@ No desktop, Sobre tem duas colunas, 3 para 2: a sinopse e o "Por que" à esquerd
 
 ### Esqueletos: `skeleton.tsx`
 
-O Skeleton do shadcn (`shadcn/skeleton.tsx`). Cada peça tem o seu (`FinderCardSkeleton`, `FilmHeaderSkeleton`, o botão da folha enquanto conta), na forma e no tamanho dela (o canto do card, `shape="md"`), em sunken, pulsando devagar. Nenhum spinner, texto, barra ou estimativa. O esqueleto de uma página inteira vai dentro de `UntilOpen` (`ui/lost-page.tsx`; o `PageSkeleton` já vem), que aos 10 segundos mostra "Esta página não abriu".
+O Skeleton do shadcn (`shadcn/skeleton.tsx`). Cada peça tem o seu (`FinderCardSkeleton`, `FilmHeaderSkeleton`, o botão da folha enquanto conta), na forma e no tamanho dela (o canto do card, `shape="md"`), em sunken, pulsando devagar. Nenhum spinner, texto, barra ou estimativa. O esqueleto de uma página inteira vai dentro de `UntilOpen` (`ui/lost-page.tsx`; o `PageSkeleton` já vem), que aos 10 segundos mostra "Esta página não abriu". Uma busca que pergunta ao servidor usa o `useTypedSearch` (`packages/finder/typed-search.ts`, #3370), que diz quando ela está a caminho, falhou ou não achou nada: enquanto não responde, uma peça de `ds/searching.tsx` (`SearchingChips`, `SearchingRows`, `SearchingTags`) fica no lugar da resposta.
 
 ### Nota na página: `notice.tsx`
 

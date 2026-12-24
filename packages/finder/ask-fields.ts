@@ -191,7 +191,6 @@ export const TAG_PICKER = {
   remoteStepHint:
     'Puxa a ordem. Para ficar só com uma tag, ou tirar uma, aperte OK nela em Tag, logo abaixo.',
   popular: 'Populares',
-  searching: 'buscando…',
   none: 'Nenhuma tag com esse nome.',
   short: 'Digite pelo menos 2 letras.',
   failed: 'Não deu para buscar as tags agora. Tente de novo daqui a pouco.',
