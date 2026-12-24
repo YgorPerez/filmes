@@ -537,11 +537,9 @@ test('without tracks to switch, Áudio names the source’s audio and plays anot
   const video = await startFilm(page, start)
   await pauseWithSubtitles(video)
   const audio = await audioGroup(page)
-  await expect(audio.getByRole('radio', { name: /^Inglês 5\.1/ })).toBeChecked()
+  await expect(audio.getByRole('radio', { name: /^Inglês$/ })).toBeChecked()
   await snap(page, info, 'audio-sources', video.locator('..'))
-  await audio
-    .getByRole('radio', { name: /^Outras fontes com áudio em Português.*720p/ })
-    .click()
+  await audio.getByRole('radio', { name: /^Português$/ }).click()
   // Both sources are paused at 56 s. Wait for the new one before adding its tracks.
   await choosePlaying(page)
   await expect
@@ -558,9 +556,7 @@ test('without tracks to switch, Áudio names the source’s audio and plays anot
   await expect(
     switched.getByRole('radio', { name: /^Português/ }),
   ).toBeChecked()
-  await expect(
-    switched.getByRole('radio', { name: /^Outras fontes com áudio em Inglês/ }),
-  ).toBeVisible()
+  await expect(switched.getByRole('radio', { name: /^Inglês$/ })).toBeVisible()
 })
 
 /** Detalhes (#2055), from the top bar: each line of Em reprodução, as
@@ -5753,11 +5749,11 @@ for (const outcome of [
           audio.getByRole('radio', { name: /Alemão/ }),
         ).toHaveAccessibleName(/Abrindo Fonte 6/)
         await audio
-          .getByRole('button', { name: '4 fontes indicam alemão' })
+          .getByRole('button', { name: '3 fontes indicam alemão' })
           .click()
         await expect(
-          audio.getByRole('button', { name: /Fonte 4 .*Bloqueada/ }),
-        ).toBeDisabled()
+          audio.getByRole('button', { name: /Fonte [45] / }),
+        ).toHaveCount(0)
         await expect(
           audio.getByRole('button', { name: /Fonte 6 .*Testando/ }),
         ).toBeDisabled()
@@ -5813,14 +5809,14 @@ for (const outcome of [
           panel.getByText(/Nenhuma fonte disponível para abrir no VLC/),
         ).toBeVisible()
         await audio
-          .getByRole('button', { name: '4 fontes indicam alemão' })
+          .getByRole('button', { name: '3 fontes indicam alemão' })
           .click()
         await expect(
           audio.getByRole('button', { name: /Fonte 1 .*Indisponível/ }),
         ).toBeEnabled()
         await expect(
-          audio.getByRole('button', { name: /Bloqueada pelo provedor/ }),
-        ).toBeDisabled()
+          audio.getByRole('button', { name: /Fonte 10 / }),
+        ).toHaveCount(0)
         await page.keyboard.press('Escape')
         const sources = await openSources(page)
         await expect(
@@ -5963,14 +5959,20 @@ test('inspect advertised audio files and try just one before searching the other
   )
   await snap(page, info, 'audio-expanded', panel)
   await activate(audio.getByRole('button', { name: /Fonte 7 · 720p/ }))
+  // A blocked source leaves the list, and the search over the others stays.
+  await expect(audio.getByRole('button', { name: /Fonte 7 / })).toHaveCount(0)
   await expect(
-    audio.getByRole('button', { name: /Fonte 7 .*Bloqueada/ }),
-  ).toBeDisabled()
+    audio.getByRole('button', { name: '5 fontes indicam alemão' }),
+  ).toBeVisible()
   expect(attempts).toEqual([7])
   expect(await shownSubtitle(video)).toBe('pt-BR')
   await snap(page, info, 'audio-blocked', panel)
   await activate(audio.getByRole('button', { name: 'Tentar outras' }))
-  await expect(audio.getByRole('button', { name: /Bloqueada/ })).toHaveCount(6)
+  // With every German source blocked, only what plays is left (#3185).
+  await expect(audio.getByRole('radio', { name: /^Alemão/ })).toHaveCount(0)
+  await expect(audio.getByRole('radio')).toHaveCount(1)
+  await expect(audio.getByRole('radio', { name: /^Inglês$/ })).toBeChecked()
+  await snap(page, info, 'audio-one-language', panel)
   expect(attempts).toEqual([7, 2, 3, 4, 5, 6])
 })
 
