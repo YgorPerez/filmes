@@ -22,6 +22,9 @@ import {
   personSeen,
   markEpisodes,
   personStats,
+  statsEntries,
+  statsTitles,
+  statsValues,
   type Engine,
 } from '@filmes/engine'
 import {
@@ -367,6 +370,81 @@ test('Entrada pessoal: her Estatísticas of all time and of a year, as her own p
   )
   expect((await ask('estatisticas?ano=dois', bearer('phone'))).status).toBe(400)
   expect((await ask('estatisticas', bearer('mcp'))).status).toBe(403)
+})
+
+test('the phone reads her whole Estatísticas as the site counts them, a page at a time (#3195)', async () => {
+  const { engine, ask, bearer } = await signedIn(useFixture())
+  const phone = personalClient(async (_, { path, query = {} }) => {
+    const reply = await ask(
+      `${String(path)}?${new URLSearchParams(query as Record<string, string>)}`,
+      bearer('phone'),
+    )
+    if (!reply.ok) throw new Error(String(reply.status))
+    return reply.json()
+  }).statsPages
+  const as = { owner: 'bruno' }
+  const watch = await engine.run(
+    personSeen({ person: 'bruno', film: 'tt9000104', watched: '2025-01-01' }),
+    as,
+  )
+  expect(watch.exitCode).toBe(0)
+  const all = { person: 'bruno', period: 'all', kind: 'all' } as const
+  const asked = { year: null, kind: 'all' } as const
+  const [page, values] = [
+    await phone.page(asked),
+    await engine.run(statsValues(all), as),
+  ]
+  expect(page).toMatchObject({ name: 'Bruno', own: true, person: 'bruno' })
+  expect(page.opening.values).toEqual(values.output)
+  // What it opens on comes with it; the rest, as she asks for it.
+  const { total, titles } = page.opening.titles['total']!
+  const first = await phone.titles(asked, 'total', 0)
+  expect(first.total).toBe(total)
+  expect(first.titles.slice(0, titles.length)).toMatchObject(
+    titles.map(({ id, rating }) => ({ id, rating })),
+  )
+  const engineTitles = await engine.run(
+    statsTitles({ ...all, of: 'total', offset: 1 }),
+    as,
+  )
+  const rest = await phone.titles(asked, 'total', 1)
+  expect(rest).toMatchObject(
+    engineTitles.exitCode === 0
+      ? { total: engineTitles.output.total, titles: engineTitles.output.titles }
+      : {},
+  )
+  for (const order of ['watched', 'rated'] as const) {
+    const list = await engine.run(
+      statsEntries({ ...all, of: 'genres', order }),
+      as,
+    )
+    if (list.exitCode !== 0) throw new Error('no list')
+    expect(await phone.entries(asked, 'genres', order, 0)).toMatchObject({
+      total: list.output.total,
+      entries: list.output.entries,
+    })
+  }
+  // A year and a kind cut the same page.
+  const year = 2025
+  const cut = await engine.run(
+    statsValues({ person: 'bruno', period: { year }, kind: 'films' }),
+    as,
+  )
+  expect((await phone.page({ year, kind: 'films' })).opening.values).toEqual(
+    cut.output,
+  )
+  // Someone she may see, under her name and not as hers; no one else.
+  expect(await phone.page({ ...asked, person: 'iara' })).toMatchObject({
+    name: 'Iara',
+    own: false,
+  })
+  await expect(phone.page({ ...asked, person: 'ninguem' })).rejects.toThrow(
+    '404',
+  )
+  await expect(phone.titles(asked, 'nada', 0)).rejects.toThrow('404')
+  expect(
+    (await ask('estatisticas?como=outra&alvo=tudo', bearer('phone'))).status,
+  ).toBe(400)
 })
 
 test('the phone opens the selected year and shares only the Perfil address (#2368)', async () => {

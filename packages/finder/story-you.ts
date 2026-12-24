@@ -3,6 +3,10 @@
 // of the same Perfil, Gosto and Estatísticas, with no server.
 import farol from '../../frontend/src/ui/fixture-posters/tt9000101.svg?url'
 import milagres from '../../frontend/src/ui/fixture-posters/tt9000601.svg?url'
+import {
+  FEW_TITLES,
+  MANY_TITLES,
+} from '../../frontend/src/ui/screens/stats-opening-samples.fixture'
 import { diaryEntries } from './story-diary'
 import type {
   finderClient,
@@ -23,6 +27,7 @@ import type {
   PersonalStats,
 } from './personal-stats'
 import type { SitePath } from './site-pages'
+import { statsAskOf, type StatsAsk, type StatsOpening } from './stats-reads'
 import type {
   FeedView,
   HistoryView,
@@ -472,6 +477,62 @@ const HOUSEHOLD: HouseholdStats = {
 
 type Fields = Record<string, string | undefined>
 
+/** A page of the titles behind a value, as many as it counts. */
+function titlesOf(opening: StatsOpening, of: string, offset: number) {
+  const { total, titles } = opening.titles[of] ?? opening.titles['total']!
+  return {
+    total,
+    late: false,
+    titles: Array.from({ length: Math.min(60, total - offset) }, (_, i) => ({
+      ...titles[(offset + i) % titles.length]!,
+      ...(offset + i >= titles.length && { id: `tt80${offset + i}` }),
+    })),
+  }
+}
+
+/** A list the opening has none of: a kind of the progress, the directors under another name, or by Nota. */
+function entriesOf(
+  opening: StatsOpening,
+  { of, order }: Extract<StatsAsk, { part: 'entries' }>,
+) {
+  const { lists } = opening
+  const kind = lists['progress']!.entries.filter(({ key }) =>
+    key.startsWith(of + '/'),
+  )
+  const { entries } = lists[of] ?? lists['directors']!
+  const all = kind.length > 0 ? kind : entries
+  const shown =
+    order === 'watched'
+      ? all
+      : all
+          .filter(({ mean }) => mean !== null)
+          .sort((a, b) => (b.mean ?? 0) - (a.mean ?? 0))
+  return { total: shown.length, entries: shown, kinds: [], late: false }
+}
+
+/** Her whole Estatísticas (#3195), of the samples the site's stories draw: Iara has seen two films. */
+function wholeStats(query: Fields) {
+  const ask = statsAskOf(
+    Object.fromEntries(
+      Object.entries(query).filter(([, value]) => value !== undefined),
+    ),
+  )
+  if (!ask) throw new Error('No client asks for this')
+  const own = ask.person !== 'iara'
+  const opening = own ? MANY_TITLES(ask.kind, ask.year) : FEW_TITLES
+  if (ask.part === 'titles') return titlesOf(opening, ask.of, ask.offset)
+  if (ask.part === 'entries') return entriesOf(opening, ask)
+  return {
+    person: own ? 'ana' : 'iara',
+    name: own ? 'Ana' : 'Iara',
+    own,
+    people: STATS.people,
+    households: own ? STATS.households : [],
+    reviewYears: own ? STATS.reviewYears : [],
+    opening,
+  }
+}
+
 /** What her Favoritos are picked from (#3197): films, a series and an anime, most without a poster. */
 const RATED: readonly FavoriteTitle[] = [
   ...PROFILE.favorites,
@@ -530,12 +591,16 @@ const READS: Readonly<Record<string, (query: Fields) => unknown>> = {
   }),
   resenhas: () => WRITEUPS,
   pessoas: (query) => people(query.q),
-  estatisticas: (query) =>
-    query.retrospectiva
-      ? { ...REVIEW, year: Number(query.ano) }
-      : query.casa
-        ? { ...HOUSEHOLD, year: query.ano ? Number(query.ano) : null }
-        : { ...STATS, year: query.ano ? Number(query.ano) : null },
+  estatisticas: (query) => {
+    const year = query.ano ? Number(query.ano) : null
+    if (query.como) return wholeStats(query)
+    if (query.retrospectiva) return { ...REVIEW, year }
+    if (query.casa) return { ...HOUSEHOLD, year }
+    const selected = query.p?.split(',') ?? ['ana']
+    return selected.length < 2
+      ? { ...STATS, year }
+      : { ...STATS, year, selected, others: [{ ...STATS, name: 'Iara' }] }
+  },
 }
 
 /** Her Conta on the phone, signed in as Ana: what the native side would
@@ -546,7 +611,7 @@ async function conta(
 ): Promise<unknown> {
   switch (body.op) {
     case 'estado':
-      return { signedIn: true }
+      return { signedIn: true, casa: true }
     case 'leitor':
       return { person: 'ana' }
     case 'edicoes':
@@ -674,6 +739,7 @@ export const TV_CLIENT: Pick<
 /** The TV's Estatísticas reads, as `PersonalStatsArea` takes them. */
 export const TV_STATS = {
   person: 'ana',
+  pages: () => ACCOUNT.statsPages,
   read: (_person: string, year: number | null, people?: string[]) =>
     ACCOUNT.stats(year, people),
   review: (_person: string, target: Parameters<PersonalClient['review']>[0]) =>

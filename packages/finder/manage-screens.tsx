@@ -63,6 +63,7 @@ export function administrationPage(
       id={screen.id}
       code={screen.code}
       personal={screen.personal}
+      inUse={screen.menu?.back?.chooser.person}
       section={screen.section}
       // The picker leads to one page of hers, and a TV asks for a code each time.
       both={!screen.menu || device.television}

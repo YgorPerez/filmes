@@ -6,6 +6,7 @@ import {
   STATS_NOUNS,
   type StatsTab,
 } from './stats-lists.ts'
+import { seenStamp } from './title-card.ts'
 import { plural } from './words.ts'
 
 // The page of Estatísticas, once for the site, the phone and the TV (#3193, spec #3166, D26): what it counts, its
@@ -317,6 +318,32 @@ const namesOf = (key: string): readonly [short: string, long: string] => {
   return [value, value]
 }
 
+/** The first letters of the week, Monday first. */
+export const WEEK = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'] as const
+
+/** The days of the month of `YYYY-MM`, by the keys of their bars, and how many of the week come before its first,
+ * Monday first. */
+export const monthDays = (month: string) => {
+  const [year = 0, number = 1] = month.split('-').map(Number)
+  const first = new Date(Date.UTC(year, number - 1, 1)).getUTCDay()
+  return {
+    days: Array.from(
+      { length: new Date(Date.UTC(year, number, 0)).getUTCDate() },
+      (_, i) => `day:${month}-${String(i + 1).padStart(2, '0')}`,
+    ),
+    before: (first + 6) % 7,
+    name: MONTH_NAMES[number - 1] ?? month,
+  }
+}
+
+/** The month `step` after `YYYY-MM`, in the same year; null past its ends. */
+export const turnedMonth = (month: string, step: 1 | -1) => {
+  const to = Number(month.slice(5)) + step
+  return to < 1 || to > 12
+    ? null
+    : `${month.slice(0, 5)}${String(to).padStart(2, '0')}`
+}
+
 /** "25 vezes e 40 episódios", where she saw a title more than once. */
 const detailOf = ({ titles, viewings, episodes }: StatsValueBar) =>
   viewings + episodes <= titles
@@ -579,6 +606,24 @@ export const statsPage = (
     most: mostOf(values, scope),
   }
 }
+
+/** A title behind a value, to a screen reader: its name, her Nota, the day and what stands `under` its poster. */
+export const posterName = (
+  title: {
+    readonly title: string | null
+    readonly rating: number | null
+    readonly day: string | null
+  },
+  under: ReadonlyArray<string>,
+) =>
+  [
+    title.title ?? STATS_PAGE.outside,
+    title.rating === null ? null : seenStamp(title.rating),
+    title.day === null ? null : shortDate(title.day),
+    ...under,
+  ]
+    .filter((part) => part !== null)
+    .join(', ')
 
 /** What the page says when there is nothing to count. */
 export const nothingSeen = ({ own, name, kind, year }: StatsScope) => {

@@ -1,8 +1,11 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { shortDate } from '@filmes/finder/dates'
 import { underPoster, type StatsOrder } from '@filmes/finder/stats-lists'
-import { STATS_PAGE, type StatsScope } from '@filmes/finder/stats-page'
-import { seenStamp } from '@filmes/finder/title-card'
+import {
+  posterName,
+  STATS_PAGE,
+  type StatsScope,
+} from '@filmes/finder/stats-page'
 import { titlePath } from '#/content/paths'
 import type {
   StatsFaces,
@@ -95,16 +98,6 @@ export function useEntries(source: StatsSource, of: string, order: StatsOrder) {
   }
 }
 
-const nameOf = (title: StatsPoster, under: readonly string[]) =>
-  [
-    title.title ?? STATS_PAGE.outside,
-    title.rating === null ? null : seenStamp(title.rating),
-    title.day === null ? null : shortDate(title.day),
-    ...under,
-  ]
-    .filter((part) => part !== null)
-    .join(', ')
-
 export function TitlePoster({
   of,
   title,
@@ -124,7 +117,7 @@ export function TitlePoster({
   return (
     <AppLink
       href={titlePath(title.id, title.kind)}
-      aria-label={nameOf(title, under)}
+      aria-label={posterName(title, under)}
       className={CARD_LINK}
     >
       <FinderCard

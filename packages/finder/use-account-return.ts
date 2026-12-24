@@ -13,10 +13,12 @@ type Show = (next: Screen | ((current: Screen) => Screen)) => void
 /** Hears the return and gives the login's button, which is the only thing
  * that opens the browser: the app never does it by itself. */
 export function useAccountReturn({
+  screen,
   setScreen,
   interrupt,
   accountChanged,
 }: {
+  screen: Screen
   setScreen: Show
   interrupt: () => void
   accountChanged: () => void
@@ -26,6 +28,9 @@ export function useAccountReturn({
     // A link this phone did not ask for, or one it already used.
     if (status === 'none') return
     if (status === 'done') return accountChanged()
+    // In a Casa the launch goes on: there is no login under it.
+    const { alone } = await account.access().catch(() => ({ alone: false }))
+    if (!alone && screen.kind !== 'you') return toast(NOT_BACK)
     interrupt()
     setScreen((current) =>
       current.kind === 'you'
