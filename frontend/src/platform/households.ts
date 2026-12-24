@@ -30,6 +30,7 @@ import {
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
+import { playbackContextOf } from '../../server/playback-aggregates'
 import { timeResolver } from '../../server/playback-stages'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import {
@@ -2548,9 +2549,9 @@ const listing = (body: Record<string, unknown>) =>
 function playOf({ step, ...body }: Record<string, unknown>) {
   if (step !== true) return undefined
   const { film, season, episode, household, attendees } = body
-  const { avoidAudio, maxResolution } = body
+  const { avoidAudio, maxResolution, pickedQuality } = body
   const title = [film, season, episode, household, attendees]
-  return JSON.stringify([...title, avoidAudio, maxResolution])
+  return JSON.stringify([...title, avoidAudio, maxResolution, pickedQuality])
 }
 
 function sourceOptions(body: Record<string, unknown>) {
@@ -2588,6 +2589,8 @@ function sourceOptions(body: Record<string, unknown>) {
         ? originalOf(body)
         : (AUDIO_LANGUAGES.find((l) => l === audio) ?? 'pt-BR'),
     cap: validResolution(maxResolution) ? maxResolution : undefined,
+    device: playbackContextOf(body.context)?.device,
+    pickedQuality: body.pickedQuality === true,
     browser: body.browser === true,
     remux: body.remux === true,
     motor: body.motor === true,

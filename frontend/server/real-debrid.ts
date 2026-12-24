@@ -493,7 +493,7 @@ async function numberedList(
 ) {
   const numbers = sourceNumbers(options.play, !whole && begins(media, options))
   const { blocked, preferredFile, expectedFile, manual } = options
-  const limit = Number(options.resolution ?? media.quality ?? 1080)
+  const limit = Number(options.resolution ?? media.quality ?? Infinity)
   function enough(streams: Stream[]) {
     const files = numbers
       .number(rank(numbers.files(streams), options))

@@ -52,11 +52,20 @@ function held(name: string) {
   }
 }
 
-/** Real-Debrid holds nothing and opens any file but the `dead` ones. */
+/** The letters of the torrents Real-Debrid holds. */
+let downloaded: string[]
+/** Real-Debrid opens any file but the `dead` ones. */
 function realDebrid(...dead: string[]) {
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const path = new URL(input).pathname
-    if (path.endsWith('/torrents')) return Response.json([])
+    if (path.endsWith('/torrents'))
+      return Response.json(
+        downloaded.map((id) => ({
+          id,
+          hash: id.repeat(40),
+          status: 'downloaded',
+        })),
+      )
     if (path.endsWith('/addMagnet')) {
       const magnet = (init.body as URLSearchParams).get('magnet')!
       return Response.json({ id: magnet.at(-1) })
@@ -74,6 +83,7 @@ function realDebrid(...dead: string[]) {
 beforeEach(() => {
   forgetAddonAnswers()
   forgetNumbers()
+  downloaded = []
   realDebrid()
   onTestFinished(() => {
     vi.unstubAllGlobals()
@@ -122,6 +132,11 @@ test.each<[string, Partial<Stream>, SourceOptions]>([
   ['that already failed', {}, { ...pt, failedFiles: new Set([fileOf('a')]) }],
   ['she may not play', {}, { ...pt, blocked: new Set([fileOf('a')]) }],
   ['in the language she left', {}, { ...pt, avoidAudio: 'pt-BR' }],
+  [
+    'below the quality she picked',
+    {},
+    { ...pt, cap: 2160, pickedQuality: true },
+  ],
   ['other than her last', {}, { ...pt, preferredFile: fileOf('b') }],
 ])(
   'a file %s is not enough: the other addon is waited for',
@@ -327,4 +342,33 @@ test('an addon that answers after the resolver is timed whole, once, under the p
   expect(log.mock.calls.flat()).toContain(
     'resolver: site unknown debrid: addon-slow 4000ms late',
   )
+})
+
+test('at a quality she picked in the player, a file of that quality is enough', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  quick.answer(stream('a'), stream('b', { resolution: 2160 }))
+  const picked = { ...pt, cap: 2160, pickedQuality: true }
+  const found = await play([quick.addon, slow.addon], picked)
+  expect(numbers(found)).toEqual({ b: 1, a: 2 })
+  expect(found).toMatchObject({ next: 1, more: true })
+})
+
+test('on a phone, 1080p leads what arrived, and a late 1080p goes after the files she has', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  const phone: SourceOptions = { ...pt, device: 'phone' }
+  quick.answer(stream('a', { resolution: 2160 }), stream('b'))
+  const addons = [quick.addon, slow.addon]
+  expect(numbers(await play(addons, phone))).toEqual({ b: 1, a: 2 })
+  slow.answer(stream('c', { seeds: 500 }))
+  const whole = await torrentSources(film, phone, addons, true)
+  expect(numbers(whole)).toEqual({ b: 1, a: 2, c: 3 })
+})
+
+test('a held 1080p leads the better torrent that arrived with it', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  quick.answer(stream('a', { resolution: 2160 }), stream('b'))
+  downloaded = ['b']
+  const found = await play([quick.addon, slow.addon])
+  expect(numbers(found)).toEqual({ b: 1, a: 2 })
+  expect(found).toMatchObject({ next: 1, more: true })
 })

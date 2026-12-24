@@ -1135,14 +1135,14 @@ test('a source reaches the player without the site it was found on or its seeds 
   }
 })
 
-/** Real-Debrid holds nothing and Torrentio and Brazuca each list one 1080p
- * file of the film, alike in all but the addon. */
-function equivalentAddons(key: string) {
-  const listing = (hash: string, file: string) =>
+/** Real-Debrid holds nothing and Torrentio and Brazuca each list one file of
+ * the film, alike in all but the addon and Torrentio's `quality`. */
+function equivalentAddons(key: string, quality = '1080p') {
+  const listing = (hash: string, file: string, name = '1080p') =>
     Response.json({
       streams: [
         {
-          name: '1080p',
+          name,
           title: 'Film 👤 40',
           infoHash: hash.repeat(40),
           behaviorHints: { filename: file },
@@ -1152,7 +1152,8 @@ function equivalentAddons(key: string) {
   forgetAddonAnswers()
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
-    if (url.host === 'torrentio.test') return listing('c', 'Film.T.mp4')
+    if (url.host === 'torrentio.test')
+      return listing('c', 'Film.T.mp4', quality)
     if (url.host.endsWith('brazuca.test')) return listing('d', 'Film.B.mp4')
     if (url.host !== 'api.real-debrid.com')
       return new Response(null, { status: 503 })
@@ -1168,12 +1169,15 @@ const phoneOnData = { device: 'phone', network: 'cellular' }
 
 /** A browser on a Casa with Real-Debrid where Torrentio and Brazuca list
  * equivalent files: the order of their providers, and its reports. */
-async function aggregatePlayback(fixture: ReturnType<typeof useFixture>) {
+async function aggregatePlayback(
+  fixture: ReturnType<typeof useFixture>,
+  quality?: string,
+) {
   const { post, engine } = personalPlayback(fixture)
   const key = 'aggregates-real-debrid'
   const { household } = playback
   await saveDebrid(engine, 'real-debrid', key)
-  equivalentAddons(key)
+  equivalentAddons(key, quality)
   forgetPlaybackAggregates()
   onTestFinished(forgetPlaybackAggregates)
   await post('verificar', { household, enabled: true })
@@ -1223,6 +1227,17 @@ test('equivalent sources follow how each provider played on comparable devices (
   const wifi = { device: 'phone', network: 'wifi' }
   expect(await providers({ context: wifi })).toEqual(['torrentio', 'brazuca'])
   expect(await providers()).toEqual(['torrentio', 'brazuca'])
+})
+
+test('a client that says it is a phone gets 1080p before 4K, unless she picked 4K; a tablet or an older client gets 4K (#3240)', async () => {
+  const { providers } = await aggregatePlayback(useFixture(), '2160p')
+  const fourK = ['torrentio', 'brazuca']
+  const phone = { context: phoneOnData, maxResolution: 2160 }
+  expect(await providers(phone)).toEqual(['brazuca', 'torrentio'])
+  expect(await providers({ ...phone, pickedQuality: true })).toEqual(fourK)
+  const tablet = { device: 'tablet', network: 'wifi' }
+  expect(await providers({ context: tablet })).toEqual(fourK)
+  expect(await providers()).toEqual(fourK)
 })
 
 test('a play report keeps only anonymous counts, and one out of the coarse categories counts nothing (#2576)', async () => {

@@ -2604,6 +2604,10 @@ function useSource(
     const recovery = {
       requestedAudio,
       avoidAudio: avoided.current,
+      // Not the profile's own limit: she asked this play for more (#3240).
+      pickedQuality:
+        (quality > 1080 && quality !== props.profile.maxResolution) ||
+        undefined,
       listed: (found: Listing) => {
         timer.mark('list')
         listed.current = {
@@ -3631,6 +3635,7 @@ type RecoveryOptions = {
   expectedFile?: string
   requestedAudio?: string
   avoidAudio?: string
+  pickedQuality?: true
   listed: (found: Listing) => void
   trace: ResolverAttempt
 }
@@ -3780,6 +3785,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       expectedFile,
       requestedAudio,
       avoidAudio,
+      pickedQuality,
       listed,
       manual,
       failedFiles,
@@ -3794,7 +3800,8 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
     signal.throwIfAborted()
     // The resolver puts the files in her language ahead of a last file
     // that lacks it, unless she picked it (#2705).
-    const last = manual ? {} : previousPlay(props)
+    // A quality she picked above 1080p does not go back to it (#3240).
+    const last = manual || pickedQuality ? {} : previousPlay(props)
     const lastFile =
       last.fileId &&
       !failedFiles.includes(last.fileId) &&
@@ -3817,6 +3824,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
         expectedFile,
         requestedAudio,
         avoidAudio,
+        pickedQuality,
         preferredFile: lastFile,
         pickedFile: (lastFile && last.picked) || undefined,
         manual,

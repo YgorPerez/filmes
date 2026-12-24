@@ -355,7 +355,8 @@ test('While a torrent ranks first, the counts choose which one, and the play wai
   const asked = trackers({ [OPENTRACKR]: { [b]: 1, [c]: 50 } })
   const better = { resolution: 2160 }
   const { played } = appPlay(
-    stream(a, 1),
+    // Held, but too low to lead a better torrent (#3240).
+    stream(a, 1, { resolution: 720 }),
     stream(b, 9, better),
     stream(c, 1, better),
   )
