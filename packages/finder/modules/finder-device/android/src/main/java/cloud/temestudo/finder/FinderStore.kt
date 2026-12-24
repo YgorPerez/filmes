@@ -46,6 +46,9 @@ class FinderStore internal constructor(
         val operations = mutableSetOf<OnlineOperation>()
     }
 
+    /** What the app does once the site took this device out of its Casa (#3373), whichever request heard it. */
+    object Refused { @Volatile var listener: (() -> Unit)? = null }
+
     fun lockProfiles() = synchronized(DownloadStore.lock) {
         activeViewer = null
         localProfile = null
@@ -315,7 +318,10 @@ class FinderStore internal constructor(
     }
 
     fun revokeIfRejected(token: String, status: Int) {
-        if (status == 401 || status == 410) revoke(token)
+        if (status != 401 && status != 410) return
+        val current = token == deviceToken()
+        revoke(token)
+        if (current) Refused.listener?.invoke()
     }
 
     /** Leaves the Casa. The Entrada pessoal (#2102) is her own and stays: "Sair da sua Conta" ends it. With a PIN on

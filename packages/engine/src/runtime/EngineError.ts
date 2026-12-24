@@ -87,6 +87,9 @@ export type ErrorCode = (typeof ERROR_CODES)[number]
  * and Moderação have them. */
 const ERROR_REASONS = [
   'profile_locked',
+  // The Casa's password changed since this browser entered with it (#3373,
+  // `invalid_usage`): it is out of the Casa.
+  'household_access_ended',
   // A Pessoa with that slug exists (`person_exists`).
   'slug_taken',
   // The slug, the name or an alias already finds another Pessoa

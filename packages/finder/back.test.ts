@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { backStep } from './back.ts'
+import { backStep, leavesWithCasa } from './back.ts'
 
 const home = { kind: 'shelf' }
 
@@ -286,4 +286,11 @@ void test('Back never returns to the login or the picker once she is in', () => 
   // The picker's own PIN prompt takes Back; on the login, Back closes the app.
   for (const kind of ['profiles', 'login'])
     assert.deepEqual(backStep({ kind }, false), { step: 'system' })
+})
+
+void test('a device the Casa took out leaves its pages, but not the way in nor its downloads', () => {
+  for (const kind of ['shelf', 'session', 'administration', 'profiles'])
+    assert.equal(leavesWithCasa(kind), true)
+  for (const kind of ['login', 'pair', 'downloads'])
+    assert.equal(leavesWithCasa(kind), false)
 })

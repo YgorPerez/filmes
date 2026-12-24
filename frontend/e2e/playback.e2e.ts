@@ -4363,9 +4363,10 @@ test('a provider outage pauses replacement of a silent file until the viewer ret
   })
   await reactHydrated(start)
   await start.click()
-  const details = page.getByText('Detalhes: provider_unavailable · HTTP 502')
-  await expect(details).toBeVisible()
-  await snap(page, info, 'outage', details.locator('..'))
+  const said = page.getByText(/O Real-Debrid não respondeu/)
+  await expect(said).toBeVisible()
+  await expect(page.getByText(/HTTP \d/)).toHaveCount(0)
+  await snap(page, info, 'outage', said.locator('..'))
   expect(requests).toEqual([0, 1])
   await expect(page.getByRole('button', { name: 'Fonte 1' })).toHaveCount(0)
   await page.evaluate(() => {
@@ -4895,10 +4896,10 @@ test('a legally restricted file offers neither retry nor external playback', asy
   })
   await reactHydrated(start)
   await start.click()
-  const details = page.getByText(/Detalhes: .*HTTP 451/)
-  await expect(details).toBeVisible()
-  await snap(page, info, 'restricted', details.locator('..'))
-  await expect(page.getByText(/O Real-Debrid bloqueou o arquivo/)).toBeVisible()
+  const said = page.getByText(/O Real-Debrid bloqueou o arquivo/)
+  await expect(said).toBeVisible()
+  await expect(page.getByText(/HTTP \d/)).toHaveCount(0)
+  await snap(page, info, 'restricted', said.locator('..'))
   await expect(
     page.getByRole('button', {
       name: /Tentar novamente|Assistir filme|Continuar de|Fonte [0-9]/,
