@@ -8,7 +8,9 @@ import org.json.JSONObject
  * is first checked ([Check]): whether anyone shares it, up to [CHECKED_AT_ONCE] at once, each for at
  * most [CHECK_MS]. The best [PREPARED_AT_ONCE] that answered are prepared; what needs no check (a
  * Real-Debrid file) has a queue of its own, as long. One nobody answered for, or that may open [later],
- * gets a second check once every other failed.
+ * gets a second check once every other failed. A torrent that sent nothing for [QUIET_MS] goes on without its
+ * place, so the next one is prepared beside it, up to [openAtOnce] in all; from there on, one that had
+ * [YIELD_MS] closes for each that waits (#3245).
  *
  * A source in the language the play wants ([wanted]) starts as soon as it is ready (#3243). Without one,
  * the best ready source starts: it waits for a better one in another language, and at most [GRACE_MS] for
@@ -45,6 +47,8 @@ internal class SourceRace<C, T>(
     private val later: (Throwable) -> Boolean = { false },
     /** Speaks the language the play wants: it starts as soon as it is ready (#3243). */
     private val wanted: (C) -> Boolean = { false },
+    /** Torrents that prepare at once while nothing plays, the quiet ones too; no more than [preparedAtOnce], and those keep their places. */
+    private val openAtOnce: Int = preparedAtOnce,
 ) {
     /** The first stage: which candidates [needs] it, and [run], which answers once somebody shares the file. */
     class Check<C>(
@@ -74,6 +78,10 @@ internal class SourceRace<C, T>(
     private var lastError: Throwable? = null
     private var graceOver = false
     private var timer: Any? = null
+    /** Torrents preparing for [QUIET_MS] or longer, the oldest first, and those of them that had [YIELD_MS]. */
+    private val quiet = linkedSetOf<Int>()
+    private val yielding = mutableSetOf<Int>()
+    private val watches = mutableMapOf<Int, List<Any>>()
     /** The winner is in trouble: others are looked for beside it. */
     private var hurried = false
 
@@ -182,7 +190,24 @@ internal class SourceRace<C, T>(
     private fun release(i: Int) {
         val stop = stopOf(states[i]) ?: return
         states[i] = State.Idle
+        unwatch(i)
         stop.cancel()
+    }
+
+    /** [i] prepares: with nothing sent it gives up its place, then, once too many are open, the rest. */
+    private fun watch(i: Int) {
+        if (openAtOnce <= preparedAtOnce || playing) return
+        fun after(ms: Long, into: MutableSet<Int>) = timers.schedule(ms) {
+            into += i
+            if (!paused) launch()
+        }
+        watches[i] = listOf(after(QUIET_MS, quiet), after(YIELD_MS, yielding))
+    }
+
+    private fun unwatch(i: Int) {
+        watches.remove(i)?.forEach(timers::cancel)
+        quiet -= i
+        yielding -= i
     }
 
     private fun stopOf(state: State<T>) = when (state) {
@@ -202,6 +227,9 @@ internal class SourceRace<C, T>(
         states.forEachIndexed { other, state ->
             if (state is State.Checking || state is State.Checked) release(other)
         }
+        val beside = states.count { it is State.Ready || it is State.Preparing }
+        quiet.filter { it != i }.take((beside - BESIDE).coerceAtLeast(0)).forEach(::release)
+        watches.keys.toList().forEach(::unwatch)
         finished(Result.success(candidates[i] to won.value))
     }
 
@@ -210,6 +238,7 @@ internal class SourceRace<C, T>(
         if (keepsOthers && winner != null && ready != null) return play(winner, ready)
         done = true
         timer?.let(timers::cancel)
+        watches.keys.toList().forEach(::unwatch)
         states.forEachIndexed { i, state -> if (i != winner) stopOf(state)?.cancel() }
         finished(if (ready != null) Result.success(candidates[winner] to ready.value) else Result.failure(error!!))
     }
@@ -240,9 +269,11 @@ internal class SourceRace<C, T>(
         val stop = (states[i] as? State.Checked)?.stop ?: RaceCancel()
         states[i] = State.Preparing(stop)
         var answered = false
+        if (checked(i)) watch(i)
         prepare(candidates[i], stop) { result ->
             if (done || answered || stop.cancelled) return@prepare
             answered = true
+            unwatch(i)
             result.fold({ value ->
                 states[i] = State.Ready(stop, value)
                 decide()
@@ -268,8 +299,15 @@ internal class SourceRace<C, T>(
     /** The next file to prepare in one of the two queues, when it has room. */
     private fun nextToPrepare(afterCheck: Boolean): Int? {
         val queue = states.indices.filter { checked(it) == afterCheck }
-        if (queue.count { states[it] is State.Preparing || states[it] is State.Ready } >= preparedAtOnce) return null
-        return queue.firstOrNull { if (afterCheck) states[it] is State.Checked else states[it] == State.Idle }
+        val open = queue.filter { states[it] is State.Preparing || states[it] is State.Ready }
+        if (open.count { it !in quiet } >= preparedAtOnce) return null
+        val next = queue.firstOrNull { if (afterCheck) states[it] is State.Checked else states[it] == State.Idle }
+        if (next == null || !afterCheck || open.size < maxOf(openAtOnce, preparedAtOnce)) return next
+        val oldest = quiet.firstOrNull { it in yielding } ?: return null
+        stopOf(states[oldest])?.cancel()
+        unwatch(oldest)
+        lose(oldest, TorrentQuiet(), silent = !secondRound)
+        return next.takeUnless { done }
     }
 
     private fun nextToCheck(): Int? {
@@ -315,6 +353,13 @@ internal class SourceRace<C, T>(
         const val GRACE_MS = 5_000L
         /** Files prepared at once, in each queue: Real-Debrid allows 250 requests a minute. */
         const val PREPARED_AT_ONCE = 3
+        /** Torrents open at once, those that sent nothing too, and on a device with little memory. */
+        const val OPEN_AT_ONCE = 8
+        const val OPEN_AT_ONCE_SMALL = 5
+        /** One that sent nothing for this long no longer keeps the next from starting. */
+        const val QUIET_MS = 3_000L
+        /** A peer lets a new one in within some 10 seconds: before that, none closes for another. */
+        const val YIELD_MS = 12_000L
         /** Torrents checked at once. */
         const val CHECKED_AT_ONCE = 12
         /** How long a check waits for someone to answer. */

@@ -386,7 +386,9 @@ class SourceRaceTest {
     }
 
     /** Torrents checked before they are prepared (#2699); a name in upper case needs no check. */
-    private class Checked(names: String, val clock: Clock = Clock()) {
+    private class Checked(
+        names: String, val clock: Clock = Clock(), openAtOnce: Int = SourceRace.PREPARED_AT_ONCE, keepsOthers: Boolean = false,
+    ) {
         val prepared = Preparing(names.map { Candidate(it.toString(), "de") })
         val checked = mutableListOf<String>()
         val closed = mutableListOf<String>()
@@ -399,7 +401,7 @@ class SourceRaceTest {
                 checked += c.name
                 cancel.onCancel { closed += c.name }
                 answers[c.name] = done
-            }, later = { it is TorrentQuiet }, wanted = { it.language == "de" }).also { it.start() }
+            }, later = { it is TorrentQuiet }, wanted = { it.language == "de" }, openAtOnce = openAtOnce, keepsOthers = keepsOthers).also { it.start() }
         fun shared(name: String) = answers.getValue(name)(Result.success(Unit))
         val checkedNames get() = checked.joinToString("")
         val preparedNames get() = prepared.started.joinToString("")
@@ -450,6 +452,75 @@ class SourceRaceTest {
         race.prepared.fail("a", TorrentQuiet())
         assertEquals("aba", race.checkedNames)
         assertTrue(race.play.error is RaceExhausted)
+    }
+
+    /**
+     * #3245: torrents somebody shares, each of which takes [holds] ms to be given up (null: it plays 1 s
+     * after it is asked for). When the first one that plays got ready, and how many were tried.
+     */
+    private fun startsAt(holds: List<Long?>, openAtOnce: Int): Pair<Long?, Int> {
+        val clock = Clock()
+        val play = Play(clock)
+        val open = mutableSetOf<Int>()
+        var most = 0
+        var tried = 0
+        SourceRace<Int, String>(
+            holds.indices.toList(),
+            { i, cancel, done ->
+                tried++
+                open += i
+                most = maxOf(most, open.size)
+                cancel.onCancel { open -= i }
+                clock.schedule(holds[i] ?: 1_000) {
+                    if (!cancel.cancelled) {
+                        open -= i
+                        done(if (holds[i] == null) Result.success("url:$i") else Result.failure(TorrentQuiet()))
+                    }
+                }
+            },
+            { _, _ -> true }, clock, check = SourceRace.Check({ true }) { _, _, done -> done(Result.success(Unit)) },
+            finished = { result -> result.onSuccess { play.at = clock.now } },
+            later = { it is TorrentQuiet }, wanted = { true }, openAtOnce = openAtOnce,
+        ).start()
+        clock.advance(200_000)
+        assertTrue("$most open", most <= openAtOnce)
+        return play.at to tried
+    }
+
+    /** The play that took 87 s: five that held their places for the times the log shows, six silent ones, then good ones. */
+    @Test fun torrentsThatSendNothingDoNotKeepAGoodOneWaiting() {
+        val log = listOf<Long?>(16_500, 24_500, 56_000, 39_000, 31_000) + List(6) { 12_700L } + listOf(null, null)
+        // As it was: a quiet one keeps its place, three in all.
+        assertEquals(81_900L, startsAt(log, openAtOnce = SourceRace.PREPARED_AT_ONCE).first)
+        assertEquals(16_000L, startsAt(log, openAtOnce = SourceRace.OPEN_AT_ONCE).first)
+    }
+
+    @Test fun aQuietTorrentGivesItsPlaceAndMayStillWin() {
+        val race = Checked("abcdef", openAtOnce = 5)
+        for (name in "abcdef") race.shared(name.toString())
+        assertEquals("abc", race.preparedNames)
+        race.clock.advance(SourceRace.QUIET_MS)
+        // Three more would be six: the oldest goes on until it had time for somebody to let it in.
+        assertEquals("abcde", race.preparedNames)
+        race.clock.advance(SourceRace.YIELD_MS - SourceRace.QUIET_MS)
+        assertEquals("abcdef", race.preparedNames)
+        assertEquals(listOf("a"), race.closed)
+        race.prepared.ready("b")
+        assertEquals("url:b", race.play.winner)
+    }
+
+    /** Beside the one that plays, only two go on: the quiet ones close first. */
+    @Test fun theQuietOnesCloseWhenOneStarts() {
+        val race = Checked("abcdef", openAtOnce = 8, keepsOthers = true)
+        for (name in "abcdef") race.shared(name.toString())
+        race.clock.advance(SourceRace.QUIET_MS)
+        assertEquals("abcdef", race.preparedNames)
+        race.prepared.ready("e")
+        assertEquals("url:e", race.play.winner)
+        assertEquals("abc", race.closed.sorted().joinToString(""))
+        // And no other opens while it plays.
+        race.clock.advance(60_000)
+        assertEquals("abcdef", race.preparedNames)
     }
 
     @Test fun aFileCountsOnceAsTriedHoweverManyChecksItTakes() {
