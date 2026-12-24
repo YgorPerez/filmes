@@ -4,6 +4,7 @@ import {
   DEVICE_WORDS as WORDS,
   HOUSEHOLD_PAGE,
   householdTechnicalPath,
+  lastUse,
   namedDevices,
 } from '@filmes/finder/household-page'
 import type { ApprovalRequest } from './approval-request'
@@ -19,7 +20,6 @@ import {
   deviceOf,
   DEVICE_VIEW,
   kept,
-  lastUse,
   type Device,
   type HouseholdPage,
 } from './household-view'

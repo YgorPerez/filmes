@@ -6,11 +6,14 @@ import { type ReactNode, useState } from 'react'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WatchTogether } from './access'
-import { device, client } from './app-device'
+import { device, client, network } from './app-device'
 import { tvLink, useFollowTvs, useTvLink, useTvNotice } from './app-remote'
 import { framed } from './app-pages'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
+import { leaveByLink } from './household-leave'
+import { leavingAs } from './household-link-flow'
+import { HouseholdLinkScreen } from './household-link-screen'
 import { InvitationScreen } from './invitation-screen'
 import { WaysOut } from './not-opened'
 import { offlineNote } from './page-cache'
@@ -66,8 +69,10 @@ function Finder({ children }: { children: ReactNode }) {
     changeGroup,
     discoverFilms,
     downloads,
+    enterHousehold,
     exiting,
     goHome,
+    householdLink,
     invitation,
     leaveUnopened,
     navigation,
@@ -113,6 +118,10 @@ function Finder({ children }: { children: ReactNode }) {
     !device.television &&
     shownPath === undefined &&
     framed(app, screen, transientFrame)
+  const leaving =
+    householdLink.step?.step === 'invite' && householdLink.step.leaves
+      ? leavingAs(screen.kind, shelfShell?.chooser.person)
+      : null
   const inShell = !!shelfShell && segments[0] === '(abas)'
   // The native stack takes a moment to draw her shell after Perfis: until
   // then Perfis' route shows what came last, not its page again (#2709).
@@ -171,6 +180,20 @@ function Finder({ children }: { children: ReactNode }) {
           posterWidth={cardWidth}
           report={report}
           exit={invitation.exit}
+        />
+      )}
+      {householdLink.step && (
+        <HouseholdLinkScreen
+          step={householdLink.step}
+          television={device.television}
+          waiting={leaving === 'wait'}
+          enter={() => {
+            const enter = () => void enterHousehold()
+            if (!leaving) return enter()
+            leaveByLink(leaving, device.television, network, enter)
+          }}
+          again={householdLink.again}
+          close={householdLink.close}
         />
       )}
       {playbackTerms.asking && (

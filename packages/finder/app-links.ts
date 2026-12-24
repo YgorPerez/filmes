@@ -25,3 +25,8 @@ export const RELEASE_CERTIFICATES = [
  * asked. The browser moves on to an address without the code.
  * `PersonalAccount.kt` has the same path. */
 export const SIGN_IN_RETURN = '/oauth/app'
+
+/** The page a Link da Casa opens (#3205), in the app too (#3206). The token
+ * goes after the `#`, which no browser sends to a server.
+ * `HouseholdLink.kt` has the same path. */
+export const HOUSEHOLD_LINK_PATH = '/entrar-na-casa'

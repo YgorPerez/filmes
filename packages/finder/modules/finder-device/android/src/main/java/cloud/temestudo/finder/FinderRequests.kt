@@ -73,6 +73,16 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return if (hers) account.siteLink(path) else null
     }
 
+    /**
+     * Entrar na Casa of the Casa this phone is in (#3206): the password and the Link da Casa, with her own Conta's
+     * token. The Conta alone does not say who has the phone: only when [person], the profile the screens are in, is
+     * hers and the site says that what opened it still does.
+     */
+    fun householdShare(account: PersonalAccount, act: String, casa: String, person: String?): Pair<Int, String> {
+        if (person == null || person != account.person() || !proven(person)) return 403 to ""
+        return account.act("casa", JSONObject().put("acao", act).put("casa", casa).toString())
+    }
+
     /** Whether the screens are in the profile of [person] and the site, asked now, says it still opens. */
     private fun proven(person: String) = store.provenInUse(person) { token, bearer -> opens(token, bearer, person) }
 
@@ -94,7 +104,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (action != "files") recovery = null
         body.put("proof", proof)
         if (action == "exit") proof = null
-        val transfer = action in setOf("files", "exportar", "backup", "preview", "restore", "cancel")
+        val transfer = action in setOf("compartilhar", "files", "exportar", "backup", "preview", "restore", "cancel")
         val bearer = if (transfer) store.bearer(token) else token
         val checking = action == "files" && body.optString("step") == "status"
         if (action == "files" && !checking) {

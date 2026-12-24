@@ -585,6 +585,36 @@ class PersonalAccountTest {
         assertEquals(1, phone.approvals())
     }
 
+    @Test fun theCasasPasswordAndLinkComeOnlyInHerOwnProfileInUse() {
+        val phone = SharedPhone()
+        phone.account.read("perfil")
+        phone.site.routes["/api/pessoal/casa"] = MutableList(9) { 200 to """{"password":"uma senha"}""" }
+        fun asked() = phone.site.seen.filter { it.first == "/api/pessoal/casa" }
+        fun read(person: String?, locked: String? = null): Int {
+            phone.site.routes["/api/tv/perfis"] = mutableListOf(200 to phone.roster(locked).toString())
+            return phone.requests.householdShare(phone.account, "senha", "home", person).first
+        }
+        // At the picker, in hers without its PIN, and in someone else's.
+        assertEquals(403, read(null))
+        phone.choose("bruno", pin = false)
+        assertEquals(403, read("bruno"))
+        phone.choose("caio", pin = false)
+        assertEquals(403, read("caio"))
+        assertEquals(403, read("bruno"))
+        // Her PIN changed on the site.
+        phone.choose("bruno", pin = true)
+        assertEquals(403, read("bruno", locked = "bruno"))
+        assertEquals(0, asked().size)
+
+        phone.choose("bruno", pin = true)
+        assertEquals(200, read("bruno"))
+        val (_, bearer, body) = asked().single()
+        // Her Conta's token, never the Casa's.
+        assertFalse(bearer!!.contains("casa"))
+        assertEquals("senha", JSONObject(body).getString("acao"))
+        assertEquals("home", JSONObject(body).getString("casa"))
+    }
+
     @Test fun aQrSheReadsOpensTheSiteAsHerOnlyFromHerOwnProfile() {
         val phone = SharedPhone()
         val account = phone.account

@@ -1,7 +1,10 @@
 // Casa Moreira for the screen stories (#2988), as a paired device reads it.
 import farol from '../../frontend/src/ui/fixture-posters/tt9000101.svg?url'
 import milagres from '../../frontend/src/ui/fixture-posters/tt9000601.svg?url'
+import type { DrawnLink } from './household-enter-source'
 import type { HouseholdHome } from './household-page'
+import { QR } from './story-qr'
+import { ORIGIN } from './story-you'
 
 export const FAROL = {
   film: 'tt9000101',
@@ -49,4 +52,11 @@ export const HOUSEHOLD: HouseholdHome = {
     deepl: true,
     openSubtitles: false,
   },
+}
+
+/** Its Link da Casa, with the QR's picture (#3206). */
+export const LINK: DrawnLink = {
+  url: `${ORIGIN}/entrar-na-casa#${'k'.repeat(43)}`,
+  until: '27 nov 2026',
+  qr: QR,
 }

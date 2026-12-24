@@ -29,7 +29,7 @@ private val PERSONAL_READS = setOf(
 /** What she does from Você, Amigos and Listas (#2155), and in a Sessão (#2172): her Voto, Hoje é este and O que
  * assistir?; each a JSON POST. */
 private val PERSONAL_ACTS = setOf(
-    "editar", "importar", "marcar", "autorizar-perfil", "seguir", "convite-criar", "convite-cancelar", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
+    "casa", "editar", "importar", "marcar", "autorizar-perfil", "seguir", "convite-criar", "convite-cancelar", "curtir", "comentar", "comentario-apagar", "lista-criar", "lista-salvar", "lista-excluir",
     "aparencia", "lista-copiar", "denunciar", "bloquear", "diario", "favoritos", "sessao-votar", "sessao-contar", "sessao-editar", "sessao-hoje", "sessao-pedir",
 )
 

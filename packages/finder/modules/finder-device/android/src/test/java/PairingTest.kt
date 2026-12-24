@@ -53,6 +53,20 @@ class PairingTest {
             assertThrows(IllegalArgumentException::class.java) { siteQr(path, context) }
     }
 
+    @Test fun theCasasLinkScansToItsPageOnThisSiteOnly() {
+        val context = RuntimeEnvironment.getApplication()
+        val path = "/entrar-na-casa#" + "aB-_".repeat(10) + "xyz"
+        val screen = householdLinkScreen(JSONObject().put("path", path).put("until", "27 nov 2026").put("proof", "secret"), context)
+        assertEquals("$ORIGIN$path", screen.getString("url"))
+        assertEquals("27 nov 2026", screen.getString("until"))
+        assertEquals("$ORIGIN$path", scanned(screen))
+        assertFalse(screen.has("proof"))
+        for (other in listOf(".evil.example$path", "@evil.example$path", "/entrar-na-casa#short", "$path/x", "/entrar"))
+            assertThrows(IllegalArgumentException::class.java) {
+                householdLinkScreen(JSONObject().put("path", other).put("until", "27 nov 2026"), context)
+            }
+    }
+
     @Test fun theTvCodeScansToThePublicApprovalPageWithoutThePollToken() {
         val url = "$ORIGIN/tv?codigo=ABCDEFGH"
         val response = JSONObject().put("url", url).put("code", "ABCDEFGH").put("pollToken", "secret")

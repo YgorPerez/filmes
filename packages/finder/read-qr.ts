@@ -12,6 +12,7 @@ export async function readQr(ways: {
   /** Whose profile is open. */
   person: string
   session: (path: string) => void
+  household: (link: string) => void
   control: (code: string) => void
 }) {
   goesOut()
@@ -24,6 +25,7 @@ export async function readQr(ways: {
   )
   if (question) return ask(question)
   if (place?.opens === 'session') return ways.session(place.path)
+  if (place?.opens === 'household') return ways.household(place.link)
   if (place?.opens === 'control') return ways.control(place.code)
   if (place)
     await account

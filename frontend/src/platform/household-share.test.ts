@@ -1,8 +1,11 @@
 import {
+  cancelHouseholdLink,
   createHousehold,
+  householdTvs,
   makeEngine,
   readHouseholdAccess,
   setHouseholdLogin,
+  tvProfiles,
 } from '@filmes/engine'
 import { sharedAccess } from '../../server/administration'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
@@ -368,3 +371,159 @@ test.each([
     expect(f.docs.read(path)).toBe(before)
   },
 )
+
+const fromApp = async (
+  action: 'casa-convite' | 'casa-entrar',
+  chave: unknown,
+  ip: string,
+  headers: Record<string, string> = {},
+) =>
+  serveTv(
+    new Request(`${tvOrigin}/api/tv/${action}`, {
+      method: 'POST',
+      headers: { 'x-forwarded-for': ip, ...headers },
+      body: JSON.stringify({ chave }),
+    }),
+    action,
+  )
+
+test('the app reads whose Casa the link is of and enters it, as with the password (#3206)', async () => {
+  const { link, engine, log } = await site(useFixture().vars)
+  const chave = (await link()).url.split('#')[1]
+  const seen = await fromApp('casa-convite', chave, '192.0.2.30')
+  expect(seen.headers.get('cache-control')).toContain('no-store')
+  expect(await seen.json()).toEqual({
+    name: 'Casa do Bruno',
+    household: tvCasa,
+  })
+  const entered = await fromApp('casa-entrar', chave, '192.0.2.30')
+  expect(entered.headers.get('set-cookie')).toBeNull()
+  const paired = (await entered.json()) as { deviceToken: string }
+  const inside = await engine.run(tvProfiles(paired.deviceToken))
+  expect(inside.output).toMatchObject({ household: tvCasa, target: false })
+  expect(JSON.stringify(paired)).not.toContain(chave)
+  expect(JSON.stringify(log.mock.calls)).not.toContain(chave)
+
+  await engine.run(setHouseholdLogin(tvCasa, 'sala-bruno', 'outra senha'), {
+    owner: 'bruno',
+  })
+  expect((await engine.run(tvProfiles(paired.deviceToken))).exitCode).not.toBe(
+    0,
+  )
+})
+
+test('a page of any site, a cookie or a token cannot enter for the app (#3206)', async () => {
+  const { link } = await site(useFixture().vars)
+  const chave = (await link()).url.split('#')[1]
+  const others: Record<string, string>[] = [
+    { origin: tvOrigin },
+    { origin: 'https://other.example' },
+    { cookie: 'finder_casa=x' },
+    { authorization: 'Bearer token' },
+  ]
+  for (const headers of others)
+    for (const action of ['casa-convite', 'casa-entrar'] as const)
+      expect((await fromApp(action, chave, '192.0.2.31', headers)).status).toBe(
+        403,
+      )
+})
+
+test('in the app a cancelled link, a made-up one and no link are the same 404 (#3206)', async () => {
+  const { post, asBruno, link } = await site(useFixture().vars)
+  const chave = (await link()).url.split('#')[1]
+  await post('cancelar', { casa: tvCasa }, asBruno)
+  const said = new Set<string>()
+  for (const action of ['casa-convite', 'casa-entrar'] as const)
+    for (const token of [chave, 'x'.repeat(43), 'curto']) {
+      const refused = await fromApp(action, token, '192.0.2.32')
+      said.add(refused.status + (await refused.text()))
+    }
+  expect([...said]).toEqual(['404{"error":"not_found"}'])
+  expect((await fromApp('casa-entrar', 7, '192.0.2.32')).status).toBe(400)
+  expect(
+    (await fromApp('casa-entrar', 'x'.repeat(65), '192.0.2.32')).status,
+  ).toBe(400)
+})
+
+test('the app and the site share the limits of the link, asked for at once too (#3206)', async () => {
+  const { post, link } = await site(useFixture().vars)
+  const chave = (await link()).url.split('#')[1]
+  const at = (ip: string) => ({ headers: { 'x-forwarded-for': ip } })
+  for (let i = 0; i < 12; i++)
+    await post('aceitar', { chave }, at('192.0.2.33'))
+  const entered = (
+    await times(20, () => fromApp('casa-entrar', chave, '192.0.2.33'))
+  ).map(({ status }) => status)
+  expect(howMany(entered, 200)).toBe(8)
+  expect(howMany(entered, 429)).toBe(12)
+  expect((await post('aceitar', { chave }, at('192.0.2.33'))).status).toBe(429)
+
+  const wrong = 'x'.repeat(43)
+  for (const [ip, ask] of [
+    ['192.0.2.34', () => fromApp('casa-entrar', wrong, '192.0.2.34')],
+    ['192.0.2.35', () => fromApp('casa-convite', wrong, '192.0.2.35')],
+    ['192.0.2.36', () => post('convite', { chave: wrong }, at('192.0.2.36'))],
+  ] as const) {
+    const tried = (await times(25, ask)).map(({ status }) => status)
+    expect(howMany(tried, 404)).toBe(10)
+    expect(howMany(tried, 429)).toBe(15)
+    expect((await fromApp('casa-entrar', chave, ip)).status).toBe(429)
+    expect((await post('aceitar', { chave }, at(ip))).status).toBe(429)
+  }
+
+  for (let i = 0; i < 10; i++) await byDevice('errada', '192.0.2.37')
+  expect((await fromApp('casa-entrar', chave, '192.0.2.37')).status).toBe(429)
+})
+
+test('a device’s entries by the password count with those by the link, asked for at once too', async () => {
+  const { post, link } = await site(useFixture().vars)
+  const chave = (await link()).url.split('#')[1]
+  const ip = '192.0.2.38'
+  for (let i = 0; i < 14; i++)
+    expect((await fromApp('casa-entrar', chave, ip)).status).toBe(200)
+  const entered = await times(9, () => byDevice(PASSWORD, ip))
+  expect(howMany(entered, 200)).toBe(6)
+  expect(howMany(entered, 429)).toBe(3)
+  expect(await byDevice(PASSWORD, ip)).toBe(429)
+  expect((await fromApp('casa-entrar', chave, ip)).status).toBe(429)
+  const headers = { 'x-forwarded-for': ip }
+  expect((await post('aceitar', { chave }, { headers })).status).toBe(429)
+})
+
+test('a link cancelled while someone enters by it lets no one in, a device or a browser', async () => {
+  const here = await site(useFixture().vars)
+  const { engine, post, link } = here
+  const chave = (await link()).url.split('#')[1]
+  const headers = cookieOf(
+    await post('aceitar', { chave: await secondCasa(here) }),
+  )
+  const { run } = engine
+  /** Cancels it right after it proved good, before what comes next. */
+  const cancelNext = () => {
+    const held = vi
+      .spyOn(engine, 'run')
+      .mockImplementation(async (...asked: Parameters<typeof run>) => {
+        const done = await run(...asked)
+        if (JSON.stringify(done.output ?? null).includes('"session"')) {
+          held.mockRestore()
+          const casa = cancelHouseholdLink({ household: tvCasa })
+          await engine.run(casa, { owner: 'bruno' })
+        }
+        return done
+      })
+  }
+  cancelNext()
+  const device = await fromApp('casa-entrar', chave, '192.0.2.39')
+  expect(device.status).toBe(404)
+  expect(await device.json()).toEqual({ error: 'not_found' })
+  const devices = await engine.run(householdTvs(tvCasa), { owner: 'bruno' })
+  expect(devices.output).toEqual([])
+
+  const next = (await link()).url.split('#')[1]
+  cancelNext()
+  const browser = await post('aceitar', { chave: next }, { headers })
+  expect(browser.status).toBe(404)
+  expect(browser.headers.get('set-cookie')).toBeNull()
+  // The Casa this browser was in stays.
+  expect(await seesProfiles(headers)).toBe(true)
+})
