@@ -110,7 +110,7 @@ const ANA: EnterSource = {
     identifier: 'casa-moreira',
     configuredOn: '12 out 2026',
     password: true,
-    linkUntil: '27 nov 2026',
+    linkUntil: '26 nov 2026',
   }),
   password: async () => ({ identifier: 'casa-moreira', password: PASSWORD }),
   share: async () => LINK,
@@ -142,7 +142,7 @@ type Play = {
 export const PhoneDono = {
   ...own(),
   play: async ({ canvas }: Play) => {
-    await canvas.findByText(ENTER_WORDS.linkOn('27 nov 2026'))
+    await canvas.findByText(ENTER_WORDS.linkOn('26 nov 2026'))
   },
 }
 

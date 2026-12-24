@@ -106,10 +106,10 @@ test('a Dono member on her own Conta reads the password, shares the link and can
   const link = (await (await ask('compartilhar')).json()) as object
   expect(link).toEqual({
     path: expect.stringMatching(/^\/entrar-na-casa#[\w-]{43}$/),
-    until: '27 nov 2026',
+    until: '26 nov 2026',
   })
   expect(await (await ask('estado')).json()).toMatchObject({
-    access: { linkUntil: '27 nov 2026' },
+    access: { linkUntil: '26 nov 2026' },
   })
   expect((await ask('cancelar')).status).toBe(200)
   expect(await (await ask('estado')).json()).not.toMatchObject({

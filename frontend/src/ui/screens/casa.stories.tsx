@@ -319,7 +319,7 @@ const sharing = () => {
     if (action === 'compartilhar')
       return Response.json({
         url: 'https://finder.example/entrar-na-casa#exemplo',
-        until: '27 nov 2026',
+        until: '26 nov 2026',
         qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M1 1h1v1H1zM2 2h1v1H2z"/></svg>',
       })
     return action === 'cancelar' ? Response.json({}) : real(input, init)

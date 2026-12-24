@@ -1,4 +1,4 @@
-import { shareHousehold, type Engine } from '@filmes/engine'
+import { addDays, shareHousehold, type Engine } from '@filmes/engine'
 import {
   HOUSEHOLD_LINK_PATH,
   type HouseholdLinkShown,
@@ -11,6 +11,10 @@ import { shortDate } from '#/ui/dates'
 // on the site with her own Conta, minutes ago. The Casa's code and a phone's
 // approval of itself are not enough. The password never leaves here.
 
+/** The last day a link that stops on `expiresOn` works. */
+export const lastLinkDay = (expiresOn: string) =>
+  shortDate(addDays(expiresOn, -1))
+
 /** The link as a device shows it: it adds its own site and draws the QR. */
 export const linkShown = ({
   token,
@@ -20,7 +24,7 @@ export const linkShown = ({
   expiresOn: string
 }): HouseholdLinkShown => ({
   path: `${HOUSEHOLD_LINK_PATH}#${token}`,
-  until: shortDate(expiresOn),
+  until: lastLinkDay(expiresOn),
 })
 
 /** Whether this approval may show the link on this device. */

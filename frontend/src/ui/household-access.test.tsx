@@ -40,7 +40,7 @@ const casa = (
 ) => ({ ...CONFIGURED_HOUSEHOLD, access, ...more })
 const LINK_ONLY = {
   opened: true,
-  status: { configuredOn: '18 dez 2025', linkUntil: '27 nov 2026' },
+  status: { configuredOn: '18 dez 2025', linkUntil: '26 nov 2026' },
 } as const
 
 it('a link still working can be cancelled when the server can no longer read it', async () => {

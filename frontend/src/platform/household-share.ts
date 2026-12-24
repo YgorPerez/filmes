@@ -11,11 +11,11 @@ import {
 } from '@filmes/engine'
 import { HOUSEHOLD_LINK_PATH } from '@filmes/finder/household-page'
 import { renderSVG } from 'uqr'
+import { lastLinkDay } from '../../server/household-link'
 import type {
   HouseholdInvite,
   HouseholdShareAction,
 } from '#/content/household-share'
-import { shortDate } from '#/ui/dates'
 import { logEngineError } from './engine-log'
 import { object } from './is-object'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
@@ -86,7 +86,7 @@ async function forOwner(
     await engine.run(shareHousehold({ household }), as),
     ({ token, expiresOn }) => {
       const url = `${origin}${HOUSEHOLD_LINK_PATH}#${token}`
-      return { url, until: shortDate(expiresOn), qr: renderSVG(url) }
+      return { url, until: lastLinkDay(expiresOn), qr: renderSVG(url) }
     },
   )
 }

@@ -88,7 +88,7 @@ test('a Dono signed in to the site is given the password and the link, never kep
   const { url, until, qr } = await link()
   // After the `#`: no browser sends it, so no server's log has it.
   expect(url).toMatch(/^https:\/\/finder\.example\/entrar-na-casa#[\w-]{43}$/)
-  expect(until).toBe('27 nov 2026')
+  expect(until).toBe('26 nov 2026')
   expect(qr).toMatch(/^<svg/)
   expect(url + qr).not.toContain(PASSWORD)
 })
