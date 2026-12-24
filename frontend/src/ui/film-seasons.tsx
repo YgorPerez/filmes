@@ -360,6 +360,7 @@ function usePageSeason(
   show: ShowSeasonsProps['show'],
   resume: ReturnType<typeof useEpisodeHash>,
 ) {
+  useMainEpisode(page, show, resume)
   return useSeason(
     page.id,
     page.seasons,
@@ -400,7 +401,6 @@ export function ShowSeasons({
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
   const resume = useEpisodeHash()
   const browse = usePageSeason(page, show, resume)
-  useMainEpisode(page, show, resume)
   const marking = episodeMarking(page, watched, done, browse.stay)
   return (
     <section

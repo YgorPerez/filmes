@@ -287,6 +287,19 @@ function RemoveFromContinue({ household, selected, item }: CasaPlayerProps) {
   )
 }
 
+/** Looks for the sources of the episode the main button plays (#3241), until
+ * one plays. */
+function useMainEpisode(
+  playback: ComponentProps<typeof CasaEpisodes>['playback'],
+  main: CasaEpisode | undefined,
+  playing: boolean,
+) {
+  useEarlySources(
+    main && { ...playback, episode: played(main), position: 0 },
+    playing,
+  )
+}
+
 /** A series' seasons, each episode with its play button. */
 function CasaEpisodes({
   ask,
@@ -316,10 +329,9 @@ function CasaEpisodes({
       interrupted: item.position ? item.episode?.episode : undefined,
     },
   )
-  const main = episodes.find((e) => e.episode === show.main)
-  // Before the tap, what the main button plays (#3241).
-  useEarlySources(
-    main && { ...playback, episode: played(main), position: 0 },
+  useMainEpisode(
+    playback,
+    episodes.find((e) => e.episode === show.main),
     Boolean(show.selection[0] ?? resume),
   )
   return (

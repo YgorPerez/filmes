@@ -60,20 +60,24 @@ async function ask(
     timed('addon-' + addon.name, () => listStreams(addon, media, until, ref))
   const running = pending.get(ref)
   if (!running) return search(signal)
-  try {
-    return await running.listing
-  } catch (error) {
-    // It began before this request, whose own search would still have the
-    // time that one was ahead: a play is no worse off for the list its page
-    // asked before the tap (#3241).
-    const ahead = now - running.began
+  const ahead = now - running.began
+  return running.listing.catch((error: unknown) => {
     if (ahead < WORTH_ASKING_MS || rests(addon)) throw error
-    return (
-      pending.get(ref)?.listing ??
-      search(AbortSignal.any([signal, AbortSignal.timeout(ahead)]))
-    )
-  }
+    return askedAgain(ref, search, signal, ahead)
+  })
 }
+
+/** What a request that joined a search already on its way does when it fails:
+ * its own would still have the time that one was `ahead`, so a play is no
+ * worse off for the list its page asked before the tap (#3241). */
+const askedAgain = (
+  ref: string,
+  search: (until: AbortSignal) => Promise<Stream[]>,
+  signal: AbortSignal,
+  ahead: number,
+) =>
+  pending.get(ref)?.listing ??
+  search(AbortSignal.any([signal, AbortSignal.timeout(ahead)]))
 
 async function listStreams(
   addon: Addon,
