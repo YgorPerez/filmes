@@ -1134,7 +1134,7 @@ test(
         await expect(mixed).toBeInViewport({ ratio: 1 })
         const help = dialog.getByRole('button', { name: 'Como votar' })
         await help.click()
-        await expect(dialog.getByText(/filmes extras/)).toBeInViewport()
+        await expect(dialog.getByText(/títulos extras/)).toBeInViewport()
         await help.click()
         await back.click()
         await pressVote(page)
