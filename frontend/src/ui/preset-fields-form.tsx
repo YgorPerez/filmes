@@ -12,11 +12,12 @@ import {
 } from '#/content/request-form'
 import type { DefaultsChoices } from '#/platform/households'
 import { DjPanel, PanelButton, usePanel } from './adjust'
-import { chipMoods, HOUSEHOLD_DEFAULTS } from './household-settings'
+import { chipMoods, movedSteps } from '@filmes/finder/ask-lines'
+import { HOUSEHOLD_DEFAULTS } from './household-settings'
 import { TriChip } from './ds/chip'
 import { Option } from './ds/option'
 import { SelectField, ActionTextField } from './person-parts'
-import { kindIn, movedSteps, ONLY_OURS, listSizeOf } from './request-summary'
+import { kindIn, ONLY_OURS, listSizeOf } from './request-summary'
 import { Button, BusyLabel, AppLink } from './ds/button'
 import {
   sessionCountSubmit,

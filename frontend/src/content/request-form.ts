@@ -10,6 +10,13 @@ import type {
   ListFilters,
 } from '@filmes/engine'
 import { kindOfFields } from '@filmes/finder/ask-words'
+import {
+  DEFAULT_OFFERS,
+  MAX_CHILD_AGE,
+  MIN_RATINGS,
+  PRESENT_CHILD,
+  UNSEEN_SHOWN,
+} from '@filmes/finder/ask-fields'
 import { oneOf, type MutationFields } from './form-fields'
 import {
   fieldsOf,
@@ -152,7 +159,7 @@ const seriesOrderChoices = Object.keys(
 ) as SeriesOrderChoice[]
 
 /** The oldest child the Restrição takes (the engine's `MAX_CHILD_AGE`). */
-export const MAX_CHILD_AGE = 17
+export { MAX_CHILD_AGE }
 
 /** The Session the form asks for, with the engine's field names
  * (`RecommendSessionRequest`). */
@@ -270,12 +277,6 @@ export const SESSION_OFFERS = {
 
 export type SessionOffer = keyof typeof SESSION_OFFERS
 
-/** What counts with no offer chosen: as the Galeria's default. */
-export const DEFAULT_SESSION_OFFERS: readonly SessionOffer[] = [
-  'assinatura',
-  'gratis',
-]
-
 /** The badges of "Classificação indicativa" (#1531), as the Galeria's
  * "Classificação até". */
 export const SESSION_AGE_RATINGS = ['L', '10', '12', '14', '16'] as const
@@ -293,8 +294,7 @@ function galleryFiltersOf(
     (offer) => asked.has(offer),
   )
   const service = Object.keys(state.services ?? {}).length > 0
-  const plain =
-    offers.length === 0 || offers.join() === DEFAULT_SESSION_OFFERS.join()
+  const plain = offers.length === 0 || offers.join() === DEFAULT_OFFERS
   const rating = SESSION_AGE_RATINGS.find(
     (badge) => badge === field(form, 'classificacao'),
   )
@@ -347,7 +347,7 @@ const checked = (form: Filters, name: string) =>
 
 /** The form field that says the "Só o que ninguém viu" chip was on
  * the form, so an unchecked chip is a "no" (#996). */
-export const UNSEEN_SHOWN = 'sem-ja-visto-campo'
+export { UNSEEN_SHOWN }
 
 /** "Só o que ninguém viu", on by default in a Sessão (#996): `false`
  * when the form showed the chip and it went unchecked; otherwise nothing,
@@ -364,7 +364,7 @@ const unseenOf = (form: Filters): boolean | undefined =>
  * (#1116): its box unchecked is then the child Restrição off tonight. */
 export const PRESENT_CHILD_SHOWN = 'crianca-presente-mostrada'
 /** The box itself, its value the youngest child's age. */
-export const PRESENT_CHILD = 'crianca-presente'
+export { PRESENT_CHILD }
 
 /** The child's age the form asks (#1116): the one picked (the Programa's
  * chips, the Restrições in "Ajustar"), else the "por causa de" box's, or `false` with the
@@ -431,7 +431,7 @@ const YEARS = [1870, 2100] as const
 
 /** The Nota mínima's choices (#648), the engine's steps above the floor:
  * 7 is the floor every film already has. */
-export const MIN_RATINGS = [7.5, 8, 8.5, 9, 9.5] as const
+export { MIN_RATINGS }
 
 /** The votes' range (#648), the engine's. */
 const MIN_VOTES_RANGE = [1000, 1_000_000] as const

@@ -5,6 +5,7 @@ import {
   withPosters,
 } from './favorites'
 import type { FavoriteAsk } from '@filmes/finder/favorites'
+import type { SeedTile as SharedTile } from '@filmes/finder/seed-tiles'
 import { forgetGoneHouseholds } from '../../server/subtitles/index'
 import { tasteView } from './taste-view'
 import { titleCards, type CardSource } from './title-cards'
@@ -934,15 +935,8 @@ export async function toggle(
 // TMDB answers (#1507); the 3 tiles a pick opens come with theirs. The tile keeps the Catálogo's title, the Título
 // brasileiro (TMDB's pt-BR title among its sources, #468). Server only.
 
-/** A tile as the grid draws it. */
-export type GridTile = {
-  readonly id: string
-  readonly title: string
-  readonly year: number | null
-  readonly poster: string | null
-  /** No Presente has seen it ("novo pra vocês"). */
-  readonly newToThem: boolean
-}
+/** A tile as the grid draws it, the app's too. */
+export type GridTile = SharedTile
 
 /** The grid's tiles, or a refusal (a Presente the engine does not know,
  * the engine down): the grid then stays out of the form. */
@@ -962,7 +956,10 @@ const logFailure = ({ code, message }: { code: string; message: string }) => {
 }
 
 /** A tile as the grid draws it, with the cover `poster`. */
-const gridTile = (tile: SeedTile, poster: string | null): GridTile => ({
+const gridTile = (
+  tile: Omit<SeedTile, 'origin'>,
+  poster: string | null,
+): GridTile => ({
   id: tile.id,
   title: tile.title,
   year: tile.year,
@@ -984,9 +981,9 @@ async function seedCovers(
 }
 
 /** The tiles with their covers; a tile with no cover keeps its title. */
-async function withCovers(
+export async function withCovers(
   run: Engine['run'],
-  tiles: ReadonlyArray<SeedTile>,
+  tiles: ReadonlyArray<Omit<SeedTile, 'origin'>>,
 ): Promise<GridTile[]> {
   const posters = await seedCovers(
     run,

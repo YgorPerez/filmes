@@ -114,6 +114,7 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
     page === 'shelf' ||
     page === 'filters' ||
     page === 'remote' ||
+    page === 'ask' ||
     (screen.kind === 'shelf' && screen.film) ||
     (device.television &&
       page === 'search' &&

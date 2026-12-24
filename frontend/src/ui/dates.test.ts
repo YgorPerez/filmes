@@ -4,7 +4,7 @@ import { shortDate, weekdayDate, dayAndMonth, listed } from './dates'
 import { excerpt } from './social-labels'
 import { initialsOf } from './social-queries'
 import { ownSourceText, sessionSourceText, sourceText } from './account-labels'
-import { decadesLine } from './request-summary'
+import { decadesLine } from '@filmes/finder/ask-lines'
 import { tabOf } from './came-from'
 
 // Where she came from (#1039): what a move from one history entry to the next records, and what a move back finds.

@@ -97,6 +97,9 @@ type LineProps = {
   /** Opens the filter's page; none, the line has it all. `always`, the page
    * has more than the values; `preferred`, the TV's focus is back on it. */
   all?: { open: () => void; always: boolean; preferred: boolean }
+  /** The TV's left goes on from the first chip, to what stands beside the
+   * lines (O que assistir?). */
+  leaves?: boolean
   /** The TV's focus lands on the line's first chip, or on this value's. */
   first: boolean
   landing?: string
@@ -117,7 +120,11 @@ export function FilterLine({ title, television, ref, ...props }: LineProps) {
         onAll={television ? undefined : more?.open}
       />
       <View ref={line} style={bleed(television)}>
-        <Row television={television} atEnd={television && more?.preferred}>
+        <Row
+          television={television}
+          atEnd={television && more?.preferred}
+          leaves={props.leaves}
+        >
           {shown.map(({ value, label, state }, i) => (
             <View key={value} ref={chip(value)} collapsable={false}>
               <TriSeat
@@ -147,7 +154,7 @@ export function FilterLine({ title, television, ref, ...props }: LineProps) {
 }
 
 /** Out of the page's margin, where what scrolls sideways goes. */
-const bleed = (television: boolean) => ({
+export const bleed = (television: boolean) => ({
   marginHorizontal: -(television
     ? theme.spacing.gutterWide
     : theme.spacing.gutter),
@@ -155,12 +162,14 @@ const bleed = (television: boolean) => ({
 
 /** What scrolls sideways. On the TV the focus stays on the line as it walks
  * it, and comes back to the chip it left. */
-function Row({
+export function Row({
   television,
   atEnd,
+  leaves,
   children,
 }: {
   television: boolean
+  leaves?: boolean
   /** Opens scrolled to its last chip, the one that takes the focus: the
    * focus a page opens with does not scroll the line by itself. */
   atEnd?: boolean
@@ -192,12 +201,18 @@ function Row({
       {children}
     </ScrollView>
   )
-  return television ? <Walked>{chips}</Walked> : chips
+  return television ? <Walked leaves={leaves}>{chips}</Walked> : chips
 }
 
 /** A line the remote walks with left and right. */
-export const Walked = ({ children }: { children: ReactNode }) => (
-  <TVFocusGuideView autoFocus trapFocusLeft trapFocusRight>
+export const Walked = ({
+  leaves = false,
+  children,
+}: {
+  leaves?: boolean
+  children: ReactNode
+}) => (
+  <TVFocusGuideView autoFocus trapFocusLeft={!leaves} trapFocusRight>
     {children}
   </TVFocusGuideView>
 )
@@ -206,10 +221,13 @@ export const Walked = ({ children }: { children: ReactNode }) => (
 export function LineHead({
   title,
   note,
+  all = FILTER_LAYOUT_WORDS.showAll,
   onAll,
 }: {
   title: string
   note?: string
+  /** The words of the way to its page. */
+  all?: string
   onAll?: () => void
 }) {
   return (
@@ -228,12 +246,10 @@ export function LineHead({
           variant="quiet"
           focusable
           className="mr-[-9px]"
-          accessibilityLabel={FILTER_LAYOUT_WORDS.showAllOf(title)}
+          accessibilityLabel={`${all}, ${title}`}
           onPress={onAll}
         >
-          <Words className="text-body-m text-fg-2">
-            {FILTER_LAYOUT_WORDS.showAll} ›
-          </Words>
+          <Words className="text-body-m text-fg-2">{all} ›</Words>
         </Button>
       )}
     </View>
