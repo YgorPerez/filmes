@@ -14,11 +14,11 @@ import { noindexHead } from '#/ui/route-head'
 export const Route = createFileRoute('/u/$handle/estatisticas')({
   validateSearch: (search) => ({
     ano: searchYear(search.ano) ?? undefined,
-    tipo: kindSearch(search.tipo, 'all'),
+    tipo: kindSearch(search.tipo),
   }),
   loaderDeps: ({ search }) => ({
     year: search.ano ?? null,
-    kind: searchKind(search.tipo, 'all'),
+    kind: searchKind(search.tipo),
   }),
   loader: async ({ params, deps }) => {
     const page = await readPublicStatsPage({
@@ -43,7 +43,7 @@ function PublicStatsRoute() {
   const { handle } = Route.useParams()
   const { page } = Route.useLoaderData()
   const { ano, tipo } = Route.useSearch()
-  const kind = searchKind(tipo, 'all')
+  const kind = searchKind(tipo)
   return (
     <PublicShell owner={owner} handle={handle}>
       <PublicStatsScreen

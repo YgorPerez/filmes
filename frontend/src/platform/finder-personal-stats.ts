@@ -175,6 +175,8 @@ export async function readReview(
     engine,
     person,
     year,
+    // The story of the films, as the installed APKs read it.
+    'films',
     accountOwner ?? person,
   )
   if (!page || page === 'unknown') return page
@@ -200,7 +202,9 @@ export async function readReview(
     favouriteChoice: favouriteChoice && choiceOf(favouriteChoice),
     values: reviewValuesOf(page.review, page.covers),
     ...(person === accountOwner && {
-      sharePath: publicYearInReviewPath(person, year, 'all'),
+      // The installed TVs draw a QR of this very address only
+      // (`siteQr`, PairingScreen.kt).
+      sharePath: `${publicYearInReviewPath(person, year)}?tipo=tudo`,
     }),
   }
 }

@@ -418,12 +418,12 @@ export const KIND_PARAM: Readonly<Record<StatsKind, string>> = {
   all: 'tudo',
 }
 
-/** `?ano=2025&tipo=series`, the parts that are not the default: `plain` is
- * the kind the page counts without one. */
-const query = (year: number | null, kind: StatsKind, plain: StatsKind) => {
+/** `?ano=2025&tipo=series`, the parts that are not the default: every page
+ * counts everything without a kind (#3321). */
+const query = (year: number | null, kind: StatsKind) => {
   const parts = [
     year === null ? null : `ano=${year}`,
-    kind === plain ? null : `tipo=${KIND_PARAM[kind]}`,
+    kind === 'all' ? null : `tipo=${KIND_PARAM[kind]}`,
   ].filter((part) => part !== null)
   return parts.length === 0 ? '' : `?${parts.join('&')}`
 }
@@ -478,15 +478,14 @@ export const statsPath = (
   person: string,
   year: number | null = null,
   kind: StatsKind = 'all',
-) => `/pessoas/${slug(person)}/estatisticas${query(year, kind, 'all')}`
+) => `/pessoas/${slug(person)}/estatisticas${query(year, kind)}`
 
 /** Her Retrospectiva of a year (#624); with a kind, its switch (#629). */
 export const yearInReviewPath = (
   person: string,
   year: number,
-  kind: StatsKind = 'films',
-) =>
-  `/pessoas/${slug(person)}/retrospectiva/${year}${query(null, kind, 'films')}`
+  kind: StatsKind = 'all',
+) => `/pessoas/${slug(person)}/retrospectiva/${year}${query(null, kind)}`
 
 /** `?como=` of her own Perfil in the follower's view (#1683, map #1676), "Como os outros me veem". */
 export const AS_FOLLOWER = 'seguidor'
@@ -500,14 +499,14 @@ export const publicStatsPath = (
   handle: string,
   year: number | null = null,
   kind: StatsKind = 'all',
-) => `/u/${slug(handle)}/estatisticas${query(year, kind, 'all')}`
+) => `/u/${slug(handle)}/estatisticas${query(year, kind)}`
 
 /** Her Retrospectiva of a year on her Perfil (#627). */
 export const publicYearInReviewPath = (
   handle: string,
   year: number,
-  kind: StatsKind = 'films',
-) => `/u/${slug(handle)}/retrospectiva/${year}${query(null, kind, 'films')}`
+  kind: StatsKind = 'all',
+) => `/u/${slug(handle)}/retrospectiva/${year}${query(null, kind)}`
 
 /** Her Retrospectiva's share image (#628): the link's preview (`og`) or a phone's story. */
 export const publicYearInReviewImagePath = (

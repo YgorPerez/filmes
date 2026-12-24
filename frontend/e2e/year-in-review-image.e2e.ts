@@ -46,6 +46,49 @@ test(
   },
 )
 
+test('the kind goes along as she changes the year', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobile', 'one project writes her watches')
+  await addOwner('Xuxu', 'xuxu@example.org')
+  await loginAs(page, 'xuxu@example.org')
+  await writeWatch('xuxu', { film: 'tt9000101', watched: '2025-03-02' })
+  await writeWatch('xuxu', { film: 'tt9000102', watched: '2024-05-04' })
+  // Without a kind, everything: an old link opens on it.
+  await page.goto('/pessoas/xuxu/retrospectiva/2025')
+  const kinds = page.getByRole('navigation', { name: 'O que contar' })
+  const years = page.getByRole('navigation', { name: 'Período' })
+  await expect(kinds.getByRole('link')).toHaveText([
+    'Tudo',
+    'Filmes',
+    'Séries',
+    'Anime',
+  ])
+  await expect(kinds.getByRole('link', { name: 'Tudo' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await expect(years.getByRole('link')).toHaveText(['2025', '2024'])
+  await kinds.getByRole('link', { name: 'Filmes' }).click()
+  await expect(page).toHaveURL(/retrospectiva\/2025\?tipo=filmes$/)
+  await years.getByRole('link', { name: '2024' }).click()
+  await expect(page).toHaveURL(/retrospectiva\/2024\?tipo=filmes$/)
+  await expect(
+    page.getByRole('heading', { name: 'Sua Retrospectiva de 2024' }),
+  ).toBeVisible()
+  await expect(
+    page
+      .getByRole('region', { name: 'Marcos do ano' })
+      .getByRole('link', { name: /Maré Baixa/ }),
+  ).toBeVisible()
+  await kinds.getByRole('link', { name: 'Séries' }).click()
+  await expect(
+    page.getByText('Você não tem nenhuma série com data em 2024.'),
+  ).toBeVisible()
+  await expect(years.getByRole('link', { name: '2025' })).toHaveAttribute(
+    'href',
+    '/pessoas/xuxu/retrospectiva/2025?tipo=series',
+  )
+})
+
 test('group review keeps the participating people and empty year', async ({
   page,
 }) => {

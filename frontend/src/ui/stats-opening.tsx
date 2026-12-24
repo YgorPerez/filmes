@@ -431,8 +431,7 @@ function Seat({
   )
 }
 
-/** Tudo, Filmes, Séries and Anime, then Sempre and each year, each its
- * own address. More years than the width holds scroll sideways. */
+/** Tudo, Filmes, Séries and Anime, then the years, each its own address. */
 export function StatsChoice({
   kind,
   year,
@@ -441,16 +440,13 @@ export function StatsChoice({
 }: {
   kind: StatsKind
   year: number | null
-  /** Her years with something seen, in any order. */
-  years: readonly number[]
+  /** What the page offers, in order; null is Sempre. */
+  years: readonly (number | null)[]
   hrefOf: (year: number | null, kind: StatsKind) => string
 }) {
-  const shown = [...new Set([...years, ...(year === null ? [] : [year])])]
-  const line =
-    'scrollbar-pointer -mx-gutter -my-1 flex gap-2 overflow-x-auto px-gutter py-1'
   return (
     <div className="flex flex-col gap-2">
-      <nav aria-label={STATS_PAGE.kinds} className={line}>
+      <nav aria-label={STATS_PAGE.kinds} className={SEATS}>
         {STATS_KINDS.map((one) => (
           <Seat
             key={one.kind}
@@ -461,21 +457,38 @@ export function StatsChoice({
           </Seat>
         ))}
       </nav>
-      {/* One period is no choice (#2990). */}
-      {shown.length > 0 && (
-        <nav aria-label={STATS_PAGE.years} className={line}>
-          <Seat href={hrefOf(null, kind)} on={year === null}>
-            {STATS_PAGE.always}
-          </Seat>
-          {shown
-            .toSorted((a, b) => b - a)
-            .map((one) => (
-              <Seat key={one} href={hrefOf(one, kind)} on={one === year}>
-                {String(one)}
-              </Seat>
-            ))}
-        </nav>
-      )}
+      <YearChoice
+        year={year}
+        years={years}
+        hrefOf={(one) => hrefOf(one, kind)}
+      />
     </div>
+  )
+}
+
+/** More of them than the width holds scroll sideways. */
+const SEATS =
+  'scrollbar-pointer -mx-gutter -my-1 flex gap-2 overflow-x-auto px-gutter py-1'
+
+/** The years a page offers, each its own address; null is Sempre. */
+function YearChoice({
+  year,
+  years,
+  hrefOf,
+}: {
+  year: number | null
+  years: readonly (number | null)[]
+  hrefOf: (year: number | null) => string
+}) {
+  // One period is no choice (#2990).
+  if (years.length < 2) return null
+  return (
+    <nav aria-label={STATS_PAGE.years} className={SEATS}>
+      {years.map((one) => (
+        <Seat key={one ?? 'all'} href={hrefOf(one)} on={one === year}>
+          {one === null ? STATS_PAGE.always : String(one)}
+        </Seat>
+      ))}
+    </nav>
   )
 }

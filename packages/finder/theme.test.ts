@@ -228,6 +228,8 @@ const SCREENS = [
   'tv-action.tsx',
   'tv-picker.tsx',
   'profiles-screen.tsx',
+  'profiles-view.tsx',
+  'profile-face.tsx',
   'session-pages.tsx',
   'show-episodes.tsx',
   'title-screen.tsx',
