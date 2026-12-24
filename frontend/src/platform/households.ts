@@ -5687,14 +5687,16 @@ async function resolveShared(
   )
   if (source.status !== 200) return source
   if (sharedSession(request) !== entry) return invalid()
+  // A list plays nothing: it confirms no film (#3359), and what plays in
+  // another tab goes on (#3241).
+  if (listing(body)) return source
   if (session && typeof episode !== 'object') {
     const confirmed = await engine.run(
       tvTonight(entry.access, session, film, selection.attendees),
     )
     if (confirmed.exitCode !== 0) return result(confirmed)
   }
-  // A list starts nothing: what plays in another tab goes on (#3241).
-  if (!listing(body)) entry.playing.set(key, selection.binding)
+  entry.playing.set(key, selection.binding)
   return source
 }
 
