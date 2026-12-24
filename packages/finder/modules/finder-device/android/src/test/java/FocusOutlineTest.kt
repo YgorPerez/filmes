@@ -20,7 +20,8 @@ import org.robolectric.util.ReflectionHelpers
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 35], application = Application::class)
 class FocusOutlineTest {
-    private val activity = Robolectric.buildActivity(Activity::class.java).setup().visible().get()
+    private val screen = Robolectric.buildActivity(Activity::class.java).setup().visible()
+    private val activity = screen.get()
     private val page = LinearLayout(activity).also { activity.setContentView(it) }
 
     private fun item(on: LinearLayout) = Button(activity).apply {
@@ -67,5 +68,19 @@ class FocusOutlineTest {
         dialog.dismiss()
         page.frame()
         assertTrue(card.ringed)
+    }
+
+    /** A link from another app opens its sheet as the app comes back, before the page has the window's focus (#3202). */
+    @Test fun aSheetOverAPageWithNoFocusToLoseTakesTheRing() {
+        FocusOutline(activity).follow(page)
+        screen.windowFocusChanged(false)
+        page.frame()
+        val sheet = LinearLayout(activity)
+        val button = item(sheet)
+        Dialog(activity).apply { setContentView(sheet) }.show()
+        page.frame()
+        button.requestFocus()
+        sheet.frame()
+        assertTrue(button.ringed)
     }
 }

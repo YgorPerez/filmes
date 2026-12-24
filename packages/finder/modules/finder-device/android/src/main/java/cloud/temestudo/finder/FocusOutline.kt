@@ -29,6 +29,9 @@ internal class FocusOutline(private val activity: Activity) {
         // Android 9 fails when asked the corners of an outline that has none yet.
         var drawn: FloatArray? = null
         root.viewTreeObserver.addOnPreDrawListener {
+            // A link from another app opens its sheet before the page has the window's focus to lose (#3202). The page
+            // draws as React Native puts the sheet's place in it.
+            if (!root.hasWindowFocus()) sheets().forEach(::follow)
             val focused = root.rootView.findFocus()?.takeIf { it.isFocused && it.isClickable && it.width > 0 }
             if (focused !== outlined) {
                 outlined?.let { if (it.foreground === outline) it.foreground = null }
