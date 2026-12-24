@@ -1211,17 +1211,23 @@ export const warmTastes = Effect.gen(function* () {
   return ready
 })
 
-/** When each day's homes are computed ahead, in São Paulo: past the nightly
- * backup and the evening's last Nota. */
-const WARM_HOUR = 5
+/** When each day's homes are computed ahead, in São Paulo: as the day turns,
+ * since yesterday's rows end with it and whoever is up waited some 20 s for
+ * hers (#3166), and past the nightly backup and the evening's last Nota,
+ * which costs only the homes that changed since. */
+const WARM_HOURS = [0, 5]
 
-/** Every home, and the taste neighbours, every day at 05:00, forever, each
- * day in a request of its own; `report` hears how many homes are ready. */
+/** Past the hour, as a timer may ring just before it, still yesterday. */
+const WARM_MARGIN_MS = 1000
+
+/** Every home, and the taste neighbours, at each of `WARM_HOURS`, forever,
+ * each in a request of its own; `report` hears how many homes are ready. */
 export const warmHomesDaily = (report: (ready: number) => void) =>
   Effect.forever(
     Effect.gen(function* () {
       const now = yield* Clock.currentTimeMillis
-      yield* sleepWithoutHolding(delayToHour(now, WARM_HOUR))
+      const next = Math.min(...WARM_HOURS.map((hour) => delayToHour(now, hour)))
+      yield* sleepWithoutHolding(next + WARM_MARGIN_MS)
       yield* warmTastes.pipe(
         Effect.andThen(Effect.flatMap(recentTaste, warmHomesOf)),
         Effect.provide(Run.layer),

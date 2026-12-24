@@ -1,4 +1,10 @@
-import { pick, type Filters, type Group, type Option } from './discovery.ts'
+import {
+  excludeOf,
+  pick,
+  type Filters,
+  type Group,
+  type Option,
+} from './discovery.ts'
 import type { TriState } from './filter-cycle.ts'
 import type { ExploreChrome, QuickChipId } from './explore-chrome.ts'
 import { GALLERY_PARAMS } from './filter-fields.ts'
@@ -55,7 +61,8 @@ export function shownGroups(groups: readonly Group[], filters: Filters) {
 /** The values a facet has on, with its defaults (every free offer, the
  * most voted first). */
 function chosen(group: Group, filters: Filters) {
-  const { key, exclude } = group
+  const { key } = group
+  const exclude = excludeOf(group)
   const fallback =
     key === 'oferta' ? 'assinatura,gratis' : key === 'ordem' ? 'votos' : ''
   return {
@@ -66,7 +73,7 @@ function chosen(group: Group, filters: Filters) {
 
 /** Whether a facet has a value of its own on. */
 export function facetOn(group: Group, filters: Filters) {
-  return !!filters[group.key] || (!!group.exclude && !!filters[group.exclude])
+  return !!filters[group.key] || !!filters[excludeOf(group) ?? '']
 }
 
 /** The facet each quick chip opens (#2770): its key among the groups. */
@@ -144,11 +151,9 @@ export const toggleRow = (group: Group, filters: Filters) =>
 /** A facet off, the others as they are. */
 export function clearFacet(group: Group, filters: Filters): Filters {
   const { cursor: _, [group.key]: _on, ...rest } = filters
-  const next: Filters = group.exclude
-    ? Object.fromEntries(
-        Object.entries(rest).filter(([key]) => key !== group.exclude),
-      )
-    : rest
+  const next: Filters = Object.fromEntries(
+    Object.entries(rest).filter(([key]) => key !== excludeOf(group)),
+  )
   if (!next.servico && !next['sem-servico']) delete next.oferta
   return next
 }

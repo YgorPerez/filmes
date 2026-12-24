@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { heading } from './cinema'
-import type { Filters, Group, Option } from './discovery'
+import { excludeOf, type Filters, type Group, type Option } from './discovery'
 import { EXPLORE_WORDS } from './explore-words'
 import { CYCLE_WORDS } from './filter-cycle'
 import {
@@ -202,7 +202,7 @@ function Foot({
   draft,
 }: FilterScreenProps & { page: FilterPage | undefined }) {
   const cycles = page
-    ? facet !== SORT_FACET && page.groups.some((group) => group.exclude)
+    ? facet !== SORT_FACET && page.groups.some(excludeOf)
     : true
   const counting = total === undefined
   const empty = total === 0

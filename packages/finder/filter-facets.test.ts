@@ -130,6 +130,14 @@ await test('in a group, a Nota takes the same taps (#3173)', () => {
   })
 })
 
+await test('an app from before the second tap still gets one value at a time', () => {
+  // Its `pick` reads `exclude` as a list of values, and the address drops a
+  // list in these filters: the filter went off in silence (#3166).
+  const groups = discoveryGroups(OPTIONS, [])
+  for (const key of ['nota', 'votos', 'classificacao', 'lista', 'maior_nota'])
+    assert.equal(groups.find((g) => g.key === key)!.exclude, undefined, key)
+})
+
 await test('a value a search found stays listed once it is on', () => {
   const people: Group = {
     key: 'pessoa',

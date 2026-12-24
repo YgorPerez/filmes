@@ -97,7 +97,7 @@ export function OverPicture({
       )}
       {countdown && (
         <div
-          className="absolute right-4 z-30 w-[22rem] max-w-[calc(100%-2rem)] overflow-y-auto"
+          className="absolute inset-x-2 z-30 overflow-y-auto @lg:right-4 @lg:left-auto @lg:w-[22rem]"
           style={{
             bottom: 'clamp(0.5rem, 100% - 16rem, 8rem)',
             maxHeight: 'min(15.5rem, 100% - 1rem)',

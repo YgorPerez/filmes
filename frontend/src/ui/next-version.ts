@@ -85,6 +85,9 @@ function openDocument(from: Location, to: Location) {
   window.location.assign(to.href)
 }
 
+/** How often, at most, a change of page asks the site for a new version. */
+const ASK_EVERY_MS = 10 * 60_000
+
 /** Opens the next new page in a document of its own once a version waits.
  * Back and forward stay in this one, which has the pages as she left them. */
 export function takeNextVersion(
@@ -101,6 +104,18 @@ export function takeNextVersion(
     if (worker && !waits && !working()) worker.postMessage('finder-update')
   }
   watchWorkers(reg, () => void look(), signal)
+  // The browser only looks for a new worker as a document loads, and the
+  // router's pages are none: a tab left open would keep the old version. A
+  // worker that was too busy to say its build is asked again too.
+  let asked = Date.now()
+  const turned = router.subscribe('onResolved', ({ pathChanged }) => {
+    if (!pathChanged) return
+    if (reg.waiting) return void look()
+    if (Date.now() - asked < ASK_EVERY_MS) return
+    asked = Date.now()
+    void reg.update().catch(() => {})
+  })
+  signal.addEventListener('abort', turned)
   const unblock = router.history.block({
     enableBeforeUnload: false,
     blockerFn({

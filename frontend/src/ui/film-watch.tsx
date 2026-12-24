@@ -42,6 +42,7 @@ import { PlaybackTerms } from './playback-terms'
 import { type MediaLook, SuppliedMedia } from './supplied-media'
 import { OpenInFinder } from './continue-in-app'
 import { PlayIcon } from './ds/icons'
+import { NextEpisodeCard } from './next-episode-card'
 import { StarScale } from './ds/star-scale'
 import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
@@ -1193,31 +1194,17 @@ function NextEpisode({
     autoplay && !next.missing,
     advance,
   )
+  const [closed, setClosed] = useState(false)
   if (next.missing)
     return <EpisodeGap missing={next.missing} next={next} start={start} />
-  const running = seconds > 0
-  return (
-    <div className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
-      <p role="status" className="flex flex-col">
-        <span className="text-caption text-fg-2">
-          Próximo episódio{running ? ' em ' + seconds + ' s' : ''}
-        </span>
-        <span className="text-title-s">
-          {next.code} · {next.title}
-        </span>
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={start}>
-          <PlayIcon />
-          Reproduzir agora
-          <span className="sr-only"> {next.code}</span>
-        </Button>
-        {running && (
-          <Button variant="secondary" onClick={cancel}>
-            Cancelar
-          </Button>
-        )}
-      </div>
-    </div>
+  return closed ? null : (
+    <NextEpisodeCard
+      code={next.code}
+      title={next.title}
+      seconds={seconds}
+      onPlay={start}
+      onCancel={cancel}
+      onClose={() => setClosed(true)}
+    />
   )
 }
