@@ -2,7 +2,7 @@
 // from this, the plugins in plugins/ and the local modules in modules/.
 import type { ExpoConfig } from 'expo/config'
 import { existsSync } from 'node:fs'
-import { LINK_HOST } from './app-links.ts'
+import { LINK_HOST, SIGN_IN_RETURN } from './app-links.ts'
 import version from './app-version.json' with { type: 'json' }
 
 const link = (host: string, path?: string) => ({
@@ -37,6 +37,8 @@ const SITE_PATHS = [
   { path: '/buscar' },
   { path: '/voce' },
   { path: '/amigos' },
+  // The browser brings her back signed in (#3198).
+  { path: SIGN_IN_RETURN },
 ]
 
 /** The certificate of the key the site signs updates with (#2757), which

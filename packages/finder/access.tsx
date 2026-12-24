@@ -7,7 +7,9 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
+import { ABOUT } from './about-words'
 import { useColors } from './palette'
+import { optionRowLabel } from './player-options'
 import { CHOICE_LABEL, choiceVariant } from './choice-look'
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar'
 import { Badge } from './ui/badge'
@@ -206,19 +208,35 @@ export function Credential({
   )
 }
 
+/** The button that opens her browser (#3198), here and on Sua Conta. */
+export const CONTINUE_ACCOUNT = 'Continuar com a minha Conta'
+
 export function Login({
   editing,
   television,
   signIn,
   refused,
   pair,
+  continueAccount,
+  enterSession,
+  downloads,
+  about,
+  report,
   returned,
 }: {
   television: boolean
   editing: (active: boolean) => void
   signIn: (identifier: string, password: string) => void
   refused?: boolean
+  /** The TV's way in by the QR, first there. */
   pair: () => void
+  /** The phone's first way in (#3198): her browser, and back. */
+  continueAccount: () => void
+  enterSession: () => void
+  /** Only when this device has some. */
+  downloads?: () => void
+  about: () => void
+  report: () => void
   /** Where she came back from: the TV's focus is on the way there. */
   returned?: 'pair' | 'downloads'
 }) {
@@ -228,14 +246,20 @@ export function Login({
     editing(Boolean(identifier || password))
     return () => editing(false)
   }, [editing, identifier, password])
+  const toDownloads = returned === 'downloads' && !!downloads
   return (
     <>
-      <PageTitle>Acesso da Casa</PageTitle>
-      <Text className={body}>
-        {television
-          ? 'Use a senha da Casa ou leia o QR com o celular.'
-          : 'Use a senha da Casa ou entre pelo navegador.'}
-      </Text>
+      <PageTitle>Entrar no Finder</PageTitle>
+      {television ? (
+        <Choice primary preferred={!toDownloads} onPress={pair}>
+          <Text className={primaryLabel}>Entrar com QR</Text>
+        </Choice>
+      ) : (
+        <Choice primary onPress={continueAccount}>
+          <Text className={primaryLabel}>{CONTINUE_ACCOUNT}</Text>
+        </Choice>
+      )}
+      <SectionTitle>Com a senha da Casa</SectionTitle>
       {refused && (
         <Text accessibilityRole="alert" className={alert}>
           Confira o identificador e a senha da Casa.
@@ -252,7 +276,7 @@ export function Login({
               television={television}
               title={title}
               secret={name === 'senha'}
-              preferred={!returned && name !== 'senha' && !identifier}
+              preferred={false}
               value={name === 'senha' ? password : identifier}
               change={name === 'senha' ? setPassword : setIdentifier}
               submit={
@@ -263,17 +287,28 @@ export function Login({
             />
           )}
           submit={(title) => (
-            <Choice primary onPress={() => signIn(identifier, password)}>
-              <Text className={primaryLabel}>{title}</Text>
+            <Choice onPress={() => signIn(identifier, password)}>
+              <Text className={label}>{title}</Text>
             </Choice>
           )}
         />
       </TVFocusGuideView>
-      <Choice preferred={returned === 'pair'} onPress={pair}>
-        <Text className={label}>
-          {television ? 'Entrar com QR' : 'Entrar pelo navegador'}
-        </Text>
+      <Choice onPress={enterSession}>
+        <Text className={label}>Tenho um código de Sessão</Text>
       </Choice>
+      {downloads && (
+        <Choice preferred={toDownloads} onPress={downloads}>
+          <Text className={label}>Downloads neste aparelho</Text>
+        </Choice>
+      )}
+      <View className="flex-row flex-wrap gap-4">
+        <Choice quiet onPress={about}>
+          <Text className={link}>{ABOUT.title}</Text>
+        </Choice>
+        <Choice quiet onPress={report}>
+          <Text className={link}>{optionRowLabel('report')}</Text>
+        </Choice>
+      </View>
     </>
   )
 }

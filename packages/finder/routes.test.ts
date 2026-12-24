@@ -10,7 +10,11 @@ import {
   screenPath,
 } from './routes.ts'
 import { galleryHref, type GallerySearch } from './filter-query.ts'
-import { listenLinks, redirectSystemPath } from './incoming-link.ts'
+import {
+  listenLinks,
+  listenReturns,
+  redirectSystemPath,
+} from './incoming-link.ts'
 
 const linkRoute = (link: string) => {
   const place = linkPlace(link)
@@ -358,6 +362,23 @@ void test('a link that comes on Perfis, Entrar or Downloads reaches the app and 
     assert.equal(routeMove([here], '/filme/tt9000102').move !== 'stay', true)
   }
   stop()
+})
+
+void test('the return from the browser reaches the sign-in, never a page or the router (#3198)', () => {
+  const pages: unknown[] = []
+  const links: string[] = []
+  const back = site + '/oauth/app?code=one-use&state=hers'
+  assert.equal(redirectSystemPath({ path: back, initial: true }), '/')
+  const stop = [
+    listenLinks((place) => pages.push(place)),
+    listenReturns((link) => links.push(link)),
+  ]
+  assert.equal(redirectSystemPath({ path: back, initial: false }), null)
+  redirectSystemPath({ path: site + '/oauth/apps?code=x', initial: false })
+  redirectSystemPath({ path: site + '/oauth/app', initial: false })
+  for (const end of stop) end()
+  assert.deepEqual(links, [back, back])
+  assert.deepEqual(pages, [])
 })
 
 void test('the app hears each link, the one that launched it first (#2868)', () => {

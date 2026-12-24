@@ -488,3 +488,38 @@ await test('Voltar names the page under the open one, or the one it all opened o
   )
   assert.equal(backName([{ kind: 'lists' }, profile], 'Você'), 'Listas')
 })
+
+void test('her Conta comes back from the browser: the link goes to the phone, which says how it ended (#3198)', async () => {
+  const asked: unknown[] = []
+  const answers = [
+    {},
+    { status: 'none' },
+    { status: 'done' },
+    { status: 'something else' },
+  ]
+  const account = personalClient(async (action, body) => {
+    asked.push([action, body])
+    return answers.shift()
+  })
+  const link = 'https://finder.example/oauth/app?code=c&state=s'
+  await account.askBrowser()
+  assert.equal(await account.comeBack(link), 'none')
+  assert.equal(await account.comeBack(link), 'done')
+  assert.equal(await account.comeBack(link), 'expired')
+  assert.deepEqual(asked.slice(0, 2), [
+    ['conta', { op: 'continuar' }],
+    ['conta', { op: 'voltar', link }],
+  ])
+})
+
+void test('without a Casa, her own Conta is who uses the phone (#3198)', async () => {
+  const account = personalClient(async (_, body) => {
+    if (body.op === 'estado') return { signedIn: true }
+    return body.path === 'perfil'
+      ? { profile: { handle: 'ana' }, lists: [] }
+      : { items: [], total: 0, next: null }
+  })
+  assert.equal((await signedInState(account)).kind, 'locked')
+  assert.equal((await signedInState(account, 'bruno')).kind, 'locked')
+  assert.equal((await signedInState(account, undefined, true)).kind, 'in')
+})

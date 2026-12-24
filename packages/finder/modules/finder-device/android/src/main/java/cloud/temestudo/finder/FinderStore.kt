@@ -17,6 +17,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     private val preferences = DeviceRecords(context, key)
     /** The Relatórios de falha that wait to leave (#2935). */
     internal val waiting = WaitingFailures(preferences)
+    private val guard = AccountGuard(preferences)
     private val settings = FinderQualitySettings(context)
     private val downloads = DownloadStore(context)
     private var activeViewer: String? = null
@@ -269,6 +270,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
 
     fun revoke(token: String) = synchronized(DownloadStore.lock) {
         if (token == deviceToken()) {
+            guard.leaveCasa()
             proofs.clear()
             pairing = null
             preferences.write(PLAYBACK_EVENTS, null)
@@ -285,9 +287,11 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         if (status == 401 || status == 410) revoke(token)
     }
 
-    /** Leaves the Casa. The Entrada pessoal (#2102) is her own and stays: "Sair da sua Conta" ends it. */
+    /** Leaves the Casa. The Entrada pessoal (#2102) is her own and stays: "Sair da sua Conta" ends it. With a PIN on
+     * her profile, it waits for the browser's confirmation first (AccountGuard). */
     fun signOut() = synchronized(DownloadStore.lock) {
         lockProfiles()
+        if (deviceToken() != null) guard.leaveCasa()
         val personal = runCatching { preferences.read(PERSONAL_SLOT) }.getOrNull()
         preferences.clear()
         personal?.let { preferences.write(PERSONAL_SLOT, it) }
