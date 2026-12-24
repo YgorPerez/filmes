@@ -27,23 +27,31 @@ const SERVICES: FilterNavigation = { level: 'facet', facet: 'servico' }
 const TAGS: FilterNavigation = { level: 'facet', facet: 'tag' }
 
 /** The rest of a group comes under what it shows (#3371). */
-async function moreTags({ canvas, userEvent }: Play) {
-  await userEvent.click(await canvas.findByLabelText('Ver mais 7, Temas'))
-  await userEvent.click(await canvas.findByLabelText('psicologia'))
-  await canvas.findByLabelText('psicologia, incluído')
-}
+const moreTags =
+  (button: string) =>
+  async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(await canvas.findByLabelText(button))
+    await userEvent.click(await canvas.findByLabelText('psicologia'))
+    await canvas.findByLabelText('psicologia, incluído')
+  }
 
 /** Every tag in its group, the most used first. */
 export const PhoneTags = {
   ...phone,
   render: () => <Filtros television={false} start={TAGS} />,
 }
-export const PhoneMoreTags = { ...PhoneTags, play: moreTags }
+export const PhoneMoreTags = {
+  ...PhoneTags,
+  play: moreTags('Ver mais 7, Temas'),
+}
 export const TVTags = {
   ...tv,
   render: () => <Filtros television start={TAGS} />,
 }
-export const TVMoreTags = { ...TVTags, play: moreTags }
+export const TVMoreTags = {
+  ...TVTags,
+  play: moreTags('Ver mais 10, Temas'),
+}
 
 /** A row's filters, each under its heading. */
 export const PhoneAwards = {
@@ -77,7 +85,10 @@ export const TVPeople = {
 const ORDER: FilterNavigation = { level: 'facet', facet: 'ordem' }
 
 type Play = {
-  canvas: { getByLabelText: (text: string) => HTMLElement }
+  canvas: {
+    getByLabelText: (text: string) => HTMLElement
+    findByLabelText: (text: string) => Promise<HTMLElement>
+  }
   userEvent: { click: (element: HTMLElement) => Promise<void> }
 }
 

@@ -33,9 +33,10 @@ export type ReadTags = (
 
 const TAGS = GALLERY_PARAMS.tags
 
-/** How many tags a group opens with: about two lines, so the TV's page
- * stays a few steps of the remote long. */
+/** How many tags a group opens with. On the TV, one line: every group is one
+ * step of the remote. */
 const GROUP_TAGS = 8
+const TV_GROUP_TAGS = 5
 /** How many more each tap brings. */
 const MORE_TAGS = 40
 
@@ -86,12 +87,14 @@ export function useTagMenu(
   group: Group | undefined,
   filters: Filters,
   read: ReadTags | undefined,
+  television: boolean,
 ) {
   const others = otherFilters(filters)
   const key = JSON.stringify(others)
   const [landed, setLanded] = useState<Read>()
   const [coming, setComing] = useState<string>()
   const [fresh, setFresh] = useState<{ part: string; value: string }>()
+  const first = television ? TV_GROUP_TAGS : GROUP_TAGS
   const asks = group !== undefined && read !== undefined
   const ask = useEffectEvent(
     (asked: Parameters<ReadTags>[1]) =>
@@ -103,11 +106,11 @@ export function useTagMenu(
     const land = (menu: TagMenu | null) => {
       if (run.active) setLanded({ key, menu })
     }
-    ask({ limit: GROUP_TAGS }).then(land, () => land(null))
+    ask({ limit: first }).then(land, () => land(null))
     return () => {
       run.active = false
     }
-  }, [asks, key])
+  }, [asks, key, first])
   const now = landed?.key === key ? landed : undefined
   const menu = now?.menu ?? undefined
 
@@ -116,28 +119,29 @@ export function useTagMenu(
     const shown = menu?.groups.find((each) => each.id === id)?.tags.length
     if (shown === undefined || !read || coming) return
     setComing(id)
-    try {
-      const got = await read(others, { group: id, limit: shown + MORE_TAGS })
-      const next = got.groups[0]
-      if (!next) return
-      setLanded((was) =>
-        was?.key === key && was.menu
-          ? {
-              key,
-              menu: {
-                ...was.menu,
-                groups: was.menu.groups.map((g) => (g.id === id ? next : g)),
-              },
-            }
-          : was,
-      )
-      const first = next.tags[shown]
-      if (first) setFresh({ part: id, value: first.value })
-    } catch {
+    const next = await read(others, {
+      group: id,
+      limit: shown + MORE_TAGS,
+    }).then(
+      (got) => got.groups[0],
       // The button stays, to try again.
-    } finally {
-      setComing(undefined)
-    }
+      () => undefined,
+    )
+    setComing(undefined)
+    if (!next) return
+    setLanded((was) =>
+      was?.key === key && was.menu
+        ? {
+            key,
+            menu: {
+              ...was.menu,
+              groups: was.menu.groups.map((g) => (g.id === id ? next : g)),
+            },
+          }
+        : was,
+    )
+    const newest = next.tags[shown]
+    if (newest) setFresh({ part: id, value: newest.value })
   }
   return {
     parts: menu && tagParts(menu, Object.keys(others).length > 0),

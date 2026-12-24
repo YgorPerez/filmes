@@ -65,6 +65,7 @@ export function FilterPageScreen({
     found,
     find,
     readTags,
+    television,
   })
   const spots = sections.flatMap(({ key, values }) =>
     values.map(({ value }) => chipSpot(key, value)),

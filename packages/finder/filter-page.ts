@@ -182,6 +182,7 @@ export function useFilterPage({
   found,
   find,
   readTags,
+  television = false,
 }: {
   page: FilterPage
   filters: Filters
@@ -191,6 +192,7 @@ export function useFilterPage({
   /** Reads every tag in its group; without it, the page has the tags of its
    * filter alone. */
   readTags?: ReadTags
+  television?: boolean
 }) {
   const [typed, type] = useState('')
   const text = typed.trim()
@@ -206,7 +208,7 @@ export function useFilterPage({
   const [kept, setKept] = useState({ answer, filters })
   if (kept.answer !== answer) setKept({ answer, filters })
   const tagGroup = page.groups.find(({ key }) => key === TAGS)
-  const tags = useTagMenu(tagGroup, filters, readTags)
+  const tags = useTagMenu(tagGroup, filters, readTags, television)
   const asked: Asked = {
     text,
     opened: kept.filters,
