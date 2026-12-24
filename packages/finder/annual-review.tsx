@@ -16,6 +16,7 @@ import {
   type StatsKind,
 } from './stats-page'
 import { useVisit } from './stats-place'
+import { reviewYears } from './stats-review'
 import { Chips } from './stats-rows'
 import { Chart, Counts, Time } from './stats-sections'
 import { Parts, PartsPage } from './stats-together'
@@ -96,6 +97,13 @@ export function AnnualReview({
           choose={(kind) => void visit.open({ ...asked, kind })}
         />
       )}
+      {page && (
+        <Years
+          review={page.review}
+          year={asked.year ?? page.review.year}
+          choose={(year) => void visit.open({ ...asked, year })}
+        />
+      )}
       {page && status === 'ready' ? <Told page={page} /> : <Waiting />}
     </StatsFrame>
   )
@@ -121,6 +129,30 @@ function Kinds({
       options={KINDS.map((one) => ({ id: one.kind, label: one.label }))}
       value={kind}
       choose={choose}
+    />
+  )
+}
+
+/** The open years of a Casa's (#3325); one alone is no choice. */
+function Years({
+  review,
+  year,
+  choose,
+}: {
+  review: Review
+  year: number
+  choose: (year: number) => void
+}) {
+  if (!('years' in review) || !review.years) return null
+  return (
+    <Chips
+      label={STATS_PAGE.years}
+      options={reviewYears(review.years, year).map((one) => ({
+        id: String(one),
+        label: String(one),
+      }))}
+      value={String(year)}
+      choose={(id) => choose(Number(id))}
     />
   )
 }

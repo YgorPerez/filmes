@@ -142,6 +142,7 @@ export async function readHouseholdPeriod(
       mostDivided: mostDivided && choiceOf(mostDivided),
       sharePath: householdYearInReviewPath(household, year),
       values: groupReviewValuesOf(page.review, shownTo(names, page.covers)),
+      years: page.reviewYears,
     }
   }
   const page = await groupStatsView(

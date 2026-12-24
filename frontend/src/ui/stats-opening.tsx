@@ -15,8 +15,6 @@ import {
 } from '@filmes/finder/stats-page'
 import type { StatsOpening } from '#/platform/stats'
 import { Avatar } from './ds/avatar'
-import { AppLink } from './ds/button'
-import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'
@@ -25,6 +23,7 @@ import { TmdbImage } from './ds/tmdb-image'
 import { AllTitles, Behind } from './stats-behind'
 import { Most, Progress, Rankings } from './stats-lists'
 import { useTitles, type StatsSource } from './stats-titles'
+import { Seat, SEATS, YearChoice } from './stats-years'
 
 // The Estatísticas (#3193, #3194, spec #3166, D26): what to count and the year, the time she spent over her own
 // posters, the counts, when she watched, her Notas, who and what appears most (`stats-lists.tsx`), her Notas against
@@ -405,32 +404,6 @@ function Against({ page, source }: { page: StatsPage; source: StatsSource }) {
 export const SIDE_BY_SIDE =
   'grid min-w-0 grid-cols-1 items-start gap-section min-[900px]:grid-cols-2'
 
-function Seat({
-  href,
-  on,
-  children,
-}: {
-  href: string
-  on: boolean
-  children: ReactNode
-}) {
-  return (
-    <AppLink
-      href={href}
-      data-route
-      aria-current={on ? 'page' : undefined}
-      className={buttonClass({
-        size: 'seat',
-        selected: on,
-        className: 'shrink-0',
-      })}
-    >
-      {on && <Icon name="check" size={16} />}
-      {children}
-    </AppLink>
-  )
-}
-
 /** Tudo, Filmes, Séries and Anime, then the years, each its own address. */
 export function StatsChoice({
   kind,
@@ -463,32 +436,5 @@ export function StatsChoice({
         hrefOf={(one) => hrefOf(one, kind)}
       />
     </div>
-  )
-}
-
-/** More of them than the width holds scroll sideways. */
-const SEATS =
-  'scrollbar-pointer -mx-gutter -my-1 flex gap-2 overflow-x-auto px-gutter py-1'
-
-/** The years a page offers, each its own address; null is Sempre. */
-function YearChoice({
-  year,
-  years,
-  hrefOf,
-}: {
-  year: number | null
-  years: readonly (number | null)[]
-  hrefOf: (year: number | null) => string
-}) {
-  // One period is no choice (#2990).
-  if (years.length < 2) return null
-  return (
-    <nav aria-label={STATS_PAGE.years} className={SEATS}>
-      {years.map((one) => (
-        <Seat key={one ?? 'all'} href={hrefOf(one)} on={one === year}>
-          {one === null ? STATS_PAGE.always : String(one)}
-        </Seat>
-      ))}
-    </nav>
   )
 }

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { groupPage } from '@filmes/finder/stats-group'
+import { reviewYears } from '@filmes/finder/stats-review'
 import { STATS } from '@filmes/finder/stats-words'
 import { listed } from '@filmes/finder/words'
 import {
@@ -27,7 +28,7 @@ import { NewSessionLink } from './session-frame'
 import { ShareButton } from './share-button'
 import { StatsParts } from './stats-parts'
 import { sourceHere } from './stats-source'
-import { ReviewSoon, ReviewYears, YearTabs } from './stats-years'
+import { ReviewSoon, ReviewYears, YearChoice, YearTabs } from './stats-years'
 
 // A group's Estatísticas (#623, map #586), at `/estatisticas/grupo?p=a,b`, and a Casa's, on its page (#626): over the
 // Sessions every Pessoa asked was in, or the Casa's own, when the films were chosen, who Puxou a escolha, each one's
@@ -256,7 +257,8 @@ function GroupReviewBody({
         {GROUP_YEAR_IN_REVIEW.empty(household, names, year)}
       </p>
     )
-  return <GroupStory page={page} />
+  // Each year starts from its own most telling bars.
+  return <GroupStory key={year} page={page} />
 }
 
 export function GroupYearInReviewScreen({
@@ -276,6 +278,10 @@ export function GroupYearInReviewScreen({
   )
   const names = members.map((m) => m.name)
   const household = householdNameOf(target, page)
+  const pathOf = (one: number) =>
+    'household' in target
+      ? householdYearInReviewPath(target.household, one)
+      : groupYearInReviewPath(slugs, one)
   return (
     <Screen
       title={GROUP_YEAR_IN_REVIEW.title(household, names, year)}
@@ -296,6 +302,13 @@ export function GroupYearInReviewScreen({
       }}
       wide
     >
+      {page && 'review' in page && (
+        <YearChoice
+          year={year}
+          years={reviewYears(page.reviewYears, year)}
+          hrefOf={(one) => pathOf(one ?? year)}
+        />
+      )}
       {'household' in target && page && 'review' in page && (
         <HouseholdShare slug={target.household} year={year} />
       )}

@@ -26,6 +26,11 @@ export const Web: StoryObj<typeof GroupYearInReviewScreen> = {
     await expect(
       canvas.queryByRole('button', { name: 'Compartilhar' }),
     ).toBeNull()
+    // The years of the same Pessoas (#3325).
+    const years = canvas.getByRole('navigation', { name: 'Período' })
+    await expect(
+      within(years).getByRole('link', { name: '2024' }),
+    ).toHaveAttribute('href', '/estatisticas/retrospectiva/2024?p=bruno,iara')
     const left = (element: Element) => element.getBoundingClientRect().left
     await expect(
       left(
@@ -40,5 +45,10 @@ export const Soon: StoryObj<typeof GroupYearInReviewScreen> = {
   args: {
     year: 2026,
     page: { soon: true, household: null, people: GROUP_REVIEW.people },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).queryByRole('navigation', { name: 'Período' }),
+    ).toBeNull()
   },
 }
