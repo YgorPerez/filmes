@@ -203,7 +203,14 @@ export type Check = {
 
 /** What every PR runs. It runs no e2e: `proof.ts` does, before the PR, and
  * `master.yml` after the merge (#3001). */
-const ALWAYS = ['plan', 'auto-fix', 'check-app', 'build', 'report']
+const ALWAYS = [
+  'plan',
+  'auto-fix',
+  'check-code',
+  'check-app',
+  'build',
+  'report',
+]
 /** Jobs the CI's plan may leave out, and says so. */
 const PLANNED = ['check-engine', 'stories']
 const FINDER = ['android', 'screens (before)', 'screens (after)']

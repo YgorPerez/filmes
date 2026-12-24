@@ -213,6 +213,7 @@ const checks = (...names: string[]): Check[] => [
 const ALL = [
   'plan',
   'auto-fix',
+  'check-code',
   'check-app',
   'build',
   'report',
