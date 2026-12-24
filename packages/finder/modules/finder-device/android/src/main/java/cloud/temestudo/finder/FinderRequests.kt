@@ -63,7 +63,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         if (status !in 200..299) return false
         val profiles = JSONObject(data).getJSONArray("profiles")
         return (0 until profiles.length()).map(profiles::getJSONObject)
-            .any { it.getString("person") == person && !it.getBoolean("locked") }
+            .any { it.getString("person") == person && !it.optBoolean("locked") }
     }
 
     private fun administer(token: String, body: JSONObject): Pair<Int, String> {

@@ -286,8 +286,9 @@ class PersonalAccountTest {
             requests.request("perfis", token)
         }
 
+        /** As the site answers: only a locked profile has the field. */
         fun roster(lockedPerson: String?) = JSONObject().put("household", "home").put("profiles", org.json.JSONArray(
-            listOf("bruno", "caio").map { JSONObject().put("person", it).put("membership", it).put("locked", it == lockedPerson) },
+            listOf("bruno", "caio").map { JSONObject().put("person", it).put("membership", it).put("locked", if (it == lockedPerson) true else null) },
         )).toString()
 
         fun signIn() = account.let { assertEquals("done", it.comeBack(back(it.askBrowser()))) }
@@ -371,7 +372,7 @@ class PersonalAccountTest {
     }
 
     private fun roster(vararg people: String, pin: String? = null) = JSONObject().put("household", "other").put("profiles",
-        org.json.JSONArray(people.map { JSONObject().put("person", it).put("membership", it).put("locked", it == pin) }))
+        org.json.JSONArray(people.map { JSONObject().put("person", it).put("membership", it).put("locked", if (it == pin) true else null) }))
 
     @Test fun anotherCasaKeepsAContaWaitingAndEndsTheSignInThatWaited() {
         val phone = SharedPhone()
