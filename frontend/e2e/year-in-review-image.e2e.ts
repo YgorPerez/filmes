@@ -78,6 +78,12 @@ test('the kind goes along as she changes the year', async ({ page }, info) => {
   await expect(years.getByRole('link')).toHaveText(['2025', '2024'])
   await kinds.getByRole('link', { name: 'Filmes' }).click()
   await expect(page).toHaveURL(/retrospectiva\/2025\?tipo=filmes$/)
+  // The address changes at once and the page before stays until the new one
+  // is read: its years still lead to its own kind.
+  await expect(kinds.getByRole('link', { name: 'Filmes' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
   await years.getByRole('link', { name: '2024' }).click()
   await expect(page).toHaveURL(/retrospectiva\/2024\?tipo=filmes$/)
   await expect(
