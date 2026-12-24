@@ -26,7 +26,9 @@ import {
   statsTitles,
   statsValues,
   type Engine,
+  yearInReview,
 } from '@filmes/engine'
+import type { PersonalReview } from '@filmes/finder/personal-stats'
 import {
   useFixture,
   type Fixture,
@@ -519,6 +521,50 @@ test('the phone opens the selected year and shares only the Perfil address (#236
   expect(await (await read(1901, 'iara')).json()).not.toHaveProperty(
     'sharePath',
   )
+})
+
+test("the phone reads each kind's story of the year, and an app that names none still reads the films' (#3323)", async () => {
+  const { ask, bearer, engine } = await signedIn(useFixture())
+  const read = async (more = '') => {
+    const reply = await ask(
+      'estatisticas?ano=2024&p=bruno&retrospectiva=1' + more,
+      bearer('phone'),
+    )
+    return reply.status === 200
+      ? ((await reply.json()) as Extract<PersonalReview, { totals: unknown }>)
+      : reply.status
+  }
+  const answers = []
+  for (const [kind, word] of [
+    ['all', 'tudo'],
+    ['films', 'filmes'],
+    ['shows', 'series'],
+    ['anime', 'anime'],
+  ] as const) {
+    const told = await engine.run(
+      yearInReview({ person: 'bruno', year: 2024, kind }),
+      { owner: 'bruno' },
+    )
+    if (told.exitCode !== 0) throw new Error('no review')
+    const { top, first, last } = told.output.highlights
+    const answer = await read('&alvo=' + word)
+    if (typeof answer === 'number') throw new Error(String(answer))
+    expect(answer).toMatchObject({
+      kind,
+      sharePath: '/u/bruno/retrospectiva/2024?tipo=' + word,
+    })
+    expect(answer.values.top.map(({ filmId }) => filmId)).toEqual(
+      top.map(({ filmId }) => filmId),
+    )
+    expect(answer.values.first?.date).toBe(first?.date)
+    expect(answer.values.last?.date).toBe(last?.date)
+    answers.push(answer)
+  }
+  expect(await read()).toEqual({
+    ...answers[1],
+    sharePath: '/u/bruno/retrospectiva/2024?tipo=tudo',
+  })
+  expect(await read('&alvo=outro')).toBe(400)
 })
 
 test('the phone keeps Casa statistics separate from personal history (#2368)', async () => {

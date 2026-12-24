@@ -1,6 +1,7 @@
 // The compact statistics returned by /api/pessoal/estatisticas.
 import type { CompareValues } from './stats-compare.ts'
 import type { GroupValues } from './stats-group.ts'
+import type { StatsKind } from './stats-page.ts'
 import type { ReviewValues } from './stats-review.ts'
 
 /** An item of a ranking, most watched first. */
@@ -45,6 +46,9 @@ export type PersonalReview = {
       favouriteChoice: ChosenFilm | null
       /** The year's own story, for its parts (#3196). */
       values: ReviewValues
+      /** What `values` tells (#3323); of the films from a server older than
+       * it, or to an app that names no kind. */
+      kind?: StatsKind
     }
 )
 
@@ -78,7 +82,7 @@ export type HouseholdReview = {
 )
 
 export type ReviewTarget = { year: number } & (
-  | { person: string }
+  | { person: string; /** Of the story (#3323). */ kind?: StatsKind }
   | { household: string }
 )
 export type Review = PersonalReview | HouseholdReview

@@ -6,6 +6,7 @@
 // action runs as her Conta, as the web's, and the engine's `canSee` rules stay the engine's. A TV never holds such a
 // token: it pairs with a Casa (ADR 0014).
 
+import { kindOfWord } from '@filmes/finder/stats-reads'
 import { asHolder, cursorsOf } from './finder-cursors'
 import { episodeKey, changeEpisodes } from './episode-marks'
 import {
@@ -126,27 +127,36 @@ const readStats = (url: URL, engine: Engine, { owner }: SocialCaller) =>
     owner.person,
   )
 
-async function readStatsSummary(url: URL, engine: Engine, self: string) {
+/** The Retrospectiva a read asks for, with the kind it tells (#3323): null
+ * for none, undefined for a kind that is not one. */
+function reviewAsked({ searchParams }: URL) {
+  if (searchParams.get('retrospectiva') !== '1') return null
+  const word = searchParams.get('alvo')
+  if (word === null) return { kind: null }
+  const kind = kindOfWord(word)
+  return kind && { kind }
+}
+
+/** What a query of the summary asks for; null for one no app sends. */
+function summaryAsked(url: URL) {
   const year = yearOf(url)
-  if (year === undefined) return reply({ error: 'invalid_request' }, 400)
+  const review = reviewAsked(url)
   const household = url.searchParams.get('casa')
-  const review = url.searchParams.get('retrospectiva') === '1'
-  if (
-    (review && year === null) ||
-    (household !== null && url.searchParams.has('p'))
-  )
-    return reply({ error: 'invalid_request' }, 400)
+  const people = url.searchParams.get('p')
+  if (year === undefined || review === undefined) return null
+  if (review && year === null) return null
+  if (household !== null && people !== null) return null
+  return { year, review, household, people }
+}
+
+async function readStatsSummary(url: URL, engine: Engine, self: string) {
+  const asked = summaryAsked(url)
+  if (!asked) return reply({ error: 'invalid_request' }, 400)
+  const { year, review, household, people } = asked
   const stats =
     household !== null
-      ? await readHouseholdPeriod(engine, self, household, year, review)
-      : await readPersonalStats(
-          engine,
-          self,
-          year,
-          url.searchParams.get('p'),
-          undefined,
-          review,
-        )
+      ? await readHouseholdPeriod(engine, self, household, year, !!review)
+      : await readPersonalStats(engine, self, year, people, undefined, review)
   if (stats === 'unknown') return reply({ error: 'not_found' }, 404)
   return stats ? reply(stats) : reply({ error: 'unavailable' }, 503)
 }

@@ -18,7 +18,7 @@ import {
   type ReviewTarget,
   statsOf,
 } from './personal-stats.ts'
-import { statsReads } from './stats-reads.ts'
+import { KIND_WORDS, statsReads } from './stats-reads.ts'
 import { plural } from './words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
@@ -334,7 +334,10 @@ export function personalClient(request: Request, origin = '') {
           ano: String(target.year),
           retrospectiva: '1',
           ...('person' in target
-            ? { p: target.person }
+            ? {
+                p: target.person,
+                alvo: target.kind && KIND_WORDS[target.kind],
+              }
             : { casa: target.household }),
         }),
         target,
