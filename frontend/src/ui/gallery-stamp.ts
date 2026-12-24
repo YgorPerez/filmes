@@ -1,6 +1,6 @@
 import type { InfiniteData, Query, QueryClient } from '@tanstack/react-query'
 import type { SeenMark } from '@filmes/finder/title-card'
-import { readPosterMark } from '#/content/gallery'
+import { readPosterMark } from '#/content/poster-mark'
 import type { GalleryPage, PosterMark } from '#/platform/people'
 
 // What a poster of the Galeria says after an act on its film, written in the
