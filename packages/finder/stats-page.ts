@@ -456,7 +456,21 @@ export const calendarOf = (
       ? values.years.length > 1
         ? [viewOf({ id: 'years', label: 'Anos' }, 'Ano', values.years, kind)]
         : []
-      : [viewOf({ id: 'days', label: 'Dias' }, 'Dia', values.days, kind)]
+      : // A Perfil without the Diário has the months alone.
+        values.days.length > 0
+        ? [viewOf({ id: 'days', label: 'Dias' }, 'Dia', values.days, kind)]
+        : []
+  const week =
+    values.weekdays.length > 0
+      ? [
+          viewOf(
+            { id: 'weekdays', label: 'Semana' },
+            'Dia da semana',
+            values.weekdays,
+            kind,
+          ),
+        ]
+      : []
   return {
     title: `Quando ${own ? 'você' : name} assistiu`,
     lead:
@@ -466,12 +480,7 @@ export const calendarOf = (
     views: [
       viewOf({ id: 'months', label: 'Meses' }, 'Mês', values.months, kind),
       ...middle,
-      viewOf(
-        { id: 'weekdays', label: 'Semana' },
-        'Dia da semana',
-        values.weekdays,
-        kind,
-      ),
+      ...week,
     ],
   }
 }

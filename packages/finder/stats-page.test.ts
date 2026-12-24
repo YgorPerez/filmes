@@ -63,6 +63,17 @@ const VALUES: StatsValues = {
 
 const OWN = { own: true, name: 'Olga' }
 
+await test('the calendar has only the views with something in them', () => {
+  const views = (year: number | null, more: Partial<StatsValues>) =>
+    statsPage({ ...VALUES, ...more }, { ...OWN, kind: 'all', year })
+      .calendar?.views.map(({ id }) => id)
+  const days = [bar('day:2025-01-06', 2)]
+
+  assert.deepEqual(views(2025, { days }), ['months', 'days', 'weekdays'])
+  assert.deepEqual(views(2025, { weekdays: [], streak: null }), ['months'])
+  assert.deepEqual(views(null, { weekdays: [] }), ['months', 'years'])
+})
+
 await test('the kinds, in order, with Tudo first', () => {
   assert.deepEqual(
     STATS_KINDS.map(({ label }) => label),

@@ -189,8 +189,9 @@ export const tvRepeatSession = Effect.fnUntraced(function* (
 /** The tiles of Parecido com on the device (#3192): the grid of the site for
  * these members of the Casa, one alone too, or with `film` the titles like
  * the one she just picked. It opens on what one of them has seen, or on
- * every title where that is none. Never whose Nota brought a tile, and only
- * what the youngest child among them may see. */
+ * every title where that is none. Never whose Nota brought a tile; a "só eu"
+ * watch is a title not seen here, and only what the youngest child among
+ * them may see comes. */
 export const tvSeeds = Effect.fnUntraced(function* (
   token: GroupAccess,
   request: Pick<SeedGridRequest, 'attendees' | 'kind' | 'anime'> & {
@@ -199,7 +200,8 @@ export const tvSeeds = Effect.fnUntraced(function* (
   },
 ) {
   const group = yield* groupMembers(token)
-  const { film, shown = [], ...asked } = request
+  const { film, shown = [], ...rest } = request
+  const asked = { ...rest, reader: 'public' as const }
   if (!ofTheCasa(group, asked.attendees))
     return yield* engineError(
       'invalid_usage',

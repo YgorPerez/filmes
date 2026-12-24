@@ -19,7 +19,7 @@ import {
   NOT_SHOW,
 } from './film-set.ts'
 import { isMilestone, topOf, type YearHighlights } from './highlights.ts'
-import { yearHighlights } from './titles.ts'
+import { publicReader, yearHighlights, type StatsReader } from './titles.ts'
 import { withMarkdown, type DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
 import {
@@ -254,7 +254,11 @@ export const personStats = (
   cachedRead(
     'personStats',
     request,
-    { perViewer: true, scope: { people: [request.person], sessions: true } },
+    // Its progress reads the Listas of whom she follows.
+    {
+      perViewer: true,
+      scope: { people: [request.person], sessions: true, social: true },
+    },
     withMarkdown(
       ['people', 'lists', 'blocks', 'moderation'],
       computePersonStats(request),
@@ -1031,12 +1035,55 @@ const favourite = (
   return best?.choice ?? null
 }
 
-/** Her story of the year as `audience` may see it; `invalid_usage` on a year not
+/** Her Séries as her Perfil shows them without the Diário (`publicReader`):
+ * the finished ones by name, with no day. */
+const showsWithoutDays = <T extends StatsShows>(shows: T) => ({
+  ...shows,
+  finished: shows.finished
+    .map((show) => ({ ...show, date: null }))
+    .toSorted((a, b) =>
+      (a.title ?? a.showId).localeCompare(b.title ?? b.showId, 'pt-BR'),
+    ),
+})
+
+const storyWithoutDays = (story: YearStory): YearStory => ({
+  ...story,
+  first: null,
+  last: null,
+  milestones: [],
+  streak: null,
+  shows: showsWithoutDays(story.shows),
+})
+
+/** The calendar by month and year alone, each one's films by name. */
+const calendarWithoutDays = (calendar: StatsCalendar): StatsCalendar => {
+  const byName = (groups: StatsCalendar['titles']['months']) =>
+    Object.fromEntries(
+      Object.entries(groups).map(([key, films]) => [
+        key,
+        films.toSorted((a, b) =>
+          (a.title ?? a.filmId).localeCompare(b.title ?? b.filmId, 'pt-BR'),
+        ),
+      ]),
+    )
+  const { months, years } = calendar.titles
+  return {
+    ...calendar,
+    weeks: [],
+    weekdays: [],
+    days: [],
+    busyDays: 0,
+    streak: null,
+    titles: { months: byName(months), years: byName(years), weekdays: [] },
+  }
+}
+
+/** Her story of the year as `reader` may see it; `invalid_usage` on a year not
  * offered yet. */
 const yearStory = (
   slug: string,
   { year, kind }: Pick<YearInReviewRequest, 'year' | 'kind'>,
-  audience: StatsAudience,
+  reader: StatsReader,
 ) =>
   Effect.gen(function* () {
     if (!offered(year, (yield* Run).today))
@@ -1047,13 +1094,20 @@ const yearStory = (
       )
     const tuning = (yield* Environment).weights.stats
     const films = yield* (yield* Sqlite).read((db) =>
-      fromDatabase(db, slug, year, tuning, audience),
+      fromDatabase(
+        db,
+        slug,
+        year,
+        tuning,
+        reader === 'self' ? 'self' : 'public',
+      ),
     )
     const highlights = yield* yearHighlights(
       { person: slug, period: { year }, kind },
-      audience,
+      reader,
     )
-    return { ...films, highlights } satisfies YearStory
+    const story: YearStory = { ...films, highlights }
+    return reader === 'months' ? storyWithoutDays(story) : story
   })
 
 /** Her Retrospectiva of the year. Fails `unknown_person` on a name of no
@@ -1131,7 +1185,7 @@ export const publicReviewYears = (input: {
 export const publicStats = (input: PublicStatsInput) =>
   Effect.gen(function* () {
     const profile = yield* publicProfile(input)
-    const { progress, ...sections } = yield* statsSections(
+    const { progress, ...counted } = yield* statsSections(
       profile.handle,
       input.period,
       'public',
@@ -1139,6 +1193,15 @@ export const publicStats = (input: PublicStatsInput) =>
       [],
       input.kind,
     )
+    const reader = yield* publicReader(profile.handle)
+    const sections =
+      reader === 'months'
+        ? {
+            ...counted,
+            calendar: calendarWithoutDays(counted.calendar),
+            shows: showsWithoutDays(counted.shows),
+          }
+        : counted
     return {
       handle: profile.handle,
       name: profile.name,
@@ -1160,7 +1223,11 @@ export const publicStats = (input: PublicStatsInput) =>
 export const publicYearInReview = (input: PublicYearInReviewInput) =>
   Effect.gen(function* () {
     const profile = yield* publicProfile(input)
-    const story = yield* yearStory(profile.handle, input, 'public')
+    const story = yield* yearStory(
+      profile.handle,
+      input,
+      yield* publicReader(profile.handle),
+    )
     return {
       ...story,
       handle: profile.handle,
