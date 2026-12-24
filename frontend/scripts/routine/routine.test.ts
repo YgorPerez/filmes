@@ -62,6 +62,7 @@ const VAULT = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
 const GREEN = [
   'plan',
   'auto-fix',
+  'check-code',
   'check-app',
   'build',
   'report',
