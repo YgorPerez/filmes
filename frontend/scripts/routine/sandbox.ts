@@ -37,6 +37,8 @@ export type Sandbox = {
   checkout: string
   /** Holds what a run writes: `files` over the checkout, `home` and `tmp`. */
   layer: string
+  /** Where the checkout is inside; the same path as outside by default. */
+  at?: string
 }
 
 export type SandboxRun = {
@@ -133,7 +135,7 @@ function names(layer: string) {
 }
 
 function sandboxArgs(
-  { checkout, layer }: Sandbox,
+  { checkout, layer, at = checkout }: Sandbox,
   {
     command,
     cwd = '.',
@@ -174,14 +176,14 @@ function sandboxArgs(
     ...pair('--ro-bind-try', corepack, `${HOME}/.cache/node/corepack`),
     ...pair('--ro-bind', join(node, 'node'), '/opt/node/node'),
     ...android(layer),
-    ...overlay(checkout, join(layer, 'files')),
+    ...overlay(checkout, join(layer, 'files'), at),
     ...readable.flatMap(([here, inside]) => pair('--ro-bind', here, inside)),
     ...layered.flatMap(([here, inside], i) =>
       overlay(here, join(layer, `layered-${i}`), inside),
     ),
     ...writable.flatMap(([here, inside]) => pair('--bind', here, inside)),
     '--chdir',
-    join(checkout, cwd),
+    join(at, cwd),
     ...Object.entries({
       HOME,
       USER: 'agent',
