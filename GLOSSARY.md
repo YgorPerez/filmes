@@ -285,6 +285,12 @@ Quanto tempo leva cada parte da espera entre o toque e o primeiro quadro: no ser
 **Faixas do arquivo** [file tracks, `FileTracks`]:
 As faixas de áudio de um arquivo, na ordem dele, cada uma com idioma, codec, canais e se é comentário ou audiodescrição, e o codec e o tamanho da imagem. O servidor as aprende quando o site abre um arquivo do Real-Debrid: lê até 256 KB do começo dele e, se isso não basta, usa a lista do próprio Real-Debrid. O idioma que o arquivo não declara é desconhecido, nunca inglês. Valem por arquivo, para todas as Casas, e não guardam Pessoa, Casa, título, link nem hora (#3314, spec #3110).
 
+**Arquivo autossuficiente** [self-sufficient file, `selfSufficient`]:
+Um arquivo que toca sozinho no site, no idioma pedido, sem o Conversor, o Motor nem o app: o navegador abre o link do Real-Debrid, a primeira faixa de áudio é comprovadamente do idioma, ele decodifica essa faixa e a imagem, e a imagem tem 720p ou mais. Depende do navegador e do idioma, então é julgado a cada pedido, pelas Faixas do arquivo (#3315, #3316, spec #3110).
+
+**Conferência do arquivo** [track check, `checkTracks`]:
+O servidor abre no Real-Debrid arquivos de Faixas ainda desconhecidas, na ordem das fontes, até achar um Arquivo autossuficiente, com no máximo 5 arquivos e 20 segundos. Depois remove da conta só o que ela mesma acrescentou (#3316).
+
 **Marcadores do episódio** [episode markers, `EpisodeMarkers`]:
 Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Vêm do IntroDB, por episódio; quando ele não tem nenhum, vêm da Impressão do áudio, por arquivo. Um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946, #1947).
 

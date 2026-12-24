@@ -2,6 +2,7 @@
 import { languageBase } from '@filmes/finder/source-details'
 import { withLiveSeeds } from './live-seeds'
 import { timed } from './playback-stages'
+import { isDeleted, takeEntry, type Entry } from './check-entries'
 import { rankedRecovery } from './ranked-recovery'
 import {
   definiteFile,
@@ -231,11 +232,14 @@ function waited(ms: number, signal: AbortSignal) {
   })
 }
 
-async function addMagnet(key: string, signal: AbortSignal, hash: string) {
-  const fields = { magnet: 'magnet:?xt=urn:btih:' + hash }
+/** `send`, again after each wait while Real-Debrid asks for fewer requests. */
+export async function patiently<A>(
+  signal: AbortSignal,
+  send: () => Promise<A>,
+) {
   for (let i = 0; ; i++) {
     try {
-      return await call(key, signal, 'add', 'torrents/addMagnet', fields)
+      return await send()
     } catch (error) {
       const wait = RATE_WAITS_MS[i]
       const limited =
@@ -259,22 +263,83 @@ function rememberRefusal(ref: string, error: unknown) {
     refusals.set(ref, { expires: now + REFUSAL_MS, error })
 }
 
-export async function add(key: string, signal: AbortSignal, hash: string) {
-  const { data: result, status } = await addMagnet(key, signal, hash)
+/** Adds a torrent and answers its id. A request in flight ends by `sending`,
+ * the waits between them by `signal`. */
+async function addMagnet(
+  key: string,
+  signal: AbortSignal,
+  hash: string,
+  sending = () => signal,
+) {
+  const { data: result, status } = await patiently(signal, () =>
+    call(key, sending(), 'add', 'torrents/addMagnet', {
+      magnet: 'magnet:?xt=urn:btih:' + hash,
+    }),
+  )
   if (typeof result.id !== 'string' || !/^\w+$/.test(result.id))
     throw new ProviderFailure('provider_unavailable', 'add/malformed', status)
   return result.id
 }
-async function job(key: string, source: Link, signal: AbortSignal) {
+
+/** What `make` got from Real-Debrid, for a play. When it is an entry a check
+ * was deleting (#3316), it is made again once that one is gone. */
+async function forPlay<A>(
+  kind: Entry['kind'],
+  make: () => Promise<A>,
+  idOf: (made: A) => string | undefined,
+) {
+  const take = async (made: A) => {
+    const id = idOf(made)
+    return id === undefined || (await takeEntry({ kind, id }))
+  }
+  const made = await make()
+  if (await take(made)) return made
+  const again = await make()
+  return (await take(again)) ? again : fail('provider_unavailable')
+}
+
+/** Adds a torrent for a play. */
+export const add = (key: string, signal: AbortSignal, hash: string) =>
+  forPlay(
+    'torrents',
+    () => addMagnet(key, signal, hash),
+    (id) => id,
+  )
+
+async function accountTorrent(key: string, hash: string) {
   const digest = await crypto.subtle.digest(
     'SHA-256',
     new TextEncoder().encode(key),
   )
-  const torrent = Buffer.from(digest).toString('hex') + ':' + source.hash
+  return Buffer.from(digest).toString('hex') + ':' + hash
+}
+function throwRefused(torrent: string) {
+  const refusal = refusals.get(torrent)
+  if (refusal && refusal.expires > Date.now()) throw refusal.error
+}
+
+/** Adds a torrent only to look at a file of it (#3316). Once sent, the request
+ * is not cancelled: Real-Debrid could add an entry nobody has the id of. */
+export async function addToCheck(
+  key: string,
+  hash: string,
+  signal: AbortSignal,
+) {
+  const torrent = await accountTorrent(key, hash)
+  throwRefused(torrent)
+  signal.throwIfAborted()
+  try {
+    return await addMagnet(key, signal, hash, () => AbortSignal.timeout(10_000))
+  } catch (error) {
+    rememberRefusal(torrent, error)
+    throw error
+  }
+}
+async function job(key: string, source: Link, signal: AbortSignal) {
+  const torrent = await accountTorrent(key, source.hash)
   const ref = torrent + ':' + String(source.index)
   const now = Date.now()
-  const refusal = refusals.get(torrent)
-  if (refusal && refusal.expires > now) throw refusal.error
+  throwRefused(torrent)
   for (const [id, j] of jobs) if (j.expires <= now) jobs.delete(id)
   const active = jobs.get(ref)
   if (active) return active.id
@@ -302,14 +367,10 @@ function fileRow(v: unknown): v is FileRow {
 export const downloadId = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Z0-9]{8,32}$/i.test(value)
 
-async function unrestricted(
-  key: string,
-  signal: AbortSignal,
-  files: FileRow[],
-  links: unknown[],
-  file: FileRow,
-  attempted: Set<string>,
-) {
+/** A file of a torrent Real-Debrid has ready. */
+export type ReadyFile = { files: FileRow[]; links: unknown[]; file: FileRow }
+
+function restrictedLink({ files, links, file }: ReadyFile) {
   const index = files.filter((f) => f.selected === 1).indexOf(file)
   const link: unknown = links[index]
   if (
@@ -317,9 +378,17 @@ async function unrestricted(
     !/^https:\/\/real-debrid\.com\/d\/[a-z0-9_-]+$/i.test(link)
   )
     fail('no_source')
-  const id = playbackFile({ url: link })
-  if (attempted.has(id)) fail('no_source')
-  attempted.add(id)
+  return link
+}
+
+/** The link to the bytes of a file, which Real-Debrid also lists among the
+ * account's downloads. */
+export async function unrestrict(
+  key: string,
+  signal: AbortSignal,
+  ready: ReadyFile,
+  link = restrictedLink(ready),
+) {
   const { data: result } = await call(key, signal, 'link', 'unrestrict/link', {
     link,
     remote: '0',
@@ -327,12 +396,29 @@ async function unrestricted(
   const { id: download } = result
   return {
     url: result.download,
-    linkId: id,
     /** Its place in the torrent. */
-    position: files.indexOf(file),
+    position: ready.files.indexOf(ready.file),
     /** The download as `convertedFile` asks for it (#2879). */
     download: downloadId(download) ? download : undefined,
   }
+}
+
+async function unrestricted(
+  key: string,
+  signal: AbortSignal,
+  ready: ReadyFile,
+  attempted: Set<string>,
+) {
+  const link = restrictedLink(ready)
+  const linkId = playbackFile({ url: link })
+  if (attempted.has(linkId)) fail('no_source')
+  attempted.add(linkId)
+  const opened = await forPlay(
+    'downloads',
+    () => unrestrict(key, signal, ready, link),
+    ({ download }) => download,
+  )
+  return { ...opened, linkId }
 }
 function availableFiles(data: Record<string, unknown>) {
   if (!Array.isArray(data.files) || !data.files.length) return
@@ -361,6 +447,23 @@ export async function torrentLink(
   signal: AbortSignal,
   attempted = new Set<string>(),
 ) {
+  return unrestricted(
+    key,
+    signal,
+    await readyFile(id, source, key, signal),
+    attempted,
+  )
+}
+
+/** The file of `source` in a torrent of the account, selected if nothing in
+ * the torrent is, and only while `maySelect` says so. */
+export async function readyFile(
+  id: string,
+  source: Pick<Link, 'filename' | 'index'>,
+  key: string,
+  signal: AbortSignal,
+  maySelect = () => true,
+): Promise<ReadyFile> {
   for (let step = 0; step < 5; step++) {
     if (step > 0) await new Promise((resolve) => setTimeout(resolve, 500))
     const { data } = await call(key, signal, 'info', 'torrents/info/' + id)
@@ -372,13 +475,14 @@ export async function torrentLink(
     if (!files) continue
     const file = chooseFile(files, source)
     if (data.status === 'waiting_files_selection') {
+      if (!maySelect()) fail('no_source')
       await call(key, signal, 'select', 'torrents/selectFiles/' + id, {
         files: String(file.id),
       })
       continue
     }
     if (data.status !== 'downloaded' || !Array.isArray(data.links)) continue
-    return unrestricted(key, signal, files, data.links, file, attempted)
+    return { files, links: data.links as unknown[], file }
   }
   return fail('preparing')
 }
@@ -536,14 +640,27 @@ type Candidate = Stream & { next: number; route?: 'torrent' }
 
 /** The account listing is just a hint. Inspect existing downloads without
  * touching their selection. Only the chosen file can request a new link. */
-async function inspectHeld(
-  source: Candidate,
+export async function inspectHeld(
+  source: Stream,
   id: string | undefined,
   key: string,
   signal: AbortSignal,
-) {
-  if (!id) return {}
-  const { data } = await call(key, signal, 'info', 'torrents/info/' + id)
+): Promise<Partial<ReadyFile>> {
+  // The listing may still show what a check has deleted since (#3316).
+  if (!id || isDeleted({ kind: 'torrents', id })) return {}
+  const { data } = await call(key, signal, 'info', 'torrents/info/' + id).catch(
+    (error: unknown) => {
+      if (isDeleted({ kind: 'torrents', id })) return { data: {} as const }
+      throw error
+    },
+  )
+  return heldFile(source, data)
+}
+
+function heldFile(
+  source: Stream,
+  data: Record<string, unknown>,
+): Partial<ReadyFile> {
   if (['error', 'virus', 'dead', 'magnet_error'].includes(String(data.status)))
     fail('no_source')
   if (typeof data.hash === 'string' && data.hash.toLowerCase() !== source.hash)
@@ -571,6 +688,18 @@ function advanceFile(
       remaining,
     },
   }
+}
+
+/** The file of an entry the account has, for a play to open, unless a check
+ * deleted the entry meanwhile (#3316). */
+async function heldForPlay(
+  { files, links, file }: Partial<ReadyFile>,
+  id = '',
+) {
+  if (!files || !links || !file) return undefined
+  return (await takeEntry({ kind: 'torrents', id }))
+    ? { files, links, file }
+    : undefined
 }
 
 async function recoveryOpening(
@@ -604,15 +733,9 @@ async function recoveryOpening(
   if (result) {
     try {
       signal.throwIfAborted()
-      const opened = result.files
-        ? await unrestricted(
-            key,
-            signal,
-            result.files,
-            result.links,
-            result.file,
-            attempted,
-          )
+      const held = await heldForPlay(result, cached.get(selected.hash))
+      const opened = held
+        ? await unrestricted(key, signal, held, attempted)
         : await readLink(selected, key, signal, attempted)
       return { ...opened, selected, skipped: rejected.size, rejected }
     } catch (error) {
@@ -735,6 +858,14 @@ async function rankedCandidates(
   preferLastFile(compatible, options)
   return { allowed, compatible, signal, cached }
 }
+
+/** The files a play that opens one at a time would try, in its order. */
+export const playCandidates = async (
+  media: Media,
+  key: string,
+  options: SourceOptions,
+  from: readonly Addon[] = listed,
+) => (await rankedCandidates(media, key, options, from)).compatible
 
 export async function refreshAddon(
   media: Media,

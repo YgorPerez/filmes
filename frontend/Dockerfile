@@ -32,6 +32,7 @@ ENV NODE_ENV=production \
     FILMES_REPORTS_DB=/data/reports.sqlite \
     FILMES_PLAYBACK_STAGES=/data/playback-stages.sqlite \
     FILMES_FILE_TRACKS=/data/file-tracks.sqlite \
+    FILMES_CHECK_ENTRIES=/data/check-entries.sqlite \
     FILMES_SOURCE_MAPS=/data/source-maps
 
 WORKDIR /app
