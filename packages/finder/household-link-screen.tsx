@@ -4,7 +4,11 @@
 import { useEffect, useState } from 'react'
 import { Modal, View } from 'react-native'
 import { Choice } from './access'
-import { householdLinkFlow, type LinkStep } from './household-link-flow'
+import {
+  householdLinkFlow,
+  linkFocus,
+  type LinkStep,
+} from './household-link-flow'
 import { INVITE_WORDS as WORDS } from './household-page'
 import { listenHouseholdLinks } from './incoming-link'
 import { PageTitle } from './page-parts'
@@ -31,12 +35,15 @@ export function useHouseholdLink(
 export function HouseholdLinkScreen({
   step,
   television,
+  waiting = false,
   enter,
   again,
   close,
 }: {
   step: LinkStep
   television: boolean
+  /** It cannot leave the Casa it is in yet: her profile is still opening. */
+  waiting?: boolean
   enter: () => void
   again: () => void
   close: () => void
@@ -55,6 +62,7 @@ export function HouseholdLinkScreen({
           <Step
             step={step}
             television={television}
+            waiting={waiting}
             enter={enter}
             again={again}
             close={close}
@@ -68,6 +76,7 @@ export function HouseholdLinkScreen({
 function Step({
   step,
   television,
+  waiting,
   enter,
   again,
   close,
@@ -103,6 +112,7 @@ function Step({
     )
   }
   const { name, here, leaves, busy } = step
+  const focus = linkFocus(step)
   if (here)
     return (
       <>
@@ -120,10 +130,15 @@ function Step({
       {leaves && (
         <Text className="text-body-l">{WORDS.leavesDevice(television)}</Text>
       )}
-      <Choice primary preferred onPress={enter} disabled={busy}>
+      <Choice
+        primary
+        preferred={focus.enter}
+        onPress={enter}
+        disabled={busy || waiting}
+      >
         <Text>{WORDS.enter}</Text>
       </Choice>
-      <Choice quiet onPress={close}>
+      <Choice quiet preferred={focus.notNow} onPress={close}>
         <Text>{WORDS.notNow}</Text>
       </Choice>
     </>

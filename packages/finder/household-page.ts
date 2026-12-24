@@ -291,6 +291,12 @@ export const INVITE_WORDS = {
     television
       ? 'Esta TV sai da Casa em que está, e os downloads dela são apagados.'
       : 'Este celular sai da Casa em que está, e os downloads dele são apagados.',
+  /** From the picker, where nobody's profile is open: it names no one. */
+  leavesAnyone: {
+    title: 'Sair da Casa em que está?',
+    text: (television: boolean) =>
+      `Uma mudança feita sem internet em algum perfil ${television ? 'desta TV' : 'deste celular'} e ainda não enviada pode se perder. Para enviar antes, abra o perfil com internet.`,
+  },
   here: 'Este aparelho já está nesta Casa.',
   notNow: 'Agora não',
   /** On the site, in a phone that may have the app. */

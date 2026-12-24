@@ -43,11 +43,13 @@ class HouseholdLinkTest {
         "/api/tv/casa-entrar" to (200 to """{"deviceToken":"new","id":"3f2a9c0d1e4b5a68"}"""),
         "/api/tv/sair" to (200 to "{}"),
     )
+    private var whileEntering: () -> Unit = {}
     private val client = OkHttpClient.Builder().addInterceptor { chain ->
         val request = chain.request()
         val body = request.body?.let { Buffer().also(it::writeTo).readUtf8() } ?: ""
         seen += Seen(request.url.encodedPath, request.header("Authorization"), request.header("X-Finder-Device"), body)
         assertEquals(ORIGIN, "${request.url.scheme}://${request.url.host}" + if (ORIGIN.count { it == ':' } > 1) ":${request.url.port}" else "")
+        if (request.url.encodedPath == "/api/tv/casa-entrar") whileEntering()
         val (code, text) = answers.getValue(request.url.encodedPath)
         Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("").body(text.toResponseBody()).build()
     }.build()
@@ -122,6 +124,18 @@ class HouseholdLinkTest {
         answers["/api/tv/casa-entrar"] = 200 to """{"deviceToken":"new"}"""
         opened.enter({ assertEquals("old", store.deviceToken()); store.signOut() }) { store.acceptGrant(it) }
         assertEquals("new", store.deviceToken())
+    }
+
+    @Test fun closingThePageWhileItEntersLeavesThisDeviceWhereItIs() {
+        join("sitio")
+        val opened = opened()
+        opened.open(link)
+        whileEntering = opened::forget
+        assertEquals(404, opened.enter({ error("left") }) { error("connected") }.getInt("refused"))
+        assertEquals("old", store.deviceToken())
+        // The access it was given is given back.
+        assertEquals("/api/tv/sair", seen.last().path)
+        assertEquals("Bearer new", seen.last().bearer)
     }
 
     @Test fun aLinkOfTheCasaSheIsInSaysSoInALaterLaunchToo() {

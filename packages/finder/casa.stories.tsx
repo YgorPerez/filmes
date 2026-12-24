@@ -167,6 +167,36 @@ export const PhoneLink = {
   },
 }
 
+/** Another app over this one: the link is gone, and she may still end it. */
+export const PhoneLinkAway = {
+  ...own({
+    access: async () => ({ identifier: 'casa-moreira', password: true }),
+  }),
+  play: async ({ canvasElement, canvas, userEvent }: Play) => {
+    await userEvent.click(await canvas.findByText(ENTER_WORDS.share))
+    await canvas.findByText(ENTER_WORDS.linkLead(LINK.until))
+    const seen = Object.getOwnPropertyDescriptor(
+      Document.prototype,
+      'visibilityState',
+    )
+    if (!seen) throw new Error('This browser does not say what is on screen.')
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'hidden',
+    })
+    document.dispatchEvent(new Event('visibilitychange'))
+    Object.defineProperty(document, 'visibilityState', {
+      ...seen,
+      configurable: true,
+    })
+    document.dispatchEvent(new Event('visibilitychange'))
+    await canvas.findByText(ENTER_WORDS.linkOn(LINK.until))
+    await canvas.findByText(ENTER_WORDS.cancel)
+    if (canvasElement.textContent.includes(ENTER_WORDS.linkLead(LINK.until)))
+      throw new Error('The link is still on the page.')
+  },
+}
+
 export const PhoneCancelled = {
   ...own(),
   play: async ({ canvas, userEvent }: Play) => {

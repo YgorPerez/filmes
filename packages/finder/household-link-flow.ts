@@ -21,6 +21,22 @@ export const inviteRefusal = (status: number): InviteRefusal =>
       ? 'closed'
       : 'failed'
 
+/** Whose changes, kept on this device, may be lost when it leaves its Casa:
+ * the profile's in use, or `anyone`'s when nobody's is. It waits while a page
+ * opens, since at a launch the shell comes before the profile does. */
+export type Leaving = 'wait' | 'anyone' | { person: string }
+export function leavingAs(page: string, person: string | undefined): Leaving {
+  if (page === 'start') return 'wait'
+  return person === undefined || page === 'error' ? 'anyone' : { person }
+}
+
+/** Where the TV's remote starts. Leaving another Casa takes a move of it, not
+ * one stray OK. */
+export const linkFocus = ({ leaves }: Pick<LinkInvite, 'leaves'>) => ({
+  enter: !leaves,
+  notNow: leaves,
+})
+
 export type LinkStep =
   | { step: 'reading' }
   | ({ step: 'invite'; busy: boolean } & LinkInvite)
@@ -38,6 +54,8 @@ export function householdLinkFlow({
 }) {
   let current: LinkStep | null = null
   let turn = 0
+  /** She closed the page while it entered. */
+  let stopping = false
   const put = (step: LinkStep | null) => {
     current = step
     show(step)
@@ -50,13 +68,17 @@ export function householdLinkFlow({
       | { refused: number }
     if (mine !== turn) return undefined
     if (!('refused' in answer)) return answer
-    put({ step: 'refused', why: inviteRefusal(answer.refused) })
+    put(
+      stopping ? null : { step: 'refused', why: inviteRefusal(answer.refused) },
+    )
     return undefined
   }
+  const forget = () => void ask({ op: 'esquecer' }).catch(() => undefined)
   /** On its way in: nothing takes the screen from the answer. */
   const entering = () => current?.step === 'invite' && current.busy
   async function read(body: Ask) {
     if (entering()) return
+    stopping = false
     put({ step: 'reading' })
     const casa = await asked(body)
     if (!casa) return
@@ -68,18 +90,23 @@ export function householdLinkFlow({
     /** After no answer: the device still has the link. */
     again: () => read({ op: 'abrir' }),
     /** Whether this device is in the Casa now. */
-    async enter() {
+    async enter(): Promise<boolean> {
       if (current?.step !== 'invite' || current.busy) return false
+      stopping = false
       put({ ...current, busy: true })
       if (!(await asked({ op: 'entrar' }))) return false
       put(null)
       return true
     },
+    /** On its way in, the answer says which came first: this device stays
+     * where it was, or it is already in. */
     close() {
-      if (entering()) return
-      turn++
-      put(null)
-      void ask({ op: 'esquecer' }).catch(() => undefined)
+      if (entering()) stopping = true
+      else {
+        turn++
+        put(null)
+      }
+      forget()
     },
   }
 }

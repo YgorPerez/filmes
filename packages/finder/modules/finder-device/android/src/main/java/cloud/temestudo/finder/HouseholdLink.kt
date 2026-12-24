@@ -28,7 +28,8 @@ private val LINK = Regex("(?:${Regex.escape("$ORIGIN$LINK_PATH#")}|finder://entr
  * screens only learn the Casa's name, and no route, saved state or report can have it.
  */
 internal class HouseholdLink(private val client: OkHttpClient, private val store: FinderStore, private val television: Boolean) {
-    private var key: String? = null
+    // Forgotten from the app's own thread, also while [enter] waits for the site.
+    @Volatile private var key: String? = null
 
     /** The Casa of [link], or of the one already here when there is no [link], and what entering it does to the Casa
      * this device is in. */
@@ -42,17 +43,21 @@ internal class HouseholdLink(private val client: OkHttpClient, private val store
     }
 
     /** Enters it. [leave] takes the device out of the Casa it is in, only once the new access is here; [connect] keeps
-     * that access. */
+     * that access. A link forgotten before the answer comes changes nothing: this device stays where it is. */
     fun enter(leave: () -> Unit, connect: (JSONObject) -> Unit): JSONObject {
         val (status, body) = post("casa-entrar", key ?: return refused(404))
         if (status != 200) return refused(status)
         val access = JSONObject(body)
+        if (key == null) {
+            giveBack(access)
+            return refused(404)
+        }
         try {
             if (!store.canPair()) leave()
             connect(access)
         } catch (error: Exception) {
             // This device did not keep the access, so it leaves the Casa's list.
-            runCatching { post("sair", null, access.getString("deviceToken")) }
+            giveBack(access)
             throw error
         }
         forget()
@@ -60,6 +65,8 @@ internal class HouseholdLink(private val client: OkHttpClient, private val store
     }
 
     fun forget() { key = null }
+
+    private fun giveBack(access: JSONObject) { runCatching { post("sair", null, access.getString("deviceToken")) } }
 
     private fun refused(status: Int): JSONObject {
         if (status >= 500) throw IOException("Casa link unavailable")

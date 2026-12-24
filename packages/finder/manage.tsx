@@ -35,7 +35,7 @@ import {
   SectionTitle,
 } from './page-parts'
 import { administrationExit } from './client'
-import { HouseholdSignIn } from './screens'
+import { SIGN_IN_WORDS } from './screens'
 import { heading, body } from './cinema'
 import { ApprovalQr, type Approval } from './approval-qr'
 import { HiddenCode } from './qr-first'
@@ -43,6 +43,7 @@ import {
   Choice,
   Credential,
   dangerLabel,
+  FieldsForm,
   label,
   link,
   primaryLabel,
@@ -573,6 +574,7 @@ function Settings({
         value={value}
         change={change}
         secret={secret}
+        named
         television={television}
       />
     )
@@ -580,10 +582,11 @@ function Settings({
   const household = [
     fold(
       page.rename,
-      <>
+      <FieldsForm
+        submit={confirm(page.renameSubmit, { action: 'renomear', name })}
+      >
         {field(page.renameField, name, setName)}
-        {confirm(page.renameSubmit, { action: 'renomear', name })}
-      </>,
+      </FieldsForm>,
     ),
     fold(
       page.members,
@@ -685,20 +688,19 @@ function Settings({
         <Text className={body}>
           {ENTER_WORDS.rules} {data.access && ENTER_WORDS.ends}
         </Text>
-        <HouseholdSignIn
-          setting
-          field={(item, title) =>
-            item === 'senha'
-              ? field(title, password, setPassword, true)
-              : field(title, identifier, setIdentifier)
-          }
-          submit={(title) =>
-            confirm(title, { action: 'login', identifier, password }, () => {
+        <FieldsForm
+          submit={confirm(
+            SIGN_IN_WORDS.save,
+            { action: 'login', identifier, password },
+            () => {
               setPassword('')
               setIdentifier('')
-            })
-          }
-        />
+            },
+          )}
+        >
+          {field(SIGN_IN_WORDS.identifier, identifier, setIdentifier)}
+          {field(SIGN_IN_WORDS.newPassword, password, setPassword, true)}
+        </FieldsForm>
       </>,
     ),
     fold(
@@ -723,12 +725,20 @@ function Settings({
               ),
             )
           }
-          secret={(title, limit) => field(title, key, setKey, true, limit)}
-          submit={(title) =>
-            confirm(title, { action: 'debrid', service, key }, () => {
-              setKey('')
-            })
-          }
+          secret={(title, limit) => (
+            <FieldsForm
+              submit={confirm(
+                page.debridSave,
+                { action: 'debrid', service, key },
+                () => {
+                  setKey('')
+                },
+              )}
+            >
+              {field(title, key, setKey, true, limit)}
+            </FieldsForm>
+          )}
+          submit={() => null}
         />
         {data.service &&
           confirm(
@@ -751,10 +761,17 @@ function Settings({
             {statusLine(data.status.deepl, DEEPL_STATUS)}
           </Text>
         )}
-        {field(page.deeplKey, deeplKey, setDeeplKey, true, 200)}
-        {confirm(page.deeplSave, { action: 'deepl', key: deeplKey }, () => {
-          setDeeplKey('')
-        })}
+        <FieldsForm
+          submit={confirm(
+            page.deeplSave,
+            { action: 'deepl', key: deeplKey },
+            () => {
+              setDeeplKey('')
+            },
+          )}
+        >
+          {field(page.deeplKey, deeplKey, setDeeplKey, true, 200)}
+        </FieldsForm>
         {data.deepl &&
           confirm(
             page.deeplRemove,
@@ -781,32 +798,35 @@ function Settings({
             })}
           </Text>
         )}
-        {field(
-          OPEN_SUBTITLES.username,
-          subtitleUser,
-          setSubtitleUser,
-          false,
-          256,
-        )}
-        {field(
-          OPEN_SUBTITLES.password,
-          subtitlePassword,
-          setSubtitlePassword,
-          true,
-          256,
-        )}
-        {confirm(
-          OPEN_SUBTITLES.link,
-          {
-            action: 'opensubtitles',
-            username: subtitleUser,
-            password: subtitlePassword,
-          },
-          () => {
-            setSubtitleUser('')
-            setSubtitlePassword('')
-          },
-        )}
+        <FieldsForm
+          submit={confirm(
+            OPEN_SUBTITLES.link,
+            {
+              action: 'opensubtitles',
+              username: subtitleUser,
+              password: subtitlePassword,
+            },
+            () => {
+              setSubtitleUser('')
+              setSubtitlePassword('')
+            },
+          )}
+        >
+          {field(
+            OPEN_SUBTITLES.username,
+            subtitleUser,
+            setSubtitleUser,
+            false,
+            256,
+          )}
+          {field(
+            OPEN_SUBTITLES.password,
+            subtitlePassword,
+            setSubtitlePassword,
+            true,
+            256,
+          )}
+        </FieldsForm>
         {data.openSubtitles &&
           confirm(
             OPEN_SUBTITLES.unlink,

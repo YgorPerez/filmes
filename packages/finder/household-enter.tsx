@@ -116,6 +116,20 @@ function Row({
   )
 }
 
+const away = () => AppState.currentState !== 'active'
+
+/** The phone put down, or another app over this one: a secret is hidden
+ * again. */
+function useAway(hide: () => void) {
+  const left = useEffectEvent(hide)
+  useEffect(() => {
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') left()
+    })
+    return () => listener.remove()
+  }, [])
+}
+
 /** The password behind Mostrar, or that it has to be saved again. */
 function Password({
   source,
@@ -126,20 +140,15 @@ function Password({
 }) {
   const [shown, setShown] = useState<string | null>(null)
   const [state, setState] = useState<'ready' | 'busy' | 'failed'>('ready')
-  useSecretOnScreen(shown !== null)
-  // The phone put down, or another app over this one: it is hidden again.
-  useEffect(() => {
-    const listener = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') setShown(null)
-    })
-    return () => listener.remove()
-  }, [])
+  // From before it comes, so no picture of the app is ahead of it.
+  useSecretOnScreen(shown !== null || state === 'busy' ? 'password' : null)
+  useAway(() => setShown(null))
   if (!readable) return <Row label={WORDS.password} value={WORDS.again} />
   const show = async () => {
     if (state === 'busy') return
     setState('busy')
     const found = await source.password().catch(() => null)
-    setShown(found?.password ?? null)
+    setShown(away() ? null : (found?.password ?? null))
     setState(found ? 'ready' : 'failed')
   }
   const word = shown === null ? WORDS.show : WORDS.hide
@@ -193,15 +202,16 @@ function Copy({
   )
 }
 
-/** The link while it is on screen, and what she asks about it. */
-function useHouseholdLink(source: EnterSource) {
+/** The link while it is on screen, and what she asks about it; `until`, the
+ * day the page opened with. */
+function useHouseholdLink(source: EnterSource, until: string | undefined) {
   const [link, setLink] = useState<DrawnLink | null>(null)
   const [state, setState] = useState<'ready' | 'busy' | 'failed' | 'cancelled'>(
     'ready',
   )
-  // The page still says what it was opened with.
-  const [ended, setEnded] = useState(false)
-  useSecretOnScreen(link !== null)
+  const [kept, setKept] = useState(until)
+  useSecretOnScreen(link && 'link')
+  useAway(() => setLink(null))
   async function run(work: () => Promise<typeof state>) {
     if (state === 'busy') return
     setState('busy')
@@ -209,18 +219,19 @@ function useHouseholdLink(source: EnterSource) {
   }
   const share = () =>
     run(async () => {
-      setLink(await source.share())
-      setEnded(false)
+      const made = await source.share()
+      setKept(made.until)
+      if (!away()) setLink(made)
       return 'ready'
     })
   const cancel = () =>
     run(async () => {
       await source.cancel()
       setLink(null)
-      setEnded(true)
+      setKept(undefined)
       return 'cancelled'
     })
-  return { link, state, ended, share, cancel }
+  return { link, state, kept, share, cancel }
 }
 
 /** Compartilhar: the Link da Casa and its QR, once she asks for them. */
@@ -236,8 +247,7 @@ function HouseholdLink({
   /** The identifier and the password may be copied together. */
   both: boolean
 }) {
-  const { link, state, ended, share, cancel } = useHouseholdLink(source)
-  const kept = ended ? undefined : until
+  const { link, state, kept, share, cancel } = useHouseholdLink(source, until)
   const status =
     state === 'cancelled'
       ? WORDS.cancelled

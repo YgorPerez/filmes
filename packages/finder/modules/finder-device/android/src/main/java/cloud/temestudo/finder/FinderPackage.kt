@@ -64,5 +64,5 @@ class FinderPackage : Package {
     })
 
     override fun createReactActivityLifecycleListeners(activityContext: Context): List<ReactActivityLifecycleListener> =
-        listOf(FinderActivity(), HouseholdLinkActivity())
+        listOf(FinderActivity(), HouseholdLinkActivity(), SecretScreen)
 }

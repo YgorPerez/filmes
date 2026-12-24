@@ -37,7 +37,7 @@ export function HouseholdSharePage({
   const [state, setState] = useState<'ready' | 'busy' | 'failed'>('ready')
   const [hooks] = useState(() => administrationExit(exit))
   const [until, setUntil] = useState(() => Date.now() + OPEN_MS)
-  useSecretOnScreen(link !== null)
+  useSecretOnScreen(link && 'link')
   // Left alone, or with another app over it, the TV goes back by itself.
   useEffect(() => {
     const timer = setTimeout(hooks.timeout, Math.max(0, until - Date.now()))

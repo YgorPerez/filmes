@@ -341,7 +341,6 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             householdLink.open(if (input.has("link")) input.getString("link") else null)
         }
         "entrar" -> householdLink.enter(::leaveCasa, ::enterCasa)
-        "esquecer" -> JSONObject().also { householdLink.forget() }
         else -> error("Unsupported Casa link request")
     }
 
@@ -630,6 +629,22 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
         if (action == "falha") {
             tellFailure(JSONObject(requireNotNull(body)), promise)
+            return
+        }
+        if (action == "link-da-casa" && JSONObject(requireNotNull(body)).getString("op") == "esquecer") {
+            // Now, since [worker] may be entering by it, and there too, for one it has not opened yet.
+            householdLink.forget()
+            worker.execute { householdLink.forget() }
+            promise.resolve("{}")
+            return
+        }
+        if (action == "segredo") {
+            val shown = JSONObject(requireNotNull(body))
+            val activity = reactApplicationContext.currentActivity
+            reactApplicationContext.runOnUiQueueThread {
+                SecretScreen.show(activity, password = shown.getBoolean("password"), link = shown.getBoolean("link"))
+            }
+            promise.resolve("{}")
             return
         }
         if (action == "copiar") {
