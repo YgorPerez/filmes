@@ -15,6 +15,7 @@ import { Choice, label, link, primaryLabel } from './access'
 import { body, codeStyle, alert } from './cinema'
 import { PersonCsv } from './person-csv'
 import { FavoritesScreen } from './favorites-screen'
+import { FindPeopleScreen } from './find-people-screen'
 import { FriendsSection } from './friends-screens'
 import { ListScreen, MyLists } from './personal-lists'
 import type { PageEvent } from './page-cache'
@@ -152,6 +153,8 @@ function RouteScreen({
           />
         </>
       )
+    case 'people':
+      return <FindPeopleScreen nav={nav} from={from} back={back} />
     case 'favorites':
       return <OwnFavorites nav={nav} from={from} back={back} />
     case 'history':

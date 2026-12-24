@@ -110,8 +110,7 @@ export const FOLLOW_LIST = {
     following: {
       title: FOLLOW_ROWS.following,
       empty: 'Você ainda não segue ninguém.',
-      emptyHint:
-        'Busque alguém pelo nome ou pelo endereço do Perfil e escolha Seguir.',
+      emptyHint: 'Ache alguém pelo nome e escolha Seguir.',
     },
   },
   total: people,
@@ -130,7 +129,7 @@ export const FEED = {
   title: 'Feed',
   empty: {
     title: 'Seu Feed está vazio',
-    body: 'Busque alguém pelo nome, ou abra o link do Perfil da pessoa, e escolha Seguir. O que quem você segue viu e as Listas públicas dela aparecem aqui.',
+    body: 'Use Adicionar para achar alguém pelo nome, ou abra o link do Perfil da pessoa, e escolha Seguir. O que quem você segue viu e as Listas públicas dela aparecem aqui.',
   },
   watched: (name: string) => FEED_ITEM.watched(name),
   rewatched: (name: string) => FEED_ITEM.watched(name, true),
@@ -148,24 +147,6 @@ export const FEED = {
   failed: 'Não deu para trazer mais.',
   retry: 'Tentar de novo',
   end: 'Isso é tudo por enquanto.',
-} as const
-
-export const PROFILE_SEARCH = {
-  title: 'Encontrar pessoas',
-  label: 'Nome ou endereço do Perfil',
-  submit: 'Buscar',
-  search: 'Buscar pessoas',
-  short: 'Digite pelo menos 2 letras do nome.',
-  none: (query: string) => `Ninguém com Perfil público se chama “${query}”.`,
-  results: 'Perfis encontrados',
-  following: 'você segue',
-  suggestions: {
-    title: 'Das suas Sessões e Casas',
-    lead: 'Quem viu filmes com você e tem Perfil público.',
-    sessions: (n: number) =>
-      `${n.toLocaleString('pt-BR')} ${n === 1 ? 'Sessão' : 'Sessões'} juntos`,
-    household: 'da sua Casa',
-  },
 } as const
 
 /** The words of the Feed's growing list, shared with Resenhas (#1680). */

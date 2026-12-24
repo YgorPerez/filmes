@@ -439,9 +439,11 @@ export default defineConfig({
                 },
                 // Lists and moderation use the profile controls alone. The
                 // profile routes and people UI already import each other.
+                // Adicionar (#3200) opens from Amigos on a tap and has their
+                // Seguir on its rows: here, Amigos does not load it to open.
                 {
                   name: 'profile-controls',
-                  test: /\/ui\/profile\.tsx$/,
+                  test: /\/(?:ui\/(?:profile|find-people)\.tsx|content\/follow\.ts)$/,
                   priority: 2,
                 },
                 {
