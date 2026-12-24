@@ -1217,9 +1217,12 @@ await test('shared discovery excludes private lists and keeps individual filters
     ano: 'este',
   }
   const shared = { ...filters, lista_id: '0123456789' }
-  assert.deepEqual(discoverySearch(shared), filters)
+  // An old link's year is one of the Ano filter's values (#3175).
+  const { ano: _, ...read } = { ...filters, decada: 'este' }
+  assert.deepEqual(discoverySearch(shared), read)
   assert.deepEqual(discoverySearch({ ...shared, grupo: 'iara' }), {
     genero: 'Drama',
+    decada: 'este',
     q: 'Farol',
   })
 })

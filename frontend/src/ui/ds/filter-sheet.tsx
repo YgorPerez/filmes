@@ -26,7 +26,13 @@ import { Icon } from './icons'
 // place. The chips carry no count of their own: one counted over the whole Catálogo disagreed with the button's,
 // which counts the selection (#1040).
 
-export type FilterOption = { value: string; label: string }
+export type FilterOption = {
+  value: string
+  label: string
+  /** What the band's chip says, away from the group's title: "Lançados este
+   * ano". */
+  chip?: string
+}
 
 export type FilterGroup = {
   id: string

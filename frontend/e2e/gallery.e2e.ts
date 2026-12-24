@@ -784,8 +784,8 @@ test('the rating mode keeps the Pessoa after a filter, and Classificação até 
   // Explorar's bar (#1508): the quick chips and Filtros.
   await openSheet(page, 'Filtros')
   const more = sheet(page, 'Filtros')
-  await more.getByLabel('Classificação até').selectOption('12')
-  await more.getByLabel('Votos no IMDb').selectOption('10000')
+  await more.getByRole('button', { name: '12 anos', exact: true }).click()
+  await more.getByRole('button', { name: '10 mil ou mais' }).click()
   await more
     .getByRole('button', { name: /^Ver \d+ (filmes?|títulos?)$/ })
     .click()
@@ -1351,19 +1351,72 @@ test(
     await expect(award).toHaveAttribute('data-state', 'none')
     if (onPhone(page))
       await facet.getByRole('button', { name: 'Voltar' }).click()
-    const age = more.getByLabel('Classificação até')
-    await age.selectOption('12')
-    await expect(age).toHaveValue('12')
-    await age.selectOption({ label: '12 anos', value: '' })
-    await expect(age).toHaveValue('')
-    const year = more.getByText('Ano passado', { exact: true })
-    await year.click()
-    await year.click()
+    // Classificação até, Votos and Na minha lista take the same three taps
+    // (#3175); a filter of one value lets the other one go.
+    const threeTaps = async (name: string) => {
+      const value = more.getByRole('button', { name: new RegExp(`^${name}`) })
+      for (const state of ['include', 'exclude', 'none']) {
+        await value.click()
+        await expect(value).toHaveAttribute('data-state', state)
+      }
+    }
+    await threeTaps('12 anos')
+    await threeTaps('10 mil ou mais')
+    await threeTaps('Na minha lista')
+    await threeTaps('Ano passado')
     // Every title, and any Lançamento that joined the Catálogo when another
     // spec read the list (#2459).
     await more.getByRole('button', { name: /^Ver \d+ títulos$/ }).click()
     await expect(more).toBeHidden()
     await expect(page).toHaveURL(/\/explorar$/)
+  },
+)
+
+// #3175: one Ano, and the second tap of the filters of one value.
+test(
+  'the years add up in one Ano, and a second tap turns a limit over',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar?ordem=titulo')
+    await openSheet(page, 'Filtros')
+    const more = sheet(page, 'Filtros')
+    const tap = async (name: string, times = 1) => {
+      const value = more.getByRole('button', { name: new RegExp(`^${name}`) })
+      for (let i = 0; i < times; i++) await value.click()
+    }
+    await tap('Este ano')
+    await tap('anos 2010')
+    await tap('Ano passado', 2)
+    await tap('100 mil ou mais', 2)
+    await tap('10 anos', 2)
+    await tap('Na minha lista', 2)
+    await snap(page, info, 'filtros-ano-tres-toques')
+    const apply = more.getByRole('button', { name: /^Ver \d+ títulos?$/ })
+    const total = (await apply.innerText()).match(/\d+/)![0]
+    await apply.click()
+    await expect(page).toHaveURL(/[?&]decada=2010%2Ceste&sem-decada=passado/)
+    await expect(page).toHaveURL(/[?&]sem-votos=100000(&|$)/)
+    await expect(page).toHaveURL(/[?&]sem-classificacao=10(&|$)/)
+    await expect(page).toHaveURL(/[?&]sem-lista=sim(&|$)/)
+    await expect(resultCount(page)).toHaveText(
+      new RegExp(`^${total} títulos?$`),
+    )
+    for (const name of [
+      'Tirar Menos de 100 mil votos',
+      'Tirar Acima de 10 anos',
+      'Tirar sem Na minha lista',
+    ])
+      await expect(page.getByRole('button', { name })).toBeVisible()
+    await snap(page, info, 'explorar-ano-tres-toques')
+
+    // An address of before keeps its year and its decade (D23).
+    await page.goto('/explorar?ano=este&decada=2010')
+    await openSheet(page, 'Filtros')
+    for (const name of ['Este ano', 'anos 2010'])
+      await expect(
+        more.getByRole('button', { name: new RegExp(`^${name}`) }),
+      ).toHaveAttribute('data-state', 'include')
   },
 )
 
@@ -1790,7 +1843,7 @@ test(
       /genero=Drama%2CComedy&decada=2010&nota=6&visto=nao&ordem=ano$/,
     )
     await expect(chip(row, 'Gênero · 2')).toBeVisible()
-    await expect(chip(row, 'Década: anos 2010')).toBeVisible()
+    await expect(chip(row, 'Ano: anos 2010')).toBeVisible()
     await expect(chip(row, 'Nota 6+')).toBeVisible()
 
     // The other way round: the row's choice, then Limpar.

@@ -1,11 +1,7 @@
 import { kindSlot } from '@filmes/finder/kind-choices'
 import { catalogPreferences } from '#/ui/catalog-preferences'
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
-import {
-  type QueryClient,
-  useInfiniteQuery,
-  useQuery,
-} from '@tanstack/react-query'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
+import { type QueryClient, useQuery } from '@tanstack/react-query'
 import {
   createFileRoute,
   redirect,
@@ -32,8 +28,7 @@ import {
   releasesAskForAPessoa,
   visitorReleasesSearch,
 } from '#/content/paths'
-import { useListPages } from '#/ui/social-queries'
-import { arrivalsQuery } from '#/ui/social-queries'
+import { arrivalsQuery, useListPages } from '#/ui/social-queries'
 import {
   galleryHref,
   gallerySearch,
@@ -44,7 +39,8 @@ import {
   asksForAPessoa,
 } from '#/content/gallery-search'
 import { arrivalsTab } from '#/ui/social-queries'
-import { FilmSheetHost, GalleryScreen, SlowRead } from '#/ui/gallery'
+import { FilmSheetHost, GalleryScreen } from '#/ui/gallery'
+import { LoadFailed } from '#/ui/lost-page'
 import {
   ratingModeQuery,
   galleryQuery,
@@ -79,10 +75,10 @@ const Releases = import.meta.env.SSR
   : lazy(async () => ({
       default: (await import('#/ui/shelf-page')).Releases,
     }))
-const ArrivalsScreen = import.meta.env.SSR
-  ? (await import('#/ui/arrivals')).ArrivalsScreen
+const Arrivals = import.meta.env.SSR
+  ? (await import('#/ui/arrivals')).Arrivals
   : lazy(async () => ({
-      default: (await import('#/ui/arrivals')).ArrivalsScreen,
+      default: (await import('#/ui/arrivals')).Arrivals,
     }))
 
 // Explorar is the Galeria (#556, #1478): the grid of the whole Catálogo,
@@ -383,33 +379,11 @@ function CatalogRoute({ search: address }: { search: RatingModeSearch }) {
   }
   const sessions =
     useQuery({ ...nominationSessionsQuery(), enabled: !visitor }).data ?? []
-  const { list, failed, slow, retry } = useKeptListPages(
-    galleryQuery(search, person),
-  )
-  // A read that failed or takes long says so, with Tentar de novo, never a
-  // skeleton for good (#2710).
+  const { list, failed } = useKeptListPages(galleryQuery(search, person))
   if (list === null)
-    return failed ? (
-      <GalleryScreen
-        gallery={null}
-        search={search}
-        arrivals={arrivals}
-        onRetry={retry}
-      />
-    ) : (
-      <>
-        {slow && (
-          <div className="mx-auto w-full max-w-page px-4 pt-4 min-[900px]:max-w-wide">
-            <SlowRead onRetry={retry} />
-          </div>
-        )}
-        <PageSkeleton shape="grid" />
-      </>
-    )
+    return failed ? <LoadFailed /> : <PageSkeleton shape="grid" />
   return (
     <GalleryScreen
-      slow={slow}
-      onRetry={retry}
       sheet={
         search.q
           ? {
@@ -465,35 +439,15 @@ function ReleasesRoute({ search }: { search: ReleasesHighlight }) {
   )
 }
 
-/** Chegou under Explorar's header (#2715): what arrived on the Serviços
- * of her Casas, a page at a time (#895). */
+/** Chegou (`Arrivals`), a page at a time (#895). */
 function ArrivalsRoute() {
   const kept = useKeptRate()
   const navigate = useNavigate({ from: Route.fullPath })
-  const list = useListPages(arrivalsQuery())
-  // Filtros over Chegou are the Galeria's (#2970): their options come with
-  // its first page, read once she opens them.
-  const [filtering, setFiltering] = useState(false)
-  const gallery = useInfiniteQuery({
-    ...galleryQuery({}, Route.useRouteContext().owner?.person),
-    enabled: filtering,
-  }).data?.pages[0]
-  const read = list.pages.filter((page) => page !== null)
-  const first = read[0]
   return (
-    <FilmSheetHost>
-      <ArrivalsScreen
-        page={{
-          items: read.flatMap((p) => p.items),
-          next: read.at(-1)?.next ?? null,
-          households: first?.households ?? 0,
-          withServices: first?.withServices ?? 0,
-        }}
-        more={list}
-        onSearch={(next) => void navigate({ search: kept(next) })}
-        options={gallery?.options}
-        onFilters={() => setFiltering(true)}
-      />
-    </FilmSheetHost>
+    <Arrivals
+      list={useListPages(arrivalsQuery())}
+      person={Route.useRouteContext().owner?.person}
+      onSearch={(next) => void navigate({ search: kept(next) })}
+    />
   )
 }

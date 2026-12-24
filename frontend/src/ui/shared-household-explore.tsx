@@ -6,7 +6,10 @@ import {
   moreOn,
   otherChips,
   quickOver,
+  ageRatingChoices,
   topRatedChoice,
+  votesChoices,
+  watchlistChoice,
   unfiltered,
   type ExploreChoice,
   type ExploreChrome,
@@ -42,10 +45,9 @@ import {
 import { countDraft, lookupOptions } from '#/content/shared-household-actions'
 import { TriChip } from './ds/chip'
 import { IconButton } from './ds/button'
-import { Select, TextField } from './ds/field'
+import { TextField } from './ds/field'
 import { useTypedEarly } from './ds/typed-early'
 import type { FilterGroup, FilterOption } from './ds/filter-sheet'
-import { Segmented } from './ds/segmented'
 import {
   ChipLink,
   ExploreHeader,
@@ -57,7 +59,7 @@ import {
   RateToggle,
   ShelfChips,
 } from './explore-header'
-import { QuickMenu, SeenLink } from './gallery'
+import { ChoiceChip, QuickMenu, ScaleChips, SeenLink } from './gallery'
 import { GALLERY, nounOf } from './gallery-query'
 import { ListFilterControls, TriToggle } from './list-filters'
 import { GridRating } from './shared-household-viewer'
@@ -190,84 +192,31 @@ type Draft = {
 /** The sheet's controls that are no list, from the server's groups. A
  * group watches without the ones of a single person. */
 function Extras({ groups, draft, set, alone }: Draft & { alone: boolean }) {
-  const change = (patch: Record<string, unknown>) =>
-    set(gallerySearch({ ...draft, ...patch }))
   const groupOf = (key: string) => groups.find((group) => group.key === key)
-  const select = (key: 'votos' | 'classificacao') => {
-    const group = groupOf(key)
-    return (
-      group && (
-        <Select
-          label={group.title}
-          clearOnReselect
-          value={String(draft[key] ?? '')}
-          options={[{ value: '', label: EXPLORE_WORDS.any }, ...group.options]}
-          onChange={(event) => change({ [key]: event.target.value })}
-        />
-      )
-    )
-  }
-  const year = alone ? groupOf('ano') : undefined
+  const topLabel = groupOf('maior_nota')?.options[0]?.label
   return (
     <>
-      {select('votos')}
-      {select('classificacao')}
-      <ExtraMarks
-        draft={draft}
+      <ScaleChips
+        title={GALLERY.votes}
+        choices={votesChoices(draft)}
         set={set}
-        watchlist={alone ? groupOf('lista')?.title : undefined}
-        topLabel={groupOf('maior_nota')?.options[0]?.label}
       />
-      {year && (
-        <Segmented
-          label={year.title}
-          showLabel
-          options={[{ value: '', label: EXPLORE_WORDS.any }, ...year.options]}
-          value={draft.ano ?? ''}
-          onReselect={() => change({ ano: undefined })}
-          onChange={(value) => change({ ano: value })}
-        />
-      )}
+      <ScaleChips
+        title={GALLERY.ageRating}
+        choices={ageRatingChoices(draft)}
+        set={set}
+      />
+      <div className="flex flex-wrap gap-2">
+        {alone && <ChoiceChip choice={watchlistChoice(draft)} set={set} />}
+        {topLabel && (
+          <ChoiceChip
+            choice={{ ...topRatedChoice(draft, 0), label: topLabel }}
+            set={set}
+          />
+        )}
+      </div>
       {serviceOn(draft) && <Offers groups={groups} draft={draft} set={set} />}
     </>
-  )
-}
-
-/** Na minha lista, on and off, and the Top 250, with three taps (#3173). */
-function ExtraMarks({
-  draft,
-  set,
-  watchlist,
-  topLabel,
-}: Pick<Draft, 'draft' | 'set'> & {
-  watchlist: string | undefined
-  topLabel: string | undefined
-}) {
-  const top = topRatedChoice(draft, 0)
-  return (
-    <div className="flex flex-wrap gap-2">
-      {watchlist && (
-        <TriChip
-          label={watchlist}
-          state={draft.lista === 'sim' ? 'include' : 'none'}
-          onCycle={() =>
-            set(
-              gallerySearch({
-                ...draft,
-                lista: draft.lista === 'sim' ? undefined : 'sim',
-              }),
-            )
-          }
-        />
-      )}
-      {topLabel && (
-        <TriChip
-          label={topLabel}
-          state={top.state}
-          onCycle={() => set(top.next)}
-        />
-      )}
-    </div>
   )
 }
 

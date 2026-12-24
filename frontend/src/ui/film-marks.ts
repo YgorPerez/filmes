@@ -34,11 +34,9 @@ export const similarPath = ({ id, kind }: FilmPage) =>
 
 /** Whether the page's rare actions are enough for a ⋯: Compartilhar,
  * Nunca mais (or one Tirar o Veto each), and what a film that plays adds, her
- * own media and the download. A sheet has none. */
+ * own media and the download. Those two are never written out, so a sheet has
+ * the ⋯ for them too (#3186). */
 export const hasMenu = ({ kind, viewer }: FilmPage, address?: string) =>
-  address !== undefined &&
-  inMenu(
-    1 +
-      (viewer ? Math.max(1, ownVetoes(viewer).length) : 0) +
-      (kind === 'film' && viewer?.playbackPosition ? 2 : 0),
-  )
+  (kind === 'film' && !!viewer?.playbackPosition) ||
+  (address !== undefined &&
+    inMenu(1 + (viewer ? Math.max(1, ownVetoes(viewer).length) : 0)))

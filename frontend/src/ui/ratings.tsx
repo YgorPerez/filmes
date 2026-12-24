@@ -1587,7 +1587,6 @@ function Films({
             more: GALLERY.more,
             loading: GALLERY.loadingMore,
             failed: GALLERY.moreFailed,
-            retry: GALLERY.retry,
           }}
           onMore={more.more}
         />

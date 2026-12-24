@@ -3,6 +3,7 @@ import {
   INDIVIDUAL_FILTERS,
   GALLERY_PARAMS,
   GALLERY_AGE_RATINGS,
+  isGalleryYear,
   filterPair,
 } from './filter-fields.ts'
 import { kindFields, type KindFields } from './kind-choices.ts'
@@ -43,7 +44,8 @@ const VALID: Readonly<Record<ListFilterField, (value: string) => boolean>> = {
   curatedLists: (v) => QID.test(v),
   awards: (v) => /^Q\d+(-indicado)?$/.test(v),
   decades: (v) =>
-    /^\d{4}$/.test(v) && Number(v) % 10 === 0 && Number(v) >= 1870,
+    isGalleryYear(v) ||
+    (/^\d{4}$/.test(v) && Number(v) % 10 === 0 && Number(v) >= 1870),
   services: (v) => /^[1-9]\d{0,8}$/.test(v),
 }
 
@@ -181,7 +183,9 @@ const LIST_KEYS = [
  * streaming service, country, language, prize, curated list, tag, person, saga, composer and studio)
  * are each two comma lists, what to include and what to exclude (#989):
  * `genero=Drama,Comedy&sem-genero=Horror`. An old link's single value
- * (`genero=Drama`, `decada=1990`) is a list of one. A prize ending in
+ * (`genero=Drama`, `decada=1990`) is a list of one. `decada` is the whole
+ * Ano filter (#3175): `decada=1990,este&sem-decada=passado`; an old link's
+ * `ano=este` joins it. A prize ending in
  * `-indicado` asks for its nominees (#658). */
 export type GallerySearch = ListFields &
   KindFields & {
@@ -192,15 +196,19 @@ export type GallerySearch = ListFields &
     /** Below this Nota do IMDb (#3173), never with `nota`. */
     readonly 'sem-nota'?: number
     readonly votos?: number
+    /** Fewer votes than this (#3175), never with `votos`. */
+    readonly 'sem-votos'?: number
     /** "Classificação até" (#1102): a ClassInd badge, L to 16. */
     readonly classificacao?: GalleryAgeRating
+    /** Above this badge (#3175). */
+    readonly 'sem-classificacao'?: GalleryAgeRating
     /** With a service on, the offers that count (#1177): a comma list of
      * `GALLERY_OFFERS`, in their order; absent, assinatura and grátis. */
     readonly oferta?: string
-    /** "Este ano" or "Ano passado" (#1177), counted from the engine's Today. */
-    readonly ano?: GalleryYear
     readonly visto?: 'sim' | 'nao'
     readonly lista?: 'sim'
+    /** Every title but those of her list (#3175). */
+    readonly 'sem-lista'?: 'sim'
     /** A Lista opened from Estatísticas, distinct from the watchlist. */
     readonly lista_id?: string
     /** Only "Os 250 de maior nota" (#658). */
@@ -257,9 +265,6 @@ function offers(value: unknown, lists: Readonly<Record<string, unknown>>) {
   return offerField(values)
 }
 
-export const GALLERY_YEARS = ['este', 'passado'] as const
-type GalleryYear = (typeof GALLERY_YEARS)[number]
-
 /** The keys in the order a link writes them. */
 const KEYS = [
   'tipo',
@@ -269,12 +274,14 @@ const KEYS = [
   'nota',
   'sem-nota',
   'votos',
+  'sem-votos',
   'classificacao',
+  'sem-classificacao',
   'oferta',
-  'ano',
   'lista_id',
   'visto',
   'lista',
+  'sem-lista',
   'maior_nota',
   'sem-maior_nota',
   'ordem',
@@ -335,21 +342,29 @@ const oneSide = <T>(key: string, include: T, exclude: T) => ({
   [`sem-${key}`]: exclude,
 })
 
+/** The address with an old link's `ano` among the values of the Ano filter
+ * (#3175). */
+const withYear = (search: Record<string, unknown>) =>
+  isGalleryYear(search.ano)
+    ? { ...search, decada: [search.decada, search.ano].flat() }
+    : search
+
 /** The Galeria's query from the address; a value that is not a filter's
  * is dropped, so a broken link opens the plain Galeria. */
 export function gallerySearch(search: Record<string, unknown>): GallerySearch {
   const lists = plainly(
-    listQueryOf(listStateOf(search, GALLERY_PARAMS), GALLERY_PARAMS),
+    listQueryOf(listStateOf(withYear(search), GALLERY_PARAMS), GALLERY_PARAMS),
   )
   const read: Record<string, unknown> = {
     ...kindFields(search),
     q: titleQuery(search.q),
     ...lists,
     ...oneSide('nota', rating(search.nota), rating(search['sem-nota'])),
-    votos: votes(search.votos),
+    ...oneSide('votos', votes(search.votos), votes(search['sem-votos'])),
+    // Both sides stay: a child's limit holds over what she asks (#1957).
     classificacao: ageRating(search.classificacao),
+    'sem-classificacao': ageRating(search['sem-classificacao']),
     oferta: offers(search.oferta, lists),
-    ano: GALLERY_YEARS.find((year) => year === search.ano),
     visto:
       search.visto === 'sim' || search.visto === 'nao'
         ? search.visto
@@ -360,7 +375,7 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
       /^[0-9a-f]{10}$/.test(String(search.lista_id))
         ? String(search.lista_id)
         : undefined,
-    lista: search.lista === 'sim' ? 'sim' : undefined,
+    ...oneSide('lista', yes(search.lista), yes(search['sem-lista'])),
     ...oneSide(
       'maior_nota',
       yes(search.maior_nota),
@@ -420,12 +435,14 @@ export const OTHER_FILTERS = [
   'nota',
   'sem-nota',
   'votos',
+  'sem-votos',
   'classificacao',
+  'sem-classificacao',
   'oferta',
-  'ano',
   'lista_id',
   'visto',
   'lista',
+  'sem-lista',
   'maior_nota',
   'sem-maior_nota',
 ] as const satisfies ReadonlyArray<keyof GallerySearch>

@@ -90,6 +90,27 @@ describe('browse catalog', () => {
       )
     })
 
+    test('the second tap of the votes, the Classificação and the Watchlist (#3175)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+      const total = async (input: Record<string, unknown>) =>
+        (await c.ok('browse_catalog', { kind: 'all', ...input })).total
+      const all = await total({})
+
+      assert.equal(
+        await total({ belowVotes: 1000 }),
+        all - (await total({ minVotes: 1000 })),
+      )
+      assert.equal(
+        await total({ aboveAgeRating: '12' }),
+        (await total({ maxAgeRating: '18' })) -
+          (await total({ maxAgeRating: '12' })),
+      )
+      assert.equal(
+        await total({ notOnWatchlist: true }),
+        all - (await total({ onWatchlist: true })),
+      )
+    })
+
     test('kinds combine in `include` and `exclude`: séries without anime (#3172)', async () => {
       const c = await connect(useFixture(), 'bruno')
 
@@ -144,6 +165,20 @@ describe('browse catalog offers', () => {
     assert.equal(now.total, 2)
     assert.equal(last.total, 4)
     assert.ok(last.films.every((film: { year: number }) => film.year === 2022))
+
+    // One set with the decades, on both sides (#3175).
+    const both = await c.ok('browse_catalog', {
+      include: { releaseYears: ['this', 'last'] },
+    })
+    const decade = await c.ok('browse_catalog', {
+      include: { decades: [2020] },
+    })
+    const without = await c.ok('browse_catalog', {
+      include: { decades: [2020] },
+      exclude: { releaseYears: ['this', 'last'] },
+    })
+    assert.equal(both.total, 6)
+    assert.equal(without.total, decade.total - 6)
   })
 })
 
