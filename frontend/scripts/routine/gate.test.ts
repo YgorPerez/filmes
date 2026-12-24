@@ -259,7 +259,7 @@ test('green is every expected check, passed; a missing, skipped or running one i
   const app = ['packages/finder/web-player.ts']
   expect(checksState(checks(...ALL), app)).toMatchObject({
     state: 'waiting',
-    names: ['android', 'screens (before)', 'screens (after)'],
+    names: ['client', 'android', 'screens (before)', 'screens (after)'],
   })
 })
 

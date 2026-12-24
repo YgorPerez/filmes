@@ -748,10 +748,12 @@ test('a fix of the app without an APK keeps its version code, says how it went, 
     p.at.changes = [{ ...FIX[0]!, path }, FIX[1]!]
     p.at.checks = [
       ...GREEN,
-      ...['android', 'screens (before)', 'screens (after)'].map((name) => ({
-        ...GREEN[0]!,
-        name,
-      })),
+      ...['client', 'android', 'screens (before)', 'screens (after)'].map(
+        (name) => ({
+          ...GREEN[0]!,
+          name,
+        }),
+      ),
     ]
     const app = { client: 'tv', operation: 'playback' }
     const { failure: id } = await p.keep({ ...app, version: '1106' })

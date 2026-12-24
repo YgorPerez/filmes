@@ -37,9 +37,11 @@ concurrency:
   group: finder-${{ github.event_name == 'push' && github.run_id || github.head_ref || github.ref_name }}
   cancel-in-progress: true
 jobs:
-  android:
+  # The app's TypeScript, beside the native app and not before it: they share
+  # nothing (#3429).
+  client:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 15
     env:
       TEST_BASE: ${{ (github.base_ref || inputs.base) && format('origin/{0}', github.base_ref || inputs.base) || '' }}
     steps:
@@ -57,8 +59,28 @@ jobs:
           node .github/scripts/run-tests.ts node --folder packages/finder
           --name packages/finder --base "$TEST_BASE" --out settled/finder.json
       - run: pnpm --filter @filmes/finder typecheck
-
-      # The rest of the job proves the native app, some 20 minutes of Gradle.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: settled-client
+          path: settled/
+          if-no-files-found: ignore
+          retention-days: 7
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TEST_BASE: ${{ (github.base_ref || inputs.base) && format('origin/{0}', github.base_ref || inputs.base) || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      # This job proves the native app, some 20 minutes of Gradle.
       # The runtime version says what the APK compiles or carries
       # (`packages/finder/fingerprint.config.cjs`, #2867); with it, the key has
       # what else the Kotlin tests read. A key that is there was green already.
@@ -117,6 +139,13 @@ jobs:
         run: |
           ls -d "$ANDROID_HOME"/ndk/27.* || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.1.12297006' > /dev/null
           sudo apt-get install -y --no-install-recommends ccache > /dev/null
+      # Here and not in the module's build.gradle, which the runtime version
+      # hashes: a change there cuts the installed APKs off from the updates.
+      - name: Two processes for the Kotlin tests
+        if: steps.green.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.gradle/init.d
+          echo 'allprojects { tasks.withType(Test).configureEach { maxParallelForks = 2 } }' > ~/.gradle/init.d/tests.gradle
       # `expo prebuild --clean` writes android/ (ADR 0019), then Gradle builds
       # the debug APK and runs the module's Kotlin tests.
       - name: The APK and the Kotlin tests
@@ -153,7 +182,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   flaky-issues:
-    needs: android
+    needs: [client, android]
     if: >-
       ${{ !cancelled() && (github.event_name != 'pull_request'
       || github.event.pull_request.head.repo.full_name == github.repository) }}
@@ -186,7 +215,7 @@ jobs:
           RUN_ID: ${{ github.run_id }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           SHA: ${{ github.sha }}
-          SUITE: ${{ needs.android.result }}
+          SUITE: ${{ needs.client.result == 'success' && needs.android.result || needs.client.result }}
         run: node .github/scripts/nightly-issue.ts
   # Pictures for the reviewer, before and after. They hold no PR: the e2e runs
   # after the merge (#3001).
