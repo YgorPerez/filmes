@@ -9,9 +9,9 @@ import {
   sessionLinkCard,
   signedSession,
   signedSessionLinkPath,
-  signingKey,
   type SessionCardView,
 } from './session-link'
+import { signingKey } from './signing-key'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 
 // The Link da Sessão's preview card (#1997, map #1993): its key opens the card and nothing else, the voting link's

@@ -257,9 +257,11 @@ A Pessoa escolhe branco, amarelo (`#ffeb3b`), ciano (`#4dd0e1`) ou verde (`#8bc3
 
 ### Os quatro lados do swipe
 
-Só o swipe do Link da Sessão as usa (#1340): enquanto o cartão vai para um lado, a tela inteira toma a cor dele, mais forte quanto mais longe, e o carimbo no cartão a veste, com o texto em `on-swipe-*` a 4,5:1 ou mais. **Não** (swipe-no) vermelho, **Sim** (swipe-yes) verde, **Vi e gostei** (swipe-like) azul, **Vi e não gostei** (swipe-dislike) âmbar. A cor nunca diz sozinha: o carimbo escreve o Voto. Fora do swipe, elas não aparecem.
+Só o swipe da votação as usa, no site (#1340) e no app (#3313): enquanto o cartão vai para um lado, a tela inteira toma a cor dele, mais forte quanto mais longe, e o carimbo no cartão a veste, com o texto em `on-swipe-*` a 4,5:1 ou mais. **Não** (swipe-no) vermelho, **Sim** (swipe-yes) verde, **Vi e gostei** (swipe-like) azul, **Vi e não gostei** (swipe-dislike) âmbar. A cor nunca diz sozinha: o carimbo escreve o Voto. Fora do swipe, elas não aparecem.
 
 Verde, vermelho, azul e âmbar valem só aqui (#1340, #1415), porque cada lado precisa de uma cor que não se confunda com as outras três num relance, e nem o veludo nem a luz do corredor podem ser um Voto. O treino usa as mesmas cores, o carimbo e os botões do swipe. Os pontos indicam o passo e Pular fica sempre à vista. Depois de dois erros o cartão demonstra o gesto uma vez, com uma indicação fixa para quem reduz o movimento.
+
+No app, a votação ocupa a tela inteira do celular: o cabeçalho em cima, os quatro botões redondos no pé e o pôster no espaço entre eles, com o título, o ano e a duração sobre um degradê que chega ao tom da tela. O pôster perde até 6% de cada lado para não deixar uma faixa vazia num celular alto. O desenho do ícone, e não o alvo de 44px, encosta na margem.
 
 ### As cores das Pessoas
 

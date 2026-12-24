@@ -182,6 +182,13 @@ const ERROR_REASONS = [
   // Seguir (#597, `invalid_usage`): her own Perfil, or with no Conta.
   'self_follow',
   'no_account',
+  // Convite de amizade (#3201, `invalid_usage`): a child; a Perfil that is
+  // closed, or that an admin hid; a link that no longer works for her, which
+  // never says why.
+  'child',
+  'profile_closed',
+  'profile_hidden',
+  'invite_closed',
   // Curtidas and Comentários públicos (#601, `invalid_usage`): a target of
   // no kind they take, a heart on her own item, a comment with no text or
   // over `COMMENT_MAX`.

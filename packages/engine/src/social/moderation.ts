@@ -10,6 +10,7 @@ import {
 } from '../runtime/EngineError.ts'
 import type { Sqlite, SqliteError, Connection } from '../sqlite/Sqlite.ts'
 import { dropFollow } from './profile.ts'
+import { forgetAccepted } from './friend-invite.ts'
 import {
   socialTarget,
   commentPath,
@@ -663,6 +664,7 @@ export const forgetSocial = (
       if (slugs.has(follower)) continue
       for (const slug of slugs) yield* dropFollow(db, follower, slug)
     }
+    yield* forgetAccepted(slugs)
     removed.push(...(yield* leaveHouseholds(slugs)))
     for (const path of yield* store.list(BLOCKS_FOLDER)) {
       const blocker = fileSlug(BLOCKS_FOLDER, path)
