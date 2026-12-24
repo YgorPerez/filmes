@@ -11,6 +11,7 @@ import {
   cutPosition,
   cutStart,
   cutText,
+  type CutPlay,
 } from '@filmes/finder/cut-game'
 
 // Acertar o corte (#2721): the streak game while a source starts, as the
@@ -107,21 +108,26 @@ function CutRuler({
 }
 
 /** The game, with the ruler, the target and the moving marker. `now` gives
- * the clock in milliseconds; a story fixes it. */
+ * the clock in milliseconds; a story fixes it. A caller that outlives this
+ * keeps the game in `kept`, and a new one goes on from it (#3237). */
 export function CutGame({
   record,
   now = () => performance.now(),
+  kept,
+  onPlay,
 }: {
   record: CutRecord
   now?: () => number
+  kept?: CutPlay
+  onPlay?: (play: CutPlay) => void
 }) {
   const reduced = useReducedMotion()
   const clock = useEffectEvent(() => now())
   // The game starts with the loading screen.
-  const [round, setRound] = useState(() => cutStart(now(), record.read()))
-  const [text, setText] = useState(
-    'Acertar o corte · Toque ou Espaço na hora certa',
-  )
+  const [own, setOwn] = useState<CutPlay>(() => ({
+    round: cutStart(now(), record.read()),
+  }))
+  const { round, last } = kept ?? own
   const marker = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -141,8 +147,9 @@ export function CutGame({
   const attempt = () => {
     const result = cutAttempt(round, now())
     if (result.round.record > round.record) record.write(result.round.record)
-    setRound(result.round)
-    setText(cutText(result))
+    const next = { round: result.round, last: result }
+    setOwn(next)
+    onPlay?.(next)
   }
   useCutInput(marker, attempt, reduced)
 
@@ -151,7 +158,9 @@ export function CutGame({
     <div className="flex w-full max-w-[16rem] flex-col items-center gap-3 pt-1 select-none @lg:pt-3">
       {/* Two lines always: a shorter score must not move the ruler. */}
       <p aria-live="polite" className="min-h-[2lh] text-body-m font-semibold">
-        {text}
+        {last
+          ? cutText(last)
+          : 'Acertar o corte · Toque ou Espaço na hora certa'}
       </p>
       <CutRuler band={round.band} marker={marker} />
     </div>

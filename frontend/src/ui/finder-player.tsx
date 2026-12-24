@@ -3,13 +3,16 @@ import { VlcGuidance } from './vlc-guidance'
 import { FinderLink, PreferredInApp } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
-import { loadingStep } from './player-loading'
+import { watchLoading } from './player-loading'
+import { frameClass, reveal, tap } from './player-frame'
+import { PlayerLoading, Searching, type Wait } from './player-loading-screen'
 import { openStorage } from './billboard-marks'
 import {
   lazy,
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   Fragment,
   useState,
@@ -92,7 +95,6 @@ import {
   DelayStepper,
   FilmFacts,
   SyncControls,
-  LoadingScreen,
   PauseScreen,
   PlayerPanel,
   PlayingFacts,
@@ -117,7 +119,6 @@ import {
   languageBackLabels,
   languageElsewhereLabels,
   languageOfferLabels,
-  OTHER_LANGUAGE,
 } from '@filmes/finder/playback-recovery'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { readLink } from '@filmes/finder/link-test'
@@ -125,7 +126,7 @@ import { starsLabel } from '@filmes/finder/stars'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
 import { DrawnCanvas } from './drawn-picture/drawn-canvas'
 import { followDrawn } from './drawn-picture/drawn-cues'
-import { useDrawing, type Drawing } from './drawn-picture/drawing'
+import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import { Icon, InlineIcon } from './ds/icons'
 import { AppLink } from './outside-shell'
@@ -161,14 +162,14 @@ const HlsJsVideo = lazy(() =>
 
 const HLS = /\.m3u8($|[?#])/i
 
-const tap =
-  'grid place-items-center rounded-full text-fg transition-colors hover:bg-fg/15 focus-visible:outline-2 focus-visible:outline-fg data-hidden:hidden data-disabled:opacity-40'
 const control = tap + ' size-11 [&_svg]:size-6'
 
 type PlayerControls = ReturnType<typeof usePlayer>
 
 export type FinderPlayerProps = {
   film: string
+  /** The wait for the first frame, kept by who outlives the search. */
+  wait: Wait
   /** None yet: the server is still looking for one. */
   source?: Source
   player: PlayerControls
@@ -1987,6 +1988,14 @@ function Shortcuts({ floats }: { floats: boolean }) {
   )
 }
 
+/** What an element that plays says, unless only its sound does: the film then
+ * begins with `useDrawnStart`. */
+const begins =
+  (recovered: () => void) =>
+  ({ currentTarget }: { currentTarget: HTMLVideoElement }) => {
+    if (drawingOf(currentTarget)?.state !== 'starting') recovered()
+  }
+
 function Media({
   source,
   player,
@@ -2048,7 +2057,7 @@ function Media({
         onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
           player.track(event.currentTarget),
         onPlay: player.started,
-        onPlaying: player.recovered,
+        onPlaying: begins(player.recovered),
         onPause: (event: { currentTarget: HTMLVideoElement }) =>
           player.save(event.currentTarget),
         onSeeked: (event: { currentTarget: HTMLVideoElement }) => {
@@ -2234,52 +2243,31 @@ function useVideo(player: PlayerControls, source: Source) {
  * buffering spinner's. */
 function useLoading(video: HTMLVideoElement | null) {
   const [step, setStep] = useState<string | null>('Conectando')
-  useEffect(() => (video ? watchLoading(video, setStep) : undefined), [video])
-  const drawing = useDrawing(video)
-  // The element is ready with the sound: the film waits for its first frame.
-  const starting = drawing?.state === 'starting' ? 'Carregando' : null
-  return { step: step ?? starting, drawing }
+  useEffect(
+    () =>
+      video ? watchLoading(video, setStep, () => drawingOf(video)) : undefined,
+    [video],
+  )
+  return { step, drawing: useDrawing(video) }
 }
 
-/** The media events behind useLoading; returns their cleanup. */
-function watchLoading(
-  video: HTMLVideoElement,
-  setStep: (step: string | null) => void,
+/** A drawn film begins with its first frame. The element, which has the sound
+ * alone, says it plays before that, and does not say it again. */
+function useDrawnStart(
+  video: HTMLVideoElement | null,
+  drawing: Drawing | undefined,
+  recovered: () => void,
 ) {
-  const events = [
-    'loadedmetadata',
-    'progress',
-    'loadeddata',
-    'canplay',
-    'seeked',
-    'suspend',
-    'error',
-  ]
-  const stop = () => {
-    for (const name of events) video.removeEventListener(name, read)
-  }
-  // The browser stopped fetching, or landed a seek: it has what it wants.
-  function read(event?: Event) {
-    const settled = event?.type === 'suspend' || event?.type === 'seeked'
-    const next = loadingStep(video, settled)
-    setStep(next)
-    if (!next) stop()
-  }
-  for (const name of events) video.addEventListener(name, read)
-  read()
-  return stop
+  const state = drawing?.state
+  const before = useRef(state)
+  const drawn = useEffectEvent(() => {
+    if (video && !video.paused) recovered()
+  })
+  useEffect(() => {
+    if (before.current === 'starting' && state === 'showing') drawn()
+    before.current = state
+  }, [state])
 }
-
-// The player fits the screen with the app's bar (the tabs at a phone's foot,
-// the header from 900px), held sideways too, and scrolls clear of it. Its
-// own classes: a generic one here (mx-auto) would be generated again after
-// the app's stylesheet and beat its responsive variants (finder-player.css).
-const fit =
-  '[--player-room:calc(var(--spacing-tab-room)+var(--tabs-room,0px))] min-[900px]:[--player-room:calc(4rem+var(--tabs-room,0px))] ms-auto me-auto max-w-[calc((100dvh-var(--player-room)-1rem)*16/9)] [&:fullscreen]:max-w-none scroll-mb-(--player-room) min-[900px]:scroll-mt-(--player-room) min-[900px]:scroll-mb-0'
-
-const frameClass =
-  fit +
-  ' @container group/player relative aspect-video w-full overflow-hidden rounded-md bg-canvas font-ui text-fg scheme-dark'
 
 const pictureModes = [
   { value: 'object-contain', label: 'Ajustar' },
@@ -2316,45 +2304,27 @@ function usePicture(film: string): PanelGroup {
   }
 }
 
-/** Brings the whole player into view as it starts (it may sit below the
- * ficha's header), and leaves it alone when it already is. */
-function reveal(frame: HTMLElement | null) {
-  // A statement: a browser's scrollIntoView may return a promise, which
-  // React would take for a cleanup.
-  frame?.scrollIntoView({ block: 'nearest' })
-}
-
 const bufferingClass =
   'pointer-events-none absolute inset-0 z-10 place-items-center'
 
 /** The loading screen until the first frame, then the buffering spinner. */
 function Loading({
-  local,
   step,
-  details,
-  episode,
-  player,
   drawing,
-}: {
-  player: PlayerControls
-  episode?: Props['episode']
-  local?: boolean
+  ...props
+}: Omit<Parameters<typeof PlayerLoading>[0], 'status'> & {
   drawing?: Drawing
   step: string | null
-  details: Props['details']
 }) {
+  const { player, wait } = props
   const status = (!player.selectedSource && player.recovering) || step
-  if (status)
-    return (
-      <LoadingScreen
-        local={local}
-        title={episode?.code ?? details?.title}
-        backdrop={details?.backdrop ?? details?.poster}
-        step={status}
-      >
-        {player.recovering && <RecoveryActions player={player} />}
-      </LoadingScreen>
-    )
+  const loading = Boolean(status)
+  const { setCut } = wait
+  // The wait is over: the next one has a game of its own.
+  useEffect(() => {
+    if (!loading) setCut(undefined)
+  }, [loading, setCut])
+  if (status) return <PlayerLoading {...props} status={status} />
   const spinner = <SpinnerIcon className="size-12 animate-spin text-brand" />
   // The element has the sound, and does not know the film stands.
   if (drawing?.state === 'waiting')
@@ -2449,38 +2419,6 @@ function PlaybackControls({
   )
 }
 
-function RecoveryActions({ player }: { player: PlayerControls }) {
-  return (
-    <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
-      <button
-        className={tap + ' px-4 py-2'}
-        type="button"
-        onClick={() => player.stopRecovery(false)}
-      >
-        Cancelar
-      </button>
-      {player.watchAnotherLanguage && (
-        <button
-          type="button"
-          className={tap + ' px-4 py-2'}
-          onClick={player.watchAnotherLanguage}
-        >
-          {OTHER_LANGUAGE}
-        </button>
-      )}
-      {!player.selectedSource && (player.source?.sources.length ?? 0) > 1 && (
-        <button
-          type="button"
-          className={tap + ' px-4 py-2'}
-          onClick={() => player.stopRecovery(true)}
-        >
-          Escolher fonte
-        </button>
-      )}
-    </div>
-  )
-}
-
 // During preload only the media resource is connected. Promotion changes
 // the ref, letting useVideo catch up with metadata on that same element.
 function preload() {
@@ -2496,6 +2434,7 @@ function Skin(props: Props & StyledChoice) {
   const language = styled.styled[styled.chosen ?? -1]?.language
   const look = useLook(props)
   const { step, drawing } = useLoading(video)
+  useDrawnStart(video, drawing, player.recovered)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
   const wanted = useLanguageNotice(frame, {
@@ -2535,6 +2474,7 @@ function Skin(props: Props & StyledChoice) {
               <GoogleCast />
               <Loading
                 player={player}
+                wait={props.wait}
                 drawing={drawing}
                 episode={props.episode}
                 local={Boolean(source.local)}
@@ -2946,7 +2886,7 @@ function Subtitles({
 /** Before a source, the server is still looking for one: the frame already
  * shows the film and that step, while this chunk and the source arrive. */
 export default function FinderPlayer(props: FinderPlayerProps) {
-  const { source, details } = props
+  const { source } = props
   const [manual, select] = useState<StyledSubtitle | null>()
   if (source) {
     const replacement = props.player.replacement
@@ -2962,14 +2902,5 @@ export default function FinderPlayer(props: FinderPlayerProps) {
       ),
     )
   }
-  return (
-    <div ref={reveal} data-theme="dark" className={frameClass}>
-      <Loading
-        player={props.player}
-        episode={props.episode}
-        details={details}
-        step="Procurando fonte"
-      />
-    </div>
-  )
+  return <Searching {...props} />
 }

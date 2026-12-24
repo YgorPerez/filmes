@@ -30,6 +30,7 @@ import {
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
+import { timeResolver } from '../../server/playback-stages'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import {
   languageBase,
@@ -3088,6 +3089,29 @@ async function debridPlayback(
     })) ?? viaDebrid
   )
 }
+
+/** A source from the Casa's addons, each part of the search timed (#3236). */
+function dynamicPlayback(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  credential: PlaybackCredential,
+  authorize: () => Promise<Outcome<PlaybackCredential>>,
+  recovery: PlaybackRecovery,
+) {
+  const key = credential?.torrentio ? credential.key : undefined
+  const route = key === undefined ? 'torrent' : 'debrid'
+  return timeResolver(
+    body,
+    listing(body) ? 'list' : route,
+    recovery.signal,
+    () =>
+      key === undefined
+        ? torrentPlayback(engine, request, body)
+        : debridPlayback(engine, request, body, key, authorize, recovery),
+  )
+}
+
 async function sourceAnswer(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -3111,16 +3135,14 @@ async function sourceAnswer(
     return response(await playbackEpisodes(engine, request, access.output))
   const body = { ...asked, originalAudio: await originals(engine, asked) }
   if (dynamicSources())
-    return access.output?.torrentio
-      ? debridPlayback(
-          engine,
-          request,
-          body,
-          access.output.key,
-          authorizePlayback,
-          recovery,
-        )
-      : torrentPlayback(engine, request, body)
+    return dynamicPlayback(
+      engine,
+      request,
+      body,
+      access.output,
+      authorizePlayback,
+      recovery,
+    )
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)
   return curatedPlayback(
@@ -5628,7 +5650,6 @@ const SHARED_BOUND = new Map<
   ) => Response | Promise<Response>
 >([
   ['continuar', sharedHandoff],
-  ['desfecho', (_, body) => outcomeAnswer(body)],
   ['conversao', sharedConversion],
   [
     'legendas',
@@ -5662,6 +5683,8 @@ function playSelection(
   if (action === 'resolver')
     return resolveShared(request, entry, body, selection)
   if (action === 'posicao') return sharedPosition(entry, body, selection)
+  // It names no title, and a play that found no source reports too (#3236).
+  if (action === 'desfecho') return outcomeAnswer(body)
   if (entry.playing.get(selection.key) !== selection.binding) return invalid()
   const bound = SHARED_BOUND.get(action)
   if (bound) return bound(entry, body, selection)

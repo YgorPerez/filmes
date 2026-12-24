@@ -109,8 +109,11 @@ open class ViewingActivity : Activity() {
     /** The codecs this device decodes, told to the resolver (#2588). */
     private val capabilities by lazy { mediaCapabilities() }
     /** Each file handed to the player, reported once to the anonymous ranking aggregates (#2594). */
-    private val outcomes = PlaybackOutcomes(android.os.SystemClock::elapsedRealtime, { playbackContext() }) { outcome ->
-        val device = token ?: return@PlaybackOutcomes
+    private val outcomes = PlaybackOutcomes(android.os.SystemClock::elapsedRealtime, { playbackContext() }, ::tellOutcome)
+    /** This play from the tap to its first frame, its failure or her leaving (#3236). */
+    private val stages = PlayStages(android.os.SystemClock::elapsedRealtime, { playbackContext() }, ::tellOutcome)
+    private fun tellOutcome(outcome: JSONObject) {
+        val device = token ?: return
         runCatching { worker.execute { runCatching { requests.save("desfecho", device, outcome) } } }
     }
     /** Relatórios de falha (#2930): what went wrong in this viewing. */
@@ -373,6 +376,7 @@ open class ViewingActivity : Activity() {
     private var external: Intent? = null
 
     private fun fileActions(message: String, details: String) {
+        stages.failed()
         active = 0
         recovering = false
         sourceAction(failed = true)
@@ -1020,8 +1024,7 @@ open class ViewingActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!::overlay.isInitialized) return super.dispatchKeyEvent(event)
-        // The game asks for OK while it shows, before the choice that holds the focus; an arrow
-        // ends the game and hands OK back, and Back leaves.
+        // The game takes OK while it shows, until an arrow chooses a button; Back leaves.
         if (loading.startupKey(event, overlay.panel.isOpen || nextEpisode.offered)) return true
         if (loading.isShown && (loading.action.hasFocus() || loading.alternative.hasFocus()) &&
             event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER))
@@ -1278,7 +1281,7 @@ open class ViewingActivity : Activity() {
         loading.action.visibility = View.VISIBLE
         loading.alternative.text = "Cancelar"
         loading.alternative.visibility = if (another) View.VISIBLE else View.GONE
-        if (isTelevision() && !(another && loading.alternative.hasFocus())) loading.holdFocus()
+        if (isTelevision()) loading.holdFocus()
     }
 
     /** "Assistir em outro idioma": the files in her language stop, and any other plays. */
@@ -1311,6 +1314,7 @@ open class ViewingActivity : Activity() {
         loadingChoice = Pair({
             ++resolution
             cancelOpening()
+            stages.left()
             recovering = false
             stopSource()
             loading.done()
@@ -1321,7 +1325,7 @@ open class ViewingActivity : Activity() {
             finish()
         })
         loading.offer(if (choices.size > 1) "Escolher fonte" else "Tentar novamente", "Cancelar")
-        if (isTelevision() && !loading.alternative.hasFocus()) loading.action.requestFocus()
+        if (isTelevision()) loading.holdFocus()
     }
 
     /** Every half second of a play from the device: the engine starts by itself when no frame starts it. */
@@ -1384,6 +1388,7 @@ open class ViewingActivity : Activity() {
             raceFiles(titleId, source.data, source.next, { resolve(titleId, source.next) })
             recoveryActions()
         } else {
+            stages.failed()
             rememberFailure(source.data)
             active = source.next
             loading.message("A reprodução parou de avançar.")
@@ -1609,6 +1614,7 @@ open class ViewingActivity : Activity() {
         }
         describeTitle()
         outcomes.search()
+        stages.start()
         endReplay()
         replayKey = keyOfPlay(id)
         val wanted = session.optInt("resolution")
@@ -1635,6 +1641,8 @@ open class ViewingActivity : Activity() {
         // Refused on purpose, nothing broke.
         else if (error != "forbidden" && status !in ENDED_LOGIN && PlaybackRecovery.kind(error) !in REFUSALS)
             tellFailure(error ?: "app_error", null, status.takeIf { it > 0 })
+        else stages.drop()
+        stages.failed()
         if (error == "no_source" && choices.isNotEmpty()) return fileActions(recovery.message, recovery.details)
         loading.message(when (error) {
             // The torrent engine is this app's: the web has its own torrent hand-off.
@@ -1683,6 +1691,7 @@ open class ViewingActivity : Activity() {
         language = playLanguage()
         stalls = 0
         outcomes.search()
+        stages.start()
         resolve(titleId, from, choice)
     }
 
@@ -1955,6 +1964,7 @@ open class ViewingActivity : Activity() {
         shownFailure = null
         if (manual) resetAttempts()
         if (manual) outcomes.search()
+        if (manual && controls.prepared == null) stages.pick()
         nextEpisode.clear()
         val request = ++resolution
         val phone = phone
@@ -2018,6 +2028,7 @@ open class ViewingActivity : Activity() {
                 }
                 return@requestSource
             }
+            if (response?.has("error") == false) stages.mark("list")
             response?.let(::learnLanguage)
             if (response != null && (response.has("advance") || response.has("url") || response.has("torrent")))
                 language.offered(body.has("requestedAudio"), response.optJSONArray("audio"))
@@ -2226,7 +2237,15 @@ open class ViewingActivity : Activity() {
             opening(call)
             if (stale()) call.cancel()
         }
-        val url = runCatching { engine.open(torrent, ::asked).also { if (withBytes && !stale()) engine.bothEnds(it, playedShare, ::asked) } }
+        val url = runCatching {
+            engine.open(torrent, ::asked).also {
+                if (stale()) return@also
+                stages.mark("firstPeer")
+                if (!withBytes) return@also
+                engine.bothEnds(it, playedShare, ::asked)
+                if (!stale()) stages.mark("firstBytes")
+            }
+        }
         opening(null)
         if (!stale()) observe(engine, torrent, response.optString("fileId"), url.exceptionOrNull())
         main.post {
@@ -2667,6 +2686,7 @@ open class ViewingActivity : Activity() {
         if (controls.prepared != null) stopSource()
         // A first frame from the device says nothing of the source.
         if (replay == null) outcomes.begin(source.data)
+        if (source.local) stages.drop() else stages.via(source.data, kept = replay != null)
         source.data.optJSONArray("originalAudio")?.let { codes ->
             media?.originalAudio = List(codes.length()) { codes.optString(it) }
         }
@@ -2946,6 +2966,8 @@ open class ViewingActivity : Activity() {
      * plays from 0 and saves no position in this play, so the saved one stays.
      */
     private fun askPosition(body: JSONObject, source: JSONObject?, done: (JSONObject?) -> Unit) {
+        // From here the wait is hers.
+        stages.drop()
         if (controls.prepared == null) {
             showTransport()
             loading.message(PlaybackRecovery.Position.MESSAGE)
@@ -2971,6 +2993,8 @@ open class ViewingActivity : Activity() {
 
     override fun finish() {
         if (isFinishing) return
+        // The Casa ended the session: she did not leave.
+        if (revoked) stages.drop() else stages.left()
         race?.cancel()
         stopLanguageSearch()
         if (::loading.isInitialized) {
@@ -3069,6 +3093,7 @@ open class ViewingActivity : Activity() {
             override fun onRenderedFirstFrame() {
                 if (ended || titleView !== view) return
                 outcomes.rendered()
+                stages.rendered()
                 replay?.open()
                 rendered()
             }
@@ -3086,6 +3111,7 @@ open class ViewingActivity : Activity() {
                     media.setSeekParameters(androidx.media3.exoplayer.SeekParameters.DEFAULT)
                 }
                 if (tracks.groups.isNotEmpty()) {
+                    stages.mark("firstBytes")
                     playback.selectTracks(media, tracks, source.audioHint)
                 }
                 // A pick in the panel applies only once Media3 reselects: its check follows here.
@@ -3131,6 +3157,7 @@ open class ViewingActivity : Activity() {
                     // The credits may already have offered it (#1946): the countdown goes on as it was.
                     if (!nextEpisode.offered) offerNext(id, source, view)
                 } else if (state == Player.STATE_READY) {
+                    stages.ready()
                     watching.ready()
                     if (recovering) {
                         journey.note("recovery", "playing")

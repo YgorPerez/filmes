@@ -61,6 +61,7 @@ export async function playFile(
     startsWithin,
     styledSubtitles,
     next = file,
+    starts = true,
   }: {
     /** The profile's audio: what the title's original is, here. */
     language?: string
@@ -78,6 +79,8 @@ export async function playFile(
     styledSubtitles?: string
     /** What the resolver gives once `file` failed. */
     next?: string
+    /** Whether to wait until the film goes on. */
+    starts?: boolean
   } = {},
 ) {
   await saveNothing(page, position)
@@ -128,6 +131,7 @@ export async function playFile(
   await start.click()
   const video = page.getByLabel('Reprodução do filme')
   await video.waitFor({ state: 'visible' })
+  if (!starts) return video
   await expect
     .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), {
       timeout: startsWithin,

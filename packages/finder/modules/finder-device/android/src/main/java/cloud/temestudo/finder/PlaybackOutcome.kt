@@ -107,3 +107,83 @@ internal class PlaybackOutcomes(
         send(outcome)
     }
 }
+
+/**
+ * One play from the tap to its first frame, its failure or her leaving, with the milliseconds until each stage
+ * first happened, whichever file it was of (#3236, the web's `playTimer`): `list`, `firstPeer`,
+ * `firstBytes`, `playerReady`, and `firstFrame`, `failed` or `left`. The server keeps only counts of them. A
+ * copy on the device says nothing. The engine marks from its own thread.
+ */
+internal class PlayStages(
+    private val clock: () -> Long,
+    private val context: () -> JSONObject,
+    private val send: (JSONObject) -> Unit,
+) {
+    private var began = 0L
+    private var route = "none"
+    private var stages: JSONObject? = null
+
+    /** The tap. A play still on its way was left for this one. */
+    @Synchronized fun start() {
+        left()
+        began = clock()
+        route = "none"
+        stages = JSONObject()
+    }
+
+    /** A source she picked: a new play, unless the one it belongs to is still on its way. */
+    @Synchronized fun pick() {
+        if (stages == null) start()
+    }
+
+    /** Refused on purpose, or the wait is hers. */
+    @Synchronized fun drop() {
+        stages = null
+    }
+
+    @Synchronized fun mark(stage: String) {
+        stages?.let { if (!it.has(stage)) it.put(stage, (clock() - began).coerceAtLeast(0)) }
+    }
+
+    /** How the file of [data] comes; [kept], from what the device has of the last play. */
+    @Synchronized fun via(data: JSONObject, kept: Boolean) {
+        route = when {
+            kept -> "kept"
+            data.optString("linkId").isNotBlank() -> "debrid"
+            data.optJSONObject("torrent") != null -> "torrent"
+            else -> "none"
+        }
+    }
+
+    /** Media3 often draws the first frame before it has enough to go on: the play is told with both. */
+    fun rendered() {
+        mark("firstFrame")
+        tellPlayed()
+    }
+
+    fun ready() {
+        mark("playerReady")
+        tellPlayed()
+    }
+
+    @Synchronized private fun tellPlayed() {
+        if (stages?.let { it.has("firstFrame") && it.has("playerReady") } == true) tell()
+    }
+
+    /** Nothing else is tried. */
+    fun failed() = end("failed")
+
+    /** She gave up: it says how long she waited. */
+    fun left() = end("left")
+
+    @Synchronized private fun end(how: String) {
+        if (stages?.has("firstFrame") == false) mark(how)
+        tell()
+    }
+
+    private fun tell() {
+        val told = stages ?: return
+        stages = null
+        send(JSONObject().put("client", "app").put("context", context()).put("route", route).put("stages", told))
+    }
+}

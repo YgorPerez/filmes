@@ -76,6 +76,7 @@ const player = {
   }),
   note: idle,
   audioChosen: idle,
+  awaitingTap: idle,
 } satisfies ReturnType<typeof usePlayer>
 
 const meta = {
@@ -84,6 +85,7 @@ const meta = {
   args: {
     film: 'story',
     player,
+    wait: { setCut: idle },
     source: { url: '/sem-video.mp4', next: 1, sources: [1, 2, 3] },
     profile: {
       preferredAudioLanguage: 'pt-BR',

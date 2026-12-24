@@ -8,7 +8,7 @@ import {
   screen,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { afterEach, expect, it, vi, type Mock } from 'vite-plus/test'
 import { EpisodeMenu } from './finder-player-menu'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import { FilmPlayer, AfterFilm } from './film-watch'
@@ -20,8 +20,12 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+/** How many times the page asked the resolver for a source. */
+const resolutions = (asked: Mock<typeof fetch>) =>
+  asked.mock.calls.filter(([url]) => url === '/api/tv/resolver').length
+
 it('names the failed episode and links to playback settings when no source matches', async () => {
-  const resolve = vi.fn<() => Promise<Response>>(async () =>
+  const resolve = vi.fn<typeof fetch>(async () =>
     Response.json({ error: 'no_source' }, { status: 404 }),
   )
   vi.stubGlobal('fetch', resolve)
@@ -58,11 +62,11 @@ it('names the failed episode and links to playback settings when no source match
       .getByRole('link', { name: 'Você › Reprodução' })
       .getAttribute('href'),
   ).toBe('/reproducao')
-  expect(resolve).toHaveBeenCalledTimes(1)
+  expect(resolutions(resolve)).toBe(1)
   await userEvent
     .setup()
     .click(screen.getByRole('button', { name: 'Tentar novamente' }))
-  expect(resolve).toHaveBeenCalledTimes(2)
+  expect(resolutions(resolve)).toBe(2)
 })
 
 it('offers the chosen film without submitting and lets the viewer dismiss it', async () => {
@@ -152,7 +156,7 @@ it.each([
 ] as const)(
   'waits for a deliberate retry after %s',
   async (reason, status, calls) => {
-    const resolve = vi.fn<() => Promise<Response>>(async () => {
+    const resolve = vi.fn<typeof fetch>(async () => {
       if (!status) throw new DOMException('Timeout', 'TimeoutError')
       if (reason === 'gateway_error')
         return new Response('{"error":{}}', { status })
@@ -168,14 +172,14 @@ it.each([
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Assistir filme' }))
     await screen.findByRole('alert')
-    expect(resolve).toHaveBeenCalledTimes(calls)
+    expect(resolutions(resolve)).toBe(calls)
     expect(
       screen.getByText(
         'Detalhes: ' + reason + (status ? ' · HTTP ' + status : ''),
       ),
     ).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
-    expect(resolve).toHaveBeenCalledTimes(calls * 2)
+    expect(resolutions(resolve)).toBe(calls * 2)
   },
 )
 
@@ -1498,6 +1502,42 @@ it('tries a Fonte the viewer taps in the player, with its state and reason under
   )
 })
 
+/** The site's reports of its plays (#3236), the resolver never answering. */
+function endlessSearch() {
+  const plays: { stages: object; keepalive?: boolean }[] = []
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    if (!url.endsWith('desfecho')) return new Promise(() => undefined)
+    const body = JSON.parse(init.body as string) as { stages?: object }
+    if (body.stages)
+      plays.push({ stages: body.stages, keepalive: init.keepalive })
+    return Promise.resolve(new Response(null, { status: 204 }))
+  })
+  return plays
+}
+const leftOnce = [
+  { stages: { left: expect.any(Number) as number }, keepalive: true },
+]
+
+it.each(['closes the page', 'goes to another page', 'cancels'])(
+  'tells how long she waited when she %s before the first frame, once (#3236)',
+  async (how) => {
+    const plays = endlessSearch()
+    const player = renderHook(() => usePlayer(film, () => {}))
+    act(() => void player.result.current.play(0))
+    expect(plays).toEqual([])
+    if (how === 'closes the page') window.dispatchEvent(new Event('pagehide'))
+    if (how === 'cancels') act(() => player.result.current.stopRecovery(false))
+    player.unmount()
+    expect(plays).toEqual(leftOnce)
+  },
+)
+
+it('a page left with nothing on its way tells of no play (#3236)', () => {
+  const plays = endlessSearch()
+  renderHook(() => usePlayer(film, () => {})).unmount()
+  expect(plays).toEqual([])
+})
+
 /** A resolver that asks the Termos de reprodução (#2611) until they are
  * accepted, then finds no source; what the page posted, in order. */
 function termsServer() {
@@ -1536,6 +1576,8 @@ it('asks the Termos de reprodução in place of the first play, and the same pla
     '/api/tv/resolver',
     '/api/tv/termos-reproducao',
     '/api/tv/resolver',
+    // How long it took to fail (#3236); the refusal before it was no failure.
+    '/api/tv/desfecho',
   ])
   expect(posted[1].body).toEqual({
     household: 'home',

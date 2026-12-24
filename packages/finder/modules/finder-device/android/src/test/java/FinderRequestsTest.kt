@@ -1501,11 +1501,15 @@ class FinderRequestsTest {
         activity.receive(replace)
         drain()
         drain()
-        assertEquals(listOf("resolver","posicao","posicao","resolver","posicao"), activity.paths.map { it.substringAfterLast('/') })
+        assertEquals(listOf("resolver","posicao","posicao","desfecho","resolver","posicao"), activity.paths.map { it.substringAfterLast('/') })
         assertEquals(17000, activity.bodies[2].getInt("position"))
         assertEquals("tt9000104", activity.bodies[2].getString("film"))
-        assertEquals("tt9000102", activity.bodies[3].getString("film"))
-        for (body in activity.bodies) {
+        // No frame showed: the outgoing play was left, and says so without the viewers.
+        val left = activity.bodies[3]
+        assertTrue(left.getJSONObject("stages").has("left"))
+        assertFalse(left.has("film") || left.has("chooser") || left.has("attendees"))
+        assertEquals("tt9000102", activity.bodies[4].getString("film"))
+        for (body in activity.bodies - left) {
             assertEquals("iara", body.getString("chooser"))
             assertEquals("""["bruno","iara"]""", body.getJSONArray("attendees").toString())
         }

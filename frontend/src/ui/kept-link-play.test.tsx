@@ -111,6 +111,22 @@ it('starts from the link at the place she left, before the server answers', asyn
   expect(again.video.currentTime).toBe(624)
 })
 
+it('from a dead link to the search, the player never leaves the page', async () => {
+  await watchedUntil(620)
+  resolver = never
+  const shown: boolean[] = []
+  const { result } = renderHook(() => {
+    const player = usePlayer(film, () => {})
+    shown.push(Boolean(player.source || player.pending))
+    return player
+  })
+  await act(() => result.current.play(0))
+  shown.length = 0
+  act(() => void result.current.play(1, true))
+  expect(result.current.source).toBeUndefined()
+  expect(shown).not.toContain(false)
+})
+
 it('goes to the place another device left', async () => {
   await watchedUntil(620)
   saved = { position: 900_000, revisions: [9] }
