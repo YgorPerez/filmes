@@ -115,6 +115,7 @@ export const FILM_PAGE: FilmPage = {
   cast: [entity('Q9000011', 'Marta Lume'), entity('Q9000012', 'Caio Pena')],
   series: [],
   tmdbCollection: null,
+  otherRelease: null,
   awards: ['indicado ao Grande Prêmio do Cinema Brasileiro'],
   curatedLists: [],
   poster: farol,

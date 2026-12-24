@@ -51,6 +51,7 @@ import {
 } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import type { OtherReleases } from '../catalog/shown-entry.ts'
 import { recordBetMarks } from '../sessions/votes.ts'
 import { sessionOwner } from '../sessions/feedback.ts'
 import {
@@ -518,12 +519,13 @@ const reactionOf = (rating: number | null): StatementReaction | null =>
 /** What she thought becomes a specific Declarado about the film; the
  * Cartaz's earlier one goes (`_gravar_achou`). Null when it was there. */
 const withThought = (
+  { same }: OtherReleases,
   person: Person,
   statement: Statement,
 ): Effect.Effect<Person | null, EngineError> =>
   Effect.gen(function* () {
     const earlier = (yield* items(person, 'stated')).filter(
-      (s) => s.source === statement.source && s.target === statement.target,
+      (s) => s.source === statement.source && same(s.target, statement.target),
     )
     if (
       earlier.some(
@@ -711,6 +713,7 @@ const askedSeen = (
 /** One Já vi recorded on the Pessoa: the Já visto, its Nota and what she
  * thought. */
 const markSeen = (
+  releases: OtherReleases,
   person: Person,
   item: AskedSeen & { readonly label: string },
   source: string,
@@ -720,7 +723,7 @@ const markSeen = (
     const { film, thought, label } = item
     let changed = false
     const earlier = (yield* items(person, 'seen')).find(
-      (s) => s.source === source && s.target === film,
+      (s) => s.source === source && releases.same(s.target, film),
     )
     let rating = item.rating
     if (earlier === undefined) {
@@ -735,7 +738,7 @@ const markSeen = (
       changed = true
     } else rating = earlier.rating
     if (thought !== null) {
-      const updated = yield* withThought(person, {
+      const updated = yield* withThought(releases, person, {
         date: today,
         source,
         specific: true,
@@ -778,6 +781,7 @@ const recordSeen = (
     for (const item of labelled) {
       const { slug, film, thought, label } = item
       const marked = yield* markSeen(
+        connection.releases(),
         people.get(slug) ?? (yield* resolvePerson(slug)),
         item,
         source,
@@ -861,13 +865,14 @@ const recordRewatch = (
       if (!labels.has(film))
         labels.set(film, yield* targetLabel(connection, film))
     const source = billboardSource(id)
+    const releases = connection.releases()
     const toSave = new Map<string, Person>()
     for (const { slug, film } of asked) {
       const label = labels.get(film) ?? film
       let person = toSave.get(slug) ?? (yield* resolvePerson(slug))
       let changed = false
       const earlier = (yield* items(person, 'seen')).some(
-        (s) => s.source === source && s.target === film,
+        (s) => s.source === source && releases.same(s.target, film),
       )
       if (!earlier) {
         const added: Seen = {
@@ -881,6 +886,7 @@ const recordRewatch = (
         changed = true
       }
       const updated = yield* withThought(
+        releases,
         person,
         rewatchStatement(film, label, source, today),
       )

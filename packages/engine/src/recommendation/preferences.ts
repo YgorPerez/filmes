@@ -45,6 +45,7 @@ import {
   Sqlite,
   type Row,
 } from '../sqlite/Sqlite.ts'
+import { isShownSql } from '../catalog/shown-entry.ts'
 import { among, noGenomeSql, passing, tagFilms } from '../catalog/tag-films.ts'
 import type { Candidate } from './candidates.ts'
 import { existsSync } from 'node:fs'
@@ -1269,7 +1270,11 @@ const countsOf = (
     const { genome, movielens } = yield* tagFilms(db, weights)
     const candidates = yield* passing(
       db,
-      ['f.votos >= ?', '(f.nota_imdb IS NULL OR f.nota_imdb >= ?)'],
+      [
+        'f.votos >= ?',
+        '(f.nota_imdb IS NULL OR f.nota_imdb >= ?)',
+        isShownSql('f.id'),
+      ],
       [weights.catalog.min_votes, weights.catalog.min_imdb_rating],
     )
     const counts = new Map<string, number>()

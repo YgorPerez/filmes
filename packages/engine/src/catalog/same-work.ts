@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import type { Run } from '../runtime/Run.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
-import { text } from '../sqlite/row.ts'
+import { numOrNull, text } from '../sqlite/row.ts'
 import { type Card, type EpisodeDetails, Tmdb } from '../sources/Tmdb.ts'
 import { searchKey } from './search-key.ts'
 
@@ -14,7 +14,7 @@ import { searchKey } from './search-key.ts'
 // The title alone does not say it is the same work: The Floor is a show per country, and The Flash of 2014 remakes
 // the one of 1990 from the same comics and the same studio. So a match is certain only between the two titles of a
 // kind that share a name, when both have the same source work, studio and original language and the years they ran
-// meet. Any doubt is no picture.
+// meet, or when `config/other_releases.toml` pairs them (#3377). Any doubt is no picture.
 
 const SAME_WORK = `
   SELECT t.id, o.id AS original FROM filmes t
@@ -30,13 +30,18 @@ const SAME_WORK = `
          WHERE a.filme_id = t.id
            AND a.predicado IN ('baseado_em', 'estudio', 'idioma')) = 3`
 
-/** The other id of the same work, for each of `ids` that surely has one. */
+/** The other id of the same work, for each of `ids` that surely has one: the pair of one entry (#3377), or the rule. */
 const sameWork = (db: Connection, ids: ReadonlyArray<string>) =>
-  Effect.map(
-    db.all(SAME_WORK, JSON.stringify(ids)),
-    (rows) =>
-      new Map(rows.map((row) => [text(row, 'id'), text(row, 'original')])),
-  )
+  Effect.map(db.all(SAME_WORK, JSON.stringify(ids)), (rows) => {
+    const { idsOf } = db.releases()
+    return new Map([
+      ...rows.map((row) => [text(row, 'id'), text(row, 'original')] as const),
+      ...ids.flatMap((id) => {
+        const other = idsOf(id).find((held) => held !== id)
+        return other === undefined ? [] : [[id, other] as const]
+      }),
+    ])
+  })
 
 /** `sameWork` on a connection of its own, for a caller that holds none. */
 const readSameWork = (ids: ReadonlyArray<string>) =>
@@ -131,27 +136,77 @@ export const cachedBackdrops = (ids: ReadonlyArray<string>) =>
     ])
   })
 
-/** What TMDB says of a season's episodes, by number. A show it does not know
- * has only the pictures of the same work, each on the episode of the same
- * number and the same name. Neither is enough alone: the fifth episode of
- * Dragon Ball Z's release joins the seventh and the eighth of the original,
- * and its "Friends or Foes?" is not the original's episode of that name. */
-export const seasonDetails = (
-  show: string,
-  season: number,
-  episodes: ReadonlyArray<{
-    readonly number: number | null
-    readonly title: string
+interface SeasonEpisode {
+  readonly episode: string
+  readonly number: number | null
+  readonly title: string
+}
+
+type Pictures = ReadonlyMap<number, EpisodeDetails>
+
+/** Where each episode of the season is in the other id of the work, by its number here, as the episodes matched by hand say
+ * (#3377); null for a show without them. */
+const matchedPlaces = (show: string, episodes: ReadonlyArray<SeasonEpisode>) =>
+  Effect.flatMap(Sqlite, (sqlite) =>
+    sqlite.read((db) =>
+      Effect.gen(function* () {
+        const { episodeIds, matched } = db.releases()
+        if (!matched(show)) return null
+        const numbers = new Map(
+          episodes.flatMap(({ episode, number }) => {
+            const other = episodeIds(episode).find((id) => id !== episode)
+            return other === undefined || number === null
+              ? []
+              : [[other, number] as const]
+          }),
+        )
+        const rows = yield* db.all(
+          `SELECT id, temporada, numero FROM episodios
+           WHERE id IN (SELECT value FROM json_each(?))`,
+          JSON.stringify([...numbers.keys()]),
+        )
+        return rows.flatMap((row) => {
+          const season = numOrNull(row, 'temporada')
+          const number = numOrNull(row, 'numero')
+          return season === null || number === null
+            ? []
+            : [{ season, number, here: numbers.get(text(row, 'id'))! }]
+        })
+      }),
+    ),
+  )
+
+/** The pictures of the episodes matched by hand: one request for each season of `original` they are in. */
+const matchedPictures = (
+  original: string,
+  places: ReadonlyArray<{
+    readonly season: number
+    readonly number: number
+    readonly here: number
   }>,
-): Effect.Effect<
-  ReadonlyMap<number, EpisodeDetails>,
-  EngineError | SqliteError,
-  Sqlite | Tmdb | Run
-> =>
+): Effect.Effect<Pictures, EngineError | SqliteError, Tmdb | Run> =>
   Effect.gen(function* () {
     const tmdb = yield* Tmdb
-    const original = yield* originalOf(show)
-    if (original === undefined) return yield* tmdb.season(show, season)
+    const pictures = new Map<number, EpisodeDetails>()
+    for (const [season, lent] of Map.groupBy(places, (p) => p.season)) {
+      const details = yield* tmdb.season(original, season)
+      for (const { number, here } of lent) {
+        const still = details.get(number)?.still
+        if (still) pictures.set(here, { still })
+      }
+    }
+    return pictures
+  })
+
+/** The pictures of the episodes of the same number and the same name. Neither is enough alone: the fifth episode of a
+ * release may join the seventh and the eighth of the original, and have the name of another one. */
+const namedPictures = (
+  original: string,
+  season: number,
+  episodes: ReadonlyArray<SeasonEpisode>,
+): Effect.Effect<Pictures, EngineError | SqliteError, Tmdb | Run> =>
+  Effect.gen(function* () {
+    const tmdb = yield* Tmdb
     // The Catálogo's names are the IMDb's, most of them English.
     const [pt, en] = yield* Effect.all([
       tmdb.season(original, season),
@@ -168,4 +223,21 @@ export const seasonDetails = (
         pictures.set(number, { still: same.still })
     }
     return pictures
+  })
+
+/** What TMDB says of a season's episodes, by number. A show it does not know
+ * has only the pictures of the same work: of the episodes matched by hand, when it has them, else of the ones with the
+ * same number and name. */
+export const seasonDetails = (
+  show: string,
+  season: number,
+  episodes: ReadonlyArray<SeasonEpisode>,
+): Effect.Effect<Pictures, EngineError | SqliteError, Sqlite | Tmdb | Run> =>
+  Effect.gen(function* () {
+    const original = yield* originalOf(show)
+    if (original === undefined) return yield* (yield* Tmdb).season(show, season)
+    const places = yield* matchedPlaces(show, episodes)
+    return yield* places === null
+      ? namedPictures(original, season, episodes)
+      : matchedPictures(original, places)
   })

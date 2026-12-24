@@ -1151,15 +1151,21 @@ export const herShows = (db: Connection, set: FilmSet) =>
   Effect.gen(function* () {
     const within = set.within === null ? null : new Set(set.within)
     const kept = (show: string) => within === null || within.has(show)
-    const all: ReadonlyArray<Episode> = (yield* db.all(EPISODES, set.person))
+    const { shownEpisode } = db.releases()
+    const marks = (yield* db.all(EPISODES, set.person))
       .map((row) => ({
         show: text(row, 'serie_id'),
-        episode: text(row, 'episodio_id'),
+        episode: shownEpisode(text(row, 'episodio_id')),
         date: text(row, 'data'),
         undated: num(row, 'sem_data') === 1,
         minutes: numOrNull(row, 'duracao'),
       }))
       .filter((e) => kept(e.show))
+    // An episode she watched under both ids of its show counts once, on the last day.
+    const last = new Map(marks.map((e, n) => [e.episode, n]))
+    const all: ReadonlyArray<Episode> = marks.filter(
+      (e, n) => last.get(e.episode) === n,
+    )
     const episodes = all.filter(inPeriod(set))
     const ids =
       set.year === null

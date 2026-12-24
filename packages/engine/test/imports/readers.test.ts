@@ -71,6 +71,7 @@ import {
   recordingsCopy,
 } from '../sources/support.ts'
 import { zipOf, type Member, unzipStored } from './zip.ts'
+import { ORIGINAL, RELEASE, addReleases, pairTitles } from '../releases.ts'
 import { titledCatalog } from '../titled-catalog.ts'
 import { watch } from '../social/watch.ts'
 import { createHash } from 'node:crypto'
@@ -1246,6 +1247,97 @@ describe('trakt', () => {
         rating: 7,
         editable: true,
       })
+    })
+
+    // Her Trakt has the title under the id its entry shown does not have (#3377). The pair of films is of this test.
+    describe('of a title the IMDb lists twice', () => {
+      const FAROL = 'tt9000101'
+      const OTHER = 'tt9000104'
+      const withPairs = async (
+        fixture: Fixture,
+        file: string,
+        original: string,
+      ) => {
+        addReleases(fixture)
+        pairTitles(fixture, OTHER, FAROL)
+        const rows = readFileSync(
+          join(ROOT, 'tests/fixture/trakt', file),
+          'utf8',
+        ).replaceAll(ORIGINAL, RELEASE)
+        await fixture.ok(
+          importTrakt({
+            person: 'teo',
+            original: 'trakt.zip',
+            content: zipOf([[file, rows]]),
+            author: AUTHOR,
+          }),
+        )
+        const watchIn = async (engine: Engine) =>
+          (await traktItems(engine)).find((item) => item.film === original)
+        return watchIn
+      }
+      const answer = { not_found: { movies: [], shows: [] } }
+
+      test.each([
+        ['shows', 'ratings-shows.json', ORIGINAL, RELEASE, '2025-03-10', []],
+        [
+          'movies',
+          'watched-history-1.json',
+          OTHER,
+          FAROL,
+          '2025-02-03',
+          [
+            {
+              path: '/sync/history/remove',
+              body: { ids: [1111111111] },
+              response: answer,
+            },
+          ],
+        ],
+      ])(
+        '%s: each edit and the delete send the id her Trakt has',
+        async (kind, file, original, held, day, plays) => {
+          const fixture = useFixture()
+          const watchIn = await withPairs(fixture, file, original)
+          const ids = { ids: { imdb: held } }
+          const rated = (rating: number) => ({
+            path: '/sync/ratings',
+            body: {
+              [kind]: [{ ...ids, rating, rated_at: `${day}T12:00:00.000Z` }],
+            },
+            response: answer,
+          })
+          const dir = recordings([
+            rated(7),
+            rated(8),
+            ...plays,
+            {
+              path: '/sync/ratings/remove',
+              body: { [kind]: [ids] },
+              response: answer,
+            },
+          ])
+          await using(engineFor(fixture, dir), async (engine) => {
+            const by = async () => ({
+              person: 'teo',
+              id: (await watchIn(engine))!.id,
+              author: AUTHOR,
+            })
+            for (const rating of [7, 8]) {
+              const edit = traktWatchEdit({ ...(await by()), rating })
+              const { sent, warnings } = await ok(engine.run(edit))
+              expect({ sent, warnings }).toEqual({ sent: true })
+              expect(await watchIn(engine)).toMatchObject({ rating })
+            }
+            const file = fixture.docs.read('people/teo.md')
+            expect(file).toContain(`film: ${held}`)
+            expect(file).not.toContain(original)
+            const remove = traktWatchRemove(await by())
+            expect(await ok(engine.run(remove))).toMatchObject({ sent: true })
+            expect(await watchIn(engine)).toBeUndefined()
+          })
+        },
+      )
     })
 
     test('a delete takes the play and the Nota out of Trakt', async () => {

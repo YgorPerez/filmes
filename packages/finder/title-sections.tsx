@@ -320,6 +320,7 @@ function AboutPart({
           <Social page={page} />
           <Ficha page={page} television={television} />
           {!television && <Links page={page} />}
+          <OtherRelease about={page.about} open={open} />
         </>
       )}
     </>
@@ -375,6 +376,25 @@ function Links({ page }: { page: Pick<TitlePage, 'about'> }) {
         </Choice>
       ))}
     </View>
+  )
+}
+
+/** The same work under its other IMDb id (#3377). */
+function OtherRelease({
+  about: { otherRelease },
+  open,
+}: {
+  about: TitlePage['about']
+  open: (card: TitleCard) => void
+}) {
+  return (
+    otherRelease && (
+      <View className="flex-row">
+        <Choice quiet onPress={() => open(otherRelease.card)}>
+          <Text className={link}>{otherRelease.words}</Text>
+        </Choice>
+      </View>
+    )
   )
 }
 

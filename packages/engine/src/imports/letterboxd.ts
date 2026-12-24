@@ -738,7 +738,7 @@ const factInserter =
     return Effect.as(
       db.run(
         `INSERT INTO ${table} (fato_id, pessoa, ${target}, fonte, ${columns.join(', ')}) ` +
-          `VALUES (?, ?, ?, ?, ${columns.map(() => '?').join(', ')}) ON CONFLICT(fato_id) DO NOTHING`,
+          `VALUES (?, ?, shown_title(?), ?, ${columns.map(() => '?').join(', ')}) ON CONFLICT(fato_id) DO NOTHING`,
         id,
         slug,
         film,
@@ -854,7 +854,7 @@ const loadPerson = (
       )
       yield* db.run(
         `INSERT INTO itens_letterboxd (pessoa, id, nome, ano, situacao, caminho, filme_id, razao, nota, fonte_nota)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, shown_title(?), ?, ?, ?)`,
         person.slug,
         id,
         first.name,
@@ -977,9 +977,12 @@ const matchedFilms = (
   rows: readonly LetterboxdRow[],
   outside: readonly { film: string }[],
   counted: readonly Record<string, unknown>[],
+  shown: (film: string) => string,
 ) => {
-  const matched = new Set(rows.flatMap((row) => (row.imdb ? [row.imdb] : [])))
-  for (const row of outside) matched.delete(row.film)
+  const matched = new Set(
+    rows.flatMap((row) => (row.imdb ? [shown(row.imdb)] : [])),
+  )
+  for (const row of outside) matched.delete(shown(row.film))
   for (const row of counted) {
     if (row.situacao === 'resolvido' && typeof row.filme_id === 'string')
       matched.add(row.filme_id)
@@ -1037,7 +1040,14 @@ export const letterboxdReport = (
     return {
       person: slug,
       ...(file &&
-        titled && { matched: matchedFilms(titled, file.outside, counted) }),
+        titled && {
+          matched: matchedFilms(
+            titled,
+            file.outside,
+            counted,
+            db.releases().shown,
+          ),
+        }),
       films: counted.length,
       resolved: count('resolvido'),
       discarded: count('descartado'),

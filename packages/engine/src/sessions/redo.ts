@@ -61,6 +61,7 @@ import {
   sessionBody,
   sessionRelative,
   shownFilms,
+  shownFront,
   VERSION_EXTRAS,
   writeSession,
   checkNominator,
@@ -76,7 +77,13 @@ import {
 import { DataStore } from '../data/DataStore.ts'
 import { youngestChild } from '../people/people.ts'
 import { resolveAttendees } from '../recommendation/candidates.ts'
-import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  Sqlite,
+  type Connection,
+  otherReleases,
+  type SqliteError,
+} from '../sqlite/Sqlite.ts'
+import type { OtherReleases } from '../catalog/shown-entry.ts'
 import { compareTuple } from '../compat/text.ts'
 import type { GitError } from '../data/git.ts'
 import { syncAttendeesTrakt } from '../imports/trakt.ts'
@@ -554,6 +561,21 @@ const redoFront = (
   return versions.length + 1
 }
 
+/** The swapped films under the ids the version that leaves has them on its screen (#3377). */
+const onItsScreen = (
+  { same }: OtherReleases,
+  front: YamlMapping,
+  swapped: ReadonlySet<string>,
+) => {
+  const screen = shownFilms(currentVersion(front)).map((film) => film.id)
+  return new Set(
+    [...swapped].flatMap((film) => {
+      const ids = screen.filter((id) => same(id, film))
+      return ids.length === 0 ? [film] : ids
+    }),
+  )
+}
+
 /** Puts the new Recomendação in an open Session, in the same file
  * (`sessao.refazer`): the version that leaves goes to the end of
  * `versions`, with `swapped` added to its own (what the Dono swapped from
@@ -596,7 +618,7 @@ export const redoSession = (
           const version = redoFront(front, {
             recommendation,
             context,
-            swapped,
+            swapped: onItsScreen(db.releases(), read, swapped),
             explicitSwaps,
             owner,
             today,
@@ -741,7 +763,10 @@ const sessionRequest = (
         warnings: [],
       }
     }
-    const front = yield* openSessionFront(session)
+    const front = shownFront(
+      yield* otherReleases,
+      yield* openSessionFront(session),
+    )
     const kind = storedKind(front.get('context'))
     if (request.kind !== undefined && request.kind !== kind)
       return yield* engineError(
@@ -862,6 +887,27 @@ const sessionIdOf =
           return reused?.id ?? (yield* nextSessionId(db, attendees))
         })
 
+/** The request with the entry shown of each film it names of the Session's (#3377). */
+const shownRequest = (
+  { shown }: OtherReleases,
+  request: RecommendSessionRequest,
+): RecommendSessionRequest => {
+  const { keep, swap, bringBack, exceptions, nominate } = request
+  const ids = (list: ReadonlyArray<string>) => [
+    ...new Set(requestIds(list).map(shown)),
+  ]
+  return {
+    ...request,
+    ...(keep && { keep: ids(keep) }),
+    ...(swap && { swap: ids(swap) }),
+    ...(bringBack && { bringBack: ids(bringBack) }),
+    ...(exceptions && { exceptions: ids(exceptions) }),
+    ...(nominate && {
+      nominate: { ...nominate, film: shown(nominate.film) },
+    }),
+  }
+}
+
 /** The request `given` with its Casa (#489), the Casa's Coleção (#656)
  * and the child among the Presentes (#1116), read from `front`, the open
  * Session's, which a redo reads when not given. */
@@ -870,7 +916,9 @@ const householdRequest = (
   front?: YamlMapping,
 ) =>
   Effect.gen(function* () {
-    const fromHousehold = yield* withHousehold(given)
+    const fromHousehold = yield* withHousehold(
+      given.session ? shownRequest(yield* otherReleases, given) : given,
+    )
     const { household } = fromHousehold
     const request = yield* withPresentChild(
       yield* withHouseholdCollection(fromHousehold.request, household?.slug),

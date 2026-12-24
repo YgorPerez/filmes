@@ -6,7 +6,13 @@ import {
   engineError,
 } from '../runtime/EngineError.ts'
 import { num, text, LINK_PREDICATE, numOrNull } from '../sqlite/row.ts'
-import { Sqlite, type SqliteError, type Connection } from '../sqlite/Sqlite.ts'
+import {
+  Sqlite,
+  type SqliteError,
+  type Connection,
+  otherReleases,
+} from '../sqlite/Sqlite.ts'
+import { isShownSql } from './shown-entry.ts'
 import { searchEntities, titleClause } from './search.ts'
 import { cachedRead, type ResultCache, Run } from '../runtime/Run.ts'
 import { visibleFilmList } from '../social/lists.ts'
@@ -451,8 +457,9 @@ function filtersOf(
       where.push(`${not}(${ON_WATCHLIST})`)
       params.push(person, person)
     }
-  // A request with no filter at all still has a WHERE.
-  return { where: where.length > 0 ? where : ['TRUE'], params }
+  // Last, so only the titles the filters keep are tested; and a request with no filter at all still has a WHERE.
+  where.push(isShownSql('f.id'))
+  return { where, params }
 }
 
 /** The offer types are of their list (#1177). */
@@ -1008,7 +1015,8 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
     if (request.filmList !== undefined) {
       const list = yield* visibleFilmList(request.filmList)
       where.push('f.id IN (SELECT value FROM json_each(?))')
-      params.push(JSON.stringify(list.items.map((item) => item.film)))
+      const { shown } = yield* otherReleases
+      params.push(JSON.stringify(list.items.map((item) => shown(item.film))))
     }
     const services: ServiceFilter | null =
       lists.services === null || request.offerTypes === undefined
@@ -1184,21 +1192,23 @@ const computeBrowseOptions: Effect.Effect<
         const genres = yield* options(
           db,
           `SELECT genero AS id, genero AS rotulo, count(DISTINCT filme_id) AS n
-           FROM generos_imdb GROUP BY genero`,
+           FROM generos_imdb WHERE ${isShownSql('filme_id')} GROUP BY genero`,
           (row) => genreInPortuguese(row.id),
         )
         const countries = yield* options(
           db,
           `SELECT c.id, coalesce(r.pt, e.rotulo) AS rotulo, c.n
            FROM (SELECT country_id AS id, count(*) AS n
-                 FROM main_countries GROUP BY country_id) c
+                 FROM main_countries WHERE ${isShownSql('film_id')}
+                 GROUP BY country_id) c
            JOIN entidades e ON e.id = c.id
            LEFT JOIN rotulos_wikidata r ON r.item = c.id`,
         )
         const languages = yield* options(
           db,
           `SELECT idioma_id AS id, min(rotulo) AS rotulo, count(DISTINCT filme_id) AS n
-           FROM idiomas_originais GROUP BY idioma_id`,
+           FROM idiomas_originais WHERE ${isShownSql('filme_id')}
+           GROUP BY idioma_id`,
         )
         const shelves = yield* shelfOptions(db)
         return { genres, countries, languages, ...shelves }
