@@ -19,7 +19,12 @@ import {
   writeTrakt,
 } from '../sources/Source.ts'
 import { displayTitleSql } from '../catalog/title.ts'
-import { DELETED_NAME, scrubWords } from '../data/DataStore.ts'
+import {
+  DELETED_NAME,
+  DELETED_SLUG,
+  isDeletedSlug,
+  scrubWords,
+} from '../data/DataStore.ts'
 
 // What a guest sends through the Link da Sessão that becomes taste only with the Dono's yes, the Perguntas par a
 // par's answers (#181), a guest's Vi e gostei / Vi e não gostei (#378) and Já vi, mas reveria (#401) and the
@@ -269,11 +274,7 @@ export const syncTraktFeedback = (session: string, sent: Sent | null = null) =>
 // group picks), her Evidence in the body, and her name wherever the text has it. An open Session goes on without
 // her: she leaves its current Presentes, so a redo does not look for her.
 
-export const DELETED_SLUG = 'pessoa-excluida'
-
-/** Whether a Presente's slug is one of a deleted Pessoa. */
-const isDeletedSlug = (slug: string): boolean =>
-  slug === DELETED_SLUG || /^pessoa-excluida-\d+$/u.test(slug)
+export { DELETED_SLUG }
 
 /** The name the Cartaz gives a Presente the database does not know. */
 export const presenteName = (

@@ -26,6 +26,7 @@ import {
   pyTruthy,
   yamlToJson,
 } from '../data/yaml.ts'
+import { takenSlugs } from './taken-slugs.ts'
 import { connectionCache } from '../sqlite/pool.ts'
 import {
   AccountAccess,
@@ -192,15 +193,6 @@ export const keepFor = (owner: string | null, slug: string) =>
       const account = accountByPerson(db, owner)
       if (account !== null) grantRole(db, account.id, slug, 'keeper')
     })
-  })
-
-/** No Conta keeps a Pessoa taken out: her slug may come back as another. */
-export const forgetPerson = (slug: string) =>
-  Effect.gen(function* () {
-    if (!(yield* existingUsers)) return
-    yield* writeAccounts((db) =>
-      db.prepare('DELETE FROM person_access WHERE person = ?').run(slug),
-    )
   })
 
 // The Lista do Finder [watchlist] (#564): the Watchlist a Pessoa keeps in filmes, `watchlist:` in her file's
@@ -1022,6 +1014,8 @@ export interface NewPerson {
   readonly email?: string
   /** A child's birth year (#1222), checked by `checkBirthYear`. */
   readonly birthYear?: number
+  /** Her Conta already holds the slug, her place in a Casa too. */
+  readonly held?: boolean
 }
 
 /** A Dono's Google e-mail, as the login compares it: lower case, an
@@ -1117,7 +1111,10 @@ export const createPerson = (
       )
     const store = yield* DataStore
     yield* store.ready
-    if ((yield* store.read(personFile(slug))) !== null)
+    if (
+      (yield* store.read(personFile(slug))) !== null ||
+      (!input.held && (yield* takenSlugs)(slug))
+    )
       return yield* engineError(
         'person_exists',
         `já existe uma Pessoa com o slug '${slug}'`,

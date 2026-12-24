@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import type { PersonWriteError, WrittenBy } from '../people/actions.ts'
-import { readPersonBySlug } from '../people/people.ts'
+import { readPeople, readPersonBySlug } from '../people/people.ts'
 import { AccountAccess, type ResultCache, Run } from '../runtime/Run.ts'
 import {
   type Environment,
@@ -36,6 +36,13 @@ import {
   type Visibility,
 } from './visibility.ts'
 import { DELETED_SLUG } from '../sessions/history.ts'
+import {
+  closeHousehold,
+  membership,
+  readHouseholds,
+  removeHousehold,
+  writeHousehold,
+} from '../households/Household.ts'
 import { historyTargetOwner } from './target-names.ts'
 
 // Moderação (#603, map #459, ADR 0012): Bloqueio, Denúncia and Oculto.
@@ -492,49 +499,78 @@ const goneComment = (
 const anonymous = (slug: string, slugs: ReadonlySet<string>) =>
   slugs.has(slug) ? DELETED_SLUG : slug
 
-/** Takes the Pessoas out of the social documents of everyone else; inside
- * the deletion's transaction. Returns the paths it removed. */
-export const forgetSocial = (
-  db: Connection,
-  slugs: ReadonlySet<string>,
-  removedPaths: readonly string[],
-): Effect.Effect<string[], EngineError | SqliteError, DataStore> =>
+/** Takes the Pessoas out of every Casa. One left with nobody goes: the paths
+ * it removed. One left with no Dono stays, with every way in and every key
+ * ended: nobody could change them any more. */
+const leaveHouseholds = (slugs: ReadonlySet<string>) =>
+  Effect.gen(function* () {
+    const removed: string[] = []
+    const owners = new Set(
+      (yield* readPeople).flatMap((p) =>
+        p.owner && !slugs.has(p.slug) ? [p.slug] : [],
+      ),
+    )
+    for (const casa of yield* readHouseholds) {
+      const names = [
+        ...casa.members,
+        casa.createdBy,
+        ...casa.list.map((entry) => entry.addedBy),
+        ...casa.episodes.map((episode) => episode.by ?? ''),
+      ]
+      if (!names.some((name) => slugs.has(name))) continue
+      const members = casa.members.filter((member) => !slugs.has(member))
+      if (members.length === 0) {
+        removed.push(...(yield* removeHousehold(casa.slug)))
+        continue
+      }
+      const rest = new Map(casa.rest)
+      for (const slug of slugs) rest.delete(membership(slug))
+      const left = {
+        ...casa,
+        members,
+        rest,
+        createdBy: anonymous(casa.createdBy, slugs),
+        list: casa.list.map((entry) => ({
+          ...entry,
+          addedBy: anonymous(entry.addedBy, slugs),
+        })),
+        episodes: casa.episodes.map((episode) => ({
+          ...episode,
+          by: episode.by && anonymous(episode.by, slugs),
+        })),
+      }
+      yield* members.some((member) => owners.has(member))
+        ? writeHousehold(left)
+        : closeHousehold(left)
+    }
+    return removed
+  })
+
+/** Whether a Denúncia about her is open, or an Oculto of hers stands. */
+export const underModeration = (slug: string) =>
+  Effect.gen(function* () {
+    if (
+      (yield* readFlags).some(
+        (flag) => flag.status === 'open' && flag.owner === slug,
+      )
+    )
+      return true
+    return goneMarks(yield* readHidden, slug)
+  })
+
+/** Whether one of the Ocultos is her Perfil or a watched mark of hers. Her
+ * entries, Listas and comentários are documents she made. */
+const goneMarks = (hidden: ReadonlyMap<string, unknown>, slug: string) =>
+  [...hidden.keys()].some((target) =>
+    goneTarget(target, new Set([slug]), new Set([`profile:${slug}`])),
+  )
+
+/** Takes the Pessoas, and the targets that go with them, out of the
+ * Denúncias and the Ocultos. Returns the paths it removed. */
+const forgetFlagged = (slugs: ReadonlySet<string>, gone: ReadonlySet<string>) =>
   Effect.gen(function* () {
     const store = yield* DataStore
     const removed: string[] = []
-    // Every target that goes: her Perfil, her entries and Listas, then the
-    // comments on them and hers.
-    const formerEntries = yield* db.all(
-      `SELECT 'diary:' || entry AS target FROM watch_notes
-        WHERE entry IS NOT NULL AND person IN (SELECT value FROM json_each(?))`,
-      JSON.stringify([...slugs]),
-    )
-    const gone = new Set([
-      ...[...slugs].map((slug) => `profile:${slug}`),
-      ...removedPaths.flatMap(itemTarget),
-      // Her watches that were Diário entries keep the entry's target.
-      ...formerEntries.map((row) => String(row['target'])),
-    ])
-    yield* forgetHearts(db, (t) => goneTarget(t, slugs, gone), slugs)
-    for (const said of yield* readPublicComments) {
-      if (!goneComment(said, slugs, gone)) continue
-      yield* removePublicComment(said)
-      yield* db.run('DELETE FROM public_comments WHERE id = ?', said.id)
-      removed.push(commentPath(said.target, said.id))
-      gone.add(`comment:${said.id}`)
-    }
-    for (const path of yield* store.list(FOLLOWS_FOLDER)) {
-      const follower = fileSlug(FOLLOWS_FOLDER, path)
-      if (slugs.has(follower)) continue
-      for (const slug of slugs) yield* dropFollow(db, follower, slug)
-    }
-    for (const path of yield* store.list(BLOCKS_FOLDER)) {
-      const blocker = fileSlug(BLOCKS_FOLDER, path)
-      if (slugs.has(blocker)) continue
-      const blocks = yield* readBlocks(blocker)
-      const kept = blocks.filter((b) => !slugs.has(b.person))
-      if (kept.length !== blocks.length) yield* writeBlocks(blocker, kept)
-    }
     for (const flag of yield* readFlags) {
       if (
         slugs.has(flag.reporter) ||
@@ -555,6 +591,62 @@ export const forgetSocial = (
       marks.some((m, n) => m.by !== hidden[n]?.by)
     )
       yield* writeHidden(marks)
+    return removed
+  })
+
+/** Takes the Pessoas out of the social documents of everyone else; inside
+ * the deletion's transaction. Returns the paths it removed. */
+export const forgetSocial = (
+  db: Connection | null,
+  slugs: ReadonlySet<string>,
+  removedPaths: readonly string[],
+): Effect.Effect<
+  string[],
+  EngineError | SqliteError,
+  DataStore | Environment
+> =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const removed: string[] = []
+    // Every target that goes: her Perfil, her entries and Listas, then the
+    // comments on them and hers.
+    const formerEntries =
+      db === null
+        ? []
+        : yield* db.all(
+            `SELECT 'diary:' || entry AS target FROM watch_notes
+        WHERE entry IS NOT NULL AND person IN (SELECT value FROM json_each(?))`,
+            JSON.stringify([...slugs]),
+          )
+    const gone = new Set([
+      ...[...slugs].map((slug) => `profile:${slug}`),
+      ...removedPaths.flatMap(itemTarget),
+      // Her watches that were Diário entries keep the entry's target.
+      ...formerEntries.map((row) => String(row['target'])),
+    ])
+    yield* forgetHearts(db, (t) => goneTarget(t, slugs, gone), slugs)
+    for (const said of yield* readPublicComments) {
+      if (!goneComment(said, slugs, gone)) continue
+      yield* removePublicComment(said)
+      if (db !== null)
+        yield* db.run('DELETE FROM public_comments WHERE id = ?', said.id)
+      removed.push(commentPath(said.target, said.id))
+      gone.add(`comment:${said.id}`)
+    }
+    for (const path of yield* store.list(FOLLOWS_FOLDER)) {
+      const follower = fileSlug(FOLLOWS_FOLDER, path)
+      if (slugs.has(follower)) continue
+      for (const slug of slugs) yield* dropFollow(db, follower, slug)
+    }
+    removed.push(...(yield* leaveHouseholds(slugs)))
+    for (const path of yield* store.list(BLOCKS_FOLDER)) {
+      const blocker = fileSlug(BLOCKS_FOLDER, path)
+      if (slugs.has(blocker)) continue
+      const blocks = yield* readBlocks(blocker)
+      const kept = blocks.filter((b) => !slugs.has(b.person))
+      if (kept.length !== blocks.length) yield* writeBlocks(blocker, kept)
+    }
+    removed.push(...(yield* forgetFlagged(slugs, gone)))
     return removed
   })
 

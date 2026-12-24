@@ -229,6 +229,7 @@ import {
   type PopularTag,
   type ReadFields,
   type ListFilter,
+  presenteName,
 } from '@filmes/engine'
 import {
   parseCollectionAction,
@@ -1415,11 +1416,13 @@ async function householdPage(
   if (pickable.exitCode !== 0) return failed(pickable)
   const { household: h, people, services, home, ...technical } = read
   const members = new Set(h.members)
-  const creator = people.find((p) => p.person === h.createdBy)
   return {
     ...home,
     ...technical,
-    createdBy: creator?.name ?? h.createdBy,
+    createdBy: presenteName(
+      h.createdBy,
+      new Map(people.map((p) => [p.person, p.name])),
+    ),
     createdOn: h.createdOn,
     others: pickable.output.filter((p) => !members.has(p.person)),
     defaults: h.defaults,

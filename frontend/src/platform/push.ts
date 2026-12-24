@@ -27,6 +27,7 @@ import {
   type Outcome,
   type RestoreReport,
 } from '@filmes/engine'
+import { forgetHouseholdSubtitles } from '../../server/subtitles/index'
 import {
   confirmation,
   currentOwner,
@@ -742,6 +743,8 @@ export async function runAccountDeletion(
     return back(failureOf(outcome))
   }
 
+  for (const household of outcome.output.households)
+    forgetHouseholdSubtitles(household)
   const trakt = traktOptions(serverEnv())
   if (trakt) await new Trakt(trakt).disconnect(poster)
   const cookie = authFromEnvironment().eraseAccount({

@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { pyInt } from '../compat/text.ts'
-import { DataStore } from '../data/DataStore.ts'
+import { DataStore, eraseHouseholds, eraseWithin } from '../data/DataStore.ts'
+import { collectionFile, householdOffersFile } from './collection-file.ts'
 import {
   formatMarkdown,
   parseMarkdown,
@@ -60,8 +61,18 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 
 const HOUSEHOLDS_FOLDER = 'households'
 
-export const householdFile = (slug: string): string =>
+const householdFile = (slug: string): string =>
   `${HOUSEHOLDS_FOLDER}/${slug}.md`
+
+/** Every document of the Casa. */
+const householdFiles = (slug: string): readonly string[] => [
+  householdFile(slug),
+  collectionFile(slug),
+  householdOffersFile(slug),
+]
+
+/** The key in `rest` that tells this membership from an earlier one. */
+export const membership = (person: string) => 'membership_' + person
 
 /** A film on the Lista da Casa: who put it there, and when. */
 interface HouseholdListEntry {
@@ -444,6 +455,28 @@ export const writeHousehold = (
       ),
     ),
   )
+
+/** Takes out every document and row under the slug, inside a transaction:
+ * the Casa that goes, or what one before left for a new Casa. The paths. */
+export const removeHousehold = (slug: string) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const paths = householdFiles(slug)
+    for (const path of paths) yield* store.remove(path)
+    yield* eraseWithin((db) => eraseHouseholds(db, [slug]))
+    return paths
+  })
+
+/** Writes the Casa with every way in and every key ended, inside a
+ * transaction: the Acesso compartilhado, the paired devices, the services. */
+export const closeHousehold = (h: Household) =>
+  Effect.gen(function* () {
+    const rest = new Map(h.rest)
+    for (const key of ['household_login', 'tv_devices', 'torrentio'])
+      rest.delete(key)
+    yield* writeHousehold({ ...h, rest })
+    yield* eraseWithin((db) => eraseHouseholds(db, [h.slug]))
+  })
 
 /** Keep the original bytes for a Casa without shared credentials. */
 export const withoutHouseholdLogin = Effect.fnUntraced(function* (
