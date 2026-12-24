@@ -12,7 +12,9 @@ const textVariants = cva('text-foreground', {
   variants: {
     variant: {
       default: 'text-body-m',
-      display: 'text-display',
+      // Room for a "g" or a "j", which Android cuts at the line's height,
+      // and none of it in the layout (#3202).
+      display: 'text-display pb-2 -mb-2',
       h1: 'text-title-l',
       h2: 'text-title-m',
       h3: 'text-title-s',
