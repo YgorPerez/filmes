@@ -76,6 +76,8 @@ const player = {
     languages: [],
     unheard: idle,
     plays: idle,
+    converting: idle,
+    besideOver: idle,
     note: idle,
   }),
   note: idle,
