@@ -97,10 +97,9 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
     page.getByRole('region', { name: 'Sessão de hoje' }),
   ).toContainText('Bruno e Iara')
   await expect(page.getByRole('region', { name: 'Para vocês' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'O que assistir?' })).toHaveAttribute(
-    'href',
-    '/perfis',
-  )
+  await expect(
+    page.getByRole('link', { name: 'O que assistir?' }),
+  ).toHaveAttribute('href', '/perfis')
   await snap(page, info, 'recommendations')
   await page.getByRole('link', { name: 'Explorar' }).click()
   await expect(

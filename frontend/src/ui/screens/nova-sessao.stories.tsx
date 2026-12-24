@@ -88,7 +88,9 @@ export const Filled: StoryObj<typeof NewSession> = {
 export const Page: StoryObj<typeof NewSession> = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await userEvent.click(await page.findByRole('button', { name: /^Limites/u }))
+    await userEvent.click(
+      await page.findByRole('button', { name: /^Limites/u }),
+    )
     const limits = within(await page.findByRole('dialog', { name: 'Limites' }))
     await expect(
       limits.getByRole('button', { name: 'Recomendar' }),

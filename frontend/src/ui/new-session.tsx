@@ -1949,7 +1949,11 @@ function useDraftSaver(props: NewSessionFormProps) {
 type Refused = { code: string; text: string } | null
 
 /** The places of the screen with no page of their own. */
-const ON_SCREEN: ReadonlySet<AskPlace> = new Set<AskPlace>(['quem', 'tipo', 'tempo'])
+const ON_SCREEN: ReadonlySet<AskPlace> = new Set<AskPlace>([
+  'quem',
+  'tipo',
+  'tempo',
+])
 
 const hasPage = (place: AskPlace): place is AskPageKey => !ON_SCREEN.has(place)
 

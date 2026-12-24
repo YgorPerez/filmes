@@ -78,7 +78,9 @@ test('a new account that marks an episode keeps Continuar assistindo under the g
   // No Nota yet: the guide still leads, with O que assistir? available.
   const guide = page.getByRole('region', { name: 'Para começar' })
   await expect(guide).toBeVisible()
-  await expect(page.getByRole('link', { name: 'O que assistir?' })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'O que assistir?' }),
+  ).toBeVisible()
   const list = section(page, 'Continuar assistindo')
   await expect(list.getByText('T1E2 a seguir')).toBeVisible()
   await snap(page, info, 'continuar-assistindo-primeira-visita')

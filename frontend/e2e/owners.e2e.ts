@@ -256,7 +256,9 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
     page.getByRole('region', { name: 'Para você', exact: true }),
   ).toHaveCount(0)
   await expect(guide.getByText('Conector no Claude')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'O que assistir?' })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'O que assistir?' }),
+  ).toBeVisible()
   await snap(page, info, 'home-first-visit')
 
   await page.locator('html').evaluate((root) => {
@@ -280,7 +282,9 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
   // Skipped with no Nota, the guide leaves the home
   // without a page load, and stays (#1109).
   await expect(guide).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'O que assistir?' })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'O que assistir?' }),
+  ).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-setup-guide', 'open')
   await expect(page).toHaveURL(/\/$/)
   await page.reload()
@@ -306,7 +310,9 @@ test('from her first Nota, the home has no guide and no connector (#1223)', asyn
     ),
   )
   await page.reload()
-  await expect(page.getByRole('link', { name: 'O que assistir?' })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'O que assistir?' }),
+  ).toBeVisible()
   await expect(guide).toHaveCount(0)
   await expect(page.getByText('Conector no Claude')).toHaveCount(0)
   // No Sessão yet, so no card for the last one (#2944).

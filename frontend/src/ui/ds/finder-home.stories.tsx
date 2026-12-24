@@ -137,7 +137,9 @@ export const Active: Story = {
       page.getByRole('heading', { name: 'Sessão de hoje' }),
     ).toBeVisible()
     await expect(page.getByText('Iara e Teo')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'O que assistir?' })).toBeVisible()
+    await expect(
+      page.getByRole('link', { name: 'O que assistir?' }),
+    ).toBeVisible()
     await expect(
       page
         .getAllByRole('heading', { level: 2 })

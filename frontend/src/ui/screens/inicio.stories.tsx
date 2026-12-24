@@ -310,7 +310,9 @@ export const NoShelves: Story = {
     shelves: Promise.resolve({ failed: true, shelves: [] }),
   },
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(velvets(canvasElement)).toEqual(['O que assistir?']))
+    await waitFor(() =>
+      expect(velvets(canvasElement)).toEqual(['O que assistir?']),
+    )
   },
 }
 

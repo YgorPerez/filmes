@@ -2586,7 +2586,9 @@ test('the Dono edits the request from the Session page and the Session is redone
     .getByRole('checkbox', { name: 'Nada lento' })
     .check()
   // A page has Salvar at its foot too (#3191).
-  await (await toStep(page, 'limites'))
+  await (
+    await toStep(page, 'limites')
+  )
     .getByRole('button', { name: 'Salvar e refazer' })
     .click()
 

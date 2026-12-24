@@ -159,10 +159,7 @@ export function InvitationScreen(props: Props) {
           {page || (
             <>
               {!!view?.step && (
-                <BackLink
-                  label="Voltar à lista"
-                  onPress={() => go('')}
-                />
+                <BackLink label="Voltar à lista" onPress={() => go('')} />
               )}
               <PageTitle>{view?.selected || 'Entrar pelo convite'}</PageTitle>
               {!!error && (

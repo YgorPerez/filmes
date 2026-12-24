@@ -889,7 +889,7 @@ function Waiting({
       </p>
       {Array.from({ length: bare ? 8 : 4 }, (_, i) =>
         bare ? (
-          <Skeleton key={i} className="aspect-2/3 w-20 shrink-0 rounded-md" />
+          <Skeleton key={i} shape="md" className="aspect-2/3 w-20 shrink-0" />
         ) : (
           <FinderCardSkeleton
             key={i}
