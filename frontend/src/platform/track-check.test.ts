@@ -218,6 +218,11 @@ async function website(fixture: Fixture, ...files: [string, Listed][]) {
   return { rd, check, post, engine, enable }
 }
 
+/** Returns as soon as it holds. Over the default second: on a busy machine the
+ * first read comes later, and a check left behind asks the next test's
+ * Real-Debrid. */
+const until = <A>(holds: () => A) => vi.waitFor(holds, { timeout: 20_000 })
+
 const found = async (answer: Response) => {
   expect(answer.status).toBe(200)
   return ((await answer.json()) as { fileId?: string }).fileId
@@ -228,7 +233,7 @@ const accountIs = (
   torrents: string[] = [],
   downloads: string[] = [],
 ) =>
-  vi.waitFor(() =>
+  until(() =>
     expect([[...rd.torrents.keys()], [...rd.downloads]]).toEqual([
       torrents,
       downloads,
@@ -350,7 +355,7 @@ test('after 20 seconds the page has its answer, and what was added on the way is
     return Response.json({ id })
   })
   const checking = check()
-  await vi.waitFor(() => expect(rd.torrents.has('SLOW')).toBe(true))
+  await until(() => expect(rd.torrents.has('SLOW')).toBe(true))
   timeIsUp()
   expect(await found(await checking)).toBeUndefined()
   expect(rd.torrents.has('SLOW')).toBe(true)
@@ -386,7 +391,7 @@ test('what a crash left is removed on the next check, and only that', async () =
   })
   rd.hooks.set('torrents/delete/T1', () => rejected(503, 25))
   await check()
-  await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+  await until(() => expect(warn).toHaveBeenCalled())
   expect([...rd.torrents.keys()]).toEqual(['OLD', 'T1'])
   // The process is another one; the store is the same.
   closeCheckEntries()
@@ -417,9 +422,7 @@ test('an entry that existed is only read, and never selects another file', async
   expect(rd.torrents.get('WAITING')?.selected).toEqual([])
   // With the file selected, it is opened through her entry.
   rd.torrents.get('HERS')!.selected = [1, 2]
-  await vi.waitFor(async () =>
-    expect(await found(await check())).toBe(idOf('a')),
-  )
+  await until(async () => expect(await found(await check())).toBe(idOf('a')))
   await accountIs(rd, ['HERS', 'WAITING'])
   expect(added(rd)).toBe(0)
 })
@@ -449,14 +452,14 @@ test('an entry a play came to use during the check stays', async () => {
   const reading = Promise.withResolvers<void>()
   rd.hooks.set('read', () => reading.promise)
   const checking = check()
-  await vi.waitFor(() => expect(rd.reads).toEqual(['a']))
+  await until(() => expect(rd.reads).toEqual(['a']))
   const [entry] = rd.torrents.keys()
   const play = await post('resolver', film)
   expect(play.status).toBe(200)
   reading.resolve()
   expect(await found(await checking)).toBe(idOf('a'))
   // Only the download the check asked for goes; the play's stays.
-  await vi.waitFor(() => expect(rd.downloads.size).toBe(1))
+  await until(() => expect(rd.downloads.size).toBe(1))
   expect([...rd.torrents.keys()]).toEqual([entry])
 })
 
@@ -469,9 +472,9 @@ test('a play that gets an entry being deleted waits and adds its own', async () 
   const deleting = Promise.withResolvers<void>()
   rd.hooks.set('torrents/delete/T1', () => deleting.promise)
   expect(await found(await check())).toBe(idOf('a'))
-  await vi.waitFor(() => expect(rd.log).toContain('torrents/delete/T1'))
+  await until(() => expect(rd.log).toContain('torrents/delete/T1'))
   const playing = post('resolver', film)
-  await vi.waitFor(() => expect(added(rd)).toBe(2))
+  await until(() => expect(added(rd)).toBe(2))
   deleting.resolve()
   expect((await playing).status).toBe(200)
   expect(rd.torrents.has('T1')).toBe(false)
@@ -483,10 +486,10 @@ test('a second request joins the check, which ends only when nobody waits for it
   const reading = Promise.withResolvers<void>()
   rd.hooks.set('read', () => reading.promise)
   const first = check()
-  await vi.waitFor(() => expect(rd.reads).toEqual(['a']))
+  await until(() => expect(rd.reads).toEqual(['a']))
   // The second asks for another language, and is answered for it.
   const second = check({ audio: 'en' })
-  await vi.waitFor(() =>
+  await until(() =>
     expect(rd.log.filter((path) => path === 'torrents')).toHaveLength(3),
   )
   reading.resolve()
@@ -519,7 +522,7 @@ test('a tab that closes ends the check, and the account is cleaned', async () =>
     tvOrigin,
     tvOwner,
   )
-  await vi.waitFor(() => expect(rd.reads).toHaveLength(2))
+  await until(() => expect(rd.reads).toHaveLength(2))
   tab.abort()
   await checking
   reading.resolve()
@@ -538,19 +541,17 @@ test('while a play waits for Real-Debrid, the check that runs asks it for nothin
   const reading = Promise.withResolvers<void>()
   rd.hooks.set('read', () => reading.promise)
   const checking = check()
-  await vi.waitFor(() => expect(rd.reads).toHaveLength(2))
+  await until(() => expect(rd.reads).toHaveLength(2))
   // The tap: the play opens a file, and does not wait for the check.
   const opening = Promise.withResolvers<void>()
   rd.hooks.set('unrestrict/link', () => opening.promise)
   const playing = post('resolver', { ...film, ...browser, step: true })
-  await vi.waitFor(() =>
+  await until(() =>
     expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(3),
   )
   const before = [...rd.log]
   reading.resolve()
-  await vi.waitFor(() =>
-    expect(knownTracks([idOf('a'), idOf('b')]).size).toBe(2),
-  )
+  await until(() => expect(knownTracks([idOf('a'), idOf('b')]).size).toBe(2))
   expect(rd.log).toEqual(before)
   rd.log.push('the play has its link')
   opening.resolve()
@@ -570,7 +571,7 @@ test('a play whose list still shows an entry that was deleted adds its own', asy
   const deleting = Promise.withResolvers<void>()
   rd.hooks.set('torrents/delete/T1', () => deleting.promise)
   expect(await found(await check())).toBe(idOf('a'))
-  await vi.waitFor(() => expect(rd.log).toContain('torrents/delete/T1'))
+  await until(() => expect(rd.log).toContain('torrents/delete/T1'))
   const play = await post('resolver', {
     ...film,
     step: true,
@@ -578,7 +579,7 @@ test('a play whose list still shows an entry that was deleted adds its own', asy
   })
   expect(play.status).toBe(200)
   deleting.resolve()
-  await vi.waitFor(() => expect([...rd.torrents.keys()]).toHaveLength(1))
+  await until(() => expect([...rd.torrents.keys()]).toHaveLength(1))
   expect(rd.torrents.has('T1')).toBe(false)
 })
 
