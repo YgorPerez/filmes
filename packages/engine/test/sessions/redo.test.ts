@@ -1282,6 +1282,17 @@ describe('votes', () => {
       expect(deck).not.toContain(f[0])
       expect(deck).toContain(fresh)
     })
+  })
+
+  describe('the voting loop, when it ends', () => {
+    test('the suggestion is the film with the most yes, not the first with one', async () => {
+      const fixture = useFixture()
+      const { id, f } = await voteLoopOpen(fixture)
+      await voteLoopVote(fixture, id, 'iara', [f[0]!, f[3]!])
+      await voteLoopVote(fixture, id, 'teo', [f[3]!])
+
+      expect((await fixture.ok(sessionTonight(id)))?.film).toBe(f[3])
+    })
 
     test('a sim on a film that left does not undo her sim on one that stayed (#3277)', async () => {
       const fixture = useFixture()
@@ -1302,17 +1313,6 @@ describe('votes', () => {
       // Only the film that left had her sim: her turn goes on.
       const gone = await voteLoopVote(fixture, id, 'teo', [f[0]!], [], [f[0]!])
       expect(gone.turnDone).toBe(false)
-    })
-  })
-
-  describe('the voting loop, when it ends', () => {
-    test('the suggestion is the film with the most yes, not the first with one', async () => {
-      const fixture = useFixture()
-      const { id, f } = await voteLoopOpen(fixture)
-      await voteLoopVote(fixture, id, 'iara', [f[0]!, f[3]!])
-      await voteLoopVote(fixture, id, 'teo', [f[3]!])
-
-      expect((await fixture.ok(sessionTonight(id)))?.film).toBe(f[3])
     })
   })
 
