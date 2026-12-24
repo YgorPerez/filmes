@@ -29,7 +29,7 @@ const hint = 'text-body-m text-fg-2'
 
 /** A row of Você or of Ajustes, by what it opens; `preview`, her face and
  * name over Você, which open her Perfil. */
-export type MenuRow = YouRow | SettingsRow | 'preview'
+export type MenuRow = YouRow | SettingsRow | 'preview' | 'remote'
 
 type MenuRows = {
   /** What each row opens. A row with nothing to open is not drawn: Conta on
@@ -38,6 +38,12 @@ type MenuRows = {
   /** The row she came back from. */
   focus?: MenuRow
 }
+
+/** Você's rows, with the phone's Controlar TV (#3037) after Ler QR: where
+ * the TV's code is typed. It is not in `YOU_ROWS`, which the site loads. */
+const APP_ROWS = YOU_ROWS.flatMap<{ id: MenuRow; label: string }>((row) =>
+  row.id === 'scan' ? [row, { id: 'remote', label: 'Controlar TV' }] : [row],
+)
 
 /** The rows of a menu that open something; the TV starts on the one she
  * came back from, or on the first. */
@@ -76,7 +82,7 @@ export function YouMenuPage({
   /** Trocar perfil and Sair do perfil: actions, not pages. */
   children?: ReactNode
 }) {
-  const { shown, start } = rowsOf(YOU_ROWS, { rows, focus })
+  const { shown, start } = rowsOf(APP_ROWS, { rows, focus })
   const title = <PageTitle>{name ?? SETTINGS.menu}</PageTitle>
   return (
     <>

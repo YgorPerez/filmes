@@ -129,7 +129,7 @@ class WaitingFailuresTest {
     }
 
     @Test fun hersWaitsWhenHerLoginCannotBeRenewedInsteadOfLeavingAsAVisitors() {
-        DeviceRecords(app) { key }.write(PERSONAL_SLOT, """{"client":"phone"}""")
+        DeviceRecords(app) { key }.write(DeviceRecord.PERSONAL, """{"client":"phone"}""")
         val hers = Viewers(null, emptyList(), WaitingFailures.Login.ACCOUNT)
         assertEquals(FailureReports.Answer.LATER, failures().tell(app, hers, JSONObject().put("code", "render")))
         assertEquals(emptyList<String>(), codes())
@@ -148,7 +148,7 @@ class WaitingFailuresTest {
 
     @Test fun thoseOfALoginThatEndedAreDeleted() {
         val records = DeviceRecords(app) { key }
-        fun signIn(client: String) = records.write(PERSONAL_SLOT, """{"client":"$client"}""")
+        fun signIn(client: String) = records.write(DeviceRecord.PERSONAL, """{"client":"$client"}""")
         online = false
         fail("of_the_casa")
         store.waiting.keep(WaitingFailures.Login.ACCOUNT, emptyList(), JSONObject().put("code", "of_the_conta"))
@@ -167,10 +167,10 @@ class WaitingFailuresTest {
         val records = DeviceRecords(app) { key }
         online = false
         fail("of_the_casa")
-        records.write(PERSONAL_SLOT, """{"client":"phone","refresh":"r","access":"a","expires":0}""")
+        records.write(DeviceRecord.PERSONAL, """{"client":"phone","refresh":"r","access":"a","expires":0}""")
         store.waiting.keep(WaitingFailures.Login.ACCOUNT, emptyList(), JSONObject().put("code", "hers"))
         PersonalAccount(client, records).signOut()
-        assertFalse(records.read(WAITING_FAILURES)!!.contains("hers"))
+        assertFalse(records.read(DeviceRecord.WAITING_FAILURES)!!.contains("hers"))
         online = true
         flush(account = "a")
         assertEquals(listOf("of_the_casa"), codes())

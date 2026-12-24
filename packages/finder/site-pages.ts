@@ -1,6 +1,6 @@
 // The rare admin that stays on the site (#2173, map #2146): the phone opens these pages in the browser already signed
 // in, with a one-use link the native side asks for with her token; the TV shows a QR of the same page for the phone.
-// The Android side (`SITE_PATHS` in PersonalAccount.kt) accepts only these paths.
+// The Android side (`siteLink` in PersonalAccount.kt) accepts only these paths and a QR's.
 
 export const TASTE_PATH = '/meu-gosto'
 export const REVIEW_PATH = '/voce?abrir=retrospectiva'
@@ -12,6 +12,10 @@ export type SitePath =
   | '/meu-gosto/levar'
   | '/casas'
   | '/meu-gosto/dados'
+
+/** A page a Finder QR names, with its code (`finder-qr.ts`, #3038): the TV
+ * sign-in and an approval. */
+export type QrPath = `/tv?${string}` | `/casas/${string}`
 
 export type SitePage = { path: SitePath; label: string; hint: string }
 

@@ -649,14 +649,14 @@ class FinderRequestsTest {
     @Test fun logoutDuringDeliveryCannotRestoreOldGroupActivity() {
         store.pair(token)
         val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
-        queue.write(1, """{"pairing":"$pairing","entries":[{"viewers":[{"person":"iara"},{"person":"teo"}]}]}""")
+        queue.write(DeviceRecord.OLD_DELIVERIES, """{"pairing":"$pairing","entries":[{"viewers":[{"person":"iara"},{"person":"teo"}]}]}""")
         store.drain(token) {
             store.logout { }
-            assertNull(queue.read(1))
+            assertNull(queue.read(DeviceRecord.OLD_DELIVERIES))
             store.pair("other")
             200
         }
-        assertNull(queue.read(1))
+        assertNull(queue.read(DeviceRecord.OLD_DELIVERIES))
         store.signOut()
     }
 
@@ -739,7 +739,7 @@ class FinderRequestsTest {
             it.publish()
         }
         val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
-        queue.write(1, """{"pairing":"$pairing","entries":[{"film":"tt9000102","viewers":[{"person":"iara"},{"person":"teo"}]}]}""")
+        queue.write(DeviceRecord.OLD_DELIVERIES, """{"pairing":"$pairing","entries":[{"film":"tt9000102","viewers":[{"person":"iara"},{"person":"teo"}]}]}""")
         store.beginDownload(token, film).use { pending ->
             pending.copy("new".byteInputStream(), 3) {}
             roster.getJSONArray("profiles").remove(0)
@@ -873,7 +873,7 @@ class FinderRequestsTest {
     @Test fun mixedDeliveryKeepsOnlyBlockedViewersAndRetriesRatingsInOrder() {
         store.pair(token)
         val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
-        queue.write(1, """{"pairing":"$pairing","entries":[
+        queue.write(DeviceRecord.OLD_DELIVERIES, """{"pairing":"$pairing","entries":[
             {"film":"tt9000102","day":"2026-11-20","viewers":[{"person":"iara"},{"person":"bruno"}]},
             {"film":"tt9000102","day":"2026-11-20","viewers":[{"person":"iara","rating":9}]},
             {"film":"tt9000102","day":"2026-11-20","viewers":[{"person":"teo"}]}]}""")
@@ -900,10 +900,10 @@ class FinderRequestsTest {
         api.drain(token)
         assertEquals(listOf("bruno0", "teo0"), delivered)
         api.request("desbloquear", token, """{"person":"iara","pin":"0042"}""")
-        assertNull(queue.read(1))
+        assertNull(queue.read(DeviceRecord.OLD_DELIVERIES))
         api.drain(token)
         assertEquals(listOf("bruno0", "teo0", "iara0", "iara9"), delivered)
-        assertNull(queue.read(1))
+        assertNull(queue.read(DeviceRecord.OLD_DELIVERIES))
         store.signOut()
     }
 
@@ -953,7 +953,7 @@ class FinderRequestsTest {
             }
         }
         assertEquals("old", DownloadStore(app).file(film.person, film.id)!!.readText())
-        if (saved != null) assertEquals(saved, queue.read(1))
+        if (saved != null) assertEquals(saved, queue.read(DeviceRecord.OLD_DELIVERIES))
         store.signOut()
     }
 
@@ -1025,6 +1025,8 @@ class FinderRequestsTest {
             reports.add(frame)
         }
         override lateinit var store: FinderStore
+        internal var live: LiveHost? = null
+        override val host: LiveHost? get() = live ?: super.host
         override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
         val paths = mutableListOf<String>()
         val bodies = mutableListOf<JSONObject>()
@@ -1062,7 +1064,8 @@ class FinderRequestsTest {
                     """{"household":"home","target":true,"profiles":[{"person":"iara","name":"Iara"},{"person":"teo","name":"Teo","locked":$pinRequired,
                     "playbackProfile":{"preferredAudioLanguage":"en","fallbackAudioLanguage":"pt","subtitleLanguage":"en",
                     "maxResolution":720,"subtitlesOnlyWhenAudioDiffers":false}}]}"""
-                } else if (paths.last().endsWith("transmitir")) """[{"film":"tt9000101","title":"Outro"}]"""
+                } else if (paths.last().endsWith("transmitir")) """[{"film":"tt9000101","title":"Outro"},{"film":"tt9050703","title":"Estação Norte",
+                    "item":{"episode":"tt9050705","season":1,"number":2,"title":"Plataforma 2","code":"T1E2"}}]"""
                 else if (paths.last().endsWith("desbloquear")) """{"unlock":"fixture"}"""
                 else if (request.url.encodedPath.endsWith("resolver")) {
                     val source = JSONObject("""{"url":"https://fixture.test/movie","next":1,
@@ -1101,6 +1104,51 @@ class FinderRequestsTest {
         }
     }
 
+    /** A player opened for a title Teo's phone sent as [chooser] (#3037). */
+    private fun sentTitle(chooser: String, check: QueuedPlayer.() -> Unit) {
+        org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature("amazon.hardware.fire_tv", true)
+        val paired = store
+        paired.pair(token)
+        lateinit var server: okhttp3.WebSocketListener
+        val socket = object : okhttp3.WebSocket {
+            override fun request(): okhttp3.Request = error("Unused")
+            override fun queueSize() = 0L
+            override fun send(text: String) = true
+            override fun send(bytes: okio.ByteString) = true
+            override fun close(code: Int, reason: String?) = true
+            override fun cancel() = Unit
+        }
+        val live = LiveHost(app, { paired }, object : okhttp3.WebSocket.Factory {
+            override fun newWebSocket(request: okhttp3.Request, listener: okhttp3.WebSocketListener): okhttp3.WebSocket {
+                server = listener
+                return socket
+            }
+        }, {})
+        live.onScreen(true)
+        server.onMessage(socket, phones(connected = true).put("type", "opened").put("id", "tv").toString())
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        val intent = android.content.Intent().putExtra("viewing", """{"films":[],"household":"home","chooser":"iara","attendees":["bruno","iara"],
+            "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
+            "autoplay":false,"subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"},
+            "cast":{"type":"title","film":"tt9000101","chooser":"$chooser","controller":"phone"}}""")
+        val controller = org.robolectric.Robolectric.buildActivity(QueuedPlayer::class.java, intent)
+        controller.get().store = paired
+        controller.get().live = live
+        val activity = controller.setup().get()
+        try {
+            activity.drain()
+            activity.check()
+        } finally {
+            controller.pause().stop().destroy()
+            live.onScreen(false)
+            store.signOut()
+        }
+    }
+
+    /** The TV's phones, as the connection tells them: Teo's, and one more. */
+    private fun phones(connected: Boolean, other: Boolean = true) = JSONObject("""{"type":"remotes","remotes":[
+        {"id":"phone","name":"Celular de Teo","connected":$connected},{"id":"other","name":"Celular de Bruno","connected":$other}]}""")
+
     private fun QueuedPlayer.drain() {
         worker.runAll()
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -1134,9 +1182,7 @@ class FinderRequestsTest {
     @Test fun leavingAnUnlockedCastDoesNotReturnItsPositionToTheTvProfile() = episodeTv {
         pinRequired = false
         fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
-        receive(JSONObject("""{"type":"request","controller":"phone","label":"Celular"}"""))
-        dialog().getButton(-1).performClick()
-        drain()
+        receive(phones(connected = true))
         receive(state().apply { remove("episodeId") }.put("type","replace").put("film","tt9000101")
             .put("chooser","teo").put("controller","phone"))
         drain()
@@ -1155,9 +1201,7 @@ class FinderRequestsTest {
     @Config(shadows = [PausedTitle::class])
     @Test fun incomingChooserRequiresConfirmationAndKeepsTheTvOutOfPersonalHistory() = episodeTv {
         fun dialog() = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
-        receive(JSONObject("""{"type":"request","controller":"phone","label":"Celular"}"""))
-        dialog().getButton(-1).performClick()
-        drain()
+        receive(phones(connected = true))
         fun cast() {
             receive(state().apply { remove("episodeId") }.put("type","replace").put("film","tt9000101").put("chooser","teo").put("controller","phone"))
             drain()
@@ -1173,12 +1217,17 @@ class FinderRequestsTest {
         drain()
         assertEquals(1, resolutions().size)
         cast()
-        dialog().window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single().setText("1111")
-        dialog().getButton(-1).performClick()
+        val question = dialog()
+        val pin = question.window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single()
+        pin.setText("1111")
+        question.getButton(-1).performClick()
         repeat(2) { drain() }
         assertEquals(1, resolutions().size)
-        cast()
-        dialog().window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single().setText("0042")
+        // A wrong PIN says so and leaves the question open for another try.
+        assertTrue(question.isShowing)
+        assertEquals("", pin.text.toString())
+        assertTrue(question.window!!.decorView.allViews.filterIsInstance<android.widget.TextView>().any { it.isShown && "PIN incorreto" in it.text })
+        pin.setText("0042")
         dialog().getButton(-1).performClick()
         repeat(4) { drain() }
         assertEquals("teo", resolutions().last().getString("chooser"))
@@ -1187,13 +1236,73 @@ class FinderRequestsTest {
         assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
         assertEquals(token, store.bearer(token))
         settledMedia().seekTo(15000)
-        receive(JSONObject("""{"type":"left","controller":"other"}"""))
+        receive(phones(connected = true, other = false))
         assertFalse(isFinishing)
-        receive(JSONObject("""{"type":"left","controller":"phone"}"""))
+        receive(phones(connected = false))
         assertTrue(isFinishing)
         drain()
         assertEquals(15000, bodies.last().getInt("position"))
         assertEquals("""["teo"]""", bodies.last().getJSONArray("attendees").toString())
+    }
+
+    /** Enviar on the phone, or the keyboard's Enter, leaves the TV one OK away from the answer (#3034). */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun theFocusGoesFromThePinToTheAnswerThatAccepts() = sentTitle("teo") {
+        val question = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val pin = question.window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().single()
+        val accepts = question.getButton(-1).apply { isFocusableInTouchMode = true }
+        pin.requestFocus()
+        pin.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE)
+        assertTrue(accepts.isFocused)
+        assertTrue(question.isShowing)
+    }
+
+    /** The phone sends only the ids, and the TV reads the names (#3034). */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun anEpisodeFromAPhoneIsNamedAsTheTvNamesIt() = episodeTv {
+        receive(phones(connected = true))
+        receive(state().put("type","replace").put("film","tt9050703").put("episodeId","tt9050705").put("season",1).put("episode",2)
+            .put("chooser","iara").put("controller","phone"))
+        repeat(4) { drain() }
+        val text = window.decorView.allViews.filterIsInstance<android.widget.TextView>().joinToString { it.text }
+        assertTrue(text, "Estação Norte" in text)
+        assertTrue(text, "T1E2 · Plataforma 2" in text)
+        assertFalse(text, "tt90507" in text)
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aSentTitlePlaysAtOnceForTheProfileChosenOnTheTv() = sentTitle("iara") {
+        assertFalse(isFinishing)
+        assertEquals("tt9000101", resolutions().single().getString("film"))
+        assertEquals("iara", resolutions().single().getString("chooser"))
+        assertEquals("""["bruno","iara"]""", resolutions().single().getJSONArray("attendees").toString())
+    }
+
+    /** The loading screen has the name of a film the TV does not list (#3182). */
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aSentFilmIsNamedAsTheTvNamesIt() = sentTitle("iara") {
+        repeat(4) { drain() }
+        val text = window.decorView.allViews.filterIsInstance<android.widget.TextView>().joinToString { it.text }
+        assertTrue(text, "Outro" in text)
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aSentTitleAsksForAnotherProfileAndLeavesWhenRefused() = sentTitle("teo") {
+        assertFalse(isFinishing)
+        assertTrue(resolutions().isEmpty())
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        assertEquals(1, dialog.window!!.decorView.allViews.filterIsInstance<android.widget.EditText>().count())
+        dialog.getButton(-2).performClick()
+        drain()
+        assertTrue(resolutions().isEmpty())
+        assertTrue(isFinishing)
+    }
+
+    @Config(shadows = [PausedTitle::class])
+    @Test fun aSentTitleLeavesWithThePhoneThatAskedForIt() = sentTitle("teo") {
+        receive(phones(connected = false))
+        assertTrue(isFinishing)
+        assertTrue(resolutions().isEmpty())
     }
 
     @Config(shadows = [PausedTitle::class])
@@ -1324,16 +1433,44 @@ class FinderRequestsTest {
     }
 
     @Config(shadows = [SilentTitle::class])
-    @Test fun receiverCodeIsOnlyInPlaybackOptions() = episodeTv {
-        receive(JSONObject("""{"type":"hosting","id":"test1234"}"""))
+    @Test fun theTvsPhonesAreOnlyInPlaybackOptions() = episodeTv {
+        receive(phones(connected = true, other = false))
         val buttons = window.decorView.allViews.filterIsInstance<android.widget.Button>().toList()
-        assertFalse(buttons.any { it.text == "Sair" || "Controles" in it.text || "1234" in it.text })
-        // Opções › Controles conectados, a row only a TV that receives from phones has.
+        assertFalse(buttons.any { it.text == "Sair" || "Controles" in it.text || "Celular" in it.text })
+        fun shown() = window.decorView.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
         buttons.single { it.contentDescription == "Opções" }.performClick()
+        assertTrue("1 conectado" in shown())
         window.decorView.allViews.single { it.isShown && it.tag == "menu:Controles conectados" }.performClick()
-        val panel = window.decorView.allViews.filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
-        assertTrue(panel.contains("Controles conectados"))
-        assertTrue(panel.contains("Nenhum controle conectado. Código desta TV: 1234"))
+        assertTrue(shown().containsAll(listOf("Controles conectados", "Remover Celular de Teo · conectado", "Remover Celular de Bruno")))
+        // The open list follows the phones.
+        receive(phones(connected = false, other = false))
+        assertTrue("Remover Celular de Teo" in shown())
+    }
+
+    @Config(shadows = [SilentTitle::class])
+    @Test fun conectarCelularShowsTheQrWithItsCodeBehindALinkAndClosesWhenItsOwnCodeIsSpent() = episodeTv {
+        window.decorView.allViews.filterIsInstance<android.widget.Button>().single { it.contentDescription == "Opções" }.performClick()
+        window.decorView.allViews.single { it.isShown && it.tag == "menu:Conectar celular" }.performClick()
+        val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
+        val invite = JSONObject("""{"type":"invite","code":"ABCDEFGH","url":"$ORIGIN/controle?codigo=ABCDEFGH","expiresIn":300}""")
+        receive(requireNotNull(controlInvite(invite, this)))
+        fun shown() = dialog.window!!.decorView.allViews.filterIsInstance<android.widget.TextView>()
+            .filter { it.visibility == android.view.View.VISIBLE }.joinToString { it.text }
+        assertNotNull(dialog.window!!.decorView.allViews.filterIsInstance<android.widget.ImageView>()
+            .single { it.contentDescription == "QR para conectar o celular" }.drawable)
+        assertFalse("ABCDEFGH" in shown())
+        dialog.window!!.decorView.allViews.filterIsInstance<android.widget.Button>()
+            .single { it.text == "Não consigo ler o QR" }.performClick()
+        assertTrue("ABCDEFGH" in shown())
+        assertTrue("Você › Controlar TV" in shown())
+        assertTrue("Ajustes técnicos › Aparelhos" in shown())
+        // A phone it remembers came back, and another code was spent: this one still waits.
+        receive(phones(connected = true))
+        receive(JSONObject("""{"type":"claimed","code":"HGFEDCBA","name":"Celular de Teo"}"""))
+        assertTrue(dialog.isShowing)
+        assertTrue("ABCDEFGH" in shown())
+        receive(JSONObject("""{"type":"claimed","code":"ABCDEFGH","name":"Celular de Teo"}"""))
+        assertFalse(dialog.isShowing)
     }
 
     @Config(shadows = [SilentTitle::class])
@@ -1447,9 +1584,9 @@ class FinderRequestsTest {
         val pairing = MessageDigest.getInstance("SHA-256").digest(token.toByteArray()).joinToString("") { "%02x".format(it) }
         val saved = """{"pairing":"$pairing","entries":[{"film":"tt9000102","viewers":[{"person":"iara"}]}]}"""
         for (status in listOf(401, 410)) {
-            queue.write(1, saved)
+            queue.write(DeviceRecord.OLD_DELIVERIES, saved)
             duringTransfer("assistida", status, saved) { it.drain(token) }
-            assertNull(queue.read(1))
+            assertNull(queue.read(DeviceRecord.OLD_DELIVERIES))
         }
     }
 
@@ -1514,7 +1651,7 @@ class FinderRequestsTest {
     @Test fun aGuestsReportLeavesWithoutTheLoginOfThisDevice() {
         // The phone is paired with a Casa and signed in to a Conta: neither may say who the guest is.
         val records = DeviceRecords(app) { key }
-        records.write(PERSONAL_SLOT, """{"client":"phone","access":"conta","refresh":"r","expires":${Long.MAX_VALUE}}""")
+        records.write(DeviceRecord.PERSONAL, """{"client":"phone","access":"conta","refresh":"r","expires":${Long.MAX_VALUE}}""")
         val account = PersonalAccount(okhttp3.OkHttpClient(), records)
         assertEquals(listOf(null, null), loginsOf(true, emptyList(), account))
         // Even if a screen named someone.

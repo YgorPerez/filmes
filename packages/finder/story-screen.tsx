@@ -19,6 +19,7 @@ export function ScreenFrame({
   layout = 'compact',
   center = false,
   scrolls = true,
+  bar,
   children,
 }: {
   television: boolean
@@ -29,6 +30,8 @@ export function ScreenFrame({
   center?: boolean
   /** False for a page that scrolls on its own (Início, the filters, a title). */
   scrolls?: boolean
+  /** Over the phone's tabs: the bar of an open TV (#3037). */
+  bar?: ReactNode
   children: ReactNode
 }) {
   const { width, height } = useViewport()
@@ -82,6 +85,7 @@ export function ScreenFrame({
         )}
         <View style={{ flex: 1 }}>{page}</View>
       </View>
+      {phone && bar}
       {!television && navigation}
     </View>
   )

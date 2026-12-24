@@ -389,6 +389,8 @@ function start(
   return response({
     code,
     proof,
+    // The device puts it in the approval's QR (#3039).
+    household,
     // Short, to type from a TV: it opens Ajustes técnicos on the devices.
     ...(!personal && { path: householdPath(household) + '#tvs' }),
   })

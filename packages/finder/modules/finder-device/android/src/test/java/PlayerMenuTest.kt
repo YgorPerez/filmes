@@ -61,19 +61,21 @@ class PlayerMenuTest {
         assertEquals(listOf("1080p · H.264", "1,5×", "Até 1080p", "Padrão", "Na fila", null, null), rows.map { it.value })
     }
 
-    @Test fun controlesConectadosSaysHowManyWithItsOwnIconAndKeepsTheCodeInside() {
-        val remote = remoteRow("4821", listOf("p1" to "Celular da Iara")) {}
-        val rows = optionRows(speed = speedSection(1f) {}, settings = {}, remote = remote)
-        assertEquals(listOf("Velocidade", "Controles conectados", "Você › Reprodução"), rows.map { it.label })
+    @Test fun aTvOffersConectarCelularAndListsThePhonesItRemembers() {
+        var removed = ""
+        val phones = listOf(Remote("p1", "Celular da Iara", true), Remote("p2", "Celular do Teo", false))
+        val remote = remoteRow(phones) { removed = it }
+        val rows = optionRows(speed = speedSection(1f) {}, settings = {}, connect = {}, remote = remote)
+        assertEquals(listOf("Velocidade", "Conectar celular", "Controles conectados", "Você › Reprodução"), rows.map { it.label })
         assertEquals("1 conectado", remote.value)
-        assertNotEquals(R.drawable.player_tracks, remote.icon)
-        assertEquals(listOf("Desconectar Celular da Iara"), remote.lists.single().choices.map { it.label })
         assertEquals("Controles conectados", remote.lists.single().title)
-        assertEquals("Código desta TV: 4821", remote.lists.single().note)
-        val none = remoteRow("4821", emptyList()) {}
+        assertEquals(listOf("Remover Celular da Iara · conectado", "Remover Celular do Teo"), remote.lists.single().choices.map { it.label })
+        remote.lists.single().choices.last().pick()
+        assertEquals("p2", removed)
+        val none = remoteRow(emptyList()) {}
         assertEquals("Nenhum", none.value)
-        assertEquals("Nenhum controle conectado. Código desta TV: 4821", none.lists.single().note)
-        assertEquals("2 conectados", remoteRow("4821", listOf("a" to "A", "b" to "B")) {}.value)
+        assertEquals("Nenhum celular. Use Conectar celular para ligar um a esta TV.", none.lists.single().note)
+        assertEquals("2 conectados", remoteRow(phones.map { it.copy(connected = true) }) {}.value)
     }
 
     @Test fun aSourceWithNoTrackMedia3CanListStillShowsItsAudio() {
@@ -166,7 +168,7 @@ class PlayerMenuTest {
     @Test fun everyRowOfOpcoesHasItsOwnIcon() {
         val rows = optionRows(source = source, speed = speedSection(1f) {}, quality = qualitySection(0) {},
             appearance = appearanceRow(SubtitleAppearance(), false, {}) {}, float = {}, settings = {},
-            remote = remoteRow("4821", emptyList()) {}, picture = PanelSection("picture", "Imagem"),
+            connect = {}, remote = remoteRow(emptyList()) {}, picture = PanelSection("picture", "Imagem"),
             download = MenuRow("Baixar", R.drawable.player_download))
         assertTrue(rows.any { it.label == "Imagem" })
         assertEquals(rows.map { it.label }, rows.distinctBy { it.icon }.map { it.label })
