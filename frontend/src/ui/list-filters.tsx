@@ -1,10 +1,6 @@
 import type { ListState } from '#/content/gallery-search'
-import {
-  type FilterGroup,
-  type FilterOption,
-  FilterBand,
-  type OtherChip,
-} from './ds/filter-sheet'
+import { FilterBand, type OtherChip } from './ds/filter-band'
+import type { FilterGroup, FilterOption } from './ds/filter-sheet'
 import {
   Suspense,
   useCallback,
