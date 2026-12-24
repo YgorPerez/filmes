@@ -295,9 +295,13 @@ function pictureNeeds(stream: Stream) {
 /** Whether the page shows the picture itself (#2878): 2160p is too much work,
  * and HDR needs its colours changed (#3138). A release that names only Dolby
  * Vision counts for a page that says it shows it (#3160). */
-const convertsVideo = (stream: Stream, { convertVideo = [] }: Capabilities) =>
-  (stream.resolution ?? 0) <= 1080 &&
-  pictureNeeds(stream).every((what) => convertVideo.includes(what))
+function convertsVideo(stream: Stream, { convertVideo }: Capabilities) {
+  const shown = new Set(convertVideo)
+  return (
+    (stream.resolution ?? 0) <= 1080 &&
+    pictureNeeds(stream).every((what) => shown.has(what))
+  )
+}
 
 /** Whether a file the page does not read would play in wrong colours: a
  * browser that decodes HEVC takes a link, or the Motor's remux, as it comes. */
