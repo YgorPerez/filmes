@@ -4,8 +4,8 @@ import { expect, userEvent, within } from 'storybook/test'
 import type { SearchAnswer, TagAnswer } from '#/platform/people'
 import { TagPicker } from '../adjust'
 import { CatalogCombobox } from '../catalog-combobox'
-import { FilterGroupSection } from '../ds/filter-sheet'
-import type { FilterState } from '../ds/filter-state'
+import { FilterGroupSection } from './filter-sheet'
+import type { FilterState } from './filter-state'
 import { filmOptions } from '../film-search'
 
 // A search on its way (#3370) in the pickers of O que assistir? and of the Listas: shapes from the first letter, never
@@ -101,7 +101,7 @@ const Titles = () => (
 )
 
 export default {
-  title: 'Screens/Buscando no site',
+  title: 'Design system/Searching',
   parameters: { axe: true, tapTargets: true },
   decorators: [
     (Story) => (

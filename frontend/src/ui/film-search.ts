@@ -59,7 +59,6 @@ export const CATALOG_SEARCH = {
   /** What an empty film search shows (#1458): an example, with the year
    * that narrows it. */
   placeholder: REQUEST_FIELDS.searchHint,
-  searching: 'Buscando…',
   /** The field's × (#1238). */
   clear: 'Limpar a busca',
   remove: (title: string) => `Tirar ${title}`,

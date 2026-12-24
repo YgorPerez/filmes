@@ -73,36 +73,48 @@ export function TitleFinder<T extends FoundTitle>({
               {notice}
             </Text>
           )}
-          {titles.length > 0 && (
-            <RowGroup>
-              {titles.map((title) => {
-                const name = tileLabel({
-                  title: title.title,
-                  year: Number(title.year) || null,
-                })
-                return (
-                  <ListRow
-                    key={title.id}
-                    title={name}
-                    // As every search says it (#3189).
-                    detail={
-                      title.anime || title.kind === 'show'
-                        ? titleWord(title)
-                        : null
-                    }
-                    mark="+"
-                    onPress={() => {
-                      pick(title, name)
-                      type('')
-                    }}
-                  />
-                )
-              })}
-            </RowGroup>
-          )}
+          <Rows
+            titles={titles}
+            pick={(title, name) => {
+              pick(title, name)
+              type('')
+            }}
+          />
         </View>
       )}
     </>
+  )
+}
+
+/** What the search found, each a tap from being picked. */
+function Rows<T extends FoundTitle>({
+  titles,
+  pick,
+}: {
+  titles: readonly T[]
+  pick: (title: T, label: string) => void
+}) {
+  if (titles.length === 0) return null
+  return (
+    <RowGroup>
+      {titles.map((title) => {
+        const { anime, kind } = title
+        const name = tileLabel({
+          title: title.title,
+          year: Number(title.year) || null,
+        })
+        return (
+          <ListRow
+            key={title.id}
+            title={name}
+            // As every search says it (#3189).
+            detail={anime || kind === 'show' ? titleWord(title) : null}
+            mark="+"
+            onPress={() => pick(title, name)}
+          />
+        )
+      })}
+    </RowGroup>
   )
 }
 

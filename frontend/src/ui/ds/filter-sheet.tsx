@@ -17,7 +17,8 @@ import {
   activeFilters,
 } from './filter-state'
 import { Notice } from './notice'
-import { SearchingChips, TriChip } from './chip'
+import { TriChip } from './chip'
+import { SearchingChips } from './searching'
 import { Icon } from './icons'
 
 // A group of filters as three-state chips (#986, map #985), in Nova Sessão's Ajustar: several values at once, each

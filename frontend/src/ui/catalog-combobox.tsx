@@ -19,7 +19,7 @@ import type { SearchAnswer } from '#/platform/people'
 import { FIELD, FIELD_LENS_ROOM, SEARCH_LENS } from './ds/button-class'
 import { InlineIcon } from './ds/icons'
 import { Alert } from './ds/notice'
-import { Skeleton, SkeletonText } from './ds/skeleton'
+import { SearchingRows } from './ds/searching'
 
 // The row of a Catálogo search result (#924), the same in every search: the top bar's box, `/buscar`, and each film
 // picker (Diário, the Lista editor, the Casa, Dar notas, Indicar, Parecido com, Outro título). A film has its small
@@ -85,27 +85,6 @@ export function SearchResultRow({
 // and takes the first option when the answer lands (#1107). When two or more options are the whole title she typed
 // ("À Beira do Abismo" is a film of 1946 and one of 2012), Enter opens the list instead of picking: the order by
 // votes does not know which she means.
-
-/** The rows of a search on its way (#3370), as tall as the ones it brings. The
- * words are in here: an open list hides what is around it from the reader. */
-export function SearchingRows() {
-  return (
-    <div data-searching>
-      <p role="status" className="sr-only">
-        {CATALOG_SEARCH.searching}
-      </p>
-      {['60%', '45%', '70%'].map((width) => (
-        <span key={width} className="flex items-center gap-2.5 px-3 py-1.5">
-          <Skeleton shape="xs" className="aspect-2/3 w-10 shrink-0" />
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <SkeletonText width={width} />
-            <SkeletonText width="35%" className="text-caption" />
-          </span>
-        </span>
-      ))}
-    </div>
-  )
-}
 
 /** An option of the list: its row, and what picking it gives. */
 export type ComboOption<T> = {

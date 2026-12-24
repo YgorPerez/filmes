@@ -5,9 +5,9 @@ import {
   type FilterPage,
 } from '@filmes/finder/filter-layout'
 import { useFilterPage, type FindOptions } from '@filmes/finder/filter-page'
-import { SearchingChips, TriChip } from './chip'
+import { TriChip } from './chip'
+import { SearchingChips, SearchingHeading } from './searching'
 import { TextField } from './field'
-import { SkeletonText } from './skeleton'
 
 // A page of Filtros (#3176): every value of a filter as chips, or of the filters a row holds, each under its heading.
 // What it has, and its one search, is `@filmes/finder/filter-page`; this draws it.
@@ -66,9 +66,7 @@ export function FilterPageBody(props: PageProps) {
       ))}
       {shape && (
         <div>
-          {shape.headed && (
-            <SkeletonText width="8rem" className="mb-2 text-title-s" />
-          )}
+          {shape.headed && <SearchingHeading />}
           <div className="flex flex-wrap gap-2">
             <SearchingChips />
           </div>
