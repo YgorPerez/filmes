@@ -1,5 +1,6 @@
 import {
   Fragment,
+  use,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -18,24 +19,28 @@ import {
 } from '@filmes/finder/explore-chrome'
 import { useRouter } from '@tanstack/react-router'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
+import { stateWord, type TriState } from '@filmes/finder/filter-cycle'
 import { posterChoices } from '@filmes/finder/poster-size'
 import type { GallerySearch } from '@filmes/finder/filter-query'
 import { GALLERY_PATH, galleryHref } from '#/content/gallery-search'
 import { ARRIVALS_HREF, releasesHref } from '#/content/paths'
 import { AppLink, Button } from './ds/button'
 import { cx } from './ds/cx'
+import { plainClick } from './came-from'
+import { GridRate, useRateKept } from './grid-rate'
 import { buttonClass, MENU_LABEL, MENU_ROW } from './ds/button-class'
 import { fadeOf, useHiddenEdges } from './ds/hidden-edges'
 import { Icon, InlineIcon } from './ds/icons'
 import { Popover } from './ds/popover'
 import { Segmented } from './ds/segmented'
+import { useVisitorSignIn } from './visitor-sign-in'
 import { choosePosterSize, usePosterRoom, usePosterSize } from './poster-grid'
 
 // Explorar's header (#2715, spec #2709 D5 and D6): at most two rows over
 // the results. The first is the search, the Filtros button with how many
 // filters are on, and Ordenar (#2942: the order and the size of the posters,
-// in view whatever the chips do); the second is Dar notas, or the way back
-// from it (#2970), and one row of chips, in the order every client draws it
+// in view whatever the chips do); the second is Dar notas (#2970), lit while
+// it is on (#3174), and one row of chips, in the order every client draws it
 // (`EXPLORE_ROW`):
 // the kind, the Destaques (Lançamentos, Chegou with a Casa that has
 // Serviços, then the shelves), the quick filters and the chips of
@@ -54,6 +59,7 @@ export function ExploreHeader({
   rate?: ReactNode
   row: Partial<Record<ExploreRowPart, ReactNode>>
 }) {
+  const tabs = useVisitorSignIn() === null
   return (
     <>
       <h1 className="sr-only">{EXPLORE_WORDS.title}</h1>
@@ -62,8 +68,14 @@ export function ExploreHeader({
         {search}
       </div>
       {/* The chips stick to the top, on the canvas, so the posters pass
-          under them. */}
-      <div className="sticky top-0 z-[5] -mx-gutter border-b border-line bg-canvas px-gutter">
+          under them; from 900px, under the bar of the tabs, which a visitor
+          has not, so Dar notas is there wherever she is in the list. */}
+      <div
+        className={cx(
+          'sticky top-0 z-[5] -mx-gutter border-b border-line bg-canvas px-gutter',
+          tabs && 'min-[900px]:top-16',
+        )}
+      >
         <ChipRow lead={rate}>
           {EXPLORE_ROW.map((part) => (
             <Fragment key={part}>{row[part]}</Fragment>
@@ -83,10 +95,10 @@ const FADE = 12
 const PICKED = '[aria-current], [data-on]'
 
 /** Keeps the chip she picked whole in the row (#2970): on coming in, the
- * Destaque or the kind that is on; then each one that turns on, whether she
- * taps it half out of sight or its words grow. Her own scroll stays, also
- * the one from before the page hydrated: a row that jumped back under her
- * finger lost the tap (#3068). */
+ * Destaque or the kind that is on or excluded; then each one that turns on,
+ * whether she taps it half out of sight or its words grow. Her own scroll
+ * stays, also the one from before the page hydrated: a row that jumped back
+ * under her finger lost the tap (#3068). */
 function usePickedInSight(ref: RefObject<HTMLDivElement | null>) {
   const router = useRouter({ warn: false })
   const before = useRef<Set<string> | null>(null)
@@ -102,7 +114,7 @@ function usePickedInSight(ref: RefObject<HTMLDivElement | null>) {
     before.current = new Set(on.map((chip) => chip.textContent))
     const picked = was
       ? on.find((chip) => !was.has(chip.textContent))
-      : on.findLast((chip) => chip.getAttribute('aria-current') === 'page')
+      : on.findLast((chip) => chip.matches('[aria-current="page"], a[data-on]'))
     if (!picked || (!was && row.scrollLeft > 0)) return
     latest.current = picked
     bringWhole(row, picked)
@@ -178,27 +190,42 @@ function ChipRow({ lead, children }: { lead: ReactNode; children: ReactNode }) {
  * chips flow in the row's own lines. */
 const GROUP = 'flex gap-2 min-[560px]:contents'
 
-/** A chip that leads somewhere: on, on the velvet's tint with a check. */
+/** A chip that leads somewhere: on, on the velvet's tint with a check. One
+ * of the cycle has a `state`, which it says after its name; excluded, it is
+ * the taken seat, struck through (`TriChip`). It keeps Dar notas on, but for the
+ * chip of Dar notas itself (`icon`). */
 export function ChipLink({
   href,
   on,
+  state,
+  current = 'page',
+  icon,
   go,
   children,
 }: {
   href: string
   on: boolean
+  /** Dar notas' own: before its words while it is off. */
+  icon?: ReactNode
+  /** How it says it is on. The row opens at a `page` (a kind, a Destaque),
+   * never at a filter (`true`), which would hide the kinds. */
+  current?: 'page' | 'true'
+  state?: TriState | undefined
   /** Goes there in place; none, the link's own navigation. */
   go?: () => void
   children: ReactNode
 }) {
+  const excluded = state === 'exclude'
+  const kept = useRateKept()
   return (
     <AppLink
-      href={href}
-      aria-current={on ? 'page' : undefined}
+      href={icon ? href : kept(href)}
+      aria-current={on ? current : undefined}
+      data-on={excluded || undefined}
       onClick={
         go &&
         ((event) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey) return
+          if (!plainClick(event)) return
           event.preventDefault()
           go()
         })
@@ -206,18 +233,26 @@ export function ChipLink({
       className={buttonClass({
         size: 'seat',
         selected: on,
-        className: 'shrink-0',
+        excluded,
+        // `relative` keeps the hidden word of the state inside the row's own
+        // scroll: out of it, the page grows wider than the phone.
+        className: 'relative shrink-0',
       })}
     >
-      {on && <Icon name="check" size={16} />}
-      {children}
+      {on ? <Icon name="check" size={16} /> : icon}
+      {excluded && <Icon name="exclude" size={16} />}
+      <span className={cx(excluded && 'line-through decoration-2')}>
+        {children}
+      </span>
+      {state && <span className="sr-only">{stateWord(state)}</span>}
     </AppLink>
   )
 }
 
-/** Todos, Filmes, Séries and Anime (#531, #2713) as chips: each the same
- * filters of its kind; `none`, where the list on is no kind's (a Destaque
- * of its own), each leads to the Galeria of that kind. */
+/** Filmes, Séries and Anime (#3172) as chips: a tap includes the kind, the
+ * next excludes it, the third takes it off, and they combine; `none`, where
+ * the list on is no kind's (a Destaque of its own), each leads to the
+ * Galeria of that kind. */
 export function KindChips({
   search = {},
   none = false,
@@ -231,11 +266,12 @@ export function KindChips({
 }) {
   return (
     <nav aria-label={EXPLORE_WORDS.kinds} className={GROUP}>
-      {kindChoices(search).map((choice) => (
+      {kindChoices(search, none ? {} : undefined).map((choice) => (
         <ChipLink
           key={choice.key}
           href={hrefOf(choice.next)}
-          on={!none && choice.on}
+          on={choice.on}
+          state={choice.state}
           go={go && (() => go(choice.next))}
         >
           {choice.label}
@@ -264,8 +300,7 @@ export function HighlightChips({
   current?: ExploreHighlight
   /** One of her Casas has Serviços (#1419). */
   arrivals: boolean
-  /** Lançamentos and Chegou: none in Dar notas, which rates the
-   * Catálogo. */
+  /** Lançamentos and Chegou: none while she rates for another Pessoa. */
   lists?: boolean
   children?: ReactNode
 }) {
@@ -302,6 +337,7 @@ export function ShelfChips<S>({
           key={choice.key}
           href={choice.href ?? hrefOf(choice.next)}
           on={choice.on}
+          state={choice.state}
           go={go && (() => go(choice.next))}
         >
           {choice.label}
@@ -415,6 +451,7 @@ function Orders<S>({
   go,
   close,
 }: OrdersProps<S> & { close: () => void }) {
+  const kept = useRateKept()
   return (
     <nav aria-label={EXPLORE_WORDS.sort} className="flex flex-col">
       <p aria-hidden="true" className={MENU_LABEL}>
@@ -423,7 +460,7 @@ function Orders<S>({
       {choices.map((choice) => (
         <AppLink
           key={choice.key}
-          href={hrefOf(choice.next)}
+          href={kept(hrefOf(choice.next))}
           aria-current={choice.on ? 'true' : undefined}
           onClick={(event) => {
             if (event.metaKey || event.ctrlKey || event.shiftKey) return
@@ -463,49 +500,28 @@ function PosterSizes() {
 }
 
 /** Dar notas, first in the chip row (#2970): the star in the velvet of her
- * own Notas; while she rates, the way back. */
-const rateLook = (rating: boolean) => ({
-  className: buttonClass({ size: 'seat', className: 'whitespace-nowrap' }),
-  children: rating ? (
-    EXPLORE_WORDS.backToExplore
-  ) : (
-    <>
-      <Icon name="star" size={18} className="text-brand-ink" />
-      {EXPLORE_WORDS.rate}
-    </>
-  ),
-})
+ * own Notas, and the look of a filter while it is on (#3174). */
+export const STAR = <Icon name="star" size={18} className="text-brand-ink" />
 
-/** Explorar and Dar notas (#1803), a link from each to the other with the
- * same search, filters and order; `rating`, while in Dar notas. */
+/** Dar notas as a link to its other state. */
 export function RateLink({
   href,
-  rating = false,
+  on = false,
+  go,
 }: {
   href: string
-  rating?: boolean
+  on?: boolean
+  go?: () => void
 }) {
-  return <AppLink href={href} {...rateLook(rating)} />
+  return (
+    <ChipLink href={href} on={on} current="true" icon={STAR} go={go}>
+      {EXPLORE_WORDS.rate}
+    </ChipLink>
+  )
 }
 
-/** The same button where Dar notas is no page of its own but a state of the
- * grid: the Casa's Explorar, for the one who chooses (`name`). */
-export function RateToggle({
-  name,
-  rating,
-  onToggle,
-}: {
-  name: string
-  rating: boolean
-  onToggle: () => void
-}) {
-  const words = rating ? EXPLORE_WORDS.backToExplore : EXPLORE_WORDS.rate
-  return (
-    <Button
-      type="button"
-      aria-label={`${words} · ${name}`}
-      onClick={onToggle}
-      {...rateLook(rating)}
-    />
-  )
+/** Dar notas over the list on the screen (#3174); none for a visitor. */
+export function GridRateLink() {
+  const rate = use(GridRate)
+  return rate && <RateLink href={rate.href} on={rate.on} go={rate.toggle} />
 }

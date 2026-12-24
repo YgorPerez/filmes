@@ -18,7 +18,18 @@ import {
   visitorReleasesSearch,
   groupStatsPath,
 } from './paths'
-import { restoreSearch } from '#/content/person-action'
+import { restoreSearch } from '#/content/taste-search'
+import {
+  nameSearch,
+  personSearch,
+  readProblemParam,
+} from '#/content/person-search'
+import {
+  groupSlugs,
+  kindSearch,
+  searchKind,
+  searchYear,
+} from '#/content/stats-search'
 import {
   browseRequestOf,
   filtersOn,
@@ -38,15 +49,7 @@ import {
 } from '@tanstack/react-router'
 import { nominatePath, nominateSearch, ownNominatePath } from './catalog-search'
 import { checkFilms } from './sessions'
-import {
-  parseAction,
-  formProblem,
-  nameSearch,
-  personSearch,
-  problemParam,
-  readProblemParam,
-  spotOf,
-} from './person-action'
+import { parseAction, formProblem, problemParam, spotOf } from './person-action'
 import {
   draftOf,
   parseSessionEdit,
@@ -59,16 +62,12 @@ import {
 import { personActionInput } from '#/content/people-mutations'
 import { profileNotice, profilePageNumber } from './owner'
 import {
-  groupSlugs,
   slugList,
   groupReviewAddress as groupReview,
-  kindSearch,
   pairOfSlugs,
-  searchKind,
   statsAddress,
   pathYear,
   reviewAddress,
-  searchYear,
   publicReviewAddress,
   publicStatsAddress,
 } from './stats'
@@ -329,25 +328,47 @@ describe('paths', () => {
       })
     })
 
-    describe('ano', () => {
-      it('is “este” or “passado”, anything else dropped', () => {
-        expect(gallerySearch({ ano: 'este' })).toEqual({ ano: 'este' })
-        expect(gallerySearch({ ano: 'passado' })).toEqual({ ano: 'passado' })
-        expect(gallerySearch({ ano: '2024' })).toEqual({})
+    describe('Ano (#3175)', () => {
+      it('takes an old link’s year, and reads with the decades as one set', () => {
+        const search = gallerySearch({ ano: 'este', decada: '1990' })
+        expect(browseRequestOf(search, 'bruno').include).toEqual({
+          decades: [1990],
+          releaseYears: ['this'],
+        })
+        expect(
+          browseRequestOf({ 'sem-decada': 'passado,2010' }, 'bruno').exclude,
+        ).toEqual({ decades: [2010], releaseYears: ['last'] })
+        expect(filtersOn(search)).toBe(2)
+        expect(galleryHref(search)).toBe('/explorar?decada=1990%2Ceste')
+      })
+    })
+
+    describe('the second tap of the votes, the Classificação and Na minha lista (#3175)', () => {
+      const search = gallerySearch({
+        'sem-votos': '10000',
+        'sem-classificacao': '12',
+        'sem-lista': 'sim',
       })
 
-      it('becomes the request’s year shortcut, which the engine counts from Today', () => {
-        expect(browseRequestOf({ ano: 'este' }, 'bruno').releaseYear).toBe(
-          'this',
-        )
-        expect(browseRequestOf({ ano: 'passado' }, 'bruno').releaseYear).toBe(
-          'last',
-        )
-        expect(browseRequestOf({}, 'bruno').releaseYear).toBeUndefined()
-        expect(galleryHref({ ano: 'passado', ordem: 'nota' })).toBe(
-          '/explorar?ano=passado&ordem=nota',
-        )
-        expect(filtersOn({ ano: 'este' })).toBe(1)
+      it('asks the engine for the other side, about the Pessoa who looks', () => {
+        expect(browseRequestOf(search, 'bruno')).toEqual({
+          kind: 'all',
+          belowVotes: 10000,
+          aboveAgeRating: '12',
+          notOnWatchlist: true,
+          person: 'bruno',
+          sort: 'votes',
+        })
+        expect(filtersOn(search)).toBe(3)
+      })
+
+      it('leaves her list out for a visitor', () => {
+        expect(browseRequestOf(search, null)).toEqual({
+          kind: 'all',
+          belowVotes: 10000,
+          aboveAgeRating: '12',
+          sort: 'votes',
+        })
       })
     })
   }
@@ -460,6 +481,14 @@ describe('paths', () => {
           'iara',
         )
         expect(gallerySearch({ ordem: 'curtos' })).toEqual({ ordem: 'curtos' })
+      })
+    })
+
+    describe('below a Nota and without the Top 250 (#3173)', () => {
+      it('asks the engine for the upper bound and for the others', () => {
+        expect(
+          browseRequestOf({ 'sem-nota': 7, 'sem-maior_nota': 'sim' }, null),
+        ).toMatchObject({ belowRating: 7, notTopRated: true })
       })
     })
 
@@ -592,21 +621,25 @@ describe('paths', () => {
       })
     })
 
-    describe('Todos, Filmes, Séries and Anime (#531, #2713)', () => {
-      it('reads `tipo` as Filmes, Séries or Anime, anything else as Todos', () => {
-        expect(gallerySearch({ tipo: 'serie' })).toEqual({ tipo: 'serie' })
-        expect(gallerySearch({ tipo: 'filme' })).toEqual({ tipo: 'filme' })
-        expect(gallerySearch({ tipo: 'anime' })).toEqual({ tipo: 'anime' })
-        expect(gallerySearch({ tipo: 'episodio' })).toEqual({})
-      })
-
-      it('asks the engine for the kind, every kind without one, and keeps it first in the link, not as a filter', () => {
-        const search = gallerySearch({ tipo: 'serie', genero: 'Drama' })
-        expect(browseRequestOf(search, 'ygor').kind).toBe('show')
-        expect(browseRequestOf({ tipo: 'filme' }, 'ygor').kind).toBe('film')
-        expect(browseRequestOf({ tipo: 'anime' }, 'ygor').kind).toBe('anime')
-        expect(browseRequestOf({}, 'ygor').kind).toBe('all')
-        expect(galleryHref(search)).toBe('/explorar?tipo=serie&genero=Drama')
+    describe('Filmes, Séries and Anime (#531, #2713, #3172)', () => {
+      it('asks the engine for the kinds included and excluded, first in the link and never counted as filters', () => {
+        const search = gallerySearch({
+          tipo: 'serie',
+          'sem-tipo': 'anime',
+          genero: 'Drama',
+        })
+        expect(browseRequestOf(search, 'ygor')).toEqual({
+          kind: 'all',
+          include: { kinds: ['show'], genres: ['Drama'] },
+          exclude: { kinds: ['anime'] },
+          sort: 'votes',
+        })
+        expect(browseRequestOf({ tipo: 'filme' }, 'ygor').include).toEqual({
+          kinds: ['film'],
+        })
+        expect(galleryHref(search)).toBe(
+          '/explorar?tipo=serie&sem-tipo=anime&genero=Drama',
+        )
         expect(filtersOn(search)).toBe(1)
       })
     })

@@ -7,16 +7,20 @@ import {
   useSyncExternalStore,
 } from 'react'
 import {
-  cutAttempt,
+  CUT_WORDS,
+  cutHintIn,
+  cutIdle,
   cutPosition,
-  cutStart,
+  cutPress,
   cutText,
   type CutPlay,
+  type CutRound,
 } from '@filmes/finder/cut-game'
 
 // Acertar o corte (#2721): the streak game while a source starts, as the
-// Android CutGame plays it. A tap, a click or Space marks the cut; the score
-// is a polite live region, never role=status, which the loading step keeps.
+// Android CutGame plays it. It waits for a tap, a click or Space on an empty
+// part of the screen (#3181); each one after it marks the cut. The score is a
+// polite live region, never role=status, which the loading step keeps.
 
 const TICKS = Array.from({ length: 41 }, (_, tick) => tick)
 const REDUCED = '(prefers-reduced-motion: reduce)'
@@ -48,13 +52,13 @@ function interactive(target: EventTarget | null) {
 }
 
 /** A tap or click on the loading screen, or Space anywhere but on a
- * control, marks the cut. */
+ * control, starts the game and then marks the cut. */
 function useCutInput(
-  marker: RefObject<HTMLDivElement | null>,
-  attempt: () => void,
+  root: RefObject<HTMLDivElement | null>,
+  press: () => void,
   off: boolean,
 ) {
-  const act = useEffectEvent(attempt)
+  const act = useEffectEvent(press)
   useEffect(() => {
     if (off) return
     const key = (event: KeyboardEvent) => {
@@ -64,27 +68,56 @@ function useCutInput(
       event.stopPropagation()
       if (!event.repeat) act()
     }
-    const press = (event: PointerEvent) => {
+    const point = (event: PointerEvent) => {
       if (event.isPrimary && !interactive(event.target)) act()
     }
-    const area = marker.current?.closest('[data-cut-area]') ?? document
+    const area = root.current?.closest('[data-cut-area]') ?? document
     window.addEventListener('keydown', key, true)
-    area.addEventListener('pointerdown', press as EventListener)
+    area.addEventListener('pointerdown', point as EventListener)
     return () => {
       window.removeEventListener('keydown', key, true)
-      area.removeEventListener('pointerdown', press as EventListener)
+      area.removeEventListener('pointerdown', point as EventListener)
     }
-  }, [marker, off])
+  }, [root, off])
+}
+
+/** Moves the marker while a game runs. */
+function useMarker(
+  root: RefObject<HTMLDivElement | null>,
+  round: CutRound | undefined,
+  now: () => number,
+) {
+  const clock = useEffectEvent(now)
+  useEffect(() => {
+    if (!round) return
+    let frame = 0
+    const draw = () => {
+      root.current?.style.setProperty(
+        '--cut',
+        String(cutPosition(round, clock())),
+      )
+      frame = requestAnimationFrame(draw)
+    }
+    draw()
+    return () => cancelAnimationFrame(frame)
+  }, [root, round])
+}
+
+/** True once the wait is long enough to say the game is there. */
+function useHint(play: CutPlay, now: () => number) {
+  const [due, setDue] = useState(false)
+  const clock = useEffectEvent(now)
+  useEffect(() => {
+    const wait = cutHintIn(play, clock())
+    if (wait === undefined) return
+    const timer = setTimeout(() => setDue(true), wait)
+    return () => clearTimeout(timer)
+  }, [play])
+  return due && !play.round
 }
 
 /** The ruler's ticks, the target and the marker, which the game moves. */
-function CutRuler({
-  band,
-  marker,
-}: {
-  band: number
-  marker: RefObject<HTMLDivElement | null>
-}) {
+function CutRuler({ band }: { band: number }) {
   const width = band * 100
   return (
     <div aria-hidden className="relative h-6 w-full">
@@ -98,7 +131,6 @@ function CutRuler({
         style={{ left: `${50 - width / 2}%`, width: `${width}%` }}
       />
       <div
-        ref={marker}
         data-cut-marker
         className="absolute inset-y-0 w-1 -translate-x-1/2 bg-fg outline-2 outline-canvas"
         style={{ left: 'calc(var(--cut, 0) * 100%)' }}
@@ -107,12 +139,20 @@ function CutRuler({
   )
 }
 
-/** The game, with the ruler, the target and the moving marker. `now` gives
- * the clock in milliseconds; a story fixes it. A caller that outlives this
- * keeps the game in `kept`, and a new one goes on from it (#3237). */
+/** What the game says once it started. */
+function says({ round, last }: CutPlay) {
+  if (last) return cutText(last)
+  return round && CUT_WORDS.prompt.web
+}
+
+const clockNow = () => performance.now()
+
+/** The game: its hint while it waits, then the ruler, the target and the
+ * moving marker, in the same room. `now` gives the clock in milliseconds; a
+ * story fixes it. A caller that outlives this keeps the game in `kept`. */
 export function CutGame({
   record,
-  now = () => performance.now(),
+  now = clockNow,
   kept,
   onPlay,
 }: {
@@ -122,47 +162,42 @@ export function CutGame({
   onPlay?: (play: CutPlay) => void
 }) {
   const reduced = useReducedMotion()
-  const clock = useEffectEvent(() => now())
-  // The game starts with the loading screen.
-  const [own, setOwn] = useState<CutPlay>(() => ({
-    round: cutStart(now(), record.read()),
-  }))
-  const { round, last } = kept ?? own
-  const marker = useRef<HTMLDivElement>(null)
+  const [own, setOwn] = useState(() => cutIdle(now(), record.read()))
+  const play = kept ?? own
+  const root = useRef<HTMLDivElement>(null)
+  const hint = useHint(play, now)
+  useMarker(root, reduced ? undefined : play.round, now)
 
-  useEffect(() => {
-    if (reduced) return
-    let frame = 0
-    const draw = () => {
-      marker.current?.style.setProperty(
-        '--cut',
-        String(cutPosition(round, clock())),
-      )
-      frame = requestAnimationFrame(draw)
-    }
-    draw()
-    return () => cancelAnimationFrame(frame)
-  }, [round, reduced])
-
-  const attempt = () => {
-    const result = cutAttempt(round, now())
-    if (result.round.record > round.record) record.write(result.round.record)
-    const next = { round: result.round, last: result }
+  const press = () => {
+    const next = cutPress(play, now())
+    if (next.record > play.record) record.write(next.record)
     setOwn(next)
     onPlay?.(next)
   }
-  useCutInput(marker, attempt, reduced)
+  useCutInput(root, press, reduced)
 
   if (reduced) return null
   return (
-    <div className="flex w-full max-w-[16rem] flex-col items-center gap-3 pt-1 select-none @lg:pt-3">
+    <div
+      ref={root}
+      className="relative flex w-full max-w-[16rem] flex-col items-center gap-3 pt-1 select-none @lg:pt-3"
+    >
       {/* Two lines always: a shorter score must not move the ruler. */}
       <p aria-live="polite" className="min-h-[2lh] text-body-m font-semibold">
-        {last
-          ? cutText(last)
-          : 'Acertar o corte · Toque ou Espaço na hora certa'}
+        {says(play)}
       </p>
-      <CutRuler band={round.band} marker={marker} />
+      <div className="h-6 w-full">
+        {play.round && <CutRuler band={play.round.band} />}
+      </div>
+      {hint && (
+        <button
+          type="button"
+          className="absolute inset-0 m-auto h-11 w-fit rounded-full px-4 text-caption focus-visible:outline-2 focus-visible:outline-fg"
+          onClick={press}
+        >
+          {CUT_WORDS.hint.touch}
+        </button>
+      )}
     </div>
   )
 }

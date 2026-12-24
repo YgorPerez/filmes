@@ -48,6 +48,7 @@ import { pageFrame, type PageFrame } from './page-frame'
 import type { CardMarks } from './card-marks'
 import { CardMenu } from './card-menu'
 import { Stars } from './star-scale'
+import type { SeenMark } from './title-card'
 import { nearestHalf, STAR_SCALE } from './stars'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -71,13 +72,38 @@ export const codeStyle = 'text-display text-brand-ink'
 export const surface = color.sunken
 export const canvas = color.canvas
 
+/** The wordmark the APK carries, in the theme's ink. */
+const logoIn = (colors: ReturnType<typeof useColors>) =>
+  asset(colors === light ? 'finder-light' : 'finder')
+
+/** The logo at the top of the TV's menu (#3263), out of the centred column:
+ * the F is drawn 27px down, at the safe area's edge, on every page. It starts
+ * where the icons do and the rest of the name where the names do. Closed, the menu shows
+ * the same picture cut after the F, so nothing moves as it opens. */
+function MenuLogo({ open }: { open: boolean }) {
+  const colors = useColors()
+  return (
+    <View
+      className="absolute top-5 left-[11px] h-[52px] overflow-hidden"
+      style={{ width: open ? 149 : 37 }}
+    >
+      <Image
+        accessibilityLabel="Finder"
+        accessible={false}
+        source={logoIn(colors)}
+        style={{ width: 149, height: 52 }}
+      />
+    </View>
+  )
+}
+
 export function Brand({ onHome }: { onHome?: () => void }) {
   const colors = useColors()
   const logo = (
     <Image
       accessibilityLabel="Finder"
       accessible={false}
-      source={asset(colors === light ? 'finder-light' : 'finder')}
+      source={logoIn(colors)}
       style={{ width: 100, height: 35 }}
     />
   )
@@ -143,6 +169,7 @@ export function Navigation({
   // On the TV, Left into the rail lands on the tab she is on, as on Netflix
   // (#2103), not on whichever item sits beside the focused card.
   const Frame = vertical ? TVFocusGuideView : View
+  const named = !vertical || labels || !current || active !== ''
   const here =
     handles[
       Math.max(
@@ -206,7 +233,7 @@ export function Navigation({
             ) : (
               <Image source={asset(icon)} tintColor={tint} className="size-6" />
             )}
-            {(!vertical || labels || !current || active !== '') && (
+            {named && (
               <Text
                 numberOfLines={1}
                 className={ink}
@@ -228,7 +255,13 @@ export function Navigation({
   )
   // The phone's bar sits under a rule: React Native Reusables' Separator
   // (#2748), in `line`.
-  if (vertical) return bar
+  if (vertical)
+    return (
+      <>
+        <MenuLogo open={named} />
+        {bar}
+      </>
+    )
   return (
     <View>
       <Separator />
@@ -381,6 +414,22 @@ const LINE = 17
 const factsType = 'text-caption leading-[17px] tabular-nums'
 const facts = factsType + ' text-fg-2'
 
+/** Her Já vi over the poster's foot, as the web's SeenSeal: her Nota in
+ * stars, or a check for a title she saw without one (#2964). */
+export function SeenSeal({ mark }: { mark: SeenMark }) {
+  return (
+    <View className="min-h-7 justify-center rounded-sm bg-canvas px-2">
+      {mark === 'seen' ? (
+        <Text maxFontSizeMultiplier={1.2} className="text-title-s text-fg">
+          ✓
+        </Text>
+      ) : (
+        <Stars rating={mark} maxScale={1.2} />
+      )}
+    </View>
+  )
+}
+
 /** The Finder's one title card (#1973), as the web's FinderCard draws it
  * (#2718, #2771): the poster with the md radius, a thin bar along its
  * bottom edge for what she saw, the episode tag of a series and her Já vi
@@ -433,20 +482,7 @@ export function TitleCard({
               {film.episode.code}
             </Text>
           )}
-          {film.seen != null && (
-            <View className="min-h-7 justify-center rounded-sm bg-canvas px-2">
-              {film.seen === 'seen' ? (
-                <Text
-                  maxFontSizeMultiplier={1.2}
-                  className="text-title-s text-fg"
-                >
-                  ✓
-                </Text>
-              ) : (
-                <Stars rating={film.seen} maxScale={1.2} />
-              )}
-            </View>
-          )}
+          {film.seen != null && <SeenSeal mark={film.seen} />}
         </View>
       </Artwork>
       {caption && (
@@ -479,8 +515,6 @@ export function Catalog({
   ask,
   repeatSession,
   dismissInvitation,
-  recovery,
-  retry,
   shelf,
   tv,
   selected,
@@ -513,8 +547,6 @@ export function Catalog({
   repeatSession: (id: string) => Promise<void>
   chooser: string
   dismissInvitation?: () => void
-  recovery?: 'pending' | 'failed'
-  retry?: () => void
   shelf: ShelfData
   tv: boolean
   selected?: string
@@ -716,31 +748,23 @@ export function Catalog({
         {!current && !active && (
           <View className={edge + ' gap-2.5 py-4'}>
             <Text accessibilityRole="header" className={heading}>
-              {recovery === 'pending'
-                ? 'Tentando abrir as prateleiras de novo…'
-                : recovery === 'failed'
-                  ? 'Prateleiras indisponíveis'
-                  : 'Sem títulos por aqui'}
+              Sem títulos por aqui
             </Text>
             <Text className={body}>
               Abra Explorar para buscar filmes e séries ou mude de perfil.
             </Text>
-            {retry && (tv || recovery !== 'pending') && (
-              <View className={tv ? 'items-start' : undefined}>
-                {/* The TV's remote stays here while it tries: with no
-                    shelves there is nothing else on the page to stand on. */}
-                <Button
-                  variant="primary"
-                  focusable
-                  hasTVPreferredFocus={tv}
-                  onPress={recovery === 'pending' ? undefined : retry}
-                >
-                  <Words>
-                    {recovery === 'pending' ? 'Tentando…' : 'Tentar novamente'}
-                  </Words>
-                </Button>
-              </View>
-            )}
+            <View className={tv ? 'items-start' : undefined}>
+              {/* With no shelves there is nothing else on the page for the
+                  TV's remote to stand on. */}
+              <Button
+                variant="primary"
+                focusable
+                hasTVPreferredFocus={tv}
+                onPress={() => menu.find(({ id }) => id === 'explore')?.go()}
+              >
+                <Words>Abrir Explorar</Words>
+              </Button>
+            </View>
           </View>
         )}
         <ScrollView

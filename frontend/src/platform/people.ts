@@ -1,4 +1,5 @@
 import { type ProfileFavorite, withPosters } from './favorites'
+import { forgetGoneHouseholds } from '../../server/subtitles/index'
 import { tasteView } from './taste-view'
 import { titleCards, type CardSource } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
@@ -128,19 +129,18 @@ import {
   type Edit,
   type PersonAction,
   type PersonDone,
-  type PersonNotice,
-  type PersonRefusal,
   parseNewPerson,
   queryOfTyped,
   typedPerson,
   type NewPersonForm,
-  type PersonCreateRefusal,
   type TypedPerson,
   choiceBack,
   choicePersonOf,
   isReset,
   parseChoiceForm,
 } from '#/content/person-action'
+import { type PersonNotice, type PersonRefusal } from '#/content/person-search'
+import { type PersonCreateRefusal } from '#/content/new-person-search'
 import type { CatalogScope } from '#/content/catalog-search'
 import {
   ratingModeFor,
@@ -158,7 +158,6 @@ import {
   withListState,
   type GallerySearch,
   parseRatingMode,
-  ratingModeHref,
   ratingModeSearch,
   ratingFilters,
   type RatingModeRefusal,
@@ -171,6 +170,7 @@ import {
   galleryHref,
   visitorSearch,
 } from '#/content/gallery-search'
+import { exploreHref, exploreRouteSearch } from '#/content/explore-search'
 import { spoiledOnFailure, visitorCache } from './open-page'
 import { MY_TASTE, personPath, RATINGS_PATH, movedPart } from '#/content/paths'
 import { appEngine, logEngineError } from './engine'
@@ -739,8 +739,13 @@ async function rateModeAction(
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const search = ratingModeSearch(Object.fromEntries(request.search))
+  // Her own goes back to the list she was on, with Dar notas on or off
+  // (#3174).
+  const page = search.pessoa
+    ? { ...search, avaliar: 1 as const }
+    : exploreRouteSearch(Object.fromEntries(request.search))
   const back = (answer: Pick<RatingModeSearch, 'feito' | 'vistos' | 'erro'>) =>
-    destination(ratingModeHref({ ...search, ...answer }))
+    destination(exploreHref({ ...page, ...answer }))
   const draft = parseRatingMode(request.data)
   if (draft === null) return back({ erro: 'pedido' })
   const found = await whoseRating(engine, poster, search.pessoa)
@@ -1248,7 +1253,10 @@ function changeFile(
     case 'revoke':
       return access(run, by, action)
     case 'delete':
-      return map(run(personDelete(by)), (): PersonNotice => 'removida')
+      return map(run(personDelete(by)), ({ households }): PersonNotice => {
+        forgetGoneHouseholds(households)
+        return 'removida'
+      })
     case 'dropKeeper':
       return map(
         run(removeKeeper({ person: by.person, keeper: action.keeper })),
@@ -1534,7 +1542,7 @@ function refusalOf(outcome: { output: ErrorOutput }): PersonRefusal {
  * page saying what happened (`?feito=`) or why not (`?erro=`). Only a Dono, and only a form of this site (the `Origin`, as
  * the logout checks): the page gate does not cover this route. Giving or taking access is for an admin only. */
 export async function personAction(
-  request: PersonActionCommand,
+  request: Pick<PersonActionCommand, 'headers' | 'data'>,
   person: string,
   owner: Owner | null,
   people: People,
@@ -1799,6 +1807,14 @@ export const appPeople = () => peopleFromEngine(appEngine())
 export const appPeopleList = (owner: Owner) =>
   peopleList(appPeople(), owner.person)
 
+/** A Pessoa's name as `owner` sees it, or her handle. */
+export async function appPersonName(person: string, owner: Owner) {
+  const found = await appEngine().run(resolvePerson(person), {
+    owner: owner.person,
+  })
+  return found.exitCode === 0 ? found.output.name : `@${person}`
+}
+
 /** A Pessoa's page for the app, as the logged-in Dono sees it. */
 export const appPersonPage = (person: string, owner: Owner) =>
   personPage(person, appPeople(), owner)
@@ -1809,23 +1825,33 @@ export const servePersonAction = async (
   person: string,
 ) => {
   const { owner, origin } = await identity(request.http)
+  const poster = authorize(request, owner, origin)
+  if (isResult(poster)) return poster
   const action = parseAction(request.data)
+  // Someone who may not change the Acesso hears so with no trip to Google.
   if (
-    owner &&
     action &&
-    (isAccessAction(action) ||
+    ((isAccessAction(action) && poster.admin) ||
       action.kind === 'dropKeeper' ||
       action.kind === 'delete')
   ) {
-    const prompt = confirmation(
-      request.http,
-      action.kind === 'delete' ? 'excluir' : 'acesso',
-      person,
-    )
+    const prompt = confirmation(request.http, {
+      action: action.kind === 'delete' ? 'excluir' : 'acesso',
+      target: person,
+      input: request.data,
+    })
     if (prompt) return destination(prompt)
   }
-  return personAction(request, person, owner, appPeople(), origin)
+  return runPersonAction(request, person, poster, origin)
 }
+
+/** A form of the Pessoa's page over the app's engine, its Google done. */
+export const runPersonAction = (
+  request: Pick<PersonActionCommand, 'headers' | 'data'>,
+  person: string,
+  owner: Owner | null,
+  origin: string | undefined,
+) => personAction(request, person, owner, appPeople(), origin)
 
 /** The create route for the app. */
 export const servePersonCreate = async (request: PersonCreateCommand) => {

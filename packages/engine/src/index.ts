@@ -95,6 +95,8 @@ export {
   listFiltersLabel,
   type ListFilter,
   type ListFilterField,
+  FILTER_KINDS,
+  type FilterKind,
   type ListFilters,
   SAGAS_LIMIT,
   SAGAS_LIMIT_MAX,
@@ -106,6 +108,8 @@ export {
   type SagaFilmsRequest,
   type Sagas,
   type SagasRequest,
+  RELEASE_YEARS,
+  type ReleaseYear,
 } from './catalog/list-filters.ts'
 export {
   personIds,
@@ -1545,3 +1549,4 @@ export {
 } from './social/moderation.ts'
 export * from './social/people-search.ts'
 export { votingReport } from './sessions/voting-report.ts'
+export { presenteName } from './sessions/history.ts'

@@ -1,5 +1,5 @@
 // A waiting worker stages its own fallback and public bundles. The active
-// worker retains its generation until the browser permits activation.
+// worker keeps its generation until no other tab may still be on it.
 const CACHE = 'filmes-offline-' + BUILD
 const OFFLINE = '/sem-conexao'
 const SLOW = '/demorando'
@@ -26,7 +26,9 @@ self.addEventListener('install', (event) => {
 })
 
 // Normally the browser activates after the last controlled tab closes.
-// Even an unresponsive or older tab must veto an early takeover.
+// A tab takes the next version by loading its page again, under either
+// worker (#3171). This one takes over early only for a tab that is alone:
+// another may be playing through the active worker, or be on its version.
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'finder-video') {
     registerVideo(event)
@@ -41,14 +43,19 @@ self.addEventListener('message', (event) => {
     hand(event)
     return
   }
+  if (event.data === 'finder-build') {
+    event.ports[0]?.postMessage(BUILD)
+    return
+  }
   if (event.data !== 'finder-update') return
   event.waitUntil(
     self.clients
       .matchAll({ type: 'window', includeUncontrolled: true })
       .then(async (tabs) => {
-        const alone = tabs.length === 1 && tabs[0].id === event.source.id
-        if (alone) await self.skipWaiting()
-        event.ports[0].postMessage(alone)
+        if (tabs.length === 1 && tabs[0].id === event.source.id)
+          await self.skipWaiting()
+        // A page of before #3171 waits for the yes to load again.
+        event.ports[0]?.postMessage(true)
       }),
   )
 })
@@ -77,9 +84,6 @@ function isPublicArtwork(request, url) {
   )
 }
 
-function staged(url) {
-  return !url.search && ASSETS.includes(url.pathname)
-}
 self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
@@ -112,16 +116,12 @@ self.addEventListener('fetch', (event) => {
   }
   if (url.origin !== self.location.origin) return
   if (UNTOUCHED.test(url.pathname)) return
-  if (staged(url)) {
+  // The names carry a hash, so any version's cache may answer: the waiting
+  // one's has the files of a tab already on it.
+  if (url.pathname.startsWith('/assets/') && !url.search) {
     event.respondWith(
-      caches
-        .open(CACHE)
-        .then(async (cache) => (await cache.match(request)) ?? fetch(request)),
+      caches.match(request).then((file) => file ?? fetch(request)),
     )
-    return
-  }
-  if (url.pathname.startsWith('/_serverFn/')) {
-    event.respondWith(bounded(request, 10000))
     return
   }
   if (request.mode !== 'navigate' || !APP_PAGE.test(url.pathname)) return
@@ -186,13 +186,23 @@ async function artwork(request) {
   }
 }
 
-// Only GET reads. Never retry or interrupt a write. An unhydrated
-// document has no controls until the fallback can replace it.
-function bounded(request, ms) {
-  if (!AbortSignal.any || !AbortSignal.timeout) return fetch(request)
-  return fetch(request, {
-    signal: AbortSignal.any([request.signal, AbortSignal.timeout(ms)]),
-  })
+/** A page's document. One that fails is asked once more by itself while there
+ * is time for it (#3169); one that is only slow never is. */
+async function read(request) {
+  const start = Date.now()
+  const again = () =>
+    self.navigator.onLine !== false &&
+    !request.signal.aborted &&
+    Date.now() - start < 10000
+  let first
+  try {
+    first = await fetch(request)
+  } catch (error) {
+    if (again()) return fetch(request)
+    throw error
+  }
+  if (first.status < 500 || !again()) return first
+  return fetch(request).catch(() => first)
 }
 
 // Never put a deadline on a download, API, auth flow or arbitrary HTML.
@@ -204,13 +214,13 @@ async function navigate(event) {
   const kept = take(request)
   if (kept) return kept
   if (self.navigator.onLine === false) throw new TypeError('offline')
-  const response = fetch(request)
+  const response = read(request)
   // Without the new tab's id its page could never be handed over.
   if (!resultingClientId || request.destination !== 'document') return response
   return (await slowPage(event, response)) ?? response
 }
 
-// A cold open on a slow server (#2685). The tab gets SLOW while its one
+// A page the browser loads from a slow server (#2685). The tab gets SLOW, the page's skeleton, while its one
 // request goes on here, by the id of the tab's document. That page asks for
 // the answer, then opens its address again with the id in the referrer, the
 // only mark of the tab a navigation carries in every browser. If the browser
@@ -218,7 +228,7 @@ async function navigate(event) {
 const slow = new Map()
 const address = (url) => url.split('#')[0]
 
-/** SLOW for a tab that waited 3 s with nothing on screen to say so. */
+/** SLOW for a tab that waited 3 s, unless a video plays in it. */
 async function slowPage(event, response) {
   const { request } = event
   let answered = false
@@ -227,7 +237,7 @@ async function slowPage(event, response) {
     () => (answered = true),
   )
   await soon(settled, 3000)
-  if (answered || (await warned(request.url))) return undefined
+  if (answered || (await playing(request.url))) return undefined
   const page = await caches.open(CACHE).then((cache) => cache.match(SLOW))
   if (answered || !page || request.signal.aborted) return undefined
   keep(event, response, settled)
@@ -242,9 +252,10 @@ function soon(work, ms) {
   return Promise.race([work, limit]).finally(() => clearTimeout(timer))
 }
 
-/** Whether an open page is leaving for `url`: it shows its own message
- * (`navigation-recovery.tsx`). A frozen tab never answers. */
-async function warned(url) {
+/** Whether an open page with a video is leaving for `url`: the video goes on
+ * until the page is here (`navigation-recovery.tsx`). A frozen tab never
+ * answers. */
+async function playing(url) {
   const tabs = await self.clients.matchAll({
     type: 'window',
     includeUncontrolled: true,

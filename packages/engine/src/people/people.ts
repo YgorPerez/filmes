@@ -1,5 +1,7 @@
 import { Effect, Schema } from 'effect'
 import {
+  isDeletedSlug,
+  namesSlug,
   existingUsers,
   accessOf,
   accountById,
@@ -192,15 +194,6 @@ export const keepFor = (owner: string | null, slug: string) =>
       const account = accountByPerson(db, owner)
       if (account !== null) grantRole(db, account.id, slug, 'keeper')
     })
-  })
-
-/** No Conta keeps a Pessoa taken out: her slug may come back as another. */
-export const forgetPerson = (slug: string) =>
-  Effect.gen(function* () {
-    if (!(yield* existingUsers)) return
-    yield* writeAccounts((db) =>
-      db.prepare('DELETE FROM person_access WHERE person = ?').run(slug),
-    )
   })
 
 // The Lista do Finder [watchlist] (#564): the Watchlist a Pessoa keeps in filmes, `watchlist:` in her file's
@@ -894,6 +887,39 @@ export const encodePerson = (person: Person): YamlMapping => {
   return front
 }
 
+/** What a file has from the sign-up on: it says who she is, and nothing she
+ * would miss. */
+const IDENTITY = new Set([
+  'name',
+  'owner',
+  'email',
+  'admin',
+  'profile',
+  'skipped_setup',
+  'swipe_tutorial',
+  'swipe_tutorial_version',
+])
+
+const isBlank = (value: YamlValue) =>
+  value === null ||
+  value === false ||
+  (isSequence(value) && value.length === 0) ||
+  (isMapping(value) && value.size === 0)
+
+/** Whether her file has anything of hers besides who she is. It reads the
+ * file as written: what `decodePerson` drops counts too. */
+export const hasContent = (slug: string) =>
+  Effect.map(
+    readMarkdown(personFile(slug)),
+    ({ frontmatter, body }) =>
+      !isMapping(frontmatter) ||
+      [...frontmatter].some(
+        ([key, value]) =>
+          !(typeof key === 'string' && IDENTITY.has(key)) && !isBlank(value),
+      ) ||
+      body.split('\n').some((line) => /^(?!#)\S/u.test(line.trim())),
+  )
+
 /** Every Pessoa, by file name (`pessoas.ler_todas`). Several may be Donos
  * (#131): each logs in to the app and the MCP with her own email. */
 export const readPeople: Effect.Effect<
@@ -1012,6 +1038,36 @@ export const checkBirthYear = (
       )
 }
 
+/** The slugs a Casa's document seats: its members, or, of one that cannot be
+ * read, every slug its text has. It reads no more of the document than
+ * that: `households/Household.ts` reads the rest, and needs the Pessoas to. */
+const seatsOf = Effect.fnUntraced(function* (path: string) {
+  const content = (yield* (yield* DataStore).read(path)) ?? ''
+  const members = yield* parseMarkdown(
+    path,
+    content.replace(/\r\n?/g, '\n'),
+  ).pipe(
+    Effect.map(({ frontmatter }) =>
+      isMapping(frontmatter) ? frontmatter.get('members') : null,
+    ),
+    Effect.orElseSucceed(() => null),
+  )
+  if (!isSequence(members)) return (slug: string) => namesSlug(content, slug)
+  const seated = new Set(members.map(String))
+  return (slug: string) => seated.has(slug)
+})
+
+/** Whether a slug is one no new Pessoa gets (#3205): a Casa keeps its
+ * members by slug, and a Session its Pessoas excluídas. */
+export const takenSlugs = Effect.gen(function* () {
+  const paths = (yield* (yield* DataStore).list('households')).filter((path) =>
+    path.endsWith('.md'),
+  )
+  const seats = yield* Effect.forEach(paths, seatsOf)
+  return (slug: string) =>
+    isDeletedSlug(slug) || seats.some((seated) => seated(slug))
+})
+
 export interface NewPerson {
   readonly name: string
   readonly aliases?: readonly string[]
@@ -1022,6 +1078,8 @@ export interface NewPerson {
   readonly email?: string
   /** A child's birth year (#1222), checked by `checkBirthYear`. */
   readonly birthYear?: number
+  /** Her Conta already holds the slug, her place in a Casa too. */
+  readonly held?: boolean
 }
 
 /** A Dono's Google e-mail, as the login compares it: lower case, an
@@ -1117,7 +1175,10 @@ export const createPerson = (
       )
     const store = yield* DataStore
     yield* store.ready
-    if ((yield* store.read(personFile(slug))) !== null)
+    if (
+      (yield* store.read(personFile(slug))) !== null ||
+      (!input.held && (yield* takenSlugs)(slug))
+    )
       return yield* engineError(
         'person_exists',
         `já existe uma Pessoa com o slug '${slug}'`,

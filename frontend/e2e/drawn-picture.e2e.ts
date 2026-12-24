@@ -21,7 +21,7 @@ import {
   withHevc,
   withoutHevc,
 } from './embedded-audio-support'
-import { browseSeason, watchForGaps } from './playback-support'
+import { browseSeason, startTheCut, watchForGaps } from './playback-support'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
 
 // A picture the browser cannot decode, which the page decodes itself: HEVC
@@ -49,7 +49,7 @@ test('an HEVC file the browser cannot decode plays converted by the page, with i
   await expectTone(page, GERMAN)
   await expectMoving(video)
   const english = (await audioGroup(page)).getByRole('radio', {
-    name: /^Faixa 2 · Inglês/,
+    name: /^Inglês/,
   })
   await english.click()
   await expect(english).toBeChecked()
@@ -250,7 +250,7 @@ test('a paused HDR film shows the frame of each seek, and changes its audio and 
   await expectClipColors(video)
   const before = await video.getAttribute('src')
   const english = (await audioGroup(page)).getByRole('radio', {
-    name: /^Faixa 2 · Inglês/,
+    name: /^Inglês/,
   })
   await english.click()
   await expect(video).not.toHaveAttribute('src', before!)
@@ -454,11 +454,7 @@ test('an HDR film goes on after its sound ends, and to the end of a sound that i
   await pauseAt(video, 60.5, true)
   await expectPictureOf(video, 60.5)
   // A track is tried at a point where only it has sound.
-  await (
-    await audioGroup(page)
-  )
-    .getByRole('radio', { name: /^Faixa 1 · Alemão/ })
-    .click()
+  await (await audioGroup(page)).getByRole('radio', { name: /^Alemão/ }).click()
   await page.keyboard.press('Escape')
   await video.evaluate((v: HTMLVideoElement) => v.play())
   await expectTone(page, GERMAN)
@@ -485,8 +481,8 @@ test('the DTS, TrueHD and Dolby sounds of a disc play with an HDR picture (#3157
   await expectTone(page, GERMAN)
   await expectMoving(video)
   for (const [name, tone] of [
-    [/^Faixa 2 · Inglês · mono · TrueHD/, ENGLISH],
-    [/^Faixa 3 · Alemão · mono · AC-3/, COMMENTARY],
+    [/^Inglês/, ENGLISH],
+    [/^Alemão\s*faixa 3/, COMMENTARY],
   ] as const) {
     await pauseAt(video, 2, true)
     const before = await video.getAttribute('src')
@@ -620,7 +616,7 @@ test('an HDR film whose graphics card is lost after a change of audio is not dra
   })
   const german = await video.getAttribute('src')
   const english = (await audioGroup(page)).getByRole('radio', {
-    name: /^Faixa 2 · Inglês/,
+    name: /^Inglês/,
   })
   await english.click()
   await expect(video).not.toHaveAttribute('src', german!)
@@ -680,8 +676,10 @@ test('the game stays until the first frame the page draws, and the play is timed
 }) => {
   const { video, plays, release } = await heldDrawing(page)
   const game = page.locator('[data-cut-marker]')
-  await expect(game).toBeVisible()
-  await expect(page.locator('[data-cut-area]')).toContainText('Carregando')
+  await startTheCut(page)
+  await expect(page.locator('[data-cut-area]')).toContainText(
+    'Preparando vídeo',
+  )
   expect(plays).toEqual([])
   release('draws')
   await expect(game).toHaveCount(0)
@@ -695,7 +693,7 @@ test('a drawing that breaks before its first frame keeps the game until the next
   page,
 }) => {
   const { video, plays, release } = await heldDrawing(page)
-  await expect(page.locator('[data-cut-marker]')).toBeVisible()
+  await startTheCut(page)
   // The next source's own first frame waits too.
   const asked = Promise.withResolvers<void>()
   const next = Promise.withResolvers<void>()

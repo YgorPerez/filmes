@@ -71,6 +71,11 @@ const PASSES: ReadonlySet<Verdict> = new Set(['flaky', 'broken-on-base'])
 const slash = (path: string) => path.replaceAll('\\', '/')
 const escaped = (text: string) => text.replaceAll(/[$()*+.?[\\\]^{|}]/g, '\\$&')
 
+/** `-t` for one Vitest test. The report joins its names with a space, and
+ * `-t` compares with them joined by ` > ` (#3101). */
+export const vitestName = (title: string) =>
+  `^${escaped(title).replaceAll(' ', '( >)? ')}$`
+
 /** An error as an issue shows it: without colors or our machines' paths, and
  * short. */
 export function shortError(text: string, root: string): string {
@@ -377,7 +382,7 @@ function vitest({ root, folder, args }: Options): Suite {
         [
           local,
           ...config,
-          ...(title === null ? [] : ['-t', `^${escaped(title)}$`]),
+          ...(title === null ? [] : ['-t', vitestName(title)]),
         ],
         join(scratch(), 'report.json'),
       )

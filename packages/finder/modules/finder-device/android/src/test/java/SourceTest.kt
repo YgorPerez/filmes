@@ -169,9 +169,13 @@ class SourceTest {
             it.isShown && it.contentDescription?.toString()?.startsWith(prefix) == true
         }
         bar("Voz").performClick()
-        entry("Faixa 1 · Inglês")
+        // Voz comes first; Idioma do áudio, under it, has the same names.
+        fun voice(label: String) = screen.allViews.first {
+            it.isShown && it.contentDescription?.toString()?.startsWith(label) == true
+        }
+        assertEquals("Inglês, escolhido", voice("Inglês").contentDescription)
         assertFalse(screen.allViews.any { it.isShown && it.contentDescription?.toString()?.startsWith("Legenda,") == true })
-        entry("Faixa 2 · Português").performClick()
+        voice("Português").performClick()
         assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
         closePanel()
         bar("Legenda").performClick()
@@ -262,11 +266,9 @@ class SourceTest {
         player.seekTo(17000)
         player.pause()
         bar("Voz").performClick()
-        val alternative = screen.allViews.filterIsInstance<Button>().single {
-            it.isShown && it.text.startsWith("Outras fontes com áudio")
+        val alternative = screen.allViews.filterIsInstance<Button>().first {
+            it.isShown && it.text.toString() == "Português"
         }
-        assertTrue(alternative.text.contains("Português"))
-        assertTrue(alternative.text.contains("720p"))
         alternative.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, phone.request.getInt("from"))
@@ -923,7 +925,7 @@ class SourceTest {
                 "episode":{"episode":"tt9050713","season":2,"number":1,"title":"Inverno","code":"T2E1"}}""")
             phone.answer(JSONObject("""{"error":"no_source"}"""))
             val loading = screen.allViews.filterIsInstance<PlayerLoading>().single()
-            assertTrue(loading.allViews.filterIsInstance<TextView>().any { it.isShown && it.text == "Vila Serena · T2E1" })
+            assertTrue(loading.allViews.filterIsInstance<TextView>().any { it.isShown && it.text == "T2E1 · Inverno" })
             val buttons = loading.allViews.filterIsInstance<Button>().filter { it.isShown }.toList()
             assertEquals(listOf("Você › Reprodução", "Tentar novamente"), buttons.map { it.text.toString() })
             if (television) assertTrue(buttons.first().hasFocus())
@@ -1624,8 +1626,10 @@ class SourceTest {
         assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("tentativa 2") })
         val cancel = shownButton("Cancelar")
         if (tv) {
-            // OK plays the game while it shows; an arrow ends it, and then OK is Cancelar's.
+            // The first OK starts the game and the next one plays it; an arrow ends it, and then OK is Cancelar's.
             assertTrue(screen.allViews.filterIsInstance<CutGame>().single().hasFocus())
+            press(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
+            assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("OK na hora certa") })
             press(android.view.KeyEvent.KEYCODE_DPAD_CENTER)
             assertFalse(phone.isFinishing)
             assertTrue(screen.allViews.filterIsInstance<TextView>().any { it.isShown && it.text.contains("Sequência") })

@@ -133,7 +133,7 @@ const MONTH_MS = 30 * 86_400_000
 
 /** Two that say the same are one failure that came again. */
 const said = ({ who, failure }: WaitingFailure) => {
-  const { operation, code, film, episodeId, request, stack } = failure
+  const { operation, code, film, episodeId, request, stack, took } = failure
   return JSON.stringify([
     who,
     operation,
@@ -142,6 +142,8 @@ const said = ({ who, failure }: WaitingFailure) => {
     episodeId,
     request,
     stack?.[0],
+    // Of a slow page, which has no line in the code (#3167).
+    took === undefined ? undefined : failure.route,
   ])
 }
 
@@ -203,8 +205,8 @@ export const siteFailures = (
     ...[failure, watchers]: Parameters<FailureReceiver['send']>
   ) {
     const waiting = waitingOf(failure, watchers, version, page())
-    if (failure.operation !== 'playback')
-      // A page of a title is about it.
+    // A page of a title is about it; a slow one says its own.
+    if (failure.operation !== 'playback' && !('film' in failure))
       waiting.failure.film = /\/(tt\d{7,10})(?:\/|$)/.exec(
         location.pathname,
       )?.[1]

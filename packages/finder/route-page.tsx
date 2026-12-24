@@ -78,10 +78,11 @@ export function RoutePage({ path }: { path: string }) {
   return <Fragment key={fontScale}>{routes?.framed(shown, frame)}</Fragment>
 }
 
-/** The page on its way, over the one she is on. */
+/** The page on its way, over the one she is on: over the TV's rail in Início
+ * too, which floats above its page (#3170). */
 export function Transient({ children }: { children: ReactNode }) {
   return (
-    <View style={StyleSheet.absoluteFill} className="bg-canvas">
+    <View style={StyleSheet.absoluteFill} className="z-10 bg-canvas">
       {children}
     </View>
   )

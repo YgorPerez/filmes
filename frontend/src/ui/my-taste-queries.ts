@@ -28,14 +28,13 @@ import type { ShelfPageView } from '#/platform/sessions'
 import { cursorListQuery } from './social-queries'
 import { useContext } from 'react'
 import type { FilmPage } from '@filmes/engine'
+import { readShowDone, type ShowDone } from '#/content/person-action'
 import {
   type FilmNotice,
   type FilmRefusal,
   filmSearch,
-  readShowDone,
-  showSearch,
-  type ShowDone,
-} from '#/content/person-action'
+} from '#/content/film-search'
+import { showSearch } from '#/content/show-search'
 import { readTitleBundle } from '#/content/film-page'
 import type { TitlePage } from '@filmes/finder/title-page'
 import type { PushSettingsView } from '#/platform/push'
@@ -231,6 +230,8 @@ export const filmViewQuery = (id: string) =>
     queryKey: ['filme', id],
     queryFn: (): Promise<FilmViewData> =>
       readTitleBundle({ data: { id, includeFriends: true } }),
+    // The film's sheet is a screen: one slow to open is a Falha (#3167).
+    meta: { screen: true },
   })
 
 /** What an action's answer says (a film action's notice or refusal, a

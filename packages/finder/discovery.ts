@@ -12,6 +12,13 @@ export type Group = {
   key: string
   title: string
   exclude?: string
+  /** What the second tap fills in a filter of one value (#3173). Apart from
+   * `exclude`, which an app from before it reads as a list of values: without
+   * it, that app keeps one value at a time. */
+  opposite?: string
+  /** Several values at once, though none can be excluded: Gênero and Onde
+   * assistir in Lançamentos (#3176). */
+  many?: boolean
   lookup?: boolean
   options: Option[]
 }
@@ -71,13 +78,17 @@ export function usePredictionRetry(
   }, [computing, refresh])
 }
 
+/** The field of what a filter excludes, if it excludes. */
+export const excludeOf = (group: Group) => group.exclude ?? group.opposite
+
 const values = (field?: string) => (field ? field.split(',') : [])
 
 /** The gallery's comma lists. A press takes a value of a facet that excludes
  * one step along the cycle, and turns any other on or off. */
 export function pick(filters: Filters, group: Group, value: string) {
   const { cursor: _, ...next } = filters
-  const { key, exclude } = group
+  const { key } = group
+  const exclude = excludeOf(group)
   const had = values(next[key]).includes(value)
   const write = (field: string, add: boolean) => {
     const list = values(next[field]).filter((item) => item !== value)
@@ -89,9 +100,13 @@ export function pick(filters: Filters, group: Group, value: string) {
     // A link may name a value on both sides: it reads as excluded.
     const excluded = values(next[exclude]).includes(value)
     const state = nextTriState(excluded ? 'exclude' : had ? 'include' : 'none')
+    if (group.opposite) {
+      delete next[key]
+      delete next[exclude]
+    }
     write(key, state === 'include')
     write(exclude, state === 'exclude')
-  } else if (key === 'grupo' || key === 'oferta') {
+  } else if (group.many || key === 'grupo' || key === 'oferta') {
     if (key === 'oferta') next[key] ??= 'assinatura,gratis'
     write(key, !values(next[key]).includes(value))
   } else if (had || (key === 'ordem' && value === 'votos')) delete next[key]
@@ -101,7 +116,8 @@ export function pick(filters: Filters, group: Group, value: string) {
   if (next.grupo) {
     for (const field of INDIVIDUAL_FILTERS) delete next[field]
     if (next.visto === 'sim') delete next.visto
-    if (next.nota === '6') delete next.nota
+    for (const field of ['nota', 'sem-nota'])
+      if (next[field] === '6') delete next[field]
   }
   return next
 }

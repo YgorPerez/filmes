@@ -68,7 +68,7 @@ function RatingGrid({
     ask,
   )
   const close = () => choose()
-  // Voltar ao Explorar shuts the title she had open.
+  // Turning Dar notas off shuts the title she had open.
   if (open && !rating && status !== 'saving') close()
   return (
     <>

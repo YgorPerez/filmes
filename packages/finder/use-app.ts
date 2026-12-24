@@ -51,7 +51,6 @@ import {
   pairingWatch,
   type PhonePlayback,
   type Profile,
-  type ShelfData,
 } from './client'
 import { usePredictionRetry } from './discovery'
 import { exploreSearch } from './explore-search'
@@ -63,14 +62,12 @@ import { EXIT_HINT, exitGuard } from './last-viewers'
 import {
   screenTab,
   shellChrome,
-  recoveringShelves,
   freshScreen,
   predictionOrder,
   pageOpening,
   homeReturn,
 } from './loading'
 import { deviceDestinations } from './navigation'
-import { deadline } from './page-cache'
 import { toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
@@ -86,6 +83,7 @@ import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
 import { useKeptPages } from './use-kept-pages'
 import { useReports } from './use-reports'
+import { connectionBack } from './connection'
 import { useScreen } from './use-screen'
 import { type ThemePreference } from './viewer-theme'
 import {
@@ -107,8 +105,8 @@ async function readTerms() {
 /** The step of a failed play that asks the Termos de reprodução (#2611), with
  * the play's household and attendees after it, from the native player. */
 const TERMS_RECOVERY = 'terms '
-/** A launch that says nothing for a minute offers Tentar novamente (#2885). */
-const START_TIMEOUT = 60000
+/** A launch with no answer opens her downloads, when she has some. */
+const LAUNCH = { instead: client.keptDownloads }
 function homeResumeState() {
   let pending: string | undefined
   return {
@@ -198,27 +196,6 @@ export function useApp() {
     },
     [knownTerms, askPlaybackTerms],
   )
-  const recovery = screen.kind === 'shelf' ? screen.recovery : undefined
-  useEffect(() => {
-    if (!recovery) return
-    let left = false
-    void recovery.then((result) => {
-      if (result.kind === 'refused') {
-        if (!left) void open(async () => ({ kind: 'login' }))
-        return
-      }
-      setScreen((current) => {
-        if (current.kind !== 'shelf' || current.recovery !== recovery)
-          return current
-        return result.kind === 'ready'
-          ? { ...current, recovery: undefined, shelf: result.shelf }
-          : { ...current, recovery: undefined, failedShelves: true }
-      })
-    })
-    return () => {
-      left = true
-    }
-  }, [recovery, setScreen, open])
   const [viewingRevision, setViewingRevision] = useState(0)
   const [playback, setPlayback] = useState<PhonePlayback>()
   useEffect(() => {
@@ -371,13 +348,7 @@ export function useApp() {
       return {
         kind: 'shelf',
         household: home.household,
-        ...(await recoveringShelves<ShelfData>(
-          () => shelfFor(viewers, chooser),
-          {
-            title: '',
-            films: [],
-          },
-        )),
+        shelf: await shelfFor(viewers, chooser),
         ...(home.playback === false && { playback: home.playback }),
         viewers,
         chooser,
@@ -464,11 +435,18 @@ export function useApp() {
     [openViewers, setScreen, forgetTarget, watch],
   )
   useEffect(() => {
+    const listener = DeviceEventEmitter.addListener(
+      'FinderConnection',
+      connectionBack,
+    )
+    return () => listener.remove()
+  }, [])
+  useEffect(() => {
     device.updateScreen(['menu', 'about'].includes(screen.kind))
   }, [screen.kind])
   useEffect(() => {
     if (device.television) {
-      void open(() => deadline(client.startPhone(), START_TIMEOUT))
+      void open(() => client.startPhone(), LAUNCH)
       return
     }
     return listenHandoff(
@@ -480,12 +458,9 @@ export function useApp() {
           (current) => {
             const link = pending
             pending = null
-            return deadline(
-              launchPhone(current, undefined, link),
-              START_TIMEOUT,
-            )
+            return launchPhone(current, undefined, link)
           },
-          { shelves: true },
+          { ...LAUNCH, shelves: true },
         )
       },
       pendingLink,
@@ -747,6 +722,12 @@ export function useApp() {
         .then((fresh) => setScreen((current) => freshScreen(current, fresh)))
         .catch(() => undefined)
   }
+  /** Início from a page that did not open: hers in her shell, or the launch
+   * again. */
+  function leaveUnopened() {
+    if (shelfShell) goHome()
+    else returnHome()
+  }
   function goHome() {
     // Her Início is already on its way.
     if (!shelfShell || (screen.kind === 'start' && screen.shelves)) return
@@ -754,19 +735,6 @@ export function useApp() {
     setSelected(undefined)
     showShelf(returnToShelf(shelfShell))
   }
-  // Início on the phone's remote (#3036): the native side has left the player
-  // and what was open over the page.
-  const remoteHome = useEffectEvent(() => {
-    invitation.exit()
-    playbackTerms.decline()
-    goHome()
-  })
-  useEffect(() => {
-    const listener = DeviceEventEmitter.addListener('FinderRemoteHome', () =>
-      remoteHome(),
-    )
-    return () => listener.remove()
-  }, [])
   useTitlesFromPhones(shelfShell, (body, own) =>
     (own ? watch : openPlayer)(body),
   )
@@ -817,9 +785,24 @@ export function useApp() {
         // The login's focus is on the way back to Downloads (#2918).
         return left && next.kind === 'login' ? { ...next, from: left } : next
       },
-      { shelves: !device.television },
+      { ...LAUNCH, shelves: !device.television },
     )
   }
+  // Início on the phone's remote (#3036): the native side has left the player
+  // and what was open over the page.
+  const remoteHome = useEffectEvent(() => {
+    invitation.exit()
+    playbackTerms.decline()
+    // A page that did not open (#3170) may have no shell to go home to.
+    if (screen.kind === 'error' && !shelfShell) returnHome()
+    else goHome()
+  })
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener('FinderRemoteHome', () =>
+      remoteHome(),
+    )
+    return () => listener.remove()
+  }, [])
   // The router holds the path of the page she sees (#2755): her pages here
   // write it, a link's too (incoming-link.ts).
   const router = useRouter()
@@ -1153,6 +1136,7 @@ export function useApp() {
     lastShelf,
     launchPhone,
     leaveAdministration,
+    leaveUnopened,
     openHousehold,
     library,
     liveSearch,

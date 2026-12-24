@@ -780,6 +780,7 @@ describe('delete account', () => {
         people: ['ana', 'caio'],
         erasedSessions: [own],
         anonymisedSessions: [shared],
+        households: [],
         backupsUntil: '2026-12-20',
       })
       const all: RunOptions = { account: null }
