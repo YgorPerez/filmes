@@ -6,7 +6,7 @@ import {
   type StatsPage,
   type StatsPerson,
 } from './stats-page.ts'
-import type { StatsPoster, StatsPosters } from './stats-reads.ts'
+import type { StatsFace, StatsPoster, StatsPosters } from './stats-reads.ts'
 
 // The pages about several Pessoas (#3196, spec #3166, D26): a group's and a Casa's Estatísticas, their Retrospectiva
 // and Comparar o gosto, each described once as a list of parts for the site, the phone and the TV. A part is a chart
@@ -35,6 +35,13 @@ export interface StatsLine {
   readonly behind: ReadonlyArray<StatsBehind>
 }
 
+/** A Pessoa's whole list, as her Estatísticas have it. */
+export interface StatsWhole {
+  /** The list's key, said to be hers. */
+  readonly of: string
+  readonly person: StatsPerson
+}
+
 interface Headed {
   readonly id: string
   readonly title: string
@@ -49,6 +56,9 @@ export type StatsPart =
       readonly caption: string
       readonly lines: ReadonlyArray<StatsLine>
       readonly note: string | null
+      /** The whole lists the lines are the first of, one of each Pessoa;
+       * absent where the lines are all there is. */
+      readonly all?: ReadonlyArray<StatsWhole>
     })
   | (Headed & { readonly part: 'shelf' } & StatsBehind)
   | (Headed & { readonly part: 'words' })
@@ -115,6 +125,21 @@ export const personOfKey = (
     ? { person: key.slice(1, at), of: key.slice(at + 1) }
     : null
 }
+
+/** A page of a Pessoa's whole list, each entry's key said to be hers: it is
+ * what opens the entry's titles. */
+export const entriesOfPerson = <
+  T extends { readonly entries: ReadonlyArray<StatsFace> },
+>(
+  person: string,
+  page: T,
+): T => ({
+  ...page,
+  entries: page.entries.map((entry) => ({
+    ...entry,
+    key: personKey(person, entry.key),
+  })),
+})
 
 /** The keys behind what each part opens on, for whoever sends them with
  * the page: a chart's chosen place and the first line that opens. */

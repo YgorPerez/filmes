@@ -136,7 +136,7 @@ export const PhoneCompare = {
     await page.findByRole('heading', { name: 'Notas' })
     await userEvent.click(await button(page, /^Iara: 74 filmes/))
     await page.findByRole('heading', { name: 'Sessões do grupo' })
-    await button(page, /^5 filmes escolhidos/)
+    await button(page, /^5 títulos escolhidos/)
   },
 }
 

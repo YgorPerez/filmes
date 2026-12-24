@@ -316,7 +316,7 @@ const groupTitles = (
     const keys = [
       'total',
       kind === 'show' ? 'shows' : 'films',
-      ...(rating === null ? [] : [`rating:${rating}`]),
+      ...(rating === null ? [] : ['top', `rating:${rating}`]),
       ...releaseOf(released, year),
     ]
     for (const key of keys) add(groups, key, id, day)
@@ -652,7 +652,12 @@ const withoutDays = ({ groups, values, highlights, ...rest }: Counted) => {
       days: [],
       streak: null,
     },
-    highlights: { ...highlights, first: null, last: null, milestones: [] },
+    highlights: {
+      top: highlights.top.map((title) => ({ ...title, day: null })),
+      first: null,
+      last: null,
+      milestones: [],
+    },
   } satisfies Counted
 }
 
@@ -725,7 +730,8 @@ export interface StatsValuesRequest {
 
 /** A page of the titles of one value. */
 export interface StatsTitlesPage {
-  /** "total", a number's key or a bar's. */
+  /** "total", "top" (the ones she rated, the highest first), a number's key
+   * or a bar's. */
   readonly of: string
   readonly offset?: number
   /** At most `MOST_TITLES`, the default. */
@@ -744,9 +750,8 @@ const audienceOf = (reader: StatsReader): StatsAudience =>
 /** How anyone reads the stats of her Perfil, herself too: they show what
  * the Perfil shows. */
 export const publicReader = (handle: string) =>
-  Effect.map(
-    showsHistory(handle),
-    (shown): StatsReader => (shown ? 'public' : 'months'),
+  Effect.map(showsHistory(handle), (shown): StatsReader =>
+    shown ? 'public' : 'months',
   )
 
 /** Everything of the period in its groups, kept while the data is the
@@ -801,6 +806,8 @@ const RATING_FIRST = [byRating, byDay]
  * and behind an entry of a list; her latest first behind most values. */
 const ordersOf = (of: string): ReadonlyArray<Order> => {
   if (of === 'total' || of.startsWith('decade:')) return RATING_FIRST
+  // As the first of them in the highlights: ties by the name.
+  if (of === 'top') return [byRating]
   if (of === 'mostFilms' || of === 'mostShows') return [byTimes, byRating]
   if (of === 'above') return [byDifference(1), byDay]
   if (of === 'below') return [byDifference(-1), byDay]
@@ -824,7 +831,10 @@ const BAR =
   /^(month:(0[1-9]|1[0-2])|year:\d{4}|weekday:[1-7]|day:\d{4}-\d{2}-\d{2}|rating:([1-9]|10)|decade:\d{3}0|crowd:(-[1-4]|[0-4]))$/
 
 const isValue = (of: string) =>
-  of === 'total' || BAR.test(of) || NUMBERS.some((key) => key === of)
+  of === 'total' ||
+  of === 'top' ||
+  BAR.test(of) ||
+  NUMBERS.some((key) => key === of)
 
 const sliceOf = <A>(
   all: ReadonlyArray<A>,
@@ -920,7 +930,11 @@ const titlesLeft = (
   Effect.gen(function* () {
     const { slug } = yield* resolvePerson(request.person)
     const { titles } = yield* (yield* Sqlite).read((db) =>
-      titlesOf(db, { audience: audienceOf(reader), person: slug, films: ids }, ids),
+      titlesOf(
+        db,
+        { audience: audienceOf(reader), person: slug, films: ids },
+        ids,
+      ),
     )
     return titles.map((title) => ({ ...title, day: null, times: 0 }))
   })

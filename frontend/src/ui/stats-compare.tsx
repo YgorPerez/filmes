@@ -1,8 +1,8 @@
 import { comparePage } from '@filmes/finder/stats-compare'
-import { personOfKey } from '@filmes/finder/stats-parts'
+import { entriesOfPerson, personOfKey } from '@filmes/finder/stats-parts'
 import { COMPARE } from '@filmes/finder/stats-words'
 import { personPath } from '#/content/paths'
-import { readStatsTitles } from '#/content/stats'
+import { readStatsEntries, readStatsTitles } from '#/content/stats'
 import { compareValuesOf } from '#/content/stats-values'
 import type { ComparePage } from '#/platform/stats'
 import { Alert } from './ds/notice'
@@ -87,7 +87,15 @@ function CompareBody({
             hers && readStatsTitles({ data: { ...hers, ...asked, offset } })
           )
         },
-        readEntries: () => Promise.resolve(null),
+        readEntries: async (key, order, offset) => {
+          const hers = personOfKey(key)
+          const page =
+            hers &&
+            (await readStatsEntries({
+              data: { ...hers, ...asked, order, offset },
+            }))
+          return page && entriesOfPerson(hers.person, page)
+        },
       }}
     />
   )

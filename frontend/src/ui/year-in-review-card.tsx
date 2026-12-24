@@ -11,7 +11,11 @@ import { starsText } from '@filmes/finder/stars'
 import { CONDENSED, fitText, wrapText } from './ds/card-text'
 import { CardLine, CardPoster, CardStars } from './ds/link-card'
 import { yearInReviewTitle } from './page-pending'
-import { cardTitles, type CardFormat } from './year-in-review-words'
+import {
+  cardTitles,
+  type CardFormat,
+  type CardTitle,
+} from './year-in-review-words'
 
 // The Retrospectiva's share image (#628, map #586): her year as one SVG the server turns into a PNG
 // (`platform/card-image.ts`) and the stories draw as it is. Two formats: `story` (1080×1920, a phone's
@@ -33,7 +37,6 @@ const COPY = {
   posters: 'Pôsteres: TMDB',
 }
 
-type CardTitle = YearHighlights['top'][number]
 /** Each title's poster, by its IMDb id; none without one. */
 type Posters = Readonly<Record<string, string>>
 

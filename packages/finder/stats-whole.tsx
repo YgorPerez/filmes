@@ -11,8 +11,15 @@ import { Chevron } from './mark-glyph'
 import { BackLink, PageTitle } from './page-parts'
 import { NotRead, Small, titlePiece, TitlePoster } from './stats-behind'
 import { galleryOf } from './stats-gallery'
-import { entryRow, longestBar, progressRing, STATS_LISTS } from './stats-lists'
+import {
+  entryRow,
+  longestBar,
+  progressRing,
+  STATS_LISTS,
+  type StatsOrder,
+} from './stats-lists'
 import { posterKey, STATS_PAGE } from './stats-page'
+import type { StatsWhole } from './stats-parts'
 import { useList, usePick, useStatsPlace, useVisit } from './stats-place'
 import type { StatsFace, StatsPoster } from './stats-reads'
 import { Chips, EntryRow, RingRow } from './stats-rows'
@@ -32,7 +39,8 @@ export function Whole({ whole, from }: { whole: WholeList; from: string }) {
       <BackLink label={from} preferred={landed} onPress={visit.leave} />
       <PageTitle>{titleOf(whole, scope)}</PageTitle>
       {whole.list === 'titles' && <Titles of={whole.of} />}
-      {whole.list === 'entries' && <Entries whole={whole} />}
+      {whole.list === 'entries' && <Entries {...whole} />}
+      {whole.list === 'each' && <Each all={whole.all} />}
       {whole.list === 'sides' && <Sides entry={whole.entry} />}
     </>
   )
@@ -43,7 +51,7 @@ export function titleOf(
   scope: Parameters<typeof progressRing>[1],
 ) {
   if (whole.list === 'titles') return whole.caption
-  if (whole.list === 'entries') return whole.title
+  if (whole.list !== 'sides') return whole.title
   return progressRing(whole.entry, scope).caption
 }
 
@@ -167,11 +175,7 @@ const ROW = 78
 
 const roomOfRows = ({ items }: DiaryBlock<StatsFace>) => items.length * ROW
 
-function Entries({
-  whole: { of, order },
-}: {
-  whole: Extract<WholeList, { list: 'entries' }>
-}) {
+function Entries({ of, order }: { of: string; order: StatsOrder }) {
   const { visit, scope } = useStatsPlace()
   const list = visit.entries(of, order)
   const state = useList(list)
@@ -227,6 +231,27 @@ function Entries({
         landing={landing}
       />
       <End list={list} state={state} words={STATS_LISTS.pages} />
+    </>
+  )
+}
+
+/** The whole list of each of several, one Pessoa at a time. */
+function Each({ all }: { all: readonly StatsWhole[] }) {
+  const [picked, pick] = usePick(`each/${all[0]?.of}`)
+  const whose = all.find(({ person }) => person.key === picked) ?? all[0]
+  if (!whose) return null
+  return (
+    <>
+      <Chips
+        label={STATS_LISTS.whose}
+        options={all.map(({ person }) => ({
+          id: person.key,
+          label: person.name,
+        }))}
+        value={whose.person.key}
+        choose={pick}
+      />
+      <Entries key={whose.of} of={whose.of} order="watched" />
     </>
   )
 }

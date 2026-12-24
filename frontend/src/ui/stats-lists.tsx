@@ -10,7 +10,7 @@ import {
   type StatsRing,
   type StatsTab,
 } from '@filmes/finder/stats-lists'
-import { STATS_PAGE, type StatsPage } from '@filmes/finder/stats-page'
+import type { StatsPage } from '@filmes/finder/stats-page'
 import { ShadcnSkeleton } from './shadcn/skeleton'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
@@ -20,7 +20,7 @@ import { ProgressRing } from './ds/progress-ring'
 import { Segmented } from './ds/segmented'
 import { TapChart } from './ds/tap-chart'
 import { useKeptChoice } from './kept-choice'
-import { AllEntries, Behind, WaitingBehind } from './stats-behind'
+import { AllEntries, Behind, SeeAll, WaitingBehind } from './stats-behind'
 import { EntryRow, RingWords } from './stats-rows'
 import { useEntries, type StatsSource } from './stats-titles'
 
@@ -48,17 +48,7 @@ function SectionHead({
       <h2 id={id} className="text-title-m text-fg">
         {title}
       </h2>
-      {all !== null && (
-        <Button
-          variant="quiet"
-          aria-haspopup="dialog"
-          aria-label={STATS_PAGE.allOf(all)}
-          onClick={onAll}
-          className="-mr-2 shrink-0"
-        >
-          {STATS_PAGE.all}
-        </Button>
-      )}
+      {all !== null && <SeeAll of={all} onAll={onAll} />}
     </div>
   )
 }
@@ -463,10 +453,7 @@ function Rings({
   const chosen = rings.find((ring) => ring.key === picked) ?? rings[0]
   return (
     <>
-      <ul
-        aria-label={label}
-        className={RING_GRID}
-      >
+      <ul aria-label={label} className={RING_GRID}>
         {rings.map((ring) => (
           <li key={ring.key} className="flex min-w-0">
             <RingTile

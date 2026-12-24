@@ -44,7 +44,7 @@ test('the Dono opens the Estatísticas of a told Session’s group', async ({
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     'Suas estatísticas com Rosa e Vera',
   )
-  const chosen = page.getByRole('region', { name: 'Filmes escolhidos' })
+  const chosen = page.getByRole('region', { name: 'Títulos escolhidos' })
   // The page opens on the busiest month, and the film of the Session is
   // there with what each one said of it (#3196).
   const poster = chosen.locator(`a[href="/sessoes/${opened.session.id}"]`)
@@ -67,7 +67,7 @@ test('the Dono opens the Estatísticas of a told Session’s group', async ({
   )
   await expect(
     page
-      .getByRole('region', { name: 'Filmes escolhidos' })
+      .getByRole('region', { name: 'Títulos escolhidos' })
       .locator(`a[href="/sessoes/${opened.session.id}"]`),
   ).toBeVisible()
   await snap(page, info, 'estatisticas-sessoes')

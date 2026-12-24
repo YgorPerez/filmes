@@ -7,7 +7,7 @@ export const sourceHere = (
   titles: StatsPartsPage['titles'],
   year: number | null,
 ): StatsSource => ({
-  scope: { own: false, name: '', kind: 'films', year },
+  scope: { own: false, name: '', kind: 'all', year },
   key: [key, String(year)],
   first: { titles, lists: {} },
   readTitles: (of) => Promise.resolve(titles[of] ?? null),

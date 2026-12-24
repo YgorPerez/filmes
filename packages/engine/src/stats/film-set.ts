@@ -100,11 +100,7 @@ const allViewings = (
   audience: StatsAudience,
 ): Effect.Effect<ReadonlyArray<Viewing>, SqliteError> =>
   Effect.map(
-    db.all(
-      viewingsSql(audience),
-      person,
-      year === null ? null : String(year),
-    ),
+    db.all(viewingsSql(audience), person, year === null ? null : String(year)),
     (rows) =>
       rows.map((row) => ({
         film: text(row, 'filme_id'),

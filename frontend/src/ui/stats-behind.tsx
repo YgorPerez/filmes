@@ -30,8 +30,7 @@ export function AllEntries(props: AllEntriesProps) {
 /** What a phone shows of the row at once. */
 const IN_SIGHT = 3
 const TILE = 'w-20 shrink-0 min-[600px]:w-24'
-const POSTERS =
-  'scrollbar-pointer -mx-1 -my-1 flex gap-2 overflow-x-auto p-1'
+const POSTERS = 'scrollbar-pointer -mx-1 -my-1 flex gap-2 overflow-x-auto p-1'
 /** With what each one said under it. */
 const WIDE_TILE = 'w-28 shrink-0 min-[600px]:w-32'
 
@@ -93,6 +92,21 @@ export function Behind(props: Behind) {
   )
 }
 
+/** "Ver todos", by the name of what it opens. */
+export function SeeAll({ of, onAll }: { of: string; onAll: () => void }) {
+  return (
+    <Button
+      variant="quiet"
+      aria-haspopup="dialog"
+      aria-label={STATS_PAGE.allOf(of)}
+      onClick={onAll}
+      className="-mr-2 shrink-0"
+    >
+      {STATS_PAGE.all}
+    </Button>
+  )
+}
+
 function BehindHead({
   caption,
   shown = caption,
@@ -113,17 +127,7 @@ function BehindHead({
           )}
         </p>
       )}
-      {more && (
-        <Button
-          variant="quiet"
-          aria-haspopup="dialog"
-          aria-label={STATS_PAGE.allOf(caption)}
-          onClick={onAll}
-          className="-mr-2 shrink-0"
-        >
-          {STATS_PAGE.all}
-        </Button>
-      )}
+      {more && <SeeAll of={caption} onAll={onAll} />}
     </div>
   )
 }

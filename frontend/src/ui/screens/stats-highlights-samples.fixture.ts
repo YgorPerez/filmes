@@ -59,7 +59,10 @@ export const HIGHLIGHTS = (kind: StatsKind): YearHighlights => {
       : null
   const films = titles.filter((title) => title.kind === 'film')
   return {
-    top: titles.toSorted((a, b) => b.rating - a.rating).slice(0, 5),
+    top: titles
+      .toSorted((a, b) => b.rating - a.rating)
+      .slice(0, 5)
+      .map((title) => ({ ...title, day: '2025-06-02' })),
     first: seen(first, 1, '2025-01-02'),
     last: seen(last, 187, '2025-12-28'),
     milestones:

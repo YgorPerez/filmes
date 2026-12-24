@@ -40,12 +40,15 @@ export const YEAR_IN_REVIEW = {
 
 export type CardFormat = 'story' | 'og'
 
+/** What the card says of a title, whichever list it came from. */
+export type CardTitle = Omit<YearHighlights['top'][number], 'day'>
+
 /** The titles the card lists: her highest Notas, else the first and the
  * last of the year. */
 export const cardTitles = (
   { top, first, last }: YearHighlights,
   format: CardFormat,
-): YearHighlights['top'] => {
+): readonly CardTitle[] => {
   const titles =
     top.length > 0
       ? top

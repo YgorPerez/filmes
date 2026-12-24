@@ -31,6 +31,8 @@ interface ReviewFilm {
   readonly poster: string | null
   /** The page it opens; a film's when absent. */
   readonly kind?: 'film' | 'show'
+  /** The last day of the year she saw it on, of one of the highest Notas. */
+  readonly day?: string | null
 }
 
 interface ReviewSeen extends ReviewFilm {
@@ -41,6 +43,7 @@ interface ReviewSeen extends ReviewFilm {
 }
 
 export interface ReviewValues {
+  /** The first of the ones she rated, the highest Notas first. */
   readonly top: ReadonlyArray<ReviewFilm>
   readonly first: ReviewSeen | null
   readonly last: ReviewSeen | null
@@ -63,7 +66,7 @@ const WORDS = {
   first: 'O primeiro',
   last: 'O último',
   sessions: 'Sessões',
-  favourite: 'O Filme escolhido de que mais gostou',
+  favourite: 'O título escolhido de que mais gostou',
   inYear: (n: number) =>
     n === 0
       ? 'Nenhuma Sessão no ano.'
@@ -71,9 +74,9 @@ const WORDS = {
 } as const
 
 const filmPoster = (
-  { filmId, title, rating, poster, kind }: ReviewFilm,
+  { filmId, title, rating, poster, kind, day = null }: ReviewFilm,
   more: Partial<StatsPoster> = {},
-) => posterOf({ id: filmId, title, rating, poster, kind, ...more })
+) => posterOf({ id: filmId, title, rating, poster, kind, day, ...more })
 
 const seenPoster = (seen: ReviewSeen, place: string): StatsPoster =>
   filmPoster(seen, {
@@ -138,11 +141,13 @@ export const reviewFacts = (facts: ReadonlyArray<StatsCount>) =>
   facts.filter(({ key }) => !TOLD.some(([told]) => told === key))
 
 /** The parts of the year's own story for a kind. `numbers` are those of her
- * Estatísticas of the same cut. */
+ * Estatísticas of the same cut, and `rated` how many titles she rated in it:
+ * the rest of the highest Notas come a page at a time. */
 export const reviewParts = (
   values: ReviewValues,
   kind: StatsKind,
   numbers: StatsValues['numbers'] = [],
+  rated = 0,
 ): Pick<StatsPartsPage, 'parts' | 'titles'> => {
   const { top, favourite } = values
   const marks = marksOf(values)
@@ -165,7 +170,10 @@ export const reviewParts = (
       WITH_SESSIONS.has(kind) ? sessionsPart(values) : null,
     ].filter(isPresent),
     titles: {
-      top: wholeOf(top.map((film) => filmPoster(film))),
+      top: {
+        ...wholeOf(top.map((film) => filmPoster(film))),
+        total: Math.max(top.length, rated),
+      },
       marks: wholeOf(marks),
       favourite: wholeOf(
         favourite
@@ -212,7 +220,12 @@ export const reviewPage = (
 ): ReviewPage => {
   const whole = statsPage(year, scope)
   const page = { ...whole, facts: reviewFacts(whole.facts) }
-  const { parts, titles } = reviewParts(values, scope.kind, year.numbers)
+  const { parts, titles } = reviewParts(
+    values,
+    scope.kind,
+    year.numbers,
+    year.ratings.count,
+  )
   const told = parts.map(
     (part) => ({ section: 'story', id: part.id, part }) as const,
   )

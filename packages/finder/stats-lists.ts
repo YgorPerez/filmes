@@ -62,6 +62,8 @@ export const STATS_LISTS = {
   back: 'Voltar',
   gallery: 'Ver na Galeria',
   sides: 'Faltam ou vistos',
+  /** The chips over the whole lists of several. */
+  whose: 'De quem',
   pages: {
     more: 'Mais',
     loading: 'Trazendo mais…',
@@ -112,9 +114,12 @@ export interface StatsTab {
   readonly label: string
 }
 
-/** Whether the entries of a list are people, who have a photo. */
-export const isOfPeople = (of: string) =>
-  of !== 'studios' && WHO.some(([id]) => id === of)
+/** Whether the entries of a list are people, who have a photo. A list may
+ * be said to be of one Pessoa of several: `@ana directors`. */
+export const isOfPeople = (of: string) => {
+  const list = of.slice(of.indexOf(' ') + 1)
+  return list !== 'studios' && WHO.some(([id]) => id === list)
+}
 
 /** The lists with something in them, in the page's order. */
 export const listsOf = (present: ReadonlyArray<string>, decades: boolean) => {

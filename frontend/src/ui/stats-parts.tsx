@@ -1,9 +1,10 @@
-import { useId } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import type { StatsPerson } from '@filmes/finder/stats-page'
 import {
   type StatsLine,
   type StatsPart,
   type StatsPartsPage,
+  type StatsWhole,
 } from '@filmes/finder/stats-parts'
 import { STATS_PAGE } from '@filmes/finder/stats-page'
 import { Avatar } from './ds/avatar'
@@ -11,7 +12,7 @@ import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { personFill } from './ds/person-fill'
 import { useKeptChoice } from './kept-choice'
-import { Behind } from './stats-behind'
+import { AllEntries, Behind, SeeAll } from './stats-behind'
 import { Chart, Counts, SIDE_BY_SIDE, Time } from './stats-opening'
 import type { StatsSource } from './stats-titles'
 
@@ -128,7 +129,16 @@ function Section({
       aria-labelledby={titleId}
       className="flex min-w-0 scroll-mt-4 flex-col gap-3"
     >
-      {apart && head}
+      {part.part === 'lines' && part.all?.[0] ? (
+        <EachWhole
+          part={part}
+          first={part.all[0]}
+          head={head}
+          source={source}
+        />
+      ) : (
+        apart && head
+      )}
       {part.part === 'shelf' && (
         <Behind
           source={source}
@@ -146,6 +156,37 @@ function Section({
         </>
       )}
     </section>
+  )
+}
+
+/** The title of lines that are the first of each Pessoa's list, and "Ver
+ * todos" beside it. */
+function EachWhole({
+  part: { title, all },
+  first,
+  head,
+  source,
+}: {
+  part: Extract<StatsPart, { part: 'lines' }>
+  first: StatsWhole
+  head: ReactNode
+  source: StatsSource
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="flex min-h-11 items-center justify-between gap-3">
+      {head}
+      <SeeAll of={title} onAll={() => setOpen(true)} />
+      <AllEntries
+        source={source}
+        of={first.of}
+        each={all}
+        order="watched"
+        title={title}
+        open={open}
+        onClose={() => setOpen(false)}
+      />
+    </div>
   )
 }
 
