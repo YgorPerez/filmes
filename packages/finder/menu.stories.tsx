@@ -116,6 +116,31 @@ async function until(what: string, found: () => boolean) {
     if (performance.now() - start > 10_000) throw new Error('No ' + what)
 }
 
+/** Only destinations, the same on Início and beside Você (#3424). It replaces
+ * the entries of #2194 and #3035, and the report's item of #2931. */
+export const TVDestinations = {
+  ...tv,
+  render: () => <Shell />,
+  play: async ({ canvasElement }: Room) => {
+    const holds = (page: string) => {
+      const names = [
+        ...canvasElement.querySelectorAll('[data-testid^="menu/"]'),
+      ].map((item) => item.getAttribute('aria-label'))
+      if (names.join(', ') !== 'Início, Explorar, Sessões, Buscar, Você')
+        throw new Error(page + ' has the menu ' + names.join(', '))
+    }
+    holds('Início')
+    canvasElement
+      .querySelector<HTMLElement>('[data-testid="menu/you"]')!
+      .click()
+    await until(
+      'Você',
+      () => !!canvasElement.textContent?.includes('Meu gosto'),
+    )
+    holds('Você')
+  },
+}
+
 /** From Início to Você and back: at every change of the page there is one
  * menu, and what shows is one page. */
 export const TVPages = {

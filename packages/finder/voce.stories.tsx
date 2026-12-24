@@ -49,7 +49,7 @@ function Voce({
           lists: press,
           stats: press,
           household: press,
-          ...(!television && { scan: press, remote: press }),
+          ...(television ? { connect: press } : { scan: press, remote: press }),
           downloads: press,
           settings: press,
           about: press,
@@ -70,7 +70,27 @@ export const PhoneUpdateReady = {
   render: () => <Voce television={false} updateReady />,
 }
 
-export const TV = { ...tv, render: () => <Voce television /> }
+type Room = { canvasElement: HTMLElement }
+
+const pressable = (room: HTMLElement) =>
+  [...room.querySelectorAll('[role="button"], button')].map(
+    (row) => row.getAttribute('aria-label') ?? row.textContent ?? '',
+  )
+
+/** Conectar celular (#3035) and Relatar problema (#2931) left the TV's menu
+ * (#3424): their rows are here. */
+export const TV = {
+  ...tv,
+  render: () => <Voce television />,
+  play: ({ canvasElement }: Room) => {
+    const rows = pressable(canvasElement)
+    const casa = rows.findIndex((row) => row.startsWith('Casa'))
+    if (!rows[casa + 1]?.startsWith('Conectar celular'))
+      throw new Error('No Conectar celular after Casa: ' + rows.join(', '))
+    if (!rows.some((row) => row.startsWith('Relatar problema')))
+      throw new Error('No Relatar problema: ' + rows.join(', '))
+  },
+}
 
 function Ajustes({ television }: { television: boolean }) {
   return (
@@ -94,4 +114,14 @@ export const PhoneSettings = {
   render: () => <Ajustes television={false} />,
 }
 
-export const TVSettings = { ...tv, render: () => <Ajustes television /> }
+/** The site's pages by QR, "No celular" until #3424, are not taken for
+ * Conectar celular. */
+export const TVSettings = {
+  ...tv,
+  render: () => <Ajustes television />,
+  play: ({ canvasElement }: Room) => {
+    const rows = pressable(canvasElement)
+    if (!rows.some((row) => row.startsWith('Site no celular')))
+      throw new Error('No Site no celular: ' + rows.join(', '))
+  },
+}

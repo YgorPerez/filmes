@@ -52,7 +52,7 @@ void test('the phone limits the feed to its active account, while the TV has a s
   })
   assert.deepEqual(
     tv.map((item) => item.label),
-    ['Início', 'Explorar', 'Sessões', 'Você', 'Buscar'],
+    ['Início', 'Explorar', 'Sessões', 'Buscar', 'Você'],
   )
   assert.equal(screenTab({ kind: 'shelf', search: { query: '' } }), 'explore')
   assert.equal(screenTab({ kind: 'shelf' }), 'today')

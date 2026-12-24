@@ -239,6 +239,14 @@ void test('a failed page leaves; Downloads goes back to her launch', () => {
     assert.deepEqual(backStep({ kind }, false), { step: 'downloads' })
 })
 
+void test('Conectar celular goes back to its row of Você (#3424)', () => {
+  const menu = { kind: 'menu', focus: 'connect', back: { kind: 'shelf' } }
+  assert.deepEqual(backStep({ kind: 'connect', back: menu }, true), {
+    step: 'show',
+    to: menu,
+  })
+})
+
 void test('Downloads opened from Você goes back to its row (#2955)', () => {
   const menu = { kind: 'menu', focus: 'downloads' }
   assert.deepEqual(backStep({ kind: 'downloads', menu }, true), {

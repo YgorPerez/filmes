@@ -37,7 +37,7 @@ const hint = 'text-body-m text-fg-2'
 
 /** A row of Você or of Ajustes, by what it opens; `preview`, her face and
  * name over Você, which open her Perfil. */
-export type MenuRow = YouRow | SettingsRow | 'preview' | 'remote'
+export type MenuRow = YouRow | SettingsRow | 'preview' | 'remote' | 'connect'
 
 type MenuRows = {
   /** What each row opens. A row with nothing to open is not drawn: Conta on
@@ -47,10 +47,18 @@ type MenuRows = {
   focus?: MenuRow
 }
 
-/** Você's rows, with the phone's Controlar TV (#3037) after Ler QR: where
- * the TV's code is typed. It is not in `YOU_ROWS`, which the site loads. */
+/** Você's rows, with the two ends of the remote after Ler QR: the phone's
+ * Controlar TV (#3037), where the TV's code is typed, and the TV's Conectar
+ * celular (#3424), which shows it. They are not in `YOU_ROWS`, which the site
+ * loads. */
 const APP_ROWS = YOU_ROWS.flatMap<{ id: MenuRow; label: string }>((row) =>
-  row.id === 'scan' ? [row, { id: 'remote', label: 'Controlar TV' }] : [row],
+  row.id === 'scan'
+    ? [
+        row,
+        { id: 'remote', label: 'Controlar TV' },
+        { id: 'connect', label: 'Conectar celular' },
+      ]
+    : [row],
 )
 
 /** The rows of a menu that open something; the TV starts on the one she

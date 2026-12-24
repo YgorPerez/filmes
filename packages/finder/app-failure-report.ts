@@ -1,6 +1,7 @@
 import type { AppPlace } from './app-errors.ts'
 import { errorFacts } from './error-facts.ts'
 import type { Failure, FailureReceiver, PageFailure } from './failure-report.ts'
+import { routePlace } from './routes.ts'
 
 // The app's screens and their Relatórios de falha (#2930), the site's web-failure-report.ts. The native `falha`
 // (FailureReports.kt) has the login and says what the device is; it always answers, so a report never signs her out.
@@ -44,7 +45,8 @@ export function appFailures(call: Call, guest: () => boolean) {
  * device's own (ReportSheet.kt), the same the player opens, so it can take a
  * picture of the page under it. `child`: one only the page knows, on a Link
  * da Sessão. `secret`: the page shows the Casa's password or its link
- * (#3206), so the sheet takes no picture of it. */
+ * (#3206), or is not the one she reports, so the sheet takes no picture of
+ * it. */
 export function reportPage(
   call: Call,
   { route, film, watchers, guest }: AppPlace,
@@ -55,6 +57,35 @@ export function reportPage(
     'relatar',
     JSON.stringify({ guest, watchers, report, ...said }),
   ).catch(() => undefined)
+}
+
+/** Você and every page under it, the Downloads she opens there included. */
+const UNDER_YOU = /^\/(?:voce|downloads)(?:\/|$)/
+
+/** On the TV "Relatar problema" is a row of Você (#3424), so what she reports
+ * from there is the page she was on before: the report says that one, and
+ * takes no picture of Você. `owner` is the profile in use, whose pages these
+ * are; none outside one, where a report is about the page she is on. */
+export function pageBeforeYou() {
+  let before: { owner: string; path: string; title?: string } | undefined
+  return {
+    /** The page on the screen; no `path` while one is on its way. */
+    see(owner: string | undefined, path?: string, title?: string) {
+      if (owner !== before?.owner) before = undefined
+      if (owner && path && !UNDER_YOU.test(path))
+        before = { owner, path, title }
+    },
+    /** What a report sent from `place` says. */
+    reported(owner: string | undefined, place: AppPlace, title?: string) {
+      if (!owner || !UNDER_YOU.test(place.route ?? '')) return { place, title }
+      const left = before?.owner === owner ? before : undefined
+      return {
+        place: left ? { ...place, ...routePlace(left.path) } : place,
+        title: left?.title,
+        secret: true,
+      }
+    },
+  }
 }
 
 /** How the reports of a Conta stand (#2925): sent on their own or not, and

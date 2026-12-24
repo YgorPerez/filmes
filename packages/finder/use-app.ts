@@ -86,7 +86,6 @@ import { backShown, landShown, toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
 import { readQr } from './read-qr'
-import { optionRowLabel } from './player-options'
 import { toast } from './toast'
 import { similarDraft, type AskDraft } from './request-guide'
 import { placePath, screenPath, type Place } from './routes'
@@ -1275,7 +1274,7 @@ export function useApp() {
   function navigation(shell: ShelfScreen) {
     const { chooser } = shell
     const go = tabActions(shell)
-    const entries = deviceDestinations({
+    return deviceDestinations({
       television: device.television,
       person: chooser.person,
       account: verifiedPerson,
@@ -1298,24 +1297,6 @@ export function useApp() {
           ? avatarImage(chooser.avatar?.id, 'png', device.origin)
           : undefined,
     }))
-    if (!device.television) return entries
-    const problem = {
-      name: optionRowLabel('report'),
-      icon: 'flag',
-      go: () => report(),
-    }
-    return [
-      ...entries,
-      {
-        name: 'Conectar celular',
-        icon: 'connect',
-        go: () => {
-          interrupt()
-          setScreen({ kind: 'connect', back: shell })
-        },
-      },
-      problem,
-    ]
   }
   const tvSearch =
     device.television &&

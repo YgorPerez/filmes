@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   appFailures,
   failureReports,
+  pageBeforeYou,
   reportPage,
 } from './app-failure-report.ts'
 import {
@@ -90,6 +91,57 @@ void test('a page with the Casa’s password or link says so to the sheet (#3206
   const place = { route: '/', watchers: ['ana'], guest: false }
   reportPage(call, place, { secret: true })
   assert.equal(asked[0]?.secret, true)
+})
+
+const at = (route: string, film?: string) => ({
+  route,
+  film,
+  watchers: ['ana'],
+  guest: false,
+})
+
+void test('a report from Você is about the page before it, with no picture (#3424)', () => {
+  const pages = pageBeforeYou()
+  const title = at('/filme/$id', 'tt9000101')
+  pages.see('ana', '/filme/tt9000101', 'Farol')
+  assert.deepEqual(pages.reported('ana', title, 'Farol'), {
+    place: title,
+    title: 'Farol',
+  })
+  for (const [path, route] of [
+    ['/voce', '/voce'],
+    ['/voce/administrar', '/voce/$secao'],
+    ['/downloads/ana', '/downloads/$pessoa'],
+  ] as const) {
+    // Você on its way has no path of its own.
+    pages.see('ana', undefined)
+    pages.see('ana', path)
+    assert.deepEqual(pages.reported('ana', at(route), undefined), {
+      place: title,
+      title: 'Farol',
+      secret: true,
+    })
+  }
+})
+
+void test('a report from Você never says the page of another profile', () => {
+  const pages = pageBeforeYou()
+  const you = { place: at('/voce'), title: undefined, secret: true }
+  pages.see('ana', '/sessoes')
+  assert.deepEqual(pages.reported('lia', at('/voce'), undefined), you)
+  // She left it for Quem vai assistir? and came back.
+  pages.see(undefined, '/perfis')
+  pages.see('ana', '/voce')
+  assert.deepEqual(pages.reported('ana', at('/voce'), undefined), you)
+})
+
+void test('outside a profile a report is about the page she is on', () => {
+  const pages = pageBeforeYou()
+  const downloads = at('/downloads')
+  assert.deepEqual(pages.reported(undefined, downloads, undefined), {
+    place: downloads,
+    title: undefined,
+  })
 })
 
 void test('the switch and the strip are the profile’s; none without a Conta', async () => {

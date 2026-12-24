@@ -133,8 +133,8 @@ export function ConnectPhone({ code }: { code: string | null }) {
     return (
       <Card title="Conectar o celular à TV">
         <p className="text-pretty">
-          Este código não vale. Na TV, abra o menu, escolha Conectar celular e
-          leia o QR de novo.
+          Este código não vale. Na TV, abra Você › Conectar celular e leia o QR
+          de novo.
         </p>
       </Card>
     )
