@@ -94,7 +94,7 @@ async function brunoHandsOff(page: Page, guest: string) {
   else await vote(page, 'Topo')
   const position = (at: number) =>
     phoneSwipe(page)
-      .getByText('Filme ' + at + ' de 8', { exact: true })
+      .getByText('Título ' + at + ' de 8', { exact: true })
       .first()
   await expect(position(2)).toBeVisible()
   await expectTurnHeader(page)
@@ -618,7 +618,9 @@ test(
     await page.goto('/sessoes/nova')
     await callPresente(page, guest.name)
     await recommendWithSwipe(page, '1')
-    await expect(phoneSwipe(page)).toContainText('8 filmes · meta de 3 aceites')
+    await expect(phoneSwipe(page)).toContainText(
+      '8 títulos · meta de 3 aceites',
+    )
     await expect(
       phoneSwipe(page).getByRole('button', { name: 'Votar por link' }),
     ).toBeInViewport()
@@ -738,8 +740,8 @@ test('large groups see the real supply and capped goal before starting', async (
     await pressVote(page)
     await expect(phoneSwipe(page)).toContainText(
       size === 2
-        ? '1 filme · aceite se quiser'
-        : '20 filmes · meta de ' + goal + ' aceites',
+        ? '1 título · aceite se quiser'
+        : '20 títulos · meta de ' + goal + ' aceites',
     )
   }
 })
@@ -794,7 +796,7 @@ async function threeSurvivors(page: Page) {
   await dialog.getByRole('button', { name: 'Começar com ' + host.name }).click()
   await pastTutorial(page)
   const position = (at: number) =>
-    dialog.getByText(new RegExp('^Filme ' + at + ' de ')).first()
+    dialog.getByText(new RegExp('^Título ' + at + ' de ')).first()
   const pass = dialog.getByRole('button', { name: 'Passar a vez' })
   await expect(position(1)).toBeVisible()
   await expect(pass).toHaveCount(0)
@@ -854,10 +856,10 @@ test(
       await expect(position(at)).toBeVisible()
       const status = await dialog
         .getByRole('status')
-        .filter({ hasText: 'filme ' + at + ' de 3' })
+        .filter({ hasText: 'título ' + at + ' de 3' })
         .innerText()
       titles.push(
-        status.slice(status.indexOf(': ') + 2, status.lastIndexOf(', filme')),
+        status.slice(status.indexOf(': ') + 2, status.lastIndexOf(', título')),
       )
       await vote(page, at === 1 ? 'Topo' : 'Quero')
     }
@@ -1111,7 +1113,7 @@ test(
         await expect(mixed).toBeInViewport({ ratio: 1 })
         const back = dialog.getByRole('link', { name: 'Voltar ao Cartaz' })
         if (size === 4) {
-          await expect(dialog).toContainText('14 filmes · meta de 4 aceites')
+          await expect(dialog).toContainText('14 títulos · meta de 4 aceites')
           await expect(choices.last()).toBeInViewport({ ratio: 1 })
         } else {
           const position = () =>
@@ -1288,8 +1290,8 @@ networkTest(
     const choose = (name: string) =>
       dialog.getByRole('button', { name, exact: true, disabled: false }).click()
     const at = (n: number) =>
-      expect(dialog).toContainText('Filme ' + n + ' de 14')
-    await expect(dialog).toContainText('14 filmes · meta de 4 aceites')
+      expect(dialog).toContainText('Título ' + n + ' de 14')
+    await expect(dialog).toContainText('14 títulos · meta de 4 aceites')
     await choose('Começar com ' + host.name)
     await practice(page)
     await choose('Já vi')

@@ -64,7 +64,7 @@ async function choose({ userEvent }: Play) {
 
 /** Anime asks once more, and starts at Série (#3190). */
 async function chooseAnime({ userEvent }: Play) {
-  await press(userEvent)('Anime')
+  await userEvent.click(await find('[role=radio]', 'Anime'))
   await find('[aria-label]', 'Anime em série ou em filme?')
 }
 
