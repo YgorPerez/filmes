@@ -4,14 +4,8 @@ import { FinderLink, PreferredInApp } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
 import { watchLoading } from './player-loading'
-import {
-  frameClass,
-  PlayerLoading,
-  reveal,
-  Searching,
-  tap,
-  type Wait,
-} from './player-loading-screen'
+import { frameClass, reveal, tap } from './player-frame'
+import { PlayerLoading, Searching, type Wait } from './player-loading-screen'
 import { openStorage } from './billboard-marks'
 import {
   lazy,

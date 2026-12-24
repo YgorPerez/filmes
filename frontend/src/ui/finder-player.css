@@ -8,6 +8,7 @@
 @source './finder-player.tsx';
 @source './finder-player-panel.tsx';
 @source './player-loading-screen.tsx';
+@source './player-frame.ts';
 @source './finder-player-menu.tsx';
 @source './finder-skip.tsx';
 @source './finder-player-appearance.tsx';
