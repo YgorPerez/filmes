@@ -11,11 +11,11 @@ import { pendingShape } from '#/ui/page-pending'
 export const Route = createFileRoute('/_owner/pessoas/$pessoa/estatisticas')({
   validateSearch: (search) => ({
     ano: searchYear(search.ano) ?? undefined,
-    tipo: kindSearch(search.tipo, 'all'),
+    tipo: kindSearch(search.tipo),
   }),
   loaderDeps: ({ search }) => ({
     year: search.ano ?? null,
-    kind: searchKind(search.tipo, 'all'),
+    kind: searchKind(search.tipo),
   }),
   loader: async ({ params, deps }) => {
     const page = await readStatsPage({
@@ -34,7 +34,7 @@ function StatsRoute() {
   const { owner } = Route.useRouteContext()
   const { page } = Route.useLoaderData()
   const { ano, tipo } = Route.useSearch()
-  const kind = searchKind(tipo, 'all')
+  const kind = searchKind(tipo)
   return (
     <StatsScreen
       slug={pessoa}

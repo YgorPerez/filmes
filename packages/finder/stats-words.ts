@@ -5,13 +5,6 @@ export const STATS_TITLE = 'Estatísticas'
 export const STATS = {
   title: (own: boolean, name: string) =>
     own ? 'Estatísticas' : `Estatísticas de ${name}`,
-  /** The kind switch (#629). */
-  kinds: {
-    label: 'O que contar',
-    films: 'Filmes',
-    shows: 'Séries',
-    all: 'Tudo',
-  },
   /** The year tabs (#621). All time is "Sempre": "Tudo" is the kind
    * switch's (#1106). */
   tabs: { label: 'Período', all: 'Sempre' },
