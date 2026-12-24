@@ -1,3 +1,4 @@
+import type { YearHighlights } from '@filmes/engine'
 import { KIND_PARAM, type StatsKind } from '#/content/paths'
 import { yearInReviewTitle } from './page-pending'
 
@@ -34,4 +35,25 @@ export const YEAR_IN_REVIEW = {
   link: {
     year: (year: number) => `Retrospectiva de ${year}`,
   },
+}
+
+// The titles on the Retrospectiva's share image (#628, map #586).
+
+export type CardFormat = 'story' | 'og'
+
+/** The titles the card lists: her highest Notas, else the first and the
+ * last of the year. */
+export const cardTitles = (
+  { top, first, last }: YearHighlights,
+  format: CardFormat,
+): YearHighlights['top'] => {
+  const titles =
+    top.length > 0
+      ? top
+      : [first, last].filter(
+          (title, i, all): title is NonNullable<typeof title> =>
+            title !== null &&
+            all.findIndex((other) => other?.filmId === title.filmId) === i,
+        )
+  return titles.slice(0, format === 'story' ? 5 : 3)
 }

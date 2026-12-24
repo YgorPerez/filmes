@@ -11,6 +11,7 @@ import { starsText } from '@filmes/finder/stars'
 import { CONDENSED, fitText, wrapText } from './ds/card-text'
 import { CardLine, CardPoster, CardStars } from './ds/link-card'
 import { yearInReviewTitle } from './page-pending'
+import { cardTitles, type CardFormat } from './year-in-review-words'
 
 // The Retrospectiva's share image (#628, map #586): her year as one SVG the server turns into a PNG
 // (`platform/card-image.ts`) and the stories draw as it is. Two formats: `story` (1080×1920, a phone's
@@ -24,8 +25,6 @@ import { yearInReviewTitle } from './page-pending'
 // browser reads them from `ds/tokens.css`, the server writes the same values in before rendering. Text never wraps in an
 // SVG, so each line is cut to its width by an estimate of Archivo's letters.
 
-export type CardFormat = 'story' | 'og'
-
 const COPY = {
   heading: 'RETROSPECTIVA',
   top: 'As maiores Notas',
@@ -38,30 +37,13 @@ type CardTitle = YearHighlights['top'][number]
 /** Each title's poster, by its IMDb id; none without one. */
 type Posters = Readonly<Record<string, string>>
 
-/** The titles the card lists: her highest Notas, else the first and the
- * last of the year. */
-export const cardTitles = (
-  { top, first, last }: YearHighlights,
-  format: CardFormat,
-): ReadonlyArray<CardTitle> => {
-  const titles =
-    top.length > 0
-      ? top
-      : [first, last].filter(
-          (title, i, all): title is NonNullable<typeof title> =>
-            title !== null &&
-            all.findIndex((other) => other?.filmId === title.filmId) === i,
-        )
-  return titles.slice(0, format === 'story' ? 5 : 3)
-}
-
 /** The kind, where the card tells one: "Séries". */
 const kindLabel = (kind: StatsKind) =>
   kind === 'all'
     ? null
     : (STATS_KINDS.find((one) => one.kind === kind)?.label ?? null)
 
-export interface YearInReviewCardProps {
+interface YearInReviewCardProps {
   name: string
   year: number
   /** What it tells of the year, as the page that shares it. */

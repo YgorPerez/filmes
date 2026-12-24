@@ -1,12 +1,8 @@
 import type { StatsKind } from '@filmes/engine'
 import { searchKind } from '#/content/stats-search'
-import {
-  cardTitles,
-  YearInReviewCard,
-  type CardFormat,
-} from '#/ui/year-in-review-card'
-import { appEngine } from './engine'
-import { yearInReviewImagePage } from './stats'
+import { YearInReviewCard } from '#/ui/year-in-review-card'
+import { cardTitles, type CardFormat } from '#/ui/year-in-review-words'
+import { appYearInReviewImagePage } from './stats'
 import { currentOwner } from './owners'
 import type { FetchImage } from './card-image'
 import { serverEnv } from './server-env'
@@ -45,8 +41,7 @@ async function yearInReviewImage(
   request: ImageRequest,
   fetchImage: FetchImage,
 ): Promise<Uint8Array<ArrayBuffer> | 'unknown' | null> {
-  const page = await yearInReviewImagePage(
-    appEngine(),
+  const page = await appYearInReviewImagePage(
     request.handle,
     request.viewer,
     request.year,

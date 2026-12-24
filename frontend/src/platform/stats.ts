@@ -660,7 +660,7 @@ export const appPublicStatsPage = (
 
 /** What the share image tells (#3324): the story of the kind, the time and
  * the counts of the same cut, and the posters behind the time. */
-export interface YearInReviewImagePage extends PublicYearInReviewPage {
+interface YearInReviewImagePage extends PublicYearInReviewPage {
   readonly values: StatsValues
   /** Of what she saw, the ones she liked most first. */
   readonly wall: ReadonlyArray<string>
@@ -698,6 +698,14 @@ export async function yearInReviewImagePage(
     wall: titles.flatMap(({ poster }) => poster ?? []),
   }
 }
+
+/** The image for the site, on the process's engine. */
+export const appYearInReviewImagePage = (
+  handle: string,
+  viewer: string | null,
+  year: number,
+  kind: StatsKind,
+) => yearInReviewImagePage(appEngine(), handle, viewer, year, kind)
 
 /** `page` with the charts of the year and the years on offer. */
 async function withOpening<Page extends object>(
