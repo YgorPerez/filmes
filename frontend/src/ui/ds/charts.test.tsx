@@ -2,8 +2,7 @@
 import tokens from './tokens.css?raw'
 import { describe, afterEach, expect, it } from 'vite-plus/test'
 import { cleanup, render, screen, within } from '@testing-library/react'
-import { BarList, LineChart } from './bar-list'
-import { ChartTable, Columns, StatTile } from './stat-tile'
+import { ChartTable, StatTile } from './stat-tile'
 import { cx, TOKENS } from './cx'
 
 describe('charts', () => {
@@ -11,14 +10,6 @@ describe('charts', () => {
   // text or as a visually hidden table, every value of it.
 
   afterEach(cleanup)
-
-  /** The text a screen reader reads in `element`: without what is hidden. */
-  const readText = (element: Element) => {
-    const copy = element.cloneNode(true) as Element
-    for (const hidden of copy.querySelectorAll('[aria-hidden="true"]'))
-      hidden.remove()
-    return copy.textContent
-  }
 
   /** The text of each row of the table named `caption`, cells joined by `|`. */
   const rowsOf = (caption: string) =>
@@ -52,77 +43,6 @@ describe('charts', () => {
     render(<StatTile value={1234} label="filmes" />)
     expect(screen.getByText('1.234')).toBeTruthy()
     expect(screen.getByText('filmes')).toBeTruthy()
-  })
-
-  it('a bar list says each label and number, in order, with its link', () => {
-    render(
-      <BarList
-        caption="Diretores mais vistos"
-        items={[
-          { label: 'Helena Prado', value: 12, href: '/pessoa/helena' },
-          { label: 'Rui Lobo', value: 3, poster: null },
-        ]}
-      />,
-    )
-    const list = screen.getByRole('list', { name: 'Diretores mais vistos' })
-    expect(within(list).getAllByRole('listitem').map(readText)).toEqual([
-      'Helena Prado12',
-      'Rui Lobo3',
-    ])
-    expect(
-      within(list)
-        .getByRole('link', { name: 'Helena Prado' })
-        .getAttribute('href'),
-    ).toBe('/pessoa/helena')
-  })
-
-  it('columns put every label and value in the table', () => {
-    render(
-      <Columns
-        caption="Filmes por mês"
-        head={['Mês', 'Filmes']}
-        items={[
-          { label: 'jan', value: 4 },
-          { label: 'fev', value: 0 },
-          { label: 'mar', value: 11 },
-        ]}
-      />,
-    )
-    expect(rowsOf('Filmes por mês')).toEqual([
-      'Mês|Filmes',
-      'jan|4',
-      'fev|0',
-      'mar|11',
-    ])
-  })
-
-  it('a line gives each Presente a column and each point a cell', () => {
-    render(
-      <LineChart
-        caption="Satisfação"
-        head="Sessão"
-        labels={['out', 'nov', 'dez']}
-        series={[
-          {
-            person: { color: 1, initial: 'B', name: 'Bruno' },
-            values: [0.5, null, 0.75],
-          },
-          {
-            person: { color: 2, initial: 'V', name: 'Vera' },
-            values: [1, 0.25, 0],
-          },
-        ]}
-        format={(value) => `${value * 100}%`}
-      />,
-    )
-    expect(rowsOf('Satisfação')).toEqual([
-      'Sessão|Bruno|Vera',
-      'out|50%|100%',
-      'nov|—|25%',
-      'dez|75%|0%',
-    ])
-    // The legend names each Presente beside her colour.
-    expect(screen.getAllByText('Bruno').length).toBeGreaterThan(1)
   })
 })
 

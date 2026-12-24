@@ -1,7 +1,7 @@
 import { createContext, use, useEffect, useSyncExternalStore } from 'react'
 import type { Filters } from './discovery'
 import type { StatsScope } from './stats-page'
-import type { PagedList, StatsVisit } from './stats-visit'
+import type { PagedList, StatsVisit, VisitPage } from './stats-visit'
 
 // Where a piece of the Estatísticas of the phone and the TV stands (#3195): her visit, what the page counts and what a
 // poster and "Ver na Galeria" open.
@@ -24,7 +24,7 @@ export function useStatsPlace(): StatsPlace {
   return place
 }
 
-export function useVisit(visit: StatsVisit) {
+export function useVisit<Page extends VisitPage>(visit: StatsVisit<Page>) {
   return useSyncExternalStore(visit.subscribe, visit.get, visit.get)
 }
 

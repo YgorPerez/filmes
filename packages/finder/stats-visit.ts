@@ -2,6 +2,7 @@ import type { StatsOrder } from './stats-lists.ts'
 import type {
   AppStatsPage,
   StatsFace,
+  StatsOpening,
   StatsPeriodAsked,
   StatsPoster,
   StatsReads,
@@ -49,11 +50,16 @@ export type WholeList =
   /** A list of her progress: what is left of it and what she saw. */
   | { readonly list: 'sides'; readonly entry: StatsFace }
 
-export interface VisitState {
+/** What a visit knows of the page it is of: the lists that came with it. */
+export interface VisitPage {
+  readonly opening: Pick<StatsOpening, 'titles' | 'lists'>
+}
+
+export interface VisitState<Page extends VisitPage = VisitPage> {
   readonly asked: StatsPeriodAsked
   readonly status: Status
   /** The page of the cut before stays until the next one comes. */
-  readonly page: AppStatsPage | null
+  readonly page: Page | null
   /** What she chose in each part, by the part's name. */
   readonly picks: Readonly<Record<string, string>>
   /** The whole lists open over the page, each over the one before. */
@@ -62,14 +68,14 @@ export interface VisitState {
   readonly left: string | null
 }
 
-interface Page<T> {
+interface ListPage<T> {
   readonly total: number
   readonly items: readonly T[]
   readonly kinds: readonly string[]
   readonly late: boolean
 }
 
-function store<T>(first: T) {
+export function store<T>(first: T) {
   let state = first
   const watchers = new Set<() => void>()
   return {
@@ -87,7 +93,7 @@ function store<T>(first: T) {
   }
 }
 
-const listOf = <T>(page: Page<T>, before: readonly T[]): ListState<T> => {
+const listOf = <T>(page: ListPage<T>, before: readonly T[]): ListState<T> => {
   const items = [...before, ...page.items]
   return {
     items,
@@ -107,8 +113,8 @@ const NOTHING = {
 } as const
 
 function pagedList<T>(
-  here: Page<T> | null,
-  read: (offset: number) => Promise<Page<T>>,
+  here: ListPage<T> | null,
+  read: (offset: number) => Promise<ListPage<T>>,
 ): PagedList<T> {
   const list = store<ListState<T>>(here ? listOf(here, []) : NOTHING)
   // One that did not wait for its pictures asks for them once.
@@ -159,8 +165,16 @@ function pagedList<T>(
 
 const EVER: StatsPeriodAsked = { year: null, kind: 'all' }
 
-export function statsVisit(reads: StatsReads, from = EVER) {
-  const visit = store<VisitState>({
+/** Where a visit's page and its lists come from. */
+type VisitReads<Page> = Pick<StatsReads, 'titles' | 'entries'> & {
+  readonly page: (asked: StatsPeriodAsked) => Promise<Page>
+}
+
+export function statsVisit<Page extends VisitPage = AppStatsPage>(
+  reads: VisitReads<Page>,
+  from = EVER,
+) {
+  const visit = store<VisitState<Page>>({
     asked: from,
     status: 'idle',
     page: null,
@@ -243,4 +257,6 @@ export function statsVisit(reads: StatsReads, from = EVER) {
   }
 }
 
-export type StatsVisit = ReturnType<typeof statsVisit>
+export type StatsVisit<Page extends VisitPage = VisitPage> = ReturnType<
+  typeof statsVisit<Page>
+>

@@ -108,16 +108,6 @@ export const membersOf = (
   }))
 }
 
-/** Who a slug is: a member's name, else the name the page knows (a
- * Presente of a shared Session outside the group), never the slug. */
-export const nameIn =
-  (members: readonly Member[], names: Readonly<Record<string, string>> = {}) =>
-  (slug: string) =>
-    members.find((m) => m.slug === slug)?.name ?? names[slug] ?? SOMEONE
-
-/** A Pessoa the page has no name for. */
-const SOMEONE = 'outra Pessoa'
-
 /** "A", "A e B", "A, B e C". */
 const joined = (items: readonly string[]) =>
   items.length <= 1

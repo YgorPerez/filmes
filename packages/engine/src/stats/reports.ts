@@ -601,6 +601,10 @@ export interface GroupChosenFilm {
   readonly title: string | null
   readonly reactions: ReadonlyArray<ChosenReaction>
   readonly pickedBy: ReadonlyArray<string>
+  /** The Climas and the Restrições its Session asked, as `moods` and
+   * `constraints` of the stats name them. */
+  readonly moods: ReadonlyArray<string>
+  readonly constraints: ReadonlyArray<string>
 }
 
 export interface GroupSwap {
@@ -720,6 +724,8 @@ const choiceOf = ({ summary, front }: GroupSession): GroupChosenFilm[] => {
         reaction: r.reaction,
       })),
       pickedBy: pickedBy(front, film),
+      moods: askedIn(front, 'moods'),
+      constraints: askedIn(front, 'constraints'),
     },
   ]
 }

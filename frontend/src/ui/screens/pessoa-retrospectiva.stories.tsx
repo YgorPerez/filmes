@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { YearInReviewScreen } from '../stats'
+import { YearInReviewScreen } from '../stats-review'
 import { BRUNO_REVIEW } from './people-stats-samples.fixture'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 

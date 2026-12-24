@@ -1,0 +1,335 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { comparePage, type CompareValues } from './stats-compare.ts'
+import { groupPage, type GroupValues } from './stats-group.ts'
+import {
+  openingBehind,
+  personKey,
+  personOfKey,
+  type StatsPart,
+} from './stats-parts.ts'
+import { behindBar, posterName } from './stats-page.ts'
+import { reviewParts, type ReviewValues } from './stats-review.ts'
+
+// What the pages about several Pessoas and the Retrospectivas show, on every client (#3196, spec #3166, D26).
+
+const ANA = { key: 'ana', name: 'Você', color: 3, initial: 'A' }
+const RUI = { key: 'rui', name: 'Rui', color: 5, initial: 'R' }
+
+const chosen = (
+  session: string,
+  date: string,
+  film: string,
+  over: Partial<GroupValues['chosen'][number]> = {},
+): GroupValues['chosen'][number] => ({
+  session,
+  date,
+  film,
+  title: film,
+  poster: null,
+  pickedBy: [],
+  moods: [],
+  constraints: [],
+  reactions: [],
+  ...over,
+})
+
+const GROUP: GroupValues = {
+  people: [ANA, RUI],
+  sessions: 5,
+  told: 3,
+  versionsPerSession: 2.6,
+  chosen: [
+    chosen('s3', '2025-11-15', 'Sal', {
+      pickedBy: ['ana'],
+      moods: ['leve'],
+      reactions: [
+        { person: ANA, rating: 8, reaction: null },
+        { person: RUI, rating: null, reaction: 'disliked' },
+      ],
+    }),
+    chosen('s2', '2025-11-02', 'Sal', { constraints: ['até 2h'] }),
+    chosen('s1', '2024-03-08', 'Fronteira', { pickedBy: ['ana', 'rui'] }),
+  ],
+  pickedBy: [
+    { name: 'Você', person: ANA, count: 2 },
+    { name: 'Rui', person: RUI, count: 1 },
+    { name: 'Outro Presente', person: null, count: 1 },
+  ],
+  swapped: [
+    {
+      film: 'x',
+      title: 'Barulho',
+      poster: null,
+      count: 3,
+      by: ['você', 'Rui'],
+    },
+  ],
+  moods: [
+    { name: 'leve', count: 2 },
+    { name: 'pra pensar', count: 1 },
+  ],
+  constraints: [{ name: 'até 2h', count: 1 }],
+  satisfaction: [
+    {
+      session: 's2',
+      date: '2025-11-15',
+      people: { ana: 0.5, rui: null },
+      disagreement: null,
+    },
+    {
+      session: 's3',
+      date: '2025-11-15',
+      people: { ana: 0.8, rui: 0.64 },
+      disagreement: 0.16,
+    },
+  ],
+  bets: [{ person: 'ana', successes: 3, failures: 1 }],
+  compatibility: [],
+}
+
+const partOf = <P extends StatsPart['part']>(
+  parts: readonly StatsPart[],
+  id: string,
+  part: P,
+) => {
+  const found = parts.find((one) => one.id === id)
+  assert.equal(found?.part, part)
+  return found as Extract<StatsPart, { part: P }>
+}
+
+await test('a group counts its Sessões and opens the films behind each value', () => {
+  const page = groupPage(GROUP, null)
+  assert.equal(page.hero?.value, '3')
+  assert.deepEqual(
+    page.counts.map(({ value, label }) => `${value} ${label}`),
+    ['5 Sessões', '3 contadas'],
+  )
+  assert.equal(page.note, 'Cada Sessão precisou, em média, de 2 refazeres.')
+
+  // The month with the most opens, with both nights of the same film.
+  const { chart } = partOf(page.parts, 'escolhidos', 'chart')
+  const [months] = chart.views
+  assert.equal(months.chosen, 'month:11')
+  const inNovember = page.titles['month:11']!
+  assert.deepEqual(
+    inNovember.titles.map((title) => title.session),
+    ['s3', 's2'],
+  )
+  assert.equal(
+    posterName(inNovember.titles[0]!, ['15 nov 2025']),
+    'Sal, 15 nov 2025, Você 4 de 5 estrelas, Rui não gostou',
+  )
+  assert.deepEqual(
+    chart.views.map(({ id }) => id),
+    ['months', 'years', 'weekdays'],
+  )
+
+  const picked = partOf(page.parts, 'puxou', 'lines').lines
+  assert.deepEqual(
+    picked.map(({ caption, people, behind }) => [
+      caption,
+      people.map(({ color }) => color),
+      behind.map(({ of }) => page.titles[of]?.total),
+    ]),
+    [
+      ['Você: 2 filmes', [3], [2]],
+      ['Rui: 1 filme', [5], [1]],
+      // Someone this client does not name opens nothing.
+      ['Outro Presente: 1 filme', [], []],
+    ],
+  )
+  const moods = partOf(page.parts, 'climas', 'lines').lines
+  assert.deepEqual(
+    moods.map(({ caption, behind }) => [caption, behind.length]),
+    [
+      ['Leve: 2 Sessões', 1],
+      ['Pra pensar: 1 Sessão', 0],
+    ],
+  )
+})
+
+await test('what a page opens on comes with it: the chosen bar and the first line that opens', () => {
+  const page = groupPage(GROUP, null)
+  assert.deepEqual(openingBehind(page.parts), [
+    'month:11',
+    'picked:ana',
+    'session:s3',
+    'mood:leve',
+    'asked:até 2h',
+  ])
+  for (const key of openingBehind(page.parts)) assert.ok(page.titles[key], key)
+})
+
+await test('the Satisfação stands side by side, each one named, and opens on the last Sessão', () => {
+  const { chart } = partOf(groupPage(GROUP, null).parts, 'satisfacao', 'chart')
+  const [view] = chart.views
+  assert.deepEqual(view.people, [ANA, RUI])
+  assert.equal(view.chosen, 'session:s3')
+  assert.equal(view.bars[0]?.caption, '15 nov 2025: Você 50%, Rui sem reação')
+  assert.deepEqual(view.head, ['Sessão', 'Você', 'Rui'])
+  assert.deepEqual(view.rows, [
+    ['15 nov 2025', '50%', 'sem reação'],
+    ['15 nov 2025 · 2', '80%', '64%'],
+  ])
+  assert.deepEqual(behindBar(view.bars[1]!), [
+    { of: 'session:s3', caption: '15 nov 2025 · 2: Sal' },
+  ])
+  // One Pessoa alone has nobody to stand beside.
+  const alone = groupPage({ ...GROUP, people: [ANA] }, null)
+  assert.ok(!alone.parts.some(({ id }) => id === 'satisfacao'))
+})
+
+await test('a Retrospectiva of many tells what they liked most, and how each ended the year', () => {
+  const { versionsPerSession: _, ...values } = GROUP
+  const page = groupPage(
+    {
+      ...values,
+      satisfaction: GROUP.satisfaction.slice(-1),
+      review: {
+        liked: { session: 's3', mean: 9 },
+        divided: { session: 's2' },
+      },
+    },
+    2025,
+  )
+  assert.equal(page.note, null)
+  assert.deepEqual(
+    page.parts.slice(0, 2).map(({ id, lead }) => [id, lead]),
+    [
+      ['mais-querido', 'Média 4,5 de 5 estrelas.'],
+      ['mais-dividiu', 'A maior distância entre a reação de um e a de outro.'],
+    ],
+  )
+  const standing = partOf(page.parts, 'satisfacao', 'lines')
+  assert.deepEqual(
+    standing.lines.map(({ caption }) => caption),
+    ['Você: 80%', 'Rui: 64%'],
+  )
+  assert.equal(
+    standing.note,
+    'Discordância: 16% entre o mais e o menos satisfeito.',
+  )
+})
+
+await test('a group with nothing told says so', () => {
+  const page = groupPage(
+    { ...GROUP, told: 0, chosen: [], pickedBy: [], satisfaction: [] },
+    null,
+  )
+  assert.equal(page.hero, null)
+  assert.match(
+    partOf(page.parts, 'escolhidos', 'words').lead!,
+    /Nenhuma Sessão contada ainda/,
+  )
+})
+
+const side = (
+  person: CompareValues['sides'][number]['person'],
+  films: number,
+  buckets: number[],
+  drama: number,
+) => ({
+  person,
+  films,
+  mean: 7.6,
+  buckets,
+  genres: [{ key: 'Drama', label: 'Drama', films: drama }],
+  directors: [],
+  decades: [
+    { decade: 1990, films: films / 2 },
+    { decade: 2000, films: films / 4 },
+  ],
+})
+
+const COMPARED: CompareValues = {
+  sides: [
+    side(ANA, 100, [0, 0, 0, 0, 0, 0, 0, 5, 5, 0], 50),
+    side(RUI, 20, [0, 0, 0, 0, 0, 0, 0, 1, 0, 0], 2),
+  ],
+  pair: {
+    agreement: 0.72,
+    bothSeen: 12,
+    shared: 1,
+    minShared: 5,
+    bothLoved: [{ id: 'x', title: 'Sal', poster: null, ratings: [9, 10] }],
+    disagreements: [],
+  },
+}
+
+await test('a comparison is a share of each one’s films, and opens hers', () => {
+  const page = comparePage(COMPARED)
+  assert.deepEqual(
+    page.counts.map(({ caption }) => caption),
+    ['72% de acordo', '12 filmes vistos em comum', '1 filme com nota em comum'],
+  )
+  const [ratings] = partOf(page.parts, 'notas', 'chart').chart.views
+  // The latest of the Notas where they are furthest apart.
+  assert.equal(ratings.chosen, 'rating:9')
+  assert.equal(ratings.bars[7]?.caption, '4 estrelas: Você 50%, Rui 100%')
+  assert.deepEqual(ratings.bars[8]?.behind, [
+    { of: '@ana rating:9', caption: 'Você, 4,5 estrelas: 5 filmes' },
+  ])
+  const [drama] = partOf(page.parts, 'generos', 'lines').lines
+  assert.equal(drama?.caption, 'Drama: Você 50%, Rui 10%')
+  assert.deepEqual(
+    drama?.behind.map(({ of }) => of),
+    ['@ana genres/Drama', '@rui genres/Drama'],
+  )
+  // No director in either's most watched: no section that says nothing.
+  assert.ok(!page.parts.some(({ id }) => id === 'diretores'))
+  assert.equal(page.titles.loved?.titles[0]?.said?.[1]?.rating, 10)
+  assert.equal(
+    partOf(page.parts, 'discordam', 'words').lead,
+    'Aparece a partir de 5 filmes com nota em comum.',
+  )
+})
+
+await test('a key says whose titles it opens', () => {
+  assert.deepEqual(personOfKey(personKey('ana', 'directors/Q1')), {
+    person: 'ana',
+    of: 'directors/Q1',
+  })
+  assert.equal(personOfKey('mood:pra pensar'), null)
+})
+
+const seen = (count: number, filmId: string, date: string) => ({
+  count,
+  filmId,
+  date,
+  title: filmId,
+  rating: null,
+  poster: null,
+})
+
+const REVIEW: ReviewValues = {
+  top: [{ filmId: 'a', title: 'Sal', rating: 10, poster: null }],
+  first: seen(1, 'a', '2025-01-05'),
+  last: seen(50, 'a', '2025-12-30'),
+  milestones: [seen(50, 'a', '2025-12-30')],
+  sessions: 1,
+  favourite: null,
+}
+
+await test('a year’s story: the best, its marks once each, and the Sessões only when they came', () => {
+  const { parts, titles } = reviewParts(REVIEW, 'films')
+  assert.deepEqual(
+    parts.map(({ id, lead }) => [id, lead]),
+    [
+      ['maiores-notas', null],
+      ['marcos', null],
+      ['sessoes', '1 Sessão no ano.'],
+    ],
+  )
+  assert.deepEqual(
+    titles.marks?.titles.map(({ under }) => under),
+    [
+      ['O primeiro', '5 jan'],
+      ['O último', '30 dez'],
+    ],
+  )
+  const { sessions: _, favourite: __, ...open } = REVIEW
+  assert.ok(!reviewParts(open, 'all').parts.some(({ id }) => id === 'sessoes'))
+  // The Séries have no film to tell.
+  assert.deepEqual(reviewParts(REVIEW, 'shows').parts, [])
+})

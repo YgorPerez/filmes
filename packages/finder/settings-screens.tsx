@@ -1,3 +1,4 @@
+import { Chevron } from './mark-glyph'
 import { ABOUT } from './about-words'
 import {
   BackLink,
@@ -95,9 +96,7 @@ export function YouMenuPage({
             <TextClassContext value={undefined}>
               <View className="flex-1">{title}</View>
             </TextClassContext>
-            <Text accessible={false} className="text-title-m text-fg-2">
-              ›
-            </Text>
+            <Chevron to="right" />
           </View>
         </Button>
       ) : (
@@ -217,9 +216,7 @@ export function ChoiceField({
             <Text className={hint}>{title}</Text>
             <Text className={label}>{current}</Text>
           </View>
-          <Text accessible={false} className={label}>
-            ⌄
-          </Text>
+          <Chevron to="down" />
         </View>
       </Choice>
       {open && (
