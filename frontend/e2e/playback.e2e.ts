@@ -1755,7 +1755,7 @@ test('a shelf link plays the film, records one viewing past 90% and accepts a la
   await seek(54)
   expect(reports).toHaveLength(0)
   await seek(55)
-  const prompt = page.getByRole('group', { name: 'Sua nota para o filme' })
+  const prompt = page.getByRole('group', { name: 'Sua nota para o título' })
   await expect(prompt).toBeVisible()
   await snap(page, info, 'rating', prompt)
   await seek(10)
@@ -1808,7 +1808,7 @@ test('native subtitles follow the profile, and skipping a Nota keeps the Assisti
   })
   await page.getByRole('button', { name: 'Pular nota' }).click()
   await expect(
-    page.getByRole('group', { name: 'Sua nota para o filme' }),
+    page.getByRole('group', { name: 'Sua nota para o título' }),
   ).toHaveCount(0)
   const { seen } = await engineRun((engine) => engine.run(personView('bruno')))
   expect(
@@ -4810,6 +4810,24 @@ test('a paused rewatch takes priority over a caught-up show', async ({
     .toBeGreaterThanOrEqual(23)
 })
 
+/** Holds a film that is playing where it is, with nothing more to play. */
+async function stall(video: Locator) {
+  // The player starts the file once it opens: a pause from before that
+  // holds nothing, and the clock goes on under the stall (#3155).
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await video.evaluate((element: HTMLVideoElement) => {
+    element.pause()
+    Object.defineProperties(element, {
+      paused: { value: false },
+      readyState: { value: 2 },
+      buffered: { value: { length: 0 } },
+      load: { value: () => {} },
+    })
+  })
+}
+
 for (const replacement of [false, true]) {
   test(`retry after a terminal stall excludes the ${replacement ? 'replacement' : 'only source'} after reordering`, async ({
     page,
@@ -4850,20 +4868,7 @@ for (const replacement of [false, true]) {
       await video.dispatchEvent('error')
       await expect(video).toHaveAttribute('src', /file=b/)
     }
-    // The player starts the file once it opens: a pause from before that
-    // holds nothing, and the clock goes on under the stall (#3155).
-    await expect
-      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-      .toBeGreaterThan(0)
-    await video.evaluate((element: HTMLVideoElement) => {
-      element.pause()
-      Object.defineProperties(element, {
-        paused: { value: false },
-        readyState: { value: 2 },
-        buffered: { value: { length: 0 } },
-        load: { value: () => {} },
-      })
-    })
+    await stall(video)
     await page.clock.runFor(replacement ? 16000 : 32000)
     await page.getByRole('button', { name: 'Tentar novamente' }).click()
     await expect.poll(() => requests.length).toBe(replacement ? 3 : 2)

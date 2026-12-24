@@ -3,7 +3,10 @@
 // read as they came by the web routes and by `/api/pessoal/*` on the phone and the TV. Plain JSON types: each host
 // draws them its own way, and the words several hosts say live in `personal.ts`.
 
+import type { TitleKindName } from '@filmes/engine/title-word'
+import type { KindFields } from './kind-choices.ts'
 import type { DiaryDone, DiaryPost } from './diary.ts'
+import type { FriendInviteView } from './friend-invite.ts'
 import type { SeenCounts } from './seen-words.ts'
 import { starsLabel } from './stars.ts'
 
@@ -80,6 +83,10 @@ export type HistoryView = {
   readonly total: number
   /** What she saw, counted as the viewer may see it. */
   readonly counts: SeenCounts
+  /** The kinds worth offering over the whole Diário (#3189); a page kept from before does not say. */
+  readonly kinds?: readonly TitleKindName[]
+  /** The kinds the page was cut by, which the app writes on it: none, every one. */
+  readonly cut?: KindFields
   /** The cursor of the next page; `null` on the last. */
   readonly next: string | null
 }
@@ -183,6 +190,9 @@ export type WriteupsView = {
 
 export type ListItemView = {
   readonly film: string
+  /** What the title is (#3189); a page kept from before does not say. */
+  readonly kind?: 'film' | 'show'
+  readonly anime?: true
   readonly title: string
   readonly year: number | null
   readonly note: string | null
@@ -221,6 +231,8 @@ export type FavoriteView = {
   readonly title: string
   readonly year: number | null
   readonly poster: string | null
+  /** A series or a film (#3197); a page kept from before does not say. */
+  readonly kind?: 'film' | 'show'
 }
 
 /** A Perfil as the viewer sees it: the header, her Favoritos, her Listas and, for another's, whether she follows it. */
@@ -268,11 +280,20 @@ export type FollowListView = {
   }
 }
 
-/** "Encontrar pessoas": the Perfis a text finds and the ones she shares a Sessão or a Casa with. */
+/** Adicionar amigos (#3200): the Perfis a text finds or, without one, the ones she shares a Sessão or a Casa with. */
 export type ProfileSearchView = {
   readonly query: string
   readonly results: readonly (SocialPerson & { readonly following: boolean })[]
-  readonly suggestions: readonly SocialPerson[]
+  readonly suggestions: readonly (SocialPerson & {
+    /** How many Sessões they were in together. */
+    readonly sessions?: number
+    /** Whether they share a Casa. */
+    readonly household?: boolean
+    /** Followed from this list, where she still shows. */
+    readonly following?: boolean
+  })[]
+  /** How many she follows, read with the suggestions; null when it could not be. */
+  readonly follows?: number | null
 }
 
 export type CommentView = {
@@ -315,6 +336,10 @@ export type FlagReasonView = keyof typeof FLAG_REASON_LABELS
  * run, as her Conta. */
 export type SocialActions = {
   seguir: { handle: string; on: boolean }
+  /** Her Convite de amizade (#3201), made when she has none; `open` opens her
+   * Perfil first, which a paired TV may not. */
+  'convite-criar': { open: boolean }
+  'convite-cancelar': Record<string, never>
   curtir: { target: string; on: boolean }
   comentar: { target: string; text: string }
   'comentario-apagar': { id: string }
@@ -332,6 +357,8 @@ export type SocialActions = {
   'lista-copiar': { id: string }
   denunciar: { target: string; reason: FlagReasonView; text?: string }
   bloquear: { handle: string }
+  /** Her Favoritos (#3197): the whole list, in its new order. */
+  favoritos: { films: readonly string[] }
   /** Edits or removes an entry of her Diário (#2983). */
   diario: DiaryPost
 }
@@ -340,7 +367,12 @@ export type SocialAction = keyof SocialActions
 
 /** What an action answers: done (a new Lista's id when it made one), or the engine's refusal code. */
 export type SocialActionResult =
-  | { ok: true; id?: string; warning?: DiaryDone['warning'] }
+  | {
+      ok: true
+      id?: string
+      warning?: DiaryDone['warning']
+      invite?: FriendInviteView
+    }
   | { error: string }
 
 export function seriesLabel(item: HistorySeries) {

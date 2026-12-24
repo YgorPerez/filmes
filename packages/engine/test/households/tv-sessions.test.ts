@@ -7,6 +7,7 @@ import {
   tvVote,
   pairTv,
   recommendSession,
+  tvSeeds,
   tvSession,
   tvSessionRead,
   tvSessions,
@@ -15,6 +16,7 @@ import {
   type Run,
 } from '../../src/index.ts'
 import { useFixture, type Fixture } from '../fixture.ts'
+import { watch } from '../social/watch.ts'
 
 // The Sessões of a Casa on its TV and phone (#2156, map #2146): the device
 // reads any open Sessão of its Casa, whoever opened it, and never another.
@@ -144,5 +146,27 @@ test('Her Conta votes in a Sessão she is in, on its current list (#2172)', asyn
   )
   expect(await asBruno(f, sessionVotesOf(opened.session.id, 'bruno'))).toEqual({
     [film]: 'yes',
+  })
+})
+
+test('the tiles of Parecido com read only what the Casa may see of each one', async () => {
+  const f = useFixture()
+  const { deviceToken: token } = await asBruno(f, pairTv(CASA))
+  const film = 'tt9000102'
+  const tiles = async (more: { film?: string; attendees?: string[] } = {}) =>
+    (await f.ok(tvSeeds(token, { attendees: ['iara'], ...more }))).tiles
+  const before = await tiles()
+  const like = await tiles({ film: 'tt9000101' })
+
+  await f.ok(
+    watch('iara', { film, watched: '2026-11-01', rating: 10, private: true }),
+  )
+  expect(await tiles()).toEqual(before)
+  expect(await tiles({ film: 'tt9000101' })).toEqual(like)
+
+  await f.ok(watch('bruno', { film, watched: '2026-11-02', rating: 10 }))
+  const theirs = await tiles({ attendees: ['iara', 'bruno'] })
+  expect(theirs.find(({ id }) => id === film)).toMatchObject({
+    newToThem: false,
   })
 })

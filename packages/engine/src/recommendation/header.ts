@@ -1,3 +1,4 @@
+import { animeOf } from '../catalog/title-kind.ts'
 import { Effect } from 'effect'
 import { text, num, numOrNull, textOrNull, kindOf } from '../sqlite/row.ts'
 import type { Connection, SqliteError, Row } from '../sqlite/Sqlite.ts'
@@ -375,6 +376,8 @@ export const satisfactionLine = (
 // failure they are null and the source warns once. The title follows the display rule of `catalog/title.ts` (#470).
 
 export interface FilmHeader {
+  /** Only on an anime (#3188). */
+  readonly anime?: true
   readonly imdbUrl: string
   /** The IMDb genres in Portuguese, in the IMDb's order. */
   readonly genres: ReadonlyArray<string>
@@ -459,6 +462,7 @@ export const filmHeader = (
         )
     const card = yield* (yield* Tmdb).card(film.id)
     return {
+      ...animeOf(film),
       imdbUrl: `https://www.imdb.com/title/${film.id}/`,
       genres: genres.map((row) => genreInPortuguese(text(row, 'genero'))),
       poster: card.poster,

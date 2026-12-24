@@ -53,7 +53,7 @@ export function downloadsPage(
       ))}
       {!screen.profiles.length && (
         <Text className={label}>
-          Seus filmes e episódios vão aparecer aqui quando você baixar um
+          Seus títulos e episódios vão aparecer aqui quando você baixar um
           título.
         </Text>
       )}

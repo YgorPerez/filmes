@@ -131,7 +131,7 @@ function LikedItem({ label, item }: { label: string; item: TasteItem }) {
 }
 
 const filmCount = (n: number) =>
-  n === 1 ? '1 filme' : `${n.toLocaleString('pt-BR')} filmes`
+  n === 1 ? '1 título' : `${n.toLocaleString('pt-BR')} títulos`
 
 /** Up to this many Pessoas show open; the rest fold (#1364). */
 const OTHERS_OPEN = 5

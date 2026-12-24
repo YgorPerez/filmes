@@ -386,7 +386,8 @@ void test('an address names kinds in any order, and one on both sides is exclude
 void test('a page of one kind of title says so, and a group is always of one (#3172)', () => {
   const rows = [
     [{}, undefined, 'filme'],
-    [{ tipo: 'anime' }, undefined, 'filme'],
+    [{ tipo: 'anime' }, undefined, 'serie'],
+    [{ tipo: 'filme,anime' }, undefined, 'filme'],
     [{ tipo: 'serie', 'sem-tipo': 'anime' }, 'serie', 'serie'],
     [{ 'sem-tipo': 'filme' }, 'serie', 'serie'],
     [{ tipo: 'anime', 'sem-tipo': 'serie' }, 'filme', 'filme'],

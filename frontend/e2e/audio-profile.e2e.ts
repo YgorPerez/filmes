@@ -157,7 +157,7 @@ async function chooseLanguages(page: Page) {
     })
     .uncheck()
   const autosync = page.getByRole('checkbox', {
-    name: 'Sincronizar automaticamente as legendas feitas para outra versão do filme',
+    name: 'Sincronizar automaticamente as legendas feitas para outra versão do vídeo',
   })
   await expect(autosync).toBeChecked()
   await autosync.uncheck()

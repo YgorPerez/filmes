@@ -306,10 +306,6 @@ const showHistoryInput = input({ show: 'mostrar' })
 type ShowHistoryInput = ReturnType<typeof showHistoryInput.read>
 export type ShowHistoryCommand = Command<ShowHistoryInput>
 
-const followInput = input({ action: 'acao' })
-type FollowInput = ReturnType<typeof followInput.read>
-export type FollowCommand = Command<FollowInput>
-
 const historyMutation = createServerFn({ method: 'POST' })
   .validator(historyInput.decode)
   .handler(async ({ data }) => {
@@ -351,29 +347,12 @@ export const showHistorySubmit = submit(
   showHistoryInput.read,
 )
 
-const followMutation = createServerFn({ method: 'POST' })
-  .validator(
-    (data: { handle: string; input: ReturnType<typeof followInput.read> }) => ({
-      handle: data.handle,
-      input: followInput.decode(data.input),
-    }),
-  )
-  .handler(async ({ data }) => {
-    const { serveFollow } = await import('#/platform/lists')
-    return serveFollow(
-      { ...requestContext(), data: data.input },
-      parameter(data.handle),
-    )
-  })
-export const followSubmit = submit(followMutation, (form, url) => ({
-  handle: segment(url, 2),
-  input: followInput.read(form),
-}))
-
 const tvInput = input({
   household: 'casa',
   code: 'codigo',
   device: 'tv',
+  // Limpar (#3204): the devices it listed, by comma.
+  unused: 'limpar',
 })
 export type TvCommand = Command<ReturnType<typeof tvInput.read>>
 const tvMutation = createServerFn({ method: 'POST' })

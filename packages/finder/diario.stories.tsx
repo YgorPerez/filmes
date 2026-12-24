@@ -95,6 +95,17 @@ const pressed =
     await named(names.at(-1)!)
   }
 
+/** Only the anime, then none of them (#3189): the seat goes around
+ * Explorar's three taps, and the Diário under it is read again. */
+const cutByAnime = pressed('Anime', 'Anime, incluído', 'Anime, excluído')
+
+export const PhoneAnime = {
+  ...Phone,
+  play: pressed('Anime', 'Anime, incluído'),
+}
+
+export const TVNoAnime = { ...TV, play: cutByAnime }
+
 /** An entry in its sheet, with Editar and Apagar. */
 export const PhoneEntry = {
   ...Phone,

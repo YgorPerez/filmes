@@ -13,6 +13,7 @@ void test('only what a page reads has the limit: never a change, a play or a Dow
     ['amigos', { op: 'ler', path: 'feed', person: 'ana' }],
     ['diario', { person: 'ana' }],
     ['gosto', { person: 'ana' }],
+    ['gosto', { person: 'ana', titles: {} }],
     ['administrar', { action: 'home' }],
     ['sessao-ler', { id: '1' }],
   ] as const)
@@ -23,6 +24,7 @@ void test('only what a page reads has the limit: never a change, a play or a Dow
     ['amigos', { op: 'agir', path: 'seguir' }],
     ['diario', { person: 'ana', entry: {} }],
     ['gosto', { person: 'ana', target: 'tt1', action: 'veto' }],
+    ['gosto', { person: 'ana', favorites: [] }],
     ['administrar', { action: 'start' }],
     // The Sessão is followed every few seconds: the next question is the repeat.
     ['sessao-ler', { id: '1', revision: 'a' }],

@@ -533,6 +533,8 @@ export interface TipRequest {
   readonly person: string
   /** Films when absent. */
   readonly kind?: TitleKind
+  /** Only the anime of that kind (#3189). */
+  readonly anime?: boolean
   /** One Clima's name; none is "tanto faz". */
   readonly mood?: string
   /** The services (TMDB provider ids) the film must be on. */
@@ -640,6 +642,7 @@ const pool = (
       ...mood.request,
       ...(yield* where(request, person)),
       unseen: true,
+      anime: request.anime,
     })
     const out = yield* (yield* Sqlite).read((db) =>
       rank(db, {

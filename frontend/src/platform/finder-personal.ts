@@ -6,6 +6,7 @@
 // action runs as her Conta, as the web's, and the engine's `canSee` rules stay the engine's. A TV never holds such a
 // token: it pairs with a Casa (ADR 0014).
 
+import { statsKindOf } from '@filmes/finder/stats-kind'
 import { asHolder, cursorsOf } from './finder-cursors'
 import { episodeKey, changeEpisodes } from './episode-marks'
 import {
@@ -23,12 +24,14 @@ import {
 } from './owners'
 import { approveOwnProfile, failureReportSettings } from './households'
 import { personalShowProgress } from './title-page'
+import { phoneHouseholdShare } from './finder-household-share'
 import { reply } from './app-reply'
 import {
   readHouseholdPeriod,
   readPersonalStats,
   yearOf,
 } from './finder-personal-stats'
+import { readStatsPart, visibleTo } from './finder-stats'
 import {
   isSocialAction,
   socialAction,
@@ -74,6 +77,7 @@ const READS = { max: 120, windowMs: 60_000, waitMs: 60_000 }
 const WRITES = { max: 30, windowMs: 60_000, waitMs: 60_000 }
 const SITE_LINKS = { max: 10, windowMs: 10 * 60_000, waitMs: 10 * 60_000 }
 const SITE = 'site'
+const HOUSEHOLD = 'casa'
 
 const bearerToken = (request: Request) =>
   /^Bearer ([\w.~+/-]+=*)$/i.exec(
@@ -103,33 +107,58 @@ async function holder(request: Request, verify: PersonalDeps['verify']) {
   return holderOf(await verify(token).catch(() => null))
 }
 
-async function readStats(url: URL, engine: Engine, caller: SocialCaller) {
-  const year = yearOf(url)
-  if (year === undefined) return reply({ error: 'invalid_request' }, 400)
-  const household = url.searchParams.get('casa')
-  const review = url.searchParams.get('retrospectiva') === '1'
-  if (
-    (review && year === null) ||
-    (household !== null && url.searchParams.has('p'))
+/** Her Estatísticas as the site's page has them (#3195). */
+async function readWholeStats(url: URL, engine: Engine, self: string) {
+  const people = await visibleTo(engine)
+  const part =
+    people &&
+    (await readStatsPart(
+      { engine, self, people, account: true },
+      Object.fromEntries(url.searchParams),
+    ))
+  if (part === 'invalid') return reply({ error: 'invalid_request' }, 400)
+  if (part === 'unknown') return reply({ error: 'not_found' }, 404)
+  return part ? reply(part) : reply({ error: 'unavailable' }, 503)
+}
+
+/** With `como`, the page's; the APKs from before it ask for the summary. */
+const readStats = (url: URL, engine: Engine, { owner }: SocialCaller) =>
+  (url.searchParams.has('como') ? readWholeStats : readStatsSummary)(
+    url,
+    engine,
+    owner.person,
   )
-    return reply({ error: 'invalid_request' }, 400)
+
+/** The Retrospectiva a read asks for, with the kind it tells (#3323): null
+ * for none, undefined for a kind that is not one. */
+function reviewAsked({ searchParams }: URL) {
+  if (searchParams.get('retrospectiva') !== '1') return null
+  const word = searchParams.get('alvo')
+  if (word === null) return { kind: null }
+  const kind = statsKindOf(word)
+  return kind && { kind }
+}
+
+/** What a query of the summary asks for; null for one no app sends. */
+function summaryAsked(url: URL) {
+  const year = yearOf(url)
+  const review = reviewAsked(url)
+  const household = url.searchParams.get('casa')
+  const people = url.searchParams.get('p')
+  if (year === undefined || review === undefined) return null
+  if (review && year === null) return null
+  if (household !== null && people !== null) return null
+  return { year, review, household, people }
+}
+
+async function readStatsSummary(url: URL, engine: Engine, self: string) {
+  const asked = summaryAsked(url)
+  if (!asked) return reply({ error: 'invalid_request' }, 400)
+  const { year, review, household, people } = asked
   const stats =
     household !== null
-      ? await readHouseholdPeriod(
-          engine,
-          caller.owner.person,
-          household,
-          year,
-          review,
-        )
-      : await readPersonalStats(
-          engine,
-          caller.owner.person,
-          year,
-          url.searchParams.get('p'),
-          undefined,
-          review,
-        )
+      ? await readHouseholdPeriod(engine, self, household, year, !!review)
+      : await readPersonalStats(engine, self, year, people, undefined, review)
   if (stats === 'unknown') return reply({ error: 'not_found' }, 404)
   return stats ? reply(stats) : reply({ error: 'unavailable' }, 503)
 }
@@ -216,6 +245,7 @@ function isWrite(action: string) {
       'editar',
       'marcar',
       'aparencia',
+      HOUSEHOLD,
       'autorizar-perfil',
       'relatorios',
       SITE,
@@ -270,6 +300,29 @@ async function reportSettings(request: Request, as: Engine, person: string) {
     : reply({ error: 'invalid_request' }, 400)
 }
 
+/** Entrar na Casa of a Casa of hers (#3206). */
+async function sharedHousehold(
+  request: Request,
+  engine: Engine,
+  signed: Holder,
+  { verify }: PersonalDeps,
+) {
+  const { body, status } = await phoneHouseholdShare({
+    engine,
+    person: signed.owner.person,
+    body: await request.json().catch(() => null),
+    live: async () => {
+      const again = await holder(request, verify)
+      return (
+        !(again instanceof Response) &&
+        again.account === signed.account &&
+        again.owner.person === signed.owner.person
+      )
+    },
+  })
+  return reply(body, status)
+}
+
 /** One request of a phone with the Entrada pessoal: a GET reads, a POST does. */
 export async function personalRequest(
   request: Request,
@@ -303,6 +356,7 @@ export async function personalRequest(
       return changeProgress(request, as, signed, cursorKey)
     if (action === 'relatorios')
       return reportSettings(request, as, signed.owner.person)
+    if (action === HOUSEHOLD) return sharedHousehold(request, as, signed, deps)
     if (action === 'aparencia')
       return saveAppearance(request, as, signed.owner.person)
     if (action === 'autorizar-perfil')

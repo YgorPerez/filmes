@@ -270,7 +270,7 @@ export const PhoneParecidos = {
     await play.userEvent.click(
       play.canvas.getByRole('tab', { name: 'Parecidos' }),
     )
-    button('Pedir filme parecido com este')
+    button('O que assistir parecido com este?')
     similar()
   },
 }

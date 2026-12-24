@@ -8,7 +8,7 @@ import { Catalog } from './cinema'
 import type { Download, ShelfData } from './client'
 import { FailureNotice } from './failure-notice'
 import { HomeDownloads } from './home-downloads'
-import { deviceDestinations } from './navigation'
+import { homePlace } from './home-place'
 import type { HomeSession, HomeSessions } from './home-sessions'
 import { PageSkeleton } from './page-skeleton'
 import type { Film } from './screens'
@@ -22,9 +22,9 @@ import { ViewingChoices } from './viewing-choices'
 
 // Início on the phone and the TV (#2723, path `/`): her Prateleiras as
 // `home-screen.tsx` lays them out. On the phone, the hero over
-// Continuar assistindo, Pedir filme and the rows, the tab bar under them;
-// on the TV, the focused title's preview over the rows, with the Catálogo's
-// own rail. The Notas to settle come first and there are none; the phone's
+// Continuar assistindo, O que assistir? and the rows, the tab bar under them;
+// on the TV, the focused title's preview over the rows, under the closed
+// menu. The Notas to settle come first and there are none; the phone's
 // Pedidos (PhoneInbox) show nothing with no request, so they stay out.
 
 export default {
@@ -34,8 +34,6 @@ export default {
 }
 
 const press = () => undefined
-
-const OFFSET = { x: 0, y: 0, index: 0 }
 
 /** Nothing to show: her shelves did not come. */
 const NO_SHELF: ShelfData = { title: '', films: [] }
@@ -72,12 +70,12 @@ function Inicio({
   television,
   shelf = SHELF,
   sessions,
-  more = [],
+  more,
   ...rest
 }: {
   television: boolean
   /** The menu's items after the destinations, on the TV. */
-  more?: ComponentProps<typeof Catalog>['menu']
+  more?: ComponentProps<typeof ScreenFrame>['more']
   shelf?: ShelfData
   sessions?: Partial<HomeSessions>
 } & Pick<
@@ -85,6 +83,7 @@ function Inicio({
   'dismissInvitation' | 'marks' | 'notice' | 'saved'
 >) {
   const [listed, list] = useState(false)
+  const [place] = useState(homePlace)
   const [answer] = useState(() => {
     const shown = { ...NONE, ...sessions }
     return { last: () => shown, read: async () => shown }
@@ -99,17 +98,14 @@ function Inicio({
     see: async () => 'Salvo.',
     undo: () => undefined,
   }
-  const menu = deviceDestinations({
-    television,
-    person: ANA.person,
-    account: ANA.person,
-  }).map(({ id, label, icon }) => ({ id, name: label, icon, go: press }))
   return (
-    // The TV's Catálogo draws its own rail, so the shell gives none there.
     <ScreenFrame
       television={television}
-      tab={television ? undefined : 'today'}
+      tab="today"
       scrolls={false}
+      // With no title there is no hero for the menu to lie over.
+      beside={shelf === NO_SHELF}
+      more={more}
     >
       <ViewingChoices person={ANA.person} request={noChoices} />
       <Catalog
@@ -119,15 +115,15 @@ function Inicio({
         openSession={press}
         ask={press}
         repeatSession={async () => undefined}
-        offset={OFFSET}
-        saveOffset={press}
+        place={place}
+        explore={press}
+        toTell={press}
         resume={press}
         select={press}
         marks={marks}
         {...rest}
         shelf={shelf}
         tv={television}
-        menu={[...menu, ...more]}
       />
     </ScreenFrame>
   )

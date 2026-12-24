@@ -83,12 +83,12 @@ const Guide = import.meta.env.SSR
   : lazy(async () => ({ default: (await import('./home-guide')).Guide }))
 
 // The home's parts in the Sala de cinema (DESIGN.md, #991): the recommendation with Assistir, the screen's one velvet
-// button (#2830); the question and "Pedir filme" on one line; her titles in progress, the
+// button (#2830); the question and "O que assistir?" on one line; her titles in progress, the
 // shelves and the last Sessão, one card at the end (#2944); and the setup guide while a step is pending. The guide is never in the way of asking for a film.
 
 // --- the request ---------------------------------------------------------------
 
-/** The question and "Pedir filme" on one line (#2944). The velvet is
+/** The question and "O que assistir?" on one line (#2944). The velvet is
  * Assistir's in the recommendation above (#2830), the way back's with tonight's Sessão (#1417) and the guide's Dar
  * notas on the first visit (#1109, #2731): there this one is an outline, and velvet only with none of them. */
 function Ask({ secondary }: { secondary: boolean }) {
@@ -494,7 +494,7 @@ function ShelvesLoading() {
 }
 
 // The home, Hoje's landing, in the order the site, the phone and the TV share (#2944): tonight's Sessão with the way
-// back when she is in one (#1417), else the recommendation; "Pedir filme"; her titles in progress (#520); her
+// back when she is in one (#1417), else the recommendation; "O que assistir?"; her titles in progress (#520); her
 // Prateleiras (#654); and the last Sessão with what it still asks.
 
 type ShelvesProps = {
@@ -696,7 +696,7 @@ function HomeRecommendation({
 }
 
 /** Whether the page opens with a recommendation, whose Assistir takes the
- * velvet. While the shelves are on their way, it does: "Pedir filme" turns
+ * velvet. While the shelves are on their way, it does: "O que assistir?" turns
  * velvet only once they came with nothing. */
 function useRecommends({ shelves, unfinished }: HomeProps) {
   const [late, setLate] = useState<HomeShelves | null>(null)

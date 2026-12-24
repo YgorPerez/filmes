@@ -479,7 +479,7 @@ describe('sessions', () => {
     expect(rule()).toEqual(['Só entram filmes com classificação conhecida.'])
   })
 
-  // Pedir filme's live count (#1634): the request as the Galeria counts the
+  // O que assistir?'s live count (#1634): the request as the Galeria counts the
   // Candidatos, and what it leaves out.
 
   describe('countRequestOf', () => {
@@ -504,7 +504,7 @@ describe('sessions', () => {
         include: { genres: ['Drama'] },
         exclude: { countries: ['Q30'] },
       })
-      expect(asked.narrowing).toEqual(['limites', 'genero', 'origem'])
+      expect(asked.narrowing).toEqual(['genero', 'limites', 'origem'])
       expect(asked.uncounted).toEqual(['services'])
     })
 
@@ -522,6 +522,20 @@ describe('sessions', () => {
         tags: ['heist'],
       })
       expect(asked.narrowing).toEqual(['clima', 'parecido', 'tags'])
+    })
+  })
+
+  describe('countRequestOf of an Anime night (#3190)', () => {
+    it('counts the anime of the kind asked, not the other', () => {
+      const of = (kind?: 'show') => countRequestOf({ kind, anime: true })
+      expect(of('show').request).toMatchObject({
+        kind: 'anime',
+        exclude: { kinds: ['film'] },
+      })
+      expect(of().request).toMatchObject({
+        kind: 'anime',
+        exclude: { kinds: ['show'] },
+      })
     })
   })
 

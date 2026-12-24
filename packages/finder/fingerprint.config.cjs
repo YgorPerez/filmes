@@ -23,7 +23,7 @@ function drawnIcons() {
   const drawing = read(DRAWING)
   return [
     ...read('../../frontend/src/ui/ds/icons.tsx').matchAll(
-      /^ {2}(\w+): \(\s*(?:<>([\s\S]*?)<\/>|(<path [^>]*\/>))/gm,
+      /^ {2}(\w+): (?:\(\s*)?(?:<>([\s\S]*?)<\/>|(<path [^>]*\/>))/gm,
     ),
   ]
     .filter(

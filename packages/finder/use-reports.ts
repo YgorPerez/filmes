@@ -9,6 +9,8 @@ import { atPlace, connectionLost, screenSeen } from './app-openings'
 import { isOnline } from './connection'
 import { type Screen, type ShelfScreen } from './app-screens'
 import { receiveFailures } from './failure-report'
+import { secretShown, tellSecrets } from './secret-on-screen'
+import { staysOpen } from './update-restart'
 
 /** Keeps the page she is on for what fails there, and gives the button's
  * action. `guest`: she is in an invitation. */
@@ -66,10 +68,21 @@ export function useReports({
       stop()
     }
   }, [])
+  // Android's pictures of the app leave it out too.
+  useEffect(
+    () =>
+      tellSecrets((secrets) => {
+        device.call('segredo', JSON.stringify(secrets)).catch(() => undefined)
+      }),
+    [],
+  )
   /** "Relatar problema" of the page she is on. */
-  return (child?: boolean) =>
+  return (child?: boolean) => {
+    staysOpen()
     reportPage((action, body) => device.call(action, body), place, {
       title: screen.kind === 'shelf' ? screen.film?.title : undefined,
       child,
+      ...(secretShown() && { secret: true }),
     })
+  }
 }

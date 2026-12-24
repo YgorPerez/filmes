@@ -3,6 +3,7 @@ import type { ButtonVariant } from './ds/button-class'
 import { Button } from './ds/button'
 import { InlineIcon } from './ds/icons'
 import { Input } from './shadcn/input'
+import { shareOrCopy, type Shared } from './share'
 
 const SHARE = {
   label: 'Compartilhar',
@@ -14,37 +15,11 @@ const SHARE = {
 // on the clipboard, with the same "Copiado" a copy button gives; where the clipboard refuses too, the link to select
 // by hand. Dismissing the sheet says nothing.
 
-type State = 'ready' | 'copied' | 'manual'
-
-/** Shares, or copies when the browser has no sheet or the page may not
- * open one (an iframe without `web-share`); what to say after. */
-async function shareOrCopy(data: {
-  title: string
-  text: string
-  url: string
-}): Promise<State> {
-  if (typeof navigator.share === 'function') {
-    try {
-      await navigator.share(data)
-      return 'ready'
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError')
-        return 'ready'
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(`${data.text} ${data.url}`)
-    return 'copied'
-  } catch {
-    return 'manual'
-  }
-}
-
 type ShareButtonProps = {
   url: string
   /** The share sheet's title. */
   title: string
-  /** The message before the link: "Vem escolher o filme de hoje:". */
+  /** The message before the link: "Vem escolher o que vamos ver hoje:". */
   text: string
   /** Drawn before the word, as a menu row does. */
   icon?: ReactNode
@@ -58,7 +33,7 @@ export function ShareButton({
   icon,
   variant,
 }: ShareButtonProps) {
-  const [state, setState] = useState<State>('ready')
+  const [state, setState] = useState<Shared>('ready')
   const copied = state === 'copied'
   // "Copiado" takes the word's place on the button, in a cell as wide as the wider of the two, so the row around it does not
   // move (#1238); the status says it for the screen reader.

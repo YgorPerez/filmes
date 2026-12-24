@@ -64,6 +64,8 @@ internal enum class DeviceRecord(val number: Int) {
     WAITING_FAILURES(13),
     /** The TVs whose whole remote this phone is (#3145). */
     WHOLE_TVS(14),
+    /** The sign-in that waits for the browser (#3198): its proof key and state. */
+    RETURN(15),
 }
 
 /** Finder 1085 disk format. Authenticate the origin and slot as well as the

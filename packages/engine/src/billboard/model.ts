@@ -198,8 +198,10 @@ export interface BillboardFilm {
    * runtime is in `show` instead. */
   readonly chips: ReadonlyArray<string>
   /** Only on a Série de TV (#512): "série · 3 temporadas · episódios de
-   * ~45 min". */
+   * ~45 min"; an anime's starts with "anime". */
   readonly show?: string
+  /** Only on an anime (#3188), a film or a Série de TV. */
+  readonly anime?: true
   /** The major awards and nominations saved with the version. */
   readonly awards?: ReadonlyArray<string>
   /** The curated lists saved with the version: "na Criterion Collection",
@@ -346,6 +348,8 @@ export interface Billboard {
   /** Only on a Session of Séries de TV, whose Cartaz says série where a
    * film Session says filme (#804). */
   readonly kind?: 'show'
+  /** Only on a Session that asked for anime (#3190), of either kind. */
+  readonly anime?: true
   /** The Casa the Session is of (#489), by slug: the Cartaz puts a film on
    * its Lista (#502). */
   readonly household?: string

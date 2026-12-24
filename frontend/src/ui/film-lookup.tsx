@@ -1,7 +1,9 @@
+import { titleWord } from '@filmes/engine/title-word'
+import type { FoundTitle } from '#/platform/people'
 import { SessionButton } from './session-button'
 import { Button as SagaPickerButton, BusyLabel } from './ds/button'
 import { controlValues } from './session-actions'
-import type { EntityMatch, FilmMatch, FilmRef } from '@filmes/engine'
+import type { EntityMatch, FilmRef } from '@filmes/engine'
 import { useEffect, useRef, useState } from 'react'
 import { searchFieldOf } from '#/content/person-action'
 import {
@@ -44,7 +46,7 @@ const filmText = (film: FilmRef) =>
   film.year === null ? film.title : `${film.title} (${film.year})`
 
 /** A found film as its results say it: the Brazilian title first (#479). */
-const foundText = (film: FilmMatch) =>
+const foundText = (film: FoundTitle) =>
   filmText({ ...film, title: foundTitle(film).title })
 
 /** "Usar": the button that takes the film in place. */
@@ -304,11 +306,14 @@ function targetOptions(
         item: filmItem(film),
         value: {
           id: film.id,
-          label: PERSON.targetChip(foundText(film), PERSON.filmKind),
+          label: PERSON.targetChip(
+            foundText(film),
+            titleWord(film).toLowerCase(),
+          ),
         },
       },
     })),
-    ...(scope === 'films' ? [] : [...people, ...genres, ...series]).map(
+    ...(scope !== 'all' ? [] : [...people, ...genres, ...series]).map(
       (entity) => ({
         rank: entity.exact ? 0 : 2,
         option: {
@@ -358,7 +363,7 @@ function TargetChip({
 
 /** The Catálogo search of `scope` for what the Dono types. */
 const searchIn = (scope: CatalogScope) => (text: string) =>
-  scope === 'films' ? searchFilms(text) : searchCatalog(text, scope)
+  searchCatalog(text, scope)
 
 type SessionLookupProps = {
   name: 'buscar' | 'busca'
@@ -371,6 +376,8 @@ type SessionLookupProps = {
    * several). */
   keep?: boolean
   onType?: () => void
+  /** What the field finds: films, unless it takes any title (#3189). */
+  search?: typeof searchFilms
 }
 
 /** The Catálogo search of a form that posts, the Catálogo combobox
@@ -387,6 +394,7 @@ export function SessionFilmLookup({
   fill = false,
   keep = false,
   onType,
+  search = searchFilms,
 }: SessionLookupProps) {
   const [typed, setTyped] = useState(value ?? initial?.query ?? '')
   const [chosen, setChosen] = useState<string | null>(null)
@@ -403,7 +411,7 @@ export function SessionFilmLookup({
         name={fill ? undefined : name}
         initial={initial}
         initialQuery={value}
-        search={searchFilms}
+        search={search}
         optionsOf={filmOptions}
         keep={keep}
         onPick={(film) => {

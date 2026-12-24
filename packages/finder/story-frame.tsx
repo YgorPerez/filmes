@@ -56,18 +56,21 @@ export function StoryFrame({
   children,
   light = false,
   insets,
+  stage,
 }: {
   children: ReactNode
   light?: boolean
   /** The system bars; a story with some shows a page with the tab bar. */
   insets?: Insets
+  /** The page reaches under them, as the vote does. */
+  stage?: boolean
 }) {
   const { height } = useWindowDimensions()
   useLayoutEffect(show, [])
   return (
     <View style={{ minHeight: height }}>
       <ViewportRoot insets={insets}>
-        <Palette dark={!light} tabBar={!!insets}>
+        <Palette dark={!light} tabBar={!!insets} stage={stage}>
           {children}
           <Questions />
         </Palette>

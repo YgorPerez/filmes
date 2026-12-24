@@ -1,12 +1,13 @@
 import { PublicShell, type ShellOwner } from './shell'
 import { reactionsSubmit } from '#/content/reactions'
+import { FRIEND_INVITE } from '@filmes/finder/friend-invite'
 import { AccountAdministration } from '@filmes/finder/administration'
 import {
-  followSubmit,
   profileSwitchSubmit,
   showHistorySubmit,
   moderationActionSubmit,
 } from '#/content/lists'
+import { followSubmit } from '#/content/follow'
 import type { FollowNotice, ProfileNotice } from '#/content/owner'
 import { buttonClass } from './ds/button-class'
 import { Notice, EmptyState, Alert, PlainNotice, PostFailed } from './ds/notice'
@@ -45,7 +46,7 @@ import {
   LoadMoreFoot,
   PagedList,
   SocialPage,
-  ProfileSearch,
+  AddFriend,
 } from './feed'
 import { SkeletonText } from './ds/skeleton'
 import { useBack } from './came-from'
@@ -894,7 +895,7 @@ const PERSON_ROW = 62
 
 type FollowListScreenProps = {
   side: FollowListSide
-  /** Her own lists (#1039): said to her, and, empty, the people search. */
+  /** Her own lists (#1039): said to her, and, empty, with Adicionar. */
   own?: boolean
   handle: string
   name: string
@@ -926,11 +927,13 @@ export function FollowListScreen({
       back={back}
     >
       {list.people.length === 0 ? (
-        <NobodyYet
+        <EmptyState
+          icon="friends"
           title={copy.empty(name)}
-          hint={copy.emptyHint}
-          search={own && side === 'following'}
-        />
+          action={own && side === 'following' && <AddFriend />}
+        >
+          {copy.emptyHint}
+        </EmptyState>
       ) : (
         <PagedList
           items={list.people}
@@ -956,28 +959,6 @@ export function FollowListScreen({
         />
       )}
     </SocialPage>
-  )
-}
-
-/** The empty list: why, and, on her own "Seguindo", the people search. */
-function NobodyYet({
-  title,
-  hint,
-  search,
-}: {
-  title: string
-  hint: ReactNode
-  search: boolean
-}) {
-  return (
-    <>
-      <EmptyState icon="friends" title={title}>
-        {hint}
-      </EmptyState>
-      {search && (
-        <ProfileSearch query="" results={[]} suggestions={[]} suggest={false} />
-      )}
-    </>
   )
 }
 
@@ -1358,4 +1339,65 @@ export function ModerationStatus({
   if (refusal) return <Alert>{MODERATION.refusals[refusal]}</Alert>
   if (notice) return <PlainNotice>{MODERATION.notices[notice]}</PlainNotice>
   return null
+}
+
+/** The Convite de amizade someone opened (#3201): who invites, and Aceitar. */
+export function InviteSheet({
+  name,
+  closed,
+  open,
+  onClose,
+  onAccept,
+}: {
+  name: string
+  /** Her own Perfil is closed: she opens it, or follows alone. */
+  closed: boolean
+  open: boolean
+  onClose: () => void
+  /** Why it was refused, when it was. */
+  onAccept: (opens: boolean) => Promise<'ended' | 'failed' | undefined>
+}) {
+  const words = FRIEND_INVITE.accept
+  const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState<'ended' | 'failed'>()
+  async function accept(opens: boolean) {
+    if (busy) return
+    setBusy(true)
+    setRefused(await onAccept(opens).catch(() => 'failed' as const))
+    setBusy(false)
+  }
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title={words.title(name)}
+      description={closed ? words.closed.lead(name) : words.lead(name)}
+      size="auto"
+    >
+      <div className="flex flex-col gap-3">
+        {refused && <Alert>{words[refused]}</Alert>}
+        {refused !== 'ended' && (
+          <Button
+            type="button"
+            className="w-full"
+            aria-disabled={busy}
+            onClick={() => void accept(closed)}
+          >
+            {closed ? words.closed.open : words.button}
+          </Button>
+        )}
+        {closed && refused !== 'ended' && (
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full"
+            aria-disabled={busy}
+            onClick={() => void accept(false)}
+          >
+            {words.closed.keep}
+          </Button>
+        )}
+      </div>
+    </Sheet>
+  )
 }

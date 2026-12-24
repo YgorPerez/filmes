@@ -129,10 +129,10 @@ export const FullList: StoryObj<typeof FeedbackScreen> = {
   },
 }
 
-/** "Outro filme": the Catálogo search under the two ways out. */
+/** "Outro título": the Catálogo search under the two ways out. */
 export const Other: StoryObj<typeof FeedbackScreen> = {
   play: async ({ canvas, canvasElement, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: 'Outro filme' }))
+    await userEvent.click(canvas.getByRole('button', { name: 'Outro título' }))
     // Its Combobox draws its parts on demand (`ds/combobox.tsx`).
     await waitFor(() =>
       expect(canvasElement.querySelectorAll('[role=combobox]')).toHaveLength(1),

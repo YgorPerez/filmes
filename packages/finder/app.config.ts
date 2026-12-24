@@ -2,7 +2,7 @@
 // from this, the plugins in plugins/ and the local modules in modules/.
 import type { ExpoConfig } from 'expo/config'
 import { existsSync } from 'node:fs'
-import { LINK_HOST } from './app-links.ts'
+import { HOUSEHOLD_LINK_PATH, LINK_HOST, SIGN_IN_RETURN } from './app-links.ts'
 import version from './app-version.json' with { type: 'json' }
 
 const link = (host: string, path?: string) => ({
@@ -37,10 +37,14 @@ const SITE_PATHS = [
   { path: '/buscar' },
   { path: '/voce' },
   { path: '/amigos' },
+  // The browser brings her back signed in (#3198).
+  { path: SIGN_IN_RETURN },
   // The QRs the app opens itself (#3038): Conectar celular and the Link da
   // Sessão. The TV sign-in and the approvals are confirmed on the site.
   { path: '/controle' },
   { path: '/participar' },
+  // The Link da Casa (#3206), its key after the `#`.
+  { path: HOUSEHOLD_LINK_PATH },
 ]
 
 /** The certificate of the key the site signs updates with (#2757), which
@@ -100,6 +104,8 @@ const config: ExpoConfig = {
       link('conectado'),
       // The site's page under the QR of Conectar celular (#3035).
       link('controle'),
+      // The same button on the page of the Link da Casa (#3206).
+      link('entrar-na-casa'),
       // The site's pages, on their routes (#2755): finder://filme/tt…
       {
         ...link('filme'),

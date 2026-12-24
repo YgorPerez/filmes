@@ -56,8 +56,12 @@ function landing(app: App, screen: Menu) {
         ...(home.id && {
           household: () => openHousehold(from('household')),
         }),
+        // The QR's page opens as whoever's profile is open.
+        ...(shelf &&
+          !device.television && {
+            scan: () => scanQr(shelf.chooser.person),
+          }),
         ...(!device.television && {
-          scan: scanQr,
           remote: () => setScreen({ kind: 'remote', back: from('remote') }),
         }),
         downloads: () => downloadsFrom(from('downloads')),
@@ -136,7 +140,7 @@ export function personalPage(
   app: App,
   screen: Extract<Screen, { kind: 'you' | 'friends' }>,
 ) {
-  const { accountChanged, back, titleFrom } = app
+  const { accountChanged, back, open, openPlace, titleFrom } = app
   return (
     <PersonalArea
       initial={screen.kind === 'you' ? screen.initial : undefined}
@@ -156,11 +160,25 @@ export function personalPage(
             ? screen.back.back?.chooser.person
             : undefined
       }
+      {...(screen.kind === 'you' && {
+        waiting: screen.waiting,
+        notice: screen.notice,
+      })}
+      // Only a phone in no Casa has the login under Sua Conta (#3199).
+      {...(screen.kind === 'you' &&
+        screen.back?.kind === 'login' && {
+          connect: () =>
+            void open(async () => ({
+              ...(await client.challenge()),
+              back: { kind: 'you', back: screen.back },
+            })),
+        })}
       account={account}
       listen={device.television ? undefined : pages.listen}
       back={back}
       accountChanged={accountChanged}
       openTitle={titleFrom(screen)}
+      explore={(filters) => openPlace({ page: 'explore', filters })}
       openUrl={(url) =>
         void Linking.openURL(url).catch(() =>
           toast('Não foi possível abrir o navegador.'),

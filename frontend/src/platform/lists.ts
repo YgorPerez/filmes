@@ -1,10 +1,20 @@
 import type { ReactionsCommand } from '#/content/reactions'
 import {
   type HistorySeries,
+  type ProfileSearchView,
   FLAG_REASON_LABELS,
 } from '@filmes/finder/social-views'
 import { firstFilms } from '@filmes/finder/list-card'
 import { playbackFractions } from './playback-fractions'
+import {
+  acceptInvite,
+  cancelInvite,
+  inviterOf,
+  inviteSite,
+  inviteView,
+  makeInvite,
+  type InviteLink,
+} from './friend-invite'
 import {
   type Result,
   authorize,
@@ -30,9 +40,7 @@ import {
   type FilmListJson,
   followSuggestions,
   searchProfiles,
-  type FollowSuggestion,
   type Outcome,
-  type ProfileMatch,
   followers,
   following,
   unfollow,
@@ -56,6 +64,8 @@ import {
   type HistoryDay,
   type HistoryItem,
   type SeenCounts,
+  type HistoryPage,
+  type KindSides,
   type ViewAs,
   feed,
   FEED_PAGE_SIZE,
@@ -101,7 +111,6 @@ import {
 } from '@filmes/engine'
 import type {
   ListEdit,
-  FollowCommand,
   ModerationActionCommand,
   ProfileSwitchCommand,
   ShowHistoryCommand,
@@ -111,6 +120,7 @@ import type {
   LinkListCommand,
   HouseholdShowsCommand,
 } from '#/content/lists'
+import type { FollowCommand } from '#/content/follow'
 import {
   listEditorPath,
   MY_LISTS,
@@ -544,6 +554,44 @@ export const serveFollow = async (request: FollowCommand, handle: string) => {
   return followAction(request, owner, appEngine(), origin, handle)
 }
 
+// The Convite de amizade (#3201): the site's own requests, as whoever is logged in.
+
+const fromSite = (request: Request) => {
+  if (!fromThisSite(request, serverEnv().APP_ORIGIN))
+    throw new Error('Forbidden')
+}
+
+export const appInviteView = (owner: Owner) =>
+  inviteView(appEngine(), owner, inviteSite())
+
+export const serveInvite = (request: Request, owner: Owner, open: boolean) => {
+  fromSite(request)
+  return makeInvite(appEngine(), owner, inviteSite(), open)
+}
+
+export const serveInviteCancel = (request: Request, owner: Owner) => {
+  fromSite(request)
+  return cancelInvite(appEngine(), owner)
+}
+
+export const serveInviter = (
+  request: Request,
+  link: InviteLink,
+  viewer: string | null,
+) => {
+  fromSite(request)
+  return inviterOf(appEngine(), link, viewer, inviteSite().database)
+}
+
+export const serveInviteAccept = (
+  request: Request,
+  owner: Owner,
+  link: InviteLink & { open: boolean },
+) => {
+  fromSite(request)
+  return acceptInvite(appEngine(), owner, link, inviteSite().database)
+}
+
 export type FollowSide = 'followers' | 'following'
 
 /** `/u/<handle>/seguidores` or `/seguindo`: whose list it is and a page. */
@@ -788,46 +836,31 @@ export const appBlocked = () => blockedPage(appModeration())
 export const appProfile = (handle: string, viewer: string | null) =>
   moderatedProfilePage(appModeration(), handle, viewer)
 
-// The people search of Amigos (#929, map #919): the public Perfis whose name or handle has the text
-// (`searchProfiles`) and the ones of the Pessoas she shared a Sessão or a Casa with (`followSuggestions`). The engine
-// already passed both through the Visibilidade. Server only.
+// Adicionar amigos (#929, #3200): the public Perfis whose name or handle has the text (`searchProfiles`) or, without
+// one, the ones of the Pessoas she shared a Sessão or a Casa with (`followSuggestions`) and how many she follows. The
+// engine already passed them through the Visibilidade. Server only.
 
-type ProfileSearchPage = {
-  /** The text searched; '' for none. */
-  query: string
-  /** What it found; empty without a text. */
-  results: readonly ProfileMatch[]
-  suggestions: readonly FollowSuggestion[]
-}
-
-/** What a read gave; empty when there was none or it failed. */
-function listOf<T>(outcome: Outcome<readonly T[]> | null): readonly T[] {
-  if (outcome === null) return []
-  if (outcome.exitCode !== 0) {
-    logEngineError(outcome)
-    return []
-  }
-  return outcome.output
-}
-
-/** The search and the suggestions for `viewer`; a part the engine could
+/** The search or the suggestions for `viewer`; a part the engine could
  * not read comes out empty. */
 export async function profileSearch(
   engine: Engine,
   viewer: string,
   query: string,
-): Promise<ProfileSearchPage> {
+): Promise<ProfileSearchView> {
   const options = { owner: viewer }
-  const [found, suggested] = await Promise.all([
-    query === ''
-      ? null
-      : engine.run(searchProfiles({ viewer, query }), options),
+  if (query !== '') {
+    const found = await engine.run(searchProfiles({ viewer, query }), options)
+    return { query, results: outputOf(found) ?? [], suggestions: [] }
+  }
+  const [suggested, follows] = await Promise.all([
     engine.run(followSuggestions({ viewer }), options),
+    engine.run(following({ handle: viewer, viewer }), options),
   ])
   return {
     query,
-    results: listOf(found),
-    suggestions: listOf(suggested),
+    results: [],
+    suggestions: outputOf(suggested) ?? [],
+    follows: outputOf(follows)?.total ?? null,
   }
 }
 
@@ -1389,6 +1422,8 @@ export type HistoryScreenPage = {
   total: number
   /** What she saw, counted as the viewer may see it. */
   counts: SeenCounts
+  /** The kinds worth offering over the whole Diário (#3189). */
+  kinds: HistoryPage['kinds']
   /** The `before` of the next page; null on the last. */
   next: string | null
 }
@@ -1405,6 +1440,7 @@ export async function historyPage(
   before?: string,
   as: ViewAs = 'self',
   personal = false,
+  kinds?: KindSides,
 ): Promise<HistoryScreenPage | 'unknown' | null> {
   const page = await engine.run(
     history({
@@ -1413,6 +1449,7 @@ export async function historyPage(
       limit: DIARY_PAGE,
       ...(as === 'follower' && { as }),
       ...(before !== undefined && { before }),
+      ...(kinds && { kinds }),
     }),
   )
   if (page.exitCode !== 0) {
@@ -1445,6 +1482,7 @@ export async function historyPage(
     })),
     total: page.output.total,
     counts: page.output.counts,
+    kinds: page.output.kinds,
     next: page.output.next,
   }
 }
@@ -1625,7 +1663,8 @@ export const appHistoryPage = (
   before?: string,
   as: ViewAs = 'self',
   personal = false,
-) => historyPage(appEngine(), person, viewer, before, as, personal)
+  kinds?: KindSides,
+) => historyPage(appEngine(), person, viewer, before, as, personal, kinds)
 
 /** The form route for the app: the logged-in Dono, the process's engine. */
 export const serveHistory = async (request: HistoryCommand) => {

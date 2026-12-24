@@ -18,6 +18,9 @@ import {
   removeHouseholdMember,
   makeEngine,
   setProfilePin,
+  recommendSession,
+  recordFeedback,
+  type RunOptions,
 } from '@filmes/engine'
 import { ROOT, type Fixture } from '../../packages/engine/test/fixture.ts'
 import { signedUp } from '../../packages/engine/test/consent.ts'
@@ -40,6 +43,16 @@ export const tvOwner = {
   name: 'Bruno',
   email: 'bruno@example.org',
   admin: false,
+}
+
+/** The auth.sqlite whose key signs her links, in the fixture's folder. */
+export function linkKeys(fixture: Fixture) {
+  vi.stubEnv('AUTH_DATABASE_PATH', fixture.root + '/auth.sqlite')
+  vi.stubEnv('APP_ORIGIN', tvOrigin)
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  return fixture
 }
 
 export function householdRequests(fixture: Fixture, ip: string) {
@@ -326,7 +339,30 @@ export async function protectedPair(fixture: Fixture) {
   const partial = deviceToken + '.' + (await unlock('bruno', '0123'))
   const complete = async (pin: string) =>
     partial + '.' + (await unlock('iara', pin))
-  return { api, protect, partial, complete }
+  return { api, engine, protect, partial, complete }
+}
+
+/** A Session of the Casa's Bruno and Iara, contada: she loved the film and
+ * he did not. */
+export async function toldSession(engine: Engine, as: RunOptions) {
+  const made = await engine.run(
+    recommendSession({
+      count: 5,
+      attendees: ['bruno', 'iara'],
+      household: tvCasa,
+    }),
+    as,
+  )
+  if (made.exitCode !== 0) throw new Error('no session')
+  const told = await engine.run(
+    recordFeedback({
+      session: made.output.session.id,
+      film: 'Pequenos Milagres',
+      ratings: ['bruno=1', 'iara=5'],
+    }),
+    as,
+  )
+  expect(told.exitCode).toBe(0)
 }
 
 export function recordedEpisode(fixture: Fixture, consent: boolean) {

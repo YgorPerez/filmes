@@ -22,7 +22,8 @@ import org.robolectric.annotation.Config
 class RailFocusTest {
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val root = LinearLayout(activity).also { activity.setContentView(it) }
-    private val rail = RailFocus(root)
+    private val told = mutableListOf<String>()
+    private val rail = RailFocus(root) { _, key -> told += key }
 
     private fun item(key: String?) = Button(activity).apply {
         tag = key
@@ -81,6 +82,20 @@ class RailFocusTest {
         assertTrue(next.requestFocus())
         assertTrue(rail.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
         assertSame(key, root.findFocus())
+    }
+
+    @Test fun aPageThatComesWithTheFocusInItTellsTheMenuItLeft() {
+        val menu = item("menu/you")
+        assertTrue(menu.requestFocus())
+        val page = LinearLayout(activity)
+        val first = Button(activity).apply { isFocusableInTouchMode = true }
+        page.addView(first)
+        assertTrue(first.requestFocus())
+        root.addView(page)
+        assertSame(first, root.findFocus())
+        root.viewTreeObserver.dispatchOnPreDraw()
+        root.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals(listOf("menu/you", ""), told)
     }
 
     @Test fun theOutlineHasTheCornersOfWhatHoldsTheFocus() {

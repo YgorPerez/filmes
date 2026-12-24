@@ -122,7 +122,7 @@ function Posters({
   )
 }
 
-/** "Outro filme": the Catálogo by its title or its IMDb id. */
+/** "Outro título": the Catálogo by its title or its IMDb id. */
 function OtherFilm({
   access,
   person,
@@ -224,7 +224,7 @@ function FilmGrid({
       <View className="flex-row gap-3">
         <View className="flex-1">
           <Choice expanded={searching} onPress={() => search(!searching)}>
-            <Text className={label}>{TELL.other(form.kind === 'show')}</Text>
+            <Text className={label}>{TELL.other}</Text>
           </Choice>
         </View>
         <View className="flex-1">

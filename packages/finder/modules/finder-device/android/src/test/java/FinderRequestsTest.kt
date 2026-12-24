@@ -1628,7 +1628,7 @@ class FinderRequestsTest {
     }
 
     /** What `/api/falhas` got as its login, for a report about [watchers] from this device. */
-    private fun loginsOf(guest: Boolean, watchers: List<String>, account: PersonalAccount): List<String?> {
+    private fun loginsOf(guest: Boolean, watchers: List<String>, account: PersonalAccount, token: String? = "fixture.grant"): List<String?> {
         val logins = mutableListOf<String?>()
         val requests = FinderRequests(okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
@@ -1638,7 +1638,7 @@ class FinderRequestsTest {
             okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1).code(200).message("OK")
                 .body("""{"automatic":true}""".toResponseBody()).build()
         }.build(), store)
-        val bearer = requests.reporter(guest, watchers, "fixture.grant", account)
+        val bearer = requests.reporter(guest, token, account)
         requests.failures.leave(bearer, watchers)
         requests.failures.post(bearer, watchers, JSONObject().put("code", "render"))
         return logins
@@ -1647,12 +1647,14 @@ class FinderRequestsTest {
     @Test fun aGuestsReportLeavesWithoutTheLoginOfThisDevice() {
         // The phone is paired with a Casa and signed in to a Conta: neither may say who the guest is.
         val records = DeviceRecords(app) { key }
-        records.write(DeviceRecord.PERSONAL, """{"client":"phone","access":"conta","refresh":"r","expires":${Long.MAX_VALUE}}""")
+        records.write(DeviceRecord.PERSONAL, """{"client":"phone","access":"conta","refresh":"r","expires":${Long.MAX_VALUE},"opens":true}""")
         val account = PersonalAccount(okhttp3.OkHttpClient(), records)
         assertEquals(listOf(null, null), loginsOf(true, emptyList(), account))
         // Even if a screen named someone.
         assertEquals(listOf(null, null), loginsOf(true, listOf("iara"), account))
         assertEquals(List(2) { "Bearer fixture.grant" }, loginsOf(false, listOf("iara"), account))
-        assertEquals(List(2) { "Bearer conta" }, loginsOf(false, emptyList(), account))
+        // At the picker nobody is in: the Casa's login names no one.
+        assertEquals(List(2) { "Bearer fixture.grant" }, loginsOf(false, emptyList(), account))
+        assertEquals(List(2) { "Bearer conta" }, loginsOf(false, emptyList(), account, token = null))
     }
 }

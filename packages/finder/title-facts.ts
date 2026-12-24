@@ -2,6 +2,7 @@
 // phone and the TV. Apart from home.ts so the web home's first chunk, which
 // needs only the rows, doesn't carry them.
 
+import { titleWord } from '@filmes/engine/title-word'
 import { clockText } from './clock.ts'
 import {
   cardInfo,
@@ -13,6 +14,7 @@ export { runtimeText, imdbText } from './title-card.ts'
 
 export type TitleFacts = {
   kind?: 'film' | 'show'
+  anime?: boolean
   year?: number | null
   seasons?: number
   runtimeMinutes?: number | null
@@ -20,11 +22,11 @@ export type TitleFacts = {
 }
 
 /** The line under a title, in one order everywhere (#2101): "Série" for a
- * series, the year, the seasons, the runtime and the IMDb's Nota. */
+ * series, "Anime" for an anime of either kind (#3188), the year, the seasons, the runtime and the IMDb's Nota. */
 export function titleFacts(film: TitleFacts) {
   const { seasons, runtimeMinutes, imdbRating } = film
   return [
-    film.kind === 'show' && 'Série',
+    (film.anime || film.kind === 'show') && titleWord(film),
     film.year,
     seasons && seasons + (seasons > 1 ? ' temporadas' : ' temporada'),
     runtimeMinutes && runtimeText(runtimeMinutes),

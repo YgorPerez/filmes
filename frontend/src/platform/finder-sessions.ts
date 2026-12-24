@@ -1,5 +1,5 @@
 // The Sessões of a phone signed in with her own Conta (#2172, map #2146, ADR 0017): what `/api/pessoal/sessoes` and
-// `/api/pessoal/sessao` read, and the Voto, the Hoje é este and the Pedir filme she posts. The view is the Sessão's
+// `/api/pessoal/sessao` read, and the Voto, the Hoje é este and the O que assistir? she posts. The view is the Sessão's
 // one view model (`session-view.ts`), as the web's Cartaz builds it for her; each action is the engine operation the
 // web's form runs, as her Conta, so who may vote or confirm stays the engine's: a Presente votes for herself, and a
 // Dono among the Presentes confirms. Server only.
@@ -147,7 +147,7 @@ const tonight: SessionAct = async ({ session, film }, engine) => {
   return answer(await engine.run(confirmTonight({ session, film })))
 }
 
-/** `sessao-pedir`: Pedir filme, the Presentes and her words; or, with
+/** `sessao-pedir`: O que assistir?, the Presentes and her words; or, with
  * `repeat`, the group and the request of that Sessão again (#2944). */
 const ask: SessionAct = async (body, engine, poster) => {
   if (body.repeat !== undefined) {

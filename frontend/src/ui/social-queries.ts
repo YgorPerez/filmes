@@ -7,6 +7,7 @@ import {
 } from '#/content/film-page'
 import {
   readFriendsLanding,
+  readPeopleSearch,
   readFollowList,
   readProfilePage,
 } from '#/content/owner'
@@ -23,12 +24,18 @@ import {
   type InfiniteData,
   type QueryClient,
   infiniteQueryOptions,
+  queryOptions,
+  useQuery,
   keepPreviousData,
   useInfiniteQuery,
   useQueryClient,
   useSuspenseInfiniteQuery,
   type QueryKey,
 } from '@tanstack/react-query'
+import { useRouter } from '@tanstack/react-router'
+import { kindFields, type KindFields } from '@filmes/finder/kind-choices'
+import { followed } from '@filmes/finder/find-people'
+import type { ProfileSearchView } from '@filmes/finder/social-views'
 import { useCallback } from 'react'
 
 // The lists that grow as they scroll (#894, map #887): TanStack Query's infinite query over the engine's cursor, one
@@ -63,7 +70,6 @@ export function cursorListQuery<P>(
     getNextPageParam: (last: P | null) =>
       (last === null ? null : nextOf(last)) ?? undefined,
     staleTime: LIST_STALE,
-    retry: 1,
   })
 }
 
@@ -148,24 +154,27 @@ const feedQuery = () =>
     (page: FeedScreenPage) => page.next,
   )
 
-/** Amigos' loader (#1456): the Feed's first page into its query and the people search for `pessoa`.
+/** What `query` finds, or whom to suggest without one (#3200). */
+const peopleQuery = (query: string) =>
+  queryOptions({
+    queryKey: ['people-search', query],
+    queryFn: () => readPeopleSearch({ data: query }),
+  })
+
+/** Amigos' loader (#1456): the Feed's first page and the suggestions over it, into their queries.
  * The engine that cannot run is the page that failed to open, with nothing kept. */
-export async function loadFeed(
-  client: QueryClient,
-  pessoa: string,
-  reviews = false,
-) {
+export async function loadFeed(client: QueryClient, reviews = false) {
   const feedKey = feedQuery().queryKey
   const writeupsKey = writeupsQuery().queryKey
   const { people, feed, writeups } = await readFriendsLanding({
     data: {
-      query: pessoa,
       feed: client.getQueryData(feedKey) === undefined,
       writeups: reviews && client.getQueryData(writeupsKey) === undefined,
     },
   })
   if (feed === null) throw new Error('feed unavailable')
   if (writeups === null) throw new Error('writeups unavailable')
+  client.setQueryData(peopleQuery('').queryKey, people)
   if (feed !== undefined)
     client.setQueryData(feedKey, { pages: [feed], pageParams: [undefined] })
   if (writeups !== undefined)
@@ -173,7 +182,45 @@ export async function loadFeed(
       pages: [writeups],
       pageParams: [undefined],
     })
-  return { people }
+}
+
+/** Adicionar amigos' loader: what `?pessoa=` asks. */
+export const loadPeople = (client: QueryClient, query: string) =>
+  client.ensureQueryData(peopleQuery(query))
+
+/** What `query` finds; the last answer stays while the next one comes. */
+export function usePeople(query: string) {
+  const { data, isPlaceholderData, isError } = useQuery({
+    ...peopleQuery(query),
+    placeholderData: keepPreviousData,
+  })
+  return {
+    view: data ?? null,
+    pending: isPlaceholderData,
+    failed: isError,
+  }
+}
+
+/** She followed the Perfil at `handle` (`on`), or stopped, on a row (#3200): every row of it says so where it is, and
+ * the Feed is read again. */
+export function useFollowed() {
+  const client = useQueryClient()
+  const router = useRouter()
+  return (handle: string, on: boolean) => {
+    client.setQueriesData<ProfileSearchView>(
+      { queryKey: ['people-search'] },
+      (view) => view && followed(view, handle, on),
+    )
+    // Her Perfil and her follow lists changed too: they are read as they open.
+    router.clearCache()
+    void client.invalidateQueries({
+      predicate: ({ queryKey }) => queryKey[0] !== 'people-search',
+      refetchType: 'none',
+    })
+    const { queryKey } = feedQuery()
+    client.removeQueries({ queryKey, type: 'inactive' })
+    void client.refetchQueries({ queryKey, type: 'active' })
+  }
 }
 
 /** The Feed's pages read so far, as one, and the way to the next. */
@@ -256,21 +303,33 @@ export const profileQuery = (handle: string, asFollower = false) =>
     () => null,
   )
 
-/** The logged-in Dono's Histórico (`/historico`, #1743), a page at a time by the engine's cursor. */
-export const myHistoryQuery = () =>
+/** The logged-in Dono's Histórico (`/historico`, #1743), a page at a time by the engine's cursor; only the
+ * `kinds` asked for (#3189). */
+export const myHistoryQuery = (kinds: KindFields = {}) =>
   cursorListQuery<HistoryScreenPage>(
-    ['historico'],
-    (before) => readMyHistory({ data: { before } }),
+    ['historico', kindFields(kinds)],
+    (before) => readMyHistory({ data: { before, ...kindFields(kinds) } }),
     (page) => page.next,
   )
 
 /** The Histórico on the Perfil at `handle` (#1743), or its follower's view, a page at a time by the engine's cursor. */
-export const profileHistoryQuery = (handle: string, asFollower = false) =>
+export const profileHistoryQuery = (
+  handle: string,
+  asFollower = false,
+  kinds: KindFields = {},
+) =>
   cursorListQuery<HistoryScreenPage>(
-    asFollower
-      ? ['perfil', handle, 'historico', 'seguidor']
-      : ['perfil', handle, 'historico'],
-    (before) => readProfileHistory({ data: { handle, before, asFollower } }),
+    [
+      'perfil',
+      handle,
+      'historico',
+      asFollower ? 'seguidor' : 'todos',
+      kindFields(kinds),
+    ],
+    (before) =>
+      readProfileHistory({
+        data: { handle, before, asFollower, ...kindFields(kinds) },
+      }),
     (page) => page.next,
   )
 

@@ -24,7 +24,7 @@ it('says a seed Nota in stars, half by half', () => {
 
 it("says the neighbours' mean and the share's cut in stars", () => {
   expect(evidenceInStars(tasteNeighborsText(23, 4.3))).toBe(
-    '23 pessoas de gosto parecido deram 4,3 estrelas em média a este filme',
+    '23 pessoas de gosto parecido deram 4,3 estrelas em média a este título',
   )
   expect(
     evidenceInStars(

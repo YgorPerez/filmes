@@ -103,7 +103,7 @@
     {
       "error": "no_source",
       "kind": "none",
-      "message": "Nenhuma fonte deste filme combina com o áudio, a qualidade e a reprodução do perfil.",
+      "message": "Nenhuma fonte deste título combina com o áudio, a qualidade e a reprodução do perfil.",
       "actions": ["settings", "retry"],
       "details": "Detalhes: no_source"
     },
@@ -136,7 +136,7 @@
       "error": "no_source",
       "tried": 1,
       "kind": "file",
-      "message": "Tentamos 1 fonte deste filme e nenhuma abriu.",
+      "message": "Tentamos 1 fonte deste título e nenhuma abriu.",
       "actions": ["retry"],
       "details": "Detalhes: no_source"
     },
@@ -145,7 +145,7 @@
       "tried": 3,
       "others": true,
       "kind": "file",
-      "message": "Tentamos 3 fontes deste filme e nenhuma abriu.",
+      "message": "Tentamos 3 fontes deste título e nenhuma abriu.",
       "actions": ["sources", "retry"],
       "details": "Detalhes: no_source"
     },
@@ -238,7 +238,7 @@
       "error": "something_new",
       "status": 500,
       "kind": "unknown",
-      "message": "Não foi possível buscar a fonte deste filme.",
+      "message": "Não foi possível buscar a fonte deste título.",
       "actions": ["retry"],
       "details": "Detalhes: something_new · HTTP 500"
     },

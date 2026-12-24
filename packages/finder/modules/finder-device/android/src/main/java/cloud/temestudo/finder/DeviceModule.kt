@@ -102,9 +102,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     init {
         worker.execute { downloads.resume() }
     }
-    private val client = OkHttpClient.Builder().followRedirects(false).build()
+    private val client = OkHttpClient.Builder().followRedirects(false).addInterceptor(Installation(context)).build()
     private val requests = FinderRequests(client, store, phone = !context.isTelevision(), importFile = importFile)
     private val account = PersonalAccount(client, DeviceRecords(context), importFile)
+    private val householdLink = HouseholdLink(client, store, context.isTelevision())
     // Serialize with refresh and sign-out. Never use a Casa bearer to change a personal profile.
     internal fun syncAppearance(person: String, look: SubtitleAppearance, done: (Boolean) -> Unit) {
         worker.execute {
@@ -174,7 +175,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         failureWorker.execute {
             runCatching {
                 val (people, guest) = store.waiting.watching()
-                val login = store.waiting.loginOf(people, guest)
+                val login = store.waiting.loginOf(guest)
                 for (crash in AppCrashes.collect(context)) {
                     val at = crash.remove("at") as Long
                     store.waiting.keep(login, people, requests.failures.reportOf(context, crash), at)
@@ -309,18 +310,68 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
 
+    /** Puts this phone or TV in a Casa, by any of the ways in. */
+    private fun enterCasa(access: JSONObject): String {
+        downloads.cancel()
+        pending = null
+        val entered = store.acceptGrant(access)
+        reactApplicationContext.runOnUiQueueThread { host?.signedIn() }
+        return entered
+    }
+
+    /** Takes this phone or TV out of its Casa. */
+    private fun leaveCasa() {
+        reactApplicationContext.runOnUiQueueThread { remote.close() }
+        pending = null
+        downloads.cancel()
+        last.clear()
+        pages.clear("")
+        runCatching { VideoCache.clear(reactApplicationContext) }
+        val finish = requests.disconnect()
+        deliveryWorker.execute {
+            runCatching { finish() }
+            retryDepartures()
+        }
+    }
+
+    /** The Link da Casa that opened the app (#3206): [HouseholdLink] keeps its key. */
+    private fun householdLink(input: JSONObject): JSONObject = when (input.getString("op")) {
+        "abrir" -> {
+            reactApplicationContext.currentActivity?.let { it.runOnUiThread(it::forgetHouseholdLink) }
+            householdLink.open(if (input.has("link")) input.getString("link") else null)
+        }
+        "entrar" -> householdLink.enter(::leaveCasa, ::enterCasa)
+        else -> error("Unsupported Casa link request")
+    }
+
     /** Sua Conta (#2102): the Entrada pessoal's steps and reads. The tokens stay in PersonalAccount. */
     private fun personal(input: JSONObject, promise: Promise) {
         when (input.getString("op")) {
             "autorizar-perfil" -> {
-                val status = requests.approveSelf(account, input.getString("device"))
+                val status = requests.approveSelf(account, input.getString("device"), input.optString("person").ifEmpty { null })
                 if (status == 401) promise.reject("pair", "Sign in again")
-                else promise.resolve(JSONObject().put("ok", status == 200).toString())
+                else promise.resolve(JSONObject().put("ok", status == 200).put("confirm", status == null).toString())
+            }
+            "casa" -> {
+                val act = input.getString("acao")
+                val (status, data) = requests.householdShare(account, act, input.getString("casa"), input.optString("person").ifEmpty { null })
+                promise.resolve(when {
+                    status >= 500 -> return promise.reject("offline", "Casa access unavailable")
+                    status != 200 -> JSONObject().put("refused", status)
+                    act == "compartilhar" -> householdLinkScreen(JSONObject(data), reactApplicationContext)
+                    else -> JSONObject(data)
+                }.toString())
             }
             "edicoes" -> promise.resolve(account.edits(input).toString())
             "leitor" -> promise.resolve(JSONObject().put("person", account.reader()).toString())
-            "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn()).toString())
+            "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn())
+                .put("casa", store.deviceToken() != null).put("person", account.person()).toString())
             "entrar" -> promise.resolve(account.start().toString())
+            // Never in this app, so the page is where she is signed in; its address has no secret (#3198).
+            "continuar" ->
+                if (openBrowser(account.askBrowser(casa = store.canPair()))) promise.resolve("{}")
+                else promise.reject("missing", "No browser")
+            "voltar" -> promise.resolve(JSONObject().put("status", account.comeBack(input.getString("link")) { enterCasa(it) }).toString())
             "confirmar" -> promise.resolve(JSONObject().put("status", account.poll()).toString())
             "sair" -> {
                 account.signOut()
@@ -331,7 +382,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 // The one-use link never crosses the bridge: the browser gets it here. Without one, the plain page,
                 // where she signs in with Google.
                 val path = input.getString("path")
-                if (openBrowser(account.siteLink(path) ?: "$ORIGIN$path")) promise.resolve("{}")
+                if (openBrowser(requests.siteLink(account, path, input.optString("person").ifEmpty { null }) ?: "$ORIGIN$path")) promise.resolve("{}")
                 else promise.reject("missing", "No browser")
             }
             "ler" -> {
@@ -507,8 +558,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             }
             return@execute
         }
-        val login = store.waiting.loginOf(watchers, guest)
-        val bearer = requests.reporter(guest, watchers, store.deviceToken(), account)
+        val login = store.waiting.loginOf(guest)
+        val bearer = requests.reporter(guest, store.deviceToken(), account)
         // The network takes its time apart from the screens' requests.
         failureWorker.execute {
             val report = input.optJSONObject("report")
@@ -527,11 +578,12 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         ReportSheet(host, Problem(requests.failures.reportOf(reactApplicationContext, input.getJSONObject("report")),
             input.optString("title").ifEmpty { null }, watchers, child = input.optBoolean("child"),
             // A Link da Sessão stands in a window of its own, over the page Android would picture.
-            picture = !guest) {
+            // Nor the Casa's password or link, on the screen of who may see them (#3206).
+            picture = !guest && !input.optBoolean("secret")) {
             // Only [worker] may refresh her Conta's token.
             worker.submit(java.util.concurrent.Callable {
-                requests.reporter(guest, watchers, store.deviceToken(), account).also {
-                    if (it == null && store.waiting.loginOf(watchers, guest) != WaitingFailures.Login.GUEST) throw java.io.IOException("No login now")
+                requests.reporter(guest, store.deviceToken(), account).also {
+                    if (it == null && store.waiting.loginOf(guest) != WaitingFailures.Login.GUEST) throw java.io.IOException("No login now")
                 }
             }).get()
         }, failureWorker, requests.failures).show()
@@ -579,6 +631,27 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             tellFailure(JSONObject(requireNotNull(body)), promise)
             return
         }
+        if (action == "link-da-casa" && JSONObject(requireNotNull(body)).getString("op") == "esquecer") {
+            // Now, since [worker] may be entering by it, and there too, for one it has not opened yet.
+            householdLink.forget()
+            worker.execute { householdLink.forget() }
+            promise.resolve("{}")
+            return
+        }
+        if (action == "segredo") {
+            val shown = JSONObject(requireNotNull(body))
+            val activity = reactApplicationContext.currentActivity
+            reactApplicationContext.runOnUiQueueThread {
+                SecretScreen.show(activity, password = shown.getBoolean("password"), link = shown.getBoolean("link"))
+            }
+            promise.resolve("{}")
+            return
+        }
+        if (action == "copiar") {
+            copySecret(JSONObject(requireNotNull(body)).getString("text"), reactApplicationContext)
+            promise.resolve("{}")
+            return
+        }
         if (action == "relatar") {
             reportProblem(JSONObject(requireNotNull(body)))
             promise.resolve("{}")
@@ -606,6 +679,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     else personal(JSONObject(requireNotNull(body)), promise)
                     return@execute
                 }
+                if (action == "link-da-casa") {
+                    promise.resolve(householdLink(JSONObject(requireNotNull(body))).toString())
+                    return@execute
+                }
                 if (action == "edicoes-casa") {
                     val input = JSONObject(requireNotNull(body))
                     val pendingEdits = requests.exitEdits(input.getString("person"), input.getString("op"))
@@ -613,17 +690,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     return@execute
                 }
                 if (action == "sair") {
-                    reactApplicationContext.runOnUiQueueThread { remote.close() }
-                    pending = null
-                    downloads.cancel()
-                    last.clear()
-                    pages.clear("")
-                    runCatching { VideoCache.clear(reactApplicationContext) }
-                    val finish = requests.disconnect()
-                    deliveryWorker.execute {
-                        runCatching { finish() }
-                        retryDepartures()
-                    }
+                    leaveCasa()
                     promise.resolve("{}")
                     return@execute
                 }
@@ -765,6 +832,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 if (action == "relatorios") result.optJSONObject("reports")?.let {
                     store.waiting.leave(listOf(JSONObject(requireNotNull(body)).getString("person")), it.optBoolean("automatic"))
                 }
+                if (action == "administrar" && JSONObject(requireNotNull(body)).optString("action") == "compartilhar") {
+                    promise.resolve(householdLinkScreen(result, reactApplicationContext).toString())
+                    return@execute
+                }
                 if (action == "administrar" && result.optBoolean("signedOut")) {
                     reactApplicationContext.runOnUiQueueThread { remote.close() }
                     downloads.cancel()
@@ -788,10 +859,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                             promise.resolve("""{"status":"pending"}""")
                         } else {
                             require(status == 200)
-                            downloads.cancel()
-                            pending = null
-                            promise.resolve(store.acceptGrant(result))
-                            reactApplicationContext.runOnUiQueueThread { host?.signedIn() }
+                            promise.resolve(enterCasa(result))
                         }
                         return@execute
                     }

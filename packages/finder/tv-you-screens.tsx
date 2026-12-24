@@ -14,7 +14,7 @@ export function socialPage(
   app: App,
   screen: Extract<Screen, { kind: 'social' }>,
 ) {
-  const { setScreen, titleFrom, verifiedPerson } = app
+  const { openPlace, setScreen, titleFrom, verifiedPerson } = app
   if (screen.section === 'taste')
     return (
       <TasteScreen
@@ -52,9 +52,13 @@ export function socialPage(
         tv={{
           person: screen.person,
           read: liveClient.socialStats,
+          pages: liveClient.socialStatsPages,
           review: liveClient.socialReview,
           householdStats: liveClient.socialHouseholdStats,
         }}
+        place={screen}
+        openTitle={titleFrom(screen)}
+        explore={(filters) => openPlace({ page: 'explore', filters })}
         back={() => setScreen(screen.menu)}
       />
     )

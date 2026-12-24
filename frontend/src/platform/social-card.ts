@@ -30,7 +30,7 @@ const COPY = {
   favorites: (titles: readonly string[]) => `Favoritos: ${listed(titles)}`,
   listOf: (name: string) => `Uma Lista de ${name}`,
   films: (n: number) =>
-    `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`,
+    `${n.toLocaleString('pt-BR')} ${n === 1 ? 'título' : 'títulos'}`,
   ranked: 'numerada',
 } as const
 

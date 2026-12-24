@@ -7,6 +7,7 @@ import {
   afterAll,
   vi,
 } from 'vite-plus/test'
+import { googleLoginPath, loginBack } from '#/content/paths'
 import { consentingAccounts } from '../../test/consent'
 import { withObserver } from '@filmes/engine/sqlite-observer'
 import { createHash, randomBytes } from 'node:crypto'
@@ -21,8 +22,15 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
+  addHouseholdMember,
+  createHousehold,
+  deleteHousehold,
+  householdTvs,
   makeEngine,
+  removeHouseholdMember,
   revokeAccess,
+  revokeTv,
+  tvProfiles,
   type ClaimByLink,
   type Engine,
   personStats,
@@ -37,6 +45,7 @@ import { signedUp } from '../../../packages/engine/test/consent.ts'
 import {
   Auth,
   accountsFromEngine,
+  ownHouseholds,
   authFromEnvironment,
   claimPage,
   claimsFromEngine,
@@ -176,6 +185,7 @@ describe('auth', () => {
       accounts: options.step
         ? accountsFromEngine(engine)
         : consentingAccounts(engine),
+      households: ownHouseholds(engine),
       endpoints: {
         authorize: 'https://google.test/authorize',
         token: 'https://google.test/token',
@@ -313,6 +323,475 @@ describe('auth', () => {
       },
       body,
     })
+
+  const RETURN = `${ORIGIN}/oauth/app`
+
+  const formPost = (
+    fields: Record<string, string>,
+    headers: Record<string, string> = {},
+  ) => ({
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      ...headers,
+    },
+    body: new URLSearchParams(fields),
+  })
+
+  const authorizeQuery = (clientId: string, verifier: string) => ({
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: RETURN,
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+    scope: 'finder',
+    state: 'phone-state',
+  })
+
+  /** The phone app asking for a sign-in: its registration, its proof key
+   * and what it opens in her browser. */
+  async function phoneApp(auth: Auth, asked: Record<string, string> = {}) {
+    const oauth = (path: string, init: RequestInit = {}) =>
+      auth.oauth!.handle(new Request(`${ORIGIN}${path}`, init))
+    const verifier = randomBytes(32).toString('base64url')
+    const registered = await oauth('/oauth/register', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ redirect_uris: [RETURN] }),
+    })
+    const { client_id } = (await registered!.json()) as { client_id: string }
+    const query = (changed: Record<string, string> = {}) =>
+      new URLSearchParams({
+        ...authorizeQuery(client_id, verifier),
+        ...asked,
+        ...changed,
+      })
+    const address = `/oauth/authorize?${query()}`
+    return {
+      clientId: client_id,
+      verifier,
+      address,
+      oauth,
+      ask: (changed: Record<string, string>, cookie: string) =>
+        oauth(`/oauth/authorize?${query(changed)}`, { headers: { cookie } }),
+      open: (cookie = '') => oauth(address, { headers: { cookie } }),
+      /** Her tap on the page's button. */
+      confirm: (
+        cookie: string,
+        person = 'bruno',
+        origin = ORIGIN,
+        casa?: string,
+      ) =>
+        oauth(
+          address,
+          formPost(
+            { pessoa: person, ...(casa !== undefined && { casa }) },
+            { cookie, origin },
+          ),
+        ),
+      trade: (
+        code: string,
+        changed: Record<string, string> = {},
+        installation?: string,
+      ) =>
+        oauth(
+          '/oauth/token',
+          formPost(
+            {
+              grant_type: 'authorization_code',
+              code,
+              client_id,
+              redirect_uri: RETURN,
+              code_verifier: verifier,
+              ...changed,
+            },
+            installation ? { 'x-finder-installation': installation } : {},
+          ),
+        ),
+    }
+  }
+
+  const codeOf = (back: Response | null) => {
+    const target = new URL(back!.headers.get('location')!)
+    expect(target.origin + target.pathname).toBe(RETURN)
+    expect(target.searchParams.get('state')).toBe('phone-state')
+    return target.searchParams.get('code')!
+  }
+
+  describe('the app, signed in with her Conta in one tap (#3198)', () => {
+    it('signed in on the site: one confirmation that says who she is, and the app is in', async () => {
+      const { auth, login, session } = setup()
+      const cookie = session((await login())!)!
+      const app = await phoneApp(auth)
+      const page = (await app.open(cookie))!
+      expect(page.status).toBe(200)
+      expect(page.headers.get('cache-control')).toBe('no-store')
+      // A stricter policy sends her form without its origin.
+      expect(page.headers.get('referrer-policy')).toBe('same-origin')
+      const html = await page.text()
+      expect(html).toContain('Bruno')
+      expect(html).toContain('@bruno')
+
+      const back = await app.confirm(cookie)
+      expect(back!.status).toBe(303)
+      const tokens = (await (await app.trade(codeOf(back)))!.json()) as Record<
+        string,
+        string
+      >
+      expect(tokens.scope).toBe('finder')
+      expect(back!.headers.get('location')).not.toContain(tokens.access_token)
+      expect(
+        (await auth.oauth!.verifyAccessToken(tokens.access_token!)).extra
+          ?.owner,
+      ).toMatchObject({ person: 'bruno' })
+    })
+
+    it('not signed in: Google first, then the same confirmation', async () => {
+      const { auth, googleReturn, session } = setup()
+      const app = await phoneApp(auth)
+      const back = (await googleReturn((await app.open())!))!
+      expect(back.headers.get('location')).toBe(app.address)
+      const cookie = session(back)!
+      expect(await (await app.open(cookie))!.text()).toContain('@bruno')
+      const code = codeOf(await app.confirm(cookie))
+      expect((await app.trade(code))!.status).toBe(200)
+    })
+
+    it('Google refuses once: the next try still comes back to the confirmation', async () => {
+      const { auth, request, googleReturn, session, setIdentity } = setup()
+      const app = await phoneApp(auth)
+      setIdentity('down')
+      const refused = (await googleReturn((await app.open())!))!
+      const page = new URL(refused.headers.get('location')!, ORIGIN)
+      expect(page.pathname).toBe('/entrar')
+      expect(page.searchParams.get('recusa')).toBe('google')
+      expect(page.searchParams.get('voltar')).toBe(app.address)
+
+      setIdentity({ email: 'bruno@example.org', email_verified: true })
+      const again = await request(
+        googleLoginPath(loginBack(page.searchParams.get('voltar'))),
+      )
+      const back = (await googleReturn(again!))!
+      expect(back.headers.get('location')).toBe(app.address)
+      expect(
+        (await app.trade(codeOf(await app.confirm(session(back)!))))!.status,
+      ).toBe(200)
+    })
+
+    it('a refusal goes back only to a page a login may come back to', async () => {
+      const { request, googleReturn, setIdentity } = setup()
+      setIdentity('down')
+      const refused = async (back: string) =>
+        (await googleReturn(
+          (await request(googleLoginPath(back)))!,
+        ))!.headers.get('location')
+      expect(await refused('/filme/tt0000001')).toBe(
+        '/entrar?recusa=google&voltar=%2Ffilme%2Ftt0000001',
+      )
+      expect(await refused('https://evil.test/')).toBe('/entrar?recusa=google')
+      expect(await refused('//evil.test/filme/tt0000001')).toBe(
+        '/entrar?recusa=google',
+      )
+    })
+
+    it('a new Conta gives the sign-up step, then comes back to the confirmation', async () => {
+      const { auth, request, googleReturn, session } = setup({ step: true })
+      const app = await phoneApp(auth)
+      const back = (await googleReturn((await app.open())!))!
+      const step = new URL(back.headers.get('location')!, ORIGIN)
+      expect(step.pathname).toBe('/aceite')
+      const cookie = session(back)!
+      // Before the step nothing of the app is hers.
+      expect((await app.confirm(cookie))!.headers.get('location')).toBe(
+        app.address,
+      )
+      const given = await accept(
+        request,
+        cookie,
+        new URLSearchParams({
+          adulto: 'sim',
+          aceito: 'sim',
+          termos: String(TERMS.version),
+          perfil: 'privado',
+          voltar: step.searchParams.get('voltar')!,
+        }).toString(),
+      )
+      expect(given!.headers.get('location')).toBe(app.address)
+      expect((await app.open(cookie))!.status).toBe(200)
+    })
+
+    it('refuses a used code, an expired one, a wrong proof key and one another app asked for', async () => {
+      let clock = Date.now()
+      const { auth, login, session } = setup({ now: () => clock })
+      const cookie = session((await login())!)!
+      const app = await phoneApp(auth)
+      const other = await phoneApp(auth)
+      const fresh = async () => codeOf(await app.confirm(cookie))
+      const refused = async (answer: Promise<Response | null>) => {
+        const response = (await answer)!
+        expect(response.status).toBe(400)
+        expect(await response.json()).toMatchObject({ error: 'invalid_grant' })
+      }
+
+      const used = await fresh()
+      expect((await app.trade(used))!.status).toBe(200)
+      await refused(app.trade(used))
+
+      const late = await fresh()
+      clock += 5 * 60_000
+      await refused(app.trade(late))
+
+      const wrong = await fresh()
+      await refused(app.trade(wrong, { code_verifier: other.verifier }))
+      // A wrong try spends it.
+      await refused(app.trade(wrong))
+
+      await refused(other.trade(await fresh()))
+      await refused(app.trade(await fresh(), { client_id: other.clientId }))
+    })
+
+    it('gives a code only to a tap on this page, by the Conta it named', async () => {
+      const { auth, login, session, setIdentity } = setup()
+      const bruno = session((await login())!)!
+      const app = await phoneApp(auth)
+      expect(
+        (await app.confirm(bruno, 'bruno', 'https://evil.test'))!.status,
+      ).toBe(403)
+      expect((await app.confirm(''))!.headers.get('location')).toBe(app.address)
+
+      setIdentity({ email: 'ana@example.org', email_verified: true })
+      const other = session((await login())!)!
+      expect((await app.confirm(other, 'bruno'))!.headers.get('location')).toBe(
+        app.address,
+      )
+    })
+
+    it('goes back to the app only for its own screens, and to no one else with them', async () => {
+      const { auth, login, session } = setup()
+      const cookie = session((await login())!)!
+      const app = await phoneApp(auth)
+      const error = async (changed: Record<string, string>) =>
+        new URL(
+          (await app.ask(changed, cookie))!.headers.get('location')!,
+        ).searchParams.get('error')
+      expect(await error({ scope: 'mcp' })).toBe('invalid_scope')
+      expect(await error({ code_challenge_method: 'plain' })).toBe(
+        'invalid_request',
+      )
+      const elsewhere = await app.ask(
+        { redirect_uri: 'https://evil.test/oauth/app' },
+        cookie,
+      )
+      expect(elsewhere!.status).toBe(400)
+      expect(elsewhere!.headers.get('location')).toBeNull()
+
+      const registered = await app.oauth('/oauth/register', {
+        method: 'POST',
+        body: JSON.stringify({ redirect_uris: [CLAUDE] }),
+      })
+      const { client_id } = (await registered!.json()) as { client_id: string }
+      const claude = await app.ask({ client_id, redirect_uri: CLAUDE }, cookie)
+      expect(claude!.headers.get('location')).toContain('error=invalid_scope')
+      // A connector's sign-in has no such button.
+      const post = await app.oauth(
+        `/oauth/authorize?${new URLSearchParams({
+          response_type: 'code',
+          client_id,
+          redirect_uri: CLAUDE,
+          code_challenge: 'c'.repeat(43),
+          code_challenge_method: 'S256',
+        })}`,
+        { method: 'POST', headers: { cookie, origin: ORIGIN } },
+      )
+      expect(post!.status).toBe(404)
+    })
+
+    it('says what to do where the phone did not open the app, on an address without the code', async () => {
+      const { auth, login, session } = setup()
+      const cookie = session((await login())!)!
+      const app = await phoneApp(auth)
+      const code = codeOf(await app.confirm(cookie))
+      const returned = (await app.oauth(`/oauth/app?code=${code}&state=x`))!
+      expect(returned.status).toBe(303)
+      expect(returned.headers.get('referrer-policy')).toBe('no-referrer')
+      expect(returned.headers.get('cache-control')).toBe('no-store')
+      // Whole, so nothing of the query goes along; the app claims only the
+      // first address (`app.config.ts`), so this one stays in the browser.
+      expect(returned.headers.get('location')).toBe(`${ORIGIN}/oauth/voltar`)
+      const page = (await app.oauth('/oauth/voltar'))!
+      expect(page.status).toBe(200)
+      expect(page.headers.get('referrer-policy')).toBe('no-referrer')
+      const html = await page.text()
+      expect(html).toContain('Usar um código')
+      expect(html).not.toContain(code)
+      // The browser opens the page behind the app too: the code stays good.
+      expect((await app.trade(code))!.status).toBe(200)
+    })
+  })
+
+  // The same tap connects the phone to her Casa (#3199).
+  const HOME = 'casa-do-bruno'
+  const PHONE = 'a'.repeat(64)
+
+  async function inHerCasa(options: Parameters<typeof setup>[0] = {}) {
+    const site = setup(options)
+    const cookie = site.session((await site.login())!)!
+    const devices = async (household = HOME) => {
+      const read = await site.engine.run(householdTvs(household), {
+        owner: 'bruno',
+      })
+      if (read.exitCode !== 0) throw new Error('no devices')
+      return read.output
+    }
+    return { ...site, cookie, devices }
+  }
+  type Traded = {
+    access_token: string
+    person?: string
+    household?: { deviceToken: string; id: string } | null
+  }
+  const traded = async (answer: Promise<Response | null>) => {
+    const response = (await answer)!
+    expect(response.status).toBe(200)
+    return (await response.json()) as Traded
+  }
+
+  it('one tap, one Casa: names her only Casa, and the trade brings the access of this phone, which the Casa lists and removes', async () => {
+    const { auth, engine, cookie, devices } = await inHerCasa()
+    const before = (await devices()).length
+    const app = await phoneApp(auth, { casa: 'sim' })
+    const html = await (await app.open(cookie))!.text()
+    expect(html).toContain('Casa do Bruno')
+    expect(html).toContain(`value="${HOME}"`)
+
+    const back = await app.confirm(cookie, 'bruno', ORIGIN, HOME)
+    const code = codeOf(back)
+    // Confirming alone connects nothing: only the app that asked does.
+    expect(await devices()).toHaveLength(before)
+    const { household, person } = await traded(app.trade(code, {}, PHONE))
+    expect(person).toBe('bruno')
+    expect(household!.deviceToken).toMatch(/^casa-do-bruno\./)
+    expect(back!.headers.get('location')).not.toContain(HOME)
+    const roster = await engine.run(tvProfiles(household!.deviceToken))
+    expect(roster.exitCode).toBe(0)
+    expect((await devices()).map((d) => d.id)).toContain(household!.id)
+
+    // The same phone again takes the place of its own entry.
+    const again = await traded(
+      app.trade(
+        codeOf(await app.confirm(cookie, 'bruno', ORIGIN, HOME)),
+        {},
+        PHONE,
+      ),
+    )
+    const ids = (await devices()).map((d) => d.id)
+    expect(ids).toHaveLength(before + 1)
+    expect(ids).toContain(again.household!.id)
+
+    await engine.run(revokeTv(HOME, again.household!.id), { owner: 'bruno' })
+    const gone = await engine.run(tvProfiles(again.household!.deviceToken))
+    expect(gone.exitCode).not.toBe(0)
+  })
+
+  it('one tap, one Casa: with more than one she picks, and only one of hers counts', async () => {
+    const { auth, engine, cookie, devices } = await inHerCasa()
+    const made = await engine.run(createHousehold({ name: 'Casa da Praia' }), {
+      owner: 'bruno',
+    })
+    expect(made.exitCode).toBe(0)
+    const app = await phoneApp(auth, { casa: 'sim' })
+    const html = await (await app.open(cookie))!.text()
+    expect(html).toContain('Casa do Bruno')
+    expect(html).toContain('Casa da Praia')
+    // None of them comes chosen.
+    expect(html.match(/<option[^>]*selected[^>]*>[^<]*/gu)).toEqual([
+      expect.stringMatching(/Escolha uma Casa$/u),
+    ])
+    for (const casa of [undefined, '', 'casa-de-outra'])
+      expect(
+        (await app.confirm(cookie, 'bruno', ORIGIN, casa))!.headers.get(
+          'location',
+        ),
+      ).toBe(app.address)
+    const { household } = await traded(
+      app.trade(
+        codeOf(await app.confirm(cookie, 'bruno', ORIGIN, 'casa-da-praia')),
+      ),
+    )
+    expect(household!.deviceToken).toMatch(/^casa-da-praia\./)
+    expect(await devices('casa-da-praia')).toHaveLength(1)
+  })
+
+  it('one tap, one Casa: with none she enters with her Conta alone', async () => {
+    const { auth, engine, cookie } = await inHerCasa()
+    const left = await engine.run(deleteHousehold({ household: HOME }), {
+      owner: 'bruno',
+    })
+    expect(left.exitCode).toBe(0)
+    const app = await phoneApp(auth, { casa: 'sim' })
+    expect(await (await app.open(cookie))!.text()).not.toContain('name="casa"')
+    const tokens = await traded(app.trade(codeOf(await app.confirm(cookie))))
+    expect(tokens).not.toHaveProperty('household')
+  })
+
+  it('one tap, one Casa: a phone already in one asks for none, and is given none', async () => {
+    const { auth, cookie, devices } = await inHerCasa()
+    const before = (await devices()).length
+    const app = await phoneApp(auth)
+    expect(await (await app.open(cookie))!.text()).not.toContain(
+      'Casa do Bruno',
+    )
+    const tokens = await traded(
+      app.trade(codeOf(await app.confirm(cookie, 'bruno', ORIGIN, HOME))),
+    )
+    expect(tokens).not.toHaveProperty('household')
+    expect(await devices()).toHaveLength(before)
+  })
+
+  it('one tap, one Casa: out of it before the return, she is in with her Conta and the phone in no Casa', async () => {
+    const { auth, engine, cookie } = await inHerCasa()
+    const app = await phoneApp(auth, { casa: 'sim' })
+    const code = codeOf(await app.confirm(cookie, 'bruno', ORIGIN, HOME))
+    const added = await engine.run(
+      addHouseholdMember({ household: HOME, person: 'vera' }),
+      { owner: 'bruno' },
+    )
+    expect(added.exitCode).toBe(0)
+    const out = await engine.run(
+      removeHouseholdMember({ household: HOME, person: 'bruno' }),
+      { owner: 'bruno' },
+    )
+    expect(out.exitCode).toBe(0)
+    const tokens = await traded(app.trade(code))
+    expect(tokens.household).toBeNull()
+    expect(tokens.access_token).toBeTruthy()
+
+    // And before her tap: the page comes again, without that Casa.
+    expect(
+      (await app.confirm(cookie, 'bruno', ORIGIN, HOME))!.headers.get(
+        'location',
+      ),
+    ).toBe(app.address)
+  })
+
+  it('one tap, one Casa: a refused trade connects no phone', async () => {
+    const { auth, cookie, devices } = await inHerCasa()
+    const before = (await devices()).length
+    const app = await phoneApp(auth, { casa: 'sim' })
+    const other = await phoneApp(auth, { casa: 'sim' })
+    const fresh = async () =>
+      codeOf(await app.confirm(cookie, 'bruno', ORIGIN, HOME))
+    const wrong = await app.trade(await fresh(), {
+      code_verifier: other.verifier,
+    })
+    expect(wrong!.status).toBe(400)
+    expect((await other.trade(await fresh()))!.status).toBe(400)
+    expect(await devices()).toHaveLength(before)
+    const code = await fresh()
+    await traded(app.trade(code))
+    expect((await app.trade(code))!.status).toBe(400)
+    expect(await devices()).toHaveLength(before + 1)
+  })
 
   describe('the sign-up step (#2534)', () => {
     it('sends a new login to the step, and lets her in once she gives it', async () => {
@@ -1645,6 +2124,8 @@ describe('oauth-server', () => {
         google: this.google,
         database,
         accounts: this.directory(),
+        onSite: async () => null,
+        households: { of: async () => [], pair: async () => null },
         now,
       })
     }

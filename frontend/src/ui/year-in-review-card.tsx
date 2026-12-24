@@ -1,25 +1,140 @@
-import type { PublicYearInReview, StatsFilm } from '@filmes/engine'
-import { starsText } from '@filmes/finder/stars'
-import { formatNumber } from './ds/nota'
-import { CONDENSED, fitText } from './ds/card-text'
-import { CardLine, CardPoster, CardStars } from './ds/link-card'
+import type { StatsKind } from '@filmes/finder/stats-kind'
+import type { YearHighlights } from '@filmes/engine'
 import {
-  YEAR_IN_REVIEW_CARD,
-  cardFilms,
+  nothingSeen,
+  STATS_KINDS,
+  statsPage,
+  type StatsCount,
+  type StatsValues,
+} from '@filmes/finder/stats-page'
+import { starsText } from '@filmes/finder/stars'
+import { CONDENSED, fitText, wrapText } from './ds/card-text'
+import { CardLine, CardPoster, CardStars } from './ds/link-card'
+import { yearInReviewTitle } from './page-pending'
+import {
+  cardTitles,
   type CardFormat,
+  type CardTitle,
 } from './year-in-review-words'
 
 // The Retrospectiva's share image (#628, map #586): her year as one SVG the server turns into a PNG
 // (`platform/card-image.ts`) and the stories draw as it is. Two formats: `story` (1080×1920, a phone's
-// story) and `og` (1200×630, the link's preview in WhatsApp). Only what her Perfil shows of the year: the numbers,
-// her highest Notas (or the first and the last film, without Notas), the posters from TMDB with its name under them,
-// once one came.
+// story) and `og` (1200×630, the link's preview in WhatsApp). It tells the kind of the page (#3324, spec #3290), and only
+// what her Perfil shows of it: the time over her posters, the counts under it, in the words of `stats-page.ts`, and her
+// highest Notas (or the first and the last title, without Notas), with TMDB's name under them, once a poster came.
 //
-// It is the app's room (DESIGN.md, "Sala de cinema", #1370): ink on the paper canvas, the velvet for the one accent,
-// Archivo condensed for the year, the numbers and the titles, Archivo for the words, in the app's type scale grown to
-// the card. The colours are the tokens as `var(--color-*)`: the browser reads them from `ds/tokens.css`, the server
-// writes the same light values in before rendering. Text never wraps in an SVG, so each line is cut to its width by
-// an estimate of Archivo's letters.
+// It is the app's room (DESIGN.md, "Sala de cinema", #1370): ink on the paper canvas, the velvet for the one accent, and
+// the wall of posters with the lights down, as on the page. Archivo condensed for the year, the numbers and the titles,
+// Archivo for the words, in the app's type scale grown to the card. The colours are the tokens as `var(--color-*)`: the
+// browser reads them from `ds/tokens.css`, the server writes the same values in before rendering. Text never wraps in an
+// SVG, so each line is cut to its width by an estimate of Archivo's letters.
+
+const COPY = {
+  heading: 'RETROSPECTIVA',
+  top: 'As maiores Notas',
+  firstAndLast: 'O primeiro e o último',
+  /** TMDB's name where its posters are (the credits' rule). */
+  posters: 'Pôsteres: TMDB',
+}
+
+/** Each title's poster, by its IMDb id; none without one. */
+type Posters = Readonly<Record<string, string>>
+
+/** The kind, where the card tells one: "Séries". */
+const kindLabel = (kind: StatsKind) =>
+  kind === 'all'
+    ? null
+    : (STATS_KINDS.find((one) => one.kind === kind)?.label ?? null)
+
+interface YearInReviewCardProps {
+  name: string
+  year: number
+  /** What it tells of the year, as the page that shares it. */
+  kind: StatsKind
+  /** The numbers of the kind in the year. */
+  values: StatsValues
+  highlights: YearHighlights
+  /** The posters behind the time. */
+  wall: ReadonlyArray<string>
+  format: CardFormat
+  posters: Posters
+  /** Where her Retrospectiva is, without the scheme. */
+  address: string
+}
+
+/** What both formats draw. */
+interface Told {
+  name: string
+  year: number
+  heading: string
+  time: { value: string; label: string }
+  counts: ReadonlyArray<StatsCount>
+  /** In place of the counts and the titles, with nothing of the kind. */
+  nothing: string | null
+  titles: ReadonlyArray<CardTitle>
+  titlesHeading: string
+  wall: ReadonlyArray<string>
+  posters: Posters
+  address: string
+  /** "Pôsteres: TMDB" credits only what it shows, never a row of spines
+   * (#1106). */
+  credit: string | null
+}
+
+const toldOf = ({
+  name,
+  year,
+  kind,
+  values,
+  highlights,
+  wall,
+  format,
+  posters,
+  address,
+}: YearInReviewCardProps): Told => {
+  const scope = { own: false, name, kind, year }
+  const { time, counts } = statsPage(values, scope)
+  const titles = cardTitles(highlights, format)
+  const label = kindLabel(kind)
+  return {
+    name,
+    year,
+    heading: [COPY.heading, label?.toLocaleUpperCase('pt-BR')]
+      .filter(Boolean)
+      .join(' · '),
+    time,
+    counts,
+    nothing: values.titles === 0 ? nothingSeen(scope) : null,
+    titles,
+    titlesHeading: (highlights.top.length > 0
+      ? COPY.top
+      : COPY.firstAndLast
+    ).toLocaleUpperCase('pt-BR'),
+    wall,
+    posters,
+    address,
+    credit:
+      wall.length > 0 || titles.some(({ filmId }) => filmId in posters)
+        ? COPY.posters
+        : null,
+  }
+}
+
+/** What a screen reader hears of the card: "Retrospectiva de 2025 de Ana,
+ * Séries: 53 h na frente da tela, 3 séries, 71 episódios." */
+const spoken = (
+  { name, year, time, counts, nothing }: Told,
+  kind: StatsKind,
+) => {
+  const whose = [yearInReviewTitle(name, year), kindLabel(kind)]
+    .filter(Boolean)
+    .join(', ')
+  const said = [
+    `${time.value} ${time.label}`,
+    ...counts.map(({ value, label }) => `${value} ${label}`),
+  ]
+  return `${whose}: ${nothing ?? `${said.join(', ')}.`}`
+}
 
 const CARD_SIZE: Readonly<
   Record<CardFormat, { readonly width: number; readonly height: number }>
@@ -28,50 +143,10 @@ const CARD_SIZE: Readonly<
   og: { width: 1200, height: 630 },
 }
 
-/** Whether a poster came for one of the films: "Pôsteres: TMDB" credits
- * only what it shows, never a row of spines (#1106). */
-const withPoster = (
-  films: ReadonlyArray<StatsFilm>,
-  posters: Readonly<Record<string, string | null>>,
-) => films.some((film) => (posters[film.filmId] ?? null) !== null)
-
-const titleOf = (film: StatsFilm) => film.title ?? film.filmId
-
-/** The line under a film's title: her Nota, then the year. */
-function Detail({
-  film,
-  ...line
-}: {
-  film: StatsFilm
-  x: number
-  y: number
-  size: number
-}) {
-  const year = film.year === null ? '' : `${film.year}`
-  const look = { ...line, role: 'body', fill: 'var(--color-fg-2)' } as const
-  if (film.rating === null) return <CardLine {...look}>{year}</CardLine>
-  return (
-    <CardStars {...look}>
-      {[starsText(film.rating), year].filter(Boolean).join(' · ')}
-    </CardStars>
-  )
-}
-
-export function YearInReviewCard({
-  review,
-  format,
-  posters,
-  address,
-}: {
-  review: PublicYearInReview
-  format: CardFormat
-  /** Each film's poster, or null, by IMDb id. */
-  posters: Readonly<Record<string, string | null>>
-  /** Where her Retrospectiva is, without the scheme. */
-  address: string
-}) {
-  const { width, height } = CARD_SIZE[format]
-  const copy = YEAR_IN_REVIEW_CARD
+export function YearInReviewCard(props: YearInReviewCardProps) {
+  const { width, height } = CARD_SIZE[props.format]
+  const told = toldOf(props)
+  const Format = props.format === 'story' ? Story : Preview
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -79,196 +154,363 @@ export function YearInReviewCard({
       height={height}
       viewBox={`0 0 ${width} ${height}`}
       role="img"
-      aria-label={copy.label(review)}
+      aria-label={spoken(told, props.kind)}
       // The image is always the light room, as the PNG: a dark page
       // around it does not darken the card.
       data-theme="light"
       className="h-auto max-w-full"
     >
       <rect width={width} height={height} fill="var(--color-canvas)" />
-      {/* The velvet seat's edge, the card's one accent. */}
-      <rect
-        width={width}
-        height={format === 'story' ? 24 : 16}
-        fill="var(--color-brand)"
-      />
       <g aria-hidden="true">
-        {format === 'story' ? (
-          <Story review={review} posters={posters} address={address} />
-        ) : (
-          <Preview review={review} posters={posters} address={address} />
-        )}
+        <Format told={told} />
       </g>
     </svg>
   )
 }
 
-type Part = {
-  review: PublicYearInReview
-  posters: Readonly<Record<string, string | null>>
-  address: string
+/** The time in front of the screen over her posters, across the card and
+ * with the lights down, under the velvet seat's edge, the card's one accent.
+ * A short row stands at the right, whole, and leaves the words the dark. */
+function Wall({
+  told: { time, wall },
+  width,
+  height,
+  edge,
+  columns,
+  margin,
+  size,
+}: {
+  told: Told
+  width: number
+  height: number
+  edge: number
+  columns: number
+  margin: number
+  /** The time's letters. */
+  size: number
+}) {
+  const shown = wall.slice(0, columns)
+  const column = width / columns
+  return (
+    <>
+      <svg y={edge} width={width} height={height} data-theme="dark">
+        <defs>
+          {/* The page's `.wall-shade`. */}
+          <linearGradient id="wall-shade" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0.15" stopColor="var(--color-raised)" />
+            <stop
+              offset="0.45"
+              stopColor="var(--color-raised)"
+              stopOpacity="0.8"
+            />
+            <stop
+              offset="1"
+              stopColor="var(--color-raised)"
+              stopOpacity="0.1"
+            />
+          </linearGradient>
+        </defs>
+        <rect width={width} height={height} fill="var(--color-raised)" />
+        {shown.map((poster, i) => (
+          <image
+            key={poster}
+            href={poster}
+            x={width - (shown.length - i) * column}
+            width={column}
+            height={height}
+            preserveAspectRatio="xMidYMid slice"
+          />
+        ))}
+        <rect width={width} height={height} fill="url(#wall-shade)" />
+        <CardLine
+          x={margin}
+          y={height - size * 0.62}
+          role="display"
+          size={size}
+        >
+          {time.value}
+        </CardLine>
+        <CardLine
+          x={margin}
+          y={height - size * 0.22}
+          role="body"
+          size={size * 0.26}
+        >
+          {time.label}
+        </CardLine>
+      </svg>
+      <rect width={width} height={edge} fill="var(--color-brand)" />
+    </>
+  )
 }
 
-const hoursOf = (review: PublicYearInReview) =>
-  Math.round(review.totals.minutes / 60)
+/** The counts in columns of `step`, or what it says without any. */
+function Numbers({
+  told: { counts, nothing },
+  x,
+  y,
+  step,
+  size,
+  small,
+}: {
+  told: Told
+  x: number
+  /** The numbers' baseline. */
+  y: number
+  step: number
+  size: number
+  /** The words' letters. */
+  small: number
+}) {
+  const quiet = {
+    role: 'body',
+    size: small,
+    fill: 'var(--color-fg-2)',
+  } as const
+  if (nothing !== null)
+    return wrapText(nothing, step * 4, small, 2).map((line, i) => (
+      <CardLine key={line} {...quiet} x={x} y={y + i * small * 1.4}>
+        {line}
+      </CardLine>
+    ))
+  return counts.map(({ key, value, label }, i) => (
+    <g key={key}>
+      <CardLine x={x + i * step} y={y} role="display" size={size}>
+        {value}
+      </CardLine>
+      <CardLine {...quiet} x={x + i * step} y={y + small * 1.5}>
+        {label}
+      </CardLine>
+    </g>
+  ))
+}
 
-/** 1080×1920: the header, three numbers, then the films down the card. */
-function Story({ review, posters, address }: Part) {
-  const copy = YEAR_IN_REVIEW_CARD
-  const films = cardFilms(review, 'story')
-  const hours = hoursOf(review)
-  const numbers = [
-    { value: review.totals.films, label: copy.films(review.totals.films) },
-    { value: hours, label: copy.hours(hours) },
-    {
-      value: review.totals.viewings,
-      label: copy.viewings(review.totals.viewings),
-    },
-  ]
+/** One of the titles: its poster, its name, then her Nota and the year. */
+function TitleRow({
+  title,
+  poster,
+  x,
+  y,
+  width,
+  height,
+  largest,
+}: {
+  title: CardTitle
+  poster: string | null
+  x: number
+  y: number
+  /** Of the whole row. */
+  width: number
+  height: number
+  /** The row its words grow to: past it, only the poster does. */
+  largest: number
+}) {
+  const name = title.title ?? title.filmId
+  const poster2by3 = (height * 2) / 3
+  const words = Math.min(height, largest)
+  const middle = y + height / 2
+  const left = x + poster2by3 + words / 6
+  const size = words * 0.36
+  const year = title.year === null ? '' : `${title.year}`
+  const detail = {
+    x: left,
+    y: middle + words * 0.29,
+    role: 'body',
+    size: words * 0.24,
+    fill: 'var(--color-fg-2)',
+  } as const
+  return (
+    <>
+      <CardPoster
+        title={name}
+        poster={poster}
+        x={x}
+        y={y}
+        width={poster2by3}
+        height={height}
+      />
+      <CardLine x={left} y={middle - words * 0.07} role="display" size={size}>
+        {fitText(name, x + width - left, size, CONDENSED)}
+      </CardLine>
+      {title.rating === null ? (
+        <CardLine {...detail}>{year}</CardLine>
+      ) : (
+        <CardStars {...detail}>
+          {[starsText(title.rating), year].filter(Boolean).join(' · ')}
+        </CardStars>
+      )}
+    </>
+  )
+}
+
+/** The titles down the card, under what they are: fewer of them stand
+ * taller. */
+function Titles({
+  told: { titles, titlesHeading, posters },
+  x,
+  y,
+  room,
+  gap,
+  tallest,
+  small,
+  ...row
+}: {
+  told: Told
+  x: number
+  /** The heading's baseline. */
+  y: number
+  /** What the rows share, under the heading. */
+  room: number
+  gap: number
+  tallest: number
+  /** The heading's letters. */
+  small: number
+  width: number
+  largest: number
+}) {
+  if (titles.length === 0) return null
+  const height = Math.min(tallest, room / titles.length - gap)
   return (
     <>
       <CardLine
-        x={80}
-        y={170}
+        x={x}
+        y={y}
         role="overline"
-        size={40}
+        size={small}
         fill="var(--color-brand-ink)"
       >
-        {copy.heading}
+        {titlesHeading}
       </CardLine>
-      <CardLine x={72} y={410} role="display" size={260}>
-        {review.year}
-      </CardLine>
-      <CardLine x={80} y={520} role="display" size={84}>
-        {fitText(review.name, 920, 84, CONDENSED)}
-      </CardLine>
-      <rect x={80} y={590} width={920} height={2} fill="var(--color-line)" />
-      {numbers.map((number, i) => (
-        <g key={number.label}>
-          <CardLine x={80 + i * 320} y={730} role="display" size={120}>
-            {formatNumber(number.value)}
-          </CardLine>
-          <CardLine
-            x={80 + i * 320}
-            y={786}
-            role="body"
-            size={34}
-            fill="var(--color-fg-2)"
-          >
-            {number.label}
-          </CardLine>
-        </g>
+      {titles.map((title, i) => (
+        <TitleRow
+          key={title.filmId}
+          title={title}
+          poster={posters[title.filmId] ?? null}
+          x={x}
+          y={y + small * 0.8 + i * (height + gap)}
+          height={height}
+          {...row}
+        />
       ))}
-      <rect x={80} y={850} width={920} height={2} fill="var(--color-line)" />
-      {films.length > 0 && (
-        <CardLine
-          x={80}
-          y={950}
-          role="overline"
-          size={34}
-          fill="var(--color-brand-ink)"
-        >
-          {(review.top.length > 0
-            ? copy.top
-            : copy.firstAndLast
-          ).toLocaleUpperCase('pt-BR')}
-        </CardLine>
-      )}
-      {films.map((film, i) => {
-        const y = 1000 + i * 160
-        return (
-          <g key={film.filmId}>
-            <CardPoster
-              title={titleOf(film)}
-              poster={posters[film.filmId] ?? null}
-              x={80}
-              y={y}
-              width={96}
-              height={144}
-            />
-            <CardLine x={208} y={y + 62} role="display" size={52}>
-              {fitText(titleOf(film), 792, 52, CONDENSED)}
-            </CardLine>
-            <Detail film={film} x={208} y={y + 116} size={34} />
-          </g>
-        )
-      })}
-      <CardLine x={80} y={1820} role="title" size={34}>
-        {fitText(address, 920, 34)}
+    </>
+  )
+}
+
+/** 1080×1920: the wall, whose year it is, the counts, then the titles down
+ * the card. */
+function Story({ told }: { told: Told }) {
+  return (
+    <>
+      <Wall
+        told={told}
+        width={1080}
+        height={440}
+        edge={24}
+        columns={4}
+        margin={80}
+        size={150}
+      />
+      <CardLine
+        x={80}
+        y={550}
+        role="overline"
+        size={36}
+        fill="var(--color-brand-ink)"
+      >
+        {told.heading}
       </CardLine>
-      {withPoster(films, posters) && (
+      <CardLine x={74} y={700} role="display" size={170}>
+        {told.year}
+      </CardLine>
+      <CardLine x={80} y={786} role="display" size={72}>
+        {fitText(told.name, 920, 72, CONDENSED)}
+      </CardLine>
+      <Numbers told={told} x={80} y={906} step={230} size={88} small={32} />
+      <Titles
+        told={told}
+        x={80}
+        y={1046}
+        room={730}
+        gap={14}
+        tallest={300}
+        small={32}
+        width={920}
+        largest={190}
+      />
+      <CardLine x={80} y={1846} role="title" size={32}>
+        {fitText(told.address, 920, 32)}
+      </CardLine>
+      {told.credit !== null && (
         <CardLine
           x={80}
-          y={1866}
+          y={1886}
           role="body"
-          size={26}
+          size={24}
           fill="var(--color-fg-2)"
         >
-          {copy.posters}
+          {told.credit}
         </CardLine>
       )}
     </>
   )
 }
 
-/** 1200×630: the header and the numbers on the left, the posters on the
- * right. */
-function Preview({ review, posters, address }: Part) {
-  const copy = YEAR_IN_REVIEW_CARD
-  const films = cardFilms(review, 'og')
-  const hours = hoursOf(review)
-  const right = 1140
+/** 1200×630: the wall, then whose year it is and the counts on the left and
+ * the titles on the right. */
+function Preview({ told }: { told: Told }) {
   return (
     <>
+      <Wall
+        told={told}
+        width={1200}
+        height={270}
+        edge={16}
+        columns={6}
+        margin={60}
+        size={120}
+      />
       <CardLine
         x={60}
-        y={110}
+        y={340}
         role="overline"
-        size={28}
+        size={24}
         fill="var(--color-brand-ink)"
       >
-        {copy.heading}
+        {told.heading}
       </CardLine>
-      <CardLine x={54} y={290} role="display" size={180}>
-        {review.year}
+      <CardLine x={57} y={426} role="display" size={100}>
+        {told.year}
       </CardLine>
-      <CardLine x={60} y={370} role="display" size={60}>
-        {fitText(review.name, 480, 60, CONDENSED)}
+      <CardLine x={60} y={474} role="display" size={44}>
+        {fitText(told.name, 540, 44, CONDENSED)}
       </CardLine>
-      <CardLine x={60} y={450} role="title" size={36}>
-        {fitText(
-          copy.summary(review.totals.films, hours),
-          films.length > 0 ? 480 : 1080,
-          36,
-        )}
+      <Numbers told={told} x={60} y={536} step={135} size={44} small={20} />
+      <CardLine x={60} y={606} role="title" size={20}>
+        {fitText(told.address.split('/')[0] ?? told.address, 540, 20)}
       </CardLine>
-      <CardLine x={60} y={556} role="title" size={26}>
-        {fitText(address.split('/')[0] ?? address, 480, 26)}
-      </CardLine>
-      {withPoster(films, posters) && (
-        <CardLine x={60} y={592} role="body" size={20} fill="var(--color-fg-2)">
-          {copy.posters}
+      <Titles
+        told={told}
+        x={660}
+        y={340}
+        room={228}
+        gap={10}
+        tallest={132}
+        small={24}
+        width={480}
+        largest={92}
+      />
+      {told.credit !== null && (
+        <CardLine
+          x={1140}
+          y={606}
+          anchor="end"
+          role="body"
+          size={18}
+          fill="var(--color-fg-2)"
+        >
+          {told.credit}
         </CardLine>
       )}
-      {films.map((film, i) => {
-        const x = right - (films.length - i) * 200 + 20
-        return (
-          <g key={film.filmId}>
-            <CardPoster
-              title={titleOf(film)}
-              poster={posters[film.filmId] ?? null}
-              x={x}
-              y={150}
-              width={180}
-              height={270}
-            />
-            <CardLine x={x} y={462} role="display" size={26}>
-              {fitText(titleOf(film), 180, 26, CONDENSED)}
-            </CardLine>
-            <Detail film={film} x={x} y={494} size={20} />
-          </g>
-        )
-      })}
     </>
   )
 }

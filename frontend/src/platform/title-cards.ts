@@ -50,6 +50,7 @@ async function seenOf(
 /** The Catálogo's facts of a card, without the poster. */
 type Known = {
   readonly kind: 'film' | 'show'
+  readonly anime?: true
   readonly title: string
   readonly year: number | null
   readonly imdbRating: number | null
@@ -99,6 +100,7 @@ export async function titleCards(
       title: tile.title,
       ...present({
         kind: tile.kind === 'show' ? ('show' as const) : null,
+        anime: tile.anime,
         year: tile.year,
         runtimeMinutes: tileOf.get(id)?.runtimeMinutes,
         seasonCount: tileOf.get(id)?.seasonCount,

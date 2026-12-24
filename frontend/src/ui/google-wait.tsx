@@ -1,9 +1,9 @@
 import type { AskedDeed, GoogleWaitPage } from '#/content/google-wait'
 import type { ConfirmRefusal } from '#/content/paths'
+import { CardPage } from './card-page'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Alert } from './ds/notice'
-import { BrandBar } from './outside-shell'
 
 // `/confirmar` (#3203): one card, as `/entrar`'s. It says what is about to happen and which Conta has to be on Google. A
 // plain form: the server starts Google with what waits, and coming back does it.
@@ -72,21 +72,13 @@ export function GoogleWait({
   refusal?: ConfirmRefusal
 }) {
   return (
-    <div className="flex min-h-dvh flex-col">
-      <BrandBar column="max-w-[464px]" />
-      <main className="mx-auto flex w-full max-w-[464px] flex-col px-4 py-8 sm:pt-14">
-        <section
-          aria-labelledby="confirmar"
-          className="flex flex-col gap-4 rounded-lg border border-line bg-raised p-6 text-fg"
-        >
-          {page ? (
-            <Asked page={page} refusal={refusal} />
-          ) : (
-            <Over refused={refusal === 'falha'} />
-          )}
-        </section>
-      </main>
-    </div>
+    <CardPage title="confirmar">
+      {page ? (
+        <Asked page={page} refusal={refusal} />
+      ) : (
+        <Over refused={refusal === 'falha'} />
+      )}
+    </CardPage>
   )
 }
 

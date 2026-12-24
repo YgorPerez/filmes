@@ -132,7 +132,7 @@ test(
         await expect(page).toHaveURL(/\/$/)
         await expect(forYou).toBeVisible()
         await expect(
-          page.getByRole('link', { name: 'Pedir filme', exact: true }),
+          page.getByRole('link', { name: 'O que assistir?', exact: true }),
         ).toBeVisible()
         expect(await busySeen(page), `back from ${origin}`).toEqual([])
       } finally {

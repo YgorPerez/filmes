@@ -9,6 +9,7 @@ import {
 } from '@rn-primitives/checkbox'
 import { Text, View } from 'react-native'
 import { cn } from '@/cn'
+import { RING } from '@/focus-ring'
 
 function Checkbox({
   className,
@@ -20,7 +21,8 @@ function Checkbox({
   return (
     <CheckboxRoot
       className={cn(
-        'min-h-12 flex-row items-center gap-3 rounded-md border-[3px] border-transparent px-1.5 py-2 focus:border-fg focus:bg-lifted active:bg-lifted',
+        'min-h-12 flex-row items-center gap-3 rounded-md px-1.5 py-2 focus:bg-lifted active:bg-lifted',
+        RING,
         props.disabled && 'opacity-50',
         className,
       )}

@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
-import { setHouseholdDefaults } from '@filmes/engine'
+import {
+  setHouseholdDefaults,
+  setHouseholdLogin,
+  shareHousehold,
+} from '@filmes/engine'
 import { useFixture } from '../../engine/test/fixture.ts'
 import { connect } from './connect.ts'
 import { RECORDINGS } from '../../engine/test/sources/support.ts'
@@ -37,6 +41,46 @@ describe('household', () => {
     assert.equal(
       (await c.error('recommend', { count: 3 })).error.code,
       'invalid_usage',
+    )
+  })
+})
+
+describe('household shared access', () => {
+  // Only the site, with her own Conta, gives them back (#3205).
+  test('no tool gives the password of the Casa or its link, not even to her Dono', async () => {
+    const fixture = useFixture()
+    const env = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
+    const as = { owner: 'bruno' }
+    const password = 'fixture password of the casa'
+    await fixture.ok(
+      setHouseholdLogin('casa-do-bruno', 'sala-azul', password),
+      env,
+      as,
+    )
+    const { token } = await fixture.ok(
+      shareHousehold({ household: 'casa-do-bruno' }),
+      env,
+      as,
+    )
+    const c = await connect(fixture, 'bruno', env)
+
+    const answers = JSON.stringify([
+      await c.ok('household', { action: 'list' }),
+      await c.ok('household', { action: 'read', household: 'casa-do-bruno' }),
+    ])
+
+    assert.ok(answers.includes('casa-do-bruno'))
+    for (const secret of [password, token, 'household_login', 'sala-azul'])
+      assert.ok(
+        !answers.includes(secret),
+        `the MCP gave ${secret.length} letters`,
+      )
+    const { tools } = await c.client.listTools()
+    assert.deepEqual(
+      tools.filter((tool) =>
+        /senha da Casa|Link da Casa/u.test(JSON.stringify(tool)),
+      ),
+      [],
     )
   })
 })
@@ -145,6 +189,19 @@ describe('stats', () => {
     })
     // Every section the engine has comes along, not a list kept here.
     assert.ok(stats.ratings && stats.decades && stats.calendar)
+  })
+
+  test('her anime alone, a cut of the same totals', async () => {
+    const { ok, error } = await connect(useFixture(), 'bruno')
+    const seen = { action: 'seen', person: 'dono', film: 'tt9271301' }
+    await ok('person', seen)
+
+    const all = await ok('stats', { person: 'dono' })
+    const anime = await ok('stats', { person: 'dono', kind: 'anime' })
+    const group = await error('stats', { people: ['dono'], kind: 'anime' })
+
+    assert.deepEqual([all.totals.films, anime.totals.films], [12, 1])
+    assert.equal(group.error.code, 'invalid_usage')
   })
 
   test('a group: the Sessions they shared', async () => {

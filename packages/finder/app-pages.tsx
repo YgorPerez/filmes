@@ -14,9 +14,12 @@ import { errorPage } from './error-screen'
 import { explorePage } from './explore-screen'
 import { editsFilters, filterPage } from './filter-route'
 import { homePage } from './home-screen'
-import { householdPage } from './household-screen'
 import { loginPage, pairPage } from './login-screen'
-import { accountsPage, administrationPage } from './manage-screens'
+import {
+  accountsPage,
+  administrationPage,
+  householdPage,
+} from './manage-screens'
 import { type PageFrame } from './page-frame'
 import { PageSkeleton } from './page-skeleton'
 import { ListRow } from './page-parts'
@@ -107,13 +110,18 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
   const page = pageOf(screen)
   const layout = layoutOf(screen)
   const compact = !['shelf', 'search', 'film'].includes(layout)
+  // The vote fills the page and nothing scrolls (#3313).
+  const stage = screen.kind === 'session' && app.stage === screen.id
   // The filters keep their foot under what scrolls (#2770).
+  // Quem vai assistir? keeps Continuar under what scrolls, too (#3312).
   // Início's skeleton has the hero's edges (#2943).
   if (
     (screen.kind === 'start' && screen.shape === 'home') ||
     page === 'shelf' ||
     page === 'filters' ||
     page === 'remote' ||
+    page === 'profiles' ||
+    page === 'ask' ||
     (screen.kind === 'shelf' && screen.film) ||
     (device.television &&
       page === 'search' &&
@@ -127,11 +135,13 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
       ref={frame.attach}
       onScroll={frame.scrolled}
       key={device.television ? page : screen.kind}
-      fadingEdgeLength={focusRoom}
+      scrollEnabled={!stage}
+      fadingEdgeLength={stage ? 0 : focusRoom}
       className="bg-canvas"
       contentContainerStyle={{
-        ...pageRoom(compact ? 'compact' : layout === 'film' ? 'film' : 'wide'),
-        flexGrow: 1,
+        ...(!(stage && phone) &&
+          pageRoom(compact ? 'compact' : layout === 'film' ? 'film' : 'wide')),
+        ...(stage ? { flex: 1 } : { flexGrow: 1 }),
         // Only the pages before her shell stand in the middle; the others
         // start at the top, so their titles never jump between them.
         justifyContent: ['login', 'pair'].includes(layout)
@@ -144,12 +154,15 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
       {!phone && !rail && (
         <Brand onHome={screen.kind === 'shelf' ? goHome : undefined} />
       )}
-      <View key={page} style={{ gap: 16 }}>
+      <View key={page} style={stage ? { flex: 1 } : { gap: 16 }}>
         <AfterPage
           after={
-            // The TV's rail has it, and Você is a row of it (#2931).
+            // The TV's rail has it, and Você is a row of it (#2931); the
+            // vote keeps it behind its •••.
             !rail &&
+            !stage &&
             screen.kind !== 'start' &&
+            screen.kind !== 'login' &&
             (screen.kind !== 'menu' || screen.settings) && (
               <ListRow
                 title={optionRowLabel('report')}
@@ -162,7 +175,7 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
             {show(app, screen, frame)}
           </PageFrameContext>
           {/* Before her profile there is no Você to reach it from. */}
-          {['login', 'pair'].includes(screen.kind) && (
+          {screen.kind === 'pair' && (
             <ListRow
               title={ABOUT.title}
               onPress={() => app.setScreen({ kind: 'about', back: screen })}

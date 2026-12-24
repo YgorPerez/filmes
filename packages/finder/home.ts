@@ -3,6 +3,9 @@
 // the TV. The host only draws what this decides.
 
 import { youtubeId } from './youtube.ts'
+import type { ShelfData } from './client.ts'
+import type { HomeCard } from './home-place.ts'
+import type { Film } from './screens.tsx'
 import { heroAction } from './title-facts.ts'
 import { cardInfo, type CardProgress } from './title-card.ts'
 export { cardInfo, cardLabel, type CardProgress } from './title-card.ts'
@@ -84,7 +87,7 @@ export function orderedShelves<S extends { slug?: string }>(
 
 export const START_TASTE = {
   title: 'Para começar',
-  text: 'Abra um filme que já viu e dê uma nota para ajudar o Finder a conhecer seu gosto.',
+  text: 'Abra um título que já viu e dê uma nota para ajudar o Finder a conhecer seu gosto.',
   dismiss: 'Agora não',
 }
 
@@ -147,6 +150,36 @@ export function homeRows<F extends { id: string } & CardProgress>({
       ...row,
       films: row.films.map((f) => withProgress(f, unfinished)),
     }))
+}
+
+/** The rows of `shelf`, in the map's order (#1953): Continuar assistindo, Para
+ * você (the group's in a group), the moods, Da sua lista, Lançamentos and
+ * Aposta. */
+export function shelfRows(shelf: ShelfData, chooser: string): HomeRow<Film>[] {
+  const films = [
+    ...shelf.films,
+    ...(shelf.rows ?? []).flatMap((row) => row.films),
+    ...(shelf.series ?? []),
+  ]
+  const unfinished = (shelf.unfinished ?? []).map((f) => ({
+    ...films.find((item) => item.id === f.id),
+    ...f,
+  }))
+  if (shelf.home)
+    return homeRows({
+      shelves: shelf.home.shelves,
+      unfinished,
+      group: shelf.home.group,
+      chooser,
+    })
+  return homeRows({
+    shelves: [
+      { slug: 'para-voce', title: shelf.title, films: shelf.films },
+      ...(shelf.rows ?? []),
+      { slug: 'series', title: 'Séries para você', films: shelf.series ?? [] },
+    ],
+    unfinished,
+  })
 }
 
 /** The hero: the first of Para você (the group's, in a group), else the
@@ -251,6 +284,18 @@ export function shownCard<F extends { id: string }>(
 ) {
   const row = rows.find(({ key }) => key === shown?.row)
   const film = row?.films.find(({ id }) => id === shown?.id)
+  return row && film && { film, row: row.key }
+}
+
+/** The title the TV's Início opens with (#3327): the one she left, or what the
+ * shelves have in its place; the recommendation when she has been on none. */
+export function openingTitle<F extends { id: string }>(
+  rows: readonly HomeRow<F>[],
+  at?: HomeCard,
+) {
+  const row = at ? focusRow(rows, at.id, at.row) : heroRow(rows)
+  const film =
+    row && restoreCard(row.films, at?.id, row.key === at?.row ? at.index : 0)
   return row && film && { film, row: row.key }
 }
 

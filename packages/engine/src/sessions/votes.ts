@@ -1596,8 +1596,8 @@ export const confirmTonight = (
     // Read again under the write: a Voto may have changed the screen.
     return yield* byAttendingOwner(
       id,
-      'escolher o filme de hoje para',
-      'o filme de hoje vai no Feedback',
+      'confirmar a escolha de hoje para',
+      'a escolha de hoje vai no Feedback',
       `confirm tonight ${id}`,
       (open, owner) => confirmOpenTonight(request, open, owner.slug),
     )

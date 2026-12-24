@@ -237,6 +237,11 @@ ko = ["coreano", "em coreano"]
 # Série de TV (#512): a Recomendação só de séries. Filme é o padrão.
 phrases = ["série", "séries", "seriado", "seriados", "série de tv", "séries de tv", "uma série pra começar", "série pra começar"]
 
+# Só anime (#3190): sem dizer filme, a lista é de séries.
+[kind.anime]
+show = ["anime", "animes", "série de anime", "séries de anime", "seriado de anime", "anime de tv"]
+film = ["filme de anime", "filmes de anime", "filme anime", "longa de anime", "longas de anime"]
+
 [unseen]
 phrases = ["que ninguém viu", "ninguém viu", "nada repetido", "sem repetir", "nada que a gente já viu", "inédito"]
 

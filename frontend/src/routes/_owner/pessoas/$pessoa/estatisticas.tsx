@@ -19,7 +19,12 @@ export const Route = createFileRoute('/_owner/pessoas/$pessoa/estatisticas')({
   }),
   loader: async ({ params, deps }) => {
     const page = await readStatsPage({
-      data: { person: params.pessoa, year: deps.year, kind: deps.kind },
+      data: {
+        person: params.pessoa,
+        year: deps.year,
+        kind: deps.kind,
+        whole: import.meta.env.SSR,
+      },
     })
     if (page === 'unknown') throw notFound()
     return { page }
@@ -33,12 +38,14 @@ function StatsRoute() {
   const { pessoa } = Route.useParams()
   const { owner } = Route.useRouteContext()
   const { page } = Route.useLoaderData()
-  const kind = searchKind(Route.useSearch().tipo)
+  const { ano, tipo } = Route.useSearch()
+  const kind = searchKind(tipo)
   return (
     <StatsScreen
       slug={pessoa}
       own={pessoa === owner.person}
       page={page}
+      year={ano ?? null}
       kind={kind}
     />
   )

@@ -556,7 +556,7 @@ test(
     await expect(
       page
         .getByRole('status')
-        .filter({ hasText: '1 nota salva e 1 filme visto sem nota.' }),
+        .filter({ hasText: '1 nota salva e 1 título visto sem nota.' }),
     ).toBeVisible()
     // Saved off, it stays off, and the bar goes.
     await expect(page).toHaveURL(/\/explorar\?tipo=filme&feito=1&vistos=1$/)
@@ -663,7 +663,9 @@ test('the rating mode writes five Notas in one Pronto', async ({
   await expect(
     page.getByText('Mais 20 notas e a gente começa a acertar'),
   ).toBeVisible()
-  const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
+  const buttons = page
+    .getByRole('list', { name: 'Títulos' })
+    .getByRole('button')
   const titles: string[] = []
   // Tapped before the page hydrates, a poster does nothing: tap again.
   for (const [i, key] of ['4', '3', '5', '2', '1'].entries()) {
@@ -841,7 +843,9 @@ test('the rating mode asks before a tab takes the draft away', async ({
   await addPerson(name)
   await loginAsBruno(page)
   await page.goto(`/galeria/avaliar?pessoa=${slug}`)
-  const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
+  const buttons = page
+    .getByRole('list', { name: 'Títulos' })
+    .getByRole('button')
   const strip = page.getByRole('dialog', { name: /^Nota de / })
   await expect(async () => {
     await buttons.nth(1).click()
@@ -1029,6 +1033,28 @@ test('with no kind on, films and séries mix, each poster opens its own page, an
   await expect(
     posters(page).getByRole('link', { name: /^Lanterna do Vale/ }),
   ).toHaveAttribute('href', '/filme/tt9271301')
+})
+
+// An anime is called Anime on its card and its page, a series with its
+// seasons (#3188); its page is still a film's or a series'.
+test('an anime says Anime on its card and on its page', async ({ page }) => {
+  await loginAsBruno(page)
+  await page.goto('/explorar?tipo=anime')
+  await expect(
+    posters(page).getByRole('link', {
+      name: 'Lanterna do Vale (2018), Anime, 1h35',
+    }),
+  ).toBeVisible()
+  await expect(
+    posters(page).getByRole('link', {
+      name: /^Pequenos Espíritos \(2020\), Anime/,
+    }),
+  ).toBeVisible()
+
+  await page.goto('/filme/tt9271301')
+  await expect(page.getByText(/^Anime · 2018 · 1h35/)).toBeVisible()
+  await page.goto('/serie/tt9271302')
+  await expect(page.getByText(/^Anime · .*2020–2021/)).toBeVisible()
 })
 
 // Three taps per kind, and the kinds combine (#3172): the fixture has 4
@@ -1409,7 +1435,7 @@ test(
       }
     }
     const more = sheet(page)
-    const hint = more.getByText('Um toque inclui, outro exclui')
+    const hint = more.getByText('Toque uma vez para querer')
     await expect(hint).toBeVisible()
     await threeTaps(more, 'Ano passado')
     // The first exclusion on this device puts the line away (#3176).

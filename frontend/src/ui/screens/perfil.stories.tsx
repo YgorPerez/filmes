@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect } from 'storybook/test'
+import { expect, screen, within } from 'storybook/test'
 import { YOU_BACK } from '../dates'
 import { LatestEntries, ProfileDiaryMonths } from '../diary-grid'
 import { Screen } from '../ds/page-head'
@@ -16,6 +16,7 @@ import { PublicShell } from '../shell'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 import {
   FAVORITES,
+  favoriteSource,
   HISTORY,
   LIST,
   POSTERS,
@@ -73,7 +74,13 @@ const own = {
   own: true,
   menu: undefined,
   follow: undefined,
-  favorites: <OwnFavorites handle={STORY_OWNER.person} favorites={FAVORITES} />,
+  favorites: (
+    <OwnFavorites
+      handle={STORY_OWNER.person}
+      favorites={FAVORITES}
+      source={favoriteSource()}
+    />
+  ),
 }
 
 /** Bruno's own: his Avatar, Editar on the Favoritos, and no ⋯. */
@@ -91,7 +98,53 @@ export const OwnWithoutFavorites: StoryObj<typeof ProfileScreen> = {
   ...Own,
   args: {
     ...own,
-    favorites: <OwnFavorites handle={STORY_OWNER.person} favorites={[]} />,
+    favorites: (
+      <OwnFavorites
+        handle={STORY_OWNER.person}
+        favorites={[]}
+        source={favoriteSource('votes')}
+      />
+    ),
+  },
+}
+
+type Play = NonNullable<StoryObj<typeof ProfileScreen>['play']>
+
+const editing: Play = async ({ canvas, userEvent }) => {
+  await userEvent.click(canvas.getByRole('button', { name: /Favoritos/ }))
+  await screen.findByRole('button', { name: /^Pôr Vila Serena/ })
+}
+
+/** His four places, the free ones dashed, over his highest Notas (#3197). */
+export const EditingFavorites: StoryObj<typeof ProfileScreen> = {
+  ...Own,
+  play: editing,
+}
+
+/** With no Nota of his, the most voted titles. */
+export const EditingWithoutRatings: StoryObj<typeof ProfileScreen> = {
+  ...OwnWithoutFavorites,
+  play: async (story) => {
+    await editing(story)
+    await expect(
+      screen.getByRole('heading', { name: 'Os mais votados' }),
+    ).toBeVisible()
+  },
+}
+
+/** All four taken: a tap asks which one leaves. */
+export const EditingFull: StoryObj<typeof ProfileScreen> = {
+  ...Own,
+  play: async (story) => {
+    await editing(story)
+    for (const title of ['Vila Serena', 'Cais', 'Sal'])
+      await story.userEvent.click(
+        screen.getByRole('button', { name: new RegExp(`^Pôr ${title} \\(`) }),
+      )
+    const question = await screen.findByRole('dialog', {
+      name: 'Quem sai para Sal entrar?',
+    })
+    await expect(within(question).getAllByRole('button')).toHaveLength(5)
   },
 }
 
@@ -157,6 +210,7 @@ export const Diary: StoryObj<typeof ProfileScreen> = {
           diary={{
             items: HISTORY,
             counts: { films: 214, viewings: 231, shows: 6 },
+            kinds: ['film', 'show', 'anime'],
             more: false,
           }}
         />

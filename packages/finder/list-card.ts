@@ -19,7 +19,7 @@ export function listDetails(list: {
   readonly hidden?: unknown
 }) {
   return [
-    plural(list.items.length, 'filme', 'filmes'),
+    plural(list.items.length, 'título', 'títulos'),
     list.ranked && 'numerada',
     list.visibility === 'private' && 'privada',
     list.hidden && 'oculta pela moderação',
@@ -49,5 +49,5 @@ export const NEW_LIST = {
 
 export const NO_LISTS = {
   title: 'Nenhuma Lista ainda',
-  hint: 'Junte filmes sobre um tema, em ordem ou não, com um comentário seu em cada um.',
+  hint: 'Junte títulos sobre um tema, em ordem ou não, com um comentário seu em cada um.',
 } as const

@@ -15,6 +15,17 @@ import type { PageFrame } from './page-frame'
 /** The scroll of the page a piece stands on. */
 export const PageFrameContext = createContext<PageFrame | null>(null)
 
+/** What came up after she asked for it comes into view (#3202); the ref and the
+ * `onLayout` go on the piece. */
+export function useBroughtIn() {
+  const frame = use(PageFrameContext)
+  const node = useRef<ViewNode>(null)
+  const onLayout = useCallback(() => {
+    if (node.current) frame?.bring(node.current)
+  }, [frame])
+  return { ref: node, onLayout }
+}
+
 /** A TV page's `fadingEdgeLength`: Android keeps this much of it past the
  * piece the remote reaches, above and below, so none stands cut by the
  * screen's edge (#2709). Only the foot fades: React Native would fade the top
@@ -31,6 +42,9 @@ export const focusFoot = Platform.isTV ? 40 : undefined
 export function useLanding(
   landing: boolean,
   ref?: Ref<ComponentRef<typeof View>>,
+  /** What stays clear between the piece and the page's edge, for one that
+   * fills the page's height (#3327). */
+  room?: number,
 ) {
   const frame = use(PageFrameContext)
   const node = useRef<ViewNode>(null)
@@ -38,12 +52,13 @@ export function useLanding(
   useEffect(() => {
     if (!Platform.isTV || !landing || !node.current) return
     pending.current = true
+    frame?.rest(node.current)
     // Asked again here: Android drops `hasTVPreferredFocus` when the button
     // she pressed leaves in the same commit, or when a piece already on the
     // page becomes the next step (#2709).
     node.current.requestTVFocus()
-    frame?.bring(node.current)
-  }, [landing, frame])
+    frame?.bring(node.current, room)
+  }, [landing, frame, room])
   useImperativeHandle<
     ComponentRef<typeof View> | null,
     ComponentRef<typeof View> | null
@@ -54,7 +69,7 @@ export function useLanding(
   const onFocus = useCallback(() => {
     if (!pending.current || !node.current) return
     pending.current = false
-    frame?.bring(node.current)
-  }, [frame])
+    frame?.bring(node.current, room)
+  }, [frame, room])
   return [node, onFocus] as const
 }

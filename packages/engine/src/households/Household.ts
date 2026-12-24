@@ -175,6 +175,11 @@ export interface TvGrant {
   readonly target: boolean
   readonly hash: string
   readonly pairedOn: string
+  /** The last day it opened (#3204); absent before it was recorded. */
+  readonly usedOn?: string
+  /** The hash of what tells one phone from another (#3204), so the same one
+   * entering again replaces this entry. Never shown. */
+  readonly installation?: string
   readonly remotes: ReadonlyMap<string, RemoteGrant>
 }
 
@@ -206,6 +211,12 @@ export function tvGrants(h: Household): Map<string, TvGrant> {
           : undefined,
         shared: isMapping(item) && item.get('shared') === true,
         target: isMapping(item) && item.get('target') === true,
+        usedOn: isMapping(item)
+          ? (dateText(item.get('used_on')) ?? undefined)
+          : undefined,
+        installation: isMapping(item)
+          ? (text(item.get('installation')) ?? undefined)
+          : undefined,
         remotes: remoteGrants(
           isMapping(item) ? item.get('remotes') : undefined,
         ),
@@ -266,6 +277,12 @@ export function withTvGrants(
             ['target', g.target],
             ['shared', g.shared],
             ['paired_on', pyDate(g.pairedOn)],
+            ...(g.usedOn
+              ? [['used_on', pyDate(g.usedOn)] as [string, YamlValue]]
+              : []),
+            ...(g.installation
+              ? [['installation', g.installation] as [string, YamlValue]]
+              : []),
             ...remotesYaml(keptRemotes(h, grants, g)),
           ]),
         ]),

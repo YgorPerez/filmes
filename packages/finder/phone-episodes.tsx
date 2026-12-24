@@ -1,13 +1,6 @@
 import { earlierEpisodes, hideEarlier, seasonLabel } from './title-page'
 import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  Image,
-  BackHandler,
-  Platform,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native'
+import { Image, Platform, ScrollView, Text, View } from 'react-native'
 import type { ViewNode, ScrollNode } from './native-refs'
 import { Choice, label, link } from './access'
 import { episodePlayLabel, episodeStatus, watchedLabel } from './play-labels'
@@ -25,6 +18,7 @@ import { runtimeText } from './title-card'
 import { useColors } from './palette'
 import { PlayGlyph } from './play-action'
 import { landFocus } from './tv-focus'
+import { usePageBack } from './use-page-back'
 
 export function SeasonSelector({
   seasons,
@@ -40,14 +34,7 @@ export function SeasonSelector({
   const { fontScale } = useViewport()
   const [choosing, open] = useState<boolean>()
   const scroll = useRef<ScrollNode>(null)
-  useEffect(() => {
-    if (!choosing) return
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      open(false)
-      return true
-    })
-    return () => back.remove()
-  }, [choosing])
+  usePageBack(!!choosing, () => open(false))
   // Its button takes the remote back once the seasons are gone.
   const trigger = useRef<ViewNode>(null)
   useEffect(() => {

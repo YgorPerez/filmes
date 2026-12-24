@@ -25,14 +25,16 @@ import {
 } from './lists'
 import {
   BLOCK_ID,
+  favoritesSet,
   listClone,
-  searchCatalog,
+  searchTitles,
   listDelete,
   type Engine,
   type ErrorOutput,
   type Outcome,
   type PersonLogin as Owner,
 } from '@filmes/engine'
+import { kindSides } from '@filmes/finder/kind-choices'
 import {
   FLAG_REASON_LABELS,
   type BlockView,
@@ -41,13 +43,20 @@ import {
   type HistoryView,
   type ListView,
   type ListsView,
-  type ProfileSearchView,
   type ProfileView,
   type ReactionsView,
   type SocialAction,
   type SocialActions,
   type WriteupsView,
 } from '@filmes/finder/social-views'
+import {
+  cancelInvite,
+  inviteSite,
+  inviteView,
+  makeInvite,
+} from './friend-invite'
+import { ownerAuthor } from './people'
+import { favoriteAsk, favoriteTitles } from './favorites'
 import type { DiaryDone, DiaryPost } from '@filmes/finder/diary'
 import { WATCH_TEXT_MAX } from '#/content/person-action'
 import {
@@ -123,8 +132,27 @@ async function readHistory(url: URL, engine: Engine, caller: SocialCaller) {
       ? 'follower'
       : 'self',
     !url.searchParams.has('de'),
+    kindSides(Object.fromEntries(url.searchParams)),
   )
   return answer<HistoryView>(page)
+}
+
+/** What goes in a Lista, a Coleção or Queremos ver: films, séries and anime (#3189). An app from before them leaves
+ * the séries out by their `kind`. */
+async function readTitles(url: URL, engine: Engine) {
+  const query = url.searchParams.get('q')?.trim()
+  if (!query || query.length > QUERY_MAX) return invalid()
+  const results = await engine.run(searchTitles({ query, limit: 10 }))
+  if (results.exitCode !== 0) return refused(results)
+  return reply({
+    films: results.output.titles.map(({ id, title, year, kind, anime }) => ({
+      id,
+      title,
+      year,
+      kind,
+      anime,
+    })),
+  })
 }
 
 async function readLists(url: URL, engine: Engine, caller: SocialCaller) {
@@ -267,12 +295,7 @@ const followReader =
 async function readPeople(url: URL, engine: Engine, caller: SocialCaller) {
   const query = (url.searchParams.get('q') ?? '').trim()
   if (query.length > QUERY_MAX) return invalid()
-  const view: ProfileSearchView = await profileSearch(
-    engine,
-    caller.owner.person,
-    query,
-  )
-  return reply(view)
+  return reply(await profileSearch(engine, caller.owner.person, query))
 }
 
 async function readReactions(url: URL, engine: Engine, caller: SocialCaller) {
@@ -292,20 +315,16 @@ export const SOCIAL_READERS = {
   historico: readHistory,
   listas: readLists,
   lista: readList,
-  'lista-filmes': async (url, engine) => {
-    const query = url.searchParams.get('q')?.trim()
-    if (!query || query.length > QUERY_MAX) return invalid()
-    const results = await engine.run(
-      searchCatalog({ query, kinds: ['film'], limit: 10 }),
-    )
-    if (results.exitCode !== 0) return refused(results)
-    return reply({
-      films: results.output.films.map(({ id, title, year }) => ({
-        id,
-        title,
-        year,
-      })),
+  'lista-filmes': readTitles,
+  /** What she may pick as a Favorito (#3197). */
+  'favoritos-titulos': async (url, engine, caller) => {
+    const ask = favoriteAsk({
+      query: url.searchParams.get('q') ?? undefined,
+      after: url.searchParams.get('antes') ?? undefined,
     })
+    if (!ask) return invalid()
+    const page = await favoriteTitles(engine, caller.owner.person, ask)
+    return page.exitCode === 0 ? reply(page.output) : refused(page)
   },
   feed: readFeed,
   bloco: readBlock,
@@ -313,6 +332,10 @@ export const SOCIAL_READERS = {
   seguidores: followReader('followers'),
   seguindo: followReader('following'),
   pessoas: readPeople,
+  convite: async (_url, engine, caller) => {
+    const view = await inviteView(engine, caller.owner, inviteSite())
+    return view === null ? unavailable() : reply(view)
+  },
   reacoes: readReactions,
 } satisfies Record<
   string,
@@ -357,6 +380,8 @@ const BODIES: {
     isText(handle, 64) && HANDLE.test(handle) && typeof on === 'boolean'
       ? { handle, on }
       : null,
+  'convite-criar': ({ open }) => (typeof open === 'boolean' ? { open } : null),
+  'convite-cancelar': () => ({}),
   curtir: ({ target, on }) =>
     isText(target, 220) && TARGET.test(target) && typeof on === 'boolean'
       ? { target, on }
@@ -384,6 +409,10 @@ const BODIES: {
       : null,
   bloquear: ({ handle }) =>
     isText(handle, 64) && HANDLE.test(handle) ? { handle } : null,
+  favoritos: ({ films }) =>
+    Array.isArray(films) && films.every((film) => isText(film, 32))
+      ? { films }
+      : null,
   diario: diaryBody,
 }
 
@@ -492,6 +521,12 @@ const back = '/'
 const RUNS: { [A in SocialAction]: Run<A> } = {
   seguir: async (engine, poster, { handle, on }) =>
     done(await runFollow(engine, poster, handle, on)),
+  'convite-criar': async (engine, poster, { open }) => {
+    const invite = await makeInvite(engine, poster, inviteSite(), open)
+    return invite === null ? unavailable() : reply({ ok: true, invite })
+  },
+  'convite-cancelar': async (engine, poster) =>
+    (await cancelInvite(engine, poster)) ? reply({ ok: true }) : unavailable(),
   curtir: async (engine, poster, { target, on }) =>
     done(
       await feedRun(
@@ -522,6 +557,17 @@ const RUNS: { [A in SocialAction]: Run<A> } = {
     done(await moderationFromEngine(engine).flag(target, reason, text)),
   bloquear: async (engine, _poster, { handle }) =>
     done(await moderationFromEngine(engine).block(handle)),
+  favoritos: async (engine, poster, { films }) =>
+    done(
+      await engine.run(
+        favoritesSet({
+          person: poster.person,
+          author: ownerAuthor(poster),
+          films,
+        }),
+        { owner: poster.person },
+      ),
+    ),
   diario: editDiary,
 }
 

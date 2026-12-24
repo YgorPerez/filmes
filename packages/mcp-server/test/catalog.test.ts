@@ -5,6 +5,7 @@ import { connect } from './connect.ts'
 import { RECORDINGS, RECORDED } from '../../engine/test/sources/support.ts'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
+import { INSTRUCTIONS } from '../src/index.ts'
 
 describe('browse catalog', () => {
   const ids = (page: { films: Array<{ id: string }> }) =>
@@ -109,6 +110,22 @@ describe('browse catalog', () => {
         await total({ notOnWatchlist: true }),
         all - (await total({ onWatchlist: true })),
       )
+    })
+
+    test('an anime says it is one in the page and in the search, and is called Anime (#3188)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const page = await c.ok('browse_catalog', { kind: 'anime' })
+      const found = await c.ok('search_catalog', {
+        query: 'Pequenos Espíritos',
+      })
+
+      assert.deepEqual(
+        page.films.map((f: { anime?: true }) => f.anime),
+        [true, true],
+      )
+      assert.equal(found.shows[0].anime, true)
+      assert.match(INSTRUCTIONS, /`anime: true`[^.]*Anime/)
     })
 
     test('kinds combine in `include` and `exclude`: séries without anime (#3172)', async () => {
@@ -287,6 +304,18 @@ describe('search catalog', () => {
 
       assert.deepEqual(helena.links, ['director'])
       assert.ok(JSON.stringify(view).includes(helena.id))
+    })
+
+    test('kinds: ["anime"] finds the anime, films and séries (#3189)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+      const ids = async (query: string) => {
+        const found = await c.ok('search_catalog', { query, kinds: ['anime'] })
+        return [...found.films, ...found.shows].map((t: { id: string }) => t.id)
+      }
+
+      assert.deepEqual(await ids('Lanterna do Vale'), ['tt9271301'])
+      assert.deepEqual(await ids('Pequenos Espíritos'), ['tt9271302'])
+      assert.deepEqual(await ids('Vila Serena'), [])
     })
 
     test('a query too short is the engine coded refusal; a bad limit, the schema', async () => {

@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react'
-import { plainClick } from './came-from'
+import { plainClick } from './plain-click'
 import { rateHref } from '#/content/explore-search'
 
 // Dar notas as a state of the grid (#3174): the chip in Explorar's header turns it on and off, and while it is on a

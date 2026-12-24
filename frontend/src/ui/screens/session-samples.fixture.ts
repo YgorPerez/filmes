@@ -66,3 +66,31 @@ export const POPULAR_TAGS = [
   { name: 'road trip', label: 'viagem de estrada', films: 31 },
   { name: 'time loop', label: 'loop temporal', films: 12 },
 ]
+
+const named = (...labels: string[]) =>
+  labels.map((label) => ({ id: label, label, films: 20 }))
+
+/** The list filters O que assistir? offers. */
+export const LISTS = {
+  genres: named(
+    'Drama',
+    'Comédia',
+    'Ação',
+    'Romance',
+    'Suspense',
+    'Terror',
+    'Crime',
+    'Animação',
+  ),
+  moods: MOODS,
+  countries: named('Brasil', 'França', 'Japão'),
+  languages: named('português', 'inglês', 'japonês'),
+  services: [
+    { id: 8, name: 'Netflix' },
+    { id: 119, name: 'Prime Video' },
+    { id: 337, name: 'Disney+' },
+  ],
+  awards: [],
+  curatedLists: [],
+  tags: POPULAR_TAGS,
+}

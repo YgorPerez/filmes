@@ -228,13 +228,13 @@ describe('favorites', () => {
       await ok('person', {
         action: 'favorites',
         person: 'iara',
-        films: ['tt9000103', 'tt9000101'],
+        films: ['tt9000103', 'tt9050701'],
       })
       const view = await ok('person', { action: 'view', person: 'iara' })
 
       assert.deepEqual(
         view.favorites.map((f: { film: string }) => f.film),
-        ['tt9000103', 'tt9000101'],
+        ['tt9000103', 'tt9050701'],
       )
     })
 

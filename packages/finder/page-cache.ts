@@ -390,7 +390,7 @@ export function authorizedPages(
   // A local OAuth record only proves a previous login. An authenticated
   // read of her own profile establishes the namespace for this launch.
   async function personal(body: Body) {
-    if (body?.op === 'entrar' || body?.op === 'sair') {
+    if (['entrar', 'continuar', 'sair'].includes(String(body?.op))) {
       generation++
       account = undefined
       await cache.clearAccount()
