@@ -467,7 +467,7 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   // the name of a film, or none, which is how the extension's reader asks
   // for it (#3116).
   const link =
-    /^\/no-cors\/((?:audio|dolby|dts|dv5|hdr)-tracks|dv5-broken)(?:\.mkv|\/[^/]+)$/.exec(
+    /^\/no-cors\/((?:audio|dolby|dts|dv5|hdr)-tracks|hdr-long|dv5-broken)(?:\.mkv|\/[^/]+)$/.exec(
       url.pathname,
     )
   if (link)

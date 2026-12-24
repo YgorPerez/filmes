@@ -376,25 +376,22 @@ const inShow = (page: Page, code: string) =>
     await route.fulfill({ response, body })
   })
 
-/** The page decodes some 70% of a clip's 24 frames a second, as a slow
- * computer does: two threads, and at least 115 ms of one for each packet. */
-export async function slowDecoder(page: Page) {
-  await page.addInitScript(() =>
-    Object.defineProperty(navigator, 'hardwareConcurrency', { value: 4 }),
-  )
-  await inShow(
+/** The page decodes some 70% of a film's 24 frames a second, as a slow
+ * computer does: a thread takes 62 ms for each packet, and between keyframes
+ * far apart (hdr-long.mkv) only one works. */
+export const slowDecoder = (page: Page) =>
+  inShow(
     page,
     `self.Worker = class extends Worker {
       free = 0
       postMessage(message, transfer) {
         const now = performance.now()
-        const work = message.type === 'decode' ? 115 : 0
+        const work = message.type === 'decode' ? 62 : 0
         this.free = Math.max(this.free, now) + work
         setTimeout(() => super.postMessage(message, transfer), this.free - now)
       }
     }`,
   )
-}
 
 /** The computer sleeps for an hour when the function it gives is called: the
  * clocks of the page and of the drawn picture jump together. */

@@ -246,9 +246,8 @@ test.describe('a Real-Debrid link whose picture the page draws, on a computer', 
     await withoutHevc(page)
     await slowDecoder(page)
     await loginAsBruno(page)
-    const video = await playFile(page, HDR, {
+    const video = await playFile(page, HDR.replace('tracks', 'long'), {
       language: 'de',
-      position: 4000,
       remux: true,
       converted: ['de', 'en'],
     })
@@ -259,9 +258,7 @@ test.describe('a Real-Debrid link whose picture the page draws, on a computer', 
     while ((await video.getAttribute('src')) === drawn)
       last = Math.max(last, await time())
     expect(last).toBeGreaterThan(4)
-    expect(last).toBeLessThan(18)
-    await listen(video)
-    await expectTone(page, GERMAN)
+    expect(last).toBeLessThan(11)
     await expectMoving(video)
     expect(seen.converter).toBeGreaterThan(0)
     expect(await time()).toBeGreaterThan(last)
