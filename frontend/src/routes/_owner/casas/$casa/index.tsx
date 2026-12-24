@@ -16,7 +16,9 @@ import {
   readHouseholdPage,
 } from '#/content/household-collection'
 import { householdSearch } from '#/content/session-request'
+import { sessionLinkHeaders } from '#/content/paths'
 import { readShowDone, showSearch } from '#/content/person-action'
+import { approvalRequest, type ApprovalSearch } from '#/ui/approval-request'
 import { HouseholdScreen } from '#/ui/household'
 import { NotFound } from '#/ui/not-found'
 import { pendingShape } from '#/ui/page-pending'
@@ -47,6 +49,10 @@ export const Route = createFileRoute('/_owner/casas/$casa/')({
     if (household === 'unknown') throw notFound()
     return { household, choices, stats, shows }
   },
+  // The address of an approval holds its code (#3039): no cache, and no
+  // referrer to another site. `same-origin`, since `no-referrer` would post
+  // the forms of this page with no origin, and the server refuses those.
+  headers: () => ({ ...sessionLinkHeaders, 'Referrer-Policy': 'same-origin' }),
   notFoundComponent: () => <NotFound what="household" />,
   component: HouseholdRoute,
   pendingComponent: pendingShape('person'),
@@ -64,6 +70,10 @@ function HouseholdRoute() {
     'colecao-erro': collectionRefusal,
     lista,
   } = search
+  // The router also gives the keys `validateSearch` does not list, as they
+  // came. The approval's stay out of it, which runs in every page's entry
+  // chunk: `approvalRequest` checks them.
+  const approval = approvalRequest(search as ApprovalSearch)
   const { owner } = Route.useRouteContext()
   const { household, choices, stats, shows } = Route.useLoaderData()
   const showDone = readShowDone(search)
@@ -80,7 +90,9 @@ function HouseholdRoute() {
       self={owner.person}
       notice={feito}
       refusal={erro}
-      technical={ajustes !== undefined}
+      // The QR of a device opens Ajustes técnicos, on what it asks (#3039).
+      technical={ajustes !== undefined || approval !== undefined}
+      approval={approval}
       defaults={{
         choices,
         saved: padroes === 'salvos',

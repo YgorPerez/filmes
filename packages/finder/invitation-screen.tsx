@@ -24,12 +24,12 @@ import { starsLabel } from './stars'
 import { BarRoom } from './viewport-root'
 import { toast } from './toast'
 
-export function useInvitation() {
+export function useInvitation(origin: string) {
   const [start, set] = useState<string | null>(null)
   useEffect(() => {
     let active = true
     const launch = ({ url }: { url: string }) => {
-      const path = readInvitation(url)
+      const path = readInvitation(url, origin)
       if (active && path) set(path)
     }
     const subscription = Linking.addEventListener('url', launch)
@@ -40,12 +40,20 @@ export function useInvitation() {
       active = false
       subscription.remove()
     }
-  }, [])
-  return { start, enter: () => set(''), exit: () => set(null) }
+  }, [origin])
+  return {
+    start,
+    enter: () => set(''),
+    /** Opens the Link da Sessão Ler QR read (#3038). */
+    follow: (path: string) => set(path),
+    exit: () => set(null),
+  }
 }
 type Props = {
   initial: string
-  origin: string
+  /** Opens the page of the site in a browser, never through its link: a
+   * verified one would come straight back here (#3038). */
+  browse: (path: string) => Promise<unknown>
   send: (data: object) => Promise<GuestResponse>
   tv: boolean
   posterWidth: number
@@ -121,10 +129,9 @@ export function InvitationScreen(props: Props) {
   }
   const back = () => (view?.step ? go('') : close())
   const browser = () =>
-    void Linking.openURL(props.origin + (view?.path || props.initial)).then(
-      close,
-      () => toast('Não foi possível abrir o navegador.'),
-    )
+    void props
+      .browse(view?.path || props.initial)
+      .then(close, () => toast('Não foi possível abrir o navegador.'))
   useEffect(() => {
     if (view) scroll.current?.scrollTo({ y: 0, animated: false })
   }, [view])

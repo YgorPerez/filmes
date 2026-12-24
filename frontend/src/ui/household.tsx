@@ -42,6 +42,7 @@ import {
   householdPath,
 } from '#/content/session-request'
 import { WATCH } from '@filmes/finder/watch-offers'
+import type { ApprovalRequest } from './approval-request'
 import { ServiceLogo } from './explore-tabs'
 import {
   householdCollectionSubmit,
@@ -1531,6 +1532,8 @@ type HouseholdScreenProps = {
   self: string
   notice?: HouseholdNotice
   refusal?: HouseholdRefusal
+  /** What the QR of a device asks to approve (#3039). */
+  approval?: ApprovalRequest
   /** The Padrões' Climas and what their form heard back (#489). */
   defaults?: Omit<
     ComponentProps<typeof HouseholdDefaultsSection>,
@@ -1616,6 +1619,7 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
         <HouseholdTechnical
           household={household}
           self={self}
+          approval={props.approval}
           answered={refusal ?? notice}
         />
       </Screen>
@@ -2167,9 +2171,13 @@ export function TvPairingScreen({
       beside
       title={phone ? 'Conectar este celular' : 'Conectar o Finder TV'}
       lead={
-        phone
-          ? 'Confira o código no app Finder e escolha a Casa de quem vai assistir.'
-          : 'Confira o código na tela da sua TV e escolha a Casa de quem vai assistir.'
+        code
+          ? phone
+            ? 'Se foi você quem abriu esta página pelo app Finder, escolha a Casa de quem vai assistir.'
+            : 'Se você leu este QR na sua TV, escolha a Casa de quem vai assistir.'
+          : phone
+            ? 'Digite o código do app Finder (toque em “Mostrar o código”) e escolha a Casa de quem vai assistir.'
+            : 'Digite o código da TV (escolha nela “Não consigo ler o QR”) e escolha a Casa de quem vai assistir.'
       }
       back={{ href: '/casas', label: 'Casas' }}
     >
@@ -2245,13 +2253,6 @@ function TvPairingForm({
             />
           </div>
           <HouseholdPicker households={households} />
-          {!phone && (
-            <label className="flex min-h-control cursor-pointer items-center gap-2.5">
-              <Checkbox name="receptor" value="sim" defaultChecked />
-              É uma Android TV ou Fire TV Stick e pode receber comandos após
-              confirmação na tela.
-            </label>
-          )}
           <p className="text-body-m text-fg-2">
             Quem usar {phone ? 'este celular' : 'esta TV'} poderá ver as
             sugestões de cada pessoa da Casa e registrar filmes e notas em nome

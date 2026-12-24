@@ -39,6 +39,7 @@ export function ShowEpisodes({
   initialAttendees,
   profiles,
   play,
+  onTv,
   getReady,
   viewerProgress,
   layout,
@@ -67,6 +68,8 @@ export function ShowEpisodes({
   initialAttendees: string[]
   profiles: Profile[]
   play: (episode: Episode, attendees: string[]) => void
+  /** Assistir na TV (#3037), on the phone. */
+  onTv?: (episode: Episode) => ReactNode
   getReady: (episode: Episode, attendees: string[]) => ReactNode
 }) {
   const [pairedClient] = useState(() =>
@@ -259,6 +262,7 @@ export function ShowEpisodes({
               <PlayLabel>{primary.label}</PlayLabel>
             </Choice>
           )}
+          {primary && onTv?.(primary.item)}
           {caughtUp && <Text className={label}>{caughtUpLabel}</Text>}
           <Choice
             primary={!primary}

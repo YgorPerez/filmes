@@ -15,7 +15,7 @@ import { plural } from './words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
 import type { SessionView } from './session-view.ts'
-import type { SitePath } from './site-pages.ts'
+import type { QrPath, SitePath } from './site-pages.ts'
 import type {
   FeedItemView,
   BlockView,
@@ -450,7 +450,7 @@ export function personalClient(request: Request, origin = '') {
         body: { ...input, person },
       })
     },
-    async openSite(this: void, path: SitePath) {
+    async openSite(this: void, path: SitePath | QrPath) {
       await request('conta', { op: 'site', path })
     },
     async signOut(this: void) {

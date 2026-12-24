@@ -842,7 +842,7 @@ function optionRows(
   floats: boolean,
 ): MenuRow[] {
   const rows: Record<
-    Exclude<PlayerOptionKey, 'remote' | 'download'>,
+    Exclude<PlayerOptionKey, 'connect' | 'remote' | 'download'>,
     MenuRow
   > = {
     source,
@@ -868,10 +868,13 @@ function optionRows(
     ...ACTION_ROWS,
     report,
   }
-  // Controles conectados is a TV's that receives from phones, and Baixar the
-  // phone app's: the web has neither.
+  // Conectar celular and Controles conectados are a TV's, and Baixar the
+  // phone app's: the web has none of them.
   return PLAYER_OPTION_ROWS.flatMap(({ key }) =>
-    key === 'remote' || key === 'download' || (key === 'float' && !floats)
+    key === 'connect' ||
+    key === 'remote' ||
+    key === 'download' ||
+    (key === 'float' && !floats)
       ? []
       : [rows[key]],
   )
