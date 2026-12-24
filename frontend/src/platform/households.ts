@@ -287,7 +287,7 @@ import { makeUnseenSends } from './unsee'
 import { CASA_MARKS } from '#/content/person-action'
 import { withMarks, withTitleCards } from './title-cards'
 import { editBillboard } from './billboard-actions'
-import { deviceCriteria } from './device-request'
+import { deviceCriteria, deviceSeeds } from './device-request'
 import type { SessionPerson } from './session-item'
 import { sessionPeople } from './session-people'
 import {
@@ -316,7 +316,7 @@ import {
 } from './people'
 import { HISTORY } from '#/ui/household-settings'
 import type { ListOptions } from '#/content/gallery-search'
-import { object } from './is-object'
+import { object, strings } from './is-object'
 
 // Editing an open Session's request and Restrições on the web (#372, map #369): the page is the form filled with the
 // current version (`sessionRequestEditDraft`), and saving redoes the Session with every film on the screen kept where
@@ -1923,6 +1923,10 @@ async function deviceFilmRequest(
   token: string,
   body: Record<string, unknown>,
 ) {
+  if (body.seeds !== undefined) {
+    const seeds = await deviceSeeds(engine, token, body.seeds)
+    return seeds ? result(seeds) : invalid()
+  }
   if (typeof body.repeat === 'string')
     return result(await deviceRepeat(engine, token, body.repeat))
   if (
@@ -2021,8 +2025,6 @@ const viewer = (v: unknown): v is TvViewer =>
   object(v) &&
   typeof v.person === 'string' &&
   (v.rating === undefined || typeof v.rating === 'number')
-const strings = (v: unknown): v is string[] =>
-  Array.isArray(v) && v.every((a) => typeof a === 'string')
 
 function exposesKey(value: string, key?: string) {
   if (!key) return false

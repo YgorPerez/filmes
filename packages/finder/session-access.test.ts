@@ -317,14 +317,14 @@ void test('the remote keeps the displayed attendees, words and guided choices to
   const { calls, request } = recorder(() => ({ session: 'nova', films: [] }))
   const access = casaSessions(finderClient(request), 'iara')
   const guide = guideFields({
-    regra: [{ value: 'de:iara', label: 'De Iara' }],
-    parecido: [
-      { value: 'tt1', label: 'Um' },
-      { value: 'tt2', label: 'Dois' },
-    ],
-    servico: [{ value: '9', label: 'Canal' }],
-    duracao: [{ value: '120', label: '120' }],
-    climas: [],
+    filters: {
+      regra: 'de:iara',
+      parecido: 'tt1,tt2',
+      servico: '9',
+      'so-o-que-temos': 'sim',
+      duracao: '120',
+    },
+    found: [],
   })
   const attendees = ['bruno', 'iara']
   await access.ask(attendees, ' algo leve ', guide)

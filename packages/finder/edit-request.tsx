@@ -1,35 +1,34 @@
 import { useCallback, useState } from 'react'
-import { Modal, ScrollView, Text, View } from 'react-native'
-import { PartNotOpened } from './not-opened'
+import { Modal, Text, View } from 'react-native'
 import { Choice, label } from './access'
-import {
-  Mood,
-  MoreRow,
-  Question,
-  refusalAt,
-  Time,
-  useRefusal,
-} from './ask-parts'
-import { EDIT_REQUEST, kindLine } from './ask-words'
+import { changedLine } from './ask-fields'
+import { useAskForm, useAskPages } from './ask-form'
+import { AskFrame } from './ask-frame'
+import { MoodLine, refusalAt, TasteLines, TimeLine } from './ask-lines-view'
+import { AskPage, pageTitle, type PageView } from './ask-pages'
+import { ASK_FILM, EDIT_REQUEST, kindLine } from './ask-words'
 import { body } from './cinema'
-import { BackLink, PageTitle } from './page-parts'
+import { PartNotOpened } from './not-opened'
+import { BackLink } from './page-parts'
 import {
   askedKind,
+  askGroups,
+  draftOf,
   guideFields,
-  picksOf,
+  saidOf,
+  type AskDraft,
   type AskedRequest,
-  type Picks,
+  type RequestGuide,
 } from './request-guide'
-import type { GuideRead } from './request-sheet'
 import type { SessionAccess } from './session-access'
 import { joinNames, type SessionView } from './session-view'
-import { Busy, Failed, Field, useRead } from './social-parts'
-import { Text as Words } from './ui/text'
+import { Busy, useRead } from './social-parts'
 import { BarRoom } from './viewport-root'
 
-// Editar o pedido on the phone and the TV (#2980, map #2937 D28): O que
-// assistir?'s screen (`ask-screen.tsx`), filled with the current request of the
-// open Sessão. What she sees is the whole request: what she takes off is off.
+// Editar o pedido on the phone and the TV (#2980, #3192, D28 of #3166): O que
+// assistir?'s screen, lines, rows and pages, filled with the current request
+// of the open Sessão. What she sees is the whole request: what she takes off
+// is off. Its Presentes and its kind stay the Sessão's.
 
 type Props = {
   view: SessionView
@@ -41,36 +40,23 @@ type Props = {
 }
 
 /** The request as she left it; none, as the Sessão has it. */
-type Draft = { picks: Picks; words: string; preset?: string }
+type Draft = { request: AskDraft; words: string; preset?: string }
 
 export function RequestEditor(props: Props) {
   const [open, show] = useState(false)
   const [draft, keep] = useState<Draft>()
-  const close = () => show(false)
   return (
     <>
       <Choice onPress={() => show(true)}>
         <Text className={label}>{EDIT_REQUEST.open}</Text>
       </Choice>
       {open && (
-        <Modal onRequestClose={close}>
-          <BarRoom className="bg-canvas">
-            <ScrollView
-              className="bg-canvas"
-              keyboardShouldPersistTaps="handled"
-              contentContainerClassName="gap-6 p-6"
-            >
-              <View className="gap-4">
-                <BackLink label="Voltar ao Cartaz" onPress={close} />
-                <View className="gap-1">
-                  <PageTitle>{EDIT_REQUEST.title}</PageTitle>
-                  <Text className={body}>{EDIT_REQUEST.lead}</Text>
-                </View>
-              </View>
-              <Asked {...props} draft={draft} keep={keep} close={close} />
-            </ScrollView>
-          </BarRoom>
-        </Modal>
+        <Editor
+          {...props}
+          draft={draft}
+          keep={keep}
+          close={() => show(false)}
+        />
       )}
     </>
   )
@@ -83,39 +69,52 @@ type Filling = Props & {
 }
 
 /** The form, once the current request and the guide are here. */
-function Asked(props: Filling) {
-  const { access, view } = props
+function Editor(props: Filling) {
+  const { access, close, tv, view } = props
   const menu = useRead(access.guide)
   const asked = useRead(
     useCallback(() => access.asked(view.id), [access, view.id]),
   )
-  if (menu.value === 'busy' || asked.value === 'busy') return <Busy />
-  if (typeof menu.value === 'string' || typeof asked.value === 'string')
+  if (typeof menu.value !== 'string' && typeof asked.value !== 'string')
     return (
-      <PartNotOpened
-        again={() => {
-          menu.again()
-          asked.again()
+      <Form
+        {...props}
+        guide={menu.value}
+        asked={asked.value}
+        start={{
+          request: draftOf(asked.value),
+          words: asked.value.words ?? '',
         }}
-      >
-        O pedido não abriu.
-      </PartNotOpened>
+      />
     )
+  const busy = menu.value === 'busy' || asked.value === 'busy'
   return (
-    <Form
-      {...props}
-      menu={menu}
-      asked={asked.value}
-      start={{
-        picks: picksOf(menu.value, asked.value),
-        words: asked.value.words ?? '',
-      }}
-    />
+    <Modal onRequestClose={close}>
+      <BarRoom className="bg-canvas">
+        <View className={tv ? 'gap-6 p-12' : 'gap-6 p-gutter'}>
+          <BackLink label={BACK} onPress={close} />
+          {busy ? (
+            <Busy />
+          ) : (
+            <PartNotOpened
+              again={() => {
+                menu.again()
+                asked.again()
+              }}
+            >
+              O pedido não abriu.
+            </PartNotOpened>
+          )}
+        </View>
+      </BarRoom>
+    </Modal>
   )
 }
 
+const BACK = 'Voltar ao Cartaz'
+
 type FormProps = Filling & {
-  menu: GuideRead
+  guide: RequestGuide
   asked: AskedRequest
   start: Draft
 }
@@ -131,29 +130,36 @@ function useEdit({
   saved,
 }: FormProps) {
   const [saving, setSaving] = useState(false)
-  const { fail, clear, ...refusal } = useRefusal()
+  const pages = useAskPages()
   const change = (next: Partial<Draft>) => {
     keep({ ...draft, ...next })
-    clear()
+    pages.clear()
   }
+  const form = useAskForm({
+    access,
+    attendees: view.members.map(({ person }) => person),
+    draft: draft.request,
+    change: (request) => change({ request }),
+  })
   return {
-    ...draft,
-    ...refusal,
+    ...form,
+    pages,
     saving,
-    change: (picks: Picks) => change({ picks }),
+    words: draft.words,
+    preset: draft.preset,
     write: (words: string) => change({ words }),
-    choose: (preset: string | undefined) => change({ preset }),
+    choosePreset: (preset: string | undefined) => change({ preset }),
     save: () => {
       if (saving) return
       setSaving(true)
-      clear()
+      pages.clear()
       const request = draft.words.trim()
       access
         .edit({
           session: view.id,
           version: asked.version,
           whole: true,
-          guide: guideFields(draft.picks),
+          guide: guideFields(draft.request),
           ...(request && { request }),
           ...(draft.preset && { preset: draft.preset }),
         })
@@ -164,7 +170,7 @@ function useEdit({
             return saved()
           },
           (error: unknown) => {
-            fail(error)
+            pages.fail(error)
             setSaving(false)
           },
         )
@@ -172,103 +178,107 @@ function useEdit({
   }
 }
 
+/** What the request asks, her words and the Programa too, for what Salvar
+ * changes. */
+const itemsOf = (guide: RequestGuide, { request, words, preset }: Draft) => {
+  const { request: items } = saidOf(guide, request, words)
+  return [
+    ...items,
+    ...(words ? [`“${words}”`] : []),
+    ...(preset ? [preset] : []),
+  ]
+}
+
 function Form(props: FormProps) {
-  const { access, close, draft, editor, keep, menu, tv, view } = props
+  const { access, close, draft, editor, guide, keep, start, tv, view } = props
   const state = useEdit(props)
+  const { pages, saving } = state
+  const { page } = pages
+  const form: PageView = {
+    ...state,
+    tv,
+    access,
+    chosen: editor.person,
+    guide,
+    groups: askGroups(guide),
+    presets: editor.presets,
+  }
   return (
-    <>
-      <View className="gap-1">
-        <Text className={label}>
-          {joinNames(view.members.map(({ name }) => name))}
-        </Text>
-        <Text className={body}>
-          {kindLine(askedKind(state.picks))} · {EDIT_REQUEST.kindFixed}
-        </Text>
-      </View>
-      <Mood state={state} menu={menu} tv={tv} />
-      <Time state={state} />
-      <Question
-        title={EDIT_REQUEST.words}
-        hint="Se você mudar as palavras, o que elas pedem entra por cima."
-      >
-        <Field
-          title={EDIT_REQUEST.words}
-          value={state.words}
-          change={state.write}
-          limit={400}
-        />
-        {refusalAt(state.refused, 'frase')}
-      </Question>
-      {!!editor.presets?.length && (
-        <Presets
-          presets={editor.presets}
-          chosen={state.preset}
-          choose={state.choose}
-        />
-      )}
-      <MoreRow
-        editing
-        state={state}
-        menu={menu}
-        access={access}
-        chosen={editor.person}
-      />
-      <View className="gap-group">
-        {state.refused && !state.refused.code && (
-          <Failed>Não deu para salvar. O que você mudou continua aqui.</Failed>
-        )}
-        <Choice primary disabled={state.saving} onPress={state.save}>
-          <Words>
-            {state.saving ? EDIT_REQUEST.submitting : EDIT_REQUEST.submit}
-          </Words>
-        </Choice>
-        {draft && !state.saving && (
-          <Choice
-            quiet
-            onPress={() => {
-              keep(undefined)
-              close()
-            }}
-          >
-            <Text className={label}>Descartar edição</Text>
-          </Choice>
-        )}
-      </View>
-    </>
+    <Modal onRequestClose={page ? pages.close : close}>
+      <BarRoom className="bg-canvas">
+        <AskFrame
+          tv={tv}
+          title={EDIT_REQUEST.title}
+          back={{ label: BACK, go: close }}
+          page={page && { key: page, title: pageTitle(page) }}
+          closePage={pages.close}
+          undo={
+            draft && !saving
+              ? {
+                  label: EDIT_REQUEST.discard,
+                  press: () => {
+                    keep(undefined)
+                    close()
+                  },
+                }
+              : undefined
+          }
+          says={changedLine(
+            itemsOf(guide, draft ?? start),
+            itemsOf(guide, start),
+          )}
+          failed={
+            pages.refused && !pages.refused.code
+              ? 'Não deu para salvar. O que você mudou continua aqui.'
+              : undefined
+          }
+          submit={saving ? EDIT_REQUEST.submitting : EDIT_REQUEST.submit}
+          refused={!!pages.refused?.code}
+          disabled={saving}
+          send={state.save}
+        >
+          {page ? (
+            <AskPage key={page} page={page} view={form} />
+          ) : (
+            <Lines form={form} view={view} />
+          )}
+        </AskFrame>
+      </BarRoom>
+    </Modal>
   )
 }
 
-/** The Programas: one adds what it marks to the request. */
-function Presets({
-  presets,
-  chosen,
-  choose,
-}: {
-  presets: readonly string[]
-  chosen: string | undefined
-  choose: (preset: string | undefined) => void
-}) {
+/** The screen's lines; who and the kind are said, for the Sessão has them. */
+function Lines({ form, view }: { form: PageView; view: SessionView }) {
+  const { draft, pages, set, tv } = form
   return (
-    <Question title="Programa" hint="Entra por cima do pedido.">
-      <View className="flex-row flex-wrap gap-2.5">
-        {presets.map((preset) => {
-          const on = preset === chosen
-          return (
-            <Choice
-              key={preset}
-              compact
-              selected={on}
-              accessibilityLabel={preset}
-              onPress={() => choose(on ? undefined : preset)}
-            >
-              <Text className={label}>
-                {on ? '✓ ' : ''}
-                {preset}
-              </Text>
-            </Choice>
-          )
-        })}
+    <>
+      <Text className={body}>{EDIT_REQUEST.lead}</Text>
+      <View className="gap-1">
+        <Text accessibilityRole="header" className="text-title-s text-fg">
+          {ASK_FILM.lines.quem}
+        </Text>
+        <Text className={body}>
+          {joinNames(view.members.map(({ name }) => name))}
+        </Text>
+        {refusalAt(pages.refused, 'quem')}
       </View>
-    </Question>
+      <View className="gap-1">
+        <Text accessibilityRole="header" className="text-title-s text-fg">
+          {ASK_FILM.lines.tipo}
+        </Text>
+        <Text className={body}>
+          {kindLine(askedKind(draft.filters))} · {EDIT_REQUEST.kindFixed}
+        </Text>
+      </View>
+      <MoodLine view={form} first={tv && !pages.last} />
+      <TimeLine
+        tv={tv}
+        filters={draft.filters}
+        set={set}
+        refused={pages.refused}
+      />
+      <TasteLines view={form} />
+    </>
   )
 }

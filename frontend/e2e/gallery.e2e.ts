@@ -1385,7 +1385,7 @@ test(
       }
     }
     const more = sheet(page)
-    const hint = more.getByText('Um toque inclui, outro exclui')
+    const hint = more.getByText('Toque uma vez para querer')
     await expect(hint).toBeVisible()
     await threeTaps(more, 'Ano passado')
     // The first exclusion on this device puts the line away (#3176).

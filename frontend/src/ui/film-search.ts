@@ -1,3 +1,4 @@
+import { REQUEST_FIELDS } from '@filmes/finder/ask-fields'
 import { titleWord } from '@filmes/engine/title-word'
 import { searchFor, type CatalogScope } from '#/content/catalog-search'
 import { titlePath } from '#/content/paths'
@@ -57,7 +58,7 @@ export const CATALOG_SEARCH = {
   title: 'Buscar no Catálogo',
   /** What an empty film search shows (#1458): an example, with the year
    * that narrows it. */
-  placeholder: 'Ex.: Central do Brasil (1998)',
+  placeholder: REQUEST_FIELDS.searchHint,
   searching: 'Buscando…',
   /** The field's × (#1238). */
   clear: 'Limpar a busca',
