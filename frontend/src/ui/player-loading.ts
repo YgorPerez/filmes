@@ -1,3 +1,13 @@
+import type { CutRecord } from './ds/cut-game'
+import { openStorage } from './open-storage'
+
+/** The record of Acertar o corte, kept on this device. */
+export const CUT_RECORD: CutRecord = {
+  read: () => Number(openStorage()?.getItem('finder.cut-game.record')) || 0,
+  write: (record) =>
+    openStorage()?.setItem('finder.cut-game.record', String(record)),
+}
+
 /** The media element's readyState steps (HTMLMediaElement.HAVE_*). */
 const HAVE_METADATA = 1
 const HAVE_CURRENT_DATA = 2
