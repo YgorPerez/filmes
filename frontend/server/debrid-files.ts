@@ -207,7 +207,7 @@ async function readyIn(
   return (await heldForPlay(held, id)) ?? Promise.reject(notCached())
 }
 
-/** The torrents being looked at, by account and hash. */
+/** The last look asked for at each torrent, by account and hash. */
 const looking = new Map<string, Promise<void>>()
 
 /** Opens a file only when the service has it ready (ADR 0020). A service that
@@ -221,16 +221,17 @@ async function openCached(
   attempted: Set<string>,
 ) {
   const torrent = torrentOf(client, source)
-  while (looking.has(torrent)) await looking.get(torrent)
-  signal.throwIfAborted()
+  const before = looking.get(torrent)
   const { promise, resolve: over } = Promise.withResolvers<void>()
   looking.set(torrent, promise)
   const end = () => {
-    looking.delete(torrent)
+    if (looking.get(torrent) === promise) looking.delete(torrent)
     over()
   }
   let added: Entry | undefined
   try {
+    await before
+    signal.throwIfAborted()
     const { entry, ours } = await addedEntry(client, source, signal)
     if (ours) added = entry
     const file = ours
