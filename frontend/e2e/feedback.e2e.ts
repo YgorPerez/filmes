@@ -171,7 +171,7 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
 
   // The search takes the film in place (#924): the posters give way to it.
   const field = page.getByRole('combobox', { name: /^Título ou ID do IMDb/ })
-  const other = page.getByRole('button', { name: 'Outro filme' })
+  const other = page.getByRole('button', { name: 'Outro título' })
   // The form is inert, and takes no key, until the page hydrates.
   await reactHydrated(other)
   await other.click()

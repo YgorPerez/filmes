@@ -57,7 +57,7 @@ async function expectGroupRestored(
       page.getByRole('button', { name, exact: true }),
     ).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('status')).toHaveText(
-    `${chooser} escolhe, e o filme começa de onde parou.`,
+    `${chooser} escolhe, e o título começa de onde parou.`,
   )
   await snap(page, test.info(), `grupo-${chooser}`)
   // Quem escolhe takes the chosen look: the submit is the one velvet (#2731).
@@ -79,13 +79,13 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   )
   await page.getByRole('button', { name: 'Bruno', exact: true }).click()
   await expect(status).toHaveText(
-    'Iara escolhe, e o filme começa de onde parou.',
+    'Iara escolhe, e o título começa de onde parou.',
   )
   await iara.click()
   await expect(page.getByText('Continuar com 2 pessoas')).toHaveCount(0)
   await iara.click()
   await expect(status).toHaveText(
-    'Bruno escolhe, e o filme começa de onde parou.',
+    'Bruno escolhe, e o título começa de onde parou.',
   )
   await snap(page, info, 'picker-group')
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()

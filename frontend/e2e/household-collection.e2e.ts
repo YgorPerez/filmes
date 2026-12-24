@@ -23,7 +23,7 @@ test.beforeEach(async ({ page }, info) => {
     await page.setViewportSize({ width: 360, height: 780 })
 })
 
-const EMPTY = 'Os filmes que a Casa tem em disco ou em arquivo.'
+const EMPTY = 'Os títulos que a Casa tem em disco ou em arquivo.'
 
 /** A Session of the Casa with Só o que temos on Netflix, through the
  * engine, as the MCP `recommend` opens it. */

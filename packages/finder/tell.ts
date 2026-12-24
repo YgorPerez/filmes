@@ -58,7 +58,7 @@ export const TELL = {
   film: (alone: boolean) => (alone ? 'O que você viu?' : 'O que vocês viram?'),
   /** Over the film chosen: it goes back to the posters. */
   change: 'Trocar',
-  other: (show: boolean) => (show ? 'Outra série' : 'Outro filme'),
+  other: 'Outro título',
   search: 'Título ou ID do IMDb',
   earlier: (n: number) => `Também passaram pela lista (${n})`,
   nothing: (alone: boolean) => (alone ? 'Não vi nada' : 'Não vimos nada'),

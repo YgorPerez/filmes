@@ -35,7 +35,7 @@ async function openFeedback(page: Page) {
 }
 
 async function openOther(page: Page) {
-  const other = page.getByRole('button', { name: 'Outro filme' })
+  const other = page.getByRole('button', { name: 'Outro título' })
   await reactHydrated(other)
   await other.click()
 }

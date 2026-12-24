@@ -74,7 +74,7 @@ test('a Dono puts a film on the Lista da Casa from the Cartaz and takes it off o
   await expect(notice(page)).toHaveText('Título tirado da lista.')
   await expect(list.getByRole('listitem')).toHaveCount(0)
   await page.reload()
-  await expect(list.getByText(/^Os filmes que a Casa quer ver/)).toBeVisible()
+  await expect(list.getByText(/^Os títulos que a Casa quer ver/)).toBeVisible()
   expect(film.id).toMatch(/^tt\d+$/)
 })
 

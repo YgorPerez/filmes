@@ -211,7 +211,7 @@ test('what a Pessoa saw in one week is one block, whose last place opens the res
   await expect(
     page.getByRole('heading', { level: 1, name: title }),
   ).toBeVisible()
-  const films = page.getByRole('list', { name: 'Filmes' })
+  const films = page.getByRole('list', { name: 'Títulos' })
   await expect(films.getByRole('listitem')).toHaveCount(6)
   await snap(page, info, 'bloco')
   await films
