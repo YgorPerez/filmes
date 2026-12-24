@@ -207,7 +207,8 @@ const ALWAYS = [
   'plan',
   'auto-fix',
   'check-code',
-  'check-app',
+  'check-app 1/2',
+  'check-app 2/2',
   'build',
   'report',
 ]
