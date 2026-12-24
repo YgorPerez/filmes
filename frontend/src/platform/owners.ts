@@ -758,6 +758,14 @@ class ParamError extends Error {
   }
 }
 
+/** The return address of a request: the one it names, if registered, or the
+ * only one there is. */
+function redirectFor(registered: readonly string[], asked: string | undefined) {
+  if (asked === undefined)
+    return registered.length === 1 ? registered[0] : undefined
+  return registered.some((uri) => sameRedirect(uri, asked)) ? asked : undefined
+}
+
 /** What `/oauth/authorize` hands the Google flow, back at the callback. */
 type Pending = {
   clientId: string
@@ -1042,15 +1050,7 @@ export class OAuthServer {
         400,
         'Este aplicativo não está registrado no Finder. Conecte o Finder de novo no seu chat.',
       )
-    const asked = single(params, 'redirect_uri')
-    const redirectUri =
-      asked === undefined
-        ? registered.length === 1
-          ? registered[0]!
-          : undefined
-        : registered.some((uri) => sameRedirect(uri, asked))
-          ? asked
-          : undefined
+    const redirectUri = redirectFor(registered, single(params, 'redirect_uri'))
     if (redirectUri === undefined)
       return plain(
         400,
