@@ -529,7 +529,7 @@ export const searchCatalogTool = defineTool({
       .array(z.enum(SEARCH_KINDS))
       .optional()
       .describe(
-        'film, show (Série de TV), person, genre, series (série de filmes); sem isto, todos',
+        'film, show (Série de TV), anime (só os animes, que vêm em `films` ou `shows`), person, genre, series (série de filmes); sem isto, todos',
       ),
     limit: z
       .number()

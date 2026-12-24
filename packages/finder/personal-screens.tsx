@@ -166,7 +166,9 @@ function RouteScreen({
           <DiaryPage
             history={state.history}
             change={change}
-            read={nav.account.history}
+            read={(before, kinds) =>
+              nav.account.history(before, null, false, kinds)
+            }
             removeEpisode={(episode) =>
               nav.account.removeEpisode(nav.me, episode)
             }
@@ -221,14 +223,23 @@ function YouTab({
   state,
   nav,
   focus,
+  connect,
 }: {
   state: Extract<State, { kind: 'in' }>
+  connect?: () => void
   nav: SocialNav
   focus?: SocialRoute['kind']
 }) {
   const { profile } = state
   return (
     <>
+      {connect && (
+        <ListRow
+          title="Conectar este celular a uma Casa"
+          detail="Para assistir com o seu perfil"
+          onPress={connect}
+        />
+      )}
       <SectionTitle>Seus atalhos</SectionTitle>
       {(['history', 'lists', 'stats', 'review'] as const).map((kind) => (
         <ListRow
@@ -286,6 +297,7 @@ export function PersonalArea({
   waiting = false,
   notice,
   friendsOnly,
+  connect,
   account,
   openUrl,
   back,
@@ -303,6 +315,8 @@ export function PersonalArea({
   /** Why the browser's return did not sign her in. */
   notice?: string
   friendsOnly: boolean
+  /** Connects the phone to a Casa, when it is in none (#3199). */
+  connect?: () => void
   accountChanged: () => void
   account: PersonalClient
   openUrl: (url: string) => void
@@ -440,6 +454,7 @@ export function PersonalArea({
           <AccountSignIn
             state={state}
             notice={notice}
+            inCasa={!connect}
             open={() => void openBrowser()}
             useCode={() => void signIn()}
             confirm={(pairing) => void confirm(pairing)}
@@ -470,6 +485,7 @@ export function PersonalArea({
           initial={initial?.kind}
           leave={back}
           friendsOnly={friendsOnly}
+          connect={connect}
           account={account}
           state={state}
           change={setState}
@@ -488,6 +504,7 @@ function SignedIn({
   initial,
   leave,
   friendsOnly,
+  connect,
   account,
   state,
   change,
@@ -503,6 +520,7 @@ function SignedIn({
   change: (state: State) => void
   signOut: () => void
   friendsOnly: boolean
+  connect?: () => void
   backButton: ReactNode
   openTitle?: OpenTitle
   explore?: SocialNav['explore']
@@ -580,7 +598,7 @@ function SignedIn({
       {tab === 'friends' ? (
         <FriendsSection nav={nav} />
       ) : (
-        <YouTab state={state} nav={nav} focus={focus} />
+        <YouTab state={state} nav={nav} focus={focus} connect={connect} />
       )}
       <Choice quiet onPress={signOut}>
         <Text className={link}>Sair da sua Conta</Text>

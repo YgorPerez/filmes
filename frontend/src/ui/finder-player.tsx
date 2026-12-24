@@ -1,3 +1,4 @@
+import { titleWord } from '@filmes/engine/title-word'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import { VlcGuidance } from './vlc-guidance'
 import { FinderLink } from './continue-in-app'
@@ -2050,17 +2051,18 @@ function Media({
   source,
   player,
   episode,
+  details,
   picture,
   styledLanguage,
   attach,
-}: Pick<Props, 'source' | 'player' | 'episode'> & {
+}: Pick<Props, 'source' | 'player' | 'episode' | 'details'> & {
   picture: string
   styledLanguage?: string
   attach: (video: HTMLVideoElement | null) => (() => void) | undefined
 }) {
   const label = episode
     ? 'Reprodução de ' + episode.code
-    : 'Reprodução do filme'
+    : `Reprodução do ${titleWord({ anime: details?.anime }).toLowerCase()}`
   const hls = HLS.test(source.url)
   const committed = useCommittedSource(
     source.url,

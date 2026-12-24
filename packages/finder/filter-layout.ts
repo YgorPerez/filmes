@@ -120,9 +120,9 @@ export const FILTER_LAYOUT_WORDS = {
 /** What a filter says under its heading, on its page. */
 export const FILTER_HINTS: Readonly<Record<string, string>> = {
   [field('services')]:
-    'Cada filme é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
+    'Cada título é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
   oferta: 'Sem escolher, contam assinatura e grátis.',
-  [AGE_RATING_PARAM.include]: 'Filme sem classificação fica de fora.',
+  [AGE_RATING_PARAM.include]: 'Título sem classificação fica de fora.',
 }
 
 /** The lines with a page of their own; Tipo, Já vi and the Notas are whole

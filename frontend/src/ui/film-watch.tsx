@@ -16,6 +16,7 @@ import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import type { playbackLinks, PlaybackResume } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
+import { titleWord } from '@filmes/engine/title-word'
 import { episodePlayLabel } from '@filmes/finder/play-labels'
 import {
   POSITION_FAILURE,
@@ -405,6 +406,7 @@ export function FilmPlayer({
       player={player}
       household={props.household}
       episode={props.episode?.code}
+      anime={props.details?.anime}
       {...removal}
     />
   )
@@ -688,6 +690,8 @@ function PositionFailure({
 type PlayRowProps = {
   fullWidth?: boolean
   episode?: string
+  /** Only on an anime film, which play names (#3189). */
+  anime?: boolean
   start: number
   /** Remover de Continuar assistindo, true once it did (#2030). */
   onRemove?: () => Promise<boolean>
@@ -697,6 +701,7 @@ type PlayRowProps = {
 function PlayRow({
   fullWidth,
   episode,
+  anime,
   start,
   onRemove,
   play,
@@ -726,7 +731,7 @@ function PlayRow({
               ? 'Continuar de ' + clockText(start)
               : episode
                 ? episodePlayLabel({ code: episode })
-                : 'Assistir filme'}
+                : `Assistir ${titleWord({ anime }).toLowerCase()}`}
           </Button>
         </div>
       )}

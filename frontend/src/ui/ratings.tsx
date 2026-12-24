@@ -1,3 +1,4 @@
+import type { FoundTitle } from '#/platform/people'
 import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { KIND_WORDS } from '@filmes/finder/kind-choices'
@@ -27,7 +28,7 @@ import {
 import { useListPages } from './social-queries'
 import { useOwnerSagas } from './my-taste-queries'
 import { Button, AppLink } from './ds/button'
-import type { FilmMatch, FilmCard, RatingQueue } from '@filmes/engine'
+import type { FilmCard, RatingQueue } from '@filmes/engine'
 import {
   lazy,
   Suspense,
@@ -51,7 +52,7 @@ import {
   useSearchCovers,
   filmItem,
   foundTitle,
-  searchFilms,
+  searchTitles,
 } from './film-search'
 import { SagaPicker } from './film-lookup'
 import { CatalogCombobox, SearchResultRow } from './catalog-combobox'
@@ -245,7 +246,7 @@ function RatingSearch({
 }: RatingSearchProps) {
   const [shown, setShown] = useState(() => shownFilms(initial))
   const rated = useRated(loadRatings, given, shown)
-  const [picked, setPicked] = useState<FilmMatch | null>(null)
+  const [picked, setPicked] = useState<FoundTitle | null>(null)
   const field = useRef<HTMLInputElement>(null)
   return (
     <section
@@ -265,7 +266,7 @@ function RatingSearch({
         // The field keeps the text: the list opens again on it, each film
         // with the Nota just given (#924).
         keep
-        search={searchFilms}
+        search={searchTitles}
         optionsOf={(answer) =>
           filmOptions(answer).map((option) => ({
             ...option,
@@ -291,7 +292,7 @@ function RatingSearch({
   )
 }
 
-function searchedFilm(film: FilmMatch): SearchedFilm {
+function searchedFilm(film: FoundTitle): SearchedFilm {
   return { id: film.id, title: foundTitle(film).title, year: film.year }
 }
 
@@ -314,7 +315,7 @@ function PickedFilm({
   pending,
   onRate,
 }: {
-  film: FilmMatch
+  film: FoundTitle
   rated: number | undefined
   pending: number | undefined
   onRate: (rating: number) => void

@@ -28,7 +28,7 @@ export const FEED_ITEM = {
     `${name} ${rewatched ? 'reviu' : 'viu'}`,
   /** A block (#2960): "Ana viu 12 filmes". */
   watchedMany: (name: string, n: number) =>
-    `${name} viu ${plural(n, 'filme', 'filmes')}`,
+    `${name} viu ${plural(n, 'título', 'títulos')}`,
   /** "Ana criou uma Lista", "Ana mudou uma Lista". */
   list: (name: string, created: boolean) =>
     `${name} ${created ? 'criou' : 'mudou'} uma Lista`,
@@ -47,7 +47,7 @@ export const FEED_ITEM = {
   forgot: 'não lembra quando',
   /** The last tile of a block's row: "+8", and what it opens. */
   more: (n: number) => `+${n.toLocaleString('pt-BR')}`,
-  seeAll: (n: number) => `Ver os ${plural(n, 'filme', 'filmes')}`,
+  seeAll: (n: number) => `Ver os ${plural(n, 'título', 'títulos')}`,
   heart: 'Curtir',
   comment: 'Comentar',
   /** The heart and the balloon to a screen reader: "Curtir, 2 curtidas". */
@@ -66,7 +66,7 @@ export const FEED_ITEM = {
     if (last === undefined) return null
     return `com ${all.length === 1 ? last : `${all.slice(0, -1).join(', ')} e ${last}`}`
   },
-  films: (n: number) => plural(n, 'filme', 'filmes'),
+  films: (n: number) => plural(n, 'título', 'títulos'),
   ranked: 'numerada',
 } as const
 

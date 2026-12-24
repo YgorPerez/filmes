@@ -1,3 +1,4 @@
+import { installationOf } from './server-env'
 import { viewingGrants } from '../../server/viewing-grants'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import { downloadExchange } from './paired-download'
@@ -90,7 +91,7 @@ import {
 import { discoveryGroups } from '@filmes/finder/filter-groups'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
-import { groupKind, singleKind } from '@filmes/finder/kind-choices'
+import { groupAnime, groupKind, singleKind } from '@filmes/finder/kind-choices'
 import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
 import { randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
@@ -1736,13 +1737,6 @@ function newCode(pending: Map<string, Pending>) {
     ).join('')
   } while (pending.has(code))
   return code
-}
-
-/** Which phone this is (#3204): a hash the app makes, so the same one
- * entering again replaces its entry. An app from before it sends none. */
-function installationOf(request: Request) {
-  const sent = request.headers.get('x-finder-installation') ?? ''
-  return /^[a-f0-9]{64}$/.test(sent) ? sent : undefined
 }
 
 function start(
@@ -6027,9 +6021,9 @@ const GROUP_KINDS = { filme: 'film', serie: 'show' } as const
 /** A Recomendação is of one kind: a group whose kinds ask for both is told
  * which it got (#2713). */
 function groupWarnings(warnings: readonly string[], search: GallerySearch) {
-  return singleKind(search)
-    ? warnings
-    : [...warnings, EXPLORE_WORDS.groupKind[groupKind(search)]]
+  if (singleKind(search)) return warnings
+  const said = groupAnime(search) ? 'anime' : groupKind(search)
+  return [...warnings, EXPLORE_WORDS.groupKind[said]]
 }
 
 function groupTitles<T extends { id: string; title?: string | null }>(
@@ -6129,8 +6123,8 @@ async function groupFilms(
 }
 
 /** One side of the filters under the group's kind, which the Recomendação
- * takes apart (#3172): of the kinds, only what still narrows it stays, such
- * as Séries without Anime. */
+ * takes apart (#3172), as it takes Anime alone (#3190): of the kinds, only
+ * what still narrows it stays, such as Séries without Anime. */
 function ofGroupKind(
   filter: ListFilter | undefined,
   kind: 'film' | 'show',
@@ -6140,9 +6134,7 @@ function ofGroupKind(
   const { kinds, ...rest } = filter
   const narrows =
     side === 'include'
-      ? kinds.includes(kind)
-        ? []
-        : kinds
+      ? []
       : kinds.filter((each) => each === kind || each === 'anime')
   return narrows.length > 0 ? { ...rest, kinds: narrows } : rest
 }
@@ -6166,6 +6158,7 @@ function groupOptions(search: GallerySearch, person: string, unseen: boolean) {
     minRating,
     minVotes,
     unseen,
+    ...(groupAnime(search) && { anime: true }),
     filters: {
       include: ofGroupKind(include, kind, 'include'),
       exclude: ofGroupKind(exclude, kind, 'exclude'),

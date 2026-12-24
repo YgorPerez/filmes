@@ -299,7 +299,7 @@ export const SEEN_CHECK = {
       : `${starsLabel(Number(rating))} · mudar`,
   /** Over the marked films' Notas, under the grid (#1226): a film goes
    * with its Nota only (#1542). */
-  ratingsLead: 'Dê a nota de cada um que marcou: sem nota, o filme não vai.',
+  ratingsLead: 'Dê a nota de cada um que marcou: sem nota, o título não vai.',
   marked: (n: number) =>
     n === 0 ? 'Nenhum marcado' : n === 1 ? '1 marcado' : `${n} marcados`,
   /** A saga's one cover in the grid (#1491): "Saga Trilogia do Cais: 4
@@ -408,7 +408,7 @@ export const GALLERY_RATING = {
       ratings === 0
         ? ''
         : `${notes(ratings)} ${ratings === 1 ? 'salva' : 'salvas'}`
-    const seenText = `${seen === 1 ? '1 filme visto' : `${seen} filmes vistos`} sem nota`
+    const seenText = `${seen === 1 ? '1 título visto' : `${seen} títulos vistos`} sem nota`
     if (seen === 0) return `${saved}.`
     if (ratings === 0) return `${seenText} ${seen === 1 ? 'salvo' : 'salvos'}.`
     return `${saved} e ${seenText}.`
@@ -417,20 +417,20 @@ export const GALLERY_RATING = {
     'As notas ainda não foram salvas. Só o Pronto salva. Sair mesmo assim?',
   refusals: {
     pedido: 'Não deu para salvar. As notas chegaram incompletas.',
-    alvo: 'Um dos filmes não está no Catálogo. Nada foi salvo.',
-    dono: 'Esta Pessoa é Dono e avalia os filmes pela própria conta.',
+    alvo: 'Um dos títulos não está no Catálogo. Nada foi salvo.',
+    dono: 'Esta Pessoa é Dono e dá notas pela própria conta.',
     pessoa: 'Essa Pessoa não existe mais.',
     ...SAVE_REFUSALS,
   },
-  unavailable: 'Não deu para abrir os filmes agora.',
+  unavailable: 'Não deu para abrir os títulos agora.',
   unavailableHint: 'Tente de novo daqui a pouco.',
-  empty: 'Nenhum filme a avaliar com esses filtros.',
+  empty: 'Nenhum título a avaliar com esses filtros.',
   /** A Pessoa with no birth year (#1222): open above the grid (#1278),
    * and "Não é criança" shuts it for an adult guest. */
   ageAsk: {
     summary: (name: string) => `${name} é criança?`,
     lead: (name: string) =>
-      `Diga o ano em que ${name} nasceu, e os filmes daqui começam pelos da idade dela. Toda Sessão com ${name} também.`,
+      `Diga o ano em que ${name} nasceu, e os títulos daqui começam pelos da idade dela. Toda Sessão com ${name} também.`,
     notChild: (name: string) => `${name} não é criança`,
   },
 } as const
@@ -453,10 +453,10 @@ const LOOKED_IN = {
 export const GALLERY = {
   ...EXPLORE_WORDS,
   title: 'Galeria',
-  lead: 'O Catálogo inteiro. Cada capa abre o filme.',
+  lead: 'O Catálogo inteiro. Cada capa abre o título.',
   count: (n: number) => (n === 1 ? '1 título' : `${thousands(n)} títulos`),
   /** The count while a change of filters is on its way (#1040). */
-  counting: 'Contando os filmes…',
+  counting: 'Contando os títulos…',
   moreShows: 'Mais séries',
   /** While the list mixes films and séries (#2713). */
   titles: 'Títulos',
@@ -476,7 +476,7 @@ export const GALLERY = {
   nominees: (award: string) => `${award} (indicados)`,
   /** Under "Classificação até" (#1102): the films with no rating are out,
    * on either side. */
-  ageRatingHint: 'Filme sem classificação fica de fora.',
+  ageRatingHint: 'Título sem classificação fica de fora.',
   seen: 'Já vi?',
   /** The sheet's line under the services (#1177): why the button says
    * "até", in the visitor's words, not the sheet's own labels (#1239). */
@@ -490,7 +490,7 @@ export const GALLERY = {
   looked: (n: number, sort: keyof typeof LOOKED_IN) =>
     `Procurei nos ${thousands(n)} ${LOOKED_IN[sort]} com esses filtros`,
   lookMore: 'Procurar mais',
-  emptySoFar: 'Nenhum filme nesses serviços até aqui',
+  emptySoFar: 'Nenhum título nesses serviços até aqui',
   emptySoFarHint: 'Procure mais adiante, ou tire um serviço.',
   ratingOrder: 'Da maior para a menor nota do IMDb.',
   /** #1702: the order is the safe score, the prediction less its doubt;
@@ -501,7 +501,7 @@ export const GALLERY = {
   predictedComputing: EXPLORE_WORDS.computing,
   /** The default vote floor for sorting by the IMDb rating (#1700). */
   ratingFloor: (votes: number) =>
-    `Da maior para a menor nota do IMDb, só filmes com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,
+    `Da maior para a menor nota do IMDb, só títulos com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,
   /** Explorar's search box (#1478). */
   /** With the search and filters on, nothing left: the search alone. */
   searchWithoutFilters: EXPLORE_WORDS.everywhere,
@@ -517,9 +517,9 @@ export const GALLERY = {
   },
   more: 'Mais filmes',
   /** While the next page comes (#894). */
-  loadingMore: 'Carregando mais filmes…',
+  loadingMore: 'Carregando mais títulos…',
   /** The next page did not come. */
-  moreFailed: 'Não deu para trazer mais filmes.',
+  moreFailed: 'Não deu para trazer mais títulos.',
   /** Why a card's sheet changed nothing. */
   markFailed: SAVE_REFUSALS.indisponivel,
   /** The menu's Indicação (#567): one row per open Session, or a new one

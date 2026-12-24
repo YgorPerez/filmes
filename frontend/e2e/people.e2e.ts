@@ -105,7 +105,7 @@ async function addStatedReportAndSeen(page: Page, info: TestInfo) {
   await expect(section(page, 'Relatos')).toContainText('odeia filme lento')
 
   form = await addForm(page, 'Já vistos', 'Acrescentar Já visto')
-  await target(form, /^Filme/, 'casa cheia', /^Casa Cheia/)
+  await target(form, /^Título/, 'casa cheia', /^Casa Cheia/)
   await form
     .getByRole('group', { name: 'Nota em estrelas' })
     .getByRole('radio', { name: '4 de 5 estrelas', exact: true })

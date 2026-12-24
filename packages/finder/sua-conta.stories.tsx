@@ -14,7 +14,7 @@ export default {
 
 const press = () => undefined
 
-const story = (state: SignInState, notice?: string) => ({
+const story = (state: SignInState, notice?: string, inCasa = false) => ({
   ...phone,
   render: () => (
     <ScreenFrame television={false}>
@@ -22,6 +22,7 @@ const story = (state: SignInState, notice?: string) => ({
       <AccountSignIn
         state={state}
         notice={notice}
+        inCasa={inCasa}
         open={press}
         useCode={press}
         confirm={press}
@@ -37,6 +38,8 @@ export const NotBack = story(
   { kind: 'out' },
   'Não deu para entrar pelo navegador. Tente de novo ou use um código.',
 )
+
+export const InACasa = story({ kind: 'out' }, undefined, true)
 
 export const ByCode = story({
   kind: 'pair',

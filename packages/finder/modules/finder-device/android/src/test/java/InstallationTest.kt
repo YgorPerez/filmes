@@ -24,14 +24,14 @@ class InstallationTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
     /** What a request to [url] says of the device, from an app just opened on the one Android calls [device]. */
-    private fun said(url: String, device: String?): String? {
+    private fun said(url: String, device: String?, entersCasa: Boolean = false): String? {
         Settings.Secure.putString(app.contentResolver, Settings.Secure.ANDROID_ID, device)
         var sent: String? = null
         OkHttpClient.Builder().addInterceptor(Installation(app)).addInterceptor { chain ->
             sent = chain.request().header("X-Finder-Installation")
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("")
                 .body("".toResponseBody()).build()
-        }.build().newCall(Request.Builder().url(url).build()).execute().close()
+        }.build().newCall(Request.Builder().url(url).apply { if (entersCasa) tag(EntersCasa::class.java, EntersCasa) }.build()).execute().close()
         return sent
     }
 
@@ -45,5 +45,9 @@ class InstallationTest {
         assertNull(said("$ORIGIN/api/tv/resolver", "abc123"))
         assertNull(said("https://media.example/api/tv/perfis", "abc123"))
         assertNull(said("$ORIGIN/api/tv/codigo", null))
+        // The Conta's own tokens say nothing of the device, but for the trade that connects it to her Casa (#3199).
+        assertEquals(first, said("$ORIGIN/oauth/token", "abc123", entersCasa = true))
+        assertNull(said("$ORIGIN/oauth/token", "abc123"))
+        assertNull(said("https://media.example/oauth/token", "abc123", entersCasa = true))
     }
 }

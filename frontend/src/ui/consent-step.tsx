@@ -64,7 +64,7 @@ const VISIBILITIES = [
   [
     'publico',
     'Perfil público',
-    'Qualquer pessoa abre o seu Perfil e vê os filmes que você viu, com as suas Notas.',
+    'Qualquer pessoa abre o seu Perfil e vê o que você viu, com as suas Notas.',
   ],
   [
     'privado',

@@ -10,6 +10,9 @@ import { SORT_LABELS } from '@filmes/finder/filter-options'
 import type { ExploreChoice } from '@filmes/finder/explore-chrome'
 import { type SeenMark, cardLabel } from '@filmes/finder/title-card'
 import { CHOICE_PATH } from '#/content/person-action'
+import { titlePath } from '#/content/paths'
+import { kindsHeld } from '@filmes/engine/title-word'
+import { NONE_OF_KINDS } from '@filmes/finder/kind-choices'
 import type { NameSearch } from '#/content/name-search'
 import {
   inOrder,
@@ -17,6 +20,7 @@ import {
   nameTitles,
   rolesOn,
   toggleRole,
+  withKinds,
 } from '#/content/name-grid'
 import { EmptyState } from './ds/notice'
 import { NAME_PAGE } from './name-words'
@@ -27,11 +31,13 @@ import { buttonClass, PAGE_ACTION } from './ds/button-class'
 import { CARD_LINK, FinderCard } from './ds/finder-card'
 import { VirtualGrid } from './ds/virtual-grid'
 import { DisplayButton, ShelfChips } from './explore-header'
+import { KindRow } from './kind-row'
 import { usePosterGrid, usePosterImage } from './poster-grid'
 import { initialsOf } from './social-queries'
 
 // The name page (#474), `/nome/<id>`: a director's, writer's or actor's titles in one grid of posters, each once (#3179),
 // with the year, the Nota do IMDb and the Dono's Nota or Já visto, and a link to its page. With more than one role, the
+// kinds it has titles of (#3189) and the
 // roles are filters over the grid: a tap turns one on or off, and the ones on add up. From 7 titles on, Explorar's button
 // orders them (the newest first, or the most voted) and sizes the posters. Both stay in the address, so Back from a title
 // finds the grid as she left it. The page brings the first posters, and the grid asks for the others as it nears them.
@@ -294,7 +300,7 @@ function NameTitles({
   onSearch,
 }: GridProps & { page: NamePage }) {
   const titles = nameTitles(page, search)
-  const total = nameTitles(page).length
+  const all = nameTitles(page)
   const filters = roleChoices(page, search)
   const link = {
     hrefOf: (next: NameSearch) => nameHref(page.id, next),
@@ -306,14 +312,23 @@ function NameTitles({
         <h2 aria-live="polite" className="text-title-m tabular-nums">
           {NAME_PAGE.count(titles.length)}
         </h2>
-        {total >= ORDERED_FROM && (
+        {all.length >= ORDERED_FROM && (
           <DisplayButton choices={orderChoices(search)} {...link} />
         )}
       </div>
+      <KindRow
+        kinds={search}
+        held={kindsHeld(all)}
+        hrefOf={(kinds) => link.hrefOf(withKinds(search, kinds))}
+        onKinds={(kinds) => onSearch?.(withKinds(search, kinds))}
+      />
       {filters.length > 0 && (
         <nav aria-label={NAME_PAGE.filters} className="flex flex-wrap gap-2">
           <ShelfChips choices={filters} {...link} />
         </nav>
+      )}
+      {titles.length === 0 && (
+        <p className="text-body-m text-fg-2">{NONE_OF_KINDS}</p>
       )}
       <TitleGrid titles={titles} covers={covers} loadCovers={loadCovers} />
     </section>
@@ -401,6 +416,8 @@ function NameTitle({
   const card = {
     id: film.id,
     title: film.title,
+    kind: film.kind,
+    anime: film.anime,
     year: film.year,
     poster: cover ?? read,
     imdbRating: film.imdbRating,
@@ -408,7 +425,7 @@ function NameTitle({
   }
   return (
     <AppLink
-      href={`/filme/${film.id}`}
+      href={titlePath(film.id, film.kind)}
       aria-label={cardLabel(card)}
       className={CARD_LINK}
     >

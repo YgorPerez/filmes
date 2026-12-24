@@ -275,7 +275,7 @@ describe('the preview', () => {
     })
     expect(ranked.card.path).toBe('/cartao/lista/ana/0a1b2c3d4e.jpg')
     expect(ranked.description).toBe(
-      'Uma Lista de Ana Ruiz · 6 filmes, numerada',
+      'Uma Lista de Ana Ruiz · 6 títulos, numerada',
     )
     expect(ranked.card.shows.films.map((film) => film.title)).toEqual([
       'Cais 2',
@@ -293,7 +293,7 @@ describe('the preview', () => {
       {},
     )
     expect(own.description).toBe('Para ver com o barulho lá fora.')
-    expect(own.card.shows.count).toBe('6 filmes')
+    expect(own.card.shows.count).toBe('6 títulos')
   })
 })
 

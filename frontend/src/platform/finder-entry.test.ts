@@ -38,7 +38,7 @@ async function protectedHousehold(fixture: ReturnType<typeof useFixture>) {
 test('the phone opens its Conta and the TV asks again after switching from a protected child', async () => {
   const { engine, device } = await protectedHousehold(useFixture())
   const account = {
-    signedIn: async () => true,
+    access: async () => ({ signedIn: true }),
     profile: async () => ({ profile: { handle: 'bruno' } }),
   }
   const phone = await device.startPhone(account)

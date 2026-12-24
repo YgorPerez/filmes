@@ -306,6 +306,18 @@ describe('search catalog', () => {
       assert.ok(JSON.stringify(view).includes(helena.id))
     })
 
+    test('kinds: ["anime"] finds the anime, films and séries (#3189)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+      const ids = async (query: string) => {
+        const found = await c.ok('search_catalog', { query, kinds: ['anime'] })
+        return [...found.films, ...found.shows].map((t: { id: string }) => t.id)
+      }
+
+      assert.deepEqual(await ids('Lanterna do Vale'), ['tt9271301'])
+      assert.deepEqual(await ids('Pequenos Espíritos'), ['tt9271302'])
+      assert.deepEqual(await ids('Vila Serena'), [])
+    })
+
     test('a query too short is the engine coded refusal; a bad limit, the schema', async () => {
       const c = await connect(useFixture(), 'bruno')
 

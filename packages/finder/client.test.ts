@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
+import type { Filters } from './discovery.ts'
 import {
   finderClient,
   chooseViewer,
@@ -1056,7 +1057,7 @@ await test('Explore announces empty, singular and plural results', async () => {
       next: null,
     }).title
   assert.equal(resultCount(0), '0 resultados')
-  assert.equal(title(0), 'Nenhum filme ou série encontrado.')
+  assert.equal(title(0), 'Nenhum título encontrado.')
   assert.equal(title(1), '1 resultado')
   assert.equal(title(2), '2 resultados')
 })
@@ -1981,10 +1982,31 @@ await test('Explore offers only the kind leading the authorized catalog, indepen
     label: 'Ver em Filmes',
     tipo: 'filme',
   })
+  // An anime on a page that leaves the anime out (#3189).
+  const anime = { ...show, anime: true as const }
+  const without: Filters[] = [
+    { tipo: 'filme' },
+    { tipo: 'serie', 'sem-tipo': 'anime' },
+    { 'sem-tipo': 'anime' },
+  ]
+  for (const filters of without)
+    assert.deepEqual(otherKind([anime], filters), {
+      label: 'Ver em Anime',
+      tipo: 'anime',
+    })
+  assert.equal(otherKind([anime], { tipo: 'serie' }), undefined)
+  assert.equal(
+    otherKind([show], { tipo: 'serie', 'sem-tipo': 'anime' }),
+    undefined,
+  )
   assert.equal(otherKind([], { tipo: 'serie' }), undefined)
-  // No kind on and Anime already hold both films and series (#2714).
+  // No kind on already holds every title (#2714).
   assert.equal(otherKind([show, film], {}), undefined)
-  assert.equal(otherKind([show, film], { tipo: 'anime' }), undefined)
+  // Under Anime a title that is not one leaves for its own kind (#3189).
+  assert.deepEqual(otherKind([show, film], { tipo: 'anime' }), {
+    label: 'Ver em Séries',
+    tipo: 'serie',
+  })
 })
 
 await test('phone and TV keep the group, order and search across a switch, clear and Back', async () => {

@@ -180,10 +180,10 @@ export function ProfilePicker<T extends { person: string; name: string }>({
       {group &&
         hint(
           !chooser
-            ? 'Comece por quem escolhe o filme.'
+            ? 'Comece por quem escolhe o título.'
             : group.length < 2
               ? `${chooser.name} escolhe. Inclua quem vai assistir junto.`
-              : `${chooser.name} escolhe, e o filme começa de onde parou.`,
+              : `${chooser.name} escolhe, e o título começa de onde parou.`,
         )}
       {group &&
         chooser &&
@@ -219,7 +219,7 @@ export function ViewerRating({
   if (!viewer) return null
   return (
     <>
-      {scale(viewer.name ? 'Nota de ' + viewer.name : 'Sua nota para o filme')}
+      {scale(viewer.name ? 'Nota de ' + viewer.name : 'Sua nota para o título')}
       {skip('Pular nota')}
     </>
   )

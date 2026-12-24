@@ -32,7 +32,7 @@ test('a Nota is an entry she edits and removes in her Diário', async ({
   await page.goto('/filme/tt9000101')
   await reactHydrated(page.getByRole('button', { name: 'Já vi', exact: true }))
   await page
-    .getByRole('region', { name: 'O que fazer com este filme' })
+    .getByRole('region', { name: 'O que fazer com este título' })
     .getByRole('button', { name: '4,5 de 5 estrelas', exact: true })
     .click()
   await expect(

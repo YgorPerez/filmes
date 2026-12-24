@@ -2,6 +2,7 @@
 // through, and do what they offer (#2155), and the words they say. What `/api/pessoal/*` answers are the site's own
 // view models (`social-views.ts`). The native module keeps the tokens; this only sees the code to confirm and the JSON.
 
+import type { KindFields } from './kind-choices.ts'
 import { editQueue, type Edit, type Answer } from './edits.ts'
 import { shortDate } from './dates.ts'
 import {
@@ -70,6 +71,7 @@ type Request = (
   body: Record<string, unknown>,
 ) => Promise<unknown>
 
+const RETURNS = ['done', 'unpaired', 'none'] as const
 const POLLS: readonly PersonalPoll[] = ['pending', 'done', 'expired', 'denied']
 
 /** The answer as `T` when `valid` says it is one, or the error. */
@@ -104,13 +106,16 @@ export function personalClient(request: Request, origin = '') {
   const queues = new Map<string, ReturnType<typeof editQueue>>()
   const listeners = new Set<(author: string, sent: number) => void>()
   /** Whether her Conta may open here, and whether the phone is in no Casa
-   * (#3198): the native side's word for both (`AccountGuard.kt`). */
+   * (#3198): the native side's word for both (`AccountGuard.kt`). `person`:
+   * whose Conta it was when the site last answered (#3199). */
   async function access() {
     const state = (await request('conta', { op: 'estado' })) as {
       signedIn?: unknown
       casa?: unknown
+      person?: unknown
     } | null
     return {
+      person: typeof state?.person === 'string' ? state.person : undefined,
       signedIn: state?.signedIn === true,
       alone: state?.casa === false,
     }
@@ -279,12 +284,13 @@ export function personalClient(request: Request, origin = '') {
     async askBrowser(this: void) {
       await request('conta', { op: 'continuar' })
     },
-    /** The link the browser came back with: `none` when this phone did not ask for it. */
+    /** The link the browser came back with: `none` when this phone did not ask for it, `unpaired` when she is in and
+     * the Casa she chose is not (#3199). */
     async comeBack(this: void, link: string) {
       const { status } = (await request('conta', { op: 'voltar', link })) as {
         status?: string
       }
-      return status === 'done' || status === 'none' ? status : 'expired'
+      return RETURNS.find((known) => known === status) ?? 'expired'
     },
     async poll(this: void): Promise<PersonalPoll> {
       const { status } = (await request('conta', { op: 'confirmar' })) as {
@@ -307,12 +313,14 @@ export function personalClient(request: Request, origin = '') {
       before?: string | null,
       of?: string | null,
       asFollower = false,
+      kinds?: KindFields,
     ) {
       return shaped<HistoryView>(
         await read('historico', {
           antes: before,
           de: of,
           como: asFollower && 'seguidor',
+          ...kinds,
         }),
         'history',
         (page) => isPage(page) && typeof page.total === 'number',
@@ -354,7 +362,13 @@ export function personalClient(request: Request, origin = '') {
     statsPages: statsReads((asked) => read('estatisticas', asked)),
     async listFilms(this: void, query: string) {
       const result = (await read('lista-filmes', { q: query })) as {
-        films: { id: string; title: string; year: number | null }[]
+        films: {
+          id: string
+          title: string
+          year: number | null
+          kind: 'film' | 'show'
+          anime?: true
+        }[]
       }
       if (!Array.isArray(result.films)) throw new Error('Invalid films')
       return result.films
@@ -479,8 +493,6 @@ export function personalClient(request: Request, origin = '') {
       if (!done?.ok) throw new Error(done?.error ?? 'Invalid action response')
       return done
     },
-    /** Opens a page of the site in the browser, signed in as her (#2173): the native side asks the server for a
-     * one-use link with her token and opens it, so the link never reaches JS. */
     importFile(person: string, input: Record<string, unknown>) {
       return request('conta', {
         op: 'agir',
@@ -488,8 +500,11 @@ export function personalClient(request: Request, origin = '') {
         body: { ...input, person },
       })
     },
-    async openSite(this: void, path: SitePath | QrPath) {
-      await request('conta', { op: 'site', path })
+    /** Opens a page of the site in the browser, signed in as her (#2173): the native side asks the server for a
+     * one-use link with her token and opens it, so the link never reaches JS. `person`: whose profile is open, which
+     * a QR's page needs to open as her in a Casa. */
+    async openSite(this: void, path: SitePath | QrPath, person?: string) {
+      await request('conta', { op: 'site', path, person })
     },
     async signOut(this: void) {
       await request('conta', { op: 'sair' })

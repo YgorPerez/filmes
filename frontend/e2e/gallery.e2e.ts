@@ -556,7 +556,7 @@ test(
     await expect(
       page
         .getByRole('status')
-        .filter({ hasText: '1 nota salva e 1 filme visto sem nota.' }),
+        .filter({ hasText: '1 nota salva e 1 título visto sem nota.' }),
     ).toBeVisible()
     // Saved off, it stays off, and the bar goes.
     await expect(page).toHaveURL(/\/explorar\?tipo=filme&feito=1&vistos=1$/)
