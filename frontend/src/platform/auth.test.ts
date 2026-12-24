@@ -7,6 +7,7 @@ import {
   afterAll,
   vi,
 } from 'vite-plus/test'
+import { googleLoginPath, loginBack } from '#/content/paths'
 import { consentingAccounts } from '../../test/consent'
 import { withObserver } from '@filmes/engine/sqlite-observer'
 import { createHash, randomBytes } from 'node:crypto'
@@ -454,6 +455,27 @@ describe('auth', () => {
       expect(await (await app.open(cookie))!.text()).toContain('@bruno')
       const code = codeOf(await app.confirm(cookie))
       expect((await app.trade(code))!.status).toBe(200)
+    })
+
+    it('Google refuses once: the next try still comes back to the confirmation', async () => {
+      const { auth, request, googleReturn, session, setIdentity } = setup()
+      const app = await phoneApp(auth)
+      setIdentity('down')
+      const refused = (await googleReturn((await app.open())!))!
+      const page = new URL(refused.headers.get('location')!, ORIGIN)
+      expect(page.pathname).toBe('/entrar')
+      expect(page.searchParams.get('recusa')).toBe('google')
+      expect(page.searchParams.get('voltar')).toBe(app.address)
+
+      setIdentity({ email: 'bruno@example.org', email_verified: true })
+      const again = await request(
+        googleLoginPath(loginBack(page.searchParams.get('voltar'))),
+      )
+      const back = (await googleReturn(again!))!
+      expect(back.headers.get('location')).toBe(app.address)
+      expect(
+        (await app.trade(codeOf(await app.confirm(session(back)!))))!.status,
+      ).toBe(200)
     })
 
     it('a new Conta gives the sign-up step, then comes back to the confirmation', async () => {
@@ -1105,6 +1127,22 @@ describe('auth', () => {
       const { login, setIdentity } = setup()
       setIdentity('down')
       expect((await login())!.headers.get('location')).toBe(
+        '/entrar?recusa=google',
+      )
+    })
+
+    it('a refusal goes back only to a page a login may come back to', async () => {
+      const { request, googleReturn, setIdentity } = setup()
+      setIdentity('down')
+      const refused = async (back: string) =>
+        (await googleReturn(
+          (await request(googleLoginPath(back)))!,
+        ))!.headers.get('location')
+      expect(await refused('/filme/tt0000001')).toBe(
+        '/entrar?recusa=google&voltar=%2Ffilme%2Ftt0000001',
+      )
+      expect(await refused('https://evil.test/')).toBe('/entrar?recusa=google')
+      expect(await refused('//evil.test/filme/tt0000001')).toBe(
         '/entrar?recusa=google',
       )
     })
