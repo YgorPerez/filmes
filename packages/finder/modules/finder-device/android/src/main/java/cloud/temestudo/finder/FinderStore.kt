@@ -21,6 +21,8 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     private val settings = FinderQualitySettings(context)
     private val downloads = DownloadStore(context)
     private var activeViewer: String? = null
+    // Who the screens are in, once it opened. Reading the profiles again locks them all, and she is still in hers.
+    private var inUse: String? = null
     private var household: String? = null
 
     // Activities and the bridge share proofs in memory only, scoped to this pairing.
@@ -154,6 +156,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         }
         proofs.keys.removeAll { !members.has(it) }
         preferences.write(4, playback.toString())
+        guard.changePeople(members)
         preferences.write(3, members.toString())
         preferences.write(DELIVERY_ACCESS, if (departure == null) null else deliveries.toString())
         stopRevoked()
@@ -271,6 +274,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     fun revoke(token: String) = synchronized(DownloadStore.lock) {
         if (token == deviceToken()) {
             guard.leaveCasa()
+            inUse = null
             proofs.clear()
             pairing = null
             preferences.write(PLAYBACK_EVENTS, null)
@@ -291,6 +295,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
      * her profile, it waits for the browser's confirmation first (AccountGuard). */
     fun signOut() = synchronized(DownloadStore.lock) {
         lockProfiles()
+        inUse = null
         if (deviceToken() != null) guard.leaveCasa()
         val personal = runCatching { preferences.read(PERSONAL_SLOT) }.getOrNull()
         preferences.clear()
@@ -304,6 +309,10 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         check(downloads.discardInterrupted())
         downloads.saveJobs(emptyList())
         lockProfiles()
+        inUse = null
+        guard.joinCasa()
+        // A sign-in the browser has not brought back was asked for with no Casa around it.
+        preferences.write(RETURN_SLOT, null)
         preferences.write(2, null)
         preferences.write(PLAYBACK_EVENTS, null)
         preferences.write(LOCAL_APPEARANCE, null)
@@ -392,7 +401,16 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             household == choice.optString("household") && member(person) && !locked(person) &&
                 (0 until people.length()).any { people.getString(it) == person }
         }
+        inUse = activeViewer
     }
+
+    /** Whether the screens are in the profile of [person], which opened with its PIN when it has one. */
+    fun using(person: String) = synchronized(DownloadStore.lock) {
+        deviceToken() != null && inUse == person && member(person)
+    }
+
+    /** Which Conta's sign-in this phone has. */
+    fun signIn() = guard.client()
 
     fun active(person: String) = synchronized(DownloadStore.lock) {
         deviceToken() != null && activeViewer == person && !locked(person)

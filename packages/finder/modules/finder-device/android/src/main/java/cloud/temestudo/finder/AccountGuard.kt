@@ -2,40 +2,88 @@ package cloud.temestudo.finder
 
 import org.json.JSONObject
 
-internal const val PIN_MARKS = 15
-/** Who has a PIN in this phone's Casa: `false` for an open profile (FinderStore.rememberLocks). */
+/** The Casa's records (FinderStore) the rule reads: its token, each profile's PIN (`false` when open) and its people. */
+private const val CASA = 0
 private const val CASA_LOCKS = 2
+private const val CASA_PEOPLE = 3
+private const val OPENS = "opens"
 
 /**
- * The PIN of a Casa's profile also guards that person's Conta on this phone (#3198). While the Casa is here, its
- * profiles are what is locked. Once it goes, whatever took it, no PIN can be asked, so the Conta of a person marked
- * here waits for the browser's confirmation again. A new sign-in with no Casa around it takes the marks away.
+ * The one rule for when a Conta signed in on this phone may open (#3198). Everything that uses its tokens takes them
+ * from [open]. It opens when:
+ *
+ * 1. the phone is in a Casa whose profile of that person asks a PIN: the Casa guards it; or
+ * 2. its record says so (`opens`), which the browser's confirmation writes, and which the phone takes away when it
+ *    loses a profile of that person that had a PIN: the Casa left, ended or disconnected, or the person left it.
+ *
+ * A record that does not say is of an older version: it opens in the Casa it is in, and waits for the browser with no
+ * Casa, unless the Casa it left had that person with no PIN. Not knowing whose the Conta is, any PIN of the Casa counts
+ * as that person's. A PIN this phone has not read opens nothing. To approve a change to her own profile, being open is
+ * not enough: see [FinderRequests.approveSelf]. The screens then add who is using
+ * the phone (`signedInState`): in a Casa, only that person's own profile; with none, whoever has the phone.
  */
 internal class AccountGuard(private val records: DeviceRecords) {
-    private fun inCasa() = records.read(0) != null
+    private fun saved() = records.read(PERSONAL_SLOT)?.let(::JSONObject)
+    private fun inCasa() = records.read(CASA) != null
+    private fun casa(slot: Int) = records.read(slot)?.let(::JSONObject)
+    private fun JSONObject.person() = optString("person").ifEmpty { null }
 
-    private fun marks(): JSONObject {
-        val kept = records.read(PIN_MARKS)?.let(::JSONObject)
-        if (kept != null && !inCasa()) return kept
-        val marks = kept ?: JSONObject()
-        val locks = records.read(CASA_LOCKS)?.let(::JSONObject) ?: return marks
-        for (person in locks.keys()) if (locks.opt(person) == false) marks.remove(person) else marks.put(person, true)
-        return marks
+    fun open(): JSONObject? = synchronized(DownloadStore.lock) {
+        saved()?.takeIf { it.optBoolean(OPENS, inCasa()) || casaAsks(it.person()) }
     }
 
-    /** Before the Casa's records go. Marks that cannot be kept end the sign-in they were for. */
-    fun leaveCasa() = synchronized(DownloadStore.lock) {
-        runCatching { records.write(PIN_MARKS, marks().toString()) }
-            .onFailure { records.write(PERSONAL_SLOT, null) }
+    /** Which sign-in is here, open or not: each one has its own number. */
+    fun client(): String? = saved()?.optString("client")
+
+    private fun casaAsks(person: String?) = person != null && inCasa() && pin(person) == true
+
+    /** Whether the profile of [person] in this Casa asks a PIN; null when this phone has not read it. */
+    private fun pin(person: String): Boolean? {
+        val lock = casa(CASA_LOCKS)?.takeIf { casa(CASA_PEOPLE)?.has(person) == true && !it.isNull(person) }
+        return lock?.let { it.get(person) != false }
+    }
+
+    /** The browser confirmed: this Conta, in place of any other. */
+    fun confirmed(tokens: JSONObject) = synchronized(DownloadStore.lock) {
+        records.write(PERSONAL_SLOT, tokens.put(OPENS, true).toString())
+    }
+
+    /** Changes the record of the sign-in [client] and nothing of another, nor whether it opens. */
+    fun update(client: String, change: JSONObject.() -> Unit) = synchronized(DownloadStore.lock) {
+        val tokens = saved()?.takeIf { it.optString("client") == client } ?: return
+        records.write(PERSONAL_SLOT, tokens.apply(change).toString())
+    }
+
+    /** Before the Casa's records go. */
+    fun leaveCasa() = lose(null)
+
+    /** Before [people] replaces the Casa's list. */
+    fun changePeople(people: JSONObject) = synchronized(DownloadStore.lock) {
+        val gone = casa(CASA_PEOPLE)?.keys()?.asSequence()?.filterNot(people::has)?.toSet().orEmpty()
+        if (gone.isNotEmpty()) lose(gone)
+    }
+
+    /** With no Casa, a record that does not say waits. A new Casa must not make it one of its own. */
+    fun joinCasa() = synchronized(DownloadStore.lock) {
+        saved()?.takeUnless { it.has(OPENS) }?.let { records.write(PERSONAL_SLOT, it.put(OPENS, false).toString()) }
         Unit
     }
 
-    fun confirmed() = synchronized(DownloadStore.lock) {
-        if (!inCasa()) records.write(PIN_MARKS, "{}")
-    }
-
-    /** Whether the Conta of [person] waits for the browser; not knowing whose it is, any mark counts. */
-    fun waits(person: String?) = synchronized(DownloadStore.lock) {
-        !inCasa() && marks().let { if (person == null) it.length() > 0 else it.has(person) }
+    /** What cannot be read or kept here ends the sign-in: it must not open by accident. */
+    private fun lose(people: Set<String>?): Unit = synchronized(DownloadStore.lock) {
+        runCatching {
+            val tokens = saved() ?: return
+            val person = tokens.person()
+            // Only a PIN this phone has read: one made since the Casa's last list is not known here.
+            val asked = casa(CASA_LOCKS)?.let { locks ->
+                locks.keys().asSequence().any {
+                    locks.opt(it) != false && (people == null || it in people) && (person == null || it == person)
+                }
+            } ?: false
+            if (asked) tokens.put(OPENS, false)
+            else if (people == null && !tokens.has(OPENS)) tokens.put(OPENS, person != null && pin(person) == false)
+            records.write(PERSONAL_SLOT, tokens.toString())
+        }.onFailure { records.write(PERSONAL_SLOT, null) }
+        Unit
     }
 }

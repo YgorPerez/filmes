@@ -815,7 +815,7 @@ async function conta(
 ): Promise<unknown> {
   switch (body.op) {
     case 'estado':
-      return { signedIn: true }
+      return { signedIn: true, casa: true }
     case 'leitor':
       return { person: 'ana' }
     case 'edicoes':

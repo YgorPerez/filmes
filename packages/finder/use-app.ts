@@ -385,8 +385,10 @@ export function useApp() {
           'pinProfile' in next ? next.pinProfile.person : start?.chooser.person,
         )
       // Her Conta without a Casa (#3198): in, with the login under it.
-      if (next.kind === 'login' && (await account.signedIn()))
-        return { kind: 'you', back: next }
+      if (next.kind === 'login') {
+        const { signedIn, alone } = await account.access()
+        return signedIn && alone ? { kind: 'you', back: next } : next
+      }
       if (next.kind !== 'profiles') return next
       if (!start) return next
       const load = () => openViewers(next, start.viewers, start.chooser)
@@ -576,11 +578,13 @@ export function useApp() {
             personal: person,
             section: 'playback',
             code,
+            // She is still in the profile she played from.
+            menu: { kind: 'menu', home: next, back: lastShelf.last() },
           }
         }),
     )
     return () => listener.remove()
-  }, [open])
+  }, [open, lastShelf])
   // The next step of a failed play (#2171), as the web's link: "Abrir a
   // Casa" opens its Ajustes técnicos here (#2988), "Entrar de novo" reads the start again,
   // which asks for the login when this device left the account. "Ver os
@@ -743,6 +747,7 @@ export function useApp() {
     void open(launchPhone, { switching: true, shelves: true })
   }
   const continueAccount = useAccountReturn({
+    screen,
     setScreen,
     interrupt,
     accountChanged,

@@ -41,7 +41,7 @@ internal class WaitingFailures(private val records: DeviceRecords) {
     /** What tells one login from the next: the Casa's token, and the number this phone's sign-in got. */
     private fun owner(login: Login) = when (login) {
         Login.HOUSEHOLD -> records.read(0)?.let { java.security.MessageDigest.getInstance("SHA-256").digest(it.encodeToByteArray()).joinToString("") { b -> "%02x".format(b) } }
-        Login.ACCOUNT -> records.read(PERSONAL_SLOT)?.let { JSONObject(it).getString("client") }
+        Login.ACCOUNT -> AccountGuard(records).open()?.getString("client")
         Login.GUEST -> ""
     }
 
@@ -63,12 +63,11 @@ internal class WaitingFailures(private val records: DeviceRecords) {
     fun watching(): Pair<List<String>, Boolean> =
         synchronized(lock) { read() }.optJSONObject("who")?.let { it.people() to it.getBoolean("guest") } ?: (emptyList<String>() to false)
 
-    /** Whose login answers for [people]: the Casa's for its profiles, else her own Conta's. */
-    fun loginOf(people: List<String>, guest: Boolean) = when {
+    /** Whose login answers for who is on the screen: the Casa's, whose picker has nobody, or with none her own Conta's. */
+    fun loginOf(guest: Boolean) = when {
         guest -> Login.GUEST
-        people.isNotEmpty() && owner(Login.HOUSEHOLD) != null -> Login.HOUSEHOLD
-        owner(Login.ACCOUNT) != null -> Login.ACCOUNT
         owner(Login.HOUSEHOLD) != null -> Login.HOUSEHOLD
+        owner(Login.ACCOUNT) != null -> Login.ACCOUNT
         else -> Login.GUEST
     }
 
