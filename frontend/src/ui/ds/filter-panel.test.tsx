@@ -1,0 +1,156 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { Filters } from '@filmes/finder/discovery'
+import { FiltersPanel } from '../filter-panel'
+import {
+  FILTER_GROUPS,
+  FILTER_NAMES,
+  findSample,
+} from './filter-samples.fixture'
+
+// Filtros on the site (#3176): what she reads and taps, over a draft.
+
+describe('Filtros', () => {
+  beforeEach(() => localStorage.clear())
+  afterEach(cleanup)
+
+  const apply = vi.fn<(next: Filters) => void>()
+
+  const open = (
+    applied: Filters = {},
+    count: (filters: Filters) => Promise<number | null> = async () => 12,
+  ) =>
+    render(
+      <FiltersPanel
+        groups={FILTER_GROUPS}
+        initial={applied}
+        names={(filters) =>
+          FILTER_NAMES.filter(({ value }) => filters.com === value)
+        }
+        count={count}
+        words={(n) => (n === 0 ? 'Nenhum filme' : `Ver ${n} filmes`)}
+        find={findSample}
+        onApply={apply}
+      />,
+    )
+
+  const dialog = () => within(screen.getByRole('dialog'))
+  const button = (name: string | RegExp) =>
+    dialog().getByRole('button', { name })
+  const tap = (name: string | RegExp) => userEvent.click(button(name))
+
+  it('says each chip’s own state, and explains the taps until one is excluded', async () => {
+    const hint = 'Um toque inclui, outro exclui, o terceiro tira.'
+    open()
+    expect(dialog().getByText(hint)).toBeTruthy()
+    await tap('Drama')
+    expect(button(/^Drama\s*, incluído$/)).toBeTruthy()
+    await tap(/^Drama/)
+    expect(button(/^Drama\s*, excluído$/)).toBeTruthy()
+    expect(dialog().queryByText(hint)).toBeNull()
+    await tap(/^Drama/)
+    expect(button('Drama')).toBeTruthy()
+    cleanup()
+    // On this device, for good.
+    open()
+    expect(dialog().queryByText(hint)).toBeNull()
+  })
+
+  it('applies the draft, and only then', async () => {
+    open({ ordem: 'nota' })
+    await tap('Comédia')
+    await userEvent.click(dialog().getByRole('radio', { name: 'Não vi' }))
+    expect(apply).not.toHaveBeenCalled()
+    await userEvent.click(
+      await dialog().findByRole('button', { name: 'Ver 12 filmes' }),
+    )
+    await waitFor(() =>
+      expect(apply).toHaveBeenCalledWith({
+        ordem: 'nota',
+        genero: 'Comédia',
+        visto: 'nao',
+      }),
+    )
+  })
+
+  it('refuses to show nothing', async () => {
+    open({}, async () => 0)
+    expect(
+      await dialog().findByRole('button', { name: 'Nenhum filme' }),
+    ).toHaveProperty('disabled', true)
+  })
+
+  it('keeps Limpar in the header: every filter there, a page’s own on its page', async () => {
+    open({ genero: 'Drama', pais: 'Brasil' })
+    await tap(/^País e idioma/)
+    await tap('Limpar')
+    expect(button('Limpar')).toHaveProperty('disabled', true)
+    await tap('Voltar')
+    expect(button(/^Drama\s*, incluído$/)).toBeTruthy()
+    expect(button('País e idioma')).toBeTruthy()
+    await tap('Limpar')
+    expect(button('Limpar')).toHaveProperty('disabled', true)
+    expect(button('Drama')).toBeTruthy()
+  })
+
+  it('opens a row, says on it what is on, and gives the focus back', async () => {
+    open()
+    await tap('Votos e classificação')
+    expect(
+      screen.getByRole('dialog', { name: 'Votos e classificação' }),
+    ).toBeTruthy()
+    await tap('1 mil ou mais')
+    await tap('Voltar')
+    const row = button(/^Votos e classificação.*1 mil\+ votos/)
+    expect(document.activeElement).toBe(row)
+  })
+
+  it('finds a person or a composer in one search, and keeps the name', async () => {
+    open()
+    await tap('Pessoas, saga e estúdio')
+    await userEvent.type(
+      dialog().getByRole('searchbox', {
+        name: 'Buscar pessoa, saga ou estúdio',
+      }),
+      'fernand',
+    )
+    const composers = await dialog().findByRole('group', { name: 'Compositor' })
+    expect(
+      within(composers).getByRole('button', { name: 'Fernando Velázquez' }),
+    ).toBeTruthy()
+    await tap('Fernanda Torres')
+    await tap('Voltar')
+    expect(button(/^Pessoas, saga e estúdio.*Fernanda Torres/)).toBeTruthy()
+  })
+
+  it('keeps the name of a person she takes off', async () => {
+    open({ com: 'Q1' })
+    await tap(/^Pessoas, saga e estúdio.*Fernanda Montenegro/)
+    await tap(/^Fernanda Montenegro/)
+    await tap(/^Fernanda Montenegro/)
+    expect(button('Fernanda Montenegro')).toBeTruthy()
+    expect(dialog().queryByRole('group', { name: 'Compositor' })).toBeNull()
+  })
+
+  it('opens a page on what was chosen, and moves nothing after', async () => {
+    open({ genero: 'Esporte' })
+    await tap('Ver todos, Gênero')
+    const names = () =>
+      within(dialog().getByRole('group', { name: 'Gênero' }))
+        .getAllByRole('button')
+        .map((chip) => chip.textContent?.replace(/\s*, .*/, ''))
+    const before = names()
+    expect(before.slice(0, 2)).toEqual(['Esporte', 'Drama'])
+    await tap(/^Esporte/)
+    await tap('Histórico')
+    expect(names()).toEqual(before)
+  })
+})

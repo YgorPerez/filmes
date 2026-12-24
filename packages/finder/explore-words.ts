@@ -32,6 +32,10 @@ export const EXPLORE_WORDS = {
   /** The quick bar's chip (#1478). */
   quickRating: 'Nota mínima',
   ratingOf: (n: number) => `${n.toLocaleString('pt-BR')} ou mais`,
+  /** The same Notas in Filtros (#3176), a line of marks: "7+". */
+  rating: SORT_LABELS.nota,
+  ratingMark: (n: number) => `${n.toLocaleString('pt-BR')}+`,
+  topRatedTitle: 'Maior nota',
   topRated: (n: number) => `Top ${thousands(n)}`,
   /** The chips of the filters that are not a list (#1102). */
   chips: {
@@ -65,8 +69,17 @@ export const EXPLORE_WORDS = {
   ageRating: 'Classificação até',
   ageRatingOf: (rating: string | number) =>
     rating === 'L' ? 'Livre' : `${rating} anos`,
+  /** With a service on, which of its offers count (#1177). */
+  offers: 'O que conta no serviço',
+  offerNames: {
+    assinatura: 'Assinatura',
+    gratis: 'Grátis ou com anúncios',
+    aluguel: 'Aluguel',
+    compra: 'Compra',
+  },
   filmList: 'Lista de filmes',
   services: 'Onde assistir',
+  clearSearch: 'Limpar a busca',
   justWatch: 'dados: JustWatch',
   sort: 'Ordem',
   /** The button beside Filtros (#2942) and what it opens: the order, then

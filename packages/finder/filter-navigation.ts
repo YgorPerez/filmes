@@ -88,7 +88,11 @@ export function facetSummary(
         label: options.find((option) => option.value === value)?.label ?? value,
         excluded: side === 'exclude',
       }))
-  const all = [...picked('include'), ...picked('exclude')]
+  return summaryOf([...picked('include'), ...picked('exclude')])
+}
+
+/** The line of what is picked, in the order given. */
+export function summaryOf(all: readonly FacetPick[]): FacetSummary | null {
   if (all.length === 0) return null
   const picks = all.slice(0, SUMMARY_NAMES)
   const rest = all.length - picks.length
