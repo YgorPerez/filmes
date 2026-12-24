@@ -51,7 +51,7 @@ interface Named {
 }
 
 /** One side of the Galeria's filters: the kinds too, which a Recomendação
- * takes as its own `kind`. */
+ * takes as its own `kind`, and the year shortcuts. */
 const browseFilterInput = listFilterInput.extend({
   kinds: z
     .array(z.enum(FILTER_KINDS))
@@ -59,6 +59,13 @@ const browseFilterInput = listFilterInput.extend({
     .optional()
     .describe(
       'tipos de título: film, show (Séries de TV) e anime, que é parte dos dois',
+    ),
+  releaseYears: z
+    .array(z.enum(RELEASE_YEARS))
+    .min(1)
+    .optional()
+    .describe(
+      'this (este ano) e last (o ano passado), pelo hoje do motor; com `decades`, formam um conjunto só de anos: o filme de qualquer um deles',
     ),
 })
 
@@ -102,7 +109,7 @@ export const browseCatalogTool = defineTool({
     'Gênero, país e idioma vão pelo nome em português ("Terror", "França", "francês") ou pelo ID (o gênero do IMDb, ' +
     '"Horror"; o Q... do Wikidata); um nome que o Catálogo não tem é erro invalid_usage, com a lista dos que há. ' +
     'As prateleiras (Criterion, Palma de Ouro, "os 250 de maior nota") são filtros: `curatedList`, `award` e `topRated`. ' +
-    '`include` e `exclude` levam listas de valores de cada filtro (tipo, gênero, Clima, tag, país, idioma, década, serviço de streaming, prêmio, ' +
+    '`include` e `exclude` levam listas de valores de cada filtro (tipo, gênero, Clima, tag, país, idioma, década, este ano ou o passado, serviço de streaming, prêmio, ' +
     'lista curada, pessoa, Saga, compositor e estúdio): `include` fica com o filme de um dos valores de cada campo (OU dentro do campo, E entre campos, junto com os ' +
     'campos de um valor só acima), e `exclude` tira o filme com qualquer um dos valores ("terror ou suspense, sem os anos 80, fora da Netflix"). ' +
     '`q` busca pelo título (o brasileiro, o original ou outro), sem acento nem maiúscula, junto com os outros filtros; ' +
@@ -139,20 +146,42 @@ export const browseCatalogTool = defineTool({
       .max(10)
       .optional()
       .describe('nota mínima no IMDb, de 0 a 10'),
+    belowRating: z
+      .number()
+      .min(0)
+      .max(10)
+      .optional()
+      .describe(
+        'só os títulos com nota no IMDb abaixo desta, de 0 a 10, sem contar a própria; não vai junto com `minRating`',
+      ),
     minVotes: z
       .number()
       .int()
       .min(0)
       .optional()
       .describe('mínimo de votos no IMDb'),
+    belowVotes: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe(
+        'só os títulos com menos votos no IMDb do que este número; não vai junto com `minVotes`',
+      ),
     maxAgeRating: z
       .enum(CLASSIND_BADGES)
       .optional()
       .describe(
         'classificação até (L, 10, 12, 14, 16, 18): só os filmes com classificação etária até ela, a da ClassInd quando há, senão a mais alta dos outros sistemas; sem classificação, o filme sai',
       ),
+    aboveAgeRating: z
+      .enum(CLASSIND_BADGES)
+      .optional()
+      .describe(
+        'só os filmes com classificação etária acima desta, pela mesma regra de `maxAgeRating`; sem classificação, o filme sai',
+      ),
     person: personName(
-      'de quem são `seen` e `onWatchlist`: slug, nome ou apelido; sem isto, o Dono',
+      'de quem são `seen`, `onWatchlist` e `notOnWatchlist`: slug, nome ou apelido; sem isto, o Dono',
     ).optional(),
     seen: z
       .enum(['seen', 'unseen'])
@@ -162,6 +191,10 @@ export const browseCatalogTool = defineTool({
       .boolean()
       .optional()
       .describe('true: só os da watchlist dela que ela não viu'),
+    notOnWatchlist: z
+      .boolean()
+      .optional()
+      .describe('true: tira os de `onWatchlist` e deixa todo o resto'),
     curatedList: name
       .optional()
       .describe(
@@ -184,6 +217,10 @@ export const browseCatalogTool = defineTool({
       .describe(
         'true: só os 250 de maior nota no IMDb do Catálogo, entre os filmes com 25.000 votos ou mais; com sort rating, em ordem',
       ),
+    notTopRated: z
+      .boolean()
+      .optional()
+      .describe('true: tira os 250 de `topRated` e deixa todo o resto'),
     offerTypes: z
       .array(z.enum(OFFER_TYPES))
       .optional()
@@ -194,7 +231,7 @@ export const browseCatalogTool = defineTool({
       .enum(RELEASE_YEARS)
       .optional()
       .describe(
-        'this: só os filmes deste ano ("lançamentos deste ano"); last: só os do ano passado; o ano é o de hoje no motor',
+        'this: só os filmes deste ano ("lançamentos deste ano"); last: só os do ano passado; o ano é o de hoje no motor. Soma-se às décadas de `include`: "este ano ou anos 90"',
       ),
     include: browseFilterInput
       .optional()
@@ -208,7 +245,7 @@ export const browseCatalogTool = defineTool({
       .describe(
         'votes (padrão), rating, year e longest do maior para o menor; oldest e shortest do menor para o maior (year e oldest pelo ano ' +
           'e, dentro dele, pela data de estreia, com empate para o mais votado); title em ordem alfabética; rating só considera ' +
-          'filmes com 25.000 votos ou mais, a menos que `minVotes` defina outro piso, e desempata por votos e ID; ' +
+          'filmes com 25.000 votos ou mais, a menos que `minVotes` ou `belowVotes` defina outro limite, e desempata por votos e ID; ' +
           'predicted pela nota segura de `person` (sem ela, de quem está logado): a Nota prevista descontada a dúvida, ' +
           'entre todos os filmes que passam nos filtros e que ela não avaliou; cada filme traz `predicted`, `confidence` ' +
           '(0 a 1) e `safe`, e o filme sem Nota prevista vai para o fim. Enquanto as Notas previstas dela são calculadas ' +

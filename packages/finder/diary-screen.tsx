@@ -2,6 +2,7 @@
 // that come as she nears the end, and the sheet of the entry she opens.
 import { useCallback, useRef, useState } from 'react'
 import { Platform, Text, View } from 'react-native'
+import { NotOpened } from './not-opened'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import { DIARY } from './diary'
@@ -80,9 +81,7 @@ export function DiaryPosters({
       {status === 'failed' && <Failed>{DIARY.pages.failed}</Failed>}
       {next && status !== 'busy' && (
         <Choice onPress={() => void more()}>
-          <Text className={label}>
-            {status === 'failed' ? DIARY.pages.retry : DIARY.pages.more}
-          </Text>
+          <Text className={label}>{DIARY.pages.more}</Text>
         </Choice>
       )}
       <DiaryEntrySheet
@@ -215,16 +214,15 @@ export function ProfileDiaryScreen({
     [account, handle, asFollower],
   )
   const first = useCallback(() => read(), [read])
-  const { value, set } = useRead(first)
+  const { value, again, set } = useRead(first)
   const history = typeof value === 'object' ? value : null
+  if (value === 'failed') return <NotOpened again={again} />
   return (
     <>
       <BackLink label={from} onPress={back} />
       <PageTitle>{PROFILE_WORDS.diary.of(name)}</PageTitle>
       {value === 'busy' && <Busy />}
-      {(value === 'failed' || value === 'missing') && (
-        <Failed>Não foi possível abrir o Diário. Tente de novo.</Failed>
-      )}
+      {value === 'missing' && <Failed>Não foi possível abrir o Diário.</Failed>}
       {history && (
         <Text className={body}>
           {history.items.length > 0

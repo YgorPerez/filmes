@@ -11,6 +11,7 @@ import { showSearch } from '#/content/show-search'
 import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-screen'
 import { OpenShell } from '#/ui/shell'
 import { linkPreview } from '#/ui/link-preview'
+import { UntilOpen } from '#/ui/lost-page'
 import { noindexPreviewHead } from '#/ui/route-head'
 
 // A Série de TV's page (#529), by its IMDb id: the film page with the
@@ -65,7 +66,9 @@ function ShowPending() {
   const { owner, path, signIn } = useFrame()
   return (
     <OpenShell owner={owner} path={path} signIn={signIn}>
-      <FilmScreenSkeleton visitor={!owner} />
+      <UntilOpen>
+        <FilmScreenSkeleton visitor={!owner} />
+      </UntilOpen>
     </OpenShell>
   )
 }

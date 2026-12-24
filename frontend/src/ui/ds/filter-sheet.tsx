@@ -26,7 +26,13 @@ import { Icon } from './icons'
 // place. The chips carry no count of their own: one counted over the whole Catálogo disagreed with the button's,
 // which counts the selection (#1040).
 
-export type FilterOption = { value: string; label: string }
+export type FilterOption = {
+  value: string
+  label: string
+  /** What the band's chip says, away from the group's title: "Lançados este
+   * ano". */
+  chip?: string
+}
 
 export type FilterGroup = {
   id: string
@@ -357,6 +363,45 @@ export function FilterGroupSection({
 export type OtherChip = {
   readonly key: string
   readonly label: string
+  /** One she takes out (the Top 250, #3173), drawn as a list's. */
+  readonly state?: 'exclude' | 'single'
+}
+
+/** What a chip of the band says as it takes the filter out. */
+const removeWords = (label: string, excluded: boolean) =>
+  `Tirar ${excluded ? `sem ${label}` : label}`
+
+/** A filter on, as a chip that takes it out. */
+function BandChip({
+  label,
+  excluded,
+  onRemove,
+}: {
+  label: string
+  excluded: boolean
+  onRemove: () => void
+}) {
+  return (
+    <Button
+      type="button"
+      onClick={onRemove}
+      aria-label={removeWords(label, excluded)}
+      size="seat"
+      selected={!excluded}
+      excluded={excluded}
+      className="shrink-0"
+    >
+      <span
+        className={cx(
+          'text-control-s',
+          excluded && 'line-through decoration-2',
+        )}
+      >
+        {label}
+      </span>
+      <Icon name="close" size={16} className="-ml-0.5" />
+    </Button>
+  )
 }
 
 export function FilterBand({
@@ -413,44 +458,21 @@ export function FilterBand({
           {on > 0 && <span className="tabular-nums">· {on}</span>}
         </Button>
       )}
-      {values.map(({ group, value, state }) => {
-        const label = labelOf(group, value)
-        return (
-          <Button
-            key={`${group}:${value}`}
-            type="button"
-            onClick={() => onChange(setState(filters, group, value, 'none'))}
-            aria-label={`Tirar ${state === 'include' ? label : `sem ${label}`}`}
-            size="seat"
-            selected={state === 'include'}
-            excluded={state === 'exclude'}
-            className="shrink-0"
-          >
-            <span
-              className={cx(
-                'text-control-s',
-                state === 'exclude' && 'line-through decoration-2',
-              )}
-            >
-              {label}
-            </span>
-            <Icon name="close" size={16} className="-ml-0.5" />
-          </Button>
-        )
-      })}
-      {others.map(({ key, label }) => (
-        <Button
+      {values.map(({ group, value, state }) => (
+        <BandChip
+          key={`${group}:${value}`}
+          label={labelOf(group, value)}
+          excluded={state === 'exclude'}
+          onRemove={() => onChange(setState(filters, group, value, 'none'))}
+        />
+      ))}
+      {others.map(({ key, label, state }) => (
+        <BandChip
           key={key}
-          type="button"
-          onClick={() => onRemoveOther?.(key)}
-          aria-label={`Tirar ${label}`}
-          size="seat"
-          selected
-          className="shrink-0"
-        >
-          <span className="text-control-s">{label}</span>
-          <Icon name="close" size={16} className="-ml-0.5" />
-        </Button>
+          label={label}
+          excluded={state === 'exclude'}
+          onRemove={() => onRemoveOther?.(key)}
+        />
       ))}
     </div>
   )

@@ -209,7 +209,7 @@ export const PhoneReleases = {
 export const PhoneTopRated = {
   ...phone,
   render: () => <Explore filters={{ maior_nota: 'sim' }} television={false} />,
-  play: wholeHeader('Top 250, ligado'),
+  play: wholeHeader('Top 250, incluído'),
 }
 
 export const PhoneRating = {
@@ -237,6 +237,46 @@ export const TVKinds = {
   ...tv,
   render: () => <Explore filters={NO_ANIME} television />,
   play: PhoneKinds.play,
+}
+
+/** Below a Nota, not seen, and without the Criterion nor the Top 250
+ * (#3173). */
+const TAKEN_OUT = {
+  'sem-curadoria': 'Q1204187',
+  'sem-maior_nota': 'sim',
+  'sem-nota': '7',
+  visto: 'nao',
+}
+
+export const PhoneTakenOut = {
+  ...phone,
+  render: () => <Explore filters={TAKEN_OUT} television={false} />,
+  play: ({ canvas }: Play) => {
+    canvas.getByLabelText('Criterion, excluído')
+    canvas.getByLabelText('Top 250, excluído')
+    canvas.getByLabelText('Nota abaixo de 7')
+    canvas.getByLabelText('Não vi, incluído')
+    canvas.getByLabelText('Tirar sem Top 250')
+  },
+}
+
+export const TVTakenOut = {
+  ...tv,
+  render: () => <Explore filters={TAKEN_OUT} television />,
+  play: PhoneTakenOut.play,
+}
+
+/** Já vi goes around in place, with no screen of its own (#3173). */
+async function seenChip({ canvas, userEvent }: Play) {
+  opened = undefined
+  await userEvent.click(canvas.getByLabelText('Já vi'))
+  if (opened !== undefined) throw new Error('Já vi opened a screen')
+}
+
+export const PhoneSeenChip = {
+  ...phone,
+  render: () => <Explore filters={{}} television={false} />,
+  play: seenChip,
 }
 
 export const TVReleases = {

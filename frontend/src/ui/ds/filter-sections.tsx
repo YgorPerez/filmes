@@ -10,7 +10,7 @@ import {
 // Filtros' first screen (#2969, D11 of #2937), the same on the phone's full screen (`filter-pages.tsx`) and in the
 // desktop's sheet (`filter-sheet-panel.tsx`): Rápidos, the chip row's quick filters
 // that have no facet open here (Nota mínima, Já vi; #3131), over the draft; the main facets
-// (Gênero, Clima, Década, Onde assistir) open as chips; and Mais filtros, with how many are set there, the facets
+// (Gênero, Clima, Ano, Onde assistir) open as chips; and Mais filtros, with how many are set there, the facets
 // left. The phone gives those a row each, the sheet their chips.
 
 export type FirstScreenProps = {

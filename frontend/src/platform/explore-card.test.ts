@@ -237,7 +237,7 @@ describe('the preview’s description', () => {
         nota: 7.5,
         votos: 10000,
         classificacao: 12,
-        ano: 'este',
+        decada: 'este',
         maior_nota: 'sim',
         ordem: 'curtos',
       }).description,
@@ -245,10 +245,29 @@ describe('the preview’s description', () => {
       '1.234 títulos no Catálogo do Finder, com “casa” no título, país: Brasil, sem Comédia, nota 7,5 ou mais no IMDb, 10.000 votos ou mais, classificação até 12 anos, deste ano, entre os 250 de maior nota, dos mais curtos.',
     )
     expect(
-      words({ classificacao: 'L', ano: 'passado', ordem: 'titulo' })
+      words({ classificacao: 'L', decada: 'passado', ordem: 'titulo' })
         .description,
     ).toBe(
       '1.234 títulos no Catálogo do Finder, classificação livre, do ano passado, em ordem alfabética.',
+    )
+    // What a second tap takes out (#3173).
+    expect(
+      words({ 'sem-nota': 7.5, 'sem-maior_nota': 'sim' }).description,
+    ).toBe(
+      '1.234 títulos no Catálogo do Finder, nota abaixo de 7,5 no IMDb, fora dos 250 de maior nota, dos mais votados.',
+    )
+    expect(
+      words({
+        'sem-votos': 10000,
+        'sem-classificacao': 12,
+        'sem-decada': 'passado',
+      }).description,
+    ).toBe(
+      '1.234 títulos no Catálogo do Finder, sem ano passado, menos de 10.000 votos, classificação acima de 12 anos, dos mais votados.',
+    )
+    // One set of years (#3175): the title says them together.
+    expect(words({ genero: 'Horror', decada: '1990,este' }).title).toBe(
+      'Terror dos anos 90 e deste ano no Finder',
     )
     // A filter the title does not name keeps the page's title.
     expect(words({ com: 'Q42' }).title).toBe('Explorar o Catálogo')

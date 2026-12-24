@@ -155,7 +155,7 @@ internal object PlaybackRecovery {
         }
     }
 
-    /** What the loading screen says before its step when the play switched sources on its own. */
+    /** What the loading screen says in the place of its step when the play switched sources on its own. */
     fun switchedNote(skipped: Int): String? = when {
         skipped <= 0 -> null
         skipped == 1 -> "Trocamos de fonte: a anterior não abriu"

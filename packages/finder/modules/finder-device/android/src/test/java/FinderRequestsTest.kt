@@ -124,6 +124,17 @@ class FinderRequestsTest {
         assertFalse(other.pendingSync())
     }
 
+    @Test fun theDownloadsWaitOnlyBrieflyForASilentServer() {
+        store.pair(token)
+        val waits = mutableListOf<Long>()
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            waits.add(chain.call().timeout().timeoutNanos())
+            throw java.net.SocketTimeoutException("No answer")
+        }.build()
+        FinderRequests(client, store).refreshDownloads()
+        assertEquals(listOf(java.util.concurrent.TimeUnit.SECONDS.toNanos(5)), waits)
+    }
+
     @Test fun leavingTheCasaOnlyOffersTheActiveAuthorsEditsAndFinishesWithTheOriginalGrant() {
         val device = store
         device.pair(token)
