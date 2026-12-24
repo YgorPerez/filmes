@@ -83,7 +83,41 @@ export const APPEARANCE_CHOICES = [
   ['subtitlePosition', 'Posição', POSITION_OPTIONS],
 ] as const
 
-const PADRAO: SubtitleAppearance = {
+/** The choices of Personalizar for this look: a height set in the player
+ * stands beside the three ready ones. */
+export function appearanceChoices(look: SubtitleAppearance) {
+  return APPEARANCE_CHOICES.map(([field, title, options]) => {
+    const value = String(look[field])
+    const own = field === 'subtitlePosition' && value.endsWith('%')
+    return {
+      field,
+      title,
+      value,
+      options: own ? [...options, [value, value] as const] : options,
+    }
+  })
+}
+
+/** The look after one choice of Personalizar. */
+export function withChoice(
+  look: SubtitleAppearance,
+  field: keyof SubtitleAppearance,
+  value: string,
+): SubtitleAppearance {
+  return {
+    ...look,
+    [field]: field === 'subtitleBackground' ? Number(value) : value,
+  }
+}
+
+/** What Personalizar's sheet, dialog and page say (#3369). */
+export const CUSTOMIZE = {
+  open: 'Personalizar',
+  title: 'Personalizar legenda',
+  undo: 'Voltar ao Padrão',
+} as const
+
+export const PADRAO: SubtitleAppearance = {
   subtitleSize: 'medium',
   subtitleStyle: 'white',
   subtitleEdge: 'outline',

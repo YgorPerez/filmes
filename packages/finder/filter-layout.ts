@@ -115,6 +115,9 @@ export const FILTER_LAYOUT_WORDS = {
   showAllOf: (title: string) => `Ver todos, ${title}`,
   noneFound: (text: string) => `Nada encontrado com “${text}”.`,
   searchFailed: 'Não deu para buscar agora.',
+  searchShort: 'Digite pelo menos 2 letras.',
+  /** For the screen reader alone: the page shows it in shapes. */
+  searching: 'Buscando…',
 }
 
 /** What a filter says under its heading, on its page. */

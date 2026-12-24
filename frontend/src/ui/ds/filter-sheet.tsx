@@ -1,5 +1,7 @@
 import { OPEN_VALUES, openValues } from '@filmes/finder/filter-navigation'
-import { useEffect, useState } from 'react'
+import { FILTER_LAYOUT_WORDS } from '@filmes/finder/filter-layout'
+import { searchNotice, useTypedSearch } from '@filmes/finder/typed-search'
+import { useState } from 'react'
 import { Button } from './button'
 import { TextField } from './field'
 import { cx } from './cx'
@@ -16,6 +18,7 @@ import {
 } from './filter-state'
 import { Notice } from './notice'
 import { TriChip } from './chip'
+import { SearchingChips } from './searching'
 import { Icon } from './icons'
 
 // A group of filters as three-state chips (#986, map #985), in Nova Sessão's Ajustar: several values at once, each
@@ -54,40 +57,25 @@ export type FilterGroup = {
   }
 }
 
-/** How long the search waits after the last key. */
-const SEARCH_DELAY = 250
-
-/** The values `find` gives for what she typed, the ones the group lists
- * left out; none under two letters. */
+/** The values `find` gives for what she typed, the ones in sight above
+ * left out. */
 function useFound(
   search: FilterGroup['search'],
-  listed: readonly FilterOption[],
+  inSight: readonly FilterOption[],
 ) {
   const [text, setText] = useState('')
-  const [found, setFound] = useState<{
-    text: string
-    options: readonly FilterOption[]
-  } | null>(null)
   const asked = text.trim()
-  useEffect(() => {
-    if (search === undefined || asked.length < 2) return
-    const stale = new AbortController()
-    const timer = setTimeout(() => {
-      search.find(asked).then(
-        (options) => {
-          if (!stale.signal.aborted) setFound({ text: asked, options })
-        },
-        () => undefined,
-      )
-    }, SEARCH_DELAY)
-    return () => {
-      stale.abort()
-      clearTimeout(timer)
-    }
-  }, [search, asked])
-  const known = new Set(listed.map((o) => o.value))
-  const shown = asked.length >= 2 && found?.text === asked ? found.options : []
-  return { text, setText, found: shown.filter((o) => !known.has(o.value)) }
+  const { answer, searching } = useTypedSearch(asked, search?.find)
+  const known = new Set(inSight.map((o) => o.value))
+  const all = answer?.said === 'found' ? answer.found : []
+  return {
+    text,
+    setText,
+    searching,
+    found: all.filter((o) => !known.has(o.value)),
+    // One in sight above is found too.
+    notice: searchNotice(answer, asked, all.length === 0),
+  }
 }
 
 /** How many values of a group are on one side: included or excluded. */
@@ -163,21 +151,30 @@ function GroupSearch({
         value={search.text}
         onChange={(event) => search.setText(event.target.value)}
       />
-      {search.found.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {search.found.map((option) => (
-            <TriChip
-              key={option.value}
-              label={option.label}
-              state="none"
-              onCycle={() => {
-                onFound?.(group.id, option)
-                onChange(tapValue(group, filters, option.value))
-              }}
-            />
-          ))}
-        </div>
-      )}
+      <div className={search.text.trim() === '' ? undefined : 'min-h-control'}>
+        {(search.searching || search.found.length > 0) && (
+          <div className="flex flex-wrap gap-2">
+            {search.found.map((option) => (
+              <TriChip
+                key={option.value}
+                label={option.label}
+                state="none"
+                onCycle={() => {
+                  onFound?.(group.id, option)
+                  onChange(tapValue(group, filters, option.value))
+                }}
+              />
+            ))}
+            {search.searching && <SearchingChips />}
+          </div>
+        )}
+        <p
+          role="status"
+          className={search.notice ? 'text-body-m text-fg-2' : 'sr-only'}
+        >
+          {search.notice ?? (search.searching && FILTER_LAYOUT_WORDS.searching)}
+        </p>
+      </div>
     </div>
   )
 }
@@ -262,7 +259,6 @@ function AllButton({
 export function FilterGroupSection(props: GroupProps) {
   const { group, filters, onChange } = props
   const [all, setAll] = useState(false)
-  const search = useFound(group.search, group.options)
   const long = group.options.length > OPEN_VALUES
   const shown = all
     ? group.options
@@ -270,6 +266,7 @@ export function FilterGroupSection(props: GroupProps) {
         group.options,
         (o) => stateOf(filters, group.id, o.value) !== 'none',
       )
+  const search = useFound(group.search, shown)
   const heading = `filtro-${group.id}`
   return (
     <section aria-labelledby={heading} className="not-last:mb-5">

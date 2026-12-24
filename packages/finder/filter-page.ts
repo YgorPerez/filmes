@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { Filters, Group, Option } from './discovery'
 import type { FacetValue } from './filter-facets'
 import {
@@ -8,6 +8,7 @@ import {
   type FilterPage,
 } from './filter-layout.ts'
 import { OPEN_VALUES } from './filter-navigation.ts'
+import { searchNotice, useTypedSearch } from './typed-search.ts'
 
 // A page of Filtros (#3176, #3177), read once for the site, the phone and
 // the TV: every value of a filter, or of the filters a row holds. One field
@@ -15,55 +16,31 @@ import { OPEN_VALUES } from './filter-navigation.ts'
 // sagas, composers, studios, tags), over all of its filters at once. As on
 // the first screen, a tap moves no chip. Client-safe.
 
-/** How long the search waits after the last key. */
-const SEARCH_DELAY = 250
-
 export type FindOptions = (
   key: string,
   text: string,
 ) => Promise<readonly Option[]>
 
 type Found = ReadonlyMap<string, readonly Option[]>
-type Answer = {
-  readonly text: string
-  readonly found: Found
-  readonly failed: boolean
-}
 
-/** What the page's filters too large to list have by what she typed: none
- * under two letters. */
-function useAnswer(groups: readonly Group[], text: string, find: FindOptions) {
-  const [answer, setAnswer] = useState<Answer>()
-  const keys = groups
-    .filter((group) => group.lookup)
-    .map((group) => group.key)
-    .join(',')
-  useEffect(() => {
-    if (keys === '' || text.length < 2) return
-    const run = { active: true }
-    const timer = setTimeout(async () => {
-      const asked = keys.split(',')
-      const answers = await Promise.allSettled(
-        asked.map((key) => find(key, text)),
-      )
-      if (!run.active) return
-      setAnswer({
-        text,
-        found: new Map(
-          asked.map((key, i) => {
-            const got = answers[i]
-            return [key, got?.status === 'fulfilled' ? got.value : []]
-          }),
-        ),
-        failed: answers.every((got) => got.status === 'rejected'),
-      })
-    }, SEARCH_DELAY)
-    return () => {
-      run.active = false
-      clearTimeout(timer)
-    }
-  }, [keys, text, find])
-  return answer?.text === text ? answer : undefined
+/** Asks for `text` in each filter of `keys`. One that could not be asked
+ * leaves what the others found; with nothing found, the search failed. */
+async function findIn(
+  keys: readonly string[],
+  text: string,
+  find: FindOptions,
+): Promise<Found> {
+  const answers = await Promise.allSettled(keys.map((key) => find(key, text)))
+  const found = new Map(
+    answers.map((got, i) => [
+      keys[i]!,
+      got.status === 'fulfilled' ? got.value : [],
+    ]),
+  )
+  const lost = answers.some((got) => got.status === 'rejected')
+  if (lost && [...found.values()].every((options) => options.length === 0))
+    throw new Error('Not every filter answered')
+  return found
 }
 
 /** A name without case nor accents, to match what she typed. */
@@ -145,24 +122,43 @@ export function useFilterPage({
 }) {
   const [typed, type] = useState('')
   const text = typed.trim()
-  const answer = useAnswer(page.groups, text, find)
+  const keys = page.groups
+    .filter((group) => group.lookup)
+    .map((group) => group.key)
+  const { answer, searching } = useTypedSearch(
+    text,
+    keys.length === 0 ? undefined : (asked) => findIn(keys, asked, find),
+  )
   const [kept, setKept] = useState({ answer, filters })
   if (kept.answer !== answer) setKept({ answer, filters })
   const sections = pageSections(page, filters, {
     text,
     opened: kept.filters,
     found,
-    answer: answer?.found,
-  })
-  const lookup = page.groups.some((group) => group.lookup)
-  const none =
-    text !== '' && sections.length === 0 && (!lookup || answer !== undefined)
-  const said = none ? WORDS.noneFound(text) : undefined
+    answer: answer?.said === 'found' ? answer.found : undefined,
+  }).map((section) => ({
+    ...section,
+    /** More of its values may be on their way: chips' shapes end it. */
+    searching: searching && !!section.group.lookup,
+  }))
+  const empty = text !== '' && sections.length === 0
   return {
     typed,
     type,
     /** Why there is nothing to show; none with something. */
-    notice: answer?.failed ? WORDS.searchFailed : said,
+    notice:
+      answer || searching
+        ? searchNotice(answer, text, empty)
+        : empty
+          ? WORDS.noneFound(text)
+          : undefined,
+    searching,
+    /** What a search on its way draws where no section is: one of its own,
+     * `headed` when the page heads its filters. */
+    shape:
+      searching && !sections.some((section) => section.searching)
+        ? { headed: page.groups.length > 1 }
+        : undefined,
     sections,
   }
 }

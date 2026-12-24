@@ -19,6 +19,7 @@ import type { SearchAnswer } from '#/platform/people'
 import { FIELD, FIELD_LENS_ROOM, SEARCH_LENS } from './ds/button-class'
 import { InlineIcon } from './ds/icons'
 import { Alert } from './ds/notice'
+import { SearchingRows } from './ds/searching'
 
 // The row of a Catálogo search result (#924), the same in every search: the top bar's box, `/buscar`, and each film
 // picker (Diário, the Lista editor, the Casa, Dar notas, Indicar, Parecido com, Outro título). A film has its small
@@ -217,12 +218,12 @@ function useCombo<T>({
   )
   const { query, answer, answered, searching, fill } = live
   const found = answer && 'found' in answer ? optionsOf(answer) : []
-  const options = open && query.trim() !== '' ? found : []
+  const options = open && !searching && query.trim() !== '' ? found : []
   const expanded = options.length > 0
-  const current = !searching && answered === query.trim()
+  const current = answered === query.trim()
   const take = (option: ComboOption<T>) => choose(option, fill)
   // The line under the field that says what came, or that nothing did.
-  const told = open && !searching && query.trim().length >= 2
+  const told = open && !searching && query.trim() !== ''
 
   // The arrows and Esc are the list's (Base UI's); Enter on an option
   // walked to takes it there. Enter with none walked to is this.
@@ -332,6 +333,7 @@ export function CatalogCombobox<T>({
     answer,
     searching,
     found,
+    open,
     setOpen,
     setWalked,
     options,
@@ -369,7 +371,8 @@ export function CatalogCombobox<T>({
               aside={option.aside}
             />
           )}
-          open={expanded}
+          open={expanded || (open && searching)}
+          note={searching && <SearchingRows />}
           onOpenChange={setOpen}
           inputValue={query}
           onInputValueChange={(text) => {
@@ -391,17 +394,9 @@ export function CatalogCombobox<T>({
             enterKeyHint: 'search',
             onBlur: () => setOpen(false),
             onKeyDown,
-            className: `${FIELD} ${FIELD_LENS_ROOM} w-full [&::-webkit-search-cancel-button]:hidden ${searching ? 'pr-36' : query ? 'pr-12' : ''}`,
+            className: `${FIELD} ${FIELD_LENS_ROOM} w-full [&::-webkit-search-cancel-button]:hidden ${query ? 'pr-12' : ''}`,
           }}
         />
-        {searching && (
-          <span
-            role="status"
-            className="pointer-events-none absolute top-1/2 right-12 -translate-y-1/2 text-caption text-fg-2"
-          >
-            {CATALOG_SEARCH.searching}
-          </span>
-        )}
         {query && (
           <ClearButton
             onClear={(input) => {
