@@ -1,5 +1,5 @@
 import type { ProgressKind, StatsEntry, StatsOrder } from './stats-lists.ts'
-import type { StatsKind, StatsValues } from './stats-page.ts'
+import type { StatsKind, StatsPerson, StatsValues } from './stats-page.ts'
 
 // How the phone and the TV read the Estatísticas (#3195, spec #3166, D26): the page as it opens, then the titles behind
 // a value and the rest of a list, a page at a time, as the site's own reads (`frontend/src/platform/stats.ts`). Both
@@ -16,6 +16,19 @@ export interface StatsPoster {
   readonly imdb: number | null
   readonly times: number
   readonly poster: string | null
+  /** Of a page about several (#3196): what each said of it. */
+  readonly said?: readonly StatsSaid[]
+  /** The lines under it, in place of what its value says of it. */
+  readonly under?: readonly string[]
+  /** The Session that chose it: a film may be there twice. */
+  readonly session?: string
+}
+
+/** What a Pessoa said of a title: her Nota, or the words of her Relato. */
+export interface StatsSaid {
+  readonly person: StatsPerson
+  readonly rating: number | null
+  readonly words: string | null
 }
 
 export interface StatsPosters {

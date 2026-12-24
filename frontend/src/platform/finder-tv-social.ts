@@ -186,7 +186,7 @@ function validPeriod(year: unknown, review: unknown): year is number | null {
 
 async function pairedPeriod(
   scoped: Engine | null,
-  access: { person: string; household: string },
+  access: Unlocked,
   selected: string[],
   household: unknown,
   year: number | null,
@@ -199,7 +199,14 @@ async function pairedPeriod(
   )
     return new Response(null, { status: 403 })
   return periodReply(
-    await readHouseholdPeriod(scoped, access.person, household, year, review),
+    await readHouseholdPeriod(
+      scoped,
+      access.person,
+      household,
+      year,
+      review,
+      access.unlocked,
+    ),
   )
 }
 

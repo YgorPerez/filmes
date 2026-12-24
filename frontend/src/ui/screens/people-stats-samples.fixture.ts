@@ -1,11 +1,10 @@
-import type {
-  CompareScreen,
-  GroupStatsScreen,
-  GroupYearInReviewScreen,
-  StatsScreen,
-  YearInReviewScreen,
-} from '../stats'
-import { MANY_TITLES } from './stats-opening-samples.fixture'
+import type { StatsScreen } from '../stats'
+import type { CompareScreen } from '../stats-compare'
+import type { GroupStatsScreen, GroupYearInReviewScreen } from '../stats-group'
+import type { YearInReviewScreen } from '../stats-review'
+import farol from '../fixture-posters/tt9000101.svg?url'
+import milagres from '../fixture-posters/tt9000601.svg?url'
+import { behind, MANY_TITLES } from './stats-opening-samples.fixture'
 
 // The Estatísticas the people's and the Casas' screen stories (#2723) show:
 // what the engine reads of the fixture (`tests/fixture/`) for Bruno, Iara and
@@ -16,13 +15,21 @@ type Page<C extends (props: never) => unknown> = NonNullable<
   Exclude<Parameters<C>[0]['page'], { soon: true }>
 >
 
+/** One film is without a poster, as TMDB may be. */
+const COVERS = {
+  tt9000101: farol,
+  tt9000201: milagres,
+  tt9000401: farol,
+  tt9000501: milagres,
+}
+
 export const BRUNO_STATS: Page<typeof StatsScreen> = {
   name: 'Bruno',
   reviewYears: [2025],
   opening: MANY_TITLES('all', null),
 }
 
-export const BRUNO_IARA: Page<typeof CompareScreen> = {
+const SIDE_BY_SIDE: Omit<Page<typeof CompareScreen>, 'opening'> = {
   people: [
     {
       person: 'bruno',
@@ -554,6 +561,36 @@ export const BRUNO_IARA: Page<typeof CompareScreen> = {
     },
   ],
   disagreements: [],
+  covers: COVERS,
+}
+
+/** With the titles behind every value of each, so a story reads nothing. */
+export const BRUNO_IARA: Page<typeof CompareScreen> = {
+  ...SIDE_BY_SIDE,
+  opening: Object.fromEntries(
+    SIDE_BY_SIDE.people.flatMap((side) =>
+      [
+        { key: 'total', films: side.films },
+        ...side.ratings.buckets.map(({ rating, count }) => ({
+          key: `rating:${rating}`,
+          films: count,
+        })),
+        ...side.decades.map(({ decade, films }) => ({
+          key: `decade:${decade}`,
+          films,
+        })),
+        ...(['genres', 'directors'] as const).flatMap((list) =>
+          side[list].mostWatched.map(({ key, films }) => ({
+            key: `${list}/${key}`,
+            films,
+          })),
+        ),
+      ].map(({ key, films }, i) => [
+        `@${side.person} ${key}`,
+        behind(films, i + 1),
+      ]),
+    ),
+  ),
 }
 
 export const BRUNO_REVIEW: Page<typeof YearInReviewScreen> = {
@@ -703,12 +740,15 @@ export const BRUNO_REVIEW: Page<typeof YearInReviewScreen> = {
       date: '2025-11-14',
       film: 'tt9000101',
       title: 'O Farol de Areia',
+      moods: ['leve'],
+      constraints: ['até 2h'],
       pickedBy: ['bruno'],
       rating: 10,
       reaction: null,
     },
   },
-  covers: {},
+  covers: COVERS,
+  opening: MANY_TITLES('films', 2025),
 }
 
 export const GROUP_STATS: Page<typeof GroupStatsScreen> = {
@@ -733,6 +773,8 @@ export const GROUP_STATS: Page<typeof GroupStatsScreen> = {
         date: '2025-11-14',
         film: 'tt9000101',
         title: 'O Farol de Areia',
+        moods: ['leve'],
+        constraints: ['até 2h'],
         reactions: [
           {
             person: 'bruno',
@@ -752,6 +794,8 @@ export const GROUP_STATS: Page<typeof GroupStatsScreen> = {
         date: '2025-09-06',
         film: 'tt9000201',
         title: 'Ponte Aérea',
+        moods: ['leve'],
+        constraints: ['até 2h'],
         reactions: [
           {
             person: 'bruno',
@@ -771,6 +815,8 @@ export const GROUP_STATS: Page<typeof GroupStatsScreen> = {
         date: '2025-06-21',
         film: 'tt9000401',
         title: 'Fronteira',
+        moods: ['pra pensar'],
+        constraints: [],
         reactions: [
           {
             person: 'bruno',
@@ -790,6 +836,8 @@ export const GROUP_STATS: Page<typeof GroupStatsScreen> = {
         date: '2025-03-08',
         film: 'tt9000303',
         title: 'Rio Abaixo',
+        moods: ['leve'],
+        constraints: [],
         reactions: [
           {
             person: 'bruno',
@@ -936,7 +984,7 @@ export const GROUP_STATS: Page<typeof GroupStatsScreen> = {
     bruno: 'Bruno',
     iara: 'Iara',
   },
-  covers: {},
+  covers: COVERS,
   reviewYears: [2025],
 }
 
@@ -963,6 +1011,8 @@ export const GROUP_REVIEW: Page<typeof GroupYearInReviewScreen> = {
         date: '2025-11-14',
         film: 'tt9000101',
         title: 'O Farol de Areia',
+        moods: ['leve'],
+        constraints: ['até 2h'],
         reactions: [
           {
             person: 'bruno',
@@ -982,6 +1032,8 @@ export const GROUP_REVIEW: Page<typeof GroupYearInReviewScreen> = {
         date: '2025-09-06',
         film: 'tt9000201',
         title: 'Ponte Aérea',
+        moods: ['leve'],
+        constraints: ['até 2h'],
         reactions: [
           {
             person: 'bruno',
@@ -1001,6 +1053,8 @@ export const GROUP_REVIEW: Page<typeof GroupYearInReviewScreen> = {
         date: '2025-06-21',
         film: 'tt9000401',
         title: 'Fronteira',
+        moods: ['pra pensar'],
+        constraints: [],
         reactions: [
           {
             person: 'bruno',
@@ -1020,6 +1074,8 @@ export const GROUP_REVIEW: Page<typeof GroupYearInReviewScreen> = {
         date: '2025-03-08',
         film: 'tt9000303',
         title: 'Rio Abaixo',
+        moods: ['leve'],
+        constraints: [],
         reactions: [
           {
             person: 'bruno',
@@ -1050,6 +1106,8 @@ export const GROUP_REVIEW: Page<typeof GroupYearInReviewScreen> = {
       date: '2025-11-14',
       film: 'tt9000101',
       title: 'O Farol de Areia',
+      moods: ['leve'],
+      constraints: ['até 2h'],
       reactions: [
         {
           person: 'bruno',
@@ -1071,6 +1129,8 @@ export const GROUP_REVIEW: Page<typeof GroupYearInReviewScreen> = {
       date: '2025-09-06',
       film: 'tt9000201',
       title: 'Ponte Aérea',
+      moods: ['leve'],
+      constraints: ['até 2h'],
       reactions: [
         {
           person: 'bruno',
@@ -1134,7 +1194,7 @@ export const GROUP_REVIEW: Page<typeof GroupYearInReviewScreen> = {
       },
     ],
   },
-  covers: {},
+  covers: COVERS,
 }
 
 export const HOUSEHOLD_REVIEW: Page<typeof GroupYearInReviewScreen> = {
@@ -1167,6 +1227,8 @@ export const HOUSEHOLD_REVIEW: Page<typeof GroupYearInReviewScreen> = {
         date: '2025-11-14',
         film: 'tt9000101',
         title: 'O Farol de Areia',
+        moods: ['leve'],
+        constraints: ['até 2h'],
         reactions: [
           {
             person: 'bruno',
@@ -1191,6 +1253,8 @@ export const HOUSEHOLD_REVIEW: Page<typeof GroupYearInReviewScreen> = {
         date: '2025-09-06',
         film: 'tt9000201',
         title: 'Ponte Aérea',
+        moods: ['leve'],
+        constraints: ['até 2h'],
         reactions: [
           {
             person: 'bruno',
@@ -1215,6 +1279,8 @@ export const HOUSEHOLD_REVIEW: Page<typeof GroupYearInReviewScreen> = {
         date: '2025-06-21',
         film: 'tt9000401',
         title: 'Fronteira',
+        moods: ['pra pensar'],
+        constraints: [],
         reactions: [
           {
             person: 'bruno',
@@ -1234,6 +1300,8 @@ export const HOUSEHOLD_REVIEW: Page<typeof GroupYearInReviewScreen> = {
         date: '2025-03-08',
         film: 'tt9000303',
         title: 'Rio Abaixo',
+        moods: ['leve'],
+        constraints: [],
         reactions: [
           {
             person: 'bruno',
@@ -1273,6 +1341,8 @@ export const HOUSEHOLD_REVIEW: Page<typeof GroupYearInReviewScreen> = {
       date: '2025-11-14',
       film: 'tt9000101',
       title: 'O Farol de Areia',
+      moods: ['leve'],
+      constraints: ['até 2h'],
       reactions: [
         {
           person: 'bruno',
@@ -1299,6 +1369,8 @@ export const HOUSEHOLD_REVIEW: Page<typeof GroupYearInReviewScreen> = {
       date: '2025-09-06',
       film: 'tt9000201',
       title: 'Ponte Aérea',
+      moods: ['leve'],
+      constraints: ['até 2h'],
       reactions: [
         {
           person: 'bruno',
@@ -1377,7 +1449,7 @@ export const HOUSEHOLD_REVIEW: Page<typeof GroupYearInReviewScreen> = {
       },
     ],
   },
-  covers: {},
+  covers: COVERS,
 }
 
 export const HOUSEHOLD_STATS: Page<typeof GroupStatsScreen> = {
@@ -1406,6 +1478,8 @@ export const HOUSEHOLD_STATS: Page<typeof GroupStatsScreen> = {
         date: '2025-11-14',
         film: 'tt9000101',
         title: 'O Farol de Areia',
+        moods: ['leve'],
+        constraints: ['até 2h'],
         reactions: [
           {
             person: 'bruno',
@@ -1430,6 +1504,8 @@ export const HOUSEHOLD_STATS: Page<typeof GroupStatsScreen> = {
         date: '2025-09-06',
         film: 'tt9000201',
         title: 'Ponte Aérea',
+        moods: ['leve'],
+        constraints: ['até 2h'],
         reactions: [
           {
             person: 'bruno',
@@ -1454,6 +1530,8 @@ export const HOUSEHOLD_STATS: Page<typeof GroupStatsScreen> = {
         date: '2025-06-21',
         film: 'tt9000401',
         title: 'Fronteira',
+        moods: ['pra pensar'],
+        constraints: [],
         reactions: [
           {
             person: 'bruno',
@@ -1473,6 +1551,8 @@ export const HOUSEHOLD_STATS: Page<typeof GroupStatsScreen> = {
         date: '2025-03-08',
         film: 'tt9000303',
         title: 'Rio Abaixo',
+        moods: ['leve'],
+        constraints: [],
         reactions: [
           {
             person: 'bruno',
@@ -1651,6 +1731,6 @@ export const HOUSEHOLD_STATS: Page<typeof GroupStatsScreen> = {
     iara: 'Iara',
     teo: 'Teo',
   },
-  covers: {},
+  covers: COVERS,
   reviewYears: [2025],
 }

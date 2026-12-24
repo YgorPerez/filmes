@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { CompareScreen } from '../stats'
+import { CompareScreen } from '../stats-compare'
 import { BRUNO_IARA } from './people-stats-samples.fixture'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 
