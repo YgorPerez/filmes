@@ -100,7 +100,15 @@ test(
     })
     await page.goto('/pessoas/' + dona.slug + '/estatisticas?ano=2025')
     await page.getByRole('link', { name: /Retrospectiva de 2025/ }).click()
-    await expect(page.getByText('vezes, com as Reprises')).toBeVisible()
+    // Her year's own story, over the charts of her Estatísticas (#3196).
+    await expect(
+      page.getByRole('region', { name: 'As maiores Notas' }),
+    ).toBeVisible()
+    await expect(
+      page
+        .getByRole('region', { name: 'Quando você assistiu' })
+        .getByRole('button', { name: /^Março/ }),
+    ).toHaveAttribute('aria-pressed', 'true')
     await snap(page, info, 'private')
 
     const visitor = await browser.newContext({

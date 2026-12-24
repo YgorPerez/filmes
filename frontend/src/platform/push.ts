@@ -27,17 +27,17 @@ import {
   type Outcome,
   type RestoreReport,
 } from '@filmes/engine'
+import { forgetGoneHouseholds } from '../../server/subtitles/index'
 import {
   confirmation,
   currentOwner,
   currentRightsHolder,
   type Owner,
-  attemptLimit,
-  type AttemptLimit,
   claimAddress,
   signed,
   authFromEnvironment,
 } from './owners'
+import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import { appEngine, logEngineError, appLinkEngine } from './engine'
 import { serverEnv, fromThisSite, requestAccount } from './server-env'
 import type { ClaimKeeperActionCommand } from '#/content/people-mutations'
@@ -719,6 +719,9 @@ export async function serveAccountDeletion(request: Request, confirm: string) {
   return answer
 }
 
+const logLeftover = (error: unknown) =>
+  console.error('account deletion: a step after it failed', error)
+
 /** Deletes the Conta of `poster`, its Google done: where the browser goes,
  * and the cookie that logs it out. */
 export async function runAccountDeletion(
@@ -736,19 +739,27 @@ export async function runAccountDeletion(
     owner: poster.person,
   })
   if (outcome.exitCode !== 0) {
-    const { reason } = outcome.output.error
+    const { code, reason } = outcome.output.error
     if (reason === 'wrong_handle') return back('handle')
     if (reason === 'git_store') return back('indisponivel')
+    // The code only: the message can have a slug.
+    console.error('account deletion: the engine refused it', code)
     return back(failureOf(outcome))
   }
 
+  // The Conta is gone, so her logins go whatever else fails. `disconnect`
+  // takes the Trakt tokens out of auth.sqlite before its first wait, ahead of
+  // `eraseAccount`, which would drop them unrevoked.
   const trakt = traktOptions(serverEnv())
-  if (trakt) await new Trakt(trakt).disconnect(poster)
+  const revoked = trakt && new Trakt(trakt).disconnect(poster)
+  const traktDone = Promise.resolve(revoked).catch(logLeftover)
   const cookie = authFromEnvironment().eraseAccount({
     account,
     email: poster.email,
     people: outcome.output.people,
   })
+  await traktDone
+  forgetGoneHouseholds(outcome.output.households)
   return { answer: destination(`/entrar?${ACCOUNT_DELETED}`), cookie }
 }
 

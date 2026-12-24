@@ -16,7 +16,7 @@ export const NAME_PAGE = {
   /** The roles over the grid, as filters. */
   filters: 'Papéis',
   /** The new Sessão with the name in "Com" (#650, #930). */
-  newSession: (name: string) => `Pedir filme com ${name}`,
+  newSession: (name: string) => `O que assistir com ${name}?`,
   you: 'Você e este nome',
   /** Her elo weight on a role of the name, said only when it changes the
    * name's films for her: she rated a film of the name in that role

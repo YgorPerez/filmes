@@ -7,12 +7,16 @@ import org.json.JSONObject
 
 /** One-based choices within a prepared source. Read the selection back from the decoder. */
 internal class LiveTracks(private val read: (Boolean) -> List<Option>) {
-    class Option(val selected: Boolean, val language: String?, val choose: (Boolean) -> Unit)
+    class Option(val selected: Boolean, val name: String?, val choose: (Boolean) -> Unit)
 
     constructor(media: Player) : this({ audio ->
         val type = if (audio) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
-        media.currentTracks.available(type).map { track ->
-            Option(track.group.isTrackSelected(track.index), track.format.label ?: track.language) { enabled ->
+        val tracks = media.currentTracks.available(type)
+        // An audio is the row Voz shows (#3185); a subtitle, its language or what the file calls it.
+        val names = if (audio) voiceRows(tracks.mapIndexed { i, track -> VoiceTrack.of(track.format, i + 1) }).map { it.name }
+            else tracks.map { subtitleName(it.format.label ?: it.language) }
+        tracks.zip(names) { track, name ->
+            Option(track.group.isTrackSelected(track.index), name) { enabled ->
                 val settings = media.trackSelectionParameters.buildUpon()
                     .clearOverridesOfType(type).setTrackTypeDisabled(type, !enabled)
                 if (enabled) settings.setOverrideForType(track.override())
@@ -22,15 +26,17 @@ internal class LiveTracks(private val read: (Boolean) -> List<Option>) {
     })
 
     fun report(frame: JSONObject) {
-        fun add(audio: Boolean, key: String, selection: String) {
+        fun add(audio: Boolean, key: String, selection: String, names: String) {
             val choices = read(audio)
             if (choices.isEmpty()) return
             frame.put(key, JSONArray((1..choices.size).toList()))
                 .put(selection, choices.indexOfFirst { it.selected } + 1)
+            // For the remote's lists (#3036): the choices keep their numbers.
+            if (choices.any { it.name != null }) frame.put(names, JSONArray(choices.map { it.name ?: "" }))
         }
         runCatching {
-            add(true, "audio", "selectedAudio")
-            add(false, "subtitles", "selectedSubtitles")
+            add(true, "audio", "selectedAudio", "audioNames")
+            add(false, "subtitles", "selectedSubtitles", "subtitleNames")
         }
     }
 
@@ -44,10 +50,8 @@ internal class LiveTracks(private val read: (Boolean) -> List<Option>) {
             }
             choices.forEachIndexed { index, track ->
                 val label = if (audio) "Áudio" else "Legenda"
-                val code = track.language?.takeUnless { it.isBlank() || it == "und" }
-                val name = code?.let { java.util.Locale.forLanguageTag(it).getDisplayLanguage(java.util.Locale.forLanguageTag("pt-BR")).ifBlank { it } }
                 val mark = if (track.selected) "✓ " else ""
-                options.add("$mark$label ${index + 1}" + (name?.let { " · $it" } ?: "") to { choose(audio, index + 1); report() })
+                options.add("$mark$label ${index + 1}" + (track.name?.let { " · $it" } ?: "") to { choose(audio, index + 1); report() })
             }
         }
     }
@@ -58,5 +62,10 @@ internal class LiveTracks(private val read: (Boolean) -> List<Option>) {
             if (!audio && value == 0) choices.filter { it.selected }.forEach { it.choose(false) }
             else choices.getOrNull(value - 1)?.choose(true)
         }
+    }
+
+    private companion object {
+        fun subtitleName(said: String?) = said?.takeUnless { it.isBlank() || it == "und" }
+            ?.let { java.util.Locale.forLanguageTag(it).getDisplayLanguage(java.util.Locale.forLanguageTag("pt-BR")).ifBlank { it } }
     }
 }

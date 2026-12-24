@@ -4,12 +4,13 @@ import {
   type Download,
   type Downloads,
   type Home,
+  type Pairing,
   type Profile,
   type ShelfData,
 } from './client'
 import { type HouseholdHome } from './household-page'
 import { type opening, type Opening, type Tab } from './loading'
-import { type Picks } from './request-guide'
+import { type AskDraft } from './request-guide'
 import { type Film } from './screens'
 import { type SessionAccess } from './session-access'
 import { type ProfileSection } from './profile-sections'
@@ -66,9 +67,13 @@ export type Screen =
       notice?: string
     }
   | { kind: 'friends'; back: ShelfScreen }
+  /** Conectar celular on the TV (#3035), from its menu. */
+  | { kind: 'connect'; back: ShelfScreen }
+  /** The TV's remote on the phone (#3036), over the page she was on. */
+  | { kind: 'remote'; back: Screen }
   /** The open Sessões (#2172), back to the home. */
   | SessionsScreen
-  /** Pedir filme (#2956), back to the Sessões it opened from, or the home, or
+  /** O que assistir? (#2956), back to the Sessões it opened from, or the home, or
    * the title it asks for more like (#2978). */
   | {
       kind: 'ask'
@@ -76,7 +81,7 @@ export type Screen =
       back: ShelfScreen
       list?: SessionsScreen
       /** What it asks from the start (#2978). */
-      picks?: Picks
+      start?: AskDraft
     }
   /** A Sessão (#2156), back to the list it opened from, or the home. */
   | {
@@ -117,6 +122,8 @@ export type Screen =
       kind: 'administration'
       id: string
       code: string
+      /** The site's page with the code filled in, and its QR (#3039). */
+      approval?: { url: string; qr: string }
       personal?: string
       section?: ProfileSection
       path?: string
@@ -135,7 +142,9 @@ export type Screen =
       waiting?: { load: ScreenLoader; options: OpenOptions }
       tab?: Tab
     }
-  | Exclude<Awaited<ReturnType<typeof client.startPhone>>, Downloads>
+  | Exclude<Awaited<ReturnType<typeof client.startPhone>>, Downloads | Pairing>
+  /** `back`: Sua Conta, which connects the phone to a Casa (#3199). */
+  | (Pairing & { back?: Extract<Screen, { kind: 'you' }> })
   /** Downloads and its pages, back to Você when it opened them (#2955). */
   | (Downloads & { menu?: Menu })
   | { kind: 'unlock'; person: string; name: string; menu?: Menu }
@@ -155,7 +164,6 @@ export type Screen =
       /** What opened this title: the Histórico with it in a row (#2885), or
        * the page of another (#2978). */
       from?: Extract<Screen, { kind: 'you' | 'friends' | 'social' | 'shelf' }>
-      target: boolean
       /** The Casa plays nothing (#2610): no play action, no download. */
       playback?: false
       viewers: Profile[]

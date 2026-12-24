@@ -27,13 +27,14 @@ import {
   BLOCK_ID,
   favoritesSet,
   listClone,
-  searchCatalog,
+  searchTitles,
   listDelete,
   type Engine,
   type ErrorOutput,
   type Outcome,
   type PersonLogin as Owner,
 } from '@filmes/engine'
+import { kindSides } from '@filmes/finder/kind-choices'
 import {
   FLAG_REASON_LABELS,
   type BlockView,
@@ -131,8 +132,27 @@ async function readHistory(url: URL, engine: Engine, caller: SocialCaller) {
       ? 'follower'
       : 'self',
     !url.searchParams.has('de'),
+    kindSides(Object.fromEntries(url.searchParams)),
   )
   return answer<HistoryView>(page)
+}
+
+/** What goes in a Lista, a Coleção or Queremos ver: films, séries and anime (#3189). An app from before them leaves
+ * the séries out by their `kind`. */
+async function readTitles(url: URL, engine: Engine) {
+  const query = url.searchParams.get('q')?.trim()
+  if (!query || query.length > QUERY_MAX) return invalid()
+  const results = await engine.run(searchTitles({ query, limit: 10 }))
+  if (results.exitCode !== 0) return refused(results)
+  return reply({
+    films: results.output.titles.map(({ id, title, year, kind, anime }) => ({
+      id,
+      title,
+      year,
+      kind,
+      anime,
+    })),
+  })
 }
 
 async function readLists(url: URL, engine: Engine, caller: SocialCaller) {
@@ -295,21 +315,7 @@ export const SOCIAL_READERS = {
   historico: readHistory,
   listas: readLists,
   lista: readList,
-  'lista-filmes': async (url, engine) => {
-    const query = url.searchParams.get('q')?.trim()
-    if (!query || query.length > QUERY_MAX) return invalid()
-    const results = await engine.run(
-      searchCatalog({ query, kinds: ['film'], limit: 10 }),
-    )
-    if (results.exitCode !== 0) return refused(results)
-    return reply({
-      films: results.output.films.map(({ id, title, year }) => ({
-        id,
-        title,
-        year,
-      })),
-    })
-  },
+  'lista-filmes': readTitles,
   /** What she may pick as a Favorito (#3197). */
   'favoritos-titulos': async (url, engine, caller) => {
     const ask = favoriteAsk({

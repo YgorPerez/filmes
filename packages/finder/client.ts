@@ -1,3 +1,4 @@
+import type { KindFields } from './kind-choices.ts'
 import type { HouseholdHome } from './household-page.ts'
 import { shownSessions } from './home-sessions.ts'
 import { personalClient, type SessionListed } from './personal.ts'
@@ -7,7 +8,9 @@ import {
   type ReviewTarget,
   statsOf,
 } from './personal-stats.ts'
+import { statsReads } from './stats-reads.ts'
 import type { RequestGuide } from './request-guide'
+import type { SeedTiles } from './seed-tiles'
 import type { TitleCard } from './title-card.ts'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
@@ -39,8 +42,34 @@ import {
 import type { TASTE_GROUPS } from './taste-words.ts'
 import type { HistoryView, ListView, ProfileView } from './social-views.ts'
 
-/** How long a launch waits for her Conta to say who she is. */
-const CONTA_LIMIT_MS = 5000
+/** How long a launch waits for her Conta to say who she is, or a TV for its
+ * QR. */
+const LAUNCH_PART_MS = 5000
+
+/** Her Conta on this phone, as a launch asks it. */
+export type LaunchAccount = {
+  access(): Promise<{ signedIn: boolean; person?: string }>
+  profile(): Promise<{ profile: { handle: string } }>
+}
+
+/** Who opens the phone: `live` when the site has just said so. Without an
+ * answer, whose Conta the phone last read, while it may still open there
+ * (#3199); a Conta the site refused is no longer signed in. */
+async function launchPerson(account: LaunchAccount) {
+  let open = false
+  const live = await deadline(
+    account.access().then(({ signedIn }) => {
+      open = signedIn
+      return signedIn ? account.profile() : undefined
+    }),
+    LAUNCH_PART_MS,
+  ).catch(() => undefined)
+  if (live) return { person: live.profile.handle, live: true }
+  if (!open) return undefined
+  // Asked again: the site may have refused her in between.
+  const { signedIn, person } = await account.access()
+  return signedIn && person ? { person, live: false } : undefined
+}
 
 export type Profile = {
   locked?: boolean
@@ -326,13 +355,28 @@ export type Downloads = {
   profiles: Pick<Profile, 'person' | 'name' | 'locked'>[]
   revoked?: boolean
 }
-export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
+export type Pairing = {
+  kind: 'pair'
+  code: string
+  url: string
+  qr?: string
+  /** Where she came back from: the TV's focus is on the way there. */
+  from?: 'password' | 'downloads'
+}
+export type LoginPage = {
+  kind: 'login'
+  refused?: boolean
+  from?: 'pair' | 'downloads'
+  /** The TV could not get its QR (#3039). */
+  noQr?: true
+  /** The TV's QR, which Back returns to. */
+  back?: Pairing
+}
 export type Home =
-  | { kind: 'login'; refused?: boolean; from?: 'pair' | 'downloads' }
+  | LoginPage
   | Pairing
   | {
       kind: 'profiles'
-      target: boolean
       membershipUrl?: string
       deviceName?: string
       id?: string
@@ -565,7 +609,6 @@ export function finderClient(request: Request) {
         profiles,
         household,
         id,
-        target,
         deviceName,
         membershipUrl,
         last,
@@ -574,7 +617,6 @@ export function finderClient(request: Request) {
       } = (await request('perfis')) as {
         profiles: Profile[]
         household: string
-        target?: boolean
         membershipUrl?: string
         deviceName?: string
         id?: string
@@ -589,7 +631,6 @@ export function finderClient(request: Request) {
         profiles,
         household,
         ...(remembered && { last: remembered }),
-        target: target === true,
         ...(id && { id }),
         ...(deviceName && { deviceName }),
         ...(membershipUrl && { membershipUrl }),
@@ -601,9 +642,32 @@ export function finderClient(request: Request) {
       return { kind: 'login' }
     }
   }
-  async function challenge(): Promise<Pairing> {
-    const { code, url, qr } = (await request('codigo')) as Pairing
-    return { kind: 'pair', code, url, qr }
+  // The site keeps few pending pairings per address (#3039), so coming back
+  // to the pairing shows the one she had: only its end asks for another.
+  let pairing: Promise<Pairing> | undefined
+  function challenge(): Promise<Pairing> {
+    if (pairing) return pairing
+    const asked = request('codigo').then((answer) => {
+      const { code, url, qr } = answer as Pairing
+      return { kind: 'pair' as const, code, url, qr }
+    })
+    pairing = asked
+    asked.catch(() => {
+      if (pairing === asked) pairing = undefined
+    })
+    return asked
+  }
+  /** Where a TV without a Casa starts (#3039): its QR, or the password with
+   * the reason when there is none, or none in time for the page's limit
+   * (#3170). A refused password stays on its form. */
+  async function entrance(login: LoginPage): Promise<Home> {
+    if (login.refused) return login
+    try {
+      const pair = await deadline(challenge(), LAUNCH_PART_MS)
+      return login.from === 'downloads' ? { ...pair, from: login.from } : pair
+    } catch {
+      return { ...login, from: login.from ?? 'pair', noQr: true }
+    }
   }
   /** Each profile's saves, for its Perfil to wait for the last. */
   const saves = new Map<string, ReturnType<typeof favoriteSaves>>()
@@ -623,6 +687,7 @@ export function finderClient(request: Request) {
     favorites,
     home,
     challenge,
+    entrance,
     async administer(this: void, body: Record<string, unknown>) {
       const result = (await request('administrar', body)) as
         | AccountPage
@@ -668,6 +733,11 @@ export function finderClient(request: Request) {
         ? { refused: taken.error }
         : handoffPlace(taken)
     },
+    /** "Trocar perfil": the device is in nobody's profile until one opens,
+     * and still remembers who watched last. */
+    async leaveProfile(this: void) {
+      await request('ultimo', { people: [], chooser: '', switching: true })
+    },
     /** "Sair do perfil" (#2149): the next launch asks who is watching. */
     async forget(this: void, household: string) {
       await request('ultimo', { household, people: [], chooser: '' })
@@ -691,6 +761,7 @@ export function finderClient(request: Request) {
         if (!needsPairing(error)) throw error
         return { kind: 'login', refused: true }
       }
+      pairing = undefined
       return home()
     },
     downloads,
@@ -770,10 +841,7 @@ export function finderClient(request: Request) {
     /** Where the phone starts (#2149): its Casa online; offline, what it
      * downloaded. */
     async startPhone(
-      account?: {
-        signedIn(): Promise<boolean>
-        profile(): Promise<{ profile: { handle: string } }>
-      },
+      account?: LaunchAccount,
       paired?: Extract<Home, { kind: 'profiles' }>,
     ) {
       try {
@@ -783,24 +851,21 @@ export function finderClient(request: Request) {
         if (!account) return screen
         // A Conta that says nothing leaves her on the picker, with time left
         // in the page's limit for it to open (#2885, #3170).
-        const self = await deadline(
-          account
-            .signedIn()
-            .then((signed) => (signed ? account.profile() : undefined)),
-          CONTA_LIMIT_MS,
-        ).then(
-          (page) => page?.profile.handle,
-          () => undefined,
-        )
-        if (!self) return screen
-        const member = screen.profiles.find(
-          (profile) => profile.person === self,
-        )
+        const self = await launchPerson(account)
+        const member =
+          self &&
+          screen.profiles.find((profile) => profile.person === self.person)
         if (!member) return screen
-        // A live Conta identifies the viewer, but never unlocks the Casa profile.
-        if (member.locked) return { ...screen, pinProfile: member }
-        const last = { people: [self], chooser: self }
-        return { ...screen, last, start: launchViewers(screen.profiles, last) }
+        const verified = self.live ? self.person : undefined
+        // Her Conta identifies the viewer, but never unlocks the Casa profile.
+        if (member.locked) return { ...screen, verified, pinProfile: member }
+        const last = { people: [self.person], chooser: self.person }
+        return {
+          ...screen,
+          verified,
+          last,
+          start: launchViewers(screen.profiles, last),
+        }
       } catch (error) {
         const local = await keptDownloads().catch(() => undefined)
         if (local) return local
@@ -813,8 +878,10 @@ export function finderClient(request: Request) {
         if (status === 'pending') return pair
       } catch (error) {
         if (!needsPairing(error)) throw error
+        pairing = undefined
         return challenge()
       }
+      pairing = undefined
       return home()
     },
     async profiles() {
@@ -853,6 +920,12 @@ export function finderClient(request: Request) {
         year,
       )
     },
+    /** The whole Estatísticas of the Casa's profile `person` (#3195). */
+    socialStatsPages(this: void, person: string) {
+      return statsReads((query, asked = person) =>
+        request('estatisticas', { person, people: [asked], query }),
+      )
+    },
     async socialStats(
       this: void,
       person: string,
@@ -886,11 +959,17 @@ export function finderClient(request: Request) {
       return page
     },
     /** The page of her Diário after `before`; the first without it. */
-    async diary(person: string, before?: string | null, personal = true) {
+    async diary(
+      person: string,
+      before?: string | null,
+      personal = true,
+      kinds?: KindFields,
+    ) {
       const page = (await request('diario', {
         person,
         ...(personal && { personal }),
         ...(before && { before }),
+        ...kinds,
       })) as HistoryView
       if (!Array.isArray(page?.items)) throw new Error('Invalid diary response')
       return page
@@ -975,6 +1054,23 @@ export function finderClient(request: Request) {
     },
     async guide(this: void) {
       return (await request('sessao', { guide: true })) as RequestGuide
+    },
+    /** The tiles that suggest a Parecido com for who is watching (#3192);
+     * with `film`, the titles like it that are not `shown`. An older server
+     * refuses it. */
+    async seeds(
+      this: void,
+      asked: {
+        attendees: readonly string[]
+        kind?: 'show'
+        anime?: true
+        film?: string
+        shown?: readonly string[]
+      },
+    ) {
+      const seeds = (await request('sessao', { seeds: asked })) as SeedTiles
+      if (!Array.isArray(seeds?.tiles)) throw new Error('Invalid seeds')
+      return seeds
     },
     async group(
       attendees: string[],
@@ -1192,7 +1288,7 @@ export function finderClient(request: Request) {
         group ? viewers.map((v) => v.person) : undefined,
       )
       if (group) return { ...current, unfinished: own?.unfinished ?? [] }
-      return own ?? { title: 'Sem filmes nas Prateleiras', films: [] }
+      return own ?? { title: 'Sem títulos nas Prateleiras', films: [] }
     },
     /** Her rows; in a group's home, `attendees` keeps them to the
      * youngest child among them (#1957). */

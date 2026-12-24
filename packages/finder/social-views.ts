@@ -3,6 +3,8 @@
 // read as they came by the web routes and by `/api/pessoal/*` on the phone and the TV. Plain JSON types: each host
 // draws them its own way, and the words several hosts say live in `personal.ts`.
 
+import type { TitleKindName } from '@filmes/engine/title-word'
+import type { KindFields } from './kind-choices.ts'
 import type { DiaryDone, DiaryPost } from './diary.ts'
 import type { FriendInviteView } from './friend-invite.ts'
 import type { SeenCounts } from './seen-words.ts'
@@ -81,6 +83,10 @@ export type HistoryView = {
   readonly total: number
   /** What she saw, counted as the viewer may see it. */
   readonly counts: SeenCounts
+  /** The kinds worth offering over the whole Diário (#3189); a page kept from before does not say. */
+  readonly kinds?: readonly TitleKindName[]
+  /** The kinds the page was cut by, which the app writes on it: none, every one. */
+  readonly cut?: KindFields
   /** The cursor of the next page; `null` on the last. */
   readonly next: string | null
 }
@@ -184,6 +190,9 @@ export type WriteupsView = {
 
 export type ListItemView = {
   readonly film: string
+  /** What the title is (#3189); a page kept from before does not say. */
+  readonly kind?: 'film' | 'show'
+  readonly anime?: true
   readonly title: string
   readonly year: number | null
   readonly note: string | null

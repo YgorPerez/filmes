@@ -43,6 +43,7 @@ import {
   householdPath,
 } from '#/content/session-request'
 import { WATCH } from '@filmes/finder/watch-offers'
+import type { ApprovalRequest } from './approval-request'
 import { ServiceLogo } from './explore-tabs'
 import {
   householdCollectionSubmit,
@@ -74,7 +75,6 @@ import {
   HISTORY,
   HOUSEHOLDS,
   WANTED_COPY,
-  membersOf,
 } from './household-settings'
 import { PresetFieldsForm } from './preset-fields-form'
 import { presetSummary } from './request-summary'
@@ -84,7 +84,8 @@ import {
   sessionPath,
 } from '#/content/paths'
 import { weekdayDate, shortDate, YOU_BACK } from './dates'
-import { YearTabs, ReviewYears, GroupStatsSections } from './stats'
+import { GroupStatsSections } from './stats-group'
+import { ReviewYears, YearTabs } from './stats-years'
 import {
   Alert as ProgramsAlert,
   PlainNotice as ProgramsPlainNotice,
@@ -262,7 +263,7 @@ function EditedFilm({
 const COLLECTION = {
   title: HOUSEHOLD_PAGE.collection,
   empty:
-    'Os filmes que a Casa tem em disco ou em arquivo. Com “Só o que temos”, eles entram mesmo fora dos streamings.',
+    'Os títulos que a Casa tem em disco ou em arquivo. Com “Só o que temos”, eles entram mesmo fora dos streamings.',
   edit: 'Pôr ou tirar da Coleção',
   /** The Coleção could not be read: the page says so, without the forms. */
   unavailable:
@@ -271,23 +272,23 @@ const COLLECTION = {
   format: 'Como a Casa tem',
   formatChoices: { disco: 'Em disco (DVD, Blu-ray)', arquivo: 'Em arquivo' },
   /** The search's field: the Casa's page has two (#924). */
-  film: 'Filme para a Coleção',
+  film: 'Título para a Coleção',
   add: 'Pôr na Coleção',
   adding: 'Salvando…',
-  addLabel: 'Pôr um filme na Coleção',
+  addLabel: 'Pôr um título na Coleção',
   remove: 'Tirar',
   removing: 'Salvando…',
   removeLabel: (title: string) => `Tirar ${title} da Coleção`,
   titled: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
   notices: {
-    posto: 'Filme na Coleção.',
-    tirado: 'Filme fora da Coleção.',
+    posto: 'Título na Coleção.',
+    tirado: 'Título fora da Coleção.',
   } satisfies Record<CollectionNotice, string>,
   refusals: {
-    filme: 'Escolha um filme da busca.',
-    catalogo: 'Esse filme não está no Catálogo.',
-    formato: 'Diga se a Casa tem o filme em disco ou em arquivo.',
+    filme: 'Escolha um título da busca.',
+    catalogo: 'Esse título não está no Catálogo.',
+    formato: 'Diga se a Casa tem o título em disco ou em arquivo.',
     ...SAVE_REFUSALS,
   } satisfies Record<CollectionRefusal, string>,
 } as const
@@ -295,7 +296,7 @@ const COLLECTION = {
 const SERVICES = {
   title: HOUSEHOLD_PAGE.services,
   edit: 'Mudar os serviços',
-  lead: 'Os streamings que a Casa tem. “Só o que temos” deixa só os filmes que um deles tem.',
+  lead: 'Os streamings que a Casa tem. “Só o que temos” deixa só os títulos que um deles tem.',
   common: 'Os mais comuns',
   search: 'Outro serviço',
   searchHint: 'busque pelo nome',
@@ -373,7 +374,7 @@ function AddForm({ household }: { household: string }) {
     >
       {(busy) => (
         <>
-          <TargetField name="filme" label={COLLECTION.film} scope="films" />
+          <TargetField name="filme" label={COLLECTION.film} scope="titles" />
           {/* The format and the button on one row (#1461): they wrap
               only where the row is too narrow for both. */}
           <div className="flex flex-wrap items-end justify-between gap-2.5">
@@ -770,7 +771,7 @@ function HouseholdListAddForm({
           <TargetField
             name="filme"
             label={t.film}
-            scope="films"
+            scope="titles"
             describe={describe}
             onPick={(target) => setPicked(target !== null)}
           />
@@ -1172,12 +1173,7 @@ function HouseholdStatsSection({
       {stats === null ? (
         <Alert>{HOUSEHOLD_STATS.unavailable}</Alert>
       ) : (
-        <GroupStatsSections
-          stats={stats.stats}
-          covers={stats.covers}
-          members={membersOf(stats.people)}
-          names={stats.names}
-        />
+        <GroupStatsSections page={stats} year={year ?? null} />
       )}
     </FoldSection>
   )
@@ -1531,6 +1527,8 @@ type HouseholdScreenProps = {
   self: string
   notice?: HouseholdNotice
   refusal?: HouseholdRefusal
+  /** What the QR of a device asks to approve (#3039). */
+  approval?: ApprovalRequest
   /** The Padrões' Climas and what their form heard back (#489). */
   defaults?: Omit<
     ComponentProps<typeof HouseholdDefaultsSection>,
@@ -1596,19 +1594,20 @@ function HouseholdHead({
 /** The Casa's page, or its Ajustes técnicos. `household` is null when the
  * engine cannot run on this server; `self` is the logged-in Dono's Pessoa. */
 export function HouseholdScreen(props: HouseholdScreenProps) {
-  const { household, notice, refusal, self } = props
+  const { household, notice, refusal, self, approval } = props
   if (household === null)
     return (
       <Screen title={HOUSEHOLDS.title} back={HOUSEHOLDS_BACK}>
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       </Screen>
     )
-  if (props.technical)
+  if (props.technical || approval)
     return (
       <TechnicalScreen
         household={household}
         self={self}
         view={props.technical}
+        approval={approval}
         refusal={refusal}
         notice={<HouseholdHead notice={notice} />}
       />
@@ -2149,9 +2148,13 @@ export function TvPairingScreen({
       beside
       title={phone ? 'Conectar este celular' : 'Conectar o Finder TV'}
       lead={
-        phone
-          ? 'Confira o código no app Finder e escolha a Casa de quem vai assistir.'
-          : 'Confira o código na tela da sua TV e escolha a Casa de quem vai assistir.'
+        code
+          ? phone
+            ? 'Se foi você quem abriu esta página pelo app Finder, escolha a Casa de quem vai assistir.'
+            : 'Se você leu este QR na sua TV, escolha a Casa de quem vai assistir.'
+          : phone
+            ? 'Digite o código do app Finder (toque em “Mostrar o código”) e escolha a Casa de quem vai assistir.'
+            : 'Digite o código da TV (escolha nela “Não consigo ler o QR”) e escolha a Casa de quem vai assistir.'
       }
       back={{ href: '/casas', label: 'Casas' }}
     >
@@ -2227,16 +2230,9 @@ function TvPairingForm({
             />
           </div>
           <HouseholdPicker households={households} />
-          {!phone && (
-            <label className="flex min-h-control cursor-pointer items-center gap-2.5">
-              <Checkbox name="receptor" value="sim" defaultChecked />
-              É uma Android TV ou Fire TV Stick e pode receber comandos após
-              confirmação na tela.
-            </label>
-          )}
           <p className="text-body-m text-fg-2">
             Quem usar {phone ? 'este celular' : 'esta TV'} poderá ver as
-            sugestões de cada pessoa da Casa e registrar filmes e notas em nome
+            sugestões de cada pessoa da Casa e registrar títulos e notas em nome
             dela. Dá para desconectar nos Ajustes técnicos da Casa.
           </p>
           <Button type="submit" disabled={busy}>

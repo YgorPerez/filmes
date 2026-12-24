@@ -105,7 +105,7 @@ async function addStatedReportAndSeen(page: Page, info: TestInfo) {
   await expect(section(page, 'Relatos')).toContainText('odeia filme lento')
 
   form = await addForm(page, 'Já vistos', 'Acrescentar Já visto')
-  await target(form, /^Filme/, 'casa cheia', /^Casa Cheia/)
+  await target(form, /^Título/, 'casa cheia', /^Casa Cheia/)
   await form
     .getByRole('group', { name: 'Nota em estrelas' })
     .getByRole('radio', { name: '4 de 5 estrelas', exact: true })
@@ -261,16 +261,25 @@ test('two Pessoas’ tastes side by side (#622)', async ({ page }, info) => {
   await expect(
     page.getByRole('heading', { level: 1, name: 'Você e Quim' }),
   ).toBeVisible()
+  // Every value for a screen reader, each column with its Pessoa's name.
+  const ratings = section(page, 'Notas').getByRole('table')
   await expect(
-    section(page, 'Notas').getByRole('table', {
-      name: /Você e Quim: a parte das Notas/,
-    }),
+    ratings.getByRole('columnheader', { name: 'Você' }),
   ).toBeAttached()
-  await expect(section(page, 'Adorados em comum')).toContainText('Ponte Aérea')
-  // Both on one list, the viewer as "Você", no slug (#1233).
   await expect(
-    section(page, 'Gêneros').getByRole('list', { name: 'Gêneros dos dois' }),
-  ).toContainText('Você:')
+    ratings.getByRole('columnheader', { name: 'Quim' }),
+  ).toBeAttached()
+  await expect(
+    section(page, 'Adorados em comum').getByRole('link', {
+      name: /Ponte Aérea/,
+    }),
+  ).toBeVisible()
+  // Both on one list, the viewer as "Você", no slug (#1233).
+  const genres = section(page, 'Gêneros').getByRole('list', {
+    name: 'Gêneros dos dois',
+  })
+  await expect(genres).toContainText('Você')
+  await expect(genres).toContainText('Quim')
   await expect(page.getByRole('main')).not.toContainText('bruno')
   await snap(page, info, 'comparar')
   const same = await page.goto('/pessoas/bruno/comparar/bruno')

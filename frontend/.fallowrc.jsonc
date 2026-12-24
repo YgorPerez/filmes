@@ -36,6 +36,11 @@
     // name, to generate `src/ui/shadcn/`. No import points to it.
     "shadcn",
   ],
+  "ignoreUnresolvedImports": [
+    // `package.json` points it to a package's folder in `node_modules`, which
+    // fallow does not follow.
+    "#hevc/*",
+  ],
   "duplicates": {
     "ignore": [
       // TanStack Router generates this file on every build: a clone nobody

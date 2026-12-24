@@ -17,6 +17,8 @@ import { focusOn } from './question'
 import {
   halfAt,
   HALVES,
+  meanStars,
+  meanStarsLabel,
   nearestHalf,
   predictedLabel,
   STAR_SCALE,
@@ -211,6 +213,7 @@ export function Stars({
   confidence,
   lead,
   forYou = false,
+  mean = false,
   className = 'text-title-s',
   size = 16,
   maxScale = Infinity,
@@ -222,6 +225,8 @@ export function Stars({
   confidence?: number | null
   /** What comes before the star, "Sua nota ·", heard with it. */
   lead?: string
+  /** A mean of Notas, which keeps its decimal: "3,8". */
+  mean?: boolean
   /** "pra você" after a Nota prevista. */
   forYou?: boolean
   /** The words' type, without a colour. */
@@ -243,7 +248,7 @@ export function Stars({
         lead,
         predicted
           ? predictedLabel({ value: rating, confidence })
-          : starsLabel(rating),
+          : (mean ? meanStarsLabel : starsLabel)(rating),
       ]
         .filter(Boolean)
         .join(' ')}
@@ -264,7 +269,7 @@ export function Stars({
         style={{ width: side, height: side }}
       />
       <Text className={words} maxFontSizeMultiplier={limit}>
-        {starsText(rating)}
+        {(mean ? meanStars : starsText)(rating)}
         {forYou && ' ' + STAR_SCALE.forYou}
       </Text>
     </View>

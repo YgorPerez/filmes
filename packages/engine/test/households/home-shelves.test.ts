@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { withObserver } from '@filmes/engine/sqlite-observer'
-import { expect, onTestFinished, test } from 'vite-plus/test'
+import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   accountShelves,
   type AdminJobs,
@@ -14,6 +14,7 @@ import {
   tvPosition,
   type Vars,
   warmHomes,
+  warmHomesDaily,
   warmOtherHomes,
   warmTastes,
   watchlistAdd,
@@ -277,6 +278,35 @@ test('the homes made ahead are the ones of who was active last, and cost their f
   expect(people).toContain('bruno')
   await home.load('bruno')
   expect(home.asked).toHaveLength(people.length)
+})
+
+test('the homes are made as the day turns, and again at 05:00 (#3166)', async () => {
+  const f = useFixture()
+  const home = workerHome(f.vars)
+  vi.useFakeTimers({
+    toFake: ['Date', 'setTimeout', 'clearTimeout'],
+    now: new Date('2026-11-19T23:59:00-03:00'),
+  })
+  onTestFinished(() => void vi.useRealTimers())
+  const made: number[] = []
+  const hear = () => new Promise<void>((heard) => (told = heard))
+  let told = () => {}
+  const midnight = hear()
+  void home.engine.run(
+    warmHomesDaily((homes) => {
+      made.push(homes)
+      told()
+    }),
+  )
+  await vi.advanceTimersByTimeAsync(59_000)
+  expect(home.asked).toHaveLength(0)
+  await vi.advanceTimersByTimeAsync(3000)
+  await midnight
+  expect(home.asked.map((request) => request.person)).toContain('bruno')
+  const morning = hear()
+  await vi.advanceTimersByTimeAsync(5 * 3600_000)
+  await morning
+  expect(made).toHaveLength(2)
 })
 
 test('the homes left are made after those, and no first load is left to compute (#3168)', async () => {

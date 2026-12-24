@@ -41,7 +41,7 @@ export const VOTES = {
   help: 'Como votar',
   tutorial: {
     of: (n: number, total: number) => `Dica ${n} de ${total}`,
-    card: 'Filme de exemplo',
+    card: 'Título de exemplo',
     skip: 'Pular',
   },
   /** The Cartaz's order, rating first (#1238); the public card has no

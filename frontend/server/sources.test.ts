@@ -4,7 +4,7 @@ import { stremioAddon } from './addons/stremio'
 import { PUBLIC_TRACKERS } from './live-seeds'
 import { refreshAddon, resolveAddon, torrentSources } from './real-debrid'
 import { playbackFile } from './playback-file'
-import { forgetAddonAnswers, playsAsItIs } from './sources'
+import { forgetAddonAnswers, playsAsItIs, type Capabilities } from './sources'
 import { playbackAggregates } from './playback-aggregates'
 
 const recorded = (name: string) =>
@@ -1181,6 +1181,75 @@ test('A page that converts HDR takes a German file in HDR10, and never one that 
     'hdr.mkv',
     'english.mp4',
   ])
+})
+
+/** German releases that name only Dolby Vision, beside an English one. */
+const dolbyVision = [
+  { name: '1080p', title: 'Film 🇬🇧 x264 AAC 👤 90', file: 'english.mp4' },
+  { name: '1080p', title: 'Film DV 🇩🇪 x265 AAC 👤 70', file: 'dv.mkv' },
+  { name: '4k', title: 'Film 2160p DV 🇩🇪 x265 👤 60', file: 'uhd.mkv' },
+]
+
+const askingGerman = (capabilities: Capabilities) => ({
+  ...pt,
+  browser: true,
+  requestedAudio: 'de',
+  capabilities: { repackage: ['mkv'], ...capabilities },
+})
+
+test('A release that names only Dolby Vision plays for a page that says it shows it, up to 1080p, with its own HEVC decoder or without (#3160)', async () => {
+  for (const capabilities of [
+    { video: ['H.264'], convertVideo: ['HEVC', 'HDR', 'DV'] },
+    { video: ['H.264', 'HEVC'], convertVideo: ['HDR', 'DV'] },
+  ])
+    expect(await ranking(dolbyVision, askingGerman(capabilities))).toEqual([
+      'dv.mkv',
+      'english.mp4',
+      'uhd.mkv',
+    ])
+})
+
+test('A browser that decodes HEVC takes a release that names only Dolby Vision, a link too, just when it decodes that (#3160)', async () => {
+  const decoding = {
+    video: ['H.264', 'HEVC'],
+    convertVideo: ['HDR'],
+    convertLinks: true,
+  }
+  const page = askingGerman(decoding)
+  // The Motor's remux changes no colours either.
+  for (const options of [page, { ...page, remux: true }])
+    expect((await ranking(dolbyVision, options))[0]).toBe('english.mp4')
+  const own = { ...decoding, video: ['H.264', 'HEVC', 'DV'] }
+  expect(await ranking(dolbyVision, askingGerman(own))).toEqual([
+    'uhd.mkv',
+    'dv.mkv',
+    'english.mp4',
+  ])
+})
+
+test('The page reads an MP4 that names Dolby Vision before the browser plays it (#3160)', async () => {
+  const video = ['H.264', 'HEVC']
+  stub({
+    torrentio: () =>
+      Response.json({
+        streams: [
+          {
+            name: '1080p',
+            title: 'Film DV HDR10 x265 AAC',
+            infoHash: hashOf(1),
+            behaviorHints: { filename: 'dv.mp4' },
+          },
+        ],
+      }),
+    mediafusion: () => Response.json({ streams: [] }),
+  })
+  const { choices } = await refreshAddon(
+    film,
+    'quality-key',
+    askingGerman({ video }),
+  )
+  expect(playsAsItIs(choices![0]!, { video })).toBe(false)
+  expect(playsAsItIs(choices![0]!, { video: [...video, 'DV'] })).toBe(true)
 })
 
 test('A page that plays the converted version takes a German link in any codec ahead of English, behind one it plays as it is (#2879)', async () => {

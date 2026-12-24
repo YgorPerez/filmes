@@ -107,7 +107,7 @@ test('the switch stores her browser’s subscription and takes it out', async ({
   // The Chegou (#657) is one of the kinds she can take or leave.
   await expect(
     avisos.getByRole('checkbox', {
-      name: 'Filme da lista chegou num serviço da Casa',
+      name: 'Título da lista chegou num serviço da Casa',
     }),
   ).toBeChecked()
   expect(await stored()).toEqual([endpoint])
@@ -318,7 +318,7 @@ test('a Presente opts in to the Lembrete from the Session link', async ({
     await participant.addInitScript(stubPushManager, subscriptionAt(endpoint))
     await participant.goto(link.href)
     await participant.getByRole('link', { name, exact: true }).click()
-    await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    await participant.getByRole('link', { name: 'Votar nos títulos' }).click()
     await pastTutorial(participant)
     const answer = (name: string) =>
       participant.getByRole('button', { name, exact: true })

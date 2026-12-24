@@ -64,6 +64,8 @@ import {
   type HistoryDay,
   type HistoryItem,
   type SeenCounts,
+  type HistoryPage,
+  type KindSides,
   type ViewAs,
   feed,
   FEED_PAGE_SIZE,
@@ -1420,6 +1422,8 @@ export type HistoryScreenPage = {
   total: number
   /** What she saw, counted as the viewer may see it. */
   counts: SeenCounts
+  /** The kinds worth offering over the whole Diário (#3189). */
+  kinds: HistoryPage['kinds']
   /** The `before` of the next page; null on the last. */
   next: string | null
 }
@@ -1436,6 +1440,7 @@ export async function historyPage(
   before?: string,
   as: ViewAs = 'self',
   personal = false,
+  kinds?: KindSides,
 ): Promise<HistoryScreenPage | 'unknown' | null> {
   const page = await engine.run(
     history({
@@ -1444,6 +1449,7 @@ export async function historyPage(
       limit: DIARY_PAGE,
       ...(as === 'follower' && { as }),
       ...(before !== undefined && { before }),
+      ...(kinds && { kinds }),
     }),
   )
   if (page.exitCode !== 0) {
@@ -1476,6 +1482,7 @@ export async function historyPage(
     })),
     total: page.output.total,
     counts: page.output.counts,
+    kinds: page.output.kinds,
     next: page.output.next,
   }
 }
@@ -1656,7 +1663,8 @@ export const appHistoryPage = (
   before?: string,
   as: ViewAs = 'self',
   personal = false,
-) => historyPage(appEngine(), person, viewer, before, as, personal)
+  kinds?: KindSides,
+) => historyPage(appEngine(), person, viewer, before, as, personal, kinds)
 
 /** The form route for the app: the logged-in Dono, the process's engine. */
 export const serveHistory = async (request: HistoryCommand) => {

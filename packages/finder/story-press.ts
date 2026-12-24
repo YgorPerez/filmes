@@ -17,5 +17,19 @@ export async function find(selector: string, words: string) {
   throw new Error('No ' + words)
 }
 
+/** The logo of the TV's menu, at the top of the safe area (5% of the
+ * 960 by 540 page) on every page, open or closed (#3263). */
+export function pinnedLogo() {
+  const logo = document.querySelector('[aria-label="Finder"]')
+  if (!logo) throw new Error('No logo in the menu')
+  const box = logo.getBoundingClientRect()
+  // In the 320 by 112 wordmark, the F goes from 4 to 76 and from 15 to 99.
+  const left = box.left + (4 * box.width) / 320
+  const top = box.top + (15 * box.height) / 112
+  if (Math.abs(left - 13) > 1 || Math.abs(top - 27) > 1)
+    throw new Error(`The logo is at ${left}, ${top}`)
+  return { logo, bottom: box.top + (99 * box.height) / 112 }
+}
+
 export const press = (userEvent: Play['userEvent']) => async (words: string) =>
   userEvent.click(await find('[role=button]', words))

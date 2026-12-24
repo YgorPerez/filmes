@@ -33,6 +33,7 @@ import {
   type QueryKey,
 } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
+import { kindFields, type KindFields } from '@filmes/finder/kind-choices'
 import { followed } from '@filmes/finder/find-people'
 import type { ProfileSearchView } from '@filmes/finder/social-views'
 import { useCallback } from 'react'
@@ -302,21 +303,33 @@ export const profileQuery = (handle: string, asFollower = false) =>
     () => null,
   )
 
-/** The logged-in Dono's Histórico (`/historico`, #1743), a page at a time by the engine's cursor. */
-export const myHistoryQuery = () =>
+/** The logged-in Dono's Histórico (`/historico`, #1743), a page at a time by the engine's cursor; only the
+ * `kinds` asked for (#3189). */
+export const myHistoryQuery = (kinds: KindFields = {}) =>
   cursorListQuery<HistoryScreenPage>(
-    ['historico'],
-    (before) => readMyHistory({ data: { before } }),
+    ['historico', kindFields(kinds)],
+    (before) => readMyHistory({ data: { before, ...kindFields(kinds) } }),
     (page) => page.next,
   )
 
 /** The Histórico on the Perfil at `handle` (#1743), or its follower's view, a page at a time by the engine's cursor. */
-export const profileHistoryQuery = (handle: string, asFollower = false) =>
+export const profileHistoryQuery = (
+  handle: string,
+  asFollower = false,
+  kinds: KindFields = {},
+) =>
   cursorListQuery<HistoryScreenPage>(
-    asFollower
-      ? ['perfil', handle, 'historico', 'seguidor']
-      : ['perfil', handle, 'historico'],
-    (before) => readProfileHistory({ data: { handle, before, asFollower } }),
+    [
+      'perfil',
+      handle,
+      'historico',
+      asFollower ? 'seguidor' : 'todos',
+      kindFields(kinds),
+    ],
+    (before) =>
+      readProfileHistory({
+        data: { handle, before, asFollower, ...kindFields(kinds) },
+      }),
     (page) => page.next,
   )
 

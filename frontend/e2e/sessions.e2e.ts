@@ -44,6 +44,8 @@ import {
   notice,
   openSessionMenu,
   onSteps,
+  otherField,
+  toPage,
   toStep,
   tab,
   ownName,
@@ -69,7 +71,7 @@ test.beforeAll(() => roomForOpenSessions(200))
 /** Opens a new Session from the form (`recommendNew`). */
 const ask = recommendNew
 
-/** The Clima's place on Pedir filme and Editar o pedido. */
+/** The Clima's place on O que assistir? and Editar o pedido. */
 const CLIMA = '#pedir-clima'
 
 /** A Clima that puxa (#1480): the chip has three states
@@ -100,7 +102,7 @@ async function checkMood(page: Page, name: string) {
   await expect(mood(page, name)).toBeChecked()
 }
 
-/** Pedir filme once it has hydrated: until then its form is inert, and
+/** O que assistir? once it has hydrated: until then its form is inert, and
  * takes neither a tap nor what is typed. */
 const newSessionReady = async (page: Page) => {
   const ready = page
@@ -153,7 +155,7 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
 
   // The header's button and the empty list's say the same (#2832); only one
   // of them shows (#272, #1346).
-  await page.getByRole('link', { name: 'Pedir filme', exact: true }).click()
+  await page.getByRole('link', { name: 'O que assistir?', exact: true }).click()
   await expect(page).toHaveURL(/\/sessoes\/nova$/)
   await expect(page.getByRole('checkbox', { name: /Bruno/ })).toBeChecked()
   await callPresente(page, 'Iara')
@@ -163,8 +165,8 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await maxDuration(page, '130')
   await toStep(page, 'limites')
   await page.getByRole('checkbox', { name: 'Nada lento' }).check()
-  await toStep(page, 'grupo')
-  await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
+  await toStep(page, 'ajuste')
+  await page.getByLabel('Quantos títulos', { exact: false }).fill('3')
   await snap(page, info, 'sessoes-nova-grupo')
   await ask(page)
 
@@ -198,16 +200,15 @@ test('the Dono opens a Session with Restrições and finds it in the list', asyn
   await findInList(page, info, id)
 })
 
-test('the Clima and Gênero steps keep only a Clima and turn a genre away (#989, #1531)', async ({
+test('the Clima and Gênero pages keep only a Clima and turn a genre away (#989, #1531)', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one group per project')
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  // The Climas' Só de and Nada de are the Clima step's (#1531).
-  const clima = await toStep(page, 'clima')
-  await clima.getByRole('button', { name: /^leve/ }).click()
+  await checkMood(page, 'leve')
+  const clima = await toPage(page, 'clima')
   // One list (#1580): the Clima puxa, and "Só esses climas" keeps only it.
   await clima.getByRole('switch', { name: 'Só esses climas' }).click()
   // The genres, a tap includes and two exclude, as in the Galeria.
@@ -227,7 +228,7 @@ test('the Clima and Gênero steps keep only a Clima and turn a genre away (#989,
   )
 })
 
-test('two decades on the Gênero e época step reach the request (#1506, #1531)', async ({
+test('two decades on Época, origem e prêmios reach the request (#1506, #1531)', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one group per project')
@@ -237,7 +238,7 @@ test('two decades on the Gênero e época step reach the request (#1506, #1531)'
   await loginAs(page, email)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  const era = await toStep(page, 'genero')
+  const era = await toStep(page, 'origem')
   // The Galeria's three-state chips (#1556): one tap includes.
   const decades = era.getByRole('region', { name: 'Década' })
   await decades.getByRole('button', { name: /^anos 80/ }).click()
@@ -247,8 +248,10 @@ test('two decades on the Gênero e época step reach the request (#1506, #1531)'
   ).toHaveAttribute('data-state', 'include')
   await snap(page, info, 'sessoes-nova-decadas')
   await toStep(page, 'resumo')
-  // The group's own line says it (#2956).
-  await expect(era.locator('summary').first()).toContainText('anos 80 e 90')
+  // Its row says it (#3191).
+  await expect(
+    page.getByRole('button', { name: /^Época, origem e prêmios/u }),
+  ).toContainText('anos 80 e 90')
   await ask(page)
 
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-[^/]*\?feito=aberta$/)
@@ -271,6 +274,7 @@ test('the draft keeps the list filters, the film and the running time she tapped
   })
   await drama.click()
   await expect(drama).toHaveAttribute('data-state', 'include')
+  await toStep(page, 'resumo')
   await page.getByRole('link', { name: 'Explorar' }).first().click()
   await expect(page).toHaveURL(/\/explorar/)
 
@@ -281,11 +285,11 @@ test('the draft keeps the list filters, the film and the running time she tapped
   await maxDuration(page, '95')
   await page.reload()
   await newSessionReady(page)
-  await toStep(page, 'genero')
-  await expect(drama).toHaveAttribute('data-state', 'include')
   await expect(page.getByLabel('Duração máxima', { exact: false })).toHaveValue(
     '1h35',
   )
+  await toStep(page, 'genero')
+  await expect(drama).toHaveAttribute('data-state', 'include')
 
   // A film a link brought stays once the link is gone.
   await page.goto('/sessoes/nova?parecido=tt0000001')
@@ -303,7 +307,7 @@ test('the draft keeps the list filters, the film and the running time she tapped
   await newSessionReady(page)
 })
 
-test('the Gênero e época step counts the films that pass, fewer with a genre (#1634)', async ({
+test('O que assistir? counts the films that pass, fewer with a genre (#1634)', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'it only reads; one project')
@@ -348,7 +352,12 @@ test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept 
   await expect(page).toHaveURL(
     new RegExp(`/sessoes/nova\\?.*pessoa=${slug}`, 'u'),
   )
-  await expect(notice(page)).toHaveText(`Pronto: ${name} vai assistir.`)
+  // By its words: the covers may still be loading, in a status of their own.
+  await expect(
+    page
+      .getByRole('status')
+      .filter({ hasText: `Pronto: ${name} vai assistir.` }),
+  ).toBeVisible()
   await expect(page.getByRole('checkbox', { name })).toBeChecked()
   await expect(page.getByRole('checkbox', { name: /Bruno/ })).toBeChecked()
   await expect(mood(page, 'leve')).toBeChecked()
@@ -363,7 +372,7 @@ test('“Mais alguém?” makes a Pessoa in place and checks her, the form kept 
   ).toHaveValue(name)
 })
 
-test('“Pedir filme com” a director opens a Session of her films only (#650)', async ({
+test('“O que assistir com” a director opens a Session of her films only (#650)', async ({
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one group per project')
@@ -373,9 +382,10 @@ test('“Pedir filme com” a director opens a Session of her films only (#650)'
   await page.goto('/sessoes/nova?com=Q9000001')
   await newSessionReady(page)
 
-  // Who came in the link is counted in Mais ajustes (#2956), and is in its
-  // Parecido com.
-  await expect(page.locator('#mais-ajustes')).toContainText('1 ajuste')
+  // Who came in the link is said by Parecido com (#3191), and is on its page.
+  await expect(
+    page.getByRole('region', { name: 'Parecido com', exact: true }),
+  ).toContainText('com Helena Prado')
   await expect(
     (await toStep(page, 'parecido')).getByRole('button', {
       name: /^Helena Prado.*incluído$/u,
@@ -423,7 +433,6 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await checkMood(page, 'pra rir')
   const words =
     'eu e a Iara, algo leve, até 2h, tem criança de 7, nada lento, parecido com Reprise, com pipoca'
-  await toStep(page, 'quem')
   await (await sentence(page)).fill(words)
   await page.getByRole('button', { name: 'Ler' }).click()
   // The sentence travels in a note, never in the URL.
@@ -432,9 +441,9 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await expect(page.getByLabel('Em uma frase', { exact: false })).toHaveValue(
     words,
   )
-  // Back on Quem (#1504): the steps hold what it read.
+  // Back on its page (#3191): the rest of the form holds what it read.
   await expect(
-    page.getByRole('heading', { name: 'Quem vai assistir?' }),
+    page.getByRole('dialog', { name: 'Frase ou Programa' }),
   ).toBeVisible()
   await expect(
     page.getByRole('checkbox', { name: /Bruno/, includeHidden: true }),
@@ -444,7 +453,6 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   ).toBeChecked()
   await expect(mood(page, 'pra rir')).toBeChecked()
   await expect(mood(page, 'leve')).toBeChecked()
-  // The Limites are a step.
   await expect(
     page.getByRole('checkbox', { name: 'Nada lento', includeHidden: true }),
   ).toBeChecked()
@@ -456,7 +464,7 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await expect(said).toContainText('Entendi: você, Iara')
   await expect(said).toContainText('Deixei “pipoca” de fora')
   await expect(
-    page.getByText('Qual destes filmes você quis dizer com “Reprise”?'),
+    page.getByText('Qual destes títulos você quis dizer com “Reprise”?'),
   ).toBeVisible()
   await snap(page, info, 'sessoes-nova-frase-lida')
 
@@ -473,7 +481,7 @@ test('“Ler” fills the form from one sentence and says what it left out', asy
   await expect(childAge(page, '7')).toBeChecked()
 })
 
-/** Types `words` in Pedir filme and taps Recomendar without "Ler"
+/** Types `words` in O que assistir? and taps Recomendar without "Ler"
  * (#1071): the Session carries the Clima and the duration it asked, and
  * the Cartaz says what it read. */
 async function recommendFromSentence(page: Page, words: string) {
@@ -511,8 +519,7 @@ test('the Dono saves the form as a Programa, taps it on a new form and manages i
   await newSessionReady(page)
   await checkMood(page, 'leve')
   await maxDuration(page, '100')
-  // On the summary (#1480).
-  await toStep(page, 'resumo')
+  await toStep(page, 'frase')
   await page.getByText('Salvar como Programa', { exact: true }).click()
   await page.getByLabel('Nome do Programa', { exact: false }).fill(name)
   await page.getByRole('button', { name: 'Salvar Programa' }).click()
@@ -520,21 +527,21 @@ test('the Dono saves the form as a Programa, taps it on a new form and manages i
   await expect(page.getByText(/Programa salvo/)).toBeVisible()
   await snap(page, info, 'sessoes-nova-programa-salvo')
 
-  // A fresh form: her Programa is a shortcut of the first step after the
-  // fixed ones, and it fills the steps and stays on Quem (#1504). The form
+  // A fresh form: her Programa comes after the fixed ones, and it fills the
+  // form and stays on its page (#1504, #3191). The form
   // she left is a draft until "Limpar" (#1690).
   await page.goto('/sessoes/nova?limpar=sim')
   await newSessionReady(page)
   await expect(page).toHaveURL(/\/sessoes\/nova$/)
   const chip = page
-    .locator('#pedir-frase')
+    .locator('#pagina-frase')
     .getByRole('button', { name, includeHidden: true })
   await sentence(page)
   await expect(chip).toContainText('seu')
   await chip.click()
   await expect(page).toHaveURL(/\/sessoes\/nova\?nota=[\w-]+$/)
   await expect(
-    page.getByRole('heading', { name: 'Quem vai assistir?' }),
+    page.getByRole('dialog', { name: 'Frase ou Programa' }),
   ).toBeVisible()
   // Under the chip, before and after the tap, what it holds (#1166).
   await expect(chip).toHaveAttribute('aria-pressed', 'true')
@@ -562,7 +569,7 @@ test('the child Programa stays marked and asks the child’s age on the Limites 
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
   await sentence(page)
-  const programs = page.locator('#pedir-frase')
+  const programs = page.locator('#pagina-frase')
   const chip = programs.getByRole('button', {
     name: 'Noite com as crianças',
     includeHidden: true,
@@ -621,10 +628,8 @@ test('the Continuar bar names a Presente of another Conta and says every limit (
   // The bar comes only with a Presente in common besides Dora (#1117):
   // Lia is no one Dora's Conta can check, Iara is.
   await callPresente(page, 'Iara')
-  // The years are Gênero e época's (#1531); Recomendar from the summary.
-  await toStep(page, 'genero')
-  // The years are in "Ano exato" (#1506).
-  await page.getByText('Ano exato', { exact: true }).click()
+  // The years are Época, origem e prêmios' (#3191).
+  await toStep(page, 'origem')
   await page.getByLabel('Lançado desde', { exact: false }).fill('1990')
   await page.getByLabel('Lançado até', { exact: false }).fill('1999')
   await toStep(page, 'resumo')
@@ -692,7 +697,7 @@ test('the form says why it refused, and “o gosto de uma Pessoa” orders', asy
   await page.getByRole('button', { name: 'Desmarcar tt0000001' }).click()
 
   await callPresente(page, 'Quim')
-  await toStep(page, 'grupo')
+  await toStep(page, 'ajuste')
   await page.getByRole('radio', { name: 'O gosto de uma Pessoa' }).check()
   await page.getByRole('combobox', { name: /^De quem/ }).selectOption('quim')
   await ask(page)
@@ -711,7 +716,7 @@ test(
     await page.goto('/sessoes/nova')
     await newSessionReady(page)
     // The Painel is a step of its own (#1531), without Novo ↔ Clássico.
-    const painel = await toStep(page, 'painel')
+    const painel = await toStep(page, 'ajuste')
     await expect(
       painel.getByRole('slider', { name: 'Novo ou Clássico' }),
     ).toHaveCount(0)
@@ -785,7 +790,7 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
   ).toHaveAttribute('aria-current', 'true')
   // The line over the tiles says what Já vi shows (#1646).
   await expect(
-    page.getByText('Filmes que alguém de quem vai assistir já viu.'),
+    page.getByText('O que alguém de quem vai assistir já viu.'),
   ).toBeVisible()
   const farol = grid.getByRole('button', { name: /^O Farol de Areia/u })
   await farol.click()
@@ -813,7 +818,7 @@ test('two tiles of the Grade de sementes become the Parecido (#499)', async ({
   )
   const similar = (
     await page
-      .getByRole('form', { name: 'Pedir filme' })
+      .getByRole('form', { name: 'O que assistir?' })
       .evaluate((form: HTMLFormElement) => {
         const value = new FormData(form).get('parecido')
         return typeof value === 'string' ? value : ''
@@ -844,7 +849,7 @@ test('with “Série”, the Grade de sementes and the Session are of shows (#53
   await newSessionReady(page)
   await toStep(page, 'tipo')
   await page
-    .getByRole('radiogroup', { name: 'Filme, série ou anime?' })
+    .getByRole('radiogroup', { name: 'O que vai ser?' })
     .getByRole('radio', { name: 'Série' })
     .check()
   await toStep(page, 'parecido')
@@ -970,7 +975,7 @@ test('the Dono shares the current films with a Presente who has no login', async
     const choice = participant.getByRole('link', { name, exact: true })
     const selected = new URL((await choice.getAttribute('href')) ?? '', href)
     const selectedPage = await participant.goto(selected.href)
-    const films = participant.getByRole('list', { name: 'Filmes da Sessão' })
+    const films = participant.getByRole('list', { name: 'Títulos da Sessão' })
     await expect(films.getByRole('listitem')).toContainText(
       opened.films.map((film) => film.title),
     )
@@ -1031,7 +1036,7 @@ test('a guest joins, brings a Saga from her taste step and is back on the films'
       ),
     ).toBeVisible()
     await expect(
-      participant.getByRole('heading', { name: 'Filmes da Sessão' }),
+      participant.getByRole('heading', { name: 'Títulos da Sessão' }),
     ).toBeVisible()
     expect(new URL(participant.url()).searchParams.get('trouxe')).toBe('saga')
   })
@@ -1058,8 +1063,13 @@ test('a Presente types the code from the Cartaz and lands on the Session link', 
       )
         .getByRole('button', { name: 'Chamar', exact: true })
         .click()
-    await expect(shown).toBeVisible({ timeout: 1000 })
+    await expect(dialog).toBeVisible({ timeout: 1000 })
   }).toPass()
+  await expect(dialog.getByRole('img')).toBeVisible()
+  await expect(shown).toHaveCount(0)
+  await snap(page, info, 'sessao-qr')
+  await dialog.getByRole('button', { name: 'Não consigo ler o QR' }).click()
+  await expect(shown).toBeVisible()
   await snap(page, info, 'sessao-qr-codigo')
   const code = (await shown.textContent()) ?? ''
   expect(code).toMatch(/^[A-Z2-9]{6}$/u)
@@ -1119,7 +1129,7 @@ async function linkOpensOnlyItsSession(
     participant.getByRole('heading', { name: 'Quem é você?' }),
   ).toBeVisible()
   await expect(
-    participant.getByRole('list', { name: 'Filmes da Sessão' }),
+    participant.getByRole('list', { name: 'Títulos da Sessão' }),
   ).toHaveCount(0)
 
   href.searchParams.set('sessao', other)
@@ -1439,13 +1449,13 @@ async function returnToLinkList(
   name: string,
 ) {
   await expect(participant.getByText(name, { exact: true })).toBeVisible()
-  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await participant.getByRole('link', { name: 'Votar nos títulos' }).click()
   await firstTutorial(participant, info)
   await expect(
     participant.getByText('Vez de ' + name, { exact: true }),
   ).toBeInViewport()
   await participant.getByRole('link', { name: 'Sair e ver a lista' }).click()
-  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await participant.getByRole('link', { name: 'Votar nos títulos' }).click()
   await expect(
     participant.getByText('Título 1 de 3', { exact: true }),
   ).toBeVisible()
@@ -1598,7 +1608,7 @@ test('a guest opens a name from the film sheet and Back lands on the same card',
   )
   await asParticipant(browser, href, async (participant) => {
     const first = deckTitle(opened.films[0]?.title)
-    await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    await participant.getByRole('link', { name: 'Votar nos títulos' }).click()
     await pastTutorial(participant)
     const sheet = participant.getByRole('dialog', { name: 'Filme' })
     await expect(async () => {
@@ -1626,7 +1636,7 @@ test('a guest opens a name from the film sheet and Back lands on the same card',
       0,
     )
     await expect(
-      participant.getByRole('link', { name: /^Pedir filme com/u }),
+      participant.getByRole('link', { name: /^O que assistir com/u }),
     ).toHaveCount(0)
     await expect(
       participant.getByRole('region', { name: 'Você e este nome' }),
@@ -1651,7 +1661,7 @@ test('a Presente votes card by card and her no swaps the film', async ({
       const [first, second, third] = titles
       const yes = participant.getByRole('button', { name: 'Topo', exact: true })
       await expect(participant.getByText(name, { exact: true })).toBeVisible()
-      await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+      await participant.getByRole('link', { name: 'Votar nos títulos' }).click()
       await pastTutorial(participant)
 
       await expect(
@@ -1722,7 +1732,7 @@ test(
         route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
       )
       await expect(participant.getByText(name, { exact: true })).toBeVisible()
-      await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+      await participant.getByRole('link', { name: 'Votar nos títulos' }).click()
       const total = opened.films.length
       if (position > 0) await firstYes(participant, total)
       else await pastTutorial(participant)
@@ -1797,9 +1807,9 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
         personVeto({ person, target: vetoed.id, text: 'esse eu não vejo' }),
       ),
     )
-    await participant.getByRole('link', { name: 'Indicar um filme' }).click()
+    await participant.getByRole('link', { name: 'Indicar um título' }).click()
     const field = participant.getByRole('searchbox', {
-      name: 'Título do filme',
+      name: 'Título',
     })
     const nominate = participant.getByRole('button', { name: /^Indicar / })
     // The search marks the film her Veto keeps out before she taps
@@ -1834,7 +1844,7 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
 
     // Her Indicação is her sim: the deck does not offer it back (#967).
     const total = guest.titles.length
-    await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+    await participant.getByRole('link', { name: 'Votar nos títulos' }).click()
     // The reload below must not cut the POST that keeps the tutorial as done.
     const kept = participant.waitForResponse(
       (response) => response.request().method() === 'POST',
@@ -1885,8 +1895,8 @@ test('the Dono nominates a film from a sheet on her Cartaz', async ({
   // Before the page hydrates, the row leads to the link's page instead:
   // back to the Cartaz until the sheet opens.
   const cartaz = `/sessoes/${opened.session.id}`
-  const sheet = page.getByRole('dialog', { name: 'Indicar um filme' })
-  const nominate = page.getByRole('link', { name: 'Indicar um filme' })
+  const sheet = page.getByRole('dialog', { name: 'Indicar um título' })
+  const nominate = page.getByRole('link', { name: 'Indicar um título' })
   await expect(async () => {
     if (!page.url().endsWith(cartaz)) await page.goto(cartaz)
     // A lost tap leaves the menu open: opening it again would close it.
@@ -1929,7 +1939,7 @@ async function swipeTwoSeen(
   info: TestInfo,
   [first, second, third]: readonly string[],
 ) {
-  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await participant.getByRole('link', { name: 'Votar nos títulos' }).click()
   await pastTutorial(participant)
   const card = (title?: string) =>
     participant.getByRole('heading', { name: title })
@@ -1949,7 +1959,7 @@ async function swipeTwoSeen(
   await button('Voltar à votação').click()
   await expect(card(first)).toBeVisible()
   await participant.getByRole('link', { name: 'Sair e ver a lista' }).click()
-  await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+  await participant.getByRole('link', { name: 'Votar nos títulos' }).click()
   await pastTutorial(participant)
   await button('Já vi').click()
   await participant.keyboard.press('ArrowUp')
@@ -2237,7 +2247,7 @@ test('everyone said yes to a film: the match, undone by the Dono, then confirmed
   })
 
   await openSessionMenu(page)
-  await page.getByRole('button', { name: 'Desfazer o filme de hoje' }).click()
+  await page.getByRole('button', { name: 'Desfazer a escolha de hoje' }).click()
   await expect(page).toHaveURL(/[?&]feito=reaberta(&|$)/u)
   const card = page.getByRole('region', { name: 'Todos toparam: hoje é este?' })
   await expect(card).toContainText(title)
@@ -2489,9 +2499,10 @@ test("Editar o pedido saves Só o que temos asked with the Casa's Coleção and 
   const form = await editForm(page, id)
   await toStep(page, 'onde')
   await expect(
-    form.getByText('Só entram os filmes da Coleção da Casa.', { exact: false }),
+    form.getByText('Só entra o que está na Coleção da Casa.', { exact: false }),
   ).toBeVisible()
   await snap(page, info, 'sessao-editar-pedido-colecao')
+  await toStep(page, 'resumo')
   await form.getByRole('button', { name: 'Salvar e refazer' }).click()
   await expect(page).toHaveURL(redone(id))
   expect(await requestAsked(id)).toEqual(before)
@@ -2509,13 +2520,12 @@ test('Editar o pedido opens a refusal on its field, and changes the time in thre
   await loginAsBruno(page)
   const form = await editForm(page, id)
   const save = form.getByRole('button', { name: 'Salvar e refazer' })
-  const era = await toStep(page, 'genero')
-  await era.getByText('Ano exato', { exact: true }).click()
+  const era = await toStep(page, 'origem')
   const since = era.getByLabel('Lançado desde', { exact: false })
   const until = era.getByLabel('Lançado até', { exact: false })
   await since.fill('1999')
   await until.fill('1990')
-  await page.locator('#mais-ajustes > summary').click()
+  await toStep(page, 'resumo')
   await expect(era).toBeHidden()
   await save.click()
   await expect(era.getByRole('alert')).toContainText('anos de quatro dígitos')
@@ -2564,7 +2574,9 @@ test('the Dono edits the request from the Session page and the Session is redone
   const id = await openIdAsBruno({ ...asked, request: 'algo bom' })
   await loginAsBruno(page)
   const form = await editForm(page, id)
-  const words = form.getByRole('textbox', { name: /^O pedido/u })
+  const words = (await toStep(page, 'frase')).getByRole('textbox', {
+    name: /^O pedido/u,
+  })
   await expect(words).toHaveValue('algo bom')
   await words.fill('algo curto')
   // 2h30 is a chip of the Tempo: "outra" opens the minutes (#1157).
@@ -2573,7 +2585,7 @@ test('the Dono edits the request from the Session page and the Session is redone
   await expect(form.getByText('para trocar, abra outra Sessão')).toBeVisible()
   await snap(page, info, 'sessao-editar-pedido')
   await (
-    await toStep(page, 'painel')
+    await toStep(page, 'ajuste')
   )
     .getByRole('slider', { name: 'Conhecido ou Desconhecido' })
     .fill('4')
@@ -2583,7 +2595,12 @@ test('the Dono edits the request from the Session page and the Session is redone
   )
     .getByRole('checkbox', { name: 'Nada lento' })
     .check()
-  await form.getByRole('button', { name: 'Salvar e refazer' }).click()
+  // A page has Salvar at its foot too (#3191).
+  await (
+    await toStep(page, 'limites')
+  )
+    .getByRole('button', { name: 'Salvar e refazer' })
+    .click()
 
   await expect(page).toHaveURL(redone(id))
   await snap(page, info, 'sessao-editada')
@@ -2633,8 +2650,7 @@ test('Quem vai assistir: the Casa gives the chips and opens the summary, the com
   await expect(who.getByRole('checkbox', { name: 'Iara' })).toBeChecked()
   // Teo is in no Casa of hers: he comes through the combobox, by name.
   await expect(who.getByRole('checkbox', { name: 'Teo' })).toHaveCount(0)
-  const field = who.getByRole('combobox', { name: /^Chamar mais alguém/ })
-  await reactHydrated(field)
+  const field = await otherField(page)
   await field.fill('te')
   await snap(page, info, 'sessoes-nova-quem-combobox')
   await who.getByRole('option', { name: 'Teo', exact: true }).click()
@@ -2673,6 +2689,7 @@ test('a new Session offers to continue today’s open one, which gets a new vers
   await callPresente(page, 'Iara')
   await callPresente(page, 'Teo')
   await (await sentence(page)).fill('algo leve')
+  await toStep(page, 'resumo')
   // The choice comes once she presses Recomendar (#933), not before.
   await expect(
     page.getByText(/^Você já abriu a Sessão de hoje com/),
@@ -2689,9 +2706,9 @@ test('a new Session offers to continue today’s open one, which gets a new vers
 
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/pedido\\?nota=`))
   const form = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
-  await expect(form.getByRole('textbox', { name: /^O pedido/u })).toHaveValue(
-    'algo leve',
-  )
+  await expect(
+    (await toStep(page, 'frase')).getByRole('textbox', { name: /^O pedido/u }),
+  ).toHaveValue('algo leve')
   await expect(
     (await toStep(page, 'quem')).getByRole('checkbox', { name: 'Teo' }),
   ).toBeChecked()
@@ -2758,7 +2775,9 @@ test('someone else, a Clima and a time go to Recomendar with no page change (#29
   // A Dono of this run alone: nobody opened a Session of today with hers.
   const { person: dono, email } = await ownOwner('Dora')
   await loginAs(page, email)
-  await page.goto('/sessoes/nova')
+  // The Dono is on from the first paint: nothing there asks who comes.
+  const served = await page.goto('/sessoes/nova')
+  expect(await served?.text()).not.toContain('Marque quem vai assistir')
   await newSessionReady(page)
   const pages = new Set([page.url()])
   page.on('framenavigated', (frame) => pages.add(frame.url()))
@@ -2776,20 +2795,18 @@ test('someone else, a Clima and a time go to Recomendar with no page change (#29
   })
 })
 
-test('a refusal inside Mais ajustes opens on its field (#2956)', async ({
+test('a refusal opens the page of its field (#2956, #3191)', async ({
   page,
 }, info) => {
   // Refused, so no Session is opened: both projects run it.
   await loginAsBruno(page)
   await page.goto('/sessoes/nova')
   await newSessionReady(page)
-  const era = await toStep(page, 'genero')
-  await page.getByText('Ano exato', { exact: true }).click()
+  const era = await toStep(page, 'origem')
   await page.getByLabel('Lançado desde', { exact: false }).fill('1999')
   await page.getByLabel('Lançado até', { exact: false }).fill('1990')
   // Closed again: the refusal opens it.
-  const more = page.locator('#mais-ajustes')
-  await more.locator('> summary').click()
+  await toStep(page, 'resumo')
   await expect(era).toBeHidden()
   await page.getByRole('button', { name: 'Recomendar', exact: true }).click()
   await expect(era.getByRole('alert')).toContainText('anos de quatro dígitos')
@@ -3025,7 +3042,7 @@ test('a guest resumes a Link on another client and cannot cross sessions (#2360)
     await snap(participant, info, 'guest-picker')
     await participant.getByRole('link', { name, exact: true }).click()
     await expect(
-      participant.getByRole('list', { name: 'Filmes da Sessão' }),
+      participant.getByRole('list', { name: 'Títulos da Sessão' }),
     ).toBeVisible()
     await snap(participant, info, 'guest-list')
     const { path, href } = await verifyGuestScope(

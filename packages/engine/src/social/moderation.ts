@@ -1,7 +1,7 @@
 import { Effect } from 'effect'
 import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
 import type { PersonWriteError, WrittenBy } from '../people/actions.ts'
-import { readPersonBySlug } from '../people/people.ts'
+import { readPeople, readPersonBySlug } from '../people/people.ts'
 import { AccountAccess, type ResultCache, Run } from '../runtime/Run.ts'
 import {
   type Environment,
@@ -38,9 +38,13 @@ import {
 } from './visibility.ts'
 import { DELETED_SLUG } from '../sessions/history.ts'
 import {
-  householdFiles,
+  closeHousehold,
   membership,
-  readHouseholds,
+  householdsAround,
+  tvGrants,
+  withTvGrants,
+  type Household,
+  removeHousehold,
   writeHousehold,
 } from '../households/Household.ts'
 import { historyTargetOwner } from './target-names.ts'
@@ -455,7 +459,6 @@ export const profileHide = (
 //                             of others on her entries, Listas and watched
 //                             marks and import days (`seen:`, `imports:`)
 //   follows/<other>.md        the Seguir of others to her go
-//   invites/<other>.md        she leaves who accepted the others' invites
 //   blocks/<other>.md         the Bloqueios of others on her go
 //   moderation/flags/<id>.md  a Denúncia she made, or about something of
 //                             hers or a comment that went, goes; one she resolved as admin keeps
@@ -500,31 +503,55 @@ const goneComment = (
 const anonymous = (slug: string, slugs: ReadonlySet<string>) =>
   slugs.has(slug) ? DELETED_SLUG : slug
 
+/** Whether a Casa has a Dono in it, other than the Pessoas in `leaving`. */
+const ownedHousehold = (leaving: ReadonlySet<string>) =>
+  Effect.map(readPeople, (people) => {
+    const owners = new Set(
+      people.flatMap((p) => (p.owner && !leaving.has(p.slug) ? [p.slug] : [])),
+    )
+    return (casa: Household) => casa.members.some((slug) => owners.has(slug))
+  })
+
+/** Closes the Casas of a Pessoa who stays in them but is no longer Dono,
+ * where no one else is. `named` is for a Casa that cannot be read and names
+ * her, as in `householdsAround`. Inside a transaction. */
+export const closeUnownedHouseholds = (slug: string, named?: 'fail' | 'skip') =>
+  Effect.gen(function* () {
+    const her = new Set([slug])
+    const owned = yield* ownedHousehold(her)
+    for (const casa of yield* householdsAround(her, named))
+      if (casa.members.includes(slug) && !owned(casa))
+        yield* closeHousehold(casa)
+  })
+
+/** Every slug a Casa's document has. */
+const namesIn = (casa: Household) => [
+  ...casa.members,
+  casa.createdBy,
+  ...casa.list.map((entry) => entry.addedBy),
+  ...casa.episodes.map((episode) => episode.by ?? ''),
+  ...[...tvGrants(casa).values()].flatMap((grant) =>
+    [...grant.remotes.values()].map((remote) => remote.person),
+  ),
+]
+
 /** Takes the Pessoas out of every Casa. One left with nobody goes: the paths
- * it removed. */
+ * it removed. One left with no Dono stays, with every way in and every key
+ * ended: nobody could change them any more. */
 const leaveHouseholds = (slugs: ReadonlySet<string>) =>
   Effect.gen(function* () {
-    const store = yield* DataStore
     const removed: string[] = []
-    for (const casa of yield* readHouseholds) {
-      const names = [
-        ...casa.members,
-        casa.createdBy,
-        ...casa.list.map((entry) => entry.addedBy),
-        ...casa.episodes.map((episode) => episode.by ?? ''),
-      ]
-      if (!names.some((name) => slugs.has(name))) continue
+    const owned = yield* ownedHousehold(slugs)
+    for (const casa of yield* householdsAround(slugs)) {
+      if (!namesIn(casa).some((name) => slugs.has(name))) continue
       const members = casa.members.filter((member) => !slugs.has(member))
       if (members.length === 0) {
-        for (const path of householdFiles(casa.slug)) {
-          yield* store.remove(path)
-          removed.push(path)
-        }
+        removed.push(...(yield* removeHousehold(casa.slug)))
         continue
       }
       const rest = new Map(casa.rest)
       for (const slug of slugs) rest.delete(membership(slug))
-      yield* writeHousehold({
+      const seated = {
         ...casa,
         members,
         rest,
@@ -537,10 +564,32 @@ const leaveHouseholds = (slugs: ReadonlySet<string>) =>
           ...episode,
           by: episode.by && anonymous(episode.by, slugs),
         })),
-      })
+      }
+      // The remotes a TV remembers go with who brought them.
+      const left = withTvGrants(seated, tvGrants(seated))
+      yield* owned(left) ? writeHousehold(left) : closeHousehold(left)
     }
     return removed
   })
+
+/** Whether a Denúncia about her is open, or an Oculto of hers stands. */
+export const underModeration = (slug: string) =>
+  Effect.gen(function* () {
+    if (
+      (yield* readFlags).some(
+        (flag) => flag.status === 'open' && flag.owner === slug,
+      )
+    )
+      return true
+    return goneMarks(yield* readHidden, slug)
+  })
+
+/** Whether one of the Ocultos is her Perfil or a watched mark of hers. Her
+ * entries, Listas and comentários are documents she made. */
+const goneMarks = (hidden: ReadonlyMap<string, unknown>, slug: string) =>
+  [...hidden.keys()].some((target) =>
+    goneTarget(target, new Set([slug]), new Set([`profile:${slug}`])),
+  )
 
 /** Takes the Pessoas, and the targets that go with them, out of the
  * Denúncias and the Ocultos. Returns the paths it removed. */
@@ -577,7 +626,11 @@ export const forgetSocial = (
   db: Connection | null,
   slugs: ReadonlySet<string>,
   removedPaths: readonly string[],
-): Effect.Effect<string[], EngineError | SqliteError, DataStore> =>
+): Effect.Effect<
+  string[],
+  EngineError | SqliteError,
+  DataStore | Environment
+> =>
   Effect.gen(function* () {
     const store = yield* DataStore
     const removed: string[] = []

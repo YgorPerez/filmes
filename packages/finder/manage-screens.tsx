@@ -6,6 +6,7 @@ import { body } from './cinema'
 import { managersLine } from './household-page'
 import { Manage } from './manage'
 import { BackLink, ListRow, PageTitle } from './page-parts'
+import { profileInUse } from './profile-in-use'
 import { PROFILE_TITLES } from './profile-sections'
 import { type App } from './use-app'
 
@@ -62,7 +63,9 @@ export function administrationPage(
       account={account}
       id={screen.id}
       code={screen.code}
+      approval={screen.approval}
       personal={screen.personal}
+      inUse={profileInUse(screen)}
       section={screen.section}
       // The picker leads to one page of hers, and a TV asks for a code each time.
       both={!screen.menu || device.television}

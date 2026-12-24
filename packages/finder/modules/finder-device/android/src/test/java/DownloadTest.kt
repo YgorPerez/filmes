@@ -170,9 +170,9 @@ class DownloadTest {
     }
 
     @org.robolectric.annotation.Implements(DeviceRecords::class)
-    class UnprotectedProfile {
+    internal class UnprotectedProfile {
         @org.robolectric.annotation.Implementation
-        fun read(slot: Int): String? = if (slot == 2) """{"bruno":false}""" else null
+        fun read(record: DeviceRecord): String? = if (record == DeviceRecord.LOCKS) """{"bruno":false}""" else null
     }
 
     @Config(shadows = [UnprotectedProfile::class, SilentTitle::class, PlayerEvents::class])
@@ -217,7 +217,7 @@ class DownloadTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals(path, player.url)
         assertTrue(content.allViews.filterIsInstance<android.widget.TextView>()
-            .any { it.visibility == android.view.View.VISIBLE && it.text == "Não foi possível reproduzir o filme baixado." })
+            .any { it.visibility == android.view.View.VISIBLE && it.text == "Não foi possível reproduzir o título baixado." })
     }
 
     @Test fun onlyCompleteFilmsSurviveRestartForTheirProfile() {

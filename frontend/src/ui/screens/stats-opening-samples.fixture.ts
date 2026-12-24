@@ -3,8 +3,7 @@ import type {
   StatsFace,
   StatsFaces,
   StatsOpening,
-  StatsPosters,
-} from '#/platform/stats'
+} from '@filmes/finder/stats-reads'
 import farol from '../fixture-posters/tt9000101.svg?url'
 import milagres from '../fixture-posters/tt9000601.svg?url'
 
@@ -31,18 +30,18 @@ const POSTERS = [farol, milagres, null]
 
 /** `rating` is the Nota of all of them, for a bar of the Notas; null for
  * titles not seen. */
-const behind = (
+export const behind = (
   total: number,
   seed: number,
   rating?: number | null,
-): StatsPosters => ({
+) => ({
   total,
   late: false,
   titles: NAMES.slice(0, Math.min(total, 12)).map((_, i) => {
     const n = (i * 5 + seed) % NAMES.length
     return {
       id: `tt9${String(seed * 100 + n).padStart(6, '0')}`,
-      kind: n % 4 === 3 ? 'show' : 'film',
+      kind: n % 4 === 3 ? ('show' as const) : ('film' as const),
       title: NAMES[n] ?? null,
       year: 2010 + n,
       rating:
@@ -144,11 +143,11 @@ const HERS = [
   ring('filmLists/watchlist', '', 12, 60, { kind: 'filmLists', current: 48 }),
 ]
 
-/** The titles behind every value it has, so a story reads nothing. */
-const withTitles = (
-  values: StatsOpening['values'],
+/** The titles behind every value it has, so a story reads nothing. The site's page and the app's both take it. */
+const withTitles = <const V extends StatsOpening['values']>(
+  values: V,
   lists: StatsOpening['lists'],
-): StatsOpening => {
+) => {
   const entries = Object.values(lists).flatMap((list) => list.entries)
   const all = [
     { key: 'total', titles: values.titles },
@@ -207,11 +206,13 @@ export const MANY_TITLES = (
       numbers: [
         ...(kind === 'shows'
           ? []
-          : [{ key: 'films', value: 187, titles: 187 }]),
-        ...(kind === 'films' ? [] : [{ key: 'shows', value: 24, titles: 24 }]),
+          : [{ key: 'films', value: 187, titles: 187 } as const]),
         ...(kind === 'films'
           ? []
-          : [{ key: 'episodes', value: 1260, titles: 24 }]),
+          : [{ key: 'shows', value: 24, titles: 24 } as const]),
+        ...(kind === 'films'
+          ? []
+          : [{ key: 'episodes', value: 1260, titles: 24 } as const]),
         { key: 'directors', value: 96, titles: 180 },
         { key: 'countries', value: 18, titles: 211 },
         { key: 'streak', value: 14, titles: 38 },
@@ -223,11 +224,11 @@ export const MANY_TITLES = (
         { key: 'below', value: 61, titles: 61 },
         ...(kind === 'shows'
           ? []
-          : [{ key: 'mostFilms', value: 22, titles: 22 }]),
+          : [{ key: 'mostFilms', value: 22, titles: 22 } as const]),
         ...(kind === 'films'
           ? []
-          : [{ key: 'mostShows', value: 24, titles: 24 }]),
-      ] as StatsOpening['values']['numbers'],
+          : [{ key: 'mostShows', value: 24, titles: 24 } as const]),
+      ],
       months: months([6, 9, 5, 13, 10, 8, 16, 12, 7, 18, 21, 14]),
       years:
         year === null

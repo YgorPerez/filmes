@@ -1037,7 +1037,7 @@ export async function appCartazPage(
   return withOpenSessionLinks(page, id, viewer, sessionLink, engine)
 }
 
-/** Pedir filme from the phone with her Conta (#2172): the Presentes and her
+/** O que assistir? from the phone with her Conta (#2172): the Presentes and her
  * words, opened as the web's Recomendar já opens them, as `person`. */
 export const openAsked = (
   engine: Engine,

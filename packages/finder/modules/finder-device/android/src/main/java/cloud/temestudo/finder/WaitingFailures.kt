@@ -4,7 +4,6 @@ import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal const val WAITING_FAILURES = 13
 private const val MOST = 20
 private const val MONTH_MS = 30 * 86_400_000L
 
@@ -24,13 +23,13 @@ internal class WaitingFailures(private val records: DeviceRecords) {
     /** Whose login says who was there. */
     enum class Login { HOUSEHOLD, ACCOUNT, GUEST }
 
-    private fun read() = runCatching { records.read(WAITING_FAILURES)?.let(::JSONObject) }.getOrNull() ?: JSONObject()
+    private fun read() = runCatching { records.read(DeviceRecord.WAITING_FAILURES)?.let(::JSONObject) }.getOrNull() ?: JSONObject()
 
     private fun <T> change(edit: (JSONObject) -> T): T = synchronized(lock) {
         val saved = read()
         val before = saved.toString()
         val result = edit(saved)
-        if (saved.toString() != before) records.write(WAITING_FAILURES, saved.toString())
+        if (saved.toString() != before) records.write(DeviceRecord.WAITING_FAILURES, saved.toString())
         result
     }
 
@@ -40,8 +39,8 @@ internal class WaitingFailures(private val records: DeviceRecords) {
 
     /** What tells one login from the next: the Casa's token, and the number this phone's sign-in got. */
     private fun owner(login: Login) = when (login) {
-        Login.HOUSEHOLD -> records.read(0)?.let { java.security.MessageDigest.getInstance("SHA-256").digest(it.encodeToByteArray()).joinToString("") { b -> "%02x".format(b) } }
-        Login.ACCOUNT -> records.read(PERSONAL_SLOT)?.let { JSONObject(it).getString("client") }
+        Login.HOUSEHOLD -> records.read(DeviceRecord.GRANT)?.let { java.security.MessageDigest.getInstance("SHA-256").digest(it.encodeToByteArray()).joinToString("") { b -> "%02x".format(b) } }
+        Login.ACCOUNT -> AccountGuard(records).open()?.getString("client")
         Login.GUEST -> ""
     }
 
@@ -63,12 +62,11 @@ internal class WaitingFailures(private val records: DeviceRecords) {
     fun watching(): Pair<List<String>, Boolean> =
         synchronized(lock) { read() }.optJSONObject("who")?.let { it.people() to it.getBoolean("guest") } ?: (emptyList<String>() to false)
 
-    /** Whose login answers for [people]: the Casa's for its profiles, else her own Conta's. */
-    fun loginOf(people: List<String>, guest: Boolean) = when {
+    /** Whose login answers for who is on the screen: the Casa's, whose picker has nobody, or with none her own Conta's. */
+    fun loginOf(guest: Boolean) = when {
         guest -> Login.GUEST
-        people.isNotEmpty() && owner(Login.HOUSEHOLD) != null -> Login.HOUSEHOLD
-        owner(Login.ACCOUNT) != null -> Login.ACCOUNT
         owner(Login.HOUSEHOLD) != null -> Login.HOUSEHOLD
+        owner(Login.ACCOUNT) != null -> Login.ACCOUNT
         else -> Login.GUEST
     }
 

@@ -1,5 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import type { QueryClient } from '@tanstack/react-query'
+import { kindSides } from '@filmes/finder/kind-choices'
 import { filmParam } from './catalog-search'
 import { ownerMiddleware, requireOwner, pathSlug } from './owner'
 import { sessionLinkSearch, listsPage } from './paths'
@@ -286,14 +287,21 @@ const beforeOf = (value: unknown) =>
 export const readMyHistory = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((value: unknown) => {
-    const { before } = (value ?? {}) as Record<string, unknown>
-    return { before: beforeOf(before) }
+    const fields = (value ?? {}) as Record<string, unknown>
+    return { before: beforeOf(fields.before), kinds: kindSides(fields) }
   })
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { appHistoryPage } = await import('#/platform/lists')
     const person = context.owner.person
-    const page = await appHistoryPage(person, person, data.before, 'self', true)
+    const page = await appHistoryPage(
+      person,
+      person,
+      data.before,
+      'self',
+      true,
+      data.kinds,
+    )
     return page === 'unknown' ? null : page
   })
 
@@ -302,14 +310,12 @@ export const readMyHistory = createServerFn({ method: 'GET' })
 export const readProfileHistory = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((value: unknown) => {
-    const { handle, before, asFollower } = (value ?? {}) as Record<
-      string,
-      unknown
-    >
+    const fields = (value ?? {}) as Record<string, unknown>
     return {
-      handle: pathSlug(handle),
-      before: beforeOf(before),
-      asFollower: asFollower === true,
+      handle: pathSlug(fields.handle),
+      before: beforeOf(fields.before),
+      asFollower: fields.asFollower === true,
+      kinds: kindSides(fields),
     }
   })
   .handler(async ({ context, data }) => {
@@ -317,7 +323,14 @@ export const readProfileHistory = createServerFn({ method: 'GET' })
     const viewer = context.owner?.person ?? null
     const as =
       data.asFollower && viewer === data.handle ? 'follower' : ('self' as const)
-    const page = await appHistoryPage(data.handle, viewer, data.before, as)
+    const page = await appHistoryPage(
+      data.handle,
+      viewer,
+      data.before,
+      as,
+      false,
+      data.kinds,
+    )
     return page === 'unknown' ? null : page
   })
 

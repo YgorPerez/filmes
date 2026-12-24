@@ -323,8 +323,8 @@ export function ownOrder(destaque?: string) {
   return key && EXPLORE_WORDS.ownOrder[key]
 }
 
-/** Dar notas, first in the chip row (#2970): a tap on a title then gives it
- * a Nota, until Voltar ao Explorar. */
+/** Dar notas, first in the chip row (#2970): while it is on, lit as a filter
+ * (#3174), a tap on a title gives it a Nota. */
 export function RateChip({
   name,
   rating,
@@ -335,18 +335,14 @@ export function RateChip({
   rating: boolean
   onPress: () => void
 }) {
-  const words = rating ? EXPLORE_WORDS.backToExplore : EXPLORE_WORDS.rate
   return (
-    <Button
-      size="seat"
-      focusable
-      accessibilityLabel={words + ', ' + name}
+    <Seat
+      selected={rating}
+      label={`${EXPLORE_WORDS.rate}, ${name}${rating ? ', ligado' : ''}`}
       onPress={onPress}
     >
-      <Text>
-        {rating ? '' : '★ '}
-        {words}
-      </Text>
-    </Button>
+      {rating ? '✓ ' : '★ '}
+      {EXPLORE_WORDS.rate}
+    </Seat>
   )
 }

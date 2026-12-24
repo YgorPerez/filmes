@@ -177,6 +177,28 @@ export const FavoritesPhoneAccount = {
   },
 }
 
+/** Her Conta on a phone in no Casa: the way into one stands first (#3199). */
+export const NoHousehold = {
+  ...phone,
+  render: () => (
+    <ScreenFrame television={false}>
+      <PersonalArea
+        viewer="ana"
+        friendsOnly={false}
+        connect={press}
+        account={ACCOUNT}
+        openUrl={press}
+        back={press}
+        openTitle={press}
+        accountChanged={press}
+      />
+    </ScreenFrame>
+  ),
+  play: async ({ canvas }: Play) => {
+    await canvas.findByText('Conectar este celular a uma Casa')
+  },
+}
+
 function Friend({ television }: { television: boolean }) {
   return (
     <ScreenFrame television={television} tab={television ? 'you' : 'friends'}>

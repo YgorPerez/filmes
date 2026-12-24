@@ -83,7 +83,8 @@ import {
 import { Notes } from './operations'
 import { peopleFromEngine } from './people'
 import { createHash } from 'node:crypto'
-import { Auth, type Owner, attemptLimit } from './owners'
+import { attemptLimit } from './attempt-limit'
+import { Auth, type Owner } from './owners'
 import { appEngine, peopleDirectory } from './engine'
 import { Trakt, traktConnection } from './trakt'
 import {
@@ -363,7 +364,7 @@ describe('sessions', () => {
     })
   })
 
-  describe('parseSessionRequest, “Só filmes que ninguém viu” (#996)', () => {
+  describe('parseSessionRequest, “Só o que ninguém viu” (#996)', () => {
     it('is off when the form showed the chip unchecked, and left to the engine’s default otherwise', () => {
       expect(parse([['sem-ja-visto-campo', 'sim']])).toMatchObject({
         ok: { unseen: false },

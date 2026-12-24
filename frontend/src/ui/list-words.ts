@@ -1,7 +1,7 @@
 import { SAVE_REFUSALS } from '@filmes/finder/words'
 
 const films = (n: number) =>
-  `${n.toLocaleString('pt-BR')} ${n === 1 ? 'filme' : 'filmes'}`
+  `${n.toLocaleString('pt-BR')} ${n === 1 ? 'título' : 'títulos'}`
 
 const n = (count: number) => count.toLocaleString('pt-BR')
 
@@ -12,8 +12,8 @@ export const FILM_LIST = {
   /** The way back names where it goes, her Perfil (#1372). */
   back: (name: string | null) =>
     name === null ? 'Seu Perfil' : `Perfil de ${name}`,
-  empty: 'Nenhum filme nesta Lista ainda.',
-  emptyHint: 'Os filmes aparecem aqui quando entrarem na Lista.',
+  empty: 'Nenhum título nesta Lista ainda.',
+  emptyHint: 'Os títulos aparecem aqui quando entrarem na Lista.',
   position: (n: number) => `${n}º`,
   clone: 'Copiar para mim',
   cloneLead: 'A cópia é privada e fica nas suas Listas, para você mudar.',
@@ -37,8 +37,8 @@ export const MY_LISTS_COPY = {
   refusals: {
     titulo: 'A Lista precisa de um título.',
     longo: 'O título vai até 100 letras.',
-    muitos: 'Uma Lista vai até 500 filmes.',
-    filme: 'Um dos filmes não está no Catálogo.',
+    muitos: 'Uma Lista vai até 500 títulos.',
+    filme: 'Um dos títulos não está no Catálogo.',
     falha: 'Não deu para fazer isso com esta Lista.',
     indisponivel: SAVE_REFUSALS.indisponivel,
   },
@@ -55,7 +55,7 @@ export const LIST_EDITOR = {
     description: 'Descrição',
     descriptionHint: 'Opcional.',
     ranked: 'Numerada',
-    rankedHint: 'Cada filme leva o número do lugar.',
+    rankedHint: 'Cada título leva o número do lugar.',
     visibility: 'Quem vê',
     public: 'Pública',
     publicHint: 'Aparece no seu Perfil para qualquer pessoa.',
@@ -63,9 +63,9 @@ export const LIST_EDITOR = {
     privateHint: 'Só você vê.',
   },
   films: {
-    title: 'Filmes',
+    title: 'Títulos',
     lead: 'Arraste pela alça ou use as setas para mudar a ordem.',
-    empty: 'Nenhum filme ainda. Busque um abaixo para pôr na Lista.',
+    empty: 'Nenhum título ainda. Busque um abaixo para pôr na Lista.',
     note: (title: string) => `Comentário sobre ${title}`,
     noteHint: 'Opcional.',
     /** An empty note, folded (#1044); "comentário", since a Nota is the
@@ -83,8 +83,8 @@ export const LIST_EDITOR = {
     removed: (title: string) => `${title} saiu da Lista.`,
   },
   add: {
-    title: 'Pôr filmes',
-    label: 'Filme para a Lista',
+    title: 'Pôr títulos',
+    label: 'Título para a Lista',
   },
   save: 'Salvar',
   unsaved: 'Há mudanças não salvas.',
@@ -114,9 +114,7 @@ export const FILM_SOCIAL = {
   favorites: {
     title: 'Nos Favoritos de',
     tabs: { friends: 'Amigos', everyone: 'Todos' },
-    /** "esta série" on a Série de TV's page. */
-    noFriends: (kind: 'film' | 'show' = 'film') =>
-      `Ninguém que você segue tem ${kind === 'show' ? 'esta série' : 'este filme'} nos Favoritos.`,
+    noFriends: 'Ninguém que você segue tem este título nos Favoritos.',
     more: (count: number) =>
       `e mais ${n(count)} ${count === 1 ? 'pessoa' : 'pessoas'}`,
   },

@@ -15,6 +15,9 @@ const playingSheet = () =>
 function observe(router: ReturnType<typeof useRouter>, dropped: () => void) {
   /** Where a dropped page left her, while the router goes back to it. */
   let returning: string | undefined
+  /** Settles when the router is on a page again: what the dropped page was
+   * still reading ends then, and is asked anew when she opens it. */
+  let settled = Promise.withResolvers<void>()
   let limit: number | undefined
   const pendingMs = router.options.defaultPendingMs
   function clear() {
@@ -34,7 +37,7 @@ function observe(router: ReturnType<typeof useRouter>, dropped: () => void) {
         window.clearTimeout(limit)
         // Its reads end at this same moment, and the router only leaves the
         // page once the browser has gone back: none may end the video.
-        behindVideo(() => {})
+        behindVideo(() => settled.promise)
         returning = fromLocation?.href ?? '/'
         dropped()
         // Undo the pending push so Back still closes the playing sheet.
@@ -44,17 +47,21 @@ function observe(router: ReturnType<typeof useRouter>, dropped: () => void) {
         )
           router.history.back()
         else router.history.replace(returning, fromLocation?.state)
+        return settled.promise
       }
-      limit = window.setTimeout(drop, PAGE_LIMIT_MS)
+      limit = window.setTimeout(() => void drop(), PAGE_LIMIT_MS)
       behindVideo(drop)
     },
   )
   const done = router.subscribe('onResolved', () => {
     clear()
     returning = undefined
+    settled.resolve()
+    settled = Promise.withResolvers()
   })
   return () => {
     clear()
+    settled.resolve()
     begin()
     done()
   }

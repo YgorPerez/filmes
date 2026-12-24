@@ -5,6 +5,8 @@ import {
   withPosters,
 } from './favorites'
 import type { FavoriteAsk } from '@filmes/finder/favorites'
+import type { SeedTile as SharedTile } from '@filmes/finder/seed-tiles'
+import { forgetGoneHouseholds } from '../../server/subtitles/index'
 import { tasteView } from './taste-view'
 import { titleCards, type CardSource } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
@@ -86,8 +88,11 @@ import {
   type ArrivalItem,
   type ArrivalsPage,
   searchCatalog,
+  searchTitles,
   searchTags,
   type CatalogSearch,
+  type FilmMatch,
+  type TitleMatch,
   type TagMatch,
   listHouseholds,
   streamingServices,
@@ -163,7 +168,6 @@ import {
   withListState,
   type GallerySearch,
   parseRatingMode,
-  ratingModeHref,
   ratingModeSearch,
   ratingFilters,
   type RatingModeRefusal,
@@ -176,6 +180,7 @@ import {
   galleryHref,
   visitorSearch,
 } from '#/content/gallery-search'
+import { exploreHref, exploreRouteSearch } from '#/content/explore-search'
 import { spoiledOnFailure, visitorCache } from './open-page'
 import { MY_TASTE, personPath, RATINGS_PATH, movedPart } from '#/content/paths'
 import { appEngine, logEngineError } from './engine'
@@ -236,8 +241,17 @@ export const appArrivalsPage = (owner: string, before?: string) =>
 /** Why there is no result list: the query is too short for the engine, or the engine cannot run here. */
 export type SearchRefusal = 'curta' | 'indisponivel'
 
+/** A title a search found; only a search of any kind says it (#3189), and a film is what is not said. */
+export type FoundTitle = FilmMatch &
+  Partial<Pick<TitleMatch, 'kind' | 'seasons'>>
+
 export type SearchAnswer =
-  | { readonly query: string; readonly found: CatalogSearch }
+  | {
+      readonly query: string
+      readonly found: Omit<CatalogSearch, 'films'> & {
+        readonly films: ReadonlyArray<FoundTitle>
+      }
+    }
   | { readonly query: string; readonly refused: SearchRefusal }
 
 /** A search's answer from the engine's outcome. */
@@ -253,20 +267,43 @@ function answerOf<A>(
 }
 
 /** The kinds each scope searches; every kind when absent. */
-const KINDS = { films: ['film'], people: ['person'], all: undefined } as const
+const KINDS = {
+  films: ['film'],
+  people: ['person'],
+  all: ['person', 'genre', 'series'],
+} as const
 
-/** Searches as the screen's scope asks: films only, people only (Com, #650), or every kind. */
+/** What a search of titles alone has beside them. */
+const NO_NAMES = { shows: [], people: [], genres: [], series: [] } as const
+
+/** Searches as the screen's scope asks: films only, titles of any kind (#3189), people only (Com, #650), or titles
+ * and every name. */
 export const catalogSearch = async (
   run: Engine['run'],
   query: string,
   scope: CatalogScope,
-): Promise<SearchAnswer> =>
-  answerOf(
+): Promise<SearchAnswer> => {
+  const mixed = scope === 'titles' || scope === 'all'
+  const [names, titles] = await Promise.all([
+    scope === 'titles'
+      ? null
+      : run(searchCatalog({ query, kinds: KINDS[scope] })),
+    mixed ? run(searchTitles({ query })) : null,
+  ])
+  const found = names && answerOf(query, names)
+  if (titles === null) return found!
+  const answer = answerOf(query, titles)
+  if (!('found' in answer)) return answer
+  if (found && !('found' in found)) return found
+  return {
     query,
-    await run(
-      searchCatalog({ query, ...(KINDS[scope] && { kinds: KINDS[scope] }) }),
-    ),
-  )
+    found: {
+      ...(found?.found ?? NO_NAMES),
+      query: answer.found.query,
+      films: answer.found.titles,
+    },
+  }
+}
 
 /** The tag picker's search (#588): the tags and subgenres a request may name. */
 export type TagAnswer =
@@ -746,8 +783,13 @@ async function rateModeAction(
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const search = ratingModeSearch(Object.fromEntries(request.search))
+  // Her own goes back to the list she was on, with Dar notas on or off
+  // (#3174).
+  const page = search.pessoa
+    ? { ...search, avaliar: 1 as const }
+    : exploreRouteSearch(Object.fromEntries(request.search))
   const back = (answer: Pick<RatingModeSearch, 'feito' | 'vistos' | 'erro'>) =>
-    destination(ratingModeHref({ ...search, ...answer }))
+    destination(exploreHref({ ...page, ...answer }))
   const draft = parseRatingMode(request.data)
   if (draft === null) return back({ erro: 'pedido' })
   const found = await whoseRating(engine, poster, search.pessoa)
@@ -893,15 +935,8 @@ export async function toggle(
 // TMDB answers (#1507); the 3 tiles a pick opens come with theirs. The tile keeps the Catálogo's title, the Título
 // brasileiro (TMDB's pt-BR title among its sources, #468). Server only.
 
-/** A tile as the grid draws it. */
-export type GridTile = {
-  readonly id: string
-  readonly title: string
-  readonly year: number | null
-  readonly poster: string | null
-  /** No Presente has seen it ("novo pra vocês"). */
-  readonly newToThem: boolean
-}
+/** A tile as the grid draws it, the app's too. */
+export type GridTile = SharedTile
 
 /** The grid's tiles, or a refusal (a Presente the engine does not know,
  * the engine down): the grid then stays out of the form. */
@@ -921,7 +956,10 @@ const logFailure = ({ code, message }: { code: string; message: string }) => {
 }
 
 /** A tile as the grid draws it, with the cover `poster`. */
-const gridTile = (tile: SeedTile, poster: string | null): GridTile => ({
+const gridTile = (
+  tile: Omit<SeedTile, 'origin'>,
+  poster: string | null,
+): GridTile => ({
   id: tile.id,
   title: tile.title,
   year: tile.year,
@@ -943,9 +981,9 @@ async function seedCovers(
 }
 
 /** The tiles with their covers; a tile with no cover keeps its title. */
-async function withCovers(
+export async function withCovers(
   run: Engine['run'],
-  tiles: ReadonlyArray<SeedTile>,
+  tiles: ReadonlyArray<Omit<SeedTile, 'origin'>>,
 ): Promise<GridTile[]> {
   const posters = await seedCovers(
     run,
@@ -1255,7 +1293,10 @@ function changeFile(
     case 'revoke':
       return access(run, by, action)
     case 'delete':
-      return map(run(personDelete(by)), (): PersonNotice => 'removida')
+      return map(run(personDelete(by)), ({ households }): PersonNotice => {
+        forgetGoneHouseholds(households)
+        return 'removida'
+      })
     case 'dropKeeper':
       return map(
         run(removeKeeper({ person: by.person, keeper: action.keeper })),

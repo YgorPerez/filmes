@@ -736,12 +736,12 @@ export const tipTool = defineTool({
     openWorldHint: true,
   },
   description:
-    'A Dica: um filme só para uma Pessoa, fora de uma Sessão ("me dá uma dica", "o que eu vejo hoje?", sem ninguém junto). ' +
+    'A Dica: um título só (filme, série ou anime) para uma Pessoa, fora de uma Sessão ("me dá uma dica", "o que eu vejo hoje?", sem ninguém junto). ' +
     'É a Recomendação com ela sozinha e sem o que ela já viu, com os Vetos dela, o Clima pedido (`mood`, que puxa a ordem e deixa só os filmes dele) ' +
     'e onde assistir pela regra do Só o que temos: `services` (ids de provedor do TMDB) ou `household` (os Serviços e a Coleção de uma Casa dela); sem os dois, tanto faz. ' +
     'O filme é sorteado entre as 12 primeiras posições, a posição k pesando 1/k, como o Surpreenda-me. O sorteio depende só da Pessoa, do dia e de `after`: ' +
     'a mesma pergunta dá o mesmo filme, e nada é gravado (nem Sessão, nem Fato). Para "Outra", chame de novo com `after` com todos os filmes que já saíram; nenhum se repete. ' +
-    'Devolve `film` ({id, title, year, predicted (Nota prevista de 1 a 10, ou null), lines (as Evidências mais fortes dela), filmLines, ' +
+    'Devolve `film` ({id, title, year, `anime: true` só num anime, predicted (Nota prevista de 1 a 10, ou null), lines (as Evidências mais fortes dela), filmLines, ' +
     'watchProviders (onde assistir no Brasil; ao citar, diga "dados: JustWatch")}, ou null quando nada passou ou todos já saíram), ' +
     '`reason` (o Motivo: `kind` e `name`, ou null) e `left` (quantos o "Outra" ainda pode sortear). ' +
     'Se ela quiser o filme, `person` com `watchlist_add` o põe na lista dela; para ver com alguém, abra uma Sessão com `recommend` e o filme em `similar`.',
@@ -753,6 +753,12 @@ export const tipTool = defineTool({
       .enum(['film', 'show'])
       .optional()
       .describe('filme (o padrão) ou Série de TV'),
+    anime: z
+      .boolean()
+      .optional()
+      .describe(
+        'só anime, do tipo de `kind`: "me indica um anime" é anime: true com kind: "show", e "um filme de anime", anime: true com kind: "film"',
+      ),
     mood: z
       .string()
       .optional()
@@ -790,6 +796,7 @@ export const tipTool = defineTool({
                 id: film.id,
                 title: film.title,
                 year: film.year,
+                ...(film.anime && { anime: true }),
                 predicted: film.predictedRating?.[out.person]?.value ?? null,
                 lines: (film.evidence[out.person] ?? [])
                   .slice(0, TipLINES)

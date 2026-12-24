@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as OwnerRouteImport } from './routes/_owner'
 import { Route as BuscarRouteImport } from './routes/buscar'
 import { Route as ConfirmarRouteImport } from './routes/confirmar'
+import { Route as ControleRouteImport } from './routes/controle'
 import { Route as CreditosRouteImport } from './routes/creditos'
 import { Route as EntrarRouteImport } from './routes/entrar'
 import { Route as ExemploRouteImport } from './routes/exemplo'
@@ -153,6 +154,11 @@ const BuscarRoute = BuscarRouteImport.update({
 const ConfirmarRoute = ConfirmarRouteImport.update({
   id: '/confirmar',
   path: '/confirmar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ControleRoute = ControleRouteImport.update({
+  id: '/controle',
+  path: '/controle',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreditosRoute = CreditosRouteImport.update({
@@ -798,6 +804,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
+  '/controle': typeof ControleRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
   '/exemplo': typeof ExemploRoute
@@ -925,6 +932,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
+  '/controle': typeof ControleRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
   '/exemplo': typeof ExemploRoute
@@ -1053,6 +1061,7 @@ export interface FileRoutesById {
   '/_owner': typeof OwnerRouteWithChildren
   '/buscar': typeof BuscarRoute
   '/confirmar': typeof ConfirmarRoute
+  '/controle': typeof ControleRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
   '/exemplo': typeof ExemploRoute
@@ -1182,6 +1191,7 @@ export interface FileRouteTypes {
     | '/'
     | '/buscar'
     | '/confirmar'
+    | '/controle'
     | '/creditos'
     | '/entrar'
     | '/exemplo'
@@ -1309,6 +1319,7 @@ export interface FileRouteTypes {
     | '/'
     | '/buscar'
     | '/confirmar'
+    | '/controle'
     | '/creditos'
     | '/entrar'
     | '/exemplo'
@@ -1436,6 +1447,7 @@ export interface FileRouteTypes {
     | '/_owner'
     | '/buscar'
     | '/confirmar'
+    | '/controle'
     | '/creditos'
     | '/entrar'
     | '/exemplo'
@@ -1565,6 +1577,7 @@ export interface RootRouteChildren {
   OwnerRoute: typeof OwnerRouteWithChildren
   BuscarRoute: typeof BuscarRoute
   ConfirmarRoute: typeof ConfirmarRoute
+  ControleRoute: typeof ControleRoute
   CreditosRoute: typeof CreditosRoute
   EntrarRoute: typeof EntrarRoute
   ExemploRoute: typeof ExemploRoute
@@ -1661,6 +1674,13 @@ declare module '@tanstack/react-router' {
       path: '/confirmar'
       fullPath: '/confirmar'
       preLoaderRoute: typeof ConfirmarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/controle': {
+      id: '/controle'
+      path: '/controle'
+      fullPath: '/controle'
+      preLoaderRoute: typeof ControleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/creditos': {
@@ -2667,6 +2687,7 @@ const rootRouteChildren: RootRouteChildren = {
   OwnerRoute: OwnerRouteWithChildren,
   BuscarRoute: BuscarRoute,
   ConfirmarRoute: ConfirmarRoute,
+  ControleRoute: ControleRoute,
   CreditosRoute: CreditosRoute,
   EntrarRoute: EntrarRoute,
   ExemploRoute: ExemploRoute,

@@ -58,8 +58,6 @@ export const FILTER_WORDS = {
     ]
       .filter(Boolean)
       .join(' · '),
-  /** Beside Mais filtros: how many are set there. */
-  moreOn: (n: number) => (n === 1 ? '1 ligado' : `${number(n)} ligados`),
 }
 
 /** How many names a facet's line shows before "+N". */
@@ -77,18 +75,8 @@ export type FacetSummary = {
   readonly text: string
 }
 
-export function facetSummary(
-  options: ReadonlyArray<{ readonly value: string; readonly label: string }>,
-  on: Readonly<Record<string, 'include' | 'exclude'>>,
-): FacetSummary | null {
-  const picked = (side: 'include' | 'exclude') =>
-    Object.keys(on)
-      .filter((value) => on[value] === side)
-      .map((value) => ({
-        label: options.find((option) => option.value === value)?.label ?? value,
-        excluded: side === 'exclude',
-      }))
-  const all = [...picked('include'), ...picked('exclude')]
+/** The line of what is picked, in the order given. */
+export function summaryOf(all: readonly FacetPick[]): FacetSummary | null {
   if (all.length === 0) return null
   const picks = all.slice(0, SUMMARY_NAMES)
   const rest = all.length - picks.length

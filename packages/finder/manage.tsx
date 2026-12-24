@@ -22,7 +22,9 @@ import type { Search } from './list-editor'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { administrationExit } from './client'
 import { HouseholdSignIn } from './screens'
-import { heading, codeStyle, body } from './cinema'
+import { heading, body } from './cinema'
+import { ApprovalQr, type Approval } from './approval-qr'
+import { HiddenCode } from './qr-first'
 import {
   Choice,
   Credential,
@@ -50,6 +52,7 @@ type Props = {
   television: boolean
   id: string
   code: string
+  approval?: Approval
   path?: string
   /** The part of the Casa she tapped (#2988): it opens after the code. */
   part?: string
@@ -58,6 +61,8 @@ type Props = {
   /** Films for the Coleção and Queremos ver, as her profile searches. */
   search?: Search
   personal?: string
+  /** The profile in use, which Ajustes opened this from; none from the picker. */
+  inUse?: string
   /** What of her profile the page is about (#2961). */
   section?: ProfileSection
   /** Meu perfil also leads to Reprodução, under the same authorization. */
@@ -105,11 +110,13 @@ export function Manage({
   account,
   id,
   code,
+  approval,
   path,
   part,
   managers,
   search,
   personal,
+  inUse,
   section = 'profile',
   both = false,
   origin,
@@ -217,7 +224,7 @@ export function Manage({
     }
     if (result === 'denied') {
       setMessage(
-        'Não foi possível confirmar este perfil. Confira a Conta ou use o código.',
+        'Não foi possível confirmar este perfil. Confira a Conta ou autorize em outro celular.',
       )
       return
     }
@@ -237,7 +244,7 @@ export function Manage({
         return
       }
     }
-    await handleApproval(await account.authorizeProfile(id), false)
+    await handleApproval(await account.authorizeProfile(id, inUse), false)
   }
   async function verifySelf() {
     if (checking.current || !hooks.active()) return
@@ -268,7 +275,7 @@ export function Manage({
     if (!checkingSession || checking.current) return
     checking.current = true
     void account
-      .authorizeProfile(id)
+      .authorizeProfile(id, inUse)
       .then((result) => {
         if (mounted.current) return handleApproval(result, true)
       })
@@ -288,6 +295,23 @@ export function Manage({
     })
     return () => listener.remove()
   })
+  function openPage(url: string) {
+    // The browser is part of the approval: these settings wait for it.
+    hooks.picker(true)
+    Linking.openURL(url).catch(() => {
+      hooks.picker(false)
+      setMessage('Não foi possível abrir o navegador.')
+    })
+  }
+  const approvalProps = {
+    television,
+    device: id,
+    code,
+    personal,
+    approval,
+    openPage,
+    authorized: () => void change({ action: 'open' }),
+  }
   return (
     <>
       {personal && (
@@ -332,12 +356,20 @@ export function Manage({
             <>
               <Text className={body}>
                 Entre na Conta de @{personal} para editar este perfil ou
-                autorize com um código.
+                autorize em outro celular.
               </Text>
               {pairing && (
-                <Text selectable className={codeStyle}>
-                  {pairing.code}
-                </Text>
+                <>
+                  <Choice onPress={() => openPage(pairing.url)}>
+                    <Text className={label}>Abrir o navegador</Text>
+                  </Choice>
+                  <HiddenCode
+                    television={false}
+                    link="Mostrar o código"
+                    code={pairing.code}
+                    help="Confira se o navegador mostra este mesmo código:"
+                  />
+                </>
               )}
               <Choice primary preferred onPress={retryVerification}>
                 <Text className={primaryLabel}>
@@ -350,7 +382,7 @@ export function Manage({
               </Choice>
               <Choice quiet onPress={() => setManual(!manual)}>
                 <Text className={link}>
-                  {manual ? 'Ocultar código' : 'Autorizar com código'}
+                  {manual ? 'Ocultar o QR' : 'Autorizar em outro celular'}
                 </Text>
               </Choice>
             </>
@@ -358,42 +390,10 @@ export function Manage({
           {(!personal || television || manual) && (
             <>
               {managers && <Text className={body}>{managers}</Text>}
-              <Text className={body}>
-                Na sua Conta pessoal, abra Casas e escolha esta Casa. Em Ajustes
-                técnicos, abra Aparelhos e procure o aparelho{' '}
-                {id.slice(-4).toUpperCase()}.
-              </Text>
-              <Text className={body}>
-                Em “
-                {personal
-                  ? 'Autorizar minha Conta no aparelho'
-                  : 'Administrar no aparelho'}
-                ”, digite o código em até 5 minutos.
-              </Text>
-              {personal && (
-                <Text className={body}>
-                  Para um perfil sem Conta, o responsável confirma a própria
-                  Conta em “Autorizar só o PIN de @{personal}”.
-                </Text>
-              )}
-              <Text
-                selectable
-                className={codeStyle}
-                style={{ letterSpacing: 3 }}
-              >
-                {code}
-              </Text>
-              <Choice
-                preferred={!personal || television}
+              <ApprovalQr
+                {...approvalProps}
                 primary={!personal || television}
-                onPress={() => void change({ action: 'open' })}
-              >
-                <Text
-                  className={!personal || television ? primaryLabel : label}
-                >
-                  Já autorizei
-                </Text>
-              </Choice>
+              />
               {web && !personal && (
                 <>
                   <Text className={body}>
@@ -447,8 +447,7 @@ export function Manage({
               data={data}
               section={shown}
               openPlayback={both ? () => setShown('playback') : undefined}
-              id={id}
-              code={code}
+              confirm={<ApprovalQr {...approvalProps} />}
               origin={origin}
               television={television}
               busy={busy}

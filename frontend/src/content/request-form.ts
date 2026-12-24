@@ -1,4 +1,4 @@
-// Pedir filme's form read into the request it asks: what only its screens and
+// O que assistir?'s form read into the request it asks: what only its screens and
 // the server use. The refusals every page's query is checked against stay in
 // `session-request.ts`, which every page loads.
 import { mergeReadFields } from '@filmes/engine/merge-fields'
@@ -10,6 +10,13 @@ import type {
   ListFilters,
 } from '@filmes/engine'
 import { kindOfFields } from '@filmes/finder/ask-words'
+import {
+  DEFAULT_OFFERS,
+  MAX_CHILD_AGE,
+  MIN_RATINGS,
+  PRESENT_CHILD,
+  UNSEEN_SHOWN,
+} from '@filmes/finder/ask-fields'
 import { oneOf, type MutationFields } from './form-fields'
 import {
   fieldsOf,
@@ -52,7 +59,7 @@ import type { SessionRequestRefusal } from './session-request'
 // Clima's are `so-climas` and `sem-climas` (Só de and Nada de), the tag's `so-tags` and `sem-tags`, the person's
 // `com` and `sem-com`, and the rest (`genero`, `decada`, `streaming`, `pais`, `idioma-original`, `premio`,
 // `curadoria`, `saga`, `compositor`, `estudio`, each with its `sem-`) are the Restrição `list_filters` (`filters`,
-// #988). A value both included and excluded is excluded. With them, the Galeria's filters of Pedir filme's steps
+// #988). A value both included and excluded is excluded. With them, the Galeria's filters of O que assistir?'s steps
 // (#1531): `oferta` (repeated: `assinatura`, `gratis`, `aluguel`, `compra`, with a `streaming`), `maior-nota=sim` and
 // `classificacao` (L to 16).
 
@@ -67,7 +74,7 @@ function requestFields(input: MutationFields | RequestInput): RequestInput {
   return requestFromFilters(fieldsOf(input))
 }
 
-/** Device requests use the same form fields as Pedir filme. Identity and the
+/** Device requests use the same form fields as O que assistir?. Identity and the
  * household come from the authenticated client, never from a guide field. */
 export function deviceRequestFields({
   attendees,
@@ -152,7 +159,7 @@ const seriesOrderChoices = Object.keys(
 ) as SeriesOrderChoice[]
 
 /** The oldest child the Restrição takes (the engine's `MAX_CHILD_AGE`). */
-export const MAX_CHILD_AGE = 17
+export { MAX_CHILD_AGE }
 
 /** The Session the form asks for, with the engine's field names
  * (`RecommendSessionRequest`). */
@@ -270,17 +277,11 @@ export const SESSION_OFFERS = {
 
 export type SessionOffer = keyof typeof SESSION_OFFERS
 
-/** What counts with no offer chosen: as the Galeria's default. */
-export const DEFAULT_SESSION_OFFERS: readonly SessionOffer[] = [
-  'assinatura',
-  'gratis',
-]
-
 /** The badges of "Classificação indicativa" (#1531), as the Galeria's
  * "Classificação até". */
 export const SESSION_AGE_RATINGS = ['L', '10', '12', '14', '16'] as const
 
-/** The Galeria's filters Pedir filme asks with the list filters (#1531):
+/** The Galeria's filters O que assistir? asks with the list filters (#1531):
  * the offers (`oferta`, repeated; only with a service, and not the
  * default ones), "Os 250 de maior nota" (`maior-nota=sim`) and the
  * "Classificação indicativa" (`classificacao`). */
@@ -293,8 +294,7 @@ function galleryFiltersOf(
     (offer) => asked.has(offer),
   )
   const service = Object.keys(state.services ?? {}).length > 0
-  const plain =
-    offers.length === 0 || offers.join() === DEFAULT_SESSION_OFFERS.join()
+  const plain = offers.length === 0 || offers.join() === DEFAULT_OFFERS
   const rating = SESSION_AGE_RATINGS.find(
     (badge) => badge === field(form, 'classificacao'),
   )
@@ -345,11 +345,11 @@ const tagsOf = (form: Filters) => {
 const checked = (form: Filters, name: string) =>
   form[name]?.[0] === 'sim' || undefined
 
-/** The form field that says the "Só filmes que ninguém viu" chip was on
+/** The form field that says the "Só o que ninguém viu" chip was on
  * the form, so an unchecked chip is a "no" (#996). */
-export const UNSEEN_SHOWN = 'sem-ja-visto-campo'
+export { UNSEEN_SHOWN }
 
-/** "Só filmes que ninguém viu", on by default in a Sessão (#996): `false`
+/** "Só o que ninguém viu", on by default in a Sessão (#996): `false`
  * when the form showed the chip and it went unchecked; otherwise nothing,
  * and the engine's default holds (a form without the chip that sends it,
  * as an old one, asks for it on). */
@@ -364,7 +364,7 @@ const unseenOf = (form: Filters): boolean | undefined =>
  * (#1116): its box unchecked is then the child Restrição off tonight. */
 export const PRESENT_CHILD_SHOWN = 'crianca-presente-mostrada'
 /** The box itself, its value the youngest child's age. */
-export const PRESENT_CHILD = 'crianca-presente'
+export { PRESENT_CHILD }
 
 /** The child's age the form asks (#1116): the one picked (the Programa's
  * chips, the Restrições in "Ajustar"), else the "por causa de" box's, or `false` with the
@@ -431,7 +431,7 @@ const YEARS = [1870, 2100] as const
 
 /** The Nota mínima's choices (#648), the engine's steps above the floor:
  * 7 is the floor every film already has. */
-export const MIN_RATINGS = [7.5, 8, 8.5, 9, 9.5] as const
+export { MIN_RATINGS }
 
 /** The votes' range (#648), the engine's. */
 const MIN_VOTES_RANGE = [1000, 1_000_000] as const
@@ -745,7 +745,7 @@ export function parseRestrictions(
   }
 }
 
-// Pedir filme's live count (#1634, map #1503): the request as the form holds it, read as the Galeria's count of the
+// O que assistir?'s live count (#1634, map #1503): the request as the form holds it, read as the Galeria's count of the
 // Candidatos (`browseCount` with `candidates`), the duration too (#1639). What it cannot read: the services (asked
 // film by film of the TMDB), the child's age, the tag Restrições, the lists and the Parecido are left out, and named,
 // so the number never claims them.
@@ -755,14 +755,14 @@ const UNCOUNTED = ['services', 'child', 'themes', 'lists', 'similar'] as const
 
 export type Uncounted = (typeof UNCOUNTED)[number]
 
-/** What the count reads, by where Pedir filme asks it, in its order: the
+/** What the count reads, by where O que assistir? asks it, in its order: the
  * warning of few films names the ones to loosen. */
 const COUNTED_STEPS = [
   'clima',
-  'parecido',
   'tempo',
-  'limites',
+  'parecido',
   'genero',
+  'limites',
   'origem',
   'tags',
 ] as const
@@ -847,12 +847,11 @@ function narrowingOf(
     parecido: either(['people']),
     tempo: form.maxDuration !== undefined || form.minDuration !== undefined,
     limites: form.minRating !== undefined || form.minVotes !== undefined,
-    genero:
-      either(['genres', 'decades']) ||
-      form.since !== undefined ||
-      form.until !== undefined,
+    genero: either(['genres']),
     origem:
-      either(ORIGIN_GROUPS) ||
+      either(['decades', ...ORIGIN_GROUPS]) ||
+      form.since !== undefined ||
+      form.until !== undefined ||
       form.filters?.topRated === true ||
       form.filters?.maxAgeRating !== undefined,
     tags: either(['tags']),

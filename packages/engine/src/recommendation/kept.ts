@@ -473,6 +473,8 @@ export interface RefusalContext {
   readonly minimums: TagMinimums
   readonly names: ReadonlyMap<string, string>
   readonly catalog: Weights['catalog']
+  /** The kind the list is of. */
+  readonly kind: 'film' | 'show'
 }
 
 const nameOf = (context: RefusalContext, slug: string): string =>
@@ -509,12 +511,18 @@ const vetoWhy = (context: RefusalContext, film: string, person: string) =>
   })
 
 /** The IMDb minimum's reason: the rating's as the cause says it; the
- * votes', the minimum alone ("poucos votos no IMDb (o mínimo é 1.000)"). */
+ * votes', the minimum alone ("poucos votos no IMDb (o mínimo é 1.000)").
+ * A Título of the other kind never was a Candidato: that is its reason
+ * (#3189). */
 const minimumWhy = (context: RefusalContext, film: string, label: string) =>
   Effect.map(
-    context.db.get('SELECT nota_imdb FROM filmes WHERE id = ?', film),
+    context.db.get('SELECT nota_imdb, kind FROM filmes WHERE id = ?', film),
     (row) => {
       if (row === undefined) return label
+      if (row['kind'] !== context.kind)
+        return context.kind === 'film'
+          ? 'é uma série, e a lista é de filmes'
+          : 'é um filme, e a lista é de séries'
       const rating = numOrNull(row, 'nota_imdb')
       if (rating !== null && rating < context.catalog.min_imdb_rating)
         return label

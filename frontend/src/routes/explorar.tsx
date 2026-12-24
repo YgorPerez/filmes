@@ -1,6 +1,6 @@
 import { kindSlot } from '@filmes/finder/kind-choices'
 import { catalogPreferences } from '#/ui/catalog-preferences'
-import { lazy, Suspense, useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { type QueryClient, useQuery } from '@tanstack/react-query'
 import {
   createFileRoute,
@@ -16,15 +16,24 @@ import {
   readReleasesPreview,
 } from '#/content/gallery'
 import {
+  exploreHref,
+  exploreList,
   exploreRouteSearch,
   highlightOf,
   releasesOf,
+  type ExploreRouteSearch,
   type ReleasesHighlight,
 } from '#/content/explore-search'
-import { releasesAskForAPessoa, visitorReleasesSearch } from '#/content/paths'
+import {
+  importsPath,
+  releasesAskForAPessoa,
+  visitorReleasesSearch,
+} from '#/content/paths'
 import { arrivalsQuery, useListPages } from '#/ui/social-queries'
 import {
   galleryHref,
+  gallerySearch,
+  ratingModeHref,
   type GallerySearch,
   type RatingModeSearch,
   visitorSearch,
@@ -42,6 +51,15 @@ import {
   cardSends,
 } from '#/ui/gallery-query'
 import { useKeptListPages } from '#/ui/social-queries'
+import {
+  GridRate,
+  NO_MARKS,
+  type GridRateState,
+  type RateMarks,
+  type SetRateMarks,
+} from '#/ui/grid-rate'
+import { useHydrated } from '#/ui/post-form'
+import { draftWaits } from '#/ui/rating-draft-key'
 import { PageSkeleton } from '#/ui/page-skeleton'
 import { loginBack } from '#/content/paths'
 import { openPageHeaders } from '#/content/open-page'
@@ -51,8 +69,13 @@ import { adminPushAlert } from '#/content/push-alert'
 import { readExplorePreview } from '#/content/explore-preview'
 import { previewHead } from '#/ui/route-head'
 
-// Dar notas loads only in the rating mode (#1977): Explorar's own
-// navigation stays within its network budget.
+// The stars and the Pronto bar load once she rates or has Notas waiting.
+const RateFoot = lazy(async () => ({
+  default: (await import('#/ui/ratings')).RateFoot,
+}))
+
+// The page where she rates for another Pessoa loads only then (#1977):
+// Explorar's own navigation stays within its network budget.
 const RatingMode = import.meta.env.SSR
   ? (await import('#/ui/ratings')).RatingMode
   : lazy(async () => ({
@@ -84,7 +107,10 @@ const Arrivals = import.meta.env.SSR
 // the Catálogo by votes with its filters, in the outside shell, each action
 // that writes a link to Entrar that comes back here (`OpenPage`); her
 // page may be kept 10 minutes (`openPageHeaders`). A Dono reads it as
-// before. Dar notas is a Dono's: a visitor goes to Entrar.
+// before. Dar notas is a Dono's: a visitor goes to Entrar. It is a state of
+// whichever list is on (#3174, `Rateable`): the loader and the lists
+// read the address without it (`exploreList`), so turning it on or off reads
+// nothing.
 //
 // Its link preview (#2064), built in the loader as a visitor reads the page,
 // on the server only: a bot runs no JavaScript, and a change of filters in
@@ -97,11 +123,11 @@ const Arrivals = import.meta.env.SSR
 
 export const Route = createFileRoute('/explorar')({
   validateSearch: exploreRouteSearch,
-  loaderDeps: ({ search }) => search,
+  loaderDeps: ({ search }) => exploreList(search),
   beforeLoad: ({ context: { owner }, location, search }) => {
-    if (owner) return
+    if (owner) return ownRating(search, owner.person)
     const destaque = highlightOf(search)
-    if (destaque === 'lancamentos') {
+    if (destaque === 'lancamentos' && !search.avaliar) {
       const releases = releasesOf(search as ReleasesHighlight)
       // A visitor's address says only what she reads.
       if (releasesAskForAPessoa(releases))
@@ -112,7 +138,7 @@ export const Route = createFileRoute('/explorar')({
         })
       return
     }
-    if (destaque === 'chegou' || ('avaliar' in search && search.avaliar))
+    if (destaque === 'chegou' || search.avaliar)
       throw redirect({
         to: '/entrar',
         search: {
@@ -151,6 +177,16 @@ export const Route = createFileRoute('/explorar')({
   pendingComponent: OpenPagePending,
   errorComponent: OpenPageFailed,
 })
+
+/** Old addresses of a Dono's own Dar notas: her slug as the `pessoa`, and
+ * the Sagas shelf, which is in Importar (#3174). */
+function ownRating(search: ExploreRouteSearch, person: string) {
+  if ('destaque' in search || !search.avaliar) return
+  const { pessoa, sagas, ...rest } = search
+  if (pessoa !== undefined && pessoa !== person) return
+  if (sagas) throw redirect({ href: importsPath(person, true), replace: true })
+  if (pessoa) throw redirect({ href: ratingModeHref(rest), replace: true })
+}
 
 /** The Lançamentos with Chegou's Destaque and the link preview of the
  * Lançamentos (#2065). */
@@ -239,32 +275,112 @@ declare module '@tanstack/react-router' {
 
 function ExploreRoute() {
   const search = Route.useSearch()
-  const { alert } = Route.useLoaderData()
+  const { alert, arrivals } = Route.useLoaderData()
   return (
     <OpenPage alert={alert}>
-      {'destaque' in search ? (
+      {'pessoa' in search && search.avaliar ? (
         <Suspense fallback={<PageSkeleton shape="grid" />}>
-          {search.destaque === 'lancamentos' ? (
-            <ReleasesRoute search={search} />
-          ) : (
-            <ArrivalsRoute />
-          )}
-        </Suspense>
-      ) : search.avaliar ? (
-        <Suspense fallback={<PageSkeleton shape="grid" />}>
-          <RatingModeRoute key={search.pessoa} search={search} />
+          <RatingMode key={search.pessoa} search={search} arrivals={arrivals} />
         </Suspense>
       ) : (
-        <CatalogRoute search={search} />
+        <Rateable search={search}>
+          {'destaque' in search ? (
+            <Suspense fallback={<PageSkeleton shape="grid" />}>
+              {search.destaque === 'lancamentos' ? (
+                <ReleasesRoute search={search} />
+              ) : (
+                <ArrivalsRoute />
+              )}
+            </Suspense>
+          ) : (
+            <CatalogRoute search={search} />
+          )}
+        </Rateable>
       )}
     </OpenPage>
   )
 }
 
+/** What Dar notas is over the list of `search` (#3174): the other state,
+ * and the stars with the Pronto bar while there is something to say. */
+function gridRate(
+  search: ExploreRouteSearch,
+  owner: { person: string; name: string },
+  marks: RateMarks,
+  setMarks: SetRateMarks,
+  waits: boolean | undefined,
+  go: (search: ExploreRouteSearch) => void,
+): GridRateState {
+  const on = search.avaliar === 1
+  const list = exploreList(search)
+  const next = on ? list : { avaliar: 1 as const, ...list }
+  return {
+    on,
+    href: exploreHref(next),
+    toggle: () => {
+      setMarks((now) => ({ ...now, open: null }))
+      go(next)
+    },
+    marks,
+    setMarks,
+    foot: (on || waits || marks !== NO_MARKS) && (
+      <Suspense fallback={null}>
+        <RateFoot owner={owner} search={search} />
+      </Suspense>
+    ),
+  }
+}
+
+/** Dar notas over the list on, in place; a visitor has none. It stays while
+ * she goes from one list to another, on or off, so what waits for Pronto
+ * does too. */
+function Rateable({
+  search,
+  children,
+}: {
+  search: ExploreRouteSearch
+  children: ReactNode
+}) {
+  const { owner } = Route.useRouteContext()
+  const navigate = useNavigate({ from: Route.fullPath })
+  const [marks, setMarks] = useState(NO_MARKS)
+  const hydrated = useHydrated()
+  if (!owner) return children
+  function handleToggle(next: ExploreRouteSearch) {
+    void navigate({
+      search: next,
+      state: { catalogEdited: true },
+      resetScroll: false,
+    })
+  }
+  return (
+    <GridRate
+      value={gridRate(
+        search,
+        owner,
+        marks,
+        setMarks,
+        hydrated && draftWaits(owner.person),
+        handleToggle,
+      )}
+    >
+      {children}
+    </GridRate>
+  )
+}
+
+/** Another list's query, with Dar notas as it is. */
+const keepRate =
+  <const S extends object>(next: S) =>
+  ({ avaliar }: ExploreRouteSearch) =>
+    avaliar ? { avaliar, ...next } : next
+
 /** Explorar's grid. A visitor's (#2061) has the same props: under her
  * frame (`VisitorSignIn`) the posters and the sheet show Entrar instead of
  * what writes, and she has no Sessions to read. */
-function CatalogRoute({ search }: { search: GallerySearch }) {
+function CatalogRoute({ search: address }: { search: RatingModeSearch }) {
+  // The list's own filters: Dar notas is not one of them.
+  const search = gallerySearch(address)
   const { owner } = Route.useRouteContext()
   const visitor = useVisitorSignIn() !== null
   const router = useRouter()
@@ -275,11 +391,11 @@ function CatalogRoute({ search }: { search: GallerySearch }) {
   })
   const { arrivals } = Route.useLoaderData()
   const navigate = useNavigate({ from: Route.fullPath })
-  const person = Route.useRouteContext().owner?.person
+  const person = owner?.person
   const edited = useLocation({
     select: (location) => location.state.catalogEdited,
   })
-  const bare = Object.keys(search).length === 0
+  const bare = Object.keys(address).length === 0
   useEffect(() => {
     if (!person || !bare || edited) return
     const saved = catalogPreferences(person).last()
@@ -287,22 +403,30 @@ function CatalogRoute({ search }: { search: GallerySearch }) {
       void navigate({ search: saved, replace: true })
   }, [bare, edited, navigate, person])
 
-  function handleSearch(next: GallerySearch, replace = false) {
+  function handleSearch(next: GallerySearch, replace = false, whole = false) {
     if (
       person &&
       galleryHref({ ...next, q: undefined }) !==
         galleryHref({ ...search, q: undefined })
     ) {
       const preferences = catalogPreferences(person)
-      if (kindSlot(next) !== kindSlot(search))
+      if (!whole && kindSlot(next) !== kindSlot(search))
         next = { ...preferences.read(next), q: search.q }
       preferences.save(next)
     }
-    void navigate({ search: next, replace, state: { catalogEdited: true } })
+    void navigate({
+      search: keepRate(next),
+      replace,
+      state: { catalogEdited: true },
+    })
   }
 
   function handleOpenFilm(searchFilm: string) {
-    void navigate({ search, state: { searchFilm }, resetScroll: false })
+    void navigate({
+      search: address,
+      state: { searchFilm },
+      resetScroll: false,
+    })
   }
   const sessions =
     useQuery({ ...nominationSessionsQuery(), enabled: !visitor }).data ?? []
@@ -333,19 +457,6 @@ function CatalogRoute({ search }: { search: GallerySearch }) {
   )
 }
 
-function RatingModeRoute({ search }: { search: RatingModeSearch }) {
-  const navigate = useNavigate({ from: Route.fullPath })
-  return (
-    <RatingMode
-      search={search}
-      arrivals={Route.useLoaderData().arrivals}
-      onSearch={(next, replace) =>
-        navigate({ search: { ...next, avaliar: 1 }, replace })
-      }
-    />
-  )
-}
-
 /** The Lançamentos under Explorar's header (#2715). */
 function ReleasesRoute({ search }: { search: ReleasesHighlight }) {
   const { releases, arrivals } = Route.useLoaderData()
@@ -358,7 +469,9 @@ function ReleasesRoute({ search }: { search: ReleasesHighlight }) {
         search={releasesOf(search)}
         arrivals={arrivals}
         onSearch={(next) =>
-          void navigate({ search: { destaque: 'lancamentos', ...next } })
+          void navigate({
+            search: keepRate({ destaque: 'lancamentos', ...next }),
+          })
         }
       />
     </FilmSheetHost>
@@ -372,7 +485,7 @@ function ArrivalsRoute() {
     <Arrivals
       list={useListPages(arrivalsQuery())}
       person={Route.useRouteContext().owner?.person}
-      onSearch={(next) => void navigate({ search: next })}
+      onSearch={(next) => void navigate({ search: keepRate(next) })}
     />
   )
 }

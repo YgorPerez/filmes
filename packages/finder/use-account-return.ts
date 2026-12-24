@@ -8,15 +8,21 @@ import { toast } from './toast'
 const NOT_BACK =
   'Não deu para entrar pelo navegador. Tente de novo ou use um código.'
 
+/** She confirmed, and left the Casa or lost it before the return (#3199). */
+const UNPAIRED =
+  'Você entrou na sua Conta. Não deu para conectar este celular à Casa.'
+
 type Show = (next: Screen | ((current: Screen) => Screen)) => void
 
 /** Hears the return and gives the login's button, which is the only thing
  * that opens the browser: the app never does it by itself. */
 export function useAccountReturn({
+  screen,
   setScreen,
   interrupt,
   accountChanged,
 }: {
+  screen: Screen
   setScreen: Show
   interrupt: () => void
   accountChanged: () => void
@@ -25,7 +31,11 @@ export function useAccountReturn({
     const status = await account.comeBack(link).catch(() => 'failed' as const)
     // A link this phone did not ask for, or one it already used.
     if (status === 'none') return
-    if (status === 'done') return accountChanged()
+    if (status === 'unpaired') toast(UNPAIRED)
+    if (status === 'done' || status === 'unpaired') return accountChanged()
+    // In a Casa the launch goes on: there is no login under it.
+    const { alone } = await account.access().catch(() => ({ alone: false }))
+    if (!alone && screen.kind !== 'you') return toast(NOT_BACK)
     interrupt()
     setScreen((current) =>
       current.kind === 'you'

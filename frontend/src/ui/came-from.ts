@@ -285,10 +285,3 @@ export function useBack(fallback: { href: string; label: string }) {
  * the history instead: the page she came from, right before this one. */
 export const goesBack = (href: string) =>
   current !== null && current.direct && current.href === href
-
-export const plainClick = (
-  event: React.MouseEvent<HTMLAnchorElement> | MouseEvent,
-) =>
-  !event.defaultPrevented &&
-  event.button === 0 &&
-  ![event.metaKey, event.ctrlKey, event.altKey, event.shiftKey].some(Boolean)

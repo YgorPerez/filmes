@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect } from './support'
+import { expect, reactHydrated } from './support'
 
 /** The video's subtitle shown, by language. */
 export const shownSubtitle = (video: Locator) =>
@@ -112,4 +112,41 @@ export async function clearOfControls(page: Page, link: Locator) {
       box.y >= other.y + other.height
     expect(apart, name).toBe(true)
   }
+}
+
+export async function browseSeason(page: Page, number: number) {
+  const choose = page.getByRole('button', { name: /Escolher temporada/ })
+  await reactHydrated(choose)
+  if (await page.getByRole('list', { name: 'Temporada ' + number }).isVisible())
+    return
+  await choose.click()
+  await page
+    .getByRole('button', { name: 'Temporada ' + number, exact: true })
+    .click()
+  await expect(page.locator('video')).toHaveCount(0)
+}
+
+/** The first press starts Acertar o corte (#3181), and is not scored. */
+export async function startTheCut(page: Page) {
+  await expect(page.locator('[data-cut-area]')).toBeVisible()
+  await expect(page.locator('[data-cut-marker]')).toHaveCount(0)
+  await page.evaluate(() =>
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: ' ' })),
+  )
+  await expect(page.locator('[data-cut-marker]')).toBeVisible()
+}
+
+/** Counts each time the page was left without the game from here on. */
+export async function watchForGaps(page: Page) {
+  await page.evaluate(() => {
+    const seen = { gaps: 0 }
+    Object.assign(window, { cutSeen: seen })
+    new MutationObserver(() => {
+      if (!document.querySelector('[data-cut-marker]')) seen.gaps++
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  return () =>
+    page.evaluate(
+      () => (window as unknown as { cutSeen: { gaps: number } }).cutSeen.gaps,
+    )
 }

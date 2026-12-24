@@ -1,4 +1,5 @@
 import { Fragment, useState } from 'react'
+import { personFill } from './person-fill'
 
 // A Presente's colour (DESIGN.md, As cores das Pessoas): one per Pessoa by her slug
 // (`personColors` of the engine, #1224), the same on every phone and screen, in her avatar in the legend and in the
@@ -16,14 +17,6 @@ interface Person {
 }
 
 // One class list per person colour, written out so Tailwind finds them.
-const FILLED = [
-  'bg-person-1 border-person-1',
-  'bg-person-2 border-person-2',
-  'bg-person-3 border-person-3',
-  'bg-person-4 border-person-4',
-  'bg-person-5 border-person-5',
-  'bg-person-6 border-person-6',
-]
 const HOLLOW = [
   'border-person-1 text-person-1',
   'border-person-2 text-person-2',
@@ -33,7 +26,7 @@ const HOLLOW = [
   'border-person-6 text-person-6',
 ]
 const colorOf = (person: Person, hollow: boolean) =>
-  (hollow ? HOLLOW : FILLED)[(person.color - 1) % FILLED.length]
+  hollow ? HOLLOW[(person.color - 1) % HOLLOW.length] : personFill(person.color)
 
 const SIZES = {
   small: { px: 24, box: 'size-6', text: 'text-overline' },

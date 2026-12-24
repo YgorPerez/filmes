@@ -327,6 +327,12 @@ export const acceptFriendInvite = (
     )
   })
 
+/** Ends the invite of a Pessoa who stays but no longer has the Conta or the
+ * access that made it. Inside a transaction; one taken out loses it with her
+ * other documents. */
+export const dropInvite = (slug: string) =>
+  Effect.flatMap(DataStore, (store) => store.remove(inviteFile(slug)))
+
 /** Takes the Pessoas out of who accepted the others' invites (#606); inside
  * the deletion's transaction. */
 export const forgetAccepted = (

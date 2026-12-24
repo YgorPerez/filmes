@@ -1,7 +1,7 @@
 import { SessionButton } from './session-button'
 import { AppLink } from './ds/button'
 import ModalDialog from './ds/modal-dialog'
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { encode } from 'uqr'
 import { buttonVariants } from './session-actions'
 import { ShareButton } from './share-button'
@@ -38,20 +38,49 @@ function QrCode({ url, label }: { url: string; label: string }) {
   )
 }
 
-/** The join code, big enough to read across the room, and where to type
+/** The join code behind "Não consigo ler o QR" (#3039), big enough to read across the room, and where to type
  * it: the link's own site, `/participar`. */
-function JoinCode({ url, code }: { url: string; code: string }) {
+function JoinCode({
+  url,
+  code,
+  shown,
+  onToggle,
+}: {
+  url: string
+  code: string
+  shown: boolean
+  onToggle: () => void
+}) {
   const { host } = new URL(url)
   return (
-    <div className="flex flex-col items-center gap-1">
-      <p className="text-fg-2">{SESSION_QR.codeLead(`${host}/participar`)}</p>
-      <p
-        aria-label={`${SESSION_QR.code}: ${code.split('').join(' ')}`}
-        className="text-display font-stretch-condensed font-bold tracking-widest tabular-nums"
+    <>
+      <SessionButton
+        type="button"
+        variant="link"
+        aria-expanded={shown}
+        onClick={onToggle}
       >
-        {code}
-      </p>
-    </div>
+        {SESSION_QR.cannotRead}
+      </SessionButton>
+      <div
+        role="status"
+        className="flex flex-col items-center gap-1 empty:hidden"
+      >
+        {shown && (
+          <>
+            <p className="text-fg-2">
+              {SESSION_QR.codeLead(`${host}/participar`)}
+            </p>
+            <p
+              aria-label={`${SESSION_QR.code}: ${code.split('').join(' ')}`}
+              className="text-display font-stretch-condensed font-bold tracking-widest tabular-nums"
+            >
+              {code}
+            </p>
+          </>
+        )}
+      </div>
+    </>
   )
 }
 
@@ -88,6 +117,7 @@ export function QrDialog({
   onClose: () => void
 }) {
   const heading = useId()
+  const [shown, setShown] = useState(false)
   return (
     <ModalDialog open onClose={onClose} look="cover" labelledBy={heading}>
       <div className="flex w-full max-w-[560px] flex-col items-center gap-3 text-center">
@@ -101,7 +131,14 @@ export function QrDialog({
         >
           <QrCode url={url} label={words.image} />
         </div>
-        {code && <JoinCode url={url} code={code} />}
+        {code && (
+          <JoinCode
+            url={url}
+            code={code}
+            shown={shown}
+            onToggle={() => setShown(!shown)}
+          />
+        )}
         {/* For whoever is not in the room (#655). */}
         <ShareButton
           url={url}

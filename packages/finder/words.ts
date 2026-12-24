@@ -18,3 +18,10 @@ export const SAVE_REFUSALS = {
   indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
   falha: 'Não deu para salvar. O erro ficou registrado.',
 } as const
+
+/** "AR" of "Ana Ribeira": the first and the last word's initials. */
+export const initialsOf = (name: string) => {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  const ends = words.length > 1 ? [words[0]!, words.at(-1)!] : words
+  return ends.map((word) => word[0]!.toLocaleUpperCase('pt-BR')).join('')
+}

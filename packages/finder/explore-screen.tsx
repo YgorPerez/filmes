@@ -140,7 +140,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
       )}
       {search.status === 'failed' && <NotOpened again={retry} />}
       {!status && search.films?.length === 0 && (
-        <Text className={label}>Nenhum filme ou série encontrado.</Text>
+        <Text className={label}>Nenhum título encontrado.</Text>
       )}
     </>
   )
@@ -268,7 +268,7 @@ export function explorePage(app: App, screen: ShelfScreen, search: Search) {
       >
         {entry === 'shortcut' ? (
           <Choice onPress={find}>
-            <Text className={label}>Buscar filmes e séries</Text>
+            <Text className={label}>Buscar filmes, séries e animes</Text>
           </Choice>
         ) : (
           <TitleSearch value={search.query} change={type} submit={type}>

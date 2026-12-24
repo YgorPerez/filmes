@@ -1,4 +1,5 @@
 import type { Episode, finderClient, Profile } from './client'
+import type { Film } from './screens'
 
 /** A title to open; `handoff`, a Continuar no app (#2571), only names the
  * place the server holds for 30 minutes: never a media link or a credential. */
@@ -436,4 +437,26 @@ export async function targetViewing(
   )
   if (!viewing || !target.handoff) return { viewing }
   return continuedViewing(viewing, target.handoff, client)
+}
+
+export function playbackDetails({
+  id,
+  title,
+  year,
+  synopsis,
+  genres,
+  runtimeMinutes,
+  imdbRating,
+  backdrop,
+}: Film) {
+  return {
+    id,
+    title,
+    year,
+    synopsis,
+    genres,
+    runtimeMinutes,
+    imdbRating,
+    backdrop,
+  }
 }

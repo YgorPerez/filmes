@@ -31,7 +31,7 @@ export interface StatsEntry {
   } | null
 }
 
-type ProgressKind = 'lists' | 'awards' | 'series' | 'filmLists'
+export type ProgressKind = 'lists' | 'awards' | 'series' | 'filmLists'
 
 /** `watched`: the most titles first; `rated`: the highest mean. */
 export type StatsOrder = 'watched' | 'rated'
@@ -279,8 +279,10 @@ export const underPoster = (
     readonly rating: number | null
     readonly imdb: number | null
     readonly times: number
+    readonly under?: ReadonlyArray<string>
   },
 ): ReadonlyArray<string> => {
+  if (title.under !== undefined) return title.under
   if (of === 'mostFilms') return [plural(title.times, 'vez', 'vezes')]
   if (of === 'mostShows') return [plural(title.times, 'episódio', 'episódios')]
   if (of !== 'above' && of !== 'below' && !of.startsWith('crowd:')) return []

@@ -1,6 +1,11 @@
 import { Effect } from 'effect'
 import { pyInt } from '../compat/text.ts'
-import { DataStore } from '../data/DataStore.ts'
+import {
+  DataStore,
+  eraseHouseholds,
+  eraseWithin,
+  namesSlug,
+} from '../data/DataStore.ts'
 import { collectionFile, householdOffersFile } from './collection-file.ts'
 import {
   formatMarkdown,
@@ -65,7 +70,7 @@ const householdFile = (slug: string): string =>
   `${HOUSEHOLDS_FOLDER}/${slug}.md`
 
 /** Every document of the Casa. */
-export const householdFiles = (slug: string): readonly string[] => [
+const householdFiles = (slug: string): readonly string[] => [
   householdFile(slug),
   collectionFile(slug),
   householdOffersFile(slug),
@@ -145,8 +150,25 @@ const text = (value: YamlValue | undefined): string | null =>
 const dateText = (value: YamlValue | undefined): string | null =>
   value !== undefined && isPyDate(value) ? pyStrValue(value) : text(value)
 
-/** A paired Finder TV (#1810): the SHA-256 of its device token and the
- * pairing day, with an explicit grant for playback receivers. */
+/** A remote the TV remembers (#3035), by the phone's device id or the
+ * browser's (`isBrowserRemote`): who connected it, and the day. */
+export interface RemoteGrant {
+  readonly person: string
+  readonly addedOn: string
+}
+
+/** The id of a browser signed in to the site (#3040), which has no grant in
+ * the Casa: the app gives one to each login (ADR 0014), from
+ * the start of its hash. */
+export const browserRemoteId = (loginHash: string) =>
+  'browser-' + loginHash.slice(0, 16)
+export const isBrowserRemote = (id: string) => /^browser-[\w-]{16}$/.test(id)
+/** The start of the login's hash that the id holds. */
+export const browserLogin = (id: string) => id.slice('browser-'.length)
+
+/** A paired device (#1810): the SHA-256 of its device token and the pairing
+ * day. `target`: it said it is a TV. `remotes`: the phones and
+ * browsers a TV remembers. */
 export interface TvGrant {
   readonly name?: string
   readonly shared: boolean
@@ -158,6 +180,18 @@ export interface TvGrant {
   /** The hash of what tells one phone from another (#3204), so the same one
    * entering again replaces this entry. Never shown. */
   readonly installation?: string
+  readonly remotes: ReadonlyMap<string, RemoteGrant>
+}
+
+function remoteGrants(value: YamlValue | undefined) {
+  const remotes = new Map<string, RemoteGrant>()
+  for (const [id, item] of isMapping(value) ? value : []) {
+    if (!isMapping(item)) continue
+    const person = text(item.get('person'))
+    const addedOn = dateText(item.get('added_on'))
+    if (person && addedOn) remotes.set(id, { person, addedOn })
+  }
+  return remotes
 }
 
 /** The Casa's paired TVs by public id. Removing the Casa removes them,
@@ -183,12 +217,48 @@ export function tvGrants(h: Household): Map<string, TvGrant> {
         installation: isMapping(item)
           ? (text(item.get('installation')) ?? undefined)
           : undefined,
+        remotes: remoteGrants(
+          isMapping(item) ? item.get('remotes') : undefined,
+        ),
       })
   }
   return grants
 }
 
-/** The Casa with these TVs, for `writeHousehold`. */
+/** The remotes `grant` keeps: the ones still in the Casa, brought by someone
+ * who still is. */
+const keptRemotes = (
+  h: Household,
+  grants: ReadonlyMap<string, TvGrant>,
+  grant: TvGrant,
+) =>
+  [...grant.remotes].filter(
+    ([id, { person }]) =>
+      (grants.has(id) || isBrowserRemote(id)) && h.members.includes(person),
+  )
+
+const remotesYaml = (
+  remotes: readonly (readonly [string, RemoteGrant])[],
+): [string, YamlValue][] =>
+  remotes.length === 0
+    ? []
+    : [
+        [
+          'remotes',
+          new Map(
+            remotes.map(([id, { person, addedOn }]) => [
+              id,
+              new Map<string, YamlValue>([
+                ['person', person],
+                ['added_on', pyDate(addedOn)],
+              ]),
+            ]),
+          ),
+        ],
+      ]
+
+/** The Casa with these TVs, for `writeHousehold`. Every way out of the Casa
+ * writes through here, so each one forgets the remotes that left. */
 export function withTvGrants(
   h: Household,
   grants: ReadonlyMap<string, TvGrant>,
@@ -213,6 +283,7 @@ export function withTvGrants(
             ...(g.installation
               ? [['installation', g.installation] as [string, YamlValue]]
               : []),
+            ...remotesYaml(keptRemotes(h, grants, g)),
           ]),
         ]),
       ),
@@ -357,23 +428,59 @@ export const readHouseholdFile = (
     )
   })
 
-/** Every Casa, by slug. */
-export const readHouseholds: Effect.Effect<
-  readonly Household[],
-  EngineError,
-  DataStore
-> = Effect.gen(function* () {
+const householdSlugs = Effect.gen(function* () {
   const store = yield* DataStore
   const prefix = `${HOUSEHOLDS_FOLDER}/`
-  const slugs = (yield* store.list(HOUSEHOLDS_FOLDER))
+  return (yield* store.list(HOUSEHOLDS_FOLDER))
     .filter(
       (path) =>
         path.endsWith('.md') && !path.slice(prefix.length).includes('/'),
     )
     .map((path) => path.slice(prefix.length, -'.md'.length))
-  const found = yield* Effect.forEach(slugs, readHouseholdFile)
-  return found.filter((h): h is Household => h !== null)
 })
+
+const present = (found: readonly (Household | null)[]) =>
+  found.filter((h): h is Household => h !== null)
+
+/** Every Casa, by slug. */
+export const readHouseholds: Effect.Effect<
+  readonly Household[],
+  EngineError,
+  DataStore
+> = Effect.flatMap(householdSlugs, (slugs) =>
+  Effect.map(Effect.forEach(slugs, readHouseholdFile), present),
+)
+
+/** The Casas to look for the Pessoas in. One that cannot be read is passed
+ * over, unless its text names one of them: only then is it theirs to fail.
+ * With `named` as `skip`, that one is passed over too. */
+export const householdsAround = (
+  people: ReadonlySet<string>,
+  named: 'fail' | 'skip' = 'fail',
+) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const found = yield* Effect.forEach(yield* householdSlugs, (slug) =>
+      readHouseholdFile(slug).pipe(
+        Effect.catchIf(
+          (error) => error.code === 'invalid_data',
+          (error) =>
+            Effect.gen(function* () {
+              const text = (yield* store.read(householdFile(slug))) ?? ''
+              if (
+                named === 'fail' &&
+                [...people].some((person) => namesSlug(text, person))
+              )
+                return yield* error
+              // Without its slug, which is made from a name.
+              yield* Effect.logWarning('a Casa that cannot be read was skipped')
+              return null
+            }),
+        ),
+      ),
+    )
+    return present(found)
+  })
 
 /** A default as YAML: a number is an int (minutes, years, an age); the
  * Painel (#505) a map of slider to step. */
@@ -472,6 +579,28 @@ export const writeHousehold = (
       ),
     ),
   )
+
+/** Takes out every document and row under the slug, inside a transaction:
+ * the Casa that goes, or what one before left for a new Casa. The paths. */
+export const removeHousehold = (slug: string) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const paths = householdFiles(slug)
+    for (const path of paths) yield* store.remove(path)
+    yield* eraseWithin((db) => eraseHouseholds(db, [slug]))
+    return paths
+  })
+
+/** Writes the Casa with every way in and every key ended, inside a
+ * transaction: the Acesso compartilhado, the paired devices, the services. */
+export const closeHousehold = (h: Household) =>
+  Effect.gen(function* () {
+    const rest = new Map(h.rest)
+    for (const key of ['household_login', 'tv_devices', 'torrentio'])
+      rest.delete(key)
+    yield* writeHousehold({ ...h, rest })
+    yield* eraseWithin((db) => eraseHouseholds(db, [h.slug]))
+  })
 
 /** Keep the original bytes for a Casa without shared credentials. */
 export const withoutHouseholdLogin = Effect.fnUntraced(function* (

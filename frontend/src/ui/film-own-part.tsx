@@ -31,19 +31,17 @@ export function OwnActions({
   undoUntil,
   visitor = false,
 }: OwnPartProps & { mediaSlot?: MediaSlot }) {
-  const { kind } = page
   const status = (
     <FilmActionStatus
       notice={notice}
       refusal={refusal}
-      kind={kind}
       action={filmActionPath(page.id)}
       undoUntil={undoUntil}
     />
   )
   if (!page.viewer && !visitor) return status
   return (
-    <section aria-label={kind === 'show' ? FILM_PAGE.youShow : FILM_PAGE.you}>
+    <section aria-label={FILM_PAGE.you}>
       <FilmActions
         page={page}
         address={address}

@@ -22,7 +22,6 @@ import {
   filmActionSubmit,
   readGallery,
   readNominationSessions,
-  readPosterMark,
   readRatingMode,
   readFilterItems,
   searchTagsFor,
@@ -43,15 +42,9 @@ import type {
   GalleryFilm,
   GalleryPage,
   GalleryView,
-  PosterMark,
   RatingModeView,
 } from '#/platform/people'
-import {
-  queryOptions,
-  type InfiniteData,
-  type Query,
-  type QueryClient,
-} from '@tanstack/react-query'
+import { queryOptions } from '@tanstack/react-query'
 import { cursorListQuery } from './social-queries'
 import type { TitleKind } from './billboard-lines'
 import type {
@@ -61,6 +54,7 @@ import type {
 } from '@filmes/engine'
 import type { FilterGroup, FilterOption } from './ds/filter-sheet'
 import { searchCatalog } from './film-search'
+import { GALLERY_PARAMS } from '@filmes/finder/filter-fields'
 
 /** The names she learned since the page came: values a search found. */
 export type Learned = Readonly<Record<string, Readonly<Record<string, string>>>>
@@ -96,6 +90,13 @@ export const ITEM_SEARCHES: Readonly<
   sagas: { label: LIST_FILTERS.findSaga, find: findItems('sagas') },
   composers: { label: LIST_FILTERS.findComposer, find: findItems('composers') },
   studios: { label: LIST_FILTERS.findStudio, find: findItems('studios') },
+}
+
+/** What Filtros finds of a filter too large to list, by its field. */
+export async function findOptions(key: string, text: string) {
+  if (key === GALLERY_PARAMS.tags.include) return findTags(text)
+  const group = LIST_GROUPS.find((each) => GALLERY_PARAMS[each].include === key)
+  return (group && ITEM_SEARCHES[group]?.find(text)) ?? []
 }
 
 /** A value's name when the group does not list it: one she found, an
@@ -143,7 +144,6 @@ export function listGroups(
       options: [...missing, ...listed],
       ...(group === 'services' && {
         hint: LIST_FILTERS.servicesHint,
-        uncounted: true,
       }),
       ...(group === 'tags' && {
         search: { label: LIST_FILTERS.findTag, find: findTags },
@@ -182,20 +182,20 @@ const andNames = (names: readonly string[]) =>
     : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
 
 export const NOMINATE = {
-  invite: 'Indicar um filme',
+  invite: 'Indicar um título',
   /** The invitation asks; the page's one lead explains (#1298). */
-  inviteLead: 'Tem um filme que você quer ver hoje?',
+  inviteLead: 'Tem algo que você quer ver hoje?',
   /** Once hers is in (#1298): what another one does. */
   invitedLead: (title: string) =>
     `Você indicou ${title}. Outra indicação entra no lugar dela.`,
   inviteAgain: 'Trocar a indicação',
-  title: 'Indicar um filme',
+  title: 'Indicar um título',
   /** The one lead of the Indicação, on the link's page and the Cartaz's
    * sheet (#1298), in one line (#1458): a film that would not enter says
    * why on its row, and the invitation says that a new one replaces hers. */
-  lead: 'O filme entra na lista com o seu nome.',
+  lead: 'O título entra na lista com o seu nome.',
   /** In her words, not the app's (#1357). */
-  label: 'Título do filme',
+  label: 'Título',
   submit: 'Buscar',
   nominate: 'Indicar',
   /** The Indicar's words, and "Não entra" on a film the check refused
@@ -204,7 +204,7 @@ export const NOMINATE = {
   /** The Indicar's name for the reader. */
   buttonName: (title: string, wontEnter: boolean) =>
     wontEnter ? `${title} não entra` : `Indicar ${title}`,
-  none: 'Nenhum filme do Catálogo com esse título.',
+  none: 'Nada no Catálogo com esse título.',
   short: 'Digite pelo menos 2 letras.',
   unavailable: 'Não deu para buscar agora. Tente de novo daqui a pouco.',
   /** The engine's refusal, the same on every screen (#1077): "Não deu
@@ -299,7 +299,7 @@ export const SEEN_CHECK = {
       : `${starsLabel(Number(rating))} · mudar`,
   /** Over the marked films' Notas, under the grid (#1226): a film goes
    * with its Nota only (#1542). */
-  ratingsLead: 'Dê a nota de cada um que marcou: sem nota, o filme não vai.',
+  ratingsLead: 'Dê a nota de cada um que marcou: sem nota, o título não vai.',
   marked: (n: number) =>
     n === 0 ? 'Nenhum marcado' : n === 1 ? '1 marcado' : `${n} marcados`,
   /** A saga's one cover in the grid (#1491): "Saga Trilogia do Cais: 4
@@ -408,7 +408,7 @@ export const GALLERY_RATING = {
       ratings === 0
         ? ''
         : `${notes(ratings)} ${ratings === 1 ? 'salva' : 'salvas'}`
-    const seenText = `${seen === 1 ? '1 filme visto' : `${seen} filmes vistos`} sem nota`
+    const seenText = `${seen === 1 ? '1 título visto' : `${seen} títulos vistos`} sem nota`
     if (seen === 0) return `${saved}.`
     if (ratings === 0) return `${seenText} ${seen === 1 ? 'salvo' : 'salvos'}.`
     return `${saved} e ${seenText}.`
@@ -417,20 +417,20 @@ export const GALLERY_RATING = {
     'As notas ainda não foram salvas. Só o Pronto salva. Sair mesmo assim?',
   refusals: {
     pedido: 'Não deu para salvar. As notas chegaram incompletas.',
-    alvo: 'Um dos filmes não está no Catálogo. Nada foi salvo.',
-    dono: 'Esta Pessoa é Dono e avalia os filmes pela própria conta.',
+    alvo: 'Um dos títulos não está no Catálogo. Nada foi salvo.',
+    dono: 'Esta Pessoa é Dono e dá notas pela própria conta.',
     pessoa: 'Essa Pessoa não existe mais.',
     ...SAVE_REFUSALS,
   },
-  unavailable: 'Não deu para abrir os filmes agora.',
+  unavailable: 'Não deu para abrir os títulos agora.',
   unavailableHint: 'Tente de novo daqui a pouco.',
-  empty: 'Nenhum filme a avaliar com esses filtros.',
+  empty: 'Nenhum título a avaliar com esses filtros.',
   /** A Pessoa with no birth year (#1222): open above the grid (#1278),
    * and "Não é criança" shuts it for an adult guest. */
   ageAsk: {
     summary: (name: string) => `${name} é criança?`,
     lead: (name: string) =>
-      `Diga o ano em que ${name} nasceu, e os filmes daqui começam pelos da idade dela. Toda Sessão com ${name} também.`,
+      `Diga o ano em que ${name} nasceu, e os títulos daqui começam pelos da idade dela. Toda Sessão com ${name} também.`,
     notChild: (name: string) => `${name} não é criança`,
   },
 } as const
@@ -453,12 +453,10 @@ const LOOKED_IN = {
 export const GALLERY = {
   ...EXPLORE_WORDS,
   title: 'Galeria',
-  lead: 'O Catálogo inteiro. Cada capa abre o filme.',
-  /** Under Séries (#1043). */
-  leadShows: 'O Catálogo inteiro. Cada capa abre a série.',
+  lead: 'O Catálogo inteiro. Cada capa abre o título.',
   count: (n: number) => (n === 1 ? '1 título' : `${thousands(n)} títulos`),
   /** The count while a change of filters is on its way (#1040). */
-  counting: 'Contando os filmes…',
+  counting: 'Contando os títulos…',
   moreShows: 'Mais séries',
   /** While the list mixes films and séries (#2713). */
   titles: 'Títulos',
@@ -474,39 +472,25 @@ export const GALLERY = {
   country: 'País',
   language: 'Idioma original',
   rating: 'Nota mínima no IMDb',
-  curatedList: 'Lista curada',
   award: 'Prêmio',
   nominees: (award: string) => `${award} (indicados)`,
   /** Under "Classificação até" (#1102): the films with no rating are out,
    * on either side. */
-  ageRatingHint: 'Filme sem classificação fica de fora.',
+  ageRatingHint: 'Título sem classificação fica de fora.',
   seen: 'Já vi?',
-  /** The chip of the Já vi? filter (#1977), the rating mode's default too. */
-  seenChipYes: 'Já vi? Sim',
-  seenChipNo: 'Já vi? Não',
   /** The sheet's line under the services (#1177): why the button says
    * "até", in the visitor's words, not the sheet's own labels (#1239). */
-  servicesHint:
-    'Cada filme é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
   /** The row of logos over the grid (#1177): a tap turns the service's
    * filter on, another takes it out. */
   serviceRow: 'Onde assistir',
-  serviceOn: (name: string) => `${name}, filtro ligado`,
   /** With a service on, the offers that count (#1177). */
-  offers: 'O que conta no serviço',
   offersHint: 'Sem escolher, contam assinatura e grátis.',
-  offerNames: {
-    assinatura: 'Assinatura',
-    gratis: 'Grátis ou com anúncios',
-    aluguel: 'Aluguel',
-    compra: 'Compra',
-  },
   /** Under a service, in place of the count: how far the pages looked, in
    * the order of the page. */
   looked: (n: number, sort: keyof typeof LOOKED_IN) =>
     `Procurei nos ${thousands(n)} ${LOOKED_IN[sort]} com esses filtros`,
   lookMore: 'Procurar mais',
-  emptySoFar: 'Nenhum filme nesses serviços até aqui',
+  emptySoFar: 'Nenhum título nesses serviços até aqui',
   emptySoFarHint: 'Procure mais adiante, ou tire um serviço.',
   ratingOrder: 'Da maior para a menor nota do IMDb.',
   /** #1702: the order is the safe score, the prediction less its doubt;
@@ -517,9 +501,8 @@ export const GALLERY = {
   predictedComputing: EXPLORE_WORDS.computing,
   /** The default vote floor for sorting by the IMDb rating (#1700). */
   ratingFloor: (votes: number) =>
-    `Da maior para a menor nota do IMDb, só filmes com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,
+    `Da maior para a menor nota do IMDb, só títulos com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,
   /** Explorar's search box (#1478). */
-  clearSearch: 'Limpar a busca',
   /** With the search and filters on, nothing left: the search alone. */
   searchWithoutFilters: EXPLORE_WORDS.everywhere,
   searchEmpty: (q: string) => `Nada com “${q}” e esses filtros`,
@@ -534,9 +517,9 @@ export const GALLERY = {
   },
   more: 'Mais filmes',
   /** While the next page comes (#894). */
-  loadingMore: 'Carregando mais filmes…',
+  loadingMore: 'Carregando mais títulos…',
   /** The next page did not come. */
-  moreFailed: 'Não deu para trazer mais filmes.',
+  moreFailed: 'Não deu para trazer mais títulos.',
   /** Why a card's sheet changed nothing. */
   markFailed: SAVE_REFUSALS.indisponivel,
   /** The menu's Indicação (#567): one row per open Session, or a new one
@@ -763,59 +746,6 @@ export const galleryQuery = (search: GallerySearch, person?: string) => ({
       ? COMPUTING_REFETCH_MS
       : false,
 })
-
-type GalleryPages = InfiniteData<GalleryPage | null, string | undefined>
-
-/** A query of `galleryQuery`: `['galeria', search]`, the search an object
- * (the rating mode's and the Indicar's keys go on with a word). */
-const isGallery = (query: Query) =>
-  query.queryKey.length === 2 &&
-  typeof query.queryKey[1] === 'object' &&
-  query.queryKey[1] !== null
-
-/** Whether a Galeria the client holds has film `id` on a page. */
-const holds = (client: QueryClient, id: string) =>
-  client
-    .getQueriesData<GalleryPages>({
-      queryKey: ['galeria'],
-      predicate: isGallery,
-    })
-    .some(([, data]) =>
-      data?.pages.some((page) => page?.films.some((film) => film.id === id)),
-    )
-
-/** The pages with film `id`'s poster saying `mark`; the rest as it was. */
-function stamped(data: GalleryPages, id: string, mark: PosterMark) {
-  return {
-    ...data,
-    pages: data.pages.map((page) =>
-      page?.films.some((film) => film.id === id)
-        ? {
-            ...page,
-            films: page.films.map((film) =>
-              film.id === id ? { ...film, ...mark } : film,
-            ),
-          }
-        : page,
-    ),
-  }
-}
-
-/** After an action on film `id` in its sheet or on its page (#1695): every
- * Galeria the client holds with the film says what its poster says now,
- * read for that film alone. No page is read again, so the grid keeps its
- * place, and a film that left the filters ("Não vi", and she saw it)
- * stays on it until the next read. Nothing is read when no Galeria holds
- * the film. */
-export async function stampPoster(client: QueryClient, id: string) {
-  if (!holds(client, id)) return
-  const mark = await readPosterMark({ data: id }).catch(() => null)
-  if (mark === null) return
-  client.setQueriesData<GalleryPages>(
-    { queryKey: ['galeria'], predicate: isGallery },
-    (data) => (data === undefined ? data : stamped(data, id, mark)),
-  )
-}
 
 /** The open Sessions she may nominate a film to (#506). Explorar seeds
  * this query on entry and the menu can refresh it independently. */

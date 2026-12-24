@@ -1233,7 +1233,7 @@ export const NAME_ROLES = [
 export type NameRole = (typeof NAME_ROLES)[number]
 
 /** One film of the name, in one role. */
-export interface NameFilm {
+export interface NameFilm extends TitleKindMark {
   readonly id: string
   /** The Brazilian title (`titulo_br`), else the original. */
   readonly title: string
@@ -1294,7 +1294,7 @@ export interface NamePage {
 
 const FILMS_SQL = `
   SELECT a.predicado, f.id, f.titulo, f.titulo_original, f.titulo_br, f.ano,
-         f.nota_imdb, f.votos, min(c.ordem) AS ordem,
+         f.nota_imdb, f.votos, min(c.ordem) AS ordem, ${titleKindSql('f')},
          (SELECT max(n.nota) FROM notas_vigentes n
            WHERE n.pessoa = ?2 AND n.filme_id = f.id AND n.tipo = 'nota') AS nota,
          EXISTS (SELECT 1 FROM ja_vistos v
@@ -1316,6 +1316,7 @@ const filmOf = (row: Row, viewer: boolean): NameFilm => {
   return {
     id: text(row, 'id'),
     ...titlesOfRow(row),
+    ...titleKindOf(row),
     year: numOrNull(row, 'ano'),
     imdbRating: rating,
     imdbRatingText: rating === null ? null : imdbRatingLabel(rating),

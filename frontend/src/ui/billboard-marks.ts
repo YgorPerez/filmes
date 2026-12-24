@@ -143,7 +143,7 @@ export const ratedSeen = (marks: FilmMarks): string[] =>
   marks.seen.filter((slug) => rating(marks.ratings[slug]) !== undefined)
 
 /** What turns the Trocar on by itself: her Nunca mais, 1 to 3 stars, or,
- * with "Só filmes que ninguém viu" (`unseen`), a Já vi with its Nota. */
+ * with "Só o que ninguém viu" (`unseen`), a Já vi with its Nota. */
 const autoSwap = (marks: FilmMarks, unseen: boolean): SwapWhy =>
   marks.never
     ? 'never'

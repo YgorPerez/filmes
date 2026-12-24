@@ -3,6 +3,7 @@ import { Modal, ScrollView, Text, View } from 'react-native'
 import { Choice, label, primaryLabel } from './access'
 import { alert, body, heading } from './cinema'
 import type { PlaybackTerms } from './client'
+import { termsToAsk } from './pending-terms'
 import { PLAYBACK_TERMS_COPY as COPY } from './playback-terms-copy'
 import { BarRoom } from './viewport-root'
 
@@ -29,8 +30,11 @@ type Asking = {
 export function usePlaybackTerms(
   open: (body: string) => void,
   record: (household: string, person: string, version: number) => Promise<void>,
+  /** The terms still to accept, from the server; it rejects with no answer. */
+  read: () => Promise<PlaybackTerms | undefined>,
 ) {
   const terms = useRef<PlaybackTerms | undefined>(undefined)
+  const latest = useRef(0)
   const [asking, setAsking] = useState<Asking>()
   const known = useCallback((next?: PlaybackTerms) => {
     terms.current = next
@@ -59,9 +63,20 @@ export function usePlaybackTerms(
         household?: string
       }
       if (!household) return open(body)
-      ask(household, attendees ?? (chooser ? [chooser] : []), () => open(body))
+      const people = attendees ?? (chooser ? [chooser] : [])
+      const play = () => ask(household, people, () => open(body))
+      const request = ++latest.current
+      const { current } = terms
+      if (!people.some((person) => current?.pending.includes(person)))
+        return play()
+      void termsToAsk(current, people, read).then((next) => {
+        // She asked for another title meanwhile.
+        if (request !== latest.current) return
+        terms.current = next
+        play()
+      })
     },
-    [open, ask],
+    [open, ask, read],
   )
   const accept = async () => {
     if (!asking) return

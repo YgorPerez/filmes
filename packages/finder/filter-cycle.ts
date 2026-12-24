@@ -11,10 +11,11 @@ export function nextTriState(state: TriState): TriState {
   return 'none'
 }
 
+/** How the taps go, said the same wherever a chip has the cycle (#3192). */
 export const CYCLE_WORDS = {
-  hint: 'Um toque inclui, outro exclui, o terceiro tira.',
+  hint: 'Toque uma vez para querer, duas para evitar, três para limpar.',
   /** The TV's: its remote presses OK. */
-  remoteHint: 'OK inclui, OK de novo exclui, mais um OK tira.',
+  remoteHint: 'OK uma vez para querer, duas para evitar, três para limpar.',
 }
 
 /** What a screen reader hears after a value's name, never by colour alone. */

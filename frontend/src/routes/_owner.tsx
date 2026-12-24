@@ -35,6 +35,7 @@ export const Route = createFileRoute('/_owner')({
             location.pathname === '/tv'
               ? (loginBack(location.pathname + location.searchStr) ?? '/tv')
               : (loginBack(location.pathname) ??
+                loginBack(location.pathname + location.searchStr + '#tvs') ??
                 loginBack(location.pathname + '#membros')),
         },
       })

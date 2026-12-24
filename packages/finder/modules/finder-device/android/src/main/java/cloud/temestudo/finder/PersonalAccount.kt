@@ -15,12 +15,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The DeviceRecords slot of the Entrada pessoal; the Casa's records use 0 to 5. */
-internal const val EDIT_SLOT = 8
-internal const val PERSONAL_SLOT = 6
-/** The sign-in that waits for the browser (#3198): its proof key and state. */
-private const val RETURN_SLOT = 14
 private const val RETURN_MS = 10 * 60_000L
+/** Marks the one trade that may bring a Casa's access, which says which phone it is ([Installation]). */
+internal object EntersCasa
 /** Where the site sends the browser back to the app (`app-links.ts`). */
 internal const val RETURN_URL = "$ORIGIN/oauth/app"
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
@@ -43,6 +40,14 @@ private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "p", "casa", "ret
 
 /** The site's pages the phone opens signed in (#2173, `site-pages.ts`): only these. */
 internal val SITE_PATHS = setOf("/estatisticas", "/meu-gosto", "/voce?abrir=retrospectiva", "/meu-gosto/importar", "/meu-gosto/levar", "/casas", "/meu-gosto/dados")
+
+/** And the pages of a Finder QR she read (#3038, `finder-qr.ts`), each with its code: the TV sign-in and an approval. */
+private val QR_ADDRESSES = listOf(
+    Regex("/tv\\?codigo=[A-HJ-NP-Z]{8}"),
+    Regex("/casas/[a-z0-9-]+\\?aparelho=[0-9a-f]{16}&aprovar=(ADM-[0-9A-F]{10}|EU-[0-9A-F]{10}&perfil=[a-z0-9-]+)#tvs"),
+)
+
+internal fun isQrPath(path: String) = QR_ADDRESSES.any { it.matches(path) }
 
 /**
  * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta in the system browser, with the
@@ -67,10 +72,10 @@ internal class PersonalAccount(
     fun edits(input: JSONObject): JSONObject {
         val person = requireNotNull(reader())
         require(person == input.getString("person"))
-        val all = records.read(EDIT_SLOT)?.let(::JSONObject) ?: JSONObject()
+        val all = records.read(DeviceRecord.PERSONAL_EDITS)?.let(::JSONObject) ?: JSONObject()
         input.optJSONArray("rows")?.let { rows ->
             if (rows.length() == 0) all.remove(person) else all.put(person, rows)
-            records.write(EDIT_SLOT, if (all.length() == 0) null else all.toString())
+            records.write(DeviceRecord.PERSONAL_EDITS, if (all.length() == 0) null else all.toString())
         }
         return JSONObject().put("rows", all.optJSONArray(person) ?: JSONArray())
             .put("id", java.util.UUID.randomUUID().toString())
@@ -79,12 +84,11 @@ internal class PersonalAccount(
     // The device code waits in memory only: a restart asks for a new code.
     private var pending: Pair<String, String>? = null
 
-    private fun saved() = records.read(PERSONAL_SLOT)?.let(::JSONObject)
+    /** Whether her Conta is here and may open: the rule is AccountGuard's. */
+    fun signedIn() = guard.open() != null
 
-    /** The tokens to use now: none while the PIN of a Casa this phone left still counts (AccountGuard). */
-    private fun usable() = saved()?.takeUnless { guard.waits(it.optString("person").ifEmpty { null }) }
-
-    fun signedIn() = usable() != null
+    /** Whose Conta it is, when it may open and this phone knows: only to tell which profile of the Casa is hers. */
+    fun person(): String? = guard.open()?.optString("person")?.ifEmpty { null }
 
     private var confirmation: PersonalAccount? = null
     private var approval: String? = null
@@ -132,7 +136,7 @@ internal class PersonalAccount(
         clearZip()
         reader = null
         pending = null
-        records.write(RETURN_SLOT, null)
+        records.write(DeviceRecord.RETURN, null)
         val clientId = register(JSONObject().put("grant_types", JSONArray().put(DEVICE_GRANT).put("refresh_token")))
         val (status, body) = send("/oauth/device_authorization", form("client_id" to clientId, "scope" to "finder"))
         check(status == 200)
@@ -153,8 +157,9 @@ internal class PersonalAccount(
     /**
      * "Continuar com a minha Conta" (#3198): the site's page to open in her browser, where she confirms once. The proof
      * key stays here, encrypted, since Android may end the app while she is there; the address has only its SHA-256.
+     * With [casa], for a phone in none, the same confirmation connects it to hers (#3199).
      */
-    fun askBrowser(): String {
+    fun askBrowser(casa: Boolean = false): String {
         clearZip()
         reader = null
         pending = null
@@ -162,24 +167,26 @@ internal class PersonalAccount(
         val proof = secret()
         val state = secret()
         val waiting = JSONObject().put("client", clientId).put("proof", proof).put("state", state)
-            .put("until", now() + RETURN_MS)
-        records.write(RETURN_SLOT, waiting.toString())
+            .put("until", now() + RETURN_MS).put("casa", casa)
+        records.write(DeviceRecord.RETURN, waiting.toString())
         return "$ORIGIN/oauth/authorize".toHttpUrl().newBuilder()
             .addQueryParameter("response_type", "code").addQueryParameter("client_id", clientId)
             .addQueryParameter("redirect_uri", RETURN_URL).addQueryParameter("scope", "finder")
             .addQueryParameter("state", state).addQueryParameter("code_challenge_method", "S256")
             .addQueryParameter("code_challenge", base64(MessageDigest.getInstance("SHA-256").digest(proof.toByteArray())))
+            .apply { if (casa) addQueryParameter("casa", "sim") }
             .build().toString()
     }
 
     /** The link the browser brought back: `done` once she is in, `expired` to ask again, and `none` for a link this
-     * phone did not ask for, which leaves the one it did ask for waiting. */
-    fun comeBack(link: String): String {
-        val waiting = records.read(RETURN_SLOT)?.let(::JSONObject) ?: return "none"
+     * phone did not ask for, which leaves the one it did ask for waiting. [connect] puts the phone in the Casa she
+     * confirmed, with its access; `unpaired` when she is in and the phone is not, as when she left the Casa meanwhile. */
+    fun comeBack(link: String, connect: (JSONObject) -> Unit = {}): String {
+        val waiting = records.read(DeviceRecord.RETURN)?.let(::JSONObject) ?: return "none"
         val url = link.takeIf { it.startsWith("$RETURN_URL?") }?.toHttpUrlOrNull() ?: return "none"
         val state = url.queryParameter("state") ?: return "none"
         if (!MessageDigest.isEqual(state.toByteArray(), waiting.getString("state").toByteArray())) return "none"
-        records.write(RETURN_SLOT, null)
+        records.write(DeviceRecord.RETURN, null)
         val code = url.queryParameter("code")
         if (code == null || waiting.getLong("until") <= now()) return "expired"
         val clientId = waiting.getString("client")
@@ -189,12 +196,26 @@ internal class PersonalAccount(
                 "grant_type" to "authorization_code", "code" to code, "client_id" to clientId,
                 "redirect_uri" to RETURN_URL, "code_verifier" to waiting.getString("proof"),
             ),
+            entersCasa = waiting.optBoolean("casa"),
         )
         if (status >= 500) throw IOException("Sign-in unavailable")
         if (status != 200) return "expired"
-        enter(clientId, JSONObject(body))
-        return "done"
+        val answer = JSONObject(body)
+        // Her Conta first: joining a Casa never opens one that waits, and closes none that she confirmed.
+        enter(clientId, answer)
+        // A site from before #3199 says nothing of a Casa.
+        if (!waiting.optBoolean("casa") || !answer.has("household")) return "done"
+        val access = answer.optJSONObject("household") ?: return "unpaired"
+        if (runCatching { connect(access) }.isSuccess) return "done"
+        // This phone did not keep the access, so it leaves the Casa's list.
+        runCatching { leaveCasa(access.getString("deviceToken")) }
+        return "unpaired"
     }
+
+    private fun leaveCasa(token: String) = client.newCall(
+        Request.Builder().url("$ORIGIN/api/tv/sair").header("Authorization", "Bearer $token")
+            .post("{}".toRequestBody(JSON)).build(),
+    ).execute().close()
 
     private fun secret() = base64(ByteArray(32).also(SecureRandom()::nextBytes))
 
@@ -223,31 +244,28 @@ internal class PersonalAccount(
         }
     }
 
-    private fun enter(clientId: String, tokens: JSONObject) {
-        save(clientId, tokens)
-        guard.confirmed()
-    }
+    private fun enter(clientId: String, tokens: JSONObject) =
+        guard.confirmed(JSONObject().put("client", clientId).apply {
+            renew(tokens)
+            tokens.optString("person").takeIf { it.isNotEmpty() }?.let { put("person", it) }
+        })
 
-    private fun save(clientId: String, tokens: JSONObject, person: String? = null) {
-        val record = JSONObject().put("client", clientId)
-            .put("access", tokens.getString("access_token"))
-            .put("refresh", tokens.getString("refresh_token"))
-            .put("expires", now() + tokens.getLong("expires_in") * 1000 - 60_000)
-            .put("person", person)
-        records.write(PERSONAL_SLOT, record.toString())
+    private fun JSONObject.renew(tokens: JSONObject) {
+        put("access", tokens.getString("access_token"))
+        put("refresh", tokens.getString("refresh_token"))
+        put("expires", now() + tokens.getLong("expires_in") * 1000 - 60_000)
     }
 
     /** One read of her screens, refreshing the access token when it ran out or the server refused it. A refused
      * refresh (revoked, expired, her Conta gone) signs this phone out: 401. */
     fun read(path: String, query: Map<String, String> = emptyMap()): Pair<Int, String> {
         require(path in PERSONAL_READS && PERSONAL_QUERY.containsAll(query.keys))
-        val client = saved()?.optString("client")
+        val client = guard.open()?.getString("client") ?: return 401 to ""
         return authorized { access -> get(path, query, access) }.also { (status, data) ->
             if (path != "perfil" || query.isNotEmpty() || status != 200) return@also
             reader = JSONObject(data).optJSONObject("profile")?.optString("handle")
-            // Kept with the tokens: once the Casa goes, whose they are decides whether a PIN there still counts.
-            val tokens = saved()?.takeIf { it.optString("client") == client && it.optString("person") != reader }
-            if (tokens != null) records.write(PERSONAL_SLOT, tokens.put("person", reader).toString())
+            // Kept with the tokens: whose they are decides which PIN of a Casa counts.
+            guard.update(client) { put("person", reader) }
         }
     }
 
@@ -264,7 +282,7 @@ internal class PersonalAccount(
 
     /** `call` with a live access token, refreshed when it ran out or the server refused it. */
     private fun authorized(call: (String) -> Pair<Int, String>): Pair<Int, String> {
-        var tokens = usable() ?: return 401 to ""
+        var tokens = guard.open() ?: return 401 to ""
         if (tokens.getLong("expires") <= now()) tokens = refresh(tokens) ?: return 401 to ""
         val first = call(tokens.getString("access"))
         if (first.first != 401) return first
@@ -272,16 +290,16 @@ internal class PersonalAccount(
         return call(tokens.getString("access"))
     }
 
-    /** Her live access token, for a Relatório de falha (#2930); null when she is out. */
+    /** Her live access token, for a Relatório de falha (#2930); null when she is out or her Conta waits. */
     fun reporter(): String? {
-        val tokens = saved() ?: return null
+        val tokens = guard.open() ?: return null
         return (if (tokens.getLong("expires") <= now()) refresh(tokens) else tokens)?.getString("access")
     }
 
     /** A one-use link that signs the browser into her Conta on `path` of the site (#2173), or null when she is out,
      * the server refused or it answered a link to anywhere but this site's sign-in. The caller opens it at once. */
     fun siteLink(path: String): String? {
-        require(path in SITE_PATHS)
+        require(path in SITE_PATHS || isQrPath(path))
         val (status, body) = authorized { access ->
             post("site", JSONObject().put("path", path).toString(), access)
         }
@@ -298,11 +316,13 @@ internal class PersonalAccount(
         )
         if (status >= 500) throw IOException("Sign-in unavailable")
         if (status != 200) {
-            records.write(PERSONAL_SLOT, null)
+            records.write(DeviceRecord.PERSONAL, null)
             return null
         }
-        save(clientId, JSONObject(body), tokens.optString("person").ifEmpty { null })
-        return saved()
+        val renewed = JSONObject(body)
+        guard.update(clientId) { renew(renewed) }
+        // The Casa may have gone meanwhile.
+        return guard.open()
     }
 
     /** Leaves this phone: the record goes first, then the server ends the grant; offline, the record still goes. */
@@ -311,9 +331,9 @@ internal class PersonalAccount(
         // Only the explicit discard operation may erase an undelivered edit.
         reader = null
         pending = null
-        records.write(RETURN_SLOT, null)
-        val tokens = saved()
-        records.write(PERSONAL_SLOT, null)
+        records.write(DeviceRecord.RETURN, null)
+        val tokens = records.read(DeviceRecord.PERSONAL)?.let(::JSONObject)
+        records.write(DeviceRecord.PERSONAL, null)
         // Her reports that wait here go with her (#2935).
         WaitingFailures(records).prune()
         if (tokens != null) try {
@@ -340,9 +360,10 @@ internal class PersonalAccount(
         return transport.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
     }
 
-    private fun send(path: String, body: RequestBody): Pair<Int, String> {
-        val request = Request.Builder().url("$ORIGIN$path").post(body).build()
-        return client.newCall(request).execute().use { it.code to it.body?.string().orEmpty() }
+    private fun send(path: String, body: RequestBody, entersCasa: Boolean = false): Pair<Int, String> {
+        val request = Request.Builder().url("$ORIGIN$path").post(body)
+        if (entersCasa) request.tag(EntersCasa::class.java, EntersCasa)
+        return client.newCall(request.build()).execute().use { it.code to it.body?.string().orEmpty() }
     }
 
     private fun form(vararg fields: Pair<String, String>) =

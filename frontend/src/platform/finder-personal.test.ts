@@ -22,6 +22,9 @@ import {
   personSeen,
   markEpisodes,
   personStats,
+  statsEntries,
+  statsTitles,
+  statsValues,
   type Engine,
 } from '@filmes/engine'
 import {
@@ -33,13 +36,17 @@ import { signedUp } from '../../../packages/engine/test/consent.ts'
 import {
   linkKeys,
   protectedPair,
+  toldSession,
   tvCasa,
   tvOrigin,
   tvOwner,
 } from '../../test/finder'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
-import type { PersonalStats } from '@filmes/finder/personal-stats'
+import type {
+  HouseholdStats,
+  PersonalStats,
+} from '@filmes/finder/personal-stats'
 import type {
   HistoryView,
   FeedView,
@@ -239,6 +246,12 @@ test('follower preview hides the phone viewer’s private history', async () => 
     total: 0,
   })
   expect(await read('historico')).not.toMatchObject({ total: 0 })
+  // Bruno has no anime: the app is not told to offer it (#3189).
+  expect(await read('historico?tipo=anime')).toMatchObject({
+    items: [],
+    total: 0,
+    kinds: expect.not.arrayContaining(['anime']),
+  })
   expect(await read('perfil?como=seguidor')).toMatchObject({
     asFollower: 'open',
   })
@@ -375,6 +388,81 @@ test('Entrada pessoal: her Estatísticas of all time and of a year, as her own p
   expect((await ask('estatisticas', bearer('mcp'))).status).toBe(403)
 })
 
+test('the phone reads her whole Estatísticas as the site counts them, a page at a time (#3195)', async () => {
+  const { engine, ask, bearer } = await signedIn(useFixture())
+  const phone = personalClient(async (_, { path, query = {} }) => {
+    const reply = await ask(
+      `${String(path)}?${new URLSearchParams(query as Record<string, string>)}`,
+      bearer('phone'),
+    )
+    if (!reply.ok) throw new Error(String(reply.status))
+    return reply.json()
+  }).statsPages
+  const as = { owner: 'bruno' }
+  const watch = await engine.run(
+    personSeen({ person: 'bruno', film: 'tt9000104', watched: '2025-01-01' }),
+    as,
+  )
+  expect(watch.exitCode).toBe(0)
+  const all = { person: 'bruno', period: 'all', kind: 'all' } as const
+  const asked = { year: null, kind: 'all' } as const
+  const [page, values] = [
+    await phone.page(asked),
+    await engine.run(statsValues(all), as),
+  ]
+  expect(page).toMatchObject({ name: 'Bruno', own: true, person: 'bruno' })
+  expect(page.opening.values).toEqual(values.output)
+  // What it opens on comes with it; the rest, as she asks for it.
+  const { total, titles } = page.opening.titles['total']!
+  const first = await phone.titles(asked, 'total', 0)
+  expect(first.total).toBe(total)
+  expect(first.titles.slice(0, titles.length)).toMatchObject(
+    titles.map(({ id, rating }) => ({ id, rating })),
+  )
+  const engineTitles = await engine.run(
+    statsTitles({ ...all, of: 'total', offset: 1 }),
+    as,
+  )
+  const rest = await phone.titles(asked, 'total', 1)
+  expect(rest).toMatchObject(
+    engineTitles.exitCode === 0
+      ? { total: engineTitles.output.total, titles: engineTitles.output.titles }
+      : {},
+  )
+  for (const order of ['watched', 'rated'] as const) {
+    const list = await engine.run(
+      statsEntries({ ...all, of: 'genres', order }),
+      as,
+    )
+    if (list.exitCode !== 0) throw new Error('no list')
+    expect(await phone.entries(asked, 'genres', order, 0)).toMatchObject({
+      total: list.output.total,
+      entries: list.output.entries,
+    })
+  }
+  // A year and a kind cut the same page.
+  const year = 2025
+  const cut = await engine.run(
+    statsValues({ person: 'bruno', period: { year }, kind: 'films' }),
+    as,
+  )
+  expect((await phone.page({ year, kind: 'films' })).opening.values).toEqual(
+    cut.output,
+  )
+  // Someone she may see, under her name and not as hers; no one else.
+  expect(await phone.page({ ...asked, person: 'iara' })).toMatchObject({
+    name: 'Iara',
+    own: false,
+  })
+  await expect(phone.page({ ...asked, person: 'ninguem' })).rejects.toThrow(
+    '404',
+  )
+  await expect(phone.titles(asked, 'nada', 0)).rejects.toThrow('404')
+  expect(
+    (await ask('estatisticas?como=outra&alvo=tudo', bearer('phone'))).status,
+  ).toBe(400)
+})
+
 test('the phone opens the selected year and shares only the Perfil address (#2368)', async () => {
   const fixture = useFixture()
   const { ask, bearer, engine } = await signedIn({
@@ -449,6 +537,38 @@ test('the phone keeps Casa statistics separate from personal history (#2368)', a
   })
   expect(result).not.toHaveProperty('totals')
   expect((await read('outra&ano=2025&retrospectiva=1')).status).toBe(404)
+})
+
+test('the phone draws the Casa and the two side by side, and what each one said of a film stays on the server (#3196)', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  await toldSession(engine, { owner: 'bruno', account })
+  const casa = (await (
+    await ask('estatisticas?casa=' + tvCasa, bearer('phone'))
+  ).json()) as HouseholdStats
+  expect(casa.values).toMatchObject({
+    sessions: 1,
+    told: 1,
+    chosen: [{ title: 'Pequenos Milagres', reactions: [] }],
+  })
+  expect(casa.values.people.map(({ key, name }) => [key, name])).toEqual([
+    ['bruno', 'Bruno'],
+    ['iara', 'Iara'],
+    ['teo', 'Teo'],
+  ])
+  const both = (await (
+    await ask('estatisticas?p=bruno,iara', bearer('phone'))
+  ).json()) as PersonalStats
+  expect(both.together?.group).toMatchObject({
+    sessions: 1,
+    chosen: [{ title: 'Pequenos Milagres', reactions: [] }],
+  })
+  const { sides, pair } = both.together!.compare
+  expect(sides.map(({ person }) => person.name)).toEqual(['Você', 'Iara'])
+  // The same colour beside the other as in the Casa.
+  expect(sides.map(({ person }) => person.color)).toEqual(
+    casa.values.people.slice(0, 2).map(({ color }) => color),
+  )
+  expect(pair?.bothSeen).toBe(both.comparison?.bothSeen)
 })
 
 test('a comparison uses the same period for both people and refuses unknown viewers (#2367)', async () => {
@@ -1070,6 +1190,11 @@ test('Entrada pessoal: she makes, edits, copies and deletes Listas from the phon
     films: expect.arrayContaining([
       expect.objectContaining({ id: 'tt9000101' }),
     ]),
+  })
+  // The séries too, anime or not (#3189).
+  const shows = await ask('lista-filmes?q=Pequenos Espíritos', bearer('phone'))
+  expect(await shows.json()).toMatchObject({
+    films: [{ id: 'tt9271302', kind: 'show', anime: true }],
   })
   const created = (await (
     await act(ask, 'lista-criar', { title: 'Faróis' })

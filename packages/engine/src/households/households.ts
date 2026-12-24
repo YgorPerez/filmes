@@ -5,7 +5,6 @@ import {
   accountByPerson,
   authorOf,
   DataStore,
-  eraseHouseholds,
   readAccounts,
   writeAccounts,
 } from '../data/DataStore.ts'
@@ -40,11 +39,13 @@ import {
   readHouseholdFile,
   readHouseholds,
   writeHousehold,
-  householdFiles,
+  removeHousehold,
   membership,
   tvGrants,
+  withTvGrants,
   type Household,
 } from './Household.ts'
+import { presenteName } from '../sessions/history.ts'
 import { text } from '../sqlite/row.ts'
 import { seal, sealedOf, sealingKey, unseal } from './sealed.ts'
 import { displayTitleSql } from '../catalog/title.ts'
@@ -185,15 +186,15 @@ const nameOf = (raw: string) => {
 }
 
 /** One commit, by the Dono, that changes the Casa she can see. */
-export const change = <A>(
+export const change = <A, R = never>(
   slug: string,
   message: string,
   use: (
     h: Household,
     dono: Person,
     db: Connection | null,
-  ) => Effect.Effect<A, EngineError | SqliteError, DataStore>,
-): Effect.Effect<A, WriteError, DataStore | Run> =>
+  ) => Effect.Effect<A, EngineError | SqliteError, DataStore | R>,
+): Effect.Effect<A, WriteError, DataStore | Run | R> =>
   Effect.gen(function* () {
     const dono = yield* requester
     const store = yield* DataStore
@@ -252,6 +253,7 @@ export const createHousehold = Effect.fnUntraced(function* (
           arrivals: new Map(),
           rest: new Map(),
         }
+        yield* removeHousehold(household.slug)
         yield* writeHousehold(household)
         yield* followAcross(db, claimed, members, members, today)
         return toJson(household)
@@ -505,7 +507,8 @@ export const removeHouseholdMember = (
         )
       const rest = new Map(h.rest)
       rest.delete(membership(person.slug))
-      const removed = { ...h, members, rest }
+      // The TVs forget the phones she brought (#3035).
+      const removed = withTvGrants({ ...h, members, rest }, tvGrants(h))
       yield* writeHousehold(removed)
       return toJson(removed)
     }),
@@ -567,7 +570,7 @@ export const sessionHousehold = (
     deleted: h === null,
   }))
 
-/** Deletes the Casa's document. Its Sessions stay, with a `casa` slug
+/** Deletes the Casa's documents and rows. Its Sessions stay, with a `casa` slug
  * that no longer finds one. */
 export const deleteHousehold = (input: {
   readonly household: string
@@ -577,15 +580,7 @@ export const deleteHousehold = (input: {
   DataStore | Run | Environment | Sqlite
 > =>
   change(input.household, 'excluir', (h) =>
-    Effect.gen(function* () {
-      const store = yield* DataStore
-      for (const path of householdFiles(h.slug)) yield* store.remove(path)
-      return { household: h.slug }
-    }),
-  ).pipe(
-    Effect.tap((deleted) =>
-      writeAccounts((db) => eraseHouseholds(db, [deleted.household])),
-    ),
+    Effect.as(removeHousehold(h.slug), { household: h.slug }),
   )
 
 // The Lista da Casa [household list] (#502): the films a Casa wants to see ("queremos ver"). Any member puts a film
@@ -670,7 +665,7 @@ const listOf = (
           title: row === undefined ? e.film : text(row, 'titulo'),
           year: typeof year === 'number' ? year : null,
           addedBy: e.addedBy,
-          addedByName: names.get(e.addedBy) ?? e.addedBy,
+          addedByName: presenteName(e.addedBy, names),
           addedOn: e.addedOn,
         }
       }),
@@ -769,7 +764,7 @@ export const householdListFilms = (
       (yield* readPeople).map((p) => [p.slug, p.name] as const),
     )
     return new Map(
-      h.list.map((e) => [e.film, names.get(e.addedBy) ?? e.addedBy] as const),
+      h.list.map((e) => [e.film, presenteName(e.addedBy, names)] as const),
     )
   })
 

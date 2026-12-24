@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { DIARY } from '@filmes/finder/diary'
+import { anyKind } from '@filmes/finder/kind-choices'
 import { seenText } from '@filmes/finder/seen-words'
 import {
   seriesLabel,
@@ -8,12 +9,15 @@ import {
   episodeLabel,
   type HistorySeries,
 } from '@filmes/finder/social-views'
+import { HISTORY_PATH } from '#/content/history-paths'
 import { removeEpisode } from '#/content/film-page'
 import type { HistoryNotice } from '#/content/person-action'
 import type { HistoryCard } from '#/platform/lists'
 import { YOU_BACK } from './dates'
+import type { KindCut } from '#/content/kinds-address'
 import { DiaryEntry } from './diary-entry'
-import { DiaryMonths, type DiaryView } from './diary-grid'
+import { DiaryKinds, DiaryMonths } from './diary-grid'
+import type { DiaryView } from './diary-view'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
@@ -21,7 +25,6 @@ import { Alert, EmptyState } from './ds/notice'
 import { Screen } from './ds/page-head'
 import { Toast, ToastRegion } from './ds/toast'
 import type { MorePages } from './feed'
-import { myHistoryQuery } from './social-queries'
 
 // `/diario`, her Diário (#2983, map #2937 D31; the Histórico of #1743): every time she saw a title, from every source, as
 // posters by month (`diary-grid.tsx`). A tap opens the entry (`diary-entry.tsx`), where Editar and Apagar are; a post
@@ -35,7 +38,9 @@ export function DiaryScreen({
   more,
   onPosted,
   onNoticeSeen,
-}: {
+  kinds = {},
+  onKinds = () => undefined,
+}: Partial<KindCut> & {
   diary: DiaryView | null
   notice?: HistoryNotice
   more?: MorePages
@@ -46,27 +51,24 @@ export function DiaryScreen({
     <Screen
       title={DIARY.title}
       lead={
-        diary !== null && diary.items.length > 0
+        diary !== null && (diary.items.length > 0 || anyKind(kinds))
           ? seenText(diary.counts)
           : undefined
       }
       back={YOU_BACK}
       wide
-      actions={
-        <AppLink
-          href="/explorar"
-          aria-label={DIARY.registerHint}
-          className={buttonClass({ variant: 'secondary', size: 'compact' })}
-        >
-          <Icon name="plus" size={18} />
-          {DIARY.register}
-        </AppLink>
-      }
+      actions={<Register />}
     >
       {diary === null ? (
         <Alert>{DIARY.refusals.indisponivel}</Alert>
       ) : (
-        <Entries diary={diary} more={more} onPosted={onPosted} />
+        <Entries
+          diary={diary}
+          more={more}
+          onPosted={onPosted}
+          kinds={kinds}
+          onKinds={onKinds}
+        />
       )}
       <ToastRegion>
         {notice && (
@@ -83,11 +85,26 @@ export function DiaryScreen({
   )
 }
 
+function Register() {
+  return (
+    <AppLink
+      href="/explorar"
+      aria-label={DIARY.registerHint}
+      className={buttonClass({ variant: 'secondary', size: 'compact' })}
+    >
+      <Icon name="plus" size={18} />
+      {DIARY.register}
+    </AppLink>
+  )
+}
+
 function Entries({
   diary,
   more,
   onPosted,
-}: {
+  kinds,
+  onKinds,
+}: KindCut & {
   diary: DiaryView
   more?: MorePages
   onPosted: () => void
@@ -103,10 +120,16 @@ function Entries({
   return (
     <>
       {series.length > 0 && <Episodes series={series} />}
+      <DiaryKinds
+        diary={diary}
+        kinds={kinds}
+        path={HISTORY_PATH}
+        onKinds={onKinds}
+      />
       {items.length > 0 && (
         <DiaryMonths diary={diary} more={more} opens={opens} />
       )}
-      {items.length === 0 && series.length === 0 && (
+      {items.length === 0 && !anyKind(kinds) && series.length === 0 && (
         <EmptyState icon="film" title={DIARY.empty.title}>
           {DIARY.empty.body}
         </EmptyState>
@@ -133,7 +156,7 @@ function useEpisodeRemoval() {
         setStatus('failed')
         return
       }
-      await client.invalidateQueries({ queryKey: myHistoryQuery().queryKey })
+      await client.invalidateQueries({ queryKey: ['historico'] })
       setStatus('idle')
     } catch {
       setStatus('failed')

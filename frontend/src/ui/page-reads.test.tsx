@@ -4,14 +4,17 @@
 import {
   createMemoryHistory,
   createRootRoute,
+  createRootRouteWithContext,
   createRoute,
   createRouter,
   Outlet,
   RouterProvider,
 } from '@tanstack/react-router'
+import { QueryClient } from '@tanstack/react-query'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { LoadFailed } from './lost-page'
+import NavigationRecovery from './navigation-recovery'
 import { readFetch } from './page-reads'
 import { PageSkeleton } from './page-skeleton'
 
@@ -144,4 +147,71 @@ it('a change she makes is never sent twice nor cut short', async () => {
     readFetch('/_serverFn/rate', { method: 'POST' }),
   ).rejects.toThrow('network')
   expect(send).toHaveBeenCalledTimes(1)
+})
+
+it('a page dropped behind a video is read again when she opens it later', async () => {
+  let broken = true
+  const asked = vi.fn<() => Promise<Response>>(() =>
+    Promise.resolve(new Response('', { status: broken ? 500 : 200 })),
+  )
+  vi.stubGlobal('fetch', asked)
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  })
+  const root = createRootRouteWithContext<{ owner: null }>()({
+    component: () => (
+      <>
+        <NavigationRecovery />
+        <Outlet />
+      </>
+    ),
+  })
+  const router = createRouter({
+    routeTree: root.addChildren([
+      createRoute({
+        getParentRoute: () => root,
+        path: '/',
+        component: () => (
+          <dialog open>
+            <div data-playing="" />
+          </dialog>
+        ),
+      }),
+      createRoute({
+        getParentRoute: () => root,
+        path: '/chegou',
+        component: () => 'Chegou',
+        loader: () =>
+          queryClient.ensureQueryData({
+            queryKey: ['arrivals'],
+            queryFn: async () => {
+              const answer = await readFetch('/_serverFn/a', { method: 'GET' })
+              if (!answer.ok) throw new Error('refused')
+              return true
+            },
+          }),
+      }),
+    ]),
+    context: { owner: null },
+    history: createMemoryHistory({ initialEntries: ['/'] }),
+    defaultErrorComponent: LoadFailed,
+  })
+  const { container } = render(<RouterProvider router={router} />)
+  await pass(0)
+  const video = container.querySelector('[data-playing]')
+  expect(video).not.toBeNull()
+
+  await act(async () => void router.navigate({ to: '/chegou' }))
+  await pass(200)
+  expect(asked).toHaveBeenCalledTimes(2)
+  expect(screen.getByRole('alert').textContent).toBe('A página não abriu.')
+  // The same element: the video was never taken off the page.
+  expect(container.querySelector('[data-playing]')).toBe(video)
+  expect(router.state.location.pathname).toBe('/')
+
+  broken = false
+  await act(async () => void router.navigate({ to: '/chegou' }))
+  await pass(200)
+  expect(asked).toHaveBeenCalledTimes(3)
+  expect(screen.getByText('Chegou')).toBeTruthy()
 })

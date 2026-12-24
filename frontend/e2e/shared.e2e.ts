@@ -6,6 +6,7 @@ import {
   pairTv,
   setHouseholdLogin,
 } from '@filmes/engine'
+import { finderQrUrl } from '@filmes/finder/finder-qr'
 import {
   engineRun,
   addPerson,
@@ -57,7 +58,7 @@ async function expectGroupRestored(
       page.getByRole('button', { name, exact: true }),
     ).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('status')).toHaveText(
-    `${chooser} escolhe, e o filme começa de onde parou.`,
+    `${chooser} escolhe, e o título começa de onde parou.`,
   )
   await snap(page, test.info(), `grupo-${chooser}`)
   // Quem escolhe takes the chosen look: the submit is the one velvet (#2731).
@@ -70,7 +71,7 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   ).toBeFocused()
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
   const status = page.getByRole('status')
-  await expect(status).toHaveText('Comece por quem escolhe o filme.')
+  await expect(status).toHaveText('Comece por quem escolhe o título.')
   // The first one tapped chooses; taking them out passes it to the next.
   const iara = page.getByRole('button', { name: 'Iara', exact: true })
   await iara.click()
@@ -79,13 +80,13 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   )
   await page.getByRole('button', { name: 'Bruno', exact: true }).click()
   await expect(status).toHaveText(
-    'Iara escolhe, e o filme começa de onde parou.',
+    'Iara escolhe, e o título começa de onde parou.',
   )
   await iara.click()
   await expect(page.getByText('Continuar com 2 pessoas')).toHaveCount(0)
   await iara.click()
   await expect(status).toHaveText(
-    'Bruno escolhe, e o filme começa de onde parou.',
+    'Bruno escolhe, e o título começa de onde parou.',
   )
   await snap(page, info, 'picker-group')
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
@@ -97,10 +98,9 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
     page.getByRole('region', { name: 'Sessão de hoje' }),
   ).toContainText('Bruno e Iara')
   await expect(page.getByRole('region', { name: 'Para vocês' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveAttribute(
-    'href',
-    '/perfis',
-  )
+  await expect(
+    page.getByRole('link', { name: 'O que assistir?' }),
+  ).toHaveAttribute('href', '/perfis')
   await snap(page, info, 'recommendations')
   await page.getByRole('link', { name: 'Explorar' }).click()
   await expect(
@@ -504,7 +504,14 @@ async function rateFromResults(
     scale.getByRole('button', { name: '4 de 5 estrelas', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
-  await choose('Voltar ao Explorar · Iara')
+  await expect(
+    page.getByRole('button', { name: 'Dar notas · Iara' }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await snap(page, info, 'rate-grid')
+  await choose('Dar notas · Iara')
+  await expect(
+    page.getByRole('button', { name: 'Dar notas · Iara' }),
+  ).toHaveAttribute('aria-pressed', 'false')
   await expect(page).toHaveURL(address)
 }
 
@@ -525,12 +532,16 @@ async function pickChip(page: Page, name: string, choice: string) {
   await facet.getByRole('button', { name: /^Ver \d+/ }).click()
 }
 
-/** The Filtros sheet, a full screen on the phone. */
-async function openFilters(page: Page) {
+/** A row of Filtros' Mais filtros, open on its page. */
+async function openFilters(page: Page, row: string) {
   const button = page.getByRole('button', { name: /^Filtros/ })
   await reactHydrated(button)
   await button.click()
-  return page.getByRole('dialog', { name: 'Filtros' })
+  await page
+    .getByRole('dialog', { name: 'Filtros' })
+    .getByRole('button', { name: new RegExp(`^${row}`) })
+    .click()
+  return page.getByRole('dialog', { name: row })
 }
 
 async function exploreTitles(page: Page, info: TestInfo) {
@@ -543,7 +554,7 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await expect(covers.nth(1)).toBeFocused()
   await pickChip(page, 'Gênero', 'Drama')
   await pickChip(page, 'Ano', 'anos 2010')
-  const filters = await openFilters(page)
+  const filters = await openFilters(page, 'Votos e classificação')
   await filters.getByRole('button', { name: '1 mil ou mais' }).click()
   const apply = filters.getByRole('button', { name: /^Ver \d+ títulos?$/ })
   await expect(apply).toBeVisible()
@@ -575,9 +586,7 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await reactHydrated(search)
   await expect(search).toHaveValue('zzzzzz')
   await search.press('Enter')
-  await expect(
-    page.getByText('Nenhum filme ou série encontrado.'),
-  ).toBeVisible()
+  await expect(page.getByText('Nenhum título encontrado.')).toBeVisible()
   await snap(page, info, 'no-results')
   await exploreBeforeHydration(page, results)
   await page.getByRole('link', { name: 'Buscar em todo o catálogo' }).click()
@@ -613,9 +622,7 @@ async function exploreBeforeHydration(page: Page, results: string) {
     await expect(drama).toBeVisible()
     await tab.getByRole('link', { name: 'Buscar em todo o catálogo' }).click()
     await expect(tab).not.toHaveURL(page.url())
-    await expect(
-      tab.getByText('Nenhum filme ou série encontrado.'),
-    ).toBeVisible()
+    await expect(tab.getByText('Nenhum título encontrado.')).toBeVisible()
     await expect(drama).toHaveCount(0)
 
     await tab.goto(results, { waitUntil: 'commit' })
@@ -663,7 +670,7 @@ async function exploreServicesAndGroup(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('link', { name: 'Só o que ninguém viu' }),
   ).toBeVisible()
-  const filters = await openFilters(page)
+  const filters = await openFilters(page, 'Votos e classificação')
   await filters.getByRole('button', { name: '1 mil ou mais' }).click()
   await filters.getByRole('button', { name: /^Ver (até )?\d/ }).click()
   await expect(
@@ -731,6 +738,8 @@ test(
       })
     }).toPass({ timeout: 10000 })
     await snap(page, info, 'approve', panel)
+    // Before React has the form, the browser sends it and leaves the page.
+    await reactHydrated(panel.getByLabel('Código de administração'))
     await panel.getByLabel('Código de administração').fill('ADM-INVALID')
     await panel.getByRole('button', { name: 'Autorizar administração' }).click()
     await expect(panel.getByRole('alert')).toContainText('Código inválido')
@@ -763,6 +772,73 @@ async function openApprovals(page: Page) {
   await reactHydrated(fold)
   await fold.click()
 }
+test(
+  'the QR of an administration opens its approval through the Google login, and only the person approves',
+  { tag: '@layout' },
+  async ({ page, baseURL }, info) => {
+    const { household } = await engineRun((engine) =>
+      engine.run(
+        createHousehold({
+          name: 'Casa do QR ' + info.project.name,
+          members: [],
+        }),
+        { owner: 'bruno' },
+      ),
+    )
+    const tv = await engineRun((engine) =>
+      engine.run(pairTv(household, true), { owner: 'bruno' }),
+    )
+    const post = (action: string, proof?: string) =>
+      page.request.post('/api/tv/administrar', {
+        headers: { authorization: 'Bearer ' + tv.deviceToken },
+        data: { action, proof },
+      })
+    const started = (await (await post('start')).json()) as {
+      household: string
+      code: string
+      proof: string
+    }
+    const url = finderQrUrl(
+      {
+        kind: 'admin',
+        household: started.household,
+        device: tv.id,
+        code: started.code,
+      },
+      new URL(baseURL!).origin,
+    )
+    await page.goto(url)
+    await page.getByRole('link', { name: 'Entrar com Google' }).click()
+    await page.getByLabel('E-mail').fill('bruno@example.org')
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await pastSignUpStep(page)
+    const code = page.getByLabel('Código de administração')
+    await expect(code).toHaveValue(started.code)
+    await expect(code).toBeInViewport()
+    const answer = await page.request.get(url)
+    // The code stays on the site, and a form posted before the page is ready
+    // still says where it comes from.
+    expect(answer.headers()['referrer-policy']).toBe('same-origin')
+    expect(answer.headers()['cache-control']).toContain('no-store')
+    await snap(page, info, 'approval-qr')
+    // An id that reads as a number arrives whole: the page looks it up.
+    await page.goto(url.replace(tv.id, '12e4567890123456'))
+    await expect(
+      page.getByText('O aparelho deste QR não está nesta Casa.'),
+    ).toBeVisible()
+    await page.goto(url)
+    await expect(code).toHaveValue(started.code)
+    // Opening the page approved nothing.
+    expect((await post('open', started.proof)).status()).toBe(403)
+    await reactHydrated(code)
+    await page.getByRole('button', { name: 'Autorizar administração' }).click()
+    await expect(notice(page)).toHaveText(
+      'Administração autorizada. Volte ao aparelho.',
+    )
+    expect(page.url()).not.toContain(started.code)
+    expect((await post('open', started.proof)).status()).toBe(200)
+  },
+)
 
 async function checkPersonalApproval(
   page: Page,

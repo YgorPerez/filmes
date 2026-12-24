@@ -30,4 +30,15 @@ class PlayerPanelLayoutTest {
         assertEquals(0, shown.getValue("Aparência da legenda"))
         assertEquals(0, shown.getValue("Padrão"))
     }
+
+    @Test fun theCheckedRowKeepsItsNoteUnderItsName() {
+        val app = RuntimeEnvironment.getApplication()
+        val panel = PlayerPanel(app) {}
+        panel.open("Voz", { listOf(PanelSection("audio", "", listOf(PanelChoice("Alemão", true, "comentário") {}))) })
+        panel.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(2000, MeasureSpec.AT_MOST))
+        panel.layout(0, 0, 960, panel.measuredHeight)
+        val row = panel.allViews.filterIsInstance<TextView>().first { it.text.endsWith("comentário") }
+        val name = row.layout.getPrimaryHorizontal(row.text.indexOf("Alemão"))
+        assertEquals(name, row.layout.getPrimaryHorizontal(row.text.indexOf("comentário")), 1f)
+    }
 }

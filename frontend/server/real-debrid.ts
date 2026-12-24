@@ -1,6 +1,7 @@
 // Only the public addon sees the catalog id. Only Real-Debrid receives the bearer.
 import { languageBase } from '@filmes/finder/source-details'
 import { withLiveSeeds } from './live-seeds'
+import { timed } from './playback-stages'
 import { rankedRecovery } from './ranked-recovery'
 import {
   preferLastFile,
@@ -713,7 +714,7 @@ async function rankedCandidates(
   const [found, cached] = await Promise.all([
     // The public listing can have other waiters. Only cancel this play’s private work.
     discover(media, deadline, from, options.refresh),
-    held(key, signal),
+    timed('debrid-list', () => held(key, signal)),
   ])
   // Seeds only matter for what the device plays as a torrent, and never for
   // what Real-Debrid already holds (#2814).
@@ -765,13 +766,21 @@ function openRanked(
       skipped: 0,
       rejected: new Set<string>(),
     }
-  if (heldRecovery(options, viaDebrid, cached))
-    return recoveryOpening(viaDebrid, key, signal, options, cached, compatible)
-  return firstOpening(
-    firstBatch(media, options, compatible),
-    key,
-    signal,
-    options,
+  const recovery = heldRecovery(options, viaDebrid, cached)
+  return timed<
+    Awaited<ReturnType<typeof recoveryOpening | typeof firstOpening>>
+  >(
+    'debrid-open',
+    () =>
+      recovery
+        ? recoveryOpening(viaDebrid, key, signal, options, cached, compatible)
+        : firstOpening(
+            firstBatch(media, options, compatible),
+            key,
+            signal,
+            options,
+          ),
+    (opened) => 'url' in opened,
   )
 }
 

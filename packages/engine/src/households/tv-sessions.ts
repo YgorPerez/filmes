@@ -23,6 +23,14 @@ import {
   waitingOf,
   type CastVotesRequest,
 } from '../sessions/votes.ts'
+import {
+  expandSeed,
+  SEED_PICKS_MAX,
+  seedGrid,
+  type SeedGridRequest,
+  type SeedTile,
+} from '../recommendation/candidates.ts'
+import { groupLimit } from './child-limit.ts'
 import { groupMembers, tvSession, type GroupAccess } from './history.ts'
 
 // The Sessões of a Casa on its TV and phone (#2156, map #2146). A paired
@@ -176,6 +184,55 @@ export const tvRepeatSession = Effect.fnUntraced(function* (
   )
   const { attendees: _, ...asked } = versionRequest(currentVersion(front))
   return yield* tvSession(token, attendees, asked)
+})
+
+/** The tiles of Parecido com on the device (#3192): the grid of the site for
+ * these members of the Casa, one alone too, or with `film` the titles like
+ * the one she just picked. It opens on what one of them has seen, or on
+ * every title where that is none. Never whose Nota brought a tile, and only
+ * what the youngest child among them may see. */
+export const tvSeeds = Effect.fnUntraced(function* (
+  token: GroupAccess,
+  request: Pick<SeedGridRequest, 'attendees' | 'kind' | 'anime'> & {
+    readonly film?: string
+    readonly shown?: readonly string[]
+  },
+) {
+  const group = yield* groupMembers(token)
+  const { film, shown = [], ...asked } = request
+  if (!ofTheCasa(group, asked.attendees))
+    return yield* engineError(
+      'invalid_usage',
+      'Os Presentes são da Casa e têm o perfil aberto neste aparelho.',
+    )
+  const limit = yield* groupLimit(asked.attendees)
+  const filters = limit ? { maxAgeRating: limit.maxRating } : {}
+  if (film !== undefined)
+    return {
+      tiles: (yield* expandSeed({
+        ...asked,
+        filters,
+        filmId: film,
+        shown,
+      })).map(seedTile),
+      maxPicks: SEED_PICKS_MAX,
+    }
+  const seen = yield* seedGrid({
+    ...asked,
+    filters: { ...filters, seen: 'seen' },
+  })
+  const { tiles } = seen.tiles.length
+    ? seen
+    : yield* seedGrid({ ...asked, filters })
+  return { tiles: tiles.map(seedTile), maxPicks: SEED_PICKS_MAX }
+})
+
+/** A tile without its `origin`, which would say someone rated it. */
+const seedTile = ({ id, title, year, newToThem }: SeedTile) => ({
+  id,
+  title,
+  year,
+  newToThem,
 })
 
 /** The Sessões of the Casa the device lists, the latest first: every open

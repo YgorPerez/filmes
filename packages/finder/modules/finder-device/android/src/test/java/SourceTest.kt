@@ -17,9 +17,9 @@ import androidx.media3.ui.PlayerView
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -31,6 +31,7 @@ import kotlin.time.TimeSource
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, shadows = [EpisodeDownloadTest.AtomicRename::class])
 class SourceTest {
+    @get:Rule val screens = Screens()
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun savedPreferencesDownloadOnlyTheSuccessorForThePrimaryViewer() {
         finishEpisode()
@@ -168,9 +169,13 @@ class SourceTest {
             it.isShown && it.contentDescription?.toString()?.startsWith(prefix) == true
         }
         bar("Voz").performClick()
-        entry("Faixa 1 · Inglês")
+        // Voz comes first; Idioma do áudio, under it, has the same names.
+        fun voice(label: String) = screen.allViews.first {
+            it.isShown && it.contentDescription?.toString()?.startsWith(label) == true
+        }
+        assertEquals("Inglês, escolhido", voice("Inglês").contentDescription)
         assertFalse(screen.allViews.any { it.isShown && it.contentDescription?.toString()?.startsWith("Legenda,") == true })
-        entry("Faixa 2 · Português").performClick()
+        voice("Português").performClick()
         assertEquals(listOf(1), player.trackSelectionParameters.overrides.values.single().trackIndices)
         closePanel()
         bar("Legenda").performClick()
@@ -261,11 +266,9 @@ class SourceTest {
         player.seekTo(17000)
         player.pause()
         bar("Voz").performClick()
-        val alternative = screen.allViews.filterIsInstance<Button>().single {
-            it.isShown && it.text.startsWith("Outras fontes com áudio")
+        val alternative = screen.allViews.filterIsInstance<Button>().first {
+            it.isShown && it.text.toString() == "Português"
         }
-        assertTrue(alternative.text.contains("Português"))
-        assertTrue(alternative.text.contains("720p"))
         alternative.performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(1, phone.request.getInt("from"))
@@ -277,7 +280,7 @@ class SourceTest {
 
     private fun source(n: Int) = JSONObject("""{"url":"https://fixture.test/$n","next":$n,"sources":[1,2]}""")
     private val intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"]}""")
-    private val controller by lazy { Robolectric.buildActivity(Phone::class.java, intent).setup() }
+    private val controller by lazy { screens.open(Phone::class.java, intent) }
     private val phone by lazy { controller.get() }
     private val screen by lazy { phone.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup }
     private val views get() = screen.allViews.filterIsInstance<PlayerView>().toList()
@@ -573,7 +576,7 @@ class SourceTest {
         shownButton("Tentar novamente").performClick()
         phone.worker.runAll()
         shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(2, phone.posts.size)
+        assertEquals(2, phone.posts.count { it.first != "desfecho" })
         phone.finish()
     }
 
@@ -730,7 +733,7 @@ class SourceTest {
         }
         assertTrue(screen.allViews.filterIsInstance<Button>().any { it.text == "Trocar fonte" })
         assertTrue(screen.allViews.filterIsInstance<TextView>().any {
-            it.text == "Tentamos 3 fontes deste filme e nenhuma abriu."
+            it.text == "Tentamos 3 fontes deste título e nenhuma abriu."
         })
         controller.destroy()
     }
@@ -1799,7 +1802,7 @@ class SourceTest {
             .put("linkId", "link-$n").put("sources", org.json.JSONArray("[1,2,3,4]")).put("sourceDetails", details)
         fun outcomes(): List<JSONObject> {
             phone.worker.runAll()
-            return phone.posts.filter { it.first == "desfecho" }.map { it.second }
+            return phone.posts.filter { it.first == "desfecho" && !it.second.has("stages") }.map { it.second }
         }
         val context = phone.request.getJSONObject("context")
         assertEquals(if (tv) "tv" else "phone", context.getString("device"))
@@ -1810,6 +1813,14 @@ class SourceTest {
         ready()
         PlayerEvents.listener.onRenderedFirstFrame()
         val first = outcomes().single()
+        // The play itself is told once it has a frame and enough to go on, stage by stage (#3236).
+        val play = phone.posts.map { it.second }.single { it.has("stages") }
+        assertEquals(listOf("app", "debrid", context.toString()),
+            listOf(play.getString("client"), play.getString("route"), play.getJSONObject("context").toString()))
+        val stages = play.getJSONObject("stages")
+        assertEquals(setOf("list", "playerReady", "firstFrame"), stages.keys().asSequence().toSet())
+        assertTrue(stages.getLong("list") >= 700)
+        assertFalse(Regex("1111|fixture|link-|tt9000101|bruno|home").containsMatchIn(play.toString()))
         assertEquals("""{"provider":"torrentio","route":"debrid","context":$context,"played":true}""",
             JSONObject(first.toString()).apply { remove("firstFrame") }.toString())
         assertTrue(first.getLong("firstFrame") >= android.os.SystemClock.elapsedRealtime() - asked - 1)
@@ -1831,7 +1842,37 @@ class SourceTest {
         assertEquals(listOf(true, false), reports.map { it.getBoolean("played") })
         assertEquals("brazuca", reports[1].getString("provider"))
         assertFalse(reports[1].has("firstFrame"))
+        assertEquals(1, phone.posts.count { it.second.has("stages") })
         for (report in reports) assertFalse(Regex("1111|4444|fixture|link-|tt9000101|bruno|home").containsMatchIn(report.toString()))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun leavingBeforeTheFirstFrameTellsHowLongSheWaited() {
+        shadowOf(phone.mainLooper).idleFor(java.time.Duration.ofSeconds(5))
+        phone.finish()
+        phone.worker.runAll()
+        val play = phone.posts.single { it.first == "desfecho" }.second
+        val stages = play.getJSONObject("stages")
+        assertEquals(setOf("left"), stages.keys().asSequence().toSet())
+        assertTrue(play.toString(), stages.getLong("left") >= 5_000)
+        assertFalse(Regex("tt9000101|bruno|home").containsMatchIn(play.toString()))
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aPlayThatFindsNoSourceIsToldAsFailedAndTryingAgainIsAnotherPlay() {
+        fun plays(): List<Set<String>> {
+            phone.worker.runAll()
+            return phone.posts.map { it.second }.filter { it.has("stages") }
+                .map { it.getJSONObject("stages").keys().asSequence().toSet() }
+        }
+        phone.answer(JSONObject("""{"error":"no_source","status":404}"""))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(setOf("failed")), plays())
+        shownButton("Tentar novamente").performClick()
+        phone.answer(source(1))
+        PlayerEvents.listener.onRenderedFirstFrame()
+        ready()
+        assertEquals(listOf(setOf("failed"), setOf("list", "firstFrame", "playerReady")), plays())
     }
 
     private fun press(code: Int) {

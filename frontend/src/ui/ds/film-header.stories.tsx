@@ -400,7 +400,7 @@ function Lines() {
           deu 10 de 10 a Cais (2010), da mesma série
         </EvidenceLine>
         <EvidenceLine strength="moderate">
-          3 pessoas de gosto parecido deram 9,6 de 10 em média a este filme
+          3 pessoas de gosto parecido deram 9,6 de 10 em média a este título
         </EvidenceLine>
         <EvidenceLine strength="weak" against>
           deu 4 de 10 a O Farol de Areia (2012), também de Helena Prado

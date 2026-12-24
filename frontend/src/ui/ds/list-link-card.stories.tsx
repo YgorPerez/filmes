@@ -22,10 +22,10 @@ const meta = {
   args: {
     title: 'Noites de chuva',
     owner: 'Uma Lista de Ana Ruiz',
-    count: '12 filmes, numerada',
+    count: '12 títulos, numerada',
     ranked: true,
     films: FILMS,
-    label: 'Noites de chuva: Uma Lista de Ana Ruiz · 12 filmes, numerada',
+    label: 'Noites de chuva: Uma Lista de Ana Ruiz · 12 títulos, numerada',
   },
   decorators: [dark],
 } satisfies Meta<typeof ListLinkCard>
@@ -66,10 +66,10 @@ export const Unranked: Story = {
     title:
       'Os filmes que a gente viu no sítio da vó naquele verão em que choveu todos os dias sem parar',
     ranked: false,
-    count: '3 filmes',
+    count: '3 títulos',
     films: FILMS.slice(0, 3),
     label:
-      'Os filmes que a gente viu no sítio: Uma Lista de Ana Ruiz · 3 filmes',
+      'Os filmes que a gente viu no sítio: Uma Lista de Ana Ruiz · 3 títulos',
   },
   play: async ({ canvasElement }) => {
     const card = within(canvasElement).getByRole('img', {
