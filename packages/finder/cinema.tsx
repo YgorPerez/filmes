@@ -814,6 +814,14 @@ function ShelfTrack({
     const offset = place.along(row.key)
     setLast((was) => cardsNear({ ...size, offset }, was))
   }
+  // New rows came over the card she is on: it has the focus already, and only
+  // that event brings the shelf's heading with it (#3426).
+  const landAgain = useEffectEvent(() => {
+    if (focusIndex >= 0) bring()
+  })
+  useEffect(() => {
+    if (aim) landAgain()
+  }, [aim])
   const line = (
     <ScrollView
       horizontal
