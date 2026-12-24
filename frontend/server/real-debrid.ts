@@ -98,7 +98,7 @@ async function providerReply(reply: Response) {
 export async function call(
   key: string,
   signal: AbortSignal,
-  operation: 'account' | 'add' | 'select' | 'info' | 'link' | 'remove',
+  operation: 'add' | 'select' | 'info' | 'link' | 'remove',
   path: string,
   fields?: Record<string, string>,
 ) {
@@ -115,7 +115,7 @@ export async function call(
     if (!reply.ok) {
       const code = await rejectionCode(reply)
       throw new ProviderFailure(
-        rejectionReason(status, code, operation !== 'account'),
+        rejectionReason(status, code, true),
         operation + '/rejected',
         status,
         code,
@@ -184,19 +184,6 @@ export async function convertedFile(
   return { url: modelUrl, duration, video: text(video?.codec), audio }
 }
 
-export async function validateAccount(key: string) {
-  try {
-    const { data: account } = await call(
-      key,
-      AbortSignal.timeout(5000),
-      'account',
-      'user',
-    )
-    return account.type === 'premium' ? 'valid' : 'not_premium'
-  } catch (error) {
-    return reason(error)
-  }
-}
 export function reason(error: unknown) {
   return error instanceof Failure || error instanceof AddonFailure
     ? error.message

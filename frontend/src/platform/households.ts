@@ -22,7 +22,6 @@ import {
   refreshAddon,
   resolveAddon,
   torrentSources,
-  validateAccount,
 } from '../../server/real-debrid'
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
@@ -205,7 +204,6 @@ import {
   setHouseholdDeepl,
   removeHouseholdDeepl,
   type HouseholdDeeplStatus,
-  enableTorrentio,
   removeHouseholdDebrid,
   readHouseholdOpenSubtitles,
   setHouseholdOpenSubtitles,
@@ -218,6 +216,7 @@ import {
   renameHousehold,
   setHouseholdServices,
   setHouseholdDebrid,
+  orderHouseholdDebrid,
   streamingServices,
   type ErrorOutput,
   type ErrorReason,
@@ -938,7 +937,8 @@ export type HouseholdPage = HouseholdHome & {
   /** What a Session started from it takes (#489). */
   defaults: HouseholdDefaults
   services: HouseholdServices
-  debrid: HouseholdDebridStatus | null
+  /** Its debrid services, at most one key each, in its order (#3447). */
+  debrid: readonly HouseholdDebridStatus[]
   /** When its DeepL key was saved (#1944), or null. */
   deepl: HouseholdDeeplStatus | null
   /** The OpenSubtitles account linked (#1956); null without one. */
@@ -976,7 +976,7 @@ interface Households {
   debrid(
     household: string,
     owner: Reader,
-  ): Promise<Outcome<HouseholdDebridStatus | null>>
+  ): Promise<Outcome<readonly HouseholdDebridStatus[]>>
   /** When its DeepL key was saved; null without one or when the engine
    * cannot say (the log says why). */
   deepl(household: string, owner: Reader): Promise<HouseholdDeeplStatus | null>
@@ -1024,6 +1024,7 @@ type KeyAction = Extract<
     kind:
       | 'services'
       | 'debrid'
+      | 'debrid-order'
       | 'debrid-remove'
       | 'deepl'
       | 'deepl-remove'
@@ -1037,6 +1038,7 @@ type As = { owner: string }
 const KEY_ACTIONS: ReadonlySet<string> = new Set<KeyAction['kind']>([
   'services',
   'debrid',
+  'debrid-order',
   'debrid-remove',
   'deepl',
   'deepl-remove',
@@ -1082,7 +1084,7 @@ function memberAction(
   }
 }
 
-/** The Casa's Serviços and keys: the debrid one (#2134), DeepL's (#1944,
+/** The Casa's Serviços and keys: the debrid ones (#2134, #3447), DeepL's (#1944,
  * #2133) and the OpenSubtitles login (#1956). */
 function keyAction(
   engine: Engine,
@@ -1096,6 +1098,11 @@ function keyAction(
       setHouseholdServices({ household, services: action.services }),
       as,
     )
+  if (action.kind === 'debrid-order')
+    return engine.run(
+      orderHouseholdDebrid({ household, services: action.services }),
+      as,
+    )
   const run = (effect: Parameters<Engine['run']>[0]) => () =>
     engine.run(effect, as)
   const [service, steps] = serviceChange(household, action, run)
@@ -1105,12 +1112,19 @@ function keyAction(
 /** Which service a key action changes, and how. */
 function serviceChange(
   household: string,
-  action: Exclude<KeyAction, { kind: 'services' }>,
+  action: Exclude<KeyAction, { kind: 'services' | 'debrid-order' }>,
   run: (effect: Parameters<Engine['run']>[0]) => KeyChange['write'],
 ): [Service, KeyChange] {
   switch (action.kind) {
     case 'debrid-remove':
-      return ['debrid', { write: run(removeHouseholdDebrid({ household })) }]
+      return [
+        'debrid',
+        {
+          write: run(
+            removeHouseholdDebrid({ household, service: action.service }),
+          ),
+        },
+      ]
     case 'deepl-remove':
       return ['deepl', { write: run(removeHouseholdDeepl({ household })) }]
     case 'opensubtitles-remove':
@@ -1351,7 +1365,7 @@ type HouseholdReads = {
   people: readonly HouseholdPerson[]
   services: HouseholdServices
   home: HouseholdHome
-  debrid: HouseholdDebridStatus | null
+  debrid: readonly HouseholdDebridStatus[]
   deepl: HouseholdDeeplStatus | null
   openSubtitles: HouseholdOpenSubtitlesStatus | null
   access: SharedAccess
@@ -1406,13 +1420,13 @@ type TechnicalReads = Pick<
 >
 
 const technicalReads = ([debrid, deepl, openSubtitles, access, tvs]: [
-  Outcome<HouseholdDebridStatus | null>,
+  Outcome<readonly HouseholdDebridStatus[]>,
   HouseholdDeeplStatus | null,
   Outcome<HouseholdOpenSubtitlesStatus | null>,
   SharedAccess,
   Outcome<TvDevice[]>,
 ]): TechnicalReads => ({
-  debrid: succeeded(debrid),
+  debrid: succeeded(debrid) ?? [],
   deepl,
   openSubtitles: succeeded(openSubtitles),
   access,
@@ -1428,7 +1442,8 @@ const technicalState = ({
 }: TechnicalReads): TechnicalState => ({
   access: access.opened && access.status !== null,
   devices: tvs?.length ?? null,
-  debrid: debrid?.service ?? null,
+  // The app names one: the first of the Casa's order.
+  debrid: debrid[0]?.service ?? null,
   deepl: deepl !== null,
   openSubtitles: openSubtitles !== null,
 })
@@ -1611,6 +1626,7 @@ const NOTICES: Record<
   remove: 'tirada',
   services: 'servicos',
   debrid: 'debrid',
+  'debrid-order': 'debrid-ordem',
   'debrid-remove': 'debrid-removido',
   deepl: 'deepl',
   'deepl-remove': 'deepl-removido',
@@ -2204,7 +2220,7 @@ export function episodeAvailability() {
     episode: number,
     credential: PlaybackCredential,
   ) => {
-    if (dynamicSources() && credential?.torrentio) return true
+    if (dynamicSources() && credential?.plays) return true
     const options = sources.get(key(household, film, season, episode)) ?? []
     return options.some((source) => authorizedSource(source, credential))
   }
@@ -2216,7 +2232,7 @@ export const hasFilmSource = (household: string, film: string) =>
 type PlaybackCredential = {
   service: string
   key: string
-  torrentio?: boolean
+  plays?: boolean
 } | null
 const dynamicSources = () => process.env.FILMES_PLAYBACK_SOURCES === undefined
 /** Her Casas an admin let play (#2610): the others show no play action. */
@@ -2243,7 +2259,7 @@ export async function addonHousehold(
         owner: viewer,
       })
       return status.exitCode === 0
-        ? { household, debrid: Boolean(status.output?.torrentio) }
+        ? { household, debrid: status.output.some(({ plays }) => plays) }
         : undefined
     }),
   )
@@ -2253,41 +2269,6 @@ export async function addonHousehold(
     open.find((h) => h.debrid) ??
     open[0]
   )?.household
-}
-async function accountStatus(
-  engine: Engine,
-  owner: Owner,
-  body: Record<string, unknown>,
-) {
-  const house = body.household
-  if (typeof house !== 'string' || typeof body.enabled !== 'boolean')
-    return invalid()
-  const as = { owner: owner.person }
-  const access = await engine.run(
-    playbackCredential(house, [owner.person], null),
-    as,
-  )
-  if (access.exitCode !== 0 || access.output?.service !== 'real-debrid')
-    return forbidden()
-  const key = access.output.key
-  const version = access.output.version
-  if (!version || !dynamicSources()) return invalid()
-  return activate(engine, as, house, version, key, body.enabled)
-}
-async function activate(
-  engine: Engine,
-  as: { owner: string },
-  house: string,
-  version: string,
-  key: string,
-  enabled: boolean,
-) {
-  const status = enabled ? await validateAccount(key) : 'disabled'
-  if (status === 'valid' || !enabled) {
-    const saved = await engine.run(enableTorrentio(house, version, enabled), as)
-    if (saved.exitCode !== 0) return invalid()
-  }
-  return response({ status })
 }
 
 async function validEpisode(engine: Engine, request: PlaybackRequest) {
@@ -2369,7 +2350,7 @@ function addonAuthorization(
   return async function check() {
     const current = await authorize()
     if (current.exitCode !== 0) return playbackDenied(current.output.error)
-    return current.output?.torrentio && current.output.key === key
+    return current.output?.plays && current.output.key === key
       ? null
       : forbidden()
   }
@@ -2461,7 +2442,7 @@ async function addonPlayback(
     episodeExtras(engine, request, body, {
       service: 'real-debrid',
       key,
-      torrentio: true,
+      plays: true,
     }),
     check(),
   ])
@@ -2862,7 +2843,7 @@ const webReachable = (c: Stream) =>
   Boolean(c.webTrackers?.length) || processSignaling().peers(c.hash) > 0
 
 /** The device plays any torrent of the Casa's addons: no key, no service. */
-const torrentCredential = { service: 'torrent', key: '', torrentio: true }
+const torrentCredential = { service: 'torrent', key: '', plays: true }
 
 /** Why a browser does not play the torrent (#2639): it plays no torrent,
  * no peer of it reaches the browser, the browser does not open its format,
@@ -3111,7 +3092,7 @@ function dynamicPlayback(
   authorize: () => Promise<Outcome<PlaybackCredential>>,
   recovery: PlaybackRecovery,
 ) {
-  const key = credential?.torrentio ? credential.key : undefined
+  const key = credential?.plays ? credential.key : undefined
   const route = key === undefined ? 'torrent' : 'debrid'
   return timeResolver(
     body,
@@ -3161,7 +3142,7 @@ async function checkPlayback(
   const { request, access, authorizePlayback } = play
   if (!(await addonTitle(engine, request, asked))) return invalid()
   const credential = access.output
-  if (!dynamicSources() || !credential?.torrentio) return response({})
+  if (!dynamicSources() || !credential?.plays) return response({})
   const body = { ...asked, originalAudio: await originals(engine, asked) }
   const found = await checkTracks(
     request,
@@ -4401,7 +4382,6 @@ const PERSONAL_PLAY: Readonly<
 
 /** What a signed-in browser, or a shared profile, asks for itself: `PERSONAL_PLAY`'s actions and the ones `personalPlayback` answers on its own. */
 const PERSONAL_ACTIONS: ReadonlySet<string> = new Set([
-  'verificar',
   'continuar',
   'desfecho',
   'posicao',
@@ -4495,7 +4475,6 @@ const PERSONAL_OWN = new Map<
     handoffs: Handoffs,
   ) => Promise<Response>
 >([
-  ['verificar', (engine, body, owner) => accountStatus(engine, owner, body)],
   ['continuar', ownHandoff],
   ['desfecho', async (_, body) => outcomeAnswer(body)],
 ])
@@ -5251,7 +5230,7 @@ async function addonSeries(
   const grant = await engine.run(
     playbackCredential(household, attendees, access, session),
   )
-  const enabled = grant.exitCode === 0 && !!grant.output?.torrentio
+  const enabled = grant.exitCode === 0 && !!grant.output?.plays
   const show =
     enabled && film ? await engine.run(showEpisodes({ show: film })) : null
   const items =

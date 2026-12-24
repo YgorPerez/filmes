@@ -102,14 +102,19 @@ const answering = (statuses: ServiceStatuses) =>
   }
 
 const WORKING: ServiceStatuses = {
-  debrid: {
-    state: 'active',
-    detail: {
-      service: 'torbox',
-      account: 'casa-do-bruno',
-      premiumUntil: '2027-02-20',
+  debrid: [
+    {
+      service: 'real-debrid',
+      status: {
+        state: 'active',
+        detail: {
+          service: 'real-debrid',
+          account: 'casa-do-bruno',
+          premiumUntil: '2027-02-20',
+        },
+      },
     },
-  },
+  ],
   deepl: { state: 'active', detail: { used: 1234, limit: 500_000 } },
   opensubtitles: {
     state: 'active',
@@ -139,7 +144,7 @@ export const Technical: Story = {
     await noForm(canvasElement)
     const services = part(canvasElement, 'Serviços')
     await expect(
-      services.getByRole('link', { name: /^TorBox/ }),
+      services.getByRole('link', { name: /^Real-Debrid/ }),
     ).toHaveTextContent('premium até 20 fev 2027')
     await expect(
       services.getByRole('link', { name: /^DeepL/ }),
@@ -222,8 +227,23 @@ export const AddingService: Story = {
   },
 }
 
-/** The debrid's page: its state, and what to know before using it. */
-export const ServicePage: Story = {
+/** No debrid key: the form alone, and what to know before saving one. */
+export const NoDebridKey: Story = {
+  args: { technical: 'debrid', household: HOUSEHOLD },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvas.getByLabelText('Chave do serviço')).toBeVisible()
+    await expect(canvas.getByLabelText('Serviço')).toHaveValue('real-debrid')
+    await expect(canvas.queryByText('Chaves da Casa')).toBeNull()
+    await expect(canvasElement).toHaveTextContent(
+      'Use apenas conteúdo autorizado',
+    )
+  },
+}
+
+/** One key: its state, no order to choose, and the form behind a line,
+ * waiting for a second service. */
+export const OneDebridKey: Story = {
   args: { technical: 'debrid' },
   decorators: [answering(WORKING)],
   play: async ({ canvasElement }) => {
@@ -232,11 +252,93 @@ export const ServicePage: Story = {
       'Use apenas conteúdo autorizado',
     )
     await noForm(canvasElement)
-    await userEvent.click(canvas.getByText('Trocar serviço ou chave'))
-    await expect(canvas.getByLabelText('Chave do serviço')).toBeVisible()
+    await expect(canvasElement).toHaveTextContent('premium até 20 fev 2027')
+    await expect(canvasElement).not.toHaveTextContent(/ainda não toca/)
+    await expect(canvas.queryByRole('button', { name: /^Subir/ })).toBeNull()
+    await expect(canvas.queryByRole('button', { name: /^Descer/ })).toBeNull()
     await expect(
-      canvas.getByRole('button', { name: 'Remover chave' }),
+      canvas.getByRole('button', { name: 'Remover chave do Real-Debrid' }),
     ).toBeVisible()
+    await userEvent.click(canvas.getByText('Adicionar serviço ou trocar chave'))
+    await expect(canvas.getByLabelText('Chave do serviço')).toBeVisible()
+    await expect(canvas.getByLabelText('Serviço')).toHaveValue('torbox')
+  },
+}
+
+const SEVERAL: typeof CONFIGURED_HOUSEHOLD = {
+  ...CONFIGURED_HOUSEHOLD,
+  debrid: [
+    { service: 'torbox', configuredOn: '2026-11-18', plays: false },
+    { service: 'real-debrid', configuredOn: '2026-11-12', plays: true },
+    { service: 'alldebrid', configuredOn: '2026-11-19', plays: false },
+  ],
+}
+
+/** The keys of `SEVERAL`, AllDebrid's refused. */
+const SEVERAL_ANSWERS: ServiceStatuses = {
+  debrid: [
+    {
+      service: 'torbox',
+      status: {
+        state: 'active',
+        detail: {
+          service: 'torbox',
+          account: 'casa@example.com',
+          premiumUntil: null,
+        },
+      },
+    },
+    ...(WORKING.debrid ?? []),
+    { service: 'alldebrid', status: { state: 'refused' } },
+  ],
+}
+
+/** Several keys, in the Casa's order: each with its state, the ones that do
+ * not play yet, and the refused one waiting to be pasted again. */
+export const SeveralDebridKeys: Story = {
+  args: { technical: 'debrid', household: SEVERAL },
+  decorators: [answering(SEVERAL_ANSWERS)],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const items = within(
+      canvas.getByRole('region', { name: 'Chaves da Casa' }),
+    ).getAllByRole('listitem')
+    await expect(items).toHaveLength(3)
+    const [torbox, realDebrid, allDebrid] = items as [
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+    ]
+    await expect(torbox).toHaveTextContent('TorBox ainda não toca no Finder.')
+    await expect(torbox).toHaveTextContent('sem premium agora')
+    await expect(realDebrid).not.toHaveTextContent('ainda não toca')
+    await expect(allDebrid).toHaveTextContent('recusou a chave salva')
+    // The ends move one way only.
+    const moves = (item: HTMLElement) =>
+      within(item)
+        .getAllByRole('button')
+        .map((button) => button.textContent)
+    await expect(moves(torbox)).toEqual(['Descer', 'Remover chave'])
+    await expect(moves(realDebrid)).toEqual([
+      'Subir',
+      'Descer',
+      'Remover chave',
+    ])
+    await expect(moves(allDebrid)).toEqual(['Subir', 'Remover chave'])
+    await expect(canvas.getByLabelText('Serviço')).toHaveValue('alldebrid')
+  },
+}
+
+/** Their row in Ajustes técnicos: which services, and which one refuses. */
+export const SeveralDebridKeysRow: Story = {
+  args: { technical: 'tecnicos', household: SEVERAL },
+  decorators: [answering(SEVERAL_ANSWERS)],
+  play: async ({ canvasElement }) => {
+    const row = part(canvasElement, 'Serviços').getByRole('link', {
+      name: /^TorBox, Real-Debrid e AllDebrid/,
+    })
+    await expect(row).toHaveTextContent('AllDebrid recusou a chave salva.')
+    await expect(row).toHaveTextContent('Recusado')
   },
 }
 

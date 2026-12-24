@@ -108,6 +108,7 @@ import { linked } from './household-link.ts'
 import {
   change,
   debridCredentialOf,
+  debridCredentialsOf,
   readHousehold,
   requester,
   visible,
@@ -799,12 +800,13 @@ const predictionOf = (film: RecommendedFilm, person: string) => {
     : {}
 }
 
-/** The service and key of the TV's own Casa (#1812), never another's. */
+/** The first service and key of the TV's own Casa (#1812), never another's. */
 export const tvDebrid = Effect.fnUntraced(function* (token: string) {
   const { h, shared, locked } = yield* paired(token)
   if (shared || locked.size) return yield* denied()
   yield* requirePlayback(h.slug)
-  return { debrid: yield* debridCredentialOf(h.slug) }
+  const [first] = yield* debridCredentialsOf(h.slug)
+  return { debrid: first ? { service: first.service, key: first.key } : null }
 })
 
 /** The credential of a play the access may make, once the gate is open for `players` (none: the Casa alone). */
@@ -821,7 +823,7 @@ const playbackGrant = Effect.fnUntraced(function* (
   const { h } = yield* playbackGroup(access, attendees, session, mismatch)
   if (h.slug !== household) return yield* denied()
   yield* requirePlayback(h.slug, players)
-  return yield* debridCredentialOf(h.slug, h.rest.get('torrentio') ?? null)
+  return yield* debridCredentialOf(h.slug)
 })
 
 /** Server only. Never serialize this result into the playback response. */
@@ -970,13 +972,8 @@ const episodeCredentials = Effect.fnUntraced(function* (
 ) {
   const credentials = new Map<string, Credential>()
   for (const p of positions)
-    if (p.episode && !credentials.has(p.household)) {
-      const h = yield* readHouseholdFile(p.household)
-      credentials.set(
-        p.household,
-        yield* debridCredentialOf(p.household, h?.rest.get('torrentio')),
-      )
-    }
+    if (p.episode && !credentials.has(p.household))
+      credentials.set(p.household, yield* debridCredentialOf(p.household))
   return credentials
 })
 

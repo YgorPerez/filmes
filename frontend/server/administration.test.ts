@@ -16,6 +16,7 @@ import {
   administrationDevices,
   withRecordings,
   rejoin,
+  saveDebrid,
   pausePassword,
   credentials as adminCredentials,
   tvCasa,
@@ -761,6 +762,26 @@ test('Casa administration checks a debrid key with its service and shows its sta
       },
     },
   })
+})
+
+test('an installed app sees the first of the Casa’s keys, and removes the one it sees (#3447)', async () => {
+  premiumizeAccount()
+  const fixture = useFixture()
+  const device = await approvedDevice(withRecordings(fixture))
+  await saveDebrid(device.engine, 'premiumize', 'first-fixture-key')
+  await saveDebrid(device.engine, 'real-debrid', 'second-fixture-key')
+  const home = () =>
+    device.send({ action: 'home' }).then((answer) => answer.json())
+  expect(await home()).toMatchObject({ technical: { debrid: 'premiumize' } })
+  const opened = await device.send({
+    action: 'debrid-remover',
+    proof: device.proof,
+  })
+  expect(await opened.json()).toMatchObject({
+    saved: true,
+    service: 'real-debrid',
+  })
+  expect(await home()).toMatchObject({ technical: { debrid: 'real-debrid' } })
 })
 
 test('Conta ZIP needs personal approval on the paired device and rotates the proof', async () => {

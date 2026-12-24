@@ -34,6 +34,7 @@ export type TechnicalState = {
   access: boolean
   /** Null when the devices could not be read. */
   devices: number | null
+  /** The first of the Casa's order (#3447). */
   debrid: DebridService | null
   deepl: boolean
   openSubtitles: boolean
