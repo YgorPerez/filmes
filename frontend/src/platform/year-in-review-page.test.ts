@@ -120,8 +120,8 @@ test('her Perfil offers no year she has only private watches in', async () => {
 })
 
 /** Ana, with a Lista of her own too. */
-async function withLista() {
-  const engine = await withAna(useFixture())
+async function withLista(fixture: ReturnType<typeof useFixture>) {
+  const engine = await withAna(fixture)
   const made = await engine.run(
     listCreate({
       title: 'Para rever',
@@ -135,7 +135,7 @@ async function withLista() {
 }
 
 test('her Perfil has the whole year without her Sessões and her Listas', async () => {
-  const engine = await withLista()
+  const engine = await withLista(useFixture())
 
   const mine = await hers(engine, 'all')
   expect(mine.review).toHaveProperty('sessions')
@@ -159,7 +159,7 @@ test('her Perfil has the whole year without her Sessões and her Listas', async 
 })
 
 test('her Listas and her Watchlist are not on her Perfil by their address either', async () => {
-  const engine = await withLista()
+  const engine = await withLista(useFixture())
   const of = 'filmLists'
   const read = (subject: Parameters<typeof moreStatsEntries>[1]) =>
     moreStatsEntries(engine, subject, 2025, 'all', { of })
