@@ -22,6 +22,7 @@ import type {
   PersonalReview,
   PersonalStats,
 } from './personal-stats'
+import { ofKinds } from './kind-choices'
 import type { SitePath } from './site-pages'
 import type {
   FeedView,
@@ -118,16 +119,24 @@ const HISTORY: HistoryView = {
 }
 
 /** Years of entries, the last ones without a day. */
-const ENTRIES = diaryEntries(1000, 10)
+const ENTRIES = diaryEntries(1000, 10).map((entry, i) => ({
+  ...entry,
+  ...(i % 5 > 2 && { kind: 'show' as const }),
+  ...(i % 5 === 4 && { anime: true as const }),
+}))
 
-/** A page of the Diário, whose cursor is the place of its first entry. */
-function diaryPage(before?: string | null): HistoryView {
-  const from = Number(before ?? 0)
+/** A page of the Diário under its kinds (#3189), whose cursor is the place
+ * of its first entry. */
+function diaryPage(query: Record<string, unknown>): HistoryView {
+  const from = Number(query.antes ?? 0)
   const next = from + 60
+  const entries = ofKinds(ENTRIES, query)
   return {
     ...HISTORY,
-    items: ENTRIES.slice(from, next),
-    next: next < ENTRIES.length ? String(next) : null,
+    total: entries.length,
+    kinds: ['film', 'show', 'anime'],
+    items: entries.slice(from, next),
+    next: next < entries.length ? String(next) : null,
     ...(from > 0 && { series: undefined }),
   }
 }
@@ -149,6 +158,14 @@ const LISTS: ListJsonView[] = [
         note: 'Ela pediu este.',
       },
       { film: 'tt9000301', title: 'Cais', year: 2008, note: null },
+      {
+        film: 'tt9271302',
+        title: 'Pequenos Espíritos',
+        year: 2021,
+        note: null,
+        kind: 'show',
+        anime: true,
+      },
     ],
   },
   {
@@ -520,7 +537,7 @@ const READS: Readonly<Record<string, (query: Fields) => unknown>> = {
     ...(query.como === 'seguidor' && { asFollower: 'open' }),
   }),
   'favoritos-titulos': (query) => choices('ratings', query.q),
-  historico: (query) => diaryPage(query.antes && String(query.antes)),
+  historico: diaryPage,
   listas: () => ({ person: 'ana', lists: LISTS }),
   lista: () => LIST,
   feed: () => FEED,
@@ -655,7 +672,8 @@ export const TV_CLIENT: Pick<
   friends: (person: string) => PersonalClient
 } = {
   removeEpisode: async () => undefined,
-  diary: async (_person, before) => diaryPage(before),
+  diary: async (_person, before, _mine, kinds) =>
+    diaryPage({ antes: before, ...kinds }),
   editDiary: async () => ({ ok: true }),
   createList: async () => LISTS[0]!.id,
   saveList: async () => undefined,

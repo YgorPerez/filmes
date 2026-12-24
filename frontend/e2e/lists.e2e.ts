@@ -208,7 +208,9 @@ test('the editor asks before leaving with changes not saved', async ({
   await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
 
   // A search typed is not a change of the Lista.
-  await page.getByRole('combobox', { name: 'Título para a Lista' }).fill('Farol')
+  await page
+    .getByRole('combobox', { name: 'Título para a Lista' })
+    .fill('Farol')
   await page.getByRole('option', { name: /^O Farol de Areia/ }).click()
   await expect(page.getByText('Há mudanças não salvas.')).toBeVisible()
 

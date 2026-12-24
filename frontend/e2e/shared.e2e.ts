@@ -575,9 +575,7 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await reactHydrated(search)
   await expect(search).toHaveValue('zzzzzz')
   await search.press('Enter')
-  await expect(
-    page.getByText('Nenhum título encontrado.'),
-  ).toBeVisible()
+  await expect(page.getByText('Nenhum título encontrado.')).toBeVisible()
   await snap(page, info, 'no-results')
   await exploreBeforeHydration(page, results)
   await page.getByRole('link', { name: 'Buscar em todo o catálogo' }).click()
@@ -613,9 +611,7 @@ async function exploreBeforeHydration(page: Page, results: string) {
     await expect(drama).toBeVisible()
     await tab.getByRole('link', { name: 'Buscar em todo o catálogo' }).click()
     await expect(tab).not.toHaveURL(page.url())
-    await expect(
-      tab.getByText('Nenhum título encontrado.'),
-    ).toBeVisible()
+    await expect(tab.getByText('Nenhum título encontrado.')).toBeVisible()
     await expect(drama).toHaveCount(0)
 
     await tab.goto(results, { waitUntil: 'commit' })

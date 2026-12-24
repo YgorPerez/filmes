@@ -1913,7 +1913,10 @@ await test('Explore offers only the kind leading the authorized catalog, indepen
       tipo: 'anime',
     })
   assert.equal(otherKind([anime], { tipo: 'serie' }), undefined)
-  assert.equal(otherKind([show], { tipo: 'serie', 'sem-tipo': 'anime' }), undefined)
+  assert.equal(
+    otherKind([show], { tipo: 'serie', 'sem-tipo': 'anime' }),
+    undefined,
+  )
   assert.equal(otherKind([], { tipo: 'serie' }), undefined)
   // No kind on already holds every title (#2714).
   assert.equal(otherKind([show, film], {}), undefined)

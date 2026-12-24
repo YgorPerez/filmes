@@ -164,11 +164,7 @@ function WhyAskSheet({
     >
       <div className="flex flex-col gap-5">
         {why ? (
-          <StatementForm
-            action={action}
-            side={side}
-            onSkip={skipWhy}
-          />
+          <StatementForm action={action} side={side} onSkip={skipWhy} />
         ) : (
           <VetoOffer action={action} onSkip={close} />
         )}
@@ -231,9 +227,7 @@ function VetoOffer({
     >
       {(busy) => (
         <>
-          {!onSkip && (
-            <p className="text-title-s">{FILM_ACTIONS.vetoAsk}</p>
-          )}
+          {!onSkip && <p className="text-title-s">{FILM_ACTIONS.vetoAsk}</p>}
           <TextField
             name="texto"
             maxLength={200}

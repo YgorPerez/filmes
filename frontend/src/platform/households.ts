@@ -89,11 +89,7 @@ import {
 import { discoveryGroups } from '@filmes/finder/filter-options'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
-import {
-  groupAnime,
-  groupKind,
-  singleKind,
-} from '@filmes/finder/kind-choices'
+import { groupAnime, groupKind, singleKind } from '@filmes/finder/kind-choices'
 import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
 import { randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'

@@ -119,7 +119,9 @@ test('the keyboard alone picks a film for the Coleção (#924)', async ({
   const collection = page.getByRole('region', { name: 'Coleção' })
   await collection.locator('summary').first().focus()
   await page.keyboard.press('Enter')
-  const box = collection.getByRole('combobox', { name: 'Título para a Coleção' })
+  const box = collection.getByRole('combobox', {
+    name: 'Título para a Coleção',
+  })
   await box.focus()
   await page.keyboard.type('Noite de Estreia')
   await expect(collection.getByRole('listbox')).toBeVisible()

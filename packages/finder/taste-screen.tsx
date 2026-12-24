@@ -462,7 +462,9 @@ function Titles({
       </View>
       {rows.length === 0 && (
         <Text className={muted}>
-          {results ? 'Nenhum título encontrado.' : 'Busque um filme, série ou anime.'}
+          {results
+            ? 'Nenhum título encontrado.'
+            : 'Busque um filme, série ou anime.'}
         </Text>
       )}
       {rows.length > 0 && (

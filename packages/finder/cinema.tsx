@@ -719,7 +719,8 @@ export function Catalog({
               Sem títulos por aqui
             </Text>
             <Text className={body}>
-              Abra Explorar para buscar filmes, séries e animes ou mude de perfil.
+              Abra Explorar para buscar filmes, séries e animes ou mude de
+              perfil.
             </Text>
             <View className={tv ? 'items-start' : undefined}>
               {/* With no shelves there is nothing else on the page for the
