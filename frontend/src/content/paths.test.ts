@@ -17,6 +17,7 @@ import {
   releasesAskForAPessoa,
   visitorReleasesSearch,
   groupStatsPath,
+  publicYearInReviewImagePath,
   publicYearInReviewPath,
   statsPath,
   yearInReviewPath,
@@ -1419,6 +1420,20 @@ describe('profile', () => {
       )
       expect(publicYearInReviewPath('ana', 2025, 'anime')).toBe(
         '/u/ana/retrospectiva/2025?tipo=anime',
+      )
+      // Each kind's image has an address of its own (#3324), so no cache
+      // gives one for another; everything keeps the one it had.
+      expect(publicYearInReviewImagePath('ana', 2025, 'og')).toBe(
+        '/u/ana/retrospectiva/2025/imagem.png',
+      )
+      expect(publicYearInReviewImagePath('ana', 2025, 'og', 'shows')).toBe(
+        '/u/ana/retrospectiva/2025/imagem.png?tipo=series',
+      )
+      expect(publicYearInReviewImagePath('ana', 2025, 'story')).toBe(
+        '/u/ana/retrospectiva/2025/imagem.png?formato=story',
+      )
+      expect(publicYearInReviewImagePath('ana', 2025, 'story', 'films')).toBe(
+        '/u/ana/retrospectiva/2025/imagem.png?formato=story&tipo=filmes',
       )
       expect(titlesPage({ of: 'month:11', offset: 12 })).toEqual({
         of: 'month:11',

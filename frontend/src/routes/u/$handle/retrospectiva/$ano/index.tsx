@@ -24,8 +24,15 @@ export const Route = createFileRoute('/u/$handle/retrospectiva/$ano/')({
     })
     if (page === 'unknown') throw notFound()
     // Its link preview (#2000): its own PNG (#628), with the description,
-    // the url and the alt.
-    const meta = page ? yearReviewPreviewMeta(context.origin, page.review) : []
+    // the url and the alt, of the kind the address names (#3324).
+    const meta = page
+      ? yearReviewPreviewMeta(
+          context.origin,
+          page.review,
+          deps.kind,
+          page.opening.values,
+        )
+      : []
     return { page, year, meta }
   },
   head: noindexPreviewHead,

@@ -1,7 +1,12 @@
-import type { HistoryItem, PublicYearInReview } from '@filmes/engine'
+import type {
+  HistoryItem,
+  PublicYearInReview,
+  StatsValues,
+} from '@filmes/engine'
 import {
   publicYearInReviewImagePath,
   publicYearInReviewPath,
+  type StatsKind,
 } from '#/content/paths'
 import { starsLabel, starsText } from '@filmes/finder/stars'
 import { linkPreview, type CardImage, type Meta } from './link-preview'
@@ -102,33 +107,62 @@ export const historyPreviewMeta = (origin: string, preview: HistoryPreview) =>
 const counted = (n: number, one: string, many: string) =>
   `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`
 
-/** "12 filmes e 20 horas em 2025, no Finder". */
-const yearText = (review: PublicYearInReview) => {
-  const hours = Math.round(review.totals.minutes / 60)
-  const films = counted(review.totals.films, 'filme', 'filmes')
-  const time = hours > 0 ? ` e ${counted(hours, 'hora', 'horas')}` : ''
-  return `${films}${time} em ${review.year}, no Finder`
+type YearValues = Pick<StatsValues, 'minutes' | 'titles' | 'numbers'>
+
+const NOTHING: Readonly<Record<StatsKind, string>> = {
+  all: 'Nenhum título',
+  films: 'Nenhum filme',
+  shows: 'Nenhuma série',
+  anime: 'Nenhum anime',
 }
+
+/** "12 filmes, 3 séries e 20 horas em 2025, no Finder", what the kind
+ * counts (#3324). */
+const yearText = (year: number, kind: StatsKind, values: YearValues) => {
+  const numberOf = (key: string, one: string, many: string) => {
+    const found = values.numbers.find((number) => number.key === key)
+    return found && found.value > 0 ? [counted(found.value, one, many)] : []
+  }
+  const hours = Math.round(values.minutes / 60)
+  const parts = [
+    ...(kind === 'anime'
+      ? [counted(values.titles, 'anime', 'animes')]
+      : [
+          ...numberOf('films', 'filme', 'filmes'),
+          ...numberOf('shows', 'série', 'séries'),
+        ]),
+    ...(kind === 'shows' ? numberOf('episodes', 'episódio', 'episódios') : []),
+    ...(hours > 0 ? [counted(hours, 'hora', 'horas')] : []),
+  ]
+  const told = values.titles === 0 ? NOTHING[kind] : LIST.format(parts)
+  return `${told} em ${year}, no Finder`
+}
+
+const LIST = new Intl.ListFormat('pt-BR')
 
 /** The page's tags (`linkPreview`), with its PNG in place of a card's
  * JPEG (the root's helper stays as small as it is, in every page's
- * chunk); `origin` is the site's. */
+ * chunk); `origin` is the site's. Its url has the kind: a preview reads the
+ * page there again. */
 export const yearReviewPreviewMeta = (
   origin: string,
-  review: PublicYearInReview,
+  review: Pick<PublicYearInReview, 'handle' | 'name' | 'year'>,
+  kind: StatsKind,
+  values: YearValues,
 ): readonly Meta[] => {
-  const title = yearInReviewTitle(review.name, review.year)
-  const image = publicYearInReviewImagePath(review.handle, review.year, 'og')
+  const { handle, name, year } = review
+  const title = yearInReviewTitle(name, year)
+  const image = publicYearInReviewImagePath(handle, year, 'og', kind)
   const png: Record<string, string> = {
     'og:image': `${origin.replace(/\/$/, '')}${image}`,
     'og:image:type': 'image/png',
   }
   return linkPreview({
     origin,
-    path: publicYearInReviewPath(review.handle, review.year),
+    path: publicYearInReviewPath(handle, year, kind),
     title,
     tab: `${title} · Finder`,
-    description: yearText(review),
+    description: yearText(year, kind, values),
     card: { path: image, shows: null },
   }).map((tag) =>
     'property' in tag && tag.property in png

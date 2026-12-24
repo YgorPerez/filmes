@@ -24,6 +24,7 @@ import { Route as LetterboxdDownload } from '#/routes/exportar/letterboxd[.]csv'
 import { Route as Form } from '#/routes/_owner/sessoes/$sessao/contar'
 import { Route as Sessions } from '#/routes/_owner/sessoes/index'
 import { feedBefore } from '#/content/film-page'
+import type { StatsKind } from '#/content/paths'
 import { yearReviewPreviewMeta } from '#/ui/history-preview'
 import { Route as Feed } from '#/routes/_owner/feed'
 import { Route as Friends } from '#/routes/_owner/amigos/index'
@@ -640,18 +641,35 @@ describe('stats-routes', () => {
     ).toEqual([{ name: 'robots', content: 'noindex' }])
   })
 
+  /** Ana's 2025 as a kind counts it, or with nothing in it. */
+  const previewOf = (kind: StatsKind, none = false) =>
+    yearReviewPreviewMeta(
+      'https://cinema.example',
+      { handle: 'ana', name: 'Ana', year: 2025 },
+      kind,
+      none
+        ? { minutes: 0, titles: 0, numbers: [] }
+        : {
+            minutes: 1500,
+            titles: 15,
+            numbers: [
+              ...(kind === 'shows'
+                ? []
+                : [{ key: 'films', value: 12, titles: 12 } as const]),
+              ...(kind === 'films'
+                ? []
+                : [
+                    { key: 'shows', value: 3, titles: 3 } as const,
+                    { key: 'episodes', value: 71, titles: 3 } as const,
+                  ]),
+            ],
+          },
+    )
+
   it('previews her Retrospectiva with its share image, a description, its url and the alt (#2000)', () => {
-    const review = {
-      handle: 'ana',
-      name: 'Ana',
-      year: 2025,
-      totals: { films: 12, viewings: 13, minutes: 1500, withoutDuration: 0 },
-    } as Parameters<typeof yearReviewPreviewMeta>[1]
     const { meta } = head(PublicReview)({
       params: { handle: 'ana' },
-      loaderData: {
-        meta: yearReviewPreviewMeta('https://cinema.example', review),
-      },
+      loaderData: { meta: previewOf('all') },
     })
     const tag = (key: string) =>
       (meta as Record<string, string>[]).find(
@@ -663,7 +681,7 @@ describe('stats-routes', () => {
     })
     expect(tag('og:title')).toBe('Retrospectiva de 2025 de Ana')
     expect(tag('og:description')).toBe(
-      '12 filmes e 25 horas em 2025, no Finder',
+      '12 filmes, 3 séries e 25 horas em 2025, no Finder',
     )
     expect(tag('og:url')).toBe(
       'https://cinema.example/u/ana/retrospectiva/2025',
@@ -673,7 +691,36 @@ describe('stats-routes', () => {
     )
     expect(tag('og:image:type')).toBe('image/png')
     expect(tag('og:image:alt')).toBe(
-      'Retrospectiva de 2025 de Ana: 12 filmes e 25 horas em 2025, no Finder',
+      'Retrospectiva de 2025 de Ana: 12 filmes, 3 séries e 25 horas em 2025, no Finder',
+    )
+  })
+
+  it('previews the kind of the address, with its image and its own url (#3324)', () => {
+    const tagsOf = (kind: StatsKind, none = false) => {
+      return Object.fromEntries(
+        previewOf(kind, none).flatMap((tag) =>
+          'property' in tag ? [[tag.property, tag.content]] : [],
+        ),
+      )
+    }
+    const review = 'https://cinema.example/u/ana/retrospectiva/2025'
+    expect(tagsOf('films')).toMatchObject({
+      'og:description': '12 filmes e 25 horas em 2025, no Finder',
+      'og:url': `${review}?tipo=filmes`,
+      'og:image': `${review}/imagem.png?tipo=filmes`,
+    })
+    expect(tagsOf('shows')).toMatchObject({
+      'og:description': '3 séries, 71 episódios e 25 horas em 2025, no Finder',
+      'og:url': `${review}?tipo=series`,
+      'og:image': `${review}/imagem.png?tipo=series`,
+    })
+    expect(tagsOf('anime')).toMatchObject({
+      'og:description': '15 animes e 25 horas em 2025, no Finder',
+      'og:url': `${review}?tipo=anime`,
+      'og:image': `${review}/imagem.png?tipo=anime`,
+    })
+    expect(tagsOf('shows', true)['og:description']).toBe(
+      'Nenhuma série em 2025, no Finder',
     )
   })
 })

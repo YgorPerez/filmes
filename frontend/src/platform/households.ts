@@ -1,6 +1,7 @@
 import { installationOf } from './server-env'
 import { viewingGrants } from '../../server/viewing-grants'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
+import { makeRoom } from './shared-browsers'
 import { downloadExchange } from './paired-download'
 import { changeEpisodes, episodeKey } from './episode-marks'
 import { rankedRecovery } from '../../server/ranked-recovery'
@@ -117,7 +118,7 @@ import {
   unlockProfile,
   setProfilePin,
   signInHousehold,
-  signInDevice,
+  pairSignedIn,
   signOutDevice,
   forgetRemote,
   isBrowserRemote,
@@ -265,6 +266,10 @@ import {
   type SessionRequestForm,
 } from '#/content/request-form'
 import { homeRows, type ShelfRow } from './shelf-context'
+import {
+  isHouseholdShareAction,
+  type HouseholdShareAction,
+} from '#/content/household-share'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
@@ -306,7 +311,9 @@ import {
   confirmation,
   finderSigningKey,
   clientIpHash,
+  clientNetworkHash,
   readCookie,
+  requestLimit,
   type Owner,
 } from './owners'
 import {
@@ -4428,7 +4435,7 @@ async function personalWatch(
 }
 
 async function deviceLogin(request: Request, engine: Engine) {
-  const client = clientIpHash(request)
+  const client = clientNetworkHash(request)
   if (attempts.waiting(client, Date.now()))
     return response({ error: 'busy' }, 429)
   const body: unknown = await request.json().catch(() => null)
@@ -4439,18 +4446,25 @@ async function deviceLogin(request: Request, engine: Engine) {
   )
     return invalid()
   const login = await engine.run(
-    signInDevice(
-      body.identifier,
-      body.password,
-      request.headers.get('x-finder-device') === 'android-tv',
-      installationOf(request),
-    ),
+    signInHousehold(body.identifier, body.password),
   )
-  if (login.exitCode !== 0 && login.output.error.code === 'invalid_usage') {
+  // Others of hers were answered while this one was checked.
+  if (attempts.waiting(client, Date.now()))
+    return response({ error: 'busy' }, 429)
+  if (login.exitCode !== 0) {
+    if (login.output.error.code !== 'invalid_usage') return result(login)
     attempts.wrong(client, Date.now())
     return response({ error: 'unauthorized' }, 401)
   }
-  return result(login)
+  return result(
+    await engine.run(
+      pairSignedIn(
+        login.output,
+        request.headers.get('x-finder-device') === 'android-tv',
+        installationOf(request),
+      ),
+    ),
+  )
 }
 
 export async function tvRequest(
@@ -4723,6 +4737,8 @@ export async function serveTv(request: Request, action: string) {
 
 // Shared browser sessions (#1845).
 const attempts = attemptLimit({ max: 10, windowMs: 60_000, waitMs: 60_000 })
+/** Entries that worked, by the password or the link. */
+const entries = requestLimit({ max: 20, windowMs: 60_000, waitMs: 60_000 })
 const cookie = 'finder_casa'
 const sharedLifetime = 86400
 // Like pending TV pairings, these disappear on restart. No shared token is a Conta or TV token.
@@ -4849,12 +4865,12 @@ function sharedRedirect(location: string, token?: string, secure = false) {
     'cache-control': 'private, no-store',
   })
   if (token !== undefined)
-    headers.set(
-      'set-cookie',
-      `${cookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? sharedLifetime : 0}${secure ? '; Secure' : ''}`,
-    )
+    headers.set('set-cookie', browserCookie(token, secure))
   return new Response(null, { status: 303, headers })
 }
+
+const browserCookie = (token: string, secure: boolean) =>
+  `${cookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? sharedLifetime : 0}${secure ? '; Secure' : ''}`
 
 export async function serveHouseholdLogin(request: Request, action: string) {
   const { owner, origin } = await identity(request)
@@ -4864,6 +4880,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     request.headers.has('authorization')
   )
     return forbidden()
+  if (isHouseholdShareAction(action))
+    return serveShare(request, action, owner, origin)
   const secure = origin.startsWith('https:')
   const previous = readCookie(request, cookie)
   if (action === 'sair') {
@@ -4905,25 +4923,69 @@ async function signInBrowser(
   secure: boolean,
   previous: ReturnType<typeof readCookie>,
 ) {
-  const now = Date.now()
-  const client = clientIpHash(request)
-  if (attempts.waiting(client, now))
-    return sharedRedirect('/perfis?erro=limite')
+  const client = clientNetworkHash(request)
+  const waiting = () =>
+    attempts.waiting(client, Date.now()) || entries.waiting(client, Date.now())
+  if (waiting()) return sharedRedirect('/perfis?erro=limite')
   const result = await appEngine().run(signInHousehold(identifier, password))
+  // Others of hers were answered while this one was checked. No await from
+  // here on, so the counts below are the ones just read.
+  if (waiting()) return sharedRedirect('/perfis?erro=limite')
   if (result.exitCode !== 0) {
     if (result.output.error.code === 'invalid_usage')
       attempts.wrong(client, Date.now())
     return sharedRedirect('/perfis?erro=entrada')
   }
+  entries.count(client, Date.now())
   if (previous) sessions.delete(previous)
-  return sharedRedirect('/perfis', startSession(result.output, now), secure)
+  return sharedRedirect('/perfis', startSession(result.output), secure)
 }
 
-function startSession(access: HouseholdAccess, now: number) {
+/** Entrar na Casa (#3205): its answer, and the Casa opened in this browser by
+ * its link, in place of the one it had. */
+async function serveShare(
+  request: Request,
+  action: HouseholdShareAction,
+  owner: Owner | null,
+  origin: string,
+) {
+  const client = clientNetworkHash(request)
+  const busy = () =>
+    action === 'aceitar' && entries.waiting(client, Date.now())
+      ? response({ error: 'busy' }, 429)
+      : null
+  const early = busy()
+  if (early) return early
+  const { answerHouseholdShare } = await import('./household-share')
+  const { status, body, access } = await answerHouseholdShare({
+    engine: appEngine(),
+    action,
+    body: await request.json().catch(() => null),
+    owner,
+    origin,
+    client,
+    open: sharedSession(request)?.access.household,
+  })
+  const answered = response(body, status)
+  if (!access) return answered
+  // As in `signInBrowser`: checked again, and no await until it is counted.
+  const late = busy()
+  if (late) return late
+  entries.count(client, Date.now())
+  const previous = readCookie(request, cookie)
+  if (previous) sessions.delete(previous)
+  answered.headers.set(
+    'set-cookie',
+    browserCookie(startSession(access), origin.startsWith('https:')),
+  )
+  return answered
+}
+
+function startSession(access: HouseholdAccess) {
+  const now = Date.now()
   for (const [id, entry] of sessions)
     if (entry.expires <= now) sessions.delete(id)
-  const first = sessions.keys().next().value
-  if (sessions.size >= 4096 && first) sessions.delete(first)
+  makeRoom(sessions, access.household, { each: 128, all: 4096 })
   const token = randomBytes(32).toString('base64url')
   sessions.set(token, {
     access: { ...access, browser: token, proofs: new Map() },

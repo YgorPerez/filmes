@@ -68,6 +68,18 @@ export const Series: Story = {
     )
     await expect(regions(canvasElement)).toContain('As maiores Notas')
     await expect(regions(canvasElement)).not.toContain('Sessões')
+    // The image to share tells of the Séries too (#3324).
+    const image = within(canvasElement).getByRole('link', {
+      name: 'Baixar imagem',
+    })
+    await expect(image).toHaveAttribute(
+      'href',
+      '/u/bruno/retrospectiva/2025/imagem.png?formato=story&tipo=series',
+    )
+    await expect(image).toHaveAttribute(
+      'download',
+      'retrospectiva-2025-bruno-series.png',
+    )
   },
 }
 

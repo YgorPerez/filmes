@@ -1,29 +1,33 @@
-import { appPublicYearInReviewPage } from './stats'
+import type { StatsKind } from '@filmes/engine'
+import { searchKind } from '#/content/stats-search'
 import { YearInReviewCard } from '#/ui/year-in-review-card'
-import { cardFilms, type CardFormat } from '#/ui/year-in-review-words'
+import { cardTitles, type CardFormat } from '#/ui/year-in-review-words'
+import { appYearInReviewImagePage } from './stats'
 import { currentOwner } from './owners'
 import type { FetchImage } from './card-image'
 import { serverEnv } from './server-env'
 
 // The Retrospectiva's share image (#628, map #586): `GET /u/<handle>/retrospectiva/<ano>/imagem.png` draws her public
 // Retrospectiva (the same `publicYearInReview` the page reads, as the visitor sees it) with `YearInReviewCard` and
-// gives it as a PNG, `?formato=story` at 1080×1920 and otherwise at 1200×630, the link's preview. A Perfil the
-// visitor may not see, or a year not offered, is the page's 404.
+// gives it as a PNG, `?formato=story` at 1080×1920 and otherwise at 1200×630, the link's preview. It tells the kind of
+// the page, with its word (`?tipo=series`, #3324), and everything without one. A Perfil the visitor may not see, or a
+// year not offered, is the page's 404.
 //
 // The drawing is the link cards' (`card-image.ts`, #1994): the SVG becomes a PNG in resvg's WebAssembly, the posters
-// come from TMDB only, and each image is kept in memory by what it shows (the format, her story and the posters): the
+// come from TMDB only, and each image is kept in memory by what it shows (the format, the kind, her story and the posters): the
 // same Retrospectiva is drawn once, a new Nota or Assistida draws it again, and two requests at once share one
 // drawing. The renderer and its WebAssembly load on the first image only. Server only.
 
-/** TMDB's poster at a size for the card (the engine's covers are w185). */
-const posterAt = (url: string | null, format: CardFormat) =>
-  url?.replace('/w185/', format === 'story' ? '/w342/' : '/w500/') ?? null
+/** TMDB's poster at the size of the wall (the engine's covers are w185). */
+const posterAt = (url: string) => url.replace('/w185/', '/w342/')
 
 interface ImageRequest {
   readonly handle: string
   /** Quem olha: the logged-in Pessoa, null for nobody. */
   readonly viewer: string | null
   readonly year: number
+  /** What it tells of the year. */
+  readonly kind: StatsKind
   readonly format: CardFormat
   /** Where the site is (`https://...`), for the address on the card. */
   readonly origin: string | null
@@ -37,24 +41,35 @@ async function yearInReviewImage(
   request: ImageRequest,
   fetchImage: FetchImage,
 ): Promise<Uint8Array<ArrayBuffer> | 'unknown' | null> {
-  const page = await appPublicYearInReviewPage(
+  const page = await appYearInReviewImagePage(
     request.handle,
     request.viewer,
     request.year,
+    request.kind,
   )
   if (page === null || page === 'unknown') return page
-  const { review } = page
+  const { review, values, covers } = page
   const posters = Object.fromEntries(
-    cardFilms(review, request.format).map((film) => [
-      film.filmId,
-      posterAt(page.covers[film.filmId] ?? null, request.format),
-    ]),
+    cardTitles(review.highlights, request.format).flatMap(({ filmId }) => {
+      const cover = covers[filmId]
+      return cover ? [[filmId, posterAt(cover)]] : []
+    }),
   )
   const address = `${(request.origin ?? '').replace(/^https?:\/\//, '')}${request.path}`
   const { cardSvg, drawCard } = await import('./card-image')
   const svg = cardSvg(
     YearInReviewCard,
-    { review, format: request.format, posters, address },
+    {
+      name: review.name,
+      year: review.year,
+      kind: request.kind,
+      values,
+      highlights: review.highlights,
+      wall: page.wall.map(posterAt),
+      format: request.format,
+      posters,
+      address,
+    },
     'light',
   )
   const { bytes } = await drawCard(svg, { type: 'png', keep: true, fetchImage })
@@ -88,14 +103,13 @@ export const serveYearInReviewImage = async (
   address: { handle: string; year: number; path: string },
 ) => {
   const owner = await currentOwner(request)
-  const format: CardFormat =
-    new URL(request.url).searchParams.get('formato') === 'story'
-      ? 'story'
-      : 'og'
+  const search = new URL(request.url).searchParams
+  const format: CardFormat = search.get('formato') === 'story' ? 'story' : 'og'
   return yearInReviewImageResponse(
     {
       ...address,
       viewer: owner?.person ?? null,
+      kind: searchKind(search.get('tipo')),
       format,
       origin: serverEnv().APP_ORIGIN ?? null,
     },

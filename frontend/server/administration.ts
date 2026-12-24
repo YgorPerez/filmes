@@ -233,14 +233,24 @@ export function sharedAccess(
 ): SharedAccess {
   if (read.exitCode !== 0) return { opened: false }
   if (!read.output) return { opened: true, status: null }
-  const { identifier, configuredOn } = read.output
+  const { identifier, configuredOn, password, linkUntil } = read.output
   return {
     opened: true,
     status: {
       ...(identifier && { identifier }),
       ...(configuredOn && { configuredOn: shortDate(configuredOn) }),
+      ...(password && { password }),
+      ...(linkUntil && { linkUntil: shortDate(linkUntil) }),
     },
   }
+}
+
+/** The status for a device approved by code: only a Dono on her own Conta
+ * sees the password and the link (#3205), so it hears of neither. */
+const deviceAccess = (status: AccessStatus | null) => {
+  if (!status) return null
+  const { password: _password, linkUntil: _link, ...rest } = status
+  return rest
 }
 
 const label = ({ person, name, owner }: HouseholdPerson) => ({
@@ -305,7 +315,7 @@ async function adminPage(
     service: succeeded(debrid)?.service,
     deepl: deepl !== null,
     openSubtitles: Boolean(succeeded(openSubtitles)?.username),
-    ...(access.opened && { access: access.status }),
+    ...(access.opened && { access: deviceAccess(access.status) }),
     ...films,
   } satisfies Omit<AdminPage, 'saved'>
 }

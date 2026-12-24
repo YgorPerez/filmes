@@ -110,7 +110,7 @@ export const HOUSEHOLDS = {
     administracao: 'Administração autorizada. Volte ao aparelho.',
     desconectada: 'Aparelho desconectado.',
     limpos: 'Aparelhos sem uso desconectados.',
-    acesso: 'Acesso compartilhado salvo.',
+    acesso: 'Identificador e senha salvos.',
     renomeada: 'Nome salvo.',
     posta: 'Pessoa posta na Casa.',
     tirada: 'Pessoa tirada da Casa.',
@@ -262,7 +262,14 @@ export function statusLine<Detail>(
 
 /** The Acesso compartilhado as a Dono member sees it, the date already
  * written for the page. */
-export type AccessStatus = { identifier?: string; configuredOn?: string }
+export type AccessStatus = {
+  identifier?: string
+  configuredOn?: string
+  /** The password can be shown (#3205): to her on her own Conta only. */
+  password?: true
+  /** The day its Link da Casa stops; absent without one. */
+  linkUntil?: string
+}
 
 export type Member = { person: string; name: string; owner: boolean }
 export type AdminPage = {

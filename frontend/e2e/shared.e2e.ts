@@ -160,16 +160,14 @@ async function configureCasa(
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Bruno')
   await snap(page, info, 'household')
   await openTechnical(page)
-  const access = page.getByRole('region', { name: 'Acesso compartilhado' })
+  const access = page.getByRole('region', { name: 'Entrar na Casa' })
   await unfold(access)
   await page.getByLabel('Identificador da Casa').fill(identifier)
   await page.getByLabel('Nova senha da Casa').fill(password)
   await page.getByRole('button', { name: 'Salvar acesso' }).click()
-  await expect(notice(page)).toHaveText('Acesso compartilhado salvo.')
+  await expect(notice(page)).toHaveText('Identificador e senha salvos.')
   expect(await page.content()).not.toContain(password)
-  await expect(access).toContainText(
-    `Ativo: identificador ${identifier}, salvo em 20 nov 2026`,
-  )
+  await expect(access).toContainText(identifier)
 
   await page.goto(casa)
   await checkMembershipChanges(page, info)
@@ -348,6 +346,112 @@ test(
     await expect(
       page.getByRole('button', { name: 'Entrar na Casa' }),
     ).toBeVisible()
+  },
+)
+
+/** A new Casa with its password saved, seen and hidden again; its section. */
+async function savePassword(page: Page, info: TestInfo) {
+  const password = ['f', 'i', 'x', 't', 'u', 'r', 'e'].join('')
+  const { household: slug } = await engineRun((engine) =>
+    engine.run(
+      createHousehold({
+        name: `Casa do link, ${info.project.name}`,
+        members: ['iara'],
+      }),
+      { owner: 'bruno' },
+    ),
+  )
+  await page.goto(`/casas/${slug}?ajustes=tecnicos`)
+  const access = page.getByRole('region', { name: 'Entrar na Casa' })
+  await expect(access.getByLabel('Nova senha da Casa')).toBeHidden()
+  await unfold(access)
+  await access.getByLabel('Identificador da Casa').fill(slug)
+  await access.getByLabel('Nova senha da Casa').fill(password)
+  await access.getByRole('button', { name: 'Salvar acesso' }).click()
+  await expect(notice(page)).toHaveText('Identificador e senha salvos.')
+
+  expect(await page.content()).not.toContain(password)
+  await snap(page, info, 'enter-household', access)
+  const show = access.getByRole('button', { name: 'Mostrar senha' })
+  await reactHydrated(show)
+  await show.click()
+  await expect(access.getByText(password, { exact: true })).toBeVisible()
+  await snap(page, info, 'enter-household-shown', access)
+  await access.getByRole('button', { name: 'Esconder senha' }).click()
+  await expect(access.getByText(password, { exact: true })).toHaveCount(0)
+  return access
+}
+
+/** Her own browser opens the link and keeps its Conta. */
+async function openSignedIn(page: Page, info: TestInfo, url: string) {
+  const own = await page.context().newPage()
+  // No Finder intro over the page.
+  await own.emulateMedia({ reducedMotion: 'reduce' })
+  await own.goto(url)
+  await expect(own.locator('body')).toContainText(
+    'Você já entrou com a sua Conta',
+  )
+  await snap(own, info, 'household-link-signed-in')
+  await own.goto('/casas')
+  await expect(own).toHaveURL(/\/casas$/)
+  await own.close()
+}
+
+/** A browser with no Conta enters the Casa by the link, and sends its token
+ * in no address. */
+async function enterByLink(guest: Page, info: TestInfo, url: string) {
+  const asked: string[] = []
+  guest.on('request', (request) => asked.push(request.url()))
+  await guest.goto(url)
+  await expect(guest.getByRole('heading', { level: 1 })).toContainText(
+    'Casa do link',
+  )
+  expect(new URL(guest.url()).hash).toBe('')
+  await snap(guest, info, 'household-link-opened')
+  await guest.getByRole('button', { name: 'Entrar na Casa' }).click()
+  await expect(
+    guest.getByRole('link', { name: 'Iara', exact: true }),
+  ).toBeVisible()
+  await expect(guest).toHaveURL(/\/perfis(\?[^#]*)?$/)
+  // The browser reports the address it is at, and sends none with the token.
+  const token = new URL(url).hash.slice(1)
+  const sent = asked.map((address) => address.split('#')[0]).join(' ')
+  expect(token).toHaveLength(43)
+  expect(sent).not.toContain(token)
+}
+
+test(
+  'a Dono sees the password and gives a link that enters the Casa in another browser',
+  { tag: '@layout' },
+  async ({ page, browser, baseURL }, info) => {
+    await loginAsBruno(page)
+    const access = await savePassword(page, info)
+
+    const answer = page.waitForResponse('**/api/casa/compartilhar')
+    await access.getByRole('button', { name: 'Compartilhar' }).click()
+    const { url } = (await (await answer).json()) as { url: string }
+    await expect(
+      access.getByRole('img', { name: 'QR do link da Casa' }),
+    ).toBeVisible()
+    await snap(page, info, 'household-link', access)
+
+    await openSignedIn(page, info, url)
+    const other = await browser.newContext({
+      baseURL,
+      reducedMotion: 'reduce',
+    })
+    const guest = await other.newPage()
+    await enterByLink(guest, info, url)
+
+    await access.getByRole('button', { name: 'Cancelar link' }).click()
+    await expect(access.getByText(/^Link cancelado/)).toBeVisible()
+    await other.clearCookies()
+    await guest.goto(url)
+    await expect(guest.getByRole('heading', { level: 1 })).toHaveText(
+      'Este link não abre a Casa',
+    )
+    await snap(guest, info, 'household-link-closed')
+    await other.close()
   },
 )
 

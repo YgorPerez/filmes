@@ -664,7 +664,14 @@ export {
 export {
   type HouseholdAccessStatus,
   readHouseholdAccess,
+  readHouseholdPassword,
 } from './households/access.ts'
+export {
+  cancelHouseholdLink,
+  readHouseholdLink,
+  shareHousehold,
+  signInHouseholdLink,
+} from './households/household-link.ts'
 export {
   browserLogin,
   browserRemoteId,

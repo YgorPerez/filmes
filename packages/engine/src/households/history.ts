@@ -74,7 +74,15 @@ import {
 } from '../sessions/participation.ts'
 import { recommendSession } from '../sessions/redo.ts'
 import { delayToHour, sleepWithoutHolding } from '../data/transfer.ts'
-import { digest, identifierHash, keepAccessIdentifier } from './access.ts'
+import {
+  derive,
+  digest,
+  identifierHash,
+  keepAccess,
+  login,
+  loginDenied,
+  newSalt,
+} from './access.ts'
 import { confirmOpenTonight } from '../sessions/votes.ts'
 import { Sqlite, type Connection, type Row } from '../sqlite/Sqlite.ts'
 import { offered } from '../stats/reports.ts'
@@ -529,32 +537,6 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
   }
 })
 
-const loginDenied = () =>
-  engineError('invalid_usage', 'Confira o identificador e a senha da Casa.')
-const newSalt = () => crypto.randomBytes(16).toString('hex')
-const derive = (password: string, salt: string) =>
-  Effect.promise(
-    () =>
-      new Promise<Buffer>((resolve, reject) => {
-        crypto.scrypt(
-          password,
-          salt,
-          32,
-          { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 },
-          (error, key) => (error ? reject(error) : resolve(key)),
-        )
-      }),
-  )
-
-const login = (h: Household) => {
-  const saved = h.rest.get('household_login')
-  if (typeof saved !== 'string') return null
-  const [identifier, salt, hash] = saved.split('.')
-  return identifier && salt && hash && /^[a-f0-9]{64}$/.test(hash)
-    ? { identifier, salt, hash }
-    : null
-}
-
 export const setHouseholdLogin = Effect.fnUntraced(function* (
   household: string,
   identifier: string,
@@ -587,7 +569,7 @@ export const setHouseholdLogin = Effect.fnUntraced(function* (
       yield* writeHousehold(withTvGrants({ ...h, rest }, grants))
     }),
   )
-  yield* keepAccessIdentifier(household, identifier)
+  yield* keepAccess(household, { identifier, password, revision: salt })
 })
 
 // Only the server keeps this reference. A reset or a recreated Casa gets a fresh salt.
@@ -626,13 +608,12 @@ const sharedHousehold = Effect.fnUntraced(function* (access: HouseholdAccess) {
   return h
 })
 
-export const signInDevice = Effect.fnUntraced(function* (
-  identifier: string,
-  password: string,
+/** Pairs the device of who proved the identifier and the password. */
+export const pairSignedIn = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
   target = false,
   installation?: string,
 ) {
-  const access = yield* signInHousehold(identifier, password)
   const today = yield* requestToday
   return yield* (yield* DataStore).transactionFiles(
     { author: ENGINE_AUTHOR, message: 'sign in Casa device' },
@@ -646,6 +627,16 @@ export const signInDevice = Effect.fnUntraced(function* (
     }),
   )
 })
+
+export const signInDevice = (
+  identifier: string,
+  password: string,
+  target = false,
+  installation?: string,
+) =>
+  Effect.flatMap(signInHousehold(identifier, password), (access) =>
+    pairSignedIn(access, target, installation),
+  )
 
 export const sharedProfiles = Effect.fnUntraced(function* (
   access: HouseholdAccess,

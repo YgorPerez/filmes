@@ -102,12 +102,23 @@ const withColours = (svg: string, theme: CardTheme) =>
     (whole, name: string) => COLOURS[theme].get(name) ?? whole,
   )
 
+/** A part of a light card with the lights down, as the page's wall of
+ * posters: an `<svg>` inside it, with no other in it. */
+const DARK_PART = /<svg [^>]*data-theme="dark"[^>]*>.*?<\/svg>/gs
+
 /** A card component, rendered: the SVG with the theme's colours in. */
 export const cardSvg = <Props extends object>(
   card: FunctionComponent<Props>,
   props: Props,
   theme: CardTheme = 'dark',
-) => withColours(renderToStaticMarkup(createElement(card, props)), theme)
+) =>
+  withColours(
+    renderToStaticMarkup(createElement(card, props)).replaceAll(
+      DARK_PART,
+      (part) => withColours(part, 'dark'),
+    ),
+    theme,
+  )
 
 export type ImageType = 'png' | 'jpeg'
 
