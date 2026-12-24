@@ -29,3 +29,7 @@ export const initialsOf = (name: string) => {
   const ends = words.length > 1 ? [words[0]!, words.at(-1)!] : words
   return ends.map((word) => word[0]!.toLocaleUpperCase('pt-BR')).join('')
 }
+
+/** The screen's name, apart from its words (`ask-words.ts`): Início says it
+ * without loading them. */
+export const ASK_TITLE = 'O que assistir?'
