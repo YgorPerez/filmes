@@ -1278,14 +1278,6 @@ class FinderRequestsTest {
         assertEquals("""["bruno","iara"]""", resolutions().single().getJSONArray("attendees").toString())
     }
 
-    /** The loading screen has the name of a film the TV does not list (#3182). */
-    @Config(shadows = [PausedTitle::class])
-    @Test fun aSentFilmIsNamedAsTheTvNamesIt() = sentTitle("iara") {
-        repeat(4) { drain() }
-        val text = window.decorView.allViews.filterIsInstance<android.widget.TextView>().joinToString { it.text }
-        assertTrue(text, "Outro" in text)
-    }
-
     @Config(shadows = [PausedTitle::class])
     @Test fun aSentTitleAsksForAnotherProfileAndLeavesWhenRefused() = sentTitle("teo") {
         assertFalse(isFinishing)

@@ -961,8 +961,8 @@ open class ViewingActivity : Activity() {
         return FilmFacts.of(title, details, card) to subtitle
     }
 
-    /** A title, the one on screen unless said, as the list of the group knows it. */
-    private fun listed(id: String? = titleId) = (0 until films.length()).asSequence().map { films.getJSONObject(it) }.firstOrNull { it.optString("id") == id }
+    /** The title on screen, as the list of the group knows it. */
+    private fun listed() = (0 until films.length()).asSequence().map { films.getJSONObject(it) }.firstOrNull { it.optString("id") == titleId }
 
     private fun describeTitle() {
         if (!::overlay.isInitialized) return
@@ -1147,7 +1147,7 @@ open class ViewingActivity : Activity() {
 
     private fun playSent(film: String, item: JSONObject?) {
         play(film, item)
-        if (item != null || listed(film) == null) readSentName(film, item)
+        item?.let { readSentName(film, it) }
     }
 
     private fun cast(frame: JSONObject) {
@@ -1178,7 +1178,7 @@ open class ViewingActivity : Activity() {
                 castSession = JSONObject().put("household", original.getString("household"))
                     .put("attendees", JSONArray().put(offer.person)).put("chooser", offer.person)
                     .put("playbackProfile", offer.profile.getJSONObject("playbackProfile"))
-                nameSent(film, item, offer.entry)
+                item?.let { nameSent(film, it, offer.entry) }
                 beginTitle(film, item)
             }
             val current = controls.player
@@ -1527,23 +1527,23 @@ open class ViewingActivity : Activity() {
             .put("number", number).put("title", "").put("code", "T${season}E$number")
     }
 
-    /** The film or the series of the last title a phone sent, by its id: the phone sends no names (ADR 0014). */
-    private var sentName: Pair<String, String>? = null
+    /** The series of the last episode a phone sent, by its id: the phone sends no names (ADR 0014). */
+    private var sentShow: Pair<String, String>? = null
 
-    /** [entry]: what the server calls [film], or its episode [item]. */
-    private fun nameSent(film: String, item: JSONObject?, entry: JSONObject) {
+    /** [entry]: what the server calls the episode [item] of [film]. */
+    private fun nameSent(film: String, item: JSONObject, entry: JSONObject) {
         val name = entry.getString("title")
-        sentName = film to name
-        entry.optJSONObject("item")?.let { item?.put("title", it.optString("title")) }
-        if (ended || titleId != film || episode?.id != item?.getString("episode")) return
+        sentShow = film to name
+        entry.optJSONObject("item")?.let { item.put("title", it.optString("title")) }
+        if (ended || titleId != film || episode?.id != item.getString("episode")) return
         filmTitle = name
         describeTitle()
     }
 
     /** Apart from the play, which does not wait for a name. */
-    private fun readSentName(film: String, item: JSONObject?) {
+    private fun readSentName(film: String, item: JSONObject) {
         val asked = JSONObject().put("household", original.getString("household"))
-            .put("attendees", original.getJSONArray("attendees")).put("film", film).put("episodeId", item?.getString("episode"))
+            .put("attendees", original.getJSONArray("attendees")).put("film", film).put("episodeId", item.getString("episode"))
         torrentWorker.execute {
             val entry = runCatching { requests.castTitle(requireNotNull(token), asked, null) }.getOrNull() ?: return@execute
             main.post { nameSent(film, item, entry) }
@@ -1576,10 +1576,10 @@ open class ViewingActivity : Activity() {
         playerDownload?.close()
         localFailed = false
         overlay.reset()
-        filmTitle = (if (item == null && isTelevision()) {
+        filmTitle = if (item == null && isTelevision()) {
             (0 until films.length()).asSequence().map { films.getJSONObject(it) }
                 .firstOrNull { it.getString("id") == id }?.getString("title")
-        } else null) ?: sentName?.takeIf { it.first == id }?.second
+        } else sentShow?.takeIf { item != null && it.first == id }?.second
         controls.prepared = null
         checkpoint = null
         unsaved = false
