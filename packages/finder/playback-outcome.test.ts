@@ -1,6 +1,10 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { outcomeAttempt, playbackContext, playTimer } from './playback-outcome.ts'
+import {
+  outcomeAttempt,
+  playbackContext,
+  playTimer,
+} from './playback-outcome.ts'
 
 void test('the device says only a coarse class and network type', () => {
   const phone = { coarse: true, width: 412, height: 915 }

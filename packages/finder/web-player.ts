@@ -3422,11 +3422,7 @@ function conversion(
 /** The source to play from `from` on: from the server, as the browser plays
  * it or through the engine's remux; or, once the Casa turned out to play
  * only torrents and this computer has an engine, a torrent in it. */
-function useLocalEngine(
-  props: FilmPlayerProps,
-  note: Note,
-  reached: Reached,
-) {
+function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   const engine = useEngineService(reached)
   const torrentOnly = useRef(false)
   const motor = useRef<ReturnType<typeof besideMotor>>(undefined)
