@@ -1,6 +1,6 @@
 // Asking for an Anime on Pedir filme (#3190). Its own file, for its own
 // server: the fixture's anime are under the votes a Candidato needs, so
-// these tests make a film of its copy into one.
+// this test makes a Série of its copy, O Vale Calado, into one.
 
 import { join } from 'node:path'
 import { sessionRequestEditDraft } from '@filmes/engine'
@@ -19,7 +19,7 @@ import {
 } from './support'
 
 test.beforeAll(() =>
-  makeAnime({ database: join(engineRoot(), 'filmes.sqlite') }, 'tt9000101'),
+  makeAnime({ database: join(engineRoot(), 'filmes.sqlite') }, 'tt9050702'),
 )
 
 /** What the open Session on the page asks, of its kind. */
@@ -46,24 +46,31 @@ test('an Anime Session has only anime, its Cartaz says it, and Editar o pedido k
     name: 'Anime em série ou em filme?',
   })
   const night = page.locator('[data-action-bar] p').last()
-  await expect(which.getByRole('radio', { name: 'Série' })).toBeChecked()
-  await expect(night).toContainText('anime, série')
+  const show = which.getByRole('radio', { name: 'Série' })
+  await expect(show).toBeChecked()
   await which.getByRole('radio', { name: 'Filme' }).check()
   await expect(night).toContainText('anime, filme')
+  await show.check()
+  await expect(night).toContainText('anime, série')
   await snap(page, info, 'nova-sessao-anime')
   await recommendNew(page)
 
   await expect(page).toHaveURL(/\?feito=aberta/u)
   await expect(page.getByText('só anime').first()).toBeVisible()
+  // The only anime of the fixture: one card, and the Falta says why.
+  await expect(
+    page.getByRole('heading', { name: 'O Vale Calado' }),
+  ).toHaveCount(1)
+  await expect(page.getByText('Só 1 anime passou')).toBeVisible()
   await snap(page, info, 'cartaz-anime')
-  expect(await kindAsked(page)).toEqual({ kind: undefined, anime: true })
+  expect(await kindAsked(page)).toEqual({ kind: 'show', anime: true })
 
   await page.goto(`${new URL(page.url()).pathname}/pedido`)
   const edit = page.getByRole('form', { name: 'Editar o pedido da Sessão' })
   await reactHydrated(edit)
-  await expect(edit.getByText('Anime, filme')).toBeVisible()
+  await expect(edit.getByText('Anime, série')).toBeVisible()
   await snap(page, info, 'editar-pedido-anime')
   await edit.getByRole('button', { name: 'Salvar e refazer' }).click()
   await expect(page).toHaveURL(/\?feito=regerada/u)
-  expect(await kindAsked(page)).toEqual({ kind: undefined, anime: true })
+  expect(await kindAsked(page)).toEqual({ kind: 'show', anime: true })
 })
