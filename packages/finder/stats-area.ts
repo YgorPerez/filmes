@@ -152,7 +152,11 @@ const reviewVisit = ({ pages, review }: AreaReads, target: ReviewTarget) => {
           return { ...here(view.titles), review: found, view, story: null }
         }
         const { opening, own } = await pages.page(asked)
-        const { parts, titles } = reviewParts(found.values, asked.kind)
+        // The app reads the story of the films alone, until #3323.
+        const { parts, titles } =
+          asked.kind === 'shows'
+            ? { parts: [], titles: {} }
+            : reviewParts(found.values, asked.kind)
         return {
           opening: {
             lists: opening.lists,

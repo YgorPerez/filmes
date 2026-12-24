@@ -558,7 +558,8 @@ describe('stats-routes', () => {
       year: null,
       kind: 'all',
     })
-    expect(search(Review)({ tipo: 'tudo' })).toEqual({ tipo: 'tudo' })
+    expect(search(Review)({ tipo: 'tudo' })).toEqual({ tipo: undefined })
+    expect(search(Review)({ tipo: 'filmes' })).toEqual({ tipo: 'filmes' })
     expect(search(PublicReview)({})).toEqual({ tipo: undefined })
   })
 

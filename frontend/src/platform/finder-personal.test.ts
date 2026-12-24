@@ -34,6 +34,7 @@ import {
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import { signedUp } from '../../../packages/engine/test/consent.ts'
 import {
+  linkKeys,
   protectedPair,
   toldSession,
   tvCasa,
@@ -973,6 +974,37 @@ test('Entrada pessoal: from the phone she opens another Perfil and follows it, a
   expect((await act(ask, 'seguir', { handle: 'bruno', on: true })).status).toBe(
     400,
   )
+})
+
+test('Entrada pessoal: from the phone she opens her Perfil to invite, and cancels the invite (#3201)', async () => {
+  const { engine, account, ask, bearer } = await signedIn(
+    linkKeys(useFixture()),
+  )
+  const author = { name: 'Bruno', email: 'bruno@example.org' }
+  const closed = await engine.run(
+    setProfilePublic({ person: 'bruno', public: false, author }),
+    { owner: 'bruno', account },
+  )
+  expect(closed.exitCode).toBe(0)
+  const read = async () => (await ask('convite', bearer('phone'))).json()
+  const make = async (body: unknown) => act(ask, 'convite-criar', body)
+  expect(await read()).toEqual({ profile: 'closed', live: null })
+  expect(await (await make({ open: false })).json()).toEqual({
+    ok: true,
+    invite: { profile: 'closed', live: null },
+  })
+  const live = {
+    url: expect.stringContaining('/u/bruno#convite=') as unknown,
+    lastDay: '2026-11-26',
+  }
+  expect(await (await make({ open: true })).json()).toEqual({
+    ok: true,
+    invite: { profile: 'open', live },
+  })
+  expect(await read()).toEqual({ profile: 'open', live })
+  expect((await make({})).status).toBe(400)
+  expect((await act(ask, 'convite-cancelar', {})).status).toBe(200)
+  expect(await read()).toEqual({ profile: 'open', live: null })
 })
 
 test('Entrada pessoal: from the phone she edits and removes an entry of her Diário, as on the site (#2983)', async () => {

@@ -112,6 +112,10 @@ _Evitar_: watchlist (é a lista de para ver de um serviço), lista curada (é a 
 Uma Pessoa passar a acompanhar o Perfil público de outra, sem pedir licença e sem que a outra a siga de volta. Só se segue um Perfil público, e só com a própria Conta.
 _Evitar_: amizade, adicionar
 
+**Convite de amizade** [friend invite, `FriendInvite`]:
+O link, ou o QR dele, que uma Pessoa manda para que as duas passem a se Seguir. Abrir só mostra quem convida; Aceitar faz as duas seguirem, ou só quem aceita, se o Perfil dela continua fechado. Vale por 7 dias, para quantas pessoas ela quiser, até ela cancelar. Só um Perfil aberto convida (#3201).
+_Evitar_: convite (sozinho é o Aviso da Sessão), pedido de amizade
+
 **Feed** [feed, `feed`; item do Feed [feed item, `FeedItem`]]:
 O que chega de quem a Pessoa segue: as vezes do Diário, no dia em que ela viu (#1746), as Listas públicas, no dia em que foram criadas ou mudaram pela última vez, e as Escolhas da Sessão, no dia da Sessão, das mais novas para as mais velhas; embaixo, os outros vistos dela, sem dia (#1677). Do que acontece numa Sessão, só entra o filme de cada um.
 _Evitar_: timeline, mural
@@ -255,7 +259,7 @@ _Evitar_: plataforma, assinatura, provedor
 O Presente indicado pelo grupo para usar sua Posição de reprodução e seu Perfil de reprodução. Ao receber um filme do celular, a TV mantém a escolha feita nela.
 
 **Acertar o corte** [cut game, `CutGame`]:
-Jogo opcional durante a abertura do vídeo, no app e na web. Ele espera parado: o primeiro toque numa parte vazia da tela, OK na TV, ou um clique ou Espaço na web o começa e não conta como tentativa (#3181). Os seguintes marcam o corte. A tentativa acerta quando o marcador está dentro do alvo (#2257). Cada acerto aumenta a Sequência, acelera o marcador e estreita o alvo, até um piso; um erro zera a Sequência e volta à velocidade e ao alvo do começo. O Recorde fica no aparelho. Com as animações desligadas, o jogo não aparece (#2721).
+Jogo opcional durante a abertura do vídeo, no app e na web. Ele espera parado: o primeiro toque numa parte vazia da tela, OK na TV, ou um clique ou Espaço na web o começa e não conta como tentativa (#3181). Os seguintes marcam o corte. A tentativa acerta quando o marcador está dentro do alvo (#2257). Cada acerto aumenta a Sequência, acelera o marcador e estreita o alvo, até um piso; um erro zera a Sequência e volta à velocidade e ao alvo do começo. O Recorde fica no aparelho. O mesmo jogo segue até o primeiro quadro, também quando a fonte muda (#3237, #3238). Com as animações desligadas, o jogo não aparece (#2721).
 
 **Posição de reprodução** [playback position, `playbackPosition`]:
 O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, a posição identifica o Episódio pelo ID do IMDb e a revisão vale para a série inteira.
@@ -278,6 +282,9 @@ _Evitar_: fonte P2P, torrent (na interface)
 
 **Histórico anônimo** [playback aggregates, `playbackAggregates`, `aggregates`; desfecho [`PlaybackOutcome`]; contexto [`PlaybackContext`]]:
 As contagens que o servidor guarda, em memória, de como os arquivos de cada provedor tocaram: tentativas, sucessos e tempo até o primeiro quadro, por provedor, Via, classe do aparelho, tipo de rede e dia, dos últimos 14 dias. Nunca guarda o título, o arquivo, o link, o IP, a Conta, a Casa, o perfil nem o aparelho. Desempata fontes equivalentes na ordem (#2576, mapa #2567).
+
+**Etapas da reprodução** [playback stages, `playbackStages`, `PLAY_STAGES`; no player [`playTimer`, `PlayStages`]]:
+Quanto tempo leva cada parte da espera entre o toque e o primeiro quadro: no servidor, cada add-on, a contagem de seeds e o Real-Debrid; no player, lista, primeiro par, primeiros bytes, player pronto e primeiro quadro, ou a falha, ou a desistência dela antes dele. O servidor guarda só contagens por faixa de tempo, com as mesmas proibições do Histórico anônimo, e o operador lê as medianas com `data:playback` (#3236).
 
 **Marcadores do episódio** [episode markers, `EpisodeMarkers`]:
 Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Vêm do IntroDB, por episódio; quando ele não tem nenhum, vêm da Impressão do áudio, por arquivo. Um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946, #1947).

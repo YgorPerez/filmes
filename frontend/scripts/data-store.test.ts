@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vite-plus/test'
 import { makeEngine, type SchemaMigration } from '@filmes/engine'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
 import { signedUp } from '../../packages/engine/test/consent.ts'
+import { playbackStages } from '../server/playback-stages.ts'
 import { runDataStore } from './data-store.ts'
 
 const git = (cwd: string, ...args: string[]) => {
@@ -330,4 +331,30 @@ it('prints only aggregate voting data without a derived database', async () => {
     firstPassPercent: null,
     automaticRepeats: 0,
   })
+})
+
+it('prints how long the plays took between two days, and opens nothing that is not there', async () => {
+  const { root } = useFixture()
+  const path = join(root, 'stages.sqlite')
+  const output: string[] = []
+  const run = (...days: string[]) =>
+    runDataStore({
+      argv: ['playback', ...days],
+      env: { FILMES_PLAYBACK_STAGES: path },
+      print: (text) => output.push(text),
+    })
+  expect(await run()).toBe(1)
+  const stages = playbackStages(path, () => Date.UTC(2026, 10, 20))
+  stages.record({ client: 'app', device: 'tv', route: 'torrent' }, [
+    { stage: 'firstFrame', ms: 8000, ended: 'ok' },
+  ])
+  stages.close()
+  expect(await run('2026-11-20', '2026-11-20')).toBe(0)
+  expect(JSON.parse(output[1]!)).toMatchObject({
+    plays: [{ client: 'app', device: 'tv', started: 1, failed: 0, left: 0 }],
+    stages: [{ stage: 'firstFrame', count: 1, medianMs: 8000 }],
+  })
+  expect(await run('2026-11-21')).toBe(0)
+  expect(JSON.parse(output[2]!)).toEqual({ plays: [], stages: [] })
+  expect(await run('ontem')).toBe(2)
 })

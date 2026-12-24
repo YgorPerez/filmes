@@ -70,7 +70,7 @@ import {
   setRequestAccount,
   installationOf,
 } from './server-env'
-import { signingKey } from './session-link'
+import { signingKey } from './signing-key'
 import { issueSiteLink, sitePath, takeSiteLink } from './site-sign-in'
 import { SIGN_IN_RETURN } from '@filmes/finder/app-links'
 import {
@@ -185,7 +185,9 @@ function claimLanding(
       ? 'notas'
       : done.reason === 'email_taken'
         ? 'email'
-        : undefined
+        : done.reason === 'changed'
+          ? 'mudou'
+          : undefined
   return { location: claimPagePath(chave, refusal), account: null }
 }
 

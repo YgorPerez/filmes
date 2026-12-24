@@ -1,9 +1,9 @@
+import type { StatsKind } from '@filmes/finder/stats-page'
 import type { StatsScreen } from '../stats'
 import type { CompareScreen } from '../stats-compare'
 import type { GroupStatsScreen, GroupYearInReviewScreen } from '../stats-group'
 import type { YearInReviewScreen } from '../stats-review'
-import farol from '../fixture-posters/tt9000101.svg?url'
-import milagres from '../fixture-posters/tt9000601.svg?url'
+import { COVERS, HIGHLIGHTS } from './stats-highlights-samples.fixture'
 import { behind, MANY_TITLES } from './stats-opening-samples.fixture'
 
 // The Estatísticas the people's and the Casas' screen stories (#2723) show:
@@ -14,14 +14,6 @@ import { behind, MANY_TITLES } from './stats-opening-samples.fixture'
 type Page<C extends (props: never) => unknown> = NonNullable<
   Exclude<Parameters<C>[0]['page'], { soon: true }>
 >
-
-/** One film is without a poster, as TMDB may be. */
-const COVERS = {
-  tt9000101: farol,
-  tt9000201: milagres,
-  tt9000401: farol,
-  tt9000501: milagres,
-}
 
 export const BRUNO_STATS: Page<typeof StatsScreen> = {
   name: 'Bruno',
@@ -593,7 +585,10 @@ export const BRUNO_IARA: Page<typeof CompareScreen> = {
   ),
 }
 
-export const BRUNO_REVIEW: Page<typeof YearInReviewScreen> = {
+/** Bruno's 2025, as each kind tells it (#3321). */
+export const BRUNO_REVIEW = (
+  kind: StatsKind,
+): Page<typeof YearInReviewScreen> => ({
   name: 'Bruno',
   review: {
     person: 'bruno',
@@ -734,6 +729,7 @@ export const BRUNO_REVIEW: Page<typeof YearInReviewScreen> = {
         highestRated: [],
       },
     },
+    highlights: HIGHLIGHTS(kind),
     sessions: 4,
     favouriteChoice: {
       session: '2025-11-14-casa',
@@ -748,8 +744,9 @@ export const BRUNO_REVIEW: Page<typeof YearInReviewScreen> = {
     },
   },
   covers: COVERS,
-  opening: MANY_TITLES('films', 2025),
-}
+  opening: MANY_TITLES(kind, 2025),
+  reviewYears: [2025, 2024, 2023, 2022, 2021, 2020],
+})
 
 export const GROUP_STATS: Page<typeof GroupStatsScreen> = {
   people: [

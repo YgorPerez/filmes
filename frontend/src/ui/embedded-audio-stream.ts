@@ -11,8 +11,10 @@
 // not open (file-start.ts, #2764).
 // A Dolby track the browser cannot play is decoded and encoded again on the
 // device (embedded-audio-convert.ts, #2572). The video is copied, except an
-// HEVC picture the browser cannot decode, converted to H.264
-// (embedded-video-convert.ts, #2878).
+// HEVC picture the browser cannot decode: converted to H.264
+// (embedded-video-convert.ts, #2878) or, in HDR, drawn over the element, which
+// then plays the sound alone (drawn-picture/, #3159). Dolby Vision without a
+// base layer is drawn too, whatever the browser decodes (#3161).
 
 import {
   AppendOnlyStreamTarget,
@@ -36,6 +38,14 @@ import {
 } from 'mediabunny'
 import { audioRole } from '@filmes/finder/embedded-audio'
 import {
+  DOLBY_VISION,
+  pictureFailed,
+  pictureWay,
+  type DolbyVision,
+} from '@filmes/finder/picture-conversion'
+import { dolbyVision, DrawnPicture, pictureFormat } from './drawn-picture/page'
+import type { PictureFormat } from './drawn-picture/messages'
+import {
   attach,
   covers,
   EmbeddedSwitchError,
@@ -45,8 +55,9 @@ import {
 } from './embedded-file'
 import {
   conversion,
+  encoder,
   playsNatively,
-  type Conversion,
+  type Encoder,
 } from './embedded-audio-convert'
 import {
   pictureConversion,
@@ -64,6 +75,19 @@ const CACHE_BYTES = 16 * 1024 * 1024
  * watch, so the stream goes on soon after the connection is back, as the
  * browser's own does for a direct file. */
 const RECONNECT_SECONDS = Array.from({ length: 15 }, () => 1)
+/** The start of a file, where what it says of its tracks usually is. */
+const HEAD_BYTES = 256 * 1024
+/** The most an MP4 says of its tracks. */
+const MOOV_BYTES = 32 * 1024 * 1024
+/** The parts of an MP4 passed over before the one with its tracks. */
+const MP4_PARTS = 16
+/** Seconds of silence written at a time after the sound's end. */
+const SILENCE = 0.25
+const SILENCE_RATE = 48_000
+
+/** `moov`, the part of an MP4 that tells of its tracks. */
+const MOOV = 0x6d6f6f76
+
 /** Seconds behind the latest copied packet that may not be in the buffer
  * yet: the fragment being written. */
 const IN_FLIGHT = 5
@@ -145,9 +169,64 @@ class Reader {
     return { ...pair, video, audio: sound }
   }
 
+  /** Whether the file says it is in Dolby Vision, in the record a browser
+   * looks for: `dvcC` or `dvvC`, by either container's name for it. */
+  async tellsDolbyVision() {
+    const says = (bytes?: Uint8Array) =>
+      /dv[cv]C/.test(new TextDecoder('latin1').decode(bytes))
+    if (says(await this.bytes(0, HEAD_BYTES))) return true
+    return (await this.input.getFormat()) === MP4 && says(await this.moov())
+  }
+
+  /** What an MP4 says of its tracks: after the film in many. */
+  private async moov() {
+    let from = 0
+    for (let parts = 0; parts < MP4_PARTS; parts++) {
+      const header = await this.bytes(from, 16)
+      if (header?.length !== 16) return undefined
+      const view = new DataView(header.buffer)
+      const short = view.getUint32(0)
+      const size = short === 1 ? Number(view.getBigUint64(8)) : short
+      if (view.getUint32(4) === MOOV)
+        return this.bytes(from, Math.min(size || MOOV_BYTES, MOOV_BYTES))
+      // The last one may leave its size out.
+      if (size < 8) return undefined
+      from += size
+    }
+    return undefined
+  }
+
+  /** `size` bytes of the file, or fewer at its end; undefined from a server
+   * that would send all of it. */
+  private async bytes(from: number, size: number) {
+    const headers = { range: `bytes=${from}-${from + size - 1}` }
+    const answer = await fetch(this.url, { headers })
+    if (answer.status === 206) return new Uint8Array(await answer.arrayBuffer())
+    await answer.body?.cancel()
+    return undefined
+  }
+
   dispose() {
     this.input.dispose()
   }
+}
+
+/** Whether the browser plays Dolby Vision without a base layer by itself: it
+ * takes a file that does not say so for ordinary HEVC. */
+const decodesDolbyVision = async (reader: Reader) =>
+  MediaSource.isTypeSupported(`video/mp4; codecs="${DOLBY_VISION}"`) &&
+  (await reader.tellsDolbyVision())
+
+/** What the picture is, and whether the browser shows it from the file. */
+async function pictureOf(reader: Reader, video: InputVideoTrack) {
+  const [decoded, dolby] = await Promise.all([
+    playsPicture(video),
+    dolbyVision(video),
+  ])
+  if (dolby === undefined || dolby === 'base')
+    return { dolby, plays: decoded, wrong: false }
+  const plays = await decodesDolbyVision(reader)
+  return { dolby, plays, wrong: !plays }
 }
 
 /** How long the file says it is: finding its last packet takes a read of its
@@ -168,12 +247,12 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
       return undefined
     }
     // Together: each may wait on a read of its own (#3116).
-    const [converts, pictureConverts, length] = await Promise.all([
+    const [converts, picture, length] = await Promise.all([
       Promise.all(audio.map(async (track) => !(await playsNatively(track)))),
-      playsPicture(video).then((plays) => !plays),
+      pictureOf(reader, video),
       duration(reader.input),
     ])
-    const chosen = async (id: number) => {
+    const chosen = async (id: number): Promise<Chosen> => {
       // The reader may have opened the file again since.
       const current = await reader.tracks()
       const index = current.audio.findIndex((track) => track.id === id)
@@ -182,11 +261,13 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
         video: current.video,
         audio: current.audio[index]!,
         convert: converts[index]!,
+        dolby: picture.dolby,
       }
     }
     return {
       reader: 'page',
-      pictureConverts,
+      pictureConverts: !picture.plays,
+      wrongColours: picture.wrong,
       tracks: audio.map((track, index) => ({
         id: track.id,
         position: index + 1,
@@ -228,29 +309,47 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
 }
 
 /** The video and the audio a stream writes; `conversion` is there when the
- * audio is decoded and encoded again, and `pictures`, when the video is. */
+ * audio is decoded and encoded again, and `pictures`, when the video is;
+ * `drawn`, when the page draws the video and the stream has the audio alone. */
 type Pair = {
   video: InputVideoTrack
   audio: InputAudioTrack
-  conversion?: Conversion
+  conversion?: Encoder
+  /** The MSE codec of the picture, unless it is drawn. */
+  picture?: string
   pictures?: PictureConversion
+  drawn?: PictureFormat
+}
+
+/** The tracks to play, and what the page learned of them. */
+type Chosen = {
+  video: InputVideoTrack
+  audio: InputAudioTrack
+  /** The browser cannot play the audio. */
+  convert: boolean
+  dolby?: DolbyVision
 }
 
 /** The pair, with how to convert its audio when the browser cannot play it.
  * The video goes first: when MSE refuses it, no decoder is loaded and the
  * player can look for another source. */
-async function prepare(
-  video: InputVideoTrack,
-  audio: InputAudioTrack,
-  convert: boolean,
-) {
-  const { codec: picture, pictures } = await pictureCodec(video)
+async function prepare({ video, audio, convert, dolby }: Chosen) {
+  const { codec: picture, pictures, drawn } = await picturePlay(video, dolby)
   const converted = convert ? await convertedAudio(audio) : undefined
-  const sound = converted?.codec ?? (await audio.getCodecParameterString())
-  const type = `video/mp4; codecs="${picture}, ${sound}"`
-  if (!sound || !MediaSource.isTypeSupported(type))
+  const pair = { video, audio, conversion: converted, picture, pictures, drawn }
+  const type = await typeOf(pair)
+  if (!type || !MediaSource.isTypeSupported(type))
     throw new EmbeddedSwitchError('format')
-  return { type, pair: { video, audio, conversion: converted, pictures } }
+  return { type, pair }
+}
+
+/** What MSE calls the stream of the pair. */
+async function typeOf({ audio, conversion, picture, drawn }: Pair) {
+  const sound = conversion?.codec ?? (await audio.getCodecParameterString())
+  if (!sound) return undefined
+  return drawn
+    ? `audio/mp4; codecs="${sound}"`
+    : `video/mp4; codecs="${picture}, ${sound}"`
 }
 
 /** Whether MSE takes the video alone, as it is. */
@@ -259,16 +358,42 @@ async function playsPicture(video: InputVideoTrack) {
   return !!codec && MediaSource.isTypeSupported(`video/mp4; codecs="${codec}"`)
 }
 
-/** The codec MSE gets for the video: the file's own, or what the page
- * converts it to. */
-async function pictureCodec(
+/** The codec MSE gets for the video, the file's own or what the page converts
+ * it to; or how the page draws it. */
+async function picturePlay(
   video: InputVideoTrack,
-): Promise<{ codec: string; pictures?: PictureConversion }> {
-  if (await playsPicture(video))
+  dolby: DolbyVision | undefined,
+): Promise<Pick<Pair, 'pictures' | 'drawn'> & { codec?: string }> {
+  const [decoded, hdr, { transfer }] = await Promise.all([
+    playsPicture(video),
+    video.hasHighDynamicRange(),
+    video.getColorSpace(),
+  ])
+  const plan = pictureWay({
+    codec: video.codec,
+    decoded,
+    height: video.codedHeight,
+    rotation: video.rotation,
+    hdr,
+    transfer,
+    dolbyVision: dolby,
+  })
+  if (plan?.way === 'copied')
     return { codec: (await video.getCodecParameterString())! }
-  const pictures = await pictureConversion(video)
+  if (plan?.way === 'drawn')
+    return { drawn: await pictureFormat(video, plan.transfer) }
+  const pictures = plan && (await pictureConversion(video))
   if (!pictures) throw new EmbeddedSwitchError('video')
   return { codec: pictures.codec, pictures }
+}
+
+/** The pair past the end of its sound: the silence goes through an encoder,
+ * whatever the sound was in. */
+async function silenced(pair: Pair): Promise<Pair> {
+  const conversion =
+    pair.conversion ?? (await encoder(pair.audio.numberOfChannels))
+  if (!conversion) throw new EmbeddedSwitchError('format')
+  return { ...pair, conversion }
 }
 
 /** How to convert `audio`, or the switch fails as `conversion`. */
@@ -282,20 +407,18 @@ async function convertedAudio(audio: InputAudioTrack) {
 async function begin(
   element: HTMLVideoElement,
   reader: Reader,
-  tracks: { video: InputVideoTrack; audio: InputAudioTrack; convert: boolean },
+  tracks: Chosen,
   duration: number,
 ) {
-  const { type, pair } = await prepare(
-    tracks.video,
-    tracks.audio,
-    tracks.convert,
-  )
+  const { type, pair } = await prepare(tracks)
   const media = new MediaSource()
   const stream = new Stream(element, media, reader, pair)
   try {
     await attach(element, media)
     media.duration = duration
-    stream.open(media.addSourceBuffer(type))
+    stream.open(media.addSourceBuffer(type), type)
+    // Nobody sees the element a switch of audio is tried on.
+    if (pair.drawn && element.isConnected) stream.draw(pair.drawn)
   } catch (error) {
     stream.stop()
     throw failureOf(error, 'format')
@@ -345,6 +468,7 @@ async function runs(pair: Pair, from: number) {
     (await videoSink.getFirstKeyPacket())
   if (!key) return undefined
   return {
+    start: key.timestamp,
     pictures: pair.pictures?.packets(key.timestamp) ?? videoSink.packets(key),
     sounds: pair.conversion
       ? decoded(pair.audio, key.timestamp)
@@ -352,7 +476,11 @@ async function runs(pair: Pair, from: number) {
   }
 }
 
-type Next = IteratorResult<{ timestamp: number }, unknown>
+type Next = IteratorResult<Sound, unknown>
+
+const soundLeft = (
+  sound: Next | undefined,
+): sound is IteratorYieldResult<Sound> => sound !== undefined && !sound.done
 
 /** Whether the next picture goes before the next sound. */
 function pictureFirst(
@@ -360,28 +488,56 @@ function pictureFirst(
   sound: Next | undefined,
 ): picture is IteratorYieldResult<EncodedPacket> {
   if (picture.done) return false
-  return (
-    !sound || sound.done || picture.value.timestamp <= sound.value.timestamp
-  )
+  return !soundLeft(sound) || picture.value.timestamp <= sound.value.timestamp
 }
 
 type Item =
   | { kind: 'video'; item: EncodedPacket }
   | { kind: 'audio'; item: Sound }
+  | { kind: 'silence'; item: AudioSample }
 
-/** Both tracks in one run, by time, from the keyframe at or before `from`. */
-async function* interleave(pair: Pair, from: number): AsyncGenerator<Item> {
+const silence = (timestamp: number) =>
+  new AudioSample({
+    format: 'f32',
+    sampleRate: SILENCE_RATE,
+    numberOfChannels: 1,
+    timestamp,
+    data: new Float32Array(SILENCE * SILENCE_RATE),
+  })
+
+/** Silence from `heard` to `until`; returns where it ends. */
+function* silences(heard: number, until: number): Generator<Item, number> {
+  for (; heard < until; heard += SILENCE)
+    yield { kind: 'silence', item: silence(heard) }
+  return heard
+}
+
+/** Both tracks in one run, by time, from the keyframe at or before `from`.
+ * `pictured` hears that the pictures ended: the sound may go on. */
+async function* interleave(
+  pair: Pair,
+  from: number,
+  pictured: () => void,
+): AsyncGenerator<Item> {
   const run = await runs(pair, from)
   if (!run) return
   const { pictures, sounds } = run
   try {
     let picture = await pictures.next()
     let sound = await sounds?.next()
-    while (!picture.done || (sound && !sound.done)) {
+    /** Where the sound written so far ends. */
+    let heard = run.start
+    while (!picture.done || soundLeft(sound)) {
       if (pictureFirst(picture, sound)) {
+        // A drawn picture has no clock but the sound.
+        const { timestamp, duration } = picture.value
+        if (pair.drawn && !soundLeft(sound))
+          heard = yield* silences(heard, timestamp + duration)
         yield { kind: 'video', item: picture.value }
         picture = await pictures.next()
-      } else if (sound && !sound.done) {
+        if (picture.done) pictured()
+      } else if (soundLeft(sound)) {
+        heard = Math.max(heard, sound.value.timestamp + sound.value.duration)
         yield { kind: 'audio', item: sound.value }
         sound = await sounds!.next()
       }
@@ -403,6 +559,18 @@ function withFirstMeta<M>(
     await add(packet, first ? meta() : undefined)
     first = false
   }
+}
+
+/** The picture's track in `output`: the file's packets, or the converted
+ * ones. */
+async function copiedTrack({ video, pictures }: Pair, output: Output) {
+  const track = new EncodedVideoPacketSource(pictures ? 'avc' : video.codec!)
+  output.addVideoTrack(track)
+  const config = await video.getDecoderConfig()
+  if (!config) throw new EmbeddedSwitchError('format')
+  return withFirstMeta(track.add.bind(track), () => ({
+    decoderConfig: pictures?.config() ?? config,
+  }))
 }
 
 /** A decoded sample nobody will encode goes back to the browser at once. */
@@ -462,10 +630,15 @@ class Pace {
 
 class Stream {
   private buffer?: SourceBuffer
+  /** What the buffer takes now. */
+  private type?: string
   private run?: AbortController
   /** Where the copy in flight started, and the latest time it reached. */
   private from = 0
   private reached = 0
+  /** The first picture of the copy in flight. */
+  private first = 0
+  private drawing?: DrawnPicture
   private failure?: EmbeddedSwitchError
   /** A write the buffer refused: the muxer passes on an error of its own. */
   private refused?: EmbeddedSwitchError
@@ -486,13 +659,29 @@ class Stream {
     this.current = pair
   }
 
-  open(buffer: SourceBuffer) {
+  open(buffer: SourceBuffer, type: string) {
     this.buffer = buffer
+    this.type = type
     buffer.mode = 'segments'
     const { signal } = this.stopped
     this.element.addEventListener('seeking', () => this.followSeek(), {
       signal,
     })
+  }
+
+  /** Draws the picture over the element, which gets the sound alone. */
+  draw(format: PictureFormat) {
+    this.drawing = new DrawnPicture(this.element, format, (reason) => {
+      this.run?.abort()
+      this.fail(new EmbeddedSwitchError(reason))
+    })
+  }
+
+  private fail(failure: EmbeddedSwitchError) {
+    pictureFailed(failure.reason)
+    this.failure = failure
+    if (this.lost) this.lost(failure)
+    else this.failed?.(failure)
   }
 
   /** Resolves once the element can play at `time`; rejects on a failure. */
@@ -503,7 +692,10 @@ class Stream {
     })
   }
 
+  /** Whether both tracks are at hand at `time`: the element knows nothing of
+   * a drawn picture, whose packets are the ones of the copy in flight. */
   private covers(time: number) {
+    if (this.drawing && (time < this.first || time > this.reached)) return false
     return covers(this.element, time)
   }
 
@@ -517,6 +709,7 @@ class Stream {
       time >= Math.max(this.from, this.reached - IN_FLIGHT) &&
       time <= this.reached + 5
     if (!this.covers(time) && !coming) this.seek(time)
+    else this.drawing?.seek(time)
   }
 
   /** Cancels the copy in flight and starts one at `time`; while reads
@@ -528,6 +721,9 @@ class Stream {
     this.run = run
     this.from = time
     this.reached = time
+    this.first = time
+    this.drawing?.reset()
+    this.drawing?.seek(time)
     const buffer = this.buffer
     try {
       if (buffer && this.media.readyState === 'open') buffer.abort()
@@ -536,28 +732,38 @@ class Stream {
     }
     void this.copy(time, run.signal).catch((error: unknown) => {
       if (run.signal.aborted) return
-      const failure = this.refused ?? failureOf(error, 'connection')
-      this.failure = failure
-      if (this.lost) this.lost(failure)
-      else this.failed?.(failure)
+      this.fail(this.refused ?? failureOf(error, 'connection'))
     })
   }
 
   private async copy(from: number, signal: AbortSignal) {
     const pair = await this.current
     if (signal.aborted) return
-    const remux = await this.remux(pair, signal)
+    let remux = await this.remux(pair, signal)
+    let silent = false
+    /** After the film's own sound, a new MP4 carries the silence. */
+    const hush = async () => {
+      if (silent) return
+      silent = true
+      await remux.finalize()
+      remux = await this.remux(await silenced(pair), signal)
+    }
+    // Its last frames come out only then.
+    const pictured = () => {
+      if (!signal.aborted) this.drawing?.end()
+    }
     const pace = pair.pictures && new Pace()
-    for await (const { kind, item } of interleave(pair, from)) {
+    for await (const { kind, item } of interleave(pair, from, pictured)) {
       if (kind === 'video') pace?.made(item.timestamp)
       const waited = performance.now()
       await this.room(item.timestamp, signal)
       pace?.rested(performance.now() - waited)
       if (signal.aborted) {
-        if (kind === 'audio') release(item)
+        release(item)
         return
       }
       this.reached = Math.max(this.reached, item.timestamp)
+      if (kind === 'silence') await hush()
       if (kind === 'video') await remux.video(item)
       else await remux.audio(item)
     }
@@ -568,44 +774,53 @@ class Stream {
 
   /** The fragmented MP4 the copy writes into the buffer; `signal` cancels it. */
   private async remux(pair: Pair, signal: AbortSignal) {
+    const type = await typeOf(pair)
     const target = new AppendOnlyStreamTarget(
       new WritableStream<Uint8Array>({
-        write: (chunk) => this.append(chunk, signal),
+        write: async (chunk) => {
+          await this.take(type!, signal)
+          await this.append(chunk, signal)
+        },
       }),
     )
     const output = new Output({
       format: new Mp4OutputFormat({
         fastStart: 'fragmented',
-        minimumFragmentDuration: 1,
+        // The film starts with the first fragment: sound alone takes little.
+        minimumFragmentDuration: pair.drawn ? 0.5 : 1,
       }),
       target,
     })
-    const { video, audio, conversion, pictures: converted } = pair
-    const pictures = new EncodedVideoPacketSource(
-      converted ? 'avc' : video.codec!,
-    )
+    const { audio, conversion } = pair
+    const pictures = pair.drawn ? this.drawnTrack() : copiedTrack(pair, output)
     const sounds: AudioSource =
       conversion?.source() ?? new EncodedAudioPacketSource(audio.codec!)
-    output.addVideoTrack(pictures)
     output.addAudioTrack(sounds)
     const cancel = () => void output.cancel().catch(() => undefined)
     signal.addEventListener('abort', cancel, { once: true })
     await output.start()
-    const [videoConfig, audioConfig] = await Promise.all([
-      video.getDecoderConfig(),
+    const [addPicture, audioConfig] = await Promise.all([
+      pictures,
       conversion ? null : audio.getDecoderConfig(),
     ])
-    if (!videoConfig || (!conversion && !audioConfig))
-      throw new EmbeddedSwitchError('format')
+    if (!conversion && !audioConfig) throw new EmbeddedSwitchError('format')
     return {
-      video: withFirstMeta(pictures.add.bind(pictures), () => ({
-        decoderConfig: converted?.config() ?? videoConfig,
-      })),
+      video: addPicture,
       audio: soundAdder(sounds, audioConfig),
       finalize: async () => {
         await output.finalize()
         signal.removeEventListener('abort', cancel)
       },
+    }
+  }
+
+  /** The packets of a drawn picture go to who draws it, if anybody does. */
+  private drawnTrack() {
+    let first = true
+    return (packet: EncodedPacket) => {
+      if (first) this.first = Math.min(this.first, packet.timestamp)
+      first = false
+      this.drawing?.packet(packet)
     }
   }
 
@@ -672,12 +887,23 @@ class Stream {
     await done
   }
 
+  /** The buffer takes `type` from here on. */
+  private async take(type: string, signal: AbortSignal) {
+    if (type === this.type) return
+    await this.idle()
+    if (signal.aborted || this.stopped.signal.aborted) return
+    this.buffer?.changeType(type)
+    this.type = type
+  }
+
   /** What is BEHIND seconds before the playhead goes first. */
   private async evict(signal: AbortSignal) {
     const ranges = this.buffer?.buffered
     const until = this.element.currentTime - BEHIND
     if (!ranges?.length || ranges.start(0) >= until) return
     await this.update((buffer) => buffer.remove(0, until), signal)
+    // `covers` takes a time shortly before the buffer as in it.
+    this.drawing?.evict(until - 1)
   }
 
   private async append(chunk: Uint8Array, signal: AbortSignal) {
@@ -703,6 +929,7 @@ class Stream {
   stop() {
     this.stopped.abort()
     this.run?.abort()
+    this.drawing?.stop()
     this.failed = undefined
   }
 }

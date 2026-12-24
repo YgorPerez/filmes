@@ -144,6 +144,11 @@ const social = (kind: string, prefix: string, about: string): MyDataKind => ({
 const SOCIAL_KINDS: readonly MyDataKind[] = [
   social('lists', 'lists', 'as suas Listas de filmes.'),
   social('follows', 'follows', 'quem você segue.'),
+  social(
+    'invites',
+    'invites',
+    'o seu convite de amizade, até quando vale e quem o aceitou.',
+  ),
   social('hearts', 'hearts', 'as suas Curtidas.'),
   {
     kind: 'comments',

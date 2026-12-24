@@ -257,9 +257,11 @@ A Pessoa escolhe branco, amarelo (`#ffeb3b`), ciano (`#4dd0e1`) ou verde (`#8bc3
 
 ### Os quatro lados do swipe
 
-Só o swipe do Link da Sessão as usa (#1340): enquanto o cartão vai para um lado, a tela inteira toma a cor dele, mais forte quanto mais longe, e o carimbo no cartão a veste, com o texto em `on-swipe-*` a 4,5:1 ou mais. **Não** (swipe-no) vermelho, **Sim** (swipe-yes) verde, **Vi e gostei** (swipe-like) azul, **Vi e não gostei** (swipe-dislike) âmbar. A cor nunca diz sozinha: o carimbo escreve o Voto. Fora do swipe, elas não aparecem.
+Só o swipe da votação as usa, no site (#1340) e no app (#3313): enquanto o cartão vai para um lado, a tela inteira toma a cor dele, mais forte quanto mais longe, e o carimbo no cartão a veste, com o texto em `on-swipe-*` a 4,5:1 ou mais. **Não** (swipe-no) vermelho, **Sim** (swipe-yes) verde, **Vi e gostei** (swipe-like) azul, **Vi e não gostei** (swipe-dislike) âmbar. A cor nunca diz sozinha: o carimbo escreve o Voto. Fora do swipe, elas não aparecem.
 
 Verde, vermelho, azul e âmbar valem só aqui (#1340, #1415), porque cada lado precisa de uma cor que não se confunda com as outras três num relance, e nem o veludo nem a luz do corredor podem ser um Voto. O treino usa as mesmas cores, o carimbo e os botões do swipe. Os pontos indicam o passo e Pular fica sempre à vista. Depois de dois erros o cartão demonstra o gesto uma vez, com uma indicação fixa para quem reduz o movimento.
+
+No app, a votação ocupa a tela inteira do celular: o cabeçalho em cima, os quatro botões redondos no pé e o pôster no espaço entre eles, com o título, o ano e a duração sobre um degradê que chega ao tom da tela. O pôster perde até 6% de cada lado para não deixar uma faixa vazia num celular alto. O desenho do ícone, e não o alvo de 44px, encosta na margem.
 
 ### As cores das Pessoas
 
@@ -416,6 +418,10 @@ Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e 
 ### Lista de lugares: `link-list.tsx`
 
 O que mora numa aba, uma linha por tela: o nome e a seta. A seta é sempre o ícone, nunca um caractere: `chevronRight` no site e `Chevron` (`packages/finder/mark-glyph.tsx`) no app, no meio da altura da linha; a linha que abre no lugar usa a seta para baixo, e para cima quando aberta (#3196). Você e Ajustes são essas listas, sem legenda nem título de grupo (#2972): o nome basta para dizer o que abre. A legenda fica para a lista em que os nomes não bastam (Pessoas). Linha de 56px ou mais, em raised, separada por fio de 1px; o nome do grupo vai em cima, em overline, na mesma margem do título da tela.
+
+### Quem vai assistir?: `profiles-view.tsx`, `profile-face.tsx` (app), `web-discovery.tsx` (site)
+
+Os rostos são a tela (#3312): o Avatar grande e redondo, sem caixa, o nome embaixo e uma linha caption para o resto (Infantil, PIN, Última vez). No celular, dois por linha até quatro perfis e três a partir de cinco, com a última linha no meio; na TV, uma linha só. O que marca um perfil é o anel no Avatar: velvet no da última vez e em quem está no grupo, que ganha também o ✓ no canto, e branco no foco da TV. Embaixo, uma ação secundária, "Assistir em grupo"; o grupo se escolhe na mesma grade, e no app do celular "Quem escolhe" e o Continuar, o único velvet, ficam num pé preso. O resto é uma lista só (`RowGroup`), com Relatar problema por último.
 
 ### Diário: `diary-grid.tsx`
 

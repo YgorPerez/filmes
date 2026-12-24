@@ -4,7 +4,7 @@ import { PageTitle } from './page-parts'
 import { QrFirst } from './qr-first'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
-import { QR } from './story-you'
+import { QR } from './story-qr'
 
 // The QR that comes before its code (#3034), on the phone and the TV: the
 // code is on the page only while "Não consigo ler o QR" is open.

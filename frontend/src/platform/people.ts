@@ -6,6 +6,7 @@ import {
 } from './favorites'
 import type { FavoriteAsk } from '@filmes/finder/favorites'
 import type { SeedTile as SharedTile } from '@filmes/finder/seed-tiles'
+import { forgetGoneHouseholds } from '../../server/subtitles/index'
 import { tasteView } from './taste-view'
 import { titleCards, type CardSource } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
@@ -1292,7 +1293,10 @@ function changeFile(
     case 'revoke':
       return access(run, by, action)
     case 'delete':
-      return map(run(personDelete(by)), (): PersonNotice => 'removida')
+      return map(run(personDelete(by)), ({ households }): PersonNotice => {
+        forgetGoneHouseholds(households)
+        return 'removida'
+      })
     case 'dropKeeper':
       return map(
         run(removeKeeper({ person: by.person, keeper: action.keeper })),
@@ -1716,6 +1720,11 @@ const CREATE_REFUSALS: Record<ErrorReason, PersonCreateRefusal> = {
   // Not met on create: a Seguir (#597).
   self_follow: 'indisponivel',
   no_account: 'indisponivel',
+  // Not met on create: a Convite de amizade (#3201).
+  child: 'indisponivel',
+  profile_closed: 'indisponivel',
+  profile_hidden: 'indisponivel',
+  invite_closed: 'indisponivel',
   // Not met on create: a Curtida or a Comentário público (#601).
   invalid_target: 'indisponivel',
   self_heart: 'indisponivel',

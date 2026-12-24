@@ -4,6 +4,7 @@ import { languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
 import { withPublicTrackers } from './live-seeds'
+import { timed } from './playback-stages'
 import { playbackFile, rememberListing } from './playback-file'
 import type { PlaybackRoute, Standing } from './playback-aggregates'
 import {
@@ -43,9 +44,11 @@ async function ask(
   if (!refresh && cached && cached.expires > now) return cached.streams
   // Only the public listing is shared. Ranking, authorization and the
   // provider URL still belong to each playback request.
-  const opening = pending.get(ref)
-  if (opening) return opening
-  return listStreams(addon, media, signal, ref, now)
+  // An answer already here costs nothing, and says nothing of the addon.
+  return timed(
+    'addon-' + addon.name,
+    () => pending.get(ref) ?? listStreams(addon, media, signal, ref, now),
+  )
 }
 
 async function listStreams(
@@ -198,14 +201,15 @@ export type Capabilities = {
   /** Audio codecs it converts to one it plays (AC-3 to AAC, #2572). */
   convertAudio?: readonly string[]
   /** Video codecs it converts to one it plays, up to 1080p (HEVC to H.264,
-   * #2878), and `HDR` when it converts a picture in HDR too (#3138). */
+   * #2878), `HDR` when it shows a picture in HDR too (#3138), and `DV` when
+   * it shows one that names only Dolby Vision (#3160). */
   convertVideo?: readonly string[]
   /** It plays Real-Debrid's converted version of a link, whatever the file
    * (#2879). */
   convertLinks?: boolean
   /** Audio codecs it decodes besides AAC and Opus (AC-3 on a desktop). */
   audio?: readonly string[]
-  /** Video codecs it decodes; none said, any. */
+  /** Video codecs it decodes, and `DV` for Dolby Vision; none said, any. */
   video?: readonly string[]
 }
 
@@ -270,15 +274,43 @@ const containerOf = (stream: Stream) =>
 const decodesVideo = ({ codec }: Stream, { video }: Capabilities) =>
   !codec || !video || video.includes(codec)
 
-/** Whether the page converts the picture itself (#2878): 2160p is too much
- * work, and HDR needs its colours changed (#3138). A release that names only
- * Dolby Vision may have no HDR10 picture to change. */
-const convertsVideo = (stream: Stream, { convertVideo }: Capabilities) =>
-  Boolean(stream.codec && convertVideo?.includes(stream.codec)) &&
-  (!stream.hdr?.length ||
-    (Boolean(convertVideo?.includes('HDR')) &&
-      stream.hdr.some((format) => format !== 'DV'))) &&
-  (stream.resolution ?? 0) <= 1080
+/** Dolby Vision and no other HDR in the name: often a picture with no HDR10
+ * layer, which an ordinary HEVC decoder shows in green and purple. */
+const onlyDolbyVision = ({ hdr }: Stream) =>
+  Boolean(hdr?.length) && hdr!.every((format) => format === 'DV')
+
+const decodesDolbyVision = ({ video }: Capabilities) =>
+  !video || video.includes('DV')
+
+/** Whether the browser decodes the picture, and in the right colours. */
+const showsVideo = (stream: Stream, capabilities: Capabilities) =>
+  decodesVideo(stream, capabilities) &&
+  (!onlyDolbyVision(stream) || decodesDolbyVision(capabilities))
+
+/** What the page has to say it shows for the stream's picture. `DV` stands
+ * for its HEVC too, which a browser with a decoder for it does not repeat. */
+function pictureNeeds(stream: Stream) {
+  const { codec = 'HEVC', hdr } = stream
+  if (onlyDolbyVision(stream)) return codec === 'HEVC' ? ['DV'] : [codec, 'DV']
+  return [stream.codec ?? '', ...(hdr?.length ? ['HDR'] : [])]
+}
+
+/** Whether the page shows the picture itself (#2878): 2160p is too much work,
+ * and HDR needs its colours changed (#3138). A release that names only Dolby
+ * Vision counts for a page that says it shows it (#3160). */
+function convertsVideo(stream: Stream, { convertVideo }: Capabilities) {
+  const shown = new Set(convertVideo)
+  return (
+    (stream.resolution ?? 0) <= 1080 &&
+    pictureNeeds(stream).every((what) => shown.has(what))
+  )
+}
+
+/** Whether a file the page does not read would play in wrong colours: a
+ * browser that decodes HEVC takes a link, or the Motor's remux, as it comes. */
+const showsWrong = (stream: Stream, capabilities: Capabilities) =>
+  Boolean(capabilities.video?.includes('HEVC')) &&
+  !showsVideo(stream, capabilities)
 
 /** Whether the audio is converted on the device: false when it plays as it
  * is, undefined when the device can do neither. */
@@ -294,7 +326,7 @@ function probedDelivery(stream: Stream, capabilities: Capabilities): Delivery {
   const repackaged = !browserPlays(stream)
   if (repackaged && !capabilities.repackage?.includes(containerOf(stream)))
     return undefined
-  const decoded = decodesVideo(stream, capabilities)
+  const decoded = showsVideo(stream, capabilities)
   if (!decoded && !convertsVideo(stream, capabilities)) return undefined
   const converted = audioConversion(stream, capabilities)
   if (converted === undefined) return undefined
@@ -303,11 +335,13 @@ function probedDelivery(stream: Stream, capabilities: Capabilities): Delivery {
 
 /** Whether a browser plays the stream with nothing converted for it: its
  * container, and its audio and picture when it said what it decodes (#2764,
- * #2878). */
+ * #2878). One that names Dolby Vision is read by the page first: only the
+ * file says whether its colours are right (#3160). */
 export const playsAsItIs = (stream: Stream, capabilities?: Capabilities) =>
   browserPlays(stream) &&
   (!capabilities ||
-    (audioConversion(stream, capabilities) === false &&
+    ((!stream.hdr?.includes('DV') || decodesDolbyVision(capabilities)) &&
+      audioConversion(stream, capabilities) === false &&
       (decodesVideo(stream, capabilities) ||
         !convertsVideo(stream, capabilities))))
 
@@ -328,6 +362,11 @@ const nativeDelivery = (stream: Stream, capabilities?: Capabilities) =>
     ? 'direct'
     : undefined
 
+const remuxedDelivery = (
+  stream: Stream,
+  capabilities: Capabilities = {},
+): Delivery => (showsWrong(stream, capabilities) ? undefined : 'direct')
+
 /** How a page beside the Motor plays the stream (#2763): the Motor remuxes a
  * link, and never its own torrents. */
 const motorDelivery = (
@@ -335,7 +374,9 @@ const motorDelivery = (
   { remux, capabilities = {} }: Ranking,
   route: PlaybackRoute,
 ): Delivery =>
-  remux && route === 'debrid' ? 'direct' : probedDelivery(stream, capabilities)
+  remux && route === 'debrid'
+    ? remuxedDelivery(stream, capabilities)
+    : probedDelivery(stream, capabilities)
 
 /** How the device plays the stream: as it is, after converting it on the
  * device (repackaging the container or the audio), or not at all. */
@@ -349,11 +390,13 @@ function delivery(
   // Without Real-Debrid, only a device with its own torrent engine plays.
   if (!debrid && (torrents !== true || browser)) return undefined
   if (!browser) return nativeDelivery(stream, capabilities)
-  if (remux === true) return 'direct'
+  if (remux === true) return remuxedDelivery(stream, capabilities)
   if (capabilities)
     return (
       probedDelivery(stream, capabilities) ??
-      (capabilities.convertLinks && route === 'debrid'
+      (capabilities.convertLinks &&
+      route === 'debrid' &&
+      !showsWrong(stream, capabilities)
         ? 'converted'
         : undefined)
     )

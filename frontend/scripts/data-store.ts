@@ -6,6 +6,7 @@
 //   pnpm data:import <filmes-dados> <users.sqlite>
 //   pnpm data:export <users.sqlite> <folder>
 //   FILMES_USERS_DB=… FILMES_DADOS=… FILMES_BACKUPS=… pnpm data:nightly
+//   FILMES_PLAYBACK_STAGES=… pnpm data:playback [<from> [<to>]]
 //   FILMES_USERS_DB=… pnpm data:social profiles|follows|keepers <slug> [--apply]
 //
 // `social` is the one-off of map #1151 (#1152, the engine's
@@ -13,6 +14,9 @@
 // and one Conta (named by its own Pessoa's slug) stops keeping whom it does
 // not watch with. Without `--apply` it only counts. It writes users.sqlite
 // alone: the app's `follows` table catches up on its next start-up reload.
+//
+// `playback` prints how long each stage of the plays took (#3236), as medians,
+// between two UTC days, both included. It opens no user data.
 //
 // The import takes a clean work tree into an empty users.sqlite; the export
 // writes the tree, removes what the store no longer has and leaves `.git`
@@ -30,6 +34,7 @@
 //
 // Runs on plain `node`, which reads TypeScript by itself.
 
+import { existsSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import {
   EngineError,
@@ -46,11 +51,13 @@ import {
   type Engine,
   type SchemaMigration,
 } from '@filmes/engine'
+import { playbackStages } from '../server/playback-stages.ts'
 import { REPO } from './db-build.ts'
 
 const USAGE = [
   'Usage: pnpm data:import <filmes-dados> <users.sqlite>',
   '       FILMES_USERS_DB=… pnpm data:voting',
+  '       FILMES_PLAYBACK_STAGES=… pnpm data:playback [<from> [<to>]]  (YYYY-MM-DD)',
   '       pnpm data:export <users.sqlite> <folder>',
   '       FILMES_USERS_DB=… FILMES_DADOS=… FILMES_BACKUPS=… pnpm data:nightly',
   '       FILMES_USERS_DB=… pnpm data:social profiles|follows|keepers <slug> [--apply]',
@@ -146,6 +153,7 @@ const parse = (
 interface DataStoreArgs {
   /** `import <filmes-dados> <users.sqlite>`, `export <users.sqlite>
    * <folder>`, `nightly`, `social <part> [<slug>] [--apply]`,
+   * `playback [<from> [<to>]]`,
    * `migrate-check <source.sqlite>`, or `migrate <source.sqlite>
    * <destination.sqlite>`. */
   argv: readonly string[]
@@ -186,11 +194,36 @@ async function runMigration({ argv, print, migrationOptions }: DataStoreArgs) {
   }
 }
 
+/** The medians of the plays' stages (#3236). */
+function playbackTimes({ argv, env, print }: DataStoreArgs) {
+  const [, from, to, ...rest] = argv
+  const path = env.FILMES_PLAYBACK_STAGES
+  const days = [from, to].every(
+    (day) => day === undefined || /^\d{4}-\d{2}-\d{2}$/.test(day),
+  )
+  if (!path || !days || rest.length > 0) {
+    print(USAGE)
+    return 2
+  }
+  if (!existsSync(path)) {
+    print(JSON.stringify({ error: { code: 'missing_database' } }))
+    return 1
+  }
+  const stages = playbackStages(path)
+  try {
+    print(JSON.stringify(stages.report(from, to)))
+    return 0
+  } finally {
+    stages.close()
+  }
+}
+
 /** Runs `data:<command>`; returns the exit code. */
 export async function runDataStore(args: DataStoreArgs): Promise<number> {
   const { argv, env, print } = args
   if (argv[0] === 'migrate-check' || argv[0] === 'migrate')
     return runMigration(args)
+  if (argv[0] === 'playback') return playbackTimes(args)
 
   const parsed = parse(argv, env)
   if (parsed === null) {

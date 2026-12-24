@@ -31,6 +31,13 @@ for (const name of [
   'film',
   'friends',
   'flag',
+  // The vote's (packages/finder/vote-stage.tsx).
+  'back',
+  'check',
+  'close',
+  'eyeCheck',
+  'more',
+  'undo',
 ]) {
   const paths =
     name === 'connect'

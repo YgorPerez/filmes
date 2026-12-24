@@ -9,7 +9,13 @@ import {
   type StatsPart,
 } from './stats-parts.ts'
 import { behindBar, posterName } from './stats-page.ts'
-import { reviewParts, type ReviewValues } from './stats-review.ts'
+import {
+  reviewFacts,
+  reviewLead,
+  reviewParts,
+  reviewYears,
+  type ReviewValues,
+} from './stats-review.ts'
 
 // What the pages about several Pessoas and the Retrospectivas show, on every client (#3196, spec #3166, D26).
 
@@ -330,6 +336,102 @@ await test('a year’s story: the best, its marks once each, and the Sessões on
   )
   const { sessions: _, favourite: __, ...open } = REVIEW
   assert.ok(!reviewParts(open, 'all').parts.some(({ id }) => id === 'sessoes'))
-  // The Séries have no film to tell.
-  assert.deepEqual(reviewParts(REVIEW, 'shows').parts, [])
+})
+
+/** Vila Serena, by its first and its last episode of the year. */
+const episode = (date: string) => ({
+  ...seen(0, 'vila', date),
+  count: null,
+  kind: 'show' as const,
+})
+
+const SHOWS: ReviewValues = {
+  top: [
+    { filmId: 'vila', title: 'Vila', rating: 9, poster: null, kind: 'show' },
+  ],
+  first: episode('2025-01-02'),
+  last: episode('2025-12-20'),
+  milestones: [seen(50, 'a', '2025-08-17')],
+  sessions: 1,
+  favourite: null,
+}
+
+const NUMBERS = [
+  { key: 'started', value: 2, titles: 2 },
+  { key: 'finished', value: 1, titles: 1 },
+]
+
+await test('every kind has its story, with what she began and finished; only the films have Sessões', () => {
+  const of = (kind: 'all' | 'films' | 'shows' | 'anime') =>
+    reviewParts(SHOWS, kind, NUMBERS).parts.map(({ id }) => id)
+  const story = ['maiores-notas', 'marcos', 'comecadas', 'terminadas']
+  assert.deepEqual(of('all'), [...story, 'sessoes'])
+  assert.deepEqual(of('films'), [...story, 'sessoes'])
+  assert.deepEqual(of('shows'), story)
+  assert.deepEqual(of('anime'), story)
+
+  const { parts, titles } = reviewParts(SHOWS, 'all', NUMBERS)
+  // The whole list is the Estatísticas' own, by its key.
+  const began = partOf(parts, 'comecadas', 'shelf')
+  assert.deepEqual(
+    [began.title, began.lead, began.of],
+    ['Séries começadas', '2 séries', 'started'],
+  )
+  // A Série opens its own page.
+  assert.equal(titles.top?.titles[0]?.kind, 'show')
+  assert.deepEqual(
+    titles.marks?.titles.map(({ under }) => under),
+    [
+      ['O primeiro', '2 jan'],
+      ['50º', '17 ago'],
+      ['O último', '20 dez'],
+    ],
+  )
+  // Told once: the calendar does not say them again.
+  const fact = (key: string) => ({
+    key,
+    value: '2',
+    label: key,
+    caption: key,
+    detail: null,
+  })
+  assert.deepEqual(
+    reviewFacts([fact('streak'), fact('started'), fact('finished')]).map(
+      ({ key }) => key,
+    ),
+    ['streak'],
+  )
+})
+
+await test('a Série seen on one day only is one mark', () => {
+  const once = { ...SHOWS, last: SHOWS.first, milestones: [] }
+  assert.equal(reviewParts(once, 'shows').titles.marks?.total, 1)
+})
+
+await test('the lead names what the kind counts, hers or another’s', () => {
+  const lead = (kind: 'all' | 'films' | 'shows' | 'anime', own = true) =>
+    reviewLead({ own, name: 'Ana', kind, year: 2025 })
+  assert.equal(
+    lead('all'),
+    'O seu 2025, contado pelos filmes e pelas séries que você viu com data.',
+  )
+  assert.equal(
+    lead('films'),
+    'O seu 2025, contado pelos filmes que você viu com data.',
+  )
+  assert.equal(
+    lead('shows'),
+    'O seu 2025, contado pelas séries que você viu com data.',
+  )
+  assert.equal(
+    lead('anime', false),
+    'O 2025 de Ana, contado pelos animes que viu com data.',
+  )
+})
+
+await test('the years are the open ones, the latest first; one alone is no choice', () => {
+  assert.deepEqual(reviewYears([2023, 2025, 2024], 2024), [2025, 2024, 2023])
+  assert.deepEqual(reviewYears([2025], 2025), [])
+  // A year with nothing, by its address, stands among them.
+  assert.deepEqual(reviewYears([2025], 1901), [2025, 1901])
 })

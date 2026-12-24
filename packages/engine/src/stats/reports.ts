@@ -18,6 +18,8 @@ import {
   asJson,
   NOT_SHOW,
 } from './film-set.ts'
+import { isMilestone, topOf, type YearHighlights } from './highlights.ts'
+import { yearHighlights } from './titles.ts'
 import { withMarkdown, type DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
 import {
@@ -829,10 +831,6 @@ export const groupStats = (request: GroupStatsRequest) =>
 // year (the film set of `{ year }`) and the Sessions she was among the Presentes of. Offered for a past year always
 // and for the current one from December 1st, by `Run.today`.
 
-/** Every this-many Assistidas of the year is a milestone, as Letterboxd. */
-const MILESTONE_EVERY = 50
-/** How many of her films the top of the year has. */
-const TOP_SIZE = 5
 /** The month the current year's Retrospectiva opens in. */
 const OPENS_ON = '-12-01'
 
@@ -840,6 +838,9 @@ export interface YearInReviewRequest {
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   readonly year: number
+  /** What the highlights tell of (#3321); `all`, the default, tells of films
+   * and Séries together. */
+  readonly kind?: StatsKind
 }
 
 /** One Assistida of the year, with its place in it. */
@@ -884,6 +885,9 @@ export interface YearInReview {
   readonly streak: StatsCalendar['streak']
   /** Her Séries de TV of the year (#629), apart from the films above. */
   readonly shows: StatsShows
+  /** The story of the kind asked for (#3321); everything above is of the
+   * films, whatever the kind. */
+  readonly highlights: YearHighlights
   /** Sessions of the year she was among the Presentes of. */
   readonly sessions: number
   /** The Filme escolhido of the year she liked most; null when she liked
@@ -944,10 +948,6 @@ const viewingsOf = (
 const seenAgain = (item: StatsItem | undefined): StatsItem | null =>
   item !== undefined && item.films >= 2 ? item : null
 
-const byRating = (a: StatsFilm, b: StatsFilm): number =>
-  (b.rating ?? 0) - (a.rating ?? 0) ||
-  (a.title ?? a.filmId).localeCompare(b.title ?? b.filmId, 'pt-BR')
-
 const RUNTIME = `SELECT coalesce(sum(f.duracao_min), 0) AS minutos,
   count(*) - count(f.duracao_min) AS sem_duracao
   FROM json_each(?1) j LEFT JOIN filmes f ON f.id = j.value`
@@ -964,7 +964,7 @@ const fromDatabase = (
   year: number,
   tuning: Parameters<typeof crew>[2],
   audience: StatsAudience,
-): Effect.Effect<YearStory, SqliteError> =>
+): Effect.Effect<Omit<YearStory, 'highlights'>, SqliteError> =>
   Effect.gen(function* () {
     const set = yield* filmSet(db, slug, { year }, audience)
     const rows = yield* filmRows(db, set)
@@ -990,11 +990,8 @@ const fromDatabase = (
       },
       first: viewings[0] ?? null,
       last: viewings.at(-1) ?? null,
-      milestones: viewings.filter((v) => v.count % MILESTONE_EVERY === 0),
-      top: [...films.values()]
-        .filter((f) => f.rating !== null)
-        .toSorted(byRating)
-        .slice(0, TOP_SIZE),
+      milestones: viewings.filter(({ count }) => isMilestone(count)),
+      top: topOf([...films.values()]),
       director: seenAgain(people.directors.mostWatched[0]),
       actor: seenAgain(people.cast.mostWatched[0]),
       repeats: days.repeats,
@@ -1036,7 +1033,11 @@ const favourite = (
 
 /** Her story of the year as `audience` may see it; `invalid_usage` on a year not
  * offered yet. */
-const yearStory = (slug: string, year: number, audience: StatsAudience) =>
+const yearStory = (
+  slug: string,
+  { year, kind }: Pick<YearInReviewRequest, 'year' | 'kind'>,
+  audience: StatsAudience,
+) =>
   Effect.gen(function* () {
     if (!offered(year, (yield* Run).today))
       return yield* engineError(
@@ -1045,9 +1046,14 @@ const yearStory = (slug: string, year: number, audience: StatsAudience) =>
         'not_offered',
       )
     const tuning = (yield* Environment).weights.stats
-    return yield* (yield* Sqlite).read((db) =>
+    const films = yield* (yield* Sqlite).read((db) =>
       fromDatabase(db, slug, year, tuning, audience),
     )
+    const highlights = yield* yearHighlights(
+      { person: slug, period: { year }, kind },
+      audience,
+    )
+    return { ...films, highlights } satisfies YearStory
   })
 
 /** Her Retrospectiva of the year. Fails `unknown_person` on a name of no
@@ -1056,7 +1062,7 @@ export const yearInReview = (request: YearInReviewRequest) =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
     const { year } = request
-    const story = yield* yearStory(person.slug, year, 'self')
+    const story = yield* yearStory(person.slug, request, 'self')
     const group = yield* groupStats({
       people: [person.slug],
       period: { year },
@@ -1101,6 +1107,8 @@ export interface PublicYearInReviewInput {
   readonly handle: string
   readonly viewer: Viewer
   readonly year: number
+  /** As `YearInReviewRequest`'s. */
+  readonly kind?: StatsKind
 }
 
 export type PublicYearInReview = {
@@ -1152,7 +1160,7 @@ export const publicStats = (input: PublicStatsInput) =>
 export const publicYearInReview = (input: PublicYearInReviewInput) =>
   Effect.gen(function* () {
     const profile = yield* publicProfile(input)
-    const story = yield* yearStory(profile.handle, input.year, 'public')
+    const story = yield* yearStory(profile.handle, input, 'public')
     return {
       ...story,
       handle: profile.handle,

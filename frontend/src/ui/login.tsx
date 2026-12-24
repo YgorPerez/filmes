@@ -429,6 +429,8 @@ const CLAIM_LANDING = {
       'A sua conta já tem uma Pessoa com Notas, e cada conta fica com uma só. Entre com outra conta Google, ou avise quem mandou o link.',
     email:
       'Outra Pessoa do Finder já tem o e-mail desta conta Google. Entre com outra conta.',
+    mudou:
+      'A sua conta acabou de ficar com outra Pessoa. Confira e tente de novo.',
   } satisfies Record<ClaimRefusal, string>,
   unavailable: 'Não deu para abrir o link agora. Tente de novo daqui a pouco.',
 } as const

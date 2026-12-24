@@ -48,6 +48,7 @@ import {
 } from '@filmes/finder/stats-page'
 import { comparePage as compared } from '@filmes/finder/stats-compare'
 import { openingBehind, personOfKey } from '@filmes/finder/stats-parts'
+import { reviewBehind } from '@filmes/finder/stats-review'
 import { compareValuesOf, reviewFilms } from '#/content/stats-values'
 import { appEngine, logEngineError } from './engine'
 
@@ -461,12 +462,14 @@ const behindFirst = ([first]: ReadonlyArray<StatsEntry>) => {
   return first.titles === 0 ? [] : [`${first.key}/left`, `${first.key}/seen`]
 }
 
-/** Null when the engine cannot run here, or she has no such page. */
+/** Null when the engine cannot run here, or she has no such page. `also`
+ * names more values whose titles the page opens on. */
 export async function statsOpening(
   engine: Engine,
   subject: StatsSubject,
   year: number | null,
   kind: StatsKind,
+  also: (values: StatsValues) => ReadonlyArray<string> = () => [],
 ): Promise<StatsOpening | null> {
   const asked: Asked = { period: periodOf(year), kind }
   const values = await ('person' in subject
@@ -503,7 +506,7 @@ export async function statsOpening(
     return { lists: [[of, faces] as const], titles: titles.flat() }
   }
   const [titles, lists] = await Promise.all([
-    Promise.all(openingValues(page).map(titlesOf)),
+    Promise.all([...openingValues(page), ...also(values.output)].map(titlesOf)),
     Promise.all(openingLists(page).map(listOf)),
   ])
   return {
@@ -611,20 +614,27 @@ export interface PublicYearInReviewPage {
 
 /** What a page of her Retrospectiva shows (#3196): her story over the
  * charts of the year, which read what her Estatísticas do. */
-type WithOpening<Page> = Page & { readonly opening: StatsOpening }
+type WithOpening<Page> = Page & {
+  readonly opening: StatsOpening
+  /** The years on offer to who looks (#3321), the latest first. */
+  readonly reviewYears: ReadonlyArray<number>
+}
 
 export type PublicYearInReviewSitePage = WithOpening<PublicYearInReviewPage>
 
-/** Her Retrospectiva of `year` as `viewer` sees it; `'unknown'` where she
- * has no Perfil for him or the year is not offered, null when the engine
+/** Her Retrospectiva of `year` as `viewer` sees it, with the story of
+ * `kind`; `'unknown'` where she has no Perfil for him or the year is not offered, null when the engine
  * cannot run (logged). */
 async function publicYearInReviewPage(
   engine: Engine,
   handle: string,
   viewer: string | null,
   year: number,
+  kind: StatsKind,
 ): Promise<PublicYearInReviewPage | 'unknown' | null> {
-  const outcome = await engine.run(publicYearInReview({ handle, viewer, year }))
+  const outcome = await engine.run(
+    publicYearInReview({ handle, viewer, year, kind }),
+  )
   if (outcome.exitCode !== 0) {
     const { code } = outcome.output.error
     if (code === 'not_found' || code === 'invalid_usage') return 'unknown'
@@ -648,35 +658,72 @@ export const appPublicStatsPage = (
   kind: StatsKind,
 ) => publicStatsPage(appEngine(), handle, viewer, year, kind)
 
-/** `/u/<handle>/retrospectiva/<ano>` for the app. */
+/** What the share image of `/u/<handle>/retrospectiva/<ano>` tells: the
+ * films, until #3324. */
 export const appPublicYearInReviewPage = (
   handle: string,
   viewer: string | null,
   year: number,
-) => publicYearInReviewPage(appEngine(), handle, viewer, year)
+) => publicYearInReviewPage(appEngine(), handle, viewer, year, 'films')
 
-/** `page` with the charts of the year; as it is without a story. */
+/** `page` with the charts of the year and the years on offer. */
 async function withOpening<Page extends object>(
+  engine: Engine,
   page: Page,
-  opened: () => Promise<StatsOpening | null>,
+  subject: StatsSubject,
+  year: number,
+  kind: StatsKind,
 ): Promise<WithOpening<Page> | null> {
-  const opening = await opened()
-  return opening && { ...page, opening }
+  const [opening, reviewYears] = await Promise.all([
+    statsOpening(engine, subject, year, kind, ({ numbers }) =>
+      reviewBehind(numbers),
+    ),
+    yearsOnOffer(engine, subject),
+  ])
+  if (opening === null) return null
+  // Of a Perfil, a year with only private watches would tell of them.
+  const visible = new Set(opening.values.periods)
+  return {
+    ...page,
+    opening,
+    reviewYears: reviewYears.filter((one) => visible.has(one)),
+  }
+}
+
+/** The years of her Retrospectivas on offer, none when they cannot be
+ * read. */
+async function yearsOnOffer(
+  engine: Engine,
+  subject: StatsSubject,
+): Promise<ReadonlyArray<number>> {
+  if ('person' in subject) {
+    const years = await engine.run(yearsInReview(subject))
+    return years.exitCode === 0 ? years.output : []
+  }
+  const years = await engine.run(publicReviewYears(subject))
+  return years.exitCode === 0 ? years.output.reviewYears : []
 }
 
 /** `/u/<handle>/retrospectiva/<ano>` with the charts of the year. */
-export async function appPublicYearInReviewSitePage(
+export async function publicYearInReviewSitePage(
+  engine: Engine,
   handle: string,
   viewer: string | null,
   year: number,
   kind: StatsKind,
 ) {
-  const page = await appPublicYearInReviewPage(handle, viewer, year)
+  const page = await publicYearInReviewPage(engine, handle, viewer, year, kind)
   if (page === null || page === 'unknown') return page
-  return withOpening(page, () =>
-    statsOpening(appEngine(), { handle, viewer }, year, kind),
-  )
+  return withOpening(engine, page, { handle, viewer }, year, kind)
 }
+
+/** The page for the site, on the process's engine. */
+export const appPublicYearInReviewSitePage = (
+  handle: string,
+  viewer: string | null,
+  year: number,
+  kind: StatsKind,
+) => publicYearInReviewSitePage(appEngine(), handle, viewer, year, kind)
 
 // The Estatísticas page of a Pessoa (#620, map #586): her name and the engine's `personStats` of all time or of a
 // year (#621). Server only.
@@ -832,18 +879,22 @@ export interface YearInReviewSoon {
   readonly soon: true
 }
 
-/** Her Retrospectiva of `year`: `'unknown'` when no Pessoa has that name,
+/** Her Retrospectiva of `year`, with the story of `kind`: `'unknown'` when no Pessoa has that name,
  * `soon` for a year not offered yet, null when the engine cannot run
  * here. */
 export async function yearInReviewPage(
   engine: Engine,
   person: string,
   year: number,
+  kind: StatsKind,
   owner?: string,
 ): Promise<YearInReviewPage | YearInReviewSoon | 'unknown' | null> {
   const [who, review] = await Promise.all([
     engine.run(resolvePerson(person)),
-    engine.run(yearInReview({ person, year }), owner ? { owner } : undefined),
+    engine.run(
+      yearInReview({ person, year, kind }),
+      owner ? { owner } : undefined,
+    ),
   ])
   if (who.exitCode !== 0) {
     if (who.output.error.code === 'unknown_person') return 'unknown'
@@ -868,14 +919,20 @@ export async function yearInReviewPage(
 }
 
 /** Her Retrospectiva for the site, with the charts of the year. */
-export async function appYearInReviewPage(
+export async function yearInReviewSitePage(
+  engine: Engine,
   person: string,
   year: number,
   kind: StatsKind,
 ) {
-  const page = await yearInReviewPage(appEngine(), person, year)
+  const page = await yearInReviewPage(engine, person, year, kind)
   if (page === null || page === 'unknown' || 'soon' in page) return page
-  return withOpening(page, () =>
-    statsOpening(appEngine(), { person }, year, kind),
-  )
+  return withOpening(engine, page, { person }, year, kind)
 }
+
+/** The page for the site, on the process's engine. */
+export const appYearInReviewPage = (
+  person: string,
+  year: number,
+  kind: StatsKind,
+) => yearInReviewSitePage(appEngine(), person, year, kind)
