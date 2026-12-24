@@ -10,12 +10,12 @@ import {
 } from '@filmes/engine'
 import type { HomeSessions } from '@filmes/finder/home-sessions'
 import {
+  draftOf,
   guideFields,
-  picksOf,
+  type AskDraft,
   type AskedRequest,
-  type Picks,
-  type RequestGuide,
 } from '@filmes/finder/request-guide'
+import type { SeedTiles } from '@filmes/finder/seed-tiles'
 import type { SessionListed } from '@filmes/finder/personal'
 import type { SessionView } from '@filmes/finder/session-view'
 import type { TellForm } from '@filmes/finder/tell'
@@ -581,7 +581,7 @@ test('six voters resume two extras and confirm the lower-ranked match', async ()
   })
 })
 
-test('Pedir filme reopens with the same visible request from words or the guide (#2357)', async () => {
+test('O que assistir? reopens with the same visible request from words or the guide (#2357)', async () => {
   const { call, read } = await casaSessions(useFixture())
   expect(await (await call('sessao', { guide: true })).json()).toMatchObject({
     moods: expect.arrayContaining(['leve']),
@@ -678,7 +678,7 @@ test('Editar pedido keeps the Casa roster and existing criteria while applying t
 })
 
 /** Editar o pedido as the app opens it (#2980): the current request as its
- * picks, and Salvar, which sends them all. */
+ * draft, and Salvar, which sends them all. */
 async function requestEditor(fixture: Fixture, asked: object) {
   const casa = await casaSessions(fixture)
   const { call, engine, read } = casa
@@ -687,19 +687,16 @@ async function requestEditor(fixture: Fixture, asked: object) {
     ...asked,
   })
   const { session } = (await opened.json()) as { session: string }
-  const guide = (await (
-    await call('sessao', { guide: true })
-  ).json()) as RequestGuide
   const profile = { session, person: 'bruno' }
   const open = async () => {
     const form = (await (
       await call('sessao-editar', { ...profile, form: true })
     ).json()) as AskedRequest
-    return { form, picks: picksOf(guide, form) }
+    return { form, draft: draftOf(form) }
   }
   const save = async (
     { form }: Awaited<ReturnType<typeof open>>,
-    picks: Picks,
+    asked: AskDraft,
     words = form.words,
   ) =>
     (
@@ -707,7 +704,7 @@ async function requestEditor(fixture: Fixture, asked: object) {
         ...profile,
         version: form.version,
         whole: true,
-        guide: guideFields(picks),
+        guide: guideFields(asked),
         ...(words && { request: words }),
       })
     ).json() as Promise<object>
@@ -781,9 +778,10 @@ test('Editar o pedido opened and saved with no change keeps every value (#2980)'
   })
   const opened = await open()
   // Named, not coded: the film and the people the guide does not list.
-  expect(opened.picks.parecido![0]!.label).not.toMatch(/^tt/u)
-  expect(opened.picks.com![0]!.label).not.toMatch(/^Q/u)
-  expect(await save(opened, opened.picks)).toEqual({ ok: true })
+  const names = new Map(opened.draft.found.map((o) => [o.value, o.label]))
+  expect(names.get('tt9000101')).not.toMatch(/^tt/u)
+  expect(names.get('Q9000001')).not.toMatch(/^Q/u)
+  expect(await save(opened, opened.draft)).toEqual({ ok: true })
   expect(await draft()).toEqual(before)
 })
 
@@ -794,11 +792,14 @@ test('Editar o pedido takes off what the screen no longer holds, reads new words
   )
   const first = await open()
   expect(first.form.words).toBe('algo leve')
-  expect(first.picks.climas).toMatchObject([{ value: 'leve' }])
+  expect(first.draft.filters.climas).toBe('leve')
   // The words stay and are not read again: the Clima she took off is off.
-  const two = [{ value: '120', label: '2h' }]
+  const { climas: _, ...others } = first.draft.filters
   expect(
-    await save(first, { ...first.picks, climas: [], duracao: two }),
+    await save(first, {
+      ...first.draft,
+      filters: { ...others, duracao: '120' },
+    }),
   ).toEqual({ ok: true })
   expect(await draft()).toMatchObject({
     request: 'algo leve',
@@ -806,12 +807,12 @@ test('Editar o pedido takes off what the screen no longer holds, reads new words
     maxDuration: 120,
   })
   const second = await open()
-  expect(await save(second, second.picks, 'algo tenso')).toEqual({ ok: true })
+  expect(await save(second, second.draft, 'algo tenso')).toEqual({ ok: true })
   const after = await draft()
   expect(after).toMatchObject({ moods: ['tenso'], maxDuration: 120 })
   const third = await open()
-  const years = [{ value: '99', label: '99' }]
-  expect(await save(third, { ...third.picks, desde: years })).toEqual({
+  const years = { ...third.draft.filters, desde: '99' }
+  expect(await save(third, { ...third.draft, filters: years })).toEqual({
     error: 'anos',
   })
   expect(await draft()).toEqual(after)
@@ -820,6 +821,50 @@ test('Editar o pedido takes off what the screen no longer holds, reads new words
     (await call('sessao-editar', { ...profile, person: 'iara', form: true }))
       .status,
   ).toBe(400)
+})
+
+test('the tiles of Parecido com say no Nota and nobody, and only for who the device has (#3192)', async () => {
+  const { call } = await casaSessions(useFixture())
+  const seeds = async (asked: object) => {
+    const response = await call('sessao', { seeds: asked })
+    return {
+      status: response.status,
+      body: (await response.json()) as SeedTiles,
+    }
+  }
+  const pair = await seeds({ attendees: ['bruno', 'iara'] })
+  expect(pair.status).toBe(200)
+  expect(pair.body.tiles.length).toBeGreaterThan(0)
+  for (const tile of pair.body.tiles)
+    expect(Object.keys(tile).toSorted()).toEqual([
+      'id',
+      'newToThem',
+      'poster',
+      'title',
+      'year',
+    ])
+  expect((await seeds({ attendees: ['iara'] })).status).toBe(200)
+  const shown = pair.body.tiles.map((tile) => tile.id)
+  const film = shown[0]!
+  const like = await seeds({ attendees: ['bruno', 'iara'], film, shown })
+  expect(like.status).toBe(200)
+  expect(like.body.tiles.filter((tile) => shown.includes(tile.id))).toEqual([])
+  // Vera is no one of this Casa.
+  for (const refused of [
+    { attendees: ['bruno', 'vera'] },
+    { attendees: [] },
+    { attendees: 'bruno' },
+    { attendees: ['bruno'], shown: [1] },
+  ])
+    expect((await seeds(refused)).status).toBe(400)
+})
+
+test('a profile the device has not unlocked brings no tiles (#3192)', async () => {
+  const { api, partial, complete } = await protectedPair(useFixture())
+  const body = { seeds: { attendees: ['iara'] } }
+  expect((await api('sessao', partial, body)).status).toBe(400)
+  const open = await api('sessao', await complete('0456'), body)
+  expect(open.status).toBe(200)
 })
 
 test("a group's row says the chooser's list, and only for one of the group (#2841)", async () => {
@@ -885,7 +930,7 @@ test('the app asks for an anime by the guide or in words, and Editar o pedido ke
     tipo: ['anime'],
     anime: ['filme'],
   })
-  expect(await save(opened, opened.picks)).toEqual({ ok: true })
+  expect(await save(opened, opened.draft)).toEqual({ ok: true })
   expect(await draft()).toMatchObject({ anime: true })
   expect(await cards(profile.session)).toEqual(['tt9000101'])
 

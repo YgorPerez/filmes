@@ -7,6 +7,7 @@ import { limited } from './app-reads'
 import { downloadReceiver, finderClient } from './client'
 import { receiveConnection } from './connection'
 import { FinderDevice } from './device'
+import { finderQrUrl } from './finder-qr'
 import { pendingLinks } from './handoff'
 import { keptAnswer } from './loading'
 import { devicePageStore, authorizedPages } from './page-cache'
@@ -28,6 +29,10 @@ export const device: {
   /** Looks for the sources [body] would play, ahead of the tap (#2803); null when its page was left. */
   prepare(body: string | null): void
   control(action: string, body: string): void
+  /** The remote of the whole TV (#3145): `whole-tv.ts` says what to ask. */
+  wholeTv(action: string, body: string): void
+  /** The phone's scanner (#3038): the answer `scanOutcome` reads. */
+  scanQr(): Promise<string>
   call(action: string, body: string | null): Promise<string>
   /** Writes what is about to close the app (#2935). */
   crashed: (failure: string) => void
@@ -111,5 +116,21 @@ export const homeSessions = (person: string, own: boolean) =>
 /** The TV's QR of a page of the site (#2173), drawn natively. */
 export const siteQr = async (path: SitePath) =>
   (await network('site-qr', { path })) as { url: string; qr: string }
+/** The QR of the site's page where someone approves this device's
+ * administration (#3039); none, and the code alone does. */
+export async function approvalQr(approval: {
+  household: string
+  device: string
+  code: string
+  person?: string
+}) {
+  try {
+    const url = finderQrUrl({ kind: 'admin', ...approval }, device.origin)
+    const { qr } = (await network('qr', { url })) as { qr: string }
+    return { url, qr }
+  } catch {
+    return undefined
+  }
+}
 
 export const home = device.television ? client.home : client.onlinePhone

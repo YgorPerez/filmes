@@ -6,10 +6,12 @@ import { NotOpened } from './not-opened'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import { DIARY } from './diary'
-import { readDiary } from './diary-blocks'
+import { readDiary, type ReadDiary } from './diary-blocks'
 import { DiaryEntrySheet, type EditDiary } from './diary-entry'
 import { DiaryGrid, DiaryPoster } from './diary-grid'
 import { EpisodeHistory } from './episode-history'
+import { anyKind, NONE_OF_KINDS, type KindFields } from './kind-choices'
+import { KindSeats } from './kind-seats'
 import { BackLink, PageTitle } from './page-parts'
 import { appendPage } from './personal'
 import { SectionHead } from './profile-top'
@@ -26,8 +28,6 @@ import { useWideRow } from './use-wide-row'
 import type { HistoryView, HistoryWatchView } from './social-views'
 
 type Change = (next: HistoryView) => void
-/** The page after `before`; the first without it. */
-type ReadPage = (before?: string | null) => Promise<HistoryView>
 
 /** The posters of `history`, which grows as she nears its end. */
 export function DiaryPosters({
@@ -41,7 +41,7 @@ export function DiaryPosters({
 }: {
   history: HistoryView
   change: Change
-  read: ReadPage
+  read: ReadDiary
   television: boolean
   nav?: SocialNav
   openTitle?: OpenTitle
@@ -50,27 +50,51 @@ export function DiaryPosters({
   const [entry, setEntry] = useState<HistoryWatchView | null>(null)
   const [status, setStatus] = useState<'idle' | 'busy' | 'failed'>('idle')
   const reading = useRef(false)
-  const { next } = history
+  const { next, cut } = history
   const more = useCallback(async () => {
     if (!next || reading.current) return
     reading.current = true
     setStatus('busy')
     try {
-      const page = await read(next)
-      change({ ...appendPage(history, page), series: history.series })
+      const page = await read(next, cut)
+      change({ ...appendPage(history, page), series: history.series, cut })
       setStatus('idle')
     } catch {
       setStatus('failed')
     }
     reading.current = false
-  }, [next, read, change, history])
+  }, [next, cut, read, change, history])
   // One that failed waits for her.
   const reachEnd = useCallback(() => {
     if (status === 'idle') void more()
   }, [status, more])
   const close = useCallback(() => setEntry(null), [])
+  // The kinds she just chose, on the chips while their first page comes; a
+  // later choice takes its place.
+  const [chosen, setChosen] = useState<KindFields>()
+  const asked = useRef(0)
+  const cutBy = async (kinds: KindFields) => {
+    const run = ++asked.current
+    reading.current = true
+    setChosen(kinds)
+    setStatus('busy')
+    const first = await readDiary(read, 0, kinds).catch(() => null)
+    if (run !== asked.current) return
+    reading.current = false
+    setChosen(undefined)
+    setStatus(first ? 'idle' : 'failed')
+    if (first) change(first)
+  }
   return (
     <>
+      <KindSeats
+        kinds={chosen ?? cut}
+        held={history.kinds}
+        go={(kinds) => void cutBy(kinds)}
+      />
+      {history.items.length === 0 && (
+        <Text className={body}>{NONE_OF_KINDS}</Text>
+      )}
       <DiaryGrid
         entries={history.items}
         open={setEntry}
@@ -95,7 +119,7 @@ export function DiaryPosters({
           (async (post) => {
             const done = await edit(post)
             // The change is made: a read that fails leaves the page as it was.
-            await readDiary(read, history.items.length).then(
+            await readDiary(read, history.items.length, cut).then(
               change,
               () => undefined,
             )
@@ -118,7 +142,8 @@ export function DiaryPage({
   removeEpisode: (episode: string) => Promise<void>
 }) {
   const { history, change, read, openTitle } = posters
-  const empty = history.items.length === 0 && !history.series?.length
+  const posted = history.items.length > 0 || anyKind(history.cut ?? {})
+  const empty = !posted && !history.series?.length
   return (
     <>
       <PageTitle>{DIARY.title}</PageTitle>
@@ -133,7 +158,7 @@ export function DiaryPage({
         series={history.series ?? []}
         remove={async (episode) => {
           await removeEpisode(episode)
-          change(await readDiary(read, history.items.length))
+          change(await readDiary(read, history.items.length, history.cut))
         }}
         openTitle={openTitle}
       />
@@ -143,7 +168,7 @@ export function DiaryPage({
           <Text className={body}>{DIARY.empty.body}</Text>
         </>
       )}
-      {history.items.length > 0 && <DiaryPosters {...posters} />}
+      {posted && <DiaryPosters {...posters} />}
     </>
   )
 }
@@ -210,12 +235,15 @@ export function ProfileDiaryScreen({
 }) {
   const { account } = nav
   const read = useCallback(
-    (before?: string | null) => account.history(before, handle, asFollower),
+    (before?: string | null, kinds?: KindFields) =>
+      account.history(before, handle, asFollower, kinds),
     [account, handle, asFollower],
   )
   const first = useCallback(() => read(), [read])
   const { value, again, set } = useRead(first)
   const history = typeof value === 'object' ? value : null
+  const posted =
+    history !== null && (history.items.length > 0 || anyKind(history.cut ?? {}))
   if (value === 'failed') return <NotOpened again={again} />
   return (
     <>
@@ -225,12 +253,10 @@ export function ProfileDiaryScreen({
       {value === 'missing' && <Failed>Não foi possível abrir o Diário.</Failed>}
       {history && (
         <Text className={body}>
-          {history.items.length > 0
-            ? seenText(history.counts)
-            : PROFILE_WORDS.diary.empty}
+          {posted ? seenText(history.counts) : PROFILE_WORDS.diary.empty}
         </Text>
       )}
-      {history && history.items.length > 0 && (
+      {history && posted && (
         <DiaryPosters
           history={history}
           change={set}

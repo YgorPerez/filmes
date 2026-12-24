@@ -1,4 +1,5 @@
 import type { NameFilm, NamePage, NameRole } from '@filmes/engine'
+import { ofKinds, type KindFields } from '@filmes/finder/kind-choices'
 import type { NameSearch } from './name-search'
 
 // The name page's grid (#3179): the roles and the order its address asks for, and the titles it shows.
@@ -47,10 +48,16 @@ export const inOrder = (
   order: NameOrder,
 ): NameSearch => (order === 'ano' ? rest : { ...rest, ordem: order })
 
+/** The query with `kinds` on, the rest as it is. */
+export const withKinds = (
+  { tipo: _in, 'sem-tipo': _out, ...rest }: NameSearch,
+  kinds: KindFields,
+): NameSearch => ({ ...kinds, ...rest })
+
 /** The page of the name `id` with `search`. */
-export const nameHref = (id: string, { papel, ordem }: NameSearch) => {
-  const query = [papel && `papel=${papel}`, ordem && `ordem=${ordem}`]
-    .filter(Boolean)
+export const nameHref = (id: string, search: NameSearch) => {
+  const query = (['tipo', 'sem-tipo', 'papel', 'ordem'] as const)
+    .flatMap((key) => (search[key] ? [`${key}=${search[key]}`] : []))
     .join('&')
   return `/nome/${encodeURIComponent(id)}${query && `?${query}`}`
 }
@@ -64,7 +71,8 @@ const newestFirst = (a: NameFilm, b: NameFilm) =>
   (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
 
 /** The titles the grid shows for `search`, each once. The roles that are on
- * add up; with none on that the name has, every title. */
+ * add up; with none on that the name has, every title. The kinds cut what
+ * is left (#3189). */
 export function nameTitles(
   page: NamePage,
   search: NameSearch = {},
@@ -75,7 +83,7 @@ export function nameTitles(
   const titles = new Map(
     shown.flatMap(({ films }) => films.map((film) => [film.id, film] as const)),
   )
-  const newest = [...titles.values()].toSorted(newestFirst)
+  const newest = ofKinds([...titles.values()], search).toSorted(newestFirst)
   return search.ordem === 'votos'
     ? newest.toSorted((a, b) => b.votes - a.votes)
     : newest

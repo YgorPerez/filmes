@@ -9,8 +9,9 @@ import {
   type Viewing,
   filmListsProgress,
   type ListInView,
-  awardsProgress,
-  curatedListsProgress,
+  awardWinners,
+  curatedListFilms,
+  listsProgress,
   type ProgressConfig,
   topRatedProgress,
   watchlistProgress,
@@ -94,7 +95,7 @@ const scaleRatings = (set: Pick<FilmSet, 'audience'>): string =>
  * filme_id). A section that joins her Notas to many rows reads them this
  * way: the join to `scaleRatings` read every Nota of hers again for each
  * row, its subquery having no index (#1085). */
-const scaleRatingOf = (
+export const scaleRatingOf = (
   set: Pick<FilmSet, 'audience'>,
   film: string,
 ): string => `(SELECT CASE WHEN n.tipo = 'nota' AND NOT n.par_a_par
@@ -105,7 +106,7 @@ const scaleRatingOf = (
   ORDER BY n.data DESC, n.fato_id LIMIT 1)`
 
 /** A Nota of 0,5 to 5 on 1 to 10. */
-const outOfTen = (rating: number): number =>
+export const outOfTen = (rating: number): number =>
   Math.min(10, Math.max(1, Math.round(rating * 2)))
 
 export const ratings = (
@@ -419,7 +420,7 @@ const weeks = (viewings: ReadonlyArray<Viewing>): ReadonlyArray<StatsWeek> =>
 
 const weekdays = (viewings: ReadonlyArray<Viewing>): ReadonlyArray<number> => {
   if (viewings.length === 0) return []
-  const counts = tally(viewings.map((v) => weekday(v.date)))
+  const counts = tally(viewings.map((v) => weekdayOf(v.date)))
   return Array.from({ length: 7 }, (_, day) => counts.get(day) ?? 0)
 }
 
@@ -428,7 +429,7 @@ interface Run extends StatsStreak {
 }
 
 /** The run after `viewing`, which is in `run`'s week or starts another. */
-const extend = (run: Run | null, { date }: Viewing): Run => {
+const extend = (run: Run | null, { date }: Pick<Viewing, 'date'>): Run => {
   const monday = mondayOf(date)
   if (run !== null && run.monday === monday) return { ...run, end: date }
   if (run !== null && followsWeek(run.monday, monday))
@@ -436,7 +437,10 @@ const extend = (run: Run | null, { date }: Viewing): Run => {
   return { weeks: 1, start: date, end: date, monday }
 }
 
-const streak = (viewings: ReadonlyArray<Viewing>): StatsStreak | null => {
+/** The longest run of weeks in a row, of days in order. */
+export const streakOf = (
+  viewings: ReadonlyArray<Pick<Viewing, 'date'>>,
+): StatsStreak | null => {
   let run: Run | null = null
   let best: Run | null = null
   for (const viewing of viewings) {
@@ -517,7 +521,7 @@ const titles = (
     )
     const days = calendarGrouped(
       viewings,
-      (v) => String(weekday(v.date)),
+      (v) => String(weekdayOf(v.date)),
       films,
     )
     return {
@@ -542,7 +546,7 @@ export const calendar = (
       weekdays: weekdays(viewings),
       days: days.map(([date, n]) => ({ date, viewings: n })),
       busyDays: days.filter(([, n]) => n >= 2).length,
-      streak: streak(viewings),
+      streak: streakOf(viewings),
       repeats: { first: viewings.length - repeats, repeats },
       released: yield* released(db, set),
       years: yield* viewingYears(db, set),
@@ -658,13 +662,25 @@ interface StatsThemes {
   readonly moods: StatsRanking
 }
 
-const ownTags = (positions: number) => `
+export const ownTags = (positions: number) => `
 SELECT DISTINCT g.filme_id, g.tag AS chave, g.tag AS rotulo
 FROM genoma g JOIN posicoes_das_tags p
   ON p.fonte = 'genoma' AND p.filme_id = g.filme_id AND p.tag = g.tag
 WHERE g.relevancia >= ${GENOME_MIN_RELEVANCE} AND p.posicao <= ${positions}
   AND g.filme_id IN (SELECT value FROM json_each(?2))
 `
+
+/** How the entries of a ranking are called; a theme without a label is
+ * left out. */
+export const rankingLabels = (id: string) =>
+  id === 'themes'
+    ? Effect.map(
+        tagLabels,
+        ({ labels }) =>
+          (tag: string) =>
+            labels.get(tag),
+      )
+    : Effect.succeed(id === 'genres' ? genreInPortuguese : (raw: string) => raw)
 
 const tags = (
   db: Connection,
@@ -685,6 +701,31 @@ const tags = (
     )
   })
 
+/** Each of `films` with each Clima that has it. */
+export const moodLinks = (
+  db: Connection,
+  films: ReadonlyArray<string>,
+  weights: Weights,
+) =>
+  Effect.gen(function* () {
+    const vocabulary = (yield* readMoods).filter((m) => m.popularity === null)
+    const found = yield* Effect.forEach(
+      vocabulary,
+      (mood) =>
+        Effect.map(moodFilms(db, [mood], weights, asJson(films), 'few'), (of) =>
+          films
+            .filter((film) => of.has(film))
+            .map((film) => ({
+              filme_id: film,
+              chave: mood.name,
+              rotulo: mood.name,
+            })),
+        ),
+      { concurrency: 'unbounded' },
+    )
+    return found.flat()
+  })
+
 const moods = (
   db: Connection,
   set: FilmSet,
@@ -692,24 +733,14 @@ const moods = (
   weights: Weights,
 ): Effect.Effect<StatsRanking, EngineError | SqliteError, Environment> =>
   Effect.gen(function* () {
-    const films = yield* filmRows(db, set)
-    const rows: Array<Row> = []
-    const vocabulary = (yield* readMoods).filter((m) => m.popularity === null)
-    const membership = yield* Effect.forEach(
-      vocabulary,
-      (mood) =>
-        Effect.map(
-          moodFilms(db, [mood], weights, asJson(set.films), 'few'),
-          (of) => ({ mood, of }),
-        ),
-      { concurrency: 'unbounded' },
+    const films = new Map(
+      (yield* filmRows(db, set)).map((row) => [text(row, 'filme_id'), row]),
     )
-    for (const { mood, of } of membership) {
-      for (const row of films)
-        if (of.has(text(row, 'filme_id')))
-          rows.push({ ...row, chave: mood.name, rotulo: mood.name })
-    }
-    return rankRows(rows, tuning)
+    const links = yield* moodLinks(db, [...films.keys()], weights)
+    return rankRows(
+      links.map((link) => ({ ...films.get(link.filme_id), ...link })),
+      tuning,
+    )
   })
 
 const themes = (
@@ -949,8 +980,18 @@ const progress = (
 ) =>
   Effect.all(
     {
-      lists: curatedListsProgress(db, set, config, tuning.max_films),
-      awards: awardsProgress(db, set, config, tuning.max_films),
+      lists: listsProgress(
+        db,
+        set,
+        curatedListFilms(db, config),
+        tuning.max_films,
+      ),
+      awards: listsProgress(
+        db,
+        set,
+        awardWinners(db, config),
+        tuning.max_films,
+      ),
       topRated: topRatedProgress(db, set, tuning),
       series: seriesProgress(db, set, tuning.max_films),
       watchlist: watchlistProgress(db, set, tuning.max_films),
@@ -1048,6 +1089,22 @@ WHERE a.predicado = 'criador'
   AND a.filme_id IN (SELECT value FROM json_each(?2))
 `
 
+/** What ties the titles in the JSON list `?2` to each ranking's items: rows
+ * of (filme_id, chave, rotulo). */
+export const RANKING_LINKS = {
+  directors: edges('diretor'),
+  creators: CREATORS,
+  cast: edges('elenco', ` AND ${TOP_BILLED}`),
+  writers: edges('roteiro'),
+  cinematographers: edges('fotografia'),
+  producers: edges('produtor'),
+  composers: edges('musica'),
+  studios: edges('estudio'),
+  genres: GENRES,
+  countries: COUNTRIES,
+  languages: LANGUAGES,
+} as const satisfies Record<string, Links>
+
 interface Episode {
   readonly show: string
   readonly episode: string
@@ -1070,7 +1127,7 @@ const count = <K>(keys: ReadonlyArray<K>): Map<K, number> => {
 }
 
 /** The day she watched each show's last numbered episode, when she did. */
-const finishedOn = (
+export const finishedOn = (
   db: Connection,
   shows: ReadonlyArray<string>,
   mine: ReadonlyArray<Episode>,
@@ -1089,7 +1146,7 @@ const finishedOn = (
   )
 
 /** Her episodes and shows of the period, kept to the set's Lista. */
-const herShows = (db: Connection, set: FilmSet) =>
+export const herShows = (db: Connection, set: FilmSet) =>
   Effect.gen(function* () {
     const within = set.within === null ? null : new Set(set.within)
     const kept = (show: string) => within === null || within.has(show)
@@ -1294,11 +1351,11 @@ const DAY = 86_400_000
 const utc = (date: string): number => Date.parse(`${date}T00:00:00Z`)
 
 /** 0 for Monday to 6 for Sunday. */
-const weekday = (date: string): number =>
+export const weekdayOf = (date: string): number =>
   (new Date(utc(date)).getUTCDay() + 6) % 7
 
 /** The Monday of the day's week, in ms since the epoch. */
-const mondayOf = (date: string): number => utc(date) - weekday(date) * DAY
+const mondayOf = (date: string): number => utc(date) - weekdayOf(date) * DAY
 
 /** Whether `next` is the week right after `previous`, both Mondays. */
 const followsWeek = (previous: number, next: number): boolean =>

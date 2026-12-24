@@ -1,7 +1,9 @@
+import { REQUEST_FIELDS } from '@filmes/finder/ask-fields'
 import { titleWord } from '@filmes/engine/title-word'
 import { searchFor, type CatalogScope } from '#/content/catalog-search'
-import type { SearchAnswer, SearchRefusal } from '#/platform/people'
-import type { Link, EntityMatch, FilmMatch } from '@filmes/engine'
+import { titlePath } from '#/content/paths'
+import type { FoundTitle, SearchAnswer, SearchRefusal } from '#/platform/people'
+import type { Link, EntityMatch } from '@filmes/engine'
 import {
   useEffect,
   useEffectEvent,
@@ -20,8 +22,12 @@ export type { CatalogScope, SearchAnswer }
 export const searchFilms = (text: string): Promise<SearchAnswer | null> =>
   searchFor(text, 'films')
 
-/** What of the Catálogo has `text` in its name, in `scope`: films, or
- * films and the people, genres and series (a Pessoa's targets, #273). */
+/** The titles, films, séries and anime, whose title or id is `text`. */
+export const searchTitles = (text: string): Promise<SearchAnswer | null> =>
+  searchFor(text, 'titles')
+
+/** What of the Catálogo has `text` in its name, in `scope`: films, titles,
+ * or titles and the people, genres and series (a Pessoa's targets, #273). */
 export const searchCatalog = (
   text: string,
   scope: CatalogScope,
@@ -44,13 +50,15 @@ const votesText = (n: number) => {
   return n >= 1000 ? `${roundEven(n, 1000)} mil` : String(n)
 }
 
+const seasonsText = (n: number) => (n === 1 ? '1 temporada' : `${n} temporadas`)
+
 const films = (n: number) => (n === 1 ? '1 filme' : `${n} filmes`)
 
 export const CATALOG_SEARCH = {
   title: 'Buscar no Catálogo',
   /** What an empty film search shows (#1458): an example, with the year
    * that narrows it. */
-  placeholder: 'Ex.: Central do Brasil (1998)',
+  placeholder: REQUEST_FIELDS.searchHint,
   searching: 'Buscando…',
   /** The field's × (#1238). */
   clear: 'Limpar a busca',
@@ -220,7 +228,7 @@ const fold = (text: string) =>
 /** The title a found film shows, the Brazilian one first, and its
  * original when it differs: the same in every film field (#479). The
  * engine's search gives the Catálogo title, not the display one, yet. */
-export function foundTitle(film: FilmMatch): {
+export function foundTitle(film: FoundTitle): {
   title: string
   original: string | null
 } {
@@ -229,21 +237,23 @@ export function foundTitle(film: FilmMatch): {
   return { title, original: fold(original) === fold(title) ? null : original }
 }
 
-/** "Lia Couto · 12 mil votos", after "Anime" on one (#3188): what a found
- * film's row says under the title, the same in every Catálogo search (#924). */
-const filmMeta = (film: FilmMatch) =>
+/** "Lia Couto · 12 mil votos", after "Anime" or "Série" on one (#3188), a
+ * série with its seasons: what a found title's row says under it, the same
+ * in every Catálogo search (#924). */
+const filmMeta = (film: FoundTitle) =>
   [
-    film.anime ? titleWord(film) : '',
+    film.anime || film.kind === 'show' ? titleWord(film) : '',
+    film.seasons ? seasonsText(film.seasons) : '',
     film.directors.join(', '),
     CATALOG_SEARCH.votes(film.votes),
   ]
     .filter((part) => part !== '')
     .join(' · ')
 
-export function filmItem(film: FilmMatch): SearchItem {
+export function filmItem(film: FoundTitle): SearchItem {
   return {
     key: film.id,
-    href: `/filme/${film.id}`,
+    href: titlePath(film.id, film.kind ?? 'film'),
     ...foundTitle(film),
     year: film.year,
     meta: filmMeta(film),
@@ -266,7 +276,7 @@ export function nameItem(entity: EntityMatch): SearchItem {
 }
 
 /** A found film as a combobox option. */
-const filmOption = (film: FilmMatch): ComboOption<FilmMatch> => ({
+const filmOption = (film: FoundTitle): ComboOption<FoundTitle> => ({
   key: film.id,
   item: filmItem(film),
   value: film,

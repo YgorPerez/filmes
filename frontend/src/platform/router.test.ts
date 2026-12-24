@@ -502,8 +502,8 @@ describe('people-routes', () => {
         }
         return null
       }
-      expect(target({})).toBe('/explorar?avaliar=1')
-      expect(target({ feito: 2 })).toBe('/explorar?avaliar=1&feito=2')
+      expect(target({})).toBe('/explorar?avaliar=1&visto=nao')
+      expect(target({ feito: 2 })).toBe('/explorar?avaliar=1&visto=nao&feito=2')
       expect(target({ filme: 'tt9000102' })).toBeNull()
       expect(target({ buscar: 'mare' })).toBeNull()
     })
@@ -550,9 +550,14 @@ describe('stats-routes', () => {
       year: 2025,
       kind: 'shows',
     })
-    expect(deps(Stats)({ search: {} })).toEqual({ year: null, kind: 'films' })
-    expect(deps(PublicStats)({ search: { ano: 2025 } })).toEqual({ year: 2025 })
-    expect(deps(PublicStats)({ search: {} })).toEqual({ year: null })
+    expect(deps(Stats)({ search: {} })).toEqual({ year: null, kind: 'all' })
+    expect(deps(PublicStats)({ search: { ano: 2025, tipo: 'anime' } })).toEqual(
+      { year: 2025, kind: 'anime' },
+    )
+    expect(deps(PublicStats)({ search: {} })).toEqual({
+      year: null,
+      kind: 'all',
+    })
     expect(search(Review)({ tipo: 'tudo' })).toEqual({ tipo: 'tudo' })
     expect(search(PublicReview)({})).toEqual({ tipo: undefined })
   })

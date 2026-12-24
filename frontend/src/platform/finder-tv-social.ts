@@ -1,3 +1,4 @@
+import { kindSides } from '@filmes/finder/kind-choices'
 import { finderImport } from './finder-import'
 import { randomBytes } from 'node:crypto'
 import {
@@ -6,6 +7,7 @@ import {
   readPersonalStats,
   personalStatsOf,
 } from './finder-personal-stats'
+import { readStatsPart, visibleTo } from './finder-stats'
 import { editTvDiary, isDiaryCursor, writeTvList } from './finder-social'
 import {
   correctEpisode,
@@ -55,14 +57,14 @@ async function shownProfile(
   return person
 }
 
+type Unlocked = { person: string; unlocked: Set<string>; household: string }
+
 async function unlockedProfiles(
   engine: Engine,
   token: string,
   person: unknown,
   people: string[],
-): Promise<
-  { person: string; unlocked: Set<string>; household: string } | Response
-> {
+): Promise<Unlocked | Response> {
   const access = await engine.run(tvProfiles(token))
   if (access.exitCode !== 0) return json({ error: 'unauthorized' }, 401)
   const unlocked = new Set(
@@ -124,6 +126,44 @@ async function ownStats(
     : json({ error: 'unavailable' }, 503)
 }
 
+async function resolvedProfile(engine: Engine, person: string) {
+  const found = await engine.run(resolvePerson(person))
+  return found.exitCode === 0 && found.output.slug === person
+    ? found.output
+    : null
+}
+
+/** The profile's Estatísticas as the site's page has them (#3195): with a
+ * Conta, of whom it may see in the Casa; without one, only its own. */
+async function wholeStats(
+  engine: Engine,
+  scoped: Engine | null,
+  { person, unlocked, household }: Unlocked,
+  name: string,
+  query: object,
+) {
+  const people = scoped
+    ? await visibleTo(scoped, unlocked)
+    : [{ slug: person, name }]
+  const part =
+    people &&
+    (await readStatsPart(
+      {
+        engine: scoped ?? {
+          run: (effect, options) =>
+            engine.run(effect, { ...options, owner: person }),
+          dispose: engine.dispose,
+        },
+        self: person,
+        people,
+        household,
+        account: scoped !== null,
+      },
+      { ...query },
+    ))
+  return part === 'invalid' ? invalid() : periodReply(part)
+}
+
 function validSelection(people: unknown): people is string[] {
   return (
     Array.isArray(people) &&
@@ -146,7 +186,7 @@ function validPeriod(year: unknown, review: unknown): year is number | null {
 
 async function pairedPeriod(
   scoped: Engine | null,
-  access: { person: string; household: string },
+  access: Unlocked,
   selected: string[],
   household: unknown,
   year: number | null,
@@ -159,7 +199,14 @@ async function pairedPeriod(
   )
     return new Response(null, { status: 403 })
   return periodReply(
-    await readHouseholdPeriod(scoped, access.person, household, year, review),
+    await readHouseholdPeriod(
+      scoped,
+      access.person,
+      household,
+      year,
+      review,
+      access.unlocked,
+    ),
   )
 }
 
@@ -250,7 +297,14 @@ export const TV_SOCIAL = {
   estatisticas: async (
     engine,
     token,
-    { person: active, people, year = null, review: annual = false, household },
+    {
+      person: active,
+      people,
+      year = null,
+      review: annual = false,
+      household,
+      query,
+    },
   ) => {
     const review = annual === true
     if (!validSelection(people) || !validPeriod(year, annual))
@@ -259,25 +313,26 @@ export const TV_SOCIAL = {
     if (access instanceof Response) return access
     const { person, unlocked } = access
     const selected = [...new Set(people)]
-    const viewer = await engine.run(resolvePerson(person))
-    if (viewer.exitCode !== 0 || viewer.output.slug !== person)
-      return new Response(null, { status: 403 })
-    const scoped = await profileEngine(engine, person, viewer.output.email)
+    const viewer = await resolvedProfile(engine, person)
+    if (!viewer) return new Response(null, { status: 403 })
+    const scoped = await profileEngine(engine, person, viewer.email)
+    if (query && typeof query === 'object')
+      return wholeStats(engine, scoped, access, viewer.name, query)
     if (household !== undefined)
       return pairedPeriod(scoped, access, selected, household, year, review)
-    if (scoped) {
-      const stats = await readPersonalStats(
-        scoped,
-        person,
-        year,
-        selected.join(','),
-        unlocked,
-        review,
-        access.household,
+    if (scoped)
+      return periodReply(
+        await readPersonalStats(
+          scoped,
+          person,
+          year,
+          selected.join(','),
+          unlocked,
+          review,
+          access.household,
+        ),
       )
-      return periodReply(stats)
-    }
-    return ownStats(engine, person, viewer.output.name, selected, year, review)
+    return ownStats(engine, person, viewer.name, selected, year, review)
   },
   'lista-criar': async (engine, token, body) => {
     const person = await shownProfile(engine, token, body.person)
@@ -324,7 +379,8 @@ export const TV_SOCIAL = {
     return answer(history) ?? json({ profile, history })
   },
   /** A page of her Diário after `before`, or, with `entry`, the edit or the removal of one (#2983). */
-  diario: async (engine, token, { person, personal, before, entry }) => {
+  diario: async (engine, token, body) => {
+    const { person, personal, before, entry } = body
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown
     if (entry !== undefined)
@@ -333,7 +389,15 @@ export const TV_SOCIAL = {
         : invalid()
     if (!isDiaryCursor(before)) return invalid()
     const as = personal === true ? 'self' : 'follower'
-    const page = await historyPage(engine, shown, shown, before, as, true)
+    const page = await historyPage(
+      engine,
+      shown,
+      shown,
+      before,
+      as,
+      true,
+      kindSides(body),
+    )
     return answer(page) ?? json(page)
   },
   amigos: friends,

@@ -132,6 +132,8 @@ function siteVersion() {
 }
 
 export default defineConfig({
+  // A drawn picture's worker starts workers of its own (#3159).
+  worker: { format: 'es' },
   define: {
     'import.meta.env.FINDER_THEME_COLOR': JSON.stringify(THEME_COLOR),
     'import.meta.env.FINDER_VERSION': JSON.stringify(siteVersion()),
@@ -155,7 +157,7 @@ export default defineConfig({
                 // The Diário with its entry's sheet, and the comparison pages, share profile controls.
                 {
                   name: 'people-pages',
-                  test: /\/ui\/(?:diary(?:-entry)?|watch-meta)\.tsx$|\/routes\/_owner\/(?:diario\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
+                  test: /\/ui\/(?:(?:diary(?:-entry)?|watch-meta)\.tsx|diary-view\.ts)$|\/routes\/_owner\/(?:diario\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -272,7 +274,7 @@ export default defineConfig({
                 {
                   // Keep TV controls and preset fields with the household routes that use them.
                   name: 'household',
-                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|finder\/(?:casting|approval)\.tsx$)/,
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|ui\/approval-request\.ts$|finder\/approval\.tsx$)/,
                   priority: 7,
                 },
                 {
@@ -293,11 +295,11 @@ export default defineConfig({
                   priority: 20,
                 },
                 { name: 'startup', tags: ['$initial'], priority: 10 },
-                // These small server function references all depend only on
-                // the client entry. Avoid a separate request for each one.
+                // These small server function references, the mark that follows one on a poster
+                // and what was typed before a page was ready: most screens read them, each a few lines.
                 {
                   name: 'reads',
-                  test: /\/content\/(?:gallery|film-page|lists|import-actions)\.ts$/,
+                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark)|ui\/(?:gallery-stamp|ds\/typed-early))\.ts$/,
                   minSize: 0,
                 },
                 // Both public account entry points use the same login UI and
@@ -315,6 +317,13 @@ export default defineConfig({
                   name: 'viewing',
                   test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|watch-(?:providers|foot)|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:title-back|title-tabs|keep-sheet|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
                   priority: 7,
+                },
+                // What the title page and the player's own chunks both read while a film opens (#3237).
+                {
+                  name: 'opening',
+                  test: /\/ui\/(?:drawn-picture\/drawing|player-loading)\.ts$|\/ui\/next-episode-card\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
+                  minSize: 0,
+                  priority: 8,
                 },
                 // The invite and the steps it shows (#2946): one file, that only
                 // a phone not invited yet loads.
@@ -370,6 +379,21 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // What the player reads of a file's own tracks: it loads all of it.
+                {
+                  name: 'converted-stream',
+                  test: /\/(?:converted-stream|embedded-(?:audio|file))\.ts$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The head of a sheet and how it closes: a screen with the rating
+                // strip reads them before any sheet opens.
+                {
+                  name: 'sheet-parts',
+                  test: /\/ui\/ds\/sheet-(?:header\.tsx|behaviour\.ts)$/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // What Base UI's sheets (the Dialog, in the Friends screen) and the
                 // popovers, menus and comboboxes that load on demand (#2745) share:
                 // a chunk of its own, so a first popover on Início never fetches
@@ -416,9 +440,10 @@ export default defineConfig({
                 },
                 {
                   // The card of the last Sessão is on almost every Início (#2944):
-                  // in the same file, it costs no request of its own.
+                  // in the same file, it costs no request of its own. Nor does the
+                  // visitor's read, one line (#3034).
                   name: 'home',
-                  test: /\/routes\/index\.tsx\?|\/ui\/last-session\.tsx$/,
+                  test: /\/routes\/index\.tsx\?|\/ui\/last-session\.tsx$|\/content\/visitor-home\.ts$/,
                   priority: 8,
                   includeDependenciesRecursively: true,
                 },

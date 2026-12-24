@@ -10,10 +10,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { startOf } from './file-start'
 import type { Conversion } from '@filmes/finder/converted-file'
 import { switchNotice } from '@filmes/finder/play-labels'
-import {
-  embeddedLabel,
-  type EmbeddedTrack,
-} from '@filmes/finder/embedded-audio'
+import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
+import { voiceName, voiceRows } from '@filmes/finder/voice-labels'
 import type { Source } from '@filmes/finder/web-player'
 import type {
   EmbeddedFile,
@@ -37,6 +35,8 @@ const FAILURES: Record<SwitchFailure, string> = {
   conversion:
     'Este navegador não consegue converter o áudio desta faixa. O áudio anterior continua.',
   slow: 'Este aparelho não converte este vídeo a tempo de trocar o áudio. O áudio anterior continua.',
+  graphics:
+    'O navegador parou de desenhar a imagem ao trocar o áudio. O áudio anterior continua.',
 }
 
 /** A failure once the picture on screen had switched: it plays the file's
@@ -197,6 +197,12 @@ class EmbeddedSession {
     this.set({ playing: home(video, this.state.tracks) })
   }
 
+  /** A track as Voz lists it. */
+  private nameOf(track: EmbeddedTrack) {
+    const { tracks } = this.state
+    return voiceName(voiceRows(tracks)[tracks.indexOf(track)]!)
+  }
+
   choose = (id: number, heard: Heard) => {
     // From the notice over the picture, the list was perhaps never opened.
     this.request()
@@ -214,9 +220,7 @@ class EmbeddedSession {
         this.set({ playing: id })
         if (!this.stopped) heard(track?.language)
         if (track && this.file === file)
-          this.tell(
-            switchNotice({ kind: 'audio', label: embeddedLabel(track) }),
-          )
+          this.tell(switchNotice({ kind: 'audio', label: this.nameOf(track) }))
       })
       .catch((error: unknown) => {
         const reason = (error as { reason?: SwitchFailure }).reason

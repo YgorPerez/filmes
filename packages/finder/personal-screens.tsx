@@ -166,7 +166,9 @@ function RouteScreen({
           <DiaryPage
             history={state.history}
             change={change}
-            read={nav.account.history}
+            read={(before, kinds) =>
+              nav.account.history(before, null, false, kinds)
+            }
             removeEpisode={(episode) =>
               nav.account.removeEpisode(nav.me, episode)
             }
@@ -183,6 +185,8 @@ function RouteScreen({
         <PersonalStatsArea
           account={nav.account}
           shortcut={route.kind === 'review'}
+          openTitle={nav.openTitle}
+          explore={nav.explore}
           from={from}
           back={back}
         />
@@ -219,14 +223,23 @@ function YouTab({
   state,
   nav,
   focus,
+  connect,
 }: {
   state: Extract<State, { kind: 'in' }>
+  connect?: () => void
   nav: SocialNav
   focus?: SocialRoute['kind']
 }) {
   const { profile } = state
   return (
     <>
+      {connect && (
+        <ListRow
+          title="Conectar este celular a uma Casa"
+          detail="Para assistir com o seu perfil"
+          onPress={connect}
+        />
+      )}
       <SectionTitle>Seus atalhos</SectionTitle>
       {(['history', 'lists', 'stats', 'review'] as const).map((kind) => (
         <ListRow
@@ -281,28 +294,29 @@ export function PersonalArea({
   from,
   initial,
   viewer,
-  alone = false,
   waiting = false,
   notice,
   friendsOnly,
+  connect,
   account,
   openUrl,
   back,
   listen,
   accountChanged,
   openTitle,
+  explore,
 }: {
   initial?: { person: string; kind: 'history' | 'lists' | 'stats' }
   /** The page the way back opens, when it has a name. */
   from?: string
   viewer?: string
-  /** No Casa on this phone: her Conta is who uses it (#3198). */
-  alone?: boolean
   /** Entrar has just opened her browser (#3198). */
   waiting?: boolean
   /** Why the browser's return did not sign her in. */
   notice?: string
   friendsOnly: boolean
+  /** Connects the phone to a Casa, when it is in none (#3199). */
+  connect?: () => void
   accountChanged: () => void
   account: PersonalClient
   openUrl: (url: string) => void
@@ -310,12 +324,13 @@ export function PersonalArea({
   /** Hears when her kept pages came newer, or her Conta was refused (#2152). */
   listen?: (listener: (event: PageEvent) => void) => () => void
   openTitle?: OpenTitle
+  explore?: SocialNav['explore']
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const read = useCallback(async (): Promise<State> => {
-    const next = await signedInState(account, viewer, alone)
+    const next = await signedInState(account, viewer)
     return next.kind === 'out' && waiting ? { kind: 'browser' } : next
-  }, [account, viewer, alone, waiting])
+  }, [account, viewer, waiting])
   const load = useCallback(() => {
     setState({ kind: 'loading' })
     void read().then(setState)
@@ -439,6 +454,7 @@ export function PersonalArea({
           <AccountSignIn
             state={state}
             notice={notice}
+            inCasa={!connect}
             open={() => void openBrowser()}
             useCode={() => void signIn()}
             confirm={(pairing) => void confirm(pairing)}
@@ -469,12 +485,14 @@ export function PersonalArea({
           initial={initial?.kind}
           leave={back}
           friendsOnly={friendsOnly}
+          connect={connect}
           account={account}
           state={state}
           change={setState}
           signOut={() => signOut(state.profile.profile.handle)}
           backButton={backButton}
           openTitle={openTitle}
+          explore={explore}
         />
       )
   }
@@ -486,12 +504,14 @@ function SignedIn({
   initial,
   leave,
   friendsOnly,
+  connect,
   account,
   state,
   change,
   signOut,
   backButton,
   openTitle,
+  explore,
 }: {
   account: PersonalClient
   state: Extract<State, { kind: 'in' }>
@@ -500,8 +520,10 @@ function SignedIn({
   change: (state: State) => void
   signOut: () => void
   friendsOnly: boolean
+  connect?: () => void
   backButton: ReactNode
   openTitle?: OpenTitle
+  explore?: SocialNav['explore']
 }) {
   const [stack, setStack] = useState<SocialRoute[]>(
     initial ? [{ kind: initial }] : [],
@@ -514,6 +536,7 @@ function SignedIn({
     actor: state.profile.profile.name,
     go: (route) => setStack((open) => [...open, route]),
     openTitle,
+    explore,
   }
   const top = stack.at(-1)
   function back() {
@@ -575,7 +598,7 @@ function SignedIn({
       {tab === 'friends' ? (
         <FriendsSection nav={nav} />
       ) : (
-        <YouTab state={state} nav={nav} focus={focus} />
+        <YouTab state={state} nav={nav} focus={focus} connect={connect} />
       )}
       <Choice quiet onPress={signOut}>
         <Text className={link}>Sair da sua Conta</Text>

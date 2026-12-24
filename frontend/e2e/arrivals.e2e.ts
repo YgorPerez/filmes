@@ -20,6 +20,7 @@ import {
   expect,
   loginAsBruno,
   openVia,
+  reactHydrated,
   snap,
   test,
 } from './support'
@@ -81,7 +82,25 @@ test('Chegou: from Explorar to the film that arrived, and from the Casa', async 
   await expect(row.getByText(/Está na lista da Casa/)).toBeVisible()
   await snap(page, info, 'chegou')
 
-  await row.getByRole('link', { name: 'Sal e Ferrugem' }).click()
+  // Dar notas goes on over this same list (#3174): a tap gives the title its
+  // Nota, and off, the tap opens it again.
+  const rate = page.getByRole('link', { name: 'Dar notas', exact: true })
+  const title = row.getByRole('link', { name: 'Sal e Ferrugem' })
+  await reactHydrated(rate)
+  await rate.click()
+  await expect(page).toHaveURL('/explorar?avaliar=1&destaque=chegou')
+  await title.click()
+  await page
+    .getByRole('dialog', { name: /^Nota de Sal e Ferrugem/ })
+    .getByRole('button', { name: '4 de 5 estrelas', exact: true })
+    .click()
+  await expect(title).toHaveAccessibleName(/Já vi · 4 de 5 estrelas/)
+  await snap(page, info, 'chegou-dar-notas')
+  await rate.click()
+  await expect(page).toHaveURL('/explorar?destaque=chegou')
+  await expect(page.getByText('1 nota a gravar')).toBeVisible()
+  page.once('dialog', (dialog) => void dialog.accept())
+  await title.click()
   await expect(page).toHaveURL(new RegExp(`/filme/${SAL}$`))
 
   await page.goto(`/casas/${household}`)

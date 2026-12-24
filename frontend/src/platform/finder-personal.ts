@@ -29,6 +29,7 @@ import {
   readPersonalStats,
   yearOf,
 } from './finder-personal-stats'
+import { readStatsPart, visibleTo } from './finder-stats'
 import {
   isSocialAction,
   socialAction,
@@ -103,7 +104,29 @@ async function holder(request: Request, verify: PersonalDeps['verify']) {
   return holderOf(await verify(token).catch(() => null))
 }
 
-async function readStats(url: URL, engine: Engine, caller: SocialCaller) {
+/** Her Estatísticas as the site's page has them (#3195). */
+async function readWholeStats(url: URL, engine: Engine, self: string) {
+  const people = await visibleTo(engine)
+  const part =
+    people &&
+    (await readStatsPart(
+      { engine, self, people, account: true },
+      Object.fromEntries(url.searchParams),
+    ))
+  if (part === 'invalid') return reply({ error: 'invalid_request' }, 400)
+  if (part === 'unknown') return reply({ error: 'not_found' }, 404)
+  return part ? reply(part) : reply({ error: 'unavailable' }, 503)
+}
+
+/** With `como`, the page's; the APKs from before it ask for the summary. */
+const readStats = (url: URL, engine: Engine, { owner }: SocialCaller) =>
+  (url.searchParams.has('como') ? readWholeStats : readStatsSummary)(
+    url,
+    engine,
+    owner.person,
+  )
+
+async function readStatsSummary(url: URL, engine: Engine, self: string) {
   const year = yearOf(url)
   if (year === undefined) return reply({ error: 'invalid_request' }, 400)
   const household = url.searchParams.get('casa')
@@ -115,16 +138,10 @@ async function readStats(url: URL, engine: Engine, caller: SocialCaller) {
     return reply({ error: 'invalid_request' }, 400)
   const stats =
     household !== null
-      ? await readHouseholdPeriod(
-          engine,
-          caller.owner.person,
-          household,
-          year,
-          review,
-        )
+      ? await readHouseholdPeriod(engine, self, household, year, review)
       : await readPersonalStats(
           engine,
-          caller.owner.person,
+          self,
           year,
           url.searchParams.get('p'),
           undefined,

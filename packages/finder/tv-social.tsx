@@ -133,7 +133,7 @@ export function TvSocial({
           openTitle={openTitle}
           television
           person={profile.profile.name}
-          read={(before) => client.diary(person, before)}
+          read={(before, kinds) => client.diary(person, before, true, kinds)}
           edit={(post) => client.editDiary(person, post)}
           removeEpisode={(episode) => client.removeEpisode(person, episode)}
         />

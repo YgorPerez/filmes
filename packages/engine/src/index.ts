@@ -72,15 +72,22 @@ export {
   SEARCH_LIMIT_MAX,
   SEARCH_MIN_LENGTH,
   searchCatalog,
+  searchTitles,
   type CatalogSearch,
   type CatalogSearchRequest,
   type EntityMatch,
   type FilmMatch,
   type FilmRef,
   type ShowMatch,
+  type TitleMatch,
+  type TitleSearch,
   type SearchKind,
 } from './catalog/search.ts'
-export { titleWord, type TitleKindFields } from './catalog/title-word.ts'
+export {
+  titleWord,
+  type KindSides,
+  type TitleKindFields,
+} from './catalog/title-word.ts'
 export type { TitleKindMark } from './catalog/title-kind.ts'
 export {
   searchFilterItems,
@@ -666,6 +673,11 @@ export {
   signInHouseholdLink,
 } from './households/household-link.ts'
 export {
+  browserLogin,
+  browserRemoteId,
+  isBrowserRemote,
+} from './households/Household.ts'
+export {
   failureReport,
   failureReportTakesWords,
   keepFailureReport,
@@ -762,13 +774,13 @@ export {
   personStats,
   type PersonStats,
   type PersonStatsRequest,
-  type StatsKind,
   type StatsList,
   type StatsTabs,
   type PublicStatsInput,
   type PublicStats,
   type PublicYearInReviewInput,
   type PublicYearInReview,
+  publicReviewYears,
   publicStats,
   publicYearInReview,
   yearInReview,
@@ -1339,6 +1351,7 @@ export {
   type FilmListProgress,
   type FilmSet,
   type StatsAudience,
+  type StatsKind,
   type StatsPeriod,
   type Viewing,
 } from './stats/film-set.ts'
@@ -1364,6 +1377,14 @@ export {
   type CrowdFilm,
   type StatsCrowd,
 } from './stats/sections/index.ts'
+export * from './stats/titles.ts'
+export {
+  type StatsEntry,
+  type StatsListId,
+  type StatsListOrder,
+  type StatsProgressId,
+  type StatsRankingId,
+} from './stats/lists.ts'
 export * from './stats/compare.ts'
 export {
   correctEpisode,
@@ -1558,3 +1579,4 @@ export {
 } from './social/moderation.ts'
 export * from './social/people-search.ts'
 export { votingReport } from './sessions/voting-report.ts'
+export { presenteName } from './sessions/history.ts'

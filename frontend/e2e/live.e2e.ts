@@ -7,12 +7,7 @@ import type {
 import { finderClient } from '@filmes/finder/client'
 import { writeFileSync, rmSync } from 'node:fs'
 import { liveController, type RemoteFrame } from '@filmes/finder/live'
-import {
-  pairTv,
-  revokeTv,
-  removeHouseholdMember,
-  setProfilePin,
-} from '@filmes/engine'
+import { revokeTv, removeHouseholdMember, setProfilePin } from '@filmes/engine'
 import {
   engineRun,
   engineRoot,
@@ -22,46 +17,13 @@ import {
   snap,
   pastSignUpStep,
 } from './support'
+import { device, household, type LiveDevice as Receiver } from './live-device'
 
 test.describe.configure({ mode: 'default' })
 test.skip(
   ({ isMobile }) => Boolean(isMobile),
   'These device grants and the server clock belong to one fixture run',
 )
-const household = 'casa-do-bruno'
-async function device(origin: string, target: boolean) {
-  const { deviceToken, id } = await engineRun((engine) =>
-    engine.run(pairTv(household, target), { owner: 'bruno' }),
-  )
-  return connectDevice(origin, deviceToken, id)
-}
-async function connectDevice(origin: string, deviceToken: string, id: string) {
-  // Node supports upgrade headers. The DOM constructor types only describe browser protocols.
-  const options = { headers: { Authorization: 'Bearer ' + deviceToken } }
-  const socket = new WebSocket(
-    origin.replace(/^http/, 'ws') + '/api/tv/ao-vivo',
-    options as unknown as string[],
-  )
-  const messages: Record<string, unknown>[] = []
-  socket.onmessage = (e) =>
-    messages.push(JSON.parse(String(e.data)) as Record<string, unknown>)
-  await new Promise<void>((resolve, reject) => {
-    socket.onopen = () => resolve()
-    socket.onerror = () => reject(new Error('Upgrade failed'))
-  })
-  return {
-    socket,
-    headers: options.headers,
-    reconnect: () => connectDevice(origin, deviceToken, id),
-    id,
-    send: (message: object) => socket.send(JSON.stringify(message)),
-    async next() {
-      await expect.poll(() => messages.length).toBeGreaterThan(0)
-      return messages.shift()!
-    },
-  }
-}
-
 test('only a paired TV can host a viewing', async ({ baseURL }) => {
   const phone = await device(baseURL!, false)
   const tv = await device(baseURL!, true)
@@ -127,134 +89,7 @@ test('a phone needs its own approval and sees only actual TV reports', async ({
   }
 })
 
-test('Casa controls ask this TV and follow its actual position', async ({
-  page,
-  baseURL,
-}, info) => {
-  const tv = await device(baseURL!, true)
-  try {
-    const { panel, controller } = await castFromBrowser(tv, page, info)
-    const state = {
-      type: 'state',
-      film: 'tt9000102',
-      playing: true,
-      position: 3100,
-      duration: 60000,
-      generation: 1,
-      sample: 1,
-    }
-    tv.send(state)
-    await panel.getByRole('button', { name: 'Pausar' }).click()
-    expect(await tv.next()).toMatchObject({ type: 'pause' })
-    tv.send({ ...state, playing: false, sample: 2 })
-    await panel.getByRole('button', { name: 'Avançar 10 s' }).click()
-    expect(await tv.next()).toMatchObject({ type: 'seek', position: 13100 })
-    tv.send({ ...state, playing: false, position: 12500, sample: 3, source: 3 })
-    await expect(panel).toContainText('0:12')
-    await snap(page, info, 'remote', panel)
-    await expect(panel).toContainText('Fonte 3')
-    await panel.getByRole('button', { name: 'Reproduzir' }).click()
-    expect(await tv.next()).toMatchObject({ type: 'play' })
-    await replaceFromBrowser(tv, panel, page, info, state)
-    const episode = await episodeControls(tv, panel, state)
-
-    await replaceDuringCountdown(tv, panel, page, info, episode, controller)
-    await page.request.post('/auth/logout', { headers: { origin: baseURL! } })
-    tv.send({ ...state, sample: 6 })
-    expect(await tv.next()).toMatchObject({ type: 'left' })
-  } finally {
-    tv.socket.close()
-  }
-})
-
-async function castFromBrowser(tv: Receiver, page: Page, info: TestInfo) {
-  tv.send({ type: 'host', household, attendees: ['iara'] })
-  const { id } = await tv.next()
-  await loginAsBruno(page)
-  await page.goto('/casas/casa-do-bruno?ajustes=tecnicos#tvs')
-  await page
-    .getByRole('region', { name: 'Aparelhos' })
-    .locator(`a[href$="aparelho-${String(id)}"]`)
-    .click()
-  const panel = page.getByRole('main')
-  await panel.getByRole('button', { name: 'Controlar TV' }).click()
-  const request = await tv.next()
-  expect(request.label).toBe('Navegador · bruno')
-  await expect(panel).toContainText(
-    String(request.controller).slice(-4).toUpperCase(),
-  )
-  await expect(panel).toContainText('Transmitir como Bruno · TV')
-  await snap(page, info, 'request', panel)
-  tv.send({ type: 'approve', controller: request.controller })
-  tv.send({ type: 'ready', generation: 0, sample: 1 })
-  await panel.getByRole('button', { name: 'Escolher título' }).click()
-  await panel.getByRole('searchbox').fill('Maré Baixa')
-  await panel
-    .getByRole('button', { name: 'Assistir na TV · Maré Baixa', exact: true })
-    .click()
-  expect(await tv.next()).toEqual({
-    type: 'start',
-    chooser: 'bruno',
-    controller: request.controller,
-    generation: 0,
-    sample: 1,
-    film: 'tt9000102',
-  })
-
-  return { panel, controller: request.controller }
-}
-
-async function replaceDuringCountdown(
-  tv: Receiver,
-  panel: Locator,
-  page: Page,
-  info: TestInfo,
-  episode: Awaited<ReturnType<typeof episodeControls>>,
-  controller: unknown,
-) {
-  const ended = { ...episode, playing: false, position: 60000 }
-  tv.send({ ...ended, countdown: true, sample: 4 })
-  const cancel = panel.getByRole('button', {
-    name: 'Cancelar contagem',
-    exact: true,
-  })
-  await expect(cancel).toBeVisible()
-  await snap(page, info, 'remote-countdown', panel)
-  await cancel.click()
-  expect(await tv.next()).toEqual({
-    type: 'cancel',
-    generation: 2,
-    sample: 4,
-  })
-  tv.send({ ...ended, countdown: false, sample: 5 })
-  await expect(cancel).toHaveCount(0)
-  await panel.getByRole('button', { name: 'Próximo episódio' }).click()
-  expect(await tv.next()).toEqual({ type: 'next', generation: 2, sample: 5 })
-  tv.send({ ...episode, generation: 3, sample: 1 })
-  await panel.getByRole('button', { name: 'Escolher título' }).click()
-  await panel.getByRole('searchbox').fill('Maré Baixa')
-  await panel
-    .getByRole('button', { name: /Assistir na TV · Maré Baixa/ })
-    .click()
-  await expect(
-    panel.getByRole('button', { name: 'Substituir na TV' }),
-  ).toBeVisible()
-  tv.send({ ...ended, generation: 3, countdown: true, sample: 2 })
-  await expect(cancel).toBeVisible()
-  await panel.getByRole('button', { name: 'Substituir na TV' }).click()
-  expect(await tv.next()).toEqual({
-    type: 'replace',
-    chooser: 'bruno',
-    controller,
-    film: 'tt9000102',
-    generation: 3,
-    sample: 2,
-  })
-}
-
-test('the Dono identifies a receiving TV when approving its pairing', async ({
-  page,
-}, info) => {
+test('the Dono connects a TV, which says it is one', async ({ page }, info) => {
   await loginAsBruno(page)
   const response = await page.request.post('/api/tv/codigo', {
     headers: { 'X-Finder-Device': 'android-tv' },
@@ -265,9 +100,8 @@ test('the Dono identifies a receiving TV when approving its pairing', async ({
   }
   await page.goto(url)
   await page.getByRole('combobox', { name: 'Casa' }).selectOption(household)
-  await page
-    .getByRole('checkbox', { name: 'É uma Android TV ou Fire TV Stick' })
-    .check()
+  // The TV says it is one: nothing to tick.
+  await expect(page.getByRole('checkbox')).toHaveCount(0)
   await snap(page, info, 'pair')
   await page.getByRole('button', { name: 'Conectar TV' }).click()
   await expect(page.getByText('TV conectada.')).toBeVisible()
@@ -330,11 +164,7 @@ test('a viewing survives a title change but never carries approval through expir
   }
 })
 
-async function expectFreshApproval(
-  tv: Awaited<ReturnType<typeof device>>,
-  phone: Awaited<ReturnType<typeof device>>,
-  id: unknown,
-) {
+async function expectFreshApproval(tv: Receiver, phone: Receiver, id: unknown) {
   const replacement = await tv.reconnect()
   try {
     replacement.send({
@@ -1040,83 +870,3 @@ test('two approved senders share one decision per TV sample including the next e
     for (const phone of phones) phone.socket.close()
   }
 })
-
-type Receiver = Awaited<ReturnType<typeof device>>
-async function replaceFromBrowser(
-  tv: Receiver,
-  panel: Locator,
-  page: Page,
-  info: TestInfo,
-  state: object,
-) {
-  tv.send({
-    ...state,
-    sample: 4,
-    sources: [1, 2],
-    source: 1,
-    audio: [1, 2],
-    selectedAudio: 1,
-    subtitles: [1],
-    selectedSubtitles: 0,
-  })
-  await panel.getByRole('button', { name: 'Escolher título' }).click()
-  await panel.getByRole('searchbox').fill('Linha Nova')
-  const cast = panel.getByRole('button', { name: /Estação Norte · T2E1/ })
-  await snap(page, info, 'browse', panel)
-  await cast.click()
-  await snap(page, info, 'confirm', panel)
-  await panel.getByRole('button', { name: 'Cancelar' }).click()
-  await panel.getByRole('button', { name: 'Áudio 2' }).click()
-  expect(await tv.next()).toEqual({
-    type: 'audio',
-    value: 2,
-    generation: 1,
-    sample: 4,
-  })
-  tv.send({ ...state, sample: 5, audio: [1, 2], selectedAudio: 2 })
-  await cast.click()
-  await panel.getByRole('button', { name: 'Substituir na TV' }).click()
-  expect(await tv.next()).toEqual({
-    type: 'replace',
-    chooser: 'bruno',
-    controller: expect.any(String),
-    film: 'tt9050703',
-    season: 2,
-    episode: 1,
-    episodeId: 'tt9050733',
-    generation: 1,
-    sample: 5,
-  })
-}
-async function episodeControls(tv: Receiver, panel: Locator, state: object) {
-  const episode = {
-    ...state,
-    film: 'tt9050703',
-    generation: 2,
-    season: 2,
-    episode: 1,
-    episodeId: 'tt9050733',
-    source: 1,
-    sources: [1, 2],
-    subtitles: [1],
-    selectedSubtitles: 0,
-  }
-  tv.send(episode)
-  await panel.getByRole('button', { name: 'Legenda 1' }).click()
-  expect(await tv.next()).toEqual({
-    type: 'subtitles',
-    generation: 2,
-    sample: 1,
-    value: 1,
-  })
-  tv.send({ ...episode, sample: 2, selectedSubtitles: 1 })
-  await expect(panel).toContainText('Legenda 1 · atual')
-  await panel.getByRole('button', { name: 'Fonte 2' }).click()
-  expect(await tv.next()).toEqual({
-    type: 'source',
-    generation: 2,
-    sample: 2,
-    value: 2,
-  })
-  return episode
-}

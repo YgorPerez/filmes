@@ -1,3 +1,8 @@
+import type { FoundTitle } from '#/platform/people'
+import { kindsHeld } from '@filmes/engine/title-word'
+import { NONE_OF_KINDS, ofKinds } from '@filmes/finder/kind-choices'
+import { type KindCut, kindsHref } from '#/content/kinds-address'
+import { KindRow } from './kind-row'
 import { Checkbox } from './shadcn/checkbox'
 import { saveEdit } from '#/content/edits'
 import { listVersion, newList } from '@filmes/finder/edits'
@@ -8,7 +13,6 @@ import type {
   ListsWithFilm,
   PublicCommentJson,
   WatchedMarkPage,
-  FilmMatch,
   PanelSlider,
 } from '@filmes/engine'
 import {
@@ -21,7 +25,6 @@ import {
   type ReactNode,
   createContext,
   useContext,
-  useId,
 } from 'react'
 import {
   dropped,
@@ -56,8 +59,8 @@ import {
   useMutationSubmit,
   usePostedFeedback,
 } from './mutation-submit'
-import { Option, OptionHint, MarkText } from './ds/option'
-import { AppLink, Button, BusyLabel, FormButton } from './ds/button'
+import { Option, OptionHint } from './ds/option'
+import { AppLink, Button, BusyLabel } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { VirtualGrid, type GridColumns } from './ds/virtual-grid'
 import {
@@ -110,12 +113,12 @@ import {
   filmItem,
   foundTitle,
   searchFilms,
+  searchTitles,
 } from './film-search'
 import { controlValues } from './session-actions'
 import type { SessionHouseholdChoice } from '#/platform/sessions'
 import { HOUSEHOLD_DEFAULTS } from './household-settings'
 import { presetSummary, ONLY_OURS } from './request-summary'
-import { Segmented } from './ds/segmented'
 import { asHeld } from '@filmes/finder/service-ids'
 import { ServiceLogo } from './explore-tabs'
 
@@ -415,6 +418,7 @@ function Editor({
                   name={SEARCH_FIELD}
                   label={text.add.label}
                   answer={null}
+                  search={searchTitles}
                   onPick={add}
                 />
               </Panel>
@@ -763,7 +767,9 @@ export function FilmListScreen({
   covers,
   viewer,
   reactions,
-}: {
+  kinds = {},
+  onKinds = () => undefined,
+}: Partial<KindCut> & {
   fractions?: Record<string, number>
   list: FilmListJson
   /** Her name. */
@@ -778,6 +784,11 @@ export function FilmListScreen({
     href: `/u/${encodeURIComponent(list.owner)}#listas`,
     label: FILM_LIST.back(viewer === 'owner' ? null : name),
   })
+  // Each keeps its place in the whole Lista, whatever kinds are on (#3189).
+  const kept = new Set(ofKinds(list.items, kinds))
+  const shown = list.items
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => kept.has(item))
   return (
     <SocialPage
       wide
@@ -794,58 +805,71 @@ export function FilmListScreen({
           {FILM_LIST.emptyHint}
         </EmptyState>
       ) : (
-        // The Galeria's scale (#924): 3 posters on a phone, 4 from 560px.
-        <ol
-          className={cx(
-            'grid grid-cols-3 gap-x-3 gap-y-5 font-ui min-[560px]:grid-cols-4',
-            POSTERS,
+        <>
+          <KindRow
+            kinds={kinds}
+            held={kindsHeld(list.items)}
+            hrefOf={(next) =>
+              kindsHref(publicListPath(list.owner, list.id), next)
+            }
+            onKinds={onKinds}
+          />
+          {shown.length === 0 && (
+            <p className="font-ui text-body-m text-fg-2">{NONE_OF_KINDS}</p>
           )}
-        >
-          {list.items.map((item, index) => (
-            <li key={item.film} className="flex min-w-0 flex-col gap-1.5">
-              <div className="relative">
-                <ListPoster
-                  item={item}
-                  visitor={viewer === 'visitor'}
-                  src={covers[item.film]}
-                  fraction={fractions[item.film]}
-                  priority={index === 0}
-                  badge={list.ranked}
-                />
-                {list.ranked && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-1.5 left-1.5 rounded-xs bg-excluded px-1.5 py-0.5 text-caption text-on-excluded tabular-nums"
-                  >
-                    {FILM_LIST.position(index + 1)}
-                  </span>
+          {/* The Galeria's scale (#924): 3 posters on a phone, 4 from 560px. */}
+          <ol
+            className={cx(
+              'grid grid-cols-3 gap-x-3 gap-y-5 font-ui min-[560px]:grid-cols-4',
+              POSTERS,
+            )}
+          >
+            {shown.map(({ item, index }, at) => (
+              <li key={item.film} className="flex min-w-0 flex-col gap-1.5">
+                <div className="relative">
+                  <ListPoster
+                    item={item}
+                    visitor={viewer === 'visitor'}
+                    src={covers[item.film]}
+                    fraction={fractions[item.film]}
+                    priority={at === 0}
+                    badge={list.ranked}
+                  />
+                  {list.ranked && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1.5 left-1.5 rounded-xs bg-excluded px-1.5 py-0.5 text-caption text-on-excluded tabular-nums"
+                    >
+                      {FILM_LIST.position(index + 1)}
+                    </span>
+                  )}
+                </div>
+                <h2 className="text-control-s text-balance break-words">
+                  {list.ranked && (
+                    <span className="sr-only">
+                      {FILM_LIST.position(index + 1)}{' '}
+                    </span>
+                  )}
+                  {viewer === 'visitor' ? (
+                    filmYear(item)
+                  ) : (
+                    <AppLink
+                      href={titlePath(item.film, item.kind)}
+                      className="tap-target text-fg no-underline underline-offset-4 hover:underline"
+                    >
+                      {filmYear(item)}
+                    </AppLink>
+                  )}
+                </h2>
+                {item.note !== null && (
+                  <p className="text-caption text-pretty break-words whitespace-pre-line text-fg-2">
+                    {item.note}
+                  </p>
                 )}
-              </div>
-              <h2 className="text-control-s text-balance break-words">
-                {list.ranked && (
-                  <span className="sr-only">
-                    {FILM_LIST.position(index + 1)}{' '}
-                  </span>
-                )}
-                {viewer === 'visitor' ? (
-                  filmYear(item)
-                ) : (
-                  <AppLink
-                    href={filmPath(item.film)}
-                    className="tap-target text-fg no-underline underline-offset-4 hover:underline"
-                  >
-                    {filmYear(item)}
-                  </AppLink>
-                )}
-              </h2>
-              {item.note !== null && (
-                <p className="text-caption text-pretty break-words whitespace-pre-line text-fg-2">
-                  {item.note}
-                </p>
-              )}
-            </li>
-          ))}
-        </ol>
+              </li>
+            ))}
+          </ol>
+        </>
       )}
       {reactions && <div className="max-w-page">{reactions}</div>}
     </SocialPage>
@@ -883,7 +907,7 @@ function ListPoster({
   // The title below is the link a screen reader hears.
   return (
     <AppLink
-      href={filmPath(item.film)}
+      href={titlePath(item.film, item.kind)}
       tabIndex={-1}
       aria-hidden="true"
       className="block"
@@ -1130,8 +1154,7 @@ const WATCHED_PAGE = {
   /** The way back: her Perfil, where the film is in "Já viu". */
   back: (name: string) => `Perfil de ${name}`,
   /** The line under the title. */
-  lead: (name: string, kind: 'film' | 'show') =>
-    `${name} viu ${kind === 'show' ? 'esta série' : 'este filme'}.`,
+  lead: (name: string) => `${name} viu este título.`,
   marks: 'O que marcou',
   rating: 'Nota',
   night: (day: string) => `Numa Sessão em ${weekdayDate(day)}`,
@@ -1172,7 +1195,7 @@ export function WatchedScreen({
   return (
     <SocialPage
       title={<FilmTitle mark={mark} linked={linked} />}
-      lead={WATCHED_PAGE.lead(mark.name, mark.kind)}
+      lead={WATCHED_PAGE.lead(mark.name)}
       back={{
         href: `/u/${encodeURIComponent(mark.handle)}`,
         label: WATCHED_PAGE.back(mark.name),
@@ -1754,7 +1777,7 @@ function Suggestion({
 /** The Catálogo search for this film: the combobox (#924), then the film
  * picked with its "É este". */
 function FindInCatalog({ item, title }: { item: QueueEntry; title: string }) {
-  const [picked, setPicked] = useState<FilmMatch | null>(null)
+  const [picked, setPicked] = useState<FoundTitle | null>(null)
   return (
     <search
       aria-label={QUEUE.searchLabel(title)}
@@ -1778,7 +1801,7 @@ function FindInCatalog({ item, title }: { item: QueueEntry; title: string }) {
 }
 
 /** A film found, with "É este". */
-function FoundFilm({ item, film }: { item: QueueEntry; film: FilmMatch }) {
+function FoundFilm({ item, film }: { item: QueueEntry; film: FoundTitle }) {
   const covers = useSearchCovers([film.id])
   const label = QUEUE.item(foundTitle(film).title, film.year)
   const directors = film.directors.join(', ')
@@ -1894,106 +1917,97 @@ function Discard({ id, title }: { id: string; title: string }) {
   )
 }
 
-// The Casas on Nova Sessão (#489), at the top of "Quem vai assistir?"
-// (#1156): each pill (the pill of a Programa or a Clima, #1556) posts the
-// form with `usar-casa=<slug>`, and it comes back with the Casa's members as the chips, its Padrões marked on top of
-// what the Dono had set, and the Casa kept in `casa` for the Session to
-// record. With one chosen, "Sem Casa" takes it away. None when the Dono is
-// in no Casa.
+// The Casas on Nova Sessão (#489), the first chips of "Quem vai assistir?" (#1156, #3191), each with the Casa's mark:
+// it posts the form with `usar-casa=<slug>`, and it comes back with the Casa's members as the chips, its Padrões
+// marked on top of what the Dono had set, and the Casa kept in `casa` for the Session to record. With one chosen,
+// "Sem Casa" takes it away. None when the Dono is in no Casa.
 
 const copy = HOUSEHOLD_DEFAULTS.chips
 
-/** One Casa's pill: pressed, it is the Casa the form was filled from. */
-function HouseholdPill({
-  household,
-  pressed,
-  busy,
-}: {
-  household: SessionHouseholdChoice
-  pressed: boolean
-  busy: boolean
-}) {
-  return (
-    <FormButton
-      type="submit"
-      name="usar-casa"
-      value={household.household}
-      disabled={busy}
-      aria-pressed={pressed}
-      variant="pill"
-    >
-      {pressed && <OnlyOursIcon name="check" className="size-4 shrink-0" />}
-      <MarkText>{household.name}</MarkText>
-    </FormButton>
-  )
-}
+const householdOf = (
+  households: readonly SessionHouseholdChoice[],
+  chosen: string | undefined,
+) => households.find((h) => h.household === chosen)
 
 export function HouseholdChips({
   households,
   chosen,
   busy,
-  sliders = [],
 }: {
   households: readonly SessionHouseholdChoice[]
-  /** The Painel's sliders, to name the Casa's steps (#505). */
-  sliders?: readonly PanelSlider[]
   /** The Casa the form was filled from, by slug. */
   chosen?: string
   busy: boolean
 }) {
-  const id = useId()
   if (households.length === 0) return null
-  const current = households.find((h) => h.household === chosen)
-  const said = current ? presetSummary(current.defaults, sliders) : ''
+  const current = householdOf(households, chosen)
   return (
     <div
       ref={controlValues({ casa: current?.household })}
       role="group"
-      aria-labelledby={id}
-      className="flex flex-col gap-2"
+      aria-label={copy.title}
+      className="contents"
     >
-      <span id={id} className="text-control-s">
-        {copy.title}
-      </span>
-      <div className="flex flex-wrap gap-2">
-        {households.map((h) => (
-          <HouseholdPill
-            key={h.household}
-            household={h}
-            pressed={h.household === current?.household}
-            busy={busy}
+      {households.map((h) => (
+        <Button
+          key={h.household}
+          type="submit"
+          name="usar-casa"
+          value={h.household}
+          size="seat"
+          disabled={busy}
+          selected={h === current}
+          aria-pressed={h === current}
+        >
+          <OnlyOursIcon
+            name={h === current ? 'check' : 'household'}
+            className="size-4 shrink-0"
           />
-        ))}
-        {current && (
-          <FormButton
-            type="submit"
-            name="usar-casa"
-            value=""
-            disabled={busy}
-            variant="pill"
-          >
-            <MarkText>{copy.clear}</MarkText>
-          </FormButton>
-        )}
-      </div>
-      {/* Chosen, the pressed pill says so; the line is only for what the
-          Casa's Padrões mark (#1166). */}
-      {(!current || said !== '') && (
-        <p className="text-body-m text-fg-2">
-          {current ? `${copy.chosen(current.name)} · ${said}` : copy.lead}
-        </p>
+          {h.name}
+        </Button>
+      ))}
+      {current && (
+        <Button
+          type="submit"
+          name="usar-casa"
+          value=""
+          size="seat"
+          disabled={busy}
+        >
+          {copy.clear}
+        </Button>
       )}
     </div>
   )
 }
 
-// Só o que temos (#500) on Nova Sessão and on the edit form: Onde assistir opens on a two-way choice, "Tanto faz | Só
-// o que temos" (#1581), Tanto faz picked unless the request already asks Só o que temos (a Casa's Padrões, a draft).
-// The radios are `so-o-que-temos`, `sim` or `nao`. With a Casa that has Serviços, the line under it names them and
-// they are what the Session asks for: Nova Sessão leaves them to the engine, which takes the Casa's when the Session
-// opens; the edit form sends them (`servico`, hidden). With no such Casa, a picker of the most common services of
-// Brazil, for this Session only. What hangs on Só o que temos (the line or the picker, and the step's other services
-// and offer types) shows only with it.
+/** What the Padrões of the Casa chosen mark; the pressed chip says the
+ * rest (#1166). */
+export function HouseholdLine({
+  households,
+  chosen,
+  sliders = [],
+}: {
+  households: readonly SessionHouseholdChoice[]
+  chosen?: string
+  /** The Painel's sliders, to name the Casa's steps (#505). */
+  sliders?: readonly PanelSlider[]
+}) {
+  const current = householdOf(households, chosen)
+  const said = current ? presetSummary(current.defaults, sliders) : ''
+  if (!current || said === '') return null
+  return (
+    <p className="text-caption text-fg-2">
+      {`${copy.chosen(current.name)} · ${said}`}
+    </p>
+  )
+}
+
+// Só o que temos (#500), the first chip of Onde assistir (#1581, #3191) and what its page holds under it. The radios
+// are `so-o-que-temos`, `sim` or `nao`, out of sight: the chip marks them, so the form hears it. With a Casa that has
+// Serviços, a line names them and they are what the Session asks for: Nova Sessão leaves them to the engine, which
+// takes the Casa's when the Session opens; the edit form sends them (`servico`, hidden). With no such Casa, a picker of
+// the most common services of Brazil, for this Session only.
 
 /** How many of TMDB's list the picker shows: the most common. */
 const COMMON_SERVICES = 12
@@ -2086,71 +2100,71 @@ function Picker({
   )
 }
 
-/** The two radios' values: `sim` is Só o que temos. */
-const ONLY_OURS_ON = 'sim'
-type Choice = 'nao' | typeof ONLY_OURS_ON
+/** Só o que temos as the form holds it; `asked`, as it starts. */
+export function useOnlyOurs(
+  asked: { readonly services?: unknown } | undefined,
+) {
+  const [on, setOn] = useState(asked !== undefined)
+  const radios = useRef<HTMLSpanElement>(null)
+  return {
+    on,
+    toggle: () =>
+      radios.current
+        ?.querySelector<HTMLInputElement>(`[value=${on ? 'nao' : 'sim'}]`)
+        ?.click(),
+    radios: (
+      <span ref={radios} hidden>
+        {(['nao', 'sim'] as const).map((value) => (
+          <input
+            key={value}
+            type="radio"
+            name="so-o-que-temos"
+            value={value}
+            tabIndex={-1}
+            defaultChecked={(asked !== undefined) === (value === 'sim')}
+            onChange={() => setOn(value === 'sim')}
+          />
+        ))}
+      </span>
+    ),
+  }
+}
 
-/** "Tanto faz | Só o que temos", and under Só o que temos its lead, the
- * Casa's services or the picker, then `children` (the step's services and offer
- * types). `asked` is Só o que temos as the form starts with it (on when
- * present), `open` starts it on Só o que temos for another reason (a
- * service already filtered); `sendHousehold` posts the Casa's services
- * with it. Back on Tanto faz, the offer types hidden under it go off and
- * `onAny` takes the rest out, so nothing hidden posts. */
+/** Só o que temos on its page: the chip, and, while it is on, the Casa's
+ * services or the picker. `asked` is what the form starts with;
+ * `sendHousehold` posts the Casa's services with it. */
 export function OnlyOurs({
+  ours,
+  chip,
   choice,
   asked,
-  open = false,
   sendHousehold = false,
   listed = false,
-  onAny,
-  children,
 }: {
+  ours: ReturnType<typeof useOnlyOurs>
+  /** Só o que temos itself, on or off. */
+  chip: ReactNode
   choice: OnlyOursChoice
   asked?: { readonly services?: readonly number[] }
-  open?: boolean
   sendHousehold?: boolean
-  /** `children` list services of their own: the picker says nothing of a
+  /** The page lists services of its own: the picker says nothing of a
    * list that did not open. */
   listed?: boolean
-  onAny?: () => void
-  children?: ReactNode
 }) {
   const { household } = choice
   // Only an open Session holds it with no service: its Casa's Coleção.
   const collection = sendHousehold && asked?.services?.length === 0
-  const box = useRef<HTMLDivElement>(null)
-  const [chosen, setChosen] = useState<Choice>(
-    asked !== undefined || open ? ONLY_OURS_ON : 'nao',
-  )
-  const pick = (next: Choice) => {
-    setChosen(next)
-    if (next === ONLY_OURS_ON) return
-    for (const offer of box.current?.querySelectorAll<HTMLInputElement>(
-      'input[name="oferta"]:checked',
-    ) ?? [])
-      offer.click()
-    onAny?.()
-  }
   return (
-    <div ref={box} className="flex flex-col gap-3">
-      <Segmented
-        label={ONLY_OURS.where}
-        name="so-o-que-temos"
-        options={[
-          { value: 'nao', label: ONLY_OURS.any },
-          { value: ONLY_OURS_ON, label: ONLY_OURS.chip },
-        ]}
-        value={chosen}
-        onChange={pick}
-      />
+    <div className="flex flex-col gap-3">
+      {ours.radios}
+      <div className="flex">{chip}</div>
       <div
         ref={controlValues({
           servico: sendHousehold
             ? household?.services.map((s) => String(s.id))
             : undefined,
         })}
-        hidden={chosen !== ONLY_OURS_ON}
+        hidden={!ours.on}
         className="flex flex-col gap-3"
       >
         <p className="text-body-m text-pretty text-fg-2">
@@ -2160,14 +2174,12 @@ export function OnlyOurs({
           <input type="hidden" name={OURS_COLLECTION} value="sim" />
         )}
         {household ? (
-          <>
-            <p className="text-caption text-fg-2">
-              {ONLY_OURS.fromHousehold(
-                household.services.map(onlyOursNameOf),
-                household.name,
-              )}
-            </p>
-          </>
+          <p className="text-caption text-fg-2">
+            {ONLY_OURS.fromHousehold(
+              household.services.map(onlyOursNameOf),
+              household.name,
+            )}
+          </p>
         ) : (
           <Picker
             offered={choice.offered}
@@ -2175,7 +2187,6 @@ export function OnlyOurs({
             listed={listed}
           />
         )}
-        {children}
       </div>
     </div>
   )

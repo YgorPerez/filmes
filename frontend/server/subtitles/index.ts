@@ -88,6 +88,17 @@ export function forgetHouseholdSubtitles(household: string) {
     if (asker.household === household) listings.delete(id)
 }
 
+/** The same for the Casas that went with someone. They are gone already, so
+ * one that fails is logged and stops neither the others nor the answer. */
+export function forgetGoneHouseholds(households: readonly string[]) {
+  for (const household of households)
+    try {
+      forgetHouseholdSubtitles(household)
+    } catch (error) {
+      console.error('subtitles: those of a deleted Casa were kept', error)
+    }
+}
+
 /** A found file's id: the same for every Casa, or, for a file kept per
  * Casa, the Casa's own. */
 const foundId = (source: string, household: string) =>

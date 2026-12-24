@@ -1,3 +1,6 @@
+import { cutIdle, type CutPlay } from '@filmes/finder/cut-game'
+import { CUT_RECORD } from './player-loading'
+import type { FinderPlayerProps } from './finder-player'
 import {
   lazy,
   Suspense,
@@ -16,6 +19,7 @@ import type { FilmPageWatch } from '@filmes/engine'
 import { ViewerRating } from '@filmes/finder/screens'
 import type { playbackLinks, PlaybackResume } from '@filmes/finder/handoff'
 import { clockText } from '@filmes/finder/live'
+import { titleWord } from '@filmes/engine/title-word'
 import { episodePlayLabel } from '@filmes/finder/play-labels'
 import {
   POSITION_FAILURE,
@@ -42,6 +46,7 @@ import { PlaybackTerms } from './playback-terms'
 import { type MediaLook, SuppliedMedia } from './supplied-media'
 import { OpenInFinder } from './continue-in-app'
 import { PlayIcon } from './ds/icons'
+import { NextEpisodeCard } from './next-episode-card'
 import { StarScale } from './ds/star-scale'
 import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
@@ -186,6 +191,33 @@ function WatchDate({ watch }: { watch?: FilmPageWatch }) {
 
 // The skin (#1939) and its engines load only when a source arrives to play.
 const FinderPlayer = lazy(() => import('./finder-player'))
+const Searching = lazy(async () => ({
+  default: (await import('./player-loading-screen')).Searching,
+}))
+
+/** The player from the tap on (#3237): its loading screen while its chunk
+ * arrives, then the player, which goes on with the same game. */
+function OpenedPlayer(props: Omit<FinderPlayerProps, 'wait'>) {
+  const [cut, setCut] = useState<CutPlay | undefined>(() =>
+    cutIdle(performance.now(), CUT_RECORD.read()),
+  )
+  const wait = { cut, setCut }
+  return (
+    <Suspense
+      fallback={
+        <Suspense
+          fallback={
+            <div className="aspect-video w-full rounded-md bg-sunken" />
+          }
+        >
+          <Searching {...props} wait={wait} />
+        </Suspense>
+      }
+    >
+      <FinderPlayer {...props} wait={wait} />
+    </Suspense>
+  )
+}
 
 /** Saves each Aparência da legenda Opções picks, in the order picked. */
 function useAppearanceSave(props: FilmPlayerProps) {
@@ -404,6 +436,7 @@ export function FilmPlayer({
       player={player}
       household={props.household}
       episode={props.episode?.code}
+      anime={props.details?.anime}
       {...removal}
     />
   )
@@ -413,35 +446,29 @@ export function FilmPlayer({
       className="flex w-full flex-col items-start gap-3"
     >
       {opened && (
-        <Suspense
-          fallback={
-            <div className="aspect-video w-full rounded-md bg-sunken" />
+        <OpenedPlayer
+          key={props.film}
+          film={props.film}
+          source={source}
+          player={player}
+          profile={profile}
+          onAppearance={saveAppearance}
+          details={props.details}
+          episode={props.episode}
+          advance={props.advance}
+          ended={player.ended}
+          markers={markers}
+          overlay={
+            source?.nextEpisode &&
+            props.advance && (
+              <NextEpisode
+                next={source.nextEpisode}
+                autoplay={profile.autoplay}
+                advance={props.advance}
+              />
+            )
           }
-        >
-          <FinderPlayer
-            key={props.film}
-            film={props.film}
-            source={source}
-            player={player}
-            profile={profile}
-            onAppearance={saveAppearance}
-            details={props.details}
-            episode={props.episode}
-            advance={props.advance}
-            ended={player.ended}
-            markers={markers}
-            overlay={
-              source?.nextEpisode &&
-              props.advance && (
-                <NextEpisode
-                  next={source.nextEpisode}
-                  autoplay={profile.autoplay}
-                  advance={props.advance}
-                />
-              )
-            }
-          />
-        </Suspense>
+        />
       )}
       {inPicture && (
         <InPicture player={player} still={inPicture}>
@@ -687,6 +714,8 @@ function PositionFailure({
 type PlayRowProps = {
   fullWidth?: boolean
   episode?: string
+  /** Only on an anime film, which play names (#3189). */
+  anime?: boolean
   start: number
   /** Remover de Continuar assistindo, true once it did (#2030). */
   onRemove?: () => Promise<boolean>
@@ -696,6 +725,7 @@ type PlayRowProps = {
 function PlayRow({
   fullWidth,
   episode,
+  anime,
   start,
   onRemove,
   play,
@@ -725,7 +755,7 @@ function PlayRow({
               ? 'Continuar de ' + clockText(start)
               : episode
                 ? episodePlayLabel({ code: episode })
-                : 'Assistir filme'}
+                : `Assistir ${titleWord({ anime }).toLowerCase()}`}
           </Button>
         </div>
       )}
@@ -1193,31 +1223,17 @@ function NextEpisode({
     autoplay && !next.missing,
     advance,
   )
+  const [closed, setClosed] = useState(false)
   if (next.missing)
     return <EpisodeGap missing={next.missing} next={next} start={start} />
-  const running = seconds > 0
-  return (
-    <div className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
-      <p role="status" className="flex flex-col">
-        <span className="text-caption text-fg-2">
-          Próximo episódio{running ? ' em ' + seconds + ' s' : ''}
-        </span>
-        <span className="text-title-s">
-          {next.code} · {next.title}
-        </span>
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={start}>
-          <PlayIcon />
-          Reproduzir agora
-          <span className="sr-only"> {next.code}</span>
-        </Button>
-        {running && (
-          <Button variant="secondary" onClick={cancel}>
-            Cancelar
-          </Button>
-        )}
-      </div>
-    </div>
+  return closed ? null : (
+    <NextEpisodeCard
+      code={next.code}
+      title={next.title}
+      seconds={seconds}
+      onPlay={start}
+      onCancel={cancel}
+      onClose={() => setClosed(true)}
+    />
   )
 }

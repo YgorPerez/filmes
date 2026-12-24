@@ -210,6 +210,7 @@ export const Diary: StoryObj<typeof ProfileScreen> = {
           diary={{
             items: HISTORY,
             counts: { films: 214, viewings: 231, shows: 6 },
+            kinds: ['film', 'show', 'anime'],
             more: false,
           }}
         />

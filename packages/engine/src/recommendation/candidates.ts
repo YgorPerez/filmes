@@ -41,6 +41,8 @@ import {
   measure,
   pairValue,
 } from './similarity.ts'
+import type { ClassIndRating } from '../catalog/credits.ts'
+import { allowedTitles } from '../households/child-limit.ts'
 import { seeAttendeeOptions } from '../sessions/directory.ts'
 import { applyVetoes } from './vetoes.ts'
 
@@ -898,6 +900,8 @@ export interface SeedGridFilters {
   readonly genres?: ReadonlyArray<string>
   /** Decades by their first year (1990): any of them. */
   readonly decades?: ReadonlyArray<number>
+  /** Only what this badge allows: a child among the Presentes (#3192). */
+  readonly maxAgeRating?: ClassIndRating
 }
 
 export interface ExpandSeedRequest {
@@ -909,6 +913,7 @@ export interface ExpandSeedRequest {
   /** The grid's kind, as in `SeedGridRequest`. */
   readonly kind?: TitleKind
   readonly anime?: boolean
+  readonly filters?: SeedGridFilters
 }
 
 type GridEffect<A> = Effect.Effect<
@@ -955,6 +960,10 @@ const filtered = (
               text(row, 'filme_id'),
             ),
           )
+    const allowed =
+      filters.maxAgeRating === undefined
+        ? null
+        : yield* allowedTitles([...candidates.keys()], filters.maxAgeRating)
     const ofDecade = (year: number | null) =>
       decades.length === 0 ||
       (year !== null && decades.some((d) => year >= d && year < d + 10))
@@ -962,6 +971,7 @@ const filtered = (
       (filters.seen === undefined ||
         (filters.seen === 'seen') === seen.has(film.id)) &&
       (ofGenre === null || ofGenre.has(film.id)) &&
+      (allowed === null || allowed.has(film.id)) &&
       ofDecade(film.year)
     return new Map([...candidates].filter(([, film]) => passes(film)))
   })
@@ -1251,7 +1261,7 @@ const WITH_SEEDS = `SELECT pessoa FROM (
  * with a Nota or a watchlist: her own grid of films. A group's grid takes
  * turns over its members' seeds, the best first, so it mostly reads seeds
  * her own grid already measured (`similarRanking` keeps them by the file),
- * and the first Pedir filme after a restart does not measure them. After a
+ * and the first O que assistir? after a restart does not measure them. After a
  * restart of the same code, the rankings come back from the cache file. A
  * Pessoa whose grid fails is skipped. Gives how many grids it made. */
 export const warmSeedGrids: GridEffect<number> = Effect.gen(function* () {

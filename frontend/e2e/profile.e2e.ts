@@ -80,7 +80,7 @@ test('a visitor reads a public Perfil, and its Dona closes it', async ({
 
     // Her number of films and "Ver tudo" open the whole Diário, by month.
     await expect(
-      anonymous.getByRole('link', { name: '1 filme' }),
+      anonymous.getByRole('link', { name: '1 título' }),
     ).toHaveAttribute('href', `/u/${dona.slug}/historico/tudo`)
     await anonymous.getByRole('link', { name: 'Ver tudo do Diário' }).click()
     await expect(

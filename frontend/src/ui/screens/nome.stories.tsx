@@ -86,7 +86,10 @@ export const Roles: Story = {
   },
 }
 
-const askCovers = fn(async (_films: readonly string[]) => ({}))
+/** Each title is read and has no poster: one missing from the answer was not read, and is asked again. */
+const askCovers = fn(async (films: readonly string[]) =>
+  Object.fromEntries(films.map((film) => [film, null])),
+)
 
 /** The posters are asked as the grid nears them, each once. */
 export const Posters: Story = {
@@ -108,5 +111,25 @@ export const Posters: Story = {
     window.scrollTo(0, document.documentElement.scrollHeight)
     await waitFor(() => expect(asked()).toContain('tt9001965'))
     await expect(new Set(asked()).size).toBe(asked().length)
+  },
+}
+
+/** Filmes, Séries and Anime take Explorar's three taps (#3189). */
+export const Kinds: Story = {
+  args: { page: LONG_NAME_PAGE, covers: {} },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    const tap = async (name: RegExp) =>
+      userEvent.click(canvas.getByRole('link', { name }))
+    await tap(/^Anime/)
+    await canvas.findByText('2 títulos')
+    await expect(titles(canvasElement)).toEqual([
+      'Verão de 2024',
+      'Verão de 2023',
+    ])
+    await tap(/^Anime/)
+    await canvas.findByText('58 títulos')
+    await tap(/^Séries/)
+    await canvas.findByText('8 títulos')
   },
 }

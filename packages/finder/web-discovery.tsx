@@ -509,7 +509,7 @@ export function createWebDiscovery({
           empty={
             <p>
               {session
-                ? 'Não encontramos filmes para este grupo.'
+                ? 'Não encontramos títulos para este grupo.'
                 : 'Ainda não há Prateleiras para este perfil.'}
               <a data-reload href={path} className={secondary}>
                 Tentar novamente

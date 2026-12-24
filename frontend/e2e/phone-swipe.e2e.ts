@@ -35,8 +35,8 @@ import {
 
 /** Sends Nova Sessão with `count` films and keeps the swipe it opens. */
 async function recommendWithSwipe(page: Page, count: string) {
-  await toStep(page, 'grupo')
-  await page.getByLabel('Quantos filmes', { exact: false }).fill(count)
+  await toStep(page, 'ajuste')
+  await page.getByLabel('Quantos títulos', { exact: false }).fill(count)
   await recommendNew(page, { swipe: true })
   await expect(page).toHaveURL(/[?&]feito=aberta(&|$)/u)
   await expect(phoneSwipe(page)).toBeVisible()
@@ -74,7 +74,7 @@ async function startPractice(page: Page) {
   if (test.info().project.name === 'mobile') await start.tap()
   else await start.press('Enter')
   await expect(
-    phoneSwipe(page).getByRole('article').getByText('Filme de exemplo'),
+    phoneSwipe(page).getByRole('article').getByText('Título de exemplo'),
   ).toBeVisible()
   const example = phoneSwipe(page).getByRole('article')
   await expect(example.getByText('Topo')).toBeVisible()
@@ -129,7 +129,7 @@ async function brunoHandsOff(page: Page, guest: string) {
   await expect(page.getByText('1 título em comum')).toBeVisible()
   await page.getByRole('button', { name: 'Treinar', exact: true }).click()
   await expect(
-    phoneSwipe(page).getByRole('article').getByText('Filme de exemplo'),
+    phoneSwipe(page).getByRole('article').getByText('Título de exemplo'),
   ).toBeVisible()
   await page.getByRole('button', { name: 'Pular', exact: true }).click()
   await expect(handOff).toBeVisible()
@@ -980,7 +980,14 @@ async function holdVoting(page: Page) {
     }).observe(document.body, { childList: true, subtree: true })
     return seen
   })
-  return { hold, writes: () => writes, flashes }
+  /** The read that failed is asked once more by itself (#3169): both fail. */
+  async function failRead(read: ReturnType<typeof hold>) {
+    const again = hold()
+    read.answer.resolve(false)
+    await again.arrived.promise
+    again.answer.resolve(false)
+  }
+  return { hold, failRead, writes: () => writes, flashes }
 }
 
 async function recoverVote(
@@ -1008,7 +1015,7 @@ async function recoverVote(
   await snap(page, test.info(), 'vote-wait', dialog)
   await expect(dialog.getByText('Salvando voto…')).toBeVisible()
   await page.keyboard.press('ArrowDown')
-  refresh.answer.resolve(false)
+  await network.failRead(refresh)
   const retry = page.getByRole('button', { name: 'Atualizar votação' })
   await expect(retry).toBeVisible()
   const failure = page.getByRole('dialog', { name: 'Falha na votação' })
@@ -1072,7 +1079,7 @@ networkTest(
     await reload.arrived.promise
     await expect(back).toBeVisible()
     await expect(dialog).toHaveCount(0)
-    reload.answer.resolve(false)
+    await resume.failRead(reload)
     await retry.click()
     await expect(dialog).toContainText('Vez de ' + guest.name)
     await expect(dialog).toContainText('Título 1 de 1')

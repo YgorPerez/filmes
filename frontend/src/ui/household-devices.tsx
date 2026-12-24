@@ -1,11 +1,12 @@
+import { lazy, Suspense, useState } from 'react'
 import { ApprovalForm } from '@filmes/finder/approval'
-import { BrowserCasting } from '@filmes/finder/casting'
 import {
   DEVICE_WORDS as WORDS,
   HOUSEHOLD_PAGE,
   householdTechnicalPath,
   namedDevices,
 } from '@filmes/finder/household-page'
+import type { ApprovalRequest } from './approval-request'
 import { shortDate } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass, FIELD } from './ds/button-class'
@@ -17,6 +18,7 @@ import { DeviceForm } from './household-forms'
 import {
   deviceOf,
   DEVICE_VIEW,
+  kept,
   lastUse,
   type Device,
   type HouseholdPage,
@@ -28,7 +30,13 @@ import {
 // used for 30 days before it disconnects any.
 
 /** The list, with the way to connect one more. */
-export function HouseholdDevices({ household }: { household: HouseholdPage }) {
+export function HouseholdDevices({
+  household,
+  self,
+}: {
+  household: HouseholdPage
+  self: string
+}) {
   const slug = household.household
   const devices = namedDevices(household.tvs ?? [])
   const unused = devices.filter((device) => device.unused)
@@ -47,6 +55,9 @@ export function HouseholdDevices({ household }: { household: HouseholdPage }) {
           {WORDS.connect}
         </AppLink>
       </div>
+      {household.tvs?.length !== 0 && (
+        <HouseholdRemote household={slug} self={self} />
+      )}
       {household.tvs === null && (
         <Alert>Não foi possível consultar os aparelhos desta Casa.</Alert>
       )}
@@ -104,10 +115,36 @@ function Clean({
   )
 }
 
-function remoteButton(title: string, run: () => void, key = title) {
+const TvRemote = lazy(() => import('./tv-remote'))
+
+/** Controlar TV (#3040): the remote of any TV of the Casa with Finder open,
+ * from this browser. */
+function HouseholdRemote({
+  household,
+  self,
+}: {
+  household: string
+  self: string
+}) {
+  const [open, setOpen] = useState<boolean>()
+  const close = () => setOpen(false)
+  if (open)
+    return (
+      <Suspense fallback={<p role="status">Abrindo o controle…</p>}>
+        <TvRemote household={household} person={self} close={close} />
+      </Suspense>
+    )
   return (
-    <Button key={key} variant="secondary" onClick={run}>
-      {title}
+    <Button
+      variant="secondary"
+      className="self-start"
+      // Fechar was under the focus: the button takes it.
+      ref={(button) => {
+        if (open === false) button?.focus()
+      }}
+      onClick={() => setOpen(true)}
+    >
+      Controlar TV
     </Button>
   )
 }
@@ -118,7 +155,15 @@ const approvalButton = (title: string) => (
   </Button>
 )
 
-function deviceApprovals(household: HouseholdPage, self: string, id: string) {
+function deviceApprovals(
+  household: HouseholdPage,
+  self: string,
+  id: string,
+  asked?: ApprovalRequest,
+) {
+  const mine = asked?.device === id ? asked : undefined
+  const codeOf = (person?: string) =>
+    mine?.person === person ? mine?.code : undefined
   const approval = {
     slug: household.household,
     holder: self,
@@ -127,52 +172,41 @@ function deviceApprovals(household: HouseholdPage, self: string, id: string) {
   }
   return (
     <>
-      <ApprovalForm {...approval} id={id} />
-      <ApprovalForm {...approval} id={id} personal={self} />
-      {household.members
-        .filter((member) => !member.owner && member.person !== self)
-        .map((member) => (
-          <ApprovalForm
-            key={member.person}
-            {...approval}
-            id={id}
-            personal={member.person}
-            keeper
-          />
-        ))}
+      <ApprovalForm {...approval} id={id} code={codeOf()} />
+      <ApprovalForm {...approval} id={id} personal={self} code={codeOf(self)} />
+      {kept(household, self).map((member) => (
+        <ApprovalForm
+          key={member.person}
+          {...approval}
+          id={id}
+          personal={member.person}
+          code={codeOf(member.person)}
+          keeper
+        />
+      ))}
     </>
   )
 }
 
-/** A device's page: sending it a title, disconnecting it, and what it asks
- * to do for a Dono. */
+/** A device's page: disconnecting it, and what it asks to do for a Dono. */
 export function HouseholdDevice({
   household,
   self,
   device,
+  approval,
 }: {
   household: HouseholdPage
   self: string
   device: NonNullable<ReturnType<typeof deviceOf>>
+  /** What the device's QR asks to approve (#3039): it comes unfolded. */
+  approval?: ApprovalRequest
 }) {
-  const { id, target, pairedOn, label } = device
-  const viewer = household.members.find((member) => member.person === self)
+  const { id, pairedOn } = device
   return (
     <>
       <p className="text-body-m text-fg-2">
         {lastUse(device)} · {WORDS.paired(shortDate(pairedOn))}
       </p>
-      {target && (
-        <BrowserCasting
-          household={household.household}
-          person={self}
-          viewer={viewer?.name ?? self}
-          id={id}
-          name={label}
-          field={FIELD}
-          button={remoteButton}
-        />
-      )}
       <DeviceForm values={{ casa: household.household, tv: id }}>
         {(busy) => (
           <Button type="submit" variant="danger" disabled={busy}>
@@ -180,8 +214,8 @@ export function HouseholdDevice({
           </Button>
         )}
       </DeviceForm>
-      <FoldRow summary={WORDS.approve}>
-        {deviceApprovals(household, self, id)}
+      <FoldRow summary={WORDS.approve} open={approval !== undefined}>
+        {deviceApprovals(household, self, id, approval)}
       </FoldRow>
     </>
   )

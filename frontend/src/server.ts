@@ -6,6 +6,7 @@ import {
 } from '#/platform/owners'
 import { finishAsked } from '#/platform/google-wait'
 import { engineReady, warmEngine } from '#/platform/engine'
+import { approvalRequestRedirect } from '#/platform/approval-address'
 import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
 import {
@@ -72,7 +73,8 @@ if (import.meta.env.PROD) {
 // their `/.well-known/` metadata (`platform/mcp-endpoint.ts`), and the
 // fonts' `/fonts/*` (`platform/pwa.ts`) and the installable app's
 // manifest, icons, `/sw.js` and offline page (`platform/pwa.ts`), which
-// need no database. Each request
+// need no database, and the way to an approval whose device id reads as a
+// number (`platform/approval-address.ts`, #3039). Each request
 // runs in its own scope, where the login leaves the Conta it found
 // (`platform/server-env.ts`, #516) and the engine its calls' times,
 // which go back as `Server-Timing` (`platform/server-env.ts`, #888). A
@@ -122,6 +124,8 @@ export default createServerEntry({
       if (font) return font
       const pwa = pwaRequest(request)
       if (pwa) return pwa
+      const approval = approvalRequestRedirect(request)
+      if (approval) return approval
       await ready
       return withRequestScope(
         async () =>

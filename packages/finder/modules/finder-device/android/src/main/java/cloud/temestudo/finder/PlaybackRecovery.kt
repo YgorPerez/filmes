@@ -129,7 +129,7 @@ internal object PlaybackRecovery {
     /** The "Detalhes" line: the code and the HTTP status, as the log has them. */
     fun details(error: String?, status: Int = 0) = "Detalhes: ${error ?: "unknown"}" + if (status != 0) " · HTTP $status" else ""
 
-    private fun noun(episode: Boolean) = if (episode) "episódio" else "filme"
+    private fun noun(episode: Boolean) = if (episode) "episódio" else "título"
     private fun sources(n: Int) = if (n == 1) "1 fonte" else "$n fontes"
 
     /** What the screen says when the resolver answered [error] (null when nothing named the cause). */

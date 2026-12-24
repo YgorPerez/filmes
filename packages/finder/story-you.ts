@@ -3,6 +3,10 @@
 // of the same Perfil, Gosto and Estatísticas, with no server.
 import farol from '../../frontend/src/ui/fixture-posters/tt9000101.svg?url'
 import milagres from '../../frontend/src/ui/fixture-posters/tt9000601.svg?url'
+import {
+  FEW_TITLES,
+  MANY_TITLES,
+} from '../../frontend/src/ui/screens/stats-opening-samples.fixture'
 import { diaryEntries } from './story-diary'
 import type {
   finderClient,
@@ -18,11 +22,17 @@ import type {
 } from './favorites'
 import { personalClient, type PersonalClient } from './personal'
 import type {
+  HouseholdReview,
   HouseholdStats,
   PersonalReview,
   PersonalStats,
 } from './personal-stats'
+import { ofKinds } from './kind-choices'
 import type { SitePath } from './site-pages'
+import type { CompareSideValues } from './stats-compare'
+import type { GroupValues } from './stats-group'
+import type { StatsPerson } from './stats-page'
+import { statsAskOf, type StatsAsk, type StatsOpening } from './stats-reads'
 import type {
   FeedView,
   HistoryView,
@@ -118,16 +128,24 @@ const HISTORY: HistoryView = {
 }
 
 /** Years of entries, the last ones without a day. */
-const ENTRIES = diaryEntries(1000, 10)
+const ENTRIES = diaryEntries(1000, 10).map((entry, i) => ({
+  ...entry,
+  ...(i % 5 > 2 && { kind: 'show' as const }),
+  ...(i % 5 === 4 && { anime: true as const }),
+}))
 
-/** A page of the Diário, whose cursor is the place of its first entry. */
-function diaryPage(before?: string | null): HistoryView {
-  const from = Number(before ?? 0)
+/** A page of the Diário under its kinds (#3189), whose cursor is the place
+ * of its first entry. */
+function diaryPage(query: Record<string, unknown>): HistoryView {
+  const from = Number(query.antes ?? 0)
   const next = from + 60
+  const entries = ofKinds(ENTRIES, query)
   return {
     ...HISTORY,
-    items: ENTRIES.slice(from, next),
-    next: next < ENTRIES.length ? String(next) : null,
+    total: entries.length,
+    kinds: ['film', 'show', 'anime'],
+    items: entries.slice(from, next),
+    next: next < entries.length ? String(next) : null,
     ...(from > 0 && { series: undefined }),
   }
 }
@@ -149,6 +167,14 @@ const LISTS: ListJsonView[] = [
         note: 'Ela pediu este.',
       },
       { film: 'tt9000301', title: 'Cais', year: 2008, note: null },
+      {
+        film: 'tt9271302',
+        title: 'Pequenos Espíritos',
+        year: 2021,
+        note: null,
+        kind: 'show',
+        anime: true,
+      },
     ],
   },
   {
@@ -438,6 +464,20 @@ const STATS: PersonalStats = {
   },
 }
 
+const FILMS = {
+  tt9000101: { title: 'O Farol de Areia', poster: farol },
+  tt9000301: { title: 'Cais', poster: null },
+  tt9000501: { title: 'Sal', poster: farol },
+  tt9000601: { title: 'Milagres de Domingo', poster: milagres },
+}
+type FilmId = keyof typeof FILMS
+
+const seen = (filmId: FilmId, rating: number) => ({
+  filmId,
+  ...FILMS[filmId],
+  rating,
+})
+
 const REVIEW: PersonalReview = {
   year: 2026,
   name: 'Ana',
@@ -458,6 +498,161 @@ const REVIEW: PersonalReview = {
     date: '2026-11-15',
     session: 'sessao-1',
   },
+  values: {
+    top: [
+      seen('tt9000101', 9),
+      seen('tt9000601', 8),
+      seen('tt9000501', 8),
+      seen('tt9000301', 6),
+    ],
+    first: { ...seen('tt9000301', 6), count: 1, date: '2026-01-04' },
+    last: { ...seen('tt9000101', 9), count: 68, date: '2026-11-18' },
+    milestones: [{ ...seen('tt9000601', 8), count: 50, date: '2026-09-12' }],
+    sessions: 14,
+    favourite: { film: 'tt9000601', ...FILMS.tt9000601, date: '2026-11-15' },
+  },
+}
+
+const CHOSEN = [
+  {
+    film: 'tt9000601',
+    title: 'Milagres de Domingo',
+    date: '2026-11-15',
+    session: 'sessao-3',
+  },
+  {
+    film: 'tt9000101',
+    title: 'O Farol de Areia',
+    date: '2026-06-02',
+    session: 'sessao-2',
+  },
+  { film: 'tt9000301', title: 'Cais', date: '2026-02-21', session: 'sessao-1' },
+]
+
+const someone = (key: string, name: string, color: number): StatsPerson => ({
+  key,
+  name,
+  color,
+  initial: name.charAt(0),
+})
+const ANA_HERE = someone('ana', 'Ana', 3)
+const IARA_HERE = someone('iara', 'Iara', 1)
+const TEO_HERE = someone('teo', 'Teo', 2)
+
+/** The Sessões some of them shared; no one says what each thought. */
+const sharedBy = (people: readonly StatsPerson[]): GroupValues => {
+  const [first, second] = people
+  if (!first || !second) throw new Error('A group is of two or more')
+  const chosen = (
+    [
+      ['sessao-5', '2026-11-15', 'tt9000601', first, 'leve', 'até 2h'],
+      ['sessao-4', '2026-09-20', 'tt9000101', second, 'leve', 'até 2h'],
+      ['sessao-3', '2026-06-02', 'tt9000101', first, 'pra pensar', null],
+      ['sessao-2', '2026-02-21', 'tt9000301', first, 'leve', null],
+      ['sessao-1', '2025-08-09', 'tt9000501', second, 'tenso', null],
+    ] as const
+  ).map(([session, date, film, by, mood, asked]) => ({
+    session,
+    date,
+    film,
+    ...FILMS[film],
+    pickedBy: [by.key],
+    moods: [mood],
+    constraints: asked ? [asked] : [],
+    reactions: [],
+  }))
+  return {
+    people,
+    sessions: 7,
+    told: 5,
+    versionsPerSession: 2.2,
+    chosen,
+    pickedBy: [
+      { name: first.name, person: first, count: 3 },
+      { name: second.name, person: second, count: 2 },
+    ],
+    swapped: [
+      {
+        film: 'tt9000301',
+        ...FILMS.tt9000301,
+        count: 3,
+        by: [first.name, second.name],
+      },
+      { film: 'tt9000501', ...FILMS.tt9000501, count: 2, by: [second.name] },
+    ],
+    moods: [
+      { name: 'leve', count: 3 },
+      { name: 'pra pensar', count: 1 },
+      { name: 'tenso', count: 1 },
+    ],
+    constraints: [{ name: 'até 2h', count: 2 }],
+    satisfaction: [...chosen].reverse().map(({ session, date }, i) => ({
+      session,
+      date,
+      people: Object.fromEntries(
+        people.map(({ key }, n) => [key, 0.48 + ((i * 3 + n * 5) % 7) / 14]),
+      ),
+      disagreement: 0.16,
+    })),
+    bets: people.map(({ key }, n) => ({
+      person: key,
+      successes: 3 - n,
+      failures: n,
+    })),
+    compatibility: [
+      { people: [first.key, second.key], agreement: 0.72, shared: 21 },
+    ],
+  }
+}
+
+const IN_CASA = sharedBy([ANA_HERE, IARA_HERE, TEO_HERE])
+
+const sideOf = (
+  person: StatsPerson,
+  films: number,
+  mean: number,
+  by: number,
+): CompareSideValues => ({
+  person,
+  films,
+  mean,
+  buckets: [1, 2, 3, 5, 9, 14, 22, 25, 15, 8].map((n, i) =>
+    Math.round(i > 6 ? n / by : n * by),
+  ),
+  genres: [
+    { key: 'Q1', label: 'Drama', films: Math.round(films / 2 / by) },
+    { key: 'Q2', label: 'Comédia', films: Math.round((films / 5) * by) },
+    { key: 'Q3', label: 'Suspense', films: Math.round(films / 7) },
+  ],
+  directors: [
+    { key: 'Q4', label: 'Kleber Mendonça Filho', films: Math.round(films / 9) },
+    { key: 'Q5', label: 'Agnès Varda', films: Math.round((films / 12) * by) },
+  ],
+  decades: [1990, 2000, 2010, 2020].map((decade, i) => ({
+    decade,
+    films: Math.round((films * (i + 1)) / (by > 1 ? 14 - 2 * i : 10)),
+  })),
+})
+
+const TOGETHER: NonNullable<PersonalStats['together']> = {
+  group: sharedBy([{ ...ANA_HERE, name: 'Você' }, IARA_HERE]),
+  compare: {
+    sides: [
+      sideOf({ ...ANA_HERE, name: 'Você' }, 128, 7.2, 1),
+      sideOf(IARA_HERE, 74, 6.8, 1.4),
+    ],
+    pair: {
+      agreement: 0.72,
+      bothSeen: 31,
+      shared: 21,
+      minShared: 10,
+      bothLoved: [
+        { id: 'tt9000601', ...FILMS.tt9000601, ratings: [9, 10] },
+        { id: 'tt9000101', ...FILMS.tt9000101, ratings: [9, 8] },
+      ],
+      disagreements: [{ id: 'tt9000301', ...FILMS.tt9000301, ratings: [9, 3] }],
+    },
+  },
 }
 
 const HOUSEHOLD: HouseholdStats = {
@@ -467,10 +662,90 @@ const HOUSEHOLD: HouseholdStats = {
   year: null,
   sessions: 23,
   withFeedback: 17,
-  chosen: [],
+  chosen: CHOSEN,
+  values: IN_CASA,
+}
+
+const HOUSEHOLD_REVIEW: HouseholdReview = {
+  year: 2026,
+  name: 'Casa Moreira',
+  sessions: 14,
+  withFeedback: 9,
+  chosen: CHOSEN,
+  mostLiked: CHOSEN[0]!,
+  mostDivided: CHOSEN[2]!,
+  sharePath: '/casas/casa-moreira/retrospectiva/2026',
+  values: {
+    ...IN_CASA,
+    versionsPerSession: undefined,
+    moods: [],
+    constraints: [],
+    compatibility: [],
+    satisfaction: IN_CASA.satisfaction.slice(-1),
+    review: {
+      liked: { session: 'sessao-5', mean: 8.7 },
+      divided: { session: 'sessao-2' },
+    },
+  },
 }
 
 type Fields = Record<string, string | undefined>
+
+/** A page of the titles behind a value, as many as it counts. */
+function titlesOf(opening: StatsOpening, of: string, offset: number) {
+  const { total, titles } = opening.titles[of] ?? opening.titles['total']!
+  return {
+    total,
+    late: false,
+    titles: Array.from({ length: Math.min(60, total - offset) }, (_, i) => ({
+      ...titles[(offset + i) % titles.length]!,
+      ...(offset + i >= titles.length && { id: `tt80${offset + i}` }),
+    })),
+  }
+}
+
+/** A list the opening has none of: a kind of the progress, the directors under another name, or by Nota. */
+function entriesOf(
+  opening: StatsOpening,
+  { of, order }: Extract<StatsAsk, { part: 'entries' }>,
+) {
+  const { lists } = opening
+  const kind = lists['progress']!.entries.filter(({ key }) =>
+    key.startsWith(of + '/'),
+  )
+  const { entries } = lists[of] ?? lists['directors']!
+  const all = kind.length > 0 ? kind : entries
+  const shown =
+    order === 'watched'
+      ? all
+      : all
+          .filter(({ mean }) => mean !== null)
+          .sort((a, b) => (b.mean ?? 0) - (a.mean ?? 0))
+  return { total: shown.length, entries: shown, kinds: [], late: false }
+}
+
+/** Her whole Estatísticas (#3195), of the samples the site's stories draw: Iara has seen two films. */
+function wholeStats(query: Fields) {
+  const ask = statsAskOf(
+    Object.fromEntries(
+      Object.entries(query).filter(([, value]) => value !== undefined),
+    ),
+  )
+  if (!ask) throw new Error('No client asks for this')
+  const own = ask.person !== 'iara'
+  const opening = own ? MANY_TITLES(ask.kind, ask.year) : FEW_TITLES
+  if (ask.part === 'titles') return titlesOf(opening, ask.of, ask.offset)
+  if (ask.part === 'entries') return entriesOf(opening, ask)
+  return {
+    person: own ? 'ana' : 'iara',
+    name: own ? 'Ana' : 'Iara',
+    own,
+    people: STATS.people,
+    households: own ? STATS.households : [],
+    reviewYears: own ? STATS.reviewYears : [],
+    opening,
+  }
+}
 
 /** What her Favoritos are picked from (#3197): films, a series and an anime, most without a poster. */
 const RATED: readonly FavoriteTitle[] = [
@@ -520,7 +795,7 @@ const READS: Readonly<Record<string, (query: Fields) => unknown>> = {
     ...(query.como === 'seguidor' && { asFollower: 'open' }),
   }),
   'favoritos-titulos': (query) => choices('ratings', query.q),
-  historico: (query) => diaryPage(query.antes && String(query.antes)),
+  historico: diaryPage,
   listas: () => ({ person: 'ana', lists: LISTS }),
   lista: () => LIST,
   feed: () => FEED,
@@ -530,12 +805,23 @@ const READS: Readonly<Record<string, (query: Fields) => unknown>> = {
   }),
   resenhas: () => WRITEUPS,
   pessoas: (query) => people(query.q),
-  estatisticas: (query) =>
-    query.retrospectiva
-      ? { ...REVIEW, year: Number(query.ano) }
-      : query.casa
-        ? { ...HOUSEHOLD, year: query.ano ? Number(query.ano) : null }
-        : { ...STATS, year: query.ano ? Number(query.ano) : null },
+  estatisticas: (query) => {
+    const year = query.ano ? Number(query.ano) : null
+    if (query.como) return wholeStats(query)
+    if (query.casa && query.retrospectiva) return { ...HOUSEHOLD_REVIEW, year }
+    if (query.retrospectiva) return { ...REVIEW, year }
+    if (query.casa) return { ...HOUSEHOLD, year }
+    const selected = query.p?.split(',') ?? ['ana']
+    return selected.length < 2
+      ? { ...STATS, year }
+      : {
+          ...STATS,
+          year,
+          selected,
+          others: [{ ...STATS, name: 'Iara' }],
+          together: TOGETHER,
+        }
+  },
 }
 
 /** Her Conta on the phone, signed in as Ana: what the native side would
@@ -546,7 +832,7 @@ async function conta(
 ): Promise<unknown> {
   switch (body.op) {
     case 'estado':
-      return { signedIn: true }
+      return { signedIn: true, casa: true }
     case 'leitor':
       return { person: 'ana' }
     case 'edicoes':
@@ -655,7 +941,8 @@ export const TV_CLIENT: Pick<
   friends: (person: string) => PersonalClient
 } = {
   removeEpisode: async () => undefined,
-  diary: async (_person, before) => diaryPage(before),
+  diary: async (_person, before, _mine, kinds) =>
+    diaryPage({ antes: before, ...kinds }),
   editDiary: async () => ({ ok: true }),
   createList: async () => LISTS[0]!.id,
   saveList: async () => undefined,
@@ -674,6 +961,7 @@ export const TV_CLIENT: Pick<
 /** The TV's Estatísticas reads, as `PersonalStatsArea` takes them. */
 export const TV_STATS = {
   person: 'ana',
+  pages: () => ACCOUNT.statsPages,
   read: (_person: string, year: number | null, people?: string[]) =>
     ACCOUNT.stats(year, people),
   review: (_person: string, target: Parameters<PersonalClient['review']>[0]) =>

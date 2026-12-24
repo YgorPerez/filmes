@@ -30,10 +30,8 @@ import {
 } from './filter-query.ts'
 import { EXPLORE_WORDS } from './explore-words.ts'
 import {
-  GALLERY_KINDS,
-  KIND_WORDS,
   kindFields,
-  kindFieldsOf,
+  kindRow,
   kindStateOf,
   type KindState,
 } from './kind-choices.ts'
@@ -519,23 +517,6 @@ function quickChip(
   }
 }
 
-/** Filtros' Rápidos (#2969) from the row's quick chips: Nota mínima and Já
- * vi, over the draft, saying of it what the row says once it applies. The
- * others are main facets, open as chips right under Rápidos (#3131). */
-export function quickOver(
-  chips: readonly ExploreQuickChip[],
-  search: GallerySearch,
-): ExploreQuickChip[] {
-  // Filtros has room for Já vi written out: no `next` there (#3173).
-  return chips.flatMap(({ id, name, single }) => {
-    if (id === 'rating')
-      return quickChip({ id, name, single, choices: ratingChoices(search) })
-    if (id === 'seen')
-      return quickChip({ id, name, single, choices: seenChoices(search) })
-    return []
-  })
-}
-
 /** The quick chips: Gênero, Ano, Nota mínima and, for a Pessoa, Onde
  * assistir and Já vi. */
 function quickChips(
@@ -708,22 +689,15 @@ export const kindChoices = (
   search: GallerySearch,
   kinds: KindState = kindStateOf(search),
 ): ExploreChoice[] =>
-  GALLERY_KINDS.map((kind) => {
-    const { [kind]: state = 'none', ...others } = kinds
-    const next = nextTriState(state)
-    return {
-      key: kind,
-      label: KIND_WORDS[kind],
-      on: state === 'include',
-      state,
-      next: gallerySearch({
-        ...search,
-        tipo: undefined,
-        'sem-tipo': undefined,
-        ...kindFieldsOf(next === 'none' ? others : { ...others, [kind]: next }),
-      }),
-    }
-  })
+  kindRow(kinds).map((choice) => ({
+    ...choice,
+    next: gallerySearch({
+      ...search,
+      tipo: undefined,
+      'sem-tipo': undefined,
+      ...choice.next,
+    }),
+  }))
 
 /** Lançamentos and Chegou as Destaques (#2715): each leads to Explorar
  * with its list, and a second tap back to the plain one. Chegou only when

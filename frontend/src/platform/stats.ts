@@ -10,20 +10,45 @@ import {
   groupStats,
   type GroupStats,
   type GroupStatsRequest,
-  publicStats,
+  peoplePhotos,
+  publicReviewYears,
+  publicStatsEntries,
+  publicStatsTitles,
+  publicStatsValues,
   publicYearInReview,
-  type PublicStats,
   type PublicYearInReview,
   compareStats,
   personStats,
   resolvePerson,
+  statsEntries,
+  statsTitles,
+  statsValues,
   type CompareStats,
   yearsInReview,
   type PersonStats,
+  type StatsEntries,
+  type StatsEntriesPage,
+  type StatsEntry,
   type StatsKind,
+  type StatsPeriod,
+  type StatsProgressId,
+  type StatsTitle,
+  type StatsTitles,
+  type StatsTitlesPage,
+  type StatsValues,
   yearInReview,
   type YearInReview,
 } from '@filmes/engine'
+import { isOfPeople } from '@filmes/finder/stats-lists'
+import {
+  openingLists,
+  openingValues,
+  STATS_ROW,
+  statsPage as described,
+} from '@filmes/finder/stats-page'
+import { comparePage as compared } from '@filmes/finder/stats-compare'
+import { openingBehind, personOfKey } from '@filmes/finder/stats-parts'
+import { compareValuesOf, reviewFilms } from '#/content/stats-values'
 import { appEngine, logEngineError } from './engine'
 
 // The Retrospectiva page of a Casa or a group (#625, map #586): the names of who is in it, the engine's
@@ -289,9 +314,259 @@ export const appHouseholdStats = (
   year: number | null,
 ) => householdStats(appEngine(), household, viewer, year)
 
+// What opens a page of Estatísticas (#3193, spec #3166, D26): the numbers, the first of each list the page opens on
+// (#3194) and, with their posters, the first titles behind the time, the chosen part of each chart and the first of
+// each list. The others come as she chooses them. Server only.
+
+/** Whose Estatísticas are asked for: the Pessoa's as a Dono sees them, or
+ * her Perfil's as `viewer` does. */
+export type StatsSubject =
+  | { readonly person: string }
+  | { readonly handle: string; readonly viewer: string | null }
+
+export interface StatsPoster extends StatsTitle {
+  readonly poster: string | null
+}
+
+export interface StatsPosters {
+  readonly total: number
+  readonly titles: ReadonlyArray<StatsPoster>
+  /** The posters took too long, and the page did not wait for them. */
+  readonly late: boolean
+}
+
+/** An entry with the photo of the person it is, when TMDB has one. */
+export interface StatsFace extends StatsEntry {
+  readonly photo: string | null
+}
+
+export interface StatsFaces {
+  readonly total: number
+  readonly entries: ReadonlyArray<StatsFace>
+  /** Of the progress: its kinds with something to show. */
+  readonly kinds: ReadonlyArray<Exclude<StatsProgressId, 'progress'>>
+  /** The photos took too long, and the page did not wait for them. */
+  readonly late: boolean
+}
+
+export interface StatsOpening {
+  readonly values: StatsValues
+  /** By the `of` of `statsTitles`. */
+  readonly titles: Readonly<Record<string, StatsPosters>>
+  /** By the `of` of `statsEntries`, the most seen first. */
+  readonly lists: Readonly<Record<string, StatsFaces>>
+}
+
+/** What a list shows before "Ver todos": the rings are the most. */
+const FIRST_ENTRIES = 8
+
+/** How long the page waits for posters TMDB has not answered yet, in ms. */
+const POSTER_WAIT = 800
+
+type Asked = { readonly period: StatsPeriod; readonly kind: StatsKind }
+
+const periodOf = (year: number | null): StatsPeriod =>
+  year === null ? 'all' : { year }
+
+const askTitles = (
+  engine: Engine,
+  subject: StatsSubject,
+  asked: Asked & StatsTitlesPage,
+) =>
+  'person' in subject
+    ? engine.run(statsTitles({ ...asked, ...subject }))
+    : engine.run(publicStatsTitles({ ...asked, ...subject }))
+
+const askEntries = (
+  engine: Engine,
+  subject: StatsSubject,
+  asked: Asked & StatsEntriesPage,
+) =>
+  'person' in subject
+    ? engine.run(statsEntries({ ...asked, ...subject }))
+    : engine.run(publicStatsEntries({ ...asked, ...subject }))
+
+/** The pictures asked for, or null after `wait` ms. */
+async function pictures(
+  asked: Promise<
+    | { exitCode: 0; output: Readonly<Record<string, string | null>> }
+    | { exitCode: 1 | 2; output: unknown }
+  >,
+  wait?: number,
+): Promise<Readonly<Record<string, string | null>> | null> {
+  let timer: NodeJS.Timeout | undefined
+  const found = await (wait === undefined
+    ? asked
+    : Promise.race([
+        asked,
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), wait)
+        }),
+      ]))
+  clearTimeout(timer)
+  if (found === null) return null
+  return found.exitCode === 0 ? found.output : {}
+}
+
+/** A list with its posters, or without them after `wait` ms. */
+async function withPosters(
+  engine: Engine,
+  { total, titles }: StatsTitles,
+  wait?: number,
+): Promise<StatsPosters> {
+  const posters = await pictures(
+    engine.run(filmCovers({ films: titles.map(({ id }) => id) })),
+    wait,
+  )
+  return {
+    total,
+    titles: titles.map((title) => ({
+      ...title,
+      poster: posters?.[title.id] ?? null,
+    })),
+    late: posters === null,
+  }
+}
+
+/** A person's id in the key of her entry: `directors/Q123`. */
+const personOf = ({ key }: StatsEntry) => key.slice(key.indexOf('/') + 1)
+
+/** A list with the photos of its people, or without them after `wait`. */
+async function withPhotos(
+  engine: Engine,
+  { of, total, entries, kinds }: StatsEntries,
+  wait?: number,
+): Promise<StatsFaces> {
+  const photos = isOfPeople(of)
+    ? await pictures(
+        engine.run(peoplePhotos({ people: entries.map(personOf) })),
+        wait,
+      )
+    : {}
+  return {
+    total,
+    entries: entries.map((entry) => ({
+      ...entry,
+      photo: photos?.[personOf(entry)] ?? null,
+    })),
+    kinds,
+    late: photos === null,
+  }
+}
+
+/** The titles behind the first of a list: of the progress, what is left. */
+const behindFirst = ([first]: ReadonlyArray<StatsEntry>) => {
+  if (first === undefined) return []
+  if (first.progress === null) return [first.key]
+  return first.titles === 0 ? [] : [`${first.key}/left`, `${first.key}/seen`]
+}
+
+/** Null when the engine cannot run here, or she has no such page. */
+export async function statsOpening(
+  engine: Engine,
+  subject: StatsSubject,
+  year: number | null,
+  kind: StatsKind,
+): Promise<StatsOpening | null> {
+  const asked: Asked = { period: periodOf(year), kind }
+  const values = await ('person' in subject
+    ? engine.run(statsValues({ ...asked, ...subject }))
+    : engine.run(publicStatsValues({ ...asked, ...subject })))
+  if (values.exitCode !== 0) {
+    const { code } = values.output.error
+    if (code !== 'unknown_person' && code !== 'not_found')
+      logEngineError(values)
+    return null
+  }
+  const page = described(values.output, { own: true, name: '', kind, year })
+  const titlesOf = async (of: string) => {
+    const list = await askTitles(engine, subject, {
+      ...asked,
+      of,
+      limit: STATS_ROW,
+    })
+    return list.exitCode === 0
+      ? [[of, await withPosters(engine, list.output, POSTER_WAIT)] as const]
+      : []
+  }
+  const listOf = async (of: StatsEntries['of']) => {
+    const list = await askEntries(engine, subject, {
+      ...asked,
+      of,
+      limit: FIRST_ENTRIES,
+    })
+    if (list.exitCode !== 0) return { lists: [], titles: [] }
+    const [faces, ...titles] = await Promise.all([
+      withPhotos(engine, list.output, POSTER_WAIT),
+      ...behindFirst(list.output.entries).map(titlesOf),
+    ])
+    return { lists: [[of, faces] as const], titles: titles.flat() }
+  }
+  const [titles, lists] = await Promise.all([
+    Promise.all(openingValues(page).map(titlesOf)),
+    Promise.all(openingLists(page).map(listOf)),
+  ])
+  return {
+    values: values.output,
+    titles: Object.fromEntries([
+      ...titles.flat(),
+      ...lists.flatMap((list) => list.titles),
+    ]),
+    lists: Object.fromEntries(lists.flatMap((list) => list.lists)),
+  }
+}
+
+/** More titles behind a value of the page, null when they cannot be read:
+ * no such value or no such page to who looks, or the engine cannot run. */
+export async function moreStatsTitles(
+  engine: Engine,
+  subject: StatsSubject,
+  year: number | null,
+  kind: StatsKind,
+  page: StatsTitlesPage,
+): Promise<StatsPosters | null> {
+  const asked = { period: periodOf(year), kind, ...page }
+  const list = await askTitles(engine, subject, asked)
+  return list.exitCode === 0 ? withPosters(engine, list.output) : null
+}
+
+/** More of a list of the page (#3194), null when it cannot be read. */
+export async function moreStatsEntries(
+  engine: Engine,
+  subject: StatsSubject,
+  year: number | null,
+  kind: StatsKind,
+  page: StatsEntriesPage,
+): Promise<StatsFaces | null> {
+  const asked = { period: periodOf(year), kind, ...page }
+  const list = await askEntries(engine, subject, asked)
+  return list.exitCode === 0 ? withPhotos(engine, list.output) : null
+}
+
+type Subjected<Page> = [
+  subject: StatsSubject,
+  year: number | null,
+  kind: StatsKind,
+  page: Page,
+]
+
+/** Both for the site, on the process's engine. */
+export const appStatsTitles = (...asked: Subjected<StatsTitlesPage>) =>
+  moreStatsTitles(appEngine(), ...asked)
+export const appStatsEntries = (...asked: Subjected<StatsEntriesPage>) =>
+  moreStatsEntries(appEngine(), ...asked)
+
 // The Estatísticas and the Retrospectiva on a Perfil (#627, map #586): what `/u/<handle>/estatisticas` and
-// `/u/<handle>/retrospectiva/<ano>` show, through the engine's `publicStats` and `publicYearInReview`, which already
+// `/u/<handle>/retrospectiva/<ano>` show, through the engine's public operations, which already
 // leave out what the visitor may not see. A Perfil she may not see and a year not offered are the 404. Server only.
+
+/** A page of Estatísticas, hers or her Perfil's. */
+export interface StatsSitePage {
+  readonly name: string
+  /** The years of her Retrospectivas on offer, the latest first (#624). */
+  readonly reviewYears: ReadonlyArray<number>
+  readonly opening: StatsOpening
+}
 
 /** Her Estatísticas of all time or of a year as `viewer` sees them;
  * `'unknown'` where she has no Perfil for him, null when the engine cannot
@@ -301,46 +576,44 @@ async function publicStatsPage(
   handle: string,
   viewer: string | null,
   year: number | null,
-): Promise<PublicStats | 'unknown' | null> {
-  const outcome = await engine.run(
-    publicStats({ handle, viewer, period: year === null ? 'all' : { year } }),
-  )
-  if (outcome.exitCode === 0) {
-    const page = outcome.output
-    // The visitor's tabs omit private watches. An explicitly requested
-    // empty year can still have a review, subject to the same opening date.
-    const visible = new Set(page.tabs.years)
-    const reviewYears = page.reviewYears.filter((y) => visible.has(y))
-    if (year !== null && !reviewYears.includes(year)) {
-      const review = await engine.run(
-        publicYearInReview({ handle, viewer, year }),
-      )
-      if (review.exitCode === 0) reviewYears.push(year)
-      else if (review.output.error.code === 'not_found') return 'unknown'
-    }
-    return { ...page, reviewYears }
+  kind: StatsKind,
+): Promise<StatsSitePage | 'unknown' | null> {
+  const [who, opening] = await Promise.all([
+    engine.run(publicReviewYears({ handle, viewer })),
+    statsOpening(engine, { handle, viewer }, year, kind),
+  ])
+  if (who.exitCode !== 0) {
+    if (who.output.error.code === 'not_found') return 'unknown'
+    logEngineError(who)
+    return null
   }
-  if (outcome.output.error.code === 'not_found') return 'unknown'
-  logEngineError(outcome)
-  return null
+  if (opening === null) return null
+  // The visitor's years omit private watches. An explicitly requested
+  // empty year can still have a review, subject to the same opening date.
+  const visible = new Set(opening.values.periods)
+  const reviewYears = who.output.reviewYears.filter((y) => visible.has(y))
+  if (year !== null && !reviewYears.includes(year)) {
+    const review = await engine.run(
+      publicYearInReview({ handle, viewer, year }),
+    )
+    if (review.exitCode === 0) reviewYears.push(year)
+    else if (review.output.error.code === 'not_found') return 'unknown'
+  }
+  return { name: who.output.name, reviewYears, opening }
 }
 
-/** What `/u/<handle>/retrospectiva/<ano>` shows: her story and the
- * posters of the films it tells. */
+/** Her story on her Perfil and the posters of the films it tells. */
 export interface PublicYearInReviewPage {
   readonly review: PublicYearInReview
   /** Each film's poster, or null, by IMDb id. */
   readonly covers: Readonly<Record<string, string | null>>
 }
 
-/** The films whose posters the story shows. */
-const publicStatsTold = (review: PublicYearInReview): string[] => [
-  ...new Set(
-    [review.first, review.last, ...review.milestones, ...review.top].flatMap(
-      (film) => (film === null ? [] : [film.filmId]),
-    ),
-  ),
-]
+/** What a page of her Retrospectiva shows (#3196): her story over the
+ * charts of the year, which read what her Estatísticas do. */
+type WithOpening<Page> = Page & { readonly opening: StatsOpening }
+
+export type PublicYearInReviewSitePage = WithOpening<PublicYearInReviewPage>
 
 /** Her Retrospectiva of `year` as `viewer` sees it; `'unknown'` where she
  * has no Perfil for him or the year is not offered, null when the engine
@@ -359,7 +632,7 @@ async function publicYearInReviewPage(
     return null
   }
   const covers = await engine.run(
-    filmCovers({ films: publicStatsTold(outcome.output) }),
+    filmCovers({ films: reviewFilms(outcome.output) }),
   )
   return {
     review: outcome.output,
@@ -372,7 +645,8 @@ export const appPublicStatsPage = (
   handle: string,
   viewer: string | null,
   year: number | null,
-) => publicStatsPage(appEngine(), handle, viewer, year)
+  kind: StatsKind,
+) => publicStatsPage(appEngine(), handle, viewer, year, kind)
 
 /** `/u/<handle>/retrospectiva/<ano>` for the app. */
 export const appPublicYearInReviewPage = (
@@ -380,6 +654,29 @@ export const appPublicYearInReviewPage = (
   viewer: string | null,
   year: number,
 ) => publicYearInReviewPage(appEngine(), handle, viewer, year)
+
+/** `page` with the charts of the year; as it is without a story. */
+async function withOpening<Page extends object>(
+  page: Page,
+  opened: () => Promise<StatsOpening | null>,
+): Promise<WithOpening<Page> | null> {
+  const opening = await opened()
+  return opening && { ...page, opening }
+}
+
+/** `/u/<handle>/retrospectiva/<ano>` with the charts of the year. */
+export async function appPublicYearInReviewSitePage(
+  handle: string,
+  viewer: string | null,
+  year: number,
+  kind: StatsKind,
+) {
+  const page = await appPublicYearInReviewPage(handle, viewer, year)
+  if (page === null || page === 'unknown') return page
+  return withOpening(page, () =>
+    statsOpening(appEngine(), { handle, viewer }, year, kind),
+  )
+}
 
 // The Estatísticas page of a Pessoa (#620, map #586): her name and the engine's `personStats` of all time or of a
 // year (#621). Server only.
@@ -424,22 +721,88 @@ export async function statsPage(
   }
 }
 
-/** Her page for the app, on the process's engine. */
-export const appStatsPage = (
+/** Her page for the site, on the process's engine; the same answers as
+ * `statsPage`'s for no one and for no engine. */
+export async function appStatsPage(
   person: string,
   year: number | null,
   kind: StatsKind,
-) => statsPage(appEngine(), person, year, kind)
+): Promise<StatsSitePage | 'unknown' | null> {
+  const engine = appEngine()
+  const [who, years, opening] = await Promise.all([
+    engine.run(resolvePerson(person)),
+    engine.run(yearsInReview({ person })),
+    statsOpening(engine, { person }, year, kind),
+  ])
+  if (who.exitCode !== 0) {
+    if (who.output.error.code === 'unknown_person') return 'unknown'
+    logEngineError(who)
+    return null
+  }
+  if (opening === null) return null
+  return {
+    name: who.output.name,
+    reviewYears: years.exitCode === 0 ? years.output : [],
+    opening,
+  }
+}
+
+/** The comparison and the posters of the films it lists. */
+export interface ComparePage extends CompareStats {
+  /** Each film's poster, or null, by IMDb id. */
+  readonly covers: Readonly<Record<string, string | null>>
+  /** The titles behind what the page opens on, by their key. */
+  readonly opening: Readonly<Record<string, StatsPosters>>
+}
+
+/** The titles behind what a comparison opens on, each from the
+ * Estatísticas of the Pessoa they are of. */
+async function compareOpening(
+  engine: Engine,
+  stats: CompareStats,
+): Promise<ComparePage['opening']> {
+  const { parts } = compared(compareValuesOf(stats, {}))
+  const read = await Promise.all(
+    openingBehind(parts).map(async (key) => {
+      const hers = personOfKey(key)
+      if (hers === null) return []
+      const list = await engine.run(
+        statsTitles({
+          ...hers,
+          period: 'all',
+          kind: 'films',
+          limit: STATS_ROW,
+        }),
+      )
+      return list.exitCode === 0
+        ? [[key, await withPosters(engine, list.output, POSTER_WAIT)] as const]
+        : []
+    }),
+  )
+  return Object.fromEntries(read.flat())
+}
 
 /** The comparison of two Pessoas (#622), `'unknown'` when either has no
  * Pessoa or both are one, or null when the engine cannot run here. */
-async function comparePage(
+export async function comparePage(
   engine: Engine,
   a: string,
   b: string,
-): Promise<CompareStats | 'unknown' | null> {
+): Promise<ComparePage | 'unknown' | null> {
   const outcome = await engine.run(compareStats({ a, b }))
-  if (outcome.exitCode === 0) return outcome.output
+  if (outcome.exitCode === 0) {
+    const { bothLoved, disagreements } = outcome.output
+    const films = [...bothLoved, ...disagreements].map((film) => film.filmId)
+    const [covers, opening] = await Promise.all([
+      engine.run(filmCovers({ films: [...new Set(films)] })),
+      compareOpening(engine, outcome.output),
+    ])
+    return {
+      ...outcome.output,
+      opening,
+      covers: covers.exitCode === 0 ? covers.output : {},
+    }
+  }
   const { code } = outcome.output.error
   if (code === 'unknown_person' || code === 'invalid_usage') return 'unknown'
   logEngineError(outcome)
@@ -460,15 +823,7 @@ export interface YearInReviewPage {
   readonly covers: Readonly<Record<string, string | null>>
 }
 
-/** The films whose posters the story shows. */
-const yearInReviewTold = (review: YearInReview): string[] => [
-  ...new Set([
-    ...[review.first, review.last, ...review.milestones, ...review.top].flatMap(
-      (film) => (film === null ? [] : [film.filmId]),
-    ),
-    ...(review.favouriteChoice === null ? [] : [review.favouriteChoice.film]),
-  ]),
-]
+export type YearInReviewSitePage = WithOpening<YearInReviewPage>
 
 /** A year whose Retrospectiva is not offered yet (#927): the page says
  * when it opens, under her name, instead of a 404. */
@@ -503,7 +858,7 @@ export async function yearInReviewPage(
     return null
   }
   const covers = await engine.run(
-    filmCovers({ films: yearInReviewTold(review.output) }),
+    filmCovers({ films: reviewFilms(review.output) }),
   )
   return {
     name: who.output.name,
@@ -512,6 +867,15 @@ export async function yearInReviewPage(
   }
 }
 
-/** Her Retrospectiva for the app, on the process's engine. */
-export const appYearInReviewPage = (person: string, year: number) =>
-  yearInReviewPage(appEngine(), person, year)
+/** Her Retrospectiva for the site, with the charts of the year. */
+export async function appYearInReviewPage(
+  person: string,
+  year: number,
+  kind: StatsKind,
+) {
+  const page = await yearInReviewPage(appEngine(), person, year)
+  if (page === null || page === 'unknown' || 'soon' in page) return page
+  return withOpening(page, () =>
+    statsOpening(appEngine(), { person }, year, kind),
+  )
+}

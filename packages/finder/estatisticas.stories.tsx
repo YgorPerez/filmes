@@ -1,13 +1,13 @@
 import { PersonalArea } from './personal-screens'
 import { PersonalStatsArea } from './personal-stats-screen'
+import { STATS_LISTS } from './stats-lists'
+import { STATS_PAGE } from './stats-page'
 import { ScreenFrame } from './story-screen'
-import { framed, phone, tv } from './story-rooms'
+import { framed, framedLargeText, framedLight, phone, tv } from './story-rooms'
 import { ACCOUNT, TV_STATS } from './story-you'
 
-// Estatísticas on the phone and the TV (#2723): all of Ana's time, the
-// years as tabs, the Pessoas to compare, her Casa, the Notas, the calendar,
-// the decades and the rankings. The phone reads them as her Conta; the TV,
-// as the Casa's profile.
+// Estatísticas on the phone and the TV (#3195): the site's page of one Pessoa, whole, and the Pessoas side by side. The
+// phone reads it as her Conta; the TV, as the Casa's profile.
 
 export default {
   title: 'Screens/Estatisticas',
@@ -17,28 +17,231 @@ export default {
 
 const press = () => undefined
 
+/** What Storybook hands a play function, of what these use. */
+type Page = {
+  findByRole: (
+    role: string,
+    options: { name: string | RegExp },
+  ) => Promise<HTMLElement>
+  findByText: (text: string) => Promise<HTMLElement>
+}
+type Play = {
+  canvas: Page
+  userEvent: { click: (element: HTMLElement) => Promise<void> }
+}
+
+const onPhone = () => (
+  <ScreenFrame television={false} tab="you">
+    <PersonalArea
+      initial={{ person: 'ana', kind: 'stats' }}
+      viewer="ana"
+      friendsOnly={false}
+      account={ACCOUNT}
+      openUrl={press}
+      back={press}
+      accountChanged={press}
+      openTitle={press}
+      explore={press}
+    />
+  </ScreenFrame>
+)
+
+const onTv = () => (
+  <ScreenFrame television tab="you">
+    <PersonalStatsArea
+      tv={TV_STATS}
+      back={press}
+      openTitle={press}
+      explore={press}
+    />
+  </ScreenFrame>
+)
+
+const button = (page: Page, name: string | RegExp) =>
+  page.findByRole('button', { name })
+
+/** The posters of the chosen part are the ones with its "Ver todos". */
+const behind = (page: Page, caption: string) =>
+  button(page, STATS_PAGE.allOf(caption))
+
 export const Phone = {
   ...phone,
-  render: () => (
-    <ScreenFrame television={false} tab="you">
-      <PersonalArea
-        initial={{ person: 'ana', kind: 'stats' }}
-        viewer="ana"
-        friendsOnly={false}
-        account={ACCOUNT}
-        openUrl={press}
-        back={press}
-        accountChanged={press}
-      />
-    </ScreenFrame>
-  ),
+  render: onPhone,
+  /** A tap shows what is behind a bar and a number, in place. */
+  play: async ({ canvas: page, userEvent }: Play) => {
+    await behind(page, 'Novembro: 21 títulos')
+    await userEvent.click(await button(page, 'Abril: 13 títulos'))
+    await behind(page, 'Abril: 13 títulos')
+    await userEvent.click(await button(page, '187 filmes'))
+    await behind(page, '187 filmes')
+  },
+}
+
+/** Who appears most and the rings; a whole list opens over the page, and Back finds it as it was. */
+export const PhoneLists = {
+  ...phone,
+  render: onPhone,
+  play: async ({ canvas: page, userEvent }: Play) => {
+    await userEvent.click(await button(page, /^Agnès Varda/))
+    await behind(page, 'Agnès Varda: 7 títulos, média 4,1 de 5 estrelas')
+    await userEvent.click(
+      await button(page, 'Maiores notas do IMDb: 32 de 250'),
+    )
+    await behind(page, 'Maiores notas do IMDb: faltam 218')
+    await userEvent.click(await behind(page, 'Diretores'))
+    await userEvent.click(await button(page, /^Hayao Miyazaki/))
+    await button(page, STATS_LISTS.gallery)
+    await userEvent.click(await button(page, 'Voltar para Diretores'))
+    await userEvent.click(await button(page, 'Voltar para Estatísticas'))
+    await behind(page, 'Agnès Varda: 7 títulos, média 4,1 de 5 estrelas')
+  },
+}
+
+/** A year has its days, and the whole list its posters with the day of each. */
+export const PhoneYear = {
+  ...phone,
+  render: onPhone,
+  play: async ({ canvas: page, userEvent }: Play) => {
+    await userEvent.click(await button(page, '2025'))
+    await userEvent.click(await button(page, 'Dias'))
+    await behind(page, '16 de novembro: 4 títulos')
+  },
+}
+
+export const PhoneWholeList = {
+  ...phone,
+  render: onPhone,
+  play: async ({ canvas: page, userEvent }: Play) => {
+    await userEvent.click(await button(page, /na frente da tela/))
+    await page.findByRole('heading', { name: STATS_PAGE.everything })
+  },
+}
+
+/** Every list of her progress, the finished one by its ring. */
+export const PhoneProgress = {
+  ...phone,
+  render: onPhone,
+  play: async ({ canvas: page, userEvent }: Play) => {
+    await userEvent.click(await behind(page, STATS_LISTS.progress))
+    await button(page, 'Toy Story: 4 de 4')
+  },
+}
+
+/** Side by side (#3196): what is behind each one's bar comes from her own page. */
+export const PhoneCompare = {
+  ...phone,
+  render: onPhone,
+  play: async ({ canvas: page, userEvent }: Play) => {
+    await userEvent.click(await button(page, 'Iara'))
+    await page.findByRole('heading', { name: 'Notas' })
+    await userEvent.click(await button(page, /^Iara: 74 filmes/))
+    await page.findByRole('heading', { name: 'Sessões do grupo' })
+    await button(page, /^5 filmes escolhidos/)
+  },
+}
+
+/** Little to count: another's page, with her two films. */
+export const PhoneLittle = {
+  ...phone,
+  render: onPhone,
+  play: async ({ canvas: page, userEvent }: Play) => {
+    await userEvent.click(await button(page, 'Iara'))
+    await page.findByRole('heading', { name: 'Notas' })
+    await userEvent.click(await button(page, '✓ Ana'))
+    await behind(page, 'Diretores')
+    await page.findByRole('heading', { name: 'Estatísticas de Iara' })
+  },
+}
+
+export const PhoneLight = {
+  ...phone,
+  decorators: [framedLight],
+  render: onPhone,
+}
+
+export const PhoneLargeText = {
+  ...phone,
+  decorators: [framedLargeText],
+  render: onPhone,
 }
 
 export const TV = {
   ...tv,
-  render: () => (
-    <ScreenFrame television tab="you">
-      <PersonalStatsArea tv={TV_STATS} back={press} />
-    </ScreenFrame>
-  ),
+  render: onTv,
+  /** The remote chooses a bar by standing on it. */
+  play: async ({ canvas: page }: Play) => {
+    const april = await button(page, 'Abril: 13 títulos')
+    april.focus()
+    await behind(page, 'Abril: 13 títulos')
+    const ring = await button(page, 'Oscar de melhor filme: 9 de 98')
+    ring.focus()
+    await behind(page, 'Oscar de melhor filme: faltam 89')
+    ;(await button(page, 'Voltar para Você')).focus()
+  },
+}
+
+export const TVYear = {
+  ...tv,
+  render: onTv,
+  play: async ({ canvas: page, userEvent }: Play) => {
+    await userEvent.click(await button(page, '2025'))
+    await userEvent.click(await button(page, 'Dias'))
+    ;(await button(page, '9 de novembro: 1 título')).focus()
+    await page.findByText('9 de novembro: 1 título')
+  },
+}
+
+export const TVWholeList = {
+  ...tv,
+  render: onTv,
+  play: async ({ canvas: page, userEvent }: Play) => {
+    await userEvent.click(await button(page, /na frente da tela/))
+    await page.findByRole('heading', { name: STATS_PAGE.everything })
+  },
+}
+
+/** Two on the TV, side by side. */
+export const TVCompare = {
+  ...tv,
+  render: onTv,
+  play: PhoneCompare.play,
+}
+
+const openHousehold = async ({ canvas: page, userEvent }: Play) => {
+  await userEvent.click(await button(page, /^Casa Moreira/))
+  await button(page, /^Retrospectiva de/)
+  await userEvent.click(await button(page, /^Iara: 2 filmes/))
+}
+
+/** The Casa's (#3196): what its Sessões chose. */
+export const PhoneHousehold = {
+  ...phone,
+  render: onPhone,
+  play: openHousehold,
+}
+
+export const TVHousehold = { ...tv, render: onTv, play: openHousehold }
+
+/** The Casa's Retrospectiva. */
+export const PhoneHouseholdReview = {
+  ...phone,
+  render: onPhone,
+  play: async (play: Play) => {
+    await openHousehold(play)
+    const { canvas: page, userEvent } = play
+    await userEvent.click(await button(page, /^Retrospectiva de/))
+    await page.findByRole('heading', { name: 'Satisfação no fim do ano' })
+    await button(page, 'Compartilhar link')
+  },
+}
+
+export const TVHouseholdReview = {
+  ...tv,
+  render: onTv,
+  play: async (play: Play) => {
+    await openHousehold(play)
+    const { canvas: page, userEvent } = play
+    await userEvent.click(await button(page, /^Retrospectiva de/))
+    await page.findByRole('heading', { name: 'Satisfação no fim do ano' })
+  },
 }

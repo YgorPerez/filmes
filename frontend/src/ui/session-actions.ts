@@ -5,6 +5,7 @@ import {
   type ButtonSize,
   type ButtonVariant,
 } from './ds/button-class'
+import { ASK_FILM } from '@filmes/finder/ask-words'
 import { relativeDay } from '@filmes/finder/relative-day'
 import { cx } from './ds/cx'
 import type { ImportSource } from '#/content/gallery-search'
@@ -136,8 +137,8 @@ export const BRING_TASTE = {
     self ? 'Traga o seu gosto' : `Traga o gosto de ${name}`,
   text: (name: string, self: boolean) =>
     self
-      ? 'Traga as notas e os filmes que você já viu de outro site: cada um entra direto no seu gosto.'
-      : `Traga as notas e os filmes que ${name} já viu de outro site: cada um entra direto no gosto de ${name}.`,
+      ? 'Traga as notas e o que você já viu de outro site: tudo entra direto no seu gosto.'
+      : `Traga as notas e o que ${name} já viu de outro site: tudo entra direto no gosto de ${name}.`,
   sources: (self: boolean) =>
     ({
       letterboxd: { name: 'Letterboxd', hint: 'o perfil ou o ZIP do export' },
@@ -221,12 +222,12 @@ const together = (names: readonly string[]) =>
     : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
 
 export const HOME = {
-  request: 'Pedir filme',
+  request: ASK_FILM.title,
   ask: 'O que vai ser hoje?',
   guide: {
     title: 'Para começar',
     firstPayoff:
-      'Você já pode explorar o catálogo. Dê notas a filmes que viu para ajudar o Finder a conhecer seu gosto.',
+      'Você já pode explorar o catálogo. Dê notas ao que já viu para ajudar o Finder a conhecer seu gosto.',
     state: { done: 'feito', skipped: 'pulado', pending: 'falta fazer' },
     skip: 'Pular',
     skipping: 'Pulando…',
@@ -246,7 +247,7 @@ export const HOME = {
       taste: {
         name: 'Meu gosto',
         title: 'Meu gosto: dê notas ou importe',
-        text: 'Dê nota a filmes que você já viu, ou traga as suas notas do Letterboxd, do Trakt, do IMDb ou do Simkl.',
+        text: 'Dê nota ao que você já viu, ou traga as suas notas do Letterboxd, do Trakt, do IMDb ou do Simkl.',
         rate: 'Dar notas',
         import: 'Importar',
         /** The first visit's step, after her name (#1512). */
@@ -258,7 +259,7 @@ export const HOME = {
       connector: {
         name: 'Conector no Claude',
         title: 'Conector no Claude',
-        text: 'Para pedir filme conversando com o Claude, também no celular.',
+        text: 'Para perguntar o que assistir ao Claude, numa conversa, também no celular.',
       },
     } satisfies Record<
       GuideStep['step'],
@@ -274,13 +275,13 @@ export const HOME = {
   tonight: {
     title: 'Sessão de hoje',
     people: (names: readonly string[]) => together(names),
-    films: 'Filmes da Sessão',
+    films: 'Títulos da Sessão',
     back: 'Voltar para a Sessão',
   },
 } as const
 
 export const SHELVES = {
-  loading: 'Separando os filmes…',
+  loading: 'Separando os títulos…',
   /** No shelf came because the engine could not
    * rank them now (the log says why). */
   none: 'As Prateleiras não vieram agora. Tente de novo daqui a pouco.',
@@ -288,9 +289,9 @@ export const SHELVES = {
    * card the row ends in. */
   seeAll: 'Ver todos',
   seeAllLabel: (title: string) => `Ver todos de ${title}`,
-  seeAllCount: (total: number) => `${total} filmes`,
+  seeAllCount: (total: number) => `${total} títulos`,
   /** For the screen reader while the row brings more. */
-  loadingMore: 'Trazendo mais filmes…',
+  loadingMore: 'Trazendo mais títulos…',
 }
 
 /** The shelf's own page (#1479). */
@@ -298,13 +299,13 @@ export const SHELF_PAGE = {
   back: 'Início',
   lead: (total: number) =>
     total === 1
-      ? '1 filme, na ordem do seu gosto.'
-      : `${total} filmes, na ordem do seu gosto.`,
-  grid: (title: string) => `Filmes de ${title}`,
+      ? '1 título, na ordem do seu gosto.'
+      : `${total} títulos, na ordem do seu gosto.`,
+  grid: (title: string) => `Títulos de ${title}`,
   pages: {
-    more: 'Mais filmes',
-    loading: 'Trazendo mais filmes…',
-    failed: 'Não deu para trazer mais filmes.',
+    more: 'Mais títulos',
+    loading: 'Trazendo mais títulos…',
+    failed: 'Não deu para trazer mais títulos.',
   },
   unknown: {
     title: 'Esta Prateleira não está aqui hoje',
@@ -323,7 +324,7 @@ const midDay = (date: string, today: string | null) => {
 export const STALE_SESSIONS = {
   title: (film: string | null, date: string, today: string | null) =>
     `Como foi ${film ?? `a Sessão de ${midDay(date, today)}`}?`,
-  /** Pedir filme's thin line (#1655): Hoje has the cards. */
+  /** O que assistir?'s thin line (#1655): Hoje has the cards. */
   line: {
     count: (n: number) => `${n} Sessões para contar.`,
     tell: 'Contar',

@@ -341,7 +341,7 @@ export const reloadFilmLists: Effect.Effect<
 // its rows (`list-tables.ts`).
 
 /** A film on a Lista, as the edges show it. */
-export interface FilmListItemJson {
+export interface FilmListItemJson extends TitleKindMark {
   readonly film: string
   /** The Catálogo's title, or the id when the film left it. */
   readonly title: string
@@ -475,8 +475,8 @@ const catalog = (films: readonly string[]) =>
   Effect.flatMap(Sqlite, (sqlite) =>
     sqlite.read((db) =>
       db.all(
-        `SELECT id, ${displayTitleSql('filmes')} AS titulo, ano FROM filmes
-          WHERE id IN (SELECT value FROM json_each(?))`,
+        `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, ${titleKindSql('f')}
+           FROM filmes f WHERE f.id IN (SELECT value FROM json_each(?))`,
         JSON.stringify(films),
       ),
     ),
@@ -513,6 +513,7 @@ const toJson = (list: FilmList, rule?: Visibility) =>
           film: i.film,
           title: row === undefined ? i.film : rowText(row, 'titulo'),
           year: typeof year === 'number' ? year : null,
+          ...titleKindOf(row),
           note: i.note,
         }
       }),

@@ -12,12 +12,8 @@ import {
 } from './vote-sides'
 import { InfiniteQueryObserver, QueryClient } from '@tanstack/react-query'
 import { cursorListQuery } from './social-queries'
-import {
-  parseDraft,
-  undoLast,
-  withRating,
-  withoutRating,
-} from './import-status'
+import { parseDraft } from './rating-draft'
+import { undoLast, withRating, withoutRating } from './rating-draft-edits'
 import {
   mergeRequestDraft,
   parseRequestDraft,
@@ -289,7 +285,7 @@ describe('rating-draft', () => {
     ],
   }
 
-  describe('Pedir filme draft', () => {
+  describe('O que assistir? draft', () => {
     it('keeps valid controls, ignoring a broken saved value', () => {
       expect(parseRequestDraft(JSON.stringify(draft))).toEqual(draft)
       expect(parseRequestDraft('{')).toBeNull()

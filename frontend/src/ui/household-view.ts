@@ -14,6 +14,7 @@ import {
   type TechnicalService,
 } from '@filmes/finder/household-page'
 import type { HouseholdPage } from '#/platform/households'
+import type { ApprovalRequest } from './approval-request'
 import { shortDate } from './dates'
 
 // What the views of a Casa's Ajustes técnicos say (#3204): which one
@@ -87,3 +88,24 @@ export const DEVICE_VIEW = 'aparelho-'
  * since. */
 export const deviceOf = ({ tvs }: HouseholdPage, view: string) =>
   namedDevices(tvs ?? []).find(({ id }) => DEVICE_VIEW + id === view)
+
+/** Whose approvals the page gives: a member without a Conta of a Dono's,
+ * whose keeper confirms only the PIN. */
+export const kept = (household: HouseholdPage, self: string) =>
+  household.members.filter((member) => !member.owner && member.person !== self)
+
+/** Why the approval a QR asked for has no form here (#3039). */
+export function approvalProblem(
+  household: HouseholdPage,
+  self: string,
+  { device, person }: ApprovalRequest,
+) {
+  if (!household.tvs) return undefined
+  if (!household.tvs.some(({ id }) => id === device))
+    return 'O aparelho deste QR não está nesta Casa. Peça outro QR no aparelho.'
+  return person === undefined ||
+    person === self ||
+    kept(household, self).some((member) => member.person === person)
+    ? undefined
+    : `Este QR pede a Conta de @${person}. Entre com ela para autorizar.`
+}

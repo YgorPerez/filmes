@@ -14,7 +14,8 @@ import type { HouseholdShareAction } from '#/content/household-share'
 import { shortDate } from '#/ui/dates'
 import { logEngineError } from './engine-log'
 import { object } from './is-object'
-import { attemptLimit, type Owner } from './owners'
+import { attemptLimit } from './attempt-limit'
+import type { Owner } from './owners'
 
 // Entrar na Casa (#3205, spec #3166, D31), `POST /api/casa/<action>`: the
 // password and the Link da Casa for a Dono signed in to the site, and what

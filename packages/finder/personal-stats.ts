@@ -1,7 +1,7 @@
 // The compact statistics returned by /api/pessoal/estatisticas.
-import { plural } from './words.ts'
-import { meanStarsLabel } from './stars.ts'
-import { STATS, dayName, monthName, rankingTitles } from './stats-words.ts'
+import type { CompareValues } from './stats-compare.ts'
+import type { GroupValues } from './stats-group.ts'
+import type { ReviewValues } from './stats-review.ts'
 
 /** An item of a ranking, most watched first. */
 export type PersonalRank = {
@@ -17,9 +17,6 @@ export type ChosenFilm = {
   date: string
   session: string
 }
-export const chosenTitle = (choice: ChosenFilm) => choice.title ?? choice.film
-export const chosenLine = (choices: readonly ChosenFilm[]) =>
-  choices.map(chosenTitle).join(' · ')
 
 type ReviewFilm = {
   title: string | null
@@ -46,6 +43,8 @@ export type PersonalReview = {
       top: readonly ReviewFilm[]
       sessions: number
       favouriteChoice: ChosenFilm | null
+      /** The year's own story, for its parts (#3196). */
+      values: ReviewValues
     }
 )
 
@@ -57,6 +56,8 @@ export type HouseholdStats = {
   sessions: number
   withFeedback: number
   chosen: ChosenFilm[]
+  /** What its parts say (#3196). */
+  values: GroupValues
 }
 export type HouseholdReview = {
   year: number
@@ -70,6 +71,7 @@ export type HouseholdReview = {
       mostLiked: ChosenFilm | null
       mostDivided: ChosenFilm | null
       sharePath: string
+      values: GroupValues
     }
 )
 
@@ -87,6 +89,7 @@ export function reviewOf(value: unknown, target: ReviewTarget): Review {
     ('soon' in review
       ? review.soon !== true
       : typeof review.sessions !== 'number' ||
+        !review.values ||
         ('person' in target
           ? !('totals' in review && review.shows && Array.isArray(review.top))
           : !('chosen' in review && Array.isArray(review.chosen))))
@@ -105,7 +108,8 @@ export function householdStatsOf(
     stats.household !== household ||
     stats.year !== year ||
     !Array.isArray(stats.years) ||
-    !Array.isArray(stats.chosen)
+    !Array.isArray(stats.chosen) ||
+    !stats.values
   )
     throw new Error('Invalid household stats')
   return stats
@@ -125,6 +129,8 @@ export type PersonalStats = {
     agreement: number | null
     minShared: number
   }
+  /** Of several: them side by side, and the Sessões they shared (#3196). */
+  together?: { group: GroupValues; compare: CompareValues }
   group?: {
     sessions: number
     withFeedback: number
@@ -213,103 +219,3 @@ export function statsOf(value: unknown): PersonalStats {
     throw new Error('Invalid stats response')
   return stats
 }
-
-const count = (n: number) => n.toLocaleString('pt-BR')
-
-export function totalHours(stats: PersonalStats) {
-  const hours = Math.round((stats.totals.minutes + stats.shows.minutes) / 60)
-  return `${count(hours)} ${STATS.all.hours(hours)}`
-}
-
-export function statsTiles({ totals }: Pick<PersonalStats, 'totals'>) {
-  const values = { ...totals, hours: Math.round(totals.minutes / 60) }
-  return (['films', 'hours', 'directors', 'countries'] as const).map(
-    (key) => `${count(values[key])} ${STATS.tiles[key](values[key])}`,
-  )
-}
-
-export const withoutDuration = STATS.withoutDuration
-
-/** The Vezes of her films; nothing without a film. */
-export const viewingsLine = ({ totals }: Pick<PersonalStats, 'totals'>) =>
-  totals.films > 0 ? STATS.viewings(totals.films, totals.viewings) : ''
-
-export function ratingsLead({ ratings }: Pick<PersonalStats, 'ratings'>) {
-  return ratings.mean === null
-    ? STATS.ratings.none(ratings.showRatings)
-    : STATS.ratings.lead(ratings.count, ratings.mean, ratings.showRatings)
-}
-
-/** The calendar's lines: the streak, the busy days, first times and Reprises, and a year's releases. */
-export function calendarLines({
-  calendar,
-  year,
-}: Pick<PersonalStats, 'calendar' | 'year'>) {
-  const { streak } = calendar
-  const years =
-    streak !== null && streak.start.slice(0, 4) !== streak.end.slice(0, 4)
-  return [
-    streak &&
-      (streak.start === streak.end
-        ? `A maior sequência de semanas com filme: 1 semana (${dayName(streak.start, true)}).`
-        : `A maior sequência de semanas com filme: ${plural(streak.weeks, 'semana', 'semanas')}, de ${dayName(streak.start, years)} a ${dayName(streak.end, years)}${years ? '' : ` de ${streak.end.slice(0, 4)}`}.`),
-    calendar.busyDays > 0 &&
-      plural(
-        calendar.busyDays,
-        'dia com 2 ou mais filmes',
-        'dias com 2 ou mais filmes',
-      ),
-    (calendar.first > 0 || calendar.repeats > 0) &&
-      `${plural(calendar.first, 'primeira vez', 'primeiras vezes')} · ${plural(calendar.repeats, 'Reprise', 'Reprises')}`,
-    calendar.released &&
-      year !== null &&
-      `${plural(calendar.released.inYear, `lançado em ${year}`, `lançados em ${year}`)} · ${plural(calendar.released.earlier, 'lançado antes', 'lançados antes')}`,
-  ].filter((line): line is string => typeof line === 'string')
-}
-
-/** A bar's label: "mar." for a month, the year itself for a year. */
-export const barLabel = (key: string) =>
-  key.length === 7 ? monthName(key) : key
-
-/** A ranking's or a decade's line: "12 filmes · média 3,8 de 5 estrelas". */
-export const rankDetails = (item: { films: number; mean: number | null }) =>
-  [
-    plural(item.films, 'filme', 'filmes'),
-    item.mean !== null && `média ${meanStarsLabel(item.mean)}`,
-  ]
-    .filter(Boolean)
-    .join(' · ')
-
-/** Her Séries de TV in the period, in one line; empty without an episode. */
-export function showsLine({ shows }: Pick<PersonalStats, 'shows'>) {
-  if (shows.episodes === 0 && shows.shows === 0) return ''
-  const hours = Math.round(shows.minutes / 60)
-  return [
-    plural(shows.shows, 'série', 'séries'),
-    plural(shows.episodes, 'episódio', 'episódios'),
-    plural(hours, 'hora', 'horas'),
-    shows.finished > 0 && plural(shows.finished, 'terminada', 'terminadas'),
-  ]
-    .filter(Boolean)
-    .join(' · ')
-}
-
-// The compact screen keeps its own order across ranking sections.
-const rankingOrder = [
-  'genres',
-  'countries',
-  'directors',
-  'cast',
-  'languages',
-  'tags',
-  'moods',
-  'writers',
-  'cinematographers',
-  'producers',
-  'composers',
-  'studios',
-] as const
-export const RANKINGS = rankingOrder.map((key) => ({
-  key,
-  title: rankingTitles[key],
-}))

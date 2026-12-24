@@ -448,8 +448,8 @@ function Titles({
           <SearchField
             television={television}
             field={{
-              label: 'Filme ou série',
-              placeholder: 'Filme ou série',
+              label: 'Filme, série ou anime',
+              placeholder: 'Filme, série ou anime',
               value: query,
               change: setQuery,
               search,
@@ -462,7 +462,9 @@ function Titles({
       </View>
       {rows.length === 0 && (
         <Text className={muted}>
-          {results ? 'Nenhum título encontrado.' : 'Busque um filme ou série.'}
+          {results
+            ? 'Nenhum título encontrado.'
+            : 'Busque um filme, série ou anime.'}
         </Text>
       )}
       {rows.length > 0 && (

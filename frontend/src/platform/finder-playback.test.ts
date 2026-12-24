@@ -11,6 +11,7 @@ import {
   aggregates,
   forgetPlaybackAggregates,
 } from '../../server/playback-aggregates'
+import { closeServerStages, serverStages } from '../../server/playback-stages'
 import {
   forgetSubtitles,
   keepSubtitle,
@@ -599,10 +600,9 @@ test('a downloaded episode gets authorized navigation without a streaming URL', 
   expect((await navigation('vera')).ok).toBe(false)
 })
 
-test('Finder casting offers the same safe episodes on phone and web and skips another Casa for Next', async () => {
+test('Finder casting offers the phone only safe episodes and skips another Casa for Next', async () => {
   const f = useFixture()
   const { api, deviceToken } = await pairedDevice(f)
-  const { post } = personalPlayback(f)
   const film = 'tt9050703'
   const first = { film, season: 1, episode: 1 }
   const target = { household: tvCasa, attendees: ['bruno'] }
@@ -620,18 +620,13 @@ test('Finder casting offers the same safe episodes on phone and web and skips an
     code: 'T2E1',
     title: 'Linha Nova',
   }
-  for (const response of [
-    await phone(['bruno']),
-    await post('transmitir', target),
-  ]) {
-    const titles = (await response.json()) as unknown[]
-    expect(titles).toHaveLength(2)
-    expect(titles[1]).toEqual({
-      film,
-      title: 'Estação Norte',
-      item: nextEpisode,
-    })
-  }
+  const titles = (await (await phone(['bruno'])).json()) as unknown[]
+  expect(titles).toHaveLength(2)
+  expect(titles[1]).toEqual({
+    film,
+    title: 'Estação Norte',
+    item: nextEpisode,
+  })
   expect((await phone(['vera'])).ok).toBe(false)
   const body = { ...target, ...first, episodeId: 'tt9050731', successor: true }
   const resolved = await api('resolver', deviceToken, body)
@@ -1279,6 +1274,84 @@ test('a paired device reports how a source played into the same anonymous counts
   const unknown = 'casa.' + 'x'.repeat(43)
   expect((await api('desfecho', unknown, {})).status).not.toBe(204)
   expect(aggregates.snapshot()[0].attempts).toBe(1)
+})
+
+/** The stages the server keeps, from none, and what the console was told. */
+function keptStages() {
+  const logged: string[] = []
+  const log = vi
+    .spyOn(console, 'log')
+    .mockImplementation((line: string) => void logged.push(line))
+  onTestFinished(() => log.mockRestore())
+  closeServerStages()
+  onTestFinished(closeServerStages)
+  const stages = () =>
+    serverStages()
+      .report()
+      .stages.map(({ client, device, route, stage, ended, count }) => ({
+        client,
+        device,
+        route,
+        stage,
+        ended,
+        count,
+      }))
+  return { logged, stages }
+}
+
+test('a resolver call times each addon and Real-Debrid apart, and a player its own stages, with nothing of the play (#3236)', async () => {
+  const { logged, stages } = keptStages()
+  const { post, engine } = personalPlayback(useFixture())
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', 'stages-fixture')
+  const { account } = stubRealDebrid('stages-fixture', 'Film.2021.1080p.mp4')
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const target = { household, film: 'tt9000102', attendees: ['bruno'] }
+  const asked = { ...target, browser: true, context: phoneOnData }
+  const answer = await post('resolver', asked)
+  expect(answer.status).toBe(200)
+  const site = { client: 'site', device: 'phone', route: 'debrid' }
+  const once = { ...site, ended: 'ok', count: 1 }
+  expect(stages()).toEqual(
+    expect.arrayContaining([
+      { ...once, stage: 'addon-torrentio' },
+      { ...once, stage: 'debrid-list' },
+      { ...once, stage: 'debrid-open' },
+      { ...once, stage: 'resolver' },
+    ]),
+  )
+  // An addon's kept answer costs nothing the next time, and a list opens no file.
+  await post('resolver', { ...asked, list: true })
+  const listed = stages().flatMap((s) => (s.route === 'list' ? s.stage : []))
+  expect(listed).toEqual(expect.arrayContaining(['debrid-list', 'resolver']))
+  expect(listed).not.toContain('addon-torrentio')
+  expect(listed).not.toContain('debrid-open')
+  const report = {
+    ...target,
+    client: 'site',
+    context: phoneOnData,
+    route: 'debrid',
+    stages: { list: 1200, firstFrame: 3000 },
+  }
+  expect((await post('desfecho', report)).status).toBe(204)
+  expect(serverStages().report().plays).toEqual([
+    { ...site, started: 1, failed: 0, left: 0 },
+  ])
+  const lines = logged.filter((line) => line.startsWith('resolver:'))
+  expect(lines).toHaveLength(2)
+  expect(lines[0]).toMatch(
+    /^resolver: site phone debrid: .*addon-torrentio \d+ms.*debrid-open \d+ms/,
+  )
+  const said = lines.join() + JSON.stringify(serverStages().report())
+  for (const secret of [
+    ...Object.values(target).flat(),
+    'stages-fixture',
+    'Film.',
+    'http',
+    'cdn.example',
+  ])
+    expect(said).not.toContain(secret)
 })
 
 test('The player learns what each source is, to show it in Opções › Fonte (#2046)', async () => {
@@ -2792,6 +2865,23 @@ test('a throttled provider cancels its peer before grant revalidation can stall'
   })
   expect(cancelled).toBe(true)
   expect(provider).toHaveBeenCalledTimes(2)
+})
+
+test('the TV can name any title the addons may play, before it asks who watches (#3037)', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const cast = async (film: string, attendees = ['bruno']) =>
+    api('transmitir', deviceToken, { household: tvCasa, attendees, film })
+  const titles = async (film: string) => (await cast(film)).json()
+  expect(await titles('tt9000102')).toEqual([
+    { film: 'tt9000102', title: expect.any(String) },
+  ])
+  expect(await titles('tt9050703')).toContainEqual({
+    film: 'tt9050703',
+    title: 'Estação Norte',
+    item: expect.objectContaining({ episode: 'tt9050733', code: 'T2E1' }),
+  })
+  expect(await titles('tt0999999')).toEqual([])
+  expect((await cast('tt9000102', ['vera'])).ok).toBe(false)
 })
 
 test('refreshing a cached browser listing asks the addons again without opening another file', async () => {

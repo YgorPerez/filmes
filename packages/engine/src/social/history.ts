@@ -3,6 +3,12 @@ import {
   titleKindSql,
   type TitleKindMark,
 } from '../catalog/title-kind.ts'
+import {
+  keepsKind,
+  kindsHeld,
+  type KindSides,
+  type TitleKindName,
+} from '../catalog/title-word.ts'
 import { Effect } from 'effect'
 import { titleColumnsSql, titlesOfRow } from '../catalog/title.ts'
 import type { DataStore } from '../data/DataStore.ts'
@@ -119,14 +125,18 @@ export interface HistoryInput {
   readonly before?: string
   /** From 1 to 100; 20 when absent. */
   readonly limit?: number
+  /** Only the watches of these kinds (#3189); every kind when absent. */
+  readonly kinds?: KindSides
 }
 
 export interface HistoryPage {
   readonly items: readonly HistoryItem[]
-  /** How many watches the viewer sees in all, the Séries de TV's too: the length of the list. */
+  /** How many watches the viewer sees in all, the Séries de TV's too, under `kinds`: the length of the list. */
   readonly total: number
-  /** What the viewer sees of what she saw, counted. */
+  /** What the viewer sees of what she saw, counted, whatever `kinds` asks. */
   readonly counts: SeenCounts
+  /** The kinds worth offering over the whole list (#3189). */
+  readonly kinds: readonly TitleKindName[]
   /** The `before` of the next page; `null` on the last. */
   readonly next: string | null
 }
@@ -556,10 +566,10 @@ export const history = (
         'invalid_usage',
         `o tamanho da página vai de 1 a ${HISTORY_PAGE_MAX}: ${limit}`,
       )
-    const { self, watches, seen } = yield* readHistory(
-      input.person,
-      input.viewer,
-      input.as,
+    const read = yield* readHistory(input.person, input.viewer, input.as)
+    const { self, seen } = read
+    const watches = read.watches.filter(({ item }) =>
+      keepsKind(item, input.kinds ?? {}),
     )
     const start =
       input.before === undefined
@@ -571,6 +581,7 @@ export const history = (
       items: page.map(({ item }) => readBy(self)(item)),
       total: watches.length,
       counts: yield* countsOf(input.person, seen),
+      kinds: kindsHeld(read.watches.map(({ item }) => item)),
       next:
         from + limit < watches.length && page.length > 0
           ? page.at(-1)!.key

@@ -89,7 +89,7 @@ function Explore({
       <View className="flex-row items-center gap-2">
         {television && !query ? (
           <Choice onPress={press}>
-            <Text className={label}>Buscar filmes e séries</Text>
+            <Text className={label}>Buscar filmes, séries e animes</Text>
           </Choice>
         ) : (
           <TitleSearch value={query} change={press} submit={press}>
@@ -217,7 +217,13 @@ export const PhoneRating = {
   render: () => (
     <Explore filters={{ tipo: 'anime' }} television={false} rating />
   ),
-  play: wholeHeader('Anime, incluído', 'Voltar ao Explorar, Iara'),
+  play: wholeHeader('Anime, incluído', 'Dar notas, Iara, ligado'),
+}
+
+export const TVRating = {
+  ...tv,
+  render: () => <Explore filters={{ tipo: 'anime' }} television rating />,
+  play: wholeHeader('Anime, incluído', 'Dar notas, Iara, ligado'),
 }
 
 /** Séries without Anime (#3172): the check, and the strike. */

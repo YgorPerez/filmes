@@ -1,11 +1,12 @@
-import { Filtros } from './story-filters'
+import { CYCLE_WORDS } from './filter-cycle'
+import { FILTER_LAYOUT_WORDS } from './filter-layout'
 import type { FilterNavigation } from './filter-navigation'
-import { framed, phone, tv } from './story-rooms'
+import { Filtros, MANY, TOGETHER } from './story-filters'
+import { framed, framedNarrowLargeText, phone, tv } from './story-rooms'
 
-// The filters on the phone and the TV (#2770, spec #2709 D7): Rápidos, the
-// main facets open as chips and the others under Mais filtros (#2969), and
-// Gênero opened from them and back. One
-// facet alone is Screens/Faceta (`faceta.stories.tsx`).
+// Filtros on the phone and the TV (#3177, D23 of #3166): the main filters,
+// one line of chips each, and the five rows of Mais filtros. One page alone
+// is Screens/Faceta (`faceta.stories.tsx`).
 
 export default {
   title: 'Screens/Filtros',
@@ -15,112 +16,148 @@ export default {
 }
 
 type Play = {
+  canvasElement: HTMLElement
   canvas: {
     getByText: (text: string | RegExp) => HTMLElement
-    getByLabelText: (text: string) => HTMLElement
+    getByLabelText: (text: string | RegExp) => HTMLElement
+    findByLabelText: (text: string | RegExp) => Promise<HTMLElement>
+    getByPlaceholderText: (text: string) => HTMLElement
+    queryByText: (text: string) => HTMLElement | null
+    getAllByRole: (role: string) => HTMLElement[]
   }
-  userEvent: { click: (element: HTMLElement) => Promise<void> }
+  userEvent: {
+    click: (element: HTMLElement) => Promise<void>
+    type: (element: HTMLElement, text: string) => Promise<void>
+  }
 }
 
-/** Every genre opens over the first screen, a value changes the count live
- * and goes around the cycle (#2941), and Voltar comes back with the choice
- * among Gênero's chips, though it is past the first ones. */
-async function twoLevels({ canvas, userEvent }: Play) {
-  canvas.getByText('2 escolhidos · 1 excluído')
-  await userEvent.click(canvas.getByText('Ver todos os 16 ›'))
-  const thriller = (state: string) => canvas.getByLabelText('Suspense' + state)
-  await userEvent.click(thriller(''))
-  await userEvent.click(thriller(', incluído'))
-  await userEvent.click(thriller(', excluído'))
-  await userEvent.click(thriller(''))
-  await userEvent.click(canvas.getByText('Voltar'))
-  thriller(', incluído')
-  canvas.getByText('3 escolhidos · 1 excluído')
+function same(got: unknown, wanted: unknown) {
+  const [a, b] = [got, wanted].map((each) => JSON.stringify(each))
+  if (a !== b) throw new Error(`${a}, not ${b}`)
 }
 
-/** Two genres and a decade, three taps from opening Filtros, and each open
- * facet counts its own (#2969). Rápidos has none of them (#3131). */
-async function threeTaps({ canvas, userEvent }: Play) {
-  await userEvent.click(canvas.getByLabelText('Fantasia'))
-  await userEvent.click(canvas.getByLabelText('Aventura'))
-  await userEvent.click(canvas.getByLabelText('anos 90'))
-  canvas.getByText('4 escolhidos · 1 excluído')
-  canvas.getByText('1 escolhido')
-  canvas.getByText('Nota 7+ ›')
-}
+const headings = ({ canvas }: Play) =>
+  canvas.getAllByRole('heading').map((each) => each.textContent)
 
-const FACETS: FilterNavigation = { level: 'facets' }
-
-export const Phone = {
-  ...phone,
-  render: () => <Filtros television={false} start={FACETS} />,
-}
-
-export const PhoneTwoLevels = {
-  ...phone,
-  render: () => <Filtros television={false} start={FACETS} />,
-  play: twoLevels,
-}
-
-export const PhoneThreeTaps = {
-  ...phone,
-  render: () => <Filtros television={false} start={FACETS} />,
-  play: threeTaps,
-}
-
-/** Tipo takes the three taps of any value (#3172). */
-export const PhoneKind = {
-  ...phone,
-  render: () => <Filtros television={false} start={FACETS} />,
-  play: async ({ canvas, userEvent }: Play) => {
-    await userEvent.click(canvas.getByText('Tipo'))
-    canvas.getByLabelText('Filmes, incluído')
-    await userEvent.click(canvas.getByLabelText('Filmes, incluído'))
-    await userEvent.click(canvas.getByLabelText('Filmes, excluído'))
-    canvas.getByLabelText('Filmes')
-  },
-}
-
-/** Já vi is written out over the draft, and a second tap on a Nota means
- * below it (#3173). */
-async function seenAndBelow({ canvas, userEvent }: Play) {
+/** The site's order, rows and words, and nothing to clear. */
+async function nothingOn(play: Play) {
+  const { canvas } = play
+  same(headings(play), [
+    'Filtros',
+    'Assistir com',
+    'Tipo',
+    'Já vi',
+    'Gênero',
+    'Clima',
+    'Nota do IMDb',
+    'Ano',
+    'Onde assistir',
+    'Mais filtros',
+  ])
+  for (const row of [
+    'Prêmios e listas',
+    'País e idioma',
+    'Pessoas, saga e estúdio',
+    'Tags',
+    'Votos e classificação',
+  ])
+    canvas.getByLabelText(row)
   canvas.getByLabelText('Tanto faz, Já vi, ligado')
+  same(
+    canvas.getByText('Limpar').parentElement?.getAttribute('aria-disabled'),
+    'true',
+  )
+}
+
+/** The three taps, and no chip changes place as she takes them. */
+async function threeTaps({ canvas, userEvent }: Play) {
+  const drama = (state: string) => canvas.getByLabelText('Drama' + state)
+  const { left, top } = drama('').getBoundingClientRect()
+  await userEvent.click(drama(''))
+  await userEvent.click(drama(', incluído'))
+  const now = drama(', excluído').getBoundingClientRect()
+  same([now.left, now.top], [left, top])
+  // She knows how: the foot stops saying it.
+  if (canvas.queryByText(CYCLE_WORDS.hint))
+    throw new Error('The rule of the taps is still there')
+  await userEvent.click(drama(', excluído'))
+  drama('')
   await userEvent.click(canvas.getByLabelText('Não vi, Já vi'))
   canvas.getByLabelText('Não vi, Já vi, ligado')
-  await userEvent.click(canvas.getByText('Nota 7+ ›'))
-  await userEvent.click(canvas.getByLabelText('7 ou mais, incluído'))
-  canvas.getByLabelText('7 ou mais, excluído')
 }
 
-/** Years and decades are one set, "Ano" (#3175). */
-export const PhoneYear = {
-  ...phone,
-  render: () => <Filtros television={false} start={FACETS} />,
+/** A line's page and a row's, each a level under the first screen: what she
+ * chooses there is said on it, in its place. */
+async function oneLevelAtATime({ canvas, userEvent }: Play) {
+  const { showAllOf } = FILTER_LAYOUT_WORDS
+  await userEvent.click(canvas.getByLabelText(showAllOf('Gênero')))
+  await userEvent.click(canvas.getByLabelText('Esporte'))
+  await userEvent.click(canvas.getByLabelText('Voltar'))
+  canvas.getByText('Esporte')
+  await userEvent.click(canvas.getByLabelText('Pessoas, saga e estúdio'))
+  await userEvent.type(
+    canvas.getByPlaceholderText('Buscar pessoa, saga ou estúdio'),
+    'fernanda t',
+  )
+  await userEvent.click(await canvas.findByLabelText('Fernanda Torres'))
+  await userEvent.click(canvas.getByLabelText('Voltar'))
+  canvas.getByLabelText('Pessoas, saga e estúdio, Fernanda Torres')
+}
+
+/** What is on is in view as it opens, each row says its own, and Limpar
+ * takes it all off but Tipo. */
+async function manyOn({ canvas, userEvent }: Play) {
+  const seen = canvas.getByLabelText('Faroeste, incluído')
+  if (seen.getBoundingClientRect().right > innerWidth)
+    throw new Error('Faroeste is out of sight')
+  canvas.getByLabelText(
+    'Prêmios e listas, Palma de Ouro, Top 250, sem Criterion',
+  )
+  await userEvent.click(canvas.getByText('Limpar'))
+  canvas.getByLabelText('Prêmios e listas')
+  canvas.getByLabelText('Filmes, incluído')
+}
+
+/** With someone, Assistir com comes first and the switch takes Já vi's
+ * place. */
+async function together(play: Play) {
+  const { canvas, userEvent } = play
+  same(headings(play).slice(0, 4), ['Filtros', 'Assistir com', 'Tipo', 'Já vi'])
+  await userEvent.click(canvas.getByLabelText('Só o que ninguém viu, incluído'))
+  canvas.getByLabelText('Só o que ninguém viu')
+}
+
+const FIRST: FilterNavigation = { level: 'facets' }
+const story = (
+  television: boolean,
+  filters?: Parameters<typeof Filtros>[0]['filters'],
+) => ({
+  ...(television ? tv : phone),
+  render: () => (
+    <Filtros television={television} start={FIRST} filters={filters} />
+  ),
+})
+
+export const Phone = { ...story(false), play: nothingOn }
+export const PhoneThreeTaps = { ...story(false), play: threeTaps }
+export const PhoneOneLevelAtATime = { ...story(false), play: oneLevelAtATime }
+export const PhoneManyOn = { ...story(false, MANY) }
+export const PhoneClear = { ...story(false, MANY), play: manyOn }
+export const PhoneTogether = { ...story(false, TOGETHER), play: together }
+export const PhoneNarrowLargeText = {
+  ...story(false, MANY),
+  decorators: [framedNarrowLargeText],
+}
+
+export const TV = { ...story(true), play: nothingOn }
+export const TVManyOn = { ...story(true, MANY) }
+export const TVTogether = { ...story(true, TOGETHER), play: together }
+/** Ver todos ends the line, where the remote walks to it. */
+export const TVShowAll = {
+  ...story(true),
   play: async ({ canvas, userEvent }: Play) => {
-    canvas.getByText('Ano')
-    await userEvent.click(canvas.getByLabelText('Este ano'))
-    await userEvent.click(canvas.getByLabelText('anos 90'))
-    await userEvent.click(canvas.getByLabelText('Ano passado'))
-    await userEvent.click(canvas.getByLabelText('Ano passado, incluído'))
-    canvas.getByLabelText('Este ano, incluído')
-    canvas.getByLabelText('anos 90, incluído')
-    canvas.getByLabelText('Ano passado, excluído')
+    const { showAllOf } = FILTER_LAYOUT_WORDS
+    await userEvent.click(canvas.getByLabelText(showAllOf('Gênero')))
+    canvas.getByLabelText('Esporte')
   },
-}
-
-export const PhoneSeenAndBelow = {
-  ...phone,
-  render: () => <Filtros television={false} start={FACETS} />,
-  play: seenAndBelow,
-}
-
-export const TVSeenAndBelow = {
-  ...tv,
-  render: () => <Filtros television start={FACETS} />,
-  play: seenAndBelow,
-}
-
-export const TV = {
-  ...tv,
-  render: () => <Filtros television start={FACETS} />,
 }

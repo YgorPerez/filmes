@@ -12,8 +12,6 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal const val DEPARTURES = 10
-internal const val VIEWING_EDITS = 9
 private const val DEVICE_FILE = "finder_device"
 private const val DEVICE_KEY = "${DEVICE_FILE}_$ORIGIN"
 private const val KEYSTORE = "AndroidKeyStore"
@@ -41,10 +39,39 @@ private fun deviceKey(): SecretKey = synchronized(deviceLock) {
     generator.generateKey()
 }
 
+/**
+ * Every record this app keeps in [DeviceRecords], and its number on the disk. This is the only place that gives one
+ * out: two features on one number read each other's data (#3145). A number in use never changes, nor goes to another.
+ */
+internal enum class DeviceRecord(val number: Int) {
+    /** The Casa's grant of this device. */
+    GRANT(0),
+    /** What an old version left waiting to be marked as watched. */
+    OLD_DELIVERIES(1),
+    LOCKS(2),
+    MEMBERS(3),
+    PLAYBACK(4),
+    PLAYBACK_EVENTS(5),
+    /** The Entrada pessoal. */
+    PERSONAL(6),
+    LOCAL_APPEARANCE(7),
+    PERSONAL_EDITS(8),
+    VIEWING_EDITS(9),
+    DEPARTURES(10),
+    DELIVERY_ACCESS(11),
+    LAST_FILES(12),
+    /** The Relatórios de falha that wait to leave (#2935). */
+    WAITING_FAILURES(13),
+    /** The TVs whose whole remote this phone is (#3145). */
+    WHOLE_TVS(14),
+    /** The sign-in that waits for the browser (#3198): its proof key and state. */
+    RETURN(15),
+}
+
 /** Finder 1085 disk format. Authenticate the origin and slot as well as the
  * ciphertext so records cannot be moved between profiles or environments. */
-private class RecordSlot(number: Int) {
-    val name = "profile.$number"
+private class RecordSlot(record: DeviceRecord) {
+    val name = "profile.${record.number}"
     private val identity = "$DEVICE_KEY:$name".encodeToByteArray()
     private val aes = Cipher.getInstance("AES/GCM/NoPadding")
 
@@ -72,8 +99,8 @@ internal class DeviceRecords(context: Context, private val testKey: ((String) ->
 
     private fun key() = testKey?.invoke(DEVICE_KEY) ?: deviceKey()
 
-    fun read(slot: Int): String? = synchronized(deviceLock) {
-        val field = RecordSlot(slot)
+    fun read(record: DeviceRecord): String? = synchronized(deviceLock) {
+        val field = RecordSlot(record)
         file.getString(field.name, null)?.let { field.open(it, key()) }
     }
 
@@ -83,15 +110,15 @@ internal class DeviceRecords(context: Context, private val testKey: ((String) ->
         if (!edit.commit()) throw IOException("Finder device record update failed")
     }
 
-    fun write(slot: Int, value: String?) = update {
-        val field = RecordSlot(slot)
+    fun write(record: DeviceRecord, value: String?) = update {
+        val field = RecordSlot(record)
         if (value == null) remove(field.name)
         else putString(field.name, field.seal(value, key()))
     }
 
     fun clear() = update {
-        // Leaving a Casa must preserve independent personal edits, even after expiry, and who had a PIN there.
-        val retained = setOf(RecordSlot(EDIT_SLOT).name, RecordSlot(VIEWING_EDITS).name, RecordSlot(DEPARTURES).name, RecordSlot(PIN_MARKS).name)
+        // Leaving a Casa must preserve independent personal edits, even after expiry.
+        val retained = setOf(DeviceRecord.PERSONAL_EDITS, DeviceRecord.VIEWING_EDITS, DeviceRecord.DEPARTURES).map { RecordSlot(it).name }
         for (name in file.all.keys) if (name !in retained) remove(name)
     }
 }

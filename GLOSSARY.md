@@ -223,7 +223,22 @@ _Evitar_: grupo, turma, família
 Um Dono membro confirma em `/tv` o código que a TV mostra e escolhe a Casa. O QR abre a página com o código preenchido (#1810).
 
 **Controle remoto** [controller, `Controller`]:
-Um celular ou navegador autorizado pela TV para comandar a reprodução de uma Casa. A aprovação vale durante a exibição [viewing, `Viewing`] para os mesmos Presentes. A TV que pode receber comandos é o receptor [target, `target`].
+Um celular ou navegador que comanda a TV de uma Casa enquanto o Finder está aberto nela. Os dois conectam por Conectar celular e agem como o controle da própria TV: o PIN de um perfil continua a ser pedido nela (#3035, #3040). O que toca na TV para os Presentes é a exibição [viewing, `viewing`], e ela acaba quando o player fecha ou um deles sai da Casa. A TV que recebe os comandos é o receptor [target, `target`].
+
+**Conectar celular** [`invite`, `claim`]:
+A TV mostra um QR com um código de um uso só, que vence em minutos. O celular da mesma Casa que o lê [claim, `claim`] vira um controle remoto dela, sem aprovação na TV (#3034). No site, a pessoa digita o código em Controlar TV, em Aparelhos, nos Ajustes técnicos da Casa (#3040).
+_Evitar_: parear o celular, Receber do celular
+
+**Controle lembrado** [remembered remote, `RememberedRemote`, `remotes`]:
+Um celular que leu o QR de Conectar celular e que a TV aceita de novo sem outra leitura, até alguém o remover em "Controles conectados", o celular ou a TV sair da Casa, ou quem leu o QR deixar de ser membro. Vale para uma Casa (#3035). Um navegador também: cada login dele no site é um controle lembrado [`isBrowserRemote`], que sair do site encerra (#3040).
+_Evitar_: celular pareado, controle aprovado
+
+**Controle da TV toda** [whole TV, `WholeTv`, `wholeTv`]:
+O controle remoto do celular fora do Finder: o início da TV, os outros apps e desligar, pelo protocolo do controle remoto do Google na rede local. Cada celular configura a TV uma vez [setup, `TvSetups`], com o código do Google que ela mostra. O caminho de uma tecla [path, `tvPath`] é o do Finder enquanto ele está aberto na TV, e o do Google fora dele (#3145).
+_Evitar_: controle do Google, pareamento do Google
+
+**QR do Finder** [Finder QR, `FinderQr`]:
+Um endereço do próprio site que o Finder põe num QR: o do Pareamento da TV (`tv`), o de Conectar celular (`control`), o da autorização de administração (`admin`) e o Link da Sessão (`session`). O leitor do app recusa qualquer outro (#3034).
 
 **TV pareada** [TV device, `TvDevice`, `deviceToken`]:
 Uma instalação do Finder TV ligada a uma Casa por um token revogável. Os perfis da TV [`tvProfiles`] são os membros atuais da Casa, cada um com o perfil de áudio e legenda dele (#1811). Qualquer Dono membro pode desconectar a TV (#1810).
@@ -240,7 +255,7 @@ _Evitar_: plataforma, assinatura, provedor
 O Presente indicado pelo grupo para usar sua Posição de reprodução e seu Perfil de reprodução. Ao receber um filme do celular, a TV mantém a escolha feita nela.
 
 **Acertar o corte** [cut game, `CutGame`]:
-Jogo opcional durante a abertura do vídeo, no app e na web. Ele espera parado: o primeiro toque numa parte vazia da tela, OK na TV, ou um clique ou Espaço na web o começa e não conta como tentativa (#3181). Os seguintes marcam o corte. A tentativa acerta quando o marcador está dentro do alvo (#2257). Cada acerto aumenta a Sequência, acelera o marcador e estreita o alvo, até um piso; um erro zera a Sequência e volta à velocidade e ao alvo do começo. O Recorde fica no aparelho. Com as animações desligadas, o jogo não aparece (#2721).
+Jogo opcional durante a abertura do vídeo, no app e na web. Ele espera parado: o primeiro toque numa parte vazia da tela, OK na TV, ou um clique ou Espaço na web o começa e não conta como tentativa (#3181). Os seguintes marcam o corte. A tentativa acerta quando o marcador está dentro do alvo (#2257). Cada acerto aumenta a Sequência, acelera o marcador e estreita o alvo, até um piso; um erro zera a Sequência e volta à velocidade e ao alvo do começo. O Recorde fica no aparelho. O mesmo jogo segue até o primeiro quadro, também quando a fonte muda (#3237, #3238). Com as animações desligadas, o jogo não aparece (#2721).
 
 **Posição de reprodução** [playback position, `playbackPosition`]:
 O ponto em milissegundos em que uma Pessoa parou um filme ou um Episódio na Casa. Retomar dali não marca o título como visto. Continuar assistindo mostra as posições em aberto, independentemente das Assistidas. Cada atualização, inclusive a conclusão, avança a revisão da Pessoa naquele filme ou Série de TV. Na série, a posição identifica o Episódio pelo ID do IMDb e a revisão vale para a série inteira.
@@ -263,6 +278,9 @@ _Evitar_: fonte P2P, torrent (na interface)
 
 **Histórico anônimo** [playback aggregates, `playbackAggregates`, `aggregates`; desfecho [`PlaybackOutcome`]; contexto [`PlaybackContext`]]:
 As contagens que o servidor guarda, em memória, de como os arquivos de cada provedor tocaram: tentativas, sucessos e tempo até o primeiro quadro, por provedor, Via, classe do aparelho, tipo de rede e dia, dos últimos 14 dias. Nunca guarda o título, o arquivo, o link, o IP, a Conta, a Casa, o perfil nem o aparelho. Desempata fontes equivalentes na ordem (#2576, mapa #2567).
+
+**Etapas da reprodução** [playback stages, `playbackStages`, `PLAY_STAGES`; no player [`playTimer`, `PlayStages`]]:
+Quanto tempo leva cada parte da espera entre o toque e o primeiro quadro: no servidor, cada add-on, a contagem de seeds e o Real-Debrid; no player, lista, primeiro par, primeiros bytes, player pronto e primeiro quadro, ou a falha, ou a desistência dela antes dele. O servidor guarda só contagens por faixa de tempo, com as mesmas proibições do Histórico anônimo, e o operador lê as medianas com `data:playback` (#3236).
 
 **Marcadores do episódio** [episode markers, `EpisodeMarkers`]:
 Os trechos de um episódio que o player oferece pular, em segundos desde o começo: o resumo [`recap`] e a abertura [`intro`], com "Pular resumo" e "Pular abertura" enquanto passam, e os créditos [`credits`], cujo começo abre a contagem do próximo episódio. Vêm do IntroDB, por episódio; quando ele não tem nenhum, vêm da Impressão do áudio, por arquivo. Um episódio sem marcador não mostra botão nenhum (mapa #1932, #1946, #1947).
@@ -321,7 +339,7 @@ _Evitar_: preferências, configurações, peso da Pessoa
 Pergunta de gosto que o Claude fez sobre um Presente e ele pulou ("a Ana curte terror psicológico?"). Fica no arquivo da Pessoa com o assunto (entidade do Catálogo ou grupo de tags), a data e quantas vezes foi pulada; volta uma vez, quando o assunto aparece na tela, e pulada duas vezes, sai. Não é Fato: a resposta, quando vem, vira Declarado ou Relato.
 
 **Guia de início** [setup guide, `SetupGuide`; passo [setup step, `SetupStep`: `taste`, `import`, `connector`]]:
-Os três passos que a home mostra ao Dono que ainda não terminou de começar: Meu gosto (feito com as Notas do mínimo da régua, `[rating_percentile] min_ratings`, ou um import), Importar do Letterboxd ou do Trakt (feito com um import) e Conector no Claude (feito quando o Claude se conectou ao Finder com o e-mail dele). Nunca bloqueia: pedir filme vale desde o primeiro dia. Some quando cada passo está feito ou pulado (mapa #140).
+Os três passos que a home mostra ao Dono que ainda não terminou de começar: Meu gosto (feito com as Notas do mínimo da régua, `[rating_percentile] min_ratings`, ou um import), Importar do Letterboxd ou do Trakt (feito com um import) e Conector no Claude (feito quando o Claude se conectou ao Finder com o e-mail dele). Nunca bloqueia: O que assistir? vale desde o primeiro dia. Some quando cada passo está feito ou pulado (mapa #140).
 _Evitar_: onboarding, tutorial, cadastro
 
 **Meu gosto** [my taste, `MY_TASTE`]:
@@ -435,6 +453,10 @@ _Evitar_: tags da IA, tags geradas
 O enredo de um filme (o da Wikipedia em inglês, senão a sinopse do TMDB, com as palavras-chave do TMDB) como um vetor de 1024 números, que um modelo aberto escreve fora do motor, numa máquina com GPU (#1412). Os filmes de enredo parecido têm vetores próximos, mesmo sem genoma nem vizinhos. Não é Fato nem Evidência. O motor nunca chama o modelo; o arquivo é gerado fora dele.
 _Evitar_: embedding (sozinho, na tela), vetor da IA
 
+**O que assistir?** [ask, `ASK_FILM`]:
+Pedir uma Recomendação, e a tela em que se pede (`/sessoes/nova`): quem vai assistir, Filme, Série ou Anime, o Clima, o tempo, Parecido com, Gênero e Onde assistir, e o resto em Mais ajustes. Recomendar abre a Sessão. Mudar o pedido de uma Sessão aberta é Editar o pedido, na mesma tela (#3191).
+_Evitar_: Pedir filme, Nova Sessão (na tela)
+
 **Programa** [preset, `Preset`]:
 Um nome com Climas e Restrições, para uma noite que se repete: um fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") ou um que a própria Pessoa salvou (Programa pessoal [`programSave`], em `programs/<slug>.json` do filmes-dados, que só ela vê e usa, depois dos fixos). Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Um dela com o nome de um fixo é a versão dela, que fica no lugar do fixo só para ela, e ela esconde um fixo que não quer; "Restaurar padrões" desfaz os dois (#1154). Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
 _Evitar_: preset, modelo, atalho
@@ -462,7 +484,7 @@ Um `tvSeries` ou `tvMiniSeries` do IMDb, com o mesmo mínimo de votos de um film
 _Evitar_: seriado (no código), programa
 
 **Anime** [anime, `FilterKind` `anime`, `titleWord`]:
-Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês ou do Japão (o País do filme). É um dos três tipos do Explorar, com Filmes e Séries, que se incluem, se excluem e se combinam (#3172). O motor diz `anime: true` em cada Título que devolve e o é, e o `kind` dele continua `film` ou `show`: ele se chama Anime em todo cliente, e conta e aparece também entre os filmes ou as séries (#3188). A regra mora só em `packages/engine/src/catalog/title-kind.ts`, e a palavra, em `titleWord`. Pedir um anime é a Restrição `anime`, sobre uma lista toda de séries ou toda de filmes (#3190).
+Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês ou do Japão (o País do filme). É um dos três tipos do Explorar, com Filmes e Séries, que se incluem, se excluem e se combinam (#3172). O motor diz `anime: true` em cada Título que devolve e o é, e o `kind` dele continua `film` ou `show`: ele se chama Anime em todo cliente, e conta e aparece também entre os filmes ou as séries (#3188). A regra mora só em `packages/engine/src/catalog/title-kind.ts`, e a palavra, em `titleWord`. Pedir um anime é a Restrição `anime`, sobre uma lista toda de séries ou toda de filmes (#3190). O Diário, as Listas e a página do nome se cortam pelos três tipos com `KindSides`: os incluídos somados, menos os excluídos (#3189).
 _Evitar_: animação japonesa (no código)
 
 **Episódio** [episode, `Episode`]:
@@ -762,7 +784,7 @@ Os filmes de um Import do Letterboxd, do TV Time ou de um CSV mapeado que o Find
 _Evitar_: pendências
 
 **Fila de Notas** [rating queue, `ratingQueue`]:
-Os filmes que se oferecem a quem tem poucas Notas para dar Nota ou dizer "não vi". Hoje é o modo de avaliar da Galeria (`/galeria/avaliar`, #569): os filmes que a Pessoa não viu, os de mais votos primeiro, para o Dono avaliar por ela ou por uma Pessoa que não é Dono. Cada Nota vira um Já visto com Nota, gravado num commit só quando ele diz "Pronto". Dar notas é o modo de avaliar (#1508): a tela de notas de Meu gosto leva a ele e guarda só a busca e o "Mudar" de uma Nota. O início, a página da Pessoa e os Presentes da Sessão levam ao modo de avaliar quem tem menos Notas que o mínimo da Escala (#571).
+Os filmes que se oferecem a quem tem poucas Notas para dar Nota ou dizer "não vi". Hoje é o Explorar com o Dar notas ligado (#3174), que os atalhos abrem com “Não vi”, e, para uma Pessoa que não é Dono, o modo de avaliar da Galeria (`/galeria/avaliar`, #569): os filmes que ela não viu, os de mais votos primeiro. Cada Nota vira um Já visto com Nota, gravado num commit só quando ele diz "Pronto". Dar notas é o modo de avaliar (#1508): a tela de notas de Meu gosto leva a ele e guarda só a busca e o "Mudar" de uma Nota. O início, a página da Pessoa e os Presentes da Sessão levam ao modo de avaliar quem tem menos Notas que o mínimo da Escala (#571).
 _Evitar_: questionário
 
 **Pergunta par a par** [pairwise question, `PairwiseQuestion`]:

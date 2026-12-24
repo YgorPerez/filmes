@@ -311,6 +311,18 @@ describe('tip', () => {
     assert.equal(other.left, first.left - 1)
   })
 
+  test('an anime, when she asks for one (#3189)', async () => {
+    const fixture = useFixture()
+    makeAnime(fixture, 'tt9050701')
+    const connected = await connect(fixture, 'iara')
+
+    const out = await connected.ok('tip', { kind: 'show', anime: true })
+
+    assert.equal(out.film.id, 'tt9050701')
+    assert.equal(out.film.anime, true)
+    assert.equal(out.left, 0)
+  })
+
   test('a Casa with no Serviço and no Coleção has no Dica', async () => {
     const connected = await connect(useFixture())
 

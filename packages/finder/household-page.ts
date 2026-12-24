@@ -79,8 +79,8 @@ export const HOUSEHOLD_PAGE = {
 /** "3 filmes", or that there is none. */
 export const filmCount = (list: readonly unknown[] | null) => {
   if (list === null) return HOUSEHOLD_PAGE.unread
-  if (list.length === 0) return 'Nenhum filme'
-  return list.length === 1 ? '1 filme' : `${list.length} filmes`
+  if (list.length === 0) return 'Nenhum título'
+  return list.length === 1 ? '1 título' : `${list.length} títulos`
 }
 
 /** Each part of the first page in a line. */
@@ -171,7 +171,7 @@ export const SERVICE_WORDS: Record<
 > = {
   debrid: {
     title: HOUSEHOLDS.page.debridServices['real-debrid'],
-    purpose: 'Filmes e séries pela sua conta de debrid',
+    purpose: 'Filmes, séries e animes pela sua conta de debrid',
     lead: 'Os aparelhos da Casa tocam e baixam pela sua conta de debrid.',
   },
   deepl: {

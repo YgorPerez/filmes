@@ -1,609 +1,361 @@
-import { NotOpened } from './not-opened'
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
+import { BackHandler, ScrollView, View } from 'react-native'
+import { AnnualReview } from './annual-review'
 import { listRead } from './app-openings'
-import { ReviewStory, HouseholdTotals } from './annual-review'
-import {
-  BackLink,
-  ListRow,
-  PageTitle,
-  ReadingRow,
-  SectionTitle,
-} from './page-parts'
-import { starsLabel, starsText } from './stars'
-import { COMPARE, STATS } from './stats-words'
-import { useEffect, useState, type ReactNode } from 'react'
-import { BackHandler, ScrollView, Text, View } from 'react-native'
-import { Choice, label } from './access'
-import { body } from './cinema'
+import type { Filters } from './discovery'
+import { NotOpened } from './not-opened'
+import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import type { PersonalClient } from './personal'
-import {
-  chosenLine,
-  barLabel,
-  calendarLines,
-  RANKINGS,
-  rankDetails,
-  ratingsLead,
-  showsLine,
-  statsTiles,
-  viewingsLine,
-  totalHours,
-  withoutDuration,
-  type Review,
-  type ReviewTarget,
-  type HouseholdStats,
-  type PersonalRank,
-  type PersonalStats,
+import type {
+  HouseholdStats,
+  PersonalStats,
+  Review,
+  ReviewTarget,
 } from './personal-stats'
+import { PersonStats } from './person-stats'
+import type { OpenTitle } from './social-parts'
+import {
+  keptArea,
+  statsArea,
+  type AreaReads,
+  type AreaScreen,
+  type HouseholdPage,
+  type SeveralPage,
+  type StatsArea,
+} from './stats-area'
+import { StatsFrame, Waiting, type StatsLook } from './stats-frame'
+import { GROUP_STATS } from './stats-group'
+import { useVisit } from './stats-place'
+import type { StatsReads } from './stats-reads'
+import { YearChips } from './stats-rows'
+import { PartsPage } from './stats-together'
+import type { StatsVisit } from './stats-visit'
+import { STATS_TITLE } from './stats-words'
+import { Button } from './ui/button'
+import { Text } from './ui/text'
 
-/** A read's outcome, with the request it answers: an older one is still loading. */
-type Read =
-  | { request: Request; kind: 'review'; review: Review }
-  | { request: Request; kind: 'household'; stats: HouseholdStats }
-  | { request: Request; kind: 'error' }
-  | { request: Request; kind: 'ready'; stats: PersonalStats }
+/** Whose numbers these are not: several Pessoas' or a Casa's. */
+const NO_ONE = { own: false, name: '' }
 
-/** The year asked (null for Sempre) and the attempt, so "Tentar novamente" asks again. */
-type Request = {
-  household?: string
-  review?: ReviewTarget
-  shortcut?: boolean
-  returning?: boolean
-  people?: string[]
-  year: number | null
-  attempt: number
-}
-
-/** Rows of a label, a bar as long as its share of the largest, and the count. `name` is the label said whole. */
-function Bars({
-  rows,
+/** The Pessoas side by side; taking one off leaves the others. */
+function PeopleChips({
+  people,
+  selected,
+  choose,
 }: {
-  rows: { label: string; name?: string; value: number }[]
+  people: NonNullable<PersonalStats['people']>
+  selected: readonly string[]
+  choose: (people: string[]) => void
 }) {
-  const most = Math.max(1, ...rows.map((row) => row.value))
   return (
     <View className="gap-1">
-      {rows.map((row) => (
-        <View
-          key={row.label}
-          accessibilityLabel={`${row.name ?? row.label}: ${row.value}`}
-          className="flex-row items-center gap-2"
-        >
-          <Text className={body + ' w-12'}>{row.label}</Text>
-          <View className="flex-1 h-2.5">
-            <View
-              className="h-2.5 rounded-xs bg-brand"
-              style={{
-                width: `${(row.value / most) * 100}%`,
-              }}
-            />
-          </View>
-          <Text className={body + ' min-w-7 text-right'}>{row.value}</Text>
-        </View>
-      ))}
-    </View>
-  )
-}
-
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <ReadingRow accessible={false} className="gap-1.5 p-[9px] bg-sunken">
-      <Text accessibilityRole="header" className={label}>
-        {title}
-      </Text>
-      {children}
-    </ReadingRow>
-  )
-}
-
-function Ranking({ title, items }: { title: string; items: PersonalRank[] }) {
-  if (items.length === 0) return null
-  return (
-    <Section title={title}>
-      {items.map((item) => (
-        <Text key={item.label} className={body}>
-          {item.label} · {rankDetails(item)}
-        </Text>
-      ))}
-    </Section>
-  )
-}
-
-/** The period, apart from the Pessoas above it: Sempre, then each year with a film or an episode, the latest first. */
-function YearTabs({
-  stats,
-  pick,
-}: {
-  stats: Pick<PersonalStats, 'year' | 'years'>
-  pick: (year: number | null) => void
-}) {
-  // One period is no choice (#2990).
-  if (stats.years.length === 0 && stats.year === null) return null
-  return (
-    <View className="gap-2">
-      <Text className={body}>Período</Text>
+      <Text className="text-fg-2">Selecione as Pessoas para comparar</Text>
       <ScrollView
         horizontal
+        showsHorizontalScrollIndicator={false}
+        role="group"
+        accessibilityLabel="Pessoas"
         className="m-[-3px]"
-        contentContainerClassName="gap-1.5 p-[3px]"
+        contentContainerClassName="gap-2 p-[3px]"
       >
-        {[
-          null,
-          ...new Set(
-            [...stats.years, ...(stats.year === null ? [] : [stats.year])].sort(
-              (a, b) => b - a,
-            ),
-          ),
-        ].map((year) => (
-          <Choice
-            key={year ?? 'sempre'}
-            selected={stats.year === year}
-            onPress={() => pick(year)}
-          >
-            <Text className={label}>
-              {stats.year === year ? '✓ ' : ''}
-              {year ?? STATS.tabs.all}
-            </Text>
-          </Choice>
-        ))}
+        {people.map(({ slug, name }) => {
+          const on = selected.includes(slug)
+          return (
+            <Button
+              key={slug}
+              size="seat"
+              focusable
+              selected={on}
+              accessibilityState={{ selected: on }}
+              onPress={() =>
+                choose(
+                  on
+                    ? selected.filter((one) => one !== slug)
+                    : [...selected, slug],
+                )
+              }
+            >
+              <Text>
+                {on ? '✓ ' : ''}
+                {name}
+              </Text>
+            </Button>
+          )
+        })}
       </ScrollView>
     </View>
   )
 }
 
-const isEmpty = ({ totals, shows }: PersonalStats) =>
-  totals.films === 0 && shows.episodes === 0 && shows.shows === 0
-
-/** Whose numbers and of when, then the hours, the one that leads. */
-function Lead({ stats, year }: { stats: PersonalStats; year: number | null }) {
-  return (
-    <View className="gap-2">
-      <SectionTitle>
-        {stats.name} · {year ?? STATS.tabs.all}
-      </SectionTitle>
-      {isEmpty(stats) ? (
-        <Text className={body}>
-          {year === null
-            ? 'Nenhum filme ou episódio visto ainda.'
-            : `Nenhum filme ou episódio visto em ${year}.`}
-        </Text>
-      ) : (
-        <>
-          <Text className="text-title-l text-fg">{totalHours(stats)}</Text>
-          <Text className={body}>Filmes: {statsTiles(stats).join(' · ')}</Text>
-          {stats.totals.films > 0 && (
-            <Text className={body}>{viewingsLine(stats)}</Text>
-          )}
-          {stats.totals.withoutDuration > 0 && (
-            <Text className={body}>
-              {withoutDuration(stats.totals.withoutDuration)}
-            </Text>
-          )}
-        </>
-      )}
-    </View>
-  )
-}
-
-function Summary({ stats }: { stats: PersonalStats }) {
-  const lines = calendarLines(stats)
-  const shows = showsLine(stats)
-  return (
-    <>
-      {shows !== '' && (
-        <Section title={STATS.shows.title}>
-          <Text className={body}>{shows}</Text>
-          {Boolean(stats.shows.started) && (
-            <Text className={body}>Iniciadas: {stats.shows.started}</Text>
-          )}
-          {Boolean(stats.shows.withoutDuration) && (
-            <Text className={body}>
-              Episódios sem duração conhecida: {stats.shows.withoutDuration}
-            </Text>
-          )}
-          {stats.shows.mostWatched?.map((show, index) => (
-            <Text key={String(index) + show.title} className={body}>
-              {show.title ?? 'Fora do catálogo'} · {show.episodes}{' '}
-              {show.episodes === 1 ? 'episódio' : 'episódios'}
-            </Text>
-          ))}
-        </Section>
-      )}
-      <Section title={STATS.ratings.title}>
-        <Text className={body}>{ratingsLead(stats)}</Text>
-        {stats.ratings.count > 0 && (
-          <Bars
-            rows={stats.ratings.buckets.map((value, index) => ({
-              label: starsText(index + 1),
-              name: starsLabel(index + 1),
-              value,
-            }))}
-          />
-        )}
-      </Section>
-      {(lines.length > 0 || stats.calendar.bars.length > 0) && (
-        <Section title={STATS.calendar.title}>
-          {lines.map((line) => (
-            <Text key={line} className={body}>
-              {line}
-            </Text>
-          ))}
-          <Bars
-            rows={stats.calendar.bars.map((bar) => ({
-              label: barLabel(bar.key),
-              value: bar.viewings,
-            }))}
-          />
-        </Section>
-      )}
-    </>
-  )
-}
-
-function StatsBody({ stats }: { stats: PersonalStats }) {
-  if (isEmpty(stats)) return null
-  return (
-    <>
-      <Summary stats={stats} />
-      {stats.decades.length > 0 && (
-        <Section title={STATS.decades.title}>
-          <Bars
-            rows={stats.decades.map((decade) => ({
-              label: String(decade.decade),
-              value: decade.films,
-            }))}
-          />
-        </Section>
-      )}
-      {RANKINGS.map(({ key, title }) => (
-        <Ranking key={key} title={title} items={stats.rankings[key] ?? []} />
-      ))}
-    </>
-  )
-}
-
-function Group({ stats }: { stats: PersonalStats }) {
-  const { group, comparison } = stats
-  if (!group) return null
-  return (
-    <Section title="Sessões do grupo">
-      <Text className={body}>
-        {group.sessions} no período · {group.withFeedback} com Feedback ·{' '}
-        {group.versionsPerSession.toLocaleString('pt-BR')} versões por Sessão
-      </Text>
-      {group.chosen.length > 0 && (
-        <Text className={body}>
-          Filmes escolhidos: {chosenLine(group.chosen)}
-        </Text>
-      )}
-      {(
-        [
-          ['Climas', group.moods],
-          ['Restrições', group.constraints],
-          ['Mais trocados', group.mostSwapped],
-          ['Puxou a escolha', group.pickedBy],
-        ] as const
-      ).map(
-        ([title, items]) =>
-          items.length > 0 && (
-            <Text key={title} className={body}>
-              {title}:{' '}
-              {items.map((i) => i.name + ' (' + i.count + ')').join(' · ')}
-            </Text>
-          ),
-      )}
-      {group.bets.map((b) => (
-        <Text key={b.name} className={body}>
-          Apostas de {b.name}: {b.successes} acertos · {b.failures} fracassos
-        </Text>
-      ))}
-      {group.satisfaction.map((point) => (
-        <Text key={point.session} className={body}>
-          Satisfação em {point.date}:{' '}
-          {point.people
-            .map(
-              (p) =>
-                p.name +
-                ' ' +
-                (p.satisfaction === null
-                  ? '–'
-                  : COMPARE.percent(p.satisfaction)),
-            )
-            .join(' · ')}
-        </Text>
-      ))}
-      {comparison && (
-        <Text className={body}>
-          {comparison.bothSeen} {COMPARE.tiles.bothSeen(comparison.bothSeen)} ·{' '}
-          {comparison.shared} {COMPARE.tiles.shared(comparison.shared)} ·{' '}
-          {comparison.agreement === null
-            ? 'Compatibilidade a partir de ' +
-              comparison.minShared +
-              ' filmes com Nota dos dois'
-            : 'Compatibilidade de ' + COMPARE.percent(comparison.agreement)}
-        </Text>
-      )}
-    </Section>
-  )
-}
-
-function Results({
-  stats,
-  open,
-  home,
-  returning,
-  pick,
-}: {
-  stats: PersonalStats
-  open: (target: ReviewTarget) => void
-  home: (household: string) => void
-  returning?: boolean
-  pick: (year: number | null, people?: string[]) => void
-}) {
-  const selected = stats.selected ?? []
-  const pages = [stats, ...(stats.others ?? [])]
-  const alone = pages.length === 1
-  return (
-    <>
-      {stats.people && stats.people.length > 1 && (
-        <View className="gap-2">
-          <Text className={body}>Selecione as Pessoas para comparar</Text>
-          <ScrollView
-            horizontal
-            className="m-[-3px]"
-            contentContainerClassName="gap-1.5 p-[3px]"
-          >
-            {stats.people.map(({ slug, name }) => {
-              const active = selected.includes(slug)
-              return (
-                <Choice
-                  key={slug}
-                  selected={active}
-                  onPress={() =>
-                    pick(
-                      stats.year,
-                      active
-                        ? selected.length === 1
-                          ? selected
-                          : selected.filter((p) => p !== slug)
-                        : [...selected, slug],
-                    )
-                  }
-                >
-                  <Text className={label}>
-                    {active ? '✓ ' : ''}
-                    {name}
-                  </Text>
-                </Choice>
-              )
-            })}
-          </ScrollView>
-        </View>
-      )}
-      <YearTabs
-        stats={stats}
-        pick={(year) => pick(year, selected.length ? selected : undefined)}
-      />
-      {alone && <Lead stats={stats} year={stats.year} />}
-      {selected.length === 1 &&
-        (stats.year ?? stats.reviewYears?.[0]) !== undefined && (
-          <ListRow
-            title={`Retrospectiva de ${stats.year ?? stats.reviewYears?.[0]}`}
-            preferred={returning}
-            onPress={() =>
-              open({
-                person: selected[0]!,
-                year: stats.year ?? stats.reviewYears![0]!,
-              })
-            }
-          />
-        )}
-      {stats.households?.map((h) => (
-        <ListRow
-          key={h.household}
-          title={h.name}
-          detail="Estatísticas da Casa"
-          onPress={() => home(h.household)}
-        />
-      ))}
-      {stats.year !== null &&
-        pages.some(
-          (p) => !p.totals.films && !p.shows.shows && !p.shows.episodes,
-        ) && (
-          <Choice
-            onPress={() => pick(null, selected.length ? selected : undefined)}
-          >
-            <Text className={label}>Ver todos os anos</Text>
-          </Choice>
-        )}
-      <Group stats={stats} />
-      {pages.map((page, index) => (
-        <View key={selected[index] ?? 'self'} className="gap-2.5">
-          {!alone && <Lead stats={page} year={stats.year} />}
-          <StatsBody stats={page} />
-        </View>
-      ))}
-    </>
-  )
-}
-
-/** Same view on a phone and on the TV, scoped to the chosen profile. */
-export function PersonalStatsArea({
-  account,
-  shortcut,
-  tv,
-  back,
-  from = 'Você',
-}: {
-  account?: PersonalClient
-  shortcut?: boolean
-  tv?: {
-    person: string
-    review: (person: string, target: ReviewTarget) => Promise<Review>
-    householdStats: (
-      person: string,
-      household: string,
-      year: number | null,
-    ) => Promise<HouseholdStats>
-    read: (
-      person: string,
-      year: number | null,
-      people?: string[],
-    ) => Promise<PersonalStats>
-  }
+type Placed<Page extends SeveralPage | HouseholdPage> = {
+  visit: StatsVisit<Page>
+  look: StatsLook
+  from: string
   back: () => void
-  /** The page Voltar goes to. */
-  from?: string
+}
+
+/** Two or more side by side, then the Sessões they shared. */
+function Several({
+  visit,
+  look,
+  from,
+  back,
+  people,
+  select,
+}: Placed<SeveralPage> & {
+  people: readonly string[]
+  select: StatsArea['select']
 }) {
-  const [request, setRequest] = useState<Request>({
-    year: null,
-    attempt: 0,
-    shortcut,
-  })
-  const [read, setRead] = useState<Read | null>(null)
-  const person = tv?.person
-  const fetchStats = tv?.read
-  const fetchReview = tv?.review
-  const fetchHousehold = tv?.householdStats
+  const { asked, page, status } = useVisit(visit)
+  const [left] = useState(() => visit.get().left)
+  return (
+    <StatsFrame visit={visit} look={look} who={NO_ONE} title={STATS_TITLE}>
+      <BackLink label={from} preferred={left === null} onPress={back} />
+      <PageTitle>{STATS_TITLE}</PageTitle>
+      {page && (
+        <View className="gap-3">
+          <PeopleChips
+            people={page.stats.people ?? []}
+            selected={people}
+            choose={(next) => select(next, asked.year)}
+          />
+          <YearChips
+            years={page.stats.years}
+            year={asked.year}
+            choose={(year) => void visit.open({ ...asked, year })}
+          />
+        </View>
+      )}
+      {page && status === 'ready' ? (
+        <View className="gap-section">
+          <PartsPage page={page.compare} />
+          <View className="gap-4">
+            <SectionTitle>Sessões do grupo</SectionTitle>
+            {page.sessions === 0 ? (
+              <Text className="text-fg-2">
+                {GROUP_STATS.empty(
+                  page.group.people.map(({ name }) => name),
+                  asked.year,
+                )}
+              </Text>
+            ) : (
+              <PartsPage page={page.group} />
+            )}
+          </View>
+        </View>
+      ) : (
+        <Waiting />
+      )}
+    </StatsFrame>
+  )
+}
+
+/** A Casa's, over the Sessões that left it. */
+function Household({
+  visit,
+  look,
+  from,
+  back,
+  review,
+}: Placed<HouseholdPage> & { review: StatsArea['review'] }) {
+  const { asked, page, status } = useVisit(visit)
+  const [left] = useState(() => visit.get().left)
+  const stats = page?.stats
+  const year = stats && (asked.year ?? stats.years[0])
+  return (
+    <StatsFrame visit={visit} look={look} who={NO_ONE} title={STATS_TITLE}>
+      <BackLink label={from} preferred={left === null} onPress={back} />
+      <PageTitle>{stats ? stats.name : STATS_TITLE}</PageTitle>
+      {stats && (
+        <YearChips
+          years={stats.years}
+          year={asked.year}
+          choose={(next) => void visit.open({ ...asked, year: next })}
+        />
+      )}
+      {page && status === 'ready' ? (
+        page.stats.sessions === 0 ? (
+          <Text className="text-fg-2">
+            {asked.year === null
+              ? 'Nenhuma Sessão nesta Casa.'
+              : `Nenhuma Sessão saiu desta Casa em ${asked.year}.`}
+          </Text>
+        ) : (
+          <PartsPage page={page.view} />
+        )
+      ) : (
+        <Waiting />
+      )}
+      {stats && year !== undefined && (
+        <ListRow
+          title={`Retrospectiva de ${year}`}
+          preferred={left === 'review'}
+          onPress={() => {
+            visit.leaveAt('review')
+            review({ household: stats.household, year })
+          }}
+        />
+      )}
+    </StatsFrame>
+  )
+}
+
+/** The Retrospectiva of her latest year, on its way. */
+function Latest({ find }: { find: StatsArea['findLatest'] }) {
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
+    if (failed) return
     let live = true
-    async function load(): Promise<Read> {
-      const { review, household, year, people } = request
-      if (review)
-        return {
-          request,
-          kind: 'review',
-          review: await (fetchReview && person
-            ? fetchReview(person, review)
-            : account!.review(review)),
-        }
-      if (household)
-        return {
-          request,
-          kind: 'household',
-          stats: await (fetchHousehold && person
-            ? fetchHousehold(person, household, year)
-            : account!.householdStats(household, year)),
-        }
-      const stats = await (fetchStats && person
-        ? fetchStats(person, year, people)
-        : account!.stats(year, people))
-      return { request, kind: 'ready', stats }
-    }
-    const asked = load()
-    const leave = listRead(asked)
-    asked.then(
-      (next) => {
-        if (!live) return
-        if (request.shortcut && next.kind === 'ready') {
-          const year = next.stats.reviewYears?.[0] ?? next.stats.years.at(-1)
-          const slug = next.stats.selected?.[0] ?? person
-          if (year && slug)
-            return setRequest({
-              year,
-              attempt: 0,
-              review: { person: slug, year },
-              shortcut: true,
-            })
-        }
-        setRead(next)
-      },
-      () => live && setRead({ request, kind: 'error' }),
+    const leave = listRead(
+      find().catch(() => {
+        if (live) setFailed(true)
+      }),
     )
     return () => {
       live = false
       leave()
     }
-  }, [account, request, fetchStats, fetchReview, fetchHousehold, person])
-  // Você's Retrospectiva row opens the review itself, so Voltar goes there.
-  const direct = Boolean(request.review && request.shortcut)
-  const leave = () => {
-    if (direct) back()
-    else if (request.review)
-      setRequest({ ...request, review: undefined, returning: true, attempt: 0 })
-    else if (request.household)
-      setRequest({ ...request, household: undefined, attempt: 0 })
-    else back()
-  }
+  }, [failed, find])
+  return failed ? <NotOpened again={() => setFailed(false)} /> : <Waiting />
+}
+
+type Tv = {
+  person: string
+  /** The whole page of one Pessoa (#3195). */
+  pages: (person: string) => StatsReads
+  review: (person: string, target: ReviewTarget) => Promise<Review>
+  householdStats: (
+    person: string,
+    household: string,
+    year: number | null,
+  ) => Promise<HouseholdStats>
+  read: (
+    person: string,
+    year: number | null,
+    people?: string[],
+  ) => Promise<PersonalStats>
+}
+
+const tvReads = ({ person, ...tv }: Tv): AreaReads => ({
+  pages: tv.pages(person),
+  stats: (year, people) => tv.read(person, year, people),
+  household: (household, year) => tv.householdStats(person, household, year),
+  review: (target) => tv.review(person, target),
+})
+
+const phoneReads = (account: PersonalClient): AreaReads => ({
+  pages: account.statsPages,
+  stats: account.stats,
+  household: account.householdStats,
+  review: account.review,
+})
+
+/** Same view on a phone and on the TV, scoped to the chosen profile: one Pessoa's page whole (`person-stats.tsx`),
+ * several side by side, a Casa's, and each Retrospectiva (`annual-review.tsx`). */
+export function PersonalStatsArea({
+  account,
+  shortcut = false,
+  tv,
+  back,
+  from = 'Você',
+  openTitle,
+  explore,
+  place,
+}: {
+  account?: PersonalClient
+  /** Você's Retrospectiva row: straight to her latest year's. */
+  shortcut?: boolean
+  tv?: Tv
+  back: () => void
+  /** The page Voltar goes to. */
+  from?: string
+  openTitle?: OpenTitle
+  /** Opens Explorar with these filters. */
+  explore?: (filters: Filters) => void
+  /** The screen it is on: the TV draws it again when she is back from a title, and finds what she had open. */
+  place?: object
+}) {
+  const [area] = useState(() =>
+    keptArea(place, () =>
+      statsArea(tv ? tvReads(tv) : phoneReads(account!), shortcut),
+    ),
+  )
+  const { screens } = useSyncExternalStore(area.subscribe, area.get, area.get)
+  const depth = screens.length
+  const leave = () => (depth > 1 ? area.back() : back())
+  const close = useEffectEvent(area.back)
   useEffect(() => {
-    if (!request.review && !request.household) return
+    if (depth < 2) return
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
-      leave()
+      close()
       return true
     })
     return () => handler.remove()
-  })
-  const open = (review: ReviewTarget) =>
-    setRequest({
-      ...request,
-      year: review.year,
-      review,
-      shortcut: false,
-      attempt: 0,
-    })
-  const shown = read?.request === request ? read : { kind: 'loading' as const }
-  const setYear = (year: number | null, people?: string[]) =>
-    setRequest({ year, people, attempt: 0 })
-  if (shown.kind === 'error')
-    return (
-      <NotOpened
-        again={() => setRequest({ ...request, attempt: request.attempt + 1 })}
-      />
-    )
-  return (
-    <>
-      <BackLink
-        label={
-          !direct && (request.review || request.household)
-            ? 'Estatísticas'
-            : from
-        }
-        preferred={!request.returning}
-        onPress={leave}
-      />
-      {!request.review && <PageTitle>Estatísticas</PageTitle>}
-      {shown.kind === 'review' && <ReviewStory review={shown.review} />}
-      {shown.kind === 'household' && (
-        <>
-          <YearTabs
-            stats={shown.stats}
-            pick={(year) => setRequest({ ...request, year, attempt: 0 })}
-          />
-          {(shown.stats.year ?? shown.stats.years[0]) !== undefined && (
-            <ListRow
-              title={`Retrospectiva de ${shown.stats.year ?? shown.stats.years[0]}`}
-              preferred={request.returning}
-              onPress={() =>
-                open({
-                  household: shown.stats.household,
-                  year: shown.stats.year ?? shown.stats.years[0]!,
-                })
-              }
-            />
-          )}
-          <SectionTitle>
-            {shown.stats.name} · {shown.stats.year ?? STATS.tabs.all}
-          </SectionTitle>
-          <HouseholdTotals stats={shown.stats} />
-        </>
-      )}
-      {shown.kind === 'loading' && (
-        <View
-          accessibilityState={{ busy: true }}
-          className="h-40 bg-sunken rounded-md"
-        />
-      )}
-      {shown.kind === 'ready' && (
-        <>
-          <Results
-            stats={shown.stats}
-            pick={setYear}
-            returning={request.returning}
-            open={open}
-            home={(household) =>
-              setRequest({ ...request, household, shortcut: false, attempt: 0 })
-            }
-          />
-        </>
-      )}
-    </>
+  }, [depth])
+  const onTv = !!tv
+  const look = useMemo(
+    () => ({ tv: onTv, openTitle, explore }),
+    [onTv, openTitle, explore],
   )
+  const screen = screens.at(-1)
+  if (!screen) return null
+  return (
+    <Screen
+      key={depth}
+      area={area}
+      screen={screen}
+      look={look}
+      from={depth > 1 ? STATS_TITLE : from}
+      back={leave}
+    />
+  )
+}
+
+function Screen({
+  area,
+  screen,
+  ...placed
+}: {
+  area: StatsArea
+  screen: AreaScreen
+  look: StatsLook
+  from: string
+  back: () => void
+}) {
+  switch (screen.kind) {
+    case 'latest':
+      return <Latest find={area.findLatest} />
+    case 'whole':
+      return (
+        <PersonStats
+          {...placed}
+          visit={area.own}
+          compare={area.select}
+          review={area.review}
+          home={(household) =>
+            area.household(household, area.own.get().asked.year)
+          }
+        />
+      )
+    case 'several':
+      return (
+        <Several
+          key={screen.people.join()}
+          {...placed}
+          visit={screen.visit}
+          people={screen.people}
+          select={area.select}
+        />
+      )
+    case 'household':
+      return <Household {...placed} visit={screen.visit} review={area.review} />
+    case 'review':
+      return <AnnualReview {...placed} visit={screen.visit} />
+  }
 }

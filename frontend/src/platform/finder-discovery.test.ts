@@ -10,6 +10,7 @@ import {
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { makeAnime } from '../../../packages/engine/test/make-anime.ts'
 import { titledCatalog } from '../../../packages/engine/test/titled-catalog.ts'
 import { ROOT, useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
@@ -122,7 +123,7 @@ test('Finder: a group whose kinds ask for both gets a list of one, and is told w
       warnings: string[]
     }
   const note = 'Em grupo, a lista é de um tipo só: aqui, filmes.'
-  for (const tipo of ['', 'anime', 'filme,serie']) {
+  for (const tipo of ['', 'filme,anime', 'filme,serie']) {
     const page = await group({ tipo })
     expect(page.warnings).toContain(note)
     expect(page.films.every((film) => film.kind !== 'show')).toBe(true)
@@ -145,8 +146,26 @@ test('Finder: the kinds narrow a group’s list too (#3172)', async () => {
   expect(await ids({ tipo: 'serie', 'sem-tipo': 'anime' })).toEqual(shows)
   expect(await ids({ 'sem-tipo': 'filme' })).toEqual(shows)
   expect((await ids({ tipo: 'filme' })).length).toBeGreaterThan(0)
-  // No anime of the fixture has the votes of a Candidato.
-  expect(await ids({ tipo: 'anime' })).toEqual([])
+})
+
+test('Finder: Anime in a group starts at the séries, and its films are one more tap (#3189)', async () => {
+  const fixture = useFixture()
+  makeAnime(fixture, 'tt9050701', 'tt9000101')
+  const { explore } = await pairedDevice(fixture)
+  const group = async (kinds: Record<string, string>) => {
+    const page = (await (
+      await explore({ grupo: 'iara', visto: 'todos', ...kinds })
+    ).json()) as { films: TitleCard[]; warnings: string[] }
+    return { ids: page.films.map((film) => film.id), said: page.warnings }
+  }
+  const both = await group({ tipo: 'anime' })
+  expect(both.ids).toEqual(['tt9050701'])
+  expect(both.said).toContain(
+    'Em grupo, a lista é de um tipo só: aqui, as séries de anime. Para ver os filmes, exclua Séries.',
+  )
+  const films = await group({ tipo: 'anime', 'sem-tipo': 'serie' })
+  expect(films.ids).toEqual(['tt9000101'])
+  expect(films.said.join()).not.toContain('Em grupo')
 })
 
 test('Finder: Explorar passes the kind through, and each card says its own (#2714)', async () => {
@@ -242,8 +261,8 @@ test('Finder discovery offers gallery filters and credit lookup', async () => {
   expect(keys).toEqual(expect.arrayContaining(expected))
   const labels = (key: string) =>
     menu.groups.find((g) => g.key === key)?.options.map((o) => o.label)
-  expect(labels('nota')).toEqual(expect.arrayContaining(['9', '9,5']))
-  expect(labels('votos')).toContain('50.000')
+  expect(labels('nota')).toEqual(expect.arrayContaining(['9+', '9,5+']))
+  expect(labels('votos')).toContain('50 mil ou mais')
   expect(labels('decada')).toEqual(
     expect.arrayContaining(['Este ano', 'Ano passado', 'anos 2010']),
   )

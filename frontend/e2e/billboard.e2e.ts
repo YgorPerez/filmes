@@ -132,7 +132,7 @@ async function markEveryKind(page: Page) {
   const bar = page.getByRole('region', { name: 'O que você marcou' })
   await expect(
     bar.getByText(
-      // The Já vi marks the Trocar too: "Só filmes que ninguém viu" is on
+      // The Já vi marks the Trocar too: "Só o que ninguém viu" is on
       // by default (#996).
       '2 trocados, 1 já visto, 1 filme com a vontade marcada e 1 comentário',
     ),
@@ -574,8 +574,9 @@ test('Cartaz keeps the draft through details and Back, then reopens with the cha
   await page.getByRole('button', { name: 'Enviar' }).click()
   await expect(page).toHaveURL(/feito=regerada/)
   await edit()
+  const words = await toStep(page, 'frase')
+  await words.getByRole('textbox', { name: /^O pedido/u }).fill('algo leve')
   const form = await toStep(page, 'resumo')
-  await form.getByRole('textbox', { name: /^O pedido/u }).fill('algo leve')
   await form.getByRole('button', { name: 'Salvar e refazer' }).click()
   await expect(page).toHaveURL(/feito=regerada/)
   await page.goto(path)

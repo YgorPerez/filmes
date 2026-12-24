@@ -408,20 +408,22 @@ export const isAccountDeletionError = (
 const slug = (value: string) => encodeURIComponent(value)
 
 /** What the Estatísticas and the Retrospectiva count (#629): the films, the Séries de TV, or both. */
-export type StatsKind = 'films' | 'shows' | 'all'
+export type StatsKind = 'films' | 'shows' | 'anime' | 'all'
 
-/** The address word of each kind; the films are the page without one. */
-export const KIND_PARAM: Readonly<Record<StatsKind, string | null>> = {
-  films: null,
+/** The address word of each kind. */
+export const KIND_PARAM: Readonly<Record<StatsKind, string>> = {
+  films: 'filmes',
   shows: 'series',
+  anime: 'anime',
   all: 'tudo',
 }
 
-/** `?ano=2025&tipo=series`, the parts that are not the default. */
-const query = (year: number | null, kind: StatsKind) => {
+/** `?ano=2025&tipo=series`, the parts that are not the default: `plain` is
+ * the kind the page counts without one. */
+const query = (year: number | null, kind: StatsKind, plain: StatsKind) => {
   const parts = [
     year === null ? null : `ano=${year}`,
-    KIND_PARAM[kind] === null ? null : `tipo=${KIND_PARAM[kind]}`,
+    kind === plain ? null : `tipo=${KIND_PARAM[kind]}`,
   ].filter((part) => part !== null)
   return parts.length === 0 ? '' : `?${parts.join('&')}`
 }
@@ -475,15 +477,16 @@ export const exportPath = (person: string, self: boolean) =>
 export const statsPath = (
   person: string,
   year: number | null = null,
-  kind: StatsKind = 'films',
-) => `/pessoas/${slug(person)}/estatisticas${query(year, kind)}`
+  kind: StatsKind = 'all',
+) => `/pessoas/${slug(person)}/estatisticas${query(year, kind, 'all')}`
 
 /** Her Retrospectiva of a year (#624); with a kind, its switch (#629). */
 export const yearInReviewPath = (
   person: string,
   year: number,
   kind: StatsKind = 'films',
-) => `/pessoas/${slug(person)}/retrospectiva/${year}${query(null, kind)}`
+) =>
+  `/pessoas/${slug(person)}/retrospectiva/${year}${query(null, kind, 'films')}`
 
 /** `?como=` of her own Perfil in the follower's view (#1683, map #1676), "Como os outros me veem". */
 export const AS_FOLLOWER = 'seguidor'
@@ -496,15 +499,15 @@ export const followerViewPath = (handle: string) =>
 export const publicStatsPath = (
   handle: string,
   year: number | null = null,
-  kind: StatsKind = 'films',
-) => `/u/${slug(handle)}/estatisticas${query(year, kind)}`
+  kind: StatsKind = 'all',
+) => `/u/${slug(handle)}/estatisticas${query(year, kind, 'all')}`
 
 /** Her Retrospectiva of a year on her Perfil (#627). */
 export const publicYearInReviewPath = (
   handle: string,
   year: number,
   kind: StatsKind = 'films',
-) => `/u/${slug(handle)}/retrospectiva/${year}${query(null, kind)}`
+) => `/u/${slug(handle)}/retrospectiva/${year}${query(null, kind, 'films')}`
 
 /** Her Retrospectiva's share image (#628): the link's preview (`og`) or a phone's story. */
 export const publicYearInReviewImagePath = (
@@ -634,8 +637,8 @@ export const claimKeeperSearch = (search: Record<string, unknown>) => ({
 })
 
 /** Why the login did not claim: the engine's reasons, in the page's words. `notas`: her own Pessoa has Notas; `email`:
- * another Pessoa has the Google e-mail. */
-const CLAIM_REFUSALS = ['notas', 'email'] as const
+ * another Pessoa has the Google e-mail; `mudou`: another claim of hers went first. */
+const CLAIM_REFUSALS = ['notas', 'email', 'mudou'] as const
 export type ClaimRefusal = (typeof CLAIM_REFUSALS)[number]
 
 export const claimSearch = (search: Record<string, unknown>) => ({
@@ -649,13 +652,13 @@ export const isClaimKey = (value: unknown): value is string =>
 
 // Where a login goes back to (#1175): a title's page, which anyone opens, sends a visitor to `/entrar?voltar=<its
 // path>`, and the login lands her there again. A title, a name (#1633), a membership link (#1847) or a TV
-// pairing code (#1810) or Explorar or the Lançamentos with its query (#2061, #2062), or a page the TV's QR opens on
+// pairing code (#1810), an approval's QR (#3039) or Explorar or the Lançamentos with its query (#2061, #2062), or a page the TV's QR opens on
 // the phone (Importar, Dados e apps, the Casas, #2173), or Meu gosto right after a claim, past the sign-up step (#2534), or the app's
 // sign-in (#3198), which asks her on its page, is a way back: the value travels in a link anyone can write, so it is never an address. Client-safe and tiny: `/entrar`
 // reads it in the entry chunk.
 
 const LOGIN_DESTINATION =
-  /^\/(((filme|serie)\/tt|nome\/Q)\d{1,12}|casas(\/[a-z0-9-]+#membros)?|tv(\?codigo=[A-HJ-NP-Z]{8}(&celular=sim)?)?|meu-gosto(\/(conta|audio#pin|importar|dados)|\?reivindicada=1)|(explorar|lancamentos|oauth\/authorize)(\?[\w.~%+=&,*-]{1,1500})?)?$/
+  /^\/(?:(?:(?:filme|serie)\/tt|nome\/Q)\d{1,12}|casas\/[a-z0-9-]+(?:#membros|\?aparelho=[\w%&=-]+#tvs)|tv(?:\?codigo=[A-HJ-NP-Z]{8}(?:&celular=sim)?)?|meu-gosto(?:\/(?:conta|audio#pin|importar|dados)|\?reivindicada=1)|casas|(?:explorar|lancamentos|oauth\/authorize)(?:\?[\w.~%+=&,*-]{1,1500})?)$|^\/$/
 
 /** Only a recognized local destination may survive login. */
 export const loginBack = (value: unknown): string | undefined =>

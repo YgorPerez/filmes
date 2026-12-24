@@ -18,7 +18,7 @@ export const DIARY = {
   off: 'Só você vê seu Diário. Mude em Perfil público.',
   empty: {
     title: 'Nada no Diário ainda',
-    body: 'Dê nota a um filme que você viu, ou traga seu histórico do Letterboxd ou do Trakt.',
+    body: 'Dê nota a um título que você viu, ou traga seu histórico do Letterboxd ou do Trakt.',
   },
   /** Her marked Episódios, which only she sees. */
   episodes: 'Episódios que você marcou',

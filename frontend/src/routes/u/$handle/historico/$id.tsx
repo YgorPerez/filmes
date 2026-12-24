@@ -17,6 +17,8 @@ import {
 } from '#/ui/history-watch-page'
 import { PageSkeleton } from '#/ui/page-skeleton'
 import { ProfileDiary } from '#/ui/profile-diary'
+import { kindFields, type KindFields } from '@filmes/finder/kind-choices'
+import { kindSearch } from '#/content/kinds-address'
 import { followerIn, WHOLE } from '#/ui/profile-top'
 import { loadProfile } from '#/ui/social-queries'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
@@ -100,6 +102,28 @@ function EntryPending() {
   )
 }
 
+/** The Diário itself, under the kinds of the address (#3189). */
+function WholeDiary({ asFollower }: { asFollower: boolean }) {
+  const { handle } = Route.useParams()
+  const search = Route.useSearch()
+  const navigate = Route.useNavigate()
+  const goTo = (next: KindFields) =>
+    void navigate({
+      // `como`, which no validated search names, stays.
+      search: kindSearch(next),
+      replace: true,
+      resetScroll: false,
+    })
+  return (
+    <ProfileDiary
+      handle={handle}
+      asFollower={asFollower && followerIn(search)}
+      kinds={kindFields(search)}
+      onKinds={goTo}
+    />
+  )
+}
+
 function EntryRoute() {
   const { owner } = Route.useRouteContext()
   const { page, reactions } = Route.useLoaderData()
@@ -108,10 +132,7 @@ function EntryRoute() {
   if (page === null)
     return (
       <PublicShell owner={owner} handle={handle}>
-        <ProfileDiary
-          handle={handle}
-          asFollower={owner?.person === handle && followerIn(search)}
-        />
+        <WholeDiary asFollower={owner?.person === handle} />
       </PublicShell>
     )
   const notice = (

@@ -13,6 +13,20 @@ export type ReleaseNote = {
 /** The newest first. */
 export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
   {
+    date: '2026-12-24',
+    title: 'Filtros por toque',
+    notes: [
+      'Nos Filtros, toque uma vez para incluir, duas para excluir e três para limpar. Os rápidos do Explorar também estão lá.',
+      'Filmes, Séries e Anime combinam entre si, e Ano é um filtro só.',
+      'A página de um ator ou diretor mostra os filmes numa grade de pôsteres, e as séries têm as fotos do elenco.',
+      'O Diário mostra sua Nota no pôster e o dia embaixo.',
+      'No celular, a tela cheia do site deita o vídeo, e os botões ficam no meio da imagem.',
+      'Voz lista só os idiomas que podem tocar, com nomes simples.',
+      'Enquanto o filme carrega, a tela é calma. O jogo de espera só começa quando você toca ou aperta OK.',
+      'Uma página lenta mostra o esqueleto dela e, se não chegar, diz o que houve.',
+    ],
+  },
+  {
     date: '2026-12-23',
     title: 'O Finder redesenhado',
     notes: [
@@ -28,6 +42,10 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'No computador e na TV, o destaque do Início toca o trailer, com um botão para parar.',
       'No Explorar, Dar notas vem primeiro. No ⋯ de um card, dê nota, marque Já vi ou guarde na Minha lista.',
       'Relatar problema conta o que deu errado, no site, no celular e na TV.',
+      'O celular vira o controle da TV: leia o QR de Conectar celular, no menu dela, e use setas, volume e teclado.',
+      'Com o Finder fechado na TV, o mesmo controle comanda a TV toda, no mesmo Wi-Fi: toque em Controlar a TV toda.',
+      'Assistir na TV, na página de um filme ou episódio, manda o título do celular para a TV.',
+      'No computador, Controlar TV fica na página da Casa, em Ajustes técnicos, Aparelhos.',
     ],
   },
   {

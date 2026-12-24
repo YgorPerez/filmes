@@ -87,6 +87,13 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         val media = link?.let { suppliedLink(it) ?: return promise.resolve("invalid") }
         supplied.open(activity, media) { promise.resolve(it) }
     }
+    private val scanner = QrLauncher().also { context.addActivityEventListener(it) }
+
+    /** Ler QR (#3038): answers what `scan-qr.ts` reads. */
+    fun scanQr(promise: Promise) {
+        val activity = reactApplicationContext.currentActivity ?: return promise.resolve(QrLauncher.CANCELED)
+        scanner.open(activity) { promise.resolve(it) }
+    }
     private val pages = SavedPages(context)
     // Kept pages answer apart from the network, which may hold the worker for a minute.
     private val shelfWorker = Executors.newSingleThreadExecutor()
@@ -115,6 +122,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     private val remote = LiveSocket(store) { frame ->
         reactApplicationContext.emitDeviceEvent("FinderControl", frame.toString())
     }
+    /** The TV's side of the same connection (#3035). */
+    private val host by lazy { LiveHost.of(context) }
     private val deliveryWorker = Executors.newSingleThreadScheduledExecutor()
     private fun retryDepartures(delay: Long = 5) {
         if (deliveryWorker.isShutdown || !store.hasDepartures()) return
@@ -165,7 +174,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         failureWorker.execute {
             runCatching {
                 val (people, guest) = store.waiting.watching()
-                val login = store.waiting.loginOf(people, guest)
+                val login = store.waiting.loginOf(guest)
                 for (crash in AppCrashes.collect(context)) {
                     val at = crash.remove("at") as Long
                     store.waiting.keep(login, people, requests.failures.reportOf(context, crash), at)
@@ -206,7 +215,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         PlaybackSettingsLink.recover = null
         if (PlaybackSettingsLink.downloads === downloads) PlaybackSettingsLink.downloads = null
         connectivity?.unregisterNetworkCallback(network)
-        reactApplicationContext.runOnUiQueueThread { remote.close() }
+        reactApplicationContext.runOnUiQueueThread {
+            remote.close()
+            VolumeKeys.open = null
+        }
+        wholeTv?.shutdown()
         downloads.close()
         worker.shutdownNow()
         shelfWorker.shutdownNow()
@@ -223,7 +236,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     fun updateScreen(safe: Boolean) { safeScreen = safe }
 
     private val updates = AppUpdates(context, {
-        safeScreen && !editing && !remote.connected() && !playback.active() &&
+        safeScreen && !editing && !remote.busy() && host?.busy() != true && !playback.active() &&
             reactApplicationContext.lifecycleState == com.facebook.react.common.LifecycleState.RESUMED &&
             worker.activeCount == 0 && worker.queue.isEmpty() && runCatching { !store.pendingSync() }.getOrDefault(false)
     })
@@ -249,15 +262,27 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
     }
 
     fun control(action: String, body: String) {
-        if (reactApplicationContext.isTelevision()) return
         reactApplicationContext.runOnUiQueueThread {
+            host?.let { return@runOnUiQueueThread it.page(action, body) }
             when (action) {
                 "open" -> store.deviceToken()?.let { remote.connect(it, body) }
                 "send" -> remote.send(body)
                 "close" -> remote.close()
+                // The phone's side buttons belong to the TV while its remote is on the screen (#3036).
+                "volume" -> VolumeKeys.open = if (body == "on") VolumeKeys { change ->
+                    reactApplicationContext.emitDeviceEvent("FinderVolumeKey", change)
+                } else null
             }
         }
     }
+
+    /** The remote of the whole TV (#3145). None on a TV. */
+    private val wholeTv = if (context.isTelevision()) null else
+        WholeTv(store.wholeTvs, AndroidTvKeys, AndroidTvSearch(context), { context.onWifi() }) { frame ->
+            reactApplicationContext.emitDeviceEvent("FinderWholeTv", frame.toString())
+        }
+
+    fun wholeTv(action: String, body: String) { wholeTv?.act(action, JSONObject(body)) }
 
     private val practice by lazy { reactApplicationContext.getSharedPreferences("finder_voting", 0) }
 
@@ -274,7 +299,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
 
     private fun login(action: String, body: String? = null): Pair<Int, String> {
         val builder = Request.Builder().url("$ORIGIN/api/tv/$action")
-        if (action == "codigo")
+        // What it is, so that a phone never takes the place of a TV (#3035).
+        if (action != "token")
             builder.header("X-Finder-Device", if (reactApplicationContext.isTelevision()) "android-tv" else "android-phone")
         if (action == "token") builder.header("Authorization", "Bearer ${requireNotNull(pending)}")
         builder.post((body ?: "{}").toRequestBody("application/json".toMediaType()))
@@ -283,23 +309,33 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
 
+    /** Puts this phone or TV in a Casa, by any of the ways in. */
+    private fun enterCasa(access: JSONObject): String {
+        downloads.cancel()
+        pending = null
+        val entered = store.acceptGrant(access)
+        reactApplicationContext.runOnUiQueueThread { host?.signedIn() }
+        return entered
+    }
+
     /** Sua Conta (#2102): the Entrada pessoal's steps and reads. The tokens stay in PersonalAccount. */
     private fun personal(input: JSONObject, promise: Promise) {
         when (input.getString("op")) {
             "autorizar-perfil" -> {
-                val status = requests.approveSelf(account, input.getString("device"))
+                val status = requests.approveSelf(account, input.getString("device"), input.optString("person").ifEmpty { null })
                 if (status == 401) promise.reject("pair", "Sign in again")
-                else promise.resolve(JSONObject().put("ok", status == 200).toString())
+                else promise.resolve(JSONObject().put("ok", status == 200).put("confirm", status == null).toString())
             }
             "edicoes" -> promise.resolve(account.edits(input).toString())
             "leitor" -> promise.resolve(JSONObject().put("person", account.reader()).toString())
-            "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn()).toString())
+            "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn())
+                .put("casa", store.deviceToken() != null).put("person", account.person()).toString())
             "entrar" -> promise.resolve(account.start().toString())
             // Never in this app, so the page is where she is signed in; its address has no secret (#3198).
             "continuar" ->
-                if (openBrowser(account.askBrowser())) promise.resolve("{}")
+                if (openBrowser(account.askBrowser(casa = store.canPair()))) promise.resolve("{}")
                 else promise.reject("missing", "No browser")
-            "voltar" -> promise.resolve(JSONObject().put("status", account.comeBack(input.getString("link"))).toString())
+            "voltar" -> promise.resolve(JSONObject().put("status", account.comeBack(input.getString("link")) { enterCasa(it) }).toString())
             "confirmar" -> promise.resolve(JSONObject().put("status", account.poll()).toString())
             "sair" -> {
                 account.signOut()
@@ -310,7 +346,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 // The one-use link never crosses the bridge: the browser gets it here. Without one, the plain page,
                 // where she signs in with Google.
                 val path = input.getString("path")
-                if (openBrowser(account.siteLink(path) ?: "$ORIGIN$path")) promise.resolve("{}")
+                if (openBrowser(requests.siteLink(account, path, input.optString("person").ifEmpty { null }) ?: "$ORIGIN$path")) promise.resolve("{}")
                 else promise.reject("missing", "No browser")
             }
             "ler" -> {
@@ -486,8 +522,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             }
             return@execute
         }
-        val login = store.waiting.loginOf(watchers, guest)
-        val bearer = requests.reporter(guest, watchers, store.deviceToken(), account)
+        val login = store.waiting.loginOf(guest)
+        val bearer = requests.reporter(guest, store.deviceToken(), account)
         // The network takes its time apart from the screens' requests.
         failureWorker.execute {
             val report = input.optJSONObject("report")
@@ -509,8 +545,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             picture = !guest) {
             // Only [worker] may refresh her Conta's token.
             worker.submit(java.util.concurrent.Callable {
-                requests.reporter(guest, watchers, store.deviceToken(), account).also {
-                    if (it == null && store.waiting.loginOf(watchers, guest) != WaitingFailures.Login.GUEST) throw java.io.IOException("No login now")
+                requests.reporter(guest, store.deviceToken(), account).also {
+                    if (it == null && store.waiting.loginOf(guest) != WaitingFailures.Login.GUEST) throw java.io.IOException("No login now")
                 }
             }).get()
         }, failureWorker, requests.failures).show()
@@ -645,6 +681,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     promise.resolve(siteQr(JSONObject(requireNotNull(body)).getString("path"), reactApplicationContext).toString())
                     return@execute
                 }
+                if (action == "qr") {
+                    val url = JSONObject(requireNotNull(body)).getString("url")
+                    promise.resolve(finderQr(url, reactApplicationContext).toString())
+                    return@execute
+                }
                 if (action == "catalogo-local") {
                     val data = JSONObject(requireNotNull(body))
                     val key = data.getString("key")
@@ -699,7 +740,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     "entrar" -> login(action, requireNotNull(body))
                     "amigos", "gosto",
                     "lista-criar", "lista-salvar",
-                    "nome", "importar", "baixar", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "transmitir", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
+                    "nome", "importar", "baixar", "administrar", "desbloquear", "perfis", "prateleiras", "perfil", "lista", "estatisticas", "remover", "buscar", "explorar", "episodios", "sessao", "assistida", "titulo", "acao",
                     "sessoes", "sessao-ler", "sessao-votar", "sessao-contar", "sessao-editar", "hoje", "retomar",
                     "desmarcar-episodio", "diario", "termos-reproducao", "relatorios" ->
                         requests.request(action, requireNotNull(token), body)
@@ -735,10 +776,6 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     }, "Device request failed")
                     return@execute
                 }
-                if (action == "transmitir") {
-                    promise.resolve(data)
-                    return@execute
-                }
                 val result = JSONObject(data)
                 if (action == "relatorios") result.optJSONObject("reports")?.let {
                     store.waiting.leave(listOf(JSONObject(requireNotNull(body)).getString("person")), it.optBoolean("automatic"))
@@ -751,7 +788,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 }
                 when (action) {
                     "sessao-ler" -> {
-                        val view = sessionScreen(result, reactApplicationContext.isTelevision(), reactApplicationContext)
+                        val view = sessionScreen(result, reactApplicationContext)
                         promise.resolve(view.toString())
                         return@execute
                     }
@@ -766,9 +803,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                             promise.resolve("""{"status":"pending"}""")
                         } else {
                             require(status == 200)
-                            downloads.cancel()
-                            pending = null
-                            promise.resolve(store.acceptGrant(result))
+                            promise.resolve(enterCasa(result))
                         }
                         return@execute
                     }

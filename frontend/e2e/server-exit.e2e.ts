@@ -2,9 +2,9 @@
 // holds it. Each test starts a server of its own beside the file's.
 import { once } from 'node:events'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { connect, createServer, type AddressInfo } from 'node:net'
+import { connect } from 'node:net'
+import { endOwnServers, endsWithTest, GUARD, startServer } from './own-server'
 import { expect, test } from './server-test'
-import { appEnv } from './servers'
 
 /** The deploy's `docker stop` waits 30 s; the server promises 7. */
 const EXITS_WITHIN_MS = 10_000
@@ -13,49 +13,9 @@ const EXITS_WITHIN_MS = 10_000
 const BUSY_WORKER =
   'data:text/javascript,import{Worker}from"node:worker_threads";new(Worker)("for(;;);",{eval:true})'
 
-/** A run that is killed takes these servers along too (`run.ts`). */
-const GUARD = ['--import', './e2e/end-with-parent.ts']
-
-const started: ChildProcess[] = []
-test.afterEach(() => {
-  for (const server of started.splice(0)) server.kill('SIGKILL')
-})
-
-async function freePort() {
-  const probe = createServer().listen(0, 'localhost')
-  await once(probe, 'listening')
-  const { port } = probe.address() as AddressInfo
-  probe.close()
-  await once(probe, 'close')
-  return port
-}
-
-async function start(...nodeOptions: string[]) {
-  const port = await freePort()
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
-    ...appEnv('server-exit.e2e.ts'),
-    PORT: String(port),
-  }
-  // With either, the server skips the graceful stop production has.
-  delete env.CI
-  delete env.TEST
-  const args = [...GUARD, ...nodeOptions, '.output/server/index.mjs']
-  const server = spawn(process.execPath, args, {
-    env,
-    stdio: ['pipe', 'pipe', 'pipe'],
-  })
-  started.push(server)
-  server.stdout.resume()
-  server.stderr.resume()
-  const answers = () =>
-    fetch(`http://localhost:${port}/entrar`).then(
-      (response) => response.status,
-      () => 0,
-    )
-  await expect.poll(answers, { timeout: 20_000 }).toBe(200)
-  return { server, port, answers }
-}
+const start = (...nodeOptions: string[]) =>
+  startServer('server-exit.e2e.ts', ...nodeOptions)
+test.afterEach(endOwnServers)
 
 async function exitCode(server: ChildProcess, signal: 'SIGTERM' | 'SIGINT') {
   const ended = once(server, 'exit', {
@@ -127,7 +87,7 @@ test('what the run starts ends when the run is killed', async () => {
     ],
     { stdio: ['ignore', 'pipe', 'inherit'] },
   )
-  started.push(run)
+  endsWithTest(run)
   const [line] = await once(run.stdout, 'data')
   const child = Number(String(line))
   const alive = () => {

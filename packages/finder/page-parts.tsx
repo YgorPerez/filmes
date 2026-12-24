@@ -4,6 +4,7 @@
 // `panel.tsx` and `link-list.tsx`.
 import { Children, isValidElement, type ReactNode, type Ref } from 'react'
 import { Platform, Pressable, View } from 'react-native'
+import { Chevron } from './mark-glyph'
 import type { ViewNode } from './native-refs'
 import { cn } from './cn'
 import { Button } from './ui/button'
@@ -65,15 +66,15 @@ export function SectionTitle({ children }: { children: ReactNode }) {
 
 /** What a row ends on: the arrow, which turns while open, or its mark. */
 function RowMark({ mark, expanded }: { mark?: '×' | '+'; expanded?: boolean }) {
+  if (mark === undefined)
+    return (
+      <Chevron
+        to={expanded === undefined ? 'right' : expanded ? 'up' : 'down'}
+      />
+    )
   return (
-    <Text
-      accessible={false}
-      className={cn(
-        'text-title-m text-fg-2',
-        expanded === true && 'rotate-180',
-      )}
-    >
-      {mark ?? (expanded === undefined ? '›' : '⌄')}
+    <Text accessible={false} className="text-title-m text-fg-2">
+      {mark}
     </Text>
   )
 }

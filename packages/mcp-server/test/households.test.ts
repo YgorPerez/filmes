@@ -191,6 +191,19 @@ describe('stats', () => {
     assert.ok(stats.ratings && stats.decades && stats.calendar)
   })
 
+  test('her anime alone, a cut of the same totals', async () => {
+    const { ok, error } = await connect(useFixture(), 'bruno')
+    const seen = { action: 'seen', person: 'dono', film: 'tt9271301' }
+    await ok('person', seen)
+
+    const all = await ok('stats', { person: 'dono' })
+    const anime = await ok('stats', { person: 'dono', kind: 'anime' })
+    const group = await error('stats', { people: ['dono'], kind: 'anime' })
+
+    assert.deepEqual([all.totals.films, anime.totals.films], [12, 1])
+    assert.equal(group.error.code, 'invalid_usage')
+  })
+
   test('a group: the Sessions they shared', async () => {
     const { ok } = await connect(useFixture(), 'bruno')
     await ok('recommend', { attendees: ['dono', 'iara'] })

@@ -6,6 +6,7 @@ import {
   householdTechnicalPath,
   managersLine,
 } from '@filmes/finder/household-page'
+import type { ApprovalRequest } from './approval-request'
 import { householdPath, type HouseholdRefusal } from '#/content/session-request'
 import { Alert } from './ds/notice'
 import { Screen } from './ds/page-head'
@@ -13,6 +14,8 @@ import { HouseholdAccess } from './household-access'
 import { HouseholdDevice, HouseholdDevices } from './household-devices'
 import { HouseholdService, HouseholdServiceRows } from './household-services'
 import {
+  approvalProblem,
+  DEVICE_VIEW,
   deviceOf,
   isService,
   serviceTitle,
@@ -28,8 +31,10 @@ import {
 type TechnicalProps = {
   household: HouseholdPage
   self: string
-  /** What `?ajustes=` asks for. */
-  view: string
+  /** What `?ajustes=` asks for; absent for a QR's approval. */
+  view: string | undefined
+  /** What the QR of a device asks to approve (#3039), on that device's page. */
+  approval?: ApprovalRequest
   refusal: HouseholdRefusal | undefined
   /** What the page's last form did. */
   notice: ReactNode
@@ -38,16 +43,18 @@ type TechnicalProps = {
 export function TechnicalScreen({
   household,
   self,
-  view,
+  approval,
+  view: asked,
   refusal,
   notice,
 }: TechnicalProps) {
   const slug = household.household
+  const view = asked ?? (approval && DEVICE_VIEW + approval.device)
   const list = {
     href: householdTechnicalPath(slug),
     label: HOUSEHOLD_PAGE.technical,
   }
-  if (isService(view))
+  if (view && isService(view))
     return (
       <Screen beside title={serviceTitle(household, view)} back={list}>
         {notice}
@@ -58,12 +65,19 @@ export function TechnicalScreen({
         />
       </Screen>
     )
-  const device = deviceOf(household, view)
+  const device = view && deviceOf(household, view)
+  const problem = approval && approvalProblem(household, self, approval)
   if (device)
     return (
       <Screen beside title={device.label} back={list}>
         {notice}
-        <HouseholdDevice household={household} self={self} device={device} />
+        {problem && <Alert>{problem}</Alert>}
+        <HouseholdDevice
+          household={household}
+          self={self}
+          device={device}
+          approval={approval}
+        />
       </Screen>
     )
   return (
@@ -74,6 +88,7 @@ export function TechnicalScreen({
     >
       {notice}
       {refusal && <Alert>{HOUSEHOLDS.refusals[refusal]}</Alert>}
+      {problem && <Alert>{problem}</Alert>}
       <TechnicalList household={household} self={self} refusal={refusal} />
     </Screen>
   )
@@ -94,7 +109,7 @@ function TechnicalList({
       <div className="flex flex-col gap-section">
         <HouseholdAccess household={household} refused={refusal === 'acesso'} />
         <HouseholdServiceRows household={household} />
-        <HouseholdDevices household={household} />
+        <HouseholdDevices household={household} self={self} />
       </div>
     </>
   )

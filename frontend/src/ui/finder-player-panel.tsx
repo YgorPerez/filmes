@@ -47,6 +47,8 @@ export type PanelGroup = {
   error?: string
   label: string
   value: string
+  /** What plays, by its technical name, for Detalhes (#3185). */
+  playing?: string
   choices: readonly PanelChoice[]
   /** What the group says when it has nothing to choose. */
   empty: string
@@ -109,7 +111,7 @@ function Rows({
       {choice.section && choice.section !== choices[index - 1]?.section && (
         <p className="mt-3 px-2 text-caption text-fg-2">{choice.section}</p>
       )}
-      {choice.label && <ChoiceRow choice={choice} name={name} group={group} />}
+      <ChoiceRow choice={choice} name={name} group={group} />
       {choice.details}
     </div>
   ))
@@ -576,8 +578,8 @@ export type PlayingFact = {
   notes?: readonly (string | false | undefined)[]
 }
 
-/** What is playing (#2055): the source, the audio and the subtitle, as
- * Opções, Voz and Legenda name them. */
+/** What is playing (#2055): the source and the subtitle as Opções and
+ * Legenda name them, the audio by its technical name (#3185). */
 export function PlayingFacts({ facts }: { facts: readonly PlayingFact[] }) {
   const heading = useId()
   return (

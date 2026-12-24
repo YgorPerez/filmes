@@ -13,6 +13,7 @@ import {
   type Weights,
 } from '../runtime/EngineError.ts'
 import { Run, cachedRead } from '../runtime/Run.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
 import {
   Tmdb,
   TMDB_ATTRIBUTION,
@@ -282,6 +283,45 @@ export const filmCovers = (
     return Object.fromEntries(
       request.films.map((id) => [id, cards.get(id)?.poster ?? null]),
     )
+  })
+
+export interface PeoplePhotosRequest {
+  /** Wikidata ids. */
+  readonly people: ReadonlyArray<string>
+}
+
+const ACTORS = `SELECT item, min(imdb) AS imdb FROM atores_imdb
+  WHERE item IN (SELECT value FROM json_each(?1)) GROUP BY item`
+
+/** Each person's photo URL, or null, by Wikidata id (#3194): looked up as
+ * the page of her name does, and never an error. */
+export const peoplePhotos = ({
+  people,
+}: PeoplePhotosRequest): Effect.Effect<
+  Record<string, string | null>,
+  never,
+  Sqlite | Tmdb | Run
+> =>
+  Effect.gen(function* () {
+    const rows = yield* (yield* Sqlite)
+      .read((db) => db.all(ACTORS, JSON.stringify(people)))
+      .pipe(Effect.orElseSucceed(() => []))
+    const imdb = new Map(
+      rows.map((row) => [text(row, 'item'), text(row, 'imdb')]),
+    )
+    const tmdb = yield* Tmdb
+    const photos = yield* Effect.forEach(
+      people,
+      (wikidata) =>
+        Effect.map(
+          tmdb
+            .personPhoto({ imdb: imdb.get(wikidata) ?? null, wikidata })
+            .pipe(Effect.orElseSucceed(() => null)),
+          (photo) => [wikidata, photo] as const,
+        ),
+      { concurrency: ON_DEMAND_CONCURRENCY },
+    )
+    return Object.fromEntries(photos)
   })
 
 // What a screen shows so a Pessoa knows a film before she rates it (#274): the Catalog's year, runtime and
@@ -1193,7 +1233,7 @@ export const NAME_ROLES = [
 export type NameRole = (typeof NAME_ROLES)[number]
 
 /** One film of the name, in one role. */
-export interface NameFilm {
+export interface NameFilm extends TitleKindMark {
   readonly id: string
   /** The Brazilian title (`titulo_br`), else the original. */
   readonly title: string
@@ -1254,7 +1294,7 @@ export interface NamePage {
 
 const FILMS_SQL = `
   SELECT a.predicado, f.id, f.titulo, f.titulo_original, f.titulo_br, f.ano,
-         f.nota_imdb, f.votos, min(c.ordem) AS ordem,
+         f.nota_imdb, f.votos, min(c.ordem) AS ordem, ${titleKindSql('f')},
          (SELECT max(n.nota) FROM notas_vigentes n
            WHERE n.pessoa = ?2 AND n.filme_id = f.id AND n.tipo = 'nota') AS nota,
          EXISTS (SELECT 1 FROM ja_vistos v
@@ -1276,6 +1316,7 @@ const filmOf = (row: Row, viewer: boolean): NameFilm => {
   return {
     id: text(row, 'id'),
     ...titlesOfRow(row),
+    ...titleKindOf(row),
     year: numOrNull(row, 'ano'),
     imdbRating: rating,
     imdbRatingText: rating === null ? null : imdbRatingLabel(rating),

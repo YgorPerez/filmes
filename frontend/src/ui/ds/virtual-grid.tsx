@@ -402,6 +402,26 @@ export function VirtualGrid<T>({
   )
 }
 
+/** How far from the screen the end calls the next page: a few lines of posters, so scrolling seldom meets it. */
+const AHEAD = '1600px'
+
+/** Calls `ask` when the element the ref is on is near the screen. */
+export function useNearEnd(ask: (() => void) | undefined) {
+  const [end, setEnd] = useState<Element | null>(null)
+  useEffect(() => {
+    if (!end || !ask) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) ask()
+      },
+      { rootMargin: `${AHEAD} 0px` },
+    )
+    observer.observe(end)
+    return () => observer.disconnect()
+  }, [end, ask])
+  return setEnd
+}
+
 // The foot of a list that grows as it scrolls (#992): while the next page comes, the skeletons of what will land,
 // cards or rows (no spinner, and the waiting words only for the screen reader, #1237); when it did not come, why; and
 // the button that asks by hand (by keyboard, where scrolling did not, or after a page that did not come).

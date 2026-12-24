@@ -17,6 +17,7 @@ import {
   releasesAskForAPessoa,
   visitorReleasesSearch,
   groupStatsPath,
+  statsPath,
 } from './paths'
 import { restoreSearch } from '#/content/taste-search'
 import {
@@ -30,6 +31,7 @@ import {
   searchKind,
   searchYear,
 } from '#/content/stats-search'
+import { galleryOf } from '@filmes/finder/stats-gallery'
 import {
   browseRequestOf,
   filtersOn,
@@ -66,6 +68,8 @@ import {
   groupReviewAddress as groupReview,
   pairOfSlugs,
   statsAddress,
+  entriesPage,
+  titlesPage,
   pathYear,
   reviewAddress,
   publicReviewAddress,
@@ -164,6 +168,24 @@ describe('paths', () => {
     for (const page of ['/meu-gosto/importar', '/meu-gosto/dados', '/casas'])
       expect(loginBack(page)).toBe(page)
     for (const other of ['/casas/x', '/meu-gosto/importar?x=1', '/casasx'])
+      expect(loginBack(other)).toBeUndefined()
+  })
+
+  it('takes the approval a device’s QR opens back whole (#3039)', () => {
+    const casa = '/casas/casa-do-bruno?aparelho='
+    const device = '3f2a9c0d1e4b5a68'
+    for (const page of [
+      `${casa}${device}&aprovar=ADM-0123ABCDEF#tvs`,
+      `${casa}${device}&aprovar=EU-0123ABCDEF&perfil=iara#tvs`,
+      // A value of digits alone may come quoted.
+      `${casa}%221234567890123456%22&aprovar=ADM-0123ABCDEF#tvs`,
+    ])
+      expect(loginBack(page)).toBe(page)
+    for (const other of [
+      `${casa}${device}&aprovar=ADM-0123ABCDEF`,
+      `${casa}${device}&aprovar=//evil.example#tvs`,
+      `${casa}${device}&aprovar=ADM-0123ABCDEF&voltar=/x#tvs`,
+    ])
       expect(loginBack(other)).toBeUndefined()
   })
 
@@ -1363,11 +1385,71 @@ describe('profile', () => {
       expect(kindSearch(undefined)).toBeUndefined()
     })
 
+    it('counts everything on the Estatísticas unless the address says (#3193)', () => {
+      expect(searchKind(undefined, 'all')).toBe('all')
+      expect(searchKind('novela', 'all')).toBe('all')
+      expect(kindSearch('tudo', 'all')).toBeUndefined()
+      expect(kindSearch('filmes', 'all')).toBe('filmes')
+      expect(statsPath('bruno', 2025)).toBe(
+        '/pessoas/bruno/estatisticas?ano=2025',
+      )
+      expect(statsPath('bruno', null, 'anime')).toBe(
+        '/pessoas/bruno/estatisticas?tipo=anime',
+      )
+      expect(titlesPage({ of: 'month:11', offset: 12 })).toEqual({
+        of: 'month:11',
+        offset: 12,
+      })
+      expect(() => titlesPage({ of: 3 })).toThrow('value required')
+    })
+
+    it('asks for a list, the most seen first unless said (#3194)', () => {
+      expect(entriesPage({ of: 'directors' })).toEqual({
+        of: 'directors',
+        order: 'watched',
+        offset: 0,
+      })
+      expect(entriesPage({ of: 'genres', order: 'rated', offset: 60 })).toEqual(
+        { of: 'genres', order: 'rated', offset: 60 },
+      )
+      expect(() => entriesPage({ of: 'x'.repeat(200) })).toThrow(
+        'list required',
+      )
+    })
+
+    it('opens what a list of the Estatísticas has in the Galeria (#3194)', () => {
+      const hers = { own: true, kind: 'all' } as const
+      const other = { own: false, kind: 'all' } as const
+      expect(galleryOf('directors/Q1', hers)).toEqual({ com: 'Q1' })
+      expect(galleryOf('creators/Q1', hers)).toEqual({
+        tipo: 'serie',
+        com: 'Q1',
+      })
+      expect(galleryOf('genres/Drama', { own: true, kind: 'shows' })).toEqual({
+        tipo: 'serie',
+        genero: 'Drama',
+      })
+      expect(galleryOf('decade:1990', hers)).toEqual({ decada: 1990 })
+      expect(galleryOf('awards/Q2/left', hers)).toEqual({
+        premio: 'Q2',
+        visto: 'nao',
+      })
+      expect(galleryOf('awards/Q2/left', other)).toEqual({ premio: 'Q2' })
+      expect(galleryOf('lists/top-rated/seen', hers)).toEqual({
+        maior_nota: 'sim',
+      })
+      expect(galleryOf('filmLists/watchlist/seen', hers)).toEqual({
+        lista: 'sim',
+      })
+      expect(galleryOf('filmLists/watchlist/seen', other)).toBeNull()
+      expect(galleryOf('month:11', hers)).toBeNull()
+    })
+
     it('takes her slug, the year tab, or all time, and the kind', () => {
       expect(statsAddress({ person: 'bruno', year: '2025' })).toEqual({
         person: 'bruno',
         year: 2025,
-        kind: 'films',
+        kind: 'all',
       })
       expect(statsAddress({ person: 'bruno', kind: 'shows' })).toEqual({
         person: 'bruno',
@@ -1375,7 +1457,7 @@ describe('profile', () => {
         kind: 'shows',
       })
       expect(statsAddress({ person: 'bruno', kind: 'tudo' })).toMatchObject({
-        kind: 'films',
+        kind: 'all',
       })
       expect(() => statsAddress(undefined)).toThrow('slug required')
       expect(pairOfSlugs({ a: 'bruno', b: 'iara' })).toEqual({
@@ -1392,7 +1474,11 @@ describe('profile', () => {
       expect(reviewAddress({ person: 'bruno', year: 2025 })).toEqual({
         person: 'bruno',
         year: 2025,
+        kind: 'all',
       })
+      expect(
+        reviewAddress({ person: 'bruno', year: 2025, kind: 'shows' }).kind,
+      ).toBe('shows')
       expect(() => reviewAddress({ person: 'bruno', year: '2025' })).toThrow(
         'year required',
       )
@@ -1430,15 +1516,18 @@ describe('profile', () => {
       expect(publicStatsAddress({ handle: 'ana', year: 2024 })).toEqual({
         handle: 'ana',
         year: 2024,
+        kind: 'all',
       })
       expect(publicStatsAddress({ handle: 'ana' })).toEqual({
         handle: 'ana',
         year: null,
+        kind: 'all',
       })
       expect(() => publicStatsAddress(undefined)).toThrow('slug required')
       expect(publicReviewAddress({ handle: 'ana', year: 2024 })).toEqual({
         handle: 'ana',
         year: 2024,
+        kind: 'all',
       })
       expect(() => publicReviewAddress({ handle: 'ana' })).toThrow(
         'year required',

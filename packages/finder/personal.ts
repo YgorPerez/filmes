@@ -2,6 +2,7 @@
 // through, and do what they offer (#2155), and the words they say. What `/api/pessoal/*` answers are the site's own
 // view models (`social-views.ts`). The native module keeps the tokens; this only sees the code to confirm and the JSON.
 
+import type { KindFields } from './kind-choices.ts'
 import { editQueue, type Edit, type Answer } from './edits.ts'
 import { shortDate } from './dates.ts'
 import {
@@ -16,11 +17,12 @@ import {
   type ReviewTarget,
   statsOf,
 } from './personal-stats.ts'
+import { statsReads } from './stats-reads.ts'
 import { plural } from './words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
 import type { SessionView } from './session-view.ts'
-import type { SitePath } from './site-pages.ts'
+import type { QrPath, SitePath } from './site-pages.ts'
 import type {
   FeedItemView,
   BlockView,
@@ -69,6 +71,7 @@ type Request = (
   body: Record<string, unknown>,
 ) => Promise<unknown>
 
+const RETURNS = ['done', 'unpaired', 'none'] as const
 const POLLS: readonly PersonalPoll[] = ['pending', 'done', 'expired', 'denied']
 
 /** The answer as `T` when `valid` says it is one, or the error. */
@@ -102,15 +105,22 @@ export type ShowProgress = {
 export function personalClient(request: Request, origin = '') {
   const queues = new Map<string, ReturnType<typeof editQueue>>()
   const listeners = new Set<(author: string, sent: number) => void>()
-  async function signedIn() {
-    const state = await request('conta', { op: 'estado' })
-    return (
-      !!state &&
-      typeof state === 'object' &&
-      'signedIn' in state &&
-      state.signedIn === true
-    )
+  /** Whether her Conta may open here, and whether the phone is in no Casa
+   * (#3198): the native side's word for both (`AccountGuard.kt`). `person`:
+   * whose Conta it was when the site last answered (#3199). */
+  async function access() {
+    const state = (await request('conta', { op: 'estado' })) as {
+      signedIn?: unknown
+      casa?: unknown
+      person?: unknown
+    } | null
+    return {
+      person: typeof state?.person === 'string' ? state.person : undefined,
+      signedIn: state?.signedIn === true,
+      alone: state?.casa === false,
+    }
   }
+  const signedIn = async () => (await access()).signedIn
   const read = (
     path: string,
     fields: Record<string, string | null | undefined | false> = {},
@@ -247,16 +257,20 @@ export function personalClient(request: Request, origin = '') {
         (v) => v.ok === true,
       )
     },
-    async authorizeProfile(this: void, device: string) {
+    /** Her Conta approves the page that edits her profile: with `inUse`, the
+     * profile she is in, or once the browser confirmed her for this page. The
+     * phone checks both, and `absent` asks for the browser (#3198). */
+    async authorizeProfile(this: void, device: string, inUse?: string) {
       if (!(await signedIn())) return 'absent' as const
-      const result = await request('conta', { op: 'autorizar-perfil', device })
-      return !!result &&
-        typeof result === 'object' &&
-        'ok' in result &&
-        result.ok === true
-        ? ('approved' as const)
-        : ('denied' as const)
+      const { ok, confirm } = ((await request('conta', {
+        op: 'autorizar-perfil',
+        device,
+        person: inUse,
+      })) ?? {}) as { ok?: unknown; confirm?: unknown }
+      if (ok === true) return 'approved' as const
+      return confirm === true ? ('absent' as const) : ('denied' as const)
     },
+    access,
     signedIn,
     async start(this: void): Promise<PersonalPairing> {
       const { code, url } = (await request('conta', {
@@ -270,12 +284,13 @@ export function personalClient(request: Request, origin = '') {
     async askBrowser(this: void) {
       await request('conta', { op: 'continuar' })
     },
-    /** The link the browser came back with: `none` when this phone did not ask for it. */
+    /** The link the browser came back with: `none` when this phone did not ask for it, `unpaired` when she is in and
+     * the Casa she chose is not (#3199). */
     async comeBack(this: void, link: string) {
       const { status } = (await request('conta', { op: 'voltar', link })) as {
         status?: string
       }
-      return status === 'done' || status === 'none' ? status : 'expired'
+      return RETURNS.find((known) => known === status) ?? 'expired'
     },
     async poll(this: void): Promise<PersonalPoll> {
       const { status } = (await request('conta', { op: 'confirmar' })) as {
@@ -298,12 +313,14 @@ export function personalClient(request: Request, origin = '') {
       before?: string | null,
       of?: string | null,
       asFollower = false,
+      kinds?: KindFields,
     ) {
       return shaped<HistoryView>(
         await read('historico', {
           antes: before,
           de: of,
           como: asFollower && 'seguidor',
+          ...kinds,
         }),
         'history',
         (page) => isPage(page) && typeof page.total === 'number',
@@ -341,9 +358,17 @@ export function personalClient(request: Request, origin = '') {
         }),
       )
     },
+    /** Her whole Estatísticas, a page at a time (#3195). */
+    statsPages: statsReads((asked) => read('estatisticas', asked)),
     async listFilms(this: void, query: string) {
       const result = (await read('lista-filmes', { q: query })) as {
-        films: { id: string; title: string; year: number | null }[]
+        films: {
+          id: string
+          title: string
+          year: number | null
+          kind: 'film' | 'show'
+          anime?: true
+        }[]
       }
       if (!Array.isArray(result.films)) throw new Error('Invalid films')
       return result.films
@@ -458,7 +483,7 @@ export function personalClient(request: Request, origin = '') {
       )
       return 'same' in view ? null : view
     },
-    /** Her Voto, her Hoje é este or her Pedir filme, as herself (#2172). */
+    /** Her Voto, her Hoje é este or her O que assistir?, as herself (#2172). */
     async sessionAct(this: void, action: SessionAction, body: object) {
       const done = (await request('conta', {
         op: 'agir',
@@ -468,8 +493,6 @@ export function personalClient(request: Request, origin = '') {
       if (!done?.ok) throw new Error(done?.error ?? 'Invalid action response')
       return done
     },
-    /** Opens a page of the site in the browser, signed in as her (#2173): the native side asks the server for a
-     * one-use link with her token and opens it, so the link never reaches JS. */
     importFile(person: string, input: Record<string, unknown>) {
       return request('conta', {
         op: 'agir',
@@ -477,8 +500,11 @@ export function personalClient(request: Request, origin = '') {
         body: { ...input, person },
       })
     },
-    async openSite(this: void, path: SitePath) {
-      await request('conta', { op: 'site', path })
+    /** Opens a page of the site in the browser, signed in as her (#2173): the native side asks the server for a
+     * one-use link with her token and opens it, so the link never reaches JS. `person`: whose profile is open, which
+     * a QR's page needs to open as her in a Casa. */
+    async openSite(this: void, path: SitePath | QrPath, person?: string) {
+      await request('conta', { op: 'site', path, person })
     },
     async signOut(this: void) {
       await request('conta', { op: 'sair' })
@@ -631,14 +657,11 @@ export function writeupDetails(writeup: WriteupView) {
 }
 
 /** Where she stands: out, or in with her Perfil (Favoritos and Listas) and the first page of her Histórico. A refused
- * sign-in (`pair`) is out. `viewer` is the profile in use; `alone`, no Casa is connected, so there is no other. */
-export async function signedInState(
-  account: PersonalClient,
-  viewer?: string,
-  alone = false,
-) {
+ * sign-in (`pair`) is out. `viewer` is the profile in use; with no Casa there is no other. */
+export async function signedInState(account: PersonalClient, viewer?: string) {
   try {
-    if (!(await account.signedIn())) return { kind: 'out' } as const
+    const { signedIn, alone } = await account.access()
+    if (!signedIn) return { kind: 'out' } as const
     if (!viewer && !alone) return { kind: 'locked' } as const
     // Only the verified profile unlocks this reader's saved history.
     const profile = await account.profile()

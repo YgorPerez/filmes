@@ -797,7 +797,7 @@ const drawable = (page: CartazPage) =>
   page.billboard.attendees.some((person) => person.owner)
 
 /** The ⋯'s actions (#1533): Chamar (#1037), "Contar como foi" while open; for a Dono who was there, "Editar Presentes"
- * (#371) and, while open, "Editar o pedido" (#548) with the Painel's line under it; "Desfazer o filme de hoje" (#1511),
+ * (#371) and, while open, "Editar o pedido" (#548) with the Painel's line under it; "Desfazer a escolha de hoje" (#1511),
  * "Indicar", Surpreenda-me (#652) and "Estatísticas deste grupo" (#623). "Excluir" (#370) comes after the key, last. */
 function HeadActions({ page, onClose, onCall, onNominate }: MenuProps) {
   const s = page.session
@@ -838,7 +838,7 @@ const editPathOf = ({ session }: CartazPage) =>
     : null
 
 /** The ⋯'s rows for a Dono who was there: Editar Presentes, the Painel's
- * line, and Desfazer o filme de hoje. */
+ * line, and Desfazer a escolha de hoje. */
 function EditRows({ page, onClose }: Pick<MenuProps, 'page' | 'onClose'>) {
   const s = page.session
   const canEditAttendees = s.attendees.some((attendee) => attendee.owner)
