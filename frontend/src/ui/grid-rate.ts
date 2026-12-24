@@ -73,7 +73,7 @@ export function useRateTap(film: RatedFilm, otherwise?: () => void) {
   const open = chosen?.id === film.id
   return {
     mark: local[film.id] ?? ratings[film.id],
-    written: written[film.id],
+    written: written[film.id] ?? null,
     open,
     link: {
       'aria-expanded': rate?.on ? open : undefined,

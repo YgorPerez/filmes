@@ -224,12 +224,11 @@ type RowProps = {
 /** What a tap on the film of a row does and what its poster says under Dar
  * notas (#3174). */
 function useRowRate(item: ArrivalCard) {
-  const {
-    mark,
-    written = null,
-    open,
-    link,
-  } = useRateTap({ id: item.film, title: item.title, year: item.year })
+  const { mark, written, open, link } = useRateTap({
+    id: item.film,
+    title: item.title,
+    year: item.year,
+  })
   return { said: mark ?? written, open, link }
 }
 
