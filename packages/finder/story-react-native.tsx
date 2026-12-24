@@ -14,6 +14,8 @@ import {
 } from 'react-native'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Icon, type IconName } from '../../frontend/src/ui/ds/icons'
+import { Logo } from '../../frontend/src/ui/ds/logo'
+import { theme } from './theme'
 
 export * from 'react-native'
 
@@ -78,6 +80,19 @@ const drawn = (name: IconName, filled = false, viewBox = '0 0 24 24') =>
       ),
   )
 
+/** The logo in the dark theme's colours, which an image takes from no class. */
+const { logoFront, logoShade, logoFold, fg } = theme.color
+const WORDMARK =
+  'data:image/svg+xml,' +
+  encodeURIComponent(
+    renderToStaticMarkup(<Logo />)
+      .replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"')
+      .replace('class="fill-logo-front"', `fill="${logoFront}"`)
+      .replace('class="fill-logo-shade"', `fill="${logoShade}"`)
+      .replace('class="fill-logo-fold"', `fill="${logoFold}"`)
+      .replace('currentColor', fg),
+  )
+
 const STAR = '3 3 18 18'
 
 const DRAWN: Record<string, string> = {
@@ -86,6 +101,13 @@ const DRAWN: Record<string, string> = {
   'asset:/heart.png': drawn('heart'),
   'asset:/heart-full.png': drawn('heart', true),
   'asset:/comment.png': drawn('comment'),
+  // The TV menu's (#3263).
+  'asset:/finder.png': WORDMARK,
+  ...Object.fromEntries(
+    (
+      ['today', 'explore', 'search', 'you', 'film', 'friends', 'flag'] as const
+    ).map((name) => [`asset:/${name}.png`, drawn(name)]),
+  ),
 }
 
 export function Image(props: ComponentProps<typeof WebImage>) {

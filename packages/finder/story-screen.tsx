@@ -48,7 +48,6 @@ export function ScreenFrame({
       items={items}
     />
   )
-  const phone = !!tab && !television
   const page = scrolls ? (
     <ScrollView
       ref={attach}
@@ -63,7 +62,7 @@ export function ScreenFrame({
         gap: 18,
       }}
     >
-      {!phone && <Brand />}
+      {!tab && <Brand />}
       <View style={{ gap: 16 }}>
         <PageFrameContext value={frame}>{children}</PageFrameContext>
       </View>
@@ -73,7 +72,7 @@ export function ScreenFrame({
   )
   return (
     // The tab bar reaches under the gesture bar.
-    <View style={{ height: phone ? height + bottom : height }}>
+    <View style={{ height: tab && !television ? height + bottom : height }}>
       <View style={{ flex: 1, flexDirection: 'row' }}>
         {television && navigation && (
           <View style={{ width: RAIL_WIDTH, justifyContent: 'center' }}>

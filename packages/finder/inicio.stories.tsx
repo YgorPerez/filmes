@@ -71,9 +71,12 @@ function Inicio({
   television,
   shelf = SHELF,
   sessions,
+  more = [],
   ...rest
 }: {
   television: boolean
+  /** The menu's items after the destinations, on the TV. */
+  more?: ComponentProps<typeof Catalog>['menu']
   shelf?: ShelfData
   sessions?: Partial<HomeSessions>
 } & Pick<
@@ -123,7 +126,7 @@ function Inicio({
         {...rest}
         shelf={shelf}
         tv={television}
-        menu={menu}
+        menu={[...menu, ...more]}
       />
     </ScreenFrame>
   )
@@ -169,6 +172,63 @@ export const PhoneInBars = {
 }
 
 export const TV = { ...tv, render: () => <Inicio television /> }
+
+/** The TV's menu has the logo over its items (#3263): closed, only the F
+ * shows, over the icons; the remote on an item opens it, and the name joins
+ * the F, over the names, with nothing moving. */
+async function menuHasLogo({ canvasElement }: Room) {
+  const items = [
+    ...canvasElement.querySelectorAll<HTMLElement>('[data-testid^="menu/"]'),
+  ]
+  const [first] = items
+  const logo = canvasElement.querySelector<HTMLElement>('[aria-label="Finder"]')
+  if (!first || !logo) throw new Error('No logo in the menu')
+  const shown = () => logo.parentElement!.getBoundingClientRect()
+  const closed = shown()
+  const at = logo.getBoundingClientRect()
+  const icon = first.firstElementChild!.getBoundingClientRect()
+  // In the 320 by 112 wordmark, the F goes from 4 to 76 and the rest of the
+  // name starts at 85.4.
+  const x = (units: number) => at.left + (units * at.width) / 320
+  if (Math.abs(x(4) - icon.left) > 1)
+    throw new Error('The F is not over the icons')
+  if (closed.right < x(76) || closed.right > x(85.4))
+    throw new Error('The closed menu shows more or less than the F')
+  first.focus()
+  for (let tries = 0; !first.textContent; tries++) {
+    if (tries > 50) throw new Error('The menu does not open')
+    await new Promise(requestAnimationFrame)
+  }
+  const open = shown()
+  if (open.left !== closed.left || open.top !== closed.top)
+    throw new Error('The logo jumps when the menu opens')
+  if (open.right < at.right) throw new Error('The open menu cuts the name')
+  const name = first.lastElementChild!.getBoundingClientRect()
+  if (Math.abs(x(85.4) - name.left) > 1)
+    throw new Error('The name is not over the names')
+  if (logo.closest('[tabindex]')) throw new Error('The logo takes the focus')
+  // The TV's safe area: 5% of the height at each edge.
+  const last = items.at(-1)!.getBoundingClientRect()
+  if (open.top < innerHeight * 0.05 || last.bottom > innerHeight * 0.95)
+    throw new Error('The menu leaves the safe area')
+  if (open.bottom > first.getBoundingClientRect().top)
+    throw new Error('The logo covers the first item')
+}
+
+/** Every item the menu can have: a TV the phone can send to has seven. */
+export const TVMenu = {
+  ...tv,
+  render: () => (
+    <Inicio
+      television
+      more={[
+        { name: 'Receber do celular', icon: 'receiver', go: press },
+        { name: 'Relatar problema', icon: 'flag', go: press },
+      ]}
+    />
+  ),
+  play: menuHasLogo,
+}
 
 /** The policy changed (#2930): the strip above the rows, until she closes it. */
 const policyChanged = (

@@ -135,7 +135,8 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
         gap: 18,
       }}
     >
-      {!phone && (
+      {/* The TV's rail has the logo (#3263). */}
+      {!phone && !rail && (
         <Brand onHome={screen.kind === 'shelf' ? goHome : undefined} />
       )}
       <View key={page} style={{ gap: 16 }}>
