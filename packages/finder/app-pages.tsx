@@ -144,6 +144,7 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
             // The TV's rail has it, and Você is a row of it (#2931).
             !rail &&
             screen.kind !== 'start' &&
+            screen.kind !== 'login' &&
             (screen.kind !== 'menu' || screen.settings) && (
               <ListRow
                 title={optionRowLabel('report')}
@@ -156,7 +157,7 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
             {show(app, screen, frame)}
           </PageFrameContext>
           {/* Before her profile there is no Você to reach it from. */}
-          {['login', 'pair'].includes(screen.kind) && (
+          {screen.kind === 'pair' && (
             <ListRow
               title={ABOUT.title}
               onPress={() => app.setScreen({ kind: 'about', back: screen })}

@@ -422,6 +422,17 @@ test.describe('Android installation', () => {
         invite.getByRole('link', { name: 'Instalar o app' }),
       ).toHaveAttribute('href', '/android/estavel/Finder.apk')
       await snap(page, info, 'invite-android')
+      // Once she took the APK, the way into the installed app (#3198).
+      const open = page.getByRole('link', { name: 'Abrir o Finder' })
+      await expect(open).toHaveCount(0)
+      await invite
+        .getByRole('link', { name: 'Instalar o app' })
+        .evaluate((link) => {
+          link.addEventListener('click', (event) => event.preventDefault())
+          ;(link as HTMLElement).click()
+        })
+      await expect(open).toHaveAttribute('href', 'finder://conectado')
+      await snap(page, info, 'invite-downloaded')
       await invite.getByRole('button', { name: 'Fechar' }).click()
       await expect(invite).toHaveCount(0)
 
@@ -433,6 +444,7 @@ test.describe('Android installation', () => {
       await expect(
         page.getByRole('link', { name: 'Baixar o Finder para Android' }),
       ).toHaveAttribute('href', '/android/estavel/Finder.apk')
+      await expect(open).toBeVisible()
       await snap(page, info, 'settings')
     },
   )

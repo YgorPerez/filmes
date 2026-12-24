@@ -4,6 +4,7 @@ import { BlockScreen } from './feed-block'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
 import { backName, PAGE_NAMES } from './page-names'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
+import { AccountSignIn, type SignInState } from './account-sign-in'
 import { AccountZip } from './account-zip'
 import { DiaryPage, ProfileDiaryScreen } from './diary-screen'
 import { ProfileTop } from './profile-top'
@@ -13,7 +14,7 @@ import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { AppState, BackHandler, Text, View } from 'react-native'
 import { Choice, label, link, primaryLabel } from './access'
-import { body, codeStyle, alert } from './cinema'
+import { body } from './cinema'
 import { PersonCsv } from './person-csv'
 import { FavoritesScreen } from './favorites-screen'
 import { FindPeopleScreen } from './find-people-screen'
@@ -42,8 +43,7 @@ import { toast } from './toast'
 type State =
   | { kind: 'locked' }
   | { kind: 'loading' }
-  | { kind: 'out'; notice?: string }
-  | { kind: 'pair'; pairing: PersonalPairing; notice?: string }
+  | SignInState
   | { kind: 'in'; profile: ProfileView; history: HistoryView }
   | { kind: 'error' }
 
@@ -281,6 +281,9 @@ export function PersonalArea({
   from,
   initial,
   viewer,
+  alone = false,
+  waiting = false,
+  notice,
   friendsOnly,
   account,
   openUrl,
@@ -293,6 +296,12 @@ export function PersonalArea({
   /** The page the way back opens, when it has a name. */
   from?: string
   viewer?: string
+  /** No Casa on this phone: her Conta is who uses it (#3198). */
+  alone?: boolean
+  /** Entrar has just opened her browser (#3198). */
+  waiting?: boolean
+  /** Why the browser's return did not sign her in. */
+  notice?: string
   friendsOnly: boolean
   accountChanged: () => void
   account: PersonalClient
@@ -303,10 +312,14 @@ export function PersonalArea({
   openTitle?: OpenTitle
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
+  const read = useCallback(async (): Promise<State> => {
+    const next = await signedInState(account, viewer, alone)
+    return next.kind === 'out' && waiting ? { kind: 'browser' } : next
+  }, [account, viewer, alone, waiting])
   const load = useCallback(() => {
     setState({ kind: 'loading' })
-    void signedInState(account, viewer).then(setState)
-  }, [account, viewer])
+    void read().then(setState)
+  }, [read])
   const confirm = useCallback(
     async (pairing: PersonalPairing) => {
       try {
@@ -325,10 +338,10 @@ export function PersonalArea({
     [account, accountChanged],
   )
   useEffect(() => {
-    const asked = signedInState(account, viewer)
+    const asked = read()
     void asked.then(setState)
     return listRead(asked)
-  }, [account, viewer])
+  }, [read])
   useEffect(
     () =>
       listen?.((event) => {
@@ -339,11 +352,11 @@ export function PersonalArea({
           setState({ kind: 'out' })
         }
         if (event.kind === 'fresh' && event.key.startsWith('conta:'))
-          void signedInState(account, viewer).then((next) =>
+          void read().then((next) =>
             setState((current) => (current.kind === 'in' ? next : current)),
           )
       }),
-    [account, accountChanged, listen, viewer],
+    [accountChanged, listen, read],
   )
   useEffect(() => {
     if (state.kind !== 'pair') return
@@ -353,6 +366,14 @@ export function PersonalArea({
     return () => subscription.remove()
   }, [state, confirm])
 
+  async function openBrowser() {
+    try {
+      await account.askBrowser()
+      setState({ kind: 'browser' })
+    } catch {
+      setState({ kind: 'error' })
+    }
+  }
   async function signIn() {
     setState({ kind: 'loading' })
     try {
@@ -410,48 +431,19 @@ export function PersonalArea({
     case 'error':
       return <NotOpened again={load} />
     case 'out':
-      return (
-        <>
-          {backButton}
-          <PageTitle>Sua Conta</PageTitle>
-          {state.notice && (
-            <Text accessibilityRole="alert" className={alert}>
-              {state.notice}
-            </Text>
-          )}
-          <Text className={body}>
-            Entre com a sua Conta do Google para ver o seu Perfil, o seu Diário,
-            as suas Listas, as suas Estatísticas e os seus Amigos neste celular,
-            como no site. O acesso da Casa continua como está.
-          </Text>
-          <Choice primary onPress={() => void signIn()}>
-            <Text className={primaryLabel}>Entrar com Google</Text>
-          </Choice>
-        </>
-      )
+    case 'browser':
     case 'pair':
       return (
         <>
           {backButton}
-          <PageTitle>Entrar com a sua Conta</PageTitle>
-          <Text className={body}>
-            Confira no navegador se o código é o mesmo e entre com o Google.
-            Depois volte ao Finder.
-          </Text>
-          {state.notice && (
-            <Text accessibilityRole="alert" className={alert}>
-              {state.notice}
-            </Text>
-          )}
-          <Text selectable className={codeStyle} style={{ letterSpacing: 3 }}>
-            {state.pairing.code}
-          </Text>
-          <Choice onPress={() => openUrl(state.pairing.url)}>
-            <Text className={label}>Abrir o navegador</Text>
-          </Choice>
-          <Choice primary onPress={() => void confirm(state.pairing)}>
-            <Text className={primaryLabel}>Já confirmei</Text>
-          </Choice>
+          <AccountSignIn
+            state={state}
+            notice={notice}
+            open={() => void openBrowser()}
+            useCode={() => void signIn()}
+            confirm={(pairing) => void confirm(pairing)}
+            openUrl={openUrl}
+          />
         </>
       )
     case 'locked':

@@ -295,6 +295,11 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             "leitor" -> promise.resolve(JSONObject().put("person", account.reader()).toString())
             "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn()).toString())
             "entrar" -> promise.resolve(account.start().toString())
+            // Never in this app, so the page is where she is signed in; its address has no secret (#3198).
+            "continuar" ->
+                if (openBrowser(account.askBrowser())) promise.resolve("{}")
+                else promise.reject("missing", "No browser")
+            "voltar" -> promise.resolve(JSONObject().put("status", account.comeBack(input.getString("link"))).toString())
             "confirmar" -> promise.resolve(JSONObject().put("status", account.poll()).toString())
             "sair" -> {
                 account.signOut()

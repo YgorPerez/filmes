@@ -60,6 +60,10 @@ export type Screen =
         kind: 'stats' | 'history' | 'lists'
       }
       back?: Screen
+      /** Her browser is open on the confirmation (#3198). */
+      waiting?: true
+      /** Why the browser's return did not sign her in. */
+      notice?: string
     }
   | { kind: 'friends'; back: ShelfScreen }
   /** The open Sessões (#2172), back to the home. */

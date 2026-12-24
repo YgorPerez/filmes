@@ -151,6 +151,11 @@ export function personalPage(
             ? screen.back.back?.chooser.person
             : undefined
       }
+      {...(screen.kind === 'you' && {
+        alone: screen.back?.kind === 'login',
+        waiting: screen.waiting,
+        notice: screen.notice,
+      })}
       account={account}
       listen={device.television ? undefined : pages.listen}
       back={back}

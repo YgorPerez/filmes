@@ -3,7 +3,7 @@ import { AppleSteps, InstallSheet } from './apple-install'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Logo } from './ds/logo'
-import { ApkLink, useStableApk } from './finder-apk'
+import { ApkLink, OpenInstalled, useStableApk } from './finder-apk'
 import {
   answerAppInvite,
   insideAnotherApp,
@@ -72,13 +72,18 @@ const takeFocus = (node: HTMLElement | null) => node?.focus()
 
 /** How this phone installs it: the APK, or the way to the steps. */
 function Install({ path, onSteps }: { path: InvitePath; onSteps: () => void }) {
+  const [downloaded, setDownloaded] = useState(false)
   if (path === 'android')
     return (
       <>
-        <ApkLink className={buttonClass({ variant: 'primary', size: 'lg' })}>
+        <ApkLink
+          className={buttonClass({ variant: 'primary', size: 'lg' })}
+          onClick={() => setDownloaded(true)}
+        >
           {COPY.install}
         </ApkLink>
         <p className="text-center text-caption text-fg-2">{COPY.apkHint}</p>
+        {downloaded && <OpenInstalled />}
       </>
     )
   return (
