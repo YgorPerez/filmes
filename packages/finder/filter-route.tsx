@@ -11,6 +11,7 @@ import {
   type Filters,
   type Group,
   type Option,
+  excludeOf,
 } from './discovery'
 import { ownOrder } from './explore-chips'
 import { SORT_FACET } from './filter-facets'
@@ -159,7 +160,7 @@ function useNames(person: string, groups: readonly Group[], opened: Filters) {
   const unknown = groups
     .filter((group) => group.lookup && group.key !== 'tag')
     .flatMap((group) =>
-      [opened[group.key], opened[group.exclude ?? '']]
+      [opened[group.key], opened[excludeOf(group) ?? '']]
         .flatMap((values) => values?.split(',') ?? [])
         .map((value) => group.key + ':' + value),
     )

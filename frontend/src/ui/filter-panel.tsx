@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { clearAll } from '@filmes/finder/filter-facets'
-import type { Filters, Group, Option } from '@filmes/finder/discovery'
+import {
+  excludeOf,
+  type Filters,
+  type Group,
+  type Option,
+} from '@filmes/finder/discovery'
 import { GALLERY_PARAMS } from '@filmes/finder/filter-fields'
 import {
   EXPLORE_FILTERS,
@@ -147,7 +152,7 @@ export function FiltersPanel({
       }}
       onClear={some ? () => setDraft(cleared) : undefined}
       find={find}
-      explain={!tapsLearned && groups.some((group) => group.exclude)}
+      explain={!tapsLearned && groups.some(excludeOf)}
       result={n === null ? null : { words: words(n, draft), empty: n === 0 }}
       onApply={() => {
         navigate(CLOSED_FILTERS)
