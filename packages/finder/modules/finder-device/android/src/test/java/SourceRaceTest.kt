@@ -7,7 +7,11 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The timelines of packages/finder/source-race.test.ts, replayed on a clock that moves only when the test says. */
+/**
+ * The timelines of packages/finder/source-race.test.ts, replayed on a clock that moves only when the test says.
+ * The app parts from the site in one thing (#3243): a file in the language the play wants, German here, starts
+ * as soon as it is ready. The site's waits are the ones of a file in another language.
+ */
 class SourceRaceTest {
     private class Clock : RaceTimers {
         var now = 0L
@@ -32,6 +36,7 @@ class SourceRaceTest {
 
     private data class Candidate(val name: String, val language: String)
     private fun de(name: String) = Candidate(name, "de")
+    private fun en(name: String) = Candidate(name, "en")
 
     /** Candidates whose preparation the test answers by hand. */
     private class Preparing(val candidates: List<Candidate>) {
@@ -67,7 +72,7 @@ class SourceRaceTest {
     ): Pair<Play, SourceRace<Candidate, String>> {
         val play = Play(clock)
         val race = SourceRace(sources.candidates, sources.prepare, { a, b -> a.language == b.language }, clock,
-            fatal, failed, waiting, play.finished, keepsOthers = keepsOthers)
+            fatal, failed, waiting, play.finished, keepsOthers = keepsOthers, wanted = { it.language == "de" })
         race.start()
         return play to race
     }
@@ -190,9 +195,53 @@ class SourceRaceTest {
         assertEquals(listOf("B"), sources.aborted)
     }
 
+    @Test fun aSourceReadyInTheWantedLanguageStartsWithoutWaitingForABetterOne() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B"), de("C")))
+        val told = mutableListOf<String>()
+        val (play) = race(sources, clock, waiting = { told += it.name })
+        clock.advance(1000)
+        sources.ready("C")
+        assertEquals("url:C", play.winner)
+        assertEquals(1000L, play.at)
+        assertEquals(emptyList<String>(), told)
+        // What lost is let go, and its late answer changes nothing.
+        assertEquals(listOf("A", "B"), sources.aborted)
+        sources.ready("A")
+        clock.advance(10_000)
+        assertEquals("url:C", play.winner)
+        assertEquals(1000L, play.at)
+    }
+
+    @Test fun theBetterOneReadyLateStaysBesideTheOneThatStartedAtOnce() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.ready("C")
+        assertEquals("url:C", play.winner)
+        sources.ready("A")
+        assertEquals("url:C", play.winner)
+        assertTrue(race.ready)
+        race.cancel()
+        assertEquals(listOf("A", "B"), sources.aborted)
+    }
+
+    @Test fun aSourceInTheWantedLanguageStartsBeforeOnesInAnotherThatRankAboveIt() {
+        val clock = Clock()
+        val sources = Preparing(listOf(en("A"), en("B"), de("C")))
+        val (play) = race(sources, clock)
+        // Ready first, and waiting for the better one.
+        sources.ready("B")
+        assertNull(play.winner)
+        clock.advance(1000)
+        sources.ready("C")
+        assertEquals("url:C", play.winner)
+        assertEquals(1000L, play.at)
+        assertEquals(listOf("A", "B"), sources.aborted)
+    }
+
     @Test fun aWorseSourceReadyInTheSameLanguageWaitsForTheBetterOneAtMostFiveSeconds() {
         val clock = Clock()
-        val sources = Preparing(listOf(de("A"), de("B")))
+        val sources = Preparing(listOf(en("A"), en("B")))
         val told = mutableListOf<String>()
         val (play) = race(sources, clock, waiting = { told += it.name })
         clock.advance(1000)
@@ -212,7 +261,7 @@ class SourceRaceTest {
 
     @Test fun theBetterSourceAnsweringWithinTheFiveSecondsWins() {
         val clock = Clock()
-        val sources = Preparing(listOf(de("A"), de("B")))
+        val sources = Preparing(listOf(en("A"), en("B")))
         val (play) = race(sources, clock)
         sources.ready("B")
         clock.advance(3000)
@@ -224,7 +273,7 @@ class SourceRaceTest {
 
     @Test fun theBetterSourceFailingStartsTheReadyOneSooner() {
         val clock = Clock()
-        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D")))
+        val sources = Preparing(listOf(en("A"), en("B"), en("C"), en("D")))
         val (play) = race(sources, clock)
         sources.ready("B")
         clock.advance(1200)
@@ -237,7 +286,7 @@ class SourceRaceTest {
 
     @Test fun aBetterSourceInAnotherLanguageIsNeverCutShortByTheFiveSeconds() {
         val clock = Clock()
-        val sources = Preparing(listOf(de("A"), Candidate("B", "en")))
+        val sources = Preparing(listOf(de("A"), en("B")))
         val (play) = race(sources, clock)
         sources.ready("B")
         clock.advance(20_000)
@@ -275,7 +324,7 @@ class SourceRaceTest {
 
     @Test fun cancellingThePlayCancelsWhatIsPreparingAndIgnoresLaterAnswers() {
         val clock = Clock()
-        val sources = Preparing(listOf(de("A"), de("B")))
+        val sources = Preparing(listOf(de("A"), en("B")))
         val (play, race) = race(sources, clock)
         sources.ready("B")
         race.cancel()
@@ -317,7 +366,7 @@ class SourceRaceTest {
                 checked += c.name
                 cancel.onCancel { closed += c.name }
                 answers[c.name] = done
-            }, later = { it is TorrentQuiet }).also { it.start() }
+            }, later = { it is TorrentQuiet }, wanted = { it.language == "de" }).also { it.start() }
         fun shared(name: String) = answers.getValue(name)(Result.success(Unit))
         val checkedNames get() = checked.joinToString("")
         val preparedNames get() = prepared.started.joinToString("")
@@ -334,7 +383,6 @@ class SourceRaceTest {
         race.prepared.fail("e")
         assertEquals("echb", race.preparedNames)
         race.prepared.ready("b")
-        race.clock.advance(SourceRace.GRACE_MS)
         assertEquals("url:b", race.play.winner)
         // Every torrent that lost closes; the winner stays open.
         assertEquals("abcdefghijklmn".filter { it != 'b' }, race.closed.sorted().joinToString(""))
@@ -352,7 +400,6 @@ class SourceRaceTest {
         assertEquals("abcdefghijklm" + "abcdefghijkl", race.checkedNames)
         race.shared("d")
         race.prepared.ready("d")
-        race.clock.advance(SourceRace.GRACE_MS)
         assertEquals("url:d", race.play.winner)
     }
 
