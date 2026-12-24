@@ -4,7 +4,7 @@ import type { EngineError } from '../runtime/EngineError.ts'
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { text } from '../sqlite/row.ts'
 import { type Card, type EpisodeDetails, Tmdb } from '../sources/Tmdb.ts'
-import { searchKey } from './title.ts'
+import { searchKey } from './search-key.ts'
 
 // The pictures of a title TMDB does not know by its IMDb id (#3368). The IMDb gives some works two ids, as Dragon
 // Ball Z (1989) and its American release (1996), and TMDB's /find knows only one of them. The other borrows its
@@ -75,11 +75,22 @@ const borrowPosters = <R>(
 export const cardsWithPosters = (ids: ReadonlyArray<string>) =>
   borrowPosters(ids, readSameWork)
 
-/** The card of one title, for a caller that already reads from `db`. */
+const NO_CARD: Card = {
+  poster: null,
+  titlePt: null,
+  overview: null,
+  unknown: false,
+}
+
+/** The card of one title. */
+export const titleCard = (id: string) =>
+  Effect.map(cardsWithPosters([id]), (cards) => cards.get(id) ?? NO_CARD)
+
+/** `titleCard`, for a caller that already reads from `db`. */
 export const cardWithPoster = (db: Connection, id: string) =>
   Effect.map(
     borrowPosters([id], (unknown) => sameWork(db, unknown)),
-    (cards) => cards.get(id),
+    (cards) => cards.get(id) ?? NO_CARD,
   )
 
 /** The id TMDB may know the same work by; undefined for a title it knows,

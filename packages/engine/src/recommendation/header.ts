@@ -466,9 +466,9 @@ export const filmHeader = (
       ...animeOf(film),
       imdbUrl: `https://www.imdb.com/title/${film.id}/`,
       genres: genres.map((row) => genreInPortuguese(text(row, 'genero'))),
-      poster: card?.poster ?? null,
-      ...filmTitles(film, card?.titlePt ?? null),
-      synopsis: firstSentence(card?.overview ?? null),
+      poster: card.poster,
+      ...filmTitles(film, card.titlePt),
+      synopsis: firstSentence(card.overview),
       imdbRating: film.imdbRating,
       imdbVotes: film.votes,
     }

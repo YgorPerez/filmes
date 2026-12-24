@@ -35,7 +35,7 @@ import {
 import { filmHeader } from '../recommendation/header.ts'
 import { sessionDuration } from '../sessions/file.ts'
 import { imdbRatingLabel, votesText } from '../billboard/billboard.ts'
-import { cardsWithPosters } from './same-work.ts'
+import { cardsWithPosters, titleCard } from './same-work.ts'
 import { titleSpan, type TitleSpan } from './search.ts'
 import {
   filmTitles,
@@ -380,13 +380,6 @@ const cardFromSheet = (
   directors: card.directors.length ? card.directors : movie.directors,
 })
 
-const NO_CARD: Card = {
-  poster: null,
-  titlePt: null,
-  overview: null,
-  unknown: false,
-}
-
 const hasCardData = (card: Card) =>
   card.poster !== null || card.titlePt !== null || card.overview !== null
 
@@ -414,8 +407,7 @@ export const filmCard = (
         `${request.film} não está no Catálogo`,
       )
     const tmdb = yield* Tmdb
-    const cards = yield* cardsWithPosters([found.id])
-    const card = cards.get(found.id) ?? NO_CARD
+    const card = yield* titleCard(found.id)
     const { brTitle, originalTitle, belowFloor, ...rest } = found
     const movie = belowFloor ? yield* tmdb.detailsByImdbId(found.id) : null
     const fromTmdb = movie !== null || hasCardData(card)

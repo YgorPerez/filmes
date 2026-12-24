@@ -10,9 +10,12 @@ import {
   filmCovers,
   filmDetails,
   filmTileMeta,
+  markEpisodes,
   seasonPreviews,
+  tvShelves,
 } from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
+import { viewingFixture } from './households/support.ts'
 import { RECORDED } from './sources/support.ts'
 
 const ORIGINAL = 'tt9050701'
@@ -130,6 +133,29 @@ test('two candidates are a doubt, and show no picture', async () => {
   addRelease(fixture)
   addRelease(fixture, { id: 'tt9336802', source: 'Q93368011' })
   expect(await posterOf(fixture)).toBeNull()
+})
+
+test('Continuar assistindo has the borrowed wide image once a page brought it', async () => {
+  const { f, token } = await viewingFixture(useOriginal())
+  addRelease(f)
+  using db = new DatabaseSync(f.database)
+  const add = db.prepare(
+    "INSERT INTO episodios VALUES (?, ?, 1, ?, 'Parte', 2021, 45)",
+  )
+  add.run('tt9336811', RELEASE, 1)
+  add.run('tt9336812', RELEASE, 2)
+  const mark = { person: 'iara', show: RELEASE, episodes: ['tt9336811'] }
+  await f.ok(markEpisodes(mark))
+  const resumed = async () =>
+    (await f.ok(tvShelves(token, 'iara'), RECORDED)).unfinished.find(
+      (title) => title.id === RELEASE,
+    )
+  expect(await resumed()).not.toHaveProperty('backdrop')
+  await f.ok(filmDetails({ films: [RELEASE] }), RECORDED)
+  expect(await resumed()).toMatchObject({
+    backdrop: expect.stringContaining('/vIlAfUnDo.jpg'),
+    poster: expect.stringContaining(POSTER),
+  })
 })
 
 test('a borrowed episode picture needs the same number and the same name', async () => {
