@@ -11,7 +11,7 @@ import type {
   SocialPart,
   StoreStep,
 } from './deploy-plan.ts'
-import { publish, rollback, social, store } from './vps.ts'
+import { finish, publish, rollback, social, store } from './vps.ts'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 export const SHA_1 = 'aaaaaaa'
@@ -33,6 +33,20 @@ export const ADDON_FIXTURE: AddonSettings = {
   FILMES_MEDIAFUSION_SETTINGS: 'SEARCH_FIXTURE=false\nOTHER_FIXTURE=true',
 }
 
+type Publication = {
+  pushed?: boolean
+  /** Without it, the old container still runs, as while the workflow
+   * checks the live site. */
+  finished?: boolean
+  digest?: string
+  mediafusion?: MediaFusionStores
+  addons?: AddonSettings
+  /** The key the site signs the app's updates with (#2757). */
+  updates?: string
+  /** What sealed the build's source maps (#2929). */
+  sourceMaps?: string
+}
+
 export function aVps() {
   const vps = fakeVps()
   const log: string[] = []
@@ -42,6 +56,7 @@ export function aVps() {
     ...vps,
     log,
     neighbourBefore,
+    frontend: fakeFrontend,
     /** Publishes the SHA's image, which `deploy.yml` pushed to the
      * registry first, unless `pushed` is false. */
     publish: (
@@ -49,25 +64,20 @@ export function aVps() {
       dataRepo?: DataRepo,
       {
         pushed = true,
+        finished = true,
+        digest,
         mediafusion,
         addons = ADDON_FIXTURE,
         updates,
         sourceMaps,
-      }: {
-        pushed?: boolean
-        mediafusion?: MediaFusionStores
-        addons?: AddonSettings
-        /** The key the site signs the app's updates with (#2757). */
-        updates?: string
-        /** What sealed the build's source maps (#2929). */
-        sourceMaps?: string
-      } = {},
+      }: Publication = {},
     ) => {
       const frontend = fakeFrontend(sha)
       if (pushed) vps.push(sha, frontend)
       publish({
         frontend,
         sha,
+        digest,
         dataRepo,
         mediafusion,
         addons,
@@ -77,6 +87,7 @@ export function aVps() {
         paths: vps.paths,
         say,
       })
+      if (finished) finish({ vps: vps.vps, paths: vps.paths, say })
     },
     rollback: (sha?: string) =>
       rollback({ sha, vps: vps.vps, paths: vps.paths, say }),

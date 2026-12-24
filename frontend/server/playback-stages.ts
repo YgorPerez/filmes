@@ -16,6 +16,7 @@ import {
   PLAY_ENDS,
   PLAY_ROUTES,
   PLAY_STAGES,
+  PLAY_TROUBLES,
   type PlayEnd,
 } from '@filmes/finder/playback-outcome'
 
@@ -206,12 +207,20 @@ function timesOf(said: Record<string, unknown>): Stage[] | undefined {
   return times.map((stage) => ({ stage, ms: said[stage] as number, ended }))
 }
 
-/** Counts a player's report of one play, from the tap to its end; false when
- * the body is none. */
+/** What a play says of a film that had started, or none. */
+function troubleOf(said: Record<string, unknown>): Stage[] | undefined {
+  const [stage, another] = Object.keys(said)
+  if (!oneOf(PLAY_TROUBLES, stage) || another) return undefined
+  const ms = said[stage!]
+  return duration(ms) ? [{ stage: stage!, ms, ended: 'ok' }] : undefined
+}
+
+/** Counts a player's report of one play, from the tap to its end, or of what
+ * happened after it began; false when the body is none. */
 export function recordPlay(body: unknown) {
   if (!record(body) || !record(body.stages)) return false
   const labels = labelsOf(body)
-  const stages = timesOf(body.stages)
+  const stages = timesOf(body.stages) ?? troubleOf(body.stages)
   if (!labels || !stages) return false
   keep(labels, stages)
   return true

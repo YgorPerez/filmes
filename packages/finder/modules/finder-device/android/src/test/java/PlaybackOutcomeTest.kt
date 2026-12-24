@@ -139,6 +139,21 @@ class PlaybackOutcomeTest {
         )
     }
 
+    @Test fun aFilmThatStartedTellsItsStopsWhenSheLeavesAndEachChangeOfSource() {
+        fun told() = plays.map { it.getJSONObject("stages").toString() }
+        stages.start()
+        stages.rendered()
+        stages.ready()
+        plays.clear()
+        stages.stopped(4_000)
+        stages.switched(31_000)
+        stages.stopped(13_000)
+        assertEquals(listOf("""{"switched":31000}"""), told())
+        stages.left()
+        stages.left()
+        assertEquals(listOf("""{"switched":31000}""", """{"stalled":17000}"""), told())
+    }
+
     @Test fun aPlaySheLeavesSaysHowLongSheWaitedAndTheStagesReached() {
         fun told() = plays.map { it.getJSONObject("stages").toString() }
         stages.left()

@@ -116,6 +116,29 @@ test('plays that started, failed and were left are counted apart, their stages t
   expect(medians('firstFrame')).toEqual([['ok', 1, 2000]])
 })
 
+test('the stops and the changes of source of films that started are counted, and are no plays', () => {
+  onTestFinished(closeServerStages)
+  for (const stages of [
+    report.stages,
+    { switched: 31_000 },
+    { switched: 90_000 },
+    { stalled: 17_000 },
+  ])
+    expect(recordPlay({ ...report, stages })).toBe(true)
+  for (const stages of [{ stalled: -1 }, { stalled: 1, switched: 1 }, {}])
+    expect(recordPlay({ ...report, stages })).toBe(false)
+  const { plays, stages } = serverStages().report()
+  expect(plays).toMatchObject([{ started: 1, failed: 0, left: 0 }])
+  expect(
+    stages
+      .filter((s) => ['stalled', 'switched'].includes(s.stage))
+      .map(({ stage, count, medianMs }) => [stage, count, medianMs]),
+  ).toEqual([
+    ['stalled', 1, 17_000],
+    ['switched', 2, 31_000],
+  ])
+})
+
 test('nothing but the fixed categories and the times is ever written', () => {
   const path = file()
   vi.stubEnv('FILMES_PLAYBACK_STAGES', path)

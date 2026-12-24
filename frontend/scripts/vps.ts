@@ -6,7 +6,8 @@
 //     [FILMES_DATA_REMOTE=<git URL> FILMES_DATA_DEPLOY_KEY=<the key's text>] \
 //     [FILMES_MEDIAFUSION_POSTGRES_URL=<URL> FILMES_MEDIAFUSION_REDIS_URL=<URL>] \
 //     [FILMES_TORRENTIO_URL=… FILMES_PROWLARR_INDEXERS=… (ADDON_SETTINGS)] \
-//     node scripts/vps.ts --publish <sha>
+//     node scripts/vps.ts --publish <sha> [<digest>]
+//   … node scripts/vps.ts --finish
 //   … node scripts/vps.ts --rollback [<sha>]
 //   … node scripts/vps.ts --store <step>
 //   … node scripts/vps.ts --social profiles|follows [--apply]
@@ -20,7 +21,10 @@
 // script, through ssh's stdin. With the two `FILMES_MEDIAFUSION_*` URLs,
 // it runs our MediaFusion on those databases (#1934), the same way. Each
 // of the addon settings (`ADDON_SETTINGS` in the plan, #2613) replaces the
-// VPS's; the ones left out stay as they are.
+// VPS's; the ones left out stay as they are. With the image's digest
+// (`image-ready.ts`), only that image is pulled. The old container still runs
+// when it ends: `--finish` retires it and sets up the addons, after the live
+// site was checked.
 // `--rollback` swaps to an image the VPS
 // already has: the previous deploy's, without the SHA, or the requested
 // SHA's.
@@ -55,7 +59,9 @@ import {
   publishPlan,
   rollbackPlan,
   storePlan,
+  finishPlan,
   prologue,
+  settleScript,
   vpsPaths,
 } from './deploy-plan.ts'
 
@@ -108,6 +114,26 @@ export type OverSshOptions = {
   writeErr?: (text: string) => void
   /** Runs `ssh`, `scp`, or `rsync` (default: `spawnSync`). */
   exec?: SshCommandRunner
+  /** Every command goes through one connection, whose socket is this path
+   * (`sharedConnection`). Without it each one opens its own. */
+  socket?: string
+}
+
+/** How long the shared connection outlives the last command, should this
+ * process die before it closes it. */
+const SHARED_FOR_SECONDS = 60
+
+/** A socket for one connection that all of this process's commands share: each
+ * new one costs 1.5 s. The first command opens it and it closes with the
+ * process. */
+function sharedConnection({ host }: Target) {
+  const folder = mkdtempSync(join(tmpdir(), 'vps-'))
+  const socket = join(folder, 's')
+  process.on('exit', () => {
+    spawnCommand('ssh', ['-o', `ControlPath=${socket}`, '-O', 'exit', host], {})
+    rmSync(folder, { recursive: true, force: true })
+  })
+  return socket
 }
 
 /** Initial TCP and SSH handshake timeout: never kills a running command, only
@@ -182,8 +208,16 @@ function sleepSync(ms: number) {
 function options(
   { port, key }: Target,
   portFlag: '-p' | '-P',
-  connectTimeoutSeconds = SSH_CONNECT_TIMEOUT_SECONDS,
+  connectTimeoutSeconds: number,
+  socket?: string,
 ) {
+  const shared = socket
+    ? [
+        'ControlMaster=auto',
+        `ControlPath=${socket}`,
+        `ControlPersist=${SHARED_FOR_SECONDS}`,
+      ]
+    : []
   return [
     portFlag,
     port,
@@ -193,7 +227,7 @@ function options(
     'StrictHostKeyChecking=accept-new',
     '-o',
     `ConnectTimeout=${connectTimeoutSeconds}`,
-    ...SSH_ALIVE.flatMap((option) => ['-o', option]),
+    ...[...SSH_ALIVE, ...shared].flatMap((option) => ['-o', option]),
     ...(key ? ['-i', key, '-o', 'IdentitiesOnly=yes'] : []),
   ]
 }
@@ -412,6 +446,7 @@ export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
       process.stderr.write(text)
     },
     exec = spawnCommand,
+    socket,
   } = sshOptions
   const redact = (text: string) => {
     const safe = target.key ? text.replaceAll(target.key, '[key]') : text
@@ -435,8 +470,8 @@ export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
     },
     account: `${target.user}@${target.host}`,
     upload: vpsPaths().upload,
-    sshOpts: options(target, '-p', connectTimeoutSeconds),
-    scpOpts: options(target, '-P', connectTimeoutSeconds),
+    sshOpts: options(target, '-p', connectTimeoutSeconds, socket),
+    scpOpts: options(target, '-P', connectTimeoutSeconds, socket),
   }
 
   return {
@@ -520,6 +555,21 @@ export function publish({
   followThePlan({ steps, vps, upload: join(frontend, 'nginx'), say, now })
 }
 
+/** What is left of a publication once the live site was checked. */
+export function finish({
+  vps,
+  say,
+  now,
+  paths,
+}: {
+  vps: Vps
+  say: (l: string) => void
+  now?: () => number
+  paths?: Parameters<typeof finishPlan>[0]
+}) {
+  followThePlan({ steps: finishPlan(paths), vps, say, now })
+}
+
 /** Rolls back to an image the VPS kept: the requested SHA's, or the previous
  * deploy's. The vhost stays as it is. */
 export function rollback({
@@ -534,6 +584,9 @@ export function rollback({
   say: (l: string) => void
   now?: () => number
 } & Omit<Parameters<typeof rollbackPlan>[0], 'sha'>) {
+  // A deploy that died halfway may have left `previous` one behind.
+  const settled = vps.run(settleScript(paths)).trim()
+  if (settled) say(settled)
   const target = sha ?? vps.run('cat previous 2>/dev/null || true').trim()
   if (!target) throw new Error('The VPS kept no previous deploy: give the SHA.')
   const steps = rollbackPlan({ sha: target, paths })
@@ -688,7 +741,10 @@ if (import.meta.main) {
   if (typeof target === 'string') stop(target)
   else if (typeof dataRepo === 'string') stop(dataRepo)
   else {
-    const vps = overSsh({ ...target, key: keyFile(target.key) }, { say })
+    const vps = overSsh(
+      { ...target, key: keyFile(target.key) },
+      { say, socket: sharedConnection(target) },
+    )
     if (mode === '--publish' && a) {
       // On GitHub Actions, `::warning::` makes it an annotation of the run.
       for (const line of [warning, ...warnings].filter(Boolean))
@@ -698,6 +754,7 @@ if (import.meta.main) {
       publication(() => {
         publish({
           sha: a,
+          digest: process.argv[4],
           dataRepo,
           mediafusion,
           addons,
@@ -711,13 +768,14 @@ if (import.meta.main) {
           say,
         })
       })
-    } else if (mode === '--rollback') rollback({ sha: a, vps, say })
+    } else if (mode === '--finish') finish({ vps, say })
+    else if (mode === '--rollback') rollback({ sha: a, vps, say })
     else if (mode === '--store' && a) store({ step: a as StoreStep, vps, say })
     else if (mode === '--social' && a && socialOptions)
       social({ part: a as SocialPart, ...socialOptions, vps, say })
     else
       stop(
-        'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] node scripts/vps.ts --publish <sha> | --rollback [<sha>] | --store <step> | --social profiles|follows|keepers [--account <slug>] [--apply]',
+        'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] node scripts/vps.ts --publish <sha> [<digest>] | --finish | --rollback [<sha>] | --store <step> | --social profiles|follows|keepers [--account <slug>] [--apply]',
       )
   }
 }

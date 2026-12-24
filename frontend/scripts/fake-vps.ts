@@ -29,10 +29,22 @@ import { ADDONS, APP, HOST_CONFIG, vpsPaths, prologue } from './deploy-plan.ts'
 import type { Vps } from './vps.ts'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
+/** Ends the script that called, before the program does anything: the deploy
+ * whose runner or connection died (`diesAt`). */
+const DIES = String.raw`if [ -f "$STATE/dies-at" ] && [[ "$(basename "$0") $*" == "$(cat "$STATE/dies-at")" ]]; then
+  rm "$STATE/dies-at"
+  kill -9 "$PPID"; exit 1
+fi`
+
 const DOCKER = String.raw`#!/usr/bin/env bash
 E="$STATE"; C="$E/c"
 echo "docker $*" >> "$E/calls"
 LAST="${'$'}{!#}"
+${DIES}
+# Taking away the container Nginx passes to is downtime.
+if [ "$1" = stop ] || { [ "$1" = rm ] && [ -f "$C/$LAST" ]; }; then
+  if [ -s "$E/serving" ] && [ "$(cat "$C/$LAST.port" 2>/dev/null)" = "$(cat "$E/serving")" ]; then echo "docker $*" >> "$E/downtime"; fi
+fi
 case "$1" in
   image) grep -qxF "$3" "$E/images" ;;
   images)
@@ -122,7 +134,9 @@ case "$1" in
         [ -f "$E/networks/$3" ] && [ -f "$C/$4" ] || { echo "No such network or container" >&2; exit 1; }
         echo "$3" >> "$C/$4.networks" ;;
     esac ;;
-  inspect) [ -f "$C/$LAST" ] ;;
+  inspect)
+    [ -f "$C/$LAST" ] || exit 1
+    if [ "$2" = -f ]; then cat "$C/$LAST"; fi ;;
   # A command in a running container: MediaFusion's health answers unless
   # the test says it does not.
   exec) [ -f "$C/$2" ] && [ ! -f "$E/mediafusion-does-not-answer" ] ;;
@@ -248,6 +262,7 @@ esac
 
 const NGINX = String.raw`#!/usr/bin/env bash
 echo "nginx $*" >> "$STATE/calls"
+${DIES}
 if [ -f "$STATE/nginx-refuses" ]; then
   echo "nginx: [emerg] unknown directive \"proxy_pas\"" >&2; exit 1
 fi
@@ -265,6 +280,13 @@ echo "/dev/sda1 0 0 $FREE 0% /"
 /** Only records the call and exits fine. */
 const RECORD = String.raw`#!/usr/bin/env bash
 echo "$(basename "$0") $*" >> "$STATE/calls"
+`
+
+/** The reload passes to the port of the include, in `serving`. */
+const SYSTEMCTL = String.raw`#!/usr/bin/env bash
+echo "systemctl $*" >> "$STATE/calls"
+${DIES}
+sed -n 's/^# 127.0.0.1://p' "$INCLUDE" 2>/dev/null > "$STATE/serving" || true
 `
 
 /** `install -o root -g root` for a non-root user: drops the owner and
@@ -364,7 +386,7 @@ export function fakeVps() {
     docker: DOCKER,
     curl: CURL,
     nginx: NGINX,
-    systemctl: RECORD,
+    systemctl: SYSTEMCTL,
     chown: RECORD,
     pgrep: '#!/usr/bin/env bash\nexit 1\n',
     sleep: '#!/usr/bin/env bash\n',
@@ -393,6 +415,7 @@ cat "$STATE/arch" 2>/dev/null || echo x86_64
           ...process.env,
           PATH: `${bin}:${process.env.PATH}`,
           STATE: state,
+          INCLUDE: paths.include,
         },
       })
       if (r.status !== 0)
@@ -486,14 +509,23 @@ cat "$STATE/arch" 2>/dev/null || echo x86_64
     breakWith(fault: Fault) {
       writeFileSync(join(state, fault), '')
     },
+    /** The next script dies at this call of a fake program. */
+    diesAt(call: string) {
+      writeFileSync(join(state, 'dies-at'), call)
+    },
+    /** The port Nginx passes to since its last reload. */
+    serving: () => read(join(state, 'serving'))?.trim() ?? null,
+    /** The calls that took away the container Nginx passed to. */
+    downtime: () => read(join(state, 'downtime')),
     /** The fault is gone from the next script on. */
     heal(fault: Fault) {
       rmSync(join(state, fault), { force: true })
     },
     /** The image `deploy.yml` pushes for a SHA: in the fake registry, with
      * the `.output/public` of a `frontend/` from `fakeFrontend`. */
-    push(sha: string, frontend: string) {
-      const image = join(state, 'registry', `${APP.registry}:sha-${sha}`)
+    push(sha: string, frontend: string, digest?: string) {
+      const name = digest ? `@${digest}` : `:sha-${sha}`
+      const image = join(state, 'registry', `${APP.registry}${name}`)
       mkdirSync(join(image, 'app'), { recursive: true })
       cpSync(
         join(frontend, '.output', 'public'),

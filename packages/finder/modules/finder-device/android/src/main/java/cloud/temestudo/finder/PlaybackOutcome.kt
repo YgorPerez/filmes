@@ -122,6 +122,15 @@ internal class PlayStages(
     private var began = 0L
     private var route = "none"
     private var stages: JSONObject? = null
+    private var stood = 0L
+
+    /** The film stood still for [ms] more: told once she leaves it (#3245). */
+    @Synchronized fun stopped(ms: Long) {
+        stood += ms
+    }
+
+    /** The film went on from another source by itself, [ms] after the one it had started. */
+    @Synchronized fun switched(ms: Long) = report(JSONObject().put("switched", ms.coerceAtLeast(0)))
 
     /** The tap. A play still on its way was left for this one. */
     @Synchronized fun start() {
@@ -179,11 +188,16 @@ internal class PlayStages(
     @Synchronized private fun end(how: String) {
         if (stages?.has("firstFrame") == false) mark(how)
         tell()
+        if (stood > 0) report(JSONObject().put("stalled", stood))
+        stood = 0
     }
 
     private fun tell() {
         val told = stages ?: return
         stages = null
-        send(JSONObject().put("client", "app").put("context", context()).put("route", route).put("stages", told))
+        report(told)
     }
+
+    private fun report(told: JSONObject) =
+        send(JSONObject().put("client", "app").put("context", context()).put("route", route).put("stages", told))
 }
