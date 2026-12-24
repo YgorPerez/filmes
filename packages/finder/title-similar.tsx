@@ -61,7 +61,7 @@ export function SimilarTitles({
   /** What the title they are like is. */
   kind: keyof typeof TITLE_PAGE.similar
   television: boolean
-  /** Opens Pedir filme with the title as its Parecido. */
+  /** Opens O que assistir? with the title as its Parecido. */
   ask: () => void
   open: (card: TitleCard) => void
 }) {

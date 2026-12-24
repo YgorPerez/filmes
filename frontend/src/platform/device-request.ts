@@ -25,7 +25,7 @@ import { invalid, reply } from './app-reply'
 import { titleCards } from './title-cards'
 
 // Editar o pedido on the phone and the TV (#2980): the current request of a
-// Sessão as Pedir filme's fields, and what the app sends back. A device that
+// Sessão as O que assistir?'s fields, and what the app sends back. A device that
 // opened the filled screen sends every field (`whole`), so one it leaves out
 // is taken off, as on the site; an older app sends only what it changed, and
 // that goes on top of the request (#2359). Who may edit is checked before

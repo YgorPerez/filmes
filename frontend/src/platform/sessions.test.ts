@@ -363,7 +363,7 @@ describe('sessions', () => {
     })
   })
 
-  describe('parseSessionRequest, “Só filmes que ninguém viu” (#996)', () => {
+  describe('parseSessionRequest, “Só o que ninguém viu” (#996)', () => {
     it('is off when the form showed the chip unchecked, and left to the engine’s default otherwise', () => {
       expect(parse([['sem-ja-visto-campo', 'sim']])).toMatchObject({
         ok: { unseen: false },

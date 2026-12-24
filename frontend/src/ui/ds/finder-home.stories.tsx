@@ -111,7 +111,7 @@ export const TrailerOnRequest: Story = {
       return
     }
     const trailer = page.getByRole('button', { name: 'Ver trailer' })
-    const request = page.getByRole('link', { name: 'Pedir filme' })
+    const request = page.getByRole('link', { name: 'O que assistir?' })
     await expect(trailer).toBeVisible()
     trailer.focus()
     await userEvent.keyboard('{ArrowRight}')
@@ -137,7 +137,7 @@ export const Active: Story = {
       page.getByRole('heading', { name: 'Sessão de hoje' }),
     ).toBeVisible()
     await expect(page.getByText('Iara e Teo')).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
+    await expect(page.getByRole('link', { name: 'O que assistir?' })).toBeVisible()
     await expect(
       page
         .getAllByRole('heading', { level: 2 })

@@ -111,7 +111,7 @@ export const kindLine = ({ kind, anime }: AskedKind) => {
 export const EDIT_REQUEST = {
   open: 'Editar pedido',
   title: 'Editar o pedido',
-  lead: 'Os filmes que ainda valem ficam no lugar; os outros dão vaga a novos. Mudar o Clima troca a lista toda.',
+  lead: 'Os títulos que ainda valem ficam no lugar; os outros dão vaga a novos. Mudar o Clima troca a lista toda.',
   /** After the kind: a redo keeps it (#512). */
   kindFixed: 'para trocar, abra outra Sessão',
   words: 'O pedido',
@@ -153,7 +153,7 @@ export function minutesOf(text: string): number | null {
 export const ASK_REFUSALS = {
   presentes: 'Marque pelo menos um Presente.',
   de: '“O gosto de uma Pessoa” precisa de uma Pessoa entre os Presentes.',
-  quantos: 'Escolha de 1 a 50 filmes.',
+  quantos: 'Escolha de 1 a 50 títulos.',
   duracao: 'A duração máxima precisa ser de pelo menos um minuto.',
   'duracao-min': 'A duração mínima precisa ser de pelo menos um minuto.',
   anos: 'Use anos de quatro dígitos, do mais antigo para o mais recente.',

@@ -476,7 +476,7 @@ describe('sessions', () => {
     expect(rule()).toEqual(['Só entram filmes com classificação conhecida.'])
   })
 
-  // Pedir filme's live count (#1634): the request as the Galeria counts the
+  // O que assistir?'s live count (#1634): the request as the Galeria counts the
   // Candidatos, and what it leaves out.
 
   describe('countRequestOf', () => {

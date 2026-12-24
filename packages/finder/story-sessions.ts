@@ -18,7 +18,7 @@ const ruler = (name: string, label: string, steps: string[]) => ({
   steps: steps.map((step) => ({ label: step })),
 })
 
-/** What Pedir filme offers in the stories. */
+/** What O que assistir? offers in the stories. */
 const GUIDE: RequestGuide = {
   lists: {
     genres: browse('Aventura', 'Comédia', 'Drama', 'Suspense', 'Terror'),
@@ -92,7 +92,7 @@ export function storySessions({
 }: {
   listed?: SessionListed[]
   view?: SessionView
-  /** Pedir filme or Editar o pedido is refused with this code. */
+  /** O que assistir? or Editar o pedido is refused with this code. */
   refused?: string
 }): SessionAccess {
   return {

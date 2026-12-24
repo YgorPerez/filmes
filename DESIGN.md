@@ -342,15 +342,15 @@ Chapado. A folha e o card se separam por tom (canvas, raised, sunken) e por fio 
 ## Shapes
 
 - **xs** 4px: o selo na capa. **sm** 8px: a capa pequena de uma linha. **md** 12px: a capa, botão, campo, segmentado, aviso, nota. **lg** 20px: o topo da folha.
-- **seat** 12px em cima e 5px embaixo: o chip de três estados, o botão Filtros e os chips da faixa. É a poltrona: o encosto redondo, o assento reto. Só os chips de filtro têm essa forma.
+- **seat** 12px em cima e 5px embaixo: o chip de três estados, o botão Filtros e os chips da faixa. É a poltrona: o encosto redondo, o assento reto. Só os chips de filtro e os de O que assistir? têm essa forma.
 
 ## Motion
 
-Uma curva (`ease-house`, cubic-bezier(0.16, 1, 0.3, 1)) e duas durações: **state** 120ms (mudança de estado de chip e botão) e **sheet** 200ms (a folha sobe ou entra pela direita, e a sala escurece atrás dela no mesmo tempo). O único momento desenhado é a folha: ela sobe enquanto as luzes baixam, e as duas coisas voltam ao fechar. Dentro de uma folha ou de um diálogo, o que se escolhe muda na hora, sem transição (**state** vale 0 ali). O diálogo pequeno de confirmação aparece de uma vez. O aviso desliza 8px e aparece. O esqueleto pulsa devagar (1,4s). Entre os passos do Pedir filme (#1480), a tela nova entra deslizando 24px no tempo da folha, da direita ao avançar e da esquerda ao voltar.
+Uma curva (`ease-house`, cubic-bezier(0.16, 1, 0.3, 1)) e duas durações: **state** 120ms (mudança de estado de chip e botão) e **sheet** 200ms (a folha sobe ou entra pela direita, e a sala escurece atrás dela no mesmo tempo). O único momento desenhado é a folha: ela sobe enquanto as luzes baixam, e as duas coisas voltam ao fechar. Dentro de uma folha ou de um diálogo, o que se escolhe muda na hora, sem transição (**state** vale 0 ali). O diálogo pequeno de confirmação aparece de uma vez. O aviso desliza 8px e aparece. O esqueleto pulsa devagar (1,4s).
 
 O swipe (`ui/vote-sides.ts`) é o outro momento: o cartão segue o dedo e, ao votar, voa para o lado do Voto, girando, com a cor do lado e o carimbo; o botão daquele lado cresce e acende. Uma vibração curta, onde o navegador deixa, marca o ponto em que soltar vota.
 
-Com `prefers-reduced-motion`, nada se move: a folha e o passo aparecem, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam).
+Com `prefers-reduced-motion`, nada se move: a folha aparece, o esqueleto fica parado, o cartão do swipe não gira nem voa (a cor e o carimbo ficam).
 
 ## Components
 
@@ -384,6 +384,12 @@ Tela cheia no celular, uma caixa de 720px no meio a partir de 900px. O que apare
 - **Pé.** O botão com a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Com um serviço de streaming ligado, que a conta não alcança, ele diz "até". Acima dele, "Um toque inclui, outro exclui, o terceiro tira.", até a primeira exclusão naquele aparelho.
 
 As escolhas ficam num rascunho até o botão do pé. Voltar, Esc e o Voltar do navegador sobem um nível, e o foco volta a quem abriu a página. Nenhum menu suspenso. Lançamentos usa o mesmo desenho, só com os filtros dele. Na Nova Sessão, os mesmos chips ficam no Ajustar (`filter-sheet.tsx`), em grupos com "Limpar" ao lado do título e "Ver todos os N", que abre o resto ali mesmo.
+
+### O que assistir? e Editar o pedido: `new-session.tsx`, `ask-page.tsx`
+
+A tela segue os Filtros (#3191): cada pergunta é um título `title-s` e uma linha de chips em forma de poltrona (`FilterLine`, ou `Option` com `shape="seat"` quando o chip é um campo), que rola de lado no celular e quebra a partir de 900px, onde são duas colunas. "Ver todos ›" abre a página da linha. "Mais ajustes" são linhas de 48px (`PageRow`, as mesmas dos Filtros), com o que guardam em `brand-ink`, numa linha só, cortada.
+
+A página (`AskPage`) ocupa a tela no celular e é uma caixa de 720px no meio a partir de 900px, com Voltar no alto e Recomendar no pé. Ela mora dentro do formulário e só se esconde ao fechar, para o que há nela ir junto: não a troque por um Dialog, que desenha fora dele. O resto do documento fica `inert` enquanto ela está aberta, e o Voltar do aparelho a fecha.
 
 ### Faixa de filtros: `filter-sheet.tsx`
 
@@ -452,9 +458,9 @@ O começo do Início e da Casa (#2943), igual no app (`packages/finder/home-hero
 - O trailer (`hero-trailer.tsx`, no site e no app) fica sobre a imagem e leva o mesmo escuro por cima, então as palavras leem igual. "Parar trailer" e o botão do som ficam, no site, no canto de baixo, à direita; na TV, depois de Minha lista, onde o controle chega. Abaixo de 600px de largura ou 480px de altura não há trailer, e o código dele nem carrega.
 - O esqueleto usa a caixa do destaque (`BOX` no site, `heroBox` no app): mude a altura só ali.
 - No Início de quem não tem Conta (#2989, `visitor-home.tsx`), a imagem (`HeroArt` com `aside`) vai de ponta a ponta no celular, logo abaixo do topo. A partir de 600px ela fica nos 62% da direita e a borda esquerda se desfaz na cor da sala: as palavras ficam ao lado, e um arquivo de 780px basta. O `sizes` diz menos que a largura real de propósito; aumentá-lo traz o arquivo de 1280px e atrasa a maior pintura da página.
-- Com o destaque, "Pedir filme" é secundário. Com uma Sessão hoje, o destaque sai e "Voltar para a Sessão" é o veludo; na primeira visita, o veludo é do guia e Assistir é secundário.
+- Com o destaque, "O que assistir?" é secundário. Com uma Sessão hoje, o destaque sai e "Voltar para a Sessão" é o veludo; na primeira visita, o veludo é do guia e Assistir é secundário.
 
-Abaixo dele, a pergunta e "Pedir filme" ficam numa linha só, também a 360px: se faltar largura, quebra a pergunta, nunca o botão. A Última Sessão (`last-session.tsx`, no site e no app) fecha a página: um cartão em `raised` com o `RowCover` grande, os nomes com as estrelas e as ações secundárias, embaixo no celular e à direita a partir de 900px e na TV. As Sessões que faltam contar são uma linha de 44px no pé do mesmo cartão (#2944).
+Abaixo dele, a pergunta e "O que assistir?" ficam numa linha só, também a 360px: se faltar largura, quebra a pergunta, nunca o botão. A Última Sessão (`last-session.tsx`, no site e no app) fecha a página: um cartão em `raised` com o `RowCover` grande, os nomes com as estrelas e as ações secundárias, embaixo no celular e à direita a partir de 900px e na TV. As Sessões que faltam contar são uma linha de 44px no pé do mesmo cartão (#2944).
 
 ### Lista de Sessões: `session-list.tsx`
 

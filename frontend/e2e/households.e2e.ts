@@ -284,7 +284,7 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await snap(page, info, 'casa-padroes')
 
   await page.goto('/sessoes/nova')
-  await reactHydrated(page.getByRole('form', { name: 'Pedir filme' }))
+  await reactHydrated(page.getByRole('form', { name: 'O que assistir?' }))
   // The Casa is at the top of "Quem vai assistir?" (#1156).
   const casa = page
     .getByRole('region', { name: 'Quem vai assistir?' })
@@ -360,7 +360,7 @@ test('a Casa with no Sessão says why and opens Nova Sessão from the Casa', asy
     'só aparece aqui se você pedir o filme pela Casa',
   )
   await snap(page, info, 'casa-sem-sessoes')
-  await history.getByRole('link', { name: 'Pedir filme' }).click()
+  await history.getByRole('link', { name: 'O que assistir?' }).click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/nova\\?casa=${slug}$`))
   // Filled from the Casa, the page opens on the summary (#1480).
   await expect(

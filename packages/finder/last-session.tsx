@@ -1,7 +1,8 @@
-// Pedir filme and the last Sessão on Início (#2944), as the site draws them
+// O que assistir? and the last Sessão on Início (#2944), as the site draws them
 // (`frontend/src/ui/last-session.tsx`).
 import { useState } from 'react'
 import { Image, View } from 'react-native'
+import { ASK_FILM } from './ask-words'
 import { Attendees } from './attendee-stars'
 import { cn } from './cn'
 import { LAST_SESSION, type HomeSessions } from './home-sessions'
@@ -18,7 +19,7 @@ export function AskFilm({ ask }: { ask: () => void }) {
         O que vai ser hoje?
       </Text>
       <Button focusable onPress={ask}>
-        <Text>+ Pedir filme</Text>
+        <Text>+ {ASK_FILM.title}</Text>
       </Button>
     </View>
   )

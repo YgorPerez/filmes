@@ -49,7 +49,7 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
   await snap(page, info, 'casa-padroes-so-o-que-temos')
 
   await page.goto('/sessoes/nova')
-  await reactHydrated(page.getByRole('form', { name: 'Pedir filme' }))
+  await reactHydrated(page.getByRole('form', { name: 'O que assistir?' }))
   const casa = page
     .getByRole('group', { name: 'Casa', includeHidden: true })
     .getByRole('button', { name, exact: true, includeHidden: true })
@@ -62,12 +62,11 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
   await expect(casa).toHaveAttribute('aria-pressed', 'true')
   await expect(page).toHaveURL(/\/sessoes\/nova$/)
   // Só o que temos is in Onde assistir (#2956).
-  await toStep(page, 'onde')
-  // Tanto faz until she picks Só o que temos (#1581). The segment is the
-  // radio (#2747).
-  const ours = page.getByRole('radio', { name: 'Só o que temos' })
+  const where = await toStep(page, 'onde')
+  // Off until she picks it (#1581).
+  const ours = where.getByRole('button', { name: 'Só o que temos' })
   await ours.click()
-  await expect(ours).toBeChecked()
+  await expect(ours).toHaveAttribute('data-state', 'include')
   await expect(page.getByText(`Netflix, da ${name}`)).toBeVisible()
   await snap(page, info, 'sessoes-nova-so-o-que-temos')
   await recommendNew(page)

@@ -1070,7 +1070,7 @@ function useRequestDraftRestore(
 const PRESENT_CHILD_COPY = {
   /** The box: "Criança de 9 anos", or with a baby, only free films. */
   label: (age: number) =>
-    age === 0 ? 'Com criança: só filmes livres' : `Criança de ${age} anos`,
+    age === 0 ? 'Com criança: só títulos livres' : `Criança de ${age} anos`,
   because: (name: string) =>
     `por causa de ${name}. Desmarque para hoje não ter limite de idade.`,
   /** Why the age is one less than this year's birthday gives (#1212). */
@@ -1420,7 +1420,7 @@ type NewSessionProps = {
   kind?: NightKind
   draft?: NewSessionDraft | null
   note?: string
-  /** The Presentes to start with: "Pedir filme de novo com essa turma"
+  /** The Presentes to start with: "O que assistir com essa turma?"
    * (#272). */
   attendees?: readonly string[]
   /** "Salvar como Programa" went through (#635): `?programa=salvo`. */
@@ -1429,7 +1429,7 @@ type NewSessionProps = {
   added?: PersonAdded
   /** Her open Sessões from before today: asked about first (#546). */
   stale?: { sessions: readonly StaleSession[]; today: string | null }
-  /** Clear the saved Pedir filme draft (`?limpar=sim`). */
+  /** Clear the saved O que assistir? draft (`?limpar=sim`). */
   clearDraft?: boolean
   /** Whether a Casa or Repetir shortcut replaces the saved draft. */
   replaceDraft?: boolean
@@ -2318,7 +2318,7 @@ function AskRows({ form }: { form: AskForm }) {
   )
   const lines = rowLinesOf(form, learned)
   return (
-    <section aria-labelledby="mais-ajustes">
+    <section aria-labelledby="mais-ajustes" className="pt-3">
       <h2 id="mais-ajustes" className="text-control-s text-fg-2">
         {ASK_FILM.more}
       </h2>
@@ -2370,8 +2370,10 @@ const LINE_PAGES = ['clima', 'parecido', 'genero', 'onde'] as const
 function pageOf(page: AskPageKey, view: AskView, open: boolean): ReactNode {
   const { form, moods, ours } = view
   const { options, asked, filters, panel } = form
-  const lists = (...ids: string[]) =>
-    open && <FilterGroups filters={filters} ids={ids} />
+  const lists = (
+    ids: readonly string[],
+    as?: ComponentProps<typeof FilterGroups>['as'],
+  ) => open && <FilterGroups filters={filters} ids={ids} as={as} />
   switch (page) {
     case 'clima':
       return open && <MoodPage moods={moods} />
@@ -2379,11 +2381,11 @@ function pageOf(page: AskPageKey, view: AskView, open: boolean): ReactNode {
       return (
         <>
           <Similar form={form} open={open} />
-          {lists('people')}
+          {lists(['people'])}
         </>
       )
     case 'genero':
-      return lists('genres')
+      return lists(['genres'], 'bare')
     case 'onde':
       return (
         <>
@@ -2394,7 +2396,7 @@ function pageOf(page: AskPageKey, view: AskView, open: boolean): ReactNode {
             asked={asked.onlyOurs}
             listed={valuesOf(filters, 'services').length > 0}
           />
-          {lists('services')}
+          {lists(['services'])}
           <OfferTypes asked={asked} />
         </>
       )
@@ -2403,9 +2405,9 @@ function pageOf(page: AskPageKey, view: AskView, open: boolean): ReactNode {
     case 'origem':
       return (
         <>
-          {lists('decades')}
+          {lists(['decades'])}
           <ExactYears asked={asked} filters={filters} />
-          {lists(...ORIGIN_GROUPS)}
+          {lists(ORIGIN_GROUPS, 'more')}
           <OriginExtras asked={asked} />
         </>
       )
@@ -2418,7 +2420,7 @@ function pageOf(page: AskPageKey, view: AskView, open: boolean): ReactNode {
             search={searchTagsFor}
             hint={TAG_PICKER.stepHint}
           />
-          {lists('tags')}
+          {lists(['tags'])}
         </>
       )
     case 'ajuste':
@@ -2539,7 +2541,7 @@ function FilledBy({ filled }: { filled: FormFilled }) {
   )
 }
 
-/** The Limites' first row: "Só filmes que ninguém viu" (on by
+/** The Limites' first row: "Só o que ninguém viu" (on by
  * default; unchecked, the request carries `unseen: false`, #996, #1505), then nada triste, lento
  * or violento. */
 function NightNo({ asked }: { asked: NewSessionAsked }) {

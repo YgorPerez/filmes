@@ -68,7 +68,7 @@ export function requestGroups(
     group('tipo', 'Tipo', [...ASK_KINDS]),
     group('anime', ASK_FILM.animeKind, [...ANIME_KINDS]),
     group('climas', 'Clima', choices(moods), { multiple: true }),
-    group('parecido', 'Filmes parecidos', [], {
+    group('parecido', ASK_FILM.lines.parecido, [], {
       multiple: true,
       lookup: 'parecido',
     }),
@@ -80,7 +80,7 @@ export function requestGroups(
     toggle('sem-violencia', 'Nada violento'),
     group('gatilhos', 'Gatilhos separados por vírgula', [], { input: true }),
     group('sem-ja-visto-campo', 'Já visto', [
-      { value: 'sim', label: 'Aceitar filmes já vistos' },
+      { value: 'sim', label: 'Aceitar títulos já vistos' },
     ]),
     toggle('so-das-listas', 'Só das Listas'),
     group('serie', 'Série na ordem', [

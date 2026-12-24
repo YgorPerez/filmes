@@ -10,7 +10,7 @@ import { FILM_PAGE, SAMPLE_CARDS } from './title-samples.fixture'
 // check waits for a file.
 import '../last-session'
 
-// `/`, Início as a Dono reads it (#987): the recommendation, Pedir filme,
+// `/`, Início as a Dono reads it (#987): the recommendation, O que assistir?,
 // her Prateleiras and what lives under Hoje. Bruno is past the guide and
 // has no Sessão tonight.
 
@@ -149,7 +149,7 @@ async function sectionGaps(canvas: HTMLElement) {
   ).toEqual(boxes.slice(1).map(() => 32))
 }
 
-/** The recommendation is large and plays; Pedir filme is an outline. */
+/** The recommendation is large and plays; O que assistir? is an outline. */
 export const Web: Story = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
@@ -169,7 +169,7 @@ export const Web: Story = {
     // The question and its button on one line, on the phone too (#2944).
     const [question, ask] = [
       page.getByRole('heading', { name: 'O que vai ser hoje?' }),
-      page.getByRole('link', { name: 'Pedir filme' }),
+      page.getByRole('link', { name: 'O que assistir?' }),
     ].map((part) => part.getBoundingClientRect())
     await expect(question!.right).toBeLessThanOrEqual(ask!.left)
   },
@@ -303,14 +303,14 @@ export const NoPicture: Story = {
   },
 }
 
-/** No shelf came: with nothing to watch, Pedir filme takes the velvet. */
+/** No shelf came: with nothing to watch, O que assistir? takes the velvet. */
 export const NoShelves: Story = {
   args: {
     unfinished: [],
     shelves: Promise.resolve({ failed: true, shelves: [] }),
   },
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(velvets(canvasElement)).toEqual(['Pedir filme']))
+    await waitFor(() => expect(velvets(canvasElement)).toEqual(['O que assistir?']))
   },
 }
 

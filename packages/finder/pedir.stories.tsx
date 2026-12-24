@@ -4,7 +4,7 @@ import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { storySessions } from './story-sessions'
 
-// Pedir filme on the phone and the TV (#2956, path `/sessoes/nova`): Ana and
+// O que assistir? on the phone and the TV (#2956, path `/sessoes/nova`): Ana and
 // Iara in the room, then who, Filme or Série, the Clima, the time, Mais
 // ajustes and Recomendar on one screen.
 

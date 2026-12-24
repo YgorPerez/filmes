@@ -552,7 +552,7 @@ function ReplyBar({
 // sheet: the Vontade de ver, then Comentar, whose field opens in its place, so the
 // sheet carries no empty field. Nunca mais and Já vi, mas reveria are only
 // the swipe's (#1542). A Trocar that came on by itself (a Já vi with its
-// Nota and "Só filmes que ninguém viu", or little Vontade: `withSwap` in
+// Nota and "Só o que ninguém viu", or little Vontade: `withSwap` in
 // `billboard-marks.ts`) says why under the row (#326).
 
 /** An option that stays pressed, with the ✓ before the word, the same

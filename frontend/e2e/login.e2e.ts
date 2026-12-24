@@ -143,14 +143,14 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
     `Nina Souza ${project.charAt(0).toUpperCase()}${project.slice(1)}`,
   )
   // Before her first Nota, the guide leaves the catalog and requests available.
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'O que assistir?' })).toBeVisible()
   await expect(guide.getByText('Conector no Claude')).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Última Sessão' })).toHaveCount(
     0,
   )
   await expect(guide.getByRole('link', { name: 'Dar notas' })).toBeVisible()
   await snap(page, info, 'primeira-visita')
-  // The guide's call is the one velvet: Pedir filme is an outline (#2731).
+  // The guide's call is the one velvet: O que assistir? is an outline (#2731).
   await expect(velvets(page)).toHaveText(['Dar notas'])
   // After the name, "Traga o seu gosto": a card per source, each opening
   // its row of the import page (#1512).

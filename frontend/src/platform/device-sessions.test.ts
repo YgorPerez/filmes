@@ -581,7 +581,7 @@ test('six voters resume two extras and confirm the lower-ranked match', async ()
   })
 })
 
-test('Pedir filme reopens with the same visible request from words or the guide (#2357)', async () => {
+test('O que assistir? reopens with the same visible request from words or the guide (#2357)', async () => {
   const { call, read } = await casaSessions(useFixture())
   expect(await (await call('sessao', { guide: true })).json()).toMatchObject({
     moods: expect.arrayContaining(['leve']),

@@ -77,7 +77,7 @@ test('Para você on the home, and a tap opens the film', async ({
   await expect(forYou.locator(`a[href="${opened}"]`)).toHaveCount(1)
   await expect(velvets(page)).toHaveText(['Assistir'])
   await expect(
-    page.getByRole('link', { name: 'Pedir filme', exact: true }),
+    page.getByRole('link', { name: 'O que assistir?', exact: true }),
   ).toBeVisible()
   // Minha lista answers in place and is there when she comes back (#2943).
   const list = page.getByRole('button', { name: 'Minha lista' })

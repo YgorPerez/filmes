@@ -231,7 +231,7 @@ function Submit({ state }: { state: Ask }) {
     <View className="gap-group">
       {hint && <Text className={body}>{hint}</Text>}
       {refused && !refused.code && (
-        <Failed>Não deu para pedir o filme. Tente de novo.</Failed>
+        <Failed>Não deu para recomendar. Tente de novo.</Failed>
       )}
       <Choice primary disabled={!!hint || asking} onPress={ask}>
         <Words>{asking ? ASK_FILM.submitting : ASK_FILM.submit}</Words>

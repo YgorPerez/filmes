@@ -55,7 +55,7 @@ import { DJ_PANEL, stepOfMood, capitalized } from './household-settings'
 import { AppLink, Button } from './ds/button'
 import { formButtonClass } from './ds/button-class'
 
-// The list filters of Pedir filme and Editar o pedido (#1531, map #1503): the Galeria's filter groups, each in a step
+// The list filters of O que assistir? and Editar o pedido (#1531, map #1503): the Galeria's filter groups, each in a step
 // of its own (the Climas' Só de and Nada de in Clima, the people in Parecido, the services in Onde assistir, the
 // genres in Gênero, decade, country, language, prize and curated list in Época, origem e prêmios, the tags in Tags),
 // with the Galeria's pieces, so a filter looks and works the same in both places. The Ajustar sheet that held
@@ -203,25 +203,30 @@ export function useRequestFilters({
 
 export type RequestFilters = ReturnType<typeof useRequestFilters>
 
-/** Some of the filter groups, by id, in a step: the Galeria's group with
- * its chips and search. A group the options do not have is left out. */
+/** Some of the filter groups, by id, on a page: the Galeria's group with
+ * its chips and search. A group the options do not have is left out. What
+ * a tap does is said over them, in the title's place on a page of one
+ * group's name (`bare`), and not again (`more`) further down it. */
 export function FilterGroups({
   filters,
   ids,
+  as,
 }: {
   filters: RequestFilters
   ids: readonly string[]
+  as?: 'bare' | 'more'
 }) {
   const wanted = new Set(ids)
   const groups = filters.all.filter((group) => wanted.has(group.id))
   if (groups.length === 0) return null
+  const hint = groups.every((group) => group.includeOnly)
+    ? ADJUST.includeHint
+    : FILTER_SHEET.hint
   return (
     <div className="flex flex-col">
-      <p className="mb-2 text-caption text-fg-2">
-        {groups.every((group) => group.includeOnly)
-          ? ADJUST.includeHint
-          : FILTER_SHEET.hint}
-      </p>
+      {as === undefined && (
+        <p className="mb-4 text-caption text-fg-2">{hint}</p>
+      )}
       {groups.map((group) => (
         <FilterGroupSection
           key={group.id}
@@ -229,6 +234,7 @@ export function FilterGroups({
           filters={filters.state}
           onChange={filters.apply}
           onFound={filters.learn}
+          instead={as === 'bare' ? hint : undefined}
         />
       ))}
     </div>
@@ -256,7 +262,7 @@ export function FilterGroups({
 // filters: Já vi (a film anyone in Quem has seen; Não vi, none of them),
 // Gênero and Década, one line, and under it a line that says what Já vi
 // shows (#1646). Each narrows the engine's grid; the picks, the 5
-// maximum and the 3 a pick opens stay as they are. Pedir filme opens on
+// maximum and the 3 a pick opens stay as they are. O que assistir? opens on
 // Já vi, or on Todos when Já vi would leave the grid empty.
 
 /** How many covers one call asks for: a phone's first row and a piece of
@@ -502,7 +508,7 @@ type SeedGridAsk = {
   loaders: SeedLoaders
   /** Films (the default) or Séries de TV (#531). */
   kind?: Kind
-  /** The filters the grid opens with (#1582): Pedir filme's open on the
+  /** The filters the grid opens with (#1582): O que assistir?'s open on the
    * films the group has seen; none when absent. */
   startFilters?: SeedGridFilters
 }
@@ -1240,7 +1246,7 @@ type TagPickerProps = {
   chips: TagChips
   /** The tag vocabulary's search (`searchTags`). */
   search: (text: string) => Promise<TagAnswer>
-  /** The line under the field, when not the plain one: Pedir filme's
+  /** The line under the field, when not the plain one: O que assistir?'s
    * Tags group says where the "só" and the "sem" of a tag are. */
   hint?: string
 }

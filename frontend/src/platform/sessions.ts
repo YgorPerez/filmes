@@ -569,7 +569,7 @@ function refusalOf(outcome: { output: ErrorOutput }): SessionRequestRefusal {
   }
 }
 
-/** Back to Pedir filme with the note `token`: a Casa, a Programa or "Ler"
+/** Back to O que assistir? with the note `token`: a Casa, a Programa or "Ler"
  * fill the form. */
 const backToForm = (token: string | undefined): Result =>
   destination(`/sessoes/nova${token ? `?nota=${token}` : ''}`)
@@ -961,7 +961,7 @@ export async function sessionRequestAction(
   )
 }
 
-/** `POST /sessoes/nova/preparar` (#1583): Pedir filme posts the
+/** `POST /sessoes/nova/preparar` (#1583): O que assistir? posts the
  * form here once it rests, and the Recomendação its Recomendar would open is
  * computed now, written nowhere, for that open to take. Always 204: a
  * request the form would refuse, or a failed preparation, leaves the open
@@ -979,7 +979,7 @@ export async function sessionPrepareAction(
   return { status: 204 }
 }
 
-/** Pedir filme from the phone (#2172): the Presentes and her words, read
+/** O que assistir? from the phone (#2172): the Presentes and her words, read
  * and opened as the web's Recomendar já opens them, as `owner`. The id of
  * the Sessão, or why not (the `erro` the web's form would show). */
 export async function openRequested(
@@ -1070,7 +1070,7 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
 // --- the app's -----------------------------------------------------------------
 
 /** The Sessões of `engine` as `viewer` sees them, a new one inviting the
- * other Presentes (the web's, and the phone's Pedir filme, #2172). */
+ * other Presentes (the web's, and the phone's O que assistir?, #2172). */
 export const personSessions = (engine: Engine, viewer: string | null) =>
   sessionsFromEngine(engine, viewer, (session, owner) => {
     void inviteAttendees(session, owner)
@@ -1732,7 +1732,7 @@ async function correctionFor(id: string, viewer: string, attendees?: string[]) {
   return feedbackCorrection(id, feedback, selected)
 }
 
-// `POST /sessoes/nova/contar` (#1634): Pedir filme's form, as it is now, counted. The form is read as Recomendar
+// `POST /sessoes/nova/contar` (#1634): O que assistir?'s form, as it is now, counted. The form is read as Recomendar
 // reads it (`parseSessionRequest`, or what of it holds while a field is refused) and the count is the Galeria's of
 // the Candidatos (`browseCount` with `candidates`), which the Cache de resultados keeps. It answers JSON and writes
 // nothing. Server only.
@@ -1809,7 +1809,7 @@ export async function serveSessionDeletion(
   return rejected(result.output.error.message, 409)
 }
 
-// `POST /sessoes/<id>/pedido/contar` (#1640): Editar o pedido's form, as it is now, counted like Pedir filme's
+// `POST /sessoes/<id>/pedido/contar` (#1640): Editar o pedido's form, as it is now, counted like O que assistir?'s
 // (#1634). The form is read as its save reads it (`parseSessionEdit`, or what of it holds while a field is refused),
 // with the kind the Session keeps, which the form shows and does not post. The Mantidos do not count: it counts what
 // passes the request. It answers JSON and writes nothing. Server only.

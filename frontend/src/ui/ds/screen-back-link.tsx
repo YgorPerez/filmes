@@ -2,7 +2,7 @@ import { AppLink } from './button'
 import { Icon } from './icons'
 import type { ScreenBack } from './screen-back'
 
-/** The way back that is a step, not a page (Pedir filme): a button. */
+/** The way back that is a step, not a page (O que assistir?): a button. */
 interface StepBack {
   onClick: () => void
   label: string

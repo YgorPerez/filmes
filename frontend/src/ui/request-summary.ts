@@ -149,7 +149,7 @@ export function presetHolds(
     same(preset.since, now.since) &&
     same(preset.until, now.until) &&
     same(preset.language, now.language) &&
-    // "Só filmes que ninguém viu" is on unless turned off (#996).
+    // "Só o que ninguém viu" is on unless turned off (#996).
     (preset.unseen === undefined || preset.unseen === (now.unseen !== false)) &&
     flag(preset.noSlow, now.noSlow) &&
     flag(preset.noViolence, now.noViolence) &&
@@ -177,7 +177,7 @@ export const REQUEST_WORDS = {
       state === 'include' ? mood : `nada de ${mood}`,
     only: 'Só esses climas',
     onlyHint: (moods: readonly string[]) =>
-      `Fica só o filme de ${inWords(moods, 'ou')}.`,
+      `Fica só o que for ${inWords(moods, 'ou')}.`,
     /** The line with the switch on: "só leve e pra rir". */
     onlyLine: (moods: readonly string[]) => `só ${inWords(moods)}`,
   },
@@ -211,7 +211,7 @@ export const REQUEST_WORDS = {
     topRated: 'Só os 250 de maior nota no IMDb',
     topRatedLine: 'os 250 de maior nota',
     ageRating: 'Classificação indicativa',
-    ageRatingHint: 'Filme sem classificação fica de fora.',
+    ageRatingHint: 'Título sem classificação fica de fora.',
     ageRatingAny: 'Tanto faz',
     ageRatingOf: (badge: string) =>
       badge === 'L' ? 'Livre' : `Até ${badge} anos`,
@@ -220,7 +220,7 @@ export const REQUEST_WORDS = {
   },
 } as const
 
-/** Enter in a field of Pedir filme never opens the Session half filled: in
+/** Enter in a field of O que assistir? never opens the Session half filled: in
  * the sentence it reads it, in a Programa's name it saves it, and the
  * searches keep their own (#2956). */
 export function askEnter(event: KeyboardEvent<HTMLFormElement>) {
@@ -239,7 +239,7 @@ export function askEnter(event: KeyboardEvent<HTMLFormElement>) {
       ?.click()
 }
 
-// The Década of Pedir filme's Gênero e época (#1506, #1531, map #1503) is the list filters' decades
+// The Década of O que assistir?'s Gênero e época (#1506, #1531, map #1503) is the list filters' decades
 // (`filters.include.decades` and `exclude`, #988), the Galeria's three-state chips (#1556). Here, how the summary
 // says the ones included.
 
@@ -313,7 +313,7 @@ export const SEED_GRID = {
   full: (max: number) =>
     `Você escolheu ${max}, o máximo. Desmarque um para trocar.`,
   /** The filter row over the grid (#1582), for the screen reader. */
-  filters: 'Filtrar os filmes',
+  filters: 'Filtrar os títulos',
   /** Já vi's toggle: seen by anyone in Quem. */
   seenLabel: 'Alguém de quem vai assistir já viu?',
   /** Já vi's "either" state, short: the row keeps one line (#1646). */
@@ -321,8 +321,8 @@ export const SEED_GRID = {
   /** The line over the tiles, by Já vi's state (#1646). */
   seenHint: {
     any: 'Vistos ou não por quem vai assistir.',
-    seen: 'Filmes que alguém de quem vai assistir já viu.',
-    unseen: 'Filmes que ninguém de quem vai assistir viu.',
+    seen: 'O que alguém de quem vai assistir já viu.',
+    unseen: 'O que ninguém de quem vai assistir viu.',
   },
   /** A closed Gênero or Década chip: the value on, and how many more
    * (#1646). */
@@ -331,8 +331,8 @@ export const SEED_GRID = {
   /** No tile with the filters on; `seen` while Já vi is on. */
   empty: (seen: boolean) =>
     seen
-      ? 'Ninguém de quem vai assistir viu um filme com esses filtros.'
-      : 'Nenhum filme com esses filtros.',
+      ? 'Ninguém de quem vai assistir viu um título com esses filtros.'
+      : 'Nenhum título com esses filtros.',
   loading: 'Carregando…',
   /** The panel's summary line. */
   summary: (labels: readonly string[]) => `parecidos com ${joined(labels)}`,
@@ -376,7 +376,7 @@ function filtersOf(
   return unnamed > 0 ? [...named, SESSIONS.form.night.filters(unnamed)] : named
 }
 
-/** The Galeria's filters of Pedir filme's steps (#1531), each as the
+/** The Galeria's filters of O que assistir?'s steps (#1531), each as the
  * night says it, or null: the offers that count with a service, "Os 250
  * de maior nota" and the "Classificação indicativa". */
 function galleryParts(data: FormData) {
@@ -652,7 +652,7 @@ const joinedItems = (items: readonly string[]) =>
   items.length === 0 ? null : items.join(' · ')
 
 /** The rows of O que assistir? and Editar o pedido (#2956, #3191): what each
- * holds, null with nothing set in it. "Só filmes que ninguém viu" comes on,
+ * holds, null with nothing set in it. "Só o que ninguém viu" comes on,
  * so it is said; the shortest time is a limit here. */
 export function askRowLines(
   data: FormData,
@@ -672,7 +672,7 @@ export const TAG_PICKER = {
   placeholder: 'assalto, loop temporal, distopia…',
   /** Under the field: what a tag picked here does. */
   hint: 'Puxa a ordem.',
-  /** In Pedir filme's Tags (#1556), over the Tag group of the list
+  /** In O que assistir?'s Tags (#1556), over the Tag group of the list
    * filters, which keeps only a tag or takes one out. */
   stepHint:
     'Puxa a ordem. Para ficar só com uma tag, ou tirar uma, toque nela em Tag, logo abaixo.',
@@ -723,11 +723,11 @@ export const tagsSummary = (chips: readonly TagChip[]) =>
 export const ONLY_OURS = {
   chip: 'Só o que temos',
   /** Over what Só o que temos holds, only while it is on (#1645). */
-  lead: 'Só entram os filmes que esses serviços têm.',
+  lead: 'Só entra o que esses serviços têm.',
   /** Instead of `lead`, on the edit of a Session asked with the Casa's
    * Coleção and no service (#656, #2980). */
   collectionLead:
-    'Só entram os filmes da Coleção da Casa. Um serviço marcado entra junto.',
+    'Só entra o que está na Coleção da Casa. Um serviço marcado entra junto.',
   /** Under the chip, with the Casa's services: "Netflix e Max, da Casa do
    * Bruno". */
   fromHousehold: (services: readonly string[], household: string) =>
@@ -834,7 +834,7 @@ export const FEEDBACK = {
         ? 'Esta Sessão já foi contada: não viram nada da prateleira.'
         : `Esta Sessão já foi contada: viram ${title}.`,
     /** The film they saw is not in the Catálogo (#1034). */
-    toldOutside: 'Esta Sessão já foi contada: viram um filme fora do Catálogo.',
+    toldOutside: 'Esta Sessão já foi contada: viram um título fora do Catálogo.',
     toSession: 'Ver a Sessão',
     /** A Dono who was there corrects a told Session (#344). */
     correct: TELL.correct,
@@ -853,7 +853,7 @@ export const FEEDBACK = {
     search: TELL.search,
     nothing: TELL.nothing,
     reactions: TELL.reactions,
-    reactionsLead: 'Sem nota, o filme fica só como Já visto.',
+    reactionsLead: 'Sem nota, o título fica só como Já visto.',
     /** The Dono who looks, in her row, as the Cartaz says her (#346). */
     you: TELL.you,
     ownRatingLabel: 'Sua nota',
@@ -915,19 +915,19 @@ export const FEEDBACK = {
 
   satisfaction: {
     title: 'Satisfação',
-    lead: 'Quem gostou menos dos últimos filmes pesa mais na próxima Sessão do grupo.',
+    lead: 'Quem gostou menos das últimas escolhas pesa mais na próxima Sessão do grupo.',
     empty: 'Ninguém deste grupo está atrás dos outros agora.',
   },
 
   refusals: {
-    filme: 'Escolha o filme que vocês viram, outro filme ou “não vimos nada”.',
+    filme: 'Escolha o que vocês viram, outro título ou “não vimos nada”.',
     comentario:
       'O comentário vai junto da Nota ou do Relato. Dê uma reação a quem comentou.',
     nada: 'Tire as Notas e os Relatos para gravar “Não vimos nada”.',
     desconhecido:
-      'Nenhum filme do Catálogo tem esse título. Confira o nome ou use o ID do IMDb (tt…).',
+      'Nada no Catálogo tem esse título. Confira o nome ou use o ID do IMDb (tt…).',
     ambiguo:
-      'Mais de um filme tem esse título. Ponha o ano entre parênteses ou use o ID do IMDb (tt…).',
+      'Mais de um no Catálogo tem esse título. Ponha o ano entre parênteses ou use o ID do IMDb (tt…).',
     pedido: 'Um valor do formulário não vale. Confira e grave de novo.',
     fechada: 'Esta Sessão já está fechada.',
     ...SAVE_REFUSALS,
@@ -954,7 +954,7 @@ export const GROUP_PICK = {
     `Não deu para guardar. Escolha de 1 a ${max} grupos ou toque em “Nenhum”.`,
   /** The pairs' page, right after Pronto (#1099). */
   kept: 'Grupos guardados.',
-  back: 'Voltar aos filmes',
+  back: 'Voltar à lista',
   /** The Dono's section: the group and its films. */
   chose: (group: string, films: string) =>
     `Escolheu o grupo ${group}: ${films}`,
@@ -987,7 +987,7 @@ export const PAIRWISE = {
   none: 'Não há perguntas para você agora.',
   unavailable:
     'Não deu para abrir as perguntas agora. Tente de novo daqui a pouco.',
-  back: 'Voltar aos filmes',
+  back: 'Voltar à lista',
   film: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
   owner: {
