@@ -19,7 +19,7 @@ import {
 import { readSeason, type SeasonSelection } from '#/content/season-previews'
 import { Icon } from './ds/icons'
 import { useNearEnd } from './ds/near-end'
-import { ManyCards } from './episode-card'
+import { ManyCards } from './many-cards'
 
 export type Preview = {
   episode: string
@@ -88,8 +88,13 @@ type Part<E> = {
 const partId = ({ number, range }: Part<unknown>) =>
   `${number}:${range?.first ?? ''}`
 
-/** The part of a season with the ranges `ranges` that has the episode at
- * `place`, or the one she `chose`. */
+const placeOf = (
+  { episodes }: Part<{ episode: string }>,
+  episode: string | undefined,
+) => episodes.findIndex((e) => e.episode === episode)
+
+/** The part of a season that has the episode at `place`, or the one she
+ * `chose`. */
 function partOf<E>(
   { number, episodes }: Part<E>,
   ranges: readonly EpisodeRange[],
@@ -104,10 +109,54 @@ function partOf<E>(
   }
 }
 
-const placeOf = (
-  { episodes }: Part<{ episode: string }>,
-  episode: string | undefined,
-) => episodes.findIndex((e) => e.episode === episode)
+/** What is open of the season `chosen`: the range she `chose`, or the one of
+ * the episode she is on. With it, in `parts`, what has the one playing: its
+ * row stays mounted while she browses another season or range. */
+function openParts<E extends Listed>(
+  seasons: readonly Part<E>[],
+  chosen: Part<E> | undefined,
+  viewer: { playing?: string; interrupted?: string; next?: string | null },
+  chose?: number,
+) {
+  if (!chosen) return { ranges: [], parts: [] }
+  const ranges = episodeRanges(chosen.episodes)
+  const place = placeOf(chosen, viewer.playing)
+  const open = partOf(
+    chosen,
+    ranges,
+    place < 0 ? seasonStart(chosen.episodes, viewer) : place,
+    chose,
+  )
+  const at = seasons.find((s) => placeOf(s, viewer.playing) >= 0)
+  const held =
+    at && partOf(at, episodeRanges(at.episodes), placeOf(at, viewer.playing))
+  return {
+    ranges,
+    open,
+    parts: held && partId(held) !== partId(open) ? [open, held] : [open],
+  }
+}
+
+/** The season she chose to look at, and the range of it by its first number,
+ * until another episode is played or linked. */
+function useBrowse(
+  selection: { id: string } | undefined,
+  resume: string | undefined,
+) {
+  const [browse, setBrowse] = useState<{
+    number: number
+    range?: number
+    selection: typeof selection
+    resume?: string
+  }>()
+  const current =
+    browse?.selection === selection && browse?.resume === resume
+      ? browse
+      : undefined
+  const choose = (number: number, range?: number) =>
+    setBrowse({ number, range, selection, resume })
+  return [current, choose] as const
+}
 
 export function useSeason<E extends Listed>(
   show: string,
@@ -118,78 +167,31 @@ export function useSeason<E extends Listed>(
   next: string | null | undefined,
   access: boolean | SeasonSelection,
 ) {
-  const [browse, setBrowse] = useState<{
-    number: number
-    /** The first number of the range she chose. */
-    range?: number
-    selection: typeof selection
-    resume?: string
-  }>()
   const playing = selection?.id ?? resume
-  const current =
-    browse?.selection === selection && browse?.resume === resume
-      ? browse
-      : undefined
+  const [current, choose] = useBrowse(selection, resume)
   const chosen = seasonFor(seasons, current?.number, {
     interrupted: playing || interrupted,
     next,
   })
-  const season = chosen?.number
-  const details = useSeasonDetails(show, season, access)
-  const ranges = episodeRanges(chosen?.episodes ?? [])
-  const place = chosen ? placeOf(chosen, playing) : -1
-  const open =
-    chosen &&
-    partOf(
-      chosen,
-      ranges,
-      place < 0 ? seasonStart(chosen.episodes, { interrupted, next }) : place,
-      current?.range,
-    )
-  // Keep the playing row mounted while browsing another season or range.
-  const at = seasons.find((s) => placeOf(s, playing) >= 0)
-  const held =
-    at && partOf(at, episodeRanges(at.episodes), placeOf(at, playing))
-  const choose = (number: number, range?: number) =>
-    setBrowse({ number, range, selection, resume })
+  const details = useSeasonDetails(show, chosen?.number, access)
+  const { ranges, open, parts } = openParts(
+    seasons,
+    chosen,
+    { playing, interrupted, next },
+    current?.range,
+  )
   return {
     selector: open && (
-      <>
-        <Selector
-          options={seasons.map(({ number }) => ({
-            value: number,
-            text: 'Temporada ' + number,
-          }))}
-          current={open.number}
-          label={seasonLabel(open.number)}
-          closing="Fechar temporadas"
-          select={choose}
-        />
-        {open.range && (
-          <Selector
-            key={open.number}
-            options={ranges.map((range) => ({
-              value: range.first,
-              text: rangeText(range),
-              name: rangeName(range),
-            }))}
-            current={open.range.first}
-            label={rangeLabel(open.range)}
-            closing={closeRanges}
-            select={(first) => choose(open.number, first)}
-          />
-        )}
-      </>
+      <Selectors
+        seasons={seasons}
+        ranges={ranges}
+        open={open}
+        choose={choose}
+      />
     ),
-    seasons: [
-      ...(open ? [open] : []),
-      ...(open && held && partId(held) !== partId(open) ? [held] : []),
-    ],
+    seasons: parts,
     list: (_: number, children: ReactNode, part: Part<E>) => (
-      <div
-        key={partId(part)}
-        hidden={open === undefined || partId(part) !== partId(open)}
-      >
+      <div key={partId(part)} hidden={part !== open}>
         <SeasonList
           part={part}
           start={seasonStart(part.episodes, { interrupted, next })}
@@ -216,13 +218,33 @@ const DRAWN = 20
  * finds the page as long as she left it. */
 const reached = new Map<string, number>()
 
+/** Where the cards of a range drawn from `first` on end, always past the one
+ * playing, and what comes after them while there are more. */
+function useGrowing(
+  episodes: readonly { episode: string }[],
+  first: number,
+  playing: number,
+) {
+  const id = episodes[0]?.episode ?? ''
+  const [count, setCount] = useState(() => reached.get(id) ?? DRAWN)
+  const end = Math.max(first + count, playing + 1)
+  const more = end < episodes.length
+  const after = useNearEnd(
+    more
+      ? () => {
+          reached.set(id, end - first + DRAWN)
+          setCount(end - first + DRAWN)
+        }
+      : undefined,
+  )
+  return { end, after: more && <div ref={after} /> }
+}
+
 /** The cards of a season from `start` on, so the one to play is the first in
  * view (#2976), and the ones before it behind a button. Where it starts holds
- * while the season is open: a card must not leave from over the one playing.
- * A range starts at the one playing, or linked, however far it is, and grows
- * as she scrolls. */
+ * while the season is open: a card must not leave from over the one playing. */
 function SeasonList({
-  part: { number, range, episodes },
+  part,
   start,
   playing,
   children,
@@ -233,49 +255,96 @@ function SeasonList({
   playing: number
   children: ReactNode
 }) {
-  const id = episodes[0]?.episode ?? ''
+  const { number, range, episodes } = part
+  // A range starts at the one playing, or linked, however far it is.
   const [from, setFrom] = useState(range && playing >= 0 ? playing : start)
   const [open, setOpen] = useState(false)
-  const [count, setCount] = useState(() => reached.get(id) ?? DRAWN)
   if (playing >= 0 && playing < from) setFrom(playing)
   const first = open ? 0 : from
-  const end = range ? Math.max(first + count, playing + 1) : episodes.length
-  const nearEnd = useNearEnd(
-    end < episodes.length
-      ? () => {
-          const more = end - first + DRAWN
-          reached.set(id, more)
-          setCount(more)
-        }
-      : undefined,
-  )
+  const { end, after } = useGrowing(episodes, first, playing)
   return (
     <div className="flex flex-col items-start gap-group">
-      {from > 0 && (
-        <Button
-          type="button"
-          variant="quiet"
-          className="-ms-2"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-        >
-          {open ? hideEarlier : earlierEpisodes(from)}
-        </Button>
-      )}
+      <Earlier count={from} open={open} toggle={() => setOpen(!open)} />
       <ManyCards value={range !== undefined}>
         <ul
-          aria-label={
-            'Temporada ' +
-            number +
-            (range ? ', ' + rangeName(range).toLowerCase() : '')
-          }
+          aria-label={listName(number, range)}
           className="flex w-full flex-col gap-section"
         >
-          {Children.toArray(children).slice(first, end)}
+          {Children.toArray(children).slice(first, range && end)}
         </ul>
       </ManyCards>
-      {end < episodes.length && <div ref={nearEnd} />}
+      {range && after}
     </div>
+  )
+}
+
+/** What shows the cards before the first, and folds them again. */
+function Earlier({
+  count,
+  open,
+  toggle,
+}: {
+  count: number
+  open: boolean
+  toggle: () => void
+}) {
+  if (count === 0) return null
+  return (
+    <Button
+      type="button"
+      variant="quiet"
+      className="-ms-2"
+      aria-expanded={open}
+      onClick={toggle}
+    >
+      {open ? hideEarlier : earlierEpisodes(count)}
+    </Button>
+  )
+}
+
+const listName = (number: number, range?: EpisodeRange) =>
+  'Temporada ' + number + (range ? ', ' + rangeName(range).toLowerCase() : '')
+
+/** The season's button, and beside it the one of its ranges, when it has
+ * them. */
+function Selectors({
+  seasons,
+  ranges,
+  open: { number, range },
+  choose,
+}: {
+  seasons: readonly { number: number }[]
+  ranges: readonly EpisodeRange[]
+  open: Part<unknown>
+  choose: (number: number, range?: number) => void
+}) {
+  return (
+    <>
+      <Selector
+        options={seasons.map((s) => ({
+          value: s.number,
+          text: 'Temporada ' + s.number,
+        }))}
+        current={number}
+        label={seasonLabel(number)}
+        closing="Fechar temporadas"
+        select={choose}
+      />
+      {range && (
+        <Selector
+          key={number}
+          options={ranges.map((r) => ({
+            value: r.first,
+            text: rangeText(r),
+            name: rangeName(r),
+          }))}
+          current={range.first}
+          label={rangeLabel(range)}
+          closing={closeRanges}
+          select={(first) => choose(number, first)}
+        />
+      )}
+    </>
   )
 }
 
@@ -290,27 +359,47 @@ type SelectorProps = {
   select: (value: number) => void
 }
 
-function Options({ options, current, select }: SelectorProps) {
+/** The choices, and what folds them. */
+function Options({
+  options,
+  current,
+  select,
+  closing,
+  close,
+}: SelectorProps & { closing: string; close: () => void }) {
   const selected = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     selected.current?.focus()
   }, [])
   return (
-    <div className="grid max-h-[40vh] grid-cols-2 sm:grid-cols-3 gap-2 overflow-auto p-1">
-      {options.map(({ value, text, name }) => (
-        <Button
-          key={value}
-          type="button"
-          ref={value === current ? selected : undefined}
-          aria-label={name}
-          aria-pressed={value === current}
-          variant="choice"
-          className="min-h-12"
-          onClick={() => select(value)}
-        >
-          {text}
-        </Button>
-      ))}
+    <div className="mt-2 flex flex-col gap-2">
+      <div className="grid max-h-[40vh] grid-cols-2 sm:grid-cols-3 gap-2 overflow-auto p-1">
+        {options.map(({ value, text, name }) => (
+          <Button
+            key={value}
+            type="button"
+            ref={value === current ? selected : undefined}
+            aria-label={name}
+            aria-pressed={value === current}
+            variant="choice"
+            className="min-h-12"
+            onClick={() => {
+              select(value)
+              close()
+            }}
+          >
+            {text}
+          </Button>
+        ))}
+      </div>
+      <Button
+        type="button"
+        variant="quiet"
+        className="min-h-12"
+        onClick={close}
+      >
+        {closing}
+      </Button>
     </div>
   )
 }
@@ -359,24 +448,13 @@ function Selector({
         />
       </Button>
       {open && (
-        <div className="mt-2 flex flex-col gap-2">
-          <Options
-            options={options}
-            current={current}
-            select={(value) => {
-              select(value)
-              close()
-            }}
-          />
-          <Button
-            type="button"
-            variant="quiet"
-            className="min-h-12"
-            onClick={close}
-          >
-            {closing}
-          </Button>
-        </div>
+        <Options
+          options={options}
+          current={current}
+          select={select}
+          closing={closing}
+          close={close}
+        />
       )}
     </div>
   )

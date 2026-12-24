@@ -1,11 +1,4 @@
-import {
-  createContext,
-  use,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { use, useEffect, useRef, useState, type ReactNode } from 'react'
 import { EPISODE_MENU, episodeOffer } from '@filmes/finder/episode-marks'
 import { episodePlayLabel, watchedLabel } from '@filmes/finder/play-labels'
 import type { FilmPlayerProps } from '@filmes/finder/web-player'
@@ -14,6 +7,7 @@ import { PlayIcon } from './ds/icons'
 import { PlaybackBar } from './ds/playback-bar'
 import { EpisodeMenuButton, EpisodeSheet, type MarkPlace } from './episode-menu'
 import { FilmPlayer, PhoneDownload } from './film-watch'
+import { ManyCards } from './many-cards'
 import type { Preview } from './season-previews'
 
 // An episode as a card led by its picture (#2976, map #2937 D23), on the
@@ -38,9 +32,6 @@ const CARD =
  * around it is for the focus rings, which its box would cut. */
 const SKIPPED =
   '-m-1 box-content p-1 [contain-intrinsic-height:auto_21rem] [content-visibility:auto]'
-
-/** Whether the cards are the many of a long Temporada (#3474). */
-export const ManyCards = createContext(false)
 
 export type EpisodePlay = Omit<FilmPlayerProps, 'episode' | 'position'> & {
   episode: NonNullable<FilmPlayerProps['episode']>
