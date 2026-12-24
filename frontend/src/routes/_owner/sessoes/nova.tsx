@@ -21,7 +21,7 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
     erro: isSessionRequestRefusal(search.erro) ? search.erro : undefined,
     buscar: searchParam(search.buscar),
     parecido: similarParam(search.parecido),
-    // The name page's "Pedir filme com" (#650): the people of "Com".
+    // The name page's "O que assistir com" (#650): the people of "Com".
     com: withPeopleParam(search.com),
     // A show page's "Nova Sessão parecida com esta" (#930): of Séries de TV;
     // an anime's (#3190), of the Anime of its kind, Séries when `anime` is

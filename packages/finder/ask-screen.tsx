@@ -18,7 +18,7 @@ import { Failed, Field, useRead } from './social-parts'
 import { Text as Words } from './ui/text'
 import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
 
-// Pedir filme on the phone and the TV (#2956, map #2937 D28), one screen as
+// O que assistir? on the phone and the TV (#2956, map #2937 D28), one screen as
 // on the site: who, Filme, Série or Anime, the Clima, the time and Recomendar. Mais
 // ajustes (`request-sheet.tsx`) has the rest and says how many are set. A
 // refusal is said on its question, or opens Mais ajustes on its field.
@@ -137,7 +137,7 @@ export function AskScreen(props: AskScreenProps) {
 
 function Who({ profiles, state }: { profiles: Person[]; state: Ask }) {
   return (
-    <Question title={ASK_FILM.who}>
+    <Question title={ASK_FILM.lines.quem}>
       <View className="flex-row flex-wrap gap-2.5">
         {profiles.map(({ person, name }, index) => {
           const selected = state.attendees.includes(person)
@@ -170,7 +170,7 @@ function Kind({ state: { picks, change } }: { state: Ask }) {
   return (
     <View className="gap-2.5">
       <Kinds
-        name={ASK_FILM.kind}
+        name={ASK_FILM.lines.tipo}
         kinds={ASK_KINDS}
         chosen={chosen}
         choose={(kind) => change({ ...picks, tipo: [kind] })}
@@ -231,7 +231,7 @@ function Submit({ state }: { state: Ask }) {
     <View className="gap-group">
       {hint && <Text className={body}>{hint}</Text>}
       {refused && !refused.code && (
-        <Failed>Não deu para pedir o filme. Tente de novo.</Failed>
+        <Failed>Não deu para recomendar. Tente de novo.</Failed>
       )}
       <Choice primary disabled={!!hint || asking} onPress={ask}>
         <Words>{asking ? ASK_FILM.submitting : ASK_FILM.submit}</Words>

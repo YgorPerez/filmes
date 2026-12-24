@@ -49,11 +49,13 @@ test('a bot sees the Link da Sessão’s title, description and card', async ({
 }) => {
   const { opened, link } = await sharedSession(page)
   const meta = await previewOf(request, link)
-  expect(meta.get('og:title')).toBe('Bruno chamou você pra escolher o filme')
-  expect(meta.get('og:description')).toMatch(/^Escolha o filme com /u)
+  expect(meta.get('og:title')).toBe('Bruno chamou você pra escolher o que ver')
+  expect(meta.get('og:description')).toMatch(
+    /^Escolha com .* o que vocês vão ver/u,
+  )
   expect(meta.get('og:url')).toBe(`${baseURL}/participar`)
   expect(meta.get('og:image:alt')).toMatch(
-    /^Bruno chamou você pra escolher o filme: /u,
+    /^Bruno chamou você pra escolher o que ver: /u,
   )
   const image = new URL(meta.get('og:image') ?? '')
   expect(image.pathname).toBe('/cartao/sessao.jpg')

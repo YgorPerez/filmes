@@ -163,7 +163,7 @@ void test('a link to a site page, from the site or as finder://, opens that page
 })
 
 void test('a site sub-page App Links send to the app opens its app page, or the site', () => {
-  // Pedir filme has its page (#2956); Contar como foi is on the app's Sessão.
+  // O que assistir? has its page (#2956); Contar como foi is on the app's Sessão.
   assert.deepEqual(linkPlace(site + '/sessoes/nova'), { page: 'ask' })
   assert.equal(linkPlace('/sessoes/nova/mais'), null)
   assert.equal(screenPath({ kind: 'ask' }, false), '/sessoes/nova')

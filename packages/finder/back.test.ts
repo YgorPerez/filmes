@@ -196,7 +196,7 @@ void test('her other pages go back to where they opened, else to Início', () =>
     step: 'show',
     to: list,
   })
-  // Pedir filme (#2956), from the Sessões or from Início.
+  // O que assistir? (#2956), from the Sessões or from Início.
   assert.deepEqual(backStep({ kind: 'ask', back: home, list }, true), {
     step: 'show',
     to: list,

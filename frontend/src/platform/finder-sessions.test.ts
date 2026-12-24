@@ -270,7 +270,7 @@ test('the owner can retry feedback for the confirmed film without duplicating hi
   ).toMatchObject([{ film: first, rating: 9 }])
 })
 
-test('Sessões no celular: Pedir filme opens a Sessão with the Presentes and her words, as the web does (#2172)', async () => {
+test('Sessões no celular: O que assistir? opens a Sessão with the Presentes and her words, as the web does (#2172)', async () => {
   const { post, read } = await brunoPhone(useFixture())
   const asked = await post('sessao-pedir', {
     attendees: ['bruno', 'iara'],
@@ -287,7 +287,7 @@ test('Sessões no celular: Pedir filme opens a Sessão with the Presentes and he
   ).toBe(400)
 })
 
-test('Pedir filme reopens with the same visible request from words or the guide (#2357)', async () => {
+test('O que assistir? reopens with the same visible request from words or the guide (#2357)', async () => {
   const { post, read } = await brunoPhone(useFixture())
   const attendees = ['bruno', 'iara']
   const ask = async (fields: object) => {

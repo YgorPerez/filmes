@@ -509,7 +509,7 @@ export function Catalog({
   }
   attendees: string[]
   openSession: (id: string) => void
-  /** Opens Pedir filme. */
+  /** Opens O que assistir?. */
   ask?: () => void
   /** Asks again as that Sessão was asked, and opens the new one. */
   repeatSession: (id: string) => Promise<void>

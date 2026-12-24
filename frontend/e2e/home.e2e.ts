@@ -71,13 +71,15 @@ test('Para você on the home, and a tap opens the film', async ({
   // The page opens on one of the shelf's films, whose Assistir is the
   // screen's one velvet button (#2830). The row under it starts at the next
   // one (#2947).
-  const watch = page.getByRole('main').getByRole('link', { name: 'Assistir' })
+  const watch = page
+    .getByRole('main')
+    .getByRole('link', { name: 'Assistir', exact: true })
   const opened = (await watch.getAttribute('href'))!.replace('#continuar', '')
   expect(opened).not.toBe(href)
   await expect(forYou.locator(`a[href="${opened}"]`)).toHaveCount(1)
   await expect(velvets(page)).toHaveText(['Assistir'])
   await expect(
-    page.getByRole('link', { name: 'Pedir filme', exact: true }),
+    page.getByRole('link', { name: 'O que assistir?', exact: true }),
   ).toBeVisible()
   // Minha lista answers in place and is there when she comes back (#2943).
   const list = page.getByRole('button', { name: 'Minha lista' })
@@ -115,7 +117,9 @@ async function homeWithTrailer(page: Page, plays: boolean) {
   })
   await page.clock.install()
   await page.goto('/')
-  const watch = page.getByRole('main').getByRole('link', { name: 'Assistir' })
+  const watch = page
+    .getByRole('main')
+    .getByRole('link', { name: 'Assistir', exact: true })
   await reactHydrated(watch)
   await watch.focus()
   return { asked, watch, trailer: page.getByTitle(/^Trailer de /) }

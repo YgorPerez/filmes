@@ -6,7 +6,14 @@
 // "Chamar mais alguém" stands for the comboboxes.
 
 import { type Locator, type Page } from '@playwright/test'
-import { expect, loginAsBruno, reactHydrated, test, toStep } from './support'
+import {
+  expect,
+  loginAsBruno,
+  otherField,
+  reactHydrated,
+  test,
+  toStep,
+} from './support'
 
 /** A tap on a phone, a click on the desktop. */
 const press = (target: Locator, isMobile: boolean) =>
@@ -87,9 +94,8 @@ test(
     await loginAsBruno(page)
     await page.goto('/sessoes/nova')
     await toStep(page, 'quem')
-    const field = page.getByRole('combobox', { name: /^Chamar mais alguém/ })
+    const field = await otherField(page)
     const list = page.getByRole('listbox', { name: 'Pessoas para chamar' })
-    await reactHydrated(field)
 
     await press(field, isMobile)
     await expect(list).toBeVisible()

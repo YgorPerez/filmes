@@ -94,7 +94,7 @@ const SIZES: Record<Exclude<ButtonSize, SeatSize>, string> = {
 
 // A filter's chip, the seat of the room: its corners are the seat's, and its colours the state's, so it takes no variant.
 const SEAT =
-  'inline-flex min-h-control cursor-pointer items-center gap-1.5 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) font-ui text-control-s no-underline transition-[background-color,border-color,color] duration-(--duration-state) ease-(--ease-house) select-none'
+  'inline-flex min-h-control min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-t-seat-top rounded-b-seat-bottom border-(length:--border-width-stroke) font-ui text-control-s no-underline transition-[background-color,border-color,color] duration-(--duration-state) ease-(--ease-house) select-none'
 
 function seatState({ selected, excluded }: SeatState) {
   if (excluded) return 'border-excluded bg-excluded text-on-excluded'
@@ -221,3 +221,10 @@ export const MENU_PANEL = 'rounded-md border border-line bg-raised p-1 font-ui'
 
 /** The name of a group of rows, over them. */
 export const MENU_LABEL = 'px-3 pt-2 pb-1 text-overline text-fg-2 uppercase'
+
+/** One line of chips: it scrolls sideways on the phone, to the screen's
+ * edges, and wraps from 900px. */
+export const CHIP_LINE = cx(
+  '-mx-gutter -my-1 flex gap-2 overflow-x-auto px-gutter py-1 [scrollbar-width:none] *:shrink-0',
+  'min-[900px]:mx-0 min-[900px]:flex-wrap min-[900px]:overflow-visible min-[900px]:px-0',
+)

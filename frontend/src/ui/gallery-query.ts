@@ -61,6 +61,7 @@ import type {
 } from '@filmes/engine'
 import type { FilterGroup, FilterOption } from './ds/filter-sheet'
 import { searchCatalog } from './film-search'
+import { GALLERY_PARAMS } from '@filmes/finder/filter-fields'
 
 /** The names she learned since the page came: values a search found. */
 export type Learned = Readonly<Record<string, Readonly<Record<string, string>>>>
@@ -96,6 +97,13 @@ export const ITEM_SEARCHES: Readonly<
   sagas: { label: LIST_FILTERS.findSaga, find: findItems('sagas') },
   composers: { label: LIST_FILTERS.findComposer, find: findItems('composers') },
   studios: { label: LIST_FILTERS.findStudio, find: findItems('studios') },
+}
+
+/** What Filtros finds of a filter too large to list, by its field. */
+export async function findOptions(key: string, text: string) {
+  if (key === GALLERY_PARAMS.tags.include) return findTags(text)
+  const group = LIST_GROUPS.find((each) => GALLERY_PARAMS[each].include === key)
+  return (group && ITEM_SEARCHES[group]?.find(text)) ?? []
 }
 
 /** A value's name when the group does not list it: one she found, an
@@ -143,7 +151,6 @@ export function listGroups(
       options: [...missing, ...listed],
       ...(group === 'services' && {
         hint: LIST_FILTERS.servicesHint,
-        uncounted: true,
       }),
       ...(group === 'tags' && {
         search: { label: LIST_FILTERS.findTag, find: findTags },
@@ -182,20 +189,20 @@ const andNames = (names: readonly string[]) =>
     : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
 
 export const NOMINATE = {
-  invite: 'Indicar um filme',
+  invite: 'Indicar um título',
   /** The invitation asks; the page's one lead explains (#1298). */
-  inviteLead: 'Tem um filme que você quer ver hoje?',
+  inviteLead: 'Tem algo que você quer ver hoje?',
   /** Once hers is in (#1298): what another one does. */
   invitedLead: (title: string) =>
     `Você indicou ${title}. Outra indicação entra no lugar dela.`,
   inviteAgain: 'Trocar a indicação',
-  title: 'Indicar um filme',
+  title: 'Indicar um título',
   /** The one lead of the Indicação, on the link's page and the Cartaz's
    * sheet (#1298), in one line (#1458): a film that would not enter says
    * why on its row, and the invitation says that a new one replaces hers. */
-  lead: 'O filme entra na lista com o seu nome.',
+  lead: 'O título entra na lista com o seu nome.',
   /** In her words, not the app's (#1357). */
-  label: 'Título do filme',
+  label: 'Título',
   submit: 'Buscar',
   nominate: 'Indicar',
   /** The Indicar's words, and "Não entra" on a film the check refused
@@ -204,7 +211,7 @@ export const NOMINATE = {
   /** The Indicar's name for the reader. */
   buttonName: (title: string, wontEnter: boolean) =>
     wontEnter ? `${title} não entra` : `Indicar ${title}`,
-  none: 'Nenhum filme do Catálogo com esse título.',
+  none: 'Nada no Catálogo com esse título.',
   short: 'Digite pelo menos 2 letras.',
   unavailable: 'Não deu para buscar agora. Tente de novo daqui a pouco.',
   /** The engine's refusal, the same on every screen (#1077): "Não deu
@@ -493,14 +500,7 @@ export const GALLERY = {
   serviceRow: 'Onde assistir',
   serviceOn: (name: string) => `${name}, filtro ligado`,
   /** With a service on, the offers that count (#1177). */
-  offers: 'O que conta no serviço',
   offersHint: 'Sem escolher, contam assinatura e grátis.',
-  offerNames: {
-    assinatura: 'Assinatura',
-    gratis: 'Grátis ou com anúncios',
-    aluguel: 'Aluguel',
-    compra: 'Compra',
-  },
   /** Under a service, in place of the count: how far the pages looked, in
    * the order of the page. */
   looked: (n: number, sort: keyof typeof LOOKED_IN) =>
@@ -519,7 +519,6 @@ export const GALLERY = {
   ratingFloor: (votes: number) =>
     `Da maior para a menor nota do IMDb, só filmes com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,
   /** Explorar's search box (#1478). */
-  clearSearch: 'Limpar a busca',
   /** With the search and filters on, nothing left: the search alone. */
   searchWithoutFilters: EXPLORE_WORDS.everywhere,
   searchEmpty: (q: string) => `Nada com “${q}” e esses filtros`,

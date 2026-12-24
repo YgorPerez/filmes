@@ -1178,7 +1178,7 @@ function PracticeCard({
       }}
     >
       <View className="rounded-md bg-sunken p-4 gap-2">
-        <Text className={body}>Filme de exemplo</Text>
+        <Text className={body}>Título de exemplo</Text>
         <Text
           className={`self-start rounded-md px-3 py-2 text-title-m ${stamp[step.side]}`}
         >
@@ -1240,7 +1240,7 @@ export function Practice({
       {'stage' in step ? (
         <ReactionPrompt
           stage={step.stage}
-          card={{ id: 'practice', title: 'Filme de exemplo' }}
+          card={{ id: 'practice', title: 'Título de exemplo' }}
           option={option}
         />
       ) : (

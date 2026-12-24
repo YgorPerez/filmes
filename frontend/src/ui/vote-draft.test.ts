@@ -289,7 +289,7 @@ describe('rating-draft', () => {
     ],
   }
 
-  describe('Pedir filme draft', () => {
+  describe('O que assistir? draft', () => {
     it('keeps valid controls, ignoring a broken saved value', () => {
       expect(parseRequestDraft(JSON.stringify(draft))).toEqual(draft)
       expect(parseRequestDraft('{')).toBeNull()

@@ -321,7 +321,7 @@ _Evitar_: preferências, configurações, peso da Pessoa
 Pergunta de gosto que o Claude fez sobre um Presente e ele pulou ("a Ana curte terror psicológico?"). Fica no arquivo da Pessoa com o assunto (entidade do Catálogo ou grupo de tags), a data e quantas vezes foi pulada; volta uma vez, quando o assunto aparece na tela, e pulada duas vezes, sai. Não é Fato: a resposta, quando vem, vira Declarado ou Relato.
 
 **Guia de início** [setup guide, `SetupGuide`; passo [setup step, `SetupStep`: `taste`, `import`, `connector`]]:
-Os três passos que a home mostra ao Dono que ainda não terminou de começar: Meu gosto (feito com as Notas do mínimo da régua, `[rating_percentile] min_ratings`, ou um import), Importar do Letterboxd ou do Trakt (feito com um import) e Conector no Claude (feito quando o Claude se conectou ao Finder com o e-mail dele). Nunca bloqueia: pedir filme vale desde o primeiro dia. Some quando cada passo está feito ou pulado (mapa #140).
+Os três passos que a home mostra ao Dono que ainda não terminou de começar: Meu gosto (feito com as Notas do mínimo da régua, `[rating_percentile] min_ratings`, ou um import), Importar do Letterboxd ou do Trakt (feito com um import) e Conector no Claude (feito quando o Claude se conectou ao Finder com o e-mail dele). Nunca bloqueia: O que assistir? vale desde o primeiro dia. Some quando cada passo está feito ou pulado (mapa #140).
 _Evitar_: onboarding, tutorial, cadastro
 
 **Meu gosto** [my taste, `MY_TASTE`]:
@@ -434,6 +434,10 @@ _Evitar_: tags da IA, tags geradas
 **Vetor do enredo** [plot embedding, `vetores_do_enredo`, `EmbeddingVector`]:
 O enredo de um filme (o da Wikipedia em inglês, senão a sinopse do TMDB, com as palavras-chave do TMDB) como um vetor de 1024 números, que um modelo aberto escreve fora do motor, numa máquina com GPU (#1412). Os filmes de enredo parecido têm vetores próximos, mesmo sem genoma nem vizinhos. Não é Fato nem Evidência. O motor nunca chama o modelo; o arquivo é gerado fora dele.
 _Evitar_: embedding (sozinho, na tela), vetor da IA
+
+**O que assistir?** [ask, `ASK_FILM`]:
+Pedir uma Recomendação, e a tela em que se pede (`/sessoes/nova`): quem vai assistir, Filme, Série ou Anime, o Clima, o tempo, Parecido com, Gênero e Onde assistir, e o resto em Mais ajustes. Recomendar abre a Sessão. Mudar o pedido de uma Sessão aberta é Editar o pedido, na mesma tela (#3191).
+_Evitar_: Pedir filme, Nova Sessão (na tela)
 
 **Programa** [preset, `Preset`]:
 Um nome com Climas e Restrições, para uma noite que se repete: um fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") ou um que a própria Pessoa salvou (Programa pessoal [`programSave`], em `programs/<slug>.json` do filmes-dados, que só ela vê e usa, depois dos fixos). Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Um dela com o nome de um fixo é a versão dela, que fica no lugar do fixo só para ela, e ela esconde um fixo que não quer; "Restaurar padrões" desfaz os dois (#1154). Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.

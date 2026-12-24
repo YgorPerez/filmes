@@ -476,7 +476,7 @@ describe('sessions', () => {
     expect(rule()).toEqual(['Só entram filmes com classificação conhecida.'])
   })
 
-  // Pedir filme's live count (#1634): the request as the Galeria counts the
+  // O que assistir?'s live count (#1634): the request as the Galeria counts the
   // Candidatos, and what it leaves out.
 
   describe('countRequestOf', () => {
@@ -501,7 +501,7 @@ describe('sessions', () => {
         include: { genres: ['Drama'] },
         exclude: { countries: ['Q30'] },
       })
-      expect(asked.narrowing).toEqual(['limites', 'genero', 'origem'])
+      expect(asked.narrowing).toEqual(['genero', 'limites', 'origem'])
       expect(asked.uncounted).toEqual(['services'])
     })
 

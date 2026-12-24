@@ -1919,14 +1919,10 @@ test('Já vi, the Notas and the Destaques take three taps in the Casa’s Explor
 
   await page.getByRole('button', { name: /^Filtros/ }).click()
   const filters = page.getByRole('dialog', { name: 'Filtros' })
-  const written = filters.getByRole('group', { name: 'Já vi' })
-  await expect(
-    written.getByRole('link', { name: 'Não vi', exact: true }),
-  ).toHaveAttribute('aria-current', 'true')
-  await written.getByRole('link', { name: 'Tanto faz' }).click()
-  await expect(
-    written.getByRole('link', { name: 'Tanto faz' }),
-  ).toHaveAttribute('aria-current', 'true')
+  const written = filters.getByRole('radiogroup', { name: 'Já vi' })
+  await expect(written.getByRole('radio', { name: 'Não vi' })).toBeChecked()
+  await written.getByRole('radio', { name: 'Tanto faz' }).click()
+  await expect(written.getByRole('radio', { name: 'Tanto faz' })).toBeChecked()
 })
 
 async function expectTitleBeforeEpisodes(page: Page, start: Locator) {

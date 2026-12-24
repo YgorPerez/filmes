@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { ThemeFrame } from './theme-frame'
 import type { FilterGroup } from './filter-sheet'
-import type { FilterState } from './filter-state'
 
 // The Storybook decorators of the design system's frame (#986), apart from `ThemeFrame`, so each file exports
 // components or the rest, not both.
@@ -178,14 +177,11 @@ const DECADES = [
   ...new Set(SAMPLE_FILMS.map((f) => `${Math.floor(f.year / 10) * 10}`)),
 ].sort()
 
-const decadeOf = (f: SampleFilm) => `${Math.floor(f.year / 10) * 10}`
-
-/** The preview's filter groups. */
-export const SAMPLE_GROUPS: readonly FilterGroup[] = [
+/** The band's filter groups. */
+const SAMPLE_GROUPS: readonly FilterGroup[] = [
   {
     id: 'genre',
     title: 'Gênero',
-    main: true,
     options: GENRES.map((g) => ({
       value: g,
       label: g,
@@ -194,7 +190,6 @@ export const SAMPLE_GROUPS: readonly FilterGroup[] = [
   {
     id: 'decade',
     title: 'Década',
-    main: true,
     options: DECADES.map((d) => ({ value: d, label: `Anos ${d}` })),
   },
   {
@@ -203,34 +198,6 @@ export const SAMPLE_GROUPS: readonly FilterGroup[] = [
     options: COUNTRIES.map((c) => ({ value: c, label: c })),
   },
 ]
-
-const valuesOf = (f: SampleFilm, group: string): readonly string[] =>
-  group === 'genre'
-    ? f.genres
-    : group === 'decade'
-      ? [decadeOf(f)]
-      : [f.country]
-
-/** The films the filters leave: in each group, one of the included values
- * (when any), and none of the excluded. */
-export function filterSample(filters: FilterState): SampleFilm[] {
-  return SAMPLE_FILMS.filter((film) =>
-    Object.entries(filters).every(([group, values]) => {
-      const has = new Set(valuesOf(film, group))
-      const entries = Object.entries(values)
-      const included = entries
-        .filter(([, s]) => s === 'include')
-        .map(([v]) => v)
-      const excluded = entries
-        .filter(([, s]) => s === 'exclude')
-        .map(([v]) => v)
-      return (
-        (included.length === 0 || included.some((v) => has.has(v))) &&
-        !excluded.some((v) => has.has(v))
-      )
-    }),
-  )
-}
 
 /** A value's name, as the sheet shows it. */
 export function sampleLabel(group: string, value: string): string {

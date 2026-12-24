@@ -1,4 +1,4 @@
-// Asking for an Anime on Pedir filme (#3190). Its own file, for its own
+// Asking for an Anime on O que assistir? (#3190). Its own file, for its own
 // server: the fixture's anime are under the votes a Candidato needs, so
 // this test makes a Série of its copy, O Vale Calado, into one.
 
@@ -39,7 +39,7 @@ test('an Anime Session has only anime, its Cartaz says it, and Editar o pedido k
   await page.goto('/sessoes/nova')
   const form = await toStep(page, 'tipo')
   await form
-    .getByRole('radiogroup', { name: 'Filme, série ou anime?' })
+    .getByRole('radiogroup', { name: 'O que vai ser?' })
     .getByRole('radio', { name: 'Anime' })
     .check()
   const which = form.getByRole('radiogroup', {

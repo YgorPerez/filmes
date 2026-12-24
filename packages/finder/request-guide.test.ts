@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ASK_GROUPS, kindLine } from './ask-words.ts'
+import { kindLine } from './ask-words.ts'
 import {
   askGroups,
   askedKind,
@@ -40,7 +40,7 @@ void test('Mais ajustes holds every field the screen does not ask, each once, in
   const groups = askGroups(GUIDE, PEOPLE)
   assert.deepEqual(
     groups.map((g) => g.key),
-    [...ASK_GROUPS],
+    ['parecido', 'genero', 'onde', 'limites', 'origem', 'tags', 'ajuste'],
   )
   const onScreen = ['tipo', 'anime', 'climas', 'duracao']
   assert.deepEqual(
@@ -51,11 +51,14 @@ void test('Mais ajustes holds every field the screen does not ask, each once, in
   )
   const held = (key: string) =>
     groups.find((g) => g.fields.some((f) => f.key === key))?.key
-  assert.equal(held('desde'), 'genero')
+  assert.equal(held('genero'), 'genero')
+  assert.equal(held('decada'), 'origem')
+  assert.equal(held('desde'), 'origem')
   assert.equal(held('streaming'), 'onde')
   assert.equal(held('com'), 'parecido')
   assert.equal(held('premio'), 'origem')
-  assert.equal(held('painel-ritmo'), 'painel')
+  assert.equal(held('painel-ritmo'), 'ajuste')
+  assert.equal(held('quantos'), 'ajuste')
 })
 
 void test('Editar o pedido leaves out the Regra, which an open Sessão keeps', () => {

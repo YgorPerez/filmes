@@ -284,7 +284,7 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await snap(page, info, 'casa-padroes')
 
   await page.goto('/sessoes/nova')
-  await reactHydrated(page.getByRole('form', { name: 'Pedir filme' }))
+  await reactHydrated(page.getByRole('form', { name: 'O que assistir?' }))
   // The Casa is at the top of "Quem vai assistir?" (#1156).
   const casa = page
     .getByRole('region', { name: 'Quem vai assistir?' })
@@ -308,7 +308,11 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await expect(
     page.getByText(`${name} preencheu o pedido.`, { exact: false }),
   ).toBeVisible()
-  await expect(casa).toContainText(`Começando da ${name} · leve · até 1h40`)
+  await expect(
+    page
+      .getByRole('region', { name: 'Quem vai assistir?' })
+      .getByText(`Começando da ${name} · leve · até 1h40`, { exact: false }),
+  ).toBeVisible()
   await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
   await expect(
     // The Clima puxa: the step's hidden box (#1580).
@@ -357,10 +361,10 @@ test('a Casa with no Sessão says why and opens Nova Sessão from the Casa', asy
   const slug = await newCasa(page, name, [other])
   const history = page.getByRole('region', { name: 'Sessões da Casa' })
   await expect(history).toContainText(
-    'só aparece aqui se você pedir o filme pela Casa',
+    'só aparece aqui se você marcar a Casa em “O que assistir?”',
   )
   await snap(page, info, 'casa-sem-sessoes')
-  await history.getByRole('link', { name: 'Pedir filme' }).click()
+  await history.getByRole('link', { name: 'O que assistir?' }).click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/nova\\?casa=${slug}$`))
   // Filled from the Casa, the page opens on the summary (#1480).
   await expect(

@@ -49,7 +49,7 @@ const GROUP_STATS = {
     names.length === 1
       ? `${capitalized(names[0] ?? '')} ainda não esteve em nenhuma Sessão.`
       : `${capitalized(listed(names))} ainda não dividiram uma Sessão.`,
-  newSession: 'Pedir filme',
+  newSession: 'O que assistir?',
 }
 
 const GROUP_YEAR_IN_REVIEW = {

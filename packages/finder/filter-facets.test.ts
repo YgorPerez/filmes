@@ -13,7 +13,7 @@ import {
   firstScreen,
   shownChip,
 } from './filter-facets.ts'
-import { discoveryGroups } from './filter-options.ts'
+import { discoveryGroups } from './filter-groups.ts'
 
 // The app's two filter screens (#2770, spec #2709 D7): the facets with what
 // each has on, and one facet's values, included or excluded.

@@ -19,10 +19,8 @@ import {
 export {
   type GallerySearch,
   type ListState,
-  type GalleryOffer,
   GALLERY_PATH,
   GALLERY_SORTS,
-  GALLERY_OFFERS,
   SESSION_PARAMS,
   listFieldsOf,
   listStateOf,
