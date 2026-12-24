@@ -36,7 +36,9 @@ function Time({
 }) {
   const [all, setAll] = useState(false)
   const { titles } = useTitles(source, 'total')
-  const wall = titles.flatMap(({ poster }) => poster ?? []).slice(0, ROW)
+  const wall = titles
+    .flatMap(({ id, poster }) => (poster ? [{ id, poster }] : []))
+    .slice(0, ROW)
   return (
     <div className="flex flex-col gap-2">
       <button
@@ -46,7 +48,7 @@ function Time({
         data-theme="dark"
         className="relative isolate flex min-h-44 w-full cursor-pointer flex-col items-start justify-end overflow-hidden rounded-md bg-raised p-4 text-left font-ui text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink min-[900px]:min-h-60"
       >
-        {wall.length > 0 && <Wall posters={wall} />}
+        {wall.length > 0 && <Wall titles={wall} />}
         <span className="text-display-wide tabular-nums">{time.value}</span>
         <span className="flex w-full items-center justify-between gap-3 text-body-l">
           {time.label}
@@ -68,16 +70,20 @@ function Time({
 }
 
 /** Her posters behind the time, and the shade its words stand on. */
-function Wall({ posters }: { posters: readonly string[] }) {
+function Wall({
+  titles,
+}: {
+  titles: readonly { id: string; poster: string }[]
+}) {
   return (
     <>
       <span
         aria-hidden="true"
         className="absolute inset-0 -z-2 flex justify-start"
       >
-        {posters.map((poster) => (
+        {titles.map(({ id, poster }) => (
           <TmdbImage
-            key={poster}
+            key={id}
             src={poster}
             alt=""
             kind="poster"
