@@ -501,7 +501,7 @@ As classes de um menu pequeno (o "…" de uma capa): linhas de 44px no tom eleva
 
 ### Bloco do Feed: `feed.tsx`
 
-O que uma Pessoa viu perto (#2960): o nome e a conta em title-s, os dias numa linha caption e cinco lugares em 2:3 numa fileira que não rola, com a nota dela embaixo de cada pôster. Quando não cabem todos, o quinto lugar é "+8", no tom sunken, e abre a página com o resto. Embaixo, o coração e o balão, cada um com 44px e a conta só quando há; o leitor de tela ouve "Curtir, 2 curtidas". O coração dado enche em brand-ink. Um filme sozinho mantém o pôster ao lado do texto. Uma Lista mostra as capas dos primeiros filmes nos mesmos cinco lugares, embaixo do nome dela (#2987). O app usa `feed-block.tsx`. No topo de Amigos ficam o título, o ⋯ e a lupa, nos três clientes. Num pôster de 50 ou 60px do app sem imagem, o título vai em 11px, com contorno (`lettering="small"`).
+O que uma Pessoa viu perto (#2960): o nome e a conta em title-s, os dias numa linha caption e cinco lugares em 2:3 numa fileira que não rola, com a nota dela embaixo de cada pôster. Quando não cabem todos, o quinto lugar é "+8", no tom sunken, e abre a página com o resto. Embaixo, o coração e o balão, cada um com 44px e a conta só quando há; o leitor de tela ouve "Curtir, 2 curtidas". O coração dado enche em brand-ink. Um filme sozinho mantém o pôster ao lado do texto. Uma Lista mostra as capas dos primeiros filmes nos mesmos cinco lugares, embaixo do nome dela (#2987). O app usa `feed-block.tsx`. No topo de Amigos ficam o título, o ⋯ e "+ Adicionar", por extenso, nos três clientes (#3200). Num pôster de 50 ou 60px do app sem imagem, o título vai em 11px, com contorno (`lettering="small"`).
 
 ### Linha do filme: `film-header.tsx`
 

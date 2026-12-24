@@ -3,6 +3,7 @@ import { BackHandler, Text } from 'react-native'
 import { Choice, label } from './access'
 import { DiaryPage, ProfileDiaryScreen } from './diary-screen'
 import { FavoritesScreen } from './favorites-screen'
+import { FindPeopleScreen } from './find-people-screen'
 import type { TvProfile } from './client'
 import { ListEditor } from './list-editor'
 import { NewListHead } from './new-list'
@@ -269,6 +270,8 @@ function PairedRoute({
       )
     case 'block':
       return <BlockScreen {...page} route={route} />
+    case 'people':
+      return <FindPeopleScreen {...page} />
     case 'list':
       return <ListPage read={readList} back={back} from={from} />
     default:

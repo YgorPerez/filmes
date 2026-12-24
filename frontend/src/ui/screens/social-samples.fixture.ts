@@ -1,15 +1,14 @@
 // The social screens' sample data for their Web stories (#2723): Bruno's
 // friends Olga and Caio, their watches, Listas and comments, with the
 // fixture posters. Made up; the shapes are the engine's and the platform's.
+import type { ProfileSearchView } from '@filmes/finder/social-views'
 import type { FavoritesSource, FavoriteTitle } from '@filmes/finder/favorites'
 import farol from '../fixture-posters/tt9000101.svg?url'
 import milagres from '../fixture-posters/tt9000601.svg?url'
 import type {
   BlockedPerson,
   FilmListJson,
-  FollowSuggestion,
   HistoryItem,
-  ProfileMatch,
   PublicCommentJson,
   PublicProfile,
   WatchedMarkPage,
@@ -201,15 +200,24 @@ export const SAMPLE_FEED: readonly FeedCard[] = [
   },
 ]
 
-export const PROFILE_RESULTS: readonly ProfileMatch[] = [
-  { handle: 'olga', name: 'Olga', following: true },
-  { handle: 'olivia', name: 'Olívia', following: false },
-]
+export const PEOPLE_FOUND: ProfileSearchView = {
+  query: 'ol',
+  results: [
+    { handle: 'olga', name: 'Olga', following: true },
+    { handle: 'olivia', name: 'Olívia', following: false },
+  ],
+  suggestions: [],
+}
 
-export const SUGGESTIONS: readonly FollowSuggestion[] = [
-  { handle: 'caio', name: 'Caio', sessions: 4, household: true },
-  { handle: 'dora', name: 'Dora', sessions: 1, household: false },
-]
+export const PEOPLE_SUGGESTED: ProfileSearchView = {
+  query: '',
+  results: [],
+  suggestions: [
+    { handle: 'caio', name: 'Caio', sessions: 4, household: true },
+    { handle: 'dora', name: 'Dora', sessions: 1, household: false },
+  ],
+  follows: 2,
+}
 
 export const BLOCKED: readonly BlockedPerson[] = [
   { handle: 'zeca', name: 'Zeca', since: '2026-09-02' },
