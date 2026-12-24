@@ -80,6 +80,8 @@ export function playTimer(now: () => number = () => performance.now()) {
       if (stage === 'awaitingTap' && ready !== undefined)
         play!.stages.awaitingTap = ready
       mark(stage)
+      // A torrent that prepared beside the link that played.
+      if (play?.route === 'debrid') delete play.stages.firstPeer
       const ended = play
       play = undefined
       return ended && { route: ended.route, stages: ended.stages }
