@@ -2,11 +2,11 @@ import { PublicShell, type ShellOwner } from './shell'
 import { reactionsSubmit } from '#/content/reactions'
 import { AccountAdministration } from '@filmes/finder/administration'
 import {
-  followSubmit,
   profileSwitchSubmit,
   showHistorySubmit,
   moderationActionSubmit,
 } from '#/content/lists'
+import { followSubmit } from '#/content/follow'
 import type { FollowNotice, ProfileNotice } from '#/content/owner'
 import { buttonClass } from './ds/button-class'
 import { Notice, EmptyState, Alert, PlainNotice, PostFailed } from './ds/notice'

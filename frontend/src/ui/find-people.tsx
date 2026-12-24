@@ -7,7 +7,7 @@ import {
 } from '@filmes/finder/find-people'
 import type { ProfileSearchView } from '@filmes/finder/social-views'
 import { useEffect, useState } from 'react'
-import { followSubmit } from '#/content/lists'
+import { followSubmit } from '#/content/follow'
 import { AppLink, Button } from './ds/button'
 import { LinkList } from './ds/link-list'
 import { Alert } from './ds/notice'
@@ -33,20 +33,20 @@ export type FindPeopleProps = {
   pending: boolean
   failed: boolean
   retry: () => void
-  look: (query: string) => void
+  onLook: (query: string) => void
   onFollow: OnFollow
 }
 
 export function FindPeopleScreen({
   query,
-  look,
+  onLook,
   view,
   pending,
   failed,
   retry,
   onFollow,
 }: FindPeopleProps) {
-  const [typed] = useState(() => typing(look))
+  const [typed] = useState(() => typing(onLook))
   useEffect(() => typed.stop, [typed])
   return (
     <SocialPage

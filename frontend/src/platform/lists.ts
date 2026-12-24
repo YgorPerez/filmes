@@ -100,7 +100,6 @@ import {
 } from '@filmes/engine'
 import type {
   ListEdit,
-  FollowCommand,
   ModerationActionCommand,
   ProfileSwitchCommand,
   ShowHistoryCommand,
@@ -110,6 +109,7 @@ import type {
   LinkListCommand,
   HouseholdShowsCommand,
 } from '#/content/lists'
+import type { FollowCommand } from '#/content/follow'
 import {
   listEditorPath,
   MY_LISTS,

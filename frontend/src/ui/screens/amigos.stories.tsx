@@ -53,7 +53,7 @@ function Finding({ from }: { from: ProfileSearchView }) {
       pending={false}
       failed={false}
       retry={() => undefined}
-      look={(query) => setView(query ? PEOPLE_FOUND : PEOPLE_SUGGESTED)}
+      onLook={(query) => setView(query ? PEOPLE_FOUND : PEOPLE_SUGGESTED)}
       onFollow={(handle, on) => setView(followed(view, handle, on))}
     />
   )

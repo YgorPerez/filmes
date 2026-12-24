@@ -70,7 +70,7 @@ function FindPeople({ query }: { query: string }) {
       query={query}
       {...usePeople(query)}
       // The address keeps the text, so the way back from a Perfil has it.
-      look={(pessoa) =>
+      onLook={(pessoa) =>
         void navigate({
           search: { pessoa },
           replace: true,
