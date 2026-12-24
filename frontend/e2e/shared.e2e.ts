@@ -536,9 +536,9 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await page.keyboard.press('ArrowRight')
   await expect(covers.nth(1)).toBeFocused()
   await pickChip(page, 'Gênero', 'Drama')
-  await pickChip(page, 'Década', 'anos 2010')
+  await pickChip(page, 'Ano', 'anos 2010')
   const filters = await openFilters(page)
-  await filters.getByLabel('Votos no IMDb').selectOption('1000')
+  await filters.getByRole('button', { name: '1 mil ou mais' }).click()
   const apply = filters.getByRole('button', { name: /^Ver \d+ títulos?$/ })
   await expect(apply).toBeVisible()
   const total = (await apply.innerText()).match(/\d+/)![0]
@@ -658,7 +658,7 @@ async function exploreServicesAndGroup(page: Page, info: TestInfo) {
     page.getByRole('link', { name: 'Só o que ninguém viu' }),
   ).toBeVisible()
   const filters = await openFilters(page)
-  await filters.getByLabel('Votos no IMDb').selectOption('1000')
+  await filters.getByRole('button', { name: '1 mil ou mais' }).click()
   await filters.getByRole('button', { name: /^Ver (até )?\d/ }).click()
   await expect(
     page.getByRole('button', { name: 'Assistir com: Bruno' }),

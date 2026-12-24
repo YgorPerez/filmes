@@ -6,7 +6,6 @@ import {
   kindSlot,
   singleKind,
 } from '@filmes/finder/kind-choices'
-import { GALLERY_VOTES } from '@filmes/finder/filter-options'
 import { cardLabel } from '@filmes/finder/home'
 import { titlePath } from '#/content/paths'
 import { TitleSearch } from '@filmes/finder/title-search'
@@ -18,6 +17,9 @@ import {
   otherChips,
   shelfChoices,
   topRatedChoice,
+  ageRatingChoices,
+  votesChoices,
+  watchlistChoice,
   ratingChoices,
   seenChip,
   seenChoices,
@@ -30,7 +32,6 @@ import {
 } from '@filmes/finder/explore-chrome'
 import {
   GALLERY_OFFERS,
-  GALLERY_YEARS,
   galleryListState,
   gallerySearch,
   offerField,
@@ -39,7 +40,6 @@ import {
   type GallerySearch,
   galleryHref,
   withListState,
-  GALLERY_AGE_RATINGS,
   rateModeHref,
   searchOnly,
   LIST_GROUPS,
@@ -49,7 +49,6 @@ import {
 } from '#/content/gallery-search'
 import { useSorts, useVisitorSignIn } from './visitor-sign-in'
 import { VisitorActions } from './open-page'
-import { Segmented } from './ds/segmented'
 import { TriChip } from './ds/chip'
 import {
   GALLERY,
@@ -92,7 +91,7 @@ import {
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { readGalleryCount } from '#/content/gallery'
 import { buttonClass, CARD_ACTION, MENU_LABEL } from './ds/button-class'
-import { Select, TextField } from './ds/field'
+import { TextField } from './ds/field'
 import { useHydrated } from './post-form'
 import { weekdayDate } from './dates'
 import { CARD_LINK, FinderCard, FinderCardSkeleton } from './ds/finder-card'
@@ -106,19 +105,9 @@ import { usePosterGrid, usePosterImage } from './poster-grid'
 import { SkeletonText } from './ds/skeleton'
 import type { MorePages } from './feed'
 
-// The filter sheet's year shortcuts and offer types (#1177, map #1173). "Este ano" and "Ano passado" are one choice
-// of three, the year counted by the engine's Today. With a service on, "O que conta no serviço" says which offers
-// count: assinatura and grátis ou com anúncios as before (#559), aluguel and compra when she asks, over the sheet's
-// draft (`set`); the address drops an `oferta` with no service. "Lançamento" shows above the years (#1235): alone,
-// "Este ano" read as "watched this year".
-
-const YEAR_OPTIONS = [
-  { value: '', label: GALLERY.yearAny },
-  ...GALLERY_YEARS.map((year) => ({
-    value: year,
-    label: GALLERY.years[year],
-  })),
-]
+// The offer types (#1177, map #1173): with a service on, "O que conta no serviço" says which offers count, assinatura
+// and grátis ou com anúncios as before (#559), aluguel and compra when she asks, over the sheet's draft (`set`); the
+// address drops an `oferta` with no service.
 
 /** Whether the query has a service on, included or excluded. */
 const serviceOn = (search: GallerySearch) =>
@@ -161,37 +150,7 @@ function Offers({
   )
 }
 
-function GalleryOfferFilters({
-  search,
-  set,
-  services = true,
-}: {
-  search: GallerySearch
-  /** Writes the sheet's draft. */
-  set: (next: GallerySearch) => void
-  /** The page has the streaming services: the rating mode has none. */
-  services?: boolean
-}) {
-  return (
-    <>
-      <Segmented
-        label={GALLERY.year}
-        showLabel
-        options={YEAR_OPTIONS}
-        onReselect={() => set(gallerySearch({ ...search, ano: undefined }))}
-        value={search.ano ?? ''}
-        onChange={(value) =>
-          set(gallerySearch({ ...search, ano: value || undefined }))
-        }
-      />
-      {/* Why it is beside the Década, and not one of its chips (#1556). */}
-      <p className="-mt-2 text-caption text-fg-2">{GALLERY.yearHint}</p>
-      {services && serviceOn(search) && <Offers search={search} set={set} />}
-    </>
-  )
-}
-
-// Explorar's five most used filters (#1478): Gênero, Década, Nota mínima, Onde assistir, each a chip that opens a
+// Explorar's five most used filters (#1478): Gênero, Ano, Nota mínima, Onde assistir, each a chip that opens a
 // small menu under it (`Menu`, shadcn's DropdownMenu, #2745), and Já vi, a chip that goes around in place (#3173: Já
 // vi, Não vi, off). Every choice is a link to the Galeria with it (a list value one step
 // along the cycle, #2941, a minimum, a mark); a tap (`go`) stays on the page and closes the menu. A chip with its filter on is on the
@@ -408,7 +367,7 @@ function GalleryQuickFilters({
       />
       <QuickMenu
         {...place}
-        name={GALLERY.decade}
+        name={GALLERY.year}
         choices={listOf(options, search, 'decades')}
         single={false}
       />
@@ -526,25 +485,6 @@ function GalleryDisplay({
 // minha lista, Os 250 de maior nota). Applying goes to the Galeria of the new query (`onSearch`), back on the first
 // page.
 
-/** A fixed list's values, with the address's own when it is not one of
- * them (a link may say `nota=6.5`). */
-const withCurrent = (values: readonly number[], current?: number) =>
-  current === undefined || values.includes(current)
-    ? values
-    : [...values, current].sort((a, b) => a - b)
-
-const choices = (
-  values: readonly number[],
-  label: (n: number) => string,
-  current?: number,
-) => [
-  { value: '', label: GALLERY.any },
-  ...withCurrent(values, current).map((n) => ({
-    value: String(n),
-    label: label(n),
-  })),
-]
-
 type Marks = {
   /** "Já vi?", "Na minha lista" and the streaming services: the rating
    * mode has none of them. */
@@ -552,25 +492,47 @@ type Marks = {
   readonly topRated: number
 }
 
-const AGE_RATING_OPTIONS = [
-  { value: '', label: GALLERY.any },
-  ...GALLERY_AGE_RATINGS.map((rating) => ({
-    value: String(rating),
-    label: GALLERY.ageRatingOf(rating),
-  })),
-]
+/** A filter of one value (#3175) as chips under its title: each one goes
+ * around the three taps by itself, and only one is on. */
+export function ScaleChips({
+  title,
+  hint,
+  choices,
+  set,
+}: {
+  title: string
+  hint?: string
+  choices: readonly ExploreChoice[]
+  /** Writes the sheet's draft. */
+  set: (next: GallerySearch) => void
+}) {
+  return (
+    <fieldset className="m-0 min-w-0 border-0 p-0 font-ui text-fg">
+      <legend className="mb-1.5 p-0 text-control-s">{title}</legend>
+      <div className="flex flex-wrap gap-2">
+        {choices.map((choice) => (
+          <ChoiceChip key={choice.key} choice={choice} set={set} />
+        ))}
+      </div>
+      {hint && <p className="mt-1.5 text-caption text-fg-2">{hint}</p>}
+    </fieldset>
+  )
+}
 
-/** A select over the draft. */
-const selectProps = (
-  search: GallerySearch,
-  name: 'votos' | 'classificacao',
-  change: (patch: Record<string, unknown>) => void,
-) => ({
-  clearOnReselect: true,
-  value: search[name] === undefined ? '' : String(search[name]),
-  onChange: (event: { target: { value: string } }) =>
-    change({ [name]: event.target.value }),
-})
+/** A choice of the cycle as a chip over the sheet's draft. */
+export const ChoiceChip = ({
+  choice,
+  set,
+}: {
+  choice: ExploreChoice
+  set: (next: GallerySearch) => void
+}) => (
+  <TriChip
+    label={choice.label}
+    state={choice.state ?? 'none'}
+    onCycle={() => set(choice.next)}
+  />
+)
 
 /** The sheet's controls that are not a list, over the draft: the order,
  * the Nota mínima and Já vi are chips of the row (#1478). */
@@ -583,41 +545,26 @@ function Extras({
   set: (next: GallerySearch) => void
   marks: Marks
 }) {
-  const change = (patch: Record<string, unknown>) =>
-    set(gallerySearch({ ...search, ...patch }))
-  const top = topRatedChoice(search, marks.topRated)
+  const rated = search.classificacao ?? search['sem-classificacao']
   return (
     <>
-      <Select
-        label={GALLERY.votes}
-        options={choices(GALLERY_VOTES, GALLERY.votesOf, search.votos)}
-        {...selectProps(search, 'votos', change)}
+      <ScaleChips
+        title={GALLERY.votes}
+        choices={votesChoices(search)}
+        set={set}
       />
-      <Select
-        label={GALLERY.ageRating}
-        hint={
-          // Only a ceiling leaves films out (#1368): "Todos" has no line to
-          // say.
-          search.classificacao === undefined ? undefined : GALLERY.ageRatingHint
-        }
-        options={AGE_RATING_OPTIONS}
-        {...selectProps(search, 'classificacao', change)}
+      <ScaleChips
+        title={GALLERY.ageRating}
+        // Only a badge leaves films out (#1368): with none, no line to say.
+        hint={rated === undefined ? undefined : GALLERY.ageRatingHint}
+        choices={ageRatingChoices(search)}
+        set={set}
       />
       <div className="flex flex-wrap gap-2">
         {marks.marks && (
-          <TriChip
-            label={GALLERY.watchlist}
-            state={search.lista === 'sim' ? 'include' : 'none'}
-            onCycle={() =>
-              change({ lista: search.lista === 'sim' ? undefined : 'sim' })
-            }
-          />
+          <ChoiceChip choice={watchlistChoice(search)} set={set} />
         )}
-        <TriChip
-          label={GALLERY.topRated(marks.topRated)}
-          state={top.state}
-          onCycle={() => set(top.next)}
-        />
+        <ChoiceChip choice={topRatedChoice(search, marks.topRated)} set={set} />
       </div>
     </>
   )
@@ -642,7 +589,7 @@ function useGalleryFilters(
   const marks = !visitor
   const only = marks ? LIST_GROUPS : LIST_GROUPS.filter((g) => g !== 'services')
   const groupsOf = (state: ListState) =>
-    listGroups(options, state, learned, only).map((group) => ({
+    listGroups(options, state, learned, only, true).map((group) => ({
       ...group,
       main: isMain(group.id),
       ...(group.id === 'services' && { hint: GALLERY.servicesHint }),
@@ -1490,11 +1437,10 @@ export function GalleryFilters({
 const SheetExtras = (props: ComponentProps<typeof Extras>) => (
   <>
     <Extras {...props} />
-    <GalleryOfferFilters
-      search={props.search}
-      set={props.set}
-      services={props.marks.marks}
-    />
+    {/* Dar notas has no streaming services. */}
+    {props.marks.marks && serviceOn(props.search) && (
+      <Offers search={props.search} set={props.set} />
+    )}
   </>
 )
 
