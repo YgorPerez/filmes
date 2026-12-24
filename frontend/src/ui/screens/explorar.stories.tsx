@@ -94,6 +94,31 @@ export const Kinds: StoryObj<typeof GalleryScreen> = {
   },
 }
 
+/** Below a Nota, not seen, and without the Criterion nor the Top 250
+ * (#3173): the chips of the row say each. */
+export const TakenOut: StoryObj<typeof GalleryScreen> = {
+  args: {
+    search: {
+      'sem-nota': 7,
+      visto: 'nao',
+      'sem-curadoria': 'Q1204187',
+      'sem-maior_nota': 'sim',
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    for (const name of [
+      /^Criterion\s*, excluído$/,
+      /^Top 250\s*, excluído$/,
+      /^Não vi\s*, incluído$/,
+    ])
+      await expect(canvas.getByRole('link', { name })).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'Tirar sem Top 250' }),
+    ).toBeInTheDocument()
+  },
+}
+
 /** Filtros opens on Rápidos, Nota mínima and Já vi over the draft, and on
  * the main facets as chips (#2969), each filter in one place (#3131). */
 export const Filters: StoryObj<typeof GalleryScreen> = {

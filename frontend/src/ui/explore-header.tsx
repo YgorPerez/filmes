@@ -182,11 +182,15 @@ export function ChipLink({
   href,
   on,
   state,
+  current = 'page',
   go,
   children,
 }: {
   href: string
   on: boolean
+  /** How it says it is on. The row opens at a `page` (a kind, a Destaque),
+   * never at a filter (`true`), which would hide the kinds. */
+  current?: 'page' | 'true'
   state?: TriState | undefined
   /** Goes there in place; none, the link's own navigation. */
   go?: () => void
@@ -196,7 +200,7 @@ export function ChipLink({
   return (
     <AppLink
       href={href}
-      aria-current={on ? 'page' : undefined}
+      aria-current={on ? current : undefined}
       data-on={excluded || undefined}
       onClick={
         go &&
@@ -210,7 +214,9 @@ export function ChipLink({
         size: 'seat',
         selected: on,
         excluded,
-        className: 'shrink-0',
+        // `relative` keeps the hidden word of the state inside the row's own
+        // scroll: out of it, the page grows wider than the phone.
+        className: 'relative shrink-0',
       })}
     >
       {on && <Icon name="check" size={16} />}
@@ -312,6 +318,7 @@ export function ShelfChips<S>({
           key={choice.key}
           href={choice.href ?? hrefOf(choice.next)}
           on={choice.on}
+          state={choice.state}
           go={go && (() => go(choice.next))}
         >
           {choice.label}

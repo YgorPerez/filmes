@@ -403,15 +403,14 @@ export function VirtualGrid<T>({
 }
 
 // The foot of a list that grows as it scrolls (#992): while the next page comes, the skeletons of what will land,
-// cards or rows (no spinner, and the waiting words only for the screen reader, #1237); when it did not come, why, and
-// the way to ask again; otherwise the button that asks by hand (by keyboard, or where scrolling did not).
+// cards or rows (no spinner, and the waiting words only for the screen reader, #1237); when it did not come, why; and
+// the button that asks by hand (by keyboard, where scrolling did not, or after a page that did not come).
 
 export interface LoadMoreWords {
   readonly more: string
   /** For the screen reader while the page comes. */
   readonly loading: string
   readonly failed: string
-  readonly retry: string
 }
 
 export function LoadMore({
@@ -468,7 +467,7 @@ export function LoadMore({
           if (!loading) onMore()
         }}
       >
-        {stuck ? words.retry : words.more}
+        {words.more}
       </Button>
     </div>
   )

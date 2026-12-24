@@ -438,9 +438,6 @@ export const GALLERY = {
   count: (n: number) => (n === 1 ? '1 título' : `${thousands(n)} títulos`),
   /** The count while a change of filters is on its way (#1040). */
   counting: 'Contando os filmes…',
-  /** A change of filters whose list takes long, or a read that failed
-   * with none on the screen (#2710). */
-  slow: 'A busca está demorando.',
   moreShows: 'Mais séries',
   /** While the list mixes films and séries (#2713). */
   titles: 'Títulos',
@@ -534,7 +531,6 @@ export const GALLERY = {
   loadingMore: 'Carregando mais filmes…',
   /** The next page did not come. */
   moreFailed: 'Não deu para trazer mais filmes.',
-  retry: 'Tentar de novo',
   /** Why a card's sheet changed nothing. */
   markFailed: SAVE_REFUSALS.indisponivel,
   /** The menu's Indicação (#567): one row per open Session, or a new one
