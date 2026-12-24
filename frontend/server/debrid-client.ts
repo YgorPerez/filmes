@@ -139,6 +139,9 @@ const REASONS = {
   account_no_premium: 'provider_denied',
   account_limited: 'provider_unavailable',
   account_down: 'provider_unavailable',
+  // An entry the account no longer has: neither the file's failure, which may
+  // still open, nor the account's.
+  entry_gone: 'provider_unavailable',
 } as const
 export type DebridFailureKind = keyof typeof REASONS
 
@@ -149,6 +152,10 @@ export class DebridFailure extends Failure {
   readonly diagnostic?: string
   readonly upstreamStatus?: number
   readonly upstreamCode?: number
+  /** How long the service asks to wait. */
+  readonly retryAfterMs?: number
+  /** It ends the play and says nothing sure of the account (#3451). */
+  readonly inconclusive?: boolean
 
   constructor(
     readonly kind: DebridFailureKind,
@@ -157,18 +164,34 @@ export class DebridFailure extends Failure {
       diagnostic,
       upstreamStatus,
       upstreamCode,
+      retryAfterMs,
+      inconclusive,
     }: {
       reason?: string
       diagnostic?: string
       upstreamStatus?: number
       upstreamCode?: number
+      retryAfterMs?: number
+      inconclusive?: boolean
     } = {},
   ) {
     super(reason)
     this.diagnostic = diagnostic
     this.upstreamStatus = upstreamStatus
     this.upstreamCode = upstreamCode
+    this.retryAfterMs = retryAfterMs
+    this.inconclusive = inconclusive
   }
+}
+
+/** What a `Retry-After` header asks for: seconds, or a date. */
+export function retryAfter({ headers }: Response) {
+  const asked = headers.get('retry-after')?.trim()
+  if (!asked) return undefined
+  const ms = /^\d+$/.test(asked)
+    ? Number(asked) * 1000
+    : Date.parse(asked) - Date.now()
+  return Number.isNaN(ms) ? undefined : Math.max(ms, 0)
 }
 
 /** Whether the service refused the file itself, as restricted. */

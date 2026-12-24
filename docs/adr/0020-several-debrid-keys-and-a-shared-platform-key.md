@@ -29,4 +29,6 @@ The server deletes only the entries it recorded as its own (`check-entries.ts`),
 
 The answer to a play names the key that opened the file with an HMAC of the Casa, the service and the key. A later request about that file sends it back, and the server refuses it once the Casa may not use that key.
 
+A key whose account fails rests in the server's memory (`key-rests.ts`), and the other keys go first meanwhile. A restart only asks the service once more. An entry the account no longer has (`entry_gone`) ends the play like an outage, but it says nothing of the key, which keeps its turn.
+
 TorBox returns its link from a call that carries the key in the query. Before the TorBox client ships, a test with a real account must show that the final link does not contain the key. If it does, the link cannot go to a device.

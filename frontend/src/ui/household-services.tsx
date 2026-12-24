@@ -15,6 +15,7 @@ import {
   debridSaved,
   debridWaiting,
   householdTechnicalPath,
+  platformKeyLines,
   SERVICE_WORDS,
   TECHNICAL_SERVICES,
   type TechnicalService,
@@ -25,7 +26,7 @@ import { buttonClass } from './ds/button-class'
 import { FoldRow } from './ds/fold-row'
 import { InlineIcon } from './ds/icons'
 import { LinkRow } from './ds/link-list'
-import { Alert } from './ds/notice'
+import { Alert, Notice } from './ds/notice'
 import { HouseholdForm } from './household-forms'
 import { PickField, RequiredField, SecretField } from './household-field'
 import {
@@ -106,7 +107,9 @@ function ServiceRow({
         <span className="min-w-0 flex-1">
           <span className="block text-title-s">{label}</span>
           <span className="mt-0.5 block text-caption text-fg-2">
-            {SERVICE_WORDS[service].purpose}
+            {(service === 'debrid' &&
+              platformKeyLines(household.platformKey, []).may) ||
+              SERVICE_WORDS[service].purpose}
           </span>
         </span>
         <AppLink
@@ -309,8 +312,9 @@ function DebridKeyItem({
 }
 
 function DebridServiceBody({ household, refusal }: ServiceProps) {
-  const { household: slug, debrid } = household
+  const { household: slug, debrid, platformKey } = household
   const { data: statuses } = useServiceStatus(slug, debrid.length > 0)
+  const lent = platformKeyLines(platformKey, debrid, statuses?.debrid)
   // The key to paste again, or a service the Casa does not have yet.
   const initial = debridToFill(
     DEBRID_SERVICES,
@@ -319,6 +323,8 @@ function DebridServiceBody({ household, refusal }: ServiceProps) {
   )
   return (
     <>
+      {lent.covers && <Notice tone="alert">{lent.covers}</Notice>}
+      {lent.may && <Notice>{lent.may}</Notice>}
       {debrid.length > 0 && (
         <section
           aria-labelledby="chaves-titulo"

@@ -38,6 +38,7 @@ import {
   type Ranking,
 } from './sources'
 import { sourceNumbers } from './source-numbers'
+import { keyFailed, keyWorks } from './key-rests'
 // Older clients cannot consume a continuation and expect a bounded batch.
 const LEGACY_BATCH = 2
 /** The same through a Chave do Finder: a file it does not have ready is no
@@ -252,7 +253,10 @@ async function openFile(
 ) {
   const held = await inspectHeld(client, selected, id, signal)
     .then((ready) => heldForPlay(ready, id))
-    .catch(() => signal.throwIfAborted())
+    .catch((error: unknown) => {
+      // The time is over, and this may be what took it.
+      if (signal.aborted) throw error
+    })
   if (held)
     try {
       return await openReady(client, signal, held, attempted)
@@ -494,8 +498,8 @@ export async function refreshAddon(
   options: SourceOptions,
   from: readonly Addon[] = listed,
 ) {
+  const client = clientOf(access)
   try {
-    const client = clientOf(access)
     const { allowed } = await rankedCandidates(
       media,
       client,
@@ -505,7 +509,10 @@ export async function refreshAddon(
     )
     return { choices: allowed }
   } catch (error) {
-    return { error: reason(error) }
+    return {
+      error: reason(error),
+      failure: keyFailed(client, error, options.signal),
+    }
   }
 }
 
@@ -614,8 +621,8 @@ export async function resolveAddon(
   authorize: () => Promise<Response | null>,
   from: readonly Addon[] = listed,
 ) {
+  const client = clientOf(access)
   try {
-    const client = clientOf(access)
     const { allowed, compatible, signal, cached, waiting } =
       await rankedCandidates(media, client, options, from)
     if (!compatible.length) return fail('no_source')
@@ -650,6 +657,7 @@ export async function resolveAddon(
       }
     }
     const { selected, url, skipped } = opened
+    keyWorks(client)
     const tracksId = definiteFile(selected, opened.position)
     // What is known is of that file, and not of another one opened for it.
     const alone = tracksId !== undefined && selected.selfSufficient === true
@@ -679,7 +687,12 @@ export async function resolveAddon(
       more,
     }
   } catch (error) {
-    return { error: reason(error), ...resolutionDiagnostic(error) }
+    return {
+      error: reason(error),
+      /** The key's account failed as a whole: another key may play. */
+      failure: keyFailed(client, error, options.signal),
+      ...resolutionDiagnostic(error),
+    }
   }
 }
 function resolutionDiagnostic(error: unknown) {

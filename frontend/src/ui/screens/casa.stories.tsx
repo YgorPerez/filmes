@@ -329,6 +329,67 @@ export const SeveralDebridKeys: Story = {
   },
 }
 
+const LENT = 'Esta Casa pode usar a Chave do Finder.'
+const COVERED = 'A chave da Casa precisa de conserto.'
+
+/** A Casa an admin lets use the Chave do Finder (#3451): without a key. */
+export const PlatformKey: Story = {
+  args: {
+    technical: 'debrid',
+    household: { ...HOUSEHOLD, platformKey: true },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement).toHaveTextContent(LENT)
+    await expect(canvasElement).not.toHaveTextContent(COVERED)
+  },
+}
+
+/** The same on its row of Ajustes técnicos. */
+export const PlatformKeyRow: Story = {
+  args: {
+    technical: 'tecnicos',
+    household: { ...HOUSEHOLD, platformKey: true },
+  },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement).toHaveTextContent(LENT)
+  },
+}
+
+/** Its own key needs fixing, though films still play: TorBox plays nothing
+ * yet, so its good account covers for nothing. */
+export const PlatformKeyCovers: Story = {
+  args: { technical: 'debrid', household: { ...SEVERAL, platformKey: true } },
+  decorators: [
+    answering({
+      debrid: SEVERAL_ANSWERS.debrid?.map((one) =>
+        one.service === 'real-debrid'
+          ? { ...one, status: { state: 'refused' } }
+          : one,
+      ),
+    }),
+  ],
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByText(/^A chave da Casa precisa de conserto/),
+    ).toBeVisible()
+    await expect(canvasElement).toHaveTextContent(LENT)
+  },
+}
+
+/** Every key works: only that the Casa may use the Chave do Finder. */
+export const PlatformKeyIdle: Story = {
+  args: {
+    technical: 'debrid',
+    household: { ...CONFIGURED_HOUSEHOLD, platformKey: true },
+  },
+  decorators: [answering(WORKING)],
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement).toHaveTextContent('premium até 20 fev 2027')
+    await expect(canvasElement).toHaveTextContent(LENT)
+    await expect(canvasElement).not.toHaveTextContent(COVERED)
+  },
+}
+
 /** Their row in Ajustes técnicos: which services, and which one refuses. */
 export const SeveralDebridKeysRow: Story = {
   args: { technical: 'tecnicos', household: SEVERAL },

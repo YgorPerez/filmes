@@ -106,6 +106,10 @@ export function realDebrid(listed: [string, Listed][]) {
     /** The files whose start was read. */
     reads,
     hooks,
+    /** What every request with a key gets instead. */
+    byKey: new Map<string, () => Response>(),
+    /** The waits after each request too many. */
+    waits: [] as number[],
     /** Adding a torrent it has answers the entry it has. */
     reuses: false,
     /** A torrent or a link has the same id each time, deleted or not. */
@@ -202,11 +206,14 @@ export function realDebrid(listed: [string, Listed][]) {
       })),
     })
   forgetAddonAnswers()
-  // The pause between two looks at a torrent passes at once.
+  // The pause between two looks at a torrent passes at once, and so do the
+  // waits after a request too many.
   const wait = setTimeout
-  vi.stubGlobal('setTimeout', (then: () => void, ms?: number) =>
-    wait(then, ms === 500 ? 0 : ms),
-  )
+  vi.stubGlobal('setTimeout', (then: () => void, ms?: number) => {
+    const limited = ms !== undefined && [1000, 2000, 4000].includes(ms)
+    if (limited) rd.waits.push(ms)
+    return wait(then, limited || ms === 500 ? 0 : ms)
+  })
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input)
     if (url.host === 'torrentio.test') return listing()
@@ -216,9 +223,10 @@ export function realDebrid(listed: [string, Listed][]) {
     const path = url.pathname.replace('/rest/1.0/', '')
     if (path !== 'user') log.push(path)
     const bearer = new Headers(init.headers).get('authorization')
-    keys.add(String(bearer).replace('Bearer ', ''))
+    const key = String(bearer).replace('Bearer ', '')
+    keys.add(key)
     changed()
-    const instead = await hooks.get(path)?.()
+    const instead = (await hooks.get(path)?.()) ?? rd.byKey.get(key)?.()
     init.signal?.throwIfAborted()
     const reply =
       instead ?? answer(path, new URLSearchParams(init.body as string))

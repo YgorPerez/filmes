@@ -94,6 +94,11 @@ export const HOUSEHOLDS = {
       `${names(services)} ainda não ${services.length === 1 ? 'toca' : 'tocam'} no Finder.`,
     debridRefusedBy: (services: readonly string[]) =>
       `${names(services)} ${services.length === 1 ? 'recusou' : 'recusaram'} a chave salva.`,
+    /** The Chave do Finder an admin lets the Casa use (#3451). */
+    platformKeyMay:
+      'Esta Casa pode usar a Chave do Finder. Ela entra quando a Casa não tem chave ou quando a chave da Casa falha.',
+    platformKeyCovers:
+      'A chave da Casa precisa de conserto. Por enquanto, os filmes tocam pela Chave do Finder.',
     deepl: 'Tradução de legendas',
     deeplLead:
       'Sem legenda no idioma do perfil, o filmes traduz a melhor em inglês com o DeepL Free desta Casa. Só o texto vai ao DeepL; a tradução fica guardada para todos e aparece como “traduzida · DeepL”.',
@@ -249,6 +254,9 @@ export type ServiceStatuses = {
   debrid?: readonly {
     service: DebridService
     status: ServiceStatus<DebridAccount>
+    /** A play had the key refused, or found no premium, a few minutes ago,
+     * whatever its account answers (#3451). */
+    playRefused?: true
   }[]
 }
 
@@ -274,6 +282,7 @@ export type DeviceStatuses = {
   debridKeys?: readonly {
     service: DebridService
     status: DeviceStatus<'debrid'>
+    playRefused?: true
   }[]
 }
 
@@ -330,6 +339,9 @@ export type AdminPage = {
   /** Its debrid services, in its order (#3449); absent from an older
    * server. */
   debridKeys?: readonly DebridKey[]
+  /** The Casa may use a Chave do Finder (#3451); absent from an older
+   * server. */
+  platformKey?: boolean
   /** The Casa has a DeepL key (#1944); the key never comes back. */
   deepl?: boolean
   openSubtitles: boolean

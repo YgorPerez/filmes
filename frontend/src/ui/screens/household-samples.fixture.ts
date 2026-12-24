@@ -107,6 +107,7 @@ export const HOUSEHOLD: NonNullable<
     offered: null,
   },
   debrid: [],
+  platformKey: false,
   deepl: null,
   openSubtitles: null,
   access: {

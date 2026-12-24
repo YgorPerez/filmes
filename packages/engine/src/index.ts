@@ -663,6 +663,7 @@ export {
   platformKeys,
   platformKeyCredentials,
   playsThroughDebrid,
+  householdPlatformKey,
   setPlatformKey,
   movePlatformKey,
   removePlatformKey,

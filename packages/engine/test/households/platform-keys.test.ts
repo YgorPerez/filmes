@@ -6,6 +6,7 @@ import {
   deleteHousehold,
   exportData,
   exportMyData,
+  householdPlatformKey,
   movePlatformKey,
   playbackCredential,
   playbackHouseholds,
@@ -273,6 +274,11 @@ test('an authorized Casa without a key that plays gets the Chave do Finder, and 
   expect(mine).toMatchObject({ key: 'own-real-debrid', plays: true })
   expect(mine).not.toHaveProperty('platform')
 
+  // For when its own fails (#3451), only while it is authorized.
+  expect(mine!.fallback).toEqual(lent)
+  await f.ok(authorize(CASA, false), {}, as)
+  expect(await plays(f)).not.toHaveProperty('fallback')
+
   // Each key has a reference of its own, which says nothing of it.
   expect(mine!.reference).toMatch(/^[\w-]{43}$/)
   expect(lent!.reference).toMatch(/^[\w-]{43}$/)
@@ -295,4 +301,24 @@ test('without the authorization, Reprodução liberada or the secret, no Casa pl
   expect(
     await f.run(playbackCredential(CASA, ['bruno'], null), ENV, AS_BRUNO),
   ).toMatchObject({ output: { error: { reason: 'playback_off' } } })
+})
+
+test('a Dono of the Casa reads whether it may use a Chave do Finder that plays (#3451)', async () => {
+  const f = useFixture()
+  const as = await asAdmin(f)
+  const may = () =>
+    f.ok(householdPlatformKey({ household: CASA }), ENV, AS_BRUNO)
+  await save(f, as, 'torbox')
+  await f.ok(authorize(CASA), {}, as)
+  // TorBox does not play yet.
+  expect(await may()).toBe(false)
+  await save(f, as, 'real-debrid')
+  expect(await may()).toBe(true)
+  expect(
+    await f.run(householdPlatformKey({ household: CASA }), ENV, {
+      owner: 'vera',
+    }),
+  ).toMatchObject({ output: { error: { code: 'unknown_household' } } })
+  await f.ok(authorize(CASA, false), {}, as)
+  expect(await may()).toBe(false)
 })

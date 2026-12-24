@@ -5,6 +5,7 @@ import {
   DebridFailure,
   downloadId,
   patiently,
+  retryAfter,
   type AccountContents,
   type ConvertedFile,
   type DebridClient,
@@ -48,8 +49,7 @@ async function rejectionCode(reply: Response) {
     : undefined
 }
 
-/** What each documented code says; every other one is `account_down`. So is 7,
- * an entry the account no longer has: the file itself may still be opened. */
+/** What each documented code says; every other one is `account_down`. */
 const FAILURES = new Map<number | undefined, DebridFailureKind>([
   // Slow down; too many requests.
   ...([5, 34] as const).map((c) => [c, 'account_limited'] as const),
@@ -59,6 +59,8 @@ const FAILURES = new Map<number | undefined, DebridFailureKind>([
   ),
   // Not for free users.
   [20, 'account_no_premium'],
+  // An unknown resource: nobody has the entry any more.
+  [7, 'entry_gone'],
   // Unavailable; torrent too big; invalid torrent.
   ...([24, 29, 30] as const).map((c) => [c, 'file_not_found'] as const),
   // Not allowed; infringing.
@@ -72,7 +74,8 @@ function failureKind(
   code: number | undefined,
   aboutFile: boolean,
 ): DebridFailureKind {
-  const coded = FAILURES.get(code) ?? 'account_down'
+  const uncoded = status === 404 ? 'entry_gone' : 'account_down'
+  const coded = FAILURES.get(code) ?? uncoded
   if (status === 429) return 'account_limited'
   if (status === 401 || status === 403)
     return coded === 'account_no_premium' ? coded : 'account_refused'
@@ -88,18 +91,30 @@ function accountReason(status: number) {
 }
 
 function rejection(
-  status: number,
+  reply: Response,
   code: number | undefined,
   operation: Operation,
 ) {
+  const { status } = reply
   const kind = failureKind(status, code, operation !== 'account')
   return new DebridFailure(kind, {
     reason: kind.startsWith('file_') ? undefined : accountReason(status),
     diagnostic: operation + '/rejected',
     upstreamStatus: status,
     upstreamCode: code,
+    retryAfterMs: retryAfter(reply),
+    // It denies the request, and by the code only for the file.
+    inconclusive:
+      status === 403 && FAILURES.get(code)?.startsWith('file_') === true,
   })
 }
+
+/** How long a request waits before its silence says that the service is down,
+ * and not that the rest of the play took all the time. */
+const SILENCE_MS = 5000
+/** Whether a request sent at `began` was given up before that. */
+const cutShort = (began: number, signal: AbortSignal) =>
+  signal.aborted && Date.now() - began < SILENCE_MS
 
 async function replyData(reply: Response) {
   if (reply.status === 204 || reply.status === 202) return {}
@@ -117,6 +132,7 @@ export async function call(
   fields?: Record<string, string>,
 ) {
   let status: number | undefined
+  const began = Date.now()
   try {
     const reply = await fetch(api + path, {
       signal,
@@ -126,14 +142,14 @@ export async function call(
       body: fields ? new URLSearchParams(fields) : undefined,
     })
     status = reply.status
-    if (!reply.ok)
-      throw rejection(status, await rejectionCode(reply), operation)
+    if (!reply.ok) throw rejection(reply, await rejectionCode(reply), operation)
     return { data: await replyData(reply), status }
   } catch (error) {
     if (error instanceof DebridFailure) throw error
     throw new DebridFailure('account_down', {
       diagnostic: operation + '/' + transportCategory(error, signal),
       upstreamStatus: status,
+      inconclusive: cutShort(began, signal),
     })
   }
 }
@@ -400,6 +416,7 @@ async function torrentState(
  * once, and a play opens its file from them (#3390), so all of them count.
  * Nothing is known when the list does not come. */
 async function downloadedTorrents(key: string, signal: AbortSignal) {
+  const began = Date.now()
   try {
     const reply = await fetch(`${api}torrents?limit=${FULL_LIST}`, {
       signal,
@@ -407,10 +424,15 @@ async function downloadedTorrents(key: string, signal: AbortSignal) {
       headers: { Authorization: 'Bearer ' + key },
     })
     if ([401, 403, 429, 451].includes(reply.status) || reply.status >= 500)
-      throw rejection(reply.status, undefined, 'account')
+      throw rejection(reply, await rejectionCode(reply), 'account')
     return downloadedIds(reply.ok ? await reply.json() : [])
   } catch (error) {
     if (error instanceof DebridFailure) throw error
+    // It took all the time there was: nothing else is asked of it.
+    if (signal.aborted && !cutShort(began, signal))
+      throw new DebridFailure('account_down', {
+        diagnostic: 'account/timeout',
+      })
     return new Map<string, string>()
   }
 }

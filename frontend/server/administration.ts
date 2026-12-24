@@ -291,6 +291,7 @@ async function adminPage(
     openSubtitles,
     access,
     films,
+    platformKey,
   ] = await Promise.all([
     data.read(household, owner),
     data.pickable(owner),
@@ -301,6 +302,7 @@ async function adminPage(
     data.openSubtitles(household, owner),
     data.access(household, owner).then(sharedAccess),
     data.films(household, owner),
+    data.platformKey(household, owner),
   ])
   if (
     found.exitCode !== 0 ||
@@ -332,6 +334,7 @@ async function adminPage(
     })),
     service: keys[0]?.service,
     debridKeys: keys,
+    platformKey: succeeded(platformKey) ?? false,
     deepl: deepl !== null,
     openSubtitles: Boolean(succeeded(openSubtitles)?.username),
     ...(access.opened && { access: deviceAccess(access.status) }),
@@ -791,8 +794,8 @@ function deviceStatuses({
   debrid: keys,
   deepl,
 }: ServiceStatuses): DeviceStatuses {
-  const debridKeys = keys?.map(({ service, status }) => ({
-    service,
+  const debridKeys = keys?.map(({ status, ...key }) => ({
+    ...key,
     status: withoutAccount(status),
   }))
   return {

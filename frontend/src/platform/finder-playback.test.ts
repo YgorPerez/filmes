@@ -1,4 +1,5 @@
 import { outsideLog } from '../../test/outside-log'
+import { forgetOutsideFailures } from '../../server/outside-failure'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, vi, test, onTestFinished } from 'vite-plus/test'
 import { downloadReceiver, type Download } from '@filmes/finder/client'
@@ -859,6 +860,7 @@ test('a resolver outage carries the reason outside the legacy JSON as well', asy
   expect(await result.json()).toEqual({ error: 'provider_unavailable' })
   expect(result.headers.get('X-Finder-Error')).toBe('provider_unavailable')
   expect(warn.mock.calls).toEqual([
+    ['outside: real-debrid household key account_down: status 400 code 25'],
     ['Finder resolver 502', 'provider_unavailable', 'add/rejected', 400, 25],
   ])
 })
@@ -2822,6 +2824,7 @@ test.each([
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     onTestFinished(() => warn.mockRestore())
     account.reject = reject
+    forgetOutsideFailures()
     // A rate limit waits before each new try (#2697): the waits pass at once.
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     onTestFinished(() => {
@@ -2839,7 +2842,12 @@ test.each([
     expect(await reply.json()).toEqual({ error: 'provider_unavailable' })
     expect(reply.headers.get('Finder-Resolver')).toBe('add/' + category)
     expect(reply.headers.get('X-Finder-Error')).toBe('provider_unavailable')
-    expect(warn.mock.calls).toEqual([
+    // Its key's own line (#3451): never what the provider said.
+    const [recorded, ...lines] = warn.mock.calls
+    expect(String(recorded)).toMatch(
+      /^outside: real-debrid household key account_(?:down|limited): [a-z]+( \d+)?$/,
+    )
+    expect(lines).toEqual([
       [
         'Finder resolver 502',
         'provider_unavailable',
