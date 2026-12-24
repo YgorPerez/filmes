@@ -119,9 +119,14 @@ async function readWholeStats(url: URL, engine: Engine, self: string) {
 }
 
 /** With `como`, the page's; the APKs from before it ask for the summary. */
-async function readStats(url: URL, engine: Engine, caller: SocialCaller) {
-  if (url.searchParams.has('como'))
-    return readWholeStats(url, engine, caller.owner.person)
+const readStats = (url: URL, engine: Engine, { owner }: SocialCaller) =>
+  (url.searchParams.has('como') ? readWholeStats : readStatsSummary)(
+    url,
+    engine,
+    owner.person,
+  )
+
+async function readStatsSummary(url: URL, engine: Engine, self: string) {
   const year = yearOf(url)
   if (year === undefined) return reply({ error: 'invalid_request' }, 400)
   const household = url.searchParams.get('casa')
@@ -133,16 +138,10 @@ async function readStats(url: URL, engine: Engine, caller: SocialCaller) {
     return reply({ error: 'invalid_request' }, 400)
   const stats =
     household !== null
-      ? await readHouseholdPeriod(
-          engine,
-          caller.owner.person,
-          household,
-          year,
-          review,
-        )
+      ? await readHouseholdPeriod(engine, self, household, year, review)
       : await readPersonalStats(
           engine,
-          caller.owner.person,
+          self,
           year,
           url.searchParams.get('p'),
           undefined,

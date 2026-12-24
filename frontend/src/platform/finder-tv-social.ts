@@ -125,6 +125,13 @@ async function ownStats(
     : json({ error: 'unavailable' }, 503)
 }
 
+async function resolvedProfile(engine: Engine, person: string) {
+  const found = await engine.run(resolvePerson(person))
+  return found.exitCode === 0 && found.output.slug === person
+    ? found.output
+    : null
+}
+
 /** The profile's Estatísticas as the site's page has them (#3195): with a
  * Conta, of whom it may see in the Casa; without one, only its own. */
 async function wholeStats(
@@ -298,27 +305,26 @@ export const TV_SOCIAL = {
     if (access instanceof Response) return access
     const { person, unlocked } = access
     const selected = [...new Set(people)]
-    const viewer = await engine.run(resolvePerson(person))
-    if (viewer.exitCode !== 0 || viewer.output.slug !== person)
-      return new Response(null, { status: 403 })
-    const scoped = await profileEngine(engine, person, viewer.output.email)
+    const viewer = await resolvedProfile(engine, person)
+    if (!viewer) return new Response(null, { status: 403 })
+    const scoped = await profileEngine(engine, person, viewer.email)
     if (query && typeof query === 'object')
-      return wholeStats(engine, scoped, access, viewer.output.name, query)
+      return wholeStats(engine, scoped, access, viewer.name, query)
     if (household !== undefined)
       return pairedPeriod(scoped, access, selected, household, year, review)
-    if (scoped) {
-      const stats = await readPersonalStats(
-        scoped,
-        person,
-        year,
-        selected.join(','),
-        unlocked,
-        review,
-        access.household,
+    if (scoped)
+      return periodReply(
+        await readPersonalStats(
+          scoped,
+          person,
+          year,
+          selected.join(','),
+          unlocked,
+          review,
+          access.household,
+        ),
       )
-      return periodReply(stats)
-    }
-    return ownStats(engine, person, viewer.output.name, selected, year, review)
+    return ownStats(engine, person, viewer.name, selected, year, review)
   },
   'lista-criar': async (engine, token, body) => {
     const person = await shownProfile(engine, token, body.person)
