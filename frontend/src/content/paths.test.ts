@@ -31,7 +31,7 @@ import {
   searchKind,
   searchYear,
 } from '#/content/stats-search'
-import { galleryOf } from './stats-gallery'
+import { galleryOf } from '@filmes/finder/stats-gallery'
 import {
   browseRequestOf,
   filtersOn,

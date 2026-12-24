@@ -8,7 +8,7 @@ import {
 } from '@filmes/finder/stats-lists'
 import { STATS_PAGE } from '@filmes/finder/stats-page'
 import { galleryHref } from '#/content/gallery-search'
-import { galleryOf } from '#/content/stats-gallery'
+import { galleryOf } from '@filmes/finder/stats-gallery'
 import { AppLink, Button } from './ds/button'
 import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'

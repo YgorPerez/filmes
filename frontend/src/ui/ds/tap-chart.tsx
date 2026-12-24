@@ -6,11 +6,13 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  monthDays,
   STATS_PAGE,
+  turnedMonth,
+  WEEK,
   type StatsBar,
   type StatsView,
 } from '@filmes/finder/stats-page'
-import { MONTH_NAMES } from '@filmes/finder/dates'
 import { Button } from './button'
 import { cx } from './cx'
 import { Icon } from './icons'
@@ -171,23 +173,6 @@ function Bar({
   )
 }
 
-const WEEK = ['S', 'T', 'Q', 'Q', 'S', 'S', 'D']
-
-const dayOf = (month: string, day: number) =>
-  `day:${month}-${String(day).padStart(2, '0')}`
-
-/** The days of the month of `YYYY-MM`, and how many of the week come
- * before its first, Monday first. */
-const monthDays = (month: string) => {
-  const [year = 0, number = 1] = month.split('-').map(Number)
-  const first = new Date(Date.UTC(year, number - 1, 1)).getUTCDay()
-  return {
-    count: new Date(Date.UTC(year, number, 0)).getUTCDate(),
-    before: (first + 6) % 7,
-    name: MONTH_NAMES[number - 1] ?? month,
-  }
-}
-
 const MOST_DOTS = 3
 
 /** How many titles, as dots under the day; from three on, three. */
@@ -206,8 +191,7 @@ function Dots({ count }: { count: number }) {
 function Days({ view, name, chosen, onChoose }: ChartProps) {
   const bars = new Map(view.bars.map((bar) => [bar.key, bar]))
   const [month, setMonth] = useState(() => chosen.slice(4, 11))
-  const { count, before, name: monthName } = monthDays(month)
-  const days = Array.from({ length: count }, (_, i) => dayOf(month, i + 1))
+  const { days, before, name: monthName } = monthDays(month)
   const open = days.filter((key) => bars.has(key))
   const stop = open.includes(chosen) ? chosen : open[0]
   return (
@@ -253,16 +237,14 @@ function MonthHead({
   name: string
   onTurn: (month: string) => void
 }) {
-  const turn = (step: number) =>
-    onTurn(
-      `${month.slice(0, 5)}${String(Number(month.slice(5)) + step).padStart(2, '0')}`,
-    )
+  const before = turnedMonth(month, -1)
+  const after = turnedMonth(month, 1)
   return (
     <div className="flex items-center justify-between">
       <Turn
         label={STATS_PAGE.previousMonth}
-        disabled={month.endsWith('-01')}
-        onClick={() => turn(-1)}
+        disabled={before === null}
+        onClick={() => before !== null && onTurn(before)}
       >
         <Icon name="chevronRight" size={20} className="rotate-180" />
       </Turn>
@@ -271,8 +253,8 @@ function MonthHead({
       </p>
       <Turn
         label={STATS_PAGE.nextMonth}
-        disabled={month.endsWith('-12')}
-        onClick={() => turn(1)}
+        disabled={after === null}
+        onClick={() => after !== null && onTurn(after)}
       >
         <Icon name="chevronRight" size={20} />
       </Turn>

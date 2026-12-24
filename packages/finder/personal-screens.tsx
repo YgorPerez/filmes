@@ -183,6 +183,8 @@ function RouteScreen({
         <PersonalStatsArea
           account={nav.account}
           shortcut={route.kind === 'review'}
+          openTitle={nav.openTitle}
+          explore={nav.explore}
           from={from}
           back={back}
         />
@@ -291,6 +293,7 @@ export function PersonalArea({
   listen,
   accountChanged,
   openTitle,
+  explore,
 }: {
   initial?: { person: string; kind: 'history' | 'lists' | 'stats' }
   /** The page the way back opens, when it has a name. */
@@ -310,6 +313,7 @@ export function PersonalArea({
   /** Hears when her kept pages came newer, or her Conta was refused (#2152). */
   listen?: (listener: (event: PageEvent) => void) => () => void
   openTitle?: OpenTitle
+  explore?: SocialNav['explore']
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const read = useCallback(async (): Promise<State> => {
@@ -475,6 +479,7 @@ export function PersonalArea({
           signOut={() => signOut(state.profile.profile.handle)}
           backButton={backButton}
           openTitle={openTitle}
+          explore={explore}
         />
       )
   }
@@ -492,6 +497,7 @@ function SignedIn({
   signOut,
   backButton,
   openTitle,
+  explore,
 }: {
   account: PersonalClient
   state: Extract<State, { kind: 'in' }>
@@ -502,6 +508,7 @@ function SignedIn({
   friendsOnly: boolean
   backButton: ReactNode
   openTitle?: OpenTitle
+  explore?: SocialNav['explore']
 }) {
   const [stack, setStack] = useState<SocialRoute[]>(
     initial ? [{ kind: initial }] : [],
@@ -514,6 +521,7 @@ function SignedIn({
     actor: state.profile.profile.name,
     go: (route) => setStack((open) => [...open, route]),
     openTitle,
+    explore,
   }
   const top = stack.at(-1)
   function back() {

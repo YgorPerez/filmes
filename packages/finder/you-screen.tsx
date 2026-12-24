@@ -131,7 +131,7 @@ export function personalPage(
   app: App,
   screen: Extract<Screen, { kind: 'you' | 'friends' }>,
 ) {
-  const { accountChanged, back, titleFrom } = app
+  const { accountChanged, back, openPlace, titleFrom } = app
   return (
     <PersonalArea
       initial={screen.kind === 'you' ? screen.initial : undefined}
@@ -161,6 +161,7 @@ export function personalPage(
       back={back}
       accountChanged={accountChanged}
       openTitle={titleFrom(screen)}
+      explore={(filters) => openPlace({ page: 'explore', filters })}
       openUrl={(url) =>
         void Linking.openURL(url).catch(() =>
           toast('Não foi possível abrir o navegador.'),

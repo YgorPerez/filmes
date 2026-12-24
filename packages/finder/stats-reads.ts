@@ -1,4 +1,4 @@
-import type { StatsEntry, StatsOrder } from './stats-lists.ts'
+import type { ProgressKind, StatsEntry, StatsOrder } from './stats-lists.ts'
 import type { StatsKind, StatsValues } from './stats-page.ts'
 
 // How the phone and the TV read the Estatísticas (#3195, spec #3166, D26): the page as it opens, then the titles behind
@@ -34,7 +34,7 @@ export interface StatsFaces {
   readonly total: number
   readonly entries: readonly StatsFace[]
   /** Of the progress: its kinds with something to show. */
-  readonly kinds: readonly string[]
+  readonly kinds: readonly ProgressKind[]
   readonly late: boolean
 }
 

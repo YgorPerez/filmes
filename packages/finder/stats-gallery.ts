@@ -1,5 +1,5 @@
-import type { StatsScope } from '@filmes/finder/stats-page'
-import type { GallerySearch } from './gallery-search'
+import type { GallerySearch } from './filter-query.ts'
+import type { StatsScope } from './stats-page.ts'
 
 // The Galeria of what the Estatísticas list (#3194): "Ver na Galeria", in the whole list behind a value.
 
