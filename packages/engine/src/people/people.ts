@@ -733,7 +733,9 @@ function decodePlayback(frontmatter: YamlMapping) {
     if (!isMapping(entry)) return []
     const film = entry.get('film')
     const household = entry.get('household')
-    const position = integer(entry.get('position'))
+    const dismissed = entry.get('dismissed') === true || undefined
+    // A title removed before #3464 kept where she stopped.
+    const position = dismissed ? 0 : integer(entry.get('position'))
     const episode = entry.get('episode')
     const revision = integer(entry.get('revision')) ?? 0
     if (typeof film !== 'string' || typeof household !== 'string') return []
@@ -742,7 +744,6 @@ function decodePlayback(frontmatter: YamlMapping) {
     const checkpoint = typeof id === 'string' ? id : undefined
     const at = integer(entry.get('at'))
     const duration = integer(entry.get('duration'))
-    const dismissed = entry.get('dismissed') === true || undefined
     const point = {
       film,
       household,

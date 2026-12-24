@@ -14,6 +14,7 @@ import { useColors } from './palette'
 import { PlayLabel } from './play-action'
 import { NEW_LIST } from './list-card'
 import { NewListForm } from './new-list'
+import { REMOVE_CONTINUE } from './remove-continue'
 import type { Film } from './screens'
 import { StarScale } from './star-scale'
 import { theme } from './theme'
@@ -41,6 +42,8 @@ type CardMenuProps = {
   dots?: boolean
   select: () => void
   resume: () => void
+  /** Takes it out of Continuar assistindo, on that shelf alone (#3464). */
+  remove?: () => void
   /** None for a profile that cannot mark. */
   marks?: CardMarks
   /** The card. */
@@ -179,6 +182,7 @@ function Options({
   tv,
   select,
   resume,
+  remove,
   marks,
   close,
 }: OptionsProps) {
@@ -271,6 +275,11 @@ function Options({
       >
         <Text>{actions.details}</Text>
       </Button>
+      {remove && (
+        <Button focusable onPress={leave(remove)}>
+          <Text>{REMOVE_CONTINUE.remove}</Text>
+        </Button>
+      )}
       {/* The TV has Back. */}
       {!tv && (
         <Button
