@@ -66,29 +66,30 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
       <Catalog
         key={screen.chooser.person}
         frame={frame}
+        // The TV's are in Você (#3425).
         notice={
-          <>
-            <FailureNotice
-              person={screen.chooser.person}
-              request={network}
-              see={() => seeReports(app, screen)}
-            />
-            {!device.television && (
+          !device.television && (
+            <>
+              <FailureNotice
+                person={screen.chooser.person}
+                request={network}
+                see={() => seeReports(app, screen)}
+              />
               <HomeDownloads
                 person={screen.chooser.person}
                 offline={!!offline || unanswered}
                 library={client.library}
                 open={downloads}
               />
-            )}
-            {screen.viewers.length === 1 && (
-              <ViewingChoices
-                key={primary.person}
-                person={primary.person}
-                request={network}
-              />
-            )}
-          </>
+              {screen.viewers.length === 1 && (
+                <ViewingChoices
+                  key={primary.person}
+                  person={primary.person}
+                  request={network}
+                />
+              )}
+            </>
+          )
         }
         sessions={
           screen.viewers.length === 1

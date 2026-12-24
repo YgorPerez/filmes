@@ -17,7 +17,7 @@ import {
 } from './you-words'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Switch } from './ui/switch'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { avatarGroups, avatarOf } from './avatars'
 import {
@@ -30,8 +30,11 @@ import {
 } from './access'
 import { body, heading } from './cinema'
 import { MAX_QUALITIES, SETTINGS, optionLabel } from './settings'
+import type { ViewNode } from './native-refs'
 import { ask } from './question'
 import { toast } from './toast'
+import { waitingCount } from './waiting-notices'
+import { YouNotices, type YouNoticesProps } from './you-notices'
 
 const hint = 'text-body-m text-fg-2'
 
@@ -82,6 +85,7 @@ export function YouMenuPage({
   rows,
   focus,
   back,
+  waiting,
   notice,
   version,
   children,
@@ -91,6 +95,8 @@ export function YouMenuPage({
   avatar?: ReactNode
   /** None on the phone's tab, whose bar is the way out. */
   back?: () => void
+  /** What waits for her on the TV, over everything else (#3425). */
+  waiting?: YouNoticesProps
   /** Over the rows: an update that waits. */
   notice?: ReactNode
   /** The running version, beside Sobre o Finder (#2945). */
@@ -99,15 +105,23 @@ export function YouMenuPage({
   children?: ReactNode
 }) {
   const { shown, start } = rowsOf(APP_ROWS, { rows, focus })
+  const first = useRef<ViewNode>(null)
+  // With something waiting the TV opens on it: on the first row, the page
+  // could scroll past it. One that comes later does not take the remote.
+  const [opens] = useState(
+    () => !focus && !!waiting && waitingCount(waiting.shown) > 0,
+  )
+  const prefers = opens ? undefined : start
   const title = <PageTitle>{name ?? SETTINGS.menu}</PageTitle>
   return (
     <>
       {back && <BackLink label="Início" preferred={!start} onPress={back} />}
       {rows.preview ? (
         <Button
+          ref={start === 'preview' ? first : undefined}
           variant="quiet"
           focusable
-          hasTVPreferredFocus={start === 'preview'}
+          hasTVPreferredFocus={prefers === 'preview'}
           accessibilityLabel={`${name}, seu Perfil`}
           onPress={rows.preview}
         >
@@ -128,16 +142,20 @@ export function YouMenuPage({
       )}
       {/* Over the 16 the page keeps between its parts. */}
       <View className="mt-4 gap-section">
+        {waiting && (
+          <YouNotices {...waiting} opens={opens} top={!focus} start={first} />
+        )}
         {notice}
         <RowGroup>
           {shown.map(({ id, label: words, open }) => (
             <ListRow
               key={id}
+              ref={id === start ? first : undefined}
               title={words}
               aside={
                 id === 'about' && version ? ABOUT.version(version) : undefined
               }
-              preferred={id === start}
+              preferred={id === prefers}
               onPress={open}
             />
           ))}

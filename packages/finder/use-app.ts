@@ -105,6 +105,7 @@ import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
 import { useKeptPages, useNewerShelves } from './use-kept-pages'
 import { useReports } from './use-reports'
+import { useWaitingNotices } from './use-waiting-notices'
 import { connectionBack } from './connection'
 import { losesNothing } from './update-restart'
 import { useScreen } from './use-screen'
@@ -971,6 +972,7 @@ export function useApp() {
     pathname,
     segments,
   })
+  const notices = useWaitingNotices(screen, shelfShell)
   const shownPath = screenPath(screen, device.television)
   useFollowPage({
     path: nextPath,
@@ -1305,6 +1307,7 @@ export function useApp() {
         id === 'you'
           ? avatarImage(chooser.avatar?.id, 'png', device.origin)
           : undefined,
+      waits: id === 'you' && notices.mark,
     }))
   }
   const tvSearch =
@@ -1347,6 +1350,7 @@ export function useApp() {
     pageRoom: (layout: PageLayout) =>
       pageRoom(pageWidth(width, beside), device.television, layout),
     navigation,
+    notices,
     askSimilar,
     askFilm: (shell: ShelfScreen) => tabActions(shell).ask(),
     offline,

@@ -128,6 +128,14 @@ void test('her other pages go back to where they opened, else to Início', () =>
   assert.deepEqual(backStep(menu, true), { step: 'return-home' })
   // Ajustes (#2972) goes back to Você, on the row that opened it.
   assert.deepEqual(
+    backStep({ kind: 'menu', unlock: true, back: home }, true),
+    {
+      step: 'show',
+      to: { kind: 'menu', unlock: undefined, back: home },
+    },
+    'from the PIN of what waits there (#3425), Você',
+  )
+  assert.deepEqual(
     backStep({ kind: 'menu', settings: true, back: home }, true),
     {
       step: 'show',
