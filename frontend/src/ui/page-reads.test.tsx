@@ -173,7 +173,7 @@ it('a page dropped behind a video is read again when she opens it later', async 
         path: '/',
         component: () => (
           <dialog open>
-            <video data-playing="" />
+            <div data-playing="" />
           </dialog>
         ),
       }),
@@ -198,7 +198,7 @@ it('a page dropped behind a video is read again when she opens it later', async 
   })
   const { container } = render(<RouterProvider router={router} />)
   await pass(0)
-  const video = container.querySelector('video')
+  const video = container.querySelector('[data-playing]')
   expect(video).not.toBeNull()
 
   await act(async () => void router.navigate({ to: '/chegou' }))
@@ -206,7 +206,7 @@ it('a page dropped behind a video is read again when she opens it later', async 
   expect(asked).toHaveBeenCalledTimes(2)
   expect(screen.getByRole('alert').textContent).toBe('A página não abriu.')
   // The same element: the video was never taken off the page.
-  expect(container.querySelector('video')).toBe(video)
+  expect(container.querySelector('[data-playing]')).toBe(video)
   expect(router.state.location.pathname).toBe('/')
 
   broken = false
