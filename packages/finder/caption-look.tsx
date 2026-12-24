@@ -3,7 +3,7 @@
 // the TV, with the preview over the choices that change it. The site's is
 // `subtitle-appearance-fields.tsx`.
 import { useState } from 'react'
-import { Modal, ScrollView, Text, View } from 'react-native'
+import { Modal, ScrollView, Text, TVFocusGuideView, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { pageFrame } from './page-frame'
 import { BackLink, ListRow, PageTitle } from './page-parts'
@@ -144,7 +144,12 @@ function Choices({ look, update }: Look) {
             <Text accessibilityRole="header" className={label}>
               {title}
             </Text>
-            <View className="flex-row flex-wrap gap-2">
+            {/* Right from a row's last choice would jump to Voltar ao Padrão,
+                where the next press undoes them all. */}
+            <TVFocusGuideView
+              trapFocusRight
+              style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}
+            >
               {options.map(([id, text]) => (
                 <Choice
                   key={id}
@@ -159,7 +164,7 @@ function Choices({ look, update }: Look) {
                   <Text className={label}>{text}</Text>
                 </Choice>
               ))}
-            </View>
+            </TVFocusGuideView>
           </View>
         ))}
       </PageFrameContext>
