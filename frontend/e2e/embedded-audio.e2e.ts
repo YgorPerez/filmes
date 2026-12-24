@@ -539,7 +539,12 @@ test('a paused HDR film shows the frame of each seek, and changes its audio and 
   await expect.poll(() => position(video)).toEqual({ paused: true, time: 7 })
   await expectPictureOf(video, 7)
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Velocidade', exact: true }).click()
+  // The bar of a phone has no room for it.
+  await page.getByRole('button', { name: 'Opções', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Opções' })
+    .getByRole('button', { name: /^Velocidade/ })
+    .click()
   const faster = page.getByRole('radio', { name: '1,5×' })
   await faster.click()
   await expect(faster).toBeChecked()
@@ -603,11 +608,12 @@ test('an HDR film fills the screen in its proportions, with a styled subtitle ov
     page.getByRole('button', { name: 'Janela flutuante' }),
   ).toHaveCount(0)
   await page.keyboard.press('Escape')
+  // A phone turned on its side: the screen has the picture's proportions.
+  await page.setViewportSize({ width: 1280, height: 720 })
   await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
   await expect
     .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
     .toBe(true)
-  // The screen is 1280 by 720, as the picture's proportions.
   await showsSquare()
   await expectPictureOf(video, 9)
   await expectClipColors(video)
