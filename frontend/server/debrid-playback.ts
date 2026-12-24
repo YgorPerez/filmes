@@ -23,6 +23,7 @@ import {
   DebridFailure,
   Failure,
   fail,
+  notReady,
   reason,
   refusedFile,
   type DebridClient,
@@ -39,6 +40,9 @@ import {
 import { sourceNumbers } from './source-numbers'
 // Older clients cannot consume a continuation and expect a bounded batch.
 const LEGACY_BATCH = 2
+/** The same through a Chave do Finder: a file it does not have ready is no
+ * failure, and takes about a second. */
+const CACHED_BATCH = 5
 
 export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
   signal?: AbortSignal
@@ -296,6 +300,12 @@ async function recoveryOpening(
         : await addAndOpen(client, selected, signal, attempted)
       return { ...opened, selected, skipped: rejected.size, rejected }
     } catch (error) {
+      if (client.cachedOnly && forPeers(error, selected, options))
+        return {
+          independent: selected,
+          skipped: rejected.size,
+          rejected,
+        }
       const reason = candidateFailure(error, selected, rejected, 'no_source')
       failures.set(playbackFile(selected), reason)
       rejected.add(playbackFile(selected))
@@ -330,17 +340,23 @@ function advanceRecovery(
   )
 }
 
-/** What follows a file the debrid did not open: the device's own peers
- * while the debrid still fetches it (#2578; a file it refused stays out),
- * the next file in a stepped play, or the next candidate. */
+/** Whether the device's own peers play the file the debrid does not have
+ * ready (#2578); one it refused stays out. */
+const forPeers = (
+  error: unknown,
+  selected: Candidate,
+  { independent }: SourceOptions,
+) => notReady(error) && independent?.(selected) === true
+
+/** What follows a file the debrid did not open: the device's own peers, the
+ * next file in a stepped play, or the next candidate. */
 function afterFailure(
   error: unknown,
   failure: string,
   selected: Candidate,
   options: SourceOptions,
 ) {
-  if (reason(error) === 'preparing' && options.independent?.(selected))
-    return 'independent'
+  if (forPeers(error, selected, options)) return 'independent'
   if (options.manual && failure === 'file_restricted')
     options.failures?.set(playbackFile(selected), failure)
   return options.step ? 'advance' : undefined
@@ -529,7 +545,7 @@ function openRanked(
             compatible,
           )
         : firstOpening(
-            firstBatch(media, options, compatible),
+            firstBatch(media, client, options, compatible),
             client,
             signal,
             options,
@@ -554,14 +570,16 @@ const heldRecovery = (
   )
 
 /** A stepped play tries every candidate; an older client, a few. */
-const firstBatch = (
+function firstBatch(
   media: Media,
+  client: DebridClient,
   options: SourceOptions,
   compatible: Candidate[],
-) =>
-  options.step
-    ? compatible
-    : compatible.slice(0, media.from > 0 ? 1 : LEGACY_BATCH)
+) {
+  if (options.step) return compatible
+  if (client.cachedOnly) return compatible.slice(0, CACHED_BATCH)
+  return compatible.slice(0, media.from > 0 ? 1 : LEGACY_BATCH)
+}
 
 const advancing = <A extends { remaining: number }>(
   advance: A,

@@ -7,10 +7,13 @@ import {
   exportData,
   exportMyData,
   movePlatformKey,
+  playbackCredential,
   playbackHouseholds,
+  playsThroughDebrid,
   platformKeyCredentials,
   platformKeys,
   removePlatformKey,
+  setHouseholdDebrid,
   setHouseholdPlatformKey,
   setHouseholdPlayback,
   setPlatformKey,
@@ -232,3 +235,64 @@ test.skipIf(!onSqlite)(
     expect(await exported('after')).toEqual(before)
   },
 )
+
+const AS_BRUNO = { owner: 'bruno' }
+const plays = (f: Fixture, env: Record<string, string> = ENV) =>
+  f.ok(playbackCredential(CASA, ['bruno'], null), env, AS_BRUNO)
+
+test('an authorized Casa without a key that plays gets the Chave do Finder, and its own as soon as it has one', async () => {
+  const f = useFixture()
+  const as = await asAdmin(f)
+  await save(f, as, 'torbox')
+  await save(f, as, 'real-debrid')
+  // Not authorized: as before there was one.
+  expect(await plays(f)).toBeNull()
+  expect(await f.ok(playsThroughDebrid(CASA), ENV, AS_BRUNO)).toBe(false)
+
+  await f.ok(authorize(CASA), {}, as)
+  // TorBox does not play yet, wherever it is in the order.
+  const lent = await plays(f)
+  expect(lent).toMatchObject({
+    service: 'real-debrid',
+    key: 'fake-real-debrid-key',
+    plays: true,
+    platform: true,
+  })
+  expect(await f.ok(playsThroughDebrid(CASA), ENV, AS_BRUNO)).toBe(true)
+
+  const own = (service: 'torbox' | 'real-debrid') =>
+    f.ok(
+      setHouseholdDebrid({ household: CASA, service, key: `own-${service}` }),
+      ENV,
+      AS_BRUNO,
+    )
+  await own('torbox')
+  expect(await plays(f)).toEqual(lent)
+  await own('real-debrid')
+  const mine = await plays(f)
+  expect(mine).toMatchObject({ key: 'own-real-debrid', plays: true })
+  expect(mine).not.toHaveProperty('platform')
+
+  // Each key has a reference of its own, which says nothing of it.
+  expect(mine!.reference).toMatch(/^[\w-]{43}$/)
+  expect(lent!.reference).toMatch(/^[\w-]{43}$/)
+  expect(mine!.reference).not.toBe(lent!.reference)
+})
+
+test('without the authorization, Reprodução liberada or the secret, no Casa plays through the Chave do Finder', async () => {
+  const f = useFixture()
+  const as = await asAdmin(f)
+  await save(f, as, 'real-debrid')
+  await f.ok(authorize(CASA), {}, as)
+  expect(await plays(f)).toMatchObject({ platform: true })
+  // Sealed with another secret: the Casa plays as one that has none.
+  expect(await plays(f, { FILMES_DEBRID_CHAVE: 'another-secret' })).toBeNull()
+
+  await f.ok(authorize(CASA, false), {}, as)
+  expect(await plays(f)).toBeNull()
+  await f.ok(authorize(CASA), {}, as)
+  await f.ok(setHouseholdPlayback({ household: CASA, enabled: false }), {}, as)
+  expect(
+    await f.run(playbackCredential(CASA, ['bruno'], null), ENV, AS_BRUNO),
+  ).toMatchObject({ output: { error: { reason: 'playback_off' } } })
+})

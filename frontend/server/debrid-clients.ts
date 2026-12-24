@@ -7,14 +7,20 @@ const CLIENTS: Partial<Record<string, (key: string) => DebridClient>> = {
   'real-debrid': realDebrid,
 }
 
-/** The client of a Casa's key; undefined when its service plays nothing. */
-export const debridClient = ({
+/** The client of the key a Casa plays with, its own or a Chave do Finder
+ * (`platform`); undefined when its service plays nothing. */
+export function debridClient({
   service,
   key,
+  platform,
 }: {
   service: string
   key: string
-}) => CLIENTS[service]?.(key)
+  platform?: true
+}): DebridClient | undefined {
+  const client = CLIENTS[service]?.(key)
+  return client && platform ? { ...client, cachedOnly: true } : client
+}
 
 /** An account to play from. A key by itself is of Real-Debrid, the only
  * service there was. */

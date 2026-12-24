@@ -1,19 +1,24 @@
+import { createHmac } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import { Effect, Result } from 'effect'
 import { readAccounts, writeAccounts } from '../data/DataStore.ts'
 import { Today } from '../runtime/EngineError.ts'
 import {
   checkDebridKey,
+  debridCredentialOf,
+  playsService,
+  readHouseholdDebrid,
   type DebridService,
   type HouseholdDebridStatus,
 } from './households.ts'
-import { requireAdmin } from './playback-gate.ts'
+import { mayUsePlatformKeys, requireAdmin } from './playback-gate.ts'
 import { seal, sealedOf, sealingKey, unseal } from './sealed.ts'
 
 // The Chaves do Finder (#3448, ADR 0020): one key per debrid service, kept by
 // the admins and shared by the Casas one of them authorizes
 // (`household_platform_key`, in `playback-gate.ts`). Sealed like a Casa's
-// (`sealed.ts`), in the admins' order. Nothing plays through them yet.
+// (`sealed.ts`), in the admins' order. A Casa without a key that plays plays
+// through them (#3450): `playingCredentialOf`.
 
 const admin = requireAdmin('só um admin cuida das Chaves do Finder')
 
@@ -119,4 +124,52 @@ export const removePlatformKey = Effect.fnUntraced(function* (input: {
   yield* writeAccounts((db) => {
     db.prepare('DELETE FROM platform_keys WHERE service = ?').run(input.service)
   })
+})
+
+/** The Chaves do Finder of services that play, for a Casa that may use them. */
+const lentRows = (db: DatabaseSync, household: string) =>
+  mayUsePlatformKeys(db, household)
+    ? rows(db).filter(({ service }) => playsService(service))
+    : []
+
+/** The first Chave do Finder the Casa may play with. One that no longer opens
+ * (the secret changed) is passed over: Operações asks an admin to save it
+ * again. */
+const lentCredential = Effect.fnUntraced(function* (household: string) {
+  const lent = yield* readAccounts((db) => lentRows(db, household))
+  if (lent.length === 0) return null
+  const secret = yield* encryptionKey
+  for (const { service, sealed } of lent) {
+    const key = Result.getOrNull(Result.try(() => unseal(secret, sealed)))
+    if (key !== null)
+      return { service, key, plays: true, platform: true as const }
+  }
+  return null
+})
+
+/** The clear key the Casa plays with now: its own of a service that plays,
+ * else a Chave do Finder it may use (`platform`), else its own, which plays
+ * nothing yet. `reference` names the key to whoever got a file from it, and
+ * says nothing of the key; another Casa's for the same key is another one.
+ * Server only, for a caller that already proved its right to the Casa. */
+export const playingCredentialOf = Effect.fnUntraced(function* (
+  household: string,
+) {
+  const own = yield* debridCredentialOf(household)
+  const found = own?.plays ? own : ((yield* lentCredential(household)) ?? own)
+  if (found === null) return null
+  const reference = createHmac('sha256', yield* encryptionKey)
+    .update(JSON.stringify([household, found.service, found.key]))
+    .digest('base64url')
+  return { ...found, reference }
+})
+
+/** Whether the Casa, seen by one of its Donos, plays through a debrid: its own
+ * or a Chave do Finder. */
+export const playsThroughDebrid = Effect.fnUntraced(function* (
+  household: string,
+) {
+  const own = yield* readHouseholdDebrid({ household })
+  if (own.some(({ plays }) => plays)) return true
+  return yield* readAccounts((db) => lentRows(db, household).length > 0)
 })

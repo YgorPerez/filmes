@@ -1,12 +1,23 @@
 // How a play and a Conferência do arquivo use a debrid account, whatever the
 // service: what is asked once, what is remembered, and which entries of a
 // check a play takes for the Casa (#3316).
-import { isDeleted, moment, takeEntry, type Entry } from './check-entries'
 import {
+  deleteEntry,
+  isCheckEntry,
+  isDeleted,
+  leaveEntry,
+  moment,
+  recordEntry,
+  takeEntry,
+  type Entry,
+} from './check-entries'
+import {
+  DebridFailure,
   fail,
+  notReady,
+  patiently,
   refusedFile,
   type DebridClient,
-  type DebridFailure,
   type DebridSource,
   type ReadyFile,
 } from './debrid-client'
@@ -140,6 +151,108 @@ export async function openEntry(
   return openReady(client, signal, ready, attempted)
 }
 
+/** Deletes an entry this server added, unless a play took it. One that could
+ * not be deleted is left to the account's next check. */
+export async function removeAdded(
+  client: DebridClient,
+  entry: Entry,
+  signal: AbortSignal,
+  who: string,
+) {
+  try {
+    await deleteEntry(entry, () =>
+      patiently(signal, () => client.remove(entry, signal)),
+    )
+  } catch (error) {
+    const { diagnostic, upstreamStatus } = error as DebridFailure
+    console.warn(`${who}: entry left`, diagnostic, upstreamStatus)
+  }
+}
+
+/** The service does not have it ready, and nobody waits for it to: the next
+ * file goes on. */
+const notCached = () =>
+  new DebridFailure('file_not_ready', { reason: 'no_source' })
+
+/** The entry of a source added to see whether the service has it ready, and
+ * whether this made it: one with anything done to it was there. */
+async function addedEntry(
+  client: DebridClient,
+  source: DebridSource,
+  signal: AbortSignal,
+) {
+  const sent = moment()
+  const id = await addToCheck(client, source, signal)
+  const entry: Entry = { kind: 'torrents', id }
+  if (!recordEntry(client.account, entry, sent)) return { entry, ours: false }
+  try {
+    // Not cancelled, as the add is not: nobody else knows of the entry.
+    const { isNew } = await client.state(id, AbortSignal.timeout(10_000))
+    if (!isNew) leaveEntry(entry)
+    return { entry, ours: isNew }
+  } catch (error) {
+    leaveEntry(entry)
+    throw error
+  }
+}
+
+/** The file in an entry that was there, which is only read. */
+async function readyIn(
+  client: DebridClient,
+  source: DebridSource,
+  { id }: Entry,
+  signal: AbortSignal,
+) {
+  const held = await inspectHeld(client, source, id, signal)
+  return (await heldForPlay(held, id)) ?? Promise.reject(notCached())
+}
+
+/** The torrents being looked at, by account and hash. */
+const looking = new Map<string, Promise<void>>()
+
+/** Opens a file only when the service has it ready (ADR 0020). A service that
+ * tells no cache is asked by adding the source, and what was added goes again
+ * unless it opened. One request at a time looks at a torrent: the service may
+ * answer two with the same entry. */
+async function openCached(
+  client: DebridClient,
+  source: DebridSource,
+  signal: AbortSignal,
+  attempted: Set<string>,
+) {
+  const torrent = torrentOf(client, source)
+  while (looking.has(torrent)) await looking.get(torrent)
+  signal.throwIfAborted()
+  const { promise, resolve: over } = Promise.withResolvers<void>()
+  looking.set(torrent, promise)
+  const end = () => {
+    looking.delete(torrent)
+    over()
+  }
+  let added: Entry | undefined
+  try {
+    const { entry, ours } = await addedEntry(client, source, signal)
+    if (ours) added = entry
+    const file = ours
+      ? await client.ready(entry.id, source, signal, {
+          mayPrepare: () => isCheckEntry(entry),
+          atOnce: true,
+        })
+      : await readyIn(client, source, entry, signal)
+    const opened = await openReady(client, signal, file, attempted)
+    if (ours) leaveEntry(entry)
+    end()
+    return opened
+  } catch (error) {
+    // The answer does not wait for it; the next look at the torrent does.
+    if (added) {
+      const time = AbortSignal.timeout(30_000)
+      void removeAdded(client, added, time, 'platform key').finally(end)
+    } else end()
+    throw notReady(error) ? notCached() : error
+  }
+}
+
 /** Adds the source, or joins who did, and opens its file. */
 export const addAndOpen = async (
   client: DebridClient,
@@ -147,13 +260,15 @@ export const addAndOpen = async (
   signal: AbortSignal,
   attempted: Set<string>,
 ) =>
-  openEntry(
-    client,
-    await job(client, source, signal),
-    source,
-    signal,
-    attempted,
-  )
+  client.cachedOnly
+    ? openCached(client, source, signal, attempted)
+    : openEntry(
+        client,
+        await job(client, source, signal),
+        source,
+        signal,
+        attempted,
+      )
 
 /** The account listing is just a hint. Inspect existing downloads without
  * touching their selection. Only the chosen file can request a new link. */

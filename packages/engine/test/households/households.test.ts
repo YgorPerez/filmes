@@ -692,7 +692,12 @@ test('debrid: a saved Real-Debrid key plays at once, whatever is before it', asy
       DEBRID_ENV,
       AS_BRUNO,
     ),
-  ).toEqual({ service: 'real-debrid', key: 'real', plays: true })
+  ).toEqual({
+    service: 'real-debrid',
+    key: 'real',
+    plays: true,
+    reference: expect.any(String),
+  })
 })
 
 test('debrid: only a Dono member reads, saves, orders or removes the keys', async () => {

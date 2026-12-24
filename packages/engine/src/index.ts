@@ -662,6 +662,7 @@ export {
   type PlatformKey,
   platformKeys,
   platformKeyCredentials,
+  playsThroughDebrid,
   setPlatformKey,
   movePlatformKey,
   removePlatformKey,

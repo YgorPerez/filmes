@@ -337,7 +337,10 @@ async function whenReady(
   id: string,
   source: DebridSource,
   signal: AbortSignal,
-  maySelect = () => true,
+  {
+    mayPrepare = () => true,
+    atOnce = false,
+  }: Parameters<DebridClient['ready']>[3] = {},
 ) {
   for (let step = 0; step < 5; step++) {
     if (step > 0) await new Promise((resolve) => setTimeout(resolve, 500))
@@ -347,12 +350,13 @@ async function whenReady(
     if (!files) continue
     const file = chooseFile(files, source)
     if (data.status === 'waiting_files_selection') {
-      if (!maySelect()) throw noSource()
+      if (!mayPrepare()) throw noSource()
       await call(key, signal, 'select', 'torrents/selectFiles/' + id, {
         files: String(file.id),
       })
       continue
     }
+    if (atOnce && data.status === 'downloading') break
     if (data.status !== 'downloaded' || !Array.isArray(data.links)) continue
     return readyFile(files, data.links, file)
   }
@@ -485,8 +489,8 @@ export const realDebrid = (key: string): DebridClient => ({
   find: (hash, signal) => torrentOf(key, hash, signal),
   add: (source, signal, sending) => addMagnet(key, source, signal, sending),
   state: (id, signal) => torrentState(key, id, signal),
-  ready: (id, source, signal, mayPrepare) =>
-    whenReady(key, id, source, signal, mayPrepare),
+  ready: (id, source, signal, options) =>
+    whenReady(key, id, source, signal, options),
   open: (file, signal) => unrestrict(key, file, signal),
   remove: (entry, signal) => remove(key, entry, signal),
   converted: (download, signal) => convertedFile(key, download, signal),

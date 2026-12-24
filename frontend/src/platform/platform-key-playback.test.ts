@@ -1,0 +1,404 @@
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import {
+  createHousehold,
+  removeHouseholdDebrid,
+  setHouseholdPlatformKey,
+  setHouseholdPlayback,
+  setPlatformKey,
+} from '@filmes/engine'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
+import { asAdmin } from '../../../packages/engine/test/data/accounts.ts'
+import { closeCheckEntries } from '../../server/check-entries'
+import {
+  aggregates,
+  forgetPlaybackAggregates,
+} from '../../server/playback-aggregates'
+import { playbackFile } from '../../server/playback-file'
+import {
+  casaBrowser,
+  pairedDevice,
+  saveDebrid,
+  tvCasa,
+  tvOrigin,
+  tvOwner,
+} from '../../test/finder'
+import { hashOf, realDebrid, type Listed } from '../../test/real-debrid'
+import * as engines from './engine'
+import { appFilmPage } from './film-page'
+import { tvPairing, tvRequest } from './households'
+
+// A Casa without a key that plays through the Chave do Finder (#3450, ADR
+// 0020), with a Real-Debrid that keeps the account's state.
+
+const KEY = 'fake-platform-key'
+const OWN = 'fake-own-key'
+const film = { household: tvCasa, film: 'tt9000102', attendees: ['bruno'] }
+const website = { browser: true, independent: true }
+/** What the players send: one file at a time. */
+const stepped = { step: true, failedFiles: [] as string[] }
+const idOf = (letter: string) =>
+  playbackFile({ hash: hashOf(letter), index: 0 })
+
+type Answer = {
+  url?: string
+  debridRef?: string
+  download?: string
+  torrent?: { infoHash: string }
+  advance?: { fileId: string; reason: string }
+}
+
+/** Every line the server wrote. */
+let logged: string[]
+beforeEach(() => {
+  logged = []
+  for (const level of ['log', 'info', 'warn', 'error'] as const)
+    vi.spyOn(console, level).mockImplementation((...line: unknown[]) => {
+      logged.push(line.map(String).join(' '))
+    })
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+    closeCheckEntries()
+    if (logged.some((line) => line.includes('fake-')))
+      throw new Error('a key in the log')
+  })
+})
+
+/** Bruno's Casa, which an admin may let use the Chave do Finder. */
+async function casa(fixture: Fixture, ...files: [string, Listed][]) {
+  const as = await asAdmin(fixture)
+  const { api, engine, deviceToken } = await pairedDevice(fixture)
+  const admin = async (action: Parameters<typeof engine.run>[0]) => {
+    const { exitCode } = await engine.run(action, as)
+    if (exitCode !== 0) throw new Error('refused')
+  }
+  const authorize = (enabled = true) =>
+    admin(setHouseholdPlatformKey({ household: tvCasa, enabled }))
+  const letPlay = (enabled: boolean, household = tvCasa) =>
+    admin(setHouseholdPlayback({ household, enabled }))
+  await admin(setPlatformKey({ service: 'real-debrid', key: KEY }))
+  await authorize()
+  /** No answer has a key, in its body or its headers. */
+  const read = async (answer: Response) => {
+    const body = await answer.text()
+    expect(body + JSON.stringify([...answer.headers])).not.toMatch(/fake-/)
+    return {
+      status: answer.status,
+      ...(body ? (JSON.parse(body) as Answer) : {}),
+    }
+  }
+  /** The phone or the TV. */
+  const device = async (body: object, action = 'resolver') =>
+    read(await api(action, deviceToken, { ...film, ...body }))
+  /** Bruno's browser. */
+  const site = async (body: object, action = 'resolver', tab?: AbortSignal) =>
+    read(
+      await tvRequest(
+        new Request(`${tvOrigin}/api/tv/${action}`, {
+          method: 'POST',
+          headers: { origin: tvOrigin },
+          body: JSON.stringify({ ...film, ...website, ...body }),
+          signal: tab,
+        }),
+        action,
+        engine,
+        tvPairing(),
+        tvOrigin,
+        tvOwner,
+      ),
+    )
+  const rd = realDebrid(files)
+  /** The hashes the account has, by letter. */
+  const kept = () => [...rd.torrents.values()].map(({ hash }) => hash[0])
+  return { rd, engine, authorize, letPlay, read, device, site, kept }
+}
+
+test('an authorized Casa without a key plays on the website, the phone and the TV; one that is not plays as before', async () => {
+  const { rd, engine, authorize, read, device, site } = await casa(
+    useFixture(),
+    ['a', {}],
+  )
+  const played = { status: 200, url: 'https://cdn.example/a1.mkv' }
+  expect(await site(stepped)).toMatchObject(played)
+  expect(await device(stepped)).toMatchObject(played)
+  const shared = await casaBrowser(engine)
+  expect(
+    await read(
+      await shared.casa('resolver', { ...shared.playing, ...stepped }),
+    ),
+  ).toMatchObject(played)
+  expect([...rd.keys]).toEqual([KEY])
+
+  await authorize(false)
+  rd.log.length = 0
+  expect(await site(stepped)).toMatchObject({
+    status: 422,
+    error: 'torrent_only',
+  })
+  expect(await device({ ...stepped, torrents: true })).toMatchObject({
+    status: 200,
+    torrent: { infoHash: hashOf('a') },
+  })
+  expect(rd.log).toEqual([])
+})
+
+const deleted = ({ log }: { log: string[] }) =>
+  log.filter((path) => path.startsWith('torrents/delete/')).length
+
+test('a Casa with a key that plays never uses the Chave do Finder', async () => {
+  const { rd, engine, device, site } = await casa(useFixture(), [
+    'a',
+    { neverReady: true },
+  ])
+  await saveDebrid(engine, 'real-debrid', OWN)
+  // Its own account fetches the file, as before.
+  expect(await site({})).toMatchObject({ status: 409, error: 'preparing' })
+  expect(await device(stepped)).toMatchObject({
+    advance: { fileId: idOf('a'), reason: 'preparing' },
+  })
+  expect(deleted(rd)).toBe(0)
+  expect([...rd.keys]).toEqual([OWN])
+})
+
+test('a file the service does not have ready is taken out of the account, and the next one plays', async () => {
+  const { device, kept } = await casa(
+    useFixture(),
+    ['a', { neverReady: true }],
+    ['b', {}],
+  )
+  expect(await device(stepped)).toMatchObject({
+    status: 202,
+    advance: { fileId: idOf('a'), reason: 'no_source' },
+  })
+  expect(kept()).toEqual([])
+  expect(await device({ ...stepped, failedFiles: [idOf('a')] })).toMatchObject({
+    status: 200,
+    url: 'https://cdn.example/b1.mkv',
+  })
+  expect(kept()).toEqual(['b'])
+})
+
+test('a Download goes past every file that is not ready', async () => {
+  const waiting = { neverReady: true }
+  const { device, kept } = await casa(
+    useFixture(),
+    ['a', waiting],
+    ['b', waiting],
+    ['c', waiting],
+    ['d', {}],
+  )
+  // As the phone asks for it: no step, no list of failures.
+  expect(await device({})).toMatchObject({
+    status: 200,
+    url: 'https://cdn.example/d1.mkv',
+  })
+  expect(kept()).toEqual(['d'])
+})
+
+/** A phone where the debrid played better than the phone's own peers so far:
+ * it is asked first. */
+function debridPlaysBetter() {
+  forgetPlaybackAggregates()
+  onTestFinished(forgetPlaybackAggregates)
+  const context = { device: 'phone', network: 'cellular' } as const
+  for (const [route, played] of [
+    ['debrid', 19],
+    ['torrent', 8],
+  ] as const)
+    // Nothing is compared with fewer than two providers.
+    for (const provider of ['torrentio', 'brazuca'])
+      for (let i = 0; i < 20; i++)
+        aggregates.record({
+          provider,
+          route,
+          context,
+          played: i < played,
+          firstFrame: i < played ? 1800 : undefined,
+        })
+  return { ...stepped, torrents: true, context }
+}
+
+test("the device's own peers play a file the service does not have ready", async () => {
+  const { rd, device, kept } = await casa(useFixture(), [
+    'a',
+    { neverReady: true },
+  ])
+  expect(await device(debridPlaysBetter())).toMatchObject({
+    status: 200,
+    torrent: { infoHash: hashOf('a') },
+  })
+  expect(rd.log).toContain('torrents/addMagnet')
+  expect(kept()).toEqual([])
+})
+
+test('a torrent this play did not add stays as it is', async () => {
+  const { rd, device } = await casa(useFixture(), ['a', {}])
+  // Real-Debrid answers the add with the entry another Casa fetches.
+  rd.reuses = true
+  const hers = { hash: hashOf('a'), status: 'downloading', selected: [2] }
+  rd.torrents.set('HERS', { ...hers })
+  expect(await device({})).toMatchObject({ status: 404, error: 'no_source' })
+  expect([...rd.torrents]).toEqual([['HERS', hers]])
+  expect(rd.log).not.toContain('torrents/selectFiles/HERS')
+})
+
+test('two plays of one title at once both open it, and it stays in the account', async () => {
+  const { rd, device, site, kept } = await casa(useFixture(), ['a', {}])
+  rd.reuses = true
+  const url = 'https://cdn.example/a1.mkv'
+  const both = await Promise.all([device(stepped), site(stepped)])
+  expect(both).toMatchObject([{ url }, { url }])
+  expect(kept()).toEqual(['a'])
+})
+
+test('a play left halfway leaves nothing it added', async () => {
+  const { rd, site, kept } = await casa(useFixture(), ['a', {}])
+  const tab = new AbortController()
+  rd.hooks.set('torrents/selectFiles/T1', () => tab.abort())
+  await site(stepped, 'resolver', tab.signal)
+  expect(kept()).toEqual([])
+})
+
+test('turning the authorization or Reprodução liberada off refuses the next request, in the middle of a play too', async () => {
+  const { rd, authorize, letPlay, device } = await casa(useFixture(), ['a', {}])
+  rd.hooks.set('unrestrict/link', () => authorize(false))
+  expect(await device(stepped)).toEqual({ status: 403 })
+  rd.hooks.clear()
+  rd.log.length = 0
+  expect(await device(stepped)).toMatchObject({ error: 'torrent_only' })
+  await authorize()
+  rd.hooks.set('unrestrict/link', () => letPlay(false))
+  expect(await device(stepped)).toEqual({ status: 403, error: 'playback_off' })
+  rd.hooks.clear()
+  rd.log.length = 0
+  expect(await device(stepped)).toEqual({ status: 403, error: 'playback_off' })
+  expect(rd.log).toEqual([])
+})
+
+const media = {
+  modelUrl:
+    'https://1.stream.real-debrid.com/t/X/{audio}/{subtitles}/{audioCodec}/{quality}.{format}',
+  duration: 60,
+  details: { audio: { eng1: { lang_iso: 'eng', codec: 'aac', channels: 2 } } },
+}
+
+test('the conversion of a file goes to the key that opened it, by a reference the Casa may still use', async () => {
+  const { rd, engine, authorize, site, read } = await casa(useFixture(), [
+    'a',
+    {},
+  ])
+  const { download, debridRef } = await site(stepped)
+  expect(debridRef).toMatch(/^[\w-]{43}$/)
+  rd.hooks.set(`streaming/mediaInfos/${download}`, () => Response.json(media))
+  const converts = (body: object) => site({ download, ...body }, 'conversao')
+  const answered = { status: 200, url: media.modelUrl }
+  expect(await converts({ debridRef })).toMatchObject(answered)
+  // A page from before the reference sends none.
+  expect(await converts({})).toMatchObject(answered)
+  expect(rd.keys).toEqual(new Set([KEY]))
+
+  const { casa: shared, playing } = await casaBrowser(engine)
+  const opened = await read(
+    await shared('resolver', { ...playing, ...website, ...stepped }),
+  )
+  expect(opened).toMatchObject({ debridRef })
+  const sharedConverts = async (ref: string) =>
+    read(await shared('conversao', { ...playing, download, debridRef: ref }))
+  expect(await sharedConverts(debridRef!)).toMatchObject(answered)
+  expect(await sharedConverts('other')).toEqual({ status: 403 })
+
+  rd.log.length = 0
+  expect(await converts({ debridRef: 7 })).toMatchObject({ status: 400 })
+  expect(await converts({ debridRef: 'other' })).toEqual({ status: 403 })
+  // Its own key is the one it uses from now on.
+  await saveDebrid(engine, 'real-debrid', OWN)
+  expect(await converts({ debridRef })).toEqual({ status: 403 })
+  await engine.run(
+    removeHouseholdDebrid({ household: tvCasa, service: 'real-debrid' }),
+    { owner: 'bruno' },
+  )
+  await authorize(false)
+  expect(await converts({ debridRef })).toEqual({ status: 403 })
+  expect(rd.log).toEqual([])
+})
+
+test('a Chave do Finder that fails leaves the Casa as one without a debrid, and says nothing of its key', async () => {
+  const { rd, site } = await casa(useFixture(), ['a', {}])
+  rd.hooks.set('torrents/addMagnet', () => new Response(null, { status: 401 }))
+  const answer = await site(stepped)
+  expect(answer).toMatchObject({ status: 422, error: 'torrent_only' })
+  expect(answer).not.toHaveProperty('debrid')
+})
+
+test("after a failure, the device's own peers still play the best file, ahead of one the account has", async () => {
+  const { rd, device, kept } = await casa(
+    useFixture(),
+    ['a', { neverReady: true, name: 'Filme 1080p Dublado' }],
+    ['b', {}],
+    ['c', {}],
+  )
+  const held = { hash: hashOf('b'), status: 'downloaded', selected: [1] }
+  rd.torrents.set('KEPT', held)
+  const failed = { ...stepped, failedFiles: [idOf('c')] }
+  expect(await device({ ...debridPlaysBetter(), ...failed })).toMatchObject({
+    torrent: { infoHash: hashOf('a') },
+  })
+  expect(rd.log).toContain('torrents/addMagnet')
+  expect(kept()).toEqual(['b'])
+  // One that plays no torrent goes on to the file the account has.
+  expect(await device(failed)).toMatchObject({
+    advance: { fileId: idOf('a'), reason: 'no_source' },
+  })
+  const both = { ...stepped, failedFiles: [idOf('c'), idOf('a')] }
+  expect(await device(both)).toMatchObject({
+    url: 'https://cdn.example/b1.mkv',
+  })
+})
+
+test('the Conferência do arquivo looks through the Chave do Finder, and leaves nothing in the account', async () => {
+  const { rd, site, kept } = await casa(
+    useFixture(),
+    ['a', { neverReady: true }],
+    ['b', { language: 'ger' }],
+  )
+  const asked = {
+    audio: 'de',
+    capabilities: {
+      nativeContainers: ['mkv'],
+      extension: false,
+      video: ['H.264'],
+      audio: [],
+    },
+  }
+  expect(await site(asked, 'conferir')).toEqual({
+    status: 200,
+    fileId: idOf('b'),
+  })
+  await rd.readsOver()
+  await rd.when(() => rd.torrents.size === 0 && rd.downloads.size === 0)
+  expect(kept()).toEqual([])
+  expect([...rd.keys]).toEqual([KEY])
+})
+
+test('of the Casas she is in, the title opens in the one that plays through the Chave do Finder', async () => {
+  const { engine, authorize, letPlay } = await casa(useFixture(), ['a', {}])
+  const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  onTestFinished(() => app.mockRestore())
+  const bruno = { owner: 'bruno' }
+  const other = await engine.run(createHousehold({ name: 'Abrigo' }), bruno)
+  if (other.exitCode !== 0) throw new Error('casa')
+  const { household } = other.output
+  await letPlay(true, household)
+  const opensIn = async () => {
+    const page = await appFilmPage(film.film, tvOwner)
+    return page === null || page === 'unknown'
+      ? undefined
+      : page.viewer?.playbackPosition?.household
+  }
+  expect(await opensIn()).toBe(tvCasa)
+  await authorize(false)
+  // Neither has a debrid: the first one, as before.
+  expect(await opensIn()).toBe(household)
+})
