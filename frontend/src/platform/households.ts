@@ -255,6 +255,10 @@ import {
   type SessionRequestForm,
 } from '#/content/request-form'
 import { homeRows, type ShelfRow } from './shelf-context'
+import {
+  isHouseholdShareAction,
+  type HouseholdShareAction,
+} from '#/content/household-share'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
@@ -4795,6 +4799,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     request.headers.has('authorization')
   )
     return forbidden()
+  if (isHouseholdShareAction(action))
+    return serveShare(request, action, owner, origin)
   const secure = origin.startsWith('https:')
   const previous = readCookie(request, cookie)
   if (action === 'sair') {
@@ -4850,16 +4856,35 @@ async function signInBrowser(
   return sharedRedirect('/perfis', startSession(result.output, now), secure)
 }
 
-/** Opens the Casa in this browser by its link (#3205), in place of the one
- * it had: the cookie that says so. */
-export function openHouseholdBrowser(
+/** Entrar na Casa (#3205): its answer, and the Casa opened in this browser by
+ * its link, in place of the one it had. */
+async function serveShare(
   request: Request,
-  access: HouseholdAccess,
-  secure: boolean,
+  action: HouseholdShareAction,
+  owner: Owner | null,
+  origin: string,
 ) {
+  const { answerHouseholdShare } = await import('./household-share')
+  const { status, body, access } = await answerHouseholdShare({
+    engine: appEngine(),
+    action,
+    body: await request.json().catch(() => null),
+    owner,
+    origin,
+    client: clientIpHash(request),
+  })
+  const answered = response(body, status)
+  if (!access) return answered
   const previous = readCookie(request, cookie)
   if (previous) sessions.delete(previous)
-  return browserCookie(startSession(access, Date.now()), secure)
+  answered.headers.set(
+    'set-cookie',
+    browserCookie(
+      startSession(access, Date.now()),
+      origin.startsWith('https:'),
+    ),
+  )
+  return answered
 }
 
 function startSession(access: HouseholdAccess, now: number) {

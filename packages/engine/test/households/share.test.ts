@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { describe, expect, test } from 'vite-plus/test'
+import { expect, test } from 'vite-plus/test'
 import {
   addHouseholdMember,
   cancelHouseholdLink,
@@ -62,227 +62,219 @@ function stored(f: Fixture, sql: string) {
   }
 }
 
-describe('the password', () => {
-  test('a Dono member reads it as it was typed; the status only says it can be read', async () => {
-    const f = useFixture()
-    await save(f)
-    const status = await f.ok(readHouseholdAccess(casa), ENV, AS_BRUNO)
-    expect(status).toEqual({
-      identifier: 'Sala-Azul',
-      configuredOn: '2026-11-20',
-      password: true,
-    })
-    expect(await f.ok(readHouseholdPassword(casa), ENV, AS_BRUNO)).toEqual({
-      identifier: 'Sala-Azul',
-      password: ' uma senha comprida ',
-    })
-    // A second Dono member of the Casa changes it, so sees it too.
-    await f.ok(addHouseholdMember({ ...casa, person: 'vera' }), ENV, AS_BRUNO)
-    await f.ok(readHouseholdPassword(casa), ENV, AS_VERA)
+test('the password: a Dono member reads it as it was typed; the status only says it can be read', async () => {
+  const f = useFixture()
+  await save(f)
+  const status = await f.ok(readHouseholdAccess(casa), ENV, AS_BRUNO)
+  expect(status).toEqual({
+    identifier: 'Sala-Azul',
+    configuredOn: '2026-11-20',
+    password: true,
   })
-
-  test('another Casa’s Dono, a child, a grown-up with no Conta and nobody cannot read, share or cancel', async () => {
-    const f = useFixture()
-    await save(f)
-    const { token } = await share(f)
-    await f.ok(
-      childBirthYearSet({ person: 'teo', birthYear: 2017 }),
-      ENV,
-      AS_BRUNO,
-    )
-    for (const [who, code] of [
-      [AS_VERA, 'unknown_household'],
-      [{ owner: 'teo' }, 'invalid_usage'],
-      [{ owner: 'iara' }, 'invalid_usage'],
-      [{}, 'invalid_usage'],
-    ] as const)
-      for (const act of [
-        readHouseholdPassword(casa),
-        shareHousehold(casa),
-        cancelHouseholdLink(casa),
-      ])
-        expect((await errorOf(f.run(act, ENV, who)))?.code).toBe(code)
-    expect(await opens(f, token)).toEqual({ name: 'Casa do Bruno' })
+  expect(await f.ok(readHouseholdPassword(casa), ENV, AS_BRUNO)).toEqual({
+    identifier: 'Sala-Azul',
+    password: ' uma senha comprida ',
   })
+  // A second Dono member of the Casa changes it, so sees it too.
+  await f.ok(addHouseholdMember({ ...casa, person: 'vera' }), ENV, AS_BRUNO)
+  await f.ok(readHouseholdPassword(casa), ENV, AS_VERA)
+})
 
-  test('a device a Dono approved by code cannot, though it may change the login', async () => {
-    const f = useFixture()
-    const { account } = await signUp(f, 'bruno', 'Bruno')
-    await save(f)
-    const { id } = await f.ok(pairTv(CASA), ENV, AS_BRUNO)
-    const { bind } = await f.ok(
-      tvAdministration(CASA, id, () => true, account),
-      ENV,
-      AS_BRUNO,
-    )
+test('the password: another Casa’s Dono, a child, a grown-up with no Conta and nobody cannot read, share or cancel', async () => {
+  const f = useFixture()
+  await save(f)
+  const { token } = await share(f)
+  await f.ok(
+    childBirthYearSet({ person: 'teo', birthYear: 2017 }),
+    ENV,
+    AS_BRUNO,
+  )
+  for (const [who, code] of [
+    [AS_VERA, 'unknown_household'],
+    [{ owner: 'teo' }, 'invalid_usage'],
+    [{ owner: 'iara' }, 'invalid_usage'],
+    [{}, 'invalid_usage'],
+  ] as const)
     for (const act of [
       readHouseholdPassword(casa),
       shareHousehold(casa),
       cancelHouseholdLink(casa),
     ])
-      expect(await errorOf(f.run(bind(act), ENV, AS_BRUNO))).toMatchObject({
-        reason: 'not_owner',
-      })
-    await f.ok(bind(setHouseholdLogin(CASA, ...LOGIN)), ENV, AS_BRUNO)
-    await f.ok(readHouseholdPassword(casa), ENV, AS_BRUNO)
-  })
-
-  test('one saved before is not readable, and saving the same one again makes it so', async () => {
-    const f = useFixture()
-    await save(f, { FILMES_DEBRID_CHAVE: undefined })
-    const status = () => f.ok(readHouseholdAccess(casa), ENV, AS_BRUNO)
-    expect(await status()).not.toHaveProperty('password')
-    await refuses(f.run(readHouseholdPassword(casa), ENV, AS_BRUNO))
-    await f.ok(signInHousehold(...LOGIN))
-    await save(f)
-    expect(await status()).toMatchObject({ password: true })
-    expect(
-      (await f.ok(readHouseholdPassword(casa), ENV, AS_BRUNO)).password,
-    ).toBe(LOGIN[1])
-  })
-
-  test('a seal that is not of the login that signs in now is not shown', async () => {
-    const f = useFixture()
-    await save(f)
-    const path = `households/${CASA}.md`
-    const before = f.docs.read(path)!
-    await save(f, ENV, ['Sala-Azul', 'outra senha comprida'])
-    // The Casa's document came back from a restore; the seal did not.
-    f.docs.write(path, before)
-    await f.ok(signInHousehold(...LOGIN))
-    expect(
-      await f.ok(readHouseholdAccess(casa), ENV, AS_BRUNO),
-    ).not.toHaveProperty('password')
-    await refuses(f.run(readHouseholdPassword(casa), ENV, AS_BRUNO))
-  })
-
-  test('neither it nor the link’s token is in the clear in users.sqlite, the change log or the export', async () => {
-    const f = useFixture()
-    const { account } = await signUp(f, 'bruno', 'Bruno')
-    await save(f)
-    const { token } = await share(f)
-    const tables = stored(
-      f,
-      "SELECT name FROM sqlite_master WHERE type = 'table'",
-    )
-    const all = JSON.stringify(
-      tables.flatMap(({ name }) => stored(f, `SELECT * FROM ${String(name)}`)),
-      (_, value: unknown) =>
-        value instanceof Uint8Array ? Buffer.from(value).toString() : value,
-    )
-    // The ZIP is stored, not compressed: its files are there to read.
-    const { content } = await f.ok(exportMyData({ account }), ENV, AS_BRUNO)
-    const zip = Buffer.from(content).toString()
-    expect(zip).toContain('households/casa-do-bruno.md')
-    for (const secret of [LOGIN[1].trim(), token]) {
-      expect(all).not.toContain(secret)
-      expect(zip).not.toContain(secret)
-    }
-    expect(all).toContain(createHash('sha256').update(token).digest('hex'))
-  })
+      expect((await errorOf(f.run(act, ENV, who)))?.code).toBe(code)
+  expect(await opens(f, token)).toEqual({ name: 'Casa do Bruno' })
 })
 
-describe('the link', () => {
-  test('many people enter with it, with what the password gives and no more', async () => {
-    const f = useFixture()
-    await save(f)
-    const { token, expiresOn } = await share(f)
-    expect(token).toMatch(/^[\w-]{43}$/)
-    expect(expiresOn).toBe('2026-11-27')
-    expect(await opens(f, token)).toEqual({ name: 'Casa do Bruno' })
-    const byPassword = await f.ok(signInHousehold(...LOGIN))
-    const first = await f.ok(signInHouseholdLink(token))
-    const second = await f.ok(signInHouseholdLink(token))
-    expect(first).toEqual({ ...byPassword, session: first.session })
-    expect(second.session).not.toBe(first.session)
-    expect(await f.ok(sharedProfiles(first))).toEqual(
-      await f.ok(sharedProfiles(byPassword)),
-    )
-  })
-
-  test('sharing again gives the same link while it works, to every Dono member', async () => {
-    const f = useFixture()
-    await save(f)
-    const first = await share(f)
-    await f.ok(addHouseholdMember({ ...casa, person: 'vera' }), ENV, AS_BRUNO)
-    expect(await f.ok(shareHousehold(casa), on('2026-11-22'), AS_VERA)).toEqual(
-      first,
-    )
-    expect(await f.ok(readHouseholdAccess(casa), ENV, AS_BRUNO)).toMatchObject({
-      linkUntil: '2026-11-27',
+test('the password: a device a Dono approved by code cannot, though it may change the login', async () => {
+  const f = useFixture()
+  const { account } = await signUp(f, 'bruno', 'Bruno')
+  await save(f)
+  const { id } = await f.ok(pairTv(CASA), ENV, AS_BRUNO)
+  const { bind } = await f.ok(
+    tvAdministration(CASA, id, () => true, account),
+    ENV,
+    AS_BRUNO,
+  )
+  for (const act of [
+    readHouseholdPassword(casa),
+    shareHousehold(casa),
+    cancelHouseholdLink(casa),
+  ])
+    expect(await errorOf(f.run(bind(act), ENV, AS_BRUNO))).toMatchObject({
+      reason: 'not_owner',
     })
-    const later = await share(f, on('2026-11-27'))
-    expect(later).toMatchObject({ expiresOn: '2026-12-04' })
-    expect(later.token).not.toBe(first.token)
-  })
+  await f.ok(bind(setHouseholdLogin(CASA, ...LOGIN)), ENV, AS_BRUNO)
+  await f.ok(readHouseholdPassword(casa), ENV, AS_BRUNO)
+})
 
-  test('it stops on the 7th day', async () => {
-    const f = useFixture()
-    await save(f)
-    const { token } = await share(f)
-    expect(await enters(f, token, on('2026-11-26'))).toBe(true)
-    expect(await enters(f, token, on('2026-11-27'))).toBe(false)
-    expect(await opens(f, token, on('2026-11-27'))).toBeNull()
-    expect(
-      await f.ok(readHouseholdAccess(casa), on('2026-11-27'), AS_BRUNO),
-    ).not.toHaveProperty('linkUntil')
-  })
+test('the password: one saved before is not readable, and saving the same one again makes it so', async () => {
+  const f = useFixture()
+  await save(f, { FILMES_DEBRID_CHAVE: undefined })
+  const status = () => f.ok(readHouseholdAccess(casa), ENV, AS_BRUNO)
+  expect(await status()).not.toHaveProperty('password')
+  await refuses(f.run(readHouseholdPassword(casa), ENV, AS_BRUNO))
+  await f.ok(signInHousehold(...LOGIN))
+  await save(f)
+  expect(await status()).toMatchObject({ password: true })
+  expect(
+    (await f.ok(readHouseholdPassword(casa), ENV, AS_BRUNO)).password,
+  ).toBe(LOGIN[1])
+})
 
-  test('cancelling it stops it, and the next one is another', async () => {
-    const f = useFixture()
-    await save(f)
-    const { token } = await share(f)
-    await f.ok(cancelHouseholdLink(casa), ENV, AS_BRUNO)
-    expect(await opens(f, token)).toBeNull()
-    expect(await enters(f, token)).toBe(false)
-    const next = await share(f)
-    expect(next.token).not.toBe(token)
-    expect(await enters(f, next.token)).toBe(true)
-    expect(await enters(f, token)).toBe(false)
-  })
+test('the password: a seal that is not of the login that signs in now is not shown', async () => {
+  const f = useFixture()
+  await save(f)
+  const path = `households/${CASA}.md`
+  const before = f.docs.read(path)!
+  await save(f, ENV, ['Sala-Azul', 'outra senha comprida'])
+  // The Casa's document came back from a restore; the seal did not.
+  f.docs.write(path, before)
+  await f.ok(signInHousehold(...LOGIN))
+  expect(
+    await f.ok(readHouseholdAccess(casa), ENV, AS_BRUNO),
+  ).not.toHaveProperty('password')
+  await refuses(f.run(readHouseholdPassword(casa), ENV, AS_BRUNO))
+})
 
-  test('saving the password stops it, the same password too', async () => {
-    const f = useFixture()
-    await save(f)
-    const { token } = await share(f)
-    await save(f)
-    expect(await opens(f, token)).toBeNull()
-    expect(await enters(f, token)).toBe(false)
-  })
+test('the password: neither it nor the link’s token is in the clear in users.sqlite, the change log or the export', async () => {
+  const f = useFixture()
+  const { account } = await signUp(f, 'bruno', 'Bruno')
+  await save(f)
+  const { token } = await share(f)
+  const tables = stored(
+    f,
+    "SELECT name FROM sqlite_master WHERE type = 'table'",
+  )
+  const all = JSON.stringify(
+    tables.flatMap(({ name }) => stored(f, `SELECT * FROM ${String(name)}`)),
+    (_, value: unknown) =>
+      value instanceof Uint8Array ? Buffer.from(value).toString() : value,
+  )
+  // The ZIP is stored, not compressed: its files are there to read.
+  const { content } = await f.ok(exportMyData({ account }), ENV, AS_BRUNO)
+  const zip = Buffer.from(content).toString()
+  expect(zip).toContain('households/casa-do-bruno.md')
+  for (const secret of [LOGIN[1].trim(), token]) {
+    expect(all).not.toContain(secret)
+    expect(zip).not.toContain(secret)
+  }
+  expect(all).toContain(createHash('sha256').update(token).digest('hex'))
+})
 
-  test('a token no Casa gave opens nothing', async () => {
-    const f = useFixture()
-    await save(f)
-    const { token } = await share(f)
-    const other = (token.startsWith('A') ? 'B' : 'A') + token.slice(1)
-    for (const wrong of ['', other, token + 'A', LOGIN[1]]) {
-      expect(await opens(f, wrong)).toBeNull()
-      expect(await enters(f, wrong)).toBe(false)
-    }
-  })
+test('the link: many people enter with it, with what the password gives and no more', async () => {
+  const f = useFixture()
+  await save(f)
+  const { token, expiresOn } = await share(f)
+  expect(token).toMatch(/^[\w-]{43}$/)
+  expect(expiresOn).toBe('2026-11-27')
+  expect(await opens(f, token)).toEqual({ name: 'Casa do Bruno' })
+  const byPassword = await f.ok(signInHousehold(...LOGIN))
+  const first = await f.ok(signInHouseholdLink(token))
+  const second = await f.ok(signInHouseholdLink(token))
+  expect(first).toEqual({ ...byPassword, session: first.session })
+  expect(second.session).not.toBe(first.session)
+  expect(await f.ok(sharedProfiles(first))).toEqual(
+    await f.ok(sharedProfiles(byPassword)),
+  )
+})
 
-  test('a Casa with no login, or a server that cannot seal, gives no link', async () => {
-    const f = useFixture()
-    const code = async (vars: Vars) =>
-      (await errorOf(f.run(shareHousehold(casa), vars, AS_BRUNO)))?.code
-    expect(await code(ENV)).toBe('invalid_usage')
-    await save(f)
-    expect(await code({ FILMES_DEBRID_CHAVE: undefined })).toBe('invalid_usage')
+test('the link: sharing again gives the same link while it works, to every Dono member', async () => {
+  const f = useFixture()
+  await save(f)
+  const first = await share(f)
+  await f.ok(addHouseholdMember({ ...casa, person: 'vera' }), ENV, AS_BRUNO)
+  expect(await f.ok(shareHousehold(casa), on('2026-11-22'), AS_VERA)).toEqual(
+    first,
+  )
+  expect(await f.ok(readHouseholdAccess(casa), ENV, AS_BRUNO)).toMatchObject({
+    linkUntil: '2026-11-27',
   })
+  const later = await share(f, on('2026-11-27'))
+  expect(later).toMatchObject({ expiresOn: '2026-12-04' })
+  expect(later.token).not.toBe(first.token)
+})
 
-  test('a Dono who left the Casa can no longer see or cancel it', async () => {
-    const f = useFixture()
-    await f.ok(addHouseholdMember({ ...casa, person: 'vera' }), ENV, AS_BRUNO)
-    await save(f)
-    const { token } = await f.ok(shareHousehold(casa), ENV, AS_VERA)
-    await f.ok(
-      removeHouseholdMember({ ...casa, person: 'vera' }),
-      ENV,
-      AS_BRUNO,
-    )
-    await refuses(f.run(cancelHouseholdLink(casa), ENV, AS_VERA))
-    expect(await enters(f, token)).toBe(true)
-  })
+test('the link: it stops on the 7th day', async () => {
+  const f = useFixture()
+  await save(f)
+  const { token } = await share(f)
+  expect(await enters(f, token, on('2026-11-26'))).toBe(true)
+  expect(await enters(f, token, on('2026-11-27'))).toBe(false)
+  expect(await opens(f, token, on('2026-11-27'))).toBeNull()
+  expect(
+    await f.ok(readHouseholdAccess(casa), on('2026-11-27'), AS_BRUNO),
+  ).not.toHaveProperty('linkUntil')
+})
+
+test('the link: cancelling it stops it, and the next one is another', async () => {
+  const f = useFixture()
+  await save(f)
+  const { token } = await share(f)
+  await f.ok(cancelHouseholdLink(casa), ENV, AS_BRUNO)
+  expect(await opens(f, token)).toBeNull()
+  expect(await enters(f, token)).toBe(false)
+  const next = await share(f)
+  expect(next.token).not.toBe(token)
+  expect(await enters(f, next.token)).toBe(true)
+  expect(await enters(f, token)).toBe(false)
+})
+
+test('the link: saving the password stops it, the same password too', async () => {
+  const f = useFixture()
+  await save(f)
+  const { token } = await share(f)
+  await save(f)
+  expect(await opens(f, token)).toBeNull()
+  expect(await enters(f, token)).toBe(false)
+})
+
+test('the link: a token no Casa gave opens nothing', async () => {
+  const f = useFixture()
+  await save(f)
+  const { token } = await share(f)
+  const other = (token.startsWith('A') ? 'B' : 'A') + token.slice(1)
+  for (const wrong of ['', other, token + 'A', LOGIN[1]]) {
+    expect(await opens(f, wrong)).toBeNull()
+    expect(await enters(f, wrong)).toBe(false)
+  }
+})
+
+test('the link: a Casa with no login, or a server that cannot seal, gives no link', async () => {
+  const f = useFixture()
+  const code = async (vars: Vars) =>
+    (await errorOf(f.run(shareHousehold(casa), vars, AS_BRUNO)))?.code
+  expect(await code(ENV)).toBe('invalid_usage')
+  await save(f)
+  expect(await code({ FILMES_DEBRID_CHAVE: undefined })).toBe('invalid_usage')
+})
+
+test('the link: a Dono who left the Casa can no longer see or cancel it', async () => {
+  const f = useFixture()
+  await f.ok(addHouseholdMember({ ...casa, person: 'vera' }), ENV, AS_BRUNO)
+  await save(f)
+  const { token } = await f.ok(shareHousehold(casa), ENV, AS_VERA)
+  await f.ok(removeHouseholdMember({ ...casa, person: 'vera' }), ENV, AS_BRUNO)
+  await refuses(f.run(cancelHouseholdLink(casa), ENV, AS_VERA))
+  expect(await enters(f, token)).toBe(true)
 })
 
 test('deleting the Casa deletes the password and the link, and a new Casa of the same name gets neither', async () => {

@@ -399,6 +399,7 @@ test(
     await expect(own.locator('body')).toContainText(
       'Você já entrou com a sua Conta',
     )
+    await expect(own.locator('#intro')).toBeHidden()
     await snap(own, info, 'household-link-signed-in')
     await own.goto('/casas')
     await expect(own).toHaveURL(/\/casas$/)
@@ -412,6 +413,7 @@ test(
     await expect(guest.getByRole('heading', { level: 1 })).toContainText(
       'Casa do link',
     )
+    await expect(guest.locator('#intro')).toBeHidden()
     await snap(guest, info, 'household-link-opened')
     await guest.getByRole('button', { name: 'Entrar na Casa' }).click()
     await expect(

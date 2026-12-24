@@ -2,7 +2,7 @@
 // Casa's password and its link. No cache keeps the answers: the page holds
 // them while they are on screen.
 
-export const HOUSEHOLD_SHARE_ACTIONS = [
+const HOUSEHOLD_SHARE_ACTIONS = [
   'senha',
   'compartilhar',
   'cancelar',

@@ -18,7 +18,7 @@ import { seal, sealingKey } from './sealed.ts'
 /** How many days a link works, the day it is made among them. */
 const VALID_DAYS = 7
 
-export interface HouseholdLink {
+interface HouseholdLink {
   readonly token: string
   /** `YYYY-MM-DD`, the first day it no longer works. */
   readonly expiresOn: string

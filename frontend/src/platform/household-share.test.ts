@@ -7,8 +7,7 @@ import {
 import type { HouseholdShareAction } from '#/content/household-share'
 import { tvCasa, tvOrigin, tvOwner } from '../../test/finder'
 import * as engines from './engine'
-import { serveHouseholdShare } from './household-share'
-import { householdView } from './households'
+import { householdView, serveHouseholdLogin } from './households'
 import * as owners from './owners'
 
 // Entrar na Casa over HTTP (#3205): who the password and the link's address
@@ -45,7 +44,7 @@ async function site(vars: Fixture['vars'], ip = '192.0.2.10') {
     { owner, headers }: Asked = {},
   ) => {
     currentOwner.mockResolvedValueOnce(owner ?? null)
-    return serveHouseholdShare(
+    return serveHouseholdLogin(
       new Request(`${tvOrigin}/api/casa/${action}`, {
         method: 'POST',
         headers: {

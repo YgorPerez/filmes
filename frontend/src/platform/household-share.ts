@@ -5,47 +5,57 @@ import {
   shareHousehold,
   signInHouseholdLink,
   type Engine,
+  type HouseholdAccess,
   type Outcome,
 } from '@filmes/engine'
 import { HOUSEHOLD_LINK_PATH } from '@filmes/finder/household-page'
 import { renderSVG } from 'uqr'
 import type { HouseholdShareAction } from '#/content/household-share'
 import { shortDate } from '#/ui/dates'
-import { invalid, missing, reply } from './app-reply'
-import { appEngine, logEngineError } from './engine'
-import { identity } from './form-post'
-import { openHouseholdBrowser } from './households'
+import { logEngineError } from './engine-log'
 import { object } from './is-object'
-import { attemptLimit, clientIpHash, type Owner } from './owners'
+import { attemptLimit, type Owner } from './owners'
 
 // Entrar na Casa (#3205, spec #3166, D31), `POST /api/casa/<action>`: the
 // password and the Link da Casa for a Dono signed in to the site, and what
 // opening the link does. The secrets go only in the body of a POST and of
 // its answer, never in an address: the link carries its token after the `#`,
-// which no browser sends. Server only.
+// which no browser sends. `serveHouseholdLogin` calls it, once the request
+// proved to come from this site's own page. Server only.
 
 const attempts = attemptLimit({ max: 10, windowMs: 60_000, waitMs: 60_000 })
-const forbidden = () => reply({ error: 'forbidden' }, 403)
 
-export async function serveHouseholdShare(
-  request: Request,
-  action: HouseholdShareAction,
-) {
-  const { owner, origin } = await identity(request)
-  // A cookie of this site's own page: neither a device's token nor a phone's.
-  if (
-    !origin ||
-    request.headers.get('origin') !== origin ||
-    request.headers.has('authorization')
-  )
-    return forbidden()
-  const body: unknown = await request.json().catch(() => null)
-  if (!object(body)) return invalid()
+interface Asked {
+  readonly engine: Engine
+  readonly action: HouseholdShareAction
+  readonly body: unknown
+  readonly owner: Owner | null
+  readonly origin: string
+  /** The hash of who asks, for the limit of attempts. */
+  readonly client: string
+}
+
+interface Answer {
+  readonly status: number
+  readonly body: unknown
+  /** The Casa this browser now enters. */
+  readonly access?: HouseholdAccess
+}
+
+const answer = (body: unknown, status = 200): Answer => ({ status, body })
+const refused = (status: number, error: string) => answer({ error }, status)
+const forbidden = refused(403, 'forbidden')
+const invalid = refused(400, 'invalid_request')
+const missing = refused(404, 'not_found')
+
+export async function answerHouseholdShare(asked: Asked): Promise<Answer> {
+  const { engine, action, body, owner, origin } = asked
+  if (!object(body)) return invalid
   if (action === 'convite' || action === 'aceitar')
-    return openLink(request, action, body.chave, { owner, origin })
-  if (!owner) return forbidden()
-  if (typeof body.casa !== 'string') return invalid()
-  return forOwner(appEngine(), action, body.casa, owner, origin)
+    return openLink(asked, action, body.chave)
+  if (!owner) return forbidden
+  if (typeof body.casa !== 'string') return invalid
+  return forOwner(engine, action, body.casa, owner, origin)
 }
 
 /** What a Dono member asks of her Casa. */
@@ -78,40 +88,39 @@ function given<A>(
   outcome: Outcome<A>,
   shown: (output: A) => unknown = (a) => a,
 ) {
-  if (outcome.exitCode === 0) return reply(shown(outcome.output))
+  if (outcome.exitCode === 0) return answer(shown(outcome.output))
   const { code } = outcome.output.error
-  if (code === 'unknown_household') return missing()
-  if (code === 'invalid_usage') return reply({ error: 'refused' }, 409)
+  if (code === 'unknown_household') return missing
+  if (code === 'invalid_usage') return refused(409, 'refused')
   logEngineError(outcome)
-  return reply({ error: 'unavailable' }, 503)
+  return refused(503, 'unavailable')
 }
 
-/** The Casa's name for who opened its link, then the way in: the browser
- * session the password gives. One signed in to a Conta keeps it. */
+/** The Casa's name for who opened its link, then the way in. A browser
+ * signed in to a Conta keeps it. */
 async function openLink(
-  request: Request,
+  { engine, owner, client }: Asked,
   action: 'convite' | 'aceitar',
   token: unknown,
-  { owner, origin }: { owner: Owner | null; origin: string },
 ) {
-  if (action === 'aceitar' && owner) return forbidden()
-  const client = clientIpHash(request)
-  if (attempts.waiting(client, Date.now())) return reply({ error: 'busy' }, 429)
-  if (typeof token !== 'string' || token.length > 64) return invalid()
-  const read = await appEngine().run(readHouseholdLink(token))
+  if (action === 'aceitar' && owner) return forbidden
+  if (attempts.waiting(client, Date.now())) return refused(429, 'busy')
+  if (typeof token !== 'string' || token.length > 64) return invalid
+  const read = await engine.run(readHouseholdLink(token))
   if (read.exitCode !== 0) return given(read)
   if (read.output === null) {
     attempts.wrong(client, Date.now())
-    return missing()
+    return missing
   }
-  if (action === 'convite')
-    return reply({ name: read.output.name, signedIn: owner !== null })
-  const access = await appEngine().run(signInHouseholdLink(token))
-  if (access.exitCode !== 0) return given(access)
-  const entered = reply({})
-  entered.headers.set(
-    'set-cookie',
-    openHouseholdBrowser(request, access.output, origin.startsWith('https:')),
-  )
-  return entered
+  return action === 'aceitar'
+    ? enter(engine, token)
+    : answer({ name: read.output.name, signedIn: owner !== null })
+}
+
+/** The access the password gives, for the session of this browser. */
+async function enter(engine: Engine, token: string): Promise<Answer> {
+  const access = await engine.run(signInHouseholdLink(token))
+  return access.exitCode === 0
+    ? { ...answer({}), access: access.output }
+    : given(access)
 }
