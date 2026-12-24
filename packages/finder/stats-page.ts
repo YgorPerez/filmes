@@ -661,6 +661,55 @@ export const statsPage = (
   }
 }
 
+/** A section under the numbers, with the id it has on the page. */
+export type StatsSection =
+  | {
+      readonly section: 'chart'
+      readonly id: string
+      readonly chart: StatsChart
+      /** The numbers it gives, after it, and their name. */
+      readonly label: string
+      readonly counts: ReadonlyArray<StatsCount>
+    }
+  /** Who and what appears most, under one switch. */
+  | { readonly section: 'rankings'; readonly id: string }
+  | { readonly section: 'most'; readonly id: string }
+  /** Says for itself whether she has any: its lists are read apart. */
+  | { readonly section: 'progress'; readonly id: string }
+
+/** The sections of the Estatísticas in their order, the ones with nothing
+ * to say left out: the page's own, and a year's Retrospectiva's (#3322). */
+export const statsSections = ({
+  calendar,
+  facts,
+  ratings,
+  who,
+  what,
+  crowd,
+  sides,
+  most,
+}: StatsPage): ReadonlyArray<StatsSection> => {
+  const chart = (
+    id: string,
+    shown: StatsChart | null,
+    label = '',
+    counts: ReadonlyArray<StatsCount> = [],
+  ): StatsSection[] =>
+    shown ? [{ section: 'chart', id, chart: shown, label, counts }] : []
+  return [
+    ...chart('calendario', calendar, STATS_PAGE.facts, facts),
+    ...chart('notas', ratings),
+    ...(who.length + what.length > 0
+      ? [{ section: 'rankings', id: 'listas' } as const]
+      : []),
+    ...chart('imdb', crowd, crowd?.title, sides),
+    ...(most.length > 0
+      ? [{ section: 'most', id: 'mais-vistos' } as const]
+      : []),
+    { section: 'progress', id: 'progresso' },
+  ]
+}
+
 /** A title behind a value, to a screen reader: its name, her Nota, the day and what stands `under` its poster. */
 export const posterName = (
   title: {

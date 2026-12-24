@@ -2,15 +2,14 @@ import { useState, type ReactNode } from 'react'
 import { useHydrated } from '@tanstack/react-router'
 import {
   nothingSeen,
-  statsPage,
-  STATS_PAGE,
   type StatsScope,
+  type StatsSection,
 } from '@filmes/finder/stats-page'
 import {
-  reviewFacts,
   reviewLead,
-  reviewParts,
+  reviewPage,
   reviewYears,
+  type ReviewSection,
 } from '@filmes/finder/stats-review'
 import {
   publicStatsPath,
@@ -36,9 +35,8 @@ import { AppLink, Button } from './ds/button'
 import { buttonClass, formButtonClass } from './ds/button-class'
 import { Alert } from './ds/notice'
 import { Screen } from './ds/page-head'
-import { Most, Rankings } from './stats-lists'
-import { Chart, Counts, SIDE_BY_SIDE, StatsChoice, Time } from './stats-opening'
-import { Parts } from './stats-parts'
+import { Opening, Sections, StatsChoice } from './stats-opening'
+import { PartsGrid } from './stats-parts'
 import type { StatsSource } from './stats-titles'
 import { ReviewSoon } from './stats-years'
 import { YEAR_IN_REVIEW, YEAR_IN_REVIEW_CARD } from './year-in-review-words'
@@ -46,9 +44,9 @@ import { YEAR_IN_REVIEW, YEAR_IN_REVIEW_CARD } from './year-in-review-words'
 // A Pessoa's Retrospectiva (#624, map #586), at `/pessoas/<slug>/retrospectiva/<ano>` and, on her Perfil (#627),
 // `/u/<handle>/retrospectiva/<ano>`: her year as a story over the charts of her Estatísticas (#3196, spec #3166, D26),
 // with their tap. What it counts and the years on offer stand over it, as on the Estatísticas, and each kind has its own
-// story (#3321, spec #3290). The time and the counts, her highest Notas, the first, every fiftieth and the last, the
-// Séries she began and finished, when she watched, what she saw most, her Sessões, and who and what appeared most. Her
-// Perfil's leaves out the Sessões, and its charts read what a visitor may see.
+// story (#3321, spec #3290). Under the time and the counts come the story, every section of her Estatísticas of the year
+// and her Sessões, as `reviewPage` lists them (#3322). Her Perfil's leaves out the Sessões, and its charts read what a
+// visitor may see.
 
 // Her Retrospectiva's image to share (#628): "Compartilhar" opens the system share sheet with the PNG itself where
 // the browser shares files (a phone), else saves it as "Baixar imagem" does. "Baixar imagem" is a plain link. Dismissing the sheet says nothing. On her own Retrospectiva and on her
@@ -267,56 +265,38 @@ function ReviewBody({ page, hrefOf, children, ...told }: ReviewBodyProps) {
   )
 }
 
-/** The story, read top to bottom. */
+/** The story, then her Estatísticas of the year, and her Sessões. */
 function Story({
   page: { review, covers, opening },
   subject,
   ...asking
 }: Omit<ReviewBodyProps, 'hrefOf' | 'children'>) {
   const { scope } = asking
-  const page = statsPage(opening.values, scope)
-  const story = reviewParts(
+  const { page, sections, titles } = reviewPage(
     reviewValuesOf(review, covers),
-    scope.kind,
-    opening.values.numbers,
+    opening.values,
+    scope,
   )
   const source: StatsSource = {
     ...asking,
     key: [subject, scope.kind, String(scope.year)],
-    first: { ...opening, titles: { ...opening.titles, ...story.titles } },
+    first: { ...opening, titles: { ...opening.titles, ...titles } },
   }
+  const isYear = (one: ReviewSection): one is StatsSection =>
+    one.section !== 'story'
+  const from = sections.findIndex(isYear)
+  const story = (told: readonly ReviewSection[]) =>
+    told.flatMap((one) => (one.section === 'story' ? one.part : []))
   return (
     <>
-      <div className="flex min-w-0 flex-col gap-2">
-        <Time time={page.time} source={source} />
-        <Counts
-          label={STATS_PAGE.counts}
-          counts={page.counts}
-          source={source}
-        />
-      </div>
-      <div className={SIDE_BY_SIDE}>
-        <Parts
-          parts={story.parts.filter(({ id }) => id !== 'sessoes')}
-          source={source}
-        />
-        {page.calendar && (
-          <Chart id="calendario" chart={page.calendar} source={source}>
-            <Counts
-              wide
-              label={STATS_PAGE.facts}
-              counts={reviewFacts(page.facts)}
-              source={source}
-            />
-          </Chart>
-        )}
-        <Most most={page.most} source={source} />
-        <Parts
-          parts={story.parts.filter(({ id }) => id === 'sessoes')}
-          source={source}
-        />
-      </div>
-      <Rankings page={page} source={source} />
+      <Opening page={page} source={source} />
+      <PartsGrid parts={story(sections.slice(0, from))} source={source} />
+      <Sections
+        sections={sections.filter(isYear)}
+        page={page}
+        source={source}
+      />
+      <PartsGrid parts={story(sections.slice(from))} source={source} />
     </>
   )
 }

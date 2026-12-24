@@ -35,6 +35,21 @@ const link = (page: HTMLElement, choice: string, name: string) =>
     { name },
   )
 
+/** The year whole: the story, then every section of the Estatísticas. */
+const YEAR = [
+  'As maiores Notas',
+  'Marcos do ano',
+  'Séries começadas',
+  'Séries terminadas',
+  'Quando você assistiu',
+  'Suas notas',
+  'Quem mais aparece',
+  'O que mais aparece',
+  'Contra o IMDb',
+  'Mais vistos',
+  'Progresso',
+]
+
 /** Tudo tells films and Séries together, and another year keeps it. */
 export const Web: Story = {
   play: async ({ canvasElement }) => {
@@ -46,14 +61,18 @@ export const Web: Story = {
       'href',
       '/pessoas/bruno/retrospectiva/2024',
     )
-    await expect(regions(canvasElement).slice(0, 5)).toEqual([
-      'As maiores Notas',
-      'Marcos do ano',
-      'Séries começadas',
-      'Séries terminadas',
-      'Quando você assistiu',
-    ])
-    await expect(regions(canvasElement)).toContain('Sessões')
+    await expect(regions(canvasElement)).toEqual([...YEAR, 'Sessões'])
+    // The calendar is open on its highest bar.
+    await expect(
+      within(canvasElement).getByRole('button', {
+        name: 'Novembro: 21 títulos',
+      }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await expect(
+      within(canvasElement).getByRole('list', {
+        name: 'Trilogia Antes do Amanhecer: não visto em 2025: 1',
+      }),
+    ).toBeVisible()
   },
 }
 
@@ -66,8 +85,26 @@ export const Series: Story = {
       'href',
       '/pessoas/bruno/retrospectiva/2024?tipo=series',
     )
-    await expect(regions(canvasElement)).toContain('As maiores Notas')
-    await expect(regions(canvasElement)).not.toContain('Sessões')
+    await expect(regions(canvasElement)).toEqual(YEAR)
+  },
+}
+
+/** The films: no Série begun or finished among them. */
+export const Filmes: Story = {
+  args: { kind: 'films', page: BRUNO_REVIEW('films') },
+  play: async ({ canvasElement }) => {
+    await expect(regions(canvasElement)).toEqual([
+      ...YEAR.filter((title) => !title.startsWith('Séries')),
+      'Sessões',
+    ])
+  },
+}
+
+/** The animes, films and Séries: no Sessão chose for them. */
+export const Anime: Story = {
+  args: { kind: 'anime', page: BRUNO_REVIEW('anime') },
+  play: async ({ canvasElement }) => {
+    await expect(regions(canvasElement)).toEqual(YEAR)
   },
 }
 

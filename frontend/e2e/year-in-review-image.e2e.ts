@@ -6,7 +6,15 @@
 // exist has no image.
 
 import type { Page } from '@playwright/test'
-import { snap, addOwner, expect, loginAs, test, writeWatch } from './support'
+import {
+  addOwner,
+  expect,
+  loginAs,
+  reactHydrated,
+  snap,
+  test,
+  writeWatch,
+} from './support'
 
 /** The Dona of the project: her name, slug and e-mail. */
 const donaOf = (project: string) =>
@@ -69,6 +77,11 @@ test('the kind goes along as she changes the year', async ({ page }, info) => {
   await expect(years.getByRole('link')).toHaveText(['2025', '2024'])
   await kinds.getByRole('link', { name: 'Filmes' }).click()
   await expect(page).toHaveURL(/retrospectiva\/2025\?tipo=filmes$/)
+  // The address changes before the page does, and its links with it.
+  await expect(kinds.getByRole('link', { name: 'Filmes' })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
   await years.getByRole('link', { name: '2024' }).click()
   await expect(page).toHaveURL(/retrospectiva\/2024\?tipo=filmes$/)
   await expect(
@@ -88,6 +101,89 @@ test('the kind goes along as she changes the year', async ({ page }, info) => {
     '/pessoas/xuxu/retrospectiva/2025?tipo=series',
   )
 })
+
+test(
+  'the whole year is on it, and Back from a title finds the same bar and place',
+  { tag: '@layout' },
+  async ({ page, browser }, info) => {
+    const dona =
+      info.project.name === 'desktop'
+        ? { name: 'Tomásia', slug: 'tomasia', email: 'tomasia@example.org' }
+        : { name: 'Quitéria', slug: 'quiteria', email: 'quiteria@example.org' }
+    await addOwner(dona.name, dona.email)
+    await loginAs(page, dona.email)
+    for (const watch of [
+      { film: 'tt9000101', watched: '2025-03-02', rating: 9 },
+      { film: 'tt9000401', watched: '2025-06-09', rating: 10 },
+      // The one with a rating of IMDb's.
+      { film: 'tt9000104', watched: '2025-06-20', rating: 9 },
+      { film: 'tt9271301', watched: '2025-06-02', rating: 8 },
+      { film: 'tt9000102', watched: '2025-06-03', rating: 7, private: true },
+    ])
+      await writeWatch(dona.slug, watch)
+    await page.goto(`/pessoas/${dona.slug}/retrospectiva/2025`)
+    const year = [
+      'As maiores Notas',
+      'Marcos do ano',
+      'Quando você assistiu',
+      'Suas notas',
+      'Quem mais aparece',
+      'O que mais aparece',
+      'Contra o IMDb',
+      'Progresso',
+    ]
+    const titles = (shown: Page) => shown.locator('main section h2')
+    await expect(titles(page)).toHaveText([...year, 'Sessões'])
+    await snap(page, info, 'year')
+
+    // Another month and another ring than the ones it opens on.
+    const march = page.getByRole('button', { name: 'Março: 1 título' })
+    await reactHydrated(march)
+    await march.click()
+    const ring = page.getByRole('button', { name: /^Trilogia da Fronteira: / })
+    await expect(ring).toHaveAttribute('aria-pressed', 'false')
+    await ring.click()
+    await expect(ring).toHaveAttribute('aria-pressed', 'true')
+    const seen = page
+      .getByRole('list', { name: /^Trilogia da Fronteira: visto/ })
+      .getByRole('link')
+      .first()
+    await seen.scrollIntoViewIfNeeded()
+    const top = () => seen.evaluate((it) => it.getBoundingClientRect().top)
+    const before = await top()
+    await seen.click()
+    await expect(page).toHaveURL(/\/filme\//)
+    // The film's page itself, not its skeleton.
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Fronteira' }),
+    ).toBeVisible()
+    await expect(ring).toHaveCount(0)
+    await page.goBack()
+    await expect(ring).toHaveAttribute('aria-pressed', 'true')
+    await expect(march).toHaveAttribute('aria-pressed', 'true')
+    await expect
+      .poll(async () => Math.abs((await top()) - before))
+      .toBeLessThan(4)
+
+    const visitor = await browser.newContext({ viewport: page.viewportSize() })
+    try {
+      const anonymous = await visitor.newPage()
+      await anonymous.goto(`/u/${dona.slug}/retrospectiva/2025`)
+      await expect(titles(anonymous)).toHaveText(
+        year.map((title) =>
+          title
+            .replace('você', dona.name)
+            .replace('Suas notas', `Notas de ${dona.name}`),
+        ),
+      )
+      await expect(anonymous.getByText('Watchlist')).toHaveCount(0)
+      await expect(anonymous.getByText('Maré Baixa')).toHaveCount(0)
+      await snap(anonymous, info, 'year-public')
+    } finally {
+      await visitor.close()
+    }
+  },
+)
 
 test('group review keeps the participating people and empty year', async ({
   page,
