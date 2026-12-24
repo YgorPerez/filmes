@@ -845,6 +845,8 @@ fi`
  * ahead (#2795) up to 2 minutes more. */
 const PROBE_TRIES = 180
 
+/** Starts the new container and waits until it is warm. Then it says how long
+ * that took and what the engine timed of it, for the deploy's log. */
 function startAndProbe(paths: VpsPaths) {
   const { container, ports, host } = APP
   return String.raw`LIVE=$(grep -o '127\.0\.0\.1:[0-9]*' "$INCLUDE" 2>/dev/null | head -n 1 | cut -d: -f2 || true)
@@ -879,6 +881,7 @@ probe_new_container() {
     sleep 2
   done
 }
+WARMING=$SECONDS
 probe_new_container
 if [ "$UP" = outdated ] && [ "${'$'}{ROLLBACK_FALLBACK_PREV:-0}" = 1 ]; then
   PREV_DB=$(cat db-previous 2>/dev/null || true)
@@ -901,7 +904,9 @@ if [ "$UP" != 1 ]; then
   docker rm -f "$NEW" >/dev/null
   if [ -n "${'$'}{MIGRATED_DB:-}" ]; then rm -f "${paths.data}/db/$MIGRATED_DB.sqlite"*; fi
   exit 1
-fi`
+fi
+echo "The new app answered after $((SECONDS - WARMING)) s; $WARMING s went before it started."
+docker logs "$NEW" 2>&1 | grep -E '^engine: .*[0-9]ms\)?$' || true`
 }
 
 /** Deletes every database file in `db/` except `db-live` and `db-previous`. */

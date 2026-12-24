@@ -104,7 +104,10 @@ case "$1" in
       if [ -f "$C/$2$EXT" ]; then mv "$C/$2$EXT" "$C/$3$EXT"; fi
     done ;;
   update) [ -f "$C/$LAST" ] ;;
-  logs) echo "the log of $LAST" ;;
+  logs)
+    echo "the log of $LAST"
+    echo "engine: warmed 5 homes in 61000ms"
+    echo "engine: warm: storage: a failure of 5ms, in words" ;;
   # A network is a file; connecting a container adds the network to its list.
   network)
     mkdir -p "$E/networks"
