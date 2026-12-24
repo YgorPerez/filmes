@@ -58,21 +58,28 @@ const SHOW_SEASONS = {
  * none, never "terminou" (#1042). */
 function Where({
   progress,
+  nextTitle,
   children,
 }: {
   progress: ShowPageProgress | null
+  /** The next episode's title as its card says it. */
+  nextTitle: string | undefined
   /** The season's button. */
   children: ReactNode
 }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
       {children}
-      {progress && <Place {...progress} />}
+      {progress && <Place {...progress} nextTitle={nextTitle} />}
     </div>
   )
 }
 
-function Place({ last, next }: ShowPageProgress) {
+function Place({
+  last,
+  next,
+  nextTitle,
+}: ShowPageProgress & { nextTitle: string | undefined }) {
   if (next === null && last === null)
     return <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
   if (next === null)
@@ -82,7 +89,9 @@ function Place({ last, next }: ShowPageProgress) {
       <p className="text-caption text-fg-2">
         {last === null ? SHOW_SEASONS.notStarted : SHOW_SEASONS.stopped(last)}
       </p>
-      <p className="text-title-s">{SHOW_SEASONS.next(next.code, next.title)}</p>
+      <p className="text-title-s">
+        {SHOW_SEASONS.next(next.code, nextTitle ?? next.title)}
+      </p>
     </div>
   )
 }
@@ -404,7 +413,14 @@ export function ShowSeasons({
       {page.seasons.length === 0 ? (
         <p className="text-body-m text-fg-2">{SHOW_SEASONS.noEpisodes}</p>
       ) : (
-        <Where progress={progress}>{browse.selector}</Where>
+        <Where
+          progress={progress}
+          nextTitle={
+            progress?.next ? browse.preview(progress.next).title : undefined
+          }
+        >
+          {browse.selector}
+        </Where>
       )}
       <FinderEpisodePicker
         selection={show.selection}
