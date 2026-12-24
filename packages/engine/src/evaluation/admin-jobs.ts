@@ -1,22 +1,34 @@
-// The heavy admin reads off the caller's event loop (#1032): `evaluate`
-// (with its grid or not) and the replay of the Sessions (#553) each run in
-// a worker thread (`admin-worker.ts`) with its own engine, so the app and
-// the MCP keep answering while one measures for minutes. One job at a time
-// per process: a second request for the job that is running (or waiting)
-// joins it, and a different job waits for the running one to end.
-
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import type { Outcome } from '../runtime/Engine.ts'
-import type { Vars } from '../runtime/Environment.ts'
+import type { Vars } from '../runtime/EngineError.ts'
+import type { ComputedPredictions } from '../catalog/predicted.ts'
 import type { Evaluation, EvaluationProgress } from './evaluate.ts'
+import type {
+  HomeJobRequest,
+  HomeJobResult,
+} from '../recommendation/shelves.ts'
 import type { SessionsReplay } from './replay-sessions.ts'
 
-/** A heavy admin read. */
+// The heavy admin reads off the caller's event loop (#1032): `evaluate` (with its grid or not) and the replay of
+// the Sessions (#553) each run in a worker thread (`admin-worker.ts`) with its own engine, so the app and the MCP
+// keep answering while one measures for minutes. One job at a time per process: a second request for the job that
+// is running (or waiting) joins it, and a different job waits for the running one to end. A Pessoa's stored Notas
+// previstas (#1703) are computed here too, so a Galeria sorted by them never holds a request for the whole
+// Catálogo.
+//
+// The home's Prateleiras (#2795) run here as well, one at a time but in a line of their own: a home never waits
+// for an `evaluate` of minutes. Two are never joined here, as a setting may change between them; the engine shares
+// the same home's (`sharedRead`). Every worker has less CPU priority than the app's thread, and a home's heap has
+// a bound of its own, for the container's memory.
+
+/** A heavy read. */
 export type AdminJob =
+  | { readonly kind: 'home'; readonly request: HomeJobRequest }
   | { readonly kind: 'evaluate'; readonly grid: boolean }
   | { readonly kind: 'replay' }
+  | { readonly kind: 'predictions'; readonly person: string }
 
 /** What the worker is given. */
 export interface WorkerData {
@@ -38,7 +50,13 @@ export interface AdminJobs {
   ) => Promise<Outcome<Evaluation>>
   /** The replay of the Sessions in the worker. */
   readonly replaySessions: () => Promise<Outcome<SessionsReplay>>
-  /** Stops the running worker, if any. */
+  /** Computes and stores the Pessoa's Notas previstas in the worker. */
+  readonly predictions: (
+    person: string,
+  ) => Promise<Outcome<ComputedPredictions>>
+  /** The home's rows in the worker, for `makeEngine`'s `home`. */
+  readonly home: (request: HomeJobRequest) => Promise<Outcome<HomeJobResult>>
+  /** Stops the running workers. */
   readonly dispose: () => Promise<void>
 }
 
@@ -59,8 +77,49 @@ type Entry = {
   readonly outcome: Promise<Outcome<unknown>>
 }
 
-const keyOf = (job: AdminJob) =>
-  job.kind === 'replay' ? 'replay' : `evaluate:${job.grid}`
+/** The old-space bound of a home's worker, in MB. */
+const HOME_HEAP_MB = 512
+
+const keyOf = (job: Exclude<AdminJob, { kind: 'home' }>) =>
+  job.kind === 'replay'
+    ? 'replay'
+    : job.kind === 'predictions'
+      ? `predictions:${job.person}`
+      : `evaluate:${job.grid}`
+
+/** Runs one job in a new worker thread, which `running` holds while it
+ * lives; resolves to its outcome, or to an internal error if it died. */
+const spawnWorker = (
+  thread: {
+    readonly worker: string | URL
+    readonly vars: Vars
+    readonly running: Set<Worker>
+  },
+  job: AdminJob,
+  listeners: Entry['listeners'],
+) =>
+  new Promise<Outcome<unknown>>((resolve) => {
+    const { worker, vars, running } = thread
+    const spawned = new Worker(worker, {
+      workerData: { vars, job } satisfies WorkerData,
+      ...(job.kind === 'home' && {
+        resourceLimits: { maxOldGenerationSizeMb: HOME_HEAP_MB },
+      }),
+    })
+    running.add(spawned)
+    let outcome: Outcome<unknown> | undefined
+    spawned.on('message', (message: WorkerMessage) => {
+      if ('outcome' in message) outcome = message.outcome
+      else for (const listen of listeners) listen(message.progress)
+    })
+    spawned.on('error', (error) => {
+      outcome ??= internal(`${error.name}: ${error.message}`)
+    })
+    spawned.on('exit', (code) => {
+      running.delete(spawned)
+      resolve(outcome ?? internal(`admin worker exited with code ${code}`))
+    })
+  })
 
 /** The process's admin jobs on the engine of `vars`. `worker` is the
  * worker's entry file; the source's by default. */
@@ -73,29 +132,13 @@ export function makeAdminJobs(
   const running = new Set<Worker>()
   // The jobs run one after another: each waits for the one before.
   let queue: Promise<unknown> = Promise.resolve()
+  let homes: Promise<unknown> = Promise.resolve()
 
   const spawn = (job: AdminJob, entry: Pick<Entry, 'listeners'>) =>
-    new Promise<Outcome<unknown>>((resolve) => {
-      const thread = new Worker(worker, {
-        workerData: { vars, job } satisfies WorkerData,
-      })
-      running.add(thread)
-      let outcome: Outcome<unknown> | undefined
-      thread.on('message', (message: WorkerMessage) => {
-        if ('outcome' in message) outcome = message.outcome
-        else for (const listen of entry.listeners) listen(message.progress)
-      })
-      thread.on('error', (error) => {
-        outcome ??= internal(`${error.name}: ${error.message}`)
-      })
-      thread.on('exit', (code) => {
-        running.delete(thread)
-        resolve(outcome ?? internal(`admin worker exited with code ${code}`))
-      })
-    })
+    spawnWorker({ worker, vars, running }, job, entry.listeners)
 
   const run = (
-    job: AdminJob,
+    job: Parameters<typeof keyOf>[0],
     listen?: (event: EvaluationProgress) => void,
   ): Promise<Outcome<unknown>> => {
     const key = keyOf(job)
@@ -118,6 +161,17 @@ export function makeAdminJobs(
       run({ kind: 'evaluate', grid }, listen) as Promise<Outcome<Evaluation>>,
     replaySessions: () =>
       run({ kind: 'replay' }) as Promise<Outcome<SessionsReplay>>,
+    predictions: (person) =>
+      run({ kind: 'predictions', person }) as Promise<
+        Outcome<ComputedPredictions>
+      >,
+    home: (request) => {
+      const outcome = homes.then(() =>
+        spawn({ kind: 'home', request }, { listeners: new Set() }),
+      )
+      homes = outcome
+      return outcome as Promise<Outcome<HomeJobResult>>
+    },
     dispose: async () => {
       await Promise.all([...running].map((thread) => thread.terminate()))
     },

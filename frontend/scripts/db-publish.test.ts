@@ -3,7 +3,6 @@
 // temestudo and has filmes' app live.
 import {
   existsSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -12,7 +11,8 @@ import {
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { describe, expect, it } from 'vite-plus/test'
+import { SCHEMA_VERSION } from '@filmes/engine'
+import { describe, expect, it, onTestFinished } from 'vite-plus/test'
 import {
   FIXTURE_TODAY,
   ROOT,
@@ -22,6 +22,7 @@ import type { Runner } from './db-build.ts'
 import { runCommand } from './db-publish.ts'
 import { fakeFrontend, fakeVps, NEIGHBOUR_CONTAINERS } from './fake-vps.ts'
 import { type Vps, publish } from './vps.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 const SHA_1 = 'aaaaaaa'
 const SHA_2 = 'bbbbbbb'
@@ -63,7 +64,7 @@ function dbPublish(
 
 /** A local database file: the SQLite header, then what tells it apart. */
 function aDatabase(content: string, header = 'SQLite format 3\0') {
-  const folder = mkdtempSync(join(tmpdir(), 'db-publish-'))
+  const folder = tempFolder('db-publish')
   const file = join(folder, 'filmes.sqlite')
   writeFileSync(file, `${header}${content}`)
   return file
@@ -74,14 +75,11 @@ function aVps({ appLive = true } = {}) {
   const log: string[] = []
   const say = (line: string) => log.push(line)
   const neighbourBefore = vps.neighbour()
-  const deploy = (sha: string) =>
-    publish({
-      output: fakeFrontend(sha),
-      sha,
-      vps: vps.vps,
-      paths: vps.paths,
-      say,
-    })
+  const deploy = (sha: string) => {
+    const frontend = fakeFrontend(sha)
+    vps.push(sha, frontend)
+    publish({ frontend, sha, vps: vps.vps, paths: vps.paths, say })
+  }
   if (appLive) deploy(SHA_1)
   vps.calls()
   log.length = 0
@@ -159,7 +157,7 @@ describe.skipIf(NO_BASH)('db:publish on the VPS', () => {
     expect(calls).toContain(`send ${file} ${join(vps.db, 'v1.sqlite.part')}`)
     expect(calls).toContain(`chown 1000:1000 ${join(vps.db, 'v1.sqlite.part')}`)
     expect(vps.log).toContain(
-      'App sha-aaaaaaa live on port 3092, with the database v1, for cinema.temestudo.cloud.',
+      'App sha-aaaaaaa live on port 3092, with the database v1, for finder.temestudo.cloud.',
     )
   })
 
@@ -285,7 +283,7 @@ describe.skipIf(NO_BASH)('db:publish --rollback on the VPS', () => {
       port: '3092',
     })
     expect(vps.log).toContain(
-      'App sha-aaaaaaa live on port 3092, with the database v1, for cinema.temestudo.cloud.',
+      'App sha-aaaaaaa live on port 3092, with the database v1, for finder.temestudo.cloud.',
     )
 
     vps.rollbackDatabase()
@@ -351,9 +349,28 @@ describe.skipIf(NO_BASH)('db:publish on the VPS when the swap fails', () => {
     )
     expect(vps.live()).toEqual(before)
     expect(vps.containers()).not.toContain('filmes-app-next')
-    // Refused on the first answer, not after the 30 tries of an app that is
+    // Refused on the first answer, not after the tries of an app that is
     // not up.
     expect(vps.calls().filter((c) => c.startsWith('curl'))).toHaveLength(1)
+  })
+
+  it('a deploy waits while the new app warms up, and Nginx only moves over after ok', () => {
+    const vps = aVps()
+    vps.publishDatabase(aDatabase('v1'), 'v1')
+    vps.calls()
+    vps.breakWith('app-warming')
+
+    vps.deploy(SHA_2)
+
+    expect(vps.live()).toMatchObject({ image: `filmes-app:sha-${SHA_2}` })
+    const calls = vps.calls()
+    // The app's probes, not the deploy's check of Prowlarr.
+    const probes = calls.filter(
+      (c) => c.startsWith('curl') && c.endsWith('/saude'),
+    )
+    expect(probes).toHaveLength(4)
+    const lastProbe = calls.lastIndexOf(probes.at(-1) ?? '')
+    expect(calls.indexOf('systemctl reload nginx')).toBeGreaterThan(lastProbe)
   })
 
   it('with --sha, the database goes live with the image a refused deploy left', () => {
@@ -565,6 +582,8 @@ describe('the command line', () => {
       ['--build', 'db.sqlite'],
       ['db.sqlite', '--data', 'dados'],
       ['db.sqlite', '--config', 'config'],
+      ['db.sqlite', '--force'],
+      ['--rollback', '--force'],
       ['db.sqlite', '--version', ''],
     ])
       expect(() => dbPublish(argv)).toThrow(/^Usage: /)
@@ -592,6 +611,16 @@ function rowCounts(file: string) {
   }
 }
 
+/** A real SQLite file stamped with `stamp` in `PRAGMA user_version`. */
+function aStampedDatabase(stamp: number) {
+  const folder = tempFolder('db-publish')
+  const file = join(folder, 'filmes.sqlite')
+  const db = new DatabaseSync(file)
+  db.exec(`CREATE TABLE t (x INTEGER); PRAGMA user_version = ${stamp};`)
+  db.close()
+  return file
+}
+
 /** `runCommand` with `--build`: what it printed and said. */
 function build(
   argv: string[],
@@ -602,11 +631,13 @@ function build(
       throw new Error('This run should not reach the VPS.')
     },
     paths,
+    checkData,
   }: {
     env?: Record<string, string | undefined>
     run?: Runner
     connect?: Parameters<typeof runCommand>[0]['connect']
     paths?: Parameters<typeof runCommand>[0]['paths']
+    checkData?: Parameters<typeof runCommand>[0]['checkData']
   } = {},
 ) {
   const printed: string[] = []
@@ -621,10 +652,16 @@ function build(
     date: DATE,
     paths,
     run,
+    checkData,
     // The image the fake VPS has: the one `aVps` deploys.
     head: () => SHA_1,
   })
   const built = said.find((line) => line.startsWith('built '))?.slice(6)
+  // A dry run keeps the database it built, for the plan it prints.
+  if (built)
+    onTestFinished(() =>
+      rmSync(dirname(built), { recursive: true, force: true }),
+    )
   return { printed: printed.join('\n'), said, built }
 }
 
@@ -691,7 +728,6 @@ describe('db:publish --build', () => {
     // The same database the engine built from the fixture.
     expect(rowCounts(built!)).toEqual(rowCounts(fixture.database))
     expect(rowCounts(built!)['pessoas']).toBe(6)
-    rmSync(dirname(built!), { recursive: true })
   }, 120_000)
 })
 
@@ -830,3 +866,188 @@ describe('db:publish --build when the publish stops', () => {
     rmSync(dirname(file!), { recursive: true })
   })
 })
+
+describe.skipIf(NO_BASH)(
+  'db:publish --build when the live schema matches',
+  () => {
+    it('skips the build and publishes nothing, without showing the host or the key', () => {
+      const fixture = useFixture()
+      const vps = aVps()
+      vps.publishDatabase(aStampedDatabase(SCHEMA_VERSION), 'v1')
+      vps.calls()
+      const builder = fakeBuilder()
+      let checkedData = false
+
+      const { printed, said, built } = build(
+        ['--data', fixture.data, '--config', fixture.config, '--version', 'v2'],
+        {
+          env: { VPS_HOST: 'secret.vps.test', VPS_SSH_KEY: 'super-secret-key' },
+          run: builder.run,
+          connect: () => vps.vps,
+          paths: vps.paths,
+          checkData: () => {
+            checkedData = true
+          },
+        },
+      )
+
+      expect(builder.calls).toEqual([])
+      expect(checkedData).toBe(false)
+      expect(built).toBeUndefined()
+      expect(vps.live()).toMatchObject({
+        database: opens('v1'),
+        dbLive: 'v1\n',
+      })
+      expect(vps.versions()).toEqual(['v1.sqlite'])
+      expect(vps.calls().join('\n')).toMatch(
+        /^docker run --rm [^\n]*node -e .*PRAGMA user_version.*db.close\(\) \/data\/db\/v1\.sqlite$/s,
+      )
+      const output = `${printed}\n${said.join('\n')}`
+      expect(output).toContain('v1')
+      expect(output).toContain(String(SCHEMA_VERSION))
+      expect(output).toContain('--force')
+      expect(output).not.toContain('secret.vps.test')
+      expect(output).not.toContain('super-secret-key')
+    })
+  },
+)
+
+describe.skipIf(NO_BASH)('db:publish --build with --force', () => {
+  it('builds and publishes anyway when the live schema matches', () => {
+    const fixture = useFixture()
+    const vps = aVps()
+    vps.publishDatabase(aStampedDatabase(SCHEMA_VERSION), 'v1')
+    const builder = fakeBuilder()
+
+    const { built } = build(
+      [
+        '--data',
+        fixture.data,
+        '--config',
+        fixture.config,
+        '--version',
+        'v2',
+        '--force',
+      ],
+      {
+        env: { VPS_HOST: 'vps.test' },
+        run: builder.run,
+        connect: () => vps.vps,
+        paths: vps.paths,
+      },
+    )
+
+    expect(builder.calls).toHaveLength(1)
+    expect(built).toMatch(/v2\.sqlite$/)
+    expect(vps.live()).toMatchObject({ database: opens('v2'), dbLive: 'v2\n' })
+  })
+})
+
+describe.skipIf(NO_BASH)(
+  'db:publish --build when the live schema differs',
+  () => {
+    it('builds and publishes once, without showing the host or the key', () => {
+      const fixture = useFixture()
+      const vps = aVps()
+      vps.publishDatabase(aStampedDatabase(SCHEMA_VERSION - 1), 'v1')
+      const builder = fakeBuilder()
+      let connects = 0
+
+      const { said, built } = build(
+        ['--data', fixture.data, '--config', fixture.config, '--version', 'v2'],
+        {
+          env: { VPS_HOST: 'secret.vps.test', VPS_SSH_KEY: 'super-secret-key' },
+          run: builder.run,
+          connect: () => {
+            connects += 1
+            return vps.vps
+          },
+          paths: vps.paths,
+        },
+      )
+
+      expect(connects).toBe(1)
+      expect(builder.calls).toHaveLength(1)
+      expect(built).toMatch(/v2\.sqlite$/)
+      expect(vps.live()).toMatchObject({
+        database: opens('v2'),
+        dbLive: 'v2\n',
+      })
+      const output = said.join('\n')
+      expect(output).toContain(String(SCHEMA_VERSION - 1))
+      expect(output).toContain(String(SCHEMA_VERSION))
+      expect(output).not.toContain('secret.vps.test')
+      expect(output).not.toContain('super-secret-key')
+    })
+  },
+)
+
+describe.skipIf(NO_BASH)('db:publish --build live probe edge cases', () => {
+  it('stops before building when the live probe gives an unexpected answer', () => {
+    const fixture = useFixture()
+    const vps = aVps()
+    const builder = fakeBuilder()
+    const broken: Vps = { ...vps.vps, run: () => 'not-a-probe\n' }
+
+    expect(() =>
+      build(
+        ['--data', fixture.data, '--config', fixture.config, '--version', 'v2'],
+        {
+          env: { VPS_HOST: 'secret.vps.test', VPS_SSH_KEY: 'super-secret-key' },
+          run: builder.run,
+          connect: () => broken,
+          paths: vps.paths,
+        },
+      ),
+    ).toThrow('The VPS answered the probe with "not-a-probe".')
+    expect(builder.calls).toEqual([])
+  })
+
+  it('builds when db-live points to a file the VPS no longer has', () => {
+    const fixture = useFixture()
+    const vps = aVps()
+    writeFileSync(join(vps.paths.folder, 'db-live'), 'gone\n')
+    const builder = fakeBuilder()
+
+    build(
+      ['--data', fixture.data, '--config', fixture.config, '--version', 'v2'],
+      {
+        env: { VPS_HOST: 'vps.test' },
+        run: builder.run,
+        connect: () => vps.vps,
+        paths: vps.paths,
+      },
+    )
+
+    expect(builder.calls).toHaveLength(1)
+    expect(vps.live()).toMatchObject({ database: opens('v2'), dbLive: 'v2\n' })
+  })
+})
+
+it.skipIf(NO_BASH).each([true, false])(
+  'uses the committed WAL stamp when the main file matches = %s',
+  (matches) => {
+    const fixture = useFixture()
+    const vps = aVps()
+    vps.publishDatabase(aStampedDatabase(matches ? SCHEMA_VERSION : 1), 'v1')
+    const writer = new DatabaseSync(join(vps.paths.data, 'db/v1.sqlite'))
+    try {
+      writer.exec(
+        `PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; PRAGMA user_version=${matches ? 1 : SCHEMA_VERSION}`,
+      )
+      const builder = fakeBuilder()
+      build(
+        ['--data', fixture.data, '--config', fixture.config, '--version', 'v2'],
+        {
+          env: { VPS_HOST: 'vps.test' },
+          run: builder.run,
+          connect: () => vps.vps,
+          paths: vps.paths,
+        },
+      )
+      expect(builder.calls).toHaveLength(matches ? 1 : 0)
+    } finally {
+      writer.close()
+    }
+  },
+)

@@ -1,0 +1,196 @@
+package cloud.temestudo.finder
+
+/**
+ * What a failed play says and offers (#2092, map #2090), as packages/finder/playback-recovery.ts says it on the web:
+ * PlaybackRecoveryTest.kt holds both to packages/finder/playback-recovery-golden.json. A file that does not open gives
+ * way to the next compatible source; a provider outage or a refused account waits for her.
+ */
+internal object PlaybackRecovery {
+    fun attemptNote(n: Int) = "Tentando fonte compatível · tentativa $n"
+
+    /**
+     * The files in the wanted language, searched side by side (#2703, #2801):
+     * "Procurando em 15 fontes em alemão ao mesmo tempo · 3 descartadas".
+     */
+    fun languageNote(code: String, tried: Int, total: Int): String {
+        val discarded = minOf(tried, total)
+        return "Procurando em $total ${if (total == 1) "fonte" else "fontes"} em ${inSentence(code)}" +
+            (if (total == 1) "" else " ao mesmo tempo") +
+            when (discarded) {
+                0 -> ""
+                1 -> " · 1 descartada"
+                else -> " · $discarded descartadas"
+            }
+    }
+
+    /** None of them opened: which language plays instead, when the file says it. */
+    fun missedNote(code: String, playing: String?) = "Nenhuma fonte abriu em ${inSentence(code)}. " +
+        (if (playing.isNullOrBlank()) "Tocando em outro idioma." else "Tocando em ${inSentence(playing)}.")
+
+    /** A language in the middle of a sentence: "alemão". */
+    private fun inSentence(code: String) = languageName(code).replaceFirstChar { it.lowercase() }
+
+    /** While another language plays (#2704): what is said of the wanted one, and the button for it. */
+    fun offerLabels(offer: LanguageSearch.Offer, code: String): Pair<String?, String?> {
+        val name = inSentence(code)
+        return when (offer) {
+            LanguageSearch.Offer.ASK -> null to "Tentar em $name"
+            LanguageSearch.Offer.SEARCHING -> "Procurando em $name" to null
+            LanguageSearch.Offer.NONE -> "Nenhuma fonte nova em $name." to null
+            LanguageSearch.Offer.READY -> "Encontramos uma fonte em $name." to "Trocar para $name"
+        }
+    }
+
+    const val OTHER_LANGUAGE = "Assistir em outro idioma"
+
+    /** How long a resolver request waits before the play says it took too long (`network_timeout`, #2171). */
+    const val RESOLVER_TIMEOUT_MS = 60_000L
+
+    val LABELS = linkedMapOf(
+        "sources" to "Escolher outra fonte",
+        "settings" to "Você › Reprodução",
+        "retry" to "Tentar novamente",
+        "casa" to "Abrir a Casa",
+        "signin" to "Entrar de novo",
+        "terms" to "Ver os termos",
+    )
+
+    /** Where she stopped could not be read: the play waits, and from the start it saves nothing. */
+    object Position {
+        const val MESSAGE = "Não deu para carregar onde você parou. O progresso salvo continua guardado."
+        const val RETRY = "Tentar de novo"
+        const val START = "Começar do início"
+        const val FROM_START = "Começando do início. Esta vez não muda o progresso salvo."
+    }
+
+    /** [details] is the "Detalhes" line: the code and the HTTP status (#2147). */
+    data class Recovery(val kind: String, val message: String, val actions: List<String>, val details: String)
+
+    private val kinds = mapOf(
+        "no_source" to "none",
+        "preparing" to "preparing",
+        "provider_unavailable" to "provider",
+        "addon_unavailable" to "provider",
+        "addon_throttled" to "provider",
+        "provider_denied" to "account",
+        "invalid_key" to "account",
+        "file_restricted" to "rules",
+        "age_rating" to "rules",
+        "unauthorized" to "session",
+        "locked" to "profile",
+        "playback_off" to "playback",
+        "playback_terms" to "playback",
+        "busy" to "server",
+        "unavailable" to "server",
+        "gateway_error" to "server",
+        "network_timeout" to "network",
+        "network_offline" to "network",
+        "network_error" to "network",
+        "invalid_request" to "request",
+        "forbidden" to "request",
+        "not_found" to "request",
+        "http_error" to "request",
+        "app_error" to "app",
+    )
+
+    /** One cause, one sentence and its next step (#2147). */
+    private val fixed: Map<String, Pair<String, List<String>>> = mapOf(
+        "provider_unavailable" to ("O Real-Debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos." to listOf("retry")),
+        "addon_unavailable" to ("As fontes de torrent não responderam. Não tentamos de novo sozinhos: tente daqui a alguns minutos." to listOf("retry")),
+        "addon_throttled" to ("As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto." to listOf("retry")),
+        "provider_denied" to ("O Real-Debrid recusou o acesso da conta ou da rede. Confira a conta na Casa." to listOf("casa")),
+        "invalid_key" to ("A chave do Real-Debrid foi recusada. Atualize a chave na Casa." to listOf("casa")),
+        "file_restricted" to ("O Real-Debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada." to emptyList()),
+        "age_rating" to ("Este título passa da classificação do perfil infantil." to emptyList()),
+        "unauthorized" to ("Este aparelho saiu da sua conta. Entre de novo para assistir." to listOf("signin")),
+        "locked" to ("Este perfil está bloqueado. Desbloqueie o perfil e tente novamente." to listOf("retry")),
+        "playback_off" to ("A reprodução não está liberada nesta Casa." to emptyList()),
+        "playback_terms" to ("Quem assiste precisa aceitar os Termos de reprodução antes. Veja os termos neste aparelho." to listOf("terms")),
+        "busy" to ("Muitos pedidos em pouco tempo. Espere alguns segundos e tente novamente." to listOf("retry")),
+        "unavailable" to ("O Finder não conseguiu liberar a reprodução agora. Tente de novo em alguns minutos." to listOf("retry")),
+        "gateway_error" to ("Não foi possível obter a fonte agora. Tente novamente." to listOf("retry")),
+        "invalid_request" to ("O Finder recusou o pedido. Atualize o app ou a página e tente novamente." to listOf("retry")),
+        "forbidden" to ("O Finder não liberou esta reprodução. Atualize o app ou a página e tente novamente." to listOf("retry")),
+        "not_found" to ("O Finder não encontrou este título. Atualize o app ou a página e tente novamente." to listOf("retry")),
+        "http_error" to ("O Finder respondeu com um erro inesperado. Tente novamente; se continuar, atualize o app ou a página." to listOf("retry")),
+        "app_error" to ("O Finder falhou neste aparelho antes da resposta. Tente novamente; se continuar, atualize o app ou a página." to listOf("retry")),
+        "network_timeout" to ("O Finder demorou demais para responder. Confira a conexão e tente novamente." to listOf("retry")),
+        "network_offline" to ("Sem conexão com a internet. Confira o Wi-Fi ou os dados móveis e tente novamente." to listOf("retry")),
+        "network_error" to ("A conexão com o Finder caiu. Tente novamente." to listOf("retry")),
+    )
+
+    fun kind(error: String?): String = kinds[error] ?: "unknown"
+
+    private val statusCodes = mapOf(401 to "unauthorized", 403 to "forbidden", 404 to "not_found", 429 to "busy", 451 to "file_restricted")
+
+    /** The code of an answer that carried no error of its own: the one its status stands for, a gateway's page for a 5xx. */
+    fun httpFailure(status: Int) = statusCodes[status] ?: if (status >= 500) "gateway_error" else "http_error"
+
+    /** The "Detalhes" line: the code and the HTTP status, as the log has them. */
+    fun details(error: String?, status: Int = 0) = "Detalhes: ${error ?: "unknown"}" + if (status != 0) " · HTTP $status" else ""
+
+    private fun noun(episode: Boolean) = if (episode) "episódio" else "filme"
+    private fun sources(n: Int) = if (n == 1) "1 fonte" else "$n fontes"
+
+    /** What the screen says when the resolver answered [error] (null when nothing named the cause). */
+    fun resolver(
+        error: String?, episode: Boolean = false, from: Int = 0, tried: Int = 0, others: Boolean = false, status: Int = 0,
+    ): Recovery {
+        val details = details(error, status)
+        val kind = kind(error)
+        val pick = if (others) listOf("sources", "retry") else listOf("retry")
+        fixed[error]?.let { (message, actions) -> return Recovery(kind, message, actions, details) }
+        return when {
+            kind == "preparing" ->
+                Recovery(kind, "O Real-Debrid está preparando o arquivo. Tente novamente em instantes.", pick, details)
+            kind != "none" -> Recovery(kind, "Não foi possível buscar a fonte deste ${noun(episode)}.", listOf("retry"), details)
+            tried > 0 -> Recovery("file", "Tentamos ${sources(tried)} deste ${noun(episode)} e nenhuma abriu.", pick, details)
+            else -> Recovery(
+                kind,
+                if (from != 0) "Não há outra fonte que combine com o áudio, a qualidade e a reprodução do perfil."
+                else "Nenhuma fonte deste ${noun(episode)} combina com o áudio, a qualidade e a reprodução do perfil.",
+                if (others) listOf("sources") else listOf("settings", "retry"),
+                details,
+            )
+        }
+    }
+
+    /** What the loading screen says before its step when the play switched sources on its own. */
+    fun switchedNote(skipped: Int): String? = when {
+        skipped <= 0 -> null
+        skipped == 1 -> "Trocamos de fonte: a anterior não abriu"
+        else -> "Trocamos de fonte: $skipped fontes não abriram"
+    }
+}
+
+/** The player samples this with its existing transport clock. */
+internal class StallWatch {
+    private var since = 0L
+    private var position = -1L
+    private var buffered = -1L
+    /** How long the video has not moved. */
+    fun still(now: Long) = now - since
+
+    /**
+     * With [others] ready to take over, it gives up after 8 seconds without the video moving, whatever
+     * still trickles in (#2819). With none, bytes that [arrived], by the same clock, buy it time (#2794).
+     */
+    fun stalled(now: Long, at: Long, end: Long, waiting: Boolean, others: Boolean = false, arrived: Long = 0): Boolean {
+        if (!waiting || at != position || end > buffered) since = now
+        position = at
+        buffered = end
+        val limit = if (others) READY_MS else STUCK_MS
+        if (now - since < limit && (others || now - maxOf(since, arrived) < QUIET_MS)) return false
+        since = now
+        return true
+    }
+
+    companion object {
+        /** A source in trouble this long has others looked for beside it. */
+        const val TROUBLE_MS = 3_000L
+        private const val READY_MS = 8_000L
+        private const val QUIET_MS = 15_000L
+        /** The longest wait without the video moving, however much still arrives. */
+        private const val STUCK_MS = 40_000L
+    }
+}

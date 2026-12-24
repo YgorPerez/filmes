@@ -1,0 +1,75 @@
+/* The Aparência da legenda (#2045): the player draws each cue itself
+ * (`subtitle-cue.tsx`), so the browser's own stays hidden, and the cue
+ * takes its look from the Pessoa's profile, independent of the page theme.
+ * Média is 2.8% of the picture's width, never under 15px. */
+video[data-own-cues]::-webkit-media-text-track-container {
+  display: none;
+}
+video[data-own-cues]::cue {
+  color: transparent;
+  background: transparent;
+  text-shadow: none;
+}
+[data-cue] {
+  --cue-edge: var(--color-subtitle-edge);
+  font-size: calc(max(15px, 2.8cqw) * var(--cue-scale, 1));
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: pre-line;
+  padding: 0.04em 0.3em;
+  border-radius: 0.15em;
+  background: color-mix(
+    in srgb,
+    var(--cue-edge) var(--cue-box, 0%),
+    transparent
+  );
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  font-family:
+    system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  color: var(--color-subtitle-white);
+}
+[data-cue][data-color='yellow'] {
+  color: var(--color-subtitle-yellow);
+}
+[data-cue][data-color='cyan'] {
+  color: var(--color-subtitle-cyan);
+}
+[data-cue][data-color='green'] {
+  color: var(--color-subtitle-green);
+}
+[data-cue][data-font='serif'] {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+[data-cue][data-font='mono'] {
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
+}
+/* A bright frame is what the edge is for: a dark outline drawn under the
+ * letters, and a soft shadow around them. */
+[data-cue][data-edge='outline'] {
+  -webkit-text-stroke: 0.1em var(--cue-edge);
+  paint-order: stroke fill;
+  text-shadow: 0 0.04em 0.25em
+    color-mix(in srgb, var(--cue-edge) 60%, transparent);
+}
+[data-cue][data-edge='shadow'] {
+  text-shadow:
+    0.06em 0.06em 0.1em color-mix(in srgb, var(--cue-edge) 95%, transparent),
+    0 0 0.3em color-mix(in srgb, var(--cue-edge) 50%, transparent);
+}
+[data-cue][data-edge='raised'] {
+  text-shadow:
+    0.05em 0.05em 0 var(--cue-edge),
+    -0.03em -0.03em 0
+      color-mix(in srgb, var(--color-subtitle-white) 35%, transparent);
+}
+
+/* Reprodução's preview of the Aparência da legenda (#2045): the line over
+ * the brightest frame and the darkest, side by side. */
+[data-cue-preview] {
+  background: linear-gradient(
+    100deg,
+    var(--color-subtitle-white) 0 50%,
+    var(--color-subtitle-edge) 50% 100%
+  );
+}

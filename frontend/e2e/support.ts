@@ -5,11 +5,15 @@
 // wrote or to prepare what a screen needs.
 
 import { createHash } from 'node:crypto'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import {
+  PLAYBACK_TERMS,
+  history,
   makeEngine,
   personCreate,
+  personSeen,
   signIn,
   type Engine,
   type Outcome,
@@ -23,6 +27,30 @@ export { expect, test }
 /** The fixture copy of the running test's file: its `config/`, `data/`
  * and database. */
 export const engineRoot = (): string => serverOf(test.info().file).engine
+
+/** How long a write waits for the server's lock, as the engine's own. */
+const BUSY_TIMEOUT_MS = 5000
+
+/** The server's users.sqlite, which it writes to while the test does (#2661):
+ * without the timeout, the test's write fails with `database is locked`. */
+export const openUsersDb = () =>
+  new DatabaseSync(join(engineRoot(), 'filmes-users.sqlite'), {
+    timeout: BUSY_TIMEOUT_MS,
+  })
+
+/** The Casa let play (#2610), as an admin does on Operações: a new Casa
+ * starts without playback. The server's users.sqlite, the git store's. */
+export function letPlay(household: string) {
+  const db = openUsersDb()
+  try {
+    db.prepare('INSERT OR IGNORE INTO household_playback VALUES (?, ?)').run(
+      household,
+      '2026-11-20',
+    )
+  } finally {
+    db.close()
+  }
+}
 
 /** Runs `task` on an engine over the file's fixture copy and gives its output; an
  * engine error fails the test. `vars` add to the engine's variables. */
@@ -45,6 +73,38 @@ export async function engineRun<A>(
   } finally {
     await engine.dispose()
   }
+}
+
+/** A watch of hers with the film page's Nota (#1742), once: a retry finds
+ * her Diário already holding the film and writes nothing. */
+export async function writeWatch(
+  slug: string,
+  watch: {
+    film: string
+    watched?: string
+    rating?: number
+    text?: string
+    private?: boolean
+  },
+) {
+  const read = await engineRun((engine) =>
+    engine.run(history({ person: slug, viewer: slug, limit: 100 })),
+  )
+  if (read.items.some((item) => item.film === watch.film)) return
+  await engineRun((engine) =>
+    engine.run(
+      personSeen({
+        person: slug,
+        film: watch.film,
+        source: 'página do filme',
+        watched: watch.watched ?? 'today',
+        ...(watch.rating !== undefined && { rating: `${watch.rating}/10` }),
+        ...(watch.text !== undefined && { text: watch.text }),
+        ...(watch.private !== undefined && { private: watch.private }),
+      }),
+      { owner: slug },
+    ),
+  )
 }
 
 /** A Pessoa of one test alone: the file's other tests and its other
@@ -84,18 +144,19 @@ export function ownName(base: string): string {
 
 const ownPeople = new Map<string, { person: string; name: string }>()
 
-/** A Pessoa of this run of the test alone (`ownName`), created by Bruno
+/** A Pessoa of this run of the test alone (`ownName`), created by the Dono
  * the first time it is asked for: a guest's Votos, Já vi and Trocados, or
  * a Session the engine reuses for the same Presentes (#547), never reach
  * another test (#1054). Gives her slug and name. */
 export async function ownPerson(
   base: string,
+  owner = 'bruno',
 ): Promise<{ person: string; name: string }> {
   const name = ownName(base)
   const known = ownPeople.get(name)
   if (known) return known
   const { person } = await engineRun((engine) =>
-    engine.run(personCreate({ name }), { owner: 'bruno' }),
+    engine.run(personCreate({ name }), { owner }),
   )
   const own = { person, name }
   ownPeople.set(name, own)
@@ -130,11 +191,55 @@ export async function addOwner(name: string, email: string) {
  * fixture has two: Bruno (`bruno@example.org`), whom `operations.e2e.ts`
  * makes admin on its own copy, and Vera (`vera@example.org`), who is not. */
 export async function loginAs(page: Page, email: string) {
-  await page.goto('/')
+  await page.goto('/entrar')
+  await googleLogin(page, email)
+  await expect(page).toHaveURL(/\/$/)
+}
+
+/** From `/entrar`, the stand-in Google as `email`, past the sign-up step. */
+export async function googleLogin(page: Page, email: string) {
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill(email)
   await page.getByRole('button', { name: 'Continuar' }).click()
-  await expect(page).toHaveURL(/\/$/)
+  await pastSignUpStep(page)
+}
+
+/** Past the sign-up step (#2534) after the stand-in Google: on her first
+ * login on this copy the app asks it, every box is ticked and the Perfil
+ * is public (#2535), as the Perfis of the fixture are; after it, the login
+ * goes on to the page it was going to. */
+export async function pastSignUpStep(page: Page) {
+  const { origin } = serverOf(test.info().file)
+  await page.waitForURL(
+    (url) => url.origin === origin && !url.pathname.startsWith('/auth/'),
+  )
+  if (new URL(page.url()).pathname !== '/aceite') return
+  await reactHydrated(page.getByRole('button', { name: 'Continuar' }))
+  await page.getByRole('checkbox', { name: 'Tenho 18 anos ou mais.' }).check()
+  await page
+    .getByRole('checkbox', { name: /Li e aceito os Termos de Uso/u })
+    .check()
+  await page.getByRole('radio', { name: /^Perfil público/u }).check()
+  await page.getByRole('button', { name: 'Continuar' }).click()
+  await page.waitForURL((url) => url.pathname !== '/aceite')
+  playbackTermsOf(null, PLAYBACK_TERMS.version)
+}
+
+/** The Conta of `person` (every Conta of the file's copy, with null) has
+ * accepted the Termos de reprodução of `version`, or none (#2611): the
+ * sign-up step accepts them for every Conta, so the fixture's play as before
+ * unless a test asks for the terms. */
+export function playbackTermsOf(person: string | null, version: number | null) {
+  const db = openUsersDb()
+  try {
+    db.prepare(
+      `UPDATE accounts SET playback_terms_version = ?1,
+         playback_terms_on = CASE WHEN ?1 IS NULL THEN NULL ELSE '2026-11-20' END
+       WHERE ?2 IS NULL OR person = ?2`,
+    ).run(version, person)
+  } finally {
+    db.close()
+  }
 }
 
 /** A tab of the app shell (#987): Hoje, Explorar, Amigos or Você, at the
@@ -163,42 +268,85 @@ export async function expectSignedInAs(page: Page, name: string) {
 export const landingLink = (page: Page, name: string) =>
   page.getByRole('link', { name: new RegExp(`^${name}(\\s|$)`, 'u') })
 
+/** Amigos' rows, behind the ⋯ beside its title (#2972). */
+const FRIENDS_ROWS = new Set([
+  'Quem você segue',
+  'Quem segue você',
+  'Pessoas',
+  'Bloqueados',
+])
+
+/** Você's rows inside Ajustes (#2972). */
+const SETTINGS_ROWS = new Set([
+  'Meu perfil',
+  'Reprodução',
+  'Avisos',
+  'Conta',
+  'Relatórios de falha',
+  'Dados',
+  'Operações',
+])
+
+/** Opens the ⋯ of Amigos; from 900px its rows are open beside the Feed
+ * (#2962). */
+export async function openFriendsMenu(page: Page) {
+  if ((page.viewportSize()?.width ?? 0) >= 900) return
+  const more = page.getByRole('button', { name: 'Mais em Amigos' })
+  await reactHydrated(more)
+  await more.click()
+}
+
 /** A screen through its tab (#987): the tab, then the row of its landing
- * (Hoje's rows are at the end of the home). */
+ * (Hoje's rows are at the end of the home; the follows, Pessoas and
+ * Bloqueados behind Amigos' ⋯, the settings in Você's Ajustes). */
 export async function openVia(page: Page, tabName: string, row: string) {
   await tab(page, tabName).click()
+  if (tabName === 'Amigos' && FRIENDS_ROWS.has(row)) await openFriendsMenu(page)
+  if (tabName === 'Você' && SETTINGS_ROWS.has(row))
+    await landingLink(page, 'Ajustes').click()
   await landingLink(page, row).click()
+}
+
+/** Edits a file of the copy in one step. The workers of a spec share it and
+ * edit it at once: `writeFileSync` empties the file first, and a worker that
+ * read it then would write the empty text back for good. */
+function editShared(file: string, edit: (text: string) => string) {
+  const text = readFileSync(file, 'utf8')
+  const edited = edit(text)
+  if (edited === text) return
+  const beside = `${file}.${process.pid}`
+  writeFileSync(beside, edited)
+  renameSync(beside, file)
 }
 
 /** Makes Bruno admin on the copy (`operations.e2e.ts`, `owners.e2e.ts`):
  * the other files do not mind. */
 export function makeBrunoAdmin() {
-  const file = join(engineRoot(), 'data/people/bruno.md')
-  const text = readFileSync(file, 'utf8')
-  if (!/^admin: true$/m.test(text))
-    writeFileSync(file, text.replace(/^---\n/, '---\nadmin: true\n'))
+  editShared(join(engineRoot(), 'data/people/bruno.md'), (text) =>
+    /^admin: true$/m.test(text)
+      ? text
+      : text.replace(/^---\n/, '---\nadmin: true\n'),
+  )
 }
 
 /** Lets a Conta keep `open` Sessions open on the copy, for a file whose
  * tests open more of them as Bruno than `[quotas] open_sessions` and leave
  * them open. The engine's tests check the quota itself. */
 export function roomForOpenSessions(open: number) {
-  const file = join(engineRoot(), 'config/limits.toml')
-  const text = readFileSync(file, 'utf8')
-  writeFileSync(
-    file,
+  editShared(join(engineRoot(), 'config/limits.toml'), (text) =>
     text.replace(/^open_sessions = \d+$/m, `open_sessions = ${open}`),
   )
 }
 
-/** Waits until React has hydrated `target` (it sets its props on the
- * node then), for a page whose controls look the same before: a form
- * submitted before that posts plainly, not in place (#984). */
+// Hydration attaches props before the first client commit releases the
+// form. Filling an inert number input can silently lose the first edit.
 export const reactHydrated = (target: Locator) =>
   expect
     .poll(() =>
-      target.evaluate((node) =>
-        Object.keys(node).some((key) => key.startsWith('__reactProps$')),
+      target.evaluate(
+        (node) =>
+          !node.closest('form[inert]') &&
+          Object.keys(node).some((key) => key.startsWith('__reactProps$')),
       ),
     )
     .toBe(true)
@@ -208,6 +356,8 @@ export const reactHydrated = (target: Locator) =>
  * for one who did, "?" shows in its place. Taps Pular when it shows, and
  * says whether it did. */
 export async function pastTutorial(page: Page): Promise<boolean> {
+  // The starter grid keeps its own help button until the deck arrives.
+  await expect(page.getByRole('heading', { name: 'Quem começa?' })).toBeHidden()
   const skip = page.getByRole('button', { name: 'Pular', exact: true })
   const help = page.getByRole('button', { name: 'Como votar', exact: true })
   await expect(skip.or(help)).toBeVisible()
@@ -217,69 +367,72 @@ export async function pastTutorial(page: Page): Promise<boolean> {
   return true
 }
 
-/** The screens of Nova Sessão, a step each (#1480, twelve since #1531): the question that
- * names it and its line in the summary. */
-const STEPS = {
-  quem: ['Quem vai assistir?', 'Quem'],
-  tipo: ['Filme ou série?', 'Tipo'],
-  clima: ['Qual o clima de hoje?', 'Clima'],
-  parecido: ['Parecido com um filme ou com alguém?', 'Parecido'],
-  tempo: ['Quanto tempo vocês têm?', 'Tempo'],
-  onde: ['Onde vocês vão assistir?', 'Onde'],
-  limites: ['Algum limite?', 'Limites'],
-  genero: ['Gênero e época', 'Gênero'],
-  origem: ['Origem e prêmios', 'Origem'],
-  tags: ['Algum subgênero ou tag?', 'Tags'],
-  painel: ['O Painel', 'Painel'],
-  grupo: ['Como o grupo escolhe', 'Grupo'],
-  // Nova Sessão's summary, and Editar o pedido's (#1481).
-  resumo: [/^(Resumo da noite|Editar o pedido)$/u, ''],
+/** The questions of Pedir filme's screen (#2956), Editar o pedido's too
+ * (#2980), by the name of each. */
+const QUESTIONS = {
+  quem: 'Quem vai assistir?',
+  clima: 'Qual o clima de hoje?',
+  tempo: 'Quanto tempo vocês têm?',
 } as const
 
-export type NewSessionStep = keyof typeof STEPS
+/** The groups of Mais ajustes. */
+const MORE = {
+  parecido: 'Parecido com',
+  onde: 'Onde assistir',
+  limites: 'Limites',
+  genero: 'Gênero e época',
+  origem: 'Origem e prêmios',
+  tags: 'Tags',
+  painel: 'Painel',
+  grupo: 'Como o grupo escolhe',
+} as const
 
-const stepScreen = (page: Page, step: NewSessionStep) => {
-  const [name] = STEPS[step]
-  return page.getByRole(
-    'region',
-    typeof name === 'string' ? { name, exact: true } : { name },
-  )
+/** A place of the screen: `tipo` and `resumo` are the form itself. */
+type NewSessionStep =
+  | keyof typeof QUESTIONS
+  | keyof typeof MORE
+  | 'tipo'
+  | 'resumo'
+
+/** Opens a fold of the page once: its summary closes an open one. */
+async function openFold(fold: Locator) {
+  if ((await fold.getAttribute('open')) === null)
+    await fold.locator('> summary').click()
 }
 
-/** Whether the page is one of the steps (#1480): Nova Sessão, or
- * Editar o pedido (#1481). */
+/** The sentence of Pedir filme, its fold open over the Programas too. */
+export async function sentence(page: Page) {
+  const field = page.getByLabel('Em uma frase', { exact: false })
+  await openFold(page.locator('details').filter({ has: field }))
+  return field
+}
+
+/** Whether the page asks for a film: Pedir filme (#2956), or Editar o
+ * pedido (#2980). */
 export const onSteps = (page: Page) =>
   /^\/sessoes\/(nova|[^/]+\/pedido)$/u.test(new URL(page.url()).pathname)
 
-/** Goes to `step` of Nova Sessão (#1480) or Editar o pedido, keeping what the form holds:
- * Continuar up to the summary, then the step's line in it. Each move
- * changes the address (`?passo=`), which also says the page hydrated. */
+/** What asks `step` on the one screen of Pedir filme (#2956) and Editar o
+ * pedido (#2980): its question, or its group with Mais ajustes open over
+ * it. */
 export async function toStep(page: Page, step: NewSessionStep) {
-  const screen = stepScreen(page, step)
-  if (await screen.isVisible()) return screen
-  const summary = stepScreen(page, 'resumo')
-  const next = page
-    .locator('[data-action-bar]')
-    .getByRole('button', { name: /^(Continuar|Ver o resumo)$/u })
-  for (let moves = 0; moves <= 12 && !(await summary.isVisible()); moves++) {
-    const before = page.url()
-    await expect(async () => {
-      await next.click({ timeout: 1000 })
-      await expect(page).not.toHaveURL(before, { timeout: 1000 })
-    }).toPass()
-  }
-  if (step !== 'resumo') {
-    const line = summary.getByRole('button', {
-      name: new RegExp(`^${STEPS[step][1]}: `, 'u'),
-      includeHidden: true,
+  const form = page.getByRole('form', {
+    name: /^(Pedir filme|Editar o pedido da Sessão)$/u,
+  })
+  await reactHydrated(form)
+  if (step === 'tipo' || step === 'resumo') return form
+  if (step in QUESTIONS)
+    return page.getByRole('region', {
+      name: QUESTIONS[step as keyof typeof QUESTIONS],
+      exact: true,
     })
-    // A step left as "tanto faz" is in the fold under the ones set (#1593).
-    if (!(await line.isVisible()))
-      await summary.getByText(/^Mais \d+ sem escolha$/u).click()
-    await line.click()
-  }
-  await expect(screen).toBeVisible()
-  return screen
+  await openFold(page.locator('#mais-ajustes'))
+  const group = page.getByRole('region', {
+    name: MORE[step as keyof typeof MORE],
+    exact: true,
+  })
+  await openFold(group.locator('> details'))
+  return group
 }
 
 /** Marks `name` among the Presentes of Nova Sessão or of an edit: her
@@ -293,11 +446,11 @@ export async function callPresente(page: Page, name: string) {
   await chip.check()
 }
 
-/** Opens the combobox of "Chamar mais alguém" (a select before the
- * JavaScript) and takes `option` of its list. */
+/** Opens the combobox of "Chamar mais alguém" and takes `option` of its
+ * list. */
 export async function pickOther(page: Page, option: Locator) {
   const field = page.getByRole('combobox', { name: /^Chamar mais alguém/ })
-  await expect(field).toHaveJSProperty('tagName', 'INPUT')
+  await reactHydrated(field)
   await field.click()
   await page
     .getByRole('listbox', { name: 'Pessoas para chamar' })
@@ -312,22 +465,23 @@ export async function pickOther(page: Page, option: Locator) {
  * A Session it opens comes with the same-phone swipe over its Cartaz
  * (#1482), which it leaves for the Cartaz unless `swipe` keeps it. */
 export async function recommendNew(page: Page, { swipe = false } = {}) {
-  const posted = page
-    .waitForResponse(
-      (response) =>
-        response.request().method() === 'POST' &&
-        new URL(response.url()).pathname === '/sessoes/nova/enviar',
-    )
-    .then(
-      async (response) =>
-        ((await response.json().catch(() => null)) as { to?: string } | null)
-          ?.to ?? null,
-      () => null,
-    )
-  // "Recomendar já" on a step, "Recomendar" on the summary (#1480).
+  // An earlier refusal stays on the page until the form is sent: it answers
+  // nothing here, and must not hide the question that comes beside it.
+  const alerts = page.getByRole('alert')
+  const old = (await alerts.count()) ? await alerts.first().textContent() : null
+  const posted = Promise.race([
+    page.waitForURL(/\/sessoes\/[^/?]+\?feito=aberta/).then(() => true),
+    alerts
+      // The choice is an alert too. It still needs a click before the form posts.
+      .filter({ hasNotText: 'Continuar nela ou abrir outra?' })
+      .filter(old ? { hasNotText: old } : {})
+      .first()
+      .waitFor()
+      .then(() => false),
+  ])
   await page
     .locator('[data-action-bar]')
-    .getByRole('button', { name: /^Recomendar( já)?$/u })
+    .getByRole('button', { name: 'Recomendar', exact: true })
     .click()
   const another = page.getByRole('button', { name: 'Abrir outra' })
   const asked = await Promise.race([
@@ -338,13 +492,20 @@ export async function recommendNew(page: Page, { swipe = false } = {}) {
     posted.then(() => false),
   ])
   if (asked) await another.click()
-  if (!swipe && (await posted)?.includes('feito=aberta'))
-    await pastPhoneSwipe(page)
+  if ((await posted) && !swipe) await pastPhoneSwipe(page)
 }
 
 /** The same-phone swipe (#1482): its own screens and the link's deck. */
 export const phoneSwipe = (page: Page) =>
   page.getByRole('dialog', { name: /^(Escolher no celular|Sim ou não\?)$/u })
+
+/** Presses Votar on the Session's page, once it opens the same-phone swipe
+ * in place: before it hydrates, it is a link to her own deck. */
+export async function pressVote(page: Page) {
+  const vote = page.getByRole('link', { name: 'Votar', exact: true })
+  await reactHydrated(vote)
+  await vote.click()
+}
 
 /** Leaves the same-phone swipe that Recomendar opens over the new Cartaz
  * (#1482) for the Cartaz, in place (the address stays): past the
@@ -360,7 +521,7 @@ export async function pastPhoneSwipe(page: Page) {
   const swipe = phoneSwipe(page)
   const out = page
     .getByRole('button', { name: 'Pular', exact: true })
-    .or(page.getByRole('link', { name: 'Sair e ver a lista' }))
+    .or(page.getByRole('link', { name: 'Voltar ao Cartaz' }))
     .or(page.getByRole('button', { name: 'Ver o Cartaz' }))
   for (let moves = 0; moves < 5; moves++) {
     await expect
@@ -394,8 +555,7 @@ export async function snap(
     : page.screenshot({ path, fullPage: true }))
 }
 
-/** The head's ⋯ once the page has hydrated: a sheet's button (#1533),
- * not the `<details>` of the page without JavaScript. */
+/** The head's ⋯: a sheet's button (#1533). */
 export const sessionMenuButton = (page: Page) =>
   page.locator(
     'button[aria-haspopup="dialog"][aria-label="Mais ações da Sessão"]',
@@ -413,10 +573,8 @@ export async function openSessionMenu(page: Page) {
 
 /** The Link para os Presentes on a Session's Cartaz: in the dialog that
  * "Chamar", in the head's ⋯ (#1533), opens (#1037, #1509).
- * Gives its address and closes the dialog. Before the page hydrates the
- * ⋯ is a menu of links, Chamar one to the Link da Sessão itself (#1090),
- * so its button is waited for and the click tried again until the dialog
- * opens. */
+ * Gives its address and closes the dialog. Before the page hydrates a tap
+ * does nothing, so it is tried again until the dialog opens. */
 export async function sessionLinkOn(page: Page): Promise<string> {
   const dialog = page.getByRole('dialog', { name: 'Entrem pelo celular' })
   await expect(async () => {
@@ -435,6 +593,11 @@ export async function sessionLinkOn(page: Page): Promise<string> {
   await dialog.getByRole('button', { name: 'Fechar' }).click()
   return new URL(href, page.url()).href
 }
+
+/** The filled velvet buttons and links on the page (The One Velvet Rule,
+ * DESIGN.md): a screen shows one at most (#2731). */
+export const velvets = (page: Page) =>
+  page.locator(':is(a, button)[class~="bg-brand"]:visible')
 
 /** A section of the page by its exact title. */
 export const section = (page: Page, name: string) =>
@@ -458,6 +621,7 @@ export async function newCasa(
 ) {
   await loginAsBruno(page)
   await page.goto('/casas/nova')
+  await reactHydrated(page.getByRole('textbox', { name: /Nome da Casa/ }))
   await page.getByRole('textbox', { name: /Nome da Casa/ }).fill(name)
   for (const member of members)
     await page.getByRole('checkbox', { name: member }).check()
@@ -466,4 +630,46 @@ export async function newCasa(
   return decodeURIComponent(
     new URL(page.url()).pathname.split('/').at(-1) ?? '',
   )
+}
+
+/** Opens the editing of a part of the Casa's page, or a part of its Ajustes
+ * técnicos: both start folded (#2836, #2988). */
+export const unfold = (section: Locator) =>
+  section.locator('summary').first().click()
+
+/** From the Casa's page to its Ajustes técnicos (#2988). */
+export async function openTechnical(page: Page) {
+  await page.getByRole('link', { name: /^Ajustes técnicos/ }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    'Ajustes técnicos',
+  )
+}
+
+export async function expectTouchTarget(control: Locator) {
+  const box = await control.boundingBox()
+  expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(48)
+  return box
+}
+
+export async function sizeText(
+  page: Page,
+  width: number,
+  height: number,
+  scale: number,
+) {
+  await page.setViewportSize({ width, height })
+  await page.evaluate((percent) => {
+    document.documentElement.style.fontSize = percent + '%'
+  }, scale)
+}
+
+/** A film's row on the Cartaz, opened (#2957): its title is the button, and
+ * the reasons and the marks come under it. */
+export async function openFilmRow(row: Locator) {
+  const title = row.getByRole('heading').first().getByRole('button')
+  await reactHydrated(title)
+  if ((await title.getAttribute('aria-expanded')) === 'false')
+    await title.click()
+  await expect(title).toHaveAttribute('aria-expanded', 'true')
+  return row
 }

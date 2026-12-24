@@ -1,12 +1,11 @@
 import type { ReactNode } from 'react'
+import { AppLink } from './button'
 import { Icon } from './icons'
 
-// A list of places (#987): what lives under a tab, one row per screen,
-// the name and one short line of what is there, the chevron at the right.
-// The tab landings (Explorar, Amigos, Você) are these lists, so every
-// screen is one tap from its landing. A row is a link the whole width,
-// 56px or more; the rows sit on the raised tone, split by a 1px line, and
-// the group's name is over them.
+// A list of places (#987): what lives under a tab, one row per screen, the name and one short line of what is there,
+// the chevron at the right. The tab landings (Explorar, Amigos, Você) are these lists, so every screen is one tap
+// from its landing. A row is a link the whole width, 56px or more; the rows sit on the raised tone, split by a 1px
+// line, and the group's name is over them.
 
 export interface LinkListItem {
   href: string
@@ -15,9 +14,6 @@ export interface LinkListItem {
   hint?: string
   /** At the row's right, before the chevron (a count, "falhando"). */
   aside?: ReactNode
-  /** Its page is read as soon as the row is on the screen
-   * (`data-preload`, `client-links.ts`): the row most taps go to. */
-  preload?: boolean
 }
 
 export function LinkList({
@@ -35,7 +31,7 @@ export function LinkList({
   return (
     <section className="font-ui text-fg">
       {title && (
-        <h2 className="mb-2 px-1 text-overline text-fg-2 uppercase">{title}</h2>
+        <h2 className="mb-2 text-overline text-fg-2 uppercase">{title}</h2>
       )}
       <ul
         aria-label={title}
@@ -60,9 +56,8 @@ export function LinkList({
  * people). The list around it draws the lines between rows. */
 export function LinkRow({ item }: { item: LinkListItem }) {
   return (
-    <a
+    <AppLink
       href={item.href}
-      data-preload={item.preload || undefined}
       className="flex min-h-14 items-center gap-3 px-4 py-2.5 text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
     >
       <span className="min-w-0 flex-1">
@@ -77,6 +72,6 @@ export function LinkRow({ item }: { item: LinkListItem }) {
         <span className="shrink-0 text-caption text-fg-2">{item.aside}</span>
       )}
       <Icon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
-    </a>
+    </AppLink>
   )
 }

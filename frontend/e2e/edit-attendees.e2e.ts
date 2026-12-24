@@ -96,11 +96,11 @@ test('editing the Presentes of a told Session opens the correction', async ({
   await expect(
     page
       .getByRole('group', { name: /^Você/ })
-      .getByRole('radio', { name: 'Nota 8', exact: true }),
+      .getByRole('radio', { name: '4 de 5 estrelas', exact: true }),
   ).toBeChecked()
   await page
     .getByRole('group', { name: /^Teo/ })
-    .getByRole('radio', { name: 'Nota 9', exact: true })
+    .getByRole('radio', { name: '4,5 de 5 estrelas', exact: true })
     .check()
   await snap(page, info, 'told-correction')
   await page.getByRole('button', { name: 'Gravar a correção' }).click()
@@ -151,24 +151,5 @@ test.describe('the Cartaz head at 390px (#1090)', () => {
     await snap(page, info, 'head-390')
     await iara.click()
     await expect(page).toHaveURL(/\/pessoas\/iara$/u)
-  })
-
-  test.describe('without the JavaScript', () => {
-    test.use({ javaScriptEnabled: false })
-
-    test('Chamar, in the ⋯, opens the Link da Sessão', async ({
-      page,
-    }, info) => {
-      test.skip(info.project.name !== 'desktop', 'one project is enough')
-      const id = await openSession()
-      await loginAsBruno(page)
-      await page.goto(`/sessoes/${id}`)
-      await page.locator('summary[aria-label="Mais ações da Sessão"]').click()
-      const call = page.getByRole('link', { name: 'Chamar', exact: true })
-      await expect(call).toHaveAttribute('href', /\/participar/u)
-      await snap(page, info, 'head-390-nojs')
-      await call.click()
-      await expect(page).toHaveURL(/\/participar/u)
-    })
   })
 })

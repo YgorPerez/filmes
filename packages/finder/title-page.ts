@@ -1,0 +1,481 @@
+// The title page's view model (#2153, ADR 0017): what the page of a film
+// or a series shows beside its header, on the web, the phone and the TV.
+// The server builds it once (frontend/src/platform/title-page.ts); the
+// web's `/filme` and `/serie` and the app's `titulo` return what it built.
+// Each host lays out the header (poster, title, facts) from its own card,
+// and plays the title its own way.
+
+import { plural } from './words.ts'
+import type { WatchOffers } from './watch-offers.ts'
+import { FEED_ITEM } from './feed-words.ts'
+import {
+  meanStars,
+  meanStarsLabel,
+  nearestHalf,
+  starsAmount,
+  starsText,
+} from './stars.ts'
+import type { TitleCard } from './title-card.ts'
+
+/** Someone with a Perfil, as the social sections name her. */
+export type TitlePerson = { readonly handle: string; readonly name: string }
+
+/** Amigos que viram: the latest watch of each Pessoa she follows. */
+export type FriendsWatchedView = {
+  readonly film: string
+  readonly friends: readonly {
+    readonly person: TitlePerson
+    readonly entry: {
+      readonly id: string
+      readonly target: string
+      readonly watched: string | null
+      readonly rating: number | null
+      readonly rewatched: boolean
+      readonly writeup: string | null
+      readonly spoiler: boolean
+    }
+  }[]
+  /** Their Notas' average, with 2 or more. */
+  readonly average: number | null
+}
+
+/** The public Listas with the title and who has it among the Favoritos. */
+export type TitleSocial = {
+  readonly lists: {
+    readonly film: string
+    readonly title: string | null
+    readonly kind: 'film' | 'show'
+    readonly page: number
+    readonly total: number
+    readonly more: boolean
+    readonly lists: readonly {
+      readonly id: string
+      readonly title: string
+      readonly owner: TitlePerson
+      readonly films: number
+      readonly ranked: boolean
+      readonly followed: boolean
+    }[]
+  }
+  readonly favorites: {
+    readonly film: string
+    readonly total: number
+    readonly friends: readonly TitlePerson[]
+    readonly everyone: readonly TitlePerson[]
+  }
+}
+
+/** How her Nota prevista came about (the engine's `predictionBreakdown`). */
+export type PredictionBreakdownView = {
+  readonly person: string
+  readonly film: string
+  readonly neighbors: number
+  readonly raters: number
+  readonly prediction: {
+    readonly spread: {
+      readonly min: number
+      readonly median: number
+      readonly max: number
+    }
+    readonly sharedFilms: number
+    readonly raw: number
+    readonly value: number
+    readonly calibration: { readonly films: number; readonly shift: number }
+    readonly confidence: {
+      readonly value: number
+      readonly deviation: number
+      readonly residual: number
+      readonly margin: number
+      readonly safe: number
+    }
+  } | null
+}
+
+/** One line of "Por que", already in words. */
+export type WhyLine = {
+  readonly text: string
+  /** The Força: `forte`, `moderada`, `fraca`. */
+  readonly strength: string
+  /** It weighs against the title. */
+  readonly against?: true
+  /** Where it comes from, in words. */
+  readonly source?: string
+}
+
+/** A row of the Ficha técnica in words: "Direção", "Ana Ruiz, Rui Tavares". */
+export type FichaRow = {
+  readonly label: string
+  readonly value: string
+  /** The names of `value`, when there are more of them than the row shows. */
+  readonly names?: readonly string[]
+}
+
+/** Someone of the cast: her `/nome` id when the Catálogo has one. */
+export type CastEntry = {
+  readonly id?: string
+  readonly name: string
+  readonly photo?: string
+  readonly character?: string
+}
+
+/** The Catálogo's part, the same for anyone who looks. Empty facts are left
+ * out, so the page stays light. */
+export type TitleAbout = {
+  /** "Livre", "14 anos", or another country's "12 (Alemanha)". */
+  readonly ageRating?: string
+  readonly backdrop?: string
+  /** "81 mil votos" on the IMDb. */
+  readonly votes?: string
+  readonly imdbUrl: string
+  readonly trailer?: string
+  readonly ficha?: readonly FichaRow[]
+  readonly cast?: readonly CastEntry[]
+  /** A film series or TMDB collection: "Série: …", "Da coleção …". */
+  readonly related?: readonly {
+    readonly heading: string
+    readonly films: readonly TitleCard[]
+  }[]
+  /** "venceu o Oscar de Melhor Filme", "na Criterion Collection". */
+  readonly distinctions?: readonly string[]
+  /** "93% no Rotten Tomatoes". */
+  readonly critics?: readonly string[]
+}
+
+/** What she may do on the title from the page. */
+export type TitleAction =
+  | { readonly kind: 'want' | 'unwant' | 'veto' }
+  | { readonly kind: 'unveto'; readonly id: string; readonly text: string }
+
+/** Her part of the page: none for a visitor. */
+export type TitleYou = {
+  readonly version?: string
+  readonly watched?: boolean
+  /** Why Não vi cannot take her Já visto out (#2853): an import or a Sessão
+   * gave it. None when it can. */
+  readonly seenElsewhere?: string
+  /** Her Nota prevista, while she has no Nota of her own. */
+  readonly predicted?: {
+    readonly value: number
+    readonly confidence: number
+    /** "Nota prevista para você: 8,3, com 84% de confiança, …". */
+    readonly caption: string
+  }
+  /** How it came about, with the Nota prevista. */
+  readonly breakdown?: PredictionBreakdownView
+  /** "Por que pode ser para você", or "O que o Finder sabe". */
+  readonly whyTitle: string
+  readonly why: readonly WhyLine[]
+  /** Her Nota, 1 to 10. */
+  readonly derived?: boolean
+  readonly rating?: number
+  /** Her facts on the title, in words: "Você já viu · 20 nov". */
+  readonly facts?: readonly string[]
+  readonly actions: readonly TitleAction[]
+}
+
+/** The title page as she sees it. */
+export type TitlePage = {
+  readonly viewerProgress?: ShowProgressView
+  readonly progress?: import('./personal').ShowProgress
+  readonly id: string
+  readonly kind?: 'show'
+  /** Its name and year, for a page a link opened with no card (#2755);
+   * a page kept from before they came has neither. */
+  readonly title?: string
+  readonly year?: number | null
+  readonly about: TitleAbout
+  readonly watch?: WatchOffers
+  readonly social?: TitleSocial
+  readonly friends?: FriendsWatchedView
+  readonly you?: TitleYou
+}
+
+/** What an action of the page answers: what changed, in words (the web's
+ * notice), and the page again. */
+export type TitleActionDone = {
+  readonly notice: string
+  readonly page: TitlePage
+  /** After Não vi: how long, in ms, its Desfazer lasts. */
+  readonly undoMs?: number
+}
+
+// The words of the page every host says the same.
+
+const isYou = (who: string) => who === 'Você'
+
+/** Below this many raters the Nota prevista is less sure (#1793). */
+const FEW_RATERS = 3
+
+/** The least a Calibração moves a Nota that a sentence can say: 0,1 star. */
+const SMALLEST_SHIFT = 0.1
+
+/** How a Nota prevista came about (#651), a sentence each. `who` is "Você"
+ * or her name. */
+export const BREAKDOWN = {
+  title: 'Como chegamos nisso',
+  raters: (raters: number, neighbors: number) =>
+    `${raters} de ${plural(neighbors, 'pessoa', 'pessoas')} de gosto parecido ${raters === 1 ? 'deu' : 'deram'} nota a este filme.`,
+  spread: (
+    who: string,
+    raters: number,
+    { min, median, max }: { min: number; median: number; max: number },
+  ) => {
+    const scale = isYou(who) ? 'Na sua escala' : `Na escala de ${who}`
+    if (raters === 1) return `${scale}, ela daria ${starsAmount(min)}.`
+    return min === max
+      ? `${scale}, todas dariam ${starsAmount(min)}.`
+      : `${scale}, dariam de ${meanStars(min)} a ${starsAmount(max)}; no meio, ${meanStars(median)}.`
+  },
+  shared: (who: string, raters: number, films: number) =>
+    `${raters === 1 ? 'Ela tem' : 'Cada uma tem'} por volta de ${plural(Math.round(films), 'filme', 'filmes')} em comum com ${isYou(who) ? 'você' : who}.`,
+  few: (raters: number) =>
+    `Com ${raters === 1 ? 'uma pessoa só' : 'só duas pessoas'}, a confiança fica baixa: elas não dizem quanto as outras discordariam.`,
+  steps: (raw: number, value: number) =>
+    `Antes da Calibração: ${meanStars(raw)} · depois: ` +
+    (meanStars(value) === starsText(value)
+      ? `${starsAmount(value)}.`
+      : `${meanStars(value)}, que arredondamos para ${starsAmount(nearestHalf(value))}.`),
+  calibration: (who: string, films: number, shift: number) => {
+    const theirs = isYou(who) ? 'Seus vizinhos' : `Os vizinhos de ${who}`
+    const than = isYou(who) ? 'você' : who
+    if (films === 0)
+      return `Sem filmes ${isYou(who) ? 'seus' : `de ${who}`} para comparar, fica a nota dos vizinhos.`
+    // Under this, the shift would read as no star at all.
+    if (shift <= -SMALLEST_SHIFT)
+      return `${theirs} dão notas mais altas que ${than}: descontamos ${starsAmount(-shift)}.`
+    if (shift >= SMALLEST_SHIFT)
+      return `${theirs} dão notas mais baixas que ${than}: somamos ${starsAmount(shift)}.`
+    return `Com ${plural(films, 'filme', 'filmes')} para comparar, a Calibração não mexe nesta nota.`
+  },
+  confidence: (
+    who: string,
+    confidence: number,
+    deviation: number,
+    margin: number,
+    residual = 0,
+  ) =>
+    `Confiança: ${Math.round(confidence * 100)}%. É a chance de ${isYou(who) ? 'a sua nota' : `a nota de ${who}`} ficar a até ${starsAmount(margin)} desta: sobe com mais vizinhos e quando eles concordam (as notas deles variam ${starsAmount(deviation)} para cima ou para baixo)${residual > 0 ? ` e cai quando a previsão erra ${isYou(who) ? 'as suas notas' : `as notas de ${who}`} (nos filmes ${isYou(who) ? 'a que você deu nota' : 'a que deu nota'}, ela erra ${starsAmount(residual)} em média).` : '.'}`,
+  safe: (safe: number) =>
+    `Nota segura: ${starsAmount(safe)}, a prevista descontada a dúvida. É a ordem pela Nota prevista no Explorar.`,
+  none: 'Hoje não há vizinhos de gosto que bastem para explicar esta nota.',
+} as const
+
+/** The sentences of "Como chegamos nisso", in the order every host shows
+ * them; one sentence when too few neighbours rated the title. */
+export function breakdownLines(
+  breakdown: PredictionBreakdownView,
+  who = 'Você',
+): string[] {
+  const { prediction, raters, neighbors } = breakdown
+  if (prediction === null) return [BREAKDOWN.none]
+  const { confidence, calibration } = prediction
+  return [
+    BREAKDOWN.raters(raters, neighbors),
+    BREAKDOWN.spread(who, raters, prediction.spread),
+    BREAKDOWN.shared(who, raters, prediction.sharedFilms),
+    ...(raters < FEW_RATERS ? [BREAKDOWN.few(raters)] : []),
+    BREAKDOWN.steps(prediction.raw, prediction.value),
+    BREAKDOWN.calibration(who, calibration.films, calibration.shift),
+    BREAKDOWN.confidence(
+      who,
+      confidence.value,
+      confidence.deviation,
+      confidence.margin,
+      confidence.residual,
+    ),
+    BREAKDOWN.safe(confidence.safe),
+  ]
+}
+
+/** The words of the title page on the phone and the TV. */
+export const TITLE_PAGE = {
+  rating: (rating: string) => `Classificação: ${rating}`,
+  why: 'Por que',
+  noReasons: 'Ainda não há motivos para mostrar.',
+  friends: 'Amigos que viram',
+  friendsAverage: (average: number) =>
+    `Média dos amigos: ${meanStarsLabel(average)}`,
+  friendSaw: FEED_ITEM.watched,
+  spoiler: 'Tem spoiler',
+  cast: 'Elenco',
+  ficha: 'Ficha técnica',
+  distinctions: 'Prêmios e listas',
+  critics: 'Crítica',
+  trailer: 'Ver o trailer',
+  imdb: 'Abrir no IMDb',
+  lists: (total: number) => `Em ${plural(total, 'Lista', 'Listas')}`,
+  listOf: (name: string, films: number) =>
+    `de ${name} · ${plural(films, 'filme', 'filmes')}`,
+  favorites: (total: number) =>
+    `Nos Favoritos de ${plural(total, 'pessoa', 'pessoas')}`,
+  actions: {
+    want: 'Quero ver',
+    unwant: 'Tirar da minha lista',
+    veto: 'Nunca mais',
+    unveto: (text: string) => `Tirar o Veto “${text}”`,
+  },
+  /** Over the Parecidos: the new Sessão with the title as its Parecido. */
+  similar: {
+    film: 'Pedir filme parecido com este',
+    show: 'Pedir série parecida com esta',
+  },
+  /** The ⋯ with the title's rare actions. */
+  more: 'Mais opções',
+  /** This phone sends it once there is a connection. */
+  pending: 'Salvo neste aparelho. O Finder envia quando a conexão voltar.',
+  failed: 'Não foi possível salvar. Tente novamente.',
+} as const
+
+/** A menu exists only for three actions or more (map #2937, D37); fewer are
+ * written out. */
+export const inMenu = (actions: number) => actions >= 3
+
+/** The parts of a title's page (map #2937, D25), one at a time under tabs
+ * that stay at its top. */
+export type TitleTab = 'episodes' | 'about' | 'cast' | 'similar'
+
+export const TITLE_TABS: Readonly<Record<TitleTab, string>> = {
+  episodes: 'Episódios',
+  about: 'Sobre',
+  cast: 'Elenco',
+  similar: 'Parecidos',
+}
+
+/** The tabs a title has, in order; it opens on the first. One with nothing
+ * in it is not there. */
+export function titleTabs(title: {
+  kind: 'film' | 'show'
+  cast: number
+  /** How many Parecidos were found, once they are read. */
+  similar: number
+}) {
+  const has: Record<TitleTab, boolean> = {
+    episodes: title.kind === 'show',
+    about: true,
+    cast: title.cast > 0,
+    similar: title.similar > 0,
+  }
+  return (Object.keys(TITLE_TABS) as TitleTab[]).filter((tab) => has[tab])
+}
+
+/** A role of the Ficha shows this many names, and the rest on a tap. */
+const FEW_NAMES = 3
+
+export const firstNames = <T>(names: readonly T[]) => ({
+  shown: names.slice(0, FEW_NAMES),
+  more: Math.max(0, names.length - FEW_NAMES),
+})
+
+export const moreNames = (count: number) => `mais ${count}`
+
+export const actionLabel = (action: TitleAction) =>
+  action.kind === 'unveto'
+    ? TITLE_PAGE.actions.unveto(action.text)
+    : TITLE_PAGE.actions[action.kind]
+
+/** One key for an action and its undo: pressed, it changes its words and
+ * keeps its place and the TV's focus (#2884). */
+export function actionKeys(actions: readonly TitleAction[]) {
+  let vetoed = false
+  return actions.map((action) => {
+    if (action.kind === 'want' || action.kind === 'unwant') return 'want'
+    const first = !vetoed
+    vetoed = true
+    return !first && action.kind === 'unveto' ? 'veto ' + action.id : 'veto'
+  })
+}
+
+export type ShowProgressView = Pick<
+  import('./personal').ShowProgress,
+  'watched' | 'next'
+> & {
+  readonly interrupted?: string
+}
+
+export const chooseEpisode = 'Escolher episódio'
+export const caughtUpLabel = 'Você está em dia'
+
+/** Only episodes the host can play, in catalog order. A gap in history
+ * after the last numbered episode is not proof of completion. */
+export function showAction<T extends { episode: string; code: string | null }>(
+  available: readonly T[],
+  viewerProgress?: ShowProgressView,
+  interrupted = viewerProgress?.interrupted,
+) {
+  const paused = available.find((e) => e.episode === interrupted)
+  const next = viewerProgress?.next
+  const item =
+    paused ??
+    (next
+      ? available.find(
+          (e) =>
+            e.code &&
+            e.code.localeCompare(next, 'pt-BR', { numeric: true }) >= 0,
+        )
+      : undefined)
+  const watched = new Set(viewerProgress?.watched)
+  return {
+    play: item?.code
+      ? { item, label: (paused ? 'Continuar ' : 'Assistir ') + item.code }
+      : undefined,
+    caughtUp:
+      !item &&
+      !interrupted &&
+      available.length > 0 &&
+      available.every((e) => watched.has(e.episode)),
+  }
+}
+
+export function seasonFor<
+  T extends {
+    number: number
+    episodes: readonly { episode: string; code: string | null }[]
+  },
+>(
+  seasons: readonly T[],
+  current?: number,
+  viewer?: { interrupted?: string; next?: string | null },
+) {
+  return (
+    seasons.find((row) => row.number === current) ??
+    (viewer?.interrupted
+      ? seasons.find((row) =>
+          row.episodes.some((item) => item.episode === viewer.interrupted),
+        )
+      : undefined) ??
+    (viewer?.next
+      ? seasons.find((row) =>
+          row.episodes.some((item) => item.code === viewer.next),
+        )
+      : undefined) ??
+    seasons[0]
+  )
+}
+
+/** Where an open season's cards start (#2976): at the episode she stopped in,
+ * else at her next one, so the first card is the one to play. The ones before
+ * it wait behind `earlierEpisodes`. */
+export function seasonStart(
+  episodes: readonly { episode: string; code: string | null }[],
+  viewer?: { interrupted?: string; next?: string | null },
+) {
+  const stopped = episodes.findIndex((e) => e.episode === viewer?.interrupted)
+  if (stopped >= 0) return stopped
+  const next = viewer?.next
+  return next
+    ? Math.max(
+        0,
+        episodes.findIndex((e) => e.code === next),
+      )
+    : 0
+}
+
+export const earlierEpisodes = (count: number) =>
+  count === 1
+    ? 'Ver o episódio anterior'
+    : `Ver os ${count} episódios anteriores`
+
+export const hideEarlier = 'Recolher os anteriores'
+
+export const seasonLabel = (number: number) =>
+  'Escolher temporada. Temporada ' + number

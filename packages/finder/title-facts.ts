@@ -1,0 +1,55 @@
+// The line under a title and the hero's main button (#2101), on the web, the
+// phone and the TV. Apart from home.ts so the web home's first chunk, which
+// needs only the rows, doesn't carry them.
+
+import { clockText } from './clock.ts'
+import {
+  cardInfo,
+  runtimeText,
+  imdbText,
+  type CardProgress,
+} from './title-card.ts'
+export { runtimeText, imdbText } from './title-card.ts'
+
+export type TitleFacts = {
+  kind?: 'film' | 'show'
+  year?: number | null
+  seasons?: number
+  runtimeMinutes?: number | null
+  imdbRating?: number | null
+}
+
+/** The line under a title, in one order everywhere (#2101): "Série" for a
+ * series, the year, the seasons, the runtime and the IMDb's Nota. */
+export function titleFacts(film: TitleFacts) {
+  const { seasons, runtimeMinutes, imdbRating } = film
+  return [
+    film.kind === 'show' && 'Série',
+    film.year,
+    seasons && seasons + (seasons > 1 ? ' temporadas' : ' temporada'),
+    runtimeMinutes && runtimeText(runtimeMinutes),
+    imdbRating && imdbText(imdbRating),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+/** What the hero's main button says (#2101): where she stopped, as the
+ * Continuar assistindo card goes on from there, else Assistir. `resume`
+ * says the button starts playback instead of opening the page. */
+export function heroAction(film: CardProgress & { kind?: string | null }) {
+  const resume = cardInfo(film).continuing
+  const at = film.position ? clockText(film.position) : ''
+  const label = !resume
+    ? 'Assistir'
+    : film.episode
+      ? ['Continuar', film.episode.code, at].filter(Boolean).join(' · ')
+      : 'Continuar' + (at && ' de ' + at)
+  // Assistir plays at once, as Netflix's Play does (#2103); a series she has
+  // not started opens its page, where she picks the episode.
+  return { label, resume, playsAtOnce: resume || film.kind !== 'show' }
+}
+
+/** The hero's button that keeps the title for later (#2943), pressed while
+ * it is on a list of hers. */
+export const HERO_LIST = 'Minha lista'

@@ -5,13 +5,11 @@ import { statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vite-plus/test'
 import { NEIGHBOUR_CONTAINERS } from './fake-vps.ts'
-import type { StoreStep } from './deploy-plan.ts'
+import { ADDONS } from './deploy-plan.ts'
 import { dataRepoFrom, targetFrom } from './vps.ts'
 import {
   aDataRemote,
   aVps,
-  commitElsewhere,
-  git,
   KEY,
   NO_BASH,
   proxyTo,
@@ -41,6 +39,9 @@ describe.skipIf(NO_BASH)('the deploy on the VPS', () => {
     expect(vps.read(join(folder, 'live'))).toBe(`${SHA_1}\n`)
     expect(vps.read(join(folder, 'previous'))).toBeNull()
     expect(vps.calls()).toContain(`chown 1000:1000 ${data} ${data}/db`)
+    expect(
+      vps.read(join(vps.paths.public, 'assets', `index-${SHA_1}.js`)),
+    ).toBe(`// asset ${SHA_1}\n`)
   })
 
   it("leaves temestudo's containers, images, vhost and the default site alone", () => {
@@ -63,6 +64,8 @@ describe.skipIf(NO_BASH)('the deploy on the VPS', () => {
     }
     expect(vps.containers().sort()).toEqual([
       'filmes-app',
+      'filmes-comet',
+      'filmes-prowlarr',
       'saude-app',
       'temestudo-app',
       'temestudo-stats',
@@ -108,9 +111,11 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
     const times = vps.log.filter((l) => /took|Total/.test(l))
     expect(times.map((l) => l.replace(/[\d.]+ s/, 'N s'))).toEqual([
       'Upload took N s.',
-      'Image took N s.',
+      'Pull took N s.',
       'Volume took N s.',
       'Swap took N s.',
+      'MediaFusion took N s.',
+      'Addons took N s.',
       'Total: N s.',
     ])
   })
@@ -133,6 +138,13 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
     expect(reload).toBeGreaterThan(-1)
     // The old one only stops after Nginx already passes to the new one.
     expect(stop).toBeGreaterThan(reload)
+    // Both deploys' hashed assets stay on disk for in-flight clients and rollbacks.
+    expect(
+      vps.read(join(vps.paths.public, 'assets', `index-${SHA_1}.js`)),
+    ).toBe(`// asset ${SHA_1}\n`)
+    expect(
+      vps.read(join(vps.paths.public, 'assets', `index-${SHA_2}.js`)),
+    ).toBe(`// asset ${SHA_2}\n`)
   })
 
   it('the third deploy goes back to the first port and deletes the images before the previous one', () => {
@@ -145,9 +157,64 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
     expect(vps.live().include).toBe(proxyTo(3091))
     expect(vps.images()).toEqual([
       ...NEIGHBOUR_CONTAINERS.map(([, image]) => image),
+      ADDONS.comet.image,
+      ADDONS.prowlarr.image,
       `filmes-app:sha-${SHA_2}`,
       `filmes-app:sha-${SHA_3}`,
     ])
+  })
+})
+
+describe.skipIf(NO_BASH)('the image from the registry', () => {
+  it('is pulled from the registry and kept under the local name only, with no container left behind', () => {
+    const vps = aVps()
+
+    vps.publish(SHA_1)
+
+    expect(vps.calls()).toContain(
+      `docker pull -q ghcr.io/ygorperez/filmes-app:sha-${SHA_1}`,
+    )
+    expect(vps.images()).toEqual([
+      ...NEIGHBOUR_CONTAINERS.map(([, image]) => image),
+      `filmes-app:sha-${SHA_1}`,
+      ADDONS.comet.image,
+      ADDONS.prowlarr.image,
+    ])
+    expect(vps.containers().sort()).toEqual([
+      'filmes-app',
+      'filmes-comet',
+      'filmes-prowlarr',
+      'saude-app',
+      'temestudo-app',
+      'temestudo-stats',
+    ])
+  })
+
+  it('an image the VPS cannot pull, like a private package, leaves what is live alone', () => {
+    const vps = aVps()
+    vps.publish(SHA_1)
+    const before = vps.live()
+
+    expect(() => vps.publish(SHA_2, undefined, { pushed: false })).toThrow(
+      'If the package is private, make it public: https://github.com/users/YgorPerez/packages/container/filmes-app/settings',
+    )
+    expect(vps.live()).toEqual(before)
+    expect(
+      vps.read(join(vps.paths.public, 'assets', `index-${SHA_2}.js`)),
+    ).toBeNull()
+  })
+
+  it('a VPS that is not x86_64 stops before the pull', () => {
+    const vps = aVps()
+    vps.arch('aarch64')
+
+    expect(() => vps.publish(SHA_1)).toThrow(
+      'The image is built for linux/amd64, and the VPS is aarch64',
+    )
+    expect(vps.calls().some((call) => call.startsWith('docker pull'))).toBe(
+      false,
+    )
+    expect(vps.live().app).toBeNull()
   })
 })
 
@@ -241,6 +308,42 @@ describe.skipIf(NO_BASH)('a deploy on the VPS that fails', () => {
   })
 })
 
+describe.skipIf(NO_BASH)('the app address on the VPS (#1807)', () => {
+  it('each deploy pins APP_ORIGIN to the Finder, replacing the old one', () => {
+    const vps = aVps()
+    vps.publish(SHA_1)
+    vps.vps.run(
+      "sed -i 's|^APP_ORIGIN=.*|APP_ORIGIN=https://cinema.temestudo.cloud|' app.env\necho GOOGLE_CLIENT_ID=x >> app.env\n",
+    )
+
+    vps.publish(SHA_2)
+
+    const appEnv = vps.read(join(vps.paths.folder, 'app.env')) ?? ''
+    expect(appEnv.match(/^APP_ORIGIN=.*$/gm)).toEqual([
+      'APP_ORIGIN=https://finder.temestudo.cloud',
+    ])
+    expect(appEnv).toContain('GOOGLE_CLIENT_ID=x\n')
+    expect(vps.envFile('filmes-app')).toContain(
+      'APP_ORIGIN=https://finder.temestudo.cloud\n',
+    )
+  })
+
+  it('gives the app the key of its source maps, keeps it, and refuses one that is none without showing it', () => {
+    const vps = aVps()
+    const sourceMaps = 'k'.repeat(40)
+    vps.publish(SHA_1, undefined, { sourceMaps })
+    vps.publish(SHA_2)
+    expect(vps.envFile('filmes-app')).toContain(
+      `FILMES_SOURCE_MAPS_KEY=${sourceMaps}\n`,
+    )
+    expect(vps.log.join('\n')).not.toContain(sourceMaps)
+    const wrong = "x'; echo"
+    expect(() => vps.publish(SHA_3, undefined, { sourceMaps: wrong })).toThrow(
+      /^(?!.*echo).*FILMES_SOURCE_MAPS_KEY/,
+    )
+  })
+})
+
 describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
   it('writes the key for the container only, clones once and sets app.env', () => {
     const vps = aVps()
@@ -253,7 +356,7 @@ describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
     expect(statSync(join(data, 'filmes-dados.key')).mode & 0o777).toBe(0o600)
     expect(vps.read(join(data, 'filmes-dados', '.git', 'HEAD'))).not.toBeNull()
     expect(vps.read(join(folder, 'app.env'))).toBe(
-      `FILMES_USERS_DB=/data/users.sqlite\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\n`,
+      `APP_ORIGIN=https://finder.temestudo.cloud\nFILMES_USERS_DB=/data/users.sqlite\nFILMES_FAILURE_REPORTS=on\nFILMES_TORRENTIO_URL=https://torrentio.test/options=a%7Cb/\nFILMES_BRAZUCA_URL=https://brazuca.test/\nFILMES_MEDIAFUSION_PUBLIC_URL=https://mediafusion.test/public/\nFILMES_COMET_URL=http://filmes-comet:8000/\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\n`,
     )
     expect(vps.calls()).toContain(`chown -R 1000:1000 ${data}/filmes-dados`)
     expect(statSync(join(data, 'backups')).isDirectory()).toBe(true)
@@ -275,7 +378,7 @@ describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
       'pending\n',
     )
     expect(vps.read(join(folder, 'app.env'))).toBe(
-      `OTHER=1\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\nFILMES_USERS_DB=/data/users.sqlite\n`,
+      `OTHER=1\nFILMES_DADOS=/data/filmes-dados\nFILMES_DATA_REMOTE=${remote}\nFILMES_DATA_KEY=/data/filmes-dados.key\nFILMES_BACKUPS=/data/backups\nAPP_ORIGIN=https://finder.temestudo.cloud\nFILMES_USERS_DB=/data/users.sqlite\nFILMES_FAILURE_REPORTS=on\nFILMES_TORRENTIO_URL=https://torrentio.test/options=a%7Cb/\nFILMES_BRAZUCA_URL=https://brazuca.test/\nFILMES_MEDIAFUSION_PUBLIC_URL=https://mediafusion.test/public/\nFILMES_COMET_URL=http://filmes-comet:8000/\n`,
     )
   })
 
@@ -291,171 +394,6 @@ describe.skipIf(NO_BASH)('filmes-dados on the VPS', () => {
         key: 'x\nFILMES_DATA_KEY\n',
       }),
     ).toThrow('FILMES_DATA_DEPLOY_KEY is not a private key.')
-  })
-})
-
-describe.skipIf(NO_BASH)('the cutover to users.sqlite (#483)', () => {
-  /** A VPS live on the git store, with its clone of filmes-dados. */
-  function onGit() {
-    const vps = aVps()
-    const remote = aDataRemote()
-    vps.publish(SHA_1, { remote, key: KEY })
-    vps.calls()
-    vps.log.length = 0
-    const clone = join(vps.paths.data, 'filmes-dados')
-    const appEnv = () => vps.read(join(vps.paths.folder, 'app.env')) ?? ''
-    return { ...vps, remote, clone, appEnv }
-  }
-
-  it('runs maintenance, pull, import, sqlite, nightly and open, and prints counts, not content', () => {
-    const vps = onGit()
-    const head = git(vps.clone, 'rev-parse', 'HEAD').trim()
-
-    vps.store('maintenance')
-    expect(vps.envFile('filmes-app')).toContain('FILMES_MAINTENANCE=1\n')
-    expect(vps.live().include).toBe(proxyTo(3092))
-
-    vps.store('pull')
-    vps.store('import')
-    const tree = git(vps.clone, 'rev-parse', 'HEAD^{tree}').trim()
-    expect(vps.read(join(vps.paths.data, 'cutover-head'))).toBe(
-      `${head} ${tree}\n`,
-    )
-
-    vps.store('sqlite')
-    expect(vps.envFile('filmes-app')).toContain('FILMES_DATA_STORE=sqlite\n')
-    expect(vps.envFile('filmes-app')).toContain('FILMES_MAINTENANCE=1\n')
-
-    vps.store('nightly')
-    vps.store('open')
-
-    expect(vps.appEnv()).toContain('FILMES_DATA_STORE=sqlite\n')
-    expect(vps.appEnv()).toContain('FILMES_USERS_DB=/data/users.sqlite\n')
-    expect(vps.appEnv()).not.toContain('FILMES_MAINTENANCE')
-    expect(vps.envFile('filmes-app')).not.toContain('FILMES_MAINTENANCE')
-    expect(vps.live().app?.image).toBe(`filmes-app:sha-${SHA_1}`)
-    expect(vps.throwaway()).toEqual(Array(3).fill(`filmes-app:sha-${SHA_1}`))
-    const short = head.slice(0, 7)
-    expect(vps.log.filter((l) => /files|documents|diff/.test(l))).toEqual([
-      `filmes-dados at ${short}, in step with its remote: 2 files (it was 0 commits behind).`,
-      `Before: filmes-dados at ${short}, 2 files.\nAfter: users.sqlite has 2 documents, from ${short}.`,
-      expect.stringMatching(
-        new RegExp(
-          `^Nightly: \\{"commit":"[0-9a-f]{40}"\\}\\nEmpty diff: the export is the tree imported from ${short}, 2 files\\.$`,
-        ),
-      ),
-    ])
-    // The nightly made a new root over the imported commit (#917).
-    expect(git(vps.clone, 'rev-parse', 'HEAD').trim()).not.toBe(head)
-    expect(git(vps.clone, 'rev-parse', 'HEAD^{tree}').trim()).toBe(tree)
-    expect(
-      vps
-        .calls()
-        .filter((c) => c.startsWith('node '))
-        .map((c) => c.split(' ').slice(1, 3).join(' ')),
-    ).toEqual([
-      '/app/ops/data-store.mjs import',
-      '/app/ops/data-store.mjs nightly',
-    ])
-  })
-
-  it('the pull fast-forwards a clone behind its remote', () => {
-    const vps = onGit()
-    commitElsewhere(vps.remote)
-
-    vps.store('pull')
-
-    expect(vps.log.join('\n')).toContain('3 files (it was 1 commits behind)')
-    expect(git(vps.clone, 'status', '--porcelain')).toBe('')
-  })
-
-  it('the pull waits for commits the remote lacks, and refuses changes outside a commit', () => {
-    const vps = onGit()
-    writeFileSync(join(vps.clone, 'people', 'dora.md'), 'dora\n')
-
-    expect(() => vps.store('pull')).toThrow(
-      'filmes-dados has changes outside a commit; nothing was imported.',
-    )
-
-    git(vps.clone, 'add', '--all')
-    git(vps.clone, 'commit', '--quiet', '-m', 'dora')
-    expect(() => vps.store('pull')).toThrow(
-      'filmes-dados has 1 commits its remote lacks',
-    )
-  })
-
-  it('an import that takes fewer documents than files stops, with no head kept for the nightly', () => {
-    const vps = onGit()
-    vps.breakWith('import-short')
-
-    expect(() => vps.store('import')).toThrow(
-      "users.sqlite took 1 documents of 2 files: run the rollback's export before anything else.",
-    )
-    expect(vps.read(join(vps.paths.data, 'cutover-head'))).toBeNull()
-    expect(() => vps.store('nightly')).toThrow(
-      'No import to compare with: run the import step first.',
-    )
-  })
-
-  it('a second import is refused by the engine, and the step stops', () => {
-    const vps = onGit()
-    vps.store('import')
-
-    expect(() => vps.store('import')).toThrow(
-      'data:import refused: {"error":{"code":"invalid_usage","message":"users.sqlite já tem documentos"}}',
-    )
-  })
-
-  it('a nightly export that differs from the import stops and says to roll back', () => {
-    const vps = onGit()
-    vps.store('import')
-    vps.breakWith('nightly-differs')
-    const imported = git(vps.clone, 'rev-parse', 'HEAD').trim().slice(0, 7)
-    const tree = git(vps.clone, 'rev-parse', 'HEAD^{tree}').trim().slice(0, 7)
-
-    expect(() => vps.store('nightly')).toThrow(
-      new RegExp(
-        `the nightly committed the tree [0-9a-f]{7} at [0-9a-f]{7,}, not the tree ${tree} imported from ${imported}\\. Roll back \\(maintenance, export, git\\)\\.`,
-      ),
-    )
-  })
-
-  it('the rollback exports users.sqlite into the clone as one commit, pushes it and goes back to git', () => {
-    const vps = onGit()
-    for (const step of ['maintenance', 'pull', 'import', 'sqlite'] as const)
-      vps.store(step)
-    vps.vps.run(`echo written-after-the-cutover > "$STATE/exported"\n`)
-
-    vps.store('maintenance')
-    vps.store('export')
-    vps.store('git')
-
-    expect(git(vps.clone, 'log', '-1', '--format=%an <%ae> %s')).toBe(
-      'filmes <> store rollback: export of users.sqlite\n',
-    )
-    expect(git(vps.remote, 'rev-parse', 'master')).toBe(
-      git(vps.clone, 'rev-parse', 'HEAD'),
-    )
-    expect(vps.appEnv()).toContain('FILMES_DATA_STORE=git\n')
-    expect(vps.appEnv()).not.toContain('FILMES_MAINTENANCE')
-    expect(vps.envFile('filmes-app')).toContain('FILMES_DATA_STORE=git\n')
-    expect(vps.log.join('\n')).toContain('3 files, pushed.')
-  })
-
-  it('a step that is not one stops before the VPS', () => {
-    const vps = onGit()
-
-    expect(() => vps.store('everything' as StoreStep)).toThrow(
-      '"everything" is not a step: maintenance, pull, import, sqlite, nightly, open, export, git.',
-    )
-    expect(vps.calls()).toEqual([])
-  })
-
-  it('with no app live, a step stops and app.env says nothing new', () => {
-    const vps = aVps()
-
-    expect(() => vps.store('pull')).toThrow('No app is live on the VPS')
-    expect(vps.throwaway()).toEqual([])
   })
 })
 

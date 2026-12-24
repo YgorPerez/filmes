@@ -1,0 +1,217 @@
+import type { Meta, StoryObj } from '@storybook/react-vite'
+import type { Failure, KeptReport } from '@filmes/engine'
+import type { EvaluationPanel, ReplayJob } from '#/platform/operations'
+import {
+  FailureReportScreen,
+  FailureScreen,
+  FailuresSection,
+} from '../failure-report-screen'
+import { FlagsQueue, Operations } from '../operations'
+import { PlaybackSection } from '../operations-playback'
+import { ModerationStatus } from '../profile'
+import { onScreen } from './screen.fixture'
+
+// `/operacoes`, Operações, which only an admin opens: the push of
+// filmes-dados up to date, the console with the schema, the evaluation and
+// the replay idle, no Denúncia waiting, the Casas the player may serve and
+// three Falhas; one of them and one of its reports have stories of their own.
+
+const EVALUATION: EvaluationPanel = {
+  folder: 'ready',
+  job: { state: 'idle' },
+  report: null,
+  previous: null,
+}
+const REPLAY: ReplayJob = { state: 'idle' }
+const FAILURE: Failure = {
+  id: 3,
+  client: 'site',
+  operation: 'playback',
+  code: 'media_error_4',
+  engine: 'blink',
+  state: 'new',
+  fixedIn: null,
+  lacking: [],
+  count: 12,
+  accounts: 3,
+  vouched: true,
+  firstVersion: '20261118.190210-5e88866f6',
+  lastVersion: '20261120.101500-7ac8dd0a4',
+  firstOn: '2026-11-18',
+  lastOn: '2026-11-20',
+}
+const FAILURES: Failure[] = [
+  FAILURE,
+  {
+    ...FAILURE,
+    id: 1,
+    code: 'media_stalled',
+    engine: 'webkit',
+    state: 'returned',
+    fixedIn: '20261119.120000-0cad1bf2c',
+    count: 5,
+    accounts: 1,
+  },
+  {
+    ...FAILURE,
+    id: 2,
+    code: 'no_source',
+    state: 'not_repeated',
+    lacking: ['device', 'network'],
+    count: 1,
+    accounts: 0,
+    vouched: false,
+    lastVersion: FAILURE.firstVersion,
+  },
+]
+
+const FAILED: KeptReport & { image: string | null } = {
+  image: null,
+  id: 12,
+  failure: 3,
+  at: '2026-11-20T23:41:00Z',
+  account: 'Bruno',
+  title: { title: 'Cidade de Vidro', year: 2012 },
+  report: {
+    client: 'site',
+    operation: 'playback',
+    code: 'media_error_4',
+    version: '20261120.101500-7ac8dd0a4',
+    film: 'tt9000301',
+    file: {
+      id: 'a'.repeat(64),
+      name: 'Cidade.de.Vidro.2012.1080p.WEB-DL.mkv',
+      size: 2_147_483_648,
+      container: 'mkv',
+      codec: 'hevc',
+      resolution: 1080,
+      audio: ['pt-BR', 'en'],
+      provider: 'torrentio',
+      route: 'debrid',
+      link: { readable: false, cache: 'answered' },
+    },
+    position: 754,
+    audio: 'pt-BR',
+    subtitle: 'off',
+    device: {
+      kind: 'desktop',
+      network: 'unknown',
+      browser: 'chrome',
+      browserVersion: '143.0',
+      engine: 'blink',
+      system: 'linux',
+    },
+    steps: [
+      {
+        step: 'start',
+        ago: 4210,
+        duration: 1830,
+        status: 200,
+        reason: 'success',
+        format: 'json',
+      },
+      { step: 'seek', ago: 900, reason: 'asked', position: 754 },
+      { step: 'media', ago: 3, reason: 'error', format: 'none' },
+    ],
+  },
+}
+
+export default {
+  title: 'Screens/Operacoes',
+  component: Operations,
+  ...onScreen('/operacoes'),
+  args: {
+    page: {
+      push: {
+        enabled: true,
+        pending: 0,
+        failures: 0,
+        failingSince: null,
+        lastError: null,
+        alert: false,
+        lastPushedAt: '2026-11-20T09:12:00Z',
+        queued: [],
+      },
+      evaluation: EVALUATION,
+      consult: null,
+      replay: REPLAY,
+      schema: [
+        { name: 'filmes', kind: 'table', columns: ['id', 'titulo', 'ano'] },
+        {
+          name: 'notas_vigentes',
+          kind: 'view',
+          columns: ['pessoa', 'filme_id', 'nota'],
+        },
+      ],
+      notifications: null,
+    },
+    readEvaluation: () => Promise.resolve(EVALUATION),
+    readReplay: () => Promise.resolve(REPLAY),
+    children: (
+      <>
+        <ModerationStatus />
+        <FlagsQueue flags={[]} />
+        <PlaybackSection
+          households={[
+            {
+              household: 'casa-do-bruno',
+              name: 'Casa do Bruno',
+              members: 3,
+              enabledOn: '2026-10-01',
+            },
+            {
+              household: 'casa-da-lia',
+              name: 'Casa da Lia',
+              members: 2,
+              enabledOn: null,
+            },
+          ]}
+        />
+        <FailuresSection failures={FAILURES} />
+      </>
+    ),
+  },
+} satisfies Meta<typeof Operations>
+
+/** What the server says of a request that broke (#2929). */
+const SERVER: KeptReport = {
+  id: 14,
+  failure: 5,
+  at: '2026-11-20T23:52:00Z',
+  account: null,
+  title: null,
+  report: {
+    client: 'server',
+    operation: 'request',
+    code: 'sqlite_error',
+    reason: 'database_busy',
+    request: '0f52f556-d2d4-4609-8e2f-dd56d2d4d609',
+    version: '20261120.101500-7ac8dd0a4',
+    stack: [
+      {
+        file: 'packages/engine/src/lists/lists.ts',
+        line: 88,
+        name: 'filmList',
+      },
+      { file: 'node_modules/effect/dist/internal/effect.js', line: 759 },
+      { file: 'frontend/src/platform/engine.ts', line: 128, name: 'run' },
+    ],
+  },
+}
+
+export const Web: StoryObj<typeof Operations> = {}
+
+/** `/operacoes/falhas/3`, one Falha with a report of it. */
+export const Falha: StoryObj<typeof Operations> = {
+  render: () => <FailureScreen failure={{ ...FAILURE, reports: [FAILED] }} />,
+}
+
+/** `/operacoes/relatorios/12`, one Relatório de falha. */
+export const Relatorio: StoryObj<typeof Operations> = {
+  render: () => <FailureReportScreen kept={FAILED} />,
+}
+
+/** `/operacoes/relatorios/14`, one of the server itself. */
+export const Servidor: StoryObj<typeof Operations> = {
+  render: () => <FailureReportScreen kept={{ ...SERVER, image: null }} />,
+}

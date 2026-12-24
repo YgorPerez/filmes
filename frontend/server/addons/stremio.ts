@@ -1,0 +1,341 @@
+// A Stremio addon, as source resolution reads it: it lists the torrents of a
+// film or an episode, and Real-Debrid turns the chosen one into a link. Each
+// addon is a file in this folder, listed in `index.ts`.
+import { releaseInfo, type Release } from './release'
+
+export type Media = {
+  film: string
+  season?: unknown
+  episode?: unknown
+  from: number
+  quality?: number
+}
+export type Stream = {
+  hash: string
+  index?: number
+  resolution?: number
+  filename?: string
+  /** Seeders the addon reported, when it did. */
+  seeds?: number
+  /** Audio languages, in the profile's codes (`pt-BR`, `en`...). */
+  audio: string[]
+  ambiguousAudio?: boolean
+  assumedEnglish?: boolean
+  /** The announce URLs the addon listed, which spare the device the wait
+   * for peers through the DHT alone. */
+  trackers?: string[]
+  /** Its secure WebSocket trackers, the only ones a browser announces to
+   * (#2573); never in `trackers`, which a native engine reads. */
+  webTrackers?: string[]
+  /** HTTPS addresses that serve its files (web seeds, BEP 19). */
+  webSeeds?: string[]
+  /** The addon marks it private: it is announced only to the trackers it
+   * lists (#2814). */
+  private?: true
+  /** The addons that list the torrent, by name. */
+  addons: string[]
+} & Release
+export type Addon = {
+  name: string
+  /** The streams the addon offers, best first. A failure throws. */
+  streams: (media: Media, signal: AbortSignal) => Promise<Stream[]>
+}
+export class AddonFailure extends Error {}
+
+const record = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v)
+
+function fileName(hints: unknown) {
+  return record(hints) && typeof hints.filename === 'string'
+    ? hints.filename
+    : undefined
+}
+function height(label: string) {
+  return /\b4k\b|2160p/i.test(label)
+    ? 2160
+    : Number(/\b(1080|720|576|480|360)p\b/i.exec(label)?.[1]) || undefined
+}
+// The flags Torrentio and MediaFusion print; Portugal's flag is how they mark
+// Portuguese, Brazilian releases included.
+const flags: Record<string, string> = {
+  '🇵🇹': 'pt-BR',
+  '🇧🇷': 'pt-BR',
+  '🇬🇧': 'en',
+  '🇺🇸': 'en',
+  '🇪🇸': 'es',
+  '🇲🇽': 'es',
+  '🇫🇷': 'fr',
+  '🇩🇪': 'de',
+  '🇮🇹': 'it',
+  '🇯🇵': 'ja',
+  '🇰🇷': 'ko',
+  '🇨🇳': 'zh',
+  '🇷🇺': 'ru',
+  '🇮🇳': 'hi',
+}
+const words: [RegExp, string][] = [
+  [/\bportugu[eê]se?\b|\bpt-?br\b|\bdublad[oa]\b|\bnacional\b/i, 'pt-BR'],
+  [/\benglish\b/i, 'en'],
+  [/\bspanish\b|\blatino\b/i, 'es'],
+  [/\b(?:ger|german|deu|deutsch)\b/i, 'de'],
+  [/\b(?:ita|italian[oa]?)\b/i, 'it'],
+  [/(?:\b|\dx)(?:rus|russian)\b/i, 'ru'],
+]
+// The language codes release names use in a subtitle list.
+const listed: [RegExp, string][] = [
+  [/^(?:por|pt-?br|portugu[eê]se?)$/i, 'pt-BR'],
+  [/^(?:eng|english)$/i, 'en'],
+  [/^(?:spa|esp|spanish|latino)$/i, 'es'],
+  [/^(?:fre|fra|french)$/i, 'fr'],
+  [/^(?:ger|german|deu|deutsch)$/i, 'de'],
+  [/^(?:ita|italian[oa]?)$/i, 'it'],
+  [/^(?:jpn|japanese)$/i, 'ja'],
+  [/^(?:kor|korean)$/i, 'ko'],
+  [/^(?:chi|chs|cht|chinese)$/i, 'zh'],
+  [/^(?:rus|russian)$/i, 'ru'],
+  [/^(?:ukr|ukrainian)$/i, 'uk'],
+  [/^(?:hin|hindi)$/i, 'hi'],
+]
+const listedCode = (token: string) =>
+  listed.find(([pattern]) => pattern.test(token))?.[1]
+/** The languages `text` lists as subtitles (`Sub (Rus Deu)`, `SUB ITA`),
+ * and `text` without those lists. */
+function subtitleLists(text: string) {
+  const subtitles = new Set<string>()
+  const rest = text.replace(
+    /\b(?:[em]?subs?|subtitles?)\b(\s*\([^)\n]*\)?|[^\n]*)/gi,
+    (_, list: string) => {
+      const tokens = list.split(/[\s.,/+&()]+/).filter(Boolean)
+      const inParentheses = list.trimStart().startsWith('(')
+      let kept = 0
+      for (const token of tokens) {
+        const code = listedCode(token)
+        if (code) subtitles.add(code)
+        else if (!inParentheses) break
+        kept++
+      }
+      return inParentheses ? ' ' : ' ' + tokens.slice(kept).join(' ')
+    },
+  )
+  return { subtitles, rest }
+}
+/** The audio languages a stream's text names. A Portuguese release marked
+ * "legendado" only has Portuguese subtitles, unless it is also
+ * dubbed or dual audio. A flag of a language the text lists only as a
+ * subtitle (Rutracker's `Sub (Rus Deu)`) is not audio. */
+function namedLanguages(text: string) {
+  const { subtitles, rest } = subtitleLists(text)
+  const named = new Set<string>()
+  for (const [pattern, code] of words) if (pattern.test(rest)) named.add(code)
+  const found = new Set(named)
+  for (const [flag, code] of Object.entries(flags))
+    if (text.includes(flag) && !(subtitles.has(code) && !named.has(code)))
+      found.add(code)
+  if (/legendad[oa]/i.test(text) && !/\bdublad[oa]\b|\bdual\b/i.test(text))
+    found.delete('pt-BR')
+  return [...found]
+}
+
+/** Ranking assumes English for untagged releases. Subtitle selection needs
+ * evidence of the active language, even when only one language is listed. */
+function audioOf(text: string) {
+  const languages = namedLanguages(text)
+  const ambiguousAudio =
+    /(?:^|[^a-z])(?:dual|multi)(?:audio)?(?:[^a-z]|$)/i.test(text)
+  return {
+    audio: languages,
+    assumedEnglish: !languages.length || undefined,
+    ambiguousAudio: ambiguousAudio || undefined,
+  }
+}
+function seedsOf(text: string) {
+  const seeds = /👤\s*(\d+)/u.exec(text)?.[1]
+  return seeds === undefined ? undefined : Number(seeds)
+}
+const text = (v: unknown) => (typeof v === 'string' ? v : '')
+const validIndex = (index: unknown) =>
+  index === undefined ||
+  (typeof index === 'number' && Number.isSafeInteger(index) && index >= 0)
+/** The infoHash and file index of a torrent stream; none for anything else. */
+function torrentOf(value: unknown) {
+  if (!record(value) || !validIndex(value.fileIdx)) return
+  const hash = value.infoHash
+  if (typeof hash !== 'string' || !/^[a-f0-9]{40}$/i.test(hash)) return
+  return { value, hash, index: value.fileIdx as number | undefined }
+}
+/** At most 30 trackers a torrent; a device announces to each one. */
+export const MAX_TRACKERS = 30
+/** A literal address a public tracker never has: IPv6, loopback, private,
+ * link-local, carrier-grade NAT, unspecified or a `.localhost` name. */
+const local =
+  /^\[|\.localhost$|^(?:0|10|127)\.|^169\.254\.|^172\.(?:1[6-9]|2\d|3[01])\.|^192\.168\.|^100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./
+/** A public address of `protocols` (a dotted host, no credential); anything
+ * else, a stray `dht:` entry included, is not one. */
+function publicUrl(value: string, protocols: RegExp) {
+  const url = value.length <= 200 ? URL.parse(value) : null
+  const fine =
+    url !== null &&
+    protocols.test(url.protocol) &&
+    !url.username &&
+    !url.password &&
+    url.hostname.includes('.') &&
+    !local.test(url.hostname)
+  return fine ? url.href : undefined
+}
+/** Of a Stremio stream's `sources`, the `<prefix><URL>` entries that are
+ * public addresses of `protocols`, at most MAX_TRACKERS. */
+function sourceUrls(sources: unknown, prefix: string, protocols: RegExp) {
+  if (!Array.isArray(sources)) return
+  const found = new Set<string>()
+  for (const source of sources) {
+    if (typeof source !== 'string' || !source.startsWith(prefix)) continue
+    const url = publicUrl(source.slice(prefix.length), protocols)
+    if (url) found.add(url)
+    if (found.size === MAX_TRACKERS) break
+  }
+  return found.size ? [...found] : undefined
+}
+/** A torrent's addresses in a Stremio stream's `sources`: the native
+ * trackers (`tracker:` UDP or HTTP), apart from the secure WebSocket ones a
+ * browser uses (`tracker:wss:`) and the web seeds (`webseed:https:`). */
+function addressesOf(sources: unknown) {
+  return {
+    trackers: sourceUrls(sources, 'tracker:', /^(?:udp|https?):$/),
+    webTrackers: sourceUrls(sources, 'tracker:', /^wss:$/),
+    webSeeds: sourceUrls(sources, 'webseed:', /^https:$/),
+  }
+}
+/** Whether the addon says the torrent is private, or lists it with a tracker
+ * address that carries somebody's passkey. */
+function privateTorrent(value: Record<string, unknown>) {
+  const { behaviorHints, sources } = value
+  const passkey = /[?&](?:pass|auth|torrent_pass)\w*=|\/[a-z0-9]{32,}\//i
+  return (
+    value.private === true ||
+    (record(behaviorHints) && behaviorHints.private === true) ||
+    (Array.isArray(sources) &&
+      sources.some(
+        (s) =>
+          typeof s === 'string' && s.startsWith('tracker:') && passkey.test(s),
+      ))
+  )
+}
+function parse(stream: unknown, addon: string): Stream[] {
+  const torrent = torrentOf(stream)
+  if (!torrent) return []
+  const { value, index } = torrent
+  const filename = fileName(value.behaviorHints)
+  const label = text(value.name)
+  const about = text(value.title) || text(value.description)
+  const all = [label, text(value.title), text(value.description), filename]
+    .filter(Boolean)
+    .join('\n')
+  return [
+    {
+      ...releaseInfo(label, about, filename),
+      addons: [addon],
+      hash: torrent.hash.toLowerCase(),
+      index,
+      filename,
+      resolution: height(label) ?? height(all),
+      seeds: seedsOf(all),
+      ...audioOf(all),
+      ...addressesOf(value.sources),
+      private: privateTorrent(value) || undefined,
+    },
+  ]
+}
+/** The Stremio resource path of a film (`movie/tt1`) or an episode
+ * (`series/tt1:1:2`). */
+export function resource(media: Media) {
+  return media.season === undefined
+    ? 'movie/' + media.film
+    : 'series/' +
+        media.film +
+        ':' +
+        String(Number(media.season)) +
+        ':' +
+        String(Number(media.episode))
+}
+/** Whether `base` is an http(s) address ending in `/`, as an addon's
+ * address from the environment must be. */
+export function addonAddress(base: string | undefined): base is string {
+  return Boolean(base && /^https?:\/\/[^/?#]+\/(?:[^?#]*\/)?$/.test(base))
+}
+
+/** The addon at `base`, the address in the environment variable `variable`,
+ * which the deploy writes from its secrets (ADR 0006): the code names no
+ * addon's address. Missing, or not an addon address, the addon is off, and
+ * the log says so by the variable's name, never its value. */
+export function configuredAddon(
+  name: string,
+  variable: string,
+  base: string | undefined,
+  options?: AddonOptions,
+) {
+  if (addonAddress(base)) return stremioAddon(name, base, options)
+  console.warn(
+    `Addon ${name} is off: ${variable} is ${base ? 'not an http(s) address ending in /' : 'not set'}.`,
+  )
+}
+
+/** `work` until `signal` aborts: then a failure, and `work` goes on alone. */
+function until<T>(work: Promise<T>, signal: AbortSignal) {
+  work.catch(() => {})
+  return new Promise<T>((done, fail) => {
+    const stop = () => fail(new AddonFailure('addon_unavailable'))
+    if (signal.aborted) stop()
+    signal.addEventListener('abort', stop, { once: true })
+    work.then(done, fail).finally(() => {
+      signal.removeEventListener('abort', stop)
+    })
+  })
+}
+
+export type AddonOptions = {
+  /** How long resolution waits for the answer, in milliseconds: 8 s unless
+   * given. Slower is a failure. */
+  timeout?: number
+  /** Headers of every request. */
+  headers?: Record<string, string>
+  /** For an addon that drops a search when its client hangs up: how long,
+   * in milliseconds, the request goes on after resolution stopped waiting
+   * for it, so the addon finishes the search and has the title the next
+   * time. Without it, the request ends with the wait. */
+  finish?: number
+}
+
+/** An addon that speaks Stremio's stream protocol at `base` (ending in `/`).
+ * It sees only the catalog id: no key ever reaches it. Any failure, a slow
+ * answer or a throttle included, is an `AddonFailure` of this addon alone. */
+export function stremioAddon(
+  name: string,
+  base: string,
+  { timeout = 8000, headers, finish }: AddonOptions = {},
+): Addon {
+  async function ask(url: string, signal: AbortSignal) {
+    const reply = await fetch(url, { redirect: 'error', headers, signal })
+    if (reply.status === 429) throw new AddonFailure('addon_throttled')
+    if (!reply.ok) throw new AddonFailure('addon_unavailable')
+    const data: unknown = await reply.json()
+    if (!record(data) || !Array.isArray(data.streams))
+      throw new AddonFailure('addon_unavailable')
+    return data.streams.slice(0, 100).flatMap((s) => parse(s, name))
+  }
+  return {
+    name,
+    async streams(media, signal) {
+      const url = base + 'stream/' + resource(media) + '.json'
+      const wait = AbortSignal.any([signal, AbortSignal.timeout(timeout)])
+      try {
+        return await (finish === undefined
+          ? ask(url, wait)
+          : until(ask(url, AbortSignal.timeout(finish)), wait))
+      } catch (error) {
+        throw error instanceof AddonFailure
+          ? error
+          : new AddonFailure('addon_unavailable')
+      }
+    },
+  }
+}

@@ -1,10 +1,65 @@
-// Reading a ZIP the way Python's `zipfile` does, for the imports' exports:
-// the names in central-directory order, a name read from its last entry,
-// and the same refusals (`BadZipFile`, the `RuntimeError` of an encrypted
-// member). Stored and deflated members; ZIP64 is not read (no export the
-// imports take is that big).
 import { crc32, inflateRawSync } from 'node:zlib'
 import { pyReprStr } from '../compat/text.ts'
+import { existsSync, readFileSync } from 'node:fs'
+import { basename } from 'node:path'
+import { Effect } from 'effect'
+import { engineError, type EngineError } from '../runtime/EngineError.ts'
+
+// Writing a ZIP, for an import that keeps only part of the one it got (the TV Time backup, #300): stored members,
+// no compression, a fixed date, so the same members always give the same bytes and the same hash.
+
+/** 1980-01-01 00:00, the earliest date a ZIP can hold. */
+const DOS_DATE = 0x21
+
+/** A ZIP of the members, in their order. */
+export const zipStored = (
+  members: readonly { readonly name: string; readonly content: Uint8Array }[],
+): Buffer => {
+  const locals: Buffer[] = []
+  const centrals: Buffer[] = []
+  let offset = 0
+  for (const member of members) {
+    const content = Buffer.from(member.content)
+    const name = Buffer.from(member.name, 'utf8')
+    const utf8 = /^\p{ASCII}*$/u.test(member.name) ? 0 : 0x800
+    const crc = crc32(content)
+    const local = Buffer.alloc(30)
+    local.writeUInt32LE(0x04034b50, 0)
+    local.writeUInt16LE(20, 4)
+    local.writeUInt16LE(utf8, 6)
+    local.writeUInt16LE(DOS_DATE, 12)
+    local.writeUInt32LE(crc, 14)
+    local.writeUInt32LE(content.length, 18)
+    local.writeUInt32LE(content.length, 22)
+    local.writeUInt16LE(name.length, 26)
+    const central = Buffer.alloc(46)
+    central.writeUInt32LE(0x02014b50, 0)
+    central.writeUInt16LE(20, 4)
+    central.writeUInt16LE(20, 6)
+    central.writeUInt16LE(utf8, 8)
+    central.writeUInt16LE(DOS_DATE, 14)
+    central.writeUInt32LE(crc, 16)
+    central.writeUInt32LE(content.length, 20)
+    central.writeUInt32LE(content.length, 24)
+    central.writeUInt16LE(name.length, 28)
+    central.writeUInt32LE(offset, 42)
+    locals.push(local, name, content)
+    centrals.push(central, name)
+    offset += local.length + name.length + content.length
+  }
+  const directory = Buffer.concat(centrals)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0)
+  end.writeUInt16LE(members.length, 8)
+  end.writeUInt16LE(members.length, 10)
+  end.writeUInt32LE(directory.length, 12)
+  end.writeUInt32LE(offset, 16)
+  return Buffer.concat([...locals, directory, end])
+}
+
+// Reading a ZIP the way Python's `zipfile` does, for the imports' exports: the names in central-directory order, a
+// name read from its last entry, and the same refusals (`BadZipFile`, the `RuntimeError` of an encrypted member).
+// Stored and deflated members; ZIP64 is not read (no export the imports take is that big).
 
 /** Python's `zipfile.BadZipFile` (`kind: 'bad_zip'`) or the `RuntimeError`
  * of an encrypted member (`kind: 'runtime'`); the message is its `str()`. */
@@ -158,3 +213,28 @@ export class Zip {
     return content
   }
 }
+
+// A file to import that comes from outside filmes-dados: a path on the command line, or, online, the upload's
+// bytes.
+
+/** A file someone sends to an import. */
+export interface Upload {
+  /** Its name, without the folder. */
+  readonly original: string
+  readonly content: Buffer
+}
+
+/** Reads a file to import from a path (the CLI's `--letterboxd <zip>`);
+ * a missing one is `missing_file`. Online, the upload's bytes come
+ * instead. */
+export const readUpload = (path: string): Effect.Effect<Upload, EngineError> =>
+  Effect.suspend(() =>
+    existsSync(path)
+      ? Effect.sync(() => ({
+          original: basename(path),
+          content: readFileSync(path),
+        }))
+      : Effect.fail(
+          engineError('missing_file', `arquivo não encontrado: ${path}`),
+        ),
+  )

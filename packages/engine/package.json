@@ -4,20 +4,28 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./sqlite-observer": "./src/sqlite/observer.ts",
+    "./sqlite-pool": "./src/sqlite/pool.ts",
+    "./failure-words": "./src/failures/words.ts",
+    "./failure-fields": "./src/failures/fields.ts",
+    "./schema-version": "./src/rebuild/schema-version.ts",
     "./billboard-text": "./src/billboard/text.ts",
     "./reading-limits": "./src/reading/limits.ts",
     "./person-colors": "./src/people/colors.ts",
     "./merge-fields": "./src/reading/merge-fields.ts",
-    "./line-link": "./src/evidence/line-link.ts"
+    "./line-link": "./src/evidence/line-link.ts",
+    "./star-wording": "./src/evidence/star-wording.ts",
+    "./terms": "./src/people/terms.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vp test run",
-    "test:coverage": "vp test run --coverage --reporter=default --reporter=json --outputFile.json=coverage/test-durations.json",
-    "fallow": "fallow dead-code && fallow dupes && fallow health --coverage coverage/coverage-final.json --min-score 90"
+    "test:durations": "vp test run --reporter=default --reporter=json --outputFile.json=coverage/test-durations.json",
+    "fallow": "fallow dead-code && fallow dupes && fallow health --min-score 90"
   },
   "dependencies": {
     "effect": "catalog:",
+    "entities": "7.0.1",
     "saxes": "6.0.0",
     "smol-toml": "1.9.1",
     "yaml": "2.9.1"

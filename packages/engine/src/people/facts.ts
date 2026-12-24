@@ -1,24 +1,40 @@
-// The Fatos [facts] of a Pessoa in the database, from her file
-// (`filmes/banco/pessoas.py`). The data reload loads every Pessoa; a write
-// to one Pessoa's file syncs only her rows, so what the Dono said counts in
-// the next Recomendação without a rebuild.
-//
-// The database is the Python engine's until reconstruct is ported (#76
-// §2): Portuguese tables and columns, and Portuguese closed-list values in
-// them (`nivel` is `pouco`, `reacao` is `nao_gosta`, a tag group is
-// `comedia_boba`). Every fato_id hashes those same Portuguese values, so a
-// Fato keeps the id the Python engine gave it, the one Sessions and the
-// Dono's `pessoa remover` refer to. `DB_*` below are those spellings.
-
 import { Effect } from 'effect'
-import { factId, pyFloat, pyInt, type PyValue } from '../compat/fact-id.ts'
-import { casefold } from '../compat/text.ts'
-import type { Kind, Link } from '../evidence/strength.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import {
+  ratingScale,
+  type RatingScale,
+  type Kind,
+  type Link,
+  ratingPercentile,
+} from '../evidence/ruler.ts'
+import type { DataStore } from '../data/DataStore.ts'
+import {
+  Environment,
+  type EngineError,
+  type Weights,
+  engineError,
+} from '../runtime/EngineError.ts'
+import {
+  Sqlite,
+  type Connection,
+  type Row,
+  type SqliteError,
+} from '../sqlite/Sqlite.ts'
+import { num, text, numOrNull } from '../sqlite/row.ts'
+import {
+  resolvePerson,
+  readPeople,
+  DELETE_WATCHLIST,
+  insertWatchlist,
+  readVisiblePeople,
+} from './people.ts'
+import {
+  factId,
+  pyFloat,
+  pyInt,
+  type PyValue,
+  casefold,
+} from '../compat/text.ts'
 import { syncEpisodes } from '../episodes/facts.ts'
-import { readPeople } from './people.ts'
-import { DELETE_WATCHLIST, insertWatchlist } from './watchlist.ts'
 import {
   items,
   type GroupPick,
@@ -28,10 +44,106 @@ import {
   type Statement,
   type StatementReaction,
   type Veto,
+  childAgeOn,
 } from './Person.ts'
-import type { Environment } from '../runtime/Environment.ts'
-import type { DataStore } from '../data/DataStore.ts'
 import { displayTitleSql } from '../catalog/title.ts'
+import { requestToday, type Run } from '../runtime/Run.ts'
+
+// The Escala da Pessoa [rating scale] the ruler reads her Notas on (#172): her own Notas (Tipo nota, the current
+// one of each film), or the MovieLens population's below `[rating_percentile] min_ratings`. A pairwise answer's
+// Nota is not hers to count: it only says which of two films she liked more.
+
+const OWN_BY_PERSON = `
+SELECT pessoa, count(*) AS n FROM notas_vigentes
+WHERE tipo = 'nota' AND NOT par_a_par GROUP BY pessoa
+`
+
+/** Every Pessoa's count of Notas on her scale, by slug; one absent has
+ * none. */
+export const ownRatingCounts = (
+  db: Connection,
+): Effect.Effect<Map<string, number>, SqliteError> =>
+  Effect.map(
+    db.all(OWN_BY_PERSON),
+    (rows) => new Map(rows.map((r) => [text(r, 'pessoa'), num(r, 'n')])),
+  )
+
+const OWN = `
+SELECT nota, count(*) AS quantidade FROM notas_vigentes
+WHERE pessoa = ? AND tipo = 'nota' AND NOT par_a_par GROUP BY nota
+`
+
+const counts = (rows: ReadonlyArray<Row>): Map<number, number> =>
+  new Map(rows.map((row) => [num(row, 'nota'), num(row, 'quantidade')]))
+
+const ownCounts = (db: Connection, person: string) =>
+  Effect.map(db.all(OWN, person), counts)
+
+/** How many Notas of her own `person` has on her scale. */
+export const ownRatingCount = (
+  db: Connection,
+  person: string,
+): Effect.Effect<number, SqliteError> =>
+  Effect.map(ownCounts(db, person), (own) => {
+    let n = 0
+    for (const count of own.values()) n += count
+    return n
+  })
+
+/** Whether `person` has fewer Notas of her own than `[rating_percentile]
+ * min_ratings`: a guest or someone new, read on the population. */
+export const hasFewRatings = (
+  db: Connection,
+  person: string,
+  weights: Pick<Weights, 'rating_percentile'>,
+): Effect.Effect<boolean, SqliteError> =>
+  Effect.map(
+    ownRatingCount(db, person),
+    (n) => n < weights.rating_percentile.min_ratings,
+  )
+
+/** The scale of `person` in `db`, with the cuts of `weights`. */
+export const readRatingScale = (
+  db: Connection,
+  person: string,
+  weights: Pick<Weights, 'rating_percentile'>,
+): Effect.Effect<RatingScale, SqliteError> =>
+  Effect.gen(function* () {
+    const own = yield* ownCounts(db, person)
+    const population = counts(
+      yield* db.all('SELECT nota, quantidade FROM notas_movielens'),
+    )
+    return ratingScale(own, population, weights.rating_percentile)
+  })
+
+export interface FewRatingsRequest {
+  /** Slug, name or alias; "dono" is the Dono. */
+  readonly person: string
+}
+
+/** Whether the Pessoa has fewer Notas of her own than `[rating_percentile]
+ * min_ratings` (`hasFewRatings`): the home leaves her Prateleiras out. */
+export const fewRatings = (
+  request: FewRatingsRequest,
+): Effect.Effect<
+  boolean,
+  EngineError | SqliteError,
+  Environment | Sqlite | DataStore
+> =>
+  Effect.gen(function* () {
+    const { slug } = yield* resolvePerson(request.person)
+    const { weights } = yield* Environment
+    return yield* (yield* Sqlite).read((db) => hasFewRatings(db, slug, weights))
+  })
+
+// The Fatos [facts] of a Pessoa in the database, from her file (`filmes/banco/pessoas.py`). The data reload loads
+// every Pessoa; a write to one Pessoa's file syncs only her rows, so what the Dono said counts in the next
+// Recomendação without a rebuild.
+//
+// The database is the Python engine's until reconstruct is ported (#76 §2): Portuguese tables and columns, and
+// Portuguese closed-list values in them (`nivel` is `pouco`, `reacao` is `nao_gosta`, a tag group is
+// `comedia_boba`). Every fato_id hashes those same Portuguese values, so a Fato keeps the id the Python engine gave
+// it, the one Sessions and the Dono's `pessoa remover` refer to. `DB_*` below are those spellings.
 
 /** An elo, as the database keeps it (`predicado` of `arestas`). */
 export const DB_LINKS: Readonly<Record<Link, string>> = {
@@ -127,15 +239,18 @@ export const statementId = (
 const ratingValue = (rating: number | null): PyValue =>
   rating === null ? null : pyFloat(rating)
 
+/** A Já visto's id; a former Diário entry's is the entry's (#1744). */
 export const seenId = (slug: string, seen: Seen): string =>
-  factId(
-    'vistos',
-    slug,
-    seen.date,
-    seen.source,
-    seen.target,
-    ratingValue(seen.rating),
-  )
+  seen.entry !== undefined
+    ? factId('diario', slug, seen.entry)
+    : factId(
+        'vistos',
+        slug,
+        seen.date,
+        seen.source,
+        seen.target,
+        ratingValue(seen.rating),
+      )
 
 export const groupPickId = (slug: string, pick: GroupPick): string =>
   factId(
@@ -213,7 +328,7 @@ const insertFrontmatter = (db: Connection, person: Person) =>
     const slug = person.slug
     yield* db.run(
       'INSERT INTO pessoas (slug, nome, dono) VALUES (?, ?, ?) ' +
-        'ON CONFLICT (slug) DO UPDATE SET nome = excluded.nome, dono = excluded.dono',
+        'ON CONFLICT (slug) DO UPDATE SET nome = excluded.nome, dono = excluded.dono WHERE nome IS NOT excluded.nome OR dono IS NOT excluded.dono',
       slug,
       person.name,
       person.owner ? 1 : 0,
@@ -286,25 +401,29 @@ const insertStatements = (db: Connection, person: Person) =>
     }
   })
 
-/** The Já vistos of the body: a Nota when rated, a ja_visto row otherwise. */
+/** The Já vistos of the body: a Nota when rated, a ja_visto row otherwise. The day she watched it is the row's Assistida;
+ * what else the watch says (#1742) goes into `watch_notes`. */
 const insertSeen = (db: Connection, person: Person) =>
   Effect.gen(function* () {
     const slug = person.slug
     for (const seen of yield* items(person, 'seen')) {
       const id = seenId(slug, seen)
+      const watched = seen.watched ?? null
       if (seen.rating === null)
         yield* db.run(
-          "INSERT OR IGNORE INTO ja_visto (fato_id, pessoa, filme_id, tipo, data, fonte) VALUES (?, ?, ?, 'declarado', ?, ?)",
+          "INSERT OR IGNORE INTO ja_visto (fato_id, pessoa, filme_id, tipo, data, fonte, assistida, reprise) VALUES (?, ?, ?, 'declarado', ?, ?, ?, ?)",
           id,
           slug,
           seen.target,
           seen.date,
           seen.source,
+          watched,
+          seen.rewatch === true ? 1 : 0,
         )
       // Every Nota is a Já visto too (view ja_vistos): no row in ja_visto.
       else
         yield* db.run(
-          "INSERT OR IGNORE INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, tipo, par_a_par) VALUES (?, ?, ?, ?, ?, ?, 'nota', ?)",
+          "INSERT OR IGNORE INTO notas (fato_id, pessoa, filme_id, nota, data, fonte, tipo, par_a_par, assistida) VALUES (?, ?, ?, ?, ?, ?, 'nota', ?, ?)",
           id,
           slug,
           seen.target,
@@ -312,6 +431,24 @@ const insertSeen = (db: Connection, person: Person) =>
           seen.date,
           seen.source,
           seen.pairwise === true ? 1 : 0,
+          watched,
+        )
+      if (
+        seen.rewatch === true ||
+        seen.private === true ||
+        seen.spoiler === true ||
+        seen.text !== undefined ||
+        seen.entry !== undefined
+      )
+        yield* db.run(
+          'INSERT OR IGNORE INTO watch_notes (fato_id, person, rewatched, writeup, spoiler, visibility, entry) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          id,
+          slug,
+          seen.rewatch === true ? 1 : 0,
+          seen.text ?? null,
+          seen.spoiler === true ? 1 : 0,
+          seen.private === true ? 'private' : 'public',
+          seen.entry ?? null,
         )
     }
   })
@@ -348,6 +485,12 @@ export const loadPerson = (
     yield* insertSeen(db, person)
     yield* insertGroupPicks(db, person)
     yield* insertWatchlist(db, person)
+    for (const session of person.hiddenSessions ?? [])
+      yield* db.run(
+        'INSERT OR IGNORE INTO hidden_sessions (person, session) VALUES (?, ?)',
+        person.slug,
+        session,
+      )
   })
 
 /** The Pessoa tables that came after databases already built: a sync
@@ -387,8 +530,10 @@ const deleteRows = (db: Connection, slug: string | null) => {
   const params = slug === null ? [] : [slug]
   return Effect.forEach(
     [
-      `DELETE FROM notas WHERE ${of}(fato_id LIKE 'declarados:%' OR fato_id LIKE 'relatos:%' OR fato_id LIKE 'vistos:%')`,
-      `DELETE FROM ja_visto WHERE ${of}fato_id LIKE 'vistos:%'`,
+      `DELETE FROM notas WHERE ${of}(fato_id LIKE 'declarados:%' OR fato_id LIKE 'relatos:%' OR fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')`,
+      `DELETE FROM ja_visto WHERE ${of}(fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')`,
+      `DELETE FROM watch_notes WHERE ${slug === null ? '' : 'person = ? AND '}(fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')`,
+      `DELETE FROM hidden_sessions${slug === null ? '' : ' WHERE person = ?'}`,
       `DELETE FROM declarados WHERE ${of}fato_id LIKE 'declarados:%'`,
       DELETE_WATCHLIST(slug !== null),
       ...[
@@ -451,3 +596,280 @@ export const reloadPeople: Effect.Effect<
     }),
   )
 })
+
+// The Compatibilidade [compatibility] between Pessoas (#403, map #395): on her page, how close each other Pessoa
+// rates the films both rated. Each Nota is read by its percentile on the Escala of whoever gave it, so someone who
+// rates everything high and someone who rates low still agree when each puts the film at the same height of her own
+// scale. The agreement is 1 minus the mean difference of those percentiles; only a Pessoa sharing `[compatibility]
+// min_shared` films counts. Beside it, the films where the two agree and diverge most, never the same film in both.
+//
+// A picture for the page, as the taste summary: nothing here is Evidence. A pairwise answer's Nota stays out, as it
+// does of the Escala.
+
+export interface CompatibilityRequest {
+  /** Slug, name or alias; "dono" is the Dono. */
+  readonly person: string
+  /** Only these others, whoever the Conta sees (a group's pairs, #613).
+   * Without it, the Pessoas the Conta sees (#920): the page's list is
+   * where Comparar picks the other one. */
+  readonly among?: ReadonlyArray<string>
+}
+
+/** A film both rated, with each one's Nota from 1 to 10. */
+export interface CompatibilityFilm {
+  readonly filmId: string
+  readonly title: string
+  readonly year: number | null
+  /** Her Nota, the Pessoa of the page. */
+  readonly mine: number
+  /** The other Pessoa's. */
+  readonly theirs: number
+}
+
+/** Her and another Pessoa. */
+export interface PairCompatibility {
+  readonly person: string
+  readonly name: string
+  /** Films both rated. */
+  readonly shared: number
+  /** 1 minus the mean difference of their percentiles, 0 to 1. */
+  readonly agreement: number
+  /** The closest films, closest first. */
+  readonly agree: ReadonlyArray<CompatibilityFilm>
+  /** The farthest films, farthest first. */
+  readonly diverge: ReadonlyArray<CompatibilityFilm>
+}
+
+export interface Compatibility {
+  readonly person: string
+  /** The fewest films both rated for a Pessoa to count. */
+  readonly minShared: number
+  /** The other Pessoas that share enough films, most agreement first. */
+  readonly others: ReadonlyArray<PairCompatibility>
+}
+
+/** Both Notas of each film the two rated, with its title (its id when
+ * the Catálogo lacks it). */
+const SHARED = `
+SELECT a.filme_id, a.nota AS minha, b.nota AS dela,
+  coalesce(${displayTitleSql('f')}, a.filme_id) AS titulo, f.ano
+FROM notas_vigentes a
+JOIN notas_vigentes b ON b.filme_id = a.filme_id
+LEFT JOIN filmes f ON f.id = a.filme_id
+WHERE a.pessoa = ?1 AND b.pessoa = ?2
+  AND a.tipo = 'nota' AND NOT a.par_a_par
+  AND b.tipo = 'nota' AND NOT b.par_a_par
+ORDER BY a.filme_id
+`
+
+/** A film both rated, with each one's percentile on her own Escala. */
+export interface SharedFilm extends CompatibilityFilm {
+  /** Hers and the other's, 0 to 1. */
+  readonly percentiles: readonly [number, number]
+  /** The difference of the two percentiles, 0 to 1. */
+  readonly gap: number
+  /** Their mean percentile: between two films as close, the one both
+   * liked more agrees first. */
+  readonly height: number
+}
+
+/** A shared film as the page shows it. */
+export const compatibilityFilm = ({
+  filmId,
+  title,
+  year,
+  mine,
+  theirs,
+}: SharedFilm): CompatibilityFilm => ({
+  filmId,
+  title,
+  year,
+  mine,
+  theirs,
+})
+
+/** The two farthest ends of the films, `films` from each, never one film
+ * in both. */
+const ends = (
+  shared: ReadonlyArray<SharedFilm>,
+  films: number,
+): Pick<PairCompatibility, 'agree' | 'diverge'> => {
+  const side = Math.min(films, Math.floor(shared.length / 2))
+  const closest = [...shared].sort(
+    (a, b) => a.gap - b.gap || b.height - a.height,
+  )
+  const farthest = [...shared].sort(
+    (a, b) => b.gap - a.gap || b.height - a.height,
+  )
+  return {
+    agree: closest.slice(0, side).map(compatibilityFilm),
+    diverge: farthest.slice(0, side).map(compatibilityFilm),
+  }
+}
+
+/** Every film the two rated, each Nota read on its giver's Escala. */
+export const sharedFilms = (
+  db: Connection,
+  slug: string,
+  scale: RatingScale,
+  other: string,
+  otherScale: RatingScale,
+): Effect.Effect<ReadonlyArray<SharedFilm>, SqliteError> =>
+  Effect.map(db.all(SHARED, slug, other), (rows) =>
+    rows.map((row): SharedFilm => {
+      const mine = num(row, 'minha')
+      const theirs = num(row, 'dela')
+      const [p, q] = [
+        ratingPercentile(scale, mine),
+        ratingPercentile(otherScale, theirs),
+      ]
+      return {
+        filmId: text(row, 'filme_id'),
+        title: text(row, 'titulo'),
+        year: numOrNull(row, 'ano'),
+        mine: 2 * mine,
+        theirs: 2 * theirs,
+        percentiles: [p, q],
+        gap: Math.abs(p - q),
+        height: (p + q) / 2,
+      }
+    }),
+  )
+
+/** The two of them over the films both rated. */
+export const pairOf = (
+  other: { readonly slug: string; readonly name: string },
+  shared: ReadonlyArray<SharedFilm>,
+  films: number,
+): PairCompatibility => {
+  // NaN with no film shared: below the minimum, it never leaves.
+  const gaps = shared.reduce((sum, f) => sum + f.gap, 0)
+  return {
+    person: other.slug,
+    name: other.name,
+    shared: shared.length,
+    agreement: 1 - gaps / shared.length,
+    ...ends(shared, films),
+  }
+}
+
+/** Her Compatibilidade with each other Pessoa. Fails `unknown_person` on
+ * a name of no one. */
+export const personCompatibility = (
+  request: CompatibilityRequest,
+): Effect.Effect<
+  Compatibility,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore
+> =>
+  Effect.gen(function* () {
+    const person = yield* resolvePerson(request.person)
+    const among = request.among
+    const people =
+      among === undefined
+        ? yield* readVisiblePeople
+        : (yield* readPeople).filter((p) => among.includes(p.slug))
+    const { weights } = yield* Environment
+    const { min_shared: minShared, films } = weights.compatibility
+    const others = yield* (yield* Sqlite).read((db) =>
+      Effect.gen(function* () {
+        const scale = yield* readRatingScale(db, person.slug, weights)
+        return yield* Effect.forEach(
+          people.filter((p) => p.slug !== person.slug),
+          (other) =>
+            Effect.flatMap(readRatingScale(db, other.slug, weights), (s) =>
+              Effect.map(
+                sharedFilms(db, person.slug, scale, other.slug, s),
+                (shared) => pairOf(other, shared, films),
+              ),
+            ),
+        )
+      }),
+    )
+    return {
+      person: person.slug,
+      minShared,
+      // The sort is stable: a tie keeps the order of the files, by slug.
+      others: others
+        .filter((o) => o.shared >= Math.max(1, minShared))
+        .sort((a, b) => b.agreement - a.agreement),
+    }
+  })
+
+// The head of the Galeria's rating mode (#569, map #452): whose taste she rates and how many Notas that Pessoa has
+// against `[rating_percentile] min_ratings`, from which the ruler reads her on her own scale. The count is the
+// scale's: her Notas in force, no pairwise answer.
+
+export interface RatingProgressRequest {
+  /** Slug, name or alias; "dono" is the Dono. */
+  readonly person: string
+}
+
+export interface RatingProgress {
+  readonly person: string
+  readonly name: string
+  /** She is a Dono: she rates for herself, no one else for her. */
+  readonly owner: boolean
+  /** Her Notas on her scale. */
+  readonly rated: number
+  /** `[rating_percentile] min_ratings`. */
+  readonly needed: number
+  /** She has an import (#1538): Avaliar then shows "Traga o gosto" as a
+   * line. */
+  readonly imported: boolean
+  /** Her `birth_year:` (#1116), so the mode can ask a child's when it is
+   * missing (#1222); null without one. */
+  readonly birthYear: number | null
+  /** Her age today as the `child` Restrição reads it; null with no year
+   * or from 18 on. */
+  readonly childAge: number | null
+}
+
+/** The Pessoa and her Notas against the ruler's minimum. Fails
+ * `unknown_person` on a name of no one. */
+export const ratingProgress = (
+  request: RatingProgressRequest,
+): Effect.Effect<
+  RatingProgress,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore | Run
+> =>
+  Effect.gen(function* () {
+    const person = yield* resolvePerson(request.person)
+    const { weights } = yield* Environment
+    const rated = yield* (yield* Sqlite).read((db) =>
+      ownRatingCount(db, person.slug),
+    )
+    return {
+      person: person.slug,
+      name: person.name,
+      owner: person.owner,
+      rated,
+      needed: weights.rating_percentile.min_ratings,
+      imported: person.imports.length > 0,
+      birthYear: person.birthYear ?? null,
+      childAge: childAgeOn(person.birthYear, yield* requestToday),
+    }
+  })
+
+// Não vi (#2029): the Já vistos of a film that are not hers to delete from the film page.
+
+/** Her Fatos of the film that she can delete from here: those of her file. */
+const OWN_FACTS = "(fato_id LIKE 'vistos:%' OR fato_id LIKE 'diario:%')"
+
+/** The Fontes of her Já vistos of `film` that came from elsewhere (an import, a Sessão, a Relato), the latest first. */
+export const seenElsewhere = (
+  db: Connection,
+  person: string,
+  film: string,
+): Effect.Effect<string[], SqliteError> =>
+  Effect.map(
+    db.all(
+      `SELECT fonte, max(data) AS data FROM ja_vistos
+        WHERE pessoa = ? AND filme_id = ? AND NOT ${OWN_FACTS}
+        GROUP BY fonte ORDER BY data DESC, fonte`,
+      person,
+      film,
+    ),
+    (rows) => rows.map((row) => text(row, 'fonte')),
+  )

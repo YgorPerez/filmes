@@ -4,7 +4,7 @@
 // title, the body, the address the Aviso opens and its tag, one per
 // Session and kind, so a newer Aviso of the Session replaces the older.
 
-const ICON = '/icons/app-icon-192.png'
+const ICON = '/icons/app-icon-192.png?finder'
 
 /** Keeps the worker alive for `work`. A synthetic event (a test's) cannot
  * be extended, and the work runs anyway. */

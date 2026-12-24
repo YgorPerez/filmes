@@ -1,33 +1,30 @@
-// The Presentes' Vetos: they remove films from the Candidates before any
-// ordering (`recomendacao/vetos.py`).
-//
-// A Veto to an entity removes every film linked to it by some edge (genre,
-// director, actor...); a Veto to a film removes that film. A Veto to a genre
-// also removes the films of its subgenres, down Wikidata's P279
-// (`subclasses_wikidata`), and the films whose IMDb genre is the equivalent
-// of the vetoed genre or of one of those subgenres.
-//
-// A Veto to a tag group (a table of `tag_vetoes.toml`) removes the film with
-// one of the group's IMDb genres and one of its tags at the `[tag_vetoes]`
-// minimum, in the Tag Genome or in MovieLens' tags.csv. That path is "tags".
-//
-// Each film removed counts in the first path that took it, in this order:
-// direct, subgenres, IMDb genre.
-//
-// A Veto to a genre the request's Climas ask for ("nunca vê romance" with
-// the Clima romântico) is contradicted by the request: it stays in the
-// Pessoa's file but removes nothing in this recommendation, and the caller
-// warns about it (decision of the Dono of 2026-11-29, #436).
-
 import { Effect, Schema } from 'effect'
-import { WIKIDATA_GENRE } from '../catalog/genres.ts'
-import { Environment } from '../runtime/Environment.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Weights } from '../runtime/Weights.ts'
-import { text } from '../sqlite/row.ts'
+import { WIKIDATA_GENRE } from '../catalog/title.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+  type Weights,
+} from '../runtime/EngineError.ts'
+import { text, targetOf } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import { targetOf } from '../sqlite/vocabulary.ts'
 import type { TagRemoval } from './constraints.ts'
+
+// The Presentes' Vetos: they remove films from the Candidates before any ordering (`recomendacao/vetos.py`).
+//
+// A Veto to an entity removes every film linked to it by some edge (genre, director, actor...); a Veto to a film
+// removes that film. A Veto to a genre also removes the films of its subgenres, down Wikidata's P279
+// (`subclasses_wikidata`), and the films whose IMDb genre is the equivalent of the vetoed genre or of one of those
+// subgenres.
+//
+// A Veto to a tag group (a table of `tag_vetoes.toml`) removes the film with one of the group's IMDb genres and one
+// of its tags at the `[tag_vetoes]` minimum, in the Tag Genome or in MovieLens' tags.csv. That path is "tags".
+//
+// Each film removed counts in the first path that took it, in this order: direct, subgenres, IMDb genre.
+//
+// A Veto to a genre the request's Climas ask for ("nunca vê romance" with the Clima romântico) is contradicted by
+// the request: it stays in the Pessoa's file but removes nothing in this recommendation, and the caller warns about
+// it (decision of the Dono of 2026-11-29, #436).
 
 export interface TagGroup {
   /** How it reads, in Portuguese ("comédia boba"). */
@@ -218,7 +215,7 @@ export const taggedByGroup = (
   })
 
 /** A Veto the request contradicts, which removed nothing. */
-export interface LiftedVeto {
+interface LiftedVeto {
   readonly person: string
   readonly text: string
   readonly target: string

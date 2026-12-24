@@ -1,28 +1,23 @@
-// Como o app escolhe [choice settings] (#1000, map #985): the numbers of
-// `config/weights.toml` a Pessoa may set for herself. The minimum IMDb
-// rating and votes of a Candidate, for films and for Séries de TV; the
-// weight of each elo of the content path; and the bonuses the Regra adds
-// for the film itself (the IMDb rating, prizes, curated lists, critics, and
-// what the Época do grupo takes away).
-//
-// Her file keeps only the values off the default (`settings:` in her
-// frontmatter), so a value she never touched follows the config. In a
-// group the minimums take the strictest Presente and the bonuses the mean;
-// a Presente who set nothing counts with the defaults. The elo weights are
-// not merged: each Presente's apply only to her own Evidências (#1300), as
-// the old Ajuste did. The ranking runs on the config with the merged values
-// in place, and the Session's version records what it used off the default.
-//
-// The old Ajuste (`adjustments:`, map #454) is folded into the elo weights
-// (#1300): `none` is Não conta (0), `low` half the weight, `high` 1.5 times
-// it, over what she set for the elo. Her file keeps it until it is next
-// saved, when `settings.links` takes its place.
-
-import type { Level, Link } from '../evidence/strength.ts'
-import { pyFloat, pyInt } from '../compat/fact-id.ts'
+import type { Level, Link } from '../evidence/ruler.ts'
+import { pyFloat, pyInt } from '../compat/text.ts'
 import type { YamlMapping, YamlValue } from '../data/yaml.ts'
-import type { Weights } from '../runtime/Weights.ts'
+import type { Weights } from '../runtime/EngineError.ts'
 import type { TitleKind } from './candidates.ts'
+
+// Como o app escolhe [choice settings] (#1000, map #985): the numbers of `config/weights.toml` a Pessoa may set for
+// herself. The minimum IMDb rating and votes of a Candidate, for films and for Séries de TV; the weight of each elo
+// of the content path; and the bonuses the Regra adds for the film itself (the IMDb rating, prizes, curated lists,
+// critics, and what the Época do grupo takes away).
+//
+// Her file keeps only the values off the default (`settings:` in her frontmatter), so a value she never touched
+// follows the config. In a group the minimums take the strictest Presente and the bonuses the mean; a Presente who
+// set nothing counts with the defaults. The elo weights are not merged: each Presente's apply only to her own
+// Evidências (#1300), as the old Ajuste did. The ranking runs on the config with the merged values in place, and
+// the Session's version records what it used off the default.
+//
+// The old Ajuste (`adjustments:`, map #454) is folded into the elo weights (#1300): `none` is Não conta (0), `low`
+// half the weight, `high` 1.5 times it, over what she set for the elo. Her file keeps it until it is next saved,
+// when `settings.links` takes its place.
 
 /** The bonuses, by their key in `settings.bonuses`. */
 export const BONUSES = [
@@ -285,7 +280,7 @@ const LEGACY_LEVEL_FACTOR: Readonly<Record<Exclude<Level, 'normal'>, number>> =
   { none: 0, low: 0.5, high: 1.5 }
 
 /** An old Ajuste, as her file may still keep it. */
-export interface LegacyAdjustment {
+interface LegacyAdjustment {
   readonly link: Link
   readonly level: Exclude<Level, 'normal'>
 }

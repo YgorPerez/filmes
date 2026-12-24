@@ -3,8 +3,10 @@
 # nitro already bundles into `.output/server/` what the server imports, and
 # there is no `pnpm install` in here.
 #
-# The deploy builds the image on the VPS itself (`scripts/vps.ts`), with the
-# commit SHA in the name. To build and run it here:
+# The deploy builds it on GitHub Actions for linux/amd64 and pushes it to
+# ghcr.io/ygorperez/filmes-app:sha-<sha> (`.github/workflows/deploy.yml`);
+# the VPS only pulls it (`scripts/vps.ts`). The static assets Nginx serves
+# come out of its `/app/public`. To build and run it here:
 #
 #   pnpm build
 #   docker build -f frontend/Dockerfile -t filmes-app frontend/.output
@@ -26,7 +28,9 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     TZ=America/Sao_Paulo \
     FILMES_CONFIG=/app/config \
-    FILMES_CACHE=/data/cache.sqlite
+    FILMES_CACHE=/data/cache.sqlite \
+    FILMES_REPORTS_DB=/data/reports.sqlite \
+    FILMES_SOURCE_MAPS=/data/source-maps
 
 WORKDIR /app
 
@@ -50,6 +54,13 @@ USER node
 # Documents the default. `docker run`'s `-p` picks the outside port, the one
 # of the pair Nginx is not using (`scripts/vps.ts`).
 EXPOSE 3000
+
+# The commit the image was built from (`deploy.yml`): what the engine keeps
+# across a restart is kept under it, so a deploy never reads what older
+# code computed (`packages/engine/src/runtime/RestartStore.ts`, #1800).
+# Last, since it changes with every build.
+ARG FILMES_COMMIT
+ENV FILMES_COMMIT=${FILMES_COMMIT}
 
 # Each request goes to stdout as `GET /path 200 12ms`, without the query
 # (`src/platform/request-log.ts`), and that is what `docker logs` shows.

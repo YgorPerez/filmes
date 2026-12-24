@@ -1,12 +1,106 @@
-// TMDB (`filmes/sob_demanda/tmdb.py`): the film search by title and year,
-// for what Wikidata did not resolve in the Letterboxd import, and the card
-// (poster, Portuguese title, synopsis) of the Recommendation's films, and
-// the trailer (#289), the synopsis (#385) and where to watch it in Brazil
-// (#478) of the Cartaz's. Cached for 6 months, where to watch for 7 days
-// (availability changes); the key is FILMES_TMDB_CHAVE (the v3 key, sent as
-// `api_key`, or the v4 read token, sent in the header).
+import { pyStrip, letterboxdSlug } from '../compat/text.ts'
+import {
+  field,
+  jsonText,
+  list,
+  truthy,
+  getJson,
+  makeObtain,
+  ON_DEMAND_CONCURRENCY,
+  type Obtain,
+  type SourceProfile,
+  type Transport,
+  streamingServicesOf,
+  watchProvidersOf,
+  type StreamingService,
+  type WatchProviders,
+} from './Source.ts'
+import { createHash } from 'node:crypto'
+import { Context, Effect, Layer } from 'effect'
+import { classIndBadge, type ClassIndRating } from '../catalog/credits.ts'
+import type { EngineError, Environment } from '../runtime/EngineError.ts'
+import { Run } from '../runtime/Run.ts'
+import type { SqliteError } from '../sqlite/Sqlite.ts'
+import { SourceCache, type CachedAnswer } from './SourceCache.ts'
+
+// A name's photo and short summary from TMDB (#1536): the person found by her IMDb id (nm...) or her Wikidata id
+// through /find, then /person/<id>. Nothing here is a Fato nor touches the Recomendação; TMDB is credited on
+// `/creditos` and in the page's `attributions`.
+
+const PHOTOS = 'https://image.tmdb.org/t/p/w185'
+
+/** The longest summary the page shows, in letters. */
+const SUMMARY_MAX = 400
+
+export interface TmdbPerson {
+  /** The profile photo at w185; null with none. */
+  readonly photo: string | null
+  /** "1960-03-12"; null when TMDB does not know it. */
+  readonly birthday: string | null
+  /** "Lisboa, Portugal", as TMDB writes it; null with none. */
+  readonly placeOfBirth: string | null
+  /** The first lines of the biography, in pt-BR when TMDB has one,
+   * otherwise in English; null with neither. */
+  readonly biography: {
+    readonly text: string
+    readonly language: 'pt' | 'en'
+  } | null
+}
+
+/** The TMDB id of the first person a /find answered; undefined with none. */
+const foundPersonId = (body: unknown): string | undefined => {
+  const [person] = list(field(body, 'person_results'))
+  const id = field(person, 'id')
+  return truthy(id) && /^[0-9]+$/.test(String(id)) ? String(id) : undefined
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+
+/** The biography's first paragraph, cut at a sentence (or a word) when it
+ * runs past `SUMMARY_MAX`; null when it is empty. */
+const firstLines = (biography: string): string | null => {
+  const paragraph = biography
+    .split(/\n+/)
+    .map((p) => pyStrip(p))
+    .find((p) => p !== '')
+  if (paragraph === undefined) return null
+  if (paragraph.length <= SUMMARY_MAX) return paragraph
+  const head = paragraph.slice(0, SUMMARY_MAX)
+  const sentence = head.lastIndexOf('. ')
+  if (sentence > SUMMARY_MAX / 3) return head.slice(0, sentence + 1)
+  const word = head.lastIndexOf(' ')
+  return `${head.slice(0, word > 0 ? word : SUMMARY_MAX)}…`
+}
+
+/** The person of a /person answer in pt-BR, with the English biography
+ * when the pt-BR one is empty. */
+const personOf = (pt: unknown, en: unknown): TmdbPerson => {
+  const birthday = jsonText(field(pt, 'birthday'))
+  const place = pyStrip(jsonText(field(pt, 'place_of_birth')))
+  const ptBio = firstLines(jsonText(field(pt, 'biography')))
+  const enBio =
+    ptBio === null ? firstLines(jsonText(field(en, 'biography'))) : null
+  const photo = field(pt, 'profile_path')
+  return {
+    photo: truthy(photo) ? `${PHOTOS}${String(photo)}` : null,
+    birthday: DATE.test(birthday) ? birthday : null,
+    placeOfBirth: place === '' ? null : place,
+    biography:
+      ptBio !== null
+        ? { text: ptBio, language: 'pt' }
+        : enBio !== null
+          ? { text: enBio, language: 'en' }
+          : null,
+  }
+}
+
+// TMDB (`filmes/sob_demanda/tmdb.py`): the film search by title and year, for what Wikidata did not resolve in the
+// Letterboxd import, and the card (poster, Portuguese title, synopsis) of the Recommendation's films, and the
+// trailer (#289), the synopsis (#385) and where to watch it in Brazil (#478) of the Cartaz's. Cached for 6 months,
+// where to watch for 7 days (availability changes); the key is FILMES_TMDB_CHAVE (the v3 key, sent as `api_key`, or
+// the v4 read token, sent in the header).
 //
-// Fifteen requests, each one cache entry and one recording file:
+// Requests, each one cache entry and one recording file:
 //
 //     filme-<slug>-<year>-<hash>   GET /search/movie?query=<title>&primary_release_year=<year>
 //     serie-<slug>-<year>-<hash>   GET /search/tv?query=<title>&first_air_date_year=<year>
@@ -21,8 +115,12 @@
 //     lancamentos-<list>-BR        GET /movie/<now_playing|upcoming>?region=BR&language=pt-BR,
 //                                  every page into one entry, cached a day, for the
 //                                  Lançamentos (#640)
+//     estreia-<id>-BR              GET /movie/<id>/release_dates, the Brazilian theatrical
+//                                  date of a popular Lançamento (#1971), cached 6 months
 //     ficha-<id>                   GET /movie/<id>?language=pt-BR&append_to_response=credits,
-//                                  for what tells two films of the same title apart
+//                                  for what tells two films of the same title apart,
+//                                  and the row a rebuild gives a Filme acrescentado the
+//                                  dumps lack (#2460)
 //     extras-<id>                  GET /movie/<id>?language=pt-BR&append_to_response=credits,
 //                                  release_dates,images,alternative_titles,keywords,
 //                                  recommendations&include_image_language=pt,null,en, for
@@ -38,25 +136,24 @@
 //     provedores-filme-BR          GET /watch/providers/movie?watch_region=BR&language=pt-BR,
 //                                  the streaming services of Brazil a Casa picks from (#494)
 //
-// A Série de TV [show] (#510) has the same /find, which answers it in
-// `tv_results` instead of `movie_results`; its trailer and English synopsis
-// come from /tv/<id> under their own keys (a TMDB tv id and a movie id may
-// be the same number), and so does its age rating:
+// A Série de TV [show] (#510) has the same /find, which answers it in `tv_results` instead of `movie_results`; its
+// trailer and English synopsis come from /tv/<id> under their own keys (a TMDB tv id and a movie id may be the same
+// number), and so does its age rating:
 //
 //     videos-tv-<id>               GET /tv/<id>/videos?language=pt-BR&include_video_language=pt,en
 //     sinopse-tv-<id>-pt-BR        GET /tv/<id>?language=pt-BR, when the /find
 //                                  gave no pt-BR overview for the show (#934)
 //     sinopse-tv-<id>-en-US        GET /tv/<id>?language=en-US
+//     temporada-<id>-<season>-pt-BR GET /tv/<id>/season/<season>?language=pt-BR
 //     classificacao-tv-<id>        GET /tv/<id>/content_ratings, for the `child` Restrição
 //
-// A TV Time backup names a show by its TheTVDB id (#517); when Wikidata's
-// P4835 does not place it, the import asks the same SEARCH profile:
+// A TV Time backup names a show by its TheTVDB id (#517); when Wikidata's P4835 does not place it, the import asks
+// the same SEARCH profile:
 //
 //     find-tvdb-<id>               GET /find/<id>?external_source=tvdb_id, for the TMDB tv id
 //     externos-tv-<id>             GET /tv/<id>/external_ids, for the show's imdb_id
 //
-// A name's page (#1536) asks for the person, by her IMDb id when the
-// Catálogo has one, else by her Wikidata id:
+// A name's page (#1536) asks for the person, by her IMDb id when the Catálogo has one, else by her Wikidata id:
 //
 //     find-<nm...>-pt-BR           GET /find/<nm>?external_source=imdb_id&language=pt-BR
 //     find-<Q...>-pt-BR            GET /find/<Q>?external_source=wikidata_id&language=pt-BR
@@ -65,42 +162,14 @@
 //     pessoa-<id>-en-US            GET /person/<id>?language=en-US, the English biography
 //                                  when the pt-BR one is empty
 //
-// Wikidata's TMDB tv id (P4983) is not asked: the /find the card needs
-// anyway gives the same id.
+// Wikidata's TMDB tv id (P4983) is not asked: the /find the card needs anyway gives the same id.
 //
-// The search takes the title as the export gave it; the hash tells apart
-// titles with the same slug. The import and the card are two profiles of the
-// one API, as in the Python (`TMDB` and `CapasTMDB`): each is switched off
-// on its own and warns with its own consequence; the trailer, the
-// synopsis, where to watch and the extras belong to the card. The trailer is the official one on YouTube, in pt-BR if there is
-// one, else in English: a link, never a player. The synopsis is the pt-BR
-// overview, else the English one. TMDB's terms ask for
-// `TMDB_ATTRIBUTION` wherever its data shows.
-
-import { createHash } from 'node:crypto'
-import { Context, Effect, Layer } from 'effect'
-import { letterboxdSlug, pyStrip } from '../compat/index.ts'
-import { classIndBadge, type ClassIndRating } from '../catalog/age-rating.ts'
-import type { EngineError } from '../runtime/EngineError.ts'
-import type { Environment } from '../runtime/Environment.ts'
-import { Run } from '../runtime/Run.ts'
-import type { SqliteError } from '../sqlite/Sqlite.ts'
-import { field, list, jsonText, truthy } from './json.ts'
-import {
-  getJson,
-  makeObtain,
-  type Obtain,
-  type SourceProfile,
-  type Transport,
-} from './Source.ts'
-import { SourceCache, type CachedAnswer } from './SourceCache.ts'
-import {
-  streamingServicesOf,
-  watchProvidersOf,
-  type StreamingService,
-  type WatchProviders,
-} from './WatchProviders.ts'
-import { foundPersonId, personOf, type TmdbPerson } from './TmdbPerson.ts'
+// The search takes the title as the export gave it; the hash tells apart titles with the same slug. The import and
+// the card are two profiles of the one API, as in the Python (`TMDB` and `CapasTMDB`): each is switched off on its
+// own and warns with its own consequence; the trailer, the synopsis, where to watch and the extras belong to the
+// card. The trailer is the official one on YouTube, in pt-BR if there is one, else in English: a link, never a
+// player. The synopsis is the pt-BR overview, else the English one. TMDB's terms ask for `TMDB_ATTRIBUTION`
+// wherever its data shows.
 
 export const TMDB_NAME = 'TMDB'
 export const TMDB_ATTRIBUTION = {
@@ -142,6 +211,10 @@ const RELEASES: SourceProfile = {
   validityDays: 1,
   withoutIt: 'a lista de Lançamentos sai vazia',
 }
+
+/** A Lançamento's Brazilian date: the extras' 6 months, and the
+ * Lançamentos' warning. */
+const RELEASE_DATES: SourceProfile = { ...RELEASES, validityDays: 182 }
 
 /** The pages a release list reads at most: TMDB's Brazil lists have a few. */
 const RELEASE_PAGES = 10
@@ -260,15 +333,24 @@ const runtimeOf = (answer: CachedAnswer | undefined) => {
   return truthy(minutes) ? Number(minutes) : undefined
 }
 
-/** What tells two films of the same title apart (#274): the directors,
- * the runtime, the production countries (ISO 3166-1), the original
- * language (ISO 639-1) and the pt-BR synopsis, when TMDB has one. */
+/** TMDB's sheet of a film (`ficha-<id>`): what tells two films of the
+ * same title apart (#274), the directors, the runtime, the production
+ * countries (ISO 3166-1), the original language (ISO 639-1) and the pt-BR
+ * synopsis, when TMDB has one; and what a Filme acrescentado's page and
+ * row take from it (#2460, #2461): the pt-BR genres, the pt-BR and original
+ * titles and the year of its release date. */
 export interface TmdbMovie {
   readonly directors: ReadonlyArray<string>
   readonly runtime: number | null
   readonly countries: ReadonlyArray<string>
   readonly language: string | null
   readonly overviewPt: string | null
+  readonly genres: ReadonlyArray<string>
+  /** The pt-BR title; null with none. */
+  readonly title: string | null
+  /** The original title, else the pt-BR one; null with neither. */
+  readonly originalTitle: string | null
+  readonly year: number | null
 }
 
 const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
@@ -290,6 +372,21 @@ const detailsOf = (answer: CachedAnswer | undefined): TmdbMovie | null => {
         ? language
         : null,
     overviewPt: pyStrip(jsonText(field(body, 'overview'))) || null,
+    ...sheetTitlesOf(body),
+  }
+}
+
+/** The genres, titles and year of TMDB's sheet. */
+const sheetTitlesOf = (body: unknown) => {
+  const title = jsonText(field(body, 'title')) || null
+  const year = /^(\d{4})-/.exec(jsonText(field(body, 'release_date')))
+  return {
+    genres: list(field(body, 'genres'))
+      .map((genre) => jsonText(field(genre, 'name')))
+      .filter(Boolean),
+    title,
+    originalTitle: jsonText(field(body, 'original_title')) || title,
+    year: year === null ? null : Number(year[1]),
   }
 }
 
@@ -407,7 +504,7 @@ const contentRatingOf = (
 }
 
 /** One actor of TMDB's cast. */
-export interface ExtrasCastMember {
+interface ExtrasCastMember {
   readonly tmdbId: number
   readonly name: string
   readonly character: string | null
@@ -541,6 +638,24 @@ const extrasOf = (
   }
 }
 
+/** The BR theatrical date (type 3), else the earliest premiere, limited
+ * or theatrical one (#1971); `null` with neither. */
+const brReleaseDateOf = (answer: CachedAnswer | undefined): string | null => {
+  const dates = list(field(answer?.body, 'results'))
+    .filter(isBr)
+    .flatMap((country) => list(field(country, 'release_dates')))
+    .flatMap((release) => {
+      const day = jsonText(field(release, 'release_date')).slice(0, 10)
+      const type = field(release, 'type')
+      return /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+        (type === 1 || type === 2 || type === 3)
+        ? [{ day, type }]
+        : []
+    })
+    .toSorted((a, b) => a.day.localeCompare(b.day))
+  return (dates.find((d) => d.type === 3) ?? dates[0])?.day ?? null
+}
+
 /** The `extras-<id>` request (#563, #1403): one page, asked again when
  * the cached answer is from before #1403. */
 const extrasRequest = (id: string) =>
@@ -581,9 +696,40 @@ const staleExtrasIn = (cache: SourceCache['Service'], tconst: string) =>
     return cached !== undefined && !isCurrentExtras(cached)
   })
 
+interface EpisodeDetails {
+  readonly title?: string
+  readonly synopsis?: string
+  readonly still?: string
+}
+
+function episodeDetails(body: unknown, season: number) {
+  const details = new Map<number, EpisodeDetails>()
+  for (const row of list(field(body, 'episodes'))) {
+    const number = field(row, 'episode_number')
+    if (field(row, 'season_number') !== season || typeof number !== 'number')
+      continue
+    const title = jsonText(field(row, 'name')).trim()
+    const synopsis = jsonText(field(row, 'overview')).trim()
+    const still = jsonText(field(row, 'still_path'))
+    details.set(number, {
+      ...(title && { title }),
+      ...(synopsis && { synopsis }),
+      ...(still.startsWith('/') && {
+        // As wide as the episode's card, which leads with it (#2976).
+        still: 'https://image.tmdb.org/t/p/w780' + still,
+      }),
+    })
+  }
+  return details
+}
+
 export class Tmdb extends Context.Service<
   Tmdb,
   {
+    readonly season: (
+      show: string,
+      season: number,
+    ) => Effect.Effect<ReadonlyMap<number, EpisodeDetails>, SourceError, Run>
     /** The film search's results; `undefined` when TMDB is out. */
     readonly movies: (
       title: string,
@@ -614,6 +760,11 @@ export class Tmdb extends Context.Service<
     readonly releases: (
       list: ReleaseList,
     ) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
+    /** A Lançamento's Brazilian theatrical date (#1971), `YYYY-MM-DD`;
+     * `null` with no answer or no BR date. */
+    readonly releaseDateBr: (
+      tmdbId: number,
+    ) => Effect.Effect<string | null, SourceError, Run>
     /** `imdbId` for the Lançamentos, which warn as their own. */
     readonly releaseImdbId: (
       tmdbId: string | number,
@@ -627,11 +778,20 @@ export class Tmdb extends Context.Service<
     readonly details: (
       tmdbId: string | number,
     ) => Effect.Effect<TmdbMovie | null, SourceError, Run>
+    /** The same sheet, by IMDb id. */
+    readonly detailsByImdbId: (
+      tconst: string,
+    ) => Effect.Effect<TmdbMovie | null, SourceError, Run>
     /** Whether the search went off in this request (the import tells "no
      * answer" from "not found" by it). */
     readonly searchDisabled: Effect.Effect<boolean, never, Run>
     /** Poster, Portuguese title and overview, from one pt-BR lookup. */
     readonly card: (tconst: string) => Effect.Effect<Card, SourceError, Run>
+    /** Batched `card` lookup: reads cached `/find/<id>` entries in one
+     * `SourceCache` query (or in-memory LRU) and only fetches misses. */
+    readonly cards: (
+      tconsts: ReadonlyArray<string>,
+    ) => Effect.Effect<ReadonlyMap<string, Card>, SourceError, Run>
     /** The pt-BR title and the original one, from the card's lookup;
      * `null` with no answer or no title. */
     readonly titles: (
@@ -714,6 +874,15 @@ export class Tmdb extends Context.Service<
             })
           : Effect.undefined
 
+      const sheet = (tmdbId: string | number) => {
+        const id = String(tmdbId)
+        if (!TMDB_ID.test(id)) return Effect.undefined
+        return ask(SEARCH, `ficha-${id}`, `/movie/${id}`, {
+          language: 'pt-BR',
+          append_to_response: 'credits',
+        })
+      }
+
       return Tmdb.of({
         movies: search('filme', '/search/movie', 'primary_release_year'),
         series: search('serie', '/search/tv', 'first_air_date_year'),
@@ -751,6 +920,18 @@ export class Tmdb extends Context.Service<
             ),
             results,
           ),
+        releaseDateBr: (tmdbId) => {
+          const id = String(tmdbId)
+          if (!TMDB_ID.test(id)) return Effect.succeed(null)
+          return Effect.map(
+            ask(
+              RELEASE_DATES,
+              `estreia-${id}-BR`,
+              `/movie/${id}/release_dates`,
+            ),
+            brReleaseDateOf,
+          )
+        },
         releaseImdbId: imdbIdWith(ask, RELEASES),
         runtime: (tmdbId) => {
           const id = String(tmdbId)
@@ -760,19 +941,44 @@ export class Tmdb extends Context.Service<
             runtimeOf,
           )
         },
-        details: (tmdbId) => {
-          const id = String(tmdbId)
-          if (!TMDB_ID.test(id)) return Effect.succeed(null)
-          return Effect.map(
-            ask(SEARCH, `ficha-${id}`, `/movie/${id}`, {
-              language: 'pt-BR',
-              append_to_response: 'credits',
-            }),
-            detailsOf,
-          )
-        },
+        details: (tmdbId) => Effect.map(sheet(tmdbId), detailsOf),
+        detailsByImdbId: (tconst) =>
+          Effect.gen(function* () {
+            const found = foundOf(yield* find(tconst))
+            const id = idOf(found)
+            if (found?.path !== '/movie' || id === undefined) return null
+            return detailsOf(yield* sheet(id))
+          }),
         searchDisabled,
         card: (tconst) => Effect.map(find(tconst), cardOf),
+        cards: (tconsts) =>
+          Effect.gen(function* () {
+            const unique = [...new Set(tconsts)]
+            const out = new Map<string, Card>()
+            if (unique.length === 0) return out
+            const valid = unique.filter((id) => TCONST.test(id))
+            const { today } = yield* Run
+            const keys = valid.map((id) => `find-${id}-pt-BR`)
+            const cached = yield* cache.readMany(POSTERS.folder, keys, today)
+            const misses: string[] = []
+            for (const id of valid) {
+              const hit = cached.get(`find-${id}-pt-BR`)
+              if (hit !== undefined) out.set(id, cardOf(hit))
+              else misses.push(id)
+            }
+            if (misses.length > 0) {
+              const fetched = yield* Effect.forEach(
+                misses,
+                (id) =>
+                  Effect.map(find(id), (res) => [id, cardOf(res)] as const),
+                {
+                  concurrency: ON_DEMAND_CONCURRENCY,
+                },
+              )
+              for (const [id, card] of fetched) out.set(id, card)
+            }
+            return out
+          }),
         titles: (tconst) => Effect.map(find(tconst), titlesOf),
         trailer: (tconst) =>
           Effect.gen(function* () {
@@ -784,9 +990,26 @@ export class Tmdb extends Context.Service<
                 POSTERS,
                 `videos-${found.prefix}${id}`,
                 `${found.path}/${id}/videos`,
-                { language: 'pt-BR', include_video_language: 'pt,en' },
+                {
+                  language: 'pt-BR',
+                  include_video_language: 'pt,en',
+                },
               ),
             )
+          }),
+        season: (show, season) =>
+          Effect.gen(function* () {
+            const found = foundOf(yield* find(show))
+            const id = idOf(found)
+            if (found?.path !== '/tv' || id === undefined)
+              return new Map<number, EpisodeDetails>()
+            const answer = yield* ask(
+              POSTERS,
+              `temporada-${id}-${season}-pt-BR`,
+              `/tv/${id}/season/${season}`,
+              { language: 'pt-BR' },
+            )
+            return episodeDetails(answer?.body, season)
           }),
         contentRating: (tconst) =>
           Effect.gen(function* () {

@@ -1,12 +1,3 @@
-// `evaluate --replay-sessions` (#553): each Session's first request, rerun
-// with today's engine on the day it was asked, against what that Session
-// went on to refuse. The baseline the fixes of map #454 measure against.
-//
-// One read-only connection, as `evaluate`'s offline cut: TEMP views shadow
-// the Facts and Sessions with only those dated before the cut, which moves
-// from Session to Session. Nothing is written, and the Aposta is left out
-// (it is a draw, not the Regra).
-
 import { Effect } from 'effect'
 import {
   isMapping,
@@ -26,10 +17,16 @@ import type { EngineError } from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { billboardSource } from '../sessions/facts.ts'
 import { readSession, sessionIds, sessionVersions } from '../sessions/file.ts'
-import { versionRequest } from '../sessions/redo-request.ts'
-import { storedIn } from '../sessions/redo.ts'
+import { versionRequest, storedIn } from '../sessions/redo.ts'
 import { num, text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+
+// `evaluate --replay-sessions` (#553): each Session's first request, rerun with today's engine on the day it was
+// asked, against what that Session went on to refuse. The baseline the fixes of map #454 measure against.
+//
+// One read-only connection, as `evaluate`'s offline cut: TEMP views shadow the Facts and Sessions with only those
+// dated before the cut, which moves from Session to Session. Nothing is written, and the Aposta is left out (it is
+// a draw, not the Regra).
 
 /** How many films of the top each Session is measured on. */
 const TOP = 5

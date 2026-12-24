@@ -32,22 +32,30 @@
 
 import { basename, join, resolve } from 'node:path'
 import {
+  EngineError,
+  copyAndMigrateDatabase,
   everyoneFollows,
   exportData,
   importData,
+  inspectDatabaseSchema,
   makeEngine,
   nightlyBackup,
   openEveryProfile,
   trimKeepers,
+  votingReport,
   type Engine,
+  type SchemaMigration,
 } from '@filmes/engine'
 import { REPO } from './db-build.ts'
 
 const USAGE = [
   'Usage: pnpm data:import <filmes-dados> <users.sqlite>',
+  '       FILMES_USERS_DB=… pnpm data:voting',
   '       pnpm data:export <users.sqlite> <folder>',
   '       FILMES_USERS_DB=… FILMES_DADOS=… FILMES_BACKUPS=… pnpm data:nightly',
   '       FILMES_USERS_DB=… pnpm data:social profiles|follows|keepers <slug> [--apply]',
+  '       node frontend/scripts/data-store.ts migrate-check <source.sqlite>',
+  '       node frontend/scripts/data-store.ts migrate <source.sqlite> <destination.sqlite>',
 ].join('\n')
 
 /** The nightly's outcome without what could name a Pessoa: the copy's file
@@ -106,6 +114,12 @@ const parse = (
   env: Record<string, string | undefined>,
 ) => {
   const [command, first, second, ...rest] = argv
+  if (command === 'voting' && first === undefined && env.FILMES_USERS_DB)
+    return {
+      usersDb: env.FILMES_USERS_DB,
+      run: (engine: Engine) => engine.run(votingReport),
+      countsOnly: true,
+    }
   if (command === 'nightly' && first === undefined && env.FILMES_USERS_DB)
     return { usersDb: env.FILMES_USERS_DB, run: nightlySummary }
   if (command === 'social') {
@@ -129,19 +143,55 @@ const parse = (
   return null
 }
 
-/** Runs `data:<command>`; returns the exit code. */
-export async function runDataStore({
-  argv,
-  env,
-  print,
-}: {
+interface DataStoreArgs {
   /** `import <filmes-dados> <users.sqlite>`, `export <users.sqlite>
-   * <folder>`, `nightly` or `social <part> [<slug>] [--apply]`. */
+   * <folder>`, `nightly`, `social <part> [<slug>] [--apply]`,
+   * `migrate-check <source.sqlite>`, or `migrate <source.sqlite>
+   * <destination.sqlite>`. */
   argv: readonly string[]
   env: Record<string, string | undefined>
   /** Where the outcome's JSON goes. */
   print: (text: string) => void
-}): Promise<number> {
+  /** Overrides target version and migrations for offline tests. */
+  migrationOptions?: {
+    readonly target?: number
+    readonly migrations?: ReadonlyArray<SchemaMigration>
+  }
+}
+
+async function runMigration({ argv, print, migrationOptions }: DataStoreArgs) {
+  const [command, first, second] = argv
+  const expected = command === 'migrate-check' ? 2 : 3
+  if (!first || argv.length !== expected) {
+    print(USAGE)
+    return 2
+  }
+  const source = resolve(first)
+  try {
+    const result =
+      second === undefined
+        ? inspectDatabaseSchema(source, migrationOptions)
+        : await copyAndMigrateDatabase({
+            source,
+            destination: resolve(second),
+            ...migrationOptions,
+          })
+    print(JSON.stringify(result))
+    return 0
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    const code = error instanceof EngineError ? error.code : 'internal'
+    print(JSON.stringify({ error: { code, message } }))
+    return 1
+  }
+}
+
+/** Runs `data:<command>`; returns the exit code. */
+export async function runDataStore(args: DataStoreArgs): Promise<number> {
+  const { argv, env, print } = args
+  if (argv[0] === 'migrate-check' || argv[0] === 'migrate')
+    return runMigration(args)
+
   const parsed = parse(argv, env)
   if (parsed === null) {
     print(USAGE)

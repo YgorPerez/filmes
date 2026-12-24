@@ -13,6 +13,7 @@ import {
   loginAsBruno,
   makeBrunoAdmin,
   openVia,
+  reactHydrated,
   section,
   snap,
   test,
@@ -30,11 +31,11 @@ test('the admin consults the database, read-only', async ({ page }, info) => {
   await snap(page, info, 'operacoes')
 
   const consult = section(page, 'Consultar o banco')
-  await consult
-    .getByLabel('SQL')
-    .fill(
-      "SELECT slug, nome FROM pessoas WHERE slug IN ('bruno', 'iara') ORDER BY slug",
-    )
+  const sql = consult.getByLabel('SQL')
+  await reactHydrated(sql)
+  await sql.fill(
+    "SELECT slug, nome FROM pessoas WHERE slug IN ('bruno', 'iara') ORDER BY slug",
+  )
   await consult.getByRole('button', { name: 'Consultar' }).click()
   await expect(page).toHaveURL(/\/operacoes\?sql=/)
   const table = consult.getByRole('table')
@@ -47,7 +48,9 @@ test('the admin consults the database, read-only', async ({ page }, info) => {
   await expect(consult.getByRole('status')).toHaveText('2 linhas.')
   await snap(page, info, 'operacoes-consulta')
 
-  await consult.getByLabel('SQL').fill('DELETE FROM pessoas')
+  // Consultar opened the page again.
+  await reactHydrated(sql)
+  await sql.fill('DELETE FROM pessoas')
   await consult.getByRole('button', { name: 'Consultar' }).click()
   await expect(consult.getByRole('alert')).toContainText(
     'O console só lê o banco. Use um SELECT.',
@@ -55,6 +58,36 @@ test('the admin consults the database, read-only', async ({ page }, info) => {
   await expect(consult.getByRole('alert')).toContainText('read_only')
   await snap(page, info, 'operacoes-consulta-recusada')
 })
+
+// The worker would answer the scripts the test holds.
+const heldTest = test.extend({ serviceWorkers: 'block' })
+
+heldTest(
+  'the SQL field takes no text the page would lose as it hydrates',
+  async ({ page }) => {
+    await loginAsBruno(page)
+    const scripts = Promise.withResolvers<void>()
+    await page.route('**/assets/*.js', async (route) => {
+      await scripts.promise
+      await route.continue()
+    })
+    const last = 'SELECT nome FROM pessoas'
+    await page.goto('/operacoes?sql=' + encodeURIComponent(last), {
+      waitUntil: 'commit',
+    })
+    const sql = section(page, 'Consultar o banco').getByLabel('SQL')
+    await expect(sql).toHaveValue(last)
+    await sql.focus()
+    await expect(sql).not.toBeFocused()
+
+    scripts.resolve()
+    await reactHydrated(sql)
+    await sql.focus()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' LIMIT 1')
+    await expect(sql).toHaveValue(last + ' LIMIT 1')
+  },
+)
 
 /** An Avaliar whose post the server refuses: the button waits while it
  * goes, and the form stays as it was. */
@@ -67,15 +100,21 @@ async function refusedEvaluation(
     root.dataset.evaluation = 'open'
   })
   const { promise, resolve } = Promise.withResolvers<void>()
-  await page.route(
-    '**/operacoes/acao',
-    async (route) => {
-      if (route.request().isNavigationRequest()) return route.continue()
-      await promise
-      await route.fulfill({ json: { to: '/operacoes?erro=pedido' } })
-    },
-    { times: 1 },
-  )
+  let refused = false
+  await page.route('**/_serverFn/**', async (route) => {
+    const body = route.request().postData()
+    if (
+      refused ||
+      route.request().method() !== 'POST' ||
+      !body?.includes('"kind"') ||
+      !body.includes('"grid"') ||
+      !body.includes('"evaluate"')
+    )
+      return route.continue()
+    refused = true
+    await promise
+    await route.continue({ postData: body.replace('"evaluate"', '"invalid"') })
+  })
 
   const grid = evaluation.getByRole('checkbox', {
     name: 'Testar outras combinações de pesos',
@@ -95,6 +134,7 @@ async function refusedEvaluation(
   await expect(page.getByRole('alert')).toContainText(
     'Esse pedido não veio desta tela. Use o botão da ação.',
   )
+  expect(refused).toBe(true)
   await expect(grid).toBeChecked()
   await expect(
     evaluation.getByRole('button', { name: 'Avaliar', exact: true }),
@@ -172,4 +212,42 @@ test('the admin replays the Sessions in the worker while the site answers', asyn
     replay.getByRole('button', { name: 'Repetir de novo' }),
   ).toBeVisible()
   await snap(page, info, 'operacoes-repetir')
+})
+
+/** The film page's play button. */
+const watch = (page: Page) =>
+  page.getByRole('button', { name: 'Assistir filme' })
+
+test('the admin stops a Casa from playing and lets it play again', async ({
+  page,
+}, info) => {
+  await loginAsBruno(page)
+  // Before: her Casa plays, and the film page offers Assistir.
+  await page.goto('/filme/tt9000102')
+  await expect(watch(page)).toBeVisible()
+  await snap(page, info, 'filme-com-reproducao')
+  await page.goto('/operacoes#reproducao')
+  const casas = section(page, 'Reprodução nas Casas')
+  const casa = casas.getByRole('listitem').filter({ hasText: 'Casa do Bruno' })
+  await expect(casa).toContainText('Liberada em')
+  await snap(page, info, 'operacoes-reproducao', casas)
+
+  await casa.getByRole('button', { name: 'Bloquear Casa do Bruno' }).click()
+  await expect(casas.getByRole('status')).toHaveText(
+    'A Casa não reproduz mais.',
+  )
+  await expect(casa).toContainText('Sem reprodução')
+  await snap(page, info, 'operacoes-reproducao-bloqueada', casas)
+
+  // Her only Casa plays nothing: the film page says so in place of Assistir.
+  await page.goto('/filme/tt9000102')
+  await expect(
+    page.getByText('A reprodução não está liberada nas suas Casas.'),
+  ).toBeVisible()
+  await expect(watch(page)).toHaveCount(0)
+  await snap(page, info, 'filme-sem-reproducao')
+
+  await page.goto('/operacoes#reproducao')
+  await casa.getByRole('button', { name: 'Liberar Casa do Bruno' }).click()
+  await expect(casa).toContainText('Liberada em')
 })

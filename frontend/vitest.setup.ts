@@ -1,6 +1,15 @@
 // What the DOM tests' happy-dom needs to read like the page in a browser.
 // The node tests (scripts, lint) load it too, with no DOM: it does nothing
 // there.
+import { beforeEach } from 'vite-plus/test'
+
+// Nova Sessão saves a real draft in localStorage. Each test starts a fresh
+// browser page, so carry no request draft from the preceding test case.
+if (typeof localStorage !== 'undefined')
+  beforeEach(() => {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith('filmes-pedido:')) localStorage.removeItem(key)
+  })
 
 // happy-dom loads no image and calls every <img> complete with no width,
 // which the covers read as a poster that failed. In a browser the poster
@@ -32,6 +41,8 @@ function fieldsetDisabled(form: HTMLFormElement) {
 // submit event's submitter, which `new FormData(form, submitter)` refuses;
 // a browser gives null.
 if (typeof HTMLFormElement !== 'undefined') {
+  // DOM tests stub the transport before any screen binds its server function.
+  await import('./src/ui/mutation.fixture')
   const Base = globalThis.FormData
   globalThis.FormData = class extends Base {
     constructor(form?: HTMLFormElement, submitter?: HTMLElement | null) {
@@ -39,6 +50,11 @@ if (typeof HTMLFormElement !== 'undefined') {
       for (const control of off) control.disabled = true
       try {
         super(form, submitter === form ? null : submitter)
+        // happy-dom does not emit the browser's formdata event.
+        if (form)
+          form.dispatchEvent(
+            Object.assign(new Event('formdata'), { formData: this }),
+          )
       } finally {
         for (const control of off) control.disabled = false
       }

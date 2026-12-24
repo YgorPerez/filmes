@@ -1,8 +1,428 @@
-import type { ReactNode } from 'react'
-import { MY_DATA_ZIP } from '#/content/paths'
+import { Input } from './shadcn/input'
+import { SessionButton } from './session-button'
+import { AppLink, BusyLabel, Button } from './ds/button'
+import { deleteAccount } from '#/content/people'
+import { MutationForm, PostAnswers, ValidatedForm } from './post-form'
+import { useId, type ReactNode, useEffect, useState, useRef } from 'react'
+import type { AccountDeletion, RestoreReport } from '@filmes/engine'
+import {
+  ACCOUNT_DELETION_PAGE,
+  type AccountDeletionError,
+  MY_DATA_ZIP,
+  myTastePath,
+} from '#/content/paths'
+import { longDate, YOU_BACK, shortDate } from './dates'
 import { buttonClass } from './ds/button-class'
+import { Icon } from './ds/icons'
+import { FieldLabel } from './ds/chip'
+import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
-import { MY_DATA } from './my-data.copy'
+import { Alert, PlainNotice } from './ds/notice'
+import { restoreSubmit } from '#/content/import-actions'
+import { RESTORE_PATH, type RestoreRefusal } from '#/content/person-action'
+import { FilePicker } from './ds/file-picker'
+import {
+  MY_DATA_RESTORE,
+  PUSH_SETTINGS as COPY,
+  PUSH_OFFER,
+} from './account-labels'
+import type { PushDeviceView, PushSettingsView } from '#/platform/push'
+import {
+  currentEndpoint,
+  pushPermission,
+  PushError,
+  pushSupport,
+  removeDevice,
+  setKinds,
+  turnOff,
+  turnOn,
+  type PushFailure,
+  nextKinds,
+  serverTakesPush,
+  subscribedForLink,
+  turnOnForLink,
+  type PushLink,
+} from './my-taste-queries'
+import { openStorage } from './billboard-marks'
+import { useBlocker } from '@tanstack/react-router'
+import { Sheet } from './ds/sheet'
+import { Checkbox } from './shadcn/checkbox'
+import { Switch } from './shadcn/switch'
+
+// "Excluir minha conta" (#606), in the words of research #590.
+
+const ACCOUNT_DELETION = {
+  title: 'Excluir minha conta',
+  link: 'Excluir minha conta',
+  /** Its slip's stub on Meu gosto's Conta (#926). */
+  zone: 'Zona de perigo',
+  linkLead:
+    'Apaga sua conta e seu gosto, sem volta. Antes de apagar, a página diz o que sai e o que fica por um tempo.',
+  goesNow: 'Isto apaga agora, sem volta:',
+  goes: [
+    'sua conta e o login com o Google;',
+    'seu gosto: Notas, Já vistos, Vetos, Declarados, histórico, listas, curtidas, comentários e quem você segue;',
+    'as Pessoas que só você cuida e as Sessões que só você vê;',
+    'a conexão com o Trakt.',
+  ],
+  keptPeople: (names: string) => `As Pessoas que só você cuida: ${names}.`,
+  others:
+    'Nas Sessões de outras pessoas, você aparece como "Pessoa excluída", sem suas reações e votos.',
+  staysTitle: 'O que fica por um tempo:',
+  backupsLabel: 'Cópias de segurança:',
+  backups: (date: string) =>
+    ` ficam até ${date}. Só servem para pôr o site de volta se ele quebrar, e aí sua conta é apagada de novo antes de o site voltar.`,
+  externalLabel: 'Cópia fora do site:',
+  external: ' apagada na madrugada seguinte.',
+  notOursTitle: 'O que não depende de nós:',
+  trakt:
+    'o que já foi enviado ao seu Trakt fica na sua conta de lá; apague em trakt.tv se quiser.',
+  again:
+    'Se entrar de novo com o mesmo Google, você começa uma conta nova, vazia.',
+  confirm: (handle: string) => `Para confirmar, digite ${handle}`,
+  submit: 'Excluir minha conta',
+  cancel: 'Cancelar',
+  errors: {
+    handle: 'O que você digitou não é o seu nome de usuário. Nada foi apagado.',
+    indisponivel:
+      'Este servidor ainda não exclui contas. Nada foi apagado; tente de novo mais tarde.',
+    falha:
+      'Não deu para excluir a conta. Nada foi apagado; tente de novo daqui a pouco.',
+  },
+  unavailable:
+    'Este servidor ainda não exclui contas: os dados ainda moram no histórico do git. Tente de novo depois da mudança para o banco.',
+} as const
+
+// "Baixar meus dados" on Meu gosto (#605, LGPD art. 18).
+const MY_DATA = {
+  title: 'Seus dados',
+  lead: 'Um ZIP com tudo o que a sua Conta guarda: as suas Pessoas, com os episódios vistos e os Favoritos, as Sessões que você vê, as suas Casas, os seus aparelhos e o que você escreveu. O site monta o arquivo na hora e não guarda cópia.',
+  download: 'Baixar meus dados',
+} as const
+
+// "Excluir minha conta" (#606, research #590): what goes at once, what stays for a while (the backups, with the
+// date), what is not ours (Trakt), and her handle typed to confirm. Success logs her out.
+
+const panel = 'flex flex-col gap-2'
+const list = 'flex list-disc flex-col gap-1.5 pl-3.5'
+
+// Each wrong confirmation starts over, even when the URL already says erro=handle. Wait for navigation to finish
+// before restoring the viewport.
+function afterConfirmation(to: string, form: HTMLFormElement) {
+  if (to !== `${ACCOUNT_DELETION_PAGE}?erro=handle`) return false
+  return () => {
+    form.reset()
+    window.scrollTo({ top: 0, behavior: 'instant' })
+  }
+}
+
+/** The confirmation page; `deletion` null when this server cannot delete
+ * a Conta (the git store). `back` leaves it: Você, or the sign-up step for
+ * a Conta that has not given it (#2534). */
+export function AccountDeletionScreen({
+  deletion,
+  error,
+  back = YOU_BACK,
+  cancel = myTastePath('conta'),
+}: {
+  deletion: AccountDeletion | null
+  error?: AccountDeletionError
+  back?: { href: string; label: string }
+  cancel?: string
+}) {
+  const errorId = useId()
+  return (
+    <Screen beside title={ACCOUNT_DELETION.title} back={back}>
+      {deletion === null ? (
+        <Alert>{ACCOUNT_DELETION.unavailable}</Alert>
+      ) : (
+        <>
+          <section className={panel}>
+            <p className="font-semibold">{ACCOUNT_DELETION.goesNow}</p>
+            <ul className={list}>
+              {ACCOUNT_DELETION.goes.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            {deletion.people.length > 0 && (
+              <p>{ACCOUNT_DELETION.keptPeople(deletion.people.join(', '))}</p>
+            )}
+            <p>{ACCOUNT_DELETION.others}</p>
+          </section>
+          <section className={panel}>
+            <p className="font-semibold">{ACCOUNT_DELETION.staysTitle}</p>
+            <ul className={list}>
+              <li>
+                <strong>{ACCOUNT_DELETION.backupsLabel}</strong>
+                {ACCOUNT_DELETION.backups(longDate(deletion.backupsUntil))}
+              </li>
+              <li>
+                <strong>{ACCOUNT_DELETION.externalLabel}</strong>
+                {ACCOUNT_DELETION.external}
+              </li>
+            </ul>
+          </section>
+          <section className={panel}>
+            <p className="font-semibold">{ACCOUNT_DELETION.notOursTitle}</p>
+            <ul className={list}>
+              <li>{ACCOUNT_DELETION.trakt}</li>
+            </ul>
+            <p>{ACCOUNT_DELETION.again}</p>
+          </section>
+          <PostAnswers onAnswer={afterConfirmation}>
+            <MutationForm
+              submit={(_, form) => {
+                const confirm = form.get('confirmar')
+                return deleteAccount({
+                  data: { confirm: typeof confirm === 'string' ? confirm : '' },
+                })
+              }}
+              className="flex flex-col gap-3"
+            >
+              <FieldLabel
+                label={ACCOUNT_DELETION.confirm(deletion.handle)}
+                error={
+                  error === undefined
+                    ? undefined
+                    : { id: errorId, text: ACCOUNT_DELETION.errors[error] }
+                }
+              >
+                <Input
+                  name="confirmar"
+                  required
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  aria-invalid={error === 'handle'}
+                  aria-describedby={error === undefined ? undefined : errorId}
+                />
+              </FieldLabel>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" variant="danger">
+                  <Icon name="trash" size={20} />
+                  {ACCOUNT_DELETION.submit}
+                </Button>
+                <AppLink
+                  href={cancel}
+                  className={buttonClass({ variant: 'secondary' })}
+                >
+                  {ACCOUNT_DELETION.cancel}
+                </AppLink>
+              </div>
+            </MutationForm>
+          </PostAnswers>
+        </>
+      )}
+    </Screen>
+  )
+}
+
+/** Meu gosto's way to the page: the last slip of its Conta, set apart
+ * from the rest by a wider space (#926). */
+export function DeleteAccountLink({ href }: { href: string }) {
+  return (
+    <div className="mt-4">
+      <Panel
+        id="excluir-conta"
+        title={ACCOUNT_DELETION.zone}
+        lead={ACCOUNT_DELETION.linkLead}
+      >
+        <AppLink
+          href={href}
+          className={buttonClass({
+            variant: 'danger',
+            className: 'self-start',
+          })}
+        >
+          <Icon name="trash" size={20} />
+          {ACCOUNT_DELETION.link}
+        </AppLink>
+      </Panel>
+    </div>
+  )
+}
+
+// "Restaurar de um pacote" (#642), under "Baixar meus dados": the upload, then what it would bring (nothing is
+// written yet), then the confirm.
+
+/** The order the preview lists what comes in. */
+const KINDS = [
+  'seen',
+  'imports',
+  'stated',
+  'watchlist',
+  'vetoes',
+  'links',
+  'groupPicks',
+  'programs',
+  'episodes',
+  'favorites',
+] as const
+
+const sum = (counts: RestoreReport['added']) =>
+  KINDS.reduce((total, kind) => total + counts[kind], 0)
+
+/** What stays out of the package, one line per kind with why (#926). */
+const ignoredLines = ({
+  sessions,
+  people,
+  lists,
+  social,
+  households,
+  devices,
+}: RestoreReport['ignored']) => {
+  const { ignored } = MY_DATA_RESTORE
+  return [
+    sessions > 0 ? ignored.sessions(sessions) : null,
+    lists > 0 ? ignored.mine(lists) : null,
+    people > 0 ? ignored.people(people) : null,
+    social > 0 ? ignored.social(social) : null,
+    households > 0 ? ignored.households(households) : null,
+    devices > 0 ? ignored.devices(devices) : null,
+  ].filter((line) => line !== null)
+}
+
+type PreviewProps = { token: string; report: RestoreReport }
+
+/** What the package would bring, and the confirm. */
+function Preview({ token, report }: PreviewProps) {
+  const copy = MY_DATA_RESTORE
+  const added = KINDS.filter((kind) => report.added[kind] > 0)
+  const kept = sum(report.kept)
+  const ignored = ignoredLines(report.ignored)
+  return (
+    <ValidatedForm
+      submit={restoreSubmit}
+      values={{ acao: 'confirmar', restaurar: token }}
+      action={RESTORE_PATH}
+      label={copy.previewTitle}
+      className="flex flex-col gap-2"
+    >
+      {(busy) => (
+        <>
+          <h3 className="text-title-s">{copy.previewTitle}</h3>
+          {!report.sameAccount && <p>{copy.fromOther(report.from)}</p>}
+          {added.length > 0 ? (
+            <ul className="list-disc pl-3">
+              {added.map((kind) => (
+                <li key={kind}>{copy.counts[kind](report.added[kind])}</li>
+              ))}
+            </ul>
+          ) : (
+            <p>{copy.nothing}</p>
+          )}
+          {kept > 0 && <p className="text-fg-2">{copy.kept(kept)}</p>}
+          {ignored.length > 0 && <Ignored lines={ignored} />}
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {added.length > 0 && (
+              <Button type="submit" disabled={busy} variant="secondary">
+                <BusyLabel
+                  busy={busy}
+                  label={copy.confirm}
+                  pending={copy.restoring}
+                />
+              </Button>
+            )}
+            <AppLink
+              href={myTastePath('dados', 'meus-dados')}
+              className={buttonClass({ variant: 'quiet' })}
+            >
+              {copy.cancel}
+            </AppLink>
+          </div>
+        </>
+      )}
+    </ValidatedForm>
+  )
+}
+
+/** What the package has that does not come back. */
+function Ignored({ lines }: { lines: readonly string[] }) {
+  return (
+    <div className="flex flex-col gap-1 text-fg-2">
+      <p id="restauro-fora" className="font-semibold">
+        {MY_DATA_RESTORE.ignored.title}
+      </p>
+      <ul aria-labelledby="restauro-fora" className="list-disc pl-3">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** The ZIP to send. */
+function Upload({ refusal }: { refusal?: RestoreRefusal }) {
+  const copy = MY_DATA_RESTORE
+  return (
+    <ValidatedForm
+      submit={restoreSubmit}
+      values={{ acao: 'previa' }}
+      action={RESTORE_PATH}
+      label={copy.title}
+      upload
+      className="flex flex-col gap-2"
+    >
+      {(busy) => (
+        <>
+          <FilePicker
+            name="pacote"
+            label={copy.file.label}
+            accept=".zip,application/zip"
+            extensions={['.zip']}
+            wrongType={copy.file.wrongType}
+            copy={copy.file.copy}
+            error={refusal && copy.refusals[refusal]}
+          />
+          <Button
+            type="submit"
+            disabled={busy}
+            variant="secondary"
+            className="self-start"
+          >
+            <BusyLabel
+              busy={busy}
+              label={copy.preview}
+              pending={copy.reading}
+            />
+          </Button>
+        </>
+      )}
+    </ValidatedForm>
+  )
+}
+
+/** "Restaurar de um pacote": the preview of `token` when there is one,
+ * else the upload, with what the last post did. */
+export function RestorePackage({
+  token,
+  preview,
+  done = false,
+  refusal,
+}: {
+  token?: string
+  /** What the package under `token` would bring; null once it is gone. */
+  preview: RestoreReport | null
+  done?: boolean
+  refusal?: RestoreRefusal
+}) {
+  const copy = MY_DATA_RESTORE
+  return (
+    <div className="flex flex-col gap-2 border-t border-line pt-3">
+      <h3 className="text-title-s">{copy.title}</h3>
+      <p className="text-fg-2">{copy.lead}</p>
+      {done && <PlainNotice>{copy.done}</PlainNotice>}
+      {refusal === 'expirou' && <Alert>{copy.refusals.expirou}</Alert>}
+      {token !== undefined && preview !== null ? (
+        <Preview token={token} report={preview} />
+      ) : (
+        <Upload refusal={refusal === 'expirou' ? undefined : refusal} />
+      )}
+    </div>
+  )
+}
 
 /** Meu gosto's "Baixar meus dados" (#605): the ZIP of her Conta, which
  * `/meus-dados.zip` builds on the spot; `children` go under it (the
@@ -10,16 +430,485 @@ import { MY_DATA } from './my-data.copy'
 export function MyDataDownload({ children }: { children?: ReactNode }) {
   return (
     <Panel id="meus-dados" title={MY_DATA.title} lead={MY_DATA.lead}>
-      <div className="flex flex-wrap items-center gap-xs">
-        <a
+      <div className="flex flex-wrap items-center gap-1.5">
+        <AppLink
           href={MY_DATA_ZIP}
           download
           className={buttonClass({ variant: 'secondary' })}
         >
           {MY_DATA.download}
-        </a>
+        </AppLink>
       </div>
       {children}
     </Panel>
   )
+}
+
+// Meu gosto's "Avisos neste aparelho" (#582, map #457): a switch for this browser, which asks the permission and
+// subscribes it, and her list of browsers, each with "Tirar" and the Aviso kinds it takes. An iPhone in Safari is
+// told to install the app first; a blocked permission, how to undo it. The browser calls are in `push-client.ts`.
+
+/** This browser: still looking (before the JavaScript), push only once
+ * installed, no push, blocked, or subscribed or not. */
+type PushHere = 'checking' | 'install' | 'unsupported' | 'denied' | 'on' | 'off'
+
+type Change = {
+  onRemove: (endpoint: string) => void
+  onKinds: (endpoint: string, kinds: string[] | null) => void
+}
+
+type PanelProps = Change & {
+  view: PushSettingsView
+  here: PushHere
+  /** This browser's endpoint, when it is subscribed. */
+  endpoint: string | null
+  busy: boolean
+  failure: PushFailure | null
+  onSwitch: (on: boolean) => void
+}
+
+/** The section as it shows a state; `PushSettings` runs it. */
+function PushSettingsPanel(props: PanelProps) {
+  const { view, endpoint, busy, failure, onRemove, onKinds } = props
+  return (
+    <Panel id="avisos" title={COPY.title} lead={COPY.lead}>
+      <HereSwitch
+        here={view.ready ? props.here : 'unready'}
+        busy={busy}
+        onSwitch={props.onSwitch}
+      />
+      {failure && failure !== 'denied' && (
+        <Alert>{COPY.failure[failure]}</Alert>
+      )}
+      <Devices
+        view={view}
+        endpoint={endpoint}
+        busy={busy}
+        onRemove={onRemove}
+        onKinds={onKinds}
+      />
+    </Panel>
+  )
+}
+
+const HERE_LINE = {
+  install: COPY.install,
+  unsupported: COPY.unsupported,
+  denied: COPY.denied,
+} as const
+
+/** The switch, off and disabled while the server has no VAPID key
+ * (`unready`, #922): it says so before any tap. */
+function HereSwitch({
+  here,
+  busy,
+  onSwitch,
+}: Pick<PanelProps, 'busy' | 'onSwitch'> & { here: PushHere | 'unready' }) {
+  if (here === 'install' || here === 'unsupported' || here === 'denied')
+    return <Alert>{HERE_LINE[here]}</Alert>
+  const on = here === 'on'
+  return (
+    <div className="flex items-center gap-3">
+      <Switch
+        aria-label={COPY.switch}
+        checked={on}
+        disabled={here === 'checking' || here === 'unready' || busy}
+        onCheckedChange={onSwitch}
+      />
+      <p role="status" className="text-caption text-fg-2">
+        <BusyLabel
+          busy={busy}
+          label={COPY.state[here]}
+          pending={COPY.state.busy}
+        />
+      </p>
+    </div>
+  )
+}
+
+function Devices({
+  view,
+  endpoint,
+  busy,
+  onRemove,
+  onKinds,
+}: Change & Pick<PanelProps, 'view' | 'endpoint' | 'busy'>) {
+  return (
+    <div className="flex flex-col gap-2.5">
+      <h3 className="text-control-s font-bold">{COPY.devices}</h3>
+      {view.devices.length === 0 ? (
+        <p className="text-body-m text-fg-2">{COPY.none}</p>
+      ) : (
+        // One row a device, split by a 1px rule, as the room's lists are:
+        // no grey box around each (#1238).
+        <ul className="flex flex-col border-y border-line">
+          {view.devices.map((device) => (
+            <DeviceRow
+              key={device.endpoint}
+              device={device}
+              all={view.kinds}
+              here={device.endpoint === endpoint}
+              busy={busy}
+              onRemove={onRemove}
+              onKinds={onKinds}
+            />
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+type RowProps = Change & {
+  device: PushDeviceView
+  all: ReadonlyArray<string>
+  here: boolean
+  busy: boolean
+}
+
+function DeviceRow({ device, all, here, busy, onRemove, onKinds }: RowProps) {
+  const ticked = device.kinds === null ? null : new Set(device.kinds)
+  const name = here ? `${device.device} (${COPY.here})` : device.device
+  return (
+    <li className="flex flex-col gap-1.5 border-line py-2.5 not-first:border-t">
+      <div className="flex items-center justify-between gap-2.5">
+        <p>
+          <span className="font-bold">{name}</span>{' '}
+          <span className="text-caption text-fg-2">
+            {COPY.since(shortDate(device.createdOn))}
+          </span>
+        </p>
+        <Button
+          type="button"
+          disabled={busy}
+          aria-label={COPY.removeLabel(device.device)}
+          onClick={() => onRemove(device.endpoint)}
+          variant="quiet"
+        >
+          {COPY.remove}
+        </Button>
+      </div>
+      <fieldset className="flex flex-wrap gap-x-3.5 gap-y-2">
+        <legend className="sr-only">{COPY.kindsLabel(device.device)}</legend>
+        {all.map((kind) => (
+          <label
+            key={kind}
+            className="flex min-h-control cursor-pointer items-center gap-2.5"
+          >
+            <Checkbox
+              disabled={busy}
+              checked={ticked === null || ticked.has(kind)}
+              onCheckedChange={(checked) =>
+                onKinds(
+                  device.endpoint,
+                  nextKinds(all, device.kinds, kind, checked),
+                )
+              }
+            />
+            <span>{COPY.kinds[kind] ?? kind}</span>
+          </label>
+        ))}
+      </fieldset>
+    </li>
+  )
+}
+
+type Here = { here: PushHere; endpoint: string | null }
+
+/** This browser, as the page finds it once the JavaScript is in. */
+async function lookHere(): Promise<Here> {
+  const support = pushSupport()
+  if (support !== 'ok') return { here: support, endpoint: null }
+  if (pushPermission() === 'denied') return { here: 'denied', endpoint: null }
+  const endpoint = await currentEndpoint()
+  return { here: endpoint === null ? 'off' : 'on', endpoint }
+}
+
+/** Her browsers after the change, or why it did not go; then this browser
+ * as it is now (`before` when it cannot be read). */
+const changed = (call: () => Promise<PushSettingsView>, before: Here) =>
+  call()
+    .then(
+      (view) => ({ view }),
+      (error: unknown) => ({
+        failure:
+          error instanceof PushError ? error.reason : ('failed' as const),
+      }),
+    )
+    // Only after the change: it is what moves this browser on or off.
+    .then((outcome) =>
+      lookHere()
+        .catch(() => before)
+        .then((found) => ({ outcome, found })),
+    )
+
+/** Meu gosto's section, run against the browser; `initial` is null when
+ * the engine could not read her browsers. */
+export function PushSettings({
+  initial,
+}: {
+  initial: PushSettingsView | null
+}) {
+  const [view, setView] = useState(initial)
+  const [state, setState] = useState<Here>({
+    here: 'checking',
+    endpoint: null,
+  })
+  const [busy, setBusy] = useState(false)
+  const [failure, setFailure] = useState<PushFailure | null>(null)
+
+  useEffect(() => {
+    lookHere().then(setState, () =>
+      setState({ here: 'unsupported', endpoint: null }),
+    )
+  }, [])
+
+  if (view === null) return <Alert>{COPY.unavailable}</Alert>
+
+  const act = (call: () => Promise<PushSettingsView>) => {
+    setBusy(true)
+    setFailure(null)
+    void changed(call, state).then(({ outcome, found }) => {
+      if ('failure' in outcome) setFailure(outcome.failure)
+      else setView(outcome.view)
+      setState(found)
+      setBusy(false)
+    })
+  }
+
+  // Subscribed for another Pessoa (a shared phone) is off for her: turning
+  // it on moves it to her (#578).
+  const listed = view.devices.some((d) => d.endpoint === state.endpoint)
+  return (
+    <PushSettingsPanel
+      view={view}
+      here={state.here === 'on' && !listed ? 'off' : state.here}
+      endpoint={state.endpoint}
+      busy={busy}
+      failure={failure}
+      onSwitch={(on) => act(on ? turnOn : turnOff)}
+      onRemove={(endpoint) =>
+        act(() =>
+          endpoint === state.endpoint ? turnOff() : removeDevice(endpoint),
+        )
+      }
+      onKinds={(endpoint, kinds) => act(() => setKinds(endpoint, kinds))}
+    />
+  )
+}
+
+// The Session link's "Quer um lembrete amanhã pra dar a nota?" (#583, map #457): after a Presente sends her Votos and
+// on Hoje é este. "Quero" asks the permission and subscribes this browser for the Presente the link chose; "Agora
+// não" hides it for this Session on this browser. Nothing shows where the browser has no push, the permission is
+// blocked, the server has no VAPID key (#922), or this browser already takes Avisos for her.
+
+/** The card's state once it shows: the question, the wait after "Quero",
+ * or done. */
+type PushOfferState = 'ask' | 'busy' | 'done'
+
+type PushOfferPanelProps = {
+  state: PushOfferState
+  /** Why "Quero" did not go: no VAPID key on the server, or anything else. */
+  failure: 'off' | 'failed' | null
+  onYes: () => void
+  onLater: () => void
+}
+
+/** The card as it shows a state; `PushOffer` runs it. */
+function PushOfferPanel({
+  state,
+  failure,
+  onYes,
+  onLater,
+}: PushOfferPanelProps) {
+  return (
+    <aside
+      aria-labelledby="lembrete-amanha"
+      className="flex flex-col gap-2 rounded-md border border-line bg-raised p-3"
+    >
+      <h2 id="lembrete-amanha" className="text-title-s">
+        {PUSH_OFFER.title}
+      </h2>
+      {state === 'done' ? (
+        <p role="status" className="text-fg-2">
+          {PUSH_OFFER.done}
+        </p>
+      ) : (
+        <>
+          <p className="max-w-[60ch] text-pretty text-fg-2">
+            {PUSH_OFFER.lead}
+          </p>
+          {failure && <Alert>{PUSH_OFFER.failure[failure]}</Alert>}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <SessionButton
+              type="button"
+              disabled={state === 'busy'}
+              onClick={onYes}
+              variant="option"
+            >
+              <BusyLabel
+                busy={state === 'busy'}
+                label={PUSH_OFFER.yes}
+                pending={PUSH_OFFER.busy}
+              />
+            </SessionButton>
+            <SessionButton
+              type="button"
+              disabled={state === 'busy'}
+              onClick={onLater}
+              variant="link"
+            >
+              {PUSH_OFFER.later}
+            </SessionButton>
+          </div>
+        </>
+      )}
+    </aside>
+  )
+}
+
+const laterKey = (session: string) => `filmes:lembrete-agora-nao:${session}`
+
+// Storage can be missing or refuse (a private window, the T3 frame): then "Agora não" hides it only until the page
+// reloads.
+function saidLater(session: string): boolean {
+  try {
+    return openStorage()?.getItem(laterKey(session)) != null
+  } catch {
+    return false
+  }
+}
+
+function sayLater(session: string) {
+  try {
+    openStorage()?.setItem(laterKey(session), '1')
+  } catch {
+    // A full storage keeps nothing either.
+  }
+}
+
+/** Whether the card may show on this browser for her. */
+async function offered(link: PushLink): Promise<boolean> {
+  if (saidLater(link.sessao)) return false
+  if (pushSupport() !== 'ok' || pushPermission() === 'denied') return false
+  if (!(await serverTakesPush())) return false
+  return !(await subscribedForLink(link))
+}
+
+/** The card, run against the browser; hidden until it knows it may show. */
+export function PushOffer({ link }: { link: PushLink }) {
+  const [state, setState] = useState<PushOfferState | 'hidden'>('hidden')
+  const [failure, setFailure] = useState<'off' | 'failed' | null>(null)
+  const { sessao, chave, presente } = link
+
+  useEffect(() => {
+    let live = true
+    offered({ sessao, chave, presente }).then(
+      (show) => live && show && setState('ask'),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [sessao, chave, presente])
+
+  if (state === 'hidden') return null
+  const yes = () => {
+    setState('busy')
+    setFailure(null)
+    turnOnForLink(link).then(
+      () => setState('done'),
+      (error: unknown) => {
+        const reason = error instanceof PushError ? error.reason : 'failed'
+        if (reason === 'denied') return setState('hidden')
+        setFailure(reason)
+        setState('ask')
+      },
+    )
+  }
+  return (
+    <PushOfferPanel
+      state={state}
+      failure={failure}
+      onYes={yes}
+      onLater={() => {
+        sayLater(sessao)
+        setState('hidden')
+      }}
+    />
+  )
+}
+
+// Leaving an editor with changes not saved (#968), asked in the room's sheet instead of the browser's `confirm`
+// (#1044): "Continuar editando" keeps her on the page, "Sair sem salvar" goes where the link went. A reload or a
+// closed tab is still the browser's question (`useBeforeUnload` of `leave-guard.ts`): a page cannot draw that one.
+
+export type LeaveWords = {
+  title: string
+  description: string
+  stay: string
+  leave: string
+}
+
+/** The sheet: the question, and the two ways out. */
+function LeaveSheet({
+  open,
+  words,
+  onStay,
+  onLeave,
+}: {
+  open: boolean
+  words: LeaveWords
+  onStay: () => void
+  onLeave: () => void
+}) {
+  return (
+    <Sheet
+      open={open}
+      onClose={onStay}
+      title={words.title}
+      description={words.description}
+      footer={
+        <div className="flex flex-wrap justify-end gap-3">
+          <Button variant="secondary" onClick={onLeave}>
+            {words.leave}
+          </Button>
+          <Button onClick={onStay}>{words.stay}</Button>
+        </div>
+      }
+    >
+      {null}
+    </Sheet>
+  )
+}
+
+/** The route's side, as `useLeaveQuestion`: `onUnsaved` goes to the
+ * piece, which says whether it holds changes not saved; an app link to
+ * another page then opens `sheet` first. A link to the same page (a
+ * filter, a search) stays and keeps the changes. */
+export function useLeaveSheet(words: LeaveWords) {
+  const unsaved = useRef(false)
+  const blocker = useBlocker({
+    shouldBlockFn: ({ current, next }) =>
+      unsaved.current && next.pathname !== current.pathname,
+    enableBeforeUnload: false,
+    withResolver: true,
+  })
+  const onUnsaved = (value: boolean) => {
+    unsaved.current = value
+  }
+  const asking = blocker.status === 'blocked'
+  const sheet = (
+    <LeaveSheet
+      open={asking}
+      words={words}
+      onStay={() => {
+        if (asking) blocker.reset()
+      }}
+      onLeave={() => {
+        if (asking) blocker.proceed()
+      }}
+    />
+  )
+  return { onUnsaved, sheet }
 }

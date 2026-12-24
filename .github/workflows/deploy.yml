@@ -1,8 +1,16 @@
-# Each push to master publishes the app at https://cinema.temestudo.cloud
-# (#79, ADR 0006), modeled on pesquisa-relacionamentos' `deploy.yml`. The
-# `build` job runs the frontend's types and tests and builds it. `publish`
-# sends that same build to the VPS over SSH, and `frontend/scripts/vps.ts`
-# swaps the container without taking the site down.
+# Each push to master publishes the app at https://finder.temestudo.cloud
+# (#79, ADR 0006), modeled on pesquisa-relacionamentos' `deploy.yml`. `test`
+# runs the frontend's types and tests, `build` builds it, and `image` pushes
+# the image to the registry (ghcr.io/ygorperez/filmes-app:sha-<sha>): the VPS,
+# with one vCPU shared with temestudo, only pulls it. A fix of the hourly
+# routine reaches master with nobody reading it (#2923), so what runs merged
+# code has no secret and no token that writes, and what has one installs,
+# builds and tests nothing and reads no cache
+# (`frontend/scripts/routine/secret-code.test.ts`). `publish` has
+# `frontend/scripts/vps.ts` pull it over SSH and swap the container without
+# taking the site down, and writes the TTFB of /entrar in each step to the
+# job's summary (`frontend/scripts/ttfb.ts`). `prune` keeps the registry's
+# last 3 images; the rollback uses the 2 the VPS keeps.
 #
 # Without the `VPS_*` secrets, `publish` is skipped with a warning, and the
 # workflow ends green. They come in through `frontend/scripts/deploy-wizard.sh`.
@@ -41,13 +49,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Secrets cannot go in an `if:`. This job says whether they exist.
+  # Secrets cannot go in an `if:`. This job says whether they exist, and gives
+  # the build the public key it closes its source maps to (#2929).
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 2
     outputs:
       ready: ${{ steps.check.outputs.ready }}
+      maps: ${{ steps.maps.outputs.key }}
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: maps
+        env:
+          FILMES_SOURCE_MAPS_KEY: ${{ secrets.FILMES_SOURCE_MAPS_KEY }}
+        run: |
+          [ -z "$FILMES_SOURCE_MAPS_KEY" ] || echo "key=$(node frontend/scripts/map-box.ts public)" >> "$GITHUB_OUTPUT"
       - id: check
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
@@ -60,60 +79,150 @@ jobs:
             echo "::warning title=Deploy skipped::Missing the VPS_HOST and VPS_SSH_KEY secrets (VPS_USER, root by default, and VPS_PORT, 22, are optional). Run frontend/scripts/deploy-wizard.sh. Nothing was published."
           fi
 
-  build:
+  # The frontend's own: the deploy scripts' tests on the fake VPS live there.
+  # The whole suite runs in `master.yml`.
+  test:
     if: inputs.rollback == ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Checkout
+      - &checkout
+        name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-      - name: Setup pnpm
+      - &pnpm
+        name: Setup pnpm
         uses: pnpm/action-setup@v4
 
-      - name: Setup Node.js
+      - &node
+        name: Setup Node.js
         uses: actions/setup-node@v4
+        # No cache: any job may write it, and the image is made of this.
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: pnpm-lock.yaml
 
-      - name: Install dependencies
+      - &install
+        name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # The frontend's own: the deploy scripts' tests on the fake VPS live
-      # there. The whole suite already ran in the PR (`pr.yml`).
       - name: Types and tests
         run: |
           pnpm --filter frontend typecheck
           pnpm --filter frontend test
 
+  build:
+    needs: secrets
+    if: inputs.rollback == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+
+      # Closes the source maps, which `image` opens and seals. Without the
+      # key the build makes none.
       - name: Build
+        env:
+          FILMES_SOURCE_MAPS_FOR: ${{ needs.secrets.outputs.maps }}
         run: pnpm build
 
-      # upload-artifact skips dot folders, like `.output`: it goes in a tar.
-      - name: Pack the build
-        run: tar -czf build.tar.gz -C frontend .output
+      # A tar keeps the names, the modes and the dotted files.
+      - name: Pack the output
+        run: tar -cf "$RUNNER_TEMP/output.tar" -C frontend/.output .
 
-      - name: Upload the build
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: build
-          path: build.tar.gz
-          retention-days: 7
+          name: output
+          path: ${{ runner.temp }}/output.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  image:
+    needs: [test, build]
+    if: inputs.rollback == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: output
+          path: ${{ runner.temp }}/built
+
+      - name: Unpack the output
+        run: |
+          mkdir "$RUNNER_TEMP/output"
+          tar -xf "$RUNNER_TEMP/built/output.tar" --no-same-owner -C "$RUNNER_TEMP/output"
+
+      # The image is public: its source maps go in it only sealed with this
+      # key (#2929).
+      - name: Seal the source maps
+        env:
+          FILMES_SOURCE_MAPS_KEY: ${{ secrets.FILMES_SOURCE_MAPS_KEY }}
+        run: |
+          [ -z "$FILMES_SOURCE_MAPS_KEY" ] || node frontend/scripts/map-box.ts seal "$RUNNER_TEMP/output/server/source-maps"
+
+      # Only the image: its context is the output, nothing is installed in
+      # it. No provenance or SBOM, so each push is one package version and
+      # `prune` counts images.
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+        with:
+          cache-binary: false
+
+      - name: Log in to the registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The layers that did not change come from the last push's image: any
+      # job may write the Actions cache, and only this one writes here. With
+      # no such image, they are made again.
+      - name: Build and push the image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ runner.temp }}/output
+          file: frontend/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/ygorperez/filmes-app:sha-${{ github.sha }}
+          build-args: FILMES_COMMIT=${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          provenance: false
+          sbom: false
+          cache-from: type=registry,ref=ghcr.io/ygorperez/filmes-app:sha-${{ github.event.before || github.sha }}
+          cache-to: type=inline
 
   publish:
-    needs: [secrets, build]
+    needs: [secrets, image]
     if: needs.secrets.outputs.ready == 'true' && inputs.rollback == ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
       name: production
-      url: https://cinema.temestudo.cloud
+      url: https://finder.temestudo.cloud
     defaults:
       run:
         working-directory: frontend
-    steps:
+    outputs:
+      retry: ${{ steps.deploy.outputs.retry }}
+    steps: &publish-steps
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -123,18 +232,28 @@ jobs:
         with:
           node-version: 24
 
-      - name: Download the build
-        uses: actions/download-artifact@v4
-        with:
-          name: build
-          path: frontend
-
-      - name: Unpack the build
-        run: tar -xzf build.tar.gz && rm build.tar.gz
-
-      - name: Publish to the VPS
+      - &tunnel
+        name: Select SSH transport
+        id: tunnel
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
+          VPS_WIREGUARD: ${{ secrets.VPS_WIREGUARD }}
+        run: bash scripts/deploy-tunnel.sh
+
+      # From outside, like a visitor, every second until the end of the
+      # job, with a baseline before the first step.
+      - name: Watch the TTFB
+        continue-on-error: true
+        run: |
+          nohup node scripts/ttfb.ts watch https://finder.temestudo.cloud/entrar ttfb.log > /dev/null 2>&1 &
+          sleep 15
+
+      - name: Publish to the VPS
+        id: deploy
+        shell: bash
+        env:
+          VPS_HOST: ${{ steps.tunnel.outputs.host || secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
@@ -142,13 +261,113 @@ jobs:
           # them the VPS keeps the remote and key it already has.
           FILMES_DATA_REMOTE: ${{ secrets.FILMES_DATA_REMOTE }}
           FILMES_DATA_DEPLOY_KEY: ${{ secrets.FILMES_DATA_DEPLOY_KEY }}
-        run: node scripts/vps.ts --publish .output "$GITHUB_SHA"
+          # Both or neither: our MediaFusion's databases, on the owner's
+          # accounts (frontend/scripts/mediafusion-wizard.sh). Without them
+          # the VPS keeps the ones it has, or the app asks the public one.
+          FILMES_MEDIAFUSION_POSTGRES_URL: ${{ secrets.FILMES_MEDIAFUSION_POSTGRES_URL }}
+          FILMES_MEDIAFUSION_REDIS_URL: ${{ secrets.FILMES_MEDIAFUSION_REDIS_URL }}
+          # The addons' addresses and their indexers' settings (#2613),
+          # never in the code: each one set replaces the VPS's, each one left
+          # empty keeps it, and an addon the VPS never had settings for is
+          # off (`ADDON_SETTINGS` in frontend/scripts/deploy-plan.ts).
+          FILMES_TORRENTIO_URL: ${{ secrets.FILMES_TORRENTIO_URL }}
+          FILMES_BRAZUCA_URL: ${{ secrets.FILMES_BRAZUCA_URL }}
+          FILMES_MEDIAFUSION_PUBLIC_URL: ${{ secrets.FILMES_MEDIAFUSION_PUBLIC_URL }}
+          FILMES_PROWLARR_INDEXERS: ${{ secrets.FILMES_PROWLARR_INDEXERS }}
+          FILMES_COMET_SETTINGS: ${{ secrets.FILMES_COMET_SETTINGS }}
+          FILMES_MEDIAFUSION_SETTINGS: ${{ secrets.FILMES_MEDIAFUSION_SETTINGS }}
+          # The key the site signs the app's updates with (#2757,
+          # frontend/scripts/updates-wizard.sh). Without it the VPS keeps the
+          # one it has.
+          FILMES_UPDATES_KEY: ${{ secrets.FILMES_UPDATES_KEY }}
+          # What sealed the build's source maps, for the app to read them.
+          FILMES_SOURCE_MAPS_KEY: ${{ secrets.FILMES_SOURCE_MAPS_KEY }}
+        run: |
+          node scripts/vps.ts --publish "$GITHUB_SHA" | node scripts/ttfb.ts stamp phases.log || {
+            status=("${PIPESTATUS[@]}")
+            if [[ ${status[0]} == 75 && ${status[1]} == 0 && $GITHUB_JOB == publish ]]; then
+              echo "::warning::Initial SSH timeout. Retrying publication on a fresh runner."
+              echo "retry=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            exit 1
+          }
 
       # From outside, over the internet: the page arrives as HTML, each asset
       # it cites arrives with its own type, and http leads to https with the
       # query kept.
       - name: Verify the live site
-        run: node scripts/check-live.ts cinema.temestudo.cloud "$GITHUB_SHA"
+        if: steps.deploy.outputs.retry != 'true'
+        run: node scripts/check-live.ts finder.temestudo.cloud "$GITHUB_SHA" cinema.temestudo.cloud
+
+      - name: Report merge to verified live time
+        if: github.event_name == 'push' && steps.deploy.outputs.retry != 'true'
+        run: |
+          verified=$(date +%s)
+          merged=$(git show -s --format=%ct "$GITHUB_SHA")
+          printf '### Merge to verified live\n\n**%s** took **%d seconds** from commit to successful public SHA verification.\n' "$GITHUB_SHA" "$((verified - merged))" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report the TTFB
+        if: always()
+        continue-on-error: true
+        env:
+          TTFB_PAGE: /entrar
+        run: node scripts/ttfb.ts report ttfb.log phases.log >> "$GITHUB_STEP_SUMMARY"
+
+  publish-retry:
+    needs: publish
+    if: needs.publish.outputs.retry == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: https://finder.temestudo.cloud
+    defaults:
+      run:
+        working-directory: frontend
+    steps: *publish-steps
+
+  # The provisioner reports Cloud and Region in the completed job log.
+  # Only read the metadata, never print the log or pass it to a shell.
+  runner-report:
+    needs: [publish, publish-retry, rollback]
+    if: always() && (needs.publish.result != 'skipped' || needs.rollback.result != 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    continue-on-error: true
+    permissions:
+      actions: read
+    steps:
+      - name: Report publication runners
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base="repos/$GITHUB_REPOSITORY/actions"
+          gh api "$base/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.name == "publish" or .name == "publish-retry" or .name == "rollback") | select(.conclusion != "skipped") | [.name,.id] | @tsv' |
+          while read -r job id; do
+            echo "### $job" >> "$GITHUB_STEP_SUMMARY"
+            curl -fsSL --retry 2 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/$base/jobs/$id/logs" |
+              awk 'NR <= 40 && $2 ~ /^(Cloud|Region):$/ && $3 ~ /^[A-Za-z0-9-]+$/ {print "- " $2 " " $3; n++} END {if (!n) print "- Runner location unavailable"}' >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  # The registry keeps the last 3 images. A failure here only warns: the
+  # deploy already went live, or stopped, before it.
+  prune:
+    needs: [image, publish, publish-retry]
+    if: always() && needs.image.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    permissions:
+      packages: write
+    steps:
+      - name: Delete all but the last 3 images
+        uses: actions/delete-package-versions@v5
+        with:
+          package-name: filmes-app
+          package-type: container
+          min-versions-to-keep: 3
 
   rollback:
     needs: secrets
@@ -157,7 +376,7 @@ jobs:
     timeout-minutes: 10
     environment:
       name: production
-      url: https://cinema.temestudo.cloud
+      url: https://finder.temestudo.cloud
     defaults:
       run:
         working-directory: frontend
@@ -170,9 +389,11 @@ jobs:
         with:
           node-version: 24
 
+      - *tunnel
+
       - name: Roll back to the requested version
         env:
-          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_HOST: ${{ steps.tunnel.outputs.host || secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
           VPS_PORT: ${{ secrets.VPS_PORT || '22' }}
           VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
@@ -185,4 +406,4 @@ jobs:
           fi
 
       - name: Verify the live site
-        run: node scripts/check-live.ts cinema.temestudo.cloud "$GITHUB_SHA"
+        run: node scripts/check-live.ts finder.temestudo.cloud "$GITHUB_SHA" cinema.temestudo.cloud

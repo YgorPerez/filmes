@@ -1,0 +1,8 @@
+{
+  "qualities": [0, 720, 1080],
+  "waiting": {
+    "wifi": "Aguardando Wi-Fi",
+    "offline": "Aguardando conexão",
+    "queued": "Na fila"
+  }
+}

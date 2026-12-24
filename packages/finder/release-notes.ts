@@ -1,0 +1,77 @@
+// What is new in the Finder, for whoever uses it (#2945): Sobre o Finder
+// shows this one list on the site, the phone and the TV. A release that
+// changes what a person sees adds an entry at the top, dated the day it goes
+// live; one day is one entry.
+
+export type ReleaseNote = {
+  /** `YYYY-MM-DD`. */
+  date: string
+  title: string
+  notes: readonly string[]
+}
+
+/** The newest first. */
+export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
+  {
+    date: '2026-12-23',
+    title: 'O Finder redesenhado',
+    notes: [
+      'A página de um filme ou série abre com o que você mais usa: Assistir, Minha lista, Já vi e a nota. O resto fica em abas.',
+      'Cada episódio é um card com imagem e toca ali mesmo, no site. No ⋯ dele, marque até onde você viu ou baixe.',
+      'Parecidos, a última aba, mostra filmes e séries como o que está aberto.',
+      'Pedir filme cabe numa tela: quem vai ver, o clima e o tempo. Editar o pedido usa a mesma.',
+      'No Cartaz, cada filme é uma linha com um motivo. Abra a linha para ver o resto.',
+      'O Diário mostra o que você viu em pôsteres, e as Listas têm capas.',
+      'Seu rosto em Você abre o seu Perfil, com seus Favoritos no alto, e Meu gosto ficou numa página só.',
+      'Em Amigos, os filmes que alguém viu na mesma semana vêm juntos, e dá para curtir ali mesmo.',
+      'A Casa abre em quem está nela, nos serviços e nos filmes. Avatar e PIN ficam em Meu perfil, em Ajustes.',
+      'No computador e na TV, o destaque do Início toca o trailer, com um botão para parar.',
+      'No Explorar, Dar notas vem primeiro. No ⋯ de um card, dê nota, marque Já vi ou guarde na Minha lista.',
+      'Relatar problema conta o que deu errado, no site, no celular e na TV.',
+      'O celular vira o controle da TV: leia o QR de Conectar celular, no menu dela, e use setas, volume e teclado.',
+      'Com o Finder fechado na TV, o mesmo controle comanda a TV toda, no mesmo Wi-Fi: toque em Controlar a TV toda.',
+      'Assistir na TV, na página de um filme ou episódio, manda o título do celular para a TV.',
+      'No computador, Controlar TV fica na página da Casa, em Ajustes técnicos, Aparelhos.',
+    ],
+  },
+  {
+    date: '2026-12-22',
+    title: 'O mesmo Finder em toda tela',
+    notes: [
+      'O site, o celular e a TV têm as mesmas páginas, os mesmos cards e os mesmos filtros.',
+      'Explorar abre em Todos, tem Anime e reúne os Lançamentos.',
+      'Voz e Legenda têm um botão cada no player.',
+    ],
+  },
+  {
+    date: '2026-12-21',
+    title: 'Áudio e legenda no seu idioma',
+    notes: [
+      'O Finder procura o áudio no idioma que você escolheu.',
+      'A legenda acerta o tempo pela fala.',
+      'Os Termos de uso e a Política de privacidade estão no ar.',
+    ],
+  },
+  {
+    date: '2026-12-20',
+    title: 'Melhor com internet ruim',
+    notes: [
+      'As páginas que você abriu ficam guardadas para ver sem conexão.',
+      'O que você muda sem conexão fica guardado até você enviar ou descartar.',
+      'O voto na Sessão tem quatro gestos, com um treino antes.',
+    ],
+  },
+  {
+    date: '2026-12-19',
+    title: 'Mais do site no celular e na TV',
+    notes: ['Sessões, Amigos e Listas abrem no aplicativo.'],
+  },
+  {
+    date: '2026-12-16',
+    title: 'Assistir no Finder',
+    notes: ['Filmes e séries tocam no celular, na TV e no navegador.'],
+  },
+]
+
+/** The site's version: how many releases it has had. The app's is its APK's. */
+export const SITE_VERSION = RELEASE_NOTES.length

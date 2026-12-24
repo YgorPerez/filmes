@@ -1,44 +1,81 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { profileQueryText } from '#/content/profile-search'
-import { FeedList } from '#/ui/feed'
+import type { ReactNode } from 'react'
+import { profileQueryText } from '#/content/owner'
+import { FeedList, FriendsTabs, WriteupsList, type FriendsTab } from '#/ui/feed'
 import { pendingShape } from '#/ui/page-pending'
-import { ProfileSearch } from '#/ui/profile-search'
-import { loadFeed, useFeedPages } from '#/ui/social-queries'
-import { FriendsLanding } from '#/ui/tab-landings'
+import { ProfileSearch } from '#/ui/feed'
+import { WRITEUPS } from '#/ui/social-labels'
+import {
+  loadFeed,
+  useFeedPages,
+  useHearted,
+  useWriteupsPages,
+} from '#/ui/social-queries'
+import { FriendsLanding } from '#/ui/feed'
+import { noindexHead } from '#/ui/route-head'
 
-// Amigos' landing (#987): the Feed on the screen (#1456), the same pages
-// as `/feed`, under the search for a Perfil to follow (`?pessoa=`, #929)
-// and the row of her follows, the Pessoas she watches with and
-// Bloqueados. The empty Feed suggests the Perfis of her Sessões and
-// Casas, as on `/feed`.
+// Amigos (#987) opens on the Feed (#1456, #1976): Seguindo, the Feed, and
+// Resenhas (`?aba=resenhas`, #1680), under the search for a Perfil to
+// follow (`?pessoa=`, #929) behind the header's icon. Her follows, the
+// Pessoas and Bloqueados are behind the ⋯ beside it (#2972).
+type Search = { pessoa?: string; aba?: 'resenhas' }
+
 export const Route = createFileRoute('/_owner/amigos/')({
-  validateSearch: (search: Record<string, unknown>): { pessoa?: string } => {
+  validateSearch: (search: Record<string, unknown>): Search => {
     const pessoa = profileQueryText(search.pessoa)
-    return pessoa === '' ? {} : { pessoa }
+    return {
+      ...(pessoa !== '' && { pessoa }),
+      ...(search.aba === 'resenhas' && { aba: 'resenhas' as const }),
+    }
   },
-  loaderDeps: ({ search }) => ({ pessoa: search.pessoa ?? '' }),
-  loader: ({ context, deps }) => loadFeed(context.queryClient, deps.pessoa),
+  loaderDeps: ({ search }) => ({
+    pessoa: search.pessoa ?? '',
+    tab: (search.aba ?? 'feed') satisfies FriendsTab,
+  }),
+  loader: ({ context, deps }) =>
+    loadFeed(context.queryClient, deps.pessoa, deps.tab === 'resenhas'),
+  head: noindexHead,
   component: FriendsRoute,
   pendingComponent: pendingShape('list'),
 })
 
 function FriendsRoute() {
+  const { owner } = Route.useRouteContext()
   const { people } = Route.useLoaderData()
+  const { aba } = Route.useSearch()
+  const tab: FriendsTab = aba ?? 'feed'
   const { page, list } = useFeedPages()
+  const hearted = useHearted()
   return (
     <FriendsLanding
-      handle={Route.useRouteContext().owner.person}
+      person={owner.person}
+      query={people.query}
+      searchOpen={
+        people.query !== '' || (tab === 'feed' && page.items.length === 0)
+      }
       people={
         <ProfileSearch
-          action="/amigos"
+          tab={tab}
           query={people.query}
           results={people.results}
           suggestions={people.suggestions}
           suggest={page.items.length === 0}
         />
       }
+      tabs={<FriendsTabs current={tab} />}
+      heading={tab === 'resenhas' ? WRITEUPS.title : WRITEUPS.tabs.following}
     >
-      <FeedList page={page} more={list} />
+      {tab === 'resenhas' ? (
+        <Writeups />
+      ) : (
+        <FeedList page={page} more={list} onHeart={hearted} />
+      )}
     </FriendsLanding>
   )
+}
+
+/** The Resenhas tab, whose pages the loader read. */
+function Writeups(): ReactNode {
+  const { page, list } = useWriteupsPages()
+  return <WriteupsList page={page} more={list} onHeart={useHearted()} />
 }

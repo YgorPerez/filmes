@@ -1,25 +1,88 @@
-// The attributions the sources used by a recommendation require
-// (`recomendacao/atribuicoes.py`). Not "créditos", so as not to mix it up
-// with the cast credits.
-//
-// The IMDb is always there: every Candidate comes from its datasets. The
-// others come in when some Evidence returned has a source with their name
-// ("Trakt da Ana"); TMDB also when some film comes with a poster or a
-// Portuguese title.
-//
-// `CREDITS` feeds the app's credits page (#292): every source the engine
-// reads, with these texts word for word and what the other licenses ask
-// (OMDb's CC BY-NC 4.0, MovieLens' "may not state or imply any
-// endorsement"), and nothing on the cards but JustWatch's line on the
-// "Onde assistir" block (#482). Only the source, its site and
-// its notice live here; what filmes takes from each is the page's copy
-// (`frontend/src/ui/credits.copy.ts`). A new source adds its line here and
-// its use there.
-
-import { casefold } from '../compat/text.ts'
-import { DDD_ATTRIBUTION, DDD_NAME } from '../sources/DoesTheDogDie.ts'
+import { Effect } from 'effect'
+import { factId, pyInt, casefold, pySum } from '../compat/text.ts'
+import {
+  makeEvidence,
+  type Evidence,
+  criticsStrength,
+  contribution,
+} from '../evidence/ruler.ts'
+import type { EngineError, Weights } from '../runtime/EngineError.ts'
+import type { Run } from '../runtime/Run.ts'
+import {
+  Omdb,
+  OMDB_NAME,
+  DDD_ATTRIBUTION,
+  DDD_NAME,
+  JUSTWATCH_ATTRIBUTION,
+} from '../sources/Source.ts'
+import type { SqliteError } from '../sqlite/Sqlite.ts'
 import { TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
-import { JUSTWATCH_ATTRIBUTION } from '../sources/WatchProviders.ts'
+
+// The critics' score (#282): Rotten Tomatoes and Metacritic, from the OMDb answer of a film in the first
+// `[constraints] on_demand_reach` places, the only films OMDb's terms let filmes ask about.
+//
+// Each score is a film line ("93% no Rotten Tomatoes"). The bonus is `[critics] weight` times the mean of the
+// film's scores, from 0 to 1, split evenly over its lines. Like the IMDb rating's, it adds to the Regra's score and
+// never to anyone's utility, and the lines do not count as a Fact. A film without a score gets no line and no
+// bonus.
+
+/** The `fato_id` prefix of the lines, which tells them apart in the
+ * output. */
+export const CRITICS_TABLE = 'critics'
+
+/** The film's critics' lines, each carrying its share of the bonus. */
+export const criticsLines = (
+  filmId: string,
+  weight: number,
+): Effect.Effect<
+  ReadonlyArray<Evidence>,
+  EngineError | SqliteError,
+  Omdb | Run
+> =>
+  Effect.gen(function* () {
+    const answer = yield* (yield* Omdb).critics(filmId)
+    if (answer === undefined) return []
+    const scores: Array<readonly [string, number, string]> = []
+    if (answer.rottenTomatoes !== undefined)
+      scores.push([
+        'Rotten Tomatoes',
+        answer.rottenTomatoes,
+        `${answer.rottenTomatoes}% no Rotten Tomatoes`,
+      ])
+    if (answer.metacritic !== undefined)
+      scores.push([
+        'Metacritic',
+        answer.metacritic,
+        `nota ${answer.metacritic} no Metacritic`,
+      ])
+    return scores.map(([source, value, text]) =>
+      makeEvidence({
+        person: null,
+        filmId,
+        text,
+        source: OMDB_NAME,
+        date: answer.date,
+        strength: criticsStrength(),
+        kind: 'metadata',
+        factId: factId(CRITICS_TABLE, filmId, source, pyInt(value)),
+        base: (weight * value) / 100 / scores.length,
+        countsAsFact: false,
+      }),
+    )
+  })
+
+// The attributions the sources used by a recommendation require (`recomendacao/atribuicoes.py`). Not "créditos", so
+// as not to mix it up with the cast credits.
+//
+// The IMDb is always there: every Candidate comes from its datasets. The others come in when some Evidence returned
+// has a source with their name ("Trakt da Ana"); TMDB also when some film comes with a poster or a Portuguese
+// title.
+//
+// `CREDITS` feeds the app's credits page (#292): every source the engine reads, with these texts word for word and
+// what the other licenses ask (OMDb's CC BY-NC 4.0, MovieLens' "may not state or imply any endorsement"), and
+// nothing on the cards but JustWatch's line on the "Onde assistir" block (#482). Only the source, its site and its
+// notice live here; what filmes takes from each is the page's copy (`frontend/src/ui/credits.copy.ts`). A new
+// source adds its line here and its use there.
 
 export interface Attribution {
   readonly source: string
@@ -31,7 +94,7 @@ const ALWAYS = 'IMDb'
 /** What Trakt asks to be shown wherever its data is (the import too). */
 export const TRAKT_ATTRIBUTION: Attribution = {
   source: 'Trakt',
-  text: 'filmes uses Trakt but is not endorsed or certified by Trakt',
+  text: 'Finder uses Trakt but is not endorsed or certified by Trakt',
 }
 
 /** What MovieLens' Usage License asks: the citation of Harper & Konstan
@@ -39,10 +102,14 @@ export const TRAKT_ATTRIBUTION: Attribution = {
 const movielensNotice = (datasets: string) =>
   `${datasets}, do GroupLens Research, da Universidade de Minnesota ` +
   '(F. Maxwell Harper e Joseph A. Konstan, 2015, https://doi.org/10.1145/2827872). ' +
-  'O GroupLens não endossa o filmes.'
+  'O GroupLens não endossa o Finder.'
 
 /** Source → the text it requires, in the order they come out. */
 const TEXTS: ReadonlyArray<Attribution> = [
+  // The statement the non-commercial datasets' licence asks for, word for
+  // word: help.imdb.com, "Can I use IMDb data in my software?", item 4
+  // (#2537). "Used with permission" is IMDb's wording for that licence, not a
+  // separate grant.
   {
     source: 'IMDb',
     text: 'Information courtesy of IMDb (https://www.imdb.com). Used with permission.',
@@ -89,6 +156,11 @@ export type CreditSource =
   | 'Simkl'
   | 'TV Time'
   | 'YouTube'
+  | 'OpenSubtitles'
+  | 'Subdl'
+  | 'SubSource'
+  | 'DeepL'
+  | 'IntroDB'
 
 /** A source on the credits page: its name, where it lives, and the notice
  * its terms ask for, or `null` when they ask for none. */
@@ -152,13 +224,13 @@ export const CREDITS: ReadonlyArray<Credit> = [
     source: 'Rotten Tomatoes',
     url: 'https://www.rottentomatoes.com',
     notice:
-      'Rotten Tomatoes® e Tomatometer® são marcas da Fandango; o filmes não é endossado por ela.',
+      'Rotten Tomatoes® e Tomatometer® são marcas da Fandango; o Finder não é endossado por ela.',
   },
   {
     source: 'Metacritic',
     url: 'https://www.metacritic.com',
     notice:
-      'Metacritic e Metascore são marcas da Fandom; o filmes não é endossado por ela.',
+      'Metacritic e Metascore são marcas da Fandom; o Finder não é endossado por ela.',
   },
   {
     source: 'Does the Dog Die',
@@ -190,6 +262,43 @@ export const CREDITS: ReadonlyArray<Credit> = [
     url: 'https://www.youtube.com',
     notice: null,
   },
+  // The playback's sources (#2537), as their terms read on 2026-12-21 (map
+  // #2650). OpenSubtitles.com's terms for integrators ask a free key, which
+  // is the app's, for this credit word for word, linked to the site, where
+  // subtitles are picked (the player's Legendas say it too) and in the store
+  // listing. Subdl's terms ask for no attribution: its line is a courtesy.
+  // SubSource's API terms ask for nothing.
+  {
+    source: 'OpenSubtitles',
+    url: 'https://opensubtitles.com',
+    notice: 'Subtitles provided by OpenSubtitles.com',
+  },
+  {
+    source: 'Subdl',
+    url: 'https://subdl.com',
+    notice: 'Legendas do Subdl (https://subdl.com).',
+  },
+  {
+    source: 'SubSource',
+    url: 'https://subsource.net',
+    notice: null,
+  },
+  // DeepL API terms §8.3.3 (deepl.com/pro-license): an app shows DeepL's
+  // name next to what it translated and does not make DeepL answer for it.
+  {
+    source: 'DeepL',
+    url: 'https://www.deepl.com',
+    notice:
+      'Traduções de legendas pela API do DeepL (https://www.deepl.com), marcadas na lista como “traduzida · DeepL”. O DeepL não responde pelo texto delas.',
+  },
+  // The line IntroDB's terms (introdb.app/docs/terms) suggest; the API asks
+  // for none, its open data export for this one.
+  {
+    source: 'IntroDB',
+    url: 'https://introdb.app',
+    notice:
+      'Contains data from IntroDB (introdb.app), available under the ODbL.',
+  },
 ]
 
 /** The attributions of the sources named, each once, in the fixed order. */
@@ -201,4 +310,63 @@ export const attributionsOf = (
     ({ source }) =>
       source === ALWAYS || used.some((name) => name.includes(casefold(source))),
   ).map(({ source, text }) => ({ source, text }))
+}
+
+// A Presente's individual utility of a film, from 0 to 1, or unknown (null) with no Evidence backed by a Fact
+// (`recomendacao/utilidade.py`).
+//
+// Every Evidence counts, with diminishing returns (#997): sorted by magnitude, the i-th contribution weighs
+// `[utility] decay` to the power i − 1, so the strongest counts whole and each one after counts less. The sum never
+// passes the strongest × 1 / (1 − decay), so someone with a thousand Notas does not saturate at 1. A Já visto
+// [seen] is outside the decay and always counts whole. One count per elo (#1535): the Evidências through the same
+// elo (the entity and the predicate: "deu 10 a A, também com X", "disse que ama B, também com X" and "com X no
+// elenco, como 2 filmes...") are one count, the strongest whole and each other at `[utility] same_link_weight` of
+// its contribution. The decay runs over the counts, as before. The Já visto signal gives it a base of 0 (#996): it
+// is a Fact that adds nothing, so the utility is the one the film would have if she had not seen it.
+
+/** Larger magnitude first; equal ones keep their order (Python's stable
+ * `sorted(key=abs, reverse=True)`). */
+const byMagnitude = (a: number, b: number): number =>
+  Math.abs(a) > Math.abs(b) ? -1 : Math.abs(a) < Math.abs(b) ? 1 : 0
+
+/** Each Evidence's contribution, those through the same elo summed into
+ * one count: the strongest whole, the others at `same_link_weight`. A
+ * count stands where its strongest Evidence stood. */
+const linkCounts = (
+  evidence: ReadonlyArray<Evidence>,
+  weights: Pick<Weights, 'strength' | 'utility'>,
+): number[] => {
+  const ranked = evidence
+    .map((e) => ({ link: e.link, value: contribution(e, weights) }))
+    .sort((a, b) => byMagnitude(a.value, b.value))
+  const counts: number[] = []
+  const atLink = new Map<string, number>()
+  for (const { link, value } of ranked) {
+    const at = link === null ? undefined : atLink.get(link)
+    if (at === undefined) {
+      if (link !== null) atLink.set(link, counts.length)
+      counts.push(value)
+    } else counts[at] = counts[at]! + value * weights.utility.same_link_weight
+  }
+  return counts
+}
+
+/** The utility of a Presente's Evidence on one film: the sigmoid
+ * `1 / (1 + exp(-k × sum))`, or `null` when only guesses back it. */
+export const individualUtility = (
+  evidence: ReadonlyArray<Evidence>,
+  weights: Pick<Weights, 'strength' | 'utility'>,
+): number | null => {
+  const withFact = evidence.filter((e) => e.kind !== 'guess')
+  if (withFact.length === 0) return null
+  const decayed = linkCounts(
+    withFact.filter((e) => !e.seen),
+    weights,
+  )
+    .sort(byMagnitude)
+    .map((c, i) => (i === 0 ? c : c * weights.utility.decay ** i))
+  const sum =
+    pySum(decayed) +
+    pySum(withFact.filter((e) => e.seen).map((e) => contribution(e, weights)))
+  return 1 / (1 + Math.exp(-weights.utility.k * sum))
 }

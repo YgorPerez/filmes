@@ -1,34 +1,124 @@
-// Catálogo search: a name, as the Dono types it, to the IDs the other
-// operations take (#128). Films come with their year and directors, a
-// Série de TV with its years and seasons (#507), an
-// entity (a person, a genre, a series) with its links and the films it is
-// best known for, so two "Lia Moura" can be told apart. Read-only, and open
-// to any Dono: `consult` is the admin's.
-//
-// Matching ignores case, accents and punctuation (`searchKey`, also the SQL
-// function `search_key`), on every title of a film (Brazilian, original,
-// akas: `titulos`) and on an entity's label. A trigram index the rebuild
-// makes (`23_busca`) finds a key with the query anywhere; a query shorter
-// than a trigram matches the key's start (#469). The closest names come
-// first: the whole name, then a name that starts with the query, then a
-// word that does, then anywhere, a film by its best-matching title; among
-// equals, the film with more IMDb votes, the entity with more films.
-
-import { showSeasons } from './shows.ts'
 import { Effect } from 'effect'
-import type { Link } from '../evidence/strength.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { num, numOrNull, text, textOrNull } from '../sqlite/row.ts'
 import {
-  Sqlite,
+  num,
+  numOrNull,
+  text,
+  textOrNull,
+  LINK_PREDICATE,
+} from '../sqlite/row.ts'
+import {
   type Connection,
-  type Row,
   type SqliteError,
+  Sqlite,
+  type Row,
 } from '../sqlite/Sqlite.ts'
-import { LINK_PREDICATE } from '../sqlite/vocabulary.ts'
-import { genreInPortuguese, WIKIDATA_GENRE } from './genres.ts'
-import { searchKey } from './search-key.ts'
-import { displayTitleSql } from './title.ts'
+import type { Link } from '../evidence/ruler.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
+import {
+  genreInPortuguese,
+  WIKIDATA_GENRE,
+  searchKey,
+  displayTitleSql,
+} from './title.ts'
+
+// What a Série de TV [show] has besides its row in `filmes` (#507, #512): its seasons, from its Episódios.
+
+/** Season counts for a Cartaz of shows, excluding specials. */
+export const seasonsByShow = (db: Connection, ids: readonly string[]) =>
+  Effect.gen(function* () {
+    const counts = new Map<string, number>()
+    if (ids.length)
+      for (const row of yield* db.all(
+        `SELECT serie_id,count(DISTINCT temporada) AS n FROM episodios
+     WHERE serie_id IN (SELECT value FROM json_each(?)) AND temporada > 0
+     GROUP BY serie_id`,
+        JSON.stringify(ids),
+      ))
+        counts.set(String(row['serie_id']), num(row, 'n'))
+    return counts
+  })
+
+/** How many seasons show `id` has with episodes, the specials (season 0)
+ * left out. */
+const showSeasons = (
+  db: Connection,
+  id: string,
+): Effect.Effect<number, SqliteError> =>
+  db
+    .get(
+      `SELECT count(DISTINCT temporada) AS n FROM episodios
+       WHERE serie_id = ? AND temporada > 0`,
+      id,
+    )
+    .pipe(Effect.map((row) => (row === undefined ? 0 : num(row, 'n'))))
+
+/** What a card says of a title's kind (#510): a show's last year and
+ * seasons; a film has neither. */
+export interface TitleSpan {
+  readonly kind: 'film' | 'show'
+  /** The year a show ended; null for a film or a show still running. */
+  readonly endYear: number | null
+  /** A show's seasons with episodes, season 0 left out; null for a film. */
+  readonly seasons: number | null
+}
+
+/** A title's name as the app shows it, and its year; undefined for one the
+ * Catálogo does not have. */
+export const titleAndYear = (db: Connection, film: string) =>
+  Effect.map(
+    db.get(
+      `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
+      film,
+    ),
+    (row) => row && { title: text(row, 'titulo'), year: numOrNull(row, 'ano') },
+  )
+
+/** The span of title `id`, of `kind`. */
+export const titleSpan = (
+  db: Connection,
+  id: string,
+  kind: 'film' | 'show',
+): Effect.Effect<TitleSpan, SqliteError> =>
+  kind === 'film'
+    ? Effect.succeed({ kind, endYear: null, seasons: null })
+    : Effect.gen(function* () {
+        const row = yield* db.get('SELECT ano_fim FROM filmes WHERE id = ?', id)
+        return {
+          kind,
+          endYear: row === undefined ? null : numOrNull(row, 'ano_fim'),
+          seasons: yield* showSeasons(db, id),
+        }
+      })
+
+/** A show as its Cartaz card says it: "série · 3 temporadas · episódios
+ * de ~45 min". */
+export const showLine = (
+  seasons: number,
+  episodeMinutes: number | null,
+): string =>
+  [
+    'série',
+    ...(seasons > 0
+      ? [`${seasons} ${seasons === 1 ? 'temporada' : 'temporadas'}`]
+      : []),
+    ...(episodeMinutes ? [`episódios de ~${episodeMinutes} min`] : []),
+  ].join(' · ')
+
+// Catálogo search: a name, as the Dono types it, to the IDs the other operations take (#128). Films come with their
+// year and directors, a Série de TV with its years and seasons (#507), an entity (a person, a genre, a series) with
+// its links and the films it is best known for, so two "Lia Moura" can be told apart. Read-only, and open to any
+// Dono: `consult` is the admin's.
+//
+// Matching ignores case, accents and punctuation (`searchKey`, also the SQL function `search_key`), on every title
+// of a film (Brazilian, original, akas: `titulos`) and on an entity's label. A trigram index the rebuild makes
+// (`23_busca`) finds a key with the query anywhere; a query shorter than a trigram matches the key's start (#469).
+// The closest names come first: the whole name, then a name that starts with the query, then a word that does, then
+// anywhere, a film by its best-matching title; among equals, the film with more IMDb votes, the entity with more
+// films.
 
 export const SEARCH_KINDS = [
   'film',
@@ -39,7 +129,7 @@ export const SEARCH_KINDS = [
 ] as const
 export type SearchKind = (typeof SEARCH_KINDS)[number]
 /** The kinds a Wikidata entity answers. */
-export type EntityKind = Exclude<SearchKind, 'film' | 'show'>
+type EntityKind = Exclude<SearchKind, 'film' | 'show'>
 
 /** Matches per kind when the request names no limit, and the most it may. */
 export const SEARCH_LIMIT = 8
@@ -175,6 +265,58 @@ interface Found {
 const FILM_COLUMNS =
   'id, titulo, ano, ano_fim, votos, nota_imdb, titulo_br, titulo_original'
 
+/** All kinds compete for the same eight slots. Within a name tier, forty
+ * release years offset a tenfold difference in IMDb votes. Missing years
+ * sort last, then the stable catalog id breaks ties. */
+export const rankedTitles = (
+  query: string,
+  restriction?: { sql: string; params: readonly (string | number)[] },
+) =>
+  Effect.gen(function* () {
+    const trimmed = query.trim()
+    const matched = WITH_YEAR.exec(trimmed)
+    const key = searchKey(matched?.[1] ?? trimmed)
+    if (key.replaceAll(' ', '').length < SEARCH_MIN_LENGTH) return []
+    const { weights } = yield* Environment
+    const sqlite = yield* Sqlite
+    const byId = FILM_ID.test(trimmed)
+    const source = byId
+      ? 'SELECT ?5 AS filme_id, ?1 AS k'
+      : keysWith('titulos_busca', key)
+    return yield* sqlite.read((db) =>
+      Effect.gen(function* () {
+        const rows = yield* db.all(
+          `SELECT f.id, f.titulo, f.titulo_original, f.ano, f.kind
+         FROM (${source}) hits JOIN filmes f ON f.id=hits.filme_id
+         WHERE (?2 IS NULL OR f.ano=?2) AND ${restriction?.sql ?? '1'}
+         GROUP BY f.id ORDER BY min(${RANK}),
+           log(1+f.votos)+f.ano/CAST(?4 AS REAL) DESC, f.id LIMIT ?3`,
+          key,
+          matched ? Number(matched[2]) : null,
+          SEARCH_LIMIT,
+          weights.title_search.years_per_tenfold_votes,
+          byId ? trimmed : matchOf(key),
+          ...(restriction?.params ?? []),
+        )
+        return yield* Effect.forEach(rows, (row) =>
+          Effect.gen(function* () {
+            const ref = {
+              ...filmRef(row),
+              originalTitle: textOrNull(row, 'titulo_original'),
+            }
+            return text(row, 'kind') === 'show'
+              ? {
+                  ...ref,
+                  kind: 'show' as const,
+                  seasons: yield* showSeasons(db, ref.id),
+                }
+              : { ...ref, kind: 'film' as const }
+          }),
+        )
+      }),
+    )
+  })
+
 /** The Títulos of one kind with a title that has `key`, each once, by its best-matching
  * title's rank, then votes: the rows come by title, best first, so the
  * first of a film is its best; more are read while films repeat. Ranking
@@ -237,7 +379,10 @@ const findTitles = (
           `SELECT ${FILM_COLUMNS} FROM filmes WHERE id = ? AND kind = ?`,
           trimmed,
           kind,
-        )).map((row) => ({ row, exact: true }))
+        )).map((row) => ({
+          row,
+          exact: true,
+        }))
       : yield* bestTitles(db, kind, key, year, limit)
   })
 

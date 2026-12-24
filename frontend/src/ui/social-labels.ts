@@ -1,0 +1,277 @@
+import { SAVE_REFUSALS, plural } from '@filmes/finder/words'
+import { FEED_ITEM } from '@filmes/finder/feed-words'
+import { shortDate } from './dates'
+import type { ReactionAnswer } from '#/content/person-action'
+import { FOLLOW_ROWS } from '@filmes/finder/you-words'
+
+// The start of a long text for a card (the Feed's Resenha, #599).
+
+/** How much a card shows. */
+const EXCERPT = 280
+
+/** The start of `text`, cut at a word, with "…" when it goes on. */
+export const excerpt = (text: string, size = EXCERPT): string => {
+  if (text.length <= size) return text
+  const cut = text.slice(0, size)
+  const space = cut.lastIndexOf(' ')
+  return `${(space > size / 2 ? cut.slice(0, space) : cut).trimEnd()}…`
+}
+
+// The words of a text folded behind its Spoiler (#1297).
+
+export const SPOILER = {
+  show: 'Mostrar spoiler',
+  hide: 'Esconder spoiler',
+} as const
+
+export const REACTIONS = {
+  title: 'Curtidas e comentários',
+  hearts: (n: number) => plural(n, 'curtida', 'curtidas'),
+  heart: 'Curtir',
+  hearted: 'Curtiu',
+  heartBusy: 'Enviando…',
+  signIn: 'Entre para curtir e comentar',
+  comments: {
+    title: 'Comentários',
+    count: (n: number) => plural(n, 'comentário', 'comentários'),
+    empty: 'Nenhum comentário ainda.',
+    more: 'Aqui aparecem só os 50 primeiros comentários.',
+    label: 'Seu comentário',
+    hint: 'Até 2.000 letras. Quem vê esta página lê o comentário.',
+    send: 'Comentar',
+    sending: 'Enviando…',
+    edited: 'editado',
+    edit: 'Editar',
+    editLabel: (name: string) => `Editar o comentário de ${name}`,
+    editTitle: 'Editar comentário',
+    save: 'Salvar',
+    saving: 'Salvando…',
+    cancel: 'Cancelar',
+    remove: 'Apagar',
+    removeLabel: (name: string) => `Apagar o comentário de ${name}`,
+    removeWarning: 'O comentário sai desta página para todo mundo.',
+    removeSure: 'Apagar comentário',
+    removing: 'Apagando…',
+  },
+  hidden: (on: string, reason: string) =>
+    `Oculto pela moderação em ${on}${reason ? `: ${reason}` : ''}. Só quem escreveu e os admins veem.`,
+  answers: {
+    comentado: 'Comentário publicado.',
+    editado: 'Comentário salvo.',
+    apagado: 'Comentário apagado.',
+    pedido: 'O comentário precisa de um texto, de até 2.000 letras.',
+    alvo: 'Isso não está mais aqui. Foi apagado, ficou privado ou você não pode mais ver.',
+    conta: 'Só quem entrou com a própria Conta curte e comenta.',
+    indisponivel: SAVE_REFUSALS.indisponivel,
+    falha: 'Não deu para salvar.',
+  } satisfies Record<ReactionAnswer, string>,
+} as const
+
+/** The answers that say something went through. */
+export const DONE_ANSWERS: ReadonlySet<ReactionAnswer> =
+  new Set<ReactionAnswer>(['comentado', 'editado', 'apagado'])
+
+/** "1 pessoa", "3 pessoas". */
+const people = (n: number) =>
+  `${n.toLocaleString('pt-BR')} ${n === 1 ? 'pessoa' : 'pessoas'}`
+
+export const FOLLOW = {
+  follow: 'Seguir',
+  unfollow: 'Deixar de seguir',
+  youFollow: (name: string) => `Você segue ${name}.`,
+  label: (name: string) => `Seguir ${name}`,
+  notices: {
+    seguindo: (name: string) =>
+      `Você segue ${name}. O que ${name} viu e as Listas públicas de ${name} aparecem no seu Feed.`,
+    deixou: (name: string) => `Você deixou de seguir ${name}.`,
+    falha: 'Não deu para mudar agora. Tente de novo daqui a pouco.',
+  },
+} as const
+
+export const FOLLOW_LIST = {
+  followers: {
+    title: (name: string) => `Quem segue ${name}`,
+    empty: (name: string) => `Ninguém segue ${name} ainda.`,
+    emptyHint: 'Quem seguir este Perfil aparece aqui.',
+  },
+  following: {
+    title: (name: string) => `Quem ${name} segue`,
+    empty: (name: string) => `${name} não segue ninguém ainda.`,
+    emptyHint: 'Quem este Perfil seguir aparece aqui.',
+  },
+  /** Her own lists (#1039): said to her, with the way to find people. */
+  own: {
+    followers: {
+      title: FOLLOW_ROWS.followers,
+      empty: 'Ninguém segue você ainda.',
+      emptyHint:
+        'Quem seguir seu Perfil aparece aqui. Um Diário à mostra no Perfil ajuda a ser encontrado.',
+    },
+    following: {
+      title: FOLLOW_ROWS.following,
+      empty: 'Você ainda não segue ninguém.',
+      emptyHint:
+        'Busque alguém pelo nome ou pelo endereço do Perfil e escolha Seguir.',
+    },
+  },
+  total: people,
+  since: (date: string) => `desde ${date}`,
+  back: (name: string) => `Perfil de ${name}`,
+  /** The next page of the list (#895). */
+  pages: {
+    more: 'Mais pessoas',
+    loading: 'Carregando…',
+    failed: 'Não deu para trazer mais pessoas.',
+    retry: 'Tentar de novo',
+  },
+} as const
+
+export const FEED = {
+  title: 'Feed',
+  empty: {
+    title: 'Seu Feed está vazio',
+    body: 'Busque alguém pelo nome, ou abra o link do Perfil da pessoa, e escolha Seguir. O que quem você segue viu e as Listas públicas dela aparecem aqui.',
+  },
+  watched: (name: string) => FEED_ITEM.watched(name),
+  rewatched: (name: string) => FEED_ITEM.watched(name, true),
+  /** The day she watched, after "viu" (#1108). */
+  on: (date: string) => `em ${date}`,
+  forgot: FEED_ITEM.forgot,
+  with: FEED_ITEM.with,
+  newList: (name: string) => FEED_ITEM.list(name, true),
+  changedList: (name: string) => FEED_ITEM.list(name, false),
+  spoiler: SPOILER.show,
+  films: FEED_ITEM.films,
+  ranked: FEED_ITEM.ranked,
+  more: 'Carregar mais',
+  loading: 'Carregando…',
+  failed: 'Não deu para trazer mais.',
+  retry: 'Tentar de novo',
+  end: 'Isso é tudo por enquanto.',
+} as const
+
+export const PROFILE_SEARCH = {
+  title: 'Encontrar pessoas',
+  label: 'Nome ou endereço do Perfil',
+  submit: 'Buscar',
+  search: 'Buscar pessoas',
+  short: 'Digite pelo menos 2 letras do nome.',
+  none: (query: string) => `Ninguém com Perfil público se chama “${query}”.`,
+  results: 'Perfis encontrados',
+  following: 'você segue',
+  suggestions: {
+    title: 'Das suas Sessões e Casas',
+    lead: 'Quem viu filmes com você e tem Perfil público.',
+    sessions: (n: number) =>
+      `${n.toLocaleString('pt-BR')} ${n === 1 ? 'Sessão' : 'Sessões'} juntos`,
+    household: 'da sua Casa',
+  },
+} as const
+
+/** The words of the Feed's growing list, shared with Resenhas (#1680). */
+export const FEED_WORDS = {
+  more: FEED.more,
+  loading: FEED.loading,
+  failed: FEED.failed,
+  retry: FEED.retry,
+}
+
+export const PROFILE = {
+  statsHint: 'Filmes, horas e a Retrospectiva',
+  /** On her own Perfil (#1039). */
+  own: {
+    settings: { label: 'Perfil público', hint: 'Abrir ou fechar o Perfil' },
+  },
+  /** A watch on its page (#602, #1743). */
+  watch: {
+    forgotten: 'não lembra quando',
+    spoiler: SPOILER.show,
+    reactions: (hearts: number, comments: number) =>
+      `${plural(hearts, 'curtida', 'curtidas')} · ${plural(comments, 'comentário', 'comentários')}`,
+  },
+  entry: {
+    of: 'Diário de',
+    private: 'Só você vê esta vez, e ninguém curte nem comenta.',
+  },
+  /** The page of what she watched close together (#2960). */
+  watches: {
+    films: 'Filmes',
+    private:
+      'Só você vê estes filmes: seu Diário não aparece no Perfil, e ninguém curte nem comenta.',
+    wrote: 'com Resenha',
+    more: 'Mais filmes',
+  },
+} as const
+
+export const PROFILE_SWITCH = {
+  title: 'Perfil público',
+  lead: 'Seu Perfil mostra seu nome, desde quando você está aqui e o que você deixa público no Diário e nas Listas. O e-mail e quem estava com você nas Sessões nunca aparecem.',
+  on: 'Aberto',
+  off: 'Fechado',
+  see: 'Ver meu Perfil',
+  lists: 'Listas',
+  notices: {
+    aberto: 'Seu Perfil está aberto: qualquer pessoa com o link o vê.',
+    fechado: 'Seu Perfil está fechado: só você o vê.',
+    falha: 'Não deu para mudar o Perfil agora. Tente de novo daqui a pouco.',
+  },
+} as const
+
+// The words of what she watched outside the Diário (#1681, map #1676): the
+// Feed's Sessão picks and the page of a film she watched.
+
+export const WATCHED = {
+  /** A Sessão's film on the Feed's timeline. */
+  pick: {
+    /** After "Ana viu": the night of the Sessão. */
+    on: (date: string) => `numa Sessão em ${date}`,
+    see: 'Curtir e comentar',
+  },
+  /** The badge of a mark someone reacted to. */
+  reactions: (hearts: number, comments: number) =>
+    [
+      hearts > 0 && `${hearts} ${hearts === 1 ? 'curtida' : 'curtidas'}`,
+      comments > 0 &&
+        `${comments} ${comments === 1 ? 'comentário' : 'comentários'}`,
+    ]
+      .filter(Boolean)
+      .join(' e '),
+} as const
+
+export const WRITEUPS = {
+  tabs: {
+    label: 'O que ver em Amigos',
+    following: 'Seguindo',
+    writeups: 'Resenhas',
+  },
+  title: 'Resenhas',
+  popular: 'Populares da semana',
+  recent: 'Recentes',
+  empty: {
+    title: 'Nenhuma Resenha pública ainda',
+    body: 'Quando alguém com Perfil público escreve o que achou de um filme, junto da nota, aparece aqui. Escreva o seu na página do filme, sem marcar “só eu”.',
+  },
+  end: 'Isso é tudo por enquanto.',
+} as const
+
+/** "Mostrar meu Histórico no Perfil" (#1743; the "Já viu" switch of #1681): off, no one else sees her Histórico, imports and
+ * Sessões included; the Perfil stays open with her Listas. */
+export const SHOW_HISTORY = {
+  notices: {
+    mostra: 'Seu Diário aparece no seu Perfil.',
+    esconde: 'Só você vê seu Diário. O Perfil continua aberto.',
+  },
+} as const
+
+// Remover de Continuar assistindo (#2030): what the removal says, on the home's cards and the film page.
+
+/** When she saw a block's films, and the import they came from. */
+export const blockWhen = ({
+  from,
+  to,
+  source,
+}: {
+  from: string | null
+  to: string | null
+  source: string | null
+}) => FEED_ITEM.when(from && shortDate(from), to && shortDate(to), source)

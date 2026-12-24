@@ -1,66 +1,29 @@
-// A Pessoa [Person] as her file `people/<slug>.md` holds her
-// (`filmes/dados/pessoas.py`). The frontmatter has her name, aliases,
-// `owner: true` on a Dono, `email` and `admin` for the online login, her
-// Vetos, Como o app escolhe (`settings:`), open questions, imports and the setup guide's skipped
-// steps, and the birth year of a Pessoa who is a child (`birth_year`,
-// #1116). The body has
-// the sections `## Declarados` (what she said of her own taste) and
-// `## Relatos` (what the Dono told of her), one item per line:
-//
-//     - 2026-11-20 · questionário · específico · gosta de Sofia Rangel (Q9000018) · "adoro os filmes dela"
-//     - 2026-11-20 · descrição do Dono · genérico · "odeia filme lento"
-//
-// that is: date, Fonte, específico or genérico, the reaction to the target
-// (ama, gosta de, não gosta de, odeia, or just "sobre") with its id in
-// parentheses, and what was said. The target is optional. `## Já vistos`
-// keeps what she said she has seen, with her Nota (0,5 to 5) when she gave
-// one:
-//
-//     - 2026-11-21 · conversa com o Dono · Casa Cheia (tt9000602) · nota 4
-//
-// An item corrected on the Pessoa's page (#330) keeps its date and ends with
-// `· editado AAAA-MM-DD`, the day of the last edit; a Veto has `edited:` in
-// the frontmatter. The edit date is not part of the fato_id.
-//
-// A Nota from an answer to the Perguntas par a par ends with `· par a par`,
-// whatever its Fonte says: the ruler keeps it weak and her scale leaves it
-// out.
-//
-// `## Escolhas de grupo` keeps the groups of `config/film_groups.toml` she
-// picked on the Link da Sessão (#415), each with its 3 films as they were:
-//
-//     - 2026-11-20 · escolha de grupo 2026-11-20-teo · Comoventes (bittersweet) · tt1049413, tt0211915, tt0118799
-//
-// Those films are weak seeds of the MovieLens neighbourhood; they are no
-// Nota and no Já visto.
-//
-// The body stays in Portuguese (ADR 0002); the rest
-// of it is free text and is kept as written.
-//
-// `SECTIONS` says where each kind of item lives: Vetos and open
-// questions in the frontmatter, the rest in a body section. `items`,
-// `addItem` and `removeItem` go through it.
-
-import { Effect } from 'effect'
-import { pyFormatG } from '../compat/number.ts'
-import { isIsoDate, pyParseFloat } from '../compat/parse.ts'
-import { pythonError } from '../compat/python-error.ts'
+import { Clock, Effect } from 'effect'
 import {
+  pyFormatG,
+  isIsoDate,
+  pyParseFloat,
+  pythonError,
   casefold,
   PY_SPACE_CLASS,
   pyRstrip,
   pySplitlines,
   pyStrip,
 } from '../compat/text.ts'
-import type { Level, Link } from '../evidence/strength.ts'
+import type { Level, Link } from '../evidence/ruler.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import type { YamlValue } from '../data/yaml.ts'
 import type { ChoiceSettings } from '../recommendation/choice-settings.ts'
-import type { WatchlistEntry } from './watchlist.ts'
+import type { TraktEdit } from './trakt-edits.ts'
+import type { PlaybackProfile } from './audio-profile.ts'
+import type { WatchlistEntry } from './people.ts'
 
-/** An old Ajuste's elo [link], in the order of the file's error message
- * (#1300: the Ajuste is folded into the elo weights of Como o app
- * escolhe). */
+// people/<slug>.md has English frontmatter and a Portuguese body (ADR 0002).
+// SECTIONS preserves free text alongside the structured lines. Editing a
+// watch keeps its fato_id, including a migrated Diário entry's original id.
+// Pairwise Notas stay weak and outside her scale. Group picks seed MovieLens.
+
+/** Legacy Ajuste links in error message order (#1300). */
 export const LINKS = [
   'director',
   'writer',
@@ -98,13 +61,10 @@ export interface Veto {
   readonly target: string
   readonly label: string
   readonly date: string
-  /** The day of the last edit (#330), absent when never edited. */
   readonly edited?: string
 }
 
-/** An old Ajuste (`adjustments:`), read from a file not saved since #1300:
- * `foldAdjustments` turns it into her elo weight, and the next save of her
- * file writes it there. */
+/** Folded into her link weights on the next save (#1300). */
 export interface Adjustment {
   readonly link: Link
   readonly level: Exclude<Level, 'normal'>
@@ -131,7 +91,6 @@ export interface Statement {
   /** A film (tt...) or an entity (Q...). */
   readonly target: string | null
   readonly label: string | null
-  /** The day of the last edit (#330), absent when never edited. */
   readonly edited?: string
 }
 
@@ -147,13 +106,22 @@ export interface Seen {
   readonly rating: number | null
   /** The Nota came from an answer to the Perguntas par a par (#181). */
   readonly pairwise?: boolean
-  /** The day of the last edit (#330), absent when never edited. */
+  /** The day she watched it (#1742); absent: she does not remember. */
+  readonly watched?: string
+  /** She had seen it before this first watch in the app (#1742). */
+  readonly rewatch?: true
+  /** "Só eu" (#1742): only she sees the watch. */
+  readonly private?: true
+  /** What she wrote has a spoiler (#1742). */
+  readonly spoiler?: true
+  /** What she thought of it, "o que achou" (#1742). */
+  readonly text?: string
+  /** The Diário entry it was (#1744): its fato_id and target are the entry's. */
+  readonly entry?: string
   readonly edited?: string
 }
 
-/** An Escolha de grupo [group pick] (#415): a group of
- * `config/film_groups.toml` she said is most like her, with its films as
- * the file had them. A line of `## Escolhas de grupo`. */
+/** A snapshot of a group from film_groups.toml. */
 export interface GroupPick {
   readonly date: string
   readonly source: string
@@ -166,43 +134,56 @@ export interface GroupPick {
 }
 
 export interface Person {
-  /** The file name without `.md`. */
   readonly slug: string
   readonly name: string
   readonly aliases: readonly string[]
   readonly owner: boolean
-  /** For the online login (map #72): the engine only keeps it on rewrite. */
   readonly email: string | null
   readonly admin: boolean
   readonly vetoes: readonly Veto[]
-  /** Her old Ajustes, until her file is next saved (#1300). */
   readonly adjustments: readonly Adjustment[]
   readonly openQuestions: readonly OpenQuestion[]
-  /** The imports' records, as read: the import tickets give them a type. */
   readonly imports: readonly YamlValue[]
-  /** The setup guide's steps she skipped (`skipped_setup:`), in the order
-   * she skipped them. */
   readonly skippedSetup: readonly SetupStep[]
-  /** Her Lista do filmes (`watchlist:`, #564), in the order added. */
   readonly watchlist: readonly WatchlistEntry[]
-  /** Her Perfil (#591): public unless she turned it off
-   * (`profile: { public: false }`); only a Pessoa with her own Conta has
-   * one (`social/visibility.ts`). */
   readonly profile: Profile
-  /** Como o app escolhe (#1000): her values off the default
-   * (`settings:`); absent when she set none. */
   readonly settings?: ChoiceSettings
-  /** The year she was born (`birth_year:`, #1116), set for a child by
-   * who cares for her; absent on everyone else. */
+  readonly audioProfile?: PlaybackProfile
+  /** The Avatar she chose from the gallery (#1951), by its id. */
+  readonly avatar?: string
   readonly birthYear?: number
-  /** The day she finished or skipped the swipe's first-time tutorial
-   * (`swipe_tutorial:`, #1341); absent until then. */
   readonly swipeTutorial?: string
+  readonly swipeTutorialVersion?: string
+  /** Receipts and progress commit with her history (ADR 0014). */
+  readonly playbackRatings?: ReadonlyMap<string, number>
+  readonly playbackEvents?: readonly string[]
+  readonly playbackPositions?: readonly {
+    episode?: string
+    completed?: boolean
+    at?: number
+    duration?: number
+    dismissed?: boolean
+    checkpoint?: string
+    film: string
+    household: string
+    position: number
+    revision: number
+  }[]
+  readonly traktEdits?: readonly TraktEdit[]
+  /** Private to this viewer, never written to the shared session. */
+  readonly hiddenSessions?: readonly string[]
   readonly body: string
 }
 
 /** The oldest child the `child` Restrição takes (its `MAX_CHILD_AGE`). */
 export const CHILD_AGE_MAX = 17
+
+export const finderSource = 'Finder TV'
+export const onlineRating = (person: Person, key: string) =>
+  Effect.map(Clock.currentTimeMillis, (at) => ({
+    ...person,
+    playbackRatings: new Map(person.playbackRatings).set(key, at),
+  }))
 
 /** The age she has surely turned by `today`; null from 18 on, or with no
  * year. */
@@ -218,6 +199,10 @@ export const childAgeOn = (
 /** The Perfil's switch, as her file keeps it. */
 export interface Profile {
   readonly public: boolean
+  /** "Mostrar meu Histórico no Perfil" (#1743): her whole Histórico (imports included) and her watched marks show to others,
+   * on the Perfil and in the Feed; on unless `profile.show_history` (or the old `show_watched` of #1677) is `false`. Off,
+   * the Perfil stays open, with her Listas and the rest. */
+  readonly showHistory: boolean
 }
 
 /** The same open question: the same subject when both have one; otherwise
@@ -269,6 +254,10 @@ const STATEMENT_LINE = new RegExp(
 const SEEN_LINE = new RegExp(
   `^- (?<date>[0-9]{4}-[0-9]{2}-[0-9]{2}) · (?<source>.+?) · (?<label>.+?) \\((?<target>tt${NOT_SPACE_OR_PARENS}+)\\)` +
     '(?: · nota (?<rating>\\p{Nd}+(?:,\\p{Nd}+)?)(?<pairwise> · par a par)?)?' +
+    '(?: · visto em (?<watched>[0-9]{4}-[0-9]{2}-[0-9]{2}))?' +
+    '(?<rewatch> · já tinha visto)?(?<private> · só eu)?(?<spoiler> · spoiler)?' +
+    '(?: · achou (?<text>"(?:[^"\\\\]|\\\\.)*"))?' +
+    '(?: · diário (?<entry>[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]+))?' +
     '(?: · editado (?<edited>[0-9]{4}-[0-9]{2}-[0-9]{2}))?$',
   'u',
 )
@@ -303,6 +292,12 @@ export const seenLine = (s: Seen): string => {
   if (s.rating !== null)
     fields.push(`nota ${pyFormatG(s.rating).replace('.', ',')}`)
   if (s.rating !== null && s.pairwise === true) fields.push(PAIRWISE_MARK)
+  if (s.watched !== undefined) fields.push(`visto em ${s.watched}`)
+  if (s.rewatch === true) fields.push('já tinha visto')
+  if (s.private === true) fields.push('só eu')
+  if (s.spoiler === true) fields.push('spoiler')
+  if (s.text !== undefined) fields.push(`achou ${JSON.stringify(s.text)}`)
+  if (s.entry !== undefined) fields.push(`diário ${s.entry}`)
   if (s.edited !== undefined) fields.push(`${EDITED_MARK} ${s.edited}`)
   return `- ${fields.join(' · ')}`
 }
@@ -335,8 +330,22 @@ const seen = (g: Groups): Seen => ({
   rating:
     g.rating === undefined ? null : pyParseFloat(g.rating.replace(',', '.')),
   ...(g.pairwise === undefined ? {} : { pairwise: true }),
+  ...(g.watched === undefined ? {} : { watched: g.watched }),
+  ...(g.rewatch === undefined ? {} : { rewatch: true as const }),
+  ...(g.private === undefined ? {} : { private: true as const }),
+  ...(g.spoiler === undefined ? {} : { spoiler: true as const }),
+  ...(g.text === undefined ? {} : { text: JSON.parse(g.text) as string }),
+  ...(g.entry === undefined ? {} : { entry: g.entry }),
   ...(g.edited === undefined ? {} : { edited: g.edited }),
 })
+
+/** The Já visto a body line holds, or null when the line is out of the format. */
+export const seenOfLine = (line: string): Seen | null => {
+  const match = SEEN_LINE.exec(line)
+  return match?.groups && isIsoDate(match.groups.date ?? '')
+    ? seen(match.groups)
+    : null
+}
 
 /** Every group of `GROUP_PICK_LINE` is in a line it matched. */
 const groupPick = (g: Groups): GroupPick => ({

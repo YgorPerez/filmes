@@ -1,0 +1,142 @@
+import type { AdminPage } from './administration'
+import { managersLine } from './household-page'
+import { Manage } from './manage'
+import { FAROL, HOUSEHOLD, MILAGRES } from './story-casa'
+import { ScreenFrame } from './story-screen'
+import { framed, phone, tv } from './story-rooms'
+import { ACCOUNT, ORIGIN, QR } from './story-you'
+
+// Administrar a Casa on the phone and the TV (#2723): the QR a Dono reads
+// (#3039), then, once she says Já autorizei, the Casa's settings folded
+// by area. Outside her shell, so no tabs.
+
+export default {
+  title: 'Screens/Administrar',
+  decorators: [framed],
+  parameters: { layout: 'fullscreen' },
+}
+
+const press = () => undefined
+
+const CASA: AdminPage = {
+  name: 'Casa Moreira',
+  members: [
+    { person: 'ana', name: 'Ana', owner: true },
+    { person: 'iara', name: 'Iara', owner: true },
+    { person: 'teo', name: 'Teo', owner: false },
+  ],
+  others: [{ person: 'vovo-lucia', name: 'Vó Lúcia', owner: false }],
+  devices: ['aparelho-7f3a', 'aparelho-c21e'],
+  chosen: [8, 337],
+  offered: [
+    { id: 8, name: 'Netflix' },
+    { id: 337, name: 'Disney+' },
+    { id: 119, name: 'Prime Video' },
+  ],
+  collection: [
+    { ...FAROL, format: 'disc' },
+    { ...MILAGRES, format: 'file' },
+  ],
+  wanted: [{ ...MILAGRES, addedByName: 'Iara', addedOn: '2026-11-18' }],
+  service: 'premiumize',
+  deepl: true,
+  openSubtitles: false,
+  access: { identifier: 'casa-moreira', configuredOn: '12/10/2026' },
+  saved: true,
+}
+
+const CODE = 'ADM-0123ABCDEF'
+
+function Administrar({
+  television,
+  section,
+}: {
+  television: boolean
+  section?: string
+}) {
+  return (
+    <ScreenFrame television={television}>
+      <Manage
+        account={ACCOUNT}
+        id="3f2a9c0d1e4b7f3a"
+        code={CODE}
+        approval={{
+          url: `${ORIGIN}/casas/casa-moreira?aparelho=3f2a9c0d1e4b7f3a&aprovar=${CODE}#tvs`,
+          qr: QR,
+        }}
+        path="/casas/casa-moreira#tvs"
+        part={section}
+        managers={managersLine(HOUSEHOLD.members, 'ana')}
+        search={async () => []}
+        television={television}
+        origin={ORIGIN}
+        send={async () => CASA}
+        serviceStatus={async () => ({
+          deepl: { state: 'active', detail: { used: 182_400, limit: 500_000 } },
+        })}
+        onTheme={press}
+        exit={press}
+        signedOut={press}
+      />
+    </ScreenFrame>
+  )
+}
+
+type Play = {
+  canvasElement: HTMLElement
+  canvas: {
+    getByText: (text: string) => HTMLElement
+    findByText: (text: string) => Promise<HTMLElement>
+  }
+  userEvent: { click: (element: HTMLElement) => Promise<void> }
+}
+
+/** Já autorizei opens the Casa, as the site's code does. */
+async function authorize({ canvas, userEvent }: Play) {
+  await userEvent.click(canvas.getByText('Já autorizei'))
+  await canvas.findByText('Casa Moreira')
+}
+
+/** The code is nowhere on the page before it is asked for. */
+async function reveal({ canvasElement, canvas, userEvent }: Play) {
+  if (canvasElement.innerHTML.includes(CODE))
+    throw new Error('The code is on the page before it is asked for.')
+  await userEvent.click(canvas.getByText('Não consigo ler o QR'))
+  await canvas.findByText(CODE)
+}
+
+/** The QR for the part she tapped, and who can approve. */
+export const PhonePart = {
+  ...phone,
+  render: () => <Administrar television={false} section="Coleção" />,
+}
+
+/** The part she tapped on the Casa opens alone (#2988). */
+export const PhoneCollection = {
+  ...PhonePart,
+  play: async (play: Play) => {
+    await authorize(play)
+    await play.canvas.findByText('Outros ajustes da Casa')
+  },
+}
+
+export const Phone = {
+  ...phone,
+  render: () => <Administrar television={false} />,
+  play: authorize,
+}
+
+export const TV = {
+  ...tv,
+  render: () => <Administrar television />,
+  play: authorize,
+}
+
+/** Before anyone approves. */
+export const PhoneAsking = { ...Phone, play: undefined }
+
+export const PhoneCode = { ...Phone, play: reveal }
+
+export const TVAsking = { ...TV, play: undefined }
+
+export const TVCode = { ...TV, play: reveal }

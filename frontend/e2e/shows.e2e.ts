@@ -13,6 +13,7 @@ import {
   expect,
   loginAs,
   notice,
+  reactHydrated,
   section,
   snap,
   test,
@@ -74,11 +75,46 @@ test('a new account that marks an episode keeps Continuar assistindo under the g
   await expect(notice(page)).toContainText('Vila Serena: 1 episódio marcado.')
 
   await page.goto('/')
-  // No Nota yet: the guide still leads, with nothing to ask for a film.
+  // No Nota yet: the guide still leads, with Pedir filme available.
   const guide = page.getByRole('region', { name: 'Para começar' })
   await expect(guide).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   const list = section(page, 'Continuar assistindo')
   await expect(list.getByText('T1E2 a seguir')).toBeVisible()
   await snap(page, info, 'continuar-assistindo-primeira-visita')
+})
+
+test('Meu gosto identifies a series rating from episodes', async ({
+  page,
+}, info) => {
+  const person = 'gosto-' + info.project.name
+  const email = person + '@example.org'
+  await addOwner('Gosto ' + info.project.name, email)
+  for (const [episode, rating] of [
+    ['tt9050711', 6],
+    ['tt9050712', 8],
+    ['tt9050713', 9],
+  ] as const)
+    await engineRun((engine) =>
+      engine.run(
+        markEpisodes({ person, show: VILA, episodes: [episode], rating }),
+      ),
+    )
+  await loginAs(page, email)
+  await page.goto('/meu-gosto?aba=notas')
+  const notes = section(page, 'Notas')
+  await expect(notes).toContainText('Nota calculada pelos episódios')
+  await snap(page, info, 'taste', notes)
+  await page.goto('/serie/' + VILA)
+  const seen = page.getByRole('button', { name: 'Já vi', exact: true })
+  await reactHydrated(seen)
+  await expect(page.getByText(/Nota calculada pelos episódios/)).toBeVisible()
+  await snap(page, info, 'series')
+  await page
+    .getByRole('button', { name: '3,5 de 5 estrelas', exact: true })
+    .click()
+  await expect(page.getByText(/Sua nota: 3,5 de 5 estrelas/)).toBeVisible()
+  await page.reload()
+  await expect(page.getByText(/Sua nota: 3,5 de 5 estrelas/)).toBeVisible()
+  await snap(page, info, 'series-personal')
 })

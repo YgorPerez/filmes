@@ -1,35 +1,23 @@
-// Leitura do pedido [request reading] (#184): a sentence the Dono types on
-// the web, read into the fields of a recommendation request with no
-// language model, by the readers of `readers/` and the vocabulary of
-// `config/request_reading.toml`. It reads the Pessoas and the Catálogo and
-// writes nothing.
-//
-// Each reader claims words; when claims overlap, the one with more words
-// wins (a tie goes to the first word, then to the first reader), and a
-// word is used by one item at most. The open readers (a title, which ends
-// anywhere) read after the others, on the words left. A clause with a
-// word of taste ("odeia") is not read: taste is never read from text.
-
 import { Effect, Schema } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
 import { readHouseholds } from '../households/Household.ts'
-import { Environment } from '../runtime/Environment.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { ownerOf } from '../runtime/Owner.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
+import { ownerOf } from '../runtime/Run.ts'
 import { text } from '../sqlite/row.ts'
 import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
 import { REQUEST_READING_MAX_LENGTH } from './limits.ts'
 import { mergeReadFields } from './merge-fields.ts'
-import type {
-  Claim,
-  PersonName,
-  ReadCandidate,
-  ReadField,
-  ReadFields,
-  ReadingContext,
-} from './reader.ts'
-import { READERS } from './readers/index.ts'
 import {
+  type Claim,
+  type PersonName,
+  type ReadCandidate,
+  type ReadField,
+  type ReadFields,
+  type ReadingContext,
   phraseOf,
   phrasesOf,
   sentenceOf,
@@ -37,9 +25,17 @@ import {
   type Phrase,
   type Sentence,
   type Words,
-} from './words.ts'
+} from './reader.ts'
+import { READERS } from './readers/index.ts'
 
-export { REQUEST_READING_MAX_LENGTH }
+// Leitura do pedido [request reading] (#184): a sentence the Dono types on the web, read into the fields of a
+// recommendation request with no language model, by the readers of `readers/` and the vocabulary of
+// `config/request_reading.toml`. It reads the Pessoas and the Catálogo and writes nothing.
+//
+// Each reader claims words; when claims overlap, the one with more words wins (a tie goes to the first word, then
+// to the first reader), and a word is used by one item at most. The open readers (a title, which ends anywhere)
+// read after the others, on the words left. A clause with a word of taste ("odeia") is not read: taste is never
+// read from text.
 
 export interface RequestReadingInput {
   readonly text: string

@@ -1,29 +1,16 @@
 // `pnpm tag-labels` over a tiny database: `list` gives the genome tags and
 // TMDB keywords the file lacks, `merge` adds what the subagents wrote,
 // `check` passes once every tag has an entry.
-import {
-  cpSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
+import { cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterEach, expect, it } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { ROOT } from '../../packages/engine/test/fixture.ts'
 import { runTagLabels } from './tag-labels.ts'
-
-const folders: string[] = []
-afterEach(() => {
-  for (const folder of folders.splice(0))
-    rmSync(folder, { recursive: true, force: true })
-})
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 function setUp(keywords = false) {
-  const root = mkdtempSync(join(tmpdir(), 'filmes-tag-labels-test-'))
-  folders.push(root)
+  const root = tempFolder('filmes-tag-labels-test')
   const config = join(root, 'config')
   cpSync(join(ROOT, 'config'), config, {
     recursive: true,

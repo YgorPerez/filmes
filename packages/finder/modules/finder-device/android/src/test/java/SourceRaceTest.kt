@@ -1,0 +1,410 @@
+package cloud.temestudo.finder
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The timelines of packages/finder/source-race.test.ts, replayed on a clock that moves only when the test says. */
+class SourceRaceTest {
+    private class Clock : RaceTimers {
+        var now = 0L
+        private var id = 0
+        private val due = mutableMapOf<Int, Pair<Long, () -> Unit>>()
+        override fun schedule(ms: Long, run: () -> Unit): Any = (++id).also { due[it] = (now + ms) to run }
+        override fun cancel(handle: Any) {
+            due.remove(handle as Int)
+        }
+        fun advance(ms: Long) {
+            val until = now + ms
+            while (true) {
+                val next = due.entries.minByOrNull { it.value.first } ?: break
+                if (next.value.first > until) break
+                due.remove(next.key)
+                now = next.value.first
+                next.value.second()
+            }
+            now = until
+        }
+    }
+
+    private data class Candidate(val name: String, val language: String)
+    private fun de(name: String) = Candidate(name, "de")
+
+    /** Candidates whose preparation the test answers by hand. */
+    private class Preparing(val candidates: List<Candidate>) {
+        val started = mutableListOf<String>()
+        val aborted = mutableListOf<String>()
+        private val answers = mutableMapOf<String, (Result<String>) -> Unit>()
+        val prepare = { c: Candidate, cancel: RaceCancel, done: (Result<String>) -> Unit ->
+            started += c.name
+            cancel.onCancel { aborted += c.name }
+            answers[c.name] = done
+        }
+        fun ready(name: String) = answers.getValue(name)(Result.success("url:$name"))
+        fun fail(name: String, error: Throwable = Exception("dead")) = answers.getValue(name)(Result.failure(error))
+    }
+
+    private class Play(val clock: Clock) {
+        var winner: String? = null
+        var at: Long? = null
+        var error: Throwable? = null
+        val finished = { result: Result<Pair<Candidate, String>> ->
+            result.fold({ winner = it.second }, { error = it })
+            at = clock.now
+        }
+    }
+
+    private fun race(
+        sources: Preparing,
+        clock: Clock,
+        fatal: (Throwable) -> Boolean = { false },
+        failed: (Candidate, Throwable) -> Unit = { _, _ -> },
+        waiting: (Candidate) -> Unit = {},
+        keepsOthers: Boolean = false,
+    ): Pair<Play, SourceRace<Candidate, String>> {
+        val play = Play(clock)
+        val race = SourceRace(sources.candidates, sources.prepare, { a, b -> a.language == b.language }, clock,
+            fatal, failed, waiting, play.finished, keepsOthers = keepsOthers)
+        race.start()
+        return play to race
+    }
+
+    @Test fun threeFilesPrepareAtOnceAndAFailedOneIsReplacedByTheNext() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D"), de("E")))
+        val (play) = race(sources, clock)
+        assertEquals(listOf("A", "B", "C"), sources.started)
+        sources.fail("A")
+        assertEquals(listOf("A", "B", "C", "D"), sources.started)
+        sources.ready("B")
+        assertEquals("url:B", play.winner)
+        assertEquals(0L, play.at)
+        // The ones still preparing are cancelled.
+        assertEquals(listOf("C", "D"), sources.aborted)
+    }
+
+    @Test fun aWinnerThatStopsIsReplacedAtOnceByTheOneReadyBesideIt() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D")))
+        val lost = mutableListOf<String>()
+        val (play, race) = race(sources, Clock(), failed = { c, _ -> lost += c.name }, keepsOthers = true)
+        sources.ready("A")
+        assertEquals("url:A", play.winner)
+        assertTrue(race.playing)
+        assertTrue(sources.aborted.isEmpty())
+        // Ready beside the winner: nothing changes, and no other file starts.
+        sources.ready("C")
+        assertEquals("url:A", play.winner)
+        assertEquals(listOf("A", "B", "C"), sources.started)
+        assertTrue(race.lost(Exception("stopped")))
+        assertEquals("url:C", play.winner)
+        assertEquals(listOf("A"), sources.aborted)
+        assertEquals(listOf("A"), lost)
+    }
+
+    @Test fun withNoneReadyBesideItTheRaceGoesOnAfterAWinnerThatStops() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.ready("A")
+        sources.fail("B")
+        race.lost(Exception("stopped"))
+        assertEquals(listOf("A", "B", "C", "D"), sources.started)
+        assertEquals("url:A", play.winner)
+        sources.ready("C")
+        assertEquals("url:C", play.winner)
+        race.lost(Exception("stopped"))
+        sources.fail("D")
+        assertTrue(play.error is RaceExhausted)
+        assertFalse(race.lost(Exception("stopped")))
+    }
+
+    @Test fun aWinnerThatPlaysWellKeepsTheTwoBestBesideIt() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D"), de("E")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.fail("B")
+        sources.ready("A")
+        assertEquals(listOf("A", "B", "C", "D"), sources.started)
+        race.settle()
+        assertEquals(emptyList<String>(), sources.aborted)
+        sources.ready("D")
+        assertTrue(race.ready)
+        race.settle()
+        assertTrue(race.lost(Exception("stopped")))
+        assertEquals("url:D", play.winner)
+        assertNull(play.error)
+    }
+
+    @Test fun aWinnerInTroubleHasOthersLookedForWhileItMayComeBack() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D"), de("E")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.ready("A")
+        sources.fail("B")
+        sources.fail("C")
+        assertEquals(listOf("A", "B", "C"), sources.started)
+        race.hurry()
+        assertEquals(listOf("A", "B", "C", "D", "E"), sources.started)
+        sources.ready("E")
+        // The one that plays keeps the screen until the player gives it up.
+        assertEquals("url:A", play.winner)
+        assertTrue(race.ready)
+        race.lost(Exception("stopped"))
+        assertEquals("url:E", play.winner)
+    }
+
+    @Test fun oneThatPlayedAndStoppedIsTriedOnceMoreAfterTheOthers() {
+        val sources = Preparing(listOf(de("A"), de("B")))
+        val failed = mutableListOf<String>()
+        val (play, race) = race(sources, Clock(), failed = { c, _ -> failed += c.name }, keepsOthers = true)
+        sources.ready("A")
+        race.lost(Exception("stopped"), played = true)
+        sources.fail("B")
+        assertEquals(listOf("B"), failed)
+        assertEquals(listOf("A", "B", "A"), sources.started)
+        sources.ready("A")
+        assertEquals("url:A", play.winner)
+        race.lost(Exception("stopped"), played = true)
+        assertEquals(listOf("B", "A"), failed)
+        assertTrue(play.error is RaceExhausted)
+    }
+
+    @Test fun leavingTheTitleClosesTheOnesBesideTheWinner() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.ready("A")
+        race.cancel()
+        assertEquals(listOf("B", "C"), sources.aborted)
+        assertFalse(race.lost(Exception("stopped")))
+        sources.ready("B")
+        assertEquals("url:A", play.winner)
+        assertNull(play.error)
+    }
+
+    @Test fun theBetterSourceReadyFirstStartsAtOnce() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B")))
+        val (play) = race(sources, clock)
+        sources.ready("A")
+        assertEquals("url:A", play.winner)
+        assertEquals(listOf("B"), sources.aborted)
+    }
+
+    @Test fun aWorseSourceReadyInTheSameLanguageWaitsForTheBetterOneAtMostFiveSeconds() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B")))
+        val told = mutableListOf<String>()
+        val (play) = race(sources, clock, waiting = { told += it.name })
+        clock.advance(1000)
+        sources.ready("B")
+        assertEquals(listOf("B"), told)
+        clock.advance(4999)
+        assertNull(play.winner)
+        clock.advance(1)
+        assertEquals("url:B", play.winner)
+        assertEquals(6000L, play.at)
+        assertEquals(listOf("A"), sources.aborted)
+        // Its late answer changes nothing.
+        sources.ready("A")
+        assertEquals("url:B", play.winner)
+        assertEquals(6000L, play.at)
+    }
+
+    @Test fun theBetterSourceAnsweringWithinTheFiveSecondsWins() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B")))
+        val (play) = race(sources, clock)
+        sources.ready("B")
+        clock.advance(3000)
+        sources.ready("A")
+        assertEquals("url:A", play.winner)
+        assertEquals(3000L, play.at)
+        assertEquals(listOf("B"), sources.aborted)
+    }
+
+    @Test fun theBetterSourceFailingStartsTheReadyOneSooner() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D")))
+        val (play) = race(sources, clock)
+        sources.ready("B")
+        clock.advance(1200)
+        sources.fail("A")
+        assertEquals("url:B", play.winner)
+        assertEquals(1200L, play.at)
+        // B was ready: nothing else had to start.
+        assertEquals(listOf("A", "B", "C"), sources.started)
+    }
+
+    @Test fun aBetterSourceInAnotherLanguageIsNeverCutShortByTheFiveSeconds() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), Candidate("B", "en")))
+        val (play) = race(sources, clock)
+        sources.ready("B")
+        clock.advance(20_000)
+        assertNull(play.winner)
+        sources.fail("A")
+        assertEquals("url:B", play.winner)
+        assertEquals(20_000L, play.at)
+    }
+
+    @Test fun aProviderWideFailureStopsEveryAttempt() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D")))
+        val account = Exception("invalid_key")
+        val failures = mutableListOf<String>()
+        val (play) = race(sources, clock, fatal = { it === account }, failed = { c, _ -> failures += c.name })
+        sources.fail("A", account)
+        assertSame(account, play.error)
+        assertEquals(listOf("A", "B", "C"), sources.started)
+        assertEquals(listOf("B", "C"), sources.aborted)
+        assertEquals(emptyList<String>(), failures)
+    }
+
+    @Test fun whenEverySourceFailsTheRaceSaysWhichAndWhy() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B")))
+        val failures = mutableListOf<String>()
+        val (play) = race(sources, clock, failed = { c, _ -> failures += c.name })
+        val last = Exception("last")
+        sources.fail("B")
+        sources.fail("A", last)
+        assertTrue(play.error is RaceExhausted)
+        assertSame(last, play.error!!.cause)
+        assertEquals(listOf("B", "A"), failures)
+    }
+
+    @Test fun cancellingThePlayCancelsWhatIsPreparingAndIgnoresLaterAnswers() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B")))
+        val (play, race) = race(sources, clock)
+        sources.ready("B")
+        race.cancel()
+        assertTrue(play.error is RaceCancelled)
+        assertEquals(listOf("A", "B"), sources.aborted.sorted())
+        clock.advance(10_000)
+        sources.ready("A")
+        assertNull(play.winner)
+    }
+
+    @Test fun aFailureAnsweredAtOnceStillPreparesOnlyThree() {
+        val clock = Clock()
+        val started = mutableListOf<String>()
+        val pending = mutableListOf<String>()
+        val play = Play(clock)
+        SourceRace(
+            listOf(de("A"), de("B"), de("C"), de("D"), de("E")),
+            { c: Candidate, _: RaceCancel, done: (Result<String>) -> Unit ->
+                started += c.name
+                if (c.name == "A") done(Result.failure(Exception("dead"))) else pending += c.name
+            },
+            { a, b -> a.language == b.language }, clock, finished = play.finished,
+        ).start()
+        assertEquals(listOf("A", "B", "C", "D"), started)
+        assertEquals(listOf("B", "C", "D"), pending)
+    }
+
+    /** Torrents checked before they are prepared (#2699); a name in upper case needs no check. */
+    private class Checked(names: String, val clock: Clock = Clock()) {
+        val prepared = Preparing(names.map { Candidate(it.toString(), "de") })
+        val checked = mutableListOf<String>()
+        val closed = mutableListOf<String>()
+        val failures = mutableListOf<String>()
+        val play = Play(clock)
+        private val answers = mutableMapOf<String, (Result<Unit>) -> Unit>()
+        val race = SourceRace(prepared.candidates, prepared.prepare, { a, b -> a.language == b.language }, clock,
+            failed = { c, _ -> failures += c.name }, finished = play.finished,
+            check = SourceRace.Check({ it.name[0].isLowerCase() }) { c, cancel, done ->
+                checked += c.name
+                cancel.onCancel { closed += c.name }
+                answers[c.name] = done
+            }, later = { it is TorrentQuiet }).also { it.start() }
+        fun shared(name: String) = answers.getValue(name)(Result.success(Unit))
+        val checkedNames get() = checked.joinToString("")
+        val preparedNames get() = prepared.started.joinToString("")
+    }
+
+    @Test fun twelveTorrentsAreCheckedAtOnceAndTheBestThreeThatAnsweredArePrepared() {
+        val race = Checked("abcdefghijklmn")
+        assertEquals("abcdefghijkl", race.checkedNames)
+        assertEquals("", race.preparedNames)
+        for (name in listOf("e", "c", "h", "b")) race.shared(name)
+        assertEquals("ech", race.preparedNames)
+        // The one that waits its turn goes before a later answer; each answer makes room for a check.
+        assertEquals("abcdefghijklmn", race.checkedNames)
+        race.prepared.fail("e")
+        assertEquals("echb", race.preparedNames)
+        race.prepared.ready("b")
+        race.clock.advance(SourceRace.GRACE_MS)
+        assertEquals("url:b", race.play.winner)
+        // Every torrent that lost closes; the winner stays open.
+        assertEquals("abcdefghijklmn".filter { it != 'b' }, race.closed.sorted().joinToString(""))
+    }
+
+    @Test fun aTorrentNobodyAnswersForGivesUpItsPlaceAndGetsASecondCheckAtTheEnd() {
+        val race = Checked("abcdefghijklm")
+        race.clock.advance(SourceRace.CHECK_MS - 1)
+        assertEquals("abcdefghijkl", race.checkedNames)
+        race.clock.advance(1)
+        assertEquals("abcdefghijklm", race.checkedNames)
+        assertEquals(emptyList<String>(), race.failures)
+        race.clock.advance(SourceRace.CHECK_MS)
+        // Nobody is left: all of them once more, and one has company now.
+        assertEquals("abcdefghijklm" + "abcdefghijkl", race.checkedNames)
+        race.shared("d")
+        race.prepared.ready("d")
+        race.clock.advance(SourceRace.GRACE_MS)
+        assertEquals("url:d", race.play.winner)
+    }
+
+    /** #2794: somebody shares it, and what it sends may only take longer. */
+    @Test fun aSharedTorrentThatSentNothingIsTriedOnceMoreAfterTheOthers() {
+        val race = Checked("ab")
+        race.shared("a")
+        race.shared("b")
+        race.prepared.fail("a", TorrentQuiet())
+        assertEquals("ab", race.checkedNames)
+        race.prepared.fail("b")
+        assertEquals("aba", race.checkedNames)
+        assertEquals(listOf("b"), race.failures)
+        race.shared("a")
+        race.prepared.fail("a", TorrentQuiet())
+        assertEquals("aba", race.checkedNames)
+        assertTrue(race.play.error is RaceExhausted)
+    }
+
+    @Test fun aFileCountsOnceAsTriedHoweverManyChecksItTakes() {
+        val clock = Clock()
+        val counts = mutableListOf<Int>()
+        SourceRace<Candidate, String>(listOf(de("a"), de("b")), { _, _, _ -> }, { _, _ -> true }, clock, finished = {},
+            check = SourceRace.Check({ true }) { _, _, _ -> }, tried = { counts += it }).start()
+        clock.advance(2 * SourceRace.CHECK_MS)
+        assertEquals(listOf(1, 2, 2, 2), counts)
+        assertEquals("Procurando em 15 fontes em alemão ao mesmo tempo", PlaybackRecovery.languageNote("de", 0, 15))
+        assertEquals("Procurando em 15 fontes em alemão ao mesmo tempo · 15 descartadas", PlaybackRecovery.languageNote("de", 15, 15))
+    }
+
+    @Test fun afterTheSecondCheckTheRaceIsOver() {
+        val race = Checked("ab")
+        race.clock.advance(2 * SourceRace.CHECK_MS)
+        assertEquals("abab", race.checkedNames)
+        assertEquals(listOf("a", "b"), race.failures)
+        assertTrue(race.play.error is RaceExhausted)
+        assertTrue(race.play.error!!.cause is NobodyAnswered)
+    }
+
+    @Test fun realDebridFilesDoNotWaitForTheChecksNorTakeTheirPlaces() {
+        val race = Checked("aBcDEfFg")
+        assertEquals("acfg", race.checkedNames)
+        assertEquals("BDE", race.preparedNames)
+        for (name in listOf("a", "c", "f", "g")) race.shared(name)
+        assertEquals("BDEacf", race.preparedNames)
+        race.prepared.fail("D")
+        assertEquals("BDEacfF", race.preparedNames)
+    }
+
+    @Test fun noCandidateIsExhaustedAtOnce() {
+        val clock = Clock()
+        val (play) = race(Preparing(emptyList()), clock)
+        assertTrue(play.error is RaceExhausted)
+    }
+}

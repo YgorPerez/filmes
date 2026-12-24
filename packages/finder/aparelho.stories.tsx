@@ -1,0 +1,45 @@
+import { Text } from 'react-native'
+import { body } from './cinema'
+import { Disconnect } from './disconnect'
+import { BackLink, PageTitle } from './page-parts'
+import { SETTINGS } from './settings'
+import { QualitySettings } from './settings-screens'
+import { ScreenFrame } from './story-screen'
+import { framed, phone, tv } from './story-rooms'
+
+// Este aparelho on the phone and the TV (#2723): the highest quality it
+// plays, and Sair deste aparelho. Missing here: the device's
+// name and its rename, and the Cache automático, which `device-screen.tsx` draws
+// with DeviceName and StorageSettings, both its own and not exported.
+
+export default {
+  title: 'Screens/Aparelho',
+  decorators: [framed],
+  parameters: { layout: 'fullscreen' },
+}
+
+const press = () => undefined
+
+function Aparelho({ television }: { television: boolean }) {
+  return (
+    <ScreenFrame television={television} tab="you">
+      <BackLink label="Ajustes" onPress={press} />
+      <PageTitle>{SETTINGS.device.title}</PageTitle>
+      <Text className={body}>{SETTINGS.device.lead}</Text>
+      <QualitySettings value={1080} choose={press} />
+      <Disconnect
+        person="ana"
+        television={television}
+        disconnect={press}
+        network={async () => ({ pending: false })}
+      />
+    </ScreenFrame>
+  )
+}
+
+export const Phone = {
+  ...phone,
+  render: () => <Aparelho television={false} />,
+}
+
+export const TV = { ...tv, render: () => <Aparelho television /> }

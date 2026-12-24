@@ -167,7 +167,7 @@ async function confirmInQueue(page: Page, info: TestInfo, letterboxd: Locator) {
   await expect(wind).toContainText('Nordwind')
   await expect(lost).toContainText('Conta no gosto de Olga')
   // The Nota Olga's file gave Vento Norte, 3.5 of 5 (#932).
-  await expect(wind).toContainText('Olga deu 7 · do Letterboxd')
+  await expect(wind).toContainText('Olga deu 3,5 estrelas · do Letterboxd')
   await snap(page, info, 'fila')
 
   // Something that is not a film: the queue says why, and nothing changes.
@@ -240,7 +240,9 @@ async function readRssAndRemoveZip(page: Page, info: TestInfo) {
   await rss
     .getByLabel(/^Nome do perfil no Letterboxd/)
     .fill('https://letterboxd.com/olga_farol/')
-  await rss.getByLabel(/^Olga concordou que o filmes leia/).check()
+  await rss
+    .getByRole('checkbox', { name: /^Olga concordou que o Finder leia/ })
+    .check()
   await rss.getByRole('button', { name: 'Ler o perfil' }).click()
   await expect(notice(page)).toContainText('Perfil do Letterboxd lido')
   await expect(section(page, 'Arquivos e perfis')).toContainText('@olga_farol')
@@ -311,7 +313,9 @@ test('the Dono imports a Trakt ZIP; a ZIP of neither and a profile that does not
 
   const rss = await profile(page)
   await rss.getByLabel(/^Nome do perfil no Letterboxd/).fill('@ninguem_aqui')
-  await rss.getByLabel(/^Lia concordou que o filmes leia/).check()
+  await rss
+    .getByRole('checkbox', { name: /^Lia concordou que o Finder leia/ })
+    .check()
   await rss.getByRole('button', { name: 'Ler o perfil' }).click()
   await expect(
     page.getByRole('form', { name: PROFILE }).getByRole('alert'),
@@ -338,7 +342,7 @@ test('the Dono imports an IMDb ratings CSV', async ({ page }, info) => {
     'outro',
   )
   await expect(notice(page)).toHaveText(
-    'O CSV do IMDb entrou: entraram 3 Notas novas. 1 filme ficou de fora: o Catálogo do filmes não tem.',
+    'O CSV do IMDb entrou: entraram 3 Notas novas. 1 filme ficou de fora: o Catálogo do Finder não tem.',
   )
   await expect(section(page, RESULTS)).toContainText('IMDb: 3 Notas')
   await snap(page, info, 'importar-imdb')
@@ -359,7 +363,7 @@ test('the Dono imports an IMDb Watchlist CSV', async ({ page }, info) => {
     'outro',
   )
   await expect(notice(page)).toHaveText(
-    'O CSV do IMDb entrou: entraram 1 filme na watchlist. 1 filme ficou de fora: o Catálogo do filmes não tem.',
+    'O CSV do IMDb entrou: entraram 1 filme na watchlist. 1 filme ficou de fora: o Catálogo do Finder não tem.',
   )
   await expect(section(page, RESULTS)).toContainText(
     // Every count said (#932).
@@ -412,7 +416,7 @@ test('the Dono maps another CSV, sees its preview and imports it', async ({
 
   await form.getByRole('button', { name: 'Importar', exact: true }).click()
   await expect(notice(page)).toHaveText(
-    'O CSV entrou: entraram 2 Notas novas. 1 filme ficou de fora: o Catálogo do filmes não tem.',
+    'O CSV entrou: entraram 2 Notas novas. 1 filme ficou de fora: o Catálogo do Finder não tem.',
   )
   await expect(section(page, RESULTS)).toContainText('Outro CSV: 2 Notas')
   await snap(page, info, 'importar-csv')
@@ -438,7 +442,7 @@ test('the Dono imports a Simkl backup ZIP', async ({ page }, info) => {
     'outro',
   )
   await expect(notice(page)).toHaveText(
-    /^O backup do Simkl entrou: entraram 3 Notas novas.* 2 filmes ficaram de fora: o Catálogo do filmes não tem\.$/,
+    /^O backup do Simkl entrou: entraram 3 Notas novas.* 2 filmes ficaram de fora: o Catálogo do Finder não tem\.$/,
   )
   await expect(section(page, RESULTS)).toContainText(
     'Simkl: 3 Notas, 2 Já vistos sem Nota e 1 filme na watchlist',
@@ -471,7 +475,7 @@ test('the Dono imports a TV Time backup', async ({ page }, info) => {
     'outro',
   )
   await expect(notice(page)).toHaveText(
-    /^O backup do TV Time entrou: entraram 2 Notas novas.* 1 filme ficou de fora: o Catálogo do filmes não tem\.$/,
+    /^O backup do TV Time entrou: entraram 2 Notas novas.* 1 filme ficou de fora: o Catálogo do Finder não tem\.$/,
   )
   await expect(section(page, RESULTS)).toContainText(
     'TV Time: 2 Notas, 1 Já visto sem Nota e 1 filme na watchlist',
@@ -523,35 +527,7 @@ test('the Dono imports a Netflix viewing history', async ({ page }, info) => {
   })
 })
 
-test('the RSS needs her consent, a Dono and this site', async ({
-  page,
-  baseURL,
-}, info) => {
-  test.skip(info.project.name !== 'desktop', 'a request is the same anywhere')
-  const anonymous = await page.request.post('/importar/teo/acao', {
-    form: { acao: 'rss', usuario: 'olga_farol', consentimento: 'sim' },
-    maxRedirects: 0,
-  })
-  expect(anonymous.status()).toBe(303)
-  expect(anonymous.headers()['location']).toBe('/entrar')
-
-  await loginAsBruno(page)
-  const noConsent = await page.request.post('/importar/teo/acao', {
-    form: { acao: 'rss', usuario: 'olga_farol' },
-    headers: { Origin: baseURL ?? '' },
-    maxRedirects: 0,
-  })
-  expect(noConsent.headers()['location']).toBe(
-    '/pessoas/teo/importar?erro=consentimento',
-  )
-  const elsewhere = await page.request.post('/fila/acao', {
-    form: { acao: 'reprocessar' },
-    headers: { Origin: 'https://elsewhere.example' },
-    maxRedirects: 0,
-  })
-  expect(elsewhere.status()).toBe(403)
-})
-
+// The mutation tests cover anonymous access, consent and foreign origins.
 test('the Dono’s own page asks no consent for her profile', async ({
   page,
 }) => {
@@ -584,43 +560,45 @@ test('a Dona with no history is sent to the rating mode, and rates from it filte
   const email = `${slug}@example.org`
   await addOwner(`Nina ${info.project.name}`, email)
   await loginAs(page, email)
-  await page.getByRole('link', { name: 'Avaliar o que já vi' }).click()
-  await expect(page).toHaveURL(/\/galeria\/avaliar$/)
+  await page.getByRole('link', { name: 'Dar notas' }).click()
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1$/)
 
   // Dar notas is that page (#1508): she rates from it filtered, by the
   // title search and a quick chip, and the Pronto bar stays.
   await page.goto('/meu-gosto/notas')
-  await expect(page).toHaveURL(/\/galeria\/avaliar$/)
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1$/)
   const grid = page.getByRole('list', { name: 'Filmes' })
   const strip = page.getByRole('dialog', { name: /^Nota de / })
-  const rate = async (film: string, rating: number) => {
+  const rate = async (film: string, rating: string) => {
     const cover = grid.getByRole('button', { name: film })
     await expect(async () => {
       await cover.click()
       await expect(strip).toBeVisible({ timeout: 1000 })
     }).toPass()
-    await strip.getByRole('button', { name: `Nota ${rating}` }).click()
+    await strip
+      .getByRole('button', { name: `${rating} de 5 estrelas`, exact: true })
+      .click()
     await expect(cover).toHaveAccessibleName(
-      new RegExp(`, Já vi · ${rating} de 10$`),
+      new RegExp(`, Já vi · ${rating} de 5 estrelas$`),
     )
   }
   const search = page.getByRole('searchbox', { name: 'Buscar no Catálogo' })
   await reactHydrated(search)
   await search.fill('fronteira')
   await expect(page).toHaveURL(/[?&]q=fronteira/)
-  await rate('Fronteira (2008)', 6)
+  await rate('Fronteira (2008)', '3')
   await search.fill('')
   await expect(page).not.toHaveURL(/[?&]q=/)
   await page
-    .locator('details[name="explorar-filtros"] > summary')
+    .locator('button[aria-haspopup="menu"]')
     .filter({ hasText: /^Década/ })
     .click()
   await page
-    .getByRole('list', { name: 'Década' })
-    .getByRole('link', { name: 'anos 2010', exact: true })
+    .getByRole('menu', { name: 'Década' })
+    .getByRole('menuitem', { name: 'anos 2010', exact: true })
     .click()
   await expect(page).toHaveURL(/[?&]decada=2010/)
-  await rate('Pequenos Milagres (2019)', 8)
+  await rate('Pequenos Milagres (2019)', '4')
   await expect(page.getByText('2 notas a gravar')).toBeVisible()
   await snap(page, info, 'notas-rascunho')
   await page.getByRole('button', { name: 'Pronto' }).click()
@@ -638,21 +616,11 @@ test('a Dona with no history is sent to the rating mode, and rates from it filte
   ])
 })
 
-// Before the JavaScript (#240), the forms are the plain POST they always
-// were: the upload goes multipart and the page comes back with what the
-// server said.
-test.describe('with the JavaScript off', () => {
-  test.use({ javaScriptEnabled: false })
-
-  test('the upload is a plain POST that comes back with the refusal', async ({
-    page,
-  }) => {
+test.describe('upload validation', () => {
+  test('an invalid zip shows the refusal in place', async ({ page }) => {
     await loginAsBruno(page)
     await page.goto('/meu-gosto/importar')
     await upload(page, 'outro.zip', zipOf([['notas.csv', 'Nome,Nota\n']]))
-    await expect(page).toHaveURL(
-      /\/meu-gosto\/importar\?erro=origem&de=letterboxd$/,
-    )
     await expect(page.getByRole('alert')).toContainText(
       'Esse arquivo não é do Letterboxd, do Trakt, do IMDb, do Simkl, do TV Time nem da Netflix.',
     )
@@ -670,12 +638,12 @@ test('Dar notas records a saga and Importar shows the same films as already seen
   // Dar notas is the rating mode, whose Sagas shelf opens the picker
   // (#1508).
   await page.goto('/meu-gosto/notas')
-  await expect(page).toHaveURL(/\/galeria\/avaliar$/)
+  await expect(page).toHaveURL(/\/explorar\?avaliar=1$/)
   await page
     .getByRole('navigation', { name: 'Destaques' })
     .getByRole('link', { name: 'Sagas' })
     .click()
-  await expect(page).toHaveURL(/\/galeria\/avaliar\?sagas=sim$/)
+  await expect(page).toHaveURL(/[?&]sagas=sim/)
   const picker = section(page, 'Viu uma saga? Marque de uma vez')
   const cover = picker.getByRole('button', {
     name: 'Trilogia do Cais, 4 filmes',
@@ -688,7 +656,9 @@ test('Dar notas records a saga and Importar shows the same films as already seen
   await cover.click()
   const sheet = page.getByRole('dialog', { name: 'Trilogia do Cais' })
   await sheet.getByRole('button', { name: 'Próximo' }).click()
-  await sheet.getByRole('button', { name: 'Nota 8' }).click()
+  await sheet
+    .getByRole('button', { name: '4 de 5 estrelas', exact: true })
+    .click()
   await sheet.getByRole('button', { name: 'Gravar', exact: true }).click()
   await expect(
     page.getByRole('status').filter({ hasText: 'de Trilogia do Cais' }),

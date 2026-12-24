@@ -3,7 +3,7 @@
 // Google e-mail opens it in another browser, signs in and lands on that
 // Pessoa as her own. Each project (and retry) hands over its own Pessoa.
 
-import { addPerson, expect, loginAs, test } from './support'
+import { addPerson, expect, loginAs, test, pastSignUpStep } from './support'
 
 test('a keeper makes the link and a new e-mail claims the Pessoa', async ({
   page,
@@ -32,6 +32,7 @@ test('a keeper makes the link and a new e-mail claims the Pessoa', async ({
   await claimer.getByRole('link', { name: 'Entrar com Google' }).click()
   await claimer.getByLabel('E-mail').fill(`${tag}@example.org`)
   await claimer.getByRole('button', { name: 'Continuar' }).click()
+  await pastSignUpStep(claimer)
   await expect(claimer).toHaveURL(/\/meu-gosto\?reivindicada=1$/)
   await expect(claimer.getByText(`Seu nome nas Sessões: ${name}`)).toBeVisible()
   // Right after the claim, the way to bring her Letterboxd or Trakt (#1295).

@@ -33,9 +33,7 @@ const LINKS: Record<ExportFormat, string> = {
 /** Opens Levar daqui from the Notas section of the page on screen:
  * Importar e exportar (#1301), then its link at the foot (#1421). */
 async function openImportExport(page: Page) {
-  await section(page, 'Notas')
-    .getByRole('link', { name: 'Importar e exportar' })
-    .click()
+  await page.getByRole('link', { name: 'Importar e exportar' }).click()
   await page.getByRole('link', { name: 'Levar daqui para outro app' }).click()
 }
 
@@ -107,9 +105,11 @@ test('a download that fails shows the page with the reason, not a file', async (
   // The page first ends what it still reads behind it: a read that lands
   // after the cookies are gone fails with "Dono required", and the page
   // gives way to "Esta página não abriu" before the click.
+  const downloadLink = page.getByRole('link', { name: LINKS.imdb })
+  await expect(downloadLink).toBeVisible()
   await page.waitForLoadState('networkidle')
   await page.context().clearCookies()
-  await page.getByRole('link', { name: LINKS.imdb }).click()
+  await downloadLink.click()
   await expect(page).toHaveURL(/\/entrar$/)
   await expect(
     page.getByRole('link', { name: 'Entrar com Google' }),

@@ -1,35 +1,18 @@
 // `db:pull` against the fake VPS (`fake-vps.ts`): the probe runs in a real
 // bash on a VPS with a live database, and the transfer copies it where rsync
 // would put it.
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterEach, describe, expect, it } from 'vite-plus/test'
+import { describe, expect, it } from 'vite-plus/test'
 import { runCommand } from './db-pull.ts'
 import { fakeVps } from './fake-vps.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 const SCHEMA = 76297224
 const ENV = { VPS_HOST: 'vps.example' }
 
-const folders: string[] = []
-afterEach(() => {
-  for (const folder of folders.splice(0))
-    rmSync(folder, { recursive: true, force: true })
-})
-
-function folder() {
-  const path = mkdtempSync(join(tmpdir(), 'db-pull-'))
-  folders.push(path)
-  return path
-}
+const folder = () => tempFolder('db-pull')
 
 /** A SQLite file stamped with `stamp`, holding `text`. */
 function database(path: string, stamp: number, text: string) {
@@ -51,8 +34,8 @@ const textOf = (path: string) => {
 /** A fake VPS whose live database is `version`, stamped with `stamp`. */
 function vpsWithLive(version: string, stamp: number) {
   const vps = fakeVps()
-  folders.push(join(vps.paths.folder, '..', '..'))
   mkdirSync(join(vps.paths.data, 'db'), { recursive: true })
+  vps.seedLiveImage()
   database(join(vps.paths.data, 'db', `${version}.sqlite`), stamp, version)
   writeFileSync(join(vps.paths.folder, 'db-live'), `${version}\n`)
   return vps
@@ -98,7 +81,9 @@ describe('db:pull', () => {
 
     expect(textOf(target)).toBe('20261205-120000')
   })
+})
 
+describe('db:pull safety checks and dry run', () => {
   it("refuses a live database of another schema than this engine's, and leaves the local one", () => {
     const vps = vpsWithLive('20261124-090000', 1234)
     const target = join(folder(), 'filmes.sqlite')
@@ -110,7 +95,6 @@ describe('db:pull', () => {
 
   it('refuses when the VPS has no live database', () => {
     const vps = fakeVps()
-    folders.push(join(vps.paths.folder, '..', '..'))
     const target = join(folder(), 'filmes.sqlite')
 
     expect(() => dbPull([], vps, target)).toThrow(/No database is live/)
@@ -156,4 +140,18 @@ describe('db:pull', () => {
 
     expect(() => dbPull([], vps, target)).toThrow(/without schema/)
   })
+})
+
+it('keeps the local database when only the live WAL has the expected schema', () => {
+  const vps = vpsWithLive('pending', 1)
+  const target = join(folder(), 'local.sqlite')
+  database(target, SCHEMA, 'local')
+  const writer = new DatabaseSync(join(vps.paths.data, 'db/pending.sqlite'))
+  try {
+    writer.exec(`PRAGMA journal_mode=WAL; PRAGMA user_version=${SCHEMA}`)
+    expect(() => dbPull([], vps, target)).toThrow(/WAL/)
+    expect(textOf(target)).toBe('local')
+  } finally {
+    writer.close()
+  }
 })

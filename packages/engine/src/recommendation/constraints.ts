@@ -1,10 +1,17 @@
-// Restrições [constraints] of the Session: limits that hold only for
-// today's request and remove films before any ordering
-// (`recomendacao/restricoes/__init__.py`).
+import { Effect } from 'effect'
+import type { Evidence } from '../evidence/ruler.ts'
+import type { EngineServices } from '../runtime/Engine.ts'
+import type { EngineError, Weights } from '../runtime/EngineError.ts'
+import { Run } from '../runtime/Run.ts'
+import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
+import type { Candidate } from './candidates.ts'
+
+// Restrições [constraints] of the Session: limits that hold only for today's request and remove films before any
+// ordering (`recomendacao/restricoes/__init__.py`).
 //
-// This file is the seam the pipeline calls; the Restrições themselves come
-// in #91 (local ones) and #92 (the on-demand ones). A Restrição is a value of
-// `Constraint`:
+// This file is the seam the pipeline calls; the Restrições themselves come in #91 (local ones) and #92 (the
+// on-demand ones). A Restrição is a value of `Constraint`:
 //
 // - `evaluate` gets every Candidate at once, to answer with one query. A
 //   film that passes carries the film lines (Evidence with `person` null)
@@ -29,24 +36,12 @@
 //   (#537). A film in the Session's Exceções (`exempts`, the `exceptions`
 //   Restrição) passes every tag Restrição, never the others.
 //
-// `makeConstraintSet` uses Python's module order (`CONSTRAINT_ORDER`) to
-// present film lines and to apply Restrições within each stage.
+// `makeConstraintSet` uses Python's module order (`CONSTRAINT_ORDER`) to present film lines and to apply Restrições
+// within each stage.
 //
-// Each Restrição lives in its own file under `constraints/`, which exports a
-// `ConstraintModule`: how it reads the request (`read`, Python's `pedido`),
-// how a stored one reads (`label`, `rotulo`) and, optionally, how a refazer
-// carries it over (`inherit`, `herdar`). `constraints/index.ts` holds the
-// modules and the functions over all of them.
-
-import { Effect } from 'effect'
-import type { Evidence } from '../evidence/Evidence.ts'
-import type { EngineServices } from '../runtime/Engine.ts'
-import type { EngineError } from '../runtime/EngineError.ts'
-import { Run } from '../runtime/Run.ts'
-import type { Weights } from '../runtime/Weights.ts'
-import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import { ON_DEMAND_CONCURRENCY } from '../sources/Source.ts'
-import type { Candidate } from './candidates.ts'
+// Each Restrição under `constraints/` exports a `ConstraintModule`: how it reads the request (`read`, Python's
+// `pedido`), how a stored one reads (`label`, `rotulo`) and, optionally, how a refazer carries it over (`inherit`,
+// `herdar`). `constraints/index.ts` holds the modules and the functions over all of them.
 
 /** The Restrições by name, in the order of their Python modules
  * (`restricoes/*.py` sorted by name). */
@@ -309,7 +304,7 @@ export interface ConstraintSet {
 }
 
 /** Which approved items wait below the others of their group. */
-export interface Wait<A> {
+interface Wait<A> {
   readonly admits: (item: A) => ConstraintEffect<boolean>
   readonly group: (item: A) => number
 }

@@ -1,10 +1,9 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { searchFor, searchParam } from '#/content/catalog-search'
-import { listDone, listRefusal } from '#/content/list-form'
+import { listDone, listRefusal } from '#/content/session-request'
 import { readListEditor } from '#/content/lists'
-import { FilmListEditor } from '#/ui/film-list-editor'
-import { LIST_EDITOR } from '#/ui/film-list.copy'
-import { useLeaveSheet } from '#/ui/leave-sheet'
+import { FilmListEditor } from '#/ui/film-list'
+import { LIST_EDITOR } from '#/ui/list-words'
+import { useLeaveSheet } from '#/ui/my-data'
 import { pendingShape } from '#/ui/page-pending'
 
 // Her Lista's editor (#596, map #459). Someone else's Lista, or one that
@@ -13,18 +12,13 @@ export const Route = createFileRoute('/_owner/listas/$id')({
   validateSearch: (search: Record<string, unknown>) => ({
     feito: listDone(search.feito),
     erro: listRefusal(search.erro),
-    buscar: searchParam(search.buscar),
   }),
-  loaderDeps: ({ search }) => ({ buscar: search.buscar }),
-  loader: async ({ params, deps }) => {
-    const [editor, search] = await Promise.all([
-      readListEditor({ data: { id: params.id } }),
-      searchFor(deps.buscar, 'films'),
-    ])
+  loader: async ({ params }) => {
+    const editor = await readListEditor({ data: { id: params.id } })
     if (editor === 'unknown') throw notFound()
     // The engine cannot run here: the page that failed to open.
     if (editor === null) throw new Error('lists unavailable')
-    return { ...editor, search }
+    return editor
   },
   component: ListEditorRoute,
   pendingComponent: pendingShape('list'),
@@ -32,7 +26,7 @@ export const Route = createFileRoute('/_owner/listas/$id')({
 
 function ListEditorRoute() {
   const { feito, erro } = Route.useSearch()
-  const { list, covers, search } = Route.useLoaderData()
+  const { list, covers, fractions } = Route.useLoaderData()
   // An app link away with changes not saved asks first (#968), in the
   // room's sheet (#1044).
   const { onUnsaved, sheet } = useLeaveSheet(LIST_EDITOR.leave)
@@ -41,7 +35,7 @@ function ListEditorRoute() {
       <FilmListEditor
         list={list}
         covers={covers}
-        search={search}
+        fractions={fractions}
         done={feito}
         refusal={erro}
         onUnsaved={onUnsaved}

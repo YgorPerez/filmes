@@ -1,0 +1,132 @@
+import { createHash } from 'node:crypto'
+import { languageBase } from '@filmes/finder/source-details'
+import type { Stream } from './addons/stremio'
+
+/** The torrents whose ids left lately, newest last: what a Relatório de falha
+ * names by the opaque id is told by its torrent (#2924). */
+const torrents = new Map<string, { infoHash: string; fileIndex: number }>()
+const MAX_TORRENTS = 5000
+
+/** The title each torrent was last listed for. */
+const listedFor = new Map<string, string>()
+
+export function rememberListing(film: string, streams: readonly Stream[]) {
+  for (const { hash } of streams) {
+    listedFor.delete(hash.toLowerCase())
+    listedFor.set(hash.toLowerCase(), film)
+    const oldest = listedFor.keys().next().value
+    if (listedFor.size > MAX_TORRENTS && oldest !== undefined)
+      listedFor.delete(oldest)
+  }
+}
+
+/** The torrent file behind an id this process gave, while it is known, if the
+ * addons listed it for `film`. */
+export function torrentOfFile(id: unknown, film: unknown) {
+  const torrent = torrents.get(String(id))
+  return torrent && listedFor.get(torrent.infoHash) === film
+    ? torrent
+    : undefined
+}
+
+function remember(
+  id: string,
+  { hash, index = 0 }: Pick<Stream, 'hash' | 'index'>,
+) {
+  torrents.delete(id)
+  torrents.set(id, { infoHash: hash.toLowerCase(), fileIndex: index })
+  const oldest = torrents.keys().next().value
+  if (torrents.size > MAX_TORRENTS && oldest !== undefined)
+    torrents.delete(oldest)
+}
+
+/** Only an opaque id crosses the resolver boundary. Signed links rotate. */
+export function playbackFile(
+  file:
+    | Pick<Stream, 'hash' | 'index'>
+    | { folder: string; file: string }
+    | { url: string },
+) {
+  const key =
+    'hash' in file
+      ? ['torrent', file.hash.toLowerCase(), file.index ?? 0]
+      : 'folder' in file
+        ? ['premiumize', file.folder, file.file]
+        : directKey(new URL(file.url))
+  const id = createHash('sha256').update(JSON.stringify(key)).digest('hex')
+  if ('hash' in file) remember(id, file)
+  return id
+}
+
+export function remainingFiles(
+  files: readonly Parameters<typeof playbackFile>[0][],
+) {
+  return Math.max(0, new Set(files.map(playbackFile)).size - 1)
+}
+
+/** Keep the original cursors for manual selection. Only eligible files
+ * participate, and the provider must still authorize the chosen file. The
+ * file goes behind the first ones that are `ahead` of it (#2705). */
+export function preferFile<T>(
+  files: T[],
+  preferred: string | undefined,
+  id: (item: T) => string,
+  ahead: (item: T, preferred: T) => boolean = () => false,
+) {
+  if (!preferred) return
+  const index = files.findIndex((item) => id(item) === preferred)
+  if (index <= 0) return
+  const [file] = files.splice(index, 1)
+  let to = 0
+  while (to < index && ahead(files[to], file)) to++
+  files.splice(to, 0, file)
+}
+
+/** What a play says of the last file and of the language it looks for. */
+export type LastFile = {
+  preferredFile?: string
+  /** She chose that file, or its language, by hand. */
+  pickedFile?: boolean
+  language: string | readonly string[]
+  requestedAudio?: string
+  avoidAudio?: string
+}
+
+/** A reopened title goes back to its last file, unless that file says it has
+ * no audio in the wanted language and she did not pick it: then the files in
+ * that language come first (#2705). */
+export function preferLastFile<
+  T extends Pick<Stream, 'hash' | 'index' | 'audio'>,
+>(
+  files: T[],
+  { preferredFile, pickedFile, language, requestedAudio, avoidAudio }: LastFile,
+) {
+  const speaks = ({ audio }: T, wanted: string | readonly string[]) =>
+    [wanted]
+      .flat()
+      .some((l) => audio.some((tag) => languageBase(tag) === languageBase(l)))
+  preferFile(files, preferredFile, playbackFile, (item, last) => {
+    if (avoidAudio) return speaks(last, avoidAudio)
+    const wanted = requestedAudio ?? language
+    return (
+      !pickedFile &&
+      last.audio.length > 0 &&
+      !speaks(last, wanted) &&
+      speaks(item, wanted)
+    )
+  })
+}
+
+/** The cursor still addresses manual choices and clients without history. */
+export function untried(
+  next: number,
+  from: number,
+  failedFiles: ReadonlySet<string> | undefined,
+  fileId: string,
+) {
+  return failedFiles?.size ? !failedFiles.has(fileId) : next > from
+}
+
+function directKey({ origin, pathname }: URL) {
+  return ['link', origin, pathname]
+}

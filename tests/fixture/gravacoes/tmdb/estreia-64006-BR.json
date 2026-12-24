@@ -1,0 +1,7 @@
+{"id": 64006, "results": [
+ {"iso_3166_1": "US", "release_dates": [{"certification": "PG-13", "release_date": "2026-11-22T00:00:00.000Z", "type": 3}]},
+ {"iso_3166_1": "BR", "release_dates": [
+  {"certification": "12", "release_date": "2026-11-20T00:00:00.000Z", "type": 3},
+  {"certification": "", "release_date": "2026-11-17T00:00:00.000Z", "type": 1}
+ ]}
+]}

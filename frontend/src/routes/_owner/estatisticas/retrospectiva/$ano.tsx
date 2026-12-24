@@ -1,9 +1,11 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { groupSlugs } from '#/content/group-stats'
-import { readGroupYearInReviewPage } from '#/content/group-year-in-review'
-import { pathYear } from '#/content/year-in-review'
-import { GroupYearInReviewScreen } from '#/ui/group-year-in-review'
-import { UnknownPerson } from '#/ui/person'
+import {
+  groupSlugs,
+  readGroupYearInReviewPage,
+  pathYear,
+} from '#/content/stats'
+import { GroupYearInReviewScreen } from '#/ui/stats'
+import { UnknownPerson } from '#/ui/people'
 import { pendingShape } from '#/ui/page-pending'
 
 // A group's Retrospectiva of a year (#625), at

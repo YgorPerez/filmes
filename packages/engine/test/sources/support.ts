@@ -1,13 +1,7 @@
 // What the on-demand source tests share: the recordings, the keys, and an
 // operation's value together with the request's warnings.
 
-import {
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-} from 'node:fs'
+import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { Effect } from 'effect'
@@ -73,7 +67,3 @@ export const cacheRows = (path: string): Array<Record<string, unknown>> => {
     db.close()
   }
 }
-
-/** A recorded answer, parsed. */
-export const recording = (folder: string, key: string): unknown =>
-  JSON.parse(readFileSync(join(RECORDINGS, folder, `${key}.json`), 'utf8'))

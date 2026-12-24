@@ -1,12 +1,18 @@
 // What the VPS tests share: the fake VPS with the deploy's steps on it, and
 // a bare repository standing for filmes-dados' remote.
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fakeFrontend, fakeVps } from './fake-vps.ts'
-import type { DataRepo, SocialPart, StoreStep } from './deploy-plan.ts'
+import type {
+  AddonSettings,
+  DataRepo,
+  MediaFusionStores,
+  SocialPart,
+  StoreStep,
+} from './deploy-plan.ts'
 import { publish, rollback, social, store } from './vps.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 export const SHA_1 = 'aaaaaaa'
 export const SHA_2 = 'bbbbbbb'
@@ -15,6 +21,17 @@ export const SHA_3 = 'ccccccc'
 /** The include that tells Nginx the app's port. */
 export const proxyTo = (port: number) =>
   `# 127.0.0.1:${port}\nproxy_pass http://filmes_${port};\n`
+
+/** The addon settings of the fixture, which a deploy brings unless a test
+ * says otherwise: hosts that never resolve and made-up indexers. */
+export const ADDON_FIXTURE: AddonSettings = {
+  FILMES_TORRENTIO_URL: 'https://torrentio.test/options=a%7Cb/',
+  FILMES_BRAZUCA_URL: 'https://brazuca.test/',
+  FILMES_MEDIAFUSION_PUBLIC_URL: 'https://mediafusion.test/public/',
+  FILMES_PROWLARR_INDEXERS: 'indexer-one indexer-two',
+  FILMES_COMET_SETTINGS: 'SCRAPE_FIXTURE=live',
+  FILMES_MEDIAFUSION_SETTINGS: 'SEARCH_FIXTURE=false\nOTHER_FIXTURE=true',
+}
 
 export function aVps() {
   const vps = fakeVps()
@@ -25,15 +42,42 @@ export function aVps() {
     ...vps,
     log,
     neighbourBefore,
-    publish: (sha: string, dataRepo?: DataRepo) =>
+    /** Publishes the SHA's image, which `deploy.yml` pushed to the
+     * registry first, unless `pushed` is false. */
+    publish: (
+      sha: string,
+      dataRepo?: DataRepo,
+      {
+        pushed = true,
+        mediafusion,
+        addons = ADDON_FIXTURE,
+        updates,
+        sourceMaps,
+      }: {
+        pushed?: boolean
+        mediafusion?: MediaFusionStores
+        addons?: AddonSettings
+        /** The key the site signs the app's updates with (#2757). */
+        updates?: string
+        /** What sealed the build's source maps (#2929). */
+        sourceMaps?: string
+      } = {},
+    ) => {
+      const frontend = fakeFrontend(sha)
+      if (pushed) vps.push(sha, frontend)
       publish({
-        output: fakeFrontend(sha),
+        frontend,
         sha,
         dataRepo,
+        mediafusion,
+        addons,
+        updates,
+        sourceMaps,
         vps: vps.vps,
         paths: vps.paths,
         say,
-      }),
+      })
+    },
     rollback: (sha?: string) =>
       rollback({ sha, vps: vps.vps, paths: vps.paths, say }),
     store: (step: StoreStep) =>
@@ -78,7 +122,7 @@ export function git(cwd: string, ...args: string[]) {
 /** A bare repository standing for filmes-dados' remote, with one commit of
  * two files. */
 export function aDataRemote() {
-  const root = mkdtempSync(join(tmpdir(), 'data-remote-'))
+  const root = tempFolder('data-remote')
   const remote = join(root, 'filmes-dados.git')
   git(root, 'init', '--quiet', '--bare', '-b', 'master', remote)
   const work = join(root, 'work')
@@ -94,7 +138,7 @@ export function aDataRemote() {
 
 /** A commit on the remote that the VPS's clone has not fetched. */
 export function commitElsewhere(remote: string) {
-  const work = mkdtempSync(join(tmpdir(), 'data-elsewhere-'))
+  const work = tempFolder('data-elsewhere')
   git(work, 'clone', '--quiet', remote, '.')
   writeFileSync(join(work, 'people', 'caio.md'), 'caio\n')
   git(work, 'add', '--all')

@@ -1,0 +1,1559 @@
+// @vitest-environment happy-dom
+import { usePlayer } from '@filmes/finder/web-player'
+import {
+  act,
+  renderHook,
+  cleanup,
+  render,
+  screen,
+} from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, expect, it, vi } from 'vite-plus/test'
+import { EpisodeMenu } from './finder-player-menu'
+import { playerEpisodes } from '@filmes/finder/player-options'
+import { FilmPlayer, AfterFilm } from './film-watch'
+import { PLAYBACK_TERMS } from '#/content/terms'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+it('names the failed episode and links to playback settings when no source matches', async () => {
+  const resolve = vi.fn<() => Promise<Response>>(async () =>
+    Response.json({ error: 'no_source' }, { status: 404 }),
+  )
+  vi.stubGlobal('fetch', resolve)
+  render(
+    <FilmPlayer
+      household="home"
+      person="bruno"
+      film="tt9050701"
+      details={{ title: 'Vila Serena' }}
+      episode={{ episodeId: 'tt9050713', season: 2, episode: 1, code: 'T2E1' }}
+      position={0}
+      profile={{
+        preferredAudioLanguage: 'pt-BR',
+        fallbackAudioLanguage: 'en',
+        subtitleLanguage: 'pt-BR',
+        subtitleFallbacks: [],
+        autoplay: true,
+        autoSkip: false,
+        maxResolution: 720,
+        subtitlesOnlyWhenAudioDiffers: true,
+        subtitleSize: 'medium',
+        subtitleStyle: 'white',
+        subtitleAutosync: true,
+        subtitleEdge: 'outline',
+        subtitleBackground: 0,
+        subtitleFont: 'sans',
+        subtitlePosition: 'bottom',
+      }}
+    />,
+  )
+  expect((await screen.findByRole('alert')).textContent).toContain('T2E1')
+  expect(
+    screen
+      .getByRole('link', { name: 'Você › Reprodução' })
+      .getAttribute('href'),
+  ).toBe('/reproducao')
+  expect(resolve).toHaveBeenCalledTimes(1)
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: 'Tentar novamente' }))
+  expect(resolve).toHaveBeenCalledTimes(2)
+})
+
+it('offers the chosen film without submitting and lets the viewer dismiss it', async () => {
+  const send = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', send)
+  const user = userEvent.setup()
+  render(<AfterFilm {...film} responseSession="evening" />)
+  const link = screen.getByRole('link', { name: 'Contar como foi' })
+  expect(link.getAttribute('href')).toBe('/sessoes/evening/contar')
+  await user.click(screen.getByRole('button', { name: 'Agora não' }))
+  expect(screen.queryByRole('link', { name: 'Contar como foi' })).toBeNull()
+  expect(send).not.toHaveBeenCalled()
+})
+
+const film = {
+  household: 'home',
+  person: 'bruno',
+  film: 'tt9000101',
+  details: { title: 'O Irlandês' },
+  position: 0,
+  profile: {
+    preferredAudioLanguage: 'pt-BR',
+    fallbackAudioLanguage: 'en',
+    subtitleLanguage: 'pt-BR',
+    subtitleFallbacks: [],
+    autoplay: true,
+    autoSkip: false,
+    maxResolution: 720,
+    subtitlesOnlyWhenAudioDiffers: true,
+    subtitleSize: 'medium',
+    subtitleStyle: 'white',
+    subtitleAutosync: true,
+    subtitleEdge: 'outline',
+    subtitleBackground: 0,
+    subtitleFont: 'sans',
+    subtitlePosition: 'bottom',
+  },
+} as const
+
+it('offers a fresh search after episode restrictions without retrying refused files', async () => {
+  const calls: { blocked: string[]; refresh?: boolean }[] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 0 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const body = JSON.parse(init.body) as (typeof calls)[number]
+    calls.push(body)
+    if (body.refresh) return Response.json({ sources: [], sourceDetails: [] })
+    const next = calls.length
+    return Response.json(
+      {
+        advance: {
+          next,
+          fileId: 'file' + next,
+          remaining: 2 - next,
+          reason: 'file_restricted',
+        },
+      },
+      { status: 202 },
+    )
+  })
+  render(
+    <FilmPlayer
+      {...film}
+      episode={{ episodeId: 'tt9050713', season: 1, episode: 2, code: 'T1E2' }}
+    />,
+  )
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('T1E2')
+  expect(calls.map((c) => c.blocked)).toEqual([[], ['file1']])
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: 'Buscar novas fontes' }))
+  expect(calls).toHaveLength(3)
+  expect(calls[2]).toMatchObject({ refresh: true, blocked: ['file1', 'file2'] })
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'Nenhuma fonte nova',
+  )
+})
+
+it.each([
+  ['provider_unavailable', 502, 1],
+  ['preparing', 409, 1],
+  ['provider_denied', 502, 1],
+  ['gateway_error', 502, 2],
+  ['network_timeout', 0, 2],
+] as const)(
+  'waits for a deliberate retry after %s',
+  async (reason, status, calls) => {
+    const resolve = vi.fn<() => Promise<Response>>(async () => {
+      if (!status) throw new DOMException('Timeout', 'TimeoutError')
+      if (reason === 'gateway_error')
+        return new Response('{"error":{}}', { status })
+      if (reason === 'provider_unavailable')
+        return new Response('<html>', {
+          status,
+          headers: { 'X-Finder-Error': reason },
+        })
+      return Response.json({ error: reason }, { status })
+    })
+    vi.stubGlobal('fetch', resolve)
+    render(<FilmPlayer {...film} />)
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Assistir filme' }))
+    await screen.findByRole('alert')
+    expect(resolve).toHaveBeenCalledTimes(calls)
+    expect(
+      screen.getByText(
+        'Detalhes: ' + reason + (status ? ' · HTTP ' + status : ''),
+      ),
+    ).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
+    expect(resolve).toHaveBeenCalledTimes(calls * 2)
+  },
+)
+
+it.each([
+  [
+    'a throttled addon',
+    async () => Response.json({ error: 'addon_throttled' }, { status: 502 }),
+    'As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto.',
+    'Detalhes: addon_throttled · HTTP 502',
+  ],
+  [
+    'a gateway page',
+    async () => new Response('<html>Bad Gateway</html>', { status: 504 }),
+    'Não foi possível obter a fonte agora. Tente novamente.',
+    'Detalhes: gateway_error · HTTP 504',
+  ],
+  [
+    'a request that never reached the server',
+    async (): Promise<Response> => {
+      throw new TypeError('Failed to fetch')
+    },
+    'A conexão com o Finder caiu. Tente novamente.',
+    'Detalhes: network_error',
+  ],
+  [
+    'a request that outlasted its timeout',
+    async (): Promise<Response> => {
+      throw new DOMException('The operation timed out.', 'TimeoutError')
+    },
+    'O Finder demorou demais para responder. Confira a conexão e tente novamente.',
+    'Detalhes: network_timeout',
+  ],
+  [
+    'a refusal with no body',
+    async () => new Response(null, { status: 403 }),
+    'O Finder não liberou esta reprodução. Atualize o app ou a página e tente novamente.',
+    'Detalhes: forbidden · HTTP 403',
+  ],
+])(
+  'says the cause and its code for %s',
+  async (_, answer, message, details) => {
+    vi.stubGlobal('fetch', vi.fn<() => Promise<Response>>(answer))
+    render(<FilmPlayer {...film} />)
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Assistir filme' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(message)
+    expect(screen.getByText(details)).toBeTruthy()
+  },
+)
+
+it('gives the resolver request a timeout', async () => {
+  const resolve = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(
+    async () => Response.json({ error: 'busy' }, { status: 429 }),
+  )
+  vi.stubGlobal('fetch', resolve)
+  render(<FilmPlayer {...film} />)
+  await userEvent
+    .setup()
+    .click(screen.getByRole('button', { name: 'Assistir filme' }))
+  await screen.findByRole('alert')
+  expect(resolve.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal)
+})
+
+it.each([
+  ['unauthorized', 401, 'Entrar de novo', '/entrar?voltar=%2F'],
+  ['invalid_key', 502, 'Abrir a Casa', '/casas/home'],
+  ['provider_denied', 502, 'Abrir a Casa', '/casas/home'],
+])(
+  'offers the next step of %s as a link',
+  async (error, status, name, href) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<() => Promise<Response>>(async () =>
+        Response.json({ error }, { status }),
+      ),
+    )
+    render(<FilmPlayer {...film} />)
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Assistir filme' }))
+    await screen.findByRole('alert')
+    expect(screen.getByRole('link', { name }).getAttribute('href')).toBe(href)
+  },
+)
+
+it.each([true, false])(
+  'traces a gateway reply after media failure=%s without retaining private details',
+  async (replacement) => {
+    let first = replacement
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (!url.endsWith('resolver')) return Response.json({ position: 0 })
+      if (first) {
+        first = false
+        return Response.json({
+          url: 'https://private.test/video',
+          next: 1,
+          sources: [1, 2],
+        })
+      }
+      return new Response('<html>private</html>', {
+        status: 502,
+        headers: { 'Finder-Resolver': 'private' },
+      })
+    })
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    if (replacement) await act(() => result.current.play(1, true))
+    const trace = result.current.diagnostics()
+    expect(trace.map((e) => e.operation)).toEqual(
+      replacement
+        ? ['start', 'media', 'replacement', 'retry']
+        : ['start', 'retry'],
+    )
+    expect(trace.at(-1)).toMatchObject({
+      status: 502,
+      reason: 'server',
+      format: 'unreadable',
+      duration: expect.any(Number),
+    })
+    expect(JSON.stringify(trace)).not.toMatch(
+      /private|bruno|tt9000101|home|https/,
+    )
+  },
+)
+
+it('keeps only recent, bounded categories from a structured 502', async () => {
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(100)
+  try {
+    vi.stubGlobal('fetch', async () =>
+      Response.json(
+        { error: 'provider_unavailable', detail: 'private' },
+        { status: 502, headers: { 'Finder-Resolver': 'add/rejected' } },
+      ),
+    )
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    for (let i = 0; i < 17; i++) await act(() => result.current.play(0))
+    const trace = result.current.diagnostics()
+    expect(trace).toHaveLength(16)
+    expect(trace.at(-1)).toMatchObject({
+      status: 502,
+      reason: 'provider',
+      format: 'json',
+      origin: 'add/rejected',
+    })
+    expect(JSON.stringify(trace)).not.toContain('private')
+    clock.mockReturnValue(300100)
+    expect(result.current.diagnostics()).toEqual([])
+  } finally {
+    clock.mockRestore()
+  }
+})
+
+it('preserves the unreadable format when a header identifies the provider failure', async () => {
+  vi.stubGlobal(
+    'fetch',
+    async () =>
+      new Response('<html>private</html>', {
+        status: 502,
+        headers: {
+          'Finder-Resolver': 'add/rejected',
+          'X-Finder-Error': 'provider_unavailable',
+        },
+      }),
+  )
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  expect(result.current.diagnostics()).toEqual([
+    expect.objectContaining({
+      reason: 'provider',
+      format: 'unreadable',
+      origin: 'add/rejected',
+    }),
+  ])
+})
+
+it.each([true, false])(
+  'returns control at the file boundary (exhausted=%s)',
+  async (exhausted) => {
+    const calls: number[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+      if (typeof init.body !== 'string')
+        throw new Error('Expected a resolver body')
+      const { from } = JSON.parse(init.body) as { from: number }
+      calls.push(from)
+      return Response.json({
+        url: 'https://fixture.test/' + from,
+        next: from + 1,
+        sources: exhausted ? [1] : [1, 2, 3],
+        manualFallback: true,
+      })
+    })
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    await act(() => result.current.play(1, true))
+    if (!exhausted) {
+      await act(() => result.current.play(2, true))
+      await act(() => result.current.play(3, true))
+    }
+    const expected = exhausted ? [0] : [0, 1, 2]
+    expect(calls).toEqual(expected)
+    expect(result.current.failure?.links?.[0].label).toBe('Abrir no VLC')
+    expect(result.current.failure?.resume?.position).toBe(13)
+    expect(result.current.failure?.message).toContain('fonte')
+    await act(() => result.current.chooseSource(1))
+    await act(() => result.current.play(1, true))
+    expect(calls).toEqual([...expected, 0])
+  },
+)
+
+it('keeps a local torrent inside the Finder', async () => {
+  vi.stubGlobal('fetch', async (url: string) =>
+    url.endsWith('resolver')
+      ? Response.json({
+          url: 'http://127.0.0.1:11471/movie',
+          local: true,
+          next: 1,
+          sources: [1],
+          skipped: 1,
+        })
+      : Response.json({ position: 13 }),
+  )
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(() => result.current.play(1, true))
+  expect(result.current.failure?.message).toContain('fonte')
+  expect(result.current.failure?.links).toBeUndefined()
+})
+
+it('excludes only links that failed and keeps a manual switch deliberate', async () => {
+  const history: string[][] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { links, from } = JSON.parse(init.body) as {
+      links: string[]
+      from: number
+    }
+    history.push(links)
+    return Response.json({
+      url: 'https://fixture.test/' + from,
+      next: from + 1,
+      sources: [1, 2, 3],
+      linkId: 'opaque' + from,
+      manualFallback: true,
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(() => result.current.play(1, true))
+  await act(() => result.current.play(0))
+  await act(async () => {
+    void result.current.chooseSource(2)
+  })
+  expect(result.current.source?.next).toBe(1)
+  await act(async () => result.current.replacement?.check())
+  expect(result.current.source?.next).toBe(1)
+  expect(result.current.failure?.message).toContain('abrir esta fonte')
+  await act(async () => {
+    void result.current.chooseSource(2)
+  })
+  await act(async () =>
+    result.current.replacement?.check(document.createElement('video')),
+  )
+  await act(() => result.current.play(2, true))
+  expect(history).toEqual([[], ['opaque0'], ['opaque0'], [], []])
+  expect(result.current.failure?.links?.[0].label).toBe('Abrir no VLC')
+})
+
+it('keeps malformed response excerpts out of diagnostics and warnings', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    vi.stubGlobal('fetch', async () => new Response('private-body'))
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    expect(result.current.diagnostics()).toMatchObject([
+      { reason: 'malformed' },
+    ])
+    expect(warn.mock.calls.flat().map(String).join(' ')).not.toContain(
+      'private-body',
+    )
+  } finally {
+    warn.mockRestore()
+  }
+})
+
+it('keeps file failures from parallel reads through an outage and an explicit retry', async () => {
+  const history: string[][] = []
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const body = JSON.parse(init.body) as { failedFiles: string[] }
+    history.push(body.failedFiles)
+    if (history.length === 1)
+      return Response.json({
+        advance: { next: 1, fileId: 'bad', remaining: 3, reason: 'no_source' },
+      })
+    if (history.length === 2)
+      return Response.json(
+        { error: 'provider_unavailable', failures: { dead: 'no_source' } },
+        { status: 502 },
+      )
+    return Response.json({
+      url: 'https://fixture.test/3',
+      next: 3,
+      sources: [3, 4],
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  expect(history).toHaveLength(2)
+  await act(() => result.current.play(0))
+  expect(history[2]).toEqual(['bad', 'dead'])
+})
+
+it('confirms the named phone, viewer and title before requesting a download', async () => {
+  const user = userEvent.setup()
+  const preview = {
+    name: 'Bruno',
+    phones: [{ id: 'abc', name: 'Pixel · ABC' }],
+    items: [{ id: film.film, title: film.details.title, reports: [] }],
+  }
+  const request = vi
+    .fn<(url: string, options: { body: string }) => Promise<Response>>()
+    .mockResolvedValueOnce(Response.json({ ...preview, phones: [] }))
+    .mockResolvedValueOnce(Response.json(preview))
+    .mockRejectedValueOnce(new Error('lost reply'))
+    .mockResolvedValueOnce(
+      Response.json({
+        ...preview,
+        items: [
+          {
+            ...preview.items[0],
+            reports: [{ device: 'abc', status: 'requested' }],
+          },
+        ],
+      }),
+    )
+  vi.stubGlobal('fetch', request)
+  render(<FilmPlayer {...film} />)
+  await user.click(screen.getByText('Baixar no celular'))
+  await user.click(await screen.findByText('Atualizar pedidos'))
+  expect(screen.getByText('Download para Bruno')).toBeTruthy()
+  expect(screen.getByText(film.details.title)).toBeTruthy()
+  await user.click(screen.getByText('Enviar para Pixel · ABC'))
+  await user.click(await screen.findByText('Consultar pedidos'))
+  expect(await screen.findByText(/Pedido enviado/)).toBeTruthy()
+  expect(screen.queryByText(/Disponível offline/)).toBeNull()
+  expect(
+    request.mock.calls.filter(
+      ([, options]) =>
+        (JSON.parse(options.body) as { destination?: string }).destination ===
+        'abc',
+    ),
+  ).toHaveLength(1)
+})
+
+it.each(['restricted', 'missing', 'unreadable'])(
+  'keeps searching after a %s first file, ambiguous audio and a missing German track',
+  async (first) => {
+    const sourceDetails = ['en', 'de', 'de', 'de', 'de', 'deu'].map(
+      (tag, i) => ({
+        next: i + 1,
+        fileId: String(i + 1),
+        audio: [tag],
+        ambiguousAudio: i === 3,
+      }),
+    )
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+      if (typeof init.body !== 'string')
+        throw new Error('Expected a resolver body')
+      const { from } = JSON.parse(init.body) as { from: number }
+      if (from === 1 && first === 'missing')
+        return Response.json({ error: 'no_source' }, { status: 404 })
+      if (from === 1 && first === 'restricted')
+        return Response.json({ error: 'file_restricted' }, { status: 451 })
+      return Response.json({
+        url: 'https://fixture.test/' + from,
+        next: from + 1,
+        fileId: String(from + 1),
+        sources: [1, 2, 3, 4, 5, 6],
+        sourceDetails,
+      })
+    })
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    await act(async () => {
+      void result.current.chooseSource(2, 'de')
+    })
+    if (first === 'unreadable')
+      await act(async () => result.current.replacement?.check())
+    for (const next of [3, 4, 5, 6]) {
+      expect(result.current.source?.next).toBe(1)
+      expect(result.current.replacement?.source.next).toBe(next)
+      expect(result.current.audioResults[next]).toBe('pending')
+      expect(result.current.recovering).toBe(
+        `Procurando em 5 fontes em alemão ao mesmo tempo · ${next - 2} ${next === 3 ? 'descartada' : 'descartadas'}`,
+      )
+      const video = document.createElement('video')
+      if (next === 5)
+        Object.defineProperty(video, 'audioTracks', {
+          value: [{ language: 'en' }],
+        })
+      await act(async () =>
+        result.current.replacement?.check(next === 3 ? undefined : video),
+      )
+    }
+    expect(result.current.source?.next).toBe(6)
+    expect(result.current.audioResults).toEqual({
+      2: first === 'unreadable' ? 'incompatible' : first,
+      3: 'incompatible',
+      4: 'unconfirmed',
+      5: 'unconfirmed',
+      6: 'playable',
+    })
+  },
+)
+
+it.each(['provider_denied', 'provider_unavailable', 'addon_throttled'])(
+  'stops the language search on %s and keeps the original file',
+  async (error) => {
+    const attempts: number[] = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+      if (typeof init.body !== 'string')
+        throw new Error('Expected a resolver body')
+      const { from } = JSON.parse(init.body) as { from: number }
+      if (from) {
+        attempts.push(from + 1)
+        return Response.json({ error }, { status: 502 })
+      }
+      return Response.json({
+        url: 'https://fixture.test/original',
+        next: 1,
+        sources: [1, 2, 3],
+        sourceDetails: [
+          { next: 2, audio: ['de'] },
+          { next: 3, audio: ['de'] },
+        ],
+      })
+    })
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    await act(() => result.current.chooseSource(2, 'de'))
+    expect(attempts).toEqual([2])
+    expect(result.current.source?.next).toBe(1)
+    expect(result.current.failure?.details).toContain(error)
+  },
+)
+
+it('ignores late media events after cancellation and a newer source choice', async () => {
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { from } = JSON.parse(init.body) as { from: number }
+    return Response.json({
+      url: 'https://fixture.test/' + from,
+      next: from + 1,
+      sources: [1, 2, 3],
+      audio: ['de'],
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  const choose = async (next: number) => {
+    await act(async () => {
+      void result.current.chooseSource(next, 'de')
+    })
+    expect(result.current.replacement?.source.next).toBe(next)
+    return result.current.replacement!
+  }
+  const cancelled = await choose(2)
+  await act(async () => result.current.stopRecovery(false))
+  await act(async () => cancelled.check(document.createElement('video')))
+  expect(result.current.pending).toBe(false)
+  expect(result.current.source?.next).toBe(1)
+  const superseded = await choose(2)
+  const latest = await choose(3)
+  await act(async () => superseded.check(document.createElement('video')))
+  expect(result.current.source?.next).toBe(1)
+  expect(result.current.replacement?.source.next).toBe(3)
+  await act(async () => latest.check(document.createElement('video')))
+  expect(result.current.source?.next).toBe(3)
+})
+
+it('browses seasons without advancing and only plays an available pick', async () => {
+  const user = userEvent.setup()
+  const advance = vi.fn<(id: string) => void>()
+  const close = vi.fn<() => void>()
+  const source = playerEpisodes(
+    [
+      { episode: 'one', season: 1, number: 1, code: 'T1E1', title: 'Início' },
+      { episode: 'two', season: 1, number: 2, code: 'T1E2', title: 'Verão' },
+      {
+        episode: 'three',
+        season: 2,
+        number: 1,
+        code: 'T2E1',
+        title: 'Inverno',
+      },
+    ],
+    2,
+    1,
+    (_, n) => n === 2,
+  )
+  render(<EpisodeMenu source={source} advance={advance} onClose={close} />)
+  expect(document.activeElement?.textContent).toContain('T2E1')
+  const selector = screen.getByRole('combobox', { name: 'Temporada' })
+  await user.selectOptions(selector, '1')
+  expect(screen.queryByText(/T2E1/)).toBeNull()
+  await user.click(screen.getByRole('button', { name: /T1E1.*Indisponível/ }))
+  await user.selectOptions(selector, '2')
+  expect(screen.getByRole('button', { current: true }).textContent).toContain(
+    'T2E1',
+  )
+  await user.keyboard('{Escape}')
+  expect(close).toHaveBeenCalledOnce()
+  expect(advance).not.toHaveBeenCalled()
+  await user.selectOptions(selector, '1')
+  await user.click(screen.getByRole('button', { name: /T1E2/ }))
+  expect(advance).toHaveBeenCalledWith('two')
+})
+
+/** Four files, three in German, behind a resolver that answers one at a time. */
+function germanFiles(
+  answer: (
+    from: number,
+    failed: readonly unknown[],
+  ) => object | Promise<object>,
+) {
+  const asked: Record<string, unknown>[] = []
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (!path.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [0] })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const body = JSON.parse(init.body) as Record<string, unknown>
+    asked.push(body)
+    const found = body.refresh
+      ? {}
+      : await answer(Number(body.from), [body.failedFiles].flat())
+    if ('error' in found) return Response.json(found, { status: 404 })
+    const tags = ['de', 'de', 'de', 'en']
+    return Response.json({
+      sources: [1, 2, 3, 4],
+      originalAudio: ['de'],
+      sourceDetails: tags.map((tag, i) => ({
+        next: i + 1,
+        fileId: String(i + 1),
+        audio: [tag],
+      })),
+      ...found,
+    })
+  })
+  return asked
+}
+const opened = (n: number, audio: string) => ({
+  url: 'https://fixture.test/' + n,
+  next: n,
+  fileId: String(n),
+  audio: [audio],
+})
+const stepped = (n: number) => ({
+  advance: {
+    next: n,
+    fileId: String(n),
+    reason: 'no_source',
+    remaining: 4 - n,
+  },
+})
+const originalProfile = { ...film.profile, preferredAudioLanguage: 'original' }
+
+it('tries every file in the original language before another plays, and says so (#2703)', async () => {
+  const asked = germanFiles((from, failed) =>
+    from === 0
+      ? opened(1, 'de')
+      : failed.includes('3')
+        ? opened(4, 'en')
+        : { error: 'no_source' },
+  )
+  const { result } = renderHook(() =>
+    usePlayer({ ...film, profile: originalProfile }, () => {}),
+  )
+  await act(() => result.current.play(0))
+  expect(result.current.source?.missed).toBeUndefined()
+  await act(() => result.current.play(1, true))
+  // The two German files left, before any request that may bring another.
+  expect(asked.slice(1, 3).map((body) => body.expectedFile)).toEqual(['2', '3'])
+  expect(result.current.source?.fileId).toBe('4')
+  expect(result.current.source?.missed).toBe(
+    'Nenhuma fonte abriu em alemão. Tocando em inglês.',
+  )
+})
+
+/** An English file plays for want of a German one, and the list then has one. */
+async function fellBack(connection?: string) {
+  const connected = Object.assign(new EventTarget(), { type: connection })
+  vi.stubGlobal(
+    'navigator',
+    Object.assign(navigator, { connection: connected }),
+  )
+  const asked: Record<string, unknown>[] = []
+  const ids = ['e'.repeat(64), 'd'.repeat(64)]
+  const files = ['en', 'de'].map((tag, i) => ({
+    next: i + 1,
+    fileId: ids[i],
+    audio: [tag],
+  }))
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (!path.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [0] })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const body = JSON.parse(init.body) as Record<string, unknown>
+    asked.push(body)
+    // The German file ranks first now: the English one moves.
+    const listed = [files[1], files[0]].map((d, i) => ({ ...d, next: i + 1 }))
+    if (body.refresh) {
+      return Response.json({ sources: [1, 2], sourceDetails: listed })
+    }
+    const file = body.expectedFile ? files[1] : files[0]
+    return Response.json({
+      ...file,
+      next: 1,
+      url: 'https://fixture.test/' + file.audio[0],
+      sources: [1],
+      sourceDetails: body.expectedFile ? listed : [files[0]],
+      originalAudio: ['de'],
+    })
+  })
+  const hook = renderHook(() =>
+    usePlayer(
+      { ...film, film: 'tt9000106', profile: originalProfile },
+      () => {},
+    ),
+  )
+  const player = () => hook.result.current
+  await act(() => player().play(0))
+  await act(async () => player().recovered())
+  return { asked, connected, ids, player }
+}
+
+const WINDOWS = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/142.0.0.0'
+
+/** The two German files step aside for `reason`, and the English one plays. */
+async function steppedAside(agent: string, reason: string) {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(agent)
+  germanFiles((_, failed) => {
+    const next = [1, 2, 3].find((n) => !failed.includes(String(n)))
+    if (!next) return opened(4, 'en')
+    const { advance } = stepped(next)
+    return { advance: { ...advance, reason } }
+  })
+  const { result } = renderHook(() =>
+    usePlayer({ ...film, profile: originalProfile }, () => {}),
+  )
+  await act(() => result.current.play(0))
+  expect(result.current.source?.fileId).toBe('4')
+  return result
+}
+
+it('while another language plays, offers hers in the app on a phone, until she closes it (#2765)', async () => {
+  const result = await steppedAside(ANDROID, 'no_source')
+  expect(result.current.languageElsewhere?.language).toBe('de')
+  expect(result.current.preferredInApp?.language).toBe('de')
+  act(() => result.current.languageElsewhere?.close())
+  expect(result.current.languageElsewhere).toBeUndefined()
+  // The page below the player still has the way to the app.
+  expect(result.current.preferredInApp?.language).toBe('de')
+})
+
+it('offers the Motor for her language on a computer without it (#2765)', async () => {
+  const result = await steppedAside(WINDOWS, 'no_source')
+  expect(result.current.preferredInApp).toBeUndefined()
+  expect(result.current.languageElsewhere).toMatchObject({
+    language: 'de',
+    motor: expect.stringMatching(/\.msi$/) as string,
+  })
+})
+
+it('offers nothing for files Real-Debrid blocked (#2765)', async () => {
+  const result = await steppedAside(ANDROID, 'file_restricted')
+  expect(result.current.languageElsewhere).toBeUndefined()
+  expect(result.current.preferredInApp).toBeUndefined()
+})
+
+it('looks for her language once when she asks, and switches only when she accepts (#2704)', async () => {
+  const { asked, ids, player } = await fellBack()
+  expect(player().languageOffer).toMatchObject({
+    language: 'de',
+    status: 'ask',
+  })
+  expect(asked).toHaveLength(1)
+  await act(async () => player().languageOffer?.accept())
+  expect(asked.slice(1)).toMatchObject([
+    { refresh: true, requestedAudio: 'de' },
+    { expectedFile: ids[1], manual: true, from: 0 },
+  ])
+  expect(player().languageOffer?.status).toBe('ready')
+  expect(player().source).toMatchObject({ fileId: ids[0], next: 2 })
+  await act(async () => player().languageOffer?.accept())
+  // What plays stays until the German file shows its picture.
+  expect(player().source?.fileId).toBe(ids[0])
+  await act(async () =>
+    player().replacement?.check(document.createElement('video')),
+  )
+  expect(player().source?.fileId).toBe(ids[1])
+  expect(player().languageOffer).toBeUndefined()
+})
+
+it('looks for her language by itself on Wi-Fi, until she says no (#2704)', async () => {
+  vi.useFakeTimers()
+  try {
+    const { asked, player } = await fellBack('wifi')
+    expect(player().languageOffer).toBeUndefined()
+    await act(() => vi.advanceTimersByTimeAsync(59_000))
+    expect(asked).toHaveLength(1)
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    expect(player().languageOffer?.status).toBe('ready')
+    act(() => player().languageOffer?.decline())
+    expect(player().languageOffer).toBeUndefined()
+    await act(() => vi.advanceTimersByTimeAsync(3_600_000))
+    expect(asked).toHaveLength(3)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('stops looking for her language when it leaves the Wi-Fi (#2704)', async () => {
+  vi.useFakeTimers()
+  try {
+    const { asked, connected } = await fellBack('wifi')
+    connected.type = 'cellular'
+    act(() => void connected.dispatchEvent(new Event('change')))
+    await act(() => vi.advanceTimersByTimeAsync(3_600_000))
+    expect(asked).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('reopens the last file as hers only when she picked it (#2705)', async () => {
+  const asked: Record<string, unknown>[] = []
+  const ids = ['a'.repeat(64), 'b'.repeat(64)]
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (!path.endsWith('resolver'))
+      return Response.json({ position: 0, revisions: [0] })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const body = JSON.parse(init.body) as {
+      from: number
+      preferredFile?: string
+    }
+    asked.push(body)
+    const n = body.preferredFile ? ids.indexOf(body.preferredFile) : body.from
+    return Response.json({
+      url: 'https://fixture.test/' + n,
+      next: n + 1,
+      fileId: ids[n],
+      sources: [1, 2],
+    })
+  })
+  const watch = async (
+    use?: (player: ReturnType<typeof usePlayer>) => void,
+  ) => {
+    const { result, unmount } = renderHook(() =>
+      usePlayer({ ...film, film: 'tt9000105' }, () => {}),
+    )
+    await act(() => result.current.play(0))
+    if (use) {
+      await act(async () => use(result.current))
+      await act(async () =>
+        result.current.replacement?.check(document.createElement('video')),
+      )
+    }
+    await act(async () => {
+      result.current.attach(document.createElement('video'))
+    })
+    await act(async () => result.current.recovered())
+    unmount()
+  }
+  await watch()
+  await watch((player) => void player.chooseSource(2))
+  await watch()
+  await watch()
+  const first = asked.filter((body) => !body.manual)
+  expect(first.map((b) => [b.preferredFile, b.pickedFile])).toEqual([
+    [undefined, undefined],
+    [ids[0], undefined],
+    [ids[1], true],
+    [ids[1], true],
+  ])
+})
+
+it('counts the files in her language and goes on in another when she asks (#2703)', async () => {
+  const waiting = Promise.withResolvers<object>()
+  let avoiding = false
+  const asked = germanFiles((from) => {
+    if (avoiding) return opened(4, 'en')
+    return from === 0 ? stepped(1) : waiting.promise
+  })
+  const { result } = renderHook(() =>
+    usePlayer({ ...film, profile: originalProfile }, () => {}),
+  )
+  await act(async () => {
+    void result.current.play(0)
+  })
+  expect(result.current.recovering).toBe(
+    'Procurando em 3 fontes em alemão ao mesmo tempo · 1 descartada',
+  )
+  avoiding = true
+  await act(async () => result.current.watchAnotherLanguage?.())
+  expect(asked.at(-1)).toMatchObject({ avoidAudio: 'de', from: 0 })
+  expect(result.current.source?.fileId).toBe('4')
+  expect(result.current.source?.missed).toBeUndefined()
+  expect(result.current.watchAnotherLanguage).toBeUndefined()
+  // The late German file changes nothing.
+  await act(async () => waiting.resolve(opened(2, 'de')))
+  expect(result.current.source?.fileId).toBe('4')
+})
+
+it('plays the original track of a file with a dub, not the one the file starts (#2702)', async () => {
+  vi.stubGlobal('fetch', async (path: string) =>
+    path.endsWith('resolver')
+      ? Response.json({
+          url: 'https://fixture.test/movie.mp4',
+          next: 1,
+          sources: [1],
+          originalAudio: ['de'],
+        })
+      : Response.json({ position: 0, revisions: [0] }),
+  )
+  const profile = { ...film.profile, preferredAudioLanguage: 'original' }
+  const { result } = renderHook(() => usePlayer({ ...film, profile }, () => {}))
+  await act(() => result.current.play(0))
+  const video = document.createElement('video')
+  const dub = { language: 'en', enabled: true }
+  const original = { language: 'ger', enabled: false }
+  Object.defineProperties(video, {
+    audioTracks: {
+      value: Object.assign(new EventTarget(), {
+        length: 2,
+        0: dub,
+        1: original,
+      }),
+    },
+    textTracks: { value: Object.assign(new EventTarget(), { length: 0 }) },
+  })
+  let detach: (() => void) | undefined
+  await act(async () => {
+    detach = result.current.attach(video)
+  })
+  await act(async () => video.dispatchEvent(new Event('loadedmetadata')))
+  expect([dub.enabled, original.enabled]).toEqual([false, true])
+  await act(async () => detach?.())
+})
+
+it.each(['showing', 'disabled'])(
+  'hands off the current external subtitle choice (%s)',
+  async (mode) => {
+    const url = '/api/legendas/0123456789abcdef0123456789abcdef.vtt'
+    vi.stubGlobal('fetch', async (path: string) =>
+      path.endsWith('resolver')
+        ? Response.json({
+            url: 'https://fixture.test/movie.mkv',
+            next: 1,
+            sources: [1],
+            remaining: 0,
+            subtitles: [{ language: 'pt-BR', match: 'imdb', url }],
+          })
+        : Response.json({ position: 2220000, revisions: [0] }),
+    )
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    const video = document.createElement('video')
+    const track = {
+      id: 'finder-imdb-0',
+      kind: 'subtitles',
+      language: 'pt-BR',
+      mode: 'disabled',
+    }
+    const tracks = Object.assign(new EventTarget(), { length: 1, 0: track })
+    Object.defineProperties(video, {
+      textTracks: { value: tracks },
+      readyState: { value: 4 },
+      currentTime: { value: 2220 },
+    })
+    let detach: (() => void) | undefined
+    await act(async () => {
+      detach = result.current.attach(video)
+    })
+    await act(async () => {
+      track.mode = 'showing'
+      tracks.dispatchEvent(new Event('change'))
+      track.mode = mode
+      tracks.dispatchEvent(new Event('change'))
+    })
+    await act(() => result.current.play(1, true))
+    expect(result.current.failure?.resume).toEqual({
+      position: 2220000,
+      paused: true,
+      subtitles: mode === 'showing' ? 'pt-BR' : null,
+      subtitleUrl: mode === 'showing' ? url : undefined,
+    })
+    await act(async () => detach?.())
+  },
+)
+
+it.each([4, 5])(
+  'tries source %i once and shares its result with duplicates after refreshing within the quality limit',
+  async (chosen) => {
+    const attempts: number[] = []
+    const sourceDetails = [
+      'playing',
+      'large',
+      'alternative',
+      'manual',
+      'manual',
+      'playing',
+    ].map((fileId, i) => ({
+      next: i + 1,
+      fileId,
+      audio: ['fr'],
+      resolution: i === 1 ? 1080 : 720,
+    }))
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+      if (typeof init.body !== 'string')
+        throw new Error('Expected a resolver body')
+      const { from } = JSON.parse(init.body) as { from: number }
+      if (from) {
+        attempts.push(from + 1)
+        return Response.json({ error: 'no_source' }, { status: 404 })
+      }
+      return Response.json({
+        url: 'https://fixture.test/start',
+        next: 1,
+        fileId: 'playing',
+        sources: [1, 2, 3, 4, 5, 6],
+        sourceDetails,
+      })
+    })
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    await act(() => result.current.chooseSource(chosen, 'fr', 'only'))
+    expect(attempts).toEqual([chosen])
+    expect(result.current.audioResults).toEqual({ [chosen]: 'missing' })
+    await act(() => result.current.chooseSource(chosen, 'fr', 'others'))
+    expect(attempts).toEqual([chosen, 3])
+    expect(result.current.audioResults).toEqual({
+      3: 'missing',
+      4: 'missing',
+      5: 'missing',
+    })
+    expect(result.current.source?.next).toBe(1)
+  },
+)
+
+it('offers ambiguous audio but excludes a known mismatch after the last fresh file fails', async () => {
+  const details = [['en'], ['de', 'en'], ['de'], ['de']].map((audio, i) => ({
+    next: i + 1,
+    fileId: String(i + 1),
+    audio,
+  }))
+  let refreshed = false
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { from, refresh } = JSON.parse(init.body) as {
+      from: number
+      refresh?: boolean
+    }
+    if (refresh) refreshed = true
+    const sourceDetails = refreshed ? details : details.slice(0, 3)
+    return Response.json({
+      ...details[from],
+      url: 'https://fixture.test/' + from,
+      sources: sourceDetails.map((d) => d.next),
+      sourceDetails,
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(async () => {
+    void result.current.chooseSource(2, 'de')
+  })
+  await act(async () =>
+    result.current.replacement?.check(document.createElement('video')),
+  )
+  const video = document.createElement('video')
+  Object.defineProperty(video, 'audioTracks', { value: [{ language: 'en' }] })
+  await act(async () => result.current.replacement?.check(video))
+  expect(result.current.vlc).toBeUndefined()
+  expect(result.current.replacement?.source.next).toBe(4)
+  await act(async () => result.current.replacement?.check())
+  expect(result.current.vlc?.files.map((d) => d.next)).toEqual([2, 4])
+})
+
+it.each(['browser', 'vlc'])(
+  'keeps all aliases restricted after a %s refusal and another choice',
+  async (path) => {
+    const sourceDetails = ['playing', 'blocked', 'blocked', 'other'].map(
+      (fileId, i) => ({
+        next: i + 1,
+        fileId,
+        audio: [i ? 'de' : 'en'],
+      }),
+    )
+    let attempts = 0
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+      if (typeof init.body !== 'string')
+        throw new Error('Expected a resolver body')
+      const { from } = JSON.parse(init.body) as { from: number }
+      if (from === 1 && (++attempts > 1 || path === 'browser'))
+        return Response.json({ error: 'file_restricted' }, { status: 451 })
+      return Response.json({
+        ...sourceDetails[from],
+        url: 'https://fixture.test/' + from,
+        sources: [1, 2, 3, 4],
+        sourceDetails,
+      })
+    })
+    const { result } = renderHook(() => usePlayer(film, () => {}))
+    await act(() => result.current.play(0))
+    await act(async () => {
+      void result.current.chooseSource(2, 'de')
+    })
+    if (path === 'vlc') {
+      act(() => result.current.endSearch?.())
+      const vlc = result.current.vlc!
+      await act(async () => {
+        await vlc.verify(
+          vlc.files[0],
+          new AbortController().signal,
+          vlc.resume(),
+        )
+      })
+    }
+    expect(result.current.source?.sources).toEqual([1, 4])
+    await act(async () => {
+      void result.current.chooseSource(4, 'de', 'only')
+    })
+    await act(async () =>
+      result.current.replacement?.check(document.createElement('video')),
+    )
+    expect(result.current.audioResults).toMatchObject({
+      2: 'restricted',
+      3: 'restricted',
+    })
+    expect(result.current.source?.sources).toEqual([1, 4])
+  },
+)
+
+it('retains VLC choices during an outage and removes vanished, replaced and wrong-language files', async () => {
+  const sourceDetails = ['en', 'de', 'de', 'de'].map((tag, i) => ({
+    next: i + 1,
+    fileId: String(i + 1),
+    audio: [tag],
+  }))
+  let verifying = false
+  let outage = true
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { from } = JSON.parse(init.body) as { from: number }
+    if (verifying && outage)
+      return Response.json({ error: 'provider_unavailable' }, { status: 502 })
+    if (verifying && from === 1)
+      return Response.json({ error: 'no_source' }, { status: 404 })
+    return Response.json({
+      ...sourceDetails[from],
+      url: 'https://fixture.test/' + from,
+      sources: [1, 2, 3, 4],
+      sourceDetails,
+      ...(verifying && (from === 2 ? { fileId: 'other' } : { audio: ['fr'] })),
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(async () => {
+    void result.current.chooseSource(2, 'de')
+  })
+  act(() => result.current.endSearch?.())
+  verifying = true
+  const verify = () =>
+    act(async () => {
+      const vlc = result.current.vlc!
+      await vlc.verify(vlc.files[0], new AbortController().signal, vlc.resume())
+    })
+  await verify()
+  expect(result.current.vlc?.files).toHaveLength(3)
+  outage = false
+  for (const remaining of [2, 1, 0]) {
+    await verify()
+    expect(result.current.vlc?.files).toHaveLength(remaining)
+  }
+})
+
+const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile'
+
+it('offers the app for a chosen language whose files did not play in this browser, on an Android phone', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ANDROID)
+  const sourceDetails = ['en', 'de', 'de'].map((tag, i) => ({
+    next: i + 1,
+    fileId: String(i + 1),
+    audio: [tag],
+  }))
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { from, refresh } = JSON.parse(init.body) as {
+      from: number
+      refresh?: boolean
+    }
+    if (refresh) return Response.json({ sources: [1, 2, 3], sourceDetails })
+    return Response.json({
+      ...sourceDetails[from],
+      url: 'https://fixture.test/' + from,
+      sources: [1, 2, 3],
+      sourceDetails,
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  expect(result.current.preferredInApp).toBeUndefined()
+  await act(async () => {
+    void result.current.chooseSource(2, 'de')
+  })
+  // Neither German file opens in this browser.
+  await act(async () => result.current.replacement?.check())
+  await act(async () => result.current.replacement?.check())
+  expect(result.current.source?.next).toBe(1)
+  expect(result.current.preferredInApp?.language).toBe('de')
+  expect(result.current.vlc?.files.map((d) => d.next)).toEqual([2, 3])
+})
+
+it('keeps VLC alone for a chosen language that is missing, not unplayable here', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ANDROID)
+  const sourceDetails = ['en', 'de'].map((tag, i) => ({
+    next: i + 1,
+    fileId: String(i + 1),
+    audio: [tag],
+  }))
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { from, refresh } = JSON.parse(init.body) as {
+      from: number
+      refresh?: boolean
+    }
+    if (refresh) return Response.json({ sources: [1, 2], sourceDetails })
+    if (from === 1)
+      return Response.json({ error: 'no_source' }, { status: 404 })
+    return Response.json({
+      ...sourceDetails[from],
+      url: 'https://fixture.test/' + from,
+      sources: [1, 2],
+      sourceDetails,
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(() => result.current.chooseSource(2, 'de'))
+  expect(result.current.source?.next).toBe(1)
+  expect(result.current.preferredInApp).toBeUndefined()
+})
+
+it('after a file in the chosen language fails, prepares the next two in that language side by side', async () => {
+  const sourceDetails = ['en', 'de', 'en', 'de', 'de'].map((tag, i) => ({
+    next: i + 1,
+    fileId: String(i + 1),
+    audio: [tag],
+  }))
+  const waiting: number[] = []
+  let open!: () => void
+  const gate = new Promise<void>((done) => (open = done))
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (!url.endsWith('resolver')) return Response.json({ position: 13 })
+    if (typeof init.body !== 'string')
+      throw new Error('Expected a resolver body')
+    const { from } = JSON.parse(init.body) as { from: number }
+    if (from === 1)
+      return Response.json({ error: 'no_source' }, { status: 404 })
+    if (from) {
+      waiting.push(from + 1)
+      await gate
+    }
+    return Response.json({
+      ...sourceDetails[from],
+      url: 'https://fixture.test/' + from,
+      sources: [1, 2, 3, 4, 5],
+      sourceDetails,
+    })
+  })
+  const { result } = renderHook(() => usePlayer(film, () => {}))
+  await act(() => result.current.play(0))
+  await act(async () => {
+    void result.current.chooseSource(2, 'de')
+  })
+  // Neither English file is prepared, and both German ones are at once.
+  expect(waiting).toEqual([4, 5])
+  await act(async () => open())
+  expect(result.current.replacement?.source.next).toBe(4)
+  await act(async () =>
+    result.current.replacement?.check(document.createElement('video')),
+  )
+  expect(result.current.source?.next).toBe(4)
+  expect(result.current.audioResults[2]).toBe('missing')
+})
+
+it('without Real-Debrid, says this browser cannot reach the sources in the language asked for, and offers the app (#2638)', async () => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url.startsWith('http://127.0.0.1')) throw new TypeError('refused')
+    if (!url.endsWith('resolver')) return Response.json({ position: 0 })
+    return Response.json(
+      {
+        error: 'torrent_only',
+        language: 'de',
+        torrents: [
+          {
+            next: 1,
+            magnet: 'magnet:?xt=urn:btih:' + 'a'.repeat(40),
+            resolution: 1080,
+            audio: ['de', 'en'],
+            reason: 'peers',
+          },
+        ],
+      },
+      { status: 422 },
+    )
+  })
+  const user = userEvent.setup()
+  render(<FilmPlayer {...film} />)
+  await user.click(screen.getByRole('button', { name: /Assistir filme/ }))
+  expect(
+    await screen.findByText(
+      /^Este navegador não alcança as fontes com áudio em alemão deste título\./,
+    ),
+  ).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'Abrir no app' })).toBeTruthy()
+})
+
+/** The torrent list (#2639), the second Fonte with `reason`. */
+const fonteListing = (reason: string) =>
+  Response.json(
+    {
+      error: 'torrent_only',
+      torrents: [
+        {
+          next: 1,
+          magnet: 'magnet:?xt=urn:btih:' + 'a'.repeat(40),
+          resolution: 1080,
+          audio: ['de', 'en'],
+          reason: 'peers',
+        },
+        {
+          next: 2,
+          magnet: 'magnet:?xt=urn:btih:' + 'b'.repeat(40),
+          resolution: 720,
+          audio: [],
+          reason,
+        },
+      ],
+    },
+    { status: 422 },
+  )
+
+it('tries a Fonte the viewer taps in the player, with its state and reason under it (#2639)', async () => {
+  let answer: (response: Response) => void = () => {}
+  const asked: { from?: number; manual?: boolean }[] = []
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (url.startsWith('http://127.0.0.1')) throw new TypeError('refused')
+    if (!url.endsWith('resolver')) return Response.json({ position: 0 })
+    asked.push(JSON.parse(init?.body as string) as (typeof asked)[number])
+    if (asked.length === 1) return fonteListing('peers')
+    return new Promise<Response>((resolve) => (answer = resolve))
+  })
+  const user = userEvent.setup()
+  render(<FilmPlayer {...film} />)
+  await user.click(screen.getByRole('button', { name: /Assistir filme/ }))
+  await user.click(await screen.findByText('Trocar fonte'))
+  const first = screen.getByRole('button', { name: /^Fonte 1/ })
+  expect(first.textContent).toContain('áudio em alemão e inglês')
+  expect(first.textContent).toContain(
+    'Sem conexão com esta fonte pelo navegador',
+  )
+  const second = screen.getByRole('button', { name: /Fonte 2/ })
+  expect(second.textContent).toContain('áudio não informado')
+  // The magnet stays, as a second way out.
+  const outside = screen.getAllByRole('link', {
+    name: 'Abrir em app de torrent',
+  })
+  expect(outside.map((link) => link.getAttribute('href'))).toEqual([
+    'magnet:?xt=urn:btih:' + 'a'.repeat(40),
+    'magnet:?xt=urn:btih:' + 'b'.repeat(40),
+  ])
+
+  await user.click(second)
+  // Chosen at once, and loading while the player tries it.
+  const chosen = screen.getByRole('button', { name: /Fonte 2/ })
+  expect(chosen.getAttribute('aria-pressed')).toBe('true')
+  expect(chosen.getAttribute('aria-busy')).toBe('true')
+  expect(asked.at(-1)).toMatchObject({ from: 1, manual: true })
+  await act(async () => answer(fonteListing('format')))
+  const failed = screen.getByRole('button', { name: /Fonte 2/ })
+  expect(failed.getAttribute('aria-busy')).toBeNull()
+  expect(failed.getAttribute('aria-pressed')).toBe('true')
+  expect(screen.getAllByRole('alert').map((a) => a.textContent)).toContain(
+    'Fonte 2 · Formato não suportado neste navegador',
+  )
+})
+
+/** A resolver that asks the Termos de reprodução (#2611) until they are
+ * accepted, then finds no source; what the page posted, in order. */
+function termsServer() {
+  const posted: { url: string; body: unknown }[] = []
+  let accepted = false
+  vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    const body: unknown =
+      typeof init.body === 'string' ? JSON.parse(init.body) : null
+    posted.push({ url, body })
+    if (url.endsWith('termos-reproducao')) {
+      accepted = true
+      return Response.json({})
+    }
+    if (!url.endsWith('resolver')) return Response.json({ position: 0 })
+    return accepted
+      ? Response.json({ error: 'no_source' }, { status: 404 })
+      : Response.json({ error: 'playback_terms' }, { status: 403 })
+  })
+  return posted
+}
+
+it('asks the Termos de reprodução in place of the first play, and the same play goes on once she accepts', async () => {
+  const posted = termsServer()
+  render(<FilmPlayer {...film} />)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Assistir filme' }))
+  const dialog = await screen.findByRole('dialog', {
+    name: PLAYBACK_TERMS.title,
+  })
+  expect(dialog.textContent).toContain(PLAYBACK_TERMS.text[1])
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'Aceito' }))
+  await screen.findByRole('alert')
+  expect(posted.map((p) => p.url)).toEqual([
+    '/api/tv/resolver',
+    '/api/tv/termos-reproducao',
+    '/api/tv/resolver',
+  ])
+  expect(posted[1].body).toEqual({
+    household: 'home',
+    person: 'bruno',
+    version: PLAYBACK_TERMS.version,
+  })
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('goes back without playing when she declines the Termos de reprodução', async () => {
+  const posted = termsServer()
+  render(<FilmPlayer {...film} />)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('button', { name: 'Assistir filme' }))
+  await screen.findByRole('dialog', { name: PLAYBACK_TERMS.title })
+  await user.click(screen.getByRole('button', { name: 'Agora não' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Assistir filme' })).toBeTruthy()
+  expect(posted.map((p) => p.url)).toEqual(['/api/tv/resolver'])
+})

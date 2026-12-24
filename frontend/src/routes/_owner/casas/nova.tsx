@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { isHouseholdRefusal } from '#/content/household-form'
-import { readNewHousehold } from '#/content/households'
-import { NewHousehold } from '#/ui/households'
+import { isHouseholdRefusal } from '#/content/session-request'
+import { readNewHousehold } from '#/content/household-collection'
+import { NewHousehold } from '#/ui/household'
 
 // A new Casa (#487). Refused, the form comes back with why (`erro`) and the
 // name typed (`nome`).

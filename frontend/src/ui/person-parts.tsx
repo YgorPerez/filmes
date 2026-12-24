@@ -1,3 +1,9 @@
+import { Input } from './shadcn/input'
+import {
+  personActionInput,
+  personActionSubmit,
+} from '#/content/people-mutations'
+import { MutationForm } from '#/ui/post-form'
 import {
   createContext,
   useContext,
@@ -15,127 +21,27 @@ import {
   isPersonRefusal,
   type FieldProblem,
 } from '#/content/person-action'
-import { ROW_ACTION } from './person-action-style'
-import { PERSON } from './person.copy'
-import { FIELD } from './kit/field'
-import { useFetchForm, useHydrated } from './kit/fetch-form'
-import { refusalOn, useRefusalInPlace } from './kit/refusal-in-place'
-import { FieldLabel } from './kit/field-label'
-import { KitIcon as Icon } from './kit/icon'
-import { Alert, PlainNotice, PostFailed } from './kit/status'
-import { ShadcnButton as Button } from './shadcn/button'
+import { PERSON } from './account-labels'
+import {
+  useMutationSubmit,
+  refusalOn,
+  useRefusalInPlace,
+} from './mutation-submit'
+import { FieldLabel } from './ds/chip'
+import { InlineIcon as Icon } from './ds/icons'
+import { Alert, PlainNotice, PostFailed } from './ds/notice'
+import { IconButton } from './ds/button'
+import { FormButton as Button, ShadcnButton } from './shadcn/button'
+import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
 // The pieces the Pessoas screens share, and the other Dono screens with
 // them: the alert and the notice, a section's card, the fields, the forms
 // that post an action and their submit button. The alert and the notice
-// are kit/status's; these screens take them from here with the rest of
-// their parts, which keeps kit/status under fallow's coupling threshold
+// are ds/status's; these screens take them from here with the rest of
+// their parts, which keeps ds/status under fallow's coupling threshold
 // (its fan-in at most the project's p95).
 
 export { Alert, PlainNotice, PostFailed }
-
-/** A section of the Pessoa's page: a card with its title. */
-export function Section({
-  id,
-  title,
-  lead,
-  plain = false,
-  titleHidden = false,
-  children,
-}: {
-  id: string
-  title: string
-  lead?: string
-  /** No card: a section inside a fold or another card, apart by its
-   * heading and the space around it (#272). */
-  plain?: boolean
-  /** The heading for the screen reader only: the fold around the
-   * section already shows its name (#1421). */
-  titleHidden?: boolean
-  children: ReactNode
-}) {
-  return (
-    <section
-      aria-labelledby={id}
-      className={`flex flex-col gap-xl ${plain ? '' : 'rounded-card border border-rule bg-surface p-xl'}`}
-    >
-      <div className="flex flex-col gap-xs">
-        <h2
-          id={id}
-          className={titleHidden ? 'sr-only' : 'font-display text-title'}
-        >
-          {title}
-        </h2>
-        {lead && <p className="text-meta text-ink-2">{lead}</p>}
-      </div>
-      {children}
-    </section>
-  )
-}
-
-/** The items of a section, one per row, or what to say when there are
- * none. */
-export function Items({
-  empty,
-  children,
-}: {
-  empty: string
-  children: ReactNode[]
-}) {
-  return children.length === 0 ? (
-    <p className="text-ink-2">{empty}</p>
-  ) : (
-    <ul className="flex flex-col">{children}</ul>
-  )
-}
-
-/** An item's row, for a list that draws its own `<li>` (#895). */
-export const ITEM_ROW =
-  'flex scroll-mt-2xl flex-wrap items-start justify-between gap-sm border-rule py-sm not-first:border-t'
-
-/** What goes in an item's row: the lines, then the actions. */
-export function ItemBody({
-  children,
-  actions,
-}: {
-  children: ReactNode
-  actions?: ReactNode
-}) {
-  return (
-    <>
-      <div className="flex min-w-0 flex-1 basis-[240px] flex-col gap-0.5">
-        {children}
-      </div>
-      {actions}
-    </>
-  )
-}
-
-export function Item({
-  id,
-  children,
-  actions,
-}: {
-  /** For a link to the item (`#id`): an edit comes back to it (#330). */
-  id?: string
-  children: ReactNode
-  actions?: ReactNode
-}) {
-  return (
-    <li id={id} className={ITEM_ROW}>
-      <ItemBody actions={actions}>{children}</ItemBody>
-    </li>
-  )
-}
-
-/** The line under an item: its parts joined by a middle dot. */
-export function Meta({ parts }: { parts: readonly (string | null)[] }) {
-  return (
-    <span className="text-meta text-ink-2">
-      {parts.filter((part) => part !== null && part !== '').join(' · ')}
-    </span>
-  )
-}
 
 /** What the submit buttons of a form say while its post runs (they are
  * disabled then), null when none runs: `Submit` reads it. */
@@ -159,6 +65,8 @@ const RefusedIn = createContext<{
   show: (form: string | null) => void
   /** Whose page: a refusal names her. */
   name: string
+  /** What a form that went through does instead of going to the answer. */
+  stay?: () => void
 } | null>(null)
 
 /** Who a refusal names outside a Pessoa's page. */
@@ -166,17 +74,20 @@ const NO_NAME = 'esta Pessoa'
 
 /** The Pessoa's page's forms (`ActionForm`): the refusal one of them
  * shows in place hides the page's own notice and the refusals the others
- * showed before. `name` is hers, for the refusals. */
+ * showed before. `name` is hers, for the refusals. With `stay`, they sit on
+ * another page than hers (her Perfil), which stays and reads itself again. */
 export function ActionForms({
   name = NO_NAME,
+  stay,
   children,
 }: {
   name?: string
+  stay?: () => void
   children: ReactNode
 }) {
   const [form, show] = useState<string | null>(null)
   return (
-    <RefusedIn.Provider value={{ form, show, name }}>
+    <RefusedIn.Provider value={{ form, show, name, stay }}>
       {children}
     </RefusedIn.Provider>
   )
@@ -219,13 +130,14 @@ function useProblemFocus(initial: FieldProblem | null) {
 }
 
 type ActionFormProps = {
+  values?: Record<string, string | undefined>
   slug: string
   action: string
   label?: string
   className?: string
   busy?: string
   /** The field the server refused, when this form came back refused
-   * without the JavaScript (#273): marked from the start. */
+   * from a plain post (#273): marked from the start. */
   problem?: FieldProblem | null
   /** After a post that went through, before the page reloads: an edit
    * closes (#330). */
@@ -234,13 +146,12 @@ type ActionFormProps = {
 }
 
 /** A form that posts one action to the Pessoa's route
- * (`platform/people.ts`). A plain POST: it works before the JavaScript.
- * With it (#235), it posts by `fetch`: a refusal shows here, over what was
+ * (`platform/people.ts`, #235): a refusal shows here, over what was
  * typed; what went through reloads the page through the router. Its
- * submits say `busy` while the post runs. With the JavaScript, a field the
- * action would refuse (`formProblem`) keeps the post: the field is marked,
+ * submits say `busy` while the post runs. A field the action would refuse (`formProblem`) keeps the post: the field is marked,
  * says why under it and takes the focus (#268); typing clears it. */
 export function ActionForm({
+  values,
   slug,
   action,
   label,
@@ -260,33 +171,38 @@ export function ActionForm({
     onSubmit,
     busy: running,
     failed,
-  } = useFetchForm((to, form) => {
+  } = useMutationSubmit((to, form) => {
     const kept = onAnswer(to)
     shared?.show(kept ? id : null)
     if (kept) return true
     settle(form)
     onDone?.()
-    return false
+    shared?.stay?.()
+    return shared?.stay !== undefined
   })
   const shown = shared === null || shared.form === id ? refused : undefined
   const { form, problem, setProblem } = useProblemFocus(initialProblem)
   return (
-    <form
+    <MutationForm
+      submit={personActionSubmit}
+      values={{ ...values, acao: action }}
       ref={form}
-      method="post"
+
       action={`/pessoas/${encodeURIComponent(slug)}/acao`}
       aria-label={label}
       // `formProblem` says what is wrong in Portuguese, under the field: no
       // browser bubble in English (#1275).
       noValidate
       onSubmit={(event) => {
-        const found = formProblem(new FormData(event.currentTarget))
+        const found = formProblem(
+          personActionInput.read(new FormData(event.currentTarget)),
+        )
         setProblem(found)
         if (found) event.preventDefault()
         else onSubmit(event)
       }}
       onInput={() => setProblem(null)}
-      className={className ?? 'flex flex-col gap-xl'}
+      className={className ?? 'flex flex-col gap-3.5'}
     >
       {shown && (
         <div ref={alert} className="basis-full">
@@ -294,13 +210,13 @@ export function ActionForm({
         </div>
       )}
       <PostFailed failed={failed} />
-      <input type="hidden" name="acao" value={action} />
+
       <ProblemIn.Provider value={problem}>
         <Posting.Provider value={running === null ? null : busy}>
           {children}
         </Posting.Provider>
       </ProblemIn.Provider>
-    </form>
+    </MutationForm>
   )
 }
 
@@ -318,9 +234,8 @@ type RemoveFormProps = {
   quiet?: boolean
 }
 
-/** "Tirar": takes one item out of her file. With the JavaScript, it asks
- * first, in place (#330): beside "Editar", a slip of the thumb would lose
- * the item. Before it, the post goes at once. */
+/** "Tirar": takes one item out of her file. It asks first, in place
+ * (#330): beside "Editar", a slip of the thumb would lose the item. */
 export function RemoveForm({
   slug,
   what,
@@ -330,24 +245,21 @@ export function RemoveForm({
   mayAsk = () => true,
   quiet = false,
 }: RemoveFormProps) {
-  const live = useHydrated()
   const { asking, toggle, confirm, ask, keep } = useRemoveAsking(onAsking)
   return (
     <ActionForm
+      values={{ tipo: what, id: id }}
       slug={slug}
       action="remover"
-      className="flex shrink-0 flex-wrap gap-xs"
+      className="flex shrink-0 flex-wrap gap-1.5"
       busy={PERSON.removing}
     >
-      <input type="hidden" name="tipo" value={what} />
-      <input type="hidden" name="id" value={id} />
-      {live && asking && (
-        <p className="basis-full text-meta text-ink-2">
+      {asking && (
+        <p className="basis-full text-body-m text-fg-2">
           {PERSON.removeWarning}
         </p>
       )}
       <RemoveButton
-        live={live}
         asking={asking}
         quiet={quiet}
         label={label}
@@ -357,7 +269,7 @@ export function RemoveForm({
           if (mayAsk()) toggle(true)
         }}
       />
-      {live && asking && (
+      {asking && (
         <Button type="button" variant="link" onClick={keep}>
           {PERSON.removeKeep}
         </Button>
@@ -367,7 +279,6 @@ export function RemoveForm({
 }
 
 function RemoveButton({
-  live,
   asking,
   quiet,
   label,
@@ -375,7 +286,6 @@ function RemoveButton({
   confirmRef,
   onAsk,
 }: {
-  live: boolean
   asking: boolean
   quiet: boolean
   label: string
@@ -383,31 +293,23 @@ function RemoveButton({
   confirmRef: Ref<HTMLButtonElement>
   onAsk: () => void
 }) {
-  return live && !asking ? (
+  return !asking ? (
     <AskButton
       ref={askRef}
       quiet={quiet}
       label={PERSON.removeLabel(label)}
       onClick={onAsk}
     />
-  ) : !live && quiet ? (
-    <button
-      type="submit"
-      className={ROW_ACTION}
-      aria-label={PERSON.removeLabel(label)}
-    >
-      {PERSON.remove}
-    </button>
   ) : (
     <Submit
       ref={confirmRef}
       // The decisive step, in the commit look: no new colour, and not
       // the look of a marked option (#347).
-      variant={live ? 'commit' : 'option'}
+      variant="commit"
       className=""
-      aria-label={live ? PERSON.removeSure(label) : PERSON.removeLabel(label)}
+      aria-label={PERSON.removeSure(label)}
     >
-      {live ? PERSON.removeSureShort : PERSON.remove}
+      {PERSON.removeSureShort}
     </Submit>
   )
 }
@@ -426,15 +328,15 @@ function AskButton({
 }) {
   if (quiet)
     return (
-      <button
+      <ShadcnButton
         ref={ref}
         type="button"
-        className={ROW_ACTION}
+        variant="quiet"
         aria-label={label}
         onClick={onClick}
       >
         {PERSON.remove}
-      </button>
+      </ShadcnButton>
     )
   return (
     <Button
@@ -493,7 +395,7 @@ function useRemoveAsking(onAsking: ((asking: boolean) => void) | undefined) {
   return { asking, toggle, confirm, ask, keep }
 }
 
-/** A form that opens on demand, as a `<details>`: no JavaScript needed. */
+/** A form that opens on demand, as a `<details>`. */
 export function Disclosure({
   id,
   summary,
@@ -511,41 +413,24 @@ export function Disclosure({
     <details
       id={id}
       open={open}
-      className="scroll-mt-2xl rounded-field border border-rule"
+      className="scroll-mt-4 rounded-md border border-line"
     >
-      <summary className="flex min-h-touch cursor-pointer list-none items-center justify-between gap-sm px-3 py-sm font-semibold select-none [&::-webkit-details-marker]:hidden">
+      <summary className="flex min-h-control cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 font-semibold select-none [&::-webkit-details-marker]:hidden">
         {summary}
         {/* The drawn chevron, turned up while open: the fold's state not by colour.
          * Only its own fold turns it: a group variant would match any open
          * fold around this one too. */}
         <Icon
           name="chevron"
-          className="size-[18px] shrink-0 text-ink-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
+          className="size-[18px] shrink-0 text-fg-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
         />
       </summary>
-      <div className="border-t border-rule p-xl">{children}</div>
+      <div className="border-t border-line p-3.5">{children}</div>
     </details>
   )
 }
 
-const control = `${FIELD} w-full`
-
-export function ActionTextField({
-  name,
-  label,
-  hint,
-  required = false,
-  placeholder,
-  pattern,
-  type = 'text',
-  min,
-  max,
-  defaultValue,
-  refusal,
-  inputRef,
-  onInput,
-  posted = true,
-}: {
+type ActionTextFieldProps = {
   name: string
   label: string
   hint?: string
@@ -565,7 +450,24 @@ export function ActionTextField({
    * it (the duration said as "1h40", #1424); a refusal of `name` is still
    * said under it. */
   posted?: boolean
-}) {
+}
+
+export function ActionTextField({
+  name,
+  label,
+  hint,
+  required = false,
+  placeholder,
+  pattern,
+  type = 'text',
+  min,
+  max,
+  defaultValue,
+  refusal,
+  inputRef,
+  onInput,
+  posted = true,
+}: ActionTextFieldProps) {
   const fromForm = useFieldProblem(name)
   const id = useId()
   const { error, aria } =
@@ -577,7 +479,7 @@ export function ActionTextField({
         }
   return (
     <FieldLabel label={label} hint={hint} error={error}>
-      <input
+      <Input
         {...aria}
         ref={inputRef}
         onInput={onInput}
@@ -590,7 +492,6 @@ export function ActionTextField({
         pattern={pattern}
         defaultValue={defaultValue}
         autoComplete="off"
-        className={control}
       />
     </FieldLabel>
   )
@@ -615,19 +516,18 @@ export function SelectField({
   const { error, aria } = useFieldProblem(name)
   return (
     <FieldLabel label={label} hint={hint} error={error}>
-      <select
+      <NativeSelect
         {...aria}
         name={name}
         defaultValue={defaultValue}
         onChange={(event) => onChange?.(event.currentTarget)}
-        className={control}
       >
         {options.map(({ value, label: text }) => (
-          <option key={value} value={value}>
+          <NativeSelectOption key={value} value={value}>
             {text}
-          </option>
+          </NativeSelectOption>
         ))}
-      </select>
+      </NativeSelect>
     </FieldLabel>
   )
 }
@@ -657,5 +557,18 @@ export function Submit({
     >
       {posting ?? children}
     </Button>
+  )
+}
+
+/** The submit of a form that is one of a row of icons: it keeps its face while the form posts. */
+export function IconSubmit(
+  props: Omit<ComponentProps<typeof IconButton>, 'type' | 'disabled'>,
+) {
+  return (
+    <IconButton
+      type="submit"
+      disabled={useContext(Posting) !== null}
+      {...props}
+    />
   )
 }

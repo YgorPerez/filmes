@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { countInGrep, findDirective, judge, readDiff } from './suppressions.ts'
+import {
+  raisedQueryCeilings,
+  findDirective,
+  judge,
+  readDiff,
+} from './suppressions.ts'
 
 // The directives are assembled in pieces: written whole, this file would be
 // read as a suppression by the auditor itself (and by Oxlint).
@@ -58,6 +63,14 @@ const diff = (file: string, ...lines: string[]) =>
   ].join('\n')
 
 describe('readDiff', () => {
+  it('flags a raised SQLite query ceiling', () => {
+    const file = '.github/query-budget.json'
+    const lines = ['-    "filmesQueries": 10,', '+    "filmesQueries": 11,']
+    expect(readDiff(diff(file, ...lines)).configuration.get(file)).toEqual(
+      lines,
+    )
+  })
+
   it('splits the new ones with and without a reason, with the line of each', () => {
     const read = readDiff(
       diff(
@@ -99,14 +112,12 @@ describe('readDiff', () => {
           'packages/rules/package.json',
           '+    "fallow": "fallow health --min-score 50",',
         ),
-        diff('.github/suppression-ceiling.json', '+    "fallow-ignore": 1,'),
         diff('.github/test-ceiling.json', '+    "frontend/src/a.test.ts": 9,'),
       ].join('\n'),
     )
     expect([...read.configuration.keys()]).toEqual([
       'frontend/doctor.config.ts',
       'packages/rules/package.json',
-      '.github/suppression-ceiling.json',
       '.github/test-ceiling.json',
     ])
   })
@@ -122,88 +133,109 @@ describe('readDiff', () => {
     )
     expect([...read.configuration.keys()]).toEqual(['frontend/.fallowrc.jsonc'])
   })
-})
 
-describe('countInGrep', () => {
-  it('counts each directive in the tree, from the `git grep` output', () => {
-    const output = [
-      `abc:frontend/src/ui/a.tsx:3:// ${OX}-next-line x -- reason`,
-      `abc:frontend/src/ui/b.tsx:9:  // ${OX} y -- reason`,
-      `abc:frontend/src/ui/b.tsx:20:const t = "text that quotes ${OX}"`,
-      `abc:packages/content/src/c.ts:1:// ${TS} reason`,
-      `abc:frontend/src/routeTree.gen.ts:3:// @ts-${'nocheck'}`,
-      `abc:docs/x.md:1:// ${OX}`,
-    ].join('\n')
-    expect(countInGrep(output)).toEqual({
-      'oxlint-disable': 2,
-      '@ts-expect-error': 1,
-    })
+  it('flags ceiling increases in bundle-budget.json and network-budget.json', () => {
+    const read = readDiff(
+      [
+        diff(
+          '.github/bundle-budget.json',
+          '-    "totalJsRaw": 500000,',
+          '+    "totalJsRaw": 520000,',
+        ),
+        diff(
+          '.github/network-budget.json',
+          '-      "requests": 12,',
+          '+      "requests": 14,',
+        ),
+      ].join('\n'),
+    )
+    expect([...read.configuration.keys()]).toEqual([
+      '.github/bundle-budget.json',
+      '.github/network-budget.json',
+    ])
+    expect(read.configuration.get('.github/bundle-budget.json')).toEqual([
+      '-    "totalJsRaw": 500000,',
+      '+    "totalJsRaw": 520000,',
+    ])
+  })
+
+  it('does not flag tightening (lowering) or seeding budget ceilings', () => {
+    const read = readDiff(
+      [
+        diff(
+          '.github/bundle-budget.json',
+          '-    "totalJsRaw": 500000,',
+          '+    "totalJsRaw": 450000,',
+        ),
+        [
+          'diff --git a/.github/network-budget.json b/.github/network-budget.json',
+          '--- /dev/null',
+          '+++ b/.github/network-budget.json',
+          '@@ -0,0 +1,3 @@',
+          '+{',
+          '+  "requests": 12',
+          '+}',
+        ].join('\n'),
+      ].join('\n'),
+    )
+    expect([...read.configuration.keys()]).toEqual([])
+  })
+
+  it('flags deleting a budget file or removing a ceiling entry', () => {
+    const read = readDiff(
+      [
+        [
+          'diff --git a/.github/bundle-budget.json b/.github/bundle-budget.json',
+          '--- a/.github/bundle-budget.json',
+          '+++ /dev/null',
+          '@@ -1,1 +0,0 @@',
+          '-{ "totalJsRaw": 500000 }',
+        ].join('\n'),
+        diff('.github/network-budget.json', '-      "jsBytes": 100000,'),
+      ].join('\n'),
+    )
+    expect([...read.configuration.keys()]).toEqual([
+      '.github/bundle-budget.json',
+      '.github/network-budget.json',
+    ])
   })
 })
 
 describe('judge', () => {
+  const finding = {
+    file: 'a.ts',
+    line: 1,
+    name: 'oxlint-disable',
+    text: '// oxlint-disable-next-line x',
+  }
   const nothing = {
     withoutReason: [],
     withReason: [],
     configuration: new Map<string, string[]>(),
   }
-  const finding = {
-    file: 'frontend/src/ui/a.tsx',
-    line: 3,
-    name: 'oxlint-disable',
-    text: '// …',
-  }
 
-  it('with nothing new and at the ceiling, passes', () => {
-    const { passes } = judge({
-      ...nothing,
-      count: {},
-      ceiling: {},
-    })
-    expect(passes).toBe(true)
+  it('with nothing new, passes', () => {
+    expect(judge(nothing).passes).toBe(true)
   })
 
-  it('above the ceiling fails', () => {
-    const { passes, lines } = judge({
-      ...nothing,
-      withReason: [finding],
-      count: { 'oxlint-disable': 1 },
-      ceiling: { 'oxlint-disable': 0 },
-    })
+  it('without a reason, fails', () => {
+    const { passes, lines } = judge({ ...nothing, withoutReason: [finding] })
     expect(passes).toBe(false)
-    expect(lines.join('\n')).toContain(
-      'oxlint-disable: 1, and the ceiling is 0',
-    )
+    expect(lines.join('\n')).toContain('`a.ts:1` oxlint-disable')
   })
 
-  it('without a reason always fails', () => {
-    const { passes } = judge({
-      ...nothing,
-      withoutReason: [finding],
-      count: { 'oxlint-disable': 1 },
-      ceiling: { 'oxlint-disable': 1 },
-    })
-    expect(passes).toBe(false)
-  })
-
-  it('with a reason and at the ceiling, passes and lists it', () => {
-    const { passes, lines } = judge({
-      ...nothing,
-      withReason: [finding],
-      count: { 'oxlint-disable': 1 },
-      ceiling: { 'oxlint-disable': 1 },
-    })
+  it('with a reason, passes and lists it', () => {
+    const { passes, lines } = judge({ ...nothing, withReason: [finding] })
     expect(passes).toBe(true)
-    expect(lines.join('\n')).toContain('### New suppressions')
+    expect(lines.join('\n')).toContain('`a.ts:1` oxlint-disable')
   })
+})
 
-  it('below the ceiling passes and asks to lower it', () => {
-    const { passes, lines } = judge({
-      ...nothing,
-      count: {},
-      ceiling: { '@ts-expect-error': 2 },
-    })
-    expect(passes).toBe(true)
-    expect(lines.join('\n')).toContain('lower in')
-  })
+it('names each raised ceiling even when other operations get cheaper', () => {
+  expect(
+    raisedQueryCeilings(
+      { home: { usersOpens: 9, filmesQueries: 10 }, feed: { usersOpens: 1 } },
+      { home: { usersOpens: 10, filmesQueries: 9 }, feed: { usersOpens: 0 } },
+    ),
+  ).toEqual(['home.usersOpens: 9 → 10'])
 })

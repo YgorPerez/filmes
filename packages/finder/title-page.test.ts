@@ -1,0 +1,219 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import { finderClient } from './client.ts'
+import {
+  actionKeys,
+  titleTabs,
+  showAction,
+  seasonFor,
+  seasonStart,
+  earlierEpisodes,
+  breakdownLines,
+  firstNames,
+  moreNames,
+} from './title-page.ts'
+import { WATCH, offerGroups, type WatchOffers } from './watch-offers.ts'
+
+await test('Como chegamos nisso says each step, and one sentence without neighbours', () => {
+  const breakdown = {
+    person: 'iara',
+    film: 'tt9000601',
+    neighbors: 6,
+    raters: 2,
+    prediction: {
+      spread: { min: 6, median: 7, max: 8 },
+      sharedFilms: 12.4,
+      raw: 7.2,
+      value: 6.87,
+      calibration: { films: 20, shift: -0.33 },
+      confidence: {
+        value: 0.42,
+        deviation: 1.1,
+        residual: 0,
+        margin: 1,
+        safe: 5.08,
+      },
+    },
+  }
+  assert.deepEqual(breakdownLines(breakdown).slice(0, 5), [
+    '2 de 6 pessoas de gosto parecido deram nota a este filme.',
+    'Na sua escala, dariam de 3 a 4 estrelas; no meio, 3,5.',
+    'Cada uma tem por volta de 12 filmes em comum com você.',
+    'Com só duas pessoas, a confiança fica baixa: elas não dizem quanto as outras discordariam.',
+    'Antes da Calibração: 3,6 · depois: 3,4, que arredondamos para 3,5 estrelas.',
+  ])
+  assert.equal(
+    breakdownLines(breakdown)[5],
+    'Seus vizinhos dão notas mais altas que você: descontamos 0,2 estrela.',
+  )
+  assert.match(
+    breakdownLines(breakdown)[6] ?? '',
+    /^Confiança: 42%\. É a chance de a sua nota ficar a até 0,5 estrela desta: .*variam 0,6 estrela /,
+  )
+  assert.match(
+    breakdownLines(breakdown)[7] ?? '',
+    /^Nota segura: 2,5 estrelas,/,
+  )
+  assert.deepEqual(breakdownLines({ ...breakdown, prediction: null }), [
+    'Hoje não há vizinhos de gosto que bastem para explicar esta nota.',
+  ])
+})
+
+await test('Onde assistir groups the offers, free and with ads together, each service once', () => {
+  const netflix = { id: 8, name: 'Netflix', logo: null }
+  const pluto = { id: 300, name: 'Pluto TV', logo: null }
+  const watch: WatchOffers = {
+    link: null,
+    checkedOn: '2026-12-08',
+    flatrate: [netflix],
+    free: [pluto],
+    ads: [pluto],
+    rent: [],
+    buy: [],
+  }
+  assert.deepEqual(offerGroups(watch), [
+    { label: 'assinatura', offers: [netflix] },
+    { label: 'grátis ou com anúncios', offers: [pluto] },
+  ])
+  assert.equal(WATCH.checked(watch.checkedOn), 'conferido em 8 dez')
+})
+
+await test('the app reads the title page and runs its actions for the profile', async () => {
+  const asked: unknown[] = []
+  const page = { id: 'tt9055801', about: { imdbUrl: 'https://imdb' } }
+  const client = finderClient(async (path, body) => {
+    asked.push([path, body])
+    return path === 'titulo' ? page : { notice: 'Veto tirado.', page }
+  })
+  assert.deepEqual(await client.title('bruno', 'tt9055801'), page)
+  await client.titleAction('bruno', 'tt9055801', {
+    kind: 'unveto',
+    id: 'veto:abc',
+    text: 'nunca mais',
+  })
+  await client.titleAction('bruno', 'tt9055801', { kind: 'want' })
+  assert.deepEqual(asked.slice(1), [
+    [
+      'acao',
+      {
+        person: 'bruno',
+        film: 'tt9055801',
+        acao: 'remover-veto',
+        id: 'veto:abc',
+      },
+    ],
+    ['acao', { person: 'bruno', film: 'tt9055801', acao: 'quero-ver' }],
+  ])
+  await assert.rejects(client.title('bruno', 'tt0000001'))
+})
+
+await test('Parecidos are read under titulo, and a server from before them has none', async () => {
+  const card = { id: 'tt9006716', title: 'Tinta e Papel' }
+  const asked: unknown[] = []
+  let answer: unknown = { titles: [card] }
+  const client = finderClient(async (path, body) => {
+    asked.push([path, body])
+    return answer
+  })
+  assert.deepEqual(await client.similarTitles('bruno', 'tt9006701'), [card])
+  assert.deepEqual(asked, [
+    ['titulo', { person: 'bruno', film: 'tt9006701', part: 'similar' }],
+  ])
+  answer = { id: 'tt9006701', about: {} }
+  assert.deepEqual(await client.similarTitles('bruno', 'tt9006701'), [])
+})
+
+await test('a film opens on Sobre and a series on Episódios, and no tab is empty', () => {
+  assert.deepEqual(titleTabs({ kind: 'film', cast: 3, similar: 0 }), [
+    'about',
+    'cast',
+  ])
+  assert.deepEqual(titleTabs({ kind: 'show', cast: 3, similar: 24 }), [
+    'episodes',
+    'about',
+    'cast',
+    'similar',
+  ])
+  assert.deepEqual(titleTabs({ kind: 'film', cast: 0, similar: 0 }), ['about'])
+  assert.deepEqual(titleTabs({ kind: 'show', cast: 0, similar: 0 }), [
+    'episodes',
+    'about',
+  ])
+})
+
+await test('a row of the Ficha shows three names and says how many wait', () => {
+  const names = ['Ana', 'Bia', 'Caio', 'Davi', 'Eva']
+  assert.deepEqual(firstNames(names), { shown: names.slice(0, 3), more: 2 })
+  assert.deepEqual(firstNames(names.slice(0, 3)), {
+    shown: names.slice(0, 3),
+    more: 0,
+  })
+  assert.equal(moreNames(2), 'mais 2')
+})
+
+await test('show playback identifies the available episode without assuming completion', () => {
+  const first = { episode: 'a', code: 'T1E1' }
+  const next = { episode: 'b', code: 'T2E1' }
+  const both = [first, next]
+  const fresh = { watched: [], next: 'T1E1' }
+  const following = { watched: ['a'], next: 'T2E1' }
+  const done = { watched: ['a', 'b'], next: null }
+  assert.equal(showAction(both, fresh).play?.label, 'Assistir T1E1')
+  assert.equal(showAction(both, following).play?.label, 'Assistir T2E1')
+  assert.equal(
+    showAction([{ episode: 'c', code: 'T2E2' }], following).play?.label,
+    'Assistir T2E2',
+  )
+  assert.equal(
+    showAction(both, { ...done, interrupted: 'a' }).play?.label,
+    'Continuar T1E1',
+  )
+  assert.equal(showAction(both, done).caughtUp, true)
+  assert.equal(showAction([], done).caughtUp, false)
+  assert.equal(showAction(both, undefined).caughtUp, false)
+  assert.equal(showAction([first], following).caughtUp, true)
+  assert.equal(showAction(both, { next: null, watched: ['b'] }).caughtUp, false)
+})
+
+await test('browse a long series from the interruption, next episode or first season', () => {
+  const seasons = Array.from({ length: 80 }, (_, i) => ({
+    number: i + 1,
+    episodes: [{ episode: String(i), code: 'T' + (i + 1) + 'E1' }],
+  }))
+  const viewer = { interrupted: '72', next: 'T8E1' }
+  assert.equal(seasonFor(seasons, undefined, viewer)?.number, 73)
+  assert.equal(seasonFor(seasons, 4, viewer)?.number, 4)
+  assert.equal(
+    seasonFor(seasons, undefined, { ...viewer, interrupted: 'gone' })?.number,
+    8,
+  )
+  assert.equal(seasonFor(seasons)?.number, 1)
+})
+
+await test('a season opens on the episode she stopped in, else on her next one', () => {
+  const episodes = [1, 2, 3, 4].map((n) => ({
+    episode: String(n),
+    code: 'T1E' + n,
+  }))
+  assert.equal(seasonStart(episodes, { next: 'T1E3' }), 2)
+  assert.equal(seasonStart(episodes, { interrupted: '2', next: 'T1E3' }), 1)
+  // Another season, a show she finished, and nobody watching.
+  assert.equal(seasonStart(episodes, { interrupted: '9', next: 'T2E1' }), 0)
+  assert.equal(seasonStart(episodes, { next: null }), 0)
+  assert.equal(seasonStart(episodes), 0)
+  assert.equal(earlierEpisodes(1), 'Ver o episódio anterior')
+  assert.equal(earlierEpisodes(3), 'Ver os 3 episódios anteriores')
+})
+
+await test('an action and its undo are one button, so the focus stays on it (#2884)', () => {
+  const veto = (id: string) => ({ kind: 'unveto' as const, id, text: 'Não' })
+  assert.deepEqual(actionKeys([{ kind: 'want' }, { kind: 'veto' }]), [
+    'want',
+    'veto',
+  ])
+  assert.deepEqual(actionKeys([{ kind: 'unwant' }, veto('1'), veto('2')]), [
+    'want',
+    'veto',
+    'veto 2',
+  ])
+})

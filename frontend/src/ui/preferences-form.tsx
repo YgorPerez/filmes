@@ -1,0 +1,130 @@
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { useRouter } from '@tanstack/react-router'
+import { ownerQuery } from '#/content/owner'
+import { audioProfileSubmit, avatarSubmit } from '#/content/people-mutations'
+import { Button } from './ds/button'
+import { FieldLabel } from './ds/chip'
+import { useHydrated } from './post-form'
+import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
+
+// The form of Reprodução and of Meu perfil (#2961), which saves each choice
+// as she makes it.
+
+async function submitPreference(avatar: boolean, fields: FormData) {
+  const result = avatar
+    ? await avatarSubmit('/reproducao/avatar', fields)
+    : await audioProfileSubmit('/reproducao/enviar', fields)
+  return /[?&]feito=/u.test(result.to ?? '')
+}
+
+/** Capture after React has written the ordered languages and preset fields.
+ * A slow response must never overwrite a more recent choice. */
+function usePreferenceSave(avatar: boolean) {
+  const router = useRouter()
+  const form = useRef<HTMLFormElement>(null)
+  const pending = useRef<Promise<void> | null>(null)
+  const latest = useRef(0)
+  const [revision, setRevision] = useState(0)
+  const [status, setStatus] = useState<'saving' | 'saved' | 'failed'>()
+  function changed() {
+    setStatus('saving')
+    setRevision((n) => n + 1)
+  }
+  useEffect(() => {
+    if (!revision || !form.current) return
+    latest.current = revision
+    const fields = new FormData(form.current)
+    pending.current = (pending.current ?? Promise.resolve()).then(async () => {
+      if (revision !== latest.current) return
+      try {
+        if (!(await submitPreference(avatar, fields))) {
+          if (revision === latest.current) setStatus('failed')
+          return
+        }
+        router.clearCache()
+        router.options.context.queryClient.removeQueries({
+          queryKey: ownerQuery.queryKey,
+        })
+        void router.options.context.queryClient.invalidateQueries({
+          refetchType: 'none',
+        })
+        if (revision === latest.current) await router.invalidate({ sync: true })
+        if (revision === latest.current) setStatus('saved')
+      } catch {
+        if (revision === latest.current) setStatus('failed')
+      }
+    })
+  }, [avatar, revision, router])
+  return { form, changed, status }
+}
+
+/** One choice of the form, saved when she makes it. */
+export function PreferenceSelect({
+  name,
+  label,
+  options,
+  defaultValue,
+}: {
+  name: string
+  label: string
+  options: readonly (readonly [string, string])[]
+  defaultValue: string
+}) {
+  return (
+    <FieldLabel label={label}>
+      <NativeSelect name={name} defaultValue={defaultValue}>
+        {options.map(([value, text]) => (
+          <NativeSelectOption key={value} value={value}>
+            {text}
+          </NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </FieldLabel>
+  )
+}
+
+export function PreferencesForm({
+  person,
+  avatar = false,
+  label,
+  children,
+}: {
+  person: string
+  avatar?: boolean
+  label: string
+  children: (changed: () => void) => ReactNode
+}) {
+  const { form, changed, status } = usePreferenceSave(avatar)
+  return (
+    <form
+      ref={form}
+      inert={!useHydrated()}
+      aria-label={label}
+      className="flex flex-col gap-3.5"
+      onChange={changed}
+    >
+      <input type="hidden" name="pessoa" value={person} />
+      {children(changed)}
+      {status && (
+        <div className="sticky bottom-4 z-10 rounded-lg border border-line bg-raised p-4">
+          {status === 'failed' ? (
+            <div role="alert" className="flex flex-wrap items-center gap-2">
+              Não foi possível salvar. Confira a conexão.
+              <Button type="button" onClick={changed}>
+                Tentar novamente
+              </Button>
+            </div>
+          ) : (
+            <p role="status">
+              {status === 'saving'
+                ? 'Salvando…'
+                : avatar
+                  ? 'Avatar salvo.'
+                  : 'Preferências salvas.'}
+            </p>
+          )}
+        </div>
+      )}
+    </form>
+  )
+}

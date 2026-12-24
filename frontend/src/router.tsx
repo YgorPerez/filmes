@@ -1,9 +1,10 @@
 import { QueryClient } from '@tanstack/react-query'
 import { createRouter, useRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
-import { LoadFailed, NotFound } from './ui/lost'
+import { OutsideShell, VisitorNotFound } from './ui/outside-shell'
+import { LoadFailed } from './ui/lost-page'
+import { pageFailed, watchPage } from './ui/page-failures'
 import { PageSkeleton } from './ui/page-skeleton'
-import { OutsideShell } from './ui/outside-shell'
 import { routeTree } from './routeTree.gen'
 
 // The server creates one router per request. An address that leads nowhere
@@ -26,8 +27,6 @@ export function getRouter() {
   const router = createRouter({
     routeTree,
     context: { queryClient },
-    // The links preload their pages themselves (`ui/client-links.ts`):
-    // they are plain `<a>`, which the router's own preloading never sees.
     // What a preload read stays good for a minute, as the Query client's.
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 60_000,
@@ -44,10 +43,11 @@ export function getRouter() {
     defaultRemountDeps: ({ params }) => params,
     defaultNotFoundComponent: () => (
       <OutsideShell>
-        <NotFound owner={false} />
+        <VisitorNotFound />
       </OutsideShell>
     ),
     defaultErrorComponent: Failed,
+    defaultOnCatch: pageFailed,
   })
   // The router's first render, as the page hydrates, would scroll to the
   // top: whoever scrolled before it (to tap a link low on the Cartaz) saw
@@ -55,6 +55,7 @@ export function getRouter() {
   // the browser kept (#984). The page keeps where it is; each navigation
   // after sets this again (`resetScroll`).
   router._scroll.n = false
+  if (!import.meta.env.SSR) watchPage(router)
   setupRouterSsrQueryIntegration({ router, queryClient })
   return router
 }

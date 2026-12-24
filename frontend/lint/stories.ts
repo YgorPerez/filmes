@@ -1,13 +1,4 @@
-// Every `src/ui/` piece opens in Storybook (ADR 0008, from
-// pesquisa-relacionamentos' `lint/stories.ts` and its ADR 0036): each `.tsx`
-// in `src/ui/` (the `ui/shadcn/` controls too) is imported by some story, and
-// the piece no story imports fails `pnpm check`. A test, or another piece
-// that uses it, does not count: the story is where it is seen and where
-// `pnpm test:stories` opens it on phone and desktop.
-//
-// Reads the imports as text, with Vite's parser, without importing anything
-// from the app. Runs in `pnpm check`:
-//   node frontend/lint/stories.ts
+// Only stories in the design system exercise its primitives (ADR 0008).
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { parseSync } from 'vite-plus'
@@ -44,13 +35,14 @@ function imported(root: string, file: string): string[] {
   })
 }
 
-/** Each `src/ui/` piece no story imports, relative to `frontend/`. */
+/** Each `src/ui/ds/` piece no story imports, relative to `frontend/`. */
 export function piecesWithoutStory(root = ROOT): string[] {
-  const pieces = files(join(root, 'src', 'ui'))
+  const entries = files(join(root, 'src', 'ui', 'ds'))
+  const pieces = entries
     .filter((path) => PIECE.test(path) && !NOT_A_PIECE.test(path))
     .map((path) => slashed(relative(root, path)))
   const seen = new Set(
-    files(join(root, 'src'))
+    entries
       .filter((path) => path.endsWith('.stories.tsx'))
       .flatMap((path) => imported(root, path)),
   )

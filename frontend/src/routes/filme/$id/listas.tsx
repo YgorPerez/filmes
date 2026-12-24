@@ -1,10 +1,10 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { readFilmLists, TITLE_HEADERS } from '#/content/film-page'
-import { signInPath } from '#/content/login-back'
-import { listsPage, titleListsPath } from '#/content/paths'
-import { FilmListsScreen } from '#/ui/film-lists-page'
-import { UnknownFilm } from '#/ui/film-page'
+import { signInPath, listsPage, titleListsPath } from '#/content/paths'
+import { FilmListsScreen } from '#/ui/film-list'
+import { UnknownFilm } from '#/ui/film-screen'
 import { OpenShell } from '#/ui/shell'
+import { noindexHead } from '#/ui/route-head'
 
 // Every public Lista a film is in (#1174), 50 a page (`?pagina=`), as
 // whoever looks may see them. Outside `_owner` and `noindex`, as the film's
@@ -21,7 +21,7 @@ export const Route = createFileRoute('/filme/$id/listas')({
     if (lists === 'unknown') throw notFound()
     return { lists }
   },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  head: noindexHead,
   headers: () => TITLE_HEADERS,
   notFoundComponent: FilmListsNotFound,
   component: FilmListsRoute,

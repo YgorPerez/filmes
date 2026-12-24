@@ -1,17 +1,16 @@
+import { openPageHeaders } from '#/content/open-page'
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
-import { filmSearch } from '#/content/film-action'
+import { filmSearch } from '#/content/person-action'
 import {
-  readFilmPage,
-  readFilmSocial,
-  readFriendsWatched,
+  readTitleBundle,
   readTitleFrame,
-  readWatchProviders,
   TITLE_HEADERS,
 } from '#/content/film-page'
-import { signInPath } from '#/content/login-back'
-import { titlePath } from '#/content/paths'
-import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-page'
+import { signInPath, titlePath } from '#/content/paths'
+import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-screen'
 import { OpenShell } from '#/ui/shell'
+import { linkPreview } from '#/ui/link-preview'
+import { noindexPreviewHead } from '#/ui/route-head'
 
 // A film's page (#472), by its IMDb id, with "Amigos que viram" (#600)
 // and Onde assistir (#990); while it loads, its skeleton.
@@ -25,23 +24,34 @@ import { OpenShell } from '#/ui/shell'
 export const Route = createFileRoute('/filme/$id/')({
   // What the last action did (#473), or why not.
   validateSearch: filmSearch,
-  loader: async ({ params, context: { owner } }) => {
-    const [page, friends, providers, social, [alert, origin]] =
-      await Promise.all([
-        readFilmPage({ data: params.id }),
-        // Null with nobody logged in.
-        readFriendsWatched({ data: params.id }),
-        readWatchProviders({ data: params.id }),
-        readFilmSocial({ data: params.id }),
-        readTitleFrame(owner),
-      ])
+  loader: async ({ params, context: { owner, queryClient } }) => {
+    const [{ page, view, preview }, [alert, origin]] = await Promise.all([
+      readTitleBundle({ data: { id: params.id, includeFriends: true } }),
+      readTitleFrame(owner, queryClient),
+    ])
     if (page === 'unknown') throw notFound()
     if (page?.kind === 'show')
       throw redirect({ href: titlePath(page.id, 'show'), statusCode: 301 })
-    return { page, friends, providers, social, alert, origin }
+    return {
+      page,
+      view,
+      alert,
+      origin,
+      meta: preview
+        ? linkPreview({
+            origin,
+            path: titlePath(params.id, 'film'),
+            ...preview,
+          })
+        : [],
+    }
   },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
-  headers: () => TITLE_HEADERS,
+  // Its link preview (#1995), built in the loader.
+  head: noindexPreviewHead,
+  headers: ({ match }) => ({
+    ...TITLE_HEADERS,
+    ...openPageHeaders(match.context.owner),
+  }),
   pendingComponent: FilmPending,
   notFoundComponent: FilmNotFound,
   component: FilmRoute,
@@ -73,19 +83,17 @@ function FilmNotFound() {
 }
 
 function FilmRoute() {
-  const { page, friends, providers, social, alert, origin } =
-    Route.useLoaderData()
-  const { feito, erro } = Route.useSearch()
+  const { page, view, alert, origin } = Route.useLoaderData()
+  const { feito, erro, ate } = Route.useSearch()
   const { owner, path, signIn } = useFrame()
   return (
     <OpenShell owner={owner} path={path} alert={alert} signIn={signIn}>
       <FilmScreen
         page={page}
-        friends={friends}
-        providers={providers}
-        social={social}
+        view={view}
         notice={feito}
         refusal={erro}
+        undoUntil={ate}
         address={`${origin}${path}`}
         visitor={!owner}
       />

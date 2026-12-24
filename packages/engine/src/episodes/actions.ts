@@ -1,16 +1,21 @@
-// What a Pessoa does with her episode history (#513): mark the episodes of
-// a Série de TV she watched (one, a list, or everything up to one), unmark
-// one, and read her Progresso [progress]. A write goes through `DataStore`
-// like a Pessoa's: her history file, the sync of her rows and one commit.
-//
-// Progresso: the furthest watched episode by (season, number), season 0
-// (the specials), episode 0 of a season (an unaired pilot, #1239) and
-// unnumbered episodes left out, and the episode after it
-// in `episodios`. A show with no next episode is finished (#520 lists it
-// apart); one with only specials watched has not started. Neither is in
-// progress.
-
+import { DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
+import { unknownToTrakt } from '../sessions/history.ts'
+import {
+  guardTraktSend,
+  TRAKT_REVOKED,
+  TraktAccess,
+  traktRevokedWarning,
+  traktTimestamp,
+  writeTrakt,
+  type Transport,
+} from '../sources/Source.ts'
+import {
+  type WatchedEpisode,
+  syncEpisodes,
+  readHistory,
+  writeHistory,
+} from './facts.ts'
 import { pyReprStr } from '../compat/text.ts'
 import {
   dateOf,
@@ -22,20 +27,91 @@ import {
   type PersonWriteError,
   type WrittenBy,
 } from '../people/actions.ts'
-import { resolvePerson } from '../people/people.ts'
+import { onlineRating, finderSource } from '../people/Person.ts'
+import { resolvePerson, savePerson } from '../people/people.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Transport } from '../sources/Source.ts'
-import { num, numOrNull, text } from '../sqlite/row.ts'
+import { numOrNull, text } from '../sqlite/row.ts'
 import {
   Sqlite,
   type Connection,
   type Row,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
-import { syncEpisodes } from './facts.ts'
-import { readHistory, writeHistory, type WatchedEpisode } from './history.ts'
-import { sendEpisodesToTrakt, type EpisodesDue } from './trakt.ts'
 import { displayTitleSql } from '../catalog/title.ts'
+
+// The Envio ao Trakt of episodes (#533): after a marking's commit, the episodes it added go to the history of the
+// Pessoa's Trakt, and the episode ratings it gave or changed to its ratings, when she connected and consented. The
+// failure rules are the Feedback's: a failure warns and the marking stays, an episode Trakt does not know is left
+// out with a warning, a refused grant asks her to reconnect. Nothing is taken back.
+
+const FAILED = 'Os episódios foram marcados. O envio ao Trakt falhou.'
+
+/** What a marking has to send: the episodes it added, and the ones whose
+ * rating it gave or changed. */
+export interface EpisodesDue {
+  readonly history: readonly WatchedEpisode[]
+  readonly ratings: readonly WatchedEpisode[]
+}
+
+// An episode marked "sem data" was not watched on the day it was marked: Trakt places it on the episode's release
+// instead.
+const watchedAt = (e: WatchedEpisode) =>
+  e.undated ? 'released' : traktTimestamp(e.date)
+
+const historyItem = (e: WatchedEpisode) => ({
+  ids: { imdb: e.episode },
+  watched_at: watchedAt(e),
+})
+
+// Her episode rating is already on Trakt's scale of 1 to 10. Undated, Trakt dates it on arrival.
+const ratingItem = (e: WatchedEpisode) => ({
+  ids: { imdb: e.episode },
+  rating: e.rating,
+  ...(!e.undated && { rated_at: traktTimestamp(e.date) }),
+})
+
+const label = (e: WatchedEpisode) => `${e.showLabel} ${e.episodeLabel}`
+
+/** Sends what the marking added to her Trakt; returns its warnings. */
+export const sendEpisodesToTrakt = (
+  person: { readonly slug: string; readonly name: string },
+  due: EpisodesDue,
+) =>
+  Effect.gen(function* () {
+    const connection = yield* TraktAccess
+    if (!connection) return [] as ReadonlyArray<string>
+    return yield* guardTraktSend(FAILED, (warnings) =>
+      Effect.gen(function* () {
+        const missing = new Set<string>()
+        const post = (kind: 'history' | 'ratings', items: unknown[]) =>
+          writeTrakt(kind, { episodes: items }, connection, person.slug)
+        if (due.history.length > 0) {
+          const out = yield* post('history', due.history.map(historyItem))
+          if (out === null) return warnings
+          if (out === TRAKT_REVOKED) {
+            warnings.push(traktRevokedWarning(person.name))
+            return warnings
+          }
+          for (const episode of out) missing.add(episode)
+        }
+        const rated = due.ratings.filter((e) => !missing.has(e.episode))
+        if (rated.length > 0) {
+          const out = yield* post('ratings', rated.map(ratingItem))
+          if (out === TRAKT_REVOKED)
+            warnings.push(traktRevokedWarning(person.name))
+          else if (out !== null) for (const episode of out) missing.add(episode)
+        }
+        const all = [...due.history, ...due.ratings]
+        for (const episode of missing) {
+          const e = all.find((x) => x.episode === episode)
+          warnings.push(unknownToTrakt(e === undefined ? episode : label(e)))
+        }
+        return warnings
+      }),
+    )
+  })
+
+// Progress follows the furthest numbered episode, excluding specials and unaired pilots.
 
 /** An Episódio of the Catalog. */
 export interface EpisodeJson {
@@ -47,19 +123,9 @@ export interface EpisodeJson {
   readonly title: string
 }
 
-/** A show in progress. */
-export interface ShowProgress {
-  readonly show: string
-  readonly title: string
-  readonly last: EpisodeJson
+export interface ShowProgress extends FinishedShow {
   readonly next: EpisodeJson
-  /** Episodes she watched, specials included. */
-  readonly watched: number
-  /** Her latest episode's date. */
-  readonly date: string
 }
-
-/** A show she watched to its last numbered episode (#520). */
 export interface FinishedShow {
   readonly show: string
   readonly title: string
@@ -91,71 +157,53 @@ const episodeJson = (row: Row): EpisodeJson => {
   }
 }
 
-/** The show's episodes in watching order: seasons from 1, numbered from 1
- * (an episode 0 is a pilot or a special, #1239). */
-export const orderedEpisodes = (db: Connection, show: string) =>
-  Effect.map(
-    db.all(
-      `SELECT id, temporada, numero, titulo FROM episodios
-       WHERE serie_id = ? AND temporada > 0 AND numero > 0
-       ORDER BY temporada, numero, id`,
-      show,
-    ),
-    (rows) => rows.map(episodeJson),
+/** One catalogue read per shelf. Episode zero and season zero are specials. */
+export const episodeCatalog = Effect.fnUntraced(function* (
+  db: Connection,
+  shows: string[],
+) {
+  const rows = yield* db.all(
+    `SELECT serie_id, id, temporada, numero, titulo FROM episodios
+     WHERE serie_id IN (SELECT value FROM json_each(?)) AND temporada > 0 AND numero > 0
+     ORDER BY serie_id, temporada, numero, id`,
+    JSON.stringify(shows),
   )
+  const grouped = Map.groupBy(rows, (row) => text(row, 'serie_id'))
+  return (show: string) => (grouped.get(show) ?? []).map(episodeJson)
+})
 
-const showProgress = (db: Connection, slug: string, row: Row) =>
-  Effect.gen(function* () {
+export const orderedEpisodes = (db: Connection, show: string) =>
+  Effect.map(episodeCatalog(db, [show]), (read) => read(show))
+
+const progressIn = Effect.fnUntraced(function* (db: Connection, slug: string) {
+  const rows = yield* db.all(
+    `SELECT v.serie_id, ${displayTitleSql('f')} AS titulo, json_group_array(v.episodio_id) AS vistos, max(v.data) AS data
+     FROM episodios_vistos v JOIN filmes f ON f.id = v.serie_id
+     WHERE v.pessoa = ? GROUP BY v.serie_id ORDER BY data DESC, v.serie_id`,
+    slug,
+  )
+  const catalog = yield* episodeCatalog(
+    db,
+    rows.map((r) => text(r, 'serie_id')),
+  )
+  const shows: ShowProgress[] = []
+  const finished: FinishedShow[] = []
+  for (const row of rows) {
     const show = text(row, 'serie_id')
-    const seen = new Set(
-      (yield* db.all(
-        'SELECT episodio_id FROM episodios_vistos WHERE pessoa = ? AND serie_id = ?',
-        slug,
-        show,
-      )).map((r) => text(r, 'episodio_id')),
-    )
-    const episodes = yield* orderedEpisodes(db, show)
+    const seen = new Set(JSON.parse(text(row, 'vistos')) as string[])
+    const episodes = catalog(show)
     const at = episodes.findLastIndex((e) => seen.has(e.episode))
-    const last = episodes[at]
-    if (at === -1 || last === undefined) return null
-    const base = {
-      show,
-      title: text(row, 'titulo'),
-      last,
-      watched: num(row, 'vistos'),
-      date: text(row, 'data'),
-    }
-    const next = episodes[at + 1]
-    return next === undefined
-      ? ({ ...base, finished: true } as const)
-      : ({ ...base, next, finished: false } as const)
-  })
-
-const progressIn = (db: Connection, slug: string) =>
-  Effect.gen(function* () {
-    const rows = yield* db.all(
-      `SELECT v.serie_id, ${displayTitleSql('f')} AS titulo, count(*) AS vistos, max(v.data) AS data
-       FROM episodios_vistos v JOIN filmes f ON f.id = v.serie_id
-       WHERE v.pessoa = ? GROUP BY v.serie_id ORDER BY data DESC, v.serie_id`,
-      slug,
-    )
-    const read = yield* Effect.forEach(rows, (row) =>
-      showProgress(db, slug, row),
-    )
-    const shows: ShowProgress[] = []
-    const finished: FinishedShow[] = []
-    for (const show of read) {
-      if (show === null) continue
-      if (show.finished) {
-        const { finished: _, ...rest } = show
-        finished.push(rest)
-      } else {
-        const { finished: _, ...rest } = show
-        shows.push(rest)
-      }
-    }
-    return { shows, finished }
-  })
+    if (at < 0) continue
+    const last = episodes[at],
+      next = episodes[at + 1]
+    const title = text(row, 'titulo'),
+      date = text(row, 'data')
+    const base = { show, title, last, watched: seen.size, date }
+    if (next) shows.push({ ...base, next })
+    else finished.push(base)
+  }
+  return { shows, finished }
+})
 
 /** Her shows in progress, each with the next episode. */
 export const progress = (input: {
@@ -167,6 +215,75 @@ export const progress = (input: {
       progressIn(db, person.slug),
     )
     return { person: person.slug, ...read }
+  })
+
+const editableEpisode = (source: string) =>
+  source === finderSource || source === 'conversa com o Dono'
+
+function groupEpisodeHistory(rows: readonly Row[], ratings: readonly Row[]) {
+  const values = new Map(ratings.map((row) => [text(row, 'filme_id'), row]))
+  return Array.from(
+    Map.groupBy(rows, (r) => text(r, 'serie_id')),
+    ([show, marks]) => {
+      const first = marks[0]
+      const rating = values.get(show)
+      const value = rating && numOrNull(rating, 'nota')
+      return {
+        show,
+        title: String(first.title ?? show),
+        rating: value == null ? null : value * 2,
+        derived:
+          !!rating && text(rating, 'fato_id').startsWith('notas_de_episodios:'),
+        seasons: Array.from(
+          Map.groupBy(marks, (r) => numOrNull(r, 'temporada')),
+          ([season, entries]) => ({
+            season,
+            episodes: entries.map((r) => {
+              const source = text(r, 'fonte')
+              const episode = text(r, 'episodio_id')
+              return {
+                episode,
+                title: String(r.episode_title ?? episode),
+                code: codeOf(season, numOrNull(r, 'numero')),
+                source,
+                editable: editableEpisode(source),
+                date: r.sem_data ? null : text(r, 'data'),
+                rating: numOrNull(r, 'nota'),
+              }
+            }),
+          }),
+        ),
+      }
+    },
+  )
+}
+
+/** Private marks only. A missing catalog number must not hide a saved mark. */
+export const episodeHistory = (person: string) =>
+  Effect.gen(function* () {
+    const db = yield* Sqlite
+    return yield* db.read(
+      Effect.fnUntraced(function* (connection: Connection) {
+        const rows = yield* connection.all(
+          `SELECT v.serie_id, v.episodio_id, v.data, v.sem_data, v.fonte, v.nota,
+                  e.temporada, e.numero, e.titulo AS episode_title, ${displayTitleSql('f')} AS title
+           FROM episodios_vistos v
+           LEFT JOIN episodios e ON e.id = v.episodio_id
+           LEFT JOIN filmes f ON f.id = v.serie_id
+           WHERE v.pessoa = ? ORDER BY title, v.serie_id, e.temporada, e.numero, v.episodio_id`,
+          person,
+        )
+        // Keep the latest rating per series, preferring an explicit Nota.
+        const ratings = yield* connection.all(
+          `SELECT filme_id, fato_id, nota FROM notas
+           WHERE pessoa = ? AND filme_id IN (SELECT serie_id FROM episodios_vistos WHERE pessoa = ?)
+           ORDER BY fato_id LIKE 'notas_de_episodios:%' DESC, data, fato_id`,
+          person,
+          person,
+        )
+        return groupEpisodeHistory(rows, ratings)
+      }),
+    )
   })
 
 export interface ShowEpisodesResult {
@@ -192,6 +309,8 @@ export const showEpisodes = (input: {
   )
 
 export interface MarkEpisodesInput extends WrittenBy {
+  /** Opaque digest of the authorized actor, target and client operation. */
+  readonly receipt?: string
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   /** The Série de TV (tt...). */
@@ -219,22 +338,18 @@ export interface MarkEpisodesResult {
   readonly progress: ShowProgress | null
 }
 
-const showTitle = (db: Connection, show: string) =>
-  Effect.flatMap(
-    db.get(
-      `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
-      show,
-    ),
-    (row) =>
-      row === undefined
-        ? Effect.fail(
-            engineError(
-              'unknown_target',
-              `'${show}' não é uma Série de TV do Catálogo`,
-            ),
-          )
-        : Effect.succeed(text(row, 'titulo')),
+const showTitle = Effect.fnUntraced(function* (db: Connection, show: string) {
+  const row = yield* db.get(
+    `SELECT ${displayTitleSql('filmes')} AS titulo FROM filmes WHERE id = ? AND kind = 'show'`,
+    show,
   )
+  if (!row)
+    return yield* engineError(
+      'unknown_target',
+      `'${show}' não é uma Série de TV do Catálogo`,
+    )
+  return text(row, 'titulo')
+})
 
 const allEpisodes = (db: Connection, show: string) =>
   Effect.map(
@@ -296,6 +411,88 @@ export const markEpisodes = (
     return warnings.length > 0 ? { ...result, warnings } : result
   })
 
+const changesRating = (line: WatchedEpisode, rating: number | null) =>
+  rating !== null && rating !== line.rating
+
+const episodeLabel = (e: EpisodeJson) =>
+  e.code === null ? e.title : `${e.code} ${e.title}`
+
+// Keep receipts in the same document transaction as history. An empty entry
+// remains a completed request even after undo. Never persist device credentials.
+const receiptsFor = Effect.fnUntraced(function* (slug: string) {
+  const store = yield* DataStore
+  const path = 'episode-receipts/' + slug + '.json'
+  const raw = yield* store.read(path)
+  const entries: Record<string, string[]> = raw
+    ? (JSON.parse(raw) as Record<string, string[]>)
+    : {}
+  const save = () => store.write(path, JSON.stringify(entries) + '\n')
+  return { entries, save }
+})
+
+function replayMark(episodes: readonly EpisodeJson[], prior: string[]) {
+  const ids = new Set(prior)
+  return {
+    marked: episodes.filter((e) => ids.has(e.episode)),
+    already: episodes.filter((e) => !ids.has(e.episode)),
+    history: [],
+    ratings: [],
+  }
+}
+
+function addMarks(
+  lines: WatchedEpisode[],
+  episodes: readonly EpisodeJson[],
+  rating: number | null,
+  entry: Omit<WatchedEpisode, 'episode' | 'episodeLabel' | 'rating'>,
+) {
+  const marked: EpisodeJson[] = []
+  const already: EpisodeJson[] = []
+  const history: WatchedEpisode[] = []
+  const ratings: WatchedEpisode[] = []
+  for (const e of episodes) {
+    const at = lines.findIndex((h) => h.episode === e.episode)
+    let line: WatchedEpisode
+    if (at === -1) {
+      line = {
+        ...entry,
+        rating,
+        episode: e.episode,
+        episodeLabel: episodeLabel(e),
+      }
+      lines.push(line)
+      marked.push(e)
+      history.push(line)
+    } else {
+      already.push(e)
+      const before = lines[at]!
+      if (!changesRating(before, rating)) continue
+      line = { ...before, rating }
+      lines[at] = line
+    }
+    if (rating !== null) ratings.push(line)
+  }
+
+  return { marked, already, history, ratings }
+}
+
+const markingReceipt = Effect.fnUntraced(function* (
+  slug: string,
+  receipt?: string,
+) {
+  if (receipt === undefined) return
+  if (!/^[a-f0-9]{64}$/.test(receipt))
+    return yield* invalidUsage('recibo inválido')
+  const book = yield* receiptsFor(slug)
+  return {
+    prior: book.entries[receipt],
+    record(marked: readonly EpisodeJson[]) {
+      book.entries[receipt] = marked.map((e) => e.episode)
+      return book.save()
+    },
+  }
+})
+
 const writeMarking = (input: MarkEpisodesInput) =>
   writePerson(input, `episódios ${input.person}: ${input.show}`, (maybeDb) =>
     Effect.gen(function* () {
@@ -307,47 +504,31 @@ const writeMarking = (input: MarkEpisodesInput) =>
       const source = yield* sourceOf(input.source ?? 'conversa com o Dono')
       const date = yield* dateOf(input.date)
       const lines = [...(yield* readHistory(person.slug))]
-      const marked: EpisodeJson[] = []
-      const already: EpisodeJson[] = []
-      const history: WatchedEpisode[] = []
-      const ratings: WatchedEpisode[] = []
-      for (const e of episodes) {
-        const at = lines.findIndex((h) => h.episode === e.episode)
-        const line: WatchedEpisode = {
-          date,
-          undated: input.date === undefined,
-          source,
-          show: input.show,
-          showLabel,
-          episode: e.episode,
-          episodeLabel: e.code === null ? e.title : `${e.code} ${e.title}`,
-          rating,
-        }
-        if (at === -1) {
-          lines.push(line)
-          marked.push(e)
-          history.push(line)
-          if (rating !== null) ratings.push(line)
-          continue
-        }
-        already.push(e)
-        const before = lines[at]!
-        if (rating === null || before.rating === rating) continue
-        lines[at] = { ...before, rating }
-        ratings.push(lines[at]!)
+      const show = input.show
+      const undated = input.date === undefined
+      const receipt = yield* markingReceipt(person.slug, input.receipt)
+      const prior = receipt?.prior
+      const { marked, already, history, ratings } = prior
+        ? replayMark(episodes, prior)
+        : addMarks(lines, episodes, rating, {
+            date,
+            undated,
+            source,
+            show,
+            showLabel,
+          })
+      const [rated] = ratings
+      if (rated?.source === finderSource)
+        yield* savePerson(yield* onlineRating(person, rated.episode))
+      if (!prior) {
+        if (receipt) yield* receipt.record(marked)
+        yield* writeHistory(person.slug, lines)
+        yield* syncEpisodes(db, person.slug)
       }
-      yield* writeHistory(person.slug, lines)
-      yield* syncEpisodes(db, person.slug)
       const { shows } = yield* progressIn(db, person.slug)
-      const result: MarkEpisodesResult = {
-        person: person.slug,
-        show: input.show,
-        marked,
-        already,
-        progress: shows.find((s) => s.show === input.show) ?? null,
-      }
-      const due: EpisodesDue = { history, ratings }
-      return { result, person, due }
+      const progress = shows.find((s) => s.show === show) ?? null
+      const result = { person: person.slug, show, marked, already, progress }
+      return { result, person, due: { history, ratings } }
     }),
   )
 
@@ -378,6 +559,7 @@ export const unmarkEpisode = (
   )
 
 export interface UnmarkEpisodesInput extends WrittenBy {
+  readonly receipt?: string
   readonly person: string
   /** The episodes (tt...), as a marking gave them: undoing it (#520). */
   readonly episodes: readonly string[]
@@ -401,21 +583,53 @@ export const unmarkEpisodes = (
         `desmarcar ${String(input.episodes.length)} episódios`,
       )
 
+/** Recheck the origin in the same transaction as the correction. */
+export const correctEpisode = (input: UnmarkEpisodeInput) =>
+  unmarkIn(input, [input.episode], `desmarcar ${input.episode}`, true)
+
+function revokeAdditions(
+  entries: Record<string, string[]>,
+  gone: ReadonlySet<string>,
+) {
+  let changed = false
+  for (const [key, ids] of Object.entries(entries)) {
+    const remaining = ids.filter((id) => !gone.has(id))
+    if (remaining.length !== ids.length) {
+      entries[key] = remaining
+      changed = true
+    }
+  }
+  return changed
+}
+
 const unmarkIn = (
-  by: WrittenBy & { readonly person: string },
+  by: WrittenBy & { readonly person: string; readonly receipt?: string },
   episodes: readonly string[],
   what: string,
+  personal = false,
 ) =>
   writePerson(by, `episódios ${by.person}: ${what}`, (maybeDb) =>
     Effect.gen(function* () {
       const db = yield* required(maybeDb)
       const person = yield* resolvePerson(by.person)
       const history = yield* readHistory(person.slug)
-      const gone = new Set(episodes)
+      const book = yield* receiptsFor(person.slug)
+      const allowed = new Set(
+        by.receipt ? (book.entries[by.receipt] ?? []) : episodes,
+      )
+      const gone = new Set(episodes.filter((id) => allowed.has(id)))
+      if (
+        personal &&
+        !history.some((h) => gone.has(h.episode) && editableEpisode(h.source))
+      )
+        return yield* invalidUsage(
+          'Não é possível desmarcar este episódio aqui.',
+        )
       const removed = history
         .filter((h) => gone.has(h.episode))
         .map((h) => h.episode)
       if (removed.length > 0) {
+        if (revokeAdditions(book.entries, gone)) yield* book.save()
         yield* writeHistory(
           person.slug,
           history.filter((h) => !gone.has(h.episode)),

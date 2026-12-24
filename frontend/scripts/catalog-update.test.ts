@@ -1,30 +1,16 @@
 // `pnpm catalog:update` over the recorded dumps (`FILMES_GRAVACOES`): the
 // manifest goes into the config folder, which the engine reads as it is.
-import {
-  cpSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
+import { cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { FIXTURE_TODAY, ROOT } from '../../packages/engine/test/fixture.ts'
 import { runUpdate } from './catalog-update.ts'
-
-const folders: string[] = []
-afterEach(() => {
-  for (const folder of folders.splice(0))
-    rmSync(folder, { recursive: true, force: true })
-})
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 /** The repo's config (without local.toml), the catalog and the
  * recordings in a scratch folder. */
 function setUp() {
-  const root = mkdtempSync(join(tmpdir(), 'filmes-catalog-update-test-'))
-  folders.push(root)
+  const root = tempFolder('filmes-catalog-update-test')
   const config = join(root, 'config')
   cpSync(join(ROOT, 'config'), config, {
     recursive: true,

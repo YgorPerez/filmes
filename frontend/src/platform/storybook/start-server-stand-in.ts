@@ -8,3 +8,4 @@ const noRequest = (): never => {
 export const getRequest = noRequest
 export const setResponseHeader = noRequest
 export const setResponseHeaders = noRequest
+export const setResponseStatus = noRequest

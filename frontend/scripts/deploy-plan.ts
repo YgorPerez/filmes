@@ -15,6 +15,7 @@
 //
 // Runs on plain `node`, which reads TypeScript by itself: only syntax it
 // strips.
+import { appBundle } from '../server/source-maps.ts'
 
 /** The app on the VPS. */
 export const APP = {
@@ -22,7 +23,12 @@ export const APP = {
   folder: '/opt/filmes',
   /** The blue/green pair. temestudo has 3011/3031 and 3051, saude 3071. */
   ports: [3091, 3092],
-  host: 'cinema.temestudo.cloud',
+  /** The Finder's address (#1807): the vhost's name, the probe's `Host` and
+   * `APP_ORIGIN`, which every deploy pins in `app.env`. */
+  host: 'finder.temestudo.cloud',
+  /** The address before the Finder: the vhost sends every path of it to
+   * the same path on `host`, with a 301, so old links keep working. */
+  oldHost: 'cinema.temestudo.cloud',
   /** The include the vhost reads the port from (`../nginx/filmes.conf`):
    * the upstream of that port, which keeps connections to it open. The swap
    * writes it with a comment that carries the address it reads the live port
@@ -30,6 +36,13 @@ export const APP = {
    * it. */
   include: '/etc/nginx/filmes/filmes-app.conf',
   vhost: '/etc/nginx/sites-available/filmes.conf',
+  /** Where `deploy.yml` pushes the image, tagged `sha-<sha>`, built on
+   * GitHub Actions for `linux/amd64`. A public package: the VPS pulls it
+   * without a credential. */
+  registry: 'ghcr.io/ygorperez/filmes-app',
+  /** The package's settings, where its visibility is changed. */
+  registrySettings:
+    'https://github.com/users/YgorPerez/packages/container/filmes-app/settings',
 } as const
 
 /** The container's memory and the V8 heap inside it, for the 1 vCPU and
@@ -43,6 +56,128 @@ const APP_MEMORY = {
   nodeOptions: '--max-old-space-size=1024',
 } as const
 
+/** The self-hosted Stremio addons (#1933, map #1932): Comet, which source
+ * resolution asks beside the public addons, and Prowlarr, the indexer
+ * manager Comet searches through. Neither publishes a port to the internet:
+ * the app reaches Comet over `network`, only Comet reaches Prowlarr over
+ * `indexers`, and Prowlarr's port is on the VPS's loopback, for its page
+ * through an SSH tunnel. Their caps keep them under what the VPS has free
+ * beside temestudo, saude, stats and both filmes containers of a swap
+ * (measured on 2026-12-16: 2.85 GB available with the app idle), and their
+ * CPU shares are a quarter of the app's, so a burst of lookups waits for
+ * the app rather than the other way around. The images are pinned. */
+export const ADDONS = {
+  /** In the app folder, owned by root: the key, the env files and a folder
+   * of data for each. */
+  folder: 'addons',
+  /** The app and Comet. */
+  network: 'filmes-addons',
+  /** Comet and Prowlarr. */
+  indexers: 'filmes-indexers',
+  comet: {
+    container: 'filmes-comet',
+    image:
+      'g0ldyy/comet@sha256:3dcb2b1802bcc45ea9c1f1206088985baa88a8321ab3cb3408976356bfa8bbb3',
+    memory: '512m',
+    withSwap: '768m',
+    cpus: '0.5',
+    /** The address the app asks (`FILMES_COMET_URL`). */
+    url: 'http://filmes-comet:8000/',
+  },
+  prowlarr: {
+    container: 'filmes-prowlarr',
+    image: 'lscr.io/linuxserver/prowlarr:3.1.0.5799-ls172',
+    memory: '384m',
+    withSwap: '512m',
+    cpus: '0.5',
+    /** On 127.0.0.1 only: temestudo has 3011/3031/3051, saude 3071, filmes
+     * 3091/3092. */
+    port: 3094,
+  },
+  /** CPU weight against the default 1024 of every other container. */
+  cpuShares: 256,
+  /** MediaFusion (#1934): the app asks it beside Comet, with Postgres and
+   * Redis on the owner's free Supabase (or Neon) and Upstash, never on the
+   * VPS. Only its API runs: it searches inside each request, so the
+   * background worker and its browser pool stay out. Idle it holds about
+   * 10 MB, and about 80 MB during a cold search (measured on 2026-12-16). */
+  mediafusion: {
+    container: 'filmes-mediafusion',
+    image:
+      'mhdzumair/mediafusion@sha256:3126227450f91519cab21e0fc543b2186bf2f9097d4b4de20429097647dc27d6',
+    memory: '256m',
+    withSwap: '384m',
+    cpus: '0.5',
+    /** The address the app asks (`FILMES_MEDIAFUSION_URL`). */
+    url: 'http://filmes-mediafusion:8000/',
+  },
+} as const
+
+/** The addon settings a deploy brings from its secrets (#2613), so the code
+ * names no addon address and no indexer, by their variable's name: the
+ * public addons' addresses the app asks (an http(s) address ending in `/`),
+ * Prowlarr's starting indexers (definition names, separated by spaces), and
+ * the settings of Comet's and our MediaFusion's searches (`NAME=value`
+ * lines of their env files). Each one given replaces the VPS's, and each
+ * one left out keeps it: an addon whose settings the VPS has never had is
+ * off. */
+export const ADDON_SETTINGS = {
+  FILMES_TORRENTIO_URL: 'url',
+  FILMES_BRAZUCA_URL: 'url',
+  FILMES_MEDIAFUSION_PUBLIC_URL: 'url',
+  FILMES_PROWLARR_INDEXERS: 'indexers',
+  FILMES_COMET_SETTINGS: 'lines',
+  FILMES_MEDIAFUSION_SETTINGS: 'lines',
+} as const
+export type AddonSettings = Partial<Record<keyof typeof ADDON_SETTINGS, string>>
+
+/** Each kind of setting reaches the VPS inside a script: no quote,
+ * backslash or space beyond its separators. */
+const SETTING_LINE = String.raw`[A-Z][A-Z0-9_]*=[^\s'"\\]*`
+const SETTING_KINDS = {
+  url: [
+    /^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?\/(?:[^\s'"\\?#]*\/)?$/,
+    'an http(s) address ending in /',
+  ],
+  indexers: [
+    /^[A-Za-z0-9._-]+(?: [A-Za-z0-9._-]+)*$/,
+    'indexer names separated by spaces',
+  ],
+  lines: [
+    new RegExp(`^${SETTING_LINE}(?:\\n${SETTING_LINE})*$`),
+    'NAME=value lines',
+  ],
+} as const
+
+/** What is wrong with a setting's value, by the variable's name, never the
+ * value; none when it is right. */
+export function addonSettingProblem(
+  name: keyof typeof ADDON_SETTINGS,
+  value: string,
+) {
+  const [pattern, shape] = SETTING_KINDS[ADDON_SETTINGS[name]]
+  if (!pattern.test(value)) return `${name} is not ${shape}.`
+}
+
+/** MediaFusion's databases, on the owner's own accounts: a Postgres URL
+ * and a Redis URL (`rediss://` on Upstash). */
+export type MediaFusionStores = { postgres: string; redis: string }
+
+const POSTGRES_URL = /^postgres(?:ql)?:\/\/[^\s'"\\]+$/
+const REDIS_URL = /^rediss?:\/\/[^\s'"\\]+$/
+
+/** Which of MediaFusion's URLs is wrong, by its variable's name, never its
+ * value; none when both are right. */
+export function mediafusionStoresProblem({
+  postgres,
+  redis,
+}: MediaFusionStores) {
+  if (!POSTGRES_URL.test(postgres))
+    return 'FILMES_MEDIAFUSION_POSTGRES_URL is not a postgresql:// URL.'
+  if (!REDIS_URL.test(redis))
+    return 'FILMES_MEDIAFUSION_REDIS_URL is not a redis:// or rediss:// URL.'
+}
+
 /** The host configuration that comes from `../nginx/` on each deploy: the
  * name in the repository and the path on the VPS. */
 export const HOST_CONFIG = [
@@ -53,13 +188,9 @@ export const HOST_CONFIG = [
   ['logrotate-filmes', '/etc/logrotate.d/filmes'],
 ] as const
 
-/** What goes up to `upload/` on the VPS on each publish: the `.output` in a
- * tar, the `Dockerfile` and the host configuration. */
-const UPLOAD = [
-  'build.tar.gz',
-  'Dockerfile',
-  ...HOST_CONFIG.map(([name]) => name),
-] as const
+/** What goes up to `upload/` on the VPS on each publish: the host
+ * configuration. The app and its static assets come in the image. */
+const UPLOAD = HOST_CONFIG.map(([name]) => name)
 
 /** The app's environment on the VPS, in the app folder, read by
  * `docker run --env-file` on every swap when it exists. Only root reads it.
@@ -133,10 +264,14 @@ export function vpsPaths(root = '') {
     include: at(APP.include),
     vhost: at(APP.vhost),
     config: HOST_CONFIG.map(([name, target]) => [name, at(target)] as const),
+    /** The static assets copied from `.output/public/` on deploy and served
+     * directly by Nginx (`../nginx/filmes.conf`, #1736). */
+    public: at(`${APP.folder}/public`),
     /** The folders the vhost and the rotation expect to find. */
     hostFolders: [
       at('/var/log/nginx/filmes'),
       at(`${APP.folder}/acme`),
+      at(`${APP.folder}/public`),
       at('/etc/nginx/filmes'),
       // The vhost's proxy_cache_path; Nginx hands it to its workers.
       at('/var/cache/nginx/filmes'),
@@ -187,16 +322,24 @@ const OLDER_IMAGES = String.raw`{ docker images ${APP.container} --format '{{.Ta
 const LOCK = String.raw`exec 9>publish.lock
 flock -w 600 9 || { echo "Another deploy has been running on the VPS for 10 min." >&2; exit 1; }`
 
-/** The image, built on the VPS from the upload. */
-function buildImage(sha: string) {
+/** The image, pulled from the registry and tagged `filmes-app:sha-<sha>`,
+ * the name the swap, the rollback and `db:publish` know; the registry's tag
+ * goes, so `docker images` keeps one name per image. The static assets
+ * Nginx serves come out of it into `upload/public`, for the swap: the image
+ * is the only source of what goes live. */
+function pullImage(sha: string) {
+  const { container, registry, registrySettings } = APP
   return String.raw`${LOCK}
-rm -rf upload/build
-mkdir -p upload/build
-tar -xzf upload/build.tar.gz -C upload/build
-rm -f upload/build.tar.gz
-docker build -q -f upload/Dockerfile -t ${APP.container}:sha-${sha} upload/build >/dev/null
-rm -rf upload/build
-echo "Image ${APP.container}:sha-${sha} built."
+ARCH=$(uname -m)
+[ "$ARCH" = x86_64 ] || { echo "The image is built for linux/amd64, and the VPS is $ARCH; what was live stays." >&2; exit 1; }
+rm -rf upload/public
+docker pull -q ${registry}:sha-${sha} >/dev/null || { echo "Could not pull ${registry}:sha-${sha}; what was live stays. If the package is private, make it public: ${registrySettings}" >&2; exit 1; }
+docker tag ${registry}:sha-${sha} ${container}:sha-${sha}
+docker rmi ${registry}:sha-${sha} >/dev/null
+ASSETS=$(docker create ${container}:sha-${sha})
+docker cp "$ASSETS:/app/public" upload/public
+docker rm "$ASSETS" >/dev/null
+echo "Image ${container}:sha-${sha} pulled."
 `
 }
 
@@ -216,10 +359,90 @@ function setAppEnv(
 mv -f ${APP_ENV}.new ${APP_ENV}`
 }
 
-/** The volume and users.sqlite's place in it, in `app.env`. */
-function volumeStep(paths: VpsPaths) {
-  return String.raw`${ensureVolume(paths)}${setAppEnv({ FILMES_USERS_DB: USERS_DB })}
-echo "users.sqlite is ${USERS_DB}."
+/** The app's own address: the Google, Trakt and MCP redirects, the Link
+ * da Sessão and push are built from it. */
+const APP_ORIGIN = `https://${APP.host}`
+
+/** The volume, users.sqlite's place in it, the app's address and the
+ * Relatórios de falha, on since #2934, in `app.env`, with the source maps' key when the deploy brings it (#2929);
+ * the addon settings and MediaFusion's databases the deploy
+ * brings, and the addresses of Comet and our MediaFusion for the app while
+ * the VPS has what each needs. */
+function volumeStep(
+  paths: VpsPaths,
+  settings: AddonSettings,
+  stores?: MediaFusionStores,
+  sourceMaps?: string,
+) {
+  return String.raw`${ensureVolume(paths)}${setAppEnv({
+    APP_ORIGIN,
+    FILMES_USERS_DB: USERS_DB,
+    FILMES_FAILURE_REPORTS: 'on',
+    ...(sourceMaps && { FILMES_SOURCE_MAPS_KEY: sourceMaps }),
+  })}
+echo "users.sqlite is ${USERS_DB}; the app is ${APP_ORIGIN}."
+${addonSettings(paths, settings)}${mediafusionStores(paths, stores)}`
+}
+
+/** The files of the addon settings that are not addresses, in the addons
+ * folder. */
+const SETTING_FILES = {
+  FILMES_PROWLARR_INDEXERS: 'prowlarr.indexers',
+  FILMES_COMET_SETTINGS: 'comet.settings',
+  FILMES_MEDIAFUSION_SETTINGS: 'mediafusion.settings',
+} as const
+
+/** The settings the deploy brings: the addresses in `app.env`, the rest in
+ * files only root reads, each kept when the deploy does not bring it. The
+ * app asks Comet while the VPS has Prowlarr's indexers and Comet's
+ * settings. The values reach the VPS inside the script, through ssh's
+ * stdin, never on a command line. */
+function addonSettings(paths: VpsPaths, settings: AddonSettings) {
+  const folder = `${paths.folder}/${ADDONS.folder}`
+  const files = Object.entries(SETTING_FILES).map(([name, file]) => {
+    const value = settings[name as keyof typeof SETTING_FILES]
+    if (value === undefined) return ''
+    return String.raw`( umask 077; cat > "${folder}/${file}.new" <<'FILMES_ADDON'
+${value}
+FILMES_ADDON
+)
+mv -f "${folder}/${file}.new" "${folder}/${file}"
+`
+  })
+  const urls = Object.fromEntries(
+    Object.entries(settings).filter(
+      ([name]) => ADDON_SETTINGS[name as keyof AddonSettings] === 'url',
+    ),
+  )
+  return String.raw`install -d -m 700 ${folder}
+${files.join('')}${Object.keys(urls).length ? `${setAppEnv(urls)}\n` : ''}if [ -s "${folder}/${SETTING_FILES.FILMES_PROWLARR_INDEXERS}" ] && [ -s "${folder}/${SETTING_FILES.FILMES_COMET_SETTINGS}" ]; then
+${setAppEnv({ FILMES_COMET_URL: ADDONS.comet.url })}
+else
+${setAppEnv({}, ['FILMES_COMET_URL'])}
+fi
+`
+}
+
+/** MediaFusion's URLs in a file only root reads, written when the deploy
+ * brings them and kept when it does not; the app asks our MediaFusion while
+ * the file is there, and the public one when it is not. The URLs reach the
+ * VPS inside the script, through ssh's stdin, never on a command line. */
+function mediafusionStores(paths: VpsPaths, stores?: MediaFusionStores) {
+  const file = `${paths.folder}/${ADDONS.folder}/mediafusion.stores`
+  const write = stores
+    ? String.raw`( umask 077; cat > "${file}.new" <<'FILMES_MEDIAFUSION'
+POSTGRES_URI=${stores.postgres}
+REDIS_URL=${stores.redis}
+FILMES_MEDIAFUSION
+)
+mv -f "${file}.new" "${file}"
+`
+    : ''
+  return String.raw`${write}if [ -s "${file}" ] && [ -s "${paths.folder}/${ADDONS.folder}/${SETTING_FILES.FILMES_MEDIAFUSION_SETTINGS}" ]; then
+${setAppEnv({ FILMES_MEDIAFUSION_URL: ADDONS.mediafusion.url })}
+else
+${setAppEnv({}, ['FILMES_MEDIAFUSION_URL'])}
+fi
 `
 }
 
@@ -279,6 +502,154 @@ echo "The push of filmes-dados is set in ${APP_ENV}."
 `
 }
 
+/** The app's updates in the volume (#2757): the folder `app-update.ts
+ * publish` publishes into and the key the site signs them with, both
+ * named in `app.env`. The key comes from the FILMES_UPDATES_KEY secret
+ * inside the script, through ssh's stdin, never on a command line; without
+ * it the VPS keeps the key it has. */
+const UPDATES = { folder: 'updates', key: 'updates.key' } as const
+
+function updatesKey(key: string, paths: VpsPaths) {
+  const keyFile = `${paths.data}/${UPDATES.key}`
+  const text = key.endsWith('\n') ? key : `${key}\n`
+  return String.raw`( umask 077; cat > "${keyFile}.new" <<'FILMES_UPDATES_KEY'
+${text}FILMES_UPDATES_KEY
+)
+mv -f "${keyFile}.new" "${keyFile}"
+chmod 600 "${keyFile}"
+install -d -m 750 "${paths.data}/${UPDATES.folder}"
+chown ${NODE_USER} "${keyFile}" "${paths.data}/${UPDATES.folder}"
+${setAppEnv({
+  FILMES_UPDATES: `/data/${UPDATES.folder}`,
+  FILMES_UPDATES_KEY: `/data/${UPDATES.key}`,
+})}
+echo "The app's updates are signed with ${UPDATES.key}."
+`
+}
+
+/** A runtime version or an update id, which become folder names on the
+ * VPS. */
+const UPDATE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
+
+/** The folder of a runtime version's updates on the VPS, which goes into
+ * the scripts: only a checked runtime version passes. */
+export function updatesFolder(runtime: string, paths: VpsPaths = ON_VPS) {
+  if (!UPDATE_SEGMENT.test(runtime))
+    throw new Error(`"${runtime}" is not a runtime version.`)
+  return `${paths.data}/${UPDATES.folder}/${runtime}`
+}
+
+const receiveIn = (root: string) =>
+  String.raw`[ -d "${root}" ] || { echo "The VPS has no ${root}: deploy with the FILMES_UPDATES_KEY secret first (frontend/scripts/updates-wizard.sh)." >&2; exit 1; }
+install -d -m 750 "${root}/.incoming"`
+
+/** Unpacks the update received in `incoming` into `<folder>/<id>/` once,
+ * points `current` at it, ends a rollback and keeps only it and the update
+ * before. */
+function unpackUpdate({
+  root,
+  folder,
+  incoming,
+  id,
+  runtime,
+}: Record<'root' | 'folder' | 'incoming' | 'id' | 'runtime', string>) {
+  return String.raw`exec 8>"${root}/.lock"
+flock -w 300 8 || { echo "Another update is being published." >&2; exit 1; }
+install -d -m 750 "${folder}"
+if [ ! -f "${folder}/${id}/update.json" ]; then
+  rm -rf "${folder}/${id}.part"
+  mkdir "${folder}/${id}.part"
+  tar -xf "${incoming}" -C "${folder}/${id}.part" --no-same-owner
+  [ -f "${folder}/${id}.part/update.json" ] || { echo "The update has no update.json." >&2; exit 1; }
+  mv "${folder}/${id}.part" "${folder}/${id}"
+fi
+install -d -m 750 "${root}/maps"
+if [ -f "${folder}/${id}/${appBundle(id)}" ]; then
+  mv -f "${folder}/${id}/${appBundle(id)}" "${root}/maps/"
+fi
+find "${root}/maps" -name 'finder-*-*.js' -mtime +30 -delete
+rm -f "${incoming}"
+PREVIOUS=$(cat "${folder}/current" 2>/dev/null || true)
+printf '%s
+' '${id}' > "${folder}/current.new"
+mv -f "${folder}/current.new" "${folder}/current"
+rm -f "${folder}/rollback"
+for DIR in "${folder}"/*/; do
+  NAME=$(basename "$DIR")
+  if [ "$NAME" != '${id}' ] && [ "$NAME" != "$PREVIOUS" ]; then rm -rf "$DIR"; fi
+done
+chown -R ${NODE_USER} "${root}"
+echo "Update ${id} is live for runtime ${runtime}."`
+}
+
+/** Publishing an update of the app's JS (#2757): the export, tarred, goes to
+ * `updates/.incoming/`, unpacks into `<runtime>/<id>/`, and `current` names
+ * it; the folder of the update before stays for a rollback, older ones go. A
+ * new update ends a rollback to the embedded bundle. Its sealed source map
+ * (#2935) goes to `updates/maps/` for the 30 days a report may wait. The site serves it at
+ * once (`frontend/src/platform/app-updates.ts`): no swap. */
+export function appUpdatePlan({
+  runtime,
+  id,
+  tar,
+  paths = ON_VPS,
+}: {
+  runtime: string
+  id: string
+  /** The local tar of the export, with `update.json` at its root. */
+  tar: string
+  paths?: VpsPaths
+}): Step[] {
+  for (const [name, value] of [
+    ['runtime version', runtime],
+    ['update id', id],
+  ])
+    if (!UPDATE_SEGMENT.test(value))
+      throw new Error(`"${value}" is not an ${name}.`)
+  const root = `${paths.data}/${UPDATES.folder}`
+  const incoming = `${root}/.incoming/${id}.tar`
+  const folder = updatesFolder(runtime, paths)
+  return [
+    {
+      name: 'Receive',
+      script: receiveIn(root),
+      send: { file: tar, to: incoming },
+    },
+    {
+      name: 'Publish',
+      script: unpackUpdate({ root, folder, incoming, id, runtime }),
+    },
+  ]
+}
+
+/** The sealed source map of the JS inside an APK (#2935), beside those of the
+ * updates; it stays, as the APK does. */
+export function apkMapPlan({
+  name,
+  file,
+  paths = ON_VPS,
+}: {
+  name: string
+  file: string
+  paths?: VpsPaths
+}): Step[] {
+  const root = `${paths.data}/${UPDATES.folder}`
+  const incoming = `${root}/.incoming/${name}`
+  return [
+    {
+      name: 'Receive',
+      script: receiveIn(root),
+      send: { file, to: incoming },
+    },
+    {
+      name: 'Keep the map',
+      script: String.raw`install -d -m 750 "${root}/maps"
+mv -f "${incoming}" "${root}/maps/${name}"
+chown -R ${NODE_USER} "${root}/maps"`,
+    },
+  ]
+}
+
 function checkDataRepo({ remote, key }: DataRepo) {
   if (!REMOTE.test(remote))
     throw new Error('FILMES_DATA_REMOTE is not a git URL.')
@@ -317,31 +688,12 @@ if [ -n "$DB" ]; then
 fi`
 }
 
-/** The swap with no downtime window. The new container starts on the pair's
- * free port, next to the old one, and Nginx only passes to it after it
- * answers. The old one stops after Nginx's old workers finish the requests
- * they had. If something fails before the reload, what was live stays live,
- * and so do `live` and `db-live`.
- *
- * Every swap passes the database version: an app deploy keeps the live one,
- * and a `db:publish` starts the live image with a new one.
- *
- * With `withConfig`, the vhost and the rotation that came in `upload/` go in
- * together with the new port, and go back to what they were if `nginx -t`
- * refuses. */
-function swapApp(
-  {
-    image,
-    database,
-    withConfig,
-  }: { image: Image; database: Database; withConfig: boolean },
-  paths: VpsPaths,
-) {
-  const { container, ports, host } = APP
-  const { include, vhost, config, sitesEnabled } = paths
+function swapConfig(paths: VpsPaths, withConfig: boolean) {
+  const { vhost, config, sitesEnabled } = paths
   const targets = config.map(([, target]) => `"${target}"`).join(' ')
   const install = withConfig
     ? String.raw`install -d -m 755 ${paths.hostFolders.join(' ')}
+if [ -d upload/public ]; then cp -a upload/public/. "${paths.public}/"; fi
 for FILE in ${targets}; do
   if [ -f "$FILE" ]; then cp -a "$FILE" "$FILE.previous"; else rm -f "$FILE.previous"; fi
 done
@@ -356,48 +708,255 @@ rm -f ${sitesEnabled}/filmes-acme.conf`
   done
   if [ ! -f "${vhost}" ]; then rm -f ${sitesEnabled}/filmes.conf; fi`
     : ''
-  return String.raw`${LOCK}
-${chooseImage(image)}
-docker image inspect "${container}:sha-$SHA" >/dev/null 2>&1 || { echo "The VPS does not have the image ${container}:sha-$SHA." >&2; exit 1; }
-${chooseDatabase(database, paths)}
-INCLUDE=${include}
-LIVE=$(grep -o '127\.0\.0\.1:[0-9]*' "$INCLUDE" 2>/dev/null | head -n 1 | cut -d: -f2 || true)
+  return { install, undo }
+}
+
+/** Runs `data-store.mjs` in a throwaway container of `filmes-app:sha-$SHA`
+ * against `/data/db/<version>.sqlite`, passing the version name safely as a
+ * positional argument. */
+function opsDatabaseHelpers(paths: VpsPaths) {
+  const { container } = APP
+  return String.raw`schema_status() {
+  printf '%s' "$1" | sed -n 's/.*"status":"\([a-z_]*\)".*/\1/p'
+}
+check_db_schema() {
+  docker run --rm --init --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+    -e VOLUME=/data -v ${paths.data}:/data "${container}:sha-$SHA" \
+    sh -c 'exec ${OPS} migrate-check "$VOLUME/db/$1.sqlite"' _ "$1"
+}
+migrate_db_copy() {
+  docker run --rm --init --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+    -e VOLUME=/data -v ${paths.data}:/data "${container}:sha-$SHA" \
+    sh -c 'exec ${OPS} migrate "$VOLUME/db/$1.sqlite" "$VOLUME/db/$2.sqlite"' _ "$1" "$2"
+}`
+}
+
+/** Checks whether the live database matches `sha-$SHA`, migrates a coherent
+ * copy when a migration path exists, or fails closed when none does (#1834).
+ * Leaves the live database untouched on every path. */
+function prepareDatabaseForPublish(paths: VpsPaths) {
+  const dbDir = `${paths.data}/db`
+  return String.raw`${opsDatabaseHelpers(paths)}
+MIGRATED_DB=
+if [ -n "$DB" ]; then
+  CHECK_OUT=$(check_db_schema "$DB") || {
+    echo "Could not check the schema of database $DB for sha-$SHA; what was live stays. $CHECK_OUT" >&2
+    exit 1
+  }
+  STATUS=$(schema_status "$CHECK_OUT")
+  case "$STATUS" in
+    up_to_date) ;;
+    rebuild_required)
+      echo "The image sha-$SHA was built for another schema than the database ${'$'}{DB}; what was live stays. Build and publish its database: pnpm db:publish --build --sha $SHA." >&2
+      exit 1 ;;
+    migratable)
+      TARGET_DB="migrated-${'$'}{SHA:0:7}-$(date -u +%Y%m%d-%H%M%S)"
+      if compgen -G "${dbDir}/$TARGET_DB.sqlite*" >/dev/null; then
+        TARGET_DB="migrated-${'$'}{SHA:0:7}-$(date -u +%Y%m%d-%H%M%S)-$$"
+      fi
+      ! compgen -G "${dbDir}/$TARGET_DB.sqlite*" >/dev/null || { echo "The VPS already has the database $TARGET_DB; what was live stays." >&2; exit 1; }
+      SRC_SIZE=$(stat -c %s "${dbDir}/$DB.sqlite")
+      WAL_SIZE=$(stat -c %s "${dbDir}/$DB.sqlite-wal" 2>/dev/null || echo 0)
+      FREE=$(df -PB1 "${dbDir}" | awk 'NR == 2 { print $4 }')
+      NEED=$(( SRC_SIZE + WAL_SIZE + ${DISK_MARGIN} ))
+      if [ "$FREE" -lt "$NEED" ]; then
+        echo "The VPS has $FREE bytes free in ${dbDir}; migrating $DB needs $NEED, with 1 GB left for the neighbours. What was live stays." >&2
+        exit 1
+      fi
+      echo "Migrating a copy of $DB to $TARGET_DB for sha-$SHA."
+      if ! MIG_OUT=$(migrate_db_copy "$DB" "$TARGET_DB"); then
+        rm -f "${dbDir}/$TARGET_DB.sqlite" "${dbDir}/$TARGET_DB.sqlite.part" \
+          "${dbDir}/$TARGET_DB.sqlite-wal" "${dbDir}/$TARGET_DB.sqlite-shm" "${dbDir}/$TARGET_DB.sqlite-journal" \
+          "${dbDir}/$TARGET_DB.sqlite.part-wal" "${dbDir}/$TARGET_DB.sqlite.part-shm" "${dbDir}/$TARGET_DB.sqlite.part-journal"
+        echo "Migration of $DB failed; what was live stays. $MIG_OUT" >&2
+        exit 1
+      fi
+      if [ ! -f "${dbDir}/$TARGET_DB.sqlite" ] || [ "$(head -c 15 "${dbDir}/$TARGET_DB.sqlite")" != "SQLite format 3" ]; then
+        rm -f "${dbDir}/$TARGET_DB.sqlite"*
+        echo "Migration did not produce a SQLite database at $TARGET_DB; what was live stays." >&2
+        exit 1
+      fi
+      MIGRATED_DB="$TARGET_DB"
+      DB="$TARGET_DB"
+      DB_ENV=(-e "${DATABASE_ENV}=/data/db/$DB.sqlite")
+      echo "Database $DB migrated from $(cat db-live)." ;;
+    *)
+      echo "Unexpected schema check answer for $DB ($CHECK_OUT); what was live stays." >&2
+      exit 1 ;;
+  esac
+fi`
+}
+
+/** Picks `db-live` or `db-previous` when rolling back to `sha-$SHA` so a
+ * rollback after a migrated deploy restores the matching untouched database,
+ * failing closed if neither matches (#1834). Never runs a migration. */
+function prepareDatabaseForRollback(paths: VpsPaths) {
+  const dbDir = `${paths.data}/db`
+  return String.raw`${opsDatabaseHelpers(paths)}
+ROLLBACK_FALLBACK_PREV=0
+if [ -n "$DB" ]; then
+  CHECK_RC=0
+  CHECK_OUT=$(check_db_schema "$DB") || CHECK_RC=$?
+  if [ "$CHECK_RC" = 0 ]; then
+    STATUS=$(schema_status "$CHECK_OUT")
+    case "$STATUS" in
+      up_to_date) ;;
+      migratable|rebuild_required)
+        PREV_DB=$(cat db-previous 2>/dev/null || true)
+        if [ -n "$PREV_DB" ] && [ "$PREV_DB" != "$DB" ] && [ -f "${dbDir}/$PREV_DB.sqlite" ]; then
+          PREV_OUT=$(check_db_schema "$PREV_DB") || {
+            echo "Could not check previous database $PREV_DB for rollback to sha-$SHA; what was live stays. $PREV_OUT" >&2
+            exit 1
+          }
+          PREV_STATUS=$(schema_status "$PREV_OUT")
+          if [ "$PREV_STATUS" = up_to_date ]; then
+            echo "Rolling back database from $DB to $PREV_DB to match sha-$SHA."
+            DB="$PREV_DB"
+            DB_ENV=(-e "${DATABASE_ENV}=/data/db/$DB.sqlite")
+          else
+            echo "Neither live database $DB nor previous database $PREV_DB matches sha-$SHA's schema; what was live stays." >&2
+            exit 1
+          fi
+        else
+          echo "The live database $DB does not match sha-$SHA's schema and no matching previous database is kept; what was live stays." >&2
+          exit 1
+        fi ;;
+      *)
+        echo "Unexpected schema check answer for $DB ($CHECK_OUT); what was live stays." >&2
+        exit 1 ;;
+    esac
+  elif [ "$CHECK_RC" = 2 ] && printf '%s' "$CHECK_OUT" | grep -q 'Usage: pnpm data:import'; then
+    ROLLBACK_FALLBACK_PREV=1
+  else
+    echo "Could not check the schema of database $DB for rollback to sha-$SHA; what was live stays. $CHECK_OUT" >&2
+    exit 1
+  fi
+fi`
+}
+
+/** How many times the swap asks the new container, 2 s apart: the reload
+ * and the warm-up take about 100 s on the VPS (#1798), and the homes made
+ * ahead (#2795) up to 2 minutes more. */
+const PROBE_TRIES = 180
+
+function startAndProbe(paths: VpsPaths) {
+  const { container, ports, host } = APP
+  return String.raw`LIVE=$(grep -o '127\.0\.0\.1:[0-9]*' "$INCLUDE" 2>/dev/null | head -n 1 | cut -d: -f2 || true)
 if [ "$LIVE" = "${ports[0]}" ]; then PORT=${ports[1]}; else PORT=${ports[0]}; fi
 NEW=${container}-next
-docker rm -f "$NEW" >/dev/null 2>&1 || true
-ENV_FILE=()
-if [ -f ${APP_ENV} ]; then ENV_FILE=(--env-file ${APP_ENV}); fi
-docker run -d --name "$NEW" --restart unless-stopped --init \
-  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
-  --log-opt max-size=10m --log-opt max-file=3 "${'$'}{ENV_FILE[@]}" "${'$'}{DB_ENV[@]}" \
-  --memory ${APP_MEMORY.limit} --memory-swap ${APP_MEMORY.withSwap} -e NODE_OPTIONS=${APP_MEMORY.nodeOptions} \
-  -v ${paths.data}:/data \
-  -p "127.0.0.1:$PORT:3000" "${container}:sha-$SHA" >/dev/null
-# With a database, the probe is /saude, which opens it: code of another
-# schema than the database's says banco-desatualizado and is refused at once.
-# Before the first db:publish there is none, and / is enough.
-PROBE=/saude
-[ -n "$DB" ] || PROBE=/
-UP=0
-for i in $(seq 1 30); do
-  ANSWER=$(curl -s -H 'Host: ${host}' -H 'X-Forwarded-Proto: https' -w ' %{http_code}' "http://127.0.0.1:$PORT$PROBE" 2>/dev/null || true)
-  case "$ANSWER" in
-    *' 200') UP=1; break ;;
-    banco-desatualizado*) UP=outdated; break ;;
-  esac
-  sleep 2
-done
+probe_new_container() {
+  docker rm -f "$NEW" >/dev/null 2>&1 || true
+  docker network inspect ${ADDONS.network} >/dev/null 2>&1 || docker network create ${ADDONS.network} >/dev/null
+  ENV_FILE=()
+  if [ -f ${APP_ENV} ]; then ENV_FILE=(--env-file ${APP_ENV}); fi
+  docker run -d --name "$NEW" --restart unless-stopped --init \
+    --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+    --log-opt max-size=10m --log-opt max-file=3 "${'$'}{ENV_FILE[@]}" "${'$'}{DB_ENV[@]}" \
+    --memory ${APP_MEMORY.limit} --memory-swap ${APP_MEMORY.withSwap} -e NODE_OPTIONS=${APP_MEMORY.nodeOptions} \
+    --network ${ADDONS.network} -v ${paths.data}:/data \
+    -p "127.0.0.1:$PORT:3000" "${container}:sha-$SHA" >/dev/null
+  # With a database, the probe is /saude, which opens it: code of another
+  # schema than the database's says banco-desatualizado and is refused at once.
+  # It says aquecendo while the new app warms up, a minute or more of a held
+  # event loop on the VPS's one vCPU (#1798): Nginx stays on the old one until
+  # ok. Before the first db:publish there is none, and / is enough.
+  PROBE=/saude
+  [ -n "$DB" ] || PROBE=/
+  UP=0
+  for i in $(seq 1 ${PROBE_TRIES}); do
+    ANSWER=$(curl -s -H 'Host: ${host}' -H 'X-Forwarded-Proto: https' -w ' %{http_code}' "http://127.0.0.1:$PORT$PROBE" 2>/dev/null || true)
+    case "$ANSWER" in
+      *' 200') UP=1; break ;;
+      banco-desatualizado*) UP=outdated; break ;;
+    esac
+    sleep 2
+  done
+}
+probe_new_container
+if [ "$UP" = outdated ] && [ "${'$'}{ROLLBACK_FALLBACK_PREV:-0}" = 1 ]; then
+  PREV_DB=$(cat db-previous 2>/dev/null || true)
+  if [ -n "$PREV_DB" ] && [ "$PREV_DB" != "$DB" ] && [ -f "${paths.data}/db/$PREV_DB.sqlite" ]; then
+    echo "Rolling back database from $DB to $PREV_DB to match sha-$SHA."
+    DB="$PREV_DB"
+    DB_ENV=(-e "${DATABASE_ENV}=/data/db/$DB.sqlite")
+    probe_new_container
+  fi
+fi
 if [ "$UP" = outdated ]; then
   echo "The image sha-$SHA was built for another schema than the database ${'$'}{DB}; what was live stays. Build and publish its database: pnpm db:publish --build --sha $SHA." >&2
   docker rm -f "$NEW" >/dev/null
+  if [ -n "${'$'}{MIGRATED_DB:-}" ]; then rm -f "${paths.data}/db/$MIGRATED_DB.sqlite"*; fi
   exit 1
 fi
 if [ "$UP" != 1 ]; then
   echo "The new app did not answer on $PROBE at port $PORT; what was live stays. Last logs:" >&2
   docker logs --tail 50 "$NEW" >&2
   docker rm -f "$NEW" >/dev/null
+  if [ -n "${'$'}{MIGRATED_DB:-}" ]; then rm -f "${paths.data}/db/$MIGRATED_DB.sqlite"*; fi
   exit 1
-fi
+fi`
+}
+
+/** Deletes every database file in `db/` except `db-live` and `db-previous`. */
+function pruneOlderDatabasesBody(paths: VpsPaths) {
+  return String.raw`KEEP_LIVE=$(cat db-live)
+KEEP_PREVIOUS=$(cat db-previous 2>/dev/null || true)
+for FILE in ${paths.data}/db/*; do
+  [ -e "$FILE" ] || continue
+  NAME=$(basename "$FILE")
+  VERSION=${'$'}{NAME%%.*}
+  if [ "$VERSION" != "$KEEP_LIVE" ] && [ "$VERSION" != "$KEEP_PREVIOUS" ]; then
+    rm -f "$FILE"
+    echo "Deleted db/$NAME."
+  fi
+done`
+}
+
+/** The swap with no downtime window. The new container starts on the pair's
+ * free port, next to the old one, and Nginx only passes to it after it
+ * answers. The old one stops after Nginx's old workers finish the requests
+ * they had. If something fails before the reload, what was live stays live,
+ * and so do `live` and `db-live`.
+ *
+ * Every swap passes the database version: an app deploy keeps the live one
+ * (or migrates a copy when `allowMigrate` is set and a migration path exists),
+ * a rollback restores `db-previous` when `allowRollbackDb` is set and the live
+ * database no longer matches, and a `db:publish` starts the live image with a
+ * new one.
+ *
+ * With `withConfig`, the vhost and the rotation that came in `upload/` go in
+ * together with the new port, and go back to what they were if `nginx -t`
+ * refuses. */
+function swapApp(
+  {
+    image,
+    database,
+    withConfig,
+    allowMigrate = false,
+    allowRollbackDb = false,
+  }: {
+    image: Image
+    database: Database
+    withConfig: boolean
+    allowMigrate?: boolean
+    allowRollbackDb?: boolean
+  },
+  paths: VpsPaths,
+) {
+  const { container } = APP
+  const { install, undo } = swapConfig(paths, withConfig)
+  const prepareDatabase = allowMigrate
+    ? prepareDatabaseForPublish(paths)
+    : allowRollbackDb
+      ? prepareDatabaseForRollback(paths)
+      : ''
+  return String.raw`${LOCK}
+${chooseImage(image)}
+docker image inspect "${container}:sha-$SHA" >/dev/null 2>&1 || { echo "The VPS does not have the image ${container}:sha-$SHA." >&2; exit 1; }
+${chooseDatabase(database, paths)}
+${prepareDatabase}
+INCLUDE=${paths.include}
+${startAndProbe(paths)}
 mkdir -p "$(dirname "$INCLUDE")"
 if [ -f "$INCLUDE" ]; then cp -a "$INCLUDE" "$INCLUDE.previous"; else rm -f "$INCLUDE.previous"; fi
 ${install}
@@ -407,11 +966,17 @@ if ! nginx -t 2>${paths.nginxTOutput}; then
   if [ -f "$INCLUDE.previous" ]; then mv -f "$INCLUDE.previous" "$INCLUDE"; else rm -f "$INCLUDE"; fi
 ${undo}
   docker rm -f "$NEW" >/dev/null
+  if [ -n "${'$'}{MIGRATED_DB:-}" ]; then rm -f "${paths.data}/db/$MIGRATED_DB.sqlite"*; fi
   echo "nginx -t refused the new configuration; the old app stays live." >&2
   exit 1
 fi
 ${reloadNginx(paths.nginxPid)}
-if docker inspect ${container} >/dev/null 2>&1; then
+${finishSwap(paths)}`
+}
+
+function finishSwap(paths: VpsPaths) {
+  const { container, host } = APP
+  return String.raw`if docker inspect ${container} >/dev/null 2>&1; then
   docker stop --timeout 30 ${container} >/dev/null || true
 fi
 docker rm -f ${container} >/dev/null 2>&1 || true
@@ -424,8 +989,192 @@ if [ -n "$DB" ]; then
   if [ -n "$DB_BEFORE" ] && [ "$DB_BEFORE" != "$DB" ]; then echo "$DB_BEFORE" > db-previous; fi
   echo "$DB" > db-live
 fi
+if [ -n "${'$'}{MIGRATED_DB:-}" ]; then
+${pruneOlderDatabasesBody(paths)}
+fi
 ${OLDER_IMAGES}
+rm -rf upload/public
+find "${paths.public}/assets" -type f -mtime +30 -delete 2>/dev/null || true
 echo "App sha-$SHA live on port $PORT${'$'}{DB:+, with the database $DB}, for ${host}."
+`
+}
+
+/** Adds Prowlarr's starting indexers, in a throwaway container of Comet's
+ * image (it has Python; its entrypoint is Comet's server) on the indexers network: only when Prowlarr has
+ * none, so an indexer the owner removes on Prowlarr's page stays removed.
+ * An indexer Prowlarr refuses is said and skipped. */
+const SEED_INDEXERS = String.raw`import json, os, sys, urllib.error, urllib.request
+BASE = "http://${ADDONS.prowlarr.container}:9696/api/v1/"
+KEY = os.environ["PROWLARR__AUTH__APIKEY"]
+def call(path, body=None):
+    request = urllib.request.Request(
+        BASE + path,
+        data=None if body is None else json.dumps(body).encode(),
+        headers={"X-Api-Key": KEY, "Content-Type": "application/json"},
+        method="GET" if body is None else "POST",
+    )
+    with urllib.request.urlopen(request, timeout=60) as reply:
+        return json.load(reply)
+if call("indexer"):
+    sys.exit(0)
+schema = {i["definitionName"]: i for i in call("indexer/schema")}
+for name in sys.argv[1:]:
+    if name not in schema:
+        print("Prowlarr has no indexer " + name + ".", file=sys.stderr)
+        continue
+    try:
+        call("indexer", dict(schema[name], enable=True, appProfileId=1))
+        print("Prowlarr: added " + name + ".")
+    except urllib.error.HTTPError as error:
+        print("Prowlarr refused " + name + " (" + str(error.code) + ").", file=sys.stderr)
+`
+
+/** Comet and Prowlarr, after the swap: the app is already live, and it
+ * answers without Comet. The Prowlarr key is made once, in a file only root
+ * reads, and reaches the containers through their env files, never a
+ * command line. A container is replaced only when its image, flags or env
+ * file changed (`<name>.spec`); Comet's SQLite and Prowlarr's settings stay
+ * in their folders across deploys. Prowlarr gets its indexers before Comet
+ * first starts, because a title Comet looks up with no indexer is kept as
+ * having nothing for a week. Nothing here prints the key or the containers'
+ * logs, which go to the deploy's public log. */
+function addonsStep(paths: VpsPaths) {
+  return `${LOCK}\n${addonsSetup(paths)}${addonsStart()}`
+}
+
+/** The folders, the key, the env files, the networks and the images. */
+function addonsSetup(paths: VpsPaths) {
+  const { comet, prowlarr, network, indexers } = ADDONS
+  return String.raw`ADDONS=${paths.folder}/${ADDONS.folder}
+install -d -m 700 "$ADDONS"
+if [ ! -s "$ADDONS/${SETTING_FILES.FILMES_PROWLARR_INDEXERS}" ] || [ ! -s "$ADDONS/${SETTING_FILES.FILMES_COMET_SETTINGS}" ]; then
+  for NAME in ${comet.container} ${prowlarr.container}; do
+    if docker inspect "$NAME" >/dev/null 2>&1; then docker rm -f "$NAME" >/dev/null || true; rm -f "$ADDONS/$NAME.spec"; fi
+  done
+  echo "Warning: Comet and Prowlarr are off: the deploy has no FILMES_PROWLARR_INDEXERS and FILMES_COMET_SETTINGS."
+  exit 0
+fi
+install -d -m 750 "$ADDONS/comet" "$ADDONS/prowlarr"
+chown ${NODE_USER} "$ADDONS/comet" "$ADDONS/prowlarr"
+if [ ! -s "$ADDONS/prowlarr.key" ]; then
+  ( umask 077; od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$ADDONS/prowlarr.key" )
+fi
+KEY=$(cat "$ADDONS/prowlarr.key")
+( umask 077
+  printf '%s\n' PUID=1000 PGID=1000 TZ=America/Sao_Paulo "PROWLARR__AUTH__APIKEY=$KEY" \
+    PROWLARR__AUTH__METHOD=External PROWLARR__LOG__ANALYTICSENABLED=False > "$ADDONS/prowlarr.env"
+  { cat "$ADDONS/${SETTING_FILES.FILMES_COMET_SETTINGS}"
+    printf '%s\n' TZ=America/Sao_Paulo DATABASE_TYPE=sqlite DATABASE_PATH=data/comet.db \
+      USE_GUNICORN=False FASTAPI_WORKERS=1 EXECUTOR_MAX_WORKERS=1 BACKGROUND_SCRAPER_ENABLED=False \
+      ANIME_MAPPING_ENABLED=False DOWNLOAD_GENERIC_TRACKERS=False LIVE_SCRAPE_TIMEOUT=8 \
+      PROWLARR_URL=http://${prowlarr.container}:9696 "PROWLARR_API_KEY=$KEY"
+  } > "$ADDONS/comet.env" )
+for NET in ${network} ${indexers}; do
+  docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET" >/dev/null
+done
+for IMAGE in ${comet.image} ${prowlarr.image}; do
+  docker image inspect "$IMAGE" >/dev/null 2>&1 || docker pull -q "$IMAGE" >/dev/null \
+    || { echo "Could not pull $IMAGE; the app is live without the change to its addons." >&2; exit 1; }
+done
+`
+}
+
+/** Prowlarr, its indexers, then Comet. */
+function addonsStart() {
+  const { comet, prowlarr, network, indexers, cpuShares } = ADDONS
+  const common = `--restart unless-stopped --cpu-shares ${cpuShares} --security-opt no-new-privileges --log-opt max-size=10m --log-opt max-file=3`
+  return String.raw`# Starts the container with the flags given, unless it runs with those
+# already: 0 when it started it, 1 when it was left alone.
+start_addon() {
+  local NAME=$1 ENV_FILE=$2; shift 2
+  local SPEC
+  SPEC="$* $(sha256sum < "$ENV_FILE")"
+  if docker inspect "$NAME" >/dev/null 2>&1 && [ "$(cat "$ADDONS/$NAME.spec" 2>/dev/null)" = "$SPEC" ]; then return 1; fi
+  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  docker run -d --name "$NAME" --env-file "$ENV_FILE" "$@" >/dev/null
+  printf '%s' "$SPEC" > "$ADDONS/$NAME.spec"
+}
+if start_addon ${prowlarr.container} "$ADDONS/prowlarr.env" ${common} \
+  --cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID --cap-add DAC_OVERRIDE --cap-add FOWNER \
+  --tmpfs /tmp --memory ${prowlarr.memory} --memory-swap ${prowlarr.withSwap} --cpus ${prowlarr.cpus} \
+  --network ${indexers} -v "$ADDONS/prowlarr:/config" -p 127.0.0.1:${prowlarr.port}:9696 ${prowlarr.image}; then
+  echo "Prowlarr started."
+fi
+UP=0
+for i in $(seq 1 60); do
+  if curl -fs -o /dev/null http://127.0.0.1:${prowlarr.port}/ping; then UP=1; break; fi
+  sleep 2
+done
+[ "$UP" = 1 ] || { echo "Prowlarr did not answer on 127.0.0.1:${prowlarr.port}; the app is live, and Comet stays as it was." >&2; exit 1; }
+docker run --rm -i --init --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+  --user ${NODE_USER} --network ${indexers} --env-file "$ADDONS/prowlarr.env" --entrypoint python ${comet.image} \
+  - $(cat "$ADDONS/${SETTING_FILES.FILMES_PROWLARR_INDEXERS}") <<'FILMES_SEED' || echo "Could not add Prowlarr's indexers; add them on its page." >&2
+${SEED_INDEXERS}FILMES_SEED
+if start_addon ${comet.container} "$ADDONS/comet.env" ${common} --init \
+  --read-only --tmpfs /tmp:size=64m --cap-drop ALL --user ${NODE_USER} \
+  --memory ${comet.memory} --memory-swap ${comet.withSwap} --cpus ${comet.cpus} \
+  --network ${network} -v "$ADDONS/comet:/app/data" ${comet.image}; then
+  docker network connect ${indexers} ${comet.container}
+  echo "Comet started."
+fi
+echo "Comet answers the app at ${comet.url}; Prowlarr's page is on 127.0.0.1:${prowlarr.port}."
+`
+}
+
+/** Our MediaFusion, after the swap and before Comet: it never fails the
+ * deploy, and without its databases it is stopped and the app asks the
+ * public one. Its secret key is made once, in a file only root reads; the
+ * env file joins it to the URLs, the search settings the deploy brought
+ * (`FILMES_MEDIAFUSION_SETTINGS`) and MediaFusion's own: no scheduler (no
+ * worker runs), no watchdog pinging debrid services, and few database
+ * connections, closed when idle. The container is replaced
+ * only when its image, flags or env file changed. Nothing here prints the
+ * URLs, the key or the container's log. */
+function mediafusionStep(paths: VpsPaths) {
+  const { mediafusion, network, cpuShares } = ADDONS
+  const name = mediafusion.container
+  return String.raw`ADDONS=${paths.folder}/${ADDONS.folder}
+install -d -m 700 "$ADDONS"
+if [ ! -s "$ADDONS/mediafusion.stores" ] || [ ! -s "$ADDONS/${SETTING_FILES.FILMES_MEDIAFUSION_SETTINGS}" ]; then
+  if docker inspect ${name} >/dev/null 2>&1; then docker rm -f ${name} >/dev/null || true; rm -f "$ADDONS/${name}.spec"; fi
+  echo "Warning: MediaFusion is off: the deploy has no FILMES_MEDIAFUSION_POSTGRES_URL, FILMES_MEDIAFUSION_REDIS_URL and FILMES_MEDIAFUSION_SETTINGS (frontend/scripts/mediafusion-wizard.sh). The app asks the public one, if it has its address."
+  exit 0
+fi
+mediafusion() {
+  if [ ! -s "$ADDONS/mediafusion.key" ]; then
+    ( umask 077; od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$ADDONS/mediafusion.key" ) || return 1
+  fi
+  ( umask 077
+    { cat "$ADDONS/mediafusion.stores" "$ADDONS/${SETTING_FILES.FILMES_MEDIAFUSION_SETTINGS}"
+      printf 'SECRET_KEY=%s\n' "$(cat "$ADDONS/mediafusion.key")"
+      printf '%s\n' TZ=America/Sao_Paulo HOST_URL=${mediafusion.url.slice(0, -1)} IS_PUBLIC_INSTANCE=true ENABLE_RATE_LIMIT=false \
+        DISABLE_ALL_SCHEDULER=true EGRESS_WATCHDOG_ENABLED=false \
+        DB_POOL_SIZE=4 DB_POOL_MIN=0 DB_IDLE_TIMEOUT_SECS=120 REDIS_MAX_CONNECTIONS=8
+    } > "$ADDONS/mediafusion.env" ) || return 1
+  docker network inspect ${network} >/dev/null 2>&1 || docker network create ${network} >/dev/null || return 1
+  docker image inspect ${mediafusion.image} >/dev/null 2>&1 || docker pull -q ${mediafusion.image} >/dev/null || return 1
+  local SPEC
+  set -- --restart unless-stopped --cpu-shares ${cpuShares} --security-opt no-new-privileges \
+    --log-opt max-size=10m --log-opt max-file=3 --init --read-only --tmpfs /tmp:size=64m --cap-drop ALL \
+    --memory ${mediafusion.memory} --memory-swap ${mediafusion.withSwap} --cpus ${mediafusion.cpus} \
+    --network ${network} ${mediafusion.image}
+  SPEC="$* $(sha256sum < "$ADDONS/mediafusion.env")"
+  if ! docker inspect ${name} >/dev/null 2>&1 || [ "$(cat "$ADDONS/${name}.spec" 2>/dev/null)" != "$SPEC" ]; then
+    docker rm -f ${name} >/dev/null 2>&1 || true
+    docker run -d --name ${name} --env-file "$ADDONS/mediafusion.env" "$@" >/dev/null || return 1
+    printf '%s' "$SPEC" > "$ADDONS/${name}.spec"
+    echo "MediaFusion started."
+  fi
+  for i in $(seq 1 90); do
+    if docker exec ${name} curl -fs -o /dev/null http://localhost:8000/health; then
+      echo "MediaFusion answers the app at ${mediafusion.url}."
+      return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+mediafusion || echo "Warning: MediaFusion did not start or does not answer (docker logs ${name} on the VPS). The app is live; it gives up on MediaFusion after a few seconds and lists the other addons' torrents."
 `
 }
 
@@ -444,41 +1193,95 @@ function checkSha(sha: string) {
   if (!SHA.test(sha)) throw new Error(`"${sha}" is not a SHA.`)
 }
 
-/** Publishing a build: the upload, the image, the volume, filmes-dados
- * when its remote and key are given, and the swap, which installs the host
- * configuration along with it. The database stays the live one. */
+/** Publishing the image `deploy.yml` pushed: the upload of the host
+ * configuration, the pull, the volume, filmes-dados when its remote and key
+ * are given, the swap, which installs the host configuration along with
+ * it, and the addons (MediaFusion, then Comet and Prowlarr). The database
+ * stays the live one. */
 export function publishPlan({
   sha,
   dataRepo: data,
+  mediafusion,
+  addons = {},
+  updates,
+  sourceMaps,
   paths = ON_VPS,
 }: {
   sha: string
   dataRepo?: DataRepo
+  /** The private key the site signs the app's updates with (#2757); without
+   * it the VPS keeps the one it has. */
+  updates?: string
+  /** What sealed the build's source maps (#2929); without it the VPS keeps
+   * the one it has. */
+  sourceMaps?: string
+  /** The addon settings; each one left out keeps the VPS's. */
+  addons?: AddonSettings
+  /** MediaFusion's databases; without them the VPS keeps the ones it has. */
+  mediafusion?: MediaFusionStores
   paths?: VpsPaths
 }): Step[] {
   checkSha(sha)
   if (data) checkDataRepo(data)
+  checkSettings(addons, mediafusion, updates)
+  if (sourceMaps !== undefined && !/^[\w-]{32,}$/.test(sourceMaps))
+    throw new Error(
+      'FILMES_SOURCE_MAPS_KEY is not 32 or more letters, digits, - and _.',
+    )
   return [
     {
       name: 'Upload',
       upload: UPLOAD,
       script: 'rm -rf upload && mkdir -p upload',
     },
-    { name: 'Image', script: buildImage(sha) },
-    { name: 'Volume', script: volumeStep(paths) },
+    { name: 'Pull', script: pullImage(sha) },
+    {
+      name: 'Volume',
+      script: volumeStep(paths, addons, mediafusion, sourceMaps),
+    },
     ...(data ? [{ name: 'Data repo', script: dataRepo(data, paths) }] : []),
+    ...(updates
+      ? [{ name: 'Updates key', script: updatesKey(updates, paths) }]
+      : []),
     {
       name: 'Swap',
       script: swapApp(
-        { image: { sha }, database: 'live', withConfig: true },
+        {
+          image: { sha },
+          database: 'live',
+          withConfig: true,
+          allowMigrate: true,
+        },
         paths,
       ),
     },
+    { name: 'MediaFusion', script: `${LOCK}\n${mediafusionStep(paths)}` },
+    { name: 'Addons', script: addonsStep(paths) },
   ]
 }
 
-/** Rolling back to an image the VPS kept. The vhost and the database stay as
- * they are. */
+/** The addon settings, MediaFusion's databases and the update key a deploy
+ * brings, before anything goes into a script. */
+function checkSettings(
+  addons: AddonSettings,
+  mediafusion?: MediaFusionStores,
+  updates?: string,
+) {
+  if (updates !== undefined && !PRIVATE_KEY.test(updates))
+    throw new Error('FILMES_UPDATES_KEY is not a private key.')
+  const problem =
+    (mediafusion && mediafusionStoresProblem(mediafusion)) ||
+    Object.entries(addons)
+      .map(([name, value]) =>
+        addonSettingProblem(name as keyof AddonSettings, value),
+      )
+      .find(Boolean)
+  if (problem) throw new Error(problem)
+}
+
+/** Rolling back to an image the VPS kept. The vhost stays as it is; when the
+ * live database no longer matches the image's schema, rolls back to the
+ * previous database if it matches (#1834). */
 export function rollbackPlan({
   sha,
   paths = ON_VPS,
@@ -491,7 +1294,12 @@ export function rollbackPlan({
     {
       name: 'Swap',
       script: swapApp(
-        { image: { sha }, database: 'live', withConfig: false },
+        {
+          image: { sha },
+          database: 'live',
+          withConfig: false,
+          allowRollbackDb: true,
+        },
         paths,
       ),
     },
@@ -552,17 +1360,7 @@ echo "Database ${version} installed."
  * included. */
 function olderDatabases(paths: VpsPaths) {
   return String.raw`${LOCK}
-KEEP_LIVE=$(cat db-live)
-KEEP_PREVIOUS=$(cat db-previous 2>/dev/null || true)
-for FILE in ${paths.data}/db/*; do
-  [ -e "$FILE" ] || continue
-  NAME=$(basename "$FILE")
-  VERSION=${'$'}{NAME%%.*}
-  if [ "$VERSION" != "$KEEP_LIVE" ] && [ "$VERSION" != "$KEEP_PREVIOUS" ]; then
-    rm -f "$FILE"
-    echo "Deleted db/$NAME."
-  fi
-done
+${pruneOlderDatabasesBody(paths)}
 `
 }
 
@@ -637,16 +1435,54 @@ export function databaseRollbackPlan({
   ]
 }
 
-/** What `db:pull` asks the VPS before fetching: the live database's version,
- * its size and the schema stamp in its header (`PRAGMA user_version`, the
- * 4 big-endian bytes at offset 60), on one line. Reads only. */
-export function liveDatabaseProbe(paths: VpsPaths = ON_VPS) {
+/** What `db:pull` and `db:publish --build` ask the VPS: the live database's
+ * version, size and effective schema, including committed WAL pages.
+ * Use Node from the live image, even before it had migration ops. With
+ * `allowMissing`, an absent live database prints nothing instead of failing. */
+export function liveDatabaseProbe(
+  paths: VpsPaths = ON_VPS,
+  { allowMissing = false }: { allowMissing?: boolean } = {},
+) {
+  const missingDb = allowMissing
+    ? 'exit 0'
+    : '{ echo "No database is live on the VPS: publish one first (pnpm db:publish --build)." >&2; exit 1; }'
+  const missingFile = allowMissing
+    ? 'exit 0'
+    : '{ echo "The VPS does not have the database $DB." >&2; exit 1; }'
   return String.raw`DB=$(cat db-live 2>/dev/null || true)
-[ -n "$DB" ] || { echo "No database is live on the VPS: publish one first (pnpm db:publish --build)." >&2; exit 1; }
+[ -n "$DB" ] || ${missingDb}
 FILE="${paths.data}/db/$DB.sqlite"
-[ -f "$FILE" ] || { echo "The VPS does not have the database $DB." >&2; exit 1; }
-echo "$DB $(stat -c %s "$FILE") $(od -An -tu4 --endian=big -j60 -N4 "$FILE" | tr -d ' ')"
+[ -f "$FILE" ] || ${missingFile}
+${chooseImage('live')}
+STAMP=$(docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -v ${paths.data}:/data "${APP.container}:sha-$SHA" \
+  node -e 'const { DatabaseSync } = process.getBuiltinModule("node:sqlite")
+    const db = new DatabaseSync(process.argv[1], {readOnly:true})
+    console.log(db.prepare("PRAGMA user_version").get().user_version)
+    db.close()' "/data/db/$DB.sqlite")
+${
+  allowMissing
+    ? ''
+    : `# rsync transfers only the main file. Never replace the local file with a stale schema.
+[ "$STAMP" = "$(od -An -tu4 --endian=big -j60 -N4 "$FILE" | tr -d ' ')" ] || { echo "Live schema is still in the WAL. Retry after checkpoint." >&2; exit 1; }`
+}
+echo "$DB $(stat -c %s "$FILE") $STAMP"
 `
+}
+
+/** The live database, from `liveDatabaseProbe`'s line:
+ * `<version> <size> <stamp>`. */
+export function parseLiveDatabaseProbe(line: string) {
+  const parts = line.trim().split(' ')
+  const [version, size, stamp] = parts
+  if (
+    parts.length !== 3 ||
+    !version ||
+    !/^\d+$/.test(size ?? '') ||
+    !/^\d+$/.test(stamp ?? '')
+  )
+    throw new Error(`The VPS answered the probe with "${line.trim()}".`)
+  return { version, size: Number(size), stamp: Number(stamp) }
 }
 
 /** Where `anon:copy` (#1005) leaves its snapshot of users.sqlite, in the

@@ -7,7 +7,7 @@ export const Route = createFileRoute('/avisos/chave')({
   server: {
     handlers: {
       GET: async () => {
-        const { serveVapidPublicKey } = await import('#/platform/web-push')
+        const { serveVapidPublicKey } = await import('#/platform/operations')
         return serveVapidPublicKey()
       },
     },

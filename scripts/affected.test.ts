@@ -2,11 +2,23 @@ import { describe, expect, it } from 'vite-plus/test'
 import { planForDiff, SLOW_ENGINE_TESTS } from './affected.ts'
 
 describe('planForDiff', () => {
+  it('runs the engine for a SQLite budget edit alone', () => {
+    expect(planForDiff(['.github/query-budget.json']).vitest).toEqual([
+      'packages/engine',
+    ])
+  })
+
   it('an app file runs only the app Vitest', () => {
     expect(planForDiff(['frontend/src/ui/home.tsx'])).toMatchObject({
       full: null,
       vitest: ['frontend'],
     })
+  })
+
+  it("the finder's shared client runs the app's tests, which import it", () => {
+    expect(planForDiff(['packages/finder/web-player.ts']).vitest).toEqual([
+      'frontend',
+    ])
   })
 
   it('the engine package also runs the app and the MCP server, which import it', () => {
@@ -55,6 +67,10 @@ describe('planForDiff', () => {
     expect(
       planForDiff(['scripts/verify-push.ts', '.github/scripts/x.ts']).vitest,
     ).toEqual(['.'])
+    // The browser extension's tests run there too.
+    expect(planForDiff(['packages/extension/src/manifest.ts']).vitest).toEqual([
+      '.',
+    ])
   })
 
   it('text runs nothing', () => {
@@ -79,66 +95,41 @@ describe('planForDiff', () => {
     }
   })
 
-  it('every plan runs the smoke e2e spec, even for text alone', () => {
-    expect(planForDiff(['README.md']).e2e).toEqual(['login.e2e.ts'])
-    expect(planForDiff(['scripts/verify-push.ts']).e2e).toEqual([
-      'login.e2e.ts',
-    ])
-  })
-
-  it("an app area runs the smoke spec and that area's e2e specs", () => {
-    expect(planForDiff(['frontend/src/routes/importar/index.tsx']).e2e).toEqual(
-      ['login.e2e.ts', 'imports.e2e.ts'],
-    )
-    expect(planForDiff(['frontend/src/platform/billboard.ts']).e2e).toEqual([
-      'login.e2e.ts',
-      'billboard.e2e.ts',
-    ])
-  })
-
-  it('an app file no area claims runs only the smoke spec', () => {
-    expect(planForDiff(['frontend/src/ui/base.css']).e2e).toEqual([
-      'login.e2e.ts',
-    ])
-  })
-
-  it('an engine area runs the e2e specs of the screens over it', () => {
-    expect(planForDiff(['packages/engine/src/export/imdb.ts']).e2e).toEqual([
-      'login.e2e.ts',
-      'export.e2e.ts',
-    ])
-  })
-
-  it('the MCP server runs the MCP e2e spec', () => {
-    expect(
-      planForDiff(['packages/mcp-server/src/tools/recommend.ts']).e2e,
-    ).toEqual(['login.e2e.ts', 'mcp.e2e.ts'])
-  })
-
-  it('a changed e2e spec runs itself', () => {
-    expect(planForDiff(['frontend/e2e/owners.e2e.ts']).e2e).toEqual([
-      'login.e2e.ts',
-      'owners.e2e.ts',
-    ])
-  })
-
-  it('the e2e harness, the engine core, the config or the fixture run every e2e spec', () => {
+  it('stories run only when UI, styles, fonts, Storybook config, or full-plan files change', () => {
     for (const file of [
-      'frontend/e2e/support.ts',
-      'frontend/e2e/fake-google.ts',
-      'frontend/src/routes/__root.tsx',
-      'packages/engine/src/runtime/makeEngine.ts',
-      'config/weights.toml',
-      'tests/fixture/catalogo/filmes.csv',
+      'frontend/src/ui/home.tsx',
+      'frontend/src/styles.css',
+      'frontend/.storybook/preview.ts',
+      'frontend/src/platform/storybook/start-stand-in.ts',
+      'frontend/lint/stories.ts',
+      'packages/finder/cinema.tsx',
+      'packages/finder/ui/button.tsx',
+      'packages/finder/app/_layout.tsx',
+      'packages/finder/app/(abas)/explorar.tsx',
+      'packages/finder/title-card.stories.tsx',
+      'packages/finder/global.css',
+      'pnpm-lock.yaml',
     ])
-      expect({ file, e2e: planForDiff([file]).e2e }).toEqual({
+      expect({ file, stories: planForDiff([file]).stories }).toEqual({
         file,
-        e2e: 'all',
+        stories: true,
       })
-  })
 
-  it('a full plan runs every e2e spec', () => {
-    expect(planForDiff(['pnpm-lock.yaml']).e2e).toBe('all')
+    for (const file of [
+      'README.md',
+      'packages/engine/src/recommendation/rank.ts',
+      'packages/mcp-server/src/tools/recommend.ts',
+      'frontend/src/platform/billboard.ts',
+      'frontend/src/routes/importar/index.tsx',
+      'frontend/e2e/home.e2e.ts',
+      'scripts/affected.ts',
+      'packages/finder/home.test.ts',
+      'packages/finder/modules/finder-device/android/build.gradle',
+    ])
+      expect({ file, stories: planForDiff([file]).stories }).toEqual({
+        file,
+        stories: false,
+      })
   })
 
   it('the slow engine tests stay out of a diff that touches neither the evaluation nor the load', () => {
@@ -166,7 +157,6 @@ describe('planForDiff', () => {
       'tests/fixture/catalogo/filmes.csv',
       'packages/engine/test/fixture.ts',
       'packages/engine/test/global-setup.ts',
-      'packages/engine/test/evaluation/__snapshots__/evaluate.test.ts.snap',
       ...SLOW_ENGINE_TESTS,
     ])
       expect({

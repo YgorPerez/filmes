@@ -1,0 +1,1621 @@
+import { readFileSync } from 'node:fs'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { stremioAddon } from './addons/stremio'
+import { PUBLIC_TRACKERS } from './live-seeds'
+import { refreshAddon, resolveAddon, torrentSources } from './real-debrid'
+import { playbackFile } from './playback-file'
+import { forgetAddonAnswers, playsAsItIs } from './sources'
+import { playbackAggregates } from './playback-aggregates'
+
+const recorded = (name: string) =>
+  readFileSync(
+    new URL('../../tests/fixture/gravacoes/addons/' + name, import.meta.url),
+    'utf8',
+  )
+
+beforeEach(() => {
+  forgetAddonAnswers()
+})
+
+type Answer = () => Response
+/** The three addons answer from their recordings (Brazuca's is the 500 it
+ * gave when recorded); Real-Debrid holds `held` and has any torrent cached. */
+function stub(
+  answers: Partial<
+    Record<'torrentio' | 'brazuca' | 'mediafusion', Answer>
+  > = {},
+  held: string[] = [],
+) {
+  const asked: string[] = []
+  const file =
+    (name: string, status = 200): Answer =>
+    () =>
+      new Response(recorded(name), {
+        status,
+        headers: { 'content-type': 'application/json' },
+      })
+  const reply = {
+    torrentio: file('torrentio-movie-tt0063350.json'),
+    brazuca: file('brazuca-movie-tt0063350.json', 500),
+    mediafusion: file('mediafusion-movie-tt0063350.json'),
+    ...answers,
+  }
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    asked.push(url.host + url.pathname)
+    if (url.host === 'torrentio.test') return reply.torrentio()
+    if (url.host.endsWith('brazuca.test')) return reply.brazuca()
+    if (url.host === 'mediafusion.test') return reply.mediafusion()
+    expect(url.host).toBe('api.real-debrid.com')
+    if (url.pathname.endsWith('/torrents'))
+      return Response.json(held.map((hash) => ({ hash, status: 'downloaded' })))
+    if (url.pathname.endsWith('/addMagnet')) {
+      const magnet = (init.body as URLSearchParams).get('magnet') ?? ''
+      asked.push(magnet)
+      return Response.json({ id: 'RD1' })
+    }
+    if (url.pathname.endsWith('/info/RD1'))
+      return Response.json({
+        status: 'downloaded',
+        files: Array.from({ length: 8 }, (_, id) => ({
+          id,
+          path: '/film-' + id + '.mkv',
+          selected: 1,
+        })),
+        links: Array.from(
+          { length: 8 },
+          () => 'https://real-debrid.com/d/FILM',
+        ),
+      })
+    return Response.json({ download: 'https://cdn.example/film.mkv' })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  return asked
+}
+
+const allow = async () => null
+const film = { film: 'tt0063350', from: 0 }
+const pt = { language: 'pt-BR' }
+
+async function order(
+  options: Parameters<typeof resolveAddon>[2],
+  held: string[] = [],
+) {
+  stub({}, held)
+  const resolved = await resolveAddon(film, 'fake-key', options, allow)
+  if (resolved instanceof Response || !resolved.choices)
+    throw new Error(JSON.stringify(resolved))
+  return resolved.choices.map((c) => ({
+    hash: c.hash,
+    resolution: c.resolution,
+    audio: c.audio.includes('pt-BR'),
+    seeds: c.seeds,
+  }))
+}
+
+test('Within the cap, Portuguese audio comes first, then quality and seeds', async () => {
+  const ranked = await order({ ...pt, cap: 1080 })
+  expect(ranked.map((c) => [c.resolution, c.audio, c.seeds])).toEqual([
+    [1080, true, 31],
+    [1080, true, 26],
+    [720, true, 16],
+    [1080, false, 1],
+    [1080, false, 1],
+  ])
+})
+
+test('A subtitled release is not Portuguese audio, and a dubbed or dual one is', async () => {
+  stub()
+  const found = await torrentSources(film, pt)
+  if (!found.choices) throw new Error('no list')
+  const byName = (part: string) =>
+    found.choices.find((c) => c.filename?.includes(part))?.audio ?? []
+  expect(byName('Legendado')).toEqual(['en'])
+  expect(byName('Dublado - BetoFIC')).toContain('pt-BR')
+  expect(byName('DUAL-WWW.CINEFAROL')).toEqual(['pt-BR', 'en'])
+  expect(
+    found.choices.find((c) => c.filename?.includes('DUAL-WWW.CINEFAROL')),
+  ).toMatchObject({ ambiguousAudio: true })
+})
+
+test('a single ranked language can still be ambiguous for subtitle selection', async () => {
+  const streams = ['Dublado', 'Dual Audio PT-BR', 'Unknown', 'English'].map(
+    (title, i) => ({ title, infoHash: String(i + 1).repeat(40) }),
+  )
+  stub({ torrentio: () => Response.json({ streams }) })
+  const result = await torrentSources(film, pt, [
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+  ])
+  const languages = streams.map(({ infoHash }) => {
+    const source = result.choices?.find((choice) => choice.hash === infoHash)
+    return [source?.audio, source?.ambiguousAudio]
+  })
+  expect(languages).toEqual([
+    [['pt-BR'], undefined],
+    [['pt-BR'], true],
+    [['en'], true],
+    [['en'], undefined],
+  ])
+})
+
+// An episode the way Torrentio lists one with many dubs, under invented names (#2689).
+const clarao =
+  'Estacao.Norte.The.Last.Train.Home.S01.DUAL.1080p.WEBRip.x265-CLARAO\nEstacao.Norte.The.Last.Train.Home.S01E02.DUAL.1080p.WEBRip.x265-CLARAO.mkv\n👤 56 💾 896.55 MB ⚙️ IndiceUm\nDual Audio / 🇩🇪'
+const gerEng =
+  'Estacao.Norte.The.Last.Train.Home.A.K.A.Der.Zug.zwischen.uns.S01E02.DUAL-AUDIO.GER-ENG.1080p.10bit.WEBRip.6CH.x265.HEVC-SAL.mkv\n👤 12 💾 567.15 MB ⚙️ IndiceDois'
+const russian = (original: string) =>
+  `Северная станция / Северная станция - поезд между нами / Estacao Norte - The Last Train Home / Estacao Norte - Der Zug zwischen uns / Сезон: 1 / Серии: 1-6 из 6 [2024 WEB-DL 1080p] 3 x MVO (Blue Lamp Sound DunaDub AreiaVoice) + Original (${original}) + Sub (Rus Ukr Deu)\nEstacao.Norte.The.Last.Train.Home.S01E02.1080p.WEB-DL.3xRus.Eng.Subs-ilhamar.mkv\n👤 12 💾 2.48 GB ⚙️ IndiceTres\n🇬🇧 / 🇷🇺 / 🇩🇪 / 🇺🇦`
+const filmesDuna =
+  'Estacao.Norte.The.Last.Train.Home.S01.720P.DUAL.AMZN.FilmesDuna\nEstacao.Norte.The.Last.Train.Home.S01E02.Trilhos.Velhos.720P.English.German.Msubs.FilmesDuna.mkv\n👤 26 💾 405.76 MB ⚙️ IndiceTres\nMulti Subs / Dual Audio / 🇬🇧 / 🇩🇪'
+const hindi =
+  'Estacao Norte - The Last Train Home S01 COMPLETE 1080p 10bit WEBRip [Hindi DDP.5.1 German AAC 5.1 Dual Audio HEVC x265 Esub~ D∆N∆ ~ SAL [FarolFilmes]\nEstacao Norte - The Last Train Home S01E02 1080p 10bit WEBRip HEVC x265 ESub ~ D∆N∆ ~ SAL.mkv\n👤 2 💾 705.9 MB ⚙️ IndiceUm\nDual Audio / 🇩🇪 / 🇮🇳'
+const italian =
+  'Estacao Norte - Stagioni 01-02 (2024-2025) [COMPLETA] SD x264 AAC ITA SUB ITA - farol3\nEstacao.Norte.1x02.Trilhos.Velhos.ITA.WEBRIP.x264-farol3.mkv\n👤 2 💾 404.75 MB ⚙️ IndiceUm\n🇮🇹 / 🇩🇪'
+const germanNames = ['German', 'Deutsch', 'GER'].map(
+  (word) =>
+    `Estacao.Norte.S01E02.${word}.1080p.WEB.H264.mkv\n👤 9 ⚙️ IndiceDois`,
+)
+
+test('A language listed only as a subtitle is not audio, and German release names are', async () => {
+  const titles = [
+    clarao,
+    gerEng,
+    russian('Deu'),
+    russian('Eng'),
+    filmesDuna,
+    hindi,
+    italian,
+    ...germanNames,
+  ]
+  const streams = titles.map((title, i) => ({
+    name: 'Torrentio\n1080p',
+    title,
+    infoHash: i.toString(16).repeat(40),
+  }))
+  stub({ torrentio: () => Response.json({ streams }) })
+  const result = await torrentSources(
+    { film: 'tt9050703', season: 1, episode: 2, from: 0 },
+    { language: 'de' },
+    [stremioAddon('torrentio', 'https://torrentio.test/')],
+  )
+  const audio = streams.map(({ infoHash }) =>
+    result.choices
+      ?.find((choice) => choice.hash === infoHash)
+      ?.audio.toSorted()
+      .join(' '),
+  )
+  expect(audio).toEqual([
+    'de',
+    'de',
+    'de en ru',
+    'en ru',
+    'de en',
+    'de hi',
+    'de it',
+    'de',
+    'de',
+    'de',
+  ])
+})
+
+test('a browser on Real-Debrid plays a German release the account holds before uncached ones over HTTP (#2638)', async () => {
+  const titles = [clarao, gerEng, russian('Eng'), filmesDuna]
+  const streams = titles.map((title, i) => ({
+    name: 'Torrentio\n' + (title === filmesDuna ? '720p' : '1080p'),
+    title,
+    infoHash: (i + 1).toString(16).repeat(40),
+    fileIdx: 1,
+  }))
+  const [german, , english, heldGerman] = streams.map((s) => s.infoHash)
+  const media = { film: 'tt9050703', season: 1, episode: 2, from: 0 }
+  const browser = {
+    language: 'de',
+    browser: true,
+    capabilities: { repackage: ['mkv'] },
+  }
+  const resolve = async (
+    options: Parameters<typeof resolveAddon>[2],
+    held: string[],
+  ) => {
+    stub({ torrentio: () => Response.json({ streams }) }, held)
+    const resolved = await resolveAddon(media, 'fake-key', options, allow, [
+      stremioAddon('torrentio', 'https://torrentio.test/'),
+    ])
+    if (resolved instanceof Response || !('url' in resolved))
+      throw new Error(JSON.stringify(resolved))
+    return resolved
+  }
+  const opened = await resolve(browser, [heldGerman, english])
+  expect(opened.choices?.map((c) => c.hash).slice(0, 2)).toEqual([
+    heldGerman,
+    german,
+  ])
+  expect(opened).toMatchObject({ audio: ['en', 'de'], resolution: 720 })
+  expect(opened.url).toMatch(/^https:\/\//)
+  // Nothing held, or a device that is no browser: quality still leads.
+  expect((await resolve(browser, [])).resolution).toBe(1080)
+  expect(
+    (await resolve({ language: 'de' }, [heldGerman])).choices?.[0]?.hash,
+  ).toBe(german)
+})
+
+test('Without a cap, 4K comes first; a release that names no language is English', async () => {
+  const ranked = await order({ language: 'en' })
+  expect(ranked.slice(0, 4).map((c) => [c.resolution, c.seeds])).toEqual([
+    [2160, 253],
+    [2160, 174],
+    [2160, 100],
+    [2160, 24],
+  ])
+  const portuguese = await order(pt)
+  expect(portuguese[0]).toMatchObject({ resolution: 2160, seeds: 24 })
+})
+
+test('A torrent Real-Debrid already holds comes before an uncached one of the same rank', async () => {
+  const plain = await order({ ...pt, cap: 1080 })
+  const cached = await order({ ...pt, cap: 1080 }, [plain[1].hash])
+  expect(cached[0].hash).toBe(plain[1].hash)
+  expect(cached[1].hash).toBe(plain[0].hash)
+})
+
+test('A browser plays an MP4 before an MKV of the same rank', async () => {
+  const ranked = await order({ ...pt, cap: 1080, browser: true })
+  stub()
+  const found = await torrentSources(film, pt)
+  if (!found.choices) throw new Error('no list')
+  const named = new Map(found.choices.map((c) => [c.hash, c.filename]))
+  expect(named.get(ranked[0].hash)).toMatch(/\.mp4$/)
+  expect(ranked[0]).toMatchObject({ resolution: 1080, audio: true })
+})
+
+test('A browser with the remux on its computer ranks an MKV like an MP4, and the source says when it needs it', async () => {
+  const remuxing = await order({ ...pt, cap: 1080, browser: true, remux: true })
+  const plain = await order({ ...pt, cap: 1080 })
+  // The order of a device that plays everything (#1940).
+  expect(remuxing).toEqual(plain)
+  stub()
+  const direct = await resolveAddon(
+    film,
+    'remux-key',
+    { ...pt, cap: 1080, browser: true },
+    allow,
+  )
+  const relayed = await resolveAddon(
+    film,
+    'remux-key',
+    { ...pt, cap: 1080, browser: true, remux: true },
+    allow,
+  )
+  if (
+    direct instanceof Response ||
+    relayed instanceof Response ||
+    !direct.choices ||
+    !relayed.choices ||
+    direct.next === undefined
+  )
+    throw new Error('no source')
+  const named = new Map(direct.choices.map((c) => [c.next, c.filename]))
+  // Without the remux the MP4 comes first and plays as it is.
+  expect(named.get(direct.next)).toMatch(/\.mp4$/)
+  expect(direct.native).toBe(true)
+  const relayedName = relayed.choices.find((c) => c.next === relayed.next)
+  expect(relayedName?.filename).toMatch(/\.mkv$/)
+  expect(relayed.native).toBe(false)
+})
+
+test('The chosen source goes to Real-Debrid, and the next one skips the sources already tried', async () => {
+  const asked = stub()
+  // Another key: Real-Debrid jobs of the other tests stay for an hour.
+  const first = await resolveAddon(
+    film,
+    'next-key',
+    { ...pt, cap: 1080 },
+    allow,
+  )
+  const second = await resolveAddon(
+    { ...film, from: 1 },
+    'next-key',
+    { ...pt, cap: 1080 },
+    allow,
+  )
+  expect(first).toMatchObject({ url: 'https://cdn.example/film.mkv', next: 1 })
+  expect(second).toMatchObject({ next: 2 })
+  expect(asked.filter((a) => a.startsWith('magnet:'))).toHaveLength(2)
+  // Each addon was asked once: the second resolution read the cache.
+  expect(asked.filter((a) => a.startsWith('torrentio.test')).length).toBe(1)
+})
+
+test('A failing or throttled addon leaves the others; only all failing fails the list', async () => {
+  stub({ torrentio: () => new Response(null, { status: 429 }) })
+  expect(await torrentSources(film, pt)).toEqual({ choices: [] })
+  const asked = stub()
+  const rested = await torrentSources(film, pt)
+  expect(rested).toEqual({ choices: [] })
+  expect(await torrentSources(film, { ...pt, refresh: true })).toEqual({
+    choices: [],
+  })
+  // The throttled addon rests a minute instead of being asked again.
+  expect(asked.some((a) => a.startsWith('torrentio'))).toBe(false)
+  forgetAddonAnswers()
+  stub({
+    torrentio: () => new Response(null, { status: 503 }),
+    mediafusion: () => Promise.reject(new TypeError('offline')) as never,
+  })
+  expect(await torrentSources(film, pt)).toEqual({
+    error: 'addon_unavailable',
+  })
+})
+
+test('Two addons listing one torrent make one source, with the higher seed count and both names', async () => {
+  const hash = 'a'.repeat(40)
+  stub({
+    torrentio: () =>
+      Response.json({
+        streams: [
+          { name: 'Torrentio\n1080p', title: 'X\n👤 3', infoHash: hash },
+        ],
+      }),
+    brazuca: () =>
+      Response.json({
+        streams: [
+          {
+            name: 'Brazuca\n1080p',
+            title: 'X Dublado\n👤 40',
+            infoHash: hash.toUpperCase(),
+          },
+        ],
+      }),
+  })
+  const found = await torrentSources(film, pt, [
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+    stremioAddon('brazuca', 'https://brazuca.test/'),
+  ])
+  expect(found).toEqual({
+    choices: [
+      {
+        hash,
+        next: 1,
+        resolution: 1080,
+        seeds: 40,
+        audio: ['pt-BR'],
+        addons: ['torrentio', 'brazuca'],
+        release: 'X',
+        trackers: PUBLIC_TRACKERS,
+        filename: undefined,
+        index: undefined,
+      },
+    ],
+  })
+})
+
+test('An episode asks the series path of every addon', async () => {
+  const asked = stub()
+  await torrentSources(
+    { film: 'tt9050701', season: 1, episode: 2, from: 0 },
+    pt,
+  )
+  expect(asked.sort()).toEqual([
+    'brazuca.test/stream/series/tt9050701:1:2.json',
+    'mediafusion.test/public/stream/series/tt9050701:1:2.json',
+    'torrentio.test/stream/series/tt9050701:1:2.json',
+  ])
+})
+
+test('Each torrent keeps the public trackers its addons listed, merged across addons', async () => {
+  const hash = 'b'.repeat(40)
+  const opentrackr = 'udp://tracker.opentrackr.org:1337/announce'
+  stub({
+    torrentio: () =>
+      Response.json({
+        streams: [
+          {
+            name: 'Torrentio\n1080p',
+            title: 'X',
+            infoHash: hash,
+            fileIdx: 2,
+            sources: [
+              'tracker:' + opentrackr,
+              'tracker:udp://127.0.0.1:6969/announce',
+              'tracker:http://192.168.0.2/announce',
+              'tracker:http://user:secret@tracker.example.org/announce',
+              'dht:' + hash,
+            ],
+          },
+        ],
+      }),
+    brazuca: () =>
+      Response.json({
+        streams: [
+          {
+            name: 'Brazuca\n1080p',
+            title: 'X',
+            infoHash: hash,
+            sources: [
+              'tracker:' + opentrackr,
+              'tracker:udp://93.158.213.92:1337/announce',
+            ],
+          },
+        ],
+      }),
+  })
+  const found = await torrentSources(film, { ...pt, torrents: true }, [
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+    stremioAddon('brazuca', 'https://brazuca.test/'),
+  ])
+  expect(found.choices?.[0]).toMatchObject({
+    hash,
+    index: 2,
+    trackers: [
+      opentrackr,
+      'udp://93.158.213.92:1337/announce',
+      ...PUBLIC_TRACKERS.slice(1),
+    ],
+  })
+})
+
+test("A browser's secure WebSocket trackers and HTTPS web seeds stay apart from the native trackers, public only (#2573)", async () => {
+  const hash = 'c'.repeat(40)
+  const opentrackr = 'udp://tracker.opentrackr.org:1337/announce'
+  const webtorrent = 'wss://tracker.webtorrent.dev/'
+  const seed = 'https://seed.example.org/files/'
+  stub({
+    torrentio: () =>
+      Response.json({
+        streams: [
+          {
+            name: 'Torrentio\n1080p',
+            title: 'X',
+            infoHash: hash,
+            sources: [
+              'tracker:' + opentrackr,
+              'tracker:' + webtorrent,
+              'tracker:ws://tracker.example.org/',
+              'tracker:wss://192.168.0.2/',
+              'tracker:wss://user:secret@tracker.example.org/',
+              'webseed:' + seed,
+              'webseed:http://seed.example.org/',
+              'webseed:https://10.0.0.1/',
+              'dht:' + hash,
+            ],
+          },
+        ],
+      }),
+    brazuca: () =>
+      Response.json({
+        streams: [
+          {
+            name: 'Brazuca\n1080p',
+            title: 'X',
+            infoHash: hash,
+            sources: ['tracker:wss://tracker.openwebtorrent.com/'],
+          },
+        ],
+      }),
+  })
+  const found = await torrentSources(film, { ...pt, torrents: true }, [
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+    stremioAddon('brazuca', 'https://brazuca.test/'),
+  ])
+  expect(found.choices?.[0]).toMatchObject({
+    hash,
+    trackers: PUBLIC_TRACKERS,
+    webTrackers: [webtorrent, 'wss://tracker.openwebtorrent.com/'],
+    webSeeds: [seed],
+  })
+})
+
+/** Real-Debrid as `stub` answers it, but the torrents of `dead` are dead and,
+ * with `down`, any call after the list fails as an outage. */
+function failing(dead: (hash: string) => boolean, down = false) {
+  const asked = stub()
+  const base = globalThis.fetch
+  const ids = new Map<string, string>()
+  const passes = (url: URL) =>
+    url.host !== 'api.real-debrid.com' || url.pathname.endsWith('/torrents')
+  function added(init: RequestInit) {
+    const magnet = (init.body as URLSearchParams).get('magnet') ?? ''
+    asked.push(magnet)
+    const id = 'RD' + String(ids.size + 2)
+    ids.set(id, magnet.slice('magnet:?xt=urn:btih:'.length))
+    return Response.json({ id })
+  }
+  function job(input: string, init: RequestInit, url: URL) {
+    const id = url.pathname.split('/').at(-1) ?? ''
+    const info = url.pathname.includes('/info/')
+    if (info && dead(ids.get(id) ?? ''))
+      return Response.json({ status: 'dead' })
+    return base(input.replace('/' + id, '/RD1'), init)
+  }
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (passes(url)) return base(input, init)
+    if (down) return new Response(null, { status: 503 })
+    if (url.pathname.endsWith('/addMagnet')) return added(init)
+    return job(input, init, url)
+  })
+  return asked
+}
+const magnets = (asked: string[]) =>
+  asked.filter((a) => a.startsWith('magnet:'))
+
+test('A dead torrent gives way to the next compatible source, and the answer says how many were skipped', async () => {
+  const plain = await order({ ...pt, cap: 1080 })
+  const bad = new Set(plain.slice(0, 1).map((c) => c.hash))
+  const asked = failing((hash) => bad.has(hash))
+  const resolved = await resolveAddon(
+    film,
+    'dead-key',
+    { ...pt, cap: 1080 },
+    allow,
+  )
+  expect(resolved).toMatchObject({
+    url: 'https://cdn.example/film.mkv',
+    next: 2,
+    skipped: 1,
+  })
+  expect(magnets(asked)).toHaveLength(2)
+})
+
+test('Out of sources to try on its own, the play stops with how many it tried', async () => {
+  const asked = failing(() => true)
+  const resolved = await resolveAddon(
+    film,
+    'all-dead-key',
+    { ...pt, cap: 1080 },
+    allow,
+  )
+  expect(resolved).toEqual({ error: 'no_source', tried: 2 })
+  expect(magnets(asked)).toHaveLength(2)
+})
+
+test('A provider outage is not asked again with the next source', async () => {
+  const asked = failing(() => false, true)
+  const resolved = await resolveAddon(
+    film,
+    'down-key',
+    { ...pt, cap: 1080 },
+    allow,
+  )
+  expect(resolved).toEqual({
+    error: 'provider_unavailable',
+    diagnostic: 'add/rejected',
+    upstreamStatus: 503,
+    tried: undefined,
+  })
+  expect(magnets(asked)).toHaveLength(0)
+})
+
+test('Concurrent plays share only the listing and a failed lookup can be retried', async () => {
+  const streams = vi
+    .fn<() => Promise<never[]>>()
+    .mockRejectedValueOnce(new TypeError('offline'))
+    .mockResolvedValue([])
+  const from = [{ name: 'fixture', streams }]
+  const read = () => torrentSources(film, pt, from)
+  const results = await Promise.all([read(), read()])
+  expect(results).toEqual([
+    { error: 'provider_unavailable' },
+    { error: 'provider_unavailable' },
+  ])
+  expect(streams).toHaveBeenCalledTimes(1)
+  expect(await read()).toEqual({ choices: [] })
+  expect(streams).toHaveBeenCalledTimes(2)
+})
+
+test('untagged duplicates count for English ranking but only named audio informs playback', async () => {
+  const pair = (titles: string[]) => () =>
+    Response.json({
+      streams: titles.map((title, i) => ({
+        title,
+        infoHash: String(i + 1).repeat(40),
+        name: i === 0 ? '1080p' : '720p',
+      })),
+    })
+  stub({
+    torrentio: pair(['Dublado', 'Dublado', 'Dublado', 'Dublado']),
+    brazuca: pair(['Dublado', 'Unknown', 'English', 'Dual']),
+  })
+  const result = await torrentSources(film, { language: 'en' }, [
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+    stremioAddon('brazuca', 'https://brazuca.test/'),
+  ])
+  expect(
+    result.choices?.map((s) => [s.hash[0], s.audio, s.ambiguousAudio]),
+  ).toEqual([
+    ['2', ['pt-BR'], undefined],
+    ['3', ['pt-BR', 'en'], undefined],
+    ['4', ['pt-BR'], true],
+    ['1', ['pt-BR'], undefined],
+  ])
+})
+
+test.each([24, 28, 29, 30, 35])(
+  'file rejection %i gives way to one other authorized candidate',
+  async (code) => {
+    const asked = stub()
+    const base = globalThis.fetch
+    let rejected = false
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      if (!rejected && input.endsWith('/addMagnet')) {
+        rejected = true
+        return Response.json(
+          {
+            error_code: code,
+            error: 'private',
+            download: 'https://private.example',
+          },
+          { status: 400 },
+        )
+      }
+      return base(input, init)
+    })
+    const result = await resolveAddon(film, 'file-' + code, pt, allow)
+    expect(result).toMatchObject({
+      next: 2,
+      skipped: 1,
+      url: 'https://cdn.example/film.mkv',
+    })
+    expect(result).toMatchObject({
+      rejectedFiles: [expect.stringMatching(/^[a-f0-9]{64}$/)],
+    })
+    expect(magnets(asked)).toHaveLength(1)
+  },
+)
+
+test.each([
+  [400, 25, 'provider_unavailable', 25],
+  [400, -1, 'provider_unavailable', -1],
+  [400, '24', 'provider_unavailable', undefined],
+  [400, 24.1, 'provider_unavailable', undefined],
+  [400, 38, 'provider_unavailable', undefined],
+  [401, 24, 'invalid_key', 24],
+  [403, 35, 'provider_denied', 35],
+] as const)(
+  'HTTP %i with provider code %s stops at the first candidate',
+  async (status, error_code, error, upstreamCode) => {
+    stub()
+    const base = globalThis.fetch
+    let calls = 0
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+      if (!input.endsWith('/addMagnet')) return base(input, init)
+      calls++
+      return Response.json({ error_code, error: 'private' }, { status })
+    })
+    expect(await resolveAddon(film, 'refusal', pt, allow)).toEqual({
+      error,
+      diagnostic: 'add/rejected',
+      upstreamStatus: status,
+      upstreamCode,
+    })
+    expect(calls).toBe(1)
+  },
+)
+
+test('two candidates pointing to a refused link exhaust the bound without sending it twice', async () => {
+  const asked = stub()
+  const base = globalThis.fetch
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  let calls = 0
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    if (!input.endsWith('/unrestrict/link')) return base(input, init)
+    calls++
+    return Response.json(
+      { error_code: 35, error: 'private', download: 'https://private.example' },
+      { status: 400 },
+    )
+  })
+  expect(await resolveAddon(film, 'duplicate-link', pt, allow)).toEqual({
+    error: 'file_restricted',
+    tried: 2,
+  })
+  expect(magnets(asked)).toHaveLength(2)
+  expect(calls).toBe(1)
+  expect(warn.mock.calls).toEqual([
+    ['Finder resolver no_source', 'link/rejected', 400, 35],
+  ])
+})
+
+test('a file that failed during playback cannot reopen through another torrent', async () => {
+  const asked = stub()
+  const options = { ...pt, step: true, failedFiles: new Set<string>() }
+  const first = await resolveAddon(film, 'duplicate', options, allow)
+  if (first instanceof Response || !first.linkId || !first.fileId)
+    throw new Error('missing identity')
+  expect(first.linkId).toMatch(/^[a-f0-9]{64}$/)
+  options.failedFiles.add(first.fileId)
+  const next = await resolveAddon(
+    film,
+    'duplicate',
+    { ...options, links: [first.linkId] },
+    allow,
+  )
+  expect(next).toMatchObject({
+    advance: { reason: 'no_source', remaining: first.remaining! - 1 },
+  })
+  expect(
+    asked.filter((path) => path.endsWith('/unrestrict/link')),
+  ).toHaveLength(1)
+})
+
+test('a stepped resolver opens one candidate per request and reaches the third file', async () => {
+  stub()
+  const base = globalThis.fetch
+  let calls = 0
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    if (input.endsWith('/addMagnet') && ++calls < 3)
+      return Response.json({ error_code: 35 }, { status: 400 })
+    return base(input, init)
+  })
+  const options = { ...pt, step: true, failedFiles: new Set<string>() }
+  for (const n of [1, 2]) {
+    const result = await resolveAddon(film, 'step', options, allow)
+    expect(calls).toBe(n)
+    if (result instanceof Response || !result.advance)
+      throw new Error('missing continuation')
+    expect(result.advance.reason).toBe('file_restricted')
+    options.failedFiles.add(result.advance.fileId)
+  }
+  expect(await resolveAddon(film, 'step', options, allow)).toMatchObject({
+    next: 3,
+  })
+  expect(calls).toBe(3)
+})
+
+test('a cancelled play never adds a magnet after the access check', async () => {
+  const asked = stub()
+  const controller = new AbortController()
+  await resolveAddon(
+    film,
+    'cancel',
+    { ...pt, step: true, signal: controller.signal },
+    async () => {
+      controller.abort()
+      return null
+    },
+  )
+  expect(magnets(asked)).toEqual([])
+})
+
+test.each([429, 451])(
+  'account listing HTTP %i stops before the first download',
+  async (status) => {
+    const asked = stub()
+    const base = globalThis.fetch
+    vi.stubGlobal('fetch', async (input: string, init: RequestInit) =>
+      input.includes('/torrents?')
+        ? new Response(null, { status })
+        : base(input, init),
+    )
+    expect(
+      await resolveAddon(film, 'listing', { ...pt, step: true }, allow),
+    ).toMatchObject({ error: 'provider_unavailable', upstreamStatus: status })
+    expect(magnets(asked)).toEqual([])
+  },
+)
+
+function heldDownloads(...letters: string[]) {
+  const hashes = letters.map((c) => c.repeat(40))
+  const addon = {
+    name: 'held',
+    streams: async () =>
+      hashes.map((hash) => ({ hash, audio: [], addons: ['held'] })),
+  }
+  const listing = () =>
+    Response.json(
+      hashes.map((hash, i) => ({ hash, id: 'held' + i, status: 'downloaded' })),
+    )
+  return { addon, listing }
+}
+
+test('recovery inspects two downloaded torrents, refills a dead backup and opens only the preferred file', async () => {
+  const { addon, listing } = heldDownloads('a', 'b', 'c')
+  const preferred = Promise.withResolvers<Response>()
+  const refill = Promise.withResolvers<void>()
+  const paths: string[] = []
+  const info = () =>
+    Response.json({
+      status: 'downloaded',
+      files: [{ id: 1, path: 'a.mp4', selected: 1 }],
+      links: ['https://real-debrid.com/d/selected'],
+    })
+  vi.stubGlobal('fetch', async (input: string) => {
+    const path = new URL(input).pathname.split('/').at(-1)!
+    paths.push(path)
+    if (path === 'torrents') return listing()
+    if (path === 'held0') return preferred.promise
+    if (path === 'held1') return Response.json({ status: 'dead' })
+    if (path === 'held2') {
+      refill.resolve()
+      return info()
+    }
+    if (path === 'link')
+      return Response.json({ download: 'https://cdn.example/play' })
+    return new Response(null, { status: 500 })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const play = resolveAddon(
+    film,
+    'held',
+    { ...pt, step: true, failedFiles: new Set(['previous']) },
+    allow,
+    [addon],
+  )
+  await refill.promise
+  await vi.advanceTimersByTimeAsync(6000)
+  expect(paths).toEqual(['torrents', 'held0', 'held1', 'held2'])
+  preferred.resolve(info())
+  expect(await play).toMatchObject({
+    next: 1,
+    remaining: 1,
+    rejectedFiles: [expect.any(String)],
+  })
+  expect(paths).toEqual(['torrents', 'held0', 'held1', 'held2', 'link'])
+})
+
+test.each([0, 1])(
+  'a dead file and a restricted file preserve the restricted identity when reply %i arrives first',
+  async (first) => {
+    const { addon, listing } = heldDownloads('a', 'b')
+    const replies = [
+      Promise.withResolvers<Response>(),
+      Promise.withResolvers<Response>(),
+    ]
+    const failures = new Map<string, string>()
+    const recordedFailure = Promise.withResolvers<void>()
+    const record = failures.set.bind(failures)
+    vi.spyOn(failures, 'set').mockImplementation((id, reason) => {
+      recordedFailure.resolve()
+      return record(id, reason)
+    })
+    vi.stubGlobal('fetch', async (input: string) => {
+      const path = new URL(input).pathname.split('/').at(-1)!
+      if (path === 'torrents') return listing()
+      return replies[path === 'held0' ? 0 : 1]!.promise
+    })
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    const play = resolveAddon(
+      film,
+      'held',
+      { ...pt, step: true, failedFiles: new Set(['previous']), failures },
+      allow,
+      [addon],
+    )
+    const answers = [
+      Response.json({ status: 'dead' }),
+      new Response(null, { status: 451 }),
+    ]
+    replies[first]!.resolve(answers[first]!)
+    await recordedFailure.promise
+    replies[1 - first]!.resolve(answers[1 - first]!)
+    const result = await play
+    expect(result).toMatchObject({
+      advance: { next: 2, reason: 'file_restricted', remaining: 0 },
+    })
+    if (result instanceof Response || !result.advance)
+      throw new Error('missing continuation')
+    expect(failures.has(result.advance.fileId)).toBe(false)
+    expect([...failures.values()]).toEqual(['no_source'])
+  },
+)
+
+// Sustainable quality in the requested language (#2575).
+type Listed = { name: string; title: string; file: string }
+const hashOf = (i: number) => String(i + 1).repeat(40)
+/** The order a browser on a Casa with Real-Debrid gets for these streams,
+ * by file name. */
+async function ranking(
+  streams: Listed[],
+  options: Parameters<typeof refreshAddon>[2],
+  held: string[] = [],
+) {
+  stub(
+    {
+      torrentio: () =>
+        Response.json({
+          streams: streams.map(({ name, title, file }, i) => ({
+            name,
+            title,
+            infoHash: hashOf(i),
+            behaviorHints: { filename: file },
+          })),
+        }),
+      mediafusion: () => Response.json({ streams: [] }),
+    },
+    held,
+  )
+  const listed = await refreshAddon(film, 'quality-key', options)
+  if (!listed.choices) throw new Error(JSON.stringify(listed))
+  return listed.choices.map((c) => c.filename)
+}
+
+test('German 720p comes before English 1080p when German is selected', async () => {
+  const order = await ranking(
+    [
+      { name: '1080p', title: 'Film 🇬🇧 👤 90', file: 'en-1080.mp4' },
+      { name: '720p', title: 'Film 🇩🇪 👤 3', file: 'de-720.mp4' },
+    ],
+    { ...pt, requestedAudio: 'de', browser: true },
+  )
+  expect(order).toEqual(['de-720.mp4', 'en-1080.mp4'])
+})
+
+const dolby = [
+  { name: '1080p', title: 'Film 🇩🇪 DD5.1 👤 40', file: 'de-1080-ac3.mkv' },
+  { name: '720p', title: 'Film 🇩🇪 AAC 👤 40', file: 'de-720.mp4' },
+  { name: '1080p', title: 'Film 🇩🇪 DTS-HD MA 👤 80', file: 'de-1080-dts.mkv' },
+]
+
+test('A browser that converts the audio and repackages MKV takes 1080p over direct 720p; one it cannot convert stays behind', async () => {
+  const converting = await ranking(dolby, {
+    ...pt,
+    requestedAudio: 'de',
+    browser: true,
+    capabilities: { repackage: ['mkv'], convertAudio: ['AC-3'] },
+  })
+  expect(converting).toEqual([
+    'de-1080-ac3.mkv',
+    'de-720.mp4',
+    'de-1080-dts.mkv',
+  ])
+  // An older browser says nothing it can do: the MP4 plays as it is.
+  const older = await ranking(dolby, {
+    ...pt,
+    requestedAudio: 'de',
+    browser: true,
+  })
+  expect(older[0]).toBe('de-720.mp4')
+})
+
+test('At equal quality, the file that plays as it is beats one the browser must convert, whatever the seeds', async () => {
+  const order = await ranking(
+    [
+      { name: '1080p', title: 'Film 🇩🇪 DD5.1 👤 500', file: 'de-ac3.mkv' },
+      { name: '1080p', title: 'Film 🇩🇪 AAC 👤 2', file: 'de-aac.mp4' },
+    ],
+    {
+      ...pt,
+      requestedAudio: 'de',
+      browser: true,
+      capabilities: { repackage: ['mkv'], convertAudio: ['AC-3'] },
+    },
+  )
+  expect(order).toEqual(['de-aac.mp4', 'de-ac3.mkv'])
+})
+
+test('The language she stopped waiting for ranks behind every other (#2703)', async () => {
+  const files = [
+    { name: '2160p', title: 'Film 🇩🇪 👤 90', file: 'de-2160.mp4' },
+    { name: '720p', title: 'Film 🇪🇸 👤 3', file: 'es-720.mp4' },
+    { name: '1080p', title: 'Film 🇬🇧 👤 3', file: 'en-1080.mp4' },
+  ]
+  const wanted = { ...pt, language: ['de'], browser: true }
+  expect(await ranking(files, wanted)).toEqual([
+    'de-2160.mp4',
+    'en-1080.mp4',
+    'es-720.mp4',
+  ])
+  expect(await ranking(files, { ...wanted, avoidAudio: 'de' })).toEqual([
+    'en-1080.mp4',
+    'es-720.mp4',
+    'de-2160.mp4',
+  ])
+})
+
+/** What the device observed of the i-th stream of `ranking`. */
+const observedAt = (
+  seen: Record<number, { throughput?: number; peers?: number }>,
+) =>
+  new Map(
+    Object.entries(seen).map(([i, value]) => [
+      playbackFile({ hash: hashOf(Number(i)) }),
+      value,
+    ]),
+  )
+const german = { ...pt, requestedAudio: 'de', browser: true }
+
+test('Peers the device reached and the throughput it saw come before the seeds an addon advertises', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 👤 900', file: 'no-peers.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 4', file: 'few-seeds.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 50', file: 'unknown.mp4' },
+  ]
+  // Without anything observed, the seeds decide.
+  expect(await ranking(streams, german)).toEqual([
+    'no-peers.mp4',
+    'unknown.mp4',
+    'few-seeds.mp4',
+  ])
+  const observed = observedAt({
+    0: { peers: 0 },
+    1: { peers: 3, throughput: 900_000 },
+  })
+  expect(await ranking(streams, { ...german, observed })).toEqual([
+    'few-seeds.mp4',
+    'unknown.mp4',
+    'no-peers.mp4',
+  ])
+})
+
+test('What the device saw beats what Real-Debrid already holds; the cache only breaks a tie (#2567)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 👤 90', file: 'held.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 10', file: 'faster.mp4' },
+  ]
+  const held = [hashOf(0)]
+  const faster = observedAt({
+    0: { throughput: 700_000, peers: 4 },
+    1: { throughput: 1_500_000, peers: 4 },
+  })
+  expect(await ranking(streams, { ...german, observed: faster }, held)).toEqual(
+    ['faster.mp4', 'held.mp4'],
+  )
+  // The same seen of both: the cache breaks the tie, before the seeds.
+  const even = observedAt({
+    0: { throughput: 900_000, peers: 4 },
+    1: { throughput: 900_000, peers: 4 },
+  })
+  expect(
+    await ranking(streams, { ...german, observed: even }, [hashOf(1)]),
+  ).toEqual(['faster.mp4', 'held.mp4'])
+})
+
+test('A 1080p the device cannot sustain gives way to 720p; a faster file wins a tie', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 👤 300', file: 'slow-1080.mp4' },
+    { name: '720p', title: 'Film 🇩🇪 👤 90', file: 'slower-720.mp4' },
+    { name: '720p', title: 'Film 🇩🇪 👤 10', file: 'faster-720.mp4' },
+  ]
+  const observed = observedAt({
+    0: { throughput: 200_000, peers: 8 },
+    1: { throughput: 400_000 },
+    2: { throughput: 1_000_000 },
+  })
+  expect(await ranking(streams, { ...german, observed })).toEqual([
+    'faster-720.mp4',
+    'slower-720.mp4',
+    'slow-1080.mp4',
+  ])
+})
+
+test('A browser that cannot decode HEVC ranks it behind; one that decodes Dolby audio plays it as it is', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 x265 AAC 👤 90', file: 'hevc.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 DD5.1 👤 9', file: 'ac3.mp4' },
+    { name: '720p', title: 'Film 🇩🇪 x264 AAC 👤 9', file: 'avc-720.mp4' },
+  ]
+  const phone = await ranking(streams, {
+    ...german,
+    capabilities: { video: ['H.264'] },
+  })
+  // Neither 1080p plays on it: HEVC it cannot decode, AC-3 it cannot convert.
+  expect(phone[0]).toBe('avc-720.mp4')
+  const desktop = await ranking(streams, {
+    ...german,
+    capabilities: { video: ['H.264', 'HEVC'], audio: ['AC-3'] },
+  })
+  expect(desktop).toEqual(['hevc.mp4', 'ac3.mp4', 'avc-720.mp4'])
+})
+
+test('A page that converts takes German Dolby in an MKV ahead of English, behind a German file it plays as it is, and never a video it cannot decode (#2764)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇬🇧 x264 AAC 👤 90', file: 'english.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 x265 AAC 👤 80', file: 'hevc.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 DD+5.1 👤 70', file: 'dolby.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 AAC 👤 1', file: 'plain.mp4' },
+  ]
+  const page = {
+    ...pt,
+    browser: true,
+    requestedAudio: 'de',
+    capabilities: {
+      video: ['H.264'],
+      repackage: ['mkv'],
+      convertAudio: ['AC-3', 'E-AC-3'],
+    },
+  }
+  expect(await ranking(streams, page)).toEqual([
+    'plain.mp4',
+    'dolby.mkv',
+    'english.mp4',
+    'hevc.mkv',
+  ])
+})
+
+test('A page that converts HEVC takes a German file in it, behind one it plays as it is, and never HDR or 2160p (#2878)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇬🇧 x264 AAC 👤 90', file: 'english.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 x265 AAC 👤 80', file: 'hevc.mkv' },
+    { name: '4k', title: 'Film 2160p 🇩🇪 x265 AAC 👤 70', file: 'uhd.mkv' },
+    { name: '1080p', title: 'Film HDR10 🇩🇪 x265 👤 60', file: 'hdr.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 AAC 👤 1', file: 'plain.mp4' },
+  ]
+  const page = {
+    ...pt,
+    browser: true,
+    requestedAudio: 'de',
+    capabilities: {
+      video: ['H.264'],
+      repackage: ['mkv'],
+      convertVideo: ['HEVC'],
+    },
+  }
+  expect((await ranking(streams, page)).slice(0, 3)).toEqual([
+    'plain.mp4',
+    'hevc.mkv',
+    'english.mp4',
+  ])
+  const { choices } = await refreshAddon(film, 'quality-key', page)
+  const hevc = choices?.find((c) => c.filename === 'hevc.mkv')
+  expect(hevc && playsAsItIs(hevc, page.capabilities)).toBe(false)
+})
+
+test('A page that converts HDR takes a German file in HDR10, and never one that names only Dolby Vision or runs in 2160p (#3138)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇬🇧 x264 AAC 👤 90', file: 'english.mp4' },
+    { name: '4k', title: 'Film 2160p HDR10 🇩🇪 x265 👤 80', file: 'uhd.mkv' },
+    { name: '1080p', title: 'Film DV 🇩🇪 x265 AAC 👤 70', file: 'dv.mkv' },
+    { name: '1080p', title: 'Film DV HDR10 🇩🇪 x265 👤 60', file: 'hdr.mkv' },
+  ]
+  const page = {
+    ...pt,
+    browser: true,
+    requestedAudio: 'de',
+    capabilities: {
+      video: ['H.264'],
+      repackage: ['mkv'],
+      convertVideo: ['HEVC', 'HDR'],
+    },
+  }
+  expect((await ranking(streams, page)).slice(0, 2)).toEqual([
+    'hdr.mkv',
+    'english.mp4',
+  ])
+})
+
+test('A page that plays the converted version takes a German link in any codec ahead of English, behind one it plays as it is (#2879)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇬🇧 x264 AAC 👤 90', file: 'english.mp4' },
+    { name: '1080p', title: 'Film HDR10 🇩🇪 x265 DTS 👤 60', file: 'dts.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 AAC 👤 1', file: 'plain.mp4' },
+  ]
+  const page = {
+    ...pt,
+    browser: true,
+    requestedAudio: 'de',
+    capabilities: { video: ['H.264'], convertLinks: true },
+  }
+  expect(await ranking(streams, page)).toEqual([
+    'plain.mp4',
+    'dts.mkv',
+    'english.mp4',
+  ])
+})
+
+test('Beside the Motor, a link plays whatever its container, and a torrent only as the page opens it (#2763)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 x264 DTS 👤 50', file: 'dts.mkv' },
+    { name: '720p', title: 'Film 🇩🇪 x264 AAC 👤 9', file: 'avc.mp4' },
+  ]
+  const motor = {
+    ...pt,
+    requestedAudio: 'de',
+    motor: true,
+    torrents: true,
+    independent: () => true,
+    capabilities: { video: ['H.264'] },
+  }
+  const remuxing = { ...motor, remux: true }
+  expect(await ranking(streams, remuxing)).toEqual(['dts.mkv', 'avc.mp4'])
+  const { choices } = await refreshAddon(film, 'quality-key', remuxing)
+  // The link goes through the remux; the MP4 plays from its peers.
+  expect(choices?.map((c) => c.route)).toEqual([undefined, 'torrent'])
+  // Without ffmpeg beside it, the file the page opens leads.
+  expect(await ranking(streams, motor)).toEqual(['avc.mp4', 'dts.mkv'])
+})
+
+test('The Android player ranks by the codecs it decodes, never by the container (#2664)', async () => {
+  const streams = [
+    { name: '1080p', title: 'Film 🇩🇪 x265 AAC 👤 90', file: 'hevc.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 DTS 👤 50', file: 'dts.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 DD5.1 👤 20', file: 'ac3.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 x264 AAC 👤 9', file: 'avc.mkv' },
+  ]
+  const native = { ...pt, requestedAudio: 'de' }
+  // Without capabilities, every file plays as it is: the seeds decide.
+  expect(await ranking(streams, native)).toEqual([
+    'hevc.mkv',
+    'dts.mkv',
+    'ac3.mkv',
+    'avc.mkv',
+  ])
+  // A TV without HEVC and DTS decoders plays the AC-3 and AAC MKVs first.
+  const tv = { ...native, capabilities: { video: ['H.264'], audio: ['AC-3'] } }
+  expect(await ranking(streams, tv)).toEqual([
+    'ac3.mkv',
+    'avc.mkv',
+    'hevc.mkv',
+    'dts.mkv',
+  ])
+  // Its own torrent engine ranks the same way.
+  stub({
+    torrentio: () =>
+      Response.json({
+        streams: streams.map(({ name, title, file }, i) => ({
+          name,
+          title,
+          infoHash: hashOf(i),
+          behaviorHints: { filename: file },
+        })),
+      }),
+  })
+  const own = await torrentSources(film, { ...tv, torrents: true }, [
+    stremioAddon('torrentio', 'https://torrentio.test/'),
+  ])
+  expect(own.choices?.map((c) => c.filename)).toEqual([
+    'ac3.mkv',
+    'avc.mkv',
+    'hevc.mkv',
+    'dts.mkv',
+  ])
+})
+
+// Anonymous aggregates break the remaining ties (#2576).
+/** The order on a Casa with Real-Debrid when Torrentio and Brazuca each list
+ * their own streams, by file name. */
+async function acrossAddons(
+  streams: Partial<Record<'torrentio' | 'brazuca', Listed[]>>,
+  options: Parameters<typeof refreshAddon>[2],
+) {
+  forgetAddonAnswers()
+  let hash = 0
+  const listing = (listed: Listed[] = []) =>
+    Response.json({
+      streams: listed.map(({ name, title, file }) => ({
+        name,
+        title,
+        infoHash: hashOf(hash++),
+        behaviorHints: { filename: file },
+      })),
+    })
+  stub({
+    torrentio: () => listing(streams.torrentio),
+    brazuca: () => listing(streams.brazuca),
+    mediafusion: () => Response.json({ streams: [] }),
+  })
+  const listed = await refreshAddon(film, 'history-key', options)
+  if (!listed.choices) throw new Error(JSON.stringify(listed))
+  return listed.choices.map((c) => c.filename)
+}
+/** Brazuca's files played 19 times in 20 on phones on mobile data, and
+ * Torrentio's 10 in 20. */
+function brazucaPlaysBetter() {
+  const aggregates = playbackAggregates()
+  const context = { device: 'phone', network: 'cellular' } as const
+  for (const [provider, played] of [
+    ['torrentio', 10],
+    ['brazuca', 19],
+  ] as const)
+    for (let i = 0; i < 20; i++)
+      aggregates.record({
+        provider,
+        route: 'debrid',
+        context,
+        played: i < played,
+        firstFrame: i < played ? 2000 : undefined,
+      })
+  return (route: 'debrid' | 'torrent') => aggregates.standing(context, route)
+}
+const twin = (file: string) => ({
+  name: '1080p',
+  title: 'Film 🇩🇪 👤 40',
+  file,
+})
+
+test('Between equivalent sources, the provider that played more often on comparable phones comes first, in either listing order', async () => {
+  const history = brazucaPlaysBetter()
+  const listed = { torrentio: [twin('t.mp4')], brazuca: [twin('b.mp4')] }
+  // Without aggregates, the addons' order.
+  expect(await acrossAddons(listed, german)).toEqual(['t.mp4', 'b.mp4'])
+  expect(await acrossAddons(listed, { ...german, history })).toEqual([
+    'b.mp4',
+    't.mp4',
+  ])
+  const reversed = { torrentio: [twin('b.mp4')], brazuca: [twin('t.mp4')] }
+  expect(await acrossAddons(reversed, { ...german, history })).toEqual([
+    't.mp4',
+    'b.mp4',
+  ])
+})
+
+test('A better history never beats language, what plays on the device, sustainability or quality', async () => {
+  const history = brazucaPlaysBetter()
+  const brazuca = [
+    { name: '1080p', title: 'Film 🇬🇧 👤 900', file: 'english.mp4' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 900', file: 'unplayable.mkv' },
+    { name: '1080p', title: 'Film 🇩🇪 👤 900', file: 'slow.mp4' },
+    { name: '720p', title: 'Film 🇩🇪 👤 900', file: 'lower.mp4' },
+  ]
+  const slow = observedAt({ 3: { throughput: 100_000 } })
+  const order = await acrossAddons(
+    { torrentio: [twin('best.mp4')], brazuca },
+    { ...german, history, observed: slow },
+  )
+  expect(order[0]).toBe('best.mp4')
+  expect(order.indexOf('lower.mp4')).toBeLessThan(order.indexOf('slow.mp4'))
+})
+
+test('Without aggregates, or when reading them fails, ties keep the addons order', async () => {
+  const listed = { torrentio: [twin('t.mp4')], brazuca: [twin('b.mp4')] }
+  const failing = () => {
+    throw new Error('aggregates unavailable')
+  }
+  expect(await acrossAddons(listed, { ...german, history: failing })).toEqual([
+    't.mp4',
+    'b.mp4',
+  ])
+  const sparse = playbackAggregates()
+  const context = { device: 'phone', network: 'cellular' } as const
+  for (let i = 0; i < 5; i++)
+    sparse.record({
+      provider: 'brazuca',
+      route: 'debrid',
+      context,
+      played: true,
+      firstFrame: 900,
+    })
+  expect(
+    await acrossAddons(listed, {
+      ...german,
+      history: (route) => sparse.standing(context, route),
+    }),
+  ).toEqual(['t.mp4', 'b.mp4'])
+})
+
+// Independent sources beside the Casa's debrid (#2578).
+/** Torrentio and Brazuca on each route: on `better`, Brazuca's and
+ * Torrentio's files played 19 times in 20; on the other, 8. */
+function routeHistory(better: 'debrid' | 'torrent', only?: 'debrid') {
+  const aggregates = playbackAggregates()
+  const context = { device: 'phone', network: 'cellular' } as const
+  for (const route of ['debrid', 'torrent'] as const) {
+    if (only && route !== only) continue
+    const played = route === better ? 19 : 8
+    for (const provider of ['torrentio', 'brazuca'])
+      for (let i = 0; i < 20; i++)
+        aggregates.record({
+          provider,
+          route,
+          context,
+          played: i < played,
+          firstFrame: i < played ? 2000 : undefined,
+        })
+  }
+  return (route: 'debrid' | 'torrent') => aggregates.standing(context, route)
+}
+/** Each listed file and the route it ranks by. */
+async function routes(
+  options: Parameters<typeof refreshAddon>[2],
+  held: string[] = [],
+) {
+  forgetAddonAnswers()
+  stub(
+    {
+      torrentio: () =>
+        Response.json({
+          streams: [twin('t.mp4')].map(({ name, title, file }) => ({
+            name,
+            title,
+            infoHash: hashOf(0),
+            behaviorHints: { filename: file },
+          })),
+        }),
+      mediafusion: () => Response.json({ streams: [] }),
+    },
+    held,
+  )
+  const listed = await refreshAddon(film, 'route-key', options)
+  if (!listed.choices) throw new Error(JSON.stringify(listed))
+  return listed.choices.map((c) => [c.filename, c.route ?? 'debrid'])
+}
+
+test('A file the device also plays itself goes by the route that played better on comparable devices, and only when both routes have plays (#2578)', async () => {
+  const itself = { ...german, independent: () => true }
+  // Its own peers played better: the device gets them.
+  expect(await routes({ ...itself, history: routeHistory('torrent') })).toEqual(
+    [['t.mp4', 'torrent']],
+  )
+  // The debrid played better, or the device cannot play it itself.
+  expect(await routes({ ...itself, history: routeHistory('debrid') })).toEqual([
+    ['t.mp4', 'debrid'],
+  ])
+  expect(await routes({ ...german, history: routeHistory('torrent') })).toEqual(
+    [['t.mp4', 'debrid']],
+  )
+  // A route nobody played is not worse than one with plays, and no route
+  // wins a tie by itself (#2567): only what Real-Debrid already holds breaks
+  // it; else the device's own peers, which need nothing fetched first.
+  const debridOnly = routeHistory('debrid', 'debrid')
+  expect(await routes({ ...itself, history: debridOnly })).toEqual([
+    ['t.mp4', 'torrent'],
+  ])
+  expect(await routes(itself)).toEqual([['t.mp4', 'torrent']])
+  expect(await routes(itself, [hashOf(0)])).toEqual([['t.mp4', 'debrid']])
+})
+
+/** Real-Debrid lists one file of `hash` and never finishes fetching it. */
+function stillFetching(hash: string) {
+  const addon = stremioAddon('torrentio', 'https://torrentio.example/', {})
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = new URL(input)
+    if (url.host === 'torrentio.example')
+      return Response.json({
+        streams: [{ name: '1080p', infoHash: hash, title: 'Film 🇧🇷' }],
+      })
+    if (url.pathname.endsWith('/torrents')) return Response.json([])
+    if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'P1' })
+    return Response.json({
+      status: 'downloading',
+      files: [{ id: 1, path: '/film.mp4', selected: 1 }],
+      links: [],
+    })
+  })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+  return addon
+}
+
+test('While Real-Debrid still fetches a file, a device that plays it itself gets it from its peers; another waits (#2578)', async () => {
+  const hash = 'e'.repeat(40)
+  const step = { ...pt, step: true, failedFiles: new Set<string>() }
+  const play = async (options: Parameters<typeof resolveAddon>[2]) => {
+    let settled = false
+    const resolved = resolveAddon(film, 'fetching', options, allow, [
+      stillFetching(hash),
+    ]).finally(() => {
+      settled = true
+    })
+    // The clock moves only once the resolver waits on it between two checks
+    // of the job: never ahead of the work in between.
+    while (!settled) {
+      await vi.waitFor(() => {
+        if (!settled && vi.getTimerCount() === 0) throw new Error('working')
+      })
+      await vi.runOnlyPendingTimersAsync()
+    }
+    return resolved
+  }
+  expect(await play({ ...step, independent: () => true })).toMatchObject({
+    independent: { hash, next: 1 },
+    next: 1,
+    remaining: 0,
+  })
+  expect(await play(step)).toMatchObject({
+    advance: { next: 1, reason: 'preparing' },
+  })
+})
+
+/** Runs the play while its waits pass at once. */
+async function withoutWaiting<T>(play: () => Promise<T>) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  let done = false
+  const playing = play().finally(() => (done = true))
+  while (!done) await vi.advanceTimersByTimeAsync(1000)
+  return playing
+}
+
+function magnetAnswers(answer: (call: number) => Response | undefined) {
+  const asked = stub()
+  const base = globalThis.fetch
+  let calls = 0
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) =>
+    input.endsWith('/addMagnet')
+      ? (answer(++calls) ?? base(input, init))
+      : base(input, init),
+  )
+  return { asked, calls: () => calls }
+}
+const limited = () => Response.json({ error_code: 34 }, { status: 429 })
+
+test('A rate limit waits and opens the same file (#2697)', async () => {
+  const { calls } = magnetAnswers((n) => (n < 3 ? limited() : undefined))
+  const opened = await withoutWaiting(() =>
+    resolveAddon(film, 'limited', pt, allow),
+  )
+  expect(opened).toMatchObject({ next: 1, skipped: 0 })
+  expect(calls()).toBe(3)
+})
+
+test('A rate limit that does not pass ends the play as an outage (#2697)', async () => {
+  const { calls } = magnetAnswers(limited)
+  expect(
+    await withoutWaiting(() => resolveAddon(film, 'limited-on', pt, allow)),
+  ).toMatchObject({ error: 'provider_unavailable', upstreamStatus: 429 })
+  expect(calls()).toBe(4)
+})
+
+test('A play cancelled during the wait asks nothing more (#2697)', async () => {
+  const controller = new AbortController()
+  const { calls } = magnetAnswers(() => {
+    controller.abort()
+    return limited()
+  })
+  const options = { ...pt, signal: controller.signal }
+  await resolveAddon(film, 'limited-off', options, allow)
+  expect(calls()).toBe(1)
+})
+
+test('The next play skips a torrent Real-Debrid refused, for that account only (#2697)', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  const { calls } = magnetAnswers((n) =>
+    n === 1 ? Response.json({ error_code: 35 }, { status: 451 }) : undefined,
+  )
+  const step = () => ({ ...pt, step: true, failedFiles: new Set<string>() })
+  const first = await resolveAddon(film, 'refused', step(), allow)
+  expect(first).toMatchObject({ advance: { reason: 'file_restricted' } })
+  const again = await resolveAddon(film, 'refused', step(), allow)
+  expect(again).toMatchObject({ advance: { reason: 'file_restricted' } })
+  expect(calls()).toBe(1)
+  expect(await resolveAddon(film, 'another', step(), allow)).toMatchObject({
+    next: 1,
+  })
+  expect(calls()).toBe(2)
+})
+
+test('An alternative named by its file opens after the ranking moved it (#2696)', async () => {
+  const hashes = ['a', 'b', 'c'].map((c) => c.repeat(40))
+  const addon = {
+    name: 'moved',
+    streams: async () =>
+      hashes.map((hash) => ({ hash, audio: ['de'], addons: ['moved'] })),
+  }
+  stub()
+  const device = { ...pt, torrents: true, independent: () => true }
+  const listed = await torrentSources(film, device, [addon])
+  const [dead, second] = listed.choices!
+  const expectedFile = playbackFile(second!)
+  // No peer answered for the first file: it ranks last, and the rest move up.
+  const alternative = {
+    ...device,
+    manual: true,
+    expectedFile,
+    failedFiles: new Set([playbackFile(dead!)]),
+    observed: new Map([[playbackFile(dead!), { peers: 0 }]]),
+  }
+  const from = second!.next - 1
+  const opened = await resolveAddon(
+    { ...film, from },
+    'moved',
+    alternative,
+    allow,
+    [addon],
+  )
+  expect(opened).toMatchObject({ next: 1, independent: { hash: second!.hash } })
+  // A file no longer listed is still refused, whatever holds its place.
+  expect(
+    await resolveAddon(
+      { ...film, from },
+      'moved',
+      { ...alternative, expectedFile: 'f'.repeat(64) },
+      allow,
+      [addon],
+    ),
+  ).toMatchObject({ error: 'no_source' })
+})

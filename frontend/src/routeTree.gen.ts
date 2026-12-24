@@ -9,28 +9,44 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as OwnerRouteImport } from './routes/_owner'
+import { Route as BuscarRouteImport } from './routes/buscar'
+import { Route as ControleRouteImport } from './routes/controle'
 import { Route as CreditosRouteImport } from './routes/creditos'
 import { Route as EntrarRouteImport } from './routes/entrar'
 import { Route as ExemploRouteImport } from './routes/exemplo'
+import { Route as ExplorarRouteImport } from './routes/explorar'
+import { Route as LancamentosRouteImport } from './routes/lancamentos'
 import { Route as MeusDadosDotzipRouteImport } from './routes/meus-dados[.]zip'
 import { Route as ParticiparRouteImport } from './routes/participar'
+import { Route as PerfisRouteImport } from './routes/perfis'
+import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ReivindicarRouteImport } from './routes/reivindicar'
 import { Route as SaudeRouteImport } from './routes/saude'
+import { Route as TermosRouteImport } from './routes/termos'
 import { Route as TraktRouteImport } from './routes/trakt'
-import { Route as OwnerIndexRouteImport } from './routes/_owner/index'
-import { Route as OwnerBuscarRouteImport } from './routes/_owner/buscar'
+import { Route as DotwellKnownAssetlinksDotjsonRouteImport } from './routes/[.]well-known/assetlinks[.]json'
 import { Route as OwnerChegouRouteImport } from './routes/_owner/chegou'
 import { Route as OwnerDicaRouteImport } from './routes/_owner/dica'
-import { Route as OwnerExplorarRouteImport } from './routes/_owner/explorar'
 import { Route as OwnerFeedRouteImport } from './routes/_owner/feed'
-import { Route as OwnerLancamentosRouteImport } from './routes/_owner/lancamentos'
 import { Route as OwnerOperacoesRouteImport } from './routes/_owner/operacoes'
+import { Route as OwnerReproducaoRouteImport } from './routes/_owner/reproducao'
+import { Route as OwnerTvRouteImport } from './routes/_owner/tv'
 import { Route as OwnerVoceRouteImport } from './routes/_owner/voce'
+import { Route as AceiteIndexRouteImport } from './routes/aceite/index'
+import { Route as AceiteExcluirContaRouteImport } from './routes/aceite/excluir-conta'
+import { Route as AppAtualizacaoRouteImport } from './routes/app/atualizacao'
+import { Route as AvataresSplatRouteImport } from './routes/avatares/$'
 import { Route as AvisosChaveRouteImport } from './routes/avisos/chave'
 import { Route as AvisosInscricaoRouteImport } from './routes/avisos/inscricao'
-import { Route as ContaExcluirRouteImport } from './routes/conta/excluir'
-import { Route as DiarioEnviarRouteImport } from './routes/diario/enviar'
+import { Route as CartaoComoFoiDotjpgRouteImport } from './routes/cartao/como-foi[.]jpg'
+import { Route as CartaoExplorarDotjpgRouteImport } from './routes/cartao/explorar[.]jpg'
+import { Route as CartaoFinderDotjpgRouteImport } from './routes/cartao/finder[.]jpg'
+import { Route as CartaoHistoricoDotjpgRouteImport } from './routes/cartao/historico[.]jpg'
+import { Route as CartaoLancamentosDotjpgRouteImport } from './routes/cartao/lancamentos[.]jpg'
+import { Route as CartaoSessaoDotjpgRouteImport } from './routes/cartao/sessao[.]jpg'
+import { Route as CreditosBibliotecasRouteImport } from './routes/creditos_.bibliotecas'
 import { Route as ExportarIndexRouteImport } from './routes/exportar/index'
 import { Route as ExportarImdbDotcsvRouteImport } from './routes/exportar/imdb[.]csv'
 import { Route as ExportarLetterboxdListaDotcsvRouteImport } from './routes/exportar/letterboxd-lista[.]csv'
@@ -38,37 +54,15 @@ import { Route as ExportarLetterboxdWatchlistDotcsvRouteImport } from './routes/
 import { Route as ExportarLetterboxdDotcsvRouteImport } from './routes/exportar/letterboxd[.]csv'
 import { Route as FeedbackIndexRouteImport } from './routes/feedback/index'
 import { Route as FilaIndexRouteImport } from './routes/fila/index'
-import { Route as FilaAcaoRouteImport } from './routes/fila/acao'
-import { Route as GaleriaIndicarRouteImport } from './routes/galeria/indicar'
-import { Route as GaleriaJaViRouteImport } from './routes/galeria/ja-vi'
-import { Route as GaleriaQueroVerRouteImport } from './routes/galeria/quero-ver'
+import { Route as GaleriaIndexRouteImport } from './routes/galeria/index'
 import { Route as ImportarIndexRouteImport } from './routes/importar/index'
-import { Route as InicioPularRouteImport } from './routes/inicio/pular'
-import { Route as ListaClonarRouteImport } from './routes/lista/clonar'
-import { Route as ListaCriarRouteImport } from './routes/lista/criar'
-import { Route as ListaExcluirRouteImport } from './routes/lista/excluir'
-import { Route as ListaSalvarRouteImport } from './routes/lista/salvar'
-import { Route as MeusDadosRestaurarRouteImport } from './routes/meus-dados/restaurar'
-import { Route as ModeracaoAcaoRouteImport } from './routes/moderacao/acao'
 import { Route as NomeIdRouteImport } from './routes/nome/$id'
 import { Route as NotasIndexRouteImport } from './routes/notas/index'
-import { Route as NotasEnviarRouteImport } from './routes/notas/enviar'
-import { Route as OperacoesAcaoRouteImport } from './routes/operacoes/acao'
 import { Route as OperacoesRelatorioDotmdRouteImport } from './routes/operacoes/relatorio[.]md'
 import { Route as ParticiparIndexRouteImport } from './routes/participar/index'
 import { Route as ParticiparAvisosRouteImport } from './routes/participar/avisos'
-import { Route as ParticiparCodigoRouteImport } from './routes/participar/codigo'
-import { Route as ParticiparEntrarRouteImport } from './routes/participar/entrar'
-import { Route as ParticiparListaRouteImport } from './routes/participar/lista'
-import { Route as ParticiparSagasRouteImport } from './routes/participar/sagas'
-import { Route as ParticiparVistosRouteImport } from './routes/participar/vistos'
 import { Route as ParticiparVotarRouteImport } from './routes/participar/votar'
-import { Route as ParticiparVotosRouteImport } from './routes/participar/votos'
-import { Route as PerfilPublicoRouteImport } from './routes/perfil/publico'
-import { Route as ReacoesEnviarRouteImport } from './routes/reacoes/enviar'
-import { Route as SagasEnviarRouteImport } from './routes/sagas/enviar'
 import { Route as SerieIdRouteImport } from './routes/serie/$id'
-import { Route as SeriesMarcarRouteImport } from './routes/series/marcar'
 import { Route as OwnerAmigosIndexRouteImport } from './routes/_owner/amigos/index'
 import { Route as OwnerAmigosBloqueadosRouteImport } from './routes/_owner/amigos/bloqueados'
 import { Route as OwnerCasasIndexRouteImport } from './routes/_owner/casas/index'
@@ -76,8 +70,8 @@ import { Route as OwnerCasasNovaRouteImport } from './routes/_owner/casas/nova'
 import { Route as OwnerDiarioIndexRouteImport } from './routes/_owner/diario/index'
 import { Route as OwnerEstatisticasIndexRouteImport } from './routes/_owner/estatisticas/index'
 import { Route as OwnerEstatisticasGrupoRouteImport } from './routes/_owner/estatisticas/grupo'
-import { Route as OwnerGaleriaIndexRouteImport } from './routes/_owner/galeria/index'
 import { Route as OwnerGaleriaAvaliarRouteImport } from './routes/_owner/galeria/avaliar'
+import { Route as OwnerHistoricoIndexRouteImport } from './routes/_owner/historico/index'
 import { Route as OwnerListasIndexRouteImport } from './routes/_owner/listas/index'
 import { Route as OwnerListasIdRouteImport } from './routes/_owner/listas/$id'
 import { Route as OwnerMeuGostoIndexRouteImport } from './routes/_owner/meu-gosto/index'
@@ -93,52 +87,33 @@ import { Route as OwnerPessoasIndexRouteImport } from './routes/_owner/pessoas/i
 import { Route as OwnerPrateleirasNomeRouteImport } from './routes/_owner/prateleiras/$nome'
 import { Route as OwnerSessoesIndexRouteImport } from './routes/_owner/sessoes/index'
 import { Route as OwnerSessoesNovaRouteImport } from './routes/_owner/sessoes/nova'
-import { Route as CasasCasaAcaoRouteImport } from './routes/casas/$casa/acao'
-import { Route as CasasCasaColecaoRouteImport } from './routes/casas/$casa/colecao'
-import { Route as CasasCasaListaRouteImport } from './routes/casas/$casa/lista'
-import { Route as CasasCasaPadroesRouteImport } from './routes/casas/$casa/padroes'
-import { Route as CasasCasaSeriesRouteImport } from './routes/casas/$casa/series'
-import { Route as CasasNovaEnviarRouteImport } from './routes/casas/nova/enviar'
+import { Route as OwnerVoceAjustesRouteImport } from './routes/_owner/voce_.ajustes'
+import { Route as OwnerVocePerfilRouteImport } from './routes/_owner/voce_.perfil'
+import { Route as OwnerVoceSobreRouteImport } from './routes/_owner/voce_.sobre'
+import { Route as ApiCasaActionRouteImport } from './routes/api/casa/$action'
+import { Route as ApiLegendasFileRouteImport } from './routes/api/legendas/$file'
+import { Route as ApiPessoalActionRouteImport } from './routes/api/pessoal/$action'
+import { Route as ApiTvActionRouteImport } from './routes/api/tv/$action'
+import { Route as CartaoFilmeChar123idChar125DotjpgRouteImport } from './routes/cartao/filme/{$id}[.]jpg'
+import { Route as CartaoNomeChar123idChar125DotjpgRouteImport } from './routes/cartao/nome/{$id}[.]jpg'
+import { Route as CartaoPerfilChar123handleChar125DotjpgRouteImport } from './routes/cartao/perfil/{$handle}[.]jpg'
+import { Route as CartaoSerieChar123idChar125DotjpgRouteImport } from './routes/cartao/serie/{$id}[.]jpg'
 import { Route as FeedbackSessaoIndexRouteImport } from './routes/feedback/$sessao/index'
-import { Route as FeedbackSessaoEnviarRouteImport } from './routes/feedback/$sessao/enviar'
 import { Route as FilmeIdIndexRouteImport } from './routes/filme/$id/index'
-import { Route as FilmeIdAcaoRouteImport } from './routes/filme/$id/acao'
 import { Route as FilmeIdListasRouteImport } from './routes/filme/$id/listas'
-import { Route as GaleriaAvaliarEnviarRouteImport } from './routes/galeria/avaliar/enviar'
 import { Route as ImportarPessoaIndexRouteImport } from './routes/importar/$pessoa/index'
-import { Route as ImportarPessoaAcaoRouteImport } from './routes/importar/$pessoa/acao'
-import { Route as MeuGostoComoEscolheEnviarRouteImport } from './routes/meu-gosto/como-escolhe/enviar'
-import { Route as MeuGostoProgramasEnviarRouteImport } from './routes/meu-gosto/programas/enviar'
 import { Route as ParticiparImportarIndexRouteImport } from './routes/participar/importar/index'
-import { Route as ParticiparImportarEnviarRouteImport } from './routes/participar/importar/enviar'
 import { Route as ParticiparIndicarIndexRouteImport } from './routes/participar/indicar/index'
-import { Route as ParticiparIndicarEnviarRouteImport } from './routes/participar/indicar/enviar'
 import { Route as ParticiparPerguntasIndexRouteImport } from './routes/participar/perguntas/index'
-import { Route as ParticiparPerguntasEnviarRouteImport } from './routes/participar/perguntas/enviar'
-import { Route as ParticiparPerguntasGruposRouteImport } from './routes/participar/perguntas/grupos'
-import { Route as PessoasPessoaAcaoRouteImport } from './routes/pessoas/$pessoa/acao'
-import { Route as PessoasPessoaReivindicacaoRouteImport } from './routes/pessoas/$pessoa/reivindicacao'
-import { Route as PessoasPessoaStremioRouteImport } from './routes/pessoas/$pessoa/stremio'
-import { Route as PessoasNovaEnviarRouteImport } from './routes/pessoas/nova/enviar'
 import { Route as SerieIdListasRouteImport } from './routes/serie/$id_.listas'
-import { Route as SessoesSessaoEditarPresentesRouteImport } from './routes/sessoes/$sessao/editar-presentes'
-import { Route as SessoesSessaoEscolherRouteImport } from './routes/sessoes/$sessao/escolher'
-import { Route as SessoesSessaoExcluirRouteImport } from './routes/sessoes/$sessao/excluir'
-import { Route as SessoesSessaoHojeRouteImport } from './routes/sessoes/$sessao/hoje'
-import { Route as SessoesSessaoPerguntasRouteImport } from './routes/sessoes/$sessao/perguntas'
-import { Route as SessoesSessaoReabrirRouteImport } from './routes/sessoes/$sessao/reabrir'
-import { Route as SessoesSessaoResponderRouteImport } from './routes/sessoes/$sessao/responder'
-import { Route as SessoesNovaContarRouteImport } from './routes/sessoes/nova/contar'
-import { Route as SessoesNovaEnviarRouteImport } from './routes/sessoes/nova/enviar'
-import { Route as SessoesNovaPrepararRouteImport } from './routes/sessoes/nova/preparar'
-import { Route as StremioTokenSplatRouteImport } from './routes/stremio/$token/$'
 import { Route as UHandleIndexRouteImport } from './routes/u/$handle/index'
 import { Route as UHandleEstatisticasRouteImport } from './routes/u/$handle/estatisticas'
 import { Route as UHandleSeguidoresRouteImport } from './routes/u/$handle/seguidores'
 import { Route as UHandleSeguindoRouteImport } from './routes/u/$handle/seguindo'
-import { Route as UHandleSeguirRouteImport } from './routes/u/$handle/seguir'
 import { Route as OwnerCasasCasaIndexRouteImport } from './routes/_owner/casas/$casa/index'
 import { Route as OwnerEstatisticasRetrospectivaAnoRouteImport } from './routes/_owner/estatisticas/retrospectiva/$ano'
+import { Route as OwnerOperacoesFalhasNumeroRouteImport } from './routes/_owner/operacoes_.falhas.$numero'
+import { Route as OwnerOperacoesRelatoriosNumeroRouteImport } from './routes/_owner/operacoes_.relatorios.$numero'
 import { Route as OwnerPessoasPessoaIndexRouteImport } from './routes/_owner/pessoas/$pessoa/index'
 import { Route as OwnerPessoasPessoaEntregarRouteImport } from './routes/_owner/pessoas/$pessoa/entregar'
 import { Route as OwnerPessoasPessoaEstatisticasRouteImport } from './routes/_owner/pessoas/$pessoa/estatisticas'
@@ -147,22 +122,37 @@ import { Route as OwnerPessoasPessoaLevarRouteImport } from './routes/_owner/pes
 import { Route as OwnerSessoesSessaoIndexRouteImport } from './routes/_owner/sessoes/$sessao/index'
 import { Route as OwnerSessoesSessaoContarRouteImport } from './routes/_owner/sessoes/$sessao/contar'
 import { Route as OwnerSessoesSessaoPedidoRouteImport } from './routes/_owner/sessoes/$sessao/pedido'
+import { Route as AppAtualizacaoArquivosSplatRouteImport } from './routes/app/atualizacao/arquivos/$'
+import { Route as CartaoListaHandleChar123idChar125DotjpgRouteImport } from './routes/cartao/lista/$handle/{$id}[.]jpg'
 import { Route as ComoFoiSessaoPessoaIndexRouteImport } from './routes/como-foi/$sessao/$pessoa/index'
-import { Route as ComoFoiSessaoPessoaEnviarRouteImport } from './routes/como-foi/$sessao/$pessoa/enviar'
-import { Route as SessoesSessaoPedidoContarRouteImport } from './routes/sessoes/$sessao/pedido/contar'
-import { Route as SessoesSessaoPedidoEnviarRouteImport } from './routes/sessoes/$sessao/pedido/enviar'
 import { Route as UHandleDiarioIdRouteImport } from './routes/u/$handle/diario/$id'
+import { Route as UHandleHistoricoIdRouteImport } from './routes/u/$handle/historico/$id'
 import { Route as UHandleListaIdRouteImport } from './routes/u/$handle/lista/$id'
+import { Route as UHandleViuFilmRouteImport } from './routes/u/$handle/viu/$film'
 import { Route as OwnerCasasCasaRetrospectivaAnoRouteImport } from './routes/_owner/casas/$casa/retrospectiva/$ano'
 import { Route as OwnerPessoasPessoaCompararOutraRouteImport } from './routes/_owner/pessoas/$pessoa/comparar/$outra'
 import { Route as OwnerPessoasPessoaRetrospectivaAnoRouteImport } from './routes/_owner/pessoas/$pessoa/retrospectiva/$ano'
 import { Route as ComoFoiSessaoPessoaGostoIndexRouteImport } from './routes/como-foi/$sessao/$pessoa/gosto/index'
-import { Route as ComoFoiSessaoPessoaGostoEnviarRouteImport } from './routes/como-foi/$sessao/$pessoa/gosto/enviar'
 import { Route as UHandleRetrospectivaAnoIndexRouteImport } from './routes/u/$handle/retrospectiva/$ano/index'
 import { Route as UHandleRetrospectivaAnoImagemDotpngRouteImport } from './routes/u/$handle/retrospectiva/$ano/imagem[.]png'
 
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OwnerRoute = OwnerRouteImport.update({
   id: '/_owner',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BuscarRoute = BuscarRouteImport.update({
+  id: '/buscar',
+  path: '/buscar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ControleRoute = ControleRouteImport.update({
+  id: '/controle',
+  path: '/controle',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreditosRoute = CreditosRouteImport.update({
@@ -180,6 +170,16 @@ const ExemploRoute = ExemploRouteImport.update({
   path: '/exemplo',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ExplorarRoute = ExplorarRouteImport.update({
+  id: '/explorar',
+  path: '/explorar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LancamentosRoute = LancamentosRouteImport.update({
+  id: '/lancamentos',
+  path: '/lancamentos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const MeusDadosDotzipRoute = MeusDadosDotzipRouteImport.update({
   id: '/meus-dados.zip',
   path: '/meus-dados.zip',
@@ -188,6 +188,16 @@ const MeusDadosDotzipRoute = MeusDadosDotzipRouteImport.update({
 const ParticiparRoute = ParticiparRouteImport.update({
   id: '/participar',
   path: '/participar',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PerfisRoute = PerfisRouteImport.update({
+  id: '/perfis',
+  path: '/perfis',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacidadeRoute = PrivacidadeRouteImport.update({
+  id: '/privacidade',
+  path: '/privacidade',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ReivindicarRoute = ReivindicarRouteImport.update({
@@ -200,21 +210,22 @@ const SaudeRoute = SaudeRouteImport.update({
   path: '/saude',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TermosRoute = TermosRouteImport.update({
+  id: '/termos',
+  path: '/termos',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TraktRoute = TraktRouteImport.update({
   id: '/trakt',
   path: '/trakt',
   getParentRoute: () => rootRouteImport,
 } as any)
-const OwnerIndexRoute = OwnerIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => OwnerRoute,
-} as any)
-const OwnerBuscarRoute = OwnerBuscarRouteImport.update({
-  id: '/buscar',
-  path: '/buscar',
-  getParentRoute: () => OwnerRoute,
-} as any)
+const DotwellKnownAssetlinksDotjsonRoute =
+  DotwellKnownAssetlinksDotjsonRouteImport.update({
+    id: '/.well-known/assetlinks.json',
+    path: '/.well-known/assetlinks.json',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const OwnerChegouRoute = OwnerChegouRouteImport.update({
   id: '/chegou',
   path: '/chegou',
@@ -225,19 +236,9 @@ const OwnerDicaRoute = OwnerDicaRouteImport.update({
   path: '/dica',
   getParentRoute: () => OwnerRoute,
 } as any)
-const OwnerExplorarRoute = OwnerExplorarRouteImport.update({
-  id: '/explorar',
-  path: '/explorar',
-  getParentRoute: () => OwnerRoute,
-} as any)
 const OwnerFeedRoute = OwnerFeedRouteImport.update({
   id: '/feed',
   path: '/feed',
-  getParentRoute: () => OwnerRoute,
-} as any)
-const OwnerLancamentosRoute = OwnerLancamentosRouteImport.update({
-  id: '/lancamentos',
-  path: '/lancamentos',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
@@ -245,10 +246,40 @@ const OwnerOperacoesRoute = OwnerOperacoesRouteImport.update({
   path: '/operacoes',
   getParentRoute: () => OwnerRoute,
 } as any)
+const OwnerReproducaoRoute = OwnerReproducaoRouteImport.update({
+  id: '/reproducao',
+  path: '/reproducao',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerTvRoute = OwnerTvRouteImport.update({
+  id: '/tv',
+  path: '/tv',
+  getParentRoute: () => OwnerRoute,
+} as any)
 const OwnerVoceRoute = OwnerVoceRouteImport.update({
   id: '/voce',
   path: '/voce',
   getParentRoute: () => OwnerRoute,
+} as any)
+const AceiteIndexRoute = AceiteIndexRouteImport.update({
+  id: '/aceite/',
+  path: '/aceite/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AceiteExcluirContaRoute = AceiteExcluirContaRouteImport.update({
+  id: '/aceite/excluir-conta',
+  path: '/aceite/excluir-conta',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppAtualizacaoRoute = AppAtualizacaoRouteImport.update({
+  id: '/app/atualizacao',
+  path: '/app/atualizacao',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AvataresSplatRoute = AvataresSplatRouteImport.update({
+  id: '/avatares/$',
+  path: '/avatares/$',
+  getParentRoute: () => rootRouteImport,
 } as any)
 const AvisosChaveRoute = AvisosChaveRouteImport.update({
   id: '/avisos/chave',
@@ -260,14 +291,39 @@ const AvisosInscricaoRoute = AvisosInscricaoRouteImport.update({
   path: '/avisos/inscricao',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ContaExcluirRoute = ContaExcluirRouteImport.update({
-  id: '/conta/excluir',
-  path: '/conta/excluir',
+const CartaoComoFoiDotjpgRoute = CartaoComoFoiDotjpgRouteImport.update({
+  id: '/cartao/como-foi.jpg',
+  path: '/cartao/como-foi.jpg',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DiarioEnviarRoute = DiarioEnviarRouteImport.update({
-  id: '/diario/enviar',
-  path: '/diario/enviar',
+const CartaoExplorarDotjpgRoute = CartaoExplorarDotjpgRouteImport.update({
+  id: '/cartao/explorar.jpg',
+  path: '/cartao/explorar.jpg',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CartaoFinderDotjpgRoute = CartaoFinderDotjpgRouteImport.update({
+  id: '/cartao/finder.jpg',
+  path: '/cartao/finder.jpg',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CartaoHistoricoDotjpgRoute = CartaoHistoricoDotjpgRouteImport.update({
+  id: '/cartao/historico.jpg',
+  path: '/cartao/historico.jpg',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CartaoLancamentosDotjpgRoute = CartaoLancamentosDotjpgRouteImport.update({
+  id: '/cartao/lancamentos.jpg',
+  path: '/cartao/lancamentos.jpg',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CartaoSessaoDotjpgRoute = CartaoSessaoDotjpgRouteImport.update({
+  id: '/cartao/sessao.jpg',
+  path: '/cartao/sessao.jpg',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CreditosBibliotecasRoute = CreditosBibliotecasRouteImport.update({
+  id: '/creditos_/bibliotecas',
+  path: '/creditos/bibliotecas',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ExportarIndexRoute = ExportarIndexRouteImport.update({
@@ -308,64 +364,14 @@ const FilaIndexRoute = FilaIndexRouteImport.update({
   path: '/fila/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const FilaAcaoRoute = FilaAcaoRouteImport.update({
-  id: '/fila/acao',
-  path: '/fila/acao',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const GaleriaIndicarRoute = GaleriaIndicarRouteImport.update({
-  id: '/galeria/indicar',
-  path: '/galeria/indicar',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const GaleriaJaViRoute = GaleriaJaViRouteImport.update({
-  id: '/galeria/ja-vi',
-  path: '/galeria/ja-vi',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const GaleriaQueroVerRoute = GaleriaQueroVerRouteImport.update({
-  id: '/galeria/quero-ver',
-  path: '/galeria/quero-ver',
+const GaleriaIndexRoute = GaleriaIndexRouteImport.update({
+  id: '/galeria/',
+  path: '/galeria/',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ImportarIndexRoute = ImportarIndexRouteImport.update({
   id: '/importar/',
   path: '/importar/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const InicioPularRoute = InicioPularRouteImport.update({
-  id: '/inicio/pular',
-  path: '/inicio/pular',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ListaClonarRoute = ListaClonarRouteImport.update({
-  id: '/lista/clonar',
-  path: '/lista/clonar',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ListaCriarRoute = ListaCriarRouteImport.update({
-  id: '/lista/criar',
-  path: '/lista/criar',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ListaExcluirRoute = ListaExcluirRouteImport.update({
-  id: '/lista/excluir',
-  path: '/lista/excluir',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ListaSalvarRoute = ListaSalvarRouteImport.update({
-  id: '/lista/salvar',
-  path: '/lista/salvar',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const MeusDadosRestaurarRoute = MeusDadosRestaurarRouteImport.update({
-  id: '/meus-dados/restaurar',
-  path: '/meus-dados/restaurar',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ModeracaoAcaoRoute = ModeracaoAcaoRouteImport.update({
-  id: '/moderacao/acao',
-  path: '/moderacao/acao',
   getParentRoute: () => rootRouteImport,
 } as any)
 const NomeIdRoute = NomeIdRouteImport.update({
@@ -376,16 +382,6 @@ const NomeIdRoute = NomeIdRouteImport.update({
 const NotasIndexRoute = NotasIndexRouteImport.update({
   id: '/notas/',
   path: '/notas/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const NotasEnviarRoute = NotasEnviarRouteImport.update({
-  id: '/notas/enviar',
-  path: '/notas/enviar',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OperacoesAcaoRoute = OperacoesAcaoRouteImport.update({
-  id: '/operacoes/acao',
-  path: '/operacoes/acao',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OperacoesRelatorioDotmdRoute = OperacoesRelatorioDotmdRouteImport.update({
@@ -403,64 +399,14 @@ const ParticiparAvisosRoute = ParticiparAvisosRouteImport.update({
   path: '/avisos',
   getParentRoute: () => ParticiparRoute,
 } as any)
-const ParticiparCodigoRoute = ParticiparCodigoRouteImport.update({
-  id: '/codigo',
-  path: '/codigo',
-  getParentRoute: () => ParticiparRoute,
-} as any)
-const ParticiparEntrarRoute = ParticiparEntrarRouteImport.update({
-  id: '/entrar',
-  path: '/entrar',
-  getParentRoute: () => ParticiparRoute,
-} as any)
-const ParticiparListaRoute = ParticiparListaRouteImport.update({
-  id: '/lista',
-  path: '/lista',
-  getParentRoute: () => ParticiparRoute,
-} as any)
-const ParticiparSagasRoute = ParticiparSagasRouteImport.update({
-  id: '/sagas',
-  path: '/sagas',
-  getParentRoute: () => ParticiparRoute,
-} as any)
-const ParticiparVistosRoute = ParticiparVistosRouteImport.update({
-  id: '/vistos',
-  path: '/vistos',
-  getParentRoute: () => ParticiparRoute,
-} as any)
 const ParticiparVotarRoute = ParticiparVotarRouteImport.update({
   id: '/votar',
   path: '/votar',
   getParentRoute: () => ParticiparRoute,
 } as any)
-const ParticiparVotosRoute = ParticiparVotosRouteImport.update({
-  id: '/votos',
-  path: '/votos',
-  getParentRoute: () => ParticiparRoute,
-} as any)
-const PerfilPublicoRoute = PerfilPublicoRouteImport.update({
-  id: '/perfil/publico',
-  path: '/perfil/publico',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ReacoesEnviarRoute = ReacoesEnviarRouteImport.update({
-  id: '/reacoes/enviar',
-  path: '/reacoes/enviar',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SagasEnviarRoute = SagasEnviarRouteImport.update({
-  id: '/sagas/enviar',
-  path: '/sagas/enviar',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SerieIdRoute = SerieIdRouteImport.update({
   id: '/serie/$id',
   path: '/serie/$id',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SeriesMarcarRoute = SeriesMarcarRouteImport.update({
-  id: '/series/marcar',
-  path: '/series/marcar',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OwnerAmigosIndexRoute = OwnerAmigosIndexRouteImport.update({
@@ -498,14 +444,14 @@ const OwnerEstatisticasGrupoRoute = OwnerEstatisticasGrupoRouteImport.update({
   path: '/estatisticas/grupo',
   getParentRoute: () => OwnerRoute,
 } as any)
-const OwnerGaleriaIndexRoute = OwnerGaleriaIndexRouteImport.update({
-  id: '/galeria/',
-  path: '/galeria/',
-  getParentRoute: () => OwnerRoute,
-} as any)
 const OwnerGaleriaAvaliarRoute = OwnerGaleriaAvaliarRouteImport.update({
   id: '/galeria/avaliar',
   path: '/galeria/avaliar',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerHistoricoIndexRoute = OwnerHistoricoIndexRouteImport.update({
+  id: '/historico/',
+  path: '/historico/',
   getParentRoute: () => OwnerRoute,
 } as any)
 const OwnerListasIndexRoute = OwnerListasIndexRouteImport.update({
@@ -585,44 +531,68 @@ const OwnerSessoesNovaRoute = OwnerSessoesNovaRouteImport.update({
   path: '/sessoes/nova',
   getParentRoute: () => OwnerRoute,
 } as any)
-const CasasCasaAcaoRoute = CasasCasaAcaoRouteImport.update({
-  id: '/casas/$casa/acao',
-  path: '/casas/$casa/acao',
+const OwnerVoceAjustesRoute = OwnerVoceAjustesRouteImport.update({
+  id: '/voce_/ajustes',
+  path: '/voce/ajustes',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerVocePerfilRoute = OwnerVocePerfilRouteImport.update({
+  id: '/voce_/perfil',
+  path: '/voce/perfil',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const OwnerVoceSobreRoute = OwnerVoceSobreRouteImport.update({
+  id: '/voce_/sobre',
+  path: '/voce/sobre',
+  getParentRoute: () => OwnerRoute,
+} as any)
+const ApiCasaActionRoute = ApiCasaActionRouteImport.update({
+  id: '/api/casa/$action',
+  path: '/api/casa/$action',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CasasCasaColecaoRoute = CasasCasaColecaoRouteImport.update({
-  id: '/casas/$casa/colecao',
-  path: '/casas/$casa/colecao',
+const ApiLegendasFileRoute = ApiLegendasFileRouteImport.update({
+  id: '/api/legendas/$file',
+  path: '/api/legendas/$file',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CasasCasaListaRoute = CasasCasaListaRouteImport.update({
-  id: '/casas/$casa/lista',
-  path: '/casas/$casa/lista',
+const ApiPessoalActionRoute = ApiPessoalActionRouteImport.update({
+  id: '/api/pessoal/$action',
+  path: '/api/pessoal/$action',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CasasCasaPadroesRoute = CasasCasaPadroesRouteImport.update({
-  id: '/casas/$casa/padroes',
-  path: '/casas/$casa/padroes',
+const ApiTvActionRoute = ApiTvActionRouteImport.update({
+  id: '/api/tv/$action',
+  path: '/api/tv/$action',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CasasCasaSeriesRoute = CasasCasaSeriesRouteImport.update({
-  id: '/casas/$casa/series',
-  path: '/casas/$casa/series',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const CasasNovaEnviarRoute = CasasNovaEnviarRouteImport.update({
-  id: '/casas/nova/enviar',
-  path: '/casas/nova/enviar',
-  getParentRoute: () => rootRouteImport,
-} as any)
+const CartaoFilmeChar123idChar125DotjpgRoute =
+  CartaoFilmeChar123idChar125DotjpgRouteImport.update({
+    id: '/cartao/filme/{$id}.jpg',
+    path: '/cartao/filme/{$id}.jpg',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const CartaoNomeChar123idChar125DotjpgRoute =
+  CartaoNomeChar123idChar125DotjpgRouteImport.update({
+    id: '/cartao/nome/{$id}.jpg',
+    path: '/cartao/nome/{$id}.jpg',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const CartaoPerfilChar123handleChar125DotjpgRoute =
+  CartaoPerfilChar123handleChar125DotjpgRouteImport.update({
+    id: '/cartao/perfil/{$handle}.jpg',
+    path: '/cartao/perfil/{$handle}.jpg',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const CartaoSerieChar123idChar125DotjpgRoute =
+  CartaoSerieChar123idChar125DotjpgRouteImport.update({
+    id: '/cartao/serie/{$id}.jpg',
+    path: '/cartao/serie/{$id}.jpg',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const FeedbackSessaoIndexRoute = FeedbackSessaoIndexRouteImport.update({
   id: '/feedback/$sessao/',
   path: '/feedback/$sessao/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const FeedbackSessaoEnviarRoute = FeedbackSessaoEnviarRouteImport.update({
-  id: '/feedback/$sessao/enviar',
-  path: '/feedback/$sessao/enviar',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FilmeIdIndexRoute = FilmeIdIndexRouteImport.update({
@@ -630,19 +600,9 @@ const FilmeIdIndexRoute = FilmeIdIndexRouteImport.update({
   path: '/filme/$id/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const FilmeIdAcaoRoute = FilmeIdAcaoRouteImport.update({
-  id: '/filme/$id/acao',
-  path: '/filme/$id/acao',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const FilmeIdListasRoute = FilmeIdListasRouteImport.update({
   id: '/filme/$id/listas',
   path: '/filme/$id/listas',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const GaleriaAvaliarEnviarRoute = GaleriaAvaliarEnviarRouteImport.update({
-  id: '/galeria/avaliar/enviar',
-  path: '/galeria/avaliar/enviar',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ImportarPessoaIndexRoute = ImportarPessoaIndexRouteImport.update({
@@ -650,41 +610,14 @@ const ImportarPessoaIndexRoute = ImportarPessoaIndexRouteImport.update({
   path: '/importar/$pessoa/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const ImportarPessoaAcaoRoute = ImportarPessoaAcaoRouteImport.update({
-  id: '/importar/$pessoa/acao',
-  path: '/importar/$pessoa/acao',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const MeuGostoComoEscolheEnviarRoute =
-  MeuGostoComoEscolheEnviarRouteImport.update({
-    id: '/meu-gosto/como-escolhe/enviar',
-    path: '/meu-gosto/como-escolhe/enviar',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const MeuGostoProgramasEnviarRoute = MeuGostoProgramasEnviarRouteImport.update({
-  id: '/meu-gosto/programas/enviar',
-  path: '/meu-gosto/programas/enviar',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ParticiparImportarIndexRoute = ParticiparImportarIndexRouteImport.update({
   id: '/importar/',
   path: '/importar/',
   getParentRoute: () => ParticiparRoute,
 } as any)
-const ParticiparImportarEnviarRoute =
-  ParticiparImportarEnviarRouteImport.update({
-    id: '/importar/enviar',
-    path: '/importar/enviar',
-    getParentRoute: () => ParticiparRoute,
-  } as any)
 const ParticiparIndicarIndexRoute = ParticiparIndicarIndexRouteImport.update({
   id: '/indicar/',
   path: '/indicar/',
-  getParentRoute: () => ParticiparRoute,
-} as any)
-const ParticiparIndicarEnviarRoute = ParticiparIndicarEnviarRouteImport.update({
-  id: '/indicar/enviar',
-  path: '/indicar/enviar',
   getParentRoute: () => ParticiparRoute,
 } as any)
 const ParticiparPerguntasIndexRoute =
@@ -693,98 +626,9 @@ const ParticiparPerguntasIndexRoute =
     path: '/perguntas/',
     getParentRoute: () => ParticiparRoute,
   } as any)
-const ParticiparPerguntasEnviarRoute =
-  ParticiparPerguntasEnviarRouteImport.update({
-    id: '/perguntas/enviar',
-    path: '/perguntas/enviar',
-    getParentRoute: () => ParticiparRoute,
-  } as any)
-const ParticiparPerguntasGruposRoute =
-  ParticiparPerguntasGruposRouteImport.update({
-    id: '/perguntas/grupos',
-    path: '/perguntas/grupos',
-    getParentRoute: () => ParticiparRoute,
-  } as any)
-const PessoasPessoaAcaoRoute = PessoasPessoaAcaoRouteImport.update({
-  id: '/pessoas/$pessoa/acao',
-  path: '/pessoas/$pessoa/acao',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PessoasPessoaReivindicacaoRoute =
-  PessoasPessoaReivindicacaoRouteImport.update({
-    id: '/pessoas/$pessoa/reivindicacao',
-    path: '/pessoas/$pessoa/reivindicacao',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const PessoasPessoaStremioRoute = PessoasPessoaStremioRouteImport.update({
-  id: '/pessoas/$pessoa/stremio',
-  path: '/pessoas/$pessoa/stremio',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const PessoasNovaEnviarRoute = PessoasNovaEnviarRouteImport.update({
-  id: '/pessoas/nova/enviar',
-  path: '/pessoas/nova/enviar',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const SerieIdListasRoute = SerieIdListasRouteImport.update({
   id: '/serie/$id_/listas',
   path: '/serie/$id/listas',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SessoesSessaoEditarPresentesRoute =
-  SessoesSessaoEditarPresentesRouteImport.update({
-    id: '/sessoes/$sessao/editar-presentes',
-    path: '/sessoes/$sessao/editar-presentes',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const SessoesSessaoEscolherRoute = SessoesSessaoEscolherRouteImport.update({
-  id: '/sessoes/$sessao/escolher',
-  path: '/sessoes/$sessao/escolher',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SessoesSessaoExcluirRoute = SessoesSessaoExcluirRouteImport.update({
-  id: '/sessoes/$sessao/excluir',
-  path: '/sessoes/$sessao/excluir',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SessoesSessaoHojeRoute = SessoesSessaoHojeRouteImport.update({
-  id: '/sessoes/$sessao/hoje',
-  path: '/sessoes/$sessao/hoje',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SessoesSessaoPerguntasRoute = SessoesSessaoPerguntasRouteImport.update({
-  id: '/sessoes/$sessao/perguntas',
-  path: '/sessoes/$sessao/perguntas',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SessoesSessaoReabrirRoute = SessoesSessaoReabrirRouteImport.update({
-  id: '/sessoes/$sessao/reabrir',
-  path: '/sessoes/$sessao/reabrir',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SessoesSessaoResponderRoute = SessoesSessaoResponderRouteImport.update({
-  id: '/sessoes/$sessao/responder',
-  path: '/sessoes/$sessao/responder',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SessoesNovaContarRoute = SessoesNovaContarRouteImport.update({
-  id: '/sessoes/nova/contar',
-  path: '/sessoes/nova/contar',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SessoesNovaEnviarRoute = SessoesNovaEnviarRouteImport.update({
-  id: '/sessoes/nova/enviar',
-  path: '/sessoes/nova/enviar',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SessoesNovaPrepararRoute = SessoesNovaPrepararRouteImport.update({
-  id: '/sessoes/nova/preparar',
-  path: '/sessoes/nova/preparar',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const StremioTokenSplatRoute = StremioTokenSplatRouteImport.update({
-  id: '/stremio/$token/$',
-  path: '/stremio/$token/$',
   getParentRoute: () => rootRouteImport,
 } as any)
 const UHandleIndexRoute = UHandleIndexRouteImport.update({
@@ -807,11 +651,6 @@ const UHandleSeguindoRoute = UHandleSeguindoRouteImport.update({
   path: '/u/$handle/seguindo',
   getParentRoute: () => rootRouteImport,
 } as any)
-const UHandleSeguirRoute = UHandleSeguirRouteImport.update({
-  id: '/u/$handle/seguir',
-  path: '/u/$handle/seguir',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const OwnerCasasCasaIndexRoute = OwnerCasasCasaIndexRouteImport.update({
   id: '/casas/$casa/',
   path: '/casas/$casa/',
@@ -821,6 +660,18 @@ const OwnerEstatisticasRetrospectivaAnoRoute =
   OwnerEstatisticasRetrospectivaAnoRouteImport.update({
     id: '/estatisticas/retrospectiva/$ano',
     path: '/estatisticas/retrospectiva/$ano',
+    getParentRoute: () => OwnerRoute,
+  } as any)
+const OwnerOperacoesFalhasNumeroRoute =
+  OwnerOperacoesFalhasNumeroRouteImport.update({
+    id: '/operacoes_/falhas/$numero',
+    path: '/operacoes/falhas/$numero',
+    getParentRoute: () => OwnerRoute,
+  } as any)
+const OwnerOperacoesRelatoriosNumeroRoute =
+  OwnerOperacoesRelatoriosNumeroRouteImport.update({
+    id: '/operacoes_/relatorios/$numero',
+    path: '/operacoes/relatorios/$numero',
     getParentRoute: () => OwnerRoute,
   } as any)
 const OwnerPessoasPessoaIndexRoute = OwnerPessoasPessoaIndexRouteImport.update({
@@ -868,28 +719,22 @@ const OwnerSessoesSessaoPedidoRoute =
     path: '/sessoes/$sessao/pedido',
     getParentRoute: () => OwnerRoute,
   } as any)
+const AppAtualizacaoArquivosSplatRoute =
+  AppAtualizacaoArquivosSplatRouteImport.update({
+    id: '/arquivos/$',
+    path: '/arquivos/$',
+    getParentRoute: () => AppAtualizacaoRoute,
+  } as any)
+const CartaoListaHandleChar123idChar125DotjpgRoute =
+  CartaoListaHandleChar123idChar125DotjpgRouteImport.update({
+    id: '/cartao/lista/$handle/{$id}.jpg',
+    path: '/cartao/lista/$handle/{$id}.jpg',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ComoFoiSessaoPessoaIndexRoute =
   ComoFoiSessaoPessoaIndexRouteImport.update({
     id: '/como-foi/$sessao/$pessoa/',
     path: '/como-foi/$sessao/$pessoa/',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const ComoFoiSessaoPessoaEnviarRoute =
-  ComoFoiSessaoPessoaEnviarRouteImport.update({
-    id: '/como-foi/$sessao/$pessoa/enviar',
-    path: '/como-foi/$sessao/$pessoa/enviar',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const SessoesSessaoPedidoContarRoute =
-  SessoesSessaoPedidoContarRouteImport.update({
-    id: '/sessoes/$sessao/pedido/contar',
-    path: '/sessoes/$sessao/pedido/contar',
-    getParentRoute: () => rootRouteImport,
-  } as any)
-const SessoesSessaoPedidoEnviarRoute =
-  SessoesSessaoPedidoEnviarRouteImport.update({
-    id: '/sessoes/$sessao/pedido/enviar',
-    path: '/sessoes/$sessao/pedido/enviar',
     getParentRoute: () => rootRouteImport,
   } as any)
 const UHandleDiarioIdRoute = UHandleDiarioIdRouteImport.update({
@@ -897,9 +742,19 @@ const UHandleDiarioIdRoute = UHandleDiarioIdRouteImport.update({
   path: '/u/$handle/diario/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const UHandleHistoricoIdRoute = UHandleHistoricoIdRouteImport.update({
+  id: '/u/$handle/historico/$id',
+  path: '/u/$handle/historico/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UHandleListaIdRoute = UHandleListaIdRouteImport.update({
   id: '/u/$handle/lista/$id',
   path: '/u/$handle/lista/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UHandleViuFilmRoute = UHandleViuFilmRouteImport.update({
+  id: '/u/$handle/viu/$film',
+  path: '/u/$handle/viu/$film',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OwnerCasasCasaRetrospectivaAnoRoute =
@@ -926,12 +781,6 @@ const ComoFoiSessaoPessoaGostoIndexRoute =
     path: '/como-foi/$sessao/$pessoa/gosto/',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ComoFoiSessaoPessoaGostoEnviarRoute =
-  ComoFoiSessaoPessoaGostoEnviarRouteImport.update({
-    id: '/como-foi/$sessao/$pessoa/gosto/enviar',
-    path: '/como-foi/$sessao/$pessoa/gosto/enviar',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const UHandleRetrospectivaAnoIndexRoute =
   UHandleRetrospectivaAnoIndexRouteImport.update({
     id: '/u/$handle/retrospectiva/$ano/',
@@ -946,62 +795,56 @@ const UHandleRetrospectivaAnoImagemDotpngRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof OwnerIndexRoute
+  '/': typeof IndexRoute
+  '/buscar': typeof BuscarRoute
+  '/controle': typeof ControleRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
   '/exemplo': typeof ExemploRoute
+  '/explorar': typeof ExplorarRoute
+  '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/participar': typeof ParticiparRouteWithChildren
+  '/perfis': typeof PerfisRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
+  '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
-  '/buscar': typeof OwnerBuscarRoute
+  '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
-  '/explorar': typeof OwnerExplorarRoute
   '/feed': typeof OwnerFeedRoute
-  '/lancamentos': typeof OwnerLancamentosRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/reproducao': typeof OwnerReproducaoRoute
+  '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
+  '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
+  '/app/atualizacao': typeof AppAtualizacaoRouteWithChildren
+  '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
-  '/conta/excluir': typeof ContaExcluirRoute
-  '/diario/enviar': typeof DiarioEnviarRoute
+  '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
+  '/cartao/explorar.jpg': typeof CartaoExplorarDotjpgRoute
+  '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
+  '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
+  '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
+  '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
+  '/creditos/bibliotecas': typeof CreditosBibliotecasRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
-  '/fila/acao': typeof FilaAcaoRoute
-  '/galeria/indicar': typeof GaleriaIndicarRoute
-  '/galeria/ja-vi': typeof GaleriaJaViRoute
-  '/galeria/quero-ver': typeof GaleriaQueroVerRoute
-  '/inicio/pular': typeof InicioPularRoute
-  '/lista/clonar': typeof ListaClonarRoute
-  '/lista/criar': typeof ListaCriarRoute
-  '/lista/excluir': typeof ListaExcluirRoute
-  '/lista/salvar': typeof ListaSalvarRoute
-  '/meus-dados/restaurar': typeof MeusDadosRestaurarRoute
-  '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/nome/$id': typeof NomeIdRoute
-  '/notas/enviar': typeof NotasEnviarRoute
-  '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/participar/avisos': typeof ParticiparAvisosRoute
-  '/participar/codigo': typeof ParticiparCodigoRoute
-  '/participar/entrar': typeof ParticiparEntrarRoute
-  '/participar/lista': typeof ParticiparListaRoute
-  '/participar/sagas': typeof ParticiparSagasRoute
-  '/participar/vistos': typeof ParticiparVistosRoute
   '/participar/votar': typeof ParticiparVotarRoute
-  '/participar/votos': typeof ParticiparVotosRoute
-  '/perfil/publico': typeof PerfilPublicoRoute
-  '/reacoes/enviar': typeof ReacoesEnviarRoute
-  '/sagas/enviar': typeof SagasEnviarRoute
   '/serie/$id': typeof SerieIdRoute
-  '/series/marcar': typeof SeriesMarcarRoute
+  '/aceite/': typeof AceiteIndexRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
   '/fila/': typeof FilaIndexRoute
+  '/galeria/': typeof GaleriaIndexRoute
   '/importar/': typeof ImportarIndexRoute
   '/notas/': typeof NotasIndexRoute
   '/participar/': typeof ParticiparIndexRoute
@@ -1020,48 +863,27 @@ export interface FileRoutesByFullPath {
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
-  '/casas/$casa/acao': typeof CasasCasaAcaoRoute
-  '/casas/$casa/colecao': typeof CasasCasaColecaoRoute
-  '/casas/$casa/lista': typeof CasasCasaListaRoute
-  '/casas/$casa/padroes': typeof CasasCasaPadroesRoute
-  '/casas/$casa/series': typeof CasasCasaSeriesRoute
-  '/casas/nova/enviar': typeof CasasNovaEnviarRoute
-  '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
-  '/filme/$id/acao': typeof FilmeIdAcaoRoute
+  '/voce/ajustes': typeof OwnerVoceAjustesRoute
+  '/voce/perfil': typeof OwnerVocePerfilRoute
+  '/voce/sobre': typeof OwnerVoceSobreRoute
+  '/api/casa/$action': typeof ApiCasaActionRoute
+  '/api/legendas/$file': typeof ApiLegendasFileRoute
+  '/api/pessoal/$action': typeof ApiPessoalActionRoute
+  '/api/tv/$action': typeof ApiTvActionRoute
+  '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
+  '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
+  '/cartao/perfil/{$handle}.jpg': typeof CartaoPerfilChar123handleChar125DotjpgRoute
+  '/cartao/serie/{$id}.jpg': typeof CartaoSerieChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
-  '/galeria/avaliar/enviar': typeof GaleriaAvaliarEnviarRoute
-  '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
-  '/meu-gosto/como-escolhe/enviar': typeof MeuGostoComoEscolheEnviarRoute
-  '/meu-gosto/programas/enviar': typeof MeuGostoProgramasEnviarRoute
-  '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
-  '/participar/indicar/enviar': typeof ParticiparIndicarEnviarRoute
-  '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
-  '/participar/perguntas/grupos': typeof ParticiparPerguntasGruposRoute
-  '/pessoas/$pessoa/acao': typeof PessoasPessoaAcaoRoute
-  '/pessoas/$pessoa/reivindicacao': typeof PessoasPessoaReivindicacaoRoute
-  '/pessoas/$pessoa/stremio': typeof PessoasPessoaStremioRoute
-  '/pessoas/nova/enviar': typeof PessoasNovaEnviarRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
-  '/sessoes/$sessao/editar-presentes': typeof SessoesSessaoEditarPresentesRoute
-  '/sessoes/$sessao/escolher': typeof SessoesSessaoEscolherRoute
-  '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
-  '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
-  '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
-  '/sessoes/$sessao/reabrir': typeof SessoesSessaoReabrirRoute
-  '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
-  '/sessoes/nova/contar': typeof SessoesNovaContarRoute
-  '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
-  '/sessoes/nova/preparar': typeof SessoesNovaPrepararRoute
-  '/stremio/$token/$': typeof StremioTokenSplatRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
-  '/u/$handle/seguir': typeof UHandleSeguirRoute
   '/amigos/': typeof OwnerAmigosIndexRoute
   '/casas/': typeof OwnerCasasIndexRoute
   '/diario/': typeof OwnerDiarioIndexRoute
   '/estatisticas/': typeof OwnerEstatisticasIndexRoute
-  '/galeria/': typeof OwnerGaleriaIndexRoute
+  '/historico/': typeof OwnerHistoricoIndexRoute
   '/listas/': typeof OwnerListasIndexRoute
   '/meu-gosto/': typeof OwnerMeuGostoIndexRoute
   '/pessoas/': typeof OwnerPessoasIndexRoute
@@ -1074,17 +896,20 @@ export interface FileRoutesByFullPath {
   '/participar/perguntas/': typeof ParticiparPerguntasIndexRoute
   '/u/$handle/': typeof UHandleIndexRoute
   '/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
+  '/operacoes/falhas/$numero': typeof OwnerOperacoesFalhasNumeroRoute
+  '/operacoes/relatorios/$numero': typeof OwnerOperacoesRelatoriosNumeroRoute
   '/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
   '/pessoas/$pessoa/levar': typeof OwnerPessoasPessoaLevarRoute
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
-  '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
-  '/sessoes/$sessao/pedido/contar': typeof SessoesSessaoPedidoContarRoute
-  '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
+  '/app/atualizacao/arquivos/$': typeof AppAtualizacaoArquivosSplatRoute
+  '/cartao/lista/$handle/{$id}.jpg': typeof CartaoListaHandleChar123idChar125DotjpgRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
+  '/u/$handle/historico/$id': typeof UHandleHistoricoIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
+  '/u/$handle/viu/$film': typeof UHandleViuFilmRoute
   '/casas/$casa/': typeof OwnerCasasCasaIndexRoute
   '/pessoas/$pessoa/': typeof OwnerPessoasPessoaIndexRoute
   '/sessoes/$sessao/': typeof OwnerSessoesSessaoIndexRoute
@@ -1092,67 +917,60 @@ export interface FileRoutesByFullPath {
   '/casas/$casa/retrospectiva/$ano': typeof OwnerCasasCasaRetrospectivaAnoRoute
   '/pessoas/$pessoa/comparar/$outra': typeof OwnerPessoasPessoaCompararOutraRoute
   '/pessoas/$pessoa/retrospectiva/$ano': typeof OwnerPessoasPessoaRetrospectivaAnoRoute
-  '/como-foi/$sessao/$pessoa/gosto/enviar': typeof ComoFoiSessaoPessoaGostoEnviarRoute
   '/u/$handle/retrospectiva/$ano/imagem.png': typeof UHandleRetrospectivaAnoImagemDotpngRoute
   '/como-foi/$sessao/$pessoa/gosto/': typeof ComoFoiSessaoPessoaGostoIndexRoute
   '/u/$handle/retrospectiva/$ano/': typeof UHandleRetrospectivaAnoIndexRoute
 }
 export interface FileRoutesByTo {
+  '/': typeof IndexRoute
+  '/buscar': typeof BuscarRoute
+  '/controle': typeof ControleRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
   '/exemplo': typeof ExemploRoute
+  '/explorar': typeof ExplorarRoute
+  '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
+  '/perfis': typeof PerfisRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
+  '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
-  '/buscar': typeof OwnerBuscarRoute
+  '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/chegou': typeof OwnerChegouRoute
   '/dica': typeof OwnerDicaRoute
-  '/explorar': typeof OwnerExplorarRoute
   '/feed': typeof OwnerFeedRoute
-  '/lancamentos': typeof OwnerLancamentosRoute
   '/operacoes': typeof OwnerOperacoesRoute
+  '/reproducao': typeof OwnerReproducaoRoute
+  '/tv': typeof OwnerTvRoute
   '/voce': typeof OwnerVoceRoute
+  '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
+  '/app/atualizacao': typeof AppAtualizacaoRouteWithChildren
+  '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
-  '/conta/excluir': typeof ContaExcluirRoute
-  '/diario/enviar': typeof DiarioEnviarRoute
+  '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
+  '/cartao/explorar.jpg': typeof CartaoExplorarDotjpgRoute
+  '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
+  '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
+  '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
+  '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
+  '/creditos/bibliotecas': typeof CreditosBibliotecasRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
-  '/fila/acao': typeof FilaAcaoRoute
-  '/galeria/indicar': typeof GaleriaIndicarRoute
-  '/galeria/ja-vi': typeof GaleriaJaViRoute
-  '/galeria/quero-ver': typeof GaleriaQueroVerRoute
-  '/inicio/pular': typeof InicioPularRoute
-  '/lista/clonar': typeof ListaClonarRoute
-  '/lista/criar': typeof ListaCriarRoute
-  '/lista/excluir': typeof ListaExcluirRoute
-  '/lista/salvar': typeof ListaSalvarRoute
-  '/meus-dados/restaurar': typeof MeusDadosRestaurarRoute
-  '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/nome/$id': typeof NomeIdRoute
-  '/notas/enviar': typeof NotasEnviarRoute
-  '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/participar/avisos': typeof ParticiparAvisosRoute
-  '/participar/codigo': typeof ParticiparCodigoRoute
-  '/participar/entrar': typeof ParticiparEntrarRoute
-  '/participar/lista': typeof ParticiparListaRoute
-  '/participar/sagas': typeof ParticiparSagasRoute
-  '/participar/vistos': typeof ParticiparVistosRoute
   '/participar/votar': typeof ParticiparVotarRoute
-  '/participar/votos': typeof ParticiparVotosRoute
-  '/perfil/publico': typeof PerfilPublicoRoute
-  '/reacoes/enviar': typeof ReacoesEnviarRoute
-  '/sagas/enviar': typeof SagasEnviarRoute
   '/serie/$id': typeof SerieIdRoute
-  '/series/marcar': typeof SeriesMarcarRoute
-  '/': typeof OwnerIndexRoute
+  '/aceite': typeof AceiteIndexRoute
   '/exportar': typeof ExportarIndexRoute
   '/feedback': typeof FeedbackIndexRoute
   '/fila': typeof FilaIndexRoute
+  '/galeria': typeof GaleriaIndexRoute
   '/importar': typeof ImportarIndexRoute
   '/notas': typeof NotasIndexRoute
   '/participar': typeof ParticiparIndexRoute
@@ -1171,48 +989,27 @@ export interface FileRoutesByTo {
   '/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/sessoes/nova': typeof OwnerSessoesNovaRoute
-  '/casas/$casa/acao': typeof CasasCasaAcaoRoute
-  '/casas/$casa/colecao': typeof CasasCasaColecaoRoute
-  '/casas/$casa/lista': typeof CasasCasaListaRoute
-  '/casas/$casa/padroes': typeof CasasCasaPadroesRoute
-  '/casas/$casa/series': typeof CasasCasaSeriesRoute
-  '/casas/nova/enviar': typeof CasasNovaEnviarRoute
-  '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
-  '/filme/$id/acao': typeof FilmeIdAcaoRoute
+  '/voce/ajustes': typeof OwnerVoceAjustesRoute
+  '/voce/perfil': typeof OwnerVocePerfilRoute
+  '/voce/sobre': typeof OwnerVoceSobreRoute
+  '/api/casa/$action': typeof ApiCasaActionRoute
+  '/api/legendas/$file': typeof ApiLegendasFileRoute
+  '/api/pessoal/$action': typeof ApiPessoalActionRoute
+  '/api/tv/$action': typeof ApiTvActionRoute
+  '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
+  '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
+  '/cartao/perfil/{$handle}.jpg': typeof CartaoPerfilChar123handleChar125DotjpgRoute
+  '/cartao/serie/{$id}.jpg': typeof CartaoSerieChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
-  '/galeria/avaliar/enviar': typeof GaleriaAvaliarEnviarRoute
-  '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
-  '/meu-gosto/como-escolhe/enviar': typeof MeuGostoComoEscolheEnviarRoute
-  '/meu-gosto/programas/enviar': typeof MeuGostoProgramasEnviarRoute
-  '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
-  '/participar/indicar/enviar': typeof ParticiparIndicarEnviarRoute
-  '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
-  '/participar/perguntas/grupos': typeof ParticiparPerguntasGruposRoute
-  '/pessoas/$pessoa/acao': typeof PessoasPessoaAcaoRoute
-  '/pessoas/$pessoa/reivindicacao': typeof PessoasPessoaReivindicacaoRoute
-  '/pessoas/$pessoa/stremio': typeof PessoasPessoaStremioRoute
-  '/pessoas/nova/enviar': typeof PessoasNovaEnviarRoute
   '/serie/$id/listas': typeof SerieIdListasRoute
-  '/sessoes/$sessao/editar-presentes': typeof SessoesSessaoEditarPresentesRoute
-  '/sessoes/$sessao/escolher': typeof SessoesSessaoEscolherRoute
-  '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
-  '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
-  '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
-  '/sessoes/$sessao/reabrir': typeof SessoesSessaoReabrirRoute
-  '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
-  '/sessoes/nova/contar': typeof SessoesNovaContarRoute
-  '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
-  '/sessoes/nova/preparar': typeof SessoesNovaPrepararRoute
-  '/stremio/$token/$': typeof StremioTokenSplatRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
-  '/u/$handle/seguir': typeof UHandleSeguirRoute
   '/amigos': typeof OwnerAmigosIndexRoute
   '/casas': typeof OwnerCasasIndexRoute
   '/diario': typeof OwnerDiarioIndexRoute
   '/estatisticas': typeof OwnerEstatisticasIndexRoute
-  '/galeria': typeof OwnerGaleriaIndexRoute
+  '/historico': typeof OwnerHistoricoIndexRoute
   '/listas': typeof OwnerListasIndexRoute
   '/meu-gosto': typeof OwnerMeuGostoIndexRoute
   '/pessoas': typeof OwnerPessoasIndexRoute
@@ -1225,17 +1022,20 @@ export interface FileRoutesByTo {
   '/participar/perguntas': typeof ParticiparPerguntasIndexRoute
   '/u/$handle': typeof UHandleIndexRoute
   '/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
+  '/operacoes/falhas/$numero': typeof OwnerOperacoesFalhasNumeroRoute
+  '/operacoes/relatorios/$numero': typeof OwnerOperacoesRelatoriosNumeroRoute
   '/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
   '/pessoas/$pessoa/levar': typeof OwnerPessoasPessoaLevarRoute
   '/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
-  '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
-  '/sessoes/$sessao/pedido/contar': typeof SessoesSessaoPedidoContarRoute
-  '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
+  '/app/atualizacao/arquivos/$': typeof AppAtualizacaoArquivosSplatRoute
+  '/cartao/lista/$handle/{$id}.jpg': typeof CartaoListaHandleChar123idChar125DotjpgRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
+  '/u/$handle/historico/$id': typeof UHandleHistoricoIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
+  '/u/$handle/viu/$film': typeof UHandleViuFilmRoute
   '/casas/$casa': typeof OwnerCasasCasaIndexRoute
   '/pessoas/$pessoa': typeof OwnerPessoasPessoaIndexRoute
   '/sessoes/$sessao': typeof OwnerSessoesSessaoIndexRoute
@@ -1243,70 +1043,63 @@ export interface FileRoutesByTo {
   '/casas/$casa/retrospectiva/$ano': typeof OwnerCasasCasaRetrospectivaAnoRoute
   '/pessoas/$pessoa/comparar/$outra': typeof OwnerPessoasPessoaCompararOutraRoute
   '/pessoas/$pessoa/retrospectiva/$ano': typeof OwnerPessoasPessoaRetrospectivaAnoRoute
-  '/como-foi/$sessao/$pessoa/gosto/enviar': typeof ComoFoiSessaoPessoaGostoEnviarRoute
   '/u/$handle/retrospectiva/$ano/imagem.png': typeof UHandleRetrospectivaAnoImagemDotpngRoute
   '/como-foi/$sessao/$pessoa/gosto': typeof ComoFoiSessaoPessoaGostoIndexRoute
   '/u/$handle/retrospectiva/$ano': typeof UHandleRetrospectivaAnoIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
   '/_owner': typeof OwnerRouteWithChildren
+  '/buscar': typeof BuscarRoute
+  '/controle': typeof ControleRoute
   '/creditos': typeof CreditosRoute
   '/entrar': typeof EntrarRoute
   '/exemplo': typeof ExemploRoute
+  '/explorar': typeof ExplorarRoute
+  '/lancamentos': typeof LancamentosRoute
   '/meus-dados.zip': typeof MeusDadosDotzipRoute
   '/participar': typeof ParticiparRouteWithChildren
+  '/perfis': typeof PerfisRoute
+  '/privacidade': typeof PrivacidadeRoute
   '/reivindicar': typeof ReivindicarRoute
   '/saude': typeof SaudeRoute
+  '/termos': typeof TermosRoute
   '/trakt': typeof TraktRoute
-  '/_owner/buscar': typeof OwnerBuscarRoute
+  '/.well-known/assetlinks.json': typeof DotwellKnownAssetlinksDotjsonRoute
   '/_owner/chegou': typeof OwnerChegouRoute
   '/_owner/dica': typeof OwnerDicaRoute
-  '/_owner/explorar': typeof OwnerExplorarRoute
   '/_owner/feed': typeof OwnerFeedRoute
-  '/_owner/lancamentos': typeof OwnerLancamentosRoute
   '/_owner/operacoes': typeof OwnerOperacoesRoute
+  '/_owner/reproducao': typeof OwnerReproducaoRoute
+  '/_owner/tv': typeof OwnerTvRoute
   '/_owner/voce': typeof OwnerVoceRoute
+  '/aceite/excluir-conta': typeof AceiteExcluirContaRoute
+  '/app/atualizacao': typeof AppAtualizacaoRouteWithChildren
+  '/avatares/$': typeof AvataresSplatRoute
   '/avisos/chave': typeof AvisosChaveRoute
   '/avisos/inscricao': typeof AvisosInscricaoRoute
-  '/conta/excluir': typeof ContaExcluirRoute
-  '/diario/enviar': typeof DiarioEnviarRoute
+  '/cartao/como-foi.jpg': typeof CartaoComoFoiDotjpgRoute
+  '/cartao/explorar.jpg': typeof CartaoExplorarDotjpgRoute
+  '/cartao/finder.jpg': typeof CartaoFinderDotjpgRoute
+  '/cartao/historico.jpg': typeof CartaoHistoricoDotjpgRoute
+  '/cartao/lancamentos.jpg': typeof CartaoLancamentosDotjpgRoute
+  '/cartao/sessao.jpg': typeof CartaoSessaoDotjpgRoute
+  '/creditos_/bibliotecas': typeof CreditosBibliotecasRoute
   '/exportar/imdb.csv': typeof ExportarImdbDotcsvRoute
   '/exportar/letterboxd-lista.csv': typeof ExportarLetterboxdListaDotcsvRoute
   '/exportar/letterboxd-watchlist.csv': typeof ExportarLetterboxdWatchlistDotcsvRoute
   '/exportar/letterboxd.csv': typeof ExportarLetterboxdDotcsvRoute
-  '/fila/acao': typeof FilaAcaoRoute
-  '/galeria/indicar': typeof GaleriaIndicarRoute
-  '/galeria/ja-vi': typeof GaleriaJaViRoute
-  '/galeria/quero-ver': typeof GaleriaQueroVerRoute
-  '/inicio/pular': typeof InicioPularRoute
-  '/lista/clonar': typeof ListaClonarRoute
-  '/lista/criar': typeof ListaCriarRoute
-  '/lista/excluir': typeof ListaExcluirRoute
-  '/lista/salvar': typeof ListaSalvarRoute
-  '/meus-dados/restaurar': typeof MeusDadosRestaurarRoute
-  '/moderacao/acao': typeof ModeracaoAcaoRoute
   '/nome/$id': typeof NomeIdRoute
-  '/notas/enviar': typeof NotasEnviarRoute
-  '/operacoes/acao': typeof OperacoesAcaoRoute
   '/operacoes/relatorio.md': typeof OperacoesRelatorioDotmdRoute
   '/participar/avisos': typeof ParticiparAvisosRoute
-  '/participar/codigo': typeof ParticiparCodigoRoute
-  '/participar/entrar': typeof ParticiparEntrarRoute
-  '/participar/lista': typeof ParticiparListaRoute
-  '/participar/sagas': typeof ParticiparSagasRoute
-  '/participar/vistos': typeof ParticiparVistosRoute
   '/participar/votar': typeof ParticiparVotarRoute
-  '/participar/votos': typeof ParticiparVotosRoute
-  '/perfil/publico': typeof PerfilPublicoRoute
-  '/reacoes/enviar': typeof ReacoesEnviarRoute
-  '/sagas/enviar': typeof SagasEnviarRoute
   '/serie/$id': typeof SerieIdRoute
-  '/series/marcar': typeof SeriesMarcarRoute
-  '/_owner/': typeof OwnerIndexRoute
+  '/aceite/': typeof AceiteIndexRoute
   '/exportar/': typeof ExportarIndexRoute
   '/feedback/': typeof FeedbackIndexRoute
   '/fila/': typeof FilaIndexRoute
+  '/galeria/': typeof GaleriaIndexRoute
   '/importar/': typeof ImportarIndexRoute
   '/notas/': typeof NotasIndexRoute
   '/participar/': typeof ParticiparIndexRoute
@@ -1325,48 +1118,27 @@ export interface FileRoutesById {
   '/_owner/meu-gosto/notas': typeof OwnerMeuGostoNotasRoute
   '/_owner/prateleiras/$nome': typeof OwnerPrateleirasNomeRoute
   '/_owner/sessoes/nova': typeof OwnerSessoesNovaRoute
-  '/casas/$casa/acao': typeof CasasCasaAcaoRoute
-  '/casas/$casa/colecao': typeof CasasCasaColecaoRoute
-  '/casas/$casa/lista': typeof CasasCasaListaRoute
-  '/casas/$casa/padroes': typeof CasasCasaPadroesRoute
-  '/casas/$casa/series': typeof CasasCasaSeriesRoute
-  '/casas/nova/enviar': typeof CasasNovaEnviarRoute
-  '/feedback/$sessao/enviar': typeof FeedbackSessaoEnviarRoute
-  '/filme/$id/acao': typeof FilmeIdAcaoRoute
+  '/_owner/voce_/ajustes': typeof OwnerVoceAjustesRoute
+  '/_owner/voce_/perfil': typeof OwnerVocePerfilRoute
+  '/_owner/voce_/sobre': typeof OwnerVoceSobreRoute
+  '/api/casa/$action': typeof ApiCasaActionRoute
+  '/api/legendas/$file': typeof ApiLegendasFileRoute
+  '/api/pessoal/$action': typeof ApiPessoalActionRoute
+  '/api/tv/$action': typeof ApiTvActionRoute
+  '/cartao/filme/{$id}.jpg': typeof CartaoFilmeChar123idChar125DotjpgRoute
+  '/cartao/nome/{$id}.jpg': typeof CartaoNomeChar123idChar125DotjpgRoute
+  '/cartao/perfil/{$handle}.jpg': typeof CartaoPerfilChar123handleChar125DotjpgRoute
+  '/cartao/serie/{$id}.jpg': typeof CartaoSerieChar123idChar125DotjpgRoute
   '/filme/$id/listas': typeof FilmeIdListasRoute
-  '/galeria/avaliar/enviar': typeof GaleriaAvaliarEnviarRoute
-  '/importar/$pessoa/acao': typeof ImportarPessoaAcaoRoute
-  '/meu-gosto/como-escolhe/enviar': typeof MeuGostoComoEscolheEnviarRoute
-  '/meu-gosto/programas/enviar': typeof MeuGostoProgramasEnviarRoute
-  '/participar/importar/enviar': typeof ParticiparImportarEnviarRoute
-  '/participar/indicar/enviar': typeof ParticiparIndicarEnviarRoute
-  '/participar/perguntas/enviar': typeof ParticiparPerguntasEnviarRoute
-  '/participar/perguntas/grupos': typeof ParticiparPerguntasGruposRoute
-  '/pessoas/$pessoa/acao': typeof PessoasPessoaAcaoRoute
-  '/pessoas/$pessoa/reivindicacao': typeof PessoasPessoaReivindicacaoRoute
-  '/pessoas/$pessoa/stremio': typeof PessoasPessoaStremioRoute
-  '/pessoas/nova/enviar': typeof PessoasNovaEnviarRoute
   '/serie/$id_/listas': typeof SerieIdListasRoute
-  '/sessoes/$sessao/editar-presentes': typeof SessoesSessaoEditarPresentesRoute
-  '/sessoes/$sessao/escolher': typeof SessoesSessaoEscolherRoute
-  '/sessoes/$sessao/excluir': typeof SessoesSessaoExcluirRoute
-  '/sessoes/$sessao/hoje': typeof SessoesSessaoHojeRoute
-  '/sessoes/$sessao/perguntas': typeof SessoesSessaoPerguntasRoute
-  '/sessoes/$sessao/reabrir': typeof SessoesSessaoReabrirRoute
-  '/sessoes/$sessao/responder': typeof SessoesSessaoResponderRoute
-  '/sessoes/nova/contar': typeof SessoesNovaContarRoute
-  '/sessoes/nova/enviar': typeof SessoesNovaEnviarRoute
-  '/sessoes/nova/preparar': typeof SessoesNovaPrepararRoute
-  '/stremio/$token/$': typeof StremioTokenSplatRoute
   '/u/$handle/estatisticas': typeof UHandleEstatisticasRoute
   '/u/$handle/seguidores': typeof UHandleSeguidoresRoute
   '/u/$handle/seguindo': typeof UHandleSeguindoRoute
-  '/u/$handle/seguir': typeof UHandleSeguirRoute
   '/_owner/amigos/': typeof OwnerAmigosIndexRoute
   '/_owner/casas/': typeof OwnerCasasIndexRoute
   '/_owner/diario/': typeof OwnerDiarioIndexRoute
   '/_owner/estatisticas/': typeof OwnerEstatisticasIndexRoute
-  '/_owner/galeria/': typeof OwnerGaleriaIndexRoute
+  '/_owner/historico/': typeof OwnerHistoricoIndexRoute
   '/_owner/listas/': typeof OwnerListasIndexRoute
   '/_owner/meu-gosto/': typeof OwnerMeuGostoIndexRoute
   '/_owner/pessoas/': typeof OwnerPessoasIndexRoute
@@ -1379,17 +1151,20 @@ export interface FileRoutesById {
   '/participar/perguntas/': typeof ParticiparPerguntasIndexRoute
   '/u/$handle/': typeof UHandleIndexRoute
   '/_owner/estatisticas/retrospectiva/$ano': typeof OwnerEstatisticasRetrospectivaAnoRoute
+  '/_owner/operacoes_/falhas/$numero': typeof OwnerOperacoesFalhasNumeroRoute
+  '/_owner/operacoes_/relatorios/$numero': typeof OwnerOperacoesRelatoriosNumeroRoute
   '/_owner/pessoas/$pessoa/entregar': typeof OwnerPessoasPessoaEntregarRoute
   '/_owner/pessoas/$pessoa/estatisticas': typeof OwnerPessoasPessoaEstatisticasRoute
   '/_owner/pessoas/$pessoa/importar': typeof OwnerPessoasPessoaImportarRoute
   '/_owner/pessoas/$pessoa/levar': typeof OwnerPessoasPessoaLevarRoute
   '/_owner/sessoes/$sessao/contar': typeof OwnerSessoesSessaoContarRoute
   '/_owner/sessoes/$sessao/pedido': typeof OwnerSessoesSessaoPedidoRoute
-  '/como-foi/$sessao/$pessoa/enviar': typeof ComoFoiSessaoPessoaEnviarRoute
-  '/sessoes/$sessao/pedido/contar': typeof SessoesSessaoPedidoContarRoute
-  '/sessoes/$sessao/pedido/enviar': typeof SessoesSessaoPedidoEnviarRoute
+  '/app/atualizacao/arquivos/$': typeof AppAtualizacaoArquivosSplatRoute
+  '/cartao/lista/$handle/{$id}.jpg': typeof CartaoListaHandleChar123idChar125DotjpgRoute
   '/u/$handle/diario/$id': typeof UHandleDiarioIdRoute
+  '/u/$handle/historico/$id': typeof UHandleHistoricoIdRoute
   '/u/$handle/lista/$id': typeof UHandleListaIdRoute
+  '/u/$handle/viu/$film': typeof UHandleViuFilmRoute
   '/_owner/casas/$casa/': typeof OwnerCasasCasaIndexRoute
   '/_owner/pessoas/$pessoa/': typeof OwnerPessoasPessoaIndexRoute
   '/_owner/sessoes/$sessao/': typeof OwnerSessoesSessaoIndexRoute
@@ -1397,7 +1172,6 @@ export interface FileRoutesById {
   '/_owner/casas/$casa/retrospectiva/$ano': typeof OwnerCasasCasaRetrospectivaAnoRoute
   '/_owner/pessoas/$pessoa/comparar/$outra': typeof OwnerPessoasPessoaCompararOutraRoute
   '/_owner/pessoas/$pessoa/retrospectiva/$ano': typeof OwnerPessoasPessoaRetrospectivaAnoRoute
-  '/como-foi/$sessao/$pessoa/gosto/enviar': typeof ComoFoiSessaoPessoaGostoEnviarRoute
   '/u/$handle/retrospectiva/$ano/imagem.png': typeof UHandleRetrospectivaAnoImagemDotpngRoute
   '/como-foi/$sessao/$pessoa/gosto/': typeof ComoFoiSessaoPessoaGostoIndexRoute
   '/u/$handle/retrospectiva/$ano/': typeof UHandleRetrospectivaAnoIndexRoute
@@ -1406,61 +1180,55 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/buscar'
+    | '/controle'
     | '/creditos'
     | '/entrar'
     | '/exemplo'
+    | '/explorar'
+    | '/lancamentos'
     | '/meus-dados.zip'
     | '/participar'
+    | '/perfis'
+    | '/privacidade'
     | '/reivindicar'
     | '/saude'
+    | '/termos'
     | '/trakt'
-    | '/buscar'
+    | '/.well-known/assetlinks.json'
     | '/chegou'
     | '/dica'
-    | '/explorar'
     | '/feed'
-    | '/lancamentos'
     | '/operacoes'
+    | '/reproducao'
+    | '/tv'
     | '/voce'
+    | '/aceite/excluir-conta'
+    | '/app/atualizacao'
+    | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
-    | '/conta/excluir'
-    | '/diario/enviar'
+    | '/cartao/como-foi.jpg'
+    | '/cartao/explorar.jpg'
+    | '/cartao/finder.jpg'
+    | '/cartao/historico.jpg'
+    | '/cartao/lancamentos.jpg'
+    | '/cartao/sessao.jpg'
+    | '/creditos/bibliotecas'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
-    | '/fila/acao'
-    | '/galeria/indicar'
-    | '/galeria/ja-vi'
-    | '/galeria/quero-ver'
-    | '/inicio/pular'
-    | '/lista/clonar'
-    | '/lista/criar'
-    | '/lista/excluir'
-    | '/lista/salvar'
-    | '/meus-dados/restaurar'
-    | '/moderacao/acao'
     | '/nome/$id'
-    | '/notas/enviar'
-    | '/operacoes/acao'
     | '/operacoes/relatorio.md'
     | '/participar/avisos'
-    | '/participar/codigo'
-    | '/participar/entrar'
-    | '/participar/lista'
-    | '/participar/sagas'
-    | '/participar/vistos'
     | '/participar/votar'
-    | '/participar/votos'
-    | '/perfil/publico'
-    | '/reacoes/enviar'
-    | '/sagas/enviar'
     | '/serie/$id'
-    | '/series/marcar'
+    | '/aceite/'
     | '/exportar/'
     | '/feedback/'
     | '/fila/'
+    | '/galeria/'
     | '/importar/'
     | '/notas/'
     | '/participar/'
@@ -1479,48 +1247,27 @@ export interface FileRouteTypes {
     | '/meu-gosto/notas'
     | '/prateleiras/$nome'
     | '/sessoes/nova'
-    | '/casas/$casa/acao'
-    | '/casas/$casa/colecao'
-    | '/casas/$casa/lista'
-    | '/casas/$casa/padroes'
-    | '/casas/$casa/series'
-    | '/casas/nova/enviar'
-    | '/feedback/$sessao/enviar'
-    | '/filme/$id/acao'
+    | '/voce/ajustes'
+    | '/voce/perfil'
+    | '/voce/sobre'
+    | '/api/casa/$action'
+    | '/api/legendas/$file'
+    | '/api/pessoal/$action'
+    | '/api/tv/$action'
+    | '/cartao/filme/{$id}.jpg'
+    | '/cartao/nome/{$id}.jpg'
+    | '/cartao/perfil/{$handle}.jpg'
+    | '/cartao/serie/{$id}.jpg'
     | '/filme/$id/listas'
-    | '/galeria/avaliar/enviar'
-    | '/importar/$pessoa/acao'
-    | '/meu-gosto/como-escolhe/enviar'
-    | '/meu-gosto/programas/enviar'
-    | '/participar/importar/enviar'
-    | '/participar/indicar/enviar'
-    | '/participar/perguntas/enviar'
-    | '/participar/perguntas/grupos'
-    | '/pessoas/$pessoa/acao'
-    | '/pessoas/$pessoa/reivindicacao'
-    | '/pessoas/$pessoa/stremio'
-    | '/pessoas/nova/enviar'
     | '/serie/$id/listas'
-    | '/sessoes/$sessao/editar-presentes'
-    | '/sessoes/$sessao/escolher'
-    | '/sessoes/$sessao/excluir'
-    | '/sessoes/$sessao/hoje'
-    | '/sessoes/$sessao/perguntas'
-    | '/sessoes/$sessao/reabrir'
-    | '/sessoes/$sessao/responder'
-    | '/sessoes/nova/contar'
-    | '/sessoes/nova/enviar'
-    | '/sessoes/nova/preparar'
-    | '/stremio/$token/$'
     | '/u/$handle/estatisticas'
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
-    | '/u/$handle/seguir'
     | '/amigos/'
     | '/casas/'
     | '/diario/'
     | '/estatisticas/'
-    | '/galeria/'
+    | '/historico/'
     | '/listas/'
     | '/meu-gosto/'
     | '/pessoas/'
@@ -1533,17 +1280,20 @@ export interface FileRouteTypes {
     | '/participar/perguntas/'
     | '/u/$handle/'
     | '/estatisticas/retrospectiva/$ano'
+    | '/operacoes/falhas/$numero'
+    | '/operacoes/relatorios/$numero'
     | '/pessoas/$pessoa/entregar'
     | '/pessoas/$pessoa/estatisticas'
     | '/pessoas/$pessoa/importar'
     | '/pessoas/$pessoa/levar'
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
-    | '/como-foi/$sessao/$pessoa/enviar'
-    | '/sessoes/$sessao/pedido/contar'
-    | '/sessoes/$sessao/pedido/enviar'
+    | '/app/atualizacao/arquivos/$'
+    | '/cartao/lista/$handle/{$id}.jpg'
     | '/u/$handle/diario/$id'
+    | '/u/$handle/historico/$id'
     | '/u/$handle/lista/$id'
+    | '/u/$handle/viu/$film'
     | '/casas/$casa/'
     | '/pessoas/$pessoa/'
     | '/sessoes/$sessao/'
@@ -1551,67 +1301,60 @@ export interface FileRouteTypes {
     | '/casas/$casa/retrospectiva/$ano'
     | '/pessoas/$pessoa/comparar/$outra'
     | '/pessoas/$pessoa/retrospectiva/$ano'
-    | '/como-foi/$sessao/$pessoa/gosto/enviar'
     | '/u/$handle/retrospectiva/$ano/imagem.png'
     | '/como-foi/$sessao/$pessoa/gosto/'
     | '/u/$handle/retrospectiva/$ano/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/'
+    | '/buscar'
+    | '/controle'
     | '/creditos'
     | '/entrar'
     | '/exemplo'
+    | '/explorar'
+    | '/lancamentos'
     | '/meus-dados.zip'
+    | '/perfis'
+    | '/privacidade'
     | '/reivindicar'
     | '/saude'
+    | '/termos'
     | '/trakt'
-    | '/buscar'
+    | '/.well-known/assetlinks.json'
     | '/chegou'
     | '/dica'
-    | '/explorar'
     | '/feed'
-    | '/lancamentos'
     | '/operacoes'
+    | '/reproducao'
+    | '/tv'
     | '/voce'
+    | '/aceite/excluir-conta'
+    | '/app/atualizacao'
+    | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
-    | '/conta/excluir'
-    | '/diario/enviar'
+    | '/cartao/como-foi.jpg'
+    | '/cartao/explorar.jpg'
+    | '/cartao/finder.jpg'
+    | '/cartao/historico.jpg'
+    | '/cartao/lancamentos.jpg'
+    | '/cartao/sessao.jpg'
+    | '/creditos/bibliotecas'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
-    | '/fila/acao'
-    | '/galeria/indicar'
-    | '/galeria/ja-vi'
-    | '/galeria/quero-ver'
-    | '/inicio/pular'
-    | '/lista/clonar'
-    | '/lista/criar'
-    | '/lista/excluir'
-    | '/lista/salvar'
-    | '/meus-dados/restaurar'
-    | '/moderacao/acao'
     | '/nome/$id'
-    | '/notas/enviar'
-    | '/operacoes/acao'
     | '/operacoes/relatorio.md'
     | '/participar/avisos'
-    | '/participar/codigo'
-    | '/participar/entrar'
-    | '/participar/lista'
-    | '/participar/sagas'
-    | '/participar/vistos'
     | '/participar/votar'
-    | '/participar/votos'
-    | '/perfil/publico'
-    | '/reacoes/enviar'
-    | '/sagas/enviar'
     | '/serie/$id'
-    | '/series/marcar'
-    | '/'
+    | '/aceite'
     | '/exportar'
     | '/feedback'
     | '/fila'
+    | '/galeria'
     | '/importar'
     | '/notas'
     | '/participar'
@@ -1630,48 +1373,27 @@ export interface FileRouteTypes {
     | '/meu-gosto/notas'
     | '/prateleiras/$nome'
     | '/sessoes/nova'
-    | '/casas/$casa/acao'
-    | '/casas/$casa/colecao'
-    | '/casas/$casa/lista'
-    | '/casas/$casa/padroes'
-    | '/casas/$casa/series'
-    | '/casas/nova/enviar'
-    | '/feedback/$sessao/enviar'
-    | '/filme/$id/acao'
+    | '/voce/ajustes'
+    | '/voce/perfil'
+    | '/voce/sobre'
+    | '/api/casa/$action'
+    | '/api/legendas/$file'
+    | '/api/pessoal/$action'
+    | '/api/tv/$action'
+    | '/cartao/filme/{$id}.jpg'
+    | '/cartao/nome/{$id}.jpg'
+    | '/cartao/perfil/{$handle}.jpg'
+    | '/cartao/serie/{$id}.jpg'
     | '/filme/$id/listas'
-    | '/galeria/avaliar/enviar'
-    | '/importar/$pessoa/acao'
-    | '/meu-gosto/como-escolhe/enviar'
-    | '/meu-gosto/programas/enviar'
-    | '/participar/importar/enviar'
-    | '/participar/indicar/enviar'
-    | '/participar/perguntas/enviar'
-    | '/participar/perguntas/grupos'
-    | '/pessoas/$pessoa/acao'
-    | '/pessoas/$pessoa/reivindicacao'
-    | '/pessoas/$pessoa/stremio'
-    | '/pessoas/nova/enviar'
     | '/serie/$id/listas'
-    | '/sessoes/$sessao/editar-presentes'
-    | '/sessoes/$sessao/escolher'
-    | '/sessoes/$sessao/excluir'
-    | '/sessoes/$sessao/hoje'
-    | '/sessoes/$sessao/perguntas'
-    | '/sessoes/$sessao/reabrir'
-    | '/sessoes/$sessao/responder'
-    | '/sessoes/nova/contar'
-    | '/sessoes/nova/enviar'
-    | '/sessoes/nova/preparar'
-    | '/stremio/$token/$'
     | '/u/$handle/estatisticas'
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
-    | '/u/$handle/seguir'
     | '/amigos'
     | '/casas'
     | '/diario'
     | '/estatisticas'
-    | '/galeria'
+    | '/historico'
     | '/listas'
     | '/meu-gosto'
     | '/pessoas'
@@ -1684,17 +1406,20 @@ export interface FileRouteTypes {
     | '/participar/perguntas'
     | '/u/$handle'
     | '/estatisticas/retrospectiva/$ano'
+    | '/operacoes/falhas/$numero'
+    | '/operacoes/relatorios/$numero'
     | '/pessoas/$pessoa/entregar'
     | '/pessoas/$pessoa/estatisticas'
     | '/pessoas/$pessoa/importar'
     | '/pessoas/$pessoa/levar'
     | '/sessoes/$sessao/contar'
     | '/sessoes/$sessao/pedido'
-    | '/como-foi/$sessao/$pessoa/enviar'
-    | '/sessoes/$sessao/pedido/contar'
-    | '/sessoes/$sessao/pedido/enviar'
+    | '/app/atualizacao/arquivos/$'
+    | '/cartao/lista/$handle/{$id}.jpg'
     | '/u/$handle/diario/$id'
+    | '/u/$handle/historico/$id'
     | '/u/$handle/lista/$id'
+    | '/u/$handle/viu/$film'
     | '/casas/$casa'
     | '/pessoas/$pessoa'
     | '/sessoes/$sessao'
@@ -1702,69 +1427,62 @@ export interface FileRouteTypes {
     | '/casas/$casa/retrospectiva/$ano'
     | '/pessoas/$pessoa/comparar/$outra'
     | '/pessoas/$pessoa/retrospectiva/$ano'
-    | '/como-foi/$sessao/$pessoa/gosto/enviar'
     | '/u/$handle/retrospectiva/$ano/imagem.png'
     | '/como-foi/$sessao/$pessoa/gosto'
     | '/u/$handle/retrospectiva/$ano'
   id:
     | '__root__'
+    | '/'
     | '/_owner'
+    | '/buscar'
+    | '/controle'
     | '/creditos'
     | '/entrar'
     | '/exemplo'
+    | '/explorar'
+    | '/lancamentos'
     | '/meus-dados.zip'
     | '/participar'
+    | '/perfis'
+    | '/privacidade'
     | '/reivindicar'
     | '/saude'
+    | '/termos'
     | '/trakt'
-    | '/_owner/buscar'
+    | '/.well-known/assetlinks.json'
     | '/_owner/chegou'
     | '/_owner/dica'
-    | '/_owner/explorar'
     | '/_owner/feed'
-    | '/_owner/lancamentos'
     | '/_owner/operacoes'
+    | '/_owner/reproducao'
+    | '/_owner/tv'
     | '/_owner/voce'
+    | '/aceite/excluir-conta'
+    | '/app/atualizacao'
+    | '/avatares/$'
     | '/avisos/chave'
     | '/avisos/inscricao'
-    | '/conta/excluir'
-    | '/diario/enviar'
+    | '/cartao/como-foi.jpg'
+    | '/cartao/explorar.jpg'
+    | '/cartao/finder.jpg'
+    | '/cartao/historico.jpg'
+    | '/cartao/lancamentos.jpg'
+    | '/cartao/sessao.jpg'
+    | '/creditos_/bibliotecas'
     | '/exportar/imdb.csv'
     | '/exportar/letterboxd-lista.csv'
     | '/exportar/letterboxd-watchlist.csv'
     | '/exportar/letterboxd.csv'
-    | '/fila/acao'
-    | '/galeria/indicar'
-    | '/galeria/ja-vi'
-    | '/galeria/quero-ver'
-    | '/inicio/pular'
-    | '/lista/clonar'
-    | '/lista/criar'
-    | '/lista/excluir'
-    | '/lista/salvar'
-    | '/meus-dados/restaurar'
-    | '/moderacao/acao'
     | '/nome/$id'
-    | '/notas/enviar'
-    | '/operacoes/acao'
     | '/operacoes/relatorio.md'
     | '/participar/avisos'
-    | '/participar/codigo'
-    | '/participar/entrar'
-    | '/participar/lista'
-    | '/participar/sagas'
-    | '/participar/vistos'
     | '/participar/votar'
-    | '/participar/votos'
-    | '/perfil/publico'
-    | '/reacoes/enviar'
-    | '/sagas/enviar'
     | '/serie/$id'
-    | '/series/marcar'
-    | '/_owner/'
+    | '/aceite/'
     | '/exportar/'
     | '/feedback/'
     | '/fila/'
+    | '/galeria/'
     | '/importar/'
     | '/notas/'
     | '/participar/'
@@ -1783,48 +1501,27 @@ export interface FileRouteTypes {
     | '/_owner/meu-gosto/notas'
     | '/_owner/prateleiras/$nome'
     | '/_owner/sessoes/nova'
-    | '/casas/$casa/acao'
-    | '/casas/$casa/colecao'
-    | '/casas/$casa/lista'
-    | '/casas/$casa/padroes'
-    | '/casas/$casa/series'
-    | '/casas/nova/enviar'
-    | '/feedback/$sessao/enviar'
-    | '/filme/$id/acao'
+    | '/_owner/voce_/ajustes'
+    | '/_owner/voce_/perfil'
+    | '/_owner/voce_/sobre'
+    | '/api/casa/$action'
+    | '/api/legendas/$file'
+    | '/api/pessoal/$action'
+    | '/api/tv/$action'
+    | '/cartao/filme/{$id}.jpg'
+    | '/cartao/nome/{$id}.jpg'
+    | '/cartao/perfil/{$handle}.jpg'
+    | '/cartao/serie/{$id}.jpg'
     | '/filme/$id/listas'
-    | '/galeria/avaliar/enviar'
-    | '/importar/$pessoa/acao'
-    | '/meu-gosto/como-escolhe/enviar'
-    | '/meu-gosto/programas/enviar'
-    | '/participar/importar/enviar'
-    | '/participar/indicar/enviar'
-    | '/participar/perguntas/enviar'
-    | '/participar/perguntas/grupos'
-    | '/pessoas/$pessoa/acao'
-    | '/pessoas/$pessoa/reivindicacao'
-    | '/pessoas/$pessoa/stremio'
-    | '/pessoas/nova/enviar'
     | '/serie/$id_/listas'
-    | '/sessoes/$sessao/editar-presentes'
-    | '/sessoes/$sessao/escolher'
-    | '/sessoes/$sessao/excluir'
-    | '/sessoes/$sessao/hoje'
-    | '/sessoes/$sessao/perguntas'
-    | '/sessoes/$sessao/reabrir'
-    | '/sessoes/$sessao/responder'
-    | '/sessoes/nova/contar'
-    | '/sessoes/nova/enviar'
-    | '/sessoes/nova/preparar'
-    | '/stremio/$token/$'
     | '/u/$handle/estatisticas'
     | '/u/$handle/seguidores'
     | '/u/$handle/seguindo'
-    | '/u/$handle/seguir'
     | '/_owner/amigos/'
     | '/_owner/casas/'
     | '/_owner/diario/'
     | '/_owner/estatisticas/'
-    | '/_owner/galeria/'
+    | '/_owner/historico/'
     | '/_owner/listas/'
     | '/_owner/meu-gosto/'
     | '/_owner/pessoas/'
@@ -1837,17 +1534,20 @@ export interface FileRouteTypes {
     | '/participar/perguntas/'
     | '/u/$handle/'
     | '/_owner/estatisticas/retrospectiva/$ano'
+    | '/_owner/operacoes_/falhas/$numero'
+    | '/_owner/operacoes_/relatorios/$numero'
     | '/_owner/pessoas/$pessoa/entregar'
     | '/_owner/pessoas/$pessoa/estatisticas'
     | '/_owner/pessoas/$pessoa/importar'
     | '/_owner/pessoas/$pessoa/levar'
     | '/_owner/sessoes/$sessao/contar'
     | '/_owner/sessoes/$sessao/pedido'
-    | '/como-foi/$sessao/$pessoa/enviar'
-    | '/sessoes/$sessao/pedido/contar'
-    | '/sessoes/$sessao/pedido/enviar'
+    | '/app/atualizacao/arquivos/$'
+    | '/cartao/lista/$handle/{$id}.jpg'
     | '/u/$handle/diario/$id'
+    | '/u/$handle/historico/$id'
     | '/u/$handle/lista/$id'
+    | '/u/$handle/viu/$film'
     | '/_owner/casas/$casa/'
     | '/_owner/pessoas/$pessoa/'
     | '/_owner/sessoes/$sessao/'
@@ -1855,99 +1555,79 @@ export interface FileRouteTypes {
     | '/_owner/casas/$casa/retrospectiva/$ano'
     | '/_owner/pessoas/$pessoa/comparar/$outra'
     | '/_owner/pessoas/$pessoa/retrospectiva/$ano'
-    | '/como-foi/$sessao/$pessoa/gosto/enviar'
     | '/u/$handle/retrospectiva/$ano/imagem.png'
     | '/como-foi/$sessao/$pessoa/gosto/'
     | '/u/$handle/retrospectiva/$ano/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
   OwnerRoute: typeof OwnerRouteWithChildren
+  BuscarRoute: typeof BuscarRoute
+  ControleRoute: typeof ControleRoute
   CreditosRoute: typeof CreditosRoute
   EntrarRoute: typeof EntrarRoute
   ExemploRoute: typeof ExemploRoute
+  ExplorarRoute: typeof ExplorarRoute
+  LancamentosRoute: typeof LancamentosRoute
   MeusDadosDotzipRoute: typeof MeusDadosDotzipRoute
   ParticiparRoute: typeof ParticiparRouteWithChildren
+  PerfisRoute: typeof PerfisRoute
+  PrivacidadeRoute: typeof PrivacidadeRoute
   ReivindicarRoute: typeof ReivindicarRoute
   SaudeRoute: typeof SaudeRoute
+  TermosRoute: typeof TermosRoute
   TraktRoute: typeof TraktRoute
+  DotwellKnownAssetlinksDotjsonRoute: typeof DotwellKnownAssetlinksDotjsonRoute
+  AceiteExcluirContaRoute: typeof AceiteExcluirContaRoute
+  AppAtualizacaoRoute: typeof AppAtualizacaoRouteWithChildren
+  AvataresSplatRoute: typeof AvataresSplatRoute
   AvisosChaveRoute: typeof AvisosChaveRoute
   AvisosInscricaoRoute: typeof AvisosInscricaoRoute
-  ContaExcluirRoute: typeof ContaExcluirRoute
-  DiarioEnviarRoute: typeof DiarioEnviarRoute
+  CartaoComoFoiDotjpgRoute: typeof CartaoComoFoiDotjpgRoute
+  CartaoExplorarDotjpgRoute: typeof CartaoExplorarDotjpgRoute
+  CartaoFinderDotjpgRoute: typeof CartaoFinderDotjpgRoute
+  CartaoHistoricoDotjpgRoute: typeof CartaoHistoricoDotjpgRoute
+  CartaoLancamentosDotjpgRoute: typeof CartaoLancamentosDotjpgRoute
+  CartaoSessaoDotjpgRoute: typeof CartaoSessaoDotjpgRoute
+  CreditosBibliotecasRoute: typeof CreditosBibliotecasRoute
   ExportarImdbDotcsvRoute: typeof ExportarImdbDotcsvRoute
   ExportarLetterboxdListaDotcsvRoute: typeof ExportarLetterboxdListaDotcsvRoute
   ExportarLetterboxdWatchlistDotcsvRoute: typeof ExportarLetterboxdWatchlistDotcsvRoute
   ExportarLetterboxdDotcsvRoute: typeof ExportarLetterboxdDotcsvRoute
-  FilaAcaoRoute: typeof FilaAcaoRoute
-  GaleriaIndicarRoute: typeof GaleriaIndicarRoute
-  GaleriaJaViRoute: typeof GaleriaJaViRoute
-  GaleriaQueroVerRoute: typeof GaleriaQueroVerRoute
-  InicioPularRoute: typeof InicioPularRoute
-  ListaClonarRoute: typeof ListaClonarRoute
-  ListaCriarRoute: typeof ListaCriarRoute
-  ListaExcluirRoute: typeof ListaExcluirRoute
-  ListaSalvarRoute: typeof ListaSalvarRoute
-  MeusDadosRestaurarRoute: typeof MeusDadosRestaurarRoute
-  ModeracaoAcaoRoute: typeof ModeracaoAcaoRoute
   NomeIdRoute: typeof NomeIdRoute
-  NotasEnviarRoute: typeof NotasEnviarRoute
-  OperacoesAcaoRoute: typeof OperacoesAcaoRoute
   OperacoesRelatorioDotmdRoute: typeof OperacoesRelatorioDotmdRoute
-  PerfilPublicoRoute: typeof PerfilPublicoRoute
-  ReacoesEnviarRoute: typeof ReacoesEnviarRoute
-  SagasEnviarRoute: typeof SagasEnviarRoute
   SerieIdRoute: typeof SerieIdRoute
-  SeriesMarcarRoute: typeof SeriesMarcarRoute
+  AceiteIndexRoute: typeof AceiteIndexRoute
   ExportarIndexRoute: typeof ExportarIndexRoute
   FeedbackIndexRoute: typeof FeedbackIndexRoute
   FilaIndexRoute: typeof FilaIndexRoute
+  GaleriaIndexRoute: typeof GaleriaIndexRoute
   ImportarIndexRoute: typeof ImportarIndexRoute
   NotasIndexRoute: typeof NotasIndexRoute
-  CasasCasaAcaoRoute: typeof CasasCasaAcaoRoute
-  CasasCasaColecaoRoute: typeof CasasCasaColecaoRoute
-  CasasCasaListaRoute: typeof CasasCasaListaRoute
-  CasasCasaPadroesRoute: typeof CasasCasaPadroesRoute
-  CasasCasaSeriesRoute: typeof CasasCasaSeriesRoute
-  CasasNovaEnviarRoute: typeof CasasNovaEnviarRoute
-  FeedbackSessaoEnviarRoute: typeof FeedbackSessaoEnviarRoute
-  FilmeIdAcaoRoute: typeof FilmeIdAcaoRoute
+  ApiCasaActionRoute: typeof ApiCasaActionRoute
+  ApiLegendasFileRoute: typeof ApiLegendasFileRoute
+  ApiPessoalActionRoute: typeof ApiPessoalActionRoute
+  ApiTvActionRoute: typeof ApiTvActionRoute
+  CartaoFilmeChar123idChar125DotjpgRoute: typeof CartaoFilmeChar123idChar125DotjpgRoute
+  CartaoNomeChar123idChar125DotjpgRoute: typeof CartaoNomeChar123idChar125DotjpgRoute
+  CartaoPerfilChar123handleChar125DotjpgRoute: typeof CartaoPerfilChar123handleChar125DotjpgRoute
+  CartaoSerieChar123idChar125DotjpgRoute: typeof CartaoSerieChar123idChar125DotjpgRoute
   FilmeIdListasRoute: typeof FilmeIdListasRoute
-  GaleriaAvaliarEnviarRoute: typeof GaleriaAvaliarEnviarRoute
-  ImportarPessoaAcaoRoute: typeof ImportarPessoaAcaoRoute
-  MeuGostoComoEscolheEnviarRoute: typeof MeuGostoComoEscolheEnviarRoute
-  MeuGostoProgramasEnviarRoute: typeof MeuGostoProgramasEnviarRoute
-  PessoasPessoaAcaoRoute: typeof PessoasPessoaAcaoRoute
-  PessoasPessoaReivindicacaoRoute: typeof PessoasPessoaReivindicacaoRoute
-  PessoasPessoaStremioRoute: typeof PessoasPessoaStremioRoute
-  PessoasNovaEnviarRoute: typeof PessoasNovaEnviarRoute
   SerieIdListasRoute: typeof SerieIdListasRoute
-  SessoesSessaoEditarPresentesRoute: typeof SessoesSessaoEditarPresentesRoute
-  SessoesSessaoEscolherRoute: typeof SessoesSessaoEscolherRoute
-  SessoesSessaoExcluirRoute: typeof SessoesSessaoExcluirRoute
-  SessoesSessaoHojeRoute: typeof SessoesSessaoHojeRoute
-  SessoesSessaoPerguntasRoute: typeof SessoesSessaoPerguntasRoute
-  SessoesSessaoReabrirRoute: typeof SessoesSessaoReabrirRoute
-  SessoesSessaoResponderRoute: typeof SessoesSessaoResponderRoute
-  SessoesNovaContarRoute: typeof SessoesNovaContarRoute
-  SessoesNovaEnviarRoute: typeof SessoesNovaEnviarRoute
-  SessoesNovaPrepararRoute: typeof SessoesNovaPrepararRoute
-  StremioTokenSplatRoute: typeof StremioTokenSplatRoute
   UHandleEstatisticasRoute: typeof UHandleEstatisticasRoute
   UHandleSeguidoresRoute: typeof UHandleSeguidoresRoute
   UHandleSeguindoRoute: typeof UHandleSeguindoRoute
-  UHandleSeguirRoute: typeof UHandleSeguirRoute
   FeedbackSessaoIndexRoute: typeof FeedbackSessaoIndexRoute
   FilmeIdIndexRoute: typeof FilmeIdIndexRoute
   ImportarPessoaIndexRoute: typeof ImportarPessoaIndexRoute
   UHandleIndexRoute: typeof UHandleIndexRoute
-  ComoFoiSessaoPessoaEnviarRoute: typeof ComoFoiSessaoPessoaEnviarRoute
-  SessoesSessaoPedidoContarRoute: typeof SessoesSessaoPedidoContarRoute
-  SessoesSessaoPedidoEnviarRoute: typeof SessoesSessaoPedidoEnviarRoute
+  CartaoListaHandleChar123idChar125DotjpgRoute: typeof CartaoListaHandleChar123idChar125DotjpgRoute
   UHandleDiarioIdRoute: typeof UHandleDiarioIdRoute
+  UHandleHistoricoIdRoute: typeof UHandleHistoricoIdRoute
   UHandleListaIdRoute: typeof UHandleListaIdRoute
+  UHandleViuFilmRoute: typeof UHandleViuFilmRoute
   ComoFoiSessaoPessoaIndexRoute: typeof ComoFoiSessaoPessoaIndexRoute
-  ComoFoiSessaoPessoaGostoEnviarRoute: typeof ComoFoiSessaoPessoaGostoEnviarRoute
   UHandleRetrospectivaAnoImagemDotpngRoute: typeof UHandleRetrospectivaAnoImagemDotpngRoute
   ComoFoiSessaoPessoaGostoIndexRoute: typeof ComoFoiSessaoPessoaGostoIndexRoute
   UHandleRetrospectivaAnoIndexRoute: typeof UHandleRetrospectivaAnoIndexRoute
@@ -1955,11 +1635,32 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_owner': {
       id: '/_owner'
       path: ''
       fullPath: '/'
       preLoaderRoute: typeof OwnerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/buscar': {
+      id: '/buscar'
+      path: '/buscar'
+      fullPath: '/buscar'
+      preLoaderRoute: typeof BuscarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/controle': {
+      id: '/controle'
+      path: '/controle'
+      fullPath: '/controle'
+      preLoaderRoute: typeof ControleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/creditos': {
@@ -1983,6 +1684,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ExemploRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/explorar': {
+      id: '/explorar'
+      path: '/explorar'
+      fullPath: '/explorar'
+      preLoaderRoute: typeof ExplorarRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/lancamentos': {
+      id: '/lancamentos'
+      path: '/lancamentos'
+      fullPath: '/lancamentos'
+      preLoaderRoute: typeof LancamentosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/meus-dados.zip': {
       id: '/meus-dados.zip'
       path: '/meus-dados.zip'
@@ -1995,6 +1710,20 @@ declare module '@tanstack/react-router' {
       path: '/participar'
       fullPath: '/participar'
       preLoaderRoute: typeof ParticiparRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/perfis': {
+      id: '/perfis'
+      path: '/perfis'
+      fullPath: '/perfis'
+      preLoaderRoute: typeof PerfisRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacidade': {
+      id: '/privacidade'
+      path: '/privacidade'
+      fullPath: '/privacidade'
+      preLoaderRoute: typeof PrivacidadeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reivindicar': {
@@ -2011,6 +1740,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SaudeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/termos': {
+      id: '/termos'
+      path: '/termos'
+      fullPath: '/termos'
+      preLoaderRoute: typeof TermosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/trakt': {
       id: '/trakt'
       path: '/trakt'
@@ -2018,19 +1754,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TraktRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_owner/': {
-      id: '/_owner/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof OwnerIndexRouteImport
-      parentRoute: typeof OwnerRoute
-    }
-    '/_owner/buscar': {
-      id: '/_owner/buscar'
-      path: '/buscar'
-      fullPath: '/buscar'
-      preLoaderRoute: typeof OwnerBuscarRouteImport
-      parentRoute: typeof OwnerRoute
+    '/.well-known/assetlinks.json': {
+      id: '/.well-known/assetlinks.json'
+      path: '/.well-known/assetlinks.json'
+      fullPath: '/.well-known/assetlinks.json'
+      preLoaderRoute: typeof DotwellKnownAssetlinksDotjsonRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/_owner/chegou': {
       id: '/_owner/chegou'
@@ -2046,25 +1775,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerDicaRouteImport
       parentRoute: typeof OwnerRoute
     }
-    '/_owner/explorar': {
-      id: '/_owner/explorar'
-      path: '/explorar'
-      fullPath: '/explorar'
-      preLoaderRoute: typeof OwnerExplorarRouteImport
-      parentRoute: typeof OwnerRoute
-    }
     '/_owner/feed': {
       id: '/_owner/feed'
       path: '/feed'
       fullPath: '/feed'
       preLoaderRoute: typeof OwnerFeedRouteImport
-      parentRoute: typeof OwnerRoute
-    }
-    '/_owner/lancamentos': {
-      id: '/_owner/lancamentos'
-      path: '/lancamentos'
-      fullPath: '/lancamentos'
-      preLoaderRoute: typeof OwnerLancamentosRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/operacoes': {
@@ -2074,12 +1789,54 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerOperacoesRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/_owner/reproducao': {
+      id: '/_owner/reproducao'
+      path: '/reproducao'
+      fullPath: '/reproducao'
+      preLoaderRoute: typeof OwnerReproducaoRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/tv': {
+      id: '/_owner/tv'
+      path: '/tv'
+      fullPath: '/tv'
+      preLoaderRoute: typeof OwnerTvRouteImport
+      parentRoute: typeof OwnerRoute
+    }
     '/_owner/voce': {
       id: '/_owner/voce'
       path: '/voce'
       fullPath: '/voce'
       preLoaderRoute: typeof OwnerVoceRouteImport
       parentRoute: typeof OwnerRoute
+    }
+    '/aceite/': {
+      id: '/aceite/'
+      path: '/aceite'
+      fullPath: '/aceite/'
+      preLoaderRoute: typeof AceiteIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/aceite/excluir-conta': {
+      id: '/aceite/excluir-conta'
+      path: '/aceite/excluir-conta'
+      fullPath: '/aceite/excluir-conta'
+      preLoaderRoute: typeof AceiteExcluirContaRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/atualizacao': {
+      id: '/app/atualizacao'
+      path: '/app/atualizacao'
+      fullPath: '/app/atualizacao'
+      preLoaderRoute: typeof AppAtualizacaoRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/avatares/$': {
+      id: '/avatares/$'
+      path: '/avatares/$'
+      fullPath: '/avatares/$'
+      preLoaderRoute: typeof AvataresSplatRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/avisos/chave': {
       id: '/avisos/chave'
@@ -2095,18 +1852,53 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AvisosInscricaoRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/conta/excluir': {
-      id: '/conta/excluir'
-      path: '/conta/excluir'
-      fullPath: '/conta/excluir'
-      preLoaderRoute: typeof ContaExcluirRouteImport
+    '/cartao/como-foi.jpg': {
+      id: '/cartao/como-foi.jpg'
+      path: '/cartao/como-foi.jpg'
+      fullPath: '/cartao/como-foi.jpg'
+      preLoaderRoute: typeof CartaoComoFoiDotjpgRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/diario/enviar': {
-      id: '/diario/enviar'
-      path: '/diario/enviar'
-      fullPath: '/diario/enviar'
-      preLoaderRoute: typeof DiarioEnviarRouteImport
+    '/cartao/explorar.jpg': {
+      id: '/cartao/explorar.jpg'
+      path: '/cartao/explorar.jpg'
+      fullPath: '/cartao/explorar.jpg'
+      preLoaderRoute: typeof CartaoExplorarDotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/finder.jpg': {
+      id: '/cartao/finder.jpg'
+      path: '/cartao/finder.jpg'
+      fullPath: '/cartao/finder.jpg'
+      preLoaderRoute: typeof CartaoFinderDotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/historico.jpg': {
+      id: '/cartao/historico.jpg'
+      path: '/cartao/historico.jpg'
+      fullPath: '/cartao/historico.jpg'
+      preLoaderRoute: typeof CartaoHistoricoDotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/lancamentos.jpg': {
+      id: '/cartao/lancamentos.jpg'
+      path: '/cartao/lancamentos.jpg'
+      fullPath: '/cartao/lancamentos.jpg'
+      preLoaderRoute: typeof CartaoLancamentosDotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/sessao.jpg': {
+      id: '/cartao/sessao.jpg'
+      path: '/cartao/sessao.jpg'
+      fullPath: '/cartao/sessao.jpg'
+      preLoaderRoute: typeof CartaoSessaoDotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/creditos_/bibliotecas': {
+      id: '/creditos_/bibliotecas'
+      path: '/creditos/bibliotecas'
+      fullPath: '/creditos/bibliotecas'
+      preLoaderRoute: typeof CreditosBibliotecasRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/exportar/': {
@@ -2158,32 +1950,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FilaIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/fila/acao': {
-      id: '/fila/acao'
-      path: '/fila/acao'
-      fullPath: '/fila/acao'
-      preLoaderRoute: typeof FilaAcaoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/galeria/indicar': {
-      id: '/galeria/indicar'
-      path: '/galeria/indicar'
-      fullPath: '/galeria/indicar'
-      preLoaderRoute: typeof GaleriaIndicarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/galeria/ja-vi': {
-      id: '/galeria/ja-vi'
-      path: '/galeria/ja-vi'
-      fullPath: '/galeria/ja-vi'
-      preLoaderRoute: typeof GaleriaJaViRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/galeria/quero-ver': {
-      id: '/galeria/quero-ver'
-      path: '/galeria/quero-ver'
-      fullPath: '/galeria/quero-ver'
-      preLoaderRoute: typeof GaleriaQueroVerRouteImport
+    '/galeria/': {
+      id: '/galeria/'
+      path: '/galeria'
+      fullPath: '/galeria/'
+      preLoaderRoute: typeof GaleriaIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/importar/': {
@@ -2191,55 +1962,6 @@ declare module '@tanstack/react-router' {
       path: '/importar'
       fullPath: '/importar/'
       preLoaderRoute: typeof ImportarIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/inicio/pular': {
-      id: '/inicio/pular'
-      path: '/inicio/pular'
-      fullPath: '/inicio/pular'
-      preLoaderRoute: typeof InicioPularRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/lista/clonar': {
-      id: '/lista/clonar'
-      path: '/lista/clonar'
-      fullPath: '/lista/clonar'
-      preLoaderRoute: typeof ListaClonarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/lista/criar': {
-      id: '/lista/criar'
-      path: '/lista/criar'
-      fullPath: '/lista/criar'
-      preLoaderRoute: typeof ListaCriarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/lista/excluir': {
-      id: '/lista/excluir'
-      path: '/lista/excluir'
-      fullPath: '/lista/excluir'
-      preLoaderRoute: typeof ListaExcluirRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/lista/salvar': {
-      id: '/lista/salvar'
-      path: '/lista/salvar'
-      fullPath: '/lista/salvar'
-      preLoaderRoute: typeof ListaSalvarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/meus-dados/restaurar': {
-      id: '/meus-dados/restaurar'
-      path: '/meus-dados/restaurar'
-      fullPath: '/meus-dados/restaurar'
-      preLoaderRoute: typeof MeusDadosRestaurarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/moderacao/acao': {
-      id: '/moderacao/acao'
-      path: '/moderacao/acao'
-      fullPath: '/moderacao/acao'
-      preLoaderRoute: typeof ModeracaoAcaoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/nome/$id': {
@@ -2254,20 +1976,6 @@ declare module '@tanstack/react-router' {
       path: '/notas'
       fullPath: '/notas/'
       preLoaderRoute: typeof NotasIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/notas/enviar': {
-      id: '/notas/enviar'
-      path: '/notas/enviar'
-      fullPath: '/notas/enviar'
-      preLoaderRoute: typeof NotasEnviarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/operacoes/acao': {
-      id: '/operacoes/acao'
-      path: '/operacoes/acao'
-      fullPath: '/operacoes/acao'
-      preLoaderRoute: typeof OperacoesAcaoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/operacoes/relatorio.md': {
@@ -2291,41 +1999,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ParticiparAvisosRouteImport
       parentRoute: typeof ParticiparRoute
     }
-    '/participar/codigo': {
-      id: '/participar/codigo'
-      path: '/codigo'
-      fullPath: '/participar/codigo'
-      preLoaderRoute: typeof ParticiparCodigoRouteImport
-      parentRoute: typeof ParticiparRoute
-    }
-    '/participar/entrar': {
-      id: '/participar/entrar'
-      path: '/entrar'
-      fullPath: '/participar/entrar'
-      preLoaderRoute: typeof ParticiparEntrarRouteImport
-      parentRoute: typeof ParticiparRoute
-    }
-    '/participar/lista': {
-      id: '/participar/lista'
-      path: '/lista'
-      fullPath: '/participar/lista'
-      preLoaderRoute: typeof ParticiparListaRouteImport
-      parentRoute: typeof ParticiparRoute
-    }
-    '/participar/sagas': {
-      id: '/participar/sagas'
-      path: '/sagas'
-      fullPath: '/participar/sagas'
-      preLoaderRoute: typeof ParticiparSagasRouteImport
-      parentRoute: typeof ParticiparRoute
-    }
-    '/participar/vistos': {
-      id: '/participar/vistos'
-      path: '/vistos'
-      fullPath: '/participar/vistos'
-      preLoaderRoute: typeof ParticiparVistosRouteImport
-      parentRoute: typeof ParticiparRoute
-    }
     '/participar/votar': {
       id: '/participar/votar'
       path: '/votar'
@@ -2333,46 +2006,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ParticiparVotarRouteImport
       parentRoute: typeof ParticiparRoute
     }
-    '/participar/votos': {
-      id: '/participar/votos'
-      path: '/votos'
-      fullPath: '/participar/votos'
-      preLoaderRoute: typeof ParticiparVotosRouteImport
-      parentRoute: typeof ParticiparRoute
-    }
-    '/perfil/publico': {
-      id: '/perfil/publico'
-      path: '/perfil/publico'
-      fullPath: '/perfil/publico'
-      preLoaderRoute: typeof PerfilPublicoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/reacoes/enviar': {
-      id: '/reacoes/enviar'
-      path: '/reacoes/enviar'
-      fullPath: '/reacoes/enviar'
-      preLoaderRoute: typeof ReacoesEnviarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sagas/enviar': {
-      id: '/sagas/enviar'
-      path: '/sagas/enviar'
-      fullPath: '/sagas/enviar'
-      preLoaderRoute: typeof SagasEnviarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/serie/$id': {
       id: '/serie/$id'
       path: '/serie/$id'
       fullPath: '/serie/$id'
       preLoaderRoute: typeof SerieIdRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/series/marcar': {
-      id: '/series/marcar'
-      path: '/series/marcar'
-      fullPath: '/series/marcar'
-      preLoaderRoute: typeof SeriesMarcarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_owner/amigos/': {
@@ -2424,18 +2062,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerEstatisticasGrupoRouteImport
       parentRoute: typeof OwnerRoute
     }
-    '/_owner/galeria/': {
-      id: '/_owner/galeria/'
-      path: '/galeria'
-      fullPath: '/galeria/'
-      preLoaderRoute: typeof OwnerGaleriaIndexRouteImport
-      parentRoute: typeof OwnerRoute
-    }
     '/_owner/galeria/avaliar': {
       id: '/_owner/galeria/avaliar'
       path: '/galeria/avaliar'
       fullPath: '/galeria/avaliar'
       preLoaderRoute: typeof OwnerGaleriaAvaliarRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/historico/': {
+      id: '/_owner/historico/'
+      path: '/historico'
+      fullPath: '/historico/'
+      preLoaderRoute: typeof OwnerHistoricoIndexRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/listas/': {
@@ -2543,46 +2181,81 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerSessoesNovaRouteImport
       parentRoute: typeof OwnerRoute
     }
-    '/casas/$casa/acao': {
-      id: '/casas/$casa/acao'
-      path: '/casas/$casa/acao'
-      fullPath: '/casas/$casa/acao'
-      preLoaderRoute: typeof CasasCasaAcaoRouteImport
+    '/_owner/voce_/ajustes': {
+      id: '/_owner/voce_/ajustes'
+      path: '/voce/ajustes'
+      fullPath: '/voce/ajustes'
+      preLoaderRoute: typeof OwnerVoceAjustesRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/voce_/perfil': {
+      id: '/_owner/voce_/perfil'
+      path: '/voce/perfil'
+      fullPath: '/voce/perfil'
+      preLoaderRoute: typeof OwnerVocePerfilRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/voce_/sobre': {
+      id: '/_owner/voce_/sobre'
+      path: '/voce/sobre'
+      fullPath: '/voce/sobre'
+      preLoaderRoute: typeof OwnerVoceSobreRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/api/casa/$action': {
+      id: '/api/casa/$action'
+      path: '/api/casa/$action'
+      fullPath: '/api/casa/$action'
+      preLoaderRoute: typeof ApiCasaActionRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/casas/$casa/colecao': {
-      id: '/casas/$casa/colecao'
-      path: '/casas/$casa/colecao'
-      fullPath: '/casas/$casa/colecao'
-      preLoaderRoute: typeof CasasCasaColecaoRouteImport
+    '/api/legendas/$file': {
+      id: '/api/legendas/$file'
+      path: '/api/legendas/$file'
+      fullPath: '/api/legendas/$file'
+      preLoaderRoute: typeof ApiLegendasFileRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/casas/$casa/lista': {
-      id: '/casas/$casa/lista'
-      path: '/casas/$casa/lista'
-      fullPath: '/casas/$casa/lista'
-      preLoaderRoute: typeof CasasCasaListaRouteImport
+    '/api/pessoal/$action': {
+      id: '/api/pessoal/$action'
+      path: '/api/pessoal/$action'
+      fullPath: '/api/pessoal/$action'
+      preLoaderRoute: typeof ApiPessoalActionRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/casas/$casa/padroes': {
-      id: '/casas/$casa/padroes'
-      path: '/casas/$casa/padroes'
-      fullPath: '/casas/$casa/padroes'
-      preLoaderRoute: typeof CasasCasaPadroesRouteImport
+    '/api/tv/$action': {
+      id: '/api/tv/$action'
+      path: '/api/tv/$action'
+      fullPath: '/api/tv/$action'
+      preLoaderRoute: typeof ApiTvActionRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/casas/$casa/series': {
-      id: '/casas/$casa/series'
-      path: '/casas/$casa/series'
-      fullPath: '/casas/$casa/series'
-      preLoaderRoute: typeof CasasCasaSeriesRouteImport
+    '/cartao/filme/{$id}.jpg': {
+      id: '/cartao/filme/{$id}.jpg'
+      path: '/cartao/filme/{$id}.jpg'
+      fullPath: '/cartao/filme/{$id}.jpg'
+      preLoaderRoute: typeof CartaoFilmeChar123idChar125DotjpgRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/casas/nova/enviar': {
-      id: '/casas/nova/enviar'
-      path: '/casas/nova/enviar'
-      fullPath: '/casas/nova/enviar'
-      preLoaderRoute: typeof CasasNovaEnviarRouteImport
+    '/cartao/nome/{$id}.jpg': {
+      id: '/cartao/nome/{$id}.jpg'
+      path: '/cartao/nome/{$id}.jpg'
+      fullPath: '/cartao/nome/{$id}.jpg'
+      preLoaderRoute: typeof CartaoNomeChar123idChar125DotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/perfil/{$handle}.jpg': {
+      id: '/cartao/perfil/{$handle}.jpg'
+      path: '/cartao/perfil/{$handle}.jpg'
+      fullPath: '/cartao/perfil/{$handle}.jpg'
+      preLoaderRoute: typeof CartaoPerfilChar123handleChar125DotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cartao/serie/{$id}.jpg': {
+      id: '/cartao/serie/{$id}.jpg'
+      path: '/cartao/serie/{$id}.jpg'
+      fullPath: '/cartao/serie/{$id}.jpg'
+      preLoaderRoute: typeof CartaoSerieChar123idChar125DotjpgRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/feedback/$sessao/': {
@@ -2592,25 +2265,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FeedbackSessaoIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/feedback/$sessao/enviar': {
-      id: '/feedback/$sessao/enviar'
-      path: '/feedback/$sessao/enviar'
-      fullPath: '/feedback/$sessao/enviar'
-      preLoaderRoute: typeof FeedbackSessaoEnviarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/filme/$id/': {
       id: '/filme/$id/'
       path: '/filme/$id'
       fullPath: '/filme/$id/'
       preLoaderRoute: typeof FilmeIdIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/filme/$id/acao': {
-      id: '/filme/$id/acao'
-      path: '/filme/$id/acao'
-      fullPath: '/filme/$id/acao'
-      preLoaderRoute: typeof FilmeIdAcaoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/filme/$id/listas': {
@@ -2620,39 +2279,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FilmeIdListasRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/galeria/avaliar/enviar': {
-      id: '/galeria/avaliar/enviar'
-      path: '/galeria/avaliar/enviar'
-      fullPath: '/galeria/avaliar/enviar'
-      preLoaderRoute: typeof GaleriaAvaliarEnviarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/importar/$pessoa/': {
       id: '/importar/$pessoa/'
       path: '/importar/$pessoa'
       fullPath: '/importar/$pessoa/'
       preLoaderRoute: typeof ImportarPessoaIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/importar/$pessoa/acao': {
-      id: '/importar/$pessoa/acao'
-      path: '/importar/$pessoa/acao'
-      fullPath: '/importar/$pessoa/acao'
-      preLoaderRoute: typeof ImportarPessoaAcaoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/meu-gosto/como-escolhe/enviar': {
-      id: '/meu-gosto/como-escolhe/enviar'
-      path: '/meu-gosto/como-escolhe/enviar'
-      fullPath: '/meu-gosto/como-escolhe/enviar'
-      preLoaderRoute: typeof MeuGostoComoEscolheEnviarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/meu-gosto/programas/enviar': {
-      id: '/meu-gosto/programas/enviar'
-      path: '/meu-gosto/programas/enviar'
-      fullPath: '/meu-gosto/programas/enviar'
-      preLoaderRoute: typeof MeuGostoProgramasEnviarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/participar/importar/': {
@@ -2662,25 +2293,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ParticiparImportarIndexRouteImport
       parentRoute: typeof ParticiparRoute
     }
-    '/participar/importar/enviar': {
-      id: '/participar/importar/enviar'
-      path: '/importar/enviar'
-      fullPath: '/participar/importar/enviar'
-      preLoaderRoute: typeof ParticiparImportarEnviarRouteImport
-      parentRoute: typeof ParticiparRoute
-    }
     '/participar/indicar/': {
       id: '/participar/indicar/'
       path: '/indicar'
       fullPath: '/participar/indicar/'
       preLoaderRoute: typeof ParticiparIndicarIndexRouteImport
-      parentRoute: typeof ParticiparRoute
-    }
-    '/participar/indicar/enviar': {
-      id: '/participar/indicar/enviar'
-      path: '/indicar/enviar'
-      fullPath: '/participar/indicar/enviar'
-      preLoaderRoute: typeof ParticiparIndicarEnviarRouteImport
       parentRoute: typeof ParticiparRoute
     }
     '/participar/perguntas/': {
@@ -2690,130 +2307,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ParticiparPerguntasIndexRouteImport
       parentRoute: typeof ParticiparRoute
     }
-    '/participar/perguntas/enviar': {
-      id: '/participar/perguntas/enviar'
-      path: '/perguntas/enviar'
-      fullPath: '/participar/perguntas/enviar'
-      preLoaderRoute: typeof ParticiparPerguntasEnviarRouteImport
-      parentRoute: typeof ParticiparRoute
-    }
-    '/participar/perguntas/grupos': {
-      id: '/participar/perguntas/grupos'
-      path: '/perguntas/grupos'
-      fullPath: '/participar/perguntas/grupos'
-      preLoaderRoute: typeof ParticiparPerguntasGruposRouteImport
-      parentRoute: typeof ParticiparRoute
-    }
-    '/pessoas/$pessoa/acao': {
-      id: '/pessoas/$pessoa/acao'
-      path: '/pessoas/$pessoa/acao'
-      fullPath: '/pessoas/$pessoa/acao'
-      preLoaderRoute: typeof PessoasPessoaAcaoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/pessoas/$pessoa/reivindicacao': {
-      id: '/pessoas/$pessoa/reivindicacao'
-      path: '/pessoas/$pessoa/reivindicacao'
-      fullPath: '/pessoas/$pessoa/reivindicacao'
-      preLoaderRoute: typeof PessoasPessoaReivindicacaoRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/pessoas/$pessoa/stremio': {
-      id: '/pessoas/$pessoa/stremio'
-      path: '/pessoas/$pessoa/stremio'
-      fullPath: '/pessoas/$pessoa/stremio'
-      preLoaderRoute: typeof PessoasPessoaStremioRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/pessoas/nova/enviar': {
-      id: '/pessoas/nova/enviar'
-      path: '/pessoas/nova/enviar'
-      fullPath: '/pessoas/nova/enviar'
-      preLoaderRoute: typeof PessoasNovaEnviarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/serie/$id_/listas': {
       id: '/serie/$id_/listas'
       path: '/serie/$id/listas'
       fullPath: '/serie/$id/listas'
       preLoaderRoute: typeof SerieIdListasRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sessoes/$sessao/editar-presentes': {
-      id: '/sessoes/$sessao/editar-presentes'
-      path: '/sessoes/$sessao/editar-presentes'
-      fullPath: '/sessoes/$sessao/editar-presentes'
-      preLoaderRoute: typeof SessoesSessaoEditarPresentesRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sessoes/$sessao/escolher': {
-      id: '/sessoes/$sessao/escolher'
-      path: '/sessoes/$sessao/escolher'
-      fullPath: '/sessoes/$sessao/escolher'
-      preLoaderRoute: typeof SessoesSessaoEscolherRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sessoes/$sessao/excluir': {
-      id: '/sessoes/$sessao/excluir'
-      path: '/sessoes/$sessao/excluir'
-      fullPath: '/sessoes/$sessao/excluir'
-      preLoaderRoute: typeof SessoesSessaoExcluirRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sessoes/$sessao/hoje': {
-      id: '/sessoes/$sessao/hoje'
-      path: '/sessoes/$sessao/hoje'
-      fullPath: '/sessoes/$sessao/hoje'
-      preLoaderRoute: typeof SessoesSessaoHojeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sessoes/$sessao/perguntas': {
-      id: '/sessoes/$sessao/perguntas'
-      path: '/sessoes/$sessao/perguntas'
-      fullPath: '/sessoes/$sessao/perguntas'
-      preLoaderRoute: typeof SessoesSessaoPerguntasRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sessoes/$sessao/reabrir': {
-      id: '/sessoes/$sessao/reabrir'
-      path: '/sessoes/$sessao/reabrir'
-      fullPath: '/sessoes/$sessao/reabrir'
-      preLoaderRoute: typeof SessoesSessaoReabrirRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sessoes/$sessao/responder': {
-      id: '/sessoes/$sessao/responder'
-      path: '/sessoes/$sessao/responder'
-      fullPath: '/sessoes/$sessao/responder'
-      preLoaderRoute: typeof SessoesSessaoResponderRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sessoes/nova/contar': {
-      id: '/sessoes/nova/contar'
-      path: '/sessoes/nova/contar'
-      fullPath: '/sessoes/nova/contar'
-      preLoaderRoute: typeof SessoesNovaContarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sessoes/nova/enviar': {
-      id: '/sessoes/nova/enviar'
-      path: '/sessoes/nova/enviar'
-      fullPath: '/sessoes/nova/enviar'
-      preLoaderRoute: typeof SessoesNovaEnviarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sessoes/nova/preparar': {
-      id: '/sessoes/nova/preparar'
-      path: '/sessoes/nova/preparar'
-      fullPath: '/sessoes/nova/preparar'
-      preLoaderRoute: typeof SessoesNovaPrepararRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/stremio/$token/$': {
-      id: '/stremio/$token/$'
-      path: '/stremio/$token/$'
-      fullPath: '/stremio/$token/$'
-      preLoaderRoute: typeof StremioTokenSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/u/$handle/': {
@@ -2844,13 +2342,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UHandleSeguindoRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/u/$handle/seguir': {
-      id: '/u/$handle/seguir'
-      path: '/u/$handle/seguir'
-      fullPath: '/u/$handle/seguir'
-      preLoaderRoute: typeof UHandleSeguirRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_owner/casas/$casa/': {
       id: '/_owner/casas/$casa/'
       path: '/casas/$casa'
@@ -2863,6 +2354,20 @@ declare module '@tanstack/react-router' {
       path: '/estatisticas/retrospectiva/$ano'
       fullPath: '/estatisticas/retrospectiva/$ano'
       preLoaderRoute: typeof OwnerEstatisticasRetrospectivaAnoRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/operacoes_/falhas/$numero': {
+      id: '/_owner/operacoes_/falhas/$numero'
+      path: '/operacoes/falhas/$numero'
+      fullPath: '/operacoes/falhas/$numero'
+      preLoaderRoute: typeof OwnerOperacoesFalhasNumeroRouteImport
+      parentRoute: typeof OwnerRoute
+    }
+    '/_owner/operacoes_/relatorios/$numero': {
+      id: '/_owner/operacoes_/relatorios/$numero'
+      path: '/operacoes/relatorios/$numero'
+      fullPath: '/operacoes/relatorios/$numero'
+      preLoaderRoute: typeof OwnerOperacoesRelatoriosNumeroRouteImport
       parentRoute: typeof OwnerRoute
     }
     '/_owner/pessoas/$pessoa/': {
@@ -2921,32 +2426,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OwnerSessoesSessaoPedidoRouteImport
       parentRoute: typeof OwnerRoute
     }
+    '/app/atualizacao/arquivos/$': {
+      id: '/app/atualizacao/arquivos/$'
+      path: '/arquivos/$'
+      fullPath: '/app/atualizacao/arquivos/$'
+      preLoaderRoute: typeof AppAtualizacaoArquivosSplatRouteImport
+      parentRoute: typeof AppAtualizacaoRoute
+    }
+    '/cartao/lista/$handle/{$id}.jpg': {
+      id: '/cartao/lista/$handle/{$id}.jpg'
+      path: '/cartao/lista/$handle/{$id}.jpg'
+      fullPath: '/cartao/lista/$handle/{$id}.jpg'
+      preLoaderRoute: typeof CartaoListaHandleChar123idChar125DotjpgRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/como-foi/$sessao/$pessoa/': {
       id: '/como-foi/$sessao/$pessoa/'
       path: '/como-foi/$sessao/$pessoa'
       fullPath: '/como-foi/$sessao/$pessoa/'
       preLoaderRoute: typeof ComoFoiSessaoPessoaIndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/como-foi/$sessao/$pessoa/enviar': {
-      id: '/como-foi/$sessao/$pessoa/enviar'
-      path: '/como-foi/$sessao/$pessoa/enviar'
-      fullPath: '/como-foi/$sessao/$pessoa/enviar'
-      preLoaderRoute: typeof ComoFoiSessaoPessoaEnviarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sessoes/$sessao/pedido/contar': {
-      id: '/sessoes/$sessao/pedido/contar'
-      path: '/sessoes/$sessao/pedido/contar'
-      fullPath: '/sessoes/$sessao/pedido/contar'
-      preLoaderRoute: typeof SessoesSessaoPedidoContarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sessoes/$sessao/pedido/enviar': {
-      id: '/sessoes/$sessao/pedido/enviar'
-      path: '/sessoes/$sessao/pedido/enviar'
-      fullPath: '/sessoes/$sessao/pedido/enviar'
-      preLoaderRoute: typeof SessoesSessaoPedidoEnviarRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/u/$handle/diario/$id': {
@@ -2956,11 +2454,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UHandleDiarioIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/u/$handle/historico/$id': {
+      id: '/u/$handle/historico/$id'
+      path: '/u/$handle/historico/$id'
+      fullPath: '/u/$handle/historico/$id'
+      preLoaderRoute: typeof UHandleHistoricoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/u/$handle/lista/$id': {
       id: '/u/$handle/lista/$id'
       path: '/u/$handle/lista/$id'
       fullPath: '/u/$handle/lista/$id'
       preLoaderRoute: typeof UHandleListaIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/u/$handle/viu/$film': {
+      id: '/u/$handle/viu/$film'
+      path: '/u/$handle/viu/$film'
+      fullPath: '/u/$handle/viu/$film'
+      preLoaderRoute: typeof UHandleViuFilmRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_owner/casas/$casa/retrospectiva/$ano': {
@@ -2991,13 +2503,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ComoFoiSessaoPessoaGostoIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/como-foi/$sessao/$pessoa/gosto/enviar': {
-      id: '/como-foi/$sessao/$pessoa/gosto/enviar'
-      path: '/como-foi/$sessao/$pessoa/gosto/enviar'
-      fullPath: '/como-foi/$sessao/$pessoa/gosto/enviar'
-      preLoaderRoute: typeof ComoFoiSessaoPessoaGostoEnviarRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/u/$handle/retrospectiva/$ano/': {
       id: '/u/$handle/retrospectiva/$ano/'
       path: '/u/$handle/retrospectiva/$ano'
@@ -3016,15 +2521,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface OwnerRouteChildren {
-  OwnerBuscarRoute: typeof OwnerBuscarRoute
   OwnerChegouRoute: typeof OwnerChegouRoute
   OwnerDicaRoute: typeof OwnerDicaRoute
-  OwnerExplorarRoute: typeof OwnerExplorarRoute
   OwnerFeedRoute: typeof OwnerFeedRoute
-  OwnerLancamentosRoute: typeof OwnerLancamentosRoute
   OwnerOperacoesRoute: typeof OwnerOperacoesRoute
+  OwnerReproducaoRoute: typeof OwnerReproducaoRoute
+  OwnerTvRoute: typeof OwnerTvRoute
   OwnerVoceRoute: typeof OwnerVoceRoute
-  OwnerIndexRoute: typeof OwnerIndexRoute
   OwnerAmigosBloqueadosRoute: typeof OwnerAmigosBloqueadosRoute
   OwnerCasasNovaRoute: typeof OwnerCasasNovaRoute
   OwnerEstatisticasGrupoRoute: typeof OwnerEstatisticasGrupoRoute
@@ -3040,16 +2543,21 @@ interface OwnerRouteChildren {
   OwnerMeuGostoNotasRoute: typeof OwnerMeuGostoNotasRoute
   OwnerPrateleirasNomeRoute: typeof OwnerPrateleirasNomeRoute
   OwnerSessoesNovaRoute: typeof OwnerSessoesNovaRoute
+  OwnerVoceAjustesRoute: typeof OwnerVoceAjustesRoute
+  OwnerVocePerfilRoute: typeof OwnerVocePerfilRoute
+  OwnerVoceSobreRoute: typeof OwnerVoceSobreRoute
   OwnerAmigosIndexRoute: typeof OwnerAmigosIndexRoute
   OwnerCasasIndexRoute: typeof OwnerCasasIndexRoute
   OwnerDiarioIndexRoute: typeof OwnerDiarioIndexRoute
   OwnerEstatisticasIndexRoute: typeof OwnerEstatisticasIndexRoute
-  OwnerGaleriaIndexRoute: typeof OwnerGaleriaIndexRoute
+  OwnerHistoricoIndexRoute: typeof OwnerHistoricoIndexRoute
   OwnerListasIndexRoute: typeof OwnerListasIndexRoute
   OwnerMeuGostoIndexRoute: typeof OwnerMeuGostoIndexRoute
   OwnerPessoasIndexRoute: typeof OwnerPessoasIndexRoute
   OwnerSessoesIndexRoute: typeof OwnerSessoesIndexRoute
   OwnerEstatisticasRetrospectivaAnoRoute: typeof OwnerEstatisticasRetrospectivaAnoRoute
+  OwnerOperacoesFalhasNumeroRoute: typeof OwnerOperacoesFalhasNumeroRoute
+  OwnerOperacoesRelatoriosNumeroRoute: typeof OwnerOperacoesRelatoriosNumeroRoute
   OwnerPessoasPessoaEntregarRoute: typeof OwnerPessoasPessoaEntregarRoute
   OwnerPessoasPessoaEstatisticasRoute: typeof OwnerPessoasPessoaEstatisticasRoute
   OwnerPessoasPessoaImportarRoute: typeof OwnerPessoasPessoaImportarRoute
@@ -3065,15 +2573,13 @@ interface OwnerRouteChildren {
 }
 
 const OwnerRouteChildren: OwnerRouteChildren = {
-  OwnerBuscarRoute: OwnerBuscarRoute,
   OwnerChegouRoute: OwnerChegouRoute,
   OwnerDicaRoute: OwnerDicaRoute,
-  OwnerExplorarRoute: OwnerExplorarRoute,
   OwnerFeedRoute: OwnerFeedRoute,
-  OwnerLancamentosRoute: OwnerLancamentosRoute,
   OwnerOperacoesRoute: OwnerOperacoesRoute,
+  OwnerReproducaoRoute: OwnerReproducaoRoute,
+  OwnerTvRoute: OwnerTvRoute,
   OwnerVoceRoute: OwnerVoceRoute,
-  OwnerIndexRoute: OwnerIndexRoute,
   OwnerAmigosBloqueadosRoute: OwnerAmigosBloqueadosRoute,
   OwnerCasasNovaRoute: OwnerCasasNovaRoute,
   OwnerEstatisticasGrupoRoute: OwnerEstatisticasGrupoRoute,
@@ -3089,17 +2595,22 @@ const OwnerRouteChildren: OwnerRouteChildren = {
   OwnerMeuGostoNotasRoute: OwnerMeuGostoNotasRoute,
   OwnerPrateleirasNomeRoute: OwnerPrateleirasNomeRoute,
   OwnerSessoesNovaRoute: OwnerSessoesNovaRoute,
+  OwnerVoceAjustesRoute: OwnerVoceAjustesRoute,
+  OwnerVocePerfilRoute: OwnerVocePerfilRoute,
+  OwnerVoceSobreRoute: OwnerVoceSobreRoute,
   OwnerAmigosIndexRoute: OwnerAmigosIndexRoute,
   OwnerCasasIndexRoute: OwnerCasasIndexRoute,
   OwnerDiarioIndexRoute: OwnerDiarioIndexRoute,
   OwnerEstatisticasIndexRoute: OwnerEstatisticasIndexRoute,
-  OwnerGaleriaIndexRoute: OwnerGaleriaIndexRoute,
+  OwnerHistoricoIndexRoute: OwnerHistoricoIndexRoute,
   OwnerListasIndexRoute: OwnerListasIndexRoute,
   OwnerMeuGostoIndexRoute: OwnerMeuGostoIndexRoute,
   OwnerPessoasIndexRoute: OwnerPessoasIndexRoute,
   OwnerSessoesIndexRoute: OwnerSessoesIndexRoute,
   OwnerEstatisticasRetrospectivaAnoRoute:
     OwnerEstatisticasRetrospectivaAnoRoute,
+  OwnerOperacoesFalhasNumeroRoute: OwnerOperacoesFalhasNumeroRoute,
+  OwnerOperacoesRelatoriosNumeroRoute: OwnerOperacoesRelatoriosNumeroRoute,
   OwnerPessoasPessoaEntregarRoute: OwnerPessoasPessoaEntregarRoute,
   OwnerPessoasPessoaEstatisticasRoute: OwnerPessoasPessoaEstatisticasRoute,
   OwnerPessoasPessoaImportarRoute: OwnerPessoasPessoaImportarRoute,
@@ -3119,18 +2630,8 @@ const OwnerRouteWithChildren = OwnerRoute._addFileChildren(OwnerRouteChildren)
 
 interface ParticiparRouteChildren {
   ParticiparAvisosRoute: typeof ParticiparAvisosRoute
-  ParticiparCodigoRoute: typeof ParticiparCodigoRoute
-  ParticiparEntrarRoute: typeof ParticiparEntrarRoute
-  ParticiparListaRoute: typeof ParticiparListaRoute
-  ParticiparSagasRoute: typeof ParticiparSagasRoute
-  ParticiparVistosRoute: typeof ParticiparVistosRoute
   ParticiparVotarRoute: typeof ParticiparVotarRoute
-  ParticiparVotosRoute: typeof ParticiparVotosRoute
   ParticiparIndexRoute: typeof ParticiparIndexRoute
-  ParticiparImportarEnviarRoute: typeof ParticiparImportarEnviarRoute
-  ParticiparIndicarEnviarRoute: typeof ParticiparIndicarEnviarRoute
-  ParticiparPerguntasEnviarRoute: typeof ParticiparPerguntasEnviarRoute
-  ParticiparPerguntasGruposRoute: typeof ParticiparPerguntasGruposRoute
   ParticiparImportarIndexRoute: typeof ParticiparImportarIndexRoute
   ParticiparIndicarIndexRoute: typeof ParticiparIndicarIndexRoute
   ParticiparPerguntasIndexRoute: typeof ParticiparPerguntasIndexRoute
@@ -3138,18 +2639,8 @@ interface ParticiparRouteChildren {
 
 const ParticiparRouteChildren: ParticiparRouteChildren = {
   ParticiparAvisosRoute: ParticiparAvisosRoute,
-  ParticiparCodigoRoute: ParticiparCodigoRoute,
-  ParticiparEntrarRoute: ParticiparEntrarRoute,
-  ParticiparListaRoute: ParticiparListaRoute,
-  ParticiparSagasRoute: ParticiparSagasRoute,
-  ParticiparVistosRoute: ParticiparVistosRoute,
   ParticiparVotarRoute: ParticiparVotarRoute,
-  ParticiparVotosRoute: ParticiparVotosRoute,
   ParticiparIndexRoute: ParticiparIndexRoute,
-  ParticiparImportarEnviarRoute: ParticiparImportarEnviarRoute,
-  ParticiparIndicarEnviarRoute: ParticiparIndicarEnviarRoute,
-  ParticiparPerguntasEnviarRoute: ParticiparPerguntasEnviarRoute,
-  ParticiparPerguntasGruposRoute: ParticiparPerguntasGruposRoute,
   ParticiparImportarIndexRoute: ParticiparImportarIndexRoute,
   ParticiparIndicarIndexRoute: ParticiparIndicarIndexRoute,
   ParticiparPerguntasIndexRoute: ParticiparPerguntasIndexRoute,
@@ -3159,94 +2650,91 @@ const ParticiparRouteWithChildren = ParticiparRoute._addFileChildren(
   ParticiparRouteChildren,
 )
 
+interface AppAtualizacaoRouteChildren {
+  AppAtualizacaoArquivosSplatRoute: typeof AppAtualizacaoArquivosSplatRoute
+}
+
+const AppAtualizacaoRouteChildren: AppAtualizacaoRouteChildren = {
+  AppAtualizacaoArquivosSplatRoute: AppAtualizacaoArquivosSplatRoute,
+}
+
+const AppAtualizacaoRouteWithChildren = AppAtualizacaoRoute._addFileChildren(
+  AppAtualizacaoRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
   OwnerRoute: OwnerRouteWithChildren,
+  BuscarRoute: BuscarRoute,
+  ControleRoute: ControleRoute,
   CreditosRoute: CreditosRoute,
   EntrarRoute: EntrarRoute,
   ExemploRoute: ExemploRoute,
+  ExplorarRoute: ExplorarRoute,
+  LancamentosRoute: LancamentosRoute,
   MeusDadosDotzipRoute: MeusDadosDotzipRoute,
   ParticiparRoute: ParticiparRouteWithChildren,
+  PerfisRoute: PerfisRoute,
+  PrivacidadeRoute: PrivacidadeRoute,
   ReivindicarRoute: ReivindicarRoute,
   SaudeRoute: SaudeRoute,
+  TermosRoute: TermosRoute,
   TraktRoute: TraktRoute,
+  DotwellKnownAssetlinksDotjsonRoute: DotwellKnownAssetlinksDotjsonRoute,
+  AceiteExcluirContaRoute: AceiteExcluirContaRoute,
+  AppAtualizacaoRoute: AppAtualizacaoRouteWithChildren,
+  AvataresSplatRoute: AvataresSplatRoute,
   AvisosChaveRoute: AvisosChaveRoute,
   AvisosInscricaoRoute: AvisosInscricaoRoute,
-  ContaExcluirRoute: ContaExcluirRoute,
-  DiarioEnviarRoute: DiarioEnviarRoute,
+  CartaoComoFoiDotjpgRoute: CartaoComoFoiDotjpgRoute,
+  CartaoExplorarDotjpgRoute: CartaoExplorarDotjpgRoute,
+  CartaoFinderDotjpgRoute: CartaoFinderDotjpgRoute,
+  CartaoHistoricoDotjpgRoute: CartaoHistoricoDotjpgRoute,
+  CartaoLancamentosDotjpgRoute: CartaoLancamentosDotjpgRoute,
+  CartaoSessaoDotjpgRoute: CartaoSessaoDotjpgRoute,
+  CreditosBibliotecasRoute: CreditosBibliotecasRoute,
   ExportarImdbDotcsvRoute: ExportarImdbDotcsvRoute,
   ExportarLetterboxdListaDotcsvRoute: ExportarLetterboxdListaDotcsvRoute,
   ExportarLetterboxdWatchlistDotcsvRoute:
     ExportarLetterboxdWatchlistDotcsvRoute,
   ExportarLetterboxdDotcsvRoute: ExportarLetterboxdDotcsvRoute,
-  FilaAcaoRoute: FilaAcaoRoute,
-  GaleriaIndicarRoute: GaleriaIndicarRoute,
-  GaleriaJaViRoute: GaleriaJaViRoute,
-  GaleriaQueroVerRoute: GaleriaQueroVerRoute,
-  InicioPularRoute: InicioPularRoute,
-  ListaClonarRoute: ListaClonarRoute,
-  ListaCriarRoute: ListaCriarRoute,
-  ListaExcluirRoute: ListaExcluirRoute,
-  ListaSalvarRoute: ListaSalvarRoute,
-  MeusDadosRestaurarRoute: MeusDadosRestaurarRoute,
-  ModeracaoAcaoRoute: ModeracaoAcaoRoute,
   NomeIdRoute: NomeIdRoute,
-  NotasEnviarRoute: NotasEnviarRoute,
-  OperacoesAcaoRoute: OperacoesAcaoRoute,
   OperacoesRelatorioDotmdRoute: OperacoesRelatorioDotmdRoute,
-  PerfilPublicoRoute: PerfilPublicoRoute,
-  ReacoesEnviarRoute: ReacoesEnviarRoute,
-  SagasEnviarRoute: SagasEnviarRoute,
   SerieIdRoute: SerieIdRoute,
-  SeriesMarcarRoute: SeriesMarcarRoute,
+  AceiteIndexRoute: AceiteIndexRoute,
   ExportarIndexRoute: ExportarIndexRoute,
   FeedbackIndexRoute: FeedbackIndexRoute,
   FilaIndexRoute: FilaIndexRoute,
+  GaleriaIndexRoute: GaleriaIndexRoute,
   ImportarIndexRoute: ImportarIndexRoute,
   NotasIndexRoute: NotasIndexRoute,
-  CasasCasaAcaoRoute: CasasCasaAcaoRoute,
-  CasasCasaColecaoRoute: CasasCasaColecaoRoute,
-  CasasCasaListaRoute: CasasCasaListaRoute,
-  CasasCasaPadroesRoute: CasasCasaPadroesRoute,
-  CasasCasaSeriesRoute: CasasCasaSeriesRoute,
-  CasasNovaEnviarRoute: CasasNovaEnviarRoute,
-  FeedbackSessaoEnviarRoute: FeedbackSessaoEnviarRoute,
-  FilmeIdAcaoRoute: FilmeIdAcaoRoute,
+  ApiCasaActionRoute: ApiCasaActionRoute,
+  ApiLegendasFileRoute: ApiLegendasFileRoute,
+  ApiPessoalActionRoute: ApiPessoalActionRoute,
+  ApiTvActionRoute: ApiTvActionRoute,
+  CartaoFilmeChar123idChar125DotjpgRoute:
+    CartaoFilmeChar123idChar125DotjpgRoute,
+  CartaoNomeChar123idChar125DotjpgRoute: CartaoNomeChar123idChar125DotjpgRoute,
+  CartaoPerfilChar123handleChar125DotjpgRoute:
+    CartaoPerfilChar123handleChar125DotjpgRoute,
+  CartaoSerieChar123idChar125DotjpgRoute:
+    CartaoSerieChar123idChar125DotjpgRoute,
   FilmeIdListasRoute: FilmeIdListasRoute,
-  GaleriaAvaliarEnviarRoute: GaleriaAvaliarEnviarRoute,
-  ImportarPessoaAcaoRoute: ImportarPessoaAcaoRoute,
-  MeuGostoComoEscolheEnviarRoute: MeuGostoComoEscolheEnviarRoute,
-  MeuGostoProgramasEnviarRoute: MeuGostoProgramasEnviarRoute,
-  PessoasPessoaAcaoRoute: PessoasPessoaAcaoRoute,
-  PessoasPessoaReivindicacaoRoute: PessoasPessoaReivindicacaoRoute,
-  PessoasPessoaStremioRoute: PessoasPessoaStremioRoute,
-  PessoasNovaEnviarRoute: PessoasNovaEnviarRoute,
   SerieIdListasRoute: SerieIdListasRoute,
-  SessoesSessaoEditarPresentesRoute: SessoesSessaoEditarPresentesRoute,
-  SessoesSessaoEscolherRoute: SessoesSessaoEscolherRoute,
-  SessoesSessaoExcluirRoute: SessoesSessaoExcluirRoute,
-  SessoesSessaoHojeRoute: SessoesSessaoHojeRoute,
-  SessoesSessaoPerguntasRoute: SessoesSessaoPerguntasRoute,
-  SessoesSessaoReabrirRoute: SessoesSessaoReabrirRoute,
-  SessoesSessaoResponderRoute: SessoesSessaoResponderRoute,
-  SessoesNovaContarRoute: SessoesNovaContarRoute,
-  SessoesNovaEnviarRoute: SessoesNovaEnviarRoute,
-  SessoesNovaPrepararRoute: SessoesNovaPrepararRoute,
-  StremioTokenSplatRoute: StremioTokenSplatRoute,
   UHandleEstatisticasRoute: UHandleEstatisticasRoute,
   UHandleSeguidoresRoute: UHandleSeguidoresRoute,
   UHandleSeguindoRoute: UHandleSeguindoRoute,
-  UHandleSeguirRoute: UHandleSeguirRoute,
   FeedbackSessaoIndexRoute: FeedbackSessaoIndexRoute,
   FilmeIdIndexRoute: FilmeIdIndexRoute,
   ImportarPessoaIndexRoute: ImportarPessoaIndexRoute,
   UHandleIndexRoute: UHandleIndexRoute,
-  ComoFoiSessaoPessoaEnviarRoute: ComoFoiSessaoPessoaEnviarRoute,
-  SessoesSessaoPedidoContarRoute: SessoesSessaoPedidoContarRoute,
-  SessoesSessaoPedidoEnviarRoute: SessoesSessaoPedidoEnviarRoute,
+  CartaoListaHandleChar123idChar125DotjpgRoute:
+    CartaoListaHandleChar123idChar125DotjpgRoute,
   UHandleDiarioIdRoute: UHandleDiarioIdRoute,
+  UHandleHistoricoIdRoute: UHandleHistoricoIdRoute,
   UHandleListaIdRoute: UHandleListaIdRoute,
+  UHandleViuFilmRoute: UHandleViuFilmRoute,
   ComoFoiSessaoPessoaIndexRoute: ComoFoiSessaoPessoaIndexRoute,
-  ComoFoiSessaoPessoaGostoEnviarRoute: ComoFoiSessaoPessoaGostoEnviarRoute,
   UHandleRetrospectivaAnoImagemDotpngRoute:
     UHandleRetrospectivaAnoImagemDotpngRoute,
   ComoFoiSessaoPessoaGostoIndexRoute: ComoFoiSessaoPessoaGostoIndexRoute,
@@ -3257,10 +2745,11 @@ export const routeTree = rootRouteImport
   ._addFileTypes<FileRouteTypes>()
 
 import type { getRouter } from './router.tsx'
-import type { createStart } from '@tanstack/react-start'
+import type { startInstance } from './start.ts'
 declare module '@tanstack/react-start' {
   interface Register {
     ssr: true
     router: Awaited<ReturnType<typeof getRouter>>
+    config: Awaited<ReturnType<typeof startInstance.getOptions>>
   }
 }

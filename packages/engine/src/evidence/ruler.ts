@@ -1,12 +1,42 @@
-// The Força [strength] ruler: how strong each Evidence is, by its Tipo, its
-// value and, for a Declarado or Relato, its age (`evidencia/regua.py`, issue
-// #7). Fixed rules; the numbers that are calibrated live in `weights.toml`,
-// the percentile cuts of a Nota (#172) and its Decaimento (`decay.ts`, #173)
-// among them. The strength of an Evidence comes only from here.
+import { pythonError, pyRound } from '../compat/text.ts'
+import type { Weights } from '../runtime/EngineError.ts'
 
-import { pythonError } from '../compat/python-error.ts'
-import type { Weights } from '../runtime/Weights.ts'
-import { STRENGTHS, type Strength } from './strength.ts'
+// Força [strength] and Tipo [kind], the two closed lists every Evidence carries (`evidencia/__init__.py` FORCAS and
+// TIPOS, in English).
+
+/** From the weakest to the strongest: the ruler moves along this order. */
+export const STRENGTHS = ['weak', 'moderate', 'strong'] as const
+export type Strength = (typeof STRENGTHS)[number]
+
+export const KINDS = [
+  'metadata',
+  'rating',
+  'stated',
+  'report',
+  'review',
+  'guess',
+] as const
+export type Kind = (typeof KINDS)[number]
+
+/** The content links of the taste path, by their `[path.weight]` keys. */
+export type Link =
+  | 'director'
+  | 'writer'
+  | 'series'
+  | 'cast'
+  | 'genre'
+  | 'cinematography'
+  | 'producer'
+  | 'creator'
+
+/** The level of an old Ajuste [adjustment], read only to fold it into
+ * the elo weight of Como o app escolhe (#1300). */
+export type Level = 'none' | 'low' | 'normal' | 'high'
+
+// The Força [strength] ruler: how strong each Evidence is, by its Tipo, its value and, for a Declarado or Relato,
+// its age (`evidencia/regua.py`, issue #7). Fixed rules; the numbers that are calibrated live in `weights.toml`,
+// the percentile cuts of a Nota (#172) and its Decaimento (`decay.ts`, #173) among them. The strength of an
+// Evidence comes only from here.
 
 /** MovieLens's "gave 4+" (the item-item neighbourhood and the evaluation's
  * hit), and the stated rating that counts as high ("ama" is 5). A Nota is
@@ -515,3 +545,124 @@ export const nominationStrength = (): Strength => 'strong'
 /** "na lista da Casa (Iara pôs)" (#502) says a member put the film there:
  * a fact of the Casa, as exact as an award. */
 export const householdListStrength = (): Strength => 'strong'
+
+// Evidência [Evidence]: the use of a Fato as a Motivo, with a Força and a Tipo (`evidencia/__init__.py`).
+//
+// The strength comes only from the ruler (`ruler.ts`). The recommendation signals make Evidence with a `base` (a
+// signed weight: positive for the film, negative against); its contribution to the order is `base` times the
+// strength's multiplier in `weights.toml`.
+
+export interface Evidence {
+  /** `null`: a film line (duration, rating...), about no Presente. */
+  readonly person: string | null
+  readonly filmId: string
+  readonly text: string
+  /** `null` only on a guess. */
+  readonly source: string | null
+  readonly date: string | null
+  readonly strength: Strength
+  readonly kind: Kind
+  readonly factId: string | null
+  readonly base: number
+  /** A Já visto [seen]: outside the diminishing return, always counts whole;
+   * its signal gives it a base of 0 (#996). */
+  readonly seen: boolean
+  /** `false`: only moves the order; a film with only this is still "só
+   * palpites". */
+  readonly countsAsFact: boolean
+  /** `false`: a pull with no line, such as a Tag do modelo's (#390); it
+   * moves the order and never shows. */
+  readonly shown: boolean
+  /** The elo [link] it goes through, the entity and the predicate
+   * ("cast:Q123"): the content path's Evidence; null for the rest. Only
+   * the strongest Evidence through an elo counts whole (#1535). */
+  readonly link: string | null
+}
+
+/** An Evidence; `seen` is false, `countsAsFact` and `shown` true and
+ * `link` null unless given. */
+export const makeEvidence = (
+  fields: Omit<Evidence, 'seen' | 'countsAsFact' | 'shown' | 'link'> &
+    Partial<Pick<Evidence, 'seen' | 'countsAsFact' | 'shown' | 'link'>>,
+): Evidence => ({
+  seen: false,
+  countsAsFact: true,
+  shown: true,
+  link: null,
+  ...fields,
+})
+
+/** What an Evidence adds to the order: `base` times the multiplier of its
+ * strength, or of `guess` for a guess. */
+export const contribution = (
+  evidence: Pick<Evidence, 'base' | 'kind' | 'strength'>,
+  weights: Pick<Weights, 'strength'>,
+): number =>
+  evidence.base *
+  weights.strength.multiplier[
+    evidence.kind === 'guess' ? 'guess' : evidence.strength
+  ]
+
+/** An Evidence as the result prints it. */
+export interface EvidenceJson {
+  readonly person: string | null
+  readonly text: string
+  readonly source: string | null
+  readonly date: string | null
+  readonly strength: Strength
+  readonly kind: Kind
+  readonly factId: string | null
+  /** Rounded to 4 places. */
+  readonly contribution: number
+}
+
+export const evidenceToJson = (
+  evidence: Evidence,
+  weights: Pick<Weights, 'strength'>,
+): EvidenceJson => ({
+  person: evidence.person,
+  text: evidence.text,
+  source: evidence.source,
+  date: evidence.date,
+  strength: evidence.strength,
+  kind: evidence.kind,
+  factId: evidence.factId,
+  contribution: pyRound(contribution(evidence, weights), 4),
+})
+
+/** The line of a Presente with no Fact about the film: a guess, the
+ * ruler's strength, adds 0. */
+export const withoutFact = (person: string, filmId: string): Evidence =>
+  makeEvidence({
+    person,
+    filmId,
+    text: 'sem fato',
+    source: null,
+    date: null,
+    strength: guessStrength(),
+    kind: 'guess',
+    factId: null,
+    base: 0,
+  })
+
+/** The film line of a Restrição the film passed: metadata that answers the
+ * request (duration, language, rating, trigger), the ruler's strength,
+ * adds 0. */
+export const requestLine = (
+  filmId: string,
+  text: string,
+  source: string,
+  date: string | null,
+  factId: string,
+): Evidence =>
+  makeEvidence({
+    person: null,
+    filmId,
+    text,
+    source,
+    date,
+    strength: requestMetadataStrength(),
+    kind: 'metadata',
+    factId,
+    base: 0,
+  })

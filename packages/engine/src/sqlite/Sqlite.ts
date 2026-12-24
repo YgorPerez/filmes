@@ -1,6 +1,155 @@
-// The derived SQLite database (`FILMES_BANCO`), through `node:sqlite`. The
-// Python engine builds it and keeps its schema, so tables and columns keep
-// their Portuguese names until reconstruct is ported (ADR 0004).
+import {
+  Effect,
+  Context,
+  Layer,
+  Schema,
+  Semaphore,
+  Exit,
+  Request,
+  RequestResolver,
+} from 'effect'
+import {
+  type SQLInputValue,
+  type SQLOutputValue,
+  DatabaseSync,
+  type StatementSync,
+} from 'node:sqlite'
+import { searchKey } from '../catalog/title.ts'
+import { casefold } from '../compat/text.ts'
+import { statSync } from 'node:fs'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
+import { SCHEMA_VERSION } from '../rebuild/schema-version.ts'
+import { observer } from './observer.ts'
+import { CATALOG_FOLDER } from '../data/catalog-additions.ts'
+
+// What the engine computes from the Catálogo alone, kept for as long as the database file is the same (#888, map
+// #887): `Connection.memo`. The Tags populares, the tag vocabulary and the Parecença ranking of the Grade de
+// sementes read millions of rows of the Tag Genome and the MovieLens tags, and nothing a Pessoa writes changes
+// them: the Catálogo's tables change only with a new file, which `db:publish` (or a rebuild's `replace`) swaps in
+// under a new identity. So each value is kept by its name and the identity of the file the pooled connection opened
+// (path, device, inode, birth), and a new file computes it again. Unlike the cache of results (`ResultCache`,
+// #890), a write does not drop it. Only a value that reads nothing but the Catálogo and the config goes here; the
+// config does not change while the process runs.
+//
+// The one write to the Catálogo's tables in a file's life is a Filme acrescentado (#2459, ADR 0018): a transaction
+// whose paths include the list's (`catalog/...`) starts a new generation of the memo, and a value computed in an
+// older one is never read again. Only the app's engine adds one.
+//
+// One memo per `Sqlite` service, so per engine. It keeps at most `MEMO_ENTRIES` values, the least recently used
+// leaving first. A connection opened for one use (an authorizer, TEMP tables, a rebuild's own file) keeps nothing.
+
+/** How many values the memo keeps. */
+const MEMO_ENTRIES = 256
+
+/** Keeps `compute`'s value under `name` for the file the connection reads. */
+type Memo = <A, E, R>(
+  name: string,
+  compute: Effect.Effect<A, E, R>,
+) => Effect.Effect<A, E, R>
+
+/** A memo shared by the pooled connections of one `Sqlite`; `memoFor(file)`
+ * is the memo of a connection to the file of that identity, and `forget`
+ * starts a new generation. */
+function catalogMemo(): {
+  readonly memoFor: (file: string) => Memo
+  readonly forget: () => void
+} {
+  const kept = new Map<string, unknown>()
+  let generation = 0
+  const keep = (key: string, value: unknown) => {
+    kept.delete(key)
+    kept.set(key, value)
+    for (const old of kept.keys()) {
+      if (kept.size <= MEMO_ENTRIES) break
+      kept.delete(old)
+    }
+  }
+  const memoFor =
+    (file: string): Memo =>
+    <A, E, R>(name: string, compute: Effect.Effect<A, E, R>) =>
+      Effect.suspend(() => {
+        // The generation when the computation starts: one that a Filme
+        // acrescentado overtakes meanwhile keeps its value where no read
+        // looks.
+        const key = `${file}\0${generation}\0${name}`
+        if (kept.has(key)) {
+          const value = kept.get(key) as A
+          keep(key, value)
+          return Effect.succeed(value)
+        }
+        return Effect.tap(compute, (value) =>
+          Effect.sync(() => keep(key, value)),
+        )
+      })
+  return {
+    memoFor,
+    forget: () => {
+      generation += 1
+    },
+  }
+}
+
+/** The memo of a connection opened for one use: nothing is kept. */
+const noMemo: Memo = (_name, compute) => compute
+
+// The SQL functions every connection gets, as Python registered them with `create_function(...,
+// deterministic=True)`. They throw where Python's `math` raised (a NULL, a value outside the domain), so a query
+// fails the same way on both sides instead of returning -Infinity.
+//
+// `dobrar` is Python's `str.casefold` (`feedback` matches titles with it). `search_key` is the engine's own, for
+// `searchCatalog`. A new function is one more entry here.
+
+interface SqlFunction {
+  readonly name: string
+  readonly fn: (...args: SQLOutputValue[]) => SQLInputValue
+}
+
+const real = (name: string, value: SQLOutputValue | undefined): number => {
+  if (typeof value !== 'number' && typeof value !== 'bigint')
+    throw new TypeError(`${name}: must be real number, not ${String(value)}`)
+  return Number(value)
+}
+
+const domainError = (name: string): Error =>
+  new RangeError(`${name}: math domain error`)
+
+const SQL_FUNCTIONS: ReadonlyArray<SqlFunction> = [
+  {
+    name: 'ln',
+    fn: (value) => {
+      const x = real('ln', value)
+      if (x <= 0) throw domainError('ln')
+      return Math.log(x)
+    },
+  },
+  {
+    name: 'ln1p',
+    fn: (value) => {
+      const x = real('ln1p', value)
+      if (x <= -1) throw domainError('ln1p')
+      return Math.log1p(x)
+    },
+  },
+  {
+    // `lambda t: t.casefold() if t else t`
+    name: 'dobrar',
+    fn: (value) =>
+      typeof value === 'string' && value !== '' ? casefold(value) : value,
+  },
+  {
+    // The Catálogo search's matching text (`catalog/search-key.ts`); no Python
+    // twin.
+    name: 'search_key',
+    fn: (value) => (typeof value === 'string' ? searchKey(value) : value),
+  },
+]
+
+// The derived SQLite database (`FILMES_BANCO`), through `node:sqlite`. The Python engine builds it and keeps its
+// schema, so tables and columns keep their Portuguese names until reconstruct is ported (ADR 0004).
 //
 // - `read` lends a read-only connection (`query_only`) from a pool the
 //   process keeps: it opens one when none is idle and keeps up to
@@ -12,47 +161,25 @@
 //   both inside the same `write` (#76, "a process per command becomes a
 //   long-lived server").
 //
-// Each connection is opened once: the functions of `functions.ts` are
-// registered, the pragmas set (`cache_size`, `temp_store`, `mmap_size` from
-// `FILMES_SQLITE_MMAP_MB`) and the stamp checked then, and its prepared
-// statements are kept. Both fail with `missing_database` when the file is
-// not there and with `outdated_database` when a rebuild of another schema
-// made it (its `user_version`, `rebuild/schema-version.ts`).
+// Each connection is opened once: the functions of `functions.ts` are registered, the pragmas set (`cache_size`,
+// `temp_store`, `mmap_size` from `FILMES_SQLITE_MMAP_MB`) and the stamp checked then, and its prepared statements
+// are kept. Both fail with `missing_database` when the file is not there and with `outdated_database` when a
+// rebuild of another schema made it (its `user_version`, `rebuild/schema-version.ts`).
 //
-// The file can be swapped under the process: `rebuild` renames a new file
-// over it through `replace`, which closes every connection first, and
-// another process can do the same. Each lend compares the file's identity
-// (device, inode, birth time) with the one the pool opened; a new file
-// closes the idle connections of the old one, a lent one closes when it
-// comes back, and the next lend opens the new file.
+// The file can be swapped under the process: `rebuild` renames a new file over it through `replace`, which closes
+// every connection first, and another process can do the same. Each lend compares the file's identity (device,
+// inode, birth time) with the one the pool opened; a new file closes the idle connections of the old one, a lent
+// one closes when it comes back, and the next lend opens the new file.
 //
-// `version` stamps what a read can see, for the cache of read results
-// (`ResultCache`, #890): the file's identity, its and its `-wal`'s change
-// time and size (another process's write or swap), and a count of this
-// process's writes, which every `write`, `exclusive` and `replace` bumps
-// before and after it runs (filmes-dados and users.sqlite are written under
-// the same lock).
+// `version` stamps what a read can see, for the cache of read results (`ResultCache`, #890): the file's identity,
+// its and its `-wal`'s change time and size (another process's write or swap), and a count of this process's
+// writes, which every `write`, `exclusive` and `replace` bumps before and after it runs (filmes-dados and
+// users.sqlite are written under the same lock).
 //
-// The database is in WAL mode (#125): readers never block the writer, so
-// `evaluate`'s one read transaction of minutes leaves Feedback and imports
-// alone. `rebuild` leaves its file in WAL, and the writer switches a file
-// built before that (the mode is kept in the file). The `-wal` and `-shm`
-// beside the file belong to it: a copy of the file alone may miss committed
-// pages.
-
-import { statSync } from 'node:fs'
-import {
-  DatabaseSync,
-  type SQLInputValue,
-  type SQLOutputValue,
-  type StatementSync,
-} from 'node:sqlite'
-import { Context, Effect, Layer, Schema, Semaphore } from 'effect'
-import { Environment } from '../runtime/Environment.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { SCHEMA_VERSION } from '../rebuild/schema-version.ts'
-import { catalogMemo, noMemo, type Memo } from './catalog-memo.ts'
-import { SQL_FUNCTIONS } from './functions.ts'
+// The database is in WAL mode (#125): readers never block the writer, so `evaluate`'s one read transaction of
+// minutes leaves Feedback and imports alone. `rebuild` leaves its file in WAL, and the writer switches a file built
+// before that (the mode is kept in the file). The `-wal` and `-shm` beside the file belong to it: a copy of the
+// file alone may miss committed pages.
 
 /** What SQLite itself refused: a bad query, a constraint, a busy database,
  * an action the authorizer denied. At an edge it is `internal`; a command
@@ -60,7 +187,10 @@ import { SQL_FUNCTIONS } from './functions.ts'
 export class SqliteError extends Schema.TaggedError<
   SqliteError,
   { readonly brand: unique symbol }
->()('SqliteError', { message: Schema.String, cause: Schema.Defect() }) {}
+>()('SqliteError', {
+  message: Schema.String,
+  cause: Schema.Defect(),
+}) {}
 
 export type Row = Readonly<Record<string, SQLOutputValue>>
 
@@ -90,6 +220,10 @@ export interface Connection {
     sql: string,
     ...params: SQLInputValue[]
   ) => Effect.Effect<ReadonlyArray<Row>, SqliteError>
+  /** Every row, read alone: `batchReads` neither joins it to other reads
+   * nor keeps its rows. For a read that is big or one slice of a big one
+   * (#2632): the caller lets each slice go before the next. */
+  readonly allAlone: Connection['all']
   /** The first row, or `undefined`. */
   readonly get: (
     sql: string,
@@ -242,8 +376,11 @@ const makeConnection = (db: DatabaseSync, memo: Memo = noMemo): Connection => {
     statements.set(sql, statement)
     return statement
   }
+  const all: Connection['all'] = (sql, ...params) =>
+    attempt(() => prepare(sql).all(...params))
   return {
-    all: (sql, ...params) => attempt(() => prepare(sql).all(...params)),
+    all,
+    allAlone: all,
     get: (sql, ...params) => attempt(() => prepare(sql).get(...params)),
     columns: (sql) =>
       attempt(() =>
@@ -278,7 +415,10 @@ const skipPast = (sql: string, from: number, end: string): number => {
  * which node:sqlite does not expose: the parser's numbering, from SQLite's
  * tokenizer. `?` takes the next number, `?NNN` the number NNN, and a name
  * (`:a`, `@a`, `$a`) the next number the first time it shows up. */
-function parameterCount(sql: string): number {
+function parameterCount(
+  sql: string,
+  positional?: (start: number, end: number, slot: number) => void,
+): number {
   let count = 0
   const names = new Set<string>()
   let i = 0
@@ -296,8 +436,9 @@ function parameterCount(sql: string): number {
     else if (c === '?') {
       let j = i + 1
       while (j < sql.length && /[0-9]/.test(sql[j] as string)) j++
-      count =
-        j > i + 1 ? Math.max(count, Number(sql.slice(i + 1, j))) : count + 1
+      const slot = j > i + 1 ? Number(sql.slice(i + 1, j)) : count + 1
+      positional?.(i, j, slot)
+      count = Math.max(count, slot)
       i = j
     } else if (c === ':' || c === '@' || c === '$' || c === '#') {
       let j = i + 1
@@ -320,6 +461,19 @@ function parameterCount(sql: string): number {
   return count
 }
 
+/** Move a SELECT's positional parameters after the preceding SELECTs
+ * in a batch, preserving numbered references and skipping SQL literals. */
+function offsetParameters(sql: string, offset: number) {
+  if (!offset) return sql
+  let prefix = ''
+  let from = 0
+  parameterCount(sql, (start, end, slot) => {
+    prefix += sql.slice(from, start) + '?' + String(slot + offset)
+    from = end
+  })
+  return prefix + sql.slice(from)
+}
+
 /** Opens a file with the functions of `functions.ts` (and the authorizer)
  * registered; SQLite creates it when missing and writable. */
 const openFile = (
@@ -335,6 +489,7 @@ const openFile = (
         readBigInts: options.readBigInts ?? false,
       })
       try {
+        observer?.opened('filmes', db)
         for (const { name, fn } of SQL_FUNCTIONS)
           db.function(name, { deterministic: true }, fn)
         if (options.authorizer) db.setAuthorizer(options.authorizer)
@@ -352,7 +507,10 @@ const openFile = (
  * busy timeout and then refuse: the write goes on, and a later one
  * switches. */
 const toWal = (connection: Connection) =>
-  Effect.ignore(connection.exec('PRAGMA journal_mode = WAL'))
+  Effect.andThen(
+    Effect.ignore(connection.exec('PRAGMA journal_mode = WAL')),
+    connection.exec('PRAGMA synchronous = NORMAL'),
+  )
 
 /** The schema version a rebuild stamped in the file; 0 when none did. */
 const stampOf = (db: DatabaseSync): number =>
@@ -377,6 +535,30 @@ export const withDatabaseFile = <A, E, R>(
   Effect.acquireUseRelease(
     openFile(path, false),
     (db) => use(makeConnection(db)),
+    close,
+  )
+
+/** Only the disposable file of a full rebuild can skip journaling. A
+ * migration works on a copy of an existing WAL database (#1834). */
+export const withRebuildFile = <A, E, R>(
+  path: string,
+  use: (connection: Connection) => Effect.Effect<A, E, R>,
+): Effect.Effect<A, E | SqliteError, R> =>
+  Effect.acquireUseRelease(
+    openFile(path, false),
+    (db) =>
+      Effect.gen(function* () {
+        // Defensive mode silently ignores journal_mode=OFF.
+        yield* attempt(() => {
+          db.enableDefensive(false)
+          try {
+            db.exec('PRAGMA journal_mode = OFF')
+          } finally {
+            db.enableDefensive(true)
+          }
+        })
+        return yield* use(makeConnection(db))
+      }),
     close,
   )
 
@@ -433,6 +615,40 @@ const closeNow = (db: DatabaseSync) => {
   db.close()
 }
 
+/** Which domain counters a cached read depends on (`ResultCache`). */
+export interface CacheScope {
+  /** Catalog-only when true and no other domain fields are set. */
+  readonly catalog?: boolean
+  /** Person slugs whose documents/rows are read. */
+  readonly people?: ReadonlyArray<string>
+  /** Person slugs whose data other than her own `people/<slug>` document is
+   * read (imports, social): a caller that keys her document by its content
+   * (#2632) is not invalidated by a write that changes only her playback. */
+  readonly outsideDocument?: ReadonlyArray<string>
+  /** Include the logged-in `Owner` slug in `people` when present. */
+  readonly viewer?: boolean
+  /** Session ids read, or `true` for all sessions. */
+  readonly sessions?: true | ReadonlyArray<string>
+  /** Social data (follows, diary, lists, reactions, watched marks). */
+  readonly social?: boolean
+  /** Fall back to every write. */
+  readonly all?: boolean
+}
+
+/** The part of a cache scope for `keys`: each one's version, in a stable
+ * order; empty without keys. */
+const scopedVersions = (
+  tag: string,
+  keys: ReadonlyArray<string> | undefined,
+  versions: ReadonlyMap<string, number>,
+): string => {
+  if (keys === undefined || keys.length === 0) return ''
+  const parts = [...new Set(keys)]
+    .sort()
+    .map((key) => `${key}=${versions.get(key) ?? 0}`)
+  return `:${tag}[${parts.join(',')}]`
+}
+
 export class Sqlite extends Context.Service<
   Sqlite,
   {
@@ -443,9 +659,21 @@ export class Sqlite extends Context.Service<
     readonly write: <A, E, R>(
       use: (connection: Connection) => Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E | EngineError | SqliteError, R>
+    /** Like `write`, but invalidates only the cache scopes touched by
+     * `paths()` instead of flushing every user's `ResultCache` entries. */
+    readonly writeScoped: <A, E, R>(
+      paths: () => Iterable<string>,
+      use: (connection: Connection) => Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A, E | EngineError | SqliteError, R>
     /** Runs `effect` holding the write lock, with no connection: a write
      * to filmes-dados when there is no database file to sync. */
     readonly exclusive: <A, E, R>(
+      effect: Effect.Effect<A, E, R>,
+    ) => Effect.Effect<A, E, R>
+    /** Like `exclusive`, invalidating only the cache scopes touched by
+     * `paths()`. */
+    readonly exclusiveScoped: <A, E, R>(
+      paths: () => Iterable<string>,
       effect: Effect.Effect<A, E, R>,
     ) => Effect.Effect<A, E, R>
     /** Runs `effect` holding the write lock with every connection to the
@@ -458,6 +686,11 @@ export class Sqlite extends Context.Service<
      * process (`write`, `exclusive`, `replace`) or another file or write
      * at the path. `missing_database` when the file is not there. */
     readonly version: Effect.Effect<string, EngineError | SqliteError>
+    /** Scoped version stamp for `ResultCache` entries that depend only on
+     * specific domains (catalog, person slugs, sessions, social). */
+    readonly versionFor: (
+      scope: CacheScope,
+    ) => Effect.Effect<string, EngineError | SqliteError>
   }
 >()('@filmes/engine/sqlite/Sqlite') {
   static readonly layer: Layer.Layer<Sqlite, never, Environment> = Layer.effect(
@@ -467,7 +700,7 @@ export class Sqlite extends Context.Service<
       const writeLock = yield* Semaphore.make(1)
       const mmapBytes = environment.sqliteMmapBytes
       // The memo of what the Catálogo alone gives, by the file (#888).
-      const memoFor = catalogMemo()
+      const { memoFor, forget: forgetCatalog } = catalogMemo()
 
       // The file the pool's connections opened, the idle readers and the
       // writer. `undefined` until the first lend, and again after `replace`.
@@ -477,20 +710,124 @@ export class Sqlite extends Context.Service<
       // The writer a `write` holds: a new file found by a read meanwhile
       // leaves it to that `write` to close.
       let writing: Pooled | undefined
-      // This process's writes, bumped before and after each one.
-      let generation = 0
-      const bumping = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+      // Scoped version counters for `ResultCache`.
+      let catalogVersion = 0
+      let globalVersion = 0
+      let anyWriteVersion = 0
+      let socialVersion = 0
+      let sessionsVersion = 0
+      const personVersions = new Map<string, number>()
+      const otherVersions = new Map<string, number>()
+      const sessionVersions = new Map<string, number>()
+      let lastIdentity: string | undefined
+      let lastOwnStamp: string | undefined
+
+      const bumpMap = (map: Map<string, number>, key: string) => {
+        map.set(key, (map.get(key) ?? 0) + 1)
+      }
+
+      const PERSON_HEADS = new Set(['people', 'imports'])
+      const SOCIAL_HEADS = new Set([
+        'diary',
+        'lists',
+        'favorites',
+        'follows',
+        'reactions',
+        'comments',
+        'social',
+      ])
+
+      /** Her data changed: in her own document, or outside it. */
+      const bumpPerson = (slug: string, inDocument: boolean) => {
+        bumpMap(personVersions, slug)
+        if (!inDocument) bumpMap(otherVersions, slug)
+      }
+
+      const bumpPath = (raw: string) => {
+        const [head = '', second = ''] = raw.replace(/^\/+/u, '').split('/')
+        const slug = second.replace(/\.(?:md|json|jsonl)$/u, '')
+        if (PERSON_HEADS.has(head) && slug) {
+          bumpPerson(slug, head === 'people')
+          socialVersion += 1
+        } else if (head === 'sessions' && slug) {
+          bumpMap(sessionVersions, slug)
+          sessionsVersion += 1
+          socialVersion += 1
+        } else if (SOCIAL_HEADS.has(head)) {
+          socialVersion += 1
+          if (slug) bumpPerson(slug, false)
+        } else if (head === CATALOG_FOLDER) {
+          catalogVersion += 1
+          globalVersion += 1
+          forgetCatalog()
+        } else {
+          globalVersion += 1
+        }
+      }
+
+      const bumpForPaths = (paths: Iterable<string>) => {
+        anyWriteVersion += 1
+        let sawAny = false
+        for (const raw of paths) {
+          sawAny = true
+          bumpPath(raw)
+        }
+        if (!sawAny) globalVersion += 1
+      }
+
+      const recordOwnStamp = (path: string) => {
+        const identity = identityOf(path)
+        const stamp = changeStampOf(path)
+        if (identity !== undefined) lastIdentity = identity
+        if (stamp !== undefined) lastOwnStamp = stamp
+      }
+
+      const syncExternalStamp = (path: string): boolean => {
+        const identity = identityOf(path)
+        const stamp = changeStampOf(path)
+        if (identity === undefined || stamp === undefined) return false
+        if (lastIdentity !== undefined && identity !== lastIdentity) {
+          catalogVersion += 1
+          globalVersion += 1
+        } else if (lastOwnStamp !== undefined && stamp !== lastOwnStamp) {
+          globalVersion += 1
+        }
+        lastIdentity = identity
+        lastOwnStamp = stamp
+        return true
+      }
+
+      const bumpingGlobal = <A, E, R>(
+        effect: Effect.Effect<A, E, R>,
+        bumpCatalog = false,
+      ) =>
         Effect.ensuring(
           Effect.andThen(
             Effect.sync(() => {
-              generation += 1
+              anyWriteVersion += 1
+              globalVersion += 1
+              if (bumpCatalog) catalogVersion += 1
             }),
             effect,
           ),
           Effect.sync(() => {
-            generation += 1
+            anyWriteVersion += 1
+            globalVersion += 1
+            if (bumpCatalog) catalogVersion += 1
           }),
         )
+
+      const formatScope = (scope: CacheScope): string => {
+        let out = `c${catalogVersion}:g${globalVersion}`
+        if (scope.all) out += `:a${anyWriteVersion}`
+        if (scope.social) out += `:so${socialVersion}`
+        if (scope.sessions === true) out += `:ss${sessionsVersion}`
+        else if (Array.isArray(scope.sessions))
+          out += scopedVersions('s', scope.sessions, sessionVersions)
+        out += scopedVersions('p', scope.people, personVersions)
+        out += scopedVersions('o', scope.outsideDocument, otherVersions)
+        return out
+      }
 
       const closeAll = () => {
         current = undefined
@@ -582,6 +919,50 @@ export class Sqlite extends Context.Service<
         })
       })
 
+      const runWrite = <A, E, R>(
+        use: (connection: Connection) => Effect.Effect<A, E, R>,
+        onDone?: (path: string) => void,
+      ) =>
+        Effect.flatMap(environment.path('database'), (path) =>
+          Effect.acquireUseRelease(
+            Effect.tap(lendWriter, (lent) =>
+              Effect.sync(() => {
+                writing = lent
+              }),
+            ),
+            ({ connection }) =>
+              connection.exec('BEGIN IMMEDIATE').pipe(
+                Effect.andThen(() => use(connection)),
+                Effect.tap(() => connection.exec('COMMIT')),
+              ),
+            // A failed or interrupted use leaves the transaction open.
+            (lent) =>
+              Effect.sync(() => {
+                writing = undefined
+                if (lent !== writer) closeNow(lent.db)
+                else if (lent.db.isTransaction) lent.db.exec('ROLLBACK')
+                recordOwnStamp(path)
+                onDone?.(path)
+              }),
+          ),
+        )
+
+      const versionFor = (
+        scope: CacheScope,
+      ): Effect.Effect<string, EngineError | SqliteError> =>
+        Effect.flatMap(environment.path('database'), (path) =>
+          Effect.acquireUseRelease(
+            lendReader,
+            () =>
+              Effect.suspend(() =>
+                syncExternalStamp(path)
+                  ? Effect.succeed(formatScope(scope))
+                  : Effect.fail(missingDatabase(path)),
+              ),
+            returnReader,
+          ),
+        )
+
       return Sqlite.of({
         read: (use, options) =>
           options === undefined
@@ -599,50 +980,31 @@ export class Sqlite extends Context.Service<
                 (db) => use(makeConnection(db)),
                 close,
               ),
-        write: (use) =>
+        write: (use) => writeLock.withPermits(1)(bumpingGlobal(runWrite(use))),
+        writeScoped: (paths, use) =>
           writeLock.withPermits(1)(
-            bumping(
-              Effect.acquireUseRelease(
-                Effect.tap(lendWriter, (lent) =>
-                  Effect.sync(() => {
-                    writing = lent
-                  }),
-                ),
-                ({ connection }) =>
-                  connection.exec('BEGIN IMMEDIATE').pipe(
-                    Effect.andThen(() => use(connection)),
-                    Effect.tap(() => connection.exec('COMMIT')),
-                  ),
-                // A failed or interrupted use leaves the transaction open.
-                (lent) =>
-                  Effect.sync(() => {
-                    writing = undefined
-                    if (lent !== writer) closeNow(lent.db)
-                    else if (lent.db.isTransaction) lent.db.exec('ROLLBACK')
-                  }),
-              ),
+            runWrite(use, () => {
+              bumpForPaths(paths())
+            }),
+          ),
+        exclusive: (effect) => writeLock.withPermits(1)(bumpingGlobal(effect)),
+        exclusiveScoped: (paths, effect) =>
+          writeLock.withPermits(1)(
+            Effect.ensuring(
+              effect,
+              Effect.sync(() => {
+                bumpForPaths(paths())
+              }),
             ),
           ),
-        exclusive: (effect) => writeLock.withPermits(1)(bumping(effect)),
         replace: (effect) =>
           writeLock.withPermits(1)(
-            bumping(Effect.andThen(Effect.sync(closeAll), effect)),
+            bumpingGlobal(Effect.andThen(Effect.sync(closeAll), effect), true),
           ),
         // Stamped with a reader lent, which has opened the file: the
         // first connection to a file in WAL creates its `-wal`.
-        version: Effect.flatMap(environment.path('database'), (path) =>
-          Effect.acquireUseRelease(
-            lendReader,
-            () =>
-              Effect.suspend(() => {
-                const stamp = changeStampOf(path)
-                return stamp === undefined
-                  ? Effect.fail(missingDatabase(path))
-                  : Effect.succeed(`${stamp}\0${generation}`)
-              }),
-            returnReader,
-          ),
-        ),
+        version: versionFor({ all: true }),
+        versionFor,
       })
     }),
   )
@@ -660,3 +1022,84 @@ export const checkDatabase: Effect.Effect<
   yield* sqlite.read((db) => db.get('SELECT 1'))
   return { database: 'ok' } as const
 })
+
+// Independent reads in one Effect.all can share a statement. UNION ALL keeps each ordered subquery separate. Pad to
+// the widest row rather than encoding values as JSON (notably, preserve SQLite numbers and nulls).
+
+interface Select extends Request.Request<readonly Row[], SqliteError> {
+  readonly sql: string
+  readonly params: readonly SQLInputValue[]
+}
+const select = Request.of<Select>()
+
+const execute = (db: Connection, entries: readonly Request.Entry<Select>[]) =>
+  Effect.gen(function* () {
+    const columns = yield* Effect.forEach(entries, (e) =>
+      db.columns(e.request.sql),
+    )
+    const width = Math.max(...columns.map((c) => c.length))
+    const params: SQLInputValue[] = []
+    const parts = entries.map(({ request }, i) => {
+      const sql = offsetParameters(request.sql, params.length)
+      params.push(...request.params)
+      const padding = ', NULL'.repeat(width - columns[i]!.length)
+      return `SELECT ${i}, q.*${padding} FROM (
+${sql}
+) q`
+    })
+    // Fixed aliases keep duplicate column names and padding from collapsing
+    // when node:sqlite builds the row object.
+    const fields = Array.from({ length: width }, (_, i) => 'c' + String(i))
+    const sql = `WITH batch(batch_index,${fields.join(',')}) AS (${parts.join(' UNION ALL ')}) SELECT * FROM batch`
+    const groups = entries.map((): Row[] => [])
+    for (const row of yield* db.all(sql, ...params)) {
+      const i = Number(row['batch_index'])
+      const result: Record<string, Row[string]> = {}
+      for (const [j, name] of columns[i]!.entries())
+        result[name] = row[fields[j]!]!
+      groups[i]!.push(result)
+    }
+    entries.forEach((e, i) => e.completeUnsafe(Exit.succeed(groups[i]!)))
+  })
+
+/** For a single read-only operation, over a single connection. */
+export function batchReads(db: Connection): Connection {
+  const resolver = RequestResolver.make<Select>((entries) => {
+    const [first] = entries
+    if (entries.length === 1)
+      return Effect.map(
+        db.all(first.request.sql, ...first.request.params),
+        (rows) => first.completeUnsafe(Exit.succeed(rows)),
+      )
+    return execute(db, entries)
+  })
+  // Reuse identical reads without copying a candidate list into a cache key.
+  const cached = new Map<
+    string,
+    Array<{
+      params: readonly SQLInputValue[]
+      read: Effect.Effect<readonly Row[], SqliteError>
+    }>
+  >()
+  const all: Connection['all'] = (sql, ...params) =>
+    Effect.gen(function* () {
+      const reads = cached.get(sql) ?? []
+      const hit = reads.find(
+        (entry) =>
+          entry.params.length === params.length &&
+          entry.params.every((p, i) => p === params[i]),
+      )
+      if (hit) return yield* hit.read
+      const read = yield* Effect.cached(
+        Effect.request(select({ sql, params }), resolver),
+      )
+      reads.push({ params, read })
+      cached.set(sql, reads)
+      return yield* read
+    })
+  return {
+    ...db,
+    all,
+    get: (sql, ...params) => Effect.map(all(sql, ...params), (rows) => rows[0]),
+  }
+}

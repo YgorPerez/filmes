@@ -53,3 +53,20 @@ export async function titledCatalog(
   await fixture.ok(rebuild, vars)
   return vars
 }
+
+export function awardCatalog(fixture: Fixture) {
+  return titledCatalog(fixture, {
+    files: {
+      'entidades.csv':
+        readFileSync(
+          join(ROOT, 'tests/fixture/catalogo/entidades.csv'),
+          'utf8',
+        ) + 'Q179808,Palma de Ouro\nQ102427,Oscar\n',
+      'arestas.csv':
+        readFileSync(join(ROOT, 'tests/fixture/catalogo/arestas.csv'), 'utf8') +
+        'tt9000101,premio,Q179808,Wikidata,2026-11-20\n' +
+        'tt9000102,premio,Q179808,Wikidata,2026-11-20\n' +
+        'tt9000102,premio,Q102427,Wikidata,2026-11-20\n',
+    },
+  })
+}

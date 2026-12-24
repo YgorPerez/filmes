@@ -5,7 +5,7 @@
 // with the reason.
 //
 // `hand-drawn-icons`: the app's icons are drawn in DESIGN.md's line (authored
-// SVG on a 24px grid, 1.8 stroke, round caps), in `ui/kit/icon.tsx` and, for
+// SVG on a 24px grid, 1.8 stroke, round caps), in `ui/ds/icons.tsx` and, for
 // the self-contained MCP Apps view, `ui/billboard-icons.tsx`. A ready-made
 // icon package, like `lucide-react`, does not come in.
 // `no-shadow`: DESIGN.md's No Shadow Rule. Depth is tone and a 1px rule,
@@ -45,7 +45,7 @@ const handDrawnIcons = defineRule({
     docs: { description: 'The icons are drawn in the app.' },
     messages: {
       handDrawn:
-        "The app's icons are drawn as SVG in DESIGN.md's line, in `ui/kit/icon.tsx`. Draw the icon there instead of importing a ready-made one.",
+        "The app's icons are drawn as SVG in DESIGN.md's line, in `ui/ds/icons.tsx`. Draw the icon there instead of importing a ready-made one.",
     },
     schema: [],
   },

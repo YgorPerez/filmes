@@ -24,8 +24,11 @@ import {
   addOwner,
   addPerson,
   callPresente,
+  pastPhoneSwipe,
+  phoneSwipe,
   engineRun,
   expect,
+  openFilmRow,
   expectSignedInAs,
   loginAs,
   makeBrunoAdmin,
@@ -33,6 +36,7 @@ import {
   openSessionMenu,
   reactHydrated,
   recommendNew,
+  sentence,
   section,
   sessionLinkOn,
   snap,
@@ -73,7 +77,11 @@ async function openSessionWithLara(page: Page, dono: Dono) {
   await callPresente(page, 'Lara')
   await toStep(page, 'grupo')
   await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
-  await recommendNew(page)
+  // The Dono is a Presente here. React commits the dialog after the
+  // session marker has been consumed, so wait for the actual deck.
+  await recommendNew(page, { swipe: true })
+  await expect(phoneSwipe(page)).toBeVisible()
+  await pastPhoneSwipe(page)
   await expect(page).toHaveURL(/\/sessoes\/2026-11-20-lara[^/]*\?feito=aberta$/)
   return decodeURIComponent(
     new URL(page.url()).pathname.split('/').at(-1) ?? '',
@@ -87,12 +95,17 @@ async function feedbackSpeakingForHerself(page: Page, dono: Dono, id: string) {
     page.locator(`input[name="reacao.${slug}"][value${value}]`)
   await expect(reaction(dono.slug, '^="relato:"')).toHaveCount(0)
   await expect(reaction('lara', '^="relato:"')).not.toHaveCount(0)
-  await page.locator('input[name="filme"]').first().check()
+  const poster = page
+    .getByRole('region', { name: 'O que vocês viram?' })
+    .getByRole('listitem')
+    .first()
+    .getByRole('button')
+  // The form takes no tap before it hydrates.
+  await reactHydrated(poster)
+  await poster.click()
   await reaction(dono.slug, '="nota:10"').check()
   await reaction('lara', '="nota:8"').check()
-  // Before the form hydrates, the button posts with no confirmation.
   const send = page.getByRole('button', { name: 'Gravar e fechar a Sessão' })
-  await reactHydrated(send)
   await send.click()
   await page
     .getByRole('dialog')
@@ -107,23 +120,13 @@ async function feedbackSpeakingForHerself(page: Page, dono: Dono, id: string) {
   )
 }
 
-/** Meu gosto's O que você disse tab, with the Vetos, Declarados and
- * Relatos (#1300). */
-const ownRefine = (page: Page) =>
-  page
-    .getByRole('navigation', { name: 'Partes de Meu gosto' })
-    .getByRole('link', { name: 'Você disse' })
-    .click()
-
 async function writeOwnTaste(page: Page, dono: Dono) {
   // Taste on her own page, Meu gosto.
   await page.goto(`/pessoas/${dono.slug}`)
   await expect(page).toHaveURL(/\/meu-gosto$/)
-  // Declarados is in the O que você disse tab (#1300).
-  await ownRefine(page)
-  const area = section(page, 'Declarados')
-  await area.getByText('Acrescentar Declarado', { exact: true }).click()
-  const form = area.getByRole('form', { name: 'Acrescentar Declarado' })
+  const area = section(page, 'O que você disse')
+  await area.getByText('Dizer do que gosto', { exact: true }).click()
+  const form = area.getByRole('form', { name: 'Dizer do que gosto' })
   await form.getByLabel('O que foi dito').fill(`a ${dono.name} gosta de drama`)
   await form.getByRole('button', { name: 'Salvar' }).click()
   // The notice shows in the section that posted; Meu gosto has other
@@ -144,11 +147,8 @@ for (const dono of DONOS)
 
     // On the Cartaz she is "Você".
     // In the Já vi sheet (#1409): the Fato popover can name Lara too.
-    await page
-      .getByRole('article')
-      .first()
-      .getByRole('button', { name: 'Já vi' })
-      .click()
+    const film = await openFilmRow(page.getByRole('article').first())
+    await film.getByRole('button', { name: 'Já vi' }).click()
     const first = page.getByRole('group', { name: 'Já vi o filme 1' })
     await expect(first.getByRole('button', { name: 'Você' })).toBeVisible()
     await expect(first.getByRole('button', { name: 'Lara' })).toBeVisible()
@@ -179,8 +179,8 @@ test('a Dono among the Presentes, not the opener, votes, calls and nominates (#1
   await loginAs(page, 'vera@example.org')
   await page.goto(`/sessoes/${id}`)
 
-  // Votar opens the same-phone turns (#1530); its address, the way in
-  // without JavaScript, is the swipe as herself, not as Bruno.
+  // Votar opens the same-phone turns (#1530); its address is the swipe
+  // as herself, not as Bruno.
   const vote = page.getByRole('link', { name: 'Votar', exact: true })
   await expect(vote).toHaveAttribute('href', /presente=vera(&|$)/u)
   // The Link para os Presentes, with its QR and code.
@@ -202,9 +202,8 @@ test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
 
   // On his own page, no Relato form: what he says of himself is Declarado.
   await bruno.goto('/meu-gosto')
-  await ownRefine(bruno)
-  await expect(section(bruno, 'Declarados')).toBeVisible()
-  await expect(section(bruno, 'Relatos')).toHaveCount(0)
+  await expect(section(bruno, 'O que você disse')).toBeVisible()
+  await expect(section(bruno, 'O que contaram de você')).toHaveCount(0)
   await snap(bruno, info, 'relato-bruno-own-page')
 
   // On Vera's, a Dono too, he tells what he saw her like.
@@ -226,8 +225,7 @@ test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
   const vera = await browser.newPage()
   await loginAs(vera, 'vera@example.org')
   await vera.goto('/pessoas/vera')
-  await ownRefine(vera)
-  const hers = section(vera, 'Relatos')
+  const hers = section(vera, 'O que contaram de você')
   await expect(hers).toContainText('a Vera adora suspense')
   await expect(hers).toContainText('descrição de Bruno')
   await expect(hers.getByText('Acrescentar Relato')).toHaveCount(0)
@@ -237,26 +235,6 @@ test('Bruno tells a Relato about Vera, and Vera sees it on her page', async ({
 
 // The first visit's step is "Traga o seu gosto" (#1512, #1560).
 const SKIP_TASTE = 'Pular: Traga o seu gosto'
-
-test.describe('without JavaScript', () => {
-  test.use({ javaScriptEnabled: false })
-
-  test('the setup guide accepts a plain skip POST', async ({ page }, info) => {
-    // A new account: the guide only shows before her first Sessão (#972).
-    const email = `semjs-${info.project.name}@example.org`
-    await addOwner(`Sem JS ${info.project.name}`, email)
-    await loginAs(page, email)
-    const guide = section(page, 'Para começar')
-    const posted = page.waitForResponse((response) =>
-      response.url().endsWith('/inicio/pular'),
-    )
-    await guide.getByRole('button', { name: SKIP_TASTE }).click()
-    expect((await posted).status()).toBe(303)
-    // With no Nota, the connector waits (#1109): nothing is left to guide.
-    await expect(guide).toHaveCount(0)
-    await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
-  })
-})
 
 test('a new Dono sees the setup guide, and a skipped step stays skipped', async ({
   page,
@@ -272,27 +250,25 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
   await expect(
     guide.getByRole('heading', { name: 'Traga o seu gosto' }),
   ).toBeVisible()
-  // Before her first Nota, the home is the guide alone (#1109).
+  const catalog = page.getByRole('region', { name: 'Filmes do catálogo' })
+  await expect(catalog).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: 'Para você', exact: true }),
+  ).toHaveCount(0)
   await expect(guide.getByText('Conector no Claude')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   await snap(page, info, 'home-first-visit')
 
   await page.locator('html').evaluate((root) => {
     root.dataset.setupGuide = 'open'
   })
   const { promise, resolve } = Promise.withResolvers<void>()
-  await page.route(
-    '**/inicio/pular',
-    async (route) => {
-      if (route.request().isNavigationRequest()) return route.continue()
-      await promise
-      await route.continue()
-    },
-    { times: 1 },
-  )
+  await page.route('**/_serverFn/**', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue()
+    await promise
+    await route.continue()
+  })
   const skip = guide.getByRole('button', { name: SKIP_TASTE })
-  // Before hydration the click posts the form itself, a page load with no
-  // "Pulando…" (#1346).
   await reactHydrated(skip)
   try {
     await skip.click()
@@ -301,7 +277,7 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
   } finally {
     resolve()
   }
-  // Skipped with no Nota, the guide leaves the home; "pedir filme" comes,
+  // Skipped with no Nota, the guide leaves the home
   // without a page load, and stays (#1109).
   await expect(guide).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
@@ -309,6 +285,7 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
   await expect(page).toHaveURL(/\/$/)
   await page.reload()
   await expect(guide).toHaveCount(0)
+  await expect(catalog).toBeVisible()
   await snap(page, info, 'home-set-up')
 })
 
@@ -332,9 +309,10 @@ test('from her first Nota, the home has no guide and no connector (#1223)', asyn
   await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   await expect(guide).toHaveCount(0)
   await expect(page.getByText('Conector no Claude')).toHaveCount(0)
-  await expect(
-    page.getByText('Sua primeira Sessão aparece aqui.'),
-  ).toBeVisible()
+  // No Sessão yet, so no card for the last one (#2944).
+  await expect(page.getByRole('region', { name: 'Última Sessão' })).toHaveCount(
+    0,
+  )
   await snap(page, info, 'home-after-first-nota')
 })
 
@@ -352,6 +330,7 @@ test('the admin gives a Pessoa access and takes it away', async ({
   const access = section(page, 'Acesso')
   await expect(access).toContainText('Sem acesso.')
   await snap(page, info, 'access-none')
+  await reactHydrated(access.getByLabel('E-mail do Google'))
   await access.getByLabel('E-mail do Google').fill('odete@example.org')
   await access.getByRole('button', { name: 'Dar acesso' }).click()
   await expect(notice(page)).toContainText('Acesso dado')
@@ -377,8 +356,8 @@ test("the admin's own page offers no way out", async ({ page }, info) => {
   makeBrunoAdmin()
   await loginAs(page, 'bruno@example.org')
   await page.goto('/pessoas/bruno')
-  // Her own page has no Acesso at all (#273), even in the O que você disse tab.
-  await ownRefine(page)
+  // Her own page has no Acesso at all (#273).
+  await expect(section(page, 'O que você disse')).toBeVisible()
   await expect(section(page, 'Acesso')).toHaveCount(0)
   await expect(
     page.getByRole('button', { name: /Tirar o acesso/ }),
@@ -397,7 +376,7 @@ test('a Dono who is not admin sees no Acesso', async ({ page }, info) => {
 })
 
 // The Programas the app comes with are hers to change (#1154): Meu gosto
-// lists them with hers, Editar makes her version of one, and Restaurar
+// leads to them with hers, a row opens to make her version of one, and Restaurar
 // padrões brings it back as it came. Only her own have Excluir (#1364).
 test('a Dona edits an app Programa and restores it, and excludes her own', async ({
   page,
@@ -419,6 +398,8 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
   })
   await loginAs(page, email)
   await page.goto('/meu-gosto')
+  await page.getByRole('link', { name: 'Programas' }).click()
+  await expect(page).toHaveURL(/\?aba=programas$/)
   const mine = page.getByRole('region', { name: 'Programas' })
   // A row by its Programa's name, and the line under the name that says
   // whose it is and what it marks (the row holds the edit form too).
@@ -437,7 +418,7 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
   await snap(page, info, 'meu-gosto-programas-do-app')
 
   const edit = mine.getByRole('form', { name: 'Editar o Programa Encontro' })
-  await row('Encontro').getByText('Editar', { exact: true }).click()
+  await row('Encontro').getByText('Encontro', { exact: true }).click()
   await reactHydrated(edit)
   await edit.getByLabel('Duração máxima', { exact: false }).fill('95')
   await snap(page, info, 'meu-gosto-programa-editar')
@@ -454,11 +435,11 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
 
   // Nova Sessão's chips are her list: her Encontro among them.
   await page.goto('/sessoes/nova')
-  // The first step's shortcuts (#1480).
-  const chips = page.getByRole('region', { name: 'Ou vá direto' })
+  await sentence(page)
+  const chips = page.locator('#pedir-frase')
   await expect(chips.getByRole('button', { name: /^Encontro/u })).toBeVisible()
 
-  await page.goto('/meu-gosto')
+  await page.goto('/meu-gosto?aba=programas')
   await mine.getByRole('button', { name: 'Restaurar padrões' }).click()
   await expect(mine.getByRole('status')).toHaveText(
     'Programas do app restaurados.',
@@ -466,6 +447,7 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
   await expect(meta('Encontro')).toHaveText(/^do app · romântico/u)
 
   // Her own Programa has Excluir.
+  await mine.getByText('Sexta leve', { exact: true }).click()
   await mine
     .getByRole('button', { name: 'Excluir o Programa Sexta leve' })
     .click()
@@ -475,8 +457,8 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
 
 // Você and Meu gosto at 390px (#1098, #1230): Você names each place once
 // (Programas and the Trakt live in Meu gosto, not in rows of their own),
-// Meu gosto's two tabs fit with no edge hidden (#1419), and O que você disse
-// (#1300) scrolls no sideways.
+// and Meu gosto is one page that scrolls no sideways, Importar one tap away
+// (#2985).
 test(
   'Você and Meu gosto fit a 390px phone',
   { tag: '@layout' },
@@ -492,25 +474,22 @@ test(
     await expect(page.getByRole('link', { name: /^Programas/u })).toHaveCount(0)
     // One door to her taste (#1456): Meu gosto holds Notas and Importar.
     await expect(page.getByRole('link', { name: /^Meu gosto/u })).toHaveCount(1)
+    // The whole of it, Sair included, over the tab bar (#2972).
+    const bar = await page.locator('[data-tab-bar] nav').boundingBox()
+    const leave = await page.getByRole('button', { name: 'Sair' }).boundingBox()
+    expect(leave!.y + leave!.height).toBeLessThanOrEqual(bar!.y)
     await snap(page, info, 'you-390')
 
     await page.goto('/meu-gosto')
-    const tabs = page.getByRole('navigation', { name: /Meu gosto/u })
-    await expect(tabs.getByRole('link', { name: 'Gosto' })).toBeInViewport({
-      ratio: 1,
-    })
-    await expect(tabs.getByRole('link', { name: 'Você disse' })).toBeInViewport(
-      { ratio: 1 },
-    )
-    await expect(tabs).not.toHaveAttribute('data-more', /./u)
-    await snap(page, info, 'my-taste-tabs-390', tabs)
-
-    await page.goto('/meu-gosto?aba=disse')
+    await expect(
+      page.getByRole('link', { name: 'Importar e exportar' }),
+    ).toBeInViewport({ ratio: 1 })
+    await expect(page.getByRole('region', { name: 'Favoritos' })).toHaveCount(0)
     await expect(page.getByRole('region', { name: 'Vetos' })).toBeVisible()
     const page390 = await page.evaluate(
       () => document.documentElement.scrollWidth,
     )
     expect(page390).toBeLessThanOrEqual(390)
-    await snap(page, info, 'said-390')
+    await snap(page, info, 'my-taste-390')
   },
 )

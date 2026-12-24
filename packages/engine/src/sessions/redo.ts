@@ -1,24 +1,34 @@
-// `recomendar` in full (`comandos/recomendar.py` `executar`): without
-// `session` it opens a Session (`open.ts`); with it, it redoes the
-// Recomendação of an open Session (`sessao.refazer`, #45).
-//
-// A refazer keeps the same file. The previous version goes to the end of
-// `versions` (oldest first), with what the Dono swapped from it; the top of
-// the frontmatter gets the new request and list, and the body only the new
-// Recomendação. A refazer always regenerates: without `keep` no film stays,
-// but the "novo" mark and `dropped` still say what came in and what left.
-// The Restrições the current version stored carry over where their file
-// says so (`inherit`, the similar's references), and a new request that
-// replaces the whole list (`replacesList`) ignores `keep`, with a warning.
-// So does a request with other Climas than the current version's (#179):
-// a Clima only pulls the order, so keeping the screen would keep it all.
-
+import type { Recommendation, VotingRetry } from '../recommendation/ranking.ts'
 import { Effect } from 'effect'
-import { compareTuple } from '../compat/compare.ts'
-import { DataStore } from '../data/DataStore.ts'
-import type { GitError } from '../data/git.ts'
-import { checkOpenSessionsQuota } from '../data/limits.ts'
-import { syncAttendeesTrakt } from '../imports/trakt-sync.ts'
+import { readCollection } from '../households/collection-file.ts'
+import { requestedHousehold } from '../households/households.ts'
+import type { Household } from '../households/Household.ts'
+import {
+  PRESET_FIELDS,
+  withoutRetired,
+  type Panel,
+  resolvePanel,
+} from '../recommendation/programs.ts'
+import {
+  engineError,
+  type EngineError,
+  type Environment,
+} from '../runtime/EngineError.ts'
+import {
+  type RecommendSessionRequest,
+  storedKind,
+  attendingOwner,
+  authorFor,
+  nextSessionId,
+  openSession,
+  OpeningTv,
+  recommendationFields,
+  requestOwners,
+  sessionContext,
+  type SessionRecommendation,
+  type SessionRef,
+  seeAttendeeOptions,
+} from './directory.ts'
 import {
   isMapping,
   isSequence,
@@ -27,85 +37,368 @@ import {
   yamlToJson,
   type YamlMapping,
   type YamlValue,
+  checkOpenSessionsQuota,
 } from '../data/yaml.ts'
-import { resolveAttendees } from '../recommendation/attendees.ts'
 import type {
-  Constraint,
   StoredConstraint,
+  Constraint,
 } from '../recommendation/constraints.ts'
+import { childOff } from '../recommendation/constraints/filters.ts'
 import {
+  unseenOff,
   constraintLabel,
   inheritConstraints,
   readConstraints,
   replacingList,
-} from '../recommendation/constraints/index.ts'
-import {
   requestIds,
   swappedNow,
-} from '../recommendation/constraints/out-of-session.ts'
-import { prepareRegenerate, type Regenerate } from '../recommendation/kept.ts'
-import { withNominated, type Nomination } from '../recommendation/nomination.ts'
-import { resolveMoods } from '../recommendation/moods.ts'
-import {
-  resolvePanel,
-  withoutRetired,
-  type Panel,
-} from '../recommendation/panel.ts'
-import {
-  nominationRefusalsRequest,
-  rankRequest,
-  requestCount,
-  type Recommendation,
-} from '../recommendation/recommend.ts'
-import type { EngineServices } from '../runtime/Engine.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Environment } from '../runtime/Environment.ts'
-import { Owner } from '../runtime/Owner.ts'
-import { sharedRead } from '../runtime/ResultCache.ts'
-import { Run } from '../runtime/Run.ts'
-import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { attendingOwner } from './attending-owner.ts'
-import { recordBetMarks } from './bet-record.ts'
-import { syncSession } from './database.ts'
-import { sessionOwner } from './feedback.ts'
+} from '../recommendation/constraints/index.ts'
+import { type RuleName, resolveMoods } from '../recommendation/preferences.ts'
 import {
   currentVersion,
-  isOpen,
   readSession,
+  isOpen,
   sessionBody,
   sessionRelative,
   shownFilms,
   VERSION_EXTRAS,
   writeSession,
-} from './file.ts'
-import {
-  authorFor,
-  nextSessionId,
-  openSession,
-  recommendationFields,
-  requestOwners,
-  sessionContext,
-  storedKind,
-  type RecommendSessionRequest,
-  type SessionRecommendation,
-  type SessionRef,
-} from './open.ts'
-import {
   checkNominator,
   replacingHers,
   setNominations,
   storedNominations,
-} from './nominations.ts'
-import { seeAttendeeOptions } from './attendee-options.ts'
-import { withHousehold } from './household.ts'
-import { childForGroup, withPresentChild } from './present-child.ts'
-import { reusableSession, type ReusedSession } from './reuse.ts'
-import { readRefillComments, refillConstraints } from './refill-comments.ts'
-import { sessionRedoRequest } from './redo-request.ts'
-import { shortfallOf } from './shortfall.ts'
-import { yesFromEveryVoter } from './votes.ts'
-import { versionWarnings } from './warnings.ts'
-import { withHouseholdCollection } from './household-collection.ts'
+  reusableSession,
+  type ReusedSession,
+  isDeleted,
+  readSessionFile,
+  sessionIds,
+} from './file.ts'
+import { DataStore } from '../data/DataStore.ts'
+import { youngestChild } from '../people/people.ts'
+import { resolveAttendees } from '../recommendation/candidates.ts'
+import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import { compareTuple } from '../compat/text.ts'
+import type { GitError } from '../data/git.ts'
+import { syncAttendeesTrakt } from '../imports/trakt.ts'
+import {
+  prepareRegenerate,
+  type Regenerate,
+  withNominated,
+  type Nomination,
+} from '../recommendation/kept.ts'
+import {
+  nominationRefusalsRequest,
+  rankRequest,
+  requestCount,
+} from '../recommendation/recommend.ts'
+import type { EngineServices } from '../runtime/Engine.ts'
+import { Owner, sharedRead, Run } from '../runtime/Run.ts'
+import { recordBetMarks, yesFromEveryVoter } from './votes.ts'
+import { syncSession } from './facts.ts'
+import { sessionOwner } from './feedback.ts'
+import {
+  readRefillComments,
+  refillConstraints,
+  shortfallOf,
+  versionWarnings,
+} from './shortfall.ts'
+
+// A new Session started from a Casa (#489): the Casa's members are the Presentes when the request names none, and
+// each of its defaults (the Programa fields of `presets.toml`) fills the field the request leaves out, so what the
+// Dono asked wins. `householdFilled` is the app's form, already filled by the Casa's chip: the Casa is only
+// recorded.
+
+/** The request with the Casa's members and defaults where it has none. */
+const fromHousehold = (
+  request: RecommendSessionRequest,
+  household: Household,
+): RecommendSessionRequest => {
+  const defaults = Object.fromEntries(
+    PRESET_FIELDS.flatMap((field) =>
+      request[field] === undefined && household.defaults[field] !== undefined
+        ? [[field, household.defaults[field]]]
+        : [],
+    ),
+  )
+  return {
+    ...request,
+    ...defaults,
+    attendees:
+      request.attendees.length > 0 ? request.attendees : household.members,
+  }
+}
+
+/** Só o que temos asked with no services of its own ("só o que temos", or
+ * the Casa's default, #500) takes the Casa's, also on a form the Casa
+ * already filled. A Casa with no Serviços asks for nothing, unless it has
+ * a Coleção (#656): then Só o que temos is the Coleção. */
+const withServices = (
+  request: RecommendSessionRequest,
+  household: Household,
+  collection: boolean,
+): RecommendSessionRequest =>
+  request.onlyOurs !== undefined && request.onlyOurs.services === undefined
+    ? {
+        ...request,
+        onlyOurs: {
+          services: household.services,
+          ...(collection && { household: household.slug }),
+        },
+      }
+    : request
+
+/** Whether the Casa's Coleção counts for a request with no services and a
+ * Casa with none: only one with films in it. */
+const collectionCounts = (
+  request: RecommendSessionRequest,
+  household: Household,
+) =>
+  request.onlyOurs?.services === undefined && household.services.length === 0
+    ? Effect.map(readCollection(household.slug), (films) => films.length > 0)
+    : Effect.succeed(false)
+
+/** The request as the Casa it names fills it, and the Casa. */
+const withHousehold = (request: RecommendSessionRequest) =>
+  Effect.gen(function* () {
+    if (request.household === undefined)
+      return { request, household: undefined }
+    if (request.session)
+      return yield* engineError(
+        'invalid_usage',
+        'a Casa vale só ao abrir uma Sessão',
+      )
+    const household = yield* requestedHousehold(request.household)
+    const filled = request.householdFilled
+      ? request
+      : fromHousehold(request, household)
+    return {
+      request: withServices(
+        filled,
+        household,
+        yield* collectionCounts(filled, household),
+      ),
+      household,
+    }
+  })
+
+// The request that redoes a Session as its current version asked: what the app's Cartaz (#114) regenerates with
+// after a reply (`answerBillboard` says `regenerate`), adding only `keep`. No Python twin: in the chat, Claude
+// repeats the flags itself.
+//
+// It reads the current version: the Presentes, the Regra, the Climas, the words, the maximum duration, the Painel's
+// steps and each stored Restrição back into its request field. Four stored Restrições are not repeated, because the
+// refazer brings them itself: the similar, the Série na ordem and Só o que temos (`inherit`), and the out of
+// session (on with any `session`). A stored Restrição with no field (the legacy no_repeat) is left out, as the
+// Cartaz's top leaves it out. The count is the size of the current Recomendação, so the screen keeps its size.
+
+type Mutable<T> = { -readonly [K in keyof T]: T[K] }
+
+const json = (value: YamlValue | undefined): unknown =>
+  value === undefined ? undefined : yamlToJson(value)
+
+const get = (map: YamlValue | undefined, key: string) =>
+  isMapping(map) ? map.get(key) : undefined
+
+const texts = (value: YamlValue | undefined): string[] =>
+  value !== undefined && pyTruthy(value) && isSequence(value)
+    ? value.map((v) => pyStrValue(v))
+    : []
+
+const numberOr = (value: unknown): number | undefined =>
+  typeof value === 'number' ? value : undefined
+
+/** One stored Restrição back into its request field. */
+const fromStored = (
+  request: Mutable<RecommendSessionRequest>,
+  stored: StoredConstraint & Record<string, unknown>,
+): void => {
+  switch (stored.name) {
+    case 'year':
+      request.since = numberOr(stored['since'])
+      request.until = numberOr(stored['until'])
+      break
+    case 'child':
+      request.child = childOff(stored) ? false : Number(stored['age'])
+      break
+    case 'language':
+      request.language = String(stored['language'])
+      break
+    case 'trigger':
+      request.triggers = (stored['themes'] as unknown[]).map(String)
+      break
+    case 'unseen':
+      request.unseen = !unseenOff(stored)
+      break
+    case 'min_duration':
+      request.minDuration = Number(stored['min_minutes'])
+      break
+    case 'no_slow':
+      request.noSlow = true
+      break
+    case 'no_violence':
+      request.noViolence = true
+      break
+    case 'no_sad':
+      request.noSad = true
+      break
+    case 'no_mood':
+      request.noMoods = (stored['moods'] as unknown[]).map(String)
+      break
+    case 'only_mood':
+      request.onlyMoods = (stored['moods'] as unknown[]).map(String)
+      break
+    case 'tag':
+      request.tags = (stored['tags'] as unknown[]).map(String)
+      break
+    case 'only_tag':
+      request.onlyTags = (stored['tags'] as unknown[]).map(String)
+      break
+    case 'min_rating':
+      request.minRating = Number(stored['rating'])
+      break
+    case 'min_votes':
+      request.minVotes = Number(stored['votes'])
+      break
+    case 'watchlist_only':
+      request.watchlistOnly = true
+      break
+  }
+}
+
+/** The request a version of a Session asked (its Presentes, Regra,
+ * Climas, words, duration, kind, Painel and stored Restrições), without
+ * the Session. */
+export const versionRequest = (
+  version: YamlMapping,
+): Mutable<RecommendSessionRequest> => {
+  const context = version.get('context')
+  const rule = version.get('rule')
+  const request: Mutable<RecommendSessionRequest> = {
+    attendees: texts(version.get('attendees')),
+    moods: texts(get(context, 'moods')),
+  }
+  const name = json(get(rule, 'name'))
+  if (name === 'average' || name === 'by') request.rule = name as RuleName
+  if (name === 'by') request.by = String(json(get(rule, 'person')))
+  const films = version.get('recommendation')
+  if (isSequence(films) && films.length > 0) request.count = films.length
+  const words = json(get(context, 'request'))
+  if (typeof words === 'string') request.request = words
+  const max = numberOr(json(get(context, 'max_duration')))
+  if (max !== undefined) request.maxDuration = max
+  if (storedKind(context) === 'show') request.kind = 'show'
+  const panel = json(get(context, 'panel'))
+  if (typeof panel === 'object' && panel !== null && !Array.isArray(panel))
+    request.panel = withoutRetired(panel as Panel)
+  const stored = json(get(context, 'constraints'))
+  for (const item of Array.isArray(stored) ? stored : [])
+    fromStored(request, item as StoredConstraint & Record<string, unknown>)
+  return request
+}
+
+/** The request that redoes Session `id` as its current version asked;
+ * `keep` and `swap` are the caller's. */
+export const sessionRedoRequest = (
+  id: string,
+): Effect.Effect<
+  RecommendSessionRequest,
+  EngineError,
+  Environment | DataStore
+> =>
+  Effect.gen(function* () {
+    const { frontmatter } = yield* readSession(id)
+    return { ...versionRequest(currentVersion(frontmatter)), session: id }
+  })
+
+// A child among the Presentes turns on the `child` Restrição by itself (#1116, map #1070): when the request says
+// nothing of a child, the Session takes the youngest Presente who is a child (`birth_year:` on her file,
+// `people/child-age.ts`) and asks `child` with her age. A request that sets `child` itself wins, `false` too: that
+// is the Dono turning it off for the night, which the version stores and every refazer keeps. The MCP's
+// `recommend`, the app's Nova Sessão and every refazer go through here, so the rule is the same everywhere.
+
+/** `request` with the `child` its Presentes ask: the youngest child's age
+ * when the request says nothing and, in a refazer (`front`, the Session
+ * redone), its current version did not turn it off. */
+const withPresentChild = <R extends RecommendSessionRequest>(
+  request: R,
+  front: YamlMapping | undefined,
+) =>
+  Effect.gen(function* () {
+    if (request.child !== undefined) return request
+    const current =
+      front === undefined ? undefined : versionRequest(currentVersion(front))
+    if (current?.child === false) return { ...request, child: false as const }
+    const names = request.attendees ?? current?.attendees ?? []
+    const slugs = yield* (yield* Sqlite).read((db) =>
+      resolveAttendees(db, names),
+    )
+    const youngest = yield* youngestChild(slugs)
+    return youngest === null ? request : { ...request, child: youngest.age }
+  })
+
+/** For Editar Presentes (#371): a refazer's `child` with the group
+ * `people` now. A child who comes in younger than the age asked brings
+ * it down to hers; off stays off, and with nothing asked the refazer
+ * takes the youngest itself (`withPresentChild`). */
+const childForGroup = (
+  child: number | false | undefined,
+  people: ReadonlyArray<string>,
+) =>
+  Effect.gen(function* () {
+    if (typeof child !== 'number') return child
+    const youngest = yield* youngestChild(people)
+    return youngest === null ? child : Math.min(child, youngest.age)
+  })
+
+// Só o que temos in a Session of a Casa (#656): the Casa's Coleção counts too. A Session opened from a Casa, or a
+// refazer of one (`household:` in its file), fills the Restrição's `household` when the request asks for Só o que
+// temos without one; `services: []`, which turns it off, stays off. A `household` the request names is checked like
+// the Session's own: a Casa the Dono is not in does not exist (`unknown_household`).
+
+/** The slug of the Casa the Session started from, if any. */
+const sessionHouseholdSlug = (session: string) =>
+  Effect.map(readSession(session), ({ frontmatter }) => {
+    const household = isMapping(frontmatter)
+      ? frontmatter.get('household')
+      : undefined
+    return typeof household === 'string' && household !== ''
+      ? household
+      : undefined
+  })
+
+/** The request with the Casa whose Coleção Só o que temos reads. */
+const withHouseholdCollection = (
+  request: RecommendSessionRequest,
+  household: string | undefined,
+) =>
+  Effect.gen(function* () {
+    const asked = request.onlyOurs
+    if (asked === undefined) return request
+    if (asked.household !== undefined) {
+      const named = yield* requestedHousehold(asked.household)
+      return { ...request, onlyOurs: { ...asked, household: named.slug } }
+    }
+    if (asked.services?.length === 0) return request
+    const slug =
+      household ??
+      (request.session
+        ? yield* sessionHouseholdSlug(request.session)
+        : undefined)
+    return slug === undefined
+      ? request
+      : { ...request, onlyOurs: { ...asked, household: slug } }
+  })
+
+// `recomendar` in full (`comandos/recomendar.py` `executar`): without `session` it opens a Session (`open.ts`);
+// with it, it redoes the Recomendação of an open Session (`sessao.refazer`, #45).
+//
+// A refazer keeps the same file. The previous version goes to the end of `versions` (oldest first), with what the
+// Dono swapped from it; the top of the frontmatter gets the new request and list, and the body only the new
+// Recomendação. A refazer always regenerates: without `keep` no film stays, but the "novo" mark and `dropped` still
+// say what came in and what left. The Restrições the current version stored carry over where their file says so
+// (`inherit`, the similar's references), and a new request that replaces the whole list (`replacesList`) ignores
+// `keep`, with a warning. So does a request with other Climas than the current version's (#179): a Clima only pulls
+// the order, so keeping the screen would keep it all.
 
 /** An edit of a version that is no longer the current one. */
 const STALE_EDIT = 'a Sessão mudou; tente de novo'
@@ -251,7 +544,8 @@ const redoFront = (
   for (const field of VERSION_EXTRAS) front.delete(field)
   front.delete('refill_comments')
   for (const [key, value] of recommendationFields(recommendation, context))
-    front.set(key, value)
+    if (key !== 'voting_deck' || !front.has('shared_turn'))
+      front.set(key, value)
   front.set('redone_on', today)
   front.set('versions', versions)
   return versions.length + 1
@@ -554,6 +848,7 @@ const sessionIdOf =
     session !== undefined
       ? Effect.succeed(session)
       : Effect.gen(function* () {
+          if (yield* OpeningTv) return yield* nextSessionId(db, attendees)
           const reused = yield* reusableSession({
             owner: (yield* requestOwners(db))[0] ?? null,
             attendees,
@@ -594,6 +889,7 @@ const rankingOf = (
   household: string | undefined,
   count: number,
   session: string | undefined,
+  forVoting: VotingRetry | true = true,
 ) =>
   Effect.gen(function* () {
     const { asking, asked, regenerate, refillMoods, refillOnly } = ask
@@ -610,6 +906,7 @@ const rankingOf = (
         relax: true,
         directorCap: true,
         recordRemoved: true,
+        forVoting,
       },
       count,
       refillOnly === undefined ? asked : [...asked, ...refillOnly],
@@ -630,6 +927,7 @@ const rankInSession = (
   given: RecommendSessionRequest,
   expectedVersion: number | undefined,
   dry: boolean,
+  retry?: VotingRetry,
 ) =>
   Effect.gen(function* () {
     const { household, request } = yield* householdRequest(given)
@@ -653,11 +951,8 @@ const rankInSession = (
       today,
     )
     const count = ask.asking.count ?? requested
-    const ranking = rankingOf(ask, household?.slug, count, session)
-    const { ranked, reused } =
-      session === undefined
-        ? yield* sharedRead('openSession', request, ranking)
-        : yield* ranking
+    const ranking = rankingOf(ask, household?.slug, count, session, retry)
+    const { ranked, reused } = yield* rankOnce(session, request, ranking)
     return {
       ...ask,
       request,
@@ -670,6 +965,37 @@ const rankInSession = (
     }
   })
 
+/** Rank against the saved request without writing another billboard version. */
+export const retryDeck = Effect.fnUntraced(function* (
+  session: string,
+  version: number,
+  keep: string[],
+  retry: VotingRetry,
+) {
+  const request = yield* sessionRedoRequest(session)
+  const { ranked } = yield* rankInSession(
+    { ...request, keep },
+    version,
+    false,
+    retry,
+  )
+  return ranked.votingDeck ?? []
+})
+
+/** A new Session shares its read with an identical one in flight; a redo
+ * does not, nor an open from a paired TV, whose device id goes in the new
+ * file (#1810). */
+const rankOnce = <A, E, R>(
+  session: string | undefined,
+  request: RecommendSessionRequest,
+  ranking: Effect.Effect<A, E, R>,
+) =>
+  Effect.gen(function* () {
+    return session === undefined && !(yield* OpeningTv)
+      ? yield* sharedRead('openSession', request, ranking)
+      : yield* ranking
+  })
+
 /** The warnings of reading the Presentes' Trakt before a new Session
  * (#269), signed by the Dono logado. */
 const syncedTrakt = (attendees: ReadonlyArray<string>) =>
@@ -679,6 +1005,15 @@ const syncedTrakt = (attendees: ReadonlyArray<string>) =>
       yield* authorFor((yield* Owner) ?? undefined),
     )
   })
+
+// Only the recommendation's own warnings go into the version (#550).
+function storedRecommendation(
+  recommendation: Omit<SessionRecommendation, 'session'>,
+  votingDeck: Recommendation['votingDeck'],
+  warnings: Recommendation['warnings'],
+) {
+  return { ...recommendation, votingDeck, warnings: versionWarnings(warnings) }
+}
 
 /** `recomendar`: the Recomendação, and the Session it opens or, with
  * `session`, redoes. */
@@ -705,7 +1040,7 @@ const recommendInSession = (
       ranked: rankedWithRelaxed,
       reused,
     } = yield* rankInSession(given, expectedVersion, false)
-    const { relaxed, ...ranked } = rankedWithRelaxed
+    const { relaxed, votingDeck, ...ranked } = rankedWithRelaxed
     yield* refuseNomination(request.nominate, ranked)
     const shortfall = shortfallOf(ranked, count, relaxed)
     const recommendation: Omit<SessionRecommendation, 'session'> = {
@@ -721,11 +1056,11 @@ const recommendInSession = (
       recommendation.panel,
       recommendation.settings,
     )
-    // The version keeps only the Recomendação's own warnings (#550).
-    const stored = {
-      ...recommendation,
-      warnings: versionWarnings(ranked.warnings),
-    }
+    const stored = storedRecommendation(
+      recommendation,
+      votingDeck,
+      ranked.warnings,
+    )
     const ref =
       session !== undefined && regenerate !== undefined
         ? yield* redoSession(
@@ -921,4 +1256,79 @@ export const forGroup = (
           by: undefined,
         }),
     }
+  })
+
+// Sessions gone quiet: the ones whose last activity was some days before today. The Lembrete (#580) asks for those
+// of one to three days ago. (The home's "Como foi?" card, #546, reads its own in `stale.ts`.)
+
+const DAY_MS = 86_400_000
+
+/** Days from `from` to `to`, both `YYYY-MM-DD`. */
+const daysBetween = (from: string, to: string): number =>
+  Math.round((Date.parse(to) - Date.parse(from)) / DAY_MS)
+
+const dateOf = (value: YamlValue | undefined): string | null =>
+  value !== undefined && pyTruthy(value) ? pyStrValue(value) : null
+
+/** The day of the Session's last activity: its current version (`date`,
+ * or `redone_on` after a redo), the confirmation of tonight's film, or its
+ * Feedback (recorded or corrected). */
+export const lastActivity = (front: YamlMapping): string => {
+  const tonight = front.get('tonight')
+  const feedback = front.get('feedback')
+  const dates = [
+    dateOf(front.get('date')),
+    dateOf(front.get('redone_on')),
+    isMapping(tonight) ? dateOf(tonight.get('date')) : null,
+    ...(isMapping(feedback)
+      ? [
+          dateOf(feedback.get('recorded_on')),
+          dateOf(feedback.get('corrected_on')),
+        ]
+      : []),
+  ].filter((date): date is string => date !== null)
+  return dates.sort().at(-1) ?? ''
+}
+
+export interface QuietSession {
+  readonly id: string
+  readonly frontmatter: YamlMapping
+  /** Days since its last activity. */
+  readonly days: number
+}
+
+/** The Sessions not deleted whose last activity was `from` to `to` days
+ * before `today`, both inclusive, in id order. */
+export const quietSessions = (today: string, from: number, to: number) =>
+  Effect.gen(function* () {
+    const quiet: QuietSession[] = []
+    for (const id of yield* sessionIds) {
+      const { frontmatter } = yield* readSessionFile(id)
+      if (isDeleted(frontmatter)) continue
+      const days = daysBetween(lastActivity(frontmatter), today)
+      if (days >= from && days <= to) quiet.push({ id, frontmatter, days })
+    }
+    return quiet
+  })
+
+/** Refazer on Início (#2944): a new Session with the group and the request
+ * of Session `id`, which stays as it is, from the same Casa while the
+ * request's Dono is still in it. */
+export const repeatSession = (id: string) =>
+  Effect.gen(function* () {
+    const { frontmatter } = yield* readSession(id)
+    const { household } = householdOf(frontmatter)
+    const casa =
+      household &&
+      (yield* requestedHousehold(household).pipe(
+        Effect.map((h) => h.slug),
+        Effect.catchIf(
+          (error) => error.code === 'unknown_household',
+          () => Effect.undefined,
+        ),
+      ))
+    return yield* recommendSession({
+      ...versionRequest(currentVersion(frontmatter)),
+      ...(casa && { household: casa, householdFilled: true }),
+    })
   })

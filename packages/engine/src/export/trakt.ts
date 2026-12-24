@@ -1,30 +1,16 @@
-// "Enviar tudo ao Trakt" (#1301): a Pessoa's Já vistos and Notas, all of
-// them, to the Trakt account she connected and consented to, by the rules of
-// the Envio ao Trakt (#295): a film Trakt does not know is left out with a
-// warning, a refused grant asks her to reconnect, and the Notas go in
-// Trakt's 1 to 10.
-//
-// It reads her account first (its movie history and ratings) and sends only
-// what it lacks: a film not in its history, a Nota it does not have or has
-// otherwise. So sending twice sends nothing new, and what came from her
-// Trakt does not go back. One `/sync/history` and one `/sync/ratings`.
-//
-// A film goes to the history on the latest day she watched it (an
-// Assistida, #609), or with `released` when filmes knows only that she saw
-// it, as an undated episode goes (#533). A Série de TV is no film to
-// Trakt. Only her own Notas and Já vistos go: not a Relato the Dono told,
-// a Nota a Declarado gave, nor a Pergunta par a par's.
-
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
 import { resolvePerson } from '../people/people.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Environment } from '../runtime/Environment.ts'
-import type { Run } from '../runtime/Run.ts'
-import { filmName, unknownToTrakt } from '../sessions/trakt.ts'
-import { field } from '../sources/json.ts'
-import type { Transport } from '../sources/Source.ts'
 import {
+  engineError,
+  type EngineError,
+  type Environment,
+} from '../runtime/EngineError.ts'
+import type { Run } from '../runtime/Run.ts'
+import { filmName, unknownToTrakt } from '../sessions/history.ts'
+import {
+  field,
+  type Transport,
   guardTraktSend,
   readOwnTraktFilms,
   TRAKT_REVOKED,
@@ -33,9 +19,21 @@ import {
   traktTimestamp,
   writeTrakt,
   type TraktConnection,
-} from '../sources/Trakt.ts'
+} from '../sources/Source.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+
+// "Enviar tudo ao Trakt" (#1301): a Pessoa's Já vistos and Notas, all of them, to the Trakt account she connected
+// and consented to, by the rules of the Envio ao Trakt (#295): a film Trakt does not know is left out with a
+// warning, a refused grant asks her to reconnect, and the Notas go in Trakt's 1 to 10.
+//
+// It reads her account first (its movie history and ratings) and sends only what it lacks: a film not in its
+// history, a Nota it does not have or has otherwise. So sending twice sends nothing new, and what came from her
+// Trakt does not go back. One `/sync/history` and one `/sync/ratings`.
+//
+// A film goes to the history on the latest day she watched it (an Assistida, #609), or with `released` when filmes
+// knows only that she saw it, as an undated episode goes (#533). A Série de TV is no film to Trakt. Only her own
+// Notas and Já vistos go: not a Relato the Dono told, a Nota a Declarado gave, nor a Pergunta par a par's.
 
 export interface TraktSendResult {
   /** The Pessoa's slug. */

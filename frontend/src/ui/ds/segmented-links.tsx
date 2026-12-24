@@ -1,19 +1,17 @@
-import type { MouseEvent } from 'react'
+import { type MouseEvent, type ReactNode } from 'react'
 import { cx } from './cx'
+import { FormButton, AppLink } from './button'
 import { fadeOf, useHiddenEdges } from './hidden-edges'
+import { InlineIcon } from './icons'
+import { MarkText } from './option'
 
-// The segmented control as links (#992): two to four views of one page
-// (Filmes · Séries, Data · Nota prevista), each its own address, so the
-// choice works before the JavaScript and a view is a link. It looks like
-// `segmented.tsx`: the sunken track, the current one lifted and heavier,
-// and says which is current with `aria-current`, not by tone alone. `go`
-// opens a view without loading the page again. With `scroll`, more views
-// than the phone's width holds keep one line and the track scrolls
-// sideways, so they never wrap into a second row of buttons (#1044).
-// With `route`, the router opens a view of the same path (#1041).
-// A scrolling track fades at the edge that hides more views, and opens with
-// the current one in sight (#1098): "Con…" clipped at 390px read as the
-// end of the row.
+// The segmented control as links (#992): two to four views of one page (Filmes · Séries, Data · Nota prevista), each
+// its own address, so a view can be sent as a link. It looks like `segmented.tsx`: the
+// sunken track, the current one lifted and heavier, and says which is current with `aria-current`, not by tone alone.
+// `go` opens a view without loading the page again. With `scroll`, more views than the phone's width holds keep one
+// line and the track scrolls sideways, so they never wrap into a second row of buttons (#1044). With `route`, the
+// router opens a view of the same path (#1041). A scrolling track fades at the edge that hides more views, and opens
+// with the current one in sight (#1098): "Con…" clipped at 390px read as the end of the row.
 
 export function SegmentedLinks({
   label,
@@ -27,6 +25,8 @@ export function SegmentedLinks({
   options: readonly {
     href: string
     label: string
+    /** How many the view holds, after its name; none while zero. */
+    count?: number
     current: boolean
   }[]
   /** With the JavaScript, opens the view at `href` in place. */
@@ -52,7 +52,7 @@ export function SegmentedLinks({
       )}
     >
       {options.map((o) => (
-        <a
+        <AppLink
           key={o.href}
           href={o.href}
           data-route={route || undefined}
@@ -61,9 +61,20 @@ export function SegmentedLinks({
           className={linkClass(scroll, o.current)}
         >
           {o.label}
-        </a>
+          <Count of={o.count} />
+        </AppLink>
       ))}
     </nav>
+  )
+}
+
+function Count({ of }: { of?: number }) {
+  if (!of) return null
+  return (
+    <>
+      {' '}
+      <span className="ml-1 font-normal text-fg-2 tabular-nums">{of}</span>
+    </>
   )
 }
 
@@ -84,5 +95,51 @@ function linkClass(scroll: boolean, current: boolean) {
     scroll ? 'shrink-0 px-2.5 whitespace-nowrap' : 'px-3',
     'transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
     current ? 'bg-lifted font-bold text-fg' : 'text-fg-2 hover:text-fg',
+  )
+}
+
+// A pill that stays pressed (`aria-pressed`), shaped as a marked Option: the
+// ✓ before the word while pressed, the same width pressed or not. And the
+// centred block that puts what a button does under it, on a sheet's dark
+// foot. The Cartaz's Nunca mais and the film sheet's Já vi, mas reveria are
+// both.
+
+export function PressedPill({
+  pressed,
+  onChange,
+  children,
+}: {
+  pressed: boolean
+  onChange: (pressed: boolean) => void
+  children: string
+}) {
+  return (
+    <FormButton
+      type="button"
+      aria-pressed={pressed}
+      onClick={() => onChange(!pressed)}
+      variant="toggle"
+    >
+      {pressed && <InlineIcon name="check" className="size-4 shrink-0" />}
+      <MarkText>{children}</MarkText>
+    </FormButton>
+  )
+}
+
+/** A button with what it does under it; no hint, no line. */
+export function ActionHint({
+  hint,
+  children,
+}: {
+  hint: string | null
+  children: ReactNode
+}) {
+  return (
+    <div className="flex flex-col items-center gap-1.5">
+      {children}
+      {hint !== null && (
+        <p className="text-center text-caption text-fg-2">{hint}</p>
+      )}
+    </div>
   )
 }

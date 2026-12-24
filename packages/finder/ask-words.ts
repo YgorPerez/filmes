@@ -1,0 +1,127 @@
+// Pedir filme as the site, the phone and the TV say it (#2956, map #2937 D28): one screen asks who, the kind, the
+// Clima and the time, and "Mais ajustes" opens the rest in the same groups on the three. Client-safe.
+
+/** The groups of Mais ajustes, in order. */
+export const ASK_GROUPS = [
+  'parecido',
+  'onde',
+  'limites',
+  'genero',
+  'origem',
+  'tags',
+  'painel',
+  'grupo',
+] as const
+
+export type AskGroup = (typeof ASK_GROUPS)[number]
+
+export const ASK_FILM = {
+  title: 'Pedir filme',
+  who: 'Quem vai assistir?',
+  mood: 'Qual o clima de hoje?',
+  moodHint: 'Toque uma vez para querer, duas para evitar, três para limpar.',
+  /** The TV's: its remote presses OK. */
+  moodRemoteHint: 'OK uma vez para querer, duas para evitar, três para limpar.',
+  time: 'Quanto tempo vocês têm?',
+  words: 'Em uma frase',
+  /** The chip that opens the minutes field. */
+  otherTime: 'outra',
+  otherTimeField: 'Outra duração máxima',
+  otherTimeHint: 'ex.: 1h40 ou 100 minutos',
+  more: 'Mais ajustes',
+  submit: 'Recomendar',
+  submitting: 'Abrindo…',
+  groups: {
+    parecido: 'Parecido com',
+    onde: 'Onde assistir',
+    limites: 'Limites',
+    genero: 'Gênero e época',
+    origem: 'Origem e prêmios',
+    tags: 'Tags',
+    painel: 'Painel',
+    grupo: 'Como o grupo escolhe',
+  } satisfies Record<AskGroup, string>,
+} as const
+
+/** Editar o pedido (#2980): the same screen, filled with the current
+ * request of an open Sessão. */
+export const EDIT_REQUEST = {
+  open: 'Editar pedido',
+  title: 'Editar o pedido',
+  lead: 'Os filmes que ainda valem ficam no lugar; os outros dão vaga a novos. Mudar o Clima troca a lista toda.',
+  /** After the kind: a redo keeps it (#512). */
+  kindFixed: 'para trocar, abra outra Sessão',
+  words: 'O pedido',
+  submit: 'Salvar e refazer',
+  submitting: 'Refazendo a lista…',
+} as const
+
+/** "3 ajustes" beside Mais ajustes; null with none set. */
+export const moreSet = (n: number) =>
+  n === 0 ? null : n === 1 ? '1 ajuste' : `${n} ajustes`
+
+/** The longest time's common answers, a chip each. */
+export const TIME_CHIPS: readonly { minutes: string; label: string }[] = [
+  { minutes: '90', label: '1h30' },
+  { minutes: '120', label: '2h' },
+  { minutes: '150', label: '2h30' },
+]
+
+/** "2h", "1h50", "90min"; null with no minutes. */
+export const timeOf = (minutes: number | undefined) => {
+  if (minutes === undefined || !(minutes > 0)) return null
+  const hours = Math.floor(minutes / 60)
+  return hours > 0
+    ? `${hours}h${minutes % 60 ? String(minutes % 60).padStart(2, '0') : ''}`
+    : `${minutes}min`
+}
+
+/** The minutes a time typed says: "100", "1h40", "1h", "1:40", "45min";
+ * null when it says none (#1424). */
+export function minutesOf(text: string): number | null {
+  const bare = text.toLowerCase().replace(/\s+/gu, '')
+  const plain = /^(\d+)(?:min|m)?$/u.exec(bare)
+  if (plain) return Number(plain[1])
+  const hours = /^(\d+)(?:h|:)(?:(\d{1,2})(?:min|m)?)?$/u.exec(bare)
+  return hours ? Number(hours[1]) * 60 + Number(hours[2] ?? 0) : null
+}
+
+/** Why a request did not go, for the refusals about a field. */
+export const ASK_REFUSALS = {
+  presentes: 'Marque pelo menos um Presente.',
+  de: '“O gosto de uma Pessoa” precisa de uma Pessoa entre os Presentes.',
+  quantos: 'Escolha de 1 a 50 filmes.',
+  duracao: 'A duração máxima precisa ser de pelo menos um minuto.',
+  'duracao-min': 'A duração mínima precisa ser de pelo menos um minuto.',
+  anos: 'Use anos de quatro dígitos, do mais antigo para o mais recente.',
+  crianca: 'A idade da criança vai de 0 a 17.',
+  nota: 'Escolha a nota mínima na lista, de 7,5 a 9,5.',
+  votos: 'Os votos mínimos vão de 1.000 a 1.000.000.',
+  servicos:
+    'Marque pelo menos um serviço em “Só o que temos”, ou desligue o filtro.',
+} as const
+
+/** Where a refusal is said: a question of the screen or a group of Mais
+ * ajustes, and the form's name of the field it is about. */
+export type AskPlace = 'quem' | 'frase' | 'tempo' | AskGroup
+
+const PLACES: Readonly<Record<string, { place: AskPlace; field: string }>> = {
+  frase: { place: 'frase', field: 'pedido' },
+  'frase-longa': { place: 'frase', field: 'pedido' },
+  presentes: { place: 'quem', field: 'presentes' },
+  pessoa: { place: 'quem', field: 'presentes' },
+  duracao: { place: 'tempo', field: 'duracao' },
+  'duracao-min': { place: 'limites', field: 'duracao-min' },
+  crianca: { place: 'limites', field: 'crianca' },
+  nota: { place: 'limites', field: 'nota-minima' },
+  votos: { place: 'limites', field: 'votos-minimos' },
+  anos: { place: 'genero', field: 'desde' },
+  servicos: { place: 'onde', field: 'servico' },
+  parecido: { place: 'parecido', field: 'parecido' },
+  com: { place: 'parecido', field: 'com' },
+  quantos: { place: 'grupo', field: 'quantos' },
+  de: { place: 'grupo', field: 'regra' },
+}
+
+/** The place of the refusal `code`; null for one about no field. */
+export const askRefusal = (code: string) => PLACES[code] ?? null

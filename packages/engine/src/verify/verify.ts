@@ -1,26 +1,6 @@
-// Answer verification (`verificar/__init__.py`): checks Claude's answer,
-// film by film and Presente by Presente, against the Session's file.
-//
-// Each film of the answer opens with a numbered title. Right under it
-// comes the presentation header (poster, card, synopsis, coverage), which
-// is not Evidence and is not checked. From the first list line on, each
-// line of the block must be an Evidence the Session has for that film and
-// that label.
-//
-// Two Evidence formats count:
-//
-//     - **Você:** <text> (<source>, <date>) *(forte, nota)*
-//     - ●●● **Você:** <text> (<source>, <date>) *(nota)*      # #32: Força in the marker
-//
-// In the second, the label may join Presentes ("Ana e Teo") when the line
-// holds for each of them, as "sem fato" does.
-//
-// The answer, like the body, is Portuguese prose: the Força and Tipo words
-// here are the body's (`STRENGTH_IN_BODY`, `KIND_IN_BODY`).
-
 import { Effect } from 'effect'
 import { pyStrip, pySplitlines } from '../compat/text.ts'
-import { PY_WHITESPACE_CLASS } from '../compat/whitespace.ts'
+import { PY_WHITESPACE_CLASS } from '../compat/utf8.ts'
 import {
   isMapping,
   isSequence,
@@ -36,6 +16,24 @@ import {
   readSession,
   STRENGTH_IN_BODY,
 } from '../sessions/file.ts'
+
+// Answer verification (`verificar/__init__.py`): checks Claude's answer, film by film and Presente by Presente,
+// against the Session's file.
+//
+// Each film of the answer opens with a numbered title. Right under it comes the presentation header (poster, card,
+// synopsis, coverage), which is not Evidence and is not checked. From the first list line on, each line of the
+// block must be an Evidence the Session has for that film and that label.
+//
+// Two Evidence formats count:
+//
+//     - **Você:** <text> (<source>, <date>) *(forte, nota)*
+//     - ●●● **Você:** <text> (<source>, <date>) *(nota)*      # #32: Força in the marker
+//
+// In the second, the label may join Presentes ("Ana e Teo") when the line holds for each of them, as "sem fato"
+// does.
+//
+// The answer, like the body, is Portuguese prose: the Força and Tipo words here are the body's (`STRENGTH_IN_BODY`,
+// `KIND_IN_BODY`).
 
 export interface VerifyRequest {
   /** The Session id. */

@@ -1,0 +1,386 @@
+import type { Page, BrowserContext, TestInfo } from '@playwright/test'
+// Finder TV's per-Pessoa audio and subtitle preferences (#1811): edit in
+// Reprodução, save through the page, and read the same profile from engine.
+
+import {
+  setHouseholdLogin,
+  audioProfile,
+  type PlaybackProfile,
+} from '@filmes/engine'
+import {
+  addOwner,
+  expect,
+  loginAs,
+  loginAsBruno,
+  openVia,
+  snap,
+  test,
+  engineRun,
+} from './support'
+
+const browserQuality = (page: Page) =>
+  page.getByLabel(/^Qualidade máxima neste navegador/)
+
+const savedProfile = async () =>
+  (
+    await engineRun((engine) =>
+      engine.run(audioProfile({ person: 'bruno' }), { owner: 'bruno' }),
+    )
+  ).profile
+
+/** Meu perfil (#2961), one row above Reprodução in Ajustes. */
+async function chooseAvatarAndTheme(page: Page, info: TestInfo) {
+  await openVia(page, 'Você', 'Meu perfil')
+  await expect(page).toHaveURL(/\/voce\/perfil$/u)
+  await page.getByText('Trocar avatar').click()
+  await page.getByText('Raposa', { exact: true }).click()
+  await expect(page.getByText('Avatar salvo.')).toBeVisible()
+  await page.getByLabel('Tema no celular e na web').selectOption('dark')
+  await expect(page.getByText('Preferências salvas.')).toBeVisible()
+  await snap(page, info, 'my-profile')
+}
+
+async function setLanguages(page: Page) {
+  await page
+    .getByRole('combobox', { name: 'Adicionar idioma' })
+    .selectOption('es')
+  await page
+    .getByRole('combobox', { name: 'Adicionar idioma' })
+    .selectOption('en')
+  await page.getByRole('button', { name: 'Subir Espanhol' }).click()
+  await page.getByRole('button', { name: 'Subir Inglês' }).click()
+}
+
+test('Bruno saves his Finder TV audio and subtitle preferences', async ({
+  page,
+  browser,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one project writes this fixture')
+  await loginAsBruno(page)
+  await page.goto('/meu-gosto')
+  await expect(
+    page.getByRole('link', { name: /Áudio e legendas|Reprodução/ }),
+  ).toHaveCount(0)
+  await openVia(page, 'Você', 'Reprodução')
+  await expect(page).toHaveURL(/\/reproducao$/u)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Reprodução' }),
+  ).toBeVisible()
+  await chooseLanguages(page)
+  await chooseAppearance(page)
+  await expect(page.getByText('Preferências salvas.')).toBeVisible()
+  await expect(
+    page.getByRole('combobox', { name: 'Idioma de áudio preferido' }),
+  ).toHaveValue('ja')
+  await expect(page.getByRole('combobox', { name: 'Fundo' })).toHaveValue('50')
+  await snap(page, info, 'audio-profile')
+
+  const profile: PlaybackProfile = {
+    preferredAudioLanguage: 'ja',
+    fallbackAudioLanguage: 'pt-BR',
+    subtitleLanguage: 'es',
+    subtitleFallbacks: ['en', 'pt-BR'],
+    autoplay: false,
+    autoSkip: true,
+    maxResolution: 1080,
+    subtitlesOnlyWhenAudioDiffers: false,
+    subtitleSize: 'large',
+    subtitleStyle: 'yellow',
+    subtitleAutosync: false,
+    subtitleEdge: 'shadow',
+    subtitleBackground: 50,
+    subtitleFont: 'sans',
+    subtitlePosition: 'bottom',
+  }
+  expect(await savedProfile()).toEqual(profile)
+  await browserQuality(page).selectOption('480')
+  await expect(page.getByText('Qualidade salva neste navegador.')).toBeVisible()
+  // This browser's own limit is not one of her preferences.
+  expect(await savedProfile()).toEqual(profile)
+  await chooseAvatarAndTheme(page, info)
+  // The theme alone went, and every other setting kept its value (#2961).
+  expect(await savedProfile()).toEqual({ ...profile, theme: 'dark' })
+  const other = await browser.newContext()
+  try {
+    const second = await other.newPage()
+    await loginAsBruno(second)
+    await second.goto('/reproducao')
+    await expect(second.getByLabel('Idioma de áudio preferido')).toHaveValue(
+      'ja',
+    )
+    await expect(second.getByText('1. Espanhol')).toBeVisible()
+    await expect(browserQuality(second)).toHaveValue('2160')
+    await expect(second.getByLabel('Novo PIN')).toHaveCount(0)
+    await second.goto('/voce/perfil')
+    await expect(second.locator('img[src="/avatares/fox.svg"]')).toHaveCount(2)
+    await second.getByText('Trocar avatar').click()
+    await expect(second.getByRole('radio', { name: 'Raposa' })).toBeChecked()
+  } finally {
+    await other.close()
+  }
+  await page.context().clearCookies()
+  await addOwner('Lara', 'lara-settings@example.org')
+  await loginAs(page, 'lara-settings@example.org')
+  await page.goto('/reproducao')
+  await expect(browserQuality(page)).toHaveValue('480')
+  await expect(page.getByLabel('Idioma de áudio preferido')).not.toHaveValue(
+    'ja',
+  )
+  await page.context().setOffline(true)
+  await page.getByLabel('Idioma de áudio preferido').selectOption('it')
+  const again = page.getByRole('button', { name: 'Tentar novamente' })
+  await expect(again).toBeVisible()
+  await snap(page, info, 'settings-retry')
+  await page.context().setOffline(false)
+  await again.click()
+  await expect(page.getByText('Preferências salvas.')).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Idioma de áudio preferido')).toHaveValue('it')
+})
+
+async function chooseLanguages(page: Page) {
+  const skip = page.getByRole('checkbox', {
+    name: 'Pular aberturas e resumos automaticamente',
+  })
+  await expect(skip).not.toBeChecked()
+  await skip.check()
+  await page
+    .getByRole('combobox', { name: 'Idioma de áudio preferido' })
+    .selectOption('ja')
+  await page
+    .getByRole('combobox', { name: 'Idioma de áudio alternativo' })
+    .selectOption('pt-BR')
+  await setLanguages(page)
+  await page
+    .getByRole('checkbox', {
+      name: 'Só mostrar legendas quando o áudio não estiver no meu idioma',
+    })
+    .uncheck()
+  const autosync = page.getByRole('checkbox', {
+    name: 'Sincronizar automaticamente as legendas feitas para outra versão do filme',
+  })
+  await expect(autosync).toBeChecked()
+  await autosync.uncheck()
+  await page
+    .getByRole('checkbox', {
+      name: 'Reproduzir o próximo episódio automaticamente',
+    })
+    .uncheck()
+  const quality = page.getByRole('combobox', { name: 'Qualidade', exact: true })
+  await expect(quality).toHaveValue('0')
+  await quality.selectOption('1080')
+}
+
+/** Aparência da legenda (#2045): a preset, then Personalizar, each step
+ * drawn at once on the preview. */
+async function chooseAppearance(page: Page) {
+  const preview = page.getByRole('img', { name: /^Prévia da legenda/ })
+  const cue = preview.locator('[data-cue]')
+  await expect(preview).toHaveAccessibleName('Prévia da legenda: Padrão')
+  // Transparent, however the browser writes `color-mix` at 0%.
+  await expect(cue).toHaveCSS(
+    'background-color',
+    /\b0 0 0 \/ 0\)$|0, 0, 0, 0\)$/,
+  )
+  await page.getByRole('radio', { name: 'Amarelo clássico' }).check()
+  await expect(cue).toHaveCSS('color', 'rgb(255, 235, 59)')
+  const medium = await cue.evaluate((e) =>
+    parseFloat(getComputedStyle(e).fontSize),
+  )
+  await page.getByText('Personalizar', { exact: true }).click()
+  await page
+    .getByRole('combobox', { name: 'Tamanho', exact: true })
+    .selectOption('large')
+  await page.getByRole('combobox', { name: 'Fundo' }).selectOption('50')
+  await expect(preview).toHaveAccessibleName('Prévia da legenda: Personalizada')
+  // Black at half opacity, however the browser writes `color-mix`.
+  await expect(cue).toHaveCSS(
+    'background-color',
+    /\b0 0 0 \/ 0\.5\)$|0, 0, 0, 0\.5\)$/,
+  )
+  expect(
+    await cue.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)),
+  ).toBeCloseTo(medium * 1.25, 0)
+}
+
+test('a keeper protects a profile and switching viewers locks it again', async ({
+  page,
+  context,
+}, info) => {
+  test.setTimeout(90000)
+  await loginAsBruno(page)
+  const settings = '/meu-gosto/audio?pessoa=iara#pin'
+  await protectProfiles(page, info, settings)
+  const password = 'senha da sala compartilhada'
+  await engineRun((engine) =>
+    engine.run(setHouseholdLogin('casa-do-bruno', 'sala-pin', password), {
+      owner: 'bruno',
+    }),
+  )
+  const personal = await context.cookies()
+  await context.clearCookies()
+  await page.goto('/perfis')
+  await page.getByLabel('Identificador da Casa').fill('sala-pin')
+  await page.getByLabel('Senha da Casa').fill(password)
+  await page.getByRole('button', { name: 'Entrar na Casa' }).click()
+  await expect(page.getByRole('link', { name: /Iara.*PIN/ })).toBeVisible()
+  await snap(page, info, 'profiles-pin')
+  await page.goto('/perfis?pessoa=iara')
+  await expect(page.getByText('Prateleiras de Iara')).toHaveCount(0)
+  const submit = async (pin: string) => {
+    await page.getByLabel('PIN de Iara').fill(pin)
+    await page.getByRole('button', { name: 'Desbloquear' }).click()
+  }
+  await submit('0000')
+  await expect(page.getByRole('alert')).toContainText('Confira o PIN')
+  await snap(page, info, 'unlock')
+  await submit('0482')
+  await expect(page.getByText('Prateleiras de Iara')).toBeVisible()
+  await page.getByRole('link', { name: 'Explorar' }).click()
+  await expect(
+    page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
+  ).toBeVisible()
+  await page.getByRole('link', { name: 'Início', exact: true }).click()
+  await page.getByLabel('Menu do perfil').click()
+  await page.getByRole('link', { name: 'Trocar perfil' }).click()
+  await checkCancelledSwitch(page)
+  await checkGroupUnlock(page, submit)
+  await resetGroupPin(page, personal, settings, submit)
+  const denied = await page.request.post('/api/casa/pin', {
+    headers: { origin: new URL(page.url()).origin },
+    form: { pessoa: 'iara', remover: 'sim' },
+  })
+  expect(denied.status()).toBe(403)
+  await context.clearCookies()
+  await loginAsBruno(page)
+  await page.goto(settings)
+  await page.getByRole('button', { name: 'Remover PIN' }).click()
+  await expect(page.getByText('PIN removido.')).toBeVisible()
+})
+
+async function checkCancelledSwitch(page: Page) {
+  const iara = page.getByRole('link', { name: /Iara.*PIN/ })
+  await expect(iara).toBeFocused()
+  await page.getByRole('link', { name: /Bruno.*PIN/ }).click()
+  await expect(page.getByLabel('PIN de Bruno')).toBeVisible()
+  await page.getByRole('link', { name: 'Cancelar' }).click()
+  await expect(
+    page.getByRole('heading', { name: 'Quem vai assistir?' }),
+  ).toBeVisible()
+  await expect(iara).toBeFocused()
+  await iara.click()
+  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
+  await expect(page.getByText('Prateleiras de Iara')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Cancelar' }).click()
+}
+
+async function protectProfiles(page: Page, info: TestInfo, settings: string) {
+  await page.goto(settings)
+  // The address from before #2044, and the page from before #2961.
+  await expect(page).toHaveURL(/\/voce\/perfil\?pessoa=iara#pin$/u)
+  await expect(
+    page.getByText(/Sem PIN, qualquer pessoa da Casa pode abrir este perfil/),
+  ).toBeVisible()
+  await expect(page.getByText(/confirme a sua Conta/)).toBeVisible()
+  await page.getByLabel('Novo PIN').fill('0482')
+  await page.getByRole('button', { name: 'Salvar PIN' }).click()
+  await expect(page.getByText('PIN atualizado.')).toBeVisible()
+  await snap(page, info, 'settings')
+  await expect(page.getByLabel('Novo PIN')).toHaveValue('')
+  await page.goto('/meu-gosto/audio#pin')
+  await page.getByLabel('Novo PIN').fill('1357')
+  await page.getByRole('button', { name: 'Salvar PIN' }).click()
+  await expect(page.getByText('PIN atualizado.')).toBeVisible()
+}
+
+async function checkGroupUnlock(
+  page: Page,
+  submit: (pin: string) => Promise<void>,
+) {
+  const other = await page.context().newPage()
+  await other.goto(page.url())
+  await startGroup(page, 'Bruno')
+  await page.getByLabel('PIN de Bruno').fill('1357')
+  await page.getByRole('button', { name: 'Desbloquear' }).click()
+  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
+  await expect(page.getByText('Para ver juntos')).toHaveCount(0)
+  await page.goto(page.url() + '&explorar=grupo%3Diara')
+  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
+  await expect(
+    page.getByRole('searchbox', { name: 'Buscar no Catálogo' }),
+  ).toHaveCount(0)
+  await page.goBack()
+  await submit('0482')
+  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
+  await page.getByRole('link', { name: 'Explorar' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Assistir com: Iara' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Dar notas · Bruno' }),
+  ).toBeVisible()
+  await page.getByRole('link', { name: 'Início', exact: true }).click()
+  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
+  // In another tab, the same two with Iara choosing:
+  // the PINs ask again, and the shelves lead with her.
+  await startGroup(other, 'Iara')
+  await other.getByLabel('PIN de Iara').fill('0482')
+  await other.getByRole('button', { name: 'Desbloquear' }).click()
+  await other.getByLabel('PIN de Bruno').fill('1357')
+  await other.getByRole('button', { name: 'Desbloquear' }).click()
+  await expect(other.getByText('Sugestões para Iara e Bruno')).toBeVisible()
+  await other.getByRole('link', { name: 'Explorar' }).click()
+  await expect(
+    other.getByRole('button', { name: 'Dar notas · Iara' }),
+  ).toBeVisible()
+  await other.close()
+  // The Casa keeps one group per browser: Bruno's group asks again.
+  await page.goto('/perfis')
+  await page.getByRole('button', { name: 'Assistir sozinho' }).click()
+  await startGroup(page, 'Bruno')
+  await page.getByLabel('PIN de Bruno').fill('1357')
+  await page.getByRole('button', { name: 'Desbloquear' }).click()
+  await submit('0482')
+  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
+}
+
+async function startGroup(page: Page, chooser: string) {
+  await page.getByRole('button', { name: 'Assistir em grupo' }).click()
+  const pins = [/Bruno.*PIN/, /Iara.*PIN/]
+  for (const name of pins) await page.getByRole('button', { name }).click()
+  if (chooser === 'Iara') {
+    await snap(page, test.info(), 'chooser-pin')
+    await page.getByRole('button', { name: 'Quem escolhe · Iara' }).click()
+  }
+  await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
+  await expect(page.getByLabel('PIN de ' + chooser)).toBeVisible()
+}
+
+async function resetGroupPin(
+  page: Page,
+  personal: Awaited<ReturnType<BrowserContext['cookies']>>,
+  settings: string,
+  submit: (pin: string) => Promise<void>,
+) {
+  const context = page.context()
+  const saved = page.url()
+  const shared = await context.cookies()
+  await context.clearCookies()
+  await context.addCookies(personal)
+  await page.goto(settings)
+  await page.getByLabel('Novo PIN').fill('0483')
+  await page.getByRole('button', { name: 'Salvar PIN' }).click()
+  await expect(page.getByText('PIN atualizado.')).toBeVisible()
+  await context.clearCookies()
+  await context.addCookies(shared)
+  await page.goto(saved)
+  await expect(page.getByLabel('PIN de Iara')).toBeVisible()
+  await expect(page.getByText('Sugestões para Bruno e Iara')).toHaveCount(0)
+  await submit('0483')
+  await expect(page).toHaveURL(
+    (url) =>
+      url.searchParams.get('sessao') ===
+      new URL(saved).searchParams.get('sessao'),
+  )
+  await expect(page.getByText('Sugestões para Bruno e Iara')).toBeVisible()
+}

@@ -8,6 +8,7 @@
 //
 // Plain `node`: only syntax it strips.
 
+import { readFileSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
 import {
   createServer,
@@ -101,7 +102,125 @@ function userinfo(request: IncomingMessage): Reply {
   return json(200, { sub: email, email, email_verified: true })
 }
 
+/** The OpenSubtitles hash of a clip, as the players compute it: its size
+ * and its 64 KiB ends (the whole of a smaller file at each end). */
+function clipHash(path: string) {
+  const clip = readFileSync(new URL('.' + path, import.meta.url))
+  const chunk = Math.min(65536, clip.length)
+  let total = BigInt(clip.length)
+  for (const end of [clip.subarray(0, chunk), clip.subarray(-chunk)])
+    for (let at = 0; at + 8 <= end.length; at += 8)
+      total += end.readBigUInt64LE(at)
+  return (total & 0xffffffffffffffffn).toString(16).padStart(16, '0')
+}
+
+/** Stremio's OpenSubtitles v3 addon (#1942) for one film, Sal e Ferrugem:
+ * a Portuguese subtitle matched by the clip's hash, another by the title
+ * alone; none for any other title. For the dialogue clips, only one found by the
+ * title: its 40 lines, each shown 3 s after it is spoken (dialogue.srt). */
+const SUBTITLE_FILES: Record<string, () => string> = {
+  dialogue: () =>
+    readFileSync(new URL('./dialogue.srt', import.meta.url), 'utf8'),
+  hash: () =>
+    '1\r\n00:00:00,000 --> 00:00:59,000\r\nLegenda achada pelo arquivo\r\n',
+  title: () =>
+    '1\r\n00:00:00,000 --> 00:00:59,000\r\nLegenda achada pelo título\r\n',
+}
+
+function subtitleFile(path: string): Reply | undefined {
+  const file = /^\/opensubtitles-v3\/file\/(hash|title|dialogue)\.srt$/.exec(
+    path,
+  )?.[1]
+  return file
+    ? {
+        status: 200,
+        type: 'text/plain; charset=utf-8',
+        body: SUBTITLE_FILES[file]!(),
+      }
+    : undefined
+}
+
+function openSubtitles(path: string): Reply {
+  const file = subtitleFile(path)
+  if (file) return file
+  const hash = /videoHash=([0-9a-f]{16})/.exec(path)?.[1]
+  if (!path.includes('/movie/tt9000105')) return json(200, { subtitles: [] })
+  const origin = `http://localhost:${process.env.PORT ?? 4513}/opensubtitles-v3/file/`
+  if (
+    ['/dialogue.webm', '/dialogue-surround.mkv'].some(
+      (clip) => clipHash(clip) === hash,
+    )
+  )
+    return json(200, {
+      subtitles: [
+        { id: '3', url: origin + 'dialogue.srt', lang: 'pob', m: 'i' },
+      ],
+    })
+  const matched = ['/fixture.webm', '/fixture-96.webm'].some(
+    (clip) => clipHash(clip) === hash,
+  )
+  const subtitles = [
+    {
+      id: '2',
+      url: origin + 'title.srt',
+      movieReleaseName: 'Sal.1080p',
+      hearingImpaired: true,
+      lang: 'pob',
+      m: 'i',
+    },
+    ...(matched
+      ? [{ id: '1', url: origin + 'hash.srt', lang: 'pob', m: 'h' }]
+      : []),
+  ]
+  return json(200, { subtitles })
+}
+
+/** Each debrid service's user endpoint (#2134), which takes any key: the
+ * account of a Casa whose premium ends on 2027-02-20. */
+function debrid(path: string): Reply | null {
+  switch (path) {
+    case '/debrid/real-debrid/user':
+      return json(200, {
+        username: 'casa-e2e',
+        type: 'premium',
+        expiration: '2027-02-20T00:00:00.000Z',
+      })
+    case '/debrid/torbox/user/me':
+      return json(200, {
+        success: true,
+        data: {
+          email: 'casa-e2e',
+          plan: 2,
+          premium_expires_at: '2027-02-20T00:00:00Z',
+        },
+      })
+    case '/debrid/alldebrid/user':
+      return json(200, {
+        status: 'success',
+        data: {
+          user: {
+            username: 'casa-e2e',
+            isPremium: true,
+            premiumUntil: 1803081600,
+          },
+        },
+      })
+    case '/debrid/premiumize/account/info':
+      return json(200, {
+        status: 'success',
+        customer_id: 'casa-e2e',
+        premium_until: 1803081600,
+      })
+    default:
+      return null
+  }
+}
+
 async function route(request: IncomingMessage, url: URL): Promise<Reply> {
+  if (url.pathname.startsWith('/opensubtitles-v3/'))
+    return openSubtitles(decodeURIComponent(url.pathname))
+  const account = debrid(url.pathname)
+  if (account) return account
   switch (url.pathname) {
     case '/authorize':
       return authorize(url.searchParams)
@@ -111,6 +230,13 @@ async function route(request: IncomingMessage, url: URL): Promise<Reply> {
       return request.method === 'POST' ? token(request) : text(404, 'not found')
     case '/userinfo':
       return userinfo(request)
+    // DeepL's Free API for a Casa's key (#2133): the e2e key is taken, any
+    // other refused, never the network.
+    case '/deepl/v2/usage':
+      return request.headers.authorization ===
+        'DeepL-Auth-Key fake-e2e-deepl-key:fx'
+        ? json(200, { character_count: 1234, character_limit: 500000 })
+        : json(403, { message: 'Forbidden' })
     case '/':
       return text(200, 'ok')
     // The browser asks for it on the sign-in page; a 404 there showed in
@@ -126,8 +252,139 @@ async function route(request: IncomingMessage, url: URL): Promise<Reply> {
   }
 }
 
+function serveClip(
+  path: string,
+  range: string | undefined,
+  response: ServerResponse,
+  cors = true,
+) {
+  const clip = readFileSync(new URL('.' + path, import.meta.url))
+  const [, from, to] = /^bytes=(\d+)-(\d*)/.exec(range ?? '') ?? []
+  const start = Number(from ?? 0)
+  const end = Math.min(to ? Number(to) : clip.length - 1, clip.length - 1)
+  if (range)
+    response.setHeader('content-range', `bytes ${start}-${end}/${clip.length}`)
+  response.writeHead(range ? 206 : 200, {
+    'content-type': path.endsWith('.mkv') ? 'video/x-matroska' : 'video/webm',
+    'accept-ranges': 'bytes',
+    'content-length': end + 1 - start,
+    // The page reads both ends of the clip for its subtitles' hash (#1942).
+    ...(cors && {
+      'access-control-allow-origin': '*',
+      'access-control-expose-headers': 'content-range',
+    }),
+  })
+  response.end(clip.subarray(start, end + 1))
+}
+
+/** The clips the fake serves by range. 720.mkv muxes fixture.webm with a
+ * 440 Hz Opus track for the audio preview. The audio-tracks files are H.264
+ * with three AAC tracks (embedded-audio.e2e.ts): English at 440 Hz, German at
+ * 880 Hz and a German commentary at 1320 Hz; the reversed file has German at
+ * 880 Hz first and English at 440 Hz second. dolby-tracks.mkv runs 45 s:
+ * English AAC at 440 Hz, German AC-3 at 880 Hz and a stereo German E-AC-3
+ * commentary at 1320 Hz, which this Chrome cannot play as they are.
+ * dts-tracks.mkv runs 20 s: English AAC at 440 Hz, German DTS at 880 Hz and a
+ * stereo German TrueHD commentary at 1320 Hz, which no browser plays (#3128).
+ * hevc-tracks.mkv runs 24 s of 10-bit HEVC with an open GOP every 2 s, as x265
+ * releases have, German AAC at 880 Hz first and English at 440 Hz second.
+ * hdr-tracks.mkv runs 20 s of HEVC in HDR10 (#3138): #c85028 on the left and
+ * #808080 on the right, with the same two sounds.
+ * dialogue.webm runs 2:09 of 40 spoken lines over a music bed, Opus (the
+ * subtitle sync by the audio, #2641). dialogue-surround.mkv is its
+ * first 95 s in AAC 5.1: the lines on the centre alone, and louder copies of
+ * them, out of step, on the front pair.
+ * converted-eng.mp4 and converted-ger.mp4 are what Real-Debrid's converter
+ * makes of a film (#2879): 40 s of H.264 and AAC, a fragment a second, with
+ * the English 440 Hz or the German 880 Hz tone. converted-dia.mp4 is the
+ * same of the first 95 s of dialogue.webm's sound. `piece` serves them.
+ * sustained.mkv is the marked clip of sustained-clip.ts: 60 s, English and
+ * German AAC. */
+const CLIPS = new Set([
+  '/fixture.webm',
+  '/fixture-96.webm',
+  '/long.webm',
+  '/720.mkv',
+  '/audio-tracks.mkv',
+  '/audio-tracks-reversed.mkv',
+  '/dolby-tracks.mkv',
+  '/dts-tracks.mkv',
+  '/hevc-tracks.mkv',
+  '/hdr-tracks.mkv',
+  '/dialogue.webm',
+  '/dialogue-surround.mkv',
+  '/sustained.mkv',
+])
+
+/** The converter's answer from second `t` on, as Real-Debrid gives it: its
+ * clock starts at 0 again, and it ends some seconds later in the middle of a
+ * fragment, with nothing to say so. */
+function piece(audio: string, t: number) {
+  const film = readFileSync(
+    new URL(`./converted-${audio.slice(0, 3)}.mp4`, import.meta.url),
+  )
+  const boxes: { name: string; bytes: Buffer }[] = []
+  for (let at = 0; at < film.length;) {
+    const size = film.readUInt32BE(at)
+    const bytes = Buffer.from(film.subarray(at, at + size))
+    boxes.push({ name: bytes.toString('latin1', 4, 8), bytes })
+    at += size
+  }
+  const header = boxes.filter((b) => b.name === 'ftyp' || b.name === 'moov')
+  const fragments = boxes
+    .filter((b) => b.name === 'moof' || b.name === 'mdat')
+    .slice(t * 2, t * 2 + 22)
+  const clocks = new Map<number, bigint>()
+  for (const { bytes } of fragments.filter((b) => b.name === 'moof'))
+    for (
+      let at = bytes.indexOf('tfdt'), track = 0;
+      at > 0;
+      at = bytes.indexOf('tfdt', at + 4), track++
+    ) {
+      const time = bytes.readBigUInt64BE(at + 8)
+      if (!clocks.has(track)) clocks.set(track, time)
+      bytes.writeBigUInt64BE(time - clocks.get(track)!, at + 8)
+    }
+  // Nor does it say that the data is counted from the fragment's start
+  // (`default-base-is-moof`, #2936).
+  for (const { bytes } of fragments.filter((b) => b.name === 'moof'))
+    for (
+      let at = bytes.indexOf('tfhd');
+      at > 0;
+      at = bytes.indexOf('tfhd', at + 4)
+    )
+      bytes[at + 5]! &= ~0x02
+  const whole = Buffer.concat([...header, ...fragments].map((b) => b.bytes))
+  return t * 2 + 22 < boxes.length - 2 ? whole.subarray(0, -500) : whole
+}
+
 async function handle(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url ?? '/', 'http://localhost')
+  if (CLIPS.has(url.pathname))
+    return serveClip(url.pathname, request.headers.range, response)
+  const converted =
+    /^\/converted\/((?:eng|ger|dia)1)\/none\/aac\/full\.mp4$/.exec(url.pathname)
+  if (converted) {
+    response.writeHead(200, {
+      'content-type': 'video/mp4',
+      'access-control-allow-origin': '*',
+    })
+    return response.end(
+      piece(converted[1]!, Number(url.searchParams.get('t') ?? 0)),
+    )
+  }
+  // A Real-Debrid link: the page plays it and cannot read it (#2879). It has
+  // the name of a film, or none, which is how the extension's reader asks
+  // for it (#3116).
+  const link =
+    /^\/no-cors\/((?:audio|dolby|dts)-tracks)(?:\.mkv|\/[^/]+)$/.exec(
+      url.pathname,
+    )
+  if (link)
+    return serveClip(`/${link[1]}.mkv`, request.headers.range, response, false)
+  // The same clip from a site that lets the page play it but not read it.
+  if (url.pathname === '/no-cors/dialogue.webm')
+    return serveClip('/dialogue.webm', request.headers.range, response, false)
   const reply = await route(request, url)
   response.writeHead(reply.status, {
     'content-type': reply.type ?? 'application/json',
@@ -136,7 +393,6 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   response.end(reply.body)
 }
 
-createServer((request, response) => void handle(request, response)).listen(
-  Number(process.env.PORT ?? 4513),
-  'localhost',
-)
+export const google = createServer(
+  (request, response) => void handle(request, response),
+).listen(Number(process.env.PORT ?? 4513), 'localhost')

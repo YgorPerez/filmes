@@ -1,0 +1,17 @@
+1
+00:00:51,151 --> 00:00:53,140
+<i>The radio went quiet.</i>
+
+2
+00:00:54,372 --> 00:00:56,855
+Like every other one in town.
+
+3
+00:00:58,840 --> 00:01:00,877
+Of course, it didn't
+begin like this.
+
+4
+00:01:06,633 --> 00:01:08,646
+<i>The station reports
+movement.</i>

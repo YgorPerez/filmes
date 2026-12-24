@@ -1,7 +1,8 @@
-import useEmblaCarousel from 'embla-carousel-react'
+import type { Api, EmblaProps } from './embla'
 import {
   createContext,
-  useCallback,
+  lazy,
+  Suspense,
   useContext,
   useEffect,
   useRef,
@@ -13,6 +14,7 @@ import {
 } from 'react'
 import { IconButton } from '../ds/button'
 import { cx } from '../ds/cx'
+import { inSheet } from './utils'
 
 // shadcn's Carousel (#1337), on Embla, as `button.tsx` is shadcn's Button:
 // the same pieces (Carousel, CarouselContent, CarouselItem and the two
@@ -32,19 +34,26 @@ import { cx } from '../ds/cx'
 const FINE_POINTER = '(pointer: fine)'
 const NARROW_FINE_POINTER = '(pointer: fine) and (max-width: 899.98px)'
 
-type Api = ReturnType<typeof useEmblaCarousel>[1]
+// Drag is an enhancement: when its chunk cannot load (offline, not cached
+// yet), the row goes back to the browser's own scroll instead of failing
+// the page.
+const Embla = lazy(() => import('./embla').catch(() => ({ default: NoDrag })))
 
-/** The list's left padding: the bleed a snap leaves before the card. */
-function bleedOf(list: Element | null | undefined): number {
-  if (!list) return 0
-  return Number.parseFloat(getComputedStyle(list).paddingLeft) || 0
+function NoDrag({ onUnavailable }: EmblaProps) {
+  useEffect(() => onUnavailable(true), [onUnavailable])
+  return null
 }
+
+/** Whether the row can go back and forward. */
+type Ends = { canPrev: boolean; canNext: boolean }
+
+const NO_ENDS: Ends = { canPrev: false, canNext: false }
 
 type CarouselState = {
   viewport: (node: HTMLElement | null) => void
   on: boolean
-  canPrev: boolean
-  canNext: boolean
+  /** Null until the row is measured. */
+  ends: Ends | null
   prev: () => void
   next: () => void
 }
@@ -57,9 +66,9 @@ function useCarousel(): CarouselState {
   return state
 }
 
-/** Whether the media query matches; false on the server, and where the
+/** Whether the media query matches; null on the server, and false where the
  * browser cannot tell (a test's DOM without `matchMedia`). */
-function useMedia(query: string): boolean {
+function useMedia(query: string): boolean | null {
   const known =
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
   return useSyncExternalStore(
@@ -70,36 +79,25 @@ function useMedia(query: string): boolean {
       return () => list.removeEventListener('change', change)
     },
     () => known && window.matchMedia(query).matches,
-    () => false,
+    () => null,
   )
 }
 
-/** A sideways wheel (a trackpad, Shift and the wheel) pages the row: the
- * viewport hides its overflow, so the browser would do nothing with it,
- * or go back a page. One page per gesture. */
-function useWheel(api: Api, on: boolean) {
+/** Where the row stands; null until it is measured. */
+function useEnds(api: Api, on: boolean, viewport: HTMLElement | null) {
+  const [ends, setEnds] = useState<Ends | null>(null)
   useEffect(() => {
-    if (!api || !on) return
-    const root = api.rootNode()
-    let last = 0
-    const wheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return
-      event.preventDefault()
-      if (event.timeStamp - last < 600 || Math.abs(event.deltaX) < 4) return
-      last = event.timeStamp
-      if (event.deltaX > 0) api.scrollNext()
-      else api.scrollPrev()
+    if (!on || !viewport) return
+    if (!api) {
+      const update = () =>
+        setEnds({
+          canPrev: false,
+          canNext: viewport.scrollWidth > viewport.clientWidth,
+        })
+      const observer = new ResizeObserver(update)
+      observer.observe(viewport)
+      return () => observer.disconnect()
     }
-    root.addEventListener('wheel', wheel, { passive: false })
-    return () => root.removeEventListener('wheel', wheel)
-  }, [api, on])
-}
-
-/** Where the row stands: whether it can go back and forward. */
-function useEnds(api: Api, on: boolean) {
-  const [ends, setEnds] = useState({ canPrev: false, canNext: false })
-  useEffect(() => {
-    if (!api || !on) return
     const update = () =>
       setEnds({ canPrev: api.canScrollPrev(), canNext: api.canScrollNext() })
     update()
@@ -109,14 +107,17 @@ function useEnds(api: Api, on: boolean) {
       api.off('select', update)
       api.off('reInit', update)
     }
-  }, [api, on])
-  return on ? ends : { canPrev: false, canNext: false }
+  }, [api, on, viewport])
+  return ends
 }
 
 /** Brings the focused card whole into the row. Under Embla, the row moves
  * to the card's page and the viewport's own scroll goes back to 0; with
  * the browser's scroll, the card's slot scrolls just enough (#1290). */
 function showFocused(api: Api, on: boolean, target: Element) {
+  // Pointer focus lands before mouseup. Moving a partially visible card
+  // then would send the click outside its link or menu.
+  if (!target.matches(':focus-visible')) return
   const slot = target.closest('[data-slot="carousel-item"]')
   if (!slot) return
   if (!api || !on) {
@@ -139,41 +140,59 @@ function showFocused(api: Api, on: boolean, target: Element) {
   if (page >= 0) api.scrollTo(page, true)
 }
 
-export function Carousel({
-  wrapsWide = false,
-  children,
-}: {
+type CarouselProps = {
+  /** Keep the catalog scrollable without loading the drag engine on entry. */
+  deferDrag?: boolean
   /** The row wraps from 900px (the Galeria's links): Embla runs only for a
    * fine pointer below that. */
   wrapsWide?: boolean
   children: ReactNode
-}) {
-  const on = useMedia(wrapsWide ? NARROW_FINE_POINTER : FINE_POINTER)
-  // The viewport, for the snap's offset: Embla measures it when it starts
-  // and on each resize, once the viewport is in place. Embla tells two
-  // options apart by their source, so the function stays one.
-  const root = useRef<HTMLElement | null>(null)
-  const [align] = useState(() => () => bleedOf(root.current?.firstElementChild))
-  // Embla gets the viewport only where it runs: elsewhere it never starts.
-  const [emblaViewport, api] = useEmblaCarousel({
-    align,
-    containScroll: 'trimSnaps',
-    slidesToScroll: 'auto',
-    watchFocus: false,
-  })
-  const { canPrev, canNext } = useEnds(api, on)
-  useWheel(api, on)
-  const viewport = useCallback(
-    (node: HTMLElement | null) => {
-      root.current = node
-      emblaViewport(node)
-    },
-    [emblaViewport],
-  )
-  const prev = useCallback(() => api?.scrollPrev(), [api])
-  const next = useCallback(() => api?.scrollNext(), [api])
+}
+
+/** Replay navigation that happened before the drag engine finished loading. */
+function usePendingScroll(api: Api | undefined, on: boolean) {
+  const pending = useRef(false)
+  useEffect(() => {
+    if (!api || !on) return
+    const target = document.activeElement
+    if (pending.current) api.scrollNext()
+    else if (target && api.rootNode().contains(target))
+      showFocused(api, on, target)
+    pending.current = false
+  }, [api, on])
+  return () => {
+    pending.current = true
+  }
+}
+
+export function Carousel({
+  deferDrag = false,
+  wrapsWide = false,
+  children,
+}: CarouselProps) {
+  const [dragless, setDragless] = useState(false)
+  const drags = useMedia(wrapsWide ? NARROW_FINE_POINTER : FINE_POINTER)
+  const on = drags === true && !dragless
+  const [viewport, setViewport] = useState<HTMLElement | null>(null)
+  const [active, setActive] = useState(!deferDrag)
+  const [api, setApi] = useState<Api>()
+  const queueNext = usePendingScroll(api, on)
+  const measured = useEnds(api, on, viewport)
+  const ends = on || drags === null ? measured : NO_ENDS
+  const activate = () => {
+    if (on) setActive(true)
+  }
+  const prev = () => api?.scrollPrev()
+  const next = () => {
+    if (api) api.scrollNext()
+    else {
+      queueNext()
+      activate()
+    }
+  }
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!on) return
+    // A card's sheet has arrows of its own (the stars).
+    if (!on || inSheet(event.target)) return
     if (event.key === 'ArrowLeft') prev()
     else if (event.key === 'ArrowRight') next()
     else return
@@ -181,15 +200,22 @@ export function Carousel({
   }
   return (
     <CarouselContext.Provider
-      value={{ viewport, on, canPrev, canNext, prev, next }}
+      value={{ viewport: setViewport, on, ends, prev, next }}
     >
+      {on && active && (
+        <Suspense fallback={null}>
+          <Embla viewport={viewport} ref={setApi} onUnavailable={setDragless} />
+        </Suspense>
+      )}
       <div
         data-slot="carousel"
+        onPointerEnter={activate}
         data-carousel={on ? 'on' : undefined}
         onKeyDownCapture={keys}
-        onFocus={(event: FocusEvent<HTMLDivElement>) =>
+        onFocus={(event: FocusEvent<HTMLDivElement>) => {
+          activate()
           showFocused(api, on, event.target)
-        }
+        }}
         className="group/carousel"
       >
         {children}
@@ -198,13 +224,12 @@ export function Carousel({
   )
 }
 
-// Each row's room. The viewport bleeds past the column, by the page's
-// gutter (16px) or by a pick's ring (4px); the list's padding puts the
-// first card at the column's edge, and under Embla the last slot's margin
-// ends the last one there. The Galeria's links wrap from 900px.
+// Each row's room. The viewport bleeds past the column, by the page's gutter (16px) or by a pick's ring (4px); the
+// list's padding puts the first card at the column's edge, and under Embla the last slot's margin ends the last one
+// there. The Galeria's links wrap from 900px.
 const GUTTER = {
-  viewport: '-mx-4',
-  list: 'scroll-px-4 px-4 group-data-[carousel=on]/carousel:[&>li:last-child]:mr-4',
+  viewport: '-mx-gutter',
+  list: 'scroll-px-gutter px-gutter group-data-[carousel=on]/carousel:[&>li:last-child]:mr-gutter',
 }
 const RING = {
   viewport: '-mx-1',
@@ -217,16 +242,20 @@ const WRAPS = {
 
 const VARIANTS = {
   /** A shelf of poster cards (Hoje, the Galeria). */
-  shelf: { viewport: GUTTER.viewport, list: `${GUTTER.list} gap-3 pb-2` },
+  // The 8px a card's focus ring needs under it is not the shelf's room.
+  shelf: {
+    viewport: `${GUTTER.viewport} -mb-2`,
+    list: `${GUTTER.list} gap-group pb-2`,
+  },
   /** The cast on the film's page. */
   cast: {
     viewport: GUTTER.viewport,
     list: `${GUTTER.list} gap-3 overscroll-x-contain pb-1`,
   },
   /** The cast in a card's Ficha técnica. */
-  compact: { viewport: RING.viewport, list: `${RING.list} gap-md pb-xs` },
+  compact: { viewport: RING.viewport, list: `${RING.list} gap-2.5 pb-1.5` },
   /** The Grade de sementes: room for a pick's ring. */
-  seeds: { viewport: RING.viewport, list: `${RING.list} gap-md py-1.5` },
+  seeds: { viewport: RING.viewport, list: `${RING.list} gap-2.5 py-1.5` },
   /** The Galeria's editorial shelves, as links. */
   links: {
     viewport: `${GUTTER.viewport} ${WRAPS.viewport}`,
@@ -296,33 +325,42 @@ export function CarouselItem({
 const ARROW =
   'hidden disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent pointer-fine:inline-flex'
 
-/** The arrow back, only for a fine pointer, off at the row's start;
- * none while the row fits, or before Embla runs. */
-export function CarouselPrevious({ label = 'Anteriores' }: { label?: string }) {
-  const { canPrev, canNext, prev } = useCarousel()
-  if (!canPrev && !canNext) return null
+function Arrow({
+  icon,
+  label,
+  can,
+  onClick,
+}: {
+  icon: 'back' | 'chevronRight'
+  label: string
+  can: keyof Ends
+  onClick: () => void
+}) {
+  const { ends } = useCarousel()
+  if (ends && !ends.canPrev && !ends.canNext) return null
   return (
     <IconButton
-      icon="back"
+      icon={icon}
       label={label}
-      disabled={!canPrev}
-      onClick={prev}
-      className={ARROW}
+      disabled={!ends?.[can]}
+      onClick={onClick}
+      className={cx(ARROW, !ends && 'invisible')}
     />
   )
 }
 
+/** The arrow back, only for a fine pointer, off at the row's start;
+ * none while the row fits. Its room is kept until the row is measured: what
+ * stands before it would move from under a press (#3018). */
+export function CarouselPrevious({ label = 'Anteriores' }: { label?: string }) {
+  const { prev } = useCarousel()
+  return <Arrow icon="back" label={label} can="canPrev" onClick={prev} />
+}
+
 /** The arrow forward, only for a fine pointer, off at the row's end. */
 export function CarouselNext({ label = 'Próximos' }: { label?: string }) {
-  const { canPrev, canNext, next } = useCarousel()
-  if (!canPrev && !canNext) return null
+  const { next } = useCarousel()
   return (
-    <IconButton
-      icon="chevronRight"
-      label={label}
-      disabled={!canNext}
-      onClick={next}
-      className={ARROW}
-    />
+    <Arrow icon="chevronRight" label={label} can="canNext" onClick={next} />
   )
 }

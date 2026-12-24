@@ -1,37 +1,35 @@
-// The plot embeddings (#1412, map #1401, ADR 0009): one vector per film,
-// from its English Wikipedia plot (else the TMDB overview) and its TMDB
-// keywords, written by a local open model on a GPU machine. No model runs
-// here: `frontend/scripts/embeddings.ts` prepares the texts and merges the
-// vectors `frontend/scripts/embeddings/run.py` wrote, and this module holds
-// the dump's format, the merge and the load.
-//
-// The dump is a gzip JSONL in the catalog folder, never in git (the texts
-// derive from TMDB's): a header, then one line per film sorted by IMDb id.
-//
-//   {"model":"Qwen/Qwen3-Embedding-4B","dims":1024,"scales":[0.21,...],"date":"2026-12-11"}
-//   {"tconst":"tt…","text_hash":"<sha256 of the text>","date":"2026-12-11","vector":"<base64 of int8>"}
-//
-// Each dimension is quantized to int8 on its own: its scale is the largest
-// magnitude any film has there, and a value is round(value / scale × 127),
-// so `value ≈ int8 / 127 × scale`. Every film of the dump has the same
-// model: a merge with another model id replaces them all, and one with the
-// same model adds or replaces films, quantizing them again together. The
-// rebuild loads `vetores_do_enredo` and `modelos_de_vetor` for the films of the
-// Catálogo.
-
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { Effect } from 'effect'
-import { isIsoDate } from '../compat/parse.ts'
-import { Environment } from '../runtime/Environment.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import { isIsoDate } from '../compat/text.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import { text } from '../sqlite/row.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 import type { PinnedDump } from './update.ts'
-import { dumpPath, EMBEDDINGS, writeManifest, type Dump } from './versions.ts'
+import { dumpPath, EMBEDDINGS, writeManifest, type Dump } from './dumps.ts'
+
+// The plot embeddings (#1412, map #1401, ADR 0009): one vector per film, from its English Wikipedia plot (else the
+// TMDB overview) and its TMDB keywords, written by a local open model on a GPU machine. No model runs here:
+// `frontend/scripts/embeddings.ts` prepares the texts and merges the vectors `frontend/scripts/embeddings/run.py`
+// wrote, and this module holds the dump's format, the merge and the load.
+//
+// The dump is a gzip JSONL in the catalog folder, never in git (the texts derive from TMDB's): a header, then one
+// line per film sorted by IMDb id.
+//
+//   {"model":"Qwen/Qwen3-Embedding-4B","dims":1024,"scales":[0.21,...],"date":"2026-12-11"}
+//   {"tconst":"tt…","text_hash":"<sha256 of the text>","date":"2026-12-11","vector":"<base64 of int8>"}
+//
+// Each dimension is quantized to int8 on its own: its scale is the largest magnitude any film has there, and a
+// value is round(value / scale × 127), so `value ≈ int8 / 127 × scale`. Every film of the dump has the same model:
+// a merge with another model id replaces them all, and one with the same model adds or replaces films, quantizing
+// them again together. The rebuild loads `vetores_do_enredo` and `modelos_de_vetor` for the films of the Catálogo.
 
 /** The model the map chose (#1401): fp16, cut to 1024 dimensions by
  * `embeddings run`. */

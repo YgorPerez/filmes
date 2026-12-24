@@ -1,16 +1,37 @@
 // The Lançamentos (#641), over the build and the fixture's TMDB recordings
 // (`lancamentos-*-BR`, Today 2026-11-20): Pequenos Milagres in cinemas,
-// Deserto Branco coming, Ventania outside the Catálogo. Read only.
+// Deserto Branco coming, Ventania outside the Catálogo, and Guardiões: Hora
+// Final, the most popular, in cinemas by its Brazilian date (#1971).
 // `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
 import {
   expect,
+  addOwner,
+  loginAs,
   loginAsBruno,
   openVia,
   reactHydrated,
   snap,
+  tab,
   test,
+  googleLogin,
 } from './support'
+
+// Lançamentos is a Destaque of Explorar (#2715): an old link leads there
+// (301) with its filters, and Chegou's too.
+test('an old /lancamentos or /chegou link moves to Explorar with the Destaque', async ({
+  request,
+}) => {
+  const releases = await request.get('/lancamentos?onde=cinema&ordem=data', {
+    maxRedirects: 0,
+  })
+  expect(releases.status()).toBe(301)
+  expect(releases.headers().location).toBe(
+    '/explorar?destaque=lancamentos&onde=cinema&ordem=data',
+  )
+  const arrivals = await request.get('/chegou', { maxRedirects: 0 })
+  expect([301, 307]).toContain(arrivals.status())
+})
 
 test('Lançamentos: from Explorar to a release’s film page', async ({
   page,
@@ -18,24 +39,57 @@ test('Lançamentos: from Explorar to a release’s film page', async ({
   await loginAsBruno(page)
   await openVia(page, 'Explorar', 'Lançamentos')
 
-  await expect(page).toHaveURL(/\/lancamentos$/)
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos$/)
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Destaques' })
+      .getByRole('link', { name: 'Lançamentos' }),
+  ).toHaveAttribute('aria-current', 'page')
   const now = page.getByRole('region', { name: 'Nos cinemas' })
+  // The most popular first, with its original title under the title.
+  await expect(now.getByRole('listitem').first()).toContainText(
+    'Guardiões: Hora Final',
+  )
+  await expect(now.getByText('Guardians: Final Hour')).toBeVisible()
   await expect(
     now.getByRole('link', { name: 'Ventania no TMDB' }),
   ).toBeVisible()
   await expect(
     page
       .getByRole('region', { name: 'Chegando' })
-      .getByRole('link', { name: /Deserto Branco/ }),
+      .getByRole('link', { name: /^Deserto Branco/ }),
   ).toBeVisible()
+  const release = now.getByRole('link', {
+    name: /^Pequenos Milagres/,
+  })
+  await expect(release.getByText('Small Miracles')).toBeVisible()
+  await expect(release.getByText('12 nov')).toBeVisible()
   await snap(page, info, 'lancamentos')
 
-  // The order is in the Ordenar button of the filter row (#1543).
-  const order = page
-    .locator('details > summary')
-    .filter({ hasText: 'Ordenar: Data' })
+  const search = page.getByRole('searchbox', { name: /Buscar pelo título/ })
+  await reactHydrated(search)
+  for (const query of ['guardioes', 'FINAL HOUR']) {
+    await search.fill(query)
+    await expect(now.getByRole('listitem')).toHaveCount(1)
+    await expect(now.getByText('Guardians: Final Hour')).toBeVisible()
+    await expect(page.getByText('Deserto Branco', { exact: true })).toHaveCount(
+      0,
+    )
+  }
+  await snap(page, info, 'lancamentos-busca')
+  await search.fill('inexistente')
+  await expect(page.getByText(/Nenhum lançamento encontrado/)).toBeVisible()
+  await search.clear()
+  await expect(
+    now.getByRole('link', { name: 'Ventania no TMDB' }),
+  ).toBeVisible()
+
+  // The order is in Ordenar, beside the search (#2942).
+  const order = page.getByRole('button', {
+    name: 'Ordenar e exibir: Popularidade',
+  })
   const byPredicted = page
-    .getByRole('list', { name: 'Ordenar' })
+    .getByRole('dialog', { name: 'Ordenar e exibir' })
     .getByRole('link', { name: 'Nota prevista' })
   await reactHydrated(order)
   await expect(async () => {
@@ -43,9 +97,200 @@ test('Lançamentos: from Explorar to a release’s film page', async ({
     await expect(byPredicted).toBeVisible({ timeout: 1000 })
   }).toPass()
   await byPredicted.click()
-  await expect(page).toHaveURL(/\/lancamentos\?ordem=nota$/)
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos&ordem=nota$/)
   await snap(page, info, 'lancamentos-nota')
 
-  await now.getByRole('link', { name: /Pequenos Milagres/ }).click()
+  await release.click()
+  await page
+    .getByRole('dialog')
+    .getByRole('link', { name: 'Abrir página' })
+    .click()
   await expect(page).toHaveURL(/\/filme\/tt9000601$/)
+})
+
+// The Lançamentos open to a visitor (#2062, map #2059): Nos cinemas and
+// Chegando by popularity or by date, in the outside shell, with no Nota
+// prevista and nothing of Bruno; Entrar comes back to the same query. Her
+// page may be kept 10 minutes and is indexable; Bruno's stays private.
+test('a visitor reads the Lançamentos, and Entrar brings her back', async ({
+  page,
+}, info) => {
+  const response = await page.goto('/lancamentos')
+  expect(response?.status()).toBe(200)
+  expect(response?.headers()['cache-control']).toBe('public, max-age=600')
+  expect(response?.headers()['x-robots-tag']).toBeUndefined()
+  const html = await response!.text()
+  expect(html).not.toMatch(/noindex/)
+  expect(html).not.toMatch(/bruno/i)
+
+  const now = page.getByRole('region', { name: 'Nos cinemas' })
+  await expect(now.getByRole('listitem').first()).toContainText(
+    'Guardiões: Hora Final',
+  )
+  await expect(
+    page
+      .getByRole('region', { name: 'Chegando' })
+      .getByRole('link', { name: /^Deserto Branco/ }),
+  ).toBeVisible()
+  await expect(page.getByRole('navigation', { name: 'Principal' })).toHaveCount(
+    0,
+  )
+  await expect(page.locator('a', { hasText: 'Nota prevista' })).toHaveCount(0)
+  await expect(page.locator('a', { hasText: 'Na minha lista' })).toHaveCount(0)
+  await snap(page, info, 'lancamentos-visitante')
+
+  // What reads a Pessoa leaves her address; the date order stays.
+  await page.goto('/lancamentos?ordem=nota&visto=sim')
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos$/)
+  // Nos cinemas alone, the "Ver todos" of her Hoje's row, stays.
+  await page.goto('/lancamentos?onde=cinema')
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos&onde=cinema$/)
+  await expect(now.getByRole('listitem').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: /^Deserto Branco/ })).toHaveCount(
+    0,
+  )
+  await page.goto('/lancamentos?ordem=data')
+  await expect(now.getByRole('listitem').first()).toContainText(
+    'Pequenos Milagres',
+  )
+
+  const signIn = page.getByRole('link', { name: 'Entrar' })
+  await expect(signIn).toHaveAttribute(
+    'href',
+    '/entrar?voltar=%2Fexplorar%3Fdestaque%3Dlancamentos%26ordem%3Ddata',
+  )
+  await signIn.click()
+  await expect(page).toHaveURL(
+    /\/entrar\?voltar=%2Fexplorar%3Fdestaque%3Dlancamentos%26ordem%3Ddata$/,
+  )
+  await googleLogin(page, 'bruno@example.org')
+  await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos&ordem=data$/)
+  await expect(tab(page, 'Explorar')).toBeVisible()
+
+  const owner = await page.goto('/lancamentos')
+  expect(owner?.headers()['cache-control']).toBe('private, no-store')
+})
+
+test(
+  'the release sheet closes back to its cover',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/lancamentos')
+    const cover = page.getByRole('link', { name: /Pequenos Milagres/ })
+    await reactHydrated(cover)
+    await snap(page, info, 'grade')
+    await cover.click()
+    const sheet = page.getByRole('dialog', { name: 'Filme' })
+    await expect(sheet).toBeVisible()
+    await expect(page).toHaveURL(/\/explorar\?destaque=lancamentos$/)
+    if (info.project.name === 'mobile') {
+      await expect
+        .poll(() =>
+          sheet.evaluate((el) => Math.round(el.getBoundingClientRect().bottom)),
+        )
+        .toBe(page.viewportSize()!.height)
+      expect(
+        await sheet.evaluate((el) => el.getBoundingClientRect().top),
+      ).toBeGreaterThan(0)
+    }
+    await expect(
+      sheet.getByRole('button', { name: 'Minha lista' }),
+    ).toBeVisible()
+    await snap(page, info, 'folha')
+    await page.keyboard.press('Escape')
+    await expect(cover).toBeFocused()
+  },
+)
+
+test('Já vi in the film sheet stamps the release', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'one writer')
+  await addOwner('Lia', 'lia@example.org')
+  await loginAs(page, 'lia@example.org')
+  await page.goto('/lancamentos')
+  const cover = page.getByRole('link', { name: /Pequenos Milagres/ })
+  await reactHydrated(cover)
+  await cover.click()
+  const sheet = page.getByRole('dialog', { name: 'Filme' })
+  const seen = sheet.getByRole('button', { name: 'Já vi', exact: true })
+  await seen.click()
+  await expect(seen).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(cover).toHaveAccessibleName(/Já vi/)
+})
+
+test('Minha lista and a Nota in the sheet update the release cover', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one writer')
+  await addOwner('Nina', 'nina@example.org')
+  await loginAs(page, 'nina@example.org')
+  await page.goto('/lancamentos')
+  const cover = page.getByRole('link', { name: /^Deserto Branco/ })
+  const card = page.getByRole('listitem').filter({ has: cover })
+  await reactHydrated(cover)
+  await cover.click()
+  const sheet = page.getByRole('dialog', { name: 'Filme' })
+  await sheet.getByRole('button', { name: 'Minha lista' }).click()
+  await expect(sheet.getByRole('status')).toHaveText('Na sua lista para ver.')
+  await page.keyboard.press('Escape')
+  // The cover's ⋯ menu says it too (#2718).
+  await card.getByRole('button', { name: /^Opções: / }).click()
+  const menu = page.getByRole('dialog', { name: 'Deserto Branco' })
+  await expect(
+    menu.getByRole('button', { name: 'Minha lista' }),
+  ).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await cover.click()
+  await sheet
+    .getByRole('button', { name: '3,5 de 5 estrelas', exact: true })
+    .click()
+  await expect(cover).toHaveAccessibleName(/Já vi · 3,5 de 5 estrelas/)
+  await page.reload()
+  await expect(cover).toHaveAccessibleName(/Já vi · 3,5 de 5 estrelas/)
+})
+
+test(
+  'an added film opens from its cover with only the sections it has',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/lancamentos')
+    const cover = page.getByRole('link', {
+      name: /^Guardiões: Hora Final/,
+    })
+    await reactHydrated(cover)
+    await cover.click()
+    const sheet = page.getByRole('dialog', { name: 'Filme' })
+    await expect(sheet.getByText('Dana Whitfield')).toBeVisible()
+    await snap(page, info, 'added-sheet', sheet)
+    await expect(sheet.locator('#por-que')).toHaveCount(0)
+    await sheet.getByRole('link', { name: 'Abrir página' }).click()
+    await expect(page).toHaveURL(/\/filme\/tt9200601$/)
+    await expect(
+      page.getByRole('heading', { name: 'Guardiões: Hora Final', level: 1 }),
+    ).toBeVisible()
+    await expect(
+      page.getByText(/Os últimos guardiões de uma cidade/),
+    ).toBeVisible()
+    await expect(page.getByText('Dana Whitfield')).toBeVisible()
+    await expect(page.getByText(/2h11.*Ficção científica/)).toBeVisible()
+    await expect(page.locator('#por-que, a[href="#por-que"]')).toHaveCount(0)
+    await expect(
+      page.getByText(/0 votos|Ainda não sabemos o suficiente do seu gosto/),
+    ).toHaveCount(0)
+    await snap(page, info, 'added-page')
+  },
+)
+
+test('a visitor reads an added film without signing in', async ({ page }) => {
+  await page.goto('/lancamentos')
+  await page.goto('/filme/tt9200602')
+  await expect(
+    page.getByText('Uma astronauta perdida tenta voltar para casa.'),
+  ).toBeVisible()
+  await expect(page.getByText('Iris Okafor')).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'Entrar', exact: true }).first(),
+  ).toBeVisible()
 })

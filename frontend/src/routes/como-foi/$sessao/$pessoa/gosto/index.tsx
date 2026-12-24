@@ -1,15 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { guestImportResult } from '#/content/guest-link'
-import {
-  quickReactionHome,
-  quickReactionTastePostPath,
-} from '#/content/quick-reaction-address'
-import { readQuickReactionTaste } from '#/content/quick-reaction'
-import { sessionLinkHeaders } from '#/content/session-link-address'
+import { guestImportResult, sessionLinkHeaders } from '#/content/paths'
+import { quickReactionHome, quickReactionTastePostPath } from '#/content/paths'
+import { readQuickReactionTaste } from '#/content/session-link'
 import { GuestImport } from '#/ui/guest-link'
-import { GUEST_IMPORT } from '#/ui/guest-link.copy'
-import { SiteFooter } from '#/ui/kit/site-footer'
-import { QuickReactionExpired } from '#/ui/quick-reaction'
+import { GUEST_IMPORT } from '#/ui/import-status'
+import { QuickReactionExpired } from '#/ui/operations'
+import { SiteFooter } from '#/ui/feed'
 
 // Como foi's Trazer gosto (#1356): the guest who gave her Nota brings her
 // Letterboxd or Trakt, after the night too, on the same key. No login.
@@ -55,7 +51,7 @@ function QuickReactionTasteRoute() {
           />
         )}
       </main>
-      <SiteFooter />
+      <SiteFooter child />
     </div>
   )
 }

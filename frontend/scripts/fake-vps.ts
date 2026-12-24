@@ -1,10 +1,11 @@
 // A fake VPS for `vps.test.ts`, modeled on pesquisa-relacionamentos
 // (`fake-docker.ts` there): the plan's scripts run in a real bash, in a
 // temporary folder that plays `/`, and the `docker`, `curl`, `nginx`,
-// `systemctl`, `pgrep`, `chown` and `sleep` on the `PATH` are fake. The
-// `docker` remembers, in files, the images and the containers (the image,
-// the port, the volume, whether they stopped, their `--env-file` and their
-// `-e`). `df` reports the free bytes the test sets, and `send` copies the
+// `systemctl`, `pgrep`, `chown`, `sleep` and `uname` on the `PATH` are fake.
+// The `docker` remembers, in files, the images, the networks and the
+// containers (the image, the port, the volume, whether they stopped, their
+// `--env-file`, their `-e` and their networks). It pulls from a fake registry, a folder per pushed image
+// with its `/app/public`, which `push` fills as `deploy.yml` would. `df` reports the free bytes the test sets, and `send` copies the
 // file where rsync would put it. Each call goes to `calls`, in order.
 //
 // The VPS is not empty: like the real one, it already serves temestudo, with
@@ -15,18 +16,18 @@ import { spawnSync } from 'node:child_process'
 import {
   chmodSync,
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { HOST_CONFIG, vpsPaths, prologue } from './deploy-plan.ts'
+import { ADDONS, APP, HOST_CONFIG, vpsPaths, prologue } from './deploy-plan.ts'
 import type { Vps } from './vps.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 const DOCKER = String.raw`#!/usr/bin/env bash
 E="$STATE"; C="$E/c"
@@ -42,13 +43,27 @@ case "$1" in
   rmi)
     grep -vxF "$2" "$E/images" > "$E/images.new" || true
     mv "$E/images.new" "$E/images" ;;
-  build)
-    while [ $# -gt 0 ]; do
-      if [ "$1" = -t ]; then echo "$2" >> "$E/images"; fi
-      shift
-    done ;;
+  pull)
+    # Docker Hub and lscr.io down: only the app's own registry answers.
+    [ ! -f "$E/addon-registries-down" ] || [[ "$LAST" == ghcr.io/* ]] || { echo "Error response from daemon: timeout" >&2; exit 1; }
+    [ -d "$E/registry/$LAST" ] || { echo "Error response from daemon: denied" >&2; exit 1; }
+    echo "$LAST" >> "$E/images" ;;
+  # The tag keeps the registry's folder under the new name too.
+  tag)
+    grep -qxF "$2" "$E/images" || { echo "No such image: $2" >&2; exit 1; }
+    echo "$3" >> "$E/images"
+    if [ -d "$E/registry/$2" ]; then mkdir -p "$E/registry/$(dirname "$3")"; cp -a "$E/registry/$2" "$E/registry/$3"; fi ;;
+  # A created container is a file with its image, named by its id.
+  create)
+    grep -qxF "$LAST" "$E/images" || { echo "Unable to find image $LAST" >&2; exit 125; }
+    ID=created-$RANDOM
+    echo "$LAST" > "$C/$ID"; echo > "$C/$ID.port"
+    echo "$ID" ;;
+  cp)
+    FROM=${'$'}{2%%:*}; IN=${'$'}{2#*:}
+    cp -a "$E/registry/$(cat "$C/$FROM")$IN" "$3" ;;
   run)
-    shift; NAME=; PORT=; IMAGE=; ENV_FILE=; VOLUME=; VARS=; RM=
+    shift; NAME=; PORT=; IMAGE=; ENV_FILE=; VOLUME=; VARS=; RM=; NETWORK=; ENTRY=
     while [ $# -gt 0 ]; do
       case "$1" in
         --rm) RM=1; shift ;;
@@ -58,7 +73,9 @@ case "$1" in
         -p) PORT=$(echo "$2" | cut -d: -f2); shift 2 ;;
         --env-file) ENV_FILE=$2; shift 2 ;;
         -v) VOLUME=$2; shift 2 ;;
-        --restart|--tmpfs|--cap-drop|--security-opt|--log-opt|--memory|--memory-swap) shift 2 ;;
+        --network) NETWORK=$2; shift 2 ;;
+        --entrypoint) ENTRY=$2; shift 2 ;;
+        --restart|--tmpfs|--cap-drop|--cap-add|--security-opt|--log-opt|--memory|--memory-swap|--cpus|--cpu-shares|--user) shift 2 ;;
         -*) shift ;;
         *) IMAGE=$1; break ;;
       esac
@@ -70,29 +87,44 @@ case "$1" in
       shift
       echo "$IMAGE" >> "$E/throwaway"
       HOST_VOLUME=${'$'}{VOLUME%%:*}
-      exec env -i PATH="$PATH" STATE="$E" HOME="$E" GIT_CONFIG_NOSYSTEM=1 \
-        $( [ -z "$ENV_FILE" ] || grep -v '^#' "$ENV_FILE" ) VOLUME="$HOST_VOLUME" "$@"
+      exec env -i PATH="$PATH" STATE="$E" HOME="$E" IMAGE="$IMAGE" GIT_CONFIG_NOSYSTEM=1 \
+        $( [ -z "$ENV_FILE" ] || grep -v '^#' "$ENV_FILE" ) VOLUME="$HOST_VOLUME" $ENTRY "$@"
     fi
     [ ! -f "$C/$NAME" ] || { echo "Conflict: $NAME already exists" >&2; exit 125; }
     echo "$IMAGE" > "$C/$NAME"; echo "$PORT" > "$C/$NAME.port"; echo "$VOLUME" > "$C/$NAME.volume"
     if [ -n "$ENV_FILE" ]; then cp "$ENV_FILE" "$C/$NAME.env"; fi
-    printf '%s' "$VARS" > "$C/$NAME.vars" ;;
+    printf '%s' "$VARS" > "$C/$NAME.vars"
+    if [ -n "$NETWORK" ]; then echo "$NETWORK" > "$C/$NAME.networks"; fi ;;
   rm)
     [ -f "$C/$LAST" ] || { echo "No such container: $LAST" >&2; exit 1; }
-    rm -f "$C/$LAST" "$C/$LAST.port" "$C/$LAST.volume" "$C/$LAST.stopped" "$C/$LAST.env" "$C/$LAST.vars" ;;
+    rm -f "$C/$LAST" "$C/$LAST.port" "$C/$LAST.volume" "$C/$LAST.stopped" "$C/$LAST.env" "$C/$LAST.vars" "$C/$LAST.networks" ;;
   stop) [ -f "$C/$LAST" ] && touch "$C/$LAST.stopped" ;;
   rename)
-    for EXT in "" .port .volume .stopped .env .vars; do
+    for EXT in "" .port .volume .stopped .env .vars .networks; do
       if [ -f "$C/$2$EXT" ]; then mv "$C/$2$EXT" "$C/$3$EXT"; fi
     done ;;
   logs) echo "the log of $LAST" ;;
+  # A network is a file; connecting a container adds the network to its list.
+  network)
+    mkdir -p "$E/networks"
+    case "$2" in
+      inspect) [ -f "$E/networks/$3" ] ;;
+      create) touch "$E/networks/$3" ;;
+      connect)
+        [ -f "$E/networks/$3" ] && [ -f "$C/$4" ] || { echo "No such network or container" >&2; exit 1; }
+        echo "$3" >> "$C/$4.networks" ;;
+    esac ;;
   inspect) [ -f "$C/$LAST" ] ;;
+  # A command in a running container: MediaFusion's health answers unless
+  # the test says it does not.
+  exec) [ -f "$C/$2" ] && [ ! -f "$E/mediafusion-does-not-answer" ] ;;
 esac
 `
 
 /** The app's `curl` answers if some container is on the requested port:
  * the body, then the ` %{http_code}` the swap asks for. `/saude` says
- * `banco-desatualizado` with 503 when the test broke the schema. */
+ * `banco-desatualizado` with 503 when the test broke the schema, and
+ * `aquecendo` with 503 three times when the app warms up. */
 const CURL = String.raw`#!/usr/bin/env bash
 echo "curl $*" >> "$STATE/calls"
 URL="${'$'}{!#}"
@@ -100,8 +132,26 @@ PORT=$(echo "$URL" | sed -E 's|.*:([0-9]+)/.*|\1|')
 [ ! -f "$STATE/app-does-not-answer" ] || exit 7
 for P in "$STATE"/c/*.port; do
   if [ -f "$P" ] && [ "$(cat "$P")" = "$PORT" ]; then
+    CBASE=${'$'}{P%.port}
+    CIMAGE=$(cat "$CBASE")
+    CTAG=${'$'}{CIMAGE#*:}
     if [ -f "$STATE/schema-does-not-match" ] && [ "${'$'}{URL##*/}" = saude ]; then
       printf 'banco-desatualizado\n 503'
+    elif [ "${'$'}{URL##*/}" = saude ] && [ -f "$STATE/image-schema/$CTAG" ] && [ -f "$CBASE.vars" ]; then
+      DBPATH=$(sed -n 's|^FILMES_DATABASE=.*/\([^/]*\)$|\1|p' "$CBASE.vars" | head -n 1)
+      DBVER=$(cat "$STATE/db-schema/$DBPATH" 2>/dev/null || echo 1)
+      IMGVER=$(sed -n 's/^target=//p' "$STATE/image-schema/$CTAG" | head -n 1)
+      if [ -n "$DBPATH" ] && [ -n "$IMGVER" ] && [ "$DBVER" != "$IMGVER" ]; then
+        printf 'banco-desatualizado\n 503'
+      elif [ -f "$STATE/app-warming" ] && [ "$(wc -l < "$STATE/app-warming")" -lt 3 ]; then
+        echo >> "$STATE/app-warming"
+        printf 'aquecendo\n 503'
+      else
+        printf 'ok\n 200'
+      fi
+    elif [ -f "$STATE/app-warming" ] && [ "${'$'}{URL##*/}" = saude ] && [ "$(wc -l < "$STATE/app-warming")" -lt 3 ]; then
+      echo >> "$STATE/app-warming"
+      printf 'aquecendo\n 503'
     else
       printf 'ok\n 200'
     fi
@@ -118,6 +168,9 @@ exit 7
  * diff; \`export\` writes what the test put in \`$STATE/exported\`;
  * \`social\` answers counts, or a refusal when the test asked for one. */
 const NODE = String.raw`#!/usr/bin/env bash
+if [ "$1" = -e ] && [[ "$3" = /data/db/* ]]; then
+  exec "${process.execPath}" -e "$2" "$VOLUME${'$'}{3#/data}"
+fi
 echo "node $*" >> "$STATE/calls"
 case "$2" in
   import)
@@ -144,6 +197,44 @@ case "$2" in
       *--apply*) echo '{"applied":true,"profiles":3,"closed":1}' ;;
       *) echo '{"applied":false,"profiles":3,"closed":1}' ;;
     esac ;;
+  migrate-check)
+    [ ! -f "$STATE/migration-check-fails" ] || { echo '{"error":{"code":"internal","message":"corrupt database"}}'; exit 1; }
+    [ ! -f "$STATE/migration-check-garbage" ] || { echo 'not-json-at-all'; exit 0; }
+    TAG=${'$'}{IMAGE#*:}
+    if [ -f "$STATE/image-schema/$TAG" ] && grep -qx 'legacy=1' "$STATE/image-schema/$TAG"; then
+      echo 'Usage: pnpm data:import <filmes-dados> <users.sqlite>'
+      exit 2
+    fi
+    DBNAME=$(basename "$3")
+    CUR=$(cat "$STATE/db-schema/$DBNAME" 2>/dev/null || echo 1)
+    TGT=$(sed -n 's/^target=//p' "$STATE/image-schema/$TAG" 2>/dev/null || true)
+    FROM=$(sed -n 's/^from=//p' "$STATE/image-schema/$TAG" 2>/dev/null || true)
+    [ -n "$TGT" ] || TGT=1
+    if [ "$CUR" = "$TGT" ]; then
+      echo "{\"status\":\"up_to_date\",\"from\":$CUR,\"to\":$TGT,\"steps\":0}"
+    elif [ -n "$FROM" ] && [ "$CUR" = "$FROM" ]; then
+      echo "{\"status\":\"migratable\",\"from\":$CUR,\"to\":$TGT,\"steps\":1}"
+    else
+      echo "{\"status\":\"rebuild_required\",\"from\":$CUR,\"to\":$TGT,\"steps\":0}"
+    fi ;;
+  migrate)
+    TAG=${'$'}{IMAGE#*:}
+    DBNAME=$(basename "$3")
+    DSTNAME=$(basename "$4")
+    CUR=$(cat "$STATE/db-schema/$DBNAME" 2>/dev/null || echo 1)
+    TGT=$(sed -n 's/^target=//p' "$STATE/image-schema/$TAG" 2>/dev/null || true)
+    [ -n "$TGT" ] || TGT=1
+    if [ -f "$STATE/migration-fails" ]; then
+      printf 'partial' > "$4.part"
+      echo '{"error":{"code":"internal","message":"migration sql failed"}}'
+      exit 1
+    fi
+    cp "$3" "$4.part"
+    printf -- '-migrated-to-%s' "$TGT" >> "$4.part"
+    mv "$4.part" "$4"
+    mkdir -p "$STATE/db-schema"
+    echo "$TGT" > "$STATE/db-schema/$DSTNAME"
+    echo "{\"status\":\"migrated\",\"from\":$CUR,\"to\":$TGT,\"steps\":1}" ;;
 esac
 `
 
@@ -186,9 +277,19 @@ type Fault =
   | 'app-does-not-answer'
   | 'nginx-refuses'
   | 'schema-does-not-match'
+  | 'app-warming'
+  // The registries of Comet's, Prowlarr's and MediaFusion's images
+  // (`docker pull`).
+  | 'addon-registries-down'
+  // MediaFusion's `/health` (`docker exec`).
+  | 'mediafusion-does-not-answer'
   // The cutover's ops script (`NODE`).
   | 'import-short'
   | 'nightly-differs'
+  // Schema migration ops (`NODE`).
+  | 'migration-fails'
+  | 'migration-check-fails'
+  | 'migration-check-garbage'
 
 /** What temestudo already has on the VPS: a path from the root and its
  * content. */
@@ -211,7 +312,7 @@ export const NEIGHBOUR_CONTAINERS = [
 
 /** A VPS with Nginx up, temestudo live and nothing of filmes. */
 export function fakeVps() {
-  const root = mkdtempSync(join(tmpdir(), 'fake-vps-'))
+  const root = tempFolder('fake-vps')
   const state = join(root, 'docker')
   const bin = join(root, 'bin')
   const paths = vpsPaths(root)
@@ -244,6 +345,13 @@ export function fakeVps() {
   }
   writeFileSync(join(state, 'calls'), '')
   writeFileSync(paths.nginxPid, '1\n')
+  // The addons' images, public on their registries.
+  for (const image of [
+    ADDONS.comet.image,
+    ADDONS.prowlarr.image,
+    ADDONS.mediafusion.image,
+  ])
+    mkdirSync(join(state, 'registry', image), { recursive: true })
   const programs = {
     docker: DOCKER,
     curl: CURL,
@@ -256,6 +364,11 @@ export function fakeVps() {
     df: DF,
     rsync: RECORD,
     node: NODE,
+    // Comet's Python in the throwaway container that adds Prowlarr's indexers.
+    python: RECORD,
+    uname: String.raw`#!/usr/bin/env bash
+cat "$STATE/arch" 2>/dev/null || echo x86_64
+`,
   }
   for (const [name, text] of Object.entries(programs)) {
     writeFileSync(join(bin, name), text)
@@ -310,6 +423,12 @@ export function fakeVps() {
       running: !existsSync(`${base}.stopped`),
     }
   }
+  /** The networks a container is on, in the order it joined them. */
+  const networks = (name: string) =>
+    (read(join(state, 'c', `${name}.networks`)) ?? '')
+      .split('\n')
+      .filter(Boolean)
+
   /** The `-e` variables a container was started with. */
   const variables = (name: string) =>
     (read(join(state, 'c', `${name}.vars`)) ?? '').split('\n').filter(Boolean)
@@ -324,6 +443,13 @@ export function fakeVps() {
     container,
     variables,
     envFile,
+    networks,
+    seedLiveImage() {
+      writeFileSync(join(paths.folder, 'live'), 'fixture')
+      writeFileSync(join(state, 'images'), 'filmes-app:sha-fixture\n', {
+        flag: 'a',
+      })
+    },
     /** The images throwaway containers (`--rm`) ran, in order. */
     throwaway: () =>
       (read(join(state, 'throwaway')) ?? '').split('\n').filter(Boolean),
@@ -356,22 +482,64 @@ export function fakeVps() {
     heal(fault: Fault) {
       rmSync(join(state, fault), { force: true })
     },
+    /** The image `deploy.yml` pushes for a SHA: in the fake registry, with
+     * the `.output/public` of a `frontend/` from `fakeFrontend`. */
+    push(sha: string, frontend: string) {
+      const image = join(state, 'registry', `${APP.registry}:sha-${sha}`)
+      mkdirSync(join(image, 'app'), { recursive: true })
+      cpSync(
+        join(frontend, '.output', 'public'),
+        join(image, 'app', 'public'),
+        {
+          recursive: true,
+        },
+      )
+    },
+    /** What `uname -m` says from now on. */
+    arch(machine: string) {
+      writeFileSync(join(state, 'arch'), `${machine}\n`)
+    },
     /** What `df` reports free on the disk from now on. */
     freeBytes(bytes: number) {
       writeFileSync(join(state, 'free-bytes'), `${bytes}\n`)
     },
+    /** Configures the schema version (and optional migration source) of an image. */
+    setImageSchema(
+      sha: string,
+      spec: { target: number; from?: number; legacy?: boolean },
+    ) {
+      mkdirSync(join(state, 'image-schema'), { recursive: true })
+      const lines = [`target=${spec.target}`]
+      if (spec.from !== undefined) lines.push(`from=${spec.from}`)
+      if (spec.legacy) lines.push('legacy=1')
+      writeFileSync(
+        join(state, 'image-schema', `sha-${sha}`),
+        `${lines.join('\n')}\n`,
+      )
+    },
+    /** Records the schema version of a database file in `db/`. */
+    setDatabaseSchema(fileName: string, version: number) {
+      mkdirSync(join(state, 'db-schema'), { recursive: true })
+      writeFileSync(join(state, 'db-schema', fileName), `${version}\n`)
+    },
   }
 }
 
-/** A `frontend/` with an `.output`, the `Dockerfile` and `nginx/`, as
- * `publish` expects. The version goes inside each configuration file. */
+/** A `frontend/` with an `.output` and `nginx/`: what `deploy.yml` builds
+ * the image from, and the host configuration `publish` sends. The version
+ * goes inside each file. */
 export function fakeFrontend(version: string) {
-  const frontend = mkdtempSync(join(tmpdir(), 'fake-frontend-'))
+  const frontend = tempFolder('fake-frontend')
   mkdirSync(join(frontend, '.output', 'server'), { recursive: true })
   writeFileSync(join(frontend, '.output', 'server', 'index.mjs'), version)
-  writeFileSync(join(frontend, 'Dockerfile'), 'FROM node:24-alpine\n')
+  mkdirSync(join(frontend, '.output', 'public', 'assets'), { recursive: true })
+  const assetTag = version.replace(/[^A-Za-z0-9_-]/g, '_')
+  writeFileSync(
+    join(frontend, '.output', 'public', 'assets', `index-${assetTag}.js`),
+    `// asset ${version}\n`,
+  )
   mkdirSync(join(frontend, 'nginx'))
   for (const [name] of HOST_CONFIG)
     writeFileSync(join(frontend, 'nginx', name), `${name} ${version}\n`)
-  return join(frontend, '.output')
+  return frontend
 }

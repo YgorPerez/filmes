@@ -1,0 +1,235 @@
+// The top of a Perfil on the phone and the TV (#2984, map #2937 D31 and D33), as the site's `profile-screen.tsx`: who she is, her
+// Favoritos, and her numbers, each opening what it counts. The same on her own and on someone else's.
+import type { ReactNode } from 'react'
+import { View } from 'react-native'
+import { Choice, ProfileAvatar } from './access'
+import { Artwork } from './cinema'
+import { ListRow, PageTitle, SectionTitle } from './page-parts'
+import { PROFILE_WORDS, titled } from './profile-words'
+import type { OpenTitle } from './social-parts'
+import type { FavoriteView, ProfileView } from './social-views'
+import { Button } from './ui/button'
+import { Text } from './ui/text'
+import { useWideRow } from './use-wide-row'
+
+/** What each part opens; without one, it only says what it says. */
+export type ProfileOpens = {
+  title?: OpenTitle
+  diary?: () => void
+  lists?: () => void
+  follows: (side: 'followers' | 'following') => void
+  /** Her own: where she picks her Favoritos. */
+  favorites?: () => void
+}
+
+/** A section's title with its one action at the right. */
+export function SectionHead({
+  title,
+  action,
+  label,
+  onPress,
+}: {
+  title: string
+  action: string
+  /** What the action says to a screen reader. */
+  label: string
+  onPress?: () => void
+}) {
+  return (
+    <View className="flex-row items-center justify-between gap-3">
+      <SectionTitle>{title}</SectionTitle>
+      {onPress && (
+        // Its words end where the posters under them do.
+        <View className="my-[-10px] -mr-[9px]">
+          <Choice quiet accessibilityLabel={label} onPress={onPress}>
+            <Text className="text-brand-ink">{action}</Text>
+          </Choice>
+        </View>
+      )}
+    </View>
+  )
+}
+
+export function ProfileTop({
+  view,
+  origin,
+  opens,
+  menu,
+  children,
+}: {
+  view: ProfileView
+  /** Where the Avatars are. */
+  origin: string
+  opens: ProfileOpens
+  /** The ⋯ on someone else's. */
+  menu?: ReactNode
+  /** Seguir. */
+  children?: ReactNode
+}) {
+  const { profile, avatar } = view
+  const initial = profile.name.slice(0, 1).toUpperCase()
+  return (
+    <View className="gap-section">
+      <View className="gap-3">
+        <View className="flex-row items-center gap-4">
+          <ProfileAvatar
+            profile={{
+              name: profile.name,
+              avatar: avatar ? { id: avatar, initial } : undefined,
+            }}
+            size={72}
+            origin={origin}
+          />
+          <View className="flex-1 gap-1">
+            <PageTitle>{profile.name}</PageTitle>
+            <Text className="text-body-m text-fg-2">
+              {PROFILE_WORDS.since(profile.memberSince)}
+            </Text>
+          </View>
+          {menu && <View className="-mr-[9px]">{menu}</View>}
+        </View>
+        {!profile.public && (
+          <Text className="text-body-m text-fg-2">{PROFILE_WORDS.closed}</Text>
+        )}
+        {profile.hidden && (
+          <Text className="text-body-m text-fg-2">
+            Oculto pela moderação: {profile.hidden.reason}.
+          </Text>
+        )}
+        {children}
+      </View>
+      <Favorites favorites={view.favorites} opens={opens} />
+      <Numbers counts={profile.counts} opens={opens} />
+    </View>
+  )
+}
+
+/** Up to 4 posters in her order; with none, her own says where to pick them and someone else's draws nothing. */
+function Favorites({
+  favorites,
+  opens,
+}: {
+  favorites: readonly FavoriteView[]
+  opens: ProfileOpens
+}) {
+  const words = PROFILE_WORDS.favorites
+  const wide = useWideRow()
+  if (favorites.length === 0)
+    return opens.favorites ? (
+      <ListRow
+        title={words.pick}
+        detail={words.pickHint}
+        onPress={opens.favorites}
+      />
+    ) : null
+  return (
+    <View className="gap-2">
+      <SectionHead
+        title={words.title}
+        action={words.edit}
+        label={words.editLabel}
+        onPress={opens.favorites}
+      />
+      {/* A card's box holds its focus ring, as in the Diário's grid. */}
+      <View className="-mx-1.5 flex-row">
+        {favorites.map((favorite) => (
+          <View key={favorite.film} className={wide ? 'w-1/6' : 'w-1/4'}>
+            <Choice
+              card
+              accessibilityLabel={titled(favorite.title, favorite.year)}
+              onPress={() => opens.title?.(favorite.film)}
+            >
+              <View
+                className="gap-1.5"
+                importantForAccessibility="no-hide-descendants"
+              >
+                <Artwork
+                  film={{
+                    id: favorite.film,
+                    title: favorite.title,
+                    poster: favorite.poster,
+                  }}
+                  lettering
+                />
+                <Text className="text-caption text-fg-2" numberOfLines={3}>
+                  {titled(favorite.title, favorite.year)}
+                </Text>
+              </View>
+            </Choice>
+          </View>
+        ))}
+      </View>
+    </View>
+  )
+}
+
+/** Her four numbers, side by side. */
+function Numbers({
+  counts,
+  opens,
+}: {
+  counts: ProfileView['profile']['counts']
+  opens: ProfileOpens
+}) {
+  const words = PROFILE_WORDS.counts
+  const tiles = [
+    { text: words.watched(counts.watched), open: opens.diary },
+    { text: words.lists(counts.lists), open: opens.lists },
+    {
+      text: words.followers(counts.followers),
+      open: () => opens.follows('followers'),
+    },
+    {
+      text: words.following(counts.following),
+      open: () => opens.follows('following'),
+    },
+  ]
+  return (
+    <View className="flex-row gap-2">
+      {tiles.map(({ text, open }) => (
+        <Tile key={text} text={text} open={open} />
+      ))}
+    </View>
+  )
+}
+
+const TILE =
+  'min-h-[58px] justify-center rounded-[9px] border border-line bg-raised'
+
+/** "12 seguidores": the number big, the word under it. */
+function Tile({ text, open }: { text: string; open?: () => void }) {
+  const space = text.indexOf(' ')
+  const words = (
+    <View className="items-center">
+      <Text className="text-title-m" maxFontSizeMultiplier={1.3}>
+        {text.slice(0, space)}
+      </Text>
+      <Text
+        className="text-caption text-fg-2"
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.15}
+      >
+        {text.slice(space + 1)}
+      </Text>
+    </View>
+  )
+  if (!open)
+    return (
+      <View accessible accessibilityLabel={text} className="flex-1">
+        <View className={TILE}>{words}</View>
+      </View>
+    )
+  return (
+    <View className="flex-1">
+      <Button
+        size="card"
+        focusable
+        accessibilityLabel={text}
+        onPress={open}
+        className="m-[-6px] max-w-none"
+      >
+        <View className={TILE}>{words}</View>
+      </Button>
+    </View>
+  )
+}

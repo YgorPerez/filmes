@@ -2,7 +2,7 @@
 // fixture copy: with the notifications permission granted and a stubbed
 // `pushManager`, the switch stores this browser's Inscrição de aviso for
 // the logged-in Pessoa, and turning it off removes it. The server has a
-// throwaway VAPID key (`playwright.config.ts`), and the subscriptions point
+// throwaway VAPID key (`run.ts`), and the subscriptions point
 // at the stand-in Google's push service. Each project has
 // its own Dono, on the same copy. Then the service worker's side (#584): a
 // push delivered through the DevTools protocol shows the Aviso, and its
@@ -320,16 +320,16 @@ test('a Presente opts in to the Lembrete from the Session link', async ({
     await participant.getByRole('link', { name, exact: true }).click()
     await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
     await pastTutorial(participant)
-    const yes = participant.getByRole('button', { name: 'Sim', exact: true })
+    const answer = (name: string) =>
+      participant.getByRole('button', { name, exact: true })
+    await answer('Já vi').click()
+    await answer('Gostei muito · 4,5 estrelas').click()
+    await answer('Quero').click()
     const offer = participant.getByRole('complementary', {
       name: 'Quer um lembrete amanhã pra dar a nota?',
     })
-    // A tap before the deck hydrates does nothing: tap until it counts.
-    // Her yes is the match: the deck sends at once (#1511).
-    await expect(async () => {
-      if (await yes.isVisible()) await yes.click()
-      await expect(offer).toBeVisible({ timeout: 1000 })
-    }).toPass()
+    // Rewatching is a private yes and completes this match immediately.
+    await expect(offer).toBeVisible()
     await offer.getByRole('button', { name: 'Quero' }).click()
     await expect(offer.getByRole('status')).toHaveText(
       'Pronto: amanhã chega o lembrete neste aparelho.',

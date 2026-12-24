@@ -1,0 +1,69 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import { bringOffset, pageFrame } from './page-frame.ts'
+
+const view = { y: 100, height: 400 }
+
+await test('a page stays where it is while the whole focused piece shows (#2884)', () => {
+  assert.equal(bringOffset(250, view, { y: 130, height: 60 }), undefined)
+  assert.equal(bringOffset(250, view, { y: 410, height: 60 }), undefined)
+  // At the page's own top, there is no more to show above the piece.
+  assert.equal(bringOffset(0, view, { y: 100, height: 60 }), undefined)
+})
+
+await test('a focused piece against an edge gets room around it (#2709)', () => {
+  assert.equal(bringOffset(250, view, { y: 440, height: 60 }), 420)
+  assert.equal(bringOffset(250, view, { y: 100, height: 60 }), 80)
+})
+
+await test('a focused piece out of sight comes to the middle of the page', () => {
+  assert.equal(bringOffset(0, view, { y: 900, height: 60 }), 630)
+  assert.equal(bringOffset(900, view, { y: -100, height: 60 }), 530)
+})
+
+await test('a page never scrolls above its top', () => {
+  assert.equal(bringOffset(40, view, { y: 80, height: 60 }), 0)
+})
+
+await test('a page scrolls to where a part of it is kept, back from under another page too (#2942)', () => {
+  const scrolls: unknown[] = []
+  const at = (y: number) => ({
+    measureInWindow: (
+      say: (x: number, y: number, w: number, h: number) => void,
+    ) => say(0, y, 0, 0),
+  })
+  const node = {
+    getNativeScrollRef: () => at(100),
+    scrollTo: (to: unknown) => scrolls.push(to),
+  } as unknown as Parameters<ReturnType<typeof pageFrame>['attach']>[0]
+  const frame = pageFrame()
+  frame.attach(node)
+  frame.scrolled({
+    nativeEvent: { contentOffset: { x: 0, y: 700 } },
+  } as Parameters<typeof frame.scrolled>[0])
+  // The page under another lets go of its scroll, and takes the same back.
+  frame.attach(null)
+  frame.attach(node)
+  frame.keep(at(-400), (offset, top) => {
+    assert.deepEqual([offset, top], [700, 200])
+    return 450
+  })
+  assert.deepEqual(scrolls, [{ y: 450, animated: false }])
+})
+
+await test('a page past the start of a part goes back up to it, and one above it stays (#2975)', () => {
+  const scrolls: unknown[] = []
+  const frame = pageFrame()
+  frame.attach({
+    scrollTo: (to: unknown) => scrolls.push(to),
+  } as unknown as Parameters<typeof frame.attach>[0])
+  const at = (y: number) =>
+    frame.scrolled({
+      nativeEvent: { contentOffset: { x: 0, y } },
+    } as Parameters<typeof frame.scrolled>[0])
+  at(300)
+  assert.equal(frame.upTo(500), false)
+  at(900)
+  assert.equal(frame.upTo(500), true)
+  assert.deepEqual(scrolls, [{ y: 500, animated: false }])
+})

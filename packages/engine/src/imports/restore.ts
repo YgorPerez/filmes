@@ -1,63 +1,236 @@
-// Restaurar de um pacote (#642, map #461): the ZIP of "Baixar meus dados"
-// (#605) brought back into a Conta. It reads the manifest's version and
-// takes only the taste of the package's own Pessoa (`self` in
-// `account.json`): her Vetos, elo weights (#1300), Declarados, Já vistos with their
-// Notas, Escolhas de grupo, her Lista do filmes (#564), her imports, her
-// Programas, her episode history and her Favoritos (#928). They go into
-// the restoring Conta's own Pessoa and nowhere else; Sessions, the
-// Pessoas she kept, the social documents, the Casas and the devices (push
-// subscriptions, the Stremio add-on) stay out, counted in `ignored`.
-//
-// Merge, never replace: an item she already has stays as it is. A Veto is
-// the same by its target, an elo weight by its elo, a Lista do filmes entry by
-// its film (it comes in as hers), an import by its kind and
-// hash, a Programa by its name (folded), an episode by its tconst (the
-// line comes as it was), a Favorito by its film while she has room for
-// one (`FAVORITES_MAX`); the other items by their fato_id
-// as her file would give it. Everything is one change (`dryRun` writes
-// nothing and gives the same counts).
-
-import { basename } from 'node:path'
 import { Effect } from 'effect'
-import { accountById, readAccounts } from '../data/accounts.ts'
-import { DataStore, ENGINE_AUTHOR, type Author } from '../data/DataStore.ts'
+import { pyReprStr } from '../compat/text.ts'
+import {
+  DataStore,
+  type Author,
+  accountById,
+  readAccounts,
+  ENGINE_AUTHOR,
+} from '../data/DataStore.ts'
+import type { GitError } from '../data/git.ts'
 import {
   isMapping,
   pyStrValue,
+  pyTruthy,
+  yamlToJson,
   type YamlMapping,
   type YamlValue,
 } from '../data/yaml.ts'
-import { syncEpisodes } from '../episodes/facts.ts'
 import {
+  readPeople,
+  resolvePerson,
+  savePerson,
+  favoritesPath,
+  mergedFavorites,
+  syncFavorites,
+  decodePerson,
+  personFile,
+  readPersonBySlug,
+} from '../people/people.ts'
+import { type Person, addItem, items } from '../people/Person.ts'
+import {
+  engineError,
+  type EngineError,
+  Environment,
+} from '../runtime/EngineError.ts'
+import type { Run } from '../runtime/Run.ts'
+import type { Connection, Sqlite, SqliteError } from '../sqlite/Sqlite.ts'
+import { reloadPersonImdb, reloadImdb } from './ratings.ts'
+import {
+  loadLetterboxd,
+  type FactCounts,
+  reloadLetterboxd,
+} from './letterboxd.ts'
+import { reloadPersonSimkl, reloadSimkl } from './backups.ts'
+import {
+  posixName,
+  reloadPersonTrakt,
+  requireImportTables,
+  reloadTrakt,
+} from './trakt.ts'
+import { basename } from 'node:path'
+import {
+  syncEpisodes,
   episodesFile,
   parseHistory,
   readHistory,
   writeHistory,
   type WatchedEpisode,
-} from '../episodes/history.ts'
-import { MY_DATA_VERSION } from '../export/my-data.ts'
+} from '../episodes/facts.ts'
+import { MY_DATA_VERSION } from '../export/kinds/index.ts'
 import { savePersonAndSync } from '../people/actions.ts'
 import { groupPickId, seenId, statementId } from '../people/facts.ts'
 import {
-  favoritesPath,
-  mergedFavorites,
-  syncFavorites,
-} from '../people/favorites.ts'
-import { decodePerson, personFile, readPersonBySlug } from '../people/people.ts'
-import { addItem, items, type Person } from '../people/Person.ts'
+  decodeDiaryEntry,
+  diaryPathParts,
+  entrySeen,
+} from '../social/diary-migration.ts'
 import {
   defaultValues,
   foldAdjustments,
   isEmpty,
 } from '../recommendation/choice-settings.ts'
 import { mergedPrograms } from '../recommendation/programs.ts'
-import { Environment } from '../runtime/Environment.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { reloadImdb } from './imdb.ts'
-import { reloadLetterboxd } from './letterboxd.ts'
-import { reloadSimkl } from './simkl.ts'
-import { reloadTrakt } from './trakt.ts'
 import { Zip } from './zip.ts'
+
+// Removing an import (`importar/remover.py`): its record in the Pessoa's file, the stored file and its Fatos. The
+// file is named by the path `pessoa ver` shows in `imports` (`imports/<slug>/...`) or by its name alone. The Fatos
+// go by reloading the Pessoa's imports that are left, so a Fato another import also has stays, with that import's
+// Fonte. The queue's decisions (imports/letterboxd.md) stay: they hold for every Pessoa.
+
+const FACT_TABLES = [
+  ['notas', 'ratings'],
+  ['ja_visto', 'seen'],
+  ['declarados', 'stated'],
+  ['watchlist', 'watchlist'],
+] as const
+
+/** The names an import answers to: its path and the path's last part. */
+const namesOf = (record: YamlMapping): Set<string> => {
+  const file = record.get('file')
+  const path = pyTruthy(file) && file !== undefined ? pyStrValue(file) : ''
+  return new Set([path, posixName(path)].filter((name) => name !== ''))
+}
+
+const countFacts = (
+  db: Connection,
+  slug: string,
+): Effect.Effect<FactCounts, SqliteError> =>
+  Effect.gen(function* () {
+    const counts: Record<string, number> = {}
+    for (const [table, name] of FACT_TABLES) {
+      const row = yield* db.get(
+        `SELECT count(*) AS n FROM ${table} WHERE pessoa = ? AND (fato_id LIKE 'letterboxd:%' OR fato_id LIKE 'trakt:%' OR fato_id LIKE 'imdb:%' OR fato_id LIKE 'simkl:%' OR fato_id LIKE 'tvtime:%' OR fato_id LIKE 'csv:%' OR fato_id LIKE 'netflix:%')`,
+        slug,
+      )
+      counts[name] = Number(row?.n ?? 0)
+    }
+    return counts as FactCounts
+  })
+
+export interface ImportRemoval {
+  readonly person: string
+  /** The record removed, as the Pessoa's file had it. */
+  readonly removed: unknown
+  readonly facts: FactCounts
+  readonly removedFacts: FactCounts
+}
+
+export interface ImportRemovalInput {
+  /** The stored file's path, or only its name. */
+  readonly file: string
+  /** Slug, name or alias, to look only at her imports. */
+  readonly person?: string | undefined
+  /** Who asked: the commit's author. */
+  readonly author: Author
+}
+
+/** The one import of the candidates that answers to the file; none is
+ * `unknown_import`, more than one `ambiguous_import`. */
+const findImport = (input: ImportRemovalInput) =>
+  Effect.gen(function* () {
+    const candidates: readonly Person[] = input.person
+      ? [yield* resolvePerson(input.person)]
+      : yield* readPeople
+    const found = candidates.flatMap((person) =>
+      person.imports.flatMap((record, index) =>
+        isMapping(record) && namesOf(record).has(input.file)
+          ? [{ person, record, index }]
+          : [],
+      ),
+    )
+    const [match] = found
+    if (match === undefined) {
+      const whose = input.person ? ` de ${candidates[0]?.slug ?? ''}` : ''
+      return yield* engineError(
+        'unknown_import',
+        `nenhum import${whose} tem o arquivo ${pyReprStr(input.file)}; veja \`imports\` em \`pessoa ver\``,
+      )
+    }
+    if (found.length > 1)
+      return yield* engineError(
+        'ambiguous_import',
+        `${pyReprStr(input.file)} pode ser mais de um import: ${found
+          .map(({ record }) => pyStrValue(record.get('file') ?? null))
+          .join(', ')}`,
+      )
+    return match
+  })
+
+/** Saves the Pessoa without the import, reloads her Fatos and deletes the
+ * stored file, counting the Fatos before and after. */
+const dropImport = (
+  db: Connection,
+  removal: {
+    readonly person: Person
+    readonly record: YamlMapping
+    readonly file: string
+  },
+) =>
+  Effect.gen(function* () {
+    const { person, record, file } = removal
+    yield* requireImportTables(db)
+    const before = yield* countFacts(db, person.slug)
+    yield* savePerson(person)
+    yield* loadLetterboxd(db)
+    yield* reloadPersonTrakt(db, person)
+    yield* reloadPersonImdb(db, person)
+    yield* reloadPersonSimkl(db, person)
+    const after = yield* countFacts(db, person.slug)
+    yield* (yield* DataStore).remove(file)
+    return {
+      person: person.slug,
+      removed: yamlToJson(record),
+      facts: after,
+      removedFacts: {
+        ratings: before.ratings - after.ratings,
+        seen: before.seen - after.seen,
+        stated: before.stated - after.stated,
+        watchlist: before.watchlist - after.watchlist,
+      },
+    }
+  })
+
+/** Removes an import (`importar --remover`). */
+export const removeImport = (
+  input: ImportRemovalInput,
+): Effect.Effect<
+  ImportRemoval,
+  EngineError | SqliteError | GitError,
+  Environment | Sqlite | Run | DataStore
+> =>
+  Effect.gen(function* () {
+    const match = yield* findImport(input)
+    const { record, index } = match
+    const file = pyStrValue(record.get('file') ?? null)
+    const person: Person = {
+      ...match.person,
+      imports: match.person.imports.filter((_, at) => at !== index),
+    }
+    const writer = yield* DataStore
+    return yield* writer.transaction(
+      {
+        author: input.author,
+        message: `remove import ${person.slug}: ${file}`,
+      },
+      (db) => dropImport(db, { person, record, file }),
+    )
+  })
+
+// Restaurar de um pacote (#642, map #461): the ZIP of "Baixar meus dados" (#605) brought back into a Conta. It reads the
+// manifest's version and takes only the taste of the package's own Pessoa (`self` in `account.json`): her Vetos, elo weights
+// (#1300), Declarados, Já vistos with their Notas (her Diário's entries of an older package among them, as the Histórico's
+// watches they became, #1744), Escolhas de grupo, her Lista do Finder (#564), her imports, her Programas, her episode
+// history and her Favoritos (#928). They go into the restoring Conta's own Pessoa and nowhere else; Sessions, the Pessoas
+// she kept, the social documents, the Casas and the devices (push subscriptions; the Stremio add-on of
+// a package made before #1818) stay out, counted in
+// `ignored`.
+//
+// Merge, never replace: an item she already has stays as it is. A Veto is the same by its target, an elo weight by
+// its elo, a Lista do Finder entry by its film (it comes in as hers), an import by its kind and hash, a Programa by
+// its name (folded), an episode by its tconst (the line comes as it was), a Favorito by its film while she has room
+// for one (`FAVORITES_MAX`); the other items by their fato_id as her file would give it. Everything is one change
+// (`dryRun` writes nothing and gives the same counts).
 
 export interface RestoreInput {
   /** The logged-in Conta's id: her own Pessoa receives the taste. */
@@ -78,7 +251,7 @@ export interface RestoreCounts {
   /** Já vistos, with or without a Nota. */
   readonly seen: number
   readonly groupPicks: number
-  /** Films of her Lista do filmes (#564). */
+  /** Films of her Lista do Finder (#564). */
   readonly watchlist: number
   readonly imports: number
   readonly programs: number
@@ -104,16 +277,15 @@ export interface RestoreReport {
     readonly sessions: number
     /** The other Pessoas' files (the ones she kept). */
     readonly people: number
-    /** Her own Diário's entries (#926): counted apart, they are hers. */
-    readonly diary: number
     /** Her own Listas. */
     readonly lists: number
     /** Seguir, Curtidas, Comentários, Bloqueios and Denúncias. */
     readonly social: number
     /** The Casas she is a member of, with their Coleções. */
     readonly households: number
-    /** Her push subscriptions and her Stremio add-on, one browser's or
-     * one link's: they are made again, not restored. */
+    /** Her push subscriptions, one browser's: they are made again, not
+     * restored. An older package's Stremio add-on (retired in #1818)
+     * counts here too. */
     readonly devices: number
   }
 }
@@ -161,7 +333,7 @@ const readPackage = (bytes: Uint8Array): Effect.Effect<Package, EngineError> =>
     if (manifest['version'] !== MY_DATA_VERSION)
       return yield* engineError(
         'invalid_usage',
-        `pacote de uma versão que o filmes não conhece: ${String(manifest['version'])}`,
+        `pacote de uma versão que o Finder não conhece: ${String(manifest['version'])}`,
         'unknown_version',
       )
     const access = Array.isArray(account['access']) ? account['access'] : []
@@ -212,7 +384,6 @@ const ignoredOf = (pack: Package) => {
     people: count(
       (f) => f.kind === 'people' && f.path !== personFile(pack.self),
     ),
-    diary: count((f) => f.kind === 'diary'),
     lists: count((f) => f.kind === 'lists'),
     social: count((f) => !NOT_SOCIAL.has(f.kind)),
     households: count((f) => HOUSEHOLDS.has(f.kind)),
@@ -275,6 +446,31 @@ const mergeBody = (merge: Merge, from: Person) =>
     }
   })
 
+/** Her Diário's entries in an older package (#1744), as the watches of her Histórico they became: each one a Já visto, the
+ * same by its fato_id. Into another Pessoa than the package's, the watch leaves the entry's id behind: its Curtidas and
+ * comments stayed with the other one. */
+const mergeDiary = (merge: Merge, pack: Package) =>
+  Effect.gen(function* () {
+    const slug = merge.person.slug
+    const hers = new Set(
+      (yield* items(merge.person, 'seen')).map((i) => seenId(slug, i)),
+    )
+    for (const file of pack.files) {
+      const parts = diaryPathParts(file.path)
+      if (parts === null || parts.author !== pack.self) continue
+      const entry = yield* decodeDiaryEntry(
+        parts.author,
+        parts.id,
+        pack.zip.read(file.path).toString('utf8'),
+      ).pipe(Effect.mapError(() => notPackage(`${file.path} não se lê`)))
+      const { entry: id, ...rest } = entrySeen(entry)
+      const seen = slug === pack.self ? { ...rest, entry: id } : rest
+      if (!tally(merge, 'seen', !hers.has(seenId(slug, seen)))) continue
+      hers.add(seenId(slug, seen))
+      merge.person = (yield* addItem(merge.person, 'seen', seen)).person
+    }
+  })
+
 /** Her imports with `from`'s she lacks (by kind and hash), the files
  * copied under her folder, the records in date order. */
 const mergeImports = (merge: Merge, from: Person, zip: Zip) => {
@@ -316,35 +512,9 @@ const merged = (pack: Package, hers: Person) =>
       kept: zero(),
       files: [],
     }
-    const targets = new Set(hers.vetoes.map((v) => v.target))
-    const vetoes = from.vetoes.filter((v) =>
-      tally(merge, 'vetoes', !targets.has(v.target)),
-    )
-    const defaults = defaultValues((yield* Environment).weights)
-    const mine = foldAdjustments(defaults, hers.settings, hers.adjustments)
-    const theirs = foldAdjustments(defaults, from.settings, from.adjustments)
-    const links = Object.entries(theirs.links ?? {}).filter(([link]) =>
-      tally(merge, 'links', mine.links?.[link] === undefined),
-    )
-    const settings = {
-      ...mine,
-      ...(links.length > 0 && {
-        links: { ...mine.links, ...Object.fromEntries(links) },
-      }),
-    }
-    const { settings: _settings, ...rest } = merge.person
-    const films = new Set(hers.watchlist.map((e) => e.film))
-    const watchlist = from.watchlist
-      .filter((e) => tally(merge, 'watchlist', !films.has(e.film)))
-      .map((e) => ({ ...e, addedBy: hers.slug }))
-    merge.person = {
-      ...rest,
-      ...(!isEmpty(settings) && { settings }),
-      vetoes: [...hers.vetoes, ...vetoes],
-      adjustments: [],
-      watchlist: [...hers.watchlist, ...watchlist],
-    }
+    yield* mergePreferences(merge, from)
     yield* mergeBody(merge, from)
+    yield* mergeDiary(merge, pack)
     mergeImports(merge, from, pack.zip)
     const programsFile = `programs/${pack.self}.json`
     const programs = pack.zip.names().includes(programsFile)
@@ -369,6 +539,41 @@ const merged = (pack: Package, hers: Person) =>
     const episodes = yield* mergedEpisodes(merge, pack)
     return { merge, programs, favorites, episodes }
   })
+
+const mergePreferences = Effect.fnUntraced(function* (
+  merge: Merge,
+  from: Person,
+) {
+  const hers = merge.person
+  const targets = new Set(hers.vetoes.map((v) => v.target))
+  const vetoes = from.vetoes.filter((v) =>
+    tally(merge, 'vetoes', !targets.has(v.target)),
+  )
+  const defaults = defaultValues((yield* Environment).weights)
+  const mine = foldAdjustments(defaults, hers.settings, hers.adjustments)
+  const theirs = foldAdjustments(defaults, from.settings, from.adjustments)
+  const links = Object.entries(theirs.links ?? {}).filter(([link]) =>
+    tally(merge, 'links', mine.links?.[link] === undefined),
+  )
+  const settings = {
+    ...mine,
+    ...(links.length > 0 && {
+      links: { ...mine.links, ...Object.fromEntries(links) },
+    }),
+  }
+  const { settings: _settings, ...rest } = merge.person
+  const films = new Set(hers.watchlist.map((e) => e.film))
+  const watchlist = from.watchlist
+    .filter((e) => tally(merge, 'watchlist', !films.has(e.film)))
+    .map((e) => ({ ...e, addedBy: hers.slug }))
+  merge.person = {
+    ...rest,
+    ...(!isEmpty(settings) && { settings }),
+    vetoes: [...hers.vetoes, ...vetoes],
+    adjustments: [],
+    watchlist: [...hers.watchlist, ...watchlist],
+  }
+})
 
 /** Her episode history with the package's episodes she lacks, by the
  * episode's tconst, each line as it came; null when none is added. */

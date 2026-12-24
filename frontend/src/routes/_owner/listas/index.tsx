@@ -1,10 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { listDone, listRefusal } from '#/content/list-form'
+import { listDone, listRefusal } from '#/content/session-request'
 import { readMyLists } from '#/content/lists'
-import { MyListsScreen } from '#/ui/film-lists'
+import { MyListsScreen } from '#/ui/film-list'
 import { pendingShape } from '#/ui/page-pending'
 
-// Her Listas (#596, map #459) and "Nova lista".
+// Her Listas (#596, map #459), and a new one behind the + (#2986).
 export const Route = createFileRoute('/_owner/listas/')({
   validateSearch: (search: Record<string, unknown>) => ({
     feito: listDone(search.feito),
@@ -17,7 +17,13 @@ export const Route = createFileRoute('/_owner/listas/')({
 
 function MyListsRoute() {
   const { feito, erro } = Route.useSearch()
+  const { owner } = Route.useRouteContext()
   return (
-    <MyListsScreen lists={Route.useLoaderData()} done={feito} refusal={erro} />
+    <MyListsScreen
+      person={owner.person}
+      lists={Route.useLoaderData()}
+      done={feito}
+      refusal={erro}
+    />
   )
 }

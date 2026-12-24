@@ -1,0 +1,976 @@
+import { fileTransfer, type Endpoint } from './file-transfer'
+import { accountZip } from './account-zip'
+import { personCsv } from './person-csv'
+import { randomBytes } from 'node:crypto'
+import {
+  addToCollection,
+  addToHouseholdList,
+  removeFromCollection,
+  removeFromHouseholdList,
+  claimLinkState,
+  accountLogin,
+  audioProfile,
+  audioProfileSet,
+  avatarSet,
+  publicProfile,
+  setProfilePin,
+  setProfilePublic,
+  setShowHistory,
+  accountIdByEmail,
+  tvAdministration,
+  revokeTv,
+  setHouseholdLogin,
+  tvProfiles,
+  type Engine,
+  type HouseholdAccessStatus,
+  type Outcome,
+} from '@filmes/engine'
+import { avatarOf } from '@filmes/finder/avatars'
+import type {
+  householdsFromEngine,
+  householdMembers,
+  servicesOf,
+  HouseholdPerson,
+} from '#/platform/households'
+import type { Owner } from '#/platform/owners'
+import { shortDate } from '#/ui/dates'
+import type {
+  AccessStatus,
+  AccountPage,
+  AdminPage,
+  DeviceStatuses,
+  ServiceStatuses,
+} from '@filmes/finder/administration'
+import { householdTechnicalPath } from '@filmes/finder/household-page'
+import { serviceGroups } from '@filmes/finder/service-ids'
+import {
+  parseCollectionAction,
+  parseHouseholdAction,
+  householdPath,
+} from '#/content/session-request'
+
+const response = (body: unknown, status = 200) =>
+  Response.json(body, {
+    status,
+    headers: { 'cache-control': 'private, no-store' },
+  })
+const forbidden = () => response({}, 403)
+const strings = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every((v) => typeof v === 'string')
+
+// One Casa and installation per approval. Neither pairing nor live controls
+// know the proof. Consume it synchronously before awaiting any write.
+type Administration = {
+  household: string
+  personal?: string
+  code: string
+  proof: string
+  expires: number
+  confirmed?: boolean
+  fresh?: () => boolean
+  files?: Endpoint
+  approved?: NonNullable<Awaited<ReturnType<typeof authorize>>>
+}
+const adminIdle = 5 * 60_000
+const newProof = () => randomBytes(32).toString('base64url')
+
+function matches(entry: Administration, form: FormData | null, code: unknown) {
+  return (
+    entry.household === form?.get('household') &&
+    (form.get('personal') ?? undefined) === entry.personal &&
+    typeof code === 'string' &&
+    code.trim().toUpperCase() === entry.code
+  )
+}
+
+async function signedIn(engine: Engine, account: string, owner: Owner) {
+  const login = await engine.run(accountLogin(account))
+  return login.exitCode === 0 && login.output?.person === owner.person
+}
+
+async function authorize(
+  engine: Engine,
+  owner: Owner,
+  household: string,
+  id: string,
+  active: () => boolean,
+) {
+  const found = await engine.run(accountIdByEmail(owner.email))
+  if (found.exitCode !== 0 || !found.output) return null
+  const account = found.output
+  if (!(await signedIn(engine, account, owner))) return null
+  const grant = await engine.run(
+    tvAdministration(household, id, active, account),
+    {
+      owner: owner.person,
+      account,
+    },
+  )
+  if (grant.exitCode !== 0) return null
+  const { bind, shared, profile, verify } = grant.output
+  const authorized: Engine = {
+    ...engine,
+    run: (effect, options) => engine.run(bind(effect), { ...options, account }),
+  }
+  return { owner, account, authorized, shared, active, profile, verify }
+}
+
+function endsAccess(
+  body: Record<string, unknown>,
+  id: string,
+  shared: boolean,
+) {
+  return (
+    (body.action === 'disconnect' && body.device === id) ||
+    (body.action === 'login' && shared)
+  )
+}
+
+function adminChange(
+  port: typeof householdsFromEngine,
+  engine: Engine,
+  household: string,
+  owner: Owner,
+  body: Record<string, unknown>,
+) {
+  const { action, identifier, password, device } = body
+  const as = { owner: owner.person }
+  if (action === 'open') return async () => true
+  if (
+    action === 'login' &&
+    typeof identifier === 'string' &&
+    typeof password === 'string'
+  )
+    return async () =>
+      (await engine.run(setHouseholdLogin(household, identifier, password), as))
+        .exitCode === 0
+  if (action === 'disconnect' && typeof device === 'string')
+    return async () =>
+      (await engine.run(revokeTv(household, device), as)).exitCode === 0
+  return (
+    filmChange(engine, household, owner, body) ??
+    householdChange(port(engine), household, owner, body)
+  )
+}
+
+/** A film in or out of the Coleção or of the Lista da Casa (#2988), with the
+ * words the site's forms use; null for any other change. */
+function filmChange(
+  engine: Engine,
+  household: string,
+  { person }: Owner,
+  body: Record<string, unknown>,
+): Save | null {
+  const { action } = body
+  const [list, verb] = typeof action === 'string' ? action.split('-') : []
+  if (list !== 'colecao' && list !== 'lista') return null
+  const film = text(body.film)
+  const change = parseCollectionAction({
+    action: verb,
+    film,
+    format: list === 'lista' ? 'disco' : text(body.format),
+  })
+  if (typeof change === 'string') return null
+  const input = { household, film: change.film }
+  const as = { owner: person }
+  if (list === 'lista')
+    return async () =>
+      done(
+        change.kind === 'add'
+          ? engine.run(addToHouseholdList(input), as)
+          : engine.run(removeFromHouseholdList(input), as),
+      )
+  return async () =>
+    done(
+      change.kind === 'add'
+        ? engine.run(addToCollection({ ...input, format: change.format }), as)
+        : engine.run(removeFromCollection(input), as),
+    )
+}
+
+/** The value of an outcome that went through; undefined otherwise. */
+const succeeded = <A>(outcome: Outcome<A>): A | undefined =>
+  outcome.exitCode === 0 ? outcome.output : undefined
+
+const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
+
+function householdChange(
+  data: ReturnType<typeof householdsFromEngine>,
+  household: string,
+  owner: Owner,
+  body: Record<string, unknown>,
+) {
+  const { action, name, person, services, service, key, username, password } =
+    body
+  if (
+    typeof action !== 'string' ||
+    (action === 'servicos' && !strings(services))
+  )
+    return null
+  const change = parseHouseholdAction({
+    action,
+    name: text(name),
+    person: text(person),
+    services: strings(services) ? services : [],
+    debridService: typeof service === 'string' ? [service] : [],
+    key: text(key),
+    username: text(username),
+    password: text(password),
+  })
+  if (typeof change === 'string' || change.kind === 'delete') return null
+  return async () => (await data.act(household, change, owner)).exitCode === 0
+}
+
+/** The Acesso compartilhado as the web page and the TV show it (#2135):
+ * its status, null without one, with the date written; or that it did not
+ * open. */
+export type SharedAccess =
+  | { opened: true; status: AccessStatus | null }
+  | { opened: false }
+
+export function sharedAccess(
+  read: Outcome<HouseholdAccessStatus | null>,
+): SharedAccess {
+  if (read.exitCode !== 0) return { opened: false }
+  if (!read.output) return { opened: true, status: null }
+  const { identifier, configuredOn } = read.output
+  return {
+    opened: true,
+    status: {
+      ...(identifier && { identifier }),
+      ...(configuredOn && { configuredOn: shortDate(configuredOn) }),
+    },
+  }
+}
+
+const label = ({ person, name, owner }: HouseholdPerson) => ({
+  person,
+  name,
+  owner,
+})
+
+async function adminPage(
+  port: typeof householdsFromEngine,
+  serviceOptions: typeof servicesOf,
+  members: typeof householdMembers,
+  engine: Engine,
+  entry: Administration,
+  owner: Owner,
+  id: string,
+) {
+  const data = port(engine)
+  const { household } = entry
+  const [
+    found,
+    people,
+    services,
+    tvs,
+    debrid,
+    deepl,
+    openSubtitles,
+    access,
+    films,
+  ] = await Promise.all([
+    data.read(household, owner),
+    data.pickable(owner),
+    data.services(),
+    data.tvs(household, owner),
+    data.debrid(household, owner),
+    data.deepl(household, owner),
+    data.openSubtitles(household, owner),
+    data.access(household, owner).then(sharedAccess),
+    data.films(household, owner),
+  ])
+  if (
+    found.exitCode !== 0 ||
+    people.exitCode !== 0 ||
+    tvs.exitCode !== 0 ||
+    !tvs.output.some((tv) => tv.id === id)
+  )
+    return null
+  const h = found.output
+  const options = serviceOptions(h, services)
+  const { offered, unlisted } = serviceGroups(options)
+  const current = new Set(h.members)
+  return {
+    name: h.name,
+    members: members(h, people.output).map(label),
+    others: people.output.filter((p) => !current.has(p.person)).map(label),
+    devices: tvs.output.map((tv) => tv.id),
+    chosen: options.chosen.map((s) => s.id),
+    offered: [...unlisted, ...(offered ?? [])].map(({ id, name }) => ({
+      id,
+      name: name ?? 'Serviço ' + id,
+    })),
+    service: succeeded(debrid)?.service,
+    deepl: deepl !== null,
+    openSubtitles: Boolean(succeeded(openSubtitles)?.username),
+    ...(access.opened && { access: access.status }),
+    ...films,
+  } satisfies Omit<AdminPage, 'saved'>
+}
+
+function isDeviceProof(
+  body: unknown,
+): body is { device: string; proof: string } {
+  return (
+    !!body &&
+    typeof body === 'object' &&
+    'device' in body &&
+    typeof body.device === 'string' &&
+    'proof' in body &&
+    typeof body.proof === 'string'
+  )
+}
+
+export function administration(
+  now: () => number,
+  port: typeof householdsFromEngine,
+  serviceOptions: typeof servicesOf,
+  members: typeof householdMembers,
+) {
+  const sessions = new Map<string, Administration>()
+  const state = { now, sessions, port, serviceOptions, members }
+  return {
+    async approveSelf(this: void, engine: Engine, owner: Owner, body: unknown) {
+      if (!isDeviceProof(body)) return forbidden()
+      const entry = sessions.get(body.device)
+      if (
+        !entry ||
+        entry.personal !== owner.person ||
+        entry.proof !== body.proof ||
+        entry.approved ||
+        entry.expires <= now()
+      )
+        return forbidden()
+      const device = body.device
+      const active = () =>
+        sessions.get(device) === entry && entry.expires > now()
+      if (
+        !(await grantApproval(state, engine, owner, { entry, device, active }))
+      )
+        return forbidden()
+      return response({ ok: true })
+    },
+    approve: (request: Request, engine: Engine, owner?: Owner | null) =>
+      approve(state, request, engine, owner),
+    run: (engine: Engine, token: string, body: Record<string, unknown>) =>
+      run(state, engine, token, body),
+  }
+}
+
+type State = {
+  now: () => number
+  sessions: Map<string, Administration>
+  port: typeof householdsFromEngine
+  serviceOptions: typeof servicesOf
+  members: typeof householdMembers
+}
+
+function start(
+  { sessions, now }: State,
+  id: string,
+  household: string,
+  personal?: string,
+) {
+  for (const [key, entry] of sessions)
+    if (entry.expires <= now()) sessions.delete(key)
+  if (sessions.size >= 512 && !sessions.has(id)) return response({}, 429)
+  const code =
+    (personal ? 'EU-' : 'ADM-') + randomBytes(5).toString('hex').toUpperCase()
+  const proof = newProof()
+  sessions.set(id, {
+    household,
+    personal,
+    code,
+    proof,
+    expires: now() + adminIdle,
+  })
+  return response({
+    code,
+    proof,
+    // The device puts it in the approval's QR (#3039).
+    household,
+    // Short, to type from a TV: it opens Ajustes técnicos on the devices.
+    ...(!personal && { path: householdPath(household) + '#tvs' }),
+  })
+}
+
+function pending({ sessions, now }: State, form: FormData | null) {
+  const device = form?.get('device')
+  if (typeof device !== 'string') return null
+  const entry = sessions.get(device)
+  const code = form?.get('code')
+  if (
+    !entry ||
+    !matches(entry, form, code) ||
+    entry.confirmed ||
+    entry.expires <= now()
+  )
+    return null
+  const active = () => sessions.get(device) === entry && entry.expires > now()
+
+  return { entry, device, active }
+}
+
+async function canManagePin(engine: Engine, owner: Owner, person: string) {
+  const account = succeeded(await engine.run(accountIdByEmail(owner.email)))
+  if (!account) return false
+  const target = await engine.run(claimLinkState(person), {
+    owner: owner.person,
+    account,
+  })
+  return succeeded(target)?.claimable === true
+}
+
+function sameApproval(approved: Approved, owner: Owner) {
+  return (
+    approved.owner.person === owner.person &&
+    approved.owner.email === owner.email &&
+    approved.active()
+  )
+}
+
+async function approve(
+  state: State,
+  request: Request,
+  engine: Engine,
+  owner?: Owner | null,
+) {
+  if (!owner || request.headers.has('authorization')) return forbidden()
+  const form = await request.formData().catch(() => null)
+  const attempt = pending(state, form)
+  if (!attempt) return forbidden()
+  const { entry } = attempt
+  if (entry.personal && entry.personal !== owner.person) {
+    if (form?.get('keeper') !== 'sim') return forbidden()
+    if (!(await canManagePin(engine, owner, entry.personal))) return forbidden()
+  } else if (form?.has('keeper')) return forbidden()
+  return confirmApproval(state, engine, owner, attempt)
+}
+
+async function confirmApproval(
+  state: State,
+  engine: Engine,
+  owner: Owner,
+  attempt: NonNullable<ReturnType<typeof pending>>,
+) {
+  const { entry } = attempt
+  if (entry.approved) {
+    if (!sameApproval(entry.approved, owner)) return forbidden()
+  } else if (!(await grantApproval(state, engine, owner, attempt)))
+    return forbidden()
+  entry.confirmed = true
+  const until = state.now() + adminIdle
+  entry.fresh = () => state.now() < until
+  return new Response(null, {
+    status: 303,
+    headers: {
+      location:
+        householdTechnicalPath(entry.household) + '&feito=administracao#tvs',
+      'cache-control': 'private, no-store',
+    },
+  })
+}
+
+function current(
+  { sessions, now }: State,
+  id: string,
+  household: string,
+  proof: unknown,
+) {
+  const entry = sessions.get(id)
+  if (
+    !entry ||
+    entry.household !== household ||
+    entry.proof !== proof ||
+    entry.expires <= now()
+  )
+    return null
+  return entry
+}
+
+function startForProfile(
+  state: State,
+  id: string,
+  household: string,
+  personal: unknown,
+  includes: (person: string) => boolean,
+) {
+  if (personal === undefined) return start(state, id, household)
+  return typeof personal === 'string' && includes(personal)
+    ? start(state, id, household, personal)
+    : forbidden()
+}
+
+function memberApproval(
+  entry: Administration,
+  includes: (person: string) => boolean,
+) {
+  if (entry.personal && !includes(entry.personal)) return null
+  const approved = entry.approved
+  return approved && includes(approved.owner.person) ? approved : null
+}
+
+function deviceLabel(name?: string) {
+  return name || 'Finder'
+}
+
+async function run(
+  state: State,
+  engine: Engine,
+  token: string,
+  body: Record<string, unknown>,
+) {
+  const access = await engine.run(tvProfiles(token))
+  if (access.exitCode !== 0) return forbidden()
+  const { household, id, profiles } = access.output
+  const includes = (person: string) => profiles.some((p) => p.person === person)
+  if (body.action === 'start')
+    return startForProfile(state, id, household, body.personal, includes)
+  const entry = current(state, id, household, body.proof)
+  if (!entry) return forbidden()
+  if (body.action === 'exit') {
+    state.sessions.delete(id)
+    return response({})
+  }
+  const approved = memberApproval(entry, includes)
+  if (!approved) return forbidden()
+  if (entry.personal && entry.personal !== approved.owner.person)
+    return keeperPin(entry, approved, entry.personal, body, includes)
+  if (
+    ['files', 'exportar', 'backup', 'preview', 'restore', 'cancel'].includes(
+      String(body.action),
+    )
+  )
+    return personalTransfer(
+      entry,
+      approved,
+      body,
+      profiles,
+      state.sessions.values(),
+      deviceLabel(access.output.deviceName) +
+        ' · ' +
+        id.slice(-4).toUpperCase(),
+    )
+  return execute(state, engine, entry, approved, id, body)
+}
+
+function nextFileProof(body: Body, previous: string) {
+  if (body.step === 'status') return previous
+  return typeof body.next === 'string' &&
+    body.next !== previous &&
+    /^[a-f0-9]{64}$/.test(body.next)
+    ? body.next
+    : newProof()
+}
+async function confirmedFiles(
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  sessions: Iterable<Administration>,
+  name: string,
+) {
+  const { authorized, owner, verify } = approved
+  if (
+    (await authorized.run(verify, { owner: owner.person })).exitCode !== 0 ||
+    !approved.active() ||
+    entry.proof !== body.proof
+  )
+    return forbidden()
+  // A lost response can be recovered by the native client with a status read.
+  const proof = nextFileProof(body, entry.proof)
+  entry.proof = proof
+  const answer = await fileTransfer(
+    sessions,
+    entry,
+    approved,
+    name,
+    body,
+    proof,
+  )
+  if (entry.proof !== proof) return forbidden()
+  if (!answer.ok) entry.proof = String(body.proof)
+  return answer
+}
+
+async function personalTransfer(
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  profiles: readonly { person: string; locked?: boolean }[],
+  sessions: Iterable<Administration>,
+  name: string,
+) {
+  if (
+    !entry.fresh?.() ||
+    !entry.personal ||
+    body.person !== entry.personal ||
+    !profiles.some((p) => p.person === entry.personal && !p.locked)
+  )
+    return forbidden()
+  if (body.action === 'files')
+    return confirmedFiles(entry, approved, body, sessions, name)
+  return directTransfer(entry, approved, body, entry.personal)
+}
+
+async function directTransfer(
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  person: string,
+) {
+  const proof = newProof()
+  entry.proof = proof
+  const result =
+    body.action === 'exportar'
+      ? await personCsv(
+          approved.authorized,
+          approved.account,
+          person,
+          body,
+          proof,
+        )
+      : await accountZip(
+          approved.authorized,
+          approved.account,
+          approved.owner,
+          body,
+          proof,
+        )
+  if (!approved.active() || entry.proof !== proof) return forbidden()
+  if (!result.ok) entry.proof = String(body.proof)
+  return result
+}
+
+async function execute(
+  { port, members, serviceOptions, now, sessions }: State,
+  engine: Engine,
+  entry: Administration,
+  approved: NonNullable<Administration['approved']>,
+  id: string,
+  body: Record<string, unknown>,
+) {
+  const { authorized, account, owner, shared, active } = approved
+  const { household } = entry
+  if (entry.personal) return personalChange(entry, approved, body, now)
+  if (body.action === 'status')
+    return liveStatus(port(authorized), entry, approved)
+  const change = adminChange(port, authorized, household, owner, body)
+  if (!change) return forbidden()
+  entry.proof = newProof()
+  entry.expires = now() + adminIdle
+  if (!(await signedIn(engine, account, owner)) || !active()) return forbidden()
+  const saved = await change()
+  if (saved && endsAccess(body, id, shared)) {
+    if (sessions.get(id) === entry) sessions.delete(id)
+    return response({ saved, signedOut: true })
+  }
+  const page = await adminPage(
+    port,
+    serviceOptions,
+    members,
+    authorized,
+    entry,
+    owner,
+    id,
+  )
+  return updatedPage(page, approved, saved, entry.proof)
+}
+
+type Approved = NonNullable<Administration['approved']>
+
+function deviceStatuses({
+  opensubtitles,
+  debrid,
+  deepl,
+}: ServiceStatuses): DeviceStatuses {
+  return {
+    deepl,
+    opensubtitles:
+      opensubtitles?.state === 'active'
+        ? {
+            state: 'active',
+            detail: {
+              level: opensubtitles.detail.level,
+              remaining: opensubtitles.detail.remaining,
+              allowed: opensubtitles.detail.allowed,
+            },
+          }
+        : opensubtitles,
+    debrid:
+      debrid?.state === 'active'
+        ? {
+            state: 'active',
+            detail: {
+              service: debrid.detail.service,
+              premiumUntil: debrid.detail.premiumUntil,
+            },
+          }
+        : debrid,
+  }
+}
+
+/** The live status of the Casa's services (#2132), which the TV asks after
+ * the page opens, so the page never waits on a slow service. It writes
+ * nothing, so the proof stays as it is and the time left does not grow. */
+async function liveStatus(
+  data: ReturnType<typeof householdsFromEngine>,
+  entry: Administration,
+  { authorized, account, owner, active, verify }: Approved,
+) {
+  if (!(await signedIn(authorized, account, owner)) || !active())
+    return forbidden()
+  const [status, grant] = await Promise.all([
+    data.serviceStatus(entry.household, owner),
+    authorized.run(verify, { owner: owner.person }),
+  ])
+  return status && grant.exitCode === 0 && active()
+    ? response({
+        status: deviceStatuses(status),
+        proof: entry.proof,
+      } satisfies { status: DeviceStatuses; proof: string })
+    : forbidden()
+}
+
+async function updatedPage(
+  page: Awaited<ReturnType<typeof adminPage>>,
+  { authorized, verify, owner, active }: Approved,
+  saved: boolean,
+  proof: string,
+) {
+  if (!page) return forbidden()
+  const grant = await authorized.run(verify, { owner: owner.person })
+  return grant.exitCode === 0 && active()
+    ? response({ ...page, saved, proof })
+    : forbidden()
+}
+
+type Body = Record<string, unknown>
+type Author = { person: string; author: { name: string; email: string } }
+type Save = () => Promise<boolean>
+const done = async (run: Promise<{ exitCode: number }>) =>
+  (await run).exitCode === 0
+
+/** Each change to her own profile, run through the grant that re-checks it
+ * in the write; a body of the wrong shape builds nothing. Her playback
+ * preferences and PIN came with #1952. */
+const PROFILE_CHANGES: Readonly<
+  Record<string, (by: Author, body: Body, grant: Approved) => Save | null>
+> = {
+  playback:
+    (by, { profile }, { authorized, profile: approve }) =>
+    () =>
+      done(
+        authorized.run(approve(audioProfileSet({ ...by, profile })), {
+          owner: by.person,
+        }),
+      ),
+  // Her Avatar (#1951): an id the gallery lists, or null for her initial.
+  avatar: (by, { avatar }, { authorized, profile: approve }) =>
+    avatar === null || (typeof avatar === 'string' && avatarOf(avatar))
+      ? () =>
+          done(
+            authorized.run(approve(avatarSet({ ...by, avatar })), {
+              owner: by.person,
+            }),
+          )
+      : null,
+  pin: (by, { pin }, { authorized, profile: approve }) =>
+    pin === null || typeof pin === 'string'
+      ? () =>
+          done(
+            authorized.run(approve(setProfilePin(by.person, pin)), {
+              owner: by.person,
+            }),
+          )
+      : null,
+  public: (by, { value }, { authorized, profile: approve }) =>
+    typeof value === 'boolean'
+      ? () =>
+          done(
+            authorized.run(
+              approve(setProfilePublic({ ...by, public: value })),
+              {
+                owner: by.person,
+              },
+            ),
+          )
+      : null,
+  history: (by, { value }, { authorized, profile: approve }) =>
+    typeof value === 'boolean'
+      ? () =>
+          done(
+            authorized.run(approve(setShowHistory({ ...by, show: value })), {
+              owner: by.person,
+            }),
+          )
+      : null,
+}
+
+/** Saving refused for one of these keeps the grant: she fixes it and saves. */
+const RETRIED = new Set(['playback', 'pin'])
+
+function profileChange(approved: Approved, body: Body): Save | null {
+  if (body.action === 'open') return async () => true
+  const { owner } = approved
+  const build =
+    typeof body.action === 'string' &&
+    Object.hasOwn(PROFILE_CHANGES, body.action)
+      ? PROFILE_CHANGES[body.action]
+      : undefined
+  if (!build || body.person !== owner.person) return null
+  const by = {
+    person: owner.person,
+    author: { name: owner.name, email: owner.email },
+  }
+  return build(by, body, approved)
+}
+
+/** Her page after a change, or null when the grant no longer holds. */
+async function accountPage({
+  authorized,
+  owner,
+  account,
+  active,
+  verify,
+}: Approved) {
+  const person = owner.person
+  const as = { owner: person, account }
+  const [result, playback] = await Promise.all([
+    authorized.run(publicProfile({ handle: person, viewer: person }), as),
+    authorized.run(audioProfile({ person }), as),
+  ])
+  if (result.exitCode !== 0 || playback.exitCode !== 0) return null
+  if ((await authorized.run(verify, as)).exitCode !== 0 || !active())
+    return null
+  const { name, public: open, showHistory } = result.output
+  return {
+    person,
+    name,
+    public: open,
+    showHistory: showHistory ?? true,
+    playback: playback.output.profile,
+    pin: playback.output.protected === true,
+    ...(playback.output.avatar !== undefined && {
+      avatar: playback.output.avatar,
+    }),
+  }
+}
+
+function keeperChange(
+  { authorized, owner, profile }: Approved,
+  person: string,
+  { action, pin, person: target }: Body,
+): Save | null {
+  if (action === 'open') return async () => true
+  if (
+    action !== 'pin' ||
+    target !== person ||
+    (pin !== null && typeof pin !== 'string')
+  )
+    return null
+  return () =>
+    done(
+      authorized.run(profile(setProfilePin(person, pin)), {
+        owner: owner.person,
+      }),
+    )
+}
+
+async function keeperPin(
+  entry: Administration,
+  approved: Approved,
+  person: string,
+  body: Body,
+  includes: (person: string) => boolean,
+) {
+  if (!includes(person)) return forbidden()
+  const { authorized, owner, active } = approved
+  const change = keeperChange(approved, person, body)
+  if (!change) return forbidden()
+  entry.proof = newProof()
+  const as = { owner: owner.person }
+  const target = await authorized.run(claimLinkState(person), as)
+  if (target.exitCode !== 0 || !target.output.claimable || !active())
+    return forbidden()
+  return keeperPage(entry, approved, person, await change())
+}
+
+async function keeperPage(
+  entry: Administration,
+  { authorized, owner, verify, active }: Approved,
+  person: string,
+  saved: boolean,
+) {
+  const as = { owner: owner.person }
+  const playback = await authorized.run(audioProfile({ person }), as)
+  if (
+    playback.exitCode !== 0 ||
+    (await authorized.run(verify, as)).exitCode !== 0 ||
+    !active()
+  )
+    return forbidden()
+  return response({
+    keeper: owner.person,
+    person,
+    name: playback.output.name,
+    pin: playback.output.protected === true,
+    saved,
+    proof: entry.proof,
+  } satisfies AccountPage & { proof: string })
+}
+
+async function personalChange(
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  now: () => number,
+) {
+  if (body.action === 'pin' && !entry.confirmed) return forbidden()
+  const change = profileChange(approved, body)
+  if (!change) return forbidden()
+  entry.proof = newProof()
+  const { authorized, owner, account, active } = approved
+  if (!(await signedIn(authorized, account, owner)) || !active())
+    return forbidden()
+  const saved = await change()
+  if (!saved && !RETRIED.has(String(body.action))) return forbidden()
+  return personalPage(entry, approved, saved, now)
+}
+
+async function personalPage(
+  entry: Administration,
+  approved: Approved,
+  saved: boolean,
+  now: () => number,
+) {
+  const page = await accountPage(approved)
+  if (!page) return forbidden()
+  entry.expires = now() + adminIdle
+  return response({
+    ...page,
+    ...(!entry.confirmed && { confirmPin: true }),
+    saved,
+    proof: entry.proof,
+  } satisfies AccountPage & { proof: string })
+}
+
+async function grantApproval(
+  state: State,
+  engine: Engine,
+  owner: Owner,
+  { entry, device, active }: NonNullable<ReturnType<typeof pending>>,
+) {
+  const approved = await authorize(
+    engine,
+    owner,
+    entry.household,
+    device,
+    active,
+  )
+  if (!approved || !active() || entry.approved) return false
+  entry.approved = approved
+  entry.expires = state.now() + adminIdle
+  return true
+}

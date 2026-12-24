@@ -4,19 +4,26 @@
 //
 //   VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=<the key, or its path>] \
 //     [FILMES_DATA_REMOTE=<git URL> FILMES_DATA_DEPLOY_KEY=<the key's text>] \
-//     node scripts/vps.ts --publish .output <sha>
+//     [FILMES_MEDIAFUSION_POSTGRES_URL=<URL> FILMES_MEDIAFUSION_REDIS_URL=<URL>] \
+//     [FILMES_TORRENTIO_URL=… FILMES_PROWLARR_INDEXERS=… (ADDON_SETTINGS)] \
+//     node scripts/vps.ts --publish <sha>
 //   … node scripts/vps.ts --rollback [<sha>]
 //   … node scripts/vps.ts --store <step>
 //   … node scripts/vps.ts --social profiles|follows [--apply]
 //   … node scripts/vps.ts --social keepers --account <slug> [--apply]
 //
-// `--publish` sends the `.output`, the `Dockerfile`, the vhost and the log
-// rotation (`../nginx/`), builds the `filmes-app:sha-<sha>` image on the VPS
-// and swaps the container. With `FILMES_DATA_REMOTE` and
-// `FILMES_DATA_DEPLOY_KEY`, it also sets up the push of filmes-dados (ADR
-// 0005): the key goes to the VPS inside the step's script, through ssh's
-// stdin. `--rollback` swaps to an image the VPS already
-// has: the previous deploy's, without the SHA, or the requested SHA's.
+// `--publish` sends the vhost and the log rotation (`../nginx/`), pulls the
+// image `deploy.yml` built and pushed to the registry, tags it
+// `filmes-app:sha-<sha>` on the VPS and swaps the container. With
+// `FILMES_DATA_REMOTE` and `FILMES_DATA_DEPLOY_KEY`, it also sets up the
+// push of filmes-dados (ADR 0005): the key goes to the VPS inside the step's
+// script, through ssh's stdin. With the two `FILMES_MEDIAFUSION_*` URLs,
+// it runs our MediaFusion on those databases (#1934), the same way. Each
+// of the addon settings (`ADDON_SETTINGS` in the plan, #2613) replaces the
+// VPS's; the ones left out stay as they are.
+// `--rollback` swaps to an image the VPS
+// already has: the previous deploy's, without the SHA, or the requested
+// SHA's.
 // `--store` runs one step of the cutover to users.sqlite, or of its
 // rollback (#483, `storePlan`); `cutover-wizard.sh` calls it step by step.
 //
@@ -29,17 +36,21 @@
 // strips.
 
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { keyFile } from './ssh-key.ts'
-import { stopwatch } from './stopwatch.ts'
+import { duration, stopwatch } from './stopwatch.ts'
 import {
-  HOST_CONFIG,
   type DataRepo,
+  type MediaFusionStores,
   type Step,
   type SocialPart,
   type StoreStep,
+  mediafusionStoresProblem,
+  addonSettingProblem,
+  ADDON_SETTINGS,
+  type AddonSettings,
   socialPlan,
   publishPlan,
   rollbackPlan,
@@ -47,6 +58,9 @@ import {
   prologue,
   vpsPaths,
 } from './deploy-plan.ts'
+
+/** This script's `frontend/`. */
+const FRONTEND = resolve(import.meta.dirname, '..')
 
 /** The VPS as the deploy sees it: runs a script in the app folder,
  * receives files in `upload/`, and receives one big file at a path, resuming
@@ -66,7 +80,104 @@ export type Target = {
   key?: string
 }
 
-function options({ port, key }: Target, portFlag: '-p' | '-P') {
+export type SshCommandResult = {
+  status: number | null
+  signal?: NodeJS.Signals | null
+  stdout: string
+  stderr: string
+  error?: Error
+}
+
+export type SshCommandRunner = (
+  command: string,
+  args: readonly string[],
+  options: { cwd?: string; input?: string },
+) => SshCommandResult
+
+export type OverSshOptions = {
+  /** Waits in milliseconds before each retry; its length is the retry count
+   * (default: 3 growing waits). */
+  waitsMs?: readonly number[]
+  /** Initial TCP and SSH handshake timeout in seconds (default: 15). */
+  connectTimeoutSeconds?: number
+  /** Logs each retry before waiting. */
+  say?: (line: string) => void
+  /** Waits between retries. */
+  wait?: (ms: number) => void
+  /** Reports safe transport reasons and redacted remote diagnostics. */
+  writeErr?: (text: string) => void
+  /** Runs `ssh`, `scp`, or `rsync` (default: `spawnSync`). */
+  exec?: SshCommandRunner
+}
+
+/** Initial TCP and SSH handshake timeout: never kills a running command, only
+ * bounds a hung connect so retries happen in seconds instead of minutes. */
+const SSH_CONNECT_TIMEOUT_SECONDS = 15
+
+/** Growing waits before each of the 3 retries of a failed SSH connection
+ * (#1835): 2 s, 4 s, 8 s (4 attempts in total). */
+const SSH_RETRY_WAITS_MS = [2_000, 4_000, 8_000] as const
+
+/** OpenSSH lines emitted strictly before authentication and before any remote
+ * command or transfer can start. Anything else (empty log, mid-session reset,
+ * broken pipe, auth/host-key failure, remote exit) is never retried. */
+const CONNECT_LINE =
+  /^(?:ssh: connect to host .+ port \d+: |ssh: Could not resolve hostname .+:)/
+
+const BANNER_LINE =
+  /^(?:(?:kex_exchange_identification|ssh_exchange_identification):|Connection timed out during banner exchange|Banner exchange: Connection to )/
+
+const isPreConnectLine = (line: string) =>
+  CONNECT_LINE.test(line) || BANNER_LINE.test(line)
+
+const BANNER_CLOSE_LINE = /^Connection closed by .+ port \d+$/
+
+const SCP_CLOSE_LINE = /^(?:scp: Connection closed|lost connection)$/
+
+function isPreConnectFailure(
+  log: string,
+  { allowScpClose = false }: { allowScpClose?: boolean } = {},
+) {
+  const lines = log
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+  if (lines.length === 0) return false
+  if (!lines.some(isPreConnectLine)) return false
+  const hasBanner = lines.some((line) => BANNER_LINE.test(line))
+  return lines.every(
+    (line) =>
+      isPreConnectLine(line) ||
+      (hasBanner && BANNER_CLOSE_LINE.test(line)) ||
+      (allowScpClose && SCP_CLOSE_LINE.test(line)),
+  )
+}
+
+/** The short reason from a pre-connect line, without the host or port. */
+function connectionReason(log: string) {
+  return (
+    [
+      'Connection timed out',
+      'Connection refused',
+      'Connection closed by remote host',
+      'Connection reset by peer',
+      'Temporary failure in name resolution',
+      'Permission denied',
+      'Host key verification failed',
+    ].find((reason) => log.includes(reason)) ?? 'connection failed'
+  )
+}
+
+function sleepSync(ms: number) {
+  if (ms <= 0) return
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+function options(
+  { port, key }: Target,
+  portFlag: '-p' | '-P',
+  connectTimeoutSeconds = SSH_CONNECT_TIMEOUT_SECONDS,
+) {
   return [
     portFlag,
     port,
@@ -74,20 +185,56 @@ function options({ port, key }: Target, portFlag: '-p' | '-P') {
     'BatchMode=yes',
     '-o',
     'StrictHostKeyChecking=accept-new',
+    '-o',
+    `ConnectTimeout=${connectTimeoutSeconds}`,
     ...(key ? ['-i', key, '-o', 'IdentitiesOnly=yes'] : []),
   ]
 }
 
-function run(command: string, args: string[], cwd?: string, input?: string) {
+const spawnCommand: SshCommandRunner = (command, args, opts) => {
   const r = spawnSync(command, args, {
-    cwd,
-    input,
+    cwd: opts.cwd,
+    input: opts.input,
     encoding: 'utf8',
-    stdio: ['pipe', 'pipe', 'inherit'],
+    maxBuffer: 16 * 1024 * 1024,
   })
-  if (r.status !== 0)
-    throw new Error(`${command} failed (exited with ${r.status}).`)
-  return r.stdout
+  return {
+    status: r.status,
+    signal: r.signal,
+    stdout: typeof r.stdout === 'string' ? r.stdout : '',
+    stderr: typeof r.stderr === 'string' ? r.stderr : '',
+    error: r.error,
+  }
+}
+
+function withSshLog<T>(fn: (logFile: string) => T): { value: T; log: string } {
+  const folder = mkdtempSync(join(tmpdir(), 'vps-ssh-'))
+  const logFile = join(folder, 'ssh.log')
+  try {
+    const value = fn(logFile)
+    let log = ''
+    try {
+      log = readFileSync(logFile, 'utf8')
+    } catch {
+      log = ''
+    }
+    return { value, log }
+  } finally {
+    rmSync(folder, { recursive: true, force: true })
+  }
+}
+
+function failureDetail(r: SshCommandResult) {
+  if (r.error)
+    return /^spawn (ssh|scp|rsync) [A-Z]+$/.test(r.error.message)
+      ? r.error.message
+      : 'command failed'
+  if (r.signal) return `killed by ${r.signal}`
+  return `exited with ${r.status}`
+}
+
+function attemptSuffix(attempt: number) {
+  return attempt > 1 ? ` after ${attempt} attempts` : ''
 }
 
 /** `rsync -e` splits its command on spaces and honours single quotes. */
@@ -97,54 +244,217 @@ function shellWord(word: string) {
     : `'${word.replaceAll("'", `'\\''`)}'`
 }
 
-/** `rsync` with `ssh` on the target's port and key, its progress on the
- * terminal. */
-function rsync(target: Target, args: string[], failed: string) {
-  const ssh = ['ssh', ...options(target, '-p')].map(shellWord).join(' ')
-  const r = spawnSync(
-    'rsync',
-    ['--compress', '--info=progress2', '-e', ssh, ...args],
-    { stdio: 'inherit' },
+export class InitialSshTimeout extends Error {}
+
+/** Runs a publication from CI. A first connection that timed out on every
+ * attempt leaves the exit code 75: nothing ran on the VPS, and the workflow
+ * publishes once more from a fresh runner. Any other failure is thrown. */
+export function publication(publish: () => void) {
+  try {
+    publish()
+  } catch (error) {
+    if (!(error instanceof InitialSshTimeout)) throw error
+    console.error(error.message)
+    process.exitCode = 75
+  }
+}
+
+type RetryConfig = {
+  started: boolean
+  waitsMs: readonly number[]
+  say: (line: string) => void
+  wait: (ms: number) => void
+  writeErr: (text: string) => void
+}
+
+type SshSession = {
+  retry: RetryConfig
+  exec: SshCommandRunner
+  account: string
+  upload: string
+  sshOpts: string[]
+  scpOpts: string[]
+}
+
+/** Runs `attemptOnce` up to `1 + waitsMs.length` times, retrying only when
+ * `canRetry` proves the connection failed before anything ran remotely. */
+function runWithRetry(
+  config: RetryConfig,
+  command: 'ssh' | 'scp' | 'rsync',
+  attemptOnce: () => { result: SshCommandResult; log: string },
+  canRetry: (result: SshCommandResult, log: string) => boolean,
+  formatError: (result: SshCommandResult, attempts: number) => string,
+): SshCommandResult {
+  const retries = config.waitsMs.length
+  for (let attempt = 1; ; attempt += 1) {
+    const { result, log } = attemptOnce()
+    if (command === 'ssh' && result.stderr) config.writeErr(result.stderr)
+    if (!result.error && result.status === 0) {
+      config.started = true
+      return result
+    }
+    const waitMs = config.waitsMs[attempt - 1]
+    if (waitMs !== undefined && canRetry(result, log)) {
+      config.say(
+        `${command} connection failed (${connectionReason(log)}); retrying in ${duration(waitMs)} (${attempt}/${retries}).`,
+      )
+      config.wait(waitMs)
+      continue
+    }
+    if (log) config.writeErr(connectionReason(log) + '\n')
+    const message = formatError(result, attempt)
+    // A later SSH timeout can follow a successful upload or container swap.
+    if (
+      !config.started &&
+      command === 'ssh' &&
+      canRetry(result, log) &&
+      log.includes('Connection timed out')
+    )
+      throw new InitialSshTimeout(message)
+    throw new Error(message)
+  }
+}
+
+function runSsh(session: SshSession, script: string): string {
+  return runWithRetry(
+    session.retry,
+    'ssh',
+    () => {
+      const { value: result, log } = withSshLog((logFile) =>
+        session.exec(
+          'ssh',
+          ['-E', logFile, ...session.sshOpts, session.account, 'bash -s'],
+          { input: `${prologue()}${script}` },
+        ),
+      )
+      return { result, log }
+    },
+    (r, log) =>
+      !r.error &&
+      r.status === 255 &&
+      r.stdout.length === 0 &&
+      !r.stderr &&
+      isPreConnectFailure(log),
+    (r, attempts) =>
+      `ssh failed${attemptSuffix(attempts)} (${failureDetail(r)}).`,
+  ).stdout
+}
+
+function runScp(session: SshSession, folder: string, names: readonly string[]) {
+  runWithRetry(
+    session.retry,
+    'scp',
+    () => {
+      const result = session.exec(
+        'scp',
+        [...session.scpOpts, ...names, `${session.account}:${session.upload}/`],
+        { cwd: folder },
+      )
+      return { result, log: result.stderr }
+    },
+    (r, log) =>
+      !r.error &&
+      (r.status === 255 || r.status === 1) &&
+      r.stdout.length === 0 &&
+      isPreConnectFailure(log, { allowScpClose: true }),
+    (r, attempts) =>
+      `scp failed${attemptSuffix(attempts)} (${failureDetail(r)}).`,
   )
-  if (r.status !== 0)
-    throw new Error(`rsync failed (exited with ${r.status}); ${failed}`)
+}
+
+function runRsync(session: SshSession, args: string[], failed: string) {
+  runWithRetry(
+    session.retry,
+    'rsync',
+    () => {
+      const { value: result, log } = withSshLog((logFile) => {
+        const ssh = ['ssh', '-E', logFile, ...session.sshOpts]
+          .map(shellWord)
+          .join(' ')
+        return session.exec('rsync', ['--compress', '-e', ssh, ...args], {})
+      })
+      return { result, log }
+    },
+    (r, log) =>
+      !r.error &&
+      r.status !== null &&
+      r.status !== 0 &&
+      isPreConnectFailure(log),
+    (r, attempts) =>
+      `rsync failed${attemptSuffix(attempts)} (${failureDetail(r)}); ${failed}`,
+  )
 }
 
 /** The real VPS: the script goes through `ssh`'s stdin, the files through
  * `scp`, and the database through `rsync`, which keeps the part of an
- * interrupted transfer and resumes it, with its progress on the terminal. */
-export function overSsh(target: Target): Vps {
-  const account = `${target.user}@${target.host}`
-  const { upload } = vpsPaths()
+ * interrupted transfer and resumes it.
+ *
+ * A connection that fails before anything runs on the VPS (DNS, TCP connect,
+ * or banner exchange, proved by `ssh`'s own `-E` log and empty stdout) is
+ * retried with growing waits (#1835). Any ambiguous failure or failure after
+ * the command may have started stops immediately without replaying. */
+export function overSsh(target: Target, sshOptions: OverSshOptions = {}): Vps {
+  const {
+    waitsMs = SSH_RETRY_WAITS_MS,
+    connectTimeoutSeconds = SSH_CONNECT_TIMEOUT_SECONDS,
+    say = (line: string) => {
+      console.error(`[vps] ${line}`)
+    },
+    wait = sleepSync,
+    writeErr = (text: string) => {
+      process.stderr.write(text)
+    },
+    exec = spawnCommand,
+  } = sshOptions
+  const redact = (text: string) => {
+    const safe = target.key ? text.replaceAll(target.key, '[key]') : text
+    return safe.replaceAll(target.host, '[host]')
+  }
+  const session: SshSession = {
+    retry: {
+      started: false,
+      waitsMs,
+      say,
+      wait,
+      writeErr: (text) => writeErr(redact(text)),
+    },
+    exec(command, args, opts) {
+      try {
+        return exec(command, args, opts)
+      } catch {
+        // A spawn exception may contain the full argument list.
+        throw new Error(`${command} could not start.`)
+      }
+    },
+    account: `${target.user}@${target.host}`,
+    upload: vpsPaths().upload,
+    sshOpts: options(target, '-p', connectTimeoutSeconds),
+    scpOpts: options(target, '-P', connectTimeoutSeconds),
+  }
+
   return {
-    run: (script) =>
-      run(
-        'ssh',
-        [...options(target, '-p'), account, 'bash -s'],
-        undefined,
-        `${prologue()}${script}`,
-      ),
-    upload: (folder, names) =>
-      void run(
-        'scp',
-        [...options(target, '-P'), ...names, `${account}:${upload}/`],
-        folder,
-      ),
+    run: (script) => redact(runSsh(session, script)),
+    upload: (folder, names) => runScp(session, folder, names),
     send: (file, to) =>
       // Writes straight into the part, so an interrupted transfer keeps
       // what arrived and the next one only sends the rest.
-      rsync(
-        target,
-        ['--inplace', file, `${account}:${to}`],
+      runRsync(
+        session,
+        [
+          '--compress-choice=zstd',
+          '--inplace',
+          file,
+          `${session.account}:${to}`,
+        ],
         'run it again to resume.',
       ),
     receive: (from, to) =>
       // The local file is the basis of the delta; the new one is written
       // beside it and renamed over it at the end, so an interrupted transfer
       // leaves the old file whole and its part in `.rsync-partial/`.
-      rsync(
-        target,
-        ['--partial-dir=.rsync-partial', `${account}:${from}`, to],
+      runRsync(
+        session,
+        ['--partial-dir=.rsync-partial', `${session.account}:${from}`, to],
         'the local database is as it was; run it again to resume.',
       ),
   }
@@ -173,7 +483,7 @@ export function followThePlan({
       if (output) say(output)
       if (step.upload) {
         if (!upload) throw new Error(`The ${step.name} step needs an upload.`)
-        say('The build goes to the VPS.')
+        say('The host configuration goes to the VPS.')
         vps.upload(upload, step.upload)
       }
       if (step.send) {
@@ -184,33 +494,23 @@ export function followThePlan({
   clock.total()
 }
 
-/** Publishes the build's `.output` with the commit's SHA. */
+/** Publishes the commit's image, already in the registry, with the host
+ * configuration from `frontend/nginx/`. */
 export function publish({
-  output,
+  frontend = FRONTEND,
   vps,
   say,
   now,
   ...plan
 }: {
-  output: string
+  /** The `frontend/` folder the host configuration comes from. */
+  frontend?: string
   vps: Vps
   say: (l: string) => void
   now?: () => number
 } & Parameters<typeof publishPlan>[0]) {
   const steps = publishPlan(plan)
-  const work = mkdtempSync(join(tmpdir(), 'publish-filmes-'))
-  try {
-    // The whole `.output`: Nitro serves `public/` from Node itself, and
-    // Nginx only proxies (`../nginx/filmes.conf`).
-    run('tar', ['-czf', join(work, 'build.tar.gz'), '-C', output, '.'])
-    const frontend = resolve(output, '..')
-    copyFileSync(join(frontend, 'Dockerfile'), join(work, 'Dockerfile'))
-    for (const [name] of HOST_CONFIG)
-      copyFileSync(join(frontend, 'nginx', name), join(work, name))
-    followThePlan({ steps, vps, upload: work, say, now })
-  } finally {
-    rmSync(work, { recursive: true, force: true })
-  }
+  followThePlan({ steps, vps, upload: join(frontend, 'nginx'), say, now })
 }
 
 /** Rolls back to an image the VPS kept: the requested SHA's, or the previous
@@ -297,6 +597,58 @@ export function dataRepoFrom(
   return { remote, key: key.replaceAll('\r\n', '\n') }
 }
 
+/** MediaFusion's databases from the environment
+ * (`FILMES_MEDIAFUSION_POSTGRES_URL`, `FILMES_MEDIAFUSION_REDIS_URL`): both,
+ * or neither (the VPS keeps the ones it has). One without the other, or one
+ * that is not a URL of its kind, is a warning, never a stop: the deploy goes
+ * on as if neither were set. The warning names the variable, never its
+ * value. */
+export function mediafusionFrom(env: Record<string, string | undefined>): {
+  stores?: MediaFusionStores
+  warning?: string
+} {
+  // An unset GitHub secret arrives empty, not missing.
+  const postgres = env.FILMES_MEDIAFUSION_POSTGRES_URL?.trim()
+  const redis = env.FILMES_MEDIAFUSION_REDIS_URL?.trim()
+  if (!postgres && !redis) return {}
+  const missing = !postgres
+    ? 'FILMES_MEDIAFUSION_POSTGRES_URL'
+    : !redis
+      ? 'FILMES_MEDIAFUSION_REDIS_URL'
+      : undefined
+  const stores = { postgres: postgres ?? '', redis: redis ?? '' }
+  const problem = missing
+    ? `${missing} is missing`
+    : mediafusionStoresProblem(stores)?.replace(/\.$/, '')
+  if (problem)
+    return {
+      warning: `${problem}: MediaFusion's databases on the VPS stay as they are.`,
+    }
+  return { stores }
+}
+
+/** The addon settings from the environment (`ADDON_SETTINGS`): each one
+ * set and right goes to the VPS. One that is wrong is a warning, never a
+ * stop, and the VPS keeps its own; the warning names the variable, never
+ * its value. */
+export function addonSettingsFrom(env: Record<string, string | undefined>): {
+  settings: AddonSettings
+  warnings: string[]
+} {
+  const settings: AddonSettings = {}
+  const warnings: string[] = []
+  for (const name of Object.keys(ADDON_SETTINGS) as (keyof AddonSettings)[]) {
+    // An unset GitHub secret arrives empty, not missing.
+    const value = env[name]?.replaceAll('\r\n', '\n').trim()
+    if (!value) continue
+    const problem = addonSettingProblem(name, value)
+    if (problem)
+      warnings.push(`${problem.replace(/\.$/, '')}: the VPS keeps its own.`)
+    else settings[name] = value
+  }
+  return { settings, warnings }
+}
+
 /** The VPS from the `VPS_*` environment variables. Each is checked before
  * the first step; the message names the variable, never its value. */
 export function targetFrom(
@@ -315,10 +667,12 @@ export function targetFrom(
 }
 
 if (import.meta.main) {
-  const [mode, a, b] = process.argv.slice(2)
+  const [mode, a] = process.argv.slice(2)
   const socialOptions = socialArgs(process.argv.slice(4))
   const target = targetFrom(process.env)
   const dataRepo = dataRepoFrom(process.env)
+  const { stores: mediafusion, warning } = mediafusionFrom(process.env)
+  const { settings: addons, warnings } = addonSettingsFrom(process.env)
   const say = (line: string) => console.log(`[vps] ${line}`)
   const stop = (message: string) => {
     console.error(`[vps] ${message}`)
@@ -327,16 +681,36 @@ if (import.meta.main) {
   if (typeof target === 'string') stop(target)
   else if (typeof dataRepo === 'string') stop(dataRepo)
   else {
-    const vps = overSsh({ ...target, key: keyFile(target.key) })
-    if (mode === '--publish' && a && b)
-      publish({ output: resolve(a), sha: b, dataRepo, vps, say })
-    else if (mode === '--rollback') rollback({ sha: a, vps, say })
+    const vps = overSsh({ ...target, key: keyFile(target.key) }, { say })
+    if (mode === '--publish' && a) {
+      // On GitHub Actions, `::warning::` makes it an annotation of the run.
+      for (const line of [warning, ...warnings].filter(Boolean))
+        console.log(
+          `${process.env.GITHUB_ACTIONS ? '::warning::' : ''}[vps] ${line}`,
+        )
+      publication(() => {
+        publish({
+          sha: a,
+          dataRepo,
+          mediafusion,
+          addons,
+          // The app's update key (#2757); an unset secret arrives empty.
+          updates:
+            process.env.FILMES_UPDATES_KEY?.replaceAll('\r\n', '\n') ||
+            undefined,
+          // What sealed the source maps of the image (#2929).
+          sourceMaps: process.env.FILMES_SOURCE_MAPS_KEY || undefined,
+          vps,
+          say,
+        })
+      })
+    } else if (mode === '--rollback') rollback({ sha: a, vps, say })
     else if (mode === '--store' && a) store({ step: a as StoreStep, vps, say })
     else if (mode === '--social' && a && socialOptions)
       social({ part: a as SocialPart, ...socialOptions, vps, say })
     else
       stop(
-        'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] node scripts/vps.ts --publish <.output> <sha> | --rollback [<sha>] | --store <step> | --social profiles|follows|keepers [--account <slug>] [--apply]',
+        'Usage: VPS_HOST=… [VPS_USER=root] [VPS_PORT=22] [VPS_SSH_KEY=…] node scripts/vps.ts --publish <sha> | --rollback [<sha>] | --store <step> | --social profiles|follows|keepers [--account <slug>] [--apply]',
       )
   }
 }

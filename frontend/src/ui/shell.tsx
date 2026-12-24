@@ -1,30 +1,59 @@
-import { useEffect, type ReactNode } from 'react'
+import { PendingEdits } from './pending-edits'
+import { AppLink } from './ds/button'
+import { lazy, Suspense, useEffect, type ReactNode } from 'react'
 import type { PushStatus } from '@filmes/engine'
 import { TabBar } from './ds/tab-bar'
 import { Icon } from './ds/icons'
-import { NotFound } from './lost'
-import { OutsideShell } from './outside-shell'
-import { SHELL } from './shell.copy'
-import { SkipLink, SkipTarget } from './skip-link'
-import { TAB_HREFS, tabOf } from './tab-of'
+import { FRAME } from './ds/page-title'
+import {
+  OutsideShell,
+  SkipLink,
+  SkipTarget,
+  VisitorNotFound,
+} from './outside-shell'
+import { NotFound } from './not-found'
+import { ReportProblem } from './report-button'
+import { SHELL, TAB_HREFS, tabOf } from './came-from'
 import { useCameFrom } from './came-from'
+import { reportFailure } from '@filmes/finder/failure-report'
 
-// The app shell (#987, map #985): the design system's four tabs (Hoje,
-// Explorar, Amigos, Você; `ds/tab-bar.tsx`), fixed at the bottom on the
-// phone and a bar at the top from 900px, with "filmes" beside them. There
-// is no other menu: every screen is under one tab (`tab-of.ts`), at most
-// two taps from it, and the tab's landing lists what lives there; the
-// Dono's name, Sair and Operações are under Você. A screen with its own
-// action bar (the Cartaz's Enviar, Contar, Dar notas, the Galeria's, Nova
-// Sessão), marked `data-action-bar`, hides the bottom tabs on the phone
-// while the bar is on the page: one fixed bar at the bottom, never two. An
-// admin also sees, over the page, the strip of a push that keeps failing.
-// No footer under the page: the sources' credits are a row of Você (#1537).
-// The screens
+// The signed-in shell uses the same destinations on wide and narrow screens,
+// fixed at the bottom on the phone and a bar at the top from 900px, with the Finder mark beside them. There is no other
+// menu: every screen is under one tab (`tab-of.ts`), at most two taps from it, and the tab's landing lists what lives
+// there; the Dono's name, Sair and Operações are under Você. A screen with its own action bar (the Cartaz's Enviar,
+// Contar, Dar notas, the Galeria's, Nova Sessão), marked `data-action-bar`, hides the bottom tabs on the phone while
+// the bar is on the page: one fixed bar at the bottom, never two. An admin also sees, over the page, the strip of a
+// push that keeps failing. No footer under the page: the sources' credits are a row of Você (#1537). The screens
 // inside keep their own look until their tickets (#991–#994) move them.
 
-/** The frame's column: 720px, and 1040px from 900px, the tab bar's. */
-const FRAME = 'max-w-page min-[900px]:max-w-wide'
+// Once per Conta: every other page goes without it (`perf-budget.e2e.ts`).
+const FailureNoticeStrip = lazy(async () => ({
+  default: (await import('./failure-report-choice')).FailureNoticeStrip,
+}))
+
+/** Reports each request of this page that the server says failed (#2929), the
+ * page's own too: most answers hide it behind what the page shows. One heard
+ * twice is sent once (`web-failure-report.ts`). */
+function useFailedRequests() {
+  useEffect(() => {
+    if (!('PerformanceObserver' in window)) return
+    const requests = new PerformanceObserver((list) => {
+      for (const entry of list.getEntries())
+        // A report that failed is no failure to report.
+        for (const { name, description } of (entry as PerformanceResourceTiming)
+          .serverTiming ?? [])
+          if (name === 'failure' && !entry.name.includes('/api/falhas'))
+            reportFailure({
+              operation: 'page',
+              code: 'server_error',
+              request: description,
+            })
+    })
+    for (const type of ['navigation', 'resource'])
+      requests.observe({ type, buffered: true })
+    return () => requests.disconnect()
+  }, [])
+}
 
 /** The room a screen's action bar takes at the bottom of the window, in
  * `--action-bar-room` on the page, so what is scrolled into view or
@@ -71,17 +100,17 @@ function PushStrip({ status }: { status: PushStatus }) {
     <div className="border-b border-line bg-sunken font-ui text-fg">
       <p
         role="alert"
-        className={`mx-auto flex items-start gap-2 px-4 py-3 text-body-m ${FRAME}`}
+        className={`mx-auto flex items-start gap-2 px-gutter py-3 text-body-m ${FRAME}`}
       >
         <Icon name="alert" size={20} className="mt-px shrink-0" />
         <span>
           {SHELL.pushBanner(status.pending, status.failures)}{' '}
-          <a
+          <AppLink
             href="/operacoes#envio"
             className="font-semibold text-brand-ink underline underline-offset-3"
           >
             {SHELL.pushBannerLink}
-          </a>
+          </AppLink>
         </span>
       </p>
     </div>
@@ -95,6 +124,8 @@ export type ShellOwner = {
   person: string
   admin: boolean
   email: string
+  /** The strip about the Relatórios de falha she still has (#2925). */
+  failureNotice?: 'new' | 'shown' | undefined
 }
 
 /** The tab the bar marks: a landing's own; any other page keeps the tab
@@ -125,10 +156,12 @@ export function AppShell({
   children: ReactNode
 }) {
   useActionBarRoom()
+  useFailedRequests()
   const tab = useShellTab(path, owner.person)
   return (
-    <div className="group/shell flex min-h-dvh flex-col">
+    <div className="group/shell flex min-h-dvh flex-col min-[900px]:[--page-top:4rem]">
       <SkipLink />
+      <PendingEdits key={owner.person} person={owner.person} />
       <div
         data-tab-bar=""
         className="contents max-[899px]:group-has-[[data-action-bar]]/shell:hidden"
@@ -137,11 +170,17 @@ export function AppShell({
       </div>
       {/* On Operações the push's own section says it, first. */}
       {alert && !path.startsWith('/operacoes') && <PushStrip status={alert} />}
+      {owner.failureNotice && (
+        <Suspense fallback={null}>
+          <FailureNoticeStrip state={owner.failureNotice} frame={FRAME} />
+        </Suspense>
+      )}
       <div
         data-app-frame=""
-        className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-0 group-has-[[data-action-bar]]/shell:pb-0"
+        className="flex flex-1 flex-col pb-tab-room min-[900px]:pb-section group-has-[[data-action-bar]]/shell:pb-0"
       >
         <SkipTarget>{children}</SkipTarget>
+        <ReportProblem />
       </div>
     </div>
   )
@@ -164,7 +203,13 @@ export function OpenShell({
   signIn?: string | true
   children: ReactNode
 }) {
-  if (!owner) return <OutsideShell signIn={signIn}>{children}</OutsideShell>
+  if (!owner)
+    return (
+      // The home's first screen is Entrar itself (#2990).
+      <OutsideShell signIn={path !== '/' && signIn} column={FRAME}>
+        {children}
+      </OutsideShell>
+    )
   return (
     <AppShell owner={owner} path={path} alert={alert}>
       {children}
@@ -197,7 +242,7 @@ export function PublicNotFound({ owner }: { owner: ShellOwner | null }) {
   if (!owner)
     return (
       <OutsideShell>
-        <NotFound owner={false} />
+        <VisitorNotFound />
       </OutsideShell>
     )
   return (

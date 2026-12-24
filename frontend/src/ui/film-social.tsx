@@ -1,29 +1,40 @@
-import type { FavoritedBy, ListWithFilm } from '@filmes/engine'
-import { useId } from 'react'
-import { publicListPath } from '#/content/list-form'
+import { meanStarsLabel } from '@filmes/finder/stars'
+import type {
+  TitleSocial as FilmSocialData,
+  FriendsWatchedView as FriendsWatchedData,
+} from '@filmes/finder/title-page'
+import { FILM_SOCIAL, FILM_LIST } from './list-words'
+import { AppLink } from './ds/button'
 import { titleListsPath } from '#/content/paths'
-import type { FilmSocial as FilmSocialData } from '#/platform/film-page'
+import type { ListWithFilm, FavoritedBy, FriendWatched } from '@filmes/engine'
 import { LinkList } from './ds/link-list'
-import { FILM_LIST } from './film-list.copy'
-import { FILM_SOCIAL } from './film-social.copy'
+import { publicListPath } from '#/content/session-request'
+import { useId } from 'react'
+import { FEED, excerpt } from './social-labels'
+import { watchPagePath } from '#/content/person-action'
+import { shortDate } from './dates'
+import { GivenStars } from './reaction-line'
+import { SpoilerFold } from './feed'
 
-// "Em N Listas" and "Nos Favoritos de" (#1174, map #1173), on the film
-// page: the public Listas that hold the film, the ones of whom she follows
-// first, each a row to the Lista's page, with the way to all of them when
-// there are more; and the Pessoas who have the film among their Favoritos,
-// under the tabs Amigos (whom she follows) and Todos, each a link to her
-// Perfil. The engine already left out what she may not see. A part with
-// nothing does not show. The tabs are two radios and CSS, so they work
-// before the JavaScript, like the rest of the film page.
+const FRIENDS_WATCHED = {
+  title: 'Amigos que viram',
+  average: (n: number) => `Média dos amigos: ${meanStarsLabel(n)}`,
+} as const
 
-type Kind = 'film' | 'show'
+// "Em N Listas" and "Nos Favoritos de" (#1174, map #1173), on the film page: the public Listas that hold the film, the ones
+// of whom she follows first, each a row to the Lista's page, with the way to all of them when there are more; and the
+// Pessoas who have the film among their Favoritos, under the tabs Amigos (whom she follows) and Todos, each a link to her
+// Perfil. The engine already left out what she may not see. A part with nothing does not show. The tabs are two radios and
+// CSS.
+
+type FilmSocialKind = 'film' | 'show'
 
 export function FilmSocial({
   social,
   kind = 'film',
 }: {
   social: FilmSocialData
-  kind?: Kind
+  kind?: FilmSocialKind
 }) {
   const { lists, favorites } = social
   return (
@@ -35,12 +46,12 @@ export function FilmSocial({
             lists={lists.lists}
           />
           {lists.more && (
-            <a
+            <AppLink
               href={titleListsPath(lists.film, kind)}
               className="inline-flex min-h-11 items-center self-start text-control-s text-brand-ink underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
             >
               {FILM_SOCIAL.lists.all(lists.total)}
-            </a>
+            </AppLink>
           )}
         </section>
       )}
@@ -80,14 +91,13 @@ export function FilmListRows({
 const TAB =
   'flex min-h-10 flex-1 cursor-pointer items-center justify-center rounded-sm px-3 text-control-s text-fg-2 transition-colors duration-(--duration-state) hover:text-fg has-checked:bg-lifted has-checked:font-bold has-checked:text-fg has-focus-visible:outline-2 has-focus-visible:outline-brand-ink'
 
-/** Who has the film among the Favoritos, under Amigos and Todos; Amigos
- * opens first when she follows one of them. */
+/** Who has the film among the Favoritos, under Amigos and Todos; Amigos opens first when she follows one of them. */
 function FavoritedPeople({
   favorites,
   kind,
 }: {
   favorites: FavoritedBy
-  kind: Kind
+  kind: FilmSocialKind
 }) {
   const name = useId()
   const { title, tabs, noFriends, more } = FILM_SOCIAL.favorites
@@ -148,14 +158,89 @@ function People({
     <ul aria-label={label} className="flex flex-wrap gap-2">
       {people.map((person) => (
         <li key={person.handle}>
-          <a
+          <AppLink
             href={`/u/${person.handle}`}
             className="inline-flex min-h-11 items-center rounded-full border border-line bg-raised px-4 text-control-s text-fg no-underline transition-[background-color] duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
           >
             {person.name}
-          </a>
+          </AppLink>
         </li>
       ))}
     </ul>
+  )
+}
+
+// "Amigos que viram" (#600, map #459), on the film page: the latest watch of the film the viewer sees in the Histórico of
+// each Pessoa she follows (`friendsWatched`, #1744), newest first, with her Nota, the day, the start of what she thought
+// (folded when it has a Spoiler) and a link to the watch's page (#1743: its own, the Perfil's Histórico has no anchor per
+// watch); then the average of their Notas, which the engine gives with 2 or more. Nobody she follows watched it: no section.
+//
+// The redesign (#990): the design system's tones; each friend's Nota as a number, the one she chose, so plain text,
+// not the app's amber.
+
+export function FriendsWatched({ friends }: { friends: FriendsWatchedData }) {
+  if (friends.friends.length === 0) return null
+  return (
+    <section aria-label={FRIENDS_WATCHED.title} className="flex flex-col gap-2">
+      <h2 className="text-title-m">{FRIENDS_WATCHED.title}</h2>
+      <ul className="flex flex-col">
+        {friends.friends.map((friend) => (
+          <Friend key={friend.entry.id} friend={friend} />
+        ))}
+      </ul>
+      {friends.average !== null && (
+        <p className="text-caption text-fg-2 tabular-nums">
+          {FRIENDS_WATCHED.average(friends.average)}
+        </p>
+      )}
+    </section>
+  )
+}
+
+function Friend({ friend }: { friend: FriendWatched }) {
+  const { person, entry } = friend
+  const who = entry.rewatched
+    ? FEED.rewatched(person.name)
+    : FEED.watched(person.name)
+  return (
+    <li className="flex flex-col gap-1 border-t border-line py-3">
+      <p className="text-caption text-fg-2">
+        <AppLink
+          href={watchPagePath(person.handle, entry)}
+          className="inline-flex min-h-11 items-center text-control-m text-fg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink"
+        >
+          {who}
+        </AppLink>
+        {entry.watched !== null && (
+          <span className="tabular-nums"> · {shortDate(entry.watched)}</span>
+        )}
+      </p>
+      {entry.rating !== null && (
+        <p className="text-control-s text-fg">
+          <GivenStars rating={entry.rating} />
+        </p>
+      )}
+      {entry.writeup !== null && (
+        <Writeup text={entry.writeup} spoiler={entry.spoiler} />
+      )}
+    </li>
+  )
+}
+
+/** The start of the Resenha; folded when it has a Spoiler. */
+function Writeup({ text, spoiler }: { text: string; spoiler: boolean }) {
+  const body = (
+    <p className="text-body-m text-pretty break-words whitespace-pre-line">
+      {excerpt(text)}
+    </p>
+  )
+  if (!spoiler) return body
+  return (
+    <SpoilerFold
+      className="text-body-m"
+      summaryClassName="min-h-11 content-center text-brand-ink underline underline-offset-4"
+    >
+      {body}
+    </SpoilerFold>
   )
 }

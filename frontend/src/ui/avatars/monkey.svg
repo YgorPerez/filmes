@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img">
+  <title>Macaquinho com um sorriso de canto</title>
+
+  <path fill="#ffb547" d="M0 0h256v256H0z"/>
+  <path fill="#2a1f25" d="M22 256c9-40 47-64 102-64s96 25 105 64Z"/>
+  <g transform="rotate(-4 128 128)">
+    <g fill="#382a32">
+      <circle cx="42" cy="131" r="37"/>
+      <circle cx="220" cy="131" r="32"/>
+    </g>
+    <g fill="#f8e3e9" opacity=".8">
+      <circle cx="42" cy="131" r="23"/>
+      <circle cx="220" cy="131" r="21"/>
+    </g>
+    <path fill="#382a32" d="M35 128C35 75 58 41 102 28Q95 21 81 20Q104 8 124 19Q143 5 168 13Q153 18 148 26C202 34 230 72 230 128C230 188 190 227 131 227S35 190 35 128Z"/>
+    <path fill="#f8e3e9" d="M145 88C111 46 48 78 70 139C42 174 83 211 144 211C197 211 232 175 206 139C226 82 177 48 145 88Z"/>
+    <g fill="#1a1216">
+      <ellipse cx="106" cy="127" rx="12" ry="16"/>
+      <ellipse cx="179" cy="127" rx="11" ry="16"/>
+      <path d="M134 147c0-9 24-9 24 0 0 5-8 10-12 10s-12-5-12-10Z"/>
+      <path d="M121 174c18 4 37 3 52-10 4-3 8 1 5 5-13 17-41 20-60 11-4-2-2-7 3-6Z"/>
+    </g>
+    <g fill="#ffffff">
+      <circle cx="110" cy="121" r="4"/>
+      <circle cx="183" cy="121" r="4"/>
+    </g>
+  </g>
+</svg>

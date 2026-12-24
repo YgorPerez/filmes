@@ -5,23 +5,15 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterEach, expect, it } from 'vite-plus/test'
+import { expect, it } from 'vite-plus/test'
 import { ROOT, useFixture } from '../../packages/engine/test/fixture.ts'
 import { plotOf, runModelTags, type Item } from './model-tags.ts'
-
-const folders: string[] = []
-afterEach(() => {
-  for (const folder of folders.splice(0))
-    rmSync(folder, { recursive: true, force: true })
-})
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 const PLOT = `The '''film''' follows [[Ana Lima|Ana]], a baker{{efn|A note.}} in a small town.<ref name="a">Source</ref> She loses her shop in a fire and spends the summer rebuilding it with her neighbours, who each bring something, while her estranged brother returns.`
 
@@ -126,8 +118,7 @@ function network() {
 }
 
 function setUp() {
-  const root = mkdtempSync(join(tmpdir(), 'filmes-model-tags-test-'))
-  folders.push(root)
+  const root = tempFolder('filmes-model-tags-test')
   const config = join(root, 'config')
   cpSync(join(ROOT, 'config'), config, {
     recursive: true,

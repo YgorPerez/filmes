@@ -1,22 +1,43 @@
+import { Textarea } from './shadcn/textarea'
+import { Modal } from './ds/modal'
+import { SessionButton } from './session-button'
 import type {
   Billboard as BillboardModel,
-  BillboardLine,
+  BillboardFilm,
   BillboardPerson,
+  BillboardChosen,
+  BillboardReaction,
+  BillboardLine,
+  BillboardNotes,
 } from '@filmes/engine'
 import {
+  type ReactNode,
+  createContext,
+  useContext,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type FormEvent,
-  type ReactNode,
 } from 'react'
-import { lineLink, type LineLink } from '@filmes/engine/line-link'
-import { BillboardCard } from './billboard-card'
-import { BillboardEvidence } from './billboard-evidence'
-import { CardWantedForms } from './household-list-toggle'
-import { InReplyForm } from './household-list-wanted'
-import { ChosenFilm } from './billboard-chosen'
 import {
+  ASK,
+  withPreset,
+  redoneSince,
+  askedParts,
+  repeatsLabel,
+  type TitleKind,
+  BILLBOARD,
+  CHOSEN,
+  SESSION_EDIT,
+  titleKind,
+  rowFacts,
+} from './billboard-lines'
+import {
+  chosenMoods,
+  type Marks,
+  type FilmMarks,
+  ratedSeen,
   forgetMarks,
   hasMarks,
   markCounts,
@@ -30,23 +51,1916 @@ import {
   replyText,
   saveMarks,
   storedMarks,
-  type FilmMarks,
-  type Marks,
 } from './billboard-marks'
-import { AskRequest } from './billboard-ask'
-import { ReplyBar, type Unread } from './billboard-reply'
-import { askedParts, repeatsLabel } from './billboard-request'
-import { RemovedStrip } from './billboard-removed'
-import { SetupStrip, ShortfallStrip } from './billboard-shortfall'
-import { Dropped, Legend, RedoneToast } from './billboard-top'
-import { focusInToast } from './toast-focus'
-import { BILLBOARD, titleKind } from './billboard.copy'
-import { BillboardKind, useTitleKind } from './billboard-kind'
-import { ShelfLabel } from './session-marks'
-import { KitIcon } from './kit/icon'
+import { chipMoods, InReplyForm } from './household-settings'
+import { buttonClass } from './ds/button-class'
+import { Option, MarkText } from './ds/option'
+import { Segmented } from './ds/segmented'
+import { Button, AppLink } from './ds/button'
+import { buttonVariants } from './session-actions'
+import { Avatar } from './ds/avatar'
+import { InlineIcon, Icon } from './ds/icons'
+import {
+  groupReasons,
+  groupWhy,
+  removedLine,
+  sharedLines,
+  strongestLine,
+} from '@filmes/finder/session-view'
+import { Sheet } from './ds/sheet'
+import { StarScale } from './ds/star-scale'
+import { INTEREST, interestText } from './interest'
+import { ReactionLine } from './reaction-line'
+import { Stars } from './ds/stars'
+import { NEVER_AGAIN } from './account-labels'
+import { AgeRating, FilmDetails } from './film-details'
+import { ratingOrigin } from './ficha-words'
+import { FilmTitle } from './ds/film-cover'
+import { createPortal } from 'react-dom'
+import { PAGE_TITLE } from './ds/page-title'
+import {
+  NewBadge,
+  StateBadge,
+  NightRequest,
+  SessionFrame,
+} from './session-frame'
+import { TrailerPlayer } from './trailer-player'
+import { SessionFilmSheet } from './session-film-sheet'
+import { BillboardEvidence, Predicted } from './film-evidence'
+import { MutationForm } from './post-form'
+import { usePageBody } from './page-pending'
+import { CardWantedToggle, CardWantedForms } from './guest-link'
+import { WatchProvidersBlock } from './explore-tabs'
+import {
+  childLimitOf,
+  isSetupWarning,
+  plainWarnings,
+} from '#/content/form-fields'
+import { Notice } from './ds/notice'
+import { focusInToast } from './mutation-submit'
+import { Popover } from './ds/popover'
+import { Toast, ToastRegion } from './ds/toast'
+import {
+  AgainstMark,
+  StrengthMark,
+  type EvidenceStrength,
+  EvidenceKey,
+  EvidenceLine,
+  EvidenceText,
+} from './ds/film-header'
+import { replySubmit } from '#/content/session-mutations'
+import { lineLink, type LineLink } from '@filmes/engine/line-link'
+import { cx } from './ds/cx'
+import { Poster } from './ds/poster'
+import { BrandBar } from './outside-shell'
+import { ReportProblem } from './report-button'
+
+// The Cartaz's few icons, drawn inline so the MCP Apps view needs nothing
+// from outside: the ✓ of a marked option, the star, the expand of
+// "Marcar", and the chevron of a fold. Always beside a word, so they are hidden from screen readers.
+
+const PATHS = {
+  check: 'M5 12.5l4.5 4.5L19 7.5',
+  star: 'M12 3.6l2.6 5.4 5.9.7-4.4 4 1.2 5.9L12 16.7l-5.3 2.9 1.2-5.9-4.4-4 5.9-.7z',
+  expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+  chevron: 'M6 9l6 6 6-6',
+} as const
+
+function CartazIcon({
+  name,
+  className = 'size-4',
+}: {
+  name: keyof typeof PATHS
+  className?: string
+}) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={`shrink-0 ${className}`}
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  )
+}
+
+const REMOVED = {
+  /** The one line after the list (#2957). */
+  bringBack: 'Trazer de volta',
+  /** The pressed button: it goes with Enviar. */
+  brought: 'Volta ✓',
+  /** The button's name for a screen reader. */
+  bringBackLabel: (title: string) => `Trazer de volta ${title}`,
+  hint: 'Enviar refaz a lista com ele no fim; o resto fica.',
+} as const
+
+// Nada agradou? (#549): after two versions with every film Trocado or Já vi, the request is wrong, and the Cartaz
+// opens with this piece above the list instead of the acrescentar after it: the Clima chips (#179), the Programa
+// chips (#402) and the request box. A Clima chip is the reply's Clima, which redoes the whole list; a Programa chip
+// writes its name in the box, where the Leitura do pedido reads it, as in the acrescentar.
+
+type Props = {
+  billboard: BillboardModel
+  marks: Marks
+  onAddition: (text: string) => void
+  onMoods: (moods: string[]) => void
+}
+
+function Chips({
+  legend,
+  hint,
+  children,
+}: {
+  legend: string
+  hint?: string
+  children: ReactNode
+}) {
+  return (
+    <fieldset className="flex flex-col gap-1.5">
+      <legend className="mb-1.5 text-control-s">
+        {legend}
+        {hint && (
+          <>
+            {' '}
+            <span className="font-normal text-fg-2">{hint}</span>
+          </>
+        )}
+      </legend>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </fieldset>
+  )
+}
+
+/** The Climas with a chip: conhecido and desconhecido are Painel steps
+ * (#1647), as on the request's Clima step. */
+const askMoods = (billboard: BillboardModel) =>
+  chipMoods(billboard.panelSliders, billboard.moodChoices)
+
+/** The Clima chips: the version's on until the Dono taps one. A Painel
+ * step the version asked for stays on, with no chip. */
+function MoodChips({ billboard, marks, onMoods }: Omit<Props, 'onAddition'>) {
+  const on = chosenMoods(billboard, marks)
+  return (
+    <Chips legend={ASK.moods} hint={ASK.moodsHint}>
+      {askMoods(billboard).map((mood) => (
+        <Option
+          key={mood}
+          name="pedir-clima"
+          value={mood}
+          checked={on.has(mood)}
+          onChange={(checked) =>
+            onMoods(
+              billboard.moodChoices.filter((m) =>
+                m === mood ? checked : on.has(m),
+              ),
+            )
+          }
+        >
+          {mood}
+        </Option>
+      ))}
+    </Chips>
+  )
+}
+
+function PresetChips({
+  presets,
+  marks,
+  onAddition,
+}: {
+  presets: readonly string[]
+  marks: Marks
+  onAddition: (text: string) => void
+}) {
+  if (presets.length === 0) return null
+  const said = new Set(marks.addition.split(',').map((part) => part.trim()))
+  return (
+    <Chips legend={ASK.presets}>
+      {presets.map((preset) => (
+        <Option
+          key={preset}
+          name="pedir-programa"
+          value={preset}
+          checked={said.has(preset)}
+          onChange={(checked) =>
+            onAddition(withPreset(marks.addition, preset, checked))
+          }
+        >
+          {preset}
+        </Option>
+      ))}
+    </Chips>
+  )
+}
+
+/** Nada agradou?, above the list; nothing unless the engine asks. */
+function AskRequest({ billboard, marks, onAddition, onMoods }: Props) {
+  if (!billboard.open || !billboard.askRequest) return null
+  return (
+    <section
+      aria-labelledby="pedir"
+      className="flex flex-col gap-2.5 rounded-md border border-line bg-raised p-4"
+    >
+      <h2 id="pedir" className="text-title-m text-balance">
+        {ASK.title}
+      </h2>
+      <p className="text-body-m text-pretty text-fg-2">{ASK.lead}</p>
+      {askMoods(billboard).length > 0 && (
+        <MoodChips billboard={billboard} marks={marks} onMoods={onMoods} />
+      )}
+      <PresetChips
+        presets={billboard.askRequest.presets}
+        marks={marks}
+        onAddition={onAddition}
+      />
+      <label className="flex flex-col gap-1.5">
+        <span className="text-control-s">
+          {ASK.request}{' '}
+          <span className="font-normal text-fg-2">{ASK.requestHint}</span>
+        </span>
+        <Textarea
+          id="pedido-novo"
+          rows={2}
+          value={marks.addition}
+          onChange={(e) => onAddition(e.target.value)}
+        />
+      </label>
+    </section>
+  )
+}
+
+// The kind of the Cartaz on screen (#804), for the words deep in its cards: a show Sessão says série where a film
+// Session says filme.
+
+const GroupSession = createContext<BillboardModel | undefined>(undefined)
+const PlaybackFractions = createContext<Record<string, number>>({})
+const BillboardKind = createContext<TitleKind>('film')
+
+/** The kind of the Cartaz around: films unless it is a show Sessão. */
+const useTitleKind = () => useContext(BillboardKind)
+
+// The reply's bar: it follows the Dono down the Cartaz with what she
+// marked, the status line and Enviar (the screen's one velvet button), once something is marked (#1533). The
+// acrescentar box after the last film is gone (#1533): changing the request is Editar o pedido. The Cartaz
+// (`billboard.tsx`) places the bar.
+
+const { reply } = BILLBOARD
+
+/** Enviar's id: the skip link in each card reaches it (#1091). */
+const SEND_ID = 'enviar'
+
+/** "Ir para Enviar", in a card after its marks: in the tab order only
+ * once Enviar is on (something is marked on the Cartaz), and seen only
+ * while focused. Enviar sits after the whole list, and a keyboard took
+ * 47 Tabs to reach it (#1091). */
+function SkipToSend() {
+  return (
+    <AppLink
+      href={`#${SEND_ID}`}
+      onClick={(event) => {
+        event.preventDefault()
+        document.getElementById(SEND_ID)?.focus()
+      }}
+      className="sr-only hidden self-start text-control-s text-fg-2 underline underline-offset-3 focus:not-sr-only focus:min-h-control focus:items-center [form:has(#enviar:enabled)_&]:inline-flex"
+    >
+      {reply.skipToSend}
+    </AppLink>
+  )
+}
+
+/** Enviar: the form's submit, disabled until something is marked
+ * (#934). Off, it takes the disabled look of every button, the sunken
+ * fill and the quiet text, with a solid `line-strong` edge so it shows on
+ * the raised bar (#1238); a faded velvet read at under 3:1 (#1091), and
+ * the dashed outline that came after was the only dash left (#1423). */
+function SendButton({
+  sending = false,
+  ready,
+}: {
+  sending?: boolean
+  ready: boolean
+}) {
+  return (
+    <SessionButton
+      id={SEND_ID}
+      type="submit"
+      variant="send"
+      aria-busy={sending || undefined}
+      disabled={!ready && !sending}
+      className="shrink-0"
+    >
+      {/* No pulsing line under the words (#1449): the bar's status line
+          says what runs, and the line read as an underline. */}
+      {sending ? reply.sending : reply.send}
+    </SessionButton>
+  )
+}
+
+function Status({ message }: { message: string }) {
+  return message ? (
+    <p role="status" className="text-caption text-pretty">
+      {message}
+    </p>
+  ) : null
+}
+
+/** On the window's bottom: the screen's own action bar takes the place
+ * of the app's tabs, which hide while it is on the page (#921). */
+const BAR = 'bottom-0 rounded-t-md border-x border-t'
+
+type Unread = {
+  words: readonly string[]
+  onEdit: () => void
+  /** The words read as a list filter, which only the request applies, and
+   * Editar o pedido filled with them (#1221). */
+  filters?: readonly string[]
+  editRequest?: string
+  /** What the filters take out ("animação"), when they are all the bar
+   * asks about and only exclude: one tap applies them (#1411). */
+  excluded?: readonly string[]
+  /** The acrescentar as the reading read it: once the text differs, the
+   * question is about words no longer there, and Enviar is back (#1449). */
+  read?: string
+  /** The question came back in the address without the submitted text. */
+  change?: () => void
+}
+
+/** The question stands while the acrescentar is the text it read. */
+const stillAsked = (unread: Unread | undefined, addition: string | undefined) =>
+  unread !== undefined &&
+  (unread.read === undefined ||
+    addition === undefined ||
+    unread.read === addition)
+
+/** The acrescentar's words the reading did not take: send it as it is,
+ * or edit it (#272). A list filter it read goes to the request: Editar o
+ * pedido comes filled with it, the way out it leads to (#1221). */
+function Unread({ unread }: { unread: Unread }) {
+  const { filters = [], editRequest, excluded = [] } = unread
+  if (excluded.length > 0)
+    return <Exclusion filters={filters} excluded={excluded} unread={unread} />
+  const toRequest = filters.length > 0 && editRequest !== undefined
+  return (
+    <div role="alert" className="flex flex-col gap-2 py-1">
+      <p className="text-caption text-pretty text-fg">
+        {toRequest
+          ? reply.unreadFilters(filters, unread.words)
+          : reply.unread(unread.words)}
+      </p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <SessionButton type="button" onClick={unread.onEdit} variant="option">
+          {reply.edit}
+        </SessionButton>
+        <SessionButton
+          type="submit"
+          name="confirmar"
+          value="sim"
+          {...(toRequest ? { variant: 'option' } : {})}
+        >
+          {reply.sendAnyway}
+        </SessionButton>
+        {toRequest && (
+          <AppLink href={editRequest} className={buttonVariants()}>
+            {reply.editRequest}
+          </AppLink>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** An exclusion understood and nothing else left unread: "Tirar animação
+ * e refazer" applies it, a redo with the films that stay; Corrigir goes
+ * back to the acrescentar (#1411). */
+function Exclusion({
+  filters,
+  excluded,
+  unread,
+}: {
+  filters: readonly string[]
+  excluded: readonly string[]
+  unread: Unread
+}) {
+  return (
+    <div role="alert" className="flex flex-col gap-2 py-1">
+      <p className="text-caption text-pretty text-fg">
+        {reply.understoodFilters(filters)}
+      </p>
+      <div className="flex flex-wrap justify-end gap-2">
+        <SessionButton type="button" onClick={unread.onEdit} variant="option">
+          {reply.edit}
+        </SessionButton>
+        <SessionButton type="submit" name="confirmar" value="filtros">
+          {reply.applyExclusion(excluded)}
+        </SessionButton>
+      </div>
+    </div>
+  )
+}
+
+/** What was marked, and the Climas and the Painel chosen in bold. */
+function Marked({
+  summary,
+  moods,
+  panel,
+}: {
+  summary: string
+  moods: readonly string[] | null
+  panel: readonly string[] | null
+}) {
+  const chosen = [
+    moods !== null && reply.moodsChosen(moods),
+    panel !== null && reply.panelChosen(panel),
+  ].filter((item): item is string => typeof item === 'string')
+  return (
+    <p className="min-w-0 flex-1 text-caption text-pretty text-fg-2">
+      {summary || (chosen.length === 0 ? reply.hint : '')}
+      {chosen.map((item, i) => (
+        <span key={item}>
+          {(summary !== '' || i > 0) && ' · '}
+          <strong className="font-bold text-fg">{item}</strong>
+        </span>
+      ))}
+    </p>
+  )
+}
+
+type ReplyBarProps = {
+  summary: string
+  /** The Climas the Dono chose, when they are not the version's: in bold,
+   * since they redo the whole list (#277). */
+  moods?: readonly string[] | null
+  /** The Painel's steps the Dono chose, when it is not the version's: in
+   * bold, as the Climas (#495). */
+  panel?: readonly string[] | null
+  message: string
+  sending?: boolean
+  /** The acrescentar's words the reading did not take: the bar asks
+   * whether to send it as it is (#272). */
+  unread?: Unread
+  /** The acrescentar as it is now: typing past what the reading read
+   * brings Enviar back (#1449). */
+  addition?: string
+  /** Something is marked: Enviar is on (#934). */
+  ready?: boolean
+  /** The Refeito, at the top of the bar, never a toast stacked on it
+   * (#1449). */
+  notice?: ReactNode
+}
+
+/** The bar with what was marked, the status line and Enviar. It sticks
+ * to the bottom while the Cartaz is on screen, so Enviar is a thumb away
+ * from any film. */
+function ReplyBar({
+  summary,
+  moods = null,
+  panel = null,
+  message,
+  sending,
+  unread,
+  addition,
+  ready = true,
+  notice,
+}: ReplyBarProps) {
+  return (
+    <section
+      data-action-bar=""
+      aria-label={reply.bar}
+      className={`sticky z-10 flex flex-col gap-1 border-line bg-raised px-3 pt-2 pb-sheet-foot ${BAR}`}
+    >
+      {notice}
+      {unread && stillAsked(unread, addition) ? (
+        <Unread unread={unread} />
+      ) : (
+        <div className="flex items-center justify-between gap-2.5">
+          <Marked summary={summary} moods={moods} panel={panel} />
+          <SendButton sending={sending} ready={ready} />
+        </div>
+      )}
+      <Status message={message} />
+    </section>
+  )
+}
+
+// The marks of one film of the Cartaz (DESIGN.md, Escala de nota). On the card, one row (#934, #1409, #1533): Trocar, "Já vi ▾"
+// (her own Já vi when she is alone; else a sheet with Todos and each
+// Presente). The title and poster open the film sheet. Each
+// Já vi opens her note (the stars and what she thought) under the
+// row, and without a number nothing is marked (#1542). In the film's
+// sheet: the Vontade de ver, then Comentar, whose field opens in its place, so the
+// sheet carries no empty field. Nunca mais and Já vi, mas reveria are only
+// the swipe's (#1542). A Trocar that came on by itself (a Já vi with its
+// Nota and "Só filmes que ninguém viu", or little Vontade: `withSwap` in
+// `billboard-marks.ts`) says why under the row (#326).
+
+/** An option that stays pressed, with the ✓ before the word, the same
+ * width pressed or not (`ds/option.tsx`): pressing never wraps the row. */
+function Toggle({
+  pressed,
+  onChange,
+  compact = false,
+  subtle = false,
+  children,
+}: {
+  pressed: boolean
+  onChange: (pressed: boolean) => void
+  /** The Trocar and Já vi row's tighter pill. */
+  compact?: boolean
+  /** On a card, where the row is a side note: no fill, small words. */
+  subtle?: boolean
+  children: ReactNode
+}) {
+  return (
+    <SessionButton
+      type="button"
+      aria-pressed={pressed}
+      onClick={() => onChange(!pressed)}
+      variant={subtle ? 'toggle-subtle' : compact ? 'toggle-compact' : 'toggle'}
+    >
+      {pressed && (
+        <CartazIcon
+          name="check"
+          className={`shrink-0 ${compact ? 'size-3.5' : 'size-4'}`}
+        />
+      )}
+      <MarkText>{children}</MarkText>
+    </SessionButton>
+  )
+}
+
+/** Her Nota and what she thought, once she marked Já vi: without the
+ * Nota her Já vi is not marked, and the note says so (#1542). */
+function SeenNote({
+  person,
+  position,
+  marks,
+  onChange,
+}: {
+  person: BillboardPerson
+  position: number
+  marks: FilmMarks
+  onChange: (marks: FilmMarks) => void
+}) {
+  const { marks: copy } = BILLBOARD
+  const kind = useTitleKind()
+  const who = person.owner ? 'você' : person.name
+  const rating = marks.ratings[person.slug] ?? ''
+  return (
+    <div className="flex flex-col gap-2 rounded-md bg-raised px-3 py-2.5 text-fg">
+      <span className="flex items-center gap-2 text-control-s">
+        <Avatar person={person} />
+        {copy.note(person.owner ? null : person.name)}
+      </span>
+      {/* The same half again takes the Nota off. */}
+      {rating === '' && (
+        <p className="text-caption text-fg-2">{copy.needsRating(who)}</p>
+      )}
+      <StarScale
+        label={copy.ratingLabel(who, position, kind)}
+        showLabel={false}
+        value={rating === '' ? null : Number(rating)}
+        onRate={(n) =>
+          onChange({
+            ...marks,
+            ratings: {
+              ...marks.ratings,
+              [person.slug]: rating === String(n) ? '' : String(n),
+            },
+          })
+        }
+      />
+      <Textarea
+        rows={1}
+        placeholder={copy.thought(who)}
+        aria-label={copy.thoughtLabel(who, position, kind)}
+        value={marks.thoughts[person.slug] ?? ''}
+        onChange={(e) =>
+          onChange({
+            ...marks,
+            thoughts: { ...marks.thoughts, [person.slug]: e.target.value },
+          })
+        }
+      />
+    </div>
+  )
+}
+
+/** The Vontade de ver: how much the Dono wants to see the film, five words
+ * from none to a lot. It is not a Nota, so it has no star and no number
+ * (#2965); the reply still carries it as `estrelas: 1` to `5`. The one given
+ * in an earlier version shows until she gives another (#272). */
+function Interest({
+  value,
+  before,
+  onChange,
+}: {
+  value: number
+  before: number
+  onChange: (value: number) => void
+}) {
+  const shown = value > 0 ? value : before
+  return (
+    <Segmented
+      label={BILLBOARD.marks.interest}
+      showLabel
+      options={INTEREST.map((label, i) => ({ value: String(i + 1), label }))}
+      value={shown > 0 ? String(shown) : ''}
+      onChange={(next) => onChange(Number(next))}
+      // The same word again takes it off.
+      onReselect={() => onChange(value > 0 ? 0 : shown)}
+    />
+  )
+}
+
+/** The comment's field, at the end of the card's marks; opened by a tap
+ * on Comentar it takes the typing. */
+function Comment({
+  position,
+  comment,
+  opened,
+  onChange,
+}: {
+  position: number
+  comment: string
+  opened: boolean
+  onChange: (comment: string) => void
+}) {
+  const { marks: copy } = BILLBOARD
+  const kind = useTitleKind()
+  const field = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (opened) field.current?.focus()
+  }, [opened])
+  return (
+    <Textarea
+      ref={field}
+      rows={1}
+      placeholder={copy.comment}
+      aria-label={copy.commentLabel(position, kind)}
+      value={comment}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  )
+}
+
+/** Why the Trocar came on by itself, or nothing. */
+function SwapWhy({
+  marks,
+  people,
+}: {
+  marks: FilmMarks
+  people: readonly BillboardPerson[]
+}) {
+  const { swapWhy } = BILLBOARD.marks
+  if (!marks.swap) return null
+  const seen = new Set(marks.seen)
+  const why =
+    marks.swapWhy === 'never'
+      ? NEVER_AGAIN.why
+      : marks.swapWhy === 'stars'
+        ? swapWhy.stars(marks.stars)
+        : marks.swapWhy === 'seen'
+          ? swapWhy.seen(
+              people
+                .filter((p) => seen.has(p.slug))
+                .map((p) => (p.owner ? 'você' : p.name)),
+            )
+          : null
+  return why && <p className="text-caption text-fg-2">{why}</p>
+}
+
+type MarksProps = {
+  film: BillboardFilm
+  people: readonly BillboardPerson[]
+  marks: FilmMarks
+  onChange: (marks: FilmMarks) => void
+}
+
+/** Todos, then each Presente, in the Já vi sheet (#1409). */
+function SeenChoices({ film, people, marks, onChange }: MarksProps) {
+  const { marks: copy } = BILLBOARD
+  const kind = useTitleKind()
+  const seen = new Set(marks.seen)
+  const mark = (slug: string, on: boolean) => {
+    const next = new Set(seen)
+    if (on) next.add(slug)
+    else next.delete(slug)
+    onChange({
+      ...marks,
+      seen: people.map((p) => p.slug).filter((s) => next.has(s)),
+      rewatch: marks.rewatch.filter((s) => !next.has(s)),
+    })
+  }
+  return (
+    <div
+      role="group"
+      aria-label={copy.seenGroup(film.position, kind)}
+      className="flex flex-wrap items-center gap-2"
+    >
+      <SeenEveryone people={people} marks={marks} onChange={onChange} />
+      {people.map((p) => (
+        <Toggle
+          key={p.slug}
+          compact
+          pressed={seen.has(p.slug)}
+          onChange={(on) => mark(p.slug, on)}
+        >
+          {p.label}
+        </Toggle>
+      ))}
+    </div>
+  )
+}
+
+/** The look of "Já vi ▾": an option, chosen once someone is marked. */
+/** "Já vi ▾" (#1409): her own Já vi alone; with more Presentes, one
+ * option that opens the sheet with Todos first and then each Presente, so
+ * the card's actions stay in one row. Its face says how many are marked. */
+function SeenGroup(props: MarksProps) {
+  const { film, people, marks, onChange } = props
+  const { marks: copy } = BILLBOARD
+  const [open, setOpen] = useState(false)
+  const alone = people.length === 1 ? people[0] : undefined
+  if (alone) {
+    const on = marks.seen.includes(alone.slug)
+    return (
+      <Toggle
+        compact
+        subtle
+        pressed={on}
+        onChange={(pressed) =>
+          onChange({
+            ...marks,
+            seen: pressed ? [alone.slug] : [],
+            rewatch: pressed ? [] : marks.rewatch,
+          })
+        }
+      >
+        {copy.seen}
+      </Toggle>
+    )
+  }
+  const n = marks.seen.length
+  return (
+    <>
+      <SessionButton
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        data-chosen={n > 0 || undefined}
+        onClick={() => setOpen(true)}
+        variant="opener"
+      >
+        {n > 0 && <CartazIcon name="check" className="size-3.5 shrink-0" />}
+        <span>{copy.seenCount(n)}</span>
+        <InlineIcon name="chevron" className="size-4 shrink-0 text-fg-2" />
+      </SessionButton>
+      {open && (
+        <Sheet
+          open
+          onClose={() => setOpen(false)}
+          title={copy.seenSheet(film.title)}
+        >
+          <SeenChoices
+            film={film}
+            people={people}
+            marks={marks}
+            onChange={onChange}
+          />
+        </Sheet>
+      )}
+    </>
+  )
+}
+
+function SeenEveryone({ people, marks, onChange }: Omit<MarksProps, 'film'>) {
+  return (
+    <Toggle
+      compact
+      pressed={marks.seen.length === people.length}
+      onChange={(on) =>
+        onChange(
+          on
+            ? { ...marks, seen: people.map((p) => p.slug), rewatch: [] }
+            : { ...marks, seen: [] },
+        )
+      }
+    >
+      {BILLBOARD.marks.all}
+    </Toggle>
+  )
+}
+
+/** The comment, behind a link until it is opened or has text. */
+function CommentField({ film, marks, onChange }: Omit<MarksProps, 'people'>) {
+  const [opened, setOpened] = useState(false)
+  if (!opened && marks.comment === '')
+    return (
+      <SessionButton
+        type="button"
+        aria-expanded={false}
+        onClick={() => setOpened(true)}
+        variant="link"
+        className="self-start"
+      >
+        {BILLBOARD.marks.openComment}
+      </SessionButton>
+    )
+  return (
+    <Comment
+      position={film.position}
+      comment={marks.comment}
+      opened={opened}
+      onChange={(comment) => onChange({ ...marks, comment })}
+    />
+  )
+}
+
+/** The marks a card shows (#934), in one row (#1409, #1533): Trocar,
+ * Já vi ▾; under it the reason of a Trocar the
+ * Cartaz turned on, then each one's note. */
+function FilmMarksControls({ film, people, marks, onChange }: MarksProps) {
+  const seen = new Set(marks.seen)
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Toggle
+          compact
+          subtle
+          pressed={marks.swap}
+          onChange={(swap) => onChange({ ...marks, swap })}
+        >
+          {BILLBOARD.marks.swap}
+        </Toggle>
+        <SeenGroup
+          film={film}
+          people={people}
+          marks={marks}
+          onChange={onChange}
+        />
+      </div>
+      <SwapWhy marks={marks} people={people} />
+      {people
+        .filter((p) => seen.has(p.slug))
+        .map((p) => (
+          <SeenNote
+            key={p.slug}
+            person={p}
+            position={film.position}
+            marks={marks}
+            onChange={onChange}
+          />
+        ))}
+      <SkipToSend />
+    </div>
+  )
+}
+
+/** The marks in the film's sheet (#1533): the Vontade de ver and last Comentar,
+ * whose field opens in its place (#1542 took Nunca mais and Já vi, mas
+ * reveria to the swipe alone). */
+function SheetMarks({ film, marks, onChange }: MarksProps) {
+  return (
+    <div className="flex flex-col gap-2.5">
+      <Interest
+        value={marks.stars}
+        before={film.notes?.stars ?? 0}
+        onChange={(stars) => onChange({ ...marks, stars })}
+      />
+      <CommentField film={film} marks={marks} onChange={onChange} />
+    </div>
+  )
+}
+
+// The chosen film on a closed Cartaz (#264): below "Por que", opened by the same rule, one line per Presente with the
+// Nota prevista the version stored beside her Reação ("Ana: previsto ★ 4 · gostou", "Bruno: previsto ★ 3,5 · deu
+// ★ 3"). A Presente with only one of the two has that one; the engine leaves out who has neither. A chosen film with
+// no card (outside the Recomendação, or not among the films shown) has a block of its own above the cards,
+// `ChosenFilm`, with its title, its ClassInd and the compact Ficha técnica, as on a card (#572), and the same lines.
+// What a Presente said of it in the Feedback goes under her line, in the clerk's hand (#272). Each Presente is named
+// as the Cartaz names her ("Você", #277), and who has no Reação closes the lines, muted ("Iara e Teo: sem reação",
+// #272): the head lists every Presente.
+
+/** The film's title level: 2 alone, 3 under a section's title. */
+type BillboardChosenLevel = 2 | 3
+
+/** The Presentes' lines, under a title of the caller's, each with her
+ * avatar in the Session's colour. */
+function Lines({
+  reactions,
+  people,
+}: {
+  reactions: readonly BillboardReaction[]
+  people: readonly BillboardPerson[]
+}) {
+  const known = new Map(people.map((p) => [p.slug, p]))
+  const reacted = new Set(reactions.map((r) => r.person))
+  const silent = people.filter((p) => !reacted.has(p.slug))
+  const kind = useTitleKind()
+  return (
+    <ul aria-label={CHOSEN.title(kind)} className="flex flex-col gap-1.5">
+      {reactions.map((reaction) => {
+        const person = known.get(reaction.person)
+        return (
+          <li
+            key={reaction.person}
+            className="flex items-start gap-2 text-body-m tabular-nums text-pretty"
+          >
+            {person && (
+              <span aria-hidden="true" className="mt-px inline-flex">
+                <Avatar person={person} />
+              </span>
+            )}
+            <span className="flex flex-col gap-1">
+              <span>
+                <ReactionLine
+                  name={person?.label ?? reaction.person}
+                  reaction={reaction}
+                />
+              </span>
+              {reaction.comment && (
+                <span className="text-body-m text-fg">
+                  {CHOSEN.comment(reaction.comment)}
+                </span>
+              )}
+            </span>
+          </li>
+        )
+      })}
+      {silent.length > 0 && (
+        <li className="text-caption text-fg-2">
+          {CHOSEN.noReaction(BILLBOARD.names(silent))}
+        </li>
+      )}
+    </ul>
+  )
+}
+
+export function ChosenReactions({
+  reactions,
+  people,
+  level = 2,
+  bare = false,
+}: {
+  reactions: readonly BillboardReaction[]
+  people: readonly BillboardPerson[]
+  level?: BillboardChosenLevel
+  /** The lines alone, under a title of the caller's: the told Session's
+   * "Sessão contada" (#272, #1043). */
+  bare?: boolean
+}) {
+  const Heading = level === 3 ? 'h4' : 'h3'
+  const kind = useTitleKind()
+  if (reactions.length === 0) return null
+  if (bare) return <Lines reactions={reactions} people={people} />
+  return (
+    <div className="flex flex-col gap-2 border-t border-line pt-3">
+      <Heading className="text-control-s text-fg-2 uppercase">
+        {CHOSEN.title(kind)}
+      </Heading>
+      <Lines reactions={reactions} people={people} />
+    </div>
+  )
+}
+
+/** The chosen film when no card shows it: its title, then each line.
+ * Nothing when a card shows it or there is none. */
+function ChosenFilm({
+  chosen,
+  people,
+}: {
+  chosen: BillboardChosen | undefined
+  people: readonly BillboardPerson[]
+}) {
+  const kind = useTitleKind()
+  if (!chosen) return null
+  const id = `escolhido-${chosen.id}`
+  return (
+    <section
+      aria-labelledby={id}
+      className="flex flex-col gap-2 rounded-md border border-line bg-raised p-4"
+    >
+      <h2 id={id} className="text-control-s text-fg-2 uppercase">
+        {CHOSEN.title(kind)}
+      </h2>
+      <div className="flex items-center gap-2">
+        <FilmTitle
+          as="p"
+          title={chosen.title}
+          year={chosen.year}
+          titleClassName="text-title-m"
+        />
+        {chosen.details.ageRating && (
+          <AgeRating rating={chosen.details.ageRating} />
+        )}
+      </div>
+      <FilmDetails details={chosen.details} density="compact" />
+      {chosen.reactions.length > 0 && (
+        <Lines reactions={chosen.reactions} people={people} />
+      )}
+    </section>
+  )
+}
+
+// One film of the Cartaz (DESIGN.md, Linha do Cartaz; #2957): a row with the poster, the title, year and length, one
+// Nota and the strongest reason. A tap unfolds, in place, each Presente's reasons with their Força and Fonte and, while
+// the Session takes a reply, Trocar and Já vi; "Ver detalhes" there opens the film's sheet. Inside a section by Motivo
+// (#183) the title is a level below the section's.
+
+/** The film's title level: 2 alone, 3 under a section's title. */
+type Level = 2 | 3
+
+const byslug = (people: readonly BillboardPerson[]) =>
+  new Map(people.map((p) => [p.slug, p]))
+
+/** Their names as the Cartaz says them: the Dono who looks is "Você"
+ * (#277). */
+const namesOf = (people: readonly BillboardPerson[]) => BILLBOARD.names(people)
+
+/** The row's state: TROCAR, or JÁ VI with the initials of who saw it when
+ * not every Presente did (#272). A Já visto the engine knows, with no Já vi
+ * marked on this Cartaz, is VISTO ANTES with the initials of who saw it,
+ * always (#272). */
+type Stamp =
+  | { kind: 'swap' }
+  | { kind: 'seen'; who: BillboardPerson[] }
+  | { kind: 'seenBefore'; who: BillboardPerson[] }
+
+/** TROCAR or JÁ VI, with who saw it unless everyone did. */
+function StateStamp({ stamp, everyone }: { stamp: Stamp; everyone: boolean }) {
+  const { card } = BILLBOARD
+  if (stamp.kind === 'swap')
+    return <StateBadge kind="swap">{card.swapStamp}</StateBadge>
+  const marked = stamp.kind === 'seen'
+  return (
+    <StateBadge kind="seen" className="inline-flex items-center gap-1.5">
+      {marked ? card.seenStamp : card.seenBeforeStamp}
+      {(!everyone || !marked) && (
+        <>
+          <span aria-hidden="true" className="inline-flex gap-0.5">
+            {stamp.who.map((p) => (
+              <Avatar key={p.slug} person={p} />
+            ))}
+          </span>
+          <span className="sr-only">
+            {(marked ? card.seenStampWho : card.seenBeforeStampWho)(
+              stamp.who.map((p) => p.label),
+            )}
+          </span>
+        </>
+      )}
+    </StateBadge>
+  )
+}
+
+/** The words of state in the row: novo (#380), aposta (#178), trocar, já
+ * vi. Nothing without one, so most rows keep one height. */
+function RowStamps({
+  film,
+  stamp,
+  everyone,
+}: {
+  film: BillboardFilm
+  stamp: Stamp | null
+  everyone: boolean
+}) {
+  const { card } = BILLBOARD
+  if (!film.new && !film.bet && !stamp) return null
+  return (
+    <>
+      {film.new && <NewBadge />}
+      {film.bet && (
+        <StateBadge kind="pick">
+          {card.bet}
+          <span className="sr-only">. {card.betHint}</span>
+        </StateBadge>
+      )}
+      {stamp && <StateStamp stamp={stamp} everyone={everyone} />}
+    </>
+  )
+}
+
+/** Year and length, then one Nota: the one the app expects of who looks,
+ * else IMDb's. */
+function RowFacts({
+  film,
+  people,
+}: {
+  film: BillboardFilm
+  people: readonly BillboardPerson[]
+}) {
+  const you = people.find((p) => p.owner)?.slug
+  const mine = film.predictedRatings.find((p) => p.person === you)
+  return (
+    <p className="text-caption text-fg-2 tabular-nums">
+      {rowFacts(film.chips).map((fact) => `${fact} · `)}
+      {mine ? (
+        <Stars
+          rating={mine.value}
+          confidence={mine.confidence}
+          predicted
+          forYou
+        />
+      ) : (
+        BILLBOARD.card.rowImdb(film.imdbRatingText)
+      )}
+    </p>
+  )
+}
+
+/** The strongest reason, in the engine's words, two lines at most; each
+ * Presente's own are one tap away. */
+function RowReason({
+  film,
+  people,
+  shared,
+}: {
+  film: BillboardFilm
+  people: readonly BillboardPerson[]
+  /** What its section's title already says. */
+  shared: ReadonlySet<string>
+}) {
+  const kind = useTitleKind()
+  const line = strongestLine(film.lines, shared)
+  const look =
+    'line-clamp-2 text-caption text-pretty wrap-anywhere min-[560px]:text-body-m'
+  if (!line)
+    return (
+      <p className={`${look} text-fg-2`}>
+        {film.cautiousBetReason ??
+          (film.bet && film.predictedRatings.length === 0
+            ? BILLBOARD.card.betNone
+            : BILLBOARD.card.noFact(kind))}
+      </p>
+    )
+  const known = byslug(people)
+  const who = line.people.flatMap((slug) => known.get(slug) ?? [])
+  return (
+    <p className={`${look} text-fg`}>
+      <span className="mr-2">
+        <StrengthMark strength={line.strength} against={line.against} />
+      </span>
+      {who.length > 0 && who.length < people.length && `${namesOf(who)}: `}
+      <EvidenceText text={line.text} />
+      {line.against && (
+        <>
+          {' '}
+          <AgainstMark />
+        </>
+      )}
+    </p>
+  )
+}
+
+/** The film's facts as the title page writes them, one line of text split
+ * by "·" (#2832), the IMDb last as its link, then the ClassInd badge
+ * (#572). In a Session with a child, the badge is the rating that let the
+ * film in, with where it came from (#1094). */
+function BillboardCardFacts({ film }: { film: BillboardFilm }) {
+  const { card } = BILLBOARD
+  return (
+    <p className="text-caption text-fg-2 tabular-nums wrap-anywhere">
+      {film.chips.map((fact) => `${fact} · `)}
+      <AppLink
+        href={film.imdbUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mr-2 inline-flex min-h-control items-center text-fg underline decoration-line-strong underline-offset-3 hover:decoration-fg"
+      >
+        {card.imdb(film.imdbRatingText, film.votesText)}
+      </AppLink>
+      {film.childRating ? (
+        <span className="inline-flex items-center gap-1.5 align-middle">
+          <AgeRating rating={film.childRating.rating} />
+          {ratingOrigin(film.childRating.from)}
+        </span>
+      ) : (
+        film.details.ageRating && (
+          <span className="inline-flex align-middle">
+            <AgeRating rating={film.details.ageRating} />
+          </span>
+        )
+      )}
+    </p>
+  )
+}
+
+/** A film the Falta let in by relaxing a Restrição (#358) says what puts
+ * it outside the request, with the alert mark the Falta's notice carries
+ * (#1229): the label above still says what was asked. */
+function OutsideRequest({ film }: { film: BillboardFilm }) {
+  if (!film.outsideRequest) return null
+  return (
+    <p className="flex items-start gap-1.5 text-caption text-fg">
+      <Icon name="alert" size={16} className="mt-px shrink-0 text-error" />
+      <span>{BILLBOARD.card.outsideRequest(film.outsideRequest)}</span>
+    </p>
+  )
+}
+
+/** The synopsis, in English when TMDB has no pt-BR one (#385): a screen
+ * reader reads it in English. */
+function Synopsis({ film }: { film: BillboardFilm }) {
+  if (!film.synopsis) return null
+  return (
+    <p
+      lang={film.synopsisLanguage}
+      className="max-w-[60ch] text-body-m text-pretty"
+    >
+      {film.synopsis}
+    </p>
+  )
+}
+
+/** Whether a film has any reason of its own to show. */
+const hasReason = (film: BillboardFilm, without: readonly BillboardPerson[]) =>
+  film.lines.length > 0 ||
+  without.length > 0 ||
+  film.predictedRatings.length > 0 ||
+  Boolean(film.cautiousBetReason)
+
+const lineKeyOf = (line: BillboardLine) =>
+  `${line.people.join(' ')}:${line.text}`
+
+type WhyProps = {
+  film: BillboardFilm
+  people: readonly BillboardPerson[]
+  open: boolean
+}
+
+/** Each Presente's reasons, in the open row, with no heading of their own
+ * (#1644): the lines first, one per Presente (the engine gives each one,
+ * the section's Motivo first, else her strongest), else "sem fato", then
+ * the Nota prevista. "Como chegamos nisso" stays in the film's sheet. The
+ * list keeps "Por que cada um vai gostar" as its name for a screen
+ * reader. */
+function Why({ film, people, open }: WhyProps) {
+  const { card } = BILLBOARD
+  const kind = useTitleKind()
+  const known = byslug(people)
+  const without = film.withoutFact.flatMap((slug) => known.get(slug) ?? [])
+  if (!hasReason(film, without)) return null
+  // An Aposta nobody has a Nota prevista for says so in one sentence
+  // (#1349), not "sem fato sobre este filme" after the line of who has none.
+  const betNone = film.bet && film.predictedRatings.length === 0
+  const label = !open
+    ? card.whyClosed
+    : people.length === 1
+      ? card.whyAlone
+      : card.why
+  const listed =
+    Boolean(film.cautiousBetReason) ||
+    film.lines.length > 0 ||
+    without.length > 0
+  return (
+    <div className="flex flex-col gap-2">
+      {listed && (
+        <ul aria-label={label} className="flex flex-col gap-2.25">
+          {film.cautiousBetReason && (
+            <li className="text-body-m text-fg-2">{film.cautiousBetReason}</li>
+          )}
+          {film.lines.map((line) => (
+            <BillboardEvidence
+              key={lineKeyOf(line)}
+              line={line}
+              people={known}
+            />
+          ))}
+          {without.length > 0 && (
+            <li className="text-body-m text-fg-2">
+              {betNone
+                ? card.betNone
+                : card.withoutFact(namesOf(without), kind)}
+            </li>
+          )}
+        </ul>
+      )}
+      <Predicted
+        ratings={film.predictedRatings}
+        people={people}
+        explain={false}
+      />
+    </div>
+  )
+}
+
+/** The Vontade and comments the Dono gave the film in this Session, kept
+ * in sight after a redo and once it is closed (#272). */
+function Notes({
+  notes,
+  marking,
+}: {
+  notes: BillboardNotes
+  /** The Session takes marks: the Vontade is in its control. */
+  marking: boolean
+}) {
+  const { card } = BILLBOARD
+  const stars = marking ? null : notes.stars
+  if (stars === null && notes.comments.length === 0) return null
+  return (
+    <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-caption text-fg-2">
+      <span className="text-control-s uppercase">
+        {marking ? card.notesComments : card.notes}
+      </span>
+      {stars !== null && <span className="text-fg">{interestText(stars)}</span>}
+      {notes.comments.map((comment) => (
+        <q key={comment} className="text-fg">
+          {comment}
+        </q>
+      ))}
+    </p>
+  )
+}
+
+/** Who marked Já vi, and who the engine knows saw it (#272); the row's
+ * stamp from them, or Trocar's. */
+function stampOf(
+  film: BillboardFilm,
+  people: readonly BillboardPerson[],
+  marks: FilmMarks | undefined,
+): { seen: BillboardPerson[]; stamp: Stamp | null } {
+  // A Já vi with no Nota is no mark (#1542).
+  const marked = marks ? ratedSeen(marks) : []
+  const seenBy = new Set([...marked, ...film.seen])
+  const seen = people.filter((p) => seenBy.has(p.slug))
+  const stamp: Stamp | null = marks?.swap
+    ? { kind: 'swap' }
+    : seen.length === 0
+      ? null
+      : marked.length > 0
+        ? { kind: 'seen', who: seen }
+        : { kind: 'seenBefore', who: seen }
+  return { seen, stamp }
+}
+
+type FilmRowProps = {
+  film: BillboardFilm
+  people: readonly BillboardPerson[]
+  first: boolean
+  level?: Level
+  shared: ReadonlySet<string>
+  /** Absent, as `onChange`, when the Session takes no reply (it has its
+   * Feedback). */
+  marks?: FilmMarks
+  onChange?: (marks: FilmMarks) => void
+}
+
+/** The row's title, whose button stretches over the closed row. */
+function RowTitle({
+  id,
+  film,
+  level,
+  open,
+  toggle,
+}: {
+  id: string
+  film: BillboardFilm
+  level: 2 | 3
+  open: boolean
+  toggle: () => void
+}) {
+  const Title = level === 3 ? 'h3' : 'h2'
+  return (
+    <Title id={id} className="scroll-mt-24 text-title-s wrap-anywhere">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={`${id}-motivos`}
+        onClick={toggle}
+        className="line-clamp-2 cursor-pointer text-left outline-none after:absolute after:inset-0 after:rounded-md focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand-ink"
+      >
+        <span className="text-fg-2 tabular-nums">{film.position} </span>
+        {film.title}
+      </button>
+    </Title>
+  )
+}
+
+/** A film of the Cartaz (#2957). The title is the button, stretched over
+ * the closed row; the one film everyone already told opens by itself. */
+function FilmRow(props: FilmRowProps) {
+  const { film, people, first, level = 2, shared, marks } = props
+  const { seen, stamp } = stampOf(film, people, marks)
+  const [open, setOpen] = useState(Boolean(film.reactions))
+  const fraction = useContext(PlaybackFractions)[film.id]
+  const id = `filme-${film.id}`
+  return (
+    <article aria-labelledby={id} data-swap={marks?.swap || undefined}>
+      <div className="group/row relative flex gap-2.5 p-2.5 hover:bg-sunken">
+        <Poster
+          src={film.poster}
+          title={film.title}
+          fraction={fraction}
+          sizes="56px"
+          priority={first}
+          className={`w-14 shrink-0 self-start rounded-sm ${marks?.swap ? 'opacity-60' : ''}`}
+        />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <RowTitle
+            id={id}
+            film={film}
+            level={level}
+            open={open}
+            toggle={() => setOpen(!open)}
+          />
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <RowFacts film={film} people={people} />
+            <RowStamps
+              film={film}
+              stamp={stamp}
+              everyone={seen.length === people.length}
+            />
+          </div>
+          <OutsideRequest film={film} />
+          {film.nomination && (
+            <p className="text-caption text-fg">{film.nomination}</p>
+          )}
+          {!open && <RowReason film={film} people={people} shared={shared} />}
+        </div>
+        <InlineIcon
+          name="chevron"
+          className={`size-5 shrink-0 self-center text-fg-2 transition-[rotate] motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+        />
+      </div>
+      {/* Mounted while closed, so `aria-controls` always finds it. */}
+      <div id={`${id}-motivos`} hidden={!open}>
+        {open && <OpenRow {...props} />}
+      </div>
+    </article>
+  )
+}
+
+/** What a tap shows: each Presente's reasons, the marks, what the Session
+ * says of the film, and the way to everything else about it. */
+function OpenRow({ film, people, level = 2, marks, onChange }: FilmRowProps) {
+  const marking = marks !== undefined && onChange !== undefined
+  return (
+    <div className="flex flex-col gap-3 px-2.5 pt-1.5 pb-3 min-[560px]:pl-20">
+      <Why film={film} people={people} open={marking} />
+      {marking && (
+        <FilmMarksControls
+          film={film}
+          people={people}
+          marks={marks}
+          onChange={onChange}
+        />
+      )}
+      {film.reactions && (
+        <ChosenReactions
+          reactions={film.reactions}
+          people={people}
+          level={level}
+        />
+      )}
+      {film.notes && <Notes notes={film.notes} marking={marking} />}
+      <div className="flex flex-col">
+        <BillboardCardFacts film={film} />
+        {/* What the Session says of it, which the film's sheet does not:
+            the Casa's Coleção (#656) and its Lista (#502). */}
+        {[film.collection, film.householdList].map(
+          (note) =>
+            note && (
+              <p key={note} className="text-caption text-fg">
+                {note}
+              </p>
+            ),
+        )}
+      </div>
+      <div className="flex flex-wrap gap-x-3">
+        <FilmSheet
+          film={film}
+          people={people}
+          marks={marks}
+          onChange={onChange}
+        />
+        {people.length > 1 && <GroupExplanation film={film} />}
+      </div>
+    </div>
+  )
+}
+
+/** "Ver detalhes": the film's sheet, on "Fatos de cada um", with the
+ * Vontade de ver and Comentar while the Session takes a reply (#1533). */
+function FilmSheet({
+  film,
+  people,
+  marks,
+  onChange,
+}: Pick<FilmRowProps, 'film' | 'people' | 'marks' | 'onChange'>) {
+  const [open, setOpen] = useState(false)
+  const body = usePageBody()
+  return (
+    <>
+      <SessionButton
+        type="button"
+        variant="link"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        {BILLBOARD.card.details}
+      </SessionButton>
+      {open &&
+        body !== null &&
+        // Out of the Cartaz's form: the page in it posts forms of its own,
+        // never nested in the reply's.
+        createPortal(
+          <SessionFilmSheet
+            id={film.id}
+            presentes={{ people, sheet: film }}
+            section="people"
+            onClose={() => setOpen(false)}
+            actions={
+              <>
+                {marks && onChange && (
+                  <SheetMarks
+                    film={film}
+                    people={people}
+                    marks={marks}
+                    onChange={onChange}
+                  />
+                )}
+                <CardWantedToggle film={film.id} className="" />
+              </>
+            }
+          />,
+          body,
+        )}
+    </>
+  )
+}
+
+/** A room may look at the catalog, never the Dono's tabs or the notes
+ * behind the dialog. Closing it restores focus without navigating away. */
+function GroupExplanation({ film }: { film: BillboardFilm }) {
+  const session = useContext(GroupSession)
+  const [open, setOpen] = useState(false)
+  if (!session) return null
+  return (
+    <>
+      <SessionButton
+        type="button"
+        variant="link"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        {groupWhy}
+      </SessionButton>
+      <Modal
+        open={open}
+        onClose={() => setOpen(false)}
+        look="reading"
+        label={groupWhy}
+      >
+        <div className="flex flex-col gap-3">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setOpen(false)}
+          >
+            Voltar ao Cartaz
+          </Button>
+          <h2 className="text-title-l">{film.title}</h2>
+          <h3 className="text-title-m">{groupWhy}</h3>
+          {groupReasons(film, session).map((line) => (
+            <p className="text-body-m" key={line}>
+              {line}
+            </p>
+          ))}
+          <GroupDetails film={film} />
+        </div>
+      </Modal>
+    </>
+  )
+}
+
+function GroupDetails({ film }: { film: BillboardFilm }) {
+  return (
+    <details>
+      <summary className="min-h-control cursor-pointer text-control-m text-brand-ink">
+        Ver detalhes
+      </summary>
+      <div className="flex flex-col gap-3">
+        <Synopsis film={film} />
+        <BillboardCardFacts film={film} />
+        <FilmDetails details={film.details} />
+        {film.watchProviders && (
+          <WatchProvidersBlock providers={film.watchProviders} />
+        )}
+        {film.trailer && (
+          <TrailerPlayer trailer={film.trailer} title={film.title} />
+        )}
+      </div>
+    </details>
+  )
+}
+
+// What the tag Restrições took out of the top (#538), on an open Cartaz: one line after the last film ("34 tirados
+// pelos limites", #2957) that opens the list by Restrição, with "Trazer de volta" per film. Pressing it marks the film;
+// Enviar sends `trazer: <id>`, and the redo brings the film back at the end of the list, keeping the rest. Nothing
+// when the version took nothing out or the Session is closed.
+
+type BillboardRemovedProps = {
+  billboard: BillboardModel
+  /** The films marked to come back. */
+  bringBack: readonly string[]
+  onChange: (bringBack: string[]) => void
+}
+
+/** The marks with `id` toggled, in the order pressed. */
+const toggled = (bringBack: readonly string[], id: string) =>
+  bringBack.includes(id)
+    ? bringBack.filter((other) => other !== id)
+    : [...bringBack, id]
+
+/** One film the Restrições took out, with the way back. */
+function RemovedFilm({
+  film,
+  on,
+  toggle,
+}: {
+  film: NonNullable<BillboardModel['removed']>[number]['films'][number]
+  on: boolean
+  toggle: () => void
+}) {
+  return (
+    <li className="flex items-center justify-between gap-2.5 px-2.5 py-1.5">
+      <span className="min-w-0 text-body-m wrap-anywhere">
+        {film.title}
+        {film.tag !== null && (
+          <span className="block text-caption text-fg-2">{film.tag}</span>
+        )}
+      </span>
+      <SessionButton
+        type="button"
+        aria-pressed={on}
+        aria-label={REMOVED.bringBackLabel(film.title)}
+        onClick={toggle}
+        variant="toggle-subtle"
+        className="shrink-0"
+      >
+        {on ? REMOVED.brought : REMOVED.bringBack}
+      </SessionButton>
+    </li>
+  )
+}
+
+function RemovedStrip({
+  billboard,
+  bringBack,
+  onChange,
+}: BillboardRemovedProps) {
+  if (!billboard.open || !billboard.removed?.length) return null
+  const back = new Set(bringBack)
+  const count = billboard.removed.reduce((n, { films }) => n + films.length, 0)
+  return (
+    <details className="group/removed">
+      {/* The Cartaz's fold: 44px, the chevron turned up open (#1359). */}
+      <summary className="flex min-h-control cursor-pointer list-none items-center gap-1.5 text-control-s text-fg-2 [&::-webkit-details-marker]:hidden">
+        <span>{removedLine(count)}</span>
+        <InlineIcon
+          name="chevron"
+          className="size-4 shrink-0 transition-[rotate] group-open/removed:rotate-180 motion-reduce:transition-none"
+        />
+      </summary>
+      <div className="flex flex-col gap-3 pt-1.5">
+        <p className="text-caption text-fg-2">{REMOVED.hint}</p>
+        {billboard.removed.map((group) => (
+          <section
+            key={group.constraint}
+            aria-labelledby={`tirados-${group.constraint}`}
+            className="flex flex-col gap-2"
+          >
+            <h2 id={`tirados-${group.constraint}`} className="text-title-s">
+              {group.text}
+            </h2>
+            <ul className="divide-y divide-line rounded-md border border-line bg-raised">
+              {group.films.map((film) => (
+                <RemovedFilm
+                  key={film.id}
+                  film={film}
+                  on={back.has(film.id)}
+                  toggle={() => onChange(toggled(bringBack, film.id))}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </details>
+  )
+}
+
+/** The strip at the top of the Cartaz: the Falta [shortfall] (#357), when
+ * fewer films passed than asked or a Restrição was relaxed to fill the list
+ * ("Acabaram os parecidos com Home Alone; entraram 3 de antes de 1990"),
+ * and then the Recomendação's warnings, each once (#550): a Veto the
+ * request lifted, a Clima outside the vocabulary, a source without its key.
+ * Nothing without either, or once the Session is closed. A source with
+ * no key is said in plain words, without its variable (#1036); OMDb's,
+ * in a Session with a child, as the child's rule (#1094).
+ *
+ * The Falta is an `alert` notice (#1229): the request's label above still
+ * says what was asked, and the list does not match it. When a card came
+ * in from outside the request, it says the cards are marked. */
+function ShortfallStrip({ billboard }: { billboard: BillboardModel }) {
+  const warnings = warningsOf(billboard, false)
+  if (!billboard.open || (!billboard.shortfall && warnings.length === 0))
+    return null
+  const marked = billboard.films.some((film) => film.outsideRequest)
+  return (
+    <div className="flex flex-col gap-1.5">
+      {billboard.shortfall && (
+        <Notice tone="alert">
+          {billboard.shortfall}
+          {marked && ` ${BILLBOARD.shortfallMarked}`}
+        </Notice>
+      )}
+      {warnings.length > 0 && <Warnings warnings={warnings} />}
+    </div>
+  )
+}
+
+/** The warnings about the server's setup (a source with no key, one that
+ * did not answer), at the Cartaz's foot (#1407): they are no fact of the
+ * night, and on top they pushed the films down. */
+function SetupStrip({ billboard }: { billboard: BillboardModel }) {
+  const warnings = warningsOf(billboard, true)
+  if (!billboard.open || warnings.length === 0) return null
+  return <Warnings warnings={warnings} />
+}
+
+/** The version's warnings in plain words: the setup's or the night's. */
+const warningsOf = (billboard: BillboardModel, setup: boolean) =>
+  plainWarnings(
+    (billboard.warnings ?? []).filter((w) => isSetupWarning(w) === setup),
+    childLimitOf(billboard.request),
+  )
+
+function Warnings({ warnings }: { warnings: readonly string[] }) {
+  return (
+    <Notice>
+      {warnings.map((warning) => (
+        <span key={warning} className="block">
+          {warning}
+        </span>
+      ))}
+    </Notice>
+  )
+}
+
+// The pieces of the Cartaz above the cards. The Força's dots are
+// the app's one mark, `StrengthMark` of `ds/evidence-line.tsx` (#1216).
+
+/** The three Forças in words, behind a "?" (#272): the Presentes are in
+ * the page's head, and the key is for who asks. A panel under the "?"
+ * (`ds/popover.tsx`, #2745) that never falls off the screen (#966). */
+function Legend() {
+  const kind = useTitleKind()
+  return (
+    <Popover
+      label={BILLBOARD.legend}
+      align="end"
+      triggerClassName="grid size-control cursor-pointer place-items-center self-end rounded-full border border-line bg-raised text-control-m text-fg"
+      trigger="?"
+      popupClassName="w-max max-w-[320px]"
+    >
+      <LegendKey kind={kind} />
+    </Popover>
+  )
+}
+
+/** The key itself: what the dots and the "pesa contra" say. Behind the
+ * Cartaz's "?" (`Legend`) and, on the Session's page, a row of the head's
+ * ⋯ menu (#1509). */
+export function LegendKey({ kind }: { kind: TitleKind }) {
+  return (
+    <div className="flex flex-col gap-2 text-caption text-fg-2">
+      <p>{BILLBOARD.legendLead}</p>
+      <ul className="flex flex-col gap-1.5">
+        {(['strong', 'moderate', 'weak'] as const).map((level) => (
+          <li key={level} className="inline-flex items-center gap-2">
+            <StrengthMark strength={level} />
+            {BILLBOARD.strength[level]}
+          </li>
+        ))}
+      </ul>
+      <p>
+        <AgainstMark /> {BILLBOARD.againstLegend(kind)}
+      </p>
+    </div>
+  )
+}
+
+/** What changed since the version she replied to (`since`, #1092), in
+ * one line ("Refeito: 2 saíram, 2 novos."), with why each film left
+ * behind "por quê", the title in the clerk's hand. Nothing on a first
+ * version. `why`: the toast's "por quê" brought her here (#1217), so the
+ * fold comes open, in view, with the focus on it. `focus`: the toast
+ * closed with the focus in it (#1286), so the focus comes to the line,
+ * where the toast's words still are, never lost to the page. */
+export function Dropped({
+  billboard,
+  since,
+  why = false,
+  focus = false,
+}: {
+  billboard: BillboardModel
+  since?: number
+  why?: boolean
+  focus?: boolean
+}) {
+  const { left, dropped, arrived } = redoneSince(billboard, since)
+  const fold = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    if (why) fold.current?.scrollIntoView({ block: 'center' })
+    if (why || focus) fold.current?.focus({ preventScroll: true })
+  }, [why, focus])
+  if (left === 0 && arrived === 0) return null
+  const line = BILLBOARD.redone(left, arrived)
+  if (dropped.length === 0)
+    return (
+      <p
+        ref={(p) => {
+          fold.current = p
+        }}
+        tabIndex={-1}
+        className="text-caption text-fg-2 outline-none"
+      >
+        {line}
+      </p>
+    )
+  return (
+    <details open={why || undefined} className="text-caption text-fg-2">
+      <summary
+        ref={fold}
+        className="flex min-h-control cursor-pointer list-none flex-wrap items-center gap-x-2 [&::-webkit-details-marker]:hidden"
+      >
+        <span>{line}</span>
+        <span className="font-semibold text-fg underline underline-offset-2">
+          {BILLBOARD.redoneWhy}
+        </span>
+      </summary>
+      <ul className="flex flex-col gap-1 pb-1.5">
+        {dropped.map((d) => (
+          <li key={d.id}>
+            {BILLBOARD.dropped}{' '}
+            <span className="text-body-m text-fg">{d.title}</span> ({d.reason})
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+/** How long the Refeito stays on its own (#1286), as the Filtros' toast. */
+const REDONE_MS = 6000
+
+/** Right after Enviar (#934): "Refeito: 2 saíram, 2 novos." in the house
+ * toast (`ds/toast.tsx`), in the ok Notice's look (#1351), at the top of
+ * the Cartaz's own bar, never a second bar stacked on it (#1449), so the
+ * Dono sees the list changed wherever the page lands; it closes by itself
+ * after a few seconds, held while the pointer or the focus is on it
+ * (#1286). While it shows, the line on the Cartaz does not (#1217): its
+ * "por quê" closes the toast and opens that line's fold. The focus comes
+ * to it once, so a screen reader hears it (#1091). */
+function RedoneToast({
+  billboard,
+  since,
+  onClose,
+  onWhy,
+  docked = false,
+}: {
+  billboard: BillboardModel
+  since?: number
+  /** At the top of the Cartaz's Enviar bar (#1449). */
+  docked?: boolean
+  /** `focused`: the focus was in the toast as it closed (#1286). */
+  onClose: (focused: boolean) => void
+  onWhy: () => void
+}) {
+  const { left, dropped, arrived } = redoneSince(billboard, since)
+  if (left === 0 && arrived === 0) return null
+  return (
+    <ToastRegion focusOnMount docked={docked}>
+      <Toast
+        tone="ok"
+        message={BILLBOARD.redone(left, arrived)}
+        action={dropped.length > 0 ? BILLBOARD.redoneWhy : undefined}
+        onAction={onWhy}
+        onClose={() => onClose(focusInToast())}
+        closeAfter={REDONE_MS}
+      />
+    </ToastRegion>
+  )
+}
 
 // The Cartaz [billboard] of a Session (`cartaz/__init__.py`, `cartaz.js`):
-// the request on the shelf label, the legend, what left the previous
+// the request on the request line, the legend, what left the previous
 // version, a card per film under the title of its Motivo (#183; a Session
 // from before has the cards alone) and, while the Session is open, the
 // reply: the marks on each card and in its film's sheet, and the bar with
@@ -56,10 +1970,11 @@ import { KitIcon } from './kit/icon'
 // renders the engine's `billboardModel` and builds the text
 // `answerBillboard` reads (`billboardText`).
 //
-// Enviar posts the text to `action`. The chat has no Cartaz of its own: the
-// MCP sends the Dono the Link da Sessão, and she answers here (#899).
+// Enviar posts the text to `action`. The chat has no Cartaz of its own: the MCP sends the Dono the Link da Sessão,
+// and she answers here (#899).
 
-type Props = {
+type BillboardProps = {
+  fractions?: Record<string, number>
   billboard: BillboardModel
   /** Where Enviar posts the text (field `texto`): the web. */
   action?: string
@@ -77,9 +1992,11 @@ type Props = {
   unread?: Unread
   /** After the last film, on the web: "Contar como foi" (#272). */
   after?: ReactNode
-  /** False when the page put the shelf label above already: the closed
-   * Session opens with it, over the tape given back (#346). */
+  /** False when the page put the request line above already: the closed
+   * Session opens with it, over the film they saw (#346). */
   request?: boolean
+  /** Editar pedido, beside what was asked, for whoever may (#2957). */
+  editPath?: string | null
   /** False when the page put the "?" of the Forças beside its title
    * (#934). */
   legend?: boolean
@@ -127,7 +2044,7 @@ function useMarks(
   return { marks, change }
 }
 
-/** The shelf label of the night, with the Painel on its line (`after`),
+/** The request line of the night, with the Painel on its line (`after`),
  * and the Dono's note, unless it only says the label again (#1407). What
  * she added since is no longer on it: the redo that used it said it
  * (#1407). Who came is not on it either: the page's head names them
@@ -142,8 +2059,8 @@ export function BillboardRequest({
   const items = askedParts(billboard.request)
   const speech = billboard.request.speech
   const note = speech && !repeatsLabel(speech, items) ? speech : null
-  if (items.length === 0 && note === null && after === undefined) return null
-  return <ShelfLabel items={items} note={note} after={after} />
+  if (items.length === 0 && note === null) return after || null
+  return <NightRequest items={items} note={note} after={after} />
 }
 
 /** The marks and the status line over them: a new mark clears it (#272,
@@ -156,7 +2073,11 @@ function useReplyMarks(billboard: BillboardModel, sent: boolean) {
 
 /** Enviar posts only a reply: with no mark, the status line says so. */
 const submitOf =
-  (text: string, post: Props['post'], setMessage: (m: string) => void) =>
+  (
+    text: string,
+    post: BillboardProps['post'],
+    setMessage: (m: string) => void,
+  ) =>
   (event: FormEvent<HTMLFormElement>) => {
     if (hasMarks(text)) {
       post?.onSubmit(event)
@@ -178,7 +2099,7 @@ function barMarks(billboard: BillboardModel, marks: Marks) {
 }
 
 /** The marks, the text they make and its sending. */
-function useBillboard({ billboard, sent = false, post }: Props) {
+function useBillboard({ billboard, sent = false, post }: BillboardProps) {
   const { message, setMessage, marks, change } = useReplyMarks(billboard, sent)
   const text = replyText(billboard, marks)
   return {
@@ -192,10 +2113,12 @@ function useBillboard({ billboard, sent = false, post }: Props) {
 
 type Reply = ReturnType<typeof useBillboard>
 
-export function Billboard(props: Props) {
+export function Billboard(props: BillboardProps) {
   return (
     <BillboardKind value={titleKind(props.billboard)}>
-      <KindedBillboard {...props} />
+      <PlaybackFractions value={props.fractions ?? {}}>
+        <KindedBillboard {...props} />
+      </PlaybackFractions>
     </BillboardKind>
   )
 }
@@ -209,7 +2132,7 @@ const isReplying = (billboard: BillboardModel) =>
   billboard.tonight?.confirmed !== true
 
 /** The Cartaz, inside its kind's words (#804). */
-function KindedBillboard(props: Props) {
+function KindedBillboard(props: BillboardProps) {
   const { billboard } = props
   const reply = useBillboard(props)
   const { marks } = reply
@@ -239,13 +2162,14 @@ function BillboardBody({
   unread,
   after,
   request = true,
+  editPath = null,
   legend = true,
   justSent = false,
   since,
   redoSaid = false,
   reply,
   replying,
-}: Props & { reply: Reply; replying: boolean }) {
+}: BillboardProps & { reply: Reply; replying: boolean }) {
   const { marks } = reply
   // The bar only once something is marked (#1533), or while it has
   // something to say: a send that runs, a question about the words.
@@ -278,7 +2202,7 @@ function BillboardBody({
     />
   )
   return (
-    <div className="flex flex-col gap-2xl">
+    <div className="flex flex-col gap-4">
       <PageTop
         billboard={billboard}
         shelf={
@@ -292,6 +2216,7 @@ function BillboardBody({
         }
         after={after}
         request={request}
+        editPath={editPath}
         legend={legend}
         redone={redone.line}
       />
@@ -318,14 +2243,14 @@ function ReplyForm({
   children: ReactNode
 }) {
   return (
-    <form
-      method="post"
+    <MutationForm
+      submit={replySubmit}
+      values={{ texto: text, acrescentar: addition }}
+
       action={action}
       onSubmit={onSubmit}
       aria-label={BILLBOARD.label}
     >
-      <input type="hidden" name="texto" value={text} />
-      <input type="hidden" name="acrescentar" value={addition} />
       {busy === undefined ? (
         children
       ) : (
@@ -333,12 +2258,12 @@ function ReplyForm({
           {children}
         </fieldset>
       )}
-    </form>
+    </MutationForm>
   )
 }
 
 /** Whether the page runs its script: the server's page has none. */
-const noStore = () => () => {}
+const billboardNoStore = () => () => {}
 
 /** The Refeito after her own Enviar (#934), said once (#1217): the toast
  * once the page runs its script, and the line over the list only when no
@@ -373,7 +2298,7 @@ function useRedone(
   if ((busy || typing) && toast === 'shown')
     set(focusInToast() ? 'focus' : 'closed')
   const scripted = useSyncExternalStore(
-    noStore,
+    billboardNoStore,
     () => true,
     () => false,
   )
@@ -396,6 +2321,47 @@ function useRedone(
   }
 }
 
+/** What was asked, with its edit, and the legend, in one row (#934): the films
+ * come first on a phone's screen. The Painel's line is in the page's ⋯
+ * (#1533). */
+function RequestLine({
+  billboard,
+  request,
+  editPath,
+  legend,
+}: {
+  billboard: BillboardModel
+  request: boolean
+  editPath: string | null
+  legend: boolean
+}) {
+  if (!request && !legend) return null
+  return (
+    <div className="flex items-start justify-between gap-2.5">
+      {request && (
+        <BillboardRequest
+          billboard={billboard}
+          after={
+            editPath !== null && (
+              <AppLink
+                href={editPath}
+                className={buttonVariants({ variant: 'link' })}
+              >
+                {SESSION_EDIT.menu}
+              </AppLink>
+            )
+          }
+        />
+      )}
+      {legend && (
+        <div className="flex shrink-0 items-center gap-2">
+          <Legend />
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** The web: the request beside the legend, what left, the shelf and what
  * comes after it. */
 function PageTop({
@@ -403,6 +2369,7 @@ function PageTop({
   shelf,
   after,
   request,
+  editPath,
   legend,
   redone,
 }: {
@@ -413,25 +2380,15 @@ function PageTop({
   shelf: ReactNode
   after: ReactNode
   request: boolean
+  editPath: string | null
   legend: boolean
 }) {
   return (
     <>
       {/* Nothing above the list (a told Session, no Painel, no Falta)
           leaves no empty band between two of the page's gaps (#1238). */}
-      <div className="flex flex-col gap-xs empty:hidden">
-        {/* One row (#934): the films come first on a phone's screen. The
-            Painel's line is in the page's ⋯ (#1533). */}
-        {(request || legend) && (
-          <div className="flex items-start justify-between gap-md">
-            {request && <BillboardRequest billboard={billboard} />}
-            {legend && (
-              <div className="flex shrink-0 items-center gap-sm">
-                <Legend />
-              </div>
-            )}
-          </div>
-        )}
+      <div className="flex flex-col gap-1.5 empty:hidden">
+        <RequestLine {...{ billboard, request, editPath, legend }} />
         <ShortfallStrip billboard={billboard} />
         {billboard.open && redone && (
           <Dropped
@@ -458,8 +2415,8 @@ type ShelfProps = {
   onEditAddition?: () => void
 }
 
-/** The shelf: why it is empty, what the Restrições took out, "Nada
- * agradou?", the Filme escolhido and the cards. */
+/** The shelf: why it is empty, "Nada agradou?", the Filme escolhido, the
+ * rows and, after them, what the Restrições took out. */
 function Shelf({
   billboard,
   replying,
@@ -474,49 +2431,37 @@ function Shelf({
         <p className="text-fg-2">{BILLBOARD.empty(titleKind(billboard))}</p>
       )}
       {replying && (
-        <>
-          <RemovedStrip
-            billboard={billboard}
-            bringBack={marks.bringBack ?? []}
-            onChange={(bringBack) => change({ ...marks, bringBack })}
-          />
-          <AskRequest
-            billboard={billboard}
-            marks={marks}
-            onAddition={(addition) => {
-              onEditAddition?.()
-              change({ ...marks, addition })
-            }}
-            onMoods={(moods) => change({ ...marks, moods })}
-          />
-        </>
+        <AskRequest
+          billboard={billboard}
+          marks={marks}
+          onAddition={(addition) => {
+            onEditAddition?.()
+            change({ ...marks, addition })
+          }}
+          onMoods={(moods) => change({ ...marks, moods })}
+        />
       )}
       <ChosenFilm chosen={billboard.chosen} people={billboard.attendees} />
-      <Cards
-        billboard={billboard}
-        replying={replying}
-        marks={marks}
-        change={change}
-      />
+      <GroupSession value={billboard}>
+        <Cards
+          billboard={billboard}
+          replying={replying}
+          marks={marks}
+          change={change}
+        />
+      </GroupSession>
+      {replying && (
+        <RemovedStrip
+          billboard={billboard}
+          bringBack={marks.bringBack ?? []}
+          onChange={(bringBack) => change({ ...marks, bringBack })}
+        />
+      )}
     </>
   )
 }
 
 type Film = BillboardModel['films'][number]
-
-/** A film without the lines and the "sem fato" its section says once. */
-const withoutShared = (
-  film: Film,
-  shared: ReadonlySet<string>,
-  without: ReadonlySet<string>,
-) =>
-  shared.size === 0 && without.size === 0
-    ? film
-    : {
-        ...film,
-        lines: film.lines.filter((l) => !shared.has(lineKey(l))),
-        withoutFact: film.withoutFact.filter((slug) => !without.has(slug)),
-      }
 
 /** A film's marks changed: Trocar follows a Já vi with `unseen`. */
 const filmChange =
@@ -539,128 +2484,108 @@ const filmChange =
       },
     })
 
-/** The lines a section's films share, said once above them, and its
- * Motivo's reason: the shared lines that do not weigh against. */
-function sectionLines(films: readonly Film[]) {
-  const shared = sharedLines(films)
-  const without = sharedWithoutFact(films)
-  return {
-    shared,
-    without,
-    own: new Set(shared.map(lineKey)),
-    none: new Set(without),
-    reason: shared.filter((line) => !line.against),
-  }
-}
-
 type CardsProps = {
   billboard: BillboardModel
-  /** The cards take marks (`isReplying`). */
+  /** The rows take marks (`isReplying`). */
   replying: boolean
   marks: Marks
   change: (next: Marks) => void
 }
 
-/** A card per film, under the section of its Motivo when there are
- * sections. */
+const NONE: ReadonlySet<string> = new Set()
+
+/** One block, a hairline between films. On the desktop, in two columns (#2982), an odd one out takes the line. */
+const ROWS =
+  'grid gap-px overflow-hidden rounded-md border border-line bg-line *:bg-raised min-[900px]:grid-cols-2 min-[900px]:*:last:odd:col-span-2'
+
+/** The rows, in one list, or in a list per Motivo when there are sections. */
 function Cards({ billboard, replying, marks, change }: CardsProps) {
   const grouped = billboard.sections.length > 0
+  const rows = (films: readonly Film[]) => {
+    const shared = grouped ? sharedLines(films) : NONE
+    return (
+      <div className={ROWS}>
+        {films.map((film) => (
+          <FilmRow
+            key={film.id}
+            film={film}
+            people={billboard.attendees}
+            first={film.id === billboard.films[0]?.id}
+            level={grouped ? 3 : 2}
+            shared={shared}
+            marks={replying ? marksOf(marks, film.id) : undefined}
+            onChange={
+              replying ? filmChange(billboard, marks, change, film) : undefined
+            }
+          />
+        ))}
+      </div>
+    )
+  }
+  if (billboard.films.length === 0) return null
+  if (!grouped) return rows(billboard.films)
   const byId = new Map(billboard.films.map((film) => [film.id, film]))
-  const card = (film: Film) => (
-    <BillboardCard
-      key={film.id}
-      film={film}
-      // The film's sheet says every line, the section's too (#1533).
-      whole={byId.get(film.id) ?? film}
-      people={billboard.attendees}
-      first={film.id === billboard.films[0]?.id}
-      level={grouped ? 3 : 2}
-      marks={replying ? marksOf(marks, film.id) : undefined}
-      onChange={
-        replying ? filmChange(billboard, marks, change, film) : undefined
-      }
-    />
-  )
-  if (!grouped) return <>{billboard.films.map((film) => card(film))}</>
-  // Each Motivo's reason: the lines for it its sections share, so a
-  // section that comes back ("Também ...") finds the one said above (#346).
-  const reasons = new Map<string, BillboardLine[]>()
+  const halves = halfSections(billboard.sections)
   return (
-    <>
-      {billboard.sections.map((section) => {
+    <div className="grid grid-cols-1 gap-3.5 min-[900px]:grid-cols-2">
+      {billboard.sections.map((section, index) => {
         const films = section.films.flatMap((id) => byId.get(id) ?? [])
-        const { shared, without, own, none, reason } = sectionLines(films)
-        if (reason.length > 0 && !reasons.has(section.title))
-          reasons.set(section.title, reason)
         return (
           <Section
             key={section.films[0]}
             section={section}
+            half={halves.has(index)}
             link={sectionLink(films)}
-            shared={shared}
-            without={without}
-            people={billboard.attendees}
           >
-            {films.map((film) =>
-              card(
-                withReason(
-                  withoutShared(film, own, none),
-                  // Said under this section's title already: not again.
-                  reason.length > 0 ? [] : (reasons.get(section.title) ?? []),
-                ),
-              ),
-            )}
+            {rows(films)}
           </Section>
         )
       })}
-    </>
+    </div>
   )
 }
 
-/** A card whose own lines all weigh against it says its Motivo's reason
- * too (#346): read alone, it shows why it is on the shelf. Only in a
- * section that comes back; its own section says the reason above its
- * cards. */
-const withReason = (film: Film, reason: readonly BillboardLine[]): Film =>
-  reason.length > 0 &&
-  film.lines.length > 0 &&
-  film.lines.every((line) => line.against)
-    ? { ...film, lines: [...reason, ...film.lines] }
-    : film
+/** On the desktop, two sections of one film each that follow one another
+ * share a line (#2982): their places. */
+function halfSections(sections: BillboardModel['sections']) {
+  const halves = new Set<number>()
+  const one = (index: number) => sections[index]?.films.length === 1
+  for (let index = 0; index < sections.length; index++)
+    if (one(index) && one(index + 1)) halves.add(index).add(++index)
+  return halves
+}
 
-/** A section by Motivo (DESIGN.md, Seção do Cartaz): the title beside a 4px bar
- * in ink (the stamp's violet for the Aposta), "Também ..." when
- * the Motivo was above already (#966), and its cards. */
+/** A section by Motivo (DESIGN.md, Linha do Cartaz): one line of title,
+ * "Também ..." when the Motivo was above already (#966), and its rows. */
 function Section({
   section,
+  half,
   link,
-  shared,
-  without,
-  people,
   children,
 }: {
   section: BillboardModel['sections'][number]
+  half: boolean
   /** The one elo its films' reasons go through, for the short title. */
   link: LineLink | null
-  shared: readonly BillboardLine[]
-  without: readonly string[]
-  people: readonly BillboardPerson[]
   children: ReactNode
 }) {
   const id = `secao-${section.films[0]}`
   const title = BILLBOARD.section.short(section.title, link)
   const bet = section.kind === 'bet'
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-lg">
+    <section
+      aria-labelledby={id}
+      className={cx(
+        'flex min-w-0 flex-col gap-2',
+        !half && 'min-[900px]:col-span-2',
+      )}
+    >
       <h2
         id={id}
-        className={`scroll-mt-24 text-title-l text-balance font-stretch-semi-condensed ${bet ? 'text-mark-ink' : 'text-fg'}`}
+        className={`scroll-mt-24 text-title-s text-balance ${bet ? 'text-mark-ink' : 'text-fg'}`}
       >
         {section.again ? BILLBOARD.section.again(title, section.kind) : title}
       </h2>
-      {(shared.length > 0 || without.length > 0) && (
-        <SharedLines lines={shared} without={without} people={people} />
-      )}
       {children}
     </section>
   )
@@ -679,80 +2604,326 @@ function sectionLink(films: readonly Film[]): LineLink | null {
   return links.size === 1 && only !== undefined ? only : null
 }
 
-/** An Evidência line by what it says and whose it is. */
-const lineKey = (line: BillboardLine) =>
-  `${line.people.join(' ')}:${line.strength}:${line.against}:${line.text}`
+// The example `/entrar` links to (#1178): one night's Cartaz, written here and nowhere else. The films, the Presentes
+// and every line are made up (the fixture's world: Iara, Teo, Helena Prado), so no real Pessoa's taste and no real
+// Sessão ever show to a visitor. The three films are the ones `/entrar` draws in its small Cartaz (`login.tsx`).
 
-/** The lines every film of a section has, when it has two films or more
- * (#272): said once under the title, so each card keeps what is its own. */
-function sharedLines(
-  films: readonly BillboardModel['films'][number][],
-): BillboardLine[] {
-  const [first, ...rest] = films
-  if (!first || rest.length === 0) return []
-  return first.lines.filter((line) =>
-    rest.every((film) => film.lines.some((l) => lineKey(l) === lineKey(line))),
+type ExampleLine = {
+  /** Whose Evidência it is. */
+  person: string
+  strength: EvidenceStrength
+  /** The engine's wording, without the name. */
+  text: string
+  source: string
+}
+
+type ExampleVote = {
+  person: string
+  /** Where she put the film in her Ordem ("1º"). */
+  place: string
+}
+
+type ExampleFilm = {
+  title: string
+  /** Year, length and genres. */
+  facts: readonly string[]
+  /** Each Presente's Nota prevista; nobody is guessed. */
+  predicted: readonly { person: string; value: number }[]
+  lines: readonly ExampleLine[]
+  /** The Presentes the app knows nothing of about this film. */
+  withoutFact: readonly string[]
+  votes: readonly ExampleVote[]
+}
+
+const FILMS: readonly ExampleFilm[] = [
+  {
+    title: 'Sal & Ferrugem',
+    facts: ['2019', '1h52', 'Aventura', 'Comédia'],
+    predicted: [
+      { person: 'Iara', value: 8.6 },
+      { person: 'Teo', value: 8.1 },
+    ],
+    lines: [
+      {
+        person: 'Iara',
+        strength: 'strong',
+        text: 'deu 5 estrelas a As Horas Lentas (2021), também de Helena Prado',
+        source: 'Letterboxd da Iara',
+      },
+      {
+        person: 'Teo',
+        strength: 'moderate',
+        text: 'dirigido por Helena Prado, como 2 filmes a que deu nota alta',
+        source: 'Wikidata',
+      },
+    ],
+    withoutFact: [],
+    votes: [
+      { person: 'Iara', place: '1º' },
+      { person: 'Teo', place: '1º' },
+    ],
+  },
+  {
+    title: 'Jardim Suspenso',
+    facts: ['2016', '1h38', 'Comédia', 'Romance'],
+    predicted: [{ person: 'Iara', value: 7.9 }],
+    lines: [
+      {
+        person: 'Teo',
+        strength: 'moderate',
+        text: 'está na lista do Letterboxd',
+        source: 'Letterboxd do Teo',
+      },
+      {
+        person: 'Iara',
+        strength: 'moderate',
+        text: 'deu 4,5 estrelas a Pequenos Milagres (2014); das 500 pessoas que deram 4 estrelas ou mais a ele, 62% fizeram o mesmo com este',
+        source: 'MovieLens',
+      },
+    ],
+    withoutFact: [],
+    votes: [
+      { person: 'Iara', place: '2º' },
+      { person: 'Teo', place: '3º' },
+    ],
+  },
+  {
+    title: 'Cais 2',
+    facts: ['2018', '1h45', 'Comédia'],
+    predicted: [{ person: 'Teo', value: 8.3 }],
+    lines: [
+      {
+        person: 'Teo',
+        strength: 'strong',
+        text: 'deu 4,5 estrelas a Cais (2015), da mesma série',
+        source: 'Trakt do Teo',
+      },
+    ],
+    withoutFact: ['Iara'],
+    votes: [
+      { person: 'Iara', place: '3º' },
+      { person: 'Teo', place: '2º' },
+    ],
+  },
+]
+
+const EXAMPLE = {
+  back: 'Início',
+  title: 'O Cartaz de uma noite',
+  lead: 'É isto que o Finder responde quando alguém pede um filme: a lista, o porquê de cada um e os Votos de quem vai assistir. Esta noite é inventada, com filmes e pessoas que não existem.',
+  /** The night's request, as the Cartaz says it. */
+  request: {
+    items: ['Iara e Teo', 'até 2h', 'pra rir', 'ninguém viu'],
+    speech: 'uma comédia pra sexta, que a gente ainda não viu',
+  },
+  tonight: {
+    label: 'Hoje é este',
+    title: FILMS[0]!.title,
+    reason: 'O que teve mais sins: Iara e Teo votaram sim.',
+  },
+  filmsLabel: 'Os filmes da noite',
+  predicted: 'previsto',
+  why: 'Por que cada um vai gostar',
+  /** A Presente with no Fato about the film: said, never guessed. */
+  withoutFact: (person: string) =>
+    `${person}: sem fato sobre este filme. O Finder diz quando não sabe.`,
+  votes: 'Votos',
+  yes: 'sim',
+  /** "Iara: sim, em 1º lugar", for a screen reader. */
+  voteLabel: (vote: ExampleVote) =>
+    `${vote.person}: sim, em ${vote.place} lugar`,
+  dropped:
+    'Saiu da lista: Sessão Maldita. Iara votou não, e um não basta para trocar o filme.',
+  films: FILMS,
+  cta: {
+    title: 'Monte o Cartaz da sua noite',
+    lead: 'Entre, diga quem vai ver e o clima, e o Finder responde assim, com o gosto de vocês.',
+    signIn: 'Entrar com Google',
+    /** For a Dono who opened the example logged in. */
+    home: 'Ir para o Início',
+  },
+} as const
+
+// "Ver um exemplo", from `/entrar` (#1178): one night's Cartaz for a
+// visitor to read before signing in, in the pieces the Cartaz is drawn
+// with (the request's line, the film's number, the Evidência line with its
+// Força and Fonte, the velvet "sim"). It is read-only: no Trocar, no Já vi,
+// no vote to send, and every link leads out of it. Its night is made up
+// here: it never reads a Pessoa or a Sessão, so
+// the page needs no server and no Dono. The covers are the written ones,
+// so it loads no image.
+
+/** Hoje é este: the film the Votos led to, and why. */
+function ExampleTonight() {
+  const { tonight } = EXAMPLE
+  return (
+    <section
+      aria-labelledby="exemplo-hoje"
+      className="flex flex-col gap-1 rounded-md border border-line bg-raised p-4"
+    >
+      <h2 id="exemplo-hoje" className="text-title-s text-fg-2">
+        {tonight.label}
+      </h2>
+      <p className="text-title-m font-stretch-condensed">{tonight.title}</p>
+      <p className="text-body-m text-pretty text-fg-2">{tonight.reason}</p>
+    </section>
   )
 }
 
-/** The Presentes with no Fato about any film of a section of two films
- * or more (#272): said once with its shared lines, never lost with them. */
-function sharedWithoutFact(
-  films: readonly BillboardModel['films'][number][],
-): string[] {
-  const [first, ...rest] = films
-  if (!first || rest.length === 0) return []
-  return first.withoutFact.filter((slug) =>
-    rest.every((film) => film.withoutFact.includes(slug)),
+/** Each Presente's Voto on a film: her name, the velvet "sim" and where
+ * she put it in her Ordem. */
+function ExampleVotes({ votes }: { votes: readonly ExampleVote[] }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h4 className="text-title-s">{EXAMPLE.votes}</h4>
+      <ul className="flex flex-wrap gap-x-4 gap-y-2">
+        {votes.map((vote) => (
+          <li key={vote.person} className="text-control-s">
+            <span className="sr-only">{EXAMPLE.voteLabel(vote)}</span>
+            <span
+              aria-hidden="true"
+              className="inline-flex items-center gap-1.5"
+            >
+              {vote.person}
+              <StateBadge kind="yes">{EXAMPLE.yes}</StateBadge>
+              <span className="text-fg-2 tabular-nums">{vote.place}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
-/** The shared lines and who has no Fato, under a section's title, folded
- * into one line, "Fatos de cada um · 2", that opens them (#1589): the
- * section's title says the reason, and the first card comes up the
- * screen. Only who has no Fato, with no line, is that one line. */
-function SharedLines({
-  lines,
-  without,
-  people,
+/** The "Por que" of a film: one Evidência line per Presente, then who the
+ * app knows nothing of. */
+function ExampleWhy({ film }: { film: ExampleFilm }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h4 className="text-title-s">{EXAMPLE.why}</h4>
+      <ul className="flex flex-col gap-2">
+        {film.lines.map((line) => (
+          <EvidenceLine
+            key={line.person}
+            strength={line.strength}
+            source={line.source}
+          >
+            <strong className="font-semibold">{line.person}</strong>
+            {': '}
+            <EvidenceText text={line.text} />
+          </EvidenceLine>
+        ))}
+      </ul>
+      {film.withoutFact.map((person) => (
+        <p key={person} className="text-caption text-pretty text-fg-2">
+          {EXAMPLE.withoutFact(person)}
+        </p>
+      ))}
+    </div>
+  )
+}
+
+/** One film of the list, a row as the Cartaz's (#2990): its number and written cover, its facts, the
+ * Nota prevista of whoever has one, the "Por que" and the Votos. */
+function ExampleFilmCard({
+  film,
+  position,
 }: {
-  lines: readonly BillboardLine[]
-  without: readonly string[]
-  people: readonly BillboardPerson[]
+  film: ExampleFilm
+  position: number
 }) {
-  const known = new Map(people.map((p) => [p.slug, p]))
-  const absent = new Set(without)
-  const nobody = people.filter((p) => absent.has(p.slug))
-  const kind = useTitleKind()
-  const none = nobody.length > 0 && (
-    <li className="text-body-m text-fg-2">
-      {BILLBOARD.sharedWithoutFact(BILLBOARD.names(nobody), kind)}
+  return (
+    <li className="grid grid-cols-[56px_1fr] gap-x-3 gap-y-3 p-3 not-first:border-t not-first:border-line">
+      <Poster title={film.title} className="self-start rounded-sm" />
+      <div className="flex min-w-0 flex-col gap-1">
+        <h3 className="text-title-s">
+          <span className="text-fg-2 tabular-nums">{position} </span>
+          {film.title}
+        </h3>
+        <p className="text-caption text-fg-2">{film.facts.join(' · ')}</p>
+        {film.predicted.length > 0 && (
+          <p className="text-control-s text-mark-ink tabular-nums">
+            {EXAMPLE.predicted}
+            {film.predicted.map((p) => (
+              <span key={p.person}>
+                {' · '}
+                {p.person} <Stars rating={p.value} predicted who={p.person} />
+              </span>
+            ))}
+          </p>
+        )}
+      </div>
+      <div className="col-span-2 flex flex-col gap-4 min-[600px]:col-span-1 min-[600px]:col-start-2">
+        <ExampleWhy film={film} />
+        <ExampleVotes votes={film.votes} />
+      </div>
     </li>
   )
-  if (lines.length === 0)
-    return (
-      <ul aria-label={BILLBOARD.shared} className="flex flex-col">
-        {none}
-      </ul>
-    )
+}
+
+/** What the visitor does next: the page's one velvet button. */
+function ExampleNext({ signedIn }: { signedIn: boolean }) {
+  const { cta } = EXAMPLE
   return (
-    <details className="group/shared">
-      <summary className="flex min-h-touch cursor-pointer list-none items-center gap-xs text-control-s text-fg-2 [&::-webkit-details-marker]:hidden">
-        <span>{BILLBOARD.sharedCount(lines.length)}</span>
-        <KitIcon
-          name="chevron"
-          className="size-4 shrink-0 transition-[rotate] group-open/shared:rotate-180 motion-reduce:transition-none"
-        />
-      </summary>
-      <ul
-        aria-label={BILLBOARD.shared}
-        className="flex flex-col gap-2.25 pt-xs pl-md"
+    <section
+      aria-labelledby="exemplo-entrar"
+      className="flex flex-col items-start gap-3 border-t border-line pt-6"
+    >
+      <h2 id="exemplo-entrar" className="text-title-m">
+        {cta.title}
+      </h2>
+      <p className="text-body-m text-pretty text-fg-2">{cta.lead}</p>
+      <AppLink
+        href={signedIn ? '/' : '/auth/google'}
+        className={buttonClass({ className: 'w-full sm:w-auto' })}
       >
-        {lines.map((line) => (
-          <BillboardEvidence key={lineKey(line)} line={line} people={known} />
-        ))}
-        {none}
-      </ul>
-    </details>
+        {signedIn ? cta.home : cta.signIn}
+      </AppLink>
+    </section>
+  )
+}
+
+export function BillboardExample({
+  signedIn = false,
+}: {
+  /** A Dono opened it: the way out leads to Hoje, not to the sign-in. */
+  signedIn?: boolean
+}) {
+  const { request } = EXAMPLE
+  return (
+    <div className="flex min-h-dvh flex-col bg-canvas pb-section">
+      <BrandBar column="max-w-page" />
+      <SessionFrame back={EXAMPLE.back} backTo="/">
+        <header className="flex flex-col gap-2">
+          <h1 className={PAGE_TITLE}>{EXAMPLE.title}</h1>
+          <p className="text-body-m text-pretty text-fg-2">{EXAMPLE.lead}</p>
+        </header>
+        <NightRequest items={request.items} note={request.speech} />
+        <ExampleTonight />
+        <section
+          aria-labelledby="exemplo-filmes"
+          className="flex flex-col gap-3"
+        >
+          <h2 id="exemplo-filmes" className="text-title-m">
+            {EXAMPLE.filmsLabel}
+          </h2>
+          <EvidenceKey />
+          <ol className="rounded-md border border-line bg-raised">
+            {EXAMPLE.films.map((film, index) => (
+              <ExampleFilmCard
+                key={film.title}
+                film={film}
+                position={index + 1}
+              />
+            ))}
+          </ol>
+          <p className="text-caption text-pretty text-fg-2">
+            {EXAMPLE.dropped}
+          </p>
+        </section>
+        <ExampleNext signedIn={signedIn} />
+      </SessionFrame>
+      <ReportProblem />
+    </div>
   )
 }

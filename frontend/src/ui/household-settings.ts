@@ -1,0 +1,232 @@
+import { ASK_FILM } from '@filmes/finder/ask-words'
+import { SAVE_REFUSALS } from '@filmes/finder/words'
+import { capitalized } from '@filmes/finder/stats-words'
+import type {
+  HouseholdDefaultsRefusal,
+  HouseholdListNotice,
+} from '#/content/session-request'
+import { starsLabel } from '@filmes/finder/stars'
+import type { PanelSlider } from '@filmes/engine'
+import { personColors } from '@filmes/engine/person-colors'
+import type { GroupStatsPage } from '#/platform/stats'
+import { createContext } from 'react'
+import type { WantedList } from '#/platform/session-link'
+
+export const HOUSEHOLD_DEFAULTS = {
+  title: 'Padrões',
+  lead: 'O que toda Sessão desta Casa já começa marcando. Em Pedir filme, dá para mudar tudo.',
+  none: 'Sem padrões: a Sessão começa só com quem está na Casa.',
+  edit: 'Mudar os padrões',
+  moods: 'Clima',
+  submit: 'Salvar padrões',
+  submitting: 'Salvando…',
+  saved: 'Padrões salvos.',
+  unavailable:
+    'Não deu para carregar os Climas agora. Tente de novo daqui a pouco.',
+  refusals: {
+    duracao: 'A duração precisa ser um número de minutos.',
+    anos: 'Os anos precisam estar entre 1870 e 2100, o primeiro antes do segundo.',
+    crianca: 'A idade da criança vai até 17 anos.',
+    pedido: 'Algum padrão não vale: confira os Climas e as Restrições.',
+    ...SAVE_REFUSALS,
+  } satisfies Record<HouseholdDefaultsRefusal, string>,
+  chips: {
+    title: 'Casa',
+    lead: 'Escolher uma Casa põe quem mora nela e marca os padrões dela.',
+    chosen: (name: string) => `Começando da ${name}`,
+    clear: 'Sem Casa',
+  },
+}
+
+export const percent = (value: number) => `${Math.round(value * 100)}%`
+
+export const HISTORY = {
+  title: 'Sessões da Casa',
+  /** None yet: a Session of the same people opened without the Casa is
+   * not one of hers, which a first look does not guess (#973). */
+  none: 'Nenhuma Sessão saiu desta Casa ainda. Uma Sessão com as mesmas pessoas só aparece aqui se você pedir o filme pela Casa.',
+  /** Pedir filme filled from the Casa, as its chip fills it. */
+  start: ASK_FILM.title,
+  /** A member's Satisfação over the Casa's Sessions, as the line of the
+   * Cartaz says it ("Teo: 22% nas últimas Sessões"). */
+  satisfaction: (name: string, value: number, sessions: number) =>
+    `${name}: ${percent(value)} ${sessions === 1 ? 'na última Sessão' : `nas últimas ${sessions} Sessões`} da Casa`,
+  satisfactionLabel: 'Satisfação nas Sessões da Casa',
+  /** Nobody reacted in one yet. */
+  noSatisfaction: 'Ninguém disse ainda o que achou de uma Sessão da Casa.',
+  unavailable:
+    'Não deu para carregar as Sessões da Casa agora. Tente de novo daqui a pouco.',
+  open: 'Sessão aberta',
+  nothingChosen: 'Não viram nada',
+  /** The chosen film the Catálogo does not have (#1034). */
+  outsideCatalog: 'Um filme fora do Catálogo',
+  rating: (name: string, rating: number) => `${name} deu ${starsLabel(rating)}`,
+  report: {
+    liked: (name: string) => `${name} gostou`,
+    neutral: (name: string) => `${name} achou neutro`,
+    disliked: (name: string) => `${name} não gostou`,
+  },
+} as const
+
+export { HOUSEHOLDS } from '@filmes/finder/administration'
+
+/** A share of 0 to 1 as a whole percent: "75%". */
+
+/** The Dono who looks, first among the names (#1096). */
+export const YOU = 'você'
+
+export { capitalized }
+
+export const PUBLIC_STATS = {
+  back: (name: string) => name,
+  /** Nothing she may show. */
+  empty: (name: string) => `${name} ainda não tem nenhum filme visto.`,
+  /** The Perfil's way to them. */
+  link: 'Estatísticas',
+} as const
+
+// The Pessoas of a group's Estatísticas and Retrospectiva (#623, #625): each keeps one colour, by her slug (#1224),
+// and her initial. The Dono who looks is "você" (#1233).
+
+export interface Member {
+  readonly slug: string
+  readonly name: string
+  readonly color: number
+  readonly initial: string
+}
+
+export const membersOf = (
+  people: GroupStatsPage['people'],
+  viewer?: string,
+): Member[] => {
+  const colors = personColors(people.map((p) => p.slug))
+  return people.map((p) => ({
+    ...p,
+    name: p.slug === viewer ? YOU : p.name,
+    color: colors.get(p.slug) ?? 1,
+    initial: p.name.charAt(0).toUpperCase(),
+  }))
+}
+
+/** Who a slug is: a member's name, else the name the page knows (a
+ * Presente of a shared Session outside the group), never the slug. */
+export const nameIn =
+  (members: readonly Member[], names: Readonly<Record<string, string>> = {}) =>
+  (slug: string) =>
+    members.find((m) => m.slug === slug)?.name ?? names[slug] ?? SOMEONE
+
+/** A Pessoa the page has no name for. */
+const SOMEONE = 'outra Pessoa'
+
+/** "A", "A e B", "A, B e C". */
+const joined = (items: readonly string[]) =>
+  items.length <= 1
+    ? (items[0] ?? '')
+    : `${items.slice(0, -1).join(', ')} e ${items.at(-1) ?? ''}`
+
+const year = (y: number | null) => (y === null ? '' : ` (${y})`)
+
+export const WANTED_COPY = {
+  title: 'Queremos ver',
+  lead: 'Os filmes que a Casa quer ver. Qualquer um da Casa põe e tira. Nas Sessões da Casa, eles sobem na lista.',
+  edit: 'Pôr ou tirar da lista',
+  year,
+  added: (name: string, on: string) => `${name} pôs em ${on}`,
+  remove: 'Tirar',
+  removeLabel: (title: string) => `Tirar ${title} da lista`,
+  removing: 'Salvando…',
+  /** The search's field: the Casa's page has two (#924). */
+  film: 'Filme para Queremos ver',
+  addForm: 'Pôr um filme em Queremos ver',
+  add: 'Pôr na lista',
+  adding: 'Salvando…',
+  failedList: 'Não deu para abrir a lista agora. Tente de novo daqui a pouco.',
+  notices: {
+    posto: 'Filme posto na lista.',
+    tirado: 'Filme tirado da lista.',
+    filme: 'Escolha um filme da busca.',
+    falha: 'Não deu para mudar a lista agora. Tente de novo daqui a pouco.',
+  } satisfies Record<HouseholdListNotice, string>,
+  /** Beside a film of the search members saw (#1104): everyone, or the
+   * names, null for the Dono looking. */
+  seen: (who: 'all' | readonly (string | null)[], on: string) => {
+    if (who === 'all') return `vocês viram em ${on}`
+    const names = who.map((name) => name ?? 'você')
+    const you = who.includes(null)
+    const ordered = you ? ['você', ...names.filter((n) => n !== 'você')] : names
+    return `${joined(ordered)} ${ordered.length === 1 ? 'viu' : 'viram'} em ${on}`
+  },
+  /** The toggle of a card or the film sheet. */
+  toggle: (name: string, one: boolean) =>
+    one ? 'Queremos ver' : `Queremos ver · ${name}`,
+  toggleLabel: (name: string, on: boolean) =>
+    on ? `Tirar da lista de ${name}` : `Pôr na lista de ${name}`,
+} as const
+
+// What a page gives the "Queremos ver" pills (#502, `household-list-toggle.tsx`): the Cartaz's lists for its cards,
+// and the Link da Sessão's list for its film sheet.
+
+/** The link's fields a Presente's post carries. */
+export type ListLink = {
+  readonly session: string
+  readonly token: string
+  readonly person: string
+}
+
+/** The lists the Cartaz's cards toggle, and the Cartaz's page to come back
+ * to: the app gives it to the Dono's Cartaz; the MCP Apps view has none. */
+export const CardWanted = createContext<{
+  readonly lists: readonly WantedList[]
+  readonly back: string
+} | null>(null)
+
+/** The list the Link da Sessão's film sheet toggles, for the Presente of
+ * the Session's Casa who looks: the votar page gives it. */
+export const SheetWanted = createContext<{
+  readonly list: WantedList
+  readonly link: ListLink
+  readonly back: string
+} | null>(null)
+
+/** The Cartaz is a form: its cards' pills post by the forms after it. */
+export const InReplyForm = createContext(false)
+
+// The Painel's words (#493). The sliders' names and steps come from the engine (`panelSliders`, `config/panel.toml`),
+// never from here, but for the discovery's, said in films of the list (#1424).
+
+export const DJ_PANEL = {
+  title: 'Painel',
+  lead: 'Empurra a ordem, nunca tira um filme.',
+  /** The button by the Clima chips that opens the Painel (#933). */
+  adjust: 'Ajustar o Painel',
+  /** The mark under the default step. */
+  defaultStep: 'padrão',
+  /** Beside "Ajustar o Painel", and on the Cartaz's line, when everything
+   * is at its default. */
+  allDefault: 'tudo no padrão',
+  /** What the summary line does, for the screen reader. */
+  open: (summary: string) => `Painel: ${summary}. Abrir o Painel`,
+  /** The line itself: "Painel: Até 1979" (#966). */
+  summary: (summary: string) => `Painel: ${summary}`,
+  done: 'Pronto',
+  /** A step of Conhecido do gosto ↔ Descoberta in the list's films
+   * (#1424): "Arriscar: 2 de 5 filmes". */
+  risk: (bets: number, size: number) =>
+    `Arriscar: ${bets} de ${size} ${size === 1 ? 'filme' : 'filmes'}`,
+} as const
+
+/** The step whose label is the Clima `mood`, if a slider has one. */
+export const stepOfMood = (sliders: readonly PanelSlider[], mood: string) => {
+  for (const slider of sliders) {
+    const at = slider.steps.find((s) => s.label === mood)
+    if (at) return { slider: slider.name, step: at.step }
+  }
+  return null
+}
+
+/** The Climas the chips show: every one but those a slider has as a
+ * step. */
+export const chipMoods = (
+  sliders: readonly PanelSlider[],
+  moods: readonly string[],
+) => moods.filter((mood) => stepOfMood(sliders, mood) === null)

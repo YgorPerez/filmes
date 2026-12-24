@@ -1,5 +1,8 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { attendeesOf } from './session-selection'
 import {
+  readHousehold,
+  readHouseholdList,
+  type Engine,
   billboardModel,
   billboardPeople,
   currentVersion,
@@ -24,22 +27,61 @@ import {
   shownFilms,
   tonightOf,
   yamlToJson,
-  type Engine,
   type PublicFilmCard,
   type VoteValue,
   type WatchProviders,
   type YamlMapping,
 } from '@filmes/engine'
-import { field } from '#/content/form-fields'
+import { logEngineError } from './engine-log'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import {
+  sessionCardPath,
   sessionLinkPath,
-  sessionLinkSearch,
   type SessionLinkSearch,
-} from '#/content/session-link-address'
-import { openAuthDatabase } from './auth-database'
-import { linkWanted, type WantedList } from './household-list-wanted'
-import { fromThisSite } from './same-site'
-import { attendeeSlugs } from './session-fields'
+} from '#/content/paths'
+import type { CardImage } from '#/ui/link-preview'
+import { openAuthDatabase, serverEnv } from './server-env'
+
+// What the Link da Sessão's film sheet toggles of the Lista da Casa (#502): the Session's Casa and its films, when
+// the Presente is in it. Apart from `household-list.ts`, whose posts reach the login, so the Session link reads it
+// without importing them. Server only.
+
+/** A Casa's list as a Cartaz card or the film sheet toggles it: the Casa
+ * and the films on it. */
+export type WantedList = {
+  household: string
+  name: string
+  films: readonly string[]
+}
+
+/** The list a Presente toggles on the Link da Sessão: the Session's Casa's
+ * (`household`), when she is in it, read as the Session's Dono (`owner`),
+ * who signs her posts. Absent otherwise, or when the engine cannot run. */
+async function linkWanted(
+  engine: Engine,
+  household: string | null,
+  owner: string | null,
+  person: string,
+): Promise<{ wanted?: { list: WantedList; signer: string } }> {
+  if (household === null || owner === null) return {}
+  const casa = await engine.run(readHousehold({ household }), { owner })
+  if (casa.exitCode !== 0 || !casa.output.members.includes(person)) return {}
+  const list = await engine.run(readHouseholdList({ household }), { owner })
+  if (list.exitCode !== 0) {
+    logEngineError(list)
+    return {}
+  }
+  return {
+    wanted: {
+      list: {
+        household,
+        name: casa.output.name,
+        films: list.output.films.map((f) => f.film),
+      },
+      signer: owner,
+    },
+  }
+}
 
 /** A Presente as the link shows her: her colour and initial are the
  * Cartaz's; `owner` marks who opened the Session, `dono` any Dono among
@@ -61,19 +103,10 @@ export type LinkPerson = {
 
 /** A film of the current screen, with its public card (null when the
  * Catálogo no longer has it), the chosen Presente's standing Voto on it
- * and whether it came in after her last Voto (`new`, the NOVO sticker on
+ * and whether it came in after her last Voto (`new`, the NOVO badge on
  * the swipe and the ranking, #380). */
-export type LinkFilm = {
-  position: number
-  id: string
-  title: string
-  new: boolean
-  card: PublicFilmCard | null
-  mine: VoteValue | null
-  /** Who nominated it (#506), by name, "você" for the chosen Presente
-   * (#935), and whether she is among them; absent when nobody did. */
-  nomination?: { by: string[]; yours: boolean; notMoods?: string }
-}
+export type LinkFilm =
+  import('@filmes/finder/invitation').LinkFilm<PublicFilmCard>
 
 /** What anyone with the link sees: no Evidence, Fato or Nota prevista. */
 export type SessionLinkView = {
@@ -85,7 +118,7 @@ export type SessionLinkView = {
   owner: string | null
   attendees: LinkPerson[]
   selected: LinkPerson | null
-  /** The night's shelf label, the Cartaz's words (#939): the duration,
+  /** The night's request line, the Cartaz's words (#939): the duration,
    * the Climas and the Restrições the Dono asked for. */
   shelf: string[]
   /** The current screen, only once a Presente is chosen. */
@@ -123,7 +156,10 @@ export type LinkTonight = {
   watchProviders?: WatchProviders
 }
 
-export function signingKey(path: string, issue: boolean): Uint8Array | null {
+export function signingKey(
+  path = serverEnv().AUTH_DATABASE_PATH,
+  issue: boolean,
+): Uint8Array | null {
   using db = openAuthDatabase(path)
   const select = db.prepare('SELECT secret FROM session_link_key WHERE id = 1')
   const existing = select.get()
@@ -142,6 +178,94 @@ function sign(session: string, key: Uint8Array) {
     .update('session-link:v1\0')
     .update(session)
     .digest('base64url')
+}
+
+// The Link da Sessão's preview card (#1997, map #1993): its address carries the Session and a key of its own, an
+// HMAC over the Session and the purpose "card" with the link's key. The card's key opens the card and nothing else:
+// a link-preview service keeps the image's address in its logs, and that address must never vote, join or name a
+// Presente. The voting link's key does not open the card either.
+
+const cardMac = (session: string, key: Uint8Array) =>
+  createHmac('sha256', key)
+    .update('session-link-card:v1\0')
+    .update(session)
+    .digest('base64url')
+
+/** Whether `chave` is the card key of `session`. */
+export function cardSigned(
+  session: string,
+  chave: string,
+  database: string,
+): boolean {
+  if (chave.length !== 43 || !/^[\w-]+$/u.test(chave)) return false
+  const key = signingKey(database, false)
+  return (
+    key !== null &&
+    timingSafeEqual(Buffer.from(chave), Buffer.from(cardMac(session, key)))
+  )
+}
+
+/** What the Link da Sessão's card shows: who opened the Session and the
+ * current version's films, in its order. Never a Voto or another
+ * Presente. */
+export type SessionCardView = {
+  owner: string | null
+  films: { id: string; title: string; poster: string | null }[]
+}
+
+/** The Link da Sessão's card, a `CardImage` the page's server function
+ * can send. */
+export type SessionCard = CardImage & {
+  readonly shows: { readonly revision: number } & SessionCardView
+}
+
+/** The card of `session` as its page's `og:image` names it: the path with
+ * the card's key, and what it shows, whose hash is the `v` (a redo that
+ * changes the list changes it). Null without a key yet. */
+export function sessionLinkCard(
+  session: string,
+  view: SessionCardView,
+  database: string,
+): SessionCard | null {
+  const key = signingKey(database, false)
+  return key
+    ? {
+        path: sessionCardPath(session, cardMac(session, key)),
+        shows: { revision: 1, ...view },
+      }
+    : null
+}
+
+/** What the card of the open `session` shows, or null when it is not
+ * open. */
+export async function sessionCardView(
+  session: string,
+  engine: Engine,
+): Promise<SessionCardView | null> {
+  const front = await openSession(engine, session)
+  if (!front) return null
+  const people = await engine.run(readPeople)
+  const owner = text(yamlToJson(front.get('owner') ?? null))
+  const name =
+    owner === null || people.exitCode !== 0
+      ? null
+      : (people.output.find((p) => p.slug === owner)?.name ?? null)
+  const screen = shownFilms(currentVersion(front))
+  const byId = await cardsById(
+    engine,
+    screen.map((f) => f.id),
+  )
+  return {
+    owner: name,
+    films: screen.map((film) => {
+      const card = byId.get(film.id)
+      return {
+        id: film.id,
+        title: card?.title ?? film.title ?? film.id,
+        poster: card?.poster ?? null,
+      }
+    }),
+  }
 }
 
 /** How long a Como foi link opens (#581): 14 days from the day it was
@@ -220,7 +344,7 @@ export async function linkAttendee(
   const front = await openSession(engine, session)
   if (!front) return null
   const owner = yamlToJson(front.get('owner') ?? null)
-  const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
+  const attendees = attendeesOf(front)
   return search.presente !== owner && attendees.includes(search.presente)
     ? search.presente
     : null
@@ -279,7 +403,7 @@ async function attendingDono(
   person: string,
   engine: Engine,
 ): Promise<boolean> {
-  const attendees = attendeeSlugs(yamlToJson(front.get('attendees') ?? null))
+  const attendees = attendeesOf(front)
   if (!attendees.includes(person)) return false
   const people = await engine.run(readPeople)
   return (
@@ -296,6 +420,16 @@ export async function joinCodeFor(
 ): Promise<string | null> {
   const result = await engine.run(sessionJoinCode(session))
   return result.exitCode === 0 ? result.output : null
+}
+
+/** The Link da Sessão and its Código, which a TV shows as a QR (#2156);
+ * null when either is missing. */
+export async function sessionInvite(engine: Engine, session: string) {
+  const { APP_ORIGIN, AUTH_DATABASE_PATH } = serverEnv()
+  const url = signedSessionLink(session, AUTH_DATABASE_PATH, APP_ORIGIN)
+  if (!url) return null
+  const code = await joinCodeFor(session, engine)
+  return code ? { url, code } : null
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : null)
@@ -544,13 +678,41 @@ async function questionsLeft(
   )
 }
 
-/** The shelf label's parts, as the Cartaz says them (#939), without the
+/** The request line's parts, as the Cartaz says them (#939), without the
  * IMDb floor, which holds for every Recomendação. */
 const shelfOf = (front: YamlMapping): string[] => requestLabelParts(front, null)
 
 /** The child Restrição's part of the label ("com criança de 9 anos"):
  * not said to the child herself, who reads the link (#1222). */
 const CHILD_PART = /^(com criança|sem limite de idade)/u
+
+async function linkAttendees(front: YamlMapping, engine: Engine) {
+  const [people, ages] = await Promise.all([
+    engine.run(readPeople),
+    engine.run(childAges),
+  ])
+  if (people.exitCode !== 0) return null
+  const children = new Set(ages.exitCode === 0 ? Object.keys(ages.output) : [])
+  const names = new Map(people.output.map((p) => [p.slug, p.name]))
+  const donos = new Set(people.output.filter((p) => p.owner).map((p) => p.slug))
+  const owner = text(yamlToJson(front.get('owner') ?? null))
+  const guests = new Set(sessionGuests(front))
+  const attendees: LinkPerson[] = billboardPeople(
+    attendeesOf(front),
+    names,
+    owner,
+  ).map(({ slug, name, initial, color, owner: opened }) => ({
+    person: slug,
+    name,
+    initial,
+    color,
+    owner: opened,
+    ...(donos.has(slug) && { dono: true }),
+    ...(guests.has(slug) && { guest: true }),
+    ...(children.has(slug) && { child: true as const }),
+  }))
+  return { owner, names, attendees }
+}
 
 /** Revalidate the capability and current Presentes before returning any data.
  * The anonymous view receives an explicit projection of the Session.
@@ -568,30 +730,9 @@ export async function resolveSessionLink(
   const { presente } = search
   const front = await openSession(engine, sessao)
   if (!front) return null
-  const [people, ages] = await Promise.all([
-    engine.run(readPeople),
-    engine.run(childAges),
-  ])
-  if (people.exitCode !== 0) return null
-  const children = new Set(ages.exitCode === 0 ? Object.keys(ages.output) : [])
-  const names = new Map(people.output.map((p) => [p.slug, p.name]))
-  const donos = new Set(people.output.filter((p) => p.owner).map((p) => p.slug))
-  const owner = text(yamlToJson(front.get('owner') ?? null))
-  const guests = new Set(sessionGuests(front))
-  const attendees: LinkPerson[] = billboardPeople(
-    attendeeSlugs(yamlToJson(front.get('attendees') ?? null)),
-    names,
-    owner,
-  ).map(({ slug, name, initial, color, owner: opened }) => ({
-    person: slug,
-    name,
-    initial,
-    color,
-    owner: opened,
-    ...(donos.has(slug) && { dono: true }),
-    ...(guests.has(slug) && { guest: true }),
-    ...(children.has(slug) && { child: true as const }),
-  }))
+  const group = await linkAttendees(front, engine)
+  if (!group) return null
+  const { owner, names, attendees } = group
   const selected =
     attendees.find(
       (p) => p.person === presente && (!p.owner || p.person === viewer),
@@ -625,22 +766,4 @@ export async function resolveSessionLink(
         }
       : { films: [], left: { no: [], seen: [] }, questions: 0 }),
   }
-}
-
-/** A form posted from the link with its Presente: 403 from another site,
- * else the form and the link's address it names (still unchecked; the
- * caller revalidates it with `resolveSessionLink`). */
-export async function linkPost(
-  request: Request,
-  origin: string | undefined,
-): Promise<Response | { form: FormData; search: SessionLinkSearch }> {
-  if (!fromThisSite(request, origin))
-    return new Response('Origem recusada', { status: 403 })
-  const form = await request.formData()
-  const search = sessionLinkSearch({
-    sessao: field(form, 'sessao'),
-    chave: field(form, 'chave'),
-    presente: field(form, 'presente'),
-  })
-  return { form, search }
 }

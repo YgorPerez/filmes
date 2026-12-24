@@ -1,0 +1,165 @@
+import { expect, test } from 'vite-plus/test'
+import { useFixture } from '../../packages/engine/test/fixture.ts'
+import { administrationDevices, tvOwner } from '../test/finder'
+
+type Reply = {
+  proof: string
+  stage: string
+  operation: string
+  phones: { id: string; name: string }[]
+  content: string
+  report: unknown
+}
+async function devices(fixture: ReturnType<typeof useFixture>) {
+  const { phone, api, send, start, confirm, approve, expire } =
+    await administrationDevices(fixture)
+  const { code, proof } = await start('bruno')
+  const base = { action: 'files', person: 'bruno' }
+  expect((await send({ ...base, proof, step: 'status' })).status).toBe(403)
+  await confirm(code)
+  const { unlock } = (await (
+    await api('desbloquear', phone.deviceToken, {
+      person: 'bruno',
+      pin: '0123',
+    })
+  ).json()) as { unlock: string }
+  const post = (input: object) =>
+    api('administrar', phone.deviceToken + '.' + unlock, input)
+  const grant = (await (
+    await post({ action: 'start', personal: 'bruno' })
+  ).json()) as { proof: string; code: string }
+  await approve(grant.code, phone.id, tvOwner, undefined, 'bruno')
+  function client(request: typeof send, initial: string) {
+    let key = initial
+    const raw = (step: string, fields: object = {}, file?: Blob) => {
+      const input = { ...base, proof: key, step, ...fields }
+      if (!file) return request(input)
+      const form = new FormData()
+      form.set('metadata', JSON.stringify(input))
+      form.set('file', file)
+      return request(form)
+    }
+    async function act(step: string, fields: object = {}, file?: Blob) {
+      const response = await raw(step, fields, file)
+      expect(response.status).toBe(200)
+      expect(response.headers.get('cache-control')).toContain('no-store')
+      const result = (await response.json()) as Reply
+      key = result.proof
+      return result
+    }
+    return { act, raw }
+  }
+  const tv = client(send, proof)
+  const mobile = client(post, grant.proof)
+  async function begin(kind: string) {
+    await mobile.act('listen')
+    const { phones } = await tv.act('reset')
+    expect(phones).toHaveLength(1)
+    return tv.act('begin', { kind, destination: phones[0].id })
+  }
+  return { tv, mobile, begin, expire }
+}
+
+test('TV only lists a ready phone with the same confirmed profile and both can cancel', async () => {
+  const { tv, mobile, begin, expire } = await devices(useFixture())
+  expect((await tv.act('status')).phones).toEqual([])
+  expect(
+    (await tv.raw('begin', { kind: 'zip', destination: 'other' })).status,
+  ).toBe(403)
+  expect((await mobile.raw('listen', { person: 'teo' })).status).toBe(403)
+  const { operation } = await begin('import')
+  await mobile.act('cancel', { operation })
+  expect((await tv.act('status')).stage).toBe('cancelled')
+  expect(
+    (await tv.act('begin', { kind: 'import', destination: 'local' })).stage,
+  ).toBe('select')
+  await tv.act('cancel', { operation: (await tv.act('status')).operation })
+  expire()
+  expect((await tv.raw('status')).status).toBe(403)
+})
+
+test('phone uploads a fixture, only TV sees and applies the preview, reconnect reads the committed result', async () => {
+  const { tv, mobile, begin } = await devices(useFixture())
+  const { operation } = await begin('import')
+  const file = new Blob([
+    'Const,Your Rating,Date Rated,Title\ntt9028501,8,2025-01-04,Cais\n',
+  ])
+  const uploaded = await mobile.act(
+    'upload',
+    { operation, original: 'ratings.csv' },
+    file,
+  )
+  expect(uploaded).not.toHaveProperty('report')
+  expect(await tv.act('status')).toMatchObject({
+    stage: 'preview',
+    report: { source: 'imdb' },
+  })
+  expect((await mobile.raw('confirm', { operation })).status).toBe(403)
+  const next = 'a'.repeat(64)
+  expect((await tv.raw('confirm', { operation, next })).status).toBe(200)
+  expect((await tv.raw('confirm', { operation })).status).toBe(403)
+  expect(await tv.act('status', { proof: next })).toMatchObject({
+    stage: 'done',
+    report: { source: 'imdb' },
+  })
+  expect((await tv.raw('confirm', { operation })).status).toBe(403)
+})
+
+test('paired phone saves only a confirmed CSV or ZIP and returns the backup for TV restore', async () => {
+  const { tv, mobile, begin } = await devices(useFixture())
+  async function download(kind: string) {
+    const { operation } = await begin(kind)
+    expect((await mobile.raw('download', { operation })).status).toBe(403)
+    await tv.act('confirm', { operation })
+    const { content } = await mobile.act('download', { operation })
+    expect(content).toContain(kind === 'zip' ? 'UEs' : 'tt')
+    await mobile.act('finish', { operation, saved: true })
+    expect(await tv.act('status')).toMatchObject({ stage: 'done', kind })
+    return content
+  }
+  await download('imdb')
+  const content = await download('zip')
+  const restore = await begin('restore')
+  const fields = { operation: restore.operation }
+  await mobile.act(
+    'upload',
+    { ...fields, original: 'backup.zip' },
+    new Blob([Buffer.from(content, 'base64')]),
+  )
+  expect(await tv.act('status')).toMatchObject({
+    stage: 'preview',
+    report: { sameAccount: true },
+  })
+  expect(await tv.act('confirm', fields)).toMatchObject({
+    stage: 'done',
+    report: { sameAccount: true },
+  })
+  expect((await tv.raw('confirm', fields)).status).toBe(403)
+})
+
+test('local CSV mapping is previewed on TV and cancellation consumes the selection', async () => {
+  const { tv } = await devices(useFixture())
+  const { operation } = await tv.act('begin', {
+    kind: 'import',
+    destination: 'local',
+  })
+  const csv = new Blob(['Obra,Dia,ID\nCais,2025-01-04,tt9028501\n'])
+  expect(
+    await tv.act('upload', { operation, original: 'seen.csv' }, csv),
+  ).toMatchObject({ stage: 'map', columns: ['Obra', 'Dia', 'ID'] })
+  expect(
+    await tv.act('map', {
+      operation,
+      mapping: {
+        tipo: 'vistos',
+        'col-titulo': 'Obra',
+        'col-data': 'Dia',
+        'col-imdb': 'ID',
+      },
+    }),
+  ).toMatchObject({ stage: 'preview', report: { source: 'csv' } })
+  expect(await tv.act('cancel', { operation })).toMatchObject({
+    stage: 'cancelled',
+  })
+  expect((await tv.raw('confirm', { operation })).status).toBe(403)
+})

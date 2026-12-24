@@ -1,15 +1,128 @@
-// The Falta [shortfall] of a version (#357, map #355): fewer films passed
-// than the Recomendação asked, or the engine relaxed a Restrição to fill it
-// (#358). The version of the Session stores it and the Cartaz says it in a
+import { Effect, Schema } from 'effect'
+import { num, text } from '../sqlite/row.ts'
+import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { ADDITION_FIELDS, withAddition } from '../reading/names.ts'
+import { readRequest } from '../reading/read-request.ts'
+import { REQUEST_READING_MAX_LENGTH } from '../reading/limits.ts'
+import type { ReadFields } from '../reading/reader.ts'
+import type {
+  Constraint,
+  RelaxedConstraint,
+} from '../recommendation/constraints.ts'
+import {
+  readConstraints,
+  isShortSimilarWarning,
+} from '../recommendation/constraints/index.ts'
+import {
+  isKept,
+  type Regenerate,
+  isKeptWarning,
+} from '../recommendation/kept.ts'
+import { listText } from '../evidence/wording.ts'
+import type { Recommendation } from '../recommendation/ranking.ts'
+
+// Satisfação [satisfaction] and Discordância [disagreement] (#171), from the reactions of a set of Sessions, after
+// Stratigi et al. (see #170). A reaction goes from 0 to 1. `evaluate` measures the online window with it; the
+// default Regra, each Presente's recent shared Sessions (#176).
+//
+// - Each Presente's satisfaction: the mean of her reactions in the set.
+// - In each group Session (two or more Presentes reacted): the lowest
+//   reaction, and the disagreement, highest minus lowest. `minimum` and
+//   `disagreement` are their means over those Sessions.
+
+interface WindowSatisfaction {
+  /** Sessions in the window where she reacted. */
+  readonly sessions: number
+  readonly satisfaction: number
+}
+
+export interface Satisfaction {
+  /** By Pessoa, in slug order. */
+  readonly people: Readonly<Record<string, WindowSatisfaction>>
+  readonly groupSessions: number
+  readonly minimum: number | null
+  readonly disagreement: number | null
+}
+
+const mean = (values: ReadonlyArray<number>): number | null =>
+  values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
+
+export const satisfaction = (
+  db: Connection,
+  sessions: ReadonlyArray<string>,
+): Effect.Effect<Satisfaction, SqliteError> =>
+  Effect.gen(function* () {
+    const bySession = new Map<string, number[]>()
+    const byPerson = new Map<string, number[]>()
+    for (const row of yield* db.all(
+      `SELECT sessao, pessoa, valor FROM reacoes
+       WHERE sessao IN (SELECT value FROM json_each(?))
+       ORDER BY pessoa, sessao, fato_id`,
+      JSON.stringify(sessions),
+    )) {
+      const value = num(row, 'valor')
+      const session = text(row, 'sessao')
+      const person = text(row, 'pessoa')
+      bySession.set(session, [...(bySession.get(session) ?? []), value])
+      byPerson.set(person, [...(byPerson.get(person) ?? []), value])
+    }
+    const groups = [...bySession.values()].filter((v) => v.length > 1)
+    return {
+      people: Object.fromEntries(
+        [...byPerson].map(([person, values]) => [
+          person,
+          { sessions: values.length, satisfaction: mean(values)! },
+        ]),
+      ),
+      groupSessions: groups.length,
+      minimum: mean(groups.map((v) => Math.min(...v))),
+      disagreement: mean(groups.map((v) => Math.max(...v) - Math.min(...v))),
+    }
+  })
+
+const fields = ADDITION_FIELDS.filter(
+  (field) => field !== 'attendees' && field !== 'panel',
+)
+/** A comment never moves the Painel, so its words stay the Climas':
+ * "algo mais leve" is the Clima leve in the free places (#359), not the
+ * step of the slider an Acrescentar reads (#501). */
+const unread = ['panel'] as const
+
+/** Read each comment on its own, since a note about one film can end
+ * with words that would change the reading of the next comment. */
+export const readRefillComments = (saved: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    let request: ReadFields = {}
+    const comments = new Set(saved)
+    for (const text of comments) {
+      if (text.length > REQUEST_READING_MAX_LENGTH) continue
+      const read = yield* readRequest({ text, fields, unread })
+      request = withAddition(request, read.request)
+    }
+    return request
+  })
+
+/** The comment can narrow the refill pool. The request and Vetos still
+ * apply to the whole Cartaz, including its kept films. */
+export const refillConstraints = (
+  request: ReadFields,
+  regenerate: Regenerate,
+) =>
+  Effect.map(readConstraints(request), (constraints) =>
+    constraints
+      .filter((constraint) => constraint.name !== 'series_order')
+      .map((constraint): Constraint => ({
+        ...constraint,
+        appliesTo: (filmId) => !isKept(regenerate, filmId),
+      })),
+  )
+
+// The Falta [shortfall] of a version (#357, map #355): fewer films passed than the Recomendação asked, or the
+// engine relaxed a Restrição to fill it (#358). The version of the Session stores it and the Cartaz says it in a
 // strip at its top; without it the list would shrink in silence.
 
-import { Schema } from 'effect'
-import { listText } from '../evidence/wording.ts'
-import type { RelaxedConstraint } from '../recommendation/constraints.ts'
-import type { Recommendation } from '../recommendation/recommend.ts'
-
 /** A Restrição the engine relaxed to fill the list (#358). */
-export type ShortfallRelaxed = RelaxedConstraint
+type ShortfallRelaxed = RelaxedConstraint
 
 export interface Shortfall {
   /** How many films the request asked. */
@@ -260,3 +373,23 @@ export const outsideRequestOf = (
   if (parts.length === 2) return `${parts[0]} e é ${parts[1]}`
   return parts[0]
 }
+
+// The Recomendação's warnings on the Cartaz (#550, map #454): the version of the Session keeps them and the Cartaz
+// says them in its top strip while the Session is open, so a Veto the request lifted (#436), a Clima outside the
+// vocabulary or of popularity, or a source without its key does not reach only the chat. A kept film that left is
+// in `dropped` and a short Parecido in the Falta, so neither repeats here.
+
+/** The warnings a version stores: each once, in order, without the ones
+ * the Session says elsewhere. */
+export const versionWarnings = (
+  warnings: ReadonlyArray<string>,
+): ReadonlyArray<string> =>
+  [...new Set(warnings)].filter(
+    (warning) => !isKeptWarning(warning) && !isShortSimilarWarning(warning),
+  )
+
+const isStoredWarnings = Schema.is(Schema.Array(Schema.String))
+
+/** Reads the warnings of a stored version; none in an older one. */
+export const storedWarnings = (value: unknown): ReadonlyArray<string> =>
+  isStoredWarnings(value) ? versionWarnings(value) : []

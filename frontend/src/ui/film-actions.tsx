@@ -1,79 +1,39 @@
-import { useId, useState, type ReactNode } from 'react'
-import { declaredOf } from './film-declared'
-import type { FilmPageViewer } from '@filmes/engine'
+import { FilmForm } from './film-form'
 import {
-  filmActionPath,
-  sideOfRating,
-  sideOfReaction,
-  STATEMENT_SIDES,
-  VETO_OFFER_MAX,
   type FilmNotice,
   type FilmRefusal,
-  type StatementSide,
-} from '#/content/film-action'
-import { FILM_RATING_ID } from '#/content/releases-address'
-import { buttonClass } from './ds/button-class'
-import { TextArea, TextField } from './ds/field'
-import { Icon, type IconName } from './ds/icons'
-import { Sheet } from './ds/sheet'
-import { CHOSEN_CHECKED } from './ds/chosen'
-import { useHydrated } from './kit/fetch-form'
-import { PostForm } from './kit/post-form'
-import { RatingScale } from './rating-scale'
-import { FILM_ACTIONS } from './film-actions.copy'
-import { FILM_PAGE } from './film-page.copy'
-import { shortDate } from './dates'
-
-// The film page's actions (#473): the logged-in Dono gives or changes her
-// Nota, says why (a Declarado for, against or misto, #1542), vetoes the
-// film after a Nota from 1 to 3 or takes the Veto out, opens a new Sessão
-// of films like it, or the film on
-// IMDb and Letterboxd. A Série de TV's page (#529) has the same actions
-// in a series' words, without Letterboxd, which has no TV (#930). Each
-// form posts to `/filme/<id>/acao`, which runs the `pessoa` action the
-// engine already has and comes back to the page; with the JavaScript it
-// posts by `fetch` (`PostForm`), and the Galeria's sheet keeps the answer
-// in place (#990).
-//
-// The critique (#970): the first button fits where she is with the film
-// (`leadOf`): on one she saw, "Registrar no diário"; on one she has not,
-// "Quero ver" (her Lista do filmes, #564), and once it is on a list of
-// hers, "Nova Sessão parecida com este". The Nota is one tap.
-//
-// The redesign (#990): what she does most sits together under the head,
-// within the thumb's reach on a phone: the first button, the one velvet of
-// the screen, across the width; the other one-tap actions in one row of
-// compact outline buttons under it (#1454). The 1 to 10 scale under them.
-//
-// Seen only in the swipe (#1542): "Vi, sem nota", "Já vi, mas reveria"
-// and "Nunca mais" left the page, so seeing a film is saying a Nota. A
-// tap on a number records it and opens "Quer dizer por quê?": the
-// Declarado, its side preset from the Nota, and with a Nota from 1 to 3
-// the Veto of the film. The same field sits under the Nota, open, while
-// she has a Nota and no Declarado; with one, it shows it with Editar.
-//
-// One ask at a time (#1592): after a low Nota the page asked why, what she
-// thinks and Nunca mais at once, under "Registrar no diário" still the
-// velvet. Now "Quer dizer por quê?" comes alone, and "Nunca mais quer
-// ver?" only once she answered it or said "Agora não"; a rated film has no
-// velvet first button, the Diário is one of the compact ones. Without the
-// JavaScript nothing can be dismissed, so the page shows both, as before.
-//
-// Back to the vote (#1648): opened from a vote's card, the velvet is
-// "Voltar à votação", not "Nova Sessão parecida com este", which would
-// pull her out of the vote; what would have been first joins the row.
-
-type Kind = 'film' | 'show'
+  UNSEE_UNDO_MS,
+  filmActionPath,
+} from '#/content/person-action'
+import { type Kind, FILM_ACTIONS } from './film-declared'
+import { Icon } from './ds/icons'
+import { useState, useEffect, type ReactNode } from 'react'
+import { Button, AppLink } from './ds/button'
+import type { FilmPageViewer, FilmPage } from '@filmes/engine'
+import { FILM_RATING_ID, signInPath, titlePath } from '#/content/paths'
+import { buttonClass, HEAD_COLUMN } from './ds/button-class'
+import { cx } from './ds/cx'
+import { ownSourceText } from './account-labels'
+import { editScope, hasMenu, onOwnList, seenBy } from './film-marks'
+import { type MediaSlot, RareActions } from './film-more'
+import { RatingForm, FilmWhy } from './film-rating'
+import { FilmWatchForm } from './film-watch'
 
 /** What the last form did, or why not, under the actions. */
 export function FilmActionStatus({
   notice,
   refusal,
   kind = 'film',
+  action,
+  undoUntil,
 }: {
   notice?: FilmNotice
   refusal?: FilmRefusal
   kind?: Kind
+  /** Where Não vi's "Desfazer" posts (#2029); without it, no Desfazer. */
+  action?: string
+  /** When the server's hold of the Não vi runs out (epoch ms). */
+  undoUntil?: number
 }) {
   if (refusal)
     return (
@@ -93,662 +53,262 @@ export function FilmActionStatus({
       ]) ||
     FILM_ACTIONS.notices[notice]
   return (
-    <p
+    <div
       role="status"
       className="flex items-start gap-2 rounded-md bg-sunken px-3.5 py-3 text-body-m text-fg"
     >
       <Icon name="check" size={20} className="mt-0.5 shrink-0 text-ok" />
-      <span>{shown}</span>
-    </p>
-  )
-}
-
-/** The new Sessão with the film as its Parecido (of shows, for a show). */
-const similarPath = (film: string, kind: Kind) =>
-  `/sessoes/nova?parecido=${encodeURIComponent(film)}${kind === 'show' ? '&tipo=serie' : ''}`
-
-const diaryPath = (film: string) => `/diario?filme=${encodeURIComponent(film)}`
-
-/** The page's first button (#970): what fits a film she saw, one she
- * wants, one she has not met; none once she rated it (#1592), where the
- * Nota and what she says of it lead. */
-type Lead = 'diary' | 'want' | 'similar' | null
-
-const leadOf = (viewer: FilmPageViewer): Lead =>
-  viewer.rating
-    ? null
-    : viewer.seen
-      ? 'diary'
-      : viewer.watchlist
-        ? 'similar'
-        : 'want'
-
-/** Her Lista do filmes, not an import's: the page can take the film off
- * it (the engine's Fonte "filmes", or "filmes, por <slug>"). */
-const onOwnList = (viewer: FilmPageViewer) =>
-  viewer.watchlist !== null && /^filmes(?:,|$)/.test(viewer.watchlist.source)
-
-/** A one-tap action: a form that is only its button, or a link. */
-type Tap = {
-  key: string
-  label: string
-  icon?: IconName
-} & (
-  | { href: string; kind?: never; fields?: never }
-  | { kind: string; fields?: Record<string, string>; href?: never }
-)
-
-/** A compact outline button of the row: its own width, never the
- * screen's. */
-const TAP_FACE = buttonClass({ variant: 'secondary', className: 'px-3.5' })
-
-function TapAction({ tap, action }: { tap: Tap; action: string }) {
-  const face = (
-    <>
-      {tap.icon && <Icon name={tap.icon} size={20} className="shrink-0" />}
-      <span>{tap.label}</span>
-    </>
-  )
-  if (tap.href !== undefined)
-    return (
-      <a href={tap.href} className={TAP_FACE}>
-        {face}
-      </a>
-    )
-  return (
-    <PostForm action={action} className="flex">
-      {(busy) => (
-        <>
-          <input type="hidden" name="acao" value={tap.kind} />
-          {Object.entries(tap.fields ?? {}).map(([name, value]) => (
-            <input key={name} type="hidden" name={name} value={value} />
-          ))}
-          <button type="submit" disabled={busy} className={TAP_FACE}>
-            {face}
-          </button>
-        </>
+      <span className="flex-1">{shown}</span>
+      {notice === 'nao-vi' && action && (
+        <UnseeUndo action={action} until={undoUntil} />
       )}
-    </PostForm>
-  )
-}
-
-/** The first button: the screen's one velvet, at the others' height. */
-function LeadAction({
-  film,
-  kind,
-  lead,
-  action,
-}: {
-  film: string
-  kind: Kind
-  lead: NonNullable<Lead>
-  action: string
-}) {
-  const primary = buttonClass({ className: 'w-full' })
-  if (lead === 'want')
-    return (
-      <PostForm action={action} className="flex">
-        {(busy) => (
-          <>
-            <input type="hidden" name="acao" value="quero-ver" />
-            <button type="submit" disabled={busy} className={primary}>
-              <Icon name="bookmark" size={20} />
-              {FILM_ACTIONS.want}
-            </button>
-          </>
-        )}
-      </PostForm>
-    )
-  return lead === 'diary' ? (
-    <a href={diaryPath(film)} className={primary}>
-      <Icon name="plus" size={20} />
-      {FILM_ACTIONS.logDiary}
-    </a>
-  ) : (
-    <a href={similarPath(film, kind)} className={primary}>
-      {FILM_ACTIONS.similar[kind]}
-    </a>
-  )
-}
-
-/** "Quero ver" as one of the row's buttons, when the vote takes the
- * first place (#1648). */
-const WANT_TAP: Tap = {
-  key: 'want',
-  kind: 'quero-ver',
-  label: FILM_ACTIONS.want,
-  icon: 'bookmark',
-}
-
-/** The one-tap actions under the first one, by what she already did;
- * `lead` is the first button's, null when it is none of hers. */
-function tapsOf(
-  film: string,
-  kind: Kind,
-  viewer: FilmPageViewer,
-  lead: Lead,
-): Tap[] {
-  return [
-    ...(lead === null && leadOf(viewer) === 'want' ? [WANT_TAP] : []),
-    ...(lead === 'diary'
-      ? []
-      : [
-          {
-            key: 'diary',
-            href: diaryPath(film),
-            label: FILM_ACTIONS.logDiary,
-            icon: 'plus',
-          } as const,
-        ]),
-    ...(onOwnList(viewer)
-      ? [
-          {
-            key: 'unwant',
-            kind: 'tirar-da-lista',
-            label: FILM_ACTIONS.unwant,
-            icon: 'bookmark',
-          } as const,
-        ]
-      : []),
-    ...vetoTaps(viewer),
-    ...(lead === 'similar'
-      ? []
-      : [
-          {
-            key: 'similar',
-            href: similarPath(film, kind),
-            label: FILM_ACTIONS.similar[kind],
-          } as const,
-        ]),
-  ]
-}
-
-/** One "tirar o Veto" for each Veto on the film itself; vetoing comes
- * with a low Nota (#1542). */
-function vetoTaps(viewer: FilmPageViewer): Tap[] {
-  return viewer.vetoes
-    .filter((v) => v.onFilm)
-    .map((veto) => ({
-      key: veto.id,
-      kind: 'remover-veto',
-      fields: { id: veto.id },
-      label: FILM_ACTIONS.unveto(veto.text),
-    }))
-}
-
-/** Her Nota, 1 to 10, in one tap; a change edits the current one in
- * place. */
-function RatingForm({
-  action,
-  rating,
-}: {
-  action: string
-  rating: FilmPageViewer['rating']
-}) {
-  return (
-    <PostForm action={action}>
-      {(busy) => (
-        <>
-          <input type="hidden" name="acao" value="nota" />
-          {rating && <input type="hidden" name="substitui" value={rating.id} />}
-          <RatingScale
-            label={
-              rating
-                ? FILM_ACTIONS.ratingNow(rating.text, shortDate(rating.date))
-                : FILM_ACTIONS.yourRating
-            }
-            submit="nota"
-            value={rating?.value ?? null}
-            disabled={busy}
-            hint={FILM_ACTIONS.rateHint}
-          />
-        </>
-      )}
-    </PostForm>
-  )
-}
-
-type FilmActionsProps = {
-  film: string
-  viewer: FilmPageViewer
-  kind?: Kind
-  /** What the last form did, under the buttons that did it. */
-  status?: ReactNode
-  /** What the last form did: after a Nota, "Quer dizer por quê?" opens
-   * (#1542). */
-  notice?: FilmNotice
-  /** Opened from a vote's card (#1648): its address, the first button. */
-  vote?: string | null
-}
-
-/** What she does most with film (or show) `film`, for her: the first
- * button, the one-tap actions and her Nota, with what she says of it
- * under the Nota (#1542). Já vi with no Nota, Já vi mas reveria and
- * Nunca mais are not here: seen is said with a Nota, and the Veto comes
- * with a low one. */
-export function FilmActions({
-  film,
-  viewer,
-  kind = 'film',
-  status,
-  notice,
-  vote = null,
-}: FilmActionsProps) {
-  const action = filmActionPath(film)
-  const lead = vote === null ? leadOf(viewer) : null
-  const taps = tapsOf(film, kind, viewer, lead)
-  return (
-    <section
-      aria-label={FILM_ACTIONS.title[kind]}
-      className="flex flex-col gap-3"
-    >
-      {vote !== null && (
-        <a href={vote} className={buttonClass({ className: 'w-full' })}>
-          {FILM_PAGE.backToVote}
-        </a>
-      )}
-      {lead && (
-        <LeadAction film={film} kind={kind} lead={lead} action={action} />
-      )}
-      {taps.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {taps.map((tap) => (
-            <TapAction key={tap.key} tap={tap} action={action} />
-          ))}
-        </div>
-      )}
-      {status}
-      <div id={FILM_RATING_ID} className="flex scroll-mt-4 flex-col gap-3 pt-2">
-        <RatingForm action={action} rating={viewer.rating} />
-        {viewer.rating && (
-          <FilmWhy
-            action={action}
-            kind={kind}
-            viewer={viewer}
-            rating={viewer.rating.value}
-            notice={notice}
-          />
-        )}
-      </div>
-    </section>
-  )
-}
-
-/** Under her Nota (#1542): the Declarado she wrote, with Editar, or the
- * field to write one, open; and right after a Nota, the same in the sheet
- * "Quer dizer por quê?", which closing skips. With a Nota from 1 to 3,
- * "Nunca mais quer ver?" comes after the why, answered or skipped, never
- * beside it (#1592). */
-function FilmWhy({
-  action,
-  kind,
-  viewer,
-  rating,
-  notice,
-}: {
-  action: string
-  kind: Kind
-  viewer: FilmPageViewer
-  rating: number
-  notice?: FilmNotice
-}) {
-  const live = useHydrated()
-  const declared = declaredOf(viewer)
-  const vetoPending =
-    rating <= VETO_OFFER_MAX && !viewer.vetoes.some((v) => v.onFilm)
-  const { asked, setAsked, skipped, skipWhy } = useWhyAsk(
-    notice,
-    rating,
-    declared,
-    vetoPending,
-  )
-  // Without the JavaScript, "Agora não" does nothing: both stay.
-  const showVeto = vetoPending && (declared !== null || skipped || !live)
-  const side = sideOfRating(rating)
-  return (
-    <>
-      {declared ? (
-        <Declared action={action} kind={kind} declared={declared} />
-      ) : (
-        (!skipped || !vetoPending) && (
-          <div className="flex flex-col gap-3">
-            <h3 className="text-title-s">{FILM_ACTIONS.why}</h3>
-            <StatementForm
-              action={action}
-              kind={kind}
-              side={side}
-              onSkip={live && vetoPending ? skipWhy : undefined}
-            />
-          </div>
-        )
-      )}
-      {/* While the sheet asks, the page's Veto would be the same form twice. */}
-      {showVeto && asked === null && <VetoOffer action={action} kind={kind} />}
-      {/* Only while asked: closed, its forms would be the page's twice. */}
-      {asked && (
-        <WhyAskSheet
-          asked={asked}
-          action={action}
-          kind={kind}
-          side={side}
-          skipWhy={skipWhy}
-          close={() => setAsked(null)}
-        />
-      )}
-    </>
-  )
-}
-
-/** Each new Nota opens the sheet once; the answer that comes back from it
- * (a Declarado, a Veto) is another notice, which closes it. Set while
- * rendering, when what the page says changes, not in an effect. */
-function useWhyAsk(
-  notice: FilmNotice | undefined,
-  rating: number,
-  declared: ReturnType<typeof declaredOf>,
-  vetoPending: boolean,
-) {
-  const shouldAsk = notice === 'nota' && declared === null
-  const key = `${notice ?? ''}|${rating}|${declared?.id ?? ''}`
-  const [asked, setAsked] = useState<'why' | 'veto' | null>(
-    shouldAsk ? 'why' : null,
-  )
-  const [skipped, setSkipped] = useState(false)
-  const [askedFor, setAskedFor] = useState(key)
-  if (askedFor !== key) {
-    setAskedFor(key)
-    setAsked(shouldAsk ? 'why' : null)
-    setSkipped(false)
-  }
-  /** "Agora não" on the why: the Veto's turn, if there is one. */
-  const skipWhy = () => {
-    setSkipped(true)
-    setAsked((now) => (now === 'why' && vetoPending ? 'veto' : null))
-  }
-  return { asked, setAsked, skipped, skipWhy }
-}
-
-/** The sheet after a Nota: "Quer dizer por quê?", then the Veto's turn. */
-function WhyAskSheet({
-  asked,
-  action,
-  kind,
-  side,
-  skipWhy,
-  close,
-}: {
-  asked: 'why' | 'veto'
-  action: string
-  kind: Kind
-  side: ReturnType<typeof sideOfRating>
-  skipWhy: () => void
-  close: () => void
-}) {
-  const why = asked === 'why'
-  return (
-    <Sheet
-      open
-      onClose={why ? skipWhy : close}
-      title={why ? FILM_ACTIONS.why : FILM_ACTIONS.vetoAsk[kind]}
-      description={why ? FILM_ACTIONS.whyHint : undefined}
-    >
-      <div className="flex flex-col gap-5">
-        {why ? (
-          <StatementForm
-            action={action}
-            kind={kind}
-            side={side}
-            onSkip={skipWhy}
-          />
-        ) : (
-          <VetoOffer action={action} kind={kind} onSkip={close} />
-        )}
-      </div>
-    </Sheet>
-  )
-}
-
-/** The Declarado she wrote, how it counts, and Editar, which opens the
- * form with it. */
-function Declared({
-  action,
-  kind,
-  declared,
-}: {
-  action: string
-  kind: Kind
-  declared: NonNullable<ReturnType<typeof declaredOf>>
-}) {
-  const side = sideOfReaction(declared.reaction)
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="text-body-m">
-        {FILM_ACTIONS.declared(declared.text)}{' '}
-        <span className="text-fg-2">{FILM_ACTIONS.counts[side]}</span>
-      </p>
-      <details className="group">
-        <summary
-          className={buttonClass({
-            variant: 'quiet',
-            className: 'w-fit min-w-11 cursor-pointer list-none px-0',
-          })}
-        >
-          {FILM_ACTIONS.edit}
-        </summary>
-        <div className="pt-2">
-          <StatementForm
-            action={action}
-            kind={kind}
-            side={side}
-            text={declared.text}
-            replaces={declared.id}
-          />
-        </div>
-      </details>
     </div>
   )
 }
 
-/** "Nunca mais quer ver?", after a Nota from 1 to 3: the Veto of the
- * film, with its reason, as the Nunca mais was (#400). In the sheet
- * (`onSkip`), the sheet's title asks it, and "Agora não" closes. */
-function VetoOffer({
-  action,
-  kind,
-  onSkip,
-}: {
-  action: string
-  kind: Kind
-  onSkip?: () => void
-}) {
+/** "Desfazer" after a Não vi (#2029): it goes away when the server's hold does (`until`, which the redirect carries), never
+ * later than `UNSEE_UNDO_MS` from now (a clock ahead of the server's). */
+function UnseeUndo({ action, until }: { action: string; until?: number }) {
+  const [open, setOpen] = useState(true)
+  useEffect(() => {
+    const left =
+      until === undefined
+        ? UNSEE_UNDO_MS
+        : Math.min(UNSEE_UNDO_MS, Math.max(0, until - Date.now()))
+    const timer = setTimeout(() => setOpen(false), left)
+    return () => clearTimeout(timer)
+  }, [until])
+  if (!open) return null
   return (
-    <PostForm
+    <FilmForm
       action={action}
-      className={`flex flex-col gap-3${onSkip ? '' : ' border-t border-line pt-4'}`}
+      values={{ acao: 'desfazer-nao-vi' }}
+      className="flex shrink-0"
     >
       {(busy) => (
-        <>
-          <input type="hidden" name="acao" value="vetar" />
-          {!onSkip && (
-            <p className="text-title-s">{FILM_ACTIONS.vetoAsk[kind]}</p>
-          )}
-          <TextField
-            name="texto"
-            maxLength={200}
-            label={FILM_ACTIONS.vetoText}
-            hint={FILM_ACTIONS.vetoHint[kind]}
-          />
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="submit"
-              disabled={busy}
-              className={buttonClass({ variant: 'danger' })}
-            >
-              <Icon name="exclude" size={20} />
-              {FILM_ACTIONS.veto}
-            </button>
-            {onSkip && (
-              <button
-                type="button"
-                onClick={onSkip}
-                className={buttonClass({ variant: 'quiet' })}
-              >
-                {FILM_ACTIONS.skip}
-              </button>
-            )}
-          </div>
-        </>
+        <Button type="submit" disabled={busy} variant="secondary">
+          {FILM_ACTIONS.undo}
+        </Button>
       )}
-    </PostForm>
+    </FilmForm>
   )
 }
 
-/** A Declarado about the film: what she thinks, and whether it counts for
- * it, against it or neither (misto). `replaces` edits one she wrote. */
-function StatementForm({
-  action,
-  kind,
-  side,
-  text,
-  replaces,
-  onSkip,
-}: {
-  action: string
-  kind: Kind
-  side: StatementSide
-  text?: string
-  replaces?: string
-  onSkip?: () => void
-}) {
-  const sideId = useId()
+const PAIR = cx('grid grid-cols-2 gap-2', HEAD_COLUMN)
+const MARK = buttonClass({ variant: 'choice', className: 'w-full' })
+
+type Mark = { viewer: FilmPageViewer; action: string }
+
+/** Minha lista: pressed while the title is on a list of hers. One an import
+ * brought cannot leave from here, so it is only shown. */
+function ListMark({ viewer, action }: Mark) {
+  const listed = !!viewer.watchlist
+  const kept = listed && !onOwnList(viewer)
   return (
-    <PostForm action={action} className="flex flex-col gap-3">
+    <FilmForm
+      action={action}
+      values={{ acao: listed ? 'tirar-da-lista' : 'quero-ver' }}
+    >
       {(busy) => (
+        <Button
+          type={kept ? 'button' : 'submit'}
+          aria-pressed={listed}
+          aria-disabled={kept || undefined}
+          disabled={busy}
+          variant="choice"
+          icon={listed ? 'check' : 'plus'}
+          className="w-full"
+        >
+          {FILM_ACTIONS.list}
+        </Button>
+      )}
+    </FilmForm>
+  )
+}
+
+/** Já vi: pressed once she saw it; a tap then is Não vi (#2029). A Já visto
+ * an import or a Sessão gave stays, and `SeenElsewhere` says so. */
+function SeenMark({ viewer, action, kind }: Mark & { kind: Kind }) {
+  const seen = seenBy(viewer)
+  const kept = seen && viewer.seenElsewhere.length > 0
+  return (
+    <FilmForm
+      action={action}
+      values={
+        seen
+          ? { acao: 'nao-vi' }
+          : // No one saw a whole series today.
+            {
+              acao: 'registrar',
+              'nao-lembro': kind === 'show' ? 'on' : undefined,
+            }
+      }
+    >
+      {(busy) => (
+        <Button
+          type={kept ? 'button' : 'submit'}
+          aria-pressed={seen}
+          aria-disabled={kept || undefined}
+          disabled={busy}
+          variant="choice"
+          icon={seen ? 'check' : 'eye'}
+          className="w-full"
+        >
+          {FILM_ACTIONS.seen}
+        </Button>
+      )}
+    </FilmForm>
+  )
+}
+
+/** Where her Já vistos of the film came from, when an import or a Sessão gave one: Não vi leaves them (#2029). */
+function SeenElsewhere({ sources }: { sources: readonly string[] }) {
+  if (sources.length === 0) return null
+  return (
+    <p className={cx('text-body-m text-fg-2', HEAD_COLUMN)}>
+      {FILM_ACTIONS.seenElsewhere(
+        sources.map((source) => ownSourceText(source) ?? source),
+      )}
+    </p>
+  )
+}
+
+/** Minha lista and Já vi; a visitor's lead to Entrar and back. */
+function Marks({ page, action }: { page: FilmPage; action: string }) {
+  const { viewer, id, kind } = page
+  if (viewer)
+    return (
+      <div className={PAIR}>
+        <ListMark viewer={viewer} action={action} />
+        <SeenMark viewer={viewer} action={action} kind={kind} />
+      </div>
+    )
+  const login = signInPath(titlePath(id, kind))
+  return (
+    <div className={PAIR}>
+      <AppLink href={login} className={MARK}>
+        <Icon name="plus" size={20} />
+        {FILM_ACTIONS.list}
+      </AppLink>
+      <AppLink href={login} className={MARK}>
+        <Icon name="eye" size={20} />
+        {FILM_ACTIONS.seen}
+      </AppLink>
+    </div>
+  )
+}
+
+/** What she does most with the title, in its first screen (#2948), on the page and in a poster's sheet: Minha lista,
+ * Já vi, her stars, which a link opens on (`#sua-nota`), and the diary of a watch. The rare actions are in the ⋯ over it (`film-more.tsx`), or
+ * here when they are too few for a menu. For a visitor, each one leads to Entrar and back. */
+export function FilmActions({
+  page,
+  address,
+  mediaSlot,
+  status,
+}: {
+  page: FilmPage
+  /** The page's own address; none in a sheet. */
+  address?: string
+  /** Where the player puts her own media, with no ⋯ to have them. */
+  mediaSlot?: MediaSlot
+  /** What the last form did, under the buttons that did it. */
+  status?: ReactNode
+}) {
+  const { viewer, id, kind } = page
+  const action = filmActionPath(id)
+  return (
+    <section
+      aria-label={FILM_ACTIONS.title[kind]}
+      {...editScope(page)}
+      className="flex flex-col gap-group"
+    >
+      <Marks page={page} action={action} />
+      {status}
+      {viewer && (
+        <div id={FILM_RATING_ID} className="flex scroll-mt-4 flex-col gap-2">
+          <RatingForm action={action} rating={viewer.rating} />
+          <SeenElsewhere sources={viewer.seenElsewhere} />
+        </div>
+      )}
+      {viewer && (
+        <DiaryForm kind={kind} action={action} rating={viewer.rating} />
+      )}
+      {!hasMenu(page, address) && (
         <>
-          <input type="hidden" name="acao" value="declarar" />
-          {replaces && (
-            <input type="hidden" name="substitui" value={replaces} />
-          )}
-          <TextArea
-            name="texto"
-            required
-            rows={2}
-            defaultValue={text}
-            label={FILM_ACTIONS.statement[kind]}
-            hint={FILM_ACTIONS.statementHint}
-          />
+          {/* A visitor's Compartilhar, alone, is as wide as the two marks. */}
           <div
-            role="radiogroup"
-            aria-labelledby={sideId}
-            className="flex flex-wrap items-center gap-2"
-          >
-            <span id={sideId} className="text-caption text-fg-2">
-              {FILM_ACTIONS.side}
-            </span>
-            {STATEMENT_SIDES.map((value) => (
-              <Side key={value} value={value} defaultChecked={value === side}>
-                {FILM_ACTIONS.sides[value]}
-              </Side>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="submit"
-              disabled={busy}
-              className={buttonClass({ variant: 'secondary' })}
-            >
-              {FILM_ACTIONS.state}
-            </button>
-            {onSkip && (
-              <button
-                type="button"
-                onClick={onSkip}
-                className={buttonClass({ variant: 'quiet' })}
-              >
-                {FILM_ACTIONS.skip}
-              </button>
+            className={cx(
+              viewer ? PAIR : cx('flex flex-col', HEAD_COLUMN),
+              'empty:hidden',
             )}
+          >
+            <RareActions page={page} address={address} variant="secondary" />
           </div>
+          <div
+            ref={mediaSlot}
+            className={cx('flex flex-col gap-group empty:hidden', HEAD_COLUMN)}
+          />
         </>
       )}
-    </PostForm>
+    </section>
   )
 }
 
-/** For, misto or against: a radio whose box is the whole 44px pill, the
- * chosen one in bold and with the check, never the colour alone, in the
- * one chosen look (`ds/chosen.ts`, #1423). */
-function Side({
-  value,
-  defaultChecked,
-  children,
+/** What she says of the title once she rated it. */
+export function RatedWhy({
+  page,
+  notice,
 }: {
-  value: string
-  defaultChecked?: boolean
-  children: string
+  page: FilmPage & { viewer: FilmPageViewer }
+  /** After a Nota, "Quer dizer por quê?" opens (#1542). */
+  notice?: FilmNotice
 }) {
+  const { viewer, kind } = page
+  const { rating } = viewer
+  if (!rating) return null
   return (
-    <label
-      className={`group/side inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-md border-(length:--border-width-stroke) border-line-strong bg-raised px-3.5 text-control-s text-fg ${CHOSEN_CHECKED} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-ink`}
-    >
-      <input
-        type="radio"
-        name="lado"
-        value={value}
-        defaultChecked={defaultChecked}
-        className="sr-only"
+    // A line of writing, never the whole of a wide page.
+    <div {...editScope(page)} className="flex max-w-120 flex-col gap-group">
+      <FilmWhy
+        action={filmActionPath(page.id)}
+        kind={kind}
+        viewer={viewer}
+        rating={rating.value}
+        notice={notice}
       />
-      <Icon
-        name="check"
-        size={16}
-        className="hidden group-has-checked/side:block"
-      />
-      {children}
-    </label>
+    </div>
   )
 }
 
-/** The film elsewhere: its trailer, the IMDb and, for a film, Letterboxd. */
-export function FilmLinks({
-  film,
-  kind = 'film',
-  trailer = null,
+/** Registrar no diário. A show's watches are its episodes', beside the seasons,
+ * so there it only opens on one she already has. */
+function DiaryForm({
+  kind,
+  action,
+  rating,
 }: {
-  film: string
-  kind?: Kind
-  trailer?: string | null
+  kind: Kind
+  action: string
+  rating: FilmPageViewer['rating']
 }) {
-  const id = encodeURIComponent(film)
-  const links = [
-    ...(trailer ? [[FILM_ACTIONS.trailer, trailer] as const] : []),
-    [FILM_ACTIONS.imdb, `https://www.imdb.com/title/${id}/`] as const,
-    ...(kind === 'film'
-      ? [
-          [
-            FILM_ACTIONS.letterboxd,
-            `https://letterboxd.com/imdb/${id}/`,
-          ] as const,
-        ]
-      : []),
-  ]
+  const watch = rating?.watch
+  if (kind === 'show' && !watch) return null
   return (
-    <ul
-      aria-label={FILM_ACTIONS.elsewhere}
-      className="-mx-2 flex flex-wrap gap-x-2"
-    >
-      {links.map(([label, href]) => (
-        <li key={href}>
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={buttonClass({ variant: 'quiet' })}
-          >
-            {label}
-            <span className="sr-only"> {FILM_ACTIONS.newTab}</span>
-          </a>
-        </li>
-      ))}
-    </ul>
+    <details className={HEAD_COLUMN}>
+      <summary
+        className={buttonClass({ variant: 'secondary', className: 'w-full' })}
+      >
+        <Icon name="plus" size={20} />
+        Registrar no diário
+      </summary>
+      <div className="pt-3">
+        <FilmWatchForm
+          action={action}
+          id={watch ? rating.id : undefined}
+          watch={watch ?? undefined}
+        />
+      </div>
+    </details>
   )
 }

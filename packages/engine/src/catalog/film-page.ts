@@ -1,68 +1,507 @@
-// The film page (#472): everything the Catálogo knows of one film, and,
-// for whoever looks, her own Fatos on it and why she would like it. One
-// type that the "more data" map (#453) extends with more fields.
-//
-// The public part is the Catálogo's (titles, year, runtime, IMDb, genres,
-// credits, series, awards, curated lists) and TMDB's on demand (poster,
-// synopsis, trailer). The viewer's part reads her Nota, Já visto,
-// watchlist, Vetos and Declarados on the film, and runs the Pessoa signals
-// of the Recomendação over a round with this film alone: the same
-// Evidence and Nota prevista a Session would give it, with no Restrição,
-// Veto or minimum rating, since the page is about the film, not a list.
-//
-// The map #453 adds the Ficha técnica (`details`, with the backdrop) and the
-// critics' score (#570): OMDb is asked for this one film, through the same
-// cache as a Recomendação's top 50.
-
+import type { PlaybackProfile } from '../people/audio-profile.ts'
 import { Effect } from 'effect'
-import { cachedRead } from '../runtime/ResultCache.ts'
-import type { Evidence } from '../evidence/Evidence.ts'
-import { contribution } from '../evidence/Evidence.ts'
-import type { RatingScale } from '../evidence/ruler.ts'
-import type { Strength } from '../evidence/strength.ts'
-import { compareTuple } from '../compat/compare.ts'
-import { pyRound } from '../compat/number.ts'
-import { imdbRatingLabel, votesText } from '../billboard/model.ts'
-import { formatRating } from '../data/rating.ts'
-import { LETTERBOXD_KIND } from '../imports/letterboxd.ts'
-import { readRatingScale } from '../people/rating-scale.ts'
-import { reactionFromDb } from '../people/facts.ts'
-import type { StatementReaction } from '../people/Person.ts'
-import { catalogFilm, type Candidate } from '../recommendation/candidates.ts'
-import { filmHeader } from '../recommendation/header.ts'
-import { resolvePanel } from '../recommendation/panel.ts'
-import { awards } from '../recommendation/signals/awards.ts'
-import { curatedLists } from '../recommendation/signals/curated-lists.ts'
-import { SIGNALS } from '../recommendation/signals/index.ts'
-import type { Round } from '../recommendation/signals/Signal.ts'
-import { predictRatings } from '../recommendation/taste-neighbors.ts'
-import type { EngineServices } from '../runtime/Engine.ts'
-import { Environment } from '../runtime/Environment.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import { Run } from '../runtime/Run.ts'
-import type { Weights } from '../runtime/Weights.ts'
-import { sessionDuration } from '../sessions/file.ts'
-import { Tmdb, TMDB_ATTRIBUTION } from '../sources/Tmdb.ts'
-import { criticsLines } from '../recommendation/critics.ts'
-import { filmDetails, type FilmDetails } from './film-details.ts'
 import {
-  showPageProgress,
-  titleKindPart,
-  type ShowPageProgress,
-  type ShowSeason,
-} from './show-page.ts'
-import { num, numOrNull, text } from '../sqlite/row.ts'
+  type EngineError,
+  Environment,
+  engineError,
+  type Weights,
+} from '../runtime/EngineError.ts'
+import { Run, cachedRead } from '../runtime/Run.ts'
+import {
+  Tmdb,
+  TMDB_ATTRIBUTION,
+  type TmdbPerson,
+  type Card,
+  type TmdbMovie,
+} from '../sources/Tmdb.ts'
 import {
   Sqlite,
+  type SqliteError,
   type Connection,
   type Row,
-  type SqliteError,
 } from '../sqlite/Sqlite.ts'
-import { displayTitleSql } from './title.ts'
-import { genreLabels } from './genre-label.ts'
-import { keywordLabels } from './tag-labels.ts'
+import {
+  catalogFilm,
+  type Candidate,
+  predictionConfidence,
+} from '../recommendation/candidates.ts'
+import { filmHeader } from '../recommendation/header.ts'
+import { sessionDuration } from '../sessions/file.ts'
+import { imdbRatingLabel, votesText } from '../billboard/billboard.ts'
+import { titleSpan, type TitleSpan } from './search.ts'
+import {
+  filmTitles,
+  titleColumnsSql,
+  displayTitleSql,
+  genreLabels,
+  keywordLabels,
+  titlesOfRow,
+} from './title.ts'
+import {
+  text,
+  textOrNull,
+  numOrNull,
+  num,
+  LINK_PREDICATE,
+} from '../sqlite/row.ts'
+import {
+  detailsAndTmdbSheets,
+  filmDetails,
+  type FilmDetails,
+} from './film-details.ts'
+import { belowFilmFloor, type ClassIndRating } from './credits.ts'
+import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
+import {
+  type Evidence,
+  contribution,
+  type RatingScale,
+  type Strength,
+} from '../evidence/ruler.ts'
+import { compareTuple, pyRound } from '../compat/text.ts'
+import { formatRating } from '../data/yaml.ts'
+import { LETTERBOXD_KIND } from '../imports/letterboxd.ts'
+import {
+  readRatingScale,
+  reactionFromDb,
+  seenElsewhere,
+} from '../people/facts.ts'
+import type { StatementReaction } from '../people/Person.ts'
+import { resolvePanel } from '../recommendation/programs.ts'
+import {
+  awards,
+  curatedLists,
+  SIGNALS,
+} from '../recommendation/signals/index.ts'
+import type { Round } from '../recommendation/preferences.ts'
+import { predictRatings } from '../recommendation/similarity.ts'
+import type { EngineServices } from '../runtime/Engine.ts'
+import { criticsLines } from '../recommendation/attributions.ts'
 import { listText } from '../evidence/wording.ts'
 import { groupByLink, type LinkDetail } from '../evidence/link-group.ts'
+import { DataStore } from '../data/DataStore.ts'
+import { addedPoster } from './additions.ts'
+import { readPersonBySlug } from '../people/people.ts'
+import {
+  defaultValues,
+  foldAdjustments,
+  valuesOf,
+} from '../recommendation/choice-settings.ts'
+
+// The public card of a film (#275): what anyone may see of it, with no Evidence, Fato or Nota prevista. The Link da
+// Sessão shows it to the Presentes, who have no login: the cover, the titles, the year, the duration, the genres,
+// the IMDb rating and the synopsis, the same as the Cartaz's card header. Since #573 it carries the Ficha técnica
+// and its ClassInd: catalog facts too, nothing about anyone's taste.
+
+export interface PublicFilmCard extends TitleSpan {
+  readonly id: string
+  /** The Brazilian title, else TMDB's pt-BR one, else the original. */
+  readonly title: string
+  /** The original title when it differs from `title`. */
+  readonly originalTitle: string | null
+  readonly year: number | null
+  /** "1h44", or null. */
+  readonly duration: string | null
+  /** The IMDb genres in Portuguese. */
+  readonly genres: ReadonlyArray<string>
+  /** The TMDB poster at w342, or null. */
+  readonly poster: string | null
+  /** "7,5", or null. */
+  readonly imdbRating: string | null
+  /** The IMDb votes, as the Cartaz's chip says them: "2 mil", "1,2 mi". */
+  readonly votesText: string
+  /** The first sentence of the TMDB overview, or null. */
+  readonly synopsis: string | null
+  /** The ClassInd badge's rating, the Ficha's. */
+  readonly ageRating: ClassIndRating | null
+  /** The Ficha técnica (#558). */
+  readonly details: FilmDetails
+}
+
+/** Lightweight tile metadata for poster grids (`/explorar`, `/amigos`) and
+ * the title card's view model (#2151): the display title, the w342 poster
+ * and the Catálogo's facts a card shows, skipping `filmDetails`. */
+export interface FilmTileMeta {
+  readonly runtimeMinutes: number | null
+  readonly seasonCount: number | null
+  readonly id: string
+  /** The Brazilian title, else TMDB's pt-BR one, else the original. */
+  readonly title: string
+  /** The TMDB poster at w342, or null. */
+  readonly poster: string | null
+  readonly year: number | null
+  readonly kind: 'film' | 'show'
+  /** The IMDb rating, 0 to 10, or null. */
+  readonly imdbRating: number | null
+}
+
+const tileNames = (rows: readonly Row[]) =>
+  new Map(
+    rows.map((row) => [
+      text(row, 'id'),
+      {
+        runtimeMinutes: numOrNull(row, 'duracao_min'),
+        seasonCount: numOrNull(row, 'season_count'),
+        brTitle: textOrNull(row, 'titulo_br'),
+        originalTitle: textOrNull(row, 'titulo_original') ?? '',
+        year: numOrNull(row, 'ano'),
+        kind:
+          text(row, 'kind') === 'show' ? ('show' as const) : ('film' as const),
+        imdbRating: numOrNull(row, 'nota_imdb'),
+      },
+    ]),
+  )
+
+/** Batched lightweight metadata (`title`, `poster`) for `ids`, in that order;
+ * ids outside the Catálogo are omitted. Uses 1 batched SQLite title query +
+ * batched TMDB `SourceCache`/LRU lookup instead of N+1 `filmDetails`. */
+export const filmTileMeta = (
+  ids: ReadonlyArray<string>,
+): Effect.Effect<
+  ReadonlyArray<FilmTileMeta>,
+  EngineError | SqliteError,
+  Sqlite | Tmdb | Run
+> =>
+  Effect.gen(function* () {
+    if (ids.length === 0) return []
+    const unique = [...new Set(ids)]
+    const sqlite = yield* Sqlite
+    const rows = yield* sqlite.read((db) =>
+      db.all(
+        `SELECT f.id, f.ano, f.kind, f.nota_imdb, f.duracao_min,
+                CASE WHEN f.kind = 'show' THEN
+                  (SELECT nullif(count(DISTINCT temporada), 0) FROM episodios
+                   WHERE serie_id = f.id AND temporada > 0)
+                END AS season_count, ${titleColumnsSql('f')}
+           FROM filmes f
+          WHERE f.id IN (SELECT value FROM json_each(?))`,
+        JSON.stringify(unique),
+      ),
+    )
+    const namesById = tileNames(rows)
+    if (namesById.size === 0) return []
+    const tmdb = yield* Tmdb
+    const cards = yield* tmdb.cards([...namesById.keys()])
+    const tiles: FilmTileMeta[] = []
+    for (const id of ids) {
+      const names = namesById.get(id)
+      if (names === undefined) continue
+      const card = cards.get(id)
+      const { title } = filmTitles(names, card?.titlePt ?? null)
+      tiles.push({
+        id,
+        title,
+        poster: card?.poster?.replace('/w185/', '/w342/') ?? null,
+        year: names.year,
+        runtimeMinutes: names.kind === 'film' ? names.runtimeMinutes : null,
+        seasonCount: names.seasonCount,
+        kind: names.kind,
+        imdbRating: names.imdbRating,
+      })
+    }
+    return tiles
+  })
+
+/** The cards of `ids`, in that order; an id out of the Catálogo is left
+ * out. Without a TMDB key, poster, Portuguese title and synopsis are null
+ * and the source warns once. */
+export const filmCards = (
+  ids: ReadonlyArray<string>,
+): Effect.Effect<
+  ReadonlyArray<PublicFilmCard>,
+  EngineError | SqliteError,
+  Sqlite | Environment | Tmdb | Run
+> =>
+  Effect.gen(function* () {
+    const sqlite = yield* Sqlite
+    const cards = yield* sqlite.read((db) =>
+      Effect.gen(function* () {
+        const cards: Omit<PublicFilmCard, 'ageRating' | 'details'>[] = []
+        for (const id of ids) {
+          const row = yield* catalogFilm(db, id)
+          if (row === undefined) continue
+          const header = yield* filmHeader(db, row)
+          cards.push({
+            id,
+            title: header.title,
+            originalTitle: header.originalTitle,
+            year: row.year,
+            duration: row.runtimeMinutes
+              ? sessionDuration(row.runtimeMinutes)
+              : null,
+            genres: header.genres,
+            poster: header.poster?.replace('/w185/', '/w342/') ?? null,
+            imdbRating:
+              header.imdbRating === null
+                ? null
+                : imdbRatingLabel(header.imdbRating),
+            votesText: votesText(header.imdbVotes),
+            synopsis: header.synopsis,
+            ...(yield* titleSpan(db, id, row.kind)),
+          })
+        }
+        return cards
+      }),
+    )
+    const details = yield* filmDetails({ films: cards.map((c) => c.id) })
+    return cards.flatMap((card, i): PublicFilmCard[] => {
+      const ficha = details[i]
+      return ficha
+        ? [{ ...card, ageRating: ficha.ageRating, details: ficha }]
+        : []
+    })
+  })
+
+// The covers of a few films, for a screen that shows them small (the home's latest Sessão, #271): the TMDB poster
+// at w185, from the card lookup the Cartaz makes, which answers from the cache. No key, no answer or a failure is a
+// film with no cover, never an error: the screen shows the tape's spine instead. The cards are asked side by side
+// (`ON_DEMAND_CONCURRENCY`), as a cold cache waits on the network for each (#888).
+
+export interface CoversRequest {
+  /** IMDb ids. */
+  readonly films: ReadonlyArray<string>
+}
+
+/** Each film's poster URL, or null, by IMDb id. */
+export const filmCovers = (
+  request: CoversRequest,
+): Effect.Effect<Record<string, string | null>, never, Tmdb | Run> =>
+  Effect.gen(function* () {
+    const tmdb = yield* Tmdb
+    const cards = yield* tmdb
+      .cards(request.films)
+      .pipe(
+        Effect.orElseSucceed(
+          () => new Map<string, { readonly poster: string | null }>(),
+        ),
+      )
+    return Object.fromEntries(
+      request.films.map((id) => [id, cards.get(id)?.poster ?? null]),
+    )
+  })
+
+// What a screen shows so a Pessoa knows a film before she rates it (#274): the Catalog's year, runtime and
+// directors, the titles by the display rule of `title.ts`, and from one TMDB lookup in pt-BR the poster, the
+// Portuguese title and the synopsis. Without a key or on a failure those three are null and the source warns once,
+// as on the Cartaz's card header.
+
+export interface FilmCardRequest {
+  /** The film's Catalog id (tt...). */
+  readonly film: string
+}
+
+export interface FilmCard extends TitleSpan {
+  readonly id: string
+  /** The Brazilian title, else TMDB's pt-BR one, else the original
+   * (`catalog/title.ts`). */
+  readonly title: string
+  /** The original title when it differs from `title`. */
+  readonly originalTitle: string | null
+  readonly year: number | null
+  /** In minutes. */
+  readonly runtime: number | null
+  /** The directors' labels, in name order. */
+  readonly directors: ReadonlyArray<string>
+  /** The poster's URL. */
+  readonly poster: string | null
+  /** TMDB's synopsis, whole: the screen clamps it. */
+  readonly synopsis: string | null
+  /** TMDB's notice, when anything came from it. */
+  readonly attributions: ReadonlyArray<typeof TMDB_ATTRIBUTION>
+}
+
+const catalogCard = (db: Connection, film: string) =>
+  Effect.gen(function* () {
+    const row = yield* db.get(
+      'SELECT id, titulo, titulo_original, titulo_br, ano, duracao_min, votos, kind FROM filmes WHERE id = ?',
+      film,
+    )
+    if (row === undefined) return undefined
+    const directors = yield* db.all(
+      `SELECT e.rotulo FROM arestas a JOIN entidades e ON e.id = a.entidade_id
+       WHERE a.filme_id = ? AND a.predicado = 'diretor' ORDER BY e.rotulo, e.id`,
+      film,
+    )
+    return {
+      id: text(row, 'id'),
+      belowFloor: belowFilmFloor(text(row, 'kind'), num(row, 'votos')),
+      brTitle: textOrNull(row, 'titulo_br'),
+      originalTitle: textOrNull(row, 'titulo_original') ?? text(row, 'titulo'),
+      year: numOrNull(row, 'ano'),
+      runtime: numOrNull(row, 'duracao_min'),
+      directors: directors.map((d) => text(d, 'rotulo')),
+      ...(yield* titleSpan(
+        db,
+        film,
+        text(row, 'kind') === 'show' ? 'show' : 'film',
+      )),
+    }
+  })
+
+const cardFromSheet = (
+  card: Pick<FilmCard, 'runtime' | 'directors'>,
+  movie: TmdbMovie,
+) => ({
+  runtime: card.runtime ?? movie.runtime,
+  directors: card.directors.length ? card.directors : movie.directors,
+})
+
+const hasCardData = (card: Card) =>
+  card.poster !== null || card.titlePt !== null || card.overview !== null
+
+/** TMDB's poster of the card; a Filme acrescentado TMDB does not find keeps
+ * the poster it joined with. */
+const cardPoster = (card: Card, film: string, belowFloor: boolean) =>
+  card.poster !== null || !belowFloor
+    ? Effect.succeed(card.poster)
+    : addedPoster(film)
+
+/** The film's card. Fails `unknown_target` on an id out of the Catalog. */
+export const filmCard = (
+  request: FilmCardRequest,
+): Effect.Effect<
+  FilmCard,
+  EngineError | SqliteError,
+  Sqlite | Environment | Tmdb | Run | DataStore
+> =>
+  Effect.gen(function* () {
+    const sqlite = yield* Sqlite
+    const found = yield* sqlite.read((db) => catalogCard(db, request.film))
+    if (found === undefined)
+      return yield* engineError(
+        'unknown_target',
+        `${request.film} não está no Catálogo`,
+      )
+    const tmdb = yield* Tmdb
+    const card = yield* tmdb.card(found.id)
+    const { brTitle, originalTitle, belowFloor, ...rest } = found
+    const movie = belowFloor ? yield* tmdb.detailsByImdbId(found.id) : null
+    const fromTmdb = movie !== null || hasCardData(card)
+    return {
+      ...rest,
+      ...(movie ? cardFromSheet(rest, movie) : {}),
+      ...filmTitles({ brTitle, originalTitle }, card.titlePt),
+      poster: yield* cardPoster(card, found.id, belowFloor),
+      synopsis: card.overview ?? movie?.overviewPt ?? null,
+      attributions: fromTmdb ? [TMDB_ATTRIBUTION] : [],
+    }
+  })
+
+// What the title page (#529) adds for a Série de TV: its seasons with their episodes, in watching order (seasons
+// from 1, numbered: the episodes a Pessoa marks up to, #520), and the viewer's place in it. Specials (season 0) and
+// unnumbered episodes are left out, as in the Progresso.
+
+/** An episode as the page lists it. */
+export interface PageEpisode extends EpisodeJson {
+  readonly year: number | null
+  /** In minutes. */
+  readonly runtime: number | null
+}
+
+export interface ShowSeason {
+  readonly number: number
+  readonly episodes: ReadonlyArray<PageEpisode>
+}
+
+/** The viewer's place in a show. */
+export interface ShowPageProgress {
+  /** The episodes she watched, in watching order. */
+  readonly watched: ReadonlyArray<string>
+  /** "T1E2": the furthest she watched; null before the first. */
+  readonly last: string | null
+  /** The one after it (T1E1 before the first); null when she finished. */
+  readonly next: EpisodeJson | null
+}
+
+/** The seasons of show `id`, each with its episodes. */
+const seasonsOf = (
+  db: Connection,
+  id: string,
+): Effect.Effect<ShowSeason[], SqliteError> =>
+  Effect.gen(function* () {
+    const episodes = yield* orderedEpisodes(db, id)
+    const extra = new Map(
+      (yield* db.all(
+        'SELECT id, ano, duracao_min FROM episodios WHERE serie_id = ?',
+        id,
+      )).map((row) => [
+        text(row, 'id'),
+        { year: numOrNull(row, 'ano'), runtime: numOrNull(row, 'duracao_min') },
+      ]),
+    )
+    const seasons = new Map<number, PageEpisode[]>()
+    for (const episode of episodes) {
+      const season = episode.season ?? 0
+      seasons.set(season, [
+        ...(seasons.get(season) ?? []),
+        { ...episode, ...extra.get(episode.episode)! },
+      ])
+    }
+    return [...seasons].map(([number, list]) => ({ number, episodes: list }))
+  })
+
+/** Where `person` is in show `id`. */
+const showPageProgress = (
+  db: Connection,
+  person: string,
+  id: string,
+): Effect.Effect<ShowPageProgress, SqliteError> =>
+  Effect.gen(function* () {
+    const seen = new Set(
+      (yield* db.all(
+        'SELECT episodio_id FROM episodios_vistos WHERE pessoa = ? AND serie_id = ?',
+        person,
+        id,
+      )).map((row) => text(row, 'episodio_id')),
+    )
+    const episodes = yield* orderedEpisodes(db, id)
+    const at = episodes.findLastIndex((e) => seen.has(e.episode))
+    return {
+      watched: episodes
+        .filter((e) => seen.has(e.episode))
+        .map((e) => e.episode),
+      last: episodes[at]?.code ?? null,
+      next: episodes[at + 1] ?? null,
+    }
+  })
+
+/** What the page says of a title's kind: a show's last year and seasons;
+ * a film has neither. */
+const titleKindPart = (
+  db: Connection,
+  film: { readonly id: string; readonly kind: 'film' | 'show' },
+): Effect.Effect<
+  {
+    kind: 'film' | 'show'
+    endYear: number | null
+    seasons: ReadonlyArray<ShowSeason>
+  },
+  SqliteError
+> =>
+  film.kind === 'film'
+    ? Effect.succeed({ kind: 'film', endYear: null, seasons: [] })
+    : Effect.gen(function* () {
+        const row = yield* db.get(
+          'SELECT ano_fim FROM filmes WHERE id = ?',
+          film.id,
+        )
+        return {
+          kind: 'show',
+          endYear: row === undefined ? null : numOrNull(row, 'ano_fim'),
+          seasons: yield* seasonsOf(db, film.id),
+        }
+      })
+
+// The film page (#472): everything the Catálogo knows of one film, and, for whoever looks, her own Fatos on it and
+// why she would like it. One type that the "more data" map (#453) extends with more fields.
+//
+// The public part is the Catálogo's (titles, year, runtime, IMDb, genres, credits, series, awards, curated lists)
+// and TMDB's on demand (poster, synopsis, trailer). The viewer's part reads her Nota, Já visto, watchlist, Vetos
+// and Declarados on the film, and runs the Pessoa signals of the Recomendação over a round with this film alone:
+// the same Evidence and Nota prevista a Session would give it, with no Restrição, Veto or minimum rating, since the
+// page is about the film, not a list.
+//
+// The map #453 adds the Ficha técnica (`details`, with the backdrop) and the critics' score (#570): OMDb is asked
+// for this one film, through the same cache as a Recomendação's top 50.
 
 export interface FilmPageRequest {
   /** The film's Catálogo id (tt...). */
@@ -145,9 +584,59 @@ export interface FilmPageLine {
   readonly details?: ReadonlyArray<LinkDetail>
 }
 
+/** A watch given in the app (#1742): its day, "o que achou", spoiler, "só eu" and "já tinha visto". */
+export interface FilmPageWatch {
+  /** `YYYY-MM-DD`; null when she does not remember. */
+  readonly watched: string | null
+  readonly text: string | null
+  readonly spoiler: boolean
+  readonly private: boolean
+  readonly rewatch: boolean
+}
+
+/** Her app watch of the Nota `fact`, or null for one out of her file. */
+const watchOf = (
+  db: Connection,
+  fact: string,
+): Effect.Effect<FilmPageWatch | null, SqliteError> =>
+  fact.startsWith('vistos:') || fact.startsWith('diario:')
+    ? Effect.map(
+        db.get(
+          `SELECT n.assistida, w.writeup, w.spoiler, w.visibility, w.rewatched
+             FROM notas n LEFT JOIN watch_notes w ON w.fato_id = n.fato_id
+            WHERE n.fato_id = ?`,
+          fact,
+        ),
+        (row) =>
+          row === undefined
+            ? null
+            : {
+                watched:
+                  typeof row.assistida === 'string' ? row.assistida : null,
+                text: typeof row.writeup === 'string' ? row.writeup : null,
+                spoiler: row.spoiler === 1,
+                private: row.visibility === 'private',
+                rewatch: row.rewatched === 1,
+              },
+      )
+    : Effect.succeed(null)
+
 /** What the page shows the Pessoa who looks: her own Fatos on the film,
  * her Nota prevista and the Evidence behind it. */
 export interface FilmPageViewer {
+  readonly episodePlayback?: {
+    interrupted?: string
+    households: Record<string, string>
+    profile: PlaybackProfile
+  }
+  readonly playbackFraction?: number
+  /** Her Casas exist and none plays: no admin let them (#2610). */
+  readonly playbackOff?: true
+  readonly playbackPosition?: {
+    household: string
+    position: number
+    profile: PlaybackProfile
+  }
   readonly person: string
   /** Her current Nota, on the 1 to 10 scale of the Já vi. */
   readonly rating:
@@ -157,10 +646,16 @@ export interface FilmPageViewer {
         readonly id: string
         readonly value: number
         readonly text: string
+        /** What the watch says (#1742), when the Nota is one she gave in
+         * the app; null for an import's, which cannot be edited. */
+        readonly watch: FilmPageWatch | null
       })
     | null
   /** Her latest Já visto (a Nota is one too). */
   readonly seen: ViewerFact | null
+  /** The Fontes of her Já vistos an import or a Sessão gave (#2029): while one is there, Não vi does not delete the
+   * film's Já visto from here, and the page says where it came from. Empty when every Já visto of the film is hers. */
+  readonly seenElsewhere: readonly string[]
   /** Her latest watchlist entry. */
   readonly watchlist: ViewerFact | null
   /** Her Vetos that take the film out: on the film itself, or on one of
@@ -192,6 +687,8 @@ export interface FilmPageViewer {
     readonly value: number
     readonly text: string
     readonly raters: number
+    /** How sure it is, 0 to 1 (#1702). */
+    readonly confidence: number
   } | null
   /** Her Evidence on the film, the strongest first, without her Já visto
    * (#930); empty: "sem fato". */
@@ -469,8 +966,10 @@ const viewerOf = (
               text: formatRating(ten),
               date: text(rating, 'data'),
               source: text(rating, 'fonte'),
+              watch: yield* watchOf(db, text(rating, 'fato_id')),
             },
       seen,
+      seenElsewhere: yield* seenElsewhere(db, person, id),
       watchlist,
       vetoes: vetoes.map((v) => ({
         id: text(v, 'fato_id'),
@@ -486,6 +985,10 @@ const viewerOf = (
               value: pyRound(prediction.value, 2),
               text: imdbRatingLabel(prediction.value),
               raters: prediction.raters,
+              confidence: predictionConfidence(
+                prediction,
+                round.weights.prediction_confidence,
+              ).confidence,
             },
       // Her Já visto is in her facts above the lines (#930): as a line, it
       // opened the list as what weighs most against the film.
@@ -543,23 +1046,35 @@ const mergeGenres = (
   )
 }
 
+const pageFromSheet = (
+  page: Pick<FilmPage, 'runtime' | 'genres' | 'synopsisLanguage'>,
+  movie: TmdbMovie,
+) => ({
+  runtime: page.runtime ?? movie.runtime,
+  ...(movie.overviewPt && page.synopsisLanguage !== 'pt'
+    ? { synopsis: movie.overviewPt, synopsisLanguage: 'pt' as const }
+    : {}),
+  genres: page.genres.length ? page.genres : movie.genres,
+})
+
 /** The page of film `id`. Fails `unknown_target` on an id out of the
  * Catálogo. Without a TMDB key, poster, Portuguese title, synopsis and
  * trailer are null and the source warns once. */
 const computeFilmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
   Effect.gen(function* () {
     const page = yield* catalogPage(request)
-    const [details] = yield* filmDetails({ films: [page.id] })
+    const [entry] = yield* detailsAndTmdbSheets({ films: [page.id] })
+    const { details, sheet: movie } = entry!
     const { weights } = yield* Environment
     const critics = yield* criticsLines(page.id, weights.critics.weight)
     return {
       ...page,
-      details: details!,
+      details,
+      ...(movie ? pageFromSheet(page, movie) : {}),
+      duration: details.runtime,
       critics: critics.map((line) => line.text),
       attributions:
-        page.attributions.length > 0
-          ? page.attributions
-          : details!.attributions,
+        page.attributions.length > 0 ? page.attributions : details.attributions,
     }
   })
 
@@ -644,4 +1159,269 @@ const catalogPage = (
  * change (#890). Fails as `computeFilmPage`; a page that warned (no TMDB
  * key, a source down) is never kept. */
 export const filmPage = (request: FilmPageRequest): PageEffect<FilmPage> =>
-  cachedRead('filmPage', request, { perViewer: true }, computeFilmPage(request))
+  cachedRead(
+    'filmPage',
+    request,
+    { perViewer: true, scope: { viewer: true, social: true, sessions: true } },
+    computeFilmPage(request),
+  )
+
+// The name page (#474): a director's, writer's, actor's, cinematographer's or producer's films in the Catálogo, one
+// list per role, newest first. For whoever looks, her Nota and Já visto on each film, and her elo weight of Como o
+// app escolhe on the name's roles (#1300) and what she said of the name, read only. Since #1536, the person's
+// photo, birth and first lines of her biography from TMDB, which are not Fatos.
+
+/** What TMDB says of the name (#1536). */
+export type NamePerson = TmdbPerson
+
+export interface NamePageRequest {
+  /** The name's Wikidata id (Q...). */
+  readonly id: string
+  /** The logged-in Pessoa's slug; without it, the page has no `viewer`. */
+  readonly viewer?: string
+}
+
+/** The roles a name has on a film, in the page's order. */
+export const NAME_ROLES = [
+  'director',
+  'writer',
+  'cast',
+  'cinematography',
+  'producer',
+] as const
+export type NameRole = (typeof NAME_ROLES)[number]
+
+/** One film of the name, in one role. */
+export interface NameFilm {
+  readonly id: string
+  /** The Brazilian title (`titulo_br`), else the original. */
+  readonly title: string
+  /** The original title when its search key differs from `title`'s. */
+  readonly originalTitle: string | null
+  readonly year: number | null
+  readonly imdbRating: number | null
+  /** "7,5", or null. */
+  readonly imdbRatingText: string | null
+  readonly votes: number
+  /** "45 mil". */
+  readonly votesText: string
+  /** In the cast, her place among the IMDb's 3 first acting credits (1 to
+   * 3); null out of them and in any other role. */
+  readonly billing: number | null
+  /** The viewer's Nota (1 to 10) and Já visto on the film. */
+  readonly viewer: {
+    readonly rating: number | null
+    readonly seen: boolean
+  } | null
+}
+
+export interface NameRoleFilms {
+  readonly role: NameRole
+  /** Newest first; films without a year last. */
+  readonly films: ReadonlyArray<NameFilm>
+}
+
+/** What the viewer set about the name: her elo weight on its roles, as a
+ * factor of the default (only those off it; #1300), and her Declarados on
+ * it. */
+export interface NamePageViewer {
+  readonly person: string
+  readonly links: ReadonlyArray<{
+    readonly role: NameRole
+    /** Her weight over the default: 0 is Não conta, 0.5 Menos, 1.5 Mais. */
+    readonly factor: number
+  }>
+  readonly statements: ReadonlyArray<{
+    readonly text: string
+    readonly date: string
+    readonly source: string
+  }>
+}
+
+export interface NamePage {
+  readonly id: string
+  readonly name: string
+  /** Only the roles the name has, in `NAME_ROLES` order. */
+  readonly roles: ReadonlyArray<NameRoleFilms>
+  readonly viewer: NamePageViewer | null
+  /** Her photo, birth and short biography from TMDB (#1536); null when
+   * TMDB does not know her, has none of them, or is out. */
+  readonly person: NamePerson | null
+  /** TMDB's credit when `person` came from it. */
+  readonly attributions: ReadonlyArray<typeof TMDB_ATTRIBUTION>
+}
+
+const FILMS_SQL = `
+  SELECT a.predicado, f.id, f.titulo, f.titulo_original, f.titulo_br, f.ano,
+         f.nota_imdb, f.votos, min(c.ordem) AS ordem,
+         (SELECT max(n.nota) FROM notas_vigentes n
+           WHERE n.pessoa = ?2 AND n.filme_id = f.id AND n.tipo = 'nota') AS nota,
+         EXISTS (SELECT 1 FROM ja_vistos v
+           WHERE v.pessoa = ?2 AND v.filme_id = f.id) AS visto
+    FROM arestas a
+    JOIN filmes f ON f.id = a.filme_id
+    LEFT JOIN atores_imdb i ON a.predicado = 'elenco' AND i.item = a.entidade_id
+    LEFT JOIN elenco_principal_imdb c ON c.filme_id = f.id AND c.ator_imdb = i.imdb
+   WHERE a.entidade_id = ?1 AND a.predicado IN (${NAME_ROLES.map((r) => `'${LINK_PREDICATE[r]}'`).join(', ')})
+   GROUP BY a.predicado, f.id
+   ORDER BY f.ano IS NULL, f.ano DESC, f.votos DESC, f.id`
+
+const roleOf = (predicate: string): NameRole =>
+  NAME_ROLES.find((r) => LINK_PREDICATE[r] === predicate)!
+
+const filmOf = (row: Row, viewer: boolean): NameFilm => {
+  const rating = numOrNull(row, 'nota_imdb')
+  const nota = numOrNull(row, 'nota')
+  return {
+    id: text(row, 'id'),
+    ...titlesOfRow(row),
+    year: numOrNull(row, 'ano'),
+    imdbRating: rating,
+    imdbRatingText: rating === null ? null : imdbRatingLabel(rating),
+    votes: num(row, 'votos'),
+    votesText: votesText(num(row, 'votos')),
+    billing: numOrNull(row, 'ordem'),
+    viewer: viewer
+      ? {
+          rating: nota === null ? null : nota * 2,
+          seen: num(row, 'visto') === 1,
+        }
+      : null,
+  }
+}
+
+const rolesOf = (rows: ReadonlyArray<Row>, viewer: boolean): NameRoleFilms[] =>
+  NAME_ROLES.flatMap((role) => {
+    const films = rows
+      .filter((row) => roleOf(text(row, 'predicado')) === role)
+      .map((row) => filmOf(row, viewer))
+    return films.length === 0 ? [] : [{ role, films }]
+  })
+
+/** Her elo weights over the defaults, by elo: 1 is the default. Nothing
+ * when her file is gone. */
+const linkFactors = (
+  person: string,
+): Effect.Effect<ReadonlyMap<string, number>, never, Environment | DataStore> =>
+  Effect.gen(function* () {
+    const defaults = defaultValues((yield* Environment).weights)
+    const found = yield* readPersonBySlug(person).pipe(
+      Effect.orElseSucceed(() => null),
+    )
+    if (found === null) return new Map()
+    const values = valuesOf(
+      defaults,
+      foldAdjustments(defaults, found.settings, found.adjustments),
+    )
+    return new Map(
+      Object.entries(values.links).map(([link, weight]) => {
+        const base = defaults.links[link] ?? 0
+        return [link, base === 0 ? 1 : Math.round((weight / base) * 100) / 100]
+      }),
+    )
+  })
+
+const namePageViewerOf = (
+  db: Connection,
+  id: string,
+  person: string,
+  roles: ReadonlyArray<NameRoleFilms>,
+  factors: ReadonlyMap<string, number>,
+): Effect.Effect<NamePageViewer, SqliteError> =>
+  Effect.gen(function* () {
+    const statements = yield* db.all(
+      `SELECT texto, data, fonte FROM declarados
+        WHERE pessoa = ? AND alvo = ? ORDER BY data, fato_id`,
+      person,
+      id,
+    )
+    return {
+      person,
+      links: roles.flatMap(({ role }) => {
+        const factor = factors.get(role) ?? 1
+        return factor === 1 ? [] : [{ role, factor }]
+      }),
+      statements: statements.map((s) => ({
+        text: text(s, 'texto'),
+        date: text(s, 'data'),
+        source: text(s, 'fonte'),
+      })),
+    }
+  })
+
+/** The page of name `id`. Fails `unknown_target` on an id out of the
+ * Catálogo or one with no film in any of `NAME_ROLES` (a genre). */
+const computeNamePage = (
+  request: NamePageRequest,
+): Effect.Effect<
+  NamePage,
+  EngineError | SqliteError,
+  Sqlite | Environment | DataStore | Tmdb | Run
+> =>
+  Effect.gen(function* () {
+    const sqlite = yield* Sqlite
+    const factors =
+      request.viewer === undefined
+        ? new Map<string, number>()
+        : yield* linkFactors(request.viewer)
+    const page = yield* sqlite.read((db) =>
+      Effect.gen(function* () {
+        const entity = yield* db.get(
+          'SELECT rotulo FROM entidades WHERE id = ?',
+          request.id,
+        )
+        const rows = yield* db.all(FILMS_SQL, request.id, request.viewer ?? '')
+        const roles = rolesOf(rows, request.viewer !== undefined)
+        if (entity === undefined || roles.length === 0)
+          return yield* engineError(
+            'unknown_target',
+            `${request.id} não está no Catálogo`,
+          )
+        const imdb = yield* db.get(
+          'SELECT imdb FROM atores_imdb WHERE item = ? ORDER BY imdb LIMIT 1',
+          request.id,
+        )
+        return {
+          id: request.id,
+          name: text(entity, 'rotulo'),
+          roles,
+          viewer:
+            request.viewer === undefined
+              ? null
+              : yield* namePageViewerOf(
+                  db,
+                  request.id,
+                  request.viewer,
+                  roles,
+                  factors,
+                ),
+          imdb: imdb === undefined ? null : text(imdb, 'imdb'),
+        }
+      }),
+    )
+    const { imdb, ...rest } = page
+    const found = yield* (yield* Tmdb).person({ imdb, wikidata: request.id })
+    const person =
+      found === null ||
+      (found.photo === null &&
+        found.birthday === null &&
+        found.placeOfBirth === null &&
+        found.biography === null)
+        ? null
+        : found
+    return {
+      ...rest,
+      person,
+      attributions: person === null ? [] : [TMDB_ATTRIBUTION],
+    }
+  })
+
+/** The page of a name, from the cache of results when the data did not
+ * change (#890). The viewer is in the request. */
+export const namePage = (request: NamePageRequest) =>
+  cachedRead(
+    'namePage',
+    request,
+    { perViewer: false },
+    computeNamePage(request),
+  )

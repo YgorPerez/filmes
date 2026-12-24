@@ -2,11 +2,13 @@
 // fixture's filmes-dados: the round trip, the nightly right after an import
 // (the cutover's empty diff, #483), and the usage. The engine's own tests cover the refusals.
 import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vite-plus/test'
-import { makeEngine, signIn } from '@filmes/engine'
+import { makeEngine, type SchemaMigration } from '@filmes/engine'
 import { useFixture } from '../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../packages/engine/test/consent.ts'
 import { runDataStore } from './data-store.ts'
 
 const git = (cwd: string, ...args: string[]) => {
@@ -60,7 +62,9 @@ describe('data-store', () => {
       readFileSync(join(fixture.data, someone)),
     )
   })
+})
 
+describe('nightly data export', () => {
   it('the nightly right after an import changes nothing in the clone and prints no content (#483)', async () => {
     const fixture = useFixture()
     git(fixture.data, 'init', '--quiet', '-b', 'master')
@@ -105,7 +109,9 @@ describe('data-store', () => {
     expect(git(fixture.data, 'status', '--porcelain')).toBe('')
     expect(readdirSync(backups)).toEqual(['users-2026-11-20.sqlite'])
   })
+})
 
+describe('one-off data transfer', () => {
   it('the one-off counts, applies with --apply and prints counts only (#1152)', async () => {
     const fixture = useFixture()
     git(fixture.data, 'init', '--quiet', '-b', 'master')
@@ -133,7 +139,7 @@ describe('data-store', () => {
     })
     for (const who of ['bruno', 'vera', 'iara'])
       await engine.run(
-        signIn({ sub: who, email: `${who}@example.org`, name: who }),
+        signedUp({ sub: who, email: `${who}@example.org`, name: who }),
       )
     await engine.dispose()
     const social = (...argv: string[]) =>
@@ -159,7 +165,9 @@ describe('data-store', () => {
     ])
     expect(printed.join('\n')).not.toMatch(/bruno|vera|iara|rosa|example/)
   })
+})
 
+describe('data-store arguments', () => {
   it('the one-off needs a part it knows, a slug for the keepers and FILMES_USERS_DB', async () => {
     const env = { FILMES_USERS_DB: '/nowhere/users.sqlite' }
     const code = (argv: string[], vars: Record<string, string> = env) =>
@@ -196,5 +204,130 @@ describe('data-store', () => {
 
     expect(code).toBe(2)
     expect(printed.join('\n')).toContain('pnpm data:import')
+  })
+})
+
+const migrations: SchemaMigration[] = [
+  {
+    from: 10,
+    to: 20,
+    sql: "ALTER TABLE items ADD COLUMN kind TEXT NOT NULL DEFAULT 'film';",
+  },
+]
+
+async function migrationCommand(argv: string[], target = 20, expected = 0) {
+  const lines: string[] = []
+  const code = await runDataStore({
+    argv,
+    env: {},
+    print: (line) => lines.push(line),
+    migrationOptions: { target, migrations },
+  })
+  expect(code).toBe(expected)
+  return JSON.parse(lines[0] ?? '{}') as unknown
+}
+
+it('checks and migrates a coherent WAL copy through the ops CLI', async () => {
+  const fixture = useFixture()
+  const liveDb = join(fixture.root, 'live.sqlite')
+  const migratedDb = join(fixture.root, 'migrated.sqlite')
+  const writer = new DatabaseSync(liveDb)
+  writer.exec(`
+      PRAGMA journal_mode = WAL;
+      PRAGMA wal_autocheckpoint = 0;
+      CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+      INSERT INTO items VALUES (1, 'base');
+      PRAGMA user_version = 10;
+    `)
+  const reader = new DatabaseSync(liveDb, { readOnly: true })
+  reader.exec('BEGIN; SELECT * FROM items;')
+  writer.exec("INSERT INTO items VALUES (2, 'wal');")
+
+  try {
+    expect(await migrationCommand(['migrate-check', liveDb])).toEqual({
+      status: 'migratable',
+      from: 10,
+      to: 20,
+      steps: 1,
+    })
+    expect(await migrationCommand(['migrate', liveDb, migratedDb])).toEqual({
+      status: 'migrated',
+      from: 10,
+      to: 20,
+      steps: 1,
+    })
+    expect(await migrationCommand(['migrate-check', migratedDb])).toEqual({
+      status: 'up_to_date',
+      from: 20,
+      to: 20,
+      steps: 0,
+    })
+    const verify = new DatabaseSync(migratedDb, { readOnly: true })
+    try {
+      expect(
+        verify.prepare('SELECT id, name, kind FROM items ORDER BY id').all(),
+      ).toEqual([
+        { id: 1, name: 'base', kind: 'film' },
+        { id: 2, name: 'wal', kind: 'film' },
+      ])
+    } finally {
+      verify.close()
+    }
+  } finally {
+    reader.exec('END;')
+    reader.close()
+    writer.close()
+  }
+})
+
+it('reports an unavailable migration or missing database without creating a copy', async () => {
+  const { root } = useFixture()
+  const source = join(root, 'old.sqlite')
+  const destination = join(root, 'failed.sqlite')
+  const db = new DatabaseSync(source)
+  db.exec('PRAGMA user_version = 10')
+  db.close()
+  expect(await migrationCommand(['migrate-check', source], 99)).toEqual({
+    status: 'rebuild_required',
+    from: 10,
+    to: 99,
+    steps: 0,
+  })
+  expect(
+    await migrationCommand(['migrate', source, destination], 99, 1),
+  ).toMatchObject({ error: { code: 'outdated_database' } })
+  expect(existsSync(destination)).toBe(false)
+  expect(
+    await migrationCommand(['migrate-check', destination], 20, 1),
+  ).toMatchObject({ error: { code: 'missing_database' } })
+})
+
+it('does not infer migration errors from path names', async () => {
+  const { root } = useFixture()
+  const source = join(root, 'source.sqlite')
+  const occupied = join(root, 'no migration.sqlite')
+  const db = new DatabaseSync(source)
+  db.exec('PRAGMA user_version=10')
+  db.close()
+  new DatabaseSync(occupied).close()
+  expect(
+    await migrationCommand(['migrate', source, occupied], 20, 1),
+  ).toMatchObject({ error: { code: 'internal' } })
+})
+
+it('prints only aggregate voting data without a derived database', async () => {
+  const fixture = useFixture()
+  const output: string[] = []
+  expect(
+    await runDataStore({
+      argv: ['voting'],
+      env: { ...fixture.vars, FILMES_USERS_DB: fixture.usersDb },
+      print: (text) => output.push(text),
+    }),
+  ).toBe(0)
+  expect(JSON.parse(output[0]!)).toMatchObject({
+    starts: 0,
+    firstPassPercent: null,
+    automaticRepeats: 0,
   })
 })

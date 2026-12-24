@@ -1,8 +1,8 @@
-// The text the Cartaz's Copiar pro chat (or Enviar) builds from the Dono's
-// marks (`cartaz.js` `textoDoCartaz`). `answerBillboard` reads it back.
+// The text the Cartaz's Copiar pro chat (or Enviar) builds from the Dono's marks (`cartaz.js` `textoDoCartaz`).
+// `answerBillboard` reads it back.
 //
-// Pure and free of Node: the React Cartaz (#114) and the MCP Apps view
-// (#111) import it from `@filmes/engine/billboard-text`.
+// Pure and free of Node: the React Cartaz (#114) and the MCP Apps view (#111) import it from
+// `@filmes/engine/billboard-text`.
 //
 //     #cartaz 2026-11-20-iara v2
 //     acrescentar: chegou a Ana, algo leve

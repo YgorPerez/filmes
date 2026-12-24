@@ -1,9 +1,80 @@
-// `cartaz responder` (`cartaz/responder.py`): reads the text the Dono pasted
-// from the Cartaz (`text.ts` has the format) and records it.
+import { Effect } from 'effect'
+import {
+  compareTuple,
+  pyInt,
+  pyParseInt,
+  PY_SPACE_CLASS,
+  pyJoinWords,
+  pyReprStr,
+  pySplitlines,
+  pyStrip,
+} from '../compat/text.ts'
+import { DataStore } from '../data/DataStore.ts'
+import type { GitError } from '../data/git.ts'
+import {
+  readRating,
+  isMapping,
+  isSequence,
+  pyStrValue,
+  pyTruthy,
+  yamlToJson,
+  type YamlMapping,
+  type YamlValue,
+} from '../data/yaml.ts'
+import { billboardSource, syncSession } from '../sessions/facts.ts'
+import {
+  required,
+  savePersonAndSync,
+  recordNeverAgain,
+  type NeverAgainVeto,
+  rewatchStatement,
+} from '../people/actions.ts'
+import { targetLabel } from '../people/facts.ts'
+import {
+  addItem,
+  items,
+  removeItem,
+  type Person,
+  type Seen,
+  type Statement,
+  type StatementReaction,
+} from '../people/Person.ts'
+import { resolvePerson } from '../people/people.ts'
+import type { DropCause } from '../recommendation/kept.ts'
+import { resolveMoods, type Mood } from '../recommendation/preferences.ts'
+import { panelSliders, type Panel } from '../recommendation/programs.ts'
+import type { EngineServices } from '../runtime/Engine.ts'
+import {
+  engineError,
+  type EngineError,
+  type Environment,
+} from '../runtime/EngineError.ts'
+import { Run } from '../runtime/Run.ts'
+import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
+import { recordBetMarks } from '../sessions/votes.ts'
+import { sessionOwner } from '../sessions/feedback.ts'
+import {
+  currentVersion,
+  readOpenSession,
+  sessionRelative,
+  shownFilms,
+  writeSession,
+  type SessionFile,
+  type ShownFilm,
+} from '../sessions/file.ts'
+import { authorFor } from '../sessions/directory.ts'
+import {
+  seenCommentReader,
+  withSeenComments,
+  type SeenComment,
+} from './wording.ts'
+import { DEFAULT_PANEL, NO_MOOD } from './text.ts'
+
+// `cartaz responder` (`cartaz/responder.py`): reads the text the Dono pasted from the Cartaz (`text.ts` has the
+// format) and records it.
 //
-// The text may come with conversation around it: what counts is the line
-// `#cartaz <session> v<n>` and the lines after it that match the format;
-// the first one that does not ends it.
+// The text may come with conversation around it: what counts is the line `#cartaz <session> v<n>` and the lines
+// after it that match the format; the first one that does not ends it.
 //
 // - Já vi: a Já visto of the Pessoa, dated today, from "cartaz <session>";
 //   with a Nota (1 to 10, the Feedback's scale), a Nota of half the number.
@@ -55,78 +126,10 @@
 //   brings back. A film that is not there is skipped, with a warning. Only
 //   `bringBack` says so: the redo puts them in the Session's Exceções.
 //
-// It regenerates nothing. It returns what regenerating needs: `regenerate`
-// (a film dropped or acrescentar came), `keep` (the ids that stay, in
-// screen order), `dropped` (with the cause), `addition` and `comments` as
-// they came. Whoever asks (Claude, the app) redoes the Session with
-// `recommendSession({ session, keep })`; gosto permanente from the
-// acrescentar is only written after the Dono's yes, and not here.
-
-import { Effect } from 'effect'
-import { compareTuple } from '../compat/compare.ts'
-import { pyInt } from '../compat/fact-id.ts'
-import { pyParseInt } from '../compat/parse.ts'
-import {
-  PY_SPACE_CLASS,
-  pyJoinWords,
-  pyReprStr,
-  pySplitlines,
-  pyStrip,
-} from '../compat/text.ts'
-import { DataStore } from '../data/DataStore.ts'
-import type { GitError } from '../data/git.ts'
-import { readRating } from '../data/rating.ts'
-import {
-  isMapping,
-  isSequence,
-  pyStrValue,
-  pyTruthy,
-  yamlToJson,
-  type YamlMapping,
-  type YamlValue,
-} from '../data/yaml.ts'
-import { billboardSource } from '../sessions/facts.ts'
-import { required, savePersonAndSync } from '../people/actions.ts'
-import { targetLabel } from '../people/facts.ts'
-import {
-  addItem,
-  items,
-  removeItem,
-  type Person,
-  type Seen,
-  type Statement,
-  type StatementReaction,
-} from '../people/Person.ts'
-import { resolvePerson } from '../people/people.ts'
-import { recordNeverAgain, type NeverAgainVeto } from '../people/never-again.ts'
-import { rewatchStatement } from '../people/rewatch.ts'
-import type { DropCause } from '../recommendation/kept.ts'
-import { resolveMoods, type Mood } from '../recommendation/moods.ts'
-import { panelSliders, type Panel } from '../recommendation/panel.ts'
-import type { EngineServices } from '../runtime/Engine.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Environment } from '../runtime/Environment.ts'
-import { Run } from '../runtime/Run.ts'
-import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import { recordBetMarks } from '../sessions/bet-record.ts'
-import { syncSession } from '../sessions/database.ts'
-import { sessionOwner } from '../sessions/feedback.ts'
-import {
-  currentVersion,
-  readOpenSession,
-  sessionRelative,
-  shownFilms,
-  writeSession,
-  type SessionFile,
-  type ShownFilm,
-} from '../sessions/file.ts'
-import { authorFor } from '../sessions/open.ts'
-import {
-  seenCommentReader,
-  withSeenComments,
-  type SeenComment,
-} from './seen-comment.ts'
-import { DEFAULT_PANEL, NO_MOOD } from './text.ts'
+// It regenerates nothing. It returns what regenerating needs: `regenerate` (a film dropped or acrescentar came),
+// `keep` (the ids that stay, in screen order), `dropped` (with the cause), `addition` and `comments` as they came.
+// Whoever asks (Claude, the app) redoes the Session with `recommendSession({ session, keep })`; gosto permanente
+// from the acrescentar is only written after the Dono's yes, and not here.
 
 // --- reading the text --------------------------------------------------------
 
@@ -367,7 +370,7 @@ export interface ReplySeen {
 
 /** A Já vi, mas reveria the reply recorded, or found already recorded
  * (#401). */
-export interface ReplyRewatch {
+interface ReplyRewatch {
   readonly person: string
   readonly film: string
   readonly title: string

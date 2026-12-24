@@ -12,15 +12,17 @@
 //   `conta-N@example.test`, in an order of its own: the fake Google of the
 //   e2e logs in as any of them. The words are drawn at random for each run
 //   and live only in memory: nothing prints or writes the mapping.
-// - What she wrote (`FreeText`): the Resenhas, the Comentários públicos,
+// - What she wrote (`FreeText`): what she thought of a watch (the Diário's
+//   Resenhas since #1744), the Comentários públicos,
 //   the text of Declarados, Relatos and Vetos, the Listas' titles,
 //   descriptions and notes, the request and the comments of a Session, a
 //   Denúncia's reason: "Texto de teste N.", the same text for the same
 //   words, so a Declarado still matches its Evidence in a Session. The few
 //   texts the engine reads as a mark ("nunca mais", "já vi, mas reveria")
 //   stay.
-// - What opens something: the push subscriptions and the Stremio add-on
-//   hashes go; `changes`, the claim links and the erasures are not copied;
+// - What opens something: the push subscriptions and the hashes of the
+//   Stremio add-on (retired in #1818, its documents stay) go; `changes`, the claim links, the erasures and the Casas'
+//   debrid keys are not copied;
 //   auth.sqlite (logins, MCP grants, the Trakt tokens) is never pulled.
 //
 // After the copy, `leftovers` reads it all back (each ZIP's members too)
@@ -290,6 +292,9 @@ const DROPPED = ['push/', 'stremio/']
  * one. */
 const STATEMENT_TEXT = / · "(.*)"((?: · editado [0-9]{4}-[0-9]{2}-[0-9]{2})?)$/u
 const QUOTED = /(disse|segundo o Dono,) "([^"]*)"/gu
+/** What she thought of a watch, on a `## Já vistos` line (#1742), where
+ * the Diário's Resenhas went (#1744): a JSON string. */
+const WATCH_TEXT = / · achou ("(?:[^"\\]|\\.)*")/u
 
 export class Anonymizer {
   readonly identities: Identities
@@ -362,11 +367,17 @@ export class Anonymizer {
         ? rest
             .split('\n')
             .map((line) =>
-              line.replace(
-                STATEMENT_TEXT,
-                (_, said: string, edited: string) =>
-                  ` · "${this.free.fake(said)}"${edited}`,
-              ),
+              line
+                .replace(
+                  WATCH_TEXT,
+                  (_, said: string) =>
+                    ` · achou ${JSON.stringify(this.free.fake(JSON.parse(said) as string))}`,
+                )
+                .replace(
+                  STATEMENT_TEXT,
+                  (_, said: string, edited: string) =>
+                    ` · "${this.free.fake(said)}"${edited}`,
+                ),
             )
             .join('\n')
         : rest
@@ -375,7 +386,16 @@ export class Anonymizer {
     const normal = text.replace(/\r\n?/gu, '\n')
     const end = normal.indexOf('\n---', 4)
     if (!normal.startsWith('---\n') || end === -1) return body(normal)
-    const front = parseYaml(normal.slice(4, end))
+    let front = parseYaml(normal.slice(4, end))
+    if (
+      path.startsWith('households/') &&
+      isMapping(front) &&
+      front.has('household_login')
+    ) {
+      const safe = new Map(front)
+      safe.delete('household_login')
+      front = safe
+    }
     return formatMarkdown(
       this.value(front, null, free),
       body(normal.slice(end + 4).replace(/^\n+/u, '')),

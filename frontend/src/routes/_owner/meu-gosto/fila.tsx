@@ -1,28 +1,20 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { searchFor } from '#/content/catalog-search'
-import { readQueue } from '#/content/imports'
-import { queueSearch } from '#/content/queue-search'
-import { QueueScreen } from '#/ui/queue'
+import { readQueue } from '#/content/people'
+import { queueSearch } from '#/content/catalog-search'
+import { QueueScreen } from '#/ui/film-list'
 import { pendingShape } from '#/ui/page-pending'
 
 export const Route = createFileRoute('/_owner/meu-gosto/fila')({
   validateSearch: queueSearch,
-  loaderDeps: ({ search }) => ({ buscar: search.buscar, para: search.para }),
-  loader: async ({ deps }) => {
-    const [queue, search] = await Promise.all([
-      readQueue(),
-      deps.para === undefined ? null : searchFor(deps.buscar, 'films'),
-    ])
-    return { queue, search }
-  },
+  loader: () => readQueue(),
   component: QueueRoute,
   pendingComponent: pendingShape('list'),
 })
 
 function QueueRoute() {
-  const { feito, erro, resolvidos, restam, item, titulo, para, de } =
+  const { feito, erro, resolvidos, restam, item, titulo, de } =
     Route.useSearch()
-  const { queue, search } = Route.useLoaderData()
+  const queue = Route.useLoaderData()
   const { owner } = Route.useRouteContext()
   return (
     <QueueScreen
@@ -38,7 +30,6 @@ function QueueRoute() {
         }
       }
       refusal={erro}
-      search={para && search ? { item: para, answer: search } : undefined}
       from={de}
     />
   )

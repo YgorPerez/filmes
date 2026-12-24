@@ -1,0 +1,2847 @@
+import { DatabaseSync } from 'node:sqlite'
+import { expect, vi, test, onTestFinished } from 'vite-plus/test'
+import { downloadReceiver, type Download } from '@filmes/finder/client'
+import { childBirthYearSet, progress, tvPosition, pairTv } from '@filmes/engine'
+import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import { readFileSync } from 'node:fs'
+import { PUBLIC_TRACKERS } from '../../server/live-seeds'
+import { forgetAddonAnswers } from '../../server/sources'
+import { playbackFile, preferLastFile } from '../../server/playback-file'
+import {
+  aggregates,
+  forgetPlaybackAggregates,
+} from '../../server/playback-aggregates'
+import {
+  forgetSubtitles,
+  keepSubtitle,
+  madeSubtitleId,
+} from '../../server/subtitles/index'
+import { forgetLocal } from '../../server/subtitles/local'
+import { forgetSync } from '../../server/subtitles/sync'
+import { appFilmPage } from './film-page'
+import * as engines from './engine'
+import {
+  tvOrigin,
+  tvCasa,
+  tvOwner,
+  householdRequests,
+  pairedDevice,
+  playback,
+  direct,
+  sources,
+  personalPlayback,
+  episodeReport,
+  recordedEpisode,
+  offlinePlayback,
+  seriesWithTwoHouses,
+  premiumizePlayback,
+  phoneResolutions,
+  ambiguousEpisode,
+  setFinderPin,
+  removeIara,
+  saveDebrid,
+  point,
+} from '../../test/finder'
+import { tvPairing, tvRequest } from './households'
+import { closeFingerprints } from '../../server/fingerprints'
+import { processSignaling } from '../../server/signaling'
+import { fingerprints, uploaded } from '../../test/fingerprints'
+import { join } from 'node:path'
+import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
+
+const downloadItems = async (response: Response) =>
+  (
+    (await response.json()) as {
+      items: { operation: string; reports: unknown }[]
+    }
+  ).items
+
+async function pairedPhones(fixture: ReturnType<typeof useFixture>) {
+  const { api, deviceToken, id, engine, act } = await pairedDevice(fixture)
+  const second = await engine.run(pairTv(tvCasa), { owner: 'bruno' })
+  if (second.exitCode !== 0) throw new Error('pairing')
+  const tv = second.output.deviceToken
+  const folder = tempFolder('paired')
+  vi.stubEnv('AUTH_DATABASE_PATH', join(folder, 'auth'))
+  onTestFinished(() => {
+    vi.unstubAllEnvs()
+  })
+  const target = {
+    household: tvCasa,
+    person: 'bruno',
+    film: 'tt9050703',
+    season: 1,
+    episodeId: 'tt9050731',
+  }
+  const inbox = (data: object = {}, token = deviceToken) =>
+    api('baixar', token, {
+      household: tvCasa,
+      person: 'bruno',
+      inbox: true,
+      ...data,
+    })
+  const send = () => api('baixar', tv, { ...target, destination: id })
+  const { post } = personalPlayback(fixture)
+  const status = async () =>
+    (await downloadItems(await post('baixar', target)))[0].reports
+  const library: Download[] = []
+  const enqueued: object[] = []
+  const phone = downloadReceiver(async (action, body) => {
+    if (action === 'downloads') return library
+    if (action === 'download') {
+      enqueued.push(body)
+      const episodes = body.episodes as Download[]
+      library.push(
+        ...episodes.map((item) => ({
+          ...item,
+          quality: 0,
+          progress: 'queued',
+        })),
+      )
+      throw new Error('lost enqueue acknowledgment')
+    }
+    const response = await api(action, deviceToken, body)
+    if (!response.ok) throw new Error('refused')
+    return response.json()
+  })
+  return {
+    sender: { api, tv, id, act, target },
+    inbox,
+    send,
+    status,
+    items: downloadItems,
+    receiver: { library, enqueued, phone },
+  }
+}
+
+test('paired downloads reconcile a lost reply and isolate the receiving library', async () => {
+  const { sender, inbox, send, status, items, receiver } =
+    await pairedPhones(useFixture())
+  const { api, tv, id, act, target } = sender
+  const { library, enqueued, phone } = receiver
+  expect((await send()).ok).toBe(false)
+  expect(await (await inbox()).json()).toEqual({ items: [] })
+  expect((await send()).ok).toBe(true)
+  const [first] = await items(await inbox())
+  expect(first).toMatchObject({ id: target.episodeId, status: 'requested' })
+  expect((await send()).ok).toBe(true)
+  expect(await items(await inbox())).toEqual([first])
+  expect(await items(await inbox({ person: 'iara' }))).toEqual([])
+  const receipt = { operation: first.operation, status: 'received' }
+  expect((await inbox({ ...receipt, person: 'iara' })).ok).toBe(false)
+  expect((await inbox(receipt, tv)).ok).toBe(false)
+  expect(await status()).toEqual([{ device: id, status: 'requested' }])
+  const [request] = await phone.read(tvCasa, 'bruno')
+  const accept = () => phone.accept(tvCasa, tvOwner, request)
+  await expect(
+    phone.accept(tvCasa, { person: 'iara', name: 'Iara' }, request),
+  ).rejects.toThrow('refused')
+  expect(library).toEqual([])
+  expect(await status()).toEqual([{ device: id, status: 'received' }])
+  await expect(accept()).rejects.toThrow('lost enqueue acknowledgment')
+  await accept()
+  expect(enqueued).toEqual([
+    expect.objectContaining({
+      person: 'bruno',
+      household: tvCasa,
+      show: target.film,
+    }),
+  ])
+  expect(library).toHaveLength(1)
+  expect(library[0].id).toBe(target.episodeId)
+  expect(await phone.read(tvCasa, 'bruno')).toEqual([])
+  expect(await status()).toEqual([{ device: id, status: 'queued' }])
+  delete library[0].progress
+  await phone.read(tvCasa, 'bruno')
+  expect((await send()).ok).toBe(true)
+  expect(await status()).toEqual([{ device: id, status: 'ready' }])
+  library.pop()
+  await phone.read(tvCasa, 'bruno')
+  expect((await send()).ok).toBe(true)
+  expect(await status()).toEqual([
+    { device: id, status: 'removed', operation: first.operation },
+  ])
+  const retry = () =>
+    api('baixar', tv, { ...target, destination: id, retry: [first.operation] })
+  expect((await retry()).ok).toBe(true)
+  const [next] = await phone.read(tvCasa, 'bruno')
+  expect(next.operation).not.toBe(first.operation)
+  await phone.accept(tvCasa, tvOwner, next, true)
+  await retry()
+  expect(await phone.read(tvCasa, 'bruno')).toEqual([])
+  await act('', tvOwner, tvOrigin, id)
+  expect((await inbox()).ok).toBe(false)
+  expect((await send()).ok).toBe(false)
+})
+
+test('Finder playback: cutover blocks a paired device from collecting the Casa key', async () => {
+  const { api, deviceToken, engine } = await pairedDevice(useFixture())
+  await saveDebrid(engine, 'torbox', 'fixture-service-key')
+  sources()
+  const legacy = await api('debrid', deviceToken)
+  expect(legacy.status).toBe(410)
+  expect(await legacy.text()).not.toContain('fixture-service-key')
+})
+
+test('Finder playback: a phone can switch between authorized resolutions of this film', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const { low } = phoneResolutions()
+  const resolve = (resolution?: number) =>
+    api('resolver', deviceToken, { ...playback, qualities: true, resolution })
+  expect(await (await resolve()).json()).toMatchObject({
+    url: direct.url,
+    resolution: 1080,
+    qualities: [1080, 480],
+  })
+  expect(await (await resolve(480)).json()).toMatchObject({
+    url: low,
+    next: 3,
+    resolution: 480,
+  })
+  expect((await resolve(720)).status).toBe(404)
+  expect((await resolve(360)).status).toBe(404)
+  expect((await resolve(9000)).status).toBe(400)
+})
+
+test('Finder playback: the cap holds for curated sources and their retries', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const { low } = phoneResolutions()
+  const resolve = (from: number) =>
+    api('resolver', deviceToken, {
+      ...playback,
+      maxResolution: 720,
+      from,
+      sources: true,
+    })
+  expect(await (await resolve(0)).json()).toMatchObject({
+    url: low,
+    next: 3,
+    sources: [3],
+  })
+  expect((await resolve(3)).status).toBe(404)
+})
+
+test('Finder playback: fallback stays within the title and Casa, rechecking viewers and the device on each retry', async () => {
+  const { api, act, deviceToken, id } = await pairedDevice(useFixture())
+  sources(
+    { ...direct, household: 'other' },
+    { ...direct, film: 'tt0000002' },
+    { ...direct, url: 'http://unsafe.example' },
+    direct,
+    { ...direct, quality: 720, url: 'https://media.example/backup.mp4' },
+  )
+  const resolve = (changes: object = {}) =>
+    api('resolver', deviceToken, { ...playback, ...changes })
+  for (const quality of [
+    null,
+    '720',
+    0,
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+  ]) {
+    expect((await resolve({ quality })).status).toBe(400)
+  }
+  expect((await resolve({ quality: 1080 })).status).toBe(404)
+  expect(await (await resolve({ quality: 720 })).json()).toEqual({
+    url: 'https://media.example/backup.mp4',
+    next: 1,
+  })
+  const filtered = await resolve({ quality: 720, sources: true })
+  expect(await filtered.json()).toEqual({
+    url: 'https://media.example/backup.mp4',
+    next: 1,
+    sources: [1],
+    sourceDetails: [{ next: 1 }],
+  })
+  const first = await resolve()
+  expect(first.status).toBe(200)
+  expect(first.headers.get('cache-control')).toContain('no-store')
+  expect(await first.json()).toEqual({ url: direct.url, next: 2 })
+  expect(await (await resolve({ sources: true, from: 2 })).json()).toEqual({
+    url: 'https://media.example/backup.mp4',
+    next: 3,
+    sources: [2, 3],
+    sourceDetails: [{ next: 2 }, { next: 3 }],
+  })
+  expect(await (await resolve({ from: 2 })).json()).toEqual({
+    url: 'https://media.example/backup.mp4',
+    next: 3,
+  })
+  expect((await resolve({ from: 3 })).status).toBe(404)
+  expect(
+    (await resolve({ attendees: ['bruno', 'vera'], unlocked: true })).status,
+  ).toBe(400)
+  expect((await resolve({ household: 'other' })).status).toBe(401)
+  await act('', tvOwner, tvOrigin, id)
+  expect((await resolve({ from: 2 })).status).toBe(401)
+})
+
+test('Finder playback: a same-origin personal session resolves only its own profile and the requested episode', async () => {
+  const target = { ...playback, season: 1, episode: 2 }
+  const { post } = personalPlayback(useFixture(), target)
+  const url = 'https://media.example/s01e02.mp4'
+  sources(direct, { ...direct, season: 1, episode: 2, url })
+  const resolve = (owner = tvOwner, origin = tvOrigin, attendees = ['bruno']) =>
+    post('resolver', { attendees }, { origin }, owner)
+  expect(await (await resolve()).json()).toEqual({
+    url,
+    next: 1,
+    audioFile: 'link:/s01e02.mp4',
+  })
+  expect((await resolve(tvOwner, 'https://other.example')).status).toBe(403)
+  expect(
+    (await resolve({ ...tvOwner, person: 'vera' }, tvOrigin, ['vera'])).status,
+  ).toBe(401)
+  expect((await resolve(tvOwner, tvOrigin, ['iara'])).status).toBe(401)
+})
+
+test('Finder playback: a TV saves pause and completion for every viewer in either order', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const film = 'tt9000102'
+  const position = async (attendees: string[], update = {}) =>
+    (await api('posicao', deviceToken, { film, attendees, ...update })).json()
+  const group = ['bruno', 'iara']
+  await position(['bruno'], { position: 500, revisions: [0] })
+  expect(await position(group)).toMatchObject(point(500, 1, 0))
+  expect(await position([...group].reverse())).toMatchObject(point(0, 0, 1))
+  await position([...group].reverse(), { position: 7500, revisions: [0, 1] })
+  for (const viewer of group)
+    expect(await position([viewer])).toMatchObject({ position: 7500 })
+  await position(group, { position: 0, revisions: [2, 1] })
+  for (const viewer of group)
+    expect(await position([viewer])).toMatchObject({ position: 0 })
+})
+
+test('personal playback rejects a delayed pause after completion', async () => {
+  const film = 'tt9000301'
+  const { post } = personalPlayback(useFixture(), { household: tvCasa, film })
+  sources({ ...direct, film })
+  const position = { person: 'bruno', position: 0, revisions: [0] }
+  expect((await post('posicao', position)).ok).toBe(true)
+  const report = { viewers: [{ person: 'bruno' }] }
+  expect((await post('assistida', report)).ok).toBe(true)
+  const pause = { ...position, position: 15000 }
+  expect((await post('posicao', pause)).status).toBe(400)
+})
+
+test('Finder playback: only the signed-in member can report their own viewing and position', async () => {
+  const film = 'tt9000102'
+  const target = { household: tvCasa, film }
+  const { post, engine } = personalPlayback(useFixture(), target)
+  await setFinderPin(engine, 'bruno', '0123')
+  sources({ ...direct, film })
+  const position = { person: 'bruno', position: 15000, revisions: [0] }
+  const report = { viewers: [{ person: 'bruno' }] }
+  const origin = 'https://other.example'
+  const authorization = 'Bearer invalid'
+  expect((await post('posicao', position, { origin })).status).toBe(403)
+  expect((await post('assistida', report, { authorization })).status).toBe(401)
+  const forged = { ...position, person: 'iara' }
+  const viewers = [...report.viewers, { person: 'iara' }]
+  const other = { ...report, household: 'other' }
+  expect((await post('posicao', forged)).ok).toBe(false)
+  expect((await post('assistida', { viewers })).ok).toBe(false)
+  expect((await post('assistida', other)).ok).toBe(false)
+  const saved = { film, position: 15000, revisions: [1] }
+  const read = async () => (await post('posicao', { person: 'bruno' })).json()
+  expect(await (await post('posicao', position)).json()).toEqual(saved)
+  expect((await post('posicao', position)).ok).toBe(false)
+  expect(await read()).toEqual(saved)
+  const watched = await post('assistida', report)
+  expect(await watched.json()).toEqual({ film, watched: '2026-11-20' })
+  expect((await post('assistida', report)).ok).toBe(true)
+  expect(await read()).toEqual(saved)
+})
+
+test('Finder playback: the Aparência da legenda she picks in the player is saved on her account and reaches the TV (#2045)', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const { post } = personalPlayback(fixture, { household: tvCasa })
+  const appearance = { subtitleStyle: 'yellow', subtitleBackground: 75 }
+  const origin = 'https://other.example'
+  expect((await post('aparencia', { appearance }, { origin })).status).toBe(403)
+  expect(
+    (await post('aparencia', { appearance: { subtitleLanguage: 'en' } }))
+      .status,
+  ).toBe(400)
+  expect((await post('aparencia', { appearance: [] })).status).toBe(400)
+  // Only a profile she may edit: her own, or one she keeps.
+  expect((await post('aparencia', { person: 'ana', appearance })).ok).toBe(
+    false,
+  )
+  expect((await post('aparencia', { appearance })).ok).toBe(true)
+  const tv = (await (await api('perfis', deviceToken)).json()) as {
+    profiles: { person: string; playbackProfile: object }[]
+  }
+  expect(
+    tv.profiles.find((p) => p.person === 'bruno')?.playbackProfile,
+  ).toMatchObject({
+    subtitleStyle: 'yellow',
+    subtitleBackground: 75,
+    subtitleEdge: 'outline',
+    subtitleLanguage: 'pt-BR',
+  })
+})
+
+test('Finder playback: her signed-in browser removes a film from Continuar assistindo, the page plays it from the start and playing brings it back', async () => {
+  const film = 'tt9000102'
+  const target = { household: tvCasa, film }
+  const { post, engine } = personalPlayback(useFixture(), target)
+  const app = vi.spyOn(engines, 'appEngine').mockReturnValue(engine)
+  onTestFinished(() => app.mockRestore())
+  sources({ ...direct, film })
+  const pause = { person: 'bruno', position: 15000, revisions: [0] }
+  expect((await post('posicao', pause)).ok).toBe(true)
+  const remove = { person: 'bruno' }
+  const origin = 'https://other.example'
+  expect((await post('remover', remove, { origin })).status).toBe(403)
+  expect((await post('remover', { person: 'iara' })).ok).toBe(false)
+  expect((await post('remover', remove)).ok).toBe(true)
+  const read = async () => (await post('posicao', remove)).json()
+  expect(await read()).toMatchObject({ position: 0, revisions: [1] })
+  expect(await appFilmPage(film, tvOwner)).toMatchObject({
+    viewer: { playbackPosition: { household: tvCasa, position: 0 } },
+  })
+  const again = { ...pause, position: 4000, revisions: [1] }
+  expect((await post('posicao', again)).ok).toBe(true)
+  expect(await read()).toMatchObject({ position: 4000 })
+})
+
+test('Finder playback: an ambiguous episode number cannot mark either episode', async () => {
+  const { report } = ambiguousEpisode(useFixture())
+  expect((await report()).ok).toBe(false)
+})
+
+test('Finder playback: retrying an episode marks only that episode for the signed-in viewer', async () => {
+  const { report, engine, target } = episodeReport(useFixture())
+  const film = 'tt9000102'
+  const access = { household: tvCasa }
+  const session = { owner: 'bruno' }
+  const paused = await engine.run(
+    tvPosition(access, ['bruno'], film, 18000, [0]),
+    session,
+  )
+  expect(paused.output).toEqual({ film, position: 18000, revisions: [1] })
+  expect((await report({ viewers: [{ person: 'iara' }] })).ok).toBe(false)
+  expect((await report({ season: 1 })).ok).toBe(false)
+  expect((await report({}, { ...tvOwner, person: 'vera' })).ok).toBe(false)
+  expect((await report()).ok).toBe(true)
+  expect((await report()).ok).toBe(true)
+  const resumed = await engine.run(tvPosition(access, ['bruno'], film), session)
+  expect(resumed.output).toEqual(paused.output)
+  const read = await engine.run(progress({ person: 'bruno' }))
+  expect(read.output).toMatchObject({
+    finished: expect.arrayContaining([
+      expect.objectContaining({
+        show: target.film,
+        watched: 1,
+        date: '2026-11-20',
+        last: expect.objectContaining({ episode: 'tt9050733' }),
+      }),
+    ]),
+  })
+})
+
+test('Finder playback: only verified Premiumize files resolve, skipping links that expose the service key', async () => {
+  const { api, deviceToken, engine, provider, key, link } =
+    await premiumizePlayback(useFixture())
+  const resolved = await api('resolver', deviceToken, playback)
+  expect(await resolved.json()).toEqual({ url: link, next: 5 })
+  provider.mockClear()
+  provider.mockResolvedValueOnce(new Response(null, { status: 429 }))
+  expect(
+    await (
+      await api('resolver', deviceToken, { ...playback, step: true })
+    ).json(),
+  ).toEqual({ error: 'provider_unavailable' })
+  expect(provider).toHaveBeenCalledTimes(1)
+  provider.mockRejectedValue(new Error(key))
+  expect(await (await api('resolver', deviceToken, playback)).json()).toEqual({
+    error: 'provider_unavailable',
+  })
+  const pin = (value: string | null) => setFinderPin(engine, 'iara', value)
+  provider.mockImplementationOnce(async () => {
+    await pin('0042')
+    return new Response(null, { status: 503 })
+  })
+  expect((await api('resolver', deviceToken, playback)).status).toBe(403)
+  expect((await api('perfis', deviceToken)).ok).toBe(true)
+  await pin(null)
+  provider.mockImplementationOnce(async () => {
+    await removeIara(engine)
+    return Response.json({
+      status: 'success',
+      content: [{ id: 'unsafe', type: 'file', link }],
+    })
+  })
+  const stale = await api('resolver', deviceToken, playback)
+  expect(stale.status).toBe(400)
+  expect(await stale.json()).toEqual({ error: 'invalid_request' })
+})
+
+test('Finder playback: after completion the series page skips a Casa without an authorized source', async () => {
+  const { film, household } = await seriesWithTwoHouses(useFixture())
+  expect(await appFilmPage(film, tvOwner)).toMatchObject({
+    viewer: { episodePlayback: { households: { '2:1': household } } },
+  })
+})
+
+test('Finder playback: a Casa without Real-Debrid still offers the film, through torrents', async () => {
+  householdRequests(useFixture(), '127.0.0.1')
+  expect(await appFilmPage('tt9000102', tvOwner)).toMatchObject({
+    viewer: { playbackPosition: { household: tvCasa } },
+  })
+})
+
+test('Finder playback: episode checkpoints bind the canonical ID to the authorized viewer and ordinals', async () => {
+  const { post } = episodeReport(useFixture())
+  const read = { person: 'bruno', episodeId: 'tt9050733' }
+  const pause = { ...read, position: 23000, revisions: [0] }
+  const send = (data: object) => post('posicao', data)
+  const current = async () => (await send(read)).json()
+  for (const change of [
+    { episodeId: 'tt9050731' },
+    { person: 'iara' },
+    { episodeId: undefined },
+    { attendees: ['bruno', 'iara'] },
+  ])
+    expect((await send({ ...pause, ...change })).ok).toBe(false)
+  const previous = crypto.randomUUID()
+  expect((await send({ ...pause, checkpoint: previous })).ok).toBe(true)
+  expect((await send({ ...pause, previous: crypto.randomUUID() })).ok).toBe(
+    false,
+  )
+  expect(await current()).toMatchObject(point(23000, 1))
+  expect((await send(pause)).ok).toBe(false)
+  const other = { ...pause, position: 7000, revisions: [1] }
+  expect((await send(other)).ok).toBe(true)
+  expect((await send({ ...pause, previous })).status).toBe(400)
+  expect(await current()).toMatchObject(point(7000, 2))
+})
+
+test.each([true, false])(
+  'personal completion checks Trakt consent once across replay (consent %s)',
+  async (consent) => {
+    const { sample, accessToken } = recordedEpisode(useFixture(), consent)
+    for (const [revision, done] of [true, false, true].entries()) {
+      const reply = await sample(revision, done)
+      expect(await reply.json()).toEqual({
+        film: 'tt9050701',
+        position: 0,
+        revisions: [revision + 1],
+      })
+    }
+    expect(accessToken).toHaveBeenCalledTimes(1)
+    expect(accessToken).toHaveBeenCalledWith('bruno', expect.anything())
+  },
+)
+
+test('the resolver preserves an ambiguous gap before the next season', async () => {
+  const f = useFixture()
+  const { api, deviceToken } = await pairedDevice(f)
+  const db = new DatabaseSync(f.database)
+  try {
+    db.exec(
+      "INSERT INTO episodios VALUES ('tt9999876', 'tt9050703', 1, 2, 'Outra linha', 2017, 30)",
+    )
+  } finally {
+    db.close()
+  }
+  const first = { film: 'tt9050703', season: 1, episode: 1 }
+  sources(
+    { ...direct, ...first },
+    { ...direct, ...first, episode: 2 },
+    { ...direct, ...first, season: 2 },
+  )
+  for (const navigationOnly of [true, false]) {
+    const response = await api('resolver', deviceToken, {
+      ...first,
+      household: tvCasa,
+      attendees: ['bruno'],
+      episodeId: 'tt9050731',
+      successor: true,
+      navigationOnly,
+    })
+    expect(await response.json()).toMatchObject({
+      nextEpisode: { code: 'T2E1', missing: { code: 'T1E2' } },
+      allEpisodes: [{ code: 'T1E1' }, { code: 'T2E1' }],
+    })
+  }
+})
+
+const episodesAcrossSeasons = [
+  expect.objectContaining({ code: 'T1E1', current: true }),
+  expect.objectContaining({ code: 'T1E2', unavailable: true }),
+  expect.objectContaining({ code: 'T2E1', unavailable: false }),
+]
+
+test('a downloaded episode gets authorized navigation without a streaming URL', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const first = { film: 'tt9050703', season: 1, episode: 1 }
+  sources({ ...direct, ...first }, { ...direct, ...first, season: 2 })
+  const navigation = (person: string) =>
+    api('resolver', deviceToken, {
+      ...first,
+      household: tvCasa,
+      attendees: [person],
+      episodeId: 'tt9050731',
+      navigationOnly: true,
+    })
+  expect(await (await navigation('bruno')).json()).toEqual({
+    nextEpisode: expect.objectContaining({
+      episode: 'tt9050733',
+      code: 'T2E1',
+    }),
+    allEpisodes: episodesAcrossSeasons,
+    seasonEpisodes: [expect.objectContaining({ current: true, code: 'T1E1' })],
+  })
+  expect((await navigation('vera')).ok).toBe(false)
+})
+
+test('Finder casting offers the phone only safe episodes and skips another Casa for Next', async () => {
+  const f = useFixture()
+  const { api, deviceToken } = await pairedDevice(f)
+  const film = 'tt9050703'
+  const first = { film, season: 1, episode: 1 }
+  const target = { household: tvCasa, attendees: ['bruno'] }
+  sources(
+    { ...direct, ...first },
+    { ...direct, ...first, episode: 2, household: 'other' },
+    { ...direct, ...first, season: 2 },
+  )
+  const phone = (attendees: string[]) =>
+    api('transmitir', deviceToken, { ...target, attendees })
+  const nextEpisode = {
+    episode: 'tt9050733',
+    season: 2,
+    number: 1,
+    code: 'T2E1',
+    title: 'Linha Nova',
+  }
+  const titles = (await (await phone(['bruno'])).json()) as unknown[]
+  expect(titles).toHaveLength(2)
+  expect(titles[1]).toEqual({
+    film,
+    title: 'Estação Norte',
+    item: nextEpisode,
+  })
+  expect((await phone(['vera'])).ok).toBe(false)
+  const body = { ...target, ...first, episodeId: 'tt9050731', successor: true }
+  const resolved = await api('resolver', deviceToken, body)
+  expect(await resolved.json()).toEqual({
+    url: direct.url,
+    next: 1,
+    nextEpisode: {
+      ...nextEpisode,
+      missing: expect.objectContaining({ code: 'T1E2', episode: 'tt9050732' }),
+    },
+    allEpisodes: episodesAcrossSeasons,
+    seasonEpisodes: [
+      {
+        episode: 'tt9050731',
+        season: 1,
+        number: 1,
+        code: 'T1E1',
+        title: 'Plataforma 1',
+        label: 'T1E1 · Plataforma 1',
+        current: true,
+      },
+    ],
+    audioFile: 'link:/film.mp4',
+  })
+})
+
+test('the resolver sends an episode its IntroDB markers, and none to an episode nobody timed', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const film = 'tt9050703'
+  const marked = { ...direct, film, season: 1, episode: 2 }
+  const unmarked = { ...direct, film, season: 2, episode: 1 }
+  sources(marked, unmarked)
+  const resolve = async ({ season, episode }: typeof marked, more = {}) =>
+    (
+      await api('resolver', deviceToken, {
+        household: tvCasa,
+        attendees: ['bruno'],
+        film,
+        season,
+        episode,
+        ...more,
+      })
+    ).json()
+
+  expect(await resolve(marked, { successor: true })).toMatchObject({
+    nextEpisode: { code: 'T2E1' },
+    markers: {
+      recap: { start: 0, end: 8.5 },
+      intro: { start: 10, end: 30 },
+      credits: { start: 50, end: 60 },
+    },
+  })
+  expect(await resolve(unmarked, { successor: true })).not.toHaveProperty(
+    'markers',
+  )
+  expect(await resolve(marked)).not.toHaveProperty('markers')
+})
+
+test("without IntroDB markers, an episode gets the ones its season's audio fingerprints show (#1947)", async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const film = 'tt9050703'
+  const episodes = [1, 2].map((episode) => ({
+    ...direct,
+    film,
+    season: 1,
+    episode,
+    url: `https://media.example/estacao-${episode}.mp4?token=abc`,
+  }))
+  sources(...episodes)
+  const store = tempFolder('markers')
+  vi.stubEnv('FILMES_MARKERS_DB', join(store, 'markers.sqlite'))
+  onTestFinished(() => {
+    closeFingerprints()
+  })
+  const ask = (episode: number) =>
+    api('resolver', deviceToken, {
+      household: tvCasa,
+      attendees: ['bruno'],
+      film,
+      season: 1,
+      episode,
+      successor: true,
+    }).then((r) => r.json() as Promise<Record<string, unknown>>)
+  const upload = (episode: number, points: Uint32Array, token = deviceToken) =>
+    api('impressao', token, {
+      film,
+      season: 1,
+      episode,
+      audioFile: `link:/estacao-${episode}.mp4`,
+      points: uploaded(points),
+    })
+  const { episode } = fingerprints()
+
+  const first = await ask(1)
+  // The file is named by its path: the link's token changes every time.
+  expect(first.audioFile).toBe('link:/estacao-1.mp4')
+  expect(first).not.toHaveProperty('markers')
+
+  expect(await (await upload(1, episode(120))).json()).toEqual({})
+  expect((await upload(2, episode(40), 'other.' + 'x'.repeat(43))).status).toBe(
+    401,
+  )
+  const second = (await (await upload(2, episode(40))).json()) as {
+    markers: { intro: { start: number } }
+  }
+  expect(second.markers.intro.start).toBeCloseTo(40, -0.5)
+
+  const again = await ask(1)
+  expect(again.markers).toMatchObject({
+    intro: { start: expect.closeTo(120, 0) },
+    credits: { start: expect.closeTo(1370, 0) },
+  })
+  // IntroDB's markers, where it has them, still win.
+  expect((await ask(2)).markers).toEqual({
+    recap: { start: 0, end: 8.5 },
+    intro: { start: 10, end: 30 },
+    credits: { start: 50, end: 60 },
+  })
+})
+
+test('offline playback requires a current device and membership and validates the viewing', async () => {
+  const { send, read, signOut } = await offlinePlayback(useFixture())
+  expect((await send({})).status).toBe(200)
+  expect((await send({})).status).toBe(200)
+  for (const change of [
+    { day: '2026-11-21' },
+    { day: '2026-13-12' },
+    { id: 'broken' },
+    { membership: 'removed' },
+    { person: 'vera' },
+    { episodeId: 'tt9050712' },
+    { rating: 9 },
+  ])
+    expect((await send(change)).status).toBe(400)
+  expect(await read()).toMatchObject(point(2480, 1))
+  expect((await signOut()).ok).toBe(true)
+  expect((await send({})).status).toBe(401)
+})
+
+/** Torrentio lists one torrent; the other addons are down, and the list
+ * still comes. */
+const addonTracker = 'udp://tracker.opentrackr.org:1337/announce'
+function addonReply(url: URL, filename?: string, extra: object[] = []) {
+  return url.host === 'torrentio.test'
+    ? Response.json({
+        streams: [
+          {
+            name: 'Torrentio 1080p',
+            infoHash: 'a'.repeat(40),
+            fileIdx: 1,
+            sources: ['tracker:' + addonTracker, 'dht:' + 'a'.repeat(40)],
+            behaviorHints: filename ? { filename } : undefined,
+          },
+          ...extra,
+        ],
+      })
+    : new Response(null, { status: 503 })
+}
+
+/** The account: Premium once valid, and no torrent held yet. */
+function accountReply(url: URL, valid: boolean) {
+  if (url.pathname.endsWith('/torrents')) return Response.json([])
+  if (url.pathname.endsWith('/user'))
+    return valid
+      ? Response.json({ type: 'premium' })
+      : new Response(null, { status: 401 })
+}
+
+function torrentInfoReply(ready: boolean) {
+  return Response.json({
+    status: ready ? 'downloaded' : 'waiting_files_selection',
+    files: [
+      { id: 3, path: '/sample.mp4', selected: 0 },
+      { id: 7, path: '/film.mp4', selected: ready ? 1 : 0 },
+    ],
+    links: ['https://real-debrid.com/d/FILE'],
+  })
+}
+
+function stubRealDebrid(key: string, filename?: string, extra?: object[]) {
+  const calls: string[] = []
+  const account = {
+    valid: false,
+    reject: undefined as (() => Response) | undefined,
+  }
+  let ready = false
+  let selected = ''
+  let addonHeaders: HeadersInit | undefined
+  const provider = async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    calls.push(url.pathname)
+    expect(url.href).not.toContain(key)
+    if (url.host !== 'api.real-debrid.com') {
+      addonHeaders ??= init.headers
+      return addonReply(url, filename, extra)
+    }
+    expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
+    const about = accountReply(url, account.valid)
+    if (about) return about
+    if (account.reject) return account.reject()
+    if (url.pathname.endsWith('/addMagnet')) return Response.json({ id: 'ABC' })
+    if (url.pathname.endsWith('/info/ABC')) return torrentInfoReply(ready)
+    if (url.pathname.endsWith('/selectFiles/ABC')) {
+      selected = (init.body as URLSearchParams).toString()
+      ready = true
+      return new Response(null, { status: 204 })
+    }
+    expect(url.pathname).toContain('unrestrict/link')
+    expect((init.body as URLSearchParams).get('remote')).toBe('0')
+    return Response.json({ download: 'https://cdn.example/movie.mp4' })
+  }
+  forgetAddonAnswers()
+  vi.stubGlobal('fetch', provider)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  return {
+    calls,
+    account,
+    selected: () => selected,
+    addonHeaders: () => addonHeaders,
+  }
+}
+
+test('a resolver outage carries the reason outside the legacy JSON as well', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'outage-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key)
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  account.reject = () =>
+    Response.json({ error_code: 25, error: 'private' }, { status: 400 })
+  const result = await post('resolver', {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+  })
+  expect(result.status).toBe(502)
+  expect(await result.json()).toEqual({ error: 'provider_unavailable' })
+  expect(result.headers.get('X-Finder-Error')).toBe('provider_unavailable')
+  expect(warn.mock.calls).toEqual([
+    ['Finder resolver 502', 'provider_unavailable', 'add/rejected', 400, 25],
+  ])
+})
+
+test.each([
+  ['provider_denied', () => new Response(null, { status: 403 })],
+  ['invalid_key', () => new Response(null, { status: 401 })],
+  [
+    'provider_unavailable',
+    () => Response.json({ error_code: 25 }, { status: 400 }),
+  ],
+] as const)(
+  'with Real-Debrid %s, a device that plays on its own gets the authorized torrent and legacy clients keep the refusal (#2568)',
+  async (error, reject) => {
+    const { post, engine } = personalPlayback(useFixture())
+    const key = 'independent-' + error
+    const { household } = playback
+    await saveDebrid(engine, 'real-debrid', key)
+    const { account } = stubRealDebrid(key)
+    account.valid = true
+    await post('verificar', { household, enabled: true })
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    account.reject = reject
+    const request = { household, film: 'tt9000102', attendees: ['bruno'] }
+    const legacy = await post('resolver', request)
+    expect(legacy.status).toBe(502)
+    expect(await legacy.json()).toEqual({ error })
+    const device = await post('resolver', { ...request, torrents: true })
+    expect(device.status).toBe(200)
+    const played = await device.text()
+    expect(played).not.toContain(key)
+    expect(JSON.parse(played)).toEqual({
+      torrent: {
+        infoHash: 'a'.repeat(40),
+        fileIdx: 1,
+        trackers: PUBLIC_TRACKERS,
+      },
+      next: 1,
+      audio: ['en'],
+    })
+    // A browser that understands independent sources gets them to hand off,
+    // told the Casa's service is why.
+    const browser = await post('resolver', {
+      ...request,
+      browser: true,
+      independent: true,
+    })
+    expect(browser.status).toBe(422)
+    expect(await browser.json()).toMatchObject({
+      error: 'torrent_only',
+      debrid: error,
+      torrents: [{ next: 1 }],
+    })
+  },
+)
+
+test('a TV says the codecs it decodes, and its torrent is one it plays (#2664)', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  stubRealDebrid('tv-codecs', 'Film.2021.1080p.x265.mkv', [
+    {
+      name: 'Torrentio 720p',
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      behaviorHints: { filename: 'Film.2021.720p.x264.mkv' },
+    },
+  ])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+  }
+  const hash = async (body: object) => {
+    const answer = await api('resolver', deviceToken, { ...request, ...body })
+    expect(answer.status).toBe(200)
+    return ((await answer.json()) as { torrent: { infoHash: string } }).torrent
+      .infoHash
+  }
+  // An older app says nothing: the 1080p comes first, as before.
+  expect(await hash({})).toBe('a'.repeat(40))
+  const tv = { video: ['H.264'], audio: [] }
+  expect(await hash({ capabilities: tv })).toBe('b'.repeat(40))
+})
+
+test('a file the player blocked never returns through an independent source, with or without Real-Debrid (#2568)', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const { post, engine } = personalPlayback(fixture)
+  const key = 'independent-blocked'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key)
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+  }
+  const first = await post('resolver', { ...request, failedFiles: [] })
+  const { fileId } = (await first.json()) as { fileId: string }
+  expect(fileId).toMatch(/^[a-f0-9]{64}$/)
+  // Without Real-Debrid: the torrent path honours the block.
+  const plain = await post('resolver', { ...request, blocked: [fileId] })
+  expect(plain.status).toBe(404)
+  // With Real-Debrid refusing the account, the same block holds.
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  account.reject = () => new Response(null, { status: 403 })
+  const denied = await post('resolver', { ...request, blocked: [fileId] })
+  expect(denied.status).toBe(404)
+  expect(await denied.json()).toEqual({ error: 'no_source' })
+  // A child who may not see the title gets no independent source either.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const child = await api('resolver', deviceToken, {
+    ...request,
+    film: 'tt9000401',
+    attendees: ['bruno', 'teo'],
+  })
+  expect(child.status).toBe(403)
+  expect(await child.json()).toEqual({ error: 'age_rating' })
+})
+
+test('an independent source keeps the requested language over quality and never substitutes another (#2568)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'independent-language'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const german = 'b'.repeat(40)
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.mkv', [
+    {
+      name: 'Torrentio 720p',
+      infoHash: german,
+      fileIdx: 0,
+      behaviorHints: { filename: 'Film.2021.720p.🇩🇪.mkv' },
+    },
+  ])
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  account.reject = () => new Response(null, { status: 403 })
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+  }
+  const played = await post('resolver', { ...request, audio: 'de' })
+  expect(await played.json()).toMatchObject({
+    torrent: { infoHash: german },
+    audio: ['de'],
+    // What a listing says of the audio is advertised, not a verified track.
+    sourceDetails: [
+      { resolution: 720, audio: ['de'], audioEvidence: 'advertised' },
+      { resolution: 1080, audio: ['en'], audioEvidence: 'advertised' },
+    ],
+  })
+  // An explicit German pick never falls to the English file.
+  const explicit = await post('resolver', {
+    ...request,
+    audio: 'en',
+    requestedAudio: 'de',
+    failedFiles: [],
+  })
+  expect(await explicit.json()).toMatchObject({ torrent: { infoHash: german } })
+  const missing = await post('resolver', {
+    ...request,
+    requestedAudio: 'it',
+    failedFiles: [],
+  })
+  expect(missing.status).toBe(404)
+})
+
+test('a browser says what it converts and what it saw, and the resolver ranks by sustainable quality (#2575)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'sustainable-quality'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.DD5.1.🇩🇪.mkv', [
+    {
+      name: 'Torrentio 720p',
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      behaviorHints: { filename: 'Film.2021.720p.AAC.🇩🇪.mp4' },
+    },
+  ])
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    sources: true,
+    refresh: true,
+    requestedAudio: 'de',
+  }
+  const heights = async (extra: object) => {
+    const answer = await post('resolver', { ...request, ...extra })
+    expect(answer.status).toBe(200)
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { resolution: number; fileId: string }[]
+    }
+    return sourceDetails
+  }
+  // An older browser: the MP4 plays as it is, the MKV does not.
+  expect((await heights({})).map((d) => d.resolution)).toEqual([720, 1080])
+  const capabilities = { repackage: ['mkv'], convertAudio: ['AC-3'] }
+  const converting = await heights({ capabilities })
+  expect(converting.map((d) => d.resolution)).toEqual([1080, 720])
+  // The 1080p came too slowly on this device: the 720p goes first.
+  const observed = { [converting[0].fileId]: { throughput: 100_000 } }
+  expect(
+    (await heights({ capabilities, observed })).map((d) => d.resolution),
+  ).toEqual([720, 1080])
+  // Anything malformed is ignored, as an older client.
+  const malformed = await heights({
+    capabilities: { repackage: 'mkv' },
+    observed: { 'not-a-file': { throughput: -1 } },
+  })
+  expect(malformed.map((d) => d.resolution)).toEqual([720, 1080])
+})
+
+test('a source reaches the player without the site it was found on or its seeds (#2612)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'no-site-no-seeds'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  stubRealDebrid(key, undefined, [
+    {
+      name: 'Torrentio\n720p',
+      title: 'Film.2021.720p.x264\n👤 31 💾 1.2 GB ⚙️ IndiceUm',
+      infoHash: 'e'.repeat(40),
+      behaviorHints: { filename: 'Film.2021.720p.mp4' },
+    },
+  ])
+  const request = { household, film: 'tt9000102', attendees: ['bruno'] }
+  const handoff = await post('resolver', request)
+  expect(handoff.status).toBe(422)
+  const listed = await post('resolver', {
+    ...request,
+    torrents: true,
+    sources: true,
+  })
+  expect(listed.status).toBe(200)
+  const { sourceDetails } = (await listed.json()) as {
+    sourceDetails: object[]
+  }
+  expect(sourceDetails).toContainEqual(
+    expect.objectContaining({ resolution: 720, addons: ['torrentio'] }),
+  )
+  const { torrents } = (await handoff.json()) as { torrents: object[] }
+  expect(torrents).toContainEqual(expect.objectContaining({ resolution: 720 }))
+  for (const sent of [...sourceDetails, ...torrents]) {
+    expect(sent).not.toHaveProperty('seeds')
+    expect(sent).not.toHaveProperty('site')
+    expect(JSON.stringify(sent)).not.toContain('IndiceUm')
+  }
+})
+
+/** Real-Debrid holds nothing and Torrentio and Brazuca each list one 1080p
+ * file of the film, alike in all but the addon. */
+function equivalentAddons(key: string) {
+  const listing = (hash: string, file: string) =>
+    Response.json({
+      streams: [
+        {
+          name: '1080p',
+          title: 'Film 👤 40',
+          infoHash: hash.repeat(40),
+          behaviorHints: { filename: file },
+        },
+      ],
+    })
+  forgetAddonAnswers()
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (url.host === 'torrentio.test') return listing('c', 'Film.T.mp4')
+    if (url.host.endsWith('brazuca.test')) return listing('d', 'Film.B.mp4')
+    if (url.host !== 'api.real-debrid.com')
+      return new Response(null, { status: 503 })
+    expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
+    return accountReply(url, true) ?? new Response(null, { status: 404 })
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+}
+
+const phoneOnData = { device: 'phone', network: 'cellular' }
+
+/** A browser on a Casa with Real-Debrid where Torrentio and Brazuca list
+ * equivalent files: the order of their providers, and its reports. */
+async function aggregatePlayback(fixture: ReturnType<typeof useFixture>) {
+  const { post, engine } = personalPlayback(fixture)
+  const key = 'aggregates-real-debrid'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  equivalentAddons(key)
+  forgetPlaybackAggregates()
+  onTestFinished(forgetPlaybackAggregates)
+  await post('verificar', { household, enabled: true })
+  const target = { household, film: 'tt9000102', attendees: ['bruno'] }
+  const providers = async (extra: object = {}) => {
+    const answer = await post('resolver', {
+      ...target,
+      browser: true,
+      sources: true,
+      refresh: true,
+      ...extra,
+    })
+    expect(answer.status).toBe(200)
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { addons: string[] }[]
+    }
+    return sourceDetails.map((d) => d.addons[0])
+  }
+  /** 20 attempts each on a phone on mobile data: Torrentio played 8,
+   * Brazuca 19. */
+  const reportPlays = async () => {
+    const report = (provider: string, played: boolean) =>
+      post('desfecho', {
+        ...target,
+        provider,
+        route: 'debrid',
+        context: phoneOnData,
+        played,
+        firstFrame: played ? 1800 : undefined,
+      })
+    for (let i = 0; i < 20; i++) {
+      expect((await report('torrentio', i < 8)).status).toBe(204)
+      expect((await report('brazuca', i < 19)).status).toBe(204)
+    }
+  }
+  return { post, target, providers, reportPlays }
+}
+
+test('equivalent sources follow how each provider played on comparable devices (#2576)', async () => {
+  const { providers, reportPlays } = await aggregatePlayback(useFixture())
+  const phone = { context: phoneOnData }
+  // No counts yet: the addons' order.
+  expect(await providers(phone)).toEqual(['torrentio', 'brazuca'])
+  await reportPlays()
+  expect(await providers(phone)).toEqual(['brazuca', 'torrentio'])
+  // Another network, or a client that says nothing: neutral.
+  const wifi = { device: 'phone', network: 'wifi' }
+  expect(await providers({ context: wifi })).toEqual(['torrentio', 'brazuca'])
+  expect(await providers()).toEqual(['torrentio', 'brazuca'])
+})
+
+test('a play report keeps only anonymous counts, and one out of the coarse categories counts nothing (#2576)', async () => {
+  const { post, target, reportPlays } = await aggregatePlayback(useFixture())
+  await reportPlays()
+  // Only counts by provider, route, device class, network and day are kept.
+  const kept = JSON.stringify(aggregates.snapshot())
+  for (const secret of [...Object.values(target).flat(), 'c'.repeat(40)])
+    expect(kept).not.toContain(secret)
+  expect(kept).not.toContain('Film.B')
+  expect(aggregates.snapshot().map((r) => Object.keys(r).sort())[0]).toEqual([
+    'attempts',
+    'day',
+    'device',
+    'firstFrameTotal',
+    'network',
+    'played',
+    'provider',
+    'route',
+  ])
+  const wrong = await post('desfecho', {
+    ...target,
+    provider: 'https://torrentio.test/key',
+    route: 'debrid',
+    context: phoneOnData,
+    played: true,
+    firstFrame: 1,
+  })
+  expect(wrong.status).toBe(400)
+  expect(JSON.stringify(aggregates.snapshot())).toBe(kept)
+})
+
+test('a paired device reports how a source played into the same anonymous counts (#2576)', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  forgetPlaybackAggregates()
+  onTestFinished(forgetPlaybackAggregates)
+  const answer = await api('desfecho', deviceToken, {
+    provider: 'torrentio',
+    route: 'torrent',
+    context: { device: 'tv', network: 'wired' },
+    played: false,
+  })
+  expect(answer.status).toBe(204)
+  expect(aggregates.snapshot()).toMatchObject([
+    { provider: 'torrentio', device: 'tv', attempts: 1, played: 0 },
+  ])
+  expect((await api('desfecho', 'not-a-token', {})).status).toBe(401)
+  // A token of the right shape that no device holds counts nothing.
+  const unknown = 'casa.' + 'x'.repeat(43)
+  expect((await api('desfecho', unknown, {})).status).not.toBe(204)
+  expect(aggregates.snapshot()[0].attempts).toBe(1)
+})
+
+test('The player learns what each source is, to show it in Opções › Fonte (#2046)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'details-real-debrid-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.x265.DDP5.1.mkv')
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const request = { household, film: 'tt9000102', attendees: ['bruno'] }
+  const asked = await post('resolver', { ...request, sources: true })
+  expect(await asked.json()).toMatchObject({
+    next: 1,
+    sources: [1],
+    sourceDetails: [
+      {
+        next: 1,
+        resolution: 1080,
+        release: 'Film.2021.1080p.x265.DDP5.1.mkv',
+        codec: 'HEVC',
+        channels: '5.1',
+        audio: ['en'],
+        addons: ['torrentio'],
+      },
+    ],
+  })
+  // Only the player that lists the sources gets them.
+  expect(await (await post('resolver', request)).json()).not.toHaveProperty(
+    'sourceDetails',
+  )
+})
+
+test('The Android player learns the film it plays, for the pause screen and Detalhes (#2057)', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const film = 'tt9000102'
+  sources({ ...direct, film })
+  const request = { household: tvCasa, film, attendees: ['bruno'] }
+  const asked = await api('resolver', deviceToken, {
+    ...request,
+    chooser: 'bruno',
+    details: true,
+  })
+  expect(await asked.json()).toMatchObject({
+    url: direct.url,
+    details: {
+      title: 'Maré Baixa',
+      year: 2015,
+      duration: '1h38',
+      genres: ['Drama', 'Romance'],
+      ageRating: 'L',
+      directors: [{ name: 'Helena Prado' }],
+      cast: [],
+      score: null,
+      evidence: null,
+    },
+  })
+  const { post } = personalPlayback(fixture)
+  const personal = await post('resolver', {
+    ...request,
+    chooser: 'bruno',
+    details: true,
+  })
+  expect(await personal.json()).toMatchObject({
+    details: {
+      score: { predicted: false, text: '9' },
+      evidence: expect.stringContaining('dirigido por Helena Prado'),
+    },
+  })
+  // Only the player that asks gets it.
+  const plain = await api('resolver', deviceToken, request)
+  expect(await plain.json()).not.toHaveProperty('details')
+})
+
+test('A browser learns when a Real-Debrid file needs the remux on its computer (#1940)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'remux-real-debrid-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.🇩🇪.DTS.mkv')
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const request = { household, film: 'tt9000102', attendees: ['bruno'] }
+  const browser = await post('resolver', { ...request, browser: true })
+  const language = await post('resolver', {
+    ...request,
+    browser: true,
+    manual: true,
+    from: 0,
+    requestedAudio: 'de',
+    failedFiles: [],
+  })
+  expect(language.status).toBe(200)
+  expect(await browser.json()).toEqual({
+    url: 'https://cdn.example/movie.mp4',
+    manualFallback: true,
+    remux: true,
+    next: 1,
+    audio: ['de'],
+  })
+  // A device that plays the file as it is is not told.
+  const device = await post('resolver', request)
+  expect(await device.json()).not.toHaveProperty('remux')
+})
+
+test("A browser gets the converted version of a Real-Debrid link, for whoever may play it, without the account's key (#2879)", async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'converted-real-debrid-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key)
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const url =
+    'https://1.stream.real-debrid.com/t/X/{audio}/{subtitles}/{audioCodec}/{quality}.{format}'
+  let media: object = {}
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    asked.push(new URL(input).pathname)
+    expect(new Headers(init.headers).get('authorization')).toBe('Bearer ' + key)
+    return Response.json(media)
+  })
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    download: 'ABCDEFGH12345',
+  }
+  media = {
+    modelUrl: url,
+    duration: 2941.5,
+    details: {
+      video: { und1: { codec: 'h264' } },
+      audio: {
+        eng1: { lang_iso: 'eng', codec: 'aac', channels: 2 },
+        ger1: { lang_iso: 'ger', codec: 'eac3', channels: 5.1 },
+      },
+    },
+  }
+  const found = await post('conversao', request)
+  expect(await found.json()).toEqual({
+    url,
+    duration: 2941.5,
+    video: 'h264',
+    audio: [
+      { track: 'eng1', language: 'eng', codec: 'aac', channels: 2 },
+      { track: 'ger1', language: 'ger', codec: 'eac3', channels: 5.1 },
+    ],
+  })
+  expect(asked).toEqual(['/rest/1.0/streaming/mediaInfos/ABCDEFGH12345'])
+  // A file it does not convert, or an address that is not its own.
+  media = { ...media, modelUrl: 'https://other.example/{audio}/x.{format}' }
+  expect((await post('conversao', request)).status).toBe(404)
+  // Never a path of the caller's making, nor for someone else.
+  const before = asked.length
+  for (const download of ['../user', undefined])
+    expect((await post('conversao', { ...request, download })).status).toBe(400)
+  expect(
+    (await post('conversao', { ...request, attendees: ['iara'] })).status,
+  ).not.toBe(200)
+  expect(asked).toHaveLength(before)
+})
+
+/** 20 plays per provider and route on phones on mobile data: files played
+ * through the device's own peers 19 times, through the debrid 8. */
+function peersPlayBetter() {
+  forgetPlaybackAggregates()
+  onTestFinished(forgetPlaybackAggregates)
+  for (const [route, played] of [
+    ['debrid', 8],
+    ['torrent', 19],
+  ] as const)
+    for (const provider of ['torrentio', 'brazuca'])
+      for (let i = 0; i < 20; i++)
+        aggregates.record({
+          provider,
+          route,
+          context: { device: 'phone', network: 'cellular' },
+          played: i < played,
+          firstFrame: i < played ? 1800 : undefined,
+        })
+}
+
+test('with Real-Debrid on, a device that plays the torrent itself gets it when its peers played better on comparable devices or nothing tells the routes apart; others keep Real-Debrid (#2578, #2567)', async () => {
+  const fixture = useFixture()
+  const { api, deviceToken } = await pairedDevice(fixture)
+  const { post, engine } = personalPlayback(fixture)
+  const key = 'independent-beside-debrid'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key, 'Film.2021.1080p.mp4')
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  peersPlayBetter()
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    context: phoneOnData,
+    failedFiles: [],
+    step: true,
+  }
+  const native = await post('resolver', { ...request, torrents: true })
+  const played = await native.text()
+  expect(played).not.toContain(key)
+  expect(JSON.parse(played)).toMatchObject({
+    torrent: { infoHash: 'a'.repeat(40), trackers: PUBLIC_TRACKERS },
+    next: 1,
+    remaining: 0,
+  })
+  expect(JSON.parse(played)).not.toHaveProperty('url')
+  // A client that plays no torrent keeps the Casa's debrid.
+  expect(await (await post('resolver', request)).json()).toMatchObject({
+    url: 'https://cdn.example/movie.mp4',
+    next: 1,
+  })
+  // One that says nothing of its device has no history to compare: neither
+  // route wins the tie by itself, and a file Real-Debrid does not hold yet
+  // goes by the device's own peers (#2567).
+  expect(
+    await (
+      await post('resolver', { ...request, torrents: true, context: undefined })
+    ).json(),
+  ).toMatchObject({ torrent: { infoHash: 'a'.repeat(40) }, next: 1 })
+  // A browser whose WebRTC peers cannot reach the torrent keeps it too.
+  const browser = await post('resolver', {
+    ...request,
+    browser: true,
+    independent: true,
+    webTorrents: true,
+  })
+  expect(await browser.json()).toMatchObject({
+    url: 'https://cdn.example/movie.mp4',
+  })
+  // Who watches is checked on this route as well.
+  const set = childBirthYearSet({ person: 'teo', birthYear: 2013 })
+  expect((await engine.run(set, { owner: 'bruno' })).exitCode).toBe(0)
+  const child = await api('resolver', deviceToken, {
+    ...request,
+    torrents: true,
+    film: 'tt9000401',
+    attendees: ['bruno', 'teo'],
+  })
+  expect(child.status).toBe(403)
+  expect(await child.json()).toEqual({ error: 'age_rating' })
+})
+
+test('a browser that checks files gets the next torrents to try beside the chosen one, seven at most (#2738)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'beside-torrents'
+  await saveDebrid(engine, 'real-debrid', key)
+  const tracker = 'tracker:wss://tracker.webtorrent.dev/'
+  const torrent = (digit: string, sources = [tracker]) => ({
+    name: 'Torrentio 720p',
+    infoHash: digit.repeat(40),
+    fileIdx: 0,
+    sources,
+  })
+  stubRealDebrid(key, undefined, [
+    ...'0123456789'.split('').map((digit) => torrent(digit)),
+    // Its peers do not reach a browser.
+    torrent('d', []),
+  ])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+    sources: true,
+    webTorrents: true,
+    failedFiles: [] as string[],
+    step: true,
+    check: true,
+  }
+  type Found = {
+    next: number
+    fileId: string
+    torrent: { infoHash: string; signal: string }
+    beside?: Omit<Found, 'beside'>[]
+  }
+  const resolve = async (body: object) =>
+    (await (await post('resolver', { ...request, ...body })).json()) as Found
+  const found = await resolve({})
+  const beside = found.beside ?? []
+  expect(beside).toHaveLength(7)
+  const hashes = [found, ...beside].map((f) => f.torrent.infoHash)
+  expect(new Set(hashes).size).toBe(8)
+  expect(hashes).not.toContain('d'.repeat(40))
+  const ranks = [found, ...beside].map((f) => f.next)
+  expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
+  expect(beside.every((f) => f.torrent.signal)).toBe(true)
+  // One that failed is not tried again, and the next batch goes on.
+  const failed = [found, ...beside].map((f) => f.fileId)
+  const last = await resolve({ failedFiles: failed })
+  expect(last.beside).toHaveLength(1)
+  expect(failed).not.toContain(last.beside?.[0].fileId)
+  // A file she chose comes alone, and so it does to an older page.
+  expect(await resolve({ manual: true })).not.toHaveProperty('beside')
+  expect(await resolve({ check: undefined })).not.toHaveProperty('beside')
+})
+
+test('a browser that plays torrents gets only one its WebRTC peers can reach, and the hand-off once none is left (#2573)', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'web-torrents'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const webTracker = 'wss://tracker.webtorrent.dev/'
+  const webSeed = 'https://seed.example.org/files/'
+  stubRealDebrid(key, undefined, [
+    {
+      name: 'Torrentio 720p',
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      sources: ['tracker:' + webTracker, 'webseed:' + webSeed],
+    },
+  ])
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+  }
+  // An older browser still gets the list to hand off.
+  expect((await post('resolver', request)).status).toBe(422)
+  const web = await post('resolver', {
+    ...request,
+    webTorrents: true,
+    failedFiles: [],
+    step: true,
+  })
+  expect(web.status).toBe(200)
+  const played = (await web.json()) as { fileId: string }
+  expect(played).toMatchObject({
+    torrent: {
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      webTrackers: [webTracker],
+      webSeeds: [webSeed],
+    },
+    next: 2,
+    remaining: 0,
+  })
+  expect(played).not.toHaveProperty('torrent.trackers')
+  // The app's engine never gets a WebSocket tracker.
+  const native = await post('resolver', {
+    ...request,
+    torrents: true,
+    from: 1,
+  })
+  expect(await native.json()).toMatchObject({
+    torrent: { infoHash: 'b'.repeat(40), trackers: PUBLIC_TRACKERS },
+  })
+  // Once its peers did not answer, the browser hands the title off.
+  for (const refused of [
+    { failedFiles: [played.fileId], step: true },
+    { blocked: [played.fileId] },
+  ]) {
+    const exhausted = await post('resolver', {
+      ...request,
+      webTorrents: true,
+      ...refused,
+    })
+    expect(exhausted.status).toBe(422)
+    expect(await exhausted.json()).toMatchObject({ error: 'torrent_only' })
+  }
+})
+
+/** Two torrents whose peers reach a browser (#2639), beside the one of
+ * the fixture they do not. */
+function stubFonteReasons() {
+  const webTracker = 'wss://tracker.webtorrent.dev/'
+  stubRealDebrid('fonte-reasons', undefined, [
+    {
+      name: 'Torrentio 1080p',
+      infoHash: 'b'.repeat(40),
+      fileIdx: 0,
+      sources: ['tracker:' + webTracker],
+      behaviorHints: { filename: 'Film.2021.1080p.x265.mkv' },
+    },
+    {
+      name: 'Torrentio 720p',
+      infoHash: 'c'.repeat(40),
+      fileIdx: 0,
+      sources: ['tracker:' + webTracker],
+      behaviorHints: { filename: 'Film.2021.720p.mp4' },
+    },
+  ])
+}
+
+/** Each listed torrent's reason, by the first letter of its hash. */
+type Listed = { torrents: { magnet: string; reason?: string }[] }
+const fonteReasons = async (answer: Response) => {
+  expect(answer.status).toBe(422)
+  const { torrents } = (await answer.json()) as Listed
+  return Object.fromEntries(
+    torrents.map((t) => [t.magnet.slice(20, 21), t.reason]),
+  )
+}
+
+test('each torrent handed off to a browser says why it does not play there (#2639)', async () => {
+  const { post } = personalPlayback(useFixture())
+  stubFonteReasons()
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+  }
+  // A browser that plays no torrent at all.
+  expect(await fonteReasons(await post('resolver', request))).toEqual({
+    a: 'browser',
+    b: 'browser',
+    c: 'browser',
+  })
+  // One that does, once the two its peers reach did not open in it.
+  const web = {
+    ...request,
+    webTorrents: true,
+    capabilities: { video: ['H.264'], repackage: ['mkv'] },
+    step: true,
+  }
+  const failedFiles: string[] = []
+  let answer = await post('resolver', { ...web, failedFiles })
+  while (answer.status === 200 && failedFiles.length < 3) {
+    failedFiles.push(((await answer.json()) as { fileId: string }).fileId)
+    answer = await post('resolver', { ...web, failedFiles })
+  }
+  expect(failedFiles).toHaveLength(2)
+  expect(await fonteReasons(answer)).toEqual({
+    a: 'peers',
+    b: 'format',
+    c: 'failed',
+  })
+  // An older client gets the list as it was.
+  const plain = await post('resolver', { ...request, browser: undefined })
+  expect(JSON.stringify(await plain.json())).not.toContain('reason')
+})
+
+test('without Real-Debrid, the torrents handed off to a browser name the language it asked for when none in it reaches the browser (#2638)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const german = {
+    name: 'Torrentio 1080p',
+    title: 'Film.2021.German.1080p.WEB.H264.mkv\n👤 56 ⚙️ IndiceDois',
+    infoHash: 'b'.repeat(40),
+    fileIdx: 0,
+  }
+  stubRealDebrid('web-language', undefined, [german])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+    webTorrents: true,
+  }
+  const language = async (body: object) => {
+    const answer = await post('resolver', { ...request, ...body })
+    expect(answer.status).toBe(422)
+    return ((await answer.json()) as { language?: string }).language
+  }
+  expect(await language({ audio: 'de' })).toBe('de')
+  expect(await language({ audio: 'en', requestedAudio: 'de' })).toBe('de')
+  // None of them in Italian, or the original asked: nothing to name.
+  expect(await language({ audio: 'it' })).toBeUndefined()
+  expect(await language({ audio: 'original' })).toBeUndefined()
+  // An older client gets the list as it was.
+  const plain = await post('resolver', {
+    ...request,
+    audio: 'de',
+    browser: undefined,
+  })
+  expect(await plain.json()).not.toHaveProperty('language')
+  // The German one reached the browser and did not open in it: no language
+  // to blame the browser's reach for.
+  stubRealDebrid('web-language', undefined, [
+    { ...german, sources: ['tracker:wss://tracker.webtorrent.dev/'] },
+  ])
+  const played = await post('resolver', {
+    ...request,
+    audio: 'de',
+    step: true,
+    failedFiles: [],
+  })
+  const { fileId } = (await played.json()) as { fileId?: string }
+  expect(
+    await language({ audio: 'de', step: true, failedFiles: [fileId] }),
+  ).toBeUndefined()
+})
+
+test('a device that checks torrents side by side learns each one it plays by its own peers, and an older one does not (#2699)', async () => {
+  const { post } = personalPlayback(useFixture())
+  const hash = 'b'.repeat(40)
+  stubRealDebrid('check-torrents', undefined, [
+    {
+      name: 'Torrentio 720p',
+      title: 'Film.2021.720p.WEB.H264.mkv\n👤 3 ⚙️ IndiceDois',
+      infoHash: hash,
+      fileIdx: 4,
+      sources: ['tracker:udp://tracker.test:1337/announce'],
+    },
+  ])
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+  }
+  const listed = async (body: object) => {
+    const answer = await post('resolver', { ...request, ...body })
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { torrent?: object }[]
+    }
+    return sourceDetails[1]?.torrent
+  }
+  expect(await listed({ check: true })).toEqual({
+    infoHash: hash,
+    fileIdx: 4,
+    trackers: ['udp://tracker.test:1337/announce', ...PUBLIC_TRACKERS],
+  })
+  expect(await listed({})).toBeUndefined()
+  // A browser reaches few peers: it is told nothing to check here.
+  expect(
+    await listed({
+      check: true,
+      torrents: undefined,
+      webTorrents: true,
+      browser: true,
+      refresh: true,
+    }),
+  ).toBeUndefined()
+})
+
+test("a profile that asks for the original audio gets a file in the title's own language first (#2702)", async () => {
+  const { post } = personalPlayback(useFixture())
+  const original = {
+    name: 'Torrentio 720p',
+    title: 'Film.2021.Portuguese.720p.WEB.H264.mkv\n👤 3 ⚙️ IndiceDois',
+    infoHash: 'b'.repeat(40),
+    fileIdx: 0,
+  }
+  const dub = {
+    name: 'Torrentio 1080p',
+    title: 'Film.2021.English.1080p.WEB.H264.mkv\n👤 90 ⚙️ IndiceDois',
+    infoHash: 'c'.repeat(40),
+    fileIdx: 0,
+  }
+  stubRealDebrid('original-audio', undefined, [dub, original])
+  const request = {
+    household: playback.household,
+    attendees: ['bruno'],
+    torrents: true,
+    sources: true,
+    audio: 'original',
+  }
+  const known = await post('resolver', { ...request, film: 'tt9000102' })
+  expect(await known.json()).toMatchObject({
+    torrent: { infoHash: original.infoHash },
+    originalAudio: ['pt'],
+  })
+  // What the client claims never replaces what the Catálogo knows, and a
+  // title without an original language keeps the order it had.
+  const unknown = await post('resolver', {
+    ...request,
+    film: 'tt9000106',
+    originalAudio: ['pt'],
+  })
+  const answer = await unknown.json()
+  expect(answer).toMatchObject({ torrent: { infoHash: dub.infoHash } })
+  expect(answer).not.toHaveProperty('originalAudio')
+})
+
+test("a browser's torrent comes with a grant for the Finder's tracker, and one only Finder pages hold is reachable through it (#2574)", async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'finder-tracker'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const hash = 'c'.repeat(40)
+  // A listing with no secure WebSocket tracker: no public peer of a page.
+  stubRealDebrid(key, undefined, [
+    {
+      name: 'Torrentio 720p',
+      infoHash: hash,
+      fileIdx: 0,
+      sources: ['tracker:udp://tracker.example.org:1337/announce'],
+    },
+  ])
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    independent: true,
+    webTorrents: true,
+    failedFiles: [],
+    step: true,
+  }
+  expect((await post('resolver', request)).status).toBe(422)
+
+  // Another Finder page holds it now, through the tracker.
+  const tracker = processSignaling()
+  const holder = trackerSocket(tracker.grant(hash))
+  tracker.open(holder)
+  tracker.message(
+    holder,
+    JSON.stringify({
+      action: 'announce',
+      info_hash: Buffer.from(hash, 'hex').toString('latin1'),
+      peer_id: '-WW0208-holderholder',
+      left: 0,
+    }),
+  )
+  onTestFinished(() => holder.close())
+  const web = await post('resolver', request)
+  expect(web.status).toBe(200)
+  const played = (await web.json()) as { torrent: { signal: string } }
+  expect(played).toMatchObject({
+    torrent: { infoHash: hash, webTrackers: [], webSeeds: [] },
+  })
+  // The grant lets this page into that swarm, and into no other.
+  const viewer = trackerSocket(played.torrent.signal)
+  tracker.open(viewer)
+  expect(viewer.closed).toBe(false)
+  tracker.message(
+    viewer,
+    JSON.stringify({
+      action: 'announce',
+      info_hash: Buffer.from('d'.repeat(40), 'hex').toString('latin1'),
+      peer_id: '-WW0208-viewerviewer',
+    }),
+  )
+  expect(viewer.closed).toBe(true)
+  // The app's engine gets no grant: it never speaks WebRTC.
+  const native = await post('resolver', {
+    ...request,
+    webTorrents: undefined,
+    torrents: true,
+  })
+  expect(await native.json()).not.toHaveProperty('torrent.signal')
+})
+
+/** A page's socket to the Finder's tracker with `grant`. */
+function trackerSocket(grant: string) {
+  const socket = {
+    id: crypto.randomUUID(),
+    closed: false,
+    request: new Request(
+      'https://finder.example/api/tv/sinal?acesso=' + grant,
+      {
+        headers: { origin: 'https://finder.example', host: 'finder.example' },
+      },
+    ),
+    send: () => undefined,
+    close() {
+      if (socket.closed) return
+      socket.closed = true
+      processSignaling().close(socket)
+    },
+  }
+  return socket
+}
+
+test('Finder validates the Casa key before enabling Torrentio and keeps the bearer off the addon and the player', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'private-real-debrid-fixture'
+  const { household } = playback
+  const film = 'tt9000102'
+  await saveDebrid(engine, 'real-debrid', key)
+  const request = { household, film, attendees: ['bruno'] }
+  const verify = () => post('verificar', { household, enabled: true })
+  const resolve = () => post('resolver', request)
+  const { calls, account, selected, addonHeaders } = stubRealDebrid(key)
+  // Before Real-Debrid is on, the Casa gets the torrents to hand off.
+  const torrents = await resolve()
+  expect(torrents.status).toBe(422)
+  expect(await torrents.json()).toEqual({
+    error: 'torrent_only',
+    torrents: [
+      {
+        next: 1,
+        magnet:
+          'magnet:?xt=urn:btih:' +
+          'a'.repeat(40) +
+          PUBLIC_TRACKERS.map((t) => '&tr=' + encodeURIComponent(t)).join(''),
+        resolution: 1080,
+        audio: ['en'],
+      },
+    ],
+  })
+  // The app, with its own torrent engine, gets the torrent to play.
+  const engineReply = await post('resolver', { ...request, torrents: true })
+  expect(engineReply.status).toBe(200)
+  expect(await engineReply.json()).toEqual({
+    torrent: {
+      infoHash: 'a'.repeat(40),
+      fileIdx: 1,
+      trackers: PUBLIC_TRACKERS,
+    },
+    next: 1,
+    audio: ['en'],
+  })
+  const local = await post('resolver', {
+    ...request,
+    torrents: true,
+    failedFiles: [],
+  })
+  const { fileId } = (await local.json()) as { fileId: string }
+  expect(fileId).toMatch(/^[a-f0-9]{64}$/)
+  expect(
+    (
+      await post('resolver', {
+        ...request,
+        torrents: true,
+        failedFiles: [fileId],
+      })
+    ).status,
+  ).toBe(404)
+  const exhausted = await post('resolver', {
+    ...request,
+    torrents: true,
+    from: 1,
+  })
+  expect(exhausted.status).toBe(404)
+  expect(await (await verify()).json()).toEqual({ status: 'invalid_key' })
+  account.valid = true
+  expect(await (await verify()).json()).toEqual({ status: 'valid' })
+  expect(await (await resolve()).json()).toEqual({
+    url: 'https://cdn.example/movie.mp4',
+    manualFallback: true,
+    next: 1,
+    audio: ['en'],
+  })
+  // A fresh provider URL still names the same torrent and file.
+  expect(
+    (await post('resolver', { ...request, failedFiles: [fileId] })).status,
+  ).toBe(404)
+  expect(
+    await (
+      await post('resolver', { ...request, failedFiles: [], step: true })
+    ).json(),
+  ).toMatchObject({
+    fileId,
+    remaining: 0,
+    linkId: expect.stringMatching(/^[a-f0-9]{64}$/),
+  })
+  expect(selected()).toBe('files=7')
+  expect(addonHeaders()).toBeUndefined()
+  expect(calls).toContainEqual(
+    expect.stringMatching(new RegExp('/stream/movie/' + film + '\\.json$')),
+  )
+  expect((await resolve()).status).toBe(200)
+  expect(calls.filter((path) => path.endsWith('/addMagnet'))).toHaveLength(1)
+  const linked = await engine.run(pairTv(household), { owner: 'bruno' })
+  if (linked.exitCode !== 0) throw new Error('pairing')
+  const bearer = linked.output.deviceToken
+  const deviceRequest = (action: string) =>
+    tvRequest(
+      new Request(tvOrigin + '/api/tv/' + action, {
+        method: action === 'resolver' ? 'POST' : 'GET',
+        headers: { authorization: 'Bearer ' + bearer },
+        body: action === 'resolver' ? JSON.stringify(request) : undefined,
+      }),
+      action,
+      engine,
+      tvPairing(),
+      tvOrigin,
+    )
+  expect((await deviceRequest('debrid')).status).toBe(403)
+  expect((await deviceRequest('resolver')).status).toBe(200)
+  const episode = { ...request, film: 'tt9050701', season: 1, episode: 2 }
+  expect((await post('resolver', { ...episode, episode: 999 })).status).toBe(
+    400,
+  )
+  expect((await post('resolver', episode)).status).toBe(200)
+  expect(calls).toContainEqual(
+    expect.stringMatching(/\/stream\/series\/tt9050701:1:2\.json$/),
+  )
+  expect((await post('verificar', { household, enabled: false })).ok).toBe(true)
+  expect((await deviceRequest('resolver')).status).toBe(422)
+  expect((await verify()).ok).toBe(true)
+  await saveDebrid(engine, 'real-debrid', 'another-fixture')
+  expect((await resolve()).status).toBe(422)
+})
+
+// OpenSubtitles answers from its recordings; returns the paths it was asked.
+function recordedSubtitles(): string[] {
+  const asked: string[] = []
+  vi.stubGlobal('fetch', async (input: string) => {
+    asked.push(new URL(input).pathname)
+    const recording = input.includes('videoHash') ? '-hash' : ''
+    return new Response(
+      readFileSync(
+        new URL(
+          `../../../tests/fixture/gravacoes/legendas/opensubtitles-v3-movie-tt0063350${recording}.json`,
+          import.meta.url,
+        ),
+      ),
+    )
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  return asked
+}
+
+test('Finder subtitles: the player gets the pt-BR subtitles of the file it reads, by its hash, for whoever may play it (#1942)', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  const asked = recordedSubtitles()
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    language: 'pt-BR',
+  }
+  const file = { hash: '8e245d9679d31e12', size: 12909756 }
+
+  const found = await post('legendas', {
+    ...request,
+    ...file,
+    subtitleFallbacks: ['es'],
+  })
+  expect(found.status).toBe(200)
+  const { subtitles } = (await found.json()) as {
+    subtitles: { url: string; match: string; language: string }[]
+  }
+  expect(subtitles[0]).toMatchObject({ match: 'hash', language: 'pt-BR' })
+  const pt = Array<string>(5).fill('pt-BR')
+  expect(subtitles.map((s) => s.language)).toEqual([...pt, 'es', 'en', 'en'])
+  expect(subtitles[0]!.url).toMatch(/^\/api\/legendas\/[0-9a-f]{32}\.vtt$/)
+  expect(asked).toEqual([
+    '/subtitles/movie/tt9000102/videoHash=8e245d9679d31e12&videoSize=12909756.json',
+  ])
+  // With the automatic sync off (#2048), none comes aligned.
+  const raw = await post('legendas', {
+    ...request,
+    ...file,
+    subtitleFallbacks: ['es'],
+    autosync: false,
+  })
+  const unsynced = ((await raw.json()) as { subtitles: object[] }).subtitles
+  expect(unsynced.length).toBe(subtitles.length)
+  expect(unsynced.filter((s) => 'synced' in s)).toEqual([])
+  expect(subtitles.filter((s) => 'synced' in s)).not.toEqual([])
+  const byTitle = await post('legendas', request)
+  expect(await byTitle.json()).toMatchObject({
+    subtitles: expect.arrayContaining([
+      expect.objectContaining({ match: 'imdb' }),
+    ]),
+  })
+  // Without the hash, the playing file's release ranks them (#2640): the
+  // subtitle of FiCTiCiO's release first, the reference the others align to.
+  const byRelease = await post('legendas', {
+    ...request,
+    release: 'Night.of.the.Living.Dead.1968.TS.x264-FiCTiCiO.mkv',
+  })
+  const ranked = (
+    (await byRelease.json()) as {
+      subtitles: { release?: string; synced?: true }[]
+    }
+  ).subtitles
+  expect(ranked[0]).toMatchObject({ release: 'HDCAM-ILHA-TS.XViD-FiCTiCiO' })
+  expect(ranked[0]).not.toHaveProperty('synced')
+  // A release name is a guess: the audio still syncs what aligned to it.
+  expect(ranked[1]).toMatchObject({ raw: expect.any(String) })
+  expect(ranked[1]).not.toHaveProperty('synced')
+  for (const wrong of [
+    { hash: 'not-a-hash', size: 1 },
+    { hash: file.hash },
+    { release: 7 },
+    { language: 'tlh' },
+    { season: 1, episode: 999.5 },
+    { autosync: 'sim' },
+  ])
+    expect((await post('legendas', { ...request, ...wrong })).status).toBe(400)
+  expect(
+    (await post('legendas', { ...request, attendees: ['iara'] })).status,
+  ).not.toBe(200)
+})
+
+test('Finder local reading: the device sends what it read of the file, text and timings only, and the server stops asking (#1945)', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  forgetSync()
+  forgetLocal()
+  vi.stubGlobal('fetch', async () => Response.json({ subtitles: [] }))
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    language: 'pt-BR',
+    hash: '8e245d9679d31e12',
+    size: 12909756,
+  }
+  const track = 'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello'
+  for (const wrong of [
+    { speech: [[10, 5]] },
+    { speech: 'audio' },
+    { embedded: { language: 'en', vtt: 'no cues' } },
+    { hash: undefined, size: undefined, embedded: false },
+  ])
+    expect((await post('legendas', { ...request, ...wrong })).status).toBe(400)
+  const read = await post('legendas', {
+    ...request,
+    speech: [[1000, 2000]],
+    embedded: { language: 'en', vtt: track },
+  })
+  expect(await read.json()).toEqual({ subtitles: [], delay: 0 })
+  expect(
+    (
+      await post('legendas', {
+        ...request,
+        attendees: ['iara'],
+        embedded: false,
+      })
+    ).status,
+  ).not.toBe(200)
+})
+
+test('Finder subtitle delay: a delay saved for the file comes back with its subtitles, on any device (#1943)', async () => {
+  const { post } = personalPlayback(useFixture())
+  forgetSubtitles()
+  forgetSync()
+  vi.stubGlobal('fetch', async () => Response.json({ subtitles: [] }))
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    language: 'pt-BR',
+  }
+  const file = { hash: '8e245d9679d31e12', size: 12909756 }
+  forgetLocal()
+  expect(
+    await (await post('legendas', { ...request, ...file })).json(),
+  ).toEqual({ subtitles: [], delay: 0, local: ['embedded'] })
+
+  const saved = await post('legendas', { ...request, ...file, delay: -700 })
+  expect(await saved.json()).toEqual({ delay: -700 })
+  expect(
+    await (await post('legendas', { ...request, ...file })).json(),
+  ).toEqual({ subtitles: [], delay: -700, local: ['embedded'] })
+  for (const wrong of [
+    { delay: 50 },
+    { delay: 60_000 },
+    { hash: undefined, size: undefined, delay: 100 },
+  ])
+    expect(
+      (await post('legendas', { ...request, ...file, ...wrong })).status,
+    ).toBe(400)
+  expect(
+    (
+      await post('legendas', {
+        ...request,
+        ...file,
+        attendees: ['iara'],
+        delay: 0,
+      })
+    ).status,
+  ).not.toBe(200)
+})
+
+function alignmentRequest(fixture: ReturnType<typeof useFixture>) {
+  const { post } = personalPlayback(fixture)
+  forgetSubtitles()
+  const subtitle = madeSubtitleId('late')
+  const request = {
+    household: playback.household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    language: 'pt-BR',
+  }
+  const ask = async (pairs: number[][], extra = {}) =>
+    (
+      await post('legendas', {
+        ...request,
+        alignment: { subtitle, speech: pairs },
+        ...extra,
+      })
+    ).json()
+  function dialogue(cues: number[][]) {
+    const stamp = (ms: number) => new Date(ms).toISOString().slice(11, 23)
+    keepSubtitle(
+      subtitle,
+      'late',
+      'WEBVTT\n\n' +
+        cues.map((pair) => pair.map(stamp).join(' --> ') + '\nOi').join('\n\n'),
+    )
+  }
+  return { post, request, subtitle, ask, dialogue }
+}
+
+test('Finder aligns the playing subtitle to just this audio without a file hash', async () => {
+  const { dialogue, ask } = alignmentRequest(useFixture())
+  const speech = Array.from({ length: 40 }, (_, i) => {
+    const start = 1000 + i * 5000 + ((i * i) % 11) * 200
+    return [start, start + 1000 + (i % 5) * 300]
+  })
+  for (const ratio of [1, 25 / 24]) {
+    const cues = speech.map((pair) =>
+      pair.map((ms) => Math.round(ms * ratio + 3200)),
+    )
+    dialogue(cues)
+    const { alignment } = (await ask(speech)) as {
+      alignment: { ratio: number; offset: number }
+    }
+    for (const [i, cue] of cues.entries())
+      expect(
+        Math.abs(cue[0]! * alignment.ratio + alignment.offset - speech[i]![0]!),
+      ).toBeLessThan(150)
+  }
+
+  expect(await ask(speech, { autosync: false })).toEqual({ alignment: null })
+  const shifted = speech.map((pair) => pair.map((t) => t + 2000))
+  const second = (await ask(shifted, {
+    hash: '8e245d9679d31e12',
+    size: 12909756,
+  })) as { alignment: { offset: number } }
+  expect(second.alignment.offset).toBeCloseTo(-1070, -1)
+})
+
+test('Finder rejects unauthorized or malformed live speech and leaves inconclusive timing alone', async () => {
+  const { post, request, subtitle, ask, dialogue } =
+    alignmentRequest(useFixture())
+  const speech = Array.from({ length: 40 }, (_, i) => [
+    5000 * i,
+    5000 * i + 2000,
+  ])
+  for (const pair of [
+    [-1, 100],
+    [1.5, 100],
+    [2, 2],
+    [1, 14400001],
+    [2],
+    ['1', 2],
+  ]) {
+    const result = await post('legendas', {
+      ...request,
+      alignment: { subtitle, speech: [pair] },
+    })
+    expect(result.status).toBe(400)
+  }
+  dialogue(speech.map((pair) => pair.map((t) => t + 3000)))
+  for (const pairs of [[], speech.slice(0, 4), speech])
+    expect(await ask(pairs)).toEqual({ alignment: null })
+  expect(
+    (
+      await post('legendas', {
+        ...request,
+        attendees: ['iara'],
+        alignment: { subtitle, speech },
+      })
+    ).status,
+  ).toBe(401)
+})
+
+test('Finder playback: a last file without her language waits behind the ones with it, unless she picked it (#2705)', () => {
+  const file = (n: number, ...audio: string[]) => ({
+    hash: String(n).repeat(40),
+    index: 0,
+    audio,
+  })
+  const files = [file(1, 'de'), file(2, 'deu', 'en'), file(3, 'es'), file(4)]
+  const order = (last: number, asked: object = {}) => {
+    const list = [...files, file(5, 'en')]
+    preferLastFile(list, {
+      language: ['de'],
+      preferredFile: playbackFile(list[last - 1]),
+      ...asked,
+    })
+    return list.map((f) => Number(f.hash[0]))
+  }
+  expect(order(5)).toEqual([1, 2, 5, 3, 4])
+  expect(order(5, { pickedFile: true })).toEqual([5, 1, 2, 3, 4])
+  expect(order(2)).toEqual([2, 1, 3, 4, 5])
+  // A file that says nothing of its audio may have it.
+  expect(order(4)).toEqual([4, 1, 2, 3, 5])
+  // Nobody knows the original language: straight back, as before.
+  expect(order(5, { language: 'original' })).toEqual([5, 1, 2, 3, 4])
+  // "Assistir em outro idioma": back to it only when it is another language.
+  expect(order(5, { avoidAudio: 'de' })).toEqual([5, 1, 2, 3, 4])
+  expect(order(1, { avoidAudio: 'de' })).toEqual([1, 2, 3, 4, 5])
+})
+
+test('Finder playback: recovery skips refreshed duplicates even when the remaining file moves before the cursor', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const resolve = (failedFiles: string[], from = 0) =>
+    api('resolver', deviceToken, {
+      ...playback,
+      failedFiles,
+      step: true,
+      from,
+      maxResolution: 720,
+    })
+  const backup = {
+    ...direct,
+    url: 'https://other.example' + new URL(direct.url).pathname,
+  }
+  sources(backup, direct)
+  const { fileId } = (await (await resolve([], 1)).json()) as { fileId: string }
+  expect(fileId).toMatch(/^[a-f0-9]{64}$/)
+  const reopen = async (changes: Record<string, unknown> = {}) =>
+    (
+      await api('resolver', deviceToken, {
+        ...playback,
+        from: 0,
+        failedFiles: [],
+        step: true,
+        preferredFile: fileId,
+        ...changes,
+      })
+    ).json()
+  expect(await reopen()).toMatchObject({ fileId, next: 2, url: direct.url })
+  expect(await reopen({ manual: true })).toMatchObject({ url: backup.url })
+  expect(await reopen({ failedFiles: [fileId] })).toMatchObject({
+    url: backup.url,
+  })
+  sources(backup, { ...direct, resolution: 1080 })
+  expect(await reopen({ maxResolution: 720 })).toMatchObject({
+    url: backup.url,
+  })
+  sources(backup)
+  expect(await reopen()).toMatchObject({ url: backup.url })
+  sources(
+    { ...direct, resolution: 1080, url: 'https://media.example/high.mp4' },
+    { ...direct, url: direct.url + '?renewed' },
+    backup,
+    direct,
+  )
+  expect(await (await resolve([])).json()).toMatchObject({ remaining: 1 })
+  // Source 1 is above the cap. A deliberate pick must not fall through to 2.
+  expect(
+    (
+      await api('resolver', deviceToken, {
+        ...playback,
+        from: 0,
+        manual: true,
+        maxResolution: 720,
+      })
+    ).status,
+  ).toBe(404)
+  const next = (await (await resolve([fileId], 4)).json()) as { fileId: string }
+  expect(next).toMatchObject({ url: backup.url, next: 3, remaining: 0 })
+  expect((await resolve([fileId, next.fileId])).status).toBe(404)
+  expect(await (await resolve([], 3)).json()).toMatchObject({
+    url: direct.url,
+    fileId,
+  })
+})
+
+test.each([
+  [
+    'rejected',
+    () =>
+      new Response('https://private.example/id?token=secret', { status: 429 }),
+    429,
+  ],
+  ['malformed', () => new Response('private'), 200],
+  [
+    'malformed',
+    () => Response.json({ id: 'private/key' }, { status: 201 }),
+    201,
+  ],
+  [
+    'timeout',
+    () => {
+      throw new DOMException('private', 'TimeoutError')
+    },
+    undefined,
+  ],
+  [
+    'transport',
+    () => {
+      throw new TypeError('private')
+    },
+    undefined,
+  ],
+  [
+    'local',
+    () => {
+      throw new Error('private')
+    },
+    undefined,
+  ],
+] as const)(
+  'resolver distinguishes %s without forwarding private provider details',
+  async (category, reject, status) => {
+    const { post, engine } = personalPlayback(useFixture())
+    const key = 'private-' + category
+    await saveDebrid(engine, 'real-debrid', key)
+    const { account } = stubRealDebrid(key)
+    account.valid = true
+    await post('verificar', { household: playback.household, enabled: true })
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    onTestFinished(() => warn.mockRestore())
+    account.reject = reject
+    // A rate limit waits before each new try (#2697): the waits pass at once.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+    })
+    let done = false
+    const playing = post('resolver', {
+      household: playback.household,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+    }).finally(() => (done = true))
+    while (!done) await vi.advanceTimersByTimeAsync(1000)
+    const reply = await playing
+    expect(reply.status).toBe(502)
+    expect(await reply.json()).toEqual({ error: 'provider_unavailable' })
+    expect(reply.headers.get('Finder-Resolver')).toBe('add/' + category)
+    expect(reply.headers.get('X-Finder-Error')).toBe('provider_unavailable')
+    expect(warn.mock.calls).toEqual([
+      [
+        'Finder resolver 502',
+        'provider_unavailable',
+        'add/' + category,
+        ...(status ? [status] : []),
+      ],
+    ])
+  },
+)
+
+test('a 451 addMagnet refusal with code 35 after a successful list never hands off the file', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'restricted-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account, calls } = stubRealDebrid(key)
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  account.reject = () =>
+    Response.json(
+      { error_code: 35, error: 'private', download: 'https://private.example' },
+      { status: 451 },
+    )
+  const reply = await post('resolver', {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    sources: true,
+  })
+  expect(calls.filter((path) => path.includes('/torrents'))).toEqual([
+    '/rest/1.0/torrents',
+    '/rest/1.0/torrents/addMagnet',
+  ])
+  expect(reply.status).toBe(451)
+  expect(await reply.json()).toEqual({ error: 'file_restricted', tried: 1 })
+  expect(warn.mock.calls).toEqual([
+    ['Finder resolver no_source', 'add/rejected', 451, 35],
+  ])
+  const manual = await post('resolver', {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    sources: true,
+    browser: true,
+    manual: true,
+    from: 0,
+    failedFiles: [],
+  })
+  expect(manual.status).toBe(451)
+  const { failures } = (await manual.json()) as {
+    failures: Record<string, string>
+  }
+  expect(Object.values(failures)).toEqual(['file_restricted'])
+  const stale = await post('resolver', {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    manual: true,
+    from: 0,
+    failedFiles: [],
+    requestedAudio: 'de',
+  })
+  expect(stale.status).toBe(404)
+  // The refusal is remembered: Real-Debrid is not asked again (#2697).
+  expect(calls.filter((path) => path.endsWith('/addMagnet'))).toHaveLength(1)
+  expect(Object.keys(failures)[0]).toMatch(/^[a-f0-9]{64}$/)
+})
+
+test.each([4000, 42000])(
+  'Finder playback gives the preferred file five seconds from an authorized backup link at %i ms',
+  async (elapsed) => {
+    const { api, deviceToken, provider, link } =
+      await premiumizePlayback(useFixture())
+    const preferred = Promise.withResolvers<Response>()
+    const backup = Promise.withResolvers<Response>()
+    const started = Promise.withResolvers<void>()
+    provider
+      .mockImplementationOnce(() => preferred.promise)
+      .mockImplementationOnce(() => {
+        started.resolve()
+        return backup.promise
+      })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    // Node's native AbortSignal.timeout otherwise uses the real clock.
+    const deadlines = vi
+      .spyOn(AbortSignal, 'timeout')
+      .mockImplementation((ms) => {
+        const controller = new AbortController()
+        setTimeout(() => controller.abort(), ms)
+        return controller.signal
+      })
+    onTestFinished(() => {
+      deadlines.mockRestore()
+      vi.useRealTimers()
+    })
+    const done = vi.fn<(answer: Response) => void>()
+    const playing = api('resolver', deviceToken, {
+      ...playback,
+      step: true,
+      failedFiles: ['previous'],
+    }).then(done)
+    await started.promise
+    await vi.advanceTimersByTimeAsync(elapsed)
+    backup.resolve(
+      Response.json({
+        status: 'success',
+        content: [{ type: 'file', id: 'approved', link }],
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(4999)
+    expect(done).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await playing
+    expect(await done.mock.calls[0]![0].json()).toMatchObject({
+      url: link,
+      next: 5,
+      remaining: 1,
+    })
+    expect(provider.mock.calls[0]![1].signal?.aborted).toBe(true)
+    preferred.resolve(new Response(null, { status: 429 }))
+    expect(done).toHaveBeenCalledTimes(1)
+  },
+)
+
+async function initialRejection(fixture: ReturnType<typeof useFixture>) {
+  const { provider, engine, deviceToken, link, api } =
+    await premiumizePlayback(fixture)
+  const file = {
+    ...playback,
+    service: 'premiumize',
+    folder: 'library',
+    verifiedCrossNetwork: true,
+  }
+  sources(
+    ...['bad', 'first', 'first', 'second', 'third'].map((id) => ({
+      ...file,
+      file: id,
+    })),
+  )
+  const missing = () => Response.json({ status: 'success', content: [] })
+  const ready = (id: string) =>
+    Response.json({
+      status: 'success',
+      content: [{ id, type: 'file', link: link + '?' + id }],
+    })
+  const preferred = Promise.withResolvers<Response>()
+  const authorized = Promise.withResolvers<void>()
+  provider
+    .mockResolvedValueOnce(missing())
+    .mockImplementationOnce(() => preferred.promise)
+    .mockImplementationOnce(async () => {
+      const run = engine.run
+      vi.spyOn(engine, 'run').mockImplementationOnce(async (...args) => {
+        const grant = await run(...args)
+        authorized.resolve()
+        return grant
+      })
+      return ready('second')
+    })
+  const first = await api('resolver', deviceToken, {
+    ...playback,
+    step: true,
+    failedFiles: [],
+  })
+  const { advance } = (await first.json()) as { advance: { fileId: string } }
+  expect(provider).toHaveBeenCalledTimes(1)
+  return {
+    engine,
+    deviceToken,
+    provider,
+    link,
+    preferred,
+    authorized,
+    ready,
+    missing,
+    advance,
+  }
+}
+
+test.each(['preferred', 'missing', 'throttled', 'cancelled'] as const)(
+  'Finder playback after an initial rejection with a ready backup and a %s first choice',
+  async (outcome) => {
+    const {
+      engine,
+      deviceToken,
+      provider,
+      link,
+      preferred,
+      authorized,
+      ready,
+      missing,
+      advance,
+    } = await initialRejection(useFixture())
+    const controller = new AbortController()
+    const playing = tvRequest(
+      new Request(tvOrigin + '/api/tv/resolver', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + deviceToken,
+        },
+        body: JSON.stringify({
+          ...playback,
+          step: true,
+          failedFiles: [advance.fileId],
+          from: 1,
+        }),
+      }),
+      'resolver',
+      engine,
+      tvPairing(() => 0),
+      tvOrigin,
+    )
+    await authorized.promise
+    if (outcome === 'cancelled') controller.abort()
+    else
+      preferred.resolve(
+        outcome === 'preferred'
+          ? ready('first')
+          : outcome === 'missing'
+            ? missing()
+            : new Response(null, { status: 429 }),
+      )
+    const result = await (await playing).json()
+    const expected = {
+      preferred: { url: link + '?first', next: 2, remaining: 2 },
+      missing: { url: link + '?second', next: 4, remaining: 1, skipped: 1 },
+      cancelled: { error: 'provider_unavailable' },
+      throttled: { error: 'provider_unavailable' },
+    }
+    expect(result).toMatchObject(expected[outcome])
+    expect(provider).toHaveBeenCalledTimes(3)
+    expect(provider.mock.calls[1]![1].signal?.aborted).toBe(true)
+  },
+)
+
+test('a throttled provider cancels its peer before grant revalidation can stall', async () => {
+  const { provider, engine, deviceToken, api } =
+    await premiumizePlayback(useFixture())
+  sources(
+    ...['first', 'second', 'third'].map((file) => ({
+      ...playback,
+      service: 'premiumize',
+      folder: 'folder',
+      verifiedCrossNetwork: true,
+      file,
+    })),
+  )
+  const preferred = Promise.withResolvers<Response>()
+  const peer = Promise.withResolvers<Response>()
+  const started = Promise.withResolvers<void>()
+  provider
+    .mockImplementationOnce(() => preferred.promise)
+    .mockImplementationOnce(() => {
+      started.resolve()
+      return peer.promise
+    })
+  const playing = api('resolver', deviceToken, {
+    ...playback,
+    step: true,
+    failedFiles: ['previous'],
+  })
+  await started.promise
+  const run = engine.run
+  const checking = Promise.withResolvers<void>()
+  const grant = Promise.withResolvers<void>()
+  const access = vi
+    .spyOn(engine, 'run')
+    .mockImplementationOnce(async (...args) => {
+      checking.resolve()
+      await grant.promise
+      return run(...args)
+    })
+  onTestFinished(() => {
+    access.mockRestore()
+  })
+  preferred.resolve(new Response(null, { status: 429 }))
+  await checking.promise
+  const cancelled = provider.mock.calls[1]![1].signal?.aborted
+  peer.resolve(Response.json({ status: 'success', content: [] }))
+  grant.resolve()
+  expect(await (await playing).json()).toMatchObject({
+    error: 'provider_unavailable',
+  })
+  expect(cancelled).toBe(true)
+  expect(provider).toHaveBeenCalledTimes(2)
+})
+
+test('the TV can name any title the addons may play, before it asks who watches (#3037)', async () => {
+  const { api, deviceToken } = await pairedDevice(useFixture())
+  const cast = async (film: string, attendees = ['bruno']) =>
+    api('transmitir', deviceToken, { household: tvCasa, attendees, film })
+  const titles = async (film: string) => (await cast(film)).json()
+  expect(await titles('tt9000102')).toEqual([
+    { film: 'tt9000102', title: expect.any(String) },
+  ])
+  expect(await titles('tt9050703')).toContainEqual({
+    film: 'tt9050703',
+    title: 'Estação Norte',
+    item: expect.objectContaining({ episode: 'tt9050733', code: 'T2E1' }),
+  })
+  expect(await titles('tt0999999')).toEqual([])
+  expect((await cast('tt9000102', ['vera'])).ok).toBe(false)
+})
+
+test('refreshing a cached browser listing asks the addons again without opening another file', async () => {
+  const { post, engine } = personalPlayback(useFixture())
+  const key = 'refresh-real-debrid-fixture'
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account, calls } = stubRealDebrid(key)
+  account.valid = true
+  await post('verificar', { household, enabled: true })
+  const request = {
+    household,
+    film: 'tt9000102',
+    attendees: ['bruno'],
+    browser: true,
+    sources: true,
+  }
+  const initial = (await (await post('resolver', request)).json()) as {
+    sourceDetails: unknown
+  }
+  calls.length = 0
+  const listing = await (
+    await post('resolver', { ...request, refresh: true })
+  ).json()
+  const asked = calls.filter((path) => path.includes('/stream/')).length
+  expect(calls).toContain('/stream/movie/tt9000102.json')
+  expect(listing).toEqual({
+    sources: [1],
+    sourceDetails: initial.sourceDetails,
+  })
+  expect(calls.some((path) => path.includes('addMagnet'))).toBe(false)
+
+  // A device getting ready takes the list the addons gave minutes ago, and
+  // asks only the ones that failed (#2803).
+  calls.length = 0
+  const ready = await post('resolver', { ...request, list: true })
+  expect(await ready.json()).toEqual(listing)
+  expect(calls.filter((path) => path.includes('/stream/'))).toHaveLength(
+    asked - 1,
+  )
+  expect(calls.some((path) => path.includes('addMagnet'))).toBe(false)
+})

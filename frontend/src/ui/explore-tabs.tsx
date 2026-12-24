@@ -1,63 +1,131 @@
-import { ARRIVALS_PATH } from '#/content/arrivals'
-import { GALLERY_PATH } from '#/content/gallery-search'
-import { RELEASES_PATH } from '#/content/releases-address'
 import { cx } from './ds/cx'
-import { EXPLORE_TABS } from './explore-tabs.copy'
+import {
+  WATCH,
+  offerGroups,
+  type OfferGroup,
+} from '@filmes/finder/watch-offers'
+import { WatchFoot } from './watch-foot'
+import type { WatchProvider, WatchProviders } from '@filmes/engine'
+import { useState, useId } from 'react'
+import { initialsOf as providerInitials } from './social-queries'
 
-// Explorar's head (#1478): the tab's title and its three views, Catálogo
-// (the Galeria's grid), Lançamentos and Chegou, as underlined tabs. Each is
-// a link, so they work before the JavaScript; the current one says so with
-// `aria-current` and its velvet rule, not by tone alone. Chegou only when
-// one of her Casas has Serviços (#1419).
+// A streaming service's logo (#938), wherever a service shows: the Casa's Serviços, Só o que temos and Onde assistir.
+// The logo is TMDB's image; one TMDB has none for, or that fails to load (a recording's made-up path, a blocked
+// request), is the service's initials on surface-2, so a toggle never shows a broken image. An image that failed
+// before the page hydrated fires no `error` for React: the ref looks at it then. The initials are drawn by CSS
+// (`data-initials`), not text: a row's name is written beside them, and the labelled one says the name instead.
 
-export type ExploreView = 'catalog' | 'releases' | 'arrivals'
+/** The image failed: complete, with nothing drawn. */
+const broken = (image: HTMLImageElement) =>
+  image.complete && image.naturalWidth === 0
 
-export function ExploreTabs({
-  current,
-  arrivals,
+export function ServiceLogo({
+  name,
+  logo,
+  labelled = false,
+  className,
 }: {
-  current: ExploreView
-  /** Whether Chegou has something to say: one of her Casas has Serviços. */
-  arrivals: boolean
+  name: string
+  logo: string | null
+  /** Its name is its accessible text: no written name goes beside it. */
+  labelled?: boolean
+  /** The size, `size-8` by default. */
+  className?: string
 }) {
-  const views = [
-    { view: 'catalog', href: GALLERY_PATH, label: EXPLORE_TABS.catalog },
-    { view: 'releases', href: RELEASES_PATH, label: EXPLORE_TABS.releases },
-    ...(arrivals || current === 'arrivals'
-      ? [
-          {
-            view: 'arrivals',
-            href: ARRIVALS_PATH,
-            label: EXPLORE_TABS.arrivals,
-          },
-        ]
-      : []),
-  ] as const
+  const [failed, setFailed] = useState(false)
+  const box = cx('size-8 shrink-0 rounded-sm border border-line', className)
+  if (logo === null || failed)
+    return (
+      <span
+        {...(labelled
+          ? { role: 'img', 'aria-label': name }
+          : { 'aria-hidden': true })}
+        data-logo="initials"
+        data-initials={providerInitials(name)}
+        className={cx(
+          box,
+          'inline-flex items-center justify-center bg-sunken text-overline leading-none font-semibold text-fg before:content-[attr(data-initials)]',
+        )}
+      />
+    )
   return (
-    <header className="flex flex-col gap-2 font-ui text-fg">
-      <h1 className="text-display font-stretch-condensed min-[900px]:text-display-wide">
-        {EXPLORE_TABS.title}
-      </h1>
-      <nav
-        aria-label={EXPLORE_TABS.label}
-        className="flex gap-5 border-b border-line"
-      >
-        {views.map(({ view, href, label }) => (
-          <a
-            key={view}
-            href={href}
-            aria-current={view === current ? 'page' : undefined}
-            className={cx(
-              '-mb-px inline-flex min-h-11 items-center border-b-2 text-control-m no-underline transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
-              view === current
-                ? 'border-brand font-bold text-fg'
-                : 'border-transparent text-fg-2 hover:text-fg',
-            )}
-          >
-            {label}
-          </a>
-        ))}
-      </nav>
-    </header>
+    <img
+      ref={(image) => {
+        if (image !== null && broken(image)) setFailed(true)
+      }}
+      src={logo}
+      alt={labelled ? name : ''}
+      loading="lazy"
+      width={32}
+      height={32}
+      onError={() => setFailed(true)}
+      className={cx(box, 'object-cover')}
+    />
   )
+}
+
+// "Onde assistir" (#482): the services that offer the film in Brazil, from TMDB's watch providers (JustWatch's data,
+// #478), on the Cartaz's card, the film's sheet and Hoje é este. A row per kind of offer, assinatura, grátis ou com
+// anúncios, aluguel and compra, each service by its logo (its name for a screen reader, and written when TMDB has no
+// logo); one link out to TMDB's watch page, which sends to JustWatch; and "dados: JustWatch", which its terms ask for
+// wherever the data shows, the one notice on a card (#292). TMDB knows the film with no offer in Brazil: one line
+// says so. No value (TMDB off or does not know it): nothing.
+
+export function WatchProvidersBlock({
+  providers,
+}: {
+  /** The engine's; absent when TMDB did not answer or does not know the
+   * film. */
+  providers: WatchProviders | undefined
+}) {
+  const heading = useId()
+  if (providers === undefined) return null
+  const groups = offerGroups(providers)
+  return (
+    <section aria-labelledby={heading} className="flex flex-col gap-1.5">
+      <p id={heading} className="text-overline text-fg-2 uppercase">
+        {WATCH.title}
+      </p>
+      {groups.length === 0 ? (
+        <p className="text-body-m text-fg-2">{WATCH.none}</p>
+      ) : (
+        groups.map((group) => <Offers key={group.label} group={group} />)
+      )}
+      <WatchFoot
+        link={groups.length > 0 ? providers.link : null}
+        checkedOn={providers.checkedOn}
+      />
+    </section>
+  )
+}
+
+/** One kind of offer: its name, then the services' logos. */
+function Offers({ group }: { group: OfferGroup }) {
+  const label = useId()
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span id={label} className="min-w-[9ch] text-caption text-fg-2">
+        {group.label}
+      </span>
+      <ul aria-labelledby={label} className="flex flex-wrap gap-1.5">
+        {group.offers.map((offer) => (
+          <li key={offer.id} className="flex">
+            <Service offer={offer} />
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** A service: its logo, or its name on a pill when TMDB has none; a logo
+ * that fails to load is its initials (#938). */
+function Service({ offer }: { offer: WatchProvider }) {
+  if (offer.logo === null)
+    return (
+      <span className="inline-flex h-8 items-center rounded-full bg-sunken px-2.25 text-caption text-fg">
+        {offer.name}
+      </span>
+    )
+  return <ServiceLogo name={offer.name} logo={offer.logo} labelled />
 }

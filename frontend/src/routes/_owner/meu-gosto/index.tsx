@@ -4,21 +4,22 @@ import {
   myTasteTab,
   myTasteTabParam,
   type MyTasteTab,
-} from '#/content/my-taste-tabs'
+} from '#/content/paths'
 import { MY_TASTE } from '#/content/paths'
 import { MyTastePage } from '#/ui/my-taste-page'
-import { loadMyTaste, myTasteSearch } from '#/ui/my-taste-queries'
+import { loadMyTaste } from '#/ui/my-taste-queries'
+import { myTasteSearch } from '#/content/owner'
 import { pendingShape } from '#/ui/page-pending'
 
-// Meu gosto, her taste in two tabs (#926, #1419): Gosto and O que você
-// disse. An address of the Dados or Conta that were tabs here (an old
+// Meu gosto, her taste on one page (#2985), and the lists of her Notas and
+// her Programas (`?aba=`). An address of the Dados or Conta that were tabs here (an old
 // `?aba=dados`, a form that comes back with `?em=nome`) goes on to that
 // page, with its query (#1419).
 
-/** The tab the query opens: Gosto for one that names a page. */
+/** The view the query opens: her taste for one that names a page. */
 const tabOf = (search: Record<string, unknown>): MyTasteTab => {
   const part = myTasteTab(search)
-  return part === 'disse' ? 'disse' : 'gosto'
+  return part === 'notas' || part === 'programas' ? part : 'gosto'
 }
 
 export const Route = createFileRoute('/_owner/meu-gosto/')({

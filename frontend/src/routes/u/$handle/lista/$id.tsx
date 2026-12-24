@@ -1,18 +1,19 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { publicListPath } from '#/content/list-form'
+import { publicListPath } from '#/content/session-request'
 import { readPublicList } from '#/content/lists'
-import { moderationSearch } from '#/content/moderation-form'
-import { PROFILE_HEADERS } from '#/content/profile'
-import { commentParam, isReactionAnswer } from '#/content/reaction-form'
-import { readReactions } from '#/content/reactions'
-import { CommentModeration } from '#/ui/comment-moderation'
+import { moderationSearch } from '#/content/person-action'
+import { PROFILE_HEADERS } from '#/content/owner'
+import { commentParam, isReactionAnswer } from '#/content/person-action'
+import { readReactions } from '#/content/household-collection'
+import { CommentModeration, Reactions } from '#/ui/profile'
 import { FilmListScreen, FilmListSkeleton } from '#/ui/film-list'
-import { ModerationNotice } from '#/ui/moderation-notice'
-import { Reactions } from '#/ui/reactions'
+import { ModerationNotice } from '#/ui/profile'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
+import { readListPreview } from '#/content/social-preview'
+import { noindexPreviewHead } from '#/ui/route-head'
 
 // A Lista under her Perfil (#596, map #459), open to anyone, as the Perfil
-// is: a visitor reads it in the bar with "filmes" and Entrar, a Dono in the
+// is: a visitor reads it in the bar with the Finder mark and Entrar, a Dono in the
 // app shell. A private Lista, one of a closed Perfil, one under another
 // handle and one that does not exist are the same 404. Never indexed. A
 // public one has its Curtidas and comments under the films (#602), whose
@@ -24,9 +25,10 @@ export const Route = createFileRoute('/u/$handle/lista/$id')({
     ...moderationSearch(search),
   }),
   loader: async ({ params }) => {
-    const [page, reactions] = await Promise.all([
+    const [page, reactions, meta] = await Promise.all([
       readPublicList({ data: { handle: params.handle, id: params.id } }),
       readReactions({ data: { target: `list:${params.id}` } }),
+      readListPreview({ data: { handle: params.handle, id: params.id } }),
     ])
     if (page === 'unknown') throw notFound()
     // The engine cannot run here: the page that failed to open.
@@ -35,9 +37,11 @@ export const Route = createFileRoute('/u/$handle/lista/$id')({
     return {
       page,
       reactions: page.list.visibility === 'public' ? reactions : null,
+      meta,
     }
   },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  // Its link preview (#1999), read as a visitor in the loader.
+  head: noindexPreviewHead,
   headers: () => PROFILE_HEADERS,
   notFoundComponent: ListNotFound,
   pendingComponent: ListPending,

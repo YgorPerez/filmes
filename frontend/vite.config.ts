@@ -3,40 +3,481 @@ import tailwindcss from '@tailwindcss/vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact, { reactCompilerPreset } from '@vitejs/plugin-react'
 import { nitro } from 'nitro/vite'
-import { defineConfig, type PluginOption } from 'vite-plus'
+import { defineConfig, minifySync, type PluginOption } from 'vite-plus'
+import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { STORE_ID } from '@filmes/extension/store'
+import { localWorkers } from '../scripts/local-workers'
+import { routePreloads } from './scripts/route-preloads'
+import { hasSourceMaps, sourceMapFiles } from './scripts/source-maps'
+import { thirdPartyNotices } from './scripts/third-party-notices'
 
-// Vitest only needs React: Start and nitro build the server, which no Vitest
-// test uses.
+// Vitest only needs React and the notices' virtual module (a test that
+// loads the route tree imports `/creditos/bibliotecas`): Start and nitro
+// build the server, which no Vitest test uses.
 const appPlugins = (): PluginOption[] => [
-  // The Tailwind classes (`styles.css`, `ui/tokens.css`), before Start.
+  // The Tailwind classes (`styles.css`, `ui/ds/tokens.css`), before Start.
   tailwindcss(),
-  tanstackStart(),
-  nitro(),
+  // Import a route once, including its loader, pending UI and 404. Leaving
+  // any of those eager can pull the entire screen into the route tree.
+  tanstackStart({
+    // Every client reference ships its server function ID. Keep 128 bits
+    // of the build-time identifier in a single URL-safe path segment.
+    serverFns: {
+      generateFunctionId: ({ filename, functionName }) =>
+        createHash('sha256')
+          .update(JSON.stringify([filename, functionName]))
+          .digest('base64url')
+          .slice(0, 22),
+    },
+    router: {
+      codeSplittingOptions: {
+        defaultBehavior: [
+          [
+            'loader',
+            'pendingComponent',
+            'component',
+            'notFoundComponent',
+            'errorComponent',
+          ],
+        ],
+      },
+    },
+  }),
+  // `src/start.ts` is the server's alone.
+  {
+    name: 'no-start-in-the-browser',
+    enforce: 'pre',
+    applyToEnvironment: ({ name }) => name === 'client',
+    load: {
+      filter: { id: /\/src\/start\.ts$/ },
+      handler: () => 'export const startInstance = undefined',
+    },
+  },
+  routePreloads(),
+  // The notices page's data, and the build's check that each library the
+  // player loads on demand has its notice and stays out of the normal
+  // bundles (#2591).
+  thirdPartyNotices(),
+  // JASSUB loads both subtitle worker variants by URL. Vite copies these
+  // modules as assets, bypassing JS minification. Compress and shorten local bindings,
+  // including internal functions, but leave the worker entry points intact.
+  {
+    name: 'compact-subtitle-workers',
+    apply: 'build',
+    generateBundle(_, bundle) {
+      for (const asset of Object.values(bundle)) {
+        if (
+          asset.type !== 'asset' ||
+          !/^assets\/jassub-worker-(?:modern-)?[\w-]+\.js$/.test(asset.fileName)
+        )
+          continue
+        asset.source = minifySync(
+          asset.fileName,
+          Buffer.from(asset.source).toString(),
+          { compress: true, mangle: { toplevel: false } },
+        ).code
+      }
+    },
+  },
+  // The maps a Relatório de falha reads (#2929), never beside the files.
+  sourceMapFiles(),
+  nitro({
+    // The plugin above takes these too.
+    sourcemap: hasSourceMaps(),
+    features: { websocket: true },
+    plugins: ['./server/process-exit.ts'],
+    handlers: [
+      { route: '/meu-gosto/audio', handler: './server/old-audio.ts' },
+      { route: '/api/tv/ao-vivo', handler: './server/live.ts' },
+      // The WebTorrent tracker of the pages that play one torrent (#2574).
+      { route: '/api/tv/sinal', handler: './server/signal.ts' },
+    ],
+  }),
   viteReact(),
-  // The React Compiler memoizes every component and hook in the build.
-  // React's plugin 6 no longer brings Babel, and the compiler is still a
-  // Babel plugin: it runs through `@rolldown/plugin-babel`, only in the
-  // browser bundle (the preset skips SSR).
-  babel({ presets: [reactCompilerPreset()] }),
+  // The statistics report mostly renders a fixed snapshot. Its generated
+  // memo caches cost more client code than the few interactive controls warrant.
+  babel({
+    presets: [reactCompilerPreset()],
+    exclude: [/[/\\]node_modules[/\\]/, /[/\\]ui[/\\]stats\.tsx$/],
+  }),
 ]
 
+/** The dark room (`--color-logo-shade` of `ui/ds/tokens.css`, the manifest's
+ * `theme_color`), for the browser bar's `theme-color` meta (#1994): a meta
+ * takes no CSS variable, and the root's chunk cannot carry the tokens. */
+const THEME_COLOR = /--color-logo-shade:\s*(#[0-9a-f]{6});/u.exec(
+  readFileSync(new URL('src/ui/ds/tokens.css', import.meta.url), 'utf8'),
+)?.[1]
+
+/** The commit the build is of, with its time in UTC first so that a later
+ * version sorts after: `20261222.153012-7ac8dd0a4`. A Relatório de falha
+ * says it (#2924). */
+function siteVersion() {
+  const git = spawnSync(
+    'git',
+    [
+      'log',
+      '-1',
+      '--date=format-local:%Y%m%d.%H%M%S',
+      '--format=%cd-%h',
+      '--abbrev=9',
+    ],
+    { encoding: 'utf8', env: { ...process.env, TZ: 'UTC' } },
+  )
+  return git.status === 0 ? git.stdout.trim() : 'dev'
+}
+
 export default defineConfig({
+  define: {
+    'import.meta.env.FINDER_THEME_COLOR': JSON.stringify(THEME_COLOR),
+    'import.meta.env.FINDER_VERSION': JSON.stringify(siteVersion()),
+    // The e2e offers the extension before the store has it.
+    'import.meta.env.FINDER_EXTENSION': JSON.stringify(
+      process.env.FINDER_EXTENSION ?? STORE_ID,
+    ),
+    'import.meta.env.FINDER_BUILD': JSON.stringify(Date.now().toString(36)),
+  },
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            // Rolldown's codeSplitting replaces advancedChunks. Keep the Start
+            // client entry with the app: it imports the router instance.
+            codeSplitting: {
+              includeDependenciesRecursively: false,
+              minSize: 4096,
+              groups: [
+                // The Diário with its entry's sheet, and the comparison pages, share profile controls.
+                {
+                  name: 'people-pages',
+                  test: /\/ui\/(?:diary(?:-entry)?|watch-meta)\.tsx$|\/routes\/_owner\/(?:diario\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The release calendar and named shelves share the catalog grid.
+                {
+                  name: 'shelf-pages',
+                  test: /\/routes\/(?:lancamentos|_owner\/prateleiras\/\$nome)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // These thin routes share the same screen and client imports.
+                {
+                  name: 'stats-pages',
+                  test: /\/routes\/.*(?:estatisticas|retrospectiva).*\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // Você, Ajustes and Sobre o Finder both read the version and its news.
+                {
+                  name: 'you-pages',
+                  test: /\/ui\/(?:about-page|you-landing|updates)\.tsx$|\/packages\/finder\/(?:release-notes|about-words)\.ts$|\/routes\/_owner\/voce(?:_\.(?:ajustes|sobre))?\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The phone's filters and the desktop's sheet share their first
+                // screen, and load when Filtros first opens.
+                {
+                  name: 'filter-panels',
+                  test: /\/ui\/ds\/filter-(?:pages|sections|sheet-panel)\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // Keep the small routes that open the same settings or
+                // import screens together instead of repeating their imports.
+                {
+                  name: 'account-pages',
+                  test: /\/ui\/(?:my-taste-page|link-weight-preview|connections|ratings|rating-strip)\.tsx$|\/routes\/_owner\/meu-gosto\/(?:index|dados|conta|excluir-conta|como-escolhe|fila|notas)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  name: 'transfer-pages',
+                  test: /\/ui\/(?:imports|ds\/file-picker)\.tsx?$|\/routes\/_owner\/(?:meu-gosto|pessoas\/\$pessoa)\/(?:importar|levar|entregar)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The session steps and the two title list routes each
+                // repeat the same imports when split into tiny chunks.
+                {
+                  name: 'session-pages',
+                  test: /\/ui\/session(?:s|-list)\.tsx$|\/routes\/_owner\/sessoes\/(?:nova|index|\$sessao\/(?:index|pedido|contar))\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  // Film, series and credit pages share the same title UI
+                  // and route shell. Compress their thin wrappers together.
+                  name: 'title-pages',
+                  test: /\/routes\/(?:filme\/\$id\/(?:index|listas)|serie\/\$id(?:_\.listas)?|nome\/\$id)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  // Reprodução and Meu perfil (#2961) save through one form.
+                  name: 'playback-settings',
+                  test: /\/(?:routes\/_owner\/(?:reproducao|voce_\.perfil)\.tsx\?|ui\/(?:audio-profile-page|my-profile-page|preferences-form|settings-head|subtitle-languages|subtitle-appearance-fields|ds\/avatar-gallery)\.tsx$|finder\/avatars\.ts$)/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // Operações, the Falhas and their reports (#2927), with what only
+                // they read: an admin's pages cost nobody else a byte.
+                {
+                  name: 'operations-pages',
+                  test: /\/routes\/_owner\/operacoes[^/]*\.tsx\?|\/ui\/(?:failure-report-screen|operations-playback)\.tsx$|\/content\/operations-page\.ts$|\/failures\/words\.ts$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The Termos de uso and the privacy policy (#2532, #2533) share their layout: one chunk, off every
+                // other page, instead of a route chunk each and one for the layout.
+                {
+                  name: 'legal-pages',
+                  test: /\/(?:routes\/(?:termos|privacidade)\.tsx\?|ui\/(?:legal-page|terms|privacy-policy)\.tsx$)/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The sign-up step and the deletion page it links to (#2925).
+                {
+                  name: 'consent-pages',
+                  test: /\/(?:routes\/aceite\/(?:index|excluir-conta)\.tsx\?|ui\/consent-step\.tsx$|content\/consent\.ts$)/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  // Keep the steps reached through a guest link together.
+                  name: 'guest-pages',
+                  test: /\/routes\/(?:participar(?:\/(?:index|votar|(?:importar|indicar|perguntas)\/index))?|importar\/\$pessoa\/index|como-foi\/\$sessao\/\$pessoa\/(?:gosto\/)?index)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  // Public profile tabs reuse the same social views and imports.
+                  name: 'profile-pages',
+                  test: /\/routes\/u\/\$handle\/(?:index|seguindo|seguidores|(?:diario|historico|lista)\/\$id|viu\/\$film)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                {
+                  // Owner lists, public lists and watched films all use film-list.
+                  // Keep their route wrappers with the UI to share imports.
+                  name: 'film-list',
+                  test: /\/(?:routes\/(?:_owner\/listas\/(?:index|\$id)|u\/\$handle\/(?:lista\/\$id|viu\/\$film))\.tsx\?|ui\/film-list\.tsx$)/,
+                  priority: 7,
+                },
+                {
+                  // Keep TV controls and preset fields with the household routes that use them.
+                  name: 'household',
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|ui\/approval-request\.ts$|finder\/approval\.tsx$)/,
+                  priority: 7,
+                },
+                {
+                  name: 'finder',
+                  test: /node_modules\/react-native-web\//,
+                  priority: 8,
+                  includeDependenciesRecursively: true,
+                },
+                {
+                  name: 'react',
+                  test: /node_modules\/(react|react-dom|scheduler)\//,
+                  priority: 30,
+                },
+                {
+                  name: 'vendor',
+                  test: /node_modules\/(?:tailwind-merge|@tanstack\/(?:react-router|router-core|start-client-core|history|react-store|store|react-query|query-core)|seroval|seroval-plugins|cookie-es|use-sync-external-store)\//,
+                  tags: ['$initial'],
+                  priority: 20,
+                },
+                { name: 'startup', tags: ['$initial'], priority: 10 },
+                // These small server function references all depend only on
+                // the client entry. Avoid a separate request for each one.
+                {
+                  name: 'reads',
+                  test: /\/content\/(?:gallery|film-page|lists|import-actions)\.ts$/,
+                  minSize: 0,
+                },
+                // Both public account entry points use the same login UI and
+                // router. Keep the profile shelves out of the login request.
+                {
+                  name: 'sign-in',
+                  test: /\/routes\/(?:entrar|reivindicar)\.tsx\?/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The title page, one file per part (#2974), and the player it
+                // opens: each reads the other's pieces, so a screen that loads
+                // one always loads both.
+                {
+                  name: 'viewing',
+                  test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:title-back|title-tabs|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews)\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
+                  priority: 7,
+                },
+                // The invite and the steps it shows (#2946): one file, that only
+                // a phone not invited yet loads.
+                {
+                  name: 'app-invite',
+                  test: /\/ui\/(?:app-invite|apple-install)\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The APK's link is in the invite (`app-invite.tsx`), in Sobre o Finder
+                // and in the player. With the `useQuery` it takes along, it stays out
+                // of the other screens' chunks: from there, it brought 1.2 MB of
+                // their code to the first page (#2864).
+                {
+                  name: 'finder-apk',
+                  test: /\/ui\/finder-apk\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                  includeDependenciesRecursively: true,
+                },
+                // Widely used by editors and detail screens, but not by Home. How she
+                // watches is here too: Você and Reprodução read it without the player.
+                // It reads `shared`, so nothing Explore loads goes here: `shared` reads Explore,
+                // and that loop breaks initialization.
+                {
+                  name: 'film-labels',
+                  test: /\/(?:ui\/(?:film-(?:declared|loaders)|(?:ficha|list|name)-words|watch-labels)|finder\/(?:settings|subtitle-appearance|kept-links|handoff))\.ts$/,
+                  priority: 7,
+                },
+                // The credits page and the frame it shares with the libraries' notices,
+                // which stay a file of their own: they are long.
+                {
+                  name: 'credits-pages',
+                  test: /\/(?:routes\/creditos\.tsx\?|ui\/credits-shell\.tsx$)/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // What sends a Relatório de falha, on its own or by "Relatar problema"
+                // (#2928): read only once something failed or she pressed the button.
+                {
+                  name: 'failure-reports',
+                  test: /\/ui\/report-(?:problem|facts|values)\.tsx?$|\/finder\/web-failure-report\.ts$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The open sheet and the open modal (#2870) are one popup on the
+                // same Dialog, loaded at the first press of a button. The question
+                // of the vote is a few lines on that modal, not a file of its own,
+                // and so is what a card's sheet holds.
+                {
+                  name: 'sheet-dialog',
+                  test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|voting-prompt)\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // What Base UI's sheets (the Dialog, in the Friends screen) and the
+                // popovers, menus and comboboxes that load on demand (#2745) share:
+                // a chunk of its own, so a first popover on Início never fetches
+                // the Friends screen, and the Friends screen none of the popovers.
+                // The data attributes are what those pieces read of the tooltip and the
+                // collapsible: in another chunk, this one imports it back and breaks initialization.
+                {
+                  name: 'floating',
+                  test: /\/node_modules\/(?:@floating-ui\/|@base-ui\/utils\/|@base-ui\/react\/(?:floating-ui-react|internals|utils|merge-props|use-render|field|fieldset|form|direction-provider|csp-provider|tooltip\/trigger\/TooltipTriggerDataAttributes|collapsible\/(?:panel|trigger)\/Collapsible\w+DataAttributes))/,
+                  minShareCount: 2,
+                  priority: 7,
+                },
+                {
+                  name: 'catalog-picker',
+                  test: /\/ui\/(?:catalog-combobox|ds\/film-cover)\.tsx$/,
+                  priority: 7,
+                },
+                // Explore uses the same carousel as the streamed shelves.
+                // A row must never fetch the entire Friends screen.
+                {
+                  name: 'embla',
+                  test: /\/ui\/shadcn\/embla\.ts$/,
+                  priority: 7,
+                  includeDependenciesRecursively: true,
+                },
+                // What most screens share, in one chunk without a `maxSize`: cut in two, the
+                // halves import each other, and one reads the other's words before they
+                // exist, so no page opens (#2982). A page loads both anyway. A `minSize` can
+                // strand a dependency in the same way.
+                {
+                  name: 'shared',
+                  minShareCount: 25,
+                  priority: 3,
+                },
+                // Give the authenticated shell and Home their own static
+                // dependencies before grouping the rest by fan-out. `theme-of`, a few
+                // lines, goes with the shell: next to the popovers that read it, it
+                // brought all of Base UI's sheets to Amigos (#2944).
+                {
+                  name: 'shell',
+                  test: /\/routes\/_owner\.tsx\?|\/ui\/ds\/theme-of\.ts$/,
+                  priority: 9,
+                  includeDependenciesRecursively: true,
+                },
+                {
+                  // The card of the last Sessão is on almost every Início (#2944):
+                  // in the same file, it costs no request of its own. Nor does the
+                  // visitor's read, one line (#3034).
+                  name: 'home',
+                  test: /\/routes\/index\.tsx\?|\/ui\/last-session\.tsx$|\/content\/visitor-home\.ts$/,
+                  priority: 8,
+                  includeDependenciesRecursively: true,
+                },
+                {
+                  // Friends and Explore share the list controls. Keep filters
+                  // and forms here so Explore only adds its grid
+                  // and the carousel, which the Histórico Feed no longer uses.
+                  // The Casa's fields are built on the ones here, and
+                  // `service-ids` names the services they toggle.
+                  name: 'social',
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|sheet)\.tsx)$)|\/finder\/service-ids\.ts$/,
+                  priority: 6,
+                  includeDependenciesRecursively: true,
+                },
+                {
+                  name: 'explore',
+                  test: /\/routes\/explorar\.tsx\?/,
+                  priority: 5,
+                  includeDependenciesRecursively: true,
+                },
+                // Lists and moderation use the profile controls alone. The
+                // profile routes and people UI already import each other.
+                {
+                  name: 'profile-controls',
+                  test: /\/ui\/profile\.tsx$/,
+                  priority: 2,
+                },
+                {
+                  name: 'profiles',
+                  priority: 1,
+                  test: /\/routes\/.*(?:estatisticas|retrospectiva).*\.tsx\?|\/routes\/(?:_owner\/(?:amigos\/bloqueados|pessoas\/(?:index|\$pessoa\/(?:index|comparar\/\$outra)))|u\/\$handle\/(?:index|seguindo|seguidores))\.tsx\?/,
+                  includeDependenciesRecursively: true,
+                },
+              ],
+            },
+          },
+        },
+      },
+    },
+  },
   resolve: { tsconfigPaths: true },
   // resvg's WebAssembly goes into the share image's chunk as an asset
   // (`?inline`, `platform/year-in-review-image.ts`, #628): Vite only takes
   // a `.wasm` as `?init` otherwise.
   assetsInclude: ['**/*.wasm'],
-  plugins: process.env.VITEST ? [viteReact()] : appPlugins(),
+  plugins: process.env.VITEST
+    ? [viteReact(), thirdPartyNotices()]
+    : appPlugins(),
   test: {
     include: [
       'src/**/*.test.{ts,tsx}',
       'scripts/**/*.test.ts',
+      'server/**/*.test.ts',
       'nginx/**/*.test.ts',
       'lint/**/*.test.ts',
     ],
     // The stories run in a Chrome (`vitest.stories.config.ts`).
     exclude: ['src/**/*.browser.test.tsx'],
     environment: 'node',
+    maxWorkers: localWorkers(1),
     // The DOM tests (`@vitest-environment happy-dom`) run with reduced
     // motion, so a Voto counts at once; a test that wants the animation
     // stubs `matchMedia`.
@@ -44,6 +485,15 @@ export default defineConfig({
       happyDOM: { settings: { device: { prefersReducedMotion: 'reduce' } } },
     },
     setupFiles: ['./vitest.setup.ts'],
+    // The public addons' addresses, which the deploy writes from its secrets
+    // (#2613): hosts that never resolve, so every test stubs the fetch.
+    env: {
+      // No UDP to the trackers (#2814).
+      FILMES_SEED_SCRAPE: 'off',
+      FILMES_TORRENTIO_URL: 'https://torrentio.test/',
+      FILMES_BRAZUCA_URL: 'https://brazuca.test/',
+      FILMES_MEDIAFUSION_PUBLIC_URL: 'https://mediafusion.test/public/',
+    },
     // The manifest reads its colors from the tokens (`platform/pwa.ts`);
     // Vitest blanks every other stylesheet.
     css: { include: [/tokens\.css/u] },
@@ -53,22 +503,9 @@ export default defineConfig({
     // The engine's fixture (English filmes-dados and config, the database
     // the engine builds), for the tests that run the real engine
     // (`useFixture`). Built once and cached, as in the engine's own tests.
-    globalSetup: ['../packages/engine/test/global-setup.ts'],
-    // The coverage serves `fallow health` (the `json` format) and has a
-    // floor: the measured value, which rises with it and never falls.
-    coverage: {
-      provider: 'v8',
-      reporter: ['text-summary', 'json'],
-      include: ['src/**/*.{ts,tsx}', 'scripts/**/*.ts', 'lint/**/*.ts'],
-      // The stories and their harness run in `pnpm test:stories`, not here.
-      exclude: [
-        'src/routeTree.gen.ts',
-        'src/**/*.stories.tsx',
-        'src/platform/storybook/**',
-      ],
-      // The routes and the router are covered by the build and its `/`
-      // (CI's `build` job), not by Vitest; the deploy scripts' `ssh` and
-      // `scp` and their command lines, by the deploy itself.
-    },
+    globalSetup: [
+      '../scripts/end-with-runner.ts',
+      '../packages/engine/test/global-setup.ts',
+    ],
   },
 })

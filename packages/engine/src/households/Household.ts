@@ -1,6 +1,29 @@
-// A Casa (`Household`, #485): a named group of Pessoas that lasts between
-// Sessions. Its document is `households/<slug>.md` in filmes-dados, only
-// frontmatter, read and written through `DataStore`:
+import { Effect } from 'effect'
+import { pyInt } from '../compat/text.ts'
+import { DataStore } from '../data/DataStore.ts'
+import {
+  formatMarkdown,
+  parseMarkdown,
+  isMapping,
+  isPyDate,
+  isPyInt,
+  isSequence,
+  pyDate,
+  pyReprValue,
+  pyStrValue,
+  yamlToJson,
+  type YamlMapping,
+  type YamlValue,
+} from '../data/yaml.ts'
+import {
+  decodePresetToml,
+  presetToml,
+  type PresetFields,
+} from '../recommendation/programs.ts'
+import { engineError, type EngineError } from '../runtime/EngineError.ts'
+
+// A Casa (`Household`, #485): a named group of Pessoas that lasts between Sessions. Its document is
+// `households/<slug>.md` in filmes-dados, only frontmatter, read and written through `DataStore`:
 //
 //     ---
 //     name: Casa do Bruno
@@ -21,43 +44,19 @@
 //     - {show: tt9050701, episode: tt9050712, date: 2026-11-20, source: Sessão 2026-11-20-bruno}
 //     - {show: tt9050701, episode: tt9050713, date: 2026-11-21, source: pela Casa, by: iara}
 //     arrivals: {tt9000105: 2026-11-28}
+//     tv_devices:
+//       3f2a9c0d1e4b5a68: {hash: <sha-256 of the device token>, paired_on: 2026-11-20}
 //     ---
 //
-// `defaults` (#489) are the Programa fields of `presets.toml`, with its
-// keys, the Painel's steps off the default too (#505), that a Session
-// started from the Casa takes; absent when there are none. `services` are
-// its Serviços (#494), TMDB provider ids, absent with none. `list` is the
-// Lista da Casa (#502), the films the Casa wants to see, in the order they
-// went in; it is written only when it has a film. `episodes` is where the
-// Casa stopped in each Série de TV (#526, `episodes.ts`): one entry per
-// night watched with every member, or marked "pela Casa", in the order they
-// came; written only when it has one. `arrivals` (#657) are the films the
-// Chegou already told the Casa about, with the day: once per film and Casa,
-// ever. The keys this version does not know are kept as they are and
+// `defaults` (#489) are the Programa fields of `presets.toml`, with its keys, the Painel's steps off the default
+// too (#505), that a Session started from the Casa takes; absent when there are none. `services` are its Serviços
+// (#494), TMDB provider ids, absent with none. `list` is the Lista da Casa (#502), the films the Casa wants to see,
+// in the order they went in; it is written only when it has a film. `episodes` is where the Casa stopped in each
+// Série de TV (#526, `episodes.ts`): one entry per night watched with every member, or marked "pela Casa", in the
+// order they came; written only when it has one. `arrivals` (#657) are the films the Chegou already told the Casa
+// about, with the day: once per film and Casa, ever. `tv_devices` (#1810, ADR 0014) are its paired Finder TVs by
+// public id: the SHA-256 of each device token, receiver permission and pairing day, kept with the other keys in `rest`. The keys this version does not know are kept as they are and
 // written back after these.
-
-import { Effect } from 'effect'
-import { pyInt } from '../compat/fact-id.ts'
-import { DataStore } from '../data/DataStore.ts'
-import { formatMarkdown, parseMarkdown } from '../data/markdown.ts'
-import {
-  isMapping,
-  isPyDate,
-  isPyInt,
-  isSequence,
-  pyDate,
-  pyReprValue,
-  pyStrValue,
-  yamlToJson,
-  type YamlMapping,
-  type YamlValue,
-} from '../data/yaml.ts'
-import {
-  decodePresetToml,
-  presetToml,
-  type PresetFields,
-} from '../recommendation/presets.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
 
 const HOUSEHOLDS_FOLDER = 'households'
 
@@ -65,7 +64,7 @@ export const householdFile = (slug: string): string =>
   `${HOUSEHOLDS_FOLDER}/${slug}.md`
 
 /** A film on the Lista da Casa: who put it there, and when. */
-export interface HouseholdListEntry {
+interface HouseholdListEntry {
   /** The IMDb id. */
   readonly film: string
   /** Her slug. */
@@ -135,6 +134,130 @@ const text = (value: YamlValue | undefined): string | null =>
 const dateText = (value: YamlValue | undefined): string | null =>
   value !== undefined && isPyDate(value) ? pyStrValue(value) : text(value)
 
+/** A remote the TV remembers (#3035), by the phone's device id or the
+ * browser's (`isBrowserRemote`): who connected it, and the day. */
+export interface RemoteGrant {
+  readonly person: string
+  readonly addedOn: string
+}
+
+/** The id of a browser signed in to the site (#3040), which has no grant in
+ * the Casa: the app gives one to each login (ADR 0014), from
+ * the start of its hash. */
+export const browserRemoteId = (loginHash: string) =>
+  'browser-' + loginHash.slice(0, 16)
+export const isBrowserRemote = (id: string) => /^browser-[\w-]{16}$/.test(id)
+/** The start of the login's hash that the id holds. */
+export const browserLogin = (id: string) => id.slice('browser-'.length)
+
+/** A paired device (#1810): the SHA-256 of its device token and the pairing
+ * day. `target`: it said it is a TV. `remotes`: the phones and
+ * browsers a TV remembers. */
+export interface TvGrant {
+  readonly name?: string
+  readonly shared: boolean
+  readonly target: boolean
+  readonly hash: string
+  readonly pairedOn: string
+  readonly remotes: ReadonlyMap<string, RemoteGrant>
+}
+
+function remoteGrants(value: YamlValue | undefined) {
+  const remotes = new Map<string, RemoteGrant>()
+  for (const [id, item] of isMapping(value) ? value : []) {
+    if (!isMapping(item)) continue
+    const person = text(item.get('person'))
+    const addedOn = dateText(item.get('added_on'))
+    if (person && addedOn) remotes.set(id, { person, addedOn })
+  }
+  return remotes
+}
+
+/** The Casa's paired TVs by public id. Removing the Casa removes them,
+ * even when a new Casa later takes the same slug. */
+export function tvGrants(h: Household): Map<string, TvGrant> {
+  const saved = h.rest.get('tv_devices')
+  const grants = new Map<string, TvGrant>()
+  for (const [id, item] of isMapping(saved) ? saved : []) {
+    const hash = isMapping(item) ? text(item.get('hash')) : null
+    const pairedOn = isMapping(item) ? dateText(item.get('paired_on')) : null
+    if (hash && pairedOn)
+      grants.set(id, {
+        hash,
+        pairedOn,
+        name: isMapping(item)
+          ? (text(item.get('name')) ?? undefined)
+          : undefined,
+        shared: isMapping(item) && item.get('shared') === true,
+        target: isMapping(item) && item.get('target') === true,
+        remotes: remoteGrants(
+          isMapping(item) ? item.get('remotes') : undefined,
+        ),
+      })
+  }
+  return grants
+}
+
+/** The remotes `grant` keeps: the ones still in the Casa, brought by someone
+ * who still is. */
+const keptRemotes = (
+  h: Household,
+  grants: ReadonlyMap<string, TvGrant>,
+  grant: TvGrant,
+) =>
+  [...grant.remotes].filter(
+    ([id, { person }]) =>
+      (grants.has(id) || isBrowserRemote(id)) && h.members.includes(person),
+  )
+
+const remotesYaml = (
+  remotes: readonly (readonly [string, RemoteGrant])[],
+): [string, YamlValue][] =>
+  remotes.length === 0
+    ? []
+    : [
+        [
+          'remotes',
+          new Map(
+            remotes.map(([id, { person, addedOn }]) => [
+              id,
+              new Map<string, YamlValue>([
+                ['person', person],
+                ['added_on', pyDate(addedOn)],
+              ]),
+            ]),
+          ),
+        ],
+      ]
+
+/** The Casa with these TVs, for `writeHousehold`. Every way out of the Casa
+ * writes through here, so each one forgets the remotes that left. */
+export function withTvGrants(
+  h: Household,
+  grants: ReadonlyMap<string, TvGrant>,
+): Household {
+  const rest = new Map(h.rest)
+  if (grants.size === 0) rest.delete('tv_devices')
+  else
+    rest.set(
+      'tv_devices',
+      new Map(
+        [...grants].map(([id, g]) => [
+          id,
+          new Map<string, YamlValue>([
+            ['hash', g.hash],
+            ...(g.name ? [['name', g.name] as [string, string]] : []),
+            ['target', g.target],
+            ['shared', g.shared],
+            ['paired_on', pyDate(g.pairedOn)],
+            ...remotesYaml(keptRemotes(h, grants, g)),
+          ]),
+        ]),
+      ),
+    )
+  return { ...h, rest }
+}
+
 /** An entry of `list`, or null when it is not one. */
 const listEntry = (value: YamlValue): HouseholdListEntry | null => {
   if (!isMapping(value)) return null
@@ -191,7 +314,6 @@ const decodeHousehold = (
     const createdBy = text(frontmatter.get('created_by'))
     const createdOn = frontmatter.get('created_on')
     const members = frontmatter.get('members') ?? []
-    const services = frontmatter.get('services') ?? []
     if (name === null || createdBy === null)
       return yield* invalid(`${file}: a Casa precisa de name e created_by`)
     if (createdOn === undefined || !(isPyDate(createdOn) || text(createdOn)))
@@ -203,15 +325,7 @@ const decodeHousehold = (
     const defaults = frontmatter.get('defaults') ?? new Map()
     if (!isMapping(defaults))
       return yield* invalid(`${file}: defaults precisa ser um mapa`)
-    const ids = isSequence(services)
-      ? services.flatMap((s) =>
-          isPyInt(s) && typeof s.int === 'number' ? [s.int] : [],
-        )
-      : []
-    if (!isSequence(services) || ids.length !== services.length)
-      return yield* invalid(
-        `${file}: services precisa ser uma lista de ids: ${pyReprValue(services)}`,
-      )
+    const ids = yield* serviceIds(file, frontmatter)
     const list = yield* entriesOf(
       file,
       frontmatter,
@@ -247,6 +361,23 @@ const decodeHousehold = (
       rest: new Map([...frontmatter].filter(([key]) => !KNOWN.has(key))),
     }
   })
+
+const serviceIds = Effect.fnUntraced(function* (
+  file: string,
+  frontmatter: YamlMapping,
+) {
+  const services = frontmatter.get('services') ?? []
+  const ids = isSequence(services)
+    ? services.flatMap((s) =>
+        isPyInt(s) && typeof s.int === 'number' ? [s.int] : [],
+      )
+    : []
+  if (!isSequence(services) || ids.length !== services.length)
+    return yield* invalid(
+      `${file}: services precisa ser uma lista de ids: ${pyReprValue(services)}`,
+    )
+  return ids
+})
 
 /** The Casa of a slug, or null when there is none. */
 export const readHouseholdFile = (
@@ -379,3 +510,19 @@ export const writeHousehold = (
       ),
     ),
   )
+
+/** Keep the original bytes for a Casa without shared credentials. */
+export const withoutHouseholdLogin = Effect.fnUntraced(function* (
+  path: string,
+  content: Uint8Array,
+) {
+  const { frontmatter, body } = yield* parseMarkdown(
+    path,
+    new TextDecoder().decode(content),
+  )
+  if (!isMapping(frontmatter) || !frontmatter.has('household_login'))
+    return content
+  const fields = new Map(frontmatter)
+  fields.delete('household_login')
+  return new TextEncoder().encode(formatMarkdown(fields, body))
+})

@@ -1,0 +1,148 @@
+package cloud.temestudo.finder
+
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+
+/** How an audio track reads in the panel, as the web names it (#2097): `Faixa 2 · Inglês · 5.1 · AC-3`. */
+internal fun audioName(format: Format, position: Int): String = audioTrackLabel(position, format.language, format.label,
+    format.channelCount.takeIf { it != Format.NO_VALUE }, format.sampleMimeType)
+
+/**
+ * The audio and subtitle sections of the side panel, read from what Media3 is playing now.
+ * A pick sets the same override [LiveTracks] would; [TitlePlayback.remember] keeps it, and [told]
+ * gets the notice that says it (#2097).
+ */
+internal fun trackSections(
+    media: Player?, playback: TitlePlayback?, told: (String) -> Unit = {},
+    alternatives: (List<Track>) -> PanelSection? = { null }, picked: () -> Unit
+): List<PanelSection> {
+    if (media == null) return emptyList()
+    val tracks = media.currentTracks
+    fun choose(type: Int, track: Track?) {
+        val settings = media.trackSelectionParameters.buildUpon().clearOverridesOfType(type)
+            .setTrackTypeDisabled(type, track == null)
+        if (track != null) settings.setOverrideForType(track.override())
+        // A result can arrive before Media3 reports the new tracks.
+        if (track == null || !track.group.isTrackSelected(track.index)) playback?.speechSync?.select(Tracks.EMPTY)
+        media.trackSelectionParameters = settings.build()
+        picked()
+    }
+    val sections = mutableListOf<PanelSection>()
+    val audio = tracks.available(C.TRACK_TYPE_AUDIO)
+    sections += alternatives(audio) ?: audioSection(audio) { track, name ->
+        val already = track.group.isTrackSelected(track.index)
+        choose(C.TRACK_TYPE_AUDIO, track)
+        if (!already) told(switchNotice(Switch.Audio(name)))
+    }
+    val text = tracks.available(C.TRACK_TYPE_TEXT)
+    val showing = text.any { it.group.isTrackSelected(it.index) }
+    sections += subtitleSection(text, playback) { track, label ->
+        val already = if (track == null) !showing else track.group.isTrackSelected(track.index)
+        choose(C.TRACK_TYPE_TEXT, track)
+        if (!already) told(switchNotice(Switch.Subtitle(label)))
+    }
+    val chosen = text.firstOrNull { it.group.isTrackSelected(it.index) }
+    if (playback != null && chosen != null) syncSection(media, playback, chosen.format.id, picked)?.let { sections += it }
+    if (playback != null && text.isNotEmpty()) {
+        sections += PanelSection("delay", "Atraso da legenda", stepper = PanelStepper(
+            delayLabel(playback.subtitleDelayMs), "−0,1 s", "+0,1 s",
+            { playback.shiftSubtitles(-100) }, { playback.shiftSubtitles(100) }),
+            note = "Para mais tarde, +; para antes, −.")
+    }
+    return sections
+}
+
+/**
+ * Detalhes › Em reprodução (#2055, #2057), as the web's `playingFacts`: the source [playing], the
+ * audio and the subtitle [media] plays, named as Voz and Legenda name them; the audio is the
+ * source's when Media3 lists none, and the delay shows when it is not zero.
+ */
+internal fun playingFacts(playing: PlayingDetails, media: Player?, playback: TitlePlayback?): List<PanelFact> {
+    val tracks = media?.currentTracks
+    val audio = tracks?.available(C.TRACK_TYPE_AUDIO)?.withIndex()
+        ?.firstOrNull { (_, track) -> track.group.isTrackSelected(track.index) }
+        ?.let { (i, track) -> audioName(track.format, i + 1) }
+    val subtitle = subtitleSection(tracks?.available(C.TRACK_TYPE_TEXT).orEmpty(), playback) { _, _ -> }
+        .choices.firstOrNull { it.selected }
+    val delay = playback?.subtitleDelayMs ?: 0L
+    return listOf(
+        PanelFact(playing.picture, "Fonte", listOfNotNull(playing.provider, playing.release)),
+        PanelFact(audio ?: playing.audio ?: audioTrackLabel(1), "Voz"),
+        PanelFact(subtitle?.label ?: "Sem legendas", "Legenda",
+            listOfNotNull(subtitle?.note, if (subtitle?.note != null && delay != 0L) "Atraso de " + delayLabel(delay) else null))
+    )
+}
+
+internal fun delayLabel(ms: Long): String {
+    if (ms == 0L) return "0,0 s"
+    val sign = if (ms > 0) "+" else "−"
+    val tenths = kotlin.math.abs(ms) / 100
+    return "$sign${tenths / 10},${tenths % 10} s"
+}
+
+/**
+ * Voz, as the web's (#2098): the file's tracks, or, when Media3 lists none
+ * it can play, the one the source plays, so a source without subtitles still shows its audio.
+ */
+internal fun audioSection(audio: List<Track>, choose: (Track, String) -> Unit) = PanelSection("audio", "Voz",
+    if (audio.isEmpty()) listOf(PanelChoice("Áudio desta fonte", true) {})
+    else audio.mapIndexed { i, track ->
+        val name = audioName(track.format, i + 1)
+        PanelChoice(name, track.group.isTrackSelected(track.index)) { choose(track, name) }
+    })
+
+/**
+ * Legenda as the web lists them (#2056): Sem legendas, then by language, her languages first and
+ * the rest folded, each entry numbered with what it is ([ExternalSubtitle.label], or "embutida").
+ */
+private fun subtitleSection(text: List<Track>, playback: TitlePlayback?, choose: (Track?, String?) -> Unit): PanelSection {
+    fun fixed(track: Track) = track.format.sampleMimeType in setOf("application/pgs", "application/dvbsubs", "application/vobsub")
+    val listed = text.mapIndexed { i, track ->
+        val subtitle = playback?.subtitleOf(track.format.id)
+        val description = if (subtitle != null) listOfNotNull(subtitle.label,
+            "sincronizada automaticamente".takeIf { playback.syncState(track.format.id) == SyncState.SYNCED }).joinToString(" · ")
+        else listOfNotNull(if (fixed(track)) "imagem · estilo fixo" else "embutida", track.format.label?.takeIf { it.isNotBlank() },
+            "forçada".takeIf { track.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0 }).joinToString(" · ")
+        ListedTrack(i.toString(), track.language.takeUnless { it == "und" }.orEmpty(), description)
+    }
+    val plan = playback?.plan
+    val languages = plan?.let { listOf(it.subtitleLanguage) + it.subtitleFallbacks }.orEmpty()
+    var remaining = 3
+    val choices = subtitleSections(listed, languages).flatMap { section ->
+        section.entries.map { entry ->
+            val track = text[entry.value.toInt()]
+            val selected = track.group.isTrackSelected(track.index)
+            PanelChoice(entry.label, selected, entry.note, section = section.name,
+                folded = !selected && ((section.folded && languages.isNotEmpty()) || remaining-- <= 0)) { choose(track, entry.label) }
+        }
+    }.sortedBy { it.folded }
+    val image = text.any { fixed(it) && it.group.isTrackSelected(it.index) }
+    val off = text.none { it.group.isTrackSelected(it.index) }
+    return PanelSection("subtitles", "Legenda",
+        if (choices.isEmpty()) emptyList() else listOf(PanelChoice("Sem legendas", off) { choose(null, null) }) + choices,
+        note = when {
+            text.isEmpty() -> "Nenhuma legenda disponível nesta fonte."
+            image && text.any { !fixed(it) } -> "Legenda em imagem. Escolha uma faixa de texto para ajustar a aparência."
+            else -> null
+        },
+        credit = OPENSUBTITLES_CREDIT.takeIf { text.any { playback?.subtitleOf(it.format.id)?.provider == "OpenSubtitles" } })
+}
+
+/** Sincronização (#2048) of the chosen subtitle: Desfazer, Sincronizar de novo. */
+private fun syncSection(media: Player, playback: TitlePlayback, formatId: String?, picked: () -> Unit): PanelSection? {
+    val state = playback.syncControls(formatId) ?: return null
+    val synced = state == SyncState.SYNCED
+    return PanelSection("sync", "Sincronização", listOfNotNull(
+        PanelChoice("Desfazer", false) {
+            playback.undoSync(media, formatId)
+            picked()
+        }.takeIf { state != SyncState.RAW },
+        PanelChoice("Sincronizar de novo", false) {
+            playback.syncAgain(media, formatId)
+            picked()
+        }
+    ), note = (if (synced) "Sincronizada automaticamente" else "No tempo original da legenda") +
+        "\nSincronizar de novo acerta a legenda pelo trecho que está passando.")
+}

@@ -1,0 +1,189 @@
+import { BackLink, ListRow, PageTitle } from './page-parts'
+import { useCallback, useEffect, useState } from 'react'
+import { BackHandler, ScrollView, Text, View } from 'react-native'
+import { Choice, label } from './access'
+import { alert, body } from './cinema'
+import type { SessionAccess } from './session-access'
+import {
+  openFirst,
+  SESSION_LIST,
+  toTell,
+  type SessionRow,
+} from './session-list'
+import { SessionRows } from './session-rows'
+import { Busy, Failed, useRead } from './social-parts'
+import type { TellForm } from './tell'
+import { TellScreen } from './tell-session'
+import { Button } from './ui/button'
+import { Text as Words } from './ui/text'
+
+// The Sessões on the phone and the TV (#2172, map #2146): the way to Pedir
+// filme (`ask-screen.tsx`), a notice that counts the ones to tell and opens
+// them (#2981), every Sessão by its posters, and the way in with a Código.
+
+export type SessionsScreenProps = {
+  enter: () => void
+  tv: boolean
+  access: SessionAccess
+  /** Opens Pedir filme. */
+  ask: () => void
+  back: () => void
+  open: (id: string) => void
+}
+
+export function SessionsScreen({
+  access,
+  tv,
+  ask,
+  back,
+  enter,
+  open,
+}: SessionsScreenProps) {
+  const read = useCallback(
+    async () => openFirst((await access.sessions()).map((s) => s.row)),
+    [access],
+  )
+  const list = useRead(read)
+  const [telling, tell] = useState(false)
+  const rows = typeof list.value === 'string' ? [] : list.value
+  if (telling)
+    return (
+      <ToTell
+        access={access}
+        tv={tv}
+        rows={toTell(rows)}
+        told={list.reload}
+        close={() => tell(false)}
+      />
+    )
+  const notice = SESSION_LIST.notice(toTell(rows).length)
+  return (
+    <ScrollView
+      // The app's frame gives the margin; the ring needs its room (#2709).
+      className="-mx-5"
+      contentContainerClassName="gap-4 px-5 py-1"
+    >
+      {/* The phone has it as a tab, with nowhere to go back to. */}
+      {tv && <BackLink preferred={false} label="Início" onPress={back} />}
+      <PageTitle>{SESSION_LIST.title}</PageTitle>
+      <Button variant="primary" focusable hasTVPreferredFocus onPress={ask}>
+        <Words>+ Pedir filme</Words>
+      </Button>
+      {notice && <ListRow title={notice} onPress={() => tell(true)} />}
+      {list.value === 'busy' ? (
+        <Busy />
+      ) : typeof list.value === 'string' ? (
+        <Failed>Não deu para ler as Sessões. Confira a conexão.</Failed>
+      ) : rows.length === 0 ? (
+        <Text className={body}>{SESSION_LIST.empty}</Text>
+      ) : (
+        <SessionRows rows={rows} tv={tv} open={open} />
+      )}
+      <Choice onPress={enter}>
+        <Text className={label}>Tenho um código de Sessão</Text>
+      </Choice>
+    </ScrollView>
+  )
+}
+
+/** Android's Back takes this step back, not the page's. */
+function useBack(step: () => void) {
+  useEffect(() => {
+    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
+      step()
+      return true
+    })
+    return () => handler.remove()
+  }, [step])
+}
+
+/** What the notice opens: the Sessões still to tell, each a tap from Contar
+ * como foi. */
+function ToTell({
+  access,
+  tv,
+  rows,
+  told,
+  close,
+}: {
+  access: SessionAccess
+  tv: boolean
+  rows: readonly SessionRow[]
+  /** One was told: the list is read again. */
+  told: () => void
+  close: () => void
+}) {
+  const [telling, setTelling] = useState<{ id: string; form: TellForm }>()
+  const [failed, fail] = useState(false)
+  const leave = () => (telling ? setTelling(undefined) : close())
+  useBack(leave)
+  const open = (id: string) => {
+    fail(false)
+    access.form(id).then(
+      (form) => setTelling({ id, form }),
+      () => fail(true),
+    )
+  }
+  if (telling)
+    return (
+      <Telling
+        access={access}
+        tv={tv}
+        {...telling}
+        back={leave}
+        done={() => {
+          setTelling(undefined)
+          told()
+        }}
+      />
+    )
+  return (
+    <ScrollView className="-mx-5" contentContainerClassName="gap-4 px-5 py-1">
+      <BackLink
+        preferred={rows.length === 0}
+        label={SESSION_LIST.title}
+        onPress={leave}
+      />
+      <PageTitle>{SESSION_LIST.toTell}</PageTitle>
+      {failed && (
+        <Text accessibilityRole="alert" className={alert}>
+          Não deu para abrir. Confira a conexão e tente de novo.
+        </Text>
+      )}
+      {rows.length === 0 && (
+        <Text className={body}>{SESSION_LIST.allTold}</Text>
+      )}
+      <SessionRows rows={rows} tv={tv} open={open} telling />
+    </ScrollView>
+  )
+}
+
+/** Contar como foi of one of them, over their list. */
+function Telling({
+  access,
+  tv,
+  id,
+  form,
+  back,
+  done,
+}: {
+  access: SessionAccess
+  tv: boolean
+  id: string
+  form: TellForm
+  back: () => void
+  done: () => void
+}) {
+  return (
+    <View className="gap-4 py-1">
+      <BackLink preferred={false} label={SESSION_LIST.toTell} onPress={back} />
+      <TellScreen
+        access={access}
+        session={id}
+        form={form}
+        television={tv}
+        done={done}
+      />
+    </View>
+  )
+}

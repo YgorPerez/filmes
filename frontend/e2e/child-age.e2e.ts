@@ -26,18 +26,23 @@ test('the age of a child turns the child Restrição on', async ({
   await page.goto(`/pessoas/${slug}`)
   const ficha = page.getByRole('region', { name: 'Idade', exact: true })
   await snap(page, info, 'pessoa-idade-antes')
+  await reactHydrated(ficha.getByLabel(/Ano em que nasceu/))
   await ficha.getByLabel(/Ano em que nasceu/).fill('2016')
+  await expect(ficha.getByLabel(/Ano em que nasceu/)).toHaveValue('2016')
   await ficha.getByRole('button', { name: 'Salvar' }).click()
   await expect(notice(page)).toBeVisible()
-  await expect(ficha).toContainText(`Para o filmes, ${name} tem 9 anos.`)
+  await expect(ficha).toContainText(`Para o Finder, ${name} tem 9 anos.`)
   const view = await engineRun((engine) => engine.run(personView(slug)))
   expect(view).toMatchObject({ birthYear: 2016, childAge: 9 })
   await snap(page, info, 'pessoa-idade-depois')
 
   // Avaliar for her starts at "Classificação até L".
   await expect(
-    page.getByRole('link', { name: `Avaliar o que ${name} já viu` }).first(),
-  ).toHaveAttribute('href', `/galeria/avaliar?classificacao=L&pessoa=${slug}`)
+    page.getByRole('link', { name: `Dar notas como ${name}` }).first(),
+  ).toHaveAttribute(
+    'href',
+    `/explorar?avaliar=1&classificacao=L&pessoa=${slug}`,
+  )
 
   await page.goto('/sessoes/nova')
   await reactHydrated(page.locator('form').first())

@@ -7,20 +7,20 @@ import {
   guestImportPath,
   guestJoinSearch,
   type GuestBrought,
-} from '#/content/guest-link'
+  type SessionLinkSearch,
+  votePath,
+} from '#/content/paths'
 import { readLinkSeenCheck } from '#/content/session-link'
-import type { SessionLinkSearch } from '#/content/session-link-address'
-import { nominatePath } from '#/content/nominate-address'
-import { pairwisePath } from '#/content/pairwise-address'
-import { votePath } from '#/content/session-votes-address'
-import { GUEST_IMPORT } from '#/ui/guest-link.copy'
+import { nominatePath } from '#/content/catalog-search'
+import { pairwisePath } from '#/content/paths'
+import { GUEST_IMPORT } from '#/ui/import-status'
 import { Notice } from '#/ui/ds/notice'
 import { NominateInvite } from '#/ui/nominate'
-import { NOMINATE } from '#/ui/nominate.copy'
-import { LinkSeenCheck } from '#/ui/seen-check'
-import { reminderLink } from '#/ui/push-client'
-import { PushOffer } from '#/ui/push-offer'
-import { hasVoted } from '#/ui/link-votes'
+import { NOMINATE } from '#/ui/gallery-query'
+import { LinkSeenCheck } from '#/ui/nominate'
+import { reminderLink } from '#/ui/my-taste-queries'
+import { PushOffer } from '#/ui/my-data'
+import { hasVoted } from '#/ui/request-summary'
 import { LinkFilms, type LinkInvites } from '#/ui/session-link'
 
 const isSeenAnswer = within(['feito', 'erro'] as const)
@@ -41,7 +41,7 @@ export const Route = createFileRoute('/participar/')({
         : undefined,
   }),
   // Her Quem já viu? is a Recomendação of its own (#1059): the first load
-  // and the page without the JavaScript wait for it, on the server, in
+  // and the page before the JavaScript wait for it, on the server, in
   // the loader's data, there at hydration; in the
   // browser, a tap on her name shows her films first, and the screen asks
   // for it once the page is in. Once she pressed Pronto, the grid waits

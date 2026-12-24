@@ -1,0 +1,194 @@
+// The screens she can be on, and the frame each one takes.
+import { type client } from './app-device'
+import {
+  type Download,
+  type Downloads,
+  type Home,
+  type Profile,
+  type ShelfData,
+} from './client'
+import { type HouseholdHome } from './household-page'
+import { type opening, type Opening, type Tab } from './loading'
+import { type Picks } from './request-guide'
+import { type Film } from './screens'
+import { type SessionAccess } from './session-access'
+import { type ProfileSection } from './profile-sections'
+import { type MenuRow } from './settings-screens'
+import { type SitePath } from './site-pages'
+import { type Search } from './title-search'
+import { type SocialSection } from './tv-social'
+
+export type ProfilesHome = Extract<Home, { kind: 'profiles' }>
+export type ShelfScreen = Extract<Screen, { kind: 'shelf' }>
+type SessionsScreen = {
+  kind: 'sessions'
+  access: SessionAccess
+  back: ShelfScreen
+}
+
+/** The pages of hers Você opens (#1952). */
+export type Shortcut = 'history' | 'lists' | 'taste' | 'stats' | 'preview'
+/** Você (#1952), and Ajustes under it (#2972); from the shelves it goes
+ * back to them. */
+export type Menu = {
+  focus?: MenuRow
+  kind: 'menu'
+  settings?: true
+  home: ProfilesHome
+  back?: ShelfScreen
+}
+
+/** The Casa (#2988), back to Você, and its Ajustes técnicos, back to it. */
+export type HouseholdScreen = {
+  kind: 'household'
+  /** This device, which the code is for. */
+  id: string
+  home: HouseholdHome
+  menu: Menu
+  technical?: true
+  /** The part she came back from. */
+  focus?: string
+}
+
+export type Screen =
+  | Opening
+  /** Sua Conta on a phone (#2102), back to where it opened. */
+  | {
+      kind: 'you'
+      initial?: {
+        person: string
+        kind: 'stats' | 'history' | 'lists'
+      }
+      back?: Screen
+    }
+  | { kind: 'friends'; back: ShelfScreen }
+  /** Conectar celular on the TV (#3035), from its menu. */
+  | { kind: 'connect'; back: ShelfScreen }
+  /** The TV's remote on the phone (#3036), over the page she was on. */
+  | { kind: 'remote'; back: Screen }
+  /** The open Sessões (#2172), back to the home. */
+  | SessionsScreen
+  /** Pedir filme (#2956), back to the Sessões it opened from, or the home, or
+   * the title it asks for more like (#2978). */
+  | {
+      kind: 'ask'
+      access: SessionAccess
+      back: ShelfScreen
+      list?: SessionsScreen
+      /** What it asks from the start (#2978). */
+      picks?: Picks
+    }
+  /** A Sessão (#2156), back to the list it opened from, or the home. */
+  | {
+      kind: 'session'
+      id: string
+      access: SessionAccess
+      back: ShelfScreen
+      list?: SessionsScreen
+      originCard?: string
+    }
+  /** `section`: what she came to change, Meu perfil or Reprodução (#2961). */
+  | {
+      kind: 'accounts'
+      id: string
+      profiles: Profile[]
+      section?: ProfileSection
+      menu?: Menu
+    }
+  | Menu
+  | { kind: 'device'; home: ProfilesHome; menu: Menu }
+  /** Relatórios de falha of the profile in use (#2930). */
+  | { kind: 'reports'; profile: Profile; menu: Menu }
+  /** Sobre o Finder (#2945), back to Você or to the page before it. */
+  | { kind: 'about'; back: Screen }
+  /** Importar, back to Ajustes or to the Meu gosto that opened it (#2985). */
+  | { kind: 'import'; menu: Menu; profile: Profile; back?: Screen }
+  | { kind: 'site'; target?: SitePath; menu: Menu }
+  /** Her Perfil and Listas on the TV (#2155), back to the menu. */
+  | {
+      kind: 'social'
+      section: SocialSection | 'friends' | 'taste' | 'stats'
+      person: string
+      menu: Menu
+      /** Her Perfil, which opened Amigos (#2972). */
+      back?: Screen
+    }
+  | {
+      kind: 'administration'
+      id: string
+      code: string
+      /** The site's page with the code filled in, and its QR (#3039). */
+      approval?: { url: string; qr: string }
+      personal?: string
+      section?: ProfileSection
+      path?: string
+      /** Her Você, when she came from it: leaving goes back to it. */
+      menu?: Menu
+      /** The Casa's page (#2988) and the part of it she opened: the code
+       * leads to that part, and leaving goes back to the page. */
+      household?: { from: HouseholdScreen; section: string }
+    }
+  | HouseholdScreen
+  /** `tab`: the page that failed keeps her tabs (#2170). */
+  | {
+      kind: 'error'
+      retry?: ScreenLoader
+      /** What she was opening (#2709): the same options try it again. */
+      options?: OpenOptions
+      timeout?: boolean
+      tab?: Tab
+    }
+  | Exclude<Awaited<ReturnType<typeof client.startPhone>>, Downloads>
+  /** Downloads and its pages, back to Você when it opened them (#2955). */
+  | (Downloads & { menu?: Menu })
+  | { kind: 'unlock'; person: string; name: string; menu?: Menu }
+  | {
+      kind: 'library'
+      person: string
+      name: string
+      films: Download[]
+      menu?: Menu
+    }
+  | {
+      kind: 'shelf'
+      household: string
+      shelf: ShelfData
+      recovery?: Promise<
+        { kind: 'ready'; shelf: ShelfData } | { kind: 'refused' | 'failed' }
+      >
+      failedShelves?: boolean
+      film?: Film & { lookupCode?: string }
+      fromSession?: Extract<Screen, { kind: 'session' }>
+      /** What opened this title: the Histórico with it in a row (#2885), or
+       * the page of another (#2978). */
+      from?: Extract<Screen, { kind: 'you' | 'friends' | 'social' | 'shelf' }>
+      /** The Casa plays nothing (#2610): no play action, no download. */
+      playback?: false
+      viewers: Profile[]
+      chooser: Profile
+      profiles: Profile[]
+      search?: Search
+      /** Her shelves on their way at a cold launch: the shell's Início
+       * opens them (#2170). */
+      pending?: ScreenLoader
+    }
+
+export type ScreenLoader = (isCurrent: () => boolean) => Promise<Screen>
+
+export type OpenOptions = Parameters<typeof opening>[1]
+
+/** Which page a screen shows, for its frame and its chrome. */
+export function pageOf(screen: Screen) {
+  if (screen.kind !== 'shelf') return screen.kind
+  if (screen.film) return 'film'
+  if (screen.search?.editing && screen.search.filters) return 'filters'
+  return screen.search ? 'search' : 'shelf'
+}
+
+/** The width a page takes: one on its way takes that of the page it stands
+ * for. */
+export function layoutOf(screen: Screen) {
+  if (screen.kind !== 'start') return pageOf(screen)
+  if (screen.shape === 'film') return 'film'
+  return screen.shape === 'home' || screen.shape === 'grid' ? 'search' : 'start'
+}

@@ -1,25 +1,75 @@
-import { filmPath } from '#/content/releases-address'
-import type { ArrivalCard, ArrivalsScreenPage } from '#/platform/arrivals'
-import { ARRIVALS } from './arrivals.copy'
+import { AppLink } from './ds/button'
+import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
+import { ARRIVALS_HREF, filmPath } from '#/content/paths'
+import { rateModeHref } from '#/content/gallery-search'
+import { WATCH } from '@filmes/finder/watch-offers'
+import { ServiceLogo } from './explore-tabs'
+import { GalleryFilters, GalleryTitleSearch, useTitleSearch } from './gallery'
+import {
+  ExploreHeader,
+  FiltersButton,
+  HighlightChips,
+  KindChips,
+  OwnOrder,
+  RateLink,
+} from './explore-header'
+import type { GallerySearch } from '#/content/gallery-search'
+import type {
+  ArrivalCard,
+  ArrivalsScreenPage,
+  GalleryView,
+} from '#/platform/people'
 import { longDate } from './dates'
 import { buttonClass } from './ds/button-class'
-import { EmptyState } from './ds/empty-state'
+import { EmptyState } from './ds/notice'
 import { Poster } from './ds/poster'
-import { Skeleton, SkeletonText } from './ds/skeleton'
-import type { MorePages } from './kit/more-button'
-import { LoadMoreFoot, PagedList } from './kit/paged-list'
-import { ServiceLogo } from './service-logo'
-import { SocialPage } from './social-page'
-import { ExploreTabs } from './explore-tabs'
+import { type MorePages, LoadMoreFoot, PagedList } from './feed'
 
-// `/chegou` (#1176, map #1173): the films of the members' Watchlists and
-// of Queremos ver that arrived on a Serviço of one of the Dono's Casas,
-// the newest day first, as the daily check recorded them (#657). Each day
-// is a heading over its rows; a row is the poster, the title, the service
-// it arrived on with its logo, whose list it is on and the way to the
-// film's page. With more than one Casa, the row names the Casa. The list
-// grows as it scrolls (#895). The empty page says what is missing: a
-// Casa, its Serviços, or films in a list.
+const ARRIVALS = {
+  title: 'Chegou',
+  lead: 'Os filmes das listas de vocês que chegaram a um serviço da Casa. O Finder confere todo dia.',
+  /** "Chegou na Netflix". */
+  on: (service: string) => `Chegou na ${service}`,
+  /** The list of services did not open: the service has no name. */
+  onSome: 'Chegou a um serviço da Casa',
+  /** The Casa's name, when she has more than one. */
+  household: (name: string) => `em ${name}`,
+  see: 'Ver o filme',
+  end: 'É tudo o que chegou até agora.',
+  empty: {
+    /** She has no Casa. */
+    noHousehold: {
+      title: 'Crie uma Casa primeiro',
+      body: 'O Chegou olha os serviços de uma Casa. Crie a sua e diga quais streamings ela tem.',
+      action: 'Criar uma Casa',
+    },
+    /** None of her Casas has Serviços. */
+    noServices: {
+      title: 'Diga os serviços da Casa',
+      body: 'Marque na Casa os streamings que vocês têm. Quando um filme das listas chegar a um deles, ele aparece aqui.',
+      action: 'Ver suas Casas',
+    },
+    /** Nothing arrived yet. */
+    nothing: {
+      title: 'Nada chegou ainda',
+      body: 'Ponha filmes na sua lista ou no Queremos ver da Casa. O Finder confere os serviços uma vez por dia e mostra aqui o que chegar.',
+      action: 'Procurar filmes na Galeria',
+    },
+  },
+  pages: {
+    more: 'Mais filmes',
+    loading: 'Carregando…',
+    failed: 'Não deu para trazer mais filmes.',
+    retry: 'Tentar de novo',
+  },
+  attribution: WATCH.attribution,
+} as const
+
+// Chegou (#1176, map #1173; a Destaque of Explorar since #2715): the films of the members' Watchlists and of Queremos ver that arrived on a Serviço of
+// one of the Dono's Casas, the newest day first, as the daily check recorded them (#657). Each day is a heading over
+// its rows; a row is the poster, the title, the service it arrived on with its logo, whose list it is on and the way
+// to the film's page. With more than one Casa, the row names the Casa. The list grows as it scrolls (#895). The empty
+// page says what is missing: a Casa, its Serviços, or films in a list.
 
 /** A row before it is measured: the poster's height and its margins. */
 const CARD_ROW = 132
@@ -40,28 +90,83 @@ type ArrivalsScreenProps = {
   page: ArrivalsScreenPage
   /** The next page; none, the list holds what it has. */
   more?: MorePages
+  /** Goes to the Galeria of the search box's query. */
+  onSearch: (next: GallerySearch) => void
+  /** The Galeria's options, once she has opened Filtros (`onFilters`). */
+  options?: GalleryView['options']
+  onFilters: () => void
 }
 
-export function ArrivalsScreen({ page, more }: ArrivalsScreenProps) {
+/** Chegou as a Destaque of Explorar (#2715): under its header, the box
+ * that searches the Galeria, its Filtros, which lead there too (#2970), the
+ * one order it has, the kinds and the Destaques with Chegou on; then the
+ * lead and the list. */
+export function ArrivalsScreen({
+  page,
+  more,
+  onSearch,
+  options,
+  onFilters,
+}: ArrivalsScreenProps) {
+  const field = useTitleSearch({}, onSearch)
+  return (
+    <>
+      <GalleryFilters
+        options={options}
+        search={{}}
+        onSearch={onSearch}
+        opener={(open) => (
+          <ExploreHeader
+            search={
+              <>
+                <GalleryTitleSearch field={field} />
+                <FiltersButton
+                  on={0}
+                  onOpen={() => {
+                    onFilters()
+                    open()
+                  }}
+                />
+                <OwnOrder
+                  order={EXPLORE_WORDS.ownOrder.chegou}
+                  href={ARRIVALS_HREF}
+                  sizes={false}
+                />
+              </>
+            }
+            rate={<RateLink href={rateModeHref({})} />}
+            row={{
+              kinds: <KindChips none />,
+              highlights: <HighlightChips current="chegou" arrivals />,
+            }}
+          />
+        )}
+      />
+      <p className="text-body-m text-pretty text-fg-2">{ARRIVALS.lead}</p>
+      <ArrivalsList page={page} more={more} />
+    </>
+  )
+}
+
+function ArrivalsList({
+  page,
+  more,
+}: Pick<ArrivalsScreenProps, 'page' | 'more'>) {
   const { items, next } = page
   const empty = emptyOf(page)
   return (
-    <SocialPage
-      title={ARRIVALS.title}
-      lead={ARRIVALS.lead}
-      head={<ExploreTabs current="arrivals" arrivals />}
-    >
+    <>
       {items.length === 0 ? (
         <EmptyState
           icon="film"
           title={empty.title}
           action={
-            <a
+            <AppLink
               href={empty.href}
               className={buttonClass({ variant: 'primary' })}
             >
               {empty.action}
-            </a>
+            </AppLink>
           }
         >
           {empty.body}
@@ -94,7 +199,7 @@ export function ArrivalsScreen({ page, more }: ArrivalsScreenProps) {
           </p>
         </div>
       )}
-    </SocialPage>
+    </>
   )
 }
 
@@ -118,7 +223,7 @@ function Row({ item, newDay, named }: RowProps) {
       )}
       <div className="flex gap-3 border-t border-line py-3.5">
         {/* The title is the link a screen reader hears. */}
-        <a
+        <AppLink
           href={href}
           tabIndex={-1}
           aria-hidden="true"
@@ -130,15 +235,15 @@ function Row({ item, newDay, named }: RowProps) {
             sizes="64px"
             className="rounded-sm"
           />
-        </a>
+        </AppLink>
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <h3 className="text-title-s text-balance font-stretch-semi-condensed">
-            <a
+            <AppLink
               href={href}
               className="text-fg underline-offset-3 hover:underline"
             >
               {item.title}
-            </a>
+            </AppLink>
             {item.year !== null && (
               <span className="text-fg-2 tabular-nums"> ({item.year})</span>
             )}
@@ -153,7 +258,7 @@ function Row({ item, newDay, named }: RowProps) {
             {item.whose}
             {named && ` · ${ARRIVALS.household(item.householdName)}`}
           </p>
-          <a
+          <AppLink
             href={href}
             className={buttonClass({
               variant: 'quiet',
@@ -161,34 +266,9 @@ function Row({ item, newDay, named }: RowProps) {
             })}
           >
             {ARRIVALS.see}
-          </a>
+          </AppLink>
         </div>
       </div>
     </>
-  )
-}
-
-/** The page while it loads: its title and three rows in a row's shape. */
-export function ArrivalsSkeleton() {
-  return (
-    <SocialPage
-      title={ARRIVALS.title}
-      lead={ARRIVALS.lead}
-      head={<ExploreTabs current="arrivals" arrivals />}
-      busy
-    >
-      <div className="flex flex-col">
-        {[0, 1, 2].map((row) => (
-          <div key={row} className="flex gap-3 border-t border-line py-3.5">
-            <Skeleton className="aspect-[2/3] w-16 shrink-0 rounded-sm" />
-            <div className="flex flex-1 flex-col gap-1">
-              <SkeletonText width="60%" className="text-title-s" />
-              <SkeletonText width="45%" />
-              <SkeletonText width="35%" className="text-caption" />
-            </div>
-          </div>
-        ))}
-      </div>
-    </SocialPage>
   )
 }

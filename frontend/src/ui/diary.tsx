@@ -1,141 +1,212 @@
-import type { CurrentRating, FilmCard } from '@filmes/engine'
-import type { DiaryNotice, DiaryRefusal } from '#/content/diary-form'
-import { DIARY_PATH, MY_TASTE } from '#/content/paths'
-import type { SearchAnswer } from '#/platform/catalog-search'
-import { DIARY } from './diary.copy'
-import { DiaryEntryForm } from './diary-entry-form'
-import { DiaryList, type DiaryListEntry } from './diary-list'
-import type { MorePages } from './kit/more-button'
-import { Screen } from './ds/screen'
-import { YOU_BACK } from './tab-landings.copy'
-import { Notice } from './ds/notice'
-import { Alert, Section } from './person-parts'
-import { CatalogSearch } from './film-lookup'
+import { useCallback, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { DIARY } from '@filmes/finder/diary'
+import { seenText } from '@filmes/finder/seen-words'
+import {
+  seriesLabel,
+  seasonLabel,
+  episodeLabel,
+  type HistorySeries,
+} from '@filmes/finder/social-views'
+import { removeEpisode } from '#/content/film-page'
+import type { HistoryNotice } from '#/content/person-action'
+import type { HistoryCard } from '#/platform/lists'
+import { YOU_BACK } from './dates'
+import { DiaryEntry } from './diary-entry'
+import { DiaryMonths, type DiaryView } from './diary-grid'
+import { AppLink } from './ds/button'
+import { buttonClass } from './ds/button-class'
+import { Icon } from './ds/icons'
+import { Alert, EmptyState } from './ds/notice'
+import { Screen } from './ds/page-head'
+import { Toast, ToastRegion } from './ds/toast'
+import type { MorePages } from './feed'
+import { myHistoryQuery } from './social-queries'
 
-/** What the page lists: her entries on the pages read so far (#895). */
-export type DiaryPage = {
-  /** Her slug, for the public page of each entry (#602). */
-  readonly handle?: string
-  /** Her entries on every page. */
-  readonly total: number
-  readonly entries: readonly DiaryListEntry[]
-}
+// `/diario`, her Diário (#2983, map #2937 D31; the Histórico of #1743): every time she saw a title, from every source, as
+// posters by month (`diary-grid.tsx`). A tap opens the entry (`diary-entry.tsx`), where Editar and Apagar are; a post
+// that goes through closes it and is said in a toast, and the posters stay where she was. Her marked Episódios, which
+// only she sees, are one closed row over the months.
 
-/** The address that picks a film of the search: its form, with the search
- * kept. */
-const pickIn = (search: SearchAnswer | null) => (id: string) => {
-  const params = new URLSearchParams({ filme: id })
-  if (search) params.set('buscar', search.query)
-  return `${DIARY_PATH}?${params.toString()}#registrar`
-}
-
-const filmTitle = (film: FilmCard) => {
-  const { title } = film
-  return film.year === null ? title : `${title} (${film.year})`
-}
-
-type DiaryScreenProps = {
-  diary: DiaryPage | null
-  search: SearchAnswer | null
-  /** The film she picked to register, when the Catálogo has it. */
-  picked: FilmCard | null
-  /** Her Nota of the picked film, with its Fonte (#923). */
-  current?: CurrentRating | null
-  editing?: string
-  notice?: DiaryNotice
-  refusal?: DiaryRefusal
-  /** The next page of her entries (#895); none, the list holds what it
-   * has. */
-  more?: MorePages
-  /** Opens an entry's form without leaving the page. */
-  onEdit?: (id: string) => void
-}
-
-/** Her Diário (`DIARY_PATH`, #593): what the last post did, the search
- * that picks the film to register (or the form of the one she picked),
- * then her entries. `diary` is null when the engine cannot run here. */
+/** `diary` is null when the engine cannot run here. */
 export function DiaryScreen({
   diary,
-  search,
-  picked,
-  current,
-  editing,
   notice,
-  refusal,
   more,
-  onEdit,
-}: DiaryScreenProps) {
+  onPosted,
+  onNoticeSeen,
+}: {
+  diary: DiaryView | null
+  notice?: HistoryNotice
+  more?: MorePages
+  onPosted: () => void
+  onNoticeSeen: () => void
+}) {
   return (
-    <Screen title={DIARY.title} lead={DIARY.lead} back={YOU_BACK}>
-      {notice && <Notice tone="ok">{DIARY.notices[notice]}</Notice>}
-      {refusal && <Alert>{DIARY.refusals[refusal]}</Alert>}
+    <Screen
+      title={DIARY.title}
+      lead={
+        diary !== null && diary.items.length > 0
+          ? seenText(diary.counts)
+          : undefined
+      }
+      back={YOU_BACK}
+      wide
+      actions={
+        <AppLink
+          href="/explorar"
+          aria-label={DIARY.registerHint}
+          className={buttonClass({ variant: 'secondary', size: 'compact' })}
+        >
+          <Icon name="plus" size={18} />
+          {DIARY.register}
+        </AppLink>
+      }
+    >
       {diary === null ? (
-        <Alert>{DIARY.unavailable}</Alert>
+        <Alert>{DIARY.refusals.indisponivel}</Alert>
       ) : (
-        <>
-          {picked ? (
-            <Register film={picked} current={current} />
-          ) : (
-            <CatalogSearch
-              action={DIARY_PATH}
-              scope="films"
-              answer={search}
-              pick={pickIn(search)}
-              pickAs={{ text: DIARY.pick, label: DIARY.pickLabel }}
-              lead={DIARY.searchLead}
-            />
-          )}
-          <Section
-            id="entradas"
-            title={DIARY.listTitle}
-            lead={diary.total > 0 ? DIARY.count(diary.total) : undefined}
-          >
-            <p className="text-meta text-ink-2">
-              {DIARY.imported.before}
-              <a href={MY_TASTE} className="underline underline-offset-3">
-                {DIARY.imported.link}
-              </a>
-              {DIARY.imported.after}
-            </p>
-            <DiaryList
-              entries={diary.entries}
-              total={diary.total}
-              editing={editing}
-              handle={diary.handle}
-              more={more}
-              onEdit={onEdit}
-            />
-          </Section>
-        </>
+        <Entries diary={diary} more={more} onPosted={onPosted} />
       )}
+      <ToastRegion>
+        {notice && (
+          <Toast
+            key={notice}
+            tone="ok"
+            message={DIARY.notices[notice]}
+            closeAfter={6000}
+            onClose={onNoticeSeen}
+          />
+        )}
+      </ToastRegion>
     </Screen>
   )
 }
 
-/** The form of the film she picked, and the way back to the search. */
-function Register({
-  film,
-  current,
+function Entries({
+  diary,
+  more,
+  onPosted,
 }: {
-  film: FilmCard
-  current?: CurrentRating | null
+  diary: DiaryView
+  more?: MorePages
+  onPosted: () => void
 }) {
-  const title = filmTitle(film)
+  const [entry, setEntry] = useState<HistoryCard | null>(null)
+  const [open, setOpen] = useState(false)
+  const show = useCallback((item: HistoryCard) => {
+    setEntry(item)
+    setOpen(true)
+  }, [])
+  const opens = useMemo(() => ({ open: show }), [show])
+  const { series = [], items } = diary
   return (
-    <div id="registrar" className="scroll-mt-2xl">
-      <Section
-        id="registrar-titulo"
-        title={DIARY.register(title)}
-        lead={DIARY.registerLead}
-      >
-        <DiaryEntryForm film={{ id: film.id, title }} current={current} />
-        <a
-          href={DIARY_PATH}
-          className="inline-flex min-h-11 items-center self-start text-link text-ink-2 underline underline-offset-3"
-        >
-          {DIARY.otherFilm}
-        </a>
-      </Section>
-    </div>
+    <>
+      {series.length > 0 && <Episodes series={series} />}
+      {items.length > 0 && (
+        <DiaryMonths diary={diary} more={more} opens={opens} />
+      )}
+      {items.length === 0 && series.length === 0 && (
+        <EmptyState icon="film" title={DIARY.empty.title}>
+          {DIARY.empty.body}
+        </EmptyState>
+      )}
+      {entry && (
+        <DiaryEntry
+          item={entry}
+          open={open}
+          onClose={() => setOpen(false)}
+          onPosted={onPosted}
+        />
+      )}
+    </>
+  )
+}
+
+function useEpisodeRemoval() {
+  const client = useQueryClient()
+  const [status, setStatus] = useState<'idle' | 'busy' | 'failed'>('idle')
+  async function remove(episode: string) {
+    setStatus('busy')
+    try {
+      if (!(await removeEpisode({ data: episode }))) {
+        setStatus('failed')
+        return
+      }
+      await client.invalidateQueries({ queryKey: myHistoryQuery().queryKey })
+      setStatus('idle')
+    } catch {
+      setStatus('failed')
+    }
+  }
+  return { status, remove }
+}
+
+const FOLD =
+  'flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 text-title-s select-none focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden'
+
+function Chevron() {
+  return (
+    <Icon
+      name="chevronDown"
+      size={20}
+      className="shrink-0 text-fg-2 transition-[rotate] motion-reduce:transition-none [details[open]>summary>&]:rotate-180"
+    />
+  )
+}
+
+/** Her marked Episódios, by series and season; an × takes one she may take off. */
+function Episodes({ series }: { series: readonly HistorySeries[] }) {
+  const { status, remove } = useEpisodeRemoval()
+  return (
+    <details className="rounded-md border border-line bg-raised px-4">
+      <summary className={FOLD}>
+        <span className="flex min-w-0 flex-col py-2">
+          {DIARY.episodes}
+          <span className="text-caption font-normal text-fg-2">
+            {DIARY.episodesHint}
+          </span>
+        </span>
+        <Chevron />
+      </summary>
+      {status === 'failed' && <Alert>{DIARY.episodeRefused}</Alert>}
+      {series.map((item) => (
+        <details key={item.show} className="border-t border-line">
+          <summary className={FOLD}>
+            {seriesLabel(item)}
+            <Chevron />
+          </summary>
+          {item.seasons.map((group) => (
+            <details key={group.season} className="pl-3">
+              <summary className={FOLD}>
+                {seasonLabel(group)}
+                <Chevron />
+              </summary>
+              <ul>
+                {group.episodes.map((mark) => (
+                  <li
+                    key={mark.episode}
+                    className="flex min-h-11 items-center justify-between gap-2 text-body-m text-fg-2"
+                  >
+                    {episodeLabel(mark)}
+                    {mark.editable && (
+                      <button
+                        type="button"
+                        aria-label={DIARY.unmark(mark.code ?? mark.title)}
+                        disabled={status === 'busy'}
+                        onClick={() => void remove(mark.episode)}
+                        className="inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-sm text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink disabled:opacity-50"
+                      >
+                        <Icon name="close" size={18} />
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
+        </details>
+      ))}
+    </details>
   )
 }

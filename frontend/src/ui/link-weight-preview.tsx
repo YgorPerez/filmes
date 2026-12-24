@@ -1,9 +1,35 @@
+import { Button } from './ds/button'
 import type { LinkWeightPreview } from '@filmes/engine'
-import { useContext, useRef, useState } from 'react'
-import { LinkWeightPreviewer } from './link-weight-previewer'
-import { buttonClass } from './ds/button-class'
-import { LINK_WEIGHT_PREVIEW as COPY } from './link-weight-preview.copy'
+import { createContext, useContext, useRef, useState } from 'react'
 import { SkeletonText } from './ds/skeleton'
+
+/** Asks the engine for the preview of one elo at one weight; null when it
+ * cannot answer. */
+export type PreviewLinkWeight = (
+  link: string,
+  weight: number,
+) => Promise<LinkWeightPreview | null>
+
+/** The page's way to ask for a preview of an elo weight (#544, #1300);
+ * without one (before the JavaScript, a story), a changed step waits for
+ * Salvar like any other. */
+export const LinkWeightPreviewer = createContext<PreviewLinkWeight | undefined>(
+  undefined,
+)
+
+// The preview of an elo weight on Como o app escolhe (#544, #1300).
+const LINK_WEIGHT_PREVIEW = {
+  title: 'O que muda no top 10',
+  loading: 'Vendo o que muda…',
+  failed: 'Não deu para ver o que muda. Dá para salvar assim mesmo.',
+  same: 'O top 10 continua igual.',
+  now: 'Agora',
+  after: (step: string) => `Com ${step}`,
+  in: 'entra',
+  out: 'sai',
+  save: 'Salvar',
+  cancel: 'Cancelar',
+}
 
 type Film = LinkWeightPreview['now'][number]
 
@@ -54,20 +80,20 @@ export function usePreviewedWeight(link: string, saved: string) {
 
 function FilmList({ title, films }: { title: string; films: Film[] }) {
   return (
-    <section className="flex min-w-0 flex-1 basis-[200px] flex-col gap-xs">
-      <h4 className="font-display text-label text-ink-2 uppercase">{title}</h4>
-      <ol className="flex flex-col text-meta">
+    <section className="flex min-w-0 flex-1 basis-[200px] flex-col gap-1.5">
+      <h4 className="text-overline text-fg-2 uppercase">{title}</h4>
+      <ol className="flex flex-col text-caption">
         {films.map((film) => (
           <li
             key={film.id}
-            className={film.change === null ? 'text-ink-2' : 'text-ink'}
+            className={film.change === null ? 'text-fg-2' : 'text-fg'}
           >
             {film.position}. {film.title}
             {film.year !== null && ` (${film.year})`}
             {film.change !== null && (
-              <span className="ml-xs font-display font-bold">
+              <span className="ml-1.5 font-bold">
                 {' '}
-                · {COPY[film.change]}
+                · {LINK_WEIGHT_PREVIEW[film.change]}
               </span>
             )}
           </li>
@@ -81,7 +107,7 @@ function FilmList({ title, films }: { title: string; films: Film[] }) {
  * 10 now and with the new weight, the films that leave and enter marked,
  * then "Salvar" or "Cancelar". `preview` is `loading` while the engine
  * works and null when it could not answer: saving still works. */
-export function LinkWeightPreviewPanel({
+function LinkWeightPreviewPanel({
   preview,
   stepLabel,
   onSave,
@@ -98,36 +124,33 @@ export function LinkWeightPreviewPanel({
     preview.after.some((film) => film.change !== null)
   return (
     <section
-      aria-label={COPY.title}
-      className="flex w-full flex-col gap-sm rounded-card border-(length:--border-width-stroke) border-rule p-md"
+      aria-label={LINK_WEIGHT_PREVIEW.title}
+      className="flex w-full flex-col gap-2 rounded-md border-(length:--border-width-stroke) border-line p-2.5"
     >
       {preview === 'loading' && <PreviewSkeleton />}
-      {preview === null && <p className="text-meta">{COPY.failed}</p>}
+      {preview === null && (
+        <p className="text-caption">{LINK_WEIGHT_PREVIEW.failed}</p>
+      )}
       {preview !== null && preview !== 'loading' && !changed && (
-        <p className="text-meta">{COPY.same}</p>
+        <p className="text-caption">{LINK_WEIGHT_PREVIEW.same}</p>
       )}
       {changed && (
-        <div className="flex flex-wrap gap-md">
-          <FilmList title={COPY.now} films={[...preview.now]} />
-          <FilmList title={COPY.after(stepLabel)} films={[...preview.after]} />
+        <div className="flex flex-wrap gap-2.5">
+          <FilmList title={LINK_WEIGHT_PREVIEW.now} films={[...preview.now]} />
+          <FilmList
+            title={LINK_WEIGHT_PREVIEW.after(stepLabel)}
+            films={[...preview.after]}
+          />
         </div>
       )}
-      <div className="flex flex-wrap gap-sm">
-        <button
-          type="button"
-          onClick={onSave}
-          className={buttonClass({ variant: 'secondary' })}
-        >
-          {COPY.save}
-        </button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="button" onClick={onSave} variant="secondary">
+          {LINK_WEIGHT_PREVIEW.save}
+        </Button>
         {/* Salvar outweighs Cancelar (#1239). */}
-        <button
-          type="button"
-          onClick={onCancel}
-          className={buttonClass({ variant: 'quiet' })}
-        >
-          {COPY.cancel}
-        </button>
+        <Button type="button" onClick={onCancel} variant="quiet">
+          {LINK_WEIGHT_PREVIEW.cancel}
+        </Button>
       </div>
     </section>
   )
@@ -137,22 +160,22 @@ export function LinkWeightPreviewPanel({
  * words only for the screen reader. */
 function PreviewSkeleton() {
   return (
-    <div aria-busy="true" className="flex flex-wrap gap-md">
+    <div aria-busy="true" className="flex flex-wrap gap-2.5">
       <p role="status" className="sr-only">
-        {COPY.loading}
+        {LINK_WEIGHT_PREVIEW.loading}
       </p>
-      {[COPY.now, COPY.after('')].map((title) => (
+      {[LINK_WEIGHT_PREVIEW.now, LINK_WEIGHT_PREVIEW.after('')].map((title) => (
         <div
           key={title}
           aria-hidden="true"
-          className="flex min-w-0 flex-1 basis-[200px] flex-col gap-xs"
+          className="flex min-w-0 flex-1 basis-[200px] flex-col gap-1.5"
         >
-          <SkeletonText width="30%" className="text-label" />
+          <SkeletonText width="30%" className="text-overline" />
           {Array.from({ length: 10 }, (_, i) => (
             <SkeletonText
               key={i}
               width={`${60 + ((i * 17) % 30)}%`}
-              className="text-meta"
+              className="text-caption"
             />
           ))}
         </div>

@@ -2,29 +2,23 @@
 // what production has that the fixture lacks written through the engine:
 // Contas, a Session with the Dono's request, a Relato, an entry of the
 // Diário with its Resenha, a Lista, a Seguir, a Letterboxd ZIP with the
-// profile and a review, a claim link and the Stremio add-on. After the
+// profile and a review, a claim link and a Stremio add-on document of
+// before #1818. After the
 // copy, no original name, slug, e-mail or text is in its bytes, and the
 // engine loads it: a fake Dono logs in and gets a Recomendação.
 
-import {
-  copyFileSync,
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs'
-import { tmpdir } from 'node:os'
+import { copyFileSync, existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { afterEach, expect, test, vi } from 'vite-plus/test'
+import { expect, test, vi } from 'vite-plus/test'
 
 vi.hoisted(() => {
   process.env['FILMES_ENGINE_TEST_STORE'] = 'sqlite'
 })
 
 import {
+  saveEditReceipt,
   createClaimLink,
-  diaryAdd,
   follow,
   importLetterboxd,
   listCreate,
@@ -32,29 +26,23 @@ import {
   personReport,
   recommend,
   recommendSession,
+  releases,
   reloadData,
   SCHEMA_VERSION,
   type RunOptions,
-  signIn,
-  stremioConnect,
 } from '@filmes/engine'
-import { useFixture, type Fixture } from '../../packages/engine/test/fixture.ts'
+import {
+  ROOT,
+  useFixture,
+  type Fixture,
+} from '../../packages/engine/test/fixture.ts'
+import { signedUp } from '../../packages/engine/test/consent.ts'
 import { zipOf } from '../../packages/engine/test/imports/zip.ts'
+import { watch } from '../../packages/engine/test/social/watch.ts'
 import { appEnv, makeCopy, runAnonCopy } from './anon-copy.ts'
 import type { Vps } from './vps.ts'
 import { Identities, parseCsv } from './anonymize.ts'
-
-const folders: string[] = []
-afterEach(() => {
-  for (const folder of folders.splice(0))
-    rmSync(folder, { recursive: true, force: true })
-})
-
-const folder = (prefix: string) => {
-  const path = mkdtempSync(join(tmpdir(), prefix))
-  folders.push(path)
-  return path
-}
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
 /** What must not survive the copy: the fixture's names, slugs and
  * e-mails, the Letterboxd profile's, and the texts written below. */
@@ -106,7 +94,7 @@ async function signUp(
   name: string,
 ): Promise<RunOptions> {
   const result = await fixture.ok(
-    signIn({ sub: `g-${slug}`, email: `${slug}@example.org`, name }),
+    signedUp({ sub: `g-${slug}`, email: `${slug}@example.org`, name }),
   )
   if (result.kind !== 'account') throw new Error('no account')
   return { account: result.account, owner: result.login.person }
@@ -116,6 +104,14 @@ async function signUp(
 async function production(fixture: Fixture) {
   const vera = await signUp(fixture, 'vera', 'Vera')
   await signUp(fixture, 'bruno', 'Bruno')
+  await fixture.ok(
+    saveEditReceipt(
+      { email: 'vera@example.org', person: 'vera', operation: 'private' },
+      { payload: 'digest', destination: 'private-reply' },
+    ),
+    {},
+    vera,
+  )
   await fixture.ok(follow({ handle: 'bruno' }), {}, vera)
   await fixture.ok(
     personReport({ person: 'iara', text: 'a Iara chorou no cinema' }),
@@ -123,10 +119,10 @@ async function production(fixture: Fixture) {
     vera,
   )
   await fixture.ok(
-    diaryAdd({
+    watch('vera', {
       film: 'tt9000103',
       rating: 7,
-      writeup: 'Vi com o Quim, segredo de família.',
+      text: 'Vi com o Quim, segredo de família.',
     }),
     {},
     vera,
@@ -160,8 +156,17 @@ async function production(fixture: Fixture) {
     vera,
   )
   await fixture.ok(createClaimLink({ person: 'teo' }), {}, vera)
-  await fixture.ok(stremioConnect({ person: 'vera' }), {}, vera)
+  // What the Stremio add-on left in production before it was retired (#1818).
+  fixture.docs.write('stremio/vera.json', '{"hash":"x","opened":[]}\n')
 }
+
+/** The Lançamentos that joined the Catálogo when the list was read (#2459):
+ * films, no one. */
+const joinReleases = (fixture: Fixture) =>
+  fixture.ok(releases({}), {
+    FILMES_TMDB_CHAVE: 'chave-de-teste',
+    FILMES_GRAVACOES: join(ROOT, 'tests/fixture/gravacoes'),
+  })
 
 /** Every whole-word mention of `word` in the file's bytes, read as UTF-8. */
 const mentions = (text: string, word: string) =>
@@ -186,7 +191,8 @@ const filesOf = (out: string) =>
 test('the copy names none of the Pessoas, and the engine still serves it', async () => {
   const fixture = useFixture()
   await production(fixture)
-  const out = folder('anon-copy-')
+  await joinReleases(fixture)
+  const out = tempFolder('anon-copy')
   const counts = await makeCopy({
     raw: { database: fixture.database, usersDb: fixture.usersDb },
     out,
@@ -200,6 +206,7 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
 
   for (const file of filesOf(out)) {
     const text = withoutSqlComments(readFileSync(file).toString('utf8'))
+    expect(text).not.toContain('private-reply')
     for (const original of ORIGINALS)
       expect.soft(mentions(text, original), `${original} in ${file}`).toBe(0)
   }
@@ -214,6 +221,11 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
     .map((r) => String(r['path']))
   const claims = users.prepare('SELECT count(*) AS n FROM claim_links').get()
   const changes = users.prepare('SELECT count(*) AS n FROM changes').get()
+  const additions = users
+    .prepare(
+      'SELECT tconst, tmdb_id, added_on, title, original_title, year FROM catalog_additions',
+    )
+    .all()
   users.close()
   expect(accounts.map((a) => a['email'])).toEqual([
     'dono-1@example.test',
@@ -223,6 +235,24 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
   expect(paths.some((path) => path.startsWith('stremio/'))).toBe(false)
   expect(claims?.['n']).toBe(0)
   expect(changes?.['n']).toBe(1)
+  expect(additions).toEqual([
+    {
+      tconst: 'tt9200601',
+      tmdb_id: 64006,
+      added_on: '2026-11-20',
+      title: 'Guardiões: Hora Final',
+      original_title: 'Guardians: Final Hour',
+      year: 2026,
+    },
+    {
+      tconst: 'tt9200602',
+      tmdb_id: 64005,
+      added_on: '2026-11-20',
+      title: 'Longe Demais',
+      original_title: 'Too Far Gone',
+      year: 2027,
+    },
+  ])
 
   const engine = makeEngine({
     FILMES_CONFIG: fixture.config,
@@ -237,7 +267,7 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
     expect(reloaded.exitCode).toBe(0)
     const email = String(accounts[0]?.['email'])
     const login = await engine.run(
-      signIn({ sub: email, email, name: 'Persona' }),
+      signedUp({ sub: email, email, name: 'Persona' }),
     )
     if (login.exitCode !== 0 || login.output.kind !== 'account')
       throw new Error('no login')
@@ -260,10 +290,10 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
 
 test('the copy comes from a folder, says only counts, and --clean deletes it', async () => {
   const fixture = useFixture()
-  const from = folder('anon-from-')
+  const from = tempFolder('anon-from')
   copyFileSync(fixture.database, join(from, 'filmes.sqlite'))
   copyFileSync(fixture.usersDb, join(from, 'users.sqlite'))
-  const out = join(folder('anon-out-'), 'copy')
+  const out = join(tempFolder('anon-out'), 'copy')
   const said: string[] = []
   const run = (argv: string[]) =>
     runAnonCopy({
@@ -348,7 +378,7 @@ test('the copy pulls the live database and a snapshot of users.sqlite, then take
         to,
       ),
   }
-  const out = join(folder('anon-pull-'), 'copy')
+  const out = join(tempFolder('anon-pull'), 'copy')
   const said: string[] = []
   const made = await runAnonCopy({
     argv: ['--dir', out, '--no-start'],

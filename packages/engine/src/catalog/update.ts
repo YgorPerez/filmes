@@ -1,22 +1,3 @@
-// `atualizar` (`catalogo/atualizacao.py`): downloads the IMDb, Wikidata and
-// GroupLens dumps and pins them in the versions manifest, with the Tags do
-// modelo the batch left in the config folder (#390). Each dump lands in
-// a temporary folder inside the catalog, is checked (a ZIP read to its end,
-// the IMDb header, every SPARQL row), and moves to `<catalog>/<sha256>/
-// <name>`. The manifest is replaced only when every dump is there, so a
-// failure leaves the pinned versions as they were.
-//
-// With `FILMES_GRAVACOES`, the "network" is `<recordings>/catalogo/<name>`
-// (without `.gz`): tests never download.
-//
-// The TMDB pt-BR titles of the Candidatos (#468) and their extras (#568)
-// come last, from the IMDb dumps just pinned, through the sources' cache
-// (`tmdb-titles.ts`, `tmdb-extras.ts`).
-//
-// The gzip files are compressed by Node's zlib, so their bytes (and SHA-256)
-// differ from Python's; what they inflate to is the same (a decision of
-// #107).
-
 import { createHash } from 'node:crypto'
 import {
   closeSync,
@@ -39,8 +20,11 @@ import { createGzip, type Gzip } from 'node:zlib'
 import { Data, Duration, Effect, Fiber } from 'effect'
 import { ZipError } from '../imports/zip.ts'
 import { isInside, REPOSITORY } from '../rebuild/rebuild.ts'
-import { Environment } from '../runtime/Environment.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
+import {
+  Environment,
+  engineError,
+  type EngineError,
+} from '../runtime/EngineError.ts'
 import { Run } from '../runtime/Run.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
 import {
@@ -52,18 +36,7 @@ import {
   WIKIPEDIA,
   WIKIPEDIA_API,
   type Edition,
-} from './competitions.ts'
-import {
-  MODEL_TAGS_ORIGIN,
-  MODEL_TAGS_SOURCE,
-  parseModelTags,
-} from './model-tags.ts'
-import { GROUPLENS_SOURCES, validateZip } from './review.ts'
-import { keptEmbeddings } from './embeddings.ts'
-import { gzipBytes } from './text-source.ts'
-import { prefetchTmdbExtras } from './tmdb-extras.ts'
-import { prefetchTmdbTitles } from './tmdb-titles.ts'
-import {
+  gzipBytes,
   EMBEDDINGS,
   GENOME,
   IMDB_AKAS,
@@ -79,8 +52,6 @@ import {
   TMDB_TITLES,
   wikidataName,
   writeManifest,
-} from './versions.ts'
-import {
   GROUPS,
   groupQuery,
   labelsQuery,
@@ -91,7 +62,30 @@ import {
   sparqlRows,
   WDQS,
   type Binding,
-} from './wikidata.ts'
+} from './dumps.ts'
+import {
+  MODEL_TAGS_ORIGIN,
+  MODEL_TAGS_SOURCE,
+  parseModelTags,
+  GROUPLENS_SOURCES,
+  validateZip,
+} from './availability.ts'
+import { keptEmbeddings } from './embeddings.ts'
+import { prefetchTmdbExtras, prefetchTmdbTitles } from './film-details.ts'
+
+// `atualizar` (`catalogo/atualizacao.py`): downloads the IMDb, Wikidata and GroupLens dumps and pins them in the
+// versions manifest, with the Tags do modelo the batch left in the config folder (#390). Each dump lands in a
+// temporary folder inside the catalog, is checked (a ZIP read to its end, the IMDb header, every SPARQL row), and
+// moves to `<catalog>/<sha256>/ <name>`. The manifest is replaced only when every dump is there, so a failure
+// leaves the pinned versions as they were.
+//
+// With `FILMES_GRAVACOES`, the "network" is `<recordings>/catalogo/<name>` (without `.gz`): tests never download.
+//
+// The TMDB pt-BR titles of the Candidatos (#468) and their extras (#568) come last, from the IMDb dumps just
+// pinned, through the sources' cache (`tmdb-titles.ts`, `tmdb-extras.ts`).
+//
+// The gzip files are compressed by Node's zlib, so their bytes (and SHA-256) differ from Python's; what they
+// inflate to is the same (a decision of #107).
 
 const IMDB_URL = 'https://datasets.imdbws.com/'
 const AGENT = 'filmes/0.1 (https://github.com/YgorPerez/filmes)'

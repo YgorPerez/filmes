@@ -1,0 +1,104 @@
+{
+  "streams": [
+    {
+      "name": "Torrentio\n4k DV | HDR",
+      "title": "Night.of.the.Living.Dead.1968.iMAX.UHD.2160p.REMUX.HDR10.DV.MULTi.DTS-HD.7.1.ATMOS.H265-LUA\n👤 24 💾 88.57 GB ⚙️ IndiceUm\nMulti Audio / 🇬🇧 / 🇯🇵 / 🇷🇺 / 🇮🇹 / 🇵🇹 / 🇪🇸 / 🇰🇷 / 🇨🇳 / 🇫🇷 / 🇩🇪 / 🇳🇱 / 🇵🇱 / 🇨🇿 / 🇭🇺 / 🇧🇬 / 🇭🇷 / 🇩🇰 / 🇸🇪 / 🇳🇴 / 🇹🇷 / 🇮🇱 / 🇮🇩 / 🇹🇭",
+      "infoHash": "fbeed7f1961ce26e17da42234c98eea84140abd1",
+      "fileIdx": 0,
+      "behaviorHints": {
+        "bingeGroup": "torrentio|4k|h265|10bit|DV|HDR",
+        "filename": "night.of.the.living.dead.1968.imax.4k-lua.mkv"
+      }
+    },
+    {
+      "name": "Torrentio\n4k",
+      "title": "A Noite dos Mortos Vivo 1968 4K Dual Áudio 5.1 WWW.CINEFAROL.EXAMPLE\n👤 20 💾 29.53 GB ⚙️ IndiceDois\nDual Audio / 🇬🇧 / 🇵🇹",
+      "infoHash": "d1daa4a9b89986990a72425c03fe0063a5e7b6f1",
+      "fileIdx": 1,
+      "behaviorHints": {
+        "bingeGroup": "torrentio|4k|BluRay",
+        "filename": "Night.of.the.Living.Dead.1968.2160p.UHD.Bluray.Dual Áudio 5.1.WWW.CINEFAROL.EXAMPLE.mkv"
+      }
+    },
+    {
+      "name": "Torrentio\n1080p",
+      "title": "A Noite dos Mortos Vivos 1968 [1080p] WWW.CINEFAROL.EXAMPLE\n👤 31 💾 2.79 GB ⚙️ IndiceDois\nDual Audio / 🇬🇧 / 🇵🇹",
+      "infoHash": "6ddfa82fc4175aeceb93180eec653f8bb8764b26",
+      "fileIdx": 4,
+      "behaviorHints": {
+        "bingeGroup": "torrentio|1080p|BluRay|x264",
+        "filename": "A.Noite.dos.Mortos.Vivos.1968.1080p.BluRay.5.1.x264.DUAL-WWW.CINEFAROL.EXAMPLE.mkv"
+      }
+    },
+    {
+      "name": "Torrentio\n1080p",
+      "title": "A Noite dos Mortos Vivos (1968) BRrip IMAX Blu-Ray 1080p 5.1 Ch Dublado - BetoFIC\n👤 26 💾 2.69 GB ⚙️ IndiceDois\n🇬🇧 / 🇵🇹",
+      "infoHash": "a5c0707ded44a6f6f5ae119057060948583963bf",
+      "fileIdx": 0,
+      "behaviorHints": {
+        "bingeGroup": "torrentio|1080p|BluRay",
+        "filename": "A Noite dos Mortos Vivos (1968) BRrip IMAX Blu-Ray 1080p 5.1 Ch Dublado - BetoFIC.mp4"
+      }
+    },
+    {
+      "name": "Torrentio\n1080p",
+      "title": "A.Noite.dos.Mortos.Vivos.1968.1080p.Legendado\n👤 1 💾 3.1 GB ⚙️ IndiceUm\n🇵🇹",
+      "infoHash": "096b4795b9b63685eef25a52cf560f62cc468e02",
+      "fileIdx": 0,
+      "behaviorHints": {
+        "bingeGroup": "torrentio|1080p",
+        "filename": "A.Noite.dos.Mortos.Vivos.1968.1080p.Legendado.TELADEAREIA.EXAMPLE.mkv"
+      }
+    },
+    {
+      "name": "Torrentio\n1080p",
+      "title": "Night of the Living Dead Legendado mp4 1080p / 2.63 gb\n👤 1 💾 2.63 GB ⚙️ IndiceDublado\n🇵🇹",
+      "infoHash": "ed83ff613b70aca04dfcf9e807c9eb665bf872a7",
+      "fileIdx": 0,
+      "behaviorHints": {
+        "bingeGroup": "torrentio|1080p|BluRay",
+        "filename": "A Noite dos Mortos Vivos (1968) BRrip IMAX Blu-Ray 1080p 5.1 Ch Legendado - BetoFIC.mp4"
+      }
+    },
+    {
+      "name": "Torrentio\n720p",
+      "title": "A Noite dos Mortos Vivos (1968) BRrip IMAX Blu-Ray 720p 5.1 Ch Dublado - BetoFIC\n👤 16 💾 1.51 GB ⚙️ IndiceDois\n🇬🇧 / 🇵🇹",
+      "infoHash": "71e5e0e70a34a1ee0444858d96e97bf6e3c0e009",
+      "fileIdx": 0,
+      "behaviorHints": {
+        "bingeGroup": "torrentio|720p|BluRay",
+        "filename": "A Noite dos Mortos Vivos (1968) BRrip IMAX Blu-Ray 720p 5.1 Ch Dublado - BetoFIC.mp4"
+      }
+    },
+    {
+      "name": "Torrentio\n4k DV | HDR10+",
+      "title": "Night of the Living Dead 1968 2160p PROPER IMAX REMUX DV HDR10+ TrueHD 7.1 Atmos-luznocaisUHD\n👤 253 💾 95.63 GB ⚙️ IndiceTres",
+      "infoHash": "dd752ad29514649d49d19f6cdff7411acb72ff3d",
+      "fileIdx": 2,
+      "behaviorHints": {
+        "bingeGroup": "torrentio|4k|10bit|DV|HDR10+",
+        "filename": "Night.of.the.Living.Dead.1968.2160p.PROPER.IMAX.REMUX.DV.HDR10+.TrueHD.7.1.Atmos-luznocaisUHD.mkv"
+      }
+    },
+    {
+      "name": "Torrentio\n4k HDR",
+      "title": "Night.of.the.Living.Dead.1968.2160p.UHD.BluRay.x265.10bit.HDR.DTS-HD.MA.5.1-NEBLiNA\n👤 174 💾 33.34 GB ⚙️ INDICE",
+      "infoHash": "a17a711e90544a350985ad6df8851889fc4d3041",
+      "fileIdx": 2,
+      "behaviorHints": {
+        "bingeGroup": "torrentio|4k|BluRay|x265|10bit|HDR",
+        "filename": "night.of.the.living.dead.1968.2160p.uhd.bluray.x265-neblina.mkv"
+      }
+    },
+    {
+      "name": "Torrentio\n4k HDR",
+      "title": "Night.of.the.Living.Dead.1968.IMAX.2160p.10bit.HDR.BluRay.6CH.2CH.x265.HEVC-BRISA\n👤 100 💾 5.75 GB ⚙️ 1234x",
+      "infoHash": "6eca3454277b7a59572e838bd51946d18ad03376",
+      "fileIdx": 0,
+      "behaviorHints": {
+        "bingeGroup": "torrentio|4k|BluRay|hevc|10bit|HDR",
+        "filename": "Night.of.the.Living.Dead.1968.IMAX.2160p.10bit.HDR.BluRay.6CH.x265.HEVC-BRISA.mkv"
+      }
+    }
+  ]
+}

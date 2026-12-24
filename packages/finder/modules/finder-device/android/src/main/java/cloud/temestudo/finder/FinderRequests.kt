@@ -1,0 +1,327 @@
+package cloud.temestudo.finder
+
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+
+/**
+ * The resolver's error, or [PlaybackRecovery.httpFailure] of an answer without one, its HTTP status (#2147) and, for
+ * `no_source`, how many sources it tried (#2092).
+ */
+internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false, val failures: JSONObject? = null) :
+    IllegalStateException("Playback unavailable: $reason, HTTP $status")
+
+/** The server did not take a profile's PIN; `wait`: too many wrong ones, for a minute. It never says which PIN. */
+internal class PinRefused(val wait: Boolean) : IllegalStateException("PIN refused")
+
+/** The link of a Download answered with no file (#2935). */
+internal const val FILE_REFUSED = "file_refused"
+
+internal class FinderRequests(private val client: OkHttpClient, private val store: FinderStore, private val phone: Boolean = false, private val importFile: ImportFile = ImportFile()) {
+    private val browsing by lazy {
+        client.newBuilder().callTimeout(10, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
+    // A cold recommendation query can outlast OkHttp's default ten-second read.
+    private val recommendations by lazy {
+        client.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
+    /** The resolver waits as long as the web does (#2171). */
+    private val resolver by lazy {
+        client.newBuilder().readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+            .callTimeout(PlaybackRecovery.RESOLVER_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS).build()
+    }
+
+    private val subtitles by lazy {
+        client.newBuilder().callTimeout(5, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
+    // DeviceModule serializes requests. A pending approval never goes into
+    // preferences, the JS bridge, profile unlocks or the live socket.
+    private var proof: String? = null
+    private var recovery: String? = null
+
+    fun approveSelf(account: PersonalAccount, device: String): Int {
+        val current = proof ?: return 403
+        return account.act("autorizar-perfil", JSONObject().put("device", device).put("proof", current).toString()).first
+    }
+
+    private fun administer(token: String, body: JSONObject): Pair<Int, String> {
+        val action = body.getString("action")
+        if (action == "start") proof = null
+        if (action != "files") recovery = null
+        body.put("proof", proof)
+        if (action == "exit") proof = null
+        val transfer = action in setOf("files", "exportar", "backup", "preview", "restore", "cancel")
+        val bearer = if (transfer) store.bearer(token) else token
+        val checking = action == "files" && body.optString("step") == "status"
+        if (action == "files" && !checking) {
+            val bytes = ByteArray(32).also { java.security.SecureRandom().nextBytes(it) }
+            recovery = bytes.joinToString("") { "%02x".format(it) }
+            body.put("next", recovery)
+        }
+        val first = send("administrar", token, bearer, body.toString())
+        // Only retry a read. A command may have committed before its reply was lost.
+        val (status, data) = if (checking && first.first == 403 && recovery != null)
+            send("administrar", token, bearer, body.put("proof", recovery).toString()) else first
+        if (status !in 200..299) return status to ""
+        val result = JSONObject(data)
+        val next = result.remove("proof")
+        recovery = null
+        if (result.optBoolean("signedOut")) {
+            proof = null
+            store.revoke(token)
+            return status to result.toString()
+        }
+        if (action != "exit") proof = next as? String
+        return status to result.toString()
+    }
+
+    // Only the receiver activity owns this proof. Never unlock the profile in the shared store.
+    @Volatile var castProof: String? = null
+
+    fun castRoster(token: String): JSONObject {
+        val (status, data) = send("perfis", token, token, null)
+        check(status == 200)
+        return JSONObject(data)
+    }
+
+    fun castPin(token: String, person: String, pin: String): String {
+        val body = JSONObject().put("person", person).put("pin", pin)
+        val (status, data) = send("desbloquear", token, token, body.toString())
+        if (status == 403 || status == 429) throw PinRefused(wait = status == 429)
+        check(status == 200)
+        return JSONObject(data).getString("unlock")
+    }
+
+    fun castTitle(token: String, body: JSONObject, proof: String?): JSONObject {
+        val (status, data) = send("transmitir", token, bearer(token, proof), body.toString())
+        check(status == 200)
+        val titles = org.json.JSONArray(data)
+        return (0 until titles.length()).map { titles.getJSONObject(it) }.first {
+            it.getString("film") == body.getString("film") &&
+                it.optJSONObject("item")?.getString("episode") == (body.opt("episodeId") as? String)
+        }
+    }
+
+    /** Relatórios de falha (#2930), with the Casa's token of [token] as [reporter] gives it. */
+    val failures by lazy { FailureReports(client, store.waiting) }
+
+    fun reporter(token: String) = bearer(token, castProof)
+
+    /** Whose login says who she is: the Casa's of [token] for its profiles, else her own Conta's. A guest's report has
+     * neither, whoever this device belongs to. */
+    fun reporter(guest: Boolean, watchers: List<String>, token: String?, account: PersonalAccount): String? {
+        if (guest) return null
+        val household = token?.let(::reporter)
+        return household?.takeIf { watchers.isNotEmpty() } ?: runCatching { account.reporter() }.getOrNull() ?: household
+    }
+
+    private fun bearer(token: String, proof: String?) = store.bearer(token) + (proof?.let { ".$it" } ?: "")
+
+    fun request(action: String, token: String, body: String? = null, trace: PlaybackTrace.Attempt? = null): Pair<Int, String> {
+        if (action == "administrar") return administer(token, JSONObject(requireNotNull(body)))
+        if (action == "perfis") {
+            proof = null
+            recovery = null
+            store.lockProfiles()
+        }
+        val bearer = bearer(token, castProof)
+        val response = send(action, token, bearer, body, trace)
+        val (status, data) = response
+        if (status !in 200..299) return response
+        if (action == "perfis") {
+            val roster = JSONObject(data)
+            store.rememberLocks(token, bearer, roster)
+            runCatching { sync(token) }
+            if (store.deviceToken() != token) return 401 to ""
+            val profiles = roster.getJSONArray("profiles")
+            for (i in 0 until profiles.length()) profiles.getJSONObject(i).remove("recovery")
+            return status to roster.toString()
+        }
+        if (action != "desbloquear") return response
+        val input = JSONObject(requireNotNull(body))
+        store.unlock(token, input.getString("person"), JSONObject(data).getString("unlock"), input.getString("pin"))
+        if (store.hasEvents() || store.hasDeliveryAccess()) {
+            refreshDownloads()
+            if (store.deviceToken() != token) return 401 to ""
+        }
+        runCatching { drain(token) }
+        return status to "{}"
+    }
+
+    fun unlockDownloads(person: String, pin: String): Boolean {
+        val token = store.enrollmentToken(person) ?: return store.unlockLocal(person, pin)
+        if (!pin.matches(Regex("[0-9]{4}"))) return false
+        val body = JSONObject().put("person", person).put("pin", pin)
+        if (token.startsWith("local.") && token.count { it == '.' } == 2) {
+            val request = Request.Builder().url("$ORIGIN/api/tv/desbloquear")
+                .header("Authorization", "Bearer $token")
+                .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+            client.newCall(request).execute().use {
+                if (!it.isSuccessful || !JSONObject(it.body!!.string()).optBoolean("confirmed")) return false
+            }
+        } else {
+            val (status, data) = send("desbloquear", token, store.bearer(token), body.toString())
+            if (status !in 200..299 || (JSONObject(data).opt("unlock") as? String).isNullOrBlank()) return false
+        }
+        return store.enrollLocal(token, person, pin)
+    }
+
+    fun refreshDownloads() {
+        runCatching { finishDepartures() }
+        val token = store.deviceToken() ?: return
+        val bearer = store.bearer(token)
+        val (status, data) = try {
+            send("perfis", token, bearer, null)
+        } catch (_: java.io.IOException) {
+            return
+        }
+        if (status in 200..299) {
+            store.rememberLocks(token, bearer, JSONObject(data))
+            runCatching { sync(token) }
+        }
+    }
+
+    private fun send(action: String, token: String, bearer: String, body: String?, trace: PlaybackTrace.Attempt? = null): Pair<Int, String> {
+        // Membership edits use the live Casa roster. Finder
+        // validates additions and removals under the current approval.
+        val input = body?.let(::JSONObject)?.takeUnless {
+            action == "administrar" && it.optString("action") in setOf("por", "tirar")
+        }
+        if (action != "sair" && !store.authorized(token, input)) return 403 to ""
+        val builder = Request.Builder().url("$ORIGIN/api/tv/$action").header("Authorization", "Bearer $bearer")
+        if (action == "perfis") builder.header("X-Finder-Delivery", "1")
+        val upload = when {
+            action == "importar" -> importFile.upload(requireNotNull(input))
+            action == "administrar" && input?.optString("action") in setOf("preview", "files") && input != null -> importFile.upload(input)
+            else -> null
+        }
+        if (action != "perfis") builder.post(upload ?: (body ?: "{}").toRequestBody("application/json".toMediaType()))
+        val transport = when (action) {
+            "resolver" -> resolver
+            "prateleiras", "sessao", "importar", "administrar" -> recommendations
+            "legendas" -> subtitles
+            "explorar", "buscar", "titulo" -> if (phone) browsing else client
+            else -> client
+        }
+        if (action == "resolver") builder.tag(this)
+        return transport.newCall(builder.build()).execute().use {
+            trace?.received(it.code, it.header("Finder-Resolver"))
+            store.revokeIfRejected(token, it.code)
+            val readable = it.isSuccessful || (it.code == 409 && action == "sincronizar")
+            if (readable && action != "sair" && !store.authorized(token, input)) return 403 to ""
+            if (action == "resolver" && !it.isSuccessful) {
+                val header = it.header("X-Finder-Error")
+                val raw = try { it.body?.string().orEmpty() } catch (_: java.io.IOException) { "" }
+                val answer = runCatching { JSONObject(raw) }.getOrNull()
+                val reason = answer?.opt("error") as? String
+                // A gateway may replace the body. Only accept known provider or account codes here.
+                val error = if (reason != null && (PlaybackRecovery.kind(reason) != "unknown" || reason == "torrent_only"))
+                    reason
+                else if (header != null && it.code == 502 && PlaybackRecovery.kind(header) in setOf("provider", "account"))
+                    header else PlaybackRecovery.httpFailure(it.code)
+                throw PlaybackFailure(error, answer?.optInt("tried") ?: 0, it.code, answer != null, answer?.optJSONObject("failures"))
+            }
+            it.code to if (readable) it.body?.string().orEmpty() else ""
+        }
+    }
+
+    fun cancelResolution() {
+        val dispatcher = resolver.dispatcher
+        for (call in dispatcher.runningCalls() + dispatcher.queuedCalls()) {
+            if (call.request().tag() === this) call.cancel()
+        }
+    }
+
+    fun resolve(token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null) = post("resolver", token, body, trace)
+
+    fun position(token: String, body: JSONObject) = post("posicao", token, body)
+
+    /** The external subtitles of a file (#1942); never long enough to hold the film back. */
+    fun subtitles(token: String, body: JSONObject) = post("legendas", token, body)
+
+    private fun post(action: String, token: String, body: JSONObject, trace: PlaybackTrace.Attempt? = null): JSONObject {
+        val (status, source) = request(action, token, body.toString(), trace)
+        if (action == "resolver" && status !in 200..299)
+            throw PlaybackFailure(PlaybackRecovery.httpFailure(status), status = status)
+        check(status in 200..299)
+        return JSONObject(source)
+    }
+
+    fun save(action: String, token: String, body: JSONObject) =
+        request(action, token, body.toString()).first in 200..299
+
+    fun saveViewing(token: String, body: JSONObject): Boolean {
+        val ids = store.saveViewing(token, body)
+        try { sendViewings(token) } catch (_: java.io.IOException) { /* Retain the original IDs. */ }
+        return !store.pendingViewing(ids)
+    }
+
+    fun exitEdits(person: String, op: String): Boolean {
+        require(op in setOf("pending", "sync", "discard"))
+        if (!store.active(person)) return false
+        if (op == "sync") {
+            val token = requireNotNull(store.deviceToken())
+            store.sendViewings(token, person) { entry ->
+                request("sincronizar", token, entry.toString())
+            }
+        }
+        return store.exitViewings(person, op == "discard")
+    }
+
+    fun disconnect(): () -> Unit {
+        val legacy = store.deviceToken()?.takeUnless { store.hasDeliveryAccess() }
+        store.disconnect()
+        return {
+            if (legacy != null) request("sair", legacy)
+            finishDepartures()
+        }
+    }
+
+    @Synchronized fun finishDepartures() = store.finishDepartures { bearer, row ->
+        val action = if (row == null) "sair" else "sincronizar"
+        val request = Request.Builder().url("$ORIGIN/api/tv/$action")
+            .header("Authorization", "Bearer $bearer")
+            .post((row ?: JSONObject()).toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { it.code to (it.body?.string() ?: "{}") }
+    }
+
+    fun sendViewings(token: String) {
+        store.sendViewings(token) { entry -> request("sincronizar", token, entry.toString()) }
+    }
+
+    private fun sync(token: String) {
+        sendViewings(token)
+        store.sync(token) { entry -> request("sincronizar", token, entry.toString()).first }
+    }
+
+    fun drain(token: String) {
+        store.drain(token) { entry -> request("assistida", token, entry.toString()).first }
+    }
+
+    fun transfer(token: String, household: String, film: Download, pending: DownloadStore.Pending,
+                 connected: (Long, String) -> Unit = { _, _ -> }, chose: (JSONObject) -> Unit = {}, progress: (Long) -> Unit) {
+        val body = JSONObject().put("film", film.show ?: film.id).put("household", household)
+            .put("attendees", org.json.JSONArray().put(film.person))
+        if (film.show != null) body.put("season", film.season).put("episode", film.number)
+        if (film.quality != 0) body.put("quality", film.quality)
+        val source = resolve(token, body)
+        chose(source)
+        val url = source.getString("url")
+        val request = Request.Builder().url(url).build()
+        val call = client.newCall(request)
+        checkNotNull(store.monitor(token, body, call::cancel)).use {
+            call.execute().use {
+                if (it.code != 200) throw PlaybackFailure(FILE_REFUSED, status = it.code)
+                val media = requireNotNull(it.body)
+                val length = media.contentLength()
+                if (length > 0) connected(length, if (source.has("file")) "debrid" else "direct")
+                pending.copy(media.byteStream(), length) { size -> progress(size * 100 / length) }
+            }
+        }
+    }
+}

@@ -10,7 +10,7 @@ import {
   expect,
   loginAsBruno,
   openSessionMenu,
-  openVia,
+  tab,
   snap,
   test,
 } from './support'
@@ -52,7 +52,7 @@ test('the Dono opens the Estatísticas of a told Session’s group', async ({
     chosen
       .getByRole('listitem')
       .filter({ has: page.locator(`a[href="/sessoes/${opened.session.id}"]`) }),
-  ).toContainText('Você 8 de 10 · Rosa 6 de 10')
+  ).toHaveText(/Você 4.*4 de 5 estrelas · Rosa 3.*3 de 5 estrelas/)
   // No pair of the fixture shares enough rated films: a grid of "poucos
   // filmes" says nothing, and the section stays out (#1362).
   await expect(
@@ -72,7 +72,7 @@ test('the Dono opens the Estatísticas of a told Session’s group', async ({
   expect(new Set(tapes)).toEqual(new Set(['40x60']))
   await snap(page, info, 'estatisticas-grupo')
 
-  await openVia(page, 'Hoje', 'Sessões')
+  await tab(page, 'Sessões').click()
   await page.getByRole('link', { name: 'Estatísticas', exact: true }).click()
   await expect(page).toHaveURL(/\/estatisticas\/grupo\?p=bruno$/)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(

@@ -1,10 +1,8 @@
 import type { ReactNode } from 'react'
 
-// A panel (#994): one part of a screen on the raised tone, split from the
-// canvas by a 1px line, with its title in title-m and, at the right, a
-// short aside (a count, a date). A lead under the title says what the
-// panel holds. A panel that stands for one thing of a list (a Sessão) is
-// an `article` and brings its own `head`.
+// A panel (#994): one part of a screen on the raised tone, split from the canvas by a 1px line, with its title in
+// title-m and, at the right, a short aside (a count, a date). A lead under the title says what the panel holds. A
+// panel that stands for one thing of a list (a Sessão) is an `article` and brings its own `head`.
 
 type Head =
   | { id: string; title: string; aside?: ReactNode; head?: never }

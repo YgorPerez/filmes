@@ -15,7 +15,7 @@
 // test with `FILMES_TEST_STORES=all`. A test reads and writes the documents
 // behind the engine's back with `fixture.docs`, which works on either; one
 // about the folder or git itself goes in a file of the `git` project
-// (`data/git-folder.test.ts`), or is skipped on `sqlite`
+// (`data-store-git.test.ts`), or is skipped on `sqlite`
 // (`test.skipIf(onSqlite)`).
 
 import { execFileSync } from 'node:child_process'
@@ -23,14 +23,12 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Effect } from 'effect'
@@ -44,6 +42,7 @@ import {
   type Vars,
 } from '../src/index.ts'
 import { FIXTURE_ENV, FIXTURE_TODAY, ROOT } from './paths.ts'
+import { tempFolder } from './temp-folder.ts'
 
 export { FIXTURE_TODAY, ROOT }
 
@@ -264,6 +263,11 @@ export interface Fixture {
   ) => Promise<A>
 }
 
+/** The users.sqlite the engine of `fixture.vars` reads: with the documents on
+ * the sqlite store, beside the database on the git one. */
+export const engineUsersDb = (fixture: Fixture) =>
+  onSqlite ? fixture.usersDb : join(fixture.root, 'filmes-users.sqlite')
+
 /** A copy of the built fixture for the current test. */
 export function useFixture(): Fixture {
   return copyFixture(onTestFinished)
@@ -295,7 +299,7 @@ const fixtureVars = (root: string) => {
   const config = join(root, 'config')
   const usersDb = join(root, 'users.sqlite')
   const vars: Vars = {
-    ...(TEST_STORE === 'sqlite' && {
+    ...(onSqlite && {
       FILMES_DATA_STORE: 'sqlite',
       FILMES_USERS_DB: usersDb,
     }),
@@ -317,8 +321,7 @@ function copyFixture(
   const built = process.env[FIXTURE_ENV]
   if (!built)
     throw new Error(`${FIXTURE_ENV} is not set: is test/global-setup.ts on?`)
-  const root = mkdtempSync(join(tmpdir(), 'filmes-engine-test-'))
-  onCleanup(() => rmSync(root, { recursive: true, force: true }))
+  const root = tempFolder('filmes-engine-test', onCleanup)
   cpSync(built, root, { recursive: true })
 
   const { data, database, config, usersDb, vars } = fixtureVars(root)

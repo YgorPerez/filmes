@@ -1,8 +1,7 @@
 // Como o app escolhe (#1000): from Meu gosto, Bruno opens the screen, asks
 // for more votes on films and weighs the direction double; the screen comes
 // back saying so with his values picked, and "Voltar ao padrão" takes them
-// back. Works without the JavaScript too: the form is a plain POST. With
-// it, the direction's new step opens the preview of his top 10 first.
+// back. The direction's new step opens the preview of his top 10 first.
 
 import { expect, loginAsBruno, snap, test } from './support'
 

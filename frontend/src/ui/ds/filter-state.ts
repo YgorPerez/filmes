@@ -1,10 +1,39 @@
-// What a filter sheet holds (#986, map #985): for each list filter (genre,
-// Clima, country...), the values the person included and the ones she
-// excluded. A value that is in neither is "nothing", the default. A tap
-// moves a chip one step along the seat map: free, mine (included), taken
-// (excluded), free again.
+import { CYCLE_WORDS, nextTriState } from '@filmes/finder/filter-cycle'
+import type { TriState } from '@filmes/finder/filter-cycle'
+import { FILTER_WORDS } from '@filmes/finder/filter-navigation'
 
-export type TriState = 'include' | 'exclude' | 'none'
+const number = (n: number) => n.toLocaleString('pt-BR')
+
+export const FILTER_SHEET = {
+  title: 'Filtros',
+  clearAll: 'Limpar tudo',
+  clearGroup: 'Limpar',
+  hint: CYCLE_WORDS.hint,
+  included: 'Incluído',
+  excluded: 'Excluído',
+  counting: 'Contando…',
+  showAll: FILTER_WORDS.showAll,
+  showFewer: 'Ver menos',
+  /** The footer's button: what a tap does, and how many it leaves. `use`,
+   * the sheet fills a form (Nova Sessão), nothing is shown yet; `upTo`, a
+   * filter the count leaves out is on (a streaming service), so the
+   * number is the most it can be. */
+  apply: (
+    n: number,
+    noun: { one: string; many: string; none?: string },
+    { use = false, upTo = false }: { use?: boolean; upTo?: boolean } = {},
+  ) =>
+    n === 0
+      ? `${noun.none ?? `Nenhum ${noun.one}`} com esses filtros`
+      : `${use ? 'Usar filtros · ' : 'Ver '}${upTo ? 'até ' : ''}${number(n)} ${n === 1 ? noun.one : noun.many}`,
+  groupCount: FILTER_WORDS.groupCount,
+}
+
+// What a filter sheet holds (#986, map #985): for each list filter (genre, Clima, country...), the values the person
+// included and the ones she excluded. A value that is in neither is "nothing", the default. A tap moves a chip one
+// step along the seat map: free, mine (included), taken (excluded), free again.
+
+export { nextTriState, type TriState }
 
 /** Per group, per value: included or excluded. Absent is `none`. */
 export type FilterState = Readonly<
@@ -12,13 +41,6 @@ export type FilterState = Readonly<
 >
 
 export const EMPTY_FILTERS: FilterState = {}
-
-/** The next state of a chip on a tap. */
-export function nextTriState(state: TriState): TriState {
-  if (state === 'none') return 'include'
-  if (state === 'include') return 'exclude'
-  return 'none'
-}
 
 export function stateOf(
   filters: FilterState,
@@ -43,6 +65,25 @@ export function setState(
     ? groups
     : { ...groups, [group]: values }
 }
+
+/** One tap on a group's value: the seat map's next state, or, in a group
+ * that only includes, on and off. */
+export const tapValue = (
+  group: {
+    readonly id: string
+    readonly includeOnly?: boolean
+  },
+  filters: FilterState,
+  value: string,
+) =>
+  group.includeOnly
+    ? setState(
+        filters,
+        group.id,
+        value,
+        stateOf(filters, group.id, value) === 'none' ? 'include' : 'none',
+      )
+    : cycle(filters, group.id, value)
 
 /** One tap on a chip. */
 export function cycle(
@@ -71,7 +112,7 @@ export function clearGroup(filters: FilterState, group: string): FilterState {
   return others
 }
 
-export type ActiveFilter = {
+type ActiveFilter = {
   group: string
   value: string
   state: Exclude<TriState, 'none'>

@@ -1,40 +1,118 @@
 import handler, { createServerEntry } from '@tanstack/react-start/server-entry'
-import { answerFetch } from '#/content/fetch-answer'
-import { handleAuthRequest } from '#/platform/auth'
+import {
+  consentGate,
+  handleAuthRequest,
+  startSignUpSweep,
+} from '#/platform/owners'
 import { engineReady, warmEngine } from '#/platform/engine'
-import { fontRequest } from '#/platform/fonts'
+import { approvalRequestRedirect } from '#/platform/approval-address'
+import { fontRequest, pwaRequest } from '#/platform/pwa'
 import { handleMcpRequest } from '#/platform/mcp-endpoint'
-import { startNotificationSender } from '#/platform/notifications'
-import { pwaRequest } from '#/platform/pwa'
-import { requestTimings, withRequestScope } from '#/platform/request-scope'
-import { withServerTiming } from '#/platform/server-timing'
-import { handleTraktRequest } from '#/platform/trakt-page'
-import { loggedPath, withRequestLog } from '#/platform/request-log'
+import {
+  handleFailureReports,
+  keepServerFailure,
+  readSourceMaps,
+  startNotificationSender,
+  tellAdmins,
+} from '#/platform/operations'
+import { appUnseenSends } from '#/platform/film-page'
+import {
+  requestTimings,
+  withRequestScope,
+  withServerTiming,
+  loggedPath,
+  serverEnv,
+  withRequestLog,
+} from '#/platform/server-env'
+import { receiveServerFailures, serverFailed } from '#/platform/server-failures'
+import { previewForBot } from '#/platform/preview-bot'
+import { handleTraktRequest } from '#/platform/imports'
+import { openPageResponse } from '#/platform/open-page'
 
 // Filmes-dados reloaded into the live database as the server starts
 // (`platform/engine.ts`, #104); each request waits for it.
 const ready = engineReady()
 
-// What the Galeria's live count reads, read once the engine is reloaded
-// (#1085), so the first count after a restart reads warm pages.
-void ready.then(() => warmEngine())
+// What the Galeria's live count reads and the seed grids, read once the
+// engine is reloaded (#1085, #1557), so the first Dono after a restart does
+// not wait. `/saude` says `aquecendo` until it is over (#1798).
+void warmEngine()
 
 // The daily Avisos (#584), once the engine is reloaded: every day at 12:00
 // in São Paulo, and now if today's run is missing.
 void ready.then(() => startNotificationSender())
 
+// The sign-ups' IP summaries, gone within ten minutes after their hour
+// (#2531, `platform/owners.ts`), as the privacy policy says.
+startSignUpSweep()
+
+// The Não vi holds whose Desfazer ran out while no process had their timer
+// (a restart, the other container), sent to Trakt now; the timer for the
+// rest (#2029, `platform/unsee.ts`).
+void ready.then(() => appUnseenSends().start())
+
+// The server's failures (#2929), into the Relatórios de falha: what a server function throws (`start.ts`), an engine run
+// that ends as `internal` (`platform/server-env.ts`), what an address of the app throws (`answer`, below), what fails
+// with no request, and a page that fails as React draws it, which only reaches React's log.
+receiveServerFailures(keepServerFailure)
+readSourceMaps()
+if (import.meta.env.PROD) {
+  process.on('unhandledRejection', (error) => void serverFailed(error))
+  process.on('uncaughtException', (error) => void serverFailed(error))
+  const { error: log } = console
+  console.error = (...said: unknown[]) => {
+    log(...said)
+    if (String(said[0]).startsWith('Error in renderTo')) serverFailed(said[1])
+  }
+}
+
 // The TanStack Start server, with each request logged without the query
-// (`platform/request-log.ts`). The login's `/auth/*` answers before the app
+// (`platform/server-env.ts`). The login's `/auth/*` answers before the app
 // (`platform/auth.ts`), and so do the MCP connector's `/mcp`, `/oauth/*` and
 // their `/.well-known/` metadata (`platform/mcp-endpoint.ts`), and the
-// fonts' `/fonts/*` (`platform/fonts.ts`) and the installable app's
+// fonts' `/fonts/*` (`platform/pwa.ts`) and the installable app's
 // manifest, icons, `/sw.js` and offline page (`platform/pwa.ts`), which
-// need no database. A form
-// the app posts by `fetch` (#235) gets its route's 303 as `{ to }`
-// (`content/fetch-answer.ts`), whichever route it posted to. Each request
+// need no database, and the way to an approval whose device id reads as a
+// number (`platform/approval-address.ts`, #3039). Each request
 // runs in its own scope, where the login leaves the Conta it found
-// (`platform/request-scope.ts`, #516) and the engine its calls' times,
-// which go back as `Server-Timing` (`platform/server-timing.ts`, #888).
+// (`platform/server-env.ts`, #516) and the engine its calls' times,
+// which go back as `Server-Timing` (`platform/server-env.ts`, #888). A
+// link-preview bot sent to `/entrar` gets the default preview instead
+// (`platform/preview-bot.ts`, #2058), and an open page a visitor got may be
+// kept for 10 minutes (`platform/open-page.ts`, #2061). A page asked by a
+// Conta that has not given the sign-up step goes to `/aceite` (#2534).
+/** The answer of the server's own routes, in order, or null for the app. */
+async function ownRoute(request: Request): Promise<Response | null> {
+  for (const route of [
+    handleAuthRequest,
+    handleTraktRequest,
+    (r: Request) => handleMcpRequest(r, (news) => void tellAdmins(news)),
+    consentGate,
+    handleFailureReports,
+  ]) {
+    const response = await route(request)
+    if (response) return response
+  }
+  return null
+}
+
+async function answer(
+  request: Request,
+  ...rest: Parameters<typeof handler.fetch>[1][]
+) {
+  try {
+    return previewForBot(
+      request,
+      (await ownRoute(request)) ??
+        openPageResponse(await handler.fetch(request, ...rest)),
+      serverEnv().APP_ORIGIN,
+    )
+  } catch (error) {
+    serverFailed(error)
+    throw error
+  }
+}
+
 export default createServerEntry({
   fetch: withRequestLog(
     async (
@@ -45,17 +123,14 @@ export default createServerEntry({
       if (font) return font
       const pwa = pwaRequest(request)
       if (pwa) return pwa
+      const approval = approvalRequestRedirect(request)
+      if (approval) return approval
       await ready
       return withRequestScope(
         async () =>
-          withServerTiming(
-            (await handleAuthRequest(request)) ??
-              (await handleTraktRequest(request)) ??
-              (await handleMcpRequest(request)) ??
-              answerFetch(request, await handler.fetch(request, ...rest)),
-            requestTimings(),
-          ),
+          withServerTiming(await answer(request, ...rest), requestTimings()),
         `${request.method} ${loggedPath(request.url)}`,
+        request.signal,
       )
     },
   ),

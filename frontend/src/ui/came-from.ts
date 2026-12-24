@@ -1,22 +1,115 @@
+import { DESTINATIONS } from '@filmes/finder/navigation'
+import { homeLink } from '@filmes/finder/home-link'
 import { useRouter } from '@tanstack/react-router'
 import { useEffect, useSyncExternalStore } from 'react'
 import type { Tab } from './ds/tab-bar'
-import { keptVote } from './film-sheet-back'
 
-// Where she came from (#1039): the page before this one in the app, by the
-// history entry, with its title and the tab the bar marked there. A page
-// reached from another tab keeps that tab lit (the Hoje guide's Importar
-// stays under Hoje), and a page whose way back depends on the way in (the
-// film's page, a name's, Avaliar, Seguindo, Estatísticas) says where she
-// was and goes back there, by the browser's history, so the page she left
-// comes back as she left it. The entries live in the tab's session, so a
-// reload keeps them; the server knows none, and the page it draws has the
+export const FOLLOWER_VIEW = {
+  /** The link on Amigos and on her own Perfil. */
+  link: 'Como os outros me veem',
+  /** Her Perfil open: what the page below is. */
+  open: 'Assim quem te segue vê seu Perfil.',
+  /** Her Perfil closed: nobody else sees anything. */
+  closed: 'Seu Perfil está fechado: ninguém além de você o vê.',
+  /** Her Perfil hidden by an admin (#603): nobody else sees it either. */
+  hidden: 'Seu Perfil está oculto: ninguém além de você o vê.',
+  /** The way back to her own view of it. */
+  back: 'Voltar ao meu Perfil',
+} as const
+
+export const SHELL = {
+  home: homeLink.label,
+  /** The way in, on a public page a visitor reads (#594). */
+  signIn: 'Entrar',
+  /** The first stop of the Tab key, past the bars (#1060). */
+  skip: 'Pular para o conteúdo',
+  /** The strip under the bar while pushes keep failing, for an admin
+   * (here, not in `operations`, so the shell does not load the
+   * Operações copy, #898). */
+  pushBanner: (pending: number, failures: number) =>
+    `O envio dos dados falhou ${failures} vezes seguidas. ${pending === 1 ? '1 commit' : `${pending} commits`} na fila.`,
+  pushBannerLink: 'Ver Operações',
+} as const
+
+// Which of the tabs (#987, map #985) each address belongs to: the tab the bar marks while the page is open.
+// Every screen of the app is under one of them, at most two taps from its landing; the PR of #987 lists them all.
+// Client-safe: the shell reads it on every page.
+
+export const TAB_HREFS: Readonly<Record<Tab, string>> = {
+  today: '/',
+  explore: '/explorar',
+  sessions: '/sessoes',
+  friends: '/amigos',
+  you: '/voce',
+}
+
+const under = (path: string, root: string) =>
+  path === root || path.startsWith(`${root}/`)
+
+/** The address roots of each tab. A Pessoa's pages are Amigos' (the
+ * Pessoas the Dono watches with), but her own (`/pessoas/<ela>`, her
+ * Perfil at `/u/<ela>`) are Você's. */
+const ROOTS: readonly [Tab, readonly string[]][] = [
+  ['today', ['/prateleiras']],
+  ['sessions', ['/sessoes', '/como-foi', '/feedback']],
+  [
+    'explore',
+    [
+      '/explorar',
+      '/galeria',
+      '/lancamentos',
+      '/chegou',
+      '/buscar',
+      '/filme',
+      '/serie',
+      '/nome',
+    ],
+  ],
+  ['friends', ['/amigos', '/pessoas', '/u']],
+  [
+    'you',
+    [
+      '/voce',
+      '/reproducao',
+      '/meu-gosto',
+      '/diario',
+      '/historico',
+      '/listas',
+      '/estatisticas',
+      '/casas',
+      '/trakt',
+      '/operacoes',
+      '/creditos',
+      '/privacidade',
+      '/termos',
+      '/notas',
+      '/importar',
+      '/exportar',
+      '/fila',
+    ],
+  ],
+]
+
+/** The tab `path` sits under, for the Dono `self` (her slug); none for
+ * `""` (the 404) or an address under no tab. */
+export function tabOf(path: string, self: string): Tab | undefined {
+  if (path === '/') return 'today'
+  const own = encodeURIComponent(self)
+  if (under(path, `/pessoas/${own}`) || under(path, `/u/${own}`)) return 'you'
+  return ROOTS.find(([, roots]) => roots.some((root) => under(path, root)))?.[0]
+}
+
+// Where she came from (#1039): the page before this one in the app, by the history entry, with its title and the tab
+// the bar marked there. A page reached from another tab keeps that tab lit (the Hoje guide's Importar stays under
+// Hoje), and a page whose way back depends on the way in (the film's page, a name's, Avaliar, Seguindo, Estatísticas)
+// says where she was and goes back there, by the browser's history, so the page she left comes back as she left it.
+// The entries live in the tab's session, so a reload keeps them; the server knows none, and the page it draws has the
 // fixed way back until the browser takes over.
 
 export type CameFrom = {
   /** The page she came from. */
   readonly href: string
-  /** Its name, the `<title>` without " · filmes"; empty when it had none. */
+  /** Its name, the `<title>` without " · Finder"; empty when it had none. */
   readonly title: string
   /** The tab the bar marked there. */
   readonly tab: Tab | null
@@ -25,26 +118,41 @@ export type CameFrom = {
 }
 
 const STORAGE_KEY = 'filmes-came-from'
+const SEARCH_KEY = 'filmes-explore-search'
 /** The entries a session keeps, the newest. */
 const KEEP = 50
 
 const trail = new Map<string, CameFrom>()
 let current: CameFrom | null = null
+let exploreSearch = ''
 const listeners = new Set<() => void>()
 
-const set = (next: CameFrom | null) => {
-  if (next === current) return
+const set = (
+  next: CameFrom | null,
+  location: { pathname: string; searchStr: string },
+) => {
+  if (location.pathname === TAB_HREFS.explore) {
+    exploreSearch = location.searchStr
+    try {
+      sessionStorage.setItem(SEARCH_KEY, exploreSearch)
+    } catch {
+      // Storage blocked: keep the search in memory.
+    }
+  }
   current = next
   for (const listener of listeners) listener()
 }
 
-const subscribe = (listener: () => void) => {
+/** Calls `listener` as she arrives at each page. */
+export const subscribe = (listener: () => void) => {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
 
 function restore() {
   try {
+    const search = sessionStorage.getItem(SEARCH_KEY)
+    exploreSearch = search?.startsWith('?') ? search : ''
     const saved: unknown = JSON.parse(
       sessionStorage.getItem(STORAGE_KEY) ?? '[]',
     )
@@ -63,19 +171,17 @@ function save() {
   }
 }
 
-const TABS: readonly Tab[] = ['today', 'explore', 'friends', 'you']
-
 /** The tab the bar marks now (`data-tab` on its links). */
 function markedTab(): Tab | null {
   const tab = document.querySelector<HTMLElement>(
     '[data-tab][aria-current="page"]',
   )?.dataset.tab
-  return TABS.find((t) => t === tab) ?? null
+  return DESTINATIONS.find((t) => t.id === tab)?.id ?? null
 }
 
-/** The page's name from its `<title>` ("Galeria · filmes"). */
+/** The page's name from its `<title>` ("Galeria · Finder"). */
 const pageName = (title: string) =>
-  title === 'filmes' ? '' : title.replace(/ · filmes$/, '')
+  title === 'Finder' ? '' : title.replace(/ · Finder$/, '')
 
 type Location = {
   readonly href: string
@@ -117,8 +223,9 @@ export function useTrackCameFrom() {
   const router = useRouter()
   useEffect(() => {
     restore()
-    const first = router.state.location.state.__TSR_key
-    set((first !== undefined && trail.get(first)) || null)
+    const location = router.state.location
+    const first = location.state.__TSR_key
+    set((first !== undefined && trail.get(first)) || null, location)
     return router.subscribe('onBeforeNavigate', (event) => {
       if (!event.hrefChanged) return
       const entry = entryFor(event.fromLocation, event.toLocation, trail, {
@@ -130,7 +237,7 @@ export function useTrackCameFrom() {
         trail.set(key, entry)
         save()
       }
-      set(entry)
+      set(entry, event.toLocation)
     })
   }, [router])
 }
@@ -147,9 +254,21 @@ export const useCameFrom = () =>
  * by its name, else `fallback`. */
 export function useBack(fallback: { href: string; label: string }) {
   const came = useCameFrom()
-  if (came === null || came.title === '') return fallback
+  const search = useSyncExternalStore(
+    subscribe,
+    () => exploreSearch,
+    () => '',
+  )
+  const samePage = came?.href.split(/[?#]/)[0] === fallback.href
+  if (fallback.href === TAB_HREFS.explore) {
+    // Keep the exact entry for history Back (pages and scroll). A fresh
+    // page has no entry, only the last search in this tab (#1689).
+    if (samePage) return { href: came.href, label: fallback.label }
+    if (came === null && search)
+      return { href: fallback.href + search, label: fallback.label }
+  }
   // Where the page goes back to anyway: its own name for it.
-  if (came.href.split(/[?#]/)[0] === fallback.href) return fallback
+  if (!came?.title || samePage) return fallback
   return { href: came.href, label: came.title }
 }
 
@@ -158,15 +277,9 @@ export function useBack(fallback: { href: string; label: string }) {
 export const goesBack = (href: string) =>
   current !== null && current.direct && current.href === href
 
-/** The vote's card she opened this page from (#1585): the address of the
- * vote, which kept the card's sheet as she tapped "Abrir página", when she
- * came here from it (or the way in is not known, a page the server drew);
- * else null. Null on the server: the storage is the tab's. */
-export function useVoteBack(): string | null {
-  const came = useCameFrom()
-  const vote = useSyncExternalStore(subscribe, keptVote, () => null)
-  if (vote === null) return null
-  // By the path: the router may write the vote's query its own way.
-  const path = (href: string) => href.split(/[?#]/)[0]
-  return came === null || path(came.href) === path(vote) ? vote : null
-}
+export const plainClick = (
+  event: React.MouseEvent<HTMLAnchorElement> | MouseEvent,
+) =>
+  !event.defaultPrevented &&
+  event.button === 0 &&
+  ![event.metaKey, event.ctrlKey, event.altKey, event.shiftKey].some(Boolean)

@@ -1,6 +1,5 @@
-// The device label of an Inscrição de aviso (#578): the browser and the
-// system from the user agent, "Chrome no Android", so the Pessoa tells her
-// browsers apart on Meu gosto. Unknown parts fall back to "Navegador".
+// The device label of an Inscrição de aviso (#578): the browser and the system from the user agent, "Chrome no
+// Android", so the Pessoa tells her browsers apart on Meu gosto. Unknown parts fall back to "Navegador".
 
 /** First match wins: Edge and Samsung Internet also say Chrome, and
  * Chrome also says Safari. */

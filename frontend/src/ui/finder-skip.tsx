@@ -1,0 +1,111 @@
+// What sits over the web player's picture besides its controls: "Pular
+// resumo" and "Pular abertura" from the episode's Marcadores (#1946), up even
+// while the controls fade, as a streaming service shows them, and the page's
+// next-episode countdown, from where the credits start or, without a credits
+// marker, at the end. On narrow screens the skip sits above the playback controls.
+import {
+  useCallback,
+  useEffect,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
+import type { EpisodeMarkers } from '@filmes/finder/web-player'
+import { inCredits, skipAt } from '@filmes/finder/skip-markers'
+
+/** The video's time, as it plays and as it seeks. */
+function useMediaTime(video: HTMLVideoElement | null) {
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      video?.addEventListener('timeupdate', changed)
+      video?.addEventListener('seeked', changed)
+      return () => {
+        video?.removeEventListener('timeupdate', changed)
+        video?.removeEventListener('seeked', changed)
+      }
+    },
+    [video],
+  )
+  return useSyncExternalStore(
+    subscribe,
+    () => video?.currentTime ?? 0,
+    () => 0,
+  )
+}
+
+function jump(video: HTMLVideoElement, to: number) {
+  video.currentTime = to
+}
+
+/** The button, on its own. */
+export function SkipButton({
+  label,
+  onSkip,
+}: {
+  label: string
+  onSkip: () => void
+}) {
+  return (
+    <button
+      type="button"
+      data-skip
+      onClick={onSkip}
+      className="absolute top-1 right-2 z-30 min-h-11 rounded-sm bg-scrim/50 px-3 @lg:top-auto @lg:right-4 @lg:bottom-32 @lg:px-5 text-control-m text-fg transition-colors hover:bg-scrim focus-visible:outline-2 focus-visible:outline-fg"
+    >
+      {label}
+    </button>
+  )
+}
+
+/** The skip on offer at the video's time, and the countdown (`children`)
+ * once the credits start or the episode ended. */
+export function OverPicture({
+  video,
+  markers,
+  autoSkip,
+  ended,
+  children,
+}: {
+  video: HTMLVideoElement | null
+  markers?: EpisodeMarkers
+  autoSkip: boolean
+  ended?: boolean
+  children?: ReactNode
+}) {
+  const time = useMediaTime(video)
+  const skip = !autoSkip && video && skipAt(markers, time)
+  useEffect(() => {
+    if (!autoSkip || !video || !markers) return
+    const advance = () => {
+      if (video.paused) return
+      const segment = skipAt(markers, video.currentTime)
+      if (segment) jump(video, segment.to)
+    }
+    // Markers can arrive after playback starts, or cover the very first frame.
+    advance()
+    video.addEventListener('playing', advance)
+    video.addEventListener('timeupdate', advance)
+    return () => {
+      video.removeEventListener('playing', advance)
+      video.removeEventListener('timeupdate', advance)
+    }
+  }, [video, markers, autoSkip])
+  const countdown = children && (ended || inCredits(markers, time))
+  return (
+    <>
+      {skip && (
+        <SkipButton label={skip.label} onSkip={() => jump(video, skip.to)} />
+      )}
+      {countdown && (
+        <div
+          className="absolute right-4 z-30 w-[22rem] max-w-[calc(100%-2rem)] overflow-y-auto"
+          style={{
+            bottom: 'clamp(0.5rem, 100% - 16rem, 8rem)',
+            maxHeight: 'min(15.5rem, 100% - 1rem)',
+          }}
+        >
+          {children}
+        </div>
+      )}
+    </>
+  )
+}

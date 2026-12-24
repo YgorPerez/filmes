@@ -1,1070 +1,1461 @@
-// Redoing a Session (ticket #95); the pytest twins are
-// tests/test_refazer_sessao.py, test_regerar_mantidos.py,
-// test_fora_da_sessao.py and test_parecido_na_sessao.py.
-//
-// `recomendar` with `session` redoes the Recomendação of an open Session in
-// the same file: the earlier version goes to `versions`, the kept films
-// (`keep`) stay at their number, each film says whether it is new, and
-// `dropped` says what left and why. What the Dono swapped in some version
-// and what a Presente marked Já vi in it stay out of the Session (#66); a
-// similar request stays in it until the Dono asks for something else (#68).
-//
-// The Trocar and the Já vi go through the Cartaz's reply (`answerBillboard`,
-// #97), as the Python tests paste them; the Cartaz's own checks (the "saiu"
-// line, the top of the page) are in test/billboard/model.test.ts.
-
-import { Effect } from 'effect'
+import { writeFileSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, test } from 'vite-plus/test'
 import {
-  filmReason,
-  answerBillboard,
-  currentVersion,
-  openSessions,
+  answerGroupPick,
+  decidePairwise,
+  groupPickQuestion,
+  pairwiseAnswers,
+  readFilmGroups,
+  resolvePerson,
+  recommendSession,
+  recordFeedback,
+  billboardModel,
+  castVotes,
+  reopenVotes,
+  sessionTonight,
+  type CastVotes,
+  type EngineServices,
+  type Run,
+  editSessionAttendees,
+  guestImportAuthor,
+  importLetterboxd,
+  joinSession,
+  redoForGuest,
   parseYaml,
+  sessionByCode,
+  sessionJoinCode,
+  yamlToJson,
+  answerBillboard,
+  openSessions,
   personSeen,
   personState,
   personVeto,
-  pyInt,
   readSession,
-  recommendSession,
-  recordFeedback,
-  shownFilms,
-  writeSession,
-  yamlToJson,
   type RecommendSessionRequest,
   type SessionRecommendation,
-  type YamlValue,
+  sessionRedoRequest,
+  latestVotes,
+  nextDeck,
+  sharedResponses,
+  undoNo,
+  billboard,
+  nominateFilm,
+  sessionRequestEditDraft,
+  personView,
+  type CastVotesRequest,
+  turnSize,
+  answerPairwise,
+  consult,
+  pairwiseQuestions,
+  personRate,
+  rebuild,
+  recommend,
 } from '../../src/index.ts'
-import { doc, useFixture, type Fixture } from '../fixture.ts'
+import { doc, useFixture, type Fixture, ROOT } from '../fixture.ts'
+import { type Effect, Random } from 'effect'
+import { zipOf } from '../imports/zip.ts'
+import { weightsWith } from '../recommendation/support.ts'
 
-const ESCREVER_CARTAS = 'tt9006701'
-const ESTRADA_AFORA = 'tt9006702'
-const PE_NA_ESTRADA = 'tt9006713'
+describe('group pick', () => {
+  // Group pick
 
-type Out = SessionRecommendation
+  // Escolha de grupo [group pick] (#415): before the Perguntas par a par, a
+  // Presente with few Notas picks, through the Link da Sessão, up to 3 groups
+  // of `config/film_groups.toml` that are most like her, or none. The answer
+  // waits in the Session with her pairwise answers; recorded, each group is
+  // an Escolha de grupo in her file, and its films are weak seeds of the
+  // MovieLens neighbourhood: no Nota, no Já visto.
 
-const recommend = async (
-  fixture: Fixture,
-  request: RecommendSessionRequest,
-): Promise<Out> =>
-  JSON.parse(JSON.stringify(await fixture.ok(recommendSession(request)))) as Out
+  /** Groups over the fixture's films, one out of the Catálogo: the repo's are
+   * real films, which the fixture's Catálogo does not have, and the fixture's
+   * own (`tests/fixture/config/`) are all in it. */
+  const GROUPS = `
+[tides]
+name = "Faróis e marés"
+films = ["tt9000101", "tt9000103", "tt9000102"]
+labels = ["litorâneo", "melancólico", "contemplativo"]
 
-const ids = (out: Out) => out.films.map((f) => f.id)
+[noise]
+name = "Barulho e fronteira"
+films = ["tt9000303", "tt9000401", "tt9000501"]
+labels = ["urbano", "tenso", "seco"]
 
-const front = (fixture: Fixture, id: string) => {
-  const text = fixture.docs.read(doc('sessions', `${id}.md`))
-  const end = text.indexOf('\n---', 4)
-  return {
-    text,
-    front: yamlToJson(parseYaml(text.slice(4, end))) as Record<string, any>,
-    body: text.slice(end + 5),
+[outside]
+name = "Fora do Catálogo"
+films = ["tt9000101", "tt0000001", "tt9000102"]
+labels = ["um", "dois", "três"]
+`
+
+  const withGroups = (fixture: Fixture, groups = GROUPS) =>
+    writeFileSync(join(fixture.config, 'film_groups.toml'), groups)
+
+  const open = async (fixture: Fixture) =>
+    (
+      await fixture.ok(
+        recommendSession({ attendees: ['dono', 'teo', 'quim'], count: 2 }),
+        {},
+        { owner: 'bruno' },
+      )
+    ).session.id
+
+  const pick = (
+    fixture: Fixture,
+    session: string,
+    person: string,
+    groups: string[],
+  ) => fixture.run(answerGroupPick({ session, person, groups }))
+
+  describe('readFilmGroups', () => {
+    test('a group without 3 films is invalid_config', async () => {
+      const fixture = useFixture()
+      withGroups(
+        fixture,
+        '[short]\nname = "Curto"\nfilms = ["tt9000101"]\nlabels = ["a", "b", "c"]\n',
+      )
+      const read = await fixture.run(readFilmGroups)
+      expect(read.output).toMatchObject({ error: { code: 'invalid_config' } })
+    })
+  })
+
+  describe('groupPickQuestion', () => {
+    test('when no group has all its films in the Catálogo, nobody is asked', async () => {
+      const fixture = useFixture()
+      withGroups(fixture, GROUPS.slice(GROUPS.indexOf('[outside]')))
+      const session = await open(fixture)
+      expect(
+        await fixture.ok(groupPickQuestion({ session, person: 'teo' })),
+      ).toBeNull()
+    })
+  })
+
+  describe('decidePairwise', () => {
+    test("the Dono's no discards the groups: nothing in her file", async () => {
+      const fixture = useFixture()
+      withGroups(fixture)
+      const session = await open(fixture)
+      await pick(fixture, session, 'teo', ['tides', 'noise'])
+      const before = await fixture.ok(resolvePerson('teo'))
+
+      expect(
+        await fixture.ok(
+          decidePairwise({ session, person: 'teo', record: false }),
+          {},
+          { owner: 'bruno' },
+        ),
+      ).toEqual({
+        person: 'teo',
+        added: 0,
+      })
+      expect((await fixture.ok(resolvePerson('teo'))).body).toBe(before.body)
+      expect(await fixture.ok(pairwiseAnswers(session))).toEqual([])
+      const file = fixture.docs.read(doc('sessions', `${session}.md`))
+      expect(file).toContain('discarded_on')
+    })
+  })
+
+  // Match
+
+  // The match of the Votos (#1511): everyone votes on the same N films, a
+  // film one Presente's não took out is replaced by the next one, and the
+  // first film every Presente said yes to ends the voting as tonight's film.
+  // A Dono among the Presentes undoes it, which opens the Votos again.
+
+  const matchOpen = async (fixture: Fixture, attendees = ['dono', 'iara']) => {
+    const out = await fixture.ok(recommendSession({ attendees }))
+    const model = await fixture.ok(billboardModel({ session: out.session.id }))
+    return {
+      id: out.session.id,
+      f: out.films.map((film) => film.id),
+      owner: model.attendees.find((p) => p.slug !== 'iara' && p.slug !== 'teo')!
+        .slug,
+    }
   }
-}
 
-/** The Cartaz's marks, pasted back (`cartaz responder`): `marks` after
- * each film's position and id, on the current version's screen. */
-const answerOnCartaz = (
-  fixture: Fixture,
-  id: string,
-  films: ReadonlyArray<string>,
-  marks: string,
-) =>
-  fixture.ok(
-    Effect.gen(function* () {
-      const { frontmatter } = yield* readSession(id)
-      const version = currentVersion(frontmatter)
-      const screen = shownFilms(version)
-      const lines = films.map((film) => {
-        const position = screen.find((f) => f.id === film)?.position
-        return `${position} ${film} · ${marks}`
-      })
-      const number = String(yamlToJson(version.get('version') ?? null))
-      return yield* answerBillboard({
-        session: id,
-        text: [`#cartaz ${id} v${number}`, ...lines, ''].join('\n'),
-      })
-    }),
-  )
-
-/** The Cartaz's Trocar: `swapped` of the current version. */
-const swapOnCartaz = (fixture: Fixture, id: string, films: string[]) =>
-  answerOnCartaz(fixture, id, films, 'trocar')
-
-/** The Cartaz's Já vi: a Já visto of today, from the Cartaz. */
-const seenOnCartaz = (
-  fixture: Fixture,
-  id: string,
-  person: string,
-  film: string,
-) => answerOnCartaz(fixture, id, [film], `já vi: ${person}`)
-
-const withoutPosterWarning = (warnings: ReadonlyArray<string>) =>
-  warnings.filter((w) => !w.startsWith('TMDB '))
-
-describe('recomendar --sessao (test_refazer_sessao)', () => {
-  test('writes the new request in the same Session and keeps the earlier version', async () => {
-    const fixture = useFixture()
-    const first = await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      count: 3,
-      request: 'algo bom',
-    })
-    const redone = await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      count: 3,
-      maxDuration: 100,
-      request: 'algo curto',
-      session: '2026-11-20-iara',
-    })
-
-    expect(redone.session).toEqual({
-      id: '2026-11-20-iara',
-      file: 'sessions/2026-11-20-iara.md',
-      version: 2,
-    })
-    const { front: top, body } = front(fixture, '2026-11-20-iara')
-    expect(top['context']['request']).toBe('algo curto')
-    expect(top['context']['max_duration']).toBe(100)
-    // What was on the earlier screen is not new.
-    const before = new Set(ids(first))
-    expect(top['recommendation']).toEqual(
-      redone.films.map((f) => ({
-        position: f.position,
-        id: f.id,
-        title: f.title,
-        new: !before.has(f.id),
-        utility: f.utility,
-        reason: filmReason(f.evidence),
-      })),
-    )
-    expect(top['versions']).toEqual([
-      {
-        version: 1,
-        date: top['date'],
-        attendees: ['bruno', 'iara'],
-        context: {
-          request: 'algo bom',
-          max_duration: null,
-          moods: [],
-          constraints: [],
-        },
-        rule: { name: 'default' },
-        recommendation: first.films.map((f) => ({
-          position: f.position,
-          id: f.id,
-          title: f.title,
-          utility: f.utility,
-          reason: filmReason(f.evidence),
-        })),
-        // The Recomendação's warnings, for the Cartaz (#550).
-        warnings: [
-          'TMDB sem chave de API (defina FILMES_TMDB_CHAVE); os filmes saem sem capa, sem título em português e sem sinopse',
+  const vote = (
+    fixture: Fixture,
+    session: string,
+    person: string,
+    yes: ReadonlyArray<string>,
+    no: ReadonlyArray<string> = [],
+    version = 1,
+  ): Promise<CastVotes> =>
+    fixture.ok(
+      castVotes({
+        session,
+        person,
+        version,
+        votes: [
+          ...yes.map((film) => ({ film, vote: 'yes' as const })),
+          ...no.map((film) => ({ film, vote: 'no' as const })),
         ],
-      },
-    ])
-    expect(body.split('## Recomendação')).toHaveLength(2)
-  })
-})
-
-describe('recomendar --sessao (test_refazer_sessao)', () => {
-  test('each refazer adds a version and sessoes-abertas shows one Session', async () => {
-    const fixture = useFixture()
-    await recommend(fixture, {
-      attendees: ['dono', 'iara'],
-      request: 'algo bom',
-    })
-    await fixture.ok(
-      recommendSession({
-        attendees: ['dono', 'iara'],
-        request: 'algo curto',
-        maxDuration: 100,
-        session: '2026-11-20-iara',
-      }),
-      { FILMES_HOJE: '2026-11-21' },
-    )
-    const third = await recommend(fixture, {
-      attendees: ['dono', 'iara', 'teo'],
-      request: 'o Teo chegou',
-      session: '2026-11-20-iara',
-    })
-
-    expect(third.session.version).toBe(3)
-    const { front: top, text } = front(fixture, '2026-11-20-iara')
-    expect(text).toContain('\ndate: 2026-11-20\n')
-    expect(top['attendees']).toEqual(['bruno', 'iara', 'teo'])
-    expect(
-      top['versions'].map((v: any) => [v.version, v.date, v.context.request]),
-    ).toEqual([
-      [1, '2026-11-20', 'algo bom'],
-      [2, '2026-11-21', 'algo curto'],
-    ])
-    const { sessions } = await fixture.ok(openSessions)
-    expect(sessions).toHaveLength(1)
-    const [open] = sessions
-    expect(open).toMatchObject({
-      id: '2026-11-20-iara',
-      request: 'o Teo chegou',
-      attendees: ['bruno', 'iara', 'teo'],
-      version: 3,
-      recommendation: top['recommendation'],
-    })
-  })
-})
-
-describe('recomendar --sessao (test_refazer_sessao)', () => {
-  test('the Feedback finds the position in the redone list', async () => {
-    const fixture = useFixture()
-    await recommend(fixture, {
-      attendees: ['dono'],
-      count: 2,
-      request: 'qualquer coisa',
-    })
-    const redone = await recommend(fixture, {
-      attendees: ['dono'],
-      count: 2,
-      unseen: true,
-      maxDuration: 100,
-      session: '2026-11-20-bruno',
-    })
-    const second = redone.films[1]!.id
-
-    const out = await fixture.ok(
-      recordFeedback({
-        session: '2026-11-20-bruno',
-        film: second,
-        ratings: ['dono=4'],
       }),
     )
 
-    expect(out.chosen?.position).toBe(2)
-  })
+  describe('the match', () => {
+    test('the Votos close at the first film every Presente said yes to, in the screen’s order', async () => {
+      const fixture = useFixture()
+      const { id, f, owner } = await matchOpen(fixture, ['dono', 'iara', 'teo'])
+      await vote(fixture, id, 'iara', [f[1]!, f[3]!])
+      // Teo has not voted: no match yet.
+      const second = await vote(fixture, id, owner, [f[3]!, f[1]!])
+      expect(second.match).toBeNull()
 
-  test('a Session with Feedback is not redone', async () => {
-    const fixture = useFixture()
-    await recommend(fixture, { attendees: ['dono'], request: 'primeira' })
-    await fixture.ok(
-      recordFeedback({ session: '2026-11-20-bruno', film: null }),
-    )
-    const before = front(fixture, '2026-11-20-bruno').text
+      const third = await vote(fixture, id, 'teo', [f[3]!, f[1]!])
 
-    const outcome = await fixture.run(
-      recommendSession({ attendees: ['dono'], session: '2026-11-20-bruno' }),
-    )
-
-    expect(outcome.exitCode).not.toBe(0)
-    expect(outcome.output).toMatchObject({ error: { code: 'closed_session' } })
-    expect(front(fixture, '2026-11-20-bruno').text).toBe(before)
-  })
-})
-
-describe('recomendar --sessao (test_refazer_sessao)', () => {
-  test('a Session that does not exist is an error and opens none', async () => {
-    const fixture = useFixture()
-
-    const outcome = await fixture.run(
-      recommendSession({ attendees: ['dono'], session: '2026-11-20-bruno' }),
-    )
-
-    expect(outcome.output).toMatchObject({ error: { code: 'unknown_session' } })
-    const { sessions } = await fixture.ok(openSessions)
-    expect(sessions).toEqual([])
-  })
-})
-
-/**
- * Rewrites the Session by hand to show Curta da Madrugada at 2 and
- * tt0000001, untitled, at 3.
- */
-const showUnratedAt2And3 = (fixture: Fixture, id: string, first: Out) =>
-  fixture.ok(
-    Effect.gen(function* () {
-      const { frontmatter, body } = yield* readSession(id)
-      const top = new Map(frontmatter)
-      top.set(
-        'recommendation',
-        first.films.map((f) => {
-          if (f.position === 2)
-            return new Map<string, YamlValue>([
-              ['position', pyInt(2)],
-              ['id', 'tt9000106'],
-              ['title', 'Curta da Madrugada'],
-            ])
-          if (f.position === 3)
-            return new Map<string, YamlValue>([
-              ['position', pyInt(3)],
-              ['id', 'tt0000001'],
-            ])
-          return new Map<string, YamlValue>([
-            ['position', pyInt(f.position)],
-            ['id', f.id],
-            ['title', f.title],
-          ])
+      expect(third.match?.film).toBe(f[1])
+      expect(await fixture.ok(sessionTonight(id))).toMatchObject({
+        film: f[1],
+        confirmed: true,
+        match: true,
+      })
+      const model = await fixture.ok(billboardModel({ session: id }))
+      expect(model.tonight).toMatchObject({ film: f[1], match: true })
+      const late = await fixture.run(
+        castVotes({
+          session: id,
+          person: 'iara',
+          version: 1,
+          votes: [{ film: f[4]!, vote: 'yes' }],
         }),
       )
-      yield* writeSession(id, top, body)
-    }),
-  )
-
-const openAlone = async (fixture: Fixture, attendees = ['dono']) => {
-  const first = await recommend(fixture, { attendees })
-  return { first, id: first.session.id }
-}
-
-describe('regenerating with kept films (test_regerar_mantidos)', () => {
-  test('kept films stay at their number and the free places get films the Session did not show', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openAlone(fixture)
-    const p = ids(first)
-
-    const redone = await recommend(fixture, {
-      attendees: ['dono'],
-      session: id,
-      keep: [`${p[0]},${p[2]},${p[3]}`],
+      expect(late.output).toMatchObject({ error: { reason: 'votes_closed' } })
     })
-
-    expect(redone.films).toHaveLength(5)
-    const at = new Map(redone.films.map((f) => [f.position, f]))
-    expect([1, 3, 4].map((n) => at.get(n)?.id)).toEqual([p[0], p[2], p[3]])
-    expect([1, 3, 4].map((n) => at.get(n)?.new)).toEqual([false, false, false])
-    const free = [at.get(2)!, at.get(5)!]
-    expect(free.every((f) => f.new)).toBe(true)
-    expect(free.filter((f) => p.includes(f.id))).toEqual([])
   })
 
-  test('dropped says who saw it and what was swapped', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openAlone(fixture)
-    const f = first.films
-    await fixture.ok(
-      personSeen({ person: 'dono', film: f[1]!.id, rating: '8/10' }),
+  describe('undoing the match', () => {
+    test('a Dono undoes the match: the Votos open, and that film is never a match again', async () => {
+      const fixture = useFixture()
+      const { id, f, owner } = await matchOpen(fixture)
+      await vote(fixture, id, 'iara', [f[1]!, f[2]!])
+      await vote(fixture, id, owner, [f[1]!])
+
+      const undone = await fixture.ok(reopenVotes({ session: id }), undefined, {
+        owner,
+      })
+
+      expect(undone.film).toBe(f[1])
+      expect(await fixture.ok(sessionTonight(id))).toMatchObject({
+        confirmed: false,
+      })
+      // Her Votos again, f[1] with them: only f[2] can be the match now.
+      const again = await vote(fixture, id, owner, [f[1]!, f[2]!])
+      expect(again.match?.film).toBe(f[2])
+    })
+  })
+
+  // Guest
+
+  // A guest on the Link da Sessão becomes a Pessoa (#399): "Não estou na
+  // lista" creates her, marks her the Session's guest and redoes the Session
+  // with her among the Presentes. A guest may then import her own Letterboxd
+  // from the link, signed by the Session's Dono, and the Session is redone
+  // with her taste.
+
+  const OWNER = { owner: 'bruno' }
+
+  const guestOpen = async (fixture: Fixture) =>
+    fixture.ok(
+      recommendSession({ attendees: ['bruno', 'iara'], count: 3 }),
+      undefined,
+      OWNER,
     )
 
-    const redone = await recommend(fixture, {
-      attendees: ['dono'],
-      session: id,
-      keep: [`${f[0]!.id},${f[2]!.id}`],
+  const errorOf = async <A, E>(
+    fixture: Fixture,
+    effect: Effect.Effect<A, E, EngineServices | Run>,
+  ) => (await fixture.run(effect)).output
+
+  describe('joinSession', () => {
+    test('refuses a name that finds another Pessoa, an empty one and a closed Session', async () => {
+      const fixture = useFixture()
+      const first = await guestOpen(fixture)
+      const session = first.session.id
+
+      expect(
+        await errorOf(fixture, joinSession({ session, name: 'Teo' })),
+      ).toMatchObject({ error: { code: 'person_exists' } })
+      expect(
+        await errorOf(fixture, joinSession({ session, name: '   ' })),
+      ).toMatchObject({
+        error: { code: 'invalid_usage', reason: 'name_required' },
+      })
+      expect(
+        await errorOf(fixture, joinSession({ session, name: 'x'.repeat(41) })),
+      ).toMatchObject({
+        error: { code: 'invalid_usage', reason: 'name_too_long' },
+      })
+
+      await fixture.ok(
+        recordFeedback({ session, film: first.films[0]!.id }),
+        undefined,
+        OWNER,
+      )
+      expect(
+        await errorOf(fixture, joinSession({ session, name: 'Marina' })),
+      ).toMatchObject({
+        error: { code: 'closed_session' },
+      })
     })
-
-    expect(redone.kept).toEqual([f[0]!.id, f[2]!.id])
-    expect(redone.dropped).toEqual([
-      {
-        position: 2,
-        id: f[1]!.id,
-        title: f[1]!.title,
-        cause: 'seen',
-        people: ['bruno'],
-      },
-      { position: 4, id: f[3]!.id, title: f[3]!.title, cause: 'swapped' },
-      { position: 5, id: f[4]!.id, title: f[4]!.title, cause: 'swapped' },
-    ])
-  })
-})
-
-describe('regenerating with kept films (test_regerar_mantidos)', () => {
-  test('the stored version keeps new, kept and dropped', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openAlone(fixture)
-    const p = ids(first)
-    const redone = await recommend(fixture, {
-      attendees: ['dono'],
-      session: id,
-      keep: [p[1]!],
-    })
-
-    let top = front(fixture, id).front
-    expect(top['recommendation']).toEqual(
-      redone.films.map((f) => ({
-        position: f.position,
-        id: f.id,
-        title: f.title,
-        new: f.new,
-        utility: f.utility,
-        reason: filmReason(f.evidence),
-      })),
-    )
-    expect(top['kept']).toEqual([p[1]])
-    expect(top['dropped']).toEqual(redone.dropped)
-
-    const third = await recommend(fixture, { attendees: ['dono'], session: id })
-
-    top = front(fixture, id).front
-    expect(top['kept']).toEqual([])
-    expect(top['versions'][1]['kept']).toEqual([p[1]])
-    expect(top['versions'][1]['dropped']).toEqual(redone.dropped)
-    expect(top['recommendation'].map((r: any) => r.new)).toEqual(
-      third.films.map((f) => !ids(redone).includes(f.id)),
-    )
   })
 
-  test('keep without a Session is invalid usage', async () => {
-    const fixture = useFixture()
+  const OLGA = join(ROOT, 'tests/fixture/letterboxd/olga')
 
-    const outcome = await fixture.run(
-      recommendSession({ attendees: ['dono'], keep: ['tt9000104'] }),
+  const olgaZip = () =>
+    zipOf(
+      readdirSync(OLGA)
+        .filter((name) => name.endsWith('.csv'))
+        .sort()
+        .map((name) => [name, readFileSync(join(OLGA, name))] as const),
     )
 
-    expect(outcome.exitCode).toBe(2)
-    expect(outcome.output).toMatchObject({ error: { code: 'invalid_usage' } })
-  })
-})
+  describe('guest imports during an open Session', () => {
+    test('only a guest of the open Session imports, signed by its Dono, and the Session is redone', async () => {
+      const fixture = useFixture()
+      const session = (await guestOpen(fixture)).session.id
+      await fixture.ok(joinSession({ session, name: 'Olga' }))
 
-describe('regenerating with kept films (test_regerar_mantidos)', () => {
-  test('a kept film that was not in the earlier version stays out, with a warning', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openAlone(fixture)
-    const outside = 'tt9000101'
-    expect(ids(first)).not.toContain(outside)
+      expect(
+        await errorOf(fixture, guestImportAuthor({ session, person: 'iara' })),
+      ).toMatchObject({
+        error: { code: 'invalid_usage', reason: 'not_guest' },
+      })
+      const author = await fixture.ok(
+        guestImportAuthor({ session, person: 'olga' }),
+      )
+      expect(author.name).toBe('Bruno')
 
-    const redone = await recommend(fixture, {
-      attendees: ['dono'],
-      session: id,
-      keep: [outside],
+      const imported = await fixture.ok(
+        importLetterboxd({
+          person: 'olga',
+          original: 'letterboxd-olga-2026-11-20-utc.zip',
+          content: olgaZip(),
+          author,
+        }),
+      )
+      expect(imported.changes.newRatings).toBeGreaterThan(0)
+      const redone = await fixture.ok(redoForGuest({ session, person: 'olga' }))
+      expect(redone).toMatchObject({
+        session: { id: session, version: 3 },
+        attendees: ['bruno', 'iara', 'olga'],
+      })
+
+      await fixture.ok(
+        editSessionAttendees(session, ['bruno', 'iara']),
+        undefined,
+        OWNER,
+      )
+      expect(
+        await errorOf(fixture, guestImportAuthor({ session, person: 'olga' })),
+      ).toMatchObject({
+        error: { reason: 'not_guest' },
+      })
     })
-
-    expect(redone.films.every((f) => f.new)).toBe(true)
-    expect(redone.kept).toEqual([])
-    expect(redone.warnings.some((w) => w.includes(outside))).toBe(true)
   })
 
-  test('a new Restrição removes the kept film that breaks it, with a warning', async () => {
-    const fixture = useFixture()
-    const first = await recommend(fixture, { attendees: ['dono'], count: 7 })
-    const id = first.session.id
-    // Sal e Ferrugem, among the seven, runs 1h57.
-    const f = first.films
-    const at = f.findIndex((g) => g.id === 'tt9000105')
-    expect(f[at]!.runtimeMinutes).toBeGreaterThan(110)
-    expect(f[0]!.runtimeMinutes).toBeLessThanOrEqual(110)
+  // Join code
 
-    const redone = await recommend(fixture, {
-      attendees: ['dono'],
-      session: id,
-      maxDuration: 110,
-      keep: [`${f[0]!.id},${f[at]!.id}`],
-    })
+  // The join code (#646): an open Session's six characters, typed on
+  // `/participar` from a TV browser or a borrowed phone instead of the link.
 
-    expect(redone.kept).toEqual([f[0]!.id])
-    expect(redone.dropped).toContainEqual({
-      position: at + 1,
-      id: f[at]!.id,
-      title: f[at]!.title,
-      cause: 'constraint',
-      constraint: 'duration',
-      label: 'até 1h50',
+  const file = (id: string) => doc('sessions', `${id}.md`)
+
+  const frontOf = (fixture: Fixture, id: string) => {
+    const text = fixture.docs.read(file(id))
+    return yamlToJson(parseYaml(text.slice(4, text.indexOf('\n---', 4)))) as {
+      join_code?: string
+    }
+  }
+
+  /** Opens a Session; with `seed`, every random draw is the seed's. */
+  const joinCodeOpen = async (
+    fixture: Fixture,
+    attendees: string[],
+    seed?: number,
+  ) => {
+    const opening = recommendSession({ attendees, count: 2 })
+    const out = await fixture.ok(
+      seed === undefined ? opening : opening.pipe(Random.withSeed(seed)),
+    )
+    return out.session.id
+  }
+
+  const codeOf = (fixture: Fixture, id: string) => {
+    const code = frontOf(fixture, id).join_code
+    if (code === undefined) throw new Error(`no join code in ${id}`)
+    return code
+  }
+
+  describe('the join code', () => {
+    test('an open Session from before the code gets one on demand, once', async () => {
+      const fixture = useFixture()
+      const id = await joinCodeOpen(fixture, ['dono', 'iara'])
+      const path = file(id)
+      fixture.docs.write(
+        path,
+        fixture.docs.read(path).replace(/^join_code: .*\n/mu, ''),
+      )
+
+      const code = await fixture.ok(sessionJoinCode(id))
+
+      expect(code).toMatch(/^[A-Z2-9]{6}$/u)
+      expect(codeOf(fixture, id)).toBe(code)
+      expect(await fixture.ok(sessionJoinCode(id))).toBe(code)
+      expect(await fixture.ok(sessionByCode(code ?? ''))).toEqual({
+        status: 'open',
+        session: id,
+      })
     })
-    expect(
-      redone.warnings.some(
-        (w) => w.includes(f[at]!.title) && w.includes(' saiu: '),
-      ),
-    ).toBe(true)
-    expect(redone.films[1]).toMatchObject({ new: true, position: 2 })
   })
-})
 
-describe('regenerating with kept films (test_regerar_mantidos)', () => {
-  test('a new Veto removes the kept film and a new Declarado does not', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openAlone(fixture)
-    const f = first.films
-    await fixture.ok(
-      personVeto({
-        person: 'dono',
-        text: 'não vejo esse de jeito nenhum',
-        target: f[0]!.id,
+  // All yes
+
+  // Todos toparam (#647): a film every Presente sent a yes to, that no one
+  // swapped or saw. The first one is the match (#1511), which closes the
+  // Votos at once; so they show once a Dono undid the match.
+
+  const allYesOpen = async (fixture: Fixture, attendees = ['dono', 'iara']) => {
+    const out = await fixture.ok(recommendSession({ attendees }))
+    const model = await fixture.ok(billboardModel({ session: out.session.id }))
+    return {
+      id: out.session.id,
+      f: out.films.map((film) => film.id),
+      owner: model.attendees.find((p) => p.slug !== 'iara')!.slug,
+    }
+  }
+
+  const allYesVote = (
+    fixture: Fixture,
+    session: string,
+    person: string,
+    yes: ReadonlyArray<string>,
+    no: ReadonlyArray<string> = [],
+  ) =>
+    fixture.ok(
+      castVotes({
+        session,
+        person,
+        version: 1,
+        votes: [
+          ...yes.map((film) => ({ film, vote: 'yes' as const })),
+          ...no.map((film) => ({ film, vote: 'no' as const })),
+        ],
       }),
     )
-    await fixture.ok(
-      personState({
-        person: 'dono',
-        text: 'detestei o trailer',
-        target: f[2]!.id,
-        reaction: 'hate',
-      }),
-    )
 
-    const redone = await recommend(fixture, {
-      attendees: ['dono'],
-      session: id,
-      keep: [`${f[0]!.id},${f[2]!.id}`],
-      // A Declarado about the film is a Já visto, which "Só filmes que
-      // ninguém viu" would take (#996): off, only the new taste is tested.
-      unseen: false,
-    })
+  const reopen = (fixture: Fixture, session: string, owner: string) =>
+    fixture.ok(reopenVotes({ session }), undefined, { owner })
 
-    expect(redone.kept).toEqual([f[2]!.id])
-    expect(redone.films[2]!.id).toBe(f[2]!.id)
-    expect(redone.dropped).toContainEqual({
-      position: 1,
-      id: f[0]!.id,
-      title: f[0]!.title,
-      cause: 'veto',
-      person: 'bruno',
-      text: 'não vejo esse de jeito nenhum',
-    })
-    expect(
-      redone.warnings.some(
-        (w) => w.includes(f[0]!.title) && w.includes(' saiu: '),
-      ),
-    ).toBe(true)
-  })
-})
+  const allYes = async (fixture: Fixture, id: string) =>
+    (await fixture.ok(sessionTonight(id)))?.allYes
 
-describe('regenerating with kept films (test_regerar_mantidos)', () => {
-  test('a refazer without keep keeps nothing and says what left', async () => {
-    // With no no-repeat (#66) what was not seen may come back; the
-    // Session's Já visto leaves.
-    const fixture = useFixture()
-    const { first, id } = await openAlone(fixture)
-    const seen = first.films[1]!
-    await fixture.ok(personSeen({ person: 'dono', film: seen.id }))
+  describe('Todos toparam', () => {
+    test('several: in the group order', async () => {
+      const fixture = useFixture()
+      const { id, f, owner } = await allYesOpen(fixture)
+      await allYesVote(fixture, id, 'iara', [f[3]!, f[1]!])
+      await allYesVote(fixture, id, owner, [f[3]!, f[1]!])
+      await reopen(fixture, id, owner)
 
-    const redone = await recommend(fixture, {
-      attendees: ['dono'],
-      session: id,
-    })
-
-    expect(redone.kept).toEqual([])
-    // What comes back from the earlier screen gets no "novo"; only what
-    // took the seen film's place.
-    expect(redone.films.map((f) => f.new)).toEqual(
-      redone.films.map((f) => !ids(first).includes(f.id)),
-    )
-    expect(redone.films.some((f) => f.new)).toBe(true)
-    expect(ids(redone)).not.toContain(seen.id)
-    expect(redone.dropped).toContainEqual({
-      position: 2,
-      id: seen.id,
-      title: seen.title,
-      cause: 'seen',
-      people: ['bruno'],
+      expect(await allYes(fixture, id)).toEqual([f[1], f[3]])
     })
   })
 })
 
-describe('regenerating with kept films (test_regerar_mantidos)', () => {
-  test('a kept film below the minimum rating leaves with a warning', async () => {
-    // Sombra Morna has 6,5 on IMDb: no Candidate. A Session from before the
-    // minimum rating showed it at 2.
-    const fixture = useFixture()
-    const { first, id } = await openAlone(fixture)
-    const file = doc('sessions', `${id}.md`)
-    const swapped = first.films[1]!
-    fixture.docs.write(
-      file,
-      fixture.docs
-        .read(file)
-        .replace(`id: ${swapped.id}`, 'id: tt9003401')
-        .replace(`title: ${swapped.title}`, 'title: Sombra Morna'),
-    )
+describe('redo', () => {
+  type Out = SessionRecommendation
 
-    const redone = await recommend(fixture, {
-      attendees: ['dono'],
-      session: id,
-      keep: [`${first.films[0]!.id},tt9003401`],
-    })
+  const recommend = async (
+    fixture: Fixture,
+    request: RecommendSessionRequest,
+  ): Promise<Out> =>
+    JSON.parse(
+      JSON.stringify(await fixture.ok(recommendSession(request))),
+    ) as Out
 
-    expect(ids(redone)).not.toContain('tt9003401')
-    expect(redone.kept).toEqual([first.films[0]!.id])
-    expect(redone.dropped).toContainEqual({
-      position: 2,
-      id: 'tt9003401',
-      title: 'Sombra Morna',
-      cause: 'min_rating',
-      label: 'nota 6,5 no IMDb, abaixo de 7',
-    })
-    expect(
-      redone.warnings.some(
-        (w) => w.includes('Sombra Morna') && w.includes(' saiu: '),
-      ),
-    ).toBe(true)
-  })
-})
+  const redoIds = (out: Out) => out.films.map((f) => f.id)
 
-describe('regenerating with kept films (test_regerar_mantidos)', () => {
-  test('a kept film with too few votes, or outside the Catálogo, leaves with the reason', async () => {
-    // Curta da Madrugada has 600 votes; tt0000001 is in no Catálogo. A
-    // Session written by hand showed them at 2 and 3, the second untitled.
-    const fixture = useFixture()
-    const { first, id } = await openAlone(fixture)
-    await showUnratedAt2And3(fixture, id, first)
+  describe('recomendar --sessao (test_refazer_sessao)', () => {
+    test('a Session that does not exist is an error and opens none', async () => {
+      const fixture = useFixture()
 
-    const redone = await recommend(fixture, {
-      attendees: ['dono'],
-      session: id,
-      keep: ['tt9000106,tt0000001'],
-    })
+      const outcome = await fixture.run(
+        recommendSession({ attendees: ['dono'], session: '2026-11-20-bruno' }),
+      )
 
-    expect(redone.kept).toEqual([])
-    expect(redone.dropped?.slice(1, 3)).toEqual([
-      {
-        position: 2,
-        id: 'tt9000106',
-        title: 'Curta da Madrugada',
-        cause: 'min_rating',
-        label: '600 votos no IMDb, abaixo de 1.000',
-      },
-      {
-        position: 3,
-        id: 'tt0000001',
-        title: null,
-        cause: 'min_rating',
-        label: 'fora do Catálogo',
-      },
-    ])
-    expect(withoutPosterWarning(redone.warnings)).toEqual([
-      'Curta da Madrugada saiu: 600 votos no IMDb, abaixo de 1.000.',
-      'tt0000001 saiu: fora do Catálogo.',
-    ])
-  })
-})
-
-describe('regenerating with kept films (test_regerar_mantidos)', () => {
-  test('a list shorter than a kept film’s number has no hole', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openAlone(fixture)
-    const p = ids(first)
-
-    const redone = await recommend(fixture, {
-      attendees: ['dono'],
-      session: id,
-      count: 3,
-      keep: [`${p[1]},${p[4]}`],
-    })
-
-    expect(redone.films.map((f) => f.position)).toEqual([1, 2, 3])
-    expect(redone.films.slice(1).map((f) => [f.id, f.new])).toEqual([
-      [p[1], false],
-      [p[4], false],
-    ])
-    expect(redone.films[0]!.new).toBe(true)
-  })
-
-  test('a Já visto of whoever was in the earlier version and left counts in dropped', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openAlone(fixture, ['dono', 'iara'])
-    const f = first.films
-    await seenOnCartaz(fixture, id, 'iara', f[1]!.id)
-
-    const redone = await recommend(fixture, {
-      attendees: ['dono'],
-      session: id,
-      keep: [f[0]!.id],
-    })
-
-    expect(redone.dropped).toContainEqual({
-      position: 2,
-      id: f[1]!.id,
-      title: f[1]!.title,
-      cause: 'seen',
-      people: ['iara'],
-    })
-  })
-})
-
-const DONO_IARA = ['dono', 'iara']
-const openMany = async (fixture: Fixture) => {
-  const first = await recommend(fixture, { attendees: DONO_IARA, count: 100 })
-  return { first, id: first.session.id }
-}
-const redoMany = (
-  fixture: Fixture,
-  session: string,
-  more: Partial<RecommendSessionRequest> = {},
-) => recommend(fixture, { attendees: DONO_IARA, count: 100, session, ...more })
-
-describe('out of the Session (test_fora_da_sessao)', () => {
-  test('a refazer brings back what was shown and neither swapped nor seen', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openMany(fixture)
-
-    const second = await redoMany(fixture, id)
-
-    expect(ids(second)).toEqual(ids(first))
-    expect(second.constraints['out_of_session']).toEqual({
-      swapped: 0,
-      seen: 0,
-      removed: 0,
-    })
-    expect(second.constraints['no_repeat']).toBeUndefined()
-  })
-
-  test('a film swapped on the Cartaz comes back in no version of the Session', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openMany(fixture)
-    const swapped = first.films[3]!
-
-    await swapOnCartaz(fixture, id, [swapped.id])
-    const second = await redoMany(fixture, id)
-    const third = await redoMany(fixture, id)
-
-    expect(ids(second)).not.toContain(swapped.id)
-    expect(ids(third)).not.toContain(swapped.id)
-    expect(third.constraints['out_of_session']).toEqual({
-      swapped: 1,
-      seen: 0,
-      removed: 1,
-    })
-    expect(front(fixture, id).front['versions'][0]['swapped']).toEqual([
-      swapped.id,
-    ])
-  })
-
-  test('what did not stay in a refazer with keep is swapped', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openMany(fixture)
-    const f = ids(first)
-
-    await redoMany(fixture, id, { count: 2, keep: [`${f[0]},${f[1]}`] })
-    const third = await redoMany(fixture, id)
-
-    expect(ids(third)).not.toContain(f[2])
-    expect(ids(third)).not.toContain(f[3])
-    expect(ids(third)).not.toContain(f[4])
-    expect(ids(third)).toEqual(expect.arrayContaining([f[0], f[1]]))
-  })
-})
-
-describe('out of the Session (test_fora_da_sessao)', () => {
-  test('a Presente’s Já vi in the Session keeps the film out with unseen turned off', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openMany(fixture)
-    const seen = first.films[0]!
-
-    await seenOnCartaz(fixture, id, 'iara', seen.id)
-    const second = await redoMany(fixture, id, { unseen: false })
-
-    expect(ids(second)).not.toContain(seen.id)
-    expect(second.constraints['out_of_session']?.['seen']).toBe(1)
-  })
-
-  test('another Session does not count', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openMany(fixture)
-    const swapped = first.films[0]!.id
-    await swapOnCartaz(fixture, id, [swapped])
-
-    const other = await recommend(fixture, { attendees: DONO_IARA, count: 100 })
-
-    expect(ids(other)).toContain(swapped)
-    expect(other.constraints['out_of_session']).toBeUndefined()
-  })
-
-  test('what did not stay of a keep whose kept films all left stays swapped', async () => {
-    // The only kept film leaves by the duration: the version has no kept
-    // film, but the Dono chose.
-    const fixture = useFixture()
-    const first = await recommend(fixture, { attendees: ['dono'] })
-    const id = first.session.id
-    const f = ids(first)
-    const longest = first.films.reduce((a, b) =>
-      (b.runtimeMinutes ?? 0) > (a.runtimeMinutes ?? 0) ? b : a,
-    )
-
-    const second = await recommend(fixture, {
-      attendees: ['dono'],
-      session: id,
-      keep: [longest.id],
-      maxDuration: (longest.runtimeMinutes ?? 0) - 1,
-    })
-    const third = await recommend(fixture, { attendees: ['dono'], session: id })
-
-    expect(second.kept).toEqual([])
-    // Only what happened, said of the film (#1352).
-    expect(second.warnings.join(' ')).toMatch(/ saiu: passa de \d/u)
-    expect(
-      f.filter((film) => film !== longest.id && ids(third).includes(film)),
-    ).toEqual([])
-  })
-})
-
-describe('out of the Session (test_fora_da_sessao)', () => {
-  test('swap records the films as swapped before the refazer', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openMany(fixture)
-    const screen = ids(first).slice(0, 5)
-
-    const second = await redoMany(fixture, id, { swap: screen })
-    const third = await redoMany(fixture, id)
-
-    expect(ids(second).filter((f) => screen.includes(f))).toEqual([])
-    expect(ids(third).filter((f) => screen.includes(f))).toEqual([])
-    expect(
-      new Set(
-        second.dropped
-          ?.filter((s) => screen.includes(s.id))
-          .map((s) => s.cause),
-      ),
-    ).toEqual(new Set(['swapped']))
-    expect(front(fixture, id).front['versions'][0]['swapped']).toEqual(
-      [...screen].sort(),
-    )
-  })
-
-  test('swap takes commas and holds only with a Session', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openMany(fixture)
-    const screen = ids(first).slice(0, 2)
-
-    const second = await redoMany(fixture, id, { swap: [screen.join(',')] })
-    const outcome = await fixture.run(
-      recommendSession({ attendees: ['dono'], swap: [screen[0]!] }),
-    )
-
-    expect(ids(second).filter((f) => screen.includes(f))).toEqual([])
-    expect(outcome.exitCode).toBe(2)
-    expect(JSON.stringify(outcome.output)).toContain('--trocar')
-  })
-
-  test('what comes back from the earlier screen gets no "novo"', async () => {
-    const fixture = useFixture()
-    const { id } = await openMany(fixture)
-
-    const second = await redoMany(fixture, id)
-
-    expect(second.films.some((f) => f.new)).toBe(false)
-  })
-})
-
-describe('out of the Session (test_fora_da_sessao)', () => {
-  test('a Já vi of whoever arrived in this refazer removes the film', async () => {
-    const fixture = useFixture()
-    const first = await recommend(fixture, { attendees: ['dono'] })
-    const seen = first.films[0]!.id
-    await fixture.ok(personSeen({ person: 'iara', film: seen }))
-
-    const second = await redoMany(fixture, first.session.id)
-
-    expect(ids(second)).not.toContain(seen)
-    expect(second.constraints['out_of_session']?.['seen']).toBe(1)
-  })
-})
-
-const openTen = async (
-  fixture: Fixture,
-  more: Partial<RecommendSessionRequest> = {},
-) => {
-  const first = await recommend(fixture, {
-    attendees: ['dono'],
-    count: 10,
-    ...more,
-  })
-  return { first, id: first.session.id }
-}
-const redoTen = (
-  fixture: Fixture,
-  session: string,
-  more: Partial<RecommendSessionRequest> = {},
-) => recommend(fixture, { attendees: ['dono'], count: 10, session, ...more })
-
-describe('the similar in the Session (test_parecido_na_sessao)', () => {
-  test('a refazer without repeating similar keeps the filter', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openTen(fixture, { similar: [ESCREVER_CARTAS] })
-
-    const second = await redoTen(fixture, id)
-    const third = await redoTen(fixture, id, { keep: [first.films[0]!.id] })
-
-    expect(ids(second)).toEqual(ids(first))
-    expect(second.constraints['similar']?.['films']).toEqual([ESCREVER_CARTAS])
-    expect(third.constraints['similar']?.['films']).toEqual([ESCREVER_CARTAS])
-    // The similar films ran out: the list fills with others (#358).
-    expect(ids(third)).toHaveLength(10)
-    expect(third.shortfall?.relaxed.map((r) => r.constraint)).toEqual([
-      'similar',
-    ])
-    expect(third.kept).toEqual([first.films[0]!.id])
-  })
-
-  test('noSimilar drops the filter and it does not come back', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openTen(fixture, { similar: [ESTRADA_AFORA] })
-
-    const second = await redoTen(fixture, id, { noSimilar: true })
-    const third = await redoTen(fixture, id)
-
-    expect(ids(first)[0]).toBe(PE_NA_ESTRADA)
-    expect(second.constraints['similar']).toBeUndefined()
-    expect(third.constraints['similar']).toBeUndefined()
-    expect(ids(second)).toHaveLength(10)
-  })
-
-  test('a similar with another reference replaces the earlier one', async () => {
-    const fixture = useFixture()
-    const { id } = await openTen(fixture, { similar: [ESCREVER_CARTAS] })
-
-    const second = await redoTen(fixture, id, { similar: [ESTRADA_AFORA] })
-    const third = await redoTen(fixture, id)
-
-    expect(second.constraints['similar']?.['films']).toEqual([ESTRADA_AFORA])
-    expect(ids(second)[0]).toBe(PE_NA_ESTRADA)
-    expect(ids(third)[0]).toBe(PE_NA_ESTRADA)
-  })
-})
-
-describe('the similar in the Session (test_parecido_na_sessao)', () => {
-  test('a new similar replaces the whole list and ignores keep, with a warning', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openTen(fixture)
-    const screen = ids(first)
-
-    const second = await redoTen(fixture, id, {
-      similar: [ESTRADA_AFORA],
-      keep: [screen[0]!],
-    })
-
-    expect(ids(second)[0]).toBe(PE_NA_ESTRADA)
-    expect(second.kept).toEqual([])
-    // The similar film comes first; the list fills with others (#358),
-    // and the earlier screen's films may come back among them.
-    expect(second.films[0]?.new).toBe(true)
-    expect(
-      withoutPosterWarning(second.warnings).some(
-        (w) => w.includes('--manter') && w.includes('parecido'),
-      ),
-    ).toBe(true)
-    expect(second.dropped?.map((s) => s.id)).toEqual(
-      screen.filter((f) => !ids(second).includes(f)),
-    )
-    expect(
-      new Set(
-        second.dropped?.map((s) =>
-          s.cause === 'constraint' ? `${s.cause} ${s.constraint}` : s.cause,
-        ),
-      ),
-    ).toEqual(new Set(['constraint similar']))
-    expect(second.dropped?.[0]).toMatchObject({
-      label: 'parecidos com Estrada Afora',
+      expect(outcome.output).toMatchObject({
+        error: { code: 'unknown_session' },
+      })
+      const { sessions } = await fixture.ok(openSessions)
+      expect(sessions).toEqual([])
     })
   })
 
-  test('a new similar does not count as swapped', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openTen(fixture)
+  const openAlone = async (fixture: Fixture, attendees = ['dono']) => {
+    const first = await recommend(fixture, { attendees })
+    return { first, id: first.session.id }
+  }
 
-    await redoTen(fixture, id, { similar: [ESTRADA_AFORA] })
-    const third = await redoTen(fixture, id, { noSimilar: true })
+  describe('regenerating with kept films (test_regerar_mantidos)', () => {
+    test('a new Veto removes the kept film and a new Declarado does not', async () => {
+      const fixture = useFixture()
+      const { first, id } = await openAlone(fixture)
+      const f = first.films
+      await fixture.ok(
+        personVeto({
+          person: 'dono',
+          text: 'não vejo esse de jeito nenhum',
+          target: f[0]!.id,
+        }),
+      )
+      await fixture.ok(
+        personState({
+          person: 'dono',
+          text: 'detestei o trailer',
+          target: f[2]!.id,
+          reaction: 'hate',
+        }),
+      )
 
-    expect(ids(third)).toEqual(ids(first))
-  })
-})
-
-describe('the similar in the Session (test_parecido_na_sessao)', () => {
-  test('repeating the same similar is no new request', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openTen(fixture, { similar: [ESCREVER_CARTAS] })
-    const stays = first.films[1]!.id
-
-    const second = await redoTen(fixture, id, {
-      similar: [ESCREVER_CARTAS],
-      keep: [stays],
-    })
-
-    expect(second.kept).toEqual([stays])
-    expect(
-      withoutPosterWarning(second.warnings).some((w) => w.includes('--manter')),
-    ).toBe(false)
-  })
-
-  test('noSimilar outside a Session is invalid usage', async () => {
-    const fixture = useFixture()
-
-    const outcome = await fixture.run(
-      recommendSession({ attendees: ['dono'], noSimilar: true }),
-    )
-
-    expect(outcome.exitCode).toBe(2)
-    expect(JSON.stringify(outcome.output)).toContain('--sem-parecido')
-  })
-
-  test('similar and noSimilar together are invalid usage', async () => {
-    const fixture = useFixture()
-    const { id } = await openTen(fixture, { similar: [ESCREVER_CARTAS] })
-
-    const outcome = await fixture.run(
-      recommendSession({
+      const redone = await recommend(fixture, {
         attendees: ['dono'],
         session: id,
-        similar: [ESTRADA_AFORA],
-        noSimilar: true,
+        keep: [`${f[0]!.id},${f[2]!.id}`],
+        // A Declarado about the film is a Já visto, which "Só filmes que
+        // ninguém viu" would take (#996): off, only the new taste is tested.
+        unseen: false,
+      })
+
+      expect(redone.kept).toEqual([f[2]!.id])
+      expect(redone.films[2]!.id).toBe(f[2]!.id)
+      expect(redone.dropped).toContainEqual({
+        position: 1,
+        id: f[0]!.id,
+        title: f[0]!.title,
+        cause: 'veto',
+        person: 'bruno',
+        text: 'não vejo esse de jeito nenhum',
+      })
+      expect(
+        redone.warnings.some(
+          (w) => w.includes(f[0]!.title) && w.includes(' saiu: '),
+        ),
+      ).toBe(true)
+    })
+  })
+
+  const DONO_IARA = ['dono', 'iara']
+
+  const redoMany = (
+    fixture: Fixture,
+    session: string,
+    more: Partial<RecommendSessionRequest> = {},
+  ) =>
+    recommend(fixture, { attendees: DONO_IARA, count: 100, session, ...more })
+
+  describe('out of the Session (test_fora_da_sessao)', () => {
+    test('a Já vi of whoever arrived in this refazer removes the film', async () => {
+      const fixture = useFixture()
+      const first = await recommend(fixture, { attendees: ['dono'] })
+      const seen = first.films[0]!.id
+      await fixture.ok(personSeen({ person: 'iara', film: seen }))
+
+      const second = await redoMany(fixture, first.session.id)
+
+      expect(redoIds(second)).not.toContain(seen)
+      expect(second.constraints['out_of_session']?.['seen']).toBe(1)
+    })
+  })
+
+  const openTen = async (
+    fixture: Fixture,
+    more: Partial<RecommendSessionRequest> = {},
+  ) => {
+    const first = await recommend(fixture, {
+      attendees: ['dono'],
+      count: 10,
+      ...more,
+    })
+    return { first, id: first.session.id }
+  }
+
+  const redoTen = (
+    fixture: Fixture,
+    session: string,
+    more: Partial<RecommendSessionRequest> = {},
+  ) => recommend(fixture, { attendees: ['dono'], count: 10, session, ...more })
+
+  describe('the similar in the Session (test_parecido_na_sessao)', () => {
+    test('noSimilar outside a Session is invalid usage', async () => {
+      const fixture = useFixture()
+
+      const outcome = await fixture.run(
+        recommendSession({ attendees: ['dono'], noSimilar: true }),
+      )
+
+      expect(outcome.exitCode).toBe(2)
+      expect(JSON.stringify(outcome.output)).toContain('--sem-parecido')
+    })
+  })
+
+  describe('the Clima in the Session (#179)', () => {
+    test('the same Climas, in another order or case, keep the list', async () => {
+      const fixture = useFixture()
+      const { first, id } = await openTen(fixture, { moods: ['leve', 'tenso'] })
+      const stays = first.films[1]!.id
+
+      const second = await redoTen(fixture, id, {
+        moods: ['Tenso', 'leve'],
+        keep: [stays],
+      })
+
+      expect(second.kept).toEqual([stays])
+    })
+  })
+
+  describe('sessionRedoRequest', () => {
+    test('an unknown Session is an error', async () => {
+      const outcome = await useFixture().run(sessionRedoRequest('nenhuma'))
+      expect(outcome.exitCode).not.toBe(0)
+      expect(outcome.output).toMatchObject({
+        error: { code: 'unknown_session' },
+      })
+    })
+  })
+
+  // Reuse
+
+  // Opening a Session is idempotent (#547): an open that repeats one from a
+  // moment ago, or finds an open Session of today with no version yet,
+  // returns that Session instead of creating another.
+
+  const sessionsIn = (fixture: Fixture) =>
+    fixture.docs
+      .list('sessions')
+      .filter((f) => f.endsWith('.md'))
+      .map((f) => f.slice('sessions/'.length))
+
+  describe('opening a Session is idempotent', () => {
+    test('the same request again a moment later returns the same Session', async () => {
+      const fixture = useFixture()
+      const request = { attendees: ['dono', 'iara'], request: 'algo leve' }
+
+      const first = await fixture.ok(recommendSession(request))
+      const second = await fixture.ok(recommendSession(request))
+
+      expect(second.session).toEqual(first.session)
+      expect(second.reused).toBe(true)
+      expect(first.reused).toBeUndefined()
+      expect(second.films.map((f) => f.id)).toEqual(
+        first.films.map((f) => f.id),
+      )
+      expect(sessionsIn(fixture)).toEqual(['2026-11-20-iara.md'])
+    })
+  })
+
+  // Bring back
+
+  // Trazer de volta (#538, map #454): the Cartaz lists what a tag Restrição
+  // took out of the top (`removed` of the version, #537) and the Dono brings
+  // a film back. The text carries `trazer: <id>`; the redo puts the film in
+  // the Session's Exceções and adds it at the end of the list, keeping the
+  // rest. Fixture: Pequenos Milagres has "sad" by 5 users in tags.csv, Deserto
+  // Branco "tearjerker" 0.6 in the Tag Genome (see no-sad.test.ts).
+
+  const PEQUENOS_MILAGRES = 'tt9000601'
+
+  const DESERTO_BRANCO = 'tt9000701'
+
+  const openSad = (fixture: Fixture) =>
+    fixture.ok(recommendSession({ attendees: ['dono'], noSad: true }))
+
+  test('the Cartaz shows what a tag Restrição took out, by Restrição, with the tag label', async () => {
+    const fixture = useFixture()
+    const first = await openSad(fixture)
+
+    const model = await fixture.ok(
+      billboardModel({ session: first.session.id }),
+    )
+
+    const [group] = model.removed ?? []
+    expect(group?.constraint).toBe('no_sad')
+    expect(group?.text).toMatch(/^\d+ tirados? por nada triste$/)
+    expect(group?.films).toEqual(
+      expect.arrayContaining([
+        // Each tag by its pt-BR label in config/tag_labels.toml.
+        { id: PEQUENOS_MILAGRES, title: 'Pequenos Milagres', tag: 'triste' },
+        { id: DESERTO_BRANCO, title: 'Deserto Branco', tag: 'de chorar' },
+      ]),
+    )
+  })
+
+  test('a film the version did not remove is not brought back, with a warning', async () => {
+    const fixture = useFixture()
+    const first = await openSad(fixture)
+    const id = first.session.id
+
+    const reply = await fixture.ok(
+      answerBillboard({ session: id, text: `#cartaz ${id} v1\ntrazer: tt1\n` }),
+    )
+
+    expect(reply.bringBack).toEqual([])
+    expect(reply.regenerate).toBe(false)
+    expect(reply.warnings.join('\n')).toContain('trazer tt1 ignorado')
+  })
+
+  // Undo no
+
+  // Each não saved at once, and its Desfazer (#1586): a single não is her
+  // Trocado and redoes the Session; `undoNo` takes it back, and the film is
+  // back for the next version.
+
+  const open = async (fixture: Fixture) => {
+    const out = await fixture.ok(
+      recommendSession({ attendees: ['dono', 'iara'] }),
+    )
+    return { id: out.session.id, f: out.films.map((film) => film.id) }
+  }
+
+  const undoNoFront = (fixture: Fixture, id: string) => {
+    const text = fixture.docs.read(doc('sessions', `${id}.md`))
+    return yamlToJson(
+      parseYaml(text.slice(4, text.indexOf('\n---', 4))),
+    ) as Record<string, any>
+  }
+
+  const no = (fixture: Fixture, id: string, person: string, film: string) =>
+    fixture.ok(
+      castVotes({
+        session: id,
+        person,
+        version: 1,
+        votes: [{ film, vote: 'no' }],
       }),
     )
 
-    expect(outcome.exitCode).toBe(2)
-  })
-})
-
-describe('the similar in the Session (test_parecido_na_sessao)', () => {
-  test('a new similar keeps swapped what the Dono swapped on the Cartaz', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openTen(fixture)
-    const swapped = first.films[1]!.id
-    await swapOnCartaz(fixture, id, [swapped])
-
-    const second = await redoTen(fixture, id, { similar: [ESTRADA_AFORA] })
-
-    expect(second.dropped?.filter((s) => s.id === swapped)).toMatchObject([
-      { cause: 'swapped' },
-    ])
-  })
-})
-
-describe('the Clima in the Session (#179)', () => {
-  // Iara alone, 10 films: with "leve" the films 1101 to 1110 with its tags
-  // go up, and seven of the first screen leave (five before the Clima
-  // weighed 0.3, #439).
-  test('a new Clima redoes the whole list and ignores keep, with a warning', async () => {
-    const fixture = useFixture()
-    const iara = { attendees: ['iara'] }
-    const { first, id } = await openTen(fixture, iara)
-    const screen = ids(first)
-
-    const second = await redoTen(fixture, id, {
-      ...iara,
-      moods: ['leve'],
-      keep: [screen[0]!],
-    })
-
-    expect(second.kept).toEqual([])
-    expect(
-      withoutPosterWarning(second.warnings).filter((w) =>
-        w.startsWith('--manter'),
+  const redo = async (
+    fixture: Fixture,
+    session: string,
+    keep: readonly string[],
+    bringBack: readonly string[] = [],
+  ) =>
+    JSON.parse(
+      JSON.stringify(
+        await fixture.ok(
+          recommendSession({
+            session,
+            attendees: ['dono', 'iara'],
+            keep: [keep.join(',')],
+            ...(bringBack.length > 0 && { bringBack: [...bringBack] }),
+          }),
+        ),
       ),
-    ).toEqual([
-      `--manter ${screen[0]}: ignorado, o Clima novo troca a lista inteira`,
-    ])
-    expect(second.dropped?.length).toBe(7)
-    expect(new Set(second.dropped?.map((s) => s.cause))).toEqual(
-      new Set(['mood']),
-    )
-    expect(second.films.filter((f) => !f.new).map((f) => f.id)).toEqual(
-      screen.filter((f) => ids(second).includes(f)),
+    ) as SessionRecommendation
+
+  const undoNoIds = (out: SessionRecommendation) =>
+    out.films.map((film) => film.id)
+
+  describe('a single não (#1586)', () => {
+    test('is her Trocado at once, and the next version goes on without it', async () => {
+      const fixture = useFixture()
+      const { id, f } = await open(fixture)
+
+      const cast = await no(fixture, id, 'iara', f[1]!)
+
+      expect(cast.regenerate).toBe(true)
+      expect(cast.turnDone).toBe(false)
+      expect(undoNoFront(fixture, id).swapped).toEqual([f[1]])
+      const next = await redo(fixture, id, cast.keep)
+      expect(undoNoIds(next)).not.toContain(f[1])
+      expect(undoNoIds(next)).toHaveLength(f.length)
+    })
+  })
+
+  describe('undoNo (#1586)', () => {
+    test('before the redo: the Trocado goes, and the film stays on the screen', async () => {
+      const fixture = useFixture()
+      const { id, f } = await open(fixture)
+      await no(fixture, id, 'iara', f[1]!)
+
+      const out = await fixture.ok(
+        undoNo({ session: id, person: 'iara', film: f[1]! }),
+      )
+
+      expect(out.regenerate).toBe(false)
+      expect(out.bringBack).toEqual([])
+      expect(out.replacements).toEqual([])
+      expect(out.keep).toEqual(f)
+      expect(undoNoFront(fixture, id).swapped ?? []).toEqual([])
+      const { frontmatter } = await fixture.ok(readSession(id))
+      expect(latestVotes(frontmatter, 'iara').has(f[1]!)).toBe(false)
+      // She is dealt it again.
+      expect(nextDeck(frontmatter, 'iara').map((film) => film.id)).toContain(
+        f[1],
+      )
+    })
+  })
+})
+
+describe('shortfall', () => {
+  const recommend = (fixture: Fixture, request: RecommendSessionRequest) =>
+    fixture.ok(recommendSession(request))
+
+  const front = (fixture: Fixture, id: string) => {
+    const text = fixture.docs.read(doc('sessions', `${id}.md`))
+    return yamlToJson(
+      parseYaml(text.slice(4, text.indexOf('\n---', 4))),
+    ) as Record<string, any>
+  }
+
+  const ids = (out: { films: ReadonlyArray<{ id: string }> }) =>
+    out.films.map((film) => film.id)
+
+  test('without a Parecido, the strip says only how many passed', async () => {
+    const fixture = useFixture()
+    const out = await recommend(fixture, {
+      attendees: ['dono'],
+      count: 10,
+      maxDuration: 86,
+    })
+    const cartaz = await fixture.ok(billboard({ session: out.session.id }))
+
+    expect(out.films).toHaveLength(1)
+    expect(cartaz.billboard.shortfall).toBe(
+      'Só 1 filme passou nas Restrições, dos 10 pedidos.',
     )
   })
 
-  test('the same Climas, in another order or case, keep the list', async () => {
-    const fixture = useFixture()
-    const { first, id } = await openTen(fixture, { moods: ['leve', 'tenso'] })
-    const stays = first.films[1]!.id
+  // Director cap
 
-    const second = await redoTen(fixture, id, {
-      moods: ['Tenso', 'leve'],
-      keep: [stays],
+  // At most 2 films per director (#1115, map #1070): in a Session's list, a
+  // third film by a director already there twice goes below the list, and the
+  // next film takes its place. It only reorders: a short list still fills.
+
+  const directorsOf = (() => {
+    const byFilm = new Map<string, string[]>()
+    const rows = readFileSync(
+      join(ROOT, 'tests/fixture/catalogo/arestas.csv'),
+      'utf8',
+    )
+      .trim()
+      .split('\n')
+      .slice(1)
+    for (const row of rows) {
+      const [film, predicate, entity] = row.split(',')
+      if (predicate !== 'diretor' || film === undefined || entity === undefined)
+        continue
+      byFilm.set(film, [...(byFilm.get(film) ?? []), entity])
+    }
+    return (film: string) => byFilm.get(film) ?? []
+  })()
+
+  const HELENA = 'Q9000001'
+
+  const helenaIn = (films: ReadonlyArray<{ id: string }>) =>
+    films.filter(({ id }) => directorsOf(id).includes(HELENA)).map((f) => f.id)
+
+  test('the cap never shortens a list: with only one director left, her films fill it', async () => {
+    const fixture = useFixture()
+    const out = await fixture.ok(
+      recommendSession({ attendees: ['iara'], withPeople: [HELENA], count: 4 }),
+    )
+
+    expect(out.films).toHaveLength(4)
+    expect(helenaIn(out.films)).toHaveLength(4)
+    expect(out.shortfall).toBeUndefined()
+  })
+
+  test('an Indicação is never removed by the cap', async () => {
+    const fixture = useFixture()
+    const owner = { owner: 'vera' }
+    const opened = await fixture.ok(
+      recommendSession({ attendees: ['vera'], count: 10 }),
+      undefined,
+      owner,
+    )
+    expect(helenaIn(opened.films)).toHaveLength(2)
+    const third = [
+      'tt9000101',
+      'tt9000102',
+      'tt9000103',
+      'tt9000104',
+      'tt9000105',
+    ].find((id) => !opened.films.some((f) => f.id === id))!
+
+    const redone = await fixture.ok(
+      nominateFilm({ session: opened.session.id, person: 'vera', film: third }),
+      undefined,
+      owner,
+    )
+
+    expect(redone.films.map((f) => f.id)).toContain(third)
+    expect(helenaIn(redone.films)).toHaveLength(3)
+  })
+
+  // Tag removed
+
+  // What a tag Restrição removed, and the Session's Exceções (#537, map
+  // #454): the version records the films `no_sad`, `no_slow`, `no_mood`,
+  // `no_violence` and the tag Vetos took out among those that would reach the
+  // first `[constraints] on_demand_reach` places, with the tag that took each.
+  // A film in the Session's `exceptions` passes every tag Restrição, and a
+  // Mantido everyone voted yes to survives a tag Restrição a redo adds.
+  // Fixture: Pequenos Milagres has "sad" by 5 users in tags.csv; Deserto
+  // Branco "tearjerker" 0.6 in the Tag Genome; Fim de Tarde has the Holocaust
+  // as Wikidata theme (see no-sad.test.ts).
+
+  const PEQUENOS_MILAGRES = 'tt9000601'
+
+  const DESERTO_BRANCO = 'tt9000701'
+
+  test('a sad film in the reach is listed in `removed` with the tag that took it', async () => {
+    const fixture = useFixture()
+    const out = await recommend(fixture, {
+      attendees: ['dono'],
+      noSad: true,
     })
 
-    expect(second.kept).toEqual([stays])
+    expect(ids(out)).not.toContain(PEQUENOS_MILAGRES)
+    expect(out.removed).toEqual(
+      expect.arrayContaining([
+        { filmId: PEQUENOS_MILAGRES, constraint: 'no_sad', tag: 'sad' },
+        { filmId: DESERTO_BRANCO, constraint: 'no_sad', tag: 'tearjerker' },
+      ]),
+    )
+    expect(front(fixture, out.session.id)['removed']).toEqual(out.removed)
   })
 
-  test('what the Dono swapped stays swapped under the new Clima', async () => {
+  test('a film in the exceptions passes the tag Restrição, and the next redo keeps it', async () => {
     const fixture = useFixture()
-    const { first, id } = await openTen(fixture)
-    const swapped = first.films[1]!.id
-    await swapOnCartaz(fixture, id, [swapped])
+    const first = await recommend(fixture, {
+      attendees: ['dono'],
+      noSad: true,
+      count: 100,
+    })
+    const back = await recommend(fixture, {
+      session: first.session.id,
+      attendees: ['dono'],
+      noSad: true,
+      exceptions: [PEQUENOS_MILAGRES],
+    })
 
-    const second = await redoTen(fixture, id, { moods: ['assustador'] })
+    expect(ids(back)).toContain(PEQUENOS_MILAGRES)
+    expect((back.removed ?? []).map((r) => r.filmId)).not.toContain(
+      PEQUENOS_MILAGRES,
+    )
+    expect(front(fixture, back.session.id)['context'].constraints).toEqual(
+      expect.arrayContaining([
+        { name: 'exceptions', films: [PEQUENOS_MILAGRES] },
+      ]),
+    )
 
-    expect(ids(second)).not.toContain(swapped)
-    expect(second.dropped?.filter((s) => s.id === swapped)).toMatchObject([
-      { cause: 'swapped' },
-    ])
+    const next = await recommend(fixture, {
+      session: first.session.id,
+      attendees: ['dono'],
+      noSad: true,
+    })
+    expect(ids(next)).toContain(PEQUENOS_MILAGRES)
+    expect(
+      (await fixture.ok(sessionRequestEditDraft(first.session.id))).exceptions,
+    ).toEqual([PEQUENOS_MILAGRES])
+  })
+
+  test('a Mantido everyone voted yes to survives a newly added tag Restrição, with a warning', async () => {
+    const fixture = useFixture()
+    const first = await recommend(fixture, {
+      attendees: ['dono'],
+      count: 100,
+    })
+    expect(ids(first)).toContain(PEQUENOS_MILAGRES)
+    await fixture.ok(
+      castVotes({
+        session: first.session.id,
+        person: 'bruno',
+        version: 1,
+        votes: [{ film: PEQUENOS_MILAGRES, vote: 'yes' }],
+      }),
+    )
+
+    const redone = await recommend(fixture, {
+      session: first.session.id,
+      attendees: ['dono'],
+      keep: ids(first),
+      noSad: true,
+    })
+
+    expect(ids(redone)).toContain(PEQUENOS_MILAGRES)
+    expect(redone.warnings.join('\n')).toContain('Pequenos Milagres')
+  })
+
+  // Panel
+
+  // The Painel [panel] in the Session (#481): the version keeps the steps off
+  // the default in `context.panel`, a refazer without a panel keeps them, and
+  // another panel replaces the whole list, as another Clima does (#179).
+
+  const panelRecommend = async (
+    fixture: Fixture,
+    request: Partial<RecommendSessionRequest>,
+  ): Promise<SessionRecommendation> =>
+    JSON.parse(
+      JSON.stringify(
+        await fixture.ok(
+          recommendSession({ attendees: ['dono'], count: 10, ...request }),
+        ),
+      ),
+    ) as SessionRecommendation
+
+  const context = (fixture: Fixture, id: string): Record<string, unknown> => {
+    const text = fixture.docs.read(`sessions/${id}.md`)
+    const front = yamlToJson(
+      parseYaml(text.slice(4, text.indexOf('\n---', 4))),
+    ) as Record<string, Record<string, unknown>>
+    return front['context'] ?? {}
+  }
+
+  describe('the Painel in the Session', () => {
+    test('the version keeps the steps off the default, and only them', async () => {
+      const fixture = useFixture()
+      const off = await panelRecommend(fixture, { panel: { popularity: 5 } })
+      const at = await panelRecommend(fixture, { panel: { popularity: 3 } })
+
+      expect(off.panel).toEqual({ popularity: 5 })
+      expect(context(fixture, off.session.id)['panel']).toEqual({
+        popularity: 5,
+      })
+      expect(at.panel).toBeUndefined()
+      expect(context(fixture, at.session.id)).not.toHaveProperty('panel')
+    })
+
+    test('a refazer without a panel keeps the version’s, and the kept films', async () => {
+      const fixture = useFixture()
+      const first = await panelRecommend(fixture, { panel: { popularity: 5 } })
+      const id = first.session.id
+      const stays = first.films[1]!.id
+
+      const second = await panelRecommend(fixture, {
+        session: id,
+        keep: [stays],
+      })
+
+      expect(second.panel).toEqual({ popularity: 5 })
+      expect(second.kept).toEqual([stays])
+      expect(context(fixture, id)['panel']).toEqual({ popularity: 5 })
+    })
+  })
+
+  describe('a retired slider in the Session', () => {
+    const withVariety = (fixture: Fixture, id: string) => {
+      const file = `sessions/${id}.md`
+      const text = fixture.docs.read(file)
+      expect(text).toContain('panel: {popularity: 5}')
+      fixture.docs.write(
+        file,
+        text.replace(
+          'panel: {popularity: 5}',
+          'panel: {popularity: 5, variety: 5}',
+        ),
+      )
+    }
+
+    test('a version with variety reads as the default, and the refazer keeps the list', async () => {
+      const fixture = useFixture()
+      const first = await panelRecommend(fixture, { panel: { popularity: 5 } })
+      const id = first.session.id
+      withVariety(fixture, id)
+      expect(context(fixture, id)['panel']).toEqual({
+        popularity: 5,
+        variety: 5,
+      })
+      const stays = first.films[1]!.id
+
+      const asked = await fixture.ok(sessionRedoRequest(id))
+      const { panel } = await fixture.ok(billboardModel({ session: id }))
+      const second = await panelRecommend(fixture, {
+        session: id,
+        panel: asked.panel,
+        keep: [stays],
+      })
+
+      expect(asked.panel).toEqual({ popularity: 5 })
+      expect(panel).toEqual({ popularity: 5 })
+      expect(second.panel).toEqual({ popularity: 5 })
+      expect(second.kept).toEqual([stays])
+      expect(context(fixture, id)['panel']).toEqual({ popularity: 5 })
+    })
+  })
+})
+
+describe('votes', () => {
+  // Votes
+
+  // The Votos of the group swipe (#182): each Presente says yes or no to the
+  // films of the screen through the Link da Sessão. A no is a Trocar from
+  // that Presente; there is no Ordem (#1529; the turns are in
+  // vote-loop.test.ts). Votos are no Fato and never touch taste.
+
+  const open = async (fixture: Fixture) => {
+    const out = await fixture.ok(
+      recommendSession({ attendees: ['dono', 'iara'] }),
+    )
+    const attendees: string[] = front(fixture, out.session.id).attendees
+    return {
+      id: out.session.id,
+      f: out.films.map((film) => film.id),
+      attendees,
+    }
+  }
+
+  const vote = async (
+    fixture: Fixture,
+    request: CastVotesRequest,
+  ): Promise<CastVotes> =>
+    JSON.parse(
+      JSON.stringify(await fixture.ok(castVotes(request))),
+    ) as CastVotes
+
+  const front = (fixture: Fixture, id: string) => {
+    const text = fixture.docs.read(doc('sessions', `${id}.md`))
+    return yamlToJson(
+      parseYaml(text.slice(4, text.indexOf('\n---', 4))),
+    ) as Record<string, any>
+  }
+
+  describe('castVotes', () => {
+    test('a closed Session takes no vote', async () => {
+      const fixture = useFixture()
+      const { id, f } = await open(fixture)
+      await fixture.ok(recordFeedback({ session: id, film: f[0]! }))
+
+      const out = await fixture.run(
+        castVotes({
+          session: id,
+          person: 'iara',
+          version: 1,
+          votes: [{ film: f[1]!, vote: 'no' }],
+        }),
+      )
+
+      expect(out.output).toMatchObject({ error: { code: 'closed_session' } })
+    })
+
+    test('a Nunca mais is her no and a film Veto on her at once (#400)', async () => {
+      const fixture = useFixture()
+      const { id, f } = await open(fixture)
+
+      const out = await vote(fixture, {
+        session: id,
+        person: 'iara',
+        version: 1,
+        votes: [
+          { film: f[0]!, vote: 'yes' },
+          { film: f[2]!, vote: 'yes' },
+        ],
+        never: [f[2]!],
+      })
+
+      expect(out.regenerate).toBe(true)
+      expect(out.dropped).toEqual([
+        expect.objectContaining({ id: f[2], cause: 'swapped' }),
+      ])
+      expect(out.vetoes).toEqual([
+        expect.objectContaining({ person: 'iara', film: f[2], new: true }),
+      ])
+      const { frontmatter } = await fixture.ok(readSession(id))
+      expect(latestVotes(frontmatter, 'iara').get(f[2]!)).toBe('no')
+      const iara = await fixture.ok(personView('iara'))
+      expect(iara.vetoes).toEqual([
+        expect.objectContaining({ text: 'nunca mais', target: f[2] }),
+      ])
+    })
+  })
+
+  // Vote loop
+
+  // The voting loop (#1529): each Presente is dealt a turn of the list's
+  // size, which starts with the films the others said yes to and is filled
+  // with films nobody voted on, in the screen's order. Her turn ends once she
+  // answered every film and gave a yes; with only nãos she gets more. It
+  // loops until the match; with no match when the films run out, the film
+  // with the most yes wins. There is no Ordem.
+
+  const voteLoopOpen = async (
+    fixture: Fixture,
+    attendees = ['dono', 'iara', 'teo'],
+    count?: number,
+  ) => {
+    const out = await fixture.ok(
+      recommendSession({ attendees, ...(count !== undefined && { count }) }),
+    )
+    const model = await fixture.ok(billboardModel({ session: out.session.id }))
+    return {
+      id: out.session.id,
+      f: out.films.map((film) => film.id),
+      owner: model.attendees.find((p) => p.slug !== 'iara' && p.slug !== 'teo')!
+        .slug,
+    }
+  }
+
+  const voteLoopVote = (
+    fixture: Fixture,
+    session: string,
+    person: string,
+    yes: ReadonlyArray<string>,
+    no: ReadonlyArray<string> = [],
+    deck?: ReadonlyArray<string>,
+  ): Promise<CastVotes> =>
+    fixture.ok(
+      castVotes({
+        session,
+        person,
+        version: 1,
+        votes: [
+          ...yes.map((film) => ({ film, vote: 'yes' as const })),
+          ...no.map((film) => ({ film, vote: 'no' as const })),
+        ],
+        ...(deck !== undefined && { deck }),
+      }),
+    )
+
+  const frontOf = async (fixture: Fixture, id: string) =>
+    (await fixture.ok(readSession(id))).frontmatter
+
+  const ids = (deck: ReadonlyArray<{ readonly id: string }>) =>
+    deck.map((film) => film.id)
+
+  describe('the voting loop', () => {
+    test.each(['want', 'willing'] as const)(
+      'a shared %s counts as yes and survives a reread',
+      async (response) => {
+        const fixture = useFixture()
+        const { id, f, owner } = await voteLoopOpen(fixture, ['dono', 'iara'])
+        const film = f[0]!
+        for (const person of [owner, 'iara']) {
+          await fixture.ok(
+            castVotes({
+              session: id,
+              person,
+              version: 1,
+              votes: [
+                {
+                  film,
+                  vote: 'yes',
+                  response: person === owner ? response : 'willing',
+                },
+              ],
+            }),
+          )
+        }
+        const front = await frontOf(fixture, id)
+        expect(sharedResponses(front)[film]).toEqual({
+          [owner]: response,
+          iara: 'willing',
+        })
+        expect((await fixture.ok(sessionTonight(id)))?.film).toBe(film)
+      },
+    )
+    test('a turn has the size of the list asked', async () => {
+      const fixture = useFixture()
+      const five = await voteLoopOpen(fixture)
+      expect(turnSize(await frontOf(fixture, five.id))).toBe(5)
+      const three = await voteLoopOpen(fixture, ['dono', 'iara'], 3)
+      expect(turnSize(await frontOf(fixture, three.id))).toBe(3)
+    })
+
+    test('a não takes the film out of every deck, and the redo fills the turn', async () => {
+      const fixture = useFixture()
+      const { id, f, owner } = await voteLoopOpen(fixture)
+      const out = await voteLoopVote(fixture, id, 'iara', [f[1]!], [f[0]!])
+      const redone = await fixture.ok(
+        recommendSession({
+          session: id,
+          attendees: [owner, 'iara', 'teo'],
+          keep: [out.keep.join(',')],
+        }),
+      )
+      const fresh = redone.films
+        .map((film) => film.id)
+        .find((x) => !f.includes(x))
+      const deck = ids(nextDeck(await frontOf(fixture, id), 'teo'))
+      expect(deck).toHaveLength(5)
+      expect(deck[0]).toBe(f[1])
+      expect(deck).not.toContain(f[0])
+      expect(deck).toContain(fresh)
+    })
+  })
+
+  describe('the voting loop, when it ends', () => {
+    test('the suggestion is the film with the most yes, not the first with one', async () => {
+      const fixture = useFixture()
+      const { id, f } = await voteLoopOpen(fixture)
+      await voteLoopVote(fixture, id, 'iara', [f[0]!, f[3]!])
+      await voteLoopVote(fixture, id, 'teo', [f[3]!])
+
+      expect((await fixture.ok(sessionTonight(id)))?.film).toBe(f[3])
+    })
+  })
+
+  // Pairwise
+
+  // Perguntas par a par [pairwise questions] (#181): a Presente answers "which
+  // of the two did you like more?" through the Link da Sessão. The pairs come
+  // from the films she has no Já visto for, by the entropy of their MovieLens
+  // ratings times the log of how many there are (Rashid et al. 2002), then by
+  // IMDb votes; the answers wait in the Session until the Dono records them
+  // (the chosen film a weak Nota, the other a Já visto) or discards them.
+
+  const pairwiseOpen = async (fixture: Fixture) =>
+    (
+      await fixture.ok(
+        recommendSession({ attendees: ['dono', 'teo', 'quim'], count: 2 }),
+        {},
+        { owner: 'bruno' },
+      )
+    ).session.id
+
+  const rows = async (fixture: Fixture, sql: string) =>
+    (await fixture.ok(consult(sql))).rows
+
+  describe('pairwiseQuestions', () => {
+    test('only for a Presente with fewer Notas than `min_ratings`: a guest or someone new', async () => {
+      const fixture = useFixture()
+      const session = await pairwiseOpen(fixture)
+      const fewer = weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 5')
+      const asked = async (person: string) =>
+        (await fixture.ok(pairwiseQuestions({ session, person }), fewer)).pairs
+
+      // Bruno has 11 Notas, his own scale; Quim has 4 and Teo none.
+      expect(await asked('bruno')).toEqual([])
+      expect(await asked('quim')).toHaveLength(10)
+      expect(await asked('teo')).toHaveLength(10)
+    })
+  })
+
+  describe('answerPairwise', () => {
+    test('refuses a pair it did not ask and a choice outside the pair', async () => {
+      const fixture = useFixture()
+      const session = await pairwiseOpen(fixture)
+      const answer = (
+        films: readonly [string, string],
+        choice: string | null,
+      ) =>
+        fixture.run(answerPairwise({ session, person: 'teo', films, choice }))
+
+      for (const refused of [
+        await answer(['tt9000201', 'tt9000702'], 'tt9000201'),
+        await answer(['tt9000201', 'tt9000101'], 'tt9000702'),
+      ])
+        expect(refused.output).toMatchObject({
+          error: { code: 'invalid_usage' },
+        })
+      expect((await answer(['tt9000101', 'tt9000201'], null)).exitCode).toBe(0)
+      expect(
+        (await answer(['tt9000201', 'tt9000101'], 'tt9000201')).output,
+      ).toMatchObject({ error: { code: 'invalid_usage' } })
+    })
+  })
+
+  /** A Session where Teo answered three pairs and Quim one. */
+  const answered = async (fixture: Fixture) => {
+    const session = await pairwiseOpen(fixture)
+    for (const [films, choice] of [
+      [['tt9000201', 'tt9000101'], 'tt9000101'],
+      [['tt9000702', 'tt9000105'], null],
+      [['tt9000601', 'tt9000202'], 'tt9000601'],
+    ] as const)
+      await fixture.ok(
+        answerPairwise({ session, person: 'teo', films, choice }),
+      )
+    await fixture.ok(
+      answerPairwise({
+        session,
+        person: 'quim',
+        films: ['tt9000101', 'tt9000702'],
+        choice: 'tt9000702',
+      }),
+    )
+    return session
+  }
+
+  /** The Dono records Teo's answers. */
+  const decideTeo = (fixture: Fixture, session: string) =>
+    fixture.ok(
+      decidePairwise({ session, person: 'teo', record: true }),
+      {},
+      { owner: 'bruno' },
+    )
+
+  describe('decidePairwise', () => {
+    test('a Nota from an answer stays weak in favour, whatever its percentile', async () => {
+      const fixture = useFixture()
+      const session = await answered(fixture)
+      // Six low Notas: on her own scale (minimum 5), a 3,5 is her top 20%,
+      // moderate in favour; an answer only says which of two she liked more.
+      await fixture.ok(
+        personRate({
+          person: 'teo',
+          ratings: [
+            { film: 'tt9000301', rating: 2 },
+            { film: 'tt9000302', rating: 2 },
+            { film: 'tt9000303', rating: 3 },
+            { film: 'tt9000401', rating: 3 },
+            { film: 'tt9000402', rating: 4 },
+            { film: 'tt9000403', rating: 4 },
+          ],
+        }),
+      )
+      await decideTeo(fixture, session)
+      // From her file: the Nota keeps its mark, whatever the Fonte says.
+      await fixture.ok(rebuild)
+
+      const source = `perguntas par a par ${session}`
+      const { films } = await fixture.ok(
+        recommend({ attendees: ['teo'], count: 50 }),
+        weightsWith(fixture, 'min_ratings = 20', 'min_ratings = 5'),
+      )
+      const evidence = films.flatMap((film) => film.evidence['teo'] ?? [])
+      // The seeds on other films; the answered films carry the Já visto.
+      const seeds = evidence.filter(
+        (e) => e.source === source && e.text !== 'já viu',
+      )
+      expect(seeds.length).toBeGreaterThan(0)
+      for (const seed of seeds) {
+        expect(seed.strength).toBe('weak')
+        expect(seed.contribution).toBeGreaterThan(0)
+      }
+      // Nor is it a Nota alta for the aggregated metadata: those lines name
+      // her own top Notas, never an answered film.
+      const high = evidence.filter((e) => e.text.includes('nota alta'))
+      expect(high.length).toBeGreaterThan(0)
+      for (const line of high) {
+        expect(line.text).not.toContain('O Farol de Areia')
+        expect(line.text).not.toContain('Pequenos Milagres')
+      }
+    })
+
+    test("the Dono's no drops the answers and writes no taste", async () => {
+      const fixture = useFixture()
+      const session = await answered(fixture)
+
+      expect(
+        await fixture.ok(
+          decidePairwise({ session, person: 'quim', record: false }),
+          {},
+          { owner: 'bruno' },
+        ),
+      ).toEqual({
+        person: 'quim',
+        added: 0,
+      })
+      expect(
+        (await fixture.ok(pairwiseAnswers(session))).map((a) => a.person),
+      ).toEqual(['teo'])
+      expect(
+        await rows(
+          fixture,
+          "SELECT filme_id FROM ja_vistos WHERE pessoa = 'quim' AND fonte LIKE 'perguntas%'",
+        ),
+      ).toEqual([])
+    })
   })
 })

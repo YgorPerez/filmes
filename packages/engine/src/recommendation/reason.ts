@@ -1,24 +1,19 @@
-// The Motivo [reason] of a recommended film (#183): what its strongest
-// Evidence for it says, in a word the Cartaz can put a title on.
-//
-// The Evidence lines are read back from their wording, which lives with each
-// path: the content path (`signals/content.ts`: "dirigido por X, como 3
-// filmes a que deu nota alta" and "deu 10 de 10 a F, também de X"; "com fotografia
-// de X" goes before "com X" and its "também com X"), Declarados and
-// Relatos about an entity (`signals/stated.ts`: `disse "..."; dirigido por
-// X`), the MovieLens neighbours (`signals/neighbors.ts`: "deu 10 de 10 a
-// F; das 1.000 pessoas...", and an Escolha de grupo's "escolheu o grupo de
-// ...; das 1.000 pessoas que deram 8 ou mais a F...") and the taste
-// neighbours (`wording.ts`). Any other line
-// (Já visto, a film line, a guess) is no Motivo.
-//
-// Only Evidence for the film counts: its contribution is positive. The
-// strongest wins, a Wikidata genre's high Notas only with no other line
-// (#1088); on a tie, the first Presente's, then her first line. The
-// Presentes who share a Motivo are every one with a line for the film that
-// reads as the same Motivo.
+import type { EvidenceJson } from '../evidence/ruler.ts'
 
-import type { EvidenceJson } from '../evidence/Evidence.ts'
+// The Motivo [reason] of a recommended film (#183): what its strongest Evidence for it says, in a word the Cartaz
+// can put a title on.
+//
+// The Evidence lines are read back from their wording, which lives with each path: the content path
+// (`signals/content.ts`: "dirigido por X, como 3 filmes a que deu nota alta" and "deu 10 de 10 a F, também de X";
+// "com fotografia de X" goes before "com X" and its "também com X"), Declarados and Relatos about an entity
+// (`signals/stated.ts`: `disse "..."; dirigido por X`), the MovieLens neighbours (`signals/neighbors.ts`: "deu 10
+// de 10 a F; das 1.000 pessoas...", and an Escolha de grupo's "escolheu o grupo de ...; das 1.000 pessoas que deram
+// 8 ou mais a F...") and the taste neighbours (`wording.ts`). Any other line (Já visto, a film line, a guess) is no
+// Motivo.
+//
+// Only Evidence for the film counts: its contribution is positive. The strongest wins, a Wikidata genre's high
+// Notas only with no other line (#1088); on a tie, the first Presente's, then her first line. The Presentes who
+// share a Motivo are every one with a line for the film that reads as the same Motivo.
 
 /** What a film's Motivo is about: an entity she likes ("Christopher
  * Nolan", "faroeste"), a film she liked ("Fronteira (2008)") or her taste
@@ -35,16 +30,14 @@ export interface FilmReason {
 
 type Line = Pick<EvidenceJson, 'text' | 'kind' | 'contribution'>
 
-// A line of a Session from before #272 says "deu 5 a" and "deram 4 ou
-// mais"; the Motivo reads both.
+// A line of a Session from before #272 says "deu 5 a" and "deram 4 ou mais"; the Motivo reads both.
 const SEED = String.raw`(?:deu [\d,]+(?: de 10)? a|disse que ama|segundo o Dono, ama)`
 const HIGH = String.raw`como \d+ (?:filmes?|séries?|títulos?) a que deu nota alta`
-// A Nota under 8 of 10 that her percentile reads for her says so after the
-// film (`OWN_SCALE_TEXT`, #272), and its share says it whole.
+// A Nota under 8 of 10 that her percentile reads for her says so after the film (`OWN_SCALE_TEXT`, #272), and its
+// share says it whole.
 const OWN = String.raw`(?:, uma das notas mais altas que dá)?`
-// What links a seed to the film, by the words before the entity. A longer
-// wording comes before the shorter one it starts with ("também com
-// fotografia de" before "também com"): the alternation tries them in order.
+// What links a seed to the film, by the words before the entity. A longer wording comes before the shorter one it
+// starts with ("também com fotografia de" before "também com"): the alternation tries them in order.
 const SEED_LINK: Readonly<Record<string, ReasonLink>> = {
   'também de': 'director',
   'também escrito por': 'writer',

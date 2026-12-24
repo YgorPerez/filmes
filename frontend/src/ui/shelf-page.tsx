@@ -1,25 +1,57 @@
-import { filmPath } from '#/content/releases-address'
-import type { ShelfFilm } from '#/platform/shelves'
+import { useState, type ComponentProps, type ReactNode } from 'react'
+import { TextField } from './ds/field'
+import { FilmIdentity, Shelf, type Film } from '@filmes/finder/screens'
+import { FilmCard, MarkedCards } from './home'
+import type { CardMarks, CardSends } from './card-marks'
+import { CardMenu } from './ds/card-menu'
+import { AppLink } from './ds/button'
+import {
+  listOf,
+  RELEASE_MINIMUMS,
+  releasesHref,
+  type ReleasesSearch,
+  tmdbFilmUrl,
+} from '#/content/paths'
+import type { ShelfFilm } from '#/platform/sessions'
 import { buttonClass } from './ds/button-class'
-import { EmptyState } from './ds/empty-state'
-import { LoadMore } from './ds/load-more'
-import { PosterCard, PosterCardSkeleton } from './ds/poster-card'
+import { EmptyState } from './ds/notice'
+import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
+import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
+import { cardLabel } from '@filmes/finder/home'
+import { starsAmount, starsText } from '@filmes/finder/stars'
+import { titleFacts } from '@filmes/finder/title-facts'
+import { CARD_LINK, FinderCard, FinderCardSkeleton } from './ds/finder-card'
 import { SkeletonText } from './ds/skeleton'
-import type { MorePages } from './kit/more-button'
-import { VirtualGrid, type GridColumns } from './kit/virtual-grid'
-import { SHELF_PAGE } from './shelves.copy'
-import { SocialPage } from './social-page'
+import { type MorePages, SocialPage } from './feed'
+import { SHELF_PAGE } from './session-actions'
+import type { ReleasesPage } from '#/platform/open-releases'
+import { cx } from './ds/cx'
+import { Icon } from './ds/icons'
+import { usePosterImage } from './poster-grid'
+import { GalleryPoster, QuickMenu, type Choice } from './gallery'
+import { ListFilterControls, TriToggle } from './list-filters'
+import type { Release } from '@filmes/engine'
+import { shortDate } from './dates'
+import { readReleases } from '#/content/gallery'
+import { rateModeHref } from '#/content/gallery-search'
+import {
+  DisplayButton,
+  ExploreHeader,
+  FiltersButton,
+  HighlightChips,
+  KindChips,
+  RateLink,
+} from './explore-header'
+import { useVisitorSignIn } from './visitor-sign-in'
 
-// A shelf's own page (#1479): `/prateleiras/<slug>`, where "Ver todos" of
-// a Hoje row leads. Every film the shelf keeps (up to 100), in her taste
-// order (the Recomendação's), as a grid of posters that grows as it
-// scrolls, as the Galeria's (#894): the next page comes when its end nears
-// the screen, and "Mais filmes" at the foot asks for it by hand. The way
-// back is Hoje, and the bar marks Hoje's tab.
+// A shelf's own page (#1479): `/prateleiras/<slug>`, where "Ver todos" of a Hoje row leads. Every film the shelf
+// keeps (up to 100), in her taste order (the Recomendação's), as a grid of posters that grows as it scrolls, as the
+// Galeria's (#894): the next page comes when its end nears the screen, and "Mais filmes" at the foot asks for it by
+// hand. The way back is Hoje, and the bar marks Hoje's tab.
 
 /** The grid's columns, as its classes lay them out. */
 const COLUMNS: GridColumns = [
-  { from: 0, count: 3 },
+  { from: 0, count: 2 },
   { from: 560, count: 4 },
 ]
 
@@ -27,7 +59,7 @@ const COLUMNS: GridColumns = [
 const POSTER_ROW = 250
 
 /** The pages read so far, as one. */
-export type ShelfScreenPage = {
+type ShelfScreenPage = {
   readonly title: string
   readonly total: number
   readonly films: ReadonlyArray<ShelfFilm>
@@ -39,8 +71,11 @@ const BACK = { href: '/', label: SHELF_PAGE.back }
 export function ShelfScreen({
   page,
   more,
+  sends,
 }: {
   page: ShelfScreenPage
+  /** What the cards post (#2968). */
+  sends?: CardSends
   /** The next page; none, the grid holds what it has. */
   more?: MorePages
 }) {
@@ -52,28 +87,27 @@ export function ShelfScreen({
       lead={SHELF_PAGE.lead(page.total)}
       back={BACK}
     >
-      <VirtualGrid
-        items={page.films}
-        keyOf={(film) => film.id}
-        columns={COLUMNS}
-        estimateRow={POSTER_ROW}
-        onEnd={auto}
-        label={SHELF_PAGE.grid(page.title)}
-        ordered
-        className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4"
-        renderItem={(film, i) => (
-          <PosterCard
-            href={filmPath(film.id)}
-            film={{
-              title: film.title,
-              year: film.year,
-              posterUrl: film.poster,
-              predicted: film.predicted,
-            }}
-            priority={i < 6}
-          />
-        )}
-      />
+      <MarkedCards sends={sends}>
+        <Shelf
+          films={page.films}
+          grid={(films, render) => (
+            <VirtualGrid
+              items={films}
+              keyOf={(film) => film.id}
+              columns={COLUMNS}
+              estimateRow={POSTER_ROW}
+              onEnd={auto}
+              label={SHELF_PAGE.grid(page.title)}
+              ordered
+              className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4"
+              renderItem={render}
+            />
+          )}
+          card={(film, priority) => (
+            <FilmCard film={film} priority={priority} />
+          )}
+        />
+      </MarkedCards>
       {hasMore && (
         <LoadMore
           loading={more.loading}
@@ -90,9 +124,9 @@ export function ShelfScreen({
 export function ShelfSkeleton() {
   return (
     <SocialPage title={<SkeletonText width="45%" />} back={BACK} busy>
-      <div className="grid grid-cols-3 gap-x-3 gap-y-5 min-[560px]:grid-cols-4">
+      <div className="grid grid-cols-2 gap-x-3 gap-y-5 min-[560px]:grid-cols-4">
         {[0, 1, 2, 3, 4, 5].map((n) => (
-          <PosterCardSkeleton key={n} />
+          <FinderCardSkeleton key={n} />
         ))}
       </div>
     </SocialPage>
@@ -108,13 +142,743 @@ export function UnknownShelf() {
         icon="film"
         title={unknown.title}
         action={
-          <a href="/" className={buttonClass({ variant: 'secondary' })}>
+          <AppLink href="/" className={buttonClass({ variant: 'secondary' })}>
             {unknown.home}
-          </a>
+          </AppLink>
         }
       >
         {unknown.lead}
       </EmptyState>
     </SocialPage>
+  )
+}
+
+const RELEASES = {
+  search: 'Buscar pelo título em português ou original',
+  placeholder: 'Buscar lançamentos',
+  noMatch: 'Nenhum lançamento encontrado. Tente outro título.',
+  sections: { now: 'Nos cinemas', coming: 'Chegando' },
+  empty: {
+    now: 'Nada nos cinemas agora.',
+    coming: 'Nada estreando nos próximos meses.',
+  },
+  /** Ordenar's choices (#1543). */
+  sort: {
+    popularidade: 'Popularidade',
+    data: 'Data',
+    nota: 'Nota prevista',
+  },
+  /** The filter row (#1543). */
+  filters: {
+    genre: 'Gênero',
+    where: 'Onde assistir',
+    cinema: 'Cinema',
+    justWatch: 'dados: JustWatch',
+    predicted: 'Nota prevista',
+    any: 'Tanto faz',
+    atLeast: (n: number) => `${starsAmount(n)} ou mais`,
+    predictedChip: (n: number) => `Prevista ${starsText(n)}+ estrelas`,
+    list: 'Na minha lista',
+    seenAny: 'Tanto faz',
+    seenYes: 'Já vi',
+    seenNo: 'Não vi',
+  },
+  /** With Na minha lista, Já vi or Nota prevista mínima on (#1543). */
+  outside: (n: number) =>
+    n === 1
+      ? '1 filme fora do Catálogo ficou de fora: não sabemos se você o viu nem a sua Nota prevista.'
+      : `${n} filmes fora do Catálogo ficaram de fora: não sabemos se você os viu nem a sua Nota prevista.`,
+  /** The filters left nothing. */
+  filteredEmpty: 'Nenhum lançamento com esses filtros',
+  filteredEmptyHint: 'Tire um filtro ou troque os outros.',
+  clearFilters: 'Tirar os filtros',
+  count: (n: number) => (n === 1 ? '1 filme' : `${n} filmes`),
+  tmdb: 'no TMDB',
+  tmdbLabel: (title: string) => `${title} no TMDB`,
+  noSourceTitle: 'O TMDB não respondeu',
+  noSource:
+    'Os lançamentos vêm do TMDB, que não respondeu agora. Tente de novo daqui a pouco.',
+  failed: 'Não deu para carregar os lançamentos agora',
+  failedHint: 'Tente de novo daqui a pouco.',
+} as const
+
+// The Lançamentos' filter row (#1543): Gênero (TMDB's genres of the window's releases), Onde assistir (Cinema, or one
+// of the services of the Galeria's row), Nota prevista mínima, Na minha lista, Já vi as the toggle triplo, and
+// Ordenar (Data, Nota prevista). The same chips and menus as Explorar's Catálogo; every choice is a link to the page
+// with it, and with `go` a tap stays on the page.
+
+type Go = (next: ReleasesSearch) => void
+
+/** The query with one value set, or dropped when it is `undefined`. */
+function withValue<K extends keyof ReleasesSearch>(
+  search: ReleasesSearch,
+  key: K,
+  value: ReleasesSearch[K] | undefined,
+): ReleasesSearch {
+  const { [key]: _gone, ...rest } = search
+  return value === undefined ? rest : { ...rest, [key]: value }
+}
+
+/** The query with `value` turned on or off in a comma list field. */
+function toggled(
+  search: ReleasesSearch,
+  key: 'genero' | 'onde',
+  value: string,
+): ReleasesSearch {
+  const now = listOf(search[key])
+  const next = now.includes(value)
+    ? now.filter((v) => v !== value)
+    : [...now, value]
+  return withValue(search, key, next.length === 0 ? undefined : next.join(','))
+}
+
+const listChoices = (
+  search: ReleasesSearch,
+  key: 'genero' | 'onde',
+  values: ReadonlyArray<{ value: string; label: string }>,
+): Choice<ReleasesSearch>[] => {
+  const on = new Set(listOf(search[key]))
+  return values.map(({ value, label }) => ({
+    key: value,
+    label,
+    on: on.has(value),
+    next: toggled(search, key, value),
+  }))
+}
+
+/** Na minha lista: a chip that is a link, on or off. */
+function ListChip({ search, go }: { search: ReleasesSearch; go?: Go }) {
+  const on = search.lista === 'sim'
+  const next = withValue(search, 'lista', on ? undefined : 'sim')
+  return (
+    <AppLink
+      href={releasesHref(next)}
+      aria-current={on ? 'true' : undefined}
+      onClick={
+        go &&
+        ((event) => {
+          if (event.metaKey || event.ctrlKey || event.shiftKey) return
+          event.preventDefault()
+          go(next)
+        })
+      }
+      className={cx(
+        'inline-flex min-h-11 items-center gap-1 rounded-sm border-(length:--border-width-stroke) px-3 font-ui text-control-s no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
+        on
+          ? 'border-brand-ink bg-brand-tint text-brand-ink'
+          : 'border-line-strong bg-raised text-fg hover:border-fg',
+      )}
+    >
+      {on && <Icon name="check" size={16} />}
+      {RELEASES.filters.list}
+    </AppLink>
+  )
+}
+
+/** The Lançamentos' quick filters in Explorar's chip row (#2715): Gênero
+ * and, for a Dono, the filters about her. A visitor (#2062) has the
+ * genres alone. */
+function ReleasesFilters({
+  page,
+  search,
+  go,
+  visitor,
+}: {
+  page: Pick<ReleasesPage, 'genres' | 'services'>
+  search: ReleasesSearch
+  go?: Go
+  visitor: boolean
+}) {
+  return (
+    <>
+      <QuickMenu
+        name={RELEASES.filters.genre}
+        single={false}
+        choices={listChoices(
+          search,
+          'genero',
+          page.genres.map((genre) => ({ value: genre, label: genre })),
+        )}
+        go={go}
+        hrefOf={releasesHref}
+      />
+      {!visitor && <OwnerFilters page={page} search={search} go={go} />}
+    </>
+  )
+}
+
+/** The filters about the Dono: Onde assistir (her Casa's services), Nota
+ * prevista mínima, Na minha lista and Já vi. */
+function OwnerFilters({
+  page,
+  search,
+  go,
+}: {
+  page: Pick<ReleasesPage, 'services'>
+  search: ReleasesSearch
+  go?: Go
+}) {
+  const where = [
+    { value: 'cinema', label: RELEASES.filters.cinema },
+    ...page.services.map((s) => ({ value: String(s.id), label: s.name })),
+  ]
+  const servicesOf = new Map(page.services.map((s) => [String(s.id), s]))
+  const seen = (
+    [
+      [undefined, RELEASES.filters.seenAny],
+      ['sim', RELEASES.filters.seenYes],
+      ['nao', RELEASES.filters.seenNo],
+    ] as const
+  ).map(([value, label]) => ({
+    key: value ?? 'tanto-faz',
+    label,
+    current: search.visto === value,
+    next: withValue(search, 'visto', value),
+  }))
+  return (
+    <>
+      <QuickMenu
+        name={RELEASES.filters.where}
+        single={false}
+        choices={listChoices(search, 'onde', where).map((choice) => {
+          const service = servicesOf.get(choice.key)
+          return service === undefined
+            ? choice
+            : { ...choice, logo: { name: service.name, logo: service.logo } }
+        })}
+        go={go}
+        hrefOf={releasesHref}
+        foot={RELEASES.filters.justWatch}
+      />
+      <QuickMenu
+        name={RELEASES.filters.predicted}
+        single
+        choices={[
+          {
+            key: 'todas',
+            label: RELEASES.filters.any,
+            on: search.prevista === undefined,
+            next: withValue(search, 'prevista', undefined),
+          },
+          ...RELEASE_MINIMUMS.map((n) => ({
+            key: String(n),
+            label: RELEASES.filters.atLeast(n),
+            chip: RELEASES.filters.predictedChip(n),
+            on: search.prevista === n,
+            next: withValue(search, 'prevista', n),
+          })),
+        ]}
+        go={go}
+        hrefOf={releasesHref}
+      />
+      <ListChip search={search} go={go} />
+      <TriToggle
+        label={RELEASES.filters.seenYes}
+        options={seen.map(({ next, ...option }) => ({
+          ...option,
+          href: releasesHref(next),
+        }))}
+        go={
+          go &&
+          ((key) => {
+            const choice = seen.find((s) => s.key === key)
+            if (choice) go(choice.next)
+          })
+        }
+      />
+    </>
+  )
+}
+
+/** How many of the Lançamentos' filters are on: each value of a list, and
+ * each of the others; the order is none. */
+const releasesOn = (search: ReleasesSearch) =>
+  Object.entries(search).flatMap(([name, value]) =>
+    name === 'ordem' ? [] : String(value).split(','),
+  ).length
+
+const countReleases = async (search: ReleasesSearch) =>
+  (await readReleases({ data: search }))?.items.length ?? null
+
+const NO_LISTS = { listOf: () => ({}), groups: () => [] }
+
+/** The Lançamentos' own Filtros (#2970): the row's quick filters over a
+ * draft, as Rápidos; they have no other. */
+function ReleasesSheet({
+  page,
+  search,
+  go,
+  visitor,
+  children,
+}: {
+  page: ReleasesPage | null
+  search: ReleasesSearch
+  go: Go
+  visitor: boolean
+  children: (open: () => void) => ReactNode
+}) {
+  return (
+    <ListFilterControls
+      {...NO_LISTS}
+      applied={search}
+      withList={(value) => value}
+      count={countReleases}
+      onApply={go}
+      onFound={() => undefined}
+      on={releasesOn}
+      clear={({ ordem }) => (ordem === undefined ? {} : { ordem })}
+      sheet={{ title: EXPLORE_WORDS.filters, size: 'center' }}
+      pages
+      inline
+      opener={(open) => children(() => open())}
+      quick={(draft, set) =>
+        page && (
+          <ReleasesFilters
+            page={page}
+            search={draft}
+            go={set}
+            visitor={visitor}
+          />
+        )
+      }
+    />
+  )
+}
+
+/** The Lançamentos' orders: a visitor's has no Nota prevista (#2062). */
+const ORDERS = ['popularidade', 'data', 'nota'] as const
+const VISITOR_ORDERS = ['popularidade', 'data'] as const
+
+function ReleasesDisplay({
+  search,
+  go,
+  orders,
+}: {
+  search: ReleasesSearch
+  go?: Go
+  orders: ReadonlyArray<(typeof ORDERS)[number]>
+}) {
+  const order = search.ordem ?? 'popularidade'
+  return (
+    <DisplayButton
+      choices={orders.map((value) => ({
+        key: value,
+        label: RELEASES.sort[value],
+        on: value === order,
+        next: withValue(
+          search,
+          'ordem',
+          value === 'popularidade' ? undefined : value,
+        ),
+      }))}
+      go={go}
+      hrefOf={releasesHref}
+    />
+  )
+}
+
+// The Lançamentos page (#641): what is in Brazil's cinemas (released on Today or before) and what is coming, each one
+// grid of posters in the engine's order: TMDB's popularity, the most popular first (#1971; before, the oldest date
+// first, and a film opening today was the last of 132 posters). `?ordem=data` is the dates' order (#931) and
+// `?ordem=nota` the Nota prevista's. Each card says its date where the year goes, the Brazilian one for the most
+// popular, and the original title under the title when it differs, and the search matches either title.
+// A film the Catálogo has opens its film sheet (#2458) and carries the Dono's Nota prevista in the aisle light; one it does not is a
+// card with no link and TMDB's credit under it. Redrawn on the design system's poster cards in #992. Over the
+// sections, the filter row of #1543, with the order in Ordenar beside the search (#2942); a line says how many films outside the
+// Catálogo a filter about her left out.
+
+type Section = 'now' | 'coming'
+
+function OutsideCard(props: ComponentProps<typeof FinderCard>) {
+  return <FinderCard {...props} sizes={usePosterImage()} />
+}
+
+function releaseItem(
+  item: ReleasesPage['items'][number],
+  year: number,
+  n: number,
+  first: boolean,
+) {
+  const date = shortDate(item.date, year)
+  if (item.film)
+    return (
+      <li key={item.tmdbId}>
+        <GalleryPoster
+          film={item.film}
+          n={n}
+          date={date}
+          originalTitle={item.originalTitle}
+        />
+      </li>
+    )
+  // Out of the Catálogo: the same card, with no link (#2718).
+  const card = (
+    <>
+      <OutsideCard
+        film={{
+          id: String(item.tmdbId),
+          title: item.title,
+          poster: item.poster,
+        }}
+        priority={first}
+        release={{ date, originalTitle: item.originalTitle }}
+      />
+      <span className="sr-only">
+        {[item.title, item.originalTitle, date].filter(Boolean).join(', ')}
+      </span>
+    </>
+  )
+  return (
+    <li key={item.tmdbId} className="flex flex-col">
+      {card}
+      <AppLink
+        href={tmdbFilmUrl(item.tmdbId)}
+        aria-label={RELEASES.tmdbLabel(item.title)}
+        className="inline-flex min-h-11 items-center self-start font-ui text-caption text-brand-ink underline underline-offset-4"
+      >
+        {RELEASES.tmdb}
+      </AppLink>
+    </li>
+  )
+}
+
+function ReleaseSection({
+  section,
+  items,
+  year,
+}: {
+  section: Section
+  items: ReleasesPage['items']
+  year: number
+}) {
+  const id = `lancamentos-${section}`
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3 font-ui">
+      <div className="flex items-baseline gap-2">
+        <h2 id={id} className="text-title-m text-fg">
+          {RELEASES.sections[section]}
+        </h2>
+        {items.length > 0 && (
+          <span className="text-caption text-fg-2 tabular-nums">
+            {RELEASES.count(items.length)}
+          </span>
+        )}
+      </div>
+      {items.length === 0 ? (
+        <p className="text-body-m text-fg-2">{RELEASES.empty[section]}</p>
+      ) : (
+        <ul className="poster-grid relative">
+          {items.map((item, i) =>
+            releaseItem(item, year, i + 1, section === 'now' && i < 3),
+          )}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+/** Whether the query turns a filter on; the order is none. */
+const filtered = (search: ReleasesSearch) =>
+  Object.keys(search).some((key) => key !== 'ordem')
+
+const titleKey = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
+
+function matchesTitle(item: Release, key: string) {
+  return (
+    titleKey(item.title).includes(key) ||
+    titleKey(item.originalTitle ?? '').includes(key)
+  )
+}
+
+function ReleaseResults({
+  page,
+  query,
+}: {
+  page: ReleasesPage
+  query: string
+}) {
+  const key = titleKey(query)
+  const matches = key
+    ? page.items.filter((item) => matchesTitle(item, key))
+    : page.items
+  if (key && !matches.length)
+    return (
+      <p role="status" className="text-body-m text-fg-2">
+        {RELEASES.noMatch}
+      </p>
+    )
+  const year = Number(page.today.slice(0, 4))
+  const now = matches.filter((item) => item.date <= page.today)
+  const coming = matches.filter((item) => item.date > page.today)
+  return (
+    <>
+      {(!key || now.length > 0) && (
+        <ReleaseSection section="now" items={now} year={year} />
+      )}
+      {(!key || coming.length > 0) && (
+        <ReleaseSection section="coming" items={coming} year={year} />
+      )}
+    </>
+  )
+}
+
+function ReleasesBody({
+  page,
+  search,
+  go,
+  query,
+}: {
+  page: ReleasesPage
+  search: ReleasesSearch
+  go?: (next: ReleasesSearch) => void
+  /** The title search of the header's box. */
+  query: string
+}) {
+  if (page.items.length === 0 && page.warnings.length > 0)
+    return (
+      <div role="alert">
+        <EmptyState icon="alert" title={RELEASES.noSourceTitle}>
+          {RELEASES.noSource}
+        </EmptyState>
+      </div>
+    )
+  return (
+    <>
+      {page.outside !== undefined && page.outside > 0 && (
+        <p role="status" className="text-caption text-fg-2">
+          {RELEASES.outside(page.outside)}
+        </p>
+      )}
+      {page.items.length === 0 && filtered(search) ? (
+        <FilteredEmpty search={search} go={go} />
+      ) : (
+        <ReleaseResults page={page} query={query} />
+      )}
+    </>
+  )
+}
+
+/** No film passed the filters: "Tirar os filtros" keeps the order. */
+function FilteredEmpty({
+  search,
+  go,
+}: {
+  search: ReleasesSearch
+  go?: (next: ReleasesSearch) => void
+}) {
+  return (
+    <EmptyState
+      icon="filter"
+      title={RELEASES.filteredEmpty}
+      action={
+        <AppLink
+          href={releasesHref(
+            search.ordem === undefined ? {} : { ordem: search.ordem },
+          )}
+          onClick={
+            go &&
+            ((event) => {
+              event.preventDefault()
+              go(search.ordem === undefined ? {} : { ordem: search.ordem })
+            })
+          }
+          className={buttonClass({ variant: 'secondary' })}
+        >
+          {RELEASES.clearFilters}
+        </AppLink>
+      }
+    >
+      {RELEASES.filteredEmptyHint}
+    </EmptyState>
+  )
+}
+
+/** The Lançamentos as a Destaque of Explorar (#2715): under its header,
+ * the box searching their titles, their own Filtros, the kinds leading to the Galeria, the
+ * Destaques with Lançamentos on and their filters, Ordenar beside the box; then Nos
+ * cinemas and Chegando. */
+export function Releases({
+  page,
+  search = {},
+  onSearch,
+  arrivals = false,
+}: {
+  page: ReleasesPage | null
+  /** The order and the filters of the address (#1543). */
+  search?: ReleasesSearch
+  /** Goes to the page of `next` in place. */
+  onSearch?: (next: ReleasesSearch) => void
+  /** One of her Casas has Serviços: Chegou is a Destaque (#1419). */
+  arrivals?: boolean
+}) {
+  const [query, setQuery] = useState('')
+  // A visitor (#2062) has the genres and the order alone.
+  const visitor = useVisitorSignIn() !== null
+  return (
+    <>
+      <ReleasesSheet
+        page={page}
+        search={search}
+        go={(next) => onSearch?.(next)}
+        visitor={visitor}
+      >
+        {(open) => (
+          <ExploreHeader
+            search={
+              <>
+                <search className="min-w-0 flex-1">
+                  <TextField
+                    type="search"
+                    label={RELEASES.search}
+                    hideLabel
+                    placeholder={RELEASES.placeholder}
+                    icon="search"
+                    autoComplete="off"
+                    value={query}
+                    onChange={(event) => setQuery(event.currentTarget.value)}
+                  />
+                </search>
+                <FiltersButton on={releasesOn(search)} onOpen={open} />
+                <ReleasesDisplay
+                  search={search}
+                  go={onSearch}
+                  orders={visitor ? VISITOR_ORDERS : ORDERS}
+                />
+              </>
+            }
+            rate={!visitor && <RateLink href={rateModeHref({})} />}
+            row={{
+              kinds: <KindChips none />,
+              highlights: (
+                <HighlightChips current="lancamentos" arrivals={arrivals} />
+              ),
+              quick: page && (
+                <ReleasesFilters
+                  page={page}
+                  search={search}
+                  go={onSearch}
+                  visitor={visitor}
+                />
+              ),
+            }}
+          />
+        )}
+      </ReleasesSheet>
+      {page === null ? (
+        <div role="alert">
+          <EmptyState icon="alert" title={RELEASES.failed}>
+            {RELEASES.failedHint}
+          </EmptyState>
+        </div>
+      ) : (
+        <ReleasesBody page={page} search={search} go={onSearch} query={query} />
+      )}
+    </>
+  )
+}
+
+export function ProfileFilm({ item }: { item: Film }) {
+  return (
+    <>
+      <div className="flex gap-4">
+        <div className="w-1/3 max-w-56">
+          <FinderCard film={item} priority caption={false} />
+        </div>
+        <FilmIdentity
+          heading="h1"
+          film={{
+            title: item.title,
+            // The phone's and the TV's line (#2101).
+            facts: [titleFacts(item), item.genres?.join(', ')]
+              .filter(Boolean)
+              .join(' · '),
+          }}
+        />
+      </div>
+      {item.kind !== 'show' && item.synopsis && (
+        <p className="line-clamp-5">{item.synopsis}</p>
+      )}
+    </>
+  )
+}
+
+/** A card of `/perfis`, with the menu of the one who chooses. */
+function ProfileCard({
+  film,
+  href,
+  priority,
+  marks,
+}: {
+  film: Film
+  href: string
+  priority: boolean
+  marks?: CardMarks
+}) {
+  const card = marks?.film(film) ?? film
+  return (
+    <CardMenu
+      film={card}
+      row="explorar"
+      href={href}
+      playHref={href + '&continuar=sim'}
+      marks={marks?.menu(film)}
+    >
+      <a
+        data-reload
+        href={href}
+        aria-label={cardLabel(card)}
+        className={CARD_LINK}
+      >
+        <FinderCard menu film={card} priority={priority} />
+      </a>
+    </CardMenu>
+  )
+}
+
+export function ProfileShelf({
+  films,
+  href,
+  rate,
+  marks,
+}: {
+  /** What the one who chooses says of the cards (#2968). */
+  marks?: CardMarks
+  rate?: (film: Film) => void
+  films: readonly Film[]
+  href?: (id: string) => string
+}) {
+  return (
+    <Shelf
+      films={films}
+      grid={(films, render) => (
+        <ol className="poster-grid">
+          {films.map((f, i) => (
+            <li key={f.id}>{render(f, i)}</li>
+          ))}
+        </ol>
+      )}
+      card={(f, priority) =>
+        rate ? (
+          <button
+            type="button"
+            className="w-full text-left"
+            onClick={() => rate(f)}
+            aria-label={cardLabel(f)}
+          >
+            <FinderCard film={f} priority={priority} />
+          </button>
+        ) : href ? (
+          <ProfileCard
+            film={f}
+            href={href(f.id)}
+            priority={priority}
+            marks={marks}
+          />
+        ) : (
+          <FilmCard film={f} priority={priority} />
+        )
+      }
+    />
   )
 }

@@ -1,0 +1,103 @@
+{
+  "about": "Acertar o corte as a streak game, from packages/finder/cut-game.ts; the Android CutGame plays the same (PlayerLoadingTest.kt).",
+  "rules": {
+    "startPeriodMs": 3000,
+    "speedUp": 0.85,
+    "minPeriodMs": 1000,
+    "startBand": 0.2,
+    "narrow": 0.85,
+    "minBand": 0.06
+  },
+  "taps": [
+    {
+      "waitMs": 750,
+      "hit": true,
+      "streak": 1,
+      "record": 1,
+      "periodMs": 2550,
+      "band": 0.17,
+      "text": "Acertou! · Sequência 1 · Recorde 1"
+    },
+    {
+      "waitMs": 1275,
+      "hit": true,
+      "streak": 2,
+      "record": 2,
+      "periodMs": 2167,
+      "band": 0.1445,
+      "text": "Acertou! · Sequência 2 · Recorde 2"
+    },
+    {
+      "waitMs": 1084,
+      "hit": true,
+      "streak": 3,
+      "record": 3,
+      "periodMs": 1842,
+      "band": 0.1228,
+      "text": "Acertou! · Sequência 3 · Recorde 3"
+    },
+    {
+      "waitMs": 300,
+      "hit": false,
+      "streak": 0,
+      "record": 3,
+      "periodMs": 3000,
+      "band": 0.2,
+      "text": "Errou! · Sequência 0 · Recorde 3"
+    },
+    {
+      "waitMs": 2000,
+      "hit": false,
+      "streak": 0,
+      "record": 3,
+      "periodMs": 3000,
+      "band": 0.2,
+      "text": "Errou! · Sequência 0 · Recorde 3"
+    },
+    {
+      "waitMs": 750,
+      "hit": false,
+      "streak": 0,
+      "record": 3,
+      "periodMs": 3000,
+      "band": 0.2,
+      "text": "Errou! · Sequência 0 · Recorde 3"
+    },
+    {
+      "waitMs": 1000,
+      "hit": false,
+      "streak": 0,
+      "record": 3,
+      "periodMs": 3000,
+      "band": 0.2,
+      "text": "Errou! · Sequência 0 · Recorde 3"
+    },
+    {
+      "waitMs": 1275,
+      "hit": false,
+      "streak": 0,
+      "record": 3,
+      "periodMs": 3000,
+      "band": 0.2,
+      "text": "Errou! · Sequência 0 · Recorde 3"
+    },
+    {
+      "waitMs": 1084,
+      "hit": false,
+      "streak": 0,
+      "record": 3,
+      "periodMs": 3000,
+      "band": 0.2,
+      "text": "Errou! · Sequência 0 · Recorde 3"
+    },
+    {
+      "waitMs": 921,
+      "hit": true,
+      "streak": 1,
+      "record": 3,
+      "periodMs": 2550,
+      "band": 0.17,
+      "text": "Acertou! · Sequência 1 · Recorde 3"
+    }
+  ]
+}

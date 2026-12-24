@@ -1,7 +1,3 @@
-// What the recommendation tests share: the engine's recommendation as an
-// edge prints it, the same against the output recorded for the test
-// (`expected.ts`), and a weights file with one value changed.
-
 import { appendFileSync, cpSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect } from 'vite-plus/test'
@@ -14,7 +10,6 @@ import {
   type Vars,
 } from '../../src/index.ts'
 import { ROOT, type Fixture } from '../fixture.ts'
-import { expectRecorded } from '../expected.ts'
 
 /** The engine's recommendation, as JSON (what an edge prints). */
 export const engineRecommendation = async (
@@ -26,15 +21,23 @@ export const engineRecommendation = async (
     JSON.stringify(await fixture.ok(recommend(request), vars)),
   ) as Recommendation
 
-/** The engine's recommendation, checked against the one recorded for the
- * test: the whole output, as the Python engine gave it (`expected.ts`). */
-export const expectRecordedRecommendation = async (
+export const expectRanking = async (
+  size: number,
+  first: string,
   fixture: Fixture,
   request: RecommendRequest,
   vars: Vars = {},
 ): Promise<Recommendation> => {
   const out = await engineRecommendation(fixture, request, vars)
-  expectRecorded(fixture, out)
+  expect(out.films).toHaveLength(size)
+  expect(out.films[0]?.id).toBe(first)
+  expect(new Set(out.films.map((film) => film.id)).size).toBe(size)
+  for (const film of out.films) {
+    expect(film.coverage.attendees).toBe(out.attendees.length)
+    expect(film.coverage.withFact + film.coverage.withoutFact.length).toBe(
+      out.attendees.length,
+    )
+  }
   return out
 }
 

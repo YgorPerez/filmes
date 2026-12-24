@@ -1,10 +1,74 @@
-// A Cartaz as `billboardModel` gives it, for the component tests: Bruno
-// (the Dono) and Iara, a redone version with one film that came in and one
-// that left. The fixture's films and texts (`tests/fixture`).
+import type { Billboard, FilmDetails, PanelSlider } from '@filmes/engine'
 
-import type { Billboard, FilmDetails } from '@filmes/engine'
-import { ERA, POPULARITY, DISCOVERY } from './dj-panel.fixture'
-import { EMPTY_DETAILS } from './film-details.fixture'
+// The Painel's sliders as `config/panel.toml` gives them (#481), for the tests and the stories: the popularity one,
+// and a second to show more than one.
+
+const POPULARITY: PanelSlider = {
+  name: 'popularity',
+  label: 'Conhecido ↔ Desconhecido',
+  defaultStep: 3,
+  steps: [
+    { step: 1, label: 'bem conhecido', value: 2 },
+    { step: 2, label: 'conhecido', value: 1 },
+    { step: 3, label: 'tanto faz', value: 0 },
+    { step: 4, label: 'desconhecido', value: -1 },
+    { step: 5, label: 'bem desconhecido', value: -2 },
+  ],
+}
+
+/** A slider the engine may add later (#486): the UI shows it unchanged. */
+const ERA = {
+  name: 'era',
+  label: 'Novo ↔ Clássico',
+  defaultStep: 3,
+  steps: [
+    { step: 1, label: 'bem novo', value: 0.2 },
+    { step: 2, label: 'novo', value: 0.1 },
+    { step: 3, label: 'tanto faz', value: 0 },
+    { step: 4, label: 'clássico', value: 0.1 },
+    { step: 5, label: 'bem clássico', value: 0.2 },
+  ],
+} as unknown as PanelSlider
+
+/** A third slider (#488, the Descoberta), whose default step's label is
+ * not "tanto faz". */
+const DISCOVERY = {
+  name: 'discovery',
+  label: 'Conhecido do gosto ↔ Descoberta',
+  defaultStep: 3,
+  steps: [
+    { step: 1, label: 'só o conhecido', value: 0 },
+    { step: 2, label: '10% de apostas', value: 0.1 },
+    { step: 3, label: '20% de apostas', value: 0.2 },
+    { step: 4, label: '40% de apostas', value: 0.4 },
+    { step: 5, label: '60% de apostas', value: 0.6 },
+  ],
+} as unknown as PanelSlider
+
+const EMPTY_DETAILS: FilmDetails = {
+  id: 'tt0000002',
+  runtime: null,
+  countries: [],
+  originalLanguages: [],
+  studios: [],
+  distributors: [],
+  crew: {
+    director: [],
+    writer: [],
+    cinematography: [],
+    producer: [],
+    music: [],
+  },
+  cast: [],
+  ageRating: null,
+  ageRatingSource: null,
+  tags: [],
+  backdrop: null,
+  attributions: [],
+}
+
+// A Cartaz as `billboardModel` gives it, for the component tests: Bruno (the Dono) and Iara, a redone version with
+// one film that came in and one that left. The fixture's films and texts (`tests/fixture`).
 
 const entity = (id: string, name: string) => ({ id, name })
 
@@ -151,71 +215,107 @@ export const MODEL: Billboard = {
   ],
 }
 
-const [HOURS, SALT] = MODEL.films
+// A long night (#2957): fifteen films in seven sections and 34 taken out by two Restrições, as a real Sessão comes.
 
-/** The same Cartaz once the Session has its Feedback (#264): they chose
- * As Horas Lentas; Bruno, with a Nota prevista of 8,3, gave it 6 out of 10;
- * Iara, with none, liked it. */
-export const CLOSED: Billboard = {
-  ...MODEL,
-  open: false,
-  films: [
-    {
-      ...HOURS!,
-      reactions: [
-        {
-          person: 'bruno',
-          predicted: '8,3',
-          rating: '6',
-          reaction: null,
-          comment: null,
-        },
-        {
-          person: 'iara',
-          predicted: null,
-          rating: null,
-          reaction: 'liked',
-          comment: null,
-        },
-      ],
-    },
-    SALT!,
-  ],
-}
+const TITLES = [
+  'As Horas Lentas',
+  'Sal & Ferrugem',
+  'O Farol de Areia',
+  'Milagres de Domingo',
+  'Aquele Querido Mês de Agosto em que Ninguém Voltou para Casa',
+  'Cais',
+  'Jardim Suspenso',
+  'A Última Sessão de Verão',
+  'Vento Norte',
+  'Noite de Estreia',
+  'O Relojoeiro',
+  'Maré Baixa',
+  'Deserto Branco',
+  'Fronteira',
+  'Curta da Madrugada',
+] as const
 
-/** A closed Cartaz whose chosen film has no card: they watched Curta da
- * Madrugada, outside the Recomendação. Bruno gave it 8; Iara did not
- * like it. */
-export const CHOSEN_OUTSIDE: Billboard = {
-  ...MODEL,
-  open: false,
-  chosen: {
-    id: 'tt9000106',
-    title: 'Curta da Madrugada',
-    year: 2010,
-    details: {
-      ...EMPTY_DETAILS,
-      id: 'tt9000106',
-      countries: [entity('Q155', 'Brasil')],
-      originalLanguages: [entity('Q5146', 'português')],
-      ageRating: '16',
-      ageRatingSource: 'TMDB',
-    },
-    reactions: [
+const REASONS = [
+  'dirigido por Helena Prado, como 2 filmes a que deram nota alta',
+  'deu 9 de 10 a Pequenos Milagres (2014); das 500 pessoas que deram 8 ou mais a ele, 62% fizeram o mesmo com este',
+  'com Marta Lume, de Maré Baixa',
+] as const
+
+const longFilm = (title: string, i: number): Billboard['films'][number] => {
+  const both = i % 3 === 0
+  return {
+    ...MODEL.films[0]!,
+    position: i + 1,
+    id: `tt91${String(i).padStart(5, '0')}`,
+    title,
+    poster: null,
+    new: i === 3,
+    bet: i === 14,
+    chips: [`${1990 + i * 2}`, '1h44', 'Drama', 'Mistério'],
+    lines: [
       {
-        person: 'bruno',
-        predicted: null,
-        rating: '8',
-        reaction: null,
-        comment: null,
-      },
-      {
-        person: 'iara',
-        predicted: null,
-        rating: null,
-        reaction: 'disliked',
-        comment: null,
+        people: both ? ['bruno', 'iara'] : ['bruno'],
+        strength: (['moderate', 'strong', 'weak'] as const)[i % 3]!,
+        text: REASONS[i % 3]!,
+        source: i % 3 === 1 ? 'MovieLens' : 'Wikidata',
+        against: false,
       },
     ],
-  },
+    withoutFact: both ? [] : ['iara'],
+    predictedRatings:
+      i % 4 === 2
+        ? []
+        : [
+            {
+              person: 'bruno',
+              value: 8.6 - i / 10,
+              text: '8,6',
+              raters: 12,
+              confidence: 0.84,
+            },
+          ],
+  }
+}
+
+const LONG_FILMS = TITLES.map(longFilm)
+
+const removedBy = (from: number, count: number, tag: string) =>
+  Array.from({ length: count }, (_, i) => ({
+    id: `tt92${String(from + i).padStart(5, '0')}`,
+    title: `${TITLES[(from + i) % TITLES.length]} ${from + i + 2}`,
+    tag,
+  }))
+
+export const LONG_MODEL: Billboard = {
+  ...MODEL,
+  dropped: [],
+  films: LONG_FILMS,
+  removed: [
+    {
+      constraint: 'no_sad',
+      text: '22 tirados por nada triste',
+      films: removedBy(0, 22, 'deprimente'),
+    },
+    {
+      constraint: 'no_slow',
+      text: '12 tirados por nada lento',
+      films: removedBy(22, 12, 'contemplativo'),
+    },
+  ],
+  sections: (
+    [
+      ['entity', 'Porque você e Iara gostam de Helena Prado', 0, 3],
+      ['entity', 'Porque você gosta de Marta Lume', 3, 5],
+      ['taste', 'Suspense psicológico', 5, 8],
+      ['film', 'Parecidos com Pequenos Milagres', 8, 10],
+      ['entity', 'Dirigido por Ana Ruiz', 10, 12],
+      ['other', 'Outras escolhas', 12, 14],
+      ['bet', 'Aposta', 14, 15],
+    ] as const
+  ).map(([kind, title, from, to]) => ({
+    kind,
+    title,
+    again: false,
+    films: LONG_FILMS.slice(from, to).map((film) => film.id),
+  })),
 }

@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vite-plus/test'
 import { APP, HOST_CONFIG, vpsPaths } from '../scripts/deploy-plan.ts'
-import { MAX_UPLOAD_BYTES } from '../src/content/import-action.ts'
+import { MAX_UPLOAD_BYTES } from '../src/content/gallery-search.ts'
 
 const folder = new URL('./', import.meta.url)
 const read = (name: string) => readFileSync(new URL(name, folder), 'utf8')
@@ -95,25 +95,18 @@ describe('the access_log format', () => {
     expect(logPath('/?q=terror')).toBe('/')
     expect(logPath('/sessoes')).toBe('/sessoes')
   })
-
-  test('a Stremio add-on path leaves its token out (#698)', () => {
-    expect(logPath('/stremio/s3cr3tT0ken/manifest.json')).toBe(
-      '/stremio/-/manifest.json',
-    )
-    expect(logPath('/stremio/s3cr3tT0ken/subtitles/movie/tt1.json?x=1')).toBe(
-      '/stremio/-/subtitles/movie/tt1.json',
-    )
-    expect(logPath('/stremio/s3cr3tT0ken')).toBe('/stremio/-')
-  })
 })
 
-describe('the cinema.temestudo.cloud vhost', () => {
-  test('only serves cinema.temestudo.cloud, on 80 and 443', () => {
-    expect(
-      servers.map((s) =>
-        named(s.children, 'server_name').flatMap((n) => n.args),
-      ),
-    ).toEqual([['cinema.temestudo.cloud'], ['cinema.temestudo.cloud']])
+const HOST = APP.host
+const OLD_HOST = APP.oldHost
+const names = (server: Directive) =>
+  named(server.children, 'server_name').flatMap((n) => n.args)
+const listensOn = (server: Directive, port: string) =>
+  named(server.children, 'listen').some((l) => l.args[0] === port)
+
+describe('the finder.temestudo.cloud vhost', () => {
+  test('only serves the Finder and its old name, on 80 and 443', () => {
+    expect(servers.map(names)).toEqual([[HOST, OLD_HOST], [HOST], [OLD_HOST]])
   })
 
   test("never takes the shared VPS's default_server", () => {
@@ -138,7 +131,7 @@ describe('the cinema.temestudo.cloud vhost', () => {
   })
 })
 
-describe('the cinema.temestudo.cloud vhost, its two servers', () => {
+describe('the finder.temestudo.cloud vhost, its servers', () => {
   test("80 serves certbot's challenge from /opt/filmes/acme and sends the rest to https", () => {
     const http = servers.find((s) =>
       named(s.children, 'listen').some((l) => l.args[0] === '80'),
@@ -152,10 +145,42 @@ describe('the cinema.temestudo.cloud vhost, its two servers', () => {
     ])
     const rest = locations.find((l) => l.args.join(' ') === '/')
     expect(named(rest?.children, 'return').map((d) => d.args)).toEqual([
-      ['301', 'https://cinema.temestudo.cloud$request_uri'],
+      ['301', `https://${HOST}$request_uri`],
     ])
   })
+})
 
+describe('the cinema.temestudo.cloud vhost (#1807)', () => {
+  test('the old name sends every path to the same path on the Finder, with a 301 (#1807)', () => {
+    const old = servers.find(
+      (s) => names(s).includes(OLD_HOST) && listensOn(s, '443'),
+    )
+    expect(old && names(old)).toEqual([OLD_HOST])
+    const locations = named(old?.children, 'location')
+    const rest = locations.find((l) => l.args.join(' ') === '/')
+    expect(named(rest?.children, 'return').map((d) => d.args)).toEqual([
+      ['301', `https://${HOST}$request_uri`],
+    ])
+    // Nothing of the app answers on the old name, only the redirect and
+    // certbot's challenge for the certificate that still covers it.
+    expect(
+      all(old?.children ?? [])
+        .filter((d) => d.name === 'include')
+        .map((d) => d.args[0]),
+    ).toEqual([
+      '/etc/nginx/filmes/tls.conf',
+      '/etc/nginx/filmes/cloudflare-ips.conf',
+    ])
+    const acme = locations.find((l) =>
+      l.args.includes('/.well-known/acme-challenge/'),
+    )
+    expect(named(acme?.children, 'root').map((d) => d.args)).toEqual([
+      ['/opt/filmes/acme'],
+    ])
+  })
+})
+
+describe('the finder.temestudo.cloud vhost, its TLS', () => {
   test('443 passes to the container through the include the deploy writes, with its own TLS', () => {
     const https = servers.find((s) =>
       named(s.children, 'listen').some((l) => l.args.includes('ssl')),
@@ -174,11 +199,11 @@ describe('the cinema.temestudo.cloud vhost, its two servers', () => {
     ).toEqual([['shared:filmes_tls:10m']])
     expect(
       named(tlsDirectives, 'ssl_certificate').map((d) => d.args[0]),
-    ).toEqual(['/etc/letsencrypt/live/cinema.temestudo.cloud/fullchain.pem'])
+    ).toEqual([`/etc/letsencrypt/live/${HOST}/fullchain.pem`])
   })
 })
 
-describe('the cinema.temestudo.cloud vhost, its uploads and files', () => {
+describe('the finder.temestudo.cloud vhost, its uploads and files', () => {
   test('lets an Imports upload through, up to a bit more than the app takes', () => {
     const https = servers.find((s) =>
       named(s.children, 'listen').some((l) => l.args.includes('ssl')),
@@ -219,6 +244,28 @@ describe('the cinema.temestudo.cloud vhost, its uploads and files', () => {
     ).toEqual([['Cache-Control', 'no-cache', 'always']])
   })
 
+  test("Android reads the app's links from the app on the Finder itself, with no redirect (#2756)", () => {
+    const https = servers.find(
+      (s) =>
+        named(s.children, 'server_name').some((d) =>
+          d.args.includes('finder.temestudo.cloud'),
+        ) && named(s.children, 'listen').some((l) => l.args.includes('ssl')),
+    )
+    const path = '/.well-known/assetlinks.json'
+    const taking = named(https?.children, 'location').filter((l) => {
+      const [modifier, value] = l.args.length > 1 ? l.args : ['', l.args[0]]
+      return modifier.startsWith('~')
+        ? new RegExp(value).test(path)
+        : path.startsWith(value)
+    })
+    // Only `location /`: the acme-challenge one is a sibling under /.well-known.
+    expect(taking.map((l) => l.args.join(' '))).toEqual(['/'])
+    expect(named(taking[0].children, 'include').map((d) => d.args[0])).toEqual([
+      '/etc/nginx/filmes/filmes-app.conf',
+    ])
+    expect(named(taking[0].children, 'return')).toEqual([])
+  })
+
   test('the deploy installs every file here, each under a filmes name', () => {
     expect(HOST_CONFIG.map(([name]) => name).sort()).toEqual([
       'cloudflare-ips.conf',
@@ -231,7 +278,7 @@ describe('the cinema.temestudo.cloud vhost, its uploads and files', () => {
   })
 })
 
-describe('the cinema.temestudo.cloud vhost, its speed (#892)', () => {
+describe('the finder.temestudo.cloud vhost, its speed (#892)', () => {
   const https = servers.find((s) =>
     named(s.children, 'listen').some((l) => l.args.includes('ssl')),
   )
@@ -264,10 +311,44 @@ describe('the cinema.temestudo.cloud vhost, its speed (#892)', () => {
     ])
     expect(
       named(https?.children, 'proxy_set_header').map((d) => d.args),
-    ).toContainEqual(['Connection', ''])
+    ).toContainEqual(['Connection', '$finder_connection'])
+    const upgrade = named(top, 'map').find(
+      (item) => item.args[1] === '$finder_connection',
+    )
+    expect(upgrade?.args[0]).toBe('$uri:$http_upgrade')
+    expect(upgrade?.children).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: '/api/tv/ao-vivo:websocket',
+          args: ['upgrade'],
+        }),
+        // The pages' WebTorrent tracker (#2574).
+        expect.objectContaining({
+          name: '/api/tv/sinal:websocket',
+          args: ['upgrade'],
+        }),
+        expect.objectContaining({ name: 'default', args: [''] }),
+      ]),
+    )
     // A location with a proxy_set_header of its own would inherit none.
     for (const location of locations)
       expect(named(location.children, 'proxy_set_header')).toEqual([])
+  })
+
+  test('Android downloads and version lists follow channel changes on disk', () => {
+    for (const path of [
+      '/android/teste/Finder.apk',
+      '/android/estavel/versions.json',
+      '/android/1086/source.tar.gz',
+    ]) {
+      const location = at(path)
+      expect(named(location?.children, 'root')[0]?.args).toEqual([
+        '/opt/filmes',
+      ])
+      expect(
+        named(location?.children, 'add_header').map((d) => d.args),
+      ).toContainEqual(['Cache-Control', 'no-store'])
+    }
   })
 
   test('answers HTTP/3 on 443 and says so in Alt-Svc, also where a location adds its own headers', () => {
@@ -286,25 +367,42 @@ describe('the cinema.temestudo.cloud vhost, its speed (#892)', () => {
     expect(adding.filter((l) => !altSvc(l.children))).toEqual([])
   })
 
-  test('Nginx keeps the hashed assets and the font faces, and a face is immutable', () => {
+  test('Nginx serves hashed assets directly from disk with upstream fallback', () => {
+    const assets = at('/assets/index-abc123.js')
+    expect(named(assets?.children, 'root').map((d) => d.args)).toEqual([
+      [vpsPaths().public],
+    ])
+    expect(vpsPaths().hostFolders).toContain(vpsPaths().public)
+    expect(named(assets?.children, 'try_files').map((d) => d.args)).toEqual([
+      ['$uri', '@filmes_app'],
+    ])
+    expect(named(assets?.children, 'proxy_cache')).toEqual([])
+    expect(
+      named(assets?.children, 'add_header').find(
+        (d) => d.args[0] === 'Cache-Control',
+      )?.args[1],
+    ).toContain('immutable')
+
+    const fallback = locations.find((l) => l.args.join(' ') === '@filmes_app')
+    expect(named(fallback?.children, 'include').map((d) => d.args[0])).toEqual([
+      '/etc/nginx/filmes/filmes-app.conf',
+    ])
+  })
+
+  test('Nginx caches font faces as immutable', () => {
     const [cache] = named(top, 'proxy_cache_path')
     const zone = cache.args
       .find((a) => a.startsWith('keys_zone='))
       ?.slice('keys_zone='.length)
       .split(':')[0]
     expect(vpsPaths().hostFolders).toContain(cache.args[0])
-    for (const path of [
-      '/assets/index-abc123.js',
-      '/fonts/rubik-latin-500.woff2',
-    ]) {
-      const location = at(path)
-      expect(named(location?.children, 'proxy_cache')[0]?.args).toEqual([zone])
-      expect(named(location?.children, 'include')[0]?.args).toEqual([
-        '/etc/nginx/filmes/filmes-app.conf',
-      ])
-    }
+    const font = at('/fonts/archivo-latin-var.woff2')
+    expect(named(font?.children, 'proxy_cache')[0]?.args).toEqual([zone])
+    expect(named(font?.children, 'include')[0]?.args).toEqual([
+      '/etc/nginx/filmes/filmes-app.conf',
+    ])
     expect(
-      named(at('/fonts/rubik-latin-500.woff2')?.children, 'add_header').find(
+      named(font?.children, 'add_header').find(
         (d) => d.args[0] === 'Cache-Control',
       )?.args[1],
     ).toContain('immutable')
@@ -323,7 +421,7 @@ describe('the cinema.temestudo.cloud vhost, its speed (#892)', () => {
   })
 })
 
-describe('the cinema.temestudo.cloud vhost behind Cloudflare (#893)', () => {
+describe('the finder.temestudo.cloud vhost behind Cloudflare (#893)', () => {
   const realIp = parse(cloudflare)
   const https = servers.find((s) =>
     named(s.children, 'listen').some((l) => l.args.includes('ssl')),
@@ -347,7 +445,7 @@ describe('the cinema.temestudo.cloud vhost behind Cloudflare (#893)', () => {
     ).toEqual([])
   })
 
-  test('both servers read it, and nothing outside them does', () => {
+  test('every server reads it, and nothing outside them does', () => {
     for (const server of servers)
       expect(named(server.children, 'include').map((d) => d.args[0])).toContain(
         '/etc/nginx/filmes/cloudflare-ips.conf',

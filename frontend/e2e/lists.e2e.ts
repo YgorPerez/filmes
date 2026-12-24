@@ -7,7 +7,15 @@
 // finds it on the Perfil; another Dona copies it to hers.
 
 import { type Page } from '@playwright/test'
-import { addOwner, expect, loginAs, notice, snap, test } from './support'
+import {
+  reactHydrated,
+  addOwner,
+  expect,
+  loginAs,
+  notice,
+  snap,
+  test,
+} from './support'
 
 /** The two Donas of the project: the one who writes the Lista and the
  * one who copies it. */
@@ -21,6 +29,17 @@ const donasOf = (project: string) =>
         dona: { name: 'Quitéria', slug: 'quiteria', email: 'quit@example.org' },
         other: { name: 'Sônia', email: 'sonia@example.org' },
       }
+
+/** The title of the form of a new Lista, behind the + (#2986). */
+async function newList(page: Page) {
+  const add = page.getByRole('button', { name: 'Nova Lista' })
+  await reactHydrated(add)
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await add.click()
+  return page
+    .getByRole('dialog', { name: 'Nova Lista' })
+    .getByRole('textbox', { name: 'Título' })
+}
 
 /** Searches the Catálogo in the editor and puts the film in. */
 async function putIn(page: Page, query: string, title: RegExp) {
@@ -44,9 +63,16 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
   await loginAs(page, dona.email)
 
   await page.goto('/meu-gosto/conta')
-  await page.getByRole('link', { name: 'Suas Listas' }).click()
+  await page.getByRole('link', { name: 'Listas', exact: true }).click()
   await expect(page).toHaveURL(/\/listas$/)
-  await page.getByRole('textbox', { name: 'Título' }).fill('Faróis e marés')
+  await expect(
+    page.getByRole('heading', { name: 'Nenhuma Lista ainda' }),
+  ).toBeVisible()
+  await snap(page, info, 'lists-empty')
+  const name = await newList(page)
+  await expect(name).toBeFocused()
+  await snap(page, info, 'create')
+  await name.fill('Faróis e marés')
   await page.getByRole('button', { name: 'Criar Lista' }).click()
   await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
   await expect(notice(page)).toHaveText('Lista criada.')
@@ -81,13 +107,22 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
   await snap(page, info, 'list-editor')
   await page.getByRole('button', { name: 'Salvar', exact: true }).click()
   await expect(page).toHaveURL(/\?feito=salva$/)
-  await expect(notice(page)).toHaveText('Lista salva.')
+  await expect(notice(page).filter({ hasText: 'Lista salva.' })).toHaveText(
+    'Lista salva.',
+  )
   await expect(editorFilms(page)).toHaveText([
     '1ºCidade de Vidro (2018)',
     '2ºO Farol de Areia (2012)',
     '3ºMaré Baixa (2015)',
   ])
 
+  await page.goto('/listas/' + id)
+  await expect(editorFilms(page)).toHaveText([
+    /Cidade de Vidro/,
+    /O Farol de Areia/,
+    /Maré Baixa/,
+  ])
+  await snap(page, info, 'editor')
   const visitor = await browser.newContext({
     viewport: page.viewportSize(),
     isMobile: info.project.name === 'mobile',
@@ -142,13 +177,24 @@ test('a Dona makes a ranked public Lista, a visitor reads it, another Dona copie
     await expect(rita.getByRole('radio', { name: /^Privada/ })).toBeChecked()
     await expect(editorFilms(rita)).toHaveCount(3)
     expect(rita.url()).not.toContain(encodeURIComponent(id))
+    await reactHydrated(page.getByRole('textbox', { name: 'Título' }))
+    await page.getByRole('radio', { name: /^Privada/ }).check()
+    await page.getByRole('button', { name: 'Salvar', exact: true }).click()
+    await expect(notice(page).filter({ hasText: 'Lista salva.' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('radio', { name: /^Privada/ })).toBeChecked()
+    for (const reader of [anonymous, rita]) {
+      const refused = await reader.goto(`/u/${dona.slug}/lista/${id}`)
+      expect(refused?.status()).toBe(404)
+      expect(await reader.content()).not.toContain('O farol no fim.')
+    }
   } finally {
     await visitor.close()
     await copier.close()
   }
 })
 
-// Leaving the editor with changes not saved (#968): "Suas Listas" asks
+// Leaving the editor with changes not saved (#968): "Listas" asks
 // first, in a sheet (#1044), staying keeps the film just put in, and Salvar never asks.
 test('the editor asks before leaving with changes not saved', async ({
   page,
@@ -157,7 +203,7 @@ test('the editor asks before leaving with changes not saved', async ({
   await addOwner(`Teca ${info.project.name}`, email)
   await loginAs(page, email)
   await page.goto('/listas')
-  await page.getByRole('textbox', { name: 'Título' }).fill('Para depois')
+  await (await newList(page)).fill('Para depois')
   await page.getByRole('button', { name: 'Criar Lista' }).click()
   await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
 
@@ -167,7 +213,7 @@ test('the editor asks before leaving with changes not saved', async ({
   await expect(page.getByText('Há mudanças não salvas.')).toBeVisible()
 
   // The room's sheet asks (#1044), not the browser's confirm.
-  const back = page.getByRole('link', { name: 'Suas Listas' })
+  const back = page.getByRole('link', { name: 'Listas', exact: true })
   await back.click()
   const sheet = page.getByRole('dialog', { name: 'Sair sem salvar?' })
   await expect(sheet).toBeVisible()
@@ -177,7 +223,9 @@ test('the editor asks before leaving with changes not saved', async ({
   await expect(editorFilms(page)).toHaveText([/O Farol de Areia/])
 
   await page.getByRole('button', { name: 'Salvar', exact: true }).click()
-  await expect(notice(page)).toHaveText('Lista salva.')
+  await expect(notice(page).filter({ hasText: 'Lista salva.' })).toHaveText(
+    'Lista salva.',
+  )
   await back.click()
   await expect(page).toHaveURL(/\/listas$/)
 })
@@ -192,7 +240,7 @@ test('Enter puts a film in before the answer, and asks between films of the same
   await addOwner(`Enzo ${info.project.name}`, email)
   await loginAs(page, email)
   await page.goto('/listas')
-  await page.getByRole('textbox', { name: 'Título' }).fill('Noir essencial')
+  await (await newList(page)).fill('Noir essencial')
   await page.getByRole('button', { name: 'Criar Lista' }).click()
   await expect(page).toHaveURL(/\/listas\/[^/?]+\?feito=criada$/)
 
@@ -212,7 +260,9 @@ test('Enter puts a film in before the answer, and asks between films of the same
   await field.fill('Reprise')
   await field.press('Enter')
   await expect(page.getByRole('option', { name: /^Reprise/ })).toHaveCount(2)
-  await expect(editorFilms(page)).toHaveCount(3)
+  // The open list hides the page from a screen reader (Base UI): the rows
+  // are counted by their markup.
+  await expect(page.locator('#filmes h3')).toHaveCount(3)
   await field.press('ArrowDown')
   await field.press('ArrowDown')
   await field.press('Enter')
@@ -231,4 +281,62 @@ test('Enter puts a film in before the answer, and asks between films of the same
     expect(remove!.x).toBeGreaterThan(title!.x + title!.width)
   }
   await snap(page, info, 'list-editor-rows')
+})
+
+test('creating and deleting a private list offline synchronizes on reconnect', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'one writer')
+  await addOwner('Clara', 'clara-edits@example.org')
+  await loginAs(page, 'clara-edits@example.org')
+  await page.goto('/listas')
+  const title = page.getByRole('textbox', { name: 'Título' })
+  const retry = page.getByRole('button', { name: 'Enviar alteração' })
+  const offline = async (button: string, shot: string) => {
+    await context.setOffline(true)
+    await page.getByRole('button', { name: button }).click()
+    await expect(retry).toBeVisible()
+    await snap(page, info, shot)
+    await context.setOffline(false)
+    await expect(retry).toHaveCount(0)
+    await page.goto('/listas')
+  }
+  await (await newList(page)).fill('No inverno')
+  await offline('Criar Lista', 'lista-criar-pendente')
+  await page.getByRole('link', { name: /^No inverno/ }).click()
+  await reactHydrated(title)
+  await expect(title).toHaveValue('No inverno')
+  await page.getByText('Excluir esta Lista').click()
+  await offline('Excluir de vez', 'lista-excluir-pendente')
+  await expect(page).toHaveURL(/\/listas$/)
+  await expect(page.getByRole('link', { name: 'No inverno' })).toHaveCount(0)
+})
+
+// A new Lista from a card's sheet (#2986): the form of Listas, then the page
+// she was on; Listas shows it with the film.
+test('a card puts its film in a new Lista', async ({ page }, info) => {
+  const email = `caio-${info.project.name}@example.org`
+  await addOwner(`Caio ${info.project.name}`, email)
+  await loginAs(page, email)
+  await page.goto('/explorar?q=farol')
+  const dots = page.getByRole('button', { name: 'Opções: O Farol de Areia' })
+  await reactHydrated(dots)
+  await dots.click()
+  const sheet = page.getByRole('dialog', { name: 'O Farol de Areia' })
+  await sheet.getByRole('button', { name: 'Pôr numa nova Lista' }).click()
+  await sheet.getByRole('textbox', { name: 'Título' }).fill('Faróis')
+  await snap(page, info, 'card-new-list')
+  await sheet.getByRole('button', { name: 'Criar Lista' }).click()
+  await expect(
+    sheet.getByText('Está na sua nova Lista “Faróis”.'),
+  ).toBeVisible()
+
+  await page.goto('/listas')
+  const list = page.getByRole('link', { name: 'Faróis 1 filme, privada' })
+  await expect(list).toBeVisible()
+  await expect(page.getByRole('textbox')).toHaveCount(0)
+  await snap(page, info, 'lists-cards')
+  await list.click()
+  await expect(editorFilms(page)).toHaveText([/O Farol de Areia/])
 })

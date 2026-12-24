@@ -1,0 +1,328 @@
+import { preferredHighlight } from './title-search.ts'
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import {
+  exploreChrome,
+  EXPLORE_ROW,
+  highlightChoices,
+  quickOver,
+  type ExploreOptions,
+} from './explore-chrome.ts'
+
+// Explorar's chrome (#2154): the sort, the quick chips, the service logos and
+// the removable chips the web, the phone and the TV draw from one query.
+
+const options: ExploreOptions = {
+  genres: [
+    { id: 'Drama', label: 'Drama' },
+    { id: 'Horror', label: 'Terror' },
+  ],
+  moods: ['leve'],
+  countries: [{ id: 'Q155', label: 'Brasil' }],
+  languages: [],
+  services: [{ id: 8, name: 'Netflix' }],
+  awards: [],
+  curatedLists: [],
+  tags: [],
+  topRated: { size: 250 },
+  serviceRow: [
+    { id: 8, name: 'Netflix', logo: 'https://image.tmdb.org/netflix.jpg' },
+    { id: 337, name: 'Disney Plus', logo: null },
+  ],
+}
+
+const quick = (chrome: ReturnType<typeof exploreChrome>, id: string) =>
+  chrome.quick.find((chip) => chip.id === id)
+
+void test('the sort chip says the order on and offers the others', () => {
+  const chrome = exploreChrome({ ordem: 'nota', genero: 'Drama' }, options)
+  assert.equal(chrome.sort?.text, 'Ordenar: Nota do IMDb')
+  const votes = chrome.sort?.choices.find((c) => c.key === 'votos')
+  // The default order is never written in the query.
+  assert.deepEqual(votes?.next, { genero: 'Drama' })
+  assert.deepEqual(
+    chrome.sort?.choices.filter((c) => c.on).map((c) => c.label),
+    ['Nota do IMDb'],
+  )
+})
+
+void test('a visitor has no Nota prevista among the orders', () => {
+  const chrome = exploreChrome({}, options, { visitor: true })
+  assert.ok(!chrome.sort?.choices.some((c) => c.key === 'prevista'))
+})
+
+void test('the quick chips say what is on, and a choice toggles its value', () => {
+  const chrome = exploreChrome({ genero: 'Drama', nota: 7 }, options)
+  assert.deepEqual(
+    chrome.quick.map((chip) => [chip.id, chip.text, chip.on]),
+    [
+      ['genres', 'Gênero: Drama', true],
+      ['decades', 'Década', false],
+      ['rating', 'Nota 7+', true],
+      ['services', 'Onde assistir', false],
+      ['seen', 'Já vi', false],
+    ],
+  )
+  assert.deepEqual(
+    quick(chrome, 'rating')?.choices.find((choice) => choice.on)?.next,
+    { genero: 'Drama' },
+  )
+  const genres = quick(chrome, 'genres')!
+  assert.equal(genres.choices[0]?.label, 'Tanto faz')
+  const horror = genres.choices.find((c) => c.key === 'Horror')
+  assert.deepEqual(horror?.next, { genero: 'Drama,Horror', nota: 7 })
+  const drama = genres.choices.find((c) => c.key === 'Drama')
+  assert.deepEqual(drama?.next, { 'sem-genero': 'Drama', nota: 7 })
+})
+
+void test('a quick chip says what it leaves out too', () => {
+  const chrome = exploreChrome(
+    { 'sem-genero': 'Horror', decada: 1990, 'sem-decada': 2000 },
+    options,
+  )
+  assert.deepEqual(
+    chrome.quick.slice(0, 2).map((chip) => [chip.text, chip.on]),
+    [
+      ['Gênero: sem Terror', true],
+      ['Década · 2', true],
+    ],
+  )
+})
+
+void test('Rápidos in Filtros keeps Nota mínima and Já vi, over the draft', () => {
+  const row = exploreChrome({ genero: 'Drama', visto: 'sim' }, options).quick
+  const draft = { decada: 1990, nota: 7.5, visto: 'nao' } as const
+  const quick = quickOver(row, draft)
+  assert.deepEqual(
+    quick.map((chip) => [chip.id, chip.text, chip.on]),
+    [
+      ['rating', 'Nota 7,5+', true],
+      ['seen', 'Não vi', true],
+    ],
+  )
+  // A choice there goes on from the draft, not from the row.
+  const any = quick[0]?.choices.find((c) => c.key === 'todas')
+  assert.deepEqual(any?.next, { decada: 1990, visto: 'nao' })
+  assert.deepEqual(
+    quickOver(quick, {}).map((chip) => chip.text),
+    ['Nota mínima', 'Já vi'],
+  )
+})
+
+void test('three taps on a value of a quick menu include it, exclude it and take it off', () => {
+  const drama = (search: Parameters<typeof exploreChrome>[0]) =>
+    quick(exploreChrome(search, options), 'genres')?.choices.find(
+      (c) => c.key === 'Drama',
+    )
+  assert.equal(drama({})?.state, 'none')
+  assert.equal(drama({ genero: 'Drama' })?.state, 'include')
+  const excluded = drama({ genero: 'Drama' })?.next ?? {}
+  assert.deepEqual(excluded, { 'sem-genero': 'Drama' })
+  assert.equal(drama(excluded)?.state, 'exclude')
+  assert.equal(drama(excluded)?.on, false)
+  assert.deepEqual(drama(excluded)?.next, {})
+  // A service excluded outside the row of logos stays in the menu, to go.
+  const services = quick(
+    exploreChrome({ 'sem-servico': 119 }, options),
+    'services',
+  )
+  assert.equal(services?.choices[0]?.key, '119')
+  assert.equal(services?.choices[0]?.state, 'exclude')
+})
+
+void test('Onde assistir offers the row of services with their logos', () => {
+  const services = quick(exploreChrome({}, options), 'services')!
+  assert.deepEqual(
+    services.choices.map((c) => [c.label, c.logo?.logo]),
+    [
+      ['Netflix', 'https://image.tmdb.org/netflix.jpg'],
+      ['Disney Plus', null],
+    ],
+  )
+  assert.equal(services.foot, 'dados: JustWatch')
+  assert.deepEqual(services.choices[0]?.next, { servico: 8 })
+})
+
+void test('a visitor has neither Onde assistir nor Já vi', () => {
+  const chrome = exploreChrome({}, options, { visitor: true })
+  assert.deepEqual(
+    chrome.quick.map((chip) => chip.id),
+    ['genres', 'decades', 'rating'],
+  )
+})
+
+void test('each filter on is a removable chip, the query without it', () => {
+  const chrome = exploreChrome(
+    {
+      genero: 'Drama',
+      'sem-genero': 'Horror',
+      pais: 'Q155',
+      votos: 100000,
+      visto: 'nao',
+    },
+    options,
+  )
+  assert.deepEqual(
+    chrome.active.map((chip) => [chip.label, chip.state, chip.removed]),
+    [
+      ['Drama', 'include', 'Tirei Drama.'],
+      ['Terror', 'exclude', 'Tirei sem Terror.'],
+      ['Brasil', 'include', 'Tirei Brasil.'],
+      ['100 mil+ votos', 'single', 'Tirei 100 mil+ votos.'],
+    ],
+  )
+  assert.deepEqual(chrome.active[1]?.without, {
+    genero: 'Drama',
+    pais: 'Q155',
+    votos: 100000,
+    visto: 'nao',
+  })
+  // Mais filtros counts what is neither in Rápidos nor in an open facet:
+  // Brasil and votos, and not the Clima.
+  assert.equal(chrome.more, 2)
+  assert.equal(exploreChrome({ clima: 'leve', votos: 1000 }, options).more, 1)
+})
+
+void test('Destaques toggle independently and preserve search, order and ordinary alternatives', () => {
+  const base = { q: 'Mar', genero: 'Drama,Horror', ordem: 'ano' } as const
+  const shelves = (search: Parameters<typeof exploreChrome>[0]) =>
+    exploreChrome(search, options).shelves
+  const first = shelves(base)[0]!.next
+  const both = shelves(first)[2]!.next
+  assert.deepEqual(both, { ...base, premio: 'Q179808,Q102427' })
+  assert.deepEqual(
+    shelves(both).map((item) => item.on),
+    [true, false, true, false],
+  )
+  assert.deepEqual(shelves(both)[0]!.next, { ...base, premio: 'Q102427' })
+  const all = shelves(shelves(both)[1]!.next)[3]!.next
+  assert.deepEqual(all, { ...both, curadoria: 'Q1204187', maior_nota: 'sim' })
+  assert.deepEqual(shelves(shelves(all)[1]!.next)[3]!.next, both)
+})
+
+void test('Todos, Filmes, Séries and Anime switch the kind and keep the filters, Todos by default', () => {
+  const chrome = exploreChrome({ genero: 'Drama' }, options)
+  assert.deepEqual(
+    chrome.kinds.map((c) => [c.label, c.on, c.next]),
+    [
+      ['Todos', true, { genero: 'Drama' }],
+      ['Filmes', false, { tipo: 'filme', genero: 'Drama' }],
+      ['Séries', false, { tipo: 'serie', genero: 'Drama' }],
+      ['Anime', false, { tipo: 'anime', genero: 'Drama' }],
+    ],
+  )
+  const shows = exploreChrome({ tipo: 'serie', nota: 7 }, options)
+  assert.deepEqual(shows.kinds[0]?.next, { nota: 7 })
+  assert.equal(shows.kinds[2]?.on, true)
+})
+
+void test('the Destaques show under every kind, none in a group', () => {
+  assert.equal(
+    exploreChrome({ tipo: 'serie' }, options).shelves.length > 0,
+    true,
+  )
+  assert.equal(
+    exploreChrome({ tipo: 'anime' }, options).shelves.length > 0,
+    true,
+  )
+  assert.deepEqual(exploreChrome({}, options, { group: true }).shelves, [])
+})
+
+void test('TV returns to the pressed Destaque even after removing it, without targeting it on phone', () => {
+  const initial = exploreChrome({}, options)
+  const oscar = initial.shelves[2]!
+  const included = exploreChrome(oscar.next, options)
+  const removed = exploreChrome(included.shelves[2]!.next, options)
+  for (const chrome of [included, removed]) {
+    assert.equal(preferredHighlight(chrome, oscar.key, true), oscar.key)
+    assert.equal(preferredHighlight(chrome, oscar.key, false), undefined)
+    assert.equal(preferredHighlight(chrome, undefined, true), undefined)
+  }
+})
+
+/** The chips of the row, as `part:key`, in the order every client draws. */
+function chipRow(chrome: ReturnType<typeof exploreChrome>): string[] {
+  const keys = {
+    kinds: chrome.kinds.map((c) => c.key),
+    highlights: chrome.highlights.map((c) => c.key),
+    shelves: chrome.shelves.map((c) => c.key),
+    quick: chrome.quick.map((c) => c.id),
+    active: chrome.active.map((c) => c.key),
+  }
+  return EXPLORE_ROW.flatMap((part) =>
+    keys[part].map((key) => `${part}:${key}`),
+  )
+}
+
+void test('the chip row reads kind, Destaques, quick filters and what is on, with Ordenar beside Filtros over it', () => {
+  const chrome = exploreChrome({ tipo: 'filme', genero: 'Drama' }, options, {
+    arrivals: true,
+  })
+  assert.deepEqual(chipRow(chrome), [
+    'kinds:todos',
+    'kinds:filme',
+    'kinds:serie',
+    'kinds:anime',
+    'highlights:lancamentos',
+    'highlights:chegou',
+    'shelves:Q179808',
+    'shelves:Q1204187',
+    'shelves:Q102427',
+    'shelves:maior_nota',
+    'quick:genres',
+    'quick:decades',
+    'quick:rating',
+    'quick:services',
+    'quick:seen',
+    'active:genres:Drama',
+  ])
+})
+
+void test('Lançamentos is a Destaque, and Chegou only with a Casa that has Serviços', () => {
+  const without = exploreChrome({}, options)
+  assert.deepEqual(
+    without.highlights.map((c) => [c.label, c.on, c.next]),
+    [['Lançamentos', false, { destaque: 'lancamentos' }]],
+  )
+  const picked = highlightChoices('chegou', { arrivals: false })
+  // The Destaque on shows Chegou even with no Serviço now, and a second
+  // tap goes back to the plain Explorar.
+  assert.deepEqual(
+    picked.map((c) => [c.label, c.on, c.next]),
+    [
+      ['Lançamentos', false, { destaque: 'lancamentos' }],
+      ['Chegou', true, {}],
+    ],
+  )
+})
+
+void test('with Lançamentos on, the row has the kinds, the Destaques and nothing of the Galeria (#2716)', () => {
+  const chrome = exploreChrome({ tipo: 'filme', genero: 'Drama' }, options, {
+    highlight: 'lancamentos',
+  })
+  assert.deepEqual(chipRow(chrome), [
+    'kinds:todos',
+    'kinds:filme',
+    'kinds:serie',
+    'kinds:anime',
+    'highlights:lancamentos',
+    'shelves:Q179808',
+    'shelves:Q1204187',
+    'shelves:Q102427',
+    'shelves:maior_nota',
+  ])
+  assert.ok(chrome.kinds.every((choice) => !choice.on))
+  assert.deepEqual(chrome.kinds[1]?.next, { tipo: 'filme' })
+  assert.deepEqual(
+    chrome.highlights.map((c) => [c.on, c.next]),
+    [[true, {}]],
+  )
+  assert.equal(chrome.more, 0)
+  // A group has no Destaques: its Recomendação stays.
+  const group = exploreChrome({}, options, {
+    group: true,
+    highlight: 'lancamentos',
+  })
+  assert.deepEqual(group.highlights, [])
+  assert.ok(group.quick.length > 0)
+})

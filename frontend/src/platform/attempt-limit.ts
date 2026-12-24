@@ -1,6 +1,5 @@
-// Wrong attempts per client, in memory: after `max` wrong ones within
-// `windowMs`, the client waits `waitMs` from the last of them. A restart
-// forgets them, which is fine for a brute-force brake. Server only.
+// Wrong attempts per client, in memory: after `max` wrong ones within `windowMs`, the client waits `waitMs` from the
+// last of them. A restart forgets them, which is fine for a brute-force brake. Server only.
 
 export type AttemptLimit = {
   /** Whether `client` must wait before trying again. */

@@ -1,4 +1,6 @@
-/** A Nota on the 1 to 10 scale, as Brazil writes it ("8,3"). */
+import type { CSSProperties } from 'react'
+
+/** The IMDb's note, which stays out of 10 ("8,3"). A Pessoa's Nota is `Stars`. */
 export function formatNota(n: number): string {
   return n.toLocaleString('pt-BR', {
     minimumFractionDigits: 1,
@@ -6,14 +8,25 @@ export function formatNota(n: number): string {
   })
 }
 
-/** A Nota as every screen writes it (#1367): "6 de 10", "8,5 de 10". A string is a
- * Nota the engine already wrote ("8,5"). The one format, so the Perfil, the Feed, the Diário and the name page agree. */
-export function ratingText(n: number | string): string {
-  return `${typeof n === 'number' ? n.toLocaleString('pt-BR') : n} de 10`
+/** A number as the page writes it: pt-BR, "1.234" and "0,5". */
+export const formatNumber = (value: number) => value.toLocaleString('pt-BR')
+
+/** Whether every value is the same, one row included. */
+export const ties = (items: readonly { value: number }[]) =>
+  items.length > 0 && items.every((item) => item.value === items[0]?.value)
+
+/** The length of a title's longest word, as `--cover-word`, so the
+ * poster-less cover's type (`cover-title`, `cover-fit`) shrinks until that
+ * word fits between the margins instead of running off the edge (#1462). */
+export function coverWordStyle(title: string): CSSProperties {
+  const longest = Math.max(1, ...title.split(/\s+/).map((word) => word.length))
+  return { '--cover-word': longest } as CSSProperties
 }
 
-/** A Nota or a mean the engine keeps from 0,5 to 5, on the scale of 1 to
- * 10 with one decimal at most: 4.25 is "8,5 de 10". */
-export function ratingFromFive(rating: number): string {
-  return ratingText(Math.round(rating * 20) / 10)
-}
+/** How sure a Nota prevista is, " (84%)", or nothing when the version did not keep how sure it is. */
+export const sureness = (confidence?: number) =>
+  confidence === undefined ? '' : ` (${Math.round(confidence * 100)}%)`
+
+/** The IMDb's note with its votes: "7,4 IMDb · 28 mil votos". */
+export const imdbLine = (rating: string | null, votes: string) =>
+  rating === null ? `IMDb · ${votes} votos` : `${rating} IMDb · ${votes} votos`

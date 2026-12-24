@@ -1,56 +1,42 @@
+import { EstimateBar } from './estimate-bar'
+import { useEstimate } from '@filmes/finder/progress'
 import type { ReactNode } from 'react'
+import { OPENING, type PageShape } from '@filmes/finder/page-shape'
 import { Skeleton, SkeletonText } from './ds/skeleton'
 
-// The page while its data comes (#995): the router shows it in the app
-// shell, in the place of the page, when opening takes longer than a blink
-// (`router.tsx`). Each shape is the screen it stands for, its title and its
-// blocks where they will land, built only from `ds/skeleton.tsx`, so the
-// first chunk of every page stays small. No spinner and no "Carregando":
-// the reader hears it once, in the hidden line.
+// The page while its data comes (#995): the router shows it in the app shell, in the place of the page, when opening
+// takes longer than a blink (`router.tsx`). Each shape is the screen it stands for, its title and its blocks where
+// they will land, built only from `ds/skeleton.tsx`, so the first chunk of every page stays small. No spinner and no
+// "Carregando": the reader hears it once, in the hidden line.
 
-/** The screens a page can look like while it opens. */
-export type PageShape =
-  /** Início: the question and its button, the latest Sessão's films. */
-  | 'home'
-  /** A list of films, Sessions or people: the title and the rows. */
-  | 'list'
-  /** The Galeria, the Lançamentos: the title, a band and a poster grid. */
-  | 'grid'
-  /** A film or a show: the poster beside the title, the notes, the text. */
-  | 'film'
-  /** A Pessoa, a Perfil, Meu gosto: the name, the counts, the sections. */
-  | 'person'
-  /** The Estatísticas, the Retrospectiva: the title, the tabs, the
-   * counts and the charts. */
-  | 'stats'
-  /** Anything else: the title and paragraphs. */
-  | 'text'
+// Build these static fragments only when a page is pending. They have no
+// state or effects and need no separate React components for each copy.
+function line(percent: number, className?: string) {
+  return <SkeletonText width={`${percent}%`} className={className} />
+}
 
-/** The hidden line that says the page is opening. */
-export const OPENING = 'Abrindo a página'
-
-function Title({ width = '55%' }: { width?: string }) {
+function title(width = '55%') {
   return <SkeletonText width={width} className="text-display" />
 }
 
-function Poster() {
+function poster() {
   return (
     <div>
-      <Skeleton className="aspect-[2/3] rounded-md" />
-      <SkeletonText width="85%" className="mt-2 text-title-s" />
-      <SkeletonText width="55%" className="text-caption" />
+      <Skeleton shape="md" className="aspect-[2/3]" />
+      {line(85, 'mt-2 text-title-s')}
+      {line(55, 'text-caption')}
     </div>
   )
 }
 
-function Row() {
+function row() {
   return (
     <div className="flex items-start gap-3 py-2.5">
-      <Skeleton className="aspect-[2/3] w-14 shrink-0 rounded-sm" />
+      <Skeleton shape="sm" className="aspect-[2/3] w-14 shrink-0" />
       <div className="flex-1">
-        <SkeletonText width="70%" className="text-title-s" />
-        <SkeletonText width="45%" className="text-caption" />
-        <SkeletonText width="90%" className="mt-1 text-body-m" />
+        {line(70, 'text-title-s')}
+        {line(45, 'text-caption')}
+        {line(90, 'mt-1 text-body-m')}
       </div>
     </div>
   )
@@ -59,43 +45,24 @@ function Row() {
 const repeat = (count: number, piece: () => ReactNode) =>
   Array.from({ length: count }, (_, index) => <div key={index}>{piece()}</div>)
 
-function Shelf() {
+function shelf() {
   return (
     <section className="mt-6">
-      <SkeletonText width="40%" className="text-title-m" />
+      {line(40, 'text-title-m')}
       <div className="mt-3 grid grid-cols-3 gap-3 min-[600px]:grid-cols-5">
-        {repeat(3, Poster)}
-        <div className="hidden min-[600px]:contents">{repeat(2, Poster)}</div>
+        {repeat(3, poster)}
+        <div className="hidden min-[600px]:contents">{repeat(2, poster)}</div>
       </div>
     </section>
   )
 }
 
-/** The latest Sessão on Início (#1041): its title and day over its films,
- * a row each, the list the page draws (`home-parts.tsx`). */
-function LatestSession() {
-  return (
-    <section className="mt-8">
-      <SkeletonText width="35%" className="text-title-m" />
-      <SkeletonText width="55%" className="text-caption" />
-      <div className="mt-3 divide-y divide-line overflow-hidden rounded-md border border-line">
-        {repeat(5, () => (
-          <div className="flex min-h-14 items-center gap-3 px-3 py-1.5">
-            <Skeleton className="aspect-[2/3] w-8 shrink-0 rounded-sm" />
-            <SkeletonText width="60%" className="text-title-s" />
-          </div>
-        ))}
-      </div>
-    </section>
-  )
-}
-
-function Paragraphs() {
+function paragraphs() {
   return (
     <div className="mt-4 text-body-l">
-      <SkeletonText width="100%" />
-      <SkeletonText width="94%" />
-      <SkeletonText width="62%" />
+      {line(100)}
+      {line(94)}
+      {line(62)}
     </div>
   )
 }
@@ -103,36 +70,36 @@ function Paragraphs() {
 const SHAPES: Record<PageShape, () => ReactNode> = {
   home: () => (
     <>
-      <Title width="70%" />
-      <SkeletonText width="85%" className="mt-4 text-body-m" />
-      <Skeleton className="mt-4 h-12 rounded-md" />
-      <LatestSession />
+      <div className="flex items-center justify-between gap-4">
+        {line(45, 'text-title-l')}
+        <Skeleton shape="md" className="h-11 w-36 shrink-0" />
+      </div>
+      {shelf()}
+      {shelf()}
     </>
   ),
   list: () => (
     <>
-      <Title />
-      <Skeleton className="mt-4 h-11 w-40 rounded-md" />
-      <div className="mt-4">{repeat(6, Row)}</div>
+      {title()}
+      <Skeleton shape="md" className="mt-4 h-11 w-40" />
+      <div className="mt-4">{repeat(6, row)}</div>
     </>
   ),
   grid: () => (
     <>
-      <Title width="40%" />
-      <Skeleton className="mt-4 h-11 rounded-md" />
-      <div className="mt-4 grid grid-cols-3 gap-3 min-[600px]:grid-cols-4 min-[900px]:grid-cols-5">
-        {repeat(9, Poster)}
-      </div>
+      {title('40%')}
+      <Skeleton shape="md" className="mt-4 h-11" />
+      <div className="poster-grid mt-4">{repeat(9, poster)}</div>
     </>
   ),
   film: () => (
     <>
       <div className="flex gap-4">
-        <Skeleton className="aspect-[2/3] w-[120px] shrink-0 rounded-md" />
+        <Skeleton shape="md" className="aspect-[2/3] w-[120px] shrink-0" />
         <div className="flex-1">
-          <SkeletonText width="90%" className="text-display" />
-          <SkeletonText width="60%" className="text-display" />
-          <SkeletonText width="70%" className="mt-2 text-caption" />
+          {line(90, 'text-display')}
+          {line(60, 'text-display')}
+          {line(70, 'mt-2 text-caption')}
           <div className="mt-6 flex gap-5">
             <Skeleton className="h-10 w-16" />
             <Skeleton className="h-10 w-16" />
@@ -140,19 +107,19 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
         </div>
       </div>
       <div className="mt-4 flex gap-2">
-        <Skeleton className="h-11 flex-1 rounded-md" />
-        <Skeleton className="h-11 flex-1 rounded-md" />
+        <Skeleton shape="md" className="h-11 flex-1" />
+        <Skeleton shape="md" className="h-11 flex-1" />
       </div>
-      <Paragraphs />
+      {paragraphs()}
     </>
   ),
   person: () => (
     <>
       <div className="flex items-center gap-4">
-        <Skeleton className="size-16 shrink-0 rounded-full" />
+        <Skeleton shape="full" className="size-16 shrink-0" />
         <div className="flex-1">
-          <Title width="60%" />
-          <SkeletonText width="45%" className="text-caption" />
+          {title('60%')}
+          {line(45, 'text-caption')}
         </div>
       </div>
       <div className="mt-4 flex gap-5">
@@ -160,48 +127,57 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
           <Skeleton className="h-10 w-16" />
         ))}
       </div>
-      <Shelf />
-      <div className="mt-4">{repeat(3, Row)}</div>
+      {shelf()}
+      <div className="mt-4">{repeat(3, row)}</div>
     </>
   ),
   stats: () => (
     <>
-      <Title width="50%" />
+      {title('50%')}
       <div className="mt-4 flex gap-2">
         {repeat(4, () => (
-          <Skeleton className="h-11 w-16 rounded-md" />
+          <Skeleton shape="md" className="h-11 w-16" />
         ))}
       </div>
       <div className="mt-6 grid grid-cols-2 gap-3 min-[600px]:grid-cols-4">
         {repeat(4, () => (
-          <Skeleton className="h-20 rounded-md" />
+          <Skeleton shape="md" className="h-20" />
         ))}
       </div>
-      <SkeletonText width="40%" className="mt-8 text-title-m" />
-      <Skeleton className="mt-3 h-40 rounded-md" />
-      <SkeletonText width="40%" className="mt-8 text-title-m" />
-      <div className="mt-3">{repeat(4, Row)}</div>
+      {line(40, 'mt-8 text-title-m')}
+      <Skeleton shape="md" className="mt-3 h-40" />
+      {line(40, 'mt-8 text-title-m')}
+      <div className="mt-3">{repeat(4, row)}</div>
     </>
   ),
   text: () => (
     <>
-      <Title />
-      <Paragraphs />
-      <Paragraphs />
+      {title()}
+      {paragraphs()}
+      {paragraphs()}
     </>
   ),
 }
 
 /** The page of `shape` while it opens, in the width of the page. */
 export function PageSkeleton({ shape = 'text' }: { shape?: PageShape }) {
+  const estimate = useEstimate('page.' + shape, 0, 2000)
   return (
     <main
       aria-busy="true"
-      className="mx-auto w-full max-w-page px-2xl py-2xl min-[900px]:max-w-wide"
+      className="mx-auto w-full max-w-page px-gutter pt-4 min-[900px]:max-w-wide"
     >
       <p role="status" className="sr-only">
         {OPENING}
       </p>
+      {estimate && (
+        <div className="mb-4 flex flex-col gap-2 text-body-m tabular-nums">
+          <p>
+            {OPENING} · {estimate}
+          </p>
+          <EstimateBar estimate={estimate} />
+        </div>
+      )}
       {SHAPES[shape]()}
     </main>
   )

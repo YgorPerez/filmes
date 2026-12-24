@@ -1,50 +1,51 @@
 import type { BillboardPerson } from '@filmes/engine'
-import {
-  QueryClient,
-  QueryClientContext,
-  useQuery,
-} from '@tanstack/react-query'
-import { useContext, useEffect, useId, useState, type ReactNode } from 'react'
 import type { FilmSheet as SheetData } from '#/platform/session-votes'
-import { titlePath } from '#/content/paths'
-import { BillboardEvidence, EloGroups, Predicted } from './billboard-evidence'
-import { ContentNotesSection } from './content-notes'
-import { useContentNotesLoader } from './content-notes-loader'
-import { buttonClass } from './ds/button-class'
+import { type ReactNode, useEffect, useId, useState } from 'react'
+import {
+  type FilmViewData,
+  filmViewQuery,
+  usePageClient,
+} from './my-taste-queries'
+import { useQuery } from '@tanstack/react-query'
+import { type After, useFilmAnswer, TitleSheet, NoFilm } from './film-sheet'
+import { PostAnswers } from './post-form'
+import { FilmViewSkeleton, FilmView } from './film-view'
+import { useContentNotesLoader } from './film-loaders'
+import { PEOPLE_SECTION_ID } from './film-sections'
+import type { TitlePage } from '@filmes/finder/title-page'
+import { TrailerPlayer } from './trailer-player'
+import { ContentNotesSection } from './film-details'
+import { scrollSheetTo } from './ds/sheet-behaviour'
 import { cx } from './ds/cx'
-import { EmptyState } from './ds/empty-state'
-import { EvidenceKey } from './ds/evidence-line'
-import { Sheet } from './ds/sheet'
-import { scrollSheetTo } from './ds/sheet-scroll'
-import { keepOnOpen, nameClicks, type KeptSheet } from './film-sheet-back'
-import { FILM_PAGE } from './film-page.copy'
-import { PEOPLE_SECTION_ID, SECTION_SCROLL } from './film-sections'
-import { FilmView, FilmViewSkeleton, type FilmViewProps } from './film-view'
-import { filmViewQuery, type FilmViewData } from './film-view-query'
-import { useFilmAnswer } from './film-view-sheet'
-import { PostAnswers } from './kit/post-form'
-import { SESSION_SHEET } from './session-film-sheet.copy'
-import { TrailerPlayer } from './kit/trailer-player'
+import { Predicted, EloGroups, BillboardEvidence } from './film-evidence'
+import { EvidenceKey } from './ds/film-header'
 
-// The film's sheet opened from a Session (#1534): the whole film page, the
-// same `FilmView` as `/filme/<id>` and the Galeria's sheet, never weaker
-// than it. Over it, right under the head, the night's actions (`actions`:
-// the swipe's Votos and reveria, the ranking's moves, the Cartaz's marks);
-// after "Por que", "Fatos de cada um", one tab per Presente with every line
-// of that person's Evidência about the film and her Nota prevista. A screen
-// opens it on that section with `section: 'people'` (the Cartaz's "Fatos
-// de cada um").
+// The film's sheet opened from a Session (#1534): the whole film page, the same `FilmView` as `/filme/<id>` and the
+// Galeria's sheet, never weaker than it. Over it, right under the head, the night's actions (`actions`: the swipe's
+// Votos and reveria, the ranking's moves, the Cartaz's marks); after "Por que", "Fatos de cada um", one tab per
+// Presente with every line of that person's Evidência about the film and her Nota prevista. A screen opens it on that
+// section with `section: 'people'` (the Cartaz's "Fatos de cada um").
 //
-// The people are whom the Session's sheet names (`presentes`): the server
-// sends a Presente her own, the Dono everyone's, so the Link shows only
-// what it already did (#516). Where the screen is not the logged-in
-// account's own (`own: false`: the Link, the swipe that goes around the
-// sofa), the page's part of whoever is logged in stays out: her Nota and
-// actions, Amigos que viram, the Listas.
+// The people are whom the Session's sheet names (`presentes`): the server sends a Presente her own, the Dono
+// everyone's, so the Link shows only what it already did (#516). Where the screen is not the logged-in account's own
+// (`own: false`: the Link, the swipe that goes around the sofa), the page's part of whoever is logged in stays out:
+// her Nota and actions, Amigos que viram, the Listas.
 //
-// A name (an actor, the director) is a link to `/nome/<QID>`; tapping it
-// keeps the sheet for Back (`film-sheet-back.ts`), with what the screen
-// under it gives (`keep`).
+// A name (an actor, the director) is a link to `/nome/<QID>`; tapping it keeps the sheet for Back
+// (`film-sheet-back.ts`), with what the screen under it gives (`keep`).
+
+const SESSION_SHEET = {
+  /** Over each Presente's tab: what the app knows of each one. */
+  people: 'Fatos de cada um',
+  /** The name of one Presente's list of lines, for a screen reader. */
+  why: 'Por que',
+  /** The tabs' name, for a screen reader. */
+  tabs: 'De quem',
+  /** A Presente with no Fato about the film. */
+  noFact: (name: string) => `${name}: sem fato sobre este filme`,
+  /** A Presente's tab with nothing to say: no line, no Nota prevista. */
+  nothing: 'Nada a dizer sobre este filme ainda.',
+} as const
 
 /** The night's people and their part of the film. */
 type SheetPresentes = {
@@ -69,26 +70,18 @@ type SessionFilmSheetProps = {
   dark?: boolean
   /** What the screen under the sheet keeps for Back from a name. */
   keep?: () => unknown
-  /** The sheet is a vote's card (#1585): "Abrir página" leads to a page
-   * that says "Voltar à votação". */
+  /** The sheet is a vote's card (#1585): "Abrir página" leads to a page that says "Voltar à votação". */
   vote?: boolean
 }
 
-export type SessionSheetState =
+type SessionSheetState =
   | { status: 'loading' }
   | { status: 'failed' }
   | { status: 'ready'; data: FilmViewData }
 
-/** Where nothing provides a client (a story, a test), the sheet's own. */
-let fallback: QueryClient | null = null
-const fallbackClient = () =>
-  (fallback ??= new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  }))
-
 /** The sheet, reading the film's page. */
 export function SessionFilmSheet(props: SessionFilmSheetProps) {
-  const client = useContext(QueryClientContext) ?? fallbackClient()
+  const client = usePageClient()
   const query = useQuery(filmViewQuery(props.id), client)
   const state: SessionSheetState = query.isPending
     ? { status: 'loading' }
@@ -112,7 +105,7 @@ function OwnSheet(props: SessionFilmSheetProps & { state: SessionSheetState }) {
 }
 
 /** The sheet as `state` has the film. */
-export function SessionFilmSheetView({
+function SessionFilmSheetView({
   id,
   kind = 'film',
   onClose,
@@ -128,7 +121,7 @@ export function SessionFilmSheetView({
 }: SessionFilmSheetProps & {
   state: SessionSheetState
   /** What her last action in the sheet did. */
-  after?: Pick<FilmViewProps, 'notice' | 'refusal' | 'done'>
+  after?: After
 }) {
   const page = state.status === 'ready' ? state.data.page : null
   const shown = page !== null && page !== 'unknown' ? page.kind : kind
@@ -136,58 +129,54 @@ export function SessionFilmSheetView({
   useOpenOn(section, ready)
   const top = <SheetTop actions={actions} film={ready ? page : null} />
   const people = <PresentesSection film={id} presentes={presentes} />
-  // What Back from a name, or from the film's page, opens again (#1534,
-  // #1585).
-  const kept = (): KeptSheet => ({
+  // What Back from a name, or from the film's page, opens again (#1534, #1585).
+  const kept = () => ({
     film: id,
     ...(section && { section }),
     ...(keep && { state: keep() }),
-    ...(vote && { vote: true }),
+    ...(vote && { vote: true as const }),
   })
   return (
-    <Sheet
-      open
+    <TitleSheet
+      id={id}
+      shown={shown}
       onClose={onClose}
-      size="tall"
       dark={dark}
-      bridge
-      title={FILM_PAGE.sheetTitle[shown]}
-      action={
-        <a
-          href={titlePath(id, shown)}
-          // From a vote, the card comes back with Back (#1585).
-          onClick={vote ? keepOnOpen(kept) : undefined}
-          className={buttonClass({ variant: 'quiet', className: 'mr-1' })}
-        >
-          {FILM_PAGE.openPage}
-        </a>
-      }
+      vote={vote}
+      kept={kept}
+      className="flex flex-col gap-8 pb-3"
     >
-      <div className="flex flex-col gap-8 pb-lg" ref={nameClicks(kept)}>
-        <SheetFilm
-          state={state}
-          own={own}
-          session={{ top, people }}
-          after={after}
-        />
-        <NotesOf film={id} />
-      </div>
-    </Sheet>
+      <SheetFilm
+        state={state}
+        own={own}
+        section={section}
+        session={{ top, people }}
+        after={after}
+      />
+      <NotesOf film={id} />
+    </TitleSheet>
   )
 }
+
+/** The page's view model as anyone reads it: Onde assistir and the
+ * Catálogo's part, without what is the reader's own. */
+const catalogPart = (view: TitlePage | null): TitlePage | null =>
+  view && { id: view.id, about: view.about, watch: view.watch }
 
 /** The film as `state` has it, with the night's `session` parts; while
  * it comes, or when there is none, the skeleton or why, and the parts. */
 function SheetFilm({
   state,
   own,
+  section,
   session,
   after,
 }: {
   state: SessionSheetState
   own: boolean
+  section?: 'people'
   session: { top: ReactNode; people: ReactNode }
-  after: Pick<FilmViewProps, 'notice' | 'refusal' | 'done'>
+  after: After
 }) {
   const page = state.status === 'ready' ? state.data.page : null
   if (state.status !== 'ready' || page === null || page === 'unknown')
@@ -205,19 +194,17 @@ function SheetFilm({
   return (
     <FilmView
       page={own ? page : { ...page, viewer: null }}
-      friends={own ? state.data.friends : null}
-      providers={state.data.providers}
-      social={own ? (state.data.social ?? null) : null}
+      view={own ? state.data.view : catalogPart(state.data.view)}
       heading="h2"
+      tab={section && 'about'}
       session={session}
       {...after}
     />
   )
 }
 
-/** Above the film: the marks the Cartaz gives, then the trailer, played
- * in place as the swipe's sheet had it (#636); the page keeps its link
- * out, among the film elsewhere. */
+/** Above the film: the marks the Cartaz gives, then the trailer, played in place as the swipe's sheet had it (#636); the
+ * page keeps its link out, among the film elsewhere. */
 function SheetTop({
   actions,
   film,
@@ -228,24 +215,12 @@ function SheetTop({
   const trailer = film?.trailer ?? null
   if (!actions && !trailer) return null
   return (
-    <div className="flex flex-col gap-md">
+    <div className="flex flex-col gap-2.5">
       {actions}
       {film && trailer && (
         <TrailerPlayer trailer={trailer} title={film.title} />
       )}
     </div>
-  )
-}
-
-/** No film to show: one the Catálogo does not know, or a failed read. */
-function NoFilm({ unknown }: { unknown: boolean }) {
-  return (
-    <EmptyState
-      icon={unknown ? 'film' : 'alert'}
-      title={unknown ? FILM_PAGE.unknown.title : FILM_PAGE.unavailableTitle}
-    >
-      {unknown ? FILM_PAGE.unknown.lead : FILM_PAGE.unavailable}
-    </EmptyState>
   )
 }
 
@@ -259,8 +234,7 @@ function NotesOf({ film }: { film: string }) {
 function useOpenOn(section: 'people' | undefined, ready: boolean) {
   useEffect(() => {
     if (section !== 'people' || !ready) return
-    // The sheet's body alone: a `scrollIntoView` took the header and its
-    // X off the top (#1590).
+    // The sheet's body alone: a `scrollIntoView` took the header and its X off the top (#1590).
     const frame = requestAnimationFrame(() =>
       scrollSheetTo(document.getElementById(PEOPLE_SECTION_ID)),
     )
@@ -272,9 +246,8 @@ function useOpenOn(section: 'people' | undefined, ready: boolean) {
 const firstOf = (people: readonly BillboardPerson[]) =>
   (people.find((p) => p.owner) ?? people[0])?.slug ?? null
 
-/** "Fatos de cada um": one tab per Presente, each with her Nota prevista
- * and every line of her Evidência, or that there is no Fato. The arrows
- * move between the tabs, as a tab list does. */
+/** "Fatos de cada um": one tab per Presente, each with her Nota prevista and every line of her Evidência, or that there is
+ * no Fato. The arrows move between the tabs, as a tab list does. */
 function PresentesSection({
   film,
   presentes,
@@ -298,13 +271,13 @@ function PresentesSection({
     <section
       id={PEOPLE_SECTION_ID}
       aria-labelledby={heading}
-      className={`flex flex-col gap-3 ${SECTION_SCROLL}`}
+      className="flex flex-col gap-3"
     >
       <h2 id={heading} className="text-title-m">
         {SESSION_SHEET.people}
       </h2>
       {sheet?.cautiousBetReason && (
-        <p className="text-evidence text-ink-2">{sheet.cautiousBetReason}</p>
+        <p className="text-body-m text-fg-2">{sheet.cautiousBetReason}</p>
       )}
       {people.length > 1 && (
         <div
@@ -331,7 +304,7 @@ function PresentesSection({
                 tabIndex={selected ? 0 : -1}
                 onClick={() => setOn(person.slug)}
                 className={cx(
-                  'flex min-h-touch flex-1 items-center justify-center rounded-sm px-3 text-control-s transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
+                  'flex min-h-control flex-1 items-center justify-center rounded-sm px-3 text-control-s transition-colors duration-(--duration-state) focus-visible:outline-2 focus-visible:outline-brand-ink',
                   selected
                     ? 'bg-lifted font-bold text-fg'
                     : 'text-fg-2 hover:text-fg',
@@ -402,7 +375,7 @@ function PersonFacts({
         )}
         after={
           without && (
-            <li className="text-evidence text-ink-2">
+            <li className="text-body-m text-fg-2">
               {person.owner && unknownTaste
                 ? unknownTaste
                 : SESSION_SHEET.noFact(person.label)}

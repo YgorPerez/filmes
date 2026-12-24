@@ -1,0 +1,314 @@
+// A file the browser may not open plays from its start through the page's own
+// reader (#2764, map #2761): an MKV with Dolby sound, or one whose first
+// track is not in her language. The video is copied, unless the browser has
+// no decoder for it (#2878), and only Dolby and DTS sound is converted
+// (embedded-audio-stream.ts, loaded for such a file alone). A Real-Debrid
+// link, which no page may read, comes converted by it (converted-stream.ts).
+// What the browser plays by itself stays with it, and so does a file this page
+// cannot read.
+
+import { languageBase } from '@filmes/finder/source-details'
+import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
+import type { Conversion } from '@filmes/finder/converted-file'
+import { extensionVersion } from '@filmes/finder/extension'
+import { pictureTooSlow } from '@filmes/finder/picture-conversion'
+import {
+  failureOf,
+  type EmbeddedFile,
+  type EmbeddedPlayback,
+  type SwitchFailure,
+} from './embedded-file'
+import { openTracks } from './open-file'
+
+/** Where a play starts, the languages she wants to hear, and what hears that
+ * the file has hers and only another plays here (#2904), then again with its
+ * track once the converter plays it (#2936). */
+export type FileStart = () => {
+  time: number
+  languages: readonly string[]
+  unheard?: (language: string, track?: number) => void
+  /** Hears the language of the track that starts, when it is known. */
+  plays?: (language?: string) => void
+  /** Hears each step of the page's own reading (#2926). */
+  note?: (step: {
+    step: string
+    reason: string
+    [more: string]: string
+  }) => void
+}
+
+/** The file's track in the first of `languages` it has, the dialogue ahead of
+ * a commentary; else its first. */
+function startTrack(
+  tracks: readonly EmbeddedTrack[],
+  languages: readonly string[],
+) {
+  for (const wanted of languages.map(languageBase)) {
+    const own = tracks.filter(
+      (track) =>
+        track.role === 'main' && languageBase(track.language ?? '') === wanted,
+    )
+    if (own.length) return own.find((track) => !track.converts) ?? own[0]
+  }
+  return tracks[0]
+}
+
+/** The waits before the converter is asked again for the track it did not
+ * give, the last one repeated: most of its failures pass in seconds, and an
+ * outage lasts hours. */
+const AGAIN_MS = [10_000, 20_000, 60_000, 120_000, 300_000]
+
+const starts = new WeakMap<HTMLVideoElement, Start>()
+
+/** The page's own start of the file on `video`, when it plays that way. */
+export const startOf = (video: HTMLVideoElement | null) => {
+  const start = video ? starts.get(video) : undefined
+  return start?.track === undefined ? undefined : start
+}
+
+/** One file on one element: as it is, or read by the page. */
+class Start {
+  /** The track the page plays; none while the browser plays the file. */
+  track?: number
+  private file?: EmbeddedFile
+  private playback?: EmbeddedPlayback
+  private stopped = false
+  private readonly native = new AbortController()
+
+  /** An element promoted from its preview keeps its play. */
+  kept = true
+
+  constructor(
+    private readonly video: HTMLVideoElement,
+    readonly url: string,
+    private readonly from: FileStart,
+    private readonly converted?: Conversion,
+  ) {}
+
+  async open() {
+    // Likely in her language: the browser has it while the server answers.
+    // With the extension the page reads the link itself (#3116).
+    if (this.converted?.oneLanguage && !extensionVersion())
+      return this.openAtOnce(this.converted)
+    const read = await this.read()
+    if (this.stopped) return
+    if (!read) return this.asItIs()
+    if (read.needed) {
+      if (!(await this.play(read.track))) this.asItIs()
+      return
+    }
+    // The browser may still not open the container: then the page reads it.
+    this.asItIs(() => void this.takeOver(read.track))
+  }
+
+  /** The browser plays the link from now on; the page takes it over once it
+   * learns that the browser cannot play it, or plays another language. */
+  private async openAtOnce({ ask }: Conversion) {
+    let refused = false
+    const reading = ask()
+    this.asItIs(() => {
+      refused = true
+      void this.read().then((read) =>
+        read ? this.takeOver(read.track) : this.fail(),
+      )
+    })
+    if (!(await reading) || refused || this.stopped) return
+    const read = await this.read()
+    if (!read?.needed || refused || this.stopped) return
+    this.native.abort()
+    if (!(await this.play(read.track))) this.asItIs()
+  }
+
+  /** The track to start on, and whether only the page can play it. */
+  private async read() {
+    const file = await openTracks(
+      new URL(this.url, location.href).href,
+      this.converted,
+    ).catch(() => undefined)
+    if (this.stopped) {
+      file?.dispose()
+      return undefined
+    }
+    const track = file && startTrack(file.tracks, this.from().languages)
+    if (!file || !track) return undefined
+    this.file = file
+    // A browser without the picture's decoder may play the sound alone.
+    const needed =
+      track !== file.tracks[0] || track.converts || file.pictureConverts
+    if (!needed) this.plays(track.id)
+    return { track: track.id, needed }
+  }
+
+  private async takeOver(track: number) {
+    if (!(await this.play(track))) this.fail()
+  }
+
+  /** The browser plays the file; `refused` hears that it cannot. */
+  private asItIs(refused?: () => void) {
+    if (this.stopped) return
+    const { video } = this
+    const { signal } = this.native
+    if (refused) {
+      video.addEventListener(
+        'error',
+        (event) => {
+          event.stopImmediatePropagation()
+          this.native.abort()
+          refused()
+        },
+        { capture: true, signal },
+      )
+      video.addEventListener('loadeddata', () => this.native.abort(), {
+        signal,
+      })
+    }
+    this.plays(this.file?.tracks[0]?.id)
+    video.setAttribute('src', this.url)
+  }
+
+  private plays(track?: number) {
+    if (track === undefined) return
+    const playing = this.file?.tracks.find(({ id }) => id === track)
+    this.from().plays?.(playing?.language)
+  }
+
+  private note(reason: string, origin?: SwitchFailure) {
+    const converter = this.file?.reader === 'converter'
+    const format = converter ? 'server' : 'device'
+    this.from().note?.({
+      step: 'conversion',
+      reason,
+      format,
+      ...(origin && { origin }),
+    })
+  }
+
+  private async play(track: number, time = this.from().time) {
+    this.track = track
+    try {
+      const playback = await this.file!.start(
+        this.video,
+        track,
+        time,
+        (reason) => {
+          this.note('failed', reason)
+          if (reason === 'slow') pictureTooSlow()
+          if (!this.leaveConverter(track)) this.fail()
+        },
+      )
+      if (this.stopped) playback.stop()
+      else {
+        this.playback = playback
+        this.note('started')
+        this.plays(track)
+        // The subtitle sync by the audio reads this track (#2641).
+        this.video.dataset.audioTrack = String(track)
+      }
+      return true
+    } catch (error) {
+      this.note('failed', failureOf(error, 'format').reason)
+      this.track = undefined
+      return this.stopped
+    }
+  }
+
+  /** Real-Debrid's converter gave nothing of `track`: the browser plays the
+   * link itself when it can, in the file's first language (#2904). */
+  private leaveConverter(track: number) {
+    const { video, file } = this
+    const first = file?.tracks[0]
+    if (
+      file?.reader !== 'converter' ||
+      !first ||
+      first.converts ||
+      file.pictureConverts ||
+      video.readyState !== HTMLMediaElement.HAVE_NOTHING
+    )
+      return false
+    this.pause()
+    this.track = undefined
+    delete video.dataset.audioTrack
+    const wanted = file.tracks.find(({ id }) => id === track)?.language
+    if (wanted && languageBase(wanted) !== languageBase(first.language ?? ''))
+      void this.waitFor(track, languageBase(wanted))
+    this.asItIs()
+    return true
+  }
+
+  /** While the link plays in another language, asks the converter for hers
+   * now and then, until it gives it (#2936). */
+  private async waitFor(track: number, language: string) {
+    const { video, url, file } = this
+    this.from().unheard?.(language)
+    for (let tries = 0; ; tries++) {
+      const wait = AGAIN_MS[Math.min(tries, AGAIN_MS.length - 1)]
+      await new Promise((resolve) => window.setTimeout(resolve, wait))
+      // Another file, or she chose the track herself meanwhile.
+      if (this.stopped || video.getAttribute('src') !== url) return
+      if (document.hidden || !(await file?.gives?.(track, video.currentTime)))
+        continue
+      if (!this.stopped && video.getAttribute('src') === url)
+        this.from().unheard?.(language, track)
+      return
+    }
+  }
+
+  /** The player hears it as any file that broke. */
+  private fail() {
+    if (this.stopped) return
+    this.playback?.stop()
+    this.video.dispatchEvent(new Event('error'))
+  }
+
+  /** Leaves the element to another stream of the file. */
+  pause() {
+    this.playback?.stop()
+    this.playback = undefined
+  }
+
+  /** Takes the element back, where it was. */
+  resume(time: number) {
+    this.pause()
+    if (this.track === undefined) return
+    void this.play(this.track, time).then((played) => played || this.fail())
+  }
+
+  stop() {
+    this.stopped = true
+    this.native.abort()
+    this.pause()
+    this.file?.dispose()
+  }
+}
+
+/** Whether `video` already plays `url` this way. */
+export function keepsStart(video: HTMLVideoElement, url: string) {
+  const start = starts.get(video)
+  if (start?.url !== url) return false
+  start.kept = true
+  return true
+}
+
+export function startFile(
+  video: HTMLVideoElement,
+  url: string,
+  from: FileStart,
+  converted?: Conversion,
+) {
+  starts.get(video)?.stop()
+  const start = new Start(video, url, from, converted)
+  starts.set(video, start)
+  void start.open()
+}
+
+/** The element left the player, unless the same commit gives it back. */
+export function leaveStart(video: HTMLVideoElement) {
+  const start = starts.get(video)
+  if (!start) return
+  start.kept = false
+  queueMicrotask(() => {
+    if (start.kept) return
+    start.stop()
+    if (starts.get(video) === start) starts.delete(video)
+  })
+}

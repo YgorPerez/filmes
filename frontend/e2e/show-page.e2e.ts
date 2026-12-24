@@ -12,6 +12,7 @@ import {
   expect,
   loginAs,
   notice,
+  reactHydrated,
   snap,
   test,
 } from './support'
@@ -34,7 +35,10 @@ test('a Dono opens a show she is watching and marks up to an episode', async ({
   await page.goto('/explorar?tipo=serie')
   // #990: the poster opens the show in a sheet over the Galeria, with
   // its seasons; the sheet links the page.
-  await page.getByRole('link', { name: 'Estação Norte (2015)' }).click()
+  // Before hydration the poster is a plain link to the page, not the sheet.
+  const poster = page.getByRole('link', { name: 'Estação Norte (2015)' })
+  await reactHydrated(poster)
+  await poster.click()
   const sheet = page.getByRole('dialog')
   await expect(sheet.getByRole('list', { name: 'Temporada 2' })).toBeVisible()
   await snap(page, info, 'serie-folha')
@@ -54,6 +58,13 @@ test('a Dono opens a show she is watching and marks up to an episode', async ({
   await expect(notice(page)).toContainText('Estação Norte: 1 episódio marcado.')
   await expect(page).toHaveURL(new RegExp(`/serie/${ESTACAO}\\?`, 'u'))
   await expect(page.getByText('Você terminou a série em T2E1.')).toBeVisible()
+
+  // The episode takes it back where it was marked (#2977).
+  await page.getByRole('button', { name: 'Desfazer Vi até aqui, T2E1' }).click()
+  await expect(notice(page)).toContainText('Estação Norte: desfeito.')
+  await expect(
+    page.getByRole('button', { name: 'Marcar até T2E1 de Estação Norte' }),
+  ).toBeVisible()
 })
 
 test('a show’s id under /filme goes to its /serie page', async ({
@@ -63,9 +74,132 @@ test('a show’s id under /filme goes to its /serie page', async ({
   await addOwner(`Serie Filme ${info.project.name}`, email)
   await loginAs(page, email)
 
+  await page.route('**/winter.jpg', (route) => route.abort())
   await page.goto('/filme/tt9050701')
 
   await expect(page).toHaveURL(/\/serie\/tt9050701$/u)
   await expect(page.getByRole('list', { name: 'Temporada 1' })).toBeVisible()
   await expect(page.getByText('A seguir: T1E1 · Chegada')).toBeVisible()
+  const choose = page.getByRole('button', { name: /Escolher temporada/ })
+  await reactHydrated(choose)
+  expect(
+    await choose.evaluate((el) => el.getBoundingClientRect().height),
+  ).toBeGreaterThanOrEqual(48)
+  await choose.click()
+  await expect(
+    page.getByRole('button', { name: 'Temporada 1', exact: true }),
+  ).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(choose).toBeFocused()
+  await choose.click()
+  await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
+  await expect(page.getByRole('list', { name: 'Temporada 1' })).toHaveCount(0)
+  await expect(page.getByText('A vila enfrenta uma tempestade.')).toBeVisible()
+  // One action alone is no menu (#2977).
+  const more = page.getByRole('button', {
+    name: 'Mais sobre T2E1 de Vila Serena',
+  })
+  await expect(more).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: 'Marcar até T2E1 de Vila Serena' }),
+  ).toBeVisible()
+  const season = page.getByRole('list', { name: 'Temporada 2' })
+  await expect(season.getByRole('heading', { name: /^T2E1 · / })).toBeVisible()
+  const widths = await season
+    .getByRole('listitem')
+    .evaluateAll((items) => items.map((item) => item.clientWidth))
+  expect(widths).toEqual([widths[0], widths[0]])
+  await expect(page.locator('video')).toHaveCount(0)
+  await snap(
+    page,
+    info,
+    'serie-previas',
+    page.getByRole('region', { name: 'Temporadas' }),
+  )
+  const narrow = await page.addStyleTag({
+    content:
+      '[aria-label="Temporada 2"] p {font-size: 2rem;line-height:1.4;max-width: 5em}',
+  })
+  await more.click()
+  const sheet = page.getByRole('dialog', { name: /^T2E1 · / })
+  await expect(sheet.getByText('A vila enfrenta uma tempestade.')).toBeVisible()
+  await sheet.getByRole('button', { name: 'Fechar' }).click()
+  await expect(more).toBeFocused()
+  await narrow.evaluate((style) => {
+    style.textContent = ''
+  })
+  await expect(more).toHaveCount(0)
+  await expect(page.getByText('Você está em dia')).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: /^(Assistir|Continuar|Reproduzir) T/ }),
+  ).toHaveCount(0)
+})
+
+test('confirming across seasons and undoing preserves earlier history', async ({
+  page,
+}, info) => {
+  const slug = 'lote-' + info.project.name
+  const email = slug + '@example.org'
+  await addOwner('Lote ' + info.project.name, email)
+  await engineRun((engine) =>
+    engine.run(
+      markEpisodes({ person: slug, show: ESTACAO, upTo: 'tt9050731' }),
+    ),
+  )
+  await loginAs(page, email)
+  await page.goto('/serie/' + ESTACAO)
+  const choose = page.getByRole('button', {
+    name: 'Escolher temporada. Temporada 1',
+  })
+  await reactHydrated(choose)
+  await choose.click()
+  await page.getByRole('button', { name: 'Temporada 2', exact: true }).click()
+  const mark = page.getByRole('button', {
+    name: 'Marcar até T2E1 de Estação Norte',
+  })
+  await reactHydrated(mark)
+  // The question is asked in the episode's sheet.
+  await mark.click()
+  await expect(
+    page.getByText(
+      'Marcar 2 episódios como vistos por Lote ' + info.project.name + '?',
+    ),
+  ).toBeVisible()
+  await snap(page, info, 'serie-confirmar')
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await mark.click()
+  await page.getByRole('button', { name: 'Confirmar', exact: true }).click()
+  await expect(page.getByText('Você terminou a série em T2E1.')).toBeVisible()
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(
+    page.getByRole('button', { name: 'Desfazer Vi até aqui, T2E1' }),
+  ).toBeVisible()
+  await page.reload()
+  await page
+    .getByRole('button', { name: 'Desfazer o que marquei em Estação Norte' })
+    .click()
+  await expect(notice(page)).toContainText('Estação Norte: desfeito.')
+  await page.reload()
+  await expect(page.getByText('Você parou em T1E1.')).toBeVisible()
+})
+
+test('Já vi on a show goes on and off, and takes no day', async ({
+  page,
+}, info) => {
+  const email = `serie-ja-vi-${info.project.name}@example.org`
+  await addOwner(`Serie Já Vi ${info.project.name}`, email)
+  await loginAs(page, email)
+  await page.goto(`/serie/${ESTACAO}`)
+  const seen = page.getByRole('button', { name: 'Já vi', exact: true })
+  await reactHydrated(seen)
+  await expect(seen).toHaveAttribute('aria-pressed', 'false')
+  await seen.click()
+  await expect(seen).toHaveAttribute('aria-pressed', 'true')
+  await page.reload()
+  await expect(seen).toHaveAttribute('aria-pressed', 'true')
+  await reactHydrated(seen)
+  await seen.click()
+  await expect(seen).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('button', { name: 'Desfazer' }).click()
+  await expect(seen).toHaveAttribute('aria-pressed', 'true')
 })

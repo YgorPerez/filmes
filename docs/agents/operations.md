@@ -1,0 +1,97 @@
+# Operação: banco, store e backups
+
+O que `AGENTS.md` ("Rodar o motor") deixa para quem mexe na VPS, no `db:pull`, no store de dados de usuário ou no backup da noite.
+
+O `db:pull` usa o mesmo acesso do `db:publish` (as variáveis `VPS_*`; `set -a; . ./.env.deploy; set +a` antes) e baixa o banco que a VPS serve para `FILMES_BANCO` ou `[paths] database` do `config/local.toml`, com o rsync mandando só o que mudou. Ele recusa quando o schema do banco publicado não é o `SCHEMA_VERSION` deste checkout: rode-o de um checkout do código que está no ar. Se só o WAL remoto tem o novo schema, aguarde o checkpoint antes de baixar o arquivo principal. Um `-wal` com páginas ao lado do banco local também é recusa. A saída não mostra o host nem a chave.
+
+`FILMES_DATA_STORE=sqlite` guarda os documentos de filmes-dados em `FILMES_USERS_DB` (ou `<banco>-users.sqlite`), não na pasta em git (#465). O padrão do motor continua `git`. As suítes do motor e do MCP rodam inteiras no `sqlite`, o store da produção, e no `git` só os testes do próprio store; `FILMES_TEST_STORES=all` roda as duas inteiras ("Verificar", no `AGENTS.md`). Na VPS, o deploy fixa `FILMES_USERS_DB=/data/users.sqlite` no `app.env`, fora de `db/` (cuja retenção apaga as versões velhas), e as Contas moram lá nos dois stores. A troca da produção para `sqlite` e a volta para `git` são o `frontend/scripts/cutover-wizard.sh` (`--rollback` para voltar), um passo por vez de `vps.ts --store <passo>` (`storePlan` em `deploy-plan.ts`): manutenção, clone em dia, `data:import`, `sqlite`, o export da noite à mão com diff vazio, abrir; a volta é manutenção, `data:export` com commit e push, `git`. Os passos rodam o `ops/data-store.mjs` que o `pnpm build` empacota na imagem (`frontend/vite.ops.config.ts`) num contêiner descartável da imagem no ar, e imprimem contagens e commits, nunca um documento. A operação única do mapa #1151 (#1152: todo Perfil público, todos seguem todos, e uma Conta deixa de cuidar de quem está fora das Casas dela e tem outra Conta) roda do mesmo jeito, por `vps.ts --social profiles|follows|keepers [--account <slug>] [--apply]` (`socialPlan`): sem `--apply` só conta, e com ele grava e troca a imagem no ar por ela mesma, para o recarregar da subida pôr a tabela `follows` em dia. `FILMES_MAINTENANCE=1` faz o store recusar toda gravação com `maintenance` (o app diz `indisponivel`) e deixa as leituras; o `/saude` lê o store, e o `check-live.ts` pergunta a ele.
+
+Depois da troca, o filmes-dados é o export da noite: o `db:publish --build` continua lendo o clone dele em servidor-azul, que fica até um dia atrás do `users.sqlite`, e o reload da subida do app (`reloadData`) lê o `users.sqlite` pelo store e preenche essa diferença no banco novo.
+
+Com `FILMES_DATA_STORE=sqlite` e `FILMES_BACKUPS`, o app faz às 04:00 de São Paulo o backup da noite (`packages/engine/src/data/nightly.ts`, #480): uma cópia `VACUUM INTO` do users.sqlite na pasta (as 7 mais novas e, antes delas, a mais nova de 4 semanas, nenhuma com 30 dias ou mais), o export para o clone do filmes-dados num commit sem pai "nightly export <data>", que substitui o da noite anterior, com as mensagens de `changes` desde o último que o remoto recebeu, e o push com lease pela fila de sempre, com o banner do admin quando falha.
+
+Os Relatórios de falha (#2924) ficam em `FILMES_REPORTS_DB` (ou `<banco>-reports.sqlite`; na imagem, `/data/reports.sqlite`), sem backup nem export. `FILMES_FAILURE_REPORTS=on` liga o envio, e o deploy a põe no `app.env` (`volumeStep`, #2934); sem ela, `/api/falhas` recusa e o que já chegou continua legível em Operações até expirar. As Falhas em que eles se juntam (#2927) ficam no mesmo arquivo e não expiram.
+
+As linhas de código de um relatório (#2929) vêm dos source maps, que entram na imagem pública cifrados. O secret `FILMES_SOURCE_MAPS_KEY` do GitHub (32 ou mais letras, dígitos, `-` ou `_`, por exemplo `openssl rand -hex 32`) serve ao deploy, que o grava no `app.env`. O build roda código que ninguém leu (#2923) e não o recebe: ele fecha os maps com uma chave pública tirada do secret (`frontend/scripts/map-box.ts`), e o job `image`, que não roda nada do build, os abre e cifra. Sem o secret, os relatórios trazem as linhas do arquivo do build. Trocar a chave deixa ilegíveis os maps da semana guardados em `/data/source-maps`. Nunca publique um map aberto nem o anexe a uma execução do CI: o repositório é público. O artefato do build tem só os fechados, por um dia.
+
+O app tem os dele (#2935), cifrados com a mesma chave, em `/opt/filmes/data/updates/maps`. O de cada atualização de JavaScript vai com ela, pelo `app-update.yml`, e fica 30 dias. O do JavaScript que vem dentro de um APK sai da máquina que o compilou, logo depois do `assembleRelease` e antes de outra compilação: `node frontend/scripts/app-map.ts apk`, com `FILMES_SOURCE_MAPS_KEY` e as `VPS_*` do deploy no ambiente. Sem ele, um erro das telas daquele APK traz só as linhas do bundle. O Kotlin não precisa de map.
+
+O `db:publish --build` e o `db:pull` rodam o motor num processo à parte, que recebe só as variáveis de `ENGINE_ENV` (`frontend/scripts/db-build.ts`) e nenhuma chave. Uma variável nova que o motor passe a ler ali entra nessa lista.
+
+## Votação compartilhada (#2232)
+
+Com `FILMES_USERS_DB` definido, rode `pnpm data:voting` na raiz ou `node .output/ops/data-store.mjs voting` na imagem. O DataStore lê as Sessões e imprime um JSON agregado. A janela inclui Hoje (`through`, horário de São Paulo) e os 29 dias anteriores, pela data de início. É uma fotografia do estado atual. Sessões excluídas ou anteriores à instrumentação ficam de fora.
+
+Cada início real no aparelho compartilhado com pelo menos cinco Presentes conta uma vez em `starts`, mesmo sem resposta. Treinar, votação individual, solo e Sessões com Votos independentes ficam fora. `firstPassPercent` é a porcentagem de inícios com ao menos um Match na primeira passagem (`firstPassMatches`, meta ≥ 80%). Sem início, a taxa é nula. `matches` soma filmes unânimes, inclusive em nova passagem. A resposta positiva do último Presente já conta, sujeita a desfazer. Confirmar não altera a taxa.
+
+- `completed` conta escolhas confirmadas. `meanChoiceMs` mede a média até a primeira confirmação, incluindo pausas, ou fica nula sem confirmação.
+- `exhausted` conta as pausas sem opções ainda sem escolha. `exhaustionByTurn` guarda a primeira Vez sem opções (a partir de 1), mesmo após nova passagem. Uma retomada com novo baralho após a pausa conta em `explicitRetries` se pedida pelo grupo. Uma tentativa sem filmes mantém a pausa e não conta como nova passagem. Uma volta automática conta em `automaticRepeats` (meta zero).
+- As demais ficam em `pending`, inclusive com vários Matches à espera de escolha. Após duas viradas de dia sem atividade na votação passam a `abandoned`. Retomar atualiza a classificação sem criar outro início.
+
+## SSH do deploy (#2397)
+
+O deploy e o rollback tentam o WireGuard antes do SSH direto. Na VPS, o serviço
+`wg-quick@wg-filmes` escuta em UDP 51820. A interface usa `10.203.197.1/32`,
+aceita um peer em `10.203.197.2/32` e permite apenas TCP para a porta SSH no
+endereço do túnel. As regras de entrada e de encaminhamento acompanham a
+interface. Mantenha a exclusão mútua do grupo `deploy` porque o peer é único.
+
+No ambiente `production`, o secret `VPS_WIREGUARD` contém, na mesma linha,
+a chave privada do runner e a chave pública da VPS separadas por um espaço.
+Ao rotacionar, cadastre na VPS a chave pública correspondente ao runner.
+Não imprima a configuração nem as chaves. Confira o serviço com
+`systemctl is-active wg-quick@wg-filmes` e o transporte no resumo do Actions.
+Na ausência do secret ou se a sondagem da porta pelo túnel falhar, o runner
+usa o SSH direto. As credenciais SSH continuam obrigatórias nos dois caminhos.
+
+O código 75 de `--publish` indica que o primeiro comando esgotou as tentativas
+por timeout antes da autenticação. Só nesse caso o Actions tenta publicar
+a mesma imagem uma vez em outro runner. Confira o provedor e a região no
+resumo de `runner-report`. O rollback nunca é repetido automaticamente.
+O `publish` do `app-update.ts` sai com o mesmo 75, e o `app-update.yml` também
+tenta uma vez em outro runner (#2953).
+
+## Diagnóstico da reprodução (#2432)
+
+No depurador da web, leia `player.diagnostics()` no componente do player.
+No celular e na TV Android, leia `diagnostics()` em `ViewingActivity`.
+A leitura mostra até 16 eventos dos últimos cinco minutos daquele player,
+em memória. Compare a ordem de `start`, `media` (erro, silêncio ou parada),
+`replacement` e `retry`. Uma seleção manual pode aparecer como `selection`.
+A duração em ms mede o pedido até a leitura da resposta. Status zero indica
+que não há status HTTP disponível. Não exporte HAR, corpos, exceções, URLs,
+identificadores, dados de reprodução ou credenciais.
+
+Na web, `diagnostics()` mostra só esses eventos. O Relatório de falha leva
+também até 24 passos do player (`source`, `link`, `cache`, `conversion`,
+`track`, `seek`, `recovery`, `link_test`), que `playbackTrace` guarda numa
+lista à parte (#2926).
+
+Nas falhas de chamada ao Real-Debrid, o resolver pode devolver o cabeçalho
+`Finder-Resolver`. O campo `origin` guarda só a operação (`add`, `info`,
+`select` ou `link`) e a categoria (`rejected` para HTTP sem sucesso,
+`timeout`, `transport`, `malformed` ou `local`). A ausência do cabeçalho
+é inconclusiva, inclusive com servidores antigos. Um 502 sem JSON legível
+pode virar `gateway_error` em ambos os clientes.
+
+Para conferir a rota pública, use curl com `-q` como primeiro argumento,
+sem cookies, autenticação, parâmetros ou redirecionamentos. Em
+`/api/tv/resolver`, GET deve dar 405 (`method`) e POST JSON com `{}`
+deve dar 401 (`unauthorized`). Compare apenas status, formato e a categoria
+esperada. Esses controles verificam recusas anteriores ao provedor.
+Para verificar um 502, use uma origem de teste isolada com a mesma configuração
+de proxy, a fixture e o provedor simulado de `finder-playback.test.ts`.
+Compare a saída direta e a atravessada pelo proxy com o diagnóstico dos
+dois players, primeiro com JSON estruturado e depois com HTML sintético.
+Só atribua a perda a uma camada se a mesma resposta controlada mudar ao
+atravessá-la. Não provoque falhas em contas reais nem exponha uma rota de teste.
+
+## Atualizações do app (#2757)
+
+O app do Finder pergunta ao site em `/app/atualizacao` se há atualização para a versão de runtime dele (a impressão digital do código nativo, `runtimeVersion: fingerprint`), no protocolo Expo Updates v1 (`frontend/src/platform/app-updates.ts`). O site lê `FILMES_UPDATES` (`/data/updates` na VPS): `<runtime>/<id>/update.json` com o bundle e os assets, e `<runtime>/current` com o id servido. Sem atualização para aquele runtime, ou sem a chave, a resposta é 204. Os arquivos saem de `/app/atualizacao/arquivos/<runtime>/<id>/…`, só os que o `update.json` lista.
+
+Tudo o que o app recebe é assinado (`rsa-v1_5-sha256`, `keyid` `main`) com a chave de `FILMES_UPDATES_KEY` (`/data/updates.key`, modo 600, dono o usuário do contêiner). O app carrega o certificado em `packages/finder/certs/updates.pem` e recusa o que não estiver assinado por ela; sem o certificado, o app não aceita atualização nenhuma. A chave privada existe só no secret `FILMES_UPDATES_KEY` do GitHub e na VPS: nunca a imprima, nunca a commite, nunca a copie para um log ou comentário. Quem cria o par, grava o secret, põe o certificado no app e dispara o deploy que instala a chave é o Dono, uma vez, com `frontend/scripts/updates-wizard.sh`. O deploy escreve a chave a partir do secret pelo stdin do ssh e a mantém quando o secret está vazio. Trocar a chave faz os APKs instalados recusarem toda atualização até um APK novo, com o certificado novo, substituí-los.
+
+Quando o Deploy de um push no `master` termina bem, `.github/workflows/app-update.yml` roda no mesmo commit: `expo export`, `frontend/scripts/app-update.ts prepare` (cada preparo ganha id e data novos, e `content` guarda o hash do JavaScript e dos assets) e `publish`, que envia pelo mesmo SSH do deploy só quando o `content` servido pela VPS é outro, troca o `current` e guarda a atualização anterior. Um push que reverte o JavaScript sai como atualização nova, e por isso chega aos aparelhos que pegaram a ruim (#2867). Um deploy que falhou ou que rodou à mão não publica; `gh workflow run app-update.yml --ref master` publica o `master` atual sem esperar deploy. Sem o secret `FILMES_UPDATES_KEY` ou os `VPS_*`, o workflow termina verde com um aviso. Uma mudança nativa gera outra versão de runtime (tudo o que o APK compila ou carrega entra nela, e testes, scripts do `package.json` e o número da versão ficam fora, em `packages/finder/fingerprint.config.cjs`: um arquivo novo que o Gradle ou um config plugin leia de fora do módulo entra ali): a atualização só chega aos APKs feitos daquele código nativo, e o app pede um APK novo pelo canal.
+
+Para voltar um runtime ao bundle que veio no APK, grave a data em `/opt/filmes/data/updates/<runtime>/rollback` (`date -u +%FT%TZ > …`, dono `1000:1000`): o site passa a mandar a diretiva `rollBackToEmbedded`, assinada. A próxima publicação para aquele runtime apaga o arquivo.

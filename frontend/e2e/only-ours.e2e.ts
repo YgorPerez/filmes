@@ -16,6 +16,7 @@ import {
   recommendNew,
   snap,
   test,
+  unfold,
 } from './support'
 
 test.beforeEach(async ({ page }, info) => {
@@ -29,10 +30,12 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
   const name = `Nosso ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`
   await loginAsBruno(page)
   await page.goto('/casas/nova')
+  await reactHydrated(page.getByRole('textbox', { name: /Nome da Casa/ }))
   await page.getByRole('textbox', { name: /Nome da Casa/ }).fill(name)
   await page.getByRole('button', { name: 'Criar Casa' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name)
   const services = page.getByRole('region', { name: 'Serviços' })
+  await unfold(services)
   await services.getByRole('checkbox', { name: 'Netflix' }).check()
   await services.getByRole('button', { name: 'Salvar serviços' }).click()
   await expect(notice(page)).toHaveText('Serviços salvos.')
@@ -46,7 +49,7 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
   await snap(page, info, 'casa-padroes-so-o-que-temos')
 
   await page.goto('/sessoes/nova')
-  await reactHydrated(page.getByRole('form', { name: 'Nova Sessão' }))
+  await reactHydrated(page.getByRole('form', { name: 'Pedir filme' }))
   const casa = page
     .getByRole('group', { name: 'Casa', includeHidden: true })
     .getByRole('button', { name, exact: true, includeHidden: true })
@@ -58,12 +61,12 @@ test('a Casa with services opens a Session with Só o que temos, and the Cartaz 
   ).toBeVisible()
   await expect(casa).toHaveAttribute('aria-pressed', 'true')
   await expect(page).toHaveURL(/\/sessoes\/nova$/)
-  // Só o que temos is the Onde step (#1480).
+  // Só o que temos is in Onde assistir (#2956).
   await toStep(page, 'onde')
-  // Tanto faz until she picks Só o que temos (#1581). The radio is hidden
-  // under its label, which takes the tap.
+  // Tanto faz until she picks Só o que temos (#1581). The segment is the
+  // radio (#2747).
   const ours = page.getByRole('radio', { name: 'Só o que temos' })
-  await page.locator('label').filter({ has: ours }).click()
+  await ours.click()
   await expect(ours).toBeChecked()
   await expect(page.getByText(`Netflix, da ${name}`)).toBeVisible()
   await snap(page, info, 'sessoes-nova-so-o-que-temos')

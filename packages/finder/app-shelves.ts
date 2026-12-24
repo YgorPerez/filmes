@@ -1,0 +1,64 @@
+// Her shelves: read, remembered for the next time, and whose Sessões they
+// open.
+import { device, client, account, liveAccount } from './app-device'
+import { type ShelfScreen } from './app-screens'
+import { type Profile, type ShelfData } from './client'
+import { shelfMemory } from './loading'
+import { viewerSessions, type SessionAccess } from './session-access'
+
+/** Use the signed-in phone account or the selected Casa profile. */
+export async function sessionAccess(
+  shelf: ShelfScreen,
+): Promise<SessionAccess> {
+  return viewerSessions(
+    account,
+    client,
+    shelf.chooser.person,
+    device.television ? undefined : liveAccount,
+  )
+}
+
+/** The shelves she last saw with these people, kept for this run (#2148). */
+export const lastShelves = shelfMemory<ShelfData>()
+
+/** Her shelves, or the group's, remembered for the next time she picks them. */
+export async function shelfFor(viewers: Profile[], chooser: Profile) {
+  const people = viewers.map((v) => v.person)
+  const shelf = (viewers.length === 1
+    ? await client.shelf(people[0])
+    : await groupHome(people, chooser.person)) ?? {
+    title: 'Sem filmes nas Prateleiras',
+    films: [],
+  }
+  if (!device.television) lastShelves.remember(people, chooser.person, shelf)
+  return shelf
+}
+
+/** The last shelf screen, kept outside render. */
+export function lastShelfMemory() {
+  let last: ShelfScreen | undefined
+  return {
+    keep(screen: ShelfScreen | undefined) {
+      last = screen
+    },
+    last: () => last,
+  }
+}
+
+/** A group's home (#1953): its recommendation is Para você, and the other
+ * rows and the progress are the chooser's, within the youngest child's
+ * limit (#1957). */
+async function groupHome(attendees: string[], chooser: string) {
+  const [group, own] = await Promise.all([
+    client.group(attendees, { chooser }),
+    client.shelf(chooser, attendees).catch(() => null),
+  ])
+  if (!own) return { ...group, home: { shelves: [], group: group.films } }
+  return {
+    ...own,
+    title: group.title,
+    films: group.films,
+    ...(group.session && { session: group.session }),
+    home: { shelves: own.home?.shelves ?? [], group: group.films },
+  }
+}

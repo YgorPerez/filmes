@@ -1,27 +1,269 @@
-// The ml-32m sample (`avaliacao/movielens.py`): 1,000 users drawn with
-// Python's `Random(27)`, held out of the item-item neighbourhood and of the
-// MovieLens tags, and measured like the Pessoas.
-
-import { existsSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import {
+  closeSync,
+  openSync,
+  readSync,
+  existsSync,
+  readFileSync,
+  statSync,
+} from 'node:fs'
+import { basename, join } from 'node:path'
+import {
+  CsvLineError,
+  CsvRecords,
+  LineSplitter,
+  type CsvRecord,
+} from '../catalog/dumps.ts'
 import { Effect } from 'effect'
-import { computeNeighbors } from '../catalog/neighbors.ts'
-import { countTags, reviewFacts } from '../catalog/review.ts'
-import { compareTuple } from '../compat/compare.ts'
-import { factId, pyFloat } from '../compat/fact-id.ts'
-import { pyParseFloat, pyParseInt } from '../compat/parse.ts'
-import { pythonError } from '../compat/python-error.ts'
-import { PyRandom } from '../compat/random.ts'
-import { pyReprStr } from '../compat/text.ts'
+import {
+  compareTuple,
+  factId,
+  pyFloat,
+  pyParseFloat,
+  pyParseInt,
+  pythonError,
+  pyReprStr,
+} from '../compat/text.ts'
+import { hasDataLocation, type DataStore } from '../data/DataStore.ts'
 import { HIGH_RATING } from '../evidence/ruler.ts'
-import { similarity } from '../rebuild/steps/similarity.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Environment } from '../runtime/Environment.ts'
+import { personLetterboxdRows } from '../imports/letterboxd.ts'
+import { rowDay, rowKey } from '../imports/backups.ts'
+import { readPeople } from '../people/people.ts'
+import {
+  Environment,
+  type EngineError,
+  engineError,
+} from '../runtime/EngineError.ts'
 import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
-import { text } from '../sqlite/row.ts'
-import { CsvLineError, csvColumns } from './csv.ts'
-import { split, type MeasuredPerson, type TrainingRating } from './people.ts'
-import type { DataStore } from '../data/DataStore.ts'
+import { num, text } from '../sqlite/row.ts'
+import { computeNeighbors } from '../catalog/predicted.ts'
+import { countTags, reviewFacts } from '../catalog/availability.ts'
+import { similarity } from '../rebuild/rebuild.ts'
+
+// `avaliacao/movielens.py` `_linhas`: Python's `csv.reader` (default dialect, not strict) over a file opened with
+// `encoding="utf-8-sig", newline=""`, read as a stream (`catalog/csv-stream.ts`), since ml-32m's ratings.csv is
+// about 900 MB.
+//
+// Errors carry the text Python's would: `csv.Error` messages, `ValueError` for the column checks. The caller adds
+// the path.
+
+const CHUNK = 1 << 20
+
+/** `csv.reader` rows of a file, with `line_num`. The BOM goes. */
+function* records(path: string): Generator<CsvRecord> {
+  const fd = openSync(path, 'r')
+  try {
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false })
+    const buffer = Buffer.allocUnsafe(CHUNK)
+    const lines = new LineSplitter()
+    const rows = new CsvRecords()
+    for (;;) {
+      const read = readSync(fd, buffer, 0, CHUNK, null)
+      let text: string
+      try {
+        text = decoder.decode(buffer.subarray(0, read), { stream: read > 0 })
+      } catch {
+        throw new CsvLineError(`'utf-8' codec can't decode the file`)
+      }
+      yield* rows.push(lines.push(text))
+      if (read === 0) break
+    }
+    yield* rows.push(lines.end(), true)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/** `_linhas(caminho, colunas)`: the named columns of each row, after the
+ * header; a row with another number of columns is a `ValueError`. */
+function* csvColumns<const C extends readonly string[]>(
+  path: string,
+  columns: C,
+): Generator<{ [K in keyof C]: string }> {
+  const rows = records(path)
+  const first = rows.next()
+  const header = first.done ? [] : first.value.fields
+  const indexes = columns.map((column) => {
+    const at = header.indexOf(column)
+    if (at < 0) throw new CsvLineError(`'${column}' is not in list`)
+    return at
+  })
+  for (const { fields, line } of rows) {
+    if (fields.length !== header.length)
+      throw new CsvLineError(
+        `${basename(path)}, linha ${line}: número de colunas inválido`,
+      )
+    yield indexes.map((i) => fields[i]!) as { [K in keyof C]: string }
+  }
+}
+
+// The Pessoas the evaluation measures (`avaliacao/pessoas.py`): the cut in each one's diary and the ratings held
+// out.
+
+/** A rating kept for training a MovieLens user (a `notas` row without
+ * `tipo`): `[fato_id, pessoa, filme_id, nota, data, fonte]`. */
+type TrainingRating = readonly [string, string, string, number, string, string]
+
+/** A Pessoa (or a sampled MovieLens user) measured offline. */
+export interface MeasuredPerson {
+  readonly person: string
+  /** The first day held out: what she did before it is training. */
+  readonly cut: string
+  /** Films held out. */
+  readonly heldOut: ReadonlySet<string>
+  /** Held-out films rated 4 or more: what the list should find. */
+  readonly targets: ReadonlySet<string>
+  /** The Nota of each held-out film that has one (a diary line may have
+   * none). */
+  readonly heldOutRatings: ReadonlyMap<string, number>
+  readonly training: ReadonlyArray<TrainingRating>
+}
+
+/** `separar`: holds out the most recent 20% of the diary's films, rounded
+ * up; `null` with fewer than two films. `diary` maps film → date. */
+const split = (
+  person: string,
+  diary: ReadonlyMap<string, string>,
+  ratings: ReadonlyMap<string, number>,
+): MeasuredPerson | null => {
+  if (diary.size < 2) return null
+  const ordered = [...diary.keys()].sort((a, b) =>
+    compareTuple([diary.get(a)!, a], [diary.get(b)!, b]),
+  )
+  const heldOut = new Set(ordered.slice(-Math.ceil(diary.size / 5)))
+  let cut: string | undefined
+  for (const film of heldOut) {
+    const date = diary.get(film)!
+    if (cut === undefined || compareTuple([date], [cut]) < 0) cut = date
+  }
+  const targets = new Set(
+    [...heldOut].filter((film) => (ratings.get(film) ?? 0) >= HIGH_RATING),
+  )
+  const heldOutRatings = new Map(
+    [...heldOut].flatMap((film) => {
+      const rating = ratings.get(film)
+      return rating === undefined ? [] : [[film, rating] as const]
+    }),
+  )
+  return { person, cut: cut!, heldOut, targets, heldOutRatings, training: [] }
+}
+
+const firstDate = (diary: Map<string, string>, film: string, date: string) => {
+  const known = diary.get(film)
+  diary.set(film, known === undefined || date < known ? date : known)
+}
+
+const getOrCreate = <V>(map: Map<string, V>, key: string, make: () => V): V => {
+  let value = map.get(key)
+  if (value === undefined) {
+    value = make()
+    map.set(key, value)
+  }
+  return value
+}
+
+/** `_diarios`: when each Pessoa first watched each film, from the Letterboxd
+ * diary and reviews (resolved lines) and the Trakt history. */
+const diaries = (
+  db: Connection,
+  today: string,
+): Effect.Effect<
+  Map<string, Map<string, string>>,
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
+  Effect.gen(function* () {
+    const hasData = yield* hasDataLocation
+    const out = new Map<string, Map<string, string>>()
+    const resolved = new Map<string, string>()
+    for (const row of yield* db.all(
+      "SELECT pessoa, id, filme_id FROM itens_letterboxd WHERE situacao = 'resolvido' ORDER BY pessoa, id",
+    ))
+      resolved.set(
+        `${text(row, 'pessoa')}\0${text(row, 'id')}`,
+        text(row, 'filme_id'),
+      )
+    if (resolved.size > 0 && hasData) {
+      for (const person of yield* readPeople) {
+        for (const line of yield* personLetterboxdRows(person)) {
+          const film = resolved.get(`${person.slug}\0${rowKey(line)}`)
+          const day = rowDay(line)
+          if (
+            film &&
+            (line.file === 'diary' || line.file === 'reviews') &&
+            day <= today
+          )
+            firstDate(
+              getOrCreate(out, person.slug, () => new Map()),
+              film,
+              day,
+            )
+        }
+      }
+    }
+    for (const row of yield* db.all(
+      `SELECT pessoa, filme_id, data FROM ja_visto
+       WHERE sessao IS NULL AND fonte LIKE 'Trakt %' AND data <= ?
+       ORDER BY pessoa, filme_id, data`,
+      today,
+    ))
+      firstDate(
+        getOrCreate(out, text(row, 'pessoa'), () => new Map()),
+        text(row, 'filme_id'),
+        text(row, 'data'),
+      )
+    return out
+  })
+
+/** `pessoas_medidas`: each Pessoa with Letterboxd, Trakt, IMDb, Simkl or TV Time ratings up to
+ * today, cut in her diary (or, without one, in her rating dates), in slug
+ * order. */
+export const measuredPeople = (
+  db: Connection,
+  today: string,
+): Effect.Effect<
+  MeasuredPerson[],
+  EngineError | SqliteError,
+  Environment | DataStore
+> =>
+  Effect.gen(function* () {
+    const byDiary = yield* diaries(db, today)
+    const history = new Map<string, Map<string, string>>()
+    const ratings = new Map<string, Map<string, number>>()
+    for (const row of yield* db.all(
+      `SELECT n.pessoa, n.filme_id, n.nota, n.data FROM notas n
+       JOIN pessoas p ON p.slug = n.pessoa
+       WHERE n.tipo = 'nota' AND n.sessao IS NULL
+         AND (n.fonte LIKE 'Letterboxd %' OR n.fonte LIKE 'Trakt %' OR n.fonte LIKE 'IMDb %' OR n.fonte LIKE 'Simkl %'
+              OR n.fonte LIKE 'TV Time %')
+         AND n.data <= ?
+       ORDER BY n.data DESC, n.fato_id`,
+      today,
+    )) {
+      const person = text(row, 'pessoa')
+      const film = text(row, 'filme_id')
+      getOrCreate(history, person, () => new Map()).set(film, text(row, 'data'))
+      const mine = getOrCreate(ratings, person, () => new Map())
+      if (!mine.has(film)) mine.set(film, num(row, 'nota'))
+    }
+    const out: MeasuredPerson[] = []
+    for (const person of [...ratings.keys()].sort((a, b) =>
+      compareTuple([a], [b]),
+    )) {
+      const diary = byDiary.get(person)
+      const measured = split(
+        person,
+        diary !== undefined && diary.size > 0
+          ? diary
+          : (history.get(person) ?? new Map()),
+        ratings.get(person)!,
+      )
+      if (measured) out.push(measured)
+    }
+    return out
+  })
+
+// The ml-32m sample (`avaliacao/movielens.py`): 1,000 users drawn with a fixed seed, held out of the item-item
+// neighbourhood and of the MovieLens tags, and measured like the Pessoas.
 
 export const SEED = 27
 export const SAMPLE_SIZE = 1000
@@ -151,9 +393,18 @@ const drawUsers = (linksCsv: string, ratingsCsv: string) => {
   for (const [userId] of csvColumns(ratingsCsv, RATING_COLUMNS))
     ids.add(int(userId))
   const sorted = [...ids].sort((a, b) => a - b)
-  const drawn = new Set(
-    new PyRandom(SEED).sample(sorted, Math.min(SAMPLE_SIZE, sorted.length)),
-  )
+  // Partial Fisher-Yates with xorshift32 keeps the holdout reproducible
+  // across runs and independent of the order of the ratings CSV.
+  const count = Math.min(SAMPLE_SIZE, sorted.length)
+  let state = SEED
+  for (let i = 0; i < count; i++) {
+    state ^= state << 13
+    state ^= state >>> 17
+    state ^= state << 5
+    const j = i + Math.floor(((state >>> 0) / 2 ** 32) * (sorted.length - i))
+    ;[sorted[i], sorted[j]] = [sorted[j]!, sorted[i]!]
+  }
+  const drawn = new Set(sorted.slice(0, count))
   return { films, drawn }
 }
 

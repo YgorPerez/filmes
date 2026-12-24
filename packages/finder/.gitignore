@@ -1,0 +1,7 @@
+# `expo prebuild` generates the native project from app.config.ts, the
+# plugins and the modules (#2754): never edit or commit it.
+/android/
+/.expo/
+# What the module's Gradle build leaves.
+/modules/*/android/build/
+/modules/*/android/.gradle/

@@ -46,6 +46,7 @@ import {
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import {
   allDocuments,
@@ -94,6 +95,14 @@ const USERS_TABLES = new Set([
   'person_access',
   'claim_links',
   'erasures',
+  'household_debrid',
+  'household_deepl',
+  'household_opensubtitles',
+  'household_access',
+  'household_playback', // Which Casas an admin let play (#2610).
+  'edit_receipts', // A private retry answer never belongs in an anonymous copy.
+  'profile_pins',
+  'catalog_additions', // The Filmes acrescentados: films, no one (ADR 0018).
   'schema_migrations',
 ])
 
@@ -174,6 +183,7 @@ async function copy({
   const source = new DatabaseSync(raw.usersDb, { readOnly: true })
   let accounts: Record<string, unknown>[]
   let access: Record<string, unknown>[]
+  let additions: Record<string, unknown>[]
   try {
     const tables = source
       .prepare(
@@ -189,6 +199,9 @@ async function copy({
     accounts = tables.includes('accounts') ? rowsOf(source, 'accounts') : []
     access = tables.includes('person_access')
       ? rowsOf(source, 'person_access')
+      : []
+    additions = tables.includes('catalog_additions')
+      ? rowsOf(source, 'catalog_additions')
       : []
   } finally {
     source.close()
@@ -252,6 +265,17 @@ async function copy({
         row['account'] as never,
         row['role'] as never,
       )
+    // The list of the Filmes acrescentados names no one: it comes as it is,
+    // every column the source has.
+    for (const row of additions) {
+      const columns = Object.keys(row)
+      target
+        .prepare(
+          `INSERT INTO catalog_additions (${columns.join(', ')})
+           VALUES (${columns.map(() => '?').join(', ')})`,
+        )
+        .run(...columns.map((column) => row[column] as never))
+    }
     target.exec('PRAGMA wal_checkpoint(TRUNCATE)')
   } finally {
     target.close()
@@ -415,11 +439,11 @@ export function appEnv(
   }
 }
 
-/** The app's build and the fake Google, until Ctrl+C. */
-function serve(
-  out: string,
+/** The app's build with `env` and the fake Google on the next port, until
+ * Ctrl+C or `stop`. */
+export function startApp(
   port: number,
-  counts: CopyCounts,
+  env: NodeJS.ProcessEnv,
   say: (line: string) => void,
 ) {
   const server = join(REPO, 'frontend', '.output', 'server', 'index.mjs')
@@ -427,20 +451,29 @@ function serve(
     say('No build of the app yet: building it.')
     const built = spawnSync('pnpm', ['--filter', 'frontend', 'build'], {
       cwd: REPO,
-      stdio: 'inherit',
+      // Standard output is the caller's.
+      stdio: ['inherit', 2, 'inherit'],
       shell: process.platform === 'win32',
     })
     if (built.status !== 0) throw new Error('pnpm build failed.')
   }
+  // Each ends with this script, even one that is killed (#2886).
+  const start = (script: string, own: NodeJS.ProcessEnv) =>
+    spawn(
+      process.execPath,
+      [
+        '--import',
+        pathToFileURL(join(REPO, 'frontend', 'e2e', 'end-with-parent.ts')).href,
+        script,
+      ],
+      { env: own, stdio: ['pipe', 2, 'inherit'] },
+    )
   const children: ChildProcess[] = [
-    spawn(process.execPath, [join(REPO, 'frontend', 'e2e', 'fake-google.ts')], {
-      env: { ...process.env, PORT: String(port + 1) },
-      stdio: 'inherit',
+    start(join(REPO, 'frontend', 'e2e', 'fake-google.ts'), {
+      ...process.env,
+      PORT: String(port + 1),
     }),
-    spawn(process.execPath, [server], {
-      env: appEnv(process.env, out, port),
-      stdio: 'inherit',
-    }),
+    start(server, env),
   ]
   const stop = () => {
     for (const child of children) child.kill()
@@ -448,6 +481,17 @@ function serve(
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
   for (const child of children) child.once('exit', stop)
+  return stop
+}
+
+/** The app on the copy. */
+function serve(
+  out: string,
+  port: number,
+  counts: CopyCounts,
+  say: (line: string) => void,
+) {
+  startApp(port, appEnv(process.env, out, port), say)
   const logins = [
     counts.owners > 0 &&
       `dono-1@example.test … dono-${counts.owners}@example.test (Donos)`,

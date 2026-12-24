@@ -1,20 +1,40 @@
 import { type Page } from '@playwright/test'
 import { expect, test } from './server-test'
-import { openVia, snap, youTab } from './support'
+import {
+  openVia,
+  reactHydrated,
+  snap,
+  youTab,
+  pastSignUpStep,
+  velvets,
+} from './support'
 
 /** Through the app's button to the stand-in Google, as `email`. */
 async function loginAs(page: Page, email: string) {
   await page.getByRole('link', { name: 'Entrar com Google' }).click()
   await page.getByLabel('E-mail').fill(email)
   await page.getByRole('button', { name: 'Continuar' }).click()
+  await pastSignUpStep(page)
 }
 
 test(
   'a Dono logs in with Google, sees her name in Você and logs out',
   { tag: '@layout' },
   async ({ page }) => {
+    // Hoje is open (#2063): its Entrar comes back to it.
     await page.goto('/')
-    await expect(page).toHaveURL(/\/entrar$/)
+    // The bar and the page share one left edge.
+    const mark = await page
+      .getByRole('banner')
+      .getByRole('link')
+      .first()
+      .boundingBox()
+    const title = await page
+      .getByRole('heading', { name: /^Entre e o Finder/ })
+      .boundingBox()
+    expect(mark!.x).toBeCloseTo(title!.x, 0)
+    await page.getByRole('link', { name: 'Entrar', exact: true }).click()
+    await expect(page).toHaveURL(/\/entrar\?voltar=%2F$/)
     await loginAs(page, 'bruno@example.org')
     await expect(page).toHaveURL(/\/$/)
     await expect(
@@ -29,10 +49,18 @@ test(
       you.getByRole('heading', { level: 1, name: 'Bruno' }),
     ).toBeVisible()
     await expect(you.getByText('bruno@example.org')).toBeVisible()
+    await expect(
+      you.getByRole('link', { name: /^Sobre o Finder/ }),
+    ).toHaveAttribute('href', '/voce/sobre')
     await you.getByRole('button', { name: 'Sair' }).click()
     await expect(page).toHaveURL(/\/entrar$/)
     await page.goto('/')
-    await expect(page).toHaveURL(/\/entrar$/)
+    await expect(page).toHaveURL(/\/$/)
+    await expect(
+      page.getByRole('heading', {
+        name: 'Entre e o Finder escolhe o filme da noite para o seu grupo',
+      }),
+    ).toBeVisible()
   },
 )
 
@@ -50,19 +78,45 @@ test('a visitor reads the example Cartaz from Entrar, with no account', async ({
   // A made-up night: nothing for a search engine to keep.
   await expect(robots).toHaveAttribute('content', 'noindex')
   await expect(page.getByRole('heading', { level: 3 })).toHaveText([
-    '1Sal & Ferrugem',
-    '2Jardim Suspenso',
-    '3Cais 2',
+    '1 Sal & Ferrugem',
+    '2 Jardim Suspenso',
+    '3 Cais 2',
   ])
   await expect(page.getByText('Iara: sim, em 1º lugar')).toBeAttached()
-  // Read-only: the way on is the sign-in, and the way back is Entrar.
-  await expect(page.getByRole('button')).toHaveCount(0)
+  // Read-only, but for the page's own "Relatar problema": the way on is the
+  // sign-in, and the way back is Início.
+  await expect(page.getByRole('button')).toHaveText(['Relatar problema'])
   await expect(
     page.getByRole('link', { name: 'Entrar com Google' }),
   ).toHaveAttribute('href', '/auth/google')
-  await page.getByRole('link', { name: 'Entrar', exact: true }).click()
-  await expect(page).toHaveURL(/\/entrar$/)
+  await page.getByRole('link', { name: 'Início', exact: true }).click()
+  await expect(page).toHaveURL(/\/$/)
   await expect(robots).toHaveCount(0)
+})
+
+test('a visitor reads the privacy policy from Entrar, with no account', async ({
+  page,
+}) => {
+  await page.goto('/entrar')
+  const card = page.getByRole('region', { name: 'Entrar' })
+  await expect(
+    card.getByRole('link', { name: 'Termos de uso' }),
+  ).toHaveAttribute('href', '/termos')
+  const footer = page.getByRole('contentinfo')
+  await expect(
+    footer.getByRole('link', { name: 'privacidade@temestudo.cloud' }),
+  ).toHaveAttribute('href', 'mailto:privacidade@temestudo.cloud')
+  await expect(
+    footer.getByRole('link', { name: 'Termos de uso' }),
+  ).toHaveAttribute('href', '/termos')
+  await card.getByRole('link', { name: 'Política de privacidade' }).click()
+  await expect(page).toHaveURL(/\/privacidade$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Política de privacidade' }),
+  ).toBeVisible()
+  await expect(page.getByText(/^Versão 3, em vigor desde /)).toBeVisible()
+  await expect(page.getByText(/CNPJ 60\.431\.991\/0001-99/)).toBeVisible()
+  await expect(page).toHaveTitle('Política de privacidade · Finder')
 })
 
 test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
@@ -72,7 +126,7 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   // desktop one would sign in to her.
   const handle = `nina.souza.${info.project.name}`
   const full = `Nina Souza ${info.project.name}`
-  await page.goto('/')
+  await page.goto('/entrar')
   await loginAs(page, `${handle}@example.org`)
   await expect(page).toHaveURL(/\/$/)
   await expect(
@@ -87,13 +141,16 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   await expect(name).toHaveValue(
     `Nina Souza ${project.charAt(0).toUpperCase()}${project.slice(1)}`,
   )
-  // Before her first Nota, the home is the guide alone (#1109).
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveCount(0)
+  // Before her first Nota, the guide leaves the catalog and requests available.
+  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
   await expect(guide.getByText('Conector no Claude')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: /Para contar/ })).toHaveCount(0)
-  await expect(
-    guide.getByRole('link', { name: 'Avaliar o que já vi' }),
-  ).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Última Sessão' })).toHaveCount(
+    0,
+  )
+  await expect(guide.getByRole('link', { name: 'Dar notas' })).toBeVisible()
+  await snap(page, info, 'primeira-visita')
+  // The guide's call is the one velvet: Pedir filme is an outline (#2731).
+  await expect(velvets(page)).toHaveText(['Dar notas'])
   // After the name, "Traga o seu gosto": a card per source, each opening
   // its row of the import page (#1512).
   await expect(
@@ -118,6 +175,7 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   // The row and Netflix's "Como baixar" open.
   await expect(page.getByText('Abra “Atividade de visualização”')).toBeVisible()
   await page.goto('/')
+  await reactHydrated(name)
   await name.fill(full)
   await guide.getByRole('button', { name: 'Salvar nome' }).click()
   await expect(guide.getByText('Nome salvo.')).toBeVisible()
@@ -143,4 +201,55 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
   ).toBeVisible()
   await page.goto('/sessoes')
   await expect(page.getByText('Nenhuma Sessão ainda.')).toBeVisible()
+})
+
+test('a visitor opens the Termos de uso from Entrar and from its footer, with no account', async ({
+  page,
+}) => {
+  await page.goto('/entrar')
+  const card = page.getByRole('region', { name: 'Entrar' })
+  await expect(card.getByText('18 anos ou mais')).toBeVisible()
+  await expect(
+    card.getByRole('link', { name: 'Política de privacidade' }),
+  ).toHaveAttribute('href', '/privacidade')
+  await card.getByRole('link', { name: 'Termos de uso' }).click()
+  await expect(page).toHaveURL(/\/termos$/)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Termos de uso' }),
+  ).toBeVisible()
+  await expect(page.getByText(/^Versão 1, em vigor desde /)).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'privacidade@temestudo.cloud' }).first(),
+  ).toHaveAttribute('href', 'mailto:privacidade@temestudo.cloud')
+  await expect(page.getByText('5 dias úteis')).toBeVisible()
+
+  await page.goto('/entrar')
+  const footer = page.getByRole('contentinfo')
+  await expect(
+    footer.getByRole('link', { name: 'Política de privacidade' }),
+  ).toHaveAttribute('href', '/privacidade')
+  await footer.getByRole('link', { name: 'Termos de uso' }).click()
+  await expect(page).toHaveURL(/\/termos$/)
+})
+
+// The texts under Sobre o Finder lead back to it (#2837, #2945); a visitor has none.
+test('a Dono goes back to Sobre o Finder from the Termos de uso; a visitor sees no way there', async ({
+  page,
+}) => {
+  await page.goto('/termos')
+  const back = page
+    .getByRole('main')
+    .getByRole('link', { name: 'Sobre o Finder', exact: true })
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Termos de uso' }),
+  ).toBeVisible()
+  await expect(back).toHaveCount(0)
+
+  await page.goto('/entrar')
+  await loginAs(page, 'vera@example.org')
+  await page.goto('/voce/sobre')
+  await page.getByRole('link', { name: /^Termos de uso/ }).click()
+  await expect(page).toHaveURL(/\/termos$/)
+  await back.click()
+  await expect(page).toHaveURL(/\/voce\/sobre$/)
 })

@@ -1,21 +1,17 @@
-// One line per elo [link] on screen (#1535): the Evidências of a Pessoa
-// through the same entity and predicate read as one reason, with the Força
-// of the strongest and each of them, with its Fonte, in "ver de onde vem".
-// The line is the elo's metadado agregado when it has one ("com Maria
-// Bello no elenco, como 2 filmes a que deu nota alta: Gente Grande (2010)
-// e Os Suspeitos (2013)"), else its seeds' films ("com Maria Bello, de
-// Gente Grande e Os Suspeitos").
-//
-// The lines are read back from their wording (`recommendation/reason.ts`),
-// as the Cartaz reads its Motivo: a Session keeps the lines as text. Only
-// the content path's lines have an elo; a Declarado about the entity
-// itself has none. Lines in different directions never join: a line for
-// the film and one against it stay two.
-
 import { readLine, readLink } from '../recommendation/reason.ts'
-import { NEUTRAL, withoutYear } from '../recommendation/reason-title.ts'
-import { STRENGTHS, type Strength } from './strength.ts'
+import { NEUTRAL, withoutYear } from '../recommendation/header.ts'
+import { STRENGTHS, type Strength } from './ruler.ts'
 import { listText } from './wording.ts'
+
+// One line per elo [link] on screen (#1535): the Evidências of a Pessoa through the same entity and predicate read
+// as one reason, with the Força of the strongest and each of them, with its Fonte, in "ver de onde vem". The line
+// is the elo's metadado agregado when it has one ("com Maria Bello no elenco, como 2 filmes a que deu nota alta:
+// Gente Grande (2010) e Os Suspeitos (2013)"), else its seeds' films ("com Maria Bello, de Gente Grande e Os
+// Suspeitos").
+//
+// The lines are read back from their wording (`recommendation/reason.ts`), as the Cartaz reads its Motivo: a
+// Session keeps the lines as text. Only the content path's lines have an elo; a Declarado about the entity itself
+// has none. Lines in different directions never join: a line for the film and one against it stay two.
 
 /** One Evidência under a grouped line: its own words and Fonte. */
 export interface LinkDetail {
@@ -25,7 +21,7 @@ export interface LinkDetail {
 }
 
 /** What a line needs to join its elo's group. */
-export interface GroupableLine {
+interface GroupableLine {
   readonly text: string
   readonly source: string | null
   readonly strength: Strength | 'guess'

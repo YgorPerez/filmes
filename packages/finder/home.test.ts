@@ -1,0 +1,800 @@
+import { youtubeId } from './youtube.ts'
+import { catalogPage, highlightVisit } from './catalog-memory.ts'
+import { estimateProgress } from './page-shape.ts'
+import type { Filters } from './discovery.ts'
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import { tvTitleSearch, searchRequest } from './tv-title-search.ts'
+import {
+  canExpand,
+  catalogSearch,
+  switchKind,
+  chipVisit,
+  galleryVisit,
+  type Search,
+  titleFilters,
+  galleryText,
+  searchEntry,
+  TitleSearch,
+  pressSearchKey,
+} from './title-search.ts'
+import { heroAction, imdbText, runtimeText, titleFacts } from './title-facts.ts'
+import { seenStamp } from './title-card.ts'
+import {
+  cardActions,
+  cardInfo,
+  cardLabel,
+  homeHero,
+  homeFeature,
+  heroRow,
+  focusRow,
+  restoreCard,
+  shownCard,
+  groupShelf,
+  returnToShelf,
+  homeRows,
+  trailerStart,
+} from './home.ts'
+
+void test('Explorar opens on its cards on the phone, and Buscar on the keyboard', () => {
+  assert.equal(searchEntry({ filters: {}, query: '' }, false), 'field')
+  assert.equal(
+    searchEntry({ filters: {}, query: '', focusSearch: true }, false),
+    'focus',
+  )
+})
+
+void test('returning to an empty Explorar keeps the field without reopening the keyboard', () => {
+  assert.equal(
+    searchEntry({ filters: {}, query: '', films: [] }, false),
+    'field',
+  )
+})
+
+void test('applying filters does not pull focus back to the title field', () => {
+  assert.equal(
+    searchEntry(
+      { filters: { tipo: 'serie' }, query: '', status: 'pending' },
+      false,
+    ),
+    'field',
+  )
+})
+
+void test('a title query changes only the text and restarts pagination', () => {
+  const filters = { tipo: 'serie', genero: 'Drama', ordem: 'nota' }
+  const narrowed = titleFilters({ ...filters, cursor: 'abc' }, ' Vila ')
+  assert.deepEqual(narrowed, { ...filters, q: 'Vila' })
+  assert.deepEqual(titleFilters(narrowed, '  '), filters)
+  assert.deepEqual(catalogSearch({ ...narrowed, grupo: 'iara' }), {
+    tipo: 'serie',
+    grupo: 'iara',
+    q: 'Vila',
+  })
+})
+
+void test('catalog search is offered only for an exhausted filtered query', () => {
+  const empty = { films: [], groups: [], next: null, total: 0 }
+  const filters = { q: 'Vila', tipo: 'serie', genero: 'Drama', grupo: 'iara' }
+  assert.equal(canExpand(filters, empty), true)
+  assert.equal(canExpand(filters, { ...empty, next: 'page2' }), false)
+  assert.equal(canExpand(catalogSearch(filters), empty), false)
+  assert.equal(canExpand(titleFilters(filters, ''), empty), false)
+})
+
+void test('TV keeps Buscar as a shortcut to the current selection', () => {
+  assert.equal(
+    searchEntry(
+      { filters: { tipo: 'serie' }, query: '', focusSearch: true },
+      true,
+    ),
+    'focus',
+  )
+  assert.equal(
+    searchEntry({ filters: { q: 'Vila' }, query: 'Vila' }, true),
+    'field',
+  )
+  assert.equal(searchEntry({ filters: {}, query: '' }, true), 'shortcut')
+  assert.equal(searchEntry({ query: '' }, true), 'focus')
+  assert.equal(searchEntry({ query: 'Vila' }, true), 'field')
+})
+
+void test('Home from a search result keeps the group and chooser but leaves both screens', () => {
+  const session = {
+    kind: 'shelf' as const,
+    viewers: ['a', 'b'],
+    chooser: 'b',
+    shelf: ['x'],
+  }
+  const detail = { ...session, film: 'y', search: { query: 'yy' } }
+  const home = returnToShelf(detail)
+  assert.deepEqual(home, { ...session, film: undefined, search: undefined })
+  assert.deepEqual(
+    returnToShelf({
+      ...detail,
+      fromSession: { id: 'old' },
+      from: { kind: 'you' },
+    }),
+    home,
+  )
+  assert.deepEqual(returnToShelf(home), home)
+  assert.equal(detail.film, 'y')
+})
+
+const film = (id: string) => ({
+  id,
+  title: id,
+  ...(id === 'z' && { position: 10, lengthMs: 100 }),
+})
+const shelves = [
+  { slug: 'para-voce', title: 'Para você', films: [film('a'), film('b')] },
+  { slug: 'leve', title: 'Leve', films: [film('c')] },
+  { slug: 'series', title: 'Séries para você', films: [film('s')] },
+  { slug: 'aposta', title: 'Aposta', films: [film('d')] },
+  { slug: 'lancamentos', title: 'Lançamentos', films: [film('e')] },
+  { slug: 'da-sua-lista', title: 'Da sua lista', films: [film('f')] },
+  { slug: 'tenso', title: 'Tenso', films: [film('g')] },
+  { slug: 'pra-pensar', title: 'Pra pensar', films: [] },
+]
+
+void test('the first visit keeps the catalog label on both the shelf and the hero', () => {
+  const rows = homeRows({
+    shelves: [
+      { slug: 'para-voce', title: 'Filmes do catálogo', films: [film('a')] },
+    ],
+  })
+  assert.equal(rows[0]?.title, 'Filmes do catálogo')
+  assert.equal(heroRow(rows)?.title, 'Filmes do catálogo')
+  assert.equal(homeHero(rows)?.id, 'a')
+})
+
+void test('the home follows the map: continue, Para você, moods, lists, releases, Aposta', () => {
+  const rows = homeRows({ shelves, unfinished: [film('z')] })
+  assert.deepEqual(
+    rows.map((row) => row.key),
+    [
+      'continuar',
+      'para-voce',
+      'leve',
+      'tenso',
+      'da-sua-lista',
+      'lancamentos',
+      'aposta',
+      'series',
+    ],
+  )
+  assert.equal(rows[0]!.films[0]?.id, 'z')
+  assert.equal(homeHero(rows)?.id, 'a')
+})
+
+void test('in a group, the group leads and personal rows name the chooser', () => {
+  const rows = homeRows({
+    shelves,
+    chooser: 'Iara',
+    group: [film('g1'), film('g2')],
+  })
+  assert.deepEqual(rows.slice(0, 2), [
+    { key: 'grupo', title: 'Para vocês', films: [film('g1'), film('g2')] },
+    { key: 'leve', title: 'Leve · Iara', films: [film('c')] },
+  ])
+  assert.ok(!rows.some((row) => row.key === 'para-voce'))
+  assert.equal(homeHero(rows)?.id, 'g1')
+})
+
+void test('a session without artwork leads with the attendees and an immediate action', () => {
+  const rows = homeRows({ shelves, unfinished: [film('z')] })
+  assert.deepEqual(homeFeature(rows, ['Iara', 'Teo']), {
+    kind: 'session',
+    title: 'Sessão de hoje',
+    attendees: 'Iara e Teo',
+    action: 'Voltar para a Sessão',
+  })
+  assert.equal(homeFeature(rows)?.kind, 'recommendation')
+  assert.equal(homeFeature([]), undefined)
+})
+
+void test('an empty home has no hero, and one with only progress leads with it', () => {
+  assert.equal(homeHero(homeRows({ shelves: [] })), undefined)
+  const rows = homeRows({ shelves: [], unfinished: [film('z')] })
+  assert.equal(homeHero(rows)?.id, 'z')
+})
+
+void test('the trailer starts by itself only where it exists and the device can afford it', () => {
+  const trailer = 'https://www.youtube.com/watch?v=hOrAsPtBr01'
+  assert.equal(trailerStart(trailer, {}), 'itself')
+  assert.equal(trailerStart(trailer, { memory: 8 }), 'itself')
+  assert.equal(trailerStart(trailer, { memory: 2 }), 'asked')
+  assert.equal(trailerStart(trailer, { lowMemory: true }), 'asked')
+  assert.equal(trailerStart(trailer, { saveData: true }), 'asked')
+  assert.equal(trailerStart(trailer, { reducedMotion: true }), 'asked')
+  assert.equal(trailerStart(null, {}), 'never')
+  assert.equal(trailerStart('https://evil.example/watch?v=x', {}), 'never')
+  assert.equal(youtubeId('https://youtu.be/abcDEF123'), 'abcDEF123')
+  assert.equal(youtubeId('https://www.youtube.com/watch?v=a&b=c'), null)
+})
+
+void test('film thresholds, dismissal and episode progress apply across poster rows', () => {
+  const points = [2, 3, 95, 96].map((position) => ({
+    id: String(position),
+    position,
+    lengthMs: 100,
+  }))
+  const episode = { id: 'show', episode: { code: 'T2E5' }, position: 0 }
+  const hidden = { id: 'hidden', position: 50, lengthMs: 100, dismissed: true }
+  const unfinished = [...points, episode, hidden]
+  const rows = homeRows<{ id: string } & Parameters<typeof cardInfo>[0]>({
+    unfinished,
+    shelves: [{ title: 'Lista', films: unfinished.map(({ id }) => ({ id })) }],
+  })
+  assert.deepEqual(
+    rows[0]?.films.map((f) => f.id),
+    ['3', '95', 'show'],
+  )
+  assert.deepEqual(
+    rows[1]?.films.map((f) => cardInfo(f).percent),
+    [2, 3, 95, 96, 0, 50],
+  )
+})
+
+void test('a title card says the Nota prevista and her Nota in stars, and the IMDb out of 10', () => {
+  const film = {
+    title: 'A longa viagem de volta para casa',
+    year: 2010,
+    runtimeMinutes: 112,
+    predicted: { value: 8.2, confidence: 0.5 },
+    imdbRating: 7.4,
+    seen: 9,
+    progress: 0.4,
+  }
+  const { prediction, imdb } = cardInfo(film)
+  assert.deepEqual({ prediction, imdb }, { prediction: 8.2, imdb: 'IMDb 7,4' })
+  assert.equal(cardInfo({ year: 2010 }).prediction, undefined)
+  assert.equal(cardInfo({ seasonCount: 3 }).length, '3 temporadas')
+  assert.equal(
+    cardLabel(film),
+    'A longa viagem de volta para casa (2010), 1h52, Nota prevista para você: 4 de 5 estrelas, com 50% de confiança, IMDb 7,4, Já vi · 4,5 de 5 estrelas, visto 40%',
+  )
+  // Explorar's cards carry how much she played as a fraction.
+  assert.equal(cardInfo({ progress: 0.4 }).percent, 40)
+  assert.equal(cardInfo({ progress: 0.4, runtimeMinutes: 90 }).percent, 40)
+  assert.equal(seenStamp('seen'), 'Já vi')
+  assert.equal(seenStamp(7), 'Já vi · 3,5 de 5 estrelas')
+  assert.equal(
+    cardLabel({ title: 'Maré Baixa', year: 2010, seen: 8 }),
+    'Maré Baixa (2010), Já vi · 4 de 5 estrelas',
+  )
+})
+
+void test('one pt-BR formatting for the IMDb, the runtime and the facts line', () => {
+  assert.equal(imdbText(7.4), 'IMDb 7,4')
+  assert.equal(imdbText(8), 'IMDb 8,0')
+  assert.equal(runtimeText(104), '1h44')
+  assert.equal(runtimeText(120), '2h')
+  assert.equal(runtimeText(45), '45min')
+  assert.equal(
+    titleFacts({ year: 2019, runtimeMinutes: 104, imdbRating: 7.4 }),
+    '2019 · 1h44 · IMDb 7,4',
+  )
+  assert.equal(
+    titleFacts({ kind: 'show', year: 2020, seasons: 2, imdbRating: 8.1 }),
+    'Série · 2020 · 2 temporadas · IMDb 8,1',
+  )
+})
+
+void test('the hero goes on from where she stopped, as the Continuar card does', () => {
+  const play = { resume: false, playsAtOnce: true }
+  assert.deepEqual(heroAction({}), { label: 'Assistir', ...play })
+  assert.deepEqual(heroAction({ position: 1000, lengthMs: 100000 * 60 }), {
+    label: 'Assistir',
+    ...play,
+  })
+  assert.deepEqual(heroAction({ position: 754000, lengthMs: 6000000 }), {
+    label: 'Continuar de 12:34',
+    resume: true,
+    playsAtOnce: true,
+  })
+  assert.deepEqual(heroAction({ position: 65000, episode: { code: 'T2E5' } }), {
+    label: 'Continuar · T2E5 · 1:05',
+    resume: true,
+    playsAtOnce: true,
+  })
+  assert.deepEqual(
+    heroAction({ position: 754000, lengthMs: 6000000, dismissed: true }),
+    { label: 'Assistir', ...play },
+  )
+})
+
+void test('Assistir plays a film at once; a series not started opens its page', () => {
+  assert.equal(heroAction({ kind: 'film' }).playsAtOnce, true)
+  assert.equal(heroAction({ kind: 'show' }).playsAtOnce, false)
+  assert.equal(
+    heroAction({ kind: 'show', position: 65000, episode: { code: 'T2E5' } })
+      .playsAtOnce,
+    true,
+  )
+})
+
+void test('Back restores the same occurrence of a repeated film even after rows move', () => {
+  const rows = ['continuar', 'para-voce', 'mood'].map((key) => ({
+    key,
+    title: key,
+    films: [{ id: 'a' }],
+  }))
+  assert.equal(focusRow(rows, 'a', 'mood'), rows[2])
+  assert.equal(focusRow(rows.slice(1), 'a', 'mood'), rows[2])
+  assert.equal(focusRow(rows, 'a', 'gone'), rows[0])
+  assert.equal(focusRow([], 'a', 'gone'), undefined)
+  assert.equal(focusRow(rows, 'removed', 'mood'), rows[2])
+  const current = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  assert.equal(restoreCard(current, 'removed', 1), current[1])
+  assert.equal(restoreCard(current, 'removed', 4), current[2])
+  assert.equal(restoreCard(current, 'c', 0), current[2])
+})
+
+void test('estimates keep time for later steps and never report completion during a delay', () => {
+  const times = [1000, 2000, 3000]
+  assert.equal(
+    estimateProgress(1, times, 1000),
+    'Etapa 2 de 3 · ≈33% · faltam\u00a0≈4\u00a0s',
+  )
+  assert.equal(
+    estimateProgress(2, times, 20000),
+    'Etapa 3 de 3 · ≈97% · faltam\u00a0≈1\u00a0s',
+  )
+})
+
+void test('a late read never says more is left than it said before (#2885)', () => {
+  let left = Infinity
+  for (let elapsed = 0; elapsed <= 60000; elapsed += 500) {
+    const said = estimateProgress(0, [3000, 2000], elapsed)
+    const now = Number(/≈(\d+)\u00a0s$/.exec(said)?.[1])
+    assert.ok(now <= left, `${said} after ≈${left} s`)
+    left = now
+  }
+})
+
+void test('Explore reopens by Casa and chooser with independent Todos and series filters', async () => {
+  const storage = new Map<string, string>()
+  async function call(
+    _action: string,
+    { key, memory }: Record<string, unknown>,
+  ) {
+    if (memory) storage.set(String(key), JSON.stringify(memory))
+    return JSON.parse(storage.get(String(key)) ?? '{}')
+  }
+  const reopen = (person = 'ana', household = 'home') =>
+    catalogPage(call, household, person, undefined, {}, false)
+  const first = await reopen()
+  const films = await catalogPage(
+    call,
+    'home',
+    'ana',
+    { ...first, query: '' },
+    { genero: 'Drama', ordem: 'nota', q: 'Vila' },
+    true,
+  )
+  const series = switchKind(films.filters, 'serie', { memory: films.memory })
+  assert.deepEqual(series, { tipo: 'serie', q: 'Vila' })
+  await catalogPage(
+    call,
+    'home',
+    'ana',
+    { ...films, query: 'Vila' },
+    { ...series, visto: 'nao', cursor: 'abc' },
+    true,
+  )
+  const restarted = await reopen()
+  assert.deepEqual(restarted.filters, { tipo: 'serie', visto: 'nao' })
+  assert.deepEqual(switchKind(restarted.filters, undefined, restarted), {
+    genero: 'Drama',
+    ordem: 'nota',
+  })
+  assert.deepEqual((await reopen('bruno')).filters, {})
+  assert.deepEqual((await reopen('ana', 'other')).filters, {})
+  const link = { filters: { genero: 'Comedy' }, query: '' }
+  const applied = await catalogPage(
+    call,
+    'home',
+    'ana',
+    link,
+    { ...link.filters, q: 'Casa' },
+    true,
+  )
+  assert.deepEqual(applied.filters, { genero: 'Comedy', q: 'Casa' })
+  assert.deepEqual(await reopen(), restarted)
+  assert.deepEqual(
+    (
+      await catalogPage(
+        call,
+        'home',
+        'ana',
+        undefined,
+        { grupo: 'bruno' },
+        false,
+      )
+    ).filters,
+    { grupo: 'bruno', tipo: 'serie' },
+  )
+  await catalogPage(
+    call,
+    'home',
+    'ana',
+    { ...restarted, query: '' },
+    { grupo: 'bruno', genero: 'Drama' },
+    true,
+  )
+  assert.deepEqual(await reopen(), restarted)
+})
+
+void test('a device without working storage can still filter and search', async () => {
+  const unavailable = () => Promise.reject(new Error('storage unavailable'))
+  const page = await catalogPage(
+    unavailable,
+    'home',
+    'ana',
+    undefined,
+    {},
+    false,
+  )
+  assert.deepEqual(page.filters, {})
+  const filters = { genero: 'Drama', q: 'Vila' }
+  const result = await catalogPage(
+    unavailable,
+    'home',
+    'ana',
+    { ...page, query: '' },
+    filters,
+    true,
+  )
+  assert.deepEqual(result.filters, filters)
+  assert.deepEqual(result.memory.todos, { genero: 'Drama' })
+})
+
+void test('TV narrows popular titles and releases locally, then searches and restores on deletion', async () => {
+  const popular = { id: 'p', title: 'Água' }
+  const recent = {
+    id: 'r',
+    title: 'O Corpo',
+    originalTitle: 'The Body',
+    kind: 'show' as const,
+  }
+  const reads: string[] = []
+  const live = tvTitleSearch('teo', {
+    async explore(person, filters) {
+      reads.push(person)
+      return {
+        films: filters.ordem === 'votos' ? [popular] : [recent, popular],
+      }
+    },
+    async search(person, query) {
+      reads.push(person + ' ' + query)
+      return []
+    },
+  })
+  assert.deepEqual(await live(''), [popular, recent])
+  const initialReads = reads.length
+  assert.deepEqual(await live(' b!'), [recent])
+  assert.deepEqual(await live('𐐀!'), [])
+  assert.equal(galleryText({}, '𐐀!').q, undefined)
+  assert.equal(galleryText({}, 'áB').q, 'áB')
+  assert.deepEqual(await live('bo'), [])
+  assert.deepEqual(await live('a'), [popular])
+  assert.deepEqual(await live('z'), [])
+  assert.deepEqual(await live(''), [popular, recent])
+  assert.deepEqual(reads.slice(initialReads), ['teo bo'])
+})
+
+void test('TV ignores late results after edits, deletion and switching profiles', () => {
+  const old = searchRequest({ person: 'bruno' }, { query: 'bo' })
+  const edit = searchRequest({ person: 'bruno' }, { query: 'bod' })
+  const deletion = searchRequest({ person: 'bruno' }, { query: 'b' })
+  const child = searchRequest({ person: 'teo' }, { query: 'bo' })
+  const result = { query: 'bo', films: [{ id: 'adult', title: 'Body' }] }
+  assert.deepEqual(old.finish(old.pending, result).search, result)
+  for (const current of [edit.pending, deletion.pending, child.pending]) {
+    assert.equal(old.finish(current, result), current)
+    assert.equal(
+      old.finish(current, { query: 'bo', status: 'failed' }),
+      current,
+    )
+  }
+})
+
+void test('an Explorar answer lands after the screen around it changed, and its timeout still fires (#2711)', () => {
+  const request = searchRequest(
+    { kind: 'shelf', shelf: 'old' },
+    { query: '', filters: {} },
+  )
+  // Back from the background: the shelf came newer, in a new screen object.
+  const refreshed = { ...request.pending, shelf: 'new' }
+  const slow = request.slowed(refreshed)
+  assert.equal(slow.search.status, 'slow')
+  assert.equal(slow.shelf, 'new')
+  const results = { query: '', filters: {}, films: [] }
+  assert.deepEqual(request.finish(refreshed, results), {
+    kind: 'shelf',
+    shelf: 'new',
+    search: results,
+  })
+  const failed = { query: '', filters: {}, status: 'failed' as const }
+  assert.deepEqual(request.finish({ ...slow }, failed).search, failed)
+})
+
+void test('an Explorar answer that already landed is not applied twice', () => {
+  const request = searchRequest({ kind: 'shelf' }, { query: 'bo' })
+  const done = request.finish(request.pending, { query: 'bo', films: [] })
+  assert.equal(request.finish(done, { query: 'bo', status: 'failed' }), done)
+  assert.equal(request.slowed(done), done)
+})
+
+void test('Finder keys edit the same query as the device keyboard and submit it', () => {
+  let query = 'Maré'
+  let submitted = ''
+  for (const key of ['space', 'B', '9', 'delete', 'A', 'submit', 'clear']) {
+    void TitleSearch({
+      value: query,
+      change: (value) => {
+        query = value
+      },
+      submit: (value) => {
+        submitted = value
+      },
+      children: (field) => {
+        pressSearchKey(field, key)
+        return null
+      },
+    })
+  }
+  assert.equal(submitted, 'Maré BA')
+  assert.equal(query, '')
+})
+
+void test('TV keyboard in Explore uses its authorized leader and keeps the gallery on Back', async () => {
+  const { keyboardGallery } = await import('./title-search.ts')
+  const back = {
+    query: '',
+    filters: { tipo: 'filme', decada: '1990' },
+    otherFilters: { tipo: 'serie', ordem: 'ano' },
+  }
+  const search = {
+    back,
+    query: 'estação',
+    films: [{ id: 'show', kind: 'show' as const, title: 'Estação Norte' }],
+  }
+  const action = keyboardGallery(search)
+  assert.equal(action?.label, 'Ver em Séries')
+  assert.deepEqual(action?.filters, {
+    tipo: 'serie',
+    ordem: 'ano',
+    q: 'estação',
+  })
+  const destination = galleryVisit(search, action!.filters)
+  assert.equal(destination.back?.query, 'estação')
+  assert.deepEqual(destination.back?.back, back)
+  // Todos holds the series already (#2714).
+  assert.deepEqual(
+    keyboardGallery({ ...search, back: { ...back, filters: {} } }),
+    { label: 'Ver na galeria', filters: { q: 'estação' } },
+  )
+  assert.equal(keyboardGallery({ ...search, query: 'e' }), undefined)
+  assert.equal(keyboardGallery({ ...search, films: [] }), undefined)
+})
+
+void test('only the Continue row resumes on activation, with details always available', () => {
+  const partial = { position: 240000, runtimeMinutes: 10 }
+  assert.equal(cardActions(partial, 'continuar').primary, 'play')
+  assert.equal(cardActions(partial, 'para-voce').primary, 'details')
+  assert.equal(cardActions({}, 'grupo').primary, 'details')
+  assert.equal(cardActions({}, 'grupo').play, 'Assistir')
+  assert.equal(cardActions({ kind: 'show' }, 'grupo').play, null)
+  assert.equal(cardActions(partial, 'continuar').details, 'Ver detalhes')
+})
+
+await test('adding a child clears adult rows immediately and only opens the latest group read', async () => {
+  const screen = {
+    kind: 'shelf' as const,
+    film: 'detail',
+    search: { films: ['adult'] },
+    shelf: { films: ['adult'] },
+    recovery: Promise.resolve('adult'),
+  }
+  let done!: (title: string) => void
+  const old = {
+    ...screen,
+    ...groupShelf(
+      ['adult', 'guest'],
+      () =>
+        new Promise<string>((resolve) => {
+          done = resolve
+        }),
+    ),
+  }
+  const updated = {
+    ...old,
+    ...groupShelf(['guest', 'adult', 'child'], async (viewers, chooser) => ({
+      viewers,
+      chooser,
+      films: ['safe'],
+    })),
+  }
+  done('late')
+  const { film, ...home } = updated
+  assert.equal(film, 'detail')
+  assert.equal(home.recovery, undefined)
+  assert.equal(home.search, undefined)
+  assert.deepEqual(home.shelf.films, [])
+  assert.deepEqual(await home.pending(), {
+    viewers: ['guest', 'adult', 'child'],
+    chooser: 'guest',
+    films: ['safe'],
+  })
+})
+
+await test('a refused group prefetch only retries when explicitly opened again', async () => {
+  let calls = 0
+  const { pending } = groupShelf(['ana'], async () => {
+    if (++calls === 1) throw new Error('pair')
+    return 'fresh'
+  })
+  await assert.rejects(pending(), /pair/)
+  assert.equal(calls, 1)
+  assert.equal(await pending(), 'fresh')
+})
+
+void test('Explorar keeps a slot per kind and opens on Todos when none was used (#2714)', async () => {
+  const storage = new Map<string, string>()
+  async function call(
+    _action: string,
+    { key, memory }: Record<string, unknown>,
+  ) {
+    if (memory) storage.set(String(key), JSON.stringify(memory))
+    return JSON.parse(storage.get(String(key)) ?? '{}')
+  }
+  const reopen = () => catalogPage(call, 'home', 'ana', undefined, {}, false)
+  const first = await reopen()
+  assert.deepEqual(first.filters, {})
+  const anime = await catalogPage(
+    call,
+    'home',
+    'ana',
+    { ...first, query: '' },
+    { tipo: 'anime', decada: '1990' },
+    true,
+  )
+  const films = switchKind({ ...anime.filters, q: 'Vale' }, 'filme', anime)
+  assert.deepEqual(films, { tipo: 'filme', q: 'Vale' })
+  await catalogPage(
+    call,
+    'home',
+    'ana',
+    { ...anime, query: '' },
+    { tipo: 'filme', ordem: 'nota' },
+    true,
+  )
+  const restarted = await reopen()
+  assert.deepEqual(restarted.filters, { tipo: 'filme', ordem: 'nota' })
+  assert.deepEqual(switchKind(restarted.filters, 'anime', restarted), {
+    tipo: 'anime',
+    decada: '1990',
+  })
+  assert.deepEqual(switchKind(restarted.filters, undefined, restarted), {})
+})
+
+void test('an app that kept films as the default opens on Todos (#2714)', async () => {
+  const memory = { last: 'filme', filme: { ordem: 'nota' } }
+  const call = async () => memory
+  const page = await catalogPage(call, 'home', 'ana', undefined, {}, false)
+  assert.deepEqual(page.filters, {})
+  assert.deepEqual(switchKind(page.filters, 'filme', page), {
+    tipo: 'filme',
+    ordem: 'nota',
+  })
+})
+
+void test('a kind chip opens that kind with its own filters, the group and the title (#2714)', async () => {
+  const memory = {
+    anime: { tipo: 'anime', decada: '1990' },
+    filme: { tipo: 'filme', ordem: 'nota' },
+  }
+  const todos = { q: 'vale', grupo: 'iara', genero: 'Drama' }
+  assert.deepEqual(switchKind(todos, 'anime', { memory }), {
+    tipo: 'anime',
+    grupo: 'iara',
+    q: 'vale',
+  })
+  const alone = { q: 'vale', genero: 'Drama' }
+  assert.deepEqual(switchKind(alone, 'anime', { memory }), {
+    tipo: 'anime',
+    decada: '1990',
+    q: 'vale',
+  })
+  assert.deepEqual(
+    switchKind(alone, 'filme', {
+      memory,
+      left: { tipo: 'filme', decada: '2010', grupo: 'vera' },
+    }),
+    { tipo: 'filme', decada: '2010', q: 'vale' },
+  )
+  assert.deepEqual(
+    switchKind(alone, 'serie', { memory, left: { tipo: 'filme' } }),
+    { tipo: 'serie', q: 'vale' },
+  )
+  assert.deepEqual(switchKind({ tipo: 'serie', q: 'vale' }, undefined, {}), {
+    q: 'vale',
+  })
+})
+
+void test('Lançamentos keeps the saved filters of each kind, and tapped off restores the kind she was on (#2868)', async () => {
+  const slots = {
+    todos: { genero: 'Comedy', ordem: 'nota' },
+    serie: { tipo: 'serie', decada: '1990' },
+    anime: { tipo: 'anime', visto: 'nao' },
+  }
+  for (const kind of ['todos', 'serie', 'anime'] as const) {
+    let stored: unknown = { ...slots, kind }
+    const call = async (
+      _action: string,
+      { memory }: Record<string, unknown>,
+    ) => {
+      if (memory) stored = memory
+      return stored
+    }
+    const visit = async (search: Search | undefined, filters: Filters) => {
+      const page = await catalogPage(
+        call,
+        'home',
+        'ana',
+        search,
+        filters,
+        search !== undefined,
+      )
+      return { ...galleryVisit(search, page.filters), memory: page.memory }
+    }
+    const open = await visit(undefined, {})
+    assert.deepEqual(open.filters, slots[kind])
+    const on = await visit(
+      open,
+      highlightVisit(open.memory, { destaque: 'lancamentos' }),
+    )
+    assert.deepEqual(on.filters, { destaque: 'lancamentos' })
+    assert.deepEqual(stored, { ...slots, kind })
+    const off = await visit(on, highlightVisit(on.memory, {}))
+    assert.deepEqual(off.filters, slots[kind])
+    assert.deepEqual(stored, { ...slots, kind })
+    // Todos from the row under it is Todos, not the kind she came from, and
+    // has its filters; the next kind keeps its own too.
+    const kept = { memory: on.memory, left: on.otherFilters }
+    const todos = await visit(on, chipVisit(on.filters, {}, kept))
+    assert.deepEqual(todos.filters, slots.todos)
+    assert.deepEqual(stored, { ...slots, kind: 'todos' })
+    const series = await visit(
+      todos,
+      chipVisit(
+        todos.filters,
+        { tipo: 'serie' },
+        { memory: todos.memory, left: todos.otherFilters },
+      ),
+    )
+    assert.deepEqual(series.filters, slots.serie)
+    // A shelf under it opens alone and writes over no kept filter.
+    const shelf = await visit(
+      on,
+      chipVisit(on.filters, { premio: 'Q179808' }, kept, 'Q179808'),
+    )
+    assert.deepEqual(shelf.filters, { premio: 'Q179808' })
+    assert.deepEqual(stored, { ...slots, kind: 'todos' })
+  }
+})
+
+await test('the card she is on follows its refreshed shelf (#2884)', () => {
+  const row = (position: number, ids: string[]) => ({
+    key: 'continuar',
+    title: 'Continuar assistindo',
+    films: ids.map((id) => ({ id, title: id, position })),
+  })
+  const shown = { id: 'tt1', row: 'continuar' }
+  assert.equal(shownCard([row(100, ['tt1'])], shown)?.film.position, 100)
+  assert.equal(shownCard([row(900, ['tt2', 'tt1'])], shown)?.film.position, 900)
+  assert.equal(shownCard([row(900, ['tt2'])], shown), undefined)
+  assert.equal(shownCard([row(900, ['tt1'])]), undefined)
+})

@@ -1,13 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vite-plus/test'
 import { outOfPlace } from './folders.ts'
+import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
 
-let root: string
+const root = tempFolder('folders', afterAll)
 
 beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), 'folders-'))
   for (const file of [
     // In place.
     'frontend/src/routes/_owner/sessoes/$sessao/index.tsx',
@@ -16,7 +15,7 @@ beforeAll(() => {
     'frontend/src/ui/home.tsx',
     'frontend/src/ui/home.copy.ts',
     'frontend/src/ui/home.test.tsx',
-    'frontend/src/ui/kit/chip.tsx',
+    'frontend/src/ui/ds/chip.tsx',
     'frontend/src/router.tsx',
     'frontend/src/routeTree.gen.ts',
     'packages/engine/src/index.ts',
@@ -41,8 +40,6 @@ beforeAll(() => {
     writeFileSync(path, '')
   }
 })
-
-afterAll(() => rmSync(root, { recursive: true, force: true }))
 
 it('finds each file out of place, and only those', () => {
   expect(

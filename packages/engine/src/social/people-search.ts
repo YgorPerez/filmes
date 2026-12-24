@@ -1,21 +1,18 @@
-// Finding Perfis to follow (#929, map #919). The Feed searches the public
-// Perfis by name or handle and, when it is empty, suggests the Pessoas she
-// shared a Sessão or a Casa with. Both read every Pessoa with her own Conta
-// through `visibilityFor`, so a closed Perfil, a Bloqueio either way, an
-// Oculto Perfil (for anyone but the admins) and a Pessoa without a Conta
-// (a guest, a kid) never come out; nor her own Perfil, nor an e-mail.
-
 import { Effect } from 'effect'
-import { searchKey } from '../catalog/search-key.ts'
+import { searchKey } from '../catalog/title.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import { readHouseholds } from '../households/Household.ts'
 import { readPersonBySlug } from '../people/people.ts'
 import type { EngineServices } from '../runtime/Engine.ts'
-import type { Environment } from '../runtime/Environment.ts'
-import type { EngineError } from '../runtime/EngineError.ts'
-import { listSessions } from '../sessions/open.ts'
+import type { Environment, EngineError } from '../runtime/EngineError.ts'
+import { listSessions } from '../sessions/directory.ts'
 import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { claimedPeople, visibilityFor, type Viewer } from './visibility.ts'
+
+// Finding Perfis to follow (#929, map #919). The Feed searches the public Perfis by name or handle and, when it is
+// empty, suggests the Pessoas she shared a Sessão or a Casa with. Both read every Pessoa with her own Conta through
+// `visibilityFor`, so a closed Perfil, a Bloqueio either way, an Oculto Perfil (for anyone but the admins) and a
+// Pessoa without a Conta (a guest, a kid) never come out; nor her own Perfil, nor an e-mail.
 
 /** How many Perfis a search gives. */
 export const PROFILE_SEARCH_LIMIT = 20

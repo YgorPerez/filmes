@@ -1,0 +1,203 @@
+import type { ThemePreference } from './viewer-theme'
+import { COLOR_OPTIONS, SIZE_OPTIONS } from './subtitle-appearance.ts'
+
+/** Shared scopes for the web, phone and TV. */
+export const SETTINGS = {
+  menu: 'Configurações',
+  withoutPin:
+    'Sem PIN, qualquer pessoa da Casa pode abrir este perfil, dar notas e mudar as listas dele.',
+  pinAccess: 'Para mudar o PIN, confirme a sua Conta.',
+
+  profile: {
+    title: 'Meu perfil',
+    lead: 'Avatar, áudio, legendas e reprodução acompanham este perfil em todos os aparelhos.',
+  },
+  /** Only a phone signs in as a person (#2102). */
+  account: {
+    title: 'Sua Conta',
+    lead: 'Seu Perfil, Listas, Diário, Amigos e Estatísticas.',
+  },
+  device: {
+    title: 'Este aparelho',
+    lead: 'Qualidade máxima e armazenamento valem para todos os perfis só neste aparelho.',
+  },
+  /** Of the profile in use, on every device of hers (#2930). */
+  reports: {
+    title: 'Relatórios de falha',
+    lead: 'Quando um filme não abre ou algo quebra, o Finder manda um relatório ao nosso servidor, com o título, o arquivo, o aparelho e os últimos passos, para a gente repetir a falha e consertar. Só a administração lê, e ele é apagado em 30 dias.',
+    switch: 'Mandar relatórios de falha sozinho',
+    on: 'Ligado em todos os seus aparelhos.',
+    off: 'Desligado em todos os seus aparelhos. O botão Relatar problema continua funcionando.',
+    more: 'O que vai em um relatório',
+    failed: 'Não deu para mudar agora. Confira a conexão e tente de novo.',
+    /** The strip about the policy that announced them. */
+    see: 'Ver ou desligar',
+    seen: 'Entendi',
+  },
+  household: {
+    title: 'Minha Casa',
+    lead: 'Pessoas, serviços e permissões valem para toda a Casa. Só um Dono pode administrar.',
+  },
+} as const
+
+/** A Pessoa's playback preferences, as the engine's `PlaybackProfile`. */
+export type PlaybackPreferences = {
+  theme?: ThemePreference
+  preferredAudioLanguage: string
+  fallbackAudioLanguage: string
+  subtitleLanguage: string
+  subtitleFallbacks: readonly string[]
+  autoplay: boolean
+  autoSkip: boolean
+  maxResolution: number
+  subtitlesOnlyWhenAudioDiffers: boolean
+  subtitleSize: string
+  subtitleStyle: string
+  subtitleAutosync: boolean
+  subtitleEdge: string
+  subtitleBackground: number
+  subtitleFont: string
+  subtitlePosition: string
+}
+
+/** Meu perfil on the site (#2961): her Avatar, her PIN and the theme, or
+ * those of a Pessoa she keeps. Here, and not in the site's `paths.ts`,
+ * which every page loads. */
+export const MY_PROFILE_PATH = '/voce/perfil'
+export const myProfilePathOf = (person?: string) =>
+  MY_PROFILE_PATH + personQuery(person)
+
+/** Reprodução on the site, hers or that of a Pessoa she keeps. */
+export const audioProfilePathOf = (person?: string) =>
+  '/reproducao' + personQuery(person)
+
+const personQuery = (person?: string) =>
+  person === undefined ? '' : `?pessoa=${encodeURIComponent(person)}`
+
+type Options = readonly (readonly [string, string])[]
+
+/** The engine's `AUDIO_LANGUAGES`, named in Portuguese. */
+export const LANGUAGES: Options = [
+  ['pt-BR', 'Português (Brasil)'],
+  ['en', 'Inglês'],
+  ['es', 'Espanhol'],
+  ['fr', 'Francês'],
+  ['de', 'Alemão'],
+  ['it', 'Italiano'],
+  ['ja', 'Japonês'],
+  ['ko', 'Coreano'],
+  ['zh', 'Chinês'],
+  ['ru', 'Russo'],
+  ['hi', 'Hindi'],
+  ['ar', 'Árabe'],
+]
+
+export const PREFERRED_AUDIO: Options = [
+  ['original', 'Áudio original'],
+  ...LANGUAGES,
+]
+
+export const SUBTITLE_SIZES: Options = SIZE_OPTIONS
+
+export const SUBTITLE_STYLES: Options = COLOR_OPTIONS
+
+export const THEME_OPTIONS: Options = [
+  ['system', 'Seguir o aparelho'],
+  ['light', 'Claro'],
+  ['dark', 'Escuro'],
+]
+
+/** The words of each preference, on the site, the phone and the TV. */
+export const PLAYBACK_LABELS = {
+  theme: 'Tema no celular e na web',
+  preferredAudioLanguage: 'Idioma de áudio preferido',
+  fallbackAudioLanguage: 'Idioma de áudio alternativo',
+  subtitleLanguage: 'Idioma das legendas',
+  subtitlesOnlyWhenAudioDiffers:
+    'Só mostrar legendas quando o áudio não estiver no meu idioma',
+  subtitleAutosync:
+    'Sincronizar automaticamente as legendas feitas para outra versão do filme',
+  autoplay: 'Reproduzir o próximo episódio automaticamente',
+  autoSkip: 'Pular aberturas e resumos automaticamente',
+} as const
+
+/** Each choice of Perfil: the field, its title and its options. */
+export const PLAYBACK_CHOICES = [
+  ['theme', PLAYBACK_LABELS.theme, THEME_OPTIONS],
+  [
+    'preferredAudioLanguage',
+    PLAYBACK_LABELS.preferredAudioLanguage,
+    PREFERRED_AUDIO,
+  ],
+  ['fallbackAudioLanguage', PLAYBACK_LABELS.fallbackAudioLanguage, LANGUAGES],
+  ['subtitleLanguage', PLAYBACK_LABELS.subtitleLanguage, LANGUAGES],
+  ['subtitleSize', 'Tamanho da legenda', SUBTITLE_SIZES],
+  ['subtitleStyle', 'Cor da legenda', SUBTITLE_STYLES],
+] as const
+
+export const PLAYBACK_SWITCHES = [
+  ['autoplay', PLAYBACK_LABELS.autoplay],
+  [
+    'subtitlesOnlyWhenAudioDiffers',
+    PLAYBACK_LABELS.subtitlesOnlyWhenAudioDiffers,
+  ],
+] as const
+
+/** The label of a value, or the value itself when it is not listed. */
+export const optionLabel = (options: Options, value: string) =>
+  options.find(([v]) => v === value)?.[1] ?? value
+
+/** Auto follows the device. A profile or the current film can lower its limit. */
+export const PLAYBACK_QUALITIES = [
+  { value: '0', label: 'Auto' },
+  { value: '2160', label: 'Até 4K' },
+  { value: '1080', label: 'Até 1080p' },
+  { value: '720', label: 'Até 720p' },
+] as const
+
+/** The highest resolution this device asks for. Each device keeps its own:
+ * Android in its preferences, the web in the browser. */
+export const MAX_QUALITIES = [
+  [2160, '4K (2160p)'],
+  [1080, 'Full HD (1080p)'],
+  [720, 'HD (720p)'],
+  [480, 'SD (480p)'],
+] as const
+export const DEFAULT_MAX_QUALITY = 2160
+
+const QUALITY_KEY = 'finder-max-quality'
+
+/** The browser's storage, or nothing where there is none or reading it
+ * throws (a private window, blocked site data, the server). */
+export function browserStorage() {
+  try {
+    return globalThis.localStorage
+  } catch {
+    return undefined
+  }
+}
+
+type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem'>
+
+/** This browser's maximum quality; a stored value that is not offered, or a
+ * storage that throws, reads as the default. */
+export function readMaxQuality(storage: Storage | undefined) {
+  try {
+    const stored = Number(storage?.getItem(QUALITY_KEY))
+    return MAX_QUALITIES.some(([v]) => v === stored)
+      ? stored
+      : DEFAULT_MAX_QUALITY
+  } catch {
+    return DEFAULT_MAX_QUALITY
+  }
+}
+
+export function saveMaxQuality(storage: Storage | undefined, value: number) {
+  if (!MAX_QUALITIES.some(([v]) => v === value)) return false
+  try {
+    storage?.setItem(QUALITY_KEY, String(value))
+    return storage?.getItem(QUALITY_KEY) === String(value)
+  } catch {
+    return false
+  }
+}

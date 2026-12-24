@@ -1,16 +1,15 @@
 import { createFileRoute, notFound, redirect } from '@tanstack/react-router'
 import {
-  readFilmPage,
-  readFilmSocial,
+  readTitleBundle,
   readTitleFrame,
-  readWatchProviders,
   TITLE_HEADERS,
 } from '#/content/film-page'
-import { signInPath } from '#/content/login-back'
-import { titlePath } from '#/content/paths'
-import { readShowDone, showSearch } from '#/content/show-progress'
-import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-page'
+import { signInPath, titlePath } from '#/content/paths'
+import { filmSearch, readShowDone, showSearch } from '#/content/person-action'
+import { FilmScreen, FilmScreenSkeleton, UnknownFilm } from '#/ui/film-screen'
 import { OpenShell } from '#/ui/shell'
+import { linkPreview } from '#/ui/link-preview'
+import { noindexPreviewHead } from '#/ui/route-head'
 
 // A Série de TV's page (#529), by its IMDb id: the film page with the
 // seasons and the Dono's progress. A film's id goes to its `/filme` page;
@@ -18,20 +17,35 @@ import { OpenShell } from '#/ui/shell'
 // what it did in the query (`showSearch`). Outside `_owner` (#1175), as
 // the film's: a visitor reads the Catálogo's part, and it is `noindex`.
 export const Route = createFileRoute('/serie/$id')({
-  validateSearch: showSearch,
-  loader: async ({ params, context: { owner } }) => {
-    const [page, providers, social, [alert, origin]] = await Promise.all([
-      readFilmPage({ data: params.id }),
-      readWatchProviders({ data: params.id }),
-      readFilmSocial({ data: params.id }),
-      readTitleFrame(owner),
+  // What the last marking of an episode did, or the last action on the title.
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...showSearch(search),
+    ...filmSearch(search),
+  }),
+  loader: async ({ params, context: { owner, queryClient } }) => {
+    const [{ page, view, preview }, [alert, origin]] = await Promise.all([
+      readTitleBundle({ data: { id: params.id, includeFriends: false } }),
+      readTitleFrame(owner, queryClient),
     ])
     if (page === 'unknown') throw notFound()
     if (page?.kind === 'film')
       throw redirect({ href: titlePath(page.id, 'film'), statusCode: 301 })
-    return { page, providers, social, alert, origin }
+    return {
+      page,
+      view,
+      alert,
+      origin,
+      meta: preview
+        ? linkPreview({
+            origin,
+            path: titlePath(params.id, 'show'),
+            ...preview,
+          })
+        : [],
+    }
   },
-  head: () => ({ meta: [{ name: 'robots', content: 'noindex' }] }),
+  // Its link preview (#1995), built in the loader.
+  head: noindexPreviewHead,
   headers: () => TITLE_HEADERS,
   pendingComponent: ShowPending,
   notFoundComponent: ShowNotFound,
@@ -64,15 +78,18 @@ function ShowNotFound() {
 }
 
 function ShowRoute() {
-  const { page, providers, social, alert, origin } = Route.useLoaderData()
+  const { page, view, alert, origin } = Route.useLoaderData()
+  const search = Route.useSearch()
   const { owner, path, signIn } = useFrame()
   return (
     <OpenShell owner={owner} path={path} alert={alert} signIn={signIn}>
       <FilmScreen
         page={page}
-        providers={providers}
-        social={social}
-        done={readShowDone(Route.useSearch())}
+        view={view}
+        notice={search.feito}
+        refusal={search.erro}
+        undoUntil={search.ate}
+        done={readShowDone(search)}
         address={`${origin}${path}`}
         visitor={!owner}
       />

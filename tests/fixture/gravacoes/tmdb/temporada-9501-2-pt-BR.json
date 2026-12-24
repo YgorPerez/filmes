@@ -1,0 +1,8 @@
+{
+  "season_number": 2,
+  "episodes": [
+    {"season_number": 1, "episode_number": 1, "name": "Chegada"},
+    {"season_number": 2, "episode_number": 2, "name": "", "overview": "", "still_path": null},
+    {"season_number": 2, "episode_number": 1, "name": "O inverno chega", "overview": "A vila enfrenta uma tempestade.", "still_path": "/winter.jpg"}
+  ]
+}

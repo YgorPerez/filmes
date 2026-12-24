@@ -1,0 +1,183 @@
+package cloud.temestudo.finder
+
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Where a subtitle comes from, the most trusted first (the web's order: packages/finder/subtitles.ts). */
+enum class SubtitleOrigin { EMBEDDED, HASH, IMDB, TRANSLATED }
+
+/** A subtitle track the player can show. A forced track has only a dubbed film's foreign lines. */
+data class Caption(val language: String, val origin: SubtitleOrigin = SubtitleOrigin.EMBEDDED, val forced: Boolean = false)
+
+/**
+ * A subtitle the server found for the file (#1942), side-loaded beside the video: who has it
+ * ([provider]; `embedded` is the file's own track the server read), the [release] it was made
+ * for, and the server's [note] ("traduzida", #1944). A [synced] one (#2048) is served aligned to
+ * the file at [url], and with the timing it came with at [raw].
+ */
+data class ExternalSubtitle(
+    val id: String, val url: String, val language: String, val origin: SubtitleOrigin, val note: String? = null,
+    val provider: String? = null, val release: String? = null, val hearingImpaired: Boolean = false,
+    val synced: Boolean = false, val raw: String? = null, val fps: Double? = null
+) {
+    /** What it is (#2047), the web's `externalLabel` (packages/finder/subtitles.ts): "do título · Subdl · Film.720p". */
+    val label: String get() {
+        if (provider == "embedded") return "embutida"
+        val match = when (origin) {
+            SubtitleOrigin.HASH -> "deste arquivo"
+            SubtitleOrigin.TRANSLATED -> "traduzida"
+            else -> "do título"
+        }
+        // A translation always names DeepL, as the Créditos say it does (#2531).
+        val by = provider ?: "DeepL".takeIf { origin == SubtitleOrigin.TRANSLATED }
+        return listOfNotNull(match, by, release, "para surdos".takeIf { hearingImpaired }, note?.takeIf { it != match })
+            .joinToString(" · ")
+    }
+
+    /** As the server sent it, to keep it with the source. */
+    fun json(): JSONObject = JSONObject().put("url", url.removePrefix(ORIGIN)).put("language", language)
+        .put("match", origin.name.lowercase()).put("note", note).put("provider", provider).put("release", release)
+        .put("hearingImpaired", hearingImpaired).put("fps", fps).put("synced", synced).put("raw", raw?.removePrefix(ORIGIN))
+
+    companion object {
+        /** The server's list; an entry it cannot read is skipped. */
+        fun list(values: JSONArray?): List<ExternalSubtitle> = (0 until (values?.length() ?: 0)).mapNotNull { i ->
+            val item = values!!.optJSONObject(i) ?: return@mapNotNull null
+            val origin = when (item.optString("match")) {
+                "hash" -> SubtitleOrigin.HASH
+                "imdb" -> SubtitleOrigin.IMDB
+                "translated" -> SubtitleOrigin.TRANSLATED
+                else -> return@mapNotNull null
+            }
+            fun text(key: String) = item.optString(key).takeIf { item.has(key) && it.isNotBlank() && it != "null" }
+            val url = item.optString("url")
+            if (!url.startsWith("/api/legendas/")) return@mapNotNull null
+            val raw = text("raw")?.takeIf { it.startsWith("/api/legendas/") }
+            ExternalSubtitle("finder-${origin.name.lowercase()}-$i", ORIGIN + url, item.optString("language"), origin,
+                text("note"), text("provider"), text("release"), item.optBoolean("hearingImpaired"),
+                item.optBoolean("synced") && raw != null, raw?.let { ORIGIN + it },
+                item.optDouble("fps").takeIf { it.isFinite() && it > 0 })
+        }
+
+        /** Which track Media3 side-loaded from [ExternalSubtitle.id]; the file's own otherwise. */
+        fun origin(formatId: String?): SubtitleOrigin = when {
+            formatId == null -> SubtitleOrigin.EMBEDDED
+            formatId.contains("finder-hash-") -> SubtitleOrigin.HASH
+            formatId.contains("finder-imdb-") -> SubtitleOrigin.IMDB
+            formatId.contains("finder-translated-") -> SubtitleOrigin.TRANSLATED
+            else -> SubtitleOrigin.EMBEDDED
+        }
+    }
+}
+
+/** The ISO 639-2 codes a file may write as in a library (`ger`), and the ones Java's locales give (`deu`). */
+private val BIBLIOGRAPHIC = mapOf(
+    "alb" to "sqi", "arm" to "hye", "baq" to "eus", "bur" to "mya", "chi" to "zho", "cze" to "ces", "dut" to "nld",
+    "fre" to "fra", "geo" to "kat", "ger" to "deu", "gre" to "ell", "ice" to "isl", "mac" to "mkd", "mao" to "mri",
+    "may" to "msa", "per" to "fas", "rum" to "ron", "slo" to "slk", "tib" to "bod", "wel" to "cym",
+)
+
+/** The language of a tag, one code for all its forms: `de`, `de-AT`, `deu` and `ger` are the same. */
+internal fun language(tag: String): String {
+    val locale = Locale.forLanguageTag(tag.trim().replace('_', '-'))
+    val code = runCatching { locale.isO3Language }.getOrDefault(locale.language)
+    return BIBLIOGRAPHIC[code] ?: code
+}
+
+/**
+ * Which subtitle starts showing, or none. With the audio in the subtitle language, only a forced
+ * track, unless the profile asks for subtitles always. Otherwise, in the first of her languages
+ * some track is in: the file's own >
+ * external by the file's hash > external by the title's IMDb id > translated.
+ */
+fun FinderPlaybackPlan.subtitleIndex(audio: String, tracks: List<Caption>): Int? {
+    val primary = language(subtitleLanguage)
+    val onlyForced = subtitlesOnlyWhenAudioDiffers && audio.isNotBlank() && language(audio) == primary
+    val languages = (listOf(subtitleLanguage) + subtitleFallbacks).map(::language)
+    fun firstLanguage(full: Boolean) = languages.firstOrNull { code ->
+        tracks.any { (!full || !it.forced) && language(it.language) == code }
+    }
+    val wanted = if (onlyForced) primary else firstLanguage(true) ?: firstLanguage(false) ?: return null
+    val inLanguage = tracks.indices.filter { language(tracks[it].language) == wanted }
+    val forced = inLanguage.firstOrNull { tracks[it].forced }
+    if (onlyForced) return forced
+    return inLanguage.filter { !tracks[it].forced }.minByOrNull { tracks[it].origin.ordinal } ?: forced
+}
+
+private const val CHUNK = 65536L
+
+/** The OpenSubtitles hash of the file at [url] and its size, from its first and last 64 KiB. */
+internal fun fileHash(client: OkHttpClient, url: String, video: VideoCache.Phone? = null): Pair<String, Long> {
+    val length = video?.length?.invoke()
+    if (video != null && length != null) {
+        val count = minOf(CHUNK, length)
+        fun read(start: Long): ByteArray {
+            val source = video.createDataSource()
+            try {
+                source.open(androidx.media3.datasource.DataSpec(android.net.Uri.parse(url), start, count))
+                return androidx.media3.datasource.DataSourceUtil.readToEnd(source).also { check(it.size.toLong() == count) }
+            } finally {
+                source.close()
+            }
+        }
+        val first = read(0)
+        return hashEnds(length, first, if (count == length) first else read(length - count))
+    }
+    fun range(from: Long, to: Long): Pair<String?, ByteArray> {
+        val request = Request.Builder().url(url).header("Range", "bytes=$from-$to").build()
+        client.newCall(request).execute().use {
+            check(it.code == 206) { "no range ${it.code}" }
+            return it.header("Content-Range") to it.body!!.bytes()
+        }
+    }
+    val (contentRange, head) = range(0, CHUNK - 1)
+    val size = contentRange?.substringAfterLast('/')?.toLongOrNull() ?: error("size")
+    check(size > 0)
+    // A file under 64 KiB is read whole at both ends, as OpenSubtitles' own readers do.
+    val chunk = minOf(CHUNK, size)
+    val (_, tail) = range(size - chunk, size - 1)
+    return hashEnds(size, head.copyOf(chunk.toInt()), tail)
+}
+
+private fun hashEnds(size: Long, head: ByteArray, tail: ByteArray): Pair<String, Long> {
+    var hash = size
+    for (part in listOf(head, tail)) {
+        val words = java.nio.ByteBuffer.wrap(part).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        while (words.remaining() >= 8) hash += words.long
+    }
+    return String.format("%016x", hash) to size
+}
+
+/**
+ * What the lookup sends beside the playback [body]: her other subtitle languages, in order (#2047),
+ * whether the server aligns the subtitles made for another release (#2048; on by default) and the
+ * release name of the file the resolver's [source] plays, which ranks the ones found by the title (#2640).
+ */
+internal fun subtitleRequest(body: JSONObject, profile: JSONObject?, source: JSONObject? = null): JSONObject {
+    val ask = JSONObject(body.toString())
+    profile?.optJSONArray("subtitleFallbacks")?.let { ask.put("subtitleFallbacks", it) }
+    source?.let { playingRelease(it.optJSONArray("sourceDetails"), it.optInt("next")) }?.let { ask.put("release", it) }
+    return ask.put("autosync", profile?.optBoolean("subtitleAutosync", true) ?: true)
+}
+
+/**
+ * The external subtitles of what the player reads at [url], asked with the playback [body] the
+ * source came from: by the file's hash when it answers ranges, else by the title, and, with the
+ * hash, the subtitle delay saved for the file (#1943). None when the server cannot say in
+ * [budgetMs]: the film plays without them.
+ */
+internal fun findSubtitles(
+    requests: FinderRequests, client: OkHttpClient, token: String, body: JSONObject, url: String,
+    language: String, budgetMs: Long = 4000, video: VideoCache.Phone? = null
+): FoundSubtitles {
+    val quick = client.newBuilder().callTimeout(budgetMs / 2, TimeUnit.MILLISECONDS).build()
+    val query = JSONObject(body.toString()).put("language", language)
+    runCatching { fileHash(quick, url, video) }.onSuccess { (hash, size) -> query.put("hash", hash).put("size", size) }
+    val answer = runCatching { requests.subtitles(token, query) }.getOrNull()
+    val needs = answer?.optJSONArray("local")?.let { list -> List(list.length()) { list.optString(it) } }.orEmpty()
+    return FoundSubtitles(ExternalSubtitle.list(answer?.optJSONArray("subtitles")), SubtitleFile.answered(query, answer), needs)
+}

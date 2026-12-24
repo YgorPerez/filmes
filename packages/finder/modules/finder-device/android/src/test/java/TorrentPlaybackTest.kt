@@ -1,0 +1,426 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import android.content.Intent
+import android.os.Looper
+import android.view.ViewGroup
+import android.widget.Button
+import androidx.core.view.allViews
+import androidx.media3.common.Player
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class])
+class TorrentPlaybackTest {
+    companion object {
+        val fake = FakeEngine()
+        private val key = javax.crypto.KeyGenerator.getInstance("AES").generateKey()
+    }
+
+    class TorrentPhone : ViewingActivity() {
+        override val store by lazy {
+            FinderStore(this) { key }.also { if (it.deviceToken() == null) it.pair("fixture") }
+        }
+        override val downloads by lazy { PhoneDownloads(this, store, { true }, {}, { null }, { it.run() }) }
+        override val worker = org.robolectric.android.util.concurrent.PausedExecutorService()
+        override val torrentEngine by lazy { TorrentEngine(fake, OkHttpClient()) }
+        override val torrentWorker = java.util.concurrent.Executor { it.run() }
+        internal val frames = FakeFrames()
+        override val frameReaders: FrameReaders get() = frames
+        override val thumbnailWorker = java.util.concurrent.Executor { it.run() }
+        val asked = mutableListOf<JSONObject>()
+        lateinit var answer: (JSONObject?) -> Unit
+        override fun requestSource(body: JSONObject, done: (JSONObject?) -> Unit) {
+            asked += JSONObject(body.toString())
+            answer = done
+            if (server != null) super.requestSource(body, done)
+        }
+        /** The server's answer to each action, when the test wants the real requests. */
+        var server: ((String) -> JSONObject)? = null
+        override val requests by lazy {
+            FinderRequests(OkHttpClient.Builder().addInterceptor { chain ->
+                val answered = server!!(chain.request().url.pathSegments.last())
+                okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(200)
+                    .message("OK").body(okhttp3.ResponseBody.create(null, answered.toString())).build()
+            }.build(), store)
+        }
+        /** What the race asks for, by file: answered at once with its torrent, as the resolver does. */
+        val alternatives = mutableListOf<String>()
+        var torrents = emptyMap<String, JSONObject>()
+        override fun requestAlternative(body: JSONObject, done: (JSONObject) -> Unit) {
+            val file = body.getString("expectedFile")
+            alternatives += file
+            done(torrents.getValue(file))
+        }
+    }
+
+    private val intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"]}""")
+    private val controller by lazy { Robolectric.buildActivity(TorrentPhone::class.java, intent).setup() }
+    private val phone by lazy { controller.get() }
+    private val screen by lazy { phone.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup }
+    private val video by lazy { screen.getChildAt(0) as PhoneVideo }
+
+    @After fun reset() {
+        fake.create = 200
+        fake.dead = ""
+        fake.silent = ""
+        synchronized(fake.requests) { fake.requests.clear() }
+    }
+
+    private fun torrent(letter: Char, next: Int) = JSONObject()
+        .put("torrent", JSONObject().put("infoHash", letter.toString().repeat(40)).put("fileIdx", 2)
+            .put("trackers", JSONArray().put("udp://tracker.opentrackr.org:1337/announce")))
+        .put("next", next).put("sources", JSONArray().put(1).put(2))
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun playing(letter: Char) {
+        val url = fake.url("/" + letter.toString().repeat(40) + "/2").toString()
+        idle()
+        // The engine's local URL is one more Media3 source.
+        assertEquals(url, video.view!!.player!!.url)
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        idle()
+    }
+
+    private fun removed() = fake.paths().filter { it.endsWith("/remove") }.map { it.split("/")[1].first() }
+
+    @Test fun withoutDebridTheAppPlaysTheTorrentSwitchesSourceAndClosesItWhenPlaybackEnds() {
+        val starts = fake.starts
+        assertTrue(phone.asked.single().getBoolean("torrents"))
+        // It starts with the player, before the resolver answers (#2794).
+        assertEquals(starts + 1, fake.starts)
+        phone.answer(torrent('a', 1))
+        playing('a')
+        screen.allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()
+        screen.allViews.single { it.isShown && it.tag == "menu:Fonte" }.performClick()
+        screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Fonte 2" }.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(1, phone.asked.last().getInt("from"))
+        phone.answer(torrent('b', 2))
+        playing('b')
+        // The source left behind stops downloading and seeding once the new one plays.
+        assertEquals(listOf('a'), removed())
+        val stops = fake.stops
+        controller.pause().stop().destroy()
+        assertEquals(listOf('a', 'b'), removed())
+        assertEquals(stops + 1, fake.stops)
+        assertEquals(starts + 1, fake.starts)
+    }
+
+    @Test fun aTorrentWithoutPeersOrMetadataMovesToTheNextSource() {
+        fake.create = 504
+        phone.answer(torrent('c', 1))
+        idle()
+        assertEquals(2, phone.asked.size)
+        assertEquals(1, phone.asked.last().getInt("from"))
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun twoDeadTorrentsGiveWayToTheThirdWithoutRepeatingEitherFile() {
+        fake.create = 504
+        for (n in 1..3) {
+            if (n == 3) fake.create = 200
+            phone.answer(torrent("abc"[n - 1], n).put("fileId", "file$n")
+                .put("sources", JSONArray("[1,2,3]")).put("remaining", 3 - n))
+            idle()
+        }
+        playing('c')
+        assertEquals(3, phone.asked.size)
+        assertEquals("""["file1","file2"]""", phone.asked.last().getJSONArray("failedFiles").toString())
+        controller.pause().stop().destroy()
+    }
+
+    /** The first of six files is answered, each with its torrent, all of them on offer to the race. */
+    private fun answerSix() {
+        val letters = "abcdef"
+        val details = JSONArray(letters.mapIndexed { i, c ->
+            JSONObject().put("next", i + 1).put("fileId", "file$c").put("torrent", torrent(c, i + 1).getJSONObject("torrent"))
+        })
+        phone.torrents = letters.mapIndexed { i, c ->
+            "file$c" to torrent(c, i + 1).put("fileId", "file$c").put("remaining", 5)
+                .put("sources", JSONArray((1..6).toList())).put("sourceDetails", details)
+        }.toMap()
+        phone.answer(phone.torrents.getValue("filea"))
+        idle()
+    }
+
+    @Test fun aFirstTorrentNobodySharesDoesNotHoldBackTheOthersCheckedBesideIt() {
+        assertTrue(phone.asked.single().getBoolean("check"))
+        fake.dead = "abcd"
+        answerSix()
+        // Every file was checked from the start; only those someone shares were asked of the resolver.
+        val checked = fake.paths().filter { it.endsWith("/create") }.map { it.split("/")[1].first() }
+        assertEquals("abcdef".toList(), checked.distinct().sorted())
+        assertEquals(listOf("filee", "filef"), phone.alternatives)
+        assertEquals(1, phone.asked.size)
+        playing('e')
+        controller.pause().stop().destroy()
+    }
+
+    /**
+     * #2819: the film goes on from a source that was ready all along. Paused, as every test that seeks
+     * past the 20 s of a source that played well: a playing title has moved before it is ready, by as much
+     * as the machine is slow, and the seek then falls short of them (#3014).
+     */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun twoSourcesStayReadyForAsLongAsTheFilmPlaysAndTakeOverWhenItStops() {
+        answerSix()
+        playing('a')
+        video.view!!.player!!.seekTo(20_000)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        assertTrue(removed().none { it in "abc" })
+        PlayerEvents.listener.onPlayerError(androidx.media3.common.PlaybackException("lost", null,
+            androidx.media3.common.PlaybackException.ERROR_CODE_IO_UNSPECIFIED))
+        playing('b')
+        assertEquals(1, phone.asked.size)
+        assertEquals(listOf('a'), removed().filter { it in "abc" })
+        controller.pause().stop().destroy()
+        assertTrue(removed().containsAll("abc".toList()))
+    }
+
+    @Test fun aTorrentThatOpensButSendsNoVideoLosesToOneThatDoes() {
+        fake.silent = "ab"
+        answerSix()
+        playing('c')
+        assertEquals(1, phone.asked.size)
+        assertTrue(removed().containsAll(listOf('a', 'b')))
+        controller.pause().stop().destroy()
+    }
+
+    private fun onWifi() {
+        val connectivity = phone.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(connectivity).setNetworkCapabilities(connectivity.activeNetwork,
+            org.robolectric.shadows.ShadowNetworkCapabilities.newInstance().also {
+                shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+            })
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun onWifiTheTorrentThatPlayedWaitsForTheNextPlay() {
+        onWifi()
+        val stops = fake.stops
+        phone.answer(torrent('a', 1))
+        playing('a')
+        video.view!!.player!!.seekTo(20_000)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        controller.pause().stop().destroy()
+        assertTrue(removed().isEmpty())
+        assertEquals(stops, fake.stops)
+        phone.torrentEngine.dropWaiting(keepPlayed = false)
+        assertEquals(listOf('a'), removed())
+        assertEquals(stops + 1, fake.stops)
+    }
+
+    private fun film(next: Int = 1) = torrent('a', next).put("fileId", "a".repeat(64))
+
+    /** Plays the film to [at], with its bytes kept on the device as Media3 would, and leaves. */
+    private fun playedTo(at: Long) {
+        phone.answer(film())
+        playing('a')
+        video.view!!.player!!.pause()
+        video.view!!.player!!.seekTo(at)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        val kept = LastPlays.folder(app.cacheDir).listFiles()!!.single { it.name.endsWith(".json") }
+        val url = fake.url("/" + "a".repeat(40) + "/2").toString()
+        val source = VideoCache.phone(app, url, "", torrent = true,
+            keptUnder = JSONObject(kept.readText()).getString("keptUnder")).createDataSource()
+        source.open(androidx.media3.datasource.DataSpec(android.net.Uri.parse(url), 0, 5))
+        androidx.media3.datasource.DataSourceUtil.readToEnd(source)
+        source.close()
+        controller.pause().stop().destroy()
+        synchronized(fake.requests) { fake.requests.clear() }
+    }
+
+    private fun again(server: ((String) -> JSONObject)? = null, test: (TorrentPhone, () -> Player?) -> Unit) {
+        val next = Robolectric.buildActivity(TorrentPhone::class.java, intent)
+        next.get().server = server
+        next.setup()
+        idle()
+        val stage = (next.get().findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).getChildAt(0) as PhoneVideo
+        test(next.get()) { stage.view?.player }
+        next.pause().stop().destroy()
+        VideoCache.clear(org.robolectric.RuntimeEnvironment.getApplication())
+    }
+
+    private val onDevice = "http://127.0.0.1:1/" + "a".repeat(40) + "/2"
+
+    /** #2846: the picture does not wait for the server. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aTitleThatPlayedStartsFromTheDeviceWhereItStoppedAndKeepsPlayingWhenTheServerAnswers() {
+        playedTo(17_000)
+        again { phone, player ->
+            val first = player()!!
+            assertEquals(onDevice, first.url)
+            assertEquals(17_000L, first.currentPosition)
+            // The server is asked meanwhile, and the engine opens the torrent after the first frame.
+            assertEquals(1, phone.asked.size)
+            assertFalse(fake.paths().any { it.endsWith("/create") })
+            PlayerEvents.listener.onRenderedFirstFrame()
+            PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+            assertEquals(1, fake.paths().count { it.endsWith("/create") })
+            phone.answer(film())
+            idle()
+            assertSame(first, player())
+            assertEquals(1, phone.asked.size)
+            val screen = phone.findViewById<ViewGroup>(android.R.id.content)
+            screen.allViews.filterIsInstance<Button>().single { it.contentDescription == "Opções" }.performClick()
+            assertEquals(1, screen.allViews.count { it.tag == "menu:Baixar" })
+        }
+    }
+
+    private val link = "https://cdn.example/film.mkv"
+    private fun debrid() = JSONObject().put("url", link).put("next", 1).put("fileId", "a".repeat(64))
+
+    /** Plays the film from its Real-Debrid link to [at], and leaves. */
+    private fun playedLinkTo(at: Long) {
+        phone.answer(debrid())
+        idle()
+        PlayerEvents.listener.onRenderedFirstFrame()
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        video.view!!.player!!.pause()
+        video.view!!.player!!.seekTo(at)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        controller.pause().stop().destroy()
+    }
+
+    /** #2889: nor for a Real-Debrid link. */
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aTitleThatPlayedFromALinkStartsFromItWhereItStoppedAndKeepsPlayingWhenTheServerAnswers() {
+        playedLinkTo(17_000)
+        again { phone, player ->
+            val first = player()!!
+            assertEquals(link, first.url)
+            assertEquals(17_000L, first.currentPosition)
+            assertEquals(1, phone.asked.size)
+            PlayerEvents.listener.onRenderedFirstFrame()
+            PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+            phone.answer(debrid().put("url", "https://cdn.example/another-link.mkv"))
+            idle()
+            assertSame(first, player())
+            assertEquals(1, phone.asked.size)
+        }
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aKeptLinkThatNoLongerAnswersIsSearchedForAgain() {
+        playedLinkTo(17_000)
+        again { phone, player ->
+            assertEquals(link, player()!!.url)
+            PlayerEvents.listener.onPlayerError(androidx.media3.common.PlaybackException(
+                "gone", null, androidx.media3.common.PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS))
+            idle()
+            assertNull(player())
+            assertEquals(2, phone.asked.size)
+        }
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aRefusalFromTheServerStopsWhatTheDevicePlays() {
+        playedTo(17_000)
+        again { phone, player ->
+            assertEquals(onDevice, player()!!.url)
+            PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+            phone.answer(JSONObject().put("error", "age_rating").put("status", 403))
+            idle()
+            assertNull(player())
+        }
+        // Nor does it start the next time.
+        again { _, player -> assertNull(player()) }
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun withoutTheBytesOrTheTorrentTheTitlePlaysAsOnAFirstTime() {
+        playedTo(17_000)
+        fake.create = 504
+        again { phone, player ->
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+            assertNull(player())
+            assertEquals(JSONArray().put("a".repeat(64)).toString(), phone.asked.last().getJSONArray("failedFiles").toString())
+            // The bytes went with the cache: nothing else starts by itself either.
+            assertEquals(2, phone.asked.size)
+        }
+        again { phone, player ->
+            assertNull(player())
+            assertEquals(1, phone.asked.size)
+        }
+    }
+
+    @Config(shadows = [PausedTitle::class, PlayerEvents::class])
+    @Test fun aPlaceAnotherDeviceLeftIsFollowedAndThisDevicesOwnIsNot() {
+        playedTo(17_000)
+        fun server(position: Int) = { action: String ->
+            if (action == "resolver") film() else JSONObject().put("position", position).put("revisions", JSONArray("[2,5]"))
+        }
+        again(server(45_000)) { phone, player ->
+            assertEquals(17_000L, player()!!.currentPosition)
+            phone.worker.runAll()
+            idle()
+            assertEquals(45_000L, player()!!.currentPosition)
+        }
+    }
+
+    @Test fun theNextEpisodeStartsFromTheTorrentTheLastOnePlayedFrom() {
+        intent.putExtra("viewing", """{"film":"tt9000200","household":"home","attendees":["bruno"],
+            "episode":{"episode":"tt9000202","season":1,"number":2,"code":"T1E2","title":"Dois"}}""")
+        phone.store.saveShowTorrent("bruno", "tt9000200", "c".repeat(40))
+        fake.silent = "abdef"
+        answerSix()
+        // Asked for first, ahead of better ranked ones.
+        assertEquals("filec", phone.alternatives.first())
+        playing('c')
+        controller.pause().stop().destroy()
+    }
+
+    private fun ready() {
+        idle()
+        video.view!!.player!!.settle()
+        PlayerEvents.listener.onPlaybackStateChanged(Player.STATE_READY)
+        idle()
+    }
+
+    /** A D-pad step along the bar, towards the side with room (a saved position may resume at the end). */
+    private fun scrubbed(): Boolean {
+        val bar = screen.allViews.filterIsInstance<android.widget.SeekBar>().single()
+        bar.requestFocus()
+        val key = if (bar.progress < bar.max) android.view.KeyEvent.KEYCODE_DPAD_RIGHT else android.view.KeyEvent.KEYCODE_DPAD_LEFT
+        bar.onKeyDown(key, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key))
+        return screen.allViews.filterIsInstance<android.widget.ImageView>().single { it.tag == "seek-thumbnail" }.isShown
+    }
+
+    @Test fun aTorrentsThumbnailsAreReadFromTheEngineAfterAWarmUp() {
+        phone.answer(torrent('d', 1))
+        ready()
+        assertTrue(phone.frames.opened.isEmpty())
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+        assertEquals(listOf(fake.url("/" + "d".repeat(40) + "/2").toString()), phone.frames.opened)
+        assertEquals(6, phone.frames.times.size)
+        assertTrue(scrubbed())
+        controller.pause().stop().destroy()
+    }
+
+    @Test fun aRealDebridLinksThumbnailsAreReadOnThisDeviceThroughTheEngine() {
+        val link = "https://28.download.real-debrid.com/d/ABCDEF/Film.2026.mkv"
+        phone.answer(JSONObject().put("url", link).put("next", 1).put("sources", JSONArray().put(1)))
+        ready()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(10))
+        // The engine relays the link (#1942): the frames come through it, like the video's bytes.
+        val read = phone.frames.opened.single().toHttpUrlOrNull()!!
+        assertEquals("/proxy/stream", read.encodedPath)
+        assertEquals(link, read.queryParameter("d"))
+        assertTrue(scrubbed())
+        controller.pause().stop().destroy()
+    }
+}

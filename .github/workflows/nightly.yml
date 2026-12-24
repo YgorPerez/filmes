@@ -57,6 +57,13 @@ jobs:
       fail-fast: false
       matrix:
         branch: ${{ fromJSON(needs.branches.outputs.branches) }}
+    # What its `report` and `auto-fix-push` jobs ask for: GitHub refuses the
+    # call without it, though a night comments on no PR and pushes nothing.
+    permissions:
+      actions: write
+      contents: write
+      issues: write
+      pull-requests: write
     uses: ./.github/workflows/pr.yml
     with:
       ref: ${{ matrix.branch }}

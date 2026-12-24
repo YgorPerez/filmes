@@ -1,12 +1,12 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { isNoteToken } from '#/content/billboard-reply'
+import { isNoteToken } from '#/content/owner'
 import {
   searchFor,
   searchParam,
   similarParam,
   withPeopleParam,
 } from '#/content/catalog-search'
-import { isPersonCreateRefusal } from '#/content/person-create'
+import { isPersonCreateRefusal } from '#/content/person-action'
 import { isSessionRequestRefusal } from '#/content/session-request'
 import {
   draftFor,
@@ -14,14 +14,13 @@ import {
   readStaleSessions,
 } from '#/content/sessions'
 import { NewSession } from '#/ui/new-session'
-import { isStepScreen } from '#/ui/request-step-lines'
 
 export const Route = createFileRoute('/_owner/sessoes/nova')({
   validateSearch: (search) => ({
     erro: isSessionRequestRefusal(search.erro) ? search.erro : undefined,
     buscar: searchParam(search.buscar),
     parecido: similarParam(search.parecido),
-    // The name page's "Nova Sessão com" (#650): the people of "Com".
+    // The name page's "Pedir filme com" (#650): the people of "Com".
     com: withPeopleParam(search.com),
     // A show page's "Nova Sessão parecida com esta" (#930): of Séries de TV.
     tipo: search.tipo === 'serie' ? ('serie' as const) : undefined,
@@ -37,8 +36,8 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
       typeof search.casa === 'string' && /^[\w-]{1,64}$/.test(search.casa)
         ? search.casa
         : undefined,
-    // The screen of Pedir filme step by step (#1480).
-    passo: isStepScreen(search.passo) ? search.passo : undefined,
+    // "Limpar": the saved draft goes (#1690).
+    limpar: search.limpar === 'sim' ? ('sim' as const) : undefined,
     // "Salvar como Programa" went through (#635).
     programa: search.programa === 'salvo' ? ('salvo' as const) : undefined,
     // "Acrescentar" under "Quem vai assistir?" (#971): the Pessoa it made,
@@ -58,11 +57,8 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
     repetir: search.repetir,
     casa: search.casa,
   }),
-  // A step of the flow (#1480) changes only `?passo=`: the page stays as
-  // it is, without reading it again.
-  shouldReload: ({ cause }) => cause !== 'stay',
   loader: async ({ deps }) => {
-    // Every step starts empty (#1480): with nothing asked, no Casa nor
+    // The form starts empty (#1480): with nothing asked, no Casa nor
     // anything of her last Session.
     const [options, search, draft, stale] = await Promise.all([
       readRequestOptions(),
@@ -93,12 +89,13 @@ function NewSessionPage() {
     tipo,
     nota,
     repetir,
+    casa,
     presentes,
     programa,
-    passo,
     pessoa,
     'pessoa-erro': personRefusal,
     'pessoa-nome': personTyped,
+    limpar,
   } = Route.useSearch()
   const { options, search, draft, stale } = Route.useLoaderData()
   return (
@@ -115,7 +112,8 @@ function NewSessionPage() {
       programSaved={programa === 'salvo'}
       added={{ person: pessoa, refusal: personRefusal, typed: personTyped }}
       stale={stale}
-      step={passo}
+      clearDraft={limpar === 'sim'}
+      replaceDraft={Boolean(casa || repetir)}
     />
   )
 }

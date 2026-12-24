@@ -11,18 +11,14 @@ import {
 import { cx } from './cx'
 import { Icon } from './icons'
 
-// The toast (#986): what just happened, in one line, over the tab bar, with
-// at most one action (Desfazer). It is a polite status, so the screen reader
-// says it without taking the focus. It never carries an error the person
-// must act on: that stays on the screen, next to what failed. Who shows it
-// decides when it goes; the region keeps one at a time. With `closeAfter`,
-// it closes by itself after that many milliseconds, held while the
-// pointer is over it or the focus is in it (#1043); a new toast keyed
-// apart starts its own time. The focus anywhere in its region holds it
-// too, the region itself included, where `focusOnMount` parks a screen
-// reader (#1286): the time runs once the focus leaves. `neutral` is the
-// inverted bar; `ok` says something went through in the page's ok Notice
-// (`notice.tsx`): raised, the 1px line and the check (#1351).
+// The toast (#986): what just happened, in one line, over the tab bar, with at most one action (Desfazer). It is a
+// polite status, so the screen reader says it without taking the focus. It never carries an error the person must act
+// on: that stays on the screen, next to what failed. Who shows it decides when it goes; the region keeps one at a
+// time. With `closeAfter`, it closes by itself after that many milliseconds, held while the pointer is over it or the
+// focus is in it (#1043); a new toast keyed apart starts its own time. The focus anywhere in its region holds it too,
+// the region itself included, where `focusOnMount` parks a screen reader (#1286): the time runs once the focus
+// leaves. `neutral` is the inverted bar; `ok` says something went through in the page's ok Notice (`notice.tsx`):
+// raised, the 1px line and the check (#1351).
 
 /** Whether the focus is in the toast's region (#1286). */
 const RegionFocus = createContext(false)

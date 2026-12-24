@@ -1,9 +1,37 @@
-// The Prateleiras [shelves] (#653): what one Pessoa can browse outside a
-// Session. Each shelf is a Recomendação with her alone as Presente and
-// `unseen` on, up to `SHELF_MAX` films, through the same `rank` as any
-// other (no second ranking). `shelves` gives each shelf's first page, the
-// row the home opens on (`SHELF_PAGE` films, the Aposta `BET_SHELF_SIZE`);
-// `shelfPage` the rest, a page at a time, in the same order (#1479):
+import { withMarkdown } from '../data/DataStore.ts'
+import {
+  type StoredSet,
+  freshPredictions,
+  PredictionJobs,
+} from '../catalog/predicted.ts'
+import { Context, Effect, Layer } from 'effect'
+import { resolvePerson } from '../people/people.ts'
+import type { EngineServices, Outcome } from '../runtime/Engine.ts'
+import { type EngineError, engineError } from '../runtime/EngineError.ts'
+import type { ClassIndRating } from '../catalog/credits.ts'
+import { Run } from '../runtime/Run.ts'
+import { searchKey } from '../catalog/title.ts'
+import { listSessions, type SessionSummary } from '../sessions/directory.ts'
+import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
+import { resolveMoods } from './preferences.ts'
+import { shelfRanker, type RecommendedFilm, rank } from './ranking.ts'
+import { recommend } from './recommend.ts'
+import { createHash } from 'node:crypto'
+import {
+  allowedTitles,
+  type ChildLimit,
+  profileLimit,
+} from '../households/child-limit.ts'
+import { visible } from '../households/households.ts'
+import type { TitleKind } from './candidates.ts'
+import { readConstraints, type ConstraintRequest } from './constraints/index.ts'
+import { filmReason, type FilmReason } from './reason.ts'
+import { soloReasonTitle } from './header.ts'
+
+// The Prateleiras [shelves] (#653): what one Pessoa can browse outside a Session. Each shelf is a Recomendação with
+// her alone as Presente and `unseen` on, up to `SHELF_MAX` films, through the same `rank` as any other (no second
+// ranking). `shelves` gives each shelf's first page, the row the home opens on (`SHELF_PAGE` films, the Aposta
+// `BET_SHELF_SIZE`); `shelfPage` the rest, a page at a time, in the same order (#1479):
 //
 // - "Para você": the plain Regra order;
 // - one per Clima among her `MOOD_SHELVES` most frequent in her last
@@ -11,34 +39,17 @@
 //   films), filled up from `FALLBACK_MOODS`; a Clima of popularity has no
 //   films of its own and is left out;
 // - "Da sua lista": her watchlist, by the Regra's order;
-// - "Aposta": the `BET_SHELF_SIZE` best Apostas, by Nota prevista.
+// - "Aposta": the `BET_SHELF_SIZE` best Apostas, by the safe score of
+//   the Nota prevista (#1702).
 //
-// Below Para você, each shelf skips the films the first pages above it
-// already show, in the page's order, and the films of the Session Hoje
-// shows today (her latest open Session of today), and fills up from the
-// next ones in its order (#1418). Para você keeps its own top.
+// Below Para você, each shelf skips the films the first pages above it already show, in the page's order, and the
+// films of the Session Hoje shows today (her latest open Session of today), and fills up from the next ones in its
+// order (#1418). Para você keeps its own top.
 //
-// Her Vetos hold; no Session's Restrições do. A shelf with no film is left
-// out. Computed on request and kept in memory for the day (`Run.today`),
-// per Pessoa and the films of today's Session, by `ShelfCache`; nothing is
-// written.
-
-import { Context, Effect, Layer } from 'effect'
-import { resolvePerson } from '../people/people.ts'
-import type { EngineServices } from '../runtime/Engine.ts'
-import type { EngineError } from '../runtime/EngineError.ts'
-import { Environment } from '../runtime/Environment.ts'
-import { Run } from '../runtime/Run.ts'
-import { searchKey } from '../catalog/search-key.ts'
-import { engineError } from '../runtime/EngineError.ts'
-import { listSessions, type SessionSummary } from '../sessions/open.ts'
-import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { text } from '../sqlite/row.ts'
-import { chooseCandidates } from './candidates.ts'
-import { readConstraints } from './constraints/index.ts'
-import type { ConstraintRequest } from './constraints/index.ts'
-import { resolveMoods } from './moods.ts'
-import { rank, type RankOptions, type RecommendedFilm } from './recommend.ts'
+// Her Vetos hold; no Session's Restrições do. A shelf with no film is left out. Computed on request and kept in
+// memory for the day (`Run.today`), per Pessoa, her settings (Como o app escolhe) and the films of today's
+// Session, by `ShelfCache`; nothing is written. The app hands the computation to a worker thread (`HomeJobs`,
+// #2795), so it never holds the event loop.
 
 /** The films a shelf keeps, and the first page the home opens on. */
 const SHELF_MAX = 100
@@ -112,17 +123,18 @@ type ShelvesEffect<A> = Effect.Effect<
 export class ShelfCache extends Context.Service<
   ShelfCache,
   {
-    /** `session` keys the films of today's Session: a Session opened or
-     * redone since asks for the shelves again. */
+    /** `basis` is what shows before the day ends: her settings and the
+     * films of today's Session. Shelves computed on another are not hers
+     * any more, even when that computation ends after the change. */
     readonly get: (
       person: string,
       date: string,
-      session: string,
+      basis: string,
     ) => FullShelves | undefined
+    /** Whether the Pessoa has shelves of `date`, on any basis. */
+    readonly has: (person: string, date: string) => boolean
     /** Keeps `shelves`, and forgets every other day's. */
-    readonly set: (shelves: FullShelves, session: string) => void
-    /** Drops hers: what she changed shows before the day ends. */
-    readonly forget: (person: string) => void
+    readonly set: (shelves: FullShelves, basis: string) => void
   }
 >()('@filmes/engine/recommendation/ShelfCache') {
   static readonly layer: Layer.Layer<ShelfCache> = Layer.effect(
@@ -130,22 +142,20 @@ export class ShelfCache extends Context.Service<
     Effect.sync(() => {
       const kept = new Map<
         string,
-        { readonly shelves: FullShelves; readonly session: string }
+        { readonly shelves: FullShelves; readonly basis: string }
       >()
       return ShelfCache.of({
-        get: (person, date, session) => {
+        get: (person, date, basis) => {
           const found = kept.get(person)
-          return found?.shelves.date === date && found.session === session
+          return found?.shelves.date === date && found.basis === basis
             ? found.shelves
             : undefined
         },
-        set: (shelves, session) => {
+        has: (person, date) => kept.get(person)?.shelves.date === date,
+        set: (shelves, basis) => {
           for (const [person, old] of kept)
             if (old.shelves.date !== shelves.date) kept.delete(person)
-          kept.set(shelves.person, { shelves, session })
-        },
-        forget: (person) => {
-          kept.delete(person)
+          kept.set(shelves.person, { shelves, basis })
         },
       })
     }),
@@ -198,55 +208,6 @@ const todaySessionFilms = (
   return open.tonight === null ? films : [open.tonight, ...films]
 }
 
-const WATCHLIST = 'SELECT DISTINCT filme_id FROM watchlist WHERE pessoa = ?'
-
-/** Her shelf's films in the Regra's order, without `skip` (the films the
- * page already shows), up to `count` (`SHELF_MAX` when not given). */
-const ranked = (
-  db: Connection,
-  person: string,
-  request: ConstraintRequest,
-  options: Partial<RankOptions> = {},
-  skip: ReadonlySet<string> = new Set(),
-): ShelvesEffect<ReadonlyArray<RecommendedFilm>> =>
-  Effect.gen(function* () {
-    const constraints = yield* readConstraints({ ...request, unseen: true })
-    const count = options.count ?? SHELF_MAX
-    const out = yield* rank(db, {
-      attendees: [person],
-      constraints,
-      ...options,
-      count: count + skip.size,
-    })
-    return out.films.filter((film) => !skip.has(film.id)).slice(0, count)
-  })
-
-/** Her watchlist's films among the Candidates. */
-const watchlistShelf = (
-  db: Connection,
-  person: string,
-  skip: ReadonlySet<string>,
-) =>
-  Effect.gen(function* () {
-    const { weights } = yield* Environment
-    const listed = new Set(
-      (yield* db.all(WATCHLIST, person)).map((row) => text(row, 'filme_id')),
-    )
-    if (listed.size === 0) return []
-    const films = new Map(
-      [...(yield* chooseCandidates(db, weights))].filter(([id]) =>
-        listed.has(id),
-      ),
-    )
-    return yield* ranked(
-      db,
-      person,
-      {},
-      { selection: { films, popular: [...films.keys()] } },
-      skip,
-    )
-  })
-
 const capitalized = (name: string) =>
   name.charAt(0).toLocaleUpperCase('pt-BR') + name.slice(1)
 
@@ -270,8 +231,10 @@ const shelvesIn = (
   person: string,
   moods: ReadonlyArray<string>,
   shown: Set<string>,
+  stored: StoredSet | undefined,
 ): ShelvesEffect<ReadonlyArray<Shelf>> =>
   Effect.gen(function* () {
+    const ranked = yield* shelfRanker(db, person, moods, SHELF_MAX)
     const all: Shelf[] = []
     const add = (shelf: Omit<Shelf, 'slug' | 'total'>) => {
       all.push({
@@ -285,30 +248,24 @@ const shelvesIn = (
     add({
       key: 'for_you',
       title: 'Para você',
-      films: yield* ranked(db, person, {}),
+      films: yield* ranked('for_you', new Set()),
     })
     for (const mood of moods)
       add({
         key: 'mood',
         title: capitalized(mood),
         mood,
-        films: yield* ranked(
-          db,
-          person,
-          { onlyMoods: [mood] },
-          { moods: [mood] },
-          shown,
-        ),
+        films: yield* ranked('mood', shown, mood),
       })
     add({
       key: 'watchlist',
       title: 'Da sua lista',
-      films: yield* watchlistShelf(db, person, shown),
+      films: yield* ranked('watchlist', shown),
     })
     add({
       key: 'bet',
       title: 'Aposta',
-      films: yield* ranked(db, person, {}, { bestBets: true }, shown),
+      films: yield* ranked('bet', shown, undefined, stored?.films),
     })
     return all.filter((shelf) => shelf.films.length > 0)
   })
@@ -321,32 +278,165 @@ const compute = (
 ): ShelvesEffect<FullShelves> =>
   Effect.gen(function* () {
     const moods = yield* moodsOf(person, sessions)
+    // The Aposta reads her stored Notas previstas when fresh (#1703).
+    const stored = yield* freshPredictions(person)
     const shelves = yield* (yield* Sqlite).read((db) =>
-      shelvesIn(db, person, moods, new Set(sessionFilms)),
+      shelvesIn(db, person, moods, new Set(sessionFilms), stored),
     )
     const warnings = [...new Set(yield* (yield* Run).warnings)]
     return { person, date, shelves, warnings }
   })
 
-/** Her shelves with every film, from the cache when computed today with
- * the same films in today's Session. */
-const fullShelves = (request: ShelvesRequest): ShelvesEffect<FullShelves> =>
+/** What the home asks of a worker thread (#2795). */
+export interface HomeJobRequest {
+  /** Her slug. */
+  readonly person: string
+  /** Her Prateleiras, with every film each keeps. */
+  readonly shelves: boolean
+  /** The Séries para você, up to the age rating of the group's limit. */
+  readonly shows: { readonly maxRating?: ClassIndRating } | null
+}
+
+/** The shelves of a Pessoa and what they were computed on. */
+interface BasedShelves {
+  readonly shelves: FullShelves
+  readonly basis: string
+}
+
+/** What was asked of the job; null is a part that was not. */
+export interface HomeJobResult {
+  readonly shelves: BasedShelves | null
+  readonly shows: ReadonlyArray<RecommendedFilm> | null
+  /** A source did not answer: the result is not to be kept. */
+  readonly sourceFailed: boolean
+  /** Her stored Notas previstas are stale: a new run is due. */
+  readonly stalePredictions: boolean
+}
+
+/** Who computes the home's rows: the app's worker thread. `null` (a script,
+ * the tests, the worker itself) computes them in the call. */
+export const HomeJobs = Context.Reference<
+  ((request: HomeJobRequest) => Promise<Outcome<HomeJobResult>>) | null
+>('@filmes/engine/recommendation/HomeJobs', { defaultValue: () => null })
+
+/** Hands `request` to the worker and keeps the shelves it gives. */
+const askJob = (
+  jobs: NonNullable<typeof HomeJobs.Service>,
+  request: HomeJobRequest,
+) =>
   Effect.gen(function* () {
-    const { slug } = yield* resolvePerson(request.person)
-    const { today } = yield* Run
-    const { sessions } = yield* listSessions
-    const sessionFilms = todaySessionFilms(slug, sessions, today)
-    const key = sessionFilms.join(' ')
-    const cache = yield* ShelfCache
-    const cached = cache.get(slug, today, key)
-    if (cached !== undefined) return cached
-    const computed = yield* compute(slug, today, sessions, sessionFilms)
-    cache.set(computed, key)
-    return computed
+    const outcome = yield* Effect.promise(() => jobs(request))
+    if (outcome.exitCode !== 0) {
+      const { code, message, reason } = outcome.output.error
+      return yield* engineError(code, message, reason)
+    }
+    const { shelves, sourceFailed, stalePredictions } = outcome.output
+    if (shelves !== null)
+      (yield* ShelfCache).set(shelves.shelves, shelves.basis)
+    if (sourceFailed) yield* (yield* Run).disableSource('home job', true)
+    if (stalePredictions) (yield* PredictionJobs)?.(request.person)
+    return outcome.output
+  })
+
+/** Her shelves with every film, from the cache when computed today with
+ * the same settings and the same films in today's Session. */
+const basedShelves = (request: ShelvesRequest): ShelvesEffect<BasedShelves> =>
+  withMarkdown(
+    ['sessions', 'people'],
+    Effect.gen(function* () {
+      const { slug, settings, adjustments } = yield* resolvePerson(
+        request.person,
+      )
+      const { today } = yield* Run
+      const { sessions } = yield* listSessions
+      const sessionFilms = todaySessionFilms(slug, sessions, today)
+      // Read from the same documents as the shelves, so the two agree.
+      const basis = JSON.stringify([settings, adjustments, sessionFilms])
+      const cache = yield* ShelfCache
+      const cached = cache.get(slug, today, basis)
+      if (cached !== undefined) return { shelves: cached, basis }
+      const jobs = yield* HomeJobs
+      if (jobs !== null) {
+        const asked = { person: slug, shelves: true, shows: null }
+        const { shelves } = yield* askJob(jobs, asked)
+        if (shelves !== null) return shelves
+      }
+      const computed = yield* compute(slug, today, sessions, sessionFilms)
+      cache.set(computed, basis)
+      return { shelves: computed, basis }
+    }),
+  )
+
+const fullShelves = (request: ShelvesRequest): ShelvesEffect<FullShelves> =>
+  Effect.map(basedShelves(request), ({ shelves }) => shelves)
+
+/** The films of the Séries para você row. */
+const SHOWS = 12
+
+const rankShows = (person: string, maxRating: ClassIndRating | undefined) =>
+  Effect.map(
+    recommend({
+      attendees: [person],
+      unseen: true,
+      count: SHOWS,
+      kind: 'show',
+      ...(maxRating !== undefined && { filters: { maxAgeRating: maxRating } }),
+    }),
+    ({ films }) => films,
+  )
+
+/** Whether today's shelves of hers are kept, on any basis. */
+const keepsShelves = (person: string) =>
+  Effect.gen(function* () {
+    return (yield* ShelfCache).has(person, (yield* Run).today)
+  })
+
+/** The Séries para você of a Pessoa (her slug). The job that ranks them
+ * brings her Prateleiras along when the day has none yet, so the home's
+ * first load costs one thread and reads her taste once (#2795). */
+export const suggestedShows = (
+  person: string,
+  maxRating?: ClassIndRating,
+): ShelvesEffect<ReadonlyArray<RecommendedFilm>> =>
+  Effect.gen(function* () {
+    const jobs = yield* HomeJobs
+    if (jobs === null) return yield* rankShows(person, maxRating)
+    const { shows } = yield* askJob(jobs, {
+      person,
+      shelves: !(yield* keepsShelves(person)),
+      shows: maxRating === undefined ? {} : { maxRating },
+    })
+    return shows ?? []
+  })
+
+/** What the worker runs for `HomeJobs`. `stalePredictions` says, at the
+ * end, whether the run found her stored Notas previstas stale. */
+export const homeJob = (
+  request: HomeJobRequest,
+  stalePredictions: () => boolean,
+): ShelvesEffect<HomeJobResult> =>
+  Effect.gen(function* () {
+    const { person, shows } = request
+    const based = request.shelves ? yield* basedShelves({ person }) : null
+    const ranked = shows ? yield* rankShows(person, shows.maxRating) : null
+    return {
+      shelves: based,
+      shows: ranked,
+      sourceFailed: (yield* (yield* Run).failedSources) > 0,
+      stalePredictions: stalePredictions(),
+    }
   })
 
 /** Each cached day's first pages, made once: the same shelves twice. */
 const firstPages = new WeakMap<FullShelves, Shelves>()
+
+const firstShelfPages = (out: FullShelves): Shelves => ({
+  ...out,
+  shelves: out.shelves.map((shelf) => ({
+    ...shelf,
+    films: shelf.films.slice(0, firstPage(shelf.key)),
+  })),
+})
 
 /** Her shelves, each with its first page. */
 export const shelves = (
@@ -355,16 +445,38 @@ export const shelves = (
   Effect.map(fullShelves(request), (out) => {
     const kept = firstPages.get(out)
     if (kept !== undefined) return kept
-    const first = {
-      ...out,
-      shelves: out.shelves.map((shelf) => ({
-        ...shelf,
-        films: shelf.films.slice(0, firstPage(shelf.key)),
-      })),
-    }
+    const first = firstShelfPages(out)
     firstPages.set(out, first)
     return first
   })
+
+/** Apply the profile or group's limit before counting or slicing any page. */
+const eligibleShelves = (
+  request: ShelvesRequest,
+  limit: ChildLimit,
+): ShelvesEffect<FullShelves> =>
+  Effect.gen(function* () {
+    const out = yield* fullShelves(request)
+    const ids = out.shelves.flatMap((shelf) => shelf.films.map((f) => f.id))
+    const kept = yield* allowedTitles([...new Set(ids)], limit.maxRating)
+    return {
+      ...out,
+      shelves: out.shelves.flatMap((shelf) => {
+        const films = shelf.films.filter((film) => kept.has(film.id))
+        return films.length ? [{ ...shelf, films, total: films.length }] : []
+      }),
+    }
+  })
+
+/** Fill the first page from the rest of each eligible shelf (#1957). */
+export const allowedShelves = (
+  request: ShelvesRequest,
+  limit: ChildLimit,
+): ShelvesEffect<Shelves> =>
+  Effect.map(eligibleShelves(request, limit), firstShelfPages)
+
+const validCursor = (cursor: number) =>
+  Number.isInteger(cursor) && cursor >= 0 && cursor <= SHELF_MAX
 
 /** A page of one of her shelves (#1479), from `cursor` on, in the order
  * of `shelves`: its first page with `cursor` 0 and `size` 12 is the row
@@ -380,12 +492,16 @@ export const shelfPage = (
         'invalid_usage',
         'Uma página de Prateleira tem 12 ou 24 filmes.',
       )
-    if (!Number.isInteger(cursor) || cursor < 0 || cursor > SHELF_MAX)
+    if (!validCursor(cursor))
       return yield* engineError(
         'invalid_usage',
         `O cursor vai de 0 a ${SHELF_MAX}.`,
       )
-    const out = yield* fullShelves(request)
+    const viewer = yield* resolvePerson(request.person)
+    const limit = profileLimit(viewer, (yield* Run).today)
+    const out = limit
+      ? yield* eligibleShelves(request, limit)
+      : yield* fullShelves(request)
     const found = out.shelves.find((s) => s.slug === request.shelf)
     if (found === undefined)
       return yield* engineError('not_found', 'Esta Prateleira não existe hoje.')
@@ -396,5 +512,174 @@ export const shelfPage = (
       shelf,
       films: films.slice(cursor, end),
       next: end < films.length ? end : null,
+    }
+  })
+
+// The Dica [tip] (#1179, map #1173): one film for one Pessoa outside a Session. It is the Recomendação with her
+// alone as Presente and `unseen` on, as a Prateleira is (her Vetos hold), with what she asked: films or Séries de
+// TV, one Clima (it pulls the order and, when it has films of its own, keeps only those) and where to watch, by the
+// Só o que temos rule (`only_ours`): some services, or a Casa's Serviços with its Coleção.
+//
+// One film is drawn among the first `TIP_POOL` positions as Surpreenda-me draws (`sessions/surprise.ts`): position
+// k weighs 1/k. The draw is seeded by her slug, Hoje and the films already drawn (`after`), never by the clock: the
+// same question gives the same film on the same day, "Outra" (with the drawn film added to `after`) never repeats
+// one, and nothing is written: no Session, no Fato.
+
+/** How many of the first positions the draw is among. */
+export const TIP_POOL = 12
+
+export interface TipRequest {
+  /** Slug, name or nickname, or "dono". */
+  readonly person: string
+  /** Films when absent. */
+  readonly kind?: TitleKind
+  /** One Clima's name; none is "tanto faz". */
+  readonly mood?: string
+  /** The services (TMDB provider ids) the film must be on. */
+  readonly services?: ReadonlyArray<number>
+  /** A Casa (slug) she is in: its Serviços and its Coleção, in place of
+   * `services`. */
+  readonly household?: string
+  /** The films already drawn in this visit, in any order. */
+  readonly after?: ReadonlyArray<string>
+}
+
+export interface Tip {
+  /** Her slug. */
+  readonly person: string
+  /** The day the draw is of. */
+  readonly date: string
+  /** The drawn film as the Recomendação gives it; null when nothing
+   * passed, or "Outra" drew them all. */
+  readonly film: RecommendedFilm | null
+  /** The film's Motivo, or null when no line of hers reads as one. */
+  readonly reason: FilmReason | null
+  /** The Motivo as its title says it to her (#1348): "Porque você gosta
+   * de X" only when her line for it lets it, else the link alone
+   * ("Dirigido por X"); null with no Motivo. */
+  readonly reasonTitle: string | null
+  /** How many films "Outra" may still draw after this one. */
+  readonly left: number
+  readonly warnings: ReadonlyArray<string>
+}
+
+type TipEffect<A> = Effect.Effect<
+  A,
+  EngineError | SqliteError,
+  EngineServices | Run
+>
+
+/** A uniform in [0, 1) from 48 bits of the key's SHA-256. */
+const uniform = (key: string): number =>
+  createHash('sha256').update(key).digest().readUIntBE(0, 6) / 2 ** 48
+
+/** The film of `films` (each at its position) drawn at `u` in [0, 1),
+ * position k weighing 1/k. */
+const pick = (
+  films: ReadonlyArray<RecommendedFilm>,
+  u: number,
+): RecommendedFilm => {
+  const total = films.reduce((sum, film) => sum + 1 / film.position, 0)
+  let edge = u * total
+  for (const film of films) {
+    edge -= 1 / film.position
+    if (edge < 0) return film
+  }
+  return films.at(-1)!
+}
+
+/** Where to watch, as Só o que temos takes it. */
+const where = (
+  request: TipRequest,
+  person: string,
+): TipEffect<Pick<ConstraintRequest, 'onlyOurs'>> =>
+  Effect.gen(function* () {
+    const services = request.services ?? []
+    if (request.household === undefined)
+      return services.length === 0 ? {} : { onlyOurs: { services } }
+    if (services.length > 0)
+      return yield* engineError(
+        'invalid_usage',
+        'a Dica é nos Serviços de uma Casa ou em `services`, não nos dois',
+      )
+    const dono = yield* resolvePerson('dono')
+    const household = yield* visible(request.household, dono)
+    if (!household.members.includes(person))
+      return yield* engineError(
+        'unknown_household',
+        `nenhuma Casa '${request.household}'`,
+      )
+    return {
+      onlyOurs: { services: household.services, household: household.slug },
+    }
+  })
+
+/** The Clima asked: it pulls the order, and one with films of its own
+ * keeps only them (a Clima of popularity takes nothing out). */
+const moodOf = (name: string | undefined) =>
+  Effect.gen(function* () {
+    if (name === undefined) return { request: {}, moods: [] as string[] }
+    const { moods, warnings } = yield* resolveMoods([name])
+    const mood = moods[0]
+    if (mood === undefined)
+      return yield* engineError('invalid_usage', warnings[0] ?? name)
+    return {
+      request: mood.popularity === null ? { onlyMoods: [mood.name] } : {},
+      moods: [mood.name],
+    }
+  })
+
+/** The first `TIP_POOL` films of her Recomendação for what she asked. */
+const pool = (
+  request: TipRequest,
+  person: string,
+): TipEffect<ReadonlyArray<RecommendedFilm>> =>
+  Effect.gen(function* () {
+    const mood = yield* moodOf(request.mood)
+    const constraints = yield* readConstraints({
+      ...mood.request,
+      ...(yield* where(request, person)),
+      unseen: true,
+    })
+    const out = yield* (yield* Sqlite).read((db) =>
+      rank(db, {
+        attendees: [person],
+        count: TIP_POOL,
+        constraints,
+        moods: mood.moods,
+        ...(request.kind !== undefined && { kind: request.kind }),
+      }),
+    )
+    return out.films
+  })
+
+/** One film for her, drawn among the first of her Recomendação without
+ * the films of `after`. */
+export const tip = (request: TipRequest): TipEffect<Tip> =>
+  Effect.gen(function* () {
+    const { slug } = yield* resolvePerson(request.person)
+    const run = yield* Run
+    const drawn = new Set(request.after ?? [])
+    const films = (yield* pool(request, slug)).filter((f) => !drawn.has(f.id))
+    const seed = [slug, run.today, ...[...drawn].sort()].join('\u0000')
+    const film = films.length === 0 ? null : pick(films, uniform(seed))
+    const reason = film === null ? null : filmReason(film.evidence)
+    return {
+      person: slug,
+      date: run.today,
+      film,
+      reason,
+      reasonTitle:
+        reason === null || film === null
+          ? null
+          : soloReasonTitle(
+              reason,
+              (film.evidence[slug] ?? []).map((line) => ({
+                ...line,
+                against: line.contribution < 0,
+              })),
+            ),
+      left: Math.max(films.length - 1, 0),
+      warnings: [...new Set(yield* run.warnings)],
     }
   })

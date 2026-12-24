@@ -1,5 +1,154 @@
-// The Letterboxd import (`importar/letterboxd.py`): from a Pessoa's export
-// (or the RSS copies #100 keeps) to Fatos in the database.
+import { Effect } from 'effect'
+import { DataStore, type Author } from '../data/DataStore.ts'
+import {
+  readMarkdown,
+  writeMarkdown,
+  isMapping,
+  pyIterate,
+  pyStrValue,
+  type YamlMapping,
+  type YamlValue,
+  isPyFloat,
+  isPyInt,
+  pyTruthy,
+  yamlToJson,
+} from '../data/yaml.ts'
+import {
+  type EngineError,
+  engineError,
+  type Environment,
+} from '../runtime/EngineError.ts'
+import {
+  attempt,
+  inCatalog,
+  storedImports,
+  storeImport,
+  withCatalogTitles,
+  withLatestWatchlist,
+  tasteChange,
+  tasteSnapshot,
+  type TasteChange,
+} from './stored.ts'
+import { basename } from 'node:path'
+import {
+  factId,
+  pyFloat,
+  pyInt,
+  type PyValue,
+  casefold,
+  isalnum,
+  letterboxdSlug,
+  pyStrip,
+} from '../compat/text.ts'
+import type { GitError } from '../data/git.ts'
+import { readPeople, resolvePerson } from '../people/people.ts'
+import type { Person } from '../people/Person.ts'
+import { Run, AccountAccess } from '../runtime/Run.ts'
+import {
+  Sqlite,
+  type Connection,
+  type SqliteError,
+  type Row,
+} from '../sqlite/Sqlite.ts'
+import { field, truthy } from '../sources/Source.ts'
+import { TMDB_ATTRIBUTION, Tmdb, type TmdbMovie } from '../sources/Tmdb.ts'
+import {
+  filmKey,
+  hasLetterboxdWatchlist,
+  readLetterboxdExport,
+  rowDay,
+  rowViewing,
+  rowKey,
+  RSS_FILE,
+  type LetterboxdRow,
+  fetchLetterboxdRss,
+  letterboxdRssUrl,
+  readLetterboxdRss,
+  RSS_ORIGIN,
+  NETFLIX_KIND,
+  readNetflixHistory,
+} from './backups.ts'
+import { readTvTimeBackup, TVTIME_KIND } from './tvtime-backup.ts'
+import { CSV_KIND, csvLetterboxdRows, decodeCsvDocument } from './ratings.ts'
+
+// What the Letterboxd resolution keeps in filmes-dados: `imports/ letterboxd.md` (`importar/decisoes.py`).
+//
+// The rebuild redoes the Wikidata lookup from the local Catalog. To repeat the result offline, it reads here TMDB's
+// answers and the Dono's decisions, one entry per pair (Name, Year). The search's candidates stay in the source
+// cache.
+//
+//     status: tmdb         TMDB found one film by the title; `film` is the tconst
+//                          (with `tmdb` when it came from the TMDB id the RSS gave)
+//     status: miniseries   TMDB's series with the title has more votes than the films
+//     status: pending      TMDB did not find one film with an IMDb id
+//     status: confirmed    the Dono said which film it is (`film`)
+//     status: discarded    the Dono said it is not a film, or to ignore it (`discard_reason`)
+//
+// The last two come before anything, Wikidata included. Each entry is kept as read (its keys in order, the queue's
+// `source`, `kind` and `input` too) and written back as it was.
+
+export const RESOLUTIONS_PATH = 'imports/letterboxd.md'
+
+const BODY =
+  'Resoluções do import do Letterboxd que não saem do Wikidata: os IDs resolvidos e as\n' +
+  'decisões do Dono na fila. `reconstruir` lê este arquivo; os comandos `importar` e `fila` o escrevem.\n'
+
+/** One entry, by its film key (`id`). */
+export type Resolution = YamlMapping
+export type Resolutions = Map<string, Resolution>
+
+/** `decisao["situacao"]`, or undefined. */
+export const statusOf = (
+  resolution: Resolution | undefined,
+): string | undefined => {
+  const status = resolution?.get('status')
+  return typeof status === 'string' ? status : undefined
+}
+
+/** `decisao.get(key)` as Python's `str()` would show it, null when absent
+ * or None. */
+export const textField = (
+  resolution: Resolution,
+  key: string,
+): string | null => {
+  const value = resolution.get(key)
+  return value === undefined || value === null ? null : pyStrValue(value)
+}
+
+/** Every entry, by id (`decisoes.ler`). */
+export const readResolutions: Effect.Effect<
+  Resolutions,
+  EngineError,
+  DataStore
+> = Effect.gen(function* () {
+  if ((yield* (yield* DataStore).read(RESOLUTIONS_PATH)) === null)
+    return new Map()
+  const { frontmatter } = yield* readMarkdown(RESOLUTIONS_PATH)
+  const films: YamlValue =
+    (isMapping(frontmatter) && frontmatter.get('films')) || []
+  const resolutions: Resolutions = new Map()
+  for (const entry of pyIterate(films))
+    if (isMapping(entry))
+      resolutions.set(pyStrValue(entry.get('id') ?? null), entry)
+  return resolutions
+})
+
+/** Code point order, as Python sorts str. */
+const byCodePoint = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+
+/** Writes every entry, by id (`decisoes.salvar`). */
+export const saveResolutions = (
+  resolutions: Resolutions,
+): Effect.Effect<void, EngineError, DataStore> =>
+  Effect.gen(function* () {
+    const films = [...resolutions.keys()]
+      .sort(byCodePoint)
+      .map((id) => resolutions.get(id) ?? null)
+    yield* writeMarkdown(RESOLUTIONS_PATH, new Map([['films', films]]), BODY)
+  })
+
+// The Letterboxd import (`importar/letterboxd.py`): from a Pessoa's export (or the RSS copies #100 keeps) to Fatos
+// in the database.
 //
 // The resolution chain of each film (Name, Year):
 //
@@ -13,70 +162,14 @@
 // 4. TMDB, as imports/letterboxd.md recorded its last answer.
 // 5. The rest waits in the queue.
 //
-// `importLetterboxd` asks TMDB for what reaches step 4 and records the
-// answers. `loadLetterboxd` (the rebuild, and every change to an import)
-// only reads what is recorded, offline.
+// `importLetterboxd` asks TMDB for what reaches step 4 and records the answers. `loadLetterboxd` (the rebuild, and
+// every change to an import) only reads what is recorded, offline.
 //
-// Fatos, all with a `letterboxd:...` fato_id and Fonte "Letterboxd de
-// <name>": Nota (ratings, and the diary's and review's Nota on the day she
-// watched), Já visto (watched and diary), Declarado específico (each
-// review's text and each tag, dated the day she watched) and watchlist. The
-// RSS gives only Já visto and Nota, with Fonte "RSS do Letterboxd de
-// <name>". The fato_id does not depend on the origin: the same diary entry
-// in the RSS and in the ZIP is one Fato, and the ZIP's Fonte wins.
-
-import { attempt } from './attempt.ts'
-import { inCatalog } from './film-ids.ts'
-import { basename } from 'node:path'
-import { Effect } from 'effect'
-import { factId, pyFloat, pyInt, type PyValue } from '../compat/fact-id.ts'
-import { casefold, isalnum, letterboxdSlug } from '../compat/text.ts'
-import { DataStore, type Author } from '../data/DataStore.ts'
-import type { GitError } from '../data/git.ts'
-import { isPyFloat, isPyInt, pyTruthy, type YamlValue } from '../data/yaml.ts'
-import { readPeople, resolvePerson } from '../people/people.ts'
-import type { Person } from '../people/Person.ts'
-import { engineError, type EngineError } from '../runtime/EngineError.ts'
-import type { Environment } from '../runtime/Environment.ts'
-import { Run } from '../runtime/Run.ts'
-import { Sqlite, type Connection, type SqliteError } from '../sqlite/Sqlite.ts'
-import { field, truthy } from '../sources/json.ts'
-import { TMDB_ATTRIBUTION, Tmdb } from '../sources/Tmdb.ts'
-import {
-  filmKey,
-  hasLetterboxdWatchlist,
-  readLetterboxdExport,
-  rowDay,
-  rowViewing,
-  rowKey,
-  RSS_FILE,
-  type LetterboxdRow,
-} from './letterboxd-export.ts'
-import {
-  readResolutions,
-  saveResolutions,
-  statusOf,
-  textField,
-  type Resolution,
-  type Resolutions,
-} from './letterboxd-resolutions.ts'
-import {
-  fetchLetterboxdRss,
-  letterboxdRssUrl,
-  readLetterboxdRss,
-  RSS_ORIGIN,
-} from './letterboxd-rss.ts'
-import { storedImports, storeImport } from './stored.ts'
-import { readTvTimeBackup, TVTIME_KIND } from './tvtime-backup.ts'
-import { withCatalogTitles } from './catalog-title.ts'
-import {
-  CSV_KIND,
-  csvLetterboxdRows,
-  decodeCsvDocument,
-} from './csv-mapped-file.ts'
-import { NETFLIX_KIND, readNetflixHistory } from './netflix-history.ts'
-import { withLatestWatchlist } from './watchlist.ts'
-import { tasteChange, tasteSnapshot, type TasteChange } from './taste-change.ts'
+// Fatos, all with a `letterboxd:...` fato_id and Fonte "Letterboxd de <name>": Nota (ratings, and the diary's and
+// review's Nota on the day she watched), Já visto (watched and diary), Declarado específico (each review's text and
+// each tag, dated the day she watched) and watchlist. The RSS gives only Já visto and Nota, with Fonte "RSS do
+// Letterboxd de <name>". The fato_id does not depend on the origin: the same diary entry in the RSS and in the ZIP
+// is one Fato, and the ZIP's Fonte wins.
 
 /** The kinds of a Pessoa's `imports:` records this module reads. */
 export const LETTERBOXD_KIND = 'letterboxd'
@@ -307,17 +400,17 @@ const SHORT_MINUTES = 40
 const SHORT_VOTES = 10
 
 type TmdbService = Tmdb['Service']
-export type SourceError = EngineError | SqliteError
+type SourceError = EngineError | SqliteError
 
 /** A TMDB film search: the results, or undefined with no answer. */
-export type MovieSearch = (
+type MovieSearch = (
   title: string,
   year: number,
 ) => Effect.Effect<ReadonlyArray<unknown> | undefined, SourceError, Run>
 
 /** The films titled as the name, in the year, then in year ± 1; null when
  * the search stopped answering (`filmes_com_mesmo_titulo`). */
-export const moviesTitled = (
+const moviesTitled = (
   search: MovieSearch,
   name: string,
   year: number,
@@ -352,7 +445,7 @@ export interface QueueCandidate {
 
 const TMDB_POSTERS = 'https://image.tmdb.org/t/p/w185'
 
-export const queueCandidate = (result: unknown): QueueCandidate => {
+const queueCandidate = (result: unknown): QueueCandidate => {
   const released = field(result, 'release_date')
   const head = (truthy(released) ? String(released) : '').slice(0, 4)
   const id = field(result, 'id')
@@ -856,6 +949,8 @@ export type CountsByPath = Readonly<Record<ResolutionPath, number>>
 /** How many of the Pessoa's films each path resolved, which were discarded
  * and which wait in the queue (`relatorio`). */
 export interface LetterboxdReport {
+  /** Distinct films identified in this upload, including direct IDs. */
+  readonly matched?: number
   readonly person: string
   readonly films: number
   readonly resolved: CountsByPath
@@ -878,19 +973,41 @@ const item = (row: Record<string, unknown>): ImportItem => ({
   reason: asText(row.razao),
 })
 
+const matchedFilms = (
+  rows: readonly LetterboxdRow[],
+  outside: readonly { film: string }[],
+  counted: readonly Record<string, unknown>[],
+) => {
+  const matched = new Set(rows.flatMap((row) => (row.imdb ? [row.imdb] : [])))
+  for (const row of outside) matched.delete(row.film)
+  for (const row of counted) {
+    if (row.situacao === 'resolvido' && typeof row.filme_id === 'string')
+      matched.add(row.filme_id)
+  }
+  return matched.size
+}
+
 /** The report; with `ids`, of those films only (the TV Time import's,
  * #300: the items are one per film, whichever import brought it). */
 export const letterboxdReport = (
   db: Connection,
   slug: string,
   ids?: ReadonlySet<string>,
+  file?: {
+    rows: readonly LetterboxdRow[]
+    outside: readonly { film: string }[]
+  },
 ): Effect.Effect<LetterboxdReport, SqliteError> =>
   Effect.gen(function* () {
+    const titled = file && (yield* withCatalogTitles(db, file.rows))
+    const selected = titled ? new Set(byFilm(titled).keys()) : ids
     const among = (rows: readonly Record<string, unknown>[]) =>
-      ids === undefined ? rows : rows.filter((row) => ids.has(String(row.id)))
+      selected === undefined
+        ? rows
+        : rows.filter((row) => selected.has(String(row.id)))
     const counted = among(
       yield* db.all(
-        'SELECT id, situacao, caminho FROM itens_letterboxd WHERE pessoa = ? ORDER BY situacao, caminho, id',
+        'SELECT id, situacao, caminho, filme_id FROM itens_letterboxd WHERE pessoa = ? ORDER BY situacao, caminho, id',
         slug,
       ),
     )
@@ -919,6 +1036,8 @@ export const letterboxdReport = (
     }))
     return {
       person: slug,
+      ...(file &&
+        titled && { matched: matchedFilms(titled, file.outside, counted) }),
       films: counted.length,
       resolved: count('resolvido'),
       discarded: count('descartado'),
@@ -933,6 +1052,16 @@ export const letterboxdReport = (
 export type FactCounts = Readonly<
   Record<'ratings' | 'seen' | 'stated' | 'watchlist', number>
 >
+
+export const factDifference = (
+  after: FactCounts,
+  before: FactCounts,
+): FactCounts => ({
+  ratings: after.ratings - before.ratings,
+  seen: after.seen - before.seen,
+  stated: after.stated - before.stated,
+  watchlist: after.watchlist - before.watchlist,
+})
 
 const FACT_NAMES: Readonly<Record<FactTable, keyof FactCounts>> = {
   notas: 'ratings',
@@ -974,6 +1103,8 @@ export interface LetterboxdImport extends LetterboxdReport {
 }
 
 export interface LetterboxdImportInput {
+  /** Limit the resolution report to this upload. */
+  readonly reportFile?: boolean
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   /** The file's name as uploaded: the messages and the record show it. */
@@ -1016,6 +1147,7 @@ const importRows = (
   rows: readonly LetterboxdRow[],
   original: ImportOriginal,
   author: Author,
+  reportFile = false,
 ): Effect.Effect<
   LetterboxdImport,
   EngineError | SqliteError | GitError,
@@ -1052,17 +1184,17 @@ const importRows = (
             found.slug,
           )
           return {
-            ...(yield* letterboxdReport(db, found.slug)),
+            ...(yield* letterboxdReport(
+              db,
+              found.slug,
+              undefined,
+              reportFile ? { rows, outside: [] } : undefined,
+            )),
             file: stored.file,
             newFile: stored.new,
             facts: after,
             changes: yield* tasteChange(db, found.slug, LETTERBOXD_KIND, taste),
-            newFacts: Object.fromEntries(
-              Object.entries(after).map(([k, n]) => [
-                k,
-                n - before[k as keyof FactCounts],
-              ]),
-            ) as FactCounts,
+            newFacts: factDifference(after, before),
             warnings: yield* (yield* Run).warnings,
             attributions:
               usedTmdb || tmdbItem !== undefined ? [TMDB_ATTRIBUTION] : [],
@@ -1095,6 +1227,7 @@ export const importLetterboxd = (
         extension: 'zip',
       },
       input.author,
+      input.reportFile,
     )
   })
 
@@ -1247,5 +1380,404 @@ export const reprocessLetterboxd = (input: {
         message: `reprocess letterboxd queue${input.person === undefined ? '' : ` ${input.person}`}`,
       },
       (db) => reprocessQueue(db, input.person),
+    )
+  })
+
+// The Letterboxd resolution queue, shared by every Pessoa (`importar/ fila.py`): what waits there (`fila ver`, with
+// TMDB's cached candidates) and the Dono's decisions (`fila confirmar`, `fila descartar`), recorded in
+// imports/letterboxd.md. `fila reprocessar` is `reprocessLetterboxd`.
+
+/** A film waiting in the queue, and the Pessoas who have it. */
+export interface QueueItem {
+  readonly id: string
+  readonly name: string
+  readonly year: number | null
+  readonly reason: string | null
+  readonly people: readonly string[]
+  /** The Nota each of them gave it in the file, 1 to 10, and where from
+   * ("Letterboxd", "TV Time", "CSV notas.csv"), in `people`'s order: only
+   * who gave one (#932). */
+  readonly ratings: readonly QueueRating[]
+  /** TMDB's films with the title, when an earlier search cached them. */
+  readonly candidates: readonly QueueCandidate[]
+}
+
+/** A Pessoa's Nota of a queued film, as her file gave it. */
+export interface QueueRating {
+  readonly person: string
+  /** 1 to 10. */
+  readonly rating: number
+  readonly source: string
+}
+
+export interface QueueView {
+  readonly items: readonly QueueItem[]
+  readonly attributions: readonly (typeof TMDB_ATTRIBUTION)[]
+}
+
+const text = (value: unknown): string | null =>
+  typeof value === 'string' || typeof value === 'number' ? String(value) : null
+
+/** The queue (`fila ver`): offline, the candidates only from the cache. */
+export const viewQueue: Effect.Effect<
+  QueueView,
+  EngineError | SqliteError,
+  Environment | Sqlite | Run | Tmdb
+> = Effect.gen(function* () {
+  const rows = yield* (yield* Sqlite).read((db) =>
+    db.all(
+      "SELECT id, nome, ano, pessoa, razao, nota, fonte_nota FROM itens_letterboxd WHERE situacao = 'fila' ORDER BY nome, ano, id, pessoa",
+    ),
+  )
+  // Only the items of the Pessoas the Conta sees (#516).
+  const access = yield* AccountAccess
+  const items = new Map<
+    string,
+    QueueItem & { people: string[]; ratings: QueueRating[] }
+  >()
+  for (const row of rows) {
+    if (access !== null && !access.people.has(String(row.pessoa))) continue
+    const id = String(row.id)
+    let found = items.get(id)
+    if (found === undefined) {
+      found = {
+        id,
+        name: String(row.nome),
+        year: row.ano === null ? null : Number(row.ano),
+        reason: text(row.razao),
+        people: [],
+        ratings: [],
+        candidates: [],
+      }
+      items.set(id, found)
+    }
+    found.people.push(String(row.pessoa))
+    if (row.nota !== null && row.fonte_nota !== null)
+      found.ratings.push({
+        person: String(row.pessoa),
+        rating: Math.round(Number(row.nota) * 2),
+        source: String(row.fonte_nota),
+      })
+  }
+  const tmdb = yield* Tmdb
+  const all = []
+  for (const found of items.values()) {
+    if (found.year === null) {
+      all.push(found)
+      continue
+    }
+    const films = yield* moviesTitled(tmdb.cachedMovies, found.name, found.year)
+    all.push({ ...found, candidates: (films ?? []).map(queueCandidate) })
+  }
+  return {
+    items: all,
+    attributions: all.some((i) => i.candidates.length > 0)
+      ? [TMDB_ATTRIBUTION]
+      : [],
+  }
+})
+
+/** A candidate with what tells it from its twins (#274). */
+export interface DetailedCandidate extends QueueCandidate {
+  /** Null when TMDB did not answer. */
+  readonly details: TmdbMovie | null
+}
+
+export interface DetailedQueueItem extends QueueItem {
+  readonly candidates: readonly DetailedCandidate[]
+}
+
+export interface DetailedQueueView extends QueueView {
+  readonly items: readonly DetailedQueueItem[]
+}
+
+/** The queue as the screen shows it (#274): each candidate with its
+ * directors, runtime, countries, original language and pt-BR synopsis,
+ * asked of TMDB once and then cached like any of its answers. Without
+ * TMDB, the details are null and the queue is `viewQueue`'s. */
+export const viewQueueDetailed: Effect.Effect<
+  DetailedQueueView,
+  EngineError | SqliteError,
+  Environment | Sqlite | Run | Tmdb
+> = Effect.gen(function* () {
+  const queue = yield* viewQueue
+  const tmdb = yield* Tmdb
+  const details = (id: unknown) =>
+    tmdb.details(String(id)).pipe(Effect.orElseSucceed(() => null))
+  const items: DetailedQueueItem[] = []
+  for (const item of queue.items) {
+    const candidates: DetailedCandidate[] = []
+    for (const candidate of item.candidates)
+      candidates.push({ ...candidate, details: yield* details(candidate.tmdb) })
+    items.push({ ...item, candidates })
+  }
+  return { ...queue, items }
+})
+
+/** A decision of the Dono on a queued film, as `fila confirmar` and `fila
+ * descartar` answer it: what imports/letterboxd.md records (`film` and
+ * `input` when confirmed, `discardReason` when discarded), plus whether it
+ * is new. */
+export interface QueueDecision {
+  readonly id: string
+  readonly name: string
+  readonly year: number | null
+  readonly date: string
+  readonly source: string
+  readonly kind: string
+  readonly status: string
+  readonly film?: string
+  readonly input?: string
+  readonly discardReason?: string
+  readonly new: boolean
+  readonly attributions?: readonly (typeof TMDB_ATTRIBUTION)[]
+}
+
+/** The output names of the record's keys. */
+const OUTPUT_KEYS: Readonly<Record<string, string>> = {
+  discard_reason: 'discardReason',
+}
+
+const decisionJson = (resolution: Resolution): Record<string, unknown> =>
+  Object.fromEntries(
+    [...resolution].map(([key, value]) => [
+      OUTPUT_KEYS[key] ?? key,
+      yamlToJson(value),
+    ]),
+  )
+
+type Decided =
+  | { readonly film: string; readonly reason?: undefined }
+  | { readonly film?: undefined; readonly reason: string }
+
+const IMDB =
+  /^(?:https:\/\/(?:www\.)?imdb\.com\/title\/)?(tt[0-9]+)\/?(?:[?#].*)?$/
+const TMDB_MOVIE =
+  /^https:\/\/(?:www\.)?themoviedb\.org\/movie\/([0-9]+)(?:-[^/?#]+)?\/?(?:[?#].*)?$/
+
+/** The tconst the Dono's input names, and the attributions it took
+ * (`_filme`): a tconst or an IMDb link as it is; a TMDB link by the
+ * Catalog's Wikidata when it names one tconst, otherwise by asking TMDB. */
+const filmOf = (
+  db: Connection,
+  input: string,
+): Effect.Effect<
+  { readonly film: string; readonly usedTmdb: boolean },
+  EngineError | SqliteError,
+  Run | Tmdb
+> =>
+  Effect.gen(function* () {
+    const imdb = IMDB.exec(input)
+    if (imdb?.[1] !== undefined) return { film: imdb[1], usedTmdb: false }
+    const tmdbId = TMDB_MOVIE.exec(input)?.[1]
+    if (tmdbId === undefined)
+      return yield* engineError(
+        'invalid_usage',
+        'use um tconst (tt...) ou um link de filme do IMDb ou do TMDB',
+      )
+    const ids = yield* db.all(
+      'SELECT DISTINCT imdb FROM slugs_letterboxd WHERE tmdb = ? AND imdb IS NOT NULL ORDER BY imdb',
+      tmdbId,
+    )
+    const [only] = ids
+    if (ids.length === 1 && only !== undefined)
+      return { film: String(only.imdb), usedTmdb: false }
+    const converted = yield* (yield* Tmdb).imdbId(tmdbId)
+    if (converted) return { film: converted, usedTmdb: true }
+    const [warning] = yield* (yield* Run).warnings
+    return yield* engineError(
+      'film_without_imdb',
+      `${warning ?? 'o TMDB não devolveu um ID do IMDb'}. Use o tconst ou o link do IMDb para confirmar.`,
+    )
+  })
+
+/** No queued item: the same decision as the one recorded answers it
+ * again, with `new: false`; anything else is `item_not_queued`. */
+const repeatedDecision = (
+  id: string,
+  decided: Decided,
+  resolutions: Resolutions,
+): Effect.Effect<QueueDecision, EngineError> => {
+  const earlier = resolutions.get(id)
+  const same =
+    earlier !== undefined &&
+    (decided.film === undefined
+      ? statusOf(earlier) === 'discarded' &&
+        earlier.get('discard_reason') === decided.reason
+      : earlier.get('input') === decided.film)
+  if (same)
+    return Effect.succeed({
+      ...decisionJson(earlier),
+      new: false,
+    } as unknown as QueueDecision)
+  return Effect.fail(
+    engineError(
+      'item_not_queued',
+      `'${id}' não está na fila; consulte \`fila ver\``,
+    ),
+  )
+}
+
+/** The resolution's fields for the queued item, and whether the film came
+ * through TMDB. */
+const decisionFields = (
+  db: Connection,
+  id: string,
+  item: Row,
+  decided: Decided,
+) =>
+  Effect.gen(function* () {
+    const year = item.ano === null ? null : Number(item.ano)
+    const fields: [string, YamlValue][] = [
+      ['id', id],
+      ['name', String(item.nome)],
+      ['year', year === null ? null : pyInt(year)],
+      ['date', (yield* Run).today],
+      ['source', 'Dono'],
+      ['kind', 'stated'],
+    ]
+    let usedTmdb = false
+    if (decided.film === undefined) {
+      const reason = pyStrip(decided.reason)
+      if (!reason)
+        return yield* engineError(
+          'invalid_usage',
+          'informe a razão do descarte',
+        )
+      fields.push(['status', 'discarded'], ['discard_reason', reason])
+    } else {
+      const found = yield* filmOf(db, decided.film)
+      usedTmdb = found.usedTmdb
+      fields.push(
+        ['status', 'confirmed'],
+        ['film', found.film],
+        ['input', decided.film],
+      )
+    }
+    return { fields, usedTmdb }
+  })
+
+/** `decide` inside the data write. */
+const recordDecision = (
+  db: Connection,
+  id: string,
+  decided: Decided,
+  onlyPerson?: string,
+) =>
+  Effect.gen(function* () {
+    yield* ensureLetterboxdTables(db)
+    // An item of none of the Pessoas the Conta sees is not hers to decide
+    // (#516): as if it were not queued.
+    const access = yield* AccountAccess
+    const rows = yield* db.all(
+      'SELECT nome, ano, pessoa, situacao FROM itens_letterboxd WHERE id = ?',
+      id,
+    )
+    const item = rows.find(
+      (row) =>
+        row.situacao === 'fila' &&
+        (access === null || access.people.has(String(row.pessoa))),
+    )
+    // A confirmation applies globally. Check every import inside the write,
+    // including those hidden from this Conta or already matched automatically.
+    if (
+      onlyPerson !== undefined &&
+      (!item || rows.some((row) => row.pessoa !== onlyPerson))
+    )
+      return yield* engineError(
+        'item_not_queued',
+        'Este perfil não pode confirmar este filme na fila.',
+      )
+    const resolutions = yield* readResolutions
+    if (item === undefined)
+      return yield* repeatedDecision(id, decided, resolutions)
+    const { fields, usedTmdb } = yield* decisionFields(db, id, item, decided)
+    const resolution: Resolution = new Map(fields)
+    resolutions.set(id, resolution)
+    yield* loadLetterboxd(db, resolutions)
+    yield* saveResolutions(resolutions)
+    return {
+      ...decisionJson(resolution),
+      new: true,
+      attributions: usedTmdb ? [TMDB_ATTRIBUTION] : [],
+    } as unknown as QueueDecision
+  })
+
+/** Records the Dono's decision on a queued film and reloads the Letterboxd
+ * Fatos (`decidir`). The same decision again answers what was recorded,
+ * with `new: false`. */
+const decide = (
+  id: string,
+  decided: Decided,
+  author: Author,
+  onlyPerson?: string,
+): Effect.Effect<
+  QueueDecision,
+  EngineError | SqliteError | GitError,
+  Environment | Sqlite | Run | Tmdb | DataStore
+> =>
+  Effect.gen(function* () {
+    const writer = yield* DataStore
+    const action = decided.film === undefined ? 'discard' : 'confirm'
+    return yield* writer.transaction(
+      { author, message: `letterboxd queue ${action} ${id}` },
+      (db) => recordDecision(db, id, decided, onlyPerson),
+    )
+  })
+
+/** The Dono says which film a queued item is (`fila confirmar`): a tconst,
+ * or an IMDb or TMDB film link. */
+export const confirmQueueItem = (input: {
+  readonly id: string
+  readonly film: string
+  readonly author: Author
+  /** A native profile may confirm only a film exclusive to its own imports. */
+  readonly onlyPerson?: string
+}) => decide(input.id, { film: input.film }, input.author, input.onlyPerson)
+
+/** The Dono discards a queued item (`fila descartar`), with the reason
+ * ("não é filme", "ignorar"). */
+export const discardQueueItem = (input: {
+  readonly id: string
+  readonly reason: string
+  readonly author: Author
+}) => decide(input.id, { reason: input.reason }, input.author)
+
+/** The Dono takes back her decision on a film (#274): its resolution
+ * leaves imports/letterboxd.md and the Letterboxd Fatos reload, so the film
+ * goes back to where the import left it, the queue for a film it could not
+ * place. A film with no decision recorded is `item_not_queued`. */
+export const reopenQueueItem = (input: {
+  readonly id: string
+  readonly author: Author
+}): Effect.Effect<
+  { readonly id: string; readonly name: string; readonly year: number | null },
+  EngineError | SqliteError | GitError,
+  Environment | Sqlite | Run | Tmdb | DataStore
+> =>
+  Effect.gen(function* () {
+    const writer = yield* DataStore
+    return yield* writer.transaction(
+      { author: input.author, message: `letterboxd queue reopen ${input.id}` },
+      (db) =>
+        Effect.gen(function* () {
+          yield* ensureLetterboxdTables(db)
+          const resolutions = yield* readResolutions
+          const earlier = resolutions.get(input.id)
+          if (earlier === undefined)
+            return yield* engineError(
+              'item_not_queued',
+              `'${input.id}' não tem decisão para desfazer`,
+            )
+          resolutions.delete(input.id)
+          yield* loadLetterboxd(db, resolutions)
+          yield* saveResolutions(resolutions)
+          const { name, year } = decisionJson(earlier)
+          return {
+            id: input.id,
+            name: typeof name === 'string' ? name : input.id,
+            year: typeof year === 'number' ? year : null,
+          }
+        }),
     )
   })

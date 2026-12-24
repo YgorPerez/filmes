@@ -5,6 +5,7 @@
 // the others Bruno, Teo and Iara (the satisfaction only counts Sessions
 // shared with today's Presentes). `E2E_SCREENSHOTS=<folder>` saves a capture of each screen.
 
+import { starsLabel } from '@filmes/finder/stars'
 import {
   openSessions,
   recommendSession,
@@ -12,15 +13,28 @@ import {
   recordFeedback,
 } from '@filmes/engine'
 import { type Page } from '@playwright/test'
-import { engineRun, expect, loginAsBruno, openVia, snap, test } from './support'
+import {
+  addOwner,
+  engineRun,
+  expect,
+  loginAs,
+  loginAsBruno,
+  reactHydrated,
+  tab,
+  snap,
+  test,
+} from './support'
 
-/** Opens a Session for `attendees`, as Bruno; gives its id. */
-const openSession = async (attendees: string[]) =>
+/** Opens a Session for `attendees`, as Bruno, today or on `day`; gives its
+ * id. */
+const openSession = async (attendees: string[], day = '2026-11-20') =>
   (
-    await engineRun((engine) =>
-      engine.run(recommendSession({ attendees, count: 3 }), {
-        owner: 'bruno',
-      }),
+    await engineRun(
+      (engine) =>
+        engine.run(recommendSession({ attendees, count: 3 }), {
+          owner: 'bruno',
+        }),
+      { FILMES_HOJE: day },
     )
   ).session.id
 
@@ -39,10 +53,21 @@ const reactionOf = (page: Page, name: string) =>
   page.getByRole('group', { name: new RegExp(`^${name}(?:\\s|$)`) })
 
 /** Her Nota of 1 to 10, open in every row (#272). */
-async function rate(page: Page, name: string, n: string) {
+async function rate(page: Page, name: string, n: number) {
   const reaction = reactionOf(page, name)
-  // The shared 1–10 scale (#923): each radio is "Nota N".
-  await reaction.getByRole('radio', { name: `Nota ${n}`, exact: true }).check()
+  // The shared scale (#923): each radio is "N de 5 estrelas".
+  await reaction
+    .getByRole('radio', { name: starsLabel(n), exact: true })
+    .check()
+}
+
+/** Taps the first poster: the posters fold into that film (#2958). */
+async function pickFirstFilm(page: Page) {
+  const films = page.getByRole('region', { name: 'O que vocês viram?' })
+  const poster = films.getByRole('listitem').first().getByRole('button')
+  await reactHydrated(poster)
+  await poster.click()
+  await expect(films.getByRole('button', { name: 'Trocar' })).toBeFocused()
 }
 
 /** Her comment, under "comentar". */
@@ -55,34 +80,32 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   page,
 }, info) => {
   test.skip(info.project.name !== 'desktop', 'one group per project')
-  const first = await openSession(['dono', 'rosa', 'quim'])
+  const first = await openSession(['dono', 'rosa', 'quim'], '2026-11-19')
   await loginAsBruno(page)
   await snap(page, info, 'inicio')
 
-  // Sessões leads to its Feedback (the home shows only the latest, and the
-  // other project opens its own at the same time).
-  await openVia(page, 'Hoje', 'Sessões')
-  await page.getByRole('link', { name: 'Para contar', exact: true }).click()
-  await expect(page).toHaveURL(/\/sessoes\?filtro=para-contar$/)
+  // The notice over Sessões leads to the ones to tell, and a tap there to its
+  // Feedback (#2981).
+  await tab(page, 'Sessões').click()
+  await expect(page.getByRole('list', { name: 'Sessões' })).toBeVisible()
+  await snap(page, info, 'sessoes')
   await page
-    .getByRole('listitem')
-    .filter({
-      has: page.locator(`a[href="/sessoes/${first}"]`),
-    })
-    .getByRole('link', { name: 'Contar como foi' })
+    .getByRole('link', { name: /^\d+ Sess(ão|ões) para contar$/ })
     .click()
+  await expect(page).toHaveURL(/\/sessoes\?filtro=para-contar$/)
+  await page.locator(`a[href="/sessoes/${first}/contar"]`).click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${first}/contar$`))
-  await expect(satisfaction(page)).toContainText(
-    'Ninguém deste grupo está atrás dos outros',
-  )
   await snap(page, info, 'feedback-form')
 
   // Bruno and Quim loved the first film; Rosa did not.
-  await page.locator('input[name="filme"]').first().check()
-  await rate(page, 'Você', '10')
-  await rate(page, 'Quim', '9')
+  await pickFirstFilm(page)
+  await expect(satisfaction(page)).toContainText(
+    'Ninguém deste grupo está atrás dos outros',
+  )
+  await rate(page, 'Você', 10)
+  await rate(page, 'Quim', 9)
   await commentOn(page, 'Quim', 'quero ver de novo')
-  await rate(page, 'Rosa', '2')
+  await rate(page, 'Rosa', 2)
   await snap(page, info, 'feedback-preenchido')
   await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
   await page
@@ -94,7 +117,7 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   // The told Session opens with the tape given back (#272).
   await expect(
     page.getByRole('region', { name: 'Sessão contada' }),
-  ).toContainText('Você: deu 10 de 10')
+  ).toContainText('Você: deu 5')
   await snap(page, info, 'feedback-gravado')
   expect(await stillOpen(first)).toBe(false)
   // "Pedir filme de novo com essa turma" opens Nova Sessão with the group
@@ -107,16 +130,31 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   await expect(page.getByRole('checkbox', { name: 'Quim' })).toBeChecked()
   await page.goto('/feedback')
   await expect(page).toHaveURL(/\/sessoes\?filtro=para-contar$/)
-  await expect(page.locator(`a[href="/sessoes/${first}"]`)).toHaveCount(0)
-  await page.getByRole('link', { name: 'Todas' }).click()
-  await expect(page.locator(`a[href="/sessoes/${first}"]`)).toBeVisible()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Para contar' }),
+  ).toBeVisible()
+  await expect(page.locator(`a[href="/sessoes/${first}/contar"]`)).toHaveCount(
+    0,
+  )
+  await page
+    .getByRole('main')
+    .getByRole('link', { name: 'Sessões', exact: true })
+    .click()
+  // The told one has everyone's stars.
+  await expect(page.locator(`a[href="/sessoes/${first}"]`)).toContainText(
+    'Quim',
+  )
+  await expect(
+    page.locator(`a[href="/sessoes/${first}"]`).getByText(starsLabel(9)),
+  ).toBeAttached()
 
   // The same group again: Rosa left the first Session the least satisfied.
   const next = await openSession(['dono', 'rosa', 'quim'])
   await page.goto(`/sessoes/${next}/contar`)
+  await pickFirstFilm(page)
   await expect(satisfaction(page)).toContainText('Rosa')
   await expect(satisfaction(page)).toContainText(
-    /Nas últimas noites, Rosa gostou menos \(deu 2 de 10 a .+\)\. A escolha puxa para o lado de Rosa\./,
+    /Nas últimas noites, Rosa gostou menos \(deu 1 estrela a .+\)\. A escolha puxa para o lado de Rosa\./,
   )
   await snap(page, info, 'feedback-satisfacao')
 })
@@ -131,15 +169,18 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
   await page.goto(`/feedback/${id}`)
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/contar$`))
 
-  // The combobox takes the film in place (#924): its title shows, and the
-  // form sends its id.
+  // The search takes the film in place (#924): the posters give way to it.
   const field = page.getByRole('combobox', { name: /^Título ou ID do IMDb/ })
-  await page.getByLabel('Outro filme').check()
+  const other = page.getByRole('button', { name: 'Outro filme' })
+  // The form is inert, and takes no key, until the page hydrates.
+  await reactHydrated(other)
+  await other.click()
+  await reactHydrated(field)
   await field.fill('fronteira (2012)')
   await page.getByRole('option', { name: /^Fronteira II/ }).click()
-  await expect(page.locator('input[type="hidden"][name="busca"]')).toHaveValue(
-    'tt9001903',
-  )
+  await expect(
+    page.getByRole('paragraph').filter({ hasText: 'Fronteira II (2012)' }),
+  ).toBeVisible()
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/contar$`))
 
   // A comment with no reaction is refused on top, in place, and the
@@ -155,16 +196,19 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
   )
   await expect(page).toHaveURL(new RegExp(`/sessoes/${id}/contar$`))
   await expect(page.getByLabel('Comentário: Teo')).toHaveValue('dormiu')
-  await expect(page.locator('input[type="hidden"][name="busca"]')).toHaveValue(
-    'tt9001903',
-  )
+  await expect(
+    page.getByRole('paragraph').filter({ hasText: 'Fronteira II (2012)' }),
+  ).toBeVisible()
   await snap(page, info, 'feedback-recusa')
   expect(await stillOpen(id)).toBe(true)
 
-  // Typed over, the field is a title again.
+  // Trocar brings the posters back, and another film takes its place.
   await page.getByLabel('Comentário: Teo').fill('')
+  await page.getByRole('button', { name: 'Trocar' }).click()
+  await other.click()
   await field.fill('Café Amargo')
-  await rate(page, 'Você', '8')
+  await page.getByRole('option', { name: /^Café Amargo/ }).click()
+  await rate(page, 'Você', 8)
   // The Relato is folded in "não sei a nota": one scale per row (#1074).
   await snap(page, info, 'feedback-linha', reactionOf(page, 'Iara'))
   await reactionOf(page, 'Iara')
@@ -228,7 +272,13 @@ test('the Dono corrects a told Session, from the tape given back (#344)', async 
   ).toBeChecked()
   await expect(page.getByLabel('Comentário: Iara')).toHaveValue('riu muito')
   await snap(page, info, 'feedback-corrigir')
-  await rate(page, 'Você', '6')
+  await expect(
+    page
+      .getByRole('region', { name: 'O que vocês viram?' })
+      .getByRole('paragraph')
+      .filter({ hasText: 'Café Amargo' }),
+  ).toBeVisible()
+  await rate(page, 'Você', 6)
   await page.getByRole('button', { name: 'Gravar a correção' }).click()
   await page
     .getByRole('dialog')
@@ -241,52 +291,65 @@ test('the Dono corrects a told Session, from the tape given back (#344)', async 
   expect(told?.reactions.find((r) => r.person === 'bruno')?.rating).toBe(6)
 })
 
-test('the home asks how a Session from before today went; "Não vimos nada" removes it (#546)', async ({
+test('the home ends in her last Session: Contar como foi, and Refazer in one tap (#2944)', async ({
   page,
 }, info) => {
-  test.skip(info.project.name !== 'desktop', 'one stale Session for both')
+  const name = `Refaz ${info.project.name}`
+  const email = `refaz-${info.project.name}@example.org`
+  const person = `refaz-${info.project.name}`
+  await addOwner(name, email)
   const { id } = (
     await engineRun(
       (engine) =>
-        engine.run(recommendSession({ attendees: ['dono'], count: 3 }), {
-          owner: 'bruno',
-        }),
+        engine.run(
+          recommendSession({ attendees: [person], moods: ['leve'], count: 3 }),
+          { owner: person },
+        ),
       { FILMES_HOJE: '2026-11-19' },
     )
   ).session
-  await loginAsBruno(page)
+  await loginAs(page, email)
 
-  const asked = page.getByRole('region', { name: 'Sessões para contar' })
-  const card = asked
-    .getByRole('article')
-    .filter({ has: page.locator(`a[href="/sessoes/${id}/contar"]`) })
-  await expect(card.getByRole('heading')).toHaveText(
-    'Como foi a Sessão de ontem?',
+  const last = page.getByRole('region', { name: 'Última Sessão' })
+  await expect(
+    last.getByRole('link', { name: 'Contar como foi' }),
+  ).toHaveAttribute('href', `/sessoes/${id}/contar`)
+  await snap(page, info, 'inicio-ultima-sessao')
+  const again = last.getByRole('button', { name: /^Refazer/ })
+  await reactHydrated(again)
+  await again.click()
+
+  await expect(page).toHaveURL(/\/sessoes\/2026-11-20-/)
+  await page.goto('/')
+  await expect(
+    page.getByRole('region', { name: 'Sessão de hoje' }),
+  ).toBeVisible()
+  await expect(last.getByRole('link', { name: /^Ver/ })).toHaveAttribute(
+    'href',
+    `/sessoes/${id}`,
   )
-  await snap(page, info, 'inicio-como-foi')
-  await card.getByRole('button', { name: 'Não vimos nada' }).click()
-
-  await expect(page).toHaveURL(/\/$/)
-  await expect(card).toHaveCount(0)
-  expect(await stillOpen(id)).toBe(false)
 })
 
-test.describe('without the JavaScript', () => {
-  test.use({ javaScriptEnabled: false })
-
-  test('the plain post comes back with the refusal', async ({ page }) => {
+test.describe('feedback validation', () => {
+  test('closing needs a film, or nothing seen', async ({ page }) => {
     const id = await openSession(['dono'])
     await loginAsBruno(page)
     await page.goto(`/sessoes/${id}/contar`)
 
-    // No dialog before the JavaScript: the button posts (#936).
-    await page.getByRole('button', { name: 'Gravar e fechar a Sessão' }).click()
-    await expect(page).toHaveURL(
-      new RegExp(`/sessoes/${id}/contar\\?erro=filme$`),
-    )
-    await expect(page.getByRole('alert')).toContainText(
-      'Escolha o filme que vocês viram',
-    )
+    const save = page.getByRole('button', { name: 'Gravar e fechar a Sessão' })
+    const nothing = page.getByRole('button', { name: 'Não vi nada' })
+    await reactHydrated(nothing)
+    await expect(save).toHaveCount(0)
     expect(await stillOpen(id)).toBe(true)
+
+    await nothing.click()
+    await save.click()
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Sim, gravar e fechar' })
+      .click()
+    await expect(page).toHaveURL(new RegExp(`/sessoes/${id}\\?feito=contada$`))
+    const told = await engineRun((engine) => engine.run(recordedFeedback(id)))
+    expect(told?.chosen).toBe(null)
   })
 })

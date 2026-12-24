@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { claimSearch } from '#/content/claim-link-address'
-import { readClaimPage } from '#/content/claim-link'
-import { ClaimLanding } from '#/ui/claim-link'
+import { claimSearch } from '#/content/paths'
+import { readClaimPage } from '#/content/household-collection'
+import { ClaimLanding } from '#/ui/login'
 
 // The page a Link de reivindicação opens (#521): the Pessoa's name and the
 // Google sign-in that makes her the account's; or why the link no longer

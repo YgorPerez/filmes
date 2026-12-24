@@ -1,22 +1,24 @@
 import { createServerFn } from '@tanstack/react-start'
-import { ownerMiddleware } from './owner'
-import { reactionTarget } from './reaction-form'
+import { requestContext } from '#/platform/form-post'
+import { input, submit, type Command } from './form-fields'
 
-// The read of Curtidas and Comentários públicos a page's loader makes for
-// its item (#602): an entry of the Diário on its page, a Lista (#596) on
-// hers, then `<Reactions>` (`ui/reactions.tsx`) with what it gives.
+// The post of the Curtidas and comments (#602), on its own: Amigos gives a heart in its cards (#2960), and its file is at
+// the most it may weigh.
 
-/** The Curtidas and the comments of an item, as the logged-in Pessoa (or
- * nobody) sees them; null when it is not there for her, or the engine
- * cannot run. A list page's loader: `readReactions({ data: { target } })`. */
-export const readReactions = createServerFn({ method: 'GET' })
-  .middleware([ownerMiddleware])
-  .validator((data: unknown) => {
-    const { target } = (data ?? {}) as { target?: unknown }
-    return { target: reactionTarget(target) }
+export const reactionsInput = input({
+  action: 'acao',
+  target: 'alvo',
+  id: 'id',
+  text: 'texto',
+  back: 'voltar',
+})
+export type ReactionsInput = ReturnType<typeof reactionsInput.read>
+export type ReactionsCommand = Command<ReactionsInput>
+
+const reactionsMutation = createServerFn({ method: 'POST' })
+  .validator(reactionsInput.decode)
+  .handler(async ({ data }) => {
+    const { serveReactions } = await import('#/platform/lists')
+    return serveReactions({ ...requestContext(), data })
   })
-  .handler(async ({ context, data }) => {
-    if (data.target === null) return null
-    const { appReactions } = await import('#/platform/reactions')
-    return appReactions(data.target, context.owner?.person ?? null)
-  })
+export const reactionsSubmit = submit(reactionsMutation, reactionsInput.read)

@@ -1,0 +1,326 @@
+package cloud.temestudo.finder
+
+import android.app.Application
+import javax.crypto.KeyGenerator
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class PersonalAccountTest {
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val key = KeyGenerator.getInstance("AES").generateKey()
+    private val records get() = DeviceRecords(app) { key }
+
+    /** The site's OAuth server and `/api/pessoal`, answering from `routes` by path; every request is kept. */
+    private class Site(val routes: MutableMap<String, MutableList<Pair<Int, String>>>) {
+        val seen = mutableListOf<Triple<String, String?, String>>()
+        val urls = mutableListOf<okhttp3.HttpUrl>()
+        val client: OkHttpClient = OkHttpClient.Builder().addInterceptor { chain ->
+            val request = chain.request()
+            val body = request.body?.let { Buffer().also(it::writeTo).readUtf8() } ?: ""
+            urls.add(request.url)
+            seen.add(Triple(request.url.encodedPath, request.header("Authorization"), body))
+            val (code, text) = routes[request.url.encodedPath]?.removeFirstOrNull() ?: (404 to "")
+            Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(code).message("")
+                .body(text.toResponseBody()).build()
+        }.build()
+    }
+
+    private fun tokens(n: Int) = JSONObject().put("access_token", "access-$n").put("refresh_token", "refresh-$n")
+        .put("expires_in", 3600).put("token_type", "Bearer").put("scope", "finder").toString()
+
+    private fun site() = Site(mutableMapOf(
+        "/oauth/register" to mutableListOf(201 to """{"client_id":"phone"}"""),
+        "/oauth/device_authorization" to mutableListOf(200 to JSONObject()
+            .put("device_code", "device-secret").put("user_code", "BCDF-GHJK")
+            .put("verification_uri_complete", "$ORIGIN/oauth/device?user_code=BCDF-GHJK").toString()),
+        "/oauth/token" to mutableListOf(400 to """{"error":"authorization_pending"}""", 200 to tokens(1)),
+    ))
+
+    @Test fun fullSizeExportStaysBelowGatewayLimitAndUsesPersonalBearer() {
+        val site = site()
+        val file = ImportFile()
+        val phone = PersonalAccount(site.client, records, file)
+        phone.start()
+        phone.poll()
+        phone.poll()
+        site.routes["/api/pessoal/importar"] = mutableListOf(200 to "{}")
+        val bytes = ByteArray(20 * 1024 * 1024) { 65 }
+        val metadata = JSONObject(file.select("seen.csv", bytes)).put("person", "bruno").put("action", "preview")
+        assertEquals(200, phone.act("importar", metadata.toString()).first)
+        val (_, bearer, body) = site.seen.last()
+        assertEquals("Bearer access-1", bearer)
+        assertTrue(body.length in bytes.size until 25 * 1024 * 1024)
+        assertTrue(body.contains("application/octet-stream"))
+        assertTrue(body.contains(metadata.toString()))
+        file.clear()
+        assertThrows(IllegalArgumentException::class.java) { phone.act("importar", metadata.toString()) }
+    }
+
+    @Test fun pendingEditsRequireFreshVerificationAndSurviveLeavingTheHousehold() {
+        val site = site()
+        val phone = PersonalAccount(site.client, records)
+        phone.start()
+        phone.poll()
+        phone.poll()
+        site.routes["/api/pessoal/perfil"] = mutableListOf(
+            200 to """{"profile":{"handle":"bruno"}}""", 200 to """{"profile":{"handle":"bruno"}}""",
+        )
+        val ask = JSONObject().put("person", "bruno")
+        assertThrows(IllegalArgumentException::class.java) { phone.edits(ask) }
+        phone.read("perfil")
+        phone.edits(JSONObject("""{"person":"bruno","rows":[{"id":"one"}]}"""))
+        val restarted = PersonalAccount(site.client, records)
+        assertThrows(IllegalArgumentException::class.java) { restarted.edits(ask) }
+        restarted.read("perfil")
+        val store = FinderStore(app, key = { key })
+        assertTrue(store.pendingSync())
+        store.signOut()
+        assertEquals(1, restarted.edits(ask).getJSONArray("rows").length())
+        restarted.signOut()
+        assertTrue(store.pendingSync())
+        assertThrows(IllegalArgumentException::class.java) { restarted.edits(ask) }
+    }
+
+    @Test fun accountZipNeedsSeparateApprovalAndNeverReplacesThePhoneLogin() {
+        val site = site()
+        val phone = PersonalAccount(site.client, records)
+        phone.start()
+        phone.poll()
+        phone.poll()
+        val backup = JSONObject().put("action", "backup").put("person", "bruno")
+        assertEquals(403, phone.zip(backup, null).first)
+        site.routes.putAll(site().routes)
+        site.routes["/oauth/token"] = mutableListOf(200 to tokens(2))
+        site.routes["/api/pessoal/pacote"] = mutableListOf(200 to """{"person":"bruno","content":"UEsD"}""")
+        phone.startZip()
+        assertEquals("done", phone.pollZip())
+        val output = java.io.ByteArrayOutputStream()
+        assertEquals("saved", CsvExport("bruno", "zip").save({ phone.zip(backup, null) }, { output }, {}))
+        assertEquals(listOf<Byte>(80, 75, 3), output.toByteArray().toList())
+        assertEquals("Bearer access-1", site.seen.last().second)
+        phone.clearZip()
+        assertEquals("/oauth/revoke", site.seen.last().first)
+        assertEquals("token=access-2", site.seen.last().third)
+        assertEquals(403, phone.zip(backup, null).first)
+    }
+
+    @Test fun csvOnlyUsesTheCurrentVerifiedProfile() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        account.start()
+        account.poll()
+        account.poll()
+        val body = JSONObject().put("person", "bruno").put("format", "imdb")
+        site.routes["/api/pessoal/perfil"] = mutableListOf(
+            200 to """{"profile":{"handle":"bruno"}}""", 200 to """{"profile":{"handle":"ana"}}""",
+        )
+        val path = "/api/pessoal/exportar"
+        site.routes[path] = mutableListOf(200 to "csv")
+        assertEquals(403, account.exportCsv(body).first)
+        account.read("perfil")
+        assertEquals(200, account.exportCsv(body).first)
+        account.read("perfil")
+        assertEquals(403, account.exportCsv(body).first)
+        assertEquals(Triple(path, "Bearer access-1", body.toString()), site.seen.single { it.first == path })
+    }
+
+    @Test fun personalProgressRequiresThePhoneGrant() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        val show = mapOf("id" to "tt9050701")
+        assertEquals(401, account.read("progresso", show).first)
+        account.start()
+        account.poll()
+        account.poll()
+        site.routes["/api/pessoal/progresso"] = mutableListOf(200 to """{"next":"T1E2"}""")
+        site.routes["/api/pessoal/marcar"] = mutableListOf(200 to """{"undo":"receipt"}""")
+        assertEquals(200, account.read("progresso", show).first)
+        assertEquals("tt9050701", site.urls.last().queryParameter("id"))
+        assertEquals(200, account.act("marcar", """{"upTo":"tt9050713"}""").first)
+        assertEquals("Bearer access-1", site.seen.last().second)
+    }
+
+    @Test fun signsInWithTheFinderScopeAndKeepsTokensOutOfTheBridge() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        assertFalse(account.signedIn())
+        val screen = account.start()
+        assertEquals(setOf("code", "url"), screen.keys().asSequence().toSet())
+        assertEquals("BCDF-GHJK", screen.getString("code"))
+        assertTrue(site.seen[1].third.contains("scope=finder"))
+        assertEquals("pending", account.poll())
+        assertEquals("done", account.poll())
+        assertEquals("expired", account.poll())
+        assertTrue(account.signedIn())
+        assertFalse(records.read(DeviceRecord.PERSONAL)!!.isEmpty())
+
+        site.routes["/api/pessoal/perfil"] = mutableListOf(200 to """{"person":"bruno"}""")
+        assertEquals(200 to """{"person":"bruno"}""", account.read("perfil"))
+        assertEquals("Bearer access-1", site.seen.last().second)
+
+        site.routes["/api/pessoal/feed"] = mutableListOf(200 to """{"items":[],"next":null}""", 200 to """{"items":[],"next":null}""")
+        site.routes["/api/pessoal/resenhas"] = mutableListOf(200 to """{"items":[],"next":null}""")
+        assertEquals(200, account.read("feed").first)
+        assertEquals(200, account.read("resenhas").first)
+        // The Feed's blocks, and a page of one (#2960).
+        site.routes["/api/pessoal/bloco"] = mutableListOf(200 to """{"block":{"watches":[]}}""")
+        assertEquals(200, account.read("feed", mapOf("blocos" to "1")).first)
+        assertEquals("1", site.urls.last().queryParameter("blocos"))
+        assertEquals(200, account.read("bloco", mapOf("de" to "ana", "id" to "semana-2026-11-16")).first)
+        assertThrows(IllegalArgumentException::class.java) { account.read("seguir") }
+    }
+
+    @Test fun refreshesOnARefusalAndSignsOutWhenTheGrantIsGone() {
+        val site = site()
+        var clock = 0L
+        val account = PersonalAccount(site.client, records) { clock }
+        account.start()
+        account.poll()
+        account.poll()
+        site.routes["/api/pessoal/historico"] = mutableListOf(401 to "", 200 to """{"items":[]}""")
+        site.routes["/oauth/token"] = mutableListOf(200 to tokens(2))
+        assertEquals(200, account.read("historico", mapOf("antes" to "2026-11-20 x")).first)
+        assertTrue(site.seen.last().first.endsWith("/historico"))
+        assertEquals("Bearer access-2", site.seen.last().second)
+        assertEquals("2026-11-20 x", site.urls.last().queryParameter("antes"))
+
+        site.routes["/api/pessoal/estatisticas"] = mutableListOf(200 to """{"year":2025}""")
+        assertEquals(200, account.read("estatisticas", mapOf("ano" to "2025")).first)
+        assertTrue(site.seen.last().first.endsWith("/estatisticas"))
+        assertEquals("2025", site.urls.last().queryParameter("ano"))
+
+        clock += 3600_000
+        site.routes["/oauth/token"] = mutableListOf(400 to """{"error":"invalid_grant"}""")
+        assertEquals(401, account.read("perfil").first)
+        assertFalse(account.signedIn())
+    }
+
+    @Test fun readsHerListasAndOneListaWithItsQuery() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        account.start()
+        account.poll()
+        account.poll()
+        site.routes["/api/pessoal/listas"] = mutableListOf(200 to """{"person":"ana","lists":[]}""")
+        assertEquals(200, account.read("listas", mapOf("de" to "ana")).first)
+        assertEquals("ana", site.urls.last().queryParameter("de"))
+        site.routes["/api/pessoal/lista"] = mutableListOf(404 to "")
+        assertEquals(404, account.read("lista", mapOf("id" to "a1b2c3d4e5")).first)
+        assertEquals("a1b2c3d4e5", site.urls.last().queryParameter("id"))
+        assertThrows(IllegalArgumentException::class.java) { account.read("lista", mapOf("token" to "x")) }
+    }
+
+    @Test fun signingOutRevokesTheGrantAndLeavingTheCasaKeepsIt() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        account.start()
+        account.poll()
+        account.poll()
+        val store = FinderStore(app) { key }
+        store.pair("casa.grant")
+        store.signOut()
+        assertTrue(account.signedIn())
+        assertEquals(null, store.deviceToken())
+
+        site.routes["/oauth/revoke"] = mutableListOf(200 to "")
+        account.signOut()
+        assertFalse(account.signedIn())
+        val revoke = site.seen.last()
+        assertEquals("/oauth/revoke", revoke.first)
+        assertTrue(revoke.third.contains("token=refresh-1"))
+    }
+
+    @Test fun readsOnlyHerScreens() {
+        val account = PersonalAccount(site().client, records)
+        assertEquals(
+            IllegalArgumentException::class.java,
+            runCatching { account.read("../tv/perfis") }.exceptionOrNull()?.javaClass,
+        )
+    }
+
+    @Test fun actsWithHerTokenAsAJsonPostAndOnlyTheActionsItKnows() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        account.start()
+        account.poll()
+        account.poll()
+        site.routes["/api/pessoal/seguir"] = mutableListOf(200 to """{"ok":true}""")
+        assertEquals(200 to """{"ok":true}""", account.act("seguir", """{"handle":"ana","on":true}"""))
+        val (path, auth, body) = site.seen.last()
+        assertEquals("/api/pessoal/seguir", path)
+        assertEquals("Bearer access-1", auth)
+        assertEquals("""{"handle":"ana","on":true}""", body)
+        // A refusal keeps its code for the screen to say.
+        site.routes["/api/pessoal/lista-criar"] = mutableListOf(400 to """{"error":"name_required"}""")
+        assertEquals(400 to """{"error":"name_required"}""", account.act("lista-criar", "{}"))
+        // An entry of her Diário (#2983), and why it did not change.
+        site.routes["/api/pessoal/diario"] = mutableListOf(404 to """{"error":"alvo"}""")
+        assertEquals(404 to """{"error":"alvo"}""", account.act("diario", """{"action":"apagar"}"""))
+        assertThrows(IllegalArgumentException::class.java) { account.act("perfil", "{}") }
+        assertThrows(IllegalArgumentException::class.java) { account.act("../tv/sair", "{}") }
+    }
+
+    @Test fun readsAnotherPerfilAndHerPeopleWithTheirQuery() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        account.start()
+        account.poll()
+        account.poll()
+        site.routes["/api/pessoal/reacoes"] = mutableListOf(200 to "{}")
+        assertEquals(200, account.read("reacoes", mapOf("alvo" to "seen:ana.tt1")).first)
+        site.routes["/api/pessoal/pessoas"] = mutableListOf(200 to "{}")
+        assertEquals(200, account.read("pessoas", mapOf("q" to "an")).first)
+        site.routes["/api/pessoal/seguidores"] = mutableListOf(200 to "{}")
+        assertEquals(200, account.read("seguidores", mapOf("de" to "ana", "pag" to "2")).first)
+        assertEquals("2", site.urls.last().queryParameter("pag"))
+    }
+
+    @Test fun asksForASiteLinkWithHerTokenAndOnlyForTheAdminPages() {
+        val site = site()
+        val account = PersonalAccount(site.client, records)
+        assertEquals(null, account.siteLink("/casas"))
+        account.start()
+        account.poll()
+        account.poll()
+        val link = "$ORIGIN/auth/app?chave=" + "k".repeat(43)
+        site.routes["/api/pessoal/site"] = mutableListOf(
+            200 to JSONObject().put("url", link).toString(),
+            200 to """{"url":"https://evil.example/auth/app?chave=x"}""",
+            429 to """{"error":"busy"}""",
+        )
+        assertEquals(link, account.siteLink("/meu-gosto/importar"))
+        val (path, auth, body) = site.seen.last()
+        assertEquals("/api/pessoal/site", path)
+        assertEquals("Bearer access-1", auth)
+        assertEquals("/meu-gosto/importar", JSONObject(body).getString("path"))
+        // A link to anywhere but this site's sign-in is never opened.
+        assertEquals(null, account.siteLink("/casas"))
+        assertEquals(null, account.siteLink("/meu-gosto/dados"))
+        assertThrows(IllegalArgumentException::class.java) { account.siteLink("/auth/logout") }
+        assertThrows(IllegalArgumentException::class.java) { account.siteLink("//evil.example") }
+        // The pages of a Finder QR, whole and nothing after them (#3038).
+        val approval = "/casas/casa-moreira?aparelho=3f2a9c0d1e4b5a68&aprovar="
+        for (page in listOf("/tv?codigo=ABCDEFGH", "${approval}ADM-0123ABCDEF#tvs", "${approval}EU-0123ABCDEF&perfil=iara#tvs")) {
+            site.routes["/api/pessoal/site"] = mutableListOf(200 to JSONObject().put("url", link).toString())
+            assertEquals(link, account.siteLink(page))
+            assertEquals(page, JSONObject(site.seen.last().third).getString("path"))
+        }
+        for (page in listOf("/tv", "/tv?codigo=ABCDEFGH&voltar=/conta", "${approval}ADM-0123ABCDEF", "/casas/../conta"))
+            assertThrows(IllegalArgumentException::class.java) { account.siteLink(page) }
+    }
+}

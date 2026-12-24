@@ -4,11 +4,11 @@ import {
   redirect,
   useLocation,
 } from '@tanstack/react-router'
-import { readSearchCovers } from '#/content/film-covers'
-import { readPushAlert } from '#/content/operations'
-import { tabPath } from '#/content/paths'
-import { NotFound } from '#/ui/lost'
-import { SearchCoversProvider } from '#/ui/kit/search-covers'
+import { readSearchCovers } from '#/content/film-page'
+import { adminPushAlert } from '#/content/push-alert'
+import { loginBack, tabPath } from '#/content/paths'
+import { SearchCoversProvider } from '#/ui/film-search'
+import { NotFound } from '#/ui/not-found'
 import { AppShell } from '#/ui/shell'
 
 // The Dono gate for the pages: every route under `_owner/` needs a Dono
@@ -17,20 +17,31 @@ import { AppShell } from '#/ui/shell'
 // page sits in the app shell (`ui/shell.tsx`); an admin also sees there the
 // strip of a push that keeps failing; Você's landing reads it too. An address under it that leads
 // nowhere (or a page only an admin opens) is the 404 inside the shell.
-// Each Catálogo search under it reads its films' posters here (#924).
+// Each Catálogo search under it reads its films' posters here (#924). On the
+// way to an open page (Explorar, #2061), out of this layout, it stays on the
+// screen until that page arrives, with the page's skeleton in its shell.
 
 const loadCovers = (films: readonly string[]) =>
   readSearchCovers({ data: films })
 export const Route = createFileRoute('/_owner')({
-  beforeLoad: ({ context: { owner } }) => {
+  beforeLoad: ({ context: { owner }, location }) => {
     if (!owner)
       throw redirect({
         to: '/entrar',
-        search: { recusa: undefined, conta: undefined, voltar: undefined },
+        search: {
+          recusa: undefined,
+          conta: undefined,
+          voltar:
+            location.pathname === '/tv'
+              ? (loginBack(location.pathname + location.searchStr) ?? '/tv')
+              : (loginBack(location.pathname) ??
+                loginBack(location.pathname + location.searchStr + '#tvs') ??
+                loginBack(location.pathname + '#membros')),
+        },
       })
     return { owner }
   },
-  loader: ({ context }) => (context.owner.admin ? readPushAlert() : null),
+  loader: ({ context }) => adminPushAlert(context.owner, context.queryClient),
   component: OwnerLayout,
   notFoundComponent: OwnerNotFound,
 })

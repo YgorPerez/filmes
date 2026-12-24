@@ -1,0 +1,87 @@
+// The shelves she last saw on Início (#2877). Apart from the route: a value
+// that its loader and its component share would keep the page in the entry
+// chunk.
+
+import type { QueryClient } from '@tanstack/react-query'
+import { useEffect } from 'react'
+import type { readHomeShelves } from '#/content/gallery'
+import { ownerQuery } from '#/content/owner'
+import type { CardFacts, CardSends } from './card-marks'
+
+type HomeShelves = Awaited<ReturnType<typeof readHomeShelves>>
+
+/** Where the shelves she last saw are kept: under the Dono's key, so that
+ * whatever drops her (a mutation) drops them. */
+const shelvesKey = (person: string) => [
+  ...ownerQuery.queryKey,
+  person,
+  'shelves',
+]
+
+/** The shelves `person` last saw, or none yet. */
+export const keptShelves = (client: QueryClient, person: string) =>
+  client.getQueryData<HomeShelves>(shelvesKey(person))
+
+/** Keeps `shelves` once they arrive, also after she left the page, and
+ * gives the ones kept before. Only an effect writes: the server keeps none. */
+export function useLastShelves(
+  client: QueryClient,
+  person: string,
+  shelves: Promise<HomeShelves> | HomeShelves | undefined,
+) {
+  useEffect(() => {
+    if (!shelves) return
+    // An entry a mutation dropped meanwhile stays dropped: late shelves only
+    // reach this one.
+    const kept = client.getQueryCache().build<HomeShelves>(client, {
+      queryKey: shelvesKey(person),
+      gcTime: Infinity,
+    })
+    void Promise.resolve(shelves).then((came) => {
+      if (!came.failed) kept.setData(came)
+    })
+  }, [client, person, shelves])
+  return keptShelves(client, person)
+}
+
+/** What Início's cards and its hero post (#2943, #2968), as Explorar's do,
+ * and the shelves kept for her return say it too. The queue comes with the
+ * first mark, never with the page. */
+export function homeSends(client: QueryClient, person: string): CardSends {
+  const sends = async () => (await import('./gallery-query')).cardSends(person)
+  return {
+    seen: async (film, said) => (await sends()).seen(film, said),
+    undo: async (film, tokens) => (await sends()).undo(film, tokens),
+    unsee: async (film) => (await sends()).unsee(film),
+    restore: async (film) => (await sends()).restore(film),
+    list: async (film, on) => (await sends()).list(film, on),
+    newList: async (film, title) => (await sends()).newList?.(film, title),
+    keep: (film, facts) =>
+      client.setQueryData<HomeShelves>(shelvesKey(person), (kept) =>
+        kept ? withFacts(kept, film, facts) : kept,
+      ),
+  }
+}
+
+/** `kept` with `facts` on every card of `film`. */
+const withFacts = (
+  kept: HomeShelves,
+  film: string,
+  { seen, watchlist }: CardFacts,
+): HomeShelves => ({
+  ...kept,
+  shelves: kept.shelves.map((shelf) => ({
+    ...shelf,
+    films: shelf.films.map((card) =>
+      card.id === film
+        ? {
+            ...card,
+            ...(seen !== undefined && { seen: seen ?? undefined }),
+            ...(watchlist !== undefined && {
+              watchlist: watchlist ?? undefined,
+            }),
+          }
+        : card,
+    ),
+  })),
+})

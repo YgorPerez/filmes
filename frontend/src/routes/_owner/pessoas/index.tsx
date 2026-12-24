@@ -3,9 +3,9 @@ import {
   isPersonCreateRefusal,
   typedOfQuery,
   typedQuery,
-} from '#/content/person-create'
+} from '#/content/person-action'
 import { readPeopleList } from '#/content/people'
-import { isPeopleNotice, isPeopleRefusal } from '#/content/people-search'
+import { isPeopleNotice, isPeopleRefusal } from '#/content/gallery-search'
 import { PeopleList } from '#/ui/people'
 import { pendingShape } from '#/ui/page-pending'
 

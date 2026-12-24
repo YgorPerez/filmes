@@ -1,20 +1,19 @@
-import { coverWordStyle } from './cover-title'
+import { PosterArt } from '@filmes/finder/posters'
+import { TmdbImage } from './tmdb-image'
+import { coverWordStyle } from './nota'
 import { cx } from './cx'
+import { PlaybackBar } from './playback-bar'
 
-// A film's poster (#986), 2:3, the product's image. The box is reserved
-// before the image arrives, so nothing jumps. A film without a poster is
-// not a hole: its title, set condensed on the sunken tone from the top,
-// the way a cinema's board writes a title it has no art for; the size and
-// margin shrink with the box and its longest word (`cover-title`), so a
-// long word fits or breaks with a hyphen, never cut at the edge (#1462).
-
+// Reserve 2:3 before loading. Condensed lettering scales with the longest word (#1462).
 export function Poster({
+  fraction,
   src,
   title,
   sizes,
   priority = false,
   className,
 }: {
+  fraction?: number
   src?: string | null
   title: string
   /** The `sizes` of the slot, so the browser picks the right file. */
@@ -29,30 +28,35 @@ export function Poster({
         className,
       )}
     >
-      {src ? (
-        <img
-          src={src}
-          alt=""
-          sizes={sizes}
-          width={342}
-          height={513}
-          decoding="async"
-          loading={priority ? 'eager' : 'lazy'}
-          fetchPriority={priority ? 'high' : 'auto'}
-          className="size-full object-cover"
-        />
-      ) : (
-        // The title beside the poster already names the film: the reader
-        // hears it once.
-        <div aria-hidden="true" lang="pt-BR" className="@container size-full">
-          <span
-            className="cover-title line-clamp-3 text-fg font-stretch-condensed"
-            style={coverWordStyle(title)}
-          >
-            {title}
-          </span>
-        </div>
-      )}
+      <PosterArt
+        src={src}
+        title={title}
+        image={(uri, fail) => (
+          <TmdbImage
+            src={uri}
+            onError={fail}
+            alt=""
+            kind="poster"
+            sizes={sizes}
+            load={priority ? 'priority' : 'lazy'}
+            fetchPriority="auto"
+            className="size-full object-cover"
+          />
+        )}
+        lettering={(title) => (
+          // The title beside the poster already names the film: the reader
+          // hears it once. No padding under the clamp: it would show the top of a fourth line.
+          <div aria-hidden="true" lang="pt-BR" className="@container size-full">
+            <span
+              className="cover-title line-clamp-3 pb-0 text-fg font-stretch-condensed"
+              style={coverWordStyle(title)}
+            >
+              {title}
+            </span>
+          </div>
+        )}
+      />
+      <PlaybackBar fraction={fraction} />
     </div>
   )
 }

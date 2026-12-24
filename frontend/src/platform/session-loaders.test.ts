@@ -1,9 +1,8 @@
-// The loaders of Nova Sessão (#272, #650, #930), a Session's page (#1509)
-// and the Fila (#274): the query each page keeps, and what each reads. The server functions are
+// The loaders of Nova Sessão (#272, #650, #930) and a Session's page
+// (#1509): the query each page keeps, and what each reads. The server functions are
 // faked: their own tests run the engine.
 import { QueryClient } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { Route as Queue } from '#/routes/_owner/meu-gosto/fila'
 import { Route as SessionPage } from '#/routes/_owner/sessoes/$sessao/index'
 import { Route as NewSession } from '#/routes/_owner/sessoes/nova'
 
@@ -30,10 +29,6 @@ vi.mock('#/content/catalog-search', async (original) => ({
     calls.list.push(`search ${query}`)
     return Promise.resolve(query === undefined ? null : { query })
   },
-}))
-vi.mock('#/content/imports', async (original) => ({
-  ...(await original<object>()),
-  readQueue: () => Promise.resolve({ items: [] }),
 }))
 
 type Fn = (context: object) => unknown
@@ -62,7 +57,11 @@ describe('Nova Sessão', () => {
   it('keeps only the kind, the repeat and the answer it knows', () => {
     expect(
       search({ tipo: 'serie', repetir: 's1', programa: 'salvo' }),
-    ).toMatchObject({ tipo: 'serie', repetir: 's1', programa: 'salvo' })
+    ).toMatchObject({
+      tipo: 'serie',
+      repetir: 's1',
+      programa: 'salvo',
+    })
     expect(search({ tipo: 'filme', repetir: '', programa: 'x' })).toMatchObject(
       {
         tipo: undefined,
@@ -109,15 +108,6 @@ describe('Nova Sessão', () => {
     expect(await load({ repetir: 's1' })).toBe('s1')
     expect(await load({ casa: 'outra' })).toBe('outra')
   })
-
-  it('keeps the step of the flow, and a step does not read the page again (#1480)', () => {
-    expect(search({ passo: 'clima' }).passo).toBe('clima')
-    expect(search({ passo: 'resumo' }).passo).toBe('resumo')
-    expect(search({ passo: 'x' }).passo).toBeUndefined()
-    const reload = option(NewSession, 'shouldReload')
-    expect(reload({ cause: 'stay' })).toBe(false)
-    expect(reload({ cause: 'enter' })).toBe(true)
-  })
 })
 
 describe('a Session’s page', () => {
@@ -136,23 +126,5 @@ describe('a Session’s page', () => {
     const loaded = (await load()) as Record<string, unknown>
     expect(loaded).not.toHaveProperty('seenCheck')
     expect(calls.list).toEqual([])
-  })
-})
-
-describe('the Fila', () => {
-  it('searches the Catálogo only for a film it names', async () => {
-    const load = (deps: object) => option(Queue, 'loader')({ deps })
-    expect(await load({ buscar: 'perdido' })).toEqual({
-      queue: { items: [] },
-      search: null,
-    })
-    expect(calls.list).toEqual([])
-    expect(await load({ buscar: 'perdido', para: 'item-1' })).toEqual({
-      queue: { items: [] },
-      search: { query: 'perdido' },
-    })
-    expect(
-      option(Queue, 'loaderDeps')({ search: { buscar: 'x', para: 'y' } }),
-    ).toEqual({ buscar: 'x', para: 'y' })
   })
 })

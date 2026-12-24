@@ -1,13 +1,19 @@
-import { useEffect, useRef, type PointerEvent, type RefObject } from 'react'
+import {
+  useEffect,
+  useRef,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+  useLayoutEffect,
+  useState,
+} from 'react'
 
-// What the sheet (`sheet.tsx`) does besides drawing itself: open as a
-// modal and give the focus back to what opened it, close on a tap in the
-// dimmed room, and follow a finger down its handle to close (#1342).
+// What the sheet (`sheet.tsx`) does besides drawing itself: open as a modal and give the focus back to what opened
+// it, and follow a finger down its handle to close (#1342).
 
 /** Opens the dialog as a modal while `open`, and closes it after. The
  * focus goes into it (to `first` when given) and, once it closes or goes
  * away, back to what had it before, unless the closing put it elsewhere. */
-export function useModal(
+function useModal(
   ref: RefObject<HTMLDialogElement | null>,
   open: boolean,
   first?: RefObject<HTMLElement | null>,
@@ -42,21 +48,20 @@ export function useModal(
   }, [ref, open, first])
 }
 
-/** A tap on the dimmed room behind the sheet (the dialog itself, outside
- * its panel) closes it. */
-export function useBackdropClose(
-  ref: RefObject<HTMLDialogElement | null>,
-  onClose: () => void,
+/** `useModal` for a dialog that comes a render after the piece that draws
+ * it (`shadcn/sheet.tsx`): `place` is the dialog's ref. */
+export function usePlacedModal(
+  open: boolean,
+  first?: RefObject<HTMLElement | null>,
 ) {
-  useEffect(() => {
-    const dialog = ref.current
-    if (dialog === null) return
-    const onClick = (event: MouseEvent) => {
-      if (event.target === dialog) onClose()
-    }
-    dialog.addEventListener('click', onClick)
-    return () => dialog.removeEventListener('click', onClick)
-  }, [ref, onClose])
+  const ref = useRef<HTMLDialogElement>(null)
+  const [placed, setPlaced] = useState(false)
+  useModal(ref, open && placed, first)
+  const place = (dialog: HTMLDialogElement | null) => {
+    ref.current = dialog
+    setPlaced(dialog !== null)
+  }
+  return { ref, place }
 }
 
 /** How far down, as a share of the sheet's height, a drag closes it; a
@@ -79,7 +84,7 @@ export function useDragClose(
     dialog.style.transition = dy === null ? '' : 'none'
   }
   return {
-    onPointerDown: (event: PointerEvent<HTMLElement>) => {
+    onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
       const target = event.target as Element
       if (target.closest('button, a, input, select, textarea')) return
       // A mouse has the X; a finger or a pen drags.
@@ -92,12 +97,12 @@ export function useDragClose(
         // without the capture.
       }
     },
-    onPointerMove: (event: PointerEvent<HTMLElement>) => {
+    onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
       const dialog = ref.current
       if (start.current === null || dialog === null) return
       place(dialog, Math.max(0, event.clientY - start.current.y))
     },
-    onPointerUp: (event: PointerEvent<HTMLElement>) => {
+    onPointerUp: (event: ReactPointerEvent<HTMLElement>) => {
       const dialog = ref.current
       const from = start.current
       start.current = null
@@ -116,4 +121,49 @@ export function useDragClose(
       if (ref.current) place(ref.current, null)
     },
   }
+}
+
+/** Scrolls the sheet's body, and only it, to `target`'s top (#1590): the
+ * header with the X stays where it is. Outside a sheet, nothing moves. */
+export function scrollSheetTo(target: HTMLElement | null) {
+  const body = target?.closest<HTMLElement>('[data-sheet-body]')
+  if (!target || !body) return
+  const by =
+    target.getBoundingClientRect().top - body.getBoundingClientRect().top
+  body.scrollTop += by - (clearOf(target) || SHEET_BODY_GAP)
+}
+
+/** The room a section asks over it (`scroll-mt-*`): under the title page's
+ * tabs, which stay at the body's top. */
+const clearOf = (target: HTMLElement) =>
+  Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0
+
+/** The body's own top padding (`py-4`), kept above a section scrolled to. */
+const SHEET_BODY_GAP = 16
+
+// A chart wider than its card scrolls inside it (#611), and opens with its latest period in view (#1361): the right
+// edge of the scroller sits on the end of the `latest` share of its width, so a phone shows December, not January,
+// and the page never looks like the year stops early.
+
+/** The ref of the scroller; `latest` is the share of the drawing, from 0
+ * to 1, whose end should be in view. */
+export function useScrollToLatest<T extends HTMLElement>(latest: number) {
+  const ref = useRef<T>(null)
+  useLayoutEffect(() => {
+    const scroller = ref.current
+    if (scroller === null || scroller.scrollWidth <= scroller.clientWidth)
+      return
+    scroller.scrollLeft = Math.max(
+      0,
+      latest * scroller.scrollWidth - scroller.clientWidth,
+    )
+  }, [latest])
+  return ref
+}
+
+/** The share of `values` up to the last one above zero; all of it when
+ * none is. */
+export const latestShare = (values: readonly number[]) => {
+  const last = values.findLastIndex((value) => value > 0)
+  return last < 0 ? 1 : (last + 1) / values.length
 }

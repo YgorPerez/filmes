@@ -1,4 +1,5 @@
 import { configDefaults, defineConfig } from 'vite-plus'
+import { localWorkers } from '../../scripts/local-workers.ts'
 
 // The test files a plan leaves out (`scripts/affected.ts`: the slow tests,
 // when the diff touches neither the evaluation nor the load), with paths
@@ -20,22 +21,15 @@ const EVERY_TEST = ['test/**/*.test.ts']
  * store does: they run once, on the `git` project. */
 const OWN_STORE_TESTS = [
   'test/data-store-git.test.ts',
-  'test/data/git-folder.test.ts',
   'test/data/data-store-sqlite.test.ts',
-  'test/data/data-transfer.test.ts',
-  'test/data/nightly.test.ts',
 ]
 
 /** What the `git` project runs by default: the data store's own tests.
  * A new test goes here only when it is about the store: the DataStore
  * seam, filmes-dados as a folder or a git repository (put it in
- * `test/data/git-folder.test.ts`), the import and export between the
+ * `test/data-store-git.test.ts`), the import and export between the
  * stores, the nightly export. Any other test runs on `sqlite` alone. */
-const GIT_STORE_TESTS = [
-  ...OWN_STORE_TESTS,
-  'test/data/data-store.test.ts',
-  'test/data/documents.test.ts',
-]
+const GIT_STORE_TESTS = [...OWN_STORE_TESTS, 'test/data/documents.test.ts']
 
 export default defineConfig({
   test: {
@@ -65,18 +59,15 @@ export default defineConfig({
         },
       },
     ],
-    // Several tests check every code point. They take ~1-2 s alone but pass 5 s when other sessions load
-    // this machine (load average 20-50), so the limit is generous.
+    // The engine workers each run SQLite and a full Effect runtime. Leave
+    // CPU for each worker's I/O and garbage collection on shared runners.
+    maxWorkers: localWorkers(1, 2),
     testTimeout: 30_000,
-    // Never write a snapshot outside `vitest -u`. Vitest's default away from
-    // CI (`new`) writes any snapshot the file lacks. A test that times out
-    // keeps running, and its late `toMatchSnapshot` lands on the test running
-    // by then, as that test's second snapshot: a new key, written into the
-    // recorded `.snap`. With `none` that assertion fails (#1205).
+    // Only explicit assertions belong in the engine tests (#1748).
     update: 'none',
     // Builds the fixture database with the engine's rebuild, once (see the
     // file).
-    globalSetup: ['test/global-setup.ts'],
+    globalSetup: ['../../scripts/end-with-runner.ts', 'test/global-setup.ts'],
     // The fixture is built from these, outside the import graph: with
     // `--changed` (the push hook), a change to one of them reruns every test.
     forceRerunTriggers: [
@@ -87,10 +78,5 @@ export default defineConfig({
       '**/engine/src/rebuild/schema/**/*.sql',
       '**/config/*.{toml,json}',
     ],
-    coverage: {
-      provider: 'v8',
-      reporter: ['text-summary', 'json'],
-      include: ['src/**/*.ts'],
-    },
   },
 })

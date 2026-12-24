@@ -1,33 +1,18 @@
-// The Progresso da Casa [household progress] (#526): where a Casa stopped in
-// each Série de TV, kept in its own document (`episodes`, `Household.ts`).
-// Two things move it:
-//
-// - a show Sessão whose Presentes include every member of the Casa: its
-//   Feedback (`advanceHouseholds`, inside the Feedback's write) adds the
-//   furthest episode of the night, with the Sessão as the Fonte; a
-//   correction takes the Sessão's entry out first, as it does with the
-//   members' histories. A Sessão with a member missing moves nothing.
-// - a marking "pela Casa" (`markHouseholdEpisodes`) by a Dono who is a
-//   member: up to an episode, in the Casa and in each member's own episode
-//   history, where an episode she already had keeps its line. The undo
-//   (`unmarkHouseholdEpisodes`) takes out the Casa's entry and the members'
-//   lines that marking wrote.
-//
-// The Casa's Progresso in a show is its furthest entry in watching order
-// (seasons from 1, numbered), and the episode after it; a show with none
-// after it is finished.
-
 import { Effect } from 'effect'
 import { authorOf, DataStore } from '../data/DataStore.ts'
 import type { GitError } from '../data/git.ts'
-import { orderedEpisodes, type EpisodeJson } from '../episodes/actions.ts'
-import { syncEpisodes } from '../episodes/facts.ts'
 import {
+  orderedEpisodes,
+  type EpisodeJson,
+  sendEpisodesToTrakt,
+  type EpisodesDue,
+} from '../episodes/actions.ts'
+import {
+  syncEpisodes,
   readHistory,
   writeHistory,
   type WatchedEpisode,
-} from '../episodes/history.ts'
-import { sendEpisodesToTrakt, type EpisodesDue } from '../episodes/trakt.ts'
+} from '../episodes/facts.ts'
 import {
   dateOf,
   invalidUsage,
@@ -49,6 +34,23 @@ import {
 } from './Household.ts'
 import { requester, visible } from './households.ts'
 import { displayTitleSql } from '../catalog/title.ts'
+
+// The Progresso da Casa [household progress] (#526): where a Casa stopped in each Série de TV, kept in its own
+// document (`episodes`, `Household.ts`). Two things move it:
+//
+// - a show Sessão whose Presentes include every member of the Casa: its
+//   Feedback (`advanceHouseholds`, inside the Feedback's write) adds the
+//   furthest episode of the night, with the Sessão as the Fonte; a
+//   correction takes the Sessão's entry out first, as it does with the
+//   members' histories. A Sessão with a member missing moves nothing.
+// - a marking "pela Casa" (`markHouseholdEpisodes`) by a Dono who is a
+//   member: up to an episode, in the Casa and in each member's own episode
+//   history, where an episode she already had keeps its line. The undo
+//   (`unmarkHouseholdEpisodes`) takes out the Casa's entry and the members'
+//   lines that marking wrote.
+//
+// The Casa's Progresso in a show is its furthest entry in watching order (seasons from 1, numbered), and the
+// episode after it; a show with none after it is finished.
 
 /** Where the Casa stopped in a show. */
 export interface HouseholdShowProgress {
