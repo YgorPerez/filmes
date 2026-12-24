@@ -1,7 +1,8 @@
 // What the Retrospectiva of a Pessoa reads for the site (#3321, spec #3290): the story and the charts of the kind asked
-// for, and the years on offer, which on a Perfil tell nothing of her private watches.
+// for, and the years on offer, which on a Perfil tell nothing of her private watches, her Sessões or her Listas.
 import { expect, onTestFinished, test } from 'vite-plus/test'
 import {
+  listCreate,
   makeEngine,
   markEpisodes,
   personSeen,
@@ -9,7 +10,12 @@ import {
   type Engine,
 } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
-import { publicYearInReviewSitePage, yearInReviewSitePage } from './stats'
+import {
+  moreStatsEntries,
+  moreStatsTitles,
+  publicYearInReviewSitePage,
+  yearInReviewSitePage,
+} from './stats'
 
 const FAROL = 'tt9000101'
 const MARE = 'tt9000102'
@@ -111,4 +117,66 @@ test('her Perfil offers no year she has only private watches in', async () => {
     review: { highlights: { top: [], first: null } },
     opening: { values: { titles: 0 } },
   })
+})
+
+/** Ana, with a Lista of her own too. */
+async function withLista(fixture: ReturnType<typeof useFixture>) {
+  const engine = await withAna(fixture)
+  const made = await engine.run(
+    listCreate({
+      title: 'Para rever',
+      visibility: 'public',
+      items: [{ film: FAROL }],
+    }),
+    { owner: 'ana' },
+  )
+  expect(made.exitCode).toBe(0)
+  return engine
+}
+
+test('her Perfil has the whole year without her Sessões and her Listas', async () => {
+  const engine = await withLista(useFixture())
+
+  const mine = await hers(engine, 'all')
+  expect(mine.review).toHaveProperty('sessions')
+  expect(mine.opening.lists).toMatchObject({
+    progress: { kinds: expect.arrayContaining(['filmLists']) as unknown },
+  })
+
+  const open = await publicYearInReviewSitePage(
+    engine,
+    'ana',
+    null,
+    2025,
+    'all',
+  )
+  // The sections of her Estatísticas of the year come with it.
+  expect(open).toMatchObject({
+    opening: { values: { ratings: { count: 1 } }, lists: { progress: {} } },
+  })
+  for (const hidden of ['"sessions"', '"favouriteChoice"', 'filmLists'])
+    expect(JSON.stringify(open)).not.toContain(hidden)
+})
+
+test('her Listas and her Watchlist are not on her Perfil by their address either', async () => {
+  const engine = await withLista(useFixture())
+  const of = 'filmLists'
+  const read = (subject: Parameters<typeof moreStatsEntries>[1]) =>
+    moreStatsEntries(engine, subject, 2025, 'all', { of })
+  const visitor = { handle: 'ana', viewer: null }
+
+  expect(await read(visitor)).toMatchObject({ total: 0, entries: [] })
+  const own = await read({ person: 'ana' })
+  const keys = own?.entries.map(({ key }) => key) ?? []
+  expect(keys).toHaveLength(1)
+  const asked = [...keys, `${of}/watchlist`].flatMap((key) => [
+    `${key}/seen`,
+    `${key}/left`,
+  ])
+  const titles = await Promise.all(
+    asked.map((side) =>
+      moreStatsTitles(engine, visitor, 2025, 'all', { of: side }),
+    ),
+  )
+  expect(titles.flatMap((list) => list?.titles ?? [])).toEqual([])
 })
