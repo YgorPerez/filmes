@@ -1,5 +1,5 @@
 import type { PublicYearInReview } from '@filmes/engine'
-import { HIGHLIGHTS } from './stats-opening-samples.fixture'
+import { HIGHLIGHTS } from './stats-highlights-samples.fixture'
 
 // The Estatísticas and the Retrospectiva the Perfil's screen stories (#2723)
 // show: Olga's, as the engine reads Bruno's of the fixture (`tests/fixture/`),

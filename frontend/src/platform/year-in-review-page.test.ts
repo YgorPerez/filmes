@@ -17,8 +17,8 @@ const VILA = 'tt9050701'
 
 /** Ana, with a film and an episode in 2025 and only a private watch in
  * 2023. */
-async function withAna() {
-  const engine = makeEngine(useFixture().vars)
+async function withAna({ vars }: ReturnType<typeof useFixture>) {
+  const engine = makeEngine(vars)
   onTestFinished(engine.dispose)
   const signed = await engine.run(
     signIn({ sub: 'ana', email: 'ana@example.org', name: 'Ana' }),
@@ -61,7 +61,7 @@ const hers = async (engine: Engine, kind: 'all' | 'films' | 'shows') => {
 }
 
 test('her page tells the kind asked for, over its own charts', async () => {
-  const engine = await withAna()
+  const engine = await withAna(useFixture())
 
   const all = await hers(engine, 'all')
   expect(all.reviewYears).toEqual([2025, 2023])
@@ -83,7 +83,7 @@ test('her page tells the kind asked for, over its own charts', async () => {
 })
 
 test('her Perfil offers no year she has only private watches in', async () => {
-  const engine = await withAna()
+  const engine = await withAna(useFixture())
 
   const page = await publicYearInReviewSitePage(
     engine,

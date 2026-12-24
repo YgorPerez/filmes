@@ -3,12 +3,8 @@ import type { StatsScreen } from '../stats'
 import type { CompareScreen } from '../stats-compare'
 import type { GroupStatsScreen, GroupYearInReviewScreen } from '../stats-group'
 import type { YearInReviewScreen } from '../stats-review'
-import {
-  behind,
-  COVERS,
-  HIGHLIGHTS,
-  MANY_TITLES,
-} from './stats-opening-samples.fixture'
+import { COVERS, HIGHLIGHTS } from './stats-highlights-samples.fixture'
+import { behind, MANY_TITLES } from './stats-opening-samples.fixture'
 
 // The Estatísticas the people's and the Casas' screen stories (#2723) show:
 // what the engine reads of the fixture (`tests/fixture/`) for Bruno, Iara and

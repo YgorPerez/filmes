@@ -4,7 +4,8 @@ import { STATS_PAGE } from '@filmes/finder/stats-page'
 import { PublicYearInReviewScreen } from '../stats-review'
 import { PublicShell } from '../shell'
 import { onScreen, STORY_OWNER } from './screen.fixture'
-import { COVERS, MANY_TITLES } from './stats-opening-samples.fixture'
+import { COVERS } from './stats-highlights-samples.fixture'
+import { MANY_TITLES } from './stats-opening-samples.fixture'
 import { PUBLIC_REVIEW } from './stats-samples.fixture'
 
 // `/u/$handle/retrospectiva/$ano`, Olga's Retrospectiva of 2025 on her
