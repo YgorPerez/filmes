@@ -1120,6 +1120,10 @@ function previewCheck(
   return check
 }
 
+/** Seconds a file may have run by itself by the time its metadata is heard:
+ * no seek of hers. */
+const MOMENT = 0.5
+
 /** Seconds of play with no audio decoded before a file tried as it is counts
  * as one the browser cannot hear. */
 const SILENCE_SECONDS = 2
@@ -1134,12 +1138,19 @@ function decodedAudio(video: HTMLVideoElement) {
 
 /** Counts what was played, not where: a film resumed at 13:54 is past the
  * first seconds before its sound arrives. */
-function silent(video: HTMLVideoElement) {
-  const { played } = video
+function playedSeconds({ played }: HTMLVideoElement) {
   let seconds = 0
   for (let index = 0; index < played.length; index++)
     seconds += played.end(index) - played.start(index)
-  return decodedAudio(video) === 0 && seconds > SILENCE_SECONDS
+  return seconds
+}
+
+/** `jumped` are the seconds `played` had before the file opened: Chrome
+ * counts a seek made by then as played from the start (#3223). */
+function silent(video: HTMLVideoElement, jumped = 0) {
+  return (
+    decodedAudio(video) === 0 && playedSeconds(video) - jumped > SILENCE_SECONDS
+  )
 }
 
 function watched(video: HTMLVideoElement) {
@@ -4629,13 +4640,18 @@ export function usePlayer(
     save(video)
   }
   const silenced = useRef<Source>(undefined)
+  const jumped = useRef(0)
   function track(video: HTMLVideoElement) {
     if (video.readyState) rememberPosition(video)
     if (watched(video)) save(video)
     if (!props.episode) progress(video)
     const playing = controls.source
     if (!playing) return
-    if (silenced.current !== playing && silent(video)) {
+    if (
+      video.readyState &&
+      silenced.current !== playing &&
+      silent(video, jumped.current)
+    ) {
       silenced.current = playing
       if (playing.container === 'direct')
         return void controls.play(playing.next, true, undefined, 'silent')
@@ -4814,8 +4830,13 @@ export function usePlayer(
       : undefined,
     video: () => current.current,
     finished,
-    loaded(video: HTMLVideoElement) {
+    /** The file opened. `sought` is where the element says it is by then: a
+     * seek she made while it opened, as when another track gives the element
+     * a new stream (#3223). */
+    loaded(video: HTMLVideoElement, sought = 0) {
       note({ step: 'link', reason: 'opened' })
+      jumped.current = playedSeconds(video)
+      if (sought > MOMENT) rememberPosition(video)
       resuming.current = position.current
       video.currentTime = position.current
       if (!resume.current) return

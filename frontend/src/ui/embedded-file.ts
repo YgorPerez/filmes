@@ -107,8 +107,9 @@ export function covers({ buffered }: HTMLVideoElement, time: number) {
   return false
 }
 
-/** Resolves once `element` can play at `time`; rejects on a failure, which
- * `listen` passes on, or gives at once when it already came. */
+/** Resolves once `element` can play at `time`, or where she went since;
+ * rejects on a failure, which `listen` passes on, or gives at once when it
+ * already came. */
 export function playable(
   element: HTMLVideoElement,
   time: number,
@@ -125,16 +126,14 @@ export function playable(
       else resolve()
     }
     const check = (event?: Event) => {
-      // A fresh element starts at 0; the stream starts at `time`.
-      if (
-        event?.type === 'loadedmetadata' &&
-        Math.abs(element.currentTime - time) > 0.5
-      )
+      // A fresh element starts at 0; the stream starts at `time`, unless she
+      // went elsewhere while it opened (#3223).
+      if (event?.type === 'loadedmetadata' && !element.currentTime)
         element.currentTime = time
       if (element.error) done(new EmbeddedSwitchError('format'))
       else if (
         element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA &&
-        covers(element, time)
+        covers(element, element.currentTime || time)
       )
         done()
     }
