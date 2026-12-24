@@ -130,7 +130,12 @@ function Told({ page: { review, view, story } }: { page: ReviewPage }) {
   return (
     <>
       {review.sharePath && (
-        <ShareReview path={review.sharePath} household={view !== null} />
+        // Its QR is of one address.
+        <ShareReview
+          key={review.sharePath}
+          path={review.sharePath}
+          household={view !== null}
+        />
       )}
       {story && <Story told={story.told} />}
       {view &&
