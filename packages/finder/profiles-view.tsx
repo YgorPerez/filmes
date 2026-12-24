@@ -48,6 +48,7 @@ type Choosing = { viewers: Profile[]; chooser: Profile }
 
 export function ProfilesView(props: Props) {
   const { television, frame, room, profiles, last, pinProfile } = props
+  const { attach, scrolled } = frame
   const picker = useViewerChoice(profiles, last)
   const [pending, setPending] = useState<Choosing | undefined>(
     pinProfile && { viewers: [pinProfile], chooser: pinProfile },
@@ -69,8 +70,8 @@ export function ProfilesView(props: Props) {
       <ScrollView
         // The PIN starts at its top.
         key={asksPin ? 'pin' : 'faces'}
-        ref={frame.attach}
-        onScroll={frame.scrolled}
+        ref={attach}
+        onScroll={scrolled}
         keyboardShouldPersistTaps="handled"
         fadingEdgeLength={focusRoom}
         className="flex-1"

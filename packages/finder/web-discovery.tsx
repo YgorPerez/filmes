@@ -336,27 +336,27 @@ function FaceWords({
   const marked = place ? place !== 'out' : last
   // The page says who chooses, and last time's link takes the focus: a
   // screen reader hears those there.
-  const facts: [string, ReactNode][] = []
-  if (place === 'chooser')
-    facts.push([
-      'chooser',
-      <span aria-hidden="true" className="text-brand-ink">
+  const facts = [
+    place === 'chooser' && (
+      <span key="chooser" aria-hidden="true" className="text-brand-ink">
         Escolhe
-      </span>,
-    ])
-  if (profile.child)
-    facts.push([
-      'child',
-      <>
+      </span>
+    ),
+    profile.child && (
+      <span key="child">
         {CHILD_BADGE}
         <span className="sr-only">
           , classificação {ratingWords(profile.child.maxRating)}
         </span>
-      </>,
-    ])
-  if (profile.locked) facts.push(['pin', 'PIN'])
-  if (last && !place)
-    facts.push(['last', <span aria-hidden="true">Última vez</span>])
+      </span>
+    ),
+    profile.locked && <span key="pin">PIN</span>,
+    last && !place && (
+      <span key="last" aria-hidden="true">
+        Última vez
+      </span>
+    ),
+  ].filter((fact) => !!fact)
   return (
     <>
       <span
@@ -385,8 +385,8 @@ function FaceWords({
       <span className="text-title-s text-fg wrap-anywhere">{profile.name}</span>
       {facts.length > 0 && (
         <span className="text-caption text-fg-2">
-          {facts.map(([name, fact], index) => (
-            <Fragment key={name}>
+          {facts.map((fact, index) => (
+            <Fragment key={fact.key}>
               {index > 0 && <span aria-hidden="true"> · </span>}
               {fact}
             </Fragment>

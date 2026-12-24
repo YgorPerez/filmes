@@ -18,7 +18,7 @@ import { PageTitle, ReadingRow, SectionTitle } from './page-parts'
 import { StarScale } from './star-scale'
 import { starsLabel } from './stars'
 import { TextField } from './text-field'
-import { ink, body, alert } from './cinema'
+import { ink, alert } from './cinema'
 import {
   BackHandler,
   ScrollView,
