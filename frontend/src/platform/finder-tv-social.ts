@@ -108,7 +108,7 @@ async function ownStats(
   name: string,
   selected: string[],
   year: number | null,
-  review: { readonly kind: StatsKind | null } | null,
+  review: ReviewAsked,
 ) {
   // A profile without a Conta can read only its own history.
   if (!onlySelf(selected, person)) return new Response(null, { status: 403 })
@@ -181,15 +181,24 @@ function validYear(year: unknown): year is number | null {
   )
 }
 
-function validPeriod(year: unknown, review: unknown): year is number | null {
-  return (
-    validYear(year) && typeof review === 'boolean' && (!review || year !== null)
-  )
+type ReviewAsked = { readonly kind: StatsKind | null } | null
+
+/** The Retrospectiva asked for, with the kind it tells (#3323); an app from
+ * before says none. Null for none, undefined for what no app sends. */
+function reviewAsked(annual: unknown, kind: unknown): ReviewAsked | undefined {
+  if (annual === false) return null
+  if (annual !== true) return undefined
+  if (kind === null) return { kind }
+  const found = STATS_KINDS.find((one) => one.kind === kind)
+  return found && { kind: found.kind }
 }
 
-/** What a Retrospectiva tells; an app from before #3323 says none. */
-const validKind = (kind: unknown): kind is StatsKind | null =>
-  kind === null || STATS_KINDS.some((one) => one.kind === kind)
+/** The year and the Retrospectiva asked for; null for no such period. */
+function periodAsked(year: unknown, annual: unknown, kind: unknown) {
+  const review = reviewAsked(annual, kind)
+  if (!validYear(year) || review === undefined) return null
+  return review && year === null ? null : { year, review }
+}
 
 async function pairedPeriod(
   scoped: Engine | null,
@@ -323,20 +332,17 @@ export const TV_SOCIAL = {
     {
       person: active,
       people,
-      year = null,
+      year: when = null,
       review: annual = false,
       household,
       query,
       kind = null,
     },
   ) => {
-    const review = annual === true
-    if (
-      !validSelection(people) ||
-      !validPeriod(year, annual) ||
-      !validKind(kind)
-    )
+    const period = periodAsked(when, annual, kind)
+    if (!validSelection(people) || !period)
       return json({ error: 'invalid_request' }, 400)
+    const { year, review } = period
     const access = await unlockedProfiles(engine, token, active, people)
     if (access instanceof Response) return access
     const { person, unlocked } = access
@@ -347,7 +353,14 @@ export const TV_SOCIAL = {
     if (query && typeof query === 'object')
       return wholeStats(engine, scoped, access, viewer.name, query)
     if (household !== undefined)
-      return pairedPeriod(scoped, access, selected, household, year, review)
+      return pairedPeriod(
+        scoped,
+        access,
+        selected,
+        household,
+        year,
+        review !== null,
+      )
     if (scoped)
       return periodReply(
         await readPersonalStats(
@@ -356,18 +369,11 @@ export const TV_SOCIAL = {
           year,
           selected.join(','),
           unlocked,
-          review ? { kind } : null,
+          review,
           access.household,
         ),
       )
-    return ownStats(
-      engine,
-      person,
-      viewer.name,
-      selected,
-      year,
-      review ? { kind } : null,
-    )
+    return ownStats(engine, person, viewer.name, selected, year, review)
   },
   'lista-criar': async (engine, token, body) => {
     const person = await shownProfile(engine, token, body.person)
