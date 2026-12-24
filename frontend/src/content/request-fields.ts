@@ -1,5 +1,6 @@
 // A request written back as its form's fields (#2980): out of
 // `session-request.ts`, which every page loads for its refusals.
+import { DEFAULT_SIZE } from '@filmes/finder/ask-fields'
 import { kindFields, type AskedKind } from '@filmes/finder/ask-words'
 import {
   SESSION_PARAMS,
@@ -44,9 +45,6 @@ export function sessionListState(asked: ListsAsked): ListState {
   put('moods', asked.noMoods, 'exclude')
   return state
 }
-
-/** The list a Sessão gives with no size asked. */
-export const DEFAULT_SIZE = 5
 
 const keyOf = <K extends string, V>(choices: Record<K, V>, value: V) =>
   (Object.keys(choices) as K[]).find((key) => choices[key] === value)

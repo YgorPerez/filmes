@@ -30,6 +30,7 @@ import {
   revokeAccess,
   revokeTv,
   tvProfiles,
+  type ClaimByLink,
   type Engine,
   personStats,
   readPeople,
@@ -1427,7 +1428,7 @@ describe('owners', () => {
     return { fetch, challenges, as: (next: typeof who) => (who = next) }
   }
 
-  async function claimSetup(fixture: Fixture) {
+  async function claimSetup(fixture: Fixture, answer?: ClaimByLink) {
     onTestFinished(closeAuthDatabases)
     const base = makeEngine(fixture.vars)
     onTestFinished(() => base.dispose())
@@ -1449,7 +1450,9 @@ describe('owners', () => {
       clientSecret: 'secret',
       databasePath: database,
       accounts: consentingAccounts(base),
-      claims: claimsFromEngine(base, database),
+      claims: answer
+        ? { claim: async () => answer }
+        : claimsFromEngine(base, database),
       endpoints: {
         authorize: 'https://google.test/authorize',
         token: 'https://google.test/token',
@@ -1551,6 +1554,18 @@ describe('owners', () => {
 
     expect((await claim(chave)).headers.get('location')).toBe(
       `/reivindicar?chave=${chave}&recusa=notas`,
+    )
+  })
+
+  test('a claim that crossed another of the same account says to try again', async () => {
+    const { keeper, claim } = await claimSetup(OwnersuseFixture(), {
+      kind: 'refused',
+      reason: 'changed',
+    })
+    const chave = (await keeper('criar')).searchParams.get('chave')!
+
+    expect((await claim(chave)).headers.get('location')).toBe(
+      `/reivindicar?chave=${chave}&recusa=mudou`,
     )
   })
 

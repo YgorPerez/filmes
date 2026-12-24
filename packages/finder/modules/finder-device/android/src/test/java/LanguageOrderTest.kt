@@ -14,9 +14,9 @@ import androidx.media3.ui.PlayerView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -26,6 +26,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, PlayerEvents::class])
 class LanguageOrderTest {
+    @get:Rule val screens = Screens()
     class Viewing : ViewingActivity() {
         override val requests by lazy { offline(store) }
         override fun lookUpSubtitles(device: String, body: JSONObject, url: String, language: String, video: VideoCache.Phone?) =
@@ -59,7 +60,7 @@ class LanguageOrderTest {
 
     private fun open(audio: String = "de", tv: Boolean = false): Viewing {
         shadowOf(RuntimeEnvironment.getApplication().packageManager).setSystemFeature("amazon.hardware.fire_tv", tv)
-        return Robolectric.buildActivity(Viewing::class.java, viewing(audio)).setup().get()
+        return screens.open(Viewing::class.java, viewing(audio)).get()
     }
 
     private fun source(n: Int, file: String, vararg audio: String) = JSONObject()

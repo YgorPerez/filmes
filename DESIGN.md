@@ -381,7 +381,7 @@ Tela cheia no celular, uma caixa de 720px no meio a partir de 900px. O que apare
 - **"Ver todos ›"**, à direita do título, só onde a linha esconde algum valor. Abre a página do filtro, com todos e uma busca.
 - **Mais filtros**, em cinco linhas: Prêmios e listas, País e idioma, Pessoas, saga e estúdio, Tags, Votos e classificação. Cada linha diz em veludo o que tem ligado, com o excluído riscado, e abre uma página com os filtros dela.
 - **Nada muda de lugar enquanto está aberto.** Ao abrir, um valor escolhido que não estaria à vista vem primeiro; depois disso, a ordem é fixa. O que foi escolhido numa página e não está na linha é dito ao lado do título.
-- **Pé.** O botão com a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Com um serviço de streaming ligado, que a conta não alcança, ele diz "até". Acima dele, "Um toque inclui, outro exclui, o terceiro tira.", até a primeira exclusão naquele aparelho.
+- **Pé.** O botão com a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Com um serviço de streaming ligado, que a conta não alcança, ele diz "até". Acima dele, "Toque uma vez para querer, duas para evitar, três para limpar.", a mesma frase de O que assistir? (#3192), até a primeira exclusão naquele aparelho.
 
 - **Em grupo**, no app, Assistir com vem primeiro e "Só o que ninguém viu" fica no lugar do Já vi.
 - **Na TV**, esquerda e direita andam na linha, que rola com o foco e não o deixa sair pelas pontas; cima e baixo trocam de filtro. "Ver todos ›" é a última poltrona da linha, porque ao lado do título o controle não chegaria a ele. Limpar leva o foco à primeira poltrona, já que se desliga.

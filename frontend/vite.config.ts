@@ -132,6 +132,8 @@ function siteVersion() {
 }
 
 export default defineConfig({
+  // A drawn picture's worker starts workers of its own (#3159).
+  worker: { format: 'es' },
   define: {
     'import.meta.env.FINDER_THEME_COLOR': JSON.stringify(THEME_COLOR),
     'import.meta.env.FINDER_VERSION': JSON.stringify(siteVersion()),
@@ -293,11 +295,11 @@ export default defineConfig({
                   priority: 20,
                 },
                 { name: 'startup', tags: ['$initial'], priority: 10 },
-                // These small server function references, and the mark that
-                // follows one on a poster, all depend only on the client entry. Avoid a separate request for each one.
+                // These small server function references, the mark that follows one on a poster
+                // and what was typed before a page was ready: most screens read them, each a few lines.
                 {
                   name: 'reads',
-                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark)|ui\/gallery-stamp)\.ts$/,
+                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark)|ui\/(?:gallery-stamp|ds\/typed-early))\.ts$/,
                   minSize: 0,
                 },
                 // Both public account entry points use the same login UI and
@@ -315,6 +317,13 @@ export default defineConfig({
                   name: 'viewing',
                   test: /\/ui\/(?:episode-(?:card|menu)|film-(?:about|about-tab|actions|cast|details|evidence|form|head|more|own-part|rating|reasons|screen|seasons|sheet|similar|social|tabs|trailer|view|watch)|session-film-sheet|name-screen|share-button|reaction-line|trailer-player|continue-in-app|show-controls|season-previews|watch-(?:providers|foot)|vlc-guidance|playback-terms|supplied-media)\.tsx$|\/ui\/(?:(?:title-back|title-tabs|keep-sheet|film-sections|film-marks|similar-titles)\.ts|ds\/hint\.tsx)$|\/content\/(?:player-details|season-previews|name-(?:covers|grid))\.ts$|\/engine\/src\/(?:recommendation\/reason|evidence\/line-link)\.ts$|\/finder\/(?:web-player|episode-marks|play-labels|local-service|subtitles|title-page|paired-download|playback-(?:recovery|trace|outcome|terms-copy)|converted-file|picture-conversion|source-race|language-search|browser-torrent|subtitle-delay|local-reading|speech-sync|supplied-media)\.tsx?$/,
                   priority: 7,
+                },
+                // What the title page and the player's own chunks both read while a film opens (#3237).
+                {
+                  name: 'opening',
+                  test: /\/ui\/(?:drawn-picture\/drawing|player-loading)\.ts$|\/ui\/next-episode-card\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
+                  minSize: 0,
+                  priority: 8,
                 },
                 // The invite and the steps it shows (#2946): one file, that only
                 // a phone not invited yet loads.
