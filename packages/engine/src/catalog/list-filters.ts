@@ -1500,21 +1500,24 @@ const KIND_LABELS: Readonly<Record<string, string>> = {
   anime: 'anime',
 }
 
+/** The fields whose values have names of their own. */
+const FIXED_LABELS: Partial<
+  Record<ListFilterField, Readonly<Record<string, string>>>
+> = { kinds: KIND_LABELS, releaseYears: YEAR_LABELS }
+
 /** How one value reads. */
 const valueText = (
   field: ListFilterField,
   value: string | number,
   names: Readonly<Record<string, string>>,
 ): string => {
-  if (field === 'kinds') return KIND_LABELS[String(value)] ?? String(value)
   if (field === 'genres') return genreInPortuguese(String(value))
   if (field === 'decades') return `anos ${String(value)}`
-  if (field === 'releaseYears')
-    return YEAR_LABELS[String(value)] ?? String(value)
   if (field === 'tags') return tagText({ name: String(value), label: null })
   if (field === 'services')
     return names[String(value)] ?? `serviço ${String(value)}`
-  return names[String(value)] ?? String(value)
+  const fixed = FIXED_LABELS[field] ?? names
+  return fixed[String(value)] ?? String(value)
 }
 
 const TOP_RATED_LABEL = 'os 250 de maior nota'
