@@ -2491,6 +2491,7 @@ async function addonPlayback(
         title,
         step: {
           remaining: resolved.remaining,
+          more: resolved.more,
           skipped: resolved.skipped || undefined,
           rejectedFiles: resolved.rejectedFiles,
         },
@@ -2511,6 +2512,7 @@ async function addonPlayback(
   return response({
     url,
     remaining: resolved.remaining,
+    more: resolved.more,
     linkId: resolved.linkId,
     fileId: resolved.fileId,
     rejectedFiles: resolved.rejectedFiles,
@@ -2542,7 +2544,14 @@ async function torrentAnswer(
     options: ReturnType<typeof sourceOptions>
     choices: Choice[]
     title: string
-    step: { remaining?: number; skipped?: number; rejectedFiles?: string[] }
+    step: {
+      remaining?: number
+      /** Addons still answer: the client asks for the rest of the list
+       * (#3239). */
+      more?: boolean
+      skipped?: number
+      rejectedFiles?: string[]
+    }
   },
   check: () => Promise<Response | null> = async () => null,
 ) {
@@ -2603,6 +2612,17 @@ const originalOf = ({ originalAudio: known }: Record<string, unknown>) =>
 const listing = (body: Record<string, unknown>) =>
   body.refresh === true || body.list === true
 
+/** The play a client that goes on file by file asks for (`step`): the title,
+ * who watches it, and what changes the order of its whole list. Its files
+ * keep their numbers while addons still answer (#3239). */
+function playOf({ step, ...body }: Record<string, unknown>) {
+  if (step !== true) return undefined
+  const { film, season, episode, household, attendees } = body
+  const { avoidAudio, maxResolution } = body
+  const title = [film, season, episode, household, attendees]
+  return JSON.stringify([...title, avoidAudio, maxResolution])
+}
+
 function sourceOptions(body: Record<string, unknown>) {
   const { audio, maxResolution } = body
   return {
@@ -2632,6 +2652,7 @@ function sourceOptions(body: Record<string, unknown>) {
       ? new Set(body.failedFiles)
       : undefined,
     resolution: body.resolution,
+    play: playOf(body),
     language:
       audio === 'original'
         ? originalOf(body)
@@ -2733,7 +2754,7 @@ async function torrentPlayback(
   const title = await addonTitle(engine, request, body)
   if (!title) return invalid()
   const options = sourceOptions(body)
-  const found = await torrentSources(request, options)
+  const found = await torrentSources(request, options, undefined, listing(body))
   if (found.error !== undefined) return addonFailure(found.error)
   const choices = found.choices
     .filter((c) => !options.blocked?.has(playbackFile(c)))
@@ -2757,7 +2778,14 @@ async function torrentPlayback(
     options,
     choices,
     title,
-    step: { remaining: options.step ? remainingFiles(eligible) : undefined },
+    step: {
+      remaining:
+        options.step || found.more
+          ? remainingFiles(options.step ? eligible : choices) +
+            (found.toCome ?? 0)
+          : undefined,
+      more: found.more,
+    },
   })
 }
 function torrentDetails(
@@ -2813,9 +2841,8 @@ function besideTorrents(
   if (body.check !== true || body.webTorrents !== true || body.manual === true)
     return undefined
   const options = sourceOptions(body)
-  const later = choices.filter(
-    (c) => c.next > selected.next && !refusedFile(c, options),
-  )
+  const place = choices.findIndex((c) => c.next === selected.next)
+  const later = choices.slice(place + 1).filter((c) => !refusedFile(c, options))
   const link = later.findIndex((c) => c.route !== 'torrent')
   const torrents = later
     .slice(0, link < 0 ? undefined : link)

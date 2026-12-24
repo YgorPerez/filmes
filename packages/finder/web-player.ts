@@ -793,6 +793,8 @@ export type Source = {
   /** The viewer picked this file. */
   manual?: boolean
   remaining?: number
+  /** Some addons had not answered yet: the list has more to come (#3239). */
+  more?: boolean
   /** Played in place of a source that would not open. */
   replaced?: boolean
   /** Sources the server skipped before this one: their files did not open
@@ -2023,6 +2025,28 @@ function useSource(
     setSource((now) => now && { ...now, ...listing })
     return { ...shown, ...listing }
   }
+  /** The rest of an unfinished list, once every addon answered (#3239):
+   * `shown` plays on, and without it the list stays as it was. */
+  async function restOfList(
+    shown: Source,
+    quality: number,
+    version: number,
+    recovery: Omit<RecoveryOptions, 'trace'>,
+  ) {
+    if (!shown.more) return
+    const device = readMaxQuality(browserStorage())
+    const cap = Math.min(device, quality || device)
+    const asking = {
+      ...recovery,
+      manual: undefined,
+      failedFiles: [...recovery.failedFiles],
+      skipped: () => undefined,
+      trace: trace.begin('selection'),
+    }
+    const whole = await engine.confirm(cap, asking, true).catch(() => undefined)
+    if (whole && version === revision.current)
+      relist(shown, shown.sourceDetails ?? [], whole, shown.fileId)
+  }
   const [offer, setOffer] = useState<{
     language: string
     offer: LanguageOffer<string>
@@ -2232,8 +2256,10 @@ function useSource(
         trace: trace.begin('start'),
       })
       if (!current()) return
-      relist(shown, shown.sourceDetails ?? [], answer, fileId)
+      const now = relist(shown, shown.sourceDetails ?? [], answer, fileId)
       setSource((now) => now && { ...now, ...around(answer, fileId) })
+      const listing = { ...(now ?? shown), more: answer.more }
+      void restOfList(listing, quality, version, recovery)
     }
     void untilAnswered(readPosition, current)
     void untilAnswered(confirm, current, serverAway).catch((error: unknown) => {
@@ -2982,6 +3008,7 @@ function useSource(
     // Until the new source shows: the wait it ends is still on (#3237).
     setRecovering('')
     setPending(false)
+    void restOfList(chosen, quality, version, recovery)
   }
   /** After a failed read: "Tentar de novo" reads it again, "Começar do
    * início" plays from 0 and saves no position in this play. */
@@ -3878,8 +3905,9 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
     }
   }
   /** What the server says of the title while it plays from the kept link:
-   * the play's own request, and nothing of the answer is opened. */
-  async function confirm(cap: number, recovery: RecoveryOptions) {
+   * the play's own request, and nothing of the answer is opened. With
+   * `list`, only its files, from every addon (#3239). */
+  async function confirm(cap: number, recovery: RecoveryOptions, list = false) {
     const local = await engine.known()
     if (local) {
       torrentOnly.current = true
@@ -3890,6 +3918,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
         ...options(cap),
         from: 0,
         check: true,
+        list: list || undefined,
         ...(motor.current ?? {
           browser: true,
           independent: true,

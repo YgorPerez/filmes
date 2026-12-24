@@ -1,0 +1,299 @@
+// The resolver answers with the first good file (#3239). Each addon answers
+// when the test says so.
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
+import { AddonFailure, type Addon, type Stream } from './addons/stremio'
+import { playbackFile } from './playback-file'
+import {
+  closeServerStages,
+  serverStages,
+  timeResolver,
+} from './playback-stages'
+import {
+  refreshAddon,
+  resolveAddon,
+  torrentSources,
+  type SourceOptions,
+} from './real-debrid'
+import { forgetNumbers } from './source-numbers'
+import { forgetAddonAnswers } from './sources'
+
+const film = { film: 'tt0063350', from: 0 }
+const allow = async () => null
+/** A client that goes on file by file, on its play of the film. */
+const pt: SourceOptions = {
+  language: 'pt-BR',
+  step: true,
+  failedFiles: new Set(),
+  play: 'play',
+}
+
+const stream = (letter: string, more: Partial<Stream> = {}): Stream => ({
+  hash: letter.repeat(40),
+  audio: ['pt-BR'],
+  resolution: 1080,
+  seeds: 10,
+  addons: ['fake'],
+  ...more,
+})
+
+/** The file id a client knows the torrent by. */
+function fileOf(letter: string) {
+  return playbackFile({ hash: letter.repeat(40) })
+}
+
+/** An addon that answers once told to. */
+function held(name: string) {
+  const { promise, resolve, reject } = Promise.withResolvers<Stream[]>()
+  const addon: Addon = { name, streams: () => promise }
+  return {
+    addon,
+    answer: (...streams: Stream[]) => resolve(streams),
+    fail: () => reject(new AddonFailure('addon_unavailable')),
+  }
+}
+
+/** Real-Debrid holds nothing and opens any file but the `dead` ones. */
+function realDebrid(...dead: string[]) {
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const path = new URL(input).pathname
+    if (path.endsWith('/torrents')) return Response.json([])
+    if (path.endsWith('/addMagnet')) {
+      const magnet = (init.body as URLSearchParams).get('magnet')!
+      return Response.json({ id: magnet.at(-1) })
+    }
+    if (path.includes('/info/'))
+      return Response.json({
+        status: dead.includes(path.at(-1)!) ? 'dead' : 'downloaded',
+        files: [{ id: 1, path: '/film.mp4', selected: 1 }],
+        links: ['https://real-debrid.com/d/' + path.at(-1)],
+      })
+    return Response.json({ download: 'https://cdn.example/film.mp4' })
+  })
+}
+
+beforeEach(() => {
+  forgetAddonAnswers()
+  forgetNumbers()
+  realDebrid()
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+})
+
+const play = async (
+  from: Addon[],
+  options: SourceOptions = pt,
+  media: Parameters<typeof resolveAddon>[0] = film,
+) => {
+  const found = await resolveAddon(media, 'key', options, allow, from)
+  if (found instanceof Response) throw new Error('refused')
+  return found
+}
+type Listed = { choices?: (Stream & { next: number })[] }
+/** Each listed file's letter with its number. */
+const numbers = ({ choices }: Listed) =>
+  Object.fromEntries((choices ?? []).map((c) => [c.hash[0], c.next]))
+
+/** Whether `work` is still waiting once everything that could run ran. */
+async function waits(work: Promise<unknown>) {
+  let over = false
+  void work.finally(() => (over = true))
+  for (let i = 0; i < 20; i++) await new Promise(setImmediate)
+  return !over
+}
+
+test('one good file is enough: the resolver answers while another addon is still searching', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  quick.answer(stream('a'))
+  const found = await play([quick.addon, slow.addon])
+  expect(found).toMatchObject({ url: 'https://cdn.example/film.mp4', next: 1 })
+  expect(found).toMatchObject({ more: true })
+})
+
+test.each<[string, Partial<Stream>, SourceOptions]>([
+  ['in another language', { audio: ['en'] }, pt],
+  ['below 1080p', { resolution: 720 }, pt],
+  ['of an unknown quality', { resolution: undefined }, pt],
+  [
+    'the device does not decode',
+    { codec: 'AV1' },
+    { ...pt, capabilities: { video: ['H.264'] } },
+  ],
+  ['that already failed', {}, { ...pt, failedFiles: new Set([fileOf('a')]) }],
+  ['she may not play', {}, { ...pt, blocked: new Set([fileOf('a')]) }],
+  ['in the language she left', {}, { ...pt, avoidAudio: 'pt-BR' }],
+  ['other than her last', {}, { ...pt, preferredFile: fileOf('b') }],
+])(
+  'a file %s is not enough: the other addon is waited for',
+  async (_, about, options) => {
+    const [quick, slow] = [held('quick'), held('slow')]
+    quick.answer(stream('a', about))
+    const found = play([quick.addon, slow.addon], options)
+    expect(await waits(found)).toBe(true)
+    slow.answer(stream('b', { audio: ['pt-BR', 'en'], codec: 'H.264' }))
+    expect(numbers(await found)).toHaveProperty('b')
+    expect(await found).not.toHaveProperty('more', true)
+  },
+)
+
+test('an addon that fails is the end of the wait, not of the play', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  quick.answer(stream('a', { audio: ['en'] }))
+  const found = play([quick.addon, slow.addon])
+  expect(await waits(found)).toBe(true)
+  slow.fail()
+  expect(await found).toMatchObject({ next: 1, remaining: 0 })
+})
+
+test('at a limit below 1080p, a file at the limit is enough', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  quick.answer(stream('a', { resolution: 720 }))
+  expect(
+    await play([quick.addon, slow.addon], { ...pt, cap: 720 }),
+  ).toMatchObject({ next: 1, more: true })
+})
+
+test('a play goes on to the late files, and the ones already sent keep number and id', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  // The late one comes first among the addons, ranks first and names
+  // another file of a torrent already sent.
+  const from = [slow.addon, quick.addon]
+  quick.answer(stream('a'), stream('b', { seeds: 1 }))
+  realDebrid('a')
+  const first = await play(from)
+  expect(numbers(first)).toEqual({ a: 1, b: 2 })
+  // The files still to come count: the client does not give up.
+  expect(first.advance?.remaining).toBeGreaterThan(1)
+  slow.answer(
+    stream('c', { resolution: 2160 }),
+    stream('b', { index: 4, seeds: 500 }),
+  )
+  const whole = await refreshAddon(film, 'key', pt, from)
+  expect(numbers(whole)).toEqual({ a: 1, b: 2, c: 3 })
+  expect(whole.choices!.map(playbackFile).toSorted()).toEqual(
+    ['a', 'b', 'c'].map(fileOf).toSorted(),
+  )
+  // One she picks by its number, as every player does.
+  const manual = { ...pt, step: false, manual: true, failedFiles: undefined }
+  const picked = await play(from, manual, { ...film, from: 1 })
+  expect(picked).toMatchObject({ next: 2, fileId: undefined })
+  expect(picked.file?.infoHash).toBe(stream('b').hash)
+  // The next one it tries by itself is the best left.
+  const next = await play(from, { ...pt, failedFiles: new Set([fileOf('a')]) })
+  expect(next).toMatchObject({ next: 3, remaining: 1 })
+})
+
+test('a file sent opens while an addon still searches, by its id or its number', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  const from = [quick.addon, slow.addon]
+  quick.answer(stream('a'), stream('b', { audio: ['en'], resolution: 480 }))
+  await play(from)
+  const manual = { ...pt, step: false, manual: true }
+  const second = { ...film, from: 1 }
+  expect(await play(from, manual, second)).toMatchObject({ next: 2 })
+  const named = { ...manual, expectedFile: fileOf('b') }
+  const found = await play(from, named, second)
+  expect(found).toMatchObject({ next: 2, more: true })
+  expect(found.remaining).toBeGreaterThan(1)
+})
+
+test('a new play ranks everything that came', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  const from = [quick.addon, slow.addon]
+  quick.answer(stream('a'))
+  await play(from)
+  slow.answer(stream('c', { resolution: 2160 }))
+  await refreshAddon(film, 'key', pt, from)
+  expect(numbers(await play(from))).toEqual({ c: 1, a: 2 })
+})
+
+test('an older client waits for every addon, and numbers go by rank', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  quick.answer(stream('a'))
+  const found = play([quick.addon, slow.addon], { language: 'pt-BR' })
+  expect(await waits(found)).toBe(true)
+  slow.answer(stream('b', { resolution: 2160 }))
+  expect(numbers(await found)).toEqual({ b: 1, a: 2 })
+})
+
+test('the list alone, and a list asked again, wait for every addon', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  const from = [quick.addon, slow.addon]
+  quick.answer(stream('a'))
+  const list = refreshAddon(film, 'key', pt, from)
+  const again = play(from, { ...pt, refresh: true })
+  expect(await waits(Promise.race([list, again]))).toBe(true)
+  slow.answer(stream('b'))
+  expect(numbers(await list)).toEqual({ a: 1, b: 2 })
+  expect(numbers(await again)).toEqual({ a: 1, b: 2 })
+})
+
+test('without Real-Debrid, a torrent the device plays is enough, and one it cannot reach is not', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  const from = [quick.addon, slow.addon]
+  quick.answer(stream('a'))
+  const app = await torrentSources(film, { ...pt, torrents: true }, from)
+  expect(app).toMatchObject({ more: true })
+  expect(numbers(app)).toEqual({ a: 1 })
+  const browser = { ...pt, play: 'browser', browser: true }
+  expect(
+    await torrentSources(film, { ...browser, independent: () => true }, from),
+  ).toMatchObject({ more: true })
+  const unreached = torrentSources(film, browser, from)
+  expect(await waits(unreached)).toBe(true)
+  slow.answer(stream('b'))
+  expect(numbers(await unreached)).toEqual({ a: 1, b: 2 })
+})
+
+/** The times counted so far: addon, how it ended, its median and how often. */
+const addonTimes = () =>
+  serverStages()
+    .report()
+    .stages.filter((s) => s.stage.startsWith('addon-'))
+    .map(({ stage, route, ended, medianMs, count }) => ({
+      stage,
+      route,
+      ended,
+      medianMs,
+      count,
+    }))
+
+test('an addon that answers after the resolver is timed whole, once, under the play that asked it', async () => {
+  closeServerStages()
+  onTestFinished(closeServerStages)
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  let now = 0
+  vi.spyOn(performance, 'now').mockImplementation(() => now)
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+  })
+  const [quick, slow, broken] = [held('quick'), held('slow'), held('broken')]
+  const from = [quick.addon, slow.addon, broken.addon]
+  const ask = (route: 'debrid' | 'list', work: () => Promise<unknown>) =>
+    timeResolver({ from: 0, browser: true }, route, undefined, async () =>
+      Response.json(await work()),
+    )
+  quick.answer(stream('a'))
+  await ask('debrid', () => play(from))
+  const once = { route: 'debrid', count: 1 }
+  const first = { ...once, stage: 'addon-quick', ended: 'ok', medianMs: 0 }
+  expect(addonTimes()).toEqual([first])
+  now = 1000
+  // Whoever joins the search does not time it again.
+  const list = ask('list', () => refreshAddon(film, 'key', pt, from))
+  expect(await waits(list)).toBe(true)
+  now = 3000
+  broken.fail()
+  expect(await waits(list)).toBe(true)
+  now = 4000
+  slow.answer(stream('b'))
+  await list
+  expect(addonTimes()).toEqual([
+    { ...once, stage: 'addon-broken', ended: 'failed', medianMs: 3000 },
+    first,
+    { ...once, stage: 'addon-slow', ended: 'ok', medianMs: 4000 },
+  ])
+  expect(log.mock.calls.flat()).toContain(
+    'resolver: site unknown debrid: addon-slow 4000ms late',
+  )
+})
