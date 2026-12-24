@@ -122,7 +122,6 @@ export const FOLLOW_LIST = {
     more: 'Mais pessoas',
     loading: 'Carregando…',
     failed: 'Não deu para trazer mais pessoas.',
-    retry: 'Tentar de novo',
   },
 } as const
 
@@ -146,7 +145,6 @@ export const FEED = {
   more: 'Carregar mais',
   loading: 'Carregando…',
   failed: 'Não deu para trazer mais.',
-  retry: 'Tentar de novo',
   end: 'Isso é tudo por enquanto.',
 } as const
 
@@ -173,7 +171,6 @@ export const FEED_WORDS = {
   more: FEED.more,
   loading: FEED.loading,
   failed: FEED.failed,
-  retry: FEED.retry,
 }
 
 export const PROFILE = {

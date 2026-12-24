@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { useLocation, useRouteContext, useRouter } from '@tanstack/react-router'
+import { useLocation, useRouteContext } from '@tanstack/react-router'
 import { readSearchCovers } from '#/content/film-page'
 import { loginBack, signInPath, tabPath } from '#/content/paths'
 import type { PushStatus } from '@filmes/engine'
@@ -78,13 +78,12 @@ export function OpenPagePending() {
   )
 }
 
-/** An open page's `errorComponent` (#2710): the error and Tentar de novo,
- * which loads it again, in its frame, so the tab bar stays. */
+/** An open page's `errorComponent` (#2710): the error in its frame, so the
+ * tab bar stays. */
 export function OpenPageFailed() {
-  const router = useRouter()
   return (
     <OpenPage>
-      <LoadFailed onRetry={() => void router.invalidate()} />
+      <LoadFailed />
     </OpenPage>
   )
 }

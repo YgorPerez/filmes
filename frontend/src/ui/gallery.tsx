@@ -698,7 +698,6 @@ const moreWords = (stopped: boolean, more: string) => ({
   more: stopped ? GALLERY.lookMore : more,
   loading: GALLERY.loadingMore,
   failed: GALLERY.moreFailed,
-  retry: GALLERY.retry,
 })
 
 type GridProps = {
@@ -904,35 +903,13 @@ function PeopleRow({ people }: { people: GalleryView['people'] }) {
   )
 }
 
-function Unavailable({ onRetry }: { onRetry?: () => void }) {
+function Unavailable() {
   return (
     <Page>
       <EmptyState icon="alert" title={GALLERY.unavailable}>
         {GALLERY.unavailableHint}
       </EmptyState>
-      {onRetry && (
-        <Button variant="secondary" className="self-center" onClick={onRetry}>
-          {GALLERY.retry}
-        </Button>
-      )}
     </Page>
-  )
-}
-
-/** A list that has taken long to come (#2710): it says so, and Tentar de
- * novo reads it again. */
-export function SlowRead({ onRetry }: { onRetry?: () => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-3 font-ui">
-      <p role="status" className="text-body-m text-fg-2">
-        {GALLERY.slow}
-      </p>
-      {onRetry && (
-        <Button variant="secondary" onClick={onRetry}>
-          {GALLERY.retry}
-        </Button>
-      )}
-    </div>
   )
 }
 
@@ -1286,11 +1263,6 @@ type GalleryScreenProps = {
   sessions?: ReadonlyArray<NominationSession>
   /** Posts a poster's Indicação (#567); none, no Session rows. */
   sendNominate?: SendNominate
-  /** The list on its way has taken long (#2710): the grid says so. */
-  slow?: boolean
-  /** Reads the list again: Tentar de novo while it is slow, or once it
-   * failed (`gallery` null). */
-  onRetry?: () => void
 }
 
 export function GalleryScreen({
@@ -1304,10 +1276,8 @@ export function GalleryScreen({
   sessions,
   sendNominate,
   arrivals = false,
-  slow = false,
-  onRetry,
 }: GalleryScreenProps) {
-  if (gallery === null) return <Unavailable onRetry={onRetry} />
+  if (gallery === null) return <Unavailable />
   // The sheet's kind is the title's own: a page may hold both (#2713).
   const kindOf = (id: string) =>
     gallery.films.find((item) => item.id === id)?.kind ??
@@ -1328,10 +1298,7 @@ export function GalleryScreen({
       >
         <div className="flex flex-col gap-3 min-[560px]:gap-4">
           {pending ? (
-            <>
-              {slow && <SlowRead onRetry={onRetry} />}
-              <PendingResults label={wordsOf(search).list} />
-            </>
+            <PendingResults label={wordsOf(search).list} />
           ) : (
             <Results
               gallery={gallery}
