@@ -15,6 +15,7 @@ import type { Film } from './screens'
 import { evenCards } from './story-cards'
 import { FULL_SHELF } from './story-films'
 import { ScreenFrame } from './story-screen'
+import { pinnedLogo } from './story-press'
 import { framed, framedInBars, phone, tv } from './story-rooms'
 import { ANA, noChoices, SHELF } from './story-titles'
 import { ViewingChoices } from './viewing-choices'
@@ -181,8 +182,8 @@ async function menuHasLogo({ canvasElement }: Room) {
     ...canvasElement.querySelectorAll<HTMLElement>('[data-testid^="menu/"]'),
   ]
   const [first] = items
-  const logo = canvasElement.querySelector<HTMLElement>('[aria-label="Finder"]')
-  if (!first || !logo) throw new Error('No logo in the menu')
+  if (!first) throw new Error('No item in the menu')
+  const { logo, bottom } = pinnedLogo()
   const shown = () => logo.parentElement!.getBoundingClientRect()
   const closed = shown()
   const at = logo.getBoundingClientRect()
@@ -199,20 +200,19 @@ async function menuHasLogo({ canvasElement }: Room) {
     if (tries > 50) throw new Error('The menu does not open')
     await new Promise(requestAnimationFrame)
   }
+  pinnedLogo()
   const open = shown()
-  if (open.left !== closed.left || open.top !== closed.top)
-    throw new Error('The logo jumps when the menu opens')
   if (open.right < at.right) throw new Error('The open menu cuts the name')
   const name = first.lastElementChild!.getBoundingClientRect()
   if (Math.abs(x(85.4) - name.left) > 1)
     throw new Error('The name is not over the names')
   if (logo.closest('[tabindex]')) throw new Error('The logo takes the focus')
-  // The TV's safe area: 5% of the height at each edge.
+  const top = first.getBoundingClientRect().top
   const last = items.at(-1)!.getBoundingClientRect()
-  if (open.top < innerHeight * 0.05 || last.bottom > innerHeight * 0.95)
-    throw new Error('The menu leaves the safe area')
-  if (open.bottom > first.getBoundingClientRect().top)
-    throw new Error('The logo covers the first item')
+  if (Math.abs(top - (innerHeight - last.bottom)) > 1)
+    throw new Error('The items are not centred')
+  if (items.length !== 7 || top - bottom < 20)
+    throw new Error('No clear gap between the logo and the first item')
 }
 
 /** Every item the menu can have: a TV the phone can send to has seven. */

@@ -360,7 +360,7 @@ As primitivas da web vêm do shadcn (#2747): a CLI (`pnpm --filter frontend shad
 
 ### Marca do Finder (`logo.tsx`)
 
-O F é uma fita dobrada em dois tons de veludo. A frente usa o veludo da sala escura e a haste usa o do saguão. As dobras se distinguem pelo tom, mesmo a 16px. Em `Logo`, a variante padrão (`wordmark`) usa o F dobrado como primeira letra de Finder, seguido de “inder” em Archivo estreita 800 na cor de texto do tema. Use `mark` para o F sozinho nos ícones e `bar` nas barras. A barra mostra só o F em telas com menos de 400 px CSS e o nome completo a partir de 400 px CSS. No menu da TV, a mesma marca com o nome fica acima dos itens, cortada depois do F enquanto o menu está fechado (#3263).
+O F é uma fita dobrada em dois tons de veludo. A frente usa o veludo da sala escura e a haste usa o do saguão. As dobras se distinguem pelo tom, mesmo a 16px. Em `Logo`, a variante padrão (`wordmark`) usa o F dobrado como primeira letra de Finder, seguido de “inder” em Archivo estreita 800 na cor de texto do tema. Use `mark` para o F sozinho nos ícones e `bar` nas barras. A barra mostra só o F em telas com menos de 400 px CSS e o nome completo a partir de 400 px CSS. No menu da TV, a mesma marca com o nome fica presa no topo, na borda da área segura, fora da coluna centrada dos itens, cortada depois do F enquanto o menu está fechado (#3263).
 
 O desenho original é `frontend/public/brand/mark.svg`. Depois de editar a fita, rode `pnpm --filter frontend brand` para gerar a marca com o nome, o ICO, os ícones de instalação e as artes da TV.
 

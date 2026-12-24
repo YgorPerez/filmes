@@ -76,14 +76,15 @@ export const canvas = color.canvas
 const logoIn = (colors: ReturnType<typeof useColors>) =>
   asset(colors === light ? 'finder-light' : 'finder')
 
-/** The logo over the TV menu's items (#3263): the F starts where the icons
- * do and the rest of the name where the names do. Closed, the menu shows
+/** The logo at the top of the TV's menu (#3263), out of the centred column:
+ * the F is drawn 27px down, at the safe area's edge, on every page. It starts
+ * where the icons do and the rest of the name where the names do. Closed, the menu shows
  * the same picture cut after the F, so nothing moves as it opens. */
 function MenuLogo({ open }: { open: boolean }) {
   const colors = useColors()
   return (
     <View
-      className="ml-[11px] h-[52px] overflow-hidden"
+      className="absolute top-5 left-[11px] h-[52px] overflow-hidden"
       style={{ width: open ? 149 : 37 }}
     >
       <Image
@@ -184,7 +185,6 @@ export function Navigation({
       }
       style={vertical ? undefined : { paddingBottom: 5 + bottom }}
     >
-      {vertical && <MenuLogo open={named} />}
       {items.map(({ name, go, icon, image, id }, index) => {
         const here = current === (id ?? icon)
         const focus = active === icon
@@ -255,7 +255,13 @@ export function Navigation({
   )
   // The phone's bar sits under a rule: React Native Reusables' Separator
   // (#2748), in `line`.
-  if (vertical) return bar
+  if (vertical)
+    return (
+      <>
+        <MenuLogo open={named} />
+        {bar}
+      </>
+    )
   return (
     <View>
       <Separator />
