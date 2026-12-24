@@ -31,9 +31,13 @@ export const Route = createFileRoute('/_owner/operacoes')({
   // A post loads the page again itself, once (`useMutationSubmit`), the shell's
   // strip of a failing push with it.
   loader: async ({ deps }) => {
-    const { readFailures, readOperationsPage, readPlaybackHouseholds } =
-      await import('#/content/operations-page')
-    const { readPlatformKeys } = await import('#/content/platform-keys')
+    const [
+      { readFailures, readOperationsPage, readPlaybackHouseholds },
+      { readPlatformKeys },
+    ] = await Promise.all([
+      import('#/content/operations-page'),
+      import('#/content/platform-keys'),
+    ])
     const [page, flags, households, failures, keys] = await Promise.all([
       readOperationsPage({ data: deps }),
       readFlagsQueue(),
