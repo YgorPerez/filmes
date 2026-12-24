@@ -69,9 +69,13 @@ export const readOtherReleases = (
   db: DatabaseSync,
   proven: ProvenWorks,
 ): OtherReleases => {
-  const known = db.prepare('SELECT count(*) AS n FROM filmes WHERE id IN (?, ?)')
+  const known = db.prepare(
+    'SELECT count(*) AS n FROM filmes WHERE id IN (?, ?)',
+  )
+  // `consult` reads integers as BigInt.
   const works = proven.filter(
-    ({ original, release }) => known.get(original, release)?.['n'] === 2,
+    ({ original, release }) =>
+      Number(known.get(original, release)?.['n']) === 2,
   )
   const originals = new Map(works.map((work) => [work.release, work.original]))
   const paired = new Set(works.flatMap((w) => [w.original, w.release]))
@@ -94,7 +98,8 @@ export const readOtherReleases = (
     hidden: [...originals.keys()],
     shown,
     idsOf: (title) => both(shown(title), releases.get(shown(title))),
-    same: (a, b) => a === b || (a !== null && b !== null && shown(a) === shown(b)),
+    same: (a, b) =>
+      a === b || (a !== null && b !== null && shown(a) === shown(b)),
     shownEpisode,
     episodeIds: (episode) =>
       both(shownEpisode(episode), others.get(shownEpisode(episode))),

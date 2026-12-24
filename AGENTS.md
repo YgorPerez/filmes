@@ -43,7 +43,7 @@ frontend/                  app TanStack Start: MCP por HTTP, OAuth, app web e o 
   .storybook/              o Storybook: histórias das primitivas de src/ui/ds/ (ADR 0008)
   src/ui/ds/               o sistema de design ("Sala de cinema", DESIGN.md, ADR 0013), sobre as primitivas de src/ui/shadcn/
   src/routes/cartao/       os cartões das prévias de link (ADR 0015): uma rota por cartão, que lê o que a página lê como visitante e desenha a peça `<tipo>-link-card.tsx` de src/ui/ds/ com o `cardResponse` de src/platform/card-image.ts; a página põe o `linkPreview` de src/ui/link-preview.ts no `head`
-config/                    pesos e vocabulários fixos (*.toml), o manifesto dos dumps (catalog-versions.json) e as Tags do modelo (model-tags.jsonl, ADR 0009), com as chaves em inglês (ADR 0002), lidos como estão
+config/                    pesos e vocabulários fixos (*.toml), o manifesto dos dumps (catalog-versions.json) as Tags do modelo (model-tags.jsonl, ADR 0009) e os pares de IDs da mesma obra (other_releases.toml, #3377), com as chaves em inglês (ADR 0002), lidos como estão
 tests/fixture/             a fixture do motor: catalogo/, config/ (o que vai por cima do config/ do repositório), dados/ (people/, com as chaves em inglês), gravacoes/, letterboxd/, trakt/
 scripts/                   gancho de push (verify-push.ts, install-hooks.ts), plano do CI (affected.ts) e o que toda execução local de teste usa (local-workers.ts, end-with-runner.ts)
 ```

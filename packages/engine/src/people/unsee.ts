@@ -157,9 +157,7 @@ export const unseeFilm = (
         (yield* Clock.currentTimeMillis) + Math.max(0, input.undoMs),
       ).toISOString()
       const holds = yield* readHolds(person.slug)
-      const before = holds.find((hold) =>
-        releases.same(hold.film, input.film),
-      )
+      const before = holds.find((hold) => releases.same(hold.film, input.film))
       const lines = own.map(seenLine)
       yield* writeHolds(person.slug, [
         ...holds.filter((hold) => hold !== before),

@@ -308,10 +308,7 @@ export const flag = (
       Effect.gen(function* () {
         const all = yield* readFlags
         const open = all.find(
-          (f) =>
-            f.status === 'open' &&
-            f.reporter === me &&
-            isTarget(f.target),
+          (f) => f.status === 'open' && f.reporter === me && isTarget(f.target),
         )
         if (open !== undefined) return { id: open.id, new: false }
         const last = all.reduce((n, f) => Math.max(n, Number(f.id) || 0), 0)

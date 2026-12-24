@@ -908,7 +908,10 @@ const otherReleaseOf = Effect.fnUntraced(function* (
   db: Connection,
   id: string,
 ) {
-  const other = db.releases().idsOf(id).find((one) => one !== id)
+  const other = db
+    .releases()
+    .idsOf(id)
+    .find((one) => one !== id)
   if (other === undefined) return null
   const row = yield* db.get(
     `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano FROM filmes f

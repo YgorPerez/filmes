@@ -11,7 +11,12 @@ import {
   type EngineError,
   engineError,
 } from '../runtime/EngineError.ts'
-import { Sqlite, type Connection, type SqliteError, otherReleases } from '../sqlite/Sqlite.ts'
+import {
+  Sqlite,
+  type Connection,
+  type SqliteError,
+  otherReleases,
+} from '../sqlite/Sqlite.ts'
 import type { FeedPerson } from './feed.ts'
 import { profileWatchedMarks, type WatchedMark } from './watched.ts'
 import {

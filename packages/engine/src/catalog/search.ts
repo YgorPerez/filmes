@@ -564,7 +564,8 @@ const entityMatch = (
       links: (Object.keys(LINK_PREDICATE) as Link[]).filter((link) =>
         has.has(link),
       ),
-      filmCount: num(row, 'filmes') - (twice === undefined ? 0 : num(twice, 'n')),
+      filmCount:
+        num(row, 'filmes') - (twice === undefined ? 0 : num(twice, 'n')),
       knownFor: known.map(filmRef),
       exact: num(row, 'posicao') === 0,
     }

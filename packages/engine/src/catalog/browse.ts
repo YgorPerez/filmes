@@ -6,7 +6,12 @@ import {
   engineError,
 } from '../runtime/EngineError.ts'
 import { num, text, LINK_PREDICATE, numOrNull } from '../sqlite/row.ts'
-import { Sqlite, type SqliteError, type Connection, otherReleases } from '../sqlite/Sqlite.ts'
+import {
+  Sqlite,
+  type SqliteError,
+  type Connection,
+  otherReleases,
+} from '../sqlite/Sqlite.ts'
 import { isShownSql } from './shown-entry.ts'
 import { searchEntities, titleClause } from './search.ts'
 import { cachedRead, type ResultCache, Run } from '../runtime/Run.ts'
@@ -397,7 +402,7 @@ function filtersOf(
   person: string | null,
   clauses: ReadonlyArray<Clause>,
 ): { where: string[]; params: Array<string | number> } {
-  const where = [isShownSql('f.id'), ...clauses.map((clause) => clause.sql)]
+  const where = clauses.map((clause) => clause.sql)
   const params: Array<string | number> = clauses.flatMap(
     (clause) => clause.params,
   )
@@ -437,6 +442,8 @@ function filtersOf(
       where.push(`${not}(${ON_WATCHLIST})`)
       params.push(person, person)
     }
+  // Last, so only the titles the filters keep are tested; and a request with no filter at all still has a WHERE.
+  where.push(isShownSql('f.id'))
   return { where, params }
 }
 

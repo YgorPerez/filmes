@@ -518,6 +518,13 @@ _Evitar_: sugestão (é o Hoje é este), palpite (é a Evidência sem Fato), Apo
 **País do filme** [main country, `main_countries`]:
 O único país a que um filme pertence no filtro de país e nas Estatísticas, escolhido no `rebuild` entre os países de origem dele (P495): aquele em que um idioma original do filme é oficial (`config/official_languages.toml`); com dois ou mais assim, ou nenhum, o primeiro listado. A Ficha técnica continua listando todos os países (#1155).
 
+**Entrada mostrada** [shown entry, `shown`, `shown_title`]:
+O Título que o Finder mostra de uma obra a que o IMDb deu dois IDs: o original, o mesmo para todos (#3377). As marcas feitas no outro ID valem nela. Numa obra com um ID só, é o próprio Título.
+
+**Outro lançamento** [other release, `otherRelease`, `OtherReleases`]:
+O outro ID da mesma obra no IMDb, como o Dragon Ball Z americano de 1996. Tem página e Episódios próprios e não aparece em lista nenhuma. O par vem de `config/other_releases.toml` ou da regra de mesma obra (#3368). Um Episódio dele só conta na Entrada mostrada com par certo.
+_Evitar_: duplicata, cópia
+
 **Título brasileiro** [Brazilian title, `brTitle`, `titulo_br`]:
 O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fontes dão pela ordem de `BR_TITLE_SOURCES` (TMDB pt-BR, IMDb BR, rótulo `pt-br` do Wikidata, rótulo `pt`). Pode faltar. Cada título conhecido do filme fica em `titulos`, com a Fonte e a chave da busca (#466).
 

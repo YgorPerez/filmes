@@ -206,7 +206,9 @@ const progressIn = Effect.fnUntraced(function* (
         within !== undefined && shown(within) === work
           ? within
           : releaseWatched(rows),
-      seen: new Set(rows.flatMap((row) => episodeIds(text(row, 'episodio_id')))),
+      seen: new Set(
+        rows.flatMap((row) => episodeIds(text(row, 'episodio_id'))),
+      ),
       count: new Set(rows.map((row) => shownEpisode(text(row, 'episodio_id'))))
         .size,
       date: rows

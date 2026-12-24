@@ -1322,11 +1322,7 @@ export const syncFavorites = (
     yield* db.run('DELETE FROM favorites WHERE person = ?', slug)
     yield* db.runMany(
       'INSERT INTO favorites (person, position, film) VALUES (?, ?, ?)',
-      shownOnce(db, films).map((film, n) => [
-        slug,
-        n + 1,
-        film,
-      ]),
+      shownOnce(db, films).map((film, n) => [slug, n + 1, film]),
     )
   })
 
@@ -1475,10 +1471,7 @@ export const favoritesSet = (input: FavoritesSetInput) =>
               'missing_database',
               'os Favoritos precisam do banco para achar os filmes',
             )
-          const favorites = yield* favoritesJson(
-            db,
-            shownOnce(db, input.films),
-          )
+          const favorites = yield* favoritesJson(db, shownOnce(db, input.films))
           const films = keptFavorites(
             db.releases(),
             yield* readFavorites(person.slug),

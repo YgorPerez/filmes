@@ -16,6 +16,11 @@ import {
   type TitlePage,
 } from '@filmes/finder/title-page'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import {
+  ORIGINAL,
+  RELEASE,
+  useReleases,
+} from '../../../packages/engine/test/releases.ts'
 import { weightsWith } from '../../../packages/engine/test/recommendation/support.ts'
 import { RECORDED } from '../../../packages/engine/test/sources/support.ts'
 import { pairedDevice, pairedEpisodes, protectedPair } from '../../test/finder'
@@ -92,6 +97,32 @@ test('the title page says the Ficha, the cast, the rating and the related films'
       films: [expect.objectContaining({ id: 'tt9000401', seen: 10 })],
     },
   ])
+})
+
+test('a work the IMDb lists twice: each page has its episodes and the link to the other (#3377)', async () => {
+  const { api, deviceToken } = await pairedDevice(useReleases())
+  const read = async (film: string) =>
+    (await (
+      await api('titulo', deviceToken, { person: 'bruno', film })
+    ).json()) as TitlePage
+  expect(await read(ORIGINAL)).toMatchObject({
+    id: ORIGINAL,
+    about: {
+      otherRelease: {
+        words: 'Outro lançamento: Vila Serena (2021)',
+        card: { id: RELEASE, kind: 'show' },
+      },
+    },
+  })
+  expect(await read(RELEASE)).toMatchObject({
+    id: RELEASE,
+    about: {
+      otherRelease: {
+        words: 'Lançamento original: Vila Serena (2019)',
+        card: { id: ORIGINAL, kind: 'show' },
+      },
+    },
+  })
 })
 
 test('visitors and an unverified Casa never request season details', async () => {

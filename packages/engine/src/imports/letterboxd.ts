@@ -1040,12 +1040,14 @@ export const letterboxdReport = (
     return {
       person: slug,
       ...(file &&
-        titled && { matched: matchedFilms(
-          titled,
-          file.outside,
-          counted,
-          db.releases().shown,
-        ) }),
+        titled && {
+          matched: matchedFilms(
+            titled,
+            file.outside,
+            counted,
+            db.releases().shown,
+          ),
+        }),
       films: counted.length,
       resolved: count('resolvido'),
       discarded: count('descartado'),

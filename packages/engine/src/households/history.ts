@@ -1004,9 +1004,7 @@ const unfinished = Effect.fnUntraced(function* (
   const playing = new Map(
     paused.toReversed().map((p) => [shown(p.film), p.film]),
   )
-  const positions = paused.filter(
-    (p) => playing.get(shown(p.film)) === p.film,
-  )
+  const positions = paused.filter((p) => playing.get(shown(p.film)) === p.film)
   if (finderHousehold)
     yield* addWatchedShows(person, finderHousehold, positions)
   if (!positions.length) return []
@@ -1550,8 +1548,7 @@ const viewing = Effect.fnUntraced(function* (
 ) {
   const rating = score === undefined ? null : score / 2
   const previous = (yield* items(person, 'seen')).find(
-    (s) =>
-      same(s.target, film) && s.watched === day && s.source === source,
+    (s) => same(s.target, film) && s.watched === day && s.source === source,
   )
   if (previous)
     return rating === null || previous.rating === rating
@@ -2060,7 +2057,8 @@ const manualConflict = Effect.fnUntraced(function* (
   const current = (yield* items(viewer, 'seen')).find(
     (s) =>
       same(s.target, event.film) &&
-      s.watched === event.day && s.source === source,
+      s.watched === event.day &&
+      s.source === source,
   )?.rating
   const score = current == null ? 0 : current * 2
   if (score !== event.rating && score !== (event.expectedRating ?? 0))

@@ -463,8 +463,7 @@ export const isPublic = (
   boolean,
   EngineError | SqliteError,
   DataStore | Environment | Sqlite
-> =>
-  Effect.map(visibilityFor(null), (rule) => rule.isPublic(person))
+> => Effect.map(visibilityFor(null), (rule) => rule.isPublic(person))
 
 /** Whether `viewer` may see `item`. A read of many items loads the rule once, with `visibilityFor`. */
 export const canSee = (
@@ -474,5 +473,4 @@ export const canSee = (
   boolean,
   EngineError | SqliteError,
   DataStore | Environment | Sqlite
-> =>
-  Effect.map(visibilityFor(viewer), (rule) => rule.canSee(item))
+> => Effect.map(visibilityFor(viewer), (rule) => rule.canSee(item))

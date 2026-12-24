@@ -5,8 +5,10 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   browseCatalog,
   browseCount,
+  consult,
   favoritesSet,
   filmPage,
+  importImdb,
   listCreate,
   listEdit,
   listGet,
@@ -112,7 +114,7 @@ describe('a mark on either id is on the entry shown, and stays as it was written
 
   test('a Lista has the work once, and an edit keeps the ids it had', async () => {
     const f = useReleases()
-    const as = <A>(effect: Parameters<typeof f.ok<A, unknown>>[0]) =>
+    const as = <A, E>(effect: Parameters<typeof f.ok<A, E>>[0]) =>
       f.ok(effect, undefined, AS_VERA)
     const created = await as(
       listCreate({ title: 'Séries', items: [{ film: RELEASE, note: 'boa' }] }),
@@ -135,6 +137,27 @@ describe('a mark on either id is on the entry shown, and stays as it was written
     ])
     const holding = await as(listsWithFilm({ film: ORIGINAL, viewer: 'vera' }))
     expect(holding.total).toBe(1)
+  })
+
+  test('an import that brings the other id lands on the entry shown, in the counts and in a consult', async () => {
+    const f = useReleases()
+    const csv = `Const,Your Rating,Date Rated,Title,Title Type\n${RELEASE},9,2026-11-10,Vila Serena,TV Series\n`
+    await f.ok(
+      importImdb({
+        person: 'vera',
+        original: 'ratings.csv',
+        content: new TextEncoder().encode(csv),
+        author: { name: 'Dono', email: 'dono@example.org' },
+      }),
+    )
+    expect((await f.ok(personRatingOf(vera(ORIGINAL))))?.rating).toBe(9)
+    const { rows } = await f.ok(
+      consult(
+        `SELECT f.titulo, f.ano FROM notas_vigentes n JOIN filmes f ON f.id = shown_title('${RELEASE}')
+         WHERE n.pessoa = 'vera' AND n.filme_id = f.id`,
+      ),
+    )
+    expect(rows).toHaveLength(1)
   })
 
   test('a mark from before the pair counts after the next start, with no document changed', async () => {
@@ -196,7 +219,9 @@ describe('Progresso', () => {
 
 describe('every list has the work once', () => {
   const ids = (films: ReadonlyArray<{ readonly id: string }>) =>
-    films.map((film) => film.id).filter((id) => [ORIGINAL, RELEASE].includes(id))
+    films
+      .map((film) => film.id)
+      .filter((id) => [ORIGINAL, RELEASE].includes(id))
 
   test('Explorar and its count', async () => {
     const f = useReleases()
@@ -212,7 +237,9 @@ describe('every list has the work once', () => {
   test('the search, by the name and by either id', async () => {
     const f = useReleases()
     for (const query of ['Vila Serena', 'vi', ORIGINAL, RELEASE]) {
-      expect(ids((await f.ok(searchTitles({ query }))).titles)).toEqual([ORIGINAL])
+      expect(ids((await f.ok(searchTitles({ query }))).titles)).toEqual([
+        ORIGINAL,
+      ])
       const { shows } = await f.ok(searchCatalog({ query, kinds: ['show'] }))
       expect(ids(shows)).toEqual([ORIGINAL])
     }
@@ -254,7 +281,11 @@ describe('the page of each id', () => {
     const f = useReleases()
     await f.ok(personSeen({ ...vera(RELEASE), rating: '8/10' }))
     await f.ok(
-      markEpisodes({ person: 'vera', show: RELEASE, episodes: PARTS.slice(0, 3) }),
+      markEpisodes({
+        person: 'vera',
+        show: RELEASE,
+        episodes: PARTS.slice(0, 3),
+      }),
     )
     const shown = await f.ok(filmPage({ id: ORIGINAL, viewer: 'vera' }))
     const other = await f.ok(filmPage({ id: RELEASE, viewer: 'vera' }))

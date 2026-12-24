@@ -648,9 +648,7 @@ export const unheart = (
       self,
       (hearts, isTarget) =>
         Effect.succeed(
-          hearts.some(isTarget)
-            ? hearts.filter((h) => !isTarget(h))
-            : null,
+          hearts.some(isTarget) ? hearts.filter((h) => !isTarget(h)) : null,
         ),
     )
     return { target: input.target, hearted: false, new: changed }

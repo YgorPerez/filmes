@@ -462,14 +462,17 @@ const optional = (raw: string | null | undefined): string | null => {
 const itemsOf = (raw: readonly FilmListItemInput[]) =>
   Effect.gen(function* () {
     const { shown } = yield* otherReleases
-    const seen = new Set<string>()
-    const items: FilmListItem[] = []
+    const byWork = new Map<string, FilmListItem>()
     for (const i of raw) {
       const film = pyStrip(i.film)
-      if (seen.has(shown(film))) continue
-      seen.add(shown(film))
-      items.push({ film, note: optional(i.note) })
+      const before = byWork.get(shown(film))
+      if (before === undefined)
+        byWork.set(shown(film), { film, note: optional(i.note) })
+      // The other id of a work already there (#3377) brings only its note.
+      else if (before.film !== film && optional(i.note) !== null)
+        byWork.set(shown(film), { ...before, note: optional(i.note) })
     }
+    const items = [...byWork.values()]
     const max = (yield* Environment).weights.film_lists.max_films
     if (items.length > max)
       return yield* engineError(

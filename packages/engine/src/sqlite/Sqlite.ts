@@ -624,22 +624,23 @@ export const withRebuildFile = <A, E, R>(
     // Nothing asks before the Catálogo is in: only the user data's steps do.
     const releases = readReleases(proven)
     return Effect.acquireUseRelease(
-    openFile(path, false, releases),
-    (db) =>
-      Effect.gen(function* () {
-        // Defensive mode silently ignores journal_mode=OFF.
-        yield* attempt(() => {
-          db.enableDefensive(false)
-          try {
-            db.exec('PRAGMA journal_mode = OFF')
-          } finally {
-            db.enableDefensive(true)
-          }
-        })
-        return yield* use(makeConnection(db, releases))
-      }),
-    close,
-  )})
+      openFile(path, false, releases),
+      (db) =>
+        Effect.gen(function* () {
+          // Defensive mode silently ignores journal_mode=OFF.
+          yield* attempt(() => {
+            db.enableDefensive(false)
+            try {
+              db.exec('PRAGMA journal_mode = OFF')
+            } finally {
+              db.enableDefensive(true)
+            }
+          })
+          return yield* use(makeConnection(db, releases))
+        }),
+      close,
+    )
+  })
 
 /** The pairs `config/other_releases.toml` proves. */
 const provenReleases = ({ readConfig }: Environment['Service']) =>

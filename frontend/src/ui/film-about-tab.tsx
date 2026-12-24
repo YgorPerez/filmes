@@ -6,6 +6,7 @@ import {
   FilmLinks,
   FilmSynopsis,
   FilmViewWatch,
+  OtherRelease,
 } from './film-about'
 import { FilmViewDetails } from './film-details'
 import { WhyLines } from './film-reasons'
@@ -57,6 +58,7 @@ export function FilmAboutTab({
           {full && around}
           <FilmViewDetails details={fichaOf(page)} />
           <FilmLinks film={page.id} kind={page.kind} trailer={page.trailer} />
+          <OtherRelease page={page} />
         </div>
       </div>
     </div>

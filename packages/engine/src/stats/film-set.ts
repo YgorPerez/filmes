@@ -1,6 +1,11 @@
 import type { StatsKind } from './kind.ts'
 import { Effect } from 'effect'
-import { type Connection, type SqliteError, Sqlite, otherReleases } from '../sqlite/Sqlite.ts'
+import {
+  type Connection,
+  type SqliteError,
+  Sqlite,
+  otherReleases,
+} from '../sqlite/Sqlite.ts'
 import { isShownSql } from '../catalog/shown-entry.ts'
 import { num, text, numOrNull, textOrNull } from '../sqlite/row.ts'
 import { displayTitleSql, portugueseLabelSql } from '../catalog/title.ts'
