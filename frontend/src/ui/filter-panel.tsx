@@ -4,6 +4,7 @@ import type { Filters, Group, Option } from '@filmes/finder/discovery'
 import { GALLERY_PARAMS } from '@filmes/finder/filter-fields'
 import {
   EXPLORE_FILTERS,
+  FILTER_HINTS,
   RELEASE_FILTERS,
   TAPS_LEARNED,
   excludesAny,
@@ -180,12 +181,6 @@ const namesIn =
     )
   }
 
-const HINTS = {
-  servico: GALLERY.servicesHint,
-  oferta: GALLERY.offersHint,
-  classificacao: GALLERY.ageRatingHint,
-}
-
 /** "Ver 9 títulos", and "até" with a service on, which the count leaves out
  * (#1040). */
 const galleryWords = (n: number, filters: Filters) =>
@@ -240,7 +235,7 @@ export function GalleryPanel({
         ({ key }) => !visitor || !PERSONAL.includes(key),
       )}
       names={namesIn(named)}
-      hints={HINTS}
+      hints={FILTER_HINTS}
       count={count}
       words={galleryWords}
       // Dar notas lists what she has not seen, whatever she clears.
@@ -274,7 +269,7 @@ export function CasaPanel({
       initial={filters}
       groups={groups}
       names={namesIn(named)}
-      hints={HINTS}
+      hints={FILTER_HINTS}
       words={galleryWords}
       onLearn={(key, option) => onFound(groupOf(key) ?? key, option)}
     />

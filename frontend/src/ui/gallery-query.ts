@@ -482,8 +482,6 @@ export const GALLERY = {
   seenChipNo: 'Já vi? Não',
   /** The sheet's line under the services (#1177): why the button says
    * "até", in the visitor's words, not the sheet's own labels (#1239). */
-  servicesHint:
-    'Cada filme é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
   /** The row of logos over the grid (#1177): a tap turns the service's
    * filter on, another takes it out. */
   serviceRow: 'Onde assistir',

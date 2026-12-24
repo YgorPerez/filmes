@@ -519,23 +519,6 @@ function quickChip(
   }
 }
 
-/** Filtros' Rápidos (#2969) from the row's quick chips: Nota mínima and Já
- * vi, over the draft, saying of it what the row says once it applies. The
- * others are main facets, open as chips right under Rápidos (#3131). */
-export function quickOver(
-  chips: readonly ExploreQuickChip[],
-  search: GallerySearch,
-): ExploreQuickChip[] {
-  // Filtros has room for Já vi written out: no `next` there (#3173).
-  return chips.flatMap(({ id, name, single }) => {
-    if (id === 'rating')
-      return quickChip({ id, name, single, choices: ratingChoices(search) })
-    if (id === 'seen')
-      return quickChip({ id, name, single, choices: seenChoices(search) })
-    return []
-  })
-}
-
 /** The quick chips: Gênero, Ano, Nota mínima and, for a Pessoa, Onde
  * assistir and Já vi. */
 function quickChips(
