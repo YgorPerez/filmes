@@ -109,12 +109,16 @@ class FailureReportTest {
 
     /** The only source of the title plays. */
     private fun play(audio: String = "pt-BR", sources: String = "[1]") {
+        source(audio, sources)
+        become(Player.STATE_READY)
+    }
+
+    private fun source(audio: String = "pt-BR", sources: String = "[1]") {
         screen.answer(JSONObject().put("url", "https://fixture.test/1").put("next", 1).put("fileId", file).put("linkId", "link-1")
             .put("sources", JSONArray(sources)).put("audio", JSONArray().put(audio))
             .put("sourceDetails", JSONArray().put(JSONObject().put("next", 1).put("fileId", file)
                 .put("release", "Farol.2020.1080p.mkv").put("size", 7_000_000_000).put("codec", "HEVC").put("resolution", 1080)
                 .put("audio", JSONArray().put(audio)).put("addons", JSONArray().put("torrentio")))))
-        become(Player.STATE_READY)
     }
 
     private fun become(state: Int) {
@@ -227,6 +231,25 @@ class FailureReportTest {
         goOn(40)
         assertEquals("media_stalled", codes().single())
         assertEquals(1, screen.linksRead.size)
+    }
+
+    /** The source stops before its first frame and is tried again: the game goes on beside the choices (#3238). */
+    private fun aStallWhileLoadingKeepsTheGame() {
+        source()
+        become(Player.STATE_BUFFERING)
+        goOn(50)
+        assertEquals("media_stalled", codes().single())
+        val loading = screen.findViewById<android.view.ViewGroup>(android.R.id.content).allViews
+            .filterIsInstance<PlayerLoading>().single()
+        assertTrue(loading.action.isShown && loading.alternative.isShown)
+        assertTrue(loading.allViews.filterIsInstance<CutGame>().single().isShown)
+    }
+
+    @Test fun aStallWhileLoadingKeepsTheGameOnThePhone() = aStallWhileLoadingKeepsTheGame()
+
+    @Test fun aStallWhileLoadingKeepsTheGameOnTheTv() {
+        television()
+        aStallWhileLoadingKeepsTheGame()
     }
 
     @Test fun aTitleWithNoSoundIsReported() {

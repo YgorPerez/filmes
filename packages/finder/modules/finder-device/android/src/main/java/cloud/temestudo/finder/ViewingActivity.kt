@@ -1024,8 +1024,7 @@ open class ViewingActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!::overlay.isInitialized) return super.dispatchKeyEvent(event)
-        // The game asks for OK while it shows, before the choice that holds the focus; an arrow
-        // ends the game and hands OK back, and Back leaves.
+        // The game takes OK while it shows, until an arrow chooses a button; Back leaves.
         if (loading.startupKey(event, overlay.panel.isOpen || nextEpisode.offered)) return true
         if (loading.isShown && (loading.action.hasFocus() || loading.alternative.hasFocus()) &&
             event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER))
@@ -1282,7 +1281,7 @@ open class ViewingActivity : Activity() {
         loading.action.visibility = View.VISIBLE
         loading.alternative.text = "Cancelar"
         loading.alternative.visibility = if (another) View.VISIBLE else View.GONE
-        if (isTelevision() && !(another && loading.alternative.hasFocus())) loading.holdFocus()
+        if (isTelevision()) loading.holdFocus()
     }
 
     /** "Assistir em outro idioma": the files in her language stop, and any other plays. */
@@ -1326,7 +1325,7 @@ open class ViewingActivity : Activity() {
             finish()
         })
         loading.offer(if (choices.size > 1) "Escolher fonte" else "Tentar novamente", "Cancelar")
-        if (isTelevision() && !loading.alternative.hasFocus()) loading.action.requestFocus()
+        if (isTelevision()) loading.holdFocus()
     }
 
     /** Every half second of a play from the device: the engine starts by itself when no frame starts it. */
