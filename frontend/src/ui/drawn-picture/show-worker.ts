@@ -11,6 +11,7 @@ import {
   sharedNow,
   type Frame,
   type FromShow,
+  type ShowFailure,
   type Packet,
   type PictureFormat,
   type ToShow,
@@ -31,6 +32,9 @@ const STEP_BACK = 0.1
 /** Milliseconds between two looks at the clock while the browser asks for no
  * frame: a hidden page, or one that has no canvas yet. */
 const BEAT = 50
+/** The most seconds from one look to the next: past it this worker did not run,
+ * and neither did the film. The computer slept. */
+const LONGEST_BEAT = 1
 /** With no graphics card, the least part of its lines a picture keeps. */
 const LEAST_DETAIL = 0.5
 
@@ -57,6 +61,8 @@ class Show {
   /** From a seek until its frame is ready, only the thread that has it works:
    * the others would take the processor from it. */
   private catching = true
+  /** It ran since the last seek: a start may take a while. */
+  private started = false
   private hidden = false
   private stopped = false
   /** When the browser last asked for a frame. */
@@ -100,7 +106,7 @@ class Show {
     })
   }
 
-  private fail(reason: 'graphics' | 'slow' | 'format') {
+  private fail(reason: ShowFailure) {
     if (this.stopped) return
     this.stopped = true
     for (const lane of this.lanes) lane.close()
@@ -114,7 +120,12 @@ class Show {
       this.stretches.end()
       this.tick()
     },
-    reset: () => this.stretches.clear(),
+    reset: () => {
+      this.stretches.clear()
+      this.frames.clear()
+      // Their stretches are gone, and would never end.
+      for (const lane of this.lanes) lane.giveUp()
+    },
     evict: ({ before }) => this.stretches.evict(before),
     clock: (clock) => {
       // Said before a seek this worker already knows of: too old.
@@ -151,6 +162,7 @@ class Show {
     this.clock = { time, at: sharedNow(), rate: 0, wanted: 0 }
     this.held = true
     this.catching = true
+    this.started = false
     this.shown = undefined
     this.pace.restart()
   }
@@ -211,6 +223,7 @@ class Show {
       const next = this.stretches.from(due, READY)
       if (!ready || !next.every((time) => this.has(time))) return
       this.held = false
+      this.started = true
       tell({ type: 'go', seek: this.seeks })
       return
     }
@@ -230,7 +243,7 @@ class Show {
       .from(due, READY)
       .filter((next) => !this.has(next))
     this.leavePast(due)
-    if (missing[0] === due && !this.coming(due)) this.startOver()
+    if (this.gone(due, missing[0])) this.startOver()
     this.assign(due)
     for (const lane of this.working(due)) this.feed(lane, missing)
   }
@@ -266,9 +279,18 @@ class Show {
     return (
       this.lanes.some((lane) => lane.brings(due)) ||
       (this.stretches.at(due)?.taken === false &&
-        this.lanes.some(
-          ({ stretch }) => stretch === undefined || stretch.end <= due,
-        ))
+        this.lanes.some((lane) => lane.frees))
+    )
+  }
+
+  /** Whether nobody will bring the first frame that is `missing`. One after
+   * the frame of now may still wait for a thread, unless one had it already:
+   * then it was let go of, and the film would stand for it for good. */
+  private gone(due: number, missing?: number) {
+    if (missing === undefined || this.coming(missing)) return false
+    return (
+      missing === due ||
+      (this.held && this.stretches.at(missing)?.taken === true)
     )
   }
 
@@ -293,18 +315,27 @@ class Show {
     }
   }
 
+  /** Whether `time` should be on the screen: without its packets the film
+   * waits for the network. */
+  private showing(time: number) {
+    return this.clock.wanted && !this.hidden && this.stretches.sure(time)
+  }
+
   /** Goes on while the browser asks for no frame, and judges the pace. */
   private look() {
     if (this.stopped) return
     const now = sharedNow()
-    const seconds = (now - this.beat) / 1000
+    const seconds = Math.min((now - this.beat) / 1000, LONGEST_BEAT)
     this.beat = now
     if (now - this.asked > 4 * BEAT) this.tick()
-    const rate = this.stretches.rate(this.time())
-    if (!this.clock.wanted || this.hidden || !rate) return
+    const time = this.time()
+    const rate = this.stretches.rate(time)
+    if (!rate || !this.showing(time)) return
     // Faster than the film's own speed, a frame less is no slideshow.
     const speed = Math.min(1, this.clock.wanted)
-    if (this.pace.ran(seconds * speed, rate) === 'slow') this.fail('slow')
+    const behind = this.started ? seconds * (speed - this.clock.rate) : 0
+    if (this.pace.ran(seconds * speed, rate, behind) === 'slow')
+      this.fail('slow')
     else if (this.pace.paintsLate(rate)) this.simplify()
   }
 

@@ -1,27 +1,85 @@
 // The clips of the picture the page draws itself (spec #3157): HEVC in HDR10
-// or in HLG, with German AAC at 880 Hz first and English at 440 Hz second.
+// or in HLG, with the sounds `CLIPS` gives each, a tone of their own.
 // The left half is #c85028 and the right half #808080, as an ordinary screen
 // shows them with its white at 203 cd/m² (ITU-R BT.2408); along the top, on
 // black, a white box says the time: its left edge is `BOX_PER_SECOND` of the
-// width further each second.
+// width further each second, and it starts over every `BOX_SECONDS`.
 //
-//   node e2e/hdr-clip.ts <out.mkv> <pq|hlg> [seconds]
+//   node e2e/hdr-clip.ts <folder> <name>
 //
-// The committed clips are `hdr-tracks.mkv pq 20` and `hlg-tracks.mkv hlg 8`.
 // Plain `node` with the ffmpeg on the PATH; the e2e only reads the result.
 
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
+import { join } from 'node:path'
 
 export const LEFT = [0xc8, 0x50, 0x28] as const
 export const RIGHT = [0x80, 0x80, 0x80] as const
-export const BOX_PER_SECOND = 1 / 20
+export const BOX_SECONDS = 20
+export const BOX_PER_SECOND = 1 / BOX_SECONDS
 
 const WIDTH = 640
 const HEIGHT = 360
 const FPS = 24
 const STRIP = 40
 const BOX = 32
+
+type Transfer = 'pq' | 'hlg'
+type Sound = {
+  language: string
+  tone: number
+  /** What FFmpeg encodes it with. */
+  codec?: string[]
+  /** As long as the picture, unless given. */
+  seconds?: number
+}
+type Clip = {
+  transfer: Transfer
+  seconds: number
+  /** Frames from a keyframe to the next. */
+  keyframes?: number
+  /** x265's, the lower the better. */
+  quality?: number
+  sounds: Sound[]
+}
+
+const GERMAN: Sound = { language: 'ger', tone: 880 }
+const ENGLISH: Sound = { language: 'eng', tone: 440 }
+
+/** The committed clips, by name. */
+const CLIPS: Record<string, Clip> = {
+  'hdr-tracks': { transfer: 'pq', seconds: 20, sounds: [GERMAN, ENGLISH] },
+  'hlg-tracks': { transfer: 'hlg', seconds: 8, sounds: [GERMAN, ENGLISH] },
+  // Every frame is a keyframe, for longer than the page reads ahead.
+  'hdr-intra': {
+    transfer: 'pq',
+    seconds: 36,
+    keyframes: 1,
+    quality: 36,
+    sounds: [GERMAN],
+  },
+  // The sounds of a disc.
+  'hdr-disc': {
+    transfer: 'pq',
+    seconds: 8,
+    sounds: [
+      { ...GERMAN, codec: ['dca', '-strict', '-2', '-b:a', '256k'] },
+      { ...ENGLISH, codec: ['truehd', '-strict', '-2'] },
+      { language: 'ger', tone: 1320, codec: ['ac3', '-b:a', '64k'] },
+    ],
+  },
+  // One sound longer than the picture, one shorter, both by more than the
+  // page reads ahead; and 10 s from a keyframe to the next.
+  'hdr-long': {
+    transfer: 'pq',
+    seconds: 80,
+    keyframes: 240,
+    sounds: [
+      { ...GERMAN, seconds: 116, codec: ['aac', '-b:a', '24k'] },
+      { ...ENGLISH, seconds: 40, codec: ['aac', '-b:a', '24k'] },
+    ],
+  },
+}
 
 /** Light, in cd/m², to an HDR10 signal (SMPTE ST 2084). */
 function pq(light: number) {
@@ -36,7 +94,7 @@ const hlg = (scene: number) =>
     : 0.17883277 * Math.log(12 * scene - 0.28466892) + 0.55991073
 
 /** The luma and chroma, in 10 bits, of a color of an ordinary screen. */
-function code(color: readonly number[], transfer: 'pq' | 'hlg') {
+function code(color: readonly number[], transfer: Transfer) {
   const [r, g, b] = color.map((level) => 203 * (level / 255) ** 2.4)
   const wide = [
     0.6274 * r! + 0.3293 * g! + 0.0433 * b!,
@@ -58,14 +116,14 @@ function code(color: readonly number[], transfer: 'pq' | 'hlg') {
 }
 
 /** The planes of the frame at `time`, one after the other. */
-function frame(time: number, transfer: 'pq' | 'hlg') {
+function frame(time: number, transfer: Transfer) {
   const [left, right, black, white] = [
     LEFT,
     RIGHT,
     [0, 0, 0],
     [255, 255, 255],
   ].map((color) => code(color, transfer))
-  const from = Math.round(time * BOX_PER_SECOND * WIDTH)
+  const from = Math.round((time % BOX_SECONDS) * BOX_PER_SECOND * WIDTH)
   const at = (x: number, y: number) => {
     if (y >= STRIP) return x < WIDTH / 2 ? left! : right!
     return x >= from && x < from + BOX ? white! : black!
@@ -83,14 +141,34 @@ function frame(time: number, transfer: 'pq' | 'hlg') {
   )
 }
 
-async function make(out: string, transfer: 'pq' | 'hlg', seconds: number) {
+async function make(
+  out: string,
+  { transfer, seconds, keyframes = 48, quality = 16, sounds }: Clip,
+) {
   const curve = transfer === 'pq' ? 'smpte2084' : 'arib-std-b67'
-  const tone = (frequency: number) => [
+  const inputs = sounds.flatMap(({ tone, seconds: own = seconds }) => [
     '-f',
     'lavfi',
     '-i',
-    `sine=f=${frequency}:r=48000:d=${seconds}`,
-  ]
+    `sine=f=${tone}:r=48000:d=${own}`,
+  ])
+  const tracks = sounds.flatMap(
+    ({ language, codec = ['aac', '-b:a', '48k'] }, index) => {
+      const [name, ...options] = codec
+      return [
+        '-map',
+        `${index + 1}:a`,
+        `-c:a:${index}`,
+        name!,
+        // Each option of a codec is of its own track.
+        ...options.map((option) =>
+          option === '-b:a' ? `-b:a:${index}` : option,
+        ),
+        `-metadata:s:a:${index}`,
+        `language=${language}`,
+      ]
+    },
+  )
   const ffmpeg = spawn(
     'ffmpeg',
     [
@@ -108,14 +186,9 @@ async function make(out: string, transfer: 'pq' | 'hlg', seconds: number) {
       String(FPS),
       '-i',
       'pipe:0',
-      ...tone(880),
-      ...tone(440),
+      ...inputs,
       '-map',
       '0:v',
-      '-map',
-      '1:a',
-      '-map',
-      '2:a',
       '-vf',
       `setparams=range=tv:color_primaries=bt2020:color_trc=${curve}:colorspace=bt2020nc`,
       '-c:v',
@@ -123,22 +196,18 @@ async function make(out: string, transfer: 'pq' | 'hlg', seconds: number) {
       '-preset',
       'medium',
       '-crf',
-      '16',
+      String(quality),
       '-x265-params',
-      `log-level=error:keyint=48:min-keyint=48:scenecut=0:repeat-headers=1:colorprim=bt2020:transfer=${curve}:colormatrix=bt2020nc${transfer === 'pq' ? ':hdr10=1' : ''}`,
-      '-c:a',
-      'aac',
-      '-b:a',
-      '48k',
+      `log-level=error:info=0:keyint=${keyframes}:min-keyint=${keyframes}:scenecut=0:repeat-headers=1:colorprim=bt2020:transfer=${curve}:colormatrix=bt2020nc${transfer === 'pq' ? ':hdr10=1' : ''}`,
+      ...tracks,
       '-ac',
       '1',
-      '-metadata:s:a:0',
-      'language=ger',
-      '-metadata:s:a:1',
-      'language=eng',
+      // Where each keyframe is, at the start: a slow page reads no end.
+      '-cues_to_front',
+      '1',
       out,
     ],
-    { stdio: ['pipe', 'inherit', 'inherit'] },
+    { stdio: ['pipe', 'inherit', 'inherit'], windowsHide: true },
   )
   const exit = once(ffmpeg, 'exit')
   for (let index = 0; index < seconds * FPS; index++)
@@ -150,8 +219,11 @@ async function make(out: string, transfer: 'pq' | 'hlg', seconds: number) {
 }
 
 if (import.meta.main) {
-  const [out, transfer, seconds = '20'] = process.argv.slice(2)
-  if (!out || (transfer !== 'pq' && transfer !== 'hlg'))
-    throw new Error('usage: hdr-clip.ts <out.mkv> <pq|hlg> [seconds]')
-  await make(out, transfer, Number(seconds))
+  const [folder, name] = process.argv.slice(2)
+  const clip = CLIPS[name ?? '']
+  if (!folder || !clip)
+    throw new Error(
+      `usage: hdr-clip.ts <folder> <${Object.keys(CLIPS).join('|')}>`,
+    )
+  await make(join(folder, name + '.mkv'), clip)
 }

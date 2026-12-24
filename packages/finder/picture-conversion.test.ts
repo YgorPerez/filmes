@@ -175,3 +175,35 @@ void test('a picture the browser decodes is left to it', async (t) => {
     way: 'copied',
   })
 })
+
+void test('no picture is decoded by the page on a phone, on few threads, or once it fell behind a film', async (t) => {
+  withWebgl(t)
+  const film = {
+    codec: 'hevc',
+    decoded: false,
+    height: 1080,
+    rotation: 0,
+    hdr: false,
+  }
+  const pictures = [
+    film,
+    { ...film, hdr: true, transfer: 'pq' },
+    { ...film, hdr: true, transfer: 'hlg' },
+    { ...film, dolbyVision: 'metadata' as const },
+  ]
+  const behind = await page(t, DESKTOP, 8)
+  for (const picture of pictures) assert.ok(behind.pictureWay(picture))
+  behind.pictureFailed('slow')
+  for (const device of [
+    behind,
+    await page(t, DESKTOP, 2),
+    await page(t, 'Mozilla/5.0 (Linux; Android 16) Mobile', 8),
+  ]) {
+    for (const picture of pictures)
+      assert.equal(device.pictureWay(picture), undefined)
+    // What the browser decodes takes nothing of the page.
+    assert.deepEqual(device.pictureWay({ ...film, decoded: true }), {
+      way: 'copied',
+    })
+  }
+})

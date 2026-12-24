@@ -1,15 +1,52 @@
 import type { Locator, Page } from '@playwright/test'
 import { GOOGLE_PORT } from './servers'
-import { BOX_PER_SECOND, LEFT, RIGHT } from './hdr-clip'
+import { BOX_PER_SECOND, BOX_SECONDS, LEFT, RIGHT } from './hdr-clip'
 import { shownSubtitle } from './playback-support'
 import { expect, reactHydrated } from './support'
 
 // A film whose file has tracks the page reads itself, and what the speaker
-// gets of it (`embedded-audio.e2e.ts`, `extension.e2e.ts`).
+// gets of it (`embedded-audio.e2e.ts`, `drawn-picture.e2e.ts`,
+// `extension.e2e.ts`).
 
 export const ENGLISH = 440
 export const GERMAN = 880
 export const COMMENTARY = 1320
+
+/** She stopped at `position`, in ms, and nothing she does here is saved. */
+async function saveNothing(page: Page, position: number) {
+  await page.route('**/api/tv/posicao', (route) => {
+    const sample = route.request().postDataJSON() as { position?: number }
+    return route.fulfill({
+      json: { position: sample.position ?? position, revisions: [] },
+    })
+  })
+  await page.route('**/api/tv/assistida', (route) =>
+    route.fulfill({ json: {} }),
+  )
+}
+
+const clipUrl = (file: string) =>
+  new URL(file, `http://localhost:${GOOGLE_PORT}/`).href
+
+/** Each episode, by its id, plays its file, which the page may read. */
+export async function serveEpisodes(page: Page, files: Record<string, string>) {
+  await saveNothing(page, 0)
+  await page.route('**/api/tv/resolver', async (route) => {
+    const { episodeId } = route.request().postDataJSON() as {
+      episodeId: string
+    }
+    const original = (await (await route.fetch()).json()) as object
+    const file = files[episodeId]!
+    await route.fulfill({
+      json: {
+        ...original,
+        url: clipUrl(file),
+        remux: file.endsWith('.mkv'),
+        sourceDetails: undefined,
+      },
+    })
+  })
+}
 
 /** The film plays `file` from the stand-in server; nothing she does here is
  * saved, so the phone and the desktop runs share no position. */
@@ -43,18 +80,10 @@ export async function playFile(
     next?: string
   } = {},
 ) {
-  await page.route('**/api/tv/posicao', (route) => {
-    const sample = route.request().postDataJSON() as { position?: number }
-    return route.fulfill({
-      json: { position: sample.position ?? position, revisions: [] },
-    })
-  })
-  await page.route('**/api/tv/assistida', (route) =>
-    route.fulfill({ json: {} }),
-  )
+  await saveNothing(page, position)
   let given = file
   await page.route('**/api/tv/resolver', async (route) => {
-    const url = new URL(given, `http://localhost:${GOOGLE_PORT}/`).href
+    const url = clipUrl(given)
     given = next
     const original = (await (await route.fetch()).json()) as object
     await route.fulfill({
@@ -287,8 +316,9 @@ async function timeShown(video: Locator, { y, perSecond } = HDR_BOX) {
 /** The picture is the one of the film's own time, to a frame or two: a
  * screenshot of a film that plays takes a moment. */
 export async function expectPictureOf(video: Locator, time: number) {
+  const box = (time - 0.001) % BOX_SECONDS
   await expect
-    .poll(async () => Math.abs((await timeShown(video)) - time))
+    .poll(async () => Math.abs((await timeShown(video)) - box))
     .toBeLessThan(0.1)
 }
 
@@ -336,4 +366,44 @@ export async function expectDolbyFrame(video: Locator, time: number) {
 export async function expectClipColors(video: Locator) {
   await expectColor(video, [0.25, 0.5], LEFT)
   await expectColor(video, [0.75, 0.5], RIGHT)
+}
+
+/** Runs `code` first in the worker that shows a drawn picture. */
+const inShow = (page: Page, code: string) =>
+  page.context().route('**/show-worker*.js', async (route) => {
+    const response = await route.fetch()
+    const body = `{ ${code} }\n` + (await response.text())
+    await route.fulfill({ response, body })
+  })
+
+/** The page decodes some 70% of a film's 24 frames a second, as a slow
+ * computer does: a thread takes 62 ms for each packet, and between keyframes
+ * far apart (hdr-long.mkv) only one works. */
+export const slowDecoder = (page: Page) =>
+  inShow(
+    page,
+    `self.Worker = class extends Worker {
+      free = 0
+      postMessage(message, transfer) {
+        const now = performance.now()
+        const work = message.type === 'decode' ? 62 : 0
+        this.free = Math.max(this.free, now) + work
+        setTimeout(() => super.postMessage(message, transfer), this.free - now)
+      }
+    }`,
+  )
+
+/** The computer sleeps for an hour when the function it gives is called: the
+ * clocks of the page and of the drawn picture jump together. */
+export async function sleeper(page: Page) {
+  const jump = `const now = performance.now.bind(performance)
+    let slept = 0
+    performance.now = () => now() + slept
+    new BroadcastChannel('sleep').onmessage = () => (slept += 3_600_000)`
+  await page.addInitScript(`{ ${jump} }`)
+  await inShow(page, jump)
+  return () =>
+    page.evaluate(() => {
+      new BroadcastChannel('sleep').postMessage('')
+    })
 }

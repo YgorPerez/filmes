@@ -5,7 +5,6 @@
 
 import type { Conversion } from '@filmes/finder/converted-file'
 import { leaveLink, neutralLink, readsLink } from '@filmes/finder/extension'
-import { pictureFailed } from '@filmes/finder/picture-conversion'
 import type {
   EmbeddedFile,
   EmbeddedPlayback,
@@ -148,7 +147,6 @@ class LinkFile implements EmbeddedFile {
     let playback: EmbeddedPlayback | undefined
     const leave = async (reason: SwitchFailure) => {
       const place = placeOf(element, { way, at: time })
-      pictureFailed(reason)
       // Its reads end, and so does what it does on a seek.
       playback?.stop()
       playback = await this.follow(place, element, track, lost)

@@ -39,6 +39,7 @@ import {
 import { audioRole } from '@filmes/finder/embedded-audio'
 import {
   DOLBY_VISION,
+  pictureFailed,
   pictureWay,
   type DolbyVision,
 } from '@filmes/finder/picture-conversion'
@@ -54,8 +55,9 @@ import {
 } from './embedded-file'
 import {
   conversion,
+  encoder,
   playsNatively,
-  type Conversion,
+  type Encoder,
 } from './embedded-audio-convert'
 import {
   pictureConversion,
@@ -73,8 +75,18 @@ const CACHE_BYTES = 16 * 1024 * 1024
  * watch, so the stream goes on soon after the connection is back, as the
  * browser's own does for a direct file. */
 const RECONNECT_SECONDS = Array.from({ length: 15 }, () => 1)
-/** The start of a file, where what it says of its tracks is. */
+/** The start of a file, where what it says of its tracks usually is. */
 const HEAD_BYTES = 256 * 1024
+/** The most an MP4 says of its tracks. */
+const MOOV_BYTES = 32 * 1024 * 1024
+/** The parts of an MP4 passed over before the one with its tracks. */
+const MP4_PARTS = 16
+/** Seconds of silence written at a time after the sound's end. */
+const SILENCE = 0.25
+const SILENCE_RATE = 48_000
+
+/** `moov`, the part of an MP4 that tells of its tracks. */
+const MOOV = 0x6d6f6f76
 
 /** Seconds behind the latest copied packet that may not be in the buffer
  * yet: the fragment being written. */
@@ -160,11 +172,38 @@ class Reader {
   /** Whether the file says it is in Dolby Vision, in the record a browser
    * looks for: `dvcC` or `dvvC`, by either container's name for it. */
   async tellsDolbyVision() {
-    const headers = { range: `bytes=0-${HEAD_BYTES - 1}` }
+    const says = (bytes?: Uint8Array) =>
+      /dv[cv]C/.test(new TextDecoder('latin1').decode(bytes))
+    if (says(await this.bytes(0, HEAD_BYTES))) return true
+    return (await this.input.getFormat()) === MP4 && says(await this.moov())
+  }
+
+  /** What an MP4 says of its tracks: after the film in many. */
+  private async moov() {
+    let from = 0
+    for (let parts = 0; parts < MP4_PARTS; parts++) {
+      const header = await this.bytes(from, 16)
+      if (header?.length !== 16) return undefined
+      const view = new DataView(header.buffer)
+      const short = view.getUint32(0)
+      const size = short === 1 ? Number(view.getBigUint64(8)) : short
+      if (view.getUint32(4) === MOOV)
+        return this.bytes(from, Math.min(size || MOOV_BYTES, MOOV_BYTES))
+      // The last one may leave its size out.
+      if (size < 8) return undefined
+      from += size
+    }
+    return undefined
+  }
+
+  /** `size` bytes of the file, or fewer at its end; undefined from a server
+   * that would send all of it. */
+  private async bytes(from: number, size: number) {
+    const headers = { range: `bytes=${from}-${from + size - 1}` }
     const answer = await fetch(this.url, { headers })
-    if (!answer.ok) return false
-    const head = new TextDecoder('latin1').decode(await answer.arrayBuffer())
-    return /dv[cv]C/.test(head)
+    if (answer.status === 206) return new Uint8Array(await answer.arrayBuffer())
+    await answer.body?.cancel()
+    return undefined
   }
 
   dispose() {
@@ -275,7 +314,9 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
 type Pair = {
   video: InputVideoTrack
   audio: InputAudioTrack
-  conversion?: Conversion
+  conversion?: Encoder
+  /** The MSE codec of the picture, unless it is drawn. */
+  picture?: string
   pictures?: PictureConversion
   drawn?: PictureFormat
 }
@@ -295,16 +336,20 @@ type Chosen = {
 async function prepare({ video, audio, convert, dolby }: Chosen) {
   const { codec: picture, pictures, drawn } = await picturePlay(video, dolby)
   const converted = convert ? await convertedAudio(audio) : undefined
-  const sound = converted?.codec ?? (await audio.getCodecParameterString())
-  const type = drawn
+  const pair = { video, audio, conversion: converted, picture, pictures, drawn }
+  const type = await typeOf(pair)
+  if (!type || !MediaSource.isTypeSupported(type))
+    throw new EmbeddedSwitchError('format')
+  return { type, pair }
+}
+
+/** What MSE calls the stream of the pair. */
+async function typeOf({ audio, conversion, picture, drawn }: Pair) {
+  const sound = conversion?.codec ?? (await audio.getCodecParameterString())
+  if (!sound) return undefined
+  return drawn
     ? `audio/mp4; codecs="${sound}"`
     : `video/mp4; codecs="${picture}, ${sound}"`
-  if (!sound || !MediaSource.isTypeSupported(type))
-    throw new EmbeddedSwitchError('format')
-  return {
-    type,
-    pair: { video, audio, conversion: converted, pictures, drawn },
-  }
 }
 
 /** Whether MSE takes the video alone, as it is. */
@@ -342,6 +387,15 @@ async function picturePlay(
   return { codec: pictures.codec, pictures }
 }
 
+/** The pair past the end of its sound: the silence goes through an encoder,
+ * whatever the sound was in. */
+async function silenced(pair: Pair): Promise<Pair> {
+  const conversion =
+    pair.conversion ?? (await encoder(pair.audio.numberOfChannels))
+  if (!conversion) throw new EmbeddedSwitchError('format')
+  return { ...pair, conversion }
+}
+
 /** How to convert `audio`, or the switch fails as `conversion`. */
 async function convertedAudio(audio: InputAudioTrack) {
   const converted = await conversion(audio)
@@ -362,7 +416,7 @@ async function begin(
   try {
     await attach(element, media)
     media.duration = duration
-    stream.open(media.addSourceBuffer(type))
+    stream.open(media.addSourceBuffer(type), type)
     // Nobody sees the element a switch of audio is tried on.
     if (pair.drawn && element.isConnected) stream.draw(pair.drawn)
   } catch (error) {
@@ -414,6 +468,7 @@ async function runs(pair: Pair, from: number) {
     (await videoSink.getFirstKeyPacket())
   if (!key) return undefined
   return {
+    start: key.timestamp,
     pictures: pair.pictures?.packets(key.timestamp) ?? videoSink.packets(key),
     sounds: pair.conversion
       ? decoded(pair.audio, key.timestamp)
@@ -421,7 +476,11 @@ async function runs(pair: Pair, from: number) {
   }
 }
 
-type Next = IteratorResult<{ timestamp: number }, unknown>
+type Next = IteratorResult<Sound, unknown>
+
+const soundLeft = (
+  sound: Next | undefined,
+): sound is IteratorYieldResult<Sound> => sound !== undefined && !sound.done
 
 /** Whether the next picture goes before the next sound. */
 function pictureFirst(
@@ -429,28 +488,56 @@ function pictureFirst(
   sound: Next | undefined,
 ): picture is IteratorYieldResult<EncodedPacket> {
   if (picture.done) return false
-  return (
-    !sound || sound.done || picture.value.timestamp <= sound.value.timestamp
-  )
+  return !soundLeft(sound) || picture.value.timestamp <= sound.value.timestamp
 }
 
 type Item =
   | { kind: 'video'; item: EncodedPacket }
   | { kind: 'audio'; item: Sound }
+  | { kind: 'silence'; item: AudioSample }
 
-/** Both tracks in one run, by time, from the keyframe at or before `from`. */
-async function* interleave(pair: Pair, from: number): AsyncGenerator<Item> {
+const silence = (timestamp: number) =>
+  new AudioSample({
+    format: 'f32',
+    sampleRate: SILENCE_RATE,
+    numberOfChannels: 1,
+    timestamp,
+    data: new Float32Array(SILENCE * SILENCE_RATE),
+  })
+
+/** Silence from `heard` to `until`; returns where it ends. */
+function* silences(heard: number, until: number): Generator<Item, number> {
+  for (; heard < until; heard += SILENCE)
+    yield { kind: 'silence', item: silence(heard) }
+  return heard
+}
+
+/** Both tracks in one run, by time, from the keyframe at or before `from`.
+ * `pictured` hears that the pictures ended: the sound may go on. */
+async function* interleave(
+  pair: Pair,
+  from: number,
+  pictured: () => void,
+): AsyncGenerator<Item> {
   const run = await runs(pair, from)
   if (!run) return
   const { pictures, sounds } = run
   try {
     let picture = await pictures.next()
     let sound = await sounds?.next()
-    while (!picture.done || (sound && !sound.done)) {
+    /** Where the sound written so far ends. */
+    let heard = run.start
+    while (!picture.done || soundLeft(sound)) {
       if (pictureFirst(picture, sound)) {
+        // A drawn picture has no clock but the sound.
+        const { timestamp, duration } = picture.value
+        if (pair.drawn && !soundLeft(sound))
+          heard = yield* silences(heard, timestamp + duration)
         yield { kind: 'video', item: picture.value }
         picture = await pictures.next()
-      } else if (sound && !sound.done) {
+        if (picture.done) pictured()
+      } else if (soundLeft(sound)) {
+        heard = Math.max(heard, sound.value.timestamp + sound.value.duration)
         yield { kind: 'audio', item: sound.value }
         sound = await sounds!.next()
       }
@@ -543,6 +630,8 @@ class Pace {
 
 class Stream {
   private buffer?: SourceBuffer
+  /** What the buffer takes now. */
+  private type?: string
   private run?: AbortController
   /** Where the copy in flight started, and the latest time it reached. */
   private from = 0
@@ -570,8 +659,9 @@ class Stream {
     this.current = pair
   }
 
-  open(buffer: SourceBuffer) {
+  open(buffer: SourceBuffer, type: string) {
     this.buffer = buffer
+    this.type = type
     buffer.mode = 'segments'
     const { signal } = this.stopped
     this.element.addEventListener('seeking', () => this.followSeek(), {
@@ -588,6 +678,7 @@ class Stream {
   }
 
   private fail(failure: EmbeddedSwitchError) {
+    pictureFailed(failure.reason)
     this.failure = failure
     if (this.lost) this.lost(failure)
     else this.failed?.(failure)
@@ -648,32 +739,48 @@ class Stream {
   private async copy(from: number, signal: AbortSignal) {
     const pair = await this.current
     if (signal.aborted) return
-    const remux = await this.remux(pair, signal)
+    let remux = await this.remux(pair, signal)
+    let silent = false
+    /** After the film's own sound, a new MP4 carries the silence. */
+    const hush = async () => {
+      if (silent) return
+      silent = true
+      await remux.finalize()
+      remux = await this.remux(await silenced(pair), signal)
+    }
+    // Its last frames come out only then.
+    const pictured = () => {
+      if (!signal.aborted) this.drawing?.end()
+    }
     const pace = pair.pictures && new Pace()
-    for await (const { kind, item } of interleave(pair, from)) {
+    for await (const { kind, item } of interleave(pair, from, pictured)) {
       if (kind === 'video') pace?.made(item.timestamp)
       const waited = performance.now()
       await this.room(item.timestamp, signal)
       pace?.rested(performance.now() - waited)
       if (signal.aborted) {
-        if (kind === 'audio') release(item)
+        release(item)
         return
       }
       this.reached = Math.max(this.reached, item.timestamp)
+      if (kind === 'silence') await hush()
       if (kind === 'video') await remux.video(item)
       else await remux.audio(item)
     }
     if (signal.aborted) return
-    this.drawing?.end()
     await remux.finalize()
     await this.end(signal)
   }
 
   /** The fragmented MP4 the copy writes into the buffer; `signal` cancels it. */
   private async remux(pair: Pair, signal: AbortSignal) {
+    const type = await typeOf(pair)
     const target = new AppendOnlyStreamTarget(
       new WritableStream<Uint8Array>({
-        write: (chunk) => this.append(chunk, signal),
+        write: async (chunk) => {
+          await this.take(type!, signal)
+          await this.append(chunk, signal)
+        },
       }),
     )
     const output = new Output({
@@ -778,6 +885,15 @@ class Stream {
     )
     change(buffer)
     await done
+  }
+
+  /** The buffer takes `type` from here on. */
+  private async take(type: string, signal: AbortSignal) {
+    if (type === this.type) return
+    await this.idle()
+    if (signal.aborted || this.stopped.signal.aborted) return
+    this.buffer?.changeType(type)
+    this.type = type
   }
 
   /** What is BEHIND seconds before the playhead goes first. */

@@ -2,14 +2,13 @@
 // (page.ts), the worker that shows the frames (show-worker.ts) and its decoder
 // threads (lane-worker.ts).
 
+import type { Transfer } from '@filmes/finder/picture-conversion'
 import type { DolbyMetadata } from './dolby-metadata'
+
+export type { Transfer }
 
 /** Milliseconds of a clock that every thread shares. */
 export const sharedNow = () => performance.timeOrigin + performance.now()
-
-/** How the picture's signal becomes light: by a curve of its own, or by the
- * metadata of each frame. */
-export type Transfer = 'pq' | 'hlg' | 'dolby-vision'
 
 /** What the decoder and the painter need to know of a film's picture. */
 export type PictureFormat = {
@@ -58,12 +57,14 @@ export type ToShow =
   /** The pixels the picture takes on the screen. */
   | { type: 'size'; width: number; height: number }
 
+export type ShowFailure = 'graphics' | 'slow' | 'format'
+
 export type FromShow =
   /** No frame is ready for the element's time. */
   | { type: 'hold'; seek: number }
   /** The frame of the time is on the screen, and the next ones are ready. */
   | { type: 'go'; seek: number }
-  | { type: 'failed'; reason: 'graphics' | 'slow' | 'format' }
+  | { type: 'failed'; reason: ShowFailure }
 
 /** A decoded frame as the graphics card takes it: half floats from 0 to 1,
  * blue and red side by side in the chroma. */

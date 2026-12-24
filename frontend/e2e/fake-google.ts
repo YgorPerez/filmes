@@ -10,6 +10,7 @@
 
 import { readFileSync } from 'node:fs'
 import { createHash, randomBytes } from 'node:crypto'
+import { setTimeout as sleep } from 'node:timers/promises'
 import {
   createServer,
   type IncomingMessage,
@@ -261,9 +262,17 @@ function metadataOf(clip: Buffer) {
   return found
 }
 
-/** The clips made of dv5-tracks.mkv: without the record that says what it is,
- * and with one bit of a frame's metadata wrong, the first or one after 5 s. */
-const DV5: Partial<Record<string, (clip: Buffer) => void>> = {
+/** The clips made of dv5-tracks: the MKV without the record that says what it
+ * is, and with one bit of a frame's metadata wrong, the first or one after
+ * 5 s; the MP4 with what it says of its tracks further on. */
+const DV5: Partial<Record<string, (clip: Buffer) => Buffer | void>> = {
+  '/dv5-late.mp4': (clip) => {
+    const moov = clip.lastIndexOf('moov') - 4
+    const free = Buffer.alloc(400_000)
+    free.writeUInt32BE(free.length)
+    free.write('free', 4)
+    return Buffer.concat([clip.subarray(0, moov), free, clip.subarray(moov)])
+  },
   '/dv5-silent.mkv': (clip) => {
     clip.fill(0, clip.indexOf('dvcC'), clip.indexOf('dvcC') + 4)
   },
@@ -277,23 +286,50 @@ const DV5: Partial<Record<string, (clip: Buffer) => void>> = {
 
 function clipAt(path: string): Buffer {
   const change = DV5[path]
-  const clip = readFileSync(
-    new URL(change ? './dv5-tracks.mkv' : '.' + path, import.meta.url),
-  )
-  change?.(clip)
-  return clip
+  const file = change ? './dv5-tracks' + path.slice(-4) : '.' + path
+  const clip = readFileSync(new URL(file, import.meta.url))
+  return change?.(clip) ?? clip
 }
 
+/** The most of a slow clip that its start gets at once. */
+const BURST = 100_000
+
+/** Sends `bytes` as a connection of `rate` bytes a second does, after the
+ * first `burst` of them. */
+async function trickle(
+  bytes: Buffer,
+  rate: number,
+  burst: number,
+  response: ServerResponse,
+) {
+  const step = Math.ceil(rate / 10)
+  response.write(bytes.subarray(0, burst))
+  for (let at = burst; at < bytes.length && !response.destroyed; at += step) {
+    response.write(bytes.subarray(at, at + step))
+    await sleep(100)
+  }
+  response.end()
+}
+
+/** The first and last byte `range` asks for, of a clip of `length`. */
+function asked(range: string | undefined, length: number) {
+  const [, from, to] = /^bytes=(\d+)-(\d*)/.exec(range ?? '') ?? []
+  return {
+    start: Number(from ?? 0),
+    end: Math.min(to ? Number(to) : length - 1, length - 1),
+  }
+}
+
+/** The clip at `path`, as fast as it goes unless the page's address of it has
+ * a `rate`. */
 function serveClip(
   path: string,
   range: string | undefined,
   response: ServerResponse,
-  cors = true,
+  { cors = true, rate = 0 } = {},
 ) {
   const clip = clipAt(path)
-  const [, from, to] = /^bytes=(\d+)-(\d*)/.exec(range ?? '') ?? []
-  const start = Number(from ?? 0)
-  const end = Math.min(to ? Number(to) : clip.length - 1, clip.length - 1)
+  const { start, end } = asked(range, clip.length)
   if (range)
     response.setHeader('content-range', `bytes ${start}-${end}/${clip.length}`)
   response.writeHead(range ? 206 : 200, {
@@ -306,7 +342,9 @@ function serveClip(
       'access-control-expose-headers': 'content-range',
     }),
   })
-  response.end(clip.subarray(start, end + 1))
+  const bytes = clip.subarray(start, end + 1)
+  if (rate) return trickle(bytes, rate, start ? 0 : BURST, response)
+  response.end(bytes)
 }
 
 /** The clips the fake serves by range. 720.mkv muxes fixture.webm with a
@@ -322,7 +360,11 @@ function serveClip(
  * releases have, German AAC at 880 Hz first and English at 440 Hz second.
  * hdr-tracks.mkv runs 20 s of HEVC in HDR10 (#3138) and hlg-tracks.mkv 8 s of
  * it in HLG (#3159): two known colors under a box that says the time, with the
- * same two sounds (hdr-clip.ts).
+ * same two sounds (hdr-clip.ts). hdr-intra.mkv is 36 s of it, every frame a
+ * keyframe; hdr-disc.mkv 8 s with German DTS at 880 Hz, English TrueHD at
+ * 440 Hz and German AC-3 at 1320 Hz; hdr-long.mkv 80 s with 116 s of German
+ * and 40 s of English.
+ * mpeg2-tracks.mkv is 2 s of MPEG-2, which no browser decodes, and AAC.
  * The dv files are 6 s in Dolby Vision (#3160), with those two sounds and
  * colors: dv81 and dv84 over a base layer in HDR10 and in HLG, dv5 with none
  * (dovi_tool wrote their metadata, and mkvmerge the files), dv5-tracks.mp4 the
@@ -352,7 +394,11 @@ const CLIPS = new Set([
   '/dts-tracks.mkv',
   '/hevc-tracks.mkv',
   '/hdr-tracks.mkv',
+  '/hdr-intra.mkv',
+  '/hdr-disc.mkv',
+  '/hdr-long.mkv',
   '/hlg-tracks.mkv',
+  '/mpeg2-tracks.mkv',
   '/dv5-tracks.mkv',
   '/dv5-tracks.mp4',
   '/dv5-mixed.mkv',
@@ -410,7 +456,9 @@ function piece(audio: string, t: number) {
 async function handle(request: IncomingMessage, response: ServerResponse) {
   const url = new URL(request.url ?? '/', 'http://localhost')
   if (CLIPS.has(url.pathname))
-    return serveClip(url.pathname, request.headers.range, response)
+    return serveClip(url.pathname, request.headers.range, response, {
+      rate: Number(url.searchParams.get('rate')),
+    })
   const converted =
     /^\/converted\/((?:eng|ger|dia)1)\/none\/aac\/full\.mp4$/.exec(url.pathname)
   if (converted) {
@@ -426,14 +474,18 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   // the name of a film, or none, which is how the extension's reader asks
   // for it (#3116).
   const link =
-    /^\/no-cors\/((?:audio|dolby|dts|dv5|hdr)-tracks|dv5-broken)(?:\.mkv|\/[^/]+)$/.exec(
+    /^\/no-cors\/((?:audio|dolby|dts|dv5|hdr)-tracks|hdr-long|dv5-broken)(?:\.mkv|\/[^/]+)$/.exec(
       url.pathname,
     )
   if (link)
-    return serveClip(`/${link[1]}.mkv`, request.headers.range, response, false)
+    return serveClip(`/${link[1]}.mkv`, request.headers.range, response, {
+      cors: false,
+    })
   // The same clip from a site that lets the page play it but not read it.
   if (url.pathname === '/no-cors/dialogue.webm')
-    return serveClip('/dialogue.webm', request.headers.range, response, false)
+    return serveClip('/dialogue.webm', request.headers.range, response, {
+      cors: false,
+    })
   const reply = await route(request, url)
   response.writeHead(reply.status, {
     'content-type': reply.type ?? 'application/json',
