@@ -797,16 +797,17 @@ test(
     })
     await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
     await pauseAt(video, 8, true)
-    await expect(page.getByText(/^O áudio em alemão depende/)).toBeVisible()
+    await expect(page.getByText('Alemão não toca aqui.')).toBeVisible()
     const phone = info.project.name === 'mobile'
     await clearOfControls(
       page,
       page.getByRole('link', {
-        name: phone ? 'Continuar em alemão no app' : 'Instalar a extensão',
+        name: phone ? 'Abrir no app' : 'Instalar a extensão',
       }),
     )
     await snap(page, info, 'converter-out', video.locator('../..'))
     const audio = await audioGroup(page)
+    await expect(page.getByText(/^O áudio em alemão depende/)).toBeVisible()
     await audio.getByRole('radio', { name: /^Faixa 2 · Alemão/ }).click()
     await expect(
       page.getByText(/^Esta faixa depende do conversor do Real-Debrid/),

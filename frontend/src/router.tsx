@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query'
-import { createRouter, useRouter } from '@tanstack/react-router'
+import { createRouter } from '@tanstack/react-router'
 import { setupRouterSsrQueryIntegration } from '@tanstack/react-router-ssr-query'
 import { arrive } from './ui/came-from'
 import { OutsideShell, VisitorNotFound } from './ui/outside-shell'
@@ -11,8 +11,8 @@ import { routeTree } from './routeTree.gen'
 
 // The server creates one router per request. An address that leads nowhere
 // outside the app shell gets the 404 with its own bar (`_owner` has the one
-// inside the shell); a page that fails to open, the error with Tentar de
-// novo, which loads it again. Each router has its TanStack Query client
+// inside the shell); a page that did not open says so (`LoadFailed`).
+// Each router has its TanStack Query client
 // (#894), in the routes' context: a loader fills it on the server, the page
 // arrives with its data, and the browser keeps the client from then on.
 export function getRouter() {
@@ -24,6 +24,12 @@ export function getRouter() {
         // mounts, nor when the tab comes back.
         staleTime: 60_000,
         refetchOnWindowFocus: false,
+        // Each read is already asked once more (`ui/page-reads.ts`).
+        retry: false,
+        // With no connection a page says so at once, and reads when it is
+        // back (`ui/lost-page.tsx`), instead of waiting on its skeleton.
+        networkMode: 'always',
+        refetchOnReconnect: true,
       },
     },
   })
@@ -49,7 +55,7 @@ export function getRouter() {
         <VisitorNotFound />
       </OutsideShell>
     ),
-    defaultErrorComponent: Failed,
+    defaultErrorComponent: LoadFailed,
     defaultOnCatch: pageFailed,
   })
   // The router's first render, as the page hydrates, would scroll to the
@@ -64,11 +70,6 @@ export function getRouter() {
   }
   setupRouterSsrQueryIntegration({ router, queryClient })
   return router
-}
-
-function Failed() {
-  const router = useRouter()
-  return <LoadFailed onRetry={() => void router.invalidate()} />
 }
 
 declare module '@tanstack/react-router' {

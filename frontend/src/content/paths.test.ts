@@ -314,25 +314,47 @@ describe('paths', () => {
       })
     })
 
-    describe('ano', () => {
-      it('is “este” or “passado”, anything else dropped', () => {
-        expect(gallerySearch({ ano: 'este' })).toEqual({ ano: 'este' })
-        expect(gallerySearch({ ano: 'passado' })).toEqual({ ano: 'passado' })
-        expect(gallerySearch({ ano: '2024' })).toEqual({})
+    describe('Ano (#3175)', () => {
+      it('takes an old link’s year, and reads with the decades as one set', () => {
+        const search = gallerySearch({ ano: 'este', decada: '1990' })
+        expect(browseRequestOf(search, 'bruno').include).toEqual({
+          decades: [1990],
+          releaseYears: ['this'],
+        })
+        expect(
+          browseRequestOf({ 'sem-decada': 'passado,2010' }, 'bruno').exclude,
+        ).toEqual({ decades: [2010], releaseYears: ['last'] })
+        expect(filtersOn(search)).toBe(2)
+        expect(galleryHref(search)).toBe('/explorar?decada=1990%2Ceste')
+      })
+    })
+
+    describe('the second tap of the votes, the Classificação and Na minha lista (#3175)', () => {
+      const search = gallerySearch({
+        'sem-votos': '10000',
+        'sem-classificacao': '12',
+        'sem-lista': 'sim',
       })
 
-      it('becomes the request’s year shortcut, which the engine counts from Today', () => {
-        expect(browseRequestOf({ ano: 'este' }, 'bruno').releaseYear).toBe(
-          'this',
-        )
-        expect(browseRequestOf({ ano: 'passado' }, 'bruno').releaseYear).toBe(
-          'last',
-        )
-        expect(browseRequestOf({}, 'bruno').releaseYear).toBeUndefined()
-        expect(galleryHref({ ano: 'passado', ordem: 'nota' })).toBe(
-          '/explorar?ano=passado&ordem=nota',
-        )
-        expect(filtersOn({ ano: 'este' })).toBe(1)
+      it('asks the engine for the other side, about the Pessoa who looks', () => {
+        expect(browseRequestOf(search, 'bruno')).toEqual({
+          kind: 'all',
+          belowVotes: 10000,
+          aboveAgeRating: '12',
+          notOnWatchlist: true,
+          person: 'bruno',
+          sort: 'votes',
+        })
+        expect(filtersOn(search)).toBe(3)
+      })
+
+      it('leaves her list out for a visitor', () => {
+        expect(browseRequestOf(search, null)).toEqual({
+          kind: 'all',
+          belowVotes: 10000,
+          aboveAgeRating: '12',
+          sort: 'votes',
+        })
       })
     })
   }
@@ -445,6 +467,14 @@ describe('paths', () => {
           'iara',
         )
         expect(gallerySearch({ ordem: 'curtos' })).toEqual({ ordem: 'curtos' })
+      })
+    })
+
+    describe('below a Nota and without the Top 250 (#3173)', () => {
+      it('asks the engine for the upper bound and for the others', () => {
+        expect(
+          browseRequestOf({ 'sem-nota': 7, 'sem-maior_nota': 'sim' }, null),
+        ).toMatchObject({ belowRating: 7, notTopRated: true })
       })
     })
 

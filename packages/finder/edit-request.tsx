@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Modal, ScrollView, Text, View } from 'react-native'
+import { PartNotOpened } from './not-opened'
 import { Choice, label } from './access'
 import {
   Mood,
@@ -91,14 +92,14 @@ function Asked(props: Filling) {
   if (menu.value === 'busy' || asked.value === 'busy') return <Busy />
   if (typeof menu.value === 'string' || typeof asked.value === 'string')
     return (
-      <Choice
-        onPress={() => {
-          menu.reload()
-          asked.reload()
+      <PartNotOpened
+        again={() => {
+          menu.again()
+          asked.again()
         }}
       >
-        <Text className={label}>Não deu para ler o pedido. Tentar de novo</Text>
-      </Choice>
+        O pedido não abriu.
+      </PartNotOpened>
     )
   return (
     <Form

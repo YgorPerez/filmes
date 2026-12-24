@@ -3,6 +3,7 @@ package cloud.temestudo.finder
 import cloud.temestudo.finder.device.R
 
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.media3.common.text.Cue
 import androidx.media3.ui.CaptionStyleCompat
@@ -65,11 +66,7 @@ data class SubtitleAppearance(
             else -> CaptionStyleCompat.EDGE_TYPE_OUTLINE
         },
         edgeColor,
-        when (font) {
-            "serif" -> Typeface.SERIF
-            "mono" -> Typeface.MONOSPACE
-            else -> Typeface.SANS_SERIF
-        }
+        typeface
     )
 
     /** The `finder_subtitle_*` colour of the text (DESIGN.md: the same over the video in any theme). */
@@ -82,20 +79,30 @@ data class SubtitleAppearance(
 
     /**
      * Where the lines sit, as the web's `placement` in subtitle-cue.tsx: near the bottom, a little
-     * higher or at the top, and clear of the bars while the [controls] show.
+     * higher or at the top. While the controls show, in the [room] they leave (#3184): on the bar
+     * when play is in the middle of the picture, else only above it.
      */
-    fun placement(controls: Boolean): CuePlacement {
-        if (position == "top") return CuePlacement(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION, if (controls) CONTROLS_TOP else 0.06f)
+    fun placement(room: CaptionRoom? = null): CuePlacement {
+        if (position == "top") return CuePlacement(SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION, maxOf(0.06f, room?.top ?: 0f))
         val base = if (position == "higher") 0.22f else position.removeSuffix("%").toIntOrNull()?.coerceIn(5, 80)?.div(100f) ?: SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
-        return CuePlacement(if (controls) maxOf(base, CONTROLS_BOTTOM) else base, null)
+        if (room == null) return CuePlacement(base, null)
+        val bottom = maxOf(if (room.ceiling == null) base else minOf(base, SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION), room.bottom)
+        return CuePlacement(bottom, null, room.ceiling?.let { (it - bottom) / twoLines() })
+    }
+
+    /** The height of two lines of text of size 1, as Media3 lays them out. */
+    private fun twoLines() = Paint().apply {
+        typeface = this@SubtitleAppearance.typeface
+        textSize = 100f
+    }.fontMetrics.let { (it.bottom - it.top + it.descent - it.ascent) / 100f }
+
+    private val typeface get() = when (font) {
+        "serif" -> Typeface.SERIF
+        "mono" -> Typeface.MONOSPACE
+        else -> Typeface.SANS_SERIF
     }
 
     companion object {
-        /** The room the bottom bar takes, as a fraction of the picture's height. */
-        const val CONTROLS_BOTTOM = .3f
-        /** The room the top bar takes. */
-        const val CONTROLS_TOP = .2f
-
         private val SCALES = mapOf("x-small" to .75f, "small" to .875f, "medium" to 1f, "large" to 1.25f, "x-large" to 1.5f)
 
         /** The profile's look; a field an older profile lacks is Padrão's. */
@@ -115,8 +122,17 @@ data class SubtitleAppearance(
     }
 }
 
-/** The bottom padding of the cues, and the line from the top they start at when they sit at the top. */
-data class CuePlacement(val bottomFraction: Float, val topLine: Float?) {
+/**
+ * What the controls leave to the subtitle, in fractions of the picture's height: where the top bar
+ * ends, from the top; where the bottom bar starts and, on the phone, where play ends, from the bottom.
+ */
+data class CaptionRoom(val top: Float, val bottom: Float, val ceiling: Float?)
+
+/**
+ * The bottom padding of the cues, the line from the top they start at when they sit at the top, and
+ * the largest text whose two lines fit between the bar and play.
+ */
+data class CuePlacement(val bottomFraction: Float, val topLine: Float?, val largest: Float? = null) {
     /** [cues] moved to the top when this placement asks for it. */
     fun place(cues: List<Cue>): List<Cue> {
         var row = 0
@@ -184,7 +200,7 @@ internal fun appearanceRow(current: SubtitleAppearance, open: Boolean, customize
     } else emptyList()
     return MenuRow(APPEARANCE, R.drawable.player_text_size, preset?.label ?: "Personalizada",
         lists = listOf(PanelSection("appearance", APPEARANCE, styles,
-            height = current.placement(false).let { if (it.topLine != null) 80 else Math.round(it.bottomFraction * 100) },
+            height = current.placement().let { if (it.topLine != null) 80 else Math.round(it.bottomFraction * 100) },
             move = { change(current.copy(position = "$it%")) },
             note = "Legendas em imagem ou gravadas no vídeo não aceitam mudanças de estilo.")) + fields)
 }

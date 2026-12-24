@@ -104,7 +104,7 @@ export async function clearOfControls(page: Page, link: Locator) {
     const other = await button.boundingBox()
     const name =
       (await button.getAttribute('aria-label')) ?? (await button.innerText())
-    if (!other || name === 'Agora não') continue
+    if (!other || name === 'Fechar aviso') continue
     const apart =
       other.x >= box.x + box.width ||
       box.x >= other.x + other.width ||

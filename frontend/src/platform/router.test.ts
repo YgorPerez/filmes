@@ -749,19 +749,23 @@ describe('pwa', () => {
       expect(html).toMatch(/^<!DOCTYPE html><html lang="pt-BR">/u)
       expect(html).toContain('rel="icon" type="image/svg+xml" href="data:')
       expect(html).toContain('Sem conexão')
-      expect(html).toContain('O Finder volta quando a internet voltar.')
+      expect(html).toContain('A página abre sozinha quando a conexão voltar.')
+      expect(html).not.toContain('Tentar de novo')
       expect(html).toContain('href="/fonts/fonts.css"')
       expect(html).not.toContain('<script src=')
     })
   })
 
   describe('the slow page (#2685)', () => {
-    it('says the page is slow, never offline, and waits for no stylesheet of fonts', async () => {
+    it('is the skeleton of each kind of page and the page that did not open, and waits for no stylesheet of fonts', async () => {
       const html = await get('/demorando')!.text()
 
-      expect(html).toContain('A página está demorando.')
-      expect(html).toContain('Tentar de novo')
-      expect(html).not.toContain('Sem conexão')
+      for (const shape of ['home', 'grid', 'film', 'list', 'person'])
+        expect(html).toContain(`<template data-show="${shape}">`)
+      expect(html).toContain('Abrindo a página')
+      expect(html).toContain('Esta página não abriu')
+      expect(html).toContain('Ir para o início')
+      expect(html).not.toMatch(/demorando|Tentar de novo|Sem conexão/)
       expect(html).not.toContain('href="/fonts/fonts.css"')
       expect(html).toContain('<meta name="referrer" content="same-origin">')
     })
@@ -881,7 +885,6 @@ describe('pwa', () => {
       url: string,
       signal?: AbortSignal,
     ) => Response | Promise<Response>,
-    timeout = (ms: number) => AbortSignal.timeout(ms),
     update?: string[],
     onLine = true,
   ) {
@@ -930,11 +933,7 @@ describe('pwa', () => {
     runInNewContext(source, {
       setTimeout,
       clearTimeout,
-      AbortController,
-      AbortSignal: {
-        timeout,
-        any: (signals: AbortSignal[]) => AbortSignal.any(signals),
-      },
+      Date,
       self,
       caches: caches.api,
       fetch,
@@ -1047,7 +1046,7 @@ describe('pwa', () => {
 
     it('stages public bundles before activation without changing the active cache', async () => {
       const asset = '/assets/app-Ab12Cd34.js'
-      const worker = await startWorker(ok, undefined, [asset])
+      const worker = await startWorker(ok, [asset])
       worker.caches.stores.set('filmes-old', new Map([['old', 'active']]))
       await worker.lifecycle('install')
       expect(worker.caches.stores.get('filmes-old')?.get('old')).toBe('active')
@@ -1060,7 +1059,7 @@ describe('pwa', () => {
     it('finds the files of whatever version a tab is on (#3171)', async () => {
       const old = '/assets/app-Ab12Cd34.js'
       const next = '/assets/app-Ef56Gh78.js'
-      const worker = await startWorker(ok, undefined, [old])
+      const worker = await startWorker(ok, [old])
       await worker.lifecycle('install')
       // The next version waits: its files are in its own cache.
       worker.caches.stores.set(
@@ -1147,7 +1146,7 @@ describe('pwa', () => {
     })
 
     it('answers the offline page at once when the browser knows it is offline', async () => {
-      const worker = await startWorker(ok, undefined, undefined, false)
+      const worker = await startWorker(ok, undefined, false)
       await worker.lifecycle('install')
 
       const fallback = await worker.get('/sessoes', 'navigate')
@@ -1155,12 +1154,37 @@ describe('pwa', () => {
       expect(worker.fetched).not.toContain('/sessoes')
     })
 
-    it('bounds loader reads', async () => {
-      const worker = await startWorker(
-        (_url, signal) => Promise.reject(signal?.reason),
-        (ms) => AbortSignal.abort(ms),
-      )
-      await expect(worker.get('/_serverFn/read')).rejects.toBe(10000)
+    it('leaves the reads of a page to the page, which gives them its limit', async () => {
+      const worker = await startWorker(ok)
+      expect(await worker.get('/_serverFn/read')).toBeNull()
+    })
+
+    it('asks once more for a page that failed, and never a third time', async () => {
+      let answers = [new Response('down', { status: 502 }), ok('/sessoes')]
+      const worker = await startWorker(() => answers.shift()!)
+      await worker.lifecycle('install')
+      const page = await worker.get('/sessoes', 'navigate')
+      expect(await page!.text()).toContain('from the network')
+
+      answers = [502, 500].map((status) => new Response('down', { status }))
+      const failed = await worker.get('/sessoes', 'navigate')
+      expect(failed!.status).toBe(500)
+      expect(worker.fetched).toHaveLength(4)
+    })
+
+    it('asks again only inside the time of a page', async () => {
+      vi.useFakeTimers()
+      try {
+        const pending = Promise.withResolvers<Response>()
+        const worker = await startWorker(() => pending.promise)
+        const page = worker.get('/sessoes', 'navigate')
+        await vi.advanceTimersByTimeAsync(10_000)
+        pending.resolve(new Response('down', { status: 502 }))
+        expect((await page)!.status).toBe(502)
+        expect(worker.fetched).toEqual(['/sessoes'])
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('serves the cached offline page when a navigation fails', async () => {
@@ -1250,7 +1274,7 @@ describe('pwa', () => {
     it('shows the slow page after 3 s, then the one response, with no second request', async () => {
       const worker = await waiting()
       const told = worker.ask('cold')
-      // "Tentar de novo" and the page's own checks join the same request.
+      // The page's own checks join the same request.
       const again = worker.ask('cold')
       await vi.advanceTimersByTimeAsync(60_000)
       expect(told).toEqual([])
@@ -1273,7 +1297,7 @@ describe('pwa', () => {
       expect(await opened).toBe('the page')
     })
 
-    it('leaves the message to the open page that is leaving for that address', async () => {
+    it('leaves a video playing in the page that is leaving for that address', async () => {
       const worker = await slowServer()
       worker.tabs.push(
         { answer: () => false },
@@ -1315,11 +1339,15 @@ describe('pwa', () => {
       const told = worker.ask('cold')
       worker.pending[0]!.reject(new TypeError('network'))
       await vi.advanceTimersByTimeAsync(0)
+      // It was asked once more by itself.
+      expect(told).toEqual([])
+      worker.pending[1]!.reject(new TypeError('network'))
+      await vi.advanceTimersByTimeAsync(0)
       expect(told).toEqual(['cold'])
       expect(
         await worker.open('/explorar', 'next', claim('/explorar', 'cold')),
       ).toBe(OFFLINE)
-      expect(worker.fetched).toEqual(['/explorar'])
+      expect(worker.fetched).toEqual(['/explorar', '/explorar'])
     })
 
     it.each(['/auth/logout', '/api/casa/sair'])(

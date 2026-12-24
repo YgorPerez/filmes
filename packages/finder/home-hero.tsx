@@ -303,13 +303,7 @@ export function Hero({
 
 /** The hero's box while its film comes: what is under it stays put. The
  * `note` stands where the words will. */
-export function HeroSkeleton({
-  tv = false,
-  note,
-}: {
-  tv?: boolean
-  note?: ReactNode
-}) {
+export function HeroSkeleton({ tv = false }: { tv?: boolean }) {
   const { wide, height } = heroBox(useViewport(), tv)
   return (
     <View
@@ -320,7 +314,6 @@ export function HeroSkeleton({
       style={{ height }}
     >
       <Skeleton className="absolute inset-0 rounded-none" />
-      <View className={tv ? 'py-4 pl-[84px]' : 'p-gutter'}>{note}</View>
     </View>
   )
 }

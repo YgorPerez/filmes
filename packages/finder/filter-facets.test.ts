@@ -13,6 +13,7 @@ import {
   firstScreen,
   shownChip,
 } from './filter-facets.ts'
+import { discoveryGroups } from './filter-options.ts'
 
 // The app's two filter screens (#2770, spec #2709 D7): the facets with what
 // each has on, and one facet's values, included or excluded.
@@ -199,6 +200,78 @@ await test('Tipo goes around the cycle, each combination with its own filters (#
   assert.deepEqual(clearFacet(kind, without), {})
 })
 
+await test('Nota mínima and the highest rated take the three taps, one Nota at a time (#3173)', () => {
+  const groups = discoveryGroups(OPTIONS, [])
+  const group = (key: string) => groups.find((g) => g.key === key)!
+  const press = (key: string, ...taps: readonly string[]) =>
+    taps.reduce<Record<string, string>>(
+      (filters, value) => chooseValue(group(key), filters, value),
+      { genero: 'Drama' },
+    )
+  const on = { genero: 'Drama' }
+  assert.deepEqual(press('nota', '7'), { ...on, nota: '7' })
+  assert.deepEqual(press('nota', '7', '7'), { ...on, 'sem-nota': '7' })
+  assert.deepEqual(press('nota', '7', '7', '7'), on)
+  assert.deepEqual(press('nota', '7', '7', '8'), { ...on, nota: '8' })
+  assert.deepEqual(press('nota', '7', '8', '8'), { ...on, 'sem-nota': '8' })
+  assert.deepEqual(press('maior_nota', 'sim', 'sim'), {
+    ...on,
+    'sem-maior_nota': 'sim',
+  })
+  assert.deepEqual(press('maior_nota', 'sim', 'sim', 'sim'), on)
+  const below = { 'sem-nota': '7' }
+  assert.equal(
+    facetValues(group('nota'), below).find((v) => v.value === '7')?.state,
+    'exclude',
+  )
+  assert.deepEqual(clearFacet(group('nota'), below), {})
+})
+
+await test('Ano, the votes, the Classificação and Na minha lista take the three taps in the app (#3175)', () => {
+  const groups = discoveryGroups(OPTIONS, [])
+  const group = (key: string) => groups.find((g) => g.key === key)!
+  const press = (key: string, ...taps: readonly string[]) =>
+    taps.reduce<Record<string, string>>(
+      (filters, value) => chooseValue(group(key), filters, value),
+      {},
+    )
+  assert.equal(group('decada').title, 'Ano')
+  assert.equal(
+    groups.some((g) => g.key === 'ano'),
+    false,
+  )
+  assert.deepEqual(press('decada', 'este', '1990', 'passado', 'passado'), {
+    decada: 'este,1990',
+    'sem-decada': 'passado',
+  })
+  assert.equal(
+    facetRows([group('decada')], { decada: 'este', 'sem-decada': '1990' })[0]
+      ?.summary?.text,
+    'Este ano, sem anos 90',
+  )
+  assert.deepEqual(press('votos', '1000', '1000'), { 'sem-votos': '1000' })
+  assert.deepEqual(press('votos', '1000', '1000', '10000'), { votos: '10000' })
+  assert.deepEqual(press('classificacao', '12', '12'), {
+    'sem-classificacao': '12',
+  })
+  assert.deepEqual(press('lista', 'sim', 'sim'), { 'sem-lista': 'sim' })
+  assert.deepEqual(press('lista', 'sim', 'sim', 'sim'), {})
+  // A group keeps the year, and leaves what is of one person.
+  assert.deepEqual(
+    chooseValue(group('decada'), { grupo: 'p2', 'sem-lista': 'sim' }, 'este'),
+    { grupo: 'p2', decada: 'este' },
+  )
+})
+
+await test('in a group, a Nota takes the same taps (#3173)', () => {
+  const nota = discoveryGroups(OPTIONS, []).find((g) => g.key === 'nota')!
+  const once = chooseValue(nota, { grupo: 'p2' }, '8')
+  assert.deepEqual(chooseValue(nota, once, '8'), {
+    grupo: 'p2',
+    'sem-nota': '8',
+  })
+})
+
 await test('a value a search found stays listed once it is on', () => {
   const people: Group = {
     key: 'pessoa',
@@ -246,6 +319,10 @@ await test('the row shows the chip she just picked, else the Destaque on, else t
   const both = exploreChrome({ maior_nota: 'sim', genero: 'Drama' }, OPTIONS)
   assert.equal(shownChip(both), 'maior_nota')
   assert.equal(shownChip(both, 'genero'), 'genres')
+  // One of the three taps keeps its place when it goes off (#3173).
+  assert.equal(shownChip(both, 'seen'), 'seen')
+  const without = exploreChrome({ 'sem-maior_nota': 'sim' }, OPTIONS)
+  assert.equal(shownChip(without), 'maior_nota')
   // A chip she took out is no longer there to show.
   assert.equal(shownChip(both, 'Q1204187'), 'maior_nota')
   const releases = exploreChrome({}, OPTIONS, { highlight: 'lancamentos' })

@@ -44,15 +44,20 @@ export const WebFew: Story = {
   },
 }
 
-function Finding({ from }: { from: ProfileSearchView }) {
+function Finding({
+  from,
+  failed = false,
+}: {
+  from: ProfileSearchView
+  failed?: boolean
+}) {
   const [view, setView] = useState(from)
   return (
     <FindPeopleScreen
       query={view.query}
       view={view}
       pending={false}
-      failed={false}
-      retry={() => undefined}
+      failed={failed}
       onLook={(query) => setView(query ? PEOPLE_FOUND : PEOPLE_SUGGESTED)}
       onFollow={(handle, on) => setView(followed(view, handle, on))}
     />
@@ -66,4 +71,9 @@ export const WebAdd: Story = {
 /** A name typed: one she follows already, one she does not. */
 export const WebAddFound: Story = {
   render: () => <Finding from={PEOPLE_FOUND} />,
+}
+
+/** A search that did not come: a line, with nothing to press (#3169). */
+export const WebAddFailed: Story = {
+  render: () => <Finding from={PEOPLE_SUGGESTED} failed />,
 }

@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
+import { PartNotOpened } from './not-opened'
 import { Choice, label } from './access'
 import {
   ASK_FILM,
@@ -161,11 +162,7 @@ export function Mood({
       {menu.value === 'busy' ? (
         <Busy />
       ) : typeof menu.value === 'string' ? (
-        <Choice onPress={menu.reload}>
-          <Text className={label}>
-            Não deu para ler os climas. Tentar de novo
-          </Text>
-        </Choice>
+        <PartNotOpened again={menu.again}>Os climas não abriram.</PartNotOpened>
       ) : (
         <Moods state={state} guide={menu.value} />
       )}

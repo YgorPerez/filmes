@@ -1,3 +1,4 @@
+import { NotOpened } from './not-opened'
 import { BackLink, ListRow, PageTitle } from './page-parts'
 import { useCallback, useEffect, useState } from 'react'
 import { BackHandler, ScrollView, Text, View } from 'react-native'
@@ -11,7 +12,7 @@ import {
   type SessionRow,
 } from './session-list'
 import { SessionRows } from './session-rows'
-import { Busy, Failed, useRead } from './social-parts'
+import { Busy, useRead } from './social-parts'
 import type { TellForm } from './tell'
 import { TellScreen } from './tell-session'
 import { Button } from './ui/button'
@@ -56,6 +57,8 @@ export function SessionsScreen({
         close={() => tell(false)}
       />
     )
+  if (list.value === 'failed' || list.value === 'missing')
+    return <NotOpened again={list.again} />
   const notice = SESSION_LIST.notice(toTell(rows).length)
   return (
     <ScrollView
@@ -72,8 +75,6 @@ export function SessionsScreen({
       {notice && <ListRow title={notice} onPress={() => tell(true)} />}
       {list.value === 'busy' ? (
         <Busy />
-      ) : typeof list.value === 'string' ? (
-        <Failed>Não deu para ler as Sessões. Confira a conexão.</Failed>
       ) : rows.length === 0 ? (
         <Text className={body}>{SESSION_LIST.empty}</Text>
       ) : (

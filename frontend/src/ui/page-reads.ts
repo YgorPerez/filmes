@@ -1,0 +1,42 @@
+import { readPage } from '@filmes/finder/page-read'
+
+// How the site reads from the server (#3169, spec #3166 D17): every server function's read has a page's time and is
+// asked once more when it fails. In the entry, as what each read goes through (`vite.config.ts` gives it to Start).
+
+/** The server broke on the read; its answer says how. */
+class Broken extends Error {
+  readonly response: Response
+  constructor(response: Response) {
+    super('The server failed')
+    this.response = response
+  }
+}
+
+let drop: (() => void) | undefined
+
+/** While a page opens behind a video: a read that fails calls `give`, which
+ * drops that page, in place of the error that would end the video. */
+export const behindVideo = (give?: () => void) => void (drop = give)
+
+/** `fetch` for the server functions. A change she makes goes as it is. */
+export async function readFetch(url: string, init: RequestInit) {
+  if (init.method !== 'GET') return fetch(url, init)
+  try {
+    return await readPage(
+      async () => {
+        const response = await fetch(url, init)
+        if (response.status >= 500) throw new Broken(response)
+        return response
+      },
+      // With no connection the page waits for it instead.
+      () => navigator.onLine && !init.signal?.aborted,
+    )
+  } catch (error) {
+    if (drop) {
+      drop()
+      return new Promise<never>(() => {})
+    }
+    if (error instanceof Broken) return error.response
+    throw error
+  }
+}
