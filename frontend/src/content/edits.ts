@@ -86,12 +86,17 @@ const database = () => (opening ??= openInTime())
  * on its way is then in one of them or in both, never in none. */
 async function held() {
   const older = olderEdits()
-  const lockedBefore = olderLocked()
-  const kept = await (await database())?.read()
-  if (!kept) storage()
-  for (const id of kept?.moved ?? []) older.delete(id)
-  for (const row of kept?.rows ?? []) older.set(row.id, row)
-  return { rows: [...older.values()], locked: lockedBefore ?? kept?.locked }
+  const locked = olderLocked()
+  const db = await database()
+  if (!db) {
+    // With neither place, what waits is not known.
+    storage()
+    return { rows: [...older.values()], locked }
+  }
+  const kept = await db.read()
+  for (const id of kept.moved) older.delete(id)
+  for (const row of kept.rows) older.set(row.id, row)
+  return { rows: [...older.values()], locked: locked ?? kept.locked }
 }
 
 /** Moves what is in the old place. It leaves there only once the new one has
@@ -112,10 +117,10 @@ const alone = <T>(run: () => Promise<T>): Promise<T> =>
   navigator.locks ? navigator.locks.request(key, run) : run()
 
 async function write(rows: Edit[], previous: Edit[]) {
-  const put = rows.filter((row) => !previous.includes(row))
-  const drop = previous
-    .filter((row) => !rows.some((e) => e.id === row.id))
-    .map((row) => row.id)
+  const saved = new Set(previous)
+  const put = rows.filter((row) => !saved.has(row))
+  const left = new Set(rows.map((row) => row.id))
+  const drop = previous.map((row) => row.id).filter((id) => !left.has(id))
   const older = olderEdits()
   const moved = [...drop, ...put.map((row) => row.id)].filter((id) =>
     older.has(id),
