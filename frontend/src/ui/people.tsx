@@ -39,7 +39,7 @@ import { audioProfilePathOf, myProfilePathOf } from '@filmes/finder/settings'
 import type { PersonEntry, PersonPage } from '#/platform/people'
 import {
   type PeopleRefusal,
-  RATING_MODE_PATH,
+  rateFromHref,
   ratingModeFor,
   TRAKT_PATH,
   refusedForm,
@@ -1178,7 +1178,7 @@ function Likes({ slug, page }: Part) {
       )}
       <div className="flex flex-wrap items-center gap-2">
         <AppLink
-          href={RATING_MODE_PATH}
+          href={rateFromHref()}
           className={buttonClass({
             variant: missing > 0 ? 'primary' : 'secondary',
           })}
