@@ -260,6 +260,22 @@ describe('overSsh connection retries (#1835)', () => {
     expect(sshLogPath('ssh', calls[0]?.args ?? [])).toBeDefined()
   })
 
+  it('sends every command and file through one connection when it has a socket', () => {
+    const { calls, exec } = scriptedRunner([{ status: 0 }, { status: 0 }])
+    const vps = overSsh(TARGET, { exec, socket: '/tmp/fake/s' })
+
+    vps.run('echo ok')
+    vps.upload('.', ['file'])
+
+    for (const { args } of calls)
+      expect(args).toEqual(
+        expect.arrayContaining([
+          'ControlMaster=auto',
+          'ControlPath=/tmp/fake/s',
+        ]),
+      )
+  })
+
   it('gives a sign of life while a command says nothing', () => {
     const { vps, calls } = scriptedVps([{ status: 0, stdout: 'ok\n' }])
 

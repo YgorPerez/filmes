@@ -68,6 +68,12 @@ resumo de `runner-report`. O rollback nunca é repetido automaticamente.
 O `publish` do `app-update.ts` sai com o mesmo 75, e o `app-update.yml` também
 tenta uma vez em outro runner (#2953).
 
+`--publish` termina com o site novo no ar e o contêiner antigo ainda rodando
+como `filmes-app-old`. Depois de publicar à mão, rode `node scripts/vps.ts
+--finish`, que o aposenta e cuida dos addons. Se um deploy morrer no meio da
+troca, publique de novo ou faça o rollback: os dois terminam ou desfazem a
+troca pela metade antes de começar (#3429). Não apague `/opt/filmes/switching`.
+
 ## Diagnóstico da reprodução (#2432)
 
 No depurador da web, leia `player.diagnostics()` no componente do player.
