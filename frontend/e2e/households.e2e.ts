@@ -12,6 +12,7 @@ import {
   tvDebrid,
 } from '@filmes/engine'
 import {
+  ageLogin,
   callPresente,
   engineRun,
   letPlay,
@@ -91,6 +92,65 @@ test('a Dono creates a Casa with two Pessoas, renames it, takes one out and dele
     0,
   )
 })
+
+// A login of more than five minutes ago (#3203): the Casa's changes go
+// through, and only its end asks for Google again.
+test(
+  'an older login changes the Casa at once and asks for Google only to delete it',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    const name = `Antiga ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`
+    await newCasa(page, name)
+    await ageLogin(page)
+
+    const menu = page.getByLabel('Renomear ou excluir a Casa')
+    await menu.click()
+    await page.getByText('Renomear', { exact: true }).click()
+    await page.getByRole('textbox', { name: 'Nome da Casa' }).fill(`${name} 2`)
+    await page.getByRole('button', { name: 'Salvar nome' }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      `${name} 2`,
+    )
+    await page.reload()
+    await reactHydrated(menu)
+
+    await menu.click()
+    await page.getByText('Excluir Casa', { exact: true }).click()
+    await page
+      .getByRole('button', { name: `Excluir “${name} 2” de vez` })
+      .click()
+    const title = page.getByRole('heading', { level: 1 })
+    const google = page.getByRole('button', { name: 'Confirmar com o Google' })
+    await expect(page).toHaveURL(/\/confirmar$/)
+    await expect(title).toHaveText(`Excluir “${name} 2”?`)
+    await snap(page, info, 'confirmar')
+    // No other site draws it in a frame.
+    const headers = (await page.request.get('/confirmar')).headers()
+    expect(headers['x-frame-options']).toBe('DENY')
+    expect(headers['content-security-policy']).toBe("frame-ancestors 'none'")
+    expect(headers['cache-control']).toContain('no-store')
+
+    // Another Conta on Google: nothing changes, and it still waits.
+    await google.click()
+    await page.getByLabel('E-mail').fill('vera@example.org')
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await expect(page.getByRole('alert')).toContainText('Nada foi alterado')
+    await snap(page, info, 'confirmar-outra-conta')
+
+    await google.click()
+    await page.getByLabel('E-mail').fill('bruno@example.org')
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await expect(page).toHaveURL(/\/casas\?feito=excluida$/)
+    await expect(notice(page)).toContainText('Casa excluída')
+    await page.reload()
+    await expect(
+      page.getByRole('link', { name: new RegExp(name) }),
+    ).toHaveCount(0)
+    await page.goto('/confirmar')
+    await expect(title).toHaveText('Este pedido não vale mais')
+    await snap(page, info, 'confirmar-terminado')
+  },
+)
 
 test('a Dono who is not in a Casa gets the lost page for it', async ({
   page,

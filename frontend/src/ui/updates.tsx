@@ -6,64 +6,41 @@ import {
   UPDATE_STATE,
   type UpdateState,
 } from '@filmes/finder/about-words'
-import { syncingEdits, hasPendingEdits } from '#/content/edits'
-import { submitting } from './mutation-submit'
 import { Button } from './ds/button'
+import { isNext, watchWorkers, working } from './next-version'
 
-function unsafe() {
-  return (
-    !navigator.onLine ||
-    syncingEdits() ||
-    submitting() ||
-    hasPendingEdits() ||
-    document.querySelector(
-      'video, audio, [data-casting], [contenteditable=true], [aria-busy=true], textarea, select, input:not([type=hidden]):not([type=submit]):not([type=button])',
-    )
+const unsafe = () =>
+  working() ||
+  document.querySelector(
+    '[contenteditable=true], textarea, select, input:not([type=hidden]):not([type=submit]):not([type=button])',
   )
-}
 
-function activate(worker: ServiceWorker) {
-  return new Promise<boolean>((resolve, reject) => {
-    const channel = new MessageChannel()
-    const timeout = window.setTimeout(() => {
-      channel.port1.close()
-      reject(Error('Update timed out'))
-    }, 10000)
-    channel.port1.onmessage = (event) => {
-      window.clearTimeout(timeout)
-      channel.port1.close()
-      resolve(event.data === true)
-    }
-    worker.postMessage('finder-update', [channel.port2])
-  })
-}
-
-/** The worker of the next version, once it waits, and how the last check
- * ended. */
+/** Whether the next version waits, and how the last check ended. */
 function useWorkerUpdate() {
-  const [waiting, setWaiting] = useState<ServiceWorker | null>(null)
+  const [waiting, setWaiting] = useState(false)
   const [asked, setAsked] = useState<Exclude<UpdateState, 'ready'>>('checking')
   useEffect(() => {
     const stop = new AbortController()
     const { signal } = stop
     void navigator.serviceWorker?.ready.then((reg) => {
       if (signal.aborted) return
-      function observe() {
-        const worker = reg.installing ?? reg.waiting
-        const refresh = () => {
-          setWaiting(reg.waiting)
-          if (reg.waiting) return
+      watchWorkers(
+        reg,
+        (worker) => {
+          if (reg.waiting) {
+            void isNext(reg.waiting).then((next) => {
+              if (signal.aborted) return
+              setWaiting(next)
+              if (!next) setAsked('current')
+            })
+            return
+          }
+          setWaiting(false)
           if (worker?.state === 'redundant') setAsked('failed')
           if (worker?.state === 'activated') setAsked('current')
-        }
-        refresh()
-        worker?.addEventListener('statechange', refresh, { signal })
-      }
-      observe()
-      reg.addEventListener('updatefound', observe, { signal })
-      navigator.serviceWorker.addEventListener('controllerchange', observe, {
+        },
         signal,
-      })
+      )
     })
     return () => stop.abort()
   }, [])
@@ -78,21 +55,6 @@ async function check() {
   return reg.installing && navigator.serviceWorker.controller
     ? 'preparing'
     : 'current'
-}
-
-async function apply(
-  worker: ServiceWorker,
-  router: ReturnType<typeof useRouter>,
-): Promise<string> {
-  const path = location.href
-  const safe = () =>
-    location.href === path && !router.state.isLoading && !unsafe()
-  if (!safe()) return UPDATE_BLOCKED
-  if (!(await activate(worker)))
-    return 'Feche as outras abas do Finder e tente de novo.'
-  if (!safe()) return UPDATE_BLOCKED
-  location.reload()
-  return ''
 }
 
 /** Whether an update waits, the check and the tap that applies it. */
@@ -110,13 +72,11 @@ export function useUpdate() {
       void check().then(setAsked, () => setAsked('failed'))
     },
     update() {
-      if (!waiting) return
+      const blocked = router.state.isLoading || unsafe()
+      setMessage(blocked ? UPDATE_BLOCKED : '')
+      if (blocked) return
       setBusy(true)
-      setMessage('')
-      void apply(waiting, router)
-        .catch(() => 'Não foi possível atualizar. Tente de novo.')
-        .then(setMessage)
-        .finally(() => setBusy(false))
+      window.location.reload()
     },
   }
 }

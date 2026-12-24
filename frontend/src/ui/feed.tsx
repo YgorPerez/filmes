@@ -20,11 +20,11 @@ import { CREDITS_PATH } from '#/content/paths'
 import { publicListPath } from '#/content/session-request'
 import {
   BLOCKED_PATH,
-  historyWatchPath,
   watchPagePath,
-  isReactionAnswer,
   REACTIONS_SEND_PATH,
 } from '#/content/person-action'
+import { historyWatchPath } from '#/content/history-paths'
+import { isReactionAnswer } from '#/content/reaction-search'
 import { reactionsSubmit } from '#/content/reactions'
 import { blockRow, FEED_ITEM } from '@filmes/finder/feed-words'
 import { starsLabel } from '@filmes/finder/stars'
@@ -73,6 +73,7 @@ import { cx } from './ds/cx'
 import { BESIDE, COLUMN, LEVEL, STAYS } from './ds/page-title'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { Landing } from './landing'
+import { UntilOpen } from './lost-page'
 
 /** The next page, as the route's infinite query gives it. */
 export type MorePages = Pick<ListPages<unknown>, 'more' | 'loading' | 'failed'>
@@ -387,7 +388,7 @@ export function SocialPage({
   wide = false,
   children,
 }: SocialPageProps) {
-  return (
+  const page = (
     <div className="min-h-full bg-canvas font-ui text-fg">
       <main
         aria-busy={busy || undefined}
@@ -425,6 +426,7 @@ export function SocialPage({
       </main>
     </div>
   )
+  return busy ? <UntilOpen>{page}</UntilOpen> : page
 }
 
 // A Resenha with a Spoiler, folded (#1297): a native `<details>` whose summary says what a tap does now, "Mostrar

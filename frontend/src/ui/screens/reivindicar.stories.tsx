@@ -22,3 +22,8 @@ export const Web: StoryObj<typeof ClaimLanding> = {}
 export const Closed: StoryObj<typeof ClaimLanding> = {
   args: { link: { status: 'used' } },
 }
+
+/** Another claim of the same account went first. */
+export const Changed: StoryObj<typeof ClaimLanding> = {
+  args: { refusal: 'mudou' },
+}

@@ -78,7 +78,9 @@ internal class WaitingFailures(private val records: DeviceRecords) {
         fun said(row: JSONObject): String {
             val failure = row.getJSONObject("report")
             return listOf(row.get("owner"), row.get("people"), failure.optJSONArray("stack")?.opt(0), failure.optJSONObject("file")?.opt("id"))
-                .plus(listOf("operation", "code", "film", "episodeId", "version").map(failure::opt)).toString()
+                .plus(listOf("operation", "code", "film", "episodeId", "version").map(failure::opt))
+                // Of a slow screen, which has no line in the code (#3167).
+                .plus(if (failure.has("took")) failure.opt("route") else null).toString()
         }
         val row = JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("login", login.name).put("owner", owner)
             .put("people", JSONArray(people)).put("at", at).put("report", report)

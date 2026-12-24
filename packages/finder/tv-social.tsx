@@ -1,5 +1,6 @@
 import { useCallback, useState, useMemo, useEffect } from 'react'
 import { BackHandler, Text } from 'react-native'
+import { NotOpened } from './not-opened'
 import { Choice, label } from './access'
 import { DiaryPage, ProfileDiaryScreen } from './diary-screen'
 import { FavoritesScreen } from './favorites-screen'
@@ -71,7 +72,7 @@ export function TvSocial({
     () => client.socialProfile(person, true),
     [client, person],
   )
-  const { value, reload, set } = useRead(readProfile)
+  const { value, reload, again, set } = useRead(readProfile)
   const [opened, setOpened] = useState<string | null>(null)
   const [shared, setShared] = useState<string | null>(null)
   const readList = useCallback(
@@ -112,20 +113,12 @@ export function TvSocial({
       />
     )
   if (value === 'busy') return <Busy />
-  if (value === 'failed' || value === 'missing')
+  if (value === 'failed') return <NotOpened again={again} />
+  if (value === 'missing')
     return (
       <>
         <BackLink label={from} onPress={back} />
-        <Failed>
-          {value === 'missing'
-            ? 'Esta Pessoa ainda não tem Perfil no Finder.'
-            : 'Não deu para abrir o Perfil. Tente de novo.'}
-        </Failed>
-        {value === 'failed' && (
-          <Choice onPress={reload}>
-            <Text className={label}>Tentar novamente</Text>
-          </Choice>
-        )}
+        <Failed>Esta Pessoa ainda não tem Perfil no Finder.</Failed>
       </>
     )
   const { profile, history } = value
@@ -289,9 +282,10 @@ export function PairedFriends({
   openTitle?: OpenTitle
 }) {
   const account = useMemo(() => client.friends(person), [client, person])
-  const { value, reload } = useRead(account.profile)
+  const { value, again } = useRead(account.profile)
   const { stack, top, pop, go } = useStack()
   if (value === 'busy') return <Busy />
+  if (value === 'failed') return <NotOpened again={again} />
   if (typeof value !== 'object' || value.profile.handle !== person)
     return (
       <>
@@ -300,9 +294,6 @@ export function PairedFriends({
           Para abrir Amigos, escolha um perfil com Conta e desbloqueie se
           precisar.
         </Failed>
-        <Choice onPress={reload}>
-          <Text className={label}>Tentar de novo</Text>
-        </Choice>
       </>
     )
   const nav: SocialNav = {

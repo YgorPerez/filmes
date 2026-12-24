@@ -17,6 +17,7 @@ import { join } from 'node:path'
 import { Effect, Schema } from 'effect'
 import { describe, expect, test, onTestFinished } from 'vite-plus/test'
 import {
+  watchlistAdd,
   Environment,
   type PathName,
   requestToday,
@@ -67,6 +68,7 @@ import {
 } from '../src/index.ts'
 import { useFixture, type Fixture, FIXTURE_TODAY, ROOT } from './fixture.ts'
 import { DatabaseSync } from 'node:sqlite'
+import { withObserver } from '@filmes/engine/sqlite-observer'
 
 describe('runtime', () => {
   // Environment
@@ -1054,3 +1056,37 @@ describe.skipIf(process.env.FILMES_ENGINE_TEST_STORE !== 'sqlite')(
     })
   },
 )
+
+// The next version's start-up reload holds the derived database's write lock for half a minute, on the file the version
+// still live writes to (#3168).
+test('a write waits for another process’s lock without holding the event loop', async () => {
+  const fixture = useFixture()
+  using other = new DatabaseSync(fixture.database)
+  other.exec('BEGIN IMMEDIATE')
+  let asked = 0
+  const outcome = await withObserver(
+    {
+      gitFork() {},
+      opened(_, db) {
+        const exec = db.exec.bind(db)
+        db.exec = (sql) => {
+          if (sql === 'BEGIN IMMEDIATE') {
+            asked += 1
+            // The other process ends on a later turn: a wait that holds the
+            // event loop never gets there.
+            if (asked === 1) setImmediate(() => other.exec('COMMIT'))
+          }
+          exec(sql)
+        }
+      },
+    },
+    () =>
+      fixture.run(
+        watchlistAdd({ person: 'bruno', film: 'tt9000303', addedBy: 'bruno' }),
+        {},
+        { owner: 'bruno' },
+      ),
+  )
+  expect(outcome).toMatchObject({ exitCode: 0 })
+  expect(asked).toBeGreaterThan(1)
+})

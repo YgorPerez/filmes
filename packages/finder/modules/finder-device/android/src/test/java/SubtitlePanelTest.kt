@@ -60,6 +60,18 @@ class SubtitlePanelTest {
 
     private fun legendas() = sections().single { it.key == "subtitles" }
 
+    /** The phone's remote (#3036) names an audio as Voz does on the TV (#3185). */
+    @Test fun theRemoteNamesEachAudioAsVoz() {
+        fun audio(language: String, label: String) = Format.Builder().setSampleMimeType("audio/ac3")
+            .setLanguage(language).setLabel(label).setChannelCount(6).build()
+        tracks = text(audio("ger", "AC3 5.1 @ 640 kbps"), audio("en", "Original"), audio("en", "Commentary"), selected = 1)
+        val frame = org.json.JSONObject().also { LiveTracks(media).report(it) }
+        assertEquals("""["Alemão","Inglês","Inglês · comentário"]""", frame.getJSONArray("audioNames").toString())
+        assertEquals(2, frame.getInt("selectedAudio"))
+        val voz = sections().single { it.key == "audio" }.choices.map { listOfNotNull(it.label, it.note).joinToString(" · ") }
+        assertEquals(voz, List(3) { frame.getJSONArray("audioNames").getString(it) })
+    }
+
     @Test fun legendasGroupsByLanguageHersFirstAndNumbersEachEntry() {
         playback.open(media, "https://fixture.test/1", subtitles)
         tracks = text(*formats)

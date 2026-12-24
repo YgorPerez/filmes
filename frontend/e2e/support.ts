@@ -38,6 +38,28 @@ export const openUsersDb = () =>
     timeout: BUSY_TIMEOUT_MS,
   })
 
+/** This browser's login made more than five minutes ago: the next thing
+ * that needs a recent one asks for Google (#3203). Only hers: the file's
+ * other tests share the server. */
+export async function ageLogin(page: Page) {
+  const cookies = await page.context().cookies()
+  const token = cookies.find(({ name }) => name === 'local-session')?.value
+  const db = new DatabaseSync(serverOf(test.info().file).authDatabase, {
+    timeout: BUSY_TIMEOUT_MS,
+  })
+  try {
+    db.prepare(
+      'UPDATE web_sessions SET confirmed_until = 0 WHERE token_hash = ?',
+    ).run(
+      createHash('sha256')
+        .update(token ?? '')
+        .digest('base64url'),
+    )
+  } finally {
+    db.close()
+  }
+}
+
 /** The Casa let play (#2610), as an admin does on Operações: a new Casa
  * starts without playback. The server's users.sqlite, the git store's. */
 export function letPlay(household: string) {

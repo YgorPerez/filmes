@@ -6,6 +6,12 @@ import type {
   FlagReason,
 } from '@filmes/engine'
 import { within, oneOf, dayOf } from './form-fields'
+import { type ChoiceDone, type ChoiceRefusal } from './taste-search'
+import { type FieldProblem, type PersonNotice } from './person-search'
+import { type TypedQuery } from './new-person-search'
+import { historyWatchPath } from './history-paths'
+import { isCommentId, type ReactionAnswer } from './reaction-search'
+import { EPISODE, type ShowSearch } from './show-search'
 import { MY_TASTE, personPath, titlePath } from './paths'
 import type { PersonActionInput, PersonCreateInput } from './people-mutations'
 import type { FilmActionInput, ShowActionInput } from '#/content/gallery'
@@ -190,57 +196,6 @@ export function parseFilmAction(form: FilmActionInput): FilmAction | null {
   return kind ? FILM_ACTION_READERS[kind](form) : null
 }
 
-/** What happened, in `?feito=`. */
-const FILM_NOTICES = [
-  'nota',
-  'vetado',
-  'veto-removido',
-  'declarado',
-  // The day, the text or "só eu" of her watch changed (#1742).
-  'vez',
-  // On her Lista do Finder, or off it (#970).
-  'na-lista',
-  'fora-da-lista',
-  // It was there already: nothing changed.
-  'igual',
-  // Não vi (#2029): the film is not seen any more, with "Desfazer" for a while; and back after it.
-  'nao-vi',
-  'desfeito',
-] as const
-export type FilmNotice = (typeof FILM_NOTICES)[number]
-
-/** Why not, in `?erro=`. */
-const FILM_REFUSALS = [
-  // A field is missing or holds what the page does not send.
-  'pedido',
-  // The Veto is not in her file any more (removed in another tab).
-  'item',
-  // The engine cannot run here, or failed in a way that passes.
-  'indisponivel',
-  // The engine failed in a way waiting does not fix (#258).
-  'falha',
-  // Não vi (#2029): a Já visto came from an import or a Sessão; "Desfazer" came after its 10 seconds.
-  'visto-fora',
-  'expirou',
-] as const
-export type FilmRefusal = (typeof FILM_REFUSALS)[number]
-
-const isFilmNotice = within(FILM_NOTICES)
-const isFilmRefusal = within(FILM_REFUSALS)
-
-/** The film page's query: what the last form did, or why not. */
-export const filmSearch = (search: Record<string, unknown>) => ({
-  feito: isFilmNotice(search.feito) ? search.feito : undefined,
-  erro: isFilmRefusal(search.erro) ? search.erro : undefined,
-  // Não vi's due time (epoch ms): the server's hold, which "Desfazer" counts down to (#2029).
-  ate:
-    search.feito === 'nao-vi' &&
-    Number.isSafeInteger(Number(search.ate)) &&
-    Number(search.ate) > 0
-      ? Number(search.ate)
-      : undefined,
-})
-
 /** How long "Desfazer" holds after a Não vi (#2029), before the removal goes to Trakt. */
 export const UNSEE_UNDO_MS = 10_000
 
@@ -268,17 +223,6 @@ export const REWATCH_STATEMENT = 'já vi, mas reveria'
 
 export const CHOICE_PATH = `${MY_TASTE}/como-escolhe`
 export const CHOICE_ACTION = `${CHOICE_PATH}/enviar`
-
-/** What the post says back, in `?feito=`. */
-const CHOICE_DONE = ['salvo', 'padrao'] as const
-export type ChoiceDone = (typeof CHOICE_DONE)[number]
-export const isChoiceDone = within(CHOICE_DONE)
-
-/** Why it did not save, in `?erro=`: a value the engine refused (an old
- * form, a hand-made post) or the engine's failure (`failureOf`). */
-const CHOICE_REFUSALS = ['invalido', 'falha', 'indisponivel'] as const
-export type ChoiceRefusal = (typeof CHOICE_REFUSALS)[number]
-export const isChoiceRefusal = within(CHOICE_REFUSALS)
 
 /** The screen of another Pessoa (#1300); her own without one. */
 export const choicePathOf = (person?: string) =>
@@ -666,23 +610,6 @@ const READERS: Record<(typeof PERSON_ACTIONS)[number], Reader> = {
 export const isAccessAction = (action: PersonAction) =>
   action.kind === 'grant' || action.kind === 'revoke'
 
-/** What is wrong with one field of a form, for the page to mark it before the post (#268): `required`, empty; `id`, not a
- * tt… or Q…; `film`, not a tt…; `rating`, off the scale; `target`, a Veto with neither an id nor a tag group; `both`, a Veto
- * with both; `reaction`, a reaction with no target to react to; `unpicked`, a name typed in the target's search and no
- * result picked (#447). */
-export type FieldProblem = {
-  field: string
-  problem:
-    | 'required'
-    | 'id'
-    | 'film'
-    | 'rating'
-    | 'target'
-    | 'reaction'
-    | 'both'
-    | 'unpicked'
-}
-
 const statementProblem = (form: PersonActionInput): FieldProblem | null => {
   const target = form.target?.trim() || undefined
   if (!form.text?.trim()) return { field: 'texto', problem: 'required' }
@@ -814,136 +741,15 @@ export function spotOf(form: PersonActionInput): string | undefined {
   return SPOTS[kind]
 }
 
-const PROBLEM_KINDS = [
-  'required',
-  'id',
-  'film',
-  'rating',
-  'target',
-  'reaction',
-  'both',
-  'unpicked',
-] as const
-
 /** A field problem as `?campo=` carries it: `alvo:target`. */
 export const problemParam = ({ field: name, problem }: FieldProblem) =>
   `${name}:${problem}`
 
-/** `?campo=` read back; undefined when it is not one. */
-export function readProblemParam(value: unknown): FieldProblem | undefined {
-  if (typeof value !== 'string') return undefined
-  const [name, problem] = value.split(':')
-  const kind = oneOf(PROBLEM_KINDS, problem)
-  return name && /^[a-z]+$/.test(name) && kind
-    ? { field: name, problem: kind }
-    : undefined
-}
-
-/** What happened, in `?feito=`. */
-const PERSON_NOTICES = [
-  // A new item went into her file.
-  'gravado',
-  // It was there already: nothing changed.
-  'igual',
-  'removido',
-  // Corrected in place (#330).
-  'editado',
-  // An open question skipped once more, still on the list.
-  'pulada',
-  // Skipped twice: it left the list.
-  'saiu',
-  // Answered: a Declarado, and the question left the list.
-  'respondida',
-  // A new Pessoa, from the form of `/pessoas`.
-  'criada',
-  // She is a Dono now, or no longer (#166).
-  'acesso-dado',
-  'acesso-tirado',
-  // She was taken out (#273): the answer goes to `/pessoas`.
-  'removida',
-  // A Conta no longer keeps her (#518).
-  'cuidador-tirado',
-] as const
-export type PersonNotice = (typeof PERSON_NOTICES)[number]
-
 /** What an action did: its notice, and for an edit the item as it is now (its fato_id), which the page marks (#330). */
 export type PersonDone = PersonNotice | { notice: 'editado'; item: string }
 
-/** Why not, in `?erro=`. */
-const PERSON_REFUSALS = [
-  // The id is not in the Catalog.
-  'alvo',
-  // A field is missing or holds what the action does not take.
-  'pedido',
-  // The item is not in her file any more (removed in another tab).
-  'item',
-  // An edit that would make it equal to another item of her file (#330).
-  'repetido',
-  // Access: no e-mail, or one that is not an address.
-  'email',
-  // Access: another Pessoa has that e-mail.
-  'email-usado',
-  // Access: she is a Dono already.
-  'ja-dono',
-  // Access: the logged-in Dono taking her own away.
-  'proprio-acesso',
-  // Her name (#926): another Pessoa goes by it, it is too long, or it is "dono".
-  'nome-usado',
-  'nome-longo',
-  'nome-reservado',
-  // A child's birth year (#1116) that gives no age of 0 to 17 today.
-  'nascimento',
-  // Taking her out (#273): she is a Dono, an import holds her history, or a Session lists her.
-  'e-dono',
-  'tem-import',
-  'em-sessao',
-  // The IMDb or Letterboxd CSV did not come (`platform/imports.ts`): the engine failed.
-  'exportar',
-  // "Baixar meus dados" did not come (`platform/imports.ts`): no Conta yet, or the engine failed.
-  'meus-dados',
-  // The engine cannot run here, or failed in a way that passes: the reason is in the log.
-  'indisponivel',
-  // The engine failed in a way waiting does not fix (#258): the reason is in the log.
-  'falha',
-] as const
-export type PersonRefusal = (typeof PERSON_REFUSALS)[number]
-
-const isPersonNotice = within(PERSON_NOTICES)
-export const isPersonRefusal = within(PERSON_REFUSALS)
-
-/** A fato_id in the query (`vetos:3f2a…`), or undefined. */
-const factIdParam = (value: unknown) =>
-  typeof value === 'string' && /^[a-z_]+:[\w-]+$/.test(value)
-    ? value
-    : undefined
-
-/** The query of a Pessoa's page and Meu gosto: what the last form did (`feito`, `erro`), where (`em`) and, refused, the
- * field it was (`campo`); after an edit, the item it saved (`item`). */
-export const personSearch = (search: Record<string, unknown>) => ({
-  feito: isPersonNotice(search.feito) ? search.feito : undefined,
-  erro: isPersonRefusal(search.erro) ? search.erro : undefined,
-  em:
-    typeof search.em === 'string' && /^[a-z-]+$/.test(search.em)
-      ? search.em
-      : undefined,
-  // Kept as the text it came as: the router writes the query back from what this gives. `readProblemParam` reads it.
-  campo:
-    readProblemParam(search.campo) === undefined
-      ? undefined
-      : (search.campo as string),
-  // The item an edit just saved (#330): its fato_id, marked on the page.
-  item: factIdParam(search.item),
-})
-
 /** A Relato's source when the form gives none: who told it, since several Donos may tell (and be told about). */
 export const reportSource = (teller: string) => `descrição de ${teller}`
-
-/** What the Guia de início's name form did (#926), back home with `em=nome`; nothing for any other query of the home. */
-export const nameSearch = (search: Record<string, unknown>) => {
-  if (search.em !== 'nome') return {}
-  const { feito, erro, campo } = personSearch(search)
-  return { em: 'nome' as const, feito, erro, campo }
-}
 
 // What the "Acrescentar Pessoa" form of `/pessoas` posts (`POST /pessoas/nova/enviar`) and what the list hears back when it
 // is refused: `/pessoas?erro=<refusal>` with what the Dono typed, so one typo does not make her start over. On success the
@@ -963,33 +769,6 @@ export type NewPersonForm = {
   birthYear?: number
 }
 
-/** Why not, in `?erro=`. */
-const PERSON_CREATE_REFUSALS = [
-  // No name, or one that makes no valid slug.
-  'nome',
-  // "dono" is how a request finds the Dono.
-  'reservado',
-  // A Pessoa with that slug exists.
-  'existe',
-  // The name or an alias already finds another Pessoa.
-  'nome-usado',
-  // A Dono without an e-mail, or one that is not an address.
-  'email',
-  // Another Pessoa has that e-mail.
-  'email-usado',
-  // A birth year that is not four digits, or gives no child's age (#1222).
-  'nascimento',
-  // The Conta keeps as many Pessoas as `[quotas] people` allows (#527).
-  'limite-pessoas',
-  // The engine cannot run here, or failed in a way that passes: the reason is in the log.
-  'indisponivel',
-  // The engine failed in a way waiting does not fix (#258): the reason is in the log.
-  'falha',
-] as const
-export type PersonCreateRefusal = (typeof PERSON_CREATE_REFUSALS)[number]
-
-export const isPersonCreateRefusal = within(PERSON_CREATE_REFUSALS)
-
 /** What the Dono typed, to fill the form again after a refusal. */
 export type TypedPerson = {
   name?: string
@@ -997,15 +776,6 @@ export type TypedPerson = {
   owner?: boolean
   email?: string
   birthYear?: string
-}
-
-/** The same, as it rides in the query: the form's field names (PT). */
-type TypedQuery = {
-  nome?: string
-  apelidos?: string
-  dono?: 'sim'
-  email?: string
-  nascimento?: string
 }
 
 /** What the form held. */
@@ -1025,19 +795,6 @@ export const queryOfTyped = (typed: TypedPerson): TypedQuery => ({
   email: typed.email,
   nascimento: typed.birthYear,
 })
-
-/** The typed values a page keeps from its query: strings only. */
-export function typedQuery(search: Record<string, unknown>): TypedQuery {
-  const text = (value: unknown) =>
-    typeof value === 'string' && value !== '' ? value : undefined
-  return {
-    nome: text(search.nome),
-    apelidos: text(search.apelidos),
-    dono: search.dono === 'sim' ? 'sim' : undefined,
-    email: text(search.email),
-    nascimento: text(search.nascimento),
-  }
-}
 
 /** The query's values back in the form's terms. */
 export const typedOfQuery = (query: TypedQuery): TypedPerson => ({
@@ -1077,8 +834,6 @@ export function parseNewPerson(
 // takes "só eu", and is never removed here. Shared by the page and the server (`platform/history.ts`), so nothing here
 // imports the engine.
 
-/** Her Diário (#2983); `/historico` leads here. */
-export const HISTORY_PATH = '/diario'
 export const HISTORY_SEND_PATH = '/historico/enviar'
 
 /** Where an editable watch lives: her file's `## Já vistos` (a Diário entry too, #1744), her connected Trakt (#1745), or a
@@ -1185,11 +940,6 @@ export const isHistoryWarning = within(HISTORY_WARNINGS)
 /** Where the forms of Curtidas and comments post. */
 export const REACTIONS_SEND_PATH = '/reacoes/enviar'
 
-/** The public page of a watch of her Histórico (#1743), by its id or by
- * the id of the Diário entry it was (#1744), or of an import day (#1747). */
-export const historyWatchPath = (handle: string, id: string) =>
-  `/u/${encodeURIComponent(handle)}/historico/${encodeURIComponent(id)}`
-
 /** The public page of a film she watched, from her Perfil's "Já viu" (#1682, map #1676). */
 export const watchedPath = (handle: string, film: string) =>
   `/u/${encodeURIComponent(handle)}/viu/${encodeURIComponent(film)}`
@@ -1214,10 +964,6 @@ const TARGET =
 
 const isReactionTarget = (value: unknown): value is string =>
   typeof value === 'string' && TARGET.test(value)
-
-/** A comment's id: the day it was written and a number. */
-const isCommentId = (value: unknown): value is string =>
-  typeof value === 'string' && /^\d{4}-\d{2}-\d{2}-\d+$/.test(value)
 
 /** A path of this site to go back to, with no query: never another site's (`//host`). The only escape is the `:` of a
  * watch's id (`%3A`, #1747). */
@@ -1262,29 +1008,6 @@ export function parseReactionForm(form: ReactionsInput): ReactionPost | null {
   }
 }
 
-/** What `?reacao=` says: what went through, or why not. */
-const REACTION_ANSWERS = [
-  'comentado',
-  'editado',
-  'apagado',
-  // The text is empty or over 2.000 letters.
-  'pedido',
-  // The item or the comment is gone, private now, or out of her sight.
-  'alvo',
-  // A Dono from before the sign-up, with no Conta of her own.
-  'conta',
-  // The engine cannot run here, or failed in a way that passes.
-  'indisponivel',
-  // The engine failed in a way waiting does not fix.
-  'falha',
-] as const
-export type ReactionAnswer = (typeof REACTION_ANSWERS)[number]
-export const isReactionAnswer = within(REACTION_ANSWERS)
-
-/** `?comentario=`, the comment whose edit form is open. */
-export const commentParam = (value: unknown): string | undefined =>
-  isCommentId(value) ? value : undefined
-
 /** Where a post goes back: the page, with the answer and the comment
  * whose form stays open, at the hearts or the comments. */
 export function reactionsHref(
@@ -1315,7 +1038,6 @@ export const SEASONS_ANCHOR = 'temporadas'
 /** Where every marking form posts. */
 export const SHOW_MARK_PATH = '/series/marcar'
 
-const EPISODE = /^tt\d+$/
 const WHERE = ['inicio', 'pessoa', 'titulo'] as const
 
 /** The page a form comes back to: the home, her page, or the show's title page (#529). */
@@ -1382,8 +1104,6 @@ export type ShowDone =
   | { kind: 'undone'; show: string }
   | { kind: 'refused'; show: string }
 
-const RESULTS = ['marcado', 'desfeito', 'recusado'] as const
-
 /** The query a marking comes back with: `serie`, `resultado` and, for a
  * marking, the episodes it marked (`marcados`), which its undo takes out. */
 export function showDoneQuery(done: ShowDone): Record<string, string> {
@@ -1399,34 +1119,6 @@ export function showDoneQuery(done: ShowDone): Record<string, string> {
     ...(done.kind === 'marked' && { marcados: done.episodes.join(',') }),
   }
 }
-
-/** The query's part a page with the list keeps (`validateSearch`); every key optional, so a link to the page needs none. */
-export type ShowSearch = {
-  serie?: string
-  resultado?: (typeof RESULTS)[number]
-  recibo?: string
-  marcados?: string
-}
-
-export const showSearch = (search: Record<string, unknown>): ShowSearch => ({
-  serie:
-    typeof search.serie === 'string' && EPISODE.test(search.serie)
-      ? search.serie
-      : undefined,
-  resultado: oneOf(
-    RESULTS,
-    typeof search.resultado === 'string' ? search.resultado : undefined,
-  ),
-  recibo:
-    typeof search.recibo === 'string' && /^[a-f0-9]{64}$/.test(search.recibo)
-      ? search.recibo
-      : undefined,
-  marcados:
-    typeof search.marcados === 'string' &&
-    /^(?:tt\d+(?:,tt\d+)*)?$/.test(search.marcados)
-      ? search.marcados
-      : undefined,
-})
 
 /** `showSearch` read back as what happened; undefined for none. */
 export function readShowDone(search: ShowSearch): ShowDone | undefined {
@@ -1469,41 +1161,6 @@ export const FLAG_REASONS = [
   'copyright',
   'other',
 ] as const satisfies readonly FlagReason[]
-
-/** What a form did. */
-const MODERATION_NOTICES = [
-  'denunciado',
-  'bloqueado',
-  'desbloqueado',
-  'ocultado',
-  'mantido',
-  'perfil-ocultado',
-  'item-ocultado',
-] as const
-export type ModerationNotice = (typeof MODERATION_NOTICES)[number]
-const isModerationNotice = within(MODERATION_NOTICES)
-
-/** Why a form did nothing: a request the page never sends, a reason "outro" without a text, a target gone or no longer seen,
- * and the engine's failures (`form-post.ts`). */
-const MODERATION_REFUSALS = [
-  'pedido',
-  'texto',
-  'sumiu',
-  'indisponivel',
-  'falha',
-] as const
-export type ModerationRefusal = (typeof MODERATION_REFUSALS)[number]
-const isModerationRefusal = within(MODERATION_REFUSALS)
-
-/** The page's notice or refusal, from its query. */
-export const moderationSearch = (search: Record<string, unknown>) => ({
-  moderacao: isModerationNotice(search.moderacao)
-    ? search.moderacao
-    : undefined,
-  'moderacao-erro': isModerationRefusal(search['moderacao-erro'])
-    ? search['moderacao-erro']
-    : undefined,
-})
 
 /** A form's request. */
 export type ModerationAction =
@@ -1594,31 +1251,3 @@ export const moderationBack = (form: ModerationActionInput): string => {
 // the page and the server.
 
 export const RESTORE_PATH = '/meus-dados/restaurar'
-
-/** Why a restore did not go through, in `?restauro-erro=`. */
-const RESTORE_REFUSALS = [
-  'sem-arquivo',
-  'nao-e-pacote',
-  'versao',
-  'sem-conta',
-  'expirou',
-  'falha',
-  'indisponivel',
-] as const
-
-export type RestoreRefusal = (typeof RESTORE_REFUSALS)[number]
-
-/** A preview's token: what `crypto.randomUUID` gives. */
-const TOKEN = /^[0-9a-f-]{36}$/u
-
-/** Meu gosto's search params of the restore. */
-export const restoreSearch = (search: Record<string, unknown>) => ({
-  restaurar:
-    typeof search.restaurar === 'string' && TOKEN.test(search.restaurar)
-      ? search.restaurar
-      : undefined,
-  restauro: search.restauro === 'feito' ? ('feito' as const) : undefined,
-  'restauro-erro': within(RESTORE_REFUSALS)(search['restauro-erro'])
-    ? search['restauro-erro']
-    : undefined,
-})

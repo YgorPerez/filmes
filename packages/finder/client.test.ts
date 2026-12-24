@@ -32,6 +32,7 @@ import {
   continuationPlace,
   targetViewing,
 } from './handoff.ts'
+import { PAGE_LIMIT_MS } from './page-read.ts'
 
 const profile = {
   person: 'bruno',
@@ -343,6 +344,24 @@ await test('without a QR the TV still opens on the password, and says so', async
   assert.equal((await tv.client.challenge()).kind, 'pair')
 })
 
+await test('a server that says nothing about the QR leaves time for the password in the page limit', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  let asked = 0
+  let answer: ((codigo: object) => void) | undefined
+  const client = finderClient((action) => {
+    assert.equal(action, 'codigo')
+    asked++
+    return new Promise((resolve) => (answer = resolve))
+  })
+  const entrance = client.entrance({ kind: 'login' })
+  t.mock.timers.tick(PAGE_LIMIT_MS / 2)
+  assert.deepEqual(await entrance, { kind: 'login', from: 'pair', noQr: true })
+  // Asking makes a code: the late one is hers, and nothing asks again.
+  answer?.({ code: 'ABCDEFGH', url: 'https://finder.example/tv', qr: 'qr' })
+  assert.equal((await client.entrance({ kind: 'login' })).kind, 'pair')
+  assert.equal(asked, 1)
+})
+
 await test('a refused password stays on the form, and Downloads goes back to the QR', async () => {
   const tv = unpairedTv()
   const refused = { kind: 'login', refused: true } as const
@@ -505,10 +524,10 @@ await test('the room left reads in GB from 1 GB up, rounded down', () => {
   assert.equal(freeSpaceText(999_999_999), '999 MB livres')
 })
 
-await test('an offline phone with downloads starts at local profiles', async () => {
+await test('an offline phone with downloads starts at local profiles, listed without the server', async () => {
   const profiles = [{ person: 'bruno', name: 'Bruno' }]
-  const client = finderClient(async (action) => {
-    if (action === 'downloads') return profiles
+  const client = finderClient(async (action, body) => {
+    if (action === 'downloads' && body?.kept) return profiles
     throw new Error('No connection')
   })
   assert.deepEqual(await client.startPhone(), { kind: 'downloads', profiles })
@@ -1288,9 +1307,12 @@ await test('shared discovery excludes private lists and keeps individual filters
     ano: 'este',
   }
   const shared = { ...filters, lista_id: '0123456789' }
-  assert.deepEqual(discoverySearch(shared), filters)
+  // An old link's year is one of the Ano filter's values (#3175).
+  const { ano: _, ...read } = { ...filters, decada: 'este' }
+  assert.deepEqual(discoverySearch(shared), read)
   assert.deepEqual(discoverySearch({ ...shared, grupo: 'iara' }), {
     genero: 'Drama',
+    decada: 'este',
     q: 'Farol',
   })
 })
@@ -1934,7 +1956,7 @@ await test('a phone search keeps each gallery and its order when moving between 
   const shows = { tipo: 'serie', decada: '2010' }
   const next = galleryText(films, 'the body')
   assert.deepEqual(next, { decada: '1990', ordem: 'nota', q: 'the body' })
-  assert.deepEqual(switchKind(next, 'serie', { left: shows }), {
+  assert.deepEqual(switchKind(next, { tipo: 'serie' }, { left: shows }), {
     ...shows,
     q: 'the body',
   })
@@ -1949,20 +1971,20 @@ await test('Explore offers only the kind leading the authorized catalog, indepen
   const { otherKind } = await import('./title-search.ts')
   const film = { id: 'film', title: 'Vento Norte' }
   const show = { id: 'show', title: 'Estação Norte', kind: 'show' as const }
-  assert.equal(otherKind([film, show], 'filme'), undefined)
-  assert.equal(otherKind([show, film], 'serie'), undefined)
-  assert.deepEqual(otherKind([show, film], 'filme'), {
+  assert.equal(otherKind([film, show], { tipo: 'filme' }), undefined)
+  assert.equal(otherKind([show, film], { tipo: 'serie' }), undefined)
+  assert.deepEqual(otherKind([show, film], { tipo: 'filme' }), {
     label: 'Ver em Séries',
     tipo: 'serie',
   })
-  assert.deepEqual(otherKind([film, show], 'serie'), {
+  assert.deepEqual(otherKind([film, show], { tipo: 'serie' }), {
     label: 'Ver em Filmes',
     tipo: 'filme',
   })
-  assert.equal(otherKind([], 'serie'), undefined)
-  // Todos and Anime already hold both kinds (#2714).
-  assert.equal(otherKind([show, film], undefined), undefined)
-  assert.equal(otherKind([show, film], 'anime'), undefined)
+  assert.equal(otherKind([], { tipo: 'serie' }), undefined)
+  // No kind on and Anime already hold both films and series (#2714).
+  assert.equal(otherKind([show, film], {}), undefined)
+  assert.equal(otherKind([show, film], { tipo: 'anime' }), undefined)
 })
 
 await test('phone and TV keep the group, order and search across a switch, clear and Back', async () => {
@@ -1989,7 +2011,7 @@ await test('phone and TV keep the group, order and search across a switch, clear
     }
     const visit = galleryVisit(
       origin,
-      switchKind(filters, destination.tipo, { left: saved }),
+      switchKind(filters, destination, { left: saved }),
     )
     assert.deepEqual(visit.filters, {
       ...destination,
@@ -2008,7 +2030,7 @@ await test('phone and TV keep the group, order and search across a switch, clear
     assert.deepEqual(cleared.back?.filters, filters)
     assert.deepEqual(cleared.back?.films, origin.films)
     assert.deepEqual(
-      switchKind({ q: 'norte' }, destination.tipo, { left: saved }).grupo,
+      switchKind({ q: 'norte' }, destination, { left: saved }).grupo,
       undefined,
     )
   }

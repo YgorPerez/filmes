@@ -1627,7 +1627,9 @@ test('a guest opens a name from the film sheet and Back lands on the same card',
     await expect(
       participant.getByRole('heading', { level: 1, name }),
     ).toBeVisible()
-    await expect(participant.getByText(/sua nota|você já viu/u)).toHaveCount(0)
+    await expect(participant.getByRole('link', { name: /Já vi/u })).toHaveCount(
+      0,
+    )
     await expect(
       participant.getByRole('link', { name: /^Pedir filme com/u }),
     ).toHaveCount(0)

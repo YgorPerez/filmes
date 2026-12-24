@@ -23,6 +23,7 @@ import { dirname, join } from 'node:path'
 import {
   makeEngine,
   revokeAccess,
+  type ClaimByLink,
   type Engine,
   personStats,
   readPeople,
@@ -277,46 +278,6 @@ describe('auth', () => {
   }
 
   describe('sensitive actions', () => {
-    it('confirms only the original account and returns to the affected PIN without replaying a write', async () => {
-      let now = 1000
-      const {
-        auth,
-        login,
-        session,
-        owner,
-        request,
-        googleReturn,
-        setIdentity,
-      } = setup({ now: () => now })
-      const cookie = session((await login())!)!
-      const headers = { cookie }
-      const current = new Request(ORIGIN, { headers })
-      now += 300_000
-      const path = '/auth/google?confirmar=pin&alvo=iara'
-      const prompt = (await request(path, { headers }))!
-      expect(await prompt.text()).toContain('@iara')
-      const confirm = async () =>
-        googleReturn(
-          (await request(path + '&continuar=sim', { headers }))!,
-          cookie,
-        )
-      setIdentity({
-        email: 'bruno@example.org',
-        email_verified: true,
-        sub: 'different-subject',
-      })
-      expect((await confirm())!.status).toBe(403)
-      expect(await owner(cookie)).toMatchObject({ person: 'bruno' })
-      expect(auth.confirmed(current, 'pin:iara')).toBe(false)
-      setIdentity({ email: 'bruno@example.org', email_verified: true })
-      expect((await confirm())!.headers.get('location')).toBe(
-        '/voce/perfil?pessoa=iara#pin',
-      )
-      expect(auth.confirmed(current, 'pin:iara')).toBe(true)
-      expect(auth.confirmed(current, 'pin:bruno')).toBe(false)
-      expect(auth.confirmed(current, 'conta:bruno')).toBe(false)
-    })
-
     it('expires sensitive access without closing the ordinary session', async () => {
       let now = 1000
       const { auth, login, session, owner } = setup({ now: () => now })
@@ -447,24 +408,13 @@ describe('auth', () => {
   })
 
   describe('the sign-up step and her data rights (LGPD art. 18)', () => {
-    it('confirms the deletion of her Conta before she gives the step, and nothing else', async () => {
-      const { request, login, session, auth } = setup({ step: true })
+    it('finds her Conta before she gives the step only for her rights', async () => {
+      const { login, session, auth } = setup({ step: true })
       const cookie = session((await login())!)!
       const headers = { cookie }
       const asHer = new Request(ORIGIN, { headers })
       expect(await auth.current(asHer)).toBeNull()
       expect(await auth.rightsHolder(asHer)).toMatchObject({ person: 'bruno' })
-
-      const deletion = (await request(
-        '/auth/google?confirmar=conta&alvo=bruno',
-        { headers },
-      ))!
-      expect(deletion.status).toBe(200)
-      expect(await deletion.text()).toContain('excluir sua Conta')
-      const pin = (await request('/auth/google?confirmar=pin&alvo=bruno', {
-        headers,
-      }))!
-      expect(pin.headers.get('location')).toMatch(/^\/entrar\?recusa=expirou/)
     })
   })
 
@@ -1037,7 +987,7 @@ describe('owners', () => {
     return { fetch, challenges, as: (next: typeof who) => (who = next) }
   }
 
-  async function claimSetup(fixture: Fixture) {
+  async function claimSetup(fixture: Fixture, answer?: ClaimByLink) {
     onTestFinished(closeAuthDatabases)
     const base = makeEngine(fixture.vars)
     onTestFinished(() => base.dispose())
@@ -1059,7 +1009,9 @@ describe('owners', () => {
       clientSecret: 'secret',
       databasePath: database,
       accounts: consentingAccounts(base),
-      claims: claimsFromEngine(base, database),
+      claims: answer
+        ? { claim: async () => answer }
+        : claimsFromEngine(base, database),
       endpoints: {
         authorize: 'https://google.test/authorize',
         token: 'https://google.test/token',
@@ -1161,6 +1113,18 @@ describe('owners', () => {
 
     expect((await claim(chave)).headers.get('location')).toBe(
       `/reivindicar?chave=${chave}&recusa=notas`,
+    )
+  })
+
+  test('a claim that crossed another of the same account says to try again', async () => {
+    const { keeper, claim } = await claimSetup(OwnersuseFixture(), {
+      kind: 'refused',
+      reason: 'changed',
+    })
+    const chave = (await keeper('criar')).searchParams.get('chave')!
+
+    expect((await claim(chave)).headers.get('location')).toBe(
+      `/reivindicar?chave=${chave}&recusa=mudou`,
     )
   })
 

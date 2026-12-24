@@ -2,6 +2,7 @@
 // (`favorites-editor.tsx`): each film moves up or down or leaves, and the search adds one while there is room.
 import { useCallback, useState } from 'react'
 import { Platform, View } from 'react-native'
+import { NotOpened } from './not-opened'
 import { Choice } from './access'
 import type { finderClient, TasteChange } from './client'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
@@ -30,7 +31,7 @@ export function FavoritesScreen({
   back: () => void
   television?: boolean
 }) {
-  const { value, set } = useRead(read)
+  const { value, again, set } = useRead(read)
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
   const change = useCallback(
     async (target: string, action: TasteChange) => {
@@ -48,6 +49,7 @@ export function FavoritesScreen({
     [client, person, read, set],
   )
   const favorites = typeof value === 'object' ? value : null
+  if (value === 'failed') return <NotOpened again={again} />
   return (
     <>
       <BackLink label="Perfil" onPress={back} />
@@ -56,9 +58,7 @@ export function FavoritesScreen({
         <Text className="text-body-m text-fg-2">{words.lead}</Text>
       </View>
       {value === 'busy' && <Busy />}
-      {(value === 'failed' || value === 'missing') && (
-        <Failed>Não deu para abrir os Favoritos. Tente de novo.</Failed>
-      )}
+      {value === 'missing' && <Failed>Não deu para abrir os Favoritos.</Failed>}
       {favorites?.map((favorite, index) => (
         <FavoriteRow
           key={favorite.film}

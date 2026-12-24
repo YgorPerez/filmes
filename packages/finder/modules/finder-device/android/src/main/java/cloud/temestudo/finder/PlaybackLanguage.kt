@@ -106,16 +106,11 @@ internal val AUDIO_LANGUAGES = listOf("pt-BR", "en", "es", "fr", "de", "it", "ja
 
 /**
  * Idioma do áudio (#2636): the languages a play can ask the resolver for, the one it asks for now
- * checked. Each says whether this file has it or other sources do; a pick asks for it.
+ * checked; a pick asks for it. What this file and the other sources have is above, in Voz (#3185).
  */
-internal fun languageSection(wanted: String?, heard: Set<String>, offered: Set<String>, pick: (String) -> Unit): PanelSection {
+internal fun languageSection(wanted: String?, pick: (String) -> Unit): PanelSection {
     val chosen = wanted?.let(::language)
     return PanelSection("language", "Idioma do áudio", AUDIO_LANGUAGES.map { code ->
-        val base = language(code)
-        PanelChoice(languageName(code), base == chosen, when (base) {
-            in heard -> "Nesta fonte"
-            in offered -> "Em outras fontes"
-            else -> null
-        }) { pick(code) }
+        PanelChoice(languageName(code), language(code) == chosen) { pick(code) }
     }, note = "Escolha o idioma e o Finder procura uma fonte com ele.")
 }

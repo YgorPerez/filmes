@@ -1,88 +1,75 @@
-import { FormButton } from './shadcn/button'
 import { createPortal } from 'react-dom'
 import { APP_PAGE } from '#/content/offline-path'
 import { useRouter } from '@tanstack/react-router'
 import { useRouteContext } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
+import { PAGE_LIMIT_MS } from '@filmes/finder/page-read'
+import { behindVideo } from './page-reads'
+
+// A page that opens behind a video never stops it (#3169, spec #3166 D18): the video plays on until the page is here,
+// and one that does not open is dropped, with one line to say so.
 
 const playingSheet = () =>
   document.querySelector('dialog[open]:has([data-playing], [data-player])')
 
-type Status = { slow: boolean; retry: () => void; cancel: () => void } | null
-function observe(
-  router: ReturnType<typeof useRouter>,
-  setStatus: React.Dispatch<React.SetStateAction<Status>>,
-) {
+function observe(router: ReturnType<typeof useRouter>, dropped: () => void) {
+  /** Where a dropped page left her, while the router goes back to it. */
   let returning: string | undefined
-  let warn: number | undefined
-  let end: number | undefined
+  /** Settles when the router is on a page again: what the dropped page was
+   * still reading ends then, and is asked anew when she opens it. */
+  let settled = Promise.withResolvers<void>()
+  let limit: number | undefined
   const pendingMs = router.options.defaultPendingMs
   function clear() {
-    if (router.options.defaultPendingMs === Infinity)
-      router.options.defaultPendingMs = pendingMs
-    window.clearTimeout(warn)
-    window.clearTimeout(end)
+    router.options.defaultPendingMs = pendingMs
+    window.clearTimeout(limit)
+    behindVideo()
   }
   const begin = router.subscribe(
     'onBeforeNavigate',
     ({ hrefChanged, fromLocation, toLocation }) => {
       clear()
-      if (returning === toLocation.href) return
-      returning = undefined
-      setStatus(null)
-      const playing = playingSheet()
+      if (!playingSheet()) return
       // Revealing the destination skeleton would unmount the playing video.
-      if (playing) router.options.defaultPendingMs = Infinity
-      if (!hrefChanged && !playing) return
-      const retry = () => {
-        clear()
-        setStatus(null)
-        returning = undefined
-        if (router.latestLocation.href === toLocation.href)
-          void router.invalidate({
-            forcePending: !playing,
-            filter: (match) => match.pathname === toLocation.pathname,
-          })
-        else router.history.replace(toLocation.href, toLocation.state)
-      }
-      const cancel = () => {
-        clear()
-        setStatus(null)
+      router.options.defaultPendingMs = Infinity
+      if (!hrefChanged || returning === toLocation.href) return
+      const drop = () => {
+        window.clearTimeout(limit)
+        // Its reads end at this same moment, and the router only leaves the
+        // page once the browser has gone back: none may end the video.
+        behindVideo(() => settled.promise)
+        returning = fromLocation?.href ?? '/'
+        dropped()
         // Undo the pending push so Back still closes the playing sheet.
         if (
           fromLocation &&
           toLocation.state.__TSR_index === fromLocation.state.__TSR_index + 1
         )
           router.history.back()
-        else
-          router.history.replace(fromLocation?.href ?? '/', fromLocation?.state)
+        else router.history.replace(returning, fromLocation?.state)
+        return settled.promise
       }
-      warn = window.setTimeout(
-        () => setStatus({ slow: true, retry, cancel }),
-        3000,
-      )
-      if (playing) return
-      end = window.setTimeout(() => {
-        returning = fromLocation?.href ?? '/'
-        setStatus({ slow: false, retry, cancel: () => setStatus(null) })
-        router.history.replace(returning, fromLocation?.state)
-      }, 10000)
+      limit = window.setTimeout(() => void drop(), PAGE_LIMIT_MS)
+      behindVideo(drop)
     },
   )
   const done = router.subscribe('onResolved', () => {
     clear()
-    if (!returning) setStatus(null)
     returning = undefined
+    settled.resolve()
+    settled = Promise.withResolvers()
   })
   return () => {
     clear()
+    settled.resolve()
     begin()
     done()
   }
 }
 
 // Snapshot storage is useful only after a service worker can serve the
-// offline reader. A browser without one still gets navigation recovery.
+// offline reader, and so is the watch for the next version (#3171). A
+// browser without one still gets navigation recovery.
 function snapshots(
   router: ReturnType<typeof useRouter>,
   person: string | null,
@@ -91,8 +78,8 @@ function snapshots(
   let stop: (() => void) | undefined
   void navigator.serviceWorker?.ready
     .then(() => import('./saved-pages'))
-    .then(({ listen }) => {
-      if (active) stop = listen(router, person)
+    .then(({ keepUp }) => {
+      if (active) stop = keepUp(router, person)
     })
     .catch(() => {})
   return () => {
@@ -101,16 +88,16 @@ function snapshots(
   }
 }
 
-function documents(show: (url: string | null) => void) {
-  let warning: number | undefined
+/** The same for a page the browser itself loads in place of this one. */
+function documents(dropped: () => void) {
+  let limit: number | undefined
   let leaving: string | undefined
   function clear() {
-    window.clearTimeout(warning)
+    window.clearTimeout(limit)
     leaving = undefined
-    show(null)
   }
-  // The service worker asks before it replaces a slow page with its own
-  // message (#2685): while this page is here, only this one speaks.
+  // The service worker asks before it puts its skeleton in the place of this
+  // page (`service-worker.js`): not while a video plays here.
   function answer({ data, ports }: MessageEvent) {
     const asked = data as { type?: unknown; url?: unknown } | null
     if (asked?.type === 'finder-leaving')
@@ -118,19 +105,23 @@ function documents(show: (url: string | null) => void) {
   }
   function start(event: NavigateEvent) {
     clear()
-    if (event.destination.sameDocument) return
-    leaving = event.destination.url.split('#')[0]
-    event.signal.addEventListener('abort', clear, { once: true })
+    if (event.destination.sameDocument || !playingSheet()) return
     if (event.formData || event.downloadRequest !== null) return
     const url = new URL(event.destination.url)
     if (url.origin !== location.origin || !APP_PAGE.test(url.pathname)) return
-    warning = window.setTimeout(() => show(url.href), 3000)
+    leaving = url.href.split('#')[0]
+    event.signal.addEventListener('abort', clear, { once: true })
+    limit = window.setTimeout(() => {
+      window.stop()
+      clear()
+      dropped()
+    }, PAGE_LIMIT_MS)
   }
   window.navigation?.addEventListener('navigate', start)
   window.addEventListener('pagehide', clear)
   navigator.serviceWorker?.addEventListener('message', answer)
   return () => {
-    window.clearTimeout(warning)
+    clear()
     window.navigation?.removeEventListener('navigate', start)
     window.removeEventListener('pagehide', clear)
     navigator.serviceWorker?.removeEventListener('message', answer)
@@ -142,44 +133,27 @@ export default function NavigationRecovery() {
   const { owner } = useRouteContext({ from: '__root__' })
   const person = owner?.person ?? null
   useEffect(() => snapshots(router, person), [router, person])
-  const [status, setStatus] = useState<Status>(null)
-  const [destination, setDestination] = useState<string | null>(null)
-  useEffect(() => observe(router, setStatus), [router])
-  useEffect(() => documents(setDestination), [])
-  function back() {
-    if (!destination) return status?.cancel()
-    window.stop()
-    setDestination(null)
-  }
+  const [dropped, setDropped] = useState(0)
+  useEffect(() => {
+    const say = () => setDropped((times) => times + 1)
+    const stops = [observe(router, say), documents(say)]
+    return () => stops.forEach((stop) => stop())
+  }, [router])
+  useEffect(() => {
+    if (!dropped) return
+    const timer = window.setTimeout(() => setDropped(0), 6000)
+    return () => window.clearTimeout(timer)
+  }, [dropped])
 
-  if (!status && !destination) return null
-  const sheet = playingSheet()
-  const alert = (
-    <div
+  if (!dropped) return null
+  const line = (
+    <p
       role="alert"
-      className="fixed inset-x-0 top-0 z-50 flex flex-wrap items-center justify-center gap-2 bg-raised p-4 border-b border-line text-fg"
+      className="pointer-events-none fixed inset-x-0 top-0 z-50 border-b border-line bg-raised p-4 text-center text-body-m text-fg"
     >
-      <p className="basis-full text-center text-body-m">
-        {destination || status?.slow
-          ? 'A página está demorando.'
-          : 'O tempo de espera acabou.'}
-      </p>
-      <FormButton
-        type="button"
-
-        onClick={() => {
-          if (!destination) return status?.retry()
-          window.stop()
-          setDestination(null)
-          location.assign(destination)
-        }}
-      >
-        Tentar de novo
-      </FormButton>
-      <FormButton type="button" variant="option" onClick={back}>
-        {status?.slow || sheet ? 'Cancelar' : 'Voltar'}
-      </FormButton>
-    </div>
+      A página não abriu.
+    </p>
   )
-  return sheet ? createPortal(alert, sheet) : alert
+  const sheet = playingSheet()
+  return sheet ? createPortal(line, sheet) : line
 }

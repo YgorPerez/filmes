@@ -8,12 +8,15 @@ export function SearchField({
   television,
   start = false,
   level = false,
+  preferred,
 }: {
   field: TitleSearchField
   television: boolean
   start?: boolean
   /** As tall as the buttons beside it, in Explorar's row (#2942). */
   level?: boolean
+  /** The TV's focus lands on it as the page opens. */
+  preferred?: boolean
 }) {
   return (
     <TextField
@@ -21,6 +24,7 @@ export function SearchField({
       placeholder={field.placeholder}
       television={television}
       start={start}
+      preferred={preferred}
       className={level ? 'min-h-control py-2' : undefined}
       maxLength={120}
       returnKeyType="search"

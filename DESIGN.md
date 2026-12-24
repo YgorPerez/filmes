@@ -212,7 +212,7 @@ Por baixo da sala, o Finder é uma ferramenta: abas embaixo, uma busca, chips, c
 
 Recusa o cinema de enfeite: rolo de filme, claquete, pipoca, letreiro de neon, grão de película, cortina de veludo desenhada. A sala aparece em três decisões (forma, cor, luz), não em ilustração.
 
-Celular primeiro, a 390×844. A partir de 900px, as abas sobem para o topo e a folha de filtros vira um painel à direita.
+Celular primeiro, a 390×844. A partir de 900px, as abas sobem para o topo e o Filtros vira uma caixa no meio.
 
 **Key Characteristics:**
 
@@ -317,7 +317,7 @@ Celular primeiro, 390×844. O ritmo é um só, com um token para cada distância
 
 As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário, Perfil, Amigos no site, a Casa, Meu gosto, a página do filme e da série e toda tela do `Screen`.
 
-A partir de 900px, as abas sobem para uma barra no topo e a folha de filtros vira painel à direita, com a página visível atrás.
+A partir de 900px, as abas sobem para uma barra no topo e o Filtros vira uma caixa no meio, com a página visível atrás.
 
 ### A largura do computador
 
@@ -360,25 +360,38 @@ As primitivas da web vêm do shadcn (#2747): a CLI (`pnpm --filter frontend shad
 
 ### Marca do Finder (`logo.tsx`)
 
-O F é uma fita dobrada em dois tons de veludo. A frente usa o veludo da sala escura e a haste usa o do saguão. As dobras se distinguem pelo tom, mesmo a 16px. Em `Logo`, a variante padrão (`wordmark`) usa o F dobrado como primeira letra de Finder, seguido de “inder” em Archivo estreita 800 na cor de texto do tema. Use `mark` para o F sozinho nos ícones e `bar` nas barras. A barra mostra só o F em telas com menos de 400 px CSS e o nome completo a partir de 400 px CSS.
+O F é uma fita dobrada em dois tons de veludo. A frente usa o veludo da sala escura e a haste usa o do saguão. As dobras se distinguem pelo tom, mesmo a 16px. Em `Logo`, a variante padrão (`wordmark`) usa o F dobrado como primeira letra de Finder, seguido de “inder” em Archivo estreita 800 na cor de texto do tema. Use `mark` para o F sozinho nos ícones e `bar` nas barras. A barra mostra só o F em telas com menos de 400 px CSS e o nome completo a partir de 400 px CSS. No menu da TV, a mesma marca com o nome fica presa no topo, na borda da área segura, fora da coluna centrada dos itens, cortada depois do F enquanto o menu está fechado (#3263).
 
 O desenho original é `frontend/public/brand/mark.svg`. Depois de editar a fita, rode `pnpm --filter frontend brand` para gerar a marca com o nome, o ICO, os ícones de instalação e as artes da TV.
 
 ### Chip de três estados (assinatura): `chip.tsx`
 
-A poltrona. Livre: contorno em line-strong, texto fg. Sua (incluído): contorno de veludo sobre o veludo claro, ✓, texto fg (#1350). Ocupada (excluído): excluded cheio, ⊘, texto riscado. Um toque inclui, o segundo exclui, o terceiro solta. O filtro que não exclui (o Tipo, os Destaques) só liga e desliga. O leitor de tela ouve o rótulo com ", incluído" ou ", excluído" (`stateWord`), nunca só a cor. O chip não leva contagem: a única conta é a do botão da folha, que conta a seleção (#1040). O passo de cada toque está em `packages/finder/filter-cycle.ts`, um só para o site, o celular e a TV.
+A poltrona. Livre: contorno em line-strong, texto fg. Sua (incluído): contorno de veludo sobre o veludo claro, ✓, texto fg (#1350). Ocupada (excluído): excluded cheio, ⊘, texto riscado. Um toque inclui, o segundo exclui, o terceiro solta. O filtro que não exclui (Lançamentos, Chegou) só liga e desliga. Num filtro de um valor só (Nota mínima, Votos, Classificação até), o segundo toque vira o limite ao contrário, e o chip na fileira o escreve: "Menos de 10 mil votos", "Acima de 12 anos" (#3173, #3175). O chip do Já vi gira por "Já vi", "Não vi" e desligado, e os dois primeiros aparecem como incluídos (#3173). O leitor de tela ouve o rótulo com ", incluído" ou ", excluído" (`stateWord`), nunca só a cor. O chip não leva contagem: a única conta é a do botão da folha, que conta a seleção (#1040). O passo de cada toque está em `packages/finder/filter-cycle.ts`, um só para o site, o celular e a TV.
 
 ### Folha: `sheet.tsx`
 
 O Sheet do shadcn (`shadcn/sheet.tsx`, sobre o Dialog do Base UI), com o `<dialog>` nativo como janela. É a única folha do app: a do filme (no swipe e na Galeria), Indicar, Surpreenda-me, Sair sem salvar e as outras. No celular ela sobe de baixo e nunca passa de 85% da tela, com a alça no topo; a folha de filtros pode tomar a tela inteira. Durante a reprodução, Abrir página expande a ficha do filme ou da série até ocupar a tela inteira em qualquer largura (`page`). A URL passa a ser a do título. Voltar restaura a ficha com o mesmo vídeo e a mesma posição. Fecha pelo X, que fica à vista enquanto o conteúdo rola, por um toque fora dela, arrastando a alça ou o topo para baixo e pelo Esc ou pelo Voltar do celular. O foco fica nela e volta para o que a abriu, e a página atrás não rola. O que se faz com o filme vai no fim da rolagem, nunca numa barra presa por cima (#1342). Os tamanhos: `auto` (a altura do conteúdo), `tall` (os 85%), `full`, `center` (no celular, `tall`; a partir de 900px, uma caixa no meio) e `page`. Cabeçalho com Fechar (44px), título e uma ação; o pé, quando há, é fixo, acima da área segura. Uma frase do que a folha faz (`description`) abre o corpo e é a descrição do diálogo para o leitor de tela.
 
-### Folha de filtros: `filter-sheet.tsx`
+### Filtros: `filter-panel.tsx` e, no app, `packages/finder/filter-screens.tsx`
 
-Tela cheia no celular, painel à direita a partir de 900px (no Explorar, uma caixa no meio). No topo, Fechar, o título e, no computador, "Limpar tudo"; no celular o "Limpar" fica no pé. A primeira tela do Filtros do Explorar (`filter-sections.tsx`; no app, `filter-screens.tsx`) tem três partes, nesta ordem, em todo cliente (#2969): **Rápidos**, só Nota mínima e Já vi, com o texto e o estado da fileira, sobre o rascunho (os outros filtros rápidos já estão abertos embaixo, e nenhum filtro aparece em dois lugares, #3131); os principais (Gênero, Clima, Década, Onde assistir), abertos em chips; e **Mais filtros**, com quantos estão ligados ali. No celular e na TV, cada um de Mais filtros é uma linha que abre a tela dele e lista o que tem escolhido, o excluído riscado; no computador, os chips dele. Um grupo com mais de 12 valores mostra os 12 primeiros e "Ver todos os N", sem esconder um escolhido, que no celular e na TV abre a tela do filtro. Vários filtros de uma vez, num rascunho: nada vale até o botão do pé, que diz a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Logo acima do botão, à vista onde quer que ela tenha rolado, a dica "Um toque inclui, outro exclui, o terceiro tira.". Um grupo que a conta não alcança (o serviço de streaming, conferido filme a filme) faz o botão dizer "até" ("Ver até 5.540 filmes"). Na tela de um filtro no celular a dica fica no mesmo lugar, e na TV ela diz o OK do controle (`CYCLE_WORDS`). Onde a folha só preenche um formulário (a Nova Sessão), o botão diz "Usar filtros · 9 filmes" (#1040).
+Tela cheia no celular, uma caixa de 720px no meio a partir de 900px. O que aparece, em que ordem e em que linha vem de `packages/finder/filter-layout.ts`, um só para os clientes; o que uma página mostra, de `filter-page.ts`, ao lado.
+
+- **Topo.** Fechar, o título e "Limpar", sempre à vista; sem nada ligado, "Limpar" fica desligado.
+- **Principais, abertos.** Tipo, Já vi, Gênero, Clima, Nota do IMDb, Ano e Onde assistir, cada um com o título e uma linha só de chips, que rola para o lado; a partir de 900px, até duas linhas. O Já vi é um controle segmentado, "Tanto faz · Já vi · Não vi".
+- **"Ver todos ›"**, à direita do título, só onde a linha esconde algum valor. Abre a página do filtro, com todos e uma busca.
+- **Mais filtros**, em cinco linhas: Prêmios e listas, País e idioma, Pessoas, saga e estúdio, Tags, Votos e classificação. Cada linha diz em veludo o que tem ligado, com o excluído riscado, e abre uma página com os filtros dela.
+- **Nada muda de lugar enquanto está aberto.** Ao abrir, um valor escolhido que não estaria à vista vem primeiro; depois disso, a ordem é fixa. O que foi escolhido numa página e não está na linha é dito ao lado do título.
+- **Pé.** O botão com a conta ao vivo ("Ver 9 filmes"; "Nenhum filme com esses filtros"; enquanto conta, o esqueleto e "Contando…"). Com um serviço de streaming ligado, que a conta não alcança, ele diz "até". Acima dele, "Um toque inclui, outro exclui, o terceiro tira.", até a primeira exclusão naquele aparelho.
+
+- **Em grupo**, no app, Assistir com vem primeiro e "Só o que ninguém viu" fica no lugar do Já vi.
+- **Na TV**, esquerda e direita andam na linha, que rola com o foco e não o deixa sair pelas pontas; cima e baixo trocam de filtro. "Ver todos ›" é a última poltrona da linha, porque ao lado do título o controle não chegaria a ele. Limpar leva o foco à primeira poltrona, já que se desliga.
+- **No app, letra grande** (até 200%) aumenta tudo menos o topo, que para em 140% para o título e o Limpar caberem.
+
+As escolhas ficam num rascunho até o botão do pé. Voltar, Esc e o Voltar do navegador sobem um nível, e o foco volta a quem abriu a página. Nenhum menu suspenso. Lançamentos usa o mesmo desenho, só com os filtros dele. Na Nova Sessão, os mesmos chips ficam no Ajustar (`filter-sheet.tsx`), em grupos com "Limpar" ao lado do título e "Ver todos os N", que abre o resto ali mesmo.
 
 ### Faixa de filtros: `filter-sheet.tsx`
 
-Acima da grade: o botão "Filtros · n", que abre a folha, e um chip por filtro ligado, que se tira com um toque ("Tirar Drama", "Tirar sem Terror"): o incluído na aparência do escolhido, nunca em veludo cheio, e o excluído na cor dele. No Explorar, todo chip da fileira tem a forma da poltrona (#2830). Tirar um filtro dá o aviso com Desfazer.
+Acima da grade: o botão "Filtros · n", que abre o Filtros, e um chip por filtro ligado, que se tira com um toque ("Tirar Drama", "Tirar sem Terror"): o incluído na aparência do escolhido, nunca em veludo cheio, e o excluído na cor dele. No Explorar, todo chip da fileira tem a forma da poltrona (#2830). Tirar um filtro dá o aviso com Desfazer.
 
 ### Janela: `modal.tsx`
 
@@ -400,7 +413,7 @@ O que mora numa aba, uma linha por tela: o nome e a seta. Você e Ajustes são e
 
 ### Diário: `diary-grid.tsx`
 
-O que ela viu, em pôsteres por mês (#2983). O título do mês em title-m; embaixo, a grade do Explorar no tamanho que ela escolheu lá (no app, 3 por linha no celular e 5 na TV e no tablet). Sob cada pôster, uma linha só: o dia ("qui 19") e as estrelas em número, com o cadeado no que só ela vê (no app, "só você" numa segunda linha). O nome do filme fica no pôster e no nome acessível. Nenhuma ação na grade: o toque abre a folha da entrada (`diary-entry.tsx`), com Editar em quiet e Apagar em perigo lado a lado e o formulário de cada um embaixo dos dois. O que está longe da tela guarda o lugar sem se desenhar (`content-visibility` no site, blocos de três linhas no app), e é isso que deixa mil entradas rolarem.
+O que ela viu, em pôsteres por mês (#2983). O título do mês em title-m; embaixo, a grade do Explorar no tamanho que ela escolheu lá (no app, 3 por linha no celular e 5 na TV e no tablet). No canto de baixo do pôster, a Nota no mesmo selo do Explorar, e nada quando ela não deu Nota; no de cima, o cadeado no que só ela vê (no app, "só você"). Sob o pôster, só o dia ("qui 19"), numa linha, e nada quando não há dia. Com a letra do sistema grande, os dois param de crescer onde o pôster acaba (#3180). O nome do filme fica no pôster e no nome acessível. Nenhuma ação na grade: o toque abre a folha da entrada (`diary-entry.tsx`), com Editar em quiet e Apagar em perigo lado a lado e o formulário de cada um embaixo dos dois. O que está longe da tela guarda o lugar sem se desenhar (`content-visibility` no site, blocos de três linhas no app), e é isso que deixa mil entradas rolarem.
 
 ### Perfil: `profile-screen.tsx`, `profile-top.tsx` (app)
 
@@ -491,7 +504,7 @@ Toda grade do Explorar usa a classe `poster-grid` (`ui/base.css`) e o `usePoster
 
 ### Mais da lista: `virtual-grid.tsx`
 
-O pé de uma grade que cresce ao rolar: o botão que pede a próxima página à mão; enquanto ela vem, os esqueletos dos cards onde ela vai cair; quando falha, o porquê e "Tentar de novo". Numa lista de linhas (o Diário, o Feed, os seguidores), sem esqueletos de card: `skeletons={0}`.
+O pé de uma grade que cresce ao rolar: o botão que pede a próxima página à mão; enquanto ela vem, os esqueletos dos cards onde ela vai cair; quando falha, o porquê em cima do mesmo botão. Numa lista de linhas (o Diário, o Feed, os seguidores), sem esqueletos de card: `skeletons={0}`.
 
 ### Linha de menu: `button-class.ts`
 
@@ -541,7 +554,7 @@ No desktop, Sobre tem duas colunas, 3 para 2: a sinopse e o "Por que" à esquerd
 
 ### Esqueletos: `skeleton.tsx`
 
-O Skeleton do shadcn (`shadcn/skeleton.tsx`). Cada peça tem o seu (`FinderCardSkeleton`, `FilmHeaderSkeleton`, o botão da folha enquanto conta), na forma e no tamanho dela (o canto do card, `shape="md"`), em sunken, pulsando devagar. Nenhum spinner.
+O Skeleton do shadcn (`shadcn/skeleton.tsx`). Cada peça tem o seu (`FinderCardSkeleton`, `FilmHeaderSkeleton`, o botão da folha enquanto conta), na forma e no tamanho dela (o canto do card, `shape="md"`), em sunken, pulsando devagar. Nenhum spinner, texto, barra ou estimativa. O esqueleto de uma página inteira vai dentro de `UntilOpen` (`ui/lost-page.tsx`; o `PageSkeleton` já vem), que aos 10 segundos mostra "Esta página não abriu".
 
 ### Nota na página: `notice.tsx`
 

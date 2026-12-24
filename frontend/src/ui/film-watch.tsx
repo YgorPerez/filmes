@@ -1,4 +1,5 @@
-import type { CutPlay } from '@filmes/finder/cut-game'
+import { cutIdle, type CutPlay } from '@filmes/finder/cut-game'
+import { CUT_RECORD } from './player-loading'
 import type { FinderPlayerProps } from './finder-player'
 import {
   lazy,
@@ -42,12 +43,9 @@ import {
 import { VlcGuidance } from './vlc-guidance'
 import { PlaybackTerms } from './playback-terms'
 import { type MediaLook, SuppliedMedia } from './supplied-media'
-import {
-  HeldContinuation,
-  OpenInFinder,
-  PreferredInApp,
-} from './continue-in-app'
+import { OpenInFinder } from './continue-in-app'
 import { PlayIcon } from './ds/icons'
+import { NextEpisodeCard } from './next-episode-card'
 import { StarScale } from './ds/star-scale'
 import { feedbackPath, AUDIO_PROFILE_PATH, signInPath } from '#/content/paths'
 import { brDay } from '#/content/form-fields'
@@ -199,7 +197,9 @@ const Searching = lazy(async () => ({
 /** The player from the tap on (#3237): its loading screen while its chunk
  * arrives, then the player, which goes on with the same game. */
 function OpenedPlayer(props: Omit<FinderPlayerProps, 'wait'>) {
-  const [cut, setCut] = useState<CutPlay>()
+  const [cut, setCut] = useState<CutPlay | undefined>(() =>
+    cutIdle(performance.now(), CUT_RECORD.read()),
+  )
   const wait = { cut, setCut }
   return (
     <Suspense
@@ -361,18 +361,15 @@ function ViewingOutcome({
 const readSpeech: SpeechReader = (request) =>
   import('./speech-reading').then((reading) => reading.readSpeech(request))
 
-/** What the player offers besides Assistir, in `slot` when the page gives
- * one (its ⋯, #2948: null until it is drawn), else under the player. */
-function Extras({
+/** What the player offers besides Assistir, in the page's ⋯ (#2948: `slot`,
+ * null until it is drawn), never under the video (#3186). */
+const Extras = ({
   slot,
   children,
 }: {
   slot: HTMLElement | null | undefined
   children: ReactNode
-}) {
-  if (slot === undefined) return children
-  return slot && createPortal(children, slot)
-}
+}) => (slot ? createPortal(children, slot) : null)
 
 /** In an episode's card (#2976), what stands in the picture's place while
  * nothing plays: the still again, or, at the same size, what failed and the
@@ -415,7 +412,7 @@ export function FilmPlayer({
   fullWidth,
   extras,
   still,
-  extrasLook: look = still && 'sheet',
+  extrasLook: look = still ? 'sheet' : 'menu',
   outcome,
   onSupplied,
   ...props
@@ -490,21 +487,6 @@ export function FilmPlayer({
         {/* An episode's sheet has its own, before the player is there. */}
         {!still && <PhoneDownload {...props} look={look} />}
       </Extras>
-      {/* The player's own notice says the same while it is open (#3004). */}
-      {!player.languageElsewhere && (
-        <PreferredInApp offer={player.preferredInApp} />
-      )}
-      {/* The failed play offers the same button. */}
-      {!player.failure?.continueInApp && (
-        <HeldContinuation
-          target={{
-            film: props.film,
-            season: props.episode?.season,
-            episode: props.episode?.episode,
-          }}
-          continueAgain={player.continueAgain}
-        />
-      )}
       <ViewingOutcome
         player={player}
         viewing={viewing}
@@ -531,7 +513,7 @@ export function PhoneDownload({
   look,
   ...props
 }: FilmPlayerProps & {
-  look?: MediaLook
+  look: MediaLook
 }) {
   return (
     <PairedDownload
@@ -546,8 +528,8 @@ export function PhoneDownload({
       button={(label, run) => (
         <Button
           variant={look === 'menu' ? 'menu' : 'secondary'}
-          icon={look && look !== 'sheet' ? 'install' : undefined}
-          className={cx(look === 'sheet' && 'min-h-12', look && 'w-full')}
+          icon={look === 'menu' ? 'install' : undefined}
+          className={cx(look === 'sheet' && 'min-h-12', 'w-full')}
           onClick={run}
         >
           {label}
@@ -1236,31 +1218,17 @@ function NextEpisode({
     autoplay && !next.missing,
     advance,
   )
+  const [closed, setClosed] = useState(false)
   if (next.missing)
     return <EpisodeGap missing={next.missing} next={next} start={start} />
-  const running = seconds > 0
-  return (
-    <div className="flex flex-col gap-3 rounded-md border border-line bg-raised p-4">
-      <p role="status" className="flex flex-col">
-        <span className="text-caption text-fg-2">
-          Próximo episódio{running ? ' em ' + seconds + ' s' : ''}
-        </span>
-        <span className="text-title-s">
-          {next.code} · {next.title}
-        </span>
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <Button onClick={start}>
-          <PlayIcon />
-          Reproduzir agora
-          <span className="sr-only"> {next.code}</span>
-        </Button>
-        {running && (
-          <Button variant="secondary" onClick={cancel}>
-            Cancelar
-          </Button>
-        )}
-      </div>
-    </div>
+  return closed ? null : (
+    <NextEpisodeCard
+      code={next.code}
+      title={next.title}
+      seconds={seconds}
+      onPlay={start}
+      onCancel={cancel}
+      onClose={() => setClosed(true)}
+    />
   )
 }
