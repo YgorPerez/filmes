@@ -3,9 +3,14 @@
 // packets of the picture go to a worker (show-worker.ts), which draws the frame
 // of the element's time on a canvas over it.
 
-import type { EncodedPacket, InputVideoTrack } from 'mediabunny'
+import {
+  EncodedPacketSink,
+  type EncodedPacket,
+  type InputVideoTrack,
+} from 'mediabunny'
 import { EmbeddedSwitchError, type SwitchFailure } from '../embedded-file'
 import { drawingOf, hasBegun, setDrawing, type Drawing } from './drawing'
+import { dolbyVisionOf, hevcUnits } from './hevc-units'
 import {
   sharedNow,
   type FromShow,
@@ -16,6 +21,9 @@ import {
 
 /** How long the film stands for its picture before the player says it. */
 const SAID_MS = 500
+
+/** How long a NAL unit's length is in the packets. */
+const lengthSizeIn = (record: Uint8Array) => (record[21]! & 3) + 1
 
 /** The parameter sets of an HEVCDecoderConfigurationRecord, as Annex B, and
  * how long a NAL unit's length is in the packets. */
@@ -33,7 +41,7 @@ function decoderRecord(record: Uint8Array) {
     }
   }
   return {
-    nalLengthSize: (record[21]! & 3) + 1,
+    nalLengthSize: lengthSizeIn(record),
     parameterSets: Uint8Array.from(sets),
   }
 }
@@ -42,6 +50,23 @@ const bytesOf = (source: AllowSharedBufferSource) =>
   ArrayBuffer.isView(source)
     ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength)
     : new Uint8Array(source)
+
+/** What the first frame of `video` says of Dolby Vision: neither the codec
+ * nor the light the file names tells, and Mediabunny passes over the box that
+ * does, which some files lack. An MP4 tagged for Dolby Vision has no codec by
+ * its name for it. */
+export async function dolbyVision(video: InputVideoTrack) {
+  const tagged = /^dv(?:h1|he)$/.test(String(await video.getInternalCodecId()))
+  if (!tagged && video.codec !== 'hevc') return undefined
+  const [packet, config] = await Promise.all([
+    new EncodedPacketSink(video).getFirstKeyPacket(),
+    video.getDecoderConfig(),
+  ])
+  if (!packet) return undefined
+  const record = config?.description && bytesOf(config.description)
+  const lengthSize = record ? lengthSizeIn(record) : tagged ? 4 : 0
+  return dolbyVisionOf(hevcUnits(packet.data, lengthSize))
+}
 
 /** What the worker needs to know of `video`, whose light is `transfer`. */
 export async function pictureFormat(

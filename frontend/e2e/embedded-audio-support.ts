@@ -23,6 +23,7 @@ export async function playFile(
     converted,
     startsWithin,
     styledSubtitles,
+    next = file,
   }: {
     /** The profile's audio: what the title's original is, here. */
     language?: string
@@ -38,6 +39,8 @@ export async function playFile(
     startsWithin?: number
     /** An ASS subtitle in Portuguese, by its text. */
     styledSubtitles?: string
+    /** What the resolver gives once `file` failed. */
+    next?: string
   } = {},
 ) {
   await page.route('**/api/tv/posicao', (route) => {
@@ -49,12 +52,15 @@ export async function playFile(
   await page.route('**/api/tv/assistida', (route) =>
     route.fulfill({ json: {} }),
   )
+  let given = file
   await page.route('**/api/tv/resolver', async (route) => {
+    const url = new URL(given, `http://localhost:${GOOGLE_PORT}/`).href
+    given = next
     const original = (await (await route.fetch()).json()) as object
     await route.fulfill({
       json: {
         ...original,
-        url: new URL(file, `http://localhost:${GOOGLE_PORT}/`).href,
+        url,
         remux,
         originalAudio: language && [language],
         sourceDetails: undefined,
@@ -254,6 +260,15 @@ export const withoutHevc = (page: Page) =>
       },
     )
   })
+
+/** The page finds a Chrome that says it decodes HEVC, and Dolby Vision when
+ * `dolbyVision`, whatever this computer has. */
+export const withHevc = (page: Page, dolbyVision = false) =>
+  page.addInitScript((dolbyVision) => {
+    const said = dolbyVision ? /h(?:vc|ev)1|dvh1/ : /h(?:vc|ev)1/
+    const supported = MediaSource.isTypeSupported.bind(MediaSource)
+    MediaSource.isTypeSupported = (type) => said.test(type) || supported(type)
+  }, dolbyVision)
 
 /** Where the clip's white box says the film is, in seconds. */
 async function timeShown(video: Locator) {

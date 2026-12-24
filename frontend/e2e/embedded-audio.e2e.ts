@@ -14,6 +14,7 @@ import {
   listen,
   pauseAt,
   playFile,
+  withHevc,
   withoutHevc,
   position,
   type Tone,
@@ -507,6 +508,74 @@ test('a film in HLG has the colours of an ordinary screen (#3159)', async ({
   await expectTone(page, GERMAN)
   await expectMoving(video)
   await expectClipColors(video)
+})
+
+for (const [name, file] of [
+  ['profile 8 over HDR10', 'dv81-tracks.mkv'],
+  ['profile 8 over HLG', 'dv84-tracks.mkv'],
+  ['profile 7, as a disc has it,', 'dv7-tracks.mkv'],
+])
+  test(`a film in Dolby Vision ${name} plays from its base layer in the right colours (#3160)`, async ({
+    page,
+  }) => {
+    await withoutHevc(page)
+    await loginAsBruno(page)
+    const video = await playFile(page, file!, { language: 'de', remux: true })
+    await listen(video)
+    await expectTone(page, GERMAN)
+    await expectMoving(video)
+    await pauseAt(video, 4, true)
+    await expectClipColors(video)
+  })
+
+for (const [name, file, hevc] of [
+  ['with no HEVC decoder', 'dv5-tracks.mkv', false],
+  ['that decodes HEVC', 'dv5-tracks.mkv', true],
+  ['that decodes HEVC, from an MP4 tagged for it,', 'dv5-tracks.mp4', true],
+] as const)
+  test(`a browser ${name} never shows a film in Dolby Vision with no base layer: the next source plays (#3160)`, async ({
+    page,
+  }) => {
+    await (hevc ? withHevc(page) : withoutHevc(page))
+    await expectRefused(page, file)
+  })
+
+/** Dolby Vision with no base layer goes to the next source, and the browser
+ * never gets the file. */
+async function expectRefused(page: Page, file: string) {
+  const played: string[] = []
+  page.on('request', (request) => {
+    if (request.resourceType() === 'media') played.push(request.url())
+  })
+  await loginAsBruno(page)
+  const video = await playFile(page, file, {
+    language: 'de',
+    remux: true,
+    next: 'audio-tracks.mkv',
+  })
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  expect(played.filter((url) => url.endsWith(file))).toEqual([])
+}
+
+test('a browser that decodes Dolby Vision keeps a film with no base layer (#3160)', async ({
+  page,
+}) => {
+  await withHevc(page, true)
+  await loginAsBruno(page)
+  const video = await playFile(page, 'dv5-tracks.mkv', {
+    language: 'de',
+    remux: true,
+  })
+  await expect(video).toHaveAttribute('src', /dv5-tracks\.mkv$/)
+})
+
+test('a browser that decodes Dolby Vision never shows a file with no base layer that does not say so: the next source plays (#3160)', async ({
+  page,
+}) => {
+  await withHevc(page, true)
+  await expectRefused(page, 'dv5-silent.mkv')
 })
 
 test('a paused HDR film shows the frame of each seek, and changes its audio and its speed at the same point (#3159)', async ({

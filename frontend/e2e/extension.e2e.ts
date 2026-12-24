@@ -11,6 +11,7 @@ import {
   listen,
   pauseAt,
   playFile,
+  withHevc,
   withoutHevc,
 } from './embedded-audio-support'
 import { GOOGLE_PORT } from './servers'
@@ -153,6 +154,29 @@ test('a Real-Debrid link in HDR plays in the colours of an ordinary screen witho
   await pauseAt(video, 12, true)
   await expectPictureOf(video, 12)
   expect(seen.converter).toBe(0)
+})
+
+test('a Real-Debrid link in Dolby Vision with no base layer goes to the converter, never to a browser that decodes HEVC (#3160)', async ({
+  page,
+}) => {
+  const played: string[] = []
+  page.on('request', (request) => {
+    if (request.resourceType() === 'media') played.push(request.url())
+  })
+  await withHevc(page)
+  await loginAsBruno(page)
+  const link = 'no-cors/dv5-tracks/film.mkv'
+  const options = { language: 'de', remux: true, converted: ['de', 'en'] }
+  const video = await playFile(page, link, options)
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  // With the converter out too, another source plays.
+  await page.route('**/converted/**', (route) => route.abort())
+  const other = await playFile(page, link, { ...options, next: 'fixture.webm' })
+  await expect(other).toHaveAttribute('src', /fixture\.webm$/)
+  expect(played.filter((url) => url.includes('dv5'))).toEqual([])
 })
 
 test('an HDR film whose graphics card is lost goes on from the converter, at the same point (#3159)', async ({

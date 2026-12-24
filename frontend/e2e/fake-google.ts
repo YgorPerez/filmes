@@ -252,13 +252,21 @@ async function route(request: IncomingMessage, url: URL): Promise<Reply> {
   }
 }
 
+function clipAt(path: string): Buffer {
+  if (path !== '/dv5-silent.mkv')
+    return readFileSync(new URL('.' + path, import.meta.url))
+  const clip = clipAt('/dv5-tracks.mkv')
+  clip.fill(0, clip.indexOf('dvcC'), clip.indexOf('dvcC') + 4)
+  return clip
+}
+
 function serveClip(
   path: string,
   range: string | undefined,
   response: ServerResponse,
   cors = true,
 ) {
-  const clip = readFileSync(new URL('.' + path, import.meta.url))
+  const clip = clipAt(path)
   const [, from, to] = /^bytes=(\d+)-(\d*)/.exec(range ?? '') ?? []
   const start = Number(from ?? 0)
   const end = Math.min(to ? Number(to) : clip.length - 1, clip.length - 1)
@@ -291,6 +299,11 @@ function serveClip(
  * hdr-tracks.mkv runs 20 s of HEVC in HDR10 (#3138) and hlg-tracks.mkv 8 s of
  * it in HLG (#3159): two known colors under a box that says the time, with the
  * same two sounds (hdr-clip.ts).
+ * The dv files are 6 s in Dolby Vision (#3160), with those two sounds and
+ * colors: dv81 and dv84 over a base layer in HDR10 and in HLG, dv5 with none
+ * (dovi_tool wrote their metadata, and mkvmerge the files), dv5-tracks.mp4 the
+ * same under the name dvh1, and dv7 a disc's, with its enhancement layer
+ * (dolby-clip.ts). dv5-silent.mkv is dv5 without the record that says it.
  * dialogue.webm runs 2:09 of 40 spoken lines over a music bed, Opus (the
  * subtitle sync by the audio, #2641). dialogue-surround.mkv is its
  * first 95 s in AAC 5.1: the lines on the centre alone, and louder copies of
@@ -313,6 +326,12 @@ const CLIPS = new Set([
   '/hevc-tracks.mkv',
   '/hdr-tracks.mkv',
   '/hlg-tracks.mkv',
+  '/dv5-tracks.mkv',
+  '/dv5-tracks.mp4',
+  '/dv5-silent.mkv',
+  '/dv7-tracks.mkv',
+  '/dv81-tracks.mkv',
+  '/dv84-tracks.mkv',
   '/dialogue.webm',
   '/dialogue-surround.mkv',
   '/sustained.mkv',
@@ -379,7 +398,7 @@ async function handle(request: IncomingMessage, response: ServerResponse) {
   // the name of a film, or none, which is how the extension's reader asks
   // for it (#3116).
   const link =
-    /^\/no-cors\/((?:audio|dolby|dts|hdr)-tracks)(?:\.mkv|\/[^/]+)$/.exec(
+    /^\/no-cors\/((?:audio|dolby|dts|dv5|hdr)-tracks)(?:\.mkv|\/[^/]+)$/.exec(
       url.pathname,
     )
   if (link)
