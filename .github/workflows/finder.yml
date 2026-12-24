@@ -31,6 +31,11 @@ name: Finder client
         required: true
 permissions:
   contents: read
+# A new push to a branch cancels the run of the one before, as in `pr.yml`. A
+# push to master runs to its end: it saves the caches.
+concurrency:
+  group: finder-${{ github.event_name == 'push' && github.run_id || github.head_ref || github.ref_name }}
+  cancel-in-progress: true
 jobs:
   android:
     runs-on: ubuntu-latest

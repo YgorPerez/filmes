@@ -4,6 +4,7 @@
 // Motor or the Extension, which read any track of a file.
 
 import { useEffect, useRef, useState } from 'react'
+import { converterBack } from './converted-file.ts'
 import { inSentence } from './playback-recovery.ts'
 
 /** The film goes on in another language, or everything is tried again. */
@@ -14,6 +15,8 @@ export type AskedFirst = {
   language: string
   /** She chose the file: no other was looked for. */
   picked: boolean
+  /** The converter is asked again meanwhile, and starts the video by itself. */
+  waiting: boolean
   choose: (choice: LanguageChoice) => void
 }
 
@@ -21,16 +24,18 @@ export type AskedFirst = {
 export function askFirstText({
   language,
   picked,
-}: Pick<AskedFirst, 'language' | 'picked'>) {
+  waiting,
+}: Omit<AskedFirst, 'choose'>) {
   const name = inSentence(language)
+  const back = waiting ? ' Se ele voltar, o vídeo começa sozinho.' : ''
   return picked
     ? {
         title: `Este arquivo não toca em ${name} agora.`,
-        why: 'O conversor do Real-Debrid não respondeu.',
+        why: 'O conversor do Real-Debrid não respondeu.' + back,
       }
     : {
         title: `Nenhum arquivo toca em ${name} agora.`,
-        why: `O conversor do Real-Debrid não respondeu, e não achamos outro arquivo em ${name} que toque neste navegador.`,
+        why: `O conversor do Real-Debrid não respondeu, e não achamos outro arquivo em ${name} que toque neste navegador.${back}`,
       }
 }
 
@@ -45,17 +50,21 @@ export function useAskFirst() {
     asking.current = undefined
     setAsked(undefined)
   }
-  /** Her choice; undefined when `find` had another file play, or something
+  /** Her choice, or `again` by itself once the converter gives film (#3391);
+   * undefined when `find` had another file play, or something
    * else took the play's place. */
   async function ask({
     language,
     picked,
     find,
     waits,
+    gives,
   }: Pick<AskedFirst, 'language' | 'picked'> & {
     find: (signal: AbortSignal) => Promise<boolean>
     /** From here the wait is hers. */
     waits: () => void
+    /** Asks the converter for the same film again, once it gave nothing. */
+    gives: () => (() => Promise<boolean>) | undefined
   }): Promise<LanguageChoice | undefined> {
     leave()
     const mine = new AbortController()
@@ -64,9 +73,14 @@ export function useAskFirst() {
     if (!picked && (await find(signal))) return undefined
     if (signal.aborted) return undefined
     waits()
-    const choice = await new Promise<LanguageChoice>((choose) =>
-      setAsked({ language, picked, choose }),
-    )
+    const again = gives()
+    const choice = await new Promise<LanguageChoice>((choose) => {
+      setAsked({ language, picked, waiting: again !== undefined, choose })
+      if (again)
+        void converterBack(again, () => !signal.aborted).then(
+          (back) => back && choose('again'),
+        )
+    })
     if (signal.aborted) return undefined
     leave()
     return choice

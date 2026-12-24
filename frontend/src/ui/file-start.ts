@@ -10,7 +10,7 @@
 import { languageBase } from '@filmes/finder/source-details'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import type { LanguageChoice } from '@filmes/finder/ask-first'
-import type { Conversion } from '@filmes/finder/converted-file'
+import { converterBack, type Conversion } from '@filmes/finder/converted-file'
 import { extensionVersion } from '@filmes/finder/extension'
 import {
   failureOf,
@@ -38,6 +38,9 @@ export type FileStart = () => {
    * than `language`, or in one nobody could read (#3319): what happens to it,
    * nothing when another one plays instead. */
   another?: (language?: string) => Promise<LanguageChoice | undefined>
+  /** The converter gave nothing of this file's track: `gives` asks it for the
+   * same again (#3391). */
+  unconverted?: (gives: () => Promise<boolean>) => void
   /** Hears each step of the page's own reading (#2926). */
   note?: (step: {
     step: string
@@ -61,11 +64,6 @@ function startTrack(
   }
   return tracks[0]
 }
-
-/** The waits before the converter is asked again for the track it did not
- * give, the last one repeated: most of its failures pass in seconds, and an
- * outage lasts hours. */
-const AGAIN_MS = [10_000, 20_000, 60_000, 120_000, 300_000]
 
 const starts = new WeakMap<HTMLVideoElement, Start>()
 
@@ -257,6 +255,7 @@ class Start {
         time,
         (reason) => {
           this.note('failed', reason)
+          this.unconverted(track)
           if (!this.leaveConverter(track)) this.fail()
         },
       )
@@ -274,6 +273,13 @@ class Start {
       this.track = undefined
       return this.stopped
     }
+  }
+
+  private unconverted(track: number) {
+    const { file } = this
+    if (file?.reader !== 'converter' || !file.gives) return
+    const { time, unconverted } = this.from()
+    unconverted?.(() => file.gives!(track, time))
   }
 
   /** Real-Debrid's converter gave nothing of `track`: the browser plays the
@@ -312,17 +318,12 @@ class Start {
   private async waitFor(track: number, language: string) {
     const { video, url, file } = this
     this.from().unheard?.(language)
-    for (let tries = 0; ; tries++) {
-      const wait = AGAIN_MS[Math.min(tries, AGAIN_MS.length - 1)]
-      await new Promise((resolve) => window.setTimeout(resolve, wait))
-      // Another file, or she chose the track herself meanwhile.
-      if (this.stopped || video.getAttribute('src') !== url) return
-      if (document.hidden || !(await file?.gives?.(track, video.currentTime)))
-        continue
-      if (!this.stopped && video.getAttribute('src') === url)
-        this.from().unheard?.(language, track)
-      return
-    }
+    const back = await converterBack(
+      async () => Boolean(await file?.gives?.(track, video.currentTime)),
+      // Not with another file, nor once she chose the track herself.
+      () => !this.stopped && video.getAttribute('src') === url,
+    )
+    if (back) this.from().unheard?.(language, track)
   }
 
   /** The player hears it as any file that broke. */

@@ -114,6 +114,12 @@ export type OverSshOptions = {
  * bounds a hung connect so retries happen in seconds instead of minutes. */
 const SSH_CONNECT_TIMEOUT_SECONDS = 15
 
+/** The swap says nothing for 2 minutes while the new app warms up, long enough
+ * for the network to forget the idle WireGuard tunnel: twice the runner heard
+ * the end 3 minutes late. A sign of life each 15 s keeps it open. Up to 5
+ * minutes without an answer pass, since the swap goes on by itself. */
+const SSH_ALIVE = ['ServerAliveInterval=15', 'ServerAliveCountMax=20'] as const
+
 /** Growing waits before each of the 3 retries of a failed SSH connection
  * (#1835): 2 s, 4 s, 8 s (4 attempts in total). */
 const SSH_RETRY_WAITS_MS = [2_000, 4_000, 8_000] as const
@@ -187,6 +193,7 @@ function options(
     'StrictHostKeyChecking=accept-new',
     '-o',
     `ConnectTimeout=${connectTimeoutSeconds}`,
+    ...SSH_ALIVE.flatMap((option) => ['-o', option]),
     ...(key ? ['-i', key, '-o', 'IdentitiesOnly=yes'] : []),
   ]
 }

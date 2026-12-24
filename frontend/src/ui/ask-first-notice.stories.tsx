@@ -28,6 +28,7 @@ const meta = {
     asked: {
       language: 'de',
       picked: false,
+      waiting: true,
       choose: fn(),
       app: undefined,
       motor: undefined,
@@ -72,6 +73,14 @@ export const OnAndroid: Story = {
 export const OnAComputer: Story = {
   args: {
     asked: { ...meta.args.asked, language: 'pt', motor: '/motor.msi' },
+  },
+}
+
+/** Nobody could read the file's tracks, so the converter is not asked again. */
+export const WithoutWaiting: Story = {
+  args: { asked: { ...meta.args.asked, waiting: false } },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByText(/começa sozinho/)).toBeNull()
   },
 }
 
