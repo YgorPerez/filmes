@@ -89,6 +89,7 @@ export type PageFailure = {
   took?: number
   /** The built files' lines, as `stackOf` gives them. */
   stack?: string[]
+  steps?: FailureStep[]
 }
 
 /** Who was watching, by slug: only the server says whose report it is. */

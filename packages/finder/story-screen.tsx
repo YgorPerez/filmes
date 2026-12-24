@@ -2,7 +2,7 @@
 // app gives it (`framed` in `app-pages.tsx`), inside her shell when the page has
 // a tab: the phone's bar under it, the TV's menu beside it (`TvShell`). The tabs press
 // nothing; the story shows where she is.
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { Brand, Navigation } from './cinema'
 import { pageFrame } from './page-frame'
@@ -25,7 +25,7 @@ export function ScreenFrame({
   stage = false,
   bar,
   beside = true,
-  more = [],
+  waits = false,
   children,
 }: {
   television: boolean
@@ -42,8 +42,8 @@ export function ScreenFrame({
   bar?: ReactNode
   /** The TV's menu stands beside the page; Início runs under it. */
   beside?: boolean
-  /** The TV's menu items after the destinations. */
-  more?: ComponentProps<typeof Navigation>['items']
+  /** Something waits in Você, on the TV (#3425). */
+  waits?: boolean
   children: ReactNode
 }) {
   const { width, height } = useViewport()
@@ -53,14 +53,20 @@ export function ScreenFrame({
   const items =
     tab &&
     deviceDestinations({ television, person: 'ana', account: 'ana' }).map(
-      ({ id, label, icon }) => ({ id, name: label, icon, go: press }),
+      ({ id, label, icon }) => ({
+        id,
+        name: label,
+        icon,
+        go: press,
+        waits: waits && id === 'you',
+      }),
     )
   const navigation = items && (
     <Navigation
       vertical={television}
       labels={television && beside}
       current={tab}
-      items={[...items, ...more]}
+      items={items}
     />
   )
   const page = scrolls ? (

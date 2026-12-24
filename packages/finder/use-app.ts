@@ -53,6 +53,7 @@ import {
   lastShelves,
   shelfFor,
   lastShelfMemory,
+  newerHome,
 } from './app-shelves'
 import { showViewing } from './app-viewing'
 import { avatarImage } from './avatars'
@@ -87,7 +88,6 @@ import { backShown, landShown, toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
 import { readQr } from './read-qr'
-import { optionRowLabel } from './player-options'
 import { toast } from './toast'
 import { similarDraft, type AskDraft } from './request-guide'
 import { placePath, screenPath, type Place } from './routes'
@@ -103,8 +103,9 @@ import { useAccountReturn } from './use-account-return'
 import { useExitHint } from './use-exit-hint'
 import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
-import { useKeptPages } from './use-kept-pages'
+import { useKeptPages, useNewerShelves } from './use-kept-pages'
 import { useReports } from './use-reports'
+import { useWaitingNotices } from './use-waiting-notices'
 import { connectionBack } from './connection'
 import { losesNothing } from './update-restart'
 import { useScreen } from './use-screen'
@@ -205,7 +206,8 @@ export function useApp() {
     lastShelf.keep(undefined)
     void open(home, { shelves: true })
   }, [open, lastShelf])
-  const { offline, shelves, clearShelves } = useKeptPages(reread, restart)
+  const { offline } = useKeptPages(reread, restart)
+  useNewerShelves(screen, shelfShell)
   // Whether Início's own question, every few seconds, went unanswered: a
   // connection lost there turns up before any page is read (#2955).
   const [unanswered, setUnanswered] = useState(false)
@@ -571,26 +573,25 @@ export function useApp() {
             ),
           )
           .catch(() => undefined)
-      if (
-        screen.kind === 'shelf' &&
-        !screen.pending &&
-        (!device.television || screen.viewers.length === 1)
-      ) {
+      if (device.television)
+        void newerHome.played(screen, shelfShell, setScreen)
+      if (screen.kind !== 'shelf' || screen.pending) return
+      if (device.television) {
         // The player has just changed what she saw of a title: on the TV the
         // kept answers would bring the finished episode back (#2884).
-        if (device.television && screen.film)
+        if (screen.film)
           void pages
             .forgetTitle(screen.chooser.person, screen.film.id)
             .then(() => setViewingRevision((revision) => revision + 1))
+      } else {
         void liveClient
           .refreshShelf(screen.shelf, screen.viewers, screen.chooser)
           .then((shelf) => {
-            if (!device.television)
-              lastShelves.remember(
-                screen.viewers.map((v) => v.person),
-                screen.chooser.person,
-                shelf,
-              )
+            lastShelves.remember(
+              screen.viewers.map((v) => v.person),
+              screen.chooser.person,
+              shelf,
+            )
             setScreen((current) =>
               current.kind === 'shelf' && current.viewers === screen.viewers
                 ? { ...current, shelf }
@@ -601,7 +602,7 @@ export function useApp() {
       }
     })
     return () => subscription.remove()
-  }, [screen, open, setScreen])
+  }, [screen, shelfShell, open, setScreen])
   // The pairing screen asks every few seconds whether the Dono approved it,
   // and again when the phone comes back from the browser (#2099).
   useEffect(() => {
@@ -972,6 +973,7 @@ export function useApp() {
     pathname,
     segments,
   })
+  const notices = useWaitingNotices(screen, shelfShell)
   const shownPath = screenPath(screen, device.television)
   useFollowPage({
     path: nextPath,
@@ -1312,7 +1314,7 @@ export function useApp() {
   function navigation(shell: ShelfScreen) {
     const { chooser } = shell
     const go = tabActions(shell)
-    const entries = deviceDestinations({
+    return deviceDestinations({
       television: device.television,
       person: chooser.person,
       account: verifiedPerson,
@@ -1331,25 +1333,8 @@ export function useApp() {
         if (!device.television && again) toTop()
       },
       image: id === 'you' ? faceOf(chooser) : undefined,
+      waits: id === 'you' && notices.mark,
     }))
-    if (!device.television) return entries
-    const problem = {
-      name: optionRowLabel('report'),
-      icon: 'flag',
-      go: () => report(),
-    }
-    return [
-      ...entries,
-      {
-        name: 'Conectar celular',
-        icon: 'connect',
-        go: () => {
-          interrupt()
-          setScreen({ kind: 'connect', back: shell })
-        },
-      },
-      problem,
-    ]
   }
   const tvSearch =
     device.television &&
@@ -1365,7 +1350,6 @@ export function useApp() {
     beside,
     cardWidth,
     changeGroup,
-    clearShelves,
     column,
     continueAccount,
     discoverFilms,
@@ -1392,6 +1376,7 @@ export function useApp() {
     pageRoom: (layout: PageLayout) =>
       pageRoom(pageWidth(width, beside), device.television, layout),
     navigation,
+    notices,
     askSimilar,
     askFilm: (shell: ShelfScreen) => tabActions(shell).ask(),
     offline,
@@ -1426,7 +1411,6 @@ export function useApp() {
     setViewingRevision,
     settings,
     shelfShell,
-    shelves,
     shortcut,
     showShelf,
     shownPath,

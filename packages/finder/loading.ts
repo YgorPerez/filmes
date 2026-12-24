@@ -1,3 +1,4 @@
+import { deadline } from './page-read.ts'
 import type { Destination } from './navigation.ts'
 import type { PageShape } from './page-shape.ts'
 
@@ -159,6 +160,9 @@ export function keptAnswer<T>(
     last(): T | undefined
     /** Takes the answer of an earlier launch, when there is one. */
     recall(): Promise<void>
+    /** As `recall`; with nothing kept that says how today is, the answer
+     * itself, for `limitMs` at most. */
+    ready(limitMs: number): Promise<void>
     read(): Promise<T>
   }
   const kept = new Map<string, Kept>()
@@ -181,6 +185,13 @@ export function keptAnswer<T>(
         // Not read, the page waits for the server's answer, as with none kept.
         const saved = await disk.read(person).catch(() => undefined)
         if (held()) last ??= saved
+      },
+      async ready(limitMs) {
+        await answer.recall()
+        const kept = last
+        if (kept !== undefined && answer.last() === kept) return
+        // Late or failed, the page opens without it and asks again itself.
+        await deadline(answer.read(), limitMs).catch(() => undefined)
       },
       async read() {
         const came = await read(person)

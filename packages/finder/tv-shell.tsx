@@ -48,7 +48,8 @@ export function TvShell<S extends object>({
   draw: Draw<S>
   menu?: ReactNode
   offline?: string
-  /** Said over the page, and gone with it: a second Back closes the app. */
+  /** Said over the page, and gone with it: a second Back closes the app, or
+   * OK held on a card opens its options. */
   hint?: string
 }) {
   const { fontScale } = useWindowDimensions()

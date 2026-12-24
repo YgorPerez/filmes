@@ -3,7 +3,7 @@ import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 
 // Relatórios de falha on the phone and the TV (#2930): the page Você and the
-// strip on Início open. The strip itself is in the Inicio stories.
+// strip open. The strip itself is in the Inicio stories, and the TV's in Voce.
 
 export default {
   title: 'Screens/Relatorios',
