@@ -16,7 +16,14 @@ import {
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { signedUp } from '../../../packages/engine/test/consent.ts'
-import { tvCasa, pairedDevice, protectedPair, tvOwner } from '../../test/finder'
+import {
+  tvCasa,
+  pairedDevice,
+  protectedPair,
+  toldSession,
+  tvOwner,
+} from '../../test/finder'
+import type { HouseholdStats } from '@filmes/finder/personal-stats'
 import type {
   HistoryView,
   ListView,
@@ -303,6 +310,42 @@ test('TV: the paired Casa and the active Pessoa keep the requested year (#2368)'
   const withoutAccount = await read({ person: 'iara', people: ['iara'] })
   expect(withoutAccount.status).toBe(200)
   expect(await withoutAccount.json()).not.toHaveProperty('sharePath')
+})
+
+test("TV: a locked profile has no line in the Casa's Estatísticas until its PIN (#3196)", async () => {
+  const { api, engine, partial, complete } = await protectedPair(useFixture())
+  await toldSession(engine, { owner: 'bruno' })
+  const read = async (token: string, extra = {}) => {
+    const reply = await api('estatisticas', token, {
+      person: 'bruno',
+      people: ['bruno'],
+      household: tvCasa,
+      ...extra,
+    })
+    expect(reply.status).toBe(200)
+    return ((await reply.json()) as HouseholdStats).values
+  }
+  const names = (values: HouseholdStats['values']) =>
+    values.people.map(({ name }) => name)
+  const closed = await read(partial)
+  expect(names(closed)).toEqual(['Bruno', 'Teo'])
+  // The Session counts, and its film shows; how she took it does not.
+  expect(closed).toMatchObject({
+    told: 1,
+    chosen: [{ title: 'Pequenos Milagres', reactions: [] }],
+    satisfaction: [{ disagreement: null }],
+    compatibility: [],
+  })
+  // The id of a Session is its address, as the app always had it.
+  const { session } = closed.chosen[0]!
+  expect(JSON.stringify(closed).replaceAll(session, '')).not.toMatch(/iara/i)
+  const open = await read(await complete('0456'))
+  expect(names(open)).toEqual(['Bruno', 'Iara', 'Teo'])
+  expect(Object.keys(open.satisfaction[0]!.people).sort()).toEqual([
+    'bruno',
+    'iara',
+    'teo',
+  ])
 })
 
 test('only personal history groups episodes and accepts corrections from local sources', async () => {

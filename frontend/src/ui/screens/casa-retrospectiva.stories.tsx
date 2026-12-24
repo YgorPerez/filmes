@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { GroupYearInReviewScreen } from '../stats'
+import { GroupYearInReviewScreen } from '../stats-group'
 import { HOUSEHOLD_REVIEW } from './people-stats-samples.fixture'
 import { onScreen } from './screen.fixture'
 

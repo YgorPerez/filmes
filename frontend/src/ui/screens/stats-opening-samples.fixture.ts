@@ -30,7 +30,11 @@ const POSTERS = [farol, milagres, null]
 
 /** `rating` is the Nota of all of them, for a bar of the Notas; null for
  * titles not seen. */
-const behind = (total: number, seed: number, rating?: number | null) => ({
+export const behind = (
+  total: number,
+  seed: number,
+  rating?: number | null,
+) => ({
   total,
   late: false,
   titles: NAMES.slice(0, Math.min(total, 12)).map((_, i) => {

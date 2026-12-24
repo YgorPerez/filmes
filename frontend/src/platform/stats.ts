@@ -46,6 +46,9 @@ import {
   STATS_ROW,
   statsPage as described,
 } from '@filmes/finder/stats-page'
+import { comparePage as compared } from '@filmes/finder/stats-compare'
+import { openingBehind, personOfKey } from '@filmes/finder/stats-parts'
+import { compareValuesOf, reviewFilms } from '#/content/stats-values'
 import { appEngine, logEngineError } from './engine'
 
 // The Retrospectiva page of a Casa or a group (#625, map #586): the names of who is in it, the engine's
@@ -599,22 +602,18 @@ async function publicStatsPage(
   return { name: who.output.name, reviewYears, opening }
 }
 
-/** What `/u/<handle>/retrospectiva/<ano>` shows: her story and the
- * posters of the films it tells. */
+/** Her story on her Perfil and the posters of the films it tells. */
 export interface PublicYearInReviewPage {
   readonly review: PublicYearInReview
   /** Each film's poster, or null, by IMDb id. */
   readonly covers: Readonly<Record<string, string | null>>
 }
 
-/** The films whose posters the story shows. */
-const publicStatsTold = (review: PublicYearInReview): string[] => [
-  ...new Set(
-    [review.first, review.last, ...review.milestones, ...review.top].flatMap(
-      (film) => (film === null ? [] : [film.filmId]),
-    ),
-  ),
-]
+/** What a page of her Retrospectiva shows (#3196): her story over the
+ * charts of the year, which read what her Estatísticas do. */
+type WithOpening<Page> = Page & { readonly opening: StatsOpening }
+
+export type PublicYearInReviewSitePage = WithOpening<PublicYearInReviewPage>
 
 /** Her Retrospectiva of `year` as `viewer` sees it; `'unknown'` where she
  * has no Perfil for him or the year is not offered, null when the engine
@@ -633,7 +632,7 @@ async function publicYearInReviewPage(
     return null
   }
   const covers = await engine.run(
-    filmCovers({ films: publicStatsTold(outcome.output) }),
+    filmCovers({ films: reviewFilms(outcome.output) }),
   )
   return {
     review: outcome.output,
@@ -655,6 +654,29 @@ export const appPublicYearInReviewPage = (
   viewer: string | null,
   year: number,
 ) => publicYearInReviewPage(appEngine(), handle, viewer, year)
+
+/** `page` with the charts of the year; as it is without a story. */
+async function withOpening<Page extends object>(
+  page: Page,
+  opened: () => Promise<StatsOpening | null>,
+): Promise<WithOpening<Page> | null> {
+  const opening = await opened()
+  return opening && { ...page, opening }
+}
+
+/** `/u/<handle>/retrospectiva/<ano>` with the charts of the year. */
+export async function appPublicYearInReviewSitePage(
+  handle: string,
+  viewer: string | null,
+  year: number,
+  kind: StatsKind,
+) {
+  const page = await appPublicYearInReviewPage(handle, viewer, year)
+  if (page === null || page === 'unknown') return page
+  return withOpening(page, () =>
+    statsOpening(appEngine(), { handle, viewer }, year, kind),
+  )
+}
 
 // The Estatísticas page of a Pessoa (#620, map #586): her name and the engine's `personStats` of all time or of a
 // year (#621). Server only.
@@ -725,15 +747,62 @@ export async function appStatsPage(
   }
 }
 
+/** The comparison and the posters of the films it lists. */
+export interface ComparePage extends CompareStats {
+  /** Each film's poster, or null, by IMDb id. */
+  readonly covers: Readonly<Record<string, string | null>>
+  /** The titles behind what the page opens on, by their key. */
+  readonly opening: Readonly<Record<string, StatsPosters>>
+}
+
+/** The titles behind what a comparison opens on, each from the
+ * Estatísticas of the Pessoa they are of. */
+async function compareOpening(
+  engine: Engine,
+  stats: CompareStats,
+): Promise<ComparePage['opening']> {
+  const { parts } = compared(compareValuesOf(stats, {}))
+  const read = await Promise.all(
+    openingBehind(parts).map(async (key) => {
+      const hers = personOfKey(key)
+      if (hers === null) return []
+      const list = await engine.run(
+        statsTitles({
+          ...hers,
+          period: 'all',
+          kind: 'films',
+          limit: STATS_ROW,
+        }),
+      )
+      return list.exitCode === 0
+        ? [[key, await withPosters(engine, list.output, POSTER_WAIT)] as const]
+        : []
+    }),
+  )
+  return Object.fromEntries(read.flat())
+}
+
 /** The comparison of two Pessoas (#622), `'unknown'` when either has no
  * Pessoa or both are one, or null when the engine cannot run here. */
-async function comparePage(
+export async function comparePage(
   engine: Engine,
   a: string,
   b: string,
-): Promise<CompareStats | 'unknown' | null> {
+): Promise<ComparePage | 'unknown' | null> {
   const outcome = await engine.run(compareStats({ a, b }))
-  if (outcome.exitCode === 0) return outcome.output
+  if (outcome.exitCode === 0) {
+    const { bothLoved, disagreements } = outcome.output
+    const films = [...bothLoved, ...disagreements].map((film) => film.filmId)
+    const [covers, opening] = await Promise.all([
+      engine.run(filmCovers({ films: [...new Set(films)] })),
+      compareOpening(engine, outcome.output),
+    ])
+    return {
+      ...outcome.output,
+      opening,
+      covers: covers.exitCode === 0 ? covers.output : {},
+    }
+  }
   const { code } = outcome.output.error
   if (code === 'unknown_person' || code === 'invalid_usage') return 'unknown'
   logEngineError(outcome)
@@ -754,15 +823,7 @@ export interface YearInReviewPage {
   readonly covers: Readonly<Record<string, string | null>>
 }
 
-/** The films whose posters the story shows. */
-const yearInReviewTold = (review: YearInReview): string[] => [
-  ...new Set([
-    ...[review.first, review.last, ...review.milestones, ...review.top].flatMap(
-      (film) => (film === null ? [] : [film.filmId]),
-    ),
-    ...(review.favouriteChoice === null ? [] : [review.favouriteChoice.film]),
-  ]),
-]
+export type YearInReviewSitePage = WithOpening<YearInReviewPage>
 
 /** A year whose Retrospectiva is not offered yet (#927): the page says
  * when it opens, under her name, instead of a 404. */
@@ -797,7 +858,7 @@ export async function yearInReviewPage(
     return null
   }
   const covers = await engine.run(
-    filmCovers({ films: yearInReviewTold(review.output) }),
+    filmCovers({ films: reviewFilms(review.output) }),
   )
   return {
     name: who.output.name,
@@ -806,6 +867,15 @@ export async function yearInReviewPage(
   }
 }
 
-/** Her Retrospectiva for the app, on the process's engine. */
-export const appYearInReviewPage = (person: string, year: number) =>
-  yearInReviewPage(appEngine(), person, year)
+/** Her Retrospectiva for the site, with the charts of the year. */
+export async function appYearInReviewPage(
+  person: string,
+  year: number,
+  kind: StatsKind,
+) {
+  const page = await yearInReviewPage(appEngine(), person, year)
+  if (page === null || page === 'unknown' || 'soon' in page) return page
+  return withOpening(page, () =>
+    statsOpening(appEngine(), { person }, year, kind),
+  )
+}

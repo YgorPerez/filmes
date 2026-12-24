@@ -33,10 +33,19 @@ import {
 } from '../../../packages/engine/test/fixture.ts'
 import { RECORDINGS } from '../../../packages/engine/test/sources/support'
 import { signedUp } from '../../../packages/engine/test/consent.ts'
-import { protectedPair, tvCasa, tvOrigin, tvOwner } from '../../test/finder'
+import {
+  protectedPair,
+  toldSession,
+  tvCasa,
+  tvOrigin,
+  tvOwner,
+} from '../../test/finder'
 import { personalRequest } from './finder-personal'
 import { requestLimit } from './owners'
-import type { PersonalStats } from '@filmes/finder/personal-stats'
+import type {
+  HouseholdStats,
+  PersonalStats,
+} from '@filmes/finder/personal-stats'
 import type {
   HistoryView,
   FeedView,
@@ -521,6 +530,38 @@ test('the phone keeps Casa statistics separate from personal history (#2368)', a
   })
   expect(result).not.toHaveProperty('totals')
   expect((await read('outra&ano=2025&retrospectiva=1')).status).toBe(404)
+})
+
+test('the phone draws the Casa and the two side by side, and what each one said of a film stays on the server (#3196)', async () => {
+  const { engine, account, ask, bearer } = await signedIn(useFixture())
+  await toldSession(engine, { owner: 'bruno', account })
+  const casa = (await (
+    await ask('estatisticas?casa=' + tvCasa, bearer('phone'))
+  ).json()) as HouseholdStats
+  expect(casa.values).toMatchObject({
+    sessions: 1,
+    told: 1,
+    chosen: [{ title: 'Pequenos Milagres', reactions: [] }],
+  })
+  expect(casa.values.people.map(({ key, name }) => [key, name])).toEqual([
+    ['bruno', 'Bruno'],
+    ['iara', 'Iara'],
+    ['teo', 'Teo'],
+  ])
+  const both = (await (
+    await ask('estatisticas?p=bruno,iara', bearer('phone'))
+  ).json()) as PersonalStats
+  expect(both.together?.group).toMatchObject({
+    sessions: 1,
+    chosen: [{ title: 'Pequenos Milagres', reactions: [] }],
+  })
+  const { sides, pair } = both.together!.compare
+  expect(sides.map(({ person }) => person.name)).toEqual(['Você', 'Iara'])
+  // The same colour beside the other as in the Casa.
+  expect(sides.map(({ person }) => person.color)).toEqual(
+    casa.values.people.slice(0, 2).map(({ color }) => color),
+  )
+  expect(pair?.bothSeen).toBe(both.comparison?.bothSeen)
 })
 
 test('a comparison uses the same period for both people and refuses unknown viewers (#2367)', async () => {
