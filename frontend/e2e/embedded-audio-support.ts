@@ -58,6 +58,7 @@ export async function playFile(
     position = 0,
     remux = false,
     converted,
+    selfSufficient = false,
     startsWithin,
     styledSubtitles,
     next = file,
@@ -71,6 +72,9 @@ export async function playFile(
     /** A Real-Debrid link with a converted version, and the languages the
      * addons name (#2879), the first track's first. */
     converted?: string[]
+    /** The server knows that `file` plays by itself here (#3315); not what
+     * follows it. */
+    selfSufficient?: boolean
     /** How long the picture may take, in ms, when the page converts it to
      * H.264: the CI has no graphics card, so its processor decodes and
      * encodes a whole stretch before the first frame (#3142). */
@@ -85,9 +89,12 @@ export async function playFile(
 ) {
   await saveNothing(page, position)
   let given = file
+  let alone = selfSufficient
   await page.route('**/api/tv/resolver', async (route) => {
     const url = clipUrl(given)
+    const known = alone && { selfSufficient: true, remux: undefined }
     given = next
+    alone = false
     const original = (await (await route.fetch()).json()) as object
     await route.fulfill({
       json: {
@@ -100,6 +107,7 @@ export async function playFile(
           styledSubtitles: [{ language: 'pt', url: '/film.ass' }],
         }),
         ...(converted && { download: 'E2EDOWNLOAD1', audio: converted }),
+        ...known,
       },
     })
   })

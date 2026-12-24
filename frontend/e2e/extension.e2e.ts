@@ -93,6 +93,12 @@ test('a Dolby track of a Real-Debrid link starts with sound, changes and seeks, 
   page,
 }) => {
   const seen = asked(page)
+  // The page knows of the extension from its first request (#3315).
+  const says: unknown[] = []
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/tv/resolver'))
+      says.push(request.postDataJSON().capabilities.extension)
+  })
   await loginAsBruno(page)
   const video = await playFile(page, DOLBY, {
     language: 'de',
@@ -118,6 +124,7 @@ test('a Dolby track of a Real-Debrid link starts with sound, changes and seeks, 
   await expectTone(page, ENGLISH)
   await expectMoving(video)
   expect(seen.converter).toBe(0)
+  expect(says).toEqual([true])
   // A download manager takes an address that ends in the file's name.
   expect(new Set(seen.file)).toEqual(new Set(['f']))
 })

@@ -45,6 +45,7 @@ import {
   type ConvertedFile,
 } from './converted-file'
 import { extensionVersion, neutralLink, offersExtension } from './extension'
+import { linkCapabilities } from './native-containers'
 import { convertedPictures, DOLBY_VISION } from './picture-conversion'
 import { browserStorage, readMaxQuality } from './settings'
 import { forgetLink, keepLink, keptLink, type KeptSource } from './kept-links'
@@ -786,6 +787,9 @@ export type Source = {
   container?: 'remux' | 'direct'
   /** Real-Debrid's converted version of the file (#2879). */
   converted?: Conversion
+  /** The browser plays the link by itself, in her language and at once: the
+   * start asks neither the converter nor the Motor (#3315). */
+  selfSufficient?: boolean
   /** The file as the server gave it, for the hand-off (`url` may be the
    * engine's playlist). */
   file?: string
@@ -2333,10 +2337,10 @@ function useSource(
     wanted: string | undefined,
     signal: AbortSignal,
   ) {
-    const { converted, fileId } = found
+    const { converted, fileId, selfSufficient } = found
     // Without its converted version the browser plays the first track, whose
     // language nobody knows.
-    if (wanted && converted && !converted.oneLanguage) {
+    if (wanted && converted && !converted.oneLanguage && !selfSufficient) {
       if (!(await converted.ask())) return 'unconfirmed'
       if (signal.aborted) return undefined
     }
@@ -2570,6 +2574,10 @@ function useSource(
     const recovery = {
       requestedAudio,
       avoidAudio: avoided.current,
+      // Not the profile's own limit: she asked this play for more (#3240).
+      pickedQuality:
+        (quality > 1080 && quality !== props.profile.maxResolution) ||
+        undefined,
       listed: (found: Listing) => {
         timer.mark('list')
         listed.current = {
@@ -2622,7 +2630,8 @@ function useSource(
       try {
         return await engine.resolve(cursor, quality, {
           ...recovery,
-          expectedFile: requestedAudio ? fileId : undefined,
+          // By its id: what the server learned since moves the places (#3315).
+          expectedFile: manual || requestedAudio ? fileId : undefined,
           trace: trace.begin(
             mediaFailed
               ? 'replacement'
@@ -3596,6 +3605,7 @@ type RecoveryOptions = {
   expectedFile?: string
   requestedAudio?: string
   avoidAudio?: string
+  pickedQuality?: true
   listed: (found: Listing) => void
   trace: ResolverAttempt
 }
@@ -3719,6 +3729,8 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   // Fixed for the play: the server numbers the sources in this order.
   const [remux] = useState(() => rememberedRemux(browserStorage()))
   const [capabilities] = useState(browserCapabilities)
+  // Known by the time she presses play (#3315).
+  useEffect(() => void linkCapabilities(), [])
   // What this page saw of each torrent it played or tried itself, by file
   // (#2575): the resolver ranks one without peers behind one that has them.
   const observations = useRef(new Map<string, () => TorrentObservation>())
@@ -3731,7 +3743,6 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
   const [context] = useState(browserContext)
   const options = (maxResolution: number) => ({
     sources: true,
-    capabilities,
     observed: observed(),
     context,
     audio: props.profile.preferredAudioLanguage,
@@ -3745,6 +3756,7 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
       expectedFile,
       requestedAudio,
       avoidAudio,
+      pickedQuality,
       listed,
       manual,
       failedFiles,
@@ -3759,7 +3771,8 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
     signal.throwIfAborted()
     // The resolver puts the files in her language ahead of a last file
     // that lacks it, unless she picked it (#2705).
-    const last = manual ? {} : previousPlay(props)
+    // A quality she picked above 1080p does not go back to it (#3240).
+    const last = manual || pickedQuality ? {} : previousPlay(props)
     const lastFile =
       last.fileId &&
       !failedFiles.includes(last.fileId) &&
@@ -3773,15 +3786,19 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
         exclude(id, reason)
       }
     }
+    const ofLinks = await linkCapabilities()
+    signal.throwIfAborted()
     const finish = trace()
     const response = await post(
       props,
       'resolver',
       {
         ...data,
+        capabilities: { ...capabilities, ...ofLinks },
         expectedFile,
         requestedAudio,
         avoidAudio,
+        pickedQuality,
         preferredFile: lastFile,
         pickedFile: (lastFile && last.picked) || undefined,
         manual,
@@ -3915,15 +3932,15 @@ function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
           recovery,
         )
       const { download, ...link } = chosen
-      return remuxed(
-        {
-          ...link,
-          converted: download
-            ? conversion(props, download, link, note)
-            : undefined,
-        },
-        recovery.signal,
-      )
+      const source = {
+        ...link,
+        converted: download
+          ? conversion(props, download, link, note)
+          : undefined,
+      }
+      return link.selfSufficient
+        ? { ...source, file: link.url, container: 'direct' }
+        : remuxed(source, recovery.signal)
     } catch (error) {
       if (!(error instanceof TorrentOnly)) throw error
       const found = await engine.find()

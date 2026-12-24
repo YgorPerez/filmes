@@ -83,6 +83,7 @@
     "./voice-labels": "./voice-labels.ts",
     "./converted-file": "./converted-file.ts",
     "./extension": "./extension.ts",
+    "./native-containers": "./native-containers.ts",
     "./embedded-audio": "./embedded-audio.ts",
     "./skip-markers": "./skip-markers.ts",
     "./client": "./client.ts",

@@ -600,3 +600,92 @@ test('the shared Casa page checks before it plays, for who may', async () => {
   expect(child.status).toBe(403)
   expect(await child.json()).toEqual({ error: 'age_rating' })
 })
+
+type Play = {
+  fileId?: string
+  selfSufficient?: boolean
+  remux?: boolean
+  audio?: string[]
+  sourceDetails?: { fileId: string; audio?: string[] }[]
+}
+/** Bruno's browser on a Casa whose last file, and no other, is known to play
+ * by itself in German (#3315). */
+async function knowsTheLast(fixture: Fixture) {
+  const site = await website(
+    fixture,
+    ['a', { language: 'eng' }],
+    ['b', { language: 'eng' }],
+    ['c', { language: 'ger' }],
+  )
+  expect(await found(await site.check())).toBe(idOf('c'))
+  await accountIs(site.rd)
+  const play = async (more: object = {}) => {
+    const answer = await site.post('resolver', {
+      ...film,
+      ...browser,
+      sources: true,
+      failedFiles: [],
+      step: true,
+      ...more,
+    })
+    expect(answer.status).toBe(200)
+    return (await answer.json()) as Play
+  }
+  return { ...site, play }
+}
+
+test('the website plays the file known to play by itself first, and hears that it needs no converter (#3315)', async () => {
+  const { play } = await knowsTheLast(useFixture())
+  const answer = await play()
+  expect(answer).toMatchObject({ fileId: idOf('c'), selfSufficient: true })
+  // The page looks for no Motor.
+  expect(answer.remux).toBeUndefined()
+  // The list says the language the file is proven to have.
+  expect(answer.audio).toEqual(['de'])
+  expect(answer.sourceDetails?.[0]).toMatchObject({
+    fileId: idOf('c'),
+    audio: ['de'],
+  })
+})
+
+test('a known file that failed gives way to the usual next one, as before (#3315)', async () => {
+  const { play } = await knowsTheLast(useFixture())
+  const answer = await play({ failedFiles: [idOf('c')] })
+  expect(answer.fileId).toBe(idOf('a'))
+  expect(answer.selfSufficient).toBeUndefined()
+  expect(answer.remux).toBe(true)
+})
+
+test('the file she chose plays, whatever is known of another (#3315)', async () => {
+  const { play } = await knowsTheLast(useFixture())
+  const answer = await play({ manual: true, expectedFile: idOf('b') })
+  expect(answer.fileId).toBe(idOf('b'))
+  expect(answer.selfSufficient).toBeUndefined()
+})
+
+test.each([
+  ['the app or the TV', { browser: undefined, capabilities: undefined }],
+  ['the Motor', { motor: true, remux: true }],
+  ['a page that remembers a Motor', { remux: true }],
+  [
+    'a page with the Extension',
+    { capabilities: { ...browser.capabilities, extension: true } },
+  ],
+  [
+    'an older page',
+    {
+      capabilities: {
+        ...browser.capabilities,
+        nativeContainers: undefined,
+        extension: undefined,
+      },
+    },
+  ],
+  ['a page asked for another language', { avoidAudio: 'de' }],
+])('%s gets the order it had (#3315)', async (_, more) => {
+  const { play } = await knowsTheLast(useFixture())
+  const answer = await play(more)
+  expect(answer.fileId).toBe(idOf('a'))
+  expect(answer.selfSufficient).toBeUndefined()
+  expect(answer.audio).not.toContain('de')
+})

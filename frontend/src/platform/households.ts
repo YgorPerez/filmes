@@ -33,6 +33,7 @@ import {
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
+import { playbackContextOf } from '../../server/playback-aggregates'
 import { timeResolver } from '../../server/playback-stages'
 import { playerEpisodes } from '@filmes/finder/player-options'
 import {
@@ -2421,6 +2422,8 @@ async function addonPlayback(
     fileId: resolved.fileId,
     rejectedFiles: resolved.rejectedFiles,
     ...addonSource(resolved, body),
+    // The page plays the link at once, and asks no converter (#3315).
+    selfSufficient: resolved.selfSufficient,
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
     audio: resolved.audio,
@@ -2543,6 +2546,8 @@ function sourceOptions(body: Record<string, unknown>) {
         ? originalOf(body)
         : (AUDIO_LANGUAGES.find((l) => l === audio) ?? 'pt-BR'),
     cap: validResolution(maxResolution) ? maxResolution : undefined,
+    device: playbackContextOf(body.context)?.device,
+    pickedQuality: body.pickedQuality === true,
     browser: body.browser === true,
     remux: body.remux === true,
     motor: body.motor === true,

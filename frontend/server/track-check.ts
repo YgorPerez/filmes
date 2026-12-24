@@ -16,6 +16,7 @@ import {
 import { resource, type Addon, type Media, type Stream } from './addons/stremio'
 import { directLink } from './direct-link'
 import { knownTracks } from './file-tracks'
+import { knownSufficient } from './known-sufficient'
 import { learnTracks } from './learn-tracks'
 import { definiteFile, playbackFile } from './playback-file'
 import {
@@ -31,11 +32,7 @@ import {
   type ReadyFile,
   type SourceOptions,
 } from './real-debrid'
-import {
-  maySuffice,
-  selfSufficient,
-  wantsSelfSufficient,
-} from './self-sufficient'
+import { maySuffice, wantsSelfSufficient } from './self-sufficient'
 
 /** Files whose tracks are looked for, and the time for all of it. */
 const MAX_FILES = 5
@@ -49,16 +46,11 @@ type Judged = { source: Stream; fileId: string }
 
 /** The first of `files` known to play by itself for whoever asks. */
 function sufficientFile(files: readonly Judged[], options: SourceOptions) {
-  const { capabilities = {}, requestedAudio } = options
-  const language = requestedAudio ?? options.language
-  const known = knownTracks(files.map(({ fileId }) => fileId))
-  return files.find(({ source, fileId }) => {
-    const tracks = known.get(fileId)
-    return (
-      tracks &&
-      selfSufficient(tracks, { language, stated: source, capabilities })
-    )
-  })?.fileId
+  const known = knownSufficient(
+    files.map(({ source }) => source),
+    options,
+  )
+  return files.find(({ source }) => known.has(source))?.fileId
 }
 
 /** Resolves when `signal` aborts. */
