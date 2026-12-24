@@ -126,6 +126,9 @@ jobs:
           CMAKE_C_COMPILER_LAUNCHER: ccache
           CMAKE_CXX_COMPILER_LAUNCHER: ccache
           CCACHE_BASEDIR: ${{ github.workspace }}
+          # Each runner installs the NDK again, so the compiler's date, which
+          # ccache checks by default, is always new.
+          CCACHE_COMPILERCHECK: content
           CCACHE_MAXSIZE: 1G
           CCACHE_PCH_EXTSUM: 'true'
           CCACHE_SLOPPINESS: pch_defines,time_macros
