@@ -1,15 +1,20 @@
 import type { Locator, Page } from '@playwright/test'
 import { GOOGLE_PORT } from './servers'
+import { LEFT } from './hdr-clip'
 import {
   audioGroup,
   COMMENTARY,
   ENGLISH,
+  expectClipColors,
+  expectColor,
   expectMoving,
+  expectPictureOf,
   expectTone,
   GERMAN,
   listen,
   pauseAt,
   playFile,
+  withoutHevc,
   position,
   type Tone,
 } from './embedded-audio-support'
@@ -435,26 +440,6 @@ test('an MKV with German Dolby sound starts converted where she stopped, with se
   await expectMoving(video)
 })
 
-/** The page finds a Chrome with no HEVC decoder, whatever this computer's
- * graphics card has. */
-const withoutHevc = (page: Page) =>
-  page.addInitScript(() => {
-    const hevc = /h(?:vc|ev)1/
-    const supported = MediaSource.isTypeSupported.bind(MediaSource)
-    MediaSource.isTypeSupported = (type) => !hevc.test(type) && supported(type)
-    const decodes = VideoDecoder.isConfigSupported.bind(VideoDecoder)
-    VideoDecoder.isConfigSupported = async (config) =>
-      hevc.test(config.codec) ? { supported: false, config } : decodes(config)
-    const media = HTMLMediaElement.prototype
-    media.canPlayType = new Proxy(
-      Reflect.get(media, 'canPlayType') as (type: string) => CanPlayTypeResult,
-      {
-        apply: (can, element, [type]: [string]) =>
-          hevc.test(type) ? '' : Reflect.apply(can, element, [type]),
-      },
-    )
-  })
-
 test('an HEVC file the browser cannot decode plays converted by the page, with its sound, seeks and the other track (#2878)', async ({
   page,
 }) => {
@@ -482,22 +467,159 @@ test('an HEVC file the browser cannot decode plays converted by the page, with i
   await expectMoving(video)
 })
 
-/** The colour the video shows at `x` of its width, halfway down. */
-const colourAt = (video: Locator, x: number) =>
-  video.evaluate((v: HTMLVideoElement, across) => {
-    const canvas = new OffscreenCanvas(v.videoWidth, v.videoHeight)
-    const drawing = canvas.getContext('2d')!
-    drawing.drawImage(v, 0, 0)
-    const at = drawing.getImageData(
-      Math.round(v.videoWidth * across),
-      Math.round(v.videoHeight / 2),
-      1,
-      1,
-    )
-    return Array.from(at.data.subarray(0, 3))
-  }, x)
+test('an HEVC file in HDR the browser cannot decode plays in the colours of an ordinary screen (#3138)', async ({
+  page,
+}) => {
+  await withoutHevc(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, 'hdr-tracks.mkv', {
+    language: 'de',
+    position: 3000,
+    remux: true,
+  })
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  await expectClipColors(video)
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 9))
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  await expectClipColors(video)
+  // It goes on to the film's end.
+  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 18.5))
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.ended))
+    .toBe(true)
+  await expectPictureOf(video, 20)
+})
 
-test('an HEVC file in HDR the browser cannot decode plays converted, in the colours of an ordinary screen (#3138)', async ({
+test('a film in HLG has the colours of an ordinary screen (#3159)', async ({
+  page,
+}) => {
+  await withoutHevc(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, 'hlg-tracks.mkv', {
+    language: 'de',
+    remux: true,
+  })
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  await expectClipColors(video)
+})
+
+test('a paused HDR film shows the frame of each seek, and changes its audio and its speed at the same point (#3159)', async ({
+  page,
+}) => {
+  await withoutHevc(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, 'hdr-tracks.mkv', {
+    language: 'de',
+    position: 5000,
+    remux: true,
+  })
+  await listen(video)
+  await pauseAt(video, 13.5, true)
+  await expectPictureOf(video, 13.5)
+  for (const time of [4.25, 16, 15.5, 7]) {
+    await video.evaluate((v: HTMLVideoElement, to) => {
+      v.currentTime = to
+    }, time)
+    await expectPictureOf(video, time)
+  }
+  await expectClipColors(video)
+  const before = await video.getAttribute('src')
+  const english = (await audioGroup(page)).getByRole('radio', {
+    name: /^Faixa 2 · Inglês/,
+  })
+  await english.click()
+  await expect(video).not.toHaveAttribute('src', before!)
+  await expect(english).toBeChecked()
+  await expect.poll(() => position(video)).toEqual({ paused: true, time: 7 })
+  await expectPictureOf(video, 7)
+  await page.keyboard.press('Escape')
+  // The bar of a phone has no room for it.
+  await page.getByRole('button', { name: 'Opções', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Opções' })
+    .getByRole('button', { name: /^Velocidade/ })
+    .click()
+  const faster = page.getByRole('radio', { name: '1,5×' })
+  await faster.click()
+  await expect(faster).toBeChecked()
+  await page.keyboard.press('Escape')
+  await video.evaluate((v: HTMLVideoElement) => v.play())
+  await expectTone(page, ENGLISH)
+  await expectMoving(video)
+  expect(
+    await video.evaluate((v: HTMLVideoElement) => v.playbackRate),
+    'the speed she chose',
+  ).toBe(1.5)
+})
+
+test('an HDR film fills the screen in its proportions, with a styled subtitle over it and no floating window (#3159)', async ({
+  page,
+}) => {
+  await withoutHevc(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, 'hdr-tracks.mkv', {
+    language: 'de',
+    position: 5000,
+    remux: true,
+    // A blue block in the left quarter, tall enough for the controls to lift.
+    styledSubtitles: [
+      '[Script Info]',
+      'ScriptType: v4.00+',
+      'PlayResX: 640',
+      'PlayResY: 360',
+      '[V4+ Styles]',
+      'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+      'Style: Default,Arial,20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1',
+      '[Events]',
+      'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+      'Dialogue: 0,0:00:07.00,0:00:19.00,Default,,0,0,0,,{\\pos(40,80)\\p1\\c&HFF0000&}m 0 0 l 80 0 80 200 0 200',
+    ].join('\n'),
+  })
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  await page.getByRole('radio', { name: /Português.*com estilo/ }).click()
+  await page.keyboard.press('Escape')
+  const square = [80 / 640, 180 / 360] as const
+  await expectColor(video, square, LEFT)
+  await video.evaluate((v: HTMLVideoElement) => {
+    v.pause()
+    v.currentTime = 9
+  })
+  const showsSquare = async () => {
+    await expect(async () => {
+      await expectColor(video, square, [0, 0, 255])
+    }).toPass()
+    // Its edges, in the picture's own proportions.
+    await expectColor(video, [30 / 640, 0.5], LEFT)
+    await expectColor(video, [130 / 640, 0.5], LEFT)
+  }
+  await showsSquare()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Opções', exact: true }).click()
+  await expect(page.getByRole('button', { name: /^Qualidade/ })).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Janela flutuante' }),
+  ).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  // A phone turned on its side: the screen has the picture's proportions.
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.getByRole('button', { name: 'Tela cheia', exact: true }).click()
+  await expect
+    .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
+    .toBe(true)
+  await showsSquare()
+  await expectPictureOf(video, 9)
+  await expectClipColors(video)
+})
+
+test('an HDR film goes on in a hidden tab, and shows the frame of its time once back (#3159)', async ({
   page,
 }) => {
   await withoutHevc(page)
@@ -505,22 +627,27 @@ test('an HEVC file in HDR the browser cannot decode plays converted, in the colo
   const video = await playFile(page, 'hdr-tracks.mkv', {
     language: 'de',
     remux: true,
-    startsWithin: 15_000,
   })
-  await expect(video).toHaveAttribute('src', /^blob:/)
   await listen(video)
   await expectTone(page, GERMAN)
-  await video.evaluate((v: HTMLVideoElement) => (v.currentTime = 9))
+  // A tab of a headless Chrome is never hidden: the page is told it is.
+  const hide = (hidden: boolean) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, 'hidden', {
+        configurable: true,
+        value: hidden,
+      })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+  const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  const before = await time()
+  await hide(true)
+  await expect.poll(time).toBeGreaterThan(before + 2)
   await expectTone(page, GERMAN)
+  await hide(false)
   await expectMoving(video)
-  for (const [across, colour] of [
-    [0.25, [0xc8, 0x50, 0x28]],
-    [0.75, [0x80, 0x80, 0x80]],
-  ] as const) {
-    const shown = await colourAt(video, across)
-    const off = shown.map((level, i) => Math.abs(level - colour[i]!))
-    expect(Math.max(...off), `shown: ${shown.join()}`).toBeLessThan(12)
-  }
+  await video.evaluate((v: HTMLVideoElement) => v.pause())
+  await expectPictureOf(video, await time())
 })
 
 test('an MKV the browser plays by itself stays with it, and one it refuses is read by the page', async ({

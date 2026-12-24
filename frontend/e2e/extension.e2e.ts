@@ -2,13 +2,16 @@ import { chromium, type BrowserContext, type Page } from '@playwright/test'
 import { writeExtension } from '@filmes/extension/build'
 import {
   audioGroup,
+  expectClipColors,
   expectMoving,
+  expectPictureOf,
   expectTone,
   GERMAN,
   ENGLISH,
   listen,
   pauseAt,
   playFile,
+  withoutHevc,
 } from './embedded-audio-support'
 import { GOOGLE_PORT } from './servers'
 import { expect, loginAsBruno, snap, test as base } from './support'
@@ -63,6 +66,8 @@ const test = base.extend<{ extension: boolean }>({
 })
 
 const DOLBY = 'no-cors/dolby-tracks/A%20Film%20(1920).mkv'
+
+const HDR = 'no-cors/hdr-tracks/film.mkv'
 
 /** What the page asks for: the file by its last name, and the converter. */
 function asked(page: Page) {
@@ -127,6 +132,56 @@ test('a Real-Debrid link in DTS plays without the converter (#3128)', async ({
   await expectTone(page, GERMAN)
   await expectMoving(video)
   expect(seen.converter).toBe(0)
+})
+
+test('a Real-Debrid link in HDR plays in the colours of an ordinary screen without the converter (#3159)', async ({
+  page,
+}) => {
+  const seen = asked(page)
+  await withoutHevc(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, HDR, {
+    language: 'de',
+    position: 4000,
+    remux: true,
+    converted: ['de', 'en'],
+  })
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  await expectClipColors(video)
+  await pauseAt(video, 12, true)
+  await expectPictureOf(video, 12)
+  expect(seen.converter).toBe(0)
+})
+
+test('an HDR film whose graphics card is lost goes on from the converter, at the same point (#3159)', async ({
+  page,
+  context,
+}) => {
+  const seen = asked(page)
+  await withoutHevc(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, HDR, {
+    language: 'de',
+    position: 10_000,
+    remux: true,
+    converted: ['de', 'en'],
+  })
+  await expectMoving(video)
+  await expectClipColors(video)
+  expect(seen.converter).toBe(0)
+  const drawn = await video.getAttribute('src')
+  const cdp = await context.browser()!.newBrowserCDPSession()
+  await cdp.send('Browser.crashGpuProcess')
+  await expect(video).not.toHaveAttribute('src', drawn!)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  await expectMoving(video)
+  expect(seen.converter).toBeGreaterThan(0)
+  const time = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
+  expect(time).toBeGreaterThan(10)
+  expect(time).toBeLessThan(20)
 })
 
 test('a link the page cannot read goes to the converter, and then to the browser', async ({

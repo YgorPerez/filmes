@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { GOOGLE_PORT } from './servers'
+import { BOX_PER_SECOND, LEFT, RIGHT } from './hdr-clip'
 import { shownSubtitle } from './playback-support'
 import { expect, reactHydrated } from './support'
 
@@ -21,6 +22,7 @@ export async function playFile(
     remux = false,
     converted,
     startsWithin,
+    styledSubtitles,
   }: {
     /** The profile's audio: what the title's original is, here. */
     language?: string
@@ -28,12 +30,14 @@ export async function playFile(
     /** The server says a browser may not open it (#2764). */
     remux?: boolean
     /** A Real-Debrid link with a converted version, and the languages the
-     * addons name (#2879). */
+     * addons name (#2879), the first track's first. */
     converted?: string[]
-    /** How long the picture may take, in ms, when the page converts it: the
-     * CI has no graphics card, so its processor decodes, colours and encodes
-     * (#3138). */
+    /** How long the picture may take, in ms, when the page converts it to
+     * H.264: the CI has no graphics card, so its processor decodes and
+     * encodes a whole stretch before the first frame (#3142). */
     startsWithin?: number
+    /** An ASS subtitle in Portuguese, by its text. */
+    styledSubtitles?: string
   } = {},
 ) {
   await page.route('**/api/tv/posicao', (route) => {
@@ -54,20 +58,30 @@ export async function playFile(
         remux,
         originalAudio: language && [language],
         sourceDetails: undefined,
+        ...(styledSubtitles && {
+          styledSubtitles: [{ language: 'pt', url: '/film.ass' }],
+        }),
         ...(converted && { download: 'E2EDOWNLOAD1', audio: converted }),
       },
     })
   })
+  await page.route('**/film.ass', (route) =>
+    route.fulfill({ contentType: 'text/plain', body: styledSubtitles }),
+  )
   await page.route('**/api/tv/conversao', (route) =>
     route.fulfill({
       json: {
         url: `http://localhost:${GOOGLE_PORT}/converted/{audio}/{subtitles}/{audioCodec}/{quality}.{format}`,
         duration: 40,
         video: 'h264',
-        audio: [
-          { track: 'eng1', language: 'eng', codec: 'aac', channels: 1 },
-          { track: 'ger1', language: 'ger', codec: 'aac', channels: 1 },
-        ],
+        audio: (converted?.[0] === 'de' ? ['ger', 'eng'] : ['eng', 'ger']).map(
+          (language) => ({
+            track: language + '1',
+            language,
+            codec: 'aac',
+            channels: 1,
+          }),
+        ),
       },
     }),
   )
@@ -149,20 +163,64 @@ export async function expectTone(page: Page, frequency: number) {
 }
 export type Tone = { tone(): number }
 
-/** The picture moves: two frames a half second apart differ, and the
- * clock goes on. */
+/** Everything in the player but its picture, and a subtitle drawn on it. */
+const OVER_THE_PICTURE =
+  '[data-player] > :not(video, canvas, :has(> canvas)) { visibility: hidden !important }'
+
+/** The colors of a part of the player, given in shares of it, as a screenshot
+ * shows them: `columns` by `rows` of them, however the picture gets there. */
+export async function pictureAt(
+  video: Locator,
+  part: { x: number; y: number; width?: number; height?: number },
+  [columns, rows]: readonly [number, number] = [1, 1],
+) {
+  const png = await video
+    .locator('..')
+    .screenshot({ style: OVER_THE_PICTURE, scale: 'css' })
+  return video.evaluate(
+    async (_, { png, part, columns, rows }) => {
+      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0))
+      const image = await createImageBitmap(new Blob([bytes]))
+      const canvas = new OffscreenCanvas(columns, rows)
+      const drawing = canvas.getContext('2d')!
+      drawing.imageSmoothingEnabled = false
+      drawing.drawImage(
+        image,
+        Math.round(part.x * image.width),
+        Math.round(part.y * image.height),
+        (part.width ?? 0) * image.width || 1,
+        (part.height ?? 0) * image.height || 1,
+        0,
+        0,
+        columns,
+        rows,
+      )
+      const { data } = drawing.getImageData(0, 0, columns, rows)
+      return Array.from({ length: columns * rows }, (_, at) =>
+        Array.from(data.subarray(at * 4, at * 4 + 3)),
+      )
+    },
+    { png: png.toString('base64'), part, columns, rows },
+  )
+}
+
+/** The color at a point of the player, near enough to `color`. */
+export async function expectColor(
+  video: Locator,
+  [x, y]: readonly [number, number],
+  color: readonly number[],
+) {
+  const [shown] = await pictureAt(video, { x, y })
+  const off = shown!.map((level, i) => Math.abs(level - color[i]!))
+  expect(Math.max(...off), `shown: ${shown!.join()}`).toBeLessThan(12)
+}
+
+/** The picture moves, and the clock goes on. */
 export async function expectMoving(video: Locator) {
-  const frame = () =>
-    video.evaluate((v: HTMLVideoElement) => {
-      const canvas = document.createElement('canvas')
-      canvas.width = 48
-      canvas.height = 27
-      const context = canvas.getContext('2d')!
-      context.drawImage(v, 0, 0, canvas.width, canvas.height)
-      return Array.from(
-        context.getImageData(0, 0, canvas.width, canvas.height).data,
-      ).join()
-    })
+  const frame = async () =>
+    (await pictureAt(video, { x: 0, y: 0, width: 1, height: 1 }, [192, 108]))
+      .flat()
+      .join()
   const time = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
   const first = await frame()
   await expect
@@ -176,3 +234,46 @@ export const position = (video: Locator) =>
     paused: v.paused,
     time: Math.round(v.currentTime),
   }))
+
+/** The page finds a Chrome with no HEVC decoder, whatever this computer's
+ * graphics card has. */
+export const withoutHevc = (page: Page) =>
+  page.addInitScript(() => {
+    const hevc = /h(?:vc|ev)1/
+    const supported = MediaSource.isTypeSupported.bind(MediaSource)
+    MediaSource.isTypeSupported = (type) => !hevc.test(type) && supported(type)
+    const decodes = VideoDecoder.isConfigSupported.bind(VideoDecoder)
+    VideoDecoder.isConfigSupported = async (config) =>
+      hevc.test(config.codec) ? { supported: false, config } : decodes(config)
+    const media = HTMLMediaElement.prototype
+    media.canPlayType = new Proxy(
+      Reflect.get(media, 'canPlayType') as (type: string) => CanPlayTypeResult,
+      {
+        apply: (can, element, [type]: [string]) =>
+          hevc.test(type) ? '' : Reflect.apply(can, element, [type]),
+      },
+    )
+  })
+
+/** Where the clip's white box says the film is, in seconds. */
+async function timeShown(video: Locator) {
+  const row = await pictureAt(
+    video,
+    { x: 0, y: 0.05, width: 1, height: 0 },
+    [1280, 1],
+  )
+  return row.findIndex(([red]) => red! > 128) / 1280 / BOX_PER_SECOND
+}
+
+/** The picture is the one of the film's own time, to a frame or two: a
+ * screenshot of a film that plays takes a moment. */
+export async function expectPictureOf(video: Locator, time: number) {
+  await expect
+    .poll(async () => Math.abs((await timeShown(video)) - time))
+    .toBeLessThan(0.1)
+}
+
+export async function expectClipColors(video: Locator) {
+  await expectColor(video, [0.25, 0.5], LEFT)
+  await expectColor(video, [0.75, 0.5], RIGHT)
+}

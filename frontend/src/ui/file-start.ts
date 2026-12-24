@@ -11,7 +11,7 @@ import { languageBase } from '@filmes/finder/source-details'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import type { Conversion } from '@filmes/finder/converted-file'
 import { extensionVersion } from '@filmes/finder/extension'
-import { pictureTooSlow } from '@filmes/finder/picture-conversion'
+import { pictureFailed } from '@filmes/finder/picture-conversion'
 import {
   failureOf,
   type EmbeddedFile,
@@ -192,7 +192,7 @@ class Start {
         time,
         (reason) => {
           this.note('failed', reason)
-          if (reason === 'slow') pictureTooSlow()
+          pictureFailed(reason)
           if (!this.leaveConverter(track)) this.fail()
         },
       )

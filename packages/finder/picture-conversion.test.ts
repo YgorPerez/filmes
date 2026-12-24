@@ -45,26 +45,49 @@ void test('a computer with the threads for it converts HEVC, a phone never', asy
 
 void test('a page that fell behind the film stops offering it until it loads again', async (t) => {
   const slow = await page(t, DESKTOP, 8)
-  slow.pictureTooSlow()
+  slow.pictureFailed('slow')
   assert.deepEqual(slow.convertedPictures(), [])
   const reloaded = await page(t, DESKTOP, 8)
   assert.deepEqual(reloaded.convertedPictures(), ['HEVC'])
 })
 
-void test('a computer that takes 10-bit frames and has WebGL converts HDR too', async (t) => {
-  const browser = {
-    VideoFrame: class {
-      close() {}
-    },
-    OffscreenCanvas: class {
-      getContext = () => ({ getExtension: () => null })
-    },
+/** A browser with WebGL in its workers. */
+function withWebgl(t: TestContext) {
+  const OffscreenCanvas = class {
+    getContext = () => ({ getExtension: () => null })
   }
-  Object.assign(globalThis, browser)
-  t.after(() => {
-    for (const name of Object.keys(browser))
-      Reflect.deleteProperty(globalThis, name)
-  })
+  Object.assign(globalThis, { OffscreenCanvas })
+  t.after(() => Reflect.deleteProperty(globalThis, 'OffscreenCanvas'))
+}
+
+void test('a computer with WebGL draws HDR too, until it loses the graphics card', async (t) => {
+  withWebgl(t)
   const computer = await page(t, DESKTOP, 8)
   assert.deepEqual(computer.convertedPictures(), ['HEVC', 'HDR'])
+  computer.pictureFailed('connection')
+  assert.deepEqual(computer.convertedPictures(), ['HEVC', 'HDR'])
+  computer.pictureFailed('graphics')
+  assert.deepEqual(computer.convertedPictures(), ['HEVC'])
+})
+
+void test('ordinary HEVC is converted, HDR10 and HLG are drawn, and nothing else plays', async (t) => {
+  const film = { codec: 'hevc', height: 1080, rotation: 0, hdr: false }
+  const hdr = { ...film, hdr: true, transfer: 'pq' }
+  const plain = await page(t, DESKTOP, 8)
+  assert.deepEqual(plain.pictureWay(film), { way: 'converted' })
+  assert.equal(plain.pictureWay(hdr), undefined)
+  withWebgl(t)
+  const { pictureWay } = await page(t, DESKTOP, 8)
+  assert.deepEqual(pictureWay(hdr), { way: 'drawn', transfer: 'pq' })
+  assert.deepEqual(pictureWay({ ...hdr, transfer: 'hlg' }), {
+    way: 'drawn',
+    transfer: 'hlg',
+  })
+  for (const other of [
+    { transfer: 'bt709' },
+    { rotation: 90 },
+    { height: 2160 },
+    { codec: 'av1' },
+  ])
+    assert.equal(pictureWay({ ...hdr, ...other }), undefined)
 })
