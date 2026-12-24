@@ -1,4 +1,13 @@
-import { ASK_FILM, ASK_GROUPS, type AskGroup } from './ask-words.ts'
+import {
+  ANIME_KINDS,
+  ASK_FILM,
+  ASK_GROUPS,
+  ASK_KINDS,
+  kindFields,
+  kindOfFields,
+  type AskGroup,
+  type AskedKind,
+} from './ask-words.ts'
 import type { Option } from './discovery'
 import {
   LIST_GROUPS,
@@ -54,10 +63,8 @@ export function requestGroups(
 ): RequestGroup[] {
   const menu = offered(lists)
   return [
-    group('tipo', 'Tipo', [
-      { value: 'filme', label: 'Filme' },
-      { value: 'serie', label: 'Série de TV' },
-    ]),
+    group('tipo', 'Tipo', [...ASK_KINDS]),
+    group('anime', ASK_FILM.animeKind, [...ANIME_KINDS]),
     group('climas', 'Clima', choices(moods), { multiple: true }),
     group('parecido', 'Filmes parecidos', [], {
       multiple: true,
@@ -171,10 +178,28 @@ export const similarPicks = (title: {
   id: string
   title: string
   kind?: 'film' | 'show' | null
-}): Picks => ({
-  parecido: [{ value: title.id, label: title.title }],
-  ...(title.kind === 'show' && { tipo: [{ value: 'serie', label: 'Série' }] }),
-})
+  anime?: boolean | null
+}): Picks => {
+  const { id, title: label, kind, anime } = title
+  return {
+    parecido: [{ value: id, label }],
+    ...((kind === 'show' || anime) &&
+      kindPicks({ kind: kind ?? 'film', anime: !!anime })),
+  }
+}
+
+/** The kind `asked` as picks. */
+const kindPicks = (asked: AskedKind): Picks =>
+  Object.fromEntries(
+    Object.entries(kindFields(asked)).map(([key, value]) => [
+      key,
+      ASK_KINDS.filter((kind) => kind.value === value),
+    ]),
+  )
+
+/** The kind the picks ask. */
+export const askedKind = (picks: Picks): AskedKind =>
+  kindOfFields(picks.tipo?.[0]?.value, picks.anime?.[0]?.value)
 
 export function guideFields(picks: Picks) {
   const fields: Record<string, string[]> = {}

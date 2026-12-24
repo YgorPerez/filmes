@@ -258,7 +258,7 @@ export function TitleSections({
         <TitlePart name="similar">
           <SimilarTitles
             titles={similar}
-            show={show}
+            kind={page?.anime ? 'anime' : show ? 'show' : 'film'}
             television={television}
             ask={askSimilar}
             open={open}

@@ -301,11 +301,19 @@ const insertAfter = (
   return [...tiles.slice(0, at), ...fresh, ...tiles.slice(at)]
 }
 
-/** Films or Séries de TV, as the Recomendação the grid seeds (#531). */
-type Kind = 'film' | 'show'
+/** Films or Séries de TV, as the Recomendação the grid seeds (#531), or
+ * only the Anime of one of them (#3190). */
+type Kind = { kind: 'film' | 'show'; anime?: boolean }
 
 /** The kind as the server functions take it: nothing for films. */
-const kindParam = (kind: Kind) => (kind === 'show' ? { kind } : {})
+const kindParam = ({ kind, anime }: Kind) => ({
+  ...(kind === 'show' && { kind }),
+  ...(anime && { anime: true as const }),
+})
+
+/** The grid's words for its kind. */
+const wordsOf = ({ kind, anime }: Kind) =>
+  SEED_GRID.kinds[anime ? 'anime' : kind]
 
 /** A grid as the server answered it: its tiles, or refused. */
 type Grid = Loaded | 'refused'
@@ -514,13 +522,15 @@ const gridState = (key: string, loaded: unknown) =>
         ? ('refused' as const)
         : ('ready' as const)
 
+const FILMS: Kind = { kind: 'film' }
+
 export function useSeedGrid({
   attendees,
   chosen,
   take,
   drop,
   loaders,
-  kind = 'film',
+  kind = FILMS,
   startFilters = {},
 }: SeedGridAsk) {
   // Until the Dono touches the row, the grid stands on the start filters,
@@ -855,20 +865,15 @@ function Waiting({
   state: 'noAttendees' | 'loading'
   kind: Kind
 }) {
-  const shows = kind === 'show'
   if (state === 'noAttendees')
-    return (
-      <p className="text-body-m text-fg-2">
-        {shows ? SEED_GRID.showNoAttendees : SEED_GRID.noAttendees}
-      </p>
-    )
+    return <p className="text-body-m text-fg-2">{wordsOf(kind).noAttendees}</p>
   return (
     <div
       aria-busy="true"
       className="-mx-1 flex gap-2.5 overflow-hidden px-1 py-1.5"
     >
       <p role="status" className="sr-only">
-        {shows ? SEED_GRID.showLoading : SEED_GRID.loading}
+        {SEED_GRID.loading}
       </p>
       {Array.from({ length: 4 }, (_, i) => (
         <FinderCardSkeleton
@@ -932,7 +937,7 @@ function Head({
     <div className="flex items-start justify-between gap-2.5">
       <div className="flex flex-col gap-1.5">
         <h3 id={heading} className="text-control-s">
-          {kind === 'show' ? SEED_GRID.showTitle : SEED_GRID.title}
+          {wordsOf(kind).title}
         </h3>
         <p className="text-body-m text-fg-2">{SEED_GRID.lead}</p>
       </div>

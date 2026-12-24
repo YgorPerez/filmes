@@ -320,6 +320,7 @@ export const TITLE_PAGE = {
   similar: {
     film: 'Pedir filme parecido com este',
     show: 'Pedir série parecida com esta',
+    anime: 'Pedir anime parecido com este',
   },
   /** The ⋯ with the title's rare actions. */
   more: 'Mais opções',

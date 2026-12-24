@@ -883,6 +883,8 @@ export interface SeedGridRequest {
   /** Films (the default) or Séries de TV (#531): the tiles are of the
    * kind the Recomendação will be. */
   readonly kind?: TitleKind
+  /** Only the Anime of that kind (#3190). */
+  readonly anime?: boolean
   /** What narrows the tiles (#1582); the picked tiles lead regardless. */
   readonly filters?: SeedGridFilters
 }
@@ -906,6 +908,7 @@ export interface ExpandSeedRequest {
   readonly shown: ReadonlyArray<string>
   /** The grid's kind, as in `SeedGridRequest`. */
   readonly kind?: TitleKind
+  readonly anime?: boolean
 }
 
 type GridEffect<A> = Effect.Effect<
@@ -967,6 +970,7 @@ const openPool = (
   db: Connection,
   names: ReadonlyArray<string>,
   kind: TitleKind,
+  anime: boolean,
   filters: SeedGridFilters,
 ): GridEffect<Pool> =>
   Effect.gen(function* () {
@@ -974,14 +978,17 @@ const openPool = (
     const attendees = yield* resolveAttendees(db, names)
     const eligible = yield* chooseCandidates(db, weights, kind)
     const { remaining } = yield* applyVetoes(db, attendees, eligible, weights)
+    const vetted = anime
+      ? new Map([...remaining].filter(([, film]) => film.anime))
+      : remaining
     const seenRows = yield* db.all(SEEN, JSON.stringify(attendees))
     const seen = new Set(seenRows.map((row) => text(row, 'filme_id')))
     return {
       db,
       weights,
       attendees,
-      candidates: yield* filtered(db, remaining, seen, filters),
-      vetted: remaining,
+      candidates: yield* filtered(db, vetted, seen, filters),
+      vetted,
       eligible: [...eligible.keys()],
       seen,
     }
@@ -991,6 +998,7 @@ const withPool = <A>(
   request: {
     readonly attendees: ReadonlyArray<string>
     readonly kind?: TitleKind
+    readonly anime?: boolean
     readonly filters?: SeedGridFilters
   },
   use: (pool: Pool) => GridEffect<A>,
@@ -1003,6 +1011,7 @@ const withPool = <A>(
           db,
           request.attendees,
           request.kind ?? 'film',
+          request.anime ?? false,
           request.filters ?? {},
         ),
         use,

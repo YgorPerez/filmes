@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ASK_GROUPS } from './ask-words.ts'
+import { ASK_GROUPS, kindLine } from './ask-words.ts'
 import {
   askGroups,
+  askedKind,
   groupLine,
   guideFields,
   similarPicks,
@@ -41,7 +42,7 @@ void test('Mais ajustes holds every field the screen does not ask, each once, in
     groups.map((g) => g.key),
     [...ASK_GROUPS],
   )
-  const onScreen = ['tipo', 'climas', 'duracao']
+  const onScreen = ['tipo', 'anime', 'climas', 'duracao']
   assert.deepEqual(
     [...keys(groups), ...onScreen].sort(),
     requestGroups(GUIDE, PEOPLE)
@@ -119,4 +120,24 @@ void test('a Nova Sessão parecida asks for more like the title, of its kind', (
     guideFields(similarPicks({ id: 'tt2', title: 'Vila', kind: 'show' })),
     { parecido: ['tt2'], tipo: ['serie'] },
   )
+  const anime = { id: 'tt3', title: 'Lanterna', anime: true }
+  assert.deepEqual(guideFields(similarPicks({ ...anime, kind: 'film' })), {
+    parecido: ['tt3'],
+    tipo: ['anime'],
+    anime: ['filme'],
+  })
+  assert.deepEqual(guideFields(similarPicks({ ...anime, kind: 'show' })), {
+    parecido: ['tt3'],
+    tipo: ['anime'],
+    anime: ['serie'],
+  })
+})
+
+void test('Editar o pedido says the kind of the open Sessão (#3190)', () => {
+  const said = (fields: Record<string, string[]>) =>
+    kindLine(askedKind(picksOf(GUIDE, { version: 1, fields, labels: {} })))
+  assert.equal(said({}), 'Filme')
+  assert.equal(said({ tipo: ['serie'] }), 'Série')
+  assert.equal(said({ tipo: ['anime'], anime: ['serie'] }), 'Anime, série')
+  assert.equal(said({ tipo: ['anime'], anime: ['filme'] }), 'Anime, filme')
 })

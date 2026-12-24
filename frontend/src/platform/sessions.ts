@@ -1052,6 +1052,7 @@ export function repeatDraft(asked: RecommendSessionRequest): NewSessionDraft {
       noMoods: asked.noMoods && [...asked.noMoods],
       onlyMoods: asked.onlyMoods && [...asked.onlyMoods],
       kind: asked.kind === 'show' ? 'show' : undefined,
+      anime: asked.anime,
       tags: asked.tags && [...asked.tags],
       onlyTags: asked.onlyTags && [...asked.onlyTags],
       minRating: asked.minRating,
@@ -1813,9 +1814,12 @@ export async function serveSessionDeletion(
 // with the kind the Session keeps, which the form shows and does not post. The Mantidos do not count: it counts what
 // passes the request. It answers JSON and writes nothing. Server only.
 
-/** The kind of the Session `id` as the Dono `owner` sees it; a refusal
- * when she does not see it. */
-type KindRun = (id: string, owner: string) => Promise<Outcome<'film' | 'show'>>
+/** The kind of the Session `id`, and whether it is of anime, as the Dono
+ * `owner` sees it; a refusal when she does not see it. */
+type KindRun = (
+  id: string,
+  owner: string,
+) => Promise<Outcome<Pick<SessionRequestForm, 'kind' | 'anime'>>>
 
 /** How many Candidatos the edit form `request` posts leaves, for the
  * logged-in Dono; `total` is null when the engine refuses or fails, or the
@@ -1835,7 +1839,7 @@ async function sessionEditCountAction(
   const kind = await runs.kind(id, poster.person)
   const asked = countRequestOf({
     ...fields,
-    ...(kind.exitCode === 0 && kind.output === 'show' && { kind: 'show' }),
+    ...(kind.exitCode === 0 && kind.output),
   })
   const counted =
     kind.exitCode === 0 ? await runs.count(asked.request, poster.person) : null
@@ -1865,7 +1869,10 @@ export const serveSessionEditCount = async (
           owner: person,
         })
         return read.exitCode === 0
-          ? { exitCode: 0, output: read.output.kind ?? 'film' }
+          ? {
+              exitCode: 0,
+              output: { kind: read.output.kind, anime: read.output.anime },
+            }
           : read
       },
     },
