@@ -6,6 +6,12 @@ import { TagPicker } from '../adjust'
 import { CatalogCombobox } from '../catalog-combobox'
 import { FilterGroupSection } from './filter-sheet'
 import type { FilterState } from './filter-state'
+import {
+  SearchingChips,
+  SearchingHeading,
+  SearchingRows,
+  SearchingTags,
+} from './searching'
 import { filmOptions } from '../film-search'
 
 // A search on its way (#3370) in the pickers of O que assistir? and of the Listas: shapes from the first letter, never
@@ -111,6 +117,22 @@ export default {
     ),
   ],
 } satisfies Meta
+
+/** The shapes alone: chips under their heading, titles and tags. */
+export const Shapes: StoryObj = {
+  render: () => (
+    <div className="flex flex-col gap-6">
+      <div>
+        <SearchingHeading />
+        <div className="flex flex-wrap gap-2">
+          <SearchingChips />
+        </div>
+      </div>
+      <SearchingRows />
+      <SearchingTags />
+    </div>
+  ),
+}
 
 /** Every state of one search, ending on its way. */
 const walks = (
