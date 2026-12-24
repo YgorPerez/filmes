@@ -269,6 +269,42 @@ void test('a kept answer is there at once on the next visit, and a failed read k
   assert.equal(kept('ana').last(), 'second')
 })
 
+void test('the first drawing waits for the answer only when none of today is kept', async () => {
+  let today = '2026-11-20'
+  let asked = 0
+  const answers = (saved?: string, comes = true) =>
+    keptAnswer(
+      () => {
+        asked++
+        return comes ? Promise.resolve('of ' + today) : new Promise(() => {})
+      },
+      {
+        read: () => Promise.resolve(saved),
+        write: () => Promise.resolve(),
+        today: () => today,
+        on: (answer, day) => (answer === 'of ' + day ? answer : 'nothing yet'),
+      },
+    )('ana')
+
+  const first = answers()
+  await first.ready(1000)
+  assert.equal(first.last(), 'of 2026-11-20')
+  assert.equal(asked, 1)
+
+  const kept = answers('of 2026-11-20')
+  await kept.ready(1000)
+  assert.equal(asked, 1, 'what is kept opens at once')
+
+  today = '2026-11-21'
+  const old = answers('of 2026-11-20')
+  await old.ready(1000)
+  assert.equal(old.last(), 'of 2026-11-21')
+
+  const silent = answers('of 2026-11-20', false)
+  await silent.ready(1)
+  assert.equal(silent.last(), 'nothing yet', 'and never waits past its limit')
+})
+
 void test('a kept answer reads the same way on every visit', () => {
   const kept = keptAnswer(() => Promise.resolve(1))
   assert.equal(kept('ana'), kept('ana'))

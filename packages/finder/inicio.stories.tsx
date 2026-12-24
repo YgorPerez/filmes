@@ -687,6 +687,85 @@ export const TVRelaunched = {
   play: staysStill,
 }
 
+/** None kept; the server has tonight's, and says `answered` a little after. */
+function madeLater(answered: () => void) {
+  let last = NONE
+  return {
+    last: () => last,
+    read: async () => {
+      if (last === NONE) await new Promise((done) => setTimeout(done, 300))
+      last = TONIGHT
+      setTimeout(answered, 50)
+      return last
+    },
+  }
+}
+
+/** Tonight's Sessão was made after the last answer the device kept: the
+ * server's comes once she is on the page. `again`: she leaves Início and comes
+ * back. */
+function SessionMade({ television }: { television: boolean }) {
+  const [visit, again] = useState(0)
+  const [came, come] = useState(false)
+  const [place] = useState(homePlace)
+  const [answers] = useState(() => madeLater(() => come(true)))
+  return (
+    <>
+      <Inicio
+        key={visit}
+        television={television}
+        place={place}
+        answers={answers}
+        select={() => again(visit + 1)}
+      />
+      {came && <View testID="came" />}
+    </>
+  )
+}
+
+const cameIn = (canvas: HTMLElement) =>
+  until('answer', () => !!canvas.querySelector('[data-testid="came"]'))
+
+export const PhoneSessionMade = {
+  ...phone,
+  render: () => <SessionMade television={false} />,
+  play: async ({ canvasElement }: Room) => {
+    await cameIn(canvasElement)
+    if (!canvasElement.textContent?.includes('Sessão de hoje'))
+      throw new Error('No Sessão de hoje')
+  },
+}
+
+/** On the TV nothing changes place under the focus (#3419): the Sessão is
+ * there the next time she comes to Início. */
+export const TVSessionMade = {
+  ...tv,
+  render: () => <SessionMade television />,
+  play: async ({ canvasElement }: Room) => {
+    const [film] = SHELF.home!.shelves[0]!.films
+    const card = canvasElement.querySelector<HTMLElement>(
+      `[data-testid="poster/1/${film!.id}"]`,
+    )!
+    card.focus()
+    // The page brings the shelf she went to into view.
+    for (let after = 0; after < 5; after++)
+      await new Promise(requestAnimationFrame)
+    const { top } = card.getBoundingClientRect()
+    await cameIn(canvasElement)
+    if (canvasElement.textContent?.includes('Sessão de hoje'))
+      throw new Error('The Sessão came over the shelves she is on')
+    if (document.activeElement !== card)
+      throw new Error('The focus left the card')
+    if (card.getBoundingClientRect().top !== top)
+      throw new Error('The card moved under the focus')
+    card.click()
+    await until(
+      'Sessão de hoje',
+      () => !!canvasElement.textContent?.includes('Sessão de hoje'),
+    )
+  },
+}
+
 /** The last Sessão ends the page, after every shelf (#2944). The question is
  * the phone's alone (#3421). */
 function endsWithSession({ canvasElement }: Room) {
