@@ -5,9 +5,9 @@ import { body } from './cinema'
 import type { ViewNode } from './native-refs'
 import { SETTINGS } from './settings'
 
-/** The Faixa da Política (#2930): on the phone's Início, and at the top of
- * the TV's Você (#3425). */
-export function PolicyStrip({
+/** The Faixa da Política as it is drawn (#2930): on the phone's Início
+ * (`FailureNotice`), and at the top of the TV's Você (`YouNotices`, #3425). */
+export function FailureNoticeStrip({
   first,
   preferred,
   see,

@@ -1,13 +1,13 @@
 // What waits for her at the top of the TV's Você (#3425): the Faixa da
 // Política and the Notas to settle, which the phone has on Início.
-import { type RefObject, useEffect, useRef, useState } from 'react'
+import { type RefObject, useEffect, useRef } from 'react'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
+import { FailureNoticeStrip } from './failure-notice-strip'
 import type { ViewNode } from './native-refs'
-import { PolicyStrip } from './policy-strip'
 import { landFocus } from './tv-focus'
-import { NotaChoices } from './viewing-choices'
+import { RatingChoices } from './viewing-choices'
 import { waitingCount, type WaitingNotices } from './waiting-notices'
 
 export type YouNoticesProps = {
@@ -36,14 +36,13 @@ export function YouNotices({
   /** The piece of Você the remote starts on. */
   start: RefObject<ViewNode | null>
 }) {
-  const { policy, notas } = shown
-  const [busy, wait] = useState(false)
+  const { failureNotice, ratings } = shown
   const first = useRef<ViewNode>(null)
   // Her reports may leave once the strip was on her screen: further down the
   // page it may not have been.
-  const isNew = policy === 'new' && top && !unlock
+  const isNew = failureNotice === 'new' && top && !unlock
   useEffect(() => {
-    if (isNew) seen()
+    if (isNew) void seen()
   }, [isNew, seen])
   // The button she pressed goes with what it settled: the remote goes on to
   // the next one, or to Você itself.
@@ -69,8 +68,8 @@ export function YouNotices({
     )
   return (
     <>
-      {policy && (
-        <PolicyStrip
+      {failureNotice && (
+        <FailureNoticeStrip
           first={first}
           preferred={opens}
           see={see}
@@ -80,15 +79,16 @@ export function YouNotices({
           }}
         />
       )}
-      <NotaChoices
-        rows={notas}
-        first={policy ? undefined : first}
-        preferred={opens && !policy}
-        decide={(row, mine) => {
-          if (busy) return
+      <RatingChoices
+        rows={ratings}
+        first={failureNotice ? undefined : first}
+        preferred={opens && !failureNotice}
+        decide={async (row, mine) => {
           pressed.current = left
-          wait(true)
-          void decide(row, mine).then(() => wait(false))
+          const settled = await decide(row, mine)
+          // Its button stays, and so does the remote.
+          if (!settled) pressed.current = 0
+          return settled
         }}
       />
     </>

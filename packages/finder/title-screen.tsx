@@ -275,7 +275,7 @@ export function titlePage(
               <ViewingChoices
                 key={primary.person + viewingRevision}
                 person={primary.person}
-                request={app.notices.through}
+                request={app.notices.requestAndReread}
               />
             )
           return film.kind === 'show' ? (

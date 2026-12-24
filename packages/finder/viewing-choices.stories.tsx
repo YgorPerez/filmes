@@ -31,5 +31,28 @@ async function play({ canvas }: Play) {
   await canvas.findByText('Manter sem nota')
 }
 
+const refuses = async (_: string, body: object) => {
+  if ('id' in body) throw new Error('No store')
+  return request()
+}
+
+/** A choice that failed leaves both there, to be chosen again. */
+export const PhoneFailed = {
+  ...phone,
+  render: () => (
+    <View className="gap-6 p-4">
+      <ViewingChoices person="ana" request={refuses} />
+    </View>
+  ),
+  play: async (room: Play) => {
+    await play(room)
+    const saved = await room.canvas.findByText('Manter sem nota')
+    saved.click()
+    for (let after = 0; after < 5; after++)
+      await new Promise(requestAnimationFrame)
+    await play(room)
+  },
+}
+
 export const Phone = { ...phone, render, play }
 export const Tv = { ...tv, render, play }

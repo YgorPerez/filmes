@@ -1,10 +1,15 @@
 import { useEffect, useState } from 'react'
 import { Text } from 'react-native'
 import { Choice, label } from './access'
-import { failureReports, type FailureReports } from './app-failure-report'
+import {
+  closeFailureNotice,
+  failureNoticeShown,
+  failureReports,
+  type FailureReports,
+} from './app-failure-report'
 import { alert, body } from './cinema'
 import { BackLink, PageTitle } from './page-parts'
-import { PolicyStrip } from './policy-strip'
+import { FailureNoticeStrip } from './failure-notice-strip'
 import { SETTINGS } from './settings'
 import { PreferenceSwitch } from './settings-screens'
 
@@ -38,17 +43,14 @@ export function FailureNotice({
   }, [person, request])
   const notice = reports?.notice
   useEffect(() => {
-    if (notice === 'new')
-      failureReports(request, person, { notice: 'shown' }).catch(
-        () => undefined,
-      )
+    if (notice === 'new') void failureNoticeShown(request, person)
   }, [notice, person, request])
   if (!notice) return null
   const close = () => {
     show(null)
-    failureReports(request, person, { notice: 'closed' }).catch(() => undefined)
+    closeFailureNotice(request, person)
   }
-  return <PolicyStrip see={see} close={close} />
+  return <FailureNoticeStrip see={see} close={close} />
 }
 
 /** The page of the switch, from Você and from the strip. */

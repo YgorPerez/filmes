@@ -12,6 +12,7 @@ import {
 import { AccessibilityInfo, AppState, View } from 'react-native'
 import { FinderDevice, TrailerView } from './device'
 import { trailerStart } from './home'
+import { listeners } from './listeners'
 import type { Film } from './screens'
 import { trailerPage } from './trailer'
 import { useTrailer } from './use-trailer'
@@ -82,19 +83,14 @@ type HeroTrailer = ReturnType<typeof useHeroTrailer>
  * draws nothing of (#3421). */
 export function trailerSwitch() {
   let now: { id: string; trailer: HeroTrailer } | undefined
-  const listeners = new Set<() => void>()
+  const { listen, tell } = listeners()
   return {
     now: () => now,
     say: (id: string, trailer: HeroTrailer) => {
       now = { id, trailer }
-      for (const listener of listeners) listener()
+      tell()
     },
-    listen: (listener: () => void) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
+    listen,
   }
 }
 

@@ -3,15 +3,16 @@ import { test } from 'node:test'
 import {
   waitingCount,
   waitingNotices,
-  type PendingNota,
   type WaitingNotices,
 } from './waiting-notices.ts'
+import { receiveFailures } from './failure-report.ts'
+import type { PendingRating } from './pending-ratings.ts'
 
 /** Whether Você has the mark. */
 const waits = (notices: Pick<WaitingNotices, 'now'>) =>
   waitingCount(notices.now()) > 0
 
-const NOTA: PendingNota = {
+const PENDING: PendingRating = {
   id: 'a',
   title: 'O Farol de Areia',
   day: '20/11',
@@ -22,7 +23,7 @@ const NOTA: PendingNota = {
 type Body = Record<string, unknown>
 type Account = {
   policy?: 'new' | 'shown' | 'closed'
-  notas?: PendingNota[]
+  ratings?: PendingRating[]
   /** Her PIN has not been typed since the profiles were read. */
   locked?: boolean
 }
@@ -44,8 +45,8 @@ function casa(people: Record<string, Account>) {
       return { reports: { automatic: true, notice: account.policy } }
     }
     if (chosen !== person || account.locked) return { choices: [] }
-    account.notas = account.notas?.filter(({ id }) => id !== body['id'])
-    return { choices: account.notas ?? [] }
+    account.ratings = account.ratings?.filter(({ id }) => id !== body['id'])
+    return { choices: account.ratings ?? [] }
   }
   return {
     request,
@@ -65,7 +66,7 @@ function casa(people: Record<string, Account>) {
 const settled = () => new Promise((done) => setImmediate(done))
 
 void test('what waits is of the profile in use, and changes with it (#3425)', async () => {
-  const tv = casa({ ana: { policy: 'shown', notas: [NOTA] }, bia: {} })
+  const tv = casa({ ana: { policy: 'shown', ratings: [PENDING] }, bia: {} })
   const notices = waitingNotices(tv.request)
   const told: boolean[] = []
   notices.listen(() => told.push(waits(notices)))
@@ -73,7 +74,10 @@ void test('what waits is of the profile in use, and changes with it (#3425)', as
 
   notices.follow(tv.viewer('ana'))
   await settled()
-  assert.deepEqual(notices.now(), { policy: 'shown', notas: [NOTA] })
+  assert.deepEqual(notices.now(), {
+    failureNotice: 'shown',
+    ratings: [PENDING],
+  })
   assert.equal(waits(notices), true)
 
   notices.follow(tv.viewer('bia'))
@@ -114,7 +118,7 @@ void test('reading it does not count as seeing the strip; the strip does', async
   assert.equal(people['ana']!.policy, 'new')
   assert.equal(waits(notices), true)
 
-  notices.seen()
+  void notices.seen()
   await settled()
   assert.equal(people['ana']!.policy, 'shown')
   assert.equal(waits(notices), true, 'seen is not closed')
@@ -128,41 +132,41 @@ void test('reading it does not count as seeing the strip; the strip does', async
 })
 
 void test('the last Nota settled takes the mark away', async () => {
-  const tv = casa({ ana: { notas: [NOTA, { ...NOTA, id: 'b' }] } })
+  const tv = casa({ ana: { ratings: [PENDING, { ...PENDING, id: 'b' }] } })
   const notices = waitingNotices(tv.request)
   notices.follow(tv.viewer('ana'))
   await settled()
-  await notices.decide(NOTA, true)
+  await notices.decide(PENDING, true)
   assert.deepEqual(
-    notices.now().notas.map(({ id }) => id),
+    notices.now().ratings.map(({ id }) => id),
     ['b'],
   )
   assert.equal(waits(notices), true)
-  await notices.decide({ ...NOTA, id: 'b' }, false)
+  await notices.decide({ ...PENDING, id: 'b' }, false)
   assert.equal(waits(notices), false)
 })
 
 void test('a group has the strip of who chooses, and no Notas', async () => {
-  const tv = casa({ ana: { policy: 'shown', notas: [NOTA] } })
+  const tv = casa({ ana: { policy: 'shown', ratings: [PENDING] } })
   const notices = waitingNotices(tv.request)
   notices.follow(tv.viewer('ana', false))
   await settled()
-  assert.deepEqual(notices.now(), { policy: 'shown', notas: [] })
+  assert.deepEqual(notices.now(), { failureNotice: 'shown', ratings: [] })
 })
 
 void test('Você reads the profiles again, and her Notas still come', async () => {
-  const tv = casa({ ana: { notas: [NOTA] } })
+  const tv = casa({ ana: { ratings: [PENDING] } })
   const notices = waitingNotices(tv.request)
   notices.follow(tv.viewer('ana'))
   await settled()
   tv.roster()
   await notices.read()
-  assert.deepEqual(notices.now().notas, [NOTA])
+  assert.deepEqual(notices.now().ratings, [PENDING])
 })
 
 void test('a profile locked by its PIN, or no connection, keeps what was known', async () => {
   const people: Record<string, Account> = {
-    ana: { policy: 'shown', notas: [NOTA] },
+    ana: { policy: 'shown', ratings: [PENDING] },
   }
   const tv = casa(people)
   const notices = waitingNotices(tv.request)
@@ -172,16 +176,19 @@ void test('a profile locked by its PIN, or no connection, keeps what was known',
   tv.roster()
   people['ana']!.locked = true
   await notices.read()
-  assert.deepEqual(notices.now(), { policy: 'shown', notas: [NOTA] })
+  assert.deepEqual(notices.now(), {
+    failureNotice: 'shown',
+    ratings: [PENDING],
+  })
 
   people['ana']!.locked = false
-  people['ana']!.notas = []
+  people['ana']!.ratings = []
   await notices.read()
-  assert.deepEqual(notices.now(), { policy: 'shown', notas: [] })
+  assert.deepEqual(notices.now(), { failureNotice: 'shown', ratings: [] })
 
   tv.network(false)
   await notices.read()
-  assert.deepEqual(notices.now(), { policy: 'shown', notas: [] })
+  assert.deepEqual(notices.now(), { failureNotice: 'shown', ratings: [] })
 })
 
 void test('the switch of Relatórios de falha settles the strip too', async () => {
@@ -189,7 +196,62 @@ void test('the switch of Relatórios de falha settles the strip too', async () =
   const notices = waitingNotices(tv.request)
   notices.follow(tv.viewer('ana'))
   await settled()
-  await notices.through('relatorios', { person: 'ana', automatic: false })
+  await notices.requestAndReread('relatorios', {
+    person: 'ana',
+    automatic: false,
+  })
+  await settled()
+  assert.equal(waits(notices), false)
+})
+
+void test('a choice that failed leaves the Nota there, and leaves its reason', async () => {
+  const told: unknown[] = []
+  const stop = receiveFailures({
+    leaves: async () => true,
+    send: (failure, watchers) => told.push({ ...failure, watchers }),
+  })
+  const tv = casa({ ana: { ratings: [PENDING] } })
+  const broken = Object.assign(new Error('O Farol de Areia'), {
+    code: 'offline',
+  })
+  let fails = true
+  const notices = waitingNotices((action, body) =>
+    fails && 'id' in body ? Promise.reject(broken) : tv.request(action, body),
+  )
+  notices.follow(tv.viewer('ana'))
+  await settled()
+  assert.equal(await notices.decide(PENDING, true), false)
+  assert.deepEqual(notices.now().ratings, [PENDING])
+  assert.deepEqual(told, [
+    {
+      operation: 'action',
+      error: broken,
+      steps: [{ step: 'settle_rating', ago: 0, reason: 'offline' }],
+      watchers: ['ana'],
+    },
+  ])
+  fails = false
+  assert.equal(await notices.decide(PENDING, true), true)
+  assert.equal(waits(notices), false)
+  stop()
+})
+
+void test('what another page settles is read again, and what it only reads is not', async () => {
+  const tv = casa({ ana: { ratings: [PENDING] } })
+  const notices = waitingNotices(tv.request)
+  notices.follow(tv.viewer('ana'))
+  await settled()
+  tv.asked.length = 0
+  await notices.requestAndReread('notas-pendentes', { person: 'ana' })
+  await settled()
+  assert.equal(tv.asked.length, 1)
+  const { id, current } = PENDING
+  await notices.requestAndReread('notas-pendentes', {
+    person: 'ana',
+    id,
+    current,
+    mine: true,
+  })
   await settled()
   assert.equal(waits(notices), false)
 })

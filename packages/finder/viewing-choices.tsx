@@ -1,15 +1,12 @@
-import { useEffect, useRef, useState, type Ref } from 'react'
+import { useEffect, useMemo, useState, type Ref } from 'react'
 import { Text, View, AppState, DeviceEventEmitter } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import type { ViewNode } from './native-refs'
+import { pendingRatings, type PendingRating } from './pending-ratings'
 import { starsLabel } from './stars'
-import type { PendingNota } from './waiting-notices'
+import { toast } from './toast'
 
-type Read = (
-  action: string,
-  data: Record<string, unknown>,
-) => Promise<{ choices: PendingNota[] }>
 // Only mounted for a single, active viewer. The bridge rechecks the
 // pairing, membership and unlock before returning or changing any row.
 export function ViewingChoices({
@@ -17,29 +14,24 @@ export function ViewingChoices({
   request,
 }: {
   person: string
-  request: Read
+  request: Parameters<typeof pendingRatings>[0]
 }) {
-  const [rows, set] = useState<PendingNota[]>([])
-  const sequence = useRef(0)
-  const [busy, wait] = useState(false)
+  const [rows, set] = useState<PendingRating[]>([])
+  const pending = useMemo(() => pendingRatings(request), [request])
   useEffect(() => {
-    const refresh = () => {
-      const id = ++sequence.current
-      void request('notas-pendentes', { person }).then(
-        ({ choices }) => {
-          if (id === sequence.current) set(choices)
-        },
-        () => {
-          if (id === sequence.current) set([])
-        },
+    const refresh = () =>
+      void pending.read(person).then(
+        (read) => read && set(read),
+        // The device no longer says these are hers to see. The next reading
+        // asks again.
+        () => set([]),
       )
-    }
     refresh()
     const sync = DeviceEventEmitter.addListener('FinderViewingSync', refresh)
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') refresh()
       else {
-        sequence.current++
+        pending.leave()
         set([])
       }
     })
@@ -47,40 +39,43 @@ export function ViewingChoices({
       sync.remove()
       subscription.remove()
     }
-  }, [person, request])
-  async function decide({ id, current }: PendingNota, mine: boolean) {
-    if (busy) return
-    wait(true)
-    const read = ++sequence.current
-    const { choices } = await request('notas-pendentes', {
-      person,
-      id,
-      current,
-      mine,
-    }).catch(() => ({ choices: [] }))
-    if (read === sequence.current) set(choices)
-    wait(false)
-  }
+  }, [person, pending])
   return (
-    <NotaChoices rows={rows} decide={(row, mine) => void decide(row, mine)} />
+    <RatingChoices
+      rows={rows}
+      decide={async (row, mine) => {
+        const left = await pending.decide(person, row, mine)
+        if (left) set(left)
+        return left !== null
+      }}
+    />
   )
 }
 
 /** The Notas to settle, each with its two ways. */
-export function NotaChoices({
+export function RatingChoices({
   rows,
   decide,
   first,
   preferred,
 }: {
-  rows: readonly PendingNota[]
-  /** Keeps the Nota of this device (`mine`) or the saved one. */
-  decide: (row: PendingNota, mine: boolean) => void
+  rows: readonly PendingRating[]
+  /** Keeps the Nota of this device (`mine`) or the saved one; false when it
+   * failed. Never asked twice at once. */
+  decide: (row: PendingRating, mine: boolean) => Promise<boolean>
   /** The first button of all. */
   first?: Ref<ViewNode>
   /** The TV's page opens on it. */
   preferred?: boolean
 }) {
+  const [busy, wait] = useState(false)
+  async function choose(row: PendingRating, mine: boolean) {
+    if (busy) return
+    wait(true)
+    if (!(await decide(row, mine)))
+      toast('Não deu para guardar a escolha. Tente de novo.')
+    wait(false)
+  }
   return rows.map((row, index) => (
     <View key={row.id} className="gap-2">
       <Text className={label}>
@@ -92,7 +87,7 @@ export function NotaChoices({
       <Choice
         ref={index ? undefined : first}
         preferred={preferred && !index}
-        onPress={() => decide(row, false)}
+        onPress={() => void choose(row, false)}
       >
         <Text className={label}>
           {row.current
@@ -100,7 +95,7 @@ export function NotaChoices({
             : 'Manter sem nota'}
         </Text>
       </Choice>
-      <Choice onPress={() => decide(row, true)}>
+      <Choice onPress={() => void choose(row, true)}>
         <Text className={label}>
           Usar a deste aparelho · {starsLabel(row.mine)}
         </Text>

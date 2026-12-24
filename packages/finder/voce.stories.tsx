@@ -103,7 +103,7 @@ export const TV = {
   },
 }
 
-const NOTAS = [
+const PENDING_RATINGS = [
   { id: 'a', title: 'O Farol de Areia', day: '20/11', mine: 9, current: 6 },
   { id: 'b', title: 'Cais 2', day: '19/11', mine: 1, current: 0 },
 ]
@@ -111,7 +111,7 @@ const NOTAS = [
 /** The site and the device, with a strip never seen and two Notas. */
 function casa() {
   let notice = 'new'
-  let choices = NOTAS
+  let choices = PENDING_RATINGS
   return async (action: string, body: Record<string, unknown>) => {
     if (action === 'relatorios') {
       if (typeof body['notice'] === 'string') notice = body['notice']

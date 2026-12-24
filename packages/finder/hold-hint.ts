@@ -1,6 +1,8 @@
 // The TV's one lesson (#3423): its cards have no ⋯, so a brief line says once
 // on each device that a held OK opens what the ⋯ opens elsewhere.
 
+import { listeners } from './listeners.ts'
+
 /** Said by the line, and to a screen reader on each card. */
 export const HOLD_OK = 'Segure OK para mais opções'
 
@@ -25,27 +27,21 @@ export function holdHint({ read, write }: Memory) {
   let there = false
   let shown = false
   let timer: ReturnType<typeof setTimeout> | undefined
-  const listeners = new Set<() => void>()
-  const isShown = () => shown
-  const listen = (listener: () => void) => {
-    listeners.add(listener)
-    return () => {
-      listeners.delete(listener)
-    }
-  }
+  const { listen, tell } = listeners()
   function show(next: boolean) {
     if (shown === next) return
     shown = next
     clearTimeout(timer)
     if (next) timer = setTimeout(() => show(false), HOLD_HINT_MS)
-    for (const listener of listeners) listener()
+    tell()
   }
   function learn() {
     known = true
-    // Not kept, she is told once more after the next launch.
+    // Why it was not kept changes nothing for her: she is told once more
+    // after the next launch.
     void write({ known }).catch(() => undefined)
   }
-  function tell() {
+  function teach() {
     if (!there || known !== false) return
     learn()
     show(true)
@@ -56,7 +52,7 @@ export function holdHint({ read, write }: Memory) {
     show(false)
   }
   return {
-    shown: isShown,
+    shown: () => shown,
     listen,
     /** She is on Início, with titles. Returns the way out of it. */
     arrive() {
@@ -66,15 +62,16 @@ export function holdHint({ read, write }: Memory) {
         void read().then(
           (kept) => {
             known ??= isKnown(kept)
-            tell()
+            teach()
           },
-          // A device that cannot say would tell her at every launch.
+          // Whatever kept the device from saying, it would tell her at every
+          // launch: the hint is not worth that, nor a report.
           () => {
             known = true
           },
         )
       }
-      tell()
+      teach()
       return () => {
         there = false
         show(false)
