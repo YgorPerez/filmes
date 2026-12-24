@@ -119,7 +119,7 @@ export function ApprovalForm({
             personal
               ? keeper
                 ? 'Autorizar somente o PIN'
-                : 'Autorizar o celular na minha Conta'
+                : 'Autorizar o aparelho na minha Conta'
               : 'Autorizar administração',
           )
         )}
