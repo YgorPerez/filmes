@@ -27,6 +27,9 @@ export type CutRound = {
 
 export type CutResult = { hit: boolean; round: CutRound }
 
+/** The game on the loading screen; `last` is the last attempt. */
+export type CutPlay = { round: CutRound; last?: CutResult }
+
 function pace(streak: number) {
   const r = CUT_RULES
   return {

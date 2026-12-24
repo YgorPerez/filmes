@@ -1,3 +1,5 @@
+import type { CutPlay } from '@filmes/finder/cut-game'
+import type { FinderPlayerProps } from './finder-player'
 import {
   lazy,
   Suspense,
@@ -190,6 +192,31 @@ function WatchDate({ watch }: { watch?: FilmPageWatch }) {
 
 // The skin (#1939) and its engines load only when a source arrives to play.
 const FinderPlayer = lazy(() => import('./finder-player'))
+const Searching = lazy(async () => ({
+  default: (await import('./player-loading-screen')).Searching,
+}))
+
+/** The player from the tap on (#3237): its loading screen while its chunk
+ * arrives, then the player, which goes on with the same game. */
+function OpenedPlayer(props: Omit<FinderPlayerProps, 'wait'>) {
+  const [cut, setCut] = useState<CutPlay>()
+  const wait = { cut, setCut }
+  return (
+    <Suspense
+      fallback={
+        <Suspense
+          fallback={
+            <div className="aspect-video w-full rounded-md bg-sunken" />
+          }
+        >
+          <Searching {...props} wait={wait} />
+        </Suspense>
+      }
+    >
+      <FinderPlayer {...props} wait={wait} />
+    </Suspense>
+  )
+}
 
 /** Saves each Aparência da legenda Opções picks, in the order picked. */
 function useAppearanceSave(props: FilmPlayerProps) {
@@ -420,35 +447,29 @@ export function FilmPlayer({
       className="flex w-full flex-col items-start gap-3"
     >
       {opened && (
-        <Suspense
-          fallback={
-            <div className="aspect-video w-full rounded-md bg-sunken" />
+        <OpenedPlayer
+          key={props.film}
+          film={props.film}
+          source={source}
+          player={player}
+          profile={profile}
+          onAppearance={saveAppearance}
+          details={props.details}
+          episode={props.episode}
+          advance={props.advance}
+          ended={player.ended}
+          markers={markers}
+          overlay={
+            source?.nextEpisode &&
+            props.advance && (
+              <NextEpisode
+                next={source.nextEpisode}
+                autoplay={profile.autoplay}
+                advance={props.advance}
+              />
+            )
           }
-        >
-          <FinderPlayer
-            key={props.film}
-            film={props.film}
-            source={source}
-            player={player}
-            profile={profile}
-            onAppearance={saveAppearance}
-            details={props.details}
-            episode={props.episode}
-            advance={props.advance}
-            ended={player.ended}
-            markers={markers}
-            overlay={
-              source?.nextEpisode &&
-              props.advance && (
-                <NextEpisode
-                  next={source.nextEpisode}
-                  autoplay={profile.autoplay}
-                  advance={props.advance}
-                />
-              )
-            }
-          />
-        </Suspense>
+        />
       )}
       {inPicture && (
         <InPicture player={player} still={inPicture}>

@@ -2139,7 +2139,8 @@ function useSource(
   }
   /** Playing from the kept link (#2889), and no frame showed yet. */
   const replaying = useRef(false)
-  const [again, setAgain] = useState(0)
+  /** Between a kept link that did not play and the search that follows. */
+  const [again, setAgain] = useState(false)
   /** The kept link does not play: the title is searched for as if it had
    * never been kept, its file included. */
   function leaveReplay(failed?: Source) {
@@ -2151,7 +2152,7 @@ function useSource(
     revision.current++
     attempt.current = undefined
     setSource(undefined)
-    setAgain((n) => n + 1)
+    setAgain(true)
   }
   function replay(
     kept: KeptSource,
@@ -2353,6 +2354,7 @@ function useSource(
     )
       return replay(kept, quality, version, recovery)
     setPending(true)
+    setAgain(false)
     setFailure(undefined)
     held.current = undefined
     if (failure?.mediaFailed) setSource(undefined)
@@ -2930,14 +2932,16 @@ function useSource(
     }
     if (version !== revision.current) return
     stalled.current = 0
-    setRecovering('')
     setLooking(undefined)
     for (const file of chosen.rejectedFiles ?? []) failedFiles.current.add(file)
     if (validate) {
       setReplacement(undefined)
       show(chosen, quality, false, requestedAudio)
     } else await resume(chosen, quality, version)
-    if (version === revision.current) setPending(false)
+    if (version !== revision.current) return
+    // Until the new source shows: the wait it ends is still on (#3237).
+    setRecovering('')
+    setPending(false)
   }
   /** After a failed read: "Tentar de novo" reads it again, "Começar do
    * início" plays from 0 and saves no position in this play. */
@@ -3070,7 +3074,7 @@ function useSource(
         : audioResults,
     replacement,
     source,
-    pending,
+    pending: pending || again,
     failure,
     torrents,
     /** Puts a failure away with nothing tried: she declined the terms. */
