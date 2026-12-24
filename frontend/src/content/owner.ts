@@ -150,9 +150,9 @@ export function requireAdmin<O extends { admin: boolean }>(
   if (!owner.admin) throw new Error(ADMIN_REQUIRED)
 }
 
-// Finding Perfis to follow (#929, map #919): the people search of Amigos (`?pessoa=`, a GET form that works without
-// the JavaScript) and the Perfis of the Pessoas she shared a Sessão or a Casa with. Shared by the page and the
-// server, so nothing here imports the engine outside a handler.
+// Adicionar amigos (#929, #3200): the people search of Amigos (`?pessoa=`, a GET form that works without the
+// JavaScript) and the Perfis of the Pessoas she shared a Sessão or a Casa with. Shared by the page and the server, so
+// nothing here imports the engine outside a handler.
 
 /** The longest search kept. */
 const MAX_QUERY = 60
@@ -161,13 +161,22 @@ const MAX_QUERY = 60
 export const profileQueryText = (value: unknown): string =>
   typeof value === 'string' ? value.trim().slice(0, MAX_QUERY) : ''
 
-// Only fetch missing first pages. A search must preserve scrolled lists.
+/** What a text finds, or the suggestions without one. */
+export const readPeopleSearch = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(profileQueryText)
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appProfileSearch } = await import('#/platform/lists')
+    return appProfileSearch(context.owner.person, data)
+  })
+
+// Only fetch missing first pages: a visit must preserve scrolled lists.
 export const readFriendsLanding = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
   .validator((value: unknown) => {
     const data = (value ?? {}) as Record<string, unknown>
     return {
-      query: profileQueryText(data.query),
       feed: data.feed === true,
       writeups: data.writeups === true,
     }
@@ -178,7 +187,7 @@ export const readFriendsLanding = createServerFn({ method: 'GET' })
     const { appProfileSearch, appFeedPage, appWriteupsPage } =
       await import('#/platform/lists')
     const [people, feed, writeups] = await Promise.all([
-      appProfileSearch(viewer, data.query),
+      appProfileSearch(viewer, ''),
       data.feed ? appFeedPage(viewer) : undefined,
       data.writeups ? appWriteupsPage(viewer) : undefined,
     ])

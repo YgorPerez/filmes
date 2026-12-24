@@ -7,6 +7,7 @@
 
 import {
   addOwner,
+  engineRun,
   expect,
   loginAs,
   notice,
@@ -17,7 +18,8 @@ import {
   test,
   writeWatch,
 } from './support'
-import type { Locator, Page } from '@playwright/test'
+import { createHousehold } from '@filmes/engine'
+import type { Browser, Locator, Page } from '@playwright/test'
 
 /** The two Donas of the project: who follows, and whom. */
 const donasOf = (project: string) =>
@@ -227,50 +229,6 @@ test('the lists of a Pessoa without a Perfil, and of an unknown handle, are the 
   }
 })
 
-/** From Resenhas, the header search finds the writer's Perfil, and going
- * back from it keeps the results, the text and the selected feed. */
-async function searchAndComeBack(
-  page: Page,
-  {
-    search,
-    field,
-    feeds,
-    writer,
-    handle,
-  }: {
-    search: Locator
-    field: Locator
-    feeds: Locator
-    writer: string
-    handle: string
-  },
-) {
-  await reactHydrated(search)
-  await search.press('Enter')
-  await expect(field).toBeFocused()
-  await field.fill(writer)
-  await field.press('Enter')
-  const result = page.getByRole('link', { name: new RegExp(`/u/${handle}`) })
-  await expect(result).toBeVisible()
-  await expect(feeds.getByText('Resenhas')).toHaveAttribute(
-    'aria-current',
-    'page',
-  )
-  await result.click()
-  await expect(page).toHaveURL(`/u/${handle}`)
-  await page.goBack()
-  await expect(result).toBeVisible()
-  await expect(field).toHaveValue(writer)
-  await reactHydrated(search)
-  await field.press('Escape')
-  await expect(search).toBeFocused()
-  await expect(field).toBeHidden()
-  await expect(feeds.getByText('Resenhas')).toHaveAttribute(
-    'aria-current',
-    'page',
-  )
-}
-
 /** Amigos' ⋯ (#2972) opens her follows, the Pessoas and Bloqueados, by
  * keyboard; her face over Você, her Perfil, which leads to how the others see
  * it. Each one reloads. */
@@ -300,32 +258,14 @@ async function expectFollowLinks(page: Page, slug: string) {
   )
 }
 
-test('Amigos keeps the search and selected feed and opens her follows @layout', async ({
+test('Amigos keeps the selected feed and opens her follows @layout', async ({
   page,
-  browser,
 }, info) => {
-  const mobile = info.project.name === 'mobile'
-  const reader = mobile ? 'Luisa' : 'Elisa'
-  const writer = mobile ? 'Flora' : 'Diana'
+  const reader = info.project.name === 'mobile' ? 'Luisa' : 'Elisa'
   const slug = reader.toLowerCase()
-  const handle = writer.toLowerCase()
   await addOwner(reader, `${slug}@example.org`)
-  await addOwner(writer, `${handle}@example.org`)
-  const other = await browser.newPage()
-  try {
-    await loginAs(other, `${handle}@example.org`)
-  } finally {
-    await other.close()
-  }
   await loginAs(page, `${slug}@example.org`)
   await page.goto('/amigos')
-  const search = page.locator('summary[aria-label="Buscar pessoas"]')
-  const field = page.getByRole('searchbox', {
-    name: 'Nome ou endereço do Perfil',
-  })
-  // Her Feed is empty: the search opens with its suggestions (#929).
-  await expect(field).toBeVisible()
-  await expect(field).not.toBeFocused()
   const feeds = page.getByRole('navigation', { name: 'O que ver em Amigos' })
   await expect(feeds.getByText('Seguindo')).toHaveAttribute(
     'aria-current',
@@ -338,7 +278,116 @@ test('Amigos keeps the search and selected feed and opens her follows @layout', 
   )
   await expect(page).toHaveURL('/amigos?aba=resenhas')
   await expect(page.getByRole('region', { name: 'Resenhas' })).toBeVisible()
-  await expect(field).toBeHidden()
-  await searchAndComeBack(page, { search, field, feeds, writer, handle })
   await expectFollowLinks(page, slug)
+})
+
+/** Two Donas of one Casa, each with her Conta: who looks, and whom she
+ * may follow. The Casa comes before the second Conta: made after it, the
+ * two would follow each other already. */
+async function housemates(browser: Browser, reader: string, writer: string) {
+  const [slug, handle] = [reader.toLowerCase(), writer.toLowerCase()]
+  const enter = async (own: string) => {
+    const page = await browser.newPage()
+    try {
+      await loginAs(page, `${own}@example.org`)
+    } finally {
+      await page.close()
+    }
+  }
+  await addOwner(reader, `${slug}@example.org`)
+  await addOwner(writer, `${handle}@example.org`)
+  await enter(slug)
+  await engineRun((engine) =>
+    engine.run(
+      createHousehold({ name: `Casa de ${reader}`, members: [handle] }),
+      { owner: slug },
+    ),
+  )
+  await enter(handle)
+  return { slug, handle }
+}
+
+test('Adicionar finds someone as she types and follows her on the row @layout', async ({
+  page,
+  browser,
+}, info) => {
+  const [reader, writer] =
+    info.project.name === 'mobile'
+      ? (['Marina', 'Flora'] as const)
+      : (['Helena', 'Diana'] as const)
+  const { slug, handle } = await housemates(browser, reader, writer)
+  await writeEntry(handle)
+  await loginAs(page, `${slug}@example.org`)
+  await page.goto('/amigos')
+  // She follows no one: who shares her Casa shows over the Feed.
+  const suggested = page.getByRole('list', { name: 'Das suas Sessões e Casas' })
+  await expect(suggested.getByRole('link', { name: writer })).toBeVisible()
+  await snap(page, info, 'amigos-sugestoes')
+
+  const add = page.getByRole('link', { name: 'Adicionar' })
+  await reactHydrated(add)
+  await add.click()
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Adicionar amigos' }),
+  ).toBeVisible()
+  await expect(page).toHaveTitle(/^Adicionar amigos/)
+  await expect(suggested.getByRole('link', { name: writer })).toBeVisible()
+  await snap(page, info, 'adicionar')
+
+  // One search for the whole word, not one per letter.
+  const field = page.getByRole('searchbox', {
+    name: 'Nome ou endereço do Perfil',
+  })
+  await reactHydrated(field)
+  const searches: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/_serverFn/')) searches.push(request.url())
+  })
+  await field.pressSequentially(writer, { delay: 30 })
+  const found = page.getByRole('list', { name: 'Perfis encontrados' })
+  const result = found.getByRole('link', { name: writer })
+  await expect(result).toBeVisible()
+  expect(searches).toHaveLength(1)
+  await expect(field).toBeFocused()
+  await expect(page).toHaveURL(`/amigos?pessoa=${writer}`)
+
+  // Seguir stays on the page, and the way back from her Perfil too.
+  await found.getByRole('button', { name: `Seguir ${writer}` }).click()
+  const following = found.getByRole('button', { name: `Seguindo ${writer}` })
+  await expect(following).toBeVisible()
+  await expect(following).toBeFocused()
+  await expect(page).toHaveURL(`/amigos?pessoa=${writer}`)
+  await snap(page, info, 'adicionar-seguindo')
+  await result.click()
+  await expect(page).toHaveURL(`/u/${handle}`)
+  await expect(page.getByText(`Você segue ${writer}.`)).toBeVisible()
+  await page.goBack()
+  await expect(field).toHaveValue(writer)
+  await expect(following).toBeVisible()
+
+  // What she watched is on the Feed she goes back to.
+  await page.getByRole('link', { name: 'Amigos' }).first().click()
+  await expect(page.getByRole('link', { name: `${writer} viu` })).toBeVisible()
+  await expect(suggested).toBeHidden()
+
+  // Following from the suggestions brings the Feed in place.
+  await page.goto('/amigos?pessoa=')
+  await field.fill(writer)
+  await reactHydrated(following)
+  await following.click()
+  await expect(
+    found.getByRole('button', { name: `Seguir ${writer}` }),
+  ).toBeVisible()
+  await page.goto('/amigos')
+  await expect(
+    page.getByRole('heading', { name: 'Seu Feed está vazio' }),
+  ).toBeVisible()
+  const follow = suggested.getByRole('button', { name: `Seguir ${writer}` })
+  await reactHydrated(follow)
+  await follow.click()
+  await expect(page.getByRole('link', { name: `${writer} viu` })).toBeVisible()
+  await expect(
+    suggested.getByRole('button', { name: `Seguindo ${writer}` }),
+  ).toBeVisible()
+  await expect(page).toHaveURL('/amigos')
 })
