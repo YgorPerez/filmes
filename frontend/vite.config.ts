@@ -272,7 +272,7 @@ export default defineConfig({
                 {
                   // Keep TV controls and preset fields with the household routes that use them.
                   name: 'household',
-                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|finder\/(?:casting|approval)\.tsx$)/,
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|ui\/approval-request\.ts$|finder\/approval\.tsx$)/,
                   priority: 7,
                 },
                 {
@@ -416,9 +416,10 @@ export default defineConfig({
                 },
                 {
                   // The card of the last Sessão is on almost every Início (#2944):
-                  // in the same file, it costs no request of its own.
+                  // in the same file, it costs no request of its own. Nor does the
+                  // visitor's read, one line (#3034).
                   name: 'home',
-                  test: /\/routes\/index\.tsx\?|\/ui\/last-session\.tsx$/,
+                  test: /\/routes\/index\.tsx\?|\/ui\/last-session\.tsx$|\/content\/visitor-home\.ts$/,
                   priority: 8,
                   includeDependenciesRecursively: true,
                 },

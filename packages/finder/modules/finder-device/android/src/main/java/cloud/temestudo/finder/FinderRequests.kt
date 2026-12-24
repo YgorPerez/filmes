@@ -13,6 +13,9 @@ import org.json.JSONObject
 internal class PlaybackFailure(val reason: String, val tried: Int = 0, val status: Int = 0, val parsed: Boolean = false, val failures: JSONObject? = null) :
     IllegalStateException("Playback unavailable: $reason, HTTP $status")
 
+/** The server did not take a profile's PIN; `wait`: too many wrong ones, for a minute. It never says which PIN. */
+internal class PinRefused(val wait: Boolean) : IllegalStateException("PIN refused")
+
 /** The link of a Download answered with no file (#2935). */
 internal const val FILE_REFUSED = "file_refused"
 
@@ -89,6 +92,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     fun castPin(token: String, person: String, pin: String): String {
         val body = JSONObject().put("person", person).put("pin", pin)
         val (status, data) = send("desbloquear", token, token, body.toString())
+        if (status == 403 || status == 429) throw PinRefused(wait = status == 429)
         check(status == 200)
         return JSONObject(data).getString("unlock")
     }

@@ -1,3 +1,4 @@
+import { isTvCode } from '@filmes/finder/tv-code'
 import { createFileRoute } from '@tanstack/react-router'
 import { readHouseholdsList } from '#/content/household-collection'
 import { sessionLinkHeaders } from '#/content/paths'
@@ -15,10 +16,7 @@ export const Route = createFileRoute('/_owner/tv')({
     erro: 'codigo' | 'casa' | 'limite' | undefined
   } => ({
     celular: celular === 'sim' ? 'sim' : undefined,
-    codigo:
-      typeof codigo === 'string' && /^[A-HJ-NP-Z]{8}$/.test(codigo)
-        ? codigo
-        : undefined,
+    codigo: typeof codigo === 'string' && isTvCode(codigo) ? codigo : undefined,
     erro:
       erro === 'codigo' || erro === 'casa' || erro === 'limite'
         ? erro

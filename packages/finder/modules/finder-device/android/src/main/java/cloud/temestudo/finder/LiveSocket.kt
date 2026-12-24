@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import okhttp3.*
@@ -23,6 +24,7 @@ class LiveSocket(
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var socket: WebSocket? = null
     private var registration: AutoCloseable? = null
+    @Volatile private var sent: Long? = null
 
     fun connect(token: String, hello: String): Unit = synchronized(DownloadStore.lock) {
         close()
@@ -41,19 +43,27 @@ class LiveSocket(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                main.post { if (socket === webSocket) receive(JSONObject(text)) }
+                // A frame can hold a PIN, and a failure to read one would quote it.
+                val frame = runCatching { JSONObject(text) }.getOrNull() ?: return
+                main.post { if (socket === webSocket) receive(frame) }
             }
 
-            private fun ended(webSocket: WebSocket, revoked: Boolean) {
+            /**
+             * `forgotten`: the TV removed this phone. `taken`: the phone took the TV on another connection. With none,
+             * it may connect again and take the TV by itself.
+             */
+            private fun ended(webSocket: WebSocket, revoked: Boolean, code: Int? = null) {
                 main.post {
                     if (socket === webSocket) {
                         close()
-                        receive(JSONObject().put("type", "closed").put("revoked", revoked))
+                        receive(JSONObject().put("type", "closed").put("revoked", revoked)
+                            .put("forgotten", code == FORGOTTEN).put("taken", code == TAKEN))
                     }
                 }
             }
 
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) = ended(webSocket, code == 1008)
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) =
+                ended(webSocket, code == 1008, code)
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 val status = response?.code
                 if (status != null) store.revokeIfRejected(token, status)
@@ -62,9 +72,13 @@ class LiveSocket(
         })
     }
 
-    fun connected() = socket != null
+    /** Whether it sent something in the last minutes: the connection alone stays open for as long as the app does. */
+    fun busy() = socket != null && sent?.let { SystemClock.elapsedRealtime() - it < LiveHost.BUSY_MS } == true
 
-    fun send(message: String) { socket?.send(message) }
+    fun send(message: String) {
+        sent = SystemClock.elapsedRealtime()
+        socket?.send(message)
+    }
     fun close() = synchronized(DownloadStore.lock) {
         registration?.close()
         registration = null
@@ -73,6 +87,9 @@ class LiveSocket(
     }
 
     companion object {
+        /** The server's close codes for them (packages/finder/live.ts). */
+        private const val FORGOTTEN = 4001
+        private const val TAKEN = 4002
         val http = OkHttpClient.Builder().followRedirects(false).pingInterval(20, TimeUnit.SECONDS).build()
     }
 }

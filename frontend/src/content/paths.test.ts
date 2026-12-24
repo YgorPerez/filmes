@@ -167,6 +167,24 @@ describe('paths', () => {
       expect(loginBack(other)).toBeUndefined()
   })
 
+  it('takes the approval a device’s QR opens back whole (#3039)', () => {
+    const casa = '/casas/casa-do-bruno?aparelho='
+    const device = '3f2a9c0d1e4b5a68'
+    for (const page of [
+      `${casa}${device}&aprovar=ADM-0123ABCDEF#tvs`,
+      `${casa}${device}&aprovar=EU-0123ABCDEF&perfil=iara#tvs`,
+      // A value of digits alone may come quoted.
+      `${casa}%221234567890123456%22&aprovar=ADM-0123ABCDEF#tvs`,
+    ])
+      expect(loginBack(page)).toBe(page)
+    for (const other of [
+      `${casa}${device}&aprovar=ADM-0123ABCDEF`,
+      `${casa}${device}&aprovar=//evil.example#tvs`,
+      `${casa}${device}&aprovar=ADM-0123ABCDEF&voltar=/x#tvs`,
+    ])
+      expect(loginBack(other)).toBeUndefined()
+  })
+
   it('takes Explorar back with its filters (#2061)', () => {
     const filtered = galleryHref({ genero: 'Horror', q: 'o iluminado' })
     expect(loginBack('/explorar')).toBe('/explorar')
