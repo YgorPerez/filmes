@@ -68,15 +68,16 @@ export const PhoneThreeTaps = {
   play: threeTaps,
 }
 
-/** Tipo leads back to Todos (#2918). */
+/** Tipo takes the three taps of any value (#3172). */
 export const PhoneKind = {
   ...phone,
   render: () => <Filtros television={false} start={FACETS} />,
   play: async ({ canvas, userEvent }: Play) => {
     await userEvent.click(canvas.getByText('Tipo'))
     canvas.getByLabelText('Filmes, incluído')
-    await userEvent.click(canvas.getByLabelText('Todos'))
-    canvas.getByLabelText('Todos, incluído')
+    await userEvent.click(canvas.getByLabelText('Filmes, incluído'))
+    await userEvent.click(canvas.getByLabelText('Filmes, excluído'))
+    canvas.getByLabelText('Filmes')
   },
 }
 
