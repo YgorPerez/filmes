@@ -64,6 +64,8 @@ export interface GroupYearInReviewPage {
   readonly review: GroupYearInReview
   /** Each film's poster, or null, by IMDb id. */
   readonly covers: Readonly<Record<string, string | null>>
+  /** The years on offer to the one who looks, the latest first (#3325). */
+  readonly reviewYears: ReadonlyArray<number>
 }
 
 /** A year whose Retrospectiva is not offered yet (#927): the page names
@@ -147,14 +149,16 @@ export async function groupYearInReviewPage(
     logEngineError(review)
     return null
   }
-  const [people, covers] = await Promise.all([
+  const [people, covers, reviewYears] = await Promise.all([
     named(engine, review.output.people),
     engine.run(filmCovers({ films: told(review.output) })),
+    groupReviewYears(engine, who, viewer),
   ])
   return {
     people,
     review: review.output,
     covers: covers.exitCode === 0 ? covers.output : {},
+    reviewYears,
   }
 }
 

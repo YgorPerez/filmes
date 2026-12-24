@@ -534,6 +534,8 @@ test('the phone keeps Casa statistics separate from personal history (#2368)', a
     year: 1901,
     sessions: 0,
     sharePath: '/casas/casa-do-bruno/retrospectiva/1901',
+    // No Session of 1901 or before today's year: nothing open to offer.
+    years: [],
   })
   expect(result).not.toHaveProperty('totals')
   expect((await read('outra&ano=2025&retrospectiva=1')).status).toBe(404)
@@ -569,6 +571,25 @@ test('the phone draws the Casa and the two side by side, and what each one said 
     casa.values.people.slice(0, 2).map(({ color }) => color),
   )
   expect(pair?.bothSeen).toBe(both.comparison?.bothSeen)
+})
+
+test("the phone offers the years of the Casa's Retrospectiva that are open (#3325)", async () => {
+  const fixture = useFixture()
+  const { engine, account, ask, bearer } = await signedIn(fixture)
+  // Today's year, not open yet.
+  await toldSession(engine, { owner: 'bruno', account })
+  const past = makeEngine({ ...fixture.vars, FILMES_HOJE: '2025-06-07' })
+  onTestFinished(past.dispose)
+  await toldSession(past, { owner: 'bruno' })
+  const read = async (year: number) =>
+    (
+      await ask(
+        `estatisticas?casa=${tvCasa}&ano=${year}&retrospectiva=1`,
+        bearer('phone'),
+      )
+    ).json()
+  expect(await read(2025)).toMatchObject({ sessions: 1, years: [2025] })
+  expect(await read(2026)).not.toHaveProperty('years')
 })
 
 test('a comparison uses the same period for both people and refuses unknown viewers (#2367)', async () => {

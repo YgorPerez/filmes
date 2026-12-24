@@ -6,7 +6,16 @@
 // exist has no image.
 
 import type { Page } from '@playwright/test'
-import { snap, addOwner, expect, loginAs, test, writeWatch } from './support'
+import { recommendSession } from '@filmes/engine'
+import {
+  snap,
+  addOwner,
+  engineRun,
+  expect,
+  loginAs,
+  test,
+  writeWatch,
+} from './support'
 
 /** The Dona of the project: her name, slug and e-mail. */
 const donaOf = (project: string) =>
@@ -106,6 +115,48 @@ test('group review keeps the participating people and empty year', async ({
   await expect(page).toHaveURL(/grupo\?p=bruno,iara&ano=1901/)
 })
 
+test('a Casa and a group go from one open year to another (#3325)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'one project writes the Sessions')
+  // 2026 opens on December 1st: today is November 20th.
+  for (const day of ['2024-05-04', '2025-06-07', '2026-02-03'])
+    await engineRun(
+      (engine) =>
+        engine.run(
+          recommendSession({
+            household: 'casa-do-bruno',
+            attendees: ['bruno', 'iara'],
+            count: 1,
+          }),
+          { owner: 'bruno' },
+        ),
+      { FILMES_HOJE: day },
+    )
+  await loginAs(page, 'bruno@example.org')
+  const years = page.getByRole('navigation', { name: 'Período' })
+  for (const address of [
+    (year: number) => `/casas/casa-do-bruno/retrospectiva/${year}`,
+    (year: number) => `/estatisticas/retrospectiva/${year}?p=bruno,iara`,
+  ]) {
+    await page.goto(address(2025))
+    await expect(years.getByRole('link')).toHaveText(['2025', '2024'])
+    await years.getByRole('link', { name: '2024' }).click()
+    await expect(page).toHaveURL(address(2024))
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(
+      'Retrospectiva de 2024',
+    )
+    await expect(years.getByRole('link', { name: '2024' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    // The way back is to the year she is in.
+    await expect(
+      page.getByRole('link', { name: /^(Casa|Estatísticas do grupo)$/ }),
+    ).toHaveAttribute('href', /ano=2024/)
+  }
+})
+
 test(
   'a member returns to the Casa year even without sessions',
   { tag: '@layout' },
@@ -176,6 +227,16 @@ test(
         '/casas/casa-do-bruno/retrospectiva/1901',
       )
       expect(denied.status()).toBe(404)
+      // Nor a group she is not in; and a visitor is sent to log in (#3325).
+      const group = '/estatisticas/retrospectiva/2025?p=bruno,iara'
+      expect((await page.request.get(group)).status()).toBe(404)
+      for (const address of [
+        '/casas/casa-do-bruno/retrospectiva/2025',
+        group,
+      ]) {
+        await anonymous.goto(address)
+        await expect(anonymous).toHaveURL(/\/entrar/)
+      }
     } finally {
       await visitor.close()
     }
