@@ -383,7 +383,7 @@ function useSeen() {
 }
 
 /** What the drawing takes, kept free until it comes. */
-const TREND_TALL = 280
+const TREND_TALL = 300
 
 /** The line of each month (#3494), drawn by a file that loads once it is on
  * screen; its table is there from the start. */
