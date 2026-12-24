@@ -165,6 +165,18 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
     expect(whole).toBeLessThan(calls.indexOf('systemctl reload nginx'))
   })
 
+  it('says how long the new app took to answer and what its engine timed, and none of its other lines', () => {
+    const vps = aVps()
+
+    vps.publish(SHA_1)
+
+    const said = vps.log.join('\n')
+    expect(said).toMatch(
+      /The new app answered after \d+ s; \d+ s went before it started\.\nengine: warmed 5 homes in 61000ms\n/,
+    )
+    expect(said).not.toMatch(/the log of|in words/)
+  })
+
   it('the third deploy goes back to the first port and deletes the images before the previous one', () => {
     const vps = aVps()
     vps.publish(SHA_1)
