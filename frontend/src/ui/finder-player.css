@@ -8,6 +8,7 @@
 @source './finder-player.tsx';
 @source './finder-player-panel.tsx';
 @source './player-loading-screen.tsx';
+@source './player-panels.tsx';
 @source './player-frame.ts';
 @source './finder-player-menu.tsx';
 @source './finder-skip.tsx';
@@ -79,7 +80,8 @@
  * the bar's buttons and the time stay in reach (#2052). Under 32rem the
  * panel covers the whole frame. */
 @container (min-width: 32rem) {
-  [data-player]:has(> dialog[open]) [data-controls-content] {
+  [data-player]:has(> dialog[open]) [data-controls-content],
+  [data-theme='dark']:has(> dialog[open]) > [data-opening] {
     right: 20rem;
   }
 }
@@ -100,7 +102,8 @@
 
 /* In the page, a small picture's bar sits on its foot and leaves the centre
  * to play (#3183); over the whole screen it clears the edge. */
-[data-player]:is(:fullscreen, [data-expanded]) [data-controls-bottom] {
+[data-player]:is(:fullscreen, [data-expanded])
+  :is([data-controls-bottom], [data-opening-bottom]) {
   padding-bottom: 0.75rem;
 }
 

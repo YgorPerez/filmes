@@ -8,8 +8,10 @@ import {
   cutAttempt,
   cutHintIn,
   cutIdle,
+  cutPause,
   cutPosition,
   cutPress,
+  cutResume,
   cutStart,
   cutText,
 } from './cut-game.ts'
@@ -145,4 +147,22 @@ void test('Both games keep the same score', () => {
   if (process.env.UPDATE_GOLDEN)
     writeFileSync(golden, JSON.stringify(now, null, 2) + '\n')
   assert.deepEqual(now, JSON.parse(readFileSync(golden, 'utf8')))
+})
+
+void test('A paused game goes on from where it stopped, with its Sequência (#3466)', () => {
+  const playing = cutPress(cutPress(cutIdle(0, 0), 1000), 1750)
+  assert.equal(playing.round.streak, 1)
+  const paused = cutPause(playing, 2000)
+  // A panel opened from another does not start the pause again.
+  assert.equal(cutPause(paused, 5000), paused)
+  const back = cutResume(paused, 62_000)
+  assert.equal(back.round?.streak, 1)
+  assert.equal(back.pausedMs, undefined)
+  assert.equal(
+    cutPosition(back.round!, 62_000),
+    cutPosition(playing.round, 2000),
+  )
+  // Before the first press, the hint waits the rest of its time.
+  const idle = cutResume(cutPause(cutIdle(0, 0), 1000), 11_000)
+  assert.equal(cutHintIn(idle, 11_000), CUT_HINT_MS - 1000)
 })

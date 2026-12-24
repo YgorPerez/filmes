@@ -692,6 +692,57 @@ test('Space starts the game of the loading screen, and it goes on when the sourc
   await expect(page.getByText(CUT_PROMPT)).toHaveCount(0)
 })
 
+const OPENING_BUTTONS = ['Detalhes', 'Voz', 'Legenda', 'Opções']
+
+/** Where each button of the loading screen is, or the player's own. */
+const buttonPlaces = (page: Page) =>
+  Promise.all(
+    OPENING_BUTTONS.map((name) =>
+      page.getByRole('button', { name, exact: true }).boundingBox(),
+    ),
+  )
+
+test('the player’s buttons answer while the title opens and stay in place as the film shows, and Ver mais detalhes goes back to its page @layout', async ({
+  page,
+}, info) => {
+  const answer = await heldLoading(page)
+  const media = Promise.withResolvers<void>()
+  await page.route('**/fixture.webm*', async (route) => {
+    await media.promise
+    await route.continue()
+  })
+  const area = page.locator('[data-cut-area]')
+  await snap(page, info, 'opening', area.locator('..'))
+  const before = await buttonPlaces(page)
+  answer()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Conectando' }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
+  await panel.getByRole('radio', { name: 'Desligada' }).check()
+  await snap(page, info, 'opening-subtitles')
+  media.resolve()
+  // The film shows, and the same panel has its file's subtitles.
+  await expect(area).toHaveCount(0)
+  await expect(panel).toBeVisible()
+  await expect(panel.getByRole('radio', { name: 'Desligada' })).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Fechar' }).click()
+  expect(await buttonPlaces(page)).toEqual(before)
+
+  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+  await snap(page, info, 'details')
+  await page
+    .getByRole('dialog', { name: 'Detalhes' })
+    .getByRole('button', { name: 'Ver mais detalhes' })
+    .click()
+  await expect(page.getByLabel('Reprodução do filme')).toHaveCount(0)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'O Farol de Areia' }),
+  ).toBeFocused()
+  await snap(page, info, 'title-page')
+})
+
 test('reduced motion has no game and no hint', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const answer = await heldLoading(page)

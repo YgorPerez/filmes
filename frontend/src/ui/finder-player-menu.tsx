@@ -1,6 +1,13 @@
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import type { Source } from '@filmes/finder/web-player'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import { Icon } from './ds/icons'
 import { Choices, PanelFrame, type PanelGroup } from './finder-player-panel'
 
@@ -154,8 +161,9 @@ function focusView(dialog: HTMLDialogElement, opened: string | undefined) {
 }
 
 /** Which submenu is open, with the menu's keys and the focus each view takes. */
-function useMenuView() {
-  const [opened, setOpened] = useState<string>()
+function useMenuView(first?: string, onView?: (view?: string) => void) {
+  const [opened, setOpened] = useState(first)
+  const tell = useEffectEvent((view?: string) => onView?.(view))
   // Turning the phone draws the panel anew, as a sheet or beside the picture:
   // its keys and the place she had in it go to the new one.
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null)
@@ -166,6 +174,7 @@ function useMenuView() {
     setOpened(undefined)
   }, [])
   useEffect(() => {
+    if (view.current !== opened) tell(opened)
     view.current = opened
   }, [opened])
   useEffect(() => {
@@ -189,15 +198,20 @@ export function PlayerMenu({
   title,
   rows,
   busy = false,
+  view,
+  onView,
   onClose,
 }: {
   title: string
   rows: readonly MenuRow[]
   /** A source is loading: the lists wait for it. */
   busy?: boolean
+  /** The submenu it starts in, for who draws the menu anew. */
+  view?: string
+  onView?: (view?: string) => void
   onClose: () => void
 }) {
-  const { opened, setOpened, setDialog, back } = useMenuView()
+  const { opened, setOpened, setDialog, back } = useMenuView(view, onView)
   const row = rows.find((r) => r.label === opened)
   const icons = rows.some((r) => r.icon)
   return (
