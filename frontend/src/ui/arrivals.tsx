@@ -13,7 +13,6 @@ import {
   useTitleSearch,
 } from './gallery'
 import { galleryQuery } from './gallery-query'
-import { arrivalsQuery, useListPages } from './social-queries'
 import {
   ExploreHeader,
   FiltersButton,
@@ -284,13 +283,14 @@ function Row({ item, newDay, named }: RowProps) {
 /** Chegou under Explorar's header (#2715): what arrived on the Serviços
  * of her Casas, a page at a time (#895). */
 export function Arrivals({
+  list,
   person,
   onSearch,
 }: {
+  list: MorePages & { pages: readonly (ArrivalsScreenPage | null)[] }
   person: string | undefined
   onSearch: (next: GallerySearch) => void
 }) {
-  const list = useListPages(arrivalsQuery())
   // Filtros over Chegou are the Galeria's (#2970): their options come with
   // its first page, read once she opens them.
   const [filtering, setFiltering] = useState(false)

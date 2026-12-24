@@ -22,7 +22,7 @@ import {
   type ReleasesHighlight,
 } from '#/content/explore-search'
 import { releasesAskForAPessoa, visitorReleasesSearch } from '#/content/paths'
-import { arrivalsQuery } from '#/ui/social-queries'
+import { arrivalsQuery, useListPages } from '#/ui/social-queries'
 import {
   galleryHref,
   type GallerySearch,
@@ -238,8 +238,6 @@ declare module '@tanstack/react-router' {
 }
 
 function ExploreRoute() {
-  const navigate = useNavigate({ from: Route.fullPath })
-  const person = Route.useRouteContext().owner?.person
   const search = Route.useSearch()
   const { alert } = Route.useLoaderData()
   return (
@@ -249,10 +247,7 @@ function ExploreRoute() {
           {search.destaque === 'lancamentos' ? (
             <ReleasesRoute search={search} />
           ) : (
-            <Arrivals
-              person={person}
-              onSearch={(next) => void navigate({ search: next })}
-            />
+            <ArrivalsRoute />
           )}
         </Suspense>
       ) : search.avaliar ? (
@@ -367,5 +362,17 @@ function ReleasesRoute({ search }: { search: ReleasesHighlight }) {
         }
       />
     </FilmSheetHost>
+  )
+}
+
+/** Chegou (`Arrivals`), a page at a time (#895). */
+function ArrivalsRoute() {
+  const navigate = useNavigate({ from: Route.fullPath })
+  return (
+    <Arrivals
+      list={useListPages(arrivalsQuery())}
+      person={Route.useRouteContext().owner?.person}
+      onSearch={(next) => void navigate({ search: next })}
+    />
   )
 }
