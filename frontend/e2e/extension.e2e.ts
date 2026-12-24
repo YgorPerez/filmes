@@ -17,6 +17,7 @@ import {
   listen,
   pauseAt,
   playFile,
+  slowDecoder,
   withHevc,
   withoutHevc,
 } from './embedded-audio-support'
@@ -140,31 +141,31 @@ test('a Real-Debrid link in DTS plays without the converter (#3128)', async ({
   expect(seen.converter).toBe(0)
 })
 
-test('a Real-Debrid link in HDR plays in the colours of an ordinary screen without the converter (#3159)', async ({
-  page,
-}) => {
-  const seen = asked(page)
-  await withoutHevc(page)
-  await loginAsBruno(page)
-  const video = await playFile(page, HDR, {
-    language: 'de',
-    position: 4000,
-    remux: true,
-    converted: ['de', 'en'],
-  })
-  await listen(video)
-  await expectTone(page, GERMAN)
-  await expectMoving(video)
-  await expectClipColors(video)
-  await pauseAt(video, 12, true)
-  await expectPictureOf(video, 12)
-  expect(seen.converter).toBe(0)
-})
-
-test.describe('a Real-Debrid link in Dolby Vision with no base layer', () => {
+test.describe('a Real-Debrid link whose picture the page draws, on a computer', () => {
   test.use({ userAgent: devices['Desktop Chrome'].userAgent })
 
-  test('plays in the right colours without the converter (#3161)', async ({
+  test('a Real-Debrid link in HDR plays in the colours of an ordinary screen without the converter (#3159)', async ({
+    page,
+  }) => {
+    const seen = asked(page)
+    await withoutHevc(page)
+    await loginAsBruno(page)
+    const video = await playFile(page, HDR, {
+      language: 'de',
+      position: 4000,
+      remux: true,
+      converted: ['de', 'en'],
+    })
+    await listen(video)
+    await expectTone(page, GERMAN)
+    await expectMoving(video)
+    await expectClipColors(video)
+    await pauseAt(video, 12, true)
+    await expectPictureOf(video, 12)
+    expect(seen.converter).toBe(0)
+  })
+
+  test('one in Dolby Vision with no base layer plays in the right colours without the converter (#3161)', async ({
     page,
   }) => {
     const seen = asked(page)
@@ -183,7 +184,7 @@ test.describe('a Real-Debrid link in Dolby Vision with no base layer', () => {
     expect(seen.converter).toBe(0)
   })
 
-  test('goes to the converter when its metadata is broken, never to a browser that decodes HEVC (#3160)', async ({
+  test('one in Dolby Vision goes to the converter when its metadata is broken, never to a browser that decodes HEVC (#3160)', async ({
     page,
   }) => {
     const played: string[] = []
@@ -208,35 +209,64 @@ test.describe('a Real-Debrid link in Dolby Vision with no base layer', () => {
     await expect(other).toHaveAttribute('src', /fixture\.webm$/)
     expect(played.filter((url) => url.includes('dv5'))).toEqual([])
   })
-})
 
-test('an HDR film whose graphics card is lost goes on from the converter, at the same point (#3159)', async ({
-  page,
-  context,
-}) => {
-  const seen = asked(page)
-  await withoutHevc(page)
-  await loginAsBruno(page)
-  const video = await playFile(page, HDR, {
-    language: 'de',
-    position: 10_000,
-    remux: true,
-    converted: ['de', 'en'],
+  test('an HDR film whose graphics card is lost goes on from the converter, at the same point (#3159)', async ({
+    page,
+    context,
+  }) => {
+    const seen = asked(page)
+    await withoutHevc(page)
+    await loginAsBruno(page)
+    const video = await playFile(page, HDR, {
+      language: 'de',
+      position: 10_000,
+      remux: true,
+      converted: ['de', 'en'],
+    })
+    await expectMoving(video)
+    await expectClipColors(video)
+    expect(seen.converter).toBe(0)
+    const drawn = await video.getAttribute('src')
+    const cdp = await context.browser()!.newBrowserCDPSession()
+    await cdp.send('Browser.crashGpuProcess')
+    await expect(video).not.toHaveAttribute('src', drawn!)
+    await listen(video)
+    await expectTone(page, GERMAN)
+    await expectMoving(video)
+    expect(seen.converter).toBeGreaterThan(0)
+    const time = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    expect(time).toBeGreaterThan(10)
+    expect(time).toBeLessThan(20)
   })
-  await expectMoving(video)
-  await expectClipColors(video)
-  expect(seen.converter).toBe(0)
-  const drawn = await video.getAttribute('src')
-  const cdp = await context.browser()!.newBrowserCDPSession()
-  await cdp.send('Browser.crashGpuProcess')
-  await expect(video).not.toHaveAttribute('src', drawn!)
-  await listen(video)
-  await expectTone(page, GERMAN)
-  await expectMoving(video)
-  expect(seen.converter).toBeGreaterThan(0)
-  const time = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
-  expect(time).toBeGreaterThan(10)
-  expect(time).toBeLessThan(20)
+
+  test('an HDR film the computer cannot keep up with goes on from the converter, at the same point (#3157)', async ({
+    page,
+  }) => {
+    const seen = asked(page)
+    await withoutHevc(page)
+    await slowDecoder(page)
+    await loginAsBruno(page)
+    const video = await playFile(page, HDR, {
+      language: 'de',
+      position: 4000,
+      remux: true,
+      converted: ['de', 'en'],
+    })
+    const drawn = await video.getAttribute('src')
+    const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    // It goes on in fits and starts, until the page gives it up.
+    let last = await time()
+    while ((await video.getAttribute('src')) === drawn)
+      last = Math.max(last, await time())
+    expect(last).toBeGreaterThan(4)
+    expect(last).toBeLessThan(18)
+    await listen(video)
+    await expectTone(page, GERMAN)
+    await expectMoving(video)
+    expect(seen.converter).toBeGreaterThan(0)
+    expect(await time()).toBeGreaterThan(last)
+    expect(await time()).toBeLessThan(last + 10)
+  })
 })
 
 test('a link the page cannot read goes to the converter, and then to the browser', async ({
