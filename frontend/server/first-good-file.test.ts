@@ -253,6 +253,41 @@ test('a new play ranks everything that came', async () => {
   expect(numbers(await play(from))).toEqual({ c: 1, a: 2 })
 })
 
+test('numbers are forgotten 12 hours after their play last asked for anything (#3359)', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  const from = [quick.addon, slow.addon]
+  const listed = async () => numbers(await refreshAddon(film, 'key', pt, from))
+  quick.answer(stream('a'))
+  await play(from)
+  slow.answer(stream('c', { resolution: 2160 }))
+  expect(await listed()).toEqual({ a: 1, c: 2 })
+  vi.useFakeTimers({ toFake: ['Date'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const hours = (count: number) =>
+    vi.setSystemTime(Date.now() + count * 60 * 60_000)
+  hours(11)
+  expect(await listed()).toEqual({ a: 1, c: 2 })
+  hours(11)
+  expect(await listed()).toEqual({ a: 1, c: 2 })
+  hours(12)
+  expect(await listed()).toEqual({ c: 1, a: 2 })
+})
+
+test('only the last 500 plays keep their numbers', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  const from = [quick.addon, slow.addon]
+  const nth = (n: number) => ({ ...pt, play: 'play ' + n })
+  quick.answer(stream('a'))
+  for (let n = 0; n < 501; n++) await play(from, nth(n))
+  slow.answer(stream('c', { resolution: 2160 }))
+  const listed = async (n: number) =>
+    numbers(await refreshAddon(film, 'key', nth(n), from))
+  expect(await listed(0)).toEqual({ c: 1, a: 2 })
+  expect(await listed(1)).toEqual({ a: 1, c: 2 })
+})
+
 test('an older client waits for every addon, and numbers go by rank', async () => {
   const [quick, slow] = [held('quick'), held('slow')]
   quick.answer(stream('a'))

@@ -2543,15 +2543,38 @@ const originalOf = ({ originalAudio: known }: Record<string, unknown>) =>
 const listing = (body: Record<string, unknown>) =>
   body.refresh === true || body.list === true
 
-/** The play a client that goes on file by file asks for (`step`): the title,
- * who watches it, and what changes the order of its whole list. Its files
- * keep their numbers while addons still answer (#3239). */
-function playOf({ step, ...body }: Record<string, unknown>) {
-  if (step !== true) return undefined
+/** The play a request is part of, from a client that can ask for the late
+ * files afterwards: it names each play with an id of its own (`play`), so two
+ * devices on one title never share numbers (#3359). With it, who watches and
+ * what changes the order of the whole list. Its files keep their numbers while
+ * addons still answer (#3239). A client that names none, as the app did until
+ * 1.2.0-beta.30, gets the whole list. */
+function playOf({ play, ...body }: Record<string, unknown>) {
+  if (!validId(play, /^[\w-]{8,64}$/)) return undefined
   const { film, season, episode, household, attendees } = body
   const { avoidAudio, maxResolution, pickedQuality } = body
   const title = [film, season, episode, household, attendees]
-  return JSON.stringify([...title, avoidAudio, maxResolution, pickedQuality])
+  const order = [avoidAudio, maxResolution, Boolean(pickedQuality)]
+  return JSON.stringify([play, ...title, ...order])
+}
+
+/** Whether she picked the quality in the player, as the client says. An older
+ * one on a phone asks the same at a start and after "Até 4K" (#3359): above
+ * 1080p it gets the order from before #3240, never her choice undone. */
+function qualityPicked({
+  pickedQuality,
+  maxResolution,
+  context,
+}: {
+  pickedQuality?: unknown
+  maxResolution?: unknown
+  context?: unknown
+}) {
+  if (typeof pickedQuality === 'boolean') return pickedQuality
+  return (
+    playbackContextOf(context)?.device === 'phone' &&
+    !(validResolution(maxResolution) && maxResolution <= 1080)
+  )
 }
 
 function sourceOptions(body: Record<string, unknown>) {
@@ -2590,7 +2613,7 @@ function sourceOptions(body: Record<string, unknown>) {
         : (AUDIO_LANGUAGES.find((l) => l === audio) ?? 'pt-BR'),
     cap: validResolution(maxResolution) ? maxResolution : undefined,
     device: playbackContextOf(body.context)?.device,
-    pickedQuality: body.pickedQuality === true,
+    pickedQuality: qualityPicked(body),
     browser: body.browser === true,
     remux: body.remux === true,
     motor: body.motor === true,

@@ -440,9 +440,10 @@ export type SourceOptions = Omit<Ranking, 'debrid' | 'cached'> & {
   preferredFile?: string
   failedFiles?: ReadonlySet<string>
   resolution?: unknown
-  /** The play this request is part of, from a client that goes on file by
-   * file: it may be answered before every addon (#3239), and its files keep
-   * their numbers. Any other client waits for all, as it always did. */
+  /** The play this request is part of, from a client that asks for the late
+   * files afterwards: it may be answered before every addon (#3239), and its
+   * files keep their numbers. Any other client waits for all, as it always
+   * did. */
   play?: string
 }
 export function compatibleTorrent(
@@ -481,6 +482,11 @@ const begins = (media: Media, options: SourceOptions) =>
   !options.refresh &&
   !options.failedFiles?.size
 
+/** Whether the first good file may end the wait: not for a list, `whole`, nor
+ * for a client that would never ask for the rest (#3239). */
+const mayStartEarly = ({ play, refresh }: SourceOptions, whole: boolean) =>
+  play !== undefined && !refresh && !whole
+
 /** The numbered list, `more` of it to come while addons still answer. With
  * `whole`, or for a client that does not go on file by file, every addon is
  * waited for. */
@@ -512,13 +518,12 @@ async function numberedList(
           (manual ? numbers.sent(c.hash) : goodEnough(c, options, limit))),
     )
   }
-  const early = options.play !== undefined && !options.refresh && !whole
   const found = await discoverUntil(
     media,
     signal,
     from,
     options.refresh,
-    early ? enough : undefined,
+    mayStartEarly(options, whole) ? enough : undefined,
   )
   return {
     streams: numbers.files(found.streams),
@@ -812,7 +817,7 @@ async function rankedCandidates(
     list.streams,
     (s) => !cached.has(s.hash) && options.independent?.(s) === true,
   )
-  if (options.play !== undefined && !options.refresh && !whole) {
+  if (mayStartEarly(options, whole)) {
     const now = arrange(list.streams)
     if (leadsAnyway(now.compatible, cached, options)) {
       list.keep(now.files, true)
