@@ -54,13 +54,19 @@ export function PageStack() {
   )
 }
 
-/** A page's route: it draws the page she sees on its path and keeps it, its
+/** A page's route. On the TV it draws nothing and has no scroll to say is on
+ * the screen: `TvShell` has the page (#3327). */
+export function RoutePage({ path }: { path: string }) {
+  return Platform.isTV ? null : <PhonePage path={path} />
+}
+
+/** On the phone the route draws the page she sees on its path and keeps it, its
  * scroll included, while she is on a page above. One outside her shell is not
  * gone back to: while the stack takes it away it shows the page on its way,
  * so Perfis never flashes between the skeleton and Início (#2709). A new font
  * size draws the page again: React Native measures again only the text that
  * changed (#2918). */
-export function RoutePage({ path }: { path: string }) {
+function PhonePage({ path }: { path: string }) {
   const routes = use(Context)
   const { fontScale } = useWindowDimensions()
   const [frame] = useState(pageFrame)
@@ -71,7 +77,7 @@ export function RoutePage({ path }: { path: string }) {
   useEffect(() => (here ? showFrame(frame) : undefined), [here, frame])
   const left = inShellPath(path) ? undefined : routes?.onItsWay
   const shown = current ?? left ?? kept
-  if (!shown || Platform.isTV) return null
+  if (!shown) return null
   return <Fragment key={fontScale}>{routes?.framed(shown, frame)}</Fragment>
 }
 

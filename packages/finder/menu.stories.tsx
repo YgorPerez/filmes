@@ -207,7 +207,9 @@ export const TVShelves = {
   render: () => <Shell />,
   play: ({ canvasElement }: Room) => {
     const options = [
-      ...canvasElement.querySelectorAll<HTMLElement>('[aria-label^="Opções: "]'),
+      ...canvasElement.querySelectorAll<HTMLElement>(
+        '[aria-label^="Opções: "]',
+      ),
     ]
     if (!options.length) throw new Error('No card says it has options')
     if (options.some((dots) => dots.tabIndex >= 0))

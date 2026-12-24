@@ -91,8 +91,9 @@ export function CardMenu({
     <Pressable
       ref={(node: ViewNode | null) => opener.dots(node)}
       // On the TV a held OK on the card opens it: the ⋯ under every card
-      // took a second Down from each shelf to the next (#3327). The web's
-      // Pressable takes the focus by the tab index alone.
+      // took a second Down from each shelf to the next (#3327). React
+      // Native's Pressable reads the one, the web's only the other.
+      focusable={!tv || !!inline}
       tabIndex={tv && !inline ? -1 : 0}
       accessibilityRole="button"
       accessibilityLabel={CARD_MENU.options(film.title)}
