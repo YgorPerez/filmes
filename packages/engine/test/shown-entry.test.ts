@@ -249,24 +249,6 @@ describe('the number on a chip is what its list has', () => {
     })
     expect((await f.ok(listed)).total).toBe(inGroup)
   })
-})
-
-describe('every list has the work once', () => {
-  const ids = (films: ReadonlyArray<{ readonly id: string }>) =>
-    films
-      .map((film) => film.id)
-      .filter((id) => [ORIGINAL, RELEASE].includes(id))
-
-  test('Explorar and its count', async () => {
-    const f = addReleases(useFixture())
-    const request = { q: 'Vila Serena', kind: 'show' } as const
-    const page = await f.ok(browseCatalog(request))
-    expect(ids(page.films)).toEqual([ORIGINAL])
-    expect(page.total).toBe(page.films.length)
-    expect(await f.ok(browseCount(request))).toMatchObject({
-      total: page.total,
-    })
-  })
 
   test('the number of a country and of a language in Filtros', async () => {
     const f = useFixture()
@@ -284,6 +266,24 @@ describe('every list has the work once', () => {
         const listed = browseCount({ kind: 'all', include: { [field]: [id] } })
         expect([id, (await f.ok(listed)).total]).toEqual([id, films])
       }
+  })
+})
+
+describe('every list has the work once', () => {
+  const ids = (films: ReadonlyArray<{ readonly id: string }>) =>
+    films
+      .map((film) => film.id)
+      .filter((id) => [ORIGINAL, RELEASE].includes(id))
+
+  test('Explorar and its count', async () => {
+    const f = addReleases(useFixture())
+    const request = { q: 'Vila Serena', kind: 'show' } as const
+    const page = await f.ok(browseCatalog(request))
+    expect(ids(page.films)).toEqual([ORIGINAL])
+    expect(page.total).toBe(page.films.length)
+    expect(await f.ok(browseCount(request))).toMatchObject({
+      total: page.total,
+    })
   })
 
   test('the search, by the name and by either id', async () => {
