@@ -219,6 +219,16 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
         return store.enrollLocal(token, person, pin)
     }
 
+    /** Asks the site with [token] whether this device is still in its Casa. Its refusal ends the access, as in any other
+     * request; no answer, or an error of the site, changes nothing. */
+    fun confirmAccess(token: String) {
+        try {
+            send("perfis", token, store.bearer(token), null, within = brief)
+        } catch (_: java.io.IOException) {
+            // The live connection comes back by itself, and is refused again if it has to be.
+        }
+    }
+
     fun refreshDownloads() {
         runCatching { finishDepartures() }
         val token = store.deviceToken() ?: return

@@ -58,10 +58,24 @@ export function playbackFile(
   return id
 }
 
+/** The id under which the tracks of a torrent's file are kept, given the
+ * place in the torrent (`position`) of the file that was opened. None when the
+ * listing does not say which file it is, or says another one: one id would
+ * then stand for two files. */
+export const definiteFile = (
+  source: { hash: string; index?: number },
+  position: number | undefined,
+) =>
+  source.index !== undefined && source.index === position
+    ? playbackFile(source)
+    : undefined
+
+/** How many files are left besides the one answered, with those `toCome`. */
 export function remainingFiles(
   files: readonly Parameters<typeof playbackFile>[0][],
+  toCome = 0,
 ) {
-  return Math.max(0, new Set(files.map(playbackFile)).size - 1)
+  return Math.max(0, new Set(files.map(playbackFile)).size - 1) + toCome
 }
 
 /** Keep the original cursors for manual selection. Only eligible files
@@ -94,9 +108,12 @@ export type LastFile = {
 
 /** A reopened title goes back to its last file, unless that file says it has
  * no audio in the wanted language and she did not pick it: then the files in
- * that language come first (#2705). */
+ * that language come first (#2705). So do the ones known to play by themselves
+ * on the website, ahead of one she did not pick that is not known to (#3317). */
 export function preferLastFile<
-  T extends Pick<Stream, 'hash' | 'index' | 'audio'>,
+  T extends Pick<Stream, 'hash' | 'index' | 'audio'> & {
+    selfSufficient?: true
+  },
 >(
   files: T[],
   { preferredFile, pickedFile, language, requestedAudio, avoidAudio }: LastFile,
@@ -107,12 +124,11 @@ export function preferLastFile<
       .some((l) => audio.some((tag) => languageBase(tag) === languageBase(l)))
   preferFile(files, preferredFile, playbackFile, (item, last) => {
     if (avoidAudio) return speaks(last, avoidAudio)
+    if (pickedFile || last.selfSufficient) return false
+    if (item.selfSufficient) return true
     const wanted = requestedAudio ?? language
     return (
-      !pickedFile &&
-      last.audio.length > 0 &&
-      !speaks(last, wanted) &&
-      speaks(item, wanted)
+      last.audio.length > 0 && !speaks(last, wanted) && speaks(item, wanted)
     )
   })
 }

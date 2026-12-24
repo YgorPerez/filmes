@@ -1,5 +1,6 @@
 import { LIVE_CLOSE } from '@filmes/finder/live'
 import { beforeEach, expect, test, vi } from 'vite-plus/test'
+import { accessChanged } from './access-changes'
 
 // The live connections over a stand-in of the app (#3035): what the e2e
 // cannot make happen, an app that fails to answer. The rest is proved over
@@ -10,12 +11,18 @@ type Saved = { id: string; name: string; person: string }
 let remotes: Saved[]
 let members: string[]
 let down: boolean
+let unanswered: number
+/** The Casa took the TV out: the app refuses its token. */
+let removed: boolean
 /** The site's login, which a sign-out ends. */
 let signedIn: boolean
 
 vi.mock('nitro/app', () => ({
   serverFetch: (path: string, init: { headers: object; body?: string }) => {
-    if (down) return Promise.resolve(new Response(null, { status: 503 }))
+    if (down) {
+      unanswered += 1
+      return Promise.resolve(new Response(null, { status: 503 }))
+    }
     if (path === '/api/tv/perfis') {
       const [, id] = new Headers(init.headers as HeadersInit)
         .get('authorization')!
@@ -34,6 +41,7 @@ vi.mock('nitro/app', () => ({
           : new Response(null, { status: 403 }),
       )
     }
+    if (removed) return Promise.resolve(new Response(null, { status: 401 }))
     const { remember, forget } = JSON.parse(init.body!) as {
       remember?: { phone: string; person: string }
       forget?: string
@@ -139,6 +147,8 @@ beforeEach(() => {
   remotes = []
   members = ['iara', 'bruno']
   down = false
+  unanswered = 0
+  removed = false
   signedIn = true
 })
 
@@ -268,6 +278,29 @@ test('every open connection is checked now and then, with nothing sent', async (
   sweep()
   expect(await phone.closed()).toBe(LIVE_CLOSE.revoked)
   members = ['iara', 'bruno']
+  tv.leave()
+})
+
+test('a TV taken out of the Casa hears it at once, and one of another Casa or still in it hears nothing', async () => {
+  const tv = await openTv()
+  accessChanged('outra-casa')
+  accessChanged(household)
+  // Its next answer comes after those checks: it is still open.
+  tv.say({ type: 'invite' })
+  await tv.next('invite')
+  removed = true
+  accessChanged(household)
+  expect(await tv.closed()).toBe(LIVE_CLOSE.revoked)
+})
+
+test('an app that cannot answer as the access changes closes nobody', async () => {
+  const tv = await openTv()
+  down = true
+  accessChanged(household)
+  await vi.waitFor(() => expect(unanswered).toBe(1))
+  down = false
+  tv.say({ type: 'invite' })
+  expect(await tv.next('invite')).toBeDefined()
   tv.leave()
 })
 

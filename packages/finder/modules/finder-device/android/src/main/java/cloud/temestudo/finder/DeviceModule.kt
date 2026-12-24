@@ -5,6 +5,7 @@ import android.app.ActivityManager
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -149,6 +150,17 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             }
         }
     }
+    // Before the callback below, which reads it from another thread.
+    private val warming = lazy {
+        TorrentEngine.of(reactApplicationContext, LiveSocket.http)?.let { engine ->
+            val asking = FinderRequests(LiveSocket.http, store)
+            SourceWarmup(engine, store, Executors.newCachedThreadPool(), { reactApplicationContext.playbackContext() }, { reactApplicationContext.onWifi() }, asking::cancelResolution) { body ->
+                store.deviceToken()?.let { asking.resolve(it, body) }
+            }
+        }
+    }
+
+    private val warmup by warming
     private val network = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             // A page that waits for it opens by itself (#3170).
@@ -156,6 +168,13 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             reconnect()
             if (!worker.isShutdown)
                 worker.execute { runCatching { downloads.resume() } }
+        }
+
+        /** Told right after [onAvailable] too, once the device knows what the network is. */
+        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+            // The engine is not looked for before a title page asks, and a page back on the screen prepares again.
+            if (warming.isInitialized() && reactApplicationContext.lifecycleState == com.facebook.react.common.LifecycleState.RESUMED)
+                warmup?.networkChanged()
         }
     }
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -169,6 +188,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         if (!context.isTelevision()) PlaybackSettingsLink.downloads = downloads
         PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
         PlaybackSettingsLink.recover = { action -> reactApplicationContext.emitDeviceEvent("FinderPlaybackRecovery", action) }
+        FinderStore.Refused.listener = {
+            if (!worker.isShutdown) worker.execute(::forgetCasa)
+            reactApplicationContext.emitDeviceEvent("FinderLeftCasa", null)
+        }
         connectivity?.registerDefaultNetworkCallback(network)
         deliveryWorker.execute { retryDepartures() }
         // Before the screens say who is there now: a crash is of whoever was there last.
@@ -215,6 +238,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         PlaybackSettingsLink.open = null
         PlaybackSettingsLink.recover = null
         if (PlaybackSettingsLink.downloads === downloads) PlaybackSettingsLink.downloads = null
+        FinderStore.Refused.listener = null
         connectivity?.unregisterNetworkCallback(network)
         reactApplicationContext.runOnUiQueueThread {
             remote.close()
@@ -242,19 +266,10 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             worker.activeCount == 0 && worker.queue.isEmpty() && runCatching { !store.pendingSync() }.getOrDefault(false)
     })
 
-    private val warmup by lazy {
-        TorrentEngine.of(reactApplicationContext, LiveSocket.http)?.let { engine ->
-            val asking = FinderRequests(LiveSocket.http, store)
-            SourceWarmup(engine, store, Executors.newCachedThreadPool(), { reactApplicationContext.playbackContext() }, asking::cancelResolution) { body ->
-                store.deviceToken()?.let { asking.resolve(it, body) }
-            }
-        }
-    }
-
     /** The title page shows what [body] would play, in the shape of [view], or was left (null) (#2803). */
     fun prepare(body: String?) {
         if (body == null) warmup?.leave()
-        else if (!playback.active() && reactApplicationContext.onWifi()) warmup?.prepare(JSONObject(body))
+        else if (!playback.active()) warmup?.prepare(JSONObject(body))
     }
 
     fun view(body: String) {
@@ -317,6 +332,14 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         val entered = store.acceptGrant(access)
         reactApplicationContext.runOnUiQueueThread { host?.signedIn() }
         return entered
+    }
+
+    /** What this app kept of the Casa it is no longer in. The Downloads and their protection stay (ADR 0014). */
+    private fun forgetCasa() {
+        reactApplicationContext.runOnUiQueueThread { remote.close() }
+        downloads.cancel()
+        pages.clear("")
+        runCatching { VideoCache.clear(reactApplicationContext) }
     }
 
     /** Takes this phone or TV out of its Casa. */
@@ -810,12 +833,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                 }
                 if (status !in 200..299) {
                     val rejected = status == 401 || status == 410
-                    if (rejected && token != null && action !in setOf("codigo", "entrar", "token")) {
-                        reactApplicationContext.runOnUiQueueThread { remote.close() }
-                        downloads.cancel()
-                        pages.clear("")
-                        runCatching { VideoCache.clear(reactApplicationContext) }
-                    }
+                    if (rejected && token != null && action !in setOf("codigo", "entrar", "token")) forgetCasa()
                     promise.reject(when {
                         rejected -> "pair"
                         action == "amigos" && status == 404 -> "missing"
@@ -836,12 +854,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                     promise.resolve(householdLinkScreen(result, reactApplicationContext).toString())
                     return@execute
                 }
-                if (action == "administrar" && result.optBoolean("signedOut")) {
-                    reactApplicationContext.runOnUiQueueThread { remote.close() }
-                    downloads.cancel()
-                    pages.clear("")
-                    runCatching { VideoCache.clear(reactApplicationContext) }
-                }
+                if (action == "administrar" && result.optBoolean("signedOut")) forgetCasa()
                 when (action) {
                     "sessao-ler" -> {
                         val view = sessionScreen(result, reactApplicationContext)

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { defineWebSocketHandler } from 'nitro'
 import { serverFetch } from 'nitro/app'
 import { attemptLimit } from '#/platform/attempt-limit'
+import { onAccessChange } from './access-changes'
 import { CODE_LIFETIME, connectCodes } from './connect-codes'
 import {
   choiceNames,
@@ -779,14 +780,17 @@ async function answerRemote(remote: LiveRemote, m: Frame) {
 /** A device removed on the site, or a Pessoa who left, while nothing is being
  * sent: every open connection is checked again now and then. */
 const CHECK_EVERY = 15_000
-function checkAll() {
+/** The ones of `household`, or all of them. */
+function checkOpen(household?: string) {
+  const asked = (casa: string) => household === undefined || casa === household
   for (const tv of hosts.values())
-    if (tv.app)
+    if (tv.app && asked(tv.household))
       enqueue(tv.peer, async () => {
         if (!(await stillOpen(active(tv)))) reject(tv.peer)
       })
   for (const remote of liveRemotes.values())
-    enqueue(remote.peer, () => stillOpen(checkRemote(remote)))
+    if (asked(remote.household))
+      enqueue(remote.peer, () => stillOpen(checkRemote(remote)))
 }
 /** Nothing is being delivered: an app that cannot answer now closes nobody. */
 const stillOpen = (check: Promise<unknown>) =>
@@ -794,7 +798,8 @@ const stillOpen = (check: Promise<unknown>) =>
     if (error instanceof TryAgain) return true
     throw error
   })
-setInterval(checkAll, CHECK_EVERY).unref()
+setInterval(() => checkOpen(), CHECK_EVERY).unref()
+onAccessChange(checkOpen)
 
 async function discover(
   peer: Peer,

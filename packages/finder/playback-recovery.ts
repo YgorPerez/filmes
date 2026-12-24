@@ -19,7 +19,7 @@ export const attemptNote = (n: number) =>
   `Tentando fonte compatível · tentativa ${n}`
 
 /** A language in the middle of a sentence: "alemão". */
-const inSentence = (code: string) => {
+export const inSentence = (code: string) => {
   const name = languageName(code)
   return name.charAt(0).toLocaleLowerCase('pt-BR') + name.slice(1)
 }
@@ -171,9 +171,6 @@ export type Recovery = {
   kind: RecoveryKind
   message: string
   actions: RecoveryAction[]
-  /** The technical line under the message: the code and the HTTP status
-   * (#2147), so a screenshot tells the cause. */
-  details: string
 }
 
 export const RECOVERY_LABELS: Record<RecoveryAction, string> = {
@@ -269,7 +266,10 @@ const FIXED: Record<string, [string, RecoveryAction[]]> = {
     'Este perfil está bloqueado. Desbloqueie o perfil e tente novamente.',
     ['retry'],
   ],
-  playback_off: ['A reprodução não está liberada nesta Casa.', []],
+  playback_off: [
+    'A reprodução não está liberada nesta Casa. Peça a quem cuida do Finder para liberar.',
+    [],
+  ],
   playback_terms: [
     'Quem assiste precisa aceitar os Termos de reprodução antes. Veja os termos neste aparelho.',
     ['terms'],
@@ -326,49 +326,39 @@ type Context = {
   tried?: number
   /** The title has other sources to choose by hand. */
   others?: boolean
-  /** The HTTP status of the answer, when one came. */
-  status?: number
 }
 
 const noun = (episode?: boolean) => (episode ? 'episódio' : 'título')
 const sources = (n: number) => (n === 1 ? '1 fonte' : `${n} fontes`)
 
-/** The "Detalhes" line: the code and the HTTP status, as the log has them. */
-export const failureDetails = (error: string | undefined, status?: number) =>
-  `Detalhes: ${error ?? 'unknown'}${status ? ` · HTTP ${status}` : ''}`
-
 /** What the screen says when the resolver answered `error` (undefined when
  * nothing named the cause), and what it offers. */
 export function resolverRecovery(
   error: string | undefined,
-  { episode, from = 0, tried = 0, others = false, status }: Context = {},
+  { episode, from = 0, tried = 0, others = false }: Context = {},
 ): Recovery {
-  const details = failureDetails(error, status)
   const kind = recoveryKind(error)
   const pick: RecoveryAction[] = others ? ['sources', 'retry'] : ['retry']
   const fixed = error === undefined ? undefined : FIXED[error]
-  if (fixed) return { kind, message: fixed[0], actions: fixed[1], details }
+  if (fixed) return { kind, message: fixed[0], actions: fixed[1] }
   if (kind === 'preparing')
     return {
       kind,
       message:
         'O Real-Debrid está preparando o arquivo. Tente novamente em instantes.',
       actions: pick,
-      details,
     }
   if (kind !== 'none')
     return {
       kind,
       message: `Não foi possível buscar a fonte deste ${noun(episode)}.`,
       actions: ['retry'],
-      details,
     }
   if (tried > 0)
     return {
       kind: 'file',
       message: `Tentamos ${sources(tried)} deste ${noun(episode)} e nenhuma abriu.`,
       actions: pick,
-      details,
     }
   return {
     kind,
@@ -376,7 +366,6 @@ export function resolverRecovery(
       ? 'Não há outra fonte que combine com o áudio, a qualidade e a reprodução do perfil.'
       : `Nenhuma fonte deste ${noun(episode)} combina com o áudio, a qualidade e a reprodução do perfil.`,
     actions: others ? ['sources'] : ['settings', 'retry'],
-    details,
   }
 }
 
@@ -387,6 +376,22 @@ export function switchedNote(skipped: number) {
   return skipped === 1
     ? 'Trocamos de fonte: a anterior não abriu'
     : `Trocamos de fonte: ${skipped} fontes não abriram`
+}
+
+/** The Casa took out who watches on the site (#3373), and the film ended. */
+export const LEFT_HOUSEHOLD: Record<
+  'browser' | 'account',
+  Pick<Recovery, 'message' | 'actions'>
+> = {
+  browser: {
+    message:
+      'Este navegador não está mais na Casa. Entre de novo para continuar.',
+    actions: ['signin'],
+  },
+  account: {
+    message: 'Você não está mais nesta Casa. Peça a um Dono dela para voltar.',
+    actions: [],
+  },
 }
 
 /** Where she stopped could not be read: the play waits for her choice, and

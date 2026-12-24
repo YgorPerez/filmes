@@ -1,3 +1,4 @@
+import { accessChanged } from './access-changes'
 import { fileTransfer, type Endpoint } from './file-transfer'
 import { accountZip } from './account-zip'
 import { personCsv } from './person-csv'
@@ -715,6 +716,13 @@ async function directTransfer(
   return result
 }
 
+/** A device disconnected, or a new password, has the Casa's live connections
+ * checked now (#3373). */
+function tellAccess(saved: boolean, action: unknown, household: string) {
+  if (saved && (action === 'disconnect' || action === 'login'))
+    accessChanged(household)
+}
+
 async function execute(
   { port, members, serviceOptions, now, sessions }: State,
   engine: Engine,
@@ -734,6 +742,7 @@ async function execute(
   entry.expires = now() + adminIdle
   if (!(await signedIn(engine, account, owner)) || !active()) return forbidden()
   const saved = await change()
+  tellAccess(!!saved, body.action, household)
   if (saved && endsAccess(body, id, shared)) {
     if (sessions.get(id) === entry) sessions.delete(id)
     return response({ saved, signedOut: true })

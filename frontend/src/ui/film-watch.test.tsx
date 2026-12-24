@@ -20,9 +20,17 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-/** How many times the page asked the resolver for a source. */
+/** The list the page asks for once it is open for 1 s (#3241), which a slow
+ * run reaches: it is no play. */
+const asksForList = (url: unknown, init?: { body?: unknown }) =>
+  url === '/api/tv/resolver' &&
+  (JSON.parse(init!.body as string) as { list?: boolean }).list === true
+
+/** How many times a play asked the resolver for a source. */
 const resolutions = (asked: Mock<typeof fetch>) =>
-  asked.mock.calls.filter(([url]) => url === '/api/tv/resolver').length
+  asked.mock.calls.filter(
+    ([url, init]) => url === '/api/tv/resolver' && !asksForList(url, init),
+  ).length
 
 it('names the failed episode and links to playback settings when no source matches', async () => {
   const resolve = vi.fn<typeof fetch>(async () =>
@@ -173,11 +181,7 @@ it.each([
     await user.click(screen.getByRole('button', { name: 'Assistir filme' }))
     await screen.findByRole('alert')
     expect(resolutions(resolve)).toBe(calls)
-    expect(
-      screen.getByText(
-        'Detalhes: ' + reason + (status ? ' · HTTP ' + status : ''),
-      ),
-    ).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(new RegExp(`${reason}|HTTP`))
     await user.click(screen.getByRole('button', { name: 'Tentar novamente' }))
     expect(resolutions(resolve)).toBe(calls * 2)
   },
@@ -188,13 +192,11 @@ it.each([
     'a throttled addon',
     async () => Response.json({ error: 'addon_throttled' }, { status: 502 }),
     'As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto.',
-    'Detalhes: addon_throttled · HTTP 502',
   ],
   [
     'a gateway page',
     async () => new Response('<html>Bad Gateway</html>', { status: 504 }),
     'Não foi possível obter a fonte agora. Tente novamente.',
-    'Detalhes: gateway_error · HTTP 504',
   ],
   [
     'a request that never reached the server',
@@ -202,7 +204,6 @@ it.each([
       throw new TypeError('Failed to fetch')
     },
     'A conexão com o Finder caiu. Tente novamente.',
-    'Detalhes: network_error',
   ],
   [
     'a request that outlasted its timeout',
@@ -210,24 +211,27 @@ it.each([
       throw new DOMException('The operation timed out.', 'TimeoutError')
     },
     'O Finder demorou demais para responder. Confira a conexão e tente novamente.',
-    'Detalhes: network_timeout',
+  ],
+  [
+    'a Casa without playback',
+    async () => Response.json({ error: 'playback_off' }, { status: 403 }),
+    'A reprodução não está liberada nesta Casa. Peça a quem cuida do Finder para liberar.',
   ],
   [
     'a refusal with no body',
     async () => new Response(null, { status: 403 }),
     'O Finder não liberou esta reprodução. Atualize o app ou a página e tente novamente.',
-    'Detalhes: forbidden · HTTP 403',
   ],
 ])(
-  'says the cause and its code for %s',
-  async (_, answer, message, details) => {
+  'says the cause in words, never its code, for %s',
+  async (_, answer, message) => {
     vi.stubGlobal('fetch', vi.fn<() => Promise<Response>>(answer))
     render(<FilmPlayer {...film} />)
     await userEvent
       .setup()
       .click(screen.getByRole('button', { name: 'Assistir filme' }))
     expect((await screen.findByRole('alert')).textContent).toBe(message)
-    expect(screen.getByText(details)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/HTTP|[a-z]_[a-z]/)
   },
 )
 
@@ -521,7 +525,9 @@ it('confirms the named phone, viewer and title before requesting a download', as
         ],
       }),
     )
-  vi.stubGlobal('fetch', request)
+  vi.stubGlobal('fetch', async (url: string, options: { body: string }) =>
+    asksForList(url, options) ? Response.json({}) : request(url, options),
+  )
   render(<FilmPlayer {...film} extras={document.body} />)
   await user.click(screen.getByText('Baixar no celular'))
   await user.click(await screen.findByText('Atualizar pedidos'))
@@ -630,7 +636,7 @@ it.each(['provider_denied', 'provider_unavailable', 'addon_throttled'])(
     await act(() => result.current.chooseSource(2, 'de'))
     expect(attempts).toEqual([2])
     expect(result.current.source?.next).toBe(1)
-    expect(result.current.failure?.details).toContain(error)
+    expect(result.current.failure?.code).toBe(error)
   },
 )
 
@@ -1061,6 +1067,90 @@ it('plays the original track of a file with a dub, not the one the file starts (
   await act(async () => detach?.())
 })
 
+/** A film that plays, whose position saves answer `save`. */
+async function savesWith(save: () => Response, shared: boolean) {
+  let writes = 0
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (path.endsWith('resolver'))
+      return Response.json({
+        url: 'https://fixture.test/movie.mp4',
+        next: 1,
+        sources: [1],
+        remaining: 0,
+      })
+    if (typeof init.body !== 'string' || !init.body.includes('checkpoint'))
+      return Response.json({ position: 0, revisions: [0] })
+    writes++
+    return save()
+  })
+  const { result } = renderHook(() =>
+    usePlayer(
+      {
+        ...film,
+        shared: shared
+          ? {
+              session: 'evening',
+              viewers: [{ person: 'bruno', name: 'Bruno' }],
+            }
+          : undefined,
+      },
+      () => {},
+    ),
+  )
+  await act(() => result.current.play(0))
+  const video = document.createElement('video')
+  Object.defineProperties(video, {
+    readyState: { value: 4 },
+    currentTime: { value: 90, writable: true },
+    duration: { value: 6000 },
+  })
+  let detach: (() => void) | undefined
+  await act(async () => {
+    detach = result.current.attach(video)
+  })
+  await act(async () => video.dispatchEvent(new Event('loadedmetadata')))
+  // One of the moments that save, as a pause does.
+  await act(async () => window.dispatchEvent(new Event('online')))
+  expect(writes).toBe(1)
+  return { result, detach }
+}
+
+it.each([
+  [true, 'Este navegador não está mais na Casa.', ['signin']],
+  [false, 'Você não está mais nesta Casa.', []],
+])(
+  'ends the film when the Casa took her out (shared browser: %s)',
+  async (shared, message, actions) => {
+    const { result, detach } = await savesWith(
+      () => Response.json({ error: 'left' }, { status: 401 }),
+      shared,
+    )
+    expect(result.current.source).toBeUndefined()
+    expect(result.current.failure?.message).toContain(message)
+    expect(result.current.failure?.actions).toEqual(actions)
+    await act(async () => detach?.())
+  },
+)
+
+it.each([
+  [
+    'a session the server forgot',
+    () => Response.json({ error: 'unauthorized' }, { status: 401 }),
+  ],
+  ['a server that is down', () => new Response('<html>', { status: 503 })],
+  [
+    'a lost network',
+    (): Response => {
+      throw new TypeError('Failed to fetch')
+    },
+  ],
+])('keeps the film playing through %s', async (_, save) => {
+  const { result, detach } = await savesWith(save, true)
+  expect(result.current.source?.url).toBe('https://fixture.test/movie.mp4')
+  expect(result.current.failure).toBeUndefined()
+  await act(async () => detach?.())
+})
+
 it.each(['showing', 'disabled'])(
   'hands off the current external subtitle choice (%s)',
   async (mode) => {
@@ -1482,6 +1572,7 @@ it('tries a Fonte the viewer taps in the player, with its state and reason under
   vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
     if (url.startsWith('http://127.0.0.1')) throw new TypeError('refused')
     if (!url.endsWith('resolver')) return Response.json({ position: 0 })
+    if (asksForList(url, init)) return Response.json({})
     asked.push(JSON.parse(init?.body as string) as (typeof asked)[number])
     if (asked.length === 1) return fonteListing('peers')
     return new Promise<Response>((resolve) => (answer = resolve))
@@ -1563,6 +1654,7 @@ function termsServer() {
   const posted: { url: string; body: unknown }[] = []
   let accepted = false
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+    if (asksForList(url, init)) return Response.json({})
     const body: unknown =
       typeof init.body === 'string' ? JSON.parse(init.body) : null
     posted.push({ url, body })

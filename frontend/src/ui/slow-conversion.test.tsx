@@ -1,0 +1,504 @@
+// @vitest-environment happy-dom
+// A play whose server conversion says nothing for 2 s prepares the next source
+// beside it, and plays the first one ready (#3242).
+import { receiveFailures } from '@filmes/finder/failure-report'
+import { siteFailures } from '@filmes/finder/web-failure-report'
+import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
+import { film } from './film-props.fixture'
+
+type Body = Record<string, unknown> & { expectedFile?: string }
+const file = (next: number, id: string, audio = ['pt-BR']) => ({
+  next,
+  fileId: id.repeat(64),
+  resolution: 1080,
+  audio,
+  addons: ['torrentio'],
+})
+const [A, B, C] = ['a', 'b', 'c'].map((id) => id.repeat(64))
+
+let files: ReturnType<typeof file>[]
+let resolved: Body[]
+let conversions: AbortSignal[]
+let told: Body[]
+let reported: string[]
+/** What a request for one file waits for, and the files that do not open. */
+let holds: Map<string, Promise<void>>
+let gone: Set<string>
+/** Files whose converted version the server says there is none of. */
+let unconverted: Set<string>
+/** The file of an addon still searching, and when it answers (#3239). */
+let late: { file: ReturnType<typeof file>; arrives: Promise<void> } | undefined
+
+const answer = (given: ReturnType<typeof file>) =>
+  Response.json({
+    ...given,
+    url: `https://link.example/${given.next}`,
+    linkId: 'link' + given.next,
+    download: 'D' + given.next,
+    ...listing(files),
+    more: late && true,
+  })
+const listing = (all: typeof files) => ({
+  sources: all.map((f) => f.next),
+  sourceDetails: all,
+})
+
+/** The file a request names, the one she chose, or the best one left. */
+function wantedFile({ expectedFile, manual, from, failedFiles }: Body) {
+  if (expectedFile)
+    return [...files, ...(late ? [late.file] : [])].find(
+      (f) => f.fileId === expectedFile,
+    )
+  if (manual) return files[from as number]
+  return files.find((f) => !(failedFiles as string[]).includes(f.fileId))
+}
+
+const server: Record<
+  string,
+  (body: Body, init?: RequestInit) => Response | Promise<Response>
+> = {
+  falhas(body, init) {
+    if (init) reported.push((body.report as { code: string }).code)
+    return Response.json({ automatic: true })
+  },
+  desfecho(body) {
+    told.push(body)
+    return new Response(null, { status: 204 })
+  },
+  conversao(body, init) {
+    conversions.push(init!.signal!)
+    if (unconverted.has(body.download as string))
+      return Response.json({}, { status: 404 })
+    return new Promise<Response>(() => {})
+  },
+  async resolver(body) {
+    if (body.list) {
+      await late!.arrives
+      return Response.json(listing([...new Set([...files, late!.file])]))
+    }
+    resolved.push(body)
+    const chosen = wantedFile(body)
+    if (chosen) await holds.get(chosen.fileId)
+    return chosen && !gone.has(chosen.fileId)
+      ? answer(chosen)
+      : Response.json({ error: 'no_source' }, { status: 404 })
+  },
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  // happy-dom has none of the browser's names for a readyState.
+  Object.assign(HTMLMediaElement, { HAVE_METADATA: 1, HAVE_FUTURE_DATA: 3 })
+  localStorage.clear()
+  files = [file(1, 'a'), file(2, 'b'), file(3, 'c')]
+  resolved = []
+  conversions = []
+  told = []
+  reported = []
+  holds = new Map()
+  gone = new Set()
+  unconverted = new Set()
+  late = undefined
+  vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    const body = JSON.parse((init?.body as string) ?? '{}') as Body
+    const path = /\w+$/u.exec(url.split('?')[0]!)![0]
+    return (
+      server[path]?.(body, init) ??
+      Response.json({ position: 0, revisions: [1] })
+    )
+  })
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+/** An element whose stream has reached `readyState`. */
+function element(readyState = 4) {
+  const video = document.createElement('video')
+  Object.defineProperties(video, {
+    readyState: { configurable: true, value: readyState },
+    buffered: {
+      configurable: true,
+      value: { length: readyState > 1 ? 1 : 0, start: () => 0, end: () => 9 },
+    },
+    textTracks: {
+      value: Object.assign(new EventTarget(), { length: 0 }),
+    },
+  })
+  return video
+}
+
+const pass = (ms = 0) =>
+  act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+
+/** Presses play: the first source is on the screen, and its page asked the
+ * server to convert it. */
+async function open(props: FilmPlayerProps = film, play?: () => void) {
+  const { result, unmount } = renderHook(() => usePlayer(props, () => {}))
+  const player = () => result.current
+  await act(async () => (play ? play() : void player().play(0)))
+  await pass()
+  const video = element(0)
+  await act(async () => void player().attach(video))
+  const waits = (on = true) =>
+    act(async () => player().fileStart().converting?.(on))
+  return {
+    player,
+    unmount,
+    video,
+    waits,
+    /** Which file is on the screen, and which prepares beside it. */
+    files: () => [player().source?.fileId, player().replacement?.source.fileId],
+    /** The first source's first frame can show. */
+    firstReady: () =>
+      act(async () => void video.dispatchEvent(new Event('canplay'))),
+    besideReady: async () =>
+      act(async () => player().replacement!.check(element())),
+    besideFails: async () => act(async () => player().replacement!.check()),
+  }
+}
+
+it('after 2 s with no answer, the next source is prepared beside the first, which stays on the screen', async () => {
+  const { files, waits } = await open()
+  await waits()
+  await pass(1999)
+  expect(resolved).toHaveLength(1)
+  await pass(1)
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B])
+  expect(files()).toEqual([A, B])
+})
+
+it('a profile with no quality limit prepares one too', async () => {
+  const profile = { ...film.profile, maxResolution: 0 as const }
+  const { files, waits } = await open({ ...film, profile })
+  await waits()
+  await pass(2000)
+  expect(files()).toEqual([A, B])
+})
+
+it('the one beside plays once it is ready first, and the slow one goes without a word', async () => {
+  using _ = { [Symbol.dispose]: receiveFailures(siteFailures('v1')) }
+  const { player, files, waits, besideReady, unmount } = await open()
+  const slow = player().source!
+  void slow.converted!.ask()
+  await waits()
+  await pass(2000)
+  await pass(1000)
+  await besideReady()
+  expect(files()).toEqual([B, undefined])
+  expect(player().source?.replaced).toBeUndefined()
+  expect(player().source?.note).toBeUndefined()
+  expect(player().failure).toBeUndefined()
+  // Its question to the server ends with it, and is no failed step.
+  expect(conversions[0]!.aborted).toBe(true)
+  await pass()
+
+  // The play is timed once, from the tap, as what played came.
+  await act(async () => void player().attach(element()))
+  await act(async () => player().recovered())
+  const [timing, ...others] = told.filter((t) => 'stages' in t)
+  expect(others).toEqual([])
+  expect(timing).toMatchObject({
+    route: 'debrid',
+    stages: { list: 0, playerReady: 3000, firstFrame: 3000 },
+  })
+  expect(told.filter((t) => t.played === false)).toEqual([])
+  unmount()
+  await pass()
+  expect(told.filter((t) => 'stages' in t)).toHaveLength(1)
+  expect(reported).toEqual([])
+})
+
+it('the files of the addons still searching join the list of the one that took over', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  late = { file: file(4, 'd'), arrives: promise }
+  const { player, files, waits, besideReady } = await open()
+  await waits()
+  await pass(2000)
+  await besideReady()
+  expect(player().source?.sources).toEqual([1, 2, 3])
+  resolve()
+  await pass()
+  expect(files()).toEqual([B, undefined])
+  expect(player().source).toMatchObject({ next: 2, sources: [1, 2, 3, 4] })
+})
+
+/** The first source on the screen, and a file that plays by itself come late
+ * to its list. */
+async function openWithLate() {
+  const alone = { ...file(4, 'd'), selfSufficient: true }
+  late = { file: alone, arrives: Promise.resolve() }
+  const opened = await open()
+  // It joins the list, and what plays stays.
+  expect(opened.player().source).toMatchObject({
+    fileId: A,
+    sources: [1, 2, 3, 4],
+  })
+  return { ...opened, alone: alone.fileId }
+}
+
+it('a late file that plays by itself is the one prepared beside a slow conversion', async () => {
+  const { files, waits, alone } = await openWithLate()
+  await waits()
+  await pass(2000)
+  expect(files()).toEqual([A, alone])
+})
+
+it('at a quality she picked, a smaller file that plays by itself waits its turn (#3240)', async () => {
+  files = files.map((f) => ({ ...f, resolution: 2160 }))
+  const { player, files: shown, waits, alone } = await openWithLate()
+  await act(async () => void player().chooseQuality(2160))
+  await pass()
+  expect(resolved.at(-1)).toMatchObject({ pickedQuality: true })
+  await waits()
+  await pass(2000)
+  expect(shown()).toEqual([A, B])
+  expect(player().source?.sourceDetails?.at(-1)?.fileId).toBe(alone)
+})
+
+it('a late file that plays by itself is the first to follow a source that fails', async () => {
+  const { player, files, alone } = await openWithLate()
+  await act(async () => void player().play(1, true))
+  await pass()
+  expect(files()).toEqual([alone, undefined])
+})
+
+it('a file in her language that arrives late is prepared beside a slow one with nothing else in it (#3359)', async () => {
+  files = [file(1, 'a'), file(2, 'b', ['en'])]
+  const { promise, resolve } = Promise.withResolvers<void>()
+  late = { file: file(3, 'c'), arrives: promise }
+  const { files: shown, waits, besideReady } = await open()
+  await waits()
+  await pass(3000)
+  expect(resolved).toHaveLength(1)
+  files.push(late.file)
+  resolve()
+  await pass()
+  // The list is on the page: it is looked at again.
+  await pass()
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, C])
+  expect(shown()).toEqual([A, C])
+  await besideReady()
+  expect(shown()).toEqual([C, undefined])
+})
+
+it('a late file takes its turn after the ones already being prepared, none of them asked for again (#3359)', async () => {
+  files = [file(1, 'a'), file(2, 'b')]
+  const { promise, resolve } = Promise.withResolvers<void>()
+  late = { file: file(3, 'c'), arrives: promise }
+  const { files: shown, waits, besideFails } = await open()
+  await waits()
+  await pass(2000)
+  expect(shown()).toEqual([A, B])
+  files.push(late.file)
+  resolve()
+  await pass()
+  expect(shown()).toEqual([A, B])
+  await besideFails()
+  await pass()
+  expect(shown()).toEqual([A, C])
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B, C])
+})
+
+it('the one beside is asked for with the quality she picked, as the list was (#3359)', async () => {
+  const profile = { ...film.profile, maxResolution: 2160 as const }
+  let choose: (() => Promise<void>) | undefined
+  const { player, waits } = await open({ ...film, profile }, () => choose?.())
+  choose = () => player().chooseQuality(2160)
+  await act(async () => choose!())
+  await waits()
+  await pass(2000)
+  expect(resolved.map((r) => [r.expectedFile, r.pickedQuality])).toEqual([
+    [undefined, true],
+    [B, true],
+  ])
+  expect(resolved[1]!.play).toBe(resolved[0]!.play)
+})
+
+it('the one beside is asked for without the language she stopped waiting for, as the list was (#3359)', async () => {
+  const { promise } = Promise.withResolvers<void>()
+  holds.set(A, promise)
+  const { player, waits } = await open()
+  holds.clear()
+  await act(async () => player().watchAnotherLanguage?.())
+  await waits()
+  await pass(2000)
+  const [, first, second] = resolved
+  expect(first!.avoidAudio).toBe('pt-BR')
+  expect([second!.expectedFile, second!.avoidAudio]).toEqual([B, 'pt-BR'])
+})
+
+it('a conversion that answers within 2 s asks for nothing else', async () => {
+  const { player, files, waits } = await open()
+  await waits()
+  await pass(1900)
+  // Film arrived; its first frame is still on the way.
+  await act(async () => void player().attach(element(2)))
+  await pass(60_000)
+  expect(resolved).toHaveLength(1)
+  expect(files()).toEqual([A, undefined])
+})
+
+it('a file the page stops waiting to have converted asks for nothing else', async () => {
+  const { waits } = await open()
+  await waits()
+  await pass(1000)
+  await waits(false)
+  await pass(60_000)
+  expect(resolved).toHaveLength(1)
+})
+
+it('the first one ready first keeps playing, and the one beside is let go of', async () => {
+  const { player, files, waits, firstReady } = await open()
+  await waits()
+  await pass(2000)
+  const beside = player().replacement!.source
+  void beside.converted!.ask()
+  await firstReady()
+  expect(files()).toEqual([A, undefined])
+  expect(conversions.at(-1)!.aborted).toBe(true)
+  await pass(120_000)
+  expect(files()).toEqual([A, undefined])
+  expect(resolved).toHaveLength(2)
+})
+
+it('the request for the one beside ends when the first is ready before its answer', async () => {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  holds.set(B!, promise)
+  const { files, waits, firstReady } = await open()
+  await waits()
+  await pass(2000)
+  await firstReady()
+  resolve()
+  await pass(1000)
+  expect(files()).toEqual([A, undefined])
+})
+
+it('one that does not open beside gives its turn to the next, and is not tried again', async () => {
+  gone.add(B!)
+  files.push(file(4, 'd'))
+  const { files: shown, waits, besideFails, besideReady } = await open()
+  await waits()
+  await pass(2000)
+  expect(shown()).toEqual([A, C])
+  await besideFails()
+  await pass()
+  expect(shown()).toEqual([A, 'd'.repeat(64)])
+  await besideReady()
+  expect(shown()).toEqual(['d'.repeat(64), undefined])
+})
+
+it('when the slow one fails, the player waits for the one on its way instead of asking again', async () => {
+  const { player, files, waits, besideReady } = await open()
+  await waits()
+  await pass(2000)
+  await act(() => player().play(1, true))
+  expect(player().failure).toBeUndefined()
+  expect(player().recovering).not.toBe('')
+  expect(resolved).toHaveLength(2)
+  await besideReady()
+  expect(files()).toEqual([B, undefined])
+  expect(player().source?.replaced).toBe(true)
+  expect(player().recovering).toBe('')
+  expect(resolved).toHaveLength(2)
+})
+
+it('when both fail, the search goes on past them', async () => {
+  files = files.slice(0, 2)
+  const { player, waits, besideFails } = await open()
+  await waits()
+  await pass(2000)
+  await act(() => player().play(1, true))
+  await besideFails()
+  await pass(1000)
+  expect(player().replacement).toBeUndefined()
+  expect(player().failure?.message).toContain(
+    'As tentativas automáticas terminaram',
+  )
+})
+
+it('only a source in her language is prepared beside one that has it', async () => {
+  files = [file(1, 'a'), file(2, 'b', ['en']), file(3, 'c', ['en', 'pt-BR'])]
+  unconverted.add('D3')
+  const { player, files: shown, waits } = await open()
+  await waits()
+  await pass(2000)
+  // Without its converted version, the third plays a track nobody knows.
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, C])
+  expect(shown()).toEqual([A, undefined])
+  expect(player().failure).toBeUndefined()
+})
+
+it('one that turns out to play another language beside is not taken for hers', async () => {
+  const { player, files, waits } = await open()
+  await waits()
+  await pass(2000)
+  await act(async () => player().fileStart(B).unheard('pt-br'))
+  await pass()
+  expect(files()).toEqual([A, C])
+  expect(player().languageElsewhere).toBeUndefined()
+})
+
+it('a source in another language waits for the one in hers being prepared beside it', async () => {
+  const { player, waits, besideFails } = await open()
+  await waits()
+  await pass(2000)
+  let over = false
+  void player()
+    .fileStart()
+    .besideOver()
+    ?.then(() => (over = true))
+  await besideFails()
+  expect(over).toBe(false)
+  await besideFails()
+  await pass()
+  expect(over).toBe(true)
+})
+
+it('a source she chose is not replaced, now or when it opens again', async () => {
+  const { player, files, waits, besideReady, unmount } = await open(
+    film,
+    undefined,
+  )
+  await act(async () => void player().chooseSource(2))
+  await pass()
+  await besideReady()
+  expect(files()).toEqual([B, undefined])
+  await act(async () => void player().attach(element(0)))
+  await waits()
+  await pass(10_000)
+  expect(resolved).toHaveLength(2)
+
+  await act(async () => void player().attach(element()))
+  await act(async () => player().recovered())
+  unmount()
+  resolved = []
+  const again = await open()
+  expect(again.files()[0]).toBe(B)
+  await again.waits()
+  await pass(10_000)
+  expect(resolved.filter((r) => r.expectedFile)).toEqual([])
+})
+
+it.each(['chooses another', 'cancels', 'leaves'])(
+  'nothing is left preparing when she %s',
+  async (how) => {
+    const { player, waits, unmount } = await open()
+    await waits()
+    await pass(2000)
+    void player().replacement!.source.converted!.ask()
+    if (how === 'chooses another')
+      await act(async () => void player().chooseSource(3))
+    else if (how === 'cancels')
+      await act(async () => player().stopRecovery(false))
+    else unmount()
+    await pass()
+    expect(conversions.at(-1)!.aborted).toBe(true)
+  },
+)

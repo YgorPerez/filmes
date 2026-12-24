@@ -1,5 +1,6 @@
 import { householdTvs, setHouseholdLogin } from '@filmes/engine'
 import { expect, test } from 'vite-plus/test'
+import { onAccessChange } from '../../server/access-changes'
 import {
   type Fixture,
   useFixture,
@@ -114,10 +115,36 @@ test('Limpar disconnects only the devices it listed, for a Dono of the Casa, fro
     to: '/tv?erro=casa',
   })
   expect(await later.list()).toMatchObject([{ id, unused: true }])
+  const told: string[] = []
+  onAccessChange((household) => told.push(household))
   expect(await clean()).toEqual({ to: technical + 'tecnicos&feito=limpos' })
+  expect(told).toEqual([tvCasa])
   expect((await later.open(deviceToken)).status).toBe(401)
   // Asked again, there is nothing left to disconnect, and it says nothing.
   expect(await clean()).toEqual({ to: technical + 'tecnicos' })
+})
+
+test('a device disconnected on its page has its live connection checked then', async () => {
+  const { pairing, engine, open, ...phone } = phones(useFixture())
+  const { id, deviceToken } = await phone.byCode()
+  const told: string[] = []
+  onAccessChange((household) => told.push(household))
+  const disconnect = (owner: typeof tvOwner) =>
+    tvAction(
+      {
+        headers: new Headers({ origin: tvOrigin }),
+        data: { household: tvCasa, device: id },
+      },
+      owner,
+      tvOrigin,
+      engine,
+      pairing,
+    )
+  await disconnect({ ...tvOwner, person: 'vera' })
+  expect(told).toEqual([])
+  await disconnect(tvOwner)
+  expect(told).toEqual([tvCasa])
+  expect((await open(deviceToken)).status).toBe(401)
 })
 
 test('a service’s refused form goes back to that service, and a removed one to the list', async () => {

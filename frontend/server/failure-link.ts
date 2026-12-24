@@ -19,6 +19,7 @@ import {
   reason,
   torrentLink,
 } from './real-debrid'
+import { takeEntry } from './check-entries'
 
 // A temporary Real-Debrid link to the file of a Relatório de falha (#2932), for an admin to repeat the failure on her
 // own PC. It is her own Casa's account, never the one of whoever reported. The key stays here, and the link leaves
@@ -52,7 +53,10 @@ async function openedFile(key: string, file: File, signal: AbortSignal) {
   const { data } = await call(key, signal, 'info', 'torrents?limit=5000')
   const rows = (data.rows ?? []) as { hash?: unknown; id?: unknown }[]
   const had = rows.find((row) => String(row.hash).toLowerCase() === hash)
-  if (typeof had?.id === 'string')
+  if (
+    typeof had?.id === 'string' &&
+    (await takeEntry({ kind: 'torrents', id: had.id }))
+  )
     try {
       const link = await torrentLink(had.id, source, key, signal)
       return { ...link, torrent: '' }

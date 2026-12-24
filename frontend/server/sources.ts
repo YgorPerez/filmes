@@ -1,12 +1,18 @@
 // The torrents of a film or an episode, from every addon at once, merged by
 // infoHash and ranked for the device and the profile that asked.
+import { setImmediate as turn } from 'node:timers/promises'
 import { languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
+import { asKnown, knownSufficient } from './known-sufficient'
 import { withPublicTrackers } from './live-seeds'
 import { timed } from './playback-stages'
 import { playbackFile, rememberListing } from './playback-file'
-import type { PlaybackRoute, Standing } from './playback-aggregates'
+import type {
+  PlaybackContext,
+  PlaybackRoute,
+  Standing,
+} from './playback-aggregates'
 import {
   AddonFailure,
   MAX_TRACKERS,
@@ -19,8 +25,11 @@ import { object } from '#/platform/is-object'
 
 const kept = 30 * 60_000
 const throttled = 60_000
+/** No addon answers a search given less time than this. */
+const WORTH_ASKING_MS = 1000
 const answers = new Map<string, { expires: number; streams: Stream[] }>()
-const pending = new Map<string, Promise<Stream[]>>()
+type Search = { listing: Promise<Stream[]>; began: number }
+const pending = new Map<string, Search>()
 const resting = new Map<string, number>()
 
 /** Forgets every cached answer and throttle: for tests. */
@@ -30,6 +39,9 @@ export function forgetAddonAnswers() {
   resting.clear()
 }
 
+/** Whether the addon asked for a pause. */
+const rests = ({ name }: Addon) => (resting.get(name) ?? 0) > Date.now()
+
 async function ask(
   addon: Addon,
   media: Media,
@@ -37,40 +49,57 @@ async function ask(
   refresh: boolean,
 ) {
   const now = Date.now()
-  if ((resting.get(addon.name) ?? 0) > now)
-    throw new AddonFailure('addon_throttled')
+  if (rests(addon)) throw new AddonFailure('addon_throttled')
   const ref = addon.name + ' ' + resource(media)
   const cached = answers.get(ref)
   if (!refresh && cached && cached.expires > now) return cached.streams
   // Only the public listing is shared. Ranking, authorization and the
   // provider URL still belong to each playback request.
-  // An answer already here costs nothing, and says nothing of the addon.
-  return timed(
-    'addon-' + addon.name,
-    () => pending.get(ref) ?? listStreams(addon, media, signal, ref, now),
-  )
+  // An answer already here costs nothing, and says nothing of the addon; nor
+  // does the rest of a search another request began, which times it (#3239).
+  const search = (until: AbortSignal) =>
+    timed('addon-' + addon.name, () => listStreams(addon, media, until, ref))
+  const running = pending.get(ref)
+  if (!running) return search(signal)
+  const ahead = now - running.began
+  return running.listing.catch((error: unknown) => {
+    if (ahead < WORTH_ASKING_MS || rests(addon)) throw error
+    return askedAgain(ref, search, signal, ahead)
+  })
 }
+
+/** What a request that joined a search already on its way does when it fails:
+ * its own would still have the time that one was `ahead`, so a play is no
+ * worse off for the list its page asked before the tap (#3241). */
+const askedAgain = (
+  ref: string,
+  search: (until: AbortSignal) => Promise<Stream[]>,
+  signal: AbortSignal,
+  ahead: number,
+) =>
+  pending.get(ref)?.listing ??
+  search(AbortSignal.any([signal, AbortSignal.timeout(ahead)]))
 
 async function listStreams(
   addon: Addon,
   media: Media,
   signal: AbortSignal,
   ref: string,
-  now: number,
 ) {
+  const began = Date.now()
   const listing = addon.streams(media, signal)
-  pending.set(ref, listing)
+  pending.set(ref, { listing, began })
   try {
     const streams = await listing
     if (answers.size >= 500) answers.delete(answers.keys().next().value!)
-    answers.set(ref, { expires: now + kept, streams })
+    answers.set(ref, { expires: began + kept, streams })
     return streams
   } catch (error) {
     if (error instanceof AddonFailure && error.message === 'addon_throttled')
-      resting.set(addon.name, now + throttled)
+      resting.set(addon.name, began + throttled)
     throw error
   } finally {
-    if (pending.get(ref) === listing) pending.delete(ref)
+    if (pending.get(ref)?.listing === listing) pending.delete(ref)
   }
 }
 
@@ -99,21 +128,16 @@ function merged(known: Stream, stream: Stream): Stream {
   } as Stream
 }
 
-/** Every addon's streams, one per infoHash: the first addon to list a torrent
- * keeps it, and the others add their seeds, audio languages, names and what
- * it lacked to it. Each keeps its trackers beside the public ones, which find
- * it peers sooner (#2814). Only every addon failing fails the list. */
-export async function discover(
-  media: Media,
-  signal: AbortSignal,
-  from: readonly Addon[] = listed,
-  refresh = false,
-) {
-  const replies = await Promise.allSettled(
-    from.map((addon) => ask(addon, media, signal, refresh)),
-  )
+type Replies = (PromiseSettledResult<Stream[]> | undefined)[]
+
+/** The streams of the addons that answered, one per infoHash: the first
+ * addon to list a torrent keeps it, and the others add their seeds, audio
+ * languages, names and what it lacked to it. Each keeps its trackers beside
+ * the public ones, which find it peers sooner (#2814). */
+function listing(replies: Replies) {
   const found = new Map<string, Stream>()
   for (const reply of replies) {
+    if (!reply) continue
     if (reply.status === 'rejected') {
       if (reply.reason instanceof AddonFailure) continue
       throw reply.reason
@@ -123,11 +147,48 @@ export async function discover(
       found.set(stream.hash, known ? merged(known, stream) : { ...stream })
     }
   }
-  if (!replies.some((r) => r.status === 'fulfilled'))
-    throw new AddonFailure('addon_unavailable')
-  const streams = [...found.values()].map(withPublicTrackers)
-  rememberListing(media.film, streams)
-  return streams
+  return [...found.values()].map(withPublicTrackers)
+}
+
+/** The addons' streams once they are `enough`, else once every addon
+ * answered (#3239), with how many are still `waiting`. Those go on by
+ * themselves, and a later request finds their answers. Only every addon
+ * failing fails the list. */
+export async function discoverUntil(
+  media: Media,
+  signal: AbortSignal,
+  from: readonly Addon[] = listed,
+  refresh = false,
+  enough?: (streams: Stream[]) => boolean,
+) {
+  const replies: Replies = from.map(() => undefined)
+  const waiting = () => replies.filter((r) => r === undefined).length
+  const early = Promise.withResolvers<{ streams: Stream[]; waiting: number }>()
+  let over = false
+  const every = Promise.all(
+    from.map(async (addon, i) => {
+      const work = ask(addon, media, signal, refresh)
+      const [reply] = await Promise.allSettled([work])
+      replies[i] = reply
+      if (!enough || reply.status === 'rejected') return
+      // Answers already here come in together.
+      await turn()
+      if (over || !waiting()) return
+      const streams = listing(replies)
+      if (!enough(streams)) return
+      over = true
+      early.resolve({ streams, waiting: waiting() })
+    }),
+  ).then(() => {
+    const streams = listing(replies)
+    if (!replies.some((r) => r?.status === 'fulfilled'))
+      throw new AddonFailure('addon_unavailable')
+    return { streams, waiting: 0 }
+  })
+  const found = await Promise.race([early.promise, every])
+  over = true
+  rememberListing(media.film, found.streams)
+  return found
 }
 
 export type Ranking = {
@@ -142,6 +203,11 @@ export type Ranking = {
   avoidAudio?: string
   /** The device's maximum height; none prefers the highest. */
   cap?: number
+  /** What asks, when it says (#2594): a phone prefers 1080p (#3240). */
+  device?: PlaybackContext['device']
+  /** She picked a quality above 1080p in the player for this play: the
+   * highest leads, whatever would start sooner (#3240). */
+  pickedQuality?: boolean
   /** A browser asks: it opens MP4 and WebM, not MKV or AVI. */
   browser?: boolean
   /** The browser's computer runs the Motor do filmes with ffmpeg, which
@@ -211,6 +277,12 @@ export type Capabilities = {
   audio?: readonly string[]
   /** Video codecs it decodes, and `DV` for Dolby Vision; none said, any. */
   video?: readonly string[]
+  /** Containers it opens by itself from a link the page cannot read, by
+   * extension (`mkv`, #3110). Only `self-sufficient.ts` reads this and the
+   * next; an older page says neither. */
+  nativeContainers?: readonly string[]
+  /** Whether the page has the Extensão do Finder, which reads any link. */
+  extension?: boolean
 }
 
 const words = (value: unknown): value is string[] =>
@@ -223,7 +295,15 @@ const words = (value: unknown): value is string[] =>
 export function capabilitiesOf(value: unknown): Capabilities | undefined {
   if (!object(value)) return undefined
   const { repackage, convertAudio, convertVideo, audio, video } = value
-  const lists = [repackage, convertAudio, convertVideo, audio, video]
+  const { nativeContainers, extension } = value
+  const lists = [
+    repackage,
+    convertAudio,
+    convertVideo,
+    audio,
+    video,
+    nativeContainers,
+  ]
   if (!lists.every((list) => list === undefined || words(list)))
     return undefined
   return {
@@ -233,6 +313,8 @@ export function capabilitiesOf(value: unknown): Capabilities | undefined {
     convertLinks: value.convertLinks === true || undefined,
     audio: audio as string[] | undefined,
     video: video as string[] | undefined,
+    nativeContainers: nativeContainers as string[] | undefined,
+    extension: typeof extension === 'boolean' ? extension : undefined,
   }
 }
 
@@ -419,6 +501,45 @@ const speaks = (s: Stream, language: string | readonly string[]) =>
         (wanted === 'en' && s.assumedEnglish === true),
     )
 
+/** Whether it is in the language to play in: the requested one, or any but
+ * the one she stopped waiting for. */
+const wanted = (
+  s: Stream,
+  language: string | readonly string[],
+  { avoidAudio }: Ranking,
+) => (avoidAudio ? !speaks(s, avoidAudio) : speaks(s, language))
+
+/** Outside a browser, a file Real-Debrid already holds leads a torrent of
+ * higher quality from 1080p up (#3240). */
+const heldInFullHd = (
+  s: Stream,
+  route: PlaybackRoute,
+  language: string | readonly string[],
+  ranking: Ranking,
+) =>
+  !ranking.browser &&
+  !ranking.pickedQuality &&
+  route === 'debrid' &&
+  (s.resolution ?? 0) >= 1080 &&
+  held(s, ranking) &&
+  wanted(s, language, ranking)
+
+/** Known to play by itself, it goes ahead of better pictures (#3315), unless
+ * she picked a quality it does not have (#3240). */
+const leadsAlone = (
+  { resolution = 0 }: Stream,
+  { pickedQuality, cap = Infinity }: Ranking,
+) => !pickedQuality || resolution >= cap
+
+/** The highest first; on a phone 1080p leads, then the highest (#3240). */
+const qualityOrder = (
+  { resolution = 0 }: Stream,
+  { device, pickedQuality }: Ranking,
+) =>
+  device === 'phone' && !pickedQuality && resolution === 1080
+    ? -Infinity
+    : -resolution
+
 /** A browser reaches the BitTorrent peers of few releases (#2638): in the
  * requested language, one that arrives at once leads the rest, a file
  * Real-Debrid already holds over HTTP, or one the device already received.
@@ -459,6 +580,27 @@ function routesOf(s: Stream, ranking: Ranking): PlaybackRoute[] {
   return ranking.independent?.(s) ? ['debrid', 'torrent'] : ['debrid']
 }
 
+/** Whether the device plays the stream, by any of its routes. A browser on a
+ * Casa without Real-Debrid plays only what its own peers reach (#2573). */
+const playsHere = (s: Stream, ranking: Ranking) =>
+  ranking.browser && !ranking.debrid
+    ? ranking.independent?.(s) === true && browserOpens(s, ranking.capabilities)
+    : routesOf(s, ranking).some((r) => delivery(s, ranking, r) !== undefined)
+
+/** Whether the stream is reason enough not to wait for the other addons
+ * (#3239): it plays on the device, in the wanted language, at 1080p or more,
+ * or at the quality she picked above it for this play (#3240), or at what she
+ * limits the play to when that is less. */
+export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
+  const { requestedAudio, language, pickedQuality, cap = 2160 } = ranking
+  const least = pickedQuality ? cap : Math.min(1080, cap)
+  return (
+    (s.resolution ?? 0) >= Math.min(least, limit) &&
+    wanted(s, requestedAudio ?? language, ranking) &&
+    (s.selfSufficient === true || playsHere(s, ranking))
+  )
+}
+
 const NEUTRAL = [0, 0] as const
 
 const before = (a: readonly number[], b: readonly number[]) => {
@@ -466,44 +608,57 @@ const before = (a: readonly number[], b: readonly number[]) => {
   return 0
 }
 
+type Ranked = Stream & {
+  route?: 'torrent'
+  /** Known to play by itself for whoever asks (`known-sufficient.ts`). */
+  selfSufficient?: true
+}
+
 /** The order source choice follows (#2575): plays on this device > audio in
- * the requested language, else the profile's > sustainable by what the device
- * saw > for a browser, held by Real-Debrid or already received (#2638) >
- * quality > nothing to convert > the throughput and peers the device
+ * the requested language, else the profile's > known to play by itself in it,
+ * on the website alone (#3315), below a quality she picked only between equal
+ * pictures (#3240) > sustainable by what the device
+ * saw > held by Real-Debrid from 1080p up (#3240); for a browser, held at any
+ * quality or already received (#2638) > quality, 1080p first on a phone
+ * (#3240) > nothing to convert > the throughput and peers the device
  * saw > how often and how soon the provider's files played on comparable
- * devices (#2576) > already cached in Real-Debrid, a tie-break only (#2567) >
+ * devices (#2576) > already cached in Real-Debrid, below 1080p a tie-break only (#2567) >
  * more seeds. No provider ranks ahead by itself. Ties keep the addons' order.
  * A stream the device can also play itself on a Casa with Real-Debrid ranks
  * by the better of the two routes, and says when that is its own peers
  * (`route: 'torrent'`, #2578); a full tie, with nothing Real-Debrid holds to
  * break it, goes by the device's peers, which need nothing fetched first. */
-export function rank(
-  streams: readonly Stream[],
-  ranking: Ranking,
-): (Stream & { route?: 'torrent' })[] {
+export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
   const language = ranking.requestedAudio ?? ranking.language
-  const { avoidAudio } = ranking
   const standing = standingOf(ranking)
-  const key = (s: Stream, route: PlaybackRoute, compared = true) => {
-    const way = delivery(s, ranking, route)
+  const known = ranking.debrid ? knownSufficient(streams, ranking) : undefined
+  const key = (s: Ranked, route: PlaybackRoute, compared = true) => {
+    // Only as Real-Debrid's link does the browser open it by itself.
+    const alone = route === 'debrid' && s.selfSufficient === true
+    const way = alone ? 'direct' : delivery(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
     return [
       last(way === undefined),
-      last(avoidAudio ? speaks(s, avoidAudio) : !speaks(s, language)),
+      last(!wanted(s, language, ranking)),
+      last(!(alone && leadsAlone(s, ranking))),
       last(!sustainable(s, seen)),
-      last(!readyInBrowser(s, route, language, ranking, seen)),
-      -(s.resolution ?? 0),
+      last(
+        !heldInFullHd(s, route, language, ranking) &&
+          !readyInBrowser(s, route, language, ranking, seen),
+      ),
+      qualityOrder(s, ranking),
+      last(!alone),
       last(way === 'converted'),
       ...seenOrder(seen),
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
-      // What Real-Debrid already holds only breaks a tie (#2567).
+      // Below 1080p, what Real-Debrid already holds only breaks a tie (#2567).
       last(route !== 'debrid' || !held(s, ranking)),
       -(s.seeds ?? 0),
     ]
   }
   /** The better route of a stream both reach. History decides between them
    * only when both routes have it: a route nobody played is not worse. */
-  const routeOf = (s: Stream): PlaybackRoute => {
+  const routeOf = (s: Ranked): PlaybackRoute => {
     const routes = routesOf(s, ranking)
     if (routes.length === 1) return routes[0]!
     const provider = s.addons[0] ?? ''
@@ -520,7 +675,9 @@ export function rank(
     .filter(
       (s) => ranking.cap === undefined || (s.resolution ?? 0) <= ranking.cap,
     )
-    .map((stream) => {
+    .map((listed) => {
+      const heard = known?.get(listed)
+      const stream: Ranked = heard ? asKnown(listed, heard) : listed
       const route = routeOf(stream)
       return { stream, route, key: key(stream, route) }
     })

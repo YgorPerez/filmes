@@ -3,7 +3,8 @@
 // the next. The best ready source starts; a worse one ready in the same
 // language waits at most GRACE_MS for a better one still preparing, and
 // starts sooner if that one fails. What lost is cancelled, and a late answer
-// changes nothing. The web player and the TV share it, with their own timers.
+// changes nothing. The app replays these timelines in Kotlin (SourceRaceTest),
+// where a source in the language the play wants does not wait (#3243).
 
 /** How long a ready source waits for a better one in its language. */
 export const GRACE_MS = 5_000
@@ -32,6 +33,9 @@ export type SourceRace<C, T> = {
   timers?: Timers
   /** How many prepare at once. */
   atOnce?: number
+  /** Given a way to add candidates that turned up while it runs (#3359): they
+   * go after the others, and what is preparing goes on. Too late, nothing. */
+  joinable?: (join: (late: readonly C[]) => void) => void
 }
 
 /** No candidate opened: the last failure is its cause. */
@@ -53,7 +57,7 @@ export const browserTimers: Timers = {
 }
 
 export function raceSources<C, T>({
-  candidates,
+  candidates: first,
   prepare,
   sameLanguage,
   fatal = () => false,
@@ -62,7 +66,9 @@ export function raceSources<C, T>({
   signal,
   timers = browserTimers,
   atOnce = PREPARED_AT_ONCE,
+  joinable,
 }: SourceRace<C, T>): Promise<{ candidate: C; value: T }> {
+  const candidates = [...first]
   const states: State<T>[] = candidates.map(() => ({ status: 'idle' }))
   type Won = { candidate: C; value: T }
   let resolve!: (won: Won) => void
@@ -149,5 +155,11 @@ export function raceSources<C, T>({
   signal?.addEventListener('abort', cancel, { once: true })
   if (!candidates.length) finish(undefined, new Exhausted(undefined))
   else launch()
+  joinable?.((late) => {
+    if (done) return
+    candidates.push(...late)
+    states.push(...late.map(() => ({ status: 'idle' as const })))
+    launch()
+  })
   return promise
 }

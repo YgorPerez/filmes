@@ -203,6 +203,8 @@ export function preload(file: string): string[] {
     'drawn-picture.e2e.ts',
     'extension.e2e.ts',
     'sustained-playback.e2e.ts',
+    'self-sufficient.e2e.ts',
+    'ask-first.e2e.ts',
   ].includes(file)
     ? ['--import', './e2e/live-clock.ts']
     : []
