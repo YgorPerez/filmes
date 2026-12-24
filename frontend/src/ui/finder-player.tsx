@@ -8,13 +8,12 @@ import { episodeLine, watchLoading, type Wait } from './player-loading'
 import { askingOver } from './asking-over'
 import { reveal, tap } from './player-frame'
 import { PlayerLoading, Searching } from './player-loading-screen'
+import { DetailsBody, PanelButton } from './player-panels'
 import {
   chosen,
   control,
-  DetailsBody,
   nextLabel,
   optionsLabel,
-  PanelButton,
   panelTitle,
   qualityGroup,
   qualityRow,
@@ -22,7 +21,7 @@ import {
   usePanel,
   voiceLabel,
   type PanelKind,
-} from './player-panels'
+} from './player-choices'
 import { openStorage } from './billboard-marks'
 import {
   lazy,
@@ -2359,6 +2358,15 @@ function useEpisodeActions(source: Source, advance: Props['advance']) {
   return { episodes, gapRequest, requestNext }
 }
 
+/** The panel over the film: one the loading screen opened is drawn there
+ * until the first frame. */
+function useFilmPanel(wait: Wait, opening: boolean) {
+  const { leave } = wait
+  useEffect(() => leave, [leave])
+  const panel = opening && wait.panel?.opening ? undefined : wait.panel
+  return { ...usePanel(wait), panel }
+}
+
 function PlaybackControls({
   frame,
   opening,
@@ -2378,10 +2386,7 @@ function PlaybackControls({
     source,
     advance,
   )
-  const { open, close } = usePanel(wait)
-  const { leave } = wait
-  useEffect(() => leave, [leave])
-  const panel = opening && wait.panel?.opening ? undefined : wait.panel
+  const { panel, open, close } = useFilmPanel(wait, opening)
   const [report, setReport] = useState<ReactNode>()
   return (
     <>
@@ -2427,6 +2432,19 @@ function PlaybackControls({
 function preload() {
   return undefined
 }
+
+/** What the loading screen says, or null under the film. A source swapped on
+ * its own, or a start over that saves nothing, is said before the step
+ * (#2092). */
+function loadingStatus(
+  { selectedSource, recovering }: PlayerControls,
+  { note }: Source,
+  step: string | null,
+) {
+  if (!selectedSource && recovering) return recovering
+  return step && note ? note + ' · ' + step : step
+}
+
 function Skin(props: Props & StyledChoice & { wait: Wait }) {
   const picture = usePicture(props.film)
   const { source, player, details } = props
@@ -2442,11 +2460,7 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
     backdrop: details?.backdrop,
   })
   const { step, drawing } = useLoading(video)
-  // A source swapped on its own, or a start over that saves nothing, is said
-  // before the step (#2092).
-  const status =
-    (!player.selectedSource && player.recovering) ||
-    (step && (source.note ? source.note + ' · ' + step : step))
+  const status = loadingStatus(player, source, step)
   useDrawnStart(video, drawing, player.recovered)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)

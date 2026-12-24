@@ -6,15 +6,7 @@ import {
   SpeedIcon,
 } from '@videojs/react/icons'
 import type { FilmPlayerProps, usePlayer } from '@filmes/finder/web-player'
-import {
-  PLAYER_BAR_ACTIONS,
-  optionRowLabel,
-} from '@filmes/finder/player-options'
-import {
-  LANGUAGES,
-  PLAYBACK_QUALITIES,
-  PREFERRED_AUDIO,
-} from '@filmes/finder/settings'
+import { LANGUAGES, PREFERRED_AUDIO } from '@filmes/finder/settings'
 import { starsLabel } from '@filmes/finder/stars'
 import { Icon, InlineIcon } from './ds/icons'
 import {
@@ -25,37 +17,34 @@ import {
   type PanelGroup,
   type PlayingFact,
 } from './finder-player-panel'
-import { PlayerMenu, type MenuRow } from './finder-player-menu'
-import { tap } from './player-frame'
-import { episodeLine, type OpenPanel, type Wait } from './player-loading'
+import { PlayerMenu } from './finder-player-menu'
+import {
+  control,
+  focusOpener,
+  optionsLabel,
+  panelTitle,
+  qualityGroup,
+  qualityRow,
+  subtitlesLabel,
+  usePanel,
+  voiceLabel,
+  type PanelKind,
+} from './player-choices'
+import { episodeLine, type Wait } from './player-loading'
 
 // The player's panel buttons, and the panels it has before its film (#3466):
 // the loading screen draws these same buttons where the player has them, so
 // nothing moves as the first frame comes. In the small chunk of
 // player-loading-screen.tsx.
 
-export const control = tap + ' size-11 [&_svg]:size-6'
-
-export const [
-  nextLabel,
-  episodesLabel,
-  voiceLabel,
-  subtitlesLabel,
-  optionsLabel,
-] = PLAYER_BAR_ACTIONS
-
-export type PanelKind = OpenPanel['kind']
-
-const BUTTONS: Record<PanelKind, { label: string; icon: ReactNode }> = {
-  episodes: { label: episodesLabel, icon: <Icon name="list" /> },
-  voice: { label: voiceLabel, icon: <SpeechIcon /> },
-  subtitles: { label: subtitlesLabel, icon: <CaptionsOnIcon /> },
-  details: { label: 'Detalhes', icon: <InlineIcon name="info" /> },
-  options: { label: optionsLabel, icon: <GearIcon /> },
-  speed: { label: optionRowLabel('speed'), icon: <SpeedIcon /> },
+const ICONS: Record<PanelKind, ReactNode> = {
+  episodes: <Icon name="list" />,
+  voice: <SpeechIcon />,
+  subtitles: <CaptionsOnIcon />,
+  details: <InlineIcon name="info" />,
+  options: <GearIcon />,
+  speed: <SpeedIcon />,
 }
-
-export const panelTitle = (kind: PanelKind) => BUTTONS[kind].label
 
 /** A button that opens a panel. */
 export function PanelButton({
@@ -65,7 +54,7 @@ export function PanelButton({
   kind: PanelKind
   open: (kind: PanelKind) => void
 }) {
-  const { label, icon } = BUTTONS[kind]
+  const label = panelTitle(kind)
   return (
     <button
       type="button"
@@ -77,56 +66,10 @@ export function PanelButton({
       onClick={() => open(kind)}
       className={control}
     >
-      {icon}
+      {ICONS[kind]}
     </button>
   )
 }
-
-/** The focus goes to the button of `kind` on the screen: the one pressed may
- * have left with the loading screen. */
-function focusOpener(kind: PanelKind) {
-  const buttons = document.querySelectorAll<HTMLElement>(
-    `[data-opens="${kind}"]`,
-  )
-  Array.from(buttons)
-    .find((button) => !button.closest('[hidden]'))
-    ?.focus()
-}
-
-/** The panel that is open. Closing it gives the focus back to its button. */
-export function usePanel({ panel, show }: Wait, opening = false) {
-  return {
-    // Its own button closes it too, as a tap outside does.
-    open: (kind: PanelKind) =>
-      show(panel?.kind === kind ? undefined : { kind, opening }),
-    close: () => {
-      show(undefined)
-      if (panel) focusOpener(panel.kind)
-    },
-  }
-}
-
-export const qualityGroup = (
-  { maxResolution }: Pick<ReturnType<typeof usePlayer>, 'maxResolution'>,
-  choose: (quality: number) => void,
-): PanelGroup => ({
-  label: optionRowLabel('quality'),
-  value: String(maxResolution),
-  choices: PLAYBACK_QUALITIES,
-  empty: '',
-  choose: (value) => choose(Number(value)),
-})
-
-/** The current choice's label, for the row of Opções that opens the list. */
-export const chosen = (group: PanelGroup) =>
-  group.choices.find((choice) => choice.value === group.value)?.label
-
-export const qualityRow = (quality: PanelGroup): MenuRow => ({
-  label: quality.label,
-  value: chosen(quality),
-  icon: <Icon name="film" size={20} />,
-  list: quality,
-})
 
 export type About = Pick<FilmPlayerProps, 'details' | 'episode'> & {
   /** Leaves the player for the title's page. */

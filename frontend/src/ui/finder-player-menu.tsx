@@ -1,7 +1,6 @@
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import type { Source } from '@filmes/finder/web-player'
 import {
-  useCallback,
   useEffect,
   useEffectEvent,
   useRef,
@@ -163,23 +162,31 @@ function focusView(dialog: HTMLDialogElement, opened: string | undefined) {
 /** Which submenu is open, with the menu's keys and the focus each view takes. */
 function useMenuView(first?: string, onView?: (view?: string) => void) {
   const [opened, setOpened] = useState(first)
-  const tell = useEffectEvent((view?: string) => onView?.(view))
   // Turning the phone draws the panel anew, as a sheet or beside the picture:
   // its keys and the place she had in it go to the new one.
   const [dialog, setDialog] = useState<HTMLDialogElement | null>(null)
   const view = useRef(opened)
   const left = useRef<string>(undefined)
-  const back = useCallback(() => {
+  const go = (next?: string) => {
+    setOpened(next)
+    onView?.(next)
+  }
+  const back = () => {
     left.current = view.current
-    setOpened(undefined)
-  }, [])
+    go()
+  }
+  const backByKey = useEffectEvent(back)
   useEffect(() => {
-    if (view.current !== opened) tell(opened)
     view.current = opened
   }, [opened])
   useEffect(() => {
-    if (dialog) return menuKeys(dialog, () => view.current, back)
-  }, [dialog, back])
+    if (dialog)
+      return menuKeys(
+        dialog,
+        () => view.current,
+        () => backByKey(),
+      )
+  }, [dialog])
   useEffect(() => {
     if (!dialog) return
     if (!opened && left.current)
@@ -190,7 +197,7 @@ function useMenuView(first?: string, onView?: (view?: string) => void) {
         ?.focus()
     else focusView(dialog, opened)
   }, [dialog, opened])
-  return { opened, setOpened, setDialog, back }
+  return { opened, go, setDialog, back }
 }
 
 /** Opções: the menu, or the submenu of one of its rows. */
@@ -211,7 +218,7 @@ export function PlayerMenu({
   onView?: (view?: string) => void
   onClose: () => void
 }) {
-  const { opened, setOpened, setDialog, back } = useMenuView(view, onView)
+  const { opened, go, setDialog, back } = useMenuView(view, onView)
   const row = rows.find((r) => r.label === opened)
   const icons = rows.some((r) => r.icon)
   return (
@@ -224,12 +231,7 @@ export function PlayerMenu({
       <div data-menu-body className="flex flex-col gap-1">
         {!row &&
           rows.map((r) => (
-            <Row
-              key={r.label}
-              row={r}
-              icons={icons}
-              open={() => setOpened(r.label)}
-            />
+            <Row key={r.label} row={r} icons={icons} open={() => go(r.label)} />
           ))}
         {row && 'list' in row && (
           <Choices group={row.list} disabled={busy} legend={false} />
