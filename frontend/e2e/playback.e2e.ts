@@ -1812,6 +1812,49 @@ test('Bruno returns from Casa title details to the same filtered result', async 
   )
 })
 
+/** Her own file and the download wait in the ⋯, closed, and nowhere else. */
+async function mediaInMore(scope: Locator) {
+  const own = scope.getByText('Usar arquivo ou link próprio')
+  const download = scope.getByRole('button', { name: 'Baixar no celular' })
+  const more = scope.getByRole('button', { name: 'Mais opções' })
+  await reactHydrated(more)
+  await expect(own).toHaveCount(1)
+  await expect(own).toBeHidden()
+  await expect(download).toBeHidden()
+  await more.click()
+  await expect(own).toBeInViewport()
+  await expect(download).toBeInViewport()
+}
+
+test(
+  'a film in a poster’s sheet has her own file and the download in the ⋯ (#3186)',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await loginAsBruno(page)
+    await page.goto('/explorar')
+    const poster = page.getByRole('link', { name: /^O Farol de Areia/ }).first()
+    await reactHydrated(poster)
+    await poster.click()
+    const sheet = page.getByRole('dialog', { name: 'Filme' })
+    await expect(
+      sheet.getByRole('button', { name: /Assistir filme|Continuar de/ }),
+    ).toBeVisible()
+    await mediaInMore(sheet)
+    await snap(page, info, 'sheet-more')
+  },
+)
+
+test(
+  'a film in a Casa has her own file and the download in the ⋯ (#3186)',
+  { tag: '@layout' },
+  async ({ page }, info) => {
+    await enterCasa(page)
+    await page.goto('/perfis?pessoa=bruno&explorar=&filme=tt9000101')
+    await mediaInMore(page.locator('body'))
+    await snap(page, info, 'casa-film-more')
+  },
+)
+
 test('the kinds combine in the Casa’s Explorar too (#3172)', async ({
   page,
 }, info) => {
@@ -2409,18 +2452,6 @@ const intentTried = (page: Page) =>
     request.url().startsWith('intent:'),
   )
 
-/** The continuation the browser keeps for `film`, past its hold. */
-async function expireContinuation(page: Page, film: string) {
-  await page.evaluate((film) => {
-    const key = `finder.continuar.${film}`
-    const held = JSON.parse(localStorage.getItem(key)!) as object
-    localStorage.setItem(
-      key,
-      JSON.stringify({ ...held, expiresAt: new Date(0).toISOString() }),
-    )
-  }, film)
-}
-
 /** The Motor's installers wait folded, after what needs no install (#2880). */
 async function openMotorOffer(page: Page) {
   const download = page.getByRole('link', { name: 'Baixar para Windows' })
@@ -2623,12 +2654,12 @@ test.describe('blocked files (#2762)', () => {
 
 test.describe('Continuar no app', () => {
   test.use(ANDROID_PHONE)
-  test('offers Continuar no app on return to the browser, and a fresh hold once it expired', async ({
+  test('opens the app at her place from the failure screen, and leaves no card on return (#3186)', async ({
     page,
     context,
   }) => {
     await loginAsBruno(page)
-    const apk = await serveStableApk(context)
+    await serveStableApk(context)
     await failAt37Minutes(page, 'tt9000101')
     await vlcLink(page)
     await expect(page.locator('#player').getByRole('link')).toHaveText([
@@ -2639,46 +2670,45 @@ test.describe('Continuar no app', () => {
     const issued = page.waitForResponse('**/api/tv/continuar')
     const opened = intentTried(page)
     await page.getByRole('link', { name: 'Continuar no app' }).click()
-    const { handoff } = (await (await issued).json()) as { handoff: string }
-    await opened
-    // She installed the app and Brave came back from scratch: one tap opens
-    // the same place, and nothing opens on its own.
-    const back = await returnTo(context, '/filme/tt9000101')
-    const panel = back.getByRole('region', { name: 'Continuar no app' })
-    await expect(
-      panel.getByRole('link', { name: 'Continuar no app' }),
-    ).toHaveAttribute(
-      'href',
-      new RegExp(`^intent://play/tt9000101\\?continuar=${handoff}#Intent;`),
-    )
-    await expect(
-      panel.getByRole('link', { name: 'Instalar o Finder' }),
-    ).toHaveAttribute('href', '/android/estavel/Finder.apk')
-    expect(back.url()).toContain('/filme/tt9000101')
-    // Thirty minutes later the server no longer holds it: the tap asks again.
-    await expireContinuation(back, 'tt9000101')
-    apk.ready = false
-    await back.reload()
-    await expect(panel.getByText(/expirou/)).toBeVisible()
-    await expect(panel.getByRole('link')).toHaveCount(0)
-    const fresh = back.waitForResponse('**/api/tv/continuar')
-    const reopened = intentTried(back)
-    await panel.getByRole('button', { name: 'Continuar no app' }).click()
-    const [again] = await Promise.all([fresh, reopened])
-    expect(again.request().postDataJSON()).toMatchObject({
+    const answer = await issued
+    expect(answer.request().postDataJSON()).toMatchObject({
       film: 'tt9000101',
       position: 2220000,
     })
-    expect(((await again.json()) as { handoff: string }).handoff).not.toBe(
-      handoff,
+    const { handoff } = (await answer.json()) as { handoff: string }
+    expect((await opened).url()).toContain(
+      `//play/tt9000101?continuar=${handoff}`,
     )
-    const later = await returnTo(context, '/filme/tt9000101')
-    const kept = later.getByRole('region', { name: 'Continuar no app' })
-    await kept.getByRole('button', { name: 'Agora não' }).click()
-    await expect(kept).toHaveCount(0)
-    await later.reload()
-    await expect(later.getByRole('button', { name: START })).toBeVisible()
-    await expect(kept).toHaveCount(0)
+    const back = await returnTo(context, '/filme/tt9000101')
+    await reactHydrated(back.getByRole('button', { name: START }))
+    await expect(back.getByText(/Continuar no app|expirou/)).toHaveCount(0)
+    expect(
+      await back.evaluate(() => JSON.stringify(localStorage)),
+    ).not.toContain(handoff)
+  })
+
+  test('opens the app at this place from the player’s options (#3186)', async ({
+    page,
+  }, info) => {
+    await loginAsBruno(page)
+    const start = await filmPage(page)
+    const video = await startFilm(page, start)
+    await video.evaluate((v: HTMLVideoElement) => {
+      v.pause()
+      v.currentTime = 13
+    })
+    await page.getByRole('button', { name: 'Opções', exact: true }).click()
+    const app = page
+      .getByRole('dialog', { name: 'Opções' })
+      .getByRole('link', { name: 'Continuar no app' })
+    await expect(app).toBeVisible()
+    await snap(page, info, 'options-app')
+    const issued = page.waitForResponse('**/api/tv/continuar')
+    await app.click()
+    expect((await issued).request().postDataJSON()).toMatchObject({
+      position: 13_000,
+      paused: true,
+    })
   })
 })
 
@@ -6418,23 +6448,43 @@ test.describe('automatic language', () => {
       b.refresh ? 'refresh ' + String(b.requestedAudio) : 'step',
     )
     expect(steps).toEqual(['step', 'step', 'refresh pt-BR'])
-    const offer = page.getByRole('region', { name: 'Áudio no app' })
-    const notice = page.getByRole('link', {
-      name: 'Continuar em português no app',
-    })
+    const notice = page.getByRole('link', { name: 'Abrir no app' })
     await expect(notice).toBeVisible()
-    await expect(offer).toHaveCount(0)
+    await expect(page.getByText('Português não toca aqui.')).toBeVisible()
     for (const width of [360, 390]) {
       await page.setViewportSize({ width, height: 844 })
       await clearOfControls(page, notice)
+      // One line: no taller than its buttons.
+      const box = (await notice.locator('..').boundingBox())!
+      expect(box.height).toBeLessThanOrEqual(45)
     }
     await snap(page, info, 'language-in-app', video.locator('../..'))
-    // Closed, it leaves the way to the app under the player.
-    await page.getByRole('button', { name: 'Agora não' }).click()
+    // In fullscreen it is over the picture.
+    await page.getByRole('button', { name: 'Tela cheia' }).click()
+    await expect
+      .poll(() => page.evaluate(() => Boolean(document.fullscreenElement)))
+      .toBe(true)
+    await expect(
+      page.locator(':fullscreen').getByRole('link', { name: 'Abrir no app' }),
+    ).toBeVisible()
+    await clearOfControls(page, notice)
+    await snap(page, info, 'language-fullscreen')
+    await page.evaluate(() => document.exitFullscreen())
+    // Closed, only Voz has the way to the app.
+    await page.getByRole('button', { name: 'Fechar aviso' }).click()
     await expect(notice).toHaveCount(0)
+    await expect(
+      page.getByRole('region', { name: 'Áudio no app' }),
+    ).toHaveCount(0)
+    await page.getByRole('button', { name: 'Voz', exact: true }).click()
+    const offer = page
+      .getByRole('dialog', { name: 'Voz', exact: true })
+      .getByRole('region', { name: 'Áudio no app' })
     await expect(offer).toContainText(/áudio em português/i)
-    await snap(page, info, 'preferred-in-app', offer)
-    await offer.getByRole('link', { name: 'Abrir no Finder' }).click()
+    await snap(page, info, 'preferred-in-app')
+    await offer
+      .getByRole('link', { name: 'Continuar em português no app' })
+      .click()
     // The app is asked for pt-BR, never the English playing here.
     await expect.poll(() => continued).toHaveLength(1)
     expect(continued[0]).toMatchObject({ audio: 'pt-BR' })
@@ -6457,13 +6507,18 @@ test('on a computer without the Motor, the notice offers it for her language, an
   const video = await startFilm(page, start)
   const motor = page.getByRole('link', { name: 'Instalar o Motor' })
   await expect(motor).toHaveAttribute('href', /filmes-motor-/)
+  await expect(page.getByText('Português não toca aqui.')).toBeVisible()
+  await clearOfControls(page, motor)
+  await snap(page, info, 'language-motor', video.locator('..'))
+  await page.getByRole('button', { name: 'Fechar aviso' }).click()
+  await expect(motor).toHaveCount(0)
+  const voice = await audioGroup(page)
+  await expect(voice).toBeVisible()
+  await expect(motor).toBeVisible()
   await expect(
     page.getByText(/O áudio em português .*não abre neste navegador/),
   ).toBeVisible()
-  await clearOfControls(page, motor)
-  await snap(page, info, 'language-motor', video.locator('..'))
-  await page.getByRole('button', { name: 'Agora não' }).click()
-  await expect(motor).toHaveCount(0)
+  await snap(page, info, 'language-motor-voice')
 })
 
 test.describe('chosen language', () => {
@@ -6502,7 +6557,9 @@ test.describe('chosen language', () => {
     const panel = page.getByRole('dialog', { name: 'Voz', exact: true })
     const app = panel.getByRole('region', { name: 'Áudio no app' })
     await expect(app).toContainText(/áudio em alemão/i)
-    const open = app.getByRole('link', { name: 'Abrir no Finder' })
+    const open = app.getByRole('link', {
+      name: 'Continuar em alemão no app',
+    })
     const vlc = panel.getByRole('button', { name: 'Abrir no VLC' })
     await expect(open).toBeVisible()
     await expect(vlc).toBeVisible()

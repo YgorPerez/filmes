@@ -270,7 +270,7 @@ test.describe('without it', () => {
     await play()
     const offer = page.getByRole('link', { name: 'Instalar a extensão' })
     await expect(offer).toBeVisible({ timeout: 15_000 })
-    await page.getByRole('button', { name: 'Agora não' }).click()
+    await page.getByRole('button', { name: 'Fechar aviso' }).click()
     await expect(offer).toHaveCount(0)
     await play()
     await expect(

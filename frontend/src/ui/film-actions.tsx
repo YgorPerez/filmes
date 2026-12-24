@@ -11,7 +11,7 @@ import { buttonClass, HEAD_COLUMN } from './ds/button-class'
 import { cx } from './ds/cx'
 import { ownSourceText } from './account-labels'
 import { editScope, hasMenu, onOwnList, seenBy } from './film-marks'
-import { type MediaSlot, RareActions } from './film-more'
+import { FilmMore, type MediaSlot, RareActions } from './film-more'
 import { RatingForm, FilmWhy } from './film-rating'
 import { FilmWatchForm } from './film-watch'
 
@@ -196,7 +196,7 @@ function Marks({ page, action }: { page: FilmPage; action: string }) {
 
 /** What she does most with the title, in its first screen (#2948), on the page and in a poster's sheet: Minha lista,
  * Já vi, her stars, which a link opens on (`#sua-nota`), and the diary of a watch. The rare actions are in the ⋯ over it (`film-more.tsx`), or
- * here when they are too few for a menu. For a visitor, each one leads to Entrar and back. */
+ * here when they are too few for a menu; a sheet's ⋯ is beside the diary. For a visitor, each one leads to Entrar and back. */
 export function FilmActions({
   page,
   address,
@@ -206,13 +206,14 @@ export function FilmActions({
   page: FilmPage
   /** The page's own address; none in a sheet. */
   address?: string
-  /** Where the player puts her own media, with no ⋯ to have them. */
+  /** Where the player puts her own media, in a sheet's ⋯. */
   mediaSlot?: MediaSlot
   /** What the last form did, under the buttons that did it. */
   status?: ReactNode
 }) {
   const { viewer, id, kind } = page
   const action = filmActionPath(id)
+  const menu = hasMenu(page, address)
   return (
     <section
       aria-label={FILM_ACTIONS.title[kind]}
@@ -228,24 +229,24 @@ export function FilmActions({
         </div>
       )}
       {viewer && (
-        <DiaryForm kind={kind} action={action} rating={viewer.rating} />
+        <div className={cx('flex items-start gap-2 empty:hidden', HEAD_COLUMN)}>
+          <DiaryForm kind={kind} action={action} rating={viewer.rating} />
+          {/* A sheet has no top row for it. */}
+          {menu && address === undefined && mediaSlot && (
+            <FilmMore page={page} mediaSlot={mediaSlot} />
+          )}
+        </div>
       )}
-      {!hasMenu(page, address) && (
-        <>
-          {/* A visitor's Compartilhar, alone, is as wide as the two marks. */}
-          <div
-            className={cx(
-              viewer ? PAIR : cx('flex flex-col', HEAD_COLUMN),
-              'empty:hidden',
-            )}
-          >
-            <RareActions page={page} address={address} variant="secondary" />
-          </div>
-          <div
-            ref={mediaSlot}
-            className={cx('flex flex-col gap-group empty:hidden', HEAD_COLUMN)}
-          />
-        </>
+      {!menu && (
+        // A visitor's Compartilhar, alone, is as wide as the two marks.
+        <div
+          className={cx(
+            viewer ? PAIR : cx('flex flex-col', HEAD_COLUMN),
+            'empty:hidden',
+          )}
+        >
+          <RareActions page={page} address={address} variant="secondary" />
+        </div>
       )}
     </section>
   )
@@ -291,7 +292,7 @@ function DiaryForm({
   const watch = rating?.watch
   if (kind === 'show' && !watch) return null
   return (
-    <details className={HEAD_COLUMN}>
+    <details className="min-w-0 flex-1">
       <summary
         className={buttonClass({ variant: 'secondary', className: 'w-full' })}
       >
