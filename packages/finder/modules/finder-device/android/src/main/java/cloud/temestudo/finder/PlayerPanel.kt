@@ -193,6 +193,9 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         else build(null, focused)
     }
 
+    /** As [renew], for a row whose list may be the one open. */
+    fun renewList(label: String) = if (submenu == label) refresh() else renew(label)
+
     /**
      * Reads the menu's row [label] again when it changes by itself, as a download's progress does.
      * Only that row changes: the scroll, the focus and a press on another row stay.
@@ -550,7 +553,12 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
             // The app's pick wears its light (DESIGN, Two Lights).
             text.append(flag, quiet(if (flag == choice.lit) R.color.finder_mark_ink else R.color.finder_fg), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        if (indent > 0) text.setSpan(LeadingMarginSpan.Standard(0, indent), 0, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        if (indent > 0) {
+            // Each \n starts a paragraph, whose first line would lose the margin.
+            val below = text.indexOf("\n") + 1
+            text.setSpan(LeadingMarginSpan.Standard(0, indent), 0, below, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.setSpan(LeadingMarginSpan.Standard(indent), below, text.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        }
         return text
     }
 

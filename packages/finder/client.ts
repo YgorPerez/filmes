@@ -40,8 +40,9 @@ import {
 import type { TASTE_GROUPS } from './taste-words.ts'
 import type { HistoryView, ListView, ProfileView } from './social-views.ts'
 
-/** How long a launch waits for her Conta to say who she is. */
-const CONTA_LIMIT_MS = 5000
+/** How long a launch waits for her Conta to say who she is, or a TV for its
+ * QR. */
+const LAUNCH_PART_MS = 5000
 
 /** Her Conta on this phone, as a launch asks it. */
 export type LaunchAccount = {
@@ -59,7 +60,7 @@ async function launchPerson(account: LaunchAccount) {
       open = signedIn
       return signedIn ? account.profile() : undefined
     }),
-    CONTA_LIMIT_MS,
+    LAUNCH_PART_MS,
   ).catch(() => undefined)
   if (live) return { person: live.profile.handle, live: true }
   if (!open) return undefined
@@ -352,13 +353,28 @@ export type Downloads = {
   profiles: Pick<Profile, 'person' | 'name' | 'locked'>[]
   revoked?: boolean
 }
-export type Pairing = { kind: 'pair'; code: string; url: string; qr?: string }
+export type Pairing = {
+  kind: 'pair'
+  code: string
+  url: string
+  qr?: string
+  /** Where she came back from: the TV's focus is on the way there. */
+  from?: 'password' | 'downloads'
+}
+export type LoginPage = {
+  kind: 'login'
+  refused?: boolean
+  from?: 'pair' | 'downloads'
+  /** The TV could not get its QR (#3039). */
+  noQr?: true
+  /** The TV's QR, which Back returns to. */
+  back?: Pairing
+}
 export type Home =
-  | { kind: 'login'; refused?: boolean; from?: 'pair' | 'downloads' }
+  | LoginPage
   | Pairing
   | {
       kind: 'profiles'
-      target: boolean
       membershipUrl?: string
       deviceName?: string
       id?: string
@@ -591,7 +607,6 @@ export function finderClient(request: Request) {
         profiles,
         household,
         id,
-        target,
         deviceName,
         membershipUrl,
         last,
@@ -600,7 +615,6 @@ export function finderClient(request: Request) {
       } = (await request('perfis')) as {
         profiles: Profile[]
         household: string
-        target?: boolean
         membershipUrl?: string
         deviceName?: string
         id?: string
@@ -615,7 +629,6 @@ export function finderClient(request: Request) {
         profiles,
         household,
         ...(remembered && { last: remembered }),
-        target: target === true,
         ...(id && { id }),
         ...(deviceName && { deviceName }),
         ...(membershipUrl && { membershipUrl }),
@@ -627,9 +640,32 @@ export function finderClient(request: Request) {
       return { kind: 'login' }
     }
   }
-  async function challenge(): Promise<Pairing> {
-    const { code, url, qr } = (await request('codigo')) as Pairing
-    return { kind: 'pair', code, url, qr }
+  // The site keeps few pending pairings per address (#3039), so coming back
+  // to the pairing shows the one she had: only its end asks for another.
+  let pairing: Promise<Pairing> | undefined
+  function challenge(): Promise<Pairing> {
+    if (pairing) return pairing
+    const asked = request('codigo').then((answer) => {
+      const { code, url, qr } = answer as Pairing
+      return { kind: 'pair' as const, code, url, qr }
+    })
+    pairing = asked
+    asked.catch(() => {
+      if (pairing === asked) pairing = undefined
+    })
+    return asked
+  }
+  /** Where a TV without a Casa starts (#3039): its QR, or the password with
+   * the reason when there is none, or none in time for the page's limit
+   * (#3170). A refused password stays on its form. */
+  async function entrance(login: LoginPage): Promise<Home> {
+    if (login.refused) return login
+    try {
+      const pair = await deadline(challenge(), LAUNCH_PART_MS)
+      return login.from === 'downloads' ? { ...pair, from: login.from } : pair
+    } catch {
+      return { ...login, from: login.from ?? 'pair', noQr: true }
+    }
   }
   /** Each profile's saves, for its Perfil to wait for the last. */
   const saves = new Map<string, ReturnType<typeof favoriteSaves>>()
@@ -649,6 +685,7 @@ export function finderClient(request: Request) {
     favorites,
     home,
     challenge,
+    entrance,
     async administer(this: void, body: Record<string, unknown>) {
       const result = (await request('administrar', body)) as
         | AccountPage
@@ -694,6 +731,11 @@ export function finderClient(request: Request) {
         ? { refused: taken.error }
         : handoffPlace(taken)
     },
+    /** "Trocar perfil": the device is in nobody's profile until one opens,
+     * and still remembers who watched last. */
+    async leaveProfile(this: void) {
+      await request('ultimo', { people: [], chooser: '', switching: true })
+    },
     /** "Sair do perfil" (#2149): the next launch asks who is watching. */
     async forget(this: void, household: string) {
       await request('ultimo', { household, people: [], chooser: '' })
@@ -717,6 +759,7 @@ export function finderClient(request: Request) {
         if (!needsPairing(error)) throw error
         return { kind: 'login', refused: true }
       }
+      pairing = undefined
       return home()
     },
     downloads,
@@ -833,8 +876,10 @@ export function finderClient(request: Request) {
         if (status === 'pending') return pair
       } catch (error) {
         if (!needsPairing(error)) throw error
+        pairing = undefined
         return challenge()
       }
+      pairing = undefined
       return home()
     },
     async profiles() {

@@ -36,11 +36,11 @@ import { initialsOf } from './social-queries'
 // orders them (the newest first, or the most voted) and sizes the posters. Both stay in the address, so Back from a title
 // finds the grid as she left it. The page brings the first posters, and the grid asks for the others as it nears them.
 // What she said of the name shows above, and her elo weight on a role of it (#1300) only when it changes the name's films
-// for her, saying how (#1598), one short line per elo with "Mudar" on the box's heading (#1654). "Pedir filme com <nome>"
+// for her, saying how (#1598), one short line per elo with "Mudar" on the box's heading (#1654). "O que assistir com <nome>"
 // opens the new Sessão with the name in "Com" (#650, #930), the screen's one red button (#992). Since #1536 the name opens
 // with her photo from TMDB (her initials without one), her birth and the first lines of her biography, the English one
 // marked `lang="en"`. Anyone opens it (#1633), as the film's page (#1175): a guest of the Link da Sessão taps a name in a
-// film's sheet and reads the Catálogo's part, with no Dono data, no "Pedir filme com" and no way back into the app; from a
+// film's sheet and reads the Catálogo's part, with no Dono data, no "O que assistir com" and no way back into the app; from a
 // vote's card, the way back is "Voltar à votação" (#1585), and Back comes to that card.
 
 type Covers = Readonly<Record<string, string | null>>
@@ -98,7 +98,7 @@ export function NameScreen({
   )
 }
 
-/** The head: the way back, the name and her roles, what TMDB says of her and, for a Dono, "Pedir filme com" her. */
+/** The head: the way back, the name and her roles, what TMDB says of her and, for a Dono, "O que assistir com" her. */
 function NameHead({ page, visitor }: { page: NamePage; visitor: boolean }) {
   const roles = page.roles.map((role) => NAME_PAGE.roles[role.role])
   const back = useTitleBack(visitor)
@@ -333,7 +333,10 @@ function onePoster(load: LoadCovers) {
       reading = null
       return load(asked)
     })
-    return (await reading)[id] ?? null
+    const poster = (await reading)[id]
+    // Not answered is not "TMDB has none" (null): the card asks again.
+    if (poster === undefined) throw new Error('The poster was not read')
+    return poster
   }
 }
 

@@ -39,7 +39,7 @@ export function sessionsPage(
   )
 }
 
-/** Pedir filme (#2956); the Sessão it opens goes back past it. */
+/** O que assistir? (#2956); the Sessão it opens goes back past it. */
 export function askPage(app: App, screen: Extract<Screen, { kind: 'ask' }>) {
   const { back, setScreen } = app
   return (

@@ -15,11 +15,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The DeviceRecords slot of the Entrada pessoal; the Casa's records use 0 to 5. */
-internal const val EDIT_SLOT = 8
-internal const val PERSONAL_SLOT = 6
-/** The sign-in that waits for the browser (#3198): its proof key and state. */
-internal const val RETURN_SLOT = 15
 private const val RETURN_MS = 10 * 60_000L
 /** Marks the one trade that may bring a Casa's access, which says which phone it is ([Installation]). */
 internal object EntersCasa
@@ -46,6 +41,14 @@ private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "p", "casa", "ret
 /** The site's pages the phone opens signed in (#2173, `site-pages.ts`): only these. */
 internal val SITE_PATHS = setOf("/estatisticas", "/meu-gosto", "/voce?abrir=retrospectiva", "/meu-gosto/importar", "/meu-gosto/levar", "/casas", "/meu-gosto/dados")
 
+/** And the pages of a Finder QR she read (#3038, `finder-qr.ts`), each with its code: the TV sign-in and an approval. */
+private val QR_ADDRESSES = listOf(
+    Regex("/tv\\?codigo=[A-HJ-NP-Z]{8}"),
+    Regex("/casas/[a-z0-9-]+\\?aparelho=[0-9a-f]{16}&aprovar=(ADM-[0-9A-F]{10}|EU-[0-9A-F]{10}&perfil=[a-z0-9-]+)#tvs"),
+)
+
+internal fun isQrPath(path: String) = QR_ADDRESSES.any { it.matches(path) }
+
 /**
  * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta in the system browser, with the
  * `finder` scope only: one confirmation that comes back by a verified link (#3198), or, when that fails, the site's
@@ -69,10 +72,10 @@ internal class PersonalAccount(
     fun edits(input: JSONObject): JSONObject {
         val person = requireNotNull(reader())
         require(person == input.getString("person"))
-        val all = records.read(EDIT_SLOT)?.let(::JSONObject) ?: JSONObject()
+        val all = records.read(DeviceRecord.PERSONAL_EDITS)?.let(::JSONObject) ?: JSONObject()
         input.optJSONArray("rows")?.let { rows ->
             if (rows.length() == 0) all.remove(person) else all.put(person, rows)
-            records.write(EDIT_SLOT, if (all.length() == 0) null else all.toString())
+            records.write(DeviceRecord.PERSONAL_EDITS, if (all.length() == 0) null else all.toString())
         }
         return JSONObject().put("rows", all.optJSONArray(person) ?: JSONArray())
             .put("id", java.util.UUID.randomUUID().toString())
@@ -133,7 +136,7 @@ internal class PersonalAccount(
         clearZip()
         reader = null
         pending = null
-        records.write(RETURN_SLOT, null)
+        records.write(DeviceRecord.RETURN, null)
         val clientId = register(JSONObject().put("grant_types", JSONArray().put(DEVICE_GRANT).put("refresh_token")))
         val (status, body) = send("/oauth/device_authorization", form("client_id" to clientId, "scope" to "finder"))
         check(status == 200)
@@ -165,7 +168,7 @@ internal class PersonalAccount(
         val state = secret()
         val waiting = JSONObject().put("client", clientId).put("proof", proof).put("state", state)
             .put("until", now() + RETURN_MS).put("casa", casa)
-        records.write(RETURN_SLOT, waiting.toString())
+        records.write(DeviceRecord.RETURN, waiting.toString())
         return "$ORIGIN/oauth/authorize".toHttpUrl().newBuilder()
             .addQueryParameter("response_type", "code").addQueryParameter("client_id", clientId)
             .addQueryParameter("redirect_uri", RETURN_URL).addQueryParameter("scope", "finder")
@@ -179,11 +182,11 @@ internal class PersonalAccount(
      * phone did not ask for, which leaves the one it did ask for waiting. [connect] puts the phone in the Casa she
      * confirmed, with its access; `unpaired` when she is in and the phone is not, as when she left the Casa meanwhile. */
     fun comeBack(link: String, connect: (JSONObject) -> Unit = {}): String {
-        val waiting = records.read(RETURN_SLOT)?.let(::JSONObject) ?: return "none"
+        val waiting = records.read(DeviceRecord.RETURN)?.let(::JSONObject) ?: return "none"
         val url = link.takeIf { it.startsWith("$RETURN_URL?") }?.toHttpUrlOrNull() ?: return "none"
         val state = url.queryParameter("state") ?: return "none"
         if (!MessageDigest.isEqual(state.toByteArray(), waiting.getString("state").toByteArray())) return "none"
-        records.write(RETURN_SLOT, null)
+        records.write(DeviceRecord.RETURN, null)
         val code = url.queryParameter("code")
         if (code == null || waiting.getLong("until") <= now()) return "expired"
         val clientId = waiting.getString("client")
@@ -296,7 +299,7 @@ internal class PersonalAccount(
     /** A one-use link that signs the browser into her Conta on `path` of the site (#2173), or null when she is out,
      * the server refused or it answered a link to anywhere but this site's sign-in. The caller opens it at once. */
     fun siteLink(path: String): String? {
-        require(path in SITE_PATHS)
+        require(path in SITE_PATHS || isQrPath(path))
         val (status, body) = authorized { access ->
             post("site", JSONObject().put("path", path).toString(), access)
         }
@@ -313,7 +316,7 @@ internal class PersonalAccount(
         )
         if (status >= 500) throw IOException("Sign-in unavailable")
         if (status != 200) {
-            records.write(PERSONAL_SLOT, null)
+            records.write(DeviceRecord.PERSONAL, null)
             return null
         }
         val renewed = JSONObject(body)
@@ -328,9 +331,9 @@ internal class PersonalAccount(
         // Only the explicit discard operation may erase an undelivered edit.
         reader = null
         pending = null
-        records.write(RETURN_SLOT, null)
-        val tokens = records.read(PERSONAL_SLOT)?.let(::JSONObject)
-        records.write(PERSONAL_SLOT, null)
+        records.write(DeviceRecord.RETURN, null)
+        val tokens = records.read(DeviceRecord.PERSONAL)?.let(::JSONObject)
+        records.write(DeviceRecord.PERSONAL, null)
         // Her reports that wait here go with her (#2935).
         WaitingFailures(records).prune()
         if (tokens != null) try {

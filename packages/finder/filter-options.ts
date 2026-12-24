@@ -1,18 +1,6 @@
-import {
-  GALLERY_PARAMS,
-  KIND_PARAM,
-  RATING_PARAM,
-  TOP_RATED_PARAM,
-  VOTES_PARAM,
-  AGE_RATING_PARAM,
-  WATCHLIST_PARAM,
-  LIST_GROUPS,
-  GALLERY_AGE_RATINGS,
-  GALLERY_YEARS,
-} from './filter-fields.ts'
-import { GALLERY_KINDS, KIND_WORDS } from './kind-choices.ts'
+import { GALLERY_YEARS } from './filter-fields.ts'
 type BrowseOption = { id: string; label: string }
-type ListOptions = {
+export type ListOptions = {
   genres: readonly BrowseOption[]
   moods: readonly string[]
   countries: readonly BrowseOption[]
@@ -43,7 +31,7 @@ export const LIST_FILTERS = {
     composers: 'Compositor',
     studios: 'Estúdio',
   },
-  /** A decade as Explorar and Pedir filme both say it (#1556): "anos 90",
+  /** A decade as Explorar and O que assistir? both say it (#1556): "anos 90",
    * "anos 2000". */
   decadeOf: (year: number) =>
     year < 2000 ? `anos ${String(year).slice(2)}` : `anos ${year}`,
@@ -194,91 +182,4 @@ export const SORT_LABELS = {
   curtos: 'Mais curtos',
   longos: 'Mais longos',
   titulo: 'Título (A–Z)',
-}
-
-export function discoveryGroups(
-  options: ListOptions & { topRated: { size: number } },
-  others: readonly { person: string; name: string }[],
-) {
-  const lists = galleryOffered(options)
-  const single = (
-    key: string,
-    title: string,
-    labels: Record<string, string>,
-    exclude?: string,
-  ) => ({
-    key,
-    title,
-    ...(exclude !== undefined && { exclude, single: true }),
-    options: Object.entries(labels).map(([value, label]) => ({ value, label })),
-  })
-  const numbers = (values: readonly (number | string)[]) =>
-    Object.fromEntries(
-      values.map((n) => [n, n === 'L' ? 'Livre' : n.toLocaleString('pt-BR')]),
-    )
-  const groups = [
-    {
-      key: KIND_PARAM.include,
-      exclude: KIND_PARAM.exclude,
-      title: 'Tipo',
-      options: GALLERY_KINDS.map((value) => ({
-        value,
-        label: KIND_WORDS[value],
-      })),
-    },
-    single('ordem', 'Ordem', SORT_LABELS),
-    ...LIST_GROUPS.map((group) => ({
-      key: GALLERY_PARAMS[group].include,
-      exclude: GALLERY_PARAMS[group].exclude,
-      title: galleryTitle(group),
-      options: lists[group],
-      lookup: ['tags', 'people', 'sagas', 'composers', 'studios'].includes(
-        group,
-      ),
-    })),
-    single(
-      'nota',
-      'Nota mínima no IMDb',
-      numbers([...GALLERY_RATINGS, 9, 9.5]),
-      RATING_PARAM.exclude,
-    ),
-    single(
-      'votos',
-      'Votos no IMDb',
-      numbers([...GALLERY_VOTES, 50_000]),
-      VOTES_PARAM.exclude,
-    ),
-    single(
-      'classificacao',
-      'Classificação até',
-      numbers(GALLERY_AGE_RATINGS),
-      AGE_RATING_PARAM.exclude,
-    ),
-    single('visto', 'Já vi?', { sim: 'Já vi', nao: 'Não vi' }),
-    single(
-      'lista',
-      'Na minha lista',
-      { sim: 'Na minha lista' },
-      WATCHLIST_PARAM.exclude,
-    ),
-    single(
-      'maior_nota',
-      'Maior nota',
-      { sim: 'Os ' + options.topRated.size + ' de maior nota' },
-      TOP_RATED_PARAM.exclude,
-    ),
-    single('oferta', 'Tipo de oferta', {
-      assinatura: 'Assinatura',
-      gratis: 'Grátis ou com anúncios',
-      aluguel: 'Aluguel',
-      compra: 'Compra',
-    }),
-  ]
-  if (others.length)
-    groups.unshift({
-      key: 'grupo',
-      title: 'Assistir com',
-      options: others.map((p) => ({ value: p.person, label: p.name })),
-    })
-  return groups
 }

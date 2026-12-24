@@ -366,7 +366,12 @@ await test('she opens a page of the site signed in: the native side asks for the
     return {}
   })
   await account.openSite('/meu-gosto/importar')
-  assert.deepEqual(asked, [{ op: 'site', path: '/meu-gosto/importar' }])
+  // And the page a QR names, with its code (#3038) and the open profile.
+  await account.openSite('/tv?codigo=ABCDEFGH', 'iara')
+  assert.deepEqual(asked, [
+    { op: 'site', path: '/meu-gosto/importar', person: undefined },
+    { op: 'site', path: '/tv?codigo=ABCDEFGH', person: 'iara' },
+  ])
   assert.deepEqual(
     SITE_PAGES.map((page) => [page.path, page.label]),
     [

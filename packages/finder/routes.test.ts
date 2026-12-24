@@ -40,6 +40,13 @@ void test('Início, Explorar and a title page sit on the site paths', () => {
   )
 })
 
+void test("the TV's remote covers her shell and leaves the page under it (#3036)", () => {
+  assert.equal(inShellPath('/controle-remoto'), false)
+  const opened = routeMove(['/', '/filme/tt9000102'], '/controle-remoto')
+  assert.equal(opened.move, 'push')
+  assert.equal(routeMove(opened.stack, '/filme/tt9000102').move, 'pop')
+})
+
 void test('the filters are two pages over Explorar, the facets and one facet (#2770)', () => {
   const search = { query: '', filters: {}, editing: true }
   assert.equal(screenPath({ ...shelf, search }, false), '/explorar/filtros')
@@ -68,12 +75,30 @@ void test('the TV keeps its Buscar on a path of its own', () => {
   assert.equal(screenPath(search, false), '/explorar')
 })
 
+void test('the QR of Conectar celular opens as the code it carries, and only that', () => {
+  const place = { page: 'control', code: 'ABCDEFGH' }
+  assert.deepEqual(linkPlace('finder://controle?codigo=ABCDEFGH'), place)
+  assert.deepEqual(
+    linkPlace('https://finder.temestudo.cloud/controle?codigo=ABCDEFGH'),
+    place,
+  )
+  for (const link of [
+    'finder://controle',
+    'finder://controle?codigo=abc',
+    'finder://controle?codigo=ABCDEFGH&mais=1',
+    'https://elsewhere.example/controle?codigo=ABCDEFGH',
+  ])
+    assert.equal(linkPlace(link), null, link)
+})
+
 void test('every other page has a path, the site one when the site has it', () => {
   const paths = {
     sessions: '/sessoes',
     you: '/voce',
     menu: '/voce',
     friends: '/amigos',
+    connect: '/voce/conectar-celular',
+    remote: '/controle-remoto',
     accounts: '/voce/contas',
     device: '/voce/aparelho',
     reports: '/voce/relatorios',
@@ -163,7 +188,7 @@ void test('a link to a site page, from the site or as finder://, opens that page
 })
 
 void test('a site sub-page App Links send to the app opens its app page, or the site', () => {
-  // Pedir filme has its page (#2956); Contar como foi is on the app's Sessão.
+  // O que assistir? has its page (#2956); Contar como foi is on the app's Sessão.
   assert.deepEqual(linkPlace(site + '/sessoes/nova'), { page: 'ask' })
   assert.equal(linkPlace('/sessoes/nova/mais'), null)
   assert.equal(screenPath({ kind: 'ask' }, false), '/sessoes/nova')
@@ -380,6 +405,20 @@ void test('the return from the browser reaches the sign-in, never a page or the 
   for (const end of stop) end()
   assert.deepEqual(links, [back, back])
   assert.deepEqual(pages, [])
+})
+
+void test('a Conectar celular QR reaches the app with its code, and a broken one opens nothing (#3038)', () => {
+  const heard: unknown[] = []
+  const stop = listenLinks((place) => heard.push(place))
+  const link = (path: string) =>
+    redirectSystemPath({ path: site + path, initial: false })
+  assert.equal(link('/controle?codigo=JKLMNPQR'), null)
+  assert.equal(link('/controle?codigo=curto'), null)
+  assert.equal(link('/controle'), null)
+  stop()
+  assert.deepEqual(heard, [{ page: 'control', code: 'JKLMNPQR' }])
+  // The code stays out of the path the router and its errors hold.
+  assert.equal(linkRoute(site + '/controle?codigo=JKLMNPQR'), '/controle')
 })
 
 void test('the app hears each link, the one that launched it first (#2868)', () => {

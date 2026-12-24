@@ -19,10 +19,8 @@ import {
 export {
   type GallerySearch,
   type ListState,
-  type GalleryOffer,
   GALLERY_PATH,
   GALLERY_SORTS,
-  GALLERY_OFFERS,
   SESSION_PARAMS,
   listFieldsOf,
   listStateOf,
@@ -1055,11 +1053,11 @@ export const searchOnly = (search: GallerySearch): GallerySearch => ({
 // the logged-in Dono rates for herself or for a Pessoa with no account (a guest, a kid). Its query is the Galeria's
 // filters, whose taste (`pessoa`, the Dono's own when absent) and what Pronto came back with (`feito`, `vistos`,
 // `erro`). Pronto posts the draft to `RATING_MODE_SEND` with the page's query in the address: `nota.<tt…>` for a Nota
-// of 1 to 10, `visto.<tt…>` for "Vi, sem nota". It is Explorar in rating mode (#1508): the same search, quick
-// filters, shelves and order, and a shelf of its own, the Sagas (`sagas=sim`), that opens the Sagas picker in place
-// of the grid. Client-safe.
+// of 1 to 10, `visto.<tt…>` for "Vi, sem nota". For another Pessoa it is a page of its own, with Explorar's header
+// (#1508) and a shelf of its own, the Sagas (`sagas=sim`), that opens the Sagas picker in place of the grid; for
+// herself it is a state of Explorar's grid (#3174, `explore-search.ts`). Client-safe.
 
-export const RATING_MODE_PATH = '/explorar?avaliar=1'
+const RATING_MODE_PATH = '/explorar?avaliar=1'
 export const RATING_MODE_SEND = '/galeria/avaliar/enviar'
 
 const REFUSALS = [
@@ -1117,18 +1115,25 @@ export function ratingModeSearch(
   ) as RatingModeSearch
 }
 
-/** Explorar's query, and with `avaliar=1` Dar notas'. Dar notas' "Já vi?
- * Não" is implied, never written into the address (#1977): back in
- * Explorar it is gone, while a Já vi? she picked stays. Taking it away
- * travels as `todos=1` through history, a reload and Pronto. */
+/** Explorar's query, and with `avaliar=1` and a `pessoa` the page where she
+ * rates for that Pessoa. Its "Já vi? Não" is implied, never written into the
+ * address (#1977); taking it away travels as `todos=1` through history, a
+ * reload and Pronto. Her own Dar notas is Explorar's grid as it is (#3174),
+ * with no filter of its own; `sagas`, an old link, leads to Importar. */
 export function exploreSearch(
   search: Record<string, unknown>,
 ): RatingModeSearch {
   if (String(search.avaliar) !== '1') return gallerySearch(search)
-  return { avaliar: 1, ...ratingModeSearch(search) }
+  const read = ratingModeSearch(search)
+  if (read.pessoa) return { avaliar: 1, ...read }
+  return {
+    avaliar: 1,
+    ...gallerySearch(search),
+    ...(read.sagas && { sagas: read.sagas }),
+  }
 }
 
-/** Whether Dar notas' "Já vi? Não" holds only by default. */
+/** Whether the "Já vi? Não" of a Pessoa rated for holds only by default. */
 const impliedUnseen = (search: RatingModeSearch) =>
   !search.visto && !search.todos
 
@@ -1177,8 +1182,14 @@ export function ratingModeHref(
     : path
 }
 
-export const rateModeHref = (search: GallerySearch) =>
-  ratingModeHref(search.visto ? search : { ...search, todos: 1 })
+/** Dar notas from another page: with no Já vi? of its own, the titles she
+ * has not seen (#1977), said in the address as any filter (#3174). */
+export const rateFromHref = (search: RatingModeSearch = {}) =>
+  ratingModeHref(
+    search.pessoa || search.visto || search.todos
+      ? search
+      : { ...search, visto: 'nao' },
+  )
 export const exploreModeHref = (search: RatingModeSearch) =>
   galleryHref(gallerySearch(search))
 

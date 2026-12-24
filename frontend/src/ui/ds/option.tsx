@@ -7,6 +7,7 @@ import { InlineIcon as Icon } from './icons'
 // velvet outline, 2px, on the light velvet, in ink and bold, with the 16px ✓ before the text. Here the option is a
 // native checkbox or radio inside its label, so a plain form posts it, the keyboard and the screen reader get the
 // real control, and the pill only draws its state (`has-checked`) and the focus ring of the input in it.
+// `shape="seat"` is a filter's chip (`chip.tsx`), for a line of chips; it grows by the ✓ as that one does (#3191).
 // `shape="row"` is the same option for a text too long for a pill (a Regra, a film): a 10px corner, and the text
 // wraps. With `checked`, the page holds the state (the Cartaz's Clima chips) and `onChange` gets each tap. The option
 // checked as the form's default (a "sem nota") has the same chosen look as any other (#1423).
@@ -24,6 +25,7 @@ const MARK_PILL = 'rounded-full px-5.5 has-checked:px-[9.5px]'
 
 const SHAPES = {
   pill: MARK_PILL,
+  seat: 'rounded-t-seat-top rounded-b-seat-bottom px-3',
   row: 'w-full rounded-md px-3 py-2 leading-snug',
 } as const
 
@@ -114,10 +116,10 @@ export function Option({
         name="check"
         className="hidden size-4 shrink-0 group-has-checked/option:block"
       />
-      {shape === 'pill' ? (
-        <MarkText>{children}</MarkText>
-      ) : (
+      {shape === 'row' ? (
         <span className="min-w-0">{children}</span>
+      ) : (
+        <MarkText>{children}</MarkText>
       )}
     </label>
   )

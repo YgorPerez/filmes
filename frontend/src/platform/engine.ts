@@ -216,7 +216,7 @@ async function warmStep<A>(
 /** Reads what Explorar and the Galeria's live count read first (#1085,
  * #3168), then measures each Pessoa's seeds of the Grade de sementes
  * (#1557) and her taste neighbours (#3168), once after the start-up reload,
- * so the first Dono to open Explorar, a title or Pedir filme after a
+ * so the first Dono to open Explorar, a title or O que assistir? after a
  * restart does not wait; then the homes of the Pessoas most active (#2795),
  * in the worker thread. Never rejects: a failure goes to the log, and the
  * page computes as before. */

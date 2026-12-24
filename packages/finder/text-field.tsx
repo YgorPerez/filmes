@@ -4,6 +4,19 @@ import { Button } from './ui/button'
 import { Input } from './ui/input'
 import { Text } from './ui/text'
 
+/** What the phone's remote reads of the closed field (`TvRemote.kt`, #3036):
+ * how to type in it and its name, never its value. */
+const fieldId = (label: string, input: TextInputProps) =>
+  'field/' +
+  ([
+    input.secureTextEntry && 'secret',
+    ['number-pad', 'numeric'].includes(input.keyboardType ?? '') && 'numeric',
+  ]
+    .filter(Boolean)
+    .join('-') || 'text') +
+  '/' +
+  label
+
 /** A text field the TV's remote reaches (#2804). Android TV skips an
  * EditText as the D-pad moves, so there it is a choice, drawn as the field,
  * that opens the input and its keyboard; closing the keyboard puts the focus
@@ -44,6 +57,7 @@ export function TextField({
         size="field"
         className={input.className}
         focusable
+        testID={fieldId(label, input)}
         hasTVPreferredFocus={preferred || mode === 'returned'}
         accessibilityLabel={value ? `${label}, ${shown}` : label}
         onPress={() => setMode('editing')}

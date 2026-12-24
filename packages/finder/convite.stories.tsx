@@ -64,7 +64,7 @@ function Convite({
     <ScreenFrame television={television}>
       <InvitationScreen
         initial={initial}
-        origin="https://finder.temestudo.cloud"
+        browse={() => Promise.resolve()}
         send={answer}
         tv={television}
         posterWidth={television ? 180 : 150}

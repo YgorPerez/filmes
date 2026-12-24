@@ -14,7 +14,7 @@ import type { WantedList } from '#/platform/session-link'
 
 export const HOUSEHOLD_DEFAULTS = {
   title: 'Padrões',
-  lead: 'O que toda Sessão desta Casa já começa marcando. Em Pedir filme, dá para mudar tudo.',
+  lead: 'O que toda Sessão desta Casa já começa marcando. Em “O que assistir?”, dá para mudar tudo.',
   none: 'Sem padrões: a Sessão começa só com quem está na Casa.',
   edit: 'Mudar os padrões',
   moods: 'Clima',
@@ -38,14 +38,14 @@ export const HOUSEHOLD_DEFAULTS = {
   },
 }
 
-export const percent = (value: number) => `${Math.round(value * 100)}%`
+const percent = (value: number) => `${Math.round(value * 100)}%`
 
 export const HISTORY = {
   title: 'Sessões da Casa',
   /** None yet: a Session of the same people opened without the Casa is
    * not one of hers, which a first look does not guess (#973). */
-  none: 'Nenhuma Sessão saiu desta Casa ainda. Uma Sessão com as mesmas pessoas só aparece aqui se você pedir o filme pela Casa.',
-  /** Pedir filme filled from the Casa, as its chip fills it. */
+  none: 'Nenhuma Sessão saiu desta Casa ainda. Uma Sessão com as mesmas pessoas só aparece aqui se você marcar a Casa em “O que assistir?”.',
+  /** O que assistir? filled from the Casa, as its chip fills it. */
   start: ASK_FILM.title,
   /** A member's Satisfação over the Casa's Sessions, as the line of the
    * Cartaz says it ("Teo: 22% nas últimas Sessões"). */
@@ -59,7 +59,7 @@ export const HISTORY = {
   open: 'Sessão aberta',
   nothingChosen: 'Não viram nada',
   /** The chosen film the Catálogo does not have (#1034). */
-  outsideCatalog: 'Um filme fora do Catálogo',
+  outsideCatalog: 'Um título fora do Catálogo',
   rating: (name: string, rating: number) => `${name} deu ${starsLabel(rating)}`,
   report: {
     liked: (name: string) => `${name} gostou`,
@@ -107,16 +107,6 @@ export const membersOf = (
     initial: p.name.charAt(0).toUpperCase(),
   }))
 }
-
-/** Who a slug is: a member's name, else the name the page knows (a
- * Presente of a shared Session outside the group), never the slug. */
-export const nameIn =
-  (members: readonly Member[], names: Readonly<Record<string, string>> = {}) =>
-  (slug: string) =>
-    members.find((m) => m.slug === slug)?.name ?? names[slug] ?? SOMEONE
-
-/** A Pessoa the page has no name for. */
-const SOMEONE = 'outra Pessoa'
 
 /** "A", "A e B", "A, B e C". */
 const joined = (items: readonly string[]) =>

@@ -3,6 +3,7 @@ import { BackLink, ListRow, PageTitle } from './page-parts'
 import { useCallback, useEffect, useState } from 'react'
 import { BackHandler, ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
+import { ASK_FILM } from './ask-words'
 import { alert, body } from './cinema'
 import type { SessionAccess } from './session-access'
 import {
@@ -18,15 +19,15 @@ import { TellScreen } from './tell-session'
 import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
 
-// The Sessões on the phone and the TV (#2172, map #2146): the way to Pedir
-// filme (`ask-screen.tsx`), a notice that counts the ones to tell and opens
+// The Sessões on the phone and the TV (#2172, map #2146): the way to O que
+// assistir? (`ask-screen.tsx`), a notice that counts the ones to tell and opens
 // them (#2981), every Sessão by its posters, and the way in with a Código.
 
 export type SessionsScreenProps = {
   enter: () => void
   tv: boolean
   access: SessionAccess
-  /** Opens Pedir filme. */
+  /** Opens O que assistir?. */
   ask: () => void
   back: () => void
   open: (id: string) => void
@@ -70,7 +71,7 @@ export function SessionsScreen({
       {tv && <BackLink preferred={false} label="Início" onPress={back} />}
       <PageTitle>{SESSION_LIST.title}</PageTitle>
       <Button variant="primary" focusable hasTVPreferredFocus onPress={ask}>
-        <Words>+ Pedir filme</Words>
+        <Words>+ {ASK_FILM.title}</Words>
       </Button>
       {notice && <ListRow title={notice} onPress={() => tell(true)} />}
       {list.value === 'busy' ? (

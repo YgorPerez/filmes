@@ -318,9 +318,9 @@ export const TITLE_PAGE = {
   },
   /** Over the Parecidos: the new Sessão with the title as its Parecido. */
   similar: {
-    film: 'Pedir filme parecido com este',
-    show: 'Pedir série parecida com esta',
-    anime: 'Pedir anime parecido com este',
+    film: 'O que assistir parecido com este?',
+    show: 'O que assistir parecido com esta?',
+    anime: 'O que assistir parecido com este?',
   },
   /** The ⋯ with the title's rare actions. */
   more: 'Mais opções',

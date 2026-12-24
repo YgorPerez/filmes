@@ -371,7 +371,7 @@ const LIVE_COUNT = {
     similar: 'o Parecido',
   } satisfies Record<Uncounted, string>,
   /** The count the engine could not give. */
-  unknown: 'Não deu para contar os filmes agora.',
+  unknown: 'Não deu para contar os títulos agora.',
   /** Few pass: fewer than the list asks, or under the floor. */
   few: (n: number, asked: number, noun: Noun) =>
     n === 0
@@ -384,7 +384,7 @@ const LIVE_COUNT = {
     steps.length === 0 ? '' : ` Afrouxe ${either(steps)}.`,
 } as const
 
-// Pedir filme's live count (#1634): the form, as it is now, posted to `/sessoes/nova/contar` a beat after the last
+// O que assistir?'s live count (#1634): the form, as it is now, posted to `/sessoes/nova/contar` a beat after the last
 // tap, while a screen that shows the count is open. The last answer stays while the next comes (`stale`), so the line
 // goes italic instead of spinning.
 
@@ -452,7 +452,7 @@ function useLiveCount(data: FormData | null, path?: string) {
   }
 }
 
-// Pedir filme's live count (#1634, map #1503): over the bar, how many
+// O que assistir?'s live count (#1634, map #1503): over the bar, how many
 // films pass with what is set so far, and the warning when few do, with what to loosen. It came back from the
 // Ajustar sheet (#1424) that the steps (#1531) took away. No spinner: the last count stays, in italics, while the
 // next comes.
@@ -462,7 +462,12 @@ function useLiveCount(data: FormData | null, path?: string) {
 const FEW_FLOOR = 20
 
 /** Where the screen asks what the count reads, by the names it shows. */
-const COUNTED = { ...ASK_FILM.groups, clima: 'Clima', tempo: 'Tempo' }
+const COUNTED = {
+  ...ASK_FILM.lines,
+  ...ASK_FILM.rows,
+  clima: 'Clima',
+  tempo: 'Tempo',
+}
 
 /** The warning of few: how many, and what to loosen. */
 function Few({
@@ -556,7 +561,7 @@ export function PassingCount({
   )
 }
 
-// Como foi? on Pedir filme (#1655): one thin line. One Sessão asks how it went and leads to its Feedback;
+// Como foi? on O que assistir? (#1655): one thin line. One Sessão asks how it went and leads to its Feedback;
 // more lead to the Sessões left to tell.
 
 const LINK =

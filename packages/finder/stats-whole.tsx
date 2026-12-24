@@ -7,11 +7,12 @@ import { BlockList } from './block-list'
 import { blocksOf, type DiaryBlock } from './diary-blocks'
 import { linkFilters } from './explore-link'
 import { galleryHref } from './filter-query'
+import { Chevron } from './mark-glyph'
 import { BackLink, PageTitle } from './page-parts'
-import { NotRead, Small, TitlePoster } from './stats-behind'
+import { NotRead, Small, titlePiece, TitlePoster } from './stats-behind'
 import { galleryOf } from './stats-gallery'
 import { entryRow, longestBar, progressRing, STATS_LISTS } from './stats-lists'
-import { STATS_PAGE } from './stats-page'
+import { posterKey, STATS_PAGE } from './stats-page'
 import { useList, usePick, useStatsPlace, useVisit } from './stats-place'
 import type { StatsFace, StatsPoster } from './stats-reads'
 import { Chips, EntryRow, RingRow } from './stats-rows'
@@ -99,7 +100,11 @@ function Titles({ of }: { of: string }) {
     () => blocksOf(state.items, columns * LINES),
     [state.items, columns],
   )
-  const line = (Math.min(width, 680) / columns) * 1.5 + 32
+  const [first] = state.items
+  const line =
+    (Math.min(width, 680) / columns) * 1.5 +
+    32 +
+    28 * (first?.said?.length ?? 0)
   const roomOf = useCallback(
     ({ items }: DiaryBlock<StatsPoster>) =>
       Math.ceil(items.length / columns) * line,
@@ -109,7 +114,10 @@ function Titles({ of }: { of: string }) {
     ({ items }: DiaryBlock<StatsPoster>) => (
       <View className="-mx-1.5 flex-row flex-wrap gap-y-2 pb-2">
         {items.map((title) => (
-          <View key={title.id} className={columns === 5 ? 'w-1/5' : 'w-1/3'}>
+          <View
+            key={posterKey(title)}
+            className={columns === 5 ? 'w-1/5' : 'w-1/3'}
+          >
             <TitlePoster of={of} title={title} day />
           </View>
         ))}
@@ -117,7 +125,7 @@ function Titles({ of }: { of: string }) {
     ),
     [columns, of],
   )
-  const landing = useLandingBlock(blocks, ({ id }) => `title/${of}/${id}`)
+  const landing = useLandingBlock(blocks, (title) => titlePiece(of, title))
   return (
     <>
       <InGallery of={of} />
@@ -141,8 +149,14 @@ function InGallery({ of }: { of: string }) {
   const filters = search && linkFilters(galleryHref(search).split('?')[1] ?? '')
   if (!filters || !explore) return null
   return (
-    <Button variant="quiet" focusable onPress={() => explore(filters)}>
-      <Text className="text-brand-ink">{STATS_LISTS.gallery} ›</Text>
+    <Button
+      variant="quiet"
+      focusable
+      onPress={() => explore(filters)}
+      className="flex-row items-center gap-1"
+    >
+      <Text className="text-brand-ink">{STATS_LISTS.gallery}</Text>
+      <Chevron to="right" className="border-brand-ink" />
     </Button>
   )
 }

@@ -1,76 +1,29 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Image, Platform, Share, Text, View } from 'react-native'
 import { FinderDevice } from './device'
 import { Choice, primaryLabel } from './access'
-import { Artwork, body } from './cinema'
-import { PageTitle, ReadingRow, SectionTitle } from './page-parts'
-import { Stars } from './star-scale'
-import { toast } from './toast'
-import { plural } from './words'
+import { body } from './cinema'
+import { BackLink, PageTitle } from './page-parts'
+import type { Review } from './personal-stats'
+import type { ReviewPage } from './stats-area'
+import { StatsFrame, Waiting, type StatsLook } from './stats-frame'
+import { Most, Rankings } from './stats-most'
 import {
-  chosenLine,
-  chosenTitle,
-  type Review,
-  type HouseholdStats,
-} from './personal-stats'
+  nothingSeen,
+  STATS_KINDS,
+  STATS_PAGE,
+  statsPage,
+  type StatsKind,
+} from './stats-page'
+import { useVisit } from './stats-place'
+import { Chips } from './stats-rows'
+import { Chart, Counts, Time } from './stats-sections'
+import { Parts, PartsPage } from './stats-together'
+import type { StatsVisit } from './stats-visit'
+import { toast } from './toast'
 
-/** A part of the story: a stop for the TV's remote, which scrolls the page
- * as it goes from one to the next. */
-const Part = ({ children }: { children: ReactNode }) => (
-  <ReadingRow accessible={false} className="mx-[-8px] my-[-3px] gap-3 px-[5px]">
-    {children}
-  </ReadingRow>
-)
-
-/** The numbers that lead: each one large, over what it counts. */
-function Figures({ items }: { items: readonly (readonly [number, string])[] }) {
-  return (
-    <View className="flex-row flex-wrap gap-x-8 gap-y-3">
-      {items.map(([value, words]) => (
-        <View key={words} accessible>
-          <Text className="text-display-wide text-fg">
-            {value.toLocaleString('pt-BR')}
-          </Text>
-          <Text className={body}>{words}</Text>
-        </View>
-      ))}
-    </View>
-  )
-}
-
-const word = (n: number, one: string, many: string) => (n === 1 ? one : many)
-
-/** The year's highest Notas, each cover over its title and Nota. */
-function TopRatings({ top }: { top: PersonalReviewStory['top'] }) {
-  return (
-    <Part>
-      <SectionTitle>As maiores Notas</SectionTitle>
-      <View className="flex-row flex-wrap gap-3">
-        {top.map((film, index) => {
-          const title = film.title ?? 'Fora do catálogo'
-          return (
-            <View key={String(index)} accessible className="w-26 gap-1">
-              <Artwork
-                lettering
-                film={{ id: String(index), title, poster: film.poster ?? null }}
-              />
-              <Text className="text-control-s text-fg" numberOfLines={2}>
-                {title}
-              </Text>
-              {film.rating !== null && (
-                <Stars
-                  rating={film.rating}
-                  className="text-caption"
-                  size={14}
-                />
-              )}
-            </View>
-          )
-        })}
-      </View>
-    </Part>
-  )
-}
+// Each Retrospectiva on the phone and the TV (#2368, #3196, spec #3166, D26): a Pessoa's, her year's story over the
+// charts of her Estatísticas, and a Casa's, the parts of its own. What is on each comes from what the site reads.
 
 function ShareReview({
   path,
@@ -116,141 +69,116 @@ function ShareReview({
   )
 }
 
-export function HouseholdTotals({
-  stats,
+export function AnnualReview({
+  visit,
+  look,
+  from,
+  back,
 }: {
-  stats: Pick<HouseholdStats, 'year' | 'sessions' | 'withFeedback' | 'chosen'>
+  visit: StatsVisit<ReviewPage>
+  look: StatsLook
+  from: string
+  back: () => void
 }) {
-  if (stats.sessions === 0)
+  const { asked, page, status } = useVisit(visit)
+  const [left] = useState(() => visit.get().left)
+  const title = `Retrospectiva de ${asked.year}`
+  const { own = false, name = '' } = page?.story?.scope ?? {}
+  return (
+    <StatsFrame visit={visit} look={look} who={{ own, name }} title={title}>
+      <BackLink label={from} preferred={left === null} onPress={back} />
+      <PageTitle>{title}</PageTitle>
+      {page && <Text className={body}>{page.review.name}</Text>}
+      {page && (
+        <Kinds
+          review={page.review}
+          kind={asked.kind}
+          choose={(kind) => void visit.open({ ...asked, kind })}
+        />
+      )}
+      {page && status === 'ready' ? <Told page={page} /> : <Waiting />}
+    </StatsFrame>
+  )
+}
+
+const KINDS = STATS_KINDS.filter(({ kind }) => kind !== 'anime')
+
+/** What the story counts, once she has a Série de TV in the year. */
+function Kinds({
+  review,
+  kind,
+  choose,
+}: {
+  review: Review
+  kind: StatsKind
+  choose: (kind: StatsKind) => void
+}) {
+  if (!('shows' in review) || review.shows.episodes + review.shows.shows === 0)
+    return null
+  return (
+    <Chips
+      label={STATS_PAGE.kinds}
+      options={KINDS.map((one) => ({ id: one.kind, label: one.label }))}
+      value={kind}
+      choose={choose}
+    />
+  )
+}
+
+function Told({ page: { review, view, story } }: { page: ReviewPage }) {
+  if ('soon' in review)
     return (
       <Text className={body}>
-        {stats.year === null
-          ? 'Nenhuma Sessão nesta Casa.'
-          : 'Nenhuma Sessão saiu desta Casa em ' + stats.year + '.'}
+        A Retrospectiva abre em 1º de dezembro de {review.year}.
       </Text>
     )
   return (
     <>
-      <Figures
-        items={[
-          [stats.sessions, word(stats.sessions, 'Sessão', 'Sessões')],
-          [stats.withFeedback, 'com Feedback'],
-        ]}
-      />
-      {stats.chosen.length > 0 && (
-        <Text className={body}>
-          Filmes escolhidos: {chosenLine(stats.chosen)}
-        </Text>
+      {story && <Story story={story} />}
+      {view &&
+        ('withFeedback' in review && review.sessions === 0 ? (
+          <Text className={body}>
+            Nenhuma Sessão saiu desta Casa em {review.year}.
+          </Text>
+        ) : (
+          <PartsPage page={view} />
+        ))}
+      {review.sharePath && (
+        <ShareReview path={review.sharePath} household={view !== null} />
       )}
     </>
   )
 }
 
-export function ReviewStory({ review }: { review: Review }) {
+/** The story, read top to bottom, as the site's. */
+function Story({
+  story: { parts, values, scope },
+}: {
+  story: NonNullable<ReviewPage['story']>
+}) {
+  if (values.titles === 0)
+    return <Text className={body}>{nothingSeen(scope)}</Text>
+  const page = statsPage(values, scope)
   return (
-    <>
-      <PageTitle>Retrospectiva de {review.year}</PageTitle>
-      <Text className={body}>{review.name}</Text>
-      {'soon' in review ? (
-        <Text className={body}>
-          A Retrospectiva abre em 1º de dezembro de {review.year}.
-        </Text>
-      ) : (
-        <>
-          {'totals' in review ? (
-            <PersonalStory review={review} />
-          ) : (
-            <Part>
-              <HouseholdTotals stats={review} />
-              {review.mostLiked && (
-                <Text className={body}>
-                  O favorito da Casa: {chosenTitle(review.mostLiked)}
-                </Text>
-              )}
-              {review.mostDivided && (
-                <Text className={body}>
-                  O que mais dividiu a Casa: {chosenTitle(review.mostDivided)}
-                </Text>
-              )}
-            </Part>
-          )}
-          {review.sharePath && (
-            <ShareReview
-              path={review.sharePath}
-              household={'chosen' in review}
-            />
-          )}
-        </>
+    <View className="gap-section">
+      <View className="gap-2">
+        <Time time={page.time} />
+        <Counts part="counts" label={STATS_PAGE.counts} counts={page.counts} />
+      </View>
+      <Parts parts={parts.filter(({ id }) => id !== 'sessoes')} />
+      {page.calendar && (
+        <Chart part="calendar" chart={page.calendar}>
+          <Counts
+            wide
+            part="facts"
+            label={STATS_PAGE.facts}
+            counts={page.facts}
+          />
+        </Chart>
       )}
-    </>
-  )
-}
-
-type PersonalReviewStory = Extract<Review, { totals: unknown }>
-
-function PersonalStory({ review }: { review: PersonalReviewStory }) {
-  const { totals, shows, first, last, top, sessions, favouriteChoice, year } =
-    review
-  if (!totals.films && !shows.episodes)
-    return (
-      <Text className={body}>Nenhum filme ou episódio visto em {year}.</Text>
-    )
-  const hours = Math.round(totals.minutes / 60)
-  const showHours = Math.round(shows.minutes / 60)
-  return (
-    <>
-      <Part>
-        <Figures
-          items={
-            totals.films > 0
-              ? [
-                  [totals.films, word(totals.films, 'filme', 'filmes')],
-                  [hours, word(hours, 'hora de filme', 'horas de filme')],
-                ]
-              : [
-                  [
-                    shows.episodes,
-                    word(shows.episodes, 'episódio', 'episódios'),
-                  ],
-                  [
-                    showHours,
-                    word(showHours, 'hora de série', 'horas de série'),
-                  ],
-                ]
-          }
-        />
-        {shows.episodes > 0 && (
-          <Text className={body}>
-            {[
-              plural(shows.shows, 'série', 'séries'),
-              plural(shows.episodes, 'episódio', 'episódios'),
-              plural(showHours, 'hora', 'horas'),
-            ].join(' · ')}
-          </Text>
-        )}
-      </Part>
-      {top.length > 0 && <TopRatings top={top} />}
-      <Part>
-        <SectionTitle>O ano</SectionTitle>
-        <Text className={body}>
-          Assistidas: {totals.viewings} · Sessões: {sessions}
-        </Text>
-        {first && (
-          <Text className={body}>
-            O primeiro do ano: {first.title ?? 'Fora do catálogo'}
-          </Text>
-        )}
-        {last && (
-          <Text className={body}>
-            O último do ano: {last.title ?? 'Fora do catálogo'}
-          </Text>
-        )}
-        {favouriteChoice && (
-          <Text className={body}>
-            Filme escolhido favorito: {chosenTitle(favouriteChoice)}
-          </Text>
-        )}
-      </Part>
-    </>
+      <Most most={page.most} />
+      <Parts parts={parts.filter(({ id }) => id === 'sessoes')} />
+      <Rankings page={page} />
+    </View>
   )
 }

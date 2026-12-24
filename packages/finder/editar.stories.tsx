@@ -5,7 +5,7 @@ import { ScreenFrame } from './story-screen'
 import { MEMBERS, storySessions } from './story-sessions'
 import type { SessionView } from './session-view'
 
-// Editar o pedido on the phone and the TV (#2980): Pedir filme's screen,
+// Editar o pedido on the phone and the TV (#2980): O que assistir?'s screen,
 // filled with the current request of an open Sessão.
 
 export default {

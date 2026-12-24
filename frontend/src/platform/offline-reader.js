@@ -9,7 +9,19 @@ back.onclick = () => history.back()
 /** The page opens when the connection returns (#3169). The browser does not
  * always know that it is gone, so the site is asked too. */
 const waiting = new AbortController()
-let returned = reload
+/** The site may answer while this page still does not open: then it tries
+ * once a minute, not at every answer. */
+const TRIED = 'finder.reopened'
+function reopen() {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(TRIED)) < 60000) return
+    sessionStorage.setItem(TRIED, String(Date.now()))
+  } catch {
+    // Without storage it cannot tell, and tries each time.
+  }
+  reload()
+}
+let returned = reopen
 function watchConnection() {
   const { signal } = waiting
   const ask = () => {
@@ -22,7 +34,18 @@ function watchConnection() {
   }
   const pulse = setInterval(ask, 5000)
   signal.addEventListener('abort', () => clearInterval(pulse))
-  addEventListener('online', ask, { signal })
+  addEventListener(
+    'online',
+    () => {
+      try {
+        sessionStorage.removeItem(TRIED)
+      } catch {
+        // Nothing was kept there either.
+      }
+      ask()
+    },
+    { signal },
+  )
 }
 
 function authorized() {

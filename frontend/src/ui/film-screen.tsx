@@ -12,7 +12,7 @@ import { FilmView, FilmViewSkeleton } from './film-view'
 import { useContext } from 'react'
 import { QueryClientContext } from '@tanstack/react-query'
 import { answerOf } from './my-taste-queries'
-import { stampPoster } from './gallery-query'
+import { stampPoster } from './gallery-stamp'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 

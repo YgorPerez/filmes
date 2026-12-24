@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { STATS_PAGE, STATS_ROW } from '@filmes/finder/stats-page'
+import { useState, type ReactNode } from 'react'
+import { posterKey, STATS_PAGE, STATS_ROW } from '@filmes/finder/stats-page'
 import { Button } from './ds/button'
+import { cx } from './ds/cx'
 import { FinderCardSkeleton } from './ds/finder-card'
 import { onDemand, useOnceOpen } from './ds/on-demand'
 import type { AllEntriesProps, AllTitlesProps } from './stats-all-titles'
@@ -30,15 +31,21 @@ export function AllEntries(props: AllEntriesProps) {
 /** What a phone shows of the row at once. */
 const IN_SIGHT = 3
 const TILE = 'w-20 shrink-0 min-[600px]:w-24'
+/** With what each one said under it. */
+const WIDE_TILE = 'w-28 shrink-0 min-[600px]:w-32'
 
 type Behind = {
   source: StatsSource
   /** The value's key, for the engine. */
   of: string
   caption: string
-  detail: string | null
-  /** In place of the caption, where what it says stands right above. */
-  shown?: string
+  detail?: string | null
+  /** In place of the caption, where what it says stands right above; null
+   * for nothing. */
+  shown?: string | null
+  /** The part's own title, when the row is all of it: "Ver todos" stands
+   * beside it. */
+  head?: ReactNode
 }
 
 /** The posters behind the value chosen, its name over them. */
@@ -88,18 +95,27 @@ export function Behind(props: Behind) {
 function BehindHead({
   caption,
   shown = caption,
-  detail,
+  detail = null,
+  head,
   more,
   onAll,
 }: Behind & { more: boolean; onAll: () => void }) {
+  if (head === undefined && shown === null && !more) return null
   return (
-    <div className="flex min-h-11 items-center justify-between gap-3">
-      <p aria-live="polite" className="text-body-m text-fg">
-        {shown}
-        {detail !== null && (
-          <span className="block text-caption text-fg-2">{detail}</span>
-        )}
-      </p>
+    <div
+      className={cx(
+        'flex items-center justify-between gap-3',
+        (head === undefined || more) && 'min-h-11',
+      )}
+    >
+      {head ?? (
+        <p aria-live="polite" className="text-body-m text-fg">
+          {shown}
+          {detail !== null && (
+            <span className="block text-caption text-fg-2">{detail}</span>
+          )}
+        </p>
+      )}
       {more && (
         <Button
           variant="quiet"
@@ -122,12 +138,17 @@ function PosterRow({
   of: string
   titles: ReturnType<typeof useTitles>['titles']
 }) {
+  const wide = titles.some(({ said = [] }) => said.length > 0)
   return titles.slice(0, STATS_ROW).map((title) => (
-    <li key={title.id} className={TILE}>
+    <li key={posterKey(title)} className={wide ? WIDE_TILE : TILE}>
       <TitlePoster
         of={of}
         title={title}
-        sizes="(min-width: 600px) 96px, 80px"
+        sizes={
+          wide
+            ? '(min-width: 600px) 128px, 112px'
+            : '(min-width: 600px) 96px, 80px'
+        }
       />
     </li>
   ))

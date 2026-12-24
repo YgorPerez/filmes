@@ -1,5 +1,11 @@
 import { MONTH_NAMES, shortDate } from './dates.ts'
-import { HALVES, meanStarsLabel, starsAmount, starsText } from './stars.ts'
+import {
+  HALVES,
+  meanStarsLabel,
+  starsAmount,
+  starsLabel,
+  starsText,
+} from './stars.ts'
 import {
   listsOf,
   STATS_LISTS,
@@ -115,10 +121,28 @@ export interface StatsCount {
   readonly key: string
   readonly value: string
   readonly label: string
+  /** Only the number: no titles behind it. */
+  readonly still?: boolean
   /** Over its titles, and its accessible name. */
   readonly caption: string
   /** More about it, under the caption. */
   readonly detail: string | null
+}
+
+/** One of the Pessoas of a page about several (#3196). */
+export interface StatsPerson {
+  /** Her slug. */
+  readonly key: string
+  readonly name: string
+  /** Hers everywhere, from 1. */
+  readonly color: number
+  readonly initial: string
+}
+
+/** The titles behind a value, by their key, and the name over them. */
+export interface StatsBehind {
+  readonly of: string
+  readonly caption: string
 }
 
 /** A bar, or a day of the calendar. */
@@ -132,6 +156,14 @@ export interface StatsBar {
   readonly caption: string
   /** The Vezes and episodes, where they say more than the titles. */
   readonly detail: string | null
+  /** Each Pessoa's part of it, in the order of the view's `people`; null
+   * without one. */
+  readonly parts?: ReadonlyArray<{
+    readonly value: number | null
+    readonly said: string
+  }>
+  /** The titles of each, where the bar's own key has none. */
+  readonly behind?: ReadonlyArray<StatsBehind>
 }
 
 /** One way to look at a chart, with the part it opens on. */
@@ -145,12 +177,16 @@ export interface StatsView {
     | 'decades'
     | 'rated-decades'
     | 'crowd'
+    | 'sessions'
+    | 'shares'
   readonly label: string
+  /** Whose bars stand side by side; absent where each is one bar. */
+  readonly people?: ReadonlyArray<StatsPerson>
   readonly bars: ReadonlyArray<StatsBar>
   readonly chosen: string
   /** The same values as a table, for a screen reader. */
   readonly head: ReadonlyArray<string>
-  readonly rows: ReadonlyArray<readonly [string, ...number[]]>
+  readonly rows: ReadonlyArray<readonly [string, ...(number | string)[]]>
   /** What a bar as tall as the chart is worth; the tallest when absent. */
   readonly max?: number
 }
@@ -246,7 +282,8 @@ const FACTS = [
   'earlier',
 ]
 
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+export const capital = (text: string) =>
+  text.charAt(0).toUpperCase() + text.slice(1)
 
 const timeOf = (minutes: number) =>
   minutes > 0 && minutes < 60
@@ -299,7 +336,9 @@ const crowdNames = (n: number): readonly [string, string] => {
 }
 
 /** Under a bar, and in a sentence. */
-const namesOf = (key: string): readonly [short: string, long: string] => {
+export const namesOf = (
+  key: string,
+): readonly [short: string, long: string] => {
   const [kind = '', value = ''] = key.split(':')
   const n = Number(value)
   if (kind === 'month') {
@@ -404,8 +443,11 @@ const viewOf = (
   }
 }
 
-const calendarOf = (
-  values: StatsValues,
+export const calendarOf = (
+  values: Pick<
+    StatsValues,
+    'months' | 'years' | 'weekdays' | 'days' | 'undated'
+  >,
   { own, name, kind, year }: StatsScope,
 ): StatsChart | null => {
   if (values.months.length === 0) return null
@@ -433,6 +475,18 @@ const calendarOf = (
     ],
   }
 }
+
+/** What a bar's titles are read by: hers, or each Pessoa's. */
+export const behindBar = (bar: StatsBar): ReadonlyArray<StatsBehind> =>
+  bar.behind ?? [{ of: bar.key, caption: bar.caption }]
+
+/** What a bar is, without its value: "Novembro". */
+export const nameOfBar = ({ caption }: StatsBar) =>
+  caption.slice(0, caption.indexOf(': '))
+
+/** A bar nobody can choose: nothing in it. */
+export const isEmptyBar = ({ value, parts }: StatsBar) =>
+  parts === undefined ? value === 0 : parts.every((part) => part.value === null)
 
 const ratingsOf = (
   { ratings }: StatsValues,
@@ -613,17 +667,36 @@ export const posterName = (
     readonly title: string | null
     readonly rating: number | null
     readonly day: string | null
+    readonly under?: ReadonlyArray<string>
+    readonly said?: ReadonlyArray<{
+      readonly person: { readonly name: string }
+      readonly rating: number | null
+      readonly words: string | null
+    }>
   },
   under: ReadonlyArray<string>,
 ) =>
   [
     title.title ?? STATS_PAGE.outside,
     title.rating === null ? null : seenStamp(title.rating),
-    title.day === null ? null : shortDate(title.day),
+    // One with lines of its own has the day among them.
+    title.day === null || title.under ? null : shortDate(title.day),
     ...under,
+    ...(title.said ?? []).map(
+      ({ person, rating, words }) =>
+        `${person.name} ${rating === null ? words : starsLabel(rating)}`,
+    ),
   ]
     .filter((part) => part !== null)
     .join(', ')
+
+/** One title of a list, where the same film may be twice: a Reprise, or
+ * chosen in two Sessões. */
+export const posterKey = (title: {
+  readonly id: string
+  readonly day: string | null
+  readonly session?: string
+}) => `${title.id} ${title.session ?? title.day ?? ''}`
 
 /** What the page says when there is nothing to count. */
 export const nothingSeen = ({ own, name, kind, year }: StatsScope) => {

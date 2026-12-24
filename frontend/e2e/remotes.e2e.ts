@@ -1,0 +1,549 @@
+// The phones a TV remembers (#3035), over raw sockets, and the site's remote
+// (#3040) in Chrome: one scan connects, and
+// the TV accepts the phone again until someone removes it.
+import {
+  addHouseholdMember,
+  createHousehold,
+  pairTv,
+  removeHouseholdMember,
+  revokeTv,
+  setHouseholdLogin,
+  setProfilePin,
+} from '@filmes/engine'
+import type { Locator, Page } from '@playwright/test'
+import { rmSync, writeFileSync } from 'node:fs'
+import {
+  connectDevice,
+  device,
+  household,
+  type LiveDevice,
+} from './live-device'
+import { endOwnServers, startServer } from './own-server'
+import {
+  engineRoot,
+  engineRun,
+  expect,
+  loginAsBruno,
+  reactHydrated,
+  snap,
+  test,
+} from './support'
+
+test.describe.configure({ mode: 'default' })
+test.skip(
+  ({ isMobile }) => Boolean(isMobile),
+  'These device grants and the server clock belong to one fixture run',
+)
+
+const open: LiveDevice[] = []
+test.afterEach(() => {
+  for (const { socket } of open.splice(0)) socket.close()
+  endOwnServers()
+})
+async function connect(origin: string, target: boolean) {
+  const peer = await device(origin, target)
+  open.push(peer)
+  return peer
+}
+async function again(peer: LiveDevice, origin?: string) {
+  const next = await (origin
+    ? connectDevice(origin, peer.deviceToken, peer.id)
+    : peer.reconnect())
+  open.push(next)
+  return next
+}
+
+/** Reads on to the first frame of the type. */
+async function until(peer: LiveDevice, type: string) {
+  for (;;) {
+    const frame = await peer.next()
+    if (frame.type === type) return frame
+  }
+}
+/** What the TV hears next, besides who connects to it. */
+async function heard(tv: LiveDevice) {
+  for (;;) {
+    const frame = await tv.next()
+    if (frame.type !== 'remotes' && frame.type !== 'claimed') return frame
+  }
+}
+async function openTv(tv: LiveDevice) {
+  tv.send({ type: 'open', household })
+  return until(tv, 'opened')
+}
+async function invite(tv: LiveDevice) {
+  tv.send({ type: 'invite' })
+  return (await until(tv, 'invite')) as {
+    code: string
+    url: string
+    expiresIn: number
+  }
+}
+const claim = (phone: LiveDevice, code: string, person = 'iara') =>
+  phone.send({ type: 'claim', household, person, code })
+async function scanned(tv: LiveDevice, phone: LiveDevice, person?: string) {
+  const { code } = await invite(tv)
+  claim(phone, code, person)
+  return until(phone, 'connected')
+}
+const as = { owner: 'bruno' }
+const film = {
+  type: 'state',
+  film: 'tt9000102',
+  playing: true,
+  position: 3100,
+  duration: 60000,
+  generation: 1,
+  sample: 1,
+}
+
+test('one scan connects a phone with no approval, and the code works once', async ({
+  baseURL,
+}) => {
+  const tv = await connect(baseURL!, true)
+  const phone = await connect(baseURL!, false)
+  const other = await connect(baseURL!, false)
+  expect(await openTv(tv)).toEqual({ type: 'opened', id: tv.id, remotes: [] })
+  const { code, url, expiresIn } = await invite(tv)
+  expect(url).toBe(baseURL! + '/controle?codigo=' + code)
+  expect(expiresIn).toBe(300)
+  claim(phone, code)
+  expect(await phone.next()).toMatchObject({ type: 'connected', tv: tv.id })
+  expect(await until(tv, 'remotes')).toMatchObject({
+    remotes: [{ id: phone.id, name: 'Celular de Iara' }],
+  })
+  expect(await until(phone, 'tvs')).toMatchObject({ tvs: [{ id: tv.id }] })
+  claim(other, code)
+  expect(await other.next()).toEqual({ type: 'refused', reason: 'used' })
+  expect(await until(other, 'tvs')).toEqual({ type: 'tvs', tvs: [] })
+  claim(other, 'AAAAAAAA')
+  expect(await until(other, 'refused')).toMatchObject({ reason: 'invalid' })
+})
+
+test('an expired code, a replaced one and one of another Casa are refused', async ({
+  baseURL,
+}) => {
+  const tv = await connect(baseURL!, true)
+  const phone = await connect(baseURL!, false)
+  await openTv(tv)
+  const replaced = await invite(tv)
+  const { code } = await invite(tv)
+  claim(phone, replaced.code)
+  expect(await until(phone, 'refused')).toMatchObject({ reason: 'expired' })
+
+  const { household: casa } = await engineRun((engine) =>
+    engine.run(createHousehold({ name: 'Sala da visita' }), as),
+  )
+  const { deviceToken, id } = await engineRun((engine) =>
+    engine.run(pairTv(casa), as),
+  )
+  const visitor = await connectDevice(baseURL!, deviceToken, id)
+  open.push(visitor)
+  visitor.send({ type: 'claim', household: casa, person: 'bruno', code })
+  expect(await until(visitor, 'refused')).toMatchObject({ reason: 'household' })
+  // Saying the TV's Casa does not make the phone one of it.
+  const liar = await again(visitor)
+  liar.send({ type: 'claim', household, person: 'bruno', code })
+  await expect.poll(liar.closeCode).toBe(1008)
+
+  const clock = engineRoot() + '/advance-clock'
+  writeFileSync(clock, '')
+  try {
+    claim(phone, code)
+    expect(await until(phone, 'refused')).toMatchObject({ reason: 'expired' })
+  } finally {
+    rmSync(clock)
+  }
+})
+
+test('a remembered phone takes the TV again after both reconnect and after the server restarts', async ({
+  baseURL,
+}) => {
+  const tv = await connect(baseURL!, true)
+  const phone = await connect(baseURL!, false)
+  await openTv(tv)
+  await scanned(tv, phone)
+  tv.socket.close()
+  await expect.poll(async () => (await until(phone, 'tvs')).tvs).toEqual([])
+
+  const back = await again(tv)
+  expect(await openTv(back)).toMatchObject({
+    remotes: [{ id: phone.id, connected: false }],
+  })
+  expect(await until(phone, 'tvs')).toMatchObject({ tvs: [{ id: tv.id }] })
+  phone.send({ type: 'control', id: tv.id })
+  expect(await until(phone, 'connected')).toMatchObject({ tv: tv.id })
+  expect(await until(back, 'remotes')).toMatchObject({
+    remotes: [{ id: phone.id, connected: true }],
+  })
+
+  const { port } = await startServer('remotes.e2e.ts')
+  const restarted = `http://localhost:${port}`
+  const tvAfter = await again(tv, restarted)
+  await openTv(tvAfter)
+  const phoneAfter = await again(phone, restarted)
+  phoneAfter.send({ type: 'watch', household, person: 'iara' })
+  expect(await phoneAfter.next()).toMatchObject({ tvs: [{ id: tv.id }] })
+  phoneAfter.send({ type: 'control', id: tv.id })
+  expect(await until(phoneAfter, 'connected')).toMatchObject({ tv: tv.id })
+})
+
+test('several phones control one TV, on the reports of its player', async ({
+  baseURL,
+}) => {
+  const tv = await connect(baseURL!, true)
+  const [first, second] = [
+    await connect(baseURL!, false),
+    await connect(baseURL!, false),
+  ]
+  await openTv(tv)
+  await scanned(tv, first)
+  await scanned(tv, second, 'bruno')
+  await expect
+    .poll(async () => (await until(tv, 'remotes')).remotes)
+    .toMatchObject([{ connected: true }, { connected: true }])
+  // Nothing plays: a report before the player opened reaches nobody.
+  tv.send(film)
+  tv.send({ type: 'viewing', attendees: ['iara'] })
+  tv.send({ ...film, sample: 2, url: 'private' })
+  const seen = await until(first, 'state')
+  expect(seen).toEqual({ ...film, sample: 2, nonce: expect.any(String) })
+  const { nonce } = await until(second, 'state')
+  second.send({ type: 'replace', film: 'tt9000101', nonce })
+  expect(await until(tv, 'replace')).toEqual({
+    type: 'replace',
+    film: 'tt9000101',
+    chooser: 'bruno',
+    controller: second.id,
+    generation: 1,
+    sample: 2,
+  })
+  // The sample is spent for both.
+  first.send({ type: 'pause', nonce: seen.nonce })
+  tv.send({ ...film, sample: 3 })
+  first.send({ type: 'pause', nonce: (await until(first, 'state')).nonce })
+  expect(await tv.next()).toEqual({ type: 'pause', generation: 1, sample: 3 })
+  tv.send({ type: 'viewing', attendees: [] })
+  expect(await until(first, 'idle')).toEqual({ type: 'idle' })
+  // The phone that left is still remembered.
+  second.socket.close()
+  expect(await until(tv, 'remotes')).toMatchObject({
+    remotes: [
+      { id: first.id, connected: true },
+      { id: second.id, connected: false },
+    ],
+  })
+})
+
+test('a remembered phone presses keys, changes the volume and types, with nothing playing', async ({
+  baseURL,
+}) => {
+  const tv = await connect(baseURL!, true)
+  const phone = await connect(baseURL!, false)
+  const stranger = await connect(baseURL!, false)
+  await openTv(tv)
+  await scanned(tv, phone)
+  const screen = {
+    type: 'screen',
+    at: 'app',
+    field: { secret: true, numeric: true, label: 'PIN' },
+  }
+  tv.send(screen)
+  expect(await until(phone, 'screen')).toEqual(screen)
+  // A phone of the Casa that read no QR reaches nothing.
+  stranger.send({ type: 'watch', household, person: 'bruno' })
+  await until(stranger, 'tvs')
+  stranger.send({ type: 'key', key: 'home', action: 'down' })
+  for (const sent of [
+    { type: 'key', key: 'left', action: 'down' },
+    { type: 'key', key: 'left', action: 'up' },
+    { type: 'volume', do: 'up' },
+    { type: 'text', value: '0000' },
+    { type: 'submit' },
+  ]) {
+    phone.send(sent)
+    expect(await heard(tv)).toEqual(sent)
+  }
+})
+
+test('a phone sends an episode to a TV with nothing playing, and only it hears the answer (#3037)', async ({
+  baseURL,
+}) => {
+  const tv = await connect(baseURL!, true)
+  const phone = await connect(baseURL!, false)
+  const other = await connect(baseURL!, false)
+  await openTv(tv)
+  await scanned(tv, phone)
+  await scanned(tv, other, 'bruno')
+  const episode = {
+    film: 'tt9000201',
+    episodeId: 'tt9000211',
+    season: 1,
+    episode: 1,
+  }
+  // Whoever it says it is, the TV hears who the connection is.
+  phone.send({ type: 'title', ...episode, chooser: 'bruno', url: 'private' })
+  expect(await until(tv, 'title')).toEqual({
+    type: 'title',
+    ...episode,
+    chooser: 'iara',
+    controller: phone.id,
+  })
+  tv.send({ type: 'title', controller: phone.id, answer: 'opening' })
+  expect(await until(phone, 'title')).toEqual({
+    type: 'title',
+    answer: 'opening',
+  })
+  other.send({ type: 'title', film: 'tt9000102' })
+  expect(await until(tv, 'title')).toMatchObject({ controller: other.id })
+  tv.send({ type: 'title', controller: other.id, answer: 'nobody' })
+  // Its first answer: the one to the other phone never came here.
+  expect(await until(other, 'title')).toMatchObject({ answer: 'nobody' })
+})
+
+test('removing the phone ends its connection, and only another scan brings it back', async ({
+  baseURL,
+}) => {
+  const tv = await connect(baseURL!, true)
+  const phone = await connect(baseURL!, false)
+  await openTv(tv)
+  await scanned(tv, phone)
+  tv.send({ type: 'forget', remote: phone.id })
+  await expect.poll(phone.closeCode).toBe(4001)
+  await expect
+    .poll(async () => (await until(tv, 'remotes')).remotes)
+    .toEqual([])
+  const back = await again(phone)
+  back.send({ type: 'watch', household, person: 'iara' })
+  expect(await until(back, 'tvs')).toEqual({ type: 'tvs', tvs: [] })
+  back.send({ type: 'control', id: tv.id })
+  expect(await until(back, 'tvs')).toEqual({ type: 'tvs', tvs: [] })
+  await scanned(tv, back)
+})
+
+test('leaving the Casa and disconnecting the TV end the connections at their next word', async ({
+  baseURL,
+}) => {
+  const tv = await connect(baseURL!, true)
+  const phone = await connect(baseURL!, false)
+  const other = await connect(baseURL!, false)
+  await openTv(tv)
+  await scanned(tv, phone, 'teo')
+  await scanned(tv, other)
+  await engineRun((engine) =>
+    engine.run(removeHouseholdMember({ household, person: 'teo' }), as),
+  )
+  // With nothing said, the server's own check ends it (`live.test.ts`).
+  phone.send({ type: 'watch', household, person: 'teo' })
+  await expect.poll(phone.closeCode).toBeDefined()
+  tv.send({ type: 'screen', at: 'app' })
+  await expect
+    .poll(async () => (await until(tv, 'remotes')).remotes)
+    .toMatchObject([{ id: other.id }])
+  await engineRun((engine) =>
+    engine.run(addHouseholdMember({ household, person: 'teo' }), as),
+  )
+  await engineRun((engine) => engine.run(revokeTv(household, tv.id), as))
+  tv.send({ type: 'invite' })
+  await expect.poll(tv.closeCode).toBe(1008)
+  await expect.poll(async () => (await until(other, 'tvs')).tvs).toEqual([])
+})
+
+test('a TV that signed in with the Casa password opens to the phones of its Casa', async ({
+  baseURL,
+  request,
+}) => {
+  await engineRun((engine) =>
+    engine.run(setHouseholdLogin(household, 'sala-bruno', 'uma senha'), as),
+  )
+  const reply = await request.post('/api/tv/entrar', {
+    headers: { 'X-Finder-Device': 'android-tv' },
+    data: { identifier: 'sala-bruno', password: 'uma senha' },
+  })
+  const { deviceToken, id } = (await reply.json()) as {
+    deviceToken: string
+    id: string
+  }
+  const tv = await connectDevice(baseURL!, deviceToken, id)
+  open.push(tv)
+  const phone = await connect(baseURL!, false)
+  await openTv(tv)
+  expect(await scanned(tv, phone)).toMatchObject({ tv: id })
+})
+
+test('a PIN does not stop the phone, which only acts as the remote of the TV', async ({
+  page,
+  baseURL,
+}) => {
+  await loginAsBruno(page)
+  const protect = (pin: string | null) =>
+    engineRun((engine) => engine.run(setProfilePin('bruno', pin), as))
+  const tv = await connect(baseURL!, true)
+  const phone = await connect(baseURL!, false)
+  await openTv(tv)
+  await protect('0042')
+  try {
+    await scanned(tv, phone, 'bruno')
+    tv.send({ type: 'viewing', attendees: ['bruno'] })
+    tv.send(film)
+    expect(await until(phone, 'state')).toMatchObject({ film: film.film })
+  } finally {
+    await protect(null)
+  }
+})
+
+async function openRemote(inside: Page | Locator) {
+  const button = inside.getByRole('button', { name: 'Controlar TV' })
+  await reactHydrated(button)
+  await button.click()
+}
+/** The Casa's page with the remote open, connected by the TV's code. */
+async function controlledFromSite(tv: LiveDevice, page: Page) {
+  await loginAsBruno(page)
+  await page.goto('/casas/casa-do-bruno?ajustes=tecnicos#tvs')
+  const panel = page.getByRole('region', { name: 'Aparelhos' })
+  await openRemote(panel)
+  const { code } = await invite(tv)
+  await panel.getByLabel('Código da TV').fill(code)
+  await panel.getByRole('button', { name: 'Conectar', exact: true }).click()
+  const pad = panel.getByRole('application', { name: 'Setas e OK da TV' })
+  await expect(pad).toBeFocused()
+  return { panel, pad }
+}
+test('a computer connects by the code and its keyboard is the remote of the TV (#3040)', async ({
+  page,
+  baseURL,
+}, info) => {
+  const tv = await connect(baseURL!, true)
+  await openTv(tv)
+  tv.send({ type: 'screen', at: 'app' })
+  const { panel, pad } = await controlledFromSite(tv, page)
+  await snap(page, info, 'controlar-tv', panel)
+  const pressed = async (key: string) => {
+    for (const action of ['down', 'up'])
+      expect(await heard(tv)).toEqual({ type: 'key', key, action })
+  }
+  for (const [name, key] of [
+    ['ArrowLeft', 'left'],
+    ['Enter', 'ok'],
+    ['Escape', 'back'],
+  ] as const) {
+    await page.keyboard.press(name)
+    await pressed(key)
+  }
+  await panel.getByRole('button', { name: 'Início, na TV' }).click()
+  await pressed('home')
+  await panel.getByRole('button', { name: 'Aumentar o volume da TV' }).click()
+  expect(await heard(tv)).toEqual({ type: 'volume', do: 'up' })
+
+  const field = { secret: true, numeric: true, label: 'PIN' }
+  tv.send({ type: 'screen', at: 'app', field })
+  await panel.getByLabel('PIN, na TV').fill('0000')
+  expect(await heard(tv)).toEqual({ type: 'text', value: '0000' })
+  await page.keyboard.press('Enter')
+  expect(await heard(tv)).toEqual({ type: 'submit' })
+  // The field she typed in is gone, and the keys go on.
+  tv.send({ type: 'screen', at: 'app' })
+  await expect(pad).toBeFocused()
+
+  // Out of the remote the keyboard is the page's again.
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Shift+Tab')
+  await expect(panel.getByRole('group', { name: /^TV / })).toBeVisible()
+  expect(
+    await page.evaluate(
+      () => !!document.activeElement?.closest('[data-casting]'),
+    ),
+  ).toBe(false)
+  await page.keyboard.press('ArrowDown')
+  await pad.focus()
+  await page.keyboard.press('ArrowUp')
+  await pressed('up')
+})
+
+test('the site controls what the TV plays, and another tab takes the TV over', async ({
+  page,
+  baseURL,
+}) => {
+  const tv = await connect(baseURL!, true)
+  await openTv(tv)
+  const { panel } = await controlledFromSite(tv, page)
+  tv.send({ type: 'viewing', attendees: ['iara'] })
+  tv.send({ type: 'screen', at: 'player' })
+  const state = { ...film, hasNext: true, audio: [1, 2], selectedAudio: 1 }
+  tv.send({ ...state, audioNames: ['Inglês', 'Português'] })
+  await panel.getByRole('button', { name: 'Pausar' }).click()
+  expect(await heard(tv)).toEqual({ type: 'pause', generation: 1, sample: 1 })
+  tv.send({ ...state, playing: false, sample: 2 })
+  await panel.getByRole('slider', { name: 'Posição' }).press('ArrowRight')
+  expect(await heard(tv)).toMatchObject({ type: 'seek', position: 10_000 })
+  tv.send({ ...state, audioNames: ['Inglês', 'Português'], sample: 3 })
+  await panel.getByRole('button', { name: 'Áudio 2 · Português' }).click()
+  expect(await heard(tv)).toMatchObject({ type: 'audio', value: 2 })
+  tv.send({ ...state, playing: false, countdown: true, sample: 4 })
+  await panel.getByRole('button', { name: 'Cancelar contagem' }).click()
+  expect(await heard(tv)).toMatchObject({ type: 'cancel', sample: 4 })
+
+  // The TV is remembered: no code in the second tab.
+  const tab = await page.context().newPage()
+  await tab.goto('/casas/casa-do-bruno?ajustes=tecnicos#tvs')
+  await openRemote(tab)
+  await expect(
+    tab.getByRole('application', { name: 'Setas e OK da TV' }),
+  ).toBeVisible()
+  await expect(panel.getByRole('alert')).toContainText('Outra aba')
+})
+
+test('a browser is removed on the TV, and signing out of the site forgets it', async ({
+  page,
+  baseURL,
+}) => {
+  const tv = await connect(baseURL!, true)
+  await openTv(tv)
+  const { panel, pad } = await controlledFromSite(tv, page)
+  const controls = (peer: LiveDevice) =>
+    expect
+      .poll(async () => (await until(peer, 'remotes')).remotes)
+      .toMatchObject([{ name: 'Navegador de Bruno', connected: true }])
+  await controls(tv)
+  const reopened = await again(tv)
+  const { remotes } = (await openTv(reopened)) as unknown as {
+    remotes: { id: string }[]
+  }
+  // The TV that came back is taken again by itself.
+  await controls(reopened)
+  await expect(pad).toBeFocused()
+  reopened.send({ type: 'forget', remote: remotes[0]!.id })
+  await expect(panel.getByRole('alert')).toContainText('removeu')
+
+  const { code } = await invite(reopened)
+  await panel.getByLabel('Código da TV').fill(code)
+  await page.keyboard.press('Enter')
+  await expect(pad).toBeFocused()
+  await page.request.post('/auth/logout', { headers: { origin: baseURL! } })
+  await page.keyboard.press('ArrowUp')
+  await expect(panel.getByRole('alert')).toContainText('não tem mais acesso')
+  const last = await again(reopened)
+  expect(await openTv(last)).toMatchObject({ remotes: [] })
+})
+
+test('the QR read by the camera of a phone offers the app, and connects nothing by itself', async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const reply = await page.goto('/controle?codigo=ABCDEFGH')
+  expect(reply!.headers()['referrer-policy']).toBe('no-referrer')
+  await expect(
+    page.getByRole('link', { name: 'Abrir no Finder' }),
+  ).toHaveAttribute('href', 'finder://controle?codigo=ABCDEFGH')
+  await snap(page, info, 'controle')
+  await expect(page.getByText('ABCDEFGH')).toBeHidden()
+  await page.getByText('Não consigo abrir o Finder').click()
+  await expect(page.getByText('ABCDEFGH')).toBeVisible()
+  await snap(page, info, 'controle-codigo')
+  await page.goto('/controle?codigo=outra-coisa')
+  await expect(page.getByRole('link', { name: 'Abrir no Finder' })).toHaveCount(
+    0,
+  )
+})

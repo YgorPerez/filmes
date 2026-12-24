@@ -32,12 +32,11 @@ import {
   currentOwner,
   currentRightsHolder,
   type Owner,
-  attemptLimit,
-  type AttemptLimit,
   claimAddress,
   signed,
   authFromEnvironment,
 } from './owners'
+import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import { appEngine, logEngineError, appLinkEngine } from './engine'
 import { serverEnv, fromThisSite, requestAccount } from './server-env'
 import type { ClaimKeeperActionCommand } from '#/content/people-mutations'

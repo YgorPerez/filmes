@@ -14,9 +14,8 @@ import {
   homeSends,
   keptShelves,
   useLastShelves,
-  useShelvesOver,
+  useTimelyShelves,
 } from '#/ui/last-shelves'
-import { LoadFailed } from '#/ui/lost-page'
 import { OpenPage, OpenPageFailed, OpenPagePending } from '#/ui/open-page'
 import { PageSkeleton } from '#/ui/page-skeleton'
 
@@ -106,10 +105,9 @@ function HomePage() {
   const search = Route.useSearch()
   const coming = data.visitor === null ? data.shelves : undefined
   const lastShelves = useLastShelves(queryClient, owner?.person ?? '', coming)
-  const over = useShelvesOver(coming)
+  const shelves = useTimelyShelves(coming)
   if (data.visitor !== null || !owner) return null
-  if (over && !lastShelves) return <LoadFailed />
-  const { home, shows, shelves, unfinished, fractions } = data
+  const { home, shows, unfinished, fractions } = data
   return (
     <Home
       name={
