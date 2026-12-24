@@ -376,7 +376,7 @@ test('the phone reads her whole Estatísticas as the site counts them, a page at
   const { engine, ask, bearer } = await signedIn(useFixture())
   const phone = personalClient(async (_, { path, query = {} }) => {
     const reply = await ask(
-      `${path}?${new URLSearchParams(query as Record<string, string>)}`,
+      `${String(path)}?${new URLSearchParams(query as Record<string, string>)}`,
       bearer('phone'),
     )
     if (!reply.ok) throw new Error(String(reply.status))
