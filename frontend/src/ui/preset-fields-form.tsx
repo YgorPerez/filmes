@@ -462,7 +462,12 @@ function useLiveCount(data: FormData | null, path?: string) {
 const FEW_FLOOR = 20
 
 /** Where the screen asks what the count reads, by the names it shows. */
-const COUNTED = { ...ASK_FILM.groups, clima: 'Clima', tempo: 'Tempo' }
+const COUNTED = {
+  ...ASK_FILM.lines,
+  ...ASK_FILM.rows,
+  clima: 'Clima',
+  tempo: 'Tempo',
+}
 
 /** The warning of few: how many, and what to loosen. */
 function Few({

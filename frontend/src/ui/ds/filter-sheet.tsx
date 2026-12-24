@@ -114,9 +114,9 @@ function GroupHead({
   const on = activeCount(filters, group.id)
   return (
     <div className="mb-3 flex min-h-11 items-center gap-2">
-      <h4 id={id} className="text-title-s">
+      <h3 id={id} className="text-title-s">
         {group.title}
-      </h4>
+      </h3>
       {on > 0 && (
         <span className="text-caption text-fg-2">
           {FILTER_SHEET.groupCount(
@@ -254,8 +254,7 @@ function AllButton({
   )
 }
 
-/** One group of Nova Sessão's Ajustar (#1157): its title, an `h4` under
- * the section's `h3`, its chips and its search. */
+/** One group of a page of O que assistir? (#1157, #3191): its title, its chips and its search. */
 export function FilterGroupSection(props: GroupProps) {
   const { group, filters, onChange } = props
   const [all, setAll] = useState(false)

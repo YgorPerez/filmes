@@ -41,6 +41,7 @@ import { InlineIcon as Icon, InlineIcon } from './ds/icons'
 import type { ChosenFilm } from './film-lookup'
 import { QuickMenu, type Choice } from './gallery'
 import { FinderCardSkeleton } from './ds/finder-card'
+import { Skeleton } from './ds/skeleton'
 import {
   Carousel,
   CarouselContent,
@@ -56,8 +57,8 @@ import { formButtonClass } from './ds/button-class'
 
 // The list filters of Pedir filme and Editar o pedido (#1531, map #1503): the Galeria's filter groups, each in a step
 // of its own (the Climas' Só de and Nada de in Clima, the people in Parecido, the services in Onde assistir, the
-// genres and decades in Gênero e época, country, language, prize and curated list in Origem e prêmios, the tags in
-// Tags), with the Galeria's pieces, so a filter looks and works the same in both places. The Ajustar sheet that held
+// genres in Gênero, decade, country, language, prize and curated list in Época, origem e prêmios, the tags in Tags),
+// with the Galeria's pieces, so a filter looks and works the same in both places. The Ajustar sheet that held
 // them went away. One state holds every group and posts it once, as hidden fields under the names it always posted.
 
 const paramNames = Object.values(SESSION_PARAMS).flatMap((p) => [
@@ -197,11 +198,7 @@ export function useRequestFilters({
       }}
     />
   )
-  // The services' group has values to show (#1645).
-  const services = all.some(
-    (group) => group.id === 'services' && group.options.length > 0,
-  )
-  return { state, all, apply, clear, learn, fields, services }
+  return { state, all, apply, clear, learn, fields }
 }
 
 export type RequestFilters = ReturnType<typeof useRequestFilters>
@@ -808,19 +805,25 @@ function Tile({
   dim,
   solo,
   onToggle,
+  bare = false,
 }: {
   tile: GridTile
   picked: boolean
   dim: boolean
   solo: boolean
   onToggle: (tile: GridTile) => void
+  /** The cover alone: a line of the screen (#3191). */
+  bare?: boolean
 }) {
   const label = tileLabel(tile)
   return (
-    <CarouselItem className="w-[30%] max-w-32 min-w-24">
+    <CarouselItem
+      className={bare ? 'w-20 min-w-20' : 'w-[30%] max-w-32 min-w-24'}
+    >
       <div className="flex flex-col gap-1.5">
         <button
           type="button"
+          aria-label={bare ? label : undefined}
           aria-pressed={picked}
           aria-disabled={dim || undefined}
           onClick={() => !dim && onToggle(tile)}
@@ -829,7 +832,7 @@ function Tile({
           <SessionCover
             poster={tile.poster}
             title={tile.title}
-            sizes="128px"
+            sizes={bare ? '80px' : '128px'}
             className="w-full"
           />
           {picked && (
@@ -840,11 +843,13 @@ function Tile({
               <Icon name="check" className="size-4" />
             </span>
           )}
-          <span className="text-caption leading-tight font-semibold [overflow-wrap:anywhere]">
-            {label}
-          </span>
+          {!bare && (
+            <span className="text-caption leading-tight font-semibold [overflow-wrap:anywhere]">
+              {label}
+            </span>
+          )}
         </button>
-        {tile.newToThem && (
+        {!bare && tile.newToThem && (
           <span className="text-control-s text-fg-2">
             {SEED_GRID.newTo(solo)}
           </span>
@@ -860,9 +865,11 @@ function Tile({
 function Waiting({
   state,
   kind,
+  bare = false,
 }: {
   state: 'noAttendees' | 'loading'
   kind: Kind
+  bare?: boolean
 }) {
   if (state === 'noAttendees')
     return <p className="text-body-m text-fg-2">{wordsOf(kind).noAttendees}</p>
@@ -874,12 +881,16 @@ function Waiting({
       <p role="status" className="sr-only">
         {SEED_GRID.loading}
       </p>
-      {Array.from({ length: 4 }, (_, i) => (
-        <FinderCardSkeleton
-          key={i}
-          className="flex w-[30%] max-w-32 min-w-24 shrink-0 flex-col"
-        />
-      ))}
+      {Array.from({ length: bare ? 8 : 4 }, (_, i) =>
+        bare ? (
+          <Skeleton key={i} className="aspect-2/3 w-20 shrink-0 rounded-md" />
+        ) : (
+          <FinderCardSkeleton
+            key={i}
+            className="flex w-[30%] max-w-32 min-w-24 shrink-0 flex-col"
+          />
+        ),
+      )}
     </div>
   )
 }
@@ -896,13 +907,16 @@ function Tiles({
   solo,
   onToggle,
   heading,
+  bare,
 }: {
   tiles: readonly GridTile[]
   chosen: readonly ChosenFilm[]
   full: boolean
   solo: boolean
   onToggle: (tile: GridTile) => void
-  heading: string
+  /** The id of what names the row; none, its section does. */
+  heading?: string
+  bare?: boolean
 }) {
   const picked = new Set(chosen.map((film) => film.id))
   return (
@@ -915,6 +929,7 @@ function Tiles({
           dim={full && !picked.has(tile.id)}
           solo={solo}
           onToggle={onToggle}
+          bare={bare}
         />
       ))}
     </CarouselContent>
@@ -1014,6 +1029,37 @@ export function SeedGrid({
         </div>
       </Carousel>
     </section>
+  )
+}
+
+/** How many covers the line shows. */
+const LINE_TILES = 12
+
+/** Parecido com on the screen (#3191): the same tiles as one line of covers,
+ * the picks first, which opens on the highest Notas of who is present.
+ * Nothing, when the engine gave none: the page has the search. */
+export function SeedLine({
+  grid,
+  chosen,
+}: {
+  grid: ReturnType<typeof useSeedGrid>
+  chosen: readonly ChosenFilm[]
+}) {
+  const { state, tiles, maxPicks, kind, solo, onToggle } = grid
+  if (state === 'refused' || (state === 'ready' && tiles.length === 0))
+    return null
+  if (state !== 'ready') return <Waiting state={state} kind={kind} bare />
+  return (
+    <Carousel>
+      <Tiles
+        tiles={tiles.slice(0, LINE_TILES)}
+        chosen={chosen}
+        full={chosen.length >= maxPicks}
+        solo={solo}
+        onToggle={onToggle}
+        bare
+      />
+    </Carousel>
   )
 }
 

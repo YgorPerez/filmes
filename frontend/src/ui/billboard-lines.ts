@@ -850,7 +850,7 @@ export const SESSIONS = {
   form: {
     title: ASK_FILM.title,
     label: ASK_FILM.title,
-    attendees: ASK_FILM.who,
+    attendees: ASK_FILM.lines.quem,
     /** Under the Presentes, before the links to the rating mode of those below the ruler's minimum (#571, #933). */
     fewRatings: 'Poucas Notas, a lista acerta menos:',
     /** With more than one of them: the names follow, each a link. */
@@ -868,6 +868,7 @@ export const SESSIONS = {
     /** Who is not a chip of "Quem vai assistir?" (#1156): whom she follows
      * and the Pessoas without a Conta she keeps, by name. */
     others: {
+      more: 'Alguém',
       label: 'Chamar mais alguém',
       hint: 'Quem você segue e as Pessoas de que você cuida.',
       placeholder: 'Buscar pelo nome',
@@ -958,8 +959,6 @@ export const SESSIONS = {
         `Qual destes filmes você quis dizer com ${sessionCopyQuoted(words)}?`,
       busy: 'Lendo…',
     },
-    /** The duration out of the fold (#272), under its own question. */
-    time: ASK_FILM.time,
     duration: 'Duração máxima',
     /** The Duração mínima (#540). */
     minDuration: 'Duração mínima',

@@ -27,8 +27,8 @@ import { Busy, Failed, Field, useRead } from './social-parts'
 import { Text as Words } from './ui/text'
 import { BarRoom } from './viewport-root'
 
-// Editar o pedido on the phone and the TV (#2980, map #2937 D28): Pedir
-// filme's screen (`ask-screen.tsx`), filled with the current request of the
+// Editar o pedido on the phone and the TV (#2980, map #2937 D28): O que
+// assistir?'s screen (`ask-screen.tsx`), filled with the current request of the
 // open Sessão. What she sees is the whole request: what she takes off is off.
 
 type Props = {

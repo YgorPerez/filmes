@@ -501,7 +501,7 @@ describe('sessions', () => {
         include: { genres: ['Drama'] },
         exclude: { countries: ['Q30'] },
       })
-      expect(asked.narrowing).toEqual(['limites', 'genero', 'origem'])
+      expect(asked.narrowing).toEqual(['genero', 'limites', 'origem'])
       expect(asked.uncounted).toEqual(['services'])
     })
 

@@ -19,7 +19,7 @@ import {
   LIST_GROUPS,
   listFieldsOf,
 } from '#/content/gallery-search'
-import { activeFilters, type FilterState } from './ds/filter-state'
+import { activeFilters } from './ds/filter-state'
 import { SESSIONS } from './billboard-lines'
 import type {
   PanelSlider,
@@ -31,11 +31,11 @@ import { capitalized, DJ_PANEL } from './household-settings'
 import { WATCH } from '@filmes/finder/watch-offers'
 import {
   ASK_FILM,
-  ASK_GROUPS,
+  ASK_ROWS,
   kindLine,
   kindOfFields,
   timeOf,
-  type AskGroup,
+  type AskRow,
 } from '@filmes/finder/ask-words'
 import { TELL } from '@filmes/finder/tell'
 import type { SessionLinkView } from '#/platform/session-link'
@@ -181,16 +181,7 @@ export const REQUEST_WORDS = {
     /** The line with the switch on: "só leve e pra rir". */
     onlyLine: (moods: readonly string[]) => `só ${inWords(moods)}`,
   },
-  /** The ways to fill the request at once (#2956). */
-  shortcuts: 'Preencher com uma frase ou um Programa',
   clear: 'Limpar',
-  /** Só o que temos, by the services. */
-  where: (services: readonly string[]) =>
-    services.length === 0
-      ? 'só no que vocês têm'
-      : `só em ${services.join(', ')}`,
-  withPeople: (n: number) =>
-    n === 1 ? 'com 1 pessoa escolhida' : `com ${n} pessoas escolhidas`,
   decades: 'Década',
   exactYear: 'Ano exato',
   /** "anos 90", "anos 2000": the Galeria's word too (#1556). */
@@ -487,12 +478,6 @@ function choicesOf(data: FormData): string[] {
   ].filter((item): item is string => item !== null)
 }
 
-/** Where a section of the steps lands: its id. */
-export const ADJUST_IDS = {
-  similar: 'ajustar-parecido',
-  constraints: 'ajustar-restricoes',
-} as const
-
 /** The Presentes the form holds: the chips marked, and never the select
  * of "Chamar mais alguém" left on "Escolha" (#1156). */
 export const presentOf = (data: FormData) =>
@@ -538,18 +523,15 @@ export function requestOf(data: FormData, extras: NightExtras): string[] {
   ].filter((item): item is string => item !== null)
 }
 
-/** What the groups' lines need besides the form: the names of the
- * services, the films of the Parecido and the people's labels. */
+/** What the rows' lines need besides the form. */
 type MoreContext = {
-  services: readonly { id: number; name: string | null }[]
-  /** The services of the Casa the form was filled from, by name. */
-  householdServices?: readonly string[]
-  similar: readonly string[]
   label?: FilterLabel
   /** The Painel's steps off their default, as the bar says them. */
   panel?: readonly string[]
   /** The tag picker's chips, as the bar says them. */
   tags?: readonly string[]
+  /** The Programa that filled the request, while it still holds. */
+  preset?: string
 }
 
 const text = (data: FormData, name: string) => {
@@ -581,20 +563,6 @@ function filtersIn(
   return unnamed > 0 ? [...named, SESSIONS.form.night.filters(unnamed)] : named
 }
 
-function whereOf(data: FormData, context: MoreContext): string[] {
-  const streaming = filtersIn(data, ['services'], context)
-  const { offers } = galleryParts(data)
-  const extra = offers === null ? [] : [offers]
-  if (data.get('so-o-que-temos') !== 'sim') return [...streaming, ...extra]
-  const chosen = data.getAll('servico').map(Number)
-  const names =
-    context.householdServices ??
-    chosen.map(
-      (id) => context.services.find((s) => s.id === id)?.name ?? String(id),
-    )
-  return [REQUEST_WORDS.where(names), ...streaming, ...extra]
-}
-
 function limitsLine(data: FormData): string[] {
   const { night } = SESSIONS.form
   const child = text(data, 'crianca') || text(data, PRESENT_CHILD)
@@ -620,8 +588,8 @@ function limitsLine(data: FormData): string[] {
   ].filter((item): item is string => item !== null)
 }
 
-/** Gênero e época: the genres, the decades and the years. */
-function eraLine(data: FormData, context: MoreContext): string[] {
+/** The decades and the years. */
+function eraLine(data: FormData): string[] {
   const year = (name: string) =>
     text(data, name) === '' ? null : Number(text(data, name))
   const [since, until] = [year('desde'), year('ate')]
@@ -633,7 +601,6 @@ function eraLine(data: FormData, context: MoreContext): string[] {
     .filter(([, side]) => side === 'exclude')
     .map(([decade]) => ADJUST.excluded(REQUEST_WORDS.decade(Number(decade))))
   return [
-    ...filtersIn(data, ['genres'], context),
     decadesLine(decades),
     ...excluded,
     since === null && until === null
@@ -644,38 +611,31 @@ function eraLine(data: FormData, context: MoreContext): string[] {
 
 export { ORIGIN_GROUPS }
 
-/** Origem e prêmios: country, language, prize, curated list, saga, credits,
- * the top 250 and the Classificação indicativa. */
+/** Época, origem e prêmios: the decades and years, country, language, prize, curated list,
+ * saga, credits, the top 250 and the Classificação indicativa. */
 function originLine(data: FormData, context: MoreContext): string[] {
   const { topRated, ageRating } = galleryParts(data)
   return [
+    ...eraLine(data),
     ...filtersIn(data, ORIGIN_GROUPS, context),
     ...[topRated, ageRating].filter((line) => line !== null),
   ]
 }
 
-function similarLine(data: FormData, context: MoreContext): string[] {
-  const people = data.getAll('com').map(String)
-  const named = people.map((id) => context.label?.('people', id) ?? null)
-  const known = named.filter((name): name is string => name !== null)
-  const unknown = named.length - known.length
-  return [
-    context.similar.length > 0 ? SEED_GRID.summary(context.similar) : null,
-    ...known.map((name) => `com ${name}`),
-    unknown > 0 ? REQUEST_WORDS.withPeople(unknown) : null,
-  ].filter((item): item is string => item !== null)
+/** Frase ou Programa: her words, and the Programa that still holds. */
+function phraseLine(data: FormData, { preset }: MoreContext): string[] {
+  const words = text(data, 'pedido')
+  return [words && `“${words}”`, preset ?? ''].filter((item) => item !== '')
 }
 
-/** What each group asks, as the form holds it, an item each. */
-function groupItems(
+/** What each row holds, as the form has it, an item each. */
+function rowItems(
   data: FormData,
   context: MoreContext,
-): Record<AskGroup, readonly string[]> {
+): Record<AskRow, readonly string[]> {
+  const least = durationOf(undefined, Number(data.get('duracao-min')))
   return {
-    parecido: similarLine(data, context),
-    onde: whereOf(data, context),
-    limites: limitsLine(data),
-    genero: eraLine(data, context),
+    limites: [...limitsLine(data), ...(least ? [least] : [])],
     origem: originLine(data, context),
     tags: [
       ...(context.tags ?? []),
@@ -683,37 +643,25 @@ function groupItems(
         tag.startsWith(ADJUST.excluded('')),
       ),
     ],
-    painel: context.panel ?? [],
-    grupo: choicesOf(data),
+    ajuste: [...(context.panel ?? []), ...choicesOf(data)],
+    frase: phraseLine(data, context),
   }
 }
 
 const joinedItems = (items: readonly string[]) =>
   items.length === 0 ? null : items.join(' · ')
 
-/** Mais ajustes of Pedir filme and Editar o pedido (#2956): each group's line, null when
- * nothing in it was set, and how many are set in all. "Só filmes que
- * ninguém viu" comes on, so it is in the line and not in the count; the
- * shortest time is a limit here. */
-export function askMore(
+/** The rows of O que assistir? and Editar o pedido (#2956, #3191): what each
+ * holds, null with nothing set in it. "Só filmes que ninguém viu" comes on,
+ * so it is said; the shortest time is a limit here. */
+export function askRowLines(
   data: FormData,
   context: MoreContext,
-): { lines: Record<AskGroup, string | null>; set: number } {
-  const items = groupItems(data, context)
-  const least = durationOf(undefined, Number(data.get('duracao-min')))
-  const groups = {
-    ...items,
-    limites: least ? [...items.limites, least] : items.limites,
-  }
-  const { unseen } = SESSIONS.form.night
-  return {
-    lines: Object.fromEntries(
-      ASK_GROUPS.map((group) => [group, joinedItems(groups[group])]),
-    ) as Record<AskGroup, string | null>,
-    set: ASK_GROUPS.flatMap((group) => groups[group]).filter(
-      (item) => item !== unseen,
-    ).length,
-  }
+): Record<AskRow, string | null> {
+  const items = rowItems(data, context)
+  return Object.fromEntries(
+    ASK_ROWS.map((row) => [row, joinedItems(items[row])]),
+  ) as Record<AskRow, string | null>
 }
 
 // The tag picker's words (#588). The tags' names and pt-BR labels come from the engine (`searchTags`, `popularTags`),
@@ -773,11 +721,8 @@ export const tagsSummary = (chips: readonly TagChip[]) =>
 
 /** Só o que temos on the forms (#500). */
 export const ONLY_OURS = {
-  /** The Onde step's two ways (#1581): Tanto faz, Só o que temos. */
-  where: 'Onde vocês vão assistir',
-  any: 'Tanto faz',
   chip: 'Só o que temos',
-  /** Over what Só o que temos holds, never with Tanto faz (#1645). */
+  /** Over what Só o que temos holds, only while it is on (#1645). */
   lead: 'Só entram os filmes que esses serviços têm.',
   /** Instead of `lead`, on the edit of a Session asked with the Casa's
    * Coleção and no service (#656, #2980). */
@@ -806,15 +751,6 @@ function onlyOursOpenListed(names: readonly string[]): string {
   if (names.length <= 1) return names.join('')
   return `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
 }
-
-/** Whether Onde assistir opens on Só o que temos for what the request
- * filters already: a service in or out, an offer type. */
-export const oursOpen = (
-  filters: { readonly state: FilterState },
-  asked: { readonly filters?: { readonly offerTypes?: readonly unknown[] } },
-) =>
-  filters.state.services !== undefined ||
-  (asked.filters?.offerTypes?.length ?? 0) > 0
 
 type Asked = Partial<
   Pick<

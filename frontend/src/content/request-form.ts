@@ -759,10 +759,10 @@ export type Uncounted = (typeof UNCOUNTED)[number]
  * warning of few films names the ones to loosen. */
 const COUNTED_STEPS = [
   'clima',
-  'parecido',
   'tempo',
-  'limites',
+  'parecido',
   'genero',
+  'limites',
   'origem',
   'tags',
 ] as const
@@ -847,12 +847,11 @@ function narrowingOf(
     parecido: either(['people']),
     tempo: form.maxDuration !== undefined || form.minDuration !== undefined,
     limites: form.minRating !== undefined || form.minVotes !== undefined,
-    genero:
-      either(['genres', 'decades']) ||
-      form.since !== undefined ||
-      form.until !== undefined,
+    genero: either(['genres']),
     origem:
-      either(ORIGIN_GROUPS) ||
+      either(['decades', ...ORIGIN_GROUPS]) ||
+      form.since !== undefined ||
+      form.until !== undefined ||
       form.filters?.topRated === true ||
       form.filters?.maxAgeRating !== undefined,
     tags: either(['tags']),

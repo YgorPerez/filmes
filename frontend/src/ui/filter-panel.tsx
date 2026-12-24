@@ -5,7 +5,6 @@ import { GALLERY_PARAMS } from '@filmes/finder/filter-fields'
 import {
   EXPLORE_FILTERS,
   RELEASE_FILTERS,
-  TAPS_LEARNED,
   excludesAny,
   type FilterLayout,
 } from '@filmes/finder/filter-layout'
@@ -30,7 +29,7 @@ import type { FilterGroup } from './ds/filter-sheet'
 import { FILTER_SHEET } from './ds/filter-state'
 import { findOptions, GALLERY, labelIn, nounOf } from './gallery-query'
 import type { FilterPanelOpening } from './list-filters'
-import { openStorage } from './open-storage'
+import { useTapsLearned } from './taps-learned'
 
 // Filtros over a draft (#3176), read when she first opens it: what she taps waits here for Ver N títulos, and the count
 // of what it leaves is asked a beat after the last tap. Each level is a history entry Back pops (#2717). Explorar, the
@@ -64,19 +63,6 @@ function useCount(draft: Filters, open: boolean, count: Count) {
     }
   }, [key, open, count])
   return counted?.key === key ? counted.n : null
-}
-
-/** Whether she has excluded something on this device, which the line that
- * explains the taps waits for. */
-function useTapsLearned(filters: Filters) {
-  const [known] = useState(() => openStorage()?.getItem(TAPS_LEARNED) != null)
-  const [learned, setLearned] = useState(false)
-  const now = excludesAny(filters)
-  if (now && !learned) setLearned(true)
-  useEffect(() => {
-    if (learned) openStorage()?.setItem(TAPS_LEARNED, '1')
-  }, [learned])
-  return known || learned || now
 }
 
 type PanelProps = {
@@ -123,7 +109,7 @@ export function FiltersPanel({
     navigate(back(navigation)),
   )
   const n = useCount(draft, navigation.level !== 'closed', count)
-  const tapsLearned = useTapsLearned(draft)
+  const tapsLearned = useTapsLearned(excludesAny(draft))
   const cleared = clear(draft)
   const some = Object.keys(cleared).length !== Object.keys(draft).length
   return (
