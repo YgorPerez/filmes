@@ -174,6 +174,19 @@ describe('paths', () => {
       expect(loginBack(other)).toBeUndefined()
   })
 
+  it('takes a Perfil back, never with the code of an invite (#3201)', () => {
+    expect(loginBack('/u/ana-2')).toBe('/u/ana-2')
+    for (const other of [
+      '/u/',
+      '/u/ana/x',
+      '/u/ana?convite=x',
+      '/u/ana#convite=x',
+      '//evil.example/u/ana',
+      '/u/..',
+    ])
+      expect(loginBack(other)).toBeUndefined()
+  })
+
   it('takes the approval a device’s QR opens back whole (#3039)', () => {
     const casa = '/casas/casa-do-bruno?aparelho='
     const device = '3f2a9c0d1e4b5a68'

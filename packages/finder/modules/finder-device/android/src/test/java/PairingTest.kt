@@ -38,6 +38,20 @@ class PairingTest {
         }
     }
 
+    @Test fun theInviteQrScansToHerPerfilWithTheCodeAfterTheHash() {
+        val context = RuntimeEnvironment.getApplication()
+        val code = "a".repeat(43) + "." + "B-_4".repeat(10) + "xyz"
+        val screen = siteQr("/u/ana#convite=$code", context)
+        val bytes = Base64.decode(screen.getString("qr").substringAfter(','), Base64.DEFAULT)
+        val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        val pixels = IntArray(image.width * image.height)
+        image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+        val source = RGBLuminanceSource(image.width, image.height, pixels)
+        assertEquals("$ORIGIN/u/ana#convite=$code", QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text)
+        for (path in listOf("/u/ana?convite=$code", "/u/ana#convite=short", "/u/ana/..#convite=$code"))
+            assertThrows(IllegalArgumentException::class.java) { siteQr(path, context) }
+    }
+
     @Test fun theTvCodeScansToThePublicApprovalPageWithoutThePollToken() {
         val url = "$ORIGIN/tv?codigo=ABCDEFGH"
         val response = JSONObject().put("url", url).put("code", "ABCDEFGH").put("pollToken", "secret")

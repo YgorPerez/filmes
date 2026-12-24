@@ -33,14 +33,15 @@ import {
   type YamlMapping,
 } from '@filmes/engine'
 import { logEngineError } from './engine-log'
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createHmac, timingSafeEqual } from 'node:crypto'
 import {
   sessionCardPath,
   sessionLinkPath,
   type SessionLinkSearch,
 } from '#/content/paths'
 import type { CardImage } from '#/ui/link-preview'
-import { openAuthDatabase, serverEnv } from './server-env'
+import { serverEnv } from './server-env'
+import { signingKey } from './signing-key'
 
 // What the Link da Sessão's film sheet toggles of the Lista da Casa (#502): the Session's Casa and its films, when
 // the Presente is in it. Apart from `household-list.ts`, whose posts reach the login, so the Session link reads it
@@ -154,23 +155,6 @@ export type LinkTonight = {
   match?: true
   /** Where to watch it in Brazil (#482), as the Cartaz's card has it. */
   watchProviders?: WatchProviders
-}
-
-export function signingKey(
-  path = serverEnv().AUTH_DATABASE_PATH,
-  issue: boolean,
-): Uint8Array | null {
-  using db = openAuthDatabase(path)
-  const select = db.prepare('SELECT secret FROM session_link_key WHERE id = 1')
-  const existing = select.get()
-  if (existing?.secret instanceof Uint8Array) return existing.secret
-  if (!issue) return null
-  // Both images can serve the site during a deploy. Use the key that won.
-  db.prepare('INSERT OR IGNORE INTO session_link_key VALUES (1, ?)').run(
-    randomBytes(32),
-  )
-  const created = select.get()?.secret
-  return created instanceof Uint8Array ? created : null
 }
 
 function sign(session: string, key: Uint8Array) {

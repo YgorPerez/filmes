@@ -4,7 +4,12 @@
 // web lacks: the TV's focus guide, Android's Back, the native node handle,
 // its toast and the APK's `asset:/` images, which
 // the build draws from the site's icons (`frontend/scripts/finder-assets.ts`).
-import { createContext, use, type ComponentProps } from 'react'
+import {
+  createContext,
+  use,
+  type ComponentProps,
+  type ReactElement,
+} from 'react'
 import {
   Image as WebImage,
   StyleSheet,
@@ -13,7 +18,7 @@ import {
   View,
 } from 'react-native'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { Icon, type IconName } from '../../frontend/src/ui/ds/icons'
+import { Icon, InlineIcon, type IconName } from '../../frontend/src/ui/ds/icons'
 import { Logo } from '../../frontend/src/ui/ds/logo'
 import { theme } from './theme'
 
@@ -70,9 +75,12 @@ const NOTHING =
 /** An icon as finder-assets.ts draws it, where transparent pixels would show
  * nothing of what a story is for. */
 const drawn = (name: IconName, filled = false, viewBox = '0 0 24 24') =>
+  picture(<Icon name={name} filled={filled} />, viewBox)
+
+const picture = (icon: ReactElement, viewBox = '0 0 24 24') =>
   'data:image/svg+xml,' +
   encodeURIComponent(
-    renderToStaticMarkup(<Icon name={name} filled={filled} />)
+    renderToStaticMarkup(icon)
       .replaceAll('currentColor', 'white')
       .replace(
         /viewBox="[^"]*"/,
@@ -101,6 +109,14 @@ const DRAWN: Record<string, string> = {
   'asset:/heart.png': drawn('heart'),
   'asset:/heart-full.png': drawn('heart', true),
   'asset:/comment.png': drawn('comment'),
+  // The vote's (#3313).
+  'asset:/eyeCheck.png': picture(<InlineIcon name="eyeCheck" />),
+  ...Object.fromEntries(
+    (['back', 'check', 'close', 'more', 'undo'] as const).map((name) => [
+      `asset:/${name}.png`,
+      drawn(name),
+    ]),
+  ),
   // The TV menu's (#3263).
   'asset:/finder.png': WORDMARK,
   ...Object.fromEntries(
