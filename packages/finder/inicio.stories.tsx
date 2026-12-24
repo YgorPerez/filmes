@@ -507,6 +507,91 @@ export const TVFullShelf = {
   play: cardsAreEven,
 }
 
+/** As many titles as hers: 14 shelves of 20. */
+const MANY: ShelfData = {
+  ...FULL,
+  home: {
+    shelves: Array.from({ length: 14 }, (_, row) => ({
+      slug: 'fileira-' + row,
+      title: 'Prateleira ' + (row + 1),
+      films: Array.from({ length: 20 }, (_, index) => ({
+        ...FULL_SHELF[index % FULL_SHELF.length]!,
+        id: `tt${row}-${index}`,
+      })),
+    })),
+  },
+}
+
+const cardsOn = (canvas: HTMLElement) =>
+  canvas.querySelectorAll('[data-testid^="poster/"]').length
+
+const cardAt = (canvas: HTMLElement, row: number, index: number) =>
+  canvas.querySelector<HTMLElement>(
+    `[data-testid="poster/${row}/tt${row}-${index}"]`,
+  )
+
+async function comes(what: string, there: () => unknown) {
+  for (let tries = 0; !there(); tries++) {
+    if (tries > 50) throw new Error(what)
+    await new Promise(requestAnimationFrame)
+  }
+}
+
+/** What scrolls around `piece`, down or across. */
+function scrollerOf(piece: HTMLElement, down: boolean) {
+  let at = piece.parentElement
+  while (at) {
+    const { overflowX, overflowY } = getComputedStyle(at)
+    if (
+      down
+        ? overflowY === 'auto' && at.scrollHeight > at.clientHeight
+        : overflowX === 'auto' && at.scrollWidth > at.clientWidth
+    )
+      return at
+    at = at.parentElement
+  }
+  throw new Error('Nothing scrolls')
+}
+
+/** Only the cards near what she sees are on the page (#3416), and the others
+ * come as she gets to them. */
+async function onlyCardsNear({ canvasElement }: Room) {
+  const first = () => cardAt(canvasElement, 0, 0) ?? cardAt(canvasElement, 0, 1)
+  await comes('No card', first)
+  const few = () => {
+    const drawn = cardsOn(canvasElement)
+    if (drawn > 110) throw new Error(drawn + ' of 280 cards are on the page')
+  }
+  few()
+  const page = scrollerOf(first()!, true)
+  const tall = page.scrollHeight
+  page.scrollTop = tall
+  await comes('The last shelf has no cards', () => cardAt(canvasElement, 13, 0))
+  few()
+  const shelf = scrollerOf(cardAt(canvasElement, 13, 0)!, false)
+  const wide = shelf.scrollWidth
+  shelf.scrollLeft = wide
+  await comes('The last card did not come', () => cardAt(canvasElement, 13, 19))
+  if (cardAt(canvasElement, 13, 0)) throw new Error('The first card stayed')
+  if (Math.abs(shelf.scrollWidth - wide) > 1)
+    throw new Error('The shelf changed its width')
+  page.scrollTop = 0
+  await comes('The first shelf did not come back', first)
+  few()
+}
+
+export const PhoneMany = {
+  ...phone,
+  render: () => <Inicio television={false} shelf={MANY} />,
+  play: onlyCardsNear,
+}
+
+export const TVMany = {
+  ...tv,
+  render: () => <Inicio television shelf={MANY} />,
+  play: onlyCardsNear,
+}
+
 /** The hero alone: the first of Para você changed, and nothing half seen. */
 const heroOf = (change: Partial<Film>): ShelfData => ({
   ...SHELF,

@@ -1,4 +1,11 @@
-import { useMemo, useState, useEffect, type ReactNode } from 'react'
+import {
+  useMemo,
+  useState,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  type ReactNode,
+} from 'react'
 import { asset } from './asset'
 import { cn } from './cn'
 import { useColors } from './palette'
@@ -18,6 +25,7 @@ import {
 import type { ScrollNode, ViewNode } from './native-refs'
 import { useInsets, useViewport } from './viewport-root'
 import { shelfCardWidth } from './viewport'
+import { cardsKept, cardsNear, shelfNear } from './shelf-window'
 import { Separator } from './ui/separator'
 import { PosterArt, CinemaRow } from './posters'
 import type { Film } from './screens'
@@ -603,6 +611,14 @@ type ShelfProps = {
   resume: (item: Film, row?: string) => void
 }
 
+type TrackProps = ShelfProps & {
+  row: HomeRow<Film>
+  number: number
+  films: readonly Film[]
+  /** The card the TV's focus lands on as Início opens. */
+  landing?: Film
+}
+
 /** A card of a shelf. On the TV the native ring alone marks the one the
  * remote is on (`FocusOutline`), in the frame it gets there (#3327). */
 function ShelfCard({
@@ -610,7 +626,8 @@ function ShelfCard({
   film,
   testID,
   play,
-  landing,
+  asks,
+  land,
   tv,
   width,
   focus,
@@ -622,16 +639,14 @@ function ShelfCard({
   /** Its OK plays it. */
   play?: string | null
   /** The TV's focus lands on it as Início opens. */
-  landing: boolean
+  asks: boolean
+  /** The focus is there. */
+  land: () => void
   tv: boolean
   width: number
   focus: (node: ViewNode) => void
   press: () => void
 }) {
-  // Once it has had the focus it asks for it no more: a new order of the
-  // shelf attaches it again.
-  const [landed, land] = useState(false)
-  const asks = landing && !landed
   // The TV's card is as tall as the shelves' part of the page: with room
   // around it, the page moved each time she came back.
   const [node, bring] = useLanding(asks, hold.ref, 0)
@@ -649,7 +664,7 @@ function ShelfCard({
         // The title she finished left Continuar assistindo with its row: the
         // card that took the focus may be out of sight (#2709).
         bring()
-        if (asks) land(true)
+        if (asks) land()
         focus(event.currentTarget as ViewNode)
       }}
       onPress={press}
@@ -664,8 +679,73 @@ function ShelfCard({
   )
 }
 
-/** A shelf, scrolled to where she left it. */
+/** A shelf of Início. Far from what she sees it keeps its place on the page,
+ * with no cards (#3416). */
 function Shelf({
+  row,
+  near: starts,
+  ...track
+}: TrackProps & {
+  /** It opens with its cards, before the page has a layout. */
+  near: boolean
+}) {
+  const { place, page, tv, landing } = track
+  const { height: view, width } = useViewport()
+  // The height it keeps without its cards; none with them.
+  const [away, setAway] = useState(() =>
+    starts
+      ? undefined
+      : (place.tall(row.key) ?? shelfCardWidth(width, tv) * 1.5 + SHELF_WORDS),
+  )
+  const spot = useRef<{ y: number; height: number }>(undefined)
+  // The card the focus lands on stays: the page is not there yet.
+  const shown = away === undefined || !!landing
+  const look = (offset: number) => {
+    const at = spot.current
+    if (at)
+      setAway((was) =>
+        shelfNear(at, { offset, view }, was === undefined)
+          ? undefined
+          : (was ?? at.height),
+      )
+  }
+  const follow = useEffectEvent(look)
+  useEffect(() => page.watch((offset) => follow(offset)), [page])
+  return (
+    <View
+      className="gap-1.5"
+      style={!shown && { height: away }}
+      onLayout={({ nativeEvent: { layout } }) => {
+        spot.current = layout
+        if (shown) place.drawn(row.key, layout.height)
+        look(place.down())
+      }}
+    >
+      <CinemaRow
+        title={row.title}
+        frame={(content) => content}
+        heading={(heading, actions) => (
+          <>
+            <View className={tv ? 'px-1.5' : 'px-gutter'}>
+              <SectionTitle>{heading}</SectionTitle>
+            </View>
+            {actions}
+          </>
+        )}
+        track={(cards) => cards}
+      >
+        {shown && <ShelfTrack row={row} {...track} />}
+      </CinemaRow>
+    </View>
+  )
+}
+
+/** A shelf's words, over and under its posters, until one was drawn. */
+const SHELF_WORDS = 90
+
+/** The cards of a shelf, scrolled to where she left it: those near what she
+ * sees, in the room of all of them (#3416). */
+function ShelfTrack({
   row,
   number,
   films,
@@ -676,45 +756,52 @@ function Shelf({
   marks,
   select,
   resume,
-}: ShelfProps & {
-  row: HomeRow<Film>
-  number: number
-  films: readonly Film[]
-  /** The card the TV's focus lands on as Início opens. */
-  landing?: Film
-}) {
+}: TrackProps) {
   const { width } = useViewport()
   const [along] = useState(() => place.along(row.key))
+  // Once the card has had the focus it asks for it no more: a new order of the
+  // shelf attaches it again, and so does the way back to it (#3416).
+  const [landed, land] = useState(false)
+  const card = shelfCardWidth(width, tv) + 12
+  // The TV's cards have a gap between them, and the phone's row its margins.
+  const step = card + (tv ? 6 : 0)
+  const margin = tv ? 0 : 10
+  const size = { view: width, step, count: films.length }
+  const [last, setLast] = useState(() =>
+    cardsNear({
+      ...size,
+      offset: along,
+      held: landing && films.indexOf(landing),
+    }),
+  )
+  // The shelf may have come back with other titles.
+  const cards = cardsKept(last, size)
+  const look = () => {
+    const offset = place.along(row.key)
+    setLast((was) => cardsNear({ ...size, offset }, was))
+  }
   return (
-    <CinemaRow
-      title={row.title}
-      frame={(content) => <View className="gap-1.5">{content}</View>}
-      heading={(heading, actions) => (
-        <>
-          <View className={tv ? 'px-1.5' : 'px-gutter'}>
-            <SectionTitle>{heading}</SectionTitle>
-          </View>
-          {actions}
-        </>
-      )}
-      track={(cards) => (
-        <ScrollView
-          horizontal
-          contentOffset={{ x: along, y: 0 }}
-          onScroll={(event) =>
-            place.scrolledAlong(row.key, event.nativeEvent.contentOffset.x)
-          }
-          showsHorizontalScrollIndicator={false}
-          // A card's ring and room take 6 of the phone's 16.
-          contentContainerClassName={tv ? 'gap-1.5' : 'px-2.5'}
-          // Nor is it the shelf's room under the cards.
-          className={tv ? '-mb-1' : '-mb-2.5'}
-        >
-          {cards}
-        </ScrollView>
-      )}
+    <ScrollView
+      horizontal
+      contentOffset={{ x: along, y: 0 }}
+      onScroll={(event) => {
+        place.scrolledAlong(row.key, event.nativeEvent.contentOffset.x)
+        look()
+      }}
+      // Cards of another width, on a phone she turned, are at another place.
+      onContentSizeChange={look}
+      showsHorizontalScrollIndicator={false}
+      contentContainerClassName={tv ? 'gap-1.5' : undefined}
+      contentContainerStyle={{
+        // A card's ring and room take 6 of the phone's 16.
+        paddingLeft: margin + cards.from * step,
+        paddingRight: margin + (films.length - cards.to) * step,
+      }}
+      // Nor is it the shelf's room under the cards.
+      className={tv ? '-mb-1' : '-mb-2.5'}
     >
-      {films.map((item, index) => {
+      {films.slice(cards.from, cards.to).map((item, drawn) => {
+        const index = cards.from + drawn
         const actions = cardActions(item, row.key)
         const film = marks?.film(item) ?? item
         const plays = actions.primary === 'play'
@@ -739,9 +826,10 @@ function Shelf({
                 film={film}
                 testID={'poster/' + number + '/' + item.id}
                 play={plays ? actions.play : undefined}
-                landing={item === landing}
+                asks={item === landing && !landed}
+                land={() => land(true)}
                 tv={tv}
-                width={shelfCardWidth(width, tv) + 12}
+                width={card}
                 focus={(node) => {
                   page.rest(node)
                   here()
@@ -752,7 +840,7 @@ function Shelf({
           </CardMenu>
         )
       })}
-    </CinemaRow>
+    </ScrollView>
   )
 }
 
@@ -847,6 +935,13 @@ export function Catalog({
       ? feature?.title
       : undefined
   const edge = tv ? 'px-1.5' : 'px-gutter'
+  // The shelf she was on, or the first: where the page opens.
+  const [from] = useState(() =>
+    Math.max(
+      0,
+      rows.findIndex(({ key }) => key === at?.row),
+    ),
+  )
   const tracks = { place, page, tv, marks, select, resume }
   return (
     <View
@@ -975,6 +1070,7 @@ export function Catalog({
               {...tracks}
               row={row}
               number={number}
+              near={Math.abs(number - from) < 2}
               films={
                 !tv && row.key === lead?.key ? behindHero(row.films) : row.films
               }

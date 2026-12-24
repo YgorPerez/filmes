@@ -13,6 +13,7 @@ export function homePlace() {
   let hero = false
   let y = 0
   const across = new Map<string, number>()
+  const tall = new Map<string, number>()
   const listeners = new Set<(card: HomeCard, now: boolean) => void>()
   const tell = (now: boolean) => {
     if (card) for (const listener of listeners) listener(card, now)
@@ -37,6 +38,12 @@ export function homePlace() {
     },
     down: () => y,
     along: (row: string) => across.get(row) ?? 0,
+    /** How tall a shelf was with its cards, which it stays without them
+     * (#3416); of one not drawn yet, as tall as another. */
+    tall: (row: string) => tall.get(row) ?? tall.values().next().value,
+    drawn(row: string, height: number) {
+      tall.set(row, height)
+    },
     scrolledDown(offset: number) {
       y = offset
     },
@@ -56,6 +63,7 @@ export function homePlace() {
       hero = false
       y = 0
       across.clear()
+      tall.clear()
     },
   }
 }
