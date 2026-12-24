@@ -914,6 +914,8 @@ open class ViewingActivity : Activity() {
     private var qualityCap = -1
     private val qualityLimit get() = qualityCap.takeIf { it >= 0 }
         ?: session.optJSONObject("playbackProfile")?.optInt("maxResolution") ?: 0
+    /** She picked a quality above 1080p here: the resolver puts the highest first, and no last file leads it (#3240). */
+    private val pickedQuality get() = qualityCap > 1080
 
     private fun playbackSettings(): (() -> Unit)? = PlaybackSettingsLink.open?.let { open -> {
         open(chooser)
@@ -2138,7 +2140,7 @@ open class ViewingActivity : Activity() {
         // her language ahead of one that lacks it, unless she picked it (#2705); the ones tried after
         // the first are asked for in that language, until it runs out.
         val untouched = failedFiles.isEmpty() && blockedFiles.isEmpty()
-        if (!manual && language.picked == null && (untouched || language.requested == null))
+        if (!manual && !pickedQuality && language.picked == null && (untouched || language.requested == null))
             store.lastFile(chooser, playedTitle(id))?.takeIf { it.file !in excluded + blockedFiles }?.let {
                 body.put("preferredFile", it.file)
                 if (it.picked) body.put("pickedFile", true)
@@ -2146,6 +2148,7 @@ open class ViewingActivity : Activity() {
         language.write(body, asking = !manual && !body.has("preferredFile"))
         body.put("chooser", chooser).put("sources", true)
         body.put("maxResolution", store.quality().limit(qualityLimit))
+        if (pickedQuality) body.put("pickedQuality", true)
         if (choice != null) body.put("resolution", choice)
         if (torrentEngine != null) body.put("torrents", true).put("check", true)
         body.put("capabilities", capabilities)
@@ -2374,7 +2377,7 @@ open class ViewingActivity : Activity() {
 
     /** The file in the torrent her last Episode of this show played from. */
     private fun fileOfShow(response: JSONObject) =
-        if (episode == null) null else fileOfShow(response, store.showTorrent(chooser, titleId))
+        if (episode == null || pickedQuality) null else fileOfShow(response, store.showTorrent(chooser, titleId))
 
     /** The next Episode's sources, looked for while this one ends (#2803). */
     private val warmup by lazy {

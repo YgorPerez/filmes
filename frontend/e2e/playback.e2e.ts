@@ -1041,6 +1041,14 @@ test('Qualidade switches to the best source under the cap at the paused time for
   await expect(page.getByRole('button', { name: /^Qualidade/ })).toContainText(
     'Até 1080p',
   )
+  // Above 1080p she asks for more than a play starts with: the file that
+  // played last does not come back in its place (#3240).
+  await page.getByRole('button', { name: /^Qualidade/ }).click()
+  const higher = page.waitForRequest('**/api/tv/resolver')
+  await page.getByRole('radio', { name: 'Até 4K' }).click()
+  const asked = (await higher).postDataJSON() as Record<string, unknown>
+  expect(asked).toMatchObject({ maxResolution: 2160, pickedQuality: true })
+  expect(asked).not.toHaveProperty('preferredFile')
   await page.goto('/reproducao')
   await expect(
     page.getByRole('combobox', { name: 'Qualidade', exact: true }),
