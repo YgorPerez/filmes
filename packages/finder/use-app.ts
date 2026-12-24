@@ -451,7 +451,10 @@ export function useApp() {
     return () => listener.remove()
   }, [])
   const canRestart =
-    losesNothing(screen) && invitation.start === null && !playbackTerms.asking
+    losesNothing(screen) &&
+    !target &&
+    invitation.start === null &&
+    !playbackTerms.asking
   // In braces: the native call gives back a value, which React would take for
   // the effect's cleanup.
   useEffect(() => {
