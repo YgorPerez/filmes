@@ -175,15 +175,12 @@ export function HouseholdTechnicalPage({
         {managersLine(home.members, viewer)}
       </Text>
       {enter ? (
-        <>
-          <SectionTitle>{HOUSEHOLD_PAGE.access}</SectionTitle>
-          <HouseholdEnter
-            source={enter}
-            name={home.name}
-            change={() => edit(HOUSEHOLD_PAGE.access)}
-            otherwise={entrance}
-          />
-        </>
+        <HouseholdEnter
+          source={enter}
+          name={home.name}
+          change={() => edit(HOUSEHOLD_PAGE.access)}
+          otherwise={entrance}
+        />
       ) : (
         entrance
       )}

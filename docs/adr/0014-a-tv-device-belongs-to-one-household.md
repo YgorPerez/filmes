@@ -114,6 +114,16 @@ Sign-in still uses only the scrypt verifier in the Casa document. Beside it, `us
 
 The link is `/entrar-na-casa#<token>`. The token is 256 random bits, unrelated to the password. It goes after the `#` because the Nginx error log and Cloudflare see queries and paths, while a browser never sends a fragment. The page posts it in a body. `household_links` finds it by its SHA-256 and also keeps it sealed, so every Dono sees the one link that works instead of making others nobody can list. It holds the login's `revision` too, so a new password ends it in the same write, whatever happens to the row. Entering gives the same `HouseholdAccess` as `signInHousehold`, never a Conta. A browser signed in to a Conta is refused.
 
+### The same on the phone and the TV (#3206)
+
+`/api/casa/*` still refuses any `Authorization` header. A device has three routes of its own:
+
+- **`POST /api/pessoal/casa`** gives the phone the password and the link. Its bearer is a Dono's own personal `finder` token (ADR 0007), never the device's, and the engine applies the same `inPerson` rule as on the site. The token is read again right before the answer leaves. Not being a member, not being a Dono and an unknown Casa all give the same 403. The token does not say who holds the phone, so the native side asks only while the profile in use is hers and the site says it still opens.
+- **`administrar {action: 'compartilhar'}`** gives the TV the link and never the password. A TV has no Conta, so it needs an `EU-` approval of the profile in use, confirmed on the site by that same Dono within 5 minutes, and that profile unlocked on the TV. This is the proof the file transfers ask. The Casa's `ADM-` code and `autorizar-perfil`, with which a phone approves itself, are not enough. The grant is checked before the link is read and again before it leaves.
+- **`POST /api/tv/casa-convite` and `/api/tv/casa-entrar`** open the link in the app and enter with it. They refuse an origin, a cookie or a bearer. An entry counts against the limits of the password and of the link together, checked again after the last read, and pairs a `shared` device as `/api/tv/entrar` does.
+
+In the app the link goes straight to `HouseholdLink.kt`, which accepts only this site's address or `finder://entrar-na-casa?chave=…` and keeps the token in memory. The React side learns the Casa's name. Keep it that way: a route, a kept page, a saved state or a Relatório de falha would outlive the page. `forgetHouseholdLink` clears the activity's intent, so Recents does not open the link again. The site's page opens the app by an `intent:` whose fallback is the page itself, with the token after the `#`.
+
 The shared screens in `@filmes/finder/screens` take platform renderers for the fields, submit control and profile choices. Native sign-in can reuse the engine verification and these screens. An installation needs a separately revocable grant (#1846). Keep the credential revision on the server and keep both kinds of shared access separate from personal authentication and the legacy TV key endpoint.
 
 ## Personal web playback (#1849, map #1843)

@@ -9,7 +9,7 @@ import { Choice } from './access'
 import type { AccessStatus } from './administration'
 import type { DrawnLink, EnterSource } from './household-enter-source'
 import { ENTER_WORDS as WORDS } from './household-page'
-import { ListRow, RowGroup } from './page-parts'
+import { ListRow, RowGroup, SectionTitle } from './page-parts'
 import { useSecretOnScreen } from './secret-on-screen'
 import { Failed } from './social-parts'
 import { Text } from './ui/text'
@@ -42,24 +42,35 @@ export function HouseholdEnter({ source, name, change, otherwise }: Props) {
     }
   }, [])
   if (access === 'closed') return otherwise
-  if (access === 'reading')
-    return (
-      <View
-        accessibilityState={{ busy: true }}
-        className="h-[72px] rounded-md bg-sunken"
-      />
-    )
-  if (!access)
-    return (
-      <>
-        <Text className="text-body-m text-fg-2">{WORDS.none}</Text>
-        <RowGroup>
-          <ListRow title={WORDS.create} onPress={change} />
-        </RowGroup>
-      </>
-    )
-  const { identifier, linkUntil } = access
-  const readable = access.password === true
+  return (
+    <>
+      <SectionTitle>{WORDS.title}</SectionTitle>
+      {access === 'reading' ? (
+        <View
+          accessibilityState={{ busy: true }}
+          className="h-[180px] rounded-md bg-sunken"
+        />
+      ) : access ? (
+        <Entrance source={source} name={name} change={change} access={access} />
+      ) : (
+        <>
+          <Text className="text-body-m text-fg-2">{WORDS.none}</Text>
+          <RowGroup>
+            <ListRow title={WORDS.create} onPress={change} />
+          </RowGroup>
+        </>
+      )}
+    </>
+  )
+}
+
+function Entrance({
+  source,
+  name,
+  change,
+  access: { identifier, linkUntil, password },
+}: Omit<Props, 'otherwise'> & { access: AccessStatus }) {
+  const readable = password === true
   return (
     <View className="gap-3">
       <RowGroup>
@@ -91,14 +102,14 @@ function Row({
   children,
 }: {
   label: string
-  value: ReactNode
+  value: string
   children?: ReactNode
 }) {
   return (
     <View className="flex-row items-center gap-3 py-1.5 pr-1 pl-4">
       <View className="flex-1 gap-0.5">
         <Text className="text-caption text-fg-2">{label}</Text>
-        {value !== null && <Text>{value}</Text>}
+        <Text>{value}</Text>
       </View>
       {children}
     </View>

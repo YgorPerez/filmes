@@ -75,8 +75,14 @@ export function HouseholdSharePage({
         </View>
       ) : (
         <>
-          <Text className="text-body-m text-fg-2">{WORDS.confirm(person)}</Text>
-          {state === 'failed' && <Failed>{WORDS.failed}</Failed>}
+          {/* One or the other: the QR under them fits the TV with no scroll. */}
+          {state === 'failed' ? (
+            <Failed>{WORDS.failed}</Failed>
+          ) : (
+            <Text className="text-body-m text-fg-2">
+              {WORDS.confirm(person)}
+            </Text>
+          )}
           <ApprovalQr
             television
             primary
