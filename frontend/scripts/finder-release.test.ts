@@ -18,6 +18,7 @@ import {
 import { dirname, join, resolve } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { tempFolder } from '../../packages/engine/test/temp-folder.ts'
+import type { BuildCache } from './finder-build-cache.ts'
 import { buildApk, makeRelease, type ReleaseWorld } from './finder-release.ts'
 import { run } from './routine/workspace.ts'
 
@@ -149,6 +150,8 @@ async function pc() {
   const codeAt = (channel: string) =>
     Number(readlinkSync(join(server, channel)))
   const trouble = { afterTeste: false, build: false }
+  /** What each build found in the cache, and whether it could write. */
+  const caches: { found: string[]; writes: boolean }[] = []
   const world: ReleaseWorld = {
     folder: at('releases'),
     workspace: {
@@ -194,7 +197,9 @@ async function pc() {
           TREE: tree,
         },
       }),
-    build: async (folder) => {
+    build: async (folder, { files, writes }) => {
+      caches.push({ found: readdirSync(files), writes })
+      if (writes) write(join(files, `${codeAt('teste') + 1}`), 'an output')
       if (trouble.build) throw new Error('the build failed')
       write(calls, `${readFileSync(calls, 'utf8')}build\n`)
       const { code, name } = JSON.parse(
@@ -203,10 +208,12 @@ async function pc() {
       write(join(folder, 'unsigned/Finder.apk'), `${code} ${name}\n`)
       write(join(folder, 'unsigned/runtime'), 'a'.repeat(40))
     },
+    owners: true,
     now: () => new Date('2026-11-20T12:00:00Z'),
   }
   return {
     at,
+    caches,
     calls: () => readFileSync(calls, 'utf8'),
     codeAt,
     last,
@@ -282,6 +289,28 @@ test('a release goes to teste and then to estavel; one that fell in between goes
   expect([p.codeAt('teste'), p.codeAt('estavel')]).toEqual([1108, 1108])
 })
 
+/** Releases the next version as `who` and says what its build found. */
+async function releaseNext(
+  p: Awaited<ReturnType<typeof pc>>,
+  { who = 'a session', owners = true } = {},
+) {
+  const release = makeRelease({ ...p.world, owners })
+  const { code, name } = (await release.take(who))!
+  await release.publish(p.version(code, name), who)
+  return p.caches.at(-1)!
+}
+
+test('only a release the owner started leaves something in the build cache; the routine reads it', async () => {
+  const p = await pc()
+  expect(await releaseNext(p)).toEqual({ found: [], writes: true })
+  const read = { found: ['1107'], writes: false }
+  const routine = { who: 'failure 3', owners: false }
+  expect(await releaseNext(p, routine)).toEqual(read)
+  // One the routine began is the routine's, also when the owner ends it.
+  expect(await releaseNext(p, { who: 'failure 4' })).toEqual(read)
+  expect(await releaseNext(p)).toEqual({ found: ['1107'], writes: true })
+})
+
 const boxed =
   spawnSync('/usr/bin/bwrap', ['--unshare-all', '--ro-bind', '/', '/', 'true'])
     .status === 0
@@ -295,6 +324,7 @@ test.runIf(boxed)(
     vi.stubEnv('FINDER_RELEASE_KEY_ALIAS', 'the-real-alias')
     onTestFinished(() => void vi.unstubAllEnvs())
     const finder = join(folder, 'src', FINDER)
+    const cache: BuildCache = { files: tempFolder('cache'), writes: true }
     // It says what it could read in the place of the APK.
     const gradlew = (last: string) =>
       write(
@@ -320,7 +350,7 @@ exit 0
       )
     gradlew('')
     updates('')
-    await buildApk(folder)
+    await buildApk(folder, cache)
     const left = (name: string) =>
       readFileSync(join(folder, 'unsigned', name), 'utf8')
     expect(left('Finder.apk').trim().split('\n')).toEqual([
@@ -332,7 +362,46 @@ exit 0
 
     // The last of the commit's code to run puts a link where the APK was.
     updates(`ln -sf ${secret} /out/Finder.apk`)
-    await expect(buildApk(folder)).rejects.toThrow(/no plain/)
+    await expect(buildApk(folder, cache)).rejects.toThrow(/no plain/)
     expect(readFileSync(secret, 'utf8')).toBe('a-password')
+  },
+)
+
+test.runIf(boxed)(
+  'what a build that may not write leaves in the cache is gone with its sandbox, and it reads what others left',
+  async () => {
+    const folder = tempFolder('build')
+    const files = tempFolder('cache')
+    write(join(files, 'kept'), 'from the owner')
+    const finder = join(folder, 'src', FINDER)
+    write(
+      join(finder, 'package.json'),
+      JSON.stringify({ scripts: { prebuild: 'true' } }),
+    )
+    write(
+      join(finder, 'node_modules/.bin/expo-updates'),
+      `#!/bin/bash\necho '{"runtimeVersion":"abc"}'\n`,
+      0o755,
+    )
+    // The commit's own code may do worse than Gradle's settings say.
+    write(
+      join(finder, 'android/gradlew'),
+      `#!/bin/bash
+set -e
+apk=app/build/outputs/apk/release; mkdir -p $apk
+cat /cache/kept > $apk/Finder-release.apk
+echo poison > /cache/kept; echo poison > /cache/new
+`,
+      0o755,
+    )
+    await buildApk(folder, { files, writes: false })
+    expect(readFileSync(join(folder, 'unsigned/Finder.apk'), 'utf8')).toBe(
+      'from the owner',
+    )
+    expect(readdirSync(files)).toEqual(['kept'])
+    expect(readFileSync(join(files, 'kept'), 'utf8')).toBe('from the owner')
+
+    await buildApk(folder, { files, writes: true })
+    expect(readdirSync(files).sort()).toEqual(['kept', 'new'])
   },
 )
