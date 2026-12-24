@@ -311,6 +311,15 @@ async function trickle(
   response.end()
 }
 
+/** The first and last byte `range` asks for, of a clip of `length`. */
+function asked(range: string | undefined, length: number) {
+  const [, from, to] = /^bytes=(\d+)-(\d*)/.exec(range ?? '') ?? []
+  return {
+    start: Number(from ?? 0),
+    end: Math.min(to ? Number(to) : length - 1, length - 1),
+  }
+}
+
 /** The clip at `path`, as fast as it goes unless the page's address of it has
  * a `rate`. */
 function serveClip(
@@ -320,9 +329,7 @@ function serveClip(
   { cors = true, rate = 0 } = {},
 ) {
   const clip = clipAt(path)
-  const [, from, to] = /^bytes=(\d+)-(\d*)/.exec(range ?? '') ?? []
-  const start = Number(from ?? 0)
-  const end = Math.min(to ? Number(to) : clip.length - 1, clip.length - 1)
+  const { start, end } = asked(range, clip.length)
   if (range)
     response.setHeader('content-range', `bytes ${start}-${end}/${clip.length}`)
   response.writeHead(range ? 206 : 200, {

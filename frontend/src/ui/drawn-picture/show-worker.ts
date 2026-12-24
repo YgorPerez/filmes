@@ -315,6 +315,12 @@ class Show {
     }
   }
 
+  /** Whether `time` should be on the screen: without its packets the film
+   * waits for the network. */
+  private showing(time: number) {
+    return this.clock.wanted && !this.hidden && this.stretches.sure(time)
+  }
+
   /** Goes on while the browser asks for no frame, and judges the pace. */
   private look() {
     if (this.stopped) return
@@ -324,14 +330,7 @@ class Show {
     if (now - this.asked > 4 * BEAT) this.tick()
     const time = this.time()
     const rate = this.stretches.rate(time)
-    // Without the packets of now the film waits for the network.
-    if (
-      !this.clock.wanted ||
-      this.hidden ||
-      !rate ||
-      !this.stretches.sure(time)
-    )
-      return
+    if (!rate || !this.showing(time)) return
     // Faster than the film's own speed, a frame less is no slideshow.
     const speed = Math.min(1, this.clock.wanted)
     const behind = this.started ? seconds * (speed - this.clock.rate) : 0

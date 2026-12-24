@@ -468,6 +468,7 @@ async function runs(pair: Pair, from: number) {
     (await videoSink.getFirstKeyPacket())
   if (!key) return undefined
   return {
+    start: key.timestamp,
     pictures: pair.pictures?.packets(key.timestamp) ?? videoSink.packets(key),
     sounds: pair.conversion
       ? decoded(pair.audio, key.timestamp)
@@ -477,15 +478,17 @@ async function runs(pair: Pair, from: number) {
 
 type Next = IteratorResult<Sound, unknown>
 
+const soundLeft = (
+  sound: Next | undefined,
+): sound is IteratorYieldResult<Sound> => sound !== undefined && !sound.done
+
 /** Whether the next picture goes before the next sound. */
 function pictureFirst(
   picture: IteratorResult<EncodedPacket, unknown>,
   sound: Next | undefined,
 ): picture is IteratorYieldResult<EncodedPacket> {
   if (picture.done) return false
-  return (
-    !sound || sound.done || picture.value.timestamp <= sound.value.timestamp
-  )
+  return !soundLeft(sound) || picture.value.timestamp <= sound.value.timestamp
 }
 
 type Item =
@@ -502,6 +505,13 @@ const silence = (timestamp: number) =>
     data: new Float32Array(SILENCE * SILENCE_RATE),
   })
 
+/** Silence from `heard` to `until`; returns where it ends. */
+function* silences(heard: number, until: number): Generator<Item, number> {
+  for (; heard < until; heard += SILENCE)
+    yield { kind: 'silence', item: silence(heard) }
+  return heard
+}
+
 /** Both tracks in one run, by time, from the keyframe at or before `from`.
  * `pictured` hears that the pictures ended: the sound may go on. */
 async function* interleave(
@@ -516,18 +526,17 @@ async function* interleave(
     let picture = await pictures.next()
     let sound = await sounds?.next()
     /** Where the sound written so far ends. */
-    let heard = picture.done ? 0 : picture.value.timestamp
-    while (!picture.done || (sound && !sound.done)) {
+    let heard = run.start
+    while (!picture.done || soundLeft(sound)) {
       if (pictureFirst(picture, sound)) {
         // A drawn picture has no clock but the sound.
         const { timestamp, duration } = picture.value
-        if (pair.drawn && (!sound || sound.done))
-          for (; heard < timestamp + duration; heard += SILENCE)
-            yield { kind: 'silence', item: silence(heard) }
+        if (pair.drawn && !soundLeft(sound))
+          heard = yield* silences(heard, timestamp + duration)
         yield { kind: 'video', item: picture.value }
         picture = await pictures.next()
         if (picture.done) pictured()
-      } else if (sound && !sound.done) {
+      } else if (soundLeft(sound)) {
         heard = Math.max(heard, sound.value.timestamp + sound.value.duration)
         yield { kind: 'audio', item: sound.value }
         sound = await sounds!.next()
@@ -732,6 +741,13 @@ class Stream {
     if (signal.aborted) return
     let remux = await this.remux(pair, signal)
     let silent = false
+    /** After the film's own sound, a new MP4 carries the silence. */
+    const hush = async () => {
+      if (silent) return
+      silent = true
+      await remux.finalize()
+      remux = await this.remux(await silenced(pair), signal)
+    }
     // Its last frames come out only then.
     const pictured = () => {
       if (!signal.aborted) this.drawing?.end()
@@ -743,15 +759,11 @@ class Stream {
       await this.room(item.timestamp, signal)
       pace?.rested(performance.now() - waited)
       if (signal.aborted) {
-        if (kind !== 'video') release(item)
+        release(item)
         return
       }
       this.reached = Math.max(this.reached, item.timestamp)
-      if (kind === 'silence' && !silent) {
-        silent = true
-        await remux.finalize()
-        remux = await this.remux(await silenced(pair), signal)
-      }
+      if (kind === 'silence') await hush()
       if (kind === 'video') await remux.video(item)
       else await remux.audio(item)
     }
