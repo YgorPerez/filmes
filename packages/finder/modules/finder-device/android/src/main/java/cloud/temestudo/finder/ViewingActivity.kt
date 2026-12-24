@@ -2251,10 +2251,10 @@ open class ViewingActivity : Activity() {
         language.giveUp()
     }
 
-    /** What every resolver request of this play says: the title, who watches, what failed and the languages. */
     /** Names this play in what it asks the resolver, which keeps its files' numbers apart from another device's (#3359). */
     private val playId = java.util.UUID.randomUUID().toString()
 
+    /** What every resolver request of this play says: the title, who watches, what failed and the languages. */
     private fun resolverBody(id: String, from: Int, choice: Int?, manual: Boolean, excluded: Set<String>): JSONObject {
         val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
             .put("attendees", session.getJSONArray("attendees"))
