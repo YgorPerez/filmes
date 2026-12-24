@@ -5,6 +5,7 @@ import { EPISODE_MENU } from './episode-marks'
 import { BackLink } from './page-parts'
 import { PlayLabel } from './play-action'
 import { phoneDestination } from './send-to-phone'
+import { pinnedLogo } from './story-press'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import {
@@ -250,7 +251,14 @@ export const PhoneParecidos = {
   },
 }
 
-export const TV = { ...tv, render: () => <Filme television />, play: sections }
+export const TV = {
+  ...tv,
+  render: () => <Filme television />,
+  play: async (play: Play) => {
+    await sections(play)
+    pinnedLogo()
+  },
+}
 
 /** The remote opens Elenco and stays on the row of tabs. */
 export const TVElenco = {
