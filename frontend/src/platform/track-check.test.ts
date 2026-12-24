@@ -610,9 +610,9 @@ type Play = {
 }
 /** Bruno's browser on a Casa whose last file, and no other, is known to play
  * by itself in German (#3315). */
-async function knowsTheLast() {
+async function knowsTheLast(fixture: Fixture) {
   const site = await website(
-    useFixture(),
+    fixture,
     ['a', { language: 'eng' }],
     ['b', { language: 'eng' }],
     ['c', { language: 'ger' }],
@@ -635,7 +635,7 @@ async function knowsTheLast() {
 }
 
 test('the website plays the file known to play by itself first, and hears that it needs no converter (#3315)', async () => {
-  const { play } = await knowsTheLast()
+  const { play } = await knowsTheLast(useFixture())
   const answer = await play()
   expect(answer).toMatchObject({ fileId: idOf('c'), selfSufficient: true })
   // The page looks for no Motor.
@@ -649,7 +649,7 @@ test('the website plays the file known to play by itself first, and hears that i
 })
 
 test('a known file that failed gives way to the usual next one, as before (#3315)', async () => {
-  const { play } = await knowsTheLast()
+  const { play } = await knowsTheLast(useFixture())
   const answer = await play({ failedFiles: [idOf('c')] })
   expect(answer.fileId).toBe(idOf('a'))
   expect(answer.selfSufficient).toBeUndefined()
@@ -657,7 +657,7 @@ test('a known file that failed gives way to the usual next one, as before (#3315
 })
 
 test('the file she chose plays, whatever is known of another (#3315)', async () => {
-  const { play } = await knowsTheLast()
+  const { play } = await knowsTheLast(useFixture())
   const answer = await play({ manual: true, expectedFile: idOf('b') })
   expect(answer.fileId).toBe(idOf('b'))
   expect(answer.selfSufficient).toBeUndefined()
@@ -683,7 +683,7 @@ test.each([
   ],
   ['a page asked for another language', { avoidAudio: 'de' }],
 ])('%s gets the order it had (#3315)', async (_, more) => {
-  const { play } = await knowsTheLast()
+  const { play } = await knowsTheLast(useFixture())
   const answer = await play(more)
   expect(answer.fileId).toBe(idOf('a'))
   expect(answer.selfSufficient).toBeUndefined()

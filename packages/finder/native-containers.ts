@@ -23,7 +23,6 @@ const isChromium = () =>
   ).userAgentData?.brands?.some(({ brand }) => brand === 'Chromium') === true
 
 function opensMkv() {
-  const { promise, resolve } = Promise.withResolvers<boolean>()
   const bytes = Uint8Array.from(atob(MKV), (c) => c.charCodeAt(0))
   const url = URL.createObjectURL(
     new Blob([bytes], { type: 'application/octet-stream' }),
@@ -31,11 +30,15 @@ function opensMkv() {
   const video = document.createElement('video')
   video.muted = true
   video.preload = 'auto'
-  video.addEventListener('loadeddata', () => resolve(true))
-  video.addEventListener('error', () => resolve(false))
-  video.src = url
-  void promise.then(() => URL.revokeObjectURL(url))
-  return promise
+  return new Promise<boolean>((resolve) => {
+    const opened = (yes: boolean) => () => {
+      URL.revokeObjectURL(url)
+      resolve(yes)
+    }
+    video.addEventListener('loadeddata', opened(true), { once: true })
+    video.addEventListener('error', opened(false), { once: true })
+    video.src = url
+  })
 }
 
 let mkv: Promise<boolean> | undefined

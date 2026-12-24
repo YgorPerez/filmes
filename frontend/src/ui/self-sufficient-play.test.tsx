@@ -2,7 +2,7 @@
 // A play whose file is known to play by itself in this browser (#3315): what
 // the page tells the server of itself, and what it does with the answer.
 import { usePlayer } from '@filmes/finder/web-player'
-import { act, cleanup, renderHook } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { film } from './film-props.fixture'
 
@@ -61,7 +61,7 @@ afterEach(() => {
 async function open() {
   const { result } = renderHook(() => usePlayer(film, () => {}))
   await act(() => result.current.play(0))
-  await vi.waitFor(() => expect(result.current.source).toBeDefined())
+  await waitFor(() => expect(result.current.source).toBeDefined())
   return () => result.current
 }
 
@@ -94,12 +94,12 @@ it('says at each request whether the Extension is here, and never an MKV of a br
 it('when it fails to play, the usual next source follows, and it is not tried again', async () => {
   const player = await open()
   await act(() => player().play(player().source!.next, true))
-  await vi.waitFor(() => expect(player().source?.fileId).toBe(B))
+  await waitFor(() => expect(player().source?.fileId).toBe(B))
   expect(player().source?.selfSufficient).toBeUndefined()
   // The next one plays as before, by the Motor if there is one.
   expect(motorAsked()).toBe(true)
   await act(() => player().play(player().source!.next, true))
-  await vi.waitFor(() => expect(player().failure).toBeDefined())
+  await waitFor(() => expect(player().failure).toBeDefined())
   const opened = resolved().filter(
     ({ expectedFile, failedFiles }) =>
       expectedFile === A || !(failedFiles as string[]).includes(A),
@@ -110,6 +110,6 @@ it('when it fails to play, the usual next source follows, and it is not tried ag
 it('names the file she picks, wherever the server ranks it now', async () => {
   const player = await open()
   await act(async () => void player().chooseSource(2))
-  await vi.waitFor(() => expect(resolved()).toHaveLength(2))
+  await waitFor(() => expect(resolved()).toHaveLength(2))
   expect(resolved().at(-1)).toMatchObject({ manual: true, expectedFile: B })
 })
