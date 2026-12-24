@@ -61,6 +61,7 @@ import {
   Run,
   sharedRead,
 } from '../runtime/Run.ts'
+import { RestartStore } from '../runtime/RestartStore.ts'
 import {
   attendedSessions,
   listSessions,
@@ -88,6 +89,7 @@ import { confirmOpenTonight } from '../sessions/votes.ts'
 import {
   otherReleases,
   Sqlite,
+  type CacheScope,
   type Connection,
   type Row,
 } from '../sqlite/Sqlite.ts'
@@ -1201,6 +1203,25 @@ const digestWithoutPlayback = (viewer: Person) => {
   )
 }
 
+/** What names a home's rows across a restart (#3429): their input and the
+ * last change of users.sqlite that touches what they read. None when the
+ * derived database may lack a change: the rows would lack it too. */
+const homeKey = (
+  person: string,
+  maxRating: ClassIndRating | null,
+  input: unknown,
+  scope: CacheScope,
+) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    if (store.stateFor === undefined) return undefined
+    const state = yield* store.stateFor(scope)
+    if (state.touched === undefined) return undefined
+    if (!(yield* (yield* RestartStore).inSync(state))) return undefined
+    const read = JSON.stringify([input, scope, state.users, state.touched])
+    return { whose: JSON.stringify([person, maxRating]), read }
+  })
+
 /** Her Prateleiras and Séries within `limit`, for the site and the app
  * (#2795). One computation per Pessoa, limit and day while her taste is
  * the same (#2632): the loads that ask meanwhile wait for it, and a reload
@@ -1212,13 +1233,24 @@ const homeTitles = Effect.fnUntraced(function* (
   limit: ChildLimit | null | undefined,
 ) {
   const person = viewer.slug
+  const scope = {
+    catalog: true,
+    sessions: yield* attendedSessions(person),
+    outsideDocument: [person],
+  }
+  const maxRating = limit?.maxRating ?? null
+  const input = [person, digestWithoutPlayback(viewer), maxRating]
   return yield* sharedRead(
     'homeTitles',
-    [person, digestWithoutPlayback(viewer), limit?.maxRating ?? null],
+    input,
     Effect.gen(function* () {
       const shows = yield* timedPart(
         'finderShows',
-        suggestedShows(person, limit?.maxRating),
+        suggestedShows(
+          person,
+          limit?.maxRating,
+          yield* homeKey(person, maxRating, input, scope),
+        ),
       )
       const result = yield* timedPart(
         'finderFilms',
@@ -1227,11 +1259,7 @@ const homeTitles = Effect.fnUntraced(function* (
       return { shows, shelves: result.shelves }
     }),
     {
-      scope: {
-        catalog: true,
-        sessions: yield* attendedSessions(person),
-        outsideDocument: [person],
-      },
+      scope,
       perViewer: false,
       clone: false,
     },

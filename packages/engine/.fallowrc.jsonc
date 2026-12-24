@@ -6,6 +6,9 @@
     // thread, by path, and the app's build bundles it by path
     // (`frontend/vite.worker.config.ts`). No import points to it.
     "src/evaluation/admin-worker.ts",
+    // What the deploy names the seed rankings by: its script bundles it by
+    // path (`frontend/scripts/ranking-code.ts`, #3429).
+    "src/recommendation/ranking-code.ts",
   ],
   "boundaries": {
     "zones": [
