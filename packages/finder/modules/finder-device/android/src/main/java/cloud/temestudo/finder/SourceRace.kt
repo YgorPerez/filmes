@@ -62,7 +62,7 @@ internal class SourceRace<C, T>(
         data class Preparing(val stop: RaceCancel) : State<Nothing>
         data class Ready<T>(val stop: RaceCancel, val value: T) : State<T>
         /** Handed to the player, the others kept beside it. */
-        data class Playing(val stop: RaceCancel) : State<Nothing>
+        data class Playing<T>(val stop: RaceCancel, val value: T) : State<T>
     }
 
     private val states = MutableList<State<T>>(candidates.size) { State.Idle }
@@ -94,6 +94,34 @@ internal class SourceRace<C, T>(
 
     /** Another one can start at once. */
     val ready get() = !done && states.any { it is State.Ready }
+
+    /** Those open beside the winner, best first, each with what it prepared once it is ready (#3251). */
+    fun beside(): List<Pair<C, T?>> = if (!playing) emptyList() else states.indices.mapNotNull { i ->
+        when (val state = states[i]) {
+            is State.Ready -> candidates[i] to state.value
+            is State.Preparing -> candidates[i] to null
+            else -> null
+        }
+    }
+
+    /** The ready one that [to] names plays now in the winner's place; the winner stays ready beside it. */
+    fun swap(to: (C) -> Boolean): Boolean {
+        val from = states.indexOfFirst { it is State.Playing }
+        val i = states.indices.firstOrNull { states[it] is State.Ready && to(candidates[it]) } ?: return false
+        if (done || from < 0) return false
+        val left = states[from] as State.Playing<T>
+        val next = states[i] as State.Ready<T>
+        states[from] = State.Ready(left.stop, left.value)
+        states[i] = State.Playing(next.stop, next.value)
+        return true
+    }
+
+    /** The one beside the winner that [which] names did not play: it closes, and is not tried again. */
+    fun drop(which: (C) -> Boolean) {
+        val i = states.indices.firstOrNull { states[it] !is State.Playing && which(candidates[it]) } ?: return
+        release(i)
+        states[i] = State.Failed
+    }
 
     /** The winner plays well: the best [BESIDE] others stay, and the rest close until they are needed. */
     fun settle() {
@@ -152,7 +180,7 @@ internal class SourceRace<C, T>(
     private fun play(i: Int, won: State.Ready<T>) {
         timer?.let(timers::cancel)
         timer = null
-        states[i] = State.Playing(won.stop)
+        states[i] = State.Playing(won.stop, won.value)
         states.forEachIndexed { other, state ->
             if (state is State.Checking || state is State.Checked) release(other)
         }
