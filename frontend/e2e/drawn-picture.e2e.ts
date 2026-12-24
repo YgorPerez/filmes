@@ -21,7 +21,7 @@ import {
   withHevc,
   withoutHevc,
 } from './embedded-audio-support'
-import { browseSeason } from './playback-support'
+import { browseSeason, watchForGaps } from './playback-support'
 import { expect, loginAsBruno, reactHydrated, test } from './support'
 
 // A picture the browser cannot decode, which the page decodes itself: HEVC
@@ -641,4 +641,77 @@ test('a picture nobody here decodes is not played as sound alone: the next sourc
     next: 'fixture.webm',
   })
   await expect(video).toHaveAttribute('src', /fixture\.webm$/)
+})
+
+/** An HDR film whose sound is ready, with what draws its picture held; gives
+ * the plays the page timed, and what lets the drawing go. */
+async function heldDrawing(page: Page) {
+  const { promise, resolve } = Promise.withResolvers<'draws' | 'breaks'>()
+  await page.context().route('**/show-worker*.js', async (route) =>
+    (await promise) === 'draws'
+      ? route.continue()
+      : route.fulfill({
+          contentType: 'text/javascript',
+          body: 'throw new Error("no picture")',
+        }),
+  )
+  const plays: { stages: Record<string, number> }[] = []
+  await page.route('**/api/tv/desfecho', (route) => {
+    const body = route.request().postDataJSON() as (typeof plays)[number]
+    if (body.stages) plays.push(body)
+    return route.fulfill({ status: 204 })
+  })
+  await withoutHevc(page)
+  await loginAsBruno(page)
+  const video = await playFile(page, 'hdr-tracks.mkv', {
+    language: 'de',
+    remux: true,
+    next: 'fixture.webm',
+    starts: false,
+  })
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState))
+    .toBeGreaterThanOrEqual(3)
+  return { video, plays, release: resolve }
+}
+
+test('the game stays until the first frame the page draws, and the play is timed to it (#3250)', async ({
+  page,
+}) => {
+  const { video, plays, release } = await heldDrawing(page)
+  const game = page.locator('[data-cut-marker]')
+  await expect(game).toBeVisible()
+  await expect(page.locator('[data-cut-area]')).toContainText('Carregando')
+  expect(plays).toEqual([])
+  release('draws')
+  await expect(game).toHaveCount(0)
+  await expectMoving(video)
+  await expect.poll(() => plays.length).toBe(1)
+  const { firstFrame, playerReady } = plays[0]!.stages
+  expect(firstFrame).toBeGreaterThan(playerReady!)
+})
+
+test('a drawing that breaks before its first frame keeps the game until the next source shows (#3250)', async ({
+  page,
+}) => {
+  const { video, plays, release } = await heldDrawing(page)
+  await expect(page.locator('[data-cut-marker]')).toBeVisible()
+  // The next source's own first frame waits too.
+  const asked = Promise.withResolvers<void>()
+  const next = Promise.withResolvers<void>()
+  await page.route(/fixture\.webm$/u, async (route) => {
+    asked.resolve()
+    await next.promise
+    await route.continue()
+  })
+  const gaps = await watchForGaps(page)
+  release('breaks')
+  await asked.promise
+  expect(await gaps()).toBe(0)
+  expect(plays).toEqual([])
+  next.resolve()
+  await expect(video).toHaveAttribute('src', /fixture\.webm$/)
+  await expect(page.locator('[data-cut-marker]')).toHaveCount(0)
+  await expect.poll(() => plays.length).toBe(1)
+  expect(plays[0]!.stages).toHaveProperty('firstFrame')
 })

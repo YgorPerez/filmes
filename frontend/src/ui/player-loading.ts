@@ -1,3 +1,5 @@
+import { DRAWING_CHANGED, type Drawing } from './drawn-picture/drawing'
+
 /** The media element's readyState steps (HTMLMediaElement.HAVE_*). */
 const HAVE_METADATA = 1
 const HAVE_CURRENT_DATA = 2
@@ -51,23 +53,46 @@ const LOADING_EVENTS = [
   'play',
   'pause',
   'error',
+  DRAWING_CHANGED,
 ]
+
+/** Whether the film's first frame is on the screen. Under a picture the page
+ * draws (`drawing`), the element is ready with the sound alone. A drawing that
+ * ends before its first frame leaves the film to another stream, whose frame
+ * is the element's own. */
+function firstFrame(
+  video: LoadingMedia & { videoWidth?: number },
+  drawing: () => Pick<Drawing, 'state'> | undefined,
+) {
+  let drawn = false
+  return () => {
+    const now = drawing()
+    if (now) drawn = now.state === 'starting'
+    else if (video.videoWidth) drawn = false
+    return !drawn && video.readyState >= HAVE_CURRENT_DATA
+  }
+}
 
 /** Tells `setStep` each loading step until the first frame; returns its
  * cleanup. */
 export function watchLoading(
   video: LoadingMedia & EventTarget,
   setStep: (step: string | null) => void,
+  drawing: () => Pick<Drawing, 'state'> | undefined = () => undefined,
 ) {
   let settled = false
+  const shows = firstFrame(video, drawing)
   const stop = () => {
     for (const name of LOADING_EVENTS) video.removeEventListener(name, read)
   }
   function read(event?: Event) {
     // The browser has what it wants until Play asks it for more.
     if (event?.type === 'suspend' || event?.type === 'seeked') settled = true
-    setStep(loadingStep(video, settled))
-    if (video.readyState >= HAVE_CURRENT_DATA) stop()
+    const shown = shows()
+    const step = loadingStep(video, settled)
+    const sounds = !shown && video.readyState >= HAVE_CURRENT_DATA
+    setStep(sounds ? 'Carregando' : step)
+    if (shown) stop()
   }
   for (const name of LOADING_EVENTS) video.addEventListener(name, read)
   read()

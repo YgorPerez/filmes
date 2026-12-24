@@ -125,3 +125,18 @@ export async function browseSeason(page: Page, number: number) {
     .click()
   await expect(page.locator('video')).toHaveCount(0)
 }
+
+/** Counts each time the page was left without the game from here on. */
+export async function watchForGaps(page: Page) {
+  await page.evaluate(() => {
+    const seen = { gaps: 0 }
+    Object.assign(window, { cutSeen: seen })
+    new MutationObserver(() => {
+      if (!document.querySelector('[data-cut-marker]')) seen.gaps++
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  return () =>
+    page.evaluate(
+      () => (window as unknown as { cutSeen: { gaps: number } }).cutSeen.gaps,
+    )
+}

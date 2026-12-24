@@ -16,7 +16,8 @@ export type Drawing = {
   readonly fit: () => void
 }
 
-const CHANGED = 'drawingchange'
+/** The element says it when the picture over it changes. */
+export const DRAWING_CHANGED = 'drawingchange'
 const drawings = new WeakMap<HTMLVideoElement, Drawing>()
 const begun = new WeakSet<HTMLVideoElement>()
 
@@ -30,15 +31,15 @@ export function setDrawing(video: HTMLVideoElement, drawing?: Drawing) {
   if (drawing?.state === 'showing') begun.add(video)
   if (drawing) drawings.set(video, drawing)
   else drawings.delete(video)
-  video.dispatchEvent(new Event(CHANGED))
+  video.dispatchEvent(new Event(DRAWING_CHANGED))
 }
 
 /** The picture drawn over `video`; undefined while the browser shows it. */
 export function useDrawing(video: HTMLVideoElement | null) {
   const subscribe = useCallback(
     (changed: () => void) => {
-      video?.addEventListener(CHANGED, changed)
-      return () => video?.removeEventListener(CHANGED, changed)
+      video?.addEventListener(DRAWING_CHANGED, changed)
+      return () => video?.removeEventListener(DRAWING_CHANGED, changed)
     },
     [video],
   )

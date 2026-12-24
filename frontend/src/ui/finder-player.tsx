@@ -12,6 +12,7 @@ import {
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   Fragment,
   useState,
@@ -125,7 +126,7 @@ import { starsLabel } from '@filmes/finder/stars'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
 import { DrawnCanvas } from './drawn-picture/drawn-canvas'
 import { followDrawn } from './drawn-picture/drawn-cues'
-import { useDrawing, type Drawing } from './drawn-picture/drawing'
+import { drawingOf, useDrawing, type Drawing } from './drawn-picture/drawing'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import { Icon, InlineIcon } from './ds/icons'
 import { AppLink } from './outside-shell'
@@ -2048,7 +2049,9 @@ function Media({
         onTimeUpdate: (event: { currentTarget: HTMLVideoElement }) =>
           player.track(event.currentTarget),
         onPlay: player.started,
-        onPlaying: player.recovered,
+        onPlaying: ({ currentTarget }: { currentTarget: HTMLVideoElement }) => {
+          if (drawingOf(currentTarget)?.state !== 'starting') player.recovered()
+        },
         onPause: (event: { currentTarget: HTMLVideoElement }) =>
           player.save(event.currentTarget),
         onSeeked: (event: { currentTarget: HTMLVideoElement }) => {
@@ -2234,11 +2237,30 @@ function useVideo(player: PlayerControls, source: Source) {
  * buffering spinner's. */
 function useLoading(video: HTMLVideoElement | null) {
   const [step, setStep] = useState<string | null>('Conectando')
-  useEffect(() => (video ? watchLoading(video, setStep) : undefined), [video])
-  const drawing = useDrawing(video)
-  // The element is ready with the sound: the film waits for its first frame.
-  const starting = drawing?.state === 'starting' ? 'Carregando' : null
-  return { step: step ?? starting, drawing }
+  useEffect(
+    () =>
+      video ? watchLoading(video, setStep, () => drawingOf(video)) : undefined,
+    [video],
+  )
+  return { step, drawing: useDrawing(video) }
+}
+
+/** A drawn film begins with its first frame. The element, which has the sound
+ * alone, says it plays before that, and does not say it again. */
+function useDrawnStart(
+  video: HTMLVideoElement | null,
+  drawing: Drawing | undefined,
+  recovered: () => void,
+) {
+  const state = drawing?.state
+  const before = useRef(state)
+  const begins = useEffectEvent(() => {
+    if (video && !video.paused) recovered()
+  })
+  useEffect(() => {
+    if (before.current === 'starting' && state === 'showing') begins()
+    before.current = state
+  }, [state])
 }
 
 const pictureModes = [
@@ -2406,6 +2428,7 @@ function Skin(props: Props & StyledChoice) {
   const language = styled.styled[styled.chosen ?? -1]?.language
   const look = useLook(props)
   const { step, drawing } = useLoading(video)
+  useDrawnStart(video, drawing, player.recovered)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
   const wanted = useLanguageNotice(frame, {

@@ -5,6 +5,7 @@ import {
   keepPositionsInPage,
   shownSubtitle,
   stubAudioTracks,
+  watchForGaps,
 } from './playback-support'
 import { readFileSync } from 'node:fs'
 import { GOOGLE_PORT } from './servers'
@@ -758,21 +759,6 @@ async function hitTheCut(page: Page) {
         look()
       }),
   )
-}
-
-/** Counts each time the page was left without the game from here on. */
-async function watchForGaps(page: Page) {
-  await page.evaluate(() => {
-    const seen = { gaps: 0 }
-    Object.assign(window, { cutSeen: seen })
-    new MutationObserver(() => {
-      if (!document.querySelector('[data-cut-marker]')) seen.gaps++
-    }).observe(document.body, { childList: true, subtree: true })
-  })
-  return () =>
-    page.evaluate(
-      () => (window as unknown as { cutSeen: { gaps: number } }).cutSeen.gaps,
-    )
 }
 
 test.describe('the game until the first frame (#3237)', () => {
