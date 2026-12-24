@@ -4,6 +4,7 @@ import { withLiveSeeds } from './live-seeds'
 import { timed } from './playback-stages'
 import { rankedRecovery } from './ranked-recovery'
 import {
+  definiteFile,
   preferLastFile,
   playbackFile,
   remainingFiles,
@@ -123,7 +124,7 @@ const text = (value: unknown) =>
 
 /** The audio tracks Real-Debrid read in a file, by the name its converter
  * takes for each (`ger1`), in the file's order. */
-function convertedTracks(audio: unknown) {
+export function convertedTracks(audio: unknown) {
   if (!record(audio)) return []
   return Object.entries(audio).flatMap(([track, about]) =>
     record(about) && /^[a-z]{3}\d{1,2}$/.test(track)
@@ -327,6 +328,8 @@ async function unrestricted(
   return {
     url: result.download,
     linkId: id,
+    /** Its place in the torrent. */
+    position: files.indexOf(file),
     /** The download as `convertedFile` asks for it (#2879). */
     download: downloadId(download) ? download : undefined,
   }
@@ -867,6 +870,8 @@ export async function resolveAddon(
       /** The torrent file behind the link, which names it for the
        * Impressão do áudio (#1947): the link itself changes. */
       file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
+      /** The id its Faixas do arquivo are kept by (#3314), when it has one. */
+      tracksId: definiteFile(selected, opened.position),
       linkId: options.step ? opened.linkId : undefined,
       download: opened.download,
       fileId: options.failedFiles && playbackFile(selected),

@@ -21,6 +21,7 @@ import {
   torrentSources,
   validateAccount,
 } from '../../server/real-debrid'
+import { learnBeside } from '../../server/learn-tracks'
 import type { Stream } from '../../server/addons/stremio'
 import {
   browserOpens,
@@ -2438,6 +2439,8 @@ async function addonPlayback(
     check(),
   ])
   if (denied) return denied
+  // The page cannot read the link and hears its first audio track (#3110).
+  if (body.browser === true) learnBeside(resolved, url, key)
   return response({
     url,
     remaining: resolved.remaining,
