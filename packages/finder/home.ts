@@ -94,6 +94,20 @@ export const START_TASTE = {
 export const GROUP_TITLE = 'Para vocês'
 export const CONTINUE_TITLE = 'Continuar assistindo'
 
+/** The shelves once she removed `film` from Continuar assistindo: it is
+ * there no more, and starts over (#3464). */
+export const withoutContinue = <
+  S extends { unfinished?: readonly { id: string; position: number }[] },
+>(
+  shelf: S,
+  film: string,
+): S => ({
+  ...shelf,
+  unfinished: shelf.unfinished?.map((point) =>
+    point.id === film ? { ...point, position: 0, dismissed: true } : point,
+  ),
+})
+
 export function withProgress<F extends { id: string }>(
   film: F,
   points: readonly (CardProgress & { id: string })[],

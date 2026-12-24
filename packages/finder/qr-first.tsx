@@ -1,5 +1,6 @@
 import { use, useRef, useState, type ReactNode, type Ref } from 'react'
-import { Image, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
+import { Image } from './image'
 import { Choice, label as choiceLabel } from './access'
 import { body, codeStyle } from './cinema'
 import type { ViewNode } from './native-refs'

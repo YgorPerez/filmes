@@ -4,11 +4,11 @@ import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { AppState, Text, View } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { Choice, label, Ratings, ProfileAvatar } from './access'
-import { device, network, pages, request, client, account } from './app-device'
+import { device, network, pages, client, account } from './app-device'
 import { playOnTv, useTvOpen } from './app-remote'
 import { type ShelfScreen } from './app-screens'
 import { sessionAccess } from './app-shelves'
-import { PLAYBACK_OFF, shelfPlay } from './app-viewing'
+import { PLAYBACK_OFF, removeContinue, shelfPlay } from './app-viewing'
 import { phoneAction, type Episode, type Profile } from './client'
 import { DownloadAction } from './downloads'
 import { EPISODE_MENU } from './episode-marks'
@@ -31,7 +31,6 @@ import { TitleHeader } from './title-header'
 import { filledFilm } from './title-page'
 import { TABS_ROOM } from './title-scroll'
 import { TitleSections } from './title-sections'
-import { toast } from './toast'
 import { TvAction } from './tv-action'
 import { type App } from './use-app'
 import { ViewingChoices } from './viewing-choices'
@@ -124,20 +123,7 @@ export function titlePage(
   const films = film.kind !== 'show' && plays
   const remove = (close: () => void) => () => {
     close()
-    request('remover', { person: chooser.person, film: film.id }).then(
-      () =>
-        setScreen({
-          ...screen,
-          film: undefined,
-          shelf: {
-            ...shelf,
-            unfinished: shelf.unfinished?.map((p) =>
-              p.id === film.id ? { ...p, dismissed: true } : p,
-            ),
-          },
-        }),
-      () => toast(REMOVE_CONTINUE.failed),
-    )
+    removeContinue(app, screen, film.id, true)
   }
   const rare: RareActions = (menu, close) => [
     films && (
@@ -298,7 +284,8 @@ export function titlePage(
               reveal={(node) =>
                 frame.reveal(node, device.television ? 0 : TABS_ROOM)
               }
-              key={film.id}
+              // Another episode asked for opens its season anew.
+              key={film.id + (screen.film?.lookupCode ?? '')}
               show={film.id}
               seriesImage={wide.backdrop || wide.poster}
               resume={resume}

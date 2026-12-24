@@ -1,56 +1,61 @@
-import { Slot, Stack } from 'expo-router'
 import {
-  createContext,
-  Fragment,
-  use,
-  useEffect,
-  useState,
-  type ReactNode,
-} from 'react'
-import {
-  Platform,
-  StyleSheet,
-  Text,
-  useWindowDimensions,
-  View,
-} from 'react-native'
-import { pageFrame, showFrame, type PageFrame } from './page-frame'
-import { inShellPath } from './routes'
+  createStandardRouterNavigator,
+  Slot,
+  StackRouter,
+  type NavigatorContentProps,
+} from 'expo-router'
+import { Tabs } from 'expo-router/js-tabs'
+import { use, type ReactNode } from 'react'
+import { Platform, StyleSheet, Text, View } from 'react-native'
+import { PhonePage, Routes } from './phone-page'
+import { TAB_ROUTE_NAMES } from './routes'
 
-/** What the app gives its routes (#2755): the page she sees and its path,
- * how a page is drawn, and the shell around her pages. */
-export type FinderRoutes = {
-  path: string | undefined
-  screen: object
-  /** What a page outside her shell shows while the stack takes it away: the
-   * last page on its way, or the skeleton of the one she sees. */
-  onItsWay?: object
-  framed(screen: object, frame: PageFrame): ReactNode
-  /** A page on its way or one that failed, over the page she is on. */
-  transient: ReactNode
-  /** Whether that one stands in the shell, under its tabs. */
-  inShell: boolean
-  chrome: { tabs: ReactNode; offline: string | undefined }
+/** Every page of the stack stays mounted and only the top one shows. The native
+ * stack changed pages some frames after React had drawn: the title she had left
+ * covered the tab she had tapped, and the page under came back between the
+ * skeleton and the page she had opened (#3416). Nothing here animates and Back
+ * is the app's, so the phone needs nothing else of it. */
+function Pages({ state, descriptors }: NavigatorContentProps<object>) {
+  return state.routes.map(({ key }, i) => (
+    <View
+      key={key}
+      style={[
+        StyleSheet.absoluteFill,
+        i === state.index ? undefined : { display: 'none' },
+      ]}
+    >
+      {descriptors[key]?.render()}
+    </View>
+  ))
 }
 
-const Context = createContext<FinderRoutes | null>(null)
-
-export const Routes = Context
+const PhoneStack = createStandardRouterNavigator(Pages, StackRouter)
 
 /** Her pages, one over the other: on the phone the one under stays as she
  * left it. On the TV the routes only keep her path: `TvShell` draws the page,
  * in the same commit as the menu beside it (#3327). */
 export function PageStack() {
+  return Platform.isTV ? <Slot /> : <PhoneStack />
+}
+
+/** The pages of her tabs, side by side (#3416): one she has been to stays as
+ * she left it, whatever the order she goes through them. The bar is the
+ * shell's. */
+export function TabPages() {
   if (Platform.isTV) return <Slot />
   return (
-    <Stack
+    <Tabs
+      backBehavior="none"
+      tabBar={() => null}
       screenOptions={{
         headerShown: false,
-        animation: 'none',
-        freezeOnBlur: true,
-        contentStyle: { backgroundColor: 'transparent' },
+        sceneStyle: { backgroundColor: 'transparent' },
       }}
-    />
+    >
+      {TAB_ROUTE_NAMES.map((name) => (
+        <Tabs.Screen key={name} name={name} />
+      ))}
+    </Tabs>
   )
 }
 
@@ -58,27 +63,6 @@ export function PageStack() {
  * the screen: `TvShell` has the page (#3327). */
 export function RoutePage({ path }: { path: string }) {
   return Platform.isTV ? null : <PhonePage path={path} />
-}
-
-/** On the phone the route draws the page she sees on its path and keeps it, its
- * scroll included, while she is on a page above. One outside her shell is not
- * gone back to: while the stack takes it away it shows the page on its way,
- * so Perfis never flashes between the skeleton and Início (#2709). A new font
- * size draws the page again: React Native measures again only the text that
- * changed (#2918). */
-function PhonePage({ path }: { path: string }) {
-  const routes = use(Context)
-  const { fontScale } = useWindowDimensions()
-  const [frame] = useState(pageFrame)
-  const current = routes?.path === path ? routes.screen : undefined
-  const [kept, keep] = useState(current)
-  if (current && current !== kept) keep(current)
-  const here = !!current
-  useEffect(() => (here ? showFrame(frame) : undefined), [here, frame])
-  const left = inShellPath(path) ? undefined : routes?.onItsWay
-  const shown = current ?? left ?? kept
-  if (!shown) return null
-  return <Fragment key={fontScale}>{routes?.framed(shown, frame)}</Fragment>
 }
 
 /** The phone's page on its way, over the one she is on. */
@@ -93,7 +77,7 @@ export function Transient({ children }: { children: ReactNode }) {
 /** Her shell on the phone (#2170): the bar under her pages. The TV's is
  * `TvShell`. */
 export function ShellLayout() {
-  const routes = use(Context)
+  const routes = use(Routes)
   const chrome = routes?.chrome
   if (Platform.isTV) return <PageStack />
   return (

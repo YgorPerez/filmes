@@ -1,6 +1,7 @@
+import { Image } from './image'
 import { BackLink, ListRow, PageTitle } from './page-parts'
 import { useEffect, useState } from 'react'
-import { Image, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { body } from './cinema'
 import { toast } from './toast'

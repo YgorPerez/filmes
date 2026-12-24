@@ -88,7 +88,8 @@ open class ViewingActivity : Activity() {
         /** Whether the file says which languages it has, and [code] is none of them. */
         fun lacks(code: String) = saidAudio.length() > 0 && !speaks(code)
         val audioHint: String? get() = audioTag?.let(::language)
-        val subtitles get() = ExternalSubtitle.list(data.optJSONArray("subtitles"))
+        val subtitles get() = ExternalSubtitle.list(data.optJSONArray("subtitles")) +
+            ExternalSubtitle.list(data.optJSONArray("askedSubtitles")).map { it.asAsked() }
         /** The file by its hash, with its saved subtitle delay (#1943); null when the hash was not read. */
         val subtitleFile get() = SubtitleFile.of(data.optJSONObject("subtitleFile"))
         /** What the server asks this device to read of the file (#1945). */
@@ -245,6 +246,18 @@ open class ViewingActivity : Activity() {
     private val playingNow get() = if (controls.prepared != null) controls.player?.isPlaying == true
         else titleView?.player?.let { it.playWhenReady && it.playbackState != Player.STATE_ENDED } == true
 
+    /** The title is on its way: its details, language, subtitle and quality are already hers to choose (#3466). */
+    private val arriving get() = download == null && controls.prepared == null && ::loading.isInitialized && loading.loading
+
+    /** On a TV a panel she has open keeps the focus; the screen under it takes it once it closes. */
+    private fun holdLoadingFocus() {
+        if (isTelevision() && !overlay.panel.isOpen) loading.holdFocus()
+    }
+
+    private fun focusAction() {
+        if (isTelevision() && !overlay.panel.isOpen) loading.action.requestFocus()
+    }
+
     private fun refreshControls() {
         if (!::overlay.isInitialized) return
         val online = controls.prepared
@@ -257,6 +270,7 @@ open class ViewingActivity : Activity() {
                 playingNow, localReady, local.bufferedPosition.toInt())
             else -> overlay.update(0, 0, false, false)
         }
+        overlay.opening = arriving
         nextButton?.visibility = if (controls.player != null && successor != null && !replacing) View.VISIBLE else View.GONE
         val episodes = download?.show != null ||
             (controls.prepared != null && !replacing && (playerEpisodes?.length() ?: 0) > 0)
@@ -352,7 +366,7 @@ open class ViewingActivity : Activity() {
         loading.alternative.visibility = View.GONE
         loading.action.text = if (choices.size > 1) "Trocar fonte" else "Tentar novamente"
         loading.action.visibility = if (failed) View.VISIBLE else View.GONE
-        if (failed && isTelevision()) loading.action.requestFocus()
+        if (failed) focusAction()
     }
 
     /** The step before the first frame: once the source opened, whether the buffer has begun to fill. */
@@ -385,7 +399,7 @@ open class ViewingActivity : Activity() {
             else listOfNotNull(details, "O Finder mantém sua posição. O progresso no VLC não volta ao Finder.").joinToString("\n")
         loading.message(message, hint)
         if (vlc != null) loading.offer(loading.action.text.toString(), "Abrir no VLC")
-        if (isTelevision()) loading.action.requestFocus()
+        focusAction()
     }
     /** She chose the source on its way, or its quality: its notice says so (#2097). */
     private var chosenSource = false
@@ -631,6 +645,10 @@ open class ViewingActivity : Activity() {
         overlay.thumbnail = { at -> thumbnails.frameAt(at) }
         overlay.onBack = ::finish
         overlay.onDetails = ::openDetails
+        overlay.onPanel = loading::hold
+        overlay.onUnfocused = { if (loading.isShown) loading.holdFocus() }
+        loading.above = overlay::focusTop
+        loading.below = overlay::focusBar
         // Subtitles keep clear of the bars while they show.
         overlay.onShown = { titleView?.let(::placeCues) }
         overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> titleView?.let(::placeCues) }
@@ -642,7 +660,7 @@ open class ViewingActivity : Activity() {
             titleView?.let(::placeCues)
         }
         layout.addView(overlay, FrameLayout.LayoutParams(-1, -1))
-        loading.onHidden = { if (overlay.shown) overlay.restFocus() }
+        loading.onHidden = { if (overlay.shown) overlay.settleFocus() }
         skip = SkipButton(this, television) { target -> seekTo(target.toInt()) }
         skip.attach(layout)
         languageOffer = LanguageOffer(this, television, ::acceptLanguage, ::declineLanguage)
@@ -724,7 +742,7 @@ open class ViewingActivity : Activity() {
             openEpisodes(episodes)
         }.apply { visibility = View.GONE }
         overlay.action(voice, R.drawable.player_speech) {
-            if (!ended && !replacing) overlay.openPanel(voice, ::voiceSections, "audio")
+            if (!ended && !replacing) overlay.openPanel(voice, ::voiceSections, if (arriving) "language" else "audio")
         }
         overlay.action(subtitles, R.drawable.player_tracks) {
             if (ended || replacing) return@action
@@ -820,7 +838,8 @@ open class ViewingActivity : Activity() {
             view?.let { playback?.style(it) }
             report()
         }
-        if (shown == null) for ((key, title) in listOf("audio" to "Voz", "subtitles" to "Legenda"))
+        if (shown == null && arriving && playback != null) sections += captionSection(playback, ::pickCaption)
+        else if (shown == null) for ((key, title) in listOf("audio" to "Voz", "subtitles" to "Legenda"))
             sections += PanelSection(key, title, note = "O vídeo ainda está abrindo.")
         if (download == null && !offline) sections += languageSection(
             language.picked ?: language.profile?.takeIf { it != "original" }, ::pickAudio)
@@ -846,13 +865,48 @@ open class ViewingActivity : Activity() {
             tell(switchNotice(Switch.Audio(languageName(code))))
             return
         }
-        if (controls.prepared != null) savePosition()
+        if (controls.prepared != null) savePosition() else recovering = false
         operation = "language"
         resetAttempts()
         if (controls.prepared != null) chosenSource = true
         outcomes.search()
         resolve(titleId, 0)
     }
+
+    /** She chose the subtitle before the first frame (#3466): nothing restarts, and the title begins with it. */
+    private fun pickCaption(code: String) {
+        val playback = media ?: return
+        playback.askCaptions(code)
+        val player = titleView?.player
+        if (player != null && !player.currentTracks.isEmpty)
+            playback.selectTracks(player, player.currentTracks, playingSource?.audioHint)
+        bringCaptions()
+    }
+
+    /** The subtitles of the file on its way in the language she asked for, when it was opened without them. */
+    private fun bringCaptions() {
+        val playback = media ?: return
+        val code = playback.askedCaption?.takeIf { it != NO_CAPTIONS } ?: return
+        val source = playingSource ?: return
+        val device = token ?: return
+        if (source.local || source.data.optString("askedIn") == code) return
+        val asking = askedSubtitles(resolverBody(titleId, 0, null, false, emptySet()), source.data)
+        whenOpen { url ->
+            torrentWorker.execute {
+                val found = lookUpSubtitles(device, asking, url, code, source.video).subtitles.map { it.asAsked() }
+                if (found.isEmpty()) return@execute
+                main.post {
+                    val player = titleView?.player
+                    if (!ended && player != null && playingSource === source && playback.askedCaption == code)
+                        playback.join(player, found)
+                }
+            }
+        }
+    }
+
+    /** What the lookup in the language she asked for says: that one and no other. */
+    private fun askedSubtitles(body: JSONObject, source: JSONObject) =
+        subtitleRequest(body, session.optJSONObject("playbackProfile"), source).apply { remove("subtitleFallbacks") }
 
     /** The cues of [view] in the Aparência da legenda, clear of the controls while they show. */
     private fun placeCues(view: PlayerView) {
@@ -920,7 +974,7 @@ open class ViewingActivity : Activity() {
     private fun optionMenu(): List<MenuRow> {
         val online = download == null
         val details = prepared?.data?.optJSONArray("sourceDetails")
-        val source = if (online && choices.isNotEmpty())
+        val source = if (online && choices.isNotEmpty() && !arriving)
             sourceSection(SourceDetail.of(details, choices), active, ::switchSource) else null
         val quality = if (online) qualitySection(qualityLimit) { cap ->
             overlay.panel.close()
@@ -931,12 +985,16 @@ open class ViewingActivity : Activity() {
             if (another && !replacing) {
                 pickedQuality = cap > 1080
                 chosenSource = true
+                if (arriving) {
+                    recovering = false
+                    resetAttempts()
+                }
                 outcomes.search()
                 resolve(titleId, 0)
             }
         } else null
         val phone = phone
-        val float = if (phone != null && online && phone.canFloat) ({
+        val float = if (phone != null && online && !arriving && phone.canFloat) ({
             overlay.hide()
             phone.float()
         }) else null
@@ -983,10 +1041,25 @@ open class ViewingActivity : Activity() {
         if (ended || replacing) return
         overlay.openPanel("Detalhes", {
             val (film, subtitle) = currentFilm()
-            // What plays first, where the panel opens (#2097).
-            listOf(PanelSection("playing", "Em reprodução", facts = playingFacts()),
+            // What plays first, where the panel opens (#2097), under the way to its page.
+            listOfNotNull(titlePage()?.let { PanelSection("page", "Detalhes", way = PanelWay("Ver mais detalhes", it)) },
+                if (arriving) null else PanelSection("playing", "Em reprodução", facts = playingFacts()),
                 PanelSection("film", "Detalhes", facts = filmFacts(film, subtitle)))
         })
+    }
+
+    /** Ver mais detalhes (#3466): the player keeps the place and closes, and the app opens the title's page, a show's
+     * on this episode. None for a download without a connection, which has no page to open. */
+    private fun titlePage(): (() -> Unit)? {
+        val open = PlaybackSettingsLink.details ?: return null
+        val local = download
+        if (local != null && getSystemService(ConnectivityManager::class.java)?.activeNetwork == null) return null
+        val film = (if (local != null) local.show ?: local.id else titleId).ifBlank { return null }
+        val code = if (local?.show != null) "T${local.season}E${local.number}" else episode?.code
+        return {
+            open(JSONObject().put("film", film).put("code", code).toString())
+            finish()
+        }
     }
 
     /** Detalhes › Em reprodução of the source on screen, or of the download. */
@@ -1282,7 +1355,8 @@ open class ViewingActivity : Activity() {
         loading.action.visibility = View.VISIBLE
         loading.alternative.text = "Cancelar"
         loading.alternative.visibility = if (another) View.VISIBLE else View.GONE
-        if (isTelevision()) loading.holdFocus()
+        refreshControls()
+        holdLoadingFocus()
     }
 
     /** "Assistir em outro idioma": the files in her language stop, and any other plays. */
@@ -1464,7 +1538,7 @@ open class ViewingActivity : Activity() {
             finish()
         })
         loading.offer(if (choices.size > 1) "Escolher fonte" else "Tentar novamente", "Cancelar")
-        if (isTelevision()) loading.holdFocus()
+        holdLoadingFocus()
     }
 
     /** Every half second of a play from the device: the engine starts by itself when no frame starts it. */
@@ -1773,8 +1847,10 @@ open class ViewingActivity : Activity() {
         episode = item?.let {
             EpisodePlayback(JSONObject(session.toString()).put("film", id).put("episode", it))
         }
+        val captions = media?.askedCaption
         media = TitlePlayback(plan).also { playback ->
             store.appearance(chooser)?.let { playback.appearance = it }
+            captions?.let(playback::askCaptions)
             pickedAudio?.let(playback::speak)
         }
         describeTitle()
@@ -1833,7 +1909,7 @@ open class ViewingActivity : Activity() {
         val leave = leaving(step) ?: return sourceAction(failed = true)
         loadingChoice = Pair(leave, ::retrySource)
         loading.offer(PlaybackRecovery.LABELS.getValue(step), PlaybackRecovery.LABELS.getValue("retry"))
-        if (isTelevision()) loading.action.requestFocus()
+        focusAction()
     }
 
     /** A next step the app carries out: the profile's playback settings, the Casa, the login or the Termos de
@@ -2062,12 +2138,14 @@ open class ViewingActivity : Activity() {
         if (source.data.optJSONObject("torrent") == null) {
             // The link itself: the engine's relay of it ends with this play.
             val link = JSONObject(source.data.toString()).put("url", source.direct ?: source.url)
+            ASKED_KEYS.forEach(link::remove)
             link.remove("direct")
             link.remove("relay")
             return torrentWorker.execute { lastPlays.save(key, link) }
         }
         val index = source.url.toHttpUrlOrNull()?.pathSegments?.lastOrNull()?.toIntOrNull() ?: return
         val data = JSONObject(source.data.toString()).put("engineFile", index).put("keptUnder", source.video?.key)
+        ASKED_KEYS.forEach(data::remove)
         torrentWorker.execute { lastPlays.save(key, data) }
     }
 
@@ -2442,6 +2520,8 @@ open class ViewingActivity : Activity() {
         val language = profile?.optString("subtitleLanguage").orEmpty()
         val asking = subtitleRequest(body, profile, response).put("liveSpeech", true)
         val device = token
+        val asked = media?.askedCaption?.takeIf { it != NO_CAPTIONS }
+        val askingHers = asked?.let { askedSubtitles(body, response) }
         torrentWorker.execute {
             val opened = JSONObject(response.toString())
             val relay = if (engine != null && !response.has("torrent") && link.toHttpUrlOrNull() != null)
@@ -2461,6 +2541,10 @@ open class ViewingActivity : Activity() {
                 found.file?.let { opened.put("subtitleFile", it.json()) }
                 val needs = found.needs - "speech"
                 if (needs.isNotEmpty()) opened.put("subtitleNeeds", JSONArray(needs))
+            }
+            if (device != null && askingHers != null) {
+                val found = lookUpSubtitles(device, askingHers, opened.getString("url"), asked, video)
+                opened.put("askedIn", asked).put("askedSubtitles", JSONArray(found.subtitles.map { it.json() }))
             }
             val handOver = Runnable {
                 if (relay != null) heldTorrents += relay.second
@@ -2985,6 +3069,8 @@ open class ViewingActivity : Activity() {
             active = shown.next
             sourceAction(failed = false)
             controls.prepared = current
+            // A panel she opened while it loaded stays, now about what plays (#3466).
+            overlay.panel.refresh()
             loading.done()
             if (!shown.manual && !hers) language.preferred?.let { seekLanguage(shown, it) }
             showTransport()
@@ -3030,6 +3116,7 @@ open class ViewingActivity : Activity() {
             rollback = null
             improved(source)
         }
+        bringCaptions()
     }
 
     /** What the player shows of the title around [source]: the next episode, the synopsis, the name. */
@@ -3247,7 +3334,7 @@ open class ViewingActivity : Activity() {
             if (request == resolution) done(source)
         })
         loading.offer(PlaybackRecovery.Position.RETRY, PlaybackRecovery.Position.START)
-        if (isTelevision()) loading.action.requestFocus()
+        focusAction()
     }
 
     override fun onPictureInPictureModeChanged(active: Boolean, config: Configuration) {
@@ -3512,6 +3599,8 @@ open class ViewingActivity : Activity() {
     }
 }
 
+/** What a source has for the subtitle language of one viewing: the title's next play starts without it. */
+private val ASKED_KEYS = listOf("askedIn", "askedSubtitles")
 /** How long a title plays before its thumbnails are read. */
 private const val THUMBNAIL_WARM_UP_MS = 10_000L
 /** How much of a source plays before most of the others the race got ready close. */

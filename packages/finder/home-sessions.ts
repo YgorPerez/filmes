@@ -55,6 +55,19 @@ export function shownSessions(value: unknown) {
   return sessions
 }
 
+/** The day it is for the Sessões, as `YYYY-MM-DD`: the engine's, which turns at
+ * midnight in São Paulo wherever she is (`Today`). */
+export const sessionsDay = (now: Date) =>
+  now.toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' })
+
+/** What a kept answer still says on `today`: the Sessão of another day is not
+ * tonight's (#3416). */
+export function sessionsOn(sessions: HomeSessions, today: string) {
+  const tonight = sessions.tonight?.date === today ? sessions.tonight : null
+  if (sessions.today === today && sessions.tonight === tonight) return sessions
+  return { ...sessions, today, tonight }
+}
+
 const LEVELS = {
   liked: 'gostou',
   neutral: 'neutro',

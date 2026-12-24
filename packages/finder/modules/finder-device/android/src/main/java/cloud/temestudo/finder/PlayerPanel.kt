@@ -41,6 +41,9 @@ internal class PanelChoice(
 /** A value moved in steps, such as the subtitle delay. */
 internal class PanelStepper(val value: String, val less: String, val more: String, val down: () -> Unit, val up: () -> Unit)
 
+/** Where a button of the panel leads, such as Ver mais detalhes (#3466). */
+internal class PanelWay(val label: String, val go: () -> Unit)
+
 /** A line that credits a source and links to it, such as the one OpenSubtitles.com requires. */
 internal class PanelLink(val text: String, val url: String)
 
@@ -61,6 +64,8 @@ internal class PanelSection(
     val height: Int? = null,
     val move: ((Int) -> Unit)? = null,
     val facts: List<PanelFact> = emptyList(),
+    /** A button that leaves the panel for somewhere else, over the rest. */
+    val way: PanelWay? = null,
     /** Under the choices: who provided them, linked on the phone, with its address on TV. */
     val credit: PanelLink? = null
 )
@@ -287,6 +292,16 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
             // A list named as the panel needs no heading of its own.
             if (group.title != title.text.toString()) body.addView(heading(group.title))
             group.note?.let { body.addView(note(it)) }
+            group.way?.let { way ->
+                val button = Button(context).apply {
+                    cinemaStyle()
+                    text = way.label
+                    tag = "way:" + group.key
+                    setOnClickListener { way.go() }
+                }
+                body.addView(button, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(4); bottomMargin = dp(8) })
+                if (row == button.tag) target = button
+            }
             group.facts.forEach { body.addView(fact(it)) }
             val focusHere = group.key == section || open != null
             // The other languages stay folded until opened, unless one of them is on (#2047).

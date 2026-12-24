@@ -1,5 +1,5 @@
 // What a play sends to the player, for the pages that start one.
-import { device } from './app-device'
+import { device, request } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { discoveryViewers, type Episode } from './client'
 import {
@@ -8,6 +8,8 @@ import {
   viewingSelection,
   type targetViewing,
 } from './handoff'
+import { withoutContinue } from './home'
+import { REMOVE_CONTINUE } from './remove-continue'
 import { toast } from './toast'
 import { type App } from './use-app'
 
@@ -27,6 +29,29 @@ export function showViewing(
 }
 
 /** Who watches from a shelf screen, its films and the play of one of them. */
+/** Remover de Continuar assistindo, from a card or the title's page, for the
+ * one who chooses. `leave` closes that page once the title is out. */
+export function removeContinue(
+  { setScreen }: App,
+  { chooser }: ShelfScreen,
+  film: string,
+  leave = false,
+) {
+  request('remover', { person: chooser.person, film }).then(
+    () =>
+      setScreen((current) =>
+        current.kind === 'shelf' && current.chooser.person === chooser.person
+          ? {
+              ...current,
+              ...(leave && { film: undefined }),
+              shelf: withoutContinue(current.shelf, film),
+            }
+          : current,
+      ),
+    () => toast(REMOVE_CONTINUE.failed),
+  )
+}
+
 export function shelfPlay(
   { marks, household, playback, watch }: App,
   screen: ShelfScreen,
