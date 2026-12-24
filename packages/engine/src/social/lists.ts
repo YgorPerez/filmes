@@ -103,8 +103,17 @@ const KNOWN = new Set([
 const filmListFile = (owner: string, id: string): string =>
   `${LISTS_FOLDER}/${owner}/${id}.md`
 
-/** A new id, ten hex digits. */
-const newFilmListId = (): string => randomBytes(5).toString('hex')
+/** A new Lista's id, the first ten hex digits of `hex`. One that reads as a
+ * number (`7555127170`, `12e4567890`) starts with a letter instead: in an
+ * address, the web's router would quote it, or lose its digits (#3228). */
+const filmListIdOf = (hex: string): string => {
+  const id = hex.slice(0, 10)
+  return Number.isNaN(Number(id))
+    ? id
+    : 'abcdef'[Number(id[0]) % 6] + id.slice(1)
+}
+
+const newFilmListId = (): string => filmListIdOf(randomBytes(5).toString('hex'))
 
 const invalid = (message: string) => engineError('invalid_data', message)
 
@@ -593,7 +602,7 @@ export const listCreate = (
     if (key !== undefined && !/^[a-f0-9]{64}$/.test(key))
       return yield* invalid('Identificador de criação inválido.')
     const list: FilmList = {
-      id: key?.slice(0, 10) ?? newFilmListId(),
+      id: key ? filmListIdOf(key) : newFilmListId(),
       owner: by.slug,
       title: yield* titleOf(input.title),
       description: optional(input.description),
