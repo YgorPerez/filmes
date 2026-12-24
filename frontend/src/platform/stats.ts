@@ -459,7 +459,7 @@ const behindFirst = ([first]: ReadonlyArray<StatsEntry>) => {
 }
 
 /** Null when the engine cannot run here, or she has no such page. */
-async function statsOpening(
+export async function statsOpening(
   engine: Engine,
   subject: StatsSubject,
   year: number | null,
@@ -515,30 +515,43 @@ async function statsOpening(
 
 /** More titles behind a value of the page, null when they cannot be read:
  * no such value or no such page to who looks, or the engine cannot run. */
-export async function appStatsTitles(
+export async function moreStatsTitles(
+  engine: Engine,
   subject: StatsSubject,
   year: number | null,
   kind: StatsKind,
   page: StatsTitlesPage,
 ): Promise<StatsPosters | null> {
-  const engine = appEngine()
   const asked = { period: periodOf(year), kind, ...page }
   const list = await askTitles(engine, subject, asked)
   return list.exitCode === 0 ? withPosters(engine, list.output) : null
 }
 
 /** More of a list of the page (#3194), null when it cannot be read. */
-export async function appStatsEntries(
+export async function moreStatsEntries(
+  engine: Engine,
   subject: StatsSubject,
   year: number | null,
   kind: StatsKind,
   page: StatsEntriesPage,
 ): Promise<StatsFaces | null> {
-  const engine = appEngine()
   const asked = { period: periodOf(year), kind, ...page }
   const list = await askEntries(engine, subject, asked)
   return list.exitCode === 0 ? withPhotos(engine, list.output) : null
 }
+
+type Subjected<Page> = [
+  subject: StatsSubject,
+  year: number | null,
+  kind: StatsKind,
+  page: Page,
+]
+
+/** Both for the site, on the process's engine. */
+export const appStatsTitles = (...asked: Subjected<StatsTitlesPage>) =>
+  moreStatsTitles(appEngine(), ...asked)
+export const appStatsEntries = (...asked: Subjected<StatsEntriesPage>) =>
+  moreStatsEntries(appEngine(), ...asked)
 
 // The Estatísticas and the Retrospectiva on a Perfil (#627, map #586): what `/u/<handle>/estatisticas` and
 // `/u/<handle>/retrospectiva/<ano>` show, through the engine's public operations, which already

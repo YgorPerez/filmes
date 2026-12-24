@@ -7,6 +7,7 @@ import {
   type ReviewTarget,
   statsOf,
 } from './personal-stats.ts'
+import { statsReads } from './stats-reads.ts'
 import type { RequestGuide } from './request-guide'
 import type { TitleCard } from './title-card.ts'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
@@ -851,6 +852,12 @@ export function finderClient(request: Request) {
         }),
         household,
         year,
+      )
+    },
+    /** The whole Estatísticas of the Casa's profile `person` (#3195). */
+    socialStatsPages(this: void, person: string) {
+      return statsReads((query, asked = person) =>
+        request('estatisticas', { person, people: [asked], query }),
       )
     },
     async socialStats(

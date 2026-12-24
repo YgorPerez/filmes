@@ -89,6 +89,7 @@
     "./stats-words": "./stats-words.ts",
     "./stats-page": "./stats-page.ts",
     "./stats-lists": "./stats-lists.ts",
+    "./stats-reads": "./stats-reads.ts",
     "./personal-stats": "./personal-stats.ts",
     "./progress": "./progress.ts",
     "./viewer-theme": "./viewer-theme.ts",

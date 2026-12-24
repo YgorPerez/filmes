@@ -6,6 +6,7 @@ import {
   readPersonalStats,
   personalStatsOf,
 } from './finder-personal-stats'
+import { readStatsPart, visibleTo } from './finder-stats'
 import { editTvDiary, isDiaryCursor, writeTvList } from './finder-social'
 import {
   correctEpisode,
@@ -55,14 +56,14 @@ async function shownProfile(
   return person
 }
 
+type Unlocked = { person: string; unlocked: Set<string>; household: string }
+
 async function unlockedProfiles(
   engine: Engine,
   token: string,
   person: unknown,
   people: string[],
-): Promise<
-  { person: string; unlocked: Set<string>; household: string } | Response
-> {
+): Promise<Unlocked | Response> {
   const access = await engine.run(tvProfiles(token))
   if (access.exitCode !== 0) return json({ error: 'unauthorized' }, 401)
   const unlocked = new Set(
@@ -122,6 +123,37 @@ async function ownStats(
         selected: [person],
       })
     : json({ error: 'unavailable' }, 503)
+}
+
+/** The profile's Estatísticas as the site's page has them (#3195): with a
+ * Conta, of whom it may see in the Casa; without one, only its own. */
+async function wholeStats(
+  engine: Engine,
+  scoped: Engine | null,
+  { person, unlocked, household }: Unlocked,
+  name: string,
+  query: object,
+) {
+  const people = scoped
+    ? await visibleTo(scoped, unlocked)
+    : [{ slug: person, name }]
+  const part =
+    people &&
+    (await readStatsPart(
+      {
+        engine: scoped ?? {
+          run: (effect, options) =>
+            engine.run(effect, { ...options, owner: person }),
+          dispose: engine.dispose,
+        },
+        self: person,
+        people,
+        household,
+        account: scoped !== null,
+      },
+      { ...query },
+    ))
+  return part === 'invalid' ? invalid() : periodReply(part)
 }
 
 function validSelection(people: unknown): people is string[] {
@@ -250,7 +282,14 @@ export const TV_SOCIAL = {
   estatisticas: async (
     engine,
     token,
-    { person: active, people, year = null, review: annual = false, household },
+    {
+      person: active,
+      people,
+      year = null,
+      review: annual = false,
+      household,
+      query,
+    },
   ) => {
     const review = annual === true
     if (!validSelection(people) || !validPeriod(year, annual))
@@ -263,6 +302,8 @@ export const TV_SOCIAL = {
     if (viewer.exitCode !== 0 || viewer.output.slug !== person)
       return new Response(null, { status: 403 })
     const scoped = await profileEngine(engine, person, viewer.output.email)
+    if (query && typeof query === 'object')
+      return wholeStats(engine, scoped, access, viewer.output.name, query)
     if (household !== undefined)
       return pairedPeriod(scoped, access, selected, household, year, review)
     if (scoped) {
