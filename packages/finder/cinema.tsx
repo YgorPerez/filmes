@@ -44,6 +44,7 @@ import {
   openingTitle,
   shelfRows,
   shownCard,
+  cardMoved,
   START_TASTE,
   type HomeRow,
 } from './home'
@@ -556,7 +557,6 @@ function TvHero({
   place,
   rows,
   first,
-  saved,
   marks,
   trailers,
 }: {
@@ -564,7 +564,6 @@ function TvHero({
   rows: readonly HomeRow<Film>[]
   /** None while her Sessão takes the hero's place. */
   first?: HomeTitle
-  saved?: ReactNode
   marks?: CardMarks
   trailers: TrailerSwitch
 }) {
@@ -579,8 +578,7 @@ function TvHero({
   const waits =
     wanted && before && heroPicture(wanted.film) !== heroPicture(before.film)
   const shown = waits ? before : wanted
-  if (!shown)
-    return saved && <View className="items-start gap-2 px-1.5">{saved}</View>
+  if (!shown) return null
   const { film } = shown
   return (
     <View className="-mt-[22px] -mr-7 -ml-[78px]">
@@ -591,13 +589,6 @@ function TvHero({
         arrived={() => wanted && take(wanted)}
         trailers={trailers}
       />
-      {/* A line of its own pushed the first shelf's heading out of the page
-          (#2918). */}
-      {saved && (
-        <View className="absolute right-7 bottom-4 flex-row items-center gap-3 rounded-md bg-canvas p-1.5 pl-3">
-          {saved}
-        </View>
-      )}
     </View>
   )
 }
@@ -618,8 +609,11 @@ type TrackProps = ShelfProps & {
   row: HomeRow<Film>
   number: number
   films: readonly Film[]
-  /** The card the TV's focus lands on as Início opens. */
+  /** The card the TV's focus lands on as Início opens, and as new rows move
+   * the one she is on (#3422). */
   landing?: Film
+  /** Another each time the focus has to land. */
+  turn: number
   /** Up from its cards stays on them: over them there is only the hero, and
    * Android would go to the menu beside it (#3421). */
   highest?: boolean
@@ -644,7 +638,7 @@ function ShelfCard({
   testID: string
   /** Its OK plays it. */
   play?: string | null
-  /** The TV's focus lands on it as Início opens. */
+  /** The TV's focus lands on it. */
   asks: boolean
   /** The focus is there. */
   land: () => void
@@ -670,7 +664,7 @@ function ShelfCard({
         // The title she finished left Continuar assistindo with its row: the
         // card that took the focus may be out of sight (#2709).
         bring()
-        if (asks) land()
+        land()
         focus(event.currentTarget as ViewNode)
       }}
       onPress={press}
@@ -768,6 +762,7 @@ function ShelfTrack({
   number,
   films,
   landing,
+  turn,
   highest,
   place,
   page,
@@ -786,7 +781,8 @@ function ShelfTrack({
   const [along] = useState(() => place.along(row.key))
   // Once the card has had the focus it asks for it no more: a new order of the
   // shelf attaches it again, and so does the way back to it (#3416).
-  const [landed, land] = useState(false)
+  const [landed, land] = useState<number>()
+  const held = landing && landed !== turn ? films.indexOf(landing) : -1
   const card = shelfCardWidth(width, tv) + 12
   // The TV's cards have a gap between them, and the phone's row its margins.
   const step = card + (tv ? 6 : 0)
@@ -796,11 +792,14 @@ function ShelfTrack({
     cardsNear({
       ...size,
       offset: along,
-      held: landing && films.indexOf(landing),
+      held,
     }),
   )
   // The shelf may have come back with other titles.
   const cards = cardsKept(last, size)
+  // The card may be far along it now.
+  if (held >= 0 && (held < cards.from || held >= cards.to))
+    setLast(cardsNear({ ...size, offset: place.along(row.key), held }))
   const look = () => {
     const offset = place.along(row.key)
     setLast((was) => cardsNear({ ...size, offset }, was))
@@ -830,7 +829,8 @@ function ShelfTrack({
         const actions = cardActions(item, row.key)
         const film = marks?.film(item) ?? item
         const plays = actions.primary === 'play'
-        const here = () => place.onCard({ id: item.id, row: row.key, index })
+        const here = () =>
+          place.onCard({ id: item.id, row: row.key, number, index })
         const go = (open: ShelfProps['select']) => () => {
           here()
           open(item, row.key)
@@ -855,8 +855,12 @@ function ShelfTrack({
                 film={film}
                 testID={'poster/' + number + '/' + item.id}
                 play={plays ? actions.play : undefined}
-                asks={item === landing && !landed}
-                land={() => land(true)}
+                asks={index === held}
+                // As the page opens, Android may stop on another card before
+                // this one. Later, any card she is on will do.
+                land={() => {
+                  if (turn || index === held) land(turn)
+                }}
                 tv={tv}
                 width={card}
                 focus={(node) => {
@@ -901,14 +905,11 @@ export function Catalog({
   toTell,
   frame,
   notice,
-  saved,
 }: {
   /** Where she was on it, which the app keeps while she is elsewhere. */
   place: HomePlace
   /** What stands above the phone's rows: the Notas to settle. */
   notice?: ReactNode
-  /** When the TV's kept shelves were saved, and the way to newer ones. */
-  saved?: ReactNode
   /** Tonight's Sessão and the last one: the last answer at once, then read
    * again (#2711). A group has none: its own is `shelf.session`. */
   sessions?: {
@@ -940,7 +941,31 @@ export function Catalog({
   const [own] = useState(pageFrame)
   const page = frame ?? own
   const { attach, scrolled } = page
-  const [at] = useState(place.last)
+  const [{ at, turn, lands }, aim] = useState(() => ({
+    at: place.last(),
+    turn: 0,
+    lands: true,
+  }))
+  // What she has just watched changes Continuar assistindo under her (#3422):
+  // the focus follows its card, or goes to the one in its place.
+  const [drawn, draw] = useState(rows)
+  if (drawn !== rows) {
+    draw(rows)
+    const last = tv ? place.last() : undefined
+    if (last)
+      aim({
+        at: last,
+        turn: turn + 1,
+        lands: cardMoved(drawn, rows, last) && !place.inMenu(),
+      })
+  }
+  useEffect(() => {
+    if (!tv) return
+    const heard = DeviceEventEmitter.addListener('FinderFocus', (key: string) =>
+      place.toMenu(key.startsWith('menu/')),
+    )
+    return () => heard.remove()
+  }, [tv, place])
   const [down] = useState(place.down)
   // Her Sessões come from the last answer, so Início does not move when the
   // new one comes (#2711).
@@ -970,13 +995,13 @@ export function Catalog({
   const opens = tv ? openingTitle(rows, at) : undefined
   // Tonight's Sessão has the button the TV opens on, until she has been on a
   // card.
-  const landing = !active || at ? opens : undefined
+  const landing = lands && (!active || at) ? opens : undefined
   const edge = tv ? 'px-1.5' : 'px-gutter'
   // The shelf she was on, or the first: where the page opens.
   const [from] = useState(() =>
     Math.max(
       0,
-      rows.findIndex(({ key }) => key === at?.row),
+      rows.findIndex(({ key }) => key === (opens?.row ?? at?.row)),
     ),
   )
   const [trailers] = useState(trailerSwitch)
@@ -1026,13 +1051,9 @@ export function Catalog({
           place={place}
           rows={rows}
           first={active && !at ? undefined : opens}
-          saved={saved}
           marks={marks}
           trailers={trailers}
         />
-      )}
-      {saved && !tv && (
-        <View className={edge + ' items-start gap-2'}>{saved}</View>
       )}
       {notice && <View className={edge + ' items-start gap-2'}>{notice}</View>}
       {!rows.length && !active && (
@@ -1125,7 +1146,8 @@ export function Catalog({
                     : row.films
                 }
                 landing={landing?.row === row.key ? landing.film : undefined}
-                highest={!number && !active && !saved}
+                turn={turn}
+                highest={!number && !active}
               />
               {/* Over the first shelf, the TV's page would not open at its
                   top. */}

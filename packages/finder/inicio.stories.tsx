@@ -3,7 +3,8 @@ import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
 import { useEffect, useState, type ComponentProps } from 'react'
 import type { CardMarks } from './card-marks'
 import { AccessibilityInfo, Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { Choice } from './access'
+import type { Screen, ShelfScreen } from './app-screens'
 import { Catalog } from './cinema'
 import type { Download, ShelfData } from './client'
 import { FailureNotice } from './failure-notice'
@@ -13,6 +14,7 @@ import type { HomeSession, HomeSessions } from './home-sessions'
 import { keptSessions } from './kept-sessions'
 import { PageSkeleton } from './page-skeleton'
 import { withoutContinue } from './home'
+import { newerShelves } from './newer-shelves'
 import { REMOVE_CONTINUE } from './remove-continue'
 import type { Film } from './screens'
 import { evenCards } from './story-cards'
@@ -91,9 +93,11 @@ function Inicio({
   answers?: ComponentProps<typeof Catalog>['sessions']
 } & Pick<
   ComponentProps<typeof Catalog>,
-  'dismissInvitation' | 'marks' | 'notice' | 'remove' | 'saved'
+  'dismissInvitation' | 'marks' | 'notice' | 'remove'
 > &
-  Partial<Pick<ComponentProps<typeof Catalog>, 'resume' | 'select'>>) {
+  Partial<
+    Pick<ComponentProps<typeof Catalog>, 'place' | 'resume' | 'select'>
+  >) {
   const [listed, list] = useState(false)
   const [place] = useState(() => {
     const made = homePlace()
@@ -249,6 +253,7 @@ export const TVNothingToContinue = {
 const LEFT = {
   id: SHELF.home!.shelves[2]!.films[1]!.id,
   row: 'da-sua-lista',
+  number: 3,
   index: 1,
 }
 
@@ -462,23 +467,127 @@ export const PhoneOffline = {
   play: says('Sem conexão'),
 }
 
-/** Shelves kept on the TV, with newer ones to load: beside the title, so the
- * first row's heading stays on the page (#2918). */
-export const TVSaved = {
+const NEWER: ShelfData = {
+  ...SHELF,
+  home: {
+    shelves: SHELF.home!.shelves.map((row) => ({
+      ...row,
+      films: row.films.slice(1).reverse(),
+    })),
+  },
+}
+
+const HOME: ShelfScreen = {
+  kind: 'shelf',
+  household: 'casa',
+  viewers: [ANA],
+  chooser: ANA,
+  profiles: [ANA],
+  shelf: SHELF,
+}
+
+/** Início, whose server has newer shelves, and a title's page over it: the
+ * two the app draws by turns, by its own rule (`newer-shelves.ts`). */
+function Renewing() {
+  const [place] = useState(homePlace)
+  const [newer] = useState(() => {
+    const shelf = async () => NEWER
+    const group = async () => NEWER
+    return newerShelves({ kept: { shelf, group }, live: { shelf, group } })
+  })
+  const [screen, setScreen] = useState<Screen>(HOME)
+  const [came, come] = useState(false)
+  useEffect(() => void newer.renew(HOME).then(() => come(true)), [newer])
+  const go = (film?: Film) =>
+    setScreen((now) => newer.enter(now, { ...HOME, film }))
+  if (screen.kind !== 'shelf') return null
+  if (screen.film)
+    return (
+      <Choice onPress={() => go()}>
+        <Text>Voltar</Text>
+      </Choice>
+    )
+  return (
+    <>
+      <Inicio television place={place} shelf={screen.shelf} select={go} />
+      {came && <View testID="came" />}
+    </>
+  )
+}
+
+/** The shelves renew by themselves (#3422): the newer ones came and nothing on
+ * the page moved; they are there when she comes back, on the card that took the
+ * place of hers. */
+export const TVRenewed = {
   ...tv,
-  render: () => (
+  render: () => <Renewing />,
+  play: async ({ canvasElement }: Room) => {
+    const [first] = SHELF.home!.shelves[0]!.films
+    const card = () =>
+      canvasElement.querySelector<HTMLElement>(
+        `[data-testid="poster/1/${first!.id}"]`,
+      )
+    await until(
+      'newer shelves',
+      () => !!canvasElement.querySelector('[data-testid="came"]'),
+    )
+    for (let after = 0; after < 5; after++)
+      await new Promise(requestAnimationFrame)
+    if (!card()) throw new Error('The shelves changed while she was there')
+    if (/Salvo em|Atualizar/.test(canvasElement.textContent ?? ''))
+      throw new Error('Início speaks of its own upkeep')
+    card()!.focus()
+    card()!.click()
+    const back = () =>
+      [...canvasElement.querySelectorAll<HTMLElement>('[role="button"]')].find(
+        (node) => node.textContent === 'Voltar',
+      )
+    await until("title's page", () => !!back())
+    back()!.click()
+    await until('Início', () => !!startsOn(canvasElement))
+    if (card()) throw new Error('The shelves are the old ones')
+    opensOn(canvasElement, 'poster/1/' + NEWER.home!.shelves[0]!.films[0]!.id)
+  },
+}
+
+/** Back from the player (#3422): each press ends the title she is on in
+ * Continuar assistindo. */
+function Ending() {
+  const [shelf, setShelf] = useState(SHELF)
+  return (
     <Inicio
       television
-      saved={
-        <>
-          <Text className={label}>Salvo em 22/12/2026, 23:18</Text>
-          <Choice onPress={press}>
-            <Text className={label}>Atualizar Prateleiras</Text>
-          </Choice>
-        </>
+      shelf={shelf}
+      resume={({ id }) =>
+        setShelf((now) => ({
+          ...now,
+          unfinished: now.unfinished?.filter((film) => film.id !== id),
+        }))
       }
     />
-  ),
+  )
+}
+
+export const TVEnded = {
+  ...tv,
+  render: () => <Ending />,
+  play: async ({ canvasElement }: Room) => {
+    const [a, b] = SHELF.unfinished!
+    const at = () => startsOn(canvasElement)?.dataset.testid
+    const end = (id: string) => {
+      const card = canvasElement.querySelector<HTMLElement>(
+        `[data-testid="poster/0/${id}"]`,
+      )
+      card!.focus()
+      card!.click()
+    }
+    await until('first card', () => at() === 'poster/0/' + a!.id)
+    end(a!.id)
+    await until('focus on the next one', () => at() === 'poster/0/' + b!.id)
+    end(b!.id)
+    const { id } = SHELF.home!.shelves[0]!.films[0]!
+    await until('focus on Para você', () => at() === 'poster/0/' + id)
+  },
 }
 
 // Her Sessão in progress takes the hero's place.

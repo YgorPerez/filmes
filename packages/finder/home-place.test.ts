@@ -2,7 +2,12 @@ import { strict as assert } from 'node:assert'
 import { test, type TestContext } from 'node:test'
 import { followRest, homePlace } from './home-place.ts'
 
-const card = (id: string, index = 0) => ({ id, row: 'para-voce', index })
+const card = (id: string, index = 0) => ({
+  id,
+  row: 'para-voce',
+  number: 0,
+  index,
+})
 
 /** A hero over a place, on a clock the test moves. */
 function hero(t: TestContext) {
@@ -38,12 +43,13 @@ void test('Início comes back to the same card, shelf and scroll', () => {
   const place = homePlace()
   assert.equal(place.last(), undefined)
   place.onCard(card('irlandes'))
-  place.onCard({ id: 'ela', row: 'leve', index: 4 })
+  place.onCard({ id: 'ela', row: 'leve', number: 1, index: 4 })
   place.scrolledDown(320)
   place.scrolledAlong('leve', 210)
   assert.deepEqual(place.last(), {
     id: 'ela',
     row: 'leve',
+    number: 1,
     index: 4,
   })
   assert.equal(place.down(), 320)
