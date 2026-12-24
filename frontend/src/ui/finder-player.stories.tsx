@@ -49,6 +49,7 @@ const player = {
   failure: undefined,
   play: () => Promise.resolve(),
   chooseSource: () => Promise.resolve(),
+  chooseQuality: () => Promise.resolve(),
   settle: () => Promise.resolve(),
   video: () => null,
   finished: false,

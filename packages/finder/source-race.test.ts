@@ -240,3 +240,35 @@ void test('cancelling the play cancels what is preparing and ignores later answe
   await sources.ready('A')
   assert.equal(play.result().winner, undefined)
 })
+
+void test('one that turns up late takes the next place, and what is preparing goes on', async () => {
+  const clock = fakeClock()
+  const sources = preparing([de('A'), de('B')])
+  let join!: (late: readonly Candidate[]) => void
+  const play = race(sources, clock, { atOnce: 2, joinable: (j) => (join = j) })
+  join([de('C'), de('D')])
+  await settle()
+  assert.deepEqual(sources.started, ['A', 'B'])
+  await sources.fail('A')
+  assert.deepEqual(sources.started, ['A', 'B', 'C'])
+  await sources.fail('B')
+  // The first two failed: the race is not over while a late one is left.
+  assert.deepEqual(play.result(), {
+    winner: undefined,
+    at: undefined,
+    error: undefined,
+  })
+  await sources.ready('D')
+  // C ranks before it, and is waited for as any better one.
+  await clock.advance(5000)
+  await play.done
+  assert.deepEqual(play.result(), {
+    winner: 'url:D',
+    at: 5000,
+    error: undefined,
+  })
+  assert.deepEqual(sources.aborted, ['C'])
+  // Too late now: nothing starts.
+  join([de('E')])
+  assert.deepEqual(sources.started, ['A', 'B', 'C', 'D'])
+})
