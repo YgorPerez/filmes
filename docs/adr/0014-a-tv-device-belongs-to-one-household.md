@@ -4,7 +4,7 @@ A shared TV needs the current members of a Casa, their suggestions and a way to 
 
 ## Decision
 
-The app issues one revocable bearer token per installation. A Dono member approves the pairing on a phone and explicitly chooses the Casa. The TV never receives a login cookie. Any Dono member can disconnect a device from the Casa page. The remote can act for current members within TV operations, subject to each profile's PIN.
+The app issues one revocable bearer token per installation. A Dono member approves the pairing on a phone and explicitly chooses the Casa; on the phone app, the confirmation of her own sign-in names the Casa and approves both (#3199, ADR 0007). The TV never receives a login cookie. Any Dono member can disconnect a device from the Casa page. The remote can act for current members within TV operations, subject to each profile's PIN.
 
 1. The TV posts to `/api/tv/codigo`. It displays the eight-letter `code` and the QR (`qrSvg`, encoding the returned `url`). The QR opens `/tv?codigo=…` on the configured app origin. Visiting the URL only fills the form. A same-origin submission with a logged-in Dono is required.
 2. The TV alone keeps the separate random 256-bit `pollToken`. It posts to `/api/tv/token` with that bearer every `interval` seconds. HTTP 202 means pending. One successful poll receives `deviceToken` and the public device `id`. HTTP 410 means start again. The short code alone cannot collect a grant.

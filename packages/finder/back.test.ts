@@ -265,6 +265,12 @@ void test('Back never returns to the login or the picker once she is in', () => 
     // The login opens on Entrar com QR, where she left it.
     to: { ...login, from: 'pair' },
   })
+  // Sua Conta connects the phone to a Casa (#3199), and is what Back returns to.
+  const you = { kind: 'you', back: login }
+  assert.deepEqual(backStep({ kind: 'pair', back: you }, false), {
+    step: 'show',
+    to: you,
+  })
   // The TV opens on the pairing's QR (#3039): Back closes the app there, and
   // leaves the password for it.
   const pair = { kind: 'pair', qr: 'data:image/png;base64,' }

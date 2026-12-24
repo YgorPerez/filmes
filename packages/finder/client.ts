@@ -45,6 +45,31 @@ import type { HistoryView, ListView, ProfileView } from './social-views.ts'
  * QR. */
 const LAUNCH_PART_MS = 5000
 
+/** Her Conta on this phone, as a launch asks it. */
+export type LaunchAccount = {
+  access(): Promise<{ signedIn: boolean; person?: string }>
+  profile(): Promise<{ profile: { handle: string } }>
+}
+
+/** Who opens the phone: `live` when the site has just said so. Without an
+ * answer, whose Conta the phone last read, while it may still open there
+ * (#3199); a Conta the site refused is no longer signed in. */
+async function launchPerson(account: LaunchAccount) {
+  let open = false
+  const live = await deadline(
+    account.access().then(({ signedIn }) => {
+      open = signedIn
+      return signedIn ? account.profile() : undefined
+    }),
+    LAUNCH_PART_MS,
+  ).catch(() => undefined)
+  if (live) return { person: live.profile.handle, live: true }
+  if (!open) return undefined
+  // Asked again: the site may have refused her in between.
+  const { signedIn, person } = await account.access()
+  return signedIn && person ? { person, live: false } : undefined
+}
+
 export type Profile = {
   locked?: boolean
   /** Her initial and colour, and the gallery's Avatar she chose (#1951),
@@ -815,10 +840,7 @@ export function finderClient(request: Request) {
     /** Where the phone starts (#2149): its Casa online; offline, what it
      * downloaded. */
     async startPhone(
-      account?: {
-        signedIn(): Promise<boolean>
-        profile(): Promise<{ profile: { handle: string } }>
-      },
+      account?: LaunchAccount,
       paired?: Extract<Home, { kind: 'profiles' }>,
     ) {
       try {
@@ -828,24 +850,21 @@ export function finderClient(request: Request) {
         if (!account) return screen
         // A Conta that says nothing leaves her on the picker, with time left
         // in the page's limit for it to open (#2885, #3170).
-        const self = await deadline(
-          account
-            .signedIn()
-            .then((signed) => (signed ? account.profile() : undefined)),
-          LAUNCH_PART_MS,
-        ).then(
-          (page) => page?.profile.handle,
-          () => undefined,
-        )
-        if (!self) return screen
-        const member = screen.profiles.find(
-          (profile) => profile.person === self,
-        )
+        const self = await launchPerson(account)
+        const member =
+          self &&
+          screen.profiles.find((profile) => profile.person === self.person)
         if (!member) return screen
-        // A live Conta identifies the viewer, but never unlocks the Casa profile.
-        if (member.locked) return { ...screen, pinProfile: member }
-        const last = { people: [self], chooser: self }
-        return { ...screen, last, start: launchViewers(screen.profiles, last) }
+        const verified = self.live ? self.person : undefined
+        // Her Conta identifies the viewer, but never unlocks the Casa profile.
+        if (member.locked) return { ...screen, verified, pinProfile: member }
+        const last = { people: [self.person], chooser: self.person }
+        return {
+          ...screen,
+          verified,
+          last,
+          start: launchViewers(screen.profiles, last),
+        }
       } catch (error) {
         const local = await keptDownloads().catch(() => undefined)
         if (local) return local

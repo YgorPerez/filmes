@@ -130,6 +130,13 @@ export function requestMemo<A>(key: string, compute: () => A): A {
 // routes: the group swipe's Votos (#182) and the Perguntas par a par
 // (#181). Server only.
 
+/** Which phone this is (#3204): a hash the app makes, so the same one
+ * entering again replaces its entry. An app from before it sends none. */
+export function installationOf(request: Request) {
+  const sent = request.headers.get('x-finder-installation') ?? ''
+  return /^[a-f0-9]{64}$/.test(sent) ? sent : undefined
+}
+
 /** A form of this site. The link's pages send no referrer
  * (`no-referrer`), so a browser posts their forms with `Origin: null`;
  * then `Sec-Fetch-Site`, which a page cannot forge, says where the form
@@ -390,6 +397,9 @@ const migrations: readonly string[] = [
       REFERENCES web_sessions(token_hash) ON DELETE CASCADE,
     id TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL,
     input TEXT NOT NULL, origin TEXT NOT NULL, expires_at INTEGER NOT NULL) STRICT;`,
+  // The Casa her confirmation connects the phone to (#3199); none for a code
+  // that connects no phone.
+  `ALTER TABLE oauth_codes ADD COLUMN household TEXT;`,
 ]
 
 export const tokenHash = (token: string) =>

@@ -15,6 +15,7 @@ export type SignInState =
 export function AccountSignIn({
   state,
   notice,
+  inCasa,
   open,
   useCode,
   confirm,
@@ -23,6 +24,9 @@ export function AccountSignIn({
   state: SignInState
   /** Why the browser's return did not sign her in. */
   notice?: string
+  /** The phone is in a Casa already; in none, the browser connects it to
+   * hers (#3199). */
+  inCasa: boolean
   open: () => void
   useCode: () => void
   confirm: (pairing: PersonalPairing) => void
@@ -48,7 +52,10 @@ export function AccountSignIn({
           <Text className={body}>
             Entre com a sua Conta para ver o seu Perfil, o seu Diário, as suas
             Listas, as suas Estatísticas e os seus Amigos neste celular, como no
-            site. O acesso da Casa continua como está.
+            site.{' '}
+            {inCasa
+              ? 'O acesso da Casa continua como está.'
+              : 'Se você tem uma Casa, o navegador também conecta este celular a ela.'}
           </Text>
           <Choice primary onPress={open}>
             <Text className={primaryLabel}>{CONTINUE_ACCOUNT}</Text>
