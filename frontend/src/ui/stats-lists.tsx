@@ -20,7 +20,7 @@ import { ProgressRing } from './ds/progress-ring'
 import { Segmented } from './ds/segmented'
 import { TapChart } from './ds/tap-chart'
 import { useKeptChoice } from './kept-choice'
-import { AllEntries, Behind } from './stats-behind'
+import { AllEntries, Behind, WaitingBehind } from './stats-behind'
 import { EntryRow, RingWords } from './stats-rows'
 import { useEntries, type StatsSource } from './stats-titles'
 
@@ -282,12 +282,39 @@ function Rows({ tab, order, source }: ListProps) {
   )
 }
 
+/** A list on the way, as tall as it comes: the first of it is open. */
 function WaitingRows() {
   return (
-    <div aria-busy="true" className="flex flex-col gap-2">
-      {[0, 1, 2, 3, 4].map((n) => (
-        <ShadcnSkeleton key={n} className="h-12 w-full" />
+    <div aria-busy="true" className="flex flex-col">
+      {Array.from({ length: ROWS }, (_, n) => (
+        <div key={n} className="border-b border-line">
+          <div className="flex h-15 items-center">
+            <ShadcnSkeleton className="h-11 w-full" />
+          </div>
+          {n === 0 && (
+            <div className="pb-3">
+              <WaitingBehind />
+            </div>
+          )}
+        </div>
       ))}
+    </div>
+  )
+}
+
+/** The rings on the way, and the posters behind the first. */
+function WaitingRings() {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-3">
+      <div className={RING_GRID}>
+        {Array.from({ length: RINGS }, (_, n) => (
+          <ShadcnSkeleton key={n} className="h-20 w-full" />
+        ))}
+      </div>
+      <TwoSides>
+        <WaitingBehind />
+        <WaitingBehind />
+      </TwoSides>
     </div>
   )
 }
@@ -361,6 +388,7 @@ export function Most({
 
 /** How many rings stand on the page before "Ver todos". */
 const RINGS = 8
+const RING_GRID = 'grid grid-cols-2 gap-2 min-[700px]:grid-cols-4'
 
 /** Her progress: a ring for each list, the closest to done first. */
 export function Progress({ source }: { source: StatsSource }) {
@@ -370,7 +398,8 @@ export function Progress({ source }: { source: StatsSource }) {
     (typeof PROGRESS_KINDS)[number]['kind']
   >('progress', 'progress')
   const [all, setAll] = useState(false)
-  if (every.kinds.length === 0) return null
+  const { isSuccess } = every.query
+  if (isSuccess && every.kinds.length === 0) return null
   const kinds = PROGRESS_KINDS.filter(
     (one) =>
       (one.kind === 'progress' && every.kinds.length > 1) ||
@@ -389,7 +418,7 @@ export function Progress({ source }: { source: StatsSource }) {
       <SectionHead
         id={titleId}
         title={STATS_LISTS.progress}
-        all={label}
+        all={isSuccess ? label : null}
         onAll={() => setAll(true)}
       />
       <Chips
@@ -423,7 +452,7 @@ function Rings({
 }) {
   const { query, entries } = useEntries(source, of, 'watched')
   const [picked, pick] = useKeptChoice<string | null>(`ring ${of}`, null)
-  if (query.isPending) return <WaitingRows />
+  if (query.isPending) return <WaitingRings />
   if (query.isError && entries.length === 0)
     return <Failed onRetry={() => void query.refetch()} />
   // The ones with nothing seen wait at the end of "Ver todos".
@@ -436,7 +465,7 @@ function Rings({
     <>
       <ul
         aria-label={label}
-        className="grid grid-cols-2 gap-2 min-[700px]:grid-cols-4"
+        className={RING_GRID}
       >
         {rings.map((ring) => (
           <li key={ring.key} className="flex min-w-0">

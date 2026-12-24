@@ -58,7 +58,8 @@ async function openingPage(
 ): Promise<AppStatsPage | null> {
   const { engine, self, people } = reader
   const [opening, years, households] = await Promise.all([
-    statsOpening(engine, { person }, year, kind),
+    // The app draws the page and then asks for its lists.
+    statsOpening(engine, { person }, year, kind, false),
     engine.run(yearsInReview({ person })),
     householdsOf(reader),
   ])

@@ -442,6 +442,8 @@ test('the phone reads her whole Estatísticas as the site counts them, a page at
       entries: list.output.entries,
     })
   }
+  // The page opens without them: each is asked for as it is drawn.
+  expect((await phone.page(asked)).opening.lists).toEqual({})
   // A year and a kind cut the same page.
   const year = 2025
   const cut = await engine.run(

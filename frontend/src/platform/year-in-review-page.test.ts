@@ -88,6 +88,16 @@ test('her page tells the kind asked for, over its own charts', async () => {
   expect(shows.opening.values.titles).toBe(1)
 })
 
+test('in the browser the page opens before its lists', async () => {
+  const engine = await withAna(useFixture())
+
+  const page = await yearInReviewSitePage(engine, 'ana', 2025, 'all', false)
+
+  expect(page).toMatchObject({ opening: { values: { titles: 2 } } })
+  expect(page).toHaveProperty('opening.titles.total')
+  expect(page).toHaveProperty('opening.lists', {})
+})
+
 test('her Perfil offers no year she has only private watches in', async () => {
   const engine = await withAna(useFixture())
 

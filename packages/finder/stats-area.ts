@@ -169,7 +169,12 @@ const reviewVisit = ({ pages, review }: AreaReads, target: ReviewTarget) => {
       page: async (asked) => {
         const { kind } = asked
         const year = asked.year ?? target.year
-        const found = await tell(year, kind)
+        const telling = tell(year, kind)
+        // A Pessoa's charts are asked for with her story, not after it.
+        const charts = 'person' in target ? pages.page(asked) : null
+        // Of a year not offered yet, no one waits for them.
+        charts?.catch(() => undefined)
+        const found = await telling
         const none = { years: [], view: null, story: null }
         if ('soon' in found) return { ...here({}), ...none, review: found }
         if (!('totals' in found)) {
@@ -182,7 +187,7 @@ const reviewVisit = ({ pages, review }: AreaReads, target: ReviewTarget) => {
             story: null,
           }
         }
-        const { opening, own, reviewYears: open } = await pages.page(asked)
+        const { opening, own, reviewYears: open } = await (charts ?? pages.page(asked))
         const { values, titles, lists } = opening
         const scope = { own, name: found.name, kind, year }
         const story = reviewPage(

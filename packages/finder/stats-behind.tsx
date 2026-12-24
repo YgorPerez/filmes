@@ -225,6 +225,16 @@ export function Behind({
   )
 }
 
+/** A row of posters whose value is still on the way, as tall as it. */
+export function WaitingBehind() {
+  return (
+    <View className="gap-1">
+      <View className="min-h-12" />
+      <PosterRow of="" titles={null} />
+    </View>
+  )
+}
+
 /** The first posters of a value; none yet while they are on the way. */
 function PosterRow({
   of,

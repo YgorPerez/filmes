@@ -58,6 +58,11 @@ const kindOf = (value: unknown): StatsKind =>
     ? (value as StatsKind)
     : 'all'
 
+/** Whether the lists come with the page: the server draws it whole; in the
+ * browser it opens and asks for them. */
+const isWhole = (value: unknown) =>
+  ((value ?? {}) as Record<string, unknown>).whole === true
+
 /** The longest key of the page: a kind of list, an id and a side. */
 const MOST_KEY = 120
 
@@ -108,11 +113,14 @@ export function statsAddress(value: unknown): {
  * run. */
 export const readStatsPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator(statsAddress)
+  .validator((value: unknown) => ({
+    ...statsAddress(value),
+    whole: isWhole(value),
+  }))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { appStatsPage } = await import('#/platform/stats')
-    return appStatsPage(data.person, data.year, data.kind)
+    return appStatsPage(data.person, data.year, data.kind, data.whole)
   })
 
 /** More titles behind a value of that page (#3193); null when they cannot
@@ -184,11 +192,14 @@ export function reviewAddress(value: unknown): {
  * offered, null when the engine cannot run. */
 export const readYearInReviewPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator(reviewAddress)
+  .validator((value: unknown) => ({
+    ...reviewAddress(value),
+    whole: isWhole(value),
+  }))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { appYearInReviewPage } = await import('#/platform/stats')
-    return appYearInReviewPage(data.person, data.year, data.kind)
+    return appYearInReviewPage(data.person, data.year, data.kind, data.whole)
   })
 
 // The Estatísticas and the Retrospectiva on a Perfil (#627): open to anyone, as the logged-in Pessoa (or nobody) sees
@@ -211,7 +222,10 @@ export function publicStatsAddress(value: unknown): {
  * Perfil for the viewer, null when the engine cannot run. */
 export const readPublicStatsPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator(publicStatsAddress)
+  .validator((value: unknown) => ({
+    ...publicStatsAddress(value),
+    whole: isWhole(value),
+  }))
   .handler(async ({ context, data }) => {
     const { appPublicStatsPage } = await import('#/platform/stats')
     return appPublicStatsPage(
@@ -219,6 +233,7 @@ export const readPublicStatsPage = createServerFn({ method: 'GET' })
       context.owner?.person ?? null,
       data.year,
       data.kind,
+      data.whole,
     )
   })
 
@@ -267,7 +282,10 @@ export function publicReviewAddress(value: unknown): {
  * engine cannot run. */
 export const readPublicYearInReviewPage = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator(publicReviewAddress)
+  .validator((value: unknown) => ({
+    ...publicReviewAddress(value),
+    whole: isWhole(value),
+  }))
   .handler(async ({ context, data }) => {
     const { appPublicYearInReviewSitePage } = await import('#/platform/stats')
     return appPublicYearInReviewSitePage(
@@ -275,5 +293,6 @@ export const readPublicYearInReviewPage = createServerFn({ method: 'GET' })
       context.owner?.person ?? null,
       data.year,
       data.kind,
+      data.whole,
     )
   })

@@ -221,7 +221,7 @@ await test('a server that tells only the films leaves the other kinds without th
 
 await test('a Retrospectiva that did not come is asked for again; one not offered yet has no charts', async () => {
   let failed = false
-  const { area, asked } = visiting({
+  const { area } = visiting({
     review: async ({ year }) => {
       if (!failed) {
         failed = true
@@ -237,7 +237,21 @@ await test('a Retrospectiva that did not come is asked for again; one not offere
   await visit.open(visit.get().asked)
   assert.equal(visit.get().status, 'ready')
   assert.equal(visit.get().page?.story, null)
-  assert.deepEqual(asked, [])
+})
+
+await test("a Retrospectiva's charts are asked for with its story, not after it", async () => {
+  let answer: (story: Review) => void = () => undefined
+  const { area, asked } = visiting({
+    review: () => new Promise((resolve) => (answer = resolve)),
+  })
+  area.review(RUI_2025)
+  const { visit } = front(area, 'review')
+  const opened = visit.open(visit.get().asked)
+  assert.deepEqual(asked, ['page rui all 2025'])
+  const told = { year: 2025, name: 'Rui', kind: 'all', totals: {} }
+  answer({ ...told, values: STORY } as unknown as Review)
+  await opened
+  assert.equal(visit.get().status, 'ready')
 })
 
 await test('two stand side by side, and a bar opens the films of the one it is of', async () => {
