@@ -2,9 +2,11 @@ import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   addHouseholdMember,
   createHousehold,
+  readSession,
   removeHouseholdMember,
   setHouseholdOpenSubtitles,
   signIn,
+  yamlToJson,
 } from '@filmes/engine'
 import {
   useFixture,
@@ -235,6 +237,33 @@ test('the list a Casa browser asks for before the tap leaves what plays there al
   const other = { ...playing, film: 'tt9000102', list: true }
   expect((await casa('resolver', other)).status).toBe(200)
   expect((await casa('continuar', { ...playing, ...place })).status).toBe(200)
+})
+
+test('only a play in a Casa browser says Hoje é este, never the list its page asks for early (#3359)', async () => {
+  const { engine } = await handoff(useFixture())
+  const { casa, together } = await casaBrowser(engine)
+  const session = await together()
+  const read = async () => {
+    const shown = await engine.run(readSession(session))
+    if (shown.exitCode !== 0) throw new Error('unread')
+    return yamlToJson(shown.output.frontmatter) as {
+      recommendation: { id: string }[]
+      tonight?: { film: string }
+    }
+  }
+  const chosen = (await read()).recommendation[0]!.id
+  sources({ ...direct, film: chosen })
+  const asked = {
+    household: tvCasa,
+    film: chosen,
+    session,
+    attendees: ['bruno', 'iara'],
+  }
+  for (const early of [{ list: true }, { refresh: true }])
+    expect((await casa('resolver', { ...asked, ...early })).status).toBe(200)
+  expect((await read()).tonight).toBeUndefined()
+  expect((await casa('resolver', asked)).status).toBe(200)
+  expect((await read()).tonight).toMatchObject({ film: chosen })
 })
 
 test("a Casa browser downloads from OpenSubtitles.com on the Casa's own account, never on the anonymous quota (#2674)", async () => {

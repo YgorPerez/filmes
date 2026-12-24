@@ -141,6 +141,8 @@ it('checks the title once its page has been open for 1 s, as the play would ask'
     browser: true,
     audio: 'pt-BR',
     maxResolution: 1080,
+    // A phone that does not say is an old app (#3359).
+    pickedQuality: false,
     capabilities: { extension: false },
   })
 })

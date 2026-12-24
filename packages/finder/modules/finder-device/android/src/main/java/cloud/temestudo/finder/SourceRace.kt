@@ -22,7 +22,7 @@ import org.json.JSONObject
  */
 internal class SourceRace<C, T>(
     /** Best first, as the resolver ranked them. */
-    private val candidates: List<C>,
+    first: List<C>,
     /** Gets a candidate ready to start; answers once, with a failure when it will not open. */
     private val prepare: (candidate: C, cancel: RaceCancel, done: (Result<T>) -> Unit) -> Unit,
     private val sameLanguage: (C, C) -> Boolean,
@@ -65,7 +65,9 @@ internal class SourceRace<C, T>(
         data class Playing<T>(val stop: RaceCancel, val value: T) : State<T>
     }
 
-    private val states = MutableList<State<T>>(candidates.size) { State.Idle }
+    /** Every file that takes part, the late ones ([join]) last. */
+    private val candidates = first.toMutableList()
+    private val states = MutableList<State<T>>(first.size) { State.Idle }
     private var done = false
     private val attempted = mutableSetOf<Int>()
     private var secondRound = false
@@ -77,6 +79,22 @@ internal class SourceRace<C, T>(
 
     fun start() {
         if (candidates.isEmpty()) finish(null, RaceExhausted(null)) else launch()
+    }
+
+    /** How many files take part. */
+    val size get() = candidates.size
+
+    fun has(which: (C) -> Boolean) = candidates.any(which)
+
+    /**
+     * Files that turned up while it runs (#3359) go after the others, and what is open goes on. Beside a
+     * winner they wait until one is needed; once it is over they change nothing.
+     */
+    fun join(late: List<C>) {
+        if (done) return
+        candidates += late
+        late.forEach { states += State.Idle }
+        if (!paused) launch()
     }
 
     /** The play no longer wants a source: what is on its way is cancelled, later answers ignored. */

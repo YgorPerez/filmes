@@ -1231,10 +1231,14 @@ test('equivalent sources follow how each provider played on comparable devices (
   expect(await providers()).toEqual(['torrentio', 'brazuca'])
 })
 
-test('a client that says it is a phone gets 1080p before 4K, unless she picked 4K; a tablet or an older client gets 4K (#3240)', async () => {
+test('a phone that says what she picked gets 1080p before 4K, unless she picked 4K; a tablet or a client that says nothing gets 4K (#3240)', async () => {
   const { providers } = await aggregatePlayback(useFixture(), '2160p')
   const fourK = ['torrentio', 'brazuca']
-  const phone = { context: phoneOnData, maxResolution: 2160 }
+  const phone = {
+    context: phoneOnData,
+    maxResolution: 2160,
+    pickedQuality: false,
+  }
   expect(await providers(phone)).toEqual(['brazuca', 'torrentio'])
   expect(await providers({ ...phone, pickedQuality: true })).toEqual(fourK)
   const tablet = { device: 'tablet', network: 'wifi' }
@@ -2035,6 +2039,64 @@ test('a device that checks torrents side by side learns each one it plays by its
   ).toBeUndefined()
 })
 
+/** What the app on `estavel` when #3235 went out (1.2.0-beta.30, 87e315d3c)
+ * sends at the tap, on a phone: it goes on file by file, and knows neither
+ * `more` nor `pickedQuality`. "Até 4K" in its player sends the same. */
+const oldAppPlay = {
+  film: 'tt9000102',
+  household: playback.household,
+  attendees: ['bruno'],
+  from: 0,
+  failedFiles: [],
+  step: true,
+  blocked: [],
+  links: [],
+  audio: 'pt-BR',
+  requestedAudio: 'pt-BR',
+  chooser: 'bruno',
+  sources: true,
+  maxResolution: 2160,
+  torrents: true,
+  check: true,
+  capabilities: { video: ['H.264', 'HEVC'], audio: ['AC-3', 'E-AC-3'] },
+  context: { device: 'phone', network: 'wifi' },
+  title: true,
+  details: true,
+}
+
+test('an app from before #3240 leads with the highest quality on a phone, since "Até 4K" and a play\'s start ask the same (#3359)', async () => {
+  forgetAddonAnswers()
+  onTestFinished(forgetAddonAnswers)
+  const { post } = personalPlayback(useFixture())
+  const listed = (hash: string, resolution: string) => ({
+    name: 'Torrentio ' + resolution,
+    title: 'Film.2021.Dublado.' + resolution + '.mkv\n👤 3',
+    infoHash: hash.repeat(40),
+  })
+  vi.stubGlobal('fetch', async (input: string) =>
+    Response.json({
+      streams:
+        new URL(input).host === 'torrentio.test'
+          ? [listed('b', '1080p'), listed('c', '2160p')]
+          : [],
+    }),
+  )
+  const heights = async (request: object) => {
+    const answer = await post('resolver', request)
+    const { sourceDetails } = (await answer.json()) as {
+      sourceDetails: { resolution: number }[]
+    }
+    return sourceDetails.map((d) => d.resolution)
+  }
+  expect(await heights(oldAppPlay)).toEqual([2160, 1080])
+  expect(await heights({ ...oldAppPlay, maxResolution: 1080 })).toEqual([1080])
+  // One that tells her choice from a start gets 1080p first (#3240).
+  const said = (pickedQuality: boolean) =>
+    heights({ ...oldAppPlay, pickedQuality })
+  expect(await said(false)).toEqual([1080, 2160])
+  expect(await said(true)).toEqual([2160, 1080])
+})
+
 test('a player that goes on file by file starts before the slowest addon and then gets the rest of the list; an older one gets it whole (#3239)', async () => {
   forgetAddonAnswers()
   onTestFinished(forgetAddonAnswers)
@@ -2058,13 +2120,20 @@ test('a player that goes on file by file starts before the slowest addon and the
     sources: true,
     failedFiles: [],
   }
-  const older = post('resolver', request)
-  const first = await post('resolver', { ...request, step: true })
+  const older = post('resolver', oldAppPlay)
+  // What a player that gets the late files says: the play it asks for.
+  const player = { ...request, step: true, play: 'the-play' }
+  const first = await post('resolver', player)
   const started = (await first.json()) as { remaining: number }
   expect(started).toMatchObject({ next: 1, sources: [1], more: true })
   // It goes on asking: the late addon may bring more files.
   expect(started.remaining).toBeGreaterThan(0)
-  const rest = post('resolver', { ...request, step: true, list: true })
+  // The app without `more` in it would keep the short list (#3359).
+  let cut = false
+  void older.then(() => (cut = true))
+  const rest = post('resolver', { ...player, list: true })
+  for (let i = 0; i < 50; i++) await new Promise(setImmediate)
+  expect(cut).toBe(false)
   late.resolve(Response.json({ streams: [listed('c', '2160p')] }))
   const whole = (await (await rest).json()) as { sources: number[] }
   expect(whole.sources).toEqual([2, 1])
@@ -2075,6 +2144,47 @@ test('a player that goes on file by file starts before the slowest addon and the
     sourceDetails: [{ resolution: 2160 }, { resolution: 1080 }],
   })
   expect(answer).not.toHaveProperty('more')
+})
+
+test('two devices of one person on one title keep their own numbers, one under another list (#3359)', async () => {
+  forgetAddonAnswers()
+  onTestFinished(forgetAddonAnswers)
+  const { post } = personalPlayback(useFixture())
+  const listed = (hash: string, resolution: string) => ({
+    name: 'Torrentio ' + resolution,
+    title: 'Film.2021.Dublado.' + resolution + '.mkv\n👤 3',
+    infoHash: hash.repeat(40),
+  })
+  const late = Promise.withResolvers<Response>()
+  vi.stubGlobal('fetch', async (input: string) =>
+    new URL(input).host === 'torrentio.test'
+      ? Response.json({ streams: [listed('b', '1080p')] })
+      : late.promise,
+  )
+  type Answer = {
+    sources: number[]
+    torrent: { infoHash: string }
+  }
+  const ask = async (play: string, more: object = {}) =>
+    (await (
+      await post('resolver', {
+        ...oldAppPlay,
+        context: { device: 'tv', network: 'wired' },
+        play,
+        ...more,
+      })
+    ).json()) as Answer
+  expect((await ask('living-room')).sources).toEqual([1])
+  const rest = ask('living-room', { list: true })
+  late.resolve(Response.json({ streams: [listed('c', '2160p')] }))
+  expect((await rest).sources).toEqual([2, 1])
+  // The other device starts with everything there: the 4K file is its first.
+  const other = await ask('the-bedroom')
+  expect(other.sources).toEqual([1, 2])
+  expect(other.torrent.infoHash).toBe('c'.repeat(40))
+  // What the first shows as its second is still the 4K file.
+  const picked = await ask('living-room', { from: 1, manual: true })
+  expect(picked.torrent.infoHash).toBe('c'.repeat(40))
 })
 
 test("a profile that asks for the original audio gets a file in the title's own language first (#2702)", async () => {

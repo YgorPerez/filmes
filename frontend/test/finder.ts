@@ -778,11 +778,28 @@ export async function casaBrowser(engine: Engine) {
       }),
       action,
     )
+  /** Bruno and Iara choose together: the Sessão opened for them. */
+  const together = async () => {
+    const chosen = await serveHouseholdLogin(
+      new Request(tvOrigin + '/api/casa/escolher', {
+        method: 'POST',
+        headers: { origin: tvOrigin, cookie },
+        body: new URLSearchParams([
+          ['pessoa', 'bruno'],
+          ['pessoa', 'iara'],
+          ['escolha', 'bruno'],
+        ]),
+      }),
+      'escolher',
+    )
+    const to = new URL(chosen.headers.get('location')!, tvOrigin)
+    return to.searchParams.get('sessao')!
+  }
   const playing = {
     household: tvCasa,
     film: 'tt9000102',
     session: '',
     attendees: ['bruno'],
   }
-  return { casa, playing }
+  return { casa, playing, together }
 }

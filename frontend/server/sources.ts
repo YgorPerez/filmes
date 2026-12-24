@@ -191,16 +191,6 @@ export async function discoverUntil(
   return found
 }
 
-/** Every addon's streams. */
-export const discover = async (...asked: DiscoverAll) =>
-  (await discoverUntil(...asked)).streams
-type DiscoverAll = [
-  media: Media,
-  signal: AbortSignal,
-  from?: readonly Addon[],
-  refresh?: boolean,
-]
-
 export type Ranking = {
   /** The profile's audio language (`pt-BR`, `en`...), or the title's original
    * ones when the profile asks for the original (#2702). */
