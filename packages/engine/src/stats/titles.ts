@@ -42,6 +42,7 @@ export type StatsNumberKey =
   | 'countries'
   | 'started'
   | 'finished'
+  | 'streak'
   | 'busy'
   | 'first'
   | 'repeats'
@@ -222,6 +223,21 @@ const groupWatches = (
   return busy
 }
 
+/** Her longest run of weeks, with what she saw in it. */
+const groupStreak = (groups: Groups, watches: ReadonlyArray<Watch>) => {
+  const dated = watches.flatMap(({ title, day }) =>
+    day === null ? [] : [{ title, date: day }],
+  )
+  const streak = streakOf(
+    dated.toSorted((a, b) => a.date.localeCompare(b.date)),
+  )
+  if (streak !== null)
+    for (const { title, date } of dated)
+      if (date >= streak.start && date <= streak.end)
+        add(groups, 'streak', title, date)
+  return streak
+}
+
 /** Each title in the groups of its kind, its Nota and its release. */
 const groupTitles = (
   groups: Groups,
@@ -326,41 +342,38 @@ const seenIn = (db: Connection, set: FilmSet, kind: StatsKind) =>
   })
 
 const titlesOf = (db: Connection, set: FilmSet, ids: ReadonlyArray<string>) =>
-  Effect.map(
-    db.all(PERIOD_TITLES(set), set.person, asJson(ids)),
-    (rows) => {
-      const minutes = new Map(
-        rows.map((row) => [text(row, 'id'), numOrNull(row, 'duracao_min')]),
-      )
-      const found = new Map(
-        rows.map((row): [string, TitleRow] => {
-          const rating = numOrNull(row, 'nota')
-          return [
-            text(row, 'id'),
-            {
-              id: text(row, 'id'),
-              ...titleKindOf(row),
-              title: text(row, 'titulo'),
-              year: numOrNull(row, 'ano'),
-              rating: rating === null ? null : outOfTen(rating),
-            },
-          ]
-        }),
-      )
-      const films = new Set(set.films)
-      const titles = ids.map(
-        (id): TitleRow =>
-          found.get(id) ?? {
-            id,
-            kind: films.has(id) ? 'film' : 'show',
-            title: null,
-            year: null,
-            rating: null,
+  Effect.map(db.all(PERIOD_TITLES(set), set.person, asJson(ids)), (rows) => {
+    const minutes = new Map(
+      rows.map((row) => [text(row, 'id'), numOrNull(row, 'duracao_min')]),
+    )
+    const found = new Map(
+      rows.map((row): [string, TitleRow] => {
+        const rating = numOrNull(row, 'nota')
+        return [
+          text(row, 'id'),
+          {
+            id: text(row, 'id'),
+            ...titleKindOf(row),
+            title: text(row, 'titulo'),
+            year: numOrNull(row, 'ano'),
+            rating: rating === null ? null : outOfTen(rating),
           },
-      )
-      return { titles, minutes }
-    },
-  )
+        ]
+      }),
+    )
+    const films = new Set(set.films)
+    const titles = ids.map(
+      (id): TitleRow =>
+        found.get(id) ?? {
+          id,
+          kind: films.has(id) ? 'film' : 'show',
+          title: null,
+          year: null,
+          rating: null,
+        },
+    )
+    return { titles, minutes }
+  })
 
 /** The Séries she started and finished in the period, in the groups. */
 const groupShows = (
@@ -370,8 +383,7 @@ const groupShows = (
   year: number | null,
 ) =>
   Effect.gen(function* () {
-    const within = (day: string) =>
-      year === null || day.startsWith(`${year}-`)
+    const within = (day: string) => year === null || day.startsWith(`${year}-`)
     const started = new Map<string, string>()
     for (const { show, date, undated } of episodes)
       if (!undated && !started.has(show)) started.set(show, date)
@@ -409,6 +421,7 @@ const NUMBERS: ReadonlyArray<StatsNumberKey> = [
   'countries',
   'started',
   'finished',
+  'streak',
   'busy',
   'first',
   'repeats',
@@ -423,6 +436,7 @@ const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
     const { titles, minutes } = yield* titlesOf(db, set, seen.titles)
     const groups: Groups = {}
     const busy = groupWatches(groups, seen.watches, year)
+    const streak = groupStreak(groups, seen.watches)
     groupTitles(groups, titles, year)
     const linked = yield* groupLinks(db, groups, seen.titles)
     yield* groupShows(db, groups, seen.episodes, year)
@@ -435,6 +449,7 @@ const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
       directors: linked('directors'),
       creators: linked('creators'),
       countries: linked('countries'),
+      streak: streak?.weeks ?? 0,
       busy,
       first: groups['first']?.viewings ?? 0,
       repeats: groups['repeats']?.viewings ?? 0,
@@ -452,11 +467,7 @@ const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
         titles: size(groups, key),
       })).filter(({ value }) => value > 0),
       ...calendarOf(groups, year),
-      streak: streakOf(
-        seen.watches
-          .flatMap(({ day }) => (day === null ? [] : [{ date: day }]))
-          .toSorted((a, b) => a.date.localeCompare(b.date)),
-      ),
+      streak,
       ratings: ratingsOf(groups, titles),
     }
     return {

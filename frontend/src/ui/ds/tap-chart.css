@@ -1,0 +1,27 @@
+/* A chart that opens its parts (`tap-chart.tsx`): each bar comes up from the
+ * baseline as the chart appears. */
+@keyframes tap-bar {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    .tap-bar {
+      animation: tap-bar 400ms var(--ease-house) backwards;
+      transform-origin: bottom;
+    }
+  }
+
+  /* The dark at the foot of the wall of posters behind the time
+   * (`stats-opening.tsx`), under its words. */
+  .wall-shade {
+    background-image: linear-gradient(
+      to top,
+      var(--color-raised) 15%,
+      color-mix(in srgb, var(--color-raised) 80%, transparent) 45%,
+      color-mix(in srgb, var(--color-raised) 10%, transparent)
+    );
+  }
+}

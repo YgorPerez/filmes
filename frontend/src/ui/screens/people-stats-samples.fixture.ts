@@ -5,6 +5,7 @@ import type {
   StatsScreen,
   YearInReviewScreen,
 } from '../stats'
+import { MANY_TITLES } from './stats-opening-samples.fixture'
 
 // The Estatísticas the people's and the Casas' screen stories (#2723) show:
 // what the engine reads of the fixture (`tests/fixture/`) for Bruno, Iara and
@@ -17,6 +18,7 @@ type Page<C extends (props: never) => unknown> = NonNullable<
 
 export const BRUNO_STATS: Page<typeof StatsScreen> = {
   name: 'Bruno',
+  opening: MANY_TITLES('all', null),
   stats: {
     person: 'bruno',
     period: 'all',

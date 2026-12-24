@@ -1,0 +1,180 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  nothingSeen,
+  STATS_KINDS,
+  statsPage,
+  type StatsValues,
+} from './stats-page.ts'
+
+// What Estatísticas shows, on every client (#3193, spec #3166, D26).
+
+const bar = (key: string, titles: number, viewings = titles, episodes = 0) => ({
+  key,
+  titles,
+  viewings,
+  episodes,
+})
+
+const month = (n: number) => `month:${String(n).padStart(2, '0')}`
+
+const VALUES: StatsValues = {
+  minutes: 36_720,
+  withoutDuration: 2,
+  titles: 211,
+  undated: 3,
+  numbers: [
+    { key: 'films', value: 187, titles: 187 },
+    { key: 'shows', value: 24, titles: 24 },
+    { key: 'directors', value: 96, titles: 180 },
+    { key: 'countries', value: 1, titles: 211 },
+    { key: 'streak', value: 6, titles: 14 },
+    { key: 'busy', value: 1, titles: 2 },
+  ],
+  months: Array.from({ length: 12 }, (_, i) =>
+    bar(month(i + 1), i === 10 ? 21 : i === 3 ? 21 : 0, 25, 40),
+  ),
+  years: [bar('year:2023', 3), bar('year:2024', 0), bar('year:2025', 2)],
+  weekdays: Array.from({ length: 7 }, (_, i) => bar(`weekday:${i + 1}`, i)),
+  days: [],
+  streak: { weeks: 6, start: '2025-01-06', end: '2025-02-14' },
+  ratings: {
+    count: 4,
+    mean: 8.2,
+    bars: Array.from({ length: 10 }, (_, i) =>
+      bar(`rating:${i + 1}`, i === 7 ? 3 : i === 8 ? 1 : 0),
+    ),
+  },
+}
+
+const OWN = { own: true, name: 'Olga' }
+
+await test('the kinds, in order, with Tudo first', () => {
+  assert.deepEqual(
+    STATS_KINDS.map(({ label }) => label),
+    ['Tudo', 'Filmes', 'Séries', 'Anime'],
+  )
+})
+
+await test('the time and the counts, each with the words of its number', () => {
+  const page = statsPage(VALUES, { ...OWN, kind: 'all', year: null })
+
+  assert.deepEqual(
+    [page.time.value, page.time.label],
+    ['612 h', 'na frente da tela'],
+  )
+  assert.match(page.time.note ?? '', /^2 vezes sem duração conhecida/)
+  assert.deepEqual(
+    page.counts.map(({ value, label, caption }) => [value, label, caption]),
+    [
+      ['187', 'filmes', '187 filmes'],
+      ['24', 'séries', '24 séries'],
+      ['96', 'diretores', '96 diretores: 180 títulos'],
+      ['1', 'país', '1 país: 211 títulos'],
+    ],
+  )
+  assert.deepEqual(
+    page.facts.map(({ caption }) => caption),
+    ['6 semanas seguidas: 14 títulos', '1 dia com 2 ou mais: 2 títulos'],
+  )
+  assert.equal(page.facts[0]?.detail, 'De 6 jan 2025 a 14 fev 2025')
+  const short = statsPage(
+    { ...VALUES, minutes: 45 },
+    { ...OWN, kind: 'all', year: null },
+  )
+  assert.equal(short.time.value, '45 min')
+})
+
+await test('a chart opens on its tallest bar, the later of two', () => {
+  const { calendar } = statsPage(VALUES, { ...OWN, kind: 'all', year: null })
+
+  assert.equal(calendar?.title, 'Quando você assistiu')
+  assert.equal(calendar?.lead, '3 títulos sem data ficam fora do calendário.')
+  assert.deepEqual(
+    calendar?.views.map(({ label, chosen }) => [label, chosen]),
+    [
+      ['Meses', 'month:11'],
+      ['Anos', 'year:2023'],
+      ['Semana', 'weekday:7'],
+    ],
+  )
+  const [months] = calendar?.views ?? []
+  const november = months?.bars[10]
+  assert.deepEqual(
+    [november?.label, november?.caption, november?.detail],
+    ['N', 'Novembro: 21 títulos', '25 vezes e 40 episódios'],
+  )
+})
+
+await test('her Notas open on the highest she gave', () => {
+  const { ratings } = statsPage(VALUES, { ...OWN, kind: 'films', year: null })
+
+  assert.equal(ratings?.title, 'Suas notas')
+  assert.equal(ratings?.lead, '4 notas, média 4,1 de 5 estrelas')
+  const [view] = ratings?.views ?? []
+  assert.equal(view?.chosen, 'rating:9')
+  assert.equal(view?.bars[8]?.label, '4,5')
+  assert.equal(view?.bars[8]?.caption, '4,5 estrelas: 1 filme')
+})
+
+await test('Séries count episodes, and say of how many', () => {
+  const { calendar } = statsPage(VALUES, { ...OWN, kind: 'shows', year: null })
+  const [months] = calendar?.views ?? []
+
+  assert.deepEqual(months?.head, ['Mês', 'Episódios', 'Séries'])
+  assert.equal(months?.bars[10]?.caption, 'Novembro: 40 episódios, 21 séries')
+  assert.deepEqual(months?.rows[10], ['Novembro', 40, 21])
+})
+
+await test('a year has its days, and another Pessoa her name', () => {
+  const page = statsPage(
+    {
+      ...VALUES,
+      years: [],
+      days: [bar('day:2025-06-02', 2), bar('day:2025-06-09', 1)],
+    },
+    { own: false, name: 'Olga', kind: 'anime', year: 2025 },
+  )
+
+  assert.equal(page.calendar?.title, 'Quando Olga assistiu')
+  assert.equal(page.ratings?.title, 'Notas de Olga')
+  assert.deepEqual(
+    page.calendar?.views.map(({ id }) => id),
+    ['months', 'days', 'weekdays'],
+  )
+  const days = page.calendar?.views[1]
+  assert.equal(days?.chosen, 'day:2025-06-02')
+  assert.equal(days?.bars[1]?.caption, '9 de junho: 1 anime')
+})
+
+await test('nothing seen, nothing to choose', () => {
+  const page = statsPage(
+    {
+      minutes: 0,
+      withoutDuration: 0,
+      titles: 0,
+      undated: 0,
+      numbers: [],
+      months: [],
+      years: [],
+      weekdays: [],
+      days: [],
+      streak: null,
+      ratings: { count: 0, mean: null, bars: [] },
+    },
+    { ...OWN, kind: 'all', year: null },
+  )
+
+  assert.deepEqual(
+    [page.counts, page.facts, page.calendar, page.ratings],
+    [[], [], null, null],
+  )
+  assert.equal(
+    nothingSeen({ ...OWN, kind: 'shows', year: null }),
+    'Você ainda não tem nenhuma série no Diário.',
+  )
+  assert.equal(
+    nothingSeen({ own: false, name: 'Quim', kind: 'all', year: 2024 }),
+    'Quim não tem nenhum título com data em 2024.',
+  )
+})

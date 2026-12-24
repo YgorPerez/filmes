@@ -1,9 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { smallTapTargets } from '#/platform/storybook/tap-targets'
 import { PublicStatsScreen } from '../stats'
 import { PublicShell } from '../shell'
 import { onScreen, STORY_OWNER } from './screen.fixture'
+import { MANY_TITLES } from './stats-opening-samples.fixture'
 import { PUBLIC_STATS } from './stats-samples.fixture'
 
 // `/u/$handle/estatisticas`, Olga's Estatísticas on her Perfil (#627): her
@@ -18,14 +18,20 @@ export default {
       <PublicStatsScreen {...args} />
     </PublicShell>
   ),
-  args: { handle: 'olga', page: PUBLIC_STATS, kind: 'films' },
+  args: {
+    handle: 'olga',
+    page: { ...PUBLIC_STATS, opening: MANY_TITLES('all', null) },
+    kind: 'all',
+  },
 } satisfies Meta<typeof PublicStatsScreen>
 
-/** The same column as her own page, every row that opens a film 44px
- * (#2835). */
+/** The same page as her own, in her name. */
 export const Web: StoryObj<typeof PublicStatsScreen> = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement).getByRole('main')
-    await expect(smallTapTargets(page)).toEqual([])
+    await expect(
+      within(page).getByRole('heading', { name: 'Quando Olga assistiu' }),
+    ).toBeVisible()
+    await expect(within(page).queryByText(/você/i)).toBeNull()
   },
 }

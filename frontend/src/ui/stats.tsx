@@ -5,14 +5,12 @@ import type {
   StatsRanking,
   StatsFilm,
   StatsItem,
-  StatsCalendar,
   CompareSide,
   CompareStats,
   CompatibilityFilm,
   CrowdFilm,
   StatsCrowd,
   PersonStats,
-  PublicStats,
   ReviewChoice,
   ReviewViewing,
   YearInReview,
@@ -59,14 +57,7 @@ import {
   type ComponentProps,
   useSyncExternalStore,
 } from 'react'
-import {
-  BarList,
-  Bar,
-  CalendarHeat,
-  HistogramPair,
-  Histogram,
-  LineChart,
-} from './ds/bar-list'
+import { BarList, Bar, HistogramPair, LineChart } from './ds/bar-list'
 import { ties } from './ds/nota'
 import { Stars } from './ds/stars'
 import { Icon } from './ds/icons'
@@ -75,14 +66,17 @@ import { SegmentedLinks } from './ds/segmented-links'
 import { Halves } from './ds/halves'
 import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
-import { Columns, type ColumnItem, StatTile } from './ds/stat-tile'
+import { Columns, StatTile } from './ds/stat-tile'
 import { personColors } from '@filmes/engine/person-colors'
 import { Avatar } from './ds/avatar'
 import { Meta } from './meta-line'
 import { FoldRow } from './ds/fold-row'
 import { CHOSEN_CURRENT, formButtonClass, buttonClass } from './ds/button-class'
 import type {
-  StatsPage,
+  StatsOpening,
+  StatsPosters,
+  StatsSitePage,
+  PublicStatsPage,
   PublicYearInReviewPage,
   YearInReviewPage,
   YearInReviewSoon,
@@ -92,17 +86,15 @@ import type {
 } from '#/platform/stats'
 import { useBack } from './came-from'
 import { YOU_BACK, shortDate } from './dates'
-import {
-  COMPARE,
-  count as statsCount,
-  monthName,
-  STATS,
-} from '@filmes/finder/stats-words'
+import { COMPARE, count as statsCount, STATS } from '@filmes/finder/stats-words'
 import {
   hasShows,
   YEAR_IN_REVIEW,
   YEAR_IN_REVIEW_CARD,
 } from './year-in-review-words'
+import { nothingSeen, type StatsScope } from '@filmes/finder/stats-page'
+import { readPublicStatsTitles, readStatsTitles } from '#/content/stats'
+import { StatsChoice, StatsTop } from './stats-opening'
 import { FilmCover } from './ds/film-cover'
 import { Alert, Alert as GroupStatsAlert } from './ds/notice'
 import { NewSessionLink } from './session-frame'
@@ -389,208 +381,6 @@ function CrewSlip({ parts }: { parts: readonly ShownRanking[] }) {
         />
       </div>
     </Panel>
-  )
-}
-
-// The calendar of the Estatísticas (#621): the longest streak of weeks, the days with 2 or more films, Reprises
-// against first viewings and, in a year, the films released in it; then the films per day (a year's heat), per month
-// (per year of all time) and per weekday. No chart per week: 52 numbered columns said less than the day heat above
-// them (#1428). Without an Assistida with a date, there is nothing to draw. Each bar above 0 is a link to the films
-// behind it (#1724): a `#part` of the page, whose block the CSS `:target` shows under the charts, so it works without
-// JavaScript; "Fechar" goes back to the calendar.
-
-/** A bar with the films it opens. */
-interface StatsCalendarBar extends ColumnItem {
-  /** The `#part` of its films. */
-  readonly id: string
-  readonly name: string
-  readonly titles: readonly StatsFilm[]
-}
-
-const bar = (
-  label: string,
-  value: number,
-  key: string,
-  when: string,
-  titles: readonly StatsFilm[] | undefined,
-): StatsCalendarBar => {
-  const id = `calendario-${key}`
-  return {
-    label,
-    value,
-    id,
-    href: `#${id}`,
-    name: STATS.calendar.bar(value, when),
-    titles: titles ?? [],
-  }
-}
-
-/** All time, the months summed per year. */
-const yearsOf = (calendar: StatsCalendar): readonly StatsCalendarBar[] => {
-  const counts = new Map<string, number>()
-  for (const { month, viewings } of calendar.months)
-    counts.set(
-      month.slice(0, 4),
-      (counts.get(month.slice(0, 4)) ?? 0) + viewings,
-    )
-  return [...counts].map(([year, value]) =>
-    bar(
-      year,
-      value,
-      year,
-      STATS.calendar.inYearBar(year),
-      calendar.titles.years[year],
-    ),
-  )
-}
-
-const monthsOf = (calendar: StatsCalendar): readonly StatsCalendarBar[] =>
-  calendar.months.map((m) =>
-    bar(
-      monthName(m.month),
-      m.viewings,
-      m.month,
-      STATS.calendar.inMonthBar(m.month),
-      calendar.titles.months[m.month],
-    ),
-  )
-
-const weekdaysOf = (calendar: StatsCalendar): readonly StatsCalendarBar[] =>
-  calendar.weekdays.map((value, i) =>
-    bar(
-      STATS.calendar.weekdayNames[i] ?? String(i),
-      value,
-      `dia-${i + 1}`,
-      STATS.calendar.onWeekday[i] ?? '',
-      calendar.titles.weekdays[i],
-    ),
-  )
-
-/** The films of each bar above 0, hidden until its link targets them. */
-function BarFilms({ bars }: { bars: readonly StatsCalendarBar[] }) {
-  return (
-    <>
-      {bars
-        .filter((b) => b.value > 0)
-        .map((b) => (
-          <section
-            key={b.id}
-            id={b.id}
-            aria-label={b.name}
-            className="hidden scroll-mt-3 flex-col gap-1.5 rounded-xs bg-sunken p-2 target:flex"
-          >
-            <p className="text-caption font-bold text-fg">{b.name}</p>
-            <StatsTitles titles={b.titles} search={null} />
-            <AppLink
-              className="inline-flex min-h-11 items-center self-start text-control-s text-brand-ink"
-              href="#calendario"
-            >
-              {STATS.calendar.closeBar}
-            </AppLink>
-          </section>
-        ))}
-    </>
-  )
-}
-
-function CalendarSlip({
-  calendar,
-  year,
-}: {
-  calendar: StatsCalendar
-  /** The year shown; null is all time. */
-  year: number | null
-}) {
-  const copy = STATS.calendar
-  const { streak, repeats } = calendar
-  if (streak === null) return null
-  return (
-    <Panel id="calendario" title={copy.title}>
-      <CalendarTiles calendar={calendar} year={year} />
-      <p className="text-caption text-fg-2">
-        {copy.streakSpan(streak.start, streak.end)}
-      </p>
-      {year === null && (
-        <p className="text-caption text-fg-2">
-          {copy.undated(repeats.first + repeats.repeats)}
-        </p>
-      )}
-      <CalendarCharts calendar={calendar} year={year} />
-      <Columns
-        caption={copy.weekdays}
-        head={copy.weekdaysHead}
-        items={weekdaysOf(calendar)}
-      />
-      <BarFilms bars={weekdaysOf(calendar)} />
-    </Panel>
-  )
-}
-
-type CalendarProps = {
-  calendar: StatsCalendar
-  year: number | null
-}
-
-/** The streak, the busy days, first times and repeats and, in a year,
- * the films released in it. */
-function CalendarTiles({ calendar, year }: CalendarProps) {
-  const copy = STATS.calendar
-  const { streak, repeats, released } = calendar
-  if (streak === null) return null
-  return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      <StatTile value={streak.weeks} label={copy.streak(streak.weeks)} />
-      <StatTile
-        value={calendar.busyDays}
-        label={copy.busyDays(calendar.busyDays)}
-      />
-      <StatTile value={repeats.first} label={copy.first(repeats.first)} />
-      <StatTile value={repeats.repeats} label={copy.repeats(repeats.repeats)} />
-      {year !== null && released !== null && (
-        <>
-          <StatTile
-            value={released.inYear}
-            label={copy.inYear(year, released.inYear)}
-          />
-          <StatTile
-            value={released.earlier}
-            label={copy.earlier(released.earlier)}
-          />
-        </>
-      )}
-    </div>
-  )
-}
-
-/** All time: the years; a year: its heatmap and its months. */
-function CalendarCharts({ calendar, year }: CalendarProps) {
-  const copy = STATS.calendar
-  return year === null ? (
-    <>
-      <Columns
-        caption={copy.years}
-        head={copy.yearsHead}
-        items={yearsOf(calendar)}
-      />
-      <BarFilms bars={yearsOf(calendar)} />
-    </>
-  ) : (
-    <>
-      <CalendarHeat
-        caption={copy.heat(year)}
-        year={year}
-        days={calendar.days.map((d) => ({
-          date: d.date,
-          count: d.viewings,
-        }))}
-      />
-      <Columns
-        caption={copy.months}
-        head={copy.monthsHead}
-        items={monthsOf(calendar)}
-      />
-      <BarFilms bars={monthsOf(calendar)} />
-    </>
   )
 }
 
@@ -1421,32 +1211,21 @@ function ProgressSlip({ progress, person, year, own }: ProgressSlipProps) {
 
 type ShowsSectionsProps = {
   shows: StatsShows
-  /** The year of the tab; null is all time. */
-  year: number | null
   /** Whether the page's one "Mais vistos / Maior nota" (#1289) goes above
    * these rankings. */
   switchHere?: boolean
 }
 
 // Her Séries de TV in the Estatísticas (#629, map #586), apart from the
-// films: how many shows and episodes, the hours of episodes, the shows
-// started and finished, episodes per month (a year) or per year (all
-// time), the shows with the most episodes, the creators and the genres
-// (a list where every count is 1 left out, #1289).
-// The page shows them under "Séries" and "Tudo".
+// films: the shows with the most episodes, the creators and the genres (a
+// list where every count is 1 left out, #1289).
 
-function ShowsSections({
-  shows,
-  year,
-  switchHere = false,
-}: ShowsSectionsProps) {
+function ShowsSections({ shows, switchHere = false }: ShowsSectionsProps) {
   const copy = STATS.shows
   const creators = telling(shows.creators)
   const genres = telling(shows.genres)
   return (
     <>
-      <ShowTiles shows={shows} year={year} />
-      <Periods shows={shows} year={year} />
       {shows.mostWatched.length > 0 && (
         <Panel id="series-mais-vistas" title={copy.mostWatched}>
           <BarList
@@ -1463,7 +1242,6 @@ function ShowsSections({
           />
         </Panel>
       )}
-      <Finished shows={shows} />
       {switchHere && (creators || genres) && <RankingViewSwitch />}
       {creators && (
         <RankingSlip
@@ -1485,90 +1263,10 @@ function ShowsSections({
   )
 }
 
-/** The séries she finished, each with its day. */
-function Finished({ shows }: { shows: ShowsSectionsProps['shows'] }) {
-  const copy = STATS.shows
-  if (shows.finished.length === 0) return null
-  return (
-    <Panel id="series-terminadas" title={copy.finished}>
-      <ul className="flex flex-col gap-2">
-        {shows.finished.map((show) => (
-          <li key={show.showId} className="flex flex-col gap-1">
-            <AppLink
-              href={filmPath(show.showId)}
-              className="wrap-anywhere text-body-m text-fg underline"
-            >
-              {show.title ?? show.showId}
-            </AppLink>
-            <span className="text-caption text-fg-2 tabular-nums">
-              {copy.finishedOn(show.date)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </Panel>
-  )
-}
-
-function ShowTiles({
-  shows,
-  year,
-}: {
-  shows: StatsShows
-  year: number | null
-}) {
-  const { tiles } = STATS.shows
-  const hours = Math.round(shows.minutes / 60)
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <StatTile value={shows.shows} label={tiles.shows(shows.shows)} />
-        <StatTile
-          value={shows.episodes}
-          label={tiles.episodes(shows.episodes)}
-        />
-        <StatTile value={hours} label={tiles.hours(hours)} />
-        <StatTile
-          value={shows.finished.length}
-          label={tiles.finished(shows.finished.length)}
-        />
-      </div>
-      <p className="text-caption text-fg-2">
-        {STATS.shows.started(shows.started, year)}
-        {shows.withoutDuration > 0 &&
-          ` ${STATS.shows.withoutDuration(shows.withoutDuration)}`}
-      </p>
-    </div>
-  )
-}
-
-function Periods({ shows, year }: { shows: StatsShows; year: number | null }) {
-  const copy = STATS.shows
-  const byMonth = year !== null
-  const items = byMonth
-    ? shows.months.map((m) => ({
-        label: monthName(m.month),
-        value: m.episodes,
-      }))
-    : shows.years.map((y) => ({ label: String(y.year), value: y.episodes }))
-  if (items.every((item) => item.value === 0)) return null
-  return (
-    <Panel id="episodios" title={byMonth ? copy.months : copy.years}>
-      <Columns
-        caption={byMonth ? copy.months : copy.years}
-        head={byMonth ? copy.monthsHead : copy.yearsHead}
-        items={items}
-      />
-    </Panel>
-  )
-}
-
-// The year tabs of the Estatísticas (#621): "Tudo", then each year she has an Assistida in, the latest first. Each
-// tab is a link (`?ano=2025`). A year with her Retrospectiva on offer (#624)
-// leads to it under the tabs; in the app every year tab does, since the Retrospectiva of a year not offered yet says
-// when it opens, and "Tudo" leads to the latest one on offer (#927). The kind switch (#629) sits above them. On her
-// Perfil (#627) the links are the public ones. With the JavaScript, the router opens a tab in place, read ahead when
-// the finger goes down on it (`data-route`, #1041).
+// Where the Estatísticas lead: the year and the kind are addresses (`?ano=2025&tipo=series`, #621, #629). A year with
+// her Retrospectiva on offer (#624) leads to it at the page's end; in the app every year does, since the Retrospectiva
+// of a year not offered yet says when it opens, and "Sempre" leads to the latest one on offer (#927). On her Perfil
+// (#627) the links are the public ones.
 
 /** Where a tab and a Retrospectiva lead. */
 interface StatsLinks {
@@ -1582,9 +1280,9 @@ interface StatsLinks {
 // The year shown is her choice: the chosen look (#1283).
 const TAB = formButtonClass({ variant: 'option', className: CHOSEN_CURRENT })
 
-const KINDS: ReadonlyArray<StatsKind> = ['films', 'shows', 'all']
+const KINDS = ['films', 'shows', 'all'] as const
 
-/** "Filmes / Séries / Tudo" (#629): what the page counts, each a link
+/** "Filmes / Séries / Tudo" (#629): what the Retrospectiva tells, each a link
  * (`?tipo=series`). */
 function StatsKindTabs({
   current,
@@ -1647,48 +1345,6 @@ function ReviewLink({ year, href }: { year: number; href: string }) {
   )
 }
 
-function StatsYearTabs({
-  slug,
-  years,
-  current,
-  reviewYears,
-  kind = 'films',
-  links = OWN_LINKS,
-}: {
-  slug: string
-  /** Her years with an Assistida or a dated episode, the oldest first. */
-  years: ReadonlyArray<number>
-  /** The year shown; null is all time. */
-  current: number | null
-  /** The years of her Retrospectivas on offer, the latest first. */
-  reviewYears: ReadonlyArray<number>
-  /** What the page counts (#629), kept by every tab. */
-  kind?: StatsKind
-  /** The app's pages unless said. */
-  links?: StatsLinks
-}) {
-  if (years.length === 0 && current === null) return null
-  const tabs = [
-    null,
-    ...new Set(
-      [...(current === null ? [] : [current]), ...years].sort((a, b) => b - a),
-    ),
-  ]
-  const review = reviewOf(current, reviewYears, links)
-  return (
-    <div className="flex flex-col items-start gap-2.5">
-      <YearTabs
-        tabs={tabs}
-        current={current}
-        pathOf={(year) => links.stats(slug, year, kind)}
-      />
-      {review !== null && (
-        <ReviewLink year={review} href={links.review(slug, review, kind)} />
-      )}
-    </div>
-  )
-}
-
 export function YearTabs({
   tabs,
   current,
@@ -1717,20 +1373,19 @@ export function YearTabs({
   )
 }
 
-// A Pessoa's Estatísticas (#620, map #586), at `/pessoas/<slug>/estatisticas`: the year tabs (#621), the tiles
-// (films, hours, directors, countries) and the progress on the lists right under them (#1455), the calendar, how her
-// Notas spread and stand against IMDb's, the decades, each ranking under the page's one "Mais vistos / Maior nota"
-// (#1289), the crew's in one card (#1455), and the films she saw more than once. A section the page does not know is
-// skipped, so the engine can add one before the page shows it. Above the year tabs, "Filmes / Séries / Tudo" (#629)
-// picks what it counts, once she has a Série de TV.
+// A Pessoa's Estatísticas (#620, map #586), at `/pessoas/<slug>/estatisticas`: what to count and the year, the time,
+// the counts, the calendar and her Notas (`stats-opening.tsx`, #3193), then who appears most and the other rankings
+// under the page's one "Mais vistos / Maior nota" (#1289), the crew's in one card (#1455), her Notas against IMDb's,
+// the films she saw more than once, the progress on the lists and, last, the way to the Retrospectiva. A section the
+// page does not know is skipped, so the engine can add one before the page shows it.
 
 type StatsScreenProps = {
   slug: string
   /** Meu gosto's Dono looking at her own. */
   own: boolean
   /** Null when the engine cannot run here. */
-  page: StatsPage | null
-  /** What the page counts (#629); the films unless said. */
+  page: StatsSitePage | null
+  /** What the page counts (#629); everything unless said. */
   kind?: StatsKind
 }
 
@@ -1738,46 +1393,31 @@ export function StatsScreen({
   slug,
   own,
   page,
-  kind = 'films',
+  kind = 'all',
 }: StatsScreenProps) {
   const name = page?.name ?? slug
-  const year = yearOf(page)
   const back = useBack({
     href: own ? YOU_BACK.href : personPath(slug, own),
     label: STATS.back(own, name),
   })
   return (
     <Screen title={STATS.title(own, name)} back={back} wide>
-      {page !== null && (
-        <PeriodTabs
-          stats={page.stats}
-          kind={kind}
-          kindHref={(k) => statsPath(slug, year, k)}
-        >
-          <StatsYearTabs
-            slug={slug}
-            years={page.stats.tabs.years}
-            current={year}
-            reviewYears={page.reviewYears}
-            kind={kind}
-          />
-        </PeriodTabs>
-      )}
       {page === null ? (
         <Alert>{STATS.unavailable}</Alert>
       ) : (
         <StatsBody
           stats={page.stats}
-          year={year}
-          kind={kind}
-          own={own}
-          name={name}
-          noFilms={
-            year === null ? (
-              <Empty slug={slug} own={own} name={name} />
-            ) : (
-              <p className="text-fg-2">{STATS.emptyYear(own, name, year)}</p>
-            )
+          opening={page.opening}
+          reviewYears={page.reviewYears}
+          scope={{ own, name, kind, year: yearOf(page.stats.period) }}
+          links={OWN_LINKS}
+          read={(asked) =>
+            readStatsTitles({ data: { person: slug, ...asked } })
+          }
+          importing={
+            <AppLink href={importsPath(slug, own)} className={buttonClass()}>
+              {STATS.importLink}
+            </AppLink>
           }
         />
       )}
@@ -1785,174 +1425,77 @@ export function StatsScreen({
   )
 }
 
-function Empty({
-  slug,
-  own,
-  name,
-}: {
-  slug: string
-  own: boolean
-  name: string
-}) {
-  return (
-    <div className="flex flex-col items-start gap-2.5">
-      <p className="text-fg-2">{STATS.empty(own, name)}</p>
-      <AppLink href={importsPath(slug, own)} className={buttonClass()}>
-        {STATS.importLink}
-      </AppLink>
-    </div>
-  )
-}
-
-/** The kind switch over the year tabs, once she has a Série de TV or the
- * page counts more than films. */
-function PeriodTabs({
-  stats,
-  kind,
-  kindHref,
-  children,
-}: {
-  stats: Pick<ShownStats, 'tabs'>
-  kind: StatsKind
-  kindHref: (kind: StatsKind) => string
-  children: ReactNode
-}) {
-  const switchable = kind !== 'films' || stats.tabs.shows
-  return (
-    <div className="flex flex-col gap-2.5">
-      {switchable && <StatsKindTabs current={kind} href={kindHref} />}
-      {children}
-    </div>
-  )
-}
-
-/** The page under the tabs: the films, her Séries de TV, or both, under
- * one "Mais vistos / Maior nota" for all their rankings (#1289). */
-function StatsBody(props: Parameters<typeof KindBody>[0]) {
-  return (
-    <RankingViewProvider>
-      <KindBody {...props} />
-    </RankingViewProvider>
-  )
-}
-
-function KindBody({
-  stats,
-  year,
-  kind,
-  own,
-  name,
-  noFilms,
-}: {
-  stats: ShownStats
+type TitlesAsked = {
   year: number | null
   kind: StatsKind
-  own: boolean
-  name: string
-  /** What the films say when there are none. */
-  noFilms: ReactNode
-}) {
-  const films = stats.totals.films > 0
-  const shows = hasShows(stats.shows)
-  const who = own ? null : name
-  const noShows = (
-    <p className="text-fg-2">{STATS.shows.empty(own, name, year)}</p>
-  )
-  if (kind === 'films')
-    return films ? (
-      <StatsSections stats={stats} year={year} who={who} switchHere />
-    ) : (
-      noFilms
-    )
-  if (kind === 'shows')
-    return shows ? (
-      <ShowsSections shows={stats.shows} year={year} switchHere />
-    ) : (
-      noShows
-    )
-  if (!films && !shows) return noFilms
-  return (
-    <AllBody
-      stats={stats}
-      year={year}
-      who={who}
-      noFilms={noFilms}
-      noShows={noShows}
-    />
-  )
+  of: string
+  offset: number
 }
 
-/** "Tudo": the tiles of both, then the films' sections and the séries'. */
-function AllBody({
+/** The page under its title, her own or her Perfil's. */
+function StatsBody({
   stats,
-  year,
-  who,
-  noFilms,
-  noShows,
+  opening,
+  reviewYears,
+  scope,
+  links,
+  read,
+  importing,
 }: {
   stats: ShownStats
-  year: number | null
-  who: string | null
-  noFilms: ReactNode
-  noShows: ReactNode
+  opening: StatsOpening | null
+  reviewYears: ReadonlyArray<number>
+  scope: StatsScope
+  links: StatsLinks
+  read: (asked: TitlesAsked) => Promise<StatsPosters | null>
+  /** The way out of a page with nothing at all, for a Dono. */
+  importing?: ReactNode
 }) {
-  const films = stats.totals.films > 0
-  const shows = hasShows(stats.shows)
-  // The one switch goes above the first ranking of the page.
-  const filmsSwitch = films && rankingsOf(stats).length > 0
+  const { year, kind } = scope
+  const slug = stats.person
+  const nothing = stats.totals.films === 0 && !hasShows(stats.shows)
+  const review = reviewOf(year, reviewYears, links)
   return (
     <>
-      <AllTiles stats={stats} />
-      {films ? (
-        <StatsSections
-          stats={stats}
-          year={year}
-          who={who}
-          switchHere={filmsSwitch}
-        />
+      <StatsChoice
+        kind={kind}
+        year={year}
+        years={stats.tabs.years}
+        hrefOf={(y, k) => links.stats(slug, y, k)}
+      />
+      {nothing ? (
+        <div className="flex flex-col items-start gap-2.5">
+          <p className="text-fg-2">{nothingSeen(scope)}</p>
+          {year === null && kind === 'all' && importing}
+        </div>
       ) : (
-        noFilms
+        <>
+          {opening && (
+            <StatsTop
+              key={`${kind} ${year}`}
+              opening={opening}
+              scope={scope}
+              subject={links.stats(slug, null, 'all')}
+              read={(of, offset) => read({ year, kind, of, offset })}
+            />
+          )}
+          <RankingViewProvider>
+            <StatsRest stats={stats} scope={scope} />
+          </RankingViewProvider>
+        </>
       )}
-      <h2 className="text-title-s text-fg">{STATS.shows.title}</h2>
-      {shows ? (
-        <ShowsSections
-          shows={stats.shows}
-          year={year}
-          switchHere={!filmsSwitch}
+      {review !== null && (
+        <ReviewLink
+          year={review}
+          href={links.review(slug, review, kind === 'anime' ? 'all' : kind)}
         />
-      ) : (
-        noShows
       )}
     </>
   )
 }
 
-/** "Tudo": the hours of films and episodes together. */
-function AllTiles({ stats }: { stats: ShownStats }) {
-  const hours = Math.round((stats.totals.minutes + stats.shows.minutes) / 60)
-  const { tiles } = STATS
-  return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-      <StatTile
-        value={stats.shows.shows}
-        label={STATS.shows.tiles.shows(stats.shows.shows)}
-      />
-      <StatTile value={hours} label={STATS.all.hours(hours)} />
-      <StatTile
-        value={stats.totals.films}
-        label={tiles.films(stats.totals.films)}
-      />
-      <StatTile
-        value={stats.shows.episodes}
-        label={STATS.shows.tiles.episodes(stats.shows.episodes)}
-      />
-    </div>
-  )
-}
-
-/** The year of the page's tab; null is all time. */
-const yearOf = (page: StatsPage | null) =>
-  page === null || page.stats.period === 'all' ? null : page.stats.period.year
+const yearOf = (period: PersonStats['period']) =>
+  period === 'all' ? null : period.year
 
 /** The sections a page shows: her own, or her Perfil's (#627), without
  * the watchlist. */
@@ -1960,37 +1503,42 @@ type ShownStats = Omit<PersonStats, 'list' | 'progress' | 'kind'> & {
   readonly progress: ComponentProps<typeof ProgressSlip>['progress']
 }
 
-/** Every section of the page, in order. */
-function StatsSections({
-  stats,
-  year,
-  who,
-  switchHere,
-}: {
-  stats: ShownStats
-  year: number | null
-  /** Whose page it is, by name; null is the one looking (#1428). */
-  who: string | null
-  /** Whether the page's one switch goes above these rankings. */
-  switchHere: boolean
-}) {
-  const rankings = rankingsOf(stats)
+/** What comes after her Notas: the films' sections, then her Séries'. */
+function StatsRest({ stats, scope }: { stats: ShownStats; scope: StatsScope }) {
+  const { own, name, year } = scope
+  const films = stats.totals.films > 0
+  const shows = hasShows(stats.shows)
+  const rankings = films ? rankingsOf(stats) : []
   return (
     <>
-      <StatsTiles totals={stats.totals} />
-      <ProgressSlip
-        progress={stats.progress}
-        person={stats.person}
-        year={year}
-        own={who === null}
-      />
-      <CalendarSlip calendar={stats.calendar} year={year} />
-      <StatsRatings ratings={stats.ratings} />
-      <CrowdSlip crowd={stats.crowd} who={who} />
-      <Decades decades={stats.decades} />
-      {switchHere && rankings.length > 0 && <RankingViewSwitch />}
-      <Rankings rankings={rankings} />
-      <MostWatched films={stats.mostWatchedFilms} />
+      {films && (
+        <>
+          {rankings.length > 0 && <RankingViewSwitch />}
+          <Rankings rankings={rankings} />
+          <Decades decades={stats.decades} />
+          <CrowdSlip crowd={stats.crowd} who={own ? null : name} />
+          <MostWatched films={stats.mostWatchedFilms} />
+        </>
+      )}
+      {shows && (
+        <>
+          {films && (
+            <h2 className="text-title-s text-fg">{STATS.shows.title}</h2>
+          )}
+          <ShowsSections
+            shows={stats.shows}
+            switchHere={rankings.length === 0}
+          />
+        </>
+      )}
+      {films && (
+        <ProgressSlip
+          progress={stats.progress}
+          person={stats.person}
+          year={year}
+          own={own}
+        />
+      )}
     </>
   )
 }
@@ -2014,59 +1562,6 @@ function Rankings({ rankings }: { rankings: readonly ShownRanking[] }) {
       />
     )
   })
-}
-
-function StatsTiles({ totals }: { totals: ShownStats['totals'] }) {
-  const hours = Math.round(totals.minutes / 60)
-  const { tiles } = STATS
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <StatTile value={totals.films} label={tiles.films(totals.films)} />
-        <StatTile value={hours} label={tiles.hours(hours)} />
-        <StatTile
-          value={totals.directors}
-          label={tiles.directors(totals.directors)}
-        />
-        <StatTile
-          value={totals.countries}
-          label={tiles.countries(totals.countries)}
-        />
-      </div>
-      {totals.films > 0 && (
-        <p className="text-caption text-fg-2 tabular-nums">
-          {STATS.viewings(totals.films, totals.viewings)}
-        </p>
-      )}
-      {totals.withoutDuration > 0 && (
-        <p className="text-caption text-fg-2">
-          {STATS.withoutDuration(totals.withoutDuration)}
-        </p>
-      )}
-    </div>
-  )
-}
-
-function StatsRatings({ ratings }: { ratings: PersonStats['ratings'] }) {
-  const copy = STATS.ratings
-  return (
-    <Panel
-      id="notas"
-      title={copy.title}
-      lead={
-        ratings.mean === null
-          ? copy.none(ratings.showRatings)
-          : copy.lead(ratings.count, ratings.mean, ratings.showRatings)
-      }
-    >
-      {ratings.count > 0 && (
-        <Histogram
-          caption={copy.caption}
-          counts={ratings.buckets.map((bucket) => bucket.count)}
-        />
-      )}
-    </Panel>
-  )
 }
 
 function Decades({ decades }: { decades: PersonStats['decades'] }) {
@@ -2441,7 +1936,7 @@ function YearStoryView({
     )
   return (
     <FilmsStory review={review} covers={covers}>
-      {kind === 'all' && hasShows(review.shows) && (
+      {kind !== 'films' && hasShows(review.shows) && (
         <ShowsChapter shows={review.shows} />
       )}
     </FilmsStory>
@@ -2833,53 +2328,32 @@ const PUBLIC_LINKS: StatsLinks = {
 export function PublicStatsScreen({
   handle,
   page,
-  kind = 'films',
+  kind = 'all',
 }: {
   handle: string
   /** Null when the engine cannot run here. */
-  page: PublicStats | null
-  /** What the page counts (#629); the films unless said. */
+  page: PublicStatsPage | null
+  /** What the page counts (#629); everything unless said. */
   kind?: StatsKind
 }) {
   const name = page?.name ?? handle
-  const year = page === null || page.period === 'all' ? null : page.period.year
   return (
     <Screen
       title={STATS.title(false, name)}
       back={{ href: `/u/${handle}`, label: PUBLIC_STATS.back(name) }}
       wide
     >
-      {page !== null && (
-        <PeriodTabs
-          stats={page}
-          kind={kind}
-          kindHref={(k) => publicStatsPath(handle, year, k)}
-        >
-          <StatsYearTabs
-            slug={handle}
-            years={page.tabs.years}
-            current={year}
-            reviewYears={page.reviewYears}
-            kind={kind}
-            links={PUBLIC_LINKS}
-          />
-        </PeriodTabs>
-      )}
       {page === null ? (
         <Alert>{STATS.unavailable}</Alert>
       ) : (
         <StatsBody
           stats={{ ...page, person: page.handle }}
-          year={year}
-          kind={kind}
-          own={false}
-          name={name}
-          noFilms={
-            <p className="text-fg-2">
-              {year === null
-                ? PUBLIC_STATS.empty(name)
-                : STATS.emptyYear(false, name, year)}
-            </p>
+          opening={page.opening}
+          reviewYears={page.reviewYears}
+          scope={{ own: false, name, kind, year: yearOf(page.period) }}
+          links={PUBLIC_LINKS}
+          read={(asked) =>
+            readPublicStatsTitles({ data: { handle, ...asked } })
           }
         />
       )}

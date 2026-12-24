@@ -29,7 +29,7 @@ test(
   { tag: '@layout' },
   async ({ page }, info) => {
     await loginAs(page, 'bruno@example.org')
-    await page.goto('/pessoas/bruno/estatisticas?ano=1901&tipo=tudo')
+    await page.goto('/pessoas/bruno/estatisticas?ano=1901')
     const link = page.getByRole('link', { name: /Retrospectiva de 1901/ })
     await snap(page, info, 'stats')
     await link.click()
@@ -42,7 +42,9 @@ test(
       .first()
       .click()
     await expect(link).toBeFocused()
-    await expect(page).toHaveURL(/estatisticas\?ano=1901&tipo=tudo/)
+    await expect(page).toHaveURL(
+      /estatisticas\?ano=1901(#|$)/,
+    )
   },
 )
 
@@ -120,7 +122,9 @@ test(
       await expect(
         anonymous.getByRole('link', { name: /Retrospectiva de 1901/ }),
       ).toBeFocused()
-      await expect(anonymous).toHaveURL(/estatisticas\?ano=1901&tipo=tudo/)
+      await expect(anonymous).toHaveURL(
+        /estatisticas\?ano=1901(#|$)/,
+      )
       const denied = await page.request.get(
         '/casas/casa-do-bruno/retrospectiva/1901',
       )

@@ -17,6 +17,7 @@ import {
   releasesAskForAPessoa,
   visitorReleasesSearch,
   groupStatsPath,
+  statsPath,
 } from './paths'
 import { restoreSearch } from '#/content/taste-search'
 import {
@@ -66,6 +67,7 @@ import {
   groupReviewAddress as groupReview,
   pairOfSlugs,
   statsAddress,
+  titlesPage,
   pathYear,
   reviewAddress,
   publicReviewAddress,
@@ -1333,11 +1335,29 @@ describe('profile', () => {
       expect(kindSearch(undefined)).toBeUndefined()
     })
 
+    it('counts everything on the Estatísticas unless the address says (#3193)', () => {
+      expect(searchKind(undefined, 'all')).toBe('all')
+      expect(searchKind('novela', 'all')).toBe('all')
+      expect(kindSearch('tudo', 'all')).toBeUndefined()
+      expect(kindSearch('filmes', 'all')).toBe('filmes')
+      expect(statsPath('bruno', 2025)).toBe(
+        '/pessoas/bruno/estatisticas?ano=2025',
+      )
+      expect(statsPath('bruno', null, 'anime')).toBe(
+        '/pessoas/bruno/estatisticas?tipo=anime',
+      )
+      expect(titlesPage({ of: 'month:11', offset: 12 })).toEqual({
+        of: 'month:11',
+        offset: 12,
+      })
+      expect(() => titlesPage({ of: 3 })).toThrow('value required')
+    })
+
     it('takes her slug, the year tab, or all time, and the kind', () => {
       expect(statsAddress({ person: 'bruno', year: '2025' })).toEqual({
         person: 'bruno',
         year: 2025,
-        kind: 'films',
+        kind: 'all',
       })
       expect(statsAddress({ person: 'bruno', kind: 'shows' })).toEqual({
         person: 'bruno',
@@ -1345,7 +1365,7 @@ describe('profile', () => {
         kind: 'shows',
       })
       expect(statsAddress({ person: 'bruno', kind: 'tudo' })).toMatchObject({
-        kind: 'films',
+        kind: 'all',
       })
       expect(() => statsAddress(undefined)).toThrow('slug required')
       expect(pairOfSlugs({ a: 'bruno', b: 'iara' })).toEqual({
@@ -1400,10 +1420,12 @@ describe('profile', () => {
       expect(publicStatsAddress({ handle: 'ana', year: 2024 })).toEqual({
         handle: 'ana',
         year: 2024,
+        kind: 'all',
       })
       expect(publicStatsAddress({ handle: 'ana' })).toEqual({
         handle: 'ana',
         year: null,
+        kind: 'all',
       })
       expect(() => publicStatsAddress(undefined)).toThrow('slug required')
       expect(publicReviewAddress({ handle: 'ana', year: 2024 })).toEqual({

@@ -1,0 +1,412 @@
+import { MONTH_NAMES, shortDate } from './dates.ts'
+import { HALVES, meanStarsLabel, starsAmount, starsText } from './stars.ts'
+import { plural } from './words.ts'
+
+// The page of Estatísticas, once for the site, the phone and the TV (#3193, spec #3166, D26): what it counts, its
+// sections in order, their words, what each value is called and which part of a chart opens chosen. Each client only
+// draws it. A `key` is what the engine's `statsTitles` takes in `of`: whatever has one can be chosen, and its titles
+// show under it.
+
+/** What the page counts. An anime is a film or a Série too. */
+export type StatsKind = 'all' | 'films' | 'shows' | 'anime'
+
+export const STATS_KINDS: ReadonlyArray<{
+  readonly kind: StatsKind
+  readonly label: string
+}> = [
+  { kind: 'all', label: 'Tudo' },
+  { kind: 'films', label: 'Filmes' },
+  { kind: 'shows', label: 'Séries' },
+  { kind: 'anime', label: 'Anime' },
+]
+
+export const STATS_PAGE = {
+  kinds: 'O que contar',
+  years: 'Período',
+  always: 'Sempre',
+  time: 'na frente da tela',
+  all: 'Ver todos',
+  /** The whole list behind a value, for a screen reader. */
+  allOf: (caption: string) => `Ver todos: ${caption}`,
+  close: 'Fechar',
+  /** The switch over the calendar's charts. */
+  views: 'Ver por',
+  counts: 'Em números',
+  facts: 'No calendário',
+  everything: 'Tudo o que foi visto',
+  previousMonth: 'Mês anterior',
+  nextMonth: 'Próximo mês',
+  outside: 'Fora do Catálogo',
+  pages: {
+    more: 'Mais títulos',
+    loading: 'Trazendo mais títulos…',
+    failed: 'Não deu para trazer os títulos.',
+    retry: 'Tentar de novo',
+  },
+} as const
+
+/** The engine's `StatsValues`, as this page reads it. */
+export interface StatsValues {
+  readonly minutes: number
+  readonly withoutDuration: number
+  readonly titles: number
+  /** Titles seen without a day only, in no part of the calendar. */
+  readonly undated: number
+  readonly numbers: ReadonlyArray<{
+    readonly key: string
+    readonly value: number
+    readonly titles: number
+  }>
+  readonly months: ReadonlyArray<StatsValueBar>
+  readonly years: ReadonlyArray<StatsValueBar>
+  readonly weekdays: ReadonlyArray<StatsValueBar>
+  readonly days: ReadonlyArray<StatsValueBar>
+  readonly streak: {
+    readonly weeks: number
+    readonly start: string
+    readonly end: string
+  } | null
+  readonly ratings: {
+    readonly count: number
+    readonly mean: number | null
+    readonly bars: ReadonlyArray<StatsValueBar>
+  }
+}
+
+interface StatsValueBar {
+  readonly key: string
+  readonly titles: number
+  readonly viewings: number
+  readonly episodes: number
+}
+
+/** Whose page it is and what it counts. */
+export interface StatsScope {
+  readonly own: boolean
+  readonly name: string
+  readonly kind: StatsKind
+  readonly year: number | null
+}
+
+/** A number with its titles: "96" over "diretores". */
+export interface StatsCount {
+  readonly key: string
+  readonly value: string
+  readonly label: string
+  /** Over its titles, and its accessible name. */
+  readonly caption: string
+  /** More about it, under the caption. */
+  readonly detail: string | null
+}
+
+/** A bar, or a day of the calendar. */
+export interface StatsBar {
+  readonly key: string
+  /** Under the bar: "N", "2024", "4,5". */
+  readonly label: string
+  /** Its height. */
+  readonly value: number
+  /** "Novembro: 21 títulos": over its titles, and its accessible name. */
+  readonly caption: string
+  /** The Vezes and episodes, where they say more than the titles. */
+  readonly detail: string | null
+}
+
+/** One way to look at a chart, with the part it opens on. */
+export interface StatsView {
+  readonly id: 'months' | 'years' | 'weekdays' | 'days' | 'ratings'
+  readonly label: string
+  readonly bars: ReadonlyArray<StatsBar>
+  readonly chosen: string
+  /** The same values as a table, for a screen reader. */
+  readonly head: ReadonlyArray<string>
+  readonly rows: ReadonlyArray<readonly [string, ...number[]]>
+}
+
+export interface StatsChart {
+  readonly title: string
+  readonly lead: string | null
+  /** The first is the one it opens on. */
+  readonly views: readonly [StatsView, ...StatsView[]]
+}
+
+/** The page, from the top. A part with nothing to say is empty. */
+export interface StatsPage {
+  /** Behind it, everything she saw (`total`). */
+  readonly time: {
+    readonly value: string
+    readonly label: string
+    readonly note: string | null
+  }
+  readonly counts: ReadonlyArray<StatsCount>
+  readonly calendar: StatsChart | null
+  /** The numbers the calendar gives, after it. */
+  readonly facts: ReadonlyArray<StatsCount>
+  readonly ratings: StatsChart | null
+}
+
+type Words = readonly [one: string, many: string]
+
+const NOUNS: Readonly<Record<StatsKind, Words>> = {
+  all: ['título', 'títulos'],
+  films: ['filme', 'filmes'],
+  shows: ['série', 'séries'],
+  anime: ['anime', 'animes'],
+}
+
+const ONE_TITLE: ReadonlySet<string> = new Set([
+  'films',
+  'shows',
+  'started',
+  'finished',
+  'released',
+  'earlier',
+])
+
+const wordsOf = (key: string, year: number | null): Words => {
+  const words: Readonly<Record<string, Words>> = {
+    films: ['filme', 'filmes'],
+    shows: ['série', 'séries'],
+    episodes: ['episódio', 'episódios'],
+    directors: ['diretor', 'diretores'],
+    creators: ['criador', 'criadores'],
+    countries: ['país', 'países'],
+    started: ['série começada', 'séries começadas'],
+    finished: ['série terminada', 'séries terminadas'],
+    streak: ['semana seguida', 'semanas seguidas'],
+    busy: ['dia com 2 ou mais', 'dias com 2 ou mais'],
+    first: ['primeira vez', 'primeiras vezes'],
+    repeats: ['Reprise', 'Reprises'],
+    released: [`lançado em ${year}`, `lançados em ${year}`],
+    earlier: ['lançado antes', 'lançados antes'],
+  }
+  return words[key] ?? ['', '']
+}
+
+/** The numbers under the time; the others go after the calendar. */
+const COUNTS: Readonly<Record<StatsKind, ReadonlyArray<string>>> = {
+  all: ['films', 'shows', 'directors', 'countries'],
+  films: ['films', 'directors', 'countries'],
+  shows: ['shows', 'episodes', 'creators', 'countries'],
+  anime: ['films', 'shows', 'episodes', 'countries'],
+}
+
+const FACTS = [
+  'streak',
+  'busy',
+  'episodes',
+  'started',
+  'finished',
+  'first',
+  'repeats',
+  'released',
+  'earlier',
+]
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+
+const timeOf = (minutes: number) =>
+  minutes > 0 && minutes < 60
+    ? `${minutes} min`
+    : `${Math.round(minutes / 60).toLocaleString('pt-BR')} h`
+
+const countsOf = (
+  { numbers, streak }: StatsValues,
+  { kind, year }: StatsScope,
+  keys: ReadonlyArray<string>,
+): ReadonlyArray<StatsCount> =>
+  keys.flatMap((key) => {
+    const found = numbers.find((number) => number.key === key)
+    if (found === undefined) return []
+    const words = wordsOf(key, year)
+    const said = plural(found.value, ...words)
+    return {
+      key,
+      value: found.value.toLocaleString('pt-BR'),
+      label: found.value === 1 ? words[0] : words[1],
+      caption: ONE_TITLE.has(key)
+        ? said
+        : `${said}: ${plural(found.titles, ...NOUNS[kind])}`,
+      detail:
+        key === 'streak' && streak !== null
+          ? `De ${shortDate(streak.start)} a ${shortDate(streak.end)}`
+          : null,
+    }
+  })
+
+const WEEKDAYS = [
+  ['seg', 'Segunda'],
+  ['ter', 'Terça'],
+  ['qua', 'Quarta'],
+  ['qui', 'Quinta'],
+  ['sex', 'Sexta'],
+  ['sáb', 'Sábado'],
+  ['dom', 'Domingo'],
+] as const
+
+/** Under a bar, and in a sentence. */
+const namesOf = (key: string): readonly [short: string, long: string] => {
+  const [kind = '', value = ''] = key.split(':')
+  const n = Number(value)
+  if (kind === 'month') {
+    const name = capital(MONTH_NAMES[n - 1] ?? value)
+    return [name.charAt(0), name]
+  }
+  if (kind === 'weekday') return WEEKDAYS[n - 1] ?? [value, value]
+  if (kind === 'rating') return [starsText(n), starsAmount(n)]
+  if (kind === 'day') {
+    const day = Number(value.slice(8, 10))
+    const month = MONTH_NAMES[Number(value.slice(5, 7)) - 1] ?? ''
+    return [String(day), `${day} de ${month}`]
+  }
+  return [value, value]
+}
+
+/** "25 vezes e 40 episódios", where she saw a title more than once. */
+const detailOf = ({ titles, viewings, episodes }: StatsValueBar) =>
+  viewings + episodes <= titles
+    ? null
+    : [
+        viewings > 0 && plural(viewings, 'vez', 'vezes'),
+        episodes > 0 && plural(episodes, 'episódio', 'episódios'),
+      ]
+        .filter(Boolean)
+        .join(' e ')
+
+const EPISODES: Words = ['episódio', 'episódios']
+
+const viewOf = (
+  view: Pick<StatsView, 'id' | 'label'>,
+  period: string,
+  bars: ReadonlyArray<StatsValueBar>,
+  kind: StatsKind,
+): StatsView => {
+  // A Série alone says little of a month: its bars are of episodes.
+  const byEpisode = kind === 'shows' && view.id !== 'ratings'
+  const noun = NOUNS[kind]
+  const drawn = bars.map((bar): StatsBar => {
+    const [label, name] = namesOf(bar.key)
+    const titles = plural(bar.titles, ...noun)
+    return {
+      key: bar.key,
+      label,
+      value: byEpisode ? bar.episodes : bar.titles,
+      caption: byEpisode
+        ? `${name}: ${plural(bar.episodes, ...EPISODES)}, ${titles}`
+        : `${name}: ${titles}`,
+      detail: byEpisode || view.id === 'ratings' ? null : detailOf(bar),
+    }
+  })
+  const top =
+    view.id === 'ratings' ? 1 : Math.max(...drawn.map((bar) => bar.value))
+  const units = byEpisode ? [EPISODES[1], noun[1]] : [noun[1]]
+  return {
+    ...view,
+    bars: drawn,
+    // The latest of the tallest; of the Notas, the highest she gave.
+    chosen: [...drawn].reverse().find((bar) => bar.value >= top)?.key ?? '',
+    head: [period, ...units.map(capital)],
+    rows: bars.map((bar) => [
+      namesOf(bar.key)[1],
+      ...(byEpisode ? [bar.episodes] : []),
+      bar.titles,
+    ]),
+  }
+}
+
+const calendarOf = (
+  values: StatsValues,
+  { own, name, kind, year }: StatsScope,
+): StatsChart | null => {
+  if (values.months.length === 0) return null
+  const middle =
+    year === null
+      ? values.years.length > 1
+        ? [viewOf({ id: 'years', label: 'Anos' }, 'Ano', values.years, kind)]
+        : []
+      : [viewOf({ id: 'days', label: 'Dias' }, 'Dia', values.days, kind)]
+  return {
+    title: `Quando ${own ? 'você' : name} assistiu`,
+    lead:
+      values.undated === 0
+        ? null
+        : `${plural(values.undated, ...NOUNS[kind])} sem data ${values.undated === 1 ? 'fica' : 'ficam'} fora do calendário.`,
+    views: [
+      viewOf({ id: 'months', label: 'Meses' }, 'Mês', values.months, kind),
+      ...middle,
+      viewOf(
+        { id: 'weekdays', label: 'Semana' },
+        'Dia da semana',
+        values.weekdays,
+        kind,
+      ),
+    ],
+  }
+}
+
+const ratingsOf = (
+  { ratings }: StatsValues,
+  { own, name, kind }: StatsScope,
+): StatsChart | null => {
+  if (ratings.mean === null) return null
+  const label = own ? 'Suas notas' : `Notas de ${name}`
+  // A Nota without titles keeps its place on the scale.
+  const bars = HALVES.map(
+    (n) =>
+      ratings.bars.find((bar) => bar.key === `rating:${n}`) ?? {
+        key: `rating:${n}`,
+        titles: 0,
+        viewings: 0,
+        episodes: 0,
+      },
+  )
+  return {
+    title: label,
+    lead: `${plural(ratings.count, 'nota', 'notas')}, média ${meanStarsLabel(ratings.mean)}`,
+    views: [viewOf({ id: 'ratings', label }, 'Nota', bars, kind)],
+  }
+}
+
+/** What the page shows of her `values`. */
+export const statsPage = (
+  values: StatsValues,
+  scope: StatsScope,
+): StatsPage => {
+  const { withoutDuration: unknown } = values
+  const once: Words = scope.kind === 'shows' ? EPISODES : ['vez', 'vezes']
+  const counts = COUNTS[scope.kind]
+  return {
+    time: {
+      value: timeOf(values.minutes),
+      label: STATS_PAGE.time,
+      note:
+        unknown === 0
+          ? null
+          : `${plural(unknown, ...once)} sem duração conhecida ${unknown === 1 ? 'fica' : 'ficam'} fora das horas.`,
+    },
+    counts: countsOf(values, scope, counts),
+    calendar: calendarOf(values, scope),
+    facts: countsOf(
+      values,
+      scope,
+      FACTS.filter((key) => !counts.includes(key)),
+    ),
+    ratings: ratingsOf(values, scope),
+  }
+}
+
+/** What the page says when there is nothing to count. */
+export const nothingSeen = ({ own, name, kind, year }: StatsScope) => {
+  const who = own ? 'Você' : name
+  const none = `${kind === 'shows' ? 'nenhuma' : 'nenhum'} ${NOUNS[kind][0]}`
+  return year === null
+    ? `${who} ainda não tem ${none} no Diário.`
+    : `${who} não tem ${none} com data em ${year}.`
+}
+
+/** The values whose titles the page shows as it opens: everything, behind
+ * the time, and the chosen part of each chart. */
+export const openingValues = ({ calendar, ratings }: StatsPage) =>
+  ['total', calendar?.views[0].chosen, ratings?.views[0].chosen].filter(
+    (key): key is string => key !== undefined && key !== '',
+  )

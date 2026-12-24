@@ -32,18 +32,14 @@ const withOlga = async (fixture: Fixture) => {
   await ok(personCreate({ name: 'Olga' }))
   await ok(watch('olga', { film: FAROL, watched: '2024-01-10', rating: 9 }))
   await ok(watch('olga', { film: MARE, watched: '2024-02-11', rating: 4 }))
-  await ok(
-    watch('olga', { film: FAROL, watched: '2024-03-05', rewatch: true }),
-  )
+  await ok(watch('olga', { film: FAROL, watched: '2024-03-05', rewatch: true }))
   await ok(watch('olga', { film: VIDRO, watched: null }))
   await ok(watch('olga', { film: LANTERNA, watched: '2025-06-02', rating: 10 }))
   const mark = (episode: string, date: string) =>
     ok(markEpisodes({ person: 'olga', show: VILA, episodes: [episode], date }))
   await mark('tt9050711', '2025-06-02')
   await mark('tt9050712', '2025-06-09')
-  await ok(
-    personRate({ person: 'olga', ratings: [{ film: VILA, rating: 9 }] }),
-  )
+  await ok(personRate({ person: 'olga', ratings: [{ film: VILA, rating: 9 }] }))
   return fixture
 }
 
@@ -144,6 +140,7 @@ describe('the values', () => {
       start: '2025-06-02',
       end: '2025-06-09',
     })
+    expect(year.numbers).toContainEqual({ key: 'streak', value: 2, titles: 2 })
   })
 
   test('nobody with nothing seen has a bar', async () => {
@@ -231,7 +228,11 @@ test('her Perfil shows the same without what is private', async () => {
   )
   if (signed.kind !== 'account') throw new Error('no account')
   const as: RunOptions = { account: signed.account, owner: 'ana' }
-  await ok(watch('ana', { film: FAROL, watched: '2025-01-10', rating: 8 }), {}, as)
+  await ok(
+    watch('ana', { film: FAROL, watched: '2025-01-10', rating: 8 }),
+    {},
+    as,
+  )
   await ok(
     watch('ana', {
       film: MARE,
@@ -255,8 +256,6 @@ test('her Perfil shows the same without what is private', async () => {
     const list = await run(publicStatsTitles({ ...asked, of }))
     expect(JSON.stringify(list.output)).not.toContain(MARE)
   }
-  const nobody = await run(
-    publicStatsValues({ ...asked, handle: 'bruno' }),
-  )
+  const nobody = await run(publicStatsValues({ ...asked, handle: 'bruno' }))
   expect(nobody.output).toMatchObject({ error: { code: 'not_found' } })
 })
