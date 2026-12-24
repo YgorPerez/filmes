@@ -68,7 +68,7 @@ import {
   homeReturn,
 } from './loading'
 import { deviceDestinations } from './navigation'
-import { landShown, toTop } from './page-frame'
+import { backShown, landShown, toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
 import { readQr } from './read-qr'
@@ -941,7 +941,12 @@ export function useApp() {
     }
   }
   useEffect(() => {
-    const listener = BackHandler.addEventListener('hardwareBackPress', back)
+    // A page's own Voltar comes to `back` too, which only leaves it: what is
+    // open inside it is asked here (#3202).
+    const listener = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => backShown() || back(),
+    )
     return () => listener.remove()
   })
   const { liveSearch, openSearch, changeGroup, discoverFilms } = exploreSearch({

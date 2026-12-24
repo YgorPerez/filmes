@@ -15,6 +15,17 @@ import type { PageFrame } from './page-frame'
 /** The scroll of the page a piece stands on. */
 export const PageFrameContext = createContext<PageFrame | null>(null)
 
+/** What came up after she asked for it comes into view (#3202); the ref and the
+ * `onLayout` go on the piece. */
+export function useBroughtIn() {
+  const frame = use(PageFrameContext)
+  const node = useRef<ViewNode>(null)
+  const onLayout = useCallback(() => {
+    if (node.current) frame?.bring(node.current)
+  }, [frame])
+  return { ref: node, onLayout }
+}
+
 /** A TV page's `fadingEdgeLength`: Android keeps this much of it past the
  * piece the remote reaches, above and below, so none stands cut by the
  * screen's edge (#2709). Only the foot fades: React Native would fade the top

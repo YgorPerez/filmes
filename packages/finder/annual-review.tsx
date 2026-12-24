@@ -14,6 +14,7 @@ import { Numbers, Section } from './stats-sections'
 import { Parts, PartsPage } from './stats-together'
 import type { StatsVisit } from './stats-visit'
 import { toast } from './toast'
+import { useBroughtIn } from './use-landing'
 
 // Each Retrospectiva on the phone and the TV (#2368, #3196, spec #3166, D26): a Pessoa's, her year's story over the
 // whole of her Estatísticas of that year (#3323), and a Casa's, the parts of its own. What is on each comes from what the site reads.
@@ -26,6 +27,8 @@ function ShareReview({
   household: boolean
 }) {
   const [qr, setQr] = useState<string>()
+  // The TV's opens under its button, past the foot of the screen.
+  const brought = useBroughtIn()
   async function share() {
     const device = FinderDevice
     try {
@@ -52,11 +55,13 @@ function ShareReview({
         </Text>
       </Choice>
       {qr && (
-        <Image
-          source={{ uri: qr }}
-          accessibilityLabel="QR da Retrospectiva"
-          className="w-[200px] h-[200px]"
-        />
+        <View {...brought} className="self-start">
+          <Image
+            source={{ uri: qr }}
+            accessibilityLabel="QR da Retrospectiva"
+            className="w-[200px] h-[200px]"
+          />
+        </View>
       )}
     </View>
   )

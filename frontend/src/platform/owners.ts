@@ -357,9 +357,9 @@ export type GoogleResult =
     }
   /** `expired`: no live attempt for this state and browser (old tab, second
    * use, another browser). `google`: Google refused or did not answer, or
-   * the email is not verified; `purpose` is what the login was for. */
+   * the email is not verified; `purpose` and `payload` are what the login was for. */
   | { ok: false; reason: 'expired' }
-  | { ok: false; reason: 'google'; purpose: string }
+  | { ok: false; reason: 'google'; purpose: string; payload: string }
 
 const ATTEMPT_MS = 10 * 60_000
 const random = () => randomBytes(32).toString('base64url')
@@ -449,7 +449,8 @@ export class GoogleLogin {
     }
     if (!attempt) return { ok: false, reason: 'expired' }
     const purpose = String(attempt.purpose)
-    const refusal = { ok: false, reason: 'google', purpose } as const
+    const payload = String(attempt.payload)
+    const refusal = { ok: false, reason: 'google', purpose, payload } as const
     if (!code) return refusal
     try {
       const identity = await this.verifiedIdentity(
@@ -461,7 +462,7 @@ export class GoogleLogin {
             ok: true,
             ...identity,
             purpose,
-            payload: String(attempt.payload),
+            payload,
           }
         : refusal
     } catch {
@@ -1960,8 +1961,16 @@ function redirect(location: string, cookies: string[] = []) {
   return new Response(null, { status: 303, headers })
 }
 
-const refused = (refusal: LoginRefusal, cookies: string[] = []) =>
-  redirect(`/entrar?recusa=${refusal}`, cookies)
+/** `back`: what the login that failed was for, so the next try still goes there. */
+const refused = (
+  refusal: LoginRefusal,
+  cookies: string[] = [],
+  back?: string,
+) =>
+  redirect(
+    `/entrar?recusa=${refusal}${back ? `&voltar=${encodeURIComponent(back)}` : ''}`,
+    cookies,
+  )
 
 const authPlain = (status: number, message: string) =>
   new Response(message, {
@@ -2345,7 +2354,11 @@ export class Auth {
     if (result.reason === 'google')
       return result.purpose === 'confirm'
         ? redirect(confirmPath('google'), [clear])
-        : refused('google', [clear])
+        : refused(
+            'google',
+            [clear],
+            result.purpose === 'web' ? loginBack(result.payload) : undefined,
+          )
     return this.verifiedSession(request)
       ? redirect(confirmPath('expirou'), [clear])
       : refused('expirou', [clear])
@@ -2375,11 +2388,12 @@ export class Auth {
     if (result.purpose === 'confirm')
       return this.finishAsked(request, result, clear)
     if (result.purpose !== 'web') return refused('expirou', [clear])
-    const signed = await signIn(result)
-    if (!signed) return refused('indisponivel', [clear])
-    if (signed.kind === 'claim') return refused('reivindicar', [clear])
-    if (signed.kind === 'limited') return refused('muitas-contas', [clear])
     const back = loginBack(result.payload)
+    const signed = await signIn(result)
+    if (!signed) return refused('indisponivel', [clear], back)
+    if (signed.kind === 'claim') return refused('reivindicar', [clear], back)
+    if (signed.kind === 'limited')
+      return refused('muitas-contas', [clear], back)
     return redirect(signed.consentPending ? consentPath(back) : (back ?? '/'), [
       this.createSession(request, signed.login.email, signed.account, true),
       clear,

@@ -110,17 +110,16 @@ function YearInReviewShare({
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
-        {hydrated && (
-          <Button
-            type="button"
-
-            onClick={async () =>
-              setFailed(!(await shareImage(href, fileName, title)))
-            }
-          >
-            {copy.share}
-          </Button>
-        )}
+        {/* It works once the page does, and holds its place until then. */}
+        <Button
+          type="button"
+          className={hydrated ? undefined : 'invisible'}
+          onClick={async () =>
+            setFailed(!(await shareImage(href, fileName, title)))
+          }
+        >
+          {copy.share}
+        </Button>
         <AppLink
           href={href}
           download={fileName}

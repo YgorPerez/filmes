@@ -1,5 +1,5 @@
-import { useCallback, useState, useMemo, useEffect } from 'react'
-import { BackHandler, Text } from 'react-native'
+import { useCallback, useState, useMemo } from 'react'
+import { Text } from 'react-native'
 import { NotOpened } from './not-opened'
 import { Choice, label } from './access'
 import { DiaryPage, ProfileDiaryScreen } from './diary-screen'
@@ -27,6 +27,7 @@ import { backName } from './page-names'
 import { BackLink, SectionTitle } from './page-parts'
 import { ProfileScreen, FollowsScreen } from './social-screens'
 import type { HistoryView, ListView } from './social-views'
+import { usePageBack } from './use-page-back'
 
 /** `preview` is her own Perfil (`OwnProfile`). */
 export type SocialSection = 'history' | 'lists' | 'preview'
@@ -198,14 +199,7 @@ function useStack() {
   const [stack, setStack] = useState<SocialRoute[]>([])
   const top = stack.at(-1)
   const pop = useCallback(() => setStack((routes) => routes.slice(0, -1)), [])
-  useEffect(() => {
-    if (!top) return
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      pop()
-      return true
-    })
-    return () => listener.remove()
-  }, [top, pop])
+  usePageBack(!!top, pop)
   const go = useCallback(
     (route: SocialRoute) => setStack((routes) => [...routes, route]),
     [],
@@ -355,14 +349,7 @@ export function OwnProfile({
   const { stack, top, pop, go } = useStack()
   const [picking, setPicking] = useState(false)
   const source = useMemo(() => client.favorites(person), [client, person])
-  useEffect(() => {
-    if (!picking) return
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      setPicking(false)
-      return true
-    })
-    return () => listener.remove()
-  }, [picking])
+  usePageBack(picking, () => setPicking(false))
   const read = useCallback(async () => {
     const page = await client.socialProfile(person, true)
     return [page.profile, page.history] as const

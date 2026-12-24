@@ -32,6 +32,23 @@ export function bringOffset(
   return Math.max(0, offset + top - (view.height - item.height) / 2)
 }
 
+/** Tells where `target` and the scroll are in the window, and how far down the
+ * page is. The offset comes from the same layout as the two: the last scroll
+ * event is late when Android scrolls to a new focus by itself (#3202). */
+function measure(
+  view: ScrollNode,
+  target: Measured,
+  say: (item: Span, view: Span, offset: number) => void,
+) {
+  target.measureInWindow((_x, y, _width, height) =>
+    view.getNativeScrollRef()?.measureInWindow((_left, top, _across, tall) =>
+      view.getInnerViewRef()?.measureInWindow((_start, start) => {
+        say({ y, height }, { y: top, height: tall }, top - start)
+      }),
+    ),
+  )
+}
+
 /** The scroll of one page of hers (#2755): each route keeps its own, so Back
  * finds the page where she left it. */
 export function pageFrame() {
@@ -40,7 +57,23 @@ export function pageFrame() {
   let offset = 0
   let rested: Focusable | undefined
   const watchers = new Set<(offset: number) => void>()
+  const open = new Map<number, () => void>()
   return {
+    /** What is open over the page takes Back until the cleanup; of two, the
+     * one drawn later, by `order` (#3202). */
+    closes: (order: number, close: () => void) => {
+      open.set(order, close)
+      return () => {
+        open.delete(order)
+      }
+    },
+    /** Closes the innermost thing open over the page, and says whether there
+     * was one. */
+    back: () => {
+      const close = open.get(Math.max(...open.keys()))
+      close?.()
+      return !!close
+    },
     /** `from`: where a page that comes back opens. No scroll event tells it
      * (#3327). */
     attach: (next: ScrollNode | null, from = 0) => {
@@ -75,25 +108,19 @@ export function pageFrame() {
     reveal: (target: Measured, over = 0) => {
       const view = node
       if (!view) return
-      target.measureInWindow((_, top) =>
-        view.getNativeScrollRef()?.measureInWindow((_, origin) =>
-          view.scrollTo({
-            y: Math.max(0, offset + top - origin - over - 12),
-          }),
-        ),
-      )
+      measure(view, target, (item, { y }, at) => {
+        view.scrollTo({ y: Math.max(0, at + item.y - y - over - 12) })
+      })
     },
     /** Scrolls to what `next` says of the offset and of where a part of the
      * page starts in it. */
     keep: (target: Measured, next: (offset: number, top: number) => number) => {
       const view = node
       if (!view) return
-      target.measureInWindow((_, y) =>
-        view.getNativeScrollRef()?.measureInWindow((_left, origin) => {
-          const to = next(offset, offset + y - origin)
-          if (to !== offset) view.scrollTo({ y: to, animated: false })
-        }),
-      )
+      measure(view, target, (item, { y }, at) => {
+        const to = next(at, at + item.y - y)
+        if (to !== at) view.scrollTo({ y: to, animated: false })
+      })
     },
     /** Goes back up to `y` when the page is past it, and says so. */
     upTo: (y: number) => {
@@ -109,19 +136,10 @@ export function pageFrame() {
     bring: (target: Measured, room?: number) => {
       const view = node
       if (!view) return
-      target.measureInWindow((_x, y, _width, height) =>
-        view
-          .getNativeScrollRef()
-          ?.measureInWindow((_left, top, _across, tall) => {
-            const next = bringOffset(
-              offset,
-              { y: top, height: tall },
-              { y, height },
-              room,
-            )
-            if (next !== undefined) view.scrollTo({ y: next, animated: false })
-          }),
-      )
+      measure(view, target, (item, shown, at) => {
+        const y = bringOffset(at, shown, item, room)
+        if (y !== undefined) view.scrollTo({ y, animated: false })
+      })
     },
     end: () => {
       node?.scrollToEnd()
@@ -144,6 +162,9 @@ export function showFrame(frame: PageFrame) {
 /** The TV's lit item again (#3327): the remote goes back into the page she
  * sees, which stays as it is. False when nothing on it had the focus yet. */
 export const landShown = () => !!shown?.land()
+
+/** Back, before the page itself is left; false with nothing open over it. */
+export const backShown = () => !!shown?.back()
 
 /** Her lit tab again: the page she sees goes back to its top (#2885). */
 export function toTop() {

@@ -12,7 +12,7 @@ import { PROFILE_WORDS } from './profile-words'
 import { PhoneEdits } from './phone-edits'
 import { leaveAccount, storageFailed } from './edit-feedback'
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { AppState, BackHandler, Text, View } from 'react-native'
+import { AppState, Text, View } from 'react-native'
 import { Choice, label, link } from './access'
 import { body } from './cinema'
 import { PersonCsv } from './person-csv'
@@ -39,6 +39,7 @@ import {
 import { FollowsScreen, ProfileScreen, ReactionsScreen } from './social-screens'
 import { ask } from './question'
 import { toast } from './toast'
+import { usePageBack } from './use-page-back'
 
 type State =
   | { kind: 'locked' }
@@ -546,14 +547,7 @@ function SignedIn({
     if (stack.length === 1 || top?.kind === 'list')
       void signedInState(account, state.profile.profile.handle).then(change)
   }
-  useEffect(() => {
-    if (!top) return
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      back()
-      return true
-    })
-    return () => listener.remove()
-  })
+  usePageBack(!!top, back)
   if (top)
     return (
       <RouteScreen

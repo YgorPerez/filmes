@@ -1,7 +1,7 @@
 import { NotOpened } from './not-opened'
 import { BackLink, ListRow, PageTitle } from './page-parts'
-import { useCallback, useEffect, useState } from 'react'
-import { BackHandler, ScrollView, Text, View } from 'react-native'
+import { useCallback, useState } from 'react'
+import { ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
 import { ASK_FILM } from './ask-words'
 import { alert, body } from './cinema'
@@ -18,6 +18,7 @@ import type { TellForm } from './tell'
 import { TellScreen } from './tell-session'
 import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
+import { usePageBack } from './use-page-back'
 
 // The Sessões on the phone and the TV (#2172, map #2146): the way to O que
 // assistir? (`ask-screen.tsx`), a notice that counts the ones to tell and opens
@@ -88,17 +89,6 @@ export function SessionsScreen({
   )
 }
 
-/** Android's Back takes this step back, not the page's. */
-function useBack(step: () => void) {
-  useEffect(() => {
-    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
-      step()
-      return true
-    })
-    return () => handler.remove()
-  }, [step])
-}
-
 /** What the notice opens: the Sessões still to tell, each a tap from Contar
  * como foi. */
 function ToTell({
@@ -118,7 +108,7 @@ function ToTell({
   const [telling, setTelling] = useState<{ id: string; form: TellForm }>()
   const [failed, fail] = useState(false)
   const leave = () => (telling ? setTelling(undefined) : close())
-  useBack(leave)
+  usePageBack(true, leave)
   const open = (id: string) => {
     fail(false)
     access.form(id).then(

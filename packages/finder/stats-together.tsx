@@ -61,8 +61,8 @@ function Section({ part }: { part: Exclude<StatsPart, { part: 'chart' }> }) {
       {part.lead !== null && <Small>{part.lead}</Small>}
     </View>
   )
-  // Nothing here to stand on: the remote stops on the words.
-  if (part.part === 'words') return <ReadingRow>{head}</ReadingRow>
+  // Nothing here to press: the remote walks past the words.
+  if (part.part === 'words') return head
   if (part.part === 'lines')
     return (
       <View className="gap-3">

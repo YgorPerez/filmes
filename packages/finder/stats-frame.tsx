@@ -1,14 +1,7 @@
 // A page of the Estatísticas on the phone and the TV (#3195, #3196): it reads its visit once, says when it did not come,
 // and opens a whole list over the page, which Back closes. Who draws the page says what is on it.
-import {
-  use,
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useRef,
-  type ReactNode,
-} from 'react'
-import { BackHandler, View } from 'react-native'
+import { use, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { View } from 'react-native'
 import { listRead } from './app-openings'
 import type { ViewNode } from './native-refs'
 import { NotOpened } from './not-opened'
@@ -17,6 +10,7 @@ import type { StatsVisit, VisitPage } from './stats-visit'
 import { titleOf, Whole } from './stats-whole'
 import { Skeleton } from './ui/skeleton'
 import { PageFrameContext } from './use-landing'
+import { usePageBack } from './use-page-back'
 
 /** What a page opens, and on which screen. */
 export type StatsLook = Pick<StatsPlace, 'tv' | 'openTitle' | 'explore'>
@@ -101,15 +95,7 @@ function Levels({
       }),
     [frame, depth],
   )
-  const close = useEffectEvent(leave)
-  useEffect(() => {
-    if (depth === 0) return
-    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
-      close()
-      return true
-    })
-    return () => handler.remove()
-  }, [depth])
+  usePageBack(depth > 0, leave)
   return (
     <View
       key={depth}
