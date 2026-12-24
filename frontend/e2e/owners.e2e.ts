@@ -185,10 +185,10 @@ test('a Dono among the Presentes, not the opener, votes, calls and nominates (#1
   await expect(vote).toHaveAttribute('href', /presente=vera(&|$)/u)
   // The Link para os Presentes, with its QR and code.
   expect(await sessionLinkOn(page)).toContain(`sessao=${id}`)
-  // Indicar um filme is in the ⋯ menu.
+  // Indicar um título is in the ⋯ menu.
   await openSessionMenu(page)
   await expect(
-    page.getByRole('link', { name: 'Indicar um filme' }),
+    page.getByRole('link', { name: 'Indicar um título' }),
   ).toBeVisible()
   await snap(page, info, 'every-dono-votes-vera')
 })

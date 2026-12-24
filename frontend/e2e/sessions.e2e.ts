@@ -1797,9 +1797,9 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
         personVeto({ person, target: vetoed.id, text: 'esse eu não vejo' }),
       ),
     )
-    await participant.getByRole('link', { name: 'Indicar um filme' }).click()
+    await participant.getByRole('link', { name: 'Indicar um título' }).click()
     const field = participant.getByRole('searchbox', {
-      name: 'Título do filme',
+      name: 'Nome do título',
     })
     const nominate = participant.getByRole('button', { name: /^Indicar / })
     // The search marks the film her Veto keeps out before she taps
@@ -1885,8 +1885,8 @@ test('the Dono nominates a film from a sheet on her Cartaz', async ({
   // Before the page hydrates, the row leads to the link's page instead:
   // back to the Cartaz until the sheet opens.
   const cartaz = `/sessoes/${opened.session.id}`
-  const sheet = page.getByRole('dialog', { name: 'Indicar um filme' })
-  const nominate = page.getByRole('link', { name: 'Indicar um filme' })
+  const sheet = page.getByRole('dialog', { name: 'Indicar um título' })
+  const nominate = page.getByRole('link', { name: 'Indicar um título' })
   await expect(async () => {
     if (!page.url().endsWith(cartaz)) await page.goto(cartaz)
     // A lost tap leaves the menu open: opening it again would close it.

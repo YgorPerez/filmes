@@ -182,20 +182,20 @@ const andNames = (names: readonly string[]) =>
     : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
 
 export const NOMINATE = {
-  invite: 'Indicar um filme',
+  invite: 'Indicar um título',
   /** The invitation asks; the page's one lead explains (#1298). */
-  inviteLead: 'Tem um filme que você quer ver hoje?',
+  inviteLead: 'Tem um título que você quer ver hoje?',
   /** Once hers is in (#1298): what another one does. */
   invitedLead: (title: string) =>
     `Você indicou ${title}. Outra indicação entra no lugar dela.`,
   inviteAgain: 'Trocar a indicação',
-  title: 'Indicar um filme',
+  title: 'Indicar um título',
   /** The one lead of the Indicação, on the link's page and the Cartaz's
    * sheet (#1298), in one line (#1458): a film that would not enter says
    * why on its row, and the invitation says that a new one replaces hers. */
-  lead: 'O filme entra na lista com o seu nome.',
+  lead: 'O título entra na lista com o seu nome.',
   /** In her words, not the app's (#1357). */
-  label: 'Título do filme',
+  label: 'Nome do título',
   submit: 'Buscar',
   nominate: 'Indicar',
   /** The Indicar's words, and "Não entra" on a film the check refused
@@ -204,7 +204,7 @@ export const NOMINATE = {
   /** The Indicar's name for the reader. */
   buttonName: (title: string, wontEnter: boolean) =>
     wontEnter ? `${title} não entra` : `Indicar ${title}`,
-  none: 'Nenhum filme do Catálogo com esse título.',
+  none: 'Nenhum título do Catálogo com esse nome.',
   short: 'Digite pelo menos 2 letras.',
   unavailable: 'Não deu para buscar agora. Tente de novo daqui a pouco.',
   /** The engine's refusal, the same on every screen (#1077): "Não deu

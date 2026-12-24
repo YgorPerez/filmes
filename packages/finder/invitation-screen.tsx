@@ -321,7 +321,7 @@ function Films({ view, go, post }: Page) {
             button('Mudar meus votos', () =>
               post({ path: invitationStep(view.path, '/votar') + '&mudar=1' }),
             )}
-          {button('Indicar um filme', () => go('/indicar'))}
+          {button('Indicar um título', () => go('/indicar'))}
         </>
       )}
       {view.rating === undefined &&
@@ -363,7 +363,7 @@ function Nominate({ view, post, tv }: Page) {
   return (
     <>
       <Field
-        placeholder="Título do filme"
+        placeholder="Nome do título"
         action="Buscar"
         tv={tv}
         submit={(title) =>
@@ -376,7 +376,7 @@ function Nominate({ view, post, tv }: Page) {
         }
       />
       {view.results?.length === 0 && (
-        <Text className={body}>Nenhum filme encontrado.</Text>
+        <Text className={body}>Nenhum título encontrado.</Text>
       )}
       {view.results?.map((f) =>
         button(
@@ -478,7 +478,7 @@ function Round({ view, post, tv, posterWidth, go }: Page) {
       />
       {stage !== 'vote' && button('Cancelar reação', () => ask('vote'))}
       {answers.length > 0 &&
-        button('Voltar um filme', () => {
+        button('Voltar um título', () => {
           ask('vote')
           set(answers.slice(0, -1))
         })}
