@@ -341,8 +341,6 @@ it.each([
   await page.show()
   await pass(1000)
   expect(checks()).toHaveLength(0)
-  expect(await page.player().trackCheck.ask()).toEqual({})
-  expect(checks()).toHaveLength(0)
 })
 
 /** Watched until 10 min 20 s from a file that is not self-sufficient. */
@@ -403,25 +401,4 @@ it('a file she picked stays, whatever the check answered', async () => {
   resolving = new Promise(() => {})
   await again.play()
   expect(again.player().source?.fileId).toBe(LAST)
-})
-
-it('says whether a check runs and what it answered, and gives one to wait for', async () => {
-  const page = open()
-  expect(page.player().trackCheck).toMatchObject({ running: false })
-  expect(page.player().trackCheck.answer).toBeUndefined()
-  await pass(1000)
-  expect(page.player().trackCheck.running).toBe(true)
-  // Asked meanwhile, it is the one that runs.
-  const joined = page.player().trackCheck.ask()
-  await answers[0]!({})
-  expect(await joined).toEqual({})
-  expect(page.player().trackCheck).toMatchObject({ running: false, answer: {} })
-  // Asked by hand, a recent answer is no reason not to look again.
-  let second!: Promise<unknown>
-  await act(async () => void (second = page.player().trackCheck.ask()))
-  expect(page.player().trackCheck.running).toBe(true)
-  expect(checks()).toHaveLength(2)
-  await answers[1]!({ error: 'provider_unavailable' }, 502)
-  expect(await second).toEqual({ failed: true })
-  expect(page.player().trackCheck.answer).toEqual({ failed: true })
 })

@@ -130,13 +130,15 @@ function realDebrid(listed: [string, Listed][]) {
     hooks,
     /** Adding a torrent it has answers the entry it has. */
     reuses: false,
+    /** A torrent or a link has the same id each time, deleted or not. */
+    repeats: false,
   }
   const letterOf = (hash: string) => hash[0]!
   const add = (hash: string) => {
     if (files[letterOf(hash)]?.refused) return rejected(451, 35)
     const had = [...torrents].find(([, t]) => t.hash === hash)
     if (rd.reuses && had) return Response.json({ id: had[0] })
-    const id = `T${++made}`
+    const id = rd.repeats ? `T${letterOf(hash)}` : `T${++made}`
     torrents.set(id, { hash, status: 'waiting_files_selection', selected: [] })
     return Response.json({ id })
   }
@@ -165,9 +167,9 @@ function realDebrid(listed: [string, Listed][]) {
     return new Response(null, { status: 204 })
   }
   const unrestrict = (link: string) => {
-    const id = `DOWNLOAD${++made}`
+    const name = link.split('/').at(-1)!
+    const id = `DOWNLOAD${rd.repeats ? name : ++made}`
     downloads.add(id)
-    const name = link.split('/').at(-1)
     return Response.json({ id, download: `https://cdn.example/${name}.mkv` })
   }
   const remove = (from: { delete: (id: string) => boolean }, id: string) =>
@@ -200,7 +202,12 @@ function realDebrid(listed: [string, Listed][]) {
     reads.push(letter)
     opened++
     changed()
-    await hooks.get('read')?.()
+    const instead = await hooks.get('read')?.()
+    if (instead) {
+      opened--
+      changed()
+      return instead
+    }
     return header(files[letter]?.language, () => {
       opened--
       changed()
@@ -575,6 +582,56 @@ test('a play that gets an entry being deleted waits and adds its own', async () 
   expect((await playing).status).toBe(200)
   expect(rd.torrents.has('T1')).toBe(false)
   expect(rd.torrents.size).toBe(1)
+})
+
+test('a play gets the ids Real-Debrid gave the check, once those entries are gone', async () => {
+  const { rd, accountIs, check, post } = await website(useFixture(), [
+    'a',
+    { language: 'ger' },
+  ])
+  rd.repeats = true
+  expect(await found(await check())).toBe(idOf('a'))
+  await accountIs()
+  const before = added(rd)
+  expect((await post('resolver', film)).status).toBe(200)
+  // One entry, asked for once, and the Casa's from now on.
+  expect(added(rd)).toBe(before + 1)
+  await accountIs(['Ta'], ['DOWNLOADa1'])
+})
+
+test('a play waits for the id it got to be gone, and takes it when it comes again', async () => {
+  const { rd, accountIs, check, post } = await website(useFixture(), [
+    'a',
+    { language: 'ger' },
+  ])
+  Object.assign(rd, { repeats: true, reuses: true })
+  const remove = rd.hold('torrents/delete/Ta')
+  expect(await found(await check())).toBe(idOf('a'))
+  await rd.when(() => rd.log.includes('torrents/delete/Ta'))
+  const playing = post('resolver', film)
+  await rd.when(() => added(rd) === 2)
+  remove()
+  expect((await playing).status).toBe(200)
+  expect(added(rd)).toBe(3)
+  await accountIs(['Ta'], ['DOWNLOADa1'])
+})
+
+test('a check that gets those ids again removes them again', async () => {
+  const { rd, accountIs, check } = await website(useFixture(), [
+    'a',
+    { language: 'ger' },
+  ])
+  rd.repeats = true
+  // Its start cannot be read: nobody learns its tracks.
+  rd.hooks.set('read', () => rejected(503, 25))
+  for (const times of [1, 2]) {
+    expect(await found(await check())).toBeUndefined()
+    await accountIs()
+    expect(added(rd)).toBe(times)
+  }
+  const removed = (kind: string) =>
+    rd.log.filter((path) => path.startsWith(`${kind}/delete/`)).length
+  expect([removed('torrents'), removed('downloads')]).toEqual([2, 2])
 })
 
 test('a second request joins the check, which ends only when nobody waits for it', async () => {

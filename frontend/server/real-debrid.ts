@@ -2,7 +2,7 @@
 import { languageBase } from '@filmes/finder/source-details'
 import { withLiveSeeds } from './live-seeds'
 import { timed } from './playback-stages'
-import { isDeleted, takeEntry, type Entry } from './check-entries'
+import { isDeleted, moment, takeEntry, type Entry } from './check-entries'
 import { rankedRecovery } from './ranked-recovery'
 import {
   definiteFile,
@@ -296,14 +296,17 @@ async function forPlay<A>(
   make: () => Promise<A>,
   idOf: (made: A) => string | undefined,
 ) {
-  const take = async (made: A) => {
+  const taken = async () => {
+    const sent = moment()
+    const made = await make()
     const id = idOf(made)
-    return id === undefined || (await takeEntry({ kind, id }))
+    return id === undefined || (await takeEntry({ kind, id }, sent))
+      ? { made }
+      : undefined
   }
-  const made = await make()
-  if (await take(made)) return made
-  const again = await make()
-  return (await take(again)) ? again : fail('provider_unavailable')
+  const { made } =
+    (await taken()) ?? (await taken()) ?? fail('provider_unavailable')
+  return made
 }
 
 /** Adds a torrent for a play. */

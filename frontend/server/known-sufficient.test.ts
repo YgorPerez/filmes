@@ -122,6 +122,28 @@ test('a file known to play by itself goes ahead of better pictures in the same l
   })
 })
 
+test('a quality she picked leads it, and between equal pictures it still goes first (#3240)', async () => {
+  const picked = { cap: 2160, pickedQuality: true }
+  const order = async (files: Listed[]) => {
+    forgetAddonAnswers()
+    return (await resolved(files, picked)).order
+  }
+  expect(await order([uhd, full, { ...small, known: {} }])).toEqual(today)
+  const best = { file: 'best.mkv', title: 'Film 2160p 🇩🇪 x264 👤 1' }
+  expect(await order([uhd, full, { ...best, known: {} }])).toEqual([
+    'best.mkv',
+    'uhd.mkv',
+    'full.mp4',
+  ])
+  // Nothing at 2160p: the best there is.
+  const other = { file: 'other.mp4', title: 'Film 1080p 🇩🇪 x264 AAC 👤 1' }
+  expect(await order([full, { ...other, known: {} }, small])).toEqual([
+    'other.mp4',
+    'full.mp4',
+    'small.mkv',
+  ])
+})
+
 test('with no known file the order is the one it was', async () => {
   expect(await resolved([uhd, full, small])).toEqual({
     order: today,

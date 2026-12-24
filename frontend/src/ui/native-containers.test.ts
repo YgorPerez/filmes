@@ -5,7 +5,11 @@ import { afterEach, beforeEach, expect, test, vi } from 'vite-plus/test'
 // the clip in `e2e/self-sufficient.e2e.ts`.
 
 /** A browser that says `maybe` to everything, and what it does with the clip. */
-async function said(brands: string[], does?: 'loadeddata' | 'error') {
+async function said(
+  brands: string[],
+  does?: 'loadeddata' | 'error' | ((video: HTMLMediaElement) => void),
+  motor?: boolean,
+) {
   const opened = vi.fn<(src: string) => void>()
   vi.stubGlobal('navigator', {
     userAgentData: { brands: brands.map((brand) => ({ brand })) },
@@ -14,13 +18,14 @@ async function said(brands: string[], does?: 'loadeddata' | 'error') {
   vi.spyOn(HTMLMediaElement.prototype, 'src', 'set').mockImplementation(
     function (this: HTMLMediaElement, src: string) {
       opened(src)
-      if (does) queueMicrotask(() => this.dispatchEvent(new Event(does)))
+      if (typeof does === 'function') does(this)
+      else if (does) queueMicrotask(() => this.dispatchEvent(new Event(does)))
     },
   )
   const { linkCapabilities } = await import('@filmes/finder/native-containers')
-  const ask = linkCapabilities()
+  const ask = linkCapabilities(motor)
   await vi.advanceTimersByTimeAsync(1000)
-  await linkCapabilities()
+  await linkCapabilities(motor)
   const { nativeContainers } = await ask
   return { nativeContainers, opened: opened.mock.calls.length }
 }
@@ -30,6 +35,7 @@ beforeEach(() => {
   vi.useFakeTimers()
 })
 afterEach(() => {
+  delete document.documentElement.dataset.finderExtension
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -51,3 +57,35 @@ test.each([
     opened,
   })
 })
+
+/** What `linkCapabilities` says by now, or `waiting`. */
+async function now(ask: Promise<{ nativeContainers: string[] }>) {
+  let said: string[] | 'waiting' = 'waiting'
+  void ask.then(({ nativeContainers }) => (said = nativeContainers))
+  await vi.advanceTimersByTimeAsync(0)
+  return said
+}
+
+test('a clip that says nothing holds one request back, and no other', async () => {
+  let clip!: HTMLMediaElement
+  await said(['Chromium'], (video) => (clip = video))
+  const { linkCapabilities } = await import('@filmes/finder/native-containers')
+  expect(await now(linkCapabilities())).toEqual(['mp4', 'webm'])
+  // Late, its answer still counts.
+  clip.dispatchEvent(new Event('loadeddata'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(await now(linkCapabilities())).toEqual(['mkv', 'mp4', 'webm'])
+})
+
+test.each(['the Motor', 'the Extension'])(
+  'beside %s, which reads any track, no clip is opened',
+  async (which) => {
+    if (which === 'the Extension')
+      document.documentElement.dataset.finderExtension = '1.0'
+    const beside = which === 'the Motor'
+    expect(await said(['Chromium'], 'loadeddata', beside)).toEqual({
+      nativeContainers: ['mp4', 'webm'],
+      opened: 0,
+    })
+  },
+)

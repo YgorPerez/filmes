@@ -204,11 +204,33 @@ it('the file the check finds plays, where she stopped', async () => {
   expect(video.currentTime).toBe(620)
 })
 
-it('a file already found plays with no new check', async () => {
-  const page = await open(async (player) => {
-    void player.trackCheck.ask()
+/** Played after the title's page was open for long enough to have it checked. */
+const openChecked = () =>
+  open(async (player) => {
+    await vi.advanceTimersByTimeAsync(1000)
     await player.play(0)
   })
+
+it('joins the check the page has running', async () => {
+  const page = await openChecked()
+  await page.fails('de')
+  expect(checks).toHaveLength(1)
+  await answer({})
+  expect(page.player().askedFirst?.language).toBe('de')
+})
+
+it('looks again when a recent check found nothing', async () => {
+  const page = await openChecked()
+  await answer({})
+  await page.fails('de')
+  expect(page.player().askedFirst).toBeUndefined()
+  expect(checks).toHaveLength(2)
+  await answer({ error: 'provider_unavailable' }, 502)
+  expect(page.player().askedFirst?.language).toBe('de')
+})
+
+it('a file already found plays with no new check', async () => {
+  const page = await openChecked()
   known = ALONE
   await answer({ fileId: ALONE })
   await page.fails('de')
@@ -326,12 +348,17 @@ it('one tried for a language she asked for gives way to the next in it', async (
   expect(page.player().replacement?.source.fileId).toBe(ALONE)
 })
 
-it('the link kept from the last time waits for her answer too', async () => {
+/** The title again, from the link it played by. */
+async function reopened() {
   const first = await open()
   await act(async () => void first.player().attach(element(4)))
   await act(async () => first.player().recovered())
   first.unmount()
-  const page = await open()
+  return open()
+}
+
+it('the link kept from the last time waits for her answer too', async () => {
+  const page = await reopened()
   await page.fails('de')
   await answer({})
   const { length } = resolved
@@ -341,6 +368,39 @@ it('the link kept from the last time waits for her answer too', async () => {
   expect(page.shown()).toBe(A)
   expect(resolved).toHaveLength(length)
 })
+
+it('and has its whole time to show the film once she answered', async () => {
+  const page = await reopened()
+  await page.fails('de')
+  await answer({})
+  const { length } = resolved
+  await pass(19_000)
+  await page.choose('another')
+  await pass(19_000)
+  expect(page.shown()).toBe(A)
+  expect(resolved).toHaveLength(length)
+  // A link that shows nothing is still left behind.
+  await pass(1000)
+  expect(resolved.length).toBeGreaterThan(length)
+})
+
+it.each([
+  ['Cancelar', false],
+  ['Escolher fonte', true],
+])(
+  '"%s" while another file is looked for ends the search',
+  async (_, choose) => {
+    const page = await open()
+    await page.fails('de')
+    await act(async () => page.player().stopRecovery(choose))
+    const { length } = resolved
+    known = ALONE
+    await answer({ fileId: ALONE })
+    expect(resolved).toHaveLength(length)
+    expect(page.shown()).toBe(choose ? A : undefined)
+    expect(page.player().askedFirst).toBeUndefined()
+  },
+)
 
 it('nothing is asked of a play she left for another source', async () => {
   const page = await open()

@@ -4,12 +4,7 @@
 // file on the screen. A page the check is not for (the Motor, the Extension)
 // says so itself, in `ask` of its `TitleCheck`.
 
-import {
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useSyncExternalStore,
-} from 'react'
+import { useEffect, useEffectEvent } from 'react'
 
 /** The file that plays by itself, none found, or no answer at all. */
 export type CheckAnswer = { fileId?: string; failed?: true }
@@ -44,20 +39,13 @@ type Check = {
 const checks = new Map<string, Check>()
 /** How many parts of the page have each title open. */
 const open = new Map<string, number>()
-const listeners = new Set<() => void>()
-
-function keep(title: string, check?: Check) {
-  if (check) checks.set(title, check)
-  else checks.delete(title)
-  for (const listener of listeners) listener()
-}
 
 /** A check that runs ends: its request closes, and the server cleans up. */
 function leave(title: string) {
   const check = checks.get(title)
   if (!check || check.answer) return
   check.stop.abort()
-  keep(title)
+  checks.delete(title)
 }
 
 /** Holds the title's check until the returned function is called. The player
@@ -103,10 +91,10 @@ function check({ title, about, ask }: TitleCheck, again = false) {
     .catch((): CheckAnswer => ({ failed: true }))
     .then((answer) => {
       if (checks.get(title)?.stop === stop)
-        keep(title, { about, stop, over, answer, at: Date.now() })
+        checks.set(title, { about, stop, over, answer, at: Date.now() })
       return answer
     })
-  keep(title, { about, stop, over, at: Date.now() })
+  checks.set(title, { about, stop, over, at: Date.now() })
   return over
 }
 
@@ -154,21 +142,6 @@ export function usePlayingCheck(
   useEffect(() => {
     if (title) void played(following)
   }, [title, following])
-}
-
-function subscribe(change: () => void) {
-  listeners.add(change)
-  return () => void listeners.delete(change)
-}
-
-/** The title's check, for what the player says of it (#3319). */
-export function useTitleCheck(title: string) {
-  const now = useCallback(() => checks.get(title), [title])
-  const last = useSyncExternalStore(subscribe, now, () => undefined)
-  return {
-    running: last !== undefined && !last.answer,
-    answer: last?.answer,
-  }
 }
 
 /** Asks for a check now, whatever a recent one said, and gives its answer. The

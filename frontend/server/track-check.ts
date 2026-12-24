@@ -10,6 +10,7 @@ import {
   isCheckEntry,
   leaveEntry,
   leftEntries,
+  moment,
   recordEntry,
   type Entry,
 } from './check-entries'
@@ -213,17 +214,20 @@ class Check {
     this.#signal.throwIfAborted()
     // Not cancelled once sent, as in `addToCheck`.
     const sending = AbortSignal.timeout(10_000)
+    const sent = moment()
     const opened = await unrestrict(this.key, sending, { files, links, file })
     const { download } = opened
-    if (download) this.#record({ kind: 'downloads', id: download }, before)
+    if (download)
+      this.#record({ kind: 'downloads', id: download }, before, sent)
     return opened
   }
 
   /** The file in a torrent added for this. */
   async #added(source: Stream, before: Before): Promise<Partial<ReadyFile>> {
+    const sent = moment()
     const id = await addToCheck(this.key, source.hash, this.#signal)
     const entry: Entry = { kind: 'torrents', id }
-    if (!this.#record(entry, before)) return {}
+    if (!this.#record(entry, before, sent)) return {}
     const path = 'torrents/info/' + id
     const { data } = await call(this.key, this.#signal, 'info', path)
     // A new entry has no file selected yet. Another one was there, whatever
@@ -237,9 +241,10 @@ class Check {
     )
   }
 
-  /** Keeps the entry for `#cleanUp`, if it is new to the account. */
-  #record(entry: Entry, before: Before) {
-    if (before.ids.has(entry.id) || !recordEntry(this.account, entry))
+  /** Keeps the entry, asked for at `sent`, for `#cleanUp`, if it is new to the
+   * account. */
+  #record(entry: Entry, before: Before, sent: number) {
+    if (before.ids.has(entry.id) || !recordEntry(this.account, entry, sent))
       return false
     this.#entries.push(entry)
     return true
