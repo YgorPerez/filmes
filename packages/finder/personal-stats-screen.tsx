@@ -1,11 +1,5 @@
-import {
-  useEffect,
-  useEffectEvent,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from 'react'
-import { BackHandler, View } from 'react-native'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { View } from 'react-native'
 import { AnnualReview } from './annual-review'
 import { listRead } from './app-openings'
 import type { Filters } from './discovery'
@@ -39,6 +33,7 @@ import { PartsPage } from './stats-together'
 import type { StatsVisit } from './stats-visit'
 import { STATS_TITLE } from './stats-words'
 import { Text } from './ui/text'
+import { usePageBack } from './use-page-back'
 
 /** Whose numbers these are not: several Pessoas' or a Casa's. */
 const NO_ONE = { own: false, name: '' }
@@ -247,15 +242,7 @@ export function PersonalStatsArea({
   const { screens } = useSyncExternalStore(area.subscribe, area.get, area.get)
   const depth = screens.length
   const leave = () => (depth > 1 ? area.back() : back())
-  const close = useEffectEvent(area.back)
-  useEffect(() => {
-    if (depth < 2) return
-    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
-      close()
-      return true
-    })
-    return () => handler.remove()
-  }, [depth])
+  usePageBack(depth > 1, area.back)
   const onTv = !!tv
   const look = useMemo(
     () => ({ tv: onTv, openTitle, explore }),

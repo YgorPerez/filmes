@@ -40,7 +40,23 @@ export function pageFrame() {
   let offset = 0
   let rested: Focusable | undefined
   const watchers = new Set<(offset: number) => void>()
+  const open = new Map<number, () => void>()
   return {
+    /** What is open over the page takes Back until the cleanup; of two, the
+     * one drawn later, by `order` (#3202). */
+    closes: (order: number, close: () => void) => {
+      open.set(order, close)
+      return () => {
+        open.delete(order)
+      }
+    },
+    /** Closes the innermost thing open over the page, and says whether there
+     * was one. */
+    back: () => {
+      const close = open.get(Math.max(...open.keys()))
+      close?.()
+      return !!close
+    },
     /** `from`: where a page that comes back opens. No scroll event tells it
      * (#3327). */
     attach: (next: ScrollNode | null, from = 0) => {
@@ -144,6 +160,9 @@ export function showFrame(frame: PageFrame) {
 /** The TV's lit item again (#3327): the remote goes back into the page she
  * sees, which stays as it is. False when nothing on it had the focus yet. */
 export const landShown = () => !!shown?.land()
+
+/** Back, before the page itself is left; false with nothing open over it. */
+export const backShown = () => !!shown?.back()
 
 /** Her lit tab again: the page she sees goes back to its top (#2885). */
 export function toTop() {

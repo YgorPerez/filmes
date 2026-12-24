@@ -1,7 +1,7 @@
 // Treinar (#2235, #2395, #2426): the vote's own screen over an example, a
 // gesture or a button at a time, with nothing recorded.
 import { useEffect, useState, type ReactNode } from 'react'
-import { Animated, BackHandler, Easing, View } from 'react-native'
+import { Animated, Easing, View } from 'react-native'
 import { cn } from './cn'
 import {
   firstPractice,
@@ -31,6 +31,7 @@ import {
   useSwipe,
   wordsOf,
 } from './vote-stage'
+import { usePageBack } from './use-page-back'
 
 const EXAMPLE = { id: 'practice', title: sharedVoting.practice.card }
 
@@ -157,13 +158,7 @@ export function Practice({ tv, close }: { tv: boolean; close: () => void }) {
   const step = practiceSteps[state.at]!
   const lost = state.errors >= 2
 
-  useEffect(() => {
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      close()
-      return true
-    })
-    return () => back.remove()
-  }, [close])
+  usePageBack(true, close)
   const attempt = (value: SharedChoice | 'short') => {
     const next = tryPractice(state, value, tv ? 'remote' : 'swipe')
     if (next) setState(next)

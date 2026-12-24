@@ -7,7 +7,7 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react'
-import { BackHandler, Image, ScrollView, Share, Text, View } from 'react-native'
+import { Image, ScrollView, Share, Text, View } from 'react-native'
 import { listRead } from './app-openings'
 import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'
@@ -52,6 +52,7 @@ import {
   StageProgress,
   VoteDeck,
 } from './vote-stage'
+import { usePageBack } from './use-page-back'
 
 // The Sessão on the phone and the TV (#2156, map #2146): the same view
 // model the web's Cartaz reads, drawn here. The TV is the room's shared
@@ -162,14 +163,7 @@ export function SessionScreen(props: SessionScreenProps) {
   }, [id, read, tv, show])
   const [individual, setIndividual] = useState(false)
   const choosing = !!view?.canShareVoting && !individual && !billboard
-  useEffect(() => {
-    if (!choosing) return
-    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
-      setBillboard(true)
-      return true
-    })
-    return () => handler.remove()
-  }, [choosing])
+  usePageBack(choosing, () => setBillboard(true))
   const [form, tell] = useState<TellForm>()
   // The vote and its steps, which the page's own scroll, back link and
   // chrome leave alone.
@@ -183,14 +177,7 @@ export function SessionScreen(props: SessionScreenProps) {
     stage(id)
     return () => stage(undefined)
   }, [voting, id, stage])
-  useEffect(() => {
-    if (!form) return
-    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
-      tell(undefined)
-      return true
-    })
-    return () => handler.remove()
-  }, [form])
+  usePageBack(!!form, () => tell(undefined))
   if (form)
     return (
       <View className="gap-4 py-1">
@@ -332,14 +319,7 @@ function SessionBody({
         : undefined,
     )
   }, [])
-  useEffect(() => {
-    if (!seen || training) return
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      backToCard()
-      return true
-    })
-    return () => back.remove()
-  }, [seen, training, backToCard])
+  usePageBack(!!seen && !training, backToCard)
   const act = (
     person: string,
     action: SharedAction,

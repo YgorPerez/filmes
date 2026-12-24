@@ -68,7 +68,7 @@ import {
   homeReturn,
 } from './loading'
 import { deviceDestinations } from './navigation'
-import { landShown, toTop } from './page-frame'
+import { backShown, landShown, toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
 import { readQr } from './read-qr'
@@ -911,6 +911,7 @@ export function useApp() {
   }
   const waitingPlace = useRef<Place>(undefined)
   function back() {
+    if (backShown()) return true
     const step = backStep(screen, !!shelfShell)
     if ('clearSelection' in step) setSelected(undefined)
     switch (step.step) {

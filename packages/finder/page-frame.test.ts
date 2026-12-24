@@ -1,6 +1,12 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { bringOffset, landShown, pageFrame, showFrame } from './page-frame.ts'
+import {
+  backShown,
+  bringOffset,
+  landShown,
+  pageFrame,
+  showFrame,
+} from './page-frame.ts'
 
 const view = { y: 100, height: 400 }
 
@@ -113,4 +119,30 @@ await test('a page that comes back scrolled brings a piece from where it is, not
   // Its foot is 20 under the page's.
   frame.bring(box(270, 250))
   assert.deepEqual(scrolls, [{ y: 445, animated: false }])
+})
+
+await test('Back closes what is innermost on the page she sees, whatever drew last (#3202)', () => {
+  const closed: string[] = []
+  const stats = pageFrame()
+  // Back from a title the page is drawn anew: the list over it tells first.
+  const list = stats.closes(3, () => closed.push('list'))
+  const area = stats.closes(2, () => closed.push('page'))
+  assert.equal(backShown(), false)
+
+  const leaveStats = showFrame(stats)
+  assert.equal(backShown(), true)
+  list()
+  assert.equal(backShown(), true)
+  assert.deepEqual(closed, ['list', 'page'])
+
+  // A title over it, on the phone, keeps the page under it as it was.
+  leaveStats()
+  const leaveTitle = showFrame(pageFrame())
+  assert.equal(backShown(), false)
+  leaveTitle()
+
+  showFrame(stats)
+  area()
+  assert.equal(backShown(), false)
+  assert.deepEqual(closed, ['list', 'page'])
 })
