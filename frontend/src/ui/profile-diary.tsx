@@ -22,7 +22,7 @@ export function ProfileDiary({
   handle,
   asFollower,
   kinds,
-  go,
+  onKinds,
 }: KindCut & {
   handle: string
   asFollower: boolean
@@ -51,7 +51,7 @@ export function ProfileDiary({
             diary={diary}
             kinds={kinds}
             path={wholeDiaryPath(handle, asFollower)}
-            go={go}
+            onKinds={onKinds}
           />
           <ProfileDiaryMonths
             handle={handle}

@@ -41,7 +41,7 @@ export function DiaryKinds({
   diary,
   kinds,
   path,
-  go,
+  onKinds,
 }: KindCut & { diary: DiaryView; path: string }) {
   return (
     <>
@@ -49,7 +49,7 @@ export function DiaryKinds({
         kinds={kinds}
         held={diary.kinds}
         hrefOf={(next) => kindsHref(path, next)}
-        go={go}
+        onKinds={onKinds}
       />
       {diary.items.length === 0 && anyKind(kinds) && (
         <p className="text-body-m text-fg-2">{NONE_OF_KINDS}</p>

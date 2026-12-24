@@ -320,7 +320,7 @@ function NameTitles({
         kinds={search}
         held={kindsHeld(all)}
         hrefOf={(kinds) => link.hrefOf(withKinds(search, kinds))}
-        go={(kinds) => onSearch?.(withKinds(search, kinds))}
+        onKinds={(kinds) => onSearch?.(withKinds(search, kinds))}
       />
       {filters.length > 0 && (
         <nav aria-label={NAME_PAGE.filters} className="flex flex-wrap gap-2">

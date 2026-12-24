@@ -770,7 +770,7 @@ export function FilmListScreen({
   viewer,
   reactions,
   kinds = {},
-  go = () => undefined,
+  onKinds = () => undefined,
 }: Partial<KindCut> & {
   fractions?: Record<string, number>
   list: FilmListJson
@@ -814,7 +814,7 @@ export function FilmListScreen({
             hrefOf={(next) =>
               kindsHref(publicListPath(list.owner, list.id), next)
             }
-            go={go}
+            onKinds={onKinds}
           />
           {shown.length === 0 && (
             <p className="font-ui text-body-m text-fg-2">{NONE_OF_KINDS}</p>

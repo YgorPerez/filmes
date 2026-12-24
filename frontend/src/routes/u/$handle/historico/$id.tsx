@@ -122,7 +122,7 @@ function EntryRoute() {
           handle={handle}
           asFollower={owner?.person === handle && followerIn(search)}
           kinds={kindFields(search)}
-          go={goTo}
+          onKinds={goTo}
         />
       </PublicShell>
     )

@@ -6,7 +6,7 @@ import type { KindFields } from '@filmes/finder/kind-choices'
 /** The kinds a page's address has on, and the way to others in place. */
 export type KindCut = {
   kinds: KindFields
-  go: (next: KindFields) => void
+  onKinds: (next: KindFields) => void
 }
 
 /** `path` with `kinds` on, beside what its query has. */

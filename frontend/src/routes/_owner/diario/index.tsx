@@ -44,7 +44,7 @@ function DiaryRoute() {
     <DiaryScreen
       diary={diaryOf(list?.pages)}
       kinds={kinds}
-      go={goTo}
+      onKinds={goTo}
       notice={isHistoryNotice(feito) ? feito : undefined}
       more={list ?? undefined}
       onPosted={() =>

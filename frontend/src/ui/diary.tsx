@@ -39,7 +39,7 @@ export function DiaryScreen({
   onPosted,
   onNoticeSeen,
   kinds = {},
-  go = () => undefined,
+  onKinds = () => undefined,
 }: Partial<KindCut> & {
   diary: DiaryView | null
   notice?: HistoryNotice
@@ -76,7 +76,7 @@ export function DiaryScreen({
           more={more}
           onPosted={onPosted}
           kinds={kinds}
-          go={go}
+          onKinds={onKinds}
         />
       )}
       <ToastRegion>
@@ -99,7 +99,7 @@ function Entries({
   more,
   onPosted,
   kinds,
-  go,
+  onKinds,
 }: KindCut & {
   diary: DiaryView
   more?: MorePages
@@ -116,7 +116,12 @@ function Entries({
   return (
     <>
       {series.length > 0 && <Episodes series={series} />}
-      <DiaryKinds diary={diary} kinds={kinds} path={HISTORY_PATH} go={go} />
+      <DiaryKinds
+        diary={diary}
+        kinds={kinds}
+        path={HISTORY_PATH}
+        onKinds={onKinds}
+      />
       {items.length > 0 && (
         <DiaryMonths diary={diary} more={more} opens={opens} />
       )}

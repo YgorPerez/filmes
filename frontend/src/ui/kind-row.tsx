@@ -15,7 +15,7 @@ export function KindRow({
   kinds,
   held,
   hrefOf,
-  go,
+  onKinds,
 }: KindCut & {
   held: readonly TitleKindName[]
   hrefOf: (next: KindFields) => string
@@ -24,7 +24,7 @@ export function KindRow({
   if (choices.length === 0) return null
   return (
     <nav aria-label={EXPLORE_WORDS.kinds} className="flex flex-wrap gap-2">
-      <ShelfChips choices={choices} hrefOf={hrefOf} go={go} />
+      <ShelfChips choices={choices} hrefOf={hrefOf} go={onKinds} />
     </nav>
   )
 }

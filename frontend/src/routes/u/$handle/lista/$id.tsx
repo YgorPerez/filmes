@@ -83,7 +83,7 @@ function PublicListRoute() {
       <FilmListScreen
         {...page}
         kinds={kindFields(search)}
-        go={goTo}
+        onKinds={goTo}
         reactions={
           reactions && (
             <Reactions

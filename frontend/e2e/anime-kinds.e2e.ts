@@ -33,8 +33,9 @@ test('a Lista with an anime offers Anime, in Explorar’s three taps', async ({
   await page.getByRole('button', { name: 'Salvar', exact: true }).click()
   await expect(page).toHaveURL(/\?feito=salva$/)
   await page.getByRole('link', { name: 'Ver como os outros veem' }).click()
+  await expect(page).toHaveURL(/\/u\/[^/]+\/lista\/[^/?]+$/)
 
-  const shown = page.getByRole('heading', { level: 3 })
+  const shown = page.getByRole('heading', { level: 2 })
   await expect(shown).toHaveText([/Pequenos Espíritos/, /O Farol de Areia/])
   await expect(kindsOf(page)).toHaveText(['Filmes', 'Séries', 'Anime'])
   const anime = kindsOf(page).filter({ hasText: 'Anime' })
