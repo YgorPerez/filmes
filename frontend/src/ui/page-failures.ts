@@ -57,8 +57,12 @@ export function watchPage(router: AnyRouter) {
   addEventListener('online', sendWaitingFailures)
 }
 
-export const pageFailed = (error: unknown) =>
-  reportFailure({ operation: 'page', error })
+/** A read that took a page's whole time is not told here: the opening says
+ * that it was slow (`page-openings.ts`). */
+export function pageFailed(error: unknown) {
+  if ((error as { code?: unknown } | null)?.code !== 'timeout')
+    reportFailure({ operation: 'page', error })
+}
 
 /** Sends what waits on this device, if anything does. */
 export function sendWaitingFailures() {

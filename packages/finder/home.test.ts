@@ -353,7 +353,7 @@ void test('a late read never says more is left than it said before (#2885)', () 
   }
 })
 
-void test('Explore reopens by Casa and chooser with independent Todos and series filters', async () => {
+void test('Explore reopens by Casa and chooser with independent filters for every kind and for series', async () => {
   const storage = new Map<string, string>()
   async function call(
     _action: string,
@@ -373,7 +373,11 @@ void test('Explore reopens by Casa and chooser with independent Todos and series
     { genero: 'Drama', ordem: 'nota', q: 'Vila' },
     true,
   )
-  const series = switchKind(films.filters, 'serie', { memory: films.memory })
+  const series = switchKind(
+    films.filters,
+    { tipo: 'serie' },
+    { memory: films.memory },
+  )
   assert.deepEqual(series, { tipo: 'serie', q: 'Vila' })
   await catalogPage(
     call,
@@ -385,7 +389,7 @@ void test('Explore reopens by Casa and chooser with independent Todos and series
   )
   const restarted = await reopen()
   assert.deepEqual(restarted.filters, { tipo: 'serie', visto: 'nao' })
-  assert.deepEqual(switchKind(restarted.filters, undefined, restarted), {
+  assert.deepEqual(switchKind(restarted.filters, {}, restarted), {
     genero: 'Drama',
     ordem: 'nota',
   })
@@ -500,16 +504,13 @@ void test('TV ignores late results after edits, deletion and switching profiles'
   }
 })
 
-void test('an Explorar answer lands after the screen around it changed, and its timeout still fires (#2711)', () => {
+void test('an Explorar answer lands after the screen around it changed, and so does its failure (#2711)', () => {
   const request = searchRequest(
     { kind: 'shelf', shelf: 'old' },
     { query: '', filters: {} },
   )
   // Back from the background: the shelf came newer, in a new screen object.
   const refreshed = { ...request.pending, shelf: 'new' }
-  const slow = request.slowed(refreshed)
-  assert.equal(slow.search.status, 'slow')
-  assert.equal(slow.shelf, 'new')
   const results = { query: '', filters: {}, films: [] }
   assert.deepEqual(request.finish(refreshed, results), {
     kind: 'shelf',
@@ -517,14 +518,13 @@ void test('an Explorar answer lands after the screen around it changed, and its 
     search: results,
   })
   const failed = { query: '', filters: {}, status: 'failed' as const }
-  assert.deepEqual(request.finish({ ...slow }, failed).search, failed)
+  assert.deepEqual(request.finish(refreshed, failed).search, failed)
 })
 
 void test('an Explorar answer that already landed is not applied twice', () => {
   const request = searchRequest({ kind: 'shelf' }, { query: 'bo' })
   const done = request.finish(request.pending, { query: 'bo', films: [] })
   assert.equal(request.finish(done, { query: 'bo', status: 'failed' }), done)
-  assert.equal(request.slowed(done), done)
 })
 
 void test('Finder keys edit the same query as the device keyboard and submit it', () => {
@@ -571,7 +571,7 @@ void test('TV keyboard in Explore uses its authorized leader and keeps the galle
   const destination = galleryVisit(search, action!.filters)
   assert.equal(destination.back?.query, 'estação')
   assert.deepEqual(destination.back?.back, back)
-  // Todos holds the series already (#2714).
+  // With no kind on, the series are there already (#2714).
   assert.deepEqual(
     keyboardGallery({ ...search, back: { ...back, filters: {} } }),
     { label: 'Ver na galeria', filters: { q: 'estação' } },
@@ -596,7 +596,6 @@ await test('adding a child clears adult rows immediately and only opens the late
     film: 'detail',
     search: { films: ['adult'] },
     shelf: { films: ['adult'] },
-    recovery: Promise.resolve('adult'),
   }
   let done!: (title: string) => void
   const old = {
@@ -620,7 +619,6 @@ await test('adding a child clears adult rows immediately and only opens the late
   done('late')
   const { film, ...home } = updated
   assert.equal(film, 'detail')
-  assert.equal(home.recovery, undefined)
   assert.equal(home.search, undefined)
   assert.deepEqual(home.shelf.films, [])
   assert.deepEqual(await home.pending(), {
@@ -641,7 +639,7 @@ await test('a refused group prefetch only retries when explicitly opened again',
   assert.equal(await pending(), 'fresh')
 })
 
-void test('Explorar keeps a slot per kind and opens on Todos when none was used (#2714)', async () => {
+void test('Explorar keeps a slot per kind and opens on every kind when none was used (#2714)', async () => {
   const storage = new Map<string, string>()
   async function call(
     _action: string,
@@ -661,7 +659,11 @@ void test('Explorar keeps a slot per kind and opens on Todos when none was used 
     { tipo: 'anime', decada: '1990' },
     true,
   )
-  const films = switchKind({ ...anime.filters, q: 'Vale' }, 'filme', anime)
+  const films = switchKind(
+    { ...anime.filters, q: 'Vale' },
+    { tipo: 'filme' },
+    anime,
+  )
   assert.deepEqual(films, { tipo: 'filme', q: 'Vale' })
   await catalogPage(
     call,
@@ -673,11 +675,40 @@ void test('Explorar keeps a slot per kind and opens on Todos when none was used 
   )
   const restarted = await reopen()
   assert.deepEqual(restarted.filters, { tipo: 'filme', ordem: 'nota' })
-  assert.deepEqual(switchKind(restarted.filters, 'anime', restarted), {
-    tipo: 'anime',
-    decada: '1990',
-  })
-  assert.deepEqual(switchKind(restarted.filters, undefined, restarted), {})
+  assert.deepEqual(
+    switchKind(restarted.filters, { tipo: 'anime' }, restarted),
+    {
+      tipo: 'anime',
+      decada: '1990',
+    },
+  )
+  assert.deepEqual(switchKind(restarted.filters, {}, restarted), {})
+})
+
+void test('each combination of kinds is remembered with its filters (#3172)', async () => {
+  let stored: unknown = {}
+  const call = async (_action: string, { memory }: Record<string, unknown>) => {
+    if (memory) stored = JSON.parse(JSON.stringify(memory))
+    return stored
+  }
+  const open = () => catalogPage(call, 'home', 'ana', undefined, {}, false)
+  const first = await open()
+  const mixed = { tipo: 'serie', 'sem-tipo': 'anime', nota: '7' }
+  const page = await catalogPage(
+    call,
+    'home',
+    'ana',
+    { ...first, query: '' },
+    mixed,
+    true,
+  )
+  assert.deepEqual((await open()).filters, mixed)
+  const shows = switchKind(page.filters, { tipo: 'serie' }, page)
+  assert.deepEqual(shows, { tipo: 'serie' })
+  assert.deepEqual(
+    switchKind(shows, { 'sem-tipo': 'anime', tipo: 'serie' }, page),
+    mixed,
+  )
 })
 
 void test('an app that kept films as the default opens on Todos (#2714)', async () => {
@@ -685,7 +716,7 @@ void test('an app that kept films as the default opens on Todos (#2714)', async 
   const call = async () => memory
   const page = await catalogPage(call, 'home', 'ana', undefined, {}, false)
   assert.deepEqual(page.filters, {})
-  assert.deepEqual(switchKind(page.filters, 'filme', page), {
+  assert.deepEqual(switchKind(page.filters, { tipo: 'filme' }, page), {
     tipo: 'filme',
     ordem: 'nota',
   })
@@ -697,29 +728,33 @@ void test('a kind chip opens that kind with its own filters, the group and the t
     filme: { tipo: 'filme', ordem: 'nota' },
   }
   const todos = { q: 'vale', grupo: 'iara', genero: 'Drama' }
-  assert.deepEqual(switchKind(todos, 'anime', { memory }), {
+  assert.deepEqual(switchKind(todos, { tipo: 'anime' }, { memory }), {
     tipo: 'anime',
     grupo: 'iara',
     q: 'vale',
   })
   const alone = { q: 'vale', genero: 'Drama' }
-  assert.deepEqual(switchKind(alone, 'anime', { memory }), {
+  assert.deepEqual(switchKind(alone, { tipo: 'anime' }, { memory }), {
     tipo: 'anime',
     decada: '1990',
     q: 'vale',
   })
   assert.deepEqual(
-    switchKind(alone, 'filme', {
-      memory,
-      left: { tipo: 'filme', decada: '2010', grupo: 'vera' },
-    }),
+    switchKind(
+      alone,
+      { tipo: 'filme' },
+      {
+        memory,
+        left: { tipo: 'filme', decada: '2010', grupo: 'vera' },
+      },
+    ),
     { tipo: 'filme', decada: '2010', q: 'vale' },
   )
   assert.deepEqual(
-    switchKind(alone, 'serie', { memory, left: { tipo: 'filme' } }),
+    switchKind(alone, { tipo: 'serie' }, { memory, left: { tipo: 'filme' } }),
     { tipo: 'serie', q: 'vale' },
   )
-  assert.deepEqual(switchKind({ tipo: 'serie', q: 'vale' }, undefined, {}), {
+  assert.deepEqual(switchKind({ tipo: 'serie', q: 'vale' }, {}, {}), {
     q: 'vale',
   })
 })
@@ -761,8 +796,13 @@ void test('Lançamentos keeps the saved filters of each kind, and tapped off res
     const off = await visit(on, highlightVisit(on.memory, {}))
     assert.deepEqual(off.filters, slots[kind])
     assert.deepEqual(stored, { ...slots, kind })
-    // Todos from the row under it is Todos, not the kind she came from, and
-    // has its filters; the next kind keeps its own too.
+    // A kind of the row under it comes with its own filters, as with none on.
+    const direct = await visit(
+      on,
+      chipVisit(on.filters, { tipo: 'serie' }, on, 'serie'),
+    )
+    assert.deepEqual(direct.filters, slots.serie)
+    assert.deepEqual(stored, { ...slots, kind: 'serie' })
     const kept = { memory: on.memory, left: on.otherFilters }
     const todos = await visit(on, chipVisit(on.filters, {}, kept))
     assert.deepEqual(todos.filters, slots.todos)
@@ -773,6 +813,7 @@ void test('Lançamentos keeps the saved filters of each kind, and tapped off res
         todos.filters,
         { tipo: 'serie' },
         { memory: todos.memory, left: todos.otherFilters },
+        'serie',
       ),
     )
     assert.deepEqual(series.filters, slots.serie)

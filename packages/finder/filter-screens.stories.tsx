@@ -68,16 +68,40 @@ export const PhoneThreeTaps = {
   play: threeTaps,
 }
 
-/** Tipo leads back to Todos (#2918). */
+/** Tipo takes the three taps of any value (#3172). */
 export const PhoneKind = {
   ...phone,
   render: () => <Filtros television={false} start={FACETS} />,
   play: async ({ canvas, userEvent }: Play) => {
     await userEvent.click(canvas.getByText('Tipo'))
     canvas.getByLabelText('Filmes, incluído')
-    await userEvent.click(canvas.getByLabelText('Todos'))
-    canvas.getByLabelText('Todos, incluído')
+    await userEvent.click(canvas.getByLabelText('Filmes, incluído'))
+    await userEvent.click(canvas.getByLabelText('Filmes, excluído'))
+    canvas.getByLabelText('Filmes')
   },
+}
+
+/** Já vi is written out over the draft, and a second tap on a Nota means
+ * below it (#3173). */
+async function seenAndBelow({ canvas, userEvent }: Play) {
+  canvas.getByLabelText('Tanto faz, Já vi, ligado')
+  await userEvent.click(canvas.getByLabelText('Não vi, Já vi'))
+  canvas.getByLabelText('Não vi, Já vi, ligado')
+  await userEvent.click(canvas.getByText('Nota 7+ ›'))
+  await userEvent.click(canvas.getByLabelText('7 ou mais, incluído'))
+  canvas.getByLabelText('7 ou mais, excluído')
+}
+
+export const PhoneSeenAndBelow = {
+  ...phone,
+  render: () => <Filtros television={false} start={FACETS} />,
+  play: seenAndBelow,
+}
+
+export const TVSeenAndBelow = {
+  ...tv,
+  render: () => <Filtros television start={FACETS} />,
+  play: seenAndBelow,
 }
 
 export const TV = {

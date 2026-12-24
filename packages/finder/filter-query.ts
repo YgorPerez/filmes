@@ -5,6 +5,7 @@ import {
   GALLERY_AGE_RATINGS,
   filterPair,
 } from './filter-fields.ts'
+import { kindFields, type KindFields } from './kind-choices.ts'
 
 type ListFilterField = (typeof LIST_GROUPS)[number]
 
@@ -182,30 +183,32 @@ const LIST_KEYS = [
  * `genero=Drama,Comedy&sem-genero=Horror`. An old link's single value
  * (`genero=Drama`, `decada=1990`) is a list of one. A prize ending in
  * `-indicado` asks for its nominees (#658). */
-export type GallerySearch = ListFields & {
-  /** Films, Séries de TV (#531) or Anime (#2713); every kind when absent
-   * (Todos). */
-  readonly tipo?: GalleryKind
-  /** The title search (#1478): the films one of whose titles has it, on
-   * top of every other filter. */
-  readonly q?: string
-  readonly nota?: number
-  readonly votos?: number
-  /** "Classificação até" (#1102): a ClassInd badge, L to 16. */
-  readonly classificacao?: GalleryAgeRating
-  /** With a service on, the offers that count (#1177): a comma list of
-   * `GALLERY_OFFERS`, in their order; absent, assinatura and grátis. */
-  readonly oferta?: string
-  /** "Este ano" or "Ano passado" (#1177), counted from the engine's Today. */
-  readonly ano?: GalleryYear
-  readonly visto?: 'sim' | 'nao'
-  readonly lista?: 'sim'
-  /** A Lista opened from Estatísticas, distinct from the watchlist. */
-  readonly lista_id?: string
-  /** Only "Os 250 de maior nota" (#658). */
-  readonly maior_nota?: 'sim'
-  readonly ordem?: GallerySort
-}
+export type GallerySearch = ListFields &
+  KindFields & {
+    /** The title search (#1478): the films one of whose titles has it, on
+     * top of every other filter. */
+    readonly q?: string
+    readonly nota?: number
+    /** Below this Nota do IMDb (#3173), never with `nota`. */
+    readonly 'sem-nota'?: number
+    readonly votos?: number
+    /** "Classificação até" (#1102): a ClassInd badge, L to 16. */
+    readonly classificacao?: GalleryAgeRating
+    /** With a service on, the offers that count (#1177): a comma list of
+     * `GALLERY_OFFERS`, in their order; absent, assinatura and grátis. */
+    readonly oferta?: string
+    /** "Este ano" or "Ano passado" (#1177), counted from the engine's Today. */
+    readonly ano?: GalleryYear
+    readonly visto?: 'sim' | 'nao'
+    readonly lista?: 'sim'
+    /** A Lista opened from Estatísticas, distinct from the watchlist. */
+    readonly lista_id?: string
+    /** Only "Os 250 de maior nota" (#658). */
+    readonly maior_nota?: 'sim'
+    /** Every title but those (#3173). */
+    readonly 'sem-maior_nota'?: 'sim'
+    readonly ordem?: GallerySort
+  }
 
 export type GalleryAgeRating = (typeof GALLERY_AGE_RATINGS)[number]
 
@@ -254,33 +257,17 @@ function offers(value: unknown, lists: Readonly<Record<string, unknown>>) {
   return offerField(values)
 }
 
-/** Explorar's kinds besides Todos, the default (#2713), in the order the
- * choice shows them after it. */
-export const GALLERY_KINDS = ['filme', 'serie', 'anime'] as const
-export type GalleryKind = (typeof GALLERY_KINDS)[number]
-
-/** The engine's kind of the browse for the query's: every kind when it
- * names none. */
-export const browseKindOf = (
-  tipo: GalleryKind | undefined,
-): 'all' | 'film' | 'show' | 'anime' =>
-  tipo === undefined
-    ? 'all'
-    : tipo === 'filme'
-      ? 'film'
-      : tipo === 'serie'
-        ? 'show'
-        : 'anime'
-
 export const GALLERY_YEARS = ['este', 'passado'] as const
 type GalleryYear = (typeof GALLERY_YEARS)[number]
 
 /** The keys in the order a link writes them. */
 const KEYS = [
   'tipo',
+  'sem-tipo',
   'q',
   ...LIST_KEYS,
   'nota',
+  'sem-nota',
   'votos',
   'classificacao',
   'oferta',
@@ -289,6 +276,7 @@ const KEYS = [
   'visto',
   'lista',
   'maior_nota',
+  'sem-maior_nota',
   'ordem',
 ] as const satisfies ReadonlyArray<keyof GallerySearch>
 
@@ -338,6 +326,15 @@ const plainly = (lists: Readonly<Record<string, string>>) =>
     ]),
   )
 
+const yes = (value: unknown) => (value === 'sim' ? value : undefined)
+
+/** A filter of one value (#3173), included or excluded: on both sides it
+ * is excluded, as a list's value is. */
+const oneSide = <T>(key: string, include: T, exclude: T) => ({
+  [key]: exclude === undefined ? include : undefined,
+  [`sem-${key}`]: exclude,
+})
+
 /** The Galeria's query from the address; a value that is not a filter's
  * is dropped, so a broken link opens the plain Galeria. */
 export function gallerySearch(search: Record<string, unknown>): GallerySearch {
@@ -345,10 +342,10 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
     listQueryOf(listStateOf(search, GALLERY_PARAMS), GALLERY_PARAMS),
   )
   const read: Record<string, unknown> = {
-    tipo: GALLERY_KINDS.find((kind) => kind === search.tipo),
+    ...kindFields(search),
     q: titleQuery(search.q),
     ...lists,
-    nota: rating(search.nota),
+    ...oneSide('nota', rating(search.nota), rating(search['sem-nota'])),
     votos: votes(search.votos),
     classificacao: ageRating(search.classificacao),
     oferta: offers(search.oferta, lists),
@@ -364,7 +361,11 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
         ? String(search.lista_id)
         : undefined,
     lista: search.lista === 'sim' ? 'sim' : undefined,
-    maior_nota: search.maior_nota === 'sim' ? 'sim' : undefined,
+    ...oneSide(
+      'maior_nota',
+      yes(search.maior_nota),
+      yes(search['sem-maior_nota']),
+    ),
     ordem: sort(search.ordem),
   }
   return Object.fromEntries(
@@ -417,6 +418,7 @@ export const VISITOR_SORTS = GALLERY_SORTS.filter((sort) => sort !== 'prevista')
  * chip in the band). */
 export const OTHER_FILTERS = [
   'nota',
+  'sem-nota',
   'votos',
   'classificacao',
   'oferta',
@@ -425,6 +427,7 @@ export const OTHER_FILTERS = [
   'visto',
   'lista',
   'maior_nota',
+  'sem-maior_nota',
 ] as const satisfies ReadonlyArray<keyof GallerySearch>
 export type OtherFilter = (typeof OTHER_FILTERS)[number]
 

@@ -9,10 +9,9 @@ import {
   type ExploreQuickChip,
   type QuickChipId,
 } from './explore-chrome.ts'
-import { GALLERY_PARAMS, MAIN_GROUPS } from './filter-fields.ts'
+import { GALLERY_PARAMS, KIND_PARAM, MAIN_GROUPS } from './filter-fields.ts'
 import { facetSummary, type FacetSummary } from './filter-navigation.ts'
 import { gallerySearch } from './filter-query.ts'
-import { KIND_WORDS } from './kind-choices.ts'
 import { clearGallery, switchKind } from './title-search.ts'
 
 // What the app's two filter screens show (#2770, spec #2709 D7): the facets,
@@ -116,11 +115,7 @@ export function facetRows(
       ...included.map((v) => [v, 'include'] as const),
       ...excluded.map((v) => [v, 'exclude'] as const),
     ])
-    const summary =
-      facetSummary([...group.options, ...found], on) ??
-      (key === 'tipo'
-        ? facetSummary([], { [KIND_WORDS.all]: 'include' })
-        : null)
+    const summary = facetSummary([...group.options, ...found], on)
     return { key, title, summary, on: facetOn(group, filters) }
   })
 }
@@ -140,14 +135,25 @@ export function shownChip(
   { kinds, highlights, shelves, quick }: ExploreChrome,
   picked?: string,
 ) {
-  const lists = [...highlights, ...shelves]
+  const lists = [...highlights, ...shelves].filter(
+    (chip) => chip.on || chip.state === 'exclude',
+  )
+  const kind = (key?: string) =>
+    kinds?.find(
+      (chip) =>
+        (chip.on || chip.state === 'exclude') &&
+        (key === undefined || chip.key === key),
+    )?.key
   const find = (key?: string) =>
-    lists.find((chip) => chip.on && chip.key === key)?.key ??
+    lists.find((chip) => chip.key === key)?.key ??
+    // One that goes around in place stays in sight as it goes off (#3173).
+    quick.find((chip) => chip.next && chip.id === key)?.id ??
     quick.find((chip) => chip.on && QUICK_FACETS[chip.id] === key)?.id
   return (
     find(picked) ??
-    lists.find((chip) => chip.on)?.key ??
-    kinds?.find((chip) => chip.on)?.key
+    (picked === undefined ? undefined : kind(picked)) ??
+    lists[0]?.key ??
+    kind()
   )
 }
 
@@ -190,24 +196,17 @@ export function firstScreen(
   }
 }
 
-/** Todos among the kinds (#2918): the value of no `tipo`. */
-const EVERY_KIND = ''
-
 /** One facet's values: its options, those a search found, and any on that
- * neither lists. Tipo starts at Todos, its default. */
+ * neither lists. */
 export function facetValues(
   group: Group,
   filters: Filters,
   found: readonly Option[] = [],
 ): FacetValue[] {
   const { included, excluded } = chosen(group, filters)
-  const kinds = group.key === 'tipo'
-  const on = new Set(kinds && included.length === 0 ? [EVERY_KIND] : included)
+  const on = new Set(included)
   const off = new Set(excluded)
-  const options = new Map([
-    ...(kinds ? [[EVERY_KIND, KIND_WORDS.all] as const] : []),
-    ...group.options.map((o) => [o.value, o.label] as const),
-  ])
+  const options = new Map(group.options.map((o) => [o.value, o.label] as const))
   for (const o of found)
     if (!options.has(o.value)) options.set(o.value, o.label)
   for (const v of [...included, ...excluded])
@@ -225,21 +224,17 @@ export function facetValues(
 }
 
 /** A press on a value: one step along the cycle, or on and off; a kind
- * switches the Galeria's kind, and Todos leaves the one that is on. */
+ * comes with the filters of the kinds it leaves on. */
 export function chooseValue(
   group: Group,
   filters: Filters,
   value: string,
   { memory, otherFilters }: ValueContext = {},
 ): Filters {
-  if (group.key !== 'tipo') return pick(filters, group, value)
-  const every = value === EVERY_KIND
-  if (every && !filters.tipo) return filters
-  const on = every || filters.tipo === value
-  return switchKind(filters, on ? undefined : value, {
-    memory,
-    left: otherFilters,
-  })
+  const picked = pick(filters, group, value)
+  return group.key === KIND_PARAM.include
+    ? switchKind(filters, picked, { memory, left: otherFilters })
+    : picked
 }
 
 /** "Só o que ninguém viu" turned. */
@@ -252,11 +247,15 @@ export function clearFacet(
   filters: Filters,
   context: ValueContext = {},
 ): Filters {
-  if (group.key === 'tipo')
-    return switchKind(filters, undefined, {
-      memory: context.memory,
-      left: context.otherFilters,
-    })
+  if (group.key === KIND_PARAM.include)
+    return switchKind(
+      filters,
+      {},
+      {
+        memory: context.memory,
+        left: context.otherFilters,
+      },
+    )
   const { cursor: _, [group.key]: _on, ...rest } = filters
   const next: Filters = group.exclude
     ? Object.fromEntries(

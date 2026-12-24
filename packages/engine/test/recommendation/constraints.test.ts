@@ -965,6 +965,38 @@ describe('list filters', () => {
     })
   })
 
+  describe('below a Nota and out of the top 250 (#3173)', () => {
+    test('below a rating and out of the top 250 take out what the Galeria takes out', async () => {
+      const fixture = useFixture()
+      const everything = await ids(fixture, {})
+
+      const below = await ids(fixture, { belowRating: 8 })
+      const others = await ids(fixture, { notTopRated: true })
+
+      const under = await browsed(fixture, { belowRating: 8 })
+      const top = await browsed(fixture, { topRated: true })
+      expect(below.length).toBeGreaterThan(0)
+      expect([...below].sort()).toEqual(
+        everything.filter((id) => under.has(id)).sort(),
+      )
+      expect([...others].sort()).toEqual(
+        everything.filter((id) => !top.has(id)).sort(),
+      )
+    })
+
+    test('a Session keeps both, and says them', async () => {
+      const [filters] = storedConstraints(
+        await Effect.runPromise(
+          readConstraints({ filters: { belowRating: 7.5, notTopRated: true } }),
+        ),
+      )
+      expect(filters).toMatchObject({ belowRating: 7.5, notTopRated: true })
+      expect(constraintLabel(filters!)).toBe(
+        'só nota abaixo de 7,5 no IMDb; sem os 250 de maior nota',
+      )
+    })
+  })
+
   describe('a service in the list filters', () => {
     test('counts the offers under its other TMDB ids, as the Galeria (#1186)', async () => {
       const fixture = useFixture()

@@ -1,13 +1,13 @@
-import { EstimateBar } from './estimate-bar'
-import { useEstimate } from '@filmes/finder/progress'
 import type { ReactNode } from 'react'
 import { OPENING, type PageShape } from '@filmes/finder/page-shape'
 import { Skeleton, SkeletonText } from './ds/skeleton'
+import { UntilOpen } from './lost-page'
 
 // The page while its data comes (#995): the router shows it in the app shell, in the place of the page, when opening
 // takes longer than a blink (`router.tsx`). Each shape is the screen it stands for, its title and its blocks where
-// they will land, built only from `ds/skeleton.tsx`, so the first chunk of every page stays small. No spinner and no
-// "Carregando": the reader hears it once, in the hidden line.
+// they will land, built only from `ds/skeleton.tsx`, so the first chunk of every page stays small. No text, bar,
+// spinner nor estimate (#3169): the reader hears it once, in the hidden line, and at the limit the page says that it
+// did not open.
 
 // Build these static fragments only when a page is pending. They have no
 // state or effects and need no separate React components for each copy.
@@ -159,9 +159,17 @@ const SHAPES: Record<PageShape, () => ReactNode> = {
   ),
 }
 
-/** The page of `shape` while it opens, in the width of the page. */
-export function PageSkeleton({ shape = 'text' }: { shape?: PageShape }) {
-  const estimate = useEstimate('page.' + shape, 0, 2000)
+/** The page of `shape` while it opens, up to the limit. */
+export function PageSkeleton({ shape }: { shape?: PageShape }) {
+  return (
+    <UntilOpen>
+      <PageShapes shape={shape} />
+    </UntilOpen>
+  )
+}
+
+/** The grey shapes of `shape`, in the width of the page. */
+export function PageShapes({ shape = 'text' }: { shape?: PageShape }) {
   return (
     <main
       aria-busy="true"
@@ -170,14 +178,6 @@ export function PageSkeleton({ shape = 'text' }: { shape?: PageShape }) {
       <p role="status" className="sr-only">
         {OPENING}
       </p>
-      {estimate && (
-        <div className="mb-4 flex flex-col gap-2 text-body-m tabular-nums">
-          <p>
-            {OPENING} · {estimate}
-          </p>
-          <EstimateBar estimate={estimate} />
-        </div>
-      )}
       {SHAPES[shape]()}
     </main>
   )

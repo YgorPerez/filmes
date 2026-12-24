@@ -1,3 +1,4 @@
+import { NotOpened } from './not-opened'
 import { listRead } from './app-openings'
 import { BlockScreen } from './feed-block'
 import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
@@ -49,6 +50,7 @@ type State =
 const NOTICES = {
   pending:
     'Ainda não chegou a confirmação. Confirme no navegador e toque de novo.',
+  unanswered: 'O Finder não respondeu. Confira a conexão e toque de novo.',
   expired: 'O código expirou. Peça um novo.',
   denied:
     'Uma Pessoa do Finder já tem esse e-mail. Reivindique-a no site e entre de novo.',
@@ -317,7 +319,7 @@ export function PersonalArea({
           return setState({ kind: 'pair', pairing, notice: NOTICES.pending })
         setState({ kind: 'out', notice: NOTICES[status] })
       } catch {
-        setState({ kind: 'error' })
+        setState({ kind: 'pair', pairing, notice: NOTICES.unanswered })
       }
     },
     [account, accountChanged],
@@ -358,7 +360,7 @@ export function PersonalArea({
       setState({ kind: 'pair', pairing })
       openUrl(pairing.url)
     } catch {
-      setState({ kind: 'error' })
+      setState({ kind: 'out', notice: NOTICES.unanswered })
     }
   }
   function signOut(person: string) {
@@ -406,16 +408,7 @@ export function PersonalArea({
         </View>
       )
     case 'error':
-      return (
-        <>
-          {backButton}
-          <PageTitle alert>Não foi possível abrir a sua Conta</PageTitle>
-          <Text className={body}>Confira sua conexão e tente de novo.</Text>
-          <Choice primary onPress={load}>
-            <Text className={primaryLabel}>Tentar novamente</Text>
-          </Choice>
-        </>
-      )
+      return <NotOpened again={load} />
     case 'out':
       return (
         <>

@@ -101,6 +101,55 @@ describe('catalog browse', () => {
         'tt9005605',
       ])
     })
+
+    test('below a rating keeps only titles with a Nota do IMDb, that one out (#3173)', async () => {
+      const fixture = useFixture()
+      const page = await fixture.ok(
+        browseCatalog({ kind: 'all', belowRating: 7, limit: 60 }),
+      )
+      const rated = await fixture.ok(browseCount({ kind: 'all', minRating: 0 }))
+      const from = await fixture.ok(browseCount({ kind: 'all', minRating: 7 }))
+      const [edge] = (
+        await fixture.ok(browseCatalog({ kind: 'all', minRating: 7 }))
+      ).films
+      const belowEdge = await walk(fixture, {
+        kind: 'all',
+        belowRating: edge!.rating!,
+      })
+
+      expect(page.total).toBeGreaterThan(0)
+      expect(page.films.every((f) => f.rating !== null && f.rating < 7)).toBe(
+        true,
+      )
+      expect(page.total).toBe(rated.total - from.total)
+      expect(belowEdge.ids).not.toContain(edge!.id)
+      expect(
+        await fixture.ok(browseCount({ kind: 'all', belowRating: 7 })),
+      ).toEqual({ total: page.total })
+    })
+
+    test('the two bounds of the Nota are never on together, and one is up to 10 (#3173)', async () => {
+      const fixture = useFixture()
+      for (const request of [
+        { minRating: 6, belowRating: 7 },
+        { belowRating: 11 },
+      ])
+        expect(errorOf(await fixture.run(browseCatalog(request))).code).toBe(
+          'invalid_usage',
+        )
+    })
+
+    test('without the 250 de maior nota, every other title stays, the séries too (#3173)', async () => {
+      const fixture = useFixture()
+      const all = await fixture.ok(browseCount({ kind: 'all' }))
+      const top = await walk(fixture, { kind: 'all', topRated: true })
+      const others = await walk(fixture, { kind: 'all', notTopRated: true })
+
+      expect(top.total).toBeGreaterThan(0)
+      expect(others.total).toBe(all.total - top.total)
+      expect(others.ids.some((id) => top.ids.includes(id))).toBe(false)
+      expect(others.ids).toContain('tt9050701')
+    })
   })
 
   describe('kind (#531)', () => {
@@ -171,6 +220,53 @@ describe('catalog browse', () => {
 
       expect(films.total).toBe(4)
       expect(all.total).toBe(5)
+    })
+  })
+
+  describe('kinds that combine (#3172)', () => {
+    test('kinds combine: the union of the included ones minus the excluded ones', async () => {
+      const fixture = useFixture()
+      const shows = await walk(fixture, { include: { kinds: ['show'] } })
+      const withoutAnime = await walk(fixture, {
+        include: { kinds: ['show'] },
+        exclude: { kinds: ['anime'] },
+      })
+      const showsAndAnime = await walk(fixture, {
+        include: { kinds: ['show', 'anime'] },
+      })
+      const animeShows = await walk(fixture, {
+        include: { kinds: ['anime'] },
+        exclude: { kinds: ['film'] },
+      })
+      const noFilms = await walk(fixture, { exclude: { kinds: ['film'] } })
+      const nothing = await walk(fixture, {
+        exclude: { kinds: ['film', 'show'] },
+      })
+
+      expect(shows.total).toBe(4)
+      expect(shows.ids).toContain('tt9271302')
+      expect(withoutAnime.total).toBe(3)
+      expect(withoutAnime.ids).not.toContain('tt9271302')
+      expect(showsAndAnime.total).toBe(5)
+      expect(showsAndAnime.ids).toContain('tt9271301')
+      expect(animeShows.ids).toEqual(['tt9271302'])
+      expect([...noFilms.ids].sort()).toEqual([...shows.ids].sort())
+      expect(nothing.total).toBe(0)
+    })
+
+    test('one kind joins the included ones, and a kind that does not exist is refused', async () => {
+      const fixture = useFixture()
+
+      const films = await fixture.ok(browseCount({}))
+      const without = await fixture.ok(
+        browseCount({ kind: 'film', exclude: { kinds: ['anime'] } }),
+      )
+      const wrong = await fixture.run(
+        browseCatalog({ include: { kinds: ['episode' as 'film'] } }),
+      )
+
+      expect(without.total).toBe(films.total - 1)
+      expect(errorOf(wrong).code).toBe('invalid_usage')
     })
   })
 

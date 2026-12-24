@@ -206,6 +206,17 @@ describe('the preview’s words', () => {
       title: 'Séries de comédia no Finder',
       subtitle: '1 série, dos mais votados',
     })
+    // Kinds combine (#3172).
+    expect(
+      words({ tipo: 'serie', 'sem-tipo': 'anime' }, { total: 3 }),
+    ).toMatchObject({
+      title: 'Séries no Finder',
+      description:
+        '3 séries no Catálogo do Finder, sem Anime, dos mais votados.',
+    })
+    expect(words({ tipo: 'filme,anime' }).title).toBe(
+      'Filmes e Anime no Finder',
+    )
   })
 })
 
@@ -238,6 +249,12 @@ describe('the preview’s description', () => {
         .description,
     ).toBe(
       '1.234 títulos no Catálogo do Finder, classificação livre, do ano passado, em ordem alfabética.',
+    )
+    // What a second tap takes out (#3173).
+    expect(
+      words({ 'sem-nota': 7.5, 'sem-maior_nota': 'sim' }).description,
+    ).toBe(
+      '1.234 títulos no Catálogo do Finder, nota abaixo de 7,5 no IMDb, fora dos 250 de maior nota, dos mais votados.',
     )
     // A filter the title does not name keeps the page's title.
     expect(words({ com: 'Q42' }).title).toBe('Explorar o Catálogo')

@@ -1,5 +1,11 @@
 import { MAIN_GROUPS } from '@filmes/finder/filter-fields'
 import { stateWord } from '@filmes/finder/filter-cycle'
+import {
+  KIND_WORDS,
+  kindFields,
+  kindSlot,
+  singleKind,
+} from '@filmes/finder/kind-choices'
 import { GALLERY_VOTES } from '@filmes/finder/filter-options'
 import { cardLabel } from '@filmes/finder/home'
 import { titlePath } from '#/content/paths'
@@ -11,7 +17,9 @@ import {
   moreOn,
   otherChips,
   shelfChoices,
+  topRatedChoice,
   ratingChoices,
+  seenChip,
   seenChoices,
   serviceChoices,
   listChoices,
@@ -45,6 +53,7 @@ import { Segmented } from './ds/segmented'
 import { TriChip } from './ds/chip'
 import {
   GALLERY,
+  nounOf,
   useNominations,
   type Nominations,
   type SendNominate,
@@ -183,8 +192,8 @@ function GalleryOfferFilters({
 }
 
 // Explorar's five most used filters (#1478): Gênero, Década, Nota mínima, Onde assistir, each a chip that opens a
-// small menu under it (`Menu`, shadcn's DropdownMenu, #2745), and Já vi, the toggle triplo right in the row (#1543:
-// Tanto faz · Já vi · Não vi, one tap, no menu). Every choice is a link to the Galeria with it (a list value one step
+// small menu under it (`Menu`, shadcn's DropdownMenu, #2745), and Já vi, a chip that goes around in place (#3173: Já
+// vi, Não vi, off). Every choice is a link to the Galeria with it (a list value one step
 // along the cycle, #2941, a minimum, a mark); a tap (`go`) stays on the page and closes the menu. A chip with its filter on is on the
 // velvet's tint and says what is on. The rating mode (#1508) has the same chips, its links to its own page (`hrefOf`),
 // without Onde assistir and Já vi (`marks`): it shows only the films not seen, and the services would ask TMDB of
@@ -413,8 +422,34 @@ function GalleryQuickFilters({
           foot={GALLERY.justWatch}
         />
       )}
-      {marks && <SeenToggle search={search} {...place} />}
+      {marks && <SeenLink {...seenChip(search)} {...place} />}
     </>
+  )
+}
+
+/** Já vi as one chip of the row (#3173): each tap goes on to the next of
+ * "Já vi", "Não vi" and off, and its words change with it. */
+export function SeenLink({
+  text,
+  on,
+  next,
+  go,
+  hrefOf = galleryHref,
+}: Omit<ReturnType<typeof seenChip>, 'next'> & {
+  next: GallerySearch
+  go?: (next: GallerySearch) => void
+  hrefOf?: HrefOf
+}) {
+  return (
+    <ChipLink
+      href={hrefOf(next)}
+      on={on}
+      state={on ? 'include' : 'none'}
+      current="true"
+      go={go && (() => go(next))}
+    >
+      {text}
+    </ChipLink>
   )
 }
 
@@ -442,7 +477,7 @@ const DraftQuickFilters = ({
   </>
 )
 
-/** Já vi as the toggle triplo (#1543). */
+/** Já vi in Filtros, written out: the toggle triplo (#1543). */
 function SeenToggle({ search, go, hrefOf = galleryHref }: OwnQuick) {
   const choices = seenChoices(search)
   return (
@@ -550,15 +585,7 @@ function Extras({
 }) {
   const change = (patch: Record<string, unknown>) =>
     set(gallerySearch({ ...search, ...patch }))
-  const toggle = (name: 'lista' | 'maior_nota', label: string) => (
-    <TriChip
-      label={label}
-      state={search[name] === 'sim' ? 'include' : 'none'}
-      onCycle={() =>
-        change({ [name]: search[name] === 'sim' ? undefined : 'sim' })
-      }
-    />
-  )
+  const top = topRatedChoice(search, marks.topRated)
   return (
     <>
       <Select
@@ -577,8 +604,20 @@ function Extras({
         {...selectProps(search, 'classificacao', change)}
       />
       <div className="flex flex-wrap gap-2">
-        {marks.marks && toggle('lista', GALLERY.watchlist)}
-        {toggle('maior_nota', GALLERY.topRated(marks.topRated))}
+        {marks.marks && (
+          <TriChip
+            label={GALLERY.watchlist}
+            state={search.lista === 'sim' ? 'include' : 'none'}
+            onCycle={() =>
+              change({ lista: search.lista === 'sim' ? undefined : 'sim' })
+            }
+          />
+        )}
+        <TriChip
+          label={GALLERY.topRated(marks.topRated)}
+          state={top.state}
+          onCycle={() => set(top.next)}
+        />
       </div>
     </>
   )
@@ -897,40 +936,30 @@ export function useTitleSearch(
 // posters pass under it.
 
 /** The words of the page's kind: films, Séries de TV (#531), or titles
- * under Todos and Anime, which mix both (#2713). */
-const wordsOf = (search: GallerySearch) =>
-  search.tipo === 'serie'
-    ? {
-        list: GALLERY.shows,
-        more: GALLERY.moreShows,
-        empty: GALLERY.showsEmpty,
-        emptyHint: GALLERY.showsEmptyHint,
-      }
-    : search.tipo === 'filme'
-      ? {
-          list: GALLERY.films,
-          more: GALLERY.more,
-          empty: GALLERY.empty,
-          emptyHint: GALLERY.emptyHint,
-        }
-      : {
-          list: search.tipo === 'anime' ? GALLERY.anime : GALLERY.titles,
-          more: GALLERY.moreTitles,
-          empty: GALLERY.titlesEmpty,
-          emptyHint: GALLERY.emptyHint,
-        }
-
-/** The filter sheet's count of the page's kind: none for films. */
-const nounOf = (search: GallerySearch) =>
-  search.tipo === 'serie'
-    ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
-    : search.tipo === 'filme'
-      ? undefined
-      : { one: 'título', many: 'títulos', none: 'Nenhum título' }
-
-/** The query with only its kind: the plain Galeria of that kind. */
-const kindOnly = (search: GallerySearch): Pick<GallerySearch, 'tipo'> =>
-  search.tipo === undefined ? {} : { tipo: search.tipo }
+ * where the kinds on mix both (#2713, #3172). */
+const wordsOf = (search: GallerySearch) => {
+  const kind = singleKind(search)
+  if (kind === 'serie')
+    return {
+      list: KIND_WORDS.serie,
+      more: GALLERY.moreShows,
+      empty: GALLERY.showsEmpty,
+      emptyHint: GALLERY.showsEmptyHint,
+    }
+  if (kind === 'filme')
+    return {
+      list: KIND_WORDS.filme,
+      more: GALLERY.more,
+      empty: GALLERY.empty,
+      emptyHint: GALLERY.emptyHint,
+    }
+  return {
+    list: kindSlot(search) === 'anime' ? KIND_WORDS.anime : GALLERY.titles,
+    more: GALLERY.moreTitles,
+    empty: GALLERY.titlesEmpty,
+    emptyHint: GALLERY.emptyHint,
+  }
+}
 
 /** The anchor of the `n`th poster, from 1: the focus after "Mais filmes". */
 const posterAnchor = (n: number) => `filme-${n}`
@@ -941,7 +970,6 @@ const moreWords = (stopped: boolean, more: string) => ({
   more: stopped ? GALLERY.lookMore : more,
   loading: GALLERY.loadingMore,
   failed: GALLERY.moreFailed,
-  retry: GALLERY.retry,
 })
 
 type GridProps = {
@@ -1087,7 +1115,9 @@ function Empty({
   const words = wordsOf(search)
   // A search with filters on, nothing left: the search alone (#1478).
   const searched = search.q !== undefined && filtersOn(search) > 0 && !stopped
-  const target = searched ? searchOnly(search) : kindOnly(search)
+  // With no filter to drop, what leaves nothing is the kinds (#3172).
+  const kinds = filtersOn(search) > 0 || search.q ? kindFields(search) : {}
+  const target = searched ? searchOnly(search) : kinds
   return (
     <EmptyState
       icon={searched ? 'search' : 'filter'}
@@ -1145,35 +1175,13 @@ function PeopleRow({ people }: { people: GalleryView['people'] }) {
   )
 }
 
-function Unavailable({ onRetry }: { onRetry?: () => void }) {
+function Unavailable() {
   return (
     <Page>
       <EmptyState icon="alert" title={GALLERY.unavailable}>
         {GALLERY.unavailableHint}
       </EmptyState>
-      {onRetry && (
-        <Button variant="secondary" className="self-center" onClick={onRetry}>
-          {GALLERY.retry}
-        </Button>
-      )}
     </Page>
-  )
-}
-
-/** A list that has taken long to come (#2710): it says so, and Tentar de
- * novo reads it again. */
-export function SlowRead({ onRetry }: { onRetry?: () => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-3 font-ui">
-      <p role="status" className="text-body-m text-fg-2">
-        {GALLERY.slow}
-      </p>
-      {onRetry && (
-        <Button variant="secondary" onClick={onRetry}>
-          {GALLERY.retry}
-        </Button>
-      )}
-    </div>
   )
 }
 
@@ -1501,7 +1509,9 @@ function catalogRow({
         )}
         <ShelfChips
           choices={shelfChoices(search, options.topRated.size).map(
-            (choice) => ({ ...choice, on: !sagas && choice.on }),
+            // Over the Sagas no filter is on.
+            (choice) =>
+              sagas ? { ...choice, on: false, state: undefined } : choice,
           )}
           hrefOf={hrefOf}
           go={onSearch}
@@ -1543,11 +1553,6 @@ type GalleryScreenProps = {
   sessions?: ReadonlyArray<NominationSession>
   /** Posts a poster's Indicação (#567); none, no Session rows. */
   sendNominate?: SendNominate
-  /** The list on its way has taken long (#2710): the grid says so. */
-  slow?: boolean
-  /** Reads the list again: Tentar de novo while it is slow, or once it
-   * failed (`gallery` null). */
-  onRetry?: () => void
 }
 
 export function GalleryScreen({
@@ -1561,15 +1566,12 @@ export function GalleryScreen({
   sessions,
   sendNominate,
   arrivals = false,
-  slow = false,
-  onRetry,
 }: GalleryScreenProps) {
-  if (gallery === null) return <Unavailable onRetry={onRetry} />
-  // The sheet's kind is the title's own: a page under Todos or Anime
-  // holds both (#2713).
+  if (gallery === null) return <Unavailable />
+  // The sheet's kind is the title's own: a page may hold both (#2713).
   const kindOf = (id: string) =>
     gallery.films.find((item) => item.id === id)?.kind ??
-    (search.tipo === 'serie' ? 'show' : 'film')
+    (singleKind(search) === 'serie' ? 'show' : 'film')
   return (
     <FilmSheetHost
       sheet={sheet}
@@ -1586,10 +1588,7 @@ export function GalleryScreen({
       >
         <div className="flex flex-col gap-3 min-[560px]:gap-4">
           {pending ? (
-            <>
-              {slow && <SlowRead onRetry={onRetry} />}
-              <PendingResults label={wordsOf(search).list} />
-            </>
+            <PendingResults label={wordsOf(search).list} />
           ) : (
             <Results
               gallery={gallery}

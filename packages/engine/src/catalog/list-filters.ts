@@ -41,6 +41,7 @@ import {
   resolveTags,
   tagText,
 } from '../recommendation/preferences.ts'
+import { ratingText } from '../evidence/wording.ts'
 import { LIST_FILTER_FIELDS } from './list-filter-fields.ts'
 import {
   AGE_RATING_SQL,
@@ -912,7 +913,7 @@ export const browseServices: Effect.Effect<
   return [...named].map(([id, name]) => ({ id, name }))
 })
 
-// The list filters (#988, map #985): every filter that takes a list of values (IMDb genre, Clima, tag, country,
+// The list filters (#988, map #985): every filter that takes a list of values (kind, IMDb genre, Clima, tag, country,
 // original language, decade, streaming service, prize, curated list, person, saga, composer and studio) takes them
 // to include and to exclude, in the Galeria (`browseCatalog`) and in the Recomendação (the `list_filters`
 // Restrição). Include is OR within a field and AND across fields: "Drama or Comédia, and from the 1990s". Exclude
@@ -923,8 +924,22 @@ export const browseServices: Effect.Effect<
 // asks TMDB: the Galeria's walk (#559), the Restrição's `resolve`. A film whose offers are unknown (TMDB does not
 // know it, or past the reach) is out of an include and stays under an exclude: nothing says it is on the service.
 
+/** The kinds a list filter takes (#2713, #3172): films, Séries de TV and
+ * the Anime, which is some of both, so "Séries without Anime" is a filter. */
+export const FILTER_KINDS = ['film', 'show', 'anime'] as const
+export type FilterKind = (typeof FILTER_KINDS)[number]
+
+/** Anime (#2713): an IMDb Animation in Japanese or whose País do filme is
+ * Japan, by their Wikidata items. */
+const JAPANESE = 'Q5287'
+const JAPAN = 'Q17'
+const ANIME_SQL = `(f.id IN (SELECT filme_id FROM generos_imdb WHERE genero = 'Animation')
+  AND (f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id = '${JAPANESE}')
+    OR f.id IN (SELECT film_id FROM main_countries WHERE country_id = '${JAPAN}')))`
+
 /** The values of each list filter. */
 export interface ListFilter {
+  readonly kinds?: ReadonlyArray<FilterKind>
   /** IMDb genres as `generos_imdb` names them ("Drama"). */
   readonly genres?: ReadonlyArray<string>
   /** Climas of `moods.toml`, by name, by the test of "Só de um Clima"
@@ -973,6 +988,10 @@ export interface ListFilters {
   /** Only the `[stats] top_rated_size` films of the highest IMDb rating,
    * the Galeria's "Os 250 de maior nota" (#658, #1531). */
   readonly topRated?: boolean
+  /** Without the ones of `topRated` (#3173): every other title. */
+  readonly notTopRated?: boolean
+  /** Only the titles with a Nota do IMDb under this one (#3173). */
+  readonly belowRating?: number
   /** Only the films rated up to this ClassInd badge by the stored chain,
    * the Galeria's "Classificação até" (#1102, #1531). */
   readonly maxAgeRating?: ClassIndRating
@@ -999,11 +1018,13 @@ const listFiltersInvalid = (message: string) =>
 const valuesOf = (filter: ListFilter | undefined, field: ListFilterField) =>
   (filter?.[field] ?? []) as ReadonlyArray<string | number>
 
-/** Whether neither side names a value, and neither the top 250 nor an
- * age rating is asked. */
+/** Whether neither side names a value, and neither the top 250, a Nota nor
+ * an age rating is asked. */
 export const isEmptyListFilters = (filters: ListFilters | undefined) =>
   filters === undefined ||
   (filters.topRated !== true &&
+    filters.notTopRated !== true &&
+    filters.belowRating === undefined &&
     filters.maxAgeRating === undefined &&
     LIST_FILTER_FIELDS.every(
       (field) =>
@@ -1036,10 +1057,64 @@ export const normalListFilters = (filters: ListFilters): ListFilters => {
     ...(exclude !== undefined && { exclude }),
     ...(offers.length > 0 && servicesAsked(filters) && { offerTypes: offers }),
     ...(filters.topRated === true && { topRated: true }),
+    ...(filters.notTopRated === true && { notTopRated: true }),
+    ...(filters.belowRating !== undefined && {
+      belowRating: filters.belowRating,
+    }),
     ...(filters.maxAgeRating !== undefined && {
       maxAgeRating: filters.maxAgeRating,
     }),
   }
+}
+
+const isDecade = (value: unknown) =>
+  Number.isInteger(value) && Number(value) % 10 === 0 && Number(value) >= 1800
+
+/** What is wrong with a field's values; undefined when nothing is. */
+function wrongValues(
+  field: ListFilterField,
+  values: unknown,
+): string | undefined {
+  if (!Array.isArray(values)) return `${field}: uma lista de valores`
+  const all = (test: (value: unknown) => boolean, message: string) =>
+    values.every(test) ? undefined : message
+  if (field === 'kinds')
+    return all(
+      (kind) => FILTER_KINDS.some((known) => known === kind),
+      `kinds: cada tipo é um de: ${FILTER_KINDS.join(', ')}`,
+    )
+  if (field === 'decades')
+    return all(
+      isDecade,
+      'decades: cada década é o primeiro ano dela (1980 são os anos 80)',
+    )
+  if (field === 'services')
+    return all(
+      (id) => Number.isSafeInteger(id) && Number(id) > 0,
+      'services: cada serviço é o id de um provedor do TMDB',
+    )
+  if (ITEM_FIELDS.includes(field)) {
+    const wrong = values.map(String).find((id) => !QID.test(id))
+    return wrong === undefined
+      ? undefined
+      : `${field} leva itens do Wikidata (veio '${wrong}')`
+  }
+  return all(
+    (value) => typeof value === 'string' && value.trim() !== '',
+    `${field}: nome vazio`,
+  )
+}
+
+/** What is wrong with the filters of one value: the offers, the age rating
+ * and the Nota. */
+function wrongSingle({ offerTypes, maxAgeRating, belowRating }: ListFilters) {
+  if (offerTypes?.some((type) => !OFFER_TYPES.includes(type)))
+    return `cada tipo de oferta é um de: ${OFFER_TYPES.join(', ')}`
+  if (maxAgeRating !== undefined && !CLASSIND_BADGES.includes(maxAgeRating))
+    return `a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`
+  if (belowRating !== undefined && !(belowRating >= 0 && belowRating <= 10))
+    return 'a nota do IMDb vai de 0 a 10'
+  return undefined
 }
 
 /** Fails `invalid_usage` on a value of the wrong shape: a decade that is
@@ -1050,50 +1125,14 @@ export const checkListFilters = (
   filters: ListFilters,
 ): Effect.Effect<void, EngineError> =>
   Effect.gen(function* () {
-    if (filters.offerTypes?.some((type) => !OFFER_TYPES.includes(type)))
-      return yield* listFiltersInvalid(
-        `cada tipo de oferta é um de: ${OFFER_TYPES.join(', ')}`,
-      )
-    if (
-      filters.maxAgeRating !== undefined &&
-      !CLASSIND_BADGES.includes(filters.maxAgeRating)
-    )
-      return yield* listFiltersInvalid(
-        `a classificação é uma de: ${CLASSIND_BADGES.join(', ')}`,
-      )
+    const single = wrongSingle(filters)
+    if (single !== undefined) return yield* listFiltersInvalid(single)
     for (const side of [filters.include, filters.exclude]) {
       if (side === undefined) continue
       for (const field of LIST_FILTER_FIELDS) {
         const values = valuesOf(side, field)
-        if (!Array.isArray(values))
-          return yield* listFiltersInvalid(`${field}: uma lista de valores`)
-        if (field === 'decades') {
-          if (
-            !values.every(
-              (d) =>
-                Number.isInteger(d) &&
-                Number(d) % 10 === 0 &&
-                Number(d) >= 1800,
-            )
-          )
-            return yield* listFiltersInvalid(
-              'decades: cada década é o primeiro ano dela (1980 são os anos 80)',
-            )
-        } else if (field === 'services') {
-          if (!values.every((id) => Number.isSafeInteger(id) && Number(id) > 0))
-            return yield* listFiltersInvalid(
-              'services: cada serviço é o id de um provedor do TMDB',
-            )
-        } else if (ITEM_FIELDS.includes(field)) {
-          const wrong = values.find((id) => !QID.test(String(id)))
-          if (wrong !== undefined)
-            return yield* listFiltersInvalid(
-              `${field} leva itens do Wikidata (veio '${String(wrong)}')`,
-            )
-        } else if (
-          !values.every((v) => typeof v === 'string' && v.trim() !== '')
-        )
-          return yield* listFiltersInvalid(`${field}: nome vazio`)
+        const wrong = wrongValues(field, values)
+        if (wrong !== undefined) return yield* listFiltersInvalid(wrong)
       }
     }
   })
@@ -1152,6 +1191,15 @@ const fieldClause = (
   Effect.gen(function* () {
     const { weights } = yield* Environment
     switch (field) {
+      case 'kinds': {
+        const kinds = values.filter((value) => value !== 'anime')
+        const any = [
+          ...kinds.map(() => 'f.kind = ?'),
+          ...(values.includes('anime') ? [ANIME_SQL] : []),
+        ]
+        const sql = any.length > 1 ? `(${any.join(' OR ')})` : any.join('')
+        return { sql, params: kinds }
+      }
       case 'genres':
         return listClause(
           (m) =>
@@ -1246,6 +1294,21 @@ const fieldClause = (
     }
   })
 
+/** The top 250, without them, and below a Nota do IMDb. */
+function ratingClauses(filters: ListFilters, weights: Weights): Clause[] {
+  const top = topRatedClause(weights)
+  return [
+    ...(filters.topRated === true ? [top] : []),
+    ...(filters.notTopRated === true
+      ? [{ sql: `NOT (${top.sql})`, params: top.params }]
+      : []),
+    // A title with no Nota is not below any.
+    ...(filters.belowRating !== undefined
+      ? [{ sql: 'f.nota_imdb < ?', params: [filters.belowRating] }]
+      : []),
+  ]
+}
+
 /** The SQL tests of the filters over `filmes f`, to AND with the others,
  * and the services part (null with no service asked). Fails as
  * `checkListFilters` and on a name outside the vocabulary or the config. */
@@ -1276,10 +1339,7 @@ export const listFilterClauses = (
         clauses.push({ sql: `NOT (${clause.sql})`, params: clause.params })
       }
     }
-    if (filters.topRated === true) {
-      const { weights } = yield* Environment
-      clauses.push(topRatedClause(weights))
-    }
+    clauses.push(...ratingClauses(filters, (yield* Environment).weights))
     if (filters.maxAgeRating !== undefined)
       clauses.push({
         sql: AGE_RATING_SQL,
@@ -1357,12 +1417,19 @@ export const listFilterNames = (
     return names
   })
 
+const KIND_LABELS: Readonly<Record<string, string>> = {
+  film: 'filmes',
+  show: 'séries',
+  anime: 'anime',
+}
+
 /** How one value reads. */
 const valueText = (
   field: ListFilterField,
   value: string | number,
   names: Readonly<Record<string, string>>,
 ): string => {
+  if (field === 'kinds') return KIND_LABELS[String(value)] ?? String(value)
   if (field === 'genres') return genreInPortuguese(String(value))
   if (field === 'decades') return `anos ${String(value)}`
   if (field === 'tags') return tagText({ name: String(value), label: null })
@@ -1398,11 +1465,17 @@ export const listFiltersLabel = (
   const include = [
     ...side(filters.include, true),
     ...(filters.topRated === true ? [TOP_RATED_LABEL] : []),
+    ...(filters.belowRating !== undefined
+      ? [`nota abaixo de ${ratingText(filters.belowRating)} no IMDb`]
+      : []),
     ...(filters.maxAgeRating !== undefined
       ? [`classificação até ${filters.maxAgeRating}`]
       : []),
   ]
-  const exclude = side(filters.exclude, false)
+  const exclude = [
+    ...side(filters.exclude, false),
+    ...(filters.notTopRated === true ? [TOP_RATED_LABEL] : []),
+  ]
   const offers = (filters.offerTypes ?? []).map((type) => OFFER_LABELS[type])
   return [
     ...(include.length > 0 ? [`só ${include.join(', ')}`] : []),

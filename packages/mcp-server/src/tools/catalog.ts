@@ -7,6 +7,7 @@ import {
   browseCatalog,
   CLASSIND_BADGES,
   browseOptions,
+  FILTER_KINDS,
   OFFER_TYPES,
   RELEASE_YEARS,
   type BrowseOptions,
@@ -49,6 +50,18 @@ interface Named {
   readonly language?: string | undefined
 }
 
+/** One side of the Galeria's filters: the kinds too, which a Recomendação
+ * takes as its own `kind`. */
+const browseFilterInput = listFilterInput.extend({
+  kinds: z
+    .array(z.enum(FILTER_KINDS))
+    .min(1)
+    .optional()
+    .describe(
+      'tipos de título: film, show (Séries de TV) e anime, que é parte dos dois',
+    ),
+})
+
 /** The genres, country and language as the engine takes them. */
 const resolveNames = (named: Named, options: BrowseOptions) =>
   Effect.gen(function* () {
@@ -84,11 +97,12 @@ export const browseCatalogTool = defineTool({
     'Navega pelo Catálogo inteiro por critério, como a Galeria do app: "terror dos anos 80 que eu não vi", "drama ' +
     'francês com nota 8". Todo filtro é opcional e eles se somam (E); a nota mínima 7 da Recomendação não vale aqui. ' +
     'Uma página é só de filmes; com `kind: "show"`, só de Séries de TV; com `kind: "all"`, de todo título; com `kind: "anime"`, ' +
-    'das animações japonesas, filmes e séries. ' +
+    'das animações japonesas, filmes e séries. Para juntar ou tirar tipos ("séries sem anime"), use `kinds` em `include` e ' +
+    '`exclude`, sem `kind`. ' +
     'Gênero, país e idioma vão pelo nome em português ("Terror", "França", "francês") ou pelo ID (o gênero do IMDb, ' +
     '"Horror"; o Q... do Wikidata); um nome que o Catálogo não tem é erro invalid_usage, com a lista dos que há. ' +
     'As prateleiras (Criterion, Palma de Ouro, "os 250 de maior nota") são filtros: `curatedList`, `award` e `topRated`. ' +
-    '`include` e `exclude` levam listas de valores de cada filtro (gênero, Clima, tag, país, idioma, década, serviço de streaming, prêmio, ' +
+    '`include` e `exclude` levam listas de valores de cada filtro (tipo, gênero, Clima, tag, país, idioma, década, serviço de streaming, prêmio, ' +
     'lista curada, pessoa, Saga, compositor e estúdio): `include` fica com o filme de um dos valores de cada campo (OU dentro do campo, E entre campos, junto com os ' +
     'campos de um valor só acima), e `exclude` tira o filme com qualquer um dos valores ("terror ou suspense, sem os anos 80, fora da Netflix"). ' +
     '`q` busca pelo título (o brasileiro, o original ou outro), sem acento nem maiúscula, junto com os outros filtros; ' +
@@ -125,6 +139,14 @@ export const browseCatalogTool = defineTool({
       .max(10)
       .optional()
       .describe('nota mínima no IMDb, de 0 a 10'),
+    belowRating: z
+      .number()
+      .min(0)
+      .max(10)
+      .optional()
+      .describe(
+        'só os títulos com nota no IMDb abaixo desta, de 0 a 10, sem contar a própria; não vai junto com `minRating`',
+      ),
     minVotes: z
       .number()
       .int()
@@ -170,6 +192,10 @@ export const browseCatalogTool = defineTool({
       .describe(
         'true: só os 250 de maior nota no IMDb do Catálogo, entre os filmes com 25.000 votos ou mais; com sort rating, em ordem',
       ),
+    notTopRated: z
+      .boolean()
+      .optional()
+      .describe('true: tira os 250 de `topRated` e deixa todo o resto'),
     offerTypes: z
       .array(z.enum(OFFER_TYPES))
       .optional()
@@ -182,10 +208,10 @@ export const browseCatalogTool = defineTool({
       .describe(
         'this: só os filmes deste ano ("lançamentos deste ano"); last: só os do ano passado; o ano é o de hoje no motor',
       ),
-    include: listFilterInput
+    include: browseFilterInput
       .optional()
       .describe('os valores a incluir: o filme de um deles em cada campo'),
-    exclude: listFilterInput
+    exclude: browseFilterInput
       .optional()
       .describe('os valores a excluir: sai o filme com qualquer um deles'),
     sort: z

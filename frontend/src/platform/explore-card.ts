@@ -1,5 +1,11 @@
 import { LIST_FILTERS, offered } from '@filmes/finder/filter-options'
 import {
+  KIND_WORDS,
+  kindsOn,
+  kindStateOf,
+  singleKind,
+} from '@filmes/finder/kind-choices'
+import {
   GALLERY_PATH,
   LIST_GROUPS,
   galleryHref,
@@ -39,25 +45,20 @@ const ORDER: Readonly<Record<NonNullable<GallerySearch['ordem']>, string>> = {
 const number = (n: number) => n.toLocaleString('pt-BR')
 
 /** "1.234 filmes", "1 série". */
-/** The page's kind in a word, one and many: films, séries, or titles under
- * Todos and Anime, which mix them (#2713). */
+/** The page's kind in a word, one and many: films, séries, or titles where
+ * it may hold both (#2713). */
 const NOUNS = {
   filme: ['filme', 'filmes'],
   serie: ['série', 'séries'],
-  anime: ['título', 'títulos'],
   todos: ['título', 'títulos'],
 } as const
 
-const countOf = (n: number, tipo: GallerySearch['tipo']) =>
-  `${number(n)} ${NOUNS[tipo ?? 'todos'][n === 1 ? 0 : 1]}`
+const countOf = (n: number, search: GallerySearch) =>
+  `${number(n)} ${NOUNS[singleKind(search) ?? 'todos'][n === 1 ? 0 : 1]}`
 
-/** The title of a page of the kind alone. */
-const KIND_HEADS = {
-  filme: 'Filmes',
-  serie: 'Séries',
-  anime: 'Anime',
-  todos: 'Títulos',
-} as const
+/** The kinds on one side by their names. */
+const kindNames = (search: GallerySearch, side: 'include' | 'exclude') =>
+  kindsOn(kindStateOf(search), side).map((kind) => KIND_WORDS[kind])
 
 const capitalized = (text: string) =>
   text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1)
@@ -98,8 +99,8 @@ const named = (
  * search ("Terror dos anos 80", "Séries de comédia", "Busca por “x”");
  * null for a page the title does not name. */
 function headOf(search: GallerySearch, state: ListState, names: Names) {
-  const shows = search.tipo === 'serie'
-  const kind = KIND_HEADS[search.tipo ?? 'todos']
+  const shows = singleKind(search) === 'serie'
+  const kinds = kindNames(search, 'include')
   const subject = [
     ...valuesOf(state, 'genres', 'include').map(
       (value) => names('genres', value) ?? value,
@@ -112,9 +113,11 @@ function headOf(search: GallerySearch, state: ListState, names: Names) {
       ? shows
         ? `Séries de ${listed(subject).toLocaleLowerCase('pt-BR')}`
         : capitalized(listed(subject))
-      : decades.length > 0 || search.tipo !== undefined
-        ? kind
-        : null
+      : kinds.length > 0
+        ? listed(kinds)
+        : decades.length > 0
+          ? 'Títulos'
+          : null
   if (what !== null)
     return decades.length > 0 ? `${what} dos ${decadesOf(decades)}` : what
   return search.q === undefined ? null : searchHead(search.q)
@@ -127,6 +130,10 @@ const searchHead = (q: string) => `Busca por “${q}”`
 const SCALARS: ReadonlyArray<(search: GallerySearch) => string | null> = [
   (s) =>
     s.nota === undefined ? null : `nota ${number(s.nota)} ou mais no IMDb`,
+  (s) =>
+    s['sem-nota'] === undefined
+      ? null
+      : `nota abaixo de ${number(s['sem-nota'])} no IMDb`,
   (s) => (s.votos === undefined ? null : `${number(s.votos)} votos ou mais`),
   (s) =>
     s.classificacao === undefined
@@ -141,6 +148,8 @@ const SCALARS: ReadonlyArray<(search: GallerySearch) => string | null> = [
         ? 'deste ano'
         : 'do ano passado',
   (s) => (s.maior_nota === undefined ? null : 'entre os 250 de maior nota'),
+  (s) =>
+    s['sem-maior_nota'] === undefined ? null : 'fora dos 250 de maior nota',
 ]
 
 /** What the description adds to the count: the search, the other groups'
@@ -165,9 +174,10 @@ function extrasOf(
           `${LIST_FILTERS.groups[group].toLocaleLowerCase('pt-BR')}: ${listed(values)}`,
         ]
   })
-  const out = LIST_GROUPS.flatMap((group) =>
-    named(state, names, group, 'exclude'),
-  )
+  const out = [
+    ...kindNames(search, 'exclude'),
+    ...LIST_GROUPS.flatMap((group) => named(state, names, group, 'exclude')),
+  ]
   return [
     ...searched,
     ...others,
@@ -190,7 +200,7 @@ export function explorePreview(
   const state = galleryListState(asked)
   const names = namesOf(page)
   const order = ORDER[asked.ordem ?? 'votos']
-  const count = countOf(page.total, asked.tipo)
+  const count = countOf(page.total, asked)
   const head = filtered(asked) ? headOf(asked, state, names) : null
   const extras = filtered(asked) ? extrasOf(asked, state, names, head) : []
   const description = filtered(asked)

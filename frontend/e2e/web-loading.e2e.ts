@@ -1,8 +1,8 @@
 // Início and Explorar while they load (#2710, spec #2709 D13/D14), over the
 // build and the fixture copy. A return to Início she has seen paints it at
 // once and reads it again in place: no page skeleton, no shelf skeleton.
-// Explorar keeps the tab bar while it opens, and a read that fails or takes
-// long says so, with Tentar de novo, instead of a skeleton for good. Reads
+// Explorar keeps the tab bar while it opens; a list that is slow keeps its
+// skeleton, and one that does not come is the error page (#3169). Reads
 // only, apart from Bruno's Notas up to the shelves (the same on a retry and
 // in the other project, as in `home.e2e.ts`).
 
@@ -261,53 +261,55 @@ const gridRead = (route: Route, value: string) =>
   decodeURIComponent(route.request().url()).includes(value)
 
 test(
-  'a grid read that is slow says so, and one that fails offers Tentar de novo',
+  'a grid that is slow waits on its skeleton, and one that does not come is the error page',
   { tag: '@layout' },
   async ({ page }, info) => {
     await loginAsBruno(page)
     await tab(page, 'Explorar').click()
     const grid = page.getByRole('list', { name: 'Títulos' }).getByRole('link')
     await expect(grid.first()).toBeVisible()
-    const retry = page.getByRole('button', { name: 'Tentar de novo' })
 
-    // A slow read: the grid says it is taking long.
+    // A slow read: the shapes in the grid, and nothing about the wait.
+    await page.clock.install()
     const { promise, resolve } = Promise.withResolvers<void>()
+    let asked = 0
     await page.route('**/_serverFn/**', async (route) => {
-      if (gridRead(route, 'Drama')) await promise
+      if (gridRead(route, 'Drama')) {
+        asked += 1
+        await promise
+      }
       await route.continue()
     })
     try {
       await pick(page, 'Gênero', 'Drama')
-      await expect(page.getByText('A busca está demorando')).toBeVisible({
-        timeout: 10_000,
-      })
-      await expect(retry).toBeVisible()
+      await expect.poll(() => asked).toBe(1)
+      await page.clock.fastForward(9000)
+      await expect(grid).toHaveCount(0)
+      await expect(page.getByText(/demorando|Tentar de novo/)).toHaveCount(0)
       await expect(tab(page, 'Explorar')).toBeVisible()
-      await snap(page, info, 'explorar-demorando')
+      await snap(page, info, 'explorar-lento')
     } finally {
       resolve()
     }
-    await expect(page.getByText('A busca está demorando')).toHaveCount(0)
     await expect(grid.first()).toBeVisible()
+    expect(asked).toBe(1)
     await page.unrouteAll({ behavior: 'wait' })
 
-    // A failed read: the message and Tentar de novo, in the shell, never
-    // a skeleton for good.
-    let failing = true
+    // A failed read, asked once more: the error page, in the shell.
     await page.route('**/_serverFn/**', (route) =>
-      failing && route.request().method() === 'GET'
+      route.request().method() === 'GET'
         ? route.fulfill({ status: 500, body: 'down' })
         : route.continue(),
     )
     await pick(page, 'Onde assistir', 'Netflix')
-    await expect(retry).toBeVisible({ timeout: 15_000 })
+    const error = page.getByRole('alert')
+    await expect(
+      error.getByRole('heading', { name: 'Esta página não abriu' }),
+    ).toBeVisible()
+    await expect(error.getByRole('button')).toHaveCount(0)
     await expect(tab(page, 'Explorar')).toBeVisible()
-    await snap(page, info, 'explorar-falhou')
     await expect(page.locator('main[aria-busy="true"]')).toHaveCount(0)
-    failing = false
-    await retry.click()
-    await expect(retry).toHaveCount(0)
-    await expect(grid.first()).toBeVisible()
+    await snap(page, info, 'explorar-falhou')
   },
 )
 

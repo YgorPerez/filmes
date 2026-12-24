@@ -121,12 +121,26 @@ export const FavoritesPhonePicked = {
   },
 }
 
+const UNREAD = {
+  ...VOTED,
+  choices: async () => Promise.reject(new Error('no answer')),
+}
+
 const NONE: readonly FavoriteTitle[] = []
 
 /** With no Nota, the most voted titles. */
 export const FavoritesPhoneWithoutRatings = {
   ...phone,
   render: () => <Picker television={false} source={VOTED} favorites={NONE} />,
+}
+
+/** The titles did not come: a line in their place, with nothing to press (#3170). */
+export const FavoritesPhoneUnread = {
+  ...phone,
+  render: () => <Picker television={false} source={UNREAD} />,
+  play: async ({ canvas }: Play) => {
+    await canvas.findByText('Os títulos não abriram.')
+  },
 }
 
 /** All four taken: a tap asks which one leaves. */

@@ -20,17 +20,17 @@ import { filtersOn, gallerySearch, type GallerySearch } from './filter-query'
 import type { Filters } from './discovery'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
-import { ToggleGroup, ToggleGroupItem } from './ui/toggle-group'
+import { TriSeat } from './tri-seat'
 
 // Explorar's chip row on the phone and the TV (#2154, map #2146; #2716,
 // spec #2709 D5): the same row the web draws, in `EXPLORE_ROW`'s order,
 // from the chrome the server sends with the cards: the kind, the
 // Destaques (Lançamentos, then the shelves), the quick filters and the
 // chips of what is on. A facet chip (Gênero, Década, Nota mínima,
-// Onde assistir, Já vi) opens that facet's full screen, as
+// Onde assistir) opens that facet's full screen, as
 // Filtros opens the facets (#2770, spec #2709 D7), and Back from it comes
-// back here; a kind, a Destaque or a removable chip applies its query at
-// once. Every chip is a seat (DESIGN.md), and the row scrolls sideways: under
+// back here; a kind, a Destaque, Já vi (#3173) or a removable chip applies
+// its query at once. Every chip is a seat (DESIGN.md), and the row scrolls sideways: under
 // the finger on the phone, with the focus on the TV, as Início's rows do
 // (#2807). Dar notas opens the row (`RateChip`, #2970) and stays in place
 // while the chips scroll. Filtros and Ordenar sit beside the search
@@ -124,7 +124,7 @@ export function ExploreChips({
   // start on, the TV's focus starts there too, or on the first facet: a chip
   // out of the row's sight would take the focus unseen (#2807).
   const on = [...(chrome.highlights ?? []), ...chrome.shelves].find(
-    (item) => item.on,
+    (item) => item.on || item.state === 'exclude',
   )
   const start =
     chrome.quick.find(({ id }) => QUICK_FACETS[id] === returned)?.id ??
@@ -154,30 +154,49 @@ export function ExploreChips({
       </Seat>
     </View>
   )
-  // A facet chip opens its facet's full screen (#2770), the values there.
-  const facets = chrome.quick.map((chip) => (
-    <Seat
-      key={chip.id}
-      preferred={chip.id === start}
-      onLayout={revealed(chip.id)}
-      selected={chip.on}
-      onPress={() => facet(QUICK_FACETS[chip.id])}
-      label={chip.text}
-    >
-      {chip.text} ›
-    </Seat>
-  ))
+  /** A chip a press takes one step along the cycle (#3172, #3173). */
+  const cycle = (item: ExploreChoice) => (
+    <TriSeat
+      key={item.key}
+      label={item.label}
+      state={item.state ?? (item.on ? 'include' : 'none')}
+      preferred={item.key === start}
+      onLayout={revealed(item.key)}
+      onPress={() => go(item.next, item.key)}
+    />
+  )
+  // A facet chip opens its facet's full screen (#2770), the values there;
+  // Já vi goes around in place.
+  const facets = chrome.quick.map(({ next, ...chip }) =>
+    next ? (
+      cycle({ key: chip.id, label: chip.text, on: chip.on, next })
+    ) : (
+      <Seat
+        key={chip.id}
+        preferred={chip.id === start}
+        onLayout={revealed(chip.id)}
+        selected={chip.on}
+        onPress={() => facet(QUICK_FACETS[chip.id])}
+        label={chip.text}
+      >
+        {chip.text} ›
+      </Seat>
+    ),
+  )
   const parts: Record<ExploreRowPart, ReactNode> = {
     // Cached responses from before the top row have no kinds.
     kinds: chrome.kinds && (
-      <Kinds key="kinds" kinds={chrome.kinds} go={go} revealed={revealed} />
+      <View
+        accessibilityLabel={EXPLORE_WORDS.kinds}
+        className="flex-row items-center gap-2"
+      >
+        {chrome.kinds.map(cycle)}
+      </View>
     ),
     highlights: (chrome.highlights ?? []).map((item) =>
       choice(item, () => open(highlightFilters(item.next, filters))),
     ),
-    shelves: chrome.shelves.map((item) =>
-      choice(item, () => go(item.next, item.key)),
-    ),
+    shelves: chrome.shelves.map(cycle),
     quick: facets,
     active: chrome.active.map((chip) => (
       <Seat
@@ -329,48 +348,5 @@ export function RateChip({
         {words}
       </Text>
     </Button>
-  )
-}
-
-/** Todos, Filmes, Séries and Anime (#2714): one of them, a ToggleGroup
- * (#2748), the row's first part. Pressing the one that is on opens it
- * again, as before; with a Destaque of its own on, none is. */
-function Kinds({
-  kinds,
-  go,
-  revealed,
-}: {
-  revealed: (key: string) => ((event: LayoutChangeEvent) => void) | undefined
-  kinds: readonly ExploreChoice[]
-  go: (next: GallerySearch) => void
-}) {
-  const on = kinds.find((item) => item.on)
-  return (
-    <View accessibilityLabel={EXPLORE_WORDS.kinds}>
-      <ToggleGroup
-        type="single"
-        size="seat"
-        value={on?.key}
-        onValueChange={(key) => {
-          const item = kinds.find((kind) => kind.key === key) ?? on
-          if (item) go(item.next)
-        }}
-        className="flex-nowrap"
-      >
-        {kinds.map((item) => (
-          <ToggleGroupItem
-            key={item.key}
-            value={item.key}
-            onLayout={revealed(item.key)}
-            accessibilityLabel={item.label + (item.on ? ', ligado' : '')}
-          >
-            <Text>
-              {item.on ? '✓ ' : ''}
-              {item.label}
-            </Text>
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
-    </View>
   )
 }

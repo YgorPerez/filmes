@@ -5,6 +5,7 @@ import { screenOpening } from './app-openings'
 import { PageSkeleton } from './page-skeleton'
 import { Choice, label, link, primaryLabel } from './access'
 import { body, alert } from './cinema'
+import { NotOpened, WaysOut } from './not-opened'
 import { BackLink, PageTitle, SectionTitle } from './page-parts'
 import { optionRowLabel } from './player-options'
 import { TextField } from './text-field'
@@ -58,6 +59,7 @@ function useGuest({ send, initial, exit }: Props) {
   const [view, show] = useState<Invitation>()
   const [error, warn] = useState('')
   const [expired, end] = useState(false)
+  const [unopened, stay] = useState(false)
   const [busy, wait] = useState(!!initial)
   const [session] = useState(() =>
     guestSession(send, (response) => {
@@ -68,6 +70,7 @@ function useGuest({ send, initial, exit }: Props) {
         return
       }
       warn(response.error)
+      stay(!!response.unopened)
       if (response.expired) {
         end(true)
         show(undefined)
@@ -94,6 +97,7 @@ function useGuest({ send, initial, exit }: Props) {
     busy,
     error,
     expired,
+    unopened: unopened && !!initial && !view,
     post,
     close: () => {
       session.exit()
@@ -120,7 +124,7 @@ const main = (name: string, press: () => void) => (
 )
 
 export function InvitationScreen(props: Props) {
-  const { view, post, busy, expired, error, close } = useGuest(props)
+  const { view, post, busy, expired, unopened, error, close } = useGuest(props)
   const scroll = useRef<ScrollNode>(null)
   const go = (step: InvitationStep) => {
     if (view) post({ path: invitationStep(view.path, step) })
@@ -134,6 +138,11 @@ export function InvitationScreen(props: Props) {
   useEffect(() => {
     if (view) scroll.current?.scrollTo({ y: 0, animated: false })
   }, [view])
+  const page = !busy && unopened && (
+    <WaysOut value={{ home: close }}>
+      <NotOpened again={() => post({ path: props.initial })} />
+    </WaysOut>
+  )
   return (
     <Modal visible onRequestClose={back}>
       <BarRoom className="bg-canvas">
@@ -147,45 +156,52 @@ export function InvitationScreen(props: Props) {
           }
           keyboardShouldPersistTaps="handled"
         >
-          {!!view?.step && (
-            <BackLink label="Voltar aos meus filmes" onPress={() => go('')} />
+          {page || (
+            <>
+              {!!view?.step && (
+                <BackLink
+                  label="Voltar aos meus filmes"
+                  onPress={() => go('')}
+                />
+              )}
+              <PageTitle>{view?.selected || 'Entrar pelo convite'}</PageTitle>
+              {!!error && (
+                <Text className={alert} accessibilityRole="alert">
+                  {error}
+                </Text>
+              )}
+              {busy && !view && (
+                <PageSkeleton shape="list" poster={props.posterWidth} />
+              )}
+              {busy && !!view && <Text className={body}>Aguarde…</Text>}
+              {view ? (
+                <Step
+                  key={view.step + view.selected + view.version}
+                  view={view}
+                  go={go}
+                  post={post}
+                  tv={props.tv}
+                  posterWidth={props.posterWidth}
+                />
+              ) : (
+                !busy &&
+                !expired && (
+                  <Entry initial={props.initial} post={post} tv={props.tv} />
+                )
+              )}
+              {!expired && !!(view || props.initial) && (
+                <Choice quiet onPress={browser}>
+                  <Text className={link}>Continuar no navegador</Text>
+                </Choice>
+              )}
+              <Choice quiet onPress={close}>
+                <Text className={link}>Sair do convite</Text>
+              </Choice>
+              <Choice quiet onPress={() => props.report(view?.child)}>
+                <Text className={link}>{optionRowLabel('report')}</Text>
+              </Choice>
+            </>
           )}
-          <PageTitle>{view?.selected || 'Entrar pelo convite'}</PageTitle>
-          {!!error && (
-            <Text className={alert} accessibilityRole="alert">
-              {error}
-            </Text>
-          )}
-          {busy && !view && (
-            <PageSkeleton shape="list" poster={props.posterWidth} />
-          )}
-          {busy && !!view && <Text className={body}>Aguarde…</Text>}
-          {view ? (
-            <Step
-              key={view.step + view.selected + view.version}
-              view={view}
-              go={go}
-              post={post}
-              tv={props.tv}
-              posterWidth={props.posterWidth}
-            />
-          ) : (
-            !busy &&
-            !expired && (
-              <Entry initial={props.initial} post={post} tv={props.tv} />
-            )
-          )}
-          {!expired && !!(view || props.initial) && (
-            <Choice quiet onPress={browser}>
-              <Text className={link}>Continuar no navegador</Text>
-            </Choice>
-          )}
-          <Choice quiet onPress={close}>
-            <Text className={link}>Sair do convite</Text>
-          </Choice>
-          <Choice quiet onPress={() => props.report(view?.child)}>
-            <Text className={link}>{optionRowLabel('report')}</Text>
-          </Choice>
         </ScrollView>
       </BarRoom>
     </Modal>

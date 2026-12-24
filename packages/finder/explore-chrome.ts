@@ -22,7 +22,14 @@ import {
   type OtherFilter,
 } from './filter-query.ts'
 import { EXPLORE_WORDS } from './explore-words.ts'
-import { KIND_CHOICES } from './kind-choices.ts'
+import {
+  GALLERY_KINDS,
+  KIND_WORDS,
+  kindFields,
+  kindFieldsOf,
+  kindStateOf,
+  type KindState,
+} from './kind-choices.ts'
 
 export {
   EXPLORE_WORDS,
@@ -84,6 +91,9 @@ export type ExploreQuickChip = {
   /** One value at a time: the first choice is "any". */
   readonly single: boolean
   readonly choices: ReadonlyArray<ExploreChoice>
+  /** Where a tap leads: the chip goes around its choices in place (Já vi,
+   * #3173). None, a tap opens them. */
+  readonly next?: GallerySearch
   /** A line under the choices (the services' source). */
   readonly foot?: string
 }
@@ -131,25 +141,10 @@ export type ExploreChrome = {
 
 type QuickGroup = 'genres' | 'decades' | 'services'
 
-/** The query with a Destaque's value turned on, or off when it is on; an
- * excluded value turns into an included one. */
-function quickToggled(
-  search: GallerySearch,
-  group: 'awards' | 'curatedLists',
-  value: string,
-): GallerySearch {
-  const state = galleryListState(search)
-  const { [value]: now, ...others } = state[group] ?? {}
-  return withListState(search, {
-    ...state,
-    [group]: now === 'include' ? others : { ...others, [value]: 'include' },
-  })
-}
-
 /** The query with the list value one step along the cycle. */
 function cycled(
   search: GallerySearch,
-  group: QuickGroup,
+  group: QuickGroup | 'awards' | 'curatedLists',
   value: string,
 ): GallerySearch {
   const state = galleryListState(search)
@@ -161,15 +156,30 @@ function cycled(
   })
 }
 
-/** The query with a single value set, or dropped when it is `undefined`. */
-export function withValue<K extends 'nota' | 'visto'>(
+/** The state of a filter of one value (#3173): `value` on it, or neither. */
+const singleState = (
   search: GallerySearch,
-  key: K,
-  value: GallerySearch[K],
-): GallerySearch {
-  const { [key]: _gone, ...rest } = search
-  return value === undefined ? rest : { ...rest, [key]: value }
-}
+  key: 'nota' | 'maior_nota',
+  value: number | 'sim',
+): TriState =>
+  search[key] === value
+    ? 'include'
+    : search[`sem-${key}`] === value
+      ? 'exclude'
+      : 'none'
+
+/** The query with that filter at `state` of `value`, and at nothing else. */
+const withSingle = (
+  search: GallerySearch,
+  key: 'nota' | 'maior_nota',
+  value?: number | 'sim',
+  state: TriState = 'none',
+) =>
+  gallerySearch({
+    ...search,
+    [key]: state === 'include' ? value : undefined,
+    [`sem-${key}`]: state === 'exclude' ? value : undefined,
+  })
 
 /** A list group's values as choices: each on when it is included; a value
  * on that the options do not list comes first, by its own name. */
@@ -243,24 +253,30 @@ export function serviceChoices(
   ]
 }
 
+/** Nota mínima's values: a second tap on one means below it (#3173). */
 export const ratingChoices = (search: GallerySearch): ExploreChoice[] => [
   {
     key: 'todas',
     label: EXPLORE_WORDS.any,
-    on: search.nota === undefined,
-    next: withValue(search, 'nota', undefined),
+    on: search.nota === undefined && search['sem-nota'] === undefined,
+    next: withSingle(search, 'nota'),
   },
-  ...GALLERY_RATINGS.map((n) => ({
-    key: String(n),
-    label: EXPLORE_WORDS.ratingOf(n),
-    chip: EXPLORE_WORDS.chips.nota(n),
-    on: search.nota === n,
-    next: withValue(search, 'nota', search.nota === n ? undefined : n),
-  })),
+  ...GALLERY_RATINGS.map((n) => {
+    const state = singleState(search, 'nota', n)
+    return {
+      key: String(n),
+      label: EXPLORE_WORDS.ratingOf(n),
+      chip: EXPLORE_WORDS.chips[state === 'exclude' ? 'below' : 'nota'](n),
+      on: state === 'include',
+      state,
+      next: withSingle(search, 'nota', n, nextTriState(state)),
+    }
+  }),
 ]
 
-export const seenChoices = (search: GallerySearch): ExploreChoice[] =>
-  (
+export const seenChoices = (search: GallerySearch): ExploreChoice[] => {
+  const { visto: _, ...rest } = search
+  return (
     [
       [undefined, EXPLORE_WORDS.seenAny],
       ['sim', EXPLORE_WORDS.seenYes],
@@ -270,12 +286,24 @@ export const seenChoices = (search: GallerySearch): ExploreChoice[] =>
     key: value ?? 'tanto-faz',
     label,
     on: search.visto === value,
-    next: withValue(
-      search,
-      'visto',
-      search.visto === value ? undefined : value,
-    ),
+    next:
+      value === undefined || search.visto === value
+        ? rest
+        : { ...rest, visto: value },
   }))
+}
+
+/** Já vi as a chip of the row (#3173): "Já vi", "Não vi", off, by tapping
+ * it, its words the one that is on. */
+export function seenChip(search: GallerySearch) {
+  const choices = seenChoices(search)
+  const at = choices.findIndex((choice) => choice.on)
+  return {
+    text: at > 0 ? choices[at]!.label : EXPLORE_WORDS.seenYes,
+    on: at > 0,
+    next: choices[(at + 1) % choices.length]!.next,
+  }
+}
 
 /** The choices a chip counts: those on, those a list leaves out, and never
  * the one that is the filter off. */
@@ -304,8 +332,12 @@ export function chipWords<S>(
 
 /** Limpar on Filtros' first screen: every filter off, keeping the kind, the
  * order and the words. */
-export const unfiltered = ({ tipo, ordem, q }: GallerySearch) =>
-  gallerySearch({ tipo, ordem, q })
+export const unfiltered = (search: GallerySearch) =>
+  gallerySearch({
+    ...kindFields(search),
+    ordem: search.ordem,
+    q: search.q,
+  })
 
 /** The order's choices: the default one is never written. */
 export function sortChoices(
@@ -332,6 +364,8 @@ export function chipLabel(
   switch (key) {
     case 'nota':
       return chips.nota(search.nota ?? 0)
+    case 'sem-nota':
+      return chips.below(search['sem-nota'] ?? 0)
     case 'votos':
       return chips.votos(search.votos ?? 0)
     case 'classificacao':
@@ -347,6 +381,7 @@ export function chipLabel(
     case 'lista':
       return EXPLORE_WORDS.watchlist
     case 'maior_nota':
+    case 'sem-maior_nota':
       return EXPLORE_WORDS.topRated(topRated)
   }
 }
@@ -366,6 +401,9 @@ export const otherChips = (
     return {
       key,
       label: chipLabel(key, search, topRated),
+      // "Nota abaixo de 7" says it by itself.
+      state:
+        key === 'sem-maior_nota' ? ('exclude' as const) : ('single' as const),
       without: without as GallerySearch,
     }
   })
@@ -379,10 +417,16 @@ export function moreOn(search: GallerySearch): number {
       (n, group) => n + Object.keys(state[group] ?? {}).length,
       0,
     ) +
-    (search.nota === undefined ? 0 : 1) +
+    (search.nota === undefined && search['sem-nota'] === undefined ? 0 : 1) +
     (search.visto === undefined ? 0 : 1)
   return filtersOn(search) - shown
 }
+
+/** What the toast says of a filter that went. */
+const removedWords = (label: string, state: ExploreActiveChip['state']) =>
+  state === 'exclude'
+    ? LIST_FILTERS.removedExcluded(label)
+    : LIST_FILTERS.removed(label)
 
 /** Each list value on as a chip: its name from the options, or the value. */
 function listChips(
@@ -400,10 +444,7 @@ function listChips(
         label,
         state: side,
         without: withListState(search, { ...state, [group]: rest }),
-        removed:
-          side === 'include'
-            ? LIST_FILTERS.removed(label)
-            : LIST_FILTERS.removedExcluded(label),
+        removed: removedWords(label, side),
       }
     }),
   )
@@ -411,7 +452,7 @@ function listChips(
 
 /** A quick chip with what it says of its choices. */
 function quickChip(
-  chip: Omit<ExploreQuickChip, 'text' | 'on'>,
+  chip: Omit<ExploreQuickChip, 'text' | 'on' | 'next'>,
 ): ExploreQuickChip {
   const on = chosenOf(chip.choices, chip.single)
   return {
@@ -428,11 +469,12 @@ export function quickOver(
   chips: readonly ExploreQuickChip[],
   search: GallerySearch,
 ): ExploreQuickChip[] {
-  return chips.flatMap((chip) => {
-    if (chip.id === 'rating')
-      return quickChip({ ...chip, choices: ratingChoices(search) })
-    if (chip.id === 'seen')
-      return quickChip({ ...chip, choices: seenChoices(search) })
+  // Filtros has room for Já vi written out: no `next` there (#3173).
+  return chips.flatMap(({ id, name, single }) => {
+    if (id === 'rating')
+      return quickChip({ id, name, single, choices: ratingChoices(search) })
+    if (id === 'seen')
+      return quickChip({ id, name, single, choices: seenChoices(search) })
     return []
   })
 }
@@ -474,7 +516,10 @@ function quickChips(
             false,
             words.justWatch,
           ),
-          chip('seen', words.seenYes, seenChoices(search), true),
+          {
+            ...chip('seen', words.seenYes, seenChoices(search), true),
+            ...seenChip(search),
+          },
         ]
       : []),
   ]
@@ -541,7 +586,7 @@ function highlightChrome(
   { arrivals }: { arrivals: boolean },
 ): ExploreChrome {
   return {
-    kinds: kindChoices({}).map((choice) => ({ ...choice, on: false })),
+    kinds: kindChoices({}),
     highlights: highlightChoices(highlight, { arrivals }),
     shelves: shelfChoices({}, options.topRated.size),
     quick: [],
@@ -561,45 +606,70 @@ function activeChips(
     ...others.map((chip) => ({
       key: chip.key,
       label: chip.label,
-      state: 'single' as const,
+      state: chip.state,
       without: chip.without,
-      removed: LIST_FILTERS.removed(chip.label),
+      removed: removedWords(chip.label, chip.state),
     })),
   ]
 }
 
-/** Each Destaque changes only its own criterion, including the top-rated cutoff. */
+/** Each Destaque goes around the cycle by itself (#3173), the top-rated
+ * cutoff too, and changes only its own criterion. */
 export function shelfChoices(
   search: GallerySearch,
   topRated: number,
 ): ExploreChoice[] {
-  const state = galleryListState(search)
-  const top = search.maior_nota === 'sim'
+  const lists = galleryListState(search)
   return [
-    ...HIGHLIGHTS.map(({ label, group, value }) => ({
-      key: value,
-      label,
-      on: state[group]?.[value] === 'include',
-      next: quickToggled(search, group, value),
-    })),
-    {
-      key: 'maior_nota',
-      label: EXPLORE_WORDS.topRated(topRated),
-      on: top,
-      next: gallerySearch({ ...search, maior_nota: top ? undefined : 'sim' }),
-    },
+    ...HIGHLIGHTS.map(({ label, group, value }) => {
+      const state = lists[group]?.[value] ?? 'none'
+      return {
+        key: value,
+        label,
+        on: state === 'include',
+        state,
+        next: cycled(search, group, value),
+      }
+    }),
+    topRatedChoice(search, topRated),
   ]
 }
 
-/** Todos, Filmes, Séries and Anime (#2713): the query of each kind, the
- * page's own on. */
-export const kindChoices = (search: GallerySearch): ExploreChoice[] =>
-  KIND_CHOICES.map(([label, tipo]) => ({
-    key: tipo ?? 'todos',
-    label,
-    on: search.tipo === tipo,
-    next: gallerySearch({ ...search, tipo }),
-  }))
+/** The Top 250, with how many it is. */
+export function topRatedChoice(search: GallerySearch, topRated: number) {
+  const state = singleState(search, 'maior_nota', 'sim')
+  return {
+    key: 'maior_nota',
+    label: EXPLORE_WORDS.topRated(topRated),
+    on: state === 'include',
+    state,
+    next: withSingle(search, 'maior_nota', 'sim', nextTriState(state)),
+  }
+}
+
+/** Filmes, Séries and Anime (#3172): each leads to the query with it one
+ * step along the cycle, the others as they are. `kinds` are the ones on
+ * now, none where the list under the row is of no kind (the Sagas). */
+export const kindChoices = (
+  search: GallerySearch,
+  kinds: KindState = kindStateOf(search),
+): ExploreChoice[] =>
+  GALLERY_KINDS.map((kind) => {
+    const { [kind]: state = 'none', ...others } = kinds
+    const next = nextTriState(state)
+    return {
+      key: kind,
+      label: KIND_WORDS[kind],
+      on: state === 'include',
+      state,
+      next: gallerySearch({
+        ...search,
+        tipo: undefined,
+        'sem-tipo': undefined,
+        ...kindFieldsOf(next === 'none' ? others : { ...others, [kind]: next }),
+      }),
+    }
+  })
 
 /** Lançamentos and Chegou as Destaques (#2715): each leads to Explorar
  * with its list, and a second tap back to the plain one. Chegou only when

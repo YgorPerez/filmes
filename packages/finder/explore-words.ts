@@ -1,6 +1,5 @@
 import { listed } from './words.ts'
 import { SORT_LABELS } from './filter-options.ts'
-import { KIND_WORDS } from './kind-choices.ts'
 
 // The words of Explorar's chips (#2154), apart from their builder so a
 // page's entry chunk can say them without it. Client-safe.
@@ -34,6 +33,7 @@ export const EXPLORE_WORDS = {
   /** The chips of the filters that are not a list (#1102). */
   chips: {
     nota: (n: number) => `Nota ${n.toLocaleString('pt-BR')}+`,
+    below: (n: number) => `Nota abaixo de ${n.toLocaleString('pt-BR')}`,
     votos: (n: number) =>
       n >= 1000
         ? `${thousands(n / 1000)} mil+ votos`
@@ -71,11 +71,13 @@ export const EXPLORE_WORDS = {
   quick: 'Rápidos',
   /** Filtros' last section: the facets that are not open above it. */
   moreFilters: 'Mais filtros',
-  ...KIND_WORDS,
   kinds: 'Tipo de título',
-  /** A group runs the Recomendação of one kind (#2713): under Todos and
-   * Anime, of films. */
-  groupFilms: 'Em grupo, Todos e Anime mostram a Recomendação de filmes.',
+  /** A group runs the Recomendação of one kind (#2713), said when the kinds
+   * on ask for both. */
+  groupKind: {
+    filme: 'Em grupo, a lista é de um tipo só: aqui, filmes.',
+    serie: 'Em grupo, a lista é de um tipo só: aqui, séries.',
+  },
   /** The editorial shelves (#658): a row of links, and their filters. */
   shelves: 'Destaques',
   /** The Destaques that are lists of their own (#2715): the Lançamentos

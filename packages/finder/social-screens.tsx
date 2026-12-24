@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Platform, ScrollView, Text, View } from 'react-native'
+import { NotOpened } from './not-opened'
 import { Choice, dangerLabel, label, primaryLabel } from './access'
 import { body } from './cinema'
 import { More } from './card-menu'
@@ -178,7 +179,7 @@ export function ProfileScreen({
           ]),
     [nav.account, handle, asFollower, readOwn],
   )
-  const { value, reload } = useRead(read)
+  const { value, reload, again } = useRead(read)
   const wayBack = <BackLink label={from} onPress={back} />
   if (value === 'busy')
     return (
@@ -187,22 +188,16 @@ export function ProfileScreen({
         <Busy />
       </>
     )
-  if (value === 'failed' || value === 'missing')
+  if (value === 'failed') return <NotOpened again={again} />
+  if (value === 'missing')
     return (
       <>
         {wayBack}
         <Failed>
-          {value === 'failed'
-            ? 'Não foi possível abrir o Perfil. Tente de novo.'
-            : own
-              ? 'Esta Pessoa ainda não tem Perfil no Finder.'
-              : 'Este Perfil não existe ou você não pode vê-lo.'}
+          {own
+            ? 'Esta Pessoa ainda não tem Perfil no Finder.'
+            : 'Este Perfil não existe ou você não pode vê-lo.'}
         </Failed>
-        {value === 'failed' && (
-          <Choice onPress={reload}>
-            <Text className={label}>Tentar novamente</Text>
-          </Choice>
-        )}
       </>
     )
   const [view, history] = value
@@ -341,7 +336,8 @@ export function FollowsScreen({
     () => nav.account.follows(handle, side),
     [nav.account, handle, side],
   )
-  const { value } = useRead(read)
+  const { value, again } = useRead(read)
+  if (value === 'failed') return <NotOpened again={again} />
   return (
     <>
       <BackLink label={from} onPress={back} />
@@ -353,9 +349,7 @@ export function FollowsScreen({
             : `${name} segue`}
       </PageTitle>
       {value === 'busy' && <Busy />}
-      {(value === 'failed' || value === 'missing') && (
-        <Failed>Não foi possível abrir a lista.</Failed>
-      )}
+      {value === 'missing' && <Failed>Não foi possível abrir a lista.</Failed>}
       {typeof value === 'object' && value.list.people.length === 0 && (
         <Text className={body}>Ninguém por aqui ainda.</Text>
       )}
@@ -391,7 +385,7 @@ export function ReactionsScreen({
     () => nav.account.reactions(target),
     [nav.account, target],
   )
-  const { value, reload } = useRead(read)
+  const { value, reload, again } = useRead(read)
   const act = useAct(nav.account)
   const [text, setText] = useState('')
   async function heart(on: boolean) {
@@ -406,6 +400,7 @@ export function ReactionsScreen({
   async function remove(id: string) {
     if (await act.run('comentario-apagar', { id })) reload()
   }
+  if (value === 'failed') return <NotOpened again={again} />
   if (typeof value !== 'object')
     return (
       <>
