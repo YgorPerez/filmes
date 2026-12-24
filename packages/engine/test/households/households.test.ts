@@ -740,7 +740,8 @@ test('debrid: never puts the key in an error, and every key goes with the Casa w
 })
 
 /** users.sqlite as it was while a Casa kept one key (#3447): one row per
- * Casa, and the mark of the activation in its document. */
+ * Casa, and the mark of the activation in its document. The opens through the
+ * Chaves do Finder (#3452) came after. */
 function oneKeyPerHousehold(path: string, activated: string) {
   const db = new DatabaseSync(path)
   try {
@@ -760,6 +761,7 @@ function oneKeyPerHousehold(path: string, activated: string) {
       INSERT INTO household_debrid
       SELECT household, service, configured_on, nonce, tag, ciphertext FROM several;
       DROP TABLE several;
+      DROP TABLE platform_key_opens;
     `)
     const file = `households/${activated}.md`
     const mark = db
@@ -776,8 +778,10 @@ function oneKeyPerHousehold(path: string, activated: string) {
       ),
       file,
     )
-    db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(version)
-    db.exec(`PRAGMA user_version = ${version - 1}`)
+    db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
+      version - 1,
+    )
+    db.exec(`PRAGMA user_version = ${version - 2}`)
   } finally {
     db.close()
   }

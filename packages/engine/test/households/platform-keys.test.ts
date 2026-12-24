@@ -2,11 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, test } from 'vite-plus/test'
 import {
+  countPlatformOpen,
   createHousehold,
   deleteHousehold,
   exportData,
   exportMyData,
   movePlatformKey,
+  nightlyBackup,
   playbackCredential,
   playbackHouseholds,
   playsThroughDebrid,
@@ -208,7 +210,7 @@ test('nobody but an admin authorizes a Casa, and an unknown one is refused', asy
 })
 
 test.skipIf(!onSqlite)(
-  'neither the keys nor the authorizations go in the export or in "Baixar meus dados"',
+  'neither the keys, the authorizations nor the counts go in the export or in "Baixar meus dados"',
   async () => {
     const f = useFixture()
     const as = await asAdmin(f)
@@ -232,6 +234,7 @@ test.skipIf(!onSqlite)(
     const before = await exported('before')
     await save(f, as, 'torbox')
     await f.ok(authorize(CASA), {}, as)
+    await opened(f, '2026-11-20')
     expect(await exported('after')).toEqual(before)
   },
 )
@@ -295,4 +298,94 @@ test('without the authorization, Reprodução liberada or the secret, no Casa pl
   expect(
     await f.run(playbackCredential(CASA, ['bruno'], null), ENV, AS_BRUNO),
   ).toMatchObject({ output: { error: { reason: 'playback_off' } } })
+})
+
+const opened = (f: Fixture, day: string, household = CASA) =>
+  f.ok(countPlatformOpen(household), { FILMES_HOJE: day })
+
+/** What the admins read of each Casa's opens on `day`, by its slug. */
+const opens = async (f: Fixture, as: RunOptions, day = '2026-11-20') =>
+  Object.fromEntries(
+    (await f.ok(playbackHouseholds, { FILMES_HOJE: day }, as)).map((casa) => [
+      casa.household,
+      casa.platformOpens,
+    ]),
+  )
+
+test('the opens of a Casa through the Chave do Finder count by day, the latest first, and only an admin reads them', async () => {
+  const f = useFixture()
+  const as = await asAdmin(f)
+  // Not authorized, or no Casa at all: nothing to count.
+  await opened(f, '2026-11-18')
+  await opened(f, '2026-11-18', 'nenhuma')
+  expect(await opens(f, as)).toEqual({ [CASA]: [] })
+
+  await f.ok(authorize(CASA), {}, as)
+  for (const day of ['2026-11-19', '2026-11-20', '2026-11-20'])
+    await opened(f, day)
+  const counted = [
+    { day: '2026-11-20', opens: 2 },
+    { day: '2026-11-19', opens: 1 },
+  ]
+  expect(await opens(f, as)).toEqual({ [CASA]: counted })
+
+  // The admin who takes the key back, or stops the Casa, still sees why.
+  await f.ok(authorize(CASA, false), {}, as)
+  await f.ok(setHouseholdPlayback({ household: CASA, enabled: false }), {}, as)
+  expect(await opens(f, as)).toEqual({ [CASA]: counted })
+
+  const other = await signUp(f, 'other-sub', 'Outra Pessoa')
+  for (const who of [other.as, { owner: 'bruno' }])
+    expect(await f.run(playbackHouseholds, {}, who)).toMatchObject({
+      output: { error: { reason: 'not_admin' } },
+    })
+})
+
+test('the opens of more than 90 days ago are gone with the next one', async () => {
+  const f = useFixture()
+  const as = await asAdmin(f)
+  await f.ok(authorize(CASA), {}, as)
+  await opened(f, '2026-08-21')
+  await opened(f, '2026-08-22')
+  const kept = { day: '2026-08-22', opens: 1 }
+  expect(await opens(f, as)).toEqual({ [CASA]: [kept] })
+
+  await opened(f, '2026-11-20')
+  // Read as of August: what is still kept, not what the page leaves out.
+  expect(await opens(f, as, '2026-08-22')).toEqual({
+    [CASA]: [{ day: '2026-11-20', opens: 1 }, kept],
+  })
+})
+
+test.skipIf(!onSqlite)(
+  'the opens of more than 90 days ago are gone after the night, even when nobody plays',
+  async () => {
+    const f = useFixture()
+    const as = await asAdmin(f)
+    await f.ok(authorize(CASA), {}, as)
+    await opened(f, '2026-08-21')
+    await opened(f, '2026-08-22')
+    // With no clone to export to, the night goes no further than the copy.
+    await f.run(nightlyBackup, { FILMES_BACKUPS: join(f.root, 'backups') })
+    expect(await opens(f, as, '2026-08-22')).toEqual({
+      [CASA]: [{ day: '2026-08-22', opens: 1 }],
+    })
+  },
+)
+
+test('a deleted Casa takes its opens with it', async () => {
+  const f = useFixture()
+  const as = await asAdmin(f)
+  const bruno = { owner: 'bruno' }
+  const { household } = await f.ok(createHousehold({ name: 'Nova' }), {}, bruno)
+  await f.ok(setHouseholdPlayback({ household, enabled: true }), {}, as)
+  await f.ok(authorize(household), {}, as)
+  await opened(f, '2026-11-20', household)
+  expect(await opens(f, as)).toMatchObject({ [household]: [{ opens: 1 }] })
+
+  await f.ok(deleteHousehold({ household }), {}, bruno)
+  // A play that was opening its file meanwhile leaves nothing behind.
+  await opened(f, '2026-11-20', household)
+  await f.ok(createHousehold({ name: 'Nova' }), {}, bruno)
+  expect(await opens(f, as)).toEqual({ [CASA]: [], [household]: [] })
 })

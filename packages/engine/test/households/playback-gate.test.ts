@@ -89,6 +89,7 @@ test('the admins list every Casa with the day it was let play; nobody else lists
       members: 1,
       enabledOn: '2026-11-20',
       platformKeyOn: null,
+      platformOpens: [],
     },
     {
       household: CASA,
@@ -96,6 +97,7 @@ test('the admins list every Casa with the day it was let play; nobody else lists
       members: 3,
       enabledOn: '2026-11-20',
       platformKeyOn: null,
+      platformOpens: [],
     },
   ])
   const other = await signUp(f, 'other-sub', 'Outra Pessoa')
@@ -164,7 +166,8 @@ test('the migration lets play the Casas that played before it: a debrid key or a
 /** users.sqlite as it was before #2610: no `household_playback`, its
  * migration and the ones after it, the Termos de reprodução's (#2611), the
  * Relatórios de falha's (#2925), the Casa's password and link (#3205), the
- * Chaves do Finder (#3448) and the several debrid keys (#3447), not applied.
+ * Chaves do Finder (#3448), the several debrid keys (#3447) and the opens
+ * through the Chaves do Finder (#3452), not applied.
  * The next engine applies them again. */
 function unmigrate(path: string) {
   const db = new DatabaseSync(path)
@@ -173,6 +176,7 @@ function unmigrate(path: string) {
       db.prepare('PRAGMA user_version').get()?.['user_version'],
     )
     db.exec('DROP TABLE platform_keys; DROP TABLE household_platform_key')
+    db.exec('DROP TABLE platform_key_opens')
     db.exec('DROP TABLE household_playback')
     db.exec('DROP TABLE household_passwords; DROP TABLE household_links')
     db.exec('ALTER TABLE accounts DROP COLUMN playback_terms_version')
@@ -181,9 +185,9 @@ function unmigrate(path: string) {
     db.exec('ALTER TABLE accounts DROP COLUMN failure_notice_closed_on')
     db.exec('ALTER TABLE accounts DROP COLUMN failure_reports_off_on')
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 5,
+      version - 6,
     )
-    db.exec(`PRAGMA user_version = ${version - 6}`)
+    db.exec(`PRAGMA user_version = ${version - 7}`)
   } finally {
     db.close()
   }

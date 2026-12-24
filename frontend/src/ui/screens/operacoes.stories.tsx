@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import type { Failure, KeptReport } from '@filmes/engine'
+import { expect } from 'storybook/test'
 import type { PlaybackHousehold } from '#/content/operations-page'
 import type { PlatformKeyStatuses } from '#/content/platform-keys'
 import type { EvaluationPanel, ReplayJob } from '#/platform/operations'
@@ -135,6 +136,7 @@ const CASAS: PlaybackHousehold[] = [
     members: 3,
     enabledOn: '2026-10-01',
     platformKeyOn: null,
+    platformOpens: [],
   },
   {
     household: 'casa-da-lia',
@@ -142,6 +144,7 @@ const CASAS: PlaybackHousehold[] = [
     members: 2,
     enabledOn: null,
     platformKeyOn: null,
+    platformOpens: [],
   },
 ]
 const STATUSES: PlatformKeyStatuses = {
@@ -256,6 +259,51 @@ export const ChavesDoFinder: StoryObj<typeof Operations> = {
         />
       </>
     ),
+  },
+}
+
+/** What each Casa opened through the Chave do Finder (#3452): one that uses it,
+ * its days open, one just authorized, and one that uses it no more. */
+export const AberturasPelaChave: StoryObj<typeof Operations> = {
+  args: {
+    children: (
+      <PlaybackSection
+        households={[
+          {
+            ...CASAS[0]!,
+            platformKeyOn: '2026-10-02',
+            platformOpens: [
+              { day: '2026-11-20', opens: 4 },
+              { day: '2026-11-19', opens: 1 },
+              { day: '2026-11-14', opens: 128 },
+            ],
+          },
+          {
+            ...CASAS[0]!,
+            household: 'abrigo',
+            name: 'Abrigo',
+            platformKeyOn: '2026-11-20',
+          },
+          {
+            ...CASAS[1]!,
+            platformOpens: [{ day: '2026-09-30', opens: 1 }],
+          },
+        ]}
+      />
+    ),
+  },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(
+      canvas.getByText('133 aberturas pela Chave do Finder em 90 dias'),
+    )
+    await expect(canvas.getByText('14 nov 2026')).toBeVisible()
+    await expect(canvas.getByText('128')).toBeVisible()
+    await expect(
+      canvas.getByText('Nenhuma abertura pela Chave do Finder em 90 dias'),
+    ).toBeVisible()
+    await expect(
+      canvas.getByText('1 abertura pela Chave do Finder em 90 dias'),
+    ).toBeVisible()
   },
 }
 

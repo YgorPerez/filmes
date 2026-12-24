@@ -37,6 +37,7 @@ import {
 } from '../../server/sources'
 import { processSignaling } from '../../server/signaling'
 import { playbackHistory, recordOutcome } from './playback-history'
+import { countOpen } from './platform-opens'
 import { playbackContextOf } from '../../server/playback-aggregates'
 import { timeResolver } from '../../server/playback-stages'
 import { playerEpisodes } from '@filmes/finder/player-options'
@@ -2461,6 +2462,9 @@ async function addonPlayback(
     check(),
   ])
   if (denied) return denied
+  // A Chave do Finder opened it, for a player still there (#3452).
+  if (client.cachedOnly && !recovery.signal?.aborted)
+    await countOpen(engine, request.household, playedTitle(body))
   // The page cannot read the link and hears its first audio track (#3110).
   if (body.browser === true) learnBeside(resolved, url, client)
   return response({
@@ -2576,13 +2580,24 @@ const listing = (body: Record<string, unknown>) =>
  * what changes the order of the whole list. Its files keep their numbers while
  * addons still answer (#3239). A client that names none, as the app did until
  * 1.2.0-beta.30, gets the whole list. */
-function playOf({ play, ...body }: Record<string, unknown>) {
+function playOf(body: Record<string, unknown>) {
+  const title = playedTitle(body)
+  if (title === undefined) return undefined
+  const { avoidAudio, maxResolution, pickedQuality } = body
+  return JSON.stringify([
+    title,
+    avoidAudio,
+    maxResolution,
+    Boolean(pickedQuality),
+  ])
+}
+
+/** The title of the play the client names, whatever file or quality it asks
+ * for; undefined from a client that names none. */
+function playedTitle({ play, ...body }: Record<string, unknown>) {
   if (!validId(play, /^[\w-]{8,64}$/)) return undefined
   const { film, season, episode, household, attendees } = body
-  const { avoidAudio, maxResolution, pickedQuality } = body
-  const title = [film, season, episode, household, attendees]
-  const order = [avoidAudio, maxResolution, Boolean(pickedQuality)]
-  return JSON.stringify([play, ...title, ...order])
+  return JSON.stringify([play, film, season, episode, household, attendees])
 }
 
 /** Whether she picked the quality in the player, as the client says. An older

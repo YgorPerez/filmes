@@ -7,6 +7,7 @@ import { AccountAccess, Run } from '../runtime/Run.ts'
 import { engineError } from '../runtime/EngineError.ts'
 import { PLAYBACK_TERMS } from '../people/terms.ts'
 import { readHouseholdFile, readHouseholds } from './Household.ts'
+import { platformOpens, type PlatformOpens } from './platform-opens.ts'
 
 // Reprodução liberada (#2610): only a Casa an admin enabled gets playback sources. The mark is a row of
 // `household_playback` in users.sqlite, outside the Casa's document, so no member turns it on. `playbackGate` is the
@@ -164,14 +165,16 @@ const daysOf = (db: DatabaseSync, table: string, day: string) =>
       .map((row) => [String(row['household']), String(row['day'])]),
   )
 
-/** Every Casa, whether it plays and whether it may use the Chaves do Finder
- * (#3448), by name, for the admins' Operações. */
+/** Every Casa, whether it plays, whether it may use the Chaves do Finder
+ * (#3448) and what it opened through them by day (#3452), by name, for the admins' Operações. */
 export const playbackHouseholds = Effect.gen(function* () {
   yield* admin
   const households = yield* readHouseholds
-  const { plays, lent } = yield* readAccounts((db) => ({
+  const { today } = yield* Run
+  const { plays, lent, opens } = yield* readAccounts((db) => ({
     plays: daysOf(db, 'household_playback', 'enabled_on'),
     lent: daysOf(db, 'household_platform_key', 'authorized_on'),
+    opens: platformOpens(db, today),
   }))
   return [...households]
     .sort(
@@ -185,6 +188,9 @@ export const playbackHouseholds = Effect.gen(function* () {
       members: h.members.length,
       enabledOn: plays.get(h.slug) ?? null,
       platformKeyOn: lent.get(h.slug) ?? null,
+      platformOpens: (opens.get(h.slug) ?? []).map(
+        ({ day, opens }): PlatformOpens => ({ day, opens }),
+      ),
     }))
 })
 

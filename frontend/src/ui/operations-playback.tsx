@@ -6,6 +6,7 @@ import type { OperationsNotice, OperationsRefusal } from '#/content/operations'
 import type { PlaybackHousehold } from '#/content/operations-page'
 import { PLATFORM_KEYS_PATH, platformKeySubmit } from '#/content/platform-keys'
 import { shortDate } from './dates'
+import { FoldRow } from './ds/fold-row'
 import { Alert, Submit } from './person-parts'
 import { Item, Items, Section } from './section-parts'
 import { Meta } from './meta-line'
@@ -34,6 +35,9 @@ const COPY = {
   takingBack: 'Tirando…',
   lendTo: (casa: string) => `Autorizar ${casa} a usar a Chave do Finder`,
   takeBackFrom: (casa: string) => `Tirar a Chave do Finder de ${casa}`,
+  opens: (n: number) =>
+    `${n === 1 ? '1 abertura' : `${n} aberturas`} pela Chave do Finder em 90 dias`,
+  noOpens: 'Nenhuma abertura pela Chave do Finder em 90 dias',
   notPlaying:
     'A Casa precisa da reprodução liberada para usar a Chave do Finder.',
   done: {
@@ -110,6 +114,32 @@ function partsOf(casa: PlaybackHousehold) {
   ]
 }
 
+/** What the Casa opened through the Chaves do Finder (#3452), day by day in a
+ * fold; one that may no longer use them still shows what it opened. */
+function Opens({ casa }: { casa: PlaybackHousehold }) {
+  const days = casa.platformOpens
+  if (days.length === 0)
+    return casa.platformKeyOn === null ? null : <Meta parts={[COPY.noOpens]} />
+  const total = days.reduce((sum, { opens }) => sum + opens, 0)
+  return (
+    <FoldRow
+      rule={false}
+      summary={
+        <span className="text-caption text-fg-2">{COPY.opens(total)}</span>
+      }
+    >
+      <ul className="flex max-w-[240px] flex-col gap-1 text-caption text-fg-2">
+        {days.map(({ day, opens }) => (
+          <li key={day} className="flex justify-between gap-4">
+            <span>{shortDate(day)}</span>
+            <span className="tabular-nums">{opens}</span>
+          </li>
+        ))}
+      </ul>
+    </FoldRow>
+  )
+}
+
 /** The Casas and their switches; `households` is null when the list did
  * not load. */
 export function PlaybackSection({
@@ -147,6 +177,7 @@ export function PlaybackSection({
             >
               <span className="font-semibold">{casa.name}</span>
               <Meta parts={partsOf(casa)} />
+              <Opens casa={casa} />
             </Item>
           ))}
         </Items>

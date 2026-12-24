@@ -95,6 +95,7 @@ test('Operações: an admin stops a Casa from this site; anyone else is refused'
       members: 3,
       enabledOn: null,
       platformKeyOn: null,
+      platformOpens: [],
     },
   ])
 })

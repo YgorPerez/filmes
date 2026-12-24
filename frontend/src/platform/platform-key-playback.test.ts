@@ -1,5 +1,6 @@
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
+  countPlatformOpen,
   createHousehold,
   removeHouseholdDebrid,
   setHouseholdPlatformKey,
@@ -29,6 +30,7 @@ import { hashOf, realDebrid, type Listed } from '../../test/real-debrid'
 import * as engines from './engine'
 import { appFilmPage } from './film-page'
 import { tvPairing, tvRequest } from './households'
+import { playbackHouseholdsPage } from './operations'
 
 // A Casa without a key that plays through the Chave do Finder (#3450, ADR
 // 0020), with a Real-Debrid that keeps the account's state.
@@ -109,10 +111,17 @@ async function casa(fixture: Fixture, ...files: [string, Listed][]) {
         tvOwner,
       ),
     )
+  /** What Operações shows of the Casa's opens, by day. */
+  const opens = async () => {
+    const households = await playbackHouseholdsPage({
+      run: (action) => engine.run(action, as),
+    })
+    return households!.find((c) => c.household === tvCasa)!.platformOpens
+  }
   const rd = realDebrid(files)
   /** The hashes the account has, by letter. */
   const kept = () => [...rd.torrents.values()].map(({ hash }) => hash[0])
-  return { rd, engine, authorize, letPlay, read, device, site, kept }
+  return { rd, engine, authorize, letPlay, read, device, site, kept, opens }
 }
 
 test('an authorized Casa without a key plays on the website, the phone and the TV; one that is not plays as before', async () => {
@@ -401,4 +410,88 @@ test('of the Casas she is in, the title opens in the one that plays through the 
   await authorize(false)
   // Neither has a debrid: the first one, as before.
   expect(await opensIn()).toBe(household)
+})
+
+const today = (opens: number) => [{ day: '2026-11-20', opens }]
+
+test('each play and each Download through the Chave do Finder counts once for the Casa that day', async () => {
+  const { engine, read, device, site, opens } = await casa(
+    useFixture(),
+    ['a', {}],
+    ['b', {}],
+  )
+  expect(await opens()).toEqual([])
+  // As a player names each of its plays.
+  const first = { ...stepped, play: crypto.randomUUID() }
+  await device(first)
+  expect(await opens()).toEqual(today(1))
+  // The same play asks for more files, side by side: still one.
+  const next = { ...first, failedFiles: [idOf('a')] }
+  const more = await Promise.all([device(next), device(next), device(first)])
+  expect(more.map(({ status }) => status)).toEqual([200, 200, 200])
+  expect(await opens()).toEqual(today(1))
+
+  const second = { ...stepped, play: crypto.randomUUID() }
+  await site(second)
+  expect(await opens()).toEqual(today(2))
+  // The player goes on to another title.
+  const episode = { film: 'tt9050703', season: 2, episode: 1 }
+  expect(await site({ ...second, ...episode })).toMatchObject({ status: 200 })
+  expect(await opens()).toEqual(today(3))
+  // Two Downloads, which name no play.
+  await device({})
+  await device({})
+  expect(await opens()).toEqual(today(5))
+  // A browser of the Casa's shared login.
+  const shared = await casaBrowser(engine)
+  await read(await shared.casa('resolver', { ...shared.playing, ...stepped }))
+  expect(await opens()).toEqual(today(6))
+})
+
+test("what opens nothing through the Chave do Finder does not count: a failed file, a list, the device's own peers, a refusal, a conversion, a Conferência", async () => {
+  const { rd, authorize, device, site, opens } = await casa(
+    useFixture(),
+    ['a', { neverReady: true }],
+    ['b', {}],
+  )
+  const play = crypto.randomUUID()
+  expect(await device({ ...stepped, play })).toMatchObject({
+    advance: { reason: 'no_source' },
+  })
+  expect(await device({ ...stepped, play, list: true })).toMatchObject({
+    status: 200,
+  })
+  expect(await device({ ...debridPlaysBetter(), play })).toMatchObject({
+    torrent: { infoHash: hashOf('a') },
+  })
+  const failed = { ...stepped, play, failedFiles: [idOf('a')] }
+  rd.hooks.set('unrestrict/link', () => authorize(false))
+  expect(await device(failed)).toEqual({ status: 403 })
+  rd.hooks.clear()
+  await authorize()
+  await site({}, 'conferir')
+  await rd.readsOver()
+  expect(await opens()).toEqual([])
+
+  // The same play counts once it opens a file, and its conversion does not.
+  const { status, download, debridRef } = await site(failed)
+  expect(status).toBe(200)
+  await site({ download, debridRef }, 'conversao')
+  expect(await opens()).toEqual(today(1))
+})
+
+test("a play through the Casa's own key does not count", async () => {
+  const { engine, device, site, opens } = await casa(useFixture(), ['a', {}])
+  // An account of its own: the other one still fetches this file.
+  await saveDebrid(engine, 'real-debrid', 'fake-counted-key')
+  expect(await device(stepped)).toMatchObject({ status: 200 })
+  expect(await site({})).toMatchObject({ status: 200 })
+  expect(await opens()).toEqual([])
+})
+
+test('a high count refuses nothing', async () => {
+  const { engine, device, opens } = await casa(useFixture(), ['a', {}])
+  for (let i = 0; i < 200; i++) await engine.run(countPlatformOpen(tvCasa))
+  expect(await device(stepped)).toMatchObject({ status: 200 })
+  expect(await opens()).toEqual(today(201))
 })
