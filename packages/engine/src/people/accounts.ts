@@ -2,6 +2,7 @@ import type { ThemePreference } from './audio-profile.ts'
 import {
   personFile,
   readVisiblePeople,
+  takenSlugs,
   resolvePerson,
   canSeeSession,
   PEOPLE_FOLDER,
@@ -85,7 +86,6 @@ import { clearSession, syncSession } from '../sessions/facts.ts'
 import { forgetSocial, underModeration } from '../social/moderation.ts'
 import { readPublicComments } from '../social/comments.ts'
 import { readHouseholds } from '../households/Household.ts'
-import { takenSlugs } from './taken-slugs.ts'
 
 // What the app's Pessoas screens show beyond a Pessoa's own file (#273): how much the filmes knows of each one (her
 // Notas, her Vetos), the Sessões she was in with her reaction to each, and taking out a Pessoa made by mistake.
