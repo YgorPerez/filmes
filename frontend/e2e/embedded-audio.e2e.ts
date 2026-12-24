@@ -764,3 +764,34 @@ for (const converted of [undefined, ['en']])
     expect(readers).toContain('media')
     expect(readers).not.toContain('worker')
   })
+
+for (const converted of [undefined, ['en', 'de']])
+  test(`a seek made while another language opens is kept, ${converted ? 'from the converter' : 'from the file'} (#3223)`, async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    const file = converted ? 'audio-tracks.mkv' : 'dolby-tracks.mkv'
+    const video = await playFile(page, file, {
+      language: 'de',
+      position: 30_000,
+      remux: true,
+      converted,
+    })
+    await expect(video).toHaveAttribute('src', /^blob:/)
+    await listen(video)
+    await expectTone(page, GERMAN)
+    // As the new stream takes the element, before it has any of the film.
+    await video.evaluate((v: HTMLVideoElement) => {
+      new MutationObserver((_, observer) => {
+        observer.disconnect()
+        v.currentTime = 10
+      }).observe(v, { attributeFilter: ['src'] })
+    })
+    const audio = await audioGroup(page)
+    await audio.getByRole('radio', { name: /^Inglês$/ }).click()
+    await expectTone(page, ENGLISH)
+    await expectMoving(video)
+    const { time } = await position(video)
+    expect(time).toBeGreaterThanOrEqual(10)
+    expect(time).toBeLessThan(25)
+  })
