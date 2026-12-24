@@ -370,6 +370,13 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // What the player reads of a file's own tracks: it loads all of it.
+                {
+                  name: 'converted-stream',
+                  test: /\/(?:converted-stream|embedded-(?:audio|file))\.ts$/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // The head of a sheet and how it closes: a screen with the rating
                 // strip reads them before any sheet opens.
                 {

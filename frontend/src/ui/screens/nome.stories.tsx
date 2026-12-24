@@ -86,7 +86,10 @@ export const Roles: Story = {
   },
 }
 
-const askCovers = fn(async (_films: readonly string[]) => ({}))
+/** TMDB has none of them: a title left out would be asked again. */
+const askCovers = fn(async (films: readonly string[]) =>
+  Object.fromEntries(films.map((film) => [film, null])),
+)
 
 /** The posters are asked as the grid nears them, each once. */
 export const Posters: Story = {
