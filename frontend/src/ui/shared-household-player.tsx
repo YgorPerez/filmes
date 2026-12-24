@@ -324,6 +324,7 @@ function CasaEpisodes({
   const episodes = seasons.flatMap((s) => s.episodes)
   const show = useShowControls(
     episodes,
+    (episode) => ({ ...playback, episode: played(episode), position: 0 }),
     viewerProgress && {
       ...viewerProgress,
       interrupted: item.position ? item.episode?.episode : undefined,
@@ -359,9 +360,7 @@ function CasaEpisodes({
   )
 }
 
-type CasaEpisode = ComponentProps<
-  typeof CasaEpisodes
->['seasons'][number]['episodes'][number]
+type CasaEpisode = SharedSelection['seasons'][number]['episodes'][number]
 
 /** What an episode's card says and does in the Casa. */
 function casaEpisode(

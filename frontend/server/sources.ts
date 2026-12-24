@@ -4,6 +4,7 @@ import { setImmediate as turn } from 'node:timers/promises'
 import { languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
+import { asKnown, knownSufficient } from './known-sufficient'
 import { withPublicTrackers } from './live-seeds'
 import { timed } from './playback-stages'
 import { playbackFile, rememberListing } from './playback-file'
@@ -276,6 +277,12 @@ export type Capabilities = {
   audio?: readonly string[]
   /** Video codecs it decodes, and `DV` for Dolby Vision; none said, any. */
   video?: readonly string[]
+  /** Containers it opens by itself from a link the page cannot read, by
+   * extension (`mkv`, #3110). Only `self-sufficient.ts` reads this and the
+   * next; an older page says neither. */
+  nativeContainers?: readonly string[]
+  /** Whether the page has the Extensão do Finder, which reads any link. */
+  extension?: boolean
 }
 
 const words = (value: unknown): value is string[] =>
@@ -288,7 +295,15 @@ const words = (value: unknown): value is string[] =>
 export function capabilitiesOf(value: unknown): Capabilities | undefined {
   if (!object(value)) return undefined
   const { repackage, convertAudio, convertVideo, audio, video } = value
-  const lists = [repackage, convertAudio, convertVideo, audio, video]
+  const { nativeContainers, extension } = value
+  const lists = [
+    repackage,
+    convertAudio,
+    convertVideo,
+    audio,
+    video,
+    nativeContainers,
+  ]
   if (!lists.every((list) => list === undefined || words(list)))
     return undefined
   return {
@@ -298,6 +313,8 @@ export function capabilitiesOf(value: unknown): Capabilities | undefined {
     convertLinks: value.convertLinks === true || undefined,
     audio: audio as string[] | undefined,
     video: video as string[] | undefined,
+    nativeContainers: nativeContainers as string[] | undefined,
+    extension: typeof extension === 'boolean' ? extension : undefined,
   }
 }
 
@@ -507,6 +524,13 @@ const heldInFullHd = (
   held(s, ranking) &&
   wanted(s, language, ranking)
 
+/** Known to play by itself, it goes ahead of better pictures (#3315), unless
+ * she picked a quality it does not have (#3240). */
+const leadsAlone = (
+  { resolution = 0 }: Stream,
+  { pickedQuality, cap = Infinity }: Ranking,
+) => !pickedQuality || resolution >= cap
+
 /** The highest first; on a phone 1080p leads, then the highest (#3240). */
 const qualityOrder = (
   { resolution = 0 }: Stream,
@@ -567,13 +591,13 @@ const playsHere = (s: Stream, ranking: Ranking) =>
  * (#3239): it plays on the device, in the wanted language, at 1080p or more,
  * or at the quality she picked above it for this play (#3240), or at what she
  * limits the play to when that is less. */
-export function goodEnough(s: Stream, ranking: Ranking, limit = Infinity) {
+export function goodEnough(s: Ranked, ranking: Ranking, limit = Infinity) {
   const { requestedAudio, language, pickedQuality, cap = 2160 } = ranking
   const least = pickedQuality ? cap : Math.min(1080, cap)
   return (
     (s.resolution ?? 0) >= Math.min(least, limit) &&
     wanted(s, requestedAudio ?? language, ranking) &&
-    playsHere(s, ranking)
+    (s.selfSufficient === true || playsHere(s, ranking))
   )
 }
 
@@ -584,8 +608,16 @@ const before = (a: readonly number[], b: readonly number[]) => {
   return 0
 }
 
+type Ranked = Stream & {
+  route?: 'torrent'
+  /** Known to play by itself for whoever asks (`known-sufficient.ts`). */
+  selfSufficient?: true
+}
+
 /** The order source choice follows (#2575): plays on this device > audio in
- * the requested language, else the profile's > sustainable by what the device
+ * the requested language, else the profile's > known to play by itself in it,
+ * on the website alone (#3315), below a quality she picked only between equal
+ * pictures (#3240) > sustainable by what the device
  * saw > held by Real-Debrid from 1080p up (#3240); for a browser, held at any
  * quality or already received (#2638) > quality, 1080p first on a phone
  * (#3240) > nothing to convert > the throughput and peers the device
@@ -596,24 +628,26 @@ const before = (a: readonly number[], b: readonly number[]) => {
  * by the better of the two routes, and says when that is its own peers
  * (`route: 'torrent'`, #2578); a full tie, with nothing Real-Debrid holds to
  * break it, goes by the device's peers, which need nothing fetched first. */
-export function rank(
-  streams: readonly Stream[],
-  ranking: Ranking,
-): (Stream & { route?: 'torrent' })[] {
+export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
   const language = ranking.requestedAudio ?? ranking.language
   const standing = standingOf(ranking)
-  const key = (s: Stream, route: PlaybackRoute, compared = true) => {
-    const way = delivery(s, ranking, route)
+  const known = ranking.debrid ? knownSufficient(streams, ranking) : undefined
+  const key = (s: Ranked, route: PlaybackRoute, compared = true) => {
+    // Only as Real-Debrid's link does the browser open it by itself.
+    const alone = route === 'debrid' && s.selfSufficient === true
+    const way = alone ? 'direct' : delivery(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
     return [
       last(way === undefined),
       last(!wanted(s, language, ranking)),
+      last(!(alone && leadsAlone(s, ranking))),
       last(!sustainable(s, seen)),
       last(
         !heldInFullHd(s, route, language, ranking) &&
           !readyInBrowser(s, route, language, ranking, seen),
       ),
       qualityOrder(s, ranking),
+      last(!alone),
       last(way === 'converted'),
       ...seenOrder(seen),
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
@@ -624,7 +658,7 @@ export function rank(
   }
   /** The better route of a stream both reach. History decides between them
    * only when both routes have it: a route nobody played is not worse. */
-  const routeOf = (s: Stream): PlaybackRoute => {
+  const routeOf = (s: Ranked): PlaybackRoute => {
     const routes = routesOf(s, ranking)
     if (routes.length === 1) return routes[0]!
     const provider = s.addons[0] ?? ''
@@ -641,7 +675,9 @@ export function rank(
     .filter(
       (s) => ranking.cap === undefined || (s.resolution ?? 0) <= ranking.cap,
     )
-    .map((stream) => {
+    .map((listed) => {
+      const heard = known?.get(listed)
+      const stream: Ranked = heard ? asKnown(listed, heard) : listed
       const route = routeOf(stream)
       return { stream, route, key: key(stream, route) }
     })

@@ -5,7 +5,8 @@ import { FinderLink } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
 import { episodeLine, watchLoading } from './player-loading'
-import { frameClass, reveal, tap } from './player-frame'
+import { askingOver } from './asking-over'
+import { reveal, tap } from './player-frame'
 import { PlayerLoading, Searching, type Wait } from './player-loading-screen'
 import { openStorage } from './billboard-marks'
 import {
@@ -2091,11 +2092,14 @@ function Media({
     Boolean(source.local && !source.file),
     // A container or an audio the browser may not open (#2764), or a link
     // whose first track may not be hers (#2879).
-    source.container === 'direct' || source.converted
+    // The browser alone plays one known to be in her language (#3315).
+    (source.container === 'direct' || source.converted) &&
+      !source.selfSufficient
       ? player.fileStart
       : undefined,
     source.converted,
     player.note,
+    Boolean(source.converted || source.selfSufficient),
   )
   const preview =
     player.replacement?.source === source ? player.replacement : undefined
@@ -2166,12 +2170,12 @@ function useCommittedSource(
   fileStart: ((file?: string) => ReturnType<FileStart>) | undefined,
   converted: Source['converted'],
   note: PlayerControls['note'],
+  unreadable: boolean,
 ) {
   return useCallback(
     (video: HTMLVideoElement | null) => {
       const attached = attach(video)
       if (!video) return attached
-      const unreadable = Boolean(converted)
       const file = { url, fileId, scope, torrent, unreadable, note }
       if (!fileStart) {
         if (video.getAttribute('src') === url) return attached
@@ -2192,7 +2196,17 @@ function useCommittedSource(
         leaveStart(video)
       }
     },
-    [attach, url, fileId, scope, torrent, fileStart, converted, note],
+    [
+      attach,
+      url,
+      fileId,
+      scope,
+      torrent,
+      fileStart,
+      converted,
+      note,
+      unreadable,
+    ],
   )
 }
 
@@ -2514,6 +2528,11 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
   const styled = useStyledChoice(props, video, source, props.profile)
   const language = styled.styled[styled.chosen ?? -1]?.language
   const look = useLook(props)
+  const asking = askingOver(player.askedFirst, {
+    preview,
+    frame,
+    backdrop: details?.backdrop,
+  })
   const { step, drawing } = useLoading(video)
   useDrawnStart(video, drawing, player.recovered)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
@@ -2535,7 +2554,7 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
           hidden={preview}
           data-player={preview ? undefined : true}
           data-theme="dark"
-          className={frameClass}
+          className={asking.frameClass}
         >
           <Media
             {...props}
@@ -2544,7 +2563,8 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
             attach={preview ? preload : ref}
           />
           {drawing && <DrawnCanvas drawing={drawing} picture={picture.value} />}
-          {!preview && (
+          {asking.notice}
+          {asking.controls && (
             <>
               <Subtitles
                 video={video}

@@ -19,7 +19,7 @@ export const attemptNote = (n: number) =>
   `Tentando fonte compatível · tentativa ${n}`
 
 /** A language in the middle of a sentence: "alemão". */
-const inSentence = (code: string) => {
+export const inSentence = (code: string) => {
   const name = languageName(code)
   return name.charAt(0).toLocaleLowerCase('pt-BR') + name.slice(1)
 }

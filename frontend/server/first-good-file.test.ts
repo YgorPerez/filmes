@@ -2,6 +2,7 @@
 // when the test says so.
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { AddonFailure, type Addon, type Stream } from './addons/stremio'
+import { closeFileTracks, recordTracks } from './file-tracks'
 import { playbackFile } from './playback-file'
 import {
   closeServerStages,
@@ -16,6 +17,7 @@ import {
 } from './real-debrid'
 import { forgetNumbers } from './source-numbers'
 import { forgetAddonAnswers } from './sources'
+import { checkTracks } from './track-check'
 
 const film = { film: 'tt0063350', from: 0 }
 const allow = async () => null
@@ -435,6 +437,85 @@ test('a held 1080p leads the better torrent that arrived with it', async () => {
   const found = await play([quick.addon, slow.addon])
   expect(numbers(found)).toEqual({ b: 1, a: 2 })
   expect(found).toMatchObject({ next: 1, more: true })
+})
+
+/** The website, without the Motor, the Extension or the converter. */
+const website: SourceOptions = {
+  ...pt,
+  browser: true,
+  capabilities: {
+    nativeContainers: ['mkv', 'mp4', 'webm'],
+    extension: false,
+    video: ['H.264'],
+    audio: [],
+  },
+}
+/** An MKV the store knows to play by itself on the website (#3315). */
+function alone(letter: string, resolution = 1080) {
+  onTestFinished(closeFileTracks)
+  const file = stream(letter, { index: 0, resolution, filename: 'film.mkv' })
+  recordTracks(playbackFile(file), {
+    source: 'header',
+    video: { codec: 'h264', width: 1280, height: 536 },
+    audio: [
+      {
+        language: 'pt-BR',
+        codec: 'aac',
+        channels: 2,
+        role: 'main',
+        default: null,
+      },
+    ],
+  })
+  return file
+}
+
+test('on the website, a file known to play by itself is enough, though the page opens no other MKV', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  quick.answer(alone('a'))
+  const found = await play([quick.addon, slow.addon], website)
+  expect(found).toMatchObject({ selfSufficient: true, more: true })
+})
+
+test('among the files that arrived, the one that plays by itself opens before a better good one', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  quick.answer(stream('b', { resolution: 2160 }), alone('a', 720))
+  const found = await play([quick.addon, slow.addon], website)
+  expect(numbers(found)).toEqual({ a: 1, b: 2 })
+  expect(found).toMatchObject({ next: 1, selfSufficient: true, more: true })
+})
+
+test('one that plays by itself and comes late joins the list as such, keeps its number and is the next to open', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  const from = [quick.addon, slow.addon]
+  quick.answer(stream('a'), stream('b'))
+  const first = await play(from, website)
+  expect(first).toMatchObject({ next: 1, selfSufficient: undefined })
+  const late = alone('c', 720)
+  slow.answer(late)
+  const whole = await refreshAddon(film, 'key', website, from)
+  expect(numbers(whole)).toEqual({ a: 1, b: 2, c: 3 })
+  expect(whole.choices![0]).toMatchObject({ next: 3, selfSufficient: true })
+  const failedFiles = new Set([fileOf('a')])
+  expect(await play(from, { ...website, failedFiles })).toMatchObject({
+    next: 3,
+    fileId: playbackFile(late),
+    selfSufficient: true,
+  })
+})
+
+test('the check of the files sees every addon, whatever play asks it, and moves no number', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  const from = [quick.addon, slow.addon]
+  quick.answer(stream('a', { index: 0 }))
+  await play(from, website)
+  const check = checkTracks(film, 'key', website, allow, from)
+  expect(await waits(check)).toBe(true)
+  const late = alone('c')
+  slow.answer(late)
+  expect(await check).toEqual({ fileId: playbackFile(late) })
+  const whole = await refreshAddon(film, 'key', website, from)
+  expect(numbers(whole)).toEqual({ a: 1, c: 2 })
 })
 
 /** The list the title's page asks for before the tap (#3241). */

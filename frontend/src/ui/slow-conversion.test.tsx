@@ -47,7 +47,10 @@ const listing = (all: typeof files) => ({
 
 /** The file a request names, the one she chose, or the best one left. */
 function wantedFile({ expectedFile, manual, from, failedFiles }: Body) {
-  if (expectedFile) return files.find((f) => f.fileId === expectedFile)
+  if (expectedFile)
+    return [...files, ...(late ? [late.file] : [])].find(
+      (f) => f.fileId === expectedFile,
+    )
   if (manual) return files[from as number]
   return files.find((f) => !(failedFiles as string[]).includes(f.fileId))
 }
@@ -224,6 +227,46 @@ it('the files of the addons still searching join the list of the one that took o
   await pass()
   expect(files()).toEqual([B, undefined])
   expect(player().source).toMatchObject({ next: 2, sources: [1, 2, 3, 4] })
+})
+
+/** The first source on the screen, and a file that plays by itself come late
+ * to its list. */
+async function openWithLate() {
+  const alone = { ...file(4, 'd'), selfSufficient: true }
+  late = { file: alone, arrives: Promise.resolve() }
+  const opened = await open()
+  // It joins the list, and what plays stays.
+  expect(opened.player().source).toMatchObject({
+    fileId: A,
+    sources: [1, 2, 3, 4],
+  })
+  return { ...opened, alone: alone.fileId }
+}
+
+it('a late file that plays by itself is the one prepared beside a slow conversion', async () => {
+  const { files, waits, alone } = await openWithLate()
+  await waits()
+  await pass(2000)
+  expect(files()).toEqual([A, alone])
+})
+
+it('at a quality she picked, a smaller file that plays by itself waits its turn (#3240)', async () => {
+  files = files.map((f) => ({ ...f, resolution: 2160 }))
+  const { player, files: shown, waits, alone } = await openWithLate()
+  await act(async () => void player().chooseQuality(2160))
+  await pass()
+  expect(resolved.at(-1)).toMatchObject({ pickedQuality: true })
+  await waits()
+  await pass(2000)
+  expect(shown()).toEqual([A, B])
+  expect(player().source?.sourceDetails?.at(-1)?.fileId).toBe(alone)
+})
+
+it('a late file that plays by itself is the first to follow a source that fails', async () => {
+  const { player, files, alone } = await openWithLate()
+  await act(async () => void player().play(1, true))
+  await pass()
+  expect(files()).toEqual([alone, undefined])
 })
 
 it('a file in her language that arrives late is prepared beside a slow one with nothing else in it (#3359)', async () => {

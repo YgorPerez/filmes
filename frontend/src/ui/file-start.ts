@@ -9,6 +9,7 @@
 
 import { languageBase } from '@filmes/finder/source-details'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
+import type { LanguageChoice } from '@filmes/finder/ask-first'
 import type { Conversion } from '@filmes/finder/converted-file'
 import { extensionVersion } from '@filmes/finder/extension'
 import {
@@ -33,6 +34,10 @@ export type FileStart = () => {
   converting?: (on: boolean) => void
   /** Settles once no source in her language prepares beside this one. */
   besideOver?: () => Promise<void> | undefined
+  /** The converter gave nothing, and the file would play in another language
+   * than `language`, or in one nobody could read (#3319): what happens to it,
+   * nothing when another one plays instead. */
+  another?: (language?: string) => Promise<LanguageChoice | undefined>
   /** Hears each step of the page's own reading (#2926). */
   note?: (step: {
     step: string
@@ -77,7 +82,7 @@ class Start {
   private file?: EmbeddedFile
   private playback?: EmbeddedPlayback
   private stopped = false
-  private readonly native = new AbortController()
+  private native = new AbortController()
   private readonly left = new AbortController()
 
   /** An element promoted from its preview keeps its play. */
@@ -111,13 +116,38 @@ class Start {
       return this.openAtOnce(this.converted)
     const read = await this.read()
     if (this.stopped) return
-    if (!read) return this.asItIs()
+    if (!read) return this.unread()
     if (read.needed) {
       if (!(await this.play(read.track))) this.asItIs()
       return
     }
     // The browser may still not open the container: then the page reads it.
     this.asItIs(() => void this.takeOver(read.track))
+  }
+
+  /** Without the converter nobody knows which language comes first. */
+  private async unread() {
+    if (!this.converted || (await this.mayPlayAnother())) this.asItIs()
+  }
+
+  /** Whether the link may play in another language than hers: not while a
+   * source in hers prepares beside it (#3242), nor before she says so. */
+  private async mayPlayAnother(language?: string) {
+    await this.from().besideOver?.()
+    if (this.stopped) return false
+    this.waits(false)
+    const { another } = this.from()
+    const next = another ? await another(language) : 'another'
+    if (this.stopped) return false
+    if (next === 'again') this.again()
+    return next === 'another'
+  }
+
+  private again() {
+    this.file?.dispose()
+    this.file = undefined
+    this.native = new AbortController()
+    void this.open()
   }
 
   /** The browser plays the link from now on; the page takes it over once it
@@ -270,11 +300,9 @@ class Start {
     return true
   }
 
-  /** The link plays in another language than hers, unless a source in hers
-   * that prepares beside it opens first (#3242). */
+  /** The link plays in another language than hers, if it may. */
   private async inAnother(track: number, language: string) {
-    await this.from().besideOver?.()
-    if (this.stopped) return
+    if (!(await this.mayPlayAnother(language))) return
     this.asItIs()
     await this.waitFor(track, language)
   }

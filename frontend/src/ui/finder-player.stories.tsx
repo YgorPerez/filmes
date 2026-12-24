@@ -79,11 +79,13 @@ const player = {
     plays: idle,
     converting: idle,
     besideOver: idle,
+    another: () => Promise.resolve(undefined),
     note: idle,
   }),
   note: idle,
   audioChosen: idle,
   awaitingTap: idle,
+  askedFirst: undefined,
 } satisfies ReturnType<typeof usePlayer>
 
 const meta = {
