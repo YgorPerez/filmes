@@ -1,3 +1,4 @@
+import { onAccessChange } from './access-changes'
 import { expect, test, vi, onTestFinished } from 'vite-plus/test'
 import { DatabaseSync } from 'node:sqlite'
 import { readFileSync } from 'node:fs'
@@ -296,8 +297,10 @@ test('Casa administration writes as the approving member, with no profile or acc
 })
 
 test.each(['disconnect', 'login'])(
-  'Casa administration ends successfully after own %s',
+  'Casa administration ends successfully after own %s, and the live connections are told',
   async (action) => {
+    const told: string[] = []
+    onAccessChange((household) => told.push(household))
     const { tv, post, api } = await approvedDevice(
       useFixture(),
       action === 'login',
@@ -309,6 +312,7 @@ test.each(['disconnect', 'login'])(
       password: 'nova senha da fixture',
     })
     expect(await response.json()).toEqual({ saved: true, signedOut: true })
+    expect(told).toEqual([tvCasa])
     expect((await api('perfis', tv.deviceToken)).status).toBe(401)
     expect((await post({ action: 'open' })).status).toBe(403)
   },

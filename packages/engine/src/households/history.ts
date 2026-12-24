@@ -620,7 +620,11 @@ export const signInHousehold = Effect.fnUntraced(function* (
 const sharedHousehold = Effect.fnUntraced(function* (access: HouseholdAccess) {
   const h = yield* readHouseholdFile(access.household)
   if (!h || !access.revision || login(h)?.salt !== access.revision)
-    return yield* loginDenied()
+    return yield* engineError(
+      'invalid_usage',
+      'Confira o identificador e a senha da Casa.',
+      'household_access_ended',
+    )
   return h
 })
 

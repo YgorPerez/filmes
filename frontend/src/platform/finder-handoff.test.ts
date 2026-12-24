@@ -303,3 +303,30 @@ test("a Casa browser downloads from OpenSubtitles.com on the Casa's own account,
   expect(await subtitleFile(subtitles[0]!.id)).toMatch(/^WEBVTT/)
   expect(paidBy).toEqual(['Bearer casa-token'])
 })
+
+test('a position refused because the Casa took the browser out says so, and one whose session a restart forgot does not (#3373)', async () => {
+  const { engine } = tvPairingSetup(useFixture())
+  const { casa, playing } = await casaBrowser(engine)
+  sources({ ...direct, film: film.film })
+  expect((await casa('resolver', playing)).status).toBe(200)
+  const save = { ...playing, position: 15000, revisions: [0] }
+  expect((await casa('posicao', save)).status).toBe(200)
+
+  const { identifier } = credentials
+  const login = setHouseholdLogin(tvCasa, identifier, 'outra senha de teste')
+  expect((await engine.run(login, { owner: 'bruno' })).exitCode).toBe(0)
+  const left = await casa('posicao', { ...save, revisions: [1] })
+  expect(left.status).toBe(401)
+  expect(await left.json()).toEqual({ error: 'left' })
+
+  const forgotten = await serveHouseholdLogin(
+    new Request(tvOrigin + '/api/casa/posicao', {
+      method: 'POST',
+      headers: { origin: tvOrigin, cookie: 'finder_casa=forgotten' },
+      body: JSON.stringify(save),
+    }),
+    'posicao',
+  )
+  expect(forgotten.status).toBe(401)
+  expect(await forgotten.json()).toEqual({ error: 'unauthorized' })
+})
