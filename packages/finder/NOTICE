@@ -19,6 +19,23 @@ the audio the device cannot decode (AC3, E-AC3, DTS, TrueHD).
 Copyright The Jellyfin Project, The Android Open Source Project and the FFmpeg
 developers. Source: https://github.com/jellyfin/jellyfin-androidx-media
 
+AndroidX CameraX 1.5.1 (Apache-2.0, under the license text below), the camera
+that ZXing reads QR codes from. Copyright The Android Open Source Project.
+Source: https://android.googlesource.com/platform/frameworks/support
+
+androidtvremote2 0.3.3 (Apache-2.0, under the license text below), the client of
+Google TV's remote protocol v2. Its pairing, its messages and their field
+numbers were ported to Kotlin, with changes, in
+modules/finder-device/android/src/main/java/cloud/temestudo/finder/WholeTvWire.kt,
+WholeTvPairing.kt and WholeTvSocket.kt. Copyright the androidtvremote2 authors.
+Source: https://github.com/tronikos/androidtvremote2/tree/v0.3.3
+Its polo.proto comes from Google's google-tv-pairing-protocol: Copyright 2009
+Google Inc. All Rights Reserved.
+https://android.googlesource.com/platform/external/google-tv-pairing-protocol
+Its remotemessage.proto comes from louis49/androidtv-remote (MIT, under the
+license text of React below). Copyright (c) 2021 louis49.
+https://github.com/louis49/androidtv-remote
+
 React, React Native TV and Hermes (MIT)
 MIT License
 

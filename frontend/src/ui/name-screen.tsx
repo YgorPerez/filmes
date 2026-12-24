@@ -333,7 +333,10 @@ function onePoster(load: LoadCovers) {
       reading = null
       return load(asked)
     })
-    return (await reading)[id] ?? null
+    const poster = (await reading)[id]
+    // Not answered is not "TMDB has none" (null): the card asks again.
+    if (poster === undefined) throw new Error('The poster was not read')
+    return poster
   }
 }
 

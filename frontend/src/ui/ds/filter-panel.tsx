@@ -26,12 +26,13 @@ import {
   type FilterNavigation,
 } from '@filmes/finder/filter-navigation'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
+import type { FindOptions } from '@filmes/finder/filter-page'
 import { pick } from '@filmes/finder/discovery'
 import { Dialog, DialogContent, DialogTitle } from '../shadcn/dialog'
 import { Button, IconButton } from './button'
 import { TriChip } from './chip'
 import { FilterLine, LineHead, PageRow } from './filter-line'
-import { FilterPageBody, type FindOptions } from './filter-page'
+import { FilterPageBody } from './filter-page'
 import { Segmented } from './segmented'
 import { Skeleton } from './skeleton'
 

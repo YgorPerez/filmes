@@ -142,7 +142,8 @@ class SpeechTransitionsTest {
         }
         openTracks("Legenda")
         fun pick(label: String) {
-            val button = views.allViews.filterIsInstance<Button>().single {
+            // Voz comes before Idioma do áudio, which has the same names (#3185).
+            val button = views.allViews.filterIsInstance<Button>().first {
                 it.isShown && it.contentDescription?.toString()?.startsWith(label) == true
             }
             if (tv) {
@@ -163,7 +164,7 @@ class SpeechTransitionsTest {
         val original = collect()
         views.allViews.filterIsInstance<Button>().single { it.isShown && it.text == "Fechar" }.performClick()
         openTracks("Voz")
-        pick("Faixa 2")
+        pick("Português")
         tracks(true, true)
         assertTrue(SimulatedTracks.tracks.groups[1].mediaTrackGroup in player.trackSelectionParameters.overrides)
         checkChoice()
@@ -179,7 +180,7 @@ class SpeechTransitionsTest {
         assertTrue(player.playWhenReady)
 
         // Neither cut has a file hash. Even identical track IDs need fresh timing.
-        pick("Faixa 1")
+        pick("Inglês")
         tracks(false, true)
         assertNotEquals("Oi", dialogue.at(49_010_000))
         player.pause()

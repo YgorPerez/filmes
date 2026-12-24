@@ -33,7 +33,7 @@ import { JOIN_CODE, GUEST_IMPORT } from './import-status'
 import { GuestTasteInvite } from './guest-link'
 import { BusyLabel, Button } from './ds/button'
 import { attendeeEditSubmit } from '#/content/session-mutations'
-import { RATING_MODE_PATH, ratingModeFor } from '#/content/gallery-search'
+import { rateFromHref, ratingModeFor } from '#/content/gallery-search'
 import type { PersonCreateRefusal } from '#/content/new-person-search'
 import { sessionPath, personPath } from '#/content/paths'
 import type { SessionItem, SessionPerson } from '#/platform/session-item'
@@ -959,7 +959,7 @@ function FewRatings({ people }: { people: readonly SessionPerson[] }) {
               <AppLink
                 href={
                   person.owner
-                    ? RATING_MODE_PATH
+                    ? rateFromHref()
                     : ratingModeFor(person.person, person.childAge)
                 }
                 aria-label={many ? label : undefined}

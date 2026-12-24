@@ -20,7 +20,7 @@ import type { KeptSheet } from './kept-sheet'
 import { useVisitorSignIn } from './visitor-sign-in'
 import { EmptyState } from './ds/notice'
 import { QueryClientContext, useQuery } from '@tanstack/react-query'
-import { stampPoster } from './gallery-query'
+import { stampPoster } from './gallery-stamp'
 import { PostAnswers } from './post-form'
 
 // The Galeria's film sheet (#990): a tap on a poster opens the film's page over the grid, the same `FilmView` as

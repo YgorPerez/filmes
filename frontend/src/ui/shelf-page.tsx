@@ -33,14 +33,13 @@ import { ListFilterControls, TriToggle } from './list-filters'
 import type { Release } from '@filmes/engine'
 import { shortDate } from './dates'
 import { readReleases } from '#/content/gallery'
-import { rateModeHref } from '#/content/gallery-search'
 import {
   DisplayButton,
   ExploreHeader,
   FiltersButton,
   HighlightChips,
   KindChips,
-  RateLink,
+  GridRateLink,
 } from './explore-header'
 import { useVisitorSignIn } from './visitor-sign-in'
 import type { Group } from '@filmes/finder/discovery'
@@ -769,7 +768,7 @@ export function Releases({
                 />
               </>
             }
-            rate={!visitor && <RateLink href={rateModeHref({})} />}
+            rate={<GridRateLink />}
             row={{
               kinds: <KindChips none />,
               highlights: (
