@@ -51,7 +51,8 @@ export type FailureFile = {
 export type Failure = {
   operation: 'playback' | 'page'
   /** Why it failed: `no_source`, `media_error_4`, `media_stalled`;
-   * or what went wrong with no error: `media_silent`, `seek_elsewhere`,
+   * or what went wrong with no error: `converter_failed` (Real-Debrid's gave
+   * no film, and she is asked what to do), `media_silent`, `seek_elsewhere`,
    * `wrong_audio`, `wrong_subtitle` (#2926); or `reported`, when she said
    * so and nothing had failed (#2928). */
   code: string

@@ -630,7 +630,7 @@ it('the last steps tell what the converter answered', async () => {
   await settled()
   const { steps } = (posted[0] as Sent).report
   expect(steps.filter((s) => s.step === 'conversion')).toMatchObject([
-    { reason: 'unavailable' },
+    { reason: 'unavailable', status: 503 },
     { reason: 'available' },
     { reason: 'failed', format: 'server', origin: 'connection' },
   ])
