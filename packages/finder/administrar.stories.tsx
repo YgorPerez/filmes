@@ -27,7 +27,15 @@ const CASA: AdminPage = {
     { person: 'teo', name: 'Teo', owner: false },
   ],
   others: [{ person: 'vovo-lucia', name: 'Vó Lúcia', owner: false }],
-  devices: ['aparelho-7f3a', 'aparelho-c21e'],
+  devices: ['3f2a9c0d1e4b7f3a', '8b1d0c2e4f6ac21e'],
+  tvs: [
+    {
+      id: '3f2a9c0d1e4b7f3a',
+      name: 'Pixel 8',
+      usedOn: '2026-11-20',
+    },
+    { id: '8b1d0c2e4f6ac21e', target: true, usedOn: '2026-10-04' },
+  ],
   chosen: [8, 337],
   offered: [
     { id: 8, name: 'Netflix' },
@@ -147,6 +155,17 @@ export const TV = {
   render: () => <Administrar television />,
   play: authorize,
 }
+
+/** A part of Ajustes técnicos, open alone after the code (#3206). */
+const technical = (section: string, television = false) => ({
+  ...(television ? tv : phone),
+  render: () => <Administrar television={television} section={section} />,
+  play: authorize,
+})
+export const PhoneEnter = technical(ENTER_WORDS.title)
+export const TVEnter = technical(ENTER_WORDS.title, true)
+export const PhoneDevices = technical('Aparelhos')
+export const TVDevices = technical('Aparelhos', true)
 
 /** Before anyone approves. */
 export const PhoneAsking = { ...Phone, play: undefined }

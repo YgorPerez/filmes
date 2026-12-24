@@ -1,9 +1,12 @@
 // The settings of the Casa and of a profile.
 import { Text, View } from 'react-native'
-import { device, client, account } from './app-device'
+import { device, client, account, network } from './app-device'
 import { type Screen } from './app-screens'
 import { body } from './cinema'
-import { managersLine } from './household-page'
+import { enterSource } from './household-enter-source'
+import { ENTER_WORDS, managersLine } from './household-page'
+import { HouseholdFirstPage, HouseholdTechnicalPage } from './household-screen'
+import { HouseholdSharePage } from './household-share-page'
 import { Manage } from './manage'
 import { BackLink, ListRow, PageTitle } from './page-parts'
 import { profileInUse } from './profile-in-use'
@@ -58,13 +61,27 @@ export function administrationPage(
   const { leaveAdministration, open, setPlayback, setSavedThemes } = app
   const house = screen.household?.from
   const chooser = house?.menu.back?.chooser
+  const { id, code, approval, personal, share } = screen
+  if (share && personal)
+    return (
+      <HouseholdSharePage
+        id={id}
+        code={code}
+        person={personal}
+        approval={approval}
+        share={() =>
+          network('administrar', { action: 'compartilhar', person: personal })
+        }
+        exit={() => leaveAdministration(screen)}
+      />
+    )
   return (
     <Manage
       account={account}
-      id={screen.id}
-      code={screen.code}
-      approval={screen.approval}
-      personal={screen.personal}
+      id={id}
+      code={code}
+      approval={approval}
+      personal={personal}
       inUse={profileInUse(screen)}
       section={screen.section}
       // The picker leads to one page of hers, and a TV asks for a code each time.
@@ -85,6 +102,67 @@ export function administrationPage(
         setPlayback(undefined)
         void open(async () => login)
       }}
+    />
+  )
+}
+
+/** The Casa's first page, or its Ajustes técnicos. */
+export function householdPage(
+  app: App,
+  screen: Extract<Screen, { kind: 'household' }>,
+) {
+  const { administer, back, setScreen, verifiedPerson } = app
+  const { id, home, menu, technical, focus } = screen
+  const chooser = menu.back?.chooser
+  /** The Dono whose profile is open, never a child's. */
+  const owner =
+    chooser &&
+    !chooser.child &&
+    home.members.some((m) => m.owner && m.person === chooser.person)
+      ? chooser.person
+      : undefined
+  const shared = {
+    home,
+    back,
+    focus,
+    edit: (section: string) =>
+      administer(id, {
+        household: { from: { ...screen, focus: section }, section },
+      }),
+  }
+  if (technical)
+    return (
+      <HouseholdTechnicalPage
+        {...shared}
+        viewer={chooser?.person}
+        enter={
+          owner && !device.television && verifiedPerson === owner
+            ? enterSource(network, home.household, owner)
+            : undefined
+        }
+        share={
+          owner && device.television
+            ? () =>
+                administer(id, {
+                  personal: owner,
+                  household: {
+                    from: { ...screen, focus: ENTER_WORDS.share },
+                    section: ENTER_WORDS.share,
+                  },
+                  share: true,
+                })
+            : undefined
+        }
+      />
+    )
+  return (
+    <HouseholdFirstPage
+      {...shared}
+      origin={device.origin}
+      posters={chooser?.child ? 0 : device.television ? 8 : 4}
+      technical={() =>
+        setScreen({ ...screen, technical: true, focus: undefined })
+      }
     />
   )
 }

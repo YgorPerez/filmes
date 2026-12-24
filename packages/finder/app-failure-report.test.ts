@@ -81,6 +81,17 @@ void test('what she asks to report opens the sheet about the page, never its add
   ])
 })
 
+void test('a page with the Casa’s password or link says so to the sheet (#3206)', () => {
+  const asked: { secret?: boolean }[] = []
+  const call = async (_action: string, body: string) => {
+    asked.push(JSON.parse(body) as { secret?: boolean })
+    return '{}'
+  }
+  const place = { route: '/', watchers: ['ana'], guest: false }
+  reportPage(call, place, { secret: true })
+  assert.equal(asked[0]?.secret, true)
+})
+
 void test('the switch and the strip are the profile’s; none without a Conta', async () => {
   const asked: unknown[] = []
   const answers = [

@@ -1,5 +1,6 @@
 import type { Episode, finderClient, Profile } from './client'
 import type { Film } from './screens'
+import { HOUSEHOLD_LINK_PATH } from './app-links.ts'
 
 /** A title to open; `handoff`, a Continuar no app (#2571), only names the
  * place the server holds for 30 minutes: never a media link or a credential. */
@@ -187,6 +188,19 @@ export function appLink(
     label: 'Abrir no app',
     href: /Android/i.test(agent) ? intent(uri, finderApp(page), page) : uri,
   }
+}
+
+/** "Abrir no Finder" on the page of a Link da Casa (#3206): the app on this
+ * Android phone, with the key of the link; without the app, the page again.
+ * Null where there is no app to open. */
+export function householdIntent(
+  key: string,
+  agent = navigator.userAgent,
+  page = location.href,
+) {
+  if (!/Android/i.test(agent) || TELEVISION.test(agent)) return null
+  const uri = `finder:/${HOUSEHOLD_LINK_PATH}?chave=${encodeURIComponent(key)}`
+  return intent(uri, finderApp(page), page, key)
 }
 
 /** Back to the Finder app after the browser connected the phone (#2099):

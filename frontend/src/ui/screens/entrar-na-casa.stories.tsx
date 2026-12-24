@@ -46,6 +46,16 @@ export const SignedIn: Story = {
   },
 }
 
+/** On an Android phone, the app opens the link too (#3206). */
+export const InTheApp: Story = {
+  args: { app: '#abrir-no-app' },
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', { name: 'Abrir no Finder' }),
+    ).toHaveAttribute('href', '#abrir-no-app')
+  },
+}
+
 export const Closed: Story = { args: { invite: null, refused: 'closed' } }
 
 export const Failed: Story = { args: { invite: null, refused: 'failed' } }

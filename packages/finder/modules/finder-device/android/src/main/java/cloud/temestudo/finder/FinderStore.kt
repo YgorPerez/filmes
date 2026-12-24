@@ -332,6 +332,10 @@ class FinderStore internal constructor(
         downloads.clear()
     }
 
+    /** The Casa this device is in, as its last list of profiles said, in an earlier launch too; null before one. */
+    fun casa(): String? = household
+        ?: preferences.read(DeviceRecord.DELIVERY_ACCESS)?.let { JSONObject(it).optString("household").ifEmpty { null } }
+
     /** Whether a Casa may take this phone: in none, and with no Downloads of another. */
     fun canPair() = synchronized(DownloadStore.lock) { deviceToken() == null && downloads.profiles().isEmpty() }
 

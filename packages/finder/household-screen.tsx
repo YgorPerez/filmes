@@ -6,9 +6,10 @@ import { Children, isValidElement, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { ProfileAvatar } from './access'
 import { HOUSEHOLDS } from './administration'
-import { FinderDevice } from './device'
-import type { Screen } from './app-screens'
+import { HouseholdEnter } from './household-enter'
+import type { EnterSource } from './household-enter-source'
 import {
+  ENTER_WORDS,
   HOUSEHOLD_PAGE,
   householdLines,
   managersLine,
@@ -17,10 +18,15 @@ import {
   type HouseholdFilm,
   type HouseholdHome,
 } from './household-page'
-import { BackLink, ListRow, PageTitle, RowGroup } from './page-parts'
+import {
+  BackLink,
+  ListRow,
+  PageTitle,
+  RowGroup,
+  SectionTitle,
+} from './page-parts'
 import { Artwork } from './cinema'
 import { Text } from './ui/text'
-import type { App } from './use-app'
 
 type PageProps = {
   home: HouseholdHome
@@ -114,17 +120,51 @@ export function HouseholdFirstPage({
   )
 }
 
+/** Ajustes técnicos in the order of the site (#3206): Entrar na Casa, the
+ * services and the devices. */
 export function HouseholdTechnicalPage({
   home,
   viewer,
   back,
   edit,
   focus,
+  enter,
+  share,
 }: PageProps & {
   /** The profile on the device; it reads as "você". */
   viewer?: string
+  /** On the phone of a Dono with her own Conta: the password and the link. */
+  enter?: EnterSource
+  /** On the TV, in a Dono's profile: the QR of the link. */
+  share?: () => void
 }) {
   const rows = technicalRows(home.technical)
+  const known = [ENTER_WORDS.share, ...rows.map(({ title }) => title)]
+  // A service's row is named by the debrid in use, which may have changed.
+  const landing = focus && known.includes(focus) ? focus : rows[0]!.title
+  const row = ({ id, title, detail }: (typeof rows)[number]) => (
+    <ListRow
+      key={id}
+      title={title}
+      detail={detail}
+      preferred={title === landing}
+      onPress={() => edit(title)}
+    />
+  )
+  const [access, ...rest] = rows
+  const entrance = (
+    <RowGroup>
+      {row(access!)}
+      {share && home.technical.access && (
+        <ListRow
+          title={ENTER_WORDS.share}
+          detail={ENTER_WORDS.shareOnTv}
+          preferred={landing === ENTER_WORDS.share}
+          onPress={share}
+        />
+      )}
+    </RowGroup>
+  )
   return (
     <>
       <BackLink label={home.name} preferred={false} onPress={back} />
@@ -134,48 +174,22 @@ export function HouseholdTechnicalPage({
       <Text className="text-body-m text-fg-2">
         {managersLine(home.members, viewer)}
       </Text>
-      <RowGroup>
-        {rows.map(({ id, title, detail }) => (
-          <ListRow
-            key={id}
-            title={title}
-            detail={detail}
-            preferred={title === (focus ?? rows[0]!.title)}
-            onPress={() => edit(title)}
+      {enter ? (
+        <>
+          <SectionTitle>{HOUSEHOLD_PAGE.access}</SectionTitle>
+          <HouseholdEnter
+            source={enter}
+            name={home.name}
+            change={() => edit(HOUSEHOLD_PAGE.access)}
+            otherwise={entrance}
           />
-        ))}
-      </RowGroup>
+        </>
+      ) : (
+        entrance
+      )}
+      <SectionTitle>{HOUSEHOLD_PAGE.services}</SectionTitle>
+      <RowGroup>{rest.slice(0, -1).map(row)}</RowGroup>
+      <RowGroup>{row(rest.at(-1)!)}</RowGroup>
     </>
-  )
-}
-
-/** The Casa's first page, or its Ajustes técnicos. */
-export function householdPage(
-  app: App,
-  screen: Extract<Screen, { kind: 'household' }>,
-) {
-  const { administer, back, setScreen } = app
-  const { id, home, menu, technical, focus } = screen
-  const chooser = menu.back?.chooser
-  const shared = {
-    home,
-    back,
-    focus,
-    edit: (section: string) =>
-      administer(id, {
-        household: { from: { ...screen, focus: section }, section },
-      }),
-  }
-  if (technical)
-    return <HouseholdTechnicalPage {...shared} viewer={chooser?.person} />
-  return (
-    <HouseholdFirstPage
-      {...shared}
-      origin={FinderDevice.origin}
-      posters={chooser?.child ? 0 : FinderDevice.television ? 8 : 4}
-      technical={() =>
-        setScreen({ ...screen, technical: true, focus: undefined })
-      }
-    />
   )
 }

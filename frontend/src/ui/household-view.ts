@@ -7,9 +7,8 @@ import {
   type ServiceStatuses,
 } from '@filmes/finder/administration'
 import {
-  DEVICE_WORDS,
   namedDevices,
-  SERVICE_WORDS,
+  serviceTitle as namedService,
   TECHNICAL_SERVICES,
   type TechnicalService,
 } from '@filmes/finder/household-page'
@@ -70,16 +69,9 @@ export const isUnverified = (
 export const serviceTitle = (
   { debrid }: HouseholdPage,
   service: TechnicalService,
-) =>
-  service === 'debrid' && debrid
-    ? page.debridServices[debrid.service]
-    : SERVICE_WORDS[service].title
+) => namedService(service, debrid?.service)
 
 export type Device = NonNullable<HouseholdPage['tvs']>[number]
-
-/** "Último uso em 3 fev 2027". */
-export const lastUse = ({ usedOn }: Device) =>
-  usedOn ? DEVICE_WORDS.used(shortDate(usedOn)) : DEVICE_WORDS.unknown
 
 /** The view of a device's page, in `?ajustes=`. */
 export const DEVICE_VIEW = 'aparelho-'

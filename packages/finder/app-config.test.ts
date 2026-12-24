@@ -17,7 +17,7 @@ import { test } from 'node:test'
 import { promisify } from 'node:util'
 import config, { updatesFor } from './app.config.ts'
 import { readHandoff } from './handoff.ts'
-import { LINK_HOST, SIGN_IN_RETURN } from './app-links.ts'
+import { HOUSEHOLD_LINK_PATH, LINK_HOST, SIGN_IN_RETURN } from './app-links.ts'
 import { readInvitation } from './invitation.ts'
 import { linkPlace } from './routes.ts'
 
@@ -341,6 +341,13 @@ await test('the QRs the app opens are verified links, and the ones the site conf
     '/participar/votar?sessao=noite&chave=' + 'a'.repeat(43),
   ])
     assert.ok(!verified(site + path), path)
+})
+
+await test('the Link da Casa opens the app by its verified link and by the button of its page (#3206)', () => {
+  const site = 'https://finder.temestudo.cloud'
+  assert.ok(verified(`${site}${HOUSEHOLD_LINK_PATH}#${'a'.repeat(43)}`))
+  assert.ok(!verified(`${site}${HOUSEHOLD_LINK_PATH}/outra`))
+  assert.ok(opened(`finder:/${HOUSEHOLD_LINK_PATH}?chave=${'a'.repeat(43)}`))
 })
 
 await test("the site keeps the pages the app has no route for, and its old name's redirect", () => {

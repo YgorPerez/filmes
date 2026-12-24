@@ -57,6 +57,7 @@ import { exploreSearch } from './explore-search'
 import { launchPhoneViewing, listenHandoff, type readHandoff } from './handoff'
 import { returnToShelf } from './home'
 import { listenLinks } from './incoming-link'
+import { useHouseholdLink } from './household-link-screen'
 import { useInvitation } from './invitation-screen'
 import { EXIT_HINT, exitGuard } from './last-viewers'
 import {
@@ -109,6 +110,7 @@ async function readTerms() {
 const TERMS_RECOVERY = 'terms '
 /** A launch with no answer opens her downloads, when she has some. */
 const LAUNCH = { instead: client.keptDownloads }
+const askHouseholdLink = (body: object) => network('link-da-casa', { ...body })
 function homeResumeState() {
   let pending: string | undefined
   return {
@@ -151,6 +153,7 @@ async function startAdministration(id: string, personal?: string) {
 export function useApp() {
   useEditSync(account, device.television)
   const invitation = useInvitation(device.origin)
+  const householdLink = useHouseholdLink(askHouseholdLink)
   const {
     screen,
     shelfShell,
@@ -454,6 +457,7 @@ export function useApp() {
     losesNothing(screen) &&
     !target &&
     invitation.start === null &&
+    !householdLink.step &&
     !playbackTerms.asking
   // In braces: the native call gives back a value, which React would take for
   // the effect's cleanup.
@@ -669,11 +673,14 @@ export function useApp() {
       menu,
       section,
       household,
+      share,
     }: {
       personal?: string
       menu?: Menu
       section?: ProfileSection
       household?: Extract<Screen, { kind: 'administration' }>['household']
+      /** The TV shows the Link da Casa, and nothing else (#3206). */
+      share?: true
     },
   ) {
     void open(async () => ({
@@ -681,6 +688,7 @@ export function useApp() {
       section,
       menu,
       household,
+      share,
     }))
   }
   function shortcut(from: Menu, kind: Shortcut) {
@@ -795,6 +803,17 @@ export function useApp() {
     interrupt,
     accountChanged,
   })
+  /** Enters the Casa of the link (#3206): the app starts over, with nothing
+   * kept of the one it left. */
+  async function enterHousehold() {
+    if (!(await householdLink.enter())) return
+    interrupt()
+    void pages.reset().catch(() => undefined)
+    if (!device.television) return accountChanged()
+    lastShelf.keep(undefined)
+    setPlayback(undefined)
+    void open(home, { switching: true })
+  }
   const [exit] = useState(exitGuard)
   useEffect(() => {
     if (screen.kind === 'shelf') lastShelf.keep(screen)
@@ -826,6 +845,7 @@ export function useApp() {
   // and what was open over the page.
   const remoteHome = useEffectEvent(() => {
     invitation.exit()
+    householdLink.close()
     playbackTerms.decline()
     // A page that did not open (#3170) may have no shell to go home to.
     if (screen.kind === 'error' && !shelfShell) returnHome()
@@ -1081,6 +1101,7 @@ export function useApp() {
     void readQr({
       person,
       session: invitation.follow,
+      household: householdLink.follow,
       control: (code) => openPlace({ page: 'control', code }),
     })
   useEffect(() => {
@@ -1164,10 +1185,12 @@ export function useApp() {
     discoverFilms,
     downloads,
     downloadsFrom,
+    enterHousehold,
     forgetTarget,
     goHome,
     homeResume,
     household,
+    householdLink,
     interrupt,
     invitation,
     lastShelf,

@@ -1,0 +1,131 @@
+// The page a Link da Casa opens in the app (#3206, spec #3166, D31), the
+// site's `/entrar-na-casa`: whose Casa it is and one button. A window over any
+// page, so the link has no route and no page to go back to.
+import { useEffect, useState } from 'react'
+import { Modal, View } from 'react-native'
+import { Choice } from './access'
+import { householdLinkFlow, type LinkStep } from './household-link-flow'
+import { INVITE_WORDS as WORDS } from './household-page'
+import { listenHouseholdLinks } from './incoming-link'
+import { PageTitle } from './page-parts'
+import { Failed } from './social-parts'
+import { Text } from './ui/text'
+import { BarRoom } from './viewport-root'
+
+/** The link that opened the app, and the one Ler QR read (`follow`). */
+export function useHouseholdLink(
+  ask: Parameters<typeof householdLinkFlow>[0]['ask'],
+) {
+  const [step, show] = useState<LinkStep | null>(null)
+  const [flow] = useState(() => householdLinkFlow({ ask, show }))
+  useEffect(() => listenHouseholdLinks((link) => void flow.open(link)), [flow])
+  return {
+    step,
+    follow: (link: string) => void flow.open(link),
+    again: () => void flow.again(),
+    enter: () => flow.enter(),
+    close: () => flow.close(),
+  }
+}
+
+export function HouseholdLinkScreen({
+  step,
+  television,
+  enter,
+  again,
+  close,
+}: {
+  step: LinkStep
+  television: boolean
+  enter: () => void
+  again: () => void
+  close: () => void
+}) {
+  return (
+    <Modal visible onRequestClose={close}>
+      <BarRoom className="bg-canvas">
+        <View
+          accessibilityState={{ busy: step.step === 'reading' }}
+          className={
+            television
+              ? 'w-full max-w-[680px] flex-1 justify-center gap-4 self-center'
+              : 'flex-1 justify-center gap-4 px-4.5'
+          }
+        >
+          <Step
+            step={step}
+            television={television}
+            enter={enter}
+            again={again}
+            close={close}
+          />
+        </View>
+      </BarRoom>
+    </Modal>
+  )
+}
+
+function Step({
+  step,
+  television,
+  enter,
+  again,
+  close,
+}: Parameters<typeof HouseholdLinkScreen>[0]) {
+  if (step.step === 'reading')
+    return (
+      <>
+        <View className="h-9 w-3/4 rounded-sm bg-sunken" />
+        <View className="h-12 rounded-md bg-sunken" />
+      </>
+    )
+  if (step.step === 'refused') {
+    const { why } = step
+    return why === 'closed' ? (
+      <>
+        <PageTitle alert>{WORDS.closedTitle}</PageTitle>
+        <Text className="text-body-l text-fg-2">{WORDS.closed}</Text>
+        <Choice preferred onPress={close}>
+          <Text>{WORDS.home}</Text>
+        </Choice>
+      </>
+    ) : (
+      <>
+        <PageTitle>{WORDS.enter}</PageTitle>
+        <Failed>{WORDS[why]}</Failed>
+        <Choice primary preferred onPress={again}>
+          <Text>{WORDS.retry}</Text>
+        </Choice>
+        <Choice quiet onPress={close}>
+          <Text>{WORDS.notNow}</Text>
+        </Choice>
+      </>
+    )
+  }
+  const { name, here, leaves, busy } = step
+  if (here)
+    return (
+      <>
+        <PageTitle>{name}</PageTitle>
+        <Text className="text-body-l text-fg-2">{WORDS.here}</Text>
+        <Choice primary preferred onPress={close}>
+          <Text>{WORDS.home}</Text>
+        </Choice>
+      </>
+    )
+  return (
+    <>
+      <PageTitle>{WORDS.title(name)}</PageTitle>
+      <Text className="text-body-l text-fg-2">{WORDS.lead}</Text>
+      {leaves && (
+        <Text className="text-body-l">{WORDS.leavesDevice(television)}</Text>
+      )}
+      <Choice primary preferred onPress={enter} disabled={busy}>
+        <Text>{WORDS.enter}</Text>
+      </Choice>
+      <Choice quiet onPress={close}>
+        <Text>{WORDS.notNow}</Text>
+      </Choice>
+    </>
+  )
+}

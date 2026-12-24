@@ -308,6 +308,12 @@ async function adminPage(
     members: members(h, people.output).map(label),
     others: people.output.filter((p) => !current.has(p.person)).map(label),
     devices: tvs.output.map((tv) => tv.id),
+    tvs: tvs.output.map(({ id, name, target, usedOn }) => ({
+      id,
+      name,
+      target,
+      usedOn,
+    })),
     chosen: options.chosen.map((s) => s.id),
     offered: [...unlisted, ...(offered ?? [])].map(({ id, name }) => ({
       id,
@@ -595,9 +601,10 @@ async function tvLink(
       entry.proof === proof,
   )
   if (link === null) return forbidden()
-  return link === 'refused'
-    ? response({ proof }, 409)
-    : response({ ...link, proof })
+  if (link !== 'refused') return response({ ...link, proof })
+  // The device keeps the proof it asked with after a refusal.
+  entry.proof = String(body.proof)
+  return response({}, 409)
 }
 
 function nextFileProof(body: Body, previous: string) {

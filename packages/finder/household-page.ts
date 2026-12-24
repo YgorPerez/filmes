@@ -3,11 +3,8 @@
 // the Lista da Casa, and what is on in Ajustes técnicos, with the words the
 // three clients say. No key, login or device code is ever in it.
 
-import {
-  HOUSEHOLDS,
-  OPEN_SUBTITLES,
-  type DebridService,
-} from './administration'
+import { HOUSEHOLDS, type DebridService } from './administration'
+import { shortDate } from './dates'
 
 export type HouseholdMember = { person: string; name: string; owner: boolean }
 
@@ -67,7 +64,7 @@ export const HOUSEHOLD_PAGE = {
   services: 'Serviços',
   collection: 'Coleção',
   wanted: 'Queremos ver',
-  access: 'Acesso compartilhado',
+  access: 'Entrar na Casa',
   devices: 'Aparelhos',
   noServices: 'Nenhum streaming escolhido',
   unread: 'Não deu para conferir agora',
@@ -110,55 +107,6 @@ const devices = (count: number | null) => {
   return count === 1 ? '1 aparelho' : `${count} aparelhos`
 }
 
-/** Ajustes técnicos, part by part: what each is and whether it is on. */
-export function technicalRows(state: TechnicalState): readonly {
-  id: TechnicalPart
-  title: string
-  detail: string
-  on: boolean
-}[] {
-  const { page } = HOUSEHOLDS
-  const row = (
-    id: TechnicalPart,
-    title: string,
-    on: boolean,
-    detail: string,
-  ) => ({
-    id,
-    title,
-    on,
-    detail,
-  })
-  const { access, debrid, deepl, openSubtitles } = state
-  const off = 'Desligado'
-  return [
-    row('acesso', HOUSEHOLD_PAGE.access, access, access ? 'Ligado' : off),
-    row('tvs', HOUSEHOLD_PAGE.devices, !!state.devices, devices(state.devices)),
-    row(
-      'debrid',
-      page.debrid,
-      debrid !== null,
-      debrid === null ? off : `${page.debridServices[debrid]} ligado`,
-    ),
-    row('deepl', page.deepl, deepl, deepl ? 'DeepL ligado' : off),
-    row(
-      'opensubtitles',
-      OPEN_SUBTITLES.title,
-      openSubtitles,
-      openSubtitles ? 'Conta ligada' : off,
-    ),
-  ]
-}
-
-/** The way to them, on the first page: what they are, in plain words, and
- * how many are on. */
-export function technicalLine(state: TechnicalState) {
-  const on = technicalRows(state).filter((row) => row.on).length
-  return `Reprodução, legendas e aparelhos · ${
-    on === 0 ? 'nada ligado' : on === 1 ? '1 ligado' : `${on} ligados`
-  }`
-}
-
 /** The services of Ajustes técnicos (#3204), in order. */
 export const TECHNICAL_SERVICES = ['debrid', 'deepl', 'opensubtitles'] as const
 export type TechnicalService = (typeof TECHNICAL_SERVICES)[number]
@@ -186,6 +134,58 @@ export const SERVICE_WORDS: Record<
   },
 }
 
+/** A service by its name: the debrid, by the one in use. */
+export const serviceTitle = (
+  service: TechnicalService,
+  debrid?: DebridService | null,
+) =>
+  service === 'debrid' && debrid
+    ? HOUSEHOLDS.page.debridServices[debrid]
+    : SERVICE_WORDS[service].title
+
+/** Ajustes técnicos, part by part, in the order of the site (#3204): Entrar
+ * na Casa, the services and the devices, each with whether it is on. */
+export function technicalRows(state: TechnicalState): readonly {
+  id: TechnicalPart
+  title: string
+  detail: string
+  on: boolean
+}[] {
+  const { access, debrid, deepl, openSubtitles } = state
+  const service = (id: TechnicalService, on: boolean) => ({
+    id,
+    title: serviceTitle(id, debrid),
+    on,
+    detail: on ? 'Ligado' : SERVICE_WORDS[id].purpose,
+  })
+  return [
+    {
+      id: 'acesso',
+      title: HOUSEHOLD_PAGE.access,
+      on: access,
+      detail: access ? 'Ligado' : 'Desligado',
+    },
+    service('debrid', debrid !== null),
+    service('deepl', deepl),
+    service('opensubtitles', openSubtitles),
+    {
+      id: 'tvs',
+      title: HOUSEHOLD_PAGE.devices,
+      on: !!state.devices,
+      detail: devices(state.devices),
+    },
+  ]
+}
+
+/** The way to them, on the first page: what they are, in plain words, and
+ * how many are on. */
+export function technicalLine(state: TechnicalState) {
+  const on = technicalRows(state).filter((row) => row.on).length
+  return `Reprodução, legendas e aparelhos · ${
+    on === 0 ? 'nada ligado' : on === 1 ? '1 ligado' : `${on} ligados`
+  }`
+}
+
 /** The words of the Aparelhos (#3204). */
 export const DEVICE_WORDS = {
   used: (day: string) => `Último uso em ${day}`,
@@ -199,6 +199,10 @@ export const DEVICE_WORDS = {
   disconnect: 'Desconectar',
   approve: 'Autorizar com código',
 } as const
+
+/** "Último uso em 3 mai 2026", of a `YYYY-MM-DD`. */
+export const lastUse = ({ usedOn }: { usedOn?: string }) =>
+  usedOn ? DEVICE_WORDS.used(shortDate(usedOn)) : DEVICE_WORDS.unknown
 
 /** Each device by the name it says, with the last letters of its id only
  * when another has the same name. */
@@ -232,9 +236,7 @@ export function managersLine(
 export const householdTechnicalPath = (slug: string, view = 'tecnicos') =>
   `/casas/${encodeURIComponent(slug)}?ajustes=${view}`
 
-/** The page a Link da Casa opens (#3205). The token goes after the `#`,
- * which no browser sends to a server. */
-export const HOUSEHOLD_LINK_PATH = '/entrar-na-casa'
+export { HOUSEHOLD_LINK_PATH } from './app-links'
 
 /** The Link da Casa as a device gets it: the address on its own site, and
  * "27 nov 2026", the day it stops. */
@@ -242,7 +244,7 @@ export type HouseholdLinkShown = { path: string; until: string }
 
 /** The words of Entrar na Casa (#3205). */
 export const ENTER_WORDS = {
-  title: 'Entrar na Casa',
+  title: HOUSEHOLD_PAGE.access,
   none: 'Com um identificador e uma senha, qualquer pessoa entra na Casa sem uma Conta e escolhe o perfil.',
   identifier: 'Identificador',
   password: 'Senha',
@@ -268,6 +270,10 @@ export const ENTER_WORDS = {
   copyBoth: 'Copiar identificador e senha',
   both: (identifier: string, password: string) =>
     `Identificador: ${identifier}\nSenha: ${password}`,
+  /** On the TV (#3206): what the row opens, and who opens it. */
+  shareOnTv: 'Mostra o QR do link nesta TV',
+  confirm: (person: string) =>
+    `Só quem é Dono mostra o link da Casa. Confirme no celular, na Conta de @${person}.`,
   cancel: 'Cancelar link',
   cancelled: 'Link cancelado. Quem já entrou continua até a senha mudar.',
   /** Beside taking a Dono out of the Casa. */
@@ -280,6 +286,18 @@ export const INVITE_WORDS = {
   title: (name: string) => `Entrar em “${name}”`,
   lead: 'Você escolhe um perfil e vê o que a Casa vê, sem criar uma Conta.',
   leaves: 'Você sai da Casa aberta neste navegador.',
+  /** In the app (#3206), which keeps downloads. */
+  leavesDevice: (television: boolean) =>
+    television
+      ? 'Esta TV sai da Casa em que está, e os downloads dela são apagados.'
+      : 'Este celular sai da Casa em que está, e os downloads dele são apagados.',
+  here: 'Este aparelho já está nesta Casa.',
+  notNow: 'Agora não',
+  /** On the site, in a phone that may have the app. */
+  installed: 'Tem o Finder neste celular?',
+  openApp: 'Abrir no Finder',
+  install: 'Instalar o Finder',
+  afterInstall: 'Depois de instalar, volte aqui e toque em Abrir no Finder.',
   enter: 'Entrar na Casa',
   signedIn:
     'Você já entrou com a sua Conta neste navegador, e ela continua. O link serve para um navegador sem Conta.',

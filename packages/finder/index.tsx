@@ -6,11 +6,13 @@ import { type ReactNode, useState } from 'react'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WatchTogether } from './access'
-import { device, client } from './app-device'
+import { device, client, network } from './app-device'
 import { tvLink, useFollowTvs, useTvLink, useTvNotice } from './app-remote'
 import { framed } from './app-pages'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
+import { leaveHousehold } from './edit-feedback'
+import { HouseholdLinkScreen } from './household-link-screen'
 import { InvitationScreen } from './invitation-screen'
 import { WaysOut } from './not-opened'
 import { offlineNote } from './page-cache'
@@ -63,7 +65,9 @@ function Finder({ children }: { children: ReactNode }) {
     changeGroup,
     discoverFilms,
     downloads,
+    enterHousehold,
     goHome,
+    householdLink,
     invitation,
     leaveUnopened,
     navigation,
@@ -162,6 +166,23 @@ function Finder({ children }: { children: ReactNode }) {
           posterWidth={cardWidth}
           report={report}
           exit={invitation.exit}
+        />
+      )}
+      {householdLink.step && (
+        <HouseholdLinkScreen
+          step={householdLink.step}
+          television={device.television}
+          enter={() =>
+            householdLink.step?.step === 'invite' && householdLink.step.leaves
+              ? leaveHousehold(
+                  shelfShell?.chooser.person,
+                  network,
+                  () => void enterHousehold(),
+                )
+              : void enterHousehold()
+          }
+          again={householdLink.again}
+          close={householdLink.close}
         />
       )}
       {playbackTerms.asking && (

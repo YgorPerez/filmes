@@ -132,6 +132,8 @@ export type Screen =
       /** The Casa's page (#2988) and the part of it she opened: the code
        * leads to that part, and leaving goes back to the page. */
       household?: { from: HouseholdScreen; section: string }
+      /** The TV asks it only to show the Link da Casa (#3206). */
+      share?: true
     }
   | HouseholdScreen
   /** `tab`: the page that failed keeps her tabs (#2170). */
