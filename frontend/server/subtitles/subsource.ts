@@ -1,3 +1,4 @@
+import { successful } from '../outside-failure'
 import { frameRate } from './frame-rate'
 // SubSource (map #1932, #1956), the last subtitle source: the app's key
 // (`FILMES_SUBSOURCE_CHAVE`, header `X-API-Key`). It knows a title by its own
@@ -36,15 +37,16 @@ const TAG: Record<string, string> = {
   portuguese: 'pt',
 }
 
-const ask = (path: string, signal: AbortSignal) =>
-  fetch(API + path, {
-    headers: { 'X-API-Key': key() ?? '', Accept: 'application/json' },
-    signal,
-  })
+const ask = async (path: string, signal: AbortSignal) =>
+  successful(
+    await fetch(API + path, {
+      headers: { 'X-API-Key': key() ?? '', Accept: 'application/json' },
+      signal,
+    }),
+  )
 
 async function json<T>(path: string, signal: AbortSignal): Promise<T> {
   const reply = await ask(path, signal)
-  if (!reply.ok) throw new Error('subsource ' + reply.status)
   return (await reply.json()) as T
 }
 
@@ -145,7 +147,6 @@ export async function downloadSubsource(
   const { bare, episode } = marked(source.slice('subsource:'.length))
   if (!key() || !/^\d+$/.test(bare)) return null
   const reply = await ask(`subtitles/${bare}/download`, signal)
-  if (!reply.ok) return null
   const files = zipSubtitles(new Uint8Array(await reply.arrayBuffer()))
   return chosenFile(files, episode)?.text ?? null
 }

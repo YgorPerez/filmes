@@ -1,3 +1,4 @@
+import { successful } from '../outside-failure'
 import { frameRate } from './frame-rate'
 // Subdl (map #1932, #1956), the third subtitle source: the app's key
 // (`FILMES_SUBDL_CHAVE`), searched by the IMDb id; the subtitle comes in a
@@ -62,8 +63,7 @@ export async function subdl(
   const apiKey = key()
   if (!apiKey || !codes.length) return []
   const url = `${subdlSearch(query, codes)}&api_key=${encodeURIComponent(apiKey)}`
-  const reply = await fetch(url, { signal })
-  if (!reply.ok) throw new Error('subdl ' + reply.status)
+  const reply = successful(await fetch(url, { signal }))
   const { status, subtitles } = (await reply.json()) as {
     status?: unknown
     subtitles?: Listed[]
@@ -102,8 +102,7 @@ export async function downloadSubdl(
 ): Promise<string | null> {
   const { bare, episode } = marked(source.slice('subdl:'.length))
   if (!/^\/subtitle\/[\w.-]+\.zip$/.test(bare)) return null
-  const reply = await fetch(DOWNLOAD + bare, { signal })
-  if (!reply.ok) return null
+  const reply = successful(await fetch(DOWNLOAD + bare, { signal }))
   const files = zipSubtitles(new Uint8Array(await reply.arrayBuffer()))
   return chosenFile(files, episode)?.text ?? null
 }

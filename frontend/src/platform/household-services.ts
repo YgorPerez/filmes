@@ -12,6 +12,7 @@ import type {
   ServiceStatuses,
 } from '@filmes/finder/administration'
 import { debridStatus } from '../../server/debrid-account'
+import { outsideFailed } from '../../server/outside-failure'
 import { deeplStatus } from '../../server/subtitles/deepl'
 import { openSubtitlesStatus } from '../../server/subtitles/opensubtitles-com'
 import type { Owner } from './owners'
@@ -79,6 +80,7 @@ const CHECKERS: {
 
 /** The check, bounded by TIMEOUT; a failure is unavailable. */
 export function checkService<Detail>(
+  service: Service,
   check: ServiceCheck<Detail>,
   clock: ServiceClock,
 ): Promise<ServiceStatus<Detail>> {
@@ -89,7 +91,11 @@ export function checkService<Detail>(
       once: true,
     })
   })
-  return Promise.race([check(signal).catch(() => UNAVAILABLE), late])
+  const checked = check(signal).catch((error: unknown) => {
+    outsideFailed(service, 'account', error)
+    return UNAVAILABLE
+  })
+  return Promise.race([checked, late])
 }
 
 const kept = new Map<
@@ -118,7 +124,7 @@ function cached<Detail>(
   const key = keyOf(household, service)
   const hit = kept.get(key)
   if (hit) return hit.status as Promise<ServiceStatus<Detail>>
-  const status = checkService(check, clock)
+  const status = checkService(service, check, clock)
   kept.set(key, { until: now + AGE, status })
   return status
 }

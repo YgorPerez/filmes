@@ -1,3 +1,4 @@
+import { outsideLog } from '../../test/outside-log'
 import { DatabaseSync } from 'node:sqlite'
 import { expect, vi, test, onTestFinished } from 'vite-plus/test'
 import { downloadReceiver, type Download } from '@filmes/finder/client'
@@ -1525,8 +1526,10 @@ test("A browser gets the converted version of a Real-Debrid link, for whoever ma
   })
   expect(asked).toEqual(['/rest/1.0/streaming/mediaInfos/ABCDEFGH12345'])
   // A file it does not convert, or an address that is not its own.
+  const lines = outsideLog()
   media = { ...media, modelUrl: 'https://other.example/{audio}/x.{format}' }
   expect((await post('conversao', request)).status).toBe(404)
+  expect(lines()).toEqual(['outside: real-debrid converted file: empty'])
   // Never a path of the caller's making, nor for someone else.
   const before = asked.length
   for (const download of ['../user', undefined])
@@ -1631,16 +1634,16 @@ test('neither a failed read nor a broken store changes a play (#3314)', async ()
     () => Promise.reject(new TypeError('https://cdn.example/movie.mp4')),
     { fileIdx: 1 },
   )
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  onTestFinished(() => warn.mockRestore())
+  const lines = outsideLog()
   const answer = await (await play()).json()
   expect(reads()).toBe(1)
+  expect(lines()).toContain('outside: real-debrid file start: unreachable')
   expect(known()).toBeUndefined()
   vi.stubEnv('FILMES_FILE_TRACKS', '/nowhere/at/all.sqlite')
   const again = await play()
   expect(again.status).toBe(200)
   expect(await again.json()).toEqual(answer)
-  expect(JSON.stringify(warn.mock.calls)).not.toContain('cdn.example')
+  expect(lines().join()).not.toContain('cdn.example')
 })
 
 test.each([
