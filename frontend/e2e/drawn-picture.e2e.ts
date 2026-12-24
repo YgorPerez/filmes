@@ -594,8 +594,9 @@ for (const [way, first, second] of [
         await expectClipColors(video)
         return
       }
-      // Its picture is one colour, which does not move.
-      await expectColor(video, [0.5, 0.5], [74, 15, 130])
+      // Its picture is one colour, which does not move: indigo, with a green
+      // of 0 on Linux and of 15 on Windows.
+      await expectColor(video, [0.5, 0.5], [75, 8, 130])
       await expect
         .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
         .toBeGreaterThan(0)

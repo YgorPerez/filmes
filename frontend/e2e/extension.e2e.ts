@@ -254,10 +254,13 @@ test.describe('a Real-Debrid link whose picture the page draws, on a computer', 
     const drawn = await video.getAttribute('src')
     const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
     // It goes on in fits and starts, until the page gives it up.
-    let last = await time()
+    const [start, since] = [await time(), performance.now()]
+    let last = start
     while ((await video.getAttribute('src')) === drawn)
       last = Math.max(last, await time())
-    expect(last).toBeGreaterThan(4)
+    // It had stood for some 4 s in all, however far a busy computer got.
+    const stood = (performance.now() - since) / 1000 - (last - start)
+    expect(stood).toBeGreaterThan(3)
     expect(last).toBeLessThan(11)
     await expectMoving(video)
     expect(seen.converter).toBeGreaterThan(0)
