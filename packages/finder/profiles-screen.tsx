@@ -41,6 +41,7 @@ export function profilesPage(
       profiles={screen.profiles}
       last={screen.last}
       pinProfile={'pinProfile' in screen ? screen.pinProfile : undefined}
+      editing={device.editingForm}
       cancelTarget={target ? forgetTarget : undefined}
       choose={(viewers, chooser) => {
         const people = viewers.map((v) => v.person)
