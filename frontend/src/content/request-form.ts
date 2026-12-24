@@ -9,6 +9,7 @@ import type {
   ListFilterField,
   ListFilters,
 } from '@filmes/engine'
+import { kindOfFields } from '@filmes/finder/ask-words'
 import { oneOf, type MutationFields } from './form-fields'
 import {
   fieldsOf,
@@ -40,7 +41,8 @@ import type { SessionRequestRefusal } from './session-request'
 // provider ids); with no `servico`, the Casa's. `continuar` (a Session's
 // id) is "Continuar nela" (#548): the form goes to that Session's edit
 // instead of opening another. On a new Session only, `tipo` (`filme` |
-// `serie`, films or Séries de TV, #512). The Painel (#493): one `painel-<slider>` per
+// `serie`, films or Séries de TV, #512; `anime`, only the Anime of
+// `anime`, `serie` or `filme`, #3190). The Painel (#493): one `painel-<slider>` per
 // slider, its step from 1 to 5, next to `painel-<slider>-padrao`, its
 // default step, which the request leaves out. The tag picker (#588): `tags`
 // (repeated, every chip, which pulls) and `so-tags` (repeated, the chips set
@@ -149,12 +151,6 @@ const seriesOrderChoices = Object.keys(
   SERIES_ORDER_CHOICES,
 ) as SeriesOrderChoice[]
 
-/** What the Session recommends, by its value in the form (#512): films
- * or Séries de TV, never both. `filme` is the default. */
-export const KIND_CHOICES = { filme: 'film', serie: 'show' } as const
-export type KindChoice = keyof typeof KIND_CHOICES
-export const DEFAULT_KIND_CHOICE: KindChoice = 'filme'
-
 /** The oldest child the Restrição takes (the engine's `MAX_CHILD_AGE`). */
 export const MAX_CHILD_AGE = 17
 
@@ -191,6 +187,8 @@ export type SessionRequestForm = {
   seriesOrder?: (typeof SERIES_ORDER_CHOICES)[SeriesOrderChoice]
   /** Only for Séries de TV: films need no field. */
   kind?: 'show'
+  /** Only the Anime of that kind (#3190). */
+  anime?: boolean
   /** The Painel's steps off the default, by slider (the engine's
    * `Panel`). */
   panel?: Readonly<Record<string, number>>
@@ -501,9 +499,9 @@ function seriesOrder(form: Filters) {
     : SERIES_ORDER_CHOICES[choice]
 }
 
-/** `show` when the form asks for Séries de TV; nothing for films. */
+/** The kind the form asks (`tipo` and `anime`); nothing for films. */
 const kindOf = (form: Filters) =>
-  field(form, 'tipo') === 'serie' ? ('show' as const) : undefined
+  kindOfFields(field(form, 'tipo'), field(form, 'anime'))
 
 const PANEL = 'painel-'
 const DEFAULT = '-padrao'
@@ -572,7 +570,7 @@ function read(data: RequestInput): SessionRequestForm {
   const asked = present({
     ...attendeesAndRule(data),
     ...contextOf(data),
-    kind: kindOf(form),
+    ...kindOf(form),
     household: data.household?.trim() || undefined,
   })
   if (missingServices(asked)) throw new Refused('servicos')
@@ -613,7 +611,7 @@ export function readSessionContext(
  * `SessionRequestEdit`). */
 export type SessionRequestEditForm = Omit<
   SessionRequestForm,
-  'attendees' | 'rule' | 'by' | 'kind' | 'household'
+  'attendees' | 'rule' | 'by' | 'kind' | 'anime' | 'household'
 > & {
   /** The new group (#548); the current Presentes when left out. */
   attendees?: string[]
@@ -722,7 +720,7 @@ export function draftOf(
     watchlistOnly: checked(form, 'so-das-listas'),
     onlyOurs: onlyOursOf(form),
     seriesOrder: seriesOrder(form),
-    kind: kindOf(form),
+    ...kindOf(form),
     panel: loose(() => panelOf(form)),
     ...tagsOf(form),
     household: data.household?.trim() || undefined,
@@ -870,10 +868,15 @@ export function countRequestOf(form: Form): {
   narrowing: CountedStep[]
 } {
   const include = includeOf(form)
-  const exclude = withoutServices(form.filters?.exclude)
+  const asked = withoutServices(form.filters?.exclude)
+  // The Anime of one kind is all of them without the other's.
+  const exclude: ListFilter = form.anime
+    ? { ...asked, kinds: [form.kind === 'show' ? 'film' : 'show'] }
+    : asked
+  const kind = form.anime ? 'anime' : form.kind
   const request: BrowseCountRequest = {
     candidates: true,
-    ...(form.kind === 'show' && { kind: 'show' as const }),
+    ...(kind && { kind }),
     ...(form.since !== undefined && { since: form.since }),
     ...(form.until !== undefined && { until: form.until }),
     ...(form.minDuration !== undefined && { minDuration: form.minDuration }),

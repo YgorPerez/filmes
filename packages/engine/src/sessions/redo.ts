@@ -262,6 +262,9 @@ const fromStored = (
     case 'watchlist_only':
       request.watchlistOnly = true
       break
+    case 'anime':
+      request.anime = true
+      break
   }
 }
 

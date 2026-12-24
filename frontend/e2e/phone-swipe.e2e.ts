@@ -54,7 +54,7 @@ async function expectTurnHeader(page: Page) {
   const turn = phoneSwipe(page).getByText('Vez de Bruno', { exact: true })
   await expect(turn).toBeInViewport()
   const progress = await phoneSwipe(page)
-    .getByText('Filme 2 de 8', { exact: true })
+    .getByText('Título 2 de 8', { exact: true })
     .first()
     .boundingBox()
   const name = await turn.boundingBox()
@@ -94,7 +94,7 @@ async function brunoHandsOff(page: Page, guest: string) {
   else await vote(page, 'Topo')
   const position = (at: number) =>
     phoneSwipe(page)
-      .getByText('Filme ' + at + ' de 8', { exact: true })
+      .getByText('Título ' + at + ' de 8', { exact: true })
       .first()
   await expect(position(2)).toBeVisible()
   await expectTurnHeader(page)
@@ -126,7 +126,7 @@ async function brunoHandsOff(page: Page, guest: string) {
   await page.getByRole('button', { name: 'Passar mesmo assim' }).click()
   await expect(handOff).toBeVisible()
   await snap(page, test.info(), 'handoff', phoneSwipe(page))
-  await expect(page.getByText('1 filme em comum')).toBeVisible()
+  await expect(page.getByText('1 título em comum')).toBeVisible()
   await page.getByRole('button', { name: 'Treinar', exact: true }).click()
   await expect(
     phoneSwipe(page).getByRole('article').getByText('Filme de exemplo'),
@@ -418,7 +418,7 @@ test('one Presente alone gets "Hoje é este!"', async ({ page }) => {
 
 async function resumeMixedTurn(page: Page) {
   await expect(
-    phoneSwipe(page).getByText('Filme 2 de 3', { exact: true }).first(),
+    phoneSwipe(page).getByText('Título 2 de 3', { exact: true }).first(),
   ).toBeVisible()
   await phoneSwipe(page).getByRole('link', { name: 'Voltar ao Cartaz' }).click()
   await expect(phoneSwipe(page)).toHaveCount(0)
@@ -430,7 +430,7 @@ async function resumeMixedTurn(page: Page) {
   ).toHaveCount(0)
   await back.click()
   await expect(
-    phoneSwipe(page).getByText('Filme 2 de 3', { exact: true }).first(),
+    phoneSwipe(page).getByText('Título 2 de 3', { exact: true }).first(),
   ).toBeVisible()
 }
 
@@ -553,18 +553,18 @@ async function reactOnSameCard(page: Page) {
   await snap(page, test.info(), 'reaction', dialog)
   await answerRewatch(page, title)
   await expect(
-    dialog.getByText('Filme 2 de 8', { exact: true }).first(),
+    dialog.getByText('Título 2 de 8', { exact: true }).first(),
   ).toBeVisible()
   await control('Desfazer').click()
   await expect(
-    dialog.getByText('Filme 1 de 8', { exact: true }).first(),
+    dialog.getByText('Título 1 de 8', { exact: true }).first(),
   ).toBeVisible()
   await expect(dialog.getByRole('article')).toContainText(title)
   await control('Já vi').click()
   if (mobile) await control('Odiei · 1 estrela').tap()
   else await page.keyboard.press('ArrowDown')
   await expect(
-    phoneSwipe(page).getByText('Filme 2 de 8', { exact: true }).first(),
+    phoneSwipe(page).getByText('Título 2 de 8', { exact: true }).first(),
   ).toBeVisible()
 }
 
@@ -618,7 +618,9 @@ test(
     await page.goto('/sessoes/nova')
     await callPresente(page, guest.name)
     await recommendWithSwipe(page, '1')
-    await expect(phoneSwipe(page)).toContainText('8 filmes · meta de 3 aceites')
+    await expect(phoneSwipe(page)).toContainText(
+      '8 títulos · meta de 3 aceites',
+    )
     await expect(
       phoneSwipe(page).getByRole('button', { name: 'Votar por link' }),
     ).toBeInViewport()
@@ -669,7 +671,7 @@ test(
     await pastTutorial(page)
     await choose('Topo')
     await expect(
-      dialog.getByText('Filme 2 de 11', { exact: true }).first(),
+      dialog.getByText('Título 2 de 11', { exact: true }).first(),
     ).toBeVisible()
     await snap(page, test.info(), 'shared-pass', dialog)
     await choose('Passar a vez')
@@ -677,7 +679,7 @@ test(
     await choose('Passar mesmo assim')
     await choose('Sou ' + second.name + ', começar')
     await expect(
-      dialog.getByText('Filme 1 de 1', { exact: true }).first(),
+      dialog.getByText('Título 1 de 1', { exact: true }).first(),
     ).toBeVisible()
     await choose('Já vi')
     await choose('Gostei muito · 4,5 estrelas')
@@ -690,19 +692,19 @@ test(
     await choose('Gostei muito · 4,5 estrelas')
     await expect(dialog.getByText('Veria de novo hoje?')).toBeVisible()
     await choose('Hoje não')
-    await expect(dialog.getByText('Nenhum filme em comum')).toBeVisible()
+    await expect(dialog.getByText('Nenhum título em comum')).toBeVisible()
     await snap(page, test.info(), 'shared-pause', dialog)
     await choose('Ver o Cartaz')
     await expect(dialog).toHaveCount(0)
     await page.reload()
     await page.getByRole('link', { name: 'Retomar votação' }).click()
-    await expect(dialog.getByText('Nenhum filme em comum')).toBeVisible()
+    await expect(dialog.getByText('Nenhum título em comum')).toBeVisible()
     await expect(
       dialog.getByRole('button', { name: /Tentar de novo com/ }),
     ).toHaveCount(1)
     await choose('Tentar de novo com ' + last.name)
     await expect(
-      dialog.getByText('Filme 1 de 11', { exact: true }).first(),
+      dialog.getByText('Título 1 de 11', { exact: true }).first(),
     ).toBeVisible()
     await snap(page, test.info(), 'shared-retry', dialog)
   },
@@ -738,8 +740,8 @@ test('large groups see the real supply and capped goal before starting', async (
     await pressVote(page)
     await expect(phoneSwipe(page)).toContainText(
       size === 2
-        ? '1 filme · aceite se quiser'
-        : '20 filmes · meta de ' + goal + ' aceites',
+        ? '1 título · aceite se quiser'
+        : '20 títulos · meta de ' + goal + ' aceites',
     )
   }
 })
@@ -774,7 +776,7 @@ test(
       .getByRole('button', { name: 'Tentar de novo com ' + guest.name })
       .click()
     await expect(dialog).toContainText(
-      'Não há mais filmes que atendam ao pedido',
+      'Não há mais títulos que atendam ao pedido',
     )
     await expect(
       dialog.getByRole('button', { name: /Tentar de novo/ }),
@@ -794,7 +796,7 @@ async function threeSurvivors(page: Page) {
   await dialog.getByRole('button', { name: 'Começar com ' + host.name }).click()
   await pastTutorial(page)
   const position = (at: number) =>
-    dialog.getByText(new RegExp('^Filme ' + at + ' de ')).first()
+    dialog.getByText(new RegExp('^Título ' + at + ' de ')).first()
   const pass = dialog.getByRole('button', { name: 'Passar a vez' })
   await expect(position(1)).toBeVisible()
   await expect(pass).toHaveCount(0)
@@ -854,10 +856,10 @@ test(
       await expect(position(at)).toBeVisible()
       const status = await dialog
         .getByRole('status')
-        .filter({ hasText: 'filme ' + at + ' de 3' })
+        .filter({ hasText: 'título ' + at + ' de 3' })
         .innerText()
       titles.push(
-        status.slice(status.indexOf(': ') + 2, status.lastIndexOf(', filme')),
+        status.slice(status.indexOf(': ') + 2, status.lastIndexOf(', título')),
       )
       await vote(page, at === 1 ? 'Topo' : 'Quero')
     }
@@ -921,7 +923,7 @@ test('replaying practice during a six-person turn leaves votes, ratings, history
   await dialog.getByRole('button', { name: 'Começar com ' + host.name }).click()
   await pastTutorial(page)
   await vote(page, 'Topo')
-  const second = dialog.getByText('Filme 2 de 20', { exact: true }).first()
+  const second = dialog.getByText('Título 2 de 20', { exact: true }).first()
   await expect(second).toBeVisible()
   const before = await state()
   expect(before.history.total).toBe(0)
@@ -1015,7 +1017,7 @@ async function recoverVote(
   )
   await snap(page, test.info(), 'vote-recovery', failure)
   await retry.click()
-  await expect(dialog).toContainText('Filme 2 de 8')
+  await expect(dialog).toContainText('Título 2 de 8')
   expect(network.writes()).toBe(2)
 }
 
@@ -1046,7 +1048,7 @@ networkTest(
     await dialog.getByRole('button', { name: 'Passar a vez' }).click()
     await page.getByRole('button', { name: 'Passar mesmo assim' }).click()
     await pass.arrived.promise
-    await expect(dialog).toContainText('Filme 2 de 8')
+    await expect(dialog).toContainText('Título 2 de 8')
     pass.answer.resolve(true)
     const begin = dialog.getByRole('button', {
       name: 'Sou ' + guest.name + ', começar',
@@ -1058,7 +1060,7 @@ networkTest(
     handoff.answer.resolve(false)
     await retry.click()
     await begin.click()
-    await expect(dialog).toContainText('Filme 1 de 1')
+    await expect(dialog).toContainText('Título 1 de 1')
     await dialog.getByRole('link', { name: 'Voltar ao Cartaz' }).click()
     await expect(dialog).toHaveCount(0)
     expect(await network.flashes.jsonValue()).toEqual([])
@@ -1073,7 +1075,7 @@ networkTest(
     reload.answer.resolve(false)
     await retry.click()
     await expect(dialog).toContainText('Vez de ' + guest.name)
-    await expect(dialog).toContainText('Filme 1 de 1')
+    await expect(dialog).toContainText('Título 1 de 1')
     expect(resume.writes()).toBe(0)
     expect(await resume.flashes.jsonValue()).toEqual([])
   },
@@ -1111,7 +1113,7 @@ test(
         await expect(mixed).toBeInViewport({ ratio: 1 })
         const back = dialog.getByRole('link', { name: 'Voltar ao Cartaz' })
         if (size === 4) {
-          await expect(dialog).toContainText('14 filmes · meta de 4 aceites')
+          await expect(dialog).toContainText('14 títulos · meta de 4 aceites')
           await expect(choices.last()).toBeInViewport({ ratio: 1 })
         } else {
           const position = () =>
@@ -1132,7 +1134,7 @@ test(
         await expect(mixed).toBeInViewport({ ratio: 1 })
         const help = dialog.getByRole('button', { name: 'Como votar' })
         await help.click()
-        await expect(dialog.getByText(/filmes extras/)).toBeInViewport()
+        await expect(dialog.getByText(/títulos extras/)).toBeInViewport()
         await help.click()
         await back.click()
         await pressVote(page)
@@ -1288,8 +1290,8 @@ networkTest(
     const choose = (name: string) =>
       dialog.getByRole('button', { name, exact: true, disabled: false }).click()
     const at = (n: number) =>
-      expect(dialog).toContainText('Filme ' + n + ' de 14')
-    await expect(dialog).toContainText('14 filmes · meta de 4 aceites')
+      expect(dialog).toContainText('Título ' + n + ' de 14')
+    await expect(dialog).toContainText('14 títulos · meta de 4 aceites')
     await choose('Começar com ' + host.name)
     await practice(page)
     await choose('Já vi')
@@ -1347,9 +1349,9 @@ networkTest(
     await choose('Passar mesmo assim')
     for (const guest of guests) {
       await choose('Sou ' + guest.name + ', começar')
-      await expect(dialog).toContainText('Filme 1 de 2')
+      await expect(dialog).toContainText('Título 1 de 2')
       await choose('Topo')
-      await expect(dialog).toContainText('Filme 2 de 2')
+      await expect(dialog).toContainText('Título 2 de 2')
       await choose('Topo')
     }
     const choices = dialog.getByRole('button', { name: /Hoje é este/ })
@@ -1388,7 +1390,7 @@ test(
     await pastTutorial(page)
     await vote(page, 'Topo')
     await expect(
-      dialog.getByText('Filme 2 de 14', { exact: true }).first(),
+      dialog.getByText('Título 2 de 14', { exact: true }).first(),
     ).toBeVisible()
     const film = await dialog.getByRole('article').innerText()
     await dialog.getByRole('link', { name: 'Voltar ao Cartaz' }).click()

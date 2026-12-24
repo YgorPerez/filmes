@@ -522,6 +522,20 @@ describe('sessions', () => {
     })
   })
 
+  describe('countRequestOf of an Anime night (#3190)', () => {
+    it('counts the anime of the kind asked, not the other', () => {
+      const of = (kind?: 'show') => countRequestOf({ kind, anime: true })
+      expect(of('show').request).toMatchObject({
+        kind: 'anime',
+        exclude: { kinds: ['film'] },
+      })
+      expect(of().request).toMatchObject({
+        kind: 'anime',
+        exclude: { kinds: ['show'] },
+      })
+    })
+  })
+
   describe('countRequestOf duration and unsupported filters', () => {
     it('counts the duration, the Tempo step narrowing it', () => {
       const asked = countRequestOf({ minDuration: 90, maxDuration: 120 })

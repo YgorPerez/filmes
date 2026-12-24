@@ -124,7 +124,9 @@ export async function askedRequest(engine: Engine, model: Billboard) {
   const draft = await engine.run(sessionRequestEditDraft(model.session))
   if (draft.exitCode !== 0) return invalid()
   const { attendees: _people, ...asked } = draft.output
-  const fields = requestGuideOf(asked as SessionRequestEditForm)
+  const fields = requestGuideOf(
+    asked as SessionRequestEditForm & Pick<typeof asked, 'kind' | 'anime'>,
+  )
   return reply({
     ok: true,
     version: model.version,

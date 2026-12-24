@@ -507,9 +507,39 @@ const byReader = makeReader({
 })
 
 // The kind of title: "série", "seriado", "uma série pra começar" ask for Séries de TV (#512). Films are the
-// default, so no words ask for them.
+// default, so no words ask for them. "Um anime" is the Restrição anime over Séries, and "um filme de anime" the
+// same over films (#3190); after a negation in its clause, the word asks for none.
 
-const kindReader = flagReader('kind', 'kind', { kind: 'show' }, 'Série de TV')
+const kindReader = makeReader({
+  field: 'kind',
+  section: 'kind',
+  vocabulary: Schema.Struct({
+    phrases: Schema.Array(Schema.String),
+    anime: Schema.Struct({
+      show: Schema.Array(Schema.String),
+      film: Schema.Array(Schema.String),
+    }),
+  }),
+  read: (words, { phrases, anime }, { negations }) => {
+    const table = [
+      [phrases, { kind: 'show' }, 'Série de TV'],
+      [anime.show, { kind: 'show', anime: true }, 'Anime, série'],
+      [anime.film, { kind: 'film', anime: true }, 'Anime, filme'],
+    ] as const
+    const kinds = table.flatMap(([texts, request, label]) =>
+      phrasesOf(texts).map((phrase) => [phrase, { request, label }] as const),
+    )
+    return Effect.succeed(
+      scan(words, (i) => {
+        const found = longestOf(words, i, kinds)
+        if (found === undefined) return undefined
+        return 'anime' in found.value.request && denied(words, i, negations)
+          ? undefined
+          : { start: i, end: i + found.length, found: found.value }
+      }),
+    )
+  },
+})
 
 // Painel [panel] in words (#501): "mais desconhecido", "um clássico", "bem pesado", "me surpreenda" put a slider on
 // a step. `[panel.<slider>]` of the vocabulary gives each step its phrases, for the sliders of `panelSliders()`

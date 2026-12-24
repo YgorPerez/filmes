@@ -62,6 +62,12 @@ async function choose({ userEvent }: Play) {
     throw new Error('Recomendar waits')
 }
 
+/** Anime asks once more, and starts at Série (#3190). */
+async function chooseAnime({ userEvent }: Play) {
+  await userEvent.click(await find('[role=radio]', 'Anime'))
+  await find('[aria-label]', 'Anime em série ou em filme?')
+}
+
 /** Refused for the years: Mais ajustes opens on them, saying why. */
 async function refuse({ userEvent }: Play) {
   await find('[role=button]', 'leve')
@@ -95,6 +101,8 @@ export const PhoneAlone = {
   render: () => <Pedir television={false} viewers={['ana']} />,
 }
 
+export const PhoneAnime = { ...Phone, play: chooseAnime }
+
 export const PhoneMore = { ...Phone, play: openMore }
 
 export const PhoneRefused = {
@@ -116,6 +124,8 @@ export const PhoneRefusedBack = {
 }
 
 export const TV = { ...tv, render: () => <Pedir television /> }
+
+export const TVAnime = { ...TV, play: chooseAnime }
 
 export const TVMore = { ...TV, play: openMore }
 
