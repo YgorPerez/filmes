@@ -52,6 +52,8 @@ internal class ViewingLauncher(private val resume: () -> Unit = {}, private val 
 internal object PlaybackSettingsLink {
     @Volatile var open: ((String) -> Unit)? = null
     @Volatile var recover: ((String) -> Unit)? = null
+    /** Ver mais detalhes (#3466): the page of the title in play, a show's on the episode. */
+    @Volatile var details: ((String) -> Unit)? = null
     @Volatile var downloads: PhoneDownloads? = null
 }
 
@@ -188,6 +190,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         if (!context.isTelevision()) PlaybackSettingsLink.downloads = downloads
         PlaybackSettingsLink.open = { person -> reactApplicationContext.emitDeviceEvent("FinderPlaybackSettings", person) }
         PlaybackSettingsLink.recover = { action -> reactApplicationContext.emitDeviceEvent("FinderPlaybackRecovery", action) }
+        PlaybackSettingsLink.details = { title -> reactApplicationContext.emitDeviceEvent("FinderPlayerDetails", title) }
         FinderStore.Refused.listener = {
             if (!worker.isShutdown) worker.execute(::forgetCasa)
             reactApplicationContext.emitDeviceEvent("FinderLeftCasa", null)
@@ -237,6 +240,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         reactApplicationContext.removeActivityEventListener(playback)
         PlaybackSettingsLink.open = null
         PlaybackSettingsLink.recover = null
+        PlaybackSettingsLink.details = null
         if (PlaybackSettingsLink.downloads === downloads) PlaybackSettingsLink.downloads = null
         FinderStore.Refused.listener = null
         connectivity?.unregisterNetworkCallback(network)

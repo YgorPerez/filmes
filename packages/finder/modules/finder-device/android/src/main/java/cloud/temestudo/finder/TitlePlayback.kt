@@ -121,6 +121,16 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         written = null
     }
 
+    /** The subtitle she chose while the title opened (#3466), a language or [NO_CAPTIONS], until she picks a track. */
+    internal var askedCaption: String? = null
+        private set
+
+    internal fun askCaptions(language: String) {
+        askedCaption = language
+        captionsOff = language == NO_CAPTIONS
+        written = null
+    }
+
     fun remember(current: LivePlayer) {
         positionMs = current.currentPosition.toLong()
         playWhenReady = current.isPlaying
@@ -139,6 +149,7 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
             settings.choice(C.TRACK_TYPE_TEXT) != previous.choice(C.TRACK_TYPE_TEXT)) {
             captionsOff = off
             written = settings.choice(C.TRACK_TYPE_TEXT)
+            askedCaption = null
         }
         applied = settings
     }
@@ -171,13 +182,14 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
                 it.format.selectionFlags and C.SELECTION_FLAG_FORCED != 0)
         }
         val chosen = if (captionsOff) null else captions.match(written)
+            ?: askedCaption?.let(listed::indexIn)?.let { captions[it] }
             ?: plan?.subtitleIndex(activeLanguage, listed)?.let { captions[it] }
         caption = chosen?.format
         val settings = player.trackSelectionParameters.buildUpon()
             .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
             .clearOverridesOfType(C.TRACK_TYPE_TEXT)
         // Without a plan or a manual choice, the source keeps its own captions.
-        if (plan != null || captionsOff || written != null) settings.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, chosen == null)
+        if (plan != null || captionsOff || written != null || chosen != null) settings.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, chosen == null)
         if (preferred != null) settings.setOverrideForType(preferred.override())
         if (chosen != null) settings.setOverrideForType(chosen.override())
         val next = settings.build()
@@ -200,6 +212,17 @@ class TitlePlayback(val plan: FinderPlaybackPlan?) {
         undone.clear()
         media.setMediaItem(item(), positionMs)
         media.playWhenReady = playWhenReady
+    }
+
+    /**
+     * The subtitles found in the language she asked for once the title was on its way, in place of any found so
+     * before: as [retime], the same item comes back with them.
+     */
+    internal fun join(media: Player, asked: List<ExternalSubtitle>) {
+        subtitles = subtitles.filterNot { it.asked } + asked
+        val playing = media.playWhenReady
+        media.setMediaItem(item(), media.currentPosition)
+        media.playWhenReady = playing
     }
 
     private fun item() = MediaItem.Builder().setUri(url).setSubtitleConfigurations(subtitles.map {
@@ -432,5 +455,8 @@ fun FinderPlaybackPlan.audioIndex(tracks: List<String>, original: List<String> =
     }
     return null
 }
+
+/** [TitlePlayback.askedCaption] of Desligada. */
+internal const val NO_CAPTIONS = "off"
 
 private const val MAX_DELAY_MS = 10_000L

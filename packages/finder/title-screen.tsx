@@ -284,7 +284,8 @@ export function titlePage(
               reveal={(node) =>
                 frame.reveal(node, device.television ? 0 : TABS_ROOM)
               }
-              key={film.id}
+              // Another episode asked for opens its season anew.
+              key={film.id + (screen.film?.lookupCode ?? '')}
               show={film.id}
               seriesImage={wide.backdrop || wide.poster}
               resume={resume}

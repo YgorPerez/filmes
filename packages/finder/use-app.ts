@@ -31,6 +31,7 @@ import {
   liveClient,
   account,
   liveAccount,
+  lastLaunch,
   home,
   openWeb,
 } from './app-device'
@@ -118,6 +119,9 @@ import {
   type PageLayout,
 } from './viewport'
 import { useViewport } from './viewport-root'
+
+const faceOf = ({ avatar }: Profile) =>
+  avatarImage(avatar?.id, 'png', device.origin)
 
 /** The Termos de reprodução her Casa still has to accept, read again. */
 async function readTerms() {
@@ -354,8 +358,8 @@ export function useApp() {
       (screen.kind === 'administration' && !device.television
         ? 'you'
         : undefined))
-  // The phone's bar and the TV's rail stay on every page (#2170).
-  const { tabs, rail } = shellChrome({
+  // The TV's rail stays on every page (#2170), as the phone's bar does.
+  const { rail } = shellChrome({
     tab,
     television: device.television,
     ask: page === 'ask',
@@ -484,6 +488,7 @@ export function useApp() {
       if (isCurrent())
         setVerifiedPerson('verified' in next ? next.verified : undefined)
       // Her Conta without a Casa (#3198): in, with the login under it.
+      if (!start && next.kind !== 'downloads') lastLaunch.keep(null)
       if (next.kind === 'login') {
         const { signedIn, alone } = await account.access()
         return signedIn && alone ? { kind: 'you', back: next } : next
@@ -491,6 +496,8 @@ export function useApp() {
       if (next.kind !== 'profiles') return next
       lastHome.keep(next)
       if (!start) return next
+      const image = faceOf(start.chooser)
+      lastLaunch.keep(image ? { image } : {})
       const load = () => openViewers(next, start.viewers, start.chooser)
       const shell: ShelfScreen = {
         kind: 'shelf',
@@ -503,7 +510,9 @@ export function useApp() {
       }
       if (isCurrent())
         setScreen((current) =>
-          current.kind === 'start' ? { ...current, shell } : current,
+          current.kind === 'start'
+            ? { ...current, tab: 'today', shell }
+            : current,
         )
       return load()
     },
@@ -1167,6 +1176,8 @@ export function useApp() {
     shell: ShelfScreen,
     id: string,
     from?: ShelfScreen['from'],
+    /** The episode a show's page opens on, as `T2E5`. */
+    lookupCode?: string,
   ) {
     void open(
       async () => {
@@ -1176,6 +1187,7 @@ export function useApp() {
           from,
           film: filledFilm(
             {
+              lookupCode,
               id: page.id,
               title: page.title ?? '',
               year: page.year,
@@ -1270,6 +1282,31 @@ export function useApp() {
     openPlace(place)
   })
   useEffect(() => listenLinks((place) => openLink(place)), [])
+  // Ver mais detalhes in the player (#3466): it closes, and the title's page
+  // is behind it, a show's on the episode that played.
+  const openPlayed = useEffectEvent((film: string, code?: string) => {
+    if (!shelfShell || !code)
+      return openLink({ page: 'title', id: film, show: !!code })
+    if (screen.kind === 'shelf' && screen.film?.id === film)
+      return setScreen({
+        ...screen,
+        film: { ...screen.film, lookupCode: code },
+      })
+    openTitle(shelfShell, film, undefined, code)
+  })
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener(
+      'FinderPlayerDetails',
+      (data: string) => {
+        const { film, code } = JSON.parse(data) as {
+          film: string
+          code?: string
+        }
+        openPlayed(film, code)
+      },
+    )
+    return () => listener.remove()
+  }, [])
   // A link that came before her shelves opens once they are here.
   const ready = !!shelfShell
   const openWaiting = useEffectEvent(() => {
@@ -1303,10 +1340,7 @@ export function useApp() {
         go[id](again)
         if (!device.television && again) toTop()
       },
-      image:
-        id === 'you'
-          ? avatarImage(chooser.avatar?.id, 'png', device.origin)
-          : undefined,
+      image: id === 'you' ? faceOf(chooser) : undefined,
       waits: id === 'you' && notices.mark,
     }))
   }
@@ -1395,7 +1429,6 @@ export function useApp() {
     switchProfile,
     system,
     tab,
-    tabs,
     target,
     titleFrom,
     tvSearch,

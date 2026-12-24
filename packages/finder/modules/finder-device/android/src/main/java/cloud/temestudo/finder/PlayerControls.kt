@@ -45,6 +45,20 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     var onShown: (Boolean) -> Unit = {}
     /** The ⓘ of the top bar: Detalhes. */
     var onDetails: () -> Unit = {}
+    /** Called when the panel opens or closes. */
+    var onPanel: (Boolean) -> Unit = {}
+    /** Takes the focus while play is not on the screen: the loading screen's. */
+    var onUnfocused: () -> Unit = {}
+    /**
+     * The title is on its way (#3466): the ⓘ and the buttons that open the panel show over the loading
+     * screen, where they stay once the title plays; the seek bar and play wait for it.
+     */
+    var opening = false
+        set(value) {
+            if (field == value) return
+            field = value
+            bands()
+        }
     /** The frame at a point of the title (#1948), shown over the bar while scrubbing; none shows only the time. */
     var thumbnail: (Long) -> Bitmap? = { null }
 
@@ -156,7 +170,10 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     val actions: LinearLayout = Row(context).apply { gravity = Gravity.CENTER_VERTICAL }
     lateinit var toggle: Button
         private set
+    /** −10 s, play and +10 s, which on TV stand in [actions]. */
+    private var moves = emptyList<View>()
     val panel = PlayerPanel(context, television) {
+        onPanel(false)
         show()
         opener?.takeIf { it.isShown }?.requestFocus() ?: focusToggle()
         opener = null
@@ -304,6 +321,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     fun attachTransport(back: Button, toggle: Button, forward: Button) {
         this.toggle = toggle
         toggle.tag = "toggle"
+        moves = listOf(back, toggle, forward)
         if (television) {
             listOf(back to R.drawable.player_replay, toggle to R.drawable.player_play, forward to R.drawable.player_forward)
                 .forEachIndexed { index, (button, icon) ->
@@ -395,7 +413,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         elapsed.text = time(at)
         remaining.text = if (duration > 0) "−" + time((duration - at).coerceAtLeast(0)) else ""
         bands()
-        if (appeared && shown) restFocus()
+        if (appeared && shown) settleFocus()
         if (this.playing != was && shown) scheduleHide()
     }
 
@@ -403,12 +421,18 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     private var finished = false
     private val paused get() = prepared && !playing && !finished
 
-    /** The transport and the bottom band need a title; the pause screen shows once the controls fade. */
+    /** The transport and the seek bar need a title, the other buttons one on its way; the pause screen shows once
+     * the controls fade. */
     private fun bands() {
         val ready = if (prepared) VISIBLE else INVISIBLE
+        val usable = if (prepared || opening) VISIBLE else INVISIBLE
         transport.visibility = ready
-        bottom.visibility = ready
-        topActions.visibility = ready
+        seekRow.visibility = ready
+        // The loading screen says the title.
+        heading.visibility = ready
+        moves.forEach { it.visibility = ready }
+        bottom.visibility = usable
+        topActions.visibility = usable
         chrome.background.alpha = if (prepared) 255 else 0
         val on = paused && rested && !reporting && !floating && !shown && pauseTitle.text.isNotBlank()
         dim.visibility = if (on) VISIBLE else GONE
@@ -451,7 +475,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         postDelayed(hideLater, BuildConfig.CONTROLS_IDLE_MS)
     }
 
-    /** Before the first frame only the back arrow is ours: the rest of the screen is the loading screen's. */
+    /** Before the first frame only the buttons are ours: the rest of the screen is the loading screen's. */
     override fun onTouchEvent(event: MotionEvent) = (prepared || panel.isOpen) && super.onTouchEvent(event)
 
     /** With the panel open, a tap anywhere outside it only closes it, over a button too. */
@@ -486,6 +510,17 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         val held = rootView.findFocus()
         if (held == null || findFocus() != null) focusToggle()
     }
+
+    /** As the title starts, a button she is on, which was there before it, keeps the focus. */
+    fun settleFocus() {
+        val held = findFocus()
+        val hers = generateSequence(held?.parent) { it.parent }.any { it === actions || it === topActions }
+        if (!hers || held?.isShown != true) restFocus()
+    }
+
+    /** The remote's way from the loading screen to the ⓘ, and to Voz, Legenda and Opções. */
+    fun focusTop() = opening && shown && topActions.requestFocus()
+    fun focusBar() = opening && shown && actions.requestFocus()
 
     /** Shows the frame and the time at [at] over that point of the bar; with keys, until they stop. */
     private fun preview(at: Int) {
@@ -527,7 +562,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
 
     fun focusToggle() {
-        if (::toggle.isInitialized) toggle.requestFocus()
+        if (!::toggle.isInitialized) return
+        if (toggle.isShown) toggle.requestFocus() else onUnfocused()
     }
 
     /** Opens the panel under [title] on [section]. */
@@ -546,6 +582,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         show()
         removeCallbacks(hideLater)
         if (!panel.isOpen) opener = findFocus()
+        onPanel(true)
     }
 
     /** Back: closes the panel, then leaves Detalhes, then hides the controls on TV. False lets Back leave the player. */
