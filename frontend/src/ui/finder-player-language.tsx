@@ -155,7 +155,7 @@ const ROOMY_PX = 512
 
 /** The player is small and not in fullscreen, so what it says at length goes
  * under the picture (#3004). */
-export function useSmallPicture(frame: HTMLElement | null) {
+function useSmallPicture(frame: HTMLElement | null) {
   const [small, setSmall] = useState(false)
   useEffect(() => {
     if (!frame) return
@@ -199,6 +199,21 @@ export function LanguageLine({
       under={under}
     />
   )
+}
+
+/** The line, over the picture or under it. It waits while something else is
+ * said there. */
+export function useLanguageLine(
+  frame: HTMLElement | null,
+  {
+    waits,
+    ...props
+  }: Omit<Parameters<typeof LanguageLine>[0], 'under'> & { waits: boolean },
+) {
+  const under = useSmallPicture(frame)
+  if (waits) return {}
+  const line = <LanguageLine {...props} under={under} />
+  return under ? { under: line } : { over: line }
 }
 
 /** Runs `leave` after `LINE_MS` with nothing holding it. */

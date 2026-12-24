@@ -100,9 +100,8 @@ import { EpisodeMenu, PlayerMenu, type MenuRow } from './finder-player-menu'
 import { SourceList } from './finder-player-sources'
 import {
   LanguageInVoice,
-  LanguageLine,
+  useLanguageLine,
   useLanguageWay,
-  useSmallPicture,
   type LanguageWay,
 } from './finder-player-language'
 import {
@@ -1008,16 +1007,25 @@ function Panel(props: PanelProps) {
       onClose={onClose}
       footer={panelFooter(props, tracks)}
     >
-      {kind === 'voice' && <LanguageInVoice way={props.way} player={player} />}
-      {kind === 'voice' && player.vlc && (
+      {kind === 'voice' && <VoiceExtras {...props} />}
+    </PlayerPanel>
+  )
+}
+
+/** What Voz has besides the audios: the language she wanted, and VLC. */
+function VoiceExtras({ way, player, video, styled }: PanelProps) {
+  return (
+    <>
+      <LanguageInVoice way={way} player={player} />
+      {player.vlc && (
         <VlcOptions
           options={player.vlc}
           second={Boolean(player.preferredInApp)}
-          video={props.video}
+          video={video}
           styled={styled.styled[styled.chosen ?? -1]}
         />
       )}
-    </PlayerPanel>
+    </>
   )
 }
 
@@ -2482,11 +2490,11 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
   const way = useLanguageWay(player, embedded)
-  const under = useSmallPicture(frame)
-  // It waits while something else is said there.
-  const line = !(preview || step || player.recovering || notice.text) && (
-    <LanguageLine way={way} seen={player.languageLine} under={under} />
-  )
+  const line = useLanguageLine(frame, {
+    way,
+    seen: player.languageLine,
+    waits: Boolean(preview || step || player.recovering || notice.text),
+  })
   useEffect(() => {
     if (!preview) reveal(frame)
   }, [frame, preview])
@@ -2538,13 +2546,13 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
                 way={way}
               />
               <SwitchNotice text={notice.text} />
-              {!under && line}
+              {line.over}
               <Shortcuts />
               <StatusAnnouncer />
             </>
           )}
         </Container>
-        {under && line}
+        {line.under}
       </Player>
     </I18nProvider>
   )
