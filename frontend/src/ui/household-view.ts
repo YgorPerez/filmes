@@ -26,19 +26,14 @@ const page = HOUSEHOLDS.page
 export const isService = (view: string): view is TechnicalService =>
   (TECHNICAL_SERVICES as readonly string[]).includes(view)
 
+const names = page.debridServices
+
 /** What is saved of a service, in a line; null while it is off. */
 export function savedLine(
   { debrid, deepl, openSubtitles }: HouseholdPage,
   service: TechnicalService,
 ) {
-  if (service === 'debrid')
-    return (
-      debrid &&
-      page.debridConfigured(
-        page.debridServices[debrid.service],
-        shortDate(debrid.configuredOn),
-      )
-    )
+  if (service === 'debrid') return debridLine(debrid)
   if (service === 'deepl')
     return deepl && page.deeplConfigured(shortDate(deepl.configuredOn))
   return (
@@ -50,26 +45,68 @@ export function savedLine(
   )
 }
 
-/** How a service answers now, in a line; undefined before it does. */
+export type DebridKey = HouseholdPage['debrid'][number]
+
+/** "TorBox configurado em 12 nov 2026", of one of the Casa's keys. */
+export const debridSaved = ({ service, configuredOn }: DebridKey) =>
+  page.debridConfigured(names[service], shortDate(configuredOn))
+
+function debridLine(keys: HouseholdPage['debrid']) {
+  const [first] = keys
+  if (!first) return null
+  return keys.length === 1 ? debridSaved(first) : page.debridCount(keys.length)
+}
+
+/** The debrid services saved that the Finder does not play through yet, when
+ * no other one plays. */
+export function waitingLine({ debrid }: HouseholdPage) {
+  if (debrid.length === 0 || debrid.some(({ plays }) => plays)) return undefined
+  return page.debridWaiting(debrid.map(({ service }) => names[service]))
+}
+
+/** The debrid services that refuse the Casa's key now. */
+export const refusedDebrid = ({ debrid = [] }: ServiceStatuses) =>
+  debrid.flatMap(({ service, status }) =>
+    status.state === 'refused' ? [service] : [],
+  )
+
+/** What a service that refuses what the Casa saved says; undefined while none
+ * does. */
+export function refusedLine(
+  statuses: ServiceStatuses,
+  service: TechnicalService,
+) {
+  if (service === 'debrid') {
+    const refused = refusedDebrid(statuses).map((one) => names[one])
+    return refused.length > 0 ? page.debridRefusedBy(refused) : undefined
+  }
+  return statuses[service]?.state === 'refused'
+    ? liveLine(statuses, service)
+    : undefined
+}
+
+/** How a service answers now, in a line; undefined before it does, and for
+ * several debrid keys, which say it one by one on their page. */
 export function liveLine(statuses: ServiceStatuses, service: TechnicalService) {
-  const { debrid, deepl, opensubtitles } = statuses
-  if (service === 'debrid') return debrid && statusLine(debrid, DEBRID_STATUS)
+  const { debrid = [], deepl, opensubtitles } = statuses
+  if (service === 'debrid') {
+    const [first] = debrid
+    return first && debrid.length === 1
+      ? statusLine(first.status, DEBRID_STATUS)
+      : undefined
+  }
   if (service === 'deepl') return deepl && statusLine(deepl, DEEPL_STATUS)
   return opensubtitles && statusLine(opensubtitles, OPEN_SUBTITLES)
 }
 
-/** The Real-Debrid key waits for its check before it plays. */
-export const isUnverified = (
-  { debrid }: HouseholdPage,
-  service: TechnicalService,
-) =>
-  service === 'debrid' && debrid?.service === 'real-debrid' && !debrid.torrentio
-
-/** A service by its name: the debrid, by the one in use. */
+/** A service by its name: the debrid, by the ones the Casa has. */
 export const serviceTitle = (
   { debrid }: HouseholdPage,
   service: TechnicalService,
-) => namedService(service, debrid?.service)
+) =>
+  service === 'debrid' && debrid.length > 0
+    ? HOUSEHOLDS.members(debrid.map((key) => names[key.service]))
+    : namedService(service)
 
 export type Device = NonNullable<HouseholdPage['tvs']>[number]
 

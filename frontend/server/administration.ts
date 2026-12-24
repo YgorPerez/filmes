@@ -320,7 +320,7 @@ async function adminPage(
       id,
       name: name ?? 'Serviço ' + id,
     })),
-    service: succeeded(debrid)?.service,
+    service: succeeded(debrid)?.[0]?.service,
     deepl: deepl !== null,
     openSubtitles: Boolean(succeeded(openSubtitles)?.username),
     ...(access.opened && { access: deviceAccess(access.status) }),
@@ -763,9 +763,11 @@ type Approved = NonNullable<Administration['approved']>
 
 function deviceStatuses({
   opensubtitles,
-  debrid,
+  debrid: keys,
   deepl,
 }: ServiceStatuses): DeviceStatuses {
+  // An app of before several keys shows the first (#3447).
+  const debrid = keys?.[0]?.status
   return {
     deepl,
     opensubtitles:

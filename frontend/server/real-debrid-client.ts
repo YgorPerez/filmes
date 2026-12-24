@@ -238,20 +238,6 @@ async function listedTracks(
   }
 }
 
-export async function validateAccount(key: string) {
-  try {
-    const { data: account } = await call(
-      key,
-      AbortSignal.timeout(5000),
-      'account',
-      'user',
-    )
-    return account.type === 'premium' ? 'valid' : 'not_premium'
-  } catch (error) {
-    return (error as DebridFailure).message
-  }
-}
-
 function chooseFile(files: FileRow[], source: DebridSource) {
   const videos = files.filter((f) =>
     /\.(?:mkv|mp4|webm|m4v|avi|mov)$/i.test(f.path),

@@ -812,7 +812,7 @@ const playbackGrant = Effect.fnUntraced(function* (
   const { h } = yield* playbackGroup(access, attendees, session, mismatch)
   if (h.slug !== household) return yield* denied()
   yield* requirePlayback(h.slug, players)
-  return yield* debridCredentialOf(h.slug, h.rest.get('torrentio') ?? null)
+  return yield* debridCredentialOf(h.slug)
 })
 
 /** Server only. Never serialize this result into the playback response. */
@@ -961,13 +961,8 @@ const episodeCredentials = Effect.fnUntraced(function* (
 ) {
   const credentials = new Map<string, Credential>()
   for (const p of positions)
-    if (p.episode && !credentials.has(p.household)) {
-      const h = yield* readHouseholdFile(p.household)
-      credentials.set(
-        p.household,
-        yield* debridCredentialOf(p.household, h?.rest.get('torrentio')),
-      )
-    }
+    if (p.episode && !credentials.has(p.household))
+      credentials.set(p.household, yield* debridCredentialOf(p.household))
   return credentials
 })
 

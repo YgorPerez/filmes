@@ -106,7 +106,7 @@ export const HOUSEHOLD: NonNullable<
     chosen: [],
     offered: null,
   },
-  debrid: null,
+  debrid: [],
   deepl: null,
   openSubtitles: null,
   access: {
@@ -183,7 +183,7 @@ export const CONFIGURED_HOUSEHOLD: typeof HOUSEHOLD = {
   technical: {
     access: true,
     devices: 3,
-    debrid: 'torbox',
+    debrid: 'real-debrid',
     deepl: true,
     openSubtitles: true,
   },
@@ -217,7 +217,7 @@ export const CONFIGURED_HOUSEHOLD: typeof HOUSEHOLD = {
       password: true,
     },
   },
-  debrid: { service: 'torbox', configuredOn: '2026-11-12', torrentio: false },
+  debrid: [{ service: 'real-debrid', configuredOn: '2026-11-12', plays: true }],
   deepl: { configuredOn: '2026-11-14' },
   openSubtitles: { username: 'casa-do-bruno', configuredOn: '2026-11-15' },
   tvs: [

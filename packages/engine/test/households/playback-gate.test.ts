@@ -163,8 +163,8 @@ test('the migration lets play the Casas that played before it: a debrid key or a
 
 /** users.sqlite as it was before #2610: no `household_playback`, its
  * migration and the ones after it, the Termos de reprodução's (#2611), the
- * Relatórios de falha's (#2925), the Casa's password and link (#3205) and the
- * Chaves do Finder (#3448), not applied.
+ * Relatórios de falha's (#2925), the Casa's password and link (#3205), the
+ * Chaves do Finder (#3448) and the several debrid keys (#3447), not applied.
  * The next engine applies them again. */
 function unmigrate(path: string) {
   const db = new DatabaseSync(path)
@@ -181,9 +181,9 @@ function unmigrate(path: string) {
     db.exec('ALTER TABLE accounts DROP COLUMN failure_notice_closed_on')
     db.exec('ALTER TABLE accounts DROP COLUMN failure_reports_off_on')
     db.prepare('DELETE FROM schema_migrations WHERE version >= ?').run(
-      version - 4,
+      version - 5,
     )
-    db.exec(`PRAGMA user_version = ${version - 5}`)
+    db.exec(`PRAGMA user_version = ${version - 6}`)
   } finally {
     db.close()
   }

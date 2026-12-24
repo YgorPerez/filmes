@@ -312,6 +312,27 @@ const USERS_MIGRATIONS: readonly string[] = [
     authorized_on TEXT NOT NULL
   ) STRICT;
   `,
+  // One key per debrid service of a Casa, in the order a Dono member
+  // chooses (#3447, ADR 0020). The key a Casa had, activated or not, is its
+  // first.
+  `
+  CREATE TABLE household_debrid_keys (
+    household TEXT NOT NULL,
+    service TEXT NOT NULL CHECK (service IN ('real-debrid', 'torbox', 'alldebrid', 'premiumize')),
+    position INTEGER NOT NULL,
+    configured_on TEXT NOT NULL,
+    nonce TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    ciphertext TEXT NOT NULL,
+    PRIMARY KEY (household, service)
+  ) STRICT;
+  INSERT INTO household_debrid_keys
+    (household, service, position, configured_on, nonce, tag, ciphertext)
+  SELECT household, service, 0, configured_on, nonce, tag, ciphertext
+  FROM household_debrid;
+  DROP TABLE household_debrid;
+  ALTER TABLE household_debrid_keys RENAME TO household_debrid;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts

@@ -288,7 +288,6 @@ async function website(fixture: Fixture, ...files: [string, Listed][]) {
     asked.push(answer)
     return answer
   }
-  const enable = () => post('verificar', { household: tvCasa, enabled: true })
   const check = (more: object = {}) =>
     post('conferir', { ...film, ...browser, ...more })
   /** Once the check that answered is over and has cleaned the account: the
@@ -319,8 +318,7 @@ async function website(fixture: Fixture, ...files: [string, Listed][]) {
     await rd.readsOver()
     await over()
   })
-  await enable()
-  return { rd, check, post, engine, enable, over, accountIs }
+  return { rd, check, post, engine, over, accountIs }
 }
 
 const found = async (answer: Response) => {
@@ -345,7 +343,7 @@ function checkClock() {
 }
 
 test('the check stops at the first file that plays by itself, and leaves the account as it was', async () => {
-  const { rd, accountIs, check, engine, enable } = await website(
+  const { rd, accountIs, check, engine } = await website(
     useFixture(),
     ['a', { language: 'eng' }],
     ['b', {}],
@@ -369,7 +367,6 @@ test('the check stops at the first file that plays by itself, and leaves the acc
 
   // Another Casa's account opens nothing: the store is everyone's.
   await saveDebrid(engine, 'real-debrid', `track-check-${++keys}`)
-  await enable()
   const before = added(rd)
   expect(await found(await check())).toBe(fileId)
   expect(added(rd)).toBe(before)

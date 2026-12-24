@@ -80,6 +80,18 @@ export const HOUSEHOLDS = {
     debridRemoving: 'Removendo…',
     debridConfigured: (service: string, date: string) =>
       `${service} configurado em ${date}`,
+    /** The Casa's keys, one per debrid service (#3447). */
+    debridKeys: 'Chaves da Casa',
+    debridCount: (count: number) => `${count} chaves, nesta ordem`,
+    debridOrder:
+      'O Finder usa as chaves nesta ordem. Uma chave nova entra no fim.',
+    debridChange: 'Adicionar serviço ou trocar chave',
+    debridChangeLead:
+      'Salvar uma chave do mesmo serviço troca a que está guardada.',
+    debridWaiting: (services: readonly string[]) =>
+      `${names(services)} ainda não ${services.length === 1 ? 'toca' : 'tocam'} no Finder.`,
+    debridRefusedBy: (services: readonly string[]) =>
+      `${names(services)} ${services.length === 1 ? 'recusou' : 'recusaram'} a chave salva.`,
     deepl: 'Tradução de legendas',
     deeplLead:
       'Sem legenda no idioma do perfil, o filmes traduz a melhor em inglês com o DeepL Free desta Casa. Só o texto vai ao DeepL; a tradução fica guardada para todos e aparece como “traduzida · DeepL”.',
@@ -107,6 +119,7 @@ export const HOUSEHOLDS = {
     tirada: 'Pessoa tirada da Casa.',
     servicos: 'Serviços salvos.',
     debrid: 'Serviço de debrid salvo.',
+    'debrid-ordem': 'Ordem salva.',
     'debrid-removido': 'Chave do serviço removida.',
     deepl: 'Chave do DeepL salva.',
     'deepl-removido': 'Chave do DeepL removida.',
@@ -225,9 +238,16 @@ export const DEEPL_STATUS = {
 }
 
 /** The status of each service the Casa configured; one it did not is
- * left out. */
+ * left out. The debrid ones are a key each, in the Casa's order (#3447). */
 export type ServiceStatuses = {
-  [Service in keyof ServiceDetails]?: ServiceStatus<ServiceDetails[Service]>
+  [Service in Exclude<keyof ServiceDetails, 'debrid'>]?: ServiceStatus<
+    ServiceDetails[Service]
+  >
+} & {
+  debrid?: readonly {
+    service: DebridService
+    status: ServiceStatus<DebridAccount>
+  }[]
 }
 
 /** A paired screen needs quotas and expiry, never the service login. */

@@ -80,7 +80,10 @@ type As = { owner: string; account: string }
 async function keyOf(engine: Engine, as: As, household: string): Promise<Key> {
   const none = { error: 'no_debrid' }
   const status = await engine.run(readHouseholdDebrid({ household }), as)
-  if (status.exitCode !== 0 || status.output?.service !== 'real-debrid')
+  if (
+    status.exitCode !== 0 ||
+    !status.output.some(({ service }) => service === 'real-debrid')
+  )
     return none
   const grant = await engine.run(
     playCredential(household, [as.owner], null),
@@ -89,7 +92,7 @@ async function keyOf(engine: Engine, as: As, household: string): Promise<Key> {
   // `playback_off`, `playback_terms`.
   if (grant.exitCode !== 0)
     return { error: grant.output.error.reason ?? none.error }
-  return grant.output ?? none
+  return grant.output?.service === 'real-debrid' ? grant.output : none
 }
 
 /** Her first Casa that has one; else why one with Real-Debrid may not. */

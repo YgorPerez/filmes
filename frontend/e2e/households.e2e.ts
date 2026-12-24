@@ -17,7 +17,6 @@ import {
   ageLogin,
   callPresente,
   engineRun,
-  letPlay,
   expect,
   loginAs,
   loginAsBruno,
@@ -169,10 +168,10 @@ test('a Dono who is not in a Casa gets the lost page for it', async ({
   await snap(page, info, 'casa-perdida')
 })
 
-test('a Casa keeps its debrid key write-only and lets a Dono replace or remove it', async ({
+test('a Casa keeps a key per debrid service, write-only, in the order a Dono chooses', async ({
   page,
 }, info) => {
-  const slug = await newCasa(
+  await newCasa(
     page,
     `Debrid ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
     [],
@@ -184,64 +183,69 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
   await page.getByRole('link', { name: 'Adicionar Real-Debrid' }).click()
   await expect(heading(page)).toHaveText('Real-Debrid')
   const section = page.getByRole('main')
-  await reactHydrated(section.getByLabel('Chave do serviço'))
-  await section
-    .getByRole('combobox', { name: 'Serviço' })
-    .selectOption('torbox')
-  await section.getByLabel('Chave do serviço').fill('fake-tv-debrid-token')
+  const secret = section.getByLabel('Chave do serviço')
+  const service = section.getByRole('combobox', { name: 'Serviço' })
+  await reactHydrated(secret)
+  await snap(page, info, 'casa-debrid-nenhuma')
+  await service.selectOption('torbox')
+  await secret.fill('fake-torbox-token')
   await section.getByRole('button', { name: 'Salvar serviço e chave' }).click()
   await expect(notice(page)).toHaveText('Serviço de debrid salvo.')
   await expect(heading(page)).toHaveText('TorBox')
-  await expect(section).toContainText('TorBox configurado em')
+  const keys = section
+    .getByRole('region', { name: 'Chaves da Casa' })
+    .getByRole('listitem')
+  await expect(keys).toHaveCount(1)
+  await expect(keys).toContainText('TorBox ainda não toca no Finder.')
+  await expect(keys).toContainText('TorBox configurado em')
   // TorBox took the key on save, and its badge fills in after the page (#2134).
-  await expect(section.locator('[data-service-status]')).toHaveText(
+  await expect(keys.locator('[data-service-status]')).toHaveText(
     'TorBox ativo: conta casa-e2e, premium até 20 fev 2027.',
   )
-  await expect(section).not.toContainText('fake-tv-debrid-token')
-  await snap(page, info, 'casa-debrid-configurado')
-  // Opened again, the form waits to be asked for, picks the saved service,
-  // and its link follows.
-  await page.reload()
-  await expect(section.getByLabel('Chave do serviço')).toBeHidden()
-  await section.getByText('Trocar serviço ou chave').click()
-  await expect(section.getByLabel('Chave do serviço')).toHaveValue('')
-  await expect(section.getByRole('combobox', { name: 'Serviço' })).toHaveValue(
-    'torbox',
-  )
-  await expect(
-    section.getByRole('link', { name: 'Pegar a chave no TorBox' }),
-  ).toBeVisible()
+  await snap(page, info, 'casa-debrid-uma')
 
-  letPlay(slug)
-  await section.getByRole('button', { name: 'Remover chave' }).click()
-  await expect(notice(page)).toHaveText('Chave do serviço removida.')
-  // Removed, it is a line of the list again.
-  await expect(heading(page)).toHaveText('Ajustes técnicos')
-  await page.getByRole('link', { name: 'Adicionar Real-Debrid' }).click()
-  await reactHydrated(section.getByLabel('Chave do serviço'))
-  await section.getByLabel('Chave do serviço').fill('fixture-token')
-  await section.getByRole('button', { name: 'Salvar serviço e chave' }).click()
-  await expect(section).toContainText('Falta verificar')
-  await snap(page, info, 'casa-debrid-verificar', section)
-  // A check inside its page, never the Casa's velvet (#2731).
+  // Opened again, the form waits to be asked for, and offers a service the
+  // Casa does not have.
+  await page.reload()
+  await expect(secret).toBeHidden()
+  await section.getByText('Adicionar serviço ou trocar chave').click()
+  await expect(secret).toHaveValue('')
+  await expect(service).toHaveValue('real-debrid')
   await expect(
-    section.getByRole('button', {
-      name: 'Verificar chave e ativar o Real-Debrid',
-    }),
-  ).not.toHaveClass(/\bbg-brand\b/)
-  expect(await velvets(page).count()).toBeLessThanOrEqual(1)
-  await page.route('**/api/tv/verificar', (route) =>
-    route.fulfill({ json: { status: 'valid' } }),
-  )
-  await section
-    .getByRole('button', { name: 'Verificar chave e ativar o Real-Debrid' })
-    .click()
-  await expect(section).toContainText('Conta Premium confirmada')
-  await expect(section).not.toContainText('fixture-token')
-  await expect(
-    section.getByRole('button', { name: 'Desativar o Real-Debrid' }),
+    section.getByRole('link', { name: 'Pegar a chave no Real-Debrid' }),
   ).toBeVisible()
-  await snap(page, info, 'real-debrid', section)
+  await secret.fill('fake-real-debrid-token')
+  await section.getByRole('button', { name: 'Salvar serviço e chave' }).click()
+  // The second one goes to the end, and plays with nothing else to do.
+  await expect(keys).toHaveText([/^TorBox/, /^Real-Debrid/])
+  await expect(keys.nth(1).locator('[data-service-status]')).toHaveText(
+    'Real-Debrid ativo: conta casa-e2e, premium até 20 fev 2027.',
+  )
+  await expect(keys.nth(1)).not.toContainText('ainda não toca')
+
+  await section.getByRole('button', { name: 'Subir Real-Debrid' }).click()
+  await expect(notice(page)).toHaveText('Ordem salva.')
+  await expect(keys).toHaveText([/^Real-Debrid/, /^TorBox/])
+  await expect(heading(page)).toHaveText('Real-Debrid e TorBox')
+  // One velvet button at most (#2731).
+  expect(await velvets(page).count()).toBeLessThanOrEqual(1)
+  await snap(page, info, 'casa-debrid-varias')
+  await page.reload()
+  await expect(keys).toHaveText([/^Real-Debrid/, /^TorBox/])
+  expect(await page.content()).not.toMatch(/fake-(torbox|real-debrid)-token/)
+
+  await section
+    .getByRole('button', { name: 'Remover chave do Real-Debrid' })
+    .click()
+  await expect(notice(page)).toHaveText('Chave do serviço removida.')
+  await expect(heading(page)).toHaveText('Ajustes técnicos')
+  await page.getByRole('link', { name: /^TorBox/ }).click()
+  await expect(keys).toHaveText([/^TorBox/])
+  await section.getByRole('button', { name: 'Remover chave do TorBox' }).click()
+  // With none left, it is a line to add again.
+  await expect(
+    page.getByRole('link', { name: 'Adicionar Real-Debrid' }),
+  ).toBeVisible()
 })
 
 test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa', async ({

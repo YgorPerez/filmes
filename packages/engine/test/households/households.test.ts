@@ -1,12 +1,11 @@
 import { Effect } from 'effect'
 import { join } from 'node:path'
-import { describe, expect, test, vi } from 'vite-plus/test'
+import { describe, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   childBirthYearSet,
   accountShelves,
   shelfPage,
   addToCollection,
-  debridCredentialOf,
   deleteHousehold,
   editSessionRequest,
   householdCollection,
@@ -31,6 +30,9 @@ import {
   type EngineServices,
   type Run,
   createHousehold,
+  debridCredentialsOf,
+  orderHouseholdDebrid,
+  playbackCredential,
   readHouseholdDebrid,
   removeHouseholdDebrid,
   setHouseholdDebrid,
@@ -55,7 +57,12 @@ import {
   personState,
   billboardModel,
 } from '../../src/index.ts'
-import { useFixture, type Fixture, FIXTURE_TODAY } from '../fixture.ts'
+import {
+  engineUsersDb,
+  useFixture,
+  type Fixture,
+  FIXTURE_TODAY,
+} from '../fixture.ts'
 import { RECORDINGS, recordingsCopy } from '../sources/support.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { writeFileSync } from 'node:fs'
@@ -583,59 +590,130 @@ const debrid = (service: DebridService, key = DEBRID_KEY) =>
 const DEBRID_ENV = { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' }
 const readDebrid = (fixture: Fixture) =>
   fixture.ok(readHouseholdDebrid(casa), DEBRID_ENV, AS_BRUNO)
-/** What the server plays with. */
-const credential = (fixture: Fixture) =>
-  fixture.ok(debridCredentialOf(CASA), DEBRID_ENV)
+/** Every key as the server reads it, in the Casa's order. */
+const clearKeys = (fixture: Fixture) =>
+  fixture.ok(debridCredentialsOf(CASA), DEBRID_ENV)
 
-test('debrid: stores an encrypted write-only key and returns only its service and date', async () => {
+test('debrid: stores an encrypted write-only key and returns only its service, date and whether it plays', async () => {
   const fixture = useFixture()
 
   const saved = await fixture.ok(debrid('torbox'), DEBRID_ENV, AS_BRUNO)
-  expect(saved).toEqual({ service: 'torbox', configuredOn: '2026-11-20' })
-  expect(JSON.stringify(saved)).not.toContain(DEBRID_KEY)
-  expect(await readDebrid(fixture)).toEqual(saved)
-  expect(await credential(fixture)).toEqual({
+  expect(saved).toEqual({
     service: 'torbox',
-    key: DEBRID_KEY,
+    configuredOn: '2026-11-20',
+    plays: false,
   })
-})
-
-test('debrid: replaces the credential, removes it, and refuses to return the key without the encryption key', async () => {
-  const fixture = useFixture()
-  await fixture.ok(debrid('torbox'), DEBRID_ENV, AS_BRUNO)
-  const replacement = await fixture.ok(
-    debrid('real-debrid', 'another-fake-key'),
-    DEBRID_ENV,
-    AS_BRUNO,
-  )
-  expect(replacement.service).toBe('real-debrid')
-  expect(await credential(fixture)).toEqual({
-    service: 'real-debrid',
-    key: 'another-fake-key',
-  })
+  expect(JSON.stringify(saved)).not.toContain(DEBRID_KEY)
+  expect(await readDebrid(fixture)).toEqual([saved])
+  expect(await clearKeys(fixture)).toEqual([
+    { service: 'torbox', key: DEBRID_KEY, plays: false },
+  ])
   expect(
-    await fixture.run(debridCredentialOf(CASA), {
+    await fixture.run(debridCredentialsOf(CASA), {
       FILMES_DEBRID_CHAVE: undefined,
     }),
   ).toMatchObject({
     exitCode: 2,
     output: { error: { code: 'invalid_usage' } },
   })
-  await fixture.ok(removeHouseholdDebrid(casa), DEBRID_ENV, AS_BRUNO)
-  expect(await readDebrid(fixture)).toBeNull()
-  expect(await credential(fixture)).toBeNull()
 })
 
-test('debrid: only a Dono member can manage a credential', async () => {
+const services = async (fixture: Fixture) =>
+  (await readDebrid(fixture)).map((saved) => saved.service)
+const order = (fixture: Fixture, ...wanted: DebridService[]) =>
+  fixture.ok(
+    orderHouseholdDebrid({ ...casa, services: wanted }),
+    DEBRID_ENV,
+    AS_BRUNO,
+  )
+
+test('debrid: a second service joins the end, the same one is replaced in its place, and one leaves without the others', async () => {
   const fixture = useFixture()
-  const outcome = await fixture.run(debrid('premiumize'), DEBRID_ENV, AS_VERA)
-  expect(outcome).toMatchObject({
-    exitCode: 1,
-    output: { error: { code: 'unknown_household' } },
-  })
+  const save = (service: DebridService, key: string) =>
+    fixture.ok(debrid(service, key), DEBRID_ENV, AS_BRUNO)
+  await save('torbox', 'torbox-1')
+  await save('real-debrid', 'real-1')
+  await save('torbox', 'torbox-2')
+  expect(await clearKeys(fixture)).toEqual([
+    { service: 'torbox', key: 'torbox-2', plays: false },
+    { service: 'real-debrid', key: 'real-1', plays: true },
+  ])
+
+  await save('premiumize', 'premiumize-1')
+  await fixture.ok(
+    removeHouseholdDebrid({ ...casa, service: 'real-debrid' }),
+    DEBRID_ENV,
+    AS_BRUNO,
+  )
+  await save('real-debrid', 'real-2')
+  expect(await services(fixture)).toEqual([
+    'torbox',
+    'premiumize',
+    'real-debrid',
+  ])
+
+  // An app of before several keys shows the first one, and removes it.
+  await fixture.ok(removeHouseholdDebrid(casa), DEBRID_ENV, AS_BRUNO)
+  expect(await services(fixture)).toEqual(['premiumize', 'real-debrid'])
 })
 
-test('debrid: never puts the key in an error, and goes with the Casa when it is deleted', async () => {
+test('debrid: a Dono member orders the keys, and one saved meanwhile goes after the ones named', async () => {
+  const fixture = useFixture()
+  for (const service of ['real-debrid', 'torbox', 'alldebrid'] as const)
+    await fixture.ok(debrid(service), DEBRID_ENV, AS_BRUNO)
+  await order(fixture, 'alldebrid', 'real-debrid', 'torbox')
+  expect(await services(fixture)).toEqual([
+    'alldebrid',
+    'real-debrid',
+    'torbox',
+  ])
+  // The page was read before AllDebrid was there, and Premiumize has gone.
+  await order(fixture, 'premiumize', 'torbox', 'real-debrid')
+  expect(await services(fixture)).toEqual([
+    'torbox',
+    'real-debrid',
+    'alldebrid',
+  ])
+  const unknown = await fixture.run(
+    orderHouseholdDebrid({ ...casa, services: ['nope' as 'torbox'] }),
+    DEBRID_ENV,
+    AS_BRUNO,
+  )
+  expect(unknown.exitCode).toBe(2)
+})
+
+test('debrid: a saved Real-Debrid key plays at once, whatever is before it', async () => {
+  const fixture = useFixture()
+  await fixture.ok(debrid('torbox'), DEBRID_ENV, AS_BRUNO)
+  await fixture.ok(debrid('real-debrid', 'real'), DEBRID_ENV, AS_BRUNO)
+  expect(
+    await fixture.ok(
+      playbackCredential(CASA, ['bruno'], null),
+      DEBRID_ENV,
+      AS_BRUNO,
+    ),
+  ).toEqual({ service: 'real-debrid', key: 'real', plays: true })
+})
+
+test('debrid: only a Dono member reads, saves, orders or removes the keys', async () => {
+  const fixture = useFixture()
+  await fixture.ok(debrid('torbox'), DEBRID_ENV, AS_BRUNO)
+  // Vera is a Dono of no Casa here; Iara is in this one and is no Dono.
+  for (const as of [AS_VERA, { owner: 'iara' }])
+    for (const effect of [
+      readHouseholdDebrid(casa),
+      debrid('premiumize'),
+      orderHouseholdDebrid({ ...casa, services: ['torbox'] }),
+      removeHouseholdDebrid({ ...casa, service: 'torbox' }),
+    ]) {
+      const outcome = await fixture.run(effect, DEBRID_ENV, as)
+      expect(outcome.exitCode).not.toBe(0)
+      expect(JSON.stringify(outcome.output)).not.toContain(DEBRID_KEY)
+    }
+  expect(await services(fixture)).toEqual(['torbox'])
+})
+
+test('debrid: never puts the key in an error, and every key goes with the Casa when it is deleted', async () => {
   const fixture = useFixture()
   const refused = await fixture.run(
     debrid('not-a-service' as 'torbox'),
@@ -646,13 +724,95 @@ test('debrid: never puts the key in an error, and goes with the Casa when it is 
   expect(JSON.stringify(refused.output)).not.toContain(DEBRID_KEY)
 
   await fixture.ok(debrid('alldebrid'), DEBRID_ENV, AS_BRUNO)
+  await fixture.ok(debrid('real-debrid'), DEBRID_ENV, AS_BRUNO)
   await fixture.ok(deleteHousehold(casa), DEBRID_ENV, AS_BRUNO)
   const again = await asBruno(
     fixture,
     createHousehold({ name: 'Casa do Bruno' }),
   )
   expect(again.household).toBe(CASA)
-  expect(await readDebrid(fixture)).toBeNull()
+  expect(await readDebrid(fixture)).toEqual([])
+})
+
+/** users.sqlite as it was while a Casa kept one key (#3447): one row per
+ * Casa, and the mark of the activation in its document. */
+function oneKeyPerHousehold(path: string, activated: string) {
+  const db = new DatabaseSync(path)
+  try {
+    const version = Number(
+      db.prepare('PRAGMA user_version').get()?.['user_version'],
+    )
+    db.exec(`
+      ALTER TABLE household_debrid RENAME TO several;
+      CREATE TABLE household_debrid (
+        household TEXT PRIMARY KEY,
+        service TEXT NOT NULL CHECK (service IN ('real-debrid', 'torbox', 'alldebrid', 'premiumize')),
+        configured_on TEXT NOT NULL,
+        nonce TEXT NOT NULL,
+        tag TEXT NOT NULL,
+        ciphertext TEXT NOT NULL
+      ) STRICT;
+      INSERT INTO household_debrid
+      SELECT household, service, configured_on, nonce, tag, ciphertext FROM several;
+      DROP TABLE several;
+    `)
+    const file = `households/${activated}.md`
+    const mark = db
+      .prepare('SELECT nonce FROM household_debrid WHERE household = ?')
+      .get(activated)?.['nonce']
+    const body = db
+      .prepare(
+        'SELECT CAST(body AS TEXT) AS body FROM documents WHERE path = ?',
+      )
+      .get(file)?.['body']
+    db.prepare('UPDATE documents SET body = ? WHERE path = ?').run(
+      Buffer.from(
+        String(body).replace(/^---\n/, `---\ntorrentio: ${String(mark)}\n`),
+      ),
+      file,
+    )
+    db.prepare('DELETE FROM schema_migrations WHERE version = ?').run(version)
+    db.exec(`PRAGMA user_version = ${version - 1}`)
+  } finally {
+    db.close()
+  }
+}
+
+test('debrid: the migration keeps each key in first place, activated or not, and the activation mark goes', async () => {
+  const fixture = useFixture()
+  const { household: other } = await asBruno(
+    fixture,
+    createHousehold({ name: 'Nunca Ativada' }),
+  )
+  await fixture.ok(debrid('real-debrid', 'activated'), DEBRID_ENV, AS_BRUNO)
+  await fixture.ok(
+    setHouseholdDebrid({
+      household: other,
+      service: 'real-debrid',
+      key: 'never-activated',
+    }),
+    DEBRID_ENV,
+    AS_BRUNO,
+  )
+  oneKeyPerHousehold(engineUsersDb(fixture), CASA)
+
+  expect(await clearKeys(fixture)).toEqual([
+    { service: 'real-debrid', key: 'activated', plays: true },
+  ])
+  expect(await fixture.ok(debridCredentialsOf(other), DEBRID_ENV)).toEqual([
+    { service: 'real-debrid', key: 'never-activated', plays: true },
+  ])
+  await fixture.ok(debrid('torbox'), DEBRID_ENV, AS_BRUNO)
+  expect(await services(fixture)).toEqual(['real-debrid', 'torbox'])
+
+  await asBruno(fixture, renameHousehold({ ...casa, name: 'Casa Nova' }))
+  const db = new DatabaseSync(engineUsersDb(fixture), { readOnly: true })
+  onTestFinished(() => db.close())
+  const document = db
+    .prepare('SELECT CAST(body AS TEXT) AS body FROM documents WHERE path = ?')
+    .get(`households/${CASA}.md`)?.['body']
+  expect(document).toContain('Casa Nova')
+  expect(document).not.toContain('torrentio')
 })
 
 describe('episodes', () => {
