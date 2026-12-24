@@ -519,7 +519,7 @@ async function pickChip(page: Page, name: string, choice: string) {
   await facet.getByRole('button', { name: /^Ver \d+/ }).click()
 }
 
-/** The Filtros sheet, a full screen on the phone. */
+/** Filtros, the whole screen on the phone. */
 async function openFilters(page: Page) {
   const button = page.getByRole('button', { name: /^Filtros/ })
   await reactHydrated(button)
@@ -537,7 +537,12 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await expect(covers.nth(1)).toBeFocused()
   await pickChip(page, 'Gênero', 'Drama')
   await pickChip(page, 'Ano', 'anos 2010')
-  const filters = await openFilters(page)
+  await (
+    await openFilters(page)
+  )
+    .getByRole('button', { name: /^Votos e classificação/ })
+    .click()
+  const filters = page.getByRole('dialog', { name: 'Votos e classificação' })
   await filters.getByRole('button', { name: '1 mil ou mais' }).click()
   const apply = filters.getByRole('button', { name: /^Ver \d+ títulos?$/ })
   await expect(apply).toBeVisible()
