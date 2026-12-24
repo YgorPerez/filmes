@@ -20,6 +20,7 @@ import {
   readClaimLink,
   readFriendInvite,
   readHousehold,
+  recommendSession,
   setProfilePublic,
   signIn,
   unblock,
@@ -392,6 +393,14 @@ test('a Lista or a Casa of hers keeps her Pessoa when she claims another', async
   await claimTeo(fixture, 'ana')
   expect(fixture.docs.exists('people/ana.md')).toBe(true)
   // The invite was of the Conta, which is another Pessoa now.
+  expect(fixture.docs.exists('invites/ana.md')).toBe(false)
+})
+
+test('the invite ends on a claim also when a Sessão keeps her old Pessoa', async () => {
+  const { fixture, ana } = await invited(useFixture())
+  await fixture.ok(recommendSession({ attendees: ['ana'] }), {}, ana.as)
+  await claimTeo(fixture, 'ana')
+  expect(fixture.docs.exists('people/ana.md')).toBe(true)
   expect(fixture.docs.exists('invites/ana.md')).toBe(false)
 })
 

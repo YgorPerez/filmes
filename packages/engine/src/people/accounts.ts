@@ -808,8 +808,9 @@ const leave = (slug: string, email: string) =>
           admin: false,
         }),
     )
+    // First: a Sessão may still keep the Pessoa, but never her invite.
+    yield* dropInvite(slug, { name: old.name, email })
     if (empty) yield* personDelete({ person: slug }).pipe(Effect.ignore)
-    else yield* dropInvite(slug, { name: old.name, email })
   })
 
 /** The Google account opens the link: it becomes the Pessoa, as above. */
