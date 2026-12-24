@@ -1,6 +1,12 @@
 // Her shelves: read, remembered for the next time, and whose Sessões they
 // open.
-import { device, client, account, liveAccount } from './app-device'
+import {
+  device,
+  client,
+  account,
+  homeSessions,
+  liveAccount,
+} from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { type Profile, type ShelfData } from './client'
 import { shelfMemory } from './loading'
@@ -40,12 +46,14 @@ export const lastShelves = shelfMemory<ShelfData>()
 /** Her shelves, or the group's, remembered for the next time she picks them. */
 export async function shelfFor(viewers: Profile[], chooser: Profile) {
   const people = viewers.map((v) => v.person)
-  const shelf = (viewers.length === 1
-    ? await client.shelf(people[0])
-    : await groupHome(people, chooser.person)) ?? {
-    title: 'Sem títulos nas Prateleiras',
-    films: [],
-  }
+  // Her last Sessões come with the shelves: Início's first drawing has both.
+  const [read] = await Promise.all([
+    viewers.length === 1
+      ? client.shelf(people[0])
+      : groupHome(people, chooser.person),
+    ...[true, false].map((own) => homeSessions(chooser.person, own).recall()),
+  ])
+  const shelf = read ?? { title: 'Sem títulos nas Prateleiras', films: [] }
   if (!device.television) lastShelves.remember(people, chooser.person, shelf)
   return shelf
 }

@@ -136,24 +136,71 @@ export function homeReturn<S extends { shelf: unknown; pending?: unknown }>(
   }
 }
 
+/** Where a kept answer stays between launches (#3416). */
+export type AnswerDisk<T> = {
+  read(person: string): Promise<T | undefined>
+  write(person: string, answer: T): Promise<void>
+  /** Today, as `YYYY-MM-DD`. */
+  today(): string
+  /** What still holds of an answer kept on another day, or on the disk; the
+   * same object when all of it does. */
+  on(answer: T, today: string): T
+}
+
 /** The last answer of a read, per person, there at once on her next visit
- * while the read runs again (#2711); a failed read keeps the last one. */
-export function keptAnswer<T>(read: (person: string) => Promise<T>) {
-  const kept = new Map<string, { last(): T | undefined; read(): Promise<T> }>()
-  return (person: string) => {
-    const known = kept.get(person)
-    if (known) return known
+ * while the read runs again (#2711); a failed read keeps the last one. With a
+ * `disk` it is there on the next launch too, once recalled. The same answer
+ * again is the same object, so nothing is drawn for it. */
+export function keptAnswer<T>(
+  read: (person: string) => Promise<T>,
+  disk?: AnswerDisk<T>,
+) {
+  type Kept = {
+    last(): T | undefined
+    /** Takes the answer of an earlier launch, when there is one. */
+    recall(): Promise<void>
+    read(): Promise<T>
+  }
+  const kept = new Map<string, Kept>()
+  function keep(person: string) {
     let last: T | undefined
-    const answer = {
-      last: () => last,
-      async read() {
-        last = await read(person)
+    let day: string | undefined
+    // Forgotten while a read was on its way: its answer is not kept.
+    const held = () => kept.get(person) === answer
+    const answer: Kept = {
+      last() {
+        const today = disk?.today()
+        if (disk && today && last !== undefined && day !== today) {
+          last = disk.on(last, today)
+          day = today
+        }
         return last
+      },
+      async recall() {
+        if (!disk || last !== undefined) return
+        const saved = await disk.read(person).catch(() => undefined)
+        if (held()) last ??= saved
+      },
+      async read() {
+        const came = await read(person)
+        if (!held()) return came
+        if (JSON.stringify(came) !== JSON.stringify(last)) last = came
+        day = disk?.today()
+        // Not kept, the next launch opens without it.
+        void disk?.write(person, came).catch(() => undefined)
+        return last ?? came
       },
     }
     kept.set(person, answer)
     return answer
   }
+  return Object.assign((person: string) => kept.get(person) ?? keep(person), {
+    /** Hers, or everyone's. */
+    forget(person?: string) {
+      if (person === undefined) kept.clear()
+      else kept.delete(person)
+    },
+  })
 }
 
 /** The shelves she last saw with the same people, shown at once while the
