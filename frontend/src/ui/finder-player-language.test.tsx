@@ -115,6 +115,7 @@ it('goes on × and does not come back for the next thing to say, which Voz still
         status: 'ready',
         accept,
         decline: () => {},
+        close: () => {},
       }}
     />,
   )
@@ -136,6 +137,7 @@ it('comes back when a source that plays here is found, before the Motor', async 
         status: 'ready',
         accept: () => {},
         decline: () => {},
+        close: () => {},
       }}
     />,
   )

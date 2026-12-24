@@ -918,8 +918,9 @@ it('looks for her language by itself on Wi-Fi, until she says no (#2704)', async
     expect(asked).toHaveLength(1)
     await act(() => vi.advanceTimersByTimeAsync(1_000))
     expect(player().languageOffer?.status).toBe('ready')
-    act(() => player().languageOffer?.decline())
-    expect(player().languageOffer).toBeUndefined()
+    // Her × keeps the file found, for Voz, and looks no more (#3186).
+    act(() => player().languageOffer?.close())
+    expect(player().languageOffer?.status).toBe('ready')
     await act(() => vi.advanceTimersByTimeAsync(3_600_000))
     expect(asked).toHaveLength(3)
   } finally {

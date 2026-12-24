@@ -1851,7 +1851,7 @@ test(
   async ({ page }, info) => {
     await enterCasa(page)
     await page.goto('/perfis?pessoa=bruno&explorar=&filme=tt9000101')
-    await mediaInMore(page.locator('main'))
+    await mediaInMore(page.locator('body'))
     await snap(page, info, 'casa-film-more')
   },
 )

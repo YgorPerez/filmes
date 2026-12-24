@@ -2122,6 +2122,12 @@ function useSource(
     declined.current = true
     stopSeeking()
   }
+  /** Closing the line ends the search, and no other starts here (#2704); what
+   * it found, or its question, stays in Voz (#3186). */
+  function closeOffer() {
+    if (offer?.offer.status === 'searching') declineLanguage()
+    else declined.current = true
+  }
   /** Where she stopped, then the source; a failed read keeps the source
    * and waits for her choice, and nothing saved is touched. */
   async function resume(chosen: Source, quality: number, version: number) {
@@ -3097,6 +3103,7 @@ function useSource(
       status: offer.offer.status,
       accept: acceptLanguage,
       decline: declineLanguage,
+      close: closeOffer,
     },
     /** Offered only while an automatic play looks for a language. */
     watchAnotherLanguage: pending && looking ? watchAnotherLanguage : undefined,

@@ -51,6 +51,8 @@ type Said = {
   store?: boolean
   /** Ends the search that is on. */
   cancel?: () => void
+  /** What closing the line does besides. */
+  onClose?: () => void
 }
 
 /** The extension's ID in the store; empty until it is published (#3116). */
@@ -106,7 +108,7 @@ function elsewhereWay({
 
 function offerWay({ languageOffer: offer }: Controls): Said | undefined {
   if (!offer) return undefined
-  const { language, status, accept, decline } = offer
+  const { language, status, accept, decline, close } = offer
   const labels: { note?: string; action?: string } =
     languageOfferLabels(language)[status]
   const ready = status === 'ready'
@@ -117,6 +119,7 @@ function offerWay({ languageOffer: offer }: Controls): Said | undefined {
     ...labels,
     press: accept,
     cancel: status === 'searching' ? decline : undefined,
+    onClose: close,
   }
 }
 
@@ -190,6 +193,7 @@ export function LanguageLine({
       leave={() => seen.leave(way.key)}
       close={() => {
         if (way.store) declineExtension(browserStorage())
+        way.onClose?.()
         seen.close()
       }}
       under={under}
