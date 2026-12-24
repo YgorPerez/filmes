@@ -2,25 +2,24 @@ import type { ThemePreference } from './viewer-theme'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState, BackHandler, Linking, Text, View } from 'react-native'
 import {
-  DebridFields,
   type AccountPage,
   MemberList,
   DEEPL_STATUS,
   HOUSEHOLDS,
   type AdminPage,
-  DEBRID_STATUS,
   OPEN_SUBTITLES,
   statusLine,
   SERVICE_SITES,
-  type DebridService,
   type PairedDevice,
   type DeviceStatuses,
 } from './administration'
+import { DebridKeys } from './debrid-keys'
 import { HouseholdFilms } from './household-films'
 import {
   DEVICE_WORDS,
   ENTER_WORDS,
   HOUSEHOLD_PAGE,
+  isDebridTitle,
   lastUse,
   namedDevices,
   SERVICE_WORDS,
@@ -49,6 +48,7 @@ import {
   primaryLabel,
 } from './access'
 import { SETTINGS } from './settings'
+import { ServiceSite } from './service-site'
 import {
   PROFILE_TITLES,
   ProfileSections,
@@ -95,9 +95,6 @@ type Props = {
 }
 
 const page = HOUSEHOLDS.page
-/** The debrid's part, by the name of the one in use, which may change while
- * its form is open. */
-const DEBRID_TITLES: readonly string[] = Object.values(page.debridServices)
 const HERE = (device: string) => `${device} (este aparelho)`
 function button(
   title: string,
@@ -112,18 +109,15 @@ function button(
   )
 }
 
-/** A service's own site (#2131): it opens in the device's browser, and the
- * address stays on screen for a TV without one. */
-function site({ label: title, url }: { label: string; url: string }) {
-  return (
-    <View key={url} className="gap-1">
-      {button(title, () => {
-        Linking.openURL(url).catch(() => undefined)
-      })}
-      <Text className={body}>{url}</Text>
-    </View>
-  )
-}
+/** The page after its keys changed places: each still answers as it did, so
+ * the words above the remote stay put until the services are asked again. */
+const withStatus = (
+  next: AdminPage | AccountPage,
+  shown: AdminPage | AccountPage | undefined,
+) =>
+  shown && !('person' in shown) && !('person' in next)
+    ? { ...next, status: shown.status }
+    : next
 
 export function Manage({
   onTheme,
@@ -228,7 +222,10 @@ export function Manage({
       if ('playback' in next && next.saved && command.action === 'playback')
         onTheme(next.person, next.playback.theme ?? 'system')
       // The page keeps the choice that waits, which this answer has not.
-      if (!waiting.current) setData(next)
+      if (!waiting.current)
+        setData((shown) =>
+          command.action === 'debrid-ordem' ? withStatus(next, shown) : next,
+        )
       const page = ++pages.current
       if (!('person' in next)) void showStatus(page)
     } catch {
@@ -553,18 +550,17 @@ function Settings({
   television: boolean
   save: (cmd: Command) => void
 }) {
-  const opens = DEBRID_TITLES.includes(asked) ? 'debrid' : asked
+  const opens = isDebridTitle(asked) ? 'debrid' : asked
   const [section, setSection] = useState(opens)
   const [every, setEvery] = useState(!asked)
   const [name, setName] = useState(data.name)
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
-  const [key, setKey] = useState('')
   const [deeplKey, setDeeplKey] = useState('')
   const [subtitleUser, setSubtitleUser] = useState('')
   const [subtitlePassword, setSubtitlePassword] = useState('')
-  const [service, setService] = useState(data.service ?? 'real-debrid')
   const [chosen, setChosen] = useState(data.chosen)
+  const keys = data.debridKeys ?? []
   function fold(title: string, children: ReactNode, part = title) {
     return (
       <Fold
@@ -753,58 +749,25 @@ function Settings({
       </>,
     ),
     fold(
-      serviceTitle('debrid', data.service as DebridService | undefined),
-      <>
-        <Text className={body}>{SERVICE_WORDS.debrid.lead}</Text>
-        {site(SERVICE_SITES.debrid(service as DebridService))}
-        {data.status?.debrid && (
-          <Text className={body}>
-            {statusLine(data.status.debrid, {
-              refused: DEBRID_STATUS.refused,
-              active: (detail) =>
-                DEBRID_STATUS.active({ ...detail, account: 'da Casa' }),
-            })}
-          </Text>
-        )}
-        <DebridFields
-          select={(_, options) =>
-            options.map(([id, title]) =>
-              button((id === service ? '✓ ' : '') + title, () =>
-                setService(id),
-              ),
-            )
-          }
-          secret={(title, limit) => (
-            <FieldsForm
-              submit={confirm(
-                page.debridSave,
-                { action: 'debrid', service, key },
-                () => {
-                  setKey('')
-                },
-              )}
-            >
-              {field(title, key, setKey, true, limit)}
-            </FieldsForm>
-          )}
-          submit={() => null}
-        />
-        {data.service &&
-          confirm(
-            page.debridRemove,
-            { action: 'debrid-remover' },
-            undefined,
-            true,
-          )}
-      </>,
+      serviceTitle(
+        'debrid',
+        keys.map(({ service }) => service),
+      ),
+      <DebridKeys
+        keys={keys}
+        statuses={data.status?.debridKeys ?? []}
+        save={save}
+        confirmed={confirmed}
+        field={field}
+      />,
       'debrid',
     ),
     fold(
       serviceTitle('deepl'),
       <>
         <Text className={body}>{SERVICE_WORDS.deepl.lead}</Text>
-        {site(SERVICE_SITES.deepl.signUp)}
-        {site(SERVICE_SITES.deepl.key)}
+        <ServiceSite site={SERVICE_SITES.deepl.signUp} />
+        <ServiceSite site={SERVICE_SITES.deepl.key} />
         {data.status?.deepl && (
           <Text className={body}>
             {statusLine(data.status.deepl, DEEPL_STATUS)}
@@ -834,7 +797,7 @@ function Settings({
       serviceTitle('opensubtitles'),
       <>
         <Text className={body}>{SERVICE_WORDS.opensubtitles.lead}</Text>
-        {site(SERVICE_SITES.openSubtitles)}
+        <ServiceSite site={SERVICE_SITES.openSubtitles} />
         {data.openSubtitles && (
           <Text className={body}>Conta do OpenSubtitles ligada.</Text>
         )}

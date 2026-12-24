@@ -6,10 +6,14 @@ import {
   HOUSEHOLDS,
   OPEN_SUBTITLES,
   SERVICE_SITES,
+  type DebridKey,
   type DebridService,
   type ServiceStatuses,
 } from '@filmes/finder/administration'
+import { debridToFill, movedDebrid } from '@filmes/finder/debrid-order'
 import {
+  debridSaved,
+  debridWaiting,
   householdTechnicalPath,
   SERVICE_WORDS,
   TECHNICAL_SERVICES,
@@ -29,14 +33,11 @@ import {
   useServiceStatus,
 } from './household-service-status'
 import {
-  debridSaved,
   liveLine,
   refusedDebrid,
   refusedLine,
   savedLine,
   serviceTitle,
-  waitingLine,
-  type DebridKey,
   type HouseholdPage,
 } from './household-view'
 import { Submit } from './person-parts'
@@ -119,7 +120,8 @@ function ServiceRow({
       </div>
     )
   const refused = refusedLine(statuses, service)
-  const waiting = service === 'debrid' ? waitingLine(household) : undefined
+  const waiting =
+    service === 'debrid' ? debridWaiting(household.debrid) : undefined
   const hint = refused ?? waiting ?? liveLine(statuses, service) ?? saved
   const aside = refused && <span className="text-error">Recusado</span>
   return <LinkRow item={{ href, label, hint, aside }} />
@@ -251,16 +253,14 @@ function DebridKeyItem({
 }) {
   const { service, plays } = saved
   const name = page.debridServices[service]
-  const others = debrid
-    .map((one) => one.service)
-    .filter((one) => one !== service)
-  const move = (word: string, by: -1 | 1) => (
+  const services = debrid.map((one) => one.service)
+  const move = (word: string, way: 'up' | 'down') => (
     <HouseholdForm
       slug={slug}
       action="debrid-ordem"
       label={`${word} ${name}`}
       values={{
-        'servico-debrid': others.toSpliced(index + by, 0, service),
+        'servico-debrid': movedDebrid(services, service, way),
       }}
     >
       {(busy) => (
@@ -293,8 +293,8 @@ function DebridKeyItem({
       />
       <Saved>{debridSaved(saved)}</Saved>
       <div className="flex flex-wrap gap-2">
-        {index > 0 && move('Subir', -1)}
-        {index < debrid.length - 1 && move('Descer', 1)}
+        {index > 0 && move(page.debridUp, 'up')}
+        {index < debrid.length - 1 && move(page.debridDown, 'down')}
         <RemoveForm
           slug={slug}
           action="debrid-remover"
@@ -312,12 +312,11 @@ function DebridServiceBody({ household, refusal }: ServiceProps) {
   const { household: slug, debrid } = household
   const { data: statuses } = useServiceStatus(slug, debrid.length > 0)
   // The key to paste again, or a service the Casa does not have yet.
-  const initial =
-    refusedDebrid(statuses ?? {})[0] ??
-    DEBRID_SERVICES.find(
-      (service) => !debrid.some((saved) => saved.service === service),
-    ) ??
-    'real-debrid'
+  const initial = debridToFill(
+    DEBRID_SERVICES,
+    debrid.map((saved) => saved.service),
+    refusedDebrid(statuses ?? {}),
+  )
   return (
     <>
       {debrid.length > 0 && (

@@ -24,14 +24,16 @@ import {
   tvPairingSetup,
 } from '../test/finder'
 
-/** Premiumize's account endpoint takes any key (#2134); the rest of the
- * network goes on as it was. */
-function premiumizeAccount() {
+/** Premiumize's account endpoint takes any key (#2134); `others` answer for
+ * themselves, and the rest of the network goes on as it was. */
+function premiumizeAccount(others: Record<string, () => Response> = {}) {
   const real = globalThis.fetch
   vi.stubGlobal(
     'fetch',
     (input: string | URL | Request, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input)
+      const other = others[url.href]
+      if (other) return Promise.resolve(other())
       if (url.href !== 'https://www.premiumize.me/api/account/info')
         return real(input, init)
       return Promise.resolve(
@@ -753,14 +755,13 @@ test('Casa administration checks a debrid key with its service and shows its sta
   ).json()) as { saved: boolean; proof: string; status?: unknown }
   expect(saved.saved).toBe(true)
   expect(saved.status).toBeUndefined()
+  const status = {
+    state: 'active',
+    detail: { service: 'premiumize', premiumUntil: '2027-02-20' },
+  }
   expect(await liveStatus(device, saved.proof)).toEqual({
-    debrid: {
-      state: 'active',
-      detail: {
-        service: 'premiumize',
-        premiumUntil: '2027-02-20',
-      },
-    },
+    debrid: status,
+    debridKeys: [{ service: 'premiumize', status }],
   })
 })
 
@@ -782,6 +783,82 @@ test('an installed app sees the first of the Casa’s keys, and removes the one 
     service: 'real-debrid',
   })
   expect(await home()).toMatchObject({ technical: { debrid: 'real-debrid' } })
+})
+
+test('the app lists, orders and removes the Casa’s debrid keys, and none of them comes back (#3449)', async () => {
+  premiumizeAccount({
+    'https://api.real-debrid.com/rest/1.0/user': () =>
+      new Response(null, { status: 401 }),
+  })
+  const device = await approvedDevice(withRecordings(useFixture()))
+  await saveDebrid(device.engine, 'real-debrid', 'first-fixture-key')
+  let proof = device.proof
+  async function change(body: object) {
+    const answer = await device.send({ ...body, proof })
+    expect(answer.status).toBe(200)
+    const text = await answer.text()
+    expect(text).not.toMatch(/fixture-key/)
+    const page = JSON.parse(text) as AdminPage & { proof: string }
+    proof = page.proof
+    return page
+  }
+  const real = { service: 'real-debrid', plays: true }
+  const premiumize = { service: 'premiumize', plays: false }
+  const added = await change({
+    action: 'debrid',
+    service: 'premiumize',
+    key: 'second-fixture-key',
+  })
+  expect(added).toMatchObject({ saved: true, debridKeys: [real, premiumize] })
+  expect(added.debridKeys?.[0]?.configuredOn).toMatch(/^\d{4}-\d\d-\d\d$/)
+
+  const ordered = await change({
+    action: 'debrid-ordem',
+    services: ['premiumize', 'real-debrid'],
+  })
+  expect(ordered).toMatchObject({ saved: true, debridKeys: [premiumize, real] })
+  const home = await device.send({ action: 'home' })
+  expect(await home.json()).toMatchObject({
+    technical: { debridKeys: [premiumize, real] },
+  })
+  const asked = await device.send({ action: 'status', proof })
+  const status = await asked.text()
+  // The account's name stays off a shared screen.
+  expect(status).not.toMatch(/fixture-key|424242|casa-fixture/)
+  expect(JSON.parse(status)).toMatchObject({
+    status: {
+      debridKeys: [
+        {
+          service: 'premiumize',
+          status: {
+            state: 'active',
+            detail: { service: 'premiumize', premiumUntil: '2027-02-20' },
+          },
+        },
+        { service: 'real-debrid', status: { state: 'refused' } },
+      ],
+    },
+  })
+  const removed = await change({
+    action: 'debrid-remover',
+    service: 'real-debrid',
+  })
+  expect(removed).toMatchObject({ saved: true })
+  expect(removed.debridKeys).toMatchObject([premiumize])
+})
+
+test('a debrid order the app sends must name services the Finder knows (#3449)', async () => {
+  const device = await approvedDevice(useFixture())
+  for (const services of [[], ['outro'], 'torbox', undefined])
+    expect(
+      (
+        await device.send({
+          action: 'debrid-ordem',
+          services,
+          proof: device.proof,
+        })
+      ).status,
+    ).toBe(403)
 })
 
 test('Conta ZIP needs personal approval on the paired device and rotates the proof', async () => {
