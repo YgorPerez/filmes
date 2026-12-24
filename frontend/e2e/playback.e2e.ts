@@ -2981,7 +2981,10 @@ test('sources the server skipped spend the same three tries as the browser (#218
     route.fulfill({ status: 404, body: '' }),
   )
   await page.goto('/filme/tt9000302')
-  const start = page.getByRole('button', { name: 'Assistir filme' })
+  // An earlier test may have left this film started.
+  const start = page.getByRole('button', {
+    name: /Assistir filme|Continuar de/,
+  })
   await reactHydrated(start)
   await start.click()
   await expect(
