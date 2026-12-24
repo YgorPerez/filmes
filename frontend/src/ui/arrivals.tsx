@@ -60,7 +60,6 @@ const ARRIVALS = {
     more: 'Mais filmes',
     loading: 'Carregando…',
     failed: 'Não deu para trazer mais filmes.',
-    retry: 'Tentar de novo',
   },
   attribution: WATCH.attribution,
 } as const

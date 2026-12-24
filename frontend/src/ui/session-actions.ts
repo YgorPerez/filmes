@@ -305,7 +305,6 @@ export const SHELF_PAGE = {
     more: 'Mais filmes',
     loading: 'Trazendo mais filmes…',
     failed: 'Não deu para trazer mais filmes.',
-    retry: 'Tentar de novo',
   },
   unknown: {
     title: 'Esta Prateleira não está aqui hoje',

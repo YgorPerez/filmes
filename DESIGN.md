@@ -491,7 +491,7 @@ Toda grade do Explorar usa a classe `poster-grid` (`ui/base.css`) e o `usePoster
 
 ### Mais da lista: `virtual-grid.tsx`
 
-O pé de uma grade que cresce ao rolar: o botão que pede a próxima página à mão; enquanto ela vem, os esqueletos dos cards onde ela vai cair; quando falha, o porquê e "Tentar de novo". Numa lista de linhas (o Diário, o Feed, os seguidores), sem esqueletos de card: `skeletons={0}`.
+O pé de uma grade que cresce ao rolar: o botão que pede a próxima página à mão; enquanto ela vem, os esqueletos dos cards onde ela vai cair; quando falha, o porquê em cima do mesmo botão. Numa lista de linhas (o Diário, o Feed, os seguidores), sem esqueletos de card: `skeletons={0}`.
 
 ### Linha de menu: `button-class.ts`
 
@@ -541,7 +541,7 @@ No desktop, Sobre tem duas colunas, 3 para 2: a sinopse e o "Por que" à esquerd
 
 ### Esqueletos: `skeleton.tsx`
 
-O Skeleton do shadcn (`shadcn/skeleton.tsx`). Cada peça tem o seu (`FinderCardSkeleton`, `FilmHeaderSkeleton`, o botão da folha enquanto conta), na forma e no tamanho dela (o canto do card, `shape="md"`), em sunken, pulsando devagar. Nenhum spinner.
+O Skeleton do shadcn (`shadcn/skeleton.tsx`). Cada peça tem o seu (`FinderCardSkeleton`, `FilmHeaderSkeleton`, o botão da folha enquanto conta), na forma e no tamanho dela (o canto do card, `shape="md"`), em sunken, pulsando devagar. Nenhum spinner, texto, barra ou estimativa. O esqueleto de uma página inteira vai dentro de `UntilOpen` (`ui/lost-page.tsx`; o `PageSkeleton` já vem), que aos 10 segundos mostra "Esta página não abriu".
 
 ### Nota na página: `notice.tsx`
 

@@ -218,7 +218,7 @@ test('the first play asks the Termos de reprodução: Agora não plays nothing, 
 
 test.describe('navigation during playback', () => {
   test.use({ serviceWorkers: 'block' })
-  test('cancel keeps the playing sheet and Explore filters @layout', async ({
+  test('a page that does not open behind the video never stops it @layout', async ({
     page,
   }, info) => {
     await loginAsBruno(page)
@@ -249,21 +249,20 @@ test.describe('navigation during playback', () => {
         .first()
         .click({ timeout: 4000 })
       await request
-      await page.clock.fastForward(3000)
-      await snap(page, info, 'playing-recovery')
-      const alert = sheet
-        .getByRole('alert')
-        .filter({ hasText: 'A página está demorando.' })
-      const again = page.waitForRequest('**/_serverFn/**', { timeout: 5000 })
-      await alert.getByRole('button', { name: 'Tentar de novo' }).click()
-      await again
-      await page.clock.fastForward(10000)
+      // Slow: nothing is said, and the film goes on.
+      const line = sheet.getByRole('alert')
+      await page.clock.fastForward(9000)
+      await expect(line).toHaveCount(0)
       await expect.poll(time).toBeGreaterThan(started)
+      // At the limit the page is dropped, with one line.
       const before = await time()
-      await alert.getByRole('button', { name: 'Cancelar' }).click()
+      await page.clock.fastForward(1000)
+      await expect(line).toHaveText('A página não abriu.')
       await expect(page).toHaveURL(origin)
-      await expect(alert).toHaveCount(0)
+      await snap(page, info, 'playing-page-dropped')
       await expect.poll(time).toBeGreaterThan(before)
+      await page.clock.fastForward(6000)
+      await expect(line).toHaveCount(0)
     } finally {
       release.resolve()
     }
