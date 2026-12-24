@@ -5781,10 +5781,13 @@ async function checkPin(
   request: Request,
 ) {
   if (typeof person !== 'string' || typeof pin !== 'string') return invalid()
-  const client = clientIpHash(request)
+  const client = clientNetworkHash(request)
   if (pinAttempts.waiting(client, Date.now()))
     return response({ error: 'busy' }, 429)
   const checked = await engine.run(unlockProfile(access, person, pin))
+  // Others of hers were answered while this one was checked.
+  if (pinAttempts.waiting(client, Date.now()))
+    return response({ error: 'busy' }, 429)
   if (checked.exitCode !== 0) pinAttempts.wrong(client, Date.now())
   return checked.exitCode === 0 ? checked.output.unlock : result(checked)
 }
