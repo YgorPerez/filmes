@@ -1,6 +1,14 @@
 import { join } from 'node:path'
 import { onTestFinished, expect, test, vi } from 'vite-plus/test'
-import { following, makeEngine, setProfilePublic } from '@filmes/engine'
+import {
+  claimByLink,
+  createClaimLink,
+  following,
+  isPublic,
+  makeEngine,
+  personCreate,
+  setProfilePublic,
+} from '@filmes/engine'
 import { inviteKeyOf } from '@filmes/finder/friend-invite'
 import {
   useFixture,
@@ -28,14 +36,21 @@ async function friends(fixture: Fixture) {
     const done = await engine.run(signedUp({ email, name, sub: person }))
     if (done.exitCode !== 0 || done.output?.kind !== 'account')
       throw new Error('no account')
-    const owner = { person, name, email, admin: false }
+    const owner = {
+      person: done.output.login.person,
+      name,
+      email,
+      admin: false,
+    }
     return {
       owner,
       engine: asHolder(engine, { account: done.output.account, owner }),
     }
   }
   return {
+    engine,
     site,
+    signUp,
     ana: await signUp('ana', 'Ana'),
     beto: await signUp('beto', 'Beto'),
   }
@@ -57,10 +72,16 @@ test('her link carries the code after the #, and accepting it makes both follow'
   expect(await inviterOf(beto.engine, link, null, site.database)).toEqual({
     handle: 'ana',
     name: 'Ana',
+    closed: false,
   })
   expect(
-    await acceptInvite(beto.engine, beto.owner, link, site.database),
-  ).toEqual({ accepted: 'Ana' })
+    await acceptInvite(
+      beto.engine,
+      beto.owner,
+      { ...link, open: false },
+      site.database,
+    ),
+  ).toEqual({ accepted: 'Ana', mutual: true })
   const seen = await ana.engine.run(following({ handle: 'ana', viewer: 'ana' }))
   expect(seen.exitCode === 0 && seen.output.people[0]?.handle).toBe('beto')
 
@@ -85,14 +106,19 @@ test('a code the site did not sign for her is refused, and no error or log says 
   for (const link of forged) {
     expect(await inviterOf(beto.engine, link, 'beto', site.database)).toBeNull()
     expect(
-      await acceptInvite(beto.engine, beto.owner, link, site.database),
+      await acceptInvite(
+        beto.engine,
+        beto.owner,
+        { ...link, open: true },
+        site.database,
+      ),
     ).toEqual({ refused: 'ended' })
   }
   await cancelInvite(ana.engine, ana.owner)
   await acceptInvite(
     beto.engine,
     beto.owner,
-    { handle: 'ana', key },
+    { handle: 'ana', key, open: false },
     site.database,
   )
   expect(JSON.stringify(logged.mock.calls)).not.toContain(token)
@@ -112,4 +138,70 @@ test('a closed Perfil opens only when she says so, and then goes on to the invit
     profile: 'open',
     live: { lastDay: '2026-11-26' },
   })
+})
+
+test('who accepts with a closed Perfil follows alone, or opens it and both follow', async () => {
+  const { site, ana, beto } = await friends(useFixture())
+  const made = await makeInvite(ana.engine, ana.owner, site, false)
+  if (!made?.live) throw new Error('no invite')
+  const link = { handle: 'ana', key: keyOf(made.live.url) }
+  await beto.engine.run(setProfilePublic({ person: 'beto', public: false }))
+  const open = async () => {
+    const read = await beto.engine.run(isPublic('beto'))
+    return read.exitCode === 0 && read.output
+  }
+  const accept = (key: string, opens: boolean) =>
+    acceptInvite(
+      beto.engine,
+      beto.owner,
+      { ...link, key, open: opens },
+      site.database,
+    )
+  expect(
+    await inviterOf(beto.engine, link, 'beto', site.database),
+  ).toMatchObject({ closed: true })
+  // An invite that does not work opens nothing.
+  expect(await accept(`${'x'.repeat(43)}.${'y'.repeat(43)}`, true)).toEqual({
+    refused: 'ended',
+  })
+  expect(await open()).toBe(false)
+  expect(await accept(link.key, false)).toEqual({
+    accepted: 'Ana',
+    mutual: false,
+  })
+  expect(await open()).toBe(false)
+
+  await cancelInvite(ana.engine, ana.owner)
+  const next = await makeInvite(ana.engine, ana.owner, site, false)
+  if (!next?.live) throw new Error('no invite')
+  expect(await accept(keyOf(next.live.url), true)).toEqual({
+    accepted: 'Ana',
+    mutual: true,
+  })
+  expect(await open()).toBe(true)
+})
+
+test('her link is hers alone: whoever has the slug later did not make it', async () => {
+  const fixture = useFixture()
+  const { engine, site, ana, beto, signUp } = await friends(fixture)
+  const made = await makeInvite(ana.engine, ana.owner, site, false)
+  if (!made?.live) throw new Error('no invite')
+  const link = { handle: 'ana', key: keyOf(made.live.url) }
+  const kept = fixture.docs.read('invites/ana.md')
+  // Ana claims another Pessoa, and someone new gets her address.
+  await beto.engine.run(personCreate({ name: 'Zoe' }))
+  const handed = await beto.engine.run(createClaimLink({ person: 'zoe' }))
+  if (handed.exitCode !== 0) throw new Error('no claim link')
+  await engine.run(
+    claimByLink({
+      token: handed.output.token,
+      identity: { sub: 'ana', email: ana.owner.email, name: 'Ana' },
+    }),
+  )
+  expect(fixture.docs.exists('people/ana.md')).toBe(false)
+  const next = await signUp('another', 'Ana')
+  expect(next.owner.person).toBe('ana')
+  // Even with the same document back in its place.
+  fixture.docs.write('invites/ana.md', kept)
+  expect(await inviterOf(beto.engine, link, 'beto', site.database)).toBeNull()
 })

@@ -53,6 +53,8 @@ export const FRIEND_INVITE = {
   cancel: 'Cancelar convite',
   cancelled: 'Convite cancelado. O link agora só abre seu Perfil.',
   failed: 'Não deu para fazer isso agora. Tente de novo.',
+  /** Her invite did not come, inside a page that opened (#3169, #3170). */
+  notOpened: 'Seu convite não abriu.',
   copied: 'Link copiado.',
   manual: 'Copie o link abaixo.',
   link: 'Link do convite',
@@ -81,7 +83,16 @@ export const FRIEND_INVITE = {
       `Se você aceitar, você e ${name} passam a se seguir.`,
     button: 'Aceitar',
     done: (name: string) => `Você e ${name} agora se seguem.`,
+    /** Her own Perfil is closed: she opens it, or follows alone. */
+    closed: {
+      lead: (name: string) =>
+        `Seu Perfil está fechado. Se você abrir, você e ${name} passam a se seguir, e qualquer pessoa vê seu nome, seus Favoritos, suas Listas públicas e, se você o mostra, seu Diário. Com ele fechado, só você segue ${name}.`,
+      open: 'Abrir meu Perfil e aceitar',
+      keep: 'Aceitar com ele fechado',
+      done: (name: string) => `Você agora segue ${name}.`,
+    },
     ended: 'Este convite não vale mais.',
+    notOpened: 'O convite não abriu.',
     failed: 'Não deu para aceitar agora. Tente de novo.',
   },
 } as const

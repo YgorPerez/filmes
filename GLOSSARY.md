@@ -113,7 +113,7 @@ Uma Pessoa passar a acompanhar o Perfil público de outra, sem pedir licença e 
 _Evitar_: amizade, adicionar
 
 **Convite de amizade** [friend invite, `FriendInvite`]:
-O link, ou o QR dele, que uma Pessoa manda para que as duas passem a se Seguir. Abrir só mostra quem convida; Aceitar faz as duas seguirem. Vale por 7 dias, para quantas pessoas ela quiser, até ela cancelar. Só um Perfil aberto convida (#3201).
+O link, ou o QR dele, que uma Pessoa manda para que as duas passem a se Seguir. Abrir só mostra quem convida; Aceitar faz as duas seguirem, ou só quem aceita, se o Perfil dela continua fechado. Vale por 7 dias, para quantas pessoas ela quiser, até ela cancelar. Só um Perfil aberto convida (#3201).
 _Evitar_: convite (sozinho é o Aviso da Sessão), pedido de amizade
 
 **Feed** [feed, `feed`; item do Feed [feed item, `FeedItem`]]:

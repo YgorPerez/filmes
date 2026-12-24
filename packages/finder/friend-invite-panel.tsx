@@ -10,6 +10,7 @@ import {
   invitePathOf,
   type FriendInviteView,
 } from './friend-invite'
+import { PartNotOpened } from './not-opened'
 import { SectionTitle } from './page-parts'
 import { Failed, useRead, type SocialNav } from './social-parts'
 import { Text } from './ui/text'
@@ -27,7 +28,8 @@ async function qrOf(url: string) {
 
 /** Her invite and what each button does with it. */
 function useInvite({ account }: SocialNav) {
-  const { value, set } = useRead(account.invite)
+  const { value, set, again } = useRead(account.invite)
+  const lost = value === 'failed' || value === 'missing'
   const view = typeof value === 'object' ? value : null
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<'failed' | 'cancelled' | null>(null)
@@ -70,7 +72,7 @@ function useInvite({ account }: SocialNav) {
       setQr(null)
       setSaid('cancelled')
     })
-  return { view, said, asked, qr, want, cancel, setAsked, setQr }
+  return { view, lost, again, said, asked, qr, want, cancel, setAsked, setQr }
 }
 
 export function FriendInvitePanel({ nav }: { nav: SocialNav }) {
@@ -108,9 +110,15 @@ export function FriendInvitePanel({ nav }: { nav: SocialNav }) {
             onLater={() => invite.setAsked(null)}
           />
         )}
-        <Text className="text-caption text-fg-2">
-          {live ? FRIEND_INVITE.until(live.lastDay) : FRIEND_INVITE.lead}
-        </Text>
+        {invite.lost ? (
+          <PartNotOpened again={invite.again}>
+            {FRIEND_INVITE.notOpened}
+          </PartNotOpened>
+        ) : (
+          <Text className="text-caption text-fg-2">
+            {live ? FRIEND_INVITE.until(live.lastDay) : FRIEND_INVITE.lead}
+          </Text>
+        )}
       </View>
       {qr && live && (
         <Image

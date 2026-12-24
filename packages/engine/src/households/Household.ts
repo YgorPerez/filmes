@@ -1,6 +1,7 @@
 import { Effect } from 'effect'
 import { pyInt } from '../compat/text.ts'
 import { DataStore } from '../data/DataStore.ts'
+import { collectionFile, householdOffersFile } from './collection-file.ts'
 import {
   formatMarkdown,
   parseMarkdown,
@@ -62,6 +63,16 @@ const HOUSEHOLDS_FOLDER = 'households'
 
 export const householdFile = (slug: string): string =>
   `${HOUSEHOLDS_FOLDER}/${slug}.md`
+
+/** Every document of the Casa. */
+export const householdFiles = (slug: string): readonly string[] => [
+  householdFile(slug),
+  collectionFile(slug),
+  householdOffersFile(slug),
+]
+
+/** The key in `rest` that tells this membership from an earlier one. */
+export const membership = (person: string) => 'membership_' + person
 
 /** A film on the Lista da Casa: who put it there, and when. */
 interface HouseholdListEntry {

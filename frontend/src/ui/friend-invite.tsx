@@ -48,7 +48,10 @@ const INVITE_KEY = ['friend-invite']
 /** Her invite and what each button does with it. */
 function useInvite(source: InviteSource) {
   const client = useQueryClient()
-  const { data } = useQuery({ queryKey: INVITE_KEY, queryFn: source.read })
+  const { data, isError } = useQuery({
+    queryKey: INVITE_KEY,
+    queryFn: source.read,
+  })
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<Shared | 'failed' | 'cancelled'>('ready')
   /** What waits for her to open her Perfil. */
@@ -91,7 +94,19 @@ function useInvite(source: InviteSource) {
       )
       setSaid('cancelled')
     })
-  return { view: data, busy, said, asked, qr, want, cancel, setAsked, setQr }
+  const lost = isError && data === undefined
+  return {
+    view: data,
+    lost,
+    busy,
+    said,
+    asked,
+    qr,
+    want,
+    cancel,
+    setAsked,
+    setQr,
+  }
 }
 
 /** Her invite on Adicionar. */
@@ -138,17 +153,29 @@ export function FriendInvitePanel({
           onLater={() => invite.setAsked(null)}
         />
       )}
-      <InviteUntil
-        live={view?.profile === 'open' ? view.live : null}
-        busy={busy}
-        onCancel={() => void invite.cancel()}
-      />
+      {invite.lost ? (
+        <NotOpened>{FRIEND_INVITE.notOpened}</NotOpened>
+      ) : (
+        <InviteUntil
+          live={view?.profile === 'open' ? view.live : null}
+          busy={busy}
+          onCancel={() => void invite.cancel()}
+        />
+      )}
       {invite.qr && live && (
         <InviteQr url={live.url} onClose={() => invite.setQr(false)} />
       )}
     </section>
   )
 }
+
+/** A part of an open page that did not come (#3169): a line, read again when
+ * the connection returns. */
+const NotOpened = ({ children }: { children: string }) => (
+  <p role="alert" className="text-body-m text-fg-2">
+    {children}
+  </p>
+)
 
 /** The day it works until, and the way to end it; how it works, before. */
 function InviteUntil({
@@ -276,7 +303,7 @@ function useInviteKey(handle: string, signedIn: boolean) {
 
 /** Who invites; nothing while the link opens no invite for her. */
 function useInviter(handle: string, key: string | null) {
-  const { data } = useQuery({
+  return useQuery({
     queryKey: ['opened-invite', handle, key],
     queryFn: () => readInviter({ data: { handle, key: key ?? '' } }),
     enabled: key !== null,
@@ -284,7 +311,6 @@ function useInviter(handle: string, key: string | null) {
     staleTime: Infinity,
     gcTime: 0,
   })
-  return data
 }
 
 /** The invite the address of a Perfil carries, over it; nothing when it
@@ -296,43 +322,44 @@ export function OpenedInvite({
 }: {
   handle: string
   signedIn: boolean
-  /** She and `handle` follow each other now. */
+  /** She follows `handle` now. */
   onAccepted: () => void
 }) {
   const key = useInviteKey(handle, signedIn)
   const navigate = useNavigate()
   const router = useRouter()
   const [closed, setClosed] = useState<string | null>(null)
-  const [answer, setAnswer] = useState<{ accepted: string }>()
-  const inviter = useInviter(handle, key)
+  const [answer, setAnswer] = useState<string>()
+  const { data: inviter, isError } = useInviter(handle, key)
   /** The code leaves the address, so a copy of it invites no one. */
   const leave = () => {
     setClosed(key)
     sessionStorage.removeItem(WAITING)
     void navigate({ to: '.', search: true, replace: true, resetScroll: false })
   }
-  async function accept() {
+  async function accept(open: boolean) {
     if (key === null) return undefined
     if (!signedIn) {
       sessionStorage.setItem(WAITING, `${handle} ${key}`)
       await router.navigate({ href: signInPath(`/u/${handle}`) })
       return undefined
     }
-    const done = await acceptOpenedInvite({ data: { handle, key } })
+    const done = await acceptOpenedInvite({ data: { handle, key, open } })
     if ('refused' in done) return done.refused
-    setAnswer(done)
+    const { done: both, closed } = FRIEND_INVITE.accept
+    setAnswer((done.mutual ? both : closed.done)(done.accepted))
     leave()
     onAccepted()
     return undefined
   }
   return (
     <>
-      {answer && (
-        <Notice tone="ok">{FRIEND_INVITE.accept.done(answer.accepted)}</Notice>
-      )}
+      {answer && <Notice tone="ok">{answer}</Notice>}
+      {isError && <NotOpened>{FRIEND_INVITE.accept.notOpened}</NotOpened>}
       {inviter && (
         <InviteSheet
           name={inviter.name}
+          closed={inviter.closed}
           open={closed !== key}
           onClose={leave}
           onAccept={accept}

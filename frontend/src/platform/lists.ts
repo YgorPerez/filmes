@@ -584,7 +584,7 @@ export const serveInviter = (
 export const serveInviteAccept = (
   request: Request,
   owner: Owner,
-  link: InviteLink,
+  link: InviteLink & { open: boolean },
 ) => {
   fromSite(request)
   return acceptInvite(appEngine(), owner, link, inviteSite().database)

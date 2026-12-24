@@ -59,9 +59,13 @@ export const readInviter = createServerFn({ method: 'POST' })
     return serveInviter(getRequest(), data, context.owner?.person ?? null)
   })
 
+/** Accepts it; `open` opens her closed Perfil first. */
 export const acceptOpenedInvite = createServerFn({ method: 'POST' })
   .middleware([ownerMiddleware])
-  .validator(link)
+  .validator((data: Link & { open: boolean }) => ({
+    ...link(data),
+    open: data.open === true,
+  }))
   .handler(async ({ context, data }) => {
     requireOwner(context.owner)
     const { serveInviteAccept } = await import('#/platform/lists')

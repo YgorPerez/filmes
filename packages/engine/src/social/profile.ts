@@ -263,6 +263,25 @@ export const dropFollow = (
       )
   })
 
+/** `follower` follows each of `others` from `today`; a follow she has
+ * already keeps its `since`. Inside a transaction whose caller knows that
+ * both have a Conta and no Bloqueio stands between them. */
+export const addFollows = (
+  db: Connection | null,
+  follower: string,
+  others: Iterable<string>,
+  today: string,
+): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
+  Effect.gen(function* () {
+    const follows = yield* readFollows(follower)
+    const had = new Set(follows.map((f) => f.person))
+    const added = [...others]
+      .filter((o) => !had.has(o))
+      .map((person) => ({ person, since: today }))
+    if (added.length > 0)
+      yield* writeFollows(db, follower, [...follows, ...added])
+  })
+
 /** Seguir da Casa (#1153): each Pessoa in `joining` and each other in
  * `members` follow each other both ways, from `today`, when both have their
  * own Conta and no Bloqueio stands between them either way. A follow she
@@ -294,15 +313,8 @@ export const followAcross = (
           want(a, b)
           want(b, a)
         }
-    for (const [slug, others] of wanted) {
-      const follows = yield* readFollows(slug)
-      const had = new Set(follows.map((f) => f.person))
-      const added = [...others]
-        .filter((o) => !had.has(o))
-        .map((person) => ({ person, since: today }))
-      if (added.length > 0)
-        yield* writeFollows(db, slug, [...follows, ...added])
-    }
+    for (const [slug, others] of wanted)
+      yield* addFollows(db, slug, others, today)
   })
 
 /** The Pessoas with their own Conta, as a set, for `followAcross`. */

@@ -1344,23 +1344,26 @@ export function ModerationStatus({
 /** The Convite de amizade someone opened (#3201): who invites, and Aceitar. */
 export function InviteSheet({
   name,
+  closed,
   open,
   onClose,
   onAccept,
 }: {
   name: string
+  /** Her own Perfil is closed: she opens it, or follows alone. */
+  closed: boolean
   open: boolean
   onClose: () => void
   /** Why it was refused, when it was. */
-  onAccept: () => Promise<'ended' | 'failed' | undefined>
+  onAccept: (opens: boolean) => Promise<'ended' | 'failed' | undefined>
 }) {
   const words = FRIEND_INVITE.accept
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState<'ended' | 'failed'>()
-  async function accept() {
+  async function accept(opens: boolean) {
     if (busy) return
     setBusy(true)
-    setRefused(await onAccept().catch(() => 'failed' as const))
+    setRefused(await onAccept(opens).catch(() => 'failed' as const))
     setBusy(false)
   }
   return (
@@ -1368,7 +1371,7 @@ export function InviteSheet({
       open={open}
       onClose={onClose}
       title={words.title(name)}
-      description={words.lead(name)}
+      description={closed ? words.closed.lead(name) : words.lead(name)}
       size="auto"
     >
       <div className="flex flex-col gap-3">
@@ -1378,9 +1381,20 @@ export function InviteSheet({
             type="button"
             className="w-full"
             aria-disabled={busy}
-            onClick={() => void accept()}
+            onClick={() => void accept(closed)}
           >
-            {words.button}
+            {closed ? words.closed.open : words.button}
+          </Button>
+        )}
+        {closed && refused !== 'ended' && (
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full"
+            aria-disabled={busy}
+            onClick={() => void accept(false)}
+          >
+            {words.closed.keep}
           </Button>
         )}
       </div>

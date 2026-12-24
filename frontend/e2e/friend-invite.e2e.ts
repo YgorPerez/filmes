@@ -111,3 +111,58 @@ test('a friend opens her link, signs in, accepts, and they follow each other', a
     await other.close()
   }
 })
+
+test('who has a closed Perfil opens it to accept, or follows alone', async ({
+  page,
+  browser,
+}, info) => {
+  const inviter = ownName('Olga')
+  const friend = ownName('Pedro')
+  await addOwner(inviter, emailOf(inviter))
+  await addOwner(friend, emailOf(friend))
+  await loginAs(page, emailOf(inviter))
+  await page.goto('/amigos?pessoa=')
+  const link = await linkOn(page)
+
+  const other = await browser.newContext()
+  try {
+    const guest = await other.newPage()
+    await loginAs(guest, emailOf(friend))
+    await guest.goto('/meu-gosto/conta')
+    const toggle = guest.getByRole('switch', { name: 'Perfil público' })
+    await toggle.click()
+    await expect(toggle).not.toBeChecked()
+
+    await guest.goto(link)
+    const sheet = sheetOf(guest, inviter)
+    await expect(sheet).toContainText('Seu Perfil está fechado.')
+    await expect(
+      sheet.getByRole('button', { name: 'Abrir meu Perfil e aceitar' }),
+    ).toBeVisible()
+    await snap(guest, info, 'convite-perfil-fechado')
+    await sheet.getByRole('button', { name: 'Aceitar com ele fechado' }).click()
+    await expect(notice(guest)).toContainText(`Você agora segue ${inviter}.`)
+    await expect(
+      guest.getByRole('button', { name: 'Deixar de seguir' }),
+    ).toBeVisible()
+
+    // A new invite, accepted by opening her Perfil.
+    await page.goto('/amigos?pessoa=')
+    await page.getByRole('button', { name: 'Cancelar convite' }).click()
+    await expect(page.getByText(/^Convite cancelado/)).toBeVisible()
+    await guest.goto('/')
+    await guest.goto(await linkOn(page))
+    await sheet
+      .getByRole('button', { name: 'Abrir meu Perfil e aceitar' })
+      .click()
+    await expect(notice(guest)).toContainText(
+      `Você e ${inviter} agora se seguem.`,
+    )
+    await page.goto(`/u/${slugOf(friend)}`)
+    await expect(
+      page.getByRole('button', { name: 'Deixar de seguir' }),
+    ).toBeVisible()
+  } finally {
+    await other.close()
+  }
+})

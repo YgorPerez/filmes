@@ -1,6 +1,5 @@
 import type { ThemePreference } from './audio-profile.ts'
 import {
-  favoritesPath,
   personFile,
   readVisiblePeople,
   resolvePerson,
@@ -81,6 +80,8 @@ import { PredictionStore } from '../catalog/predicted.ts'
 import { anonymiseSession, type Gone } from '../sessions/history.ts'
 import { clearSession, syncSession } from '../sessions/facts.ts'
 import { forgetSocial } from '../social/moderation.ts'
+import { inviteFile } from '../social/profile.ts'
+import { readHouseholds } from '../households/Household.ts'
 
 // What the app's Pessoas screens show beyond a Pessoa's own file (#273): how much the filmes knows of each one (her
 // Notas, her Vetos), the Sessões she was in with her reaction to each, and taking out a Pessoa made by mistake.
@@ -254,17 +255,37 @@ export interface PersonDeleteResult {
   readonly person: string
 }
 
-/** The tables that hold a Pessoa's rows by `pessoa`; `pessoas` by slug. */
-const PERSON_TABLES = [
-  'notas',
-  'ja_visto',
-  'declarados',
-  'relatos',
-  'vetos',
-  'perguntas_abertas',
-  'escolhas_de_grupo',
-  'apelidos',
-] as const
+/** The folders not filed by a Pessoa's slug: the Sessions go or stay by
+ * their Presentes, Moderação and the comentários by their target
+ * (`social/moderation.ts`), and the Casas by their members. */
+const SHARED_FOLDERS = new Set([
+  SESSIONS_FOLDER,
+  'moderation',
+  'comments',
+  'catalog',
+  'households',
+  'household-collections',
+  'household-offers',
+])
+
+/** A document of hers: `<folder>/<slug>.md`, `<folder>/<slug>.json` or one
+ * under `<folder>/<slug>/`. */
+const ownedBy = (path: string, slugs: ReadonlySet<string>): boolean => {
+  const [folder = '', name = ''] = path.split('/')
+  return !SHARED_FOLDERS.has(folder) && slugs.has(name.split('.')[0] ?? '')
+}
+
+/** Takes the Pessoas out: every document of theirs, their names in the
+ * others' and their rows. Inside a transaction; the paths it removed. */
+const takeOut = (db: Connection | null, slugs: ReadonlySet<string>) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const removed = (yield* store.list('')).filter((p) => ownedBy(p, slugs))
+    for (const path of removed) yield* store.remove(path)
+    removed.push(...(yield* forgetSocial(db, slugs, removed)))
+    if (db !== null) yield* dropPeopleRows(db, [...slugs])
+    return removed
+  })
 
 /** Whether a Session file lists the Pessoa among its Presentes. The
  * files, not the database: a Session written since the last rebuild
@@ -311,32 +332,22 @@ export const personDelete = (
         )
       const store = yield* DataStore
       yield* store.ready
-      yield* store.remove(personFile(person.slug))
-      yield* store.remove(favoritesPath(person.slug))
-      yield* store.remove(`episode-receipts/${person.slug}.json`)
-      // The retired Stremio add-on (#1818) may have left her link's hash and openings.
-      yield* store.remove(`stremio/${person.slug}.json`)
-      if (db !== null)
-        yield* Effect.forEach(
-          [
-            ...PERSON_TABLES.map((t) => `DELETE FROM ${t} WHERE pessoa = ?`),
-            'DELETE FROM favorites WHERE person = ?',
-            'DELETE FROM pessoas WHERE slug = ?',
-          ],
-          (sql) => db.run(sql, person.slug),
-        ).pipe(
-          Effect.catchTag('SqliteError', (error) =>
-            Effect.fail(
-              engineError(
-                'outdated_database',
-                `o arquivo da Pessoa saiu, mas o banco não aceitou (${error.message}): rode \`reconstruir\``,
-              ),
+      const removed = yield* takeOut(db, new Set([person.slug])).pipe(
+        Effect.catchTag('SqliteError', (error) =>
+          Effect.fail(
+            engineError(
+              'outdated_database',
+              `o arquivo da Pessoa saiu, mas o banco não aceitou (${error.message}): rode \`reconstruir\``,
             ),
           ),
-        )
-      return { person: person.slug }
+        ),
+      )
+      return { person: person.slug, removed }
     }),
-  ).pipe(Effect.tap(({ person }) => forgetPerson(person)))
+  ).pipe(
+    Effect.tap(({ person, removed }) => forgetPerson(person, removed)),
+    Effect.map(({ person }) => ({ person })),
+  )
 
 // Who may log in (#464): the Pessoa with an e-mail, and whether she is Dono, read through the `DataStore` like
 // every other Pessoa, so the app never reads filmes-dados itself. The files are read on every call: a Pessoa who
@@ -680,7 +691,21 @@ const ITEM_SECTIONS: readonly Section[] = [
   'group_picks',
 ]
 
-/** Nothing names the Pessoa but her file: no item, import or Nota. */
+/** What she made and would lose with her Pessoa. */
+const MADE = ['diary', 'lists', 'episodes']
+
+/** Whether she has a Lista, a Diário entry or an Episódio, or is in a Casa. */
+const hasMade = (slug: string) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    for (const folder of MADE)
+      if ((yield* store.list(folder)).some((p) => ownedBy(p, new Set([slug]))))
+        return true
+    return (yield* readHouseholds).some((casa) => casa.members.includes(slug))
+  })
+
+/** Nothing of hers would go with the Pessoa: no item, import, Nota, Lista or
+ * Casa. */
 const isEmpty = (person: Person) =>
   Effect.gen(function* () {
     if (
@@ -693,7 +718,7 @@ const isEmpty = (person: Person) =>
       return false
     for (const section of ITEM_SECTIONS)
       if ((yield* items(person, section)).length > 0) return false
-    return !(yield* hasRatings(person))
+    return !(yield* hasRatings(person)) && !(yield* hasMade(person.slug))
   })
 
 /** Her Notas in force, or any import, which brings them at a rebuild. */
@@ -754,6 +779,15 @@ const makeOwner = (person: Person, email: string) =>
       savePersonAndSync(db, { ...person, owner: true, email, admin: false }),
   )
 
+/** Ends the invite of a Pessoa who no longer has the Conta that made it. */
+const dropInvite = (
+  slug: string,
+  author: { readonly name: string; readonly email: string },
+) =>
+  writePerson({ author }, `pessoa reivindicar: convite de ${slug}`, () =>
+    Effect.flatMap(DataStore, (store) => store.remove(inviteFile(slug))),
+  )
+
 /** The account's old Pessoa, no longer hers: out when nothing names her,
  * otherwise kept by the account, no longer Dono. */
 const leave = (slug: string, email: string) =>
@@ -775,6 +809,7 @@ const leave = (slug: string, email: string) =>
         }),
     )
     if (empty) yield* personDelete({ person: slug }).pipe(Effect.ignore)
+    else yield* dropInvite(slug, { name: old.name, email })
   })
 
 /** The Google account opens the link: it becomes the Pessoa, as above. */
@@ -1372,8 +1407,6 @@ export const accountAccess = (id: string) =>
  * 30 days). */
 const BACKUP_DAYS = 30
 
-const MODERATION_FOLDER = 'moderation'
-
 const plusDays = (date: string, days: number) => {
   const at = new Date(`${date}T00:00:00Z`)
   at.setUTCDate(at.getUTCDate() + days)
@@ -1472,19 +1505,6 @@ export interface DeletedAccount {
   readonly backupsUntil: string
 }
 
-/** A document under a slug: `people/<slug>.md`, `imports/<slug>/...`,
- * `diary/<slug>/...`, `lists/<slug>/...`, `follows/<slug>.md`,
- * `invites/<slug>.md`, `blocks/<slug>.md`. The Sessions are not: they go or stay by their
- * Presentes. Nor is Moderação's, filed by id and shared by every Pessoa
- * (`social/forget.ts` takes her out of it). */
-const ownedBy = (path: string, slugs: ReadonlySet<string>): boolean => {
-  const parts = path.split('/')
-  if (parts[0] === SESSIONS_FOLDER || parts[0] === MODERATION_FOLDER)
-    return false
-  const stem = (parts.at(-1) ?? '').split('.')[0] ?? ''
-  return parts.slice(0, -1).some((part) => slugs.has(part)) || slugs.has(stem)
-}
-
 const textList = (value: YamlValue | undefined): string[] =>
   isSequence(value)
     ? value.filter((v): v is string => typeof v === 'string')
@@ -1546,19 +1566,13 @@ export const deleteMyAccount = (input: DeleteMyAccountInput) =>
       { author: ENGINE_AUTHOR, message: DELETION_MESSAGE },
       (db) =>
         Effect.gen(function* () {
-          for (const path of yield* store.list(''))
-            if (ownedBy(path, slugs)) {
-              yield* store.remove(path)
-              removed.push(path)
-            }
           const sessions = yield* sessionsOf(db, gone, removed)
-          removed.push(...(yield* forgetSocial(db, slugs, removed)))
+          removed.push(...(yield* takeOut(db, slugs)))
           for (const person of yield* readPeople) {
             const body = scrubWords(person.body, names)
             if (body !== person.body)
               yield* savePersonAndSync(db, { ...person, body })
           }
-          yield* dropPeopleRows(db, [...slugs])
           return sessions
         }),
     )

@@ -5,6 +5,7 @@ import {
   accountByPerson,
   authorOf,
   DataStore,
+  eraseHouseholds,
   readAccounts,
   writeAccounts,
 } from '../data/DataStore.ts'
@@ -28,7 +29,6 @@ import { claimedSet, followAcross } from '../social/profile.ts'
 import { profileApproval } from '../people/profile-approval.ts'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
 import {
-  householdOffersFile,
   collectionFile,
   readHouseholdOffers,
   COLLECTION_FORMATS,
@@ -37,10 +37,11 @@ import {
   type StoredCollection,
 } from './collection-file.ts'
 import {
-  householdFile,
   readHouseholdFile,
   readHouseholds,
   writeHousehold,
+  householdFiles,
+  membership,
   tvGrants,
   type Household,
 } from './Household.ts'
@@ -110,7 +111,6 @@ type Check = (
 const approval = Context.Reference<Check | null>('finder/approval', {
   defaultValue: () => null,
 })
-const membership = (person: string) => 'membership_' + person
 
 export const visible = Effect.fnUntraced(function* (
   slug: string,
@@ -579,30 +579,12 @@ export const deleteHousehold = (input: {
   change(input.household, 'excluir', (h) =>
     Effect.gen(function* () {
       const store = yield* DataStore
-      yield* store.remove(householdFile(h.slug))
-      yield* store.remove(collectionFile(h.slug))
-      yield* store.remove(householdOffersFile(h.slug))
+      for (const path of householdFiles(h.slug)) yield* store.remove(path)
       return { household: h.slug }
     }),
   ).pipe(
     Effect.tap((deleted) =>
-      writeAccounts((db) => {
-        db.prepare('DELETE FROM household_debrid WHERE household = ?').run(
-          deleted.household,
-        )
-        db.prepare('DELETE FROM household_deepl WHERE household = ?').run(
-          deleted.household,
-        )
-        db.prepare(
-          'DELETE FROM household_opensubtitles WHERE household = ?',
-        ).run(deleted.household)
-        db.prepare('DELETE FROM household_access WHERE household = ?').run(
-          deleted.household,
-        )
-        db.prepare('DELETE FROM household_playback WHERE household = ?').run(
-          deleted.household,
-        )
-      }),
+      writeAccounts((db) => eraseHouseholds(db, [deleted.household])),
     ),
   )
 

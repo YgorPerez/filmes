@@ -1,6 +1,12 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { Effect } from 'effect'
-import { DataStore, ENGINE_AUTHOR } from '../data/DataStore.ts'
+import {
+  accountByPerson,
+  DataStore,
+  ENGINE_AUTHOR,
+  existingUsers,
+  readAccounts,
+} from '../data/DataStore.ts'
 import type { PersonWriteError, WrittenBy } from '../people/actions.ts'
 import { childAgeOn } from '../people/Person.ts'
 import { readPersonBySlug } from '../people/people.ts'
@@ -10,9 +16,9 @@ import {
   type EngineError,
   type Environment,
 } from '../runtime/EngineError.ts'
-import type { Sqlite } from '../sqlite/Sqlite.ts'
+import type { Connection, Sqlite } from '../sqlite/Sqlite.ts'
 import {
-  followAcross,
+  addFollows,
   type FriendInvite,
   inviteFile,
   INVITES_FOLDER,
@@ -29,6 +35,7 @@ import {
 } from './visibility.ts'
 
 // Convite de amizade (#3201, spec #3166, D27): a link of hers that makes whoever accepts it and her follow each other.
+// Who accepts with a closed Perfil follows her alone, since she could neither see that follow nor undo it.
 // She has one at a time, for any number of people, in her document `invites/<slug>.md`:
 //
 //     ---
@@ -43,7 +50,7 @@ import {
 // The token is kept because she shows the same link again; the app signs it (`frontend/src/platform/friend-invite.ts`),
 // so what a backup or "Baixar meus dados" holds is not a link. No message here ever says it.
 //
-// A closed Perfil, one an admin hid, a Bloqueio either way, a wrong token and an ended invite are all one answer:
+// Her closed Perfil, hers or the reader's hidden by an admin, a Bloqueio either way, a wrong token and an ended invite are all one answer:
 // `null` to who opens it, `invite_closed` to who accepts it.
 
 /** How many days it works. */
@@ -68,6 +75,29 @@ export interface FriendInviter {
   readonly handle: string
   readonly name: string
 }
+
+/** The opened invite, for whoever reads it. */
+export interface OpenedFriendInvite extends FriendInviter {
+  /** The reader's own Perfil is closed: accepted so, only she follows. */
+  readonly closed: boolean
+}
+
+export interface AcceptedFriendInvite extends FriendInviter {
+  /** Whether who invites follows her too. */
+  readonly mutual: boolean
+  /** False when she had accepted it before: nothing changes then. */
+  readonly new: boolean
+}
+
+/** The id of the Conta that is the Pessoa now, which the link is signed
+ * for: whoever has the slug later has another. Server only. */
+export const inviterAccount = (
+  handle: string,
+): Effect.Effect<string | null, EngineError, Environment> =>
+  Effect.gen(function* () {
+    if (!(yield* existingUsers)) return null
+    return yield* readAccounts((db) => accountByPerson(db, handle)?.id ?? null)
+  })
 
 /** Her invite while it has not ended. */
 const liveInvite = (slug: string) =>
@@ -208,6 +238,7 @@ const openedBy = (link: FriendInviteLink, viewer: Viewer) =>
     const rule = yield* visibilityFor(viewer)
     if (!rule.canSeeProfile(link.handle) || isHidden(rule, link.handle))
       return null
+    if (viewer !== null && isHidden(rule, viewer)) return null
     const invite = yield* liveInvite(link.handle)
     if (invite === null || !sameToken(invite.token, link.token)) return null
     // Her birth year may have come after she made it.
@@ -223,7 +254,7 @@ const hasAccepted = (invite: KeptInvite, slug: string) =>
 export const readFriendInvite = (
   input: FriendInviteLink & { readonly viewer: Viewer },
 ): Effect.Effect<
-  FriendInviter | null,
+  OpenedFriendInvite | null,
   EngineError,
   DataStore | Environment | Run
 > =>
@@ -233,7 +264,9 @@ export const readFriendInvite = (
     if (invite === null || (viewer !== null && hasAccepted(invite, viewer)))
       return null
     const person = yield* readPersonBySlug(handle)
-    return { handle, name: person.name }
+    const closed =
+      viewer !== null && !(yield* readPersonBySlug(viewer)).profile.public
+    return { handle, name: person.name, closed }
   })
 
 const inviteClosed = engineError(
@@ -242,54 +275,55 @@ const inviteClosed = engineError(
   'invite_closed',
 )
 
-/** She and who invites follow each other from today. `new` is false when
- * she had accepted it before: nothing changes then. */
+/** The accept itself, inside the write: everything is read again, since she
+ * may have cancelled it, closed her Perfil or blocked someone since. */
+const acceptInside = (
+  db: Connection | null,
+  { handle, token }: FriendInviteLink,
+  self: string,
+) =>
+  Effect.gen(function* () {
+    const { today } = yield* Run
+    const invite = yield* liveInvite(handle)
+    const inviter = yield* readPersonBySlug(handle)
+    if (
+      invite === null ||
+      !sameToken(invite.token, token) ||
+      !inviter.profile.public ||
+      (yield* blockedPairs).has(`${self}\n${handle}`)
+    )
+      return yield* inviteClosed
+    const mutual = (yield* readPersonBySlug(self)).profile.public
+    const answer = { handle, name: inviter.name, mutual }
+    if (hasAccepted(invite, self)) return { ...answer, new: false }
+    yield* addFollows(db, self, [handle], today)
+    if (mutual) yield* addFollows(db, handle, [self], today)
+    yield* writeInvite(handle, {
+      ...invite,
+      accepted: [...invite.accepted, { person: self, day: today }],
+    })
+    return { ...answer, new: true }
+  })
+
+/** She and who invites follow each other from today; with her Perfil closed,
+ * only she follows. */
 export const acceptFriendInvite = (
   input: FriendInviteLink & WrittenBy,
 ): Effect.Effect<
-  FriendInviter & { readonly new: boolean },
+  AcceptedFriendInvite,
   PersonWriteError,
   DataStore | Environment | Sqlite | Run
 > =>
   Effect.gen(function* () {
     const self = yield* adult
-    const { handle } = input
     if ((yield* openedBy(input, self)) === null) return yield* inviteClosed
-    const { today } = yield* Run
     const store = yield* DataStore
     return yield* store.transactionFiles(
       {
         author: input.author ?? ENGINE_AUTHOR,
-        message: `aceitar o convite de ${handle}`,
+        message: `aceitar o convite de ${input.handle}`,
       },
-      (db) =>
-        Effect.gen(function* () {
-          // Again inside the write: she may have cancelled it, closed her
-          // Perfil or blocked someone since.
-          const invite = yield* liveInvite(handle)
-          const person = yield* readPersonBySlug(handle)
-          if (
-            invite === null ||
-            !sameToken(invite.token, input.token) ||
-            !person.profile.public ||
-            (yield* blockedPairs).has(`${self}\n${handle}`)
-          )
-            return yield* inviteClosed
-          const inviter = { handle, name: person.name }
-          if (hasAccepted(invite, self)) return { ...inviter, new: false }
-          yield* followAcross(
-            db,
-            new Set([self, handle]),
-            [self],
-            [handle],
-            today,
-          )
-          yield* writeInvite(handle, {
-            ...invite,
-            accepted: [...invite.accepted, { person: self, day: today }],
-          })
-          return { ...inviter, new: true }
-        }),
+      (db) => acceptInside(db, input, self),
     )
   })
 

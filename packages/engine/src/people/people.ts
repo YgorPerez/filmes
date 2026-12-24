@@ -5,6 +5,7 @@ import {
 } from '../catalog/title-kind.ts'
 import { Effect, Schema } from 'effect'
 import {
+  erasePeople,
   existingUsers,
   accessOf,
   accountById,
@@ -205,13 +206,12 @@ export const keepFor = (owner: string | null, slug: string) =>
     })
   })
 
-/** No Conta keeps a Pessoa taken out: her slug may come back as another. */
-export const forgetPerson = (slug: string) =>
+/** users.sqlite keeps nothing of a Pessoa taken out with the documents at
+ * `paths`: her slug may come back as another. */
+export const forgetPerson = (slug: string, paths: readonly string[]) =>
   Effect.gen(function* () {
     if (!(yield* existingUsers)) return
-    yield* writeAccounts((db) =>
-      db.prepare('DELETE FROM person_access WHERE person = ?').run(slug),
-    )
+    yield* writeAccounts((db) => erasePeople(db, [slug], paths))
   })
 
 // The Lista do Finder [watchlist] (#564): the Watchlist a Pessoa keeps in filmes, `watchlist:` in her file's

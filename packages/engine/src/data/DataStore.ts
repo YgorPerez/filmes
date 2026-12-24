@@ -920,13 +920,46 @@ const scrubChanges = (db: DatabaseSync, erasure: AccountErasure) => {
   }
 }
 
+const HOUSEHOLD_TABLES = [
+  'household_debrid',
+  'household_deepl',
+  'household_opensubtitles',
+  'household_access',
+  'household_playback',
+]
+
+/** Drops what the Casas keep outside their documents. */
+export const eraseHouseholds = (
+  db: DatabaseSync,
+  households: readonly string[],
+) => {
+  for (const table of HOUSEHOLD_TABLES)
+    for (const household of households)
+      db.prepare(`DELETE FROM ${table} WHERE household = ?`).run(household)
+}
+
+/** Drops the rows of the Pessoas, and of the Casas among the removed
+ * documents: a slug may come back as someone else. */
+export const erasePeople = (
+  db: DatabaseSync,
+  people: readonly string[],
+  paths: readonly string[],
+) => {
+  for (const table of ['person_access', 'claim_links'])
+    for (const person of people)
+      db.prepare(`DELETE FROM ${table} WHERE person = ?`).run(person)
+  eraseHouseholds(
+    db,
+    paths.flatMap((path) => /^households\/(.+)\.md$/u.exec(path)?.[1] ?? []),
+  )
+}
+
 /** Takes the Conta out of users.sqlite, in one transaction, then empties
  * the WAL. */
 export const eraseAccountRows = (erasure: AccountErasure) =>
   Effect.gen(function* () {
     yield* writeAccounts((db) => {
-      const access = db.prepare('DELETE FROM person_access WHERE person = ?')
-      for (const person of erasure.people) access.run(person)
+      erasePeople(db, erasure.people, erasure.paths)
       db.prepare('DELETE FROM person_access WHERE account = ?').run(
         erasure.account,
       )

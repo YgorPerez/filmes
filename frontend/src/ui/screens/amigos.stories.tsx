@@ -126,6 +126,20 @@ export const WebInviteOpened: Story = {
   render: () => (
     <InviteSheet
       name="Iara"
+      closed={false}
+      open
+      onClose={() => undefined}
+      onAccept={async () => undefined}
+    />
+  ),
+}
+
+/** The same with her own Perfil closed: she opens it, or follows alone. */
+export const WebInviteOpenedClosed: Story = {
+  render: () => (
+    <InviteSheet
+      name="Iara"
+      closed
       open
       onClose={() => undefined}
       onAccept={async () => undefined}
