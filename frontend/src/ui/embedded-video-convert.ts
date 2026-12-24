@@ -14,11 +14,7 @@ import {
   type InputVideoTrack,
   type VideoSample,
 } from 'mediabunny'
-import { convertsHdr } from '@filmes/finder/picture-conversion'
-import { HdrPicture } from './hdr-picture'
 
-/** The most lines converted: 2160p is four times the work of 1080p. */
-const MAX_HEIGHT = 1088
 /** The most stretches converted at once. */
 const MAX_LANES = 6
 /** Frames waiting for an encoder: each holds up to 6 MB. */
@@ -72,24 +68,14 @@ async function encoderFor(video: InputVideoTrack) {
   return undefined
 }
 
-/** How this device converts `video`, or undefined when it cannot: another
- * codec, too many lines, no encoder, or HDR where nothing brings its colours
- * to an ordinary screen (#3138). */
+/** How this device converts `video`, or undefined when it cannot: no encoder,
+ * or a picture the decoder does not take. */
 export async function pictureConversion(
   video: InputVideoTrack,
 ): Promise<PictureConversion | undefined> {
-  if (video.codec !== 'hevc' || video.codedHeight > MAX_HEIGHT) return undefined
   const encoder = await encoderFor(video).catch(() => undefined)
   if (!encoder) return undefined
-  let hdr: HdrPicture | undefined
   try {
-    if (await video.hasHighDynamicRange()) {
-      // TypeScript's transfers predate HDR.
-      const transfer: string | null | undefined = (await video.getColorSpace())
-        .transfer
-      if (transfer !== 'pq' || !convertsHdr()) return undefined
-      hdr = new HdrPicture(video.codedWidth, video.codedHeight)
-    }
     await loadDecoder()
     if (!(await video.canDecode())) return undefined
   } catch {
@@ -100,7 +86,7 @@ export async function pictureConversion(
     codec: encoder.codec,
     config: () => config,
     packets: (from) =>
-      converted({ video, hdr }, from, encoder, (found) => (config ??= found)),
+      converted(video, from, encoder, (found) => (config ??= found)),
   }
 }
 
@@ -125,18 +111,15 @@ async function* stretches(video: InputVideoTrack, from: number) {
   }
 }
 
-/** The picture to convert, and what changes its colours when it is HDR. */
-type Picture = { video: InputVideoTrack; hdr?: HdrPicture }
-
 async function* converted(
-  picture: Picture,
+  video: InputVideoTrack,
   from: number,
   encoder: VideoEncoderConfig,
   configured: (config: VideoDecoderConfig) => void,
 ): AsyncGenerator<EncodedPacket, void> {
   const stop = new AbortController()
   const queue: Lane[] = []
-  const starts = stretches(picture.video, from)
+  const starts = stretches(video, from)
   const count = lanes()
   let more = true
   /** The next stretch joins, while there is room for it. */
@@ -146,7 +129,7 @@ async function* converted(
       if (next.done) more = false
       else
         queue.push(
-          new Lane(picture, next.value, encoder, configured, stop.signal),
+          new Lane(video, next.value, encoder, configured, stop.signal),
         )
     }
   }
@@ -155,7 +138,7 @@ async function* converted(
     // it are still being looked up.
     const first = await starts.next()
     if (first.done) return
-    queue.push(new Lane(picture, first.value, encoder, configured, stop.signal))
+    queue.push(new Lane(video, first.value, encoder, configured, stop.signal))
     let filling = fill()
     filling.catch(() => undefined)
     for (;;) {
@@ -185,7 +168,7 @@ class Lane {
   private wake?: () => void
 
   constructor(
-    picture: Picture,
+    video: InputVideoTrack,
     stretch: { start: number; end: number },
     config: VideoEncoderConfig,
     configured: (config: VideoDecoderConfig) => void,
@@ -199,14 +182,14 @@ class Lane {
       },
       error: (error) => this.finish(error),
     })
-    void this.run(picture, stretch, encoder, config, signal).then(
+    void this.run(video, stretch, encoder, config, signal).then(
       () => this.finish(),
       (error: unknown) => this.finish(error),
     )
   }
 
   private async run(
-    { video, hdr }: Picture,
+    video: InputVideoTrack,
     { start, end }: { start: number; end: number },
     encoder: VideoEncoder,
     config: VideoEncoderConfig,
@@ -217,7 +200,7 @@ class Lane {
       encoder.configure(config)
       let keyFrame = true
       for await (const sample of samples) {
-        await encode(encoder, sample, keyFrame, hdr)
+        encode(encoder, sample, keyFrame)
         keyFrame = false
         await roomIn(encoder, signal)
         if (signal.aborted || encoder.state === 'closed') return
@@ -245,21 +228,11 @@ class Lane {
   }
 }
 
-async function encode(
-  encoder: VideoEncoder,
-  sample: VideoSample,
-  keyFrame: boolean,
-  hdr: HdrPicture | undefined,
-) {
-  let frame = sample.toVideoFrame()
+function encode(encoder: VideoEncoder, sample: VideoSample, keyFrame: boolean) {
+  const frame = sample.toVideoFrame()
   sample.close()
   try {
-    if (hdr) {
-      const wide = frame
-      frame = await hdr.ordinary(wide)
-      wide.close()
-    }
-    // The player may have left while the colours changed.
+    // The player may have left while the frame was decoded.
     if (encoder.state === 'configured') encoder.encode(frame, { keyFrame })
   } finally {
     frame.close()

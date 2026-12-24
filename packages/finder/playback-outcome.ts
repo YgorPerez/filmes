@@ -14,6 +14,79 @@ export const NETWORK_TYPES = ['wifi', 'cellular', 'wired', 'unknown'] as const
 /** Through the Casa's debrid, or a torrent played on the device. */
 export const PLAYBACK_ROUTES = ['debrid', 'torrent'] as const
 export type PlaybackRoute = (typeof PLAYBACK_ROUTES)[number]
+
+// One report per play, from the tap (#3236): how long until each stage first
+// happened, for the server's counts. It says as little as an outcome does.
+
+/** The site in a browser, or the Android app on a phone or a TV. */
+export const PLAY_CLIENTS = ['site', 'app'] as const
+/** `kept`: from the link or the bytes the device kept of the last play.
+ * `none`: nothing was found, or it came by no route above. */
+export const PLAY_ROUTES = [...PLAYBACK_ROUTES, 'kept', 'none'] as const
+export type PlayRoute = (typeof PLAY_ROUTES)[number]
+/** Milliseconds from the tap to the server's list, the first peer of a
+ * torrent, the first bytes of the film, a player with enough of it to start,
+ * and the one end of the wait, a `PLAY_ENDS`. */
+export const PLAY_STAGES = [
+  'list',
+  'firstPeer',
+  'firstBytes',
+  'playerReady',
+  'firstFrame',
+  'awaitingTap',
+  'failed',
+  'left',
+] as const
+/** What each end says of the play. `awaitingTap`: the browser refused to
+ * start by itself, so the wait ended with the player ready; the rest is hers.
+ * `left`: she gave up before the first frame. */
+export const PLAY_ENDS = {
+  firstFrame: 'ok',
+  awaitingTap: 'ok',
+  failed: 'failed',
+  left: 'left',
+} as const
+export type PlayEnd = keyof typeof PLAY_ENDS
+type PlayStage = (typeof PLAY_STAGES)[number]
+type PlayReport = {
+  route: PlayRoute
+  stages: Partial<Record<PlayStage, number>>
+}
+
+/** Times one play at a time. Each stage counts once, the first time it
+ * happens, whichever file it was of. */
+export function playTimer(now: () => number = () => performance.now()) {
+  let play: (PlayReport & { began: number }) | undefined
+  function mark(stage: PlayStage) {
+    if (play) play.stages[stage] ??= Math.round(now() - play.began)
+  }
+  return {
+    /** The tap. While a play is on its way, another is still the same wait. */
+    start() {
+      play ??= { began: now(), route: 'none', stages: {} }
+    },
+    /** Refused on purpose, or the wait is hers: the play says nothing. */
+    drop() {
+      play = undefined
+    },
+    mark,
+    /** How the file on its way comes. */
+    via(route: PlayRoute) {
+      if (play) play.route = route
+    },
+    /** The play's report, once; none when no play is being timed. */
+    end(stage: PlayEnd): PlayReport | undefined {
+      const ready = play?.stages.playerReady
+      if (stage === 'awaitingTap' && ready !== undefined)
+        play!.stages.awaitingTap = ready
+      mark(stage)
+      const ended = play
+      play = undefined
+      return ended && { route: ended.route, stages: ended.stages }
+    },
+  }
+}
+
 export type PlaybackContext = {
   device: (typeof DEVICE_CLASSES)[number]
   network: (typeof NETWORK_TYPES)[number]

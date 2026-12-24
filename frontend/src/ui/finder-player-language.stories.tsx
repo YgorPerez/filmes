@@ -4,6 +4,8 @@ import type { ComponentProps } from 'react'
 import { expect, within } from 'storybook/test'
 import { dark } from './ds/theme-decorators'
 import { LanguageInVoice, LanguageLine } from './finder-player-language'
+// The player brings these classes, and there is none here.
+import './finder-player.css'
 
 // The one line about the language she wanted (#3186), under the picture and over it, and what Voz keeps of it.
 

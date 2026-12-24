@@ -2,6 +2,7 @@
 // source resolution ranks (#2814). An addon's own count can be days old. The
 // counts only order the list: they never reach a client or a log (#2612).
 import { MAX_TRACKERS, type Stream } from './addons/stremio'
+import { timed } from './playback-stages'
 import { scrapeTrackers, udp, udpHost, type Transport } from './tracker-scrape'
 
 /** Well-known public trackers, which most public torrents are announced to. */
@@ -130,9 +131,8 @@ export async function withLiveSeeds(
   } catch {
     // No socket to be had: the addons' counts order the list.
   }
-  await Promise.all(
-    asked.map(({ hash }) => asking.get(hash) ?? Promise.resolve()),
-  )
+  const waits = asked.flatMap(({ hash }) => asking.get(hash) ?? [])
+  if (waits.length) await timed('seeds', () => Promise.all(waits))
   const live = new Set(asked.map(({ hash }) => hash))
   return streams.map((s) => {
     const seeds = live.has(s.hash) ? known.get(s.hash)?.seeds : undefined

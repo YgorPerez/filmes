@@ -505,7 +505,7 @@ const heartsOwner = (path: string) =>
 /** Takes the Curtidas on the targets that go out of every document but
  * those of `skip`, and out of the table (an account deletion, #606). */
 export const forgetHearts = (
-  db: Connection,
+  db: Connection | null,
   goes: (target: string) => boolean,
   skip: ReadonlySet<string>,
 ): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
@@ -518,7 +518,7 @@ export const forgetHearts = (
       const kept = hearts.filter((h) => !goes(h.target))
       if (kept.length === hearts.length) continue
       yield* writeHearts(person, kept)
-      yield* syncHearts(db, person, kept)
+      if (db !== null) yield* syncHearts(db, person, kept)
     }
   })
 

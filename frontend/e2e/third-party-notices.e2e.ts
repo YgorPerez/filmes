@@ -45,6 +45,13 @@ test('a visitor reads the media libraries’ licenses from the credits', async (
       .getByRole('heading', { level: 3, name: /^bittorrent-protocol / }),
   ).toBeVisible()
 
+  // Not a package: what the page reads Dolby Vision with came from it (#3161).
+  const ported = libraries.getByRole('listitem').filter({
+    has: page.getByRole('heading', { level: 2, name: 'dovi_tool' }),
+  })
+  await ported.getByText('Licença: LICENSE').click()
+  await expect(ported.getByText(/Copyright \(c\) 2026 quietvoid/)).toBeVisible()
+
   await ac3.getByText('Licença: COPYING.LGPLv2.1').click()
   await expect(
     ac3.getByText(/GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1/),
