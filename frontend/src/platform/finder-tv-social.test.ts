@@ -313,6 +313,32 @@ test('TV: the paired Casa and the active Pessoa keep the requested year (#2368)'
   expect(await withoutAccount.json()).not.toHaveProperty('sharePath')
 })
 
+test("TV: a profile without a Conta reads its own story of a kind, and nobody else's (#3323)", async () => {
+  const { api, deviceToken } = await pairedWithLists(useFixture())
+  const read = (person: string, extra: object) =>
+    api('estatisticas', deviceToken, {
+      person,
+      people: [person],
+      year: 2024,
+      review: true,
+      ...extra,
+    })
+  for (const kind of ['all', 'films', 'shows', 'anime']) {
+    const own = await read('iara', { kind })
+    expect(own.status).toBe(200)
+    const answer = await own.json()
+    expect(answer).toMatchObject({ name: 'Iara', year: 2024, kind })
+    expect(answer).not.toHaveProperty('sharePath')
+  }
+  expect((await read('iara', { kind: 'all', people: ['bruno'] })).status).toBe(
+    403,
+  )
+  expect(await (await read('bruno', { kind: 'anime' })).json()).toMatchObject({
+    sharePath: '/u/bruno/retrospectiva/2024?tipo=anime',
+  })
+  expect((await read('bruno', { kind: 'outro' })).status).toBe(400)
+})
+
 test("TV: a locked profile has no line in the Casa's Estatísticas until its PIN (#3196)", async () => {
   const { api, engine, partial, complete } = await protectedPair(useFixture())
   await toldSession(engine, { owner: 'bruno' })

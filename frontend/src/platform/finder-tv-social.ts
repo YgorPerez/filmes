@@ -1,3 +1,4 @@
+import { STATS_KINDS, type StatsKind } from '@filmes/finder/stats-page'
 import { kindSides } from '@filmes/finder/kind-choices'
 import { finderImport } from './finder-import'
 import { randomBytes } from 'node:crypto'
@@ -107,12 +108,14 @@ async function ownStats(
   name: string,
   selected: string[],
   year: number | null,
-  review: boolean,
+  review: { readonly kind: StatsKind | null } | null,
 ) {
   // A profile without a Conta can read only its own history.
   if (!onlySelf(selected, person)) return new Response(null, { status: 403 })
   if (review && year !== null)
-    return periodReply(await readReview(engine, null, person, year, name))
+    return periodReply(
+      await readReview(engine, null, person, year, name, review.kind),
+    )
   const result = await engine.run(
     personStats({ person, period: year === null ? 'all' : { year } }),
     { owner: person },
@@ -183,6 +186,10 @@ function validPeriod(year: unknown, review: unknown): year is number | null {
     validYear(year) && typeof review === 'boolean' && (!review || year !== null)
   )
 }
+
+/** What a Retrospectiva tells; an app from before #3323 says none. */
+const validKind = (kind: unknown): kind is StatsKind | null =>
+  kind === null || STATS_KINDS.some((one) => one.kind === kind)
 
 async function pairedPeriod(
   scoped: Engine | null,
@@ -320,10 +327,15 @@ export const TV_SOCIAL = {
       review: annual = false,
       household,
       query,
+      kind = null,
     },
   ) => {
     const review = annual === true
-    if (!validSelection(people) || !validPeriod(year, annual))
+    if (
+      !validSelection(people) ||
+      !validPeriod(year, annual) ||
+      !validKind(kind)
+    )
       return json({ error: 'invalid_request' }, 400)
     const access = await unlockedProfiles(engine, token, active, people)
     if (access instanceof Response) return access
@@ -344,11 +356,18 @@ export const TV_SOCIAL = {
           year,
           selected.join(','),
           unlocked,
-          review,
+          review ? { kind } : null,
           access.household,
         ),
       )
-    return ownStats(engine, person, viewer.name, selected, year, review)
+    return ownStats(
+      engine,
+      person,
+      viewer.name,
+      selected,
+      year,
+      review ? { kind } : null,
+    )
   },
   'lista-criar': async (engine, token, body) => {
     const person = await shownProfile(engine, token, body.person)

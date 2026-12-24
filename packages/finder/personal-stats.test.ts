@@ -15,6 +15,8 @@ await test('phone and TV keep the year, scope and actor when opening a review (#
   const target = { person: 'bruno', year: 2026 }
   await phone.review(target)
   await tv.socialReview('bruno', target)
+  await phone.review({ ...target, kind: 'anime' })
+  await tv.socialReview('bruno', { ...target, kind: 'anime' })
   await phone.review({ household: 'sala', year: 2026 })
   await tv.socialReview('bruno', { household: 'sala', year: 2026 })
   assert.deepEqual(seen, [
@@ -24,6 +26,18 @@ await test('phone and TV keep the year, scope and actor when opening a review (#
       query: { ano: '2026', p: 'bruno', retrospectiva: '1' },
     },
     { person: 'bruno', people: ['bruno'], year: 2026, review: true },
+    {
+      op: 'ler',
+      path: 'estatisticas',
+      query: { ano: '2026', p: 'bruno', retrospectiva: '1', alvo: 'anime' },
+    },
+    {
+      person: 'bruno',
+      people: ['bruno'],
+      year: 2026,
+      review: true,
+      kind: 'anime',
+    },
     {
       op: 'ler',
       path: 'estatisticas',

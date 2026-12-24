@@ -898,7 +898,9 @@ export function finderClient(request: Request) {
           people: ['person' in target ? target.person : person],
           year: target.year,
           review: true,
-          ...('household' in target && { household: target.household }),
+          ...('household' in target
+            ? { household: target.household }
+            : target.kind && { kind: target.kind }),
         }),
         target,
       )

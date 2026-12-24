@@ -6,10 +6,16 @@ import type {
 } from './personal-stats.ts'
 import { comparePage } from './stats-compare.ts'
 import { groupPage } from './stats-group.ts'
-import type { StatsScope } from './stats-page.ts'
+import type { StatsKind } from './stats-page.ts'
 import { personOfKey, type StatsPartsPage } from './stats-parts.ts'
-import type { StatsOpening, StatsReads } from './stats-reads.ts'
-import { reviewParts } from './stats-review.ts'
+import type { StatsReads } from './stats-reads.ts'
+import {
+  reviewPage,
+  reviewYears,
+  type ReviewPage as ToldYear,
+  type ReviewScope,
+  type ReviewValues,
+} from './stats-review.ts'
 import {
   statsVisit,
   store,
@@ -48,16 +54,19 @@ export interface HouseholdPage extends VisitPage {
   readonly view: StatsPartsPage
 }
 
-/** The story of a year not offered yet has neither. */
+/** A year not offered yet has neither view nor story. */
 export interface ReviewPage extends VisitPage {
   readonly review: Review
+  /** The open years over the page; none where there is no choice. */
+  readonly years: ReadonlyArray<number>
   /** A Casa's. */
   readonly view: StatsPartsPage | null
-  /** A Pessoa's: her story over the charts of the year. */
+  /** A Pessoa's: the kind's story and the year's Estatísticas. */
   readonly story: {
-    readonly parts: StatsPartsPage['parts']
-    readonly values: StatsOpening['values']
-    readonly scope: StatsScope
+    readonly told: ToldYear
+    readonly scope: ReviewScope
+    /** Nothing seen of the kind in the year. */
+    readonly empty: boolean
   } | null
 }
 
@@ -129,55 +138,80 @@ const householdVisit = (
     { year, kind: 'films' },
   )
 
+/** What a story says whatever the kind: a server older than #3323 tells the
+ * films' to every one. */
+const untold = (values: ReviewValues): ReviewValues => ({
+  ...values,
+  top: [],
+  first: null,
+  last: null,
+  milestones: [],
+})
+
 const reviewVisit = ({ pages, review }: AreaReads, target: ReviewTarget) => {
   const person = 'person' in target ? target.person : undefined
-  // Another kind is another cut of the same year, told once.
-  const told = new Map<number, Promise<Review>>()
-  const tell = (year: number) => {
-    const known = told.get(year)
+  // One she comes back to is told once.
+  const told = new Map<string, Promise<Review>>()
+  const tell = (year: number, kind: StatsKind) => {
+    const key = `${kind} ${year}`
+    const known = told.get(key)
     if (known) return known
-    const found = review({ ...target, year }).catch((error: unknown) => {
-      told.delete(year)
+    const asked = 'person' in target ? { ...target, kind } : target
+    const found = review({ ...asked, year }).catch((error: unknown) => {
+      told.delete(key)
       throw error
     })
-    told.set(year, found)
+    told.set(key, found)
     return found
   }
   return statsVisit<ReviewPage>(
     {
       page: async (asked) => {
+        const { kind } = asked
         const year = asked.year ?? target.year
-        const found = await tell(year)
-        if ('soon' in found)
-          return { ...here({}), review: found, view: null, story: null }
+        const found = await tell(year, kind)
+        const none = { years: [], view: null, story: null }
+        if ('soon' in found) return { ...here({}), ...none, review: found }
         if (!('totals' in found)) {
           const view = groupPage(found.values, year)
-          return { ...here(view.titles), review: found, view, story: null }
+          return {
+            ...here(view.titles),
+            review: found,
+            years: reviewYears(found.years ?? [], year),
+            view,
+            story: null,
+          }
         }
-        const { opening, own } = await pages.page(asked)
-        // The app reads the story of the films alone, until #3323.
-        const { parts, titles } =
-          asked.kind === 'shows'
-            ? { parts: [], titles: {} }
-            : reviewParts(found.values, asked.kind)
+        const { opening, own, reviewYears: open } = await pages.page(asked)
+        const { values, titles, lists } = opening
+        const scope = { own, name: found.name, kind, year }
+        const story = reviewPage(
+          (found.kind ?? 'films') === kind
+            ? found.values
+            : untold(found.values),
+          values,
+          scope,
+        )
         return {
-          opening: {
-            lists: opening.lists,
-            titles: { ...opening.titles, ...titles },
-          },
+          opening: { lists, titles: { ...titles, ...story.titles } },
           review: found,
+          // As on the site, a year she may see nothing of is not offered.
+          years: reviewYears(
+            open.filter((one) => values.periods.includes(one)),
+            year,
+          ),
           view: null,
-          story: {
-            parts,
-            values: opening.values,
-            scope: { own, name: found.name, kind: asked.kind, year },
-          },
+          story: { told: story, scope, empty: values.titles === 0 },
         }
       },
       titles: pages.titles,
       entries: pages.entries,
     },
-    { year: target.year, kind: 'films', person },
+    {
+      year: target.year,
+      kind: ('person' in target && target.kind) || 'all',
+      person,
+    },
   )
 }
 

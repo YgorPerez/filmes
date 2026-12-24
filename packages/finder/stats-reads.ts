@@ -93,12 +93,18 @@ export type StatsAsk = StatsPeriodAsked &
       }
   )
 
-const KIND_WORDS: Readonly<Record<StatsKind, string>> = {
+export const KIND_WORDS: Readonly<Record<StatsKind, string>> = {
   all: 'tudo',
   films: 'filmes',
   shows: 'series',
   anime: 'anime',
 }
+
+/** The kind of a query's `alvo`; undefined for a word that is none. */
+export const kindOfWord = (word: unknown) =>
+  (Object.keys(KIND_WORDS) as StatsKind[]).find(
+    (kind) => KIND_WORDS[kind] === word,
+  )
 
 const PARTS = {
   pagina: { part: 'page' },
@@ -138,9 +144,7 @@ export function statsAskOf(
   if (!Object.values(query).every((value) => typeof value === 'string'))
     return null
   const { como = '', alvo, ano, p, id, antes = '0' } = query as Fields
-  const kind = (Object.keys(KIND_WORDS) as StatsKind[]).find(
-    (one) => KIND_WORDS[one] === alvo,
-  )
+  const kind = kindOfWord(alvo)
   const year = yearIn(ano)
   if (!Object.hasOwn(PARTS, como) || !kind || year === undefined) return null
   const asked = { year, kind, ...(p !== undefined && { person: p }) }
