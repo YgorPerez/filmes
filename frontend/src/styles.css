@@ -24,6 +24,8 @@
 @source not './ui/player-frame.ts';
 @source not './ui/finder-player-menu.tsx';
 @source not './ui/finder-player-appearance.tsx';
+@source not './ui/finder-player-language.tsx';
+@source not './ui/next-episode-card.tsx';
 @source not './ui/finder-skip.tsx';
 /* Words of our comments and values that Tailwind would take for classes. */
 @source not inline("transition transform container filter ring outline resize shrink table rounded visible !visible inline overline max-w-sm");
