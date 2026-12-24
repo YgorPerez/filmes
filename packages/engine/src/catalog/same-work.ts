@@ -5,6 +5,7 @@ import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import { type Card, type EpisodeDetails, Tmdb } from '../sources/Tmdb.ts'
 import { searchKey } from './search-key.ts'
+import { seasonByPlace } from './season-places.ts'
 
 // The pictures of a title TMDB does not know by its IMDb id (#3368). The IMDb gives some works two ids, as Dragon
 // Ball Z (1989) and its American release (1996), and TMDB's /find knows only one of them. The other borrows its
@@ -176,7 +177,7 @@ const matchedPlaces = (show: string, episodes: ReadonlyArray<SeasonEpisode>) =>
     ),
   )
 
-/** The pictures of the episodes matched by hand: one request for each season of `original` they are in. */
+/** The pictures of the episodes matched by hand: only TMDB's seasons they are in are asked for. */
 const matchedPictures = (
   original: string,
   places: ReadonlyArray<{
@@ -184,12 +185,15 @@ const matchedPictures = (
     readonly number: number
     readonly here: number
   }>,
-): Effect.Effect<Pictures, EngineError | SqliteError, Tmdb | Run> =>
+): Effect.Effect<Pictures, EngineError | SqliteError, Sqlite | Tmdb | Run> =>
   Effect.gen(function* () {
-    const tmdb = yield* Tmdb
     const pictures = new Map<number, EpisodeDetails>()
     for (const [season, lent] of Map.groupBy(places, (p) => p.season)) {
-      const details = yield* tmdb.season(original, season)
+      const details = yield* seasonByPlace(
+        original,
+        season,
+        new Set(lent.map(({ number }) => number)),
+      )
       for (const { number, here } of lent) {
         const still = details.get(number)?.still
         if (still) pictures.set(here, { still })
@@ -235,7 +239,12 @@ export const seasonDetails = (
 ): Effect.Effect<Pictures, EngineError | SqliteError, Sqlite | Tmdb | Run> =>
   Effect.gen(function* () {
     const original = yield* originalOf(show)
-    if (original === undefined) return yield* (yield* Tmdb).season(show, season)
+    if (original === undefined)
+      return yield* seasonByPlace(
+        show,
+        season,
+        new Set(episodes.flatMap(({ number }) => number ?? [])),
+      )
     const places = yield* matchedPlaces(show, episodes)
     return yield* places === null
       ? namedPictures(original, season, episodes)
