@@ -51,7 +51,13 @@ import {
   cardSends,
 } from '#/ui/gallery-query'
 import { useKeptListPages } from '#/ui/social-queries'
-import { GridRate, NO_MARKS } from '#/ui/grid-rate'
+import {
+  GridRate,
+  NO_MARKS,
+  type GridRateState,
+  type RateMarks,
+  type SetRateMarks,
+} from '#/ui/grid-rate'
 import { useHydrated } from '#/ui/post-form'
 import { draftWaits } from '#/ui/rating-draft-key'
 import { PageSkeleton } from '#/ui/page-skeleton'
@@ -295,9 +301,39 @@ function ExploreRoute() {
   )
 }
 
-/** Dar notas over the list on (#3174), in place; a visitor has none. It
- * stays while she goes from one list to another, on or off, so what waits
- * for Pronto does too. */
+/** What Dar notas is over the list of `search` (#3174): the other state,
+ * and the stars with the Pronto bar while there is something to say. */
+function gridRate(
+  search: ExploreRouteSearch,
+  owner: { person: string; name: string },
+  marks: RateMarks,
+  setMarks: SetRateMarks,
+  waits: boolean | undefined,
+  go: (search: ExploreRouteSearch) => void,
+): GridRateState {
+  const on = search.avaliar === 1
+  const list = exploreList(search)
+  const next = on ? list : { avaliar: 1 as const, ...list }
+  return {
+    on,
+    href: exploreHref(next),
+    toggle: () => {
+      setMarks((now) => ({ ...now, open: null }))
+      go(next)
+    },
+    marks,
+    setMarks,
+    foot: (on || waits || marks !== NO_MARKS) && (
+      <Suspense fallback={null}>
+        <RateFoot owner={owner} search={search} />
+      </Suspense>
+    ),
+  }
+}
+
+/** Dar notas over the list on, in place; a visitor has none. It stays while
+ * she goes from one list to another, on or off, so what waits for Pronto
+ * does too. */
 function Rateable({
   search,
   children,
@@ -305,41 +341,26 @@ function Rateable({
   search: ExploreRouteSearch
   children: ReactNode
 }) {
-  // Everything it reads goes into the one context value, so each render is
-  // a new value anyway: the compiler's memo would only weigh on the file.
-  'use no memo'
   const { owner } = Route.useRouteContext()
   const navigate = useNavigate({ from: Route.fullPath })
   const [marks, setMarks] = useState(NO_MARKS)
   const hydrated = useHydrated()
   if (!owner) return children
-  const on = search.avaliar === 1
-  const list = exploreList(search)
-  const next = on ? list : { avaliar: 1 as const, ...list }
-  function handleToggle() {
-    setMarks((now) => ({ ...now, open: null }))
-    void navigate({
-      search: next,
-      state: { catalogEdited: true },
-      resetScroll: false,
-    })
-  }
   return (
     <GridRate
-      value={{
-        on,
-        href: exploreHref(next),
-        toggle: handleToggle,
+      value={gridRate(
+        search,
+        owner,
         marks,
         setMarks,
-        foot: (on ||
-          marks !== NO_MARKS ||
-          (hydrated && draftWaits(owner.person))) && (
-          <Suspense fallback={null}>
-            <RateFoot owner={owner} search={search} />
-          </Suspense>
-        ),
-      }}
+        hydrated && draftWaits(owner.person),
+        (next) =>
+          void navigate({
+            search: next,
+            state: { catalogEdited: true },
+            resetScroll: false,
+          }),
+      )}
     >
       {children}
     </GridRate>
