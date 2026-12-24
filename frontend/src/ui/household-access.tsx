@@ -199,6 +199,8 @@ function useHouseholdLink(slug: string) {
   const [state, setState] = useState<'ready' | 'busy' | 'failed' | 'cancelled'>(
     'ready',
   )
+  // The page still says what it was opened with.
+  const [ended, setEnded] = useState(false)
   const ask = async <A extends 'compartilhar' | 'cancelar'>(action: A) => {
     setState('busy')
     const asked = await askHousehold(action, { casa: slug })
@@ -209,9 +211,10 @@ function useHouseholdLink(slug: string) {
   const cancel = async () => {
     if (!(await ask('cancelar'))) return
     setLink(null)
+    setEnded(true)
     setState('cancelled')
   }
-  return { link, state, share, cancel }
+  return { link, state, ended, share, cancel }
 }
 
 /** Compartilhar: the Link da Casa and its QR, once she asks for them. */
@@ -226,13 +229,24 @@ function HouseholdLink({
   until: string | undefined
   readable: boolean
 }) {
-  const { link, state, share, cancel } = useHouseholdLink(slug)
+  const { link, state, ended, share, cancel } = useHouseholdLink(slug)
+  const kept = ended ? undefined : until
   const status = {
-    ready: !link && until ? WORDS.linkOn(until) : '',
+    ready: !link && kept ? WORDS.linkOn(kept) : '',
     busy: '',
     failed: '',
     cancelled: WORDS.cancelled,
   }[state]
+  const cancelButton = (
+    <Button
+      type="button"
+      variant="danger"
+      disabled={state === 'busy'}
+      onClick={() => void cancel()}
+    >
+      {WORDS.cancel}
+    </Button>
+  )
   return (
     <>
       {link ? (
@@ -248,25 +262,20 @@ function HouseholdLink({
               }}
             />
           )}
-          <Button
-            type="button"
-            variant="danger"
-            disabled={state === 'busy'}
-            onClick={() => void cancel()}
-          >
-            {WORDS.cancel}
-          </Button>
+          {cancelButton}
         </LinkPanel>
       ) : (
-        <Button
-          type="button"
-          variant="secondary"
-          className="self-start"
-          disabled={state === 'busy'}
-          onClick={() => void share()}
-        >
-          {WORDS.share}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={state === 'busy'}
+            onClick={() => void share()}
+          >
+            {WORDS.share}
+          </Button>
+          {kept && cancelButton}
+        </div>
       )}
       <p role="status" className="text-caption text-fg-2 empty:hidden">
         {status}

@@ -248,7 +248,7 @@ test('neither it nor a job it is made from takes anything from a cache, which me
 /** A file that decides who may do something: it reads who asks, defines what
  * every call goes through, compares a signature or refuses someone. */
 const CHECKS =
-  /timingSafeEqual|createMiddleware\(|createCsrfMiddleware\(|headers\.get\(\s*'(?:authorization|cookie|origin)'|asserts owner|, 40[13]\)|status: 40[13]\b/
+  /timingSafeEqual|createMiddleware\(|createCsrfMiddleware\(|headers\.get\(\s*'(?:authorization|cookie|origin)'|asserts owner|, 40[13]\)|\(\s*40[13]\b|status: 40[13]\b/
 
 test('a file with an access check of its own is the owner’s to change', () => {
   const found = ['frontend/src', 'frontend/server', 'packages/engine/src']

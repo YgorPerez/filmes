@@ -27,9 +27,13 @@ export type HouseholdLinkShown = {
   qr: string
 }
 
-/** Who opened the link: the Casa's name, and whether the browser is signed
- * in to a Conta. */
-export type HouseholdInvite = { name: string; signedIn: boolean }
+/** Who opened the link: the Casa's name, whether the browser is signed in to
+ * a Conta, and whether entering takes it out of another Casa. */
+export type HouseholdInvite = {
+  name: string
+  signedIn: boolean
+  leaves: boolean
+}
 
 type ByOwner = { casa: string }
 type ByLink = { chave: string }

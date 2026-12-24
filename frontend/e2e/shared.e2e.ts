@@ -406,6 +406,7 @@ async function enterByLink(guest: Page, info: TestInfo, url: string) {
   await expect(guest.getByRole('heading', { level: 1 })).toContainText(
     'Casa do link',
   )
+  expect(new URL(guest.url()).hash).toBe('')
   await snap(guest, info, 'household-link-opened')
   await guest.getByRole('button', { name: 'Entrar na Casa' }).click()
   await expect(

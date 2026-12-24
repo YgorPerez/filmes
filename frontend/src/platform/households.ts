@@ -311,6 +311,7 @@ import {
   finderSigningKey,
   clientIpHash,
   readCookie,
+  requestLimit,
   type Owner,
 } from './owners'
 import {
@@ -4727,8 +4728,12 @@ export async function serveTv(request: Request, action: string) {
 
 // Shared browser sessions (#1845).
 const attempts = attemptLimit({ max: 10, windowMs: 60_000, waitMs: 60_000 })
+/** Entries that worked, by the password or the link. */
+const entries = requestLimit({ max: 20, windowMs: 60_000, waitMs: 60_000 })
 const cookie = 'finder_casa'
 const sharedLifetime = 86400
+/** Browsers in one Casa at a time: past it, that Casa's oldest leaves. */
+const CASA_BROWSERS = 128
 // Like pending TV pairings, these disappear on restart. No shared token is a Conta or TV token.
 type StoredGroup = NonNullable<Awaited<ReturnType<typeof openGroup>>> & {
   chooser: string
@@ -4913,7 +4918,7 @@ async function signInBrowser(
 ) {
   const now = Date.now()
   const client = clientIpHash(request)
-  if (attempts.waiting(client, now))
+  if (attempts.waiting(client, now) || entries.waiting(client, now))
     return sharedRedirect('/perfis?erro=limite')
   const result = await appEngine().run(signInHousehold(identifier, password))
   if (result.exitCode !== 0) {
@@ -4921,6 +4926,7 @@ async function signInBrowser(
       attempts.wrong(client, Date.now())
     return sharedRedirect('/perfis?erro=entrada')
   }
+  entries.count(client, now)
   if (previous) sessions.delete(previous)
   return sharedRedirect('/perfis', startSession(result.output, now), secure)
 }
@@ -4933,6 +4939,10 @@ async function serveShare(
   owner: Owner | null,
   origin: string,
 ) {
+  const client = clientIpHash(request)
+  const now = Date.now()
+  if (action === 'aceitar' && entries.waiting(client, now))
+    return response({ error: 'busy' }, 429)
   const { answerHouseholdShare } = await import('./household-share')
   const { status, body, access } = await answerHouseholdShare({
     engine: appEngine(),
@@ -4940,18 +4950,17 @@ async function serveShare(
     body: await request.json().catch(() => null),
     owner,
     origin,
-    client: clientIpHash(request),
+    client,
+    open: sharedSession(request)?.access.household,
   })
   const answered = response(body, status)
   if (!access) return answered
+  entries.count(client, now)
   const previous = readCookie(request, cookie)
   if (previous) sessions.delete(previous)
   answered.headers.set(
     'set-cookie',
-    browserCookie(
-      startSession(access, Date.now()),
-      origin.startsWith('https:'),
-    ),
+    browserCookie(startSession(access, now), origin.startsWith('https:')),
   )
   return answered
 }
@@ -4959,6 +4968,10 @@ async function serveShare(
 function startSession(access: HouseholdAccess, now: number) {
   for (const [id, entry] of sessions)
     if (entry.expires <= now) sessions.delete(id)
+  const same = [...sessions].filter(
+    ([, entry]) => entry.access.household === access.household,
+  )
+  if (same.length >= CASA_BROWSERS) sessions.delete(same[0]![0])
   const first = sessions.keys().next().value
   if (sessions.size >= 4096 && first) sessions.delete(first)
   const token = randomBytes(32).toString('base64url')

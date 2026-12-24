@@ -266,6 +266,8 @@ export const ENTER_WORDS = {
     `Identificador: ${identifier}\nSenha: ${password}`,
   cancel: 'Cancelar link',
   cancelled: 'Link cancelado. Quem já entrou continua até a senha mudar.',
+  /** Beside taking a Dono out of the Casa. */
+  goOn: 'A senha e o link da Casa continuam valendo. Para acabar com os dois, mude a senha em Ajustes técnicos.',
   failed: 'Não deu certo agora. Tente de novo.',
 } as const
 
@@ -273,12 +275,14 @@ export const ENTER_WORDS = {
 export const INVITE_WORDS = {
   title: (name: string) => `Entrar em “${name}”`,
   lead: 'Você escolhe um perfil e vê o que a Casa vê, sem criar uma Conta.',
+  leaves: 'Você sai da Casa aberta neste navegador.',
   enter: 'Entrar na Casa',
   signedIn:
     'Você já entrou com a sua Conta neste navegador, e ela continua. O link serve para um navegador sem Conta.',
   home: 'Ir para o início',
   closedTitle: 'Este link não abre a Casa',
-  closed: 'Ele foi cancelado, passou do prazo ou veio cortado. Peça outro.',
+  closed:
+    'Abra o link de novo. Se não der, ele foi cancelado, passou do prazo ou veio cortado: peça outro.',
   busy: 'Muitas tentativas. Tente de novo em um minuto.',
   failed: 'Não deu para abrir agora. Confira a conexão e tente de novo.',
   retry: 'Tentar de novo',

@@ -10,7 +10,10 @@ import {
 } from '@filmes/engine'
 import { HOUSEHOLD_LINK_PATH } from '@filmes/finder/household-page'
 import { renderSVG } from 'uqr'
-import type { HouseholdShareAction } from '#/content/household-share'
+import type {
+  HouseholdInvite,
+  HouseholdShareAction,
+} from '#/content/household-share'
 import { shortDate } from '#/ui/dates'
 import { logEngineError } from './engine-log'
 import { object } from './is-object'
@@ -34,6 +37,8 @@ interface Asked {
   readonly origin: string
   /** The hash of who asks, for the limit of attempts. */
   readonly client: string
+  /** The Casa this browser is already in. */
+  readonly open: string | undefined
 }
 
 interface Answer {
@@ -100,7 +105,7 @@ function given<A>(
 /** The Casa's name for who opened its link, then the way in. A browser
  * signed in to a Conta keeps it. */
 async function openLink(
-  { engine, owner, client }: Asked,
+  { engine, owner, client, open }: Asked,
   action: 'convite' | 'aceitar',
   token: unknown,
 ) {
@@ -115,8 +120,18 @@ async function openLink(
   }
   return action === 'aceitar'
     ? enter(engine, token)
-    : answer({ name: read.output.name, signedIn: owner !== null })
+    : answer(invite(read.output, owner, open))
 }
+
+const invite = (
+  casa: { household: string; name: string },
+  owner: Owner | null,
+  open: string | undefined,
+): HouseholdInvite => ({
+  name: casa.name,
+  signedIn: owner !== null,
+  leaves: !owner && open !== undefined && open !== casa.household,
+})
 
 /** The access the password gives, for the session of this browser. */
 async function enter(engine: Engine, token: string): Promise<Answer> {

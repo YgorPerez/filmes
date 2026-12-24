@@ -115,10 +115,10 @@ const linked = Effect.fnUntraced(function* (token: string) {
   return h !== null && login(h)?.salt === row['revision'] ? h : null
 })
 
-/** The Casa's name, for who opened its link to confirm; null when the link
- * does not work, without saying why. */
+/** The Casa and its name, for who opened its link to confirm; null when the
+ * link does not work, without saying why. */
 export const readHouseholdLink = (token: string) =>
-  Effect.map(linked(token), (h) => h && { name: h.name })
+  Effect.map(linked(token), (h) => h && { household: h.slug, name: h.name })
 
 /** Enters the Casa by its link: the same access the password gives. */
 export const signInHouseholdLink = Effect.fnUntraced(function* (token: string) {

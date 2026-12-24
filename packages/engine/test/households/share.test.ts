@@ -13,6 +13,7 @@ import {
   readHouseholdLink,
   readHouseholdPassword,
   removeHouseholdMember,
+  revokeAccess,
   setHouseholdLogin,
   shareHousehold,
   sharedProfiles,
@@ -21,7 +22,12 @@ import {
   tvAdministration,
   type Vars,
 } from '../../src/index.ts'
-import { engineUsersDb, useFixture, type Fixture } from '../fixture.ts'
+import {
+  engineUsersDb,
+  onSqlite,
+  useFixture,
+  type Fixture,
+} from '../fixture.ts'
 import {
   AS_BRUNO,
   AS_VERA,
@@ -101,7 +107,10 @@ test('the password: another Casa’s Dono, a child, a grown-up with no Conta and
       cancelHouseholdLink(casa),
     ])
       expect((await errorOf(f.run(act, ENV, who)))?.code).toBe(code)
-  expect(await opens(f, token)).toEqual({ name: 'Casa do Bruno' })
+  expect(await opens(f, token)).toEqual({
+    household: CASA,
+    name: 'Casa do Bruno',
+  })
 })
 
 test('the password: a device a Dono approved by code cannot, though it may change the login', async () => {
@@ -186,7 +195,10 @@ test('the link: many people enter with it, with what the password gives and no m
   const { token, expiresOn } = await share(f)
   expect(token).toMatch(/^[\w-]{43}$/)
   expect(expiresOn).toBe('2026-11-27')
-  expect(await opens(f, token)).toEqual({ name: 'Casa do Bruno' })
+  expect(await opens(f, token)).toEqual({
+    household: CASA,
+    name: 'Casa do Bruno',
+  })
   const byPassword = await f.ok(signInHousehold(...LOGIN))
   const first = await f.ok(signInHouseholdLink(token))
   const second = await f.ok(signInHouseholdLink(token))
@@ -294,3 +306,50 @@ test('deleting the Casa deletes the password and the link, and a new Casa of the
   expect(await f.ok(readHouseholdAccess(casa), ENV, AS_BRUNO)).toBeNull()
   await refuses(f.run(readHouseholdPassword(casa), ENV, AS_BRUNO))
 })
+
+/** Ana, the only Dono of a Casa with its password saved and shared. */
+async function onlyDono(f: Fixture) {
+  const ana = await signUp(f, 'ana', 'Ana')
+  const { household } = await f.ok(createHousehold({ name: 'Sala' }), ENV, ana)
+  await f.ok(setHouseholdLogin(household, ...LOGIN), ENV, ana)
+  const { token } = await f.ok(shareHousehold({ household }), ENV, ana)
+  const revoke = () => f.ok(revokeAccess({ person: 'ana' }), ENV, AS_BRUNO)
+  const kept = () =>
+    ['household_passwords', 'household_links'].flatMap((table) =>
+      stored(f, `SELECT household FROM ${table}`),
+    )
+  return { token, path: `households/${household}.md`, revoke, kept }
+}
+
+test.skipIf(!onSqlite)(
+  'a Casa left with no Dono keeps neither the password nor the link',
+  async () => {
+    const f = useFixture()
+    const { token, revoke, kept } = await onlyDono(f)
+    expect(kept()).toHaveLength(2)
+
+    await revoke()
+
+    expect(kept()).toEqual([])
+    expect(await opens(f, token)).toBeNull()
+    await refuses(f.run(signInHousehold(...LOGIN)))
+  },
+)
+
+test.skipIf(!onSqlite)(
+  'a Casa that cannot be read lets no one in, and is as it was once repaired',
+  async () => {
+    const f = useFixture()
+    const { token, path, revoke, kept } = await onlyDono(f)
+    const before = f.docs.read(path)!
+    f.docs.write(path, '---\nname: [\nmembers: [ana]\n---\n')
+
+    await revoke()
+
+    expect(await enters(f, token)).toBe(false)
+    await refuses(f.run(signInHousehold(...LOGIN)))
+    expect(kept()).toHaveLength(2)
+    f.docs.write(path, before)
+    expect(await enters(f, token)).toBe(true)
+  },
+)

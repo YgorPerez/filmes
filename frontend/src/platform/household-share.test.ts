@@ -1,4 +1,4 @@
-import { makeEngine, setHouseholdLogin } from '@filmes/engine'
+import { createHousehold, makeEngine, setHouseholdLogin } from '@filmes/engine'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   type Fixture,
@@ -63,7 +63,7 @@ async function site(vars: Fixture['vars'], ip = '192.0.2.10') {
     expect(made.status).toBe(200)
     return (await made.json()) as { url: string; until: string; qr: string }
   }
-  return { post, asBruno, link, log }
+  return { engine, post, asBruno, link, log }
 }
 
 test('a Dono signed in to the site is given the password and the link, never kept by a cache', async () => {
@@ -103,7 +103,11 @@ test('who opens the link sees the Casa’s name and enters, and the Casa’s ses
   const { post, link, log } = await site(useFixture().vars)
   const chave = (await link()).url.split('#')[1]
   const seen = await post('convite', { chave })
-  expect(await seen.json()).toEqual({ name: 'Casa do Bruno', signedIn: false })
+  expect(await seen.json()).toEqual({
+    name: 'Casa do Bruno',
+    signedIn: false,
+    leaves: false,
+  })
   expect(seen.headers.get('set-cookie')).toBeNull()
 
   const entered = await post('aceitar', { chave })
@@ -127,7 +131,11 @@ test('a browser signed in to a Conta sees the name and keeps its Conta', async (
   const { post, asBruno, link } = await site(useFixture().vars)
   const chave = (await link()).url.split('#')[1]
   const seen = await post('convite', { chave }, asBruno)
-  expect(await seen.json()).toEqual({ name: 'Casa do Bruno', signedIn: true })
+  expect(await seen.json()).toEqual({
+    name: 'Casa do Bruno',
+    signedIn: true,
+    leaves: false,
+  })
   const refused = await post('aceitar', { chave }, asBruno)
   expect(refused.status).toBe(403)
   expect(refused.headers.get('set-cookie')).toBeNull()
@@ -146,4 +154,90 @@ test('a cancelled link and a made-up one are the same 404, and many of them make
   expect((await post('convite', { chave })).status).toBe(429)
   // The Dono on the same network still shares.
   await link()
+})
+
+/** What the browser's own cookie is after it entered. */
+const cookieOf = (entered: Response) => ({
+  cookie: entered.headers.get('set-cookie')!.split(';')[0]!,
+})
+const seesProfiles = async (headers: { cookie: string }) =>
+  (await householdView(new Request(tvOrigin + '/perfis', { headers }), '', ''))
+    ?.profiles !== undefined
+
+/** A second Casa of Bruno's, and its link's token. */
+async function secondCasa({
+  engine,
+  post,
+  asBruno,
+}: Awaited<ReturnType<typeof site>>) {
+  const made = await engine.run(createHousehold({ name: 'Sítio' }), {
+    owner: 'bruno',
+  })
+  if (made.exitCode !== 0) throw new Error('no second Casa')
+  const { household } = made.output
+  await engine.run(setHouseholdLogin(household, 'sitio-bruno', PASSWORD), {
+    owner: 'bruno',
+  })
+  const shared = await post('compartilhar', { casa: household }, asBruno)
+  const { url } = (await shared.json()) as { url: string }
+  return url.split('#')[1]
+}
+
+test('a client that enters many times waits, by the link and by the password', async () => {
+  const { post, link } = await site(useFixture().vars, '192.0.2.12')
+  const chave = (await link()).url.split('#')[1]
+  for (let i = 0; i < 20; i++)
+    expect((await post('aceitar', { chave })).status).toBe(200)
+  const waits = await post('aceitar', { chave })
+  expect(waits.status).toBe(429)
+  expect(waits.headers.get('set-cookie')).toBeNull()
+
+  const form = new FormData()
+  form.set('identificador', 'sala-bruno')
+  form.set('senha', PASSWORD)
+  const byPassword = await serveHouseholdLogin(
+    new Request(`${tvOrigin}/api/casa/entrar`, {
+      method: 'POST',
+      headers: { origin: tvOrigin, 'x-forwarded-for': '192.0.2.12' },
+      body: form,
+    }),
+    'entrar',
+  )
+  expect(byPassword.headers.get('location')).toBe('/perfis?erro=limite')
+  expect(byPassword.headers.get('set-cookie')).toBeNull()
+})
+
+test('a Casa with many browsers in it lets go of its own oldest, never of another Casa’s', async () => {
+  const here = await site(useFixture().vars, '192.0.2.13')
+  const { post, link } = here
+  const chave = (await link()).url.split('#')[1]
+  const other = cookieOf(
+    await post('aceitar', { chave: await secondCasa(here) }),
+  )
+  const from = (i: number) => ({
+    headers: { 'x-forwarded-for': `198.51.100.${i}` },
+  })
+  const first = cookieOf(await post('aceitar', { chave }, from(1)))
+  const second = cookieOf(await post('aceitar', { chave }, from(2)))
+  for (let i = 3; i <= 129; i++) await post('aceitar', { chave }, from(i))
+
+  expect(await seesProfiles(first)).toBe(false)
+  expect(await seesProfiles(second)).toBe(true)
+  expect(await seesProfiles(other)).toBe(true)
+})
+
+test('a browser in another Casa hears that it will leave it', async () => {
+  const here = await site(useFixture().vars, '192.0.2.14')
+  const { post, link } = here
+  const chave = (await link()).url.split('#')[1]
+  const headers = cookieOf(await post('aceitar', { chave }))
+  const asked = async (token: string | undefined) =>
+    (await post('convite', { chave: token }, { headers })).json()
+
+  expect(await asked(await secondCasa(here))).toEqual({
+    name: 'Sítio',
+    signedIn: false,
+    leaves: true,
+  })
+  expect(await asked(chave)).toMatchObject({ leaves: false })
 })

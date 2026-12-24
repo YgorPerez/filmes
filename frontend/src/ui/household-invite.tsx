@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 import { INVITE_WORDS as WORDS } from '@filmes/finder/household-page'
 import { useQuery } from '@tanstack/react-query'
 import { askHousehold, type HouseholdInvite } from '#/content/household-share'
@@ -8,9 +8,9 @@ import { buttonClass } from './ds/button-class'
 import { Alert } from './ds/notice'
 
 // `/entrar-na-casa#<token>`, the page a Link da Casa opens (#3205): the
-// Casa's name and one button. The token stays after the `#`, so the page
-// asks for the name with it in the body of a POST, and entering replaces the
-// address, so Back does not find it.
+// Casa's name and one button. The token comes after the `#`, which no browser
+// sends; the page takes it out of the address at once, keeps it in memory and
+// sends it in the body of a POST.
 
 type Refusal = 'closed' | 'busy' | 'failed'
 const refusal = (status: number): Refusal =>
@@ -20,17 +20,23 @@ const refusal = (status: number): Refusal =>
       ? 'closed'
       : 'failed'
 
-const onHash = (changed: () => void) => {
-  window.addEventListener('hashchange', changed)
-  return () => window.removeEventListener('hashchange', changed)
+/** The token the address came with, taken out of it; null until the page is
+ * in the browser, empty without one. */
+function useToken() {
+  const [token, setToken] = useState<string | null>(null)
+  useEffect(() => {
+    const take = () => {
+      const { hash, pathname, search } = window.location
+      if (hash)
+        window.history.replaceState(window.history.state, '', pathname + search)
+      setToken((kept) => hash.slice(1) || (kept ?? ''))
+    }
+    take()
+    window.addEventListener('hashchange', take)
+    return () => window.removeEventListener('hashchange', take)
+  }, [])
+  return token
 }
-/** The token of the address; null until the page is in the browser. */
-const useToken = () =>
-  useSyncExternalStore(
-    onHash,
-    () => window.location.hash.slice(1),
-    () => null,
-  )
 
 export function HouseholdInvitePage() {
   const token = useToken()
@@ -110,7 +116,7 @@ const Title = ({ children }: { children: string }) => (
 )
 
 function Invite({
-  invite: { name, signedIn },
+  invite: { name, signedIn, leaves },
   busy,
   enter,
 }: {
@@ -122,6 +128,7 @@ function Invite({
     <>
       <Title>{WORDS.title(name)}</Title>
       <p>{signedIn ? WORDS.signedIn : WORDS.lead}</p>
+      {leaves && <p>{WORDS.leaves}</p>}
       {signedIn ? (
         <AppLink href="/" className={buttonClass()}>
           {WORDS.home}

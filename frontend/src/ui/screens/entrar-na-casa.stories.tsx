@@ -10,7 +10,7 @@ export default {
   component: HouseholdInviteScreen,
   ...onScreen('/entrar-na-casa', 'none'),
   args: {
-    invite: { name: 'Casa do Bruno', signedIn: false },
+    invite: { name: 'Casa do Bruno', signedIn: false, leaves: false },
     enter: fn(),
     retry: fn(),
   },
@@ -31,9 +31,14 @@ export const Web: Story = {
   },
 }
 
+/** The browser is in another Casa. */
+export const Leaves: Story = {
+  args: { invite: { name: 'Casa do Bruno', signedIn: false, leaves: true } },
+}
+
 /** The browser keeps its Conta, so there is nothing to enter. */
 export const SignedIn: Story = {
-  args: { invite: { name: 'Casa do Bruno', signedIn: true } },
+  args: { invite: { name: 'Casa do Bruno', signedIn: true, leaves: false } },
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).queryByRole('button', { name: 'Entrar na Casa' }),
