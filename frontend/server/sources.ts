@@ -298,8 +298,8 @@ function convertsVideo(stream: Stream, { convertVideo = [] }: Capabilities) {
   )
 }
 
-/** Whether a link would play in wrong colours: a browser that decodes HEVC
- * plays one by itself, without Real-Debrid's converter. */
+/** Whether a file the page does not read would play in wrong colours: a
+ * browser that decodes HEVC takes a link, or the Motor's remux, as it comes. */
 const showsWrong = (stream: Stream, capabilities: Capabilities) =>
   Boolean(capabilities.video?.includes('HEVC')) &&
   !showsVideo(stream, capabilities)
@@ -354,6 +354,11 @@ const nativeDelivery = (stream: Stream, capabilities?: Capabilities) =>
     ? 'direct'
     : undefined
 
+const remuxedDelivery = (
+  stream: Stream,
+  capabilities: Capabilities = {},
+): Delivery => (showsWrong(stream, capabilities) ? undefined : 'direct')
+
 /** How a page beside the Motor plays the stream (#2763): the Motor remuxes a
  * link, and never its own torrents. */
 const motorDelivery = (
@@ -361,7 +366,9 @@ const motorDelivery = (
   { remux, capabilities = {} }: Ranking,
   route: PlaybackRoute,
 ): Delivery =>
-  remux && route === 'debrid' ? 'direct' : probedDelivery(stream, capabilities)
+  remux && route === 'debrid'
+    ? remuxedDelivery(stream, capabilities)
+    : probedDelivery(stream, capabilities)
 
 /** How the device plays the stream: as it is, after converting it on the
  * device (repackaging the container or the audio), or not at all. */
@@ -375,7 +382,7 @@ function delivery(
   // Without Real-Debrid, only a device with its own torrent engine plays.
   if (!debrid && (torrents !== true || browser)) return undefined
   if (!browser) return nativeDelivery(stream, capabilities)
-  if (remux === true) return 'direct'
+  if (remux === true) return remuxedDelivery(stream, capabilities)
   if (capabilities)
     return (
       probedDelivery(stream, capabilities) ??

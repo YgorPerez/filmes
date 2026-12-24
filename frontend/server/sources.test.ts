@@ -1215,9 +1215,10 @@ test('A browser that decodes HEVC takes a release that names only Dolby Vision, 
     convertVideo: ['HDR'],
     convertLinks: true,
   }
-  expect((await ranking(dolbyVision, askingGerman(decoding)))[0]).toBe(
-    'english.mp4',
-  )
+  const page = askingGerman(decoding)
+  // The Motor's remux changes no colours either.
+  for (const options of [page, { ...page, remux: true }])
+    expect((await ranking(dolbyVision, options))[0]).toBe('english.mp4')
   const own = { ...decoding, video: ['H.264', 'HEVC', 'DV'] }
   expect(await ranking(dolbyVision, askingGerman(own))).toEqual([
     'uhd.mkv',
