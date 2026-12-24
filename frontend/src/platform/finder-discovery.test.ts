@@ -68,6 +68,28 @@ test('Finder: Explorar sends the chips the web draws: sort, quick, logos, remova
   ).toMatch(/^Tirei sem /)
 })
 
+test('Finder: Explorar sends Filmes · Séries and the Destaques the web draws (#2182)', async () => {
+  const { explore } = await pairedDevice(useFixture())
+  const top = async (filters: Record<string, string>) =>
+    ((await (await explore(filters)).json()) as { chrome: ExploreChrome })
+      .chrome
+  const films = await top({ premio: 'Q179808' })
+  expect(films.kinds.map((kind) => [kind.label, kind.on])).toEqual([
+    ['Filmes', true],
+    ['Séries', false],
+  ])
+  expect(films.kinds[1]?.next).toEqual({ tipo: 'serie', premio: 'Q179808' })
+  expect(films.shelves.map((shelf) => shelf.label)).toEqual([
+    'Palma de Ouro',
+    'Criterion',
+    'Oscar de melhor filme',
+    expect.stringMatching(/^Os .* de maior nota$/),
+  ])
+  expect(films.shelves.find((shelf) => shelf.on)?.label).toBe('Palma de Ouro')
+  // The prizes and lists are of films: none under Séries.
+  expect((await top({ tipo: 'serie' })).shelves).toEqual([])
+})
+
 test('Finder: in a group, Explorar sends no order and no Já vi chip (#2154)', async () => {
   const { explore } = await pairedDevice(useFixture())
   const response = await explore({ grupo: 'iara' })

@@ -79,7 +79,8 @@ import {
   TriToggle,
 } from './list-filters'
 import { ServiceLogo, ExploreTabs } from './explore-tabs'
-import { controlValues, shelvesOf } from './session-actions'
+import { controlValues } from './session-actions'
+import { shelvesOf } from '@filmes/finder/explore-words'
 import { readGalleryCount } from '#/content/gallery'
 import {
   buttonClass,

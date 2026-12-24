@@ -245,7 +245,7 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
                     if (row == fold.tag) target = fold
                 }
                 if (choice.folded && folded) return@forEachIndexed
-                if (choice.section != null && choice.section != shownSection) body.addView(heading(choice.section))
+                if (choice.section != null && choice.section != shownSection) body.addView(heading(choice.section, caps = false))
                 shownSection = choice.section
                 val id = group.key + ":" + index
                 val view = row(choice, id)
@@ -321,18 +321,19 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
             imageTintList = tint
             isDuplicateParentStateEnabled = true
         }
-        fun label(value: String, tint: ColorStateList, font: String) = TextView(context).apply {
+        // The name wraps rather than lose words beside its value (#2189); the value stays on one line.
+        fun label(value: String, tint: ColorStateList, font: String, lines: Int) = TextView(context).apply {
             text = value
             typeface = cinemaFont(font)
             textToken(R.dimen.finder_text_body_l)
             setTextColor(tint)
-            setSingleLine()
+            maxLines = lines
             ellipsize = android.text.TextUtils.TruncateAt.END
             isDuplicateParentStateEnabled = true
         }
         addView(icon(row.icon, colors), LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginEnd = dp(14) })
-        addView(label(row.label, colors, "archivo-strong"), LinearLayout.LayoutParams(0, -2, 1f))
-        row.value?.let { addView(label(it, quiet, "archivo-regular"), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) }) }
+        addView(label(row.label, colors, "archivo-strong", 2), LinearLayout.LayoutParams(0, -2, 1f))
+        row.value?.let { addView(label(it, quiet, "archivo-regular", 1), LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(12) }) }
         if (row.opens) addView(icon(R.drawable.player_chevron, quiet), LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(4) })
         setOnClickListener {
             if (row.opens) opened(row.label)
@@ -358,11 +359,15 @@ internal class PlayerPanel(context: Context, private val closed: () -> Unit) : F
         addState(intArrayOf(), fill(token(R.color.finder_raised).seenThrough(0f)))
     }
 
-    private fun heading(label: String) = TextView(context).apply {
+    /**
+     * A title in the panel. A section's ("Áudio") is in caps; a heading inside a list, a resolution or a
+     * language, keeps its case, so "96p" reads as everywhere else (#2189).
+     */
+    private fun heading(label: String, caps: Boolean = true) = TextView(context).apply {
         text = label
         typeface = cinemaFont("archivo-strong")
         textToken(R.dimen.finder_text_overline)
-        isAllCaps = true
+        isAllCaps = caps
         letterSpacing = .08f
         setTextColor(token(R.color.finder_fg2))
         setPadding(dp(4), dp(18), 0, dp(6))

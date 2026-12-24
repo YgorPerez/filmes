@@ -87,19 +87,7 @@ export function ShelfScreen({
             renderItem={render}
           />
         )}
-        card={(film, priority) => (
-          <PosterCard
-            href={filmPath(film.id)}
-            film={{
-              title: film.title,
-              year: film.year,
-              posterUrl: film.poster,
-              predicted: film.predicted?.value,
-              confidence: film.predicted?.confidence,
-            }}
-            priority={priority}
-          />
-        )}
+        card={(film, priority) => <FilmCard film={film} priority={priority} />}
       />
       {hasMore && (
         <LoadMore

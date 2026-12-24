@@ -83,6 +83,20 @@ export function sessionDay({ id, date }: SessionListed) {
   return month && day ? `Sessão de ${day}/${month}` : `Sessão ${id}`
 }
 
+/** The card on the phone's Início (#2183): the latest open Sessão, as
+ * "Sessão de hoje" when it was opened `today` (YYYY-MM-DD). */
+export function homeSession(
+  sessions: readonly SessionListed[],
+  today: string,
+): { id: string; title: string } | null {
+  const [latest] = sessions
+  if (!latest) return null
+  const title = latest.date.startsWith(today)
+    ? 'Sessão de hoje'
+    : sessionDay(latest)
+  return { id: latest.id, title }
+}
+
 /** What Pedir filme still needs, or null when it can ask: the Casa opens a
  * Sessão for two or more (ADR 0014), her Conta for one. */
 export function askHint(attendees: readonly string[], personal: boolean) {

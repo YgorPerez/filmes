@@ -24,11 +24,9 @@ internal class ViewingLauncher(private val resume: () -> Unit = {}, private val 
             if (activity.isFinishing || activity.isDestroyed || viewing) return@runOnUiThread
             val intent = Intent(activity, ViewingActivity::class.java).putExtra("viewing", body)
             try {
-                if (activity.isTelevision()) activity.startActivity(intent)
-                else {
-                    viewing = true
-                    activity.startActivityForResult(intent, 1857)
-                }
+                // The TV waits for the result too: Continuar asks for the quality that played (#2189).
+                viewing = true
+                activity.startActivityForResult(intent, 1857)
             } catch (error: RuntimeException) {
                 viewing = false
                 android.widget.Toast.makeText(activity, "Não foi possível abrir o vídeo.", android.widget.Toast.LENGTH_SHORT).show()

@@ -190,7 +190,7 @@ export const Empty: Story = {
   args: { rows: [] },
 }
 
-/** The bar's search and the avatars, whose menu holds Trocar perfis and the
+/** The bar's search and the avatars, whose menu holds Trocar de perfil and the
  * settings: they show only once the avatars are tapped. */
 export const BarActions: StoryObj<typeof FinderBarActions> = {
   render: () => (
@@ -205,7 +205,7 @@ export const BarActions: StoryObj<typeof FinderBarActions> = {
       >
         <p className="px-3 pt-1 pb-2 text-caption text-fg-2">Casa do Bruno</p>
         <a href="#perfis" className={FINDER_MENU_ITEM}>
-          Trocar perfis
+          Trocar de perfil
         </a>
         <a href="#perfil" className={FINDER_MENU_ITEM}>
           Perfil

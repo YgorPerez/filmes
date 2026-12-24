@@ -333,6 +333,8 @@ export const TITLE_PAGE = {
   ficha: 'Ficha técnica',
   distinctions: 'Prêmios e listas',
   critics: 'Crítica',
+  trailer: 'Ver o trailer',
+  imdb: 'Abrir no IMDb',
   lists: (total: number) => `Em ${plural(total, 'Lista', 'Listas')}`,
   listOf: (name: string, films: number) =>
     `de ${name} · ${plural(films, 'filme', 'filmes')}`,

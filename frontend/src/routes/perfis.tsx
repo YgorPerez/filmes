@@ -159,7 +159,7 @@ const FRAME = {
 }
 
 /** The bar on every screen of the Casa (#1953): Explorar on the home, and
- * the avatars, whose menu has the Casa, Trocar perfis and the settings. */
+ * the avatars, whose menu has the Casa, Trocar de perfil and the settings. */
 function Bar({ data, home }: { data: View; home: boolean }) {
   const search = Route.useSearch()
   const { selected } = data
@@ -172,7 +172,7 @@ function Bar({ data, home }: { data: View; home: boolean }) {
       <p className="px-3 pt-1 pb-2 text-caption text-fg-2">{data.name}</p>
       {selected && (
         <AppLink data-reload href="/perfis" className={FINDER_MENU_ITEM}>
-          Trocar perfis
+          Trocar de perfil
         </AppLink>
       )}
       <SettingsMenu

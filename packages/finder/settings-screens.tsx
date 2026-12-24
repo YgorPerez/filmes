@@ -22,6 +22,7 @@ export function SettingsMenu({
   name,
   avatar,
   profile,
+  account,
   device,
   children,
 }: {
@@ -29,6 +30,8 @@ export function SettingsMenu({
   /** Her face over the menu (#1951): her Avatar, or her initial. */
   avatar?: ReactNode
   profile: () => void
+  /** Sua Conta, on a phone only (#2102). */
+  account?: () => void
   device: () => void
   children?: ReactNode
 }) {
@@ -44,12 +47,11 @@ export function SettingsMenu({
           {name ?? SETTINGS.menu}
         </Text>
       </View>
-      {(
-        [
-          [SETTINGS.profile, profile],
-          [SETTINGS.device, device],
-        ] as const
-      ).map(([area, go], index) => (
+      {[
+        [SETTINGS.profile, profile] as const,
+        ...(account ? [[SETTINGS.account, account] as const] : []),
+        [SETTINGS.device, device] as const,
+      ].map(([area, go], index) => (
         <Choice key={area.title} preferred={index === 0} onPress={go}>
           <Text className={label}>{area.title}</Text>
           <Text style={hint}>{area.lead}</Text>

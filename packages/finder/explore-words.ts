@@ -1,4 +1,5 @@
 import { SORT_LABELS } from './filter-options.ts'
+import type { GallerySearch } from './filter-query.ts'
 
 // The words of Explorar's chips (#2154), apart from their builder so a
 // page's entry chunk can say them without it. Client-safe.
@@ -60,4 +61,23 @@ export const EXPLORE_WORDS = {
   sorts: SORT_LABELS,
   /** Explorar's sheet of what the quick chips do not hold (#1478). */
   moreFilters: 'Mais filtros',
+  /** The Séries de TV (#531): the switch at the top (#2182). */
+  films: 'Filmes',
+  shows: 'Séries',
+  kinds: 'Filmes ou séries',
+  /** The editorial shelves (#658): a row of links, and their filters. */
+  shelves: 'Destaques',
 } as const
+
+/** The Destaques (#658), each its own filters; `top` names the last,
+ * "Os 250 de maior nota". */
+export const shelvesOf = (top: string) =>
+  [
+    { label: 'Palma de Ouro', search: { premio: 'Q179808' } },
+    { label: 'Criterion', search: { curadoria: 'Q1204187' } },
+    { label: 'Oscar de melhor filme', search: { premio: 'Q102427' } },
+    { label: top, search: { maior_nota: 'sim', ordem: 'nota' } },
+  ] as const satisfies ReadonlyArray<{
+    label: string
+    search: GallerySearch
+  }>

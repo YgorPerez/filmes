@@ -155,6 +155,7 @@ export function Credential({
   change,
   secret,
   television,
+  submit,
 }: {
   limit?: number
   title: string
@@ -162,6 +163,9 @@ export function Credential({
   change: (value: string) => void
   secret: boolean
   television: boolean
+  /** The keyboard's Enter sends the form, as a web form's last field does;
+   * none, it moves to the next field. */
+  submit?: () => void
 }) {
   const [editing, setEditing] = useState(false)
   if (television && !editing)
@@ -186,6 +190,8 @@ export function Credential({
       maxLength={limit ?? (secret ? 128 : 48)}
       value={value}
       onChangeText={change}
+      returnKeyType={submit ? 'go' : undefined}
+      onSubmitEditing={submit}
       onBlur={() => setEditing(false)}
       className={label}
       style={{
@@ -239,6 +245,11 @@ export function Login({
             secret={name === 'senha'}
             value={name === 'senha' ? password : identifier}
             change={name === 'senha' ? setPassword : setIdentifier}
+            submit={
+              name === 'senha' && identifier && password
+                ? () => signIn(identifier, password)
+                : undefined
+            }
           />
         )}
         submit={(title) => (

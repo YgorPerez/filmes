@@ -5,8 +5,8 @@
 // order: the actions, Onde assistir, Por quê, the cast, the related films.
 
 import { type ReactNode, useEffect, useState } from 'react'
-import { Image, ScrollView, Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { Image, Linking, ScrollView, Text, View } from 'react-native'
+import { Choice, label, link } from './access'
 import { TitleCard as Poster } from './cinema'
 import type { TitleCard } from './title-card.ts'
 import {
@@ -108,6 +108,30 @@ export function TitleSections({
           ))}
         </Section>
       )}
+      {!television && <Links page={page} />}
+    </View>
+  )
+}
+
+/** The trailer and the IMDb, as the web's foot of the page; a phone opens
+ * them in its browser, and a TV has none. */
+function Links({ page }: { page: TitlePage }) {
+  const { trailer, imdbUrl } = page.about
+  const links = [
+    ...(trailer ? [[TITLE_PAGE.trailer, trailer] as const] : []),
+    [TITLE_PAGE.imdb, imdbUrl] as const,
+  ]
+  return (
+    <View className="flex-row flex-wrap gap-3">
+      {links.map(([words, url]) => (
+        <Choice
+          key={url}
+          quiet
+          onPress={() => void Linking.openURL(url).catch(() => undefined)}
+        >
+          <Text className={link}>{words}</Text>
+        </Choice>
+      ))}
     </View>
   )
 }
