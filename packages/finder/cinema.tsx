@@ -1019,8 +1019,10 @@ export function Catalog({
     remove,
     trailers,
   }
+  const invited = useRef<ViewNode>(null)
   const invitation = dismissInvitation && (
     <View
+      ref={invited}
       className={
         (tv ? 'mx-1.5' : 'mx-gutter') + ' gap-2 rounded-md bg-raised p-4'
       }
@@ -1030,7 +1032,15 @@ export function Catalog({
       </Text>
       <Text className={body}>{START_TASTE.text}</Text>
       <View className="items-start">
-        <Button variant="quiet" focusable onPress={dismissInvitation}>
+        <Button
+          variant="quiet"
+          focusable
+          onPress={dismissInvitation}
+          // With its words: Android brings the button alone (#3426).
+          onFocus={() => {
+            if (tv && invited.current) page.bring(invited.current)
+          }}
+        >
           <Words>{START_TASTE.dismiss}</Words>
         </Button>
       </View>
