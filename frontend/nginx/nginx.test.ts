@@ -495,4 +495,18 @@ describe("the site's log rotation", () => {
     expect(1 + rotate).toBe(3)
     expect(error?.rules.some((r) => r.startsWith('postrotate'))).toBe(true)
   })
+
+  test("the removed containers' log goes within the policy's 14 days, with no deploy too (#3406)", () => {
+    const app = stanzas.find((e) =>
+      e.files.includes('/opt/filmes/logs/app.log'),
+    )
+    expect(app?.rules).toContain('daily')
+    expect(app?.rules).toContain('ifempty')
+    const rotate = Number(
+      app?.rules.find((r) => r.startsWith('rotate '))?.split(' ')[1],
+    )
+    // A line goes in at most 3 days old (`KEEP_LOG`), then today's file and
+    // `rotate` rotated ones, one per day.
+    expect(3 + 1 + rotate).toBe(14)
+  })
 })
