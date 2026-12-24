@@ -9,13 +9,12 @@ import { useCallback, useId } from 'react'
 import { FinderLink } from './continue-in-app'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
-import { frameClass } from './player-frame'
 
 // Before the film plays in another language than hers (#3319): in the picture's place, what happened and what she can do.
 // The frame grows with it on a phone (`ASKING`), so nothing is cut or scrolls inside: the picture's shape is on a box
 // behind the text, in the same cell, and the taller of the two gives the height.
 
-type Asked = NonNullable<ReturnType<typeof usePlayer>['askedFirst']>
+export type Asked = NonNullable<ReturnType<typeof usePlayer>['askedFirst']>
 
 /** What the player's frame needs while it asks. */
 export const ASKING =
@@ -96,38 +95,4 @@ export function AskFirstNotice({
       </dialog>
     </>
   )
-}
-
-/** What the player shows on its frame while it asks: the notice, in place of
- * the loading screen and the controls. A preview never asks. */
-export function askingOver(
-  asked: Asked | undefined,
-  {
-    preview,
-    frame,
-    backdrop,
-  }: {
-    preview: boolean
-    frame: HTMLElement | null
-    backdrop?: string | null
-  },
-) {
-  if (preview || !asked) return { frameClass, controls: !preview }
-  return {
-    frameClass: frameClass + ASKING,
-    controls: false,
-    notice: (
-      <AskFirstNotice
-        backdrop={backdrop}
-        asked={{
-          ...asked,
-          choose(choice) {
-            asked.choose(choice)
-            // The notice goes, with the focus it had.
-            frame?.focus({ preventScroll: true })
-          },
-        }}
-      />
-    ),
-  }
 }
