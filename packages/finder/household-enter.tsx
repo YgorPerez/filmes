@@ -4,7 +4,7 @@
 // profile, with her own Conta. Each secret is asked for when she taps, and is
 // gone when she leaves.
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
-import { AppState, Image, Share, View } from 'react-native'
+import { AppState, Image, Platform, Share, View } from 'react-native'
 import { Choice } from './access'
 import type { AccessStatus } from './administration'
 import type { DrawnLink, EnterSource } from './household-enter-source'
@@ -316,6 +316,8 @@ function HouseholdLink({
 export function LinkQr({ qr }: { qr: string }) {
   const [front, setFront] = useState(true)
   useEffect(() => {
+    // Only Android tells these two.
+    if (Platform.OS !== 'android') return
     const listeners = [
       AppState.addEventListener('blur', () => setFront(false)),
       AppState.addEventListener('focus', () => setFront(true)),
