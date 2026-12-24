@@ -22,6 +22,7 @@ export function ScreenFrame({
   layout = 'compact',
   center = false,
   scrolls = true,
+  stage = false,
   bar,
   beside = true,
   more = [],
@@ -35,6 +36,8 @@ export function ScreenFrame({
   center?: boolean
   /** False for a page that scrolls on its own (Início, the filters, a title). */
   scrolls?: boolean
+  /** The vote fills the page (#3313), on the phone with no tabs. */
+  stage?: boolean
   /** Over the phone's tabs: the bar of an open TV (#3037). */
   bar?: ReactNode
   /** The TV's menu stands beside the page; Início runs under it. */
@@ -46,7 +49,7 @@ export function ScreenFrame({
   const { width, height } = useViewport()
   const [frame] = useState(pageFrame)
   const { attach, scrolled } = frame
-  const { bottom } = useInsets()
+  const { top, bottom } = useInsets()
   const items =
     tab &&
     deviceDestinations({ television, person: 'ana', account: 'ana' }).map(
@@ -67,15 +70,17 @@ export function ScreenFrame({
       // Every frame, as Android tells it.
       scrollEventThrottle={16}
       className="bg-canvas"
+      scrollEnabled={!stage}
       contentContainerStyle={{
-        ...pageRoom(pageWidth(width, television && !!tab), television, layout),
-        flexGrow: 1,
+        ...((television || !stage) &&
+          pageRoom(pageWidth(width, television && !!tab), television, layout)),
+        ...(stage ? { flex: 1 } : { flexGrow: 1 }),
         justifyContent: center ? 'center' : 'flex-start',
         gap: 18,
       }}
     >
       {!tab && <Brand />}
-      <View style={{ gap: 16 }}>
+      <View style={stage ? { flex: 1 } : { gap: 16 }}>
         <PageFrameContext value={frame}>{children}</PageFrameContext>
       </View>
     </ScrollView>
@@ -84,7 +89,14 @@ export function ScreenFrame({
   )
   return (
     // The tab bar reaches under the gesture bar.
-    <View style={{ height: tab && !television ? height + bottom : height }}>
+    <View
+      style={{
+        height:
+          television || !(tab || stage)
+            ? height
+            : height + bottom + (stage ? top : 0),
+      }}
+    >
       {television ? (
         <TvShell
           path="/"
@@ -96,8 +108,8 @@ export function ScreenFrame({
       ) : (
         <View style={{ flex: 1 }}>{page}</View>
       )}
-      {tab && !television && bar}
-      {!television && navigation}
+      {tab && !television && !stage && bar}
+      {!television && !stage && navigation}
     </View>
   )
 }

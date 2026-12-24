@@ -2,7 +2,7 @@ import { PersonalArea } from './personal-screens'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 import { PairedFriends } from './tv-social'
-import { ACCOUNT, BLOCK_ROUTE, TV_CLIENT } from './story-you'
+import { ACCOUNT, BLOCK_ROUTE, CLOSED_ACCOUNT, TV_CLIENT } from './story-you'
 import { BlockScreen } from './feed-block'
 
 // Amigos on the phone and the TV (#2723, #2987): what the ones Ana follows
@@ -18,25 +18,27 @@ export default {
 
 const press = () => undefined
 
-export const Phone = {
-  ...phone,
-  render: () => (
-    <ScreenFrame television={false} tab="friends">
-      <PersonalArea
-        viewer="ana"
-        friendsOnly
-        account={ACCOUNT}
-        openUrl={press}
-        back={press}
-        openTitle={press}
-        accountChanged={press}
-      />
-    </ScreenFrame>
-  ),
-}
+const onPhone = (account: typeof ACCOUNT) => () => (
+  <ScreenFrame television={false} tab="friends">
+    <PersonalArea
+      viewer="ana"
+      friendsOnly
+      account={account}
+      openUrl={press}
+      back={press}
+      openTitle={press}
+      accountChanged={press}
+    />
+  </ScreenFrame>
+)
+
+export const Phone = { ...phone, render: onPhone(ACCOUNT) }
 
 type Play = {
-  canvas: { findByLabelText: (text: string) => Promise<HTMLElement> }
+  canvas: {
+    findByLabelText: (text: string) => Promise<HTMLElement>
+    findByText: (text: string | RegExp) => Promise<HTMLElement>
+  }
   userEvent: {
     click: (element: HTMLElement) => Promise<void>
     type: (element: HTMLElement, text: string) => Promise<void>
@@ -66,21 +68,60 @@ export const PhoneAddFound = {
   },
 }
 
-export const TV = {
-  ...tv,
-  render: () => (
-    <ScreenFrame television tab="you">
-      <PairedFriends
-        client={TV_CLIENT}
-        person="ana"
-        back={press}
-        openTitle={press}
-      />
-    </ScreenFrame>
-  ),
+/** Her invite (#3201): the QR, and the day the link works until. */
+const inviting = async ({ canvas, userEvent }: Play) => {
+  await userEvent.click(await canvas.findByLabelText('Adicionar'))
+  await userEvent.click(await canvas.findByText('Mostrar meu QR'))
+  await canvas.findByLabelText('QR do seu convite')
+  await canvas.findByText(/^Vale até 26\/11\/2026/)
 }
 
+/** A closed Perfil, asked to open before the invite is made. */
+const closed = async ({ canvas, userEvent }: Play) => {
+  await userEvent.click(await canvas.findByLabelText('Adicionar'))
+  await userEvent.click(await canvas.findByText('Mostrar meu QR'))
+  await canvas.findByText('Seu Perfil está fechado')
+}
+
+export const PhoneInvite = { ...Phone, play: inviting }
+
+/** She opens it there, and the QR she asked for comes. */
+export const PhoneInviteClosed = {
+  ...phone,
+  render: onPhone(CLOSED_ACCOUNT),
+  play: closed,
+}
+export const PhoneInviteOpened = {
+  ...PhoneInviteClosed,
+  play: async (play: Play) => {
+    await closed(play)
+    await play.userEvent.click(
+      await play.canvas.findByText('Abrir meu Perfil e continuar'),
+    )
+    await play.canvas.findByLabelText('QR do seu convite')
+  },
+}
+
+const onTv = (client: typeof TV_CLIENT) => () => (
+  <ScreenFrame television tab="you">
+    <PairedFriends
+      client={client}
+      person="ana"
+      back={press}
+      openTitle={press}
+    />
+  </ScreenFrame>
+)
+
+export const TV = { ...tv, render: onTv(TV_CLIENT) }
+
 export const TVAdd = { ...TV, play: adding }
+export const TVInvite = { ...TV, play: inviting }
+export const TVInviteClosed = {
+  ...tv,
+  render: onTv({ ...TV_CLIENT, friends: () => CLOSED_ACCOUNT }),
+  play: closed,
+}
 
 /** What Iara saw in one week, behind the last place of her row (#2960). */
 const filmsOf = (television: boolean) => () => (

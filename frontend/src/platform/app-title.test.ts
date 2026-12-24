@@ -2,7 +2,7 @@ import { finderClient } from '@filmes/finder/client'
 import * as engines from './engine'
 import { appSeasonPreviews } from './film-page'
 import { householdEpisodeChange, householdTitle } from './households'
-import * as sessionLink from './session-link'
+import * as signing from './signing-key'
 import { expect, test, vi } from 'vite-plus/test'
 import {
   childBirthYearSet,
@@ -290,7 +290,7 @@ test('ratings require the chosen profile unlock and an integer on the scale', as
 test('a paired profile recovers a lost mark response and undoes only the new episodes', async () => {
   const fixture = useFixture()
   using key = vi
-    .spyOn(sessionLink, 'signingKey')
+    .spyOn(signing, 'signingKey')
     .mockReturnValue(new Uint8Array(32))
   expect(key).not.toHaveBeenCalled()
   const { api, deviceToken, show } = await pairedEpisodes(fixture)

@@ -89,6 +89,7 @@ import {
   forgetSocial,
   underModeration,
 } from '../social/moderation.ts'
+import { dropInvite } from '../social/friend-invite.ts'
 import { readPublicComments } from '../social/comments.ts'
 import { householdsAround } from '../households/Household.ts'
 
@@ -810,6 +811,8 @@ const leave = (db: Connection | null, slug: string, account: string) =>
   Effect.gen(function* () {
     if ((yield* (yield* DataStore).read(personFile(slug))) === null) return
     const old = yield* readPersonBySlug(slug)
+    // The Conta's, whether the Pessoa stays or goes: it is not hers to keep.
+    yield* dropInvite(slug)
     if ((yield* isEmpty(old, account)) && !(yield* inSomeSession(slug))) {
       yield* takeOut(db, new Set([slug]))
       return

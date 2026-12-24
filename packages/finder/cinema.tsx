@@ -277,6 +277,7 @@ export function Artwork({
   wide = false,
   lettering = false,
   square = false,
+  fills = false,
   children,
 }: {
   film: Film
@@ -286,6 +287,8 @@ export function Artwork({
   lettering?: boolean | 'small'
   /** Without its own corners, inside a card that has them. */
   square?: boolean
+  /** As tall as what holds it, whatever that cuts from the sides. */
+  fills?: boolean
   children?: ReactNode
 }) {
   const url = wide ? film.backdrop || film.poster : film.poster
@@ -295,7 +298,7 @@ export function Artwork({
       // A wide one runs from edge to edge of the phone.
       className={
         'w-full justify-start overflow-hidden ' +
-        (wide ? 'aspect-[16/9]' : 'aspect-[2/3]') +
+        (fills ? 'h-full' : wide ? 'aspect-[16/9]' : 'aspect-[2/3]') +
         (wide || square ? '' : ' rounded-sm')
       }
       // The dark room's, in the light theme too.

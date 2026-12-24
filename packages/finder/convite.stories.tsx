@@ -1,5 +1,6 @@
 import { InvitationScreen } from './invitation-screen'
 import type { GuestResponse, Invitation } from './invitation'
+import { FILMS } from './story-films'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 
@@ -50,6 +51,23 @@ const rate = async (data: object): Promise<GuestResponse> => {
   given.push(data.rating)
   return { view: { ...HOW_IT_WAS, rating: data.rating as number } }
 }
+
+/** Her two titles to vote on, over the whole screen (#3313). */
+const VOTING: Invitation = {
+  ...WHO,
+  step: '/votar',
+  selected: 'Iara',
+  films: FILMS.slice(0, 2).map(({ id, title, poster }, position) => ({
+    position,
+    id,
+    title,
+    new: false,
+    card: { poster: poster ?? null, year: 2012 },
+    mine: null,
+  })),
+}
+
+const vote = async (): Promise<GuestResponse> => ({ view: VOTING })
 
 function Convite({
   television,
@@ -135,4 +153,26 @@ export const PhoneRated = {
     if (!document.body.textContent.includes('Anotado: 4,5 de 5 estrelas'))
       throw new Error('The page did not say her Nota')
   },
+}
+
+export const PhoneVoting = {
+  ...phone,
+  render: () => <Convite television={false} initial={PATH} answer={vote} />,
+  play: () => named('Topo: ' + VOTING.films[0]!.title),
+}
+
+/** Every title answered: she reviews or sends. */
+export const PhoneVoted = {
+  ...PhoneVoting,
+  play: async ({ userEvent }: Play) => {
+    for (const { title } of VOTING.films)
+      await userEvent.click(await named('Quero: ' + title))
+    await named('Enviar meus votos')
+  },
+}
+
+export const TVVoting = {
+  ...tv,
+  render: () => <Convite television initial={PATH} answer={vote} />,
+  play: () => named('Topo: ' + VOTING.films[0]!.title),
 }

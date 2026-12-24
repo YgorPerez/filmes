@@ -81,6 +81,7 @@ function Finder({ children }: { children: ReactNode }) {
     screen,
     segments,
     setScreen,
+    stage,
     shelfShell,
     showShelf,
     shownPath,
@@ -89,6 +90,8 @@ function Finder({ children }: { children: ReactNode }) {
     tabs,
     tvSearch,
   } = app
+  // The phone's vote has the whole screen, with no chrome (#3313).
+  const voting = phone && screen.kind === 'session' && stage === screen.id
   const follower = device.television ? undefined : shelfShell
   useFollowTvs(follower?.household, follower?.chooser.person)
   useTvNotice(screen.kind === 'remote')
@@ -126,7 +129,7 @@ function Finder({ children }: { children: ReactNode }) {
           shelves: false,
         })
       : onItsWay
-  const note = offline && tab ? offlineNote(offline) : undefined
+  const note = offline && tab && !voting ? offlineNote(offline) : undefined
   const routes: FinderRoutes = {
     path: shownPath,
     screen,
@@ -135,7 +138,7 @@ function Finder({ children }: { children: ReactNode }) {
     transient: transient || undefined,
     inShell,
     chrome: {
-      tabs: tabs && shellTabs && (
+      tabs: tabs && !voting && shellTabs && (
         <>
           <OpenTvs openRemote={openRemote} />
           {shellTabs}
@@ -147,10 +150,12 @@ function Finder({ children }: { children: ReactNode }) {
   return (
     <Palette
       dark={
+        voting ||
         (viewerTheme(viewingScreen(device.television, screen), preference) ??
           system) === 'dark'
       }
       tabBar={!!shellTabs && tabs && inShell}
+      stage={voting}
     >
       {invitation.start !== null && (
         <InvitationScreen
@@ -181,7 +186,7 @@ function Finder({ children }: { children: ReactNode }) {
           decline={playbackTerms.decline}
         />
       )}
-      {phone && shelfShell && <PhoneHeader onHome={goHome} />}
+      {phone && !voting && shelfShell && <PhoneHeader onHome={goHome} />}
       {phone &&
         screen.kind === 'shelf' &&
         screen.profiles.length > 1 &&

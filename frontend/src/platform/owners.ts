@@ -70,7 +70,7 @@ import {
   setRequestAccount,
   installationOf,
 } from './server-env'
-import { signingKey } from './session-link'
+import { signingKey } from './signing-key'
 import { issueSiteLink, sitePath, takeSiteLink } from './site-sign-in'
 import { SIGN_IN_RETURN } from '@filmes/finder/app-links'
 import {

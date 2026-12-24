@@ -263,6 +263,25 @@ export const dropFollow = (
       )
   })
 
+/** `follower` follows each of `others` from `today`; a follow she has
+ * already keeps its `since`. Inside a transaction whose caller knows that
+ * both have a Conta and no Bloqueio stands between them. */
+export const addFollows = (
+  db: Connection | null,
+  follower: string,
+  others: Iterable<string>,
+  today: string,
+): Effect.Effect<void, EngineError | SqliteError, DataStore> =>
+  Effect.gen(function* () {
+    const follows = yield* readFollows(follower)
+    const had = new Set(follows.map((f) => f.person))
+    const added = [...others]
+      .filter((o) => !had.has(o))
+      .map((person) => ({ person, since: today }))
+    if (added.length > 0)
+      yield* writeFollows(db, follower, [...follows, ...added])
+  })
+
 /** Seguir da Casa (#1153): each Pessoa in `joining` and each other in
  * `members` follow each other both ways, from `today`, when both have their
  * own Conta and no Bloqueio stands between them either way. A follow she
@@ -294,15 +313,8 @@ export const followAcross = (
           want(a, b)
           want(b, a)
         }
-    for (const [slug, others] of wanted) {
-      const follows = yield* readFollows(slug)
-      const had = new Set(follows.map((f) => f.person))
-      const added = [...others]
-        .filter((o) => !had.has(o))
-        .map((person) => ({ person, since: today }))
-      if (added.length > 0)
-        yield* writeFollows(db, slug, [...follows, ...added])
-    }
+    for (const [slug, others] of wanted)
+      yield* addFollows(db, slug, others, today)
   })
 
 /** The Pessoas with their own Conta, as a set, for `followAcross`. */
@@ -910,4 +922,92 @@ export const setShowHistory = (
       'só a própria Pessoa decide se mostra o Diário',
     ),
     (result) => ({ ...result, show: input.show }),
+  )
+
+// The document of a Convite de amizade (#3201, `friend-invite.ts`), `invites/<slug>.md`, beside the follows it makes.
+
+export const INVITES_FOLDER = 'invites'
+
+export const inviteFile = (slug: string) => `${INVITES_FOLDER}/${slug}.md`
+
+interface Accepted {
+  readonly person: string
+  readonly day: string
+}
+
+export interface KeptInvite extends FriendInvite {
+  readonly accepted: readonly Accepted[]
+}
+
+export interface FriendInvite {
+  /** The secret the link carries. */
+  readonly token: string
+  /** The first day it no longer works. */
+  readonly expiresOn: string
+}
+
+const decodeAccepted = (file: string, item: YamlValue) => {
+  const fields = isMapping(item) ? item : new Map<string, YamlValue>()
+  const person = fields.get('person')
+  const day = pyStrValue(fields.get('day') ?? null)
+  return typeof person === 'string' && isIsoDate(day)
+    ? Effect.succeed({ person, day })
+    : Effect.fail(engineError('invalid_data', `${file}: aceite inválido`))
+}
+
+export const readInvite = (
+  slug: string,
+): Effect.Effect<KeptInvite | null, EngineError, DataStore> =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const path = inviteFile(slug)
+    const content = yield* store.read(path)
+    if (content === null) return null
+    const file = yield* store.locate(path)
+    const { frontmatter } = yield* parseMarkdown(file, content)
+    const fields = isMapping(frontmatter)
+      ? frontmatter
+      : new Map<string, YamlValue>()
+    const token = fields.get('token')
+    const expiresOn = pyStrValue(fields.get('expires_on') ?? null)
+    const accepted = fields.get('accepted') ?? []
+    if (
+      typeof token !== 'string' ||
+      !isIsoDate(expiresOn) ||
+      !isSequence(accepted)
+    )
+      return yield* engineError('invalid_data', `${file}: convite inválido`)
+    return {
+      token,
+      expiresOn,
+      accepted: yield* Effect.forEach(accepted, (item) =>
+        decodeAccepted(file, item),
+      ),
+    }
+  })
+
+export const writeInvite = (
+  slug: string,
+  { token, expiresOn, accepted }: KeptInvite,
+) =>
+  Effect.flatMap(DataStore, (store) =>
+    store.write(
+      inviteFile(slug),
+      formatMarkdown(
+        new Map<string, YamlValue>([
+          ['token', token],
+          ['expires_on', expiresOn],
+          [
+            'accepted',
+            accepted.map(
+              (a) =>
+                new Map([
+                  ['person', a.person],
+                  ['day', a.day],
+                ]),
+            ),
+          ],
+        ]),
+      ),
+    ),
   )
