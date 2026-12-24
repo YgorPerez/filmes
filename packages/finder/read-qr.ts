@@ -3,6 +3,7 @@ import { account, device } from './app-device'
 import { ask } from './question'
 import { scanOutcome } from './scan-qr'
 import { toast } from './toast'
+import { goesOut } from './update-restart'
 
 /** Ler QR (#3038): the scanner, then the page the QR leads to. The
  * site opens in the browser, signed in as her when this phone has her
@@ -13,6 +14,7 @@ export async function readQr(ways: {
   session: (path: string) => void
   control: (code: string) => void
 }) {
+  goesOut()
   const { place, question } = scanOutcome(
     await device.scanQr(),
     device.origin,
