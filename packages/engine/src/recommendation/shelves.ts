@@ -9,6 +9,7 @@ import { resolvePerson } from '../people/people.ts'
 import type { EngineServices, Outcome } from '../runtime/Engine.ts'
 import { type EngineError, engineError } from '../runtime/EngineError.ts'
 import type { ClassIndRating } from '../catalog/credits.ts'
+import { type HomeKey, RestartStore } from '../runtime/RestartStore.ts'
 import { Run } from '../runtime/Run.ts'
 import { searchKey } from '../catalog/title.ts'
 import { listSessions, type SessionSummary } from '../sessions/directory.ts'
@@ -131,8 +132,8 @@ export class ShelfCache extends Context.Service<
       date: string,
       basis: string,
     ) => FullShelves | undefined
-    /** Whether the Pessoa has shelves of `date`, on any basis. */
-    readonly has: (person: string, date: string) => boolean
+    /** The Pessoa's shelves of `date`, on any basis. */
+    readonly of: (person: string, date: string) => BasedShelves | undefined
     /** Keeps `shelves`, and forgets every other day's. */
     readonly set: (shelves: FullShelves, basis: string) => void
   }
@@ -151,7 +152,10 @@ export class ShelfCache extends Context.Service<
             ? found.shelves
             : undefined
         },
-        has: (person, date) => kept.get(person)?.shelves.date === date,
+        of: (person, date) => {
+          const found = kept.get(person)
+          return found?.shelves.date === date ? found : undefined
+        },
         set: (shelves, basis) => {
           for (const [person, old] of kept)
             if (old.shelves.date !== shelves.date) kept.delete(person)
@@ -385,27 +389,50 @@ const rankShows = (person: string, maxRating: ClassIndRating | undefined) =>
     ({ films }) => films,
   )
 
-/** Whether today's shelves of hers are kept, on any basis. */
-const keepsShelves = (person: string) =>
-  Effect.gen(function* () {
-    return (yield* ShelfCache).has(person, (yield* Run).today)
-  })
+/** What outlives a restart of a home (`RestartStore`, #3429): the shows,
+ * and the shelves with every film when the day has them. */
+interface KeptHome {
+  readonly shows: ReadonlyArray<RecommendedFilm>
+  readonly shelves: BasedShelves | undefined
+}
 
 /** The Séries para você of a Pessoa (her slug). The job that ranks them
  * brings her Prateleiras along when the day has none yet, so the home's
- * first load costs one thread and reads her taste once (#2795). */
+ * first load costs one thread and reads her taste once (#2795). With
+ * `key`, which names all they read, the ones the app made before a restart
+ * come back, and her Prateleiras with them. */
 export const suggestedShows = (
   person: string,
   maxRating?: ClassIndRating,
+  key?: HomeKey,
 ): ShelvesEffect<ReadonlyArray<RecommendedFilm>> =>
   Effect.gen(function* () {
     const jobs = yield* HomeJobs
     if (jobs === null) return yield* rankShows(person, maxRating)
-    const { shows } = yield* askJob(jobs, {
+    const { today } = yield* Run
+    const cache = yield* ShelfCache
+    const store = yield* RestartStore
+    const before =
+      key === undefined
+        ? undefined
+        : ((yield* store.home(today, key)) as KeptHome | undefined)
+    if (before !== undefined) {
+      const { shelves } = before
+      if (shelves && cache.of(person, today) === undefined)
+        cache.set(shelves.shelves, shelves.basis)
+      return before.shows
+    }
+    const { shows, sourceFailed, stalePredictions } = yield* askJob(jobs, {
       person,
-      shelves: !(yield* keepsShelves(person)),
+      shelves: cache.of(person, today) === undefined,
       shows: maxRating === undefined ? {} : { maxRating },
     })
+    // Stale Notas previstas are on their way: the next start reads them.
+    if (key !== undefined && shows && !sourceFailed && !stalePredictions)
+      yield* store.keepHome(today, key, {
+        shows,
+        shelves: cache.of(person, today),
+      } satisfies KeptHome)
     return shows ?? []
   })
 
