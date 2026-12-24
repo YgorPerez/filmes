@@ -28,7 +28,7 @@ import { ask } from './question'
 import { SearchField } from './search-field'
 import { Busy, Failed, PagesFoot, usePages, useRead } from './social-parts'
 import { Text } from './ui/text'
-import { PageFrameContext } from './use-landing'
+import { PageFrameContext, useBroughtIn } from './use-landing'
 import { useViewport } from './viewport-root'
 import { useWideRow } from './use-wide-row'
 
@@ -98,6 +98,7 @@ function Editor({
   const done =
     said !== null || failed ? (
       <Done
+        television={television}
         said={said}
         undo={() => {
           setLanding(true)
@@ -149,10 +150,23 @@ function Editor({
 type Stands = { at: number; landing: boolean; done: ReactNode }
 
 /** What the last change did, with its Desfazer; or that it was not saved. */
-function Done({ said, undo }: { said: string | null; undo: () => void }) {
+function Done({
+  said,
+  undo,
+  television,
+}: {
+  said: string | null
+  undo: () => void
+  /** The TV's page follows the remote, which goes on with the titles. */
+  television: boolean
+}) {
+  const brought = useBroughtIn()
   if (said === null) return <Failed>{words.failed}</Failed>
   return (
-    <View className="flex-row items-center gap-3 rounded-md bg-sunken py-1 pr-1 pl-3">
+    <View
+      {...(television ? undefined : brought)}
+      className="flex-row items-center gap-3 rounded-md bg-sunken py-1 pr-1 pl-3"
+    >
       <Text accessibilityLiveRegion="polite" className="flex-1 text-body-m">
         {said}
       </Text>
