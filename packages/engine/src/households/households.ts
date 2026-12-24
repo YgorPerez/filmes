@@ -112,6 +112,9 @@ type Check = (
 const approval = Context.Reference<Check | null>('finder/approval', {
   defaultValue: () => null,
 })
+/** Whether the request comes from a device a Dono approved by code: it
+ * changes the Casa for her, and never sees its password. */
+export const approvedByCode = Effect.map(approval, (check) => check !== null)
 
 export const visible = Effect.fnUntraced(function* (
   slug: string,

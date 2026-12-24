@@ -231,3 +231,60 @@ export function managersLine(
  * is the page of one of its services or devices (#3204). */
 export const householdTechnicalPath = (slug: string, view = 'tecnicos') =>
   `/casas/${encodeURIComponent(slug)}?ajustes=${view}`
+
+/** The page a Link da Casa opens (#3205). The token goes after the `#`,
+ * which no browser sends to a server. */
+export const HOUSEHOLD_LINK_PATH = '/entrar-na-casa'
+
+/** The words of Entrar na Casa (#3205). */
+export const ENTER_WORDS = {
+  title: 'Entrar na Casa',
+  none: 'Com um identificador e uma senha, qualquer pessoa entra na Casa sem uma Conta e escolhe o perfil.',
+  identifier: 'Identificador',
+  password: 'Senha',
+  copy: 'Copiar',
+  copied: 'Copiado',
+  show: 'Mostrar',
+  hide: 'Esconder',
+  share: 'Compartilhar',
+  change: 'Mudar',
+  create: 'Criar identificador e senha',
+  /** Saved before the password could be shown. */
+  again:
+    'Esta senha foi salva antes de o site poder mostrá-la. Salve de novo para ver; pode ser a mesma.',
+  rules:
+    'Identificador de 4 a 48 letras sem acentos, números ou hífens. Senha de pelo menos 4 caracteres.',
+  ends: 'Salvar tira quem já entrou com a senha ou o link e cancela o link.',
+  linkLead: (until: string) =>
+    `Quem abrir entra na Casa sem digitar nada. Vale para quantas pessoas você quiser e deixa de valer em ${until}.`,
+  linkOn: (until: string) => `Link ativo até ${until}`,
+  linkImage: 'QR do link da Casa',
+  shareTitle: 'Entrar na Casa',
+  shareText: (name: string) => `Entre em “${name}” no Finder:`,
+  copyBoth: 'Copiar identificador e senha',
+  both: (identifier: string, password: string) =>
+    `Identificador: ${identifier}\nSenha: ${password}`,
+  cancel: 'Cancelar link',
+  cancelled: 'Link cancelado. Quem já entrou continua até a senha mudar.',
+  /** Beside taking a Dono out of the Casa. */
+  goOn: 'A senha e o link da Casa continuam valendo. Para acabar com os dois, mude a senha em Ajustes técnicos.',
+  failed: 'Não deu certo agora. Tente de novo.',
+} as const
+
+/** The words of the page the link opens. */
+export const INVITE_WORDS = {
+  title: (name: string) => `Entrar em “${name}”`,
+  lead: 'Você escolhe um perfil e vê o que a Casa vê, sem criar uma Conta.',
+  leaves: 'Você sai da Casa aberta neste navegador.',
+  enter: 'Entrar na Casa',
+  signedIn:
+    'Você já entrou com a sua Conta neste navegador, e ela continua. O link serve para um navegador sem Conta.',
+  home: 'Ir para o início',
+  closedTitle: 'Este link não abre a Casa',
+  closed:
+    'Abra o link de novo. Se não der, ele foi cancelado, passou do prazo ou veio cortado: peça outro.',
+  busy: 'Muitas tentativas. Tente de novo em um minuto.',
+  failed: 'Não deu para abrir agora. Confira a conexão e tente de novo.',
+  retry: 'Tentar de novo',
+  other: 'Entrar com identificador e senha',
+} as const
