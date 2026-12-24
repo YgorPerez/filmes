@@ -80,9 +80,11 @@ import { Sqlite, type Connection, type Row } from '../sqlite/Sqlite.ts'
 import { offered } from '../stats/reports.ts'
 import {
   type Household,
+  isBrowserRemote,
+  type RemoteGrant,
+  type TvGrant,
   readHouseholds,
   readHouseholdFile,
-  type TvGrant,
   tvGrants,
   withTvGrants,
   writeHousehold,
@@ -241,14 +243,15 @@ const installationHash = (value: string) =>
     : engineError('invalid_usage', 'Confira o aparelho.')
 
 type Entering = {
-  readonly kind: 'shared' | 'receiver' | 'paired'
+  readonly target: boolean
+  readonly shared: boolean
   readonly installation?: string
 }
 
 const issueDevice = Effect.fnUntraced(function* (
   h: Household,
   today: string,
-  { kind, installation }: Entering,
+  { target, shared, installation }: Entering,
 ) {
   const deviceToken =
     h.slug + '.' + crypto.randomBytes(32).toString('base64url')
@@ -265,10 +268,12 @@ const issueDevice = Effect.fnUntraced(function* (
   grants.set(id, {
     hash: digest(deviceToken),
     pairedOn: today,
-    target: kind === 'receiver',
-    shared: kind === 'shared',
+    target,
+    shared,
     ...(name && { name }),
     ...(phone && { installation: phone }),
+    // Each remote is brought again (#3035), to the TV and by the phone alike.
+    remotes: new Map(),
   })
   yield* writeHousehold(withTvGrants(h, grants))
   return { deviceToken, id }
@@ -282,10 +287,7 @@ export const pairTv = Effect.fnUntraced(function* (
   yield* signedIn
   const today = yield* requestToday
   return yield* change(household, 'pair TV', (h) =>
-    issueDevice(h, today, {
-      kind: target ? 'receiver' : 'paired',
-      installation,
-    }),
+    issueDevice(h, today, { target, shared: false, installation }),
   )
 })
 
@@ -419,6 +421,97 @@ export const nameDevice = Effect.fnUntraced(function* (
   )
 })
 
+/** What the remotes call a TV: with the end of its id when another of the Casa
+ * has its name, as Aparelhos and the TV's own page show it. */
+function tvName(
+  grants: ReadonlyMap<string, TvGrant>,
+  id: string,
+  name: string,
+) {
+  const twin = [...grants].some(
+    ([other, grant]) => other !== id && grant.target && grant.name === name,
+  )
+  return twin ? name + ' · ' + id.slice(-4).toUpperCase() : name
+}
+
+/** The phones and browsers this TV remembers (#3035), each by its name now, and who
+ * is in the Casa, for the checks of its live connection. */
+export const tvRemotes = Effect.fnUntraced(function* (token: string) {
+  const { h, id, all, deviceName } = yield* paired(token)
+  const grants = tvGrants(h)
+  const names = new Map(all.map((p) => [p.slug, p.name]))
+  return {
+    id,
+    household: h.slug,
+    ...(deviceName && { deviceName: tvName(grants, id, deviceName) }),
+    members: all.map((p) => p.slug),
+    remotes: [...(grants.get(id)?.remotes ?? [])].flatMap(
+      ([remote, { person }]) => {
+        const owner = names.get(person)
+        const phone = grants.get(remote)
+        if (owner === undefined || !(phone || isBrowserRemote(remote)))
+          return []
+        const name = phone
+          ? (phone.name ?? 'Celular de ' + owner)
+          : 'Navegador de ' + owner
+        return [{ id: remote, name, person }]
+      },
+    ),
+  }
+})
+
+const changeRemotes = Effect.fnUntraced(function* (
+  token: string,
+  message: string,
+  edit: (
+    remotes: Map<string, RemoteGrant>,
+    casa: { h: Household; grants: ReadonlyMap<string, TvGrant>; id: string },
+  ) => boolean,
+) {
+  yield* (yield* DataStore).transactionFiles(
+    { author: ENGINE_AUTHOR, message },
+    Effect.fnUntraced(function* () {
+      const { h, id } = yield* paired(token)
+      const grants = tvGrants(h)
+      const grant = grants.get(id)
+      if (!grant) return yield* denied()
+      const remotes = new Map(grant.remotes)
+      if (!edit(remotes, { h, grants, id })) return yield* invalid()
+      grants.set(id, { ...grant, remotes })
+      yield* writeHousehold(withTvGrants(h, grants))
+    }),
+  )
+  return yield* tvRemotes(token)
+})
+
+/** The TV of `token` accepts the phone or the browser from now on, brought by
+ * `person`. */
+export const rememberRemote = Effect.fnUntraced(function* (
+  token: string,
+  remote: string,
+  person: string,
+) {
+  const addedOn = yield* requestToday
+  return yield* changeRemotes(
+    token,
+    'remember remote',
+    (remotes, { h, grants, id }) => {
+      const grant = grants.get(remote)
+      const phone = remote !== id && grant?.target === false
+      if (!(phone || isBrowserRemote(remote)) || !h.members.includes(person))
+        return false
+      remotes.set(remote, { person, addedOn })
+      return true
+    },
+  )
+})
+
+export const forgetRemote = (token: string, remote: string) =>
+  changeRemotes(token, 'forget remote', (remotes) => {
+    remotes.delete(remote)
+    return true
+  })
+
 export const tvProfiles = Effect.fnUntraced(function* (token: string) {
   const { h, all, locked, id, target, deviceName } = yield* paired(token)
   // The Termos de reprodução (#2611): the device asks a profile in `pending` before its first play.
@@ -536,6 +629,7 @@ const sharedHousehold = Effect.fnUntraced(function* (access: HouseholdAccess) {
 export const signInDevice = Effect.fnUntraced(function* (
   identifier: string,
   password: string,
+  target = false,
   installation?: string,
 ) {
   const access = yield* signInHousehold(identifier, password)
@@ -544,7 +638,11 @@ export const signInDevice = Effect.fnUntraced(function* (
     { author: ENGINE_AUTHOR, message: 'sign in Casa device' },
     Effect.fnUntraced(function* () {
       const h = yield* sharedHousehold(access)
-      return yield* issueDevice(h, today, { kind: 'shared', installation })
+      return yield* issueDevice(h, today, {
+        target,
+        shared: true,
+        installation,
+      })
     }),
   )
 })

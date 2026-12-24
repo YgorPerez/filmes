@@ -1,3 +1,5 @@
+import { useNavigate } from '@tanstack/react-router'
+import { useQueryClient } from '@tanstack/react-query'
 import { KIND_WORDS } from '@filmes/finder/kind-choices'
 import { rateModeSubmit, rateSubmit } from '#/content/people-mutations'
 import { MutationForm, PostAnswers } from '#/ui/post-form'
@@ -5,7 +7,7 @@ import {
   ratingField,
   type RatingRefusal,
   seenField,
-  RATING_MODE_PATH,
+  rateFromHref,
   RATING_MODE_SEND,
   ratingModeHref,
   exploreModeHref,
@@ -14,6 +16,7 @@ import {
   type RatingModeSearch,
   type GallerySearch,
 } from '#/content/gallery-search'
+import { exploreHref, type ExploreRouteSearch } from '#/content/explore-search'
 import {
   digitRating,
   GALLERY_RATING,
@@ -28,6 +31,7 @@ import type { FilmMatch, FilmCard, RatingQueue } from '@filmes/engine'
 import {
   lazy,
   Suspense,
+  use,
   useEffect,
   useRef,
   useState,
@@ -55,24 +59,36 @@ import {
   useMutationSubmit,
   type Answered,
   usePostedFeedback,
-  useBeforeUnload,
-  useLeaveQuestion,
 } from './mutation-submit'
+import { RATINGS } from './import-status'
+import { Toast, ToastRegion } from './ds/toast'
 import {
-  RATINGS,
-  lastTaken,
   loadDraft,
-  parseDraft,
   saveDraft,
-  sending,
-  settle,
   storedDraft,
   subscribeDraft,
+  parseDraft,
+  type Draft,
+} from './rating-draft'
+import {
+  lastTaken,
+  sending,
+  settle,
   undoLast,
   withoutRating,
   withRating,
-  type Draft,
-} from './import-status'
+} from './rating-draft-edits'
+import {
+  useGalleryRatingDraft,
+  type GalleryRatingDraft,
+} from './gallery-rating-draft'
+import {
+  GridRate,
+  NO_MARKS,
+  type PendingDraft,
+  type RatedFilm,
+} from './grid-rate'
+import { stampSeen } from './gallery-stamp'
 import { Chip } from './ds/chip'
 import { PageHeader } from './ds/page-header'
 import { Screen } from './ds/page-head'
@@ -111,9 +127,6 @@ import { PERSON_CHILD_AGE } from './account-labels'
 // `nota.<tt…>` for each Nota and `visto.<tt…>` for each "Vi, sem nota", to `action`, which writes it all in one
 // commit. A piece of its own, so the per-Session "Quem já viu?" grid (#543) can take it. Dar notas shows it only with
 // something to save, her Notas' count under it (#1558).
-
-/** The films the Dono marked, not written yet: a Nota or "seen". */
-type PendingDraft = Readonly<Record<string, number | 'seen'>>
 
 function RatingPending({
   draft,
@@ -778,7 +791,7 @@ function RatingModeLink() {
       <h2 className="text-title-s">{ratingMode.title}</h2>
       <p className="text-body-m text-pretty text-fg-2">{ratingMode.text}</p>
       <AppLink
-        href={RATING_MODE_PATH}
+        href={rateFromHref()}
         className={buttonClass({ variant: 'secondary' })}
       >
         {ratingMode.link}
@@ -1137,27 +1150,16 @@ function CardDetails({
   )
 }
 
-/** Where the way back goes when the app does not know the way in: the
- * page of the Pessoa she rates for (#1102), else Explorar. A filter
- * reloads the page with the same `pessoa=`, so the way back never falls
- * to Explorar under her. */
-const ratingBack = (view: { person: string; name: string; self: boolean }) =>
-  view.self
-    ? BACK_TO_EXPLORE
-    : { href: `/pessoas/${view.person}`, label: view.name }
-
-// The Galeria's rating mode (#569, map #452): the films a Pessoa has not seen, most voted first, with the Galeria's
+// The page where the Dono rates for another Pessoa (#569, map #452): the films she has not seen, most voted first, with the Galeria's
 // filters. A tap on a poster opens the strip of stars at the foot of the screen; a Nota (seen is said with one, #1542)
 // goes to the draft, which "Pronto" writes in one commit. "Não vi" is no Fact: the film leaves the grid for that
-// Pessoa in this browser only (localStorage, so the page works without it). When the Dono rates for herself, her
-// Notas wait in the one draft Dar notas keeps too (#923): a Nota given there is pending here, and this Pronto writes
-// it. Anything in the draft, hers in the shared one too, asks before she leaves (#968): the browser's own question
-// here, the route's for its links; the count of her Notas says apart the ones not written yet. The grid grows as it
-// scrolls, as the Galeria's (#894). Redrawn on the design system in #992: the way back to Explorar above the title
-// (the foot hides the tabs on the phone), whose Notas and how many, then the grid of posters.
-// Dar notas is this page (#1508): Explorar in rating mode, with its title search, shelves, quick filters and order,
-// every link to this page. Its own shelf, Sagas, opens the Sagas picker (`sagas`, the SagaPicker) in place of the
-// grid; any other filter or shelf goes back to the grid.
+// Pessoa in this browser only (localStorage, so the page works without it). Anything in the draft asks before the
+// Dono leaves (#968): the browser's own question here, the route's for its links; the count of the Notas says apart
+// the ones not written yet. The grid grows as it scrolls, as the Galeria's (#894). Redrawn on the design system in
+// #992: the way back to the Pessoa's page above the header (the foot hides the tabs on the phone), whose Notas and how
+// many, then the grid of posters. It has Explorar's header (#1508), every link to this page. Its own shelf, Sagas,
+// opens the Sagas picker (`sagas`, the SagaPicker) in place of the grid; any other filter or shelf goes back to the
+// grid. The Dono's own Notas have no page: they are a state of Explorar's grid (#3174, `RateFoot`).
 
 type Film = GalleryView['films'][number]
 
@@ -1270,87 +1272,6 @@ function Answer({ search }: { search: RatingModeSearch }) {
 
 type Page = Extract<RatingModeView, { kind: 'page' }>
 
-/** Her Notas in the shared draft, by film; none when the Dono rates for
- * someone else, or before the page is on. */
-function useSharedRatings(person: string, shared: boolean) {
-  const stored = useSyncExternalStore(
-    subscribeDraft,
-    () => (shared ? storedDraft(person) : null),
-    () => null,
-  )
-  const ratings: Record<string, number> = {}
-  for (const [id, entry] of Object.entries(parseDraft(stored).ratings))
-    ratings[id] = entry.rating
-  return ratings
-}
-
-/** `draft` less the marks `gone` has as they are. */
-const without = (draft: PendingDraft, gone: PendingDraft): PendingDraft =>
-  Object.fromEntries(
-    Object.entries(draft).filter(([film, value]) => gone[film] !== value),
-  )
-
-/** The draft and the strip: which film is open, and what each holds. Her
- * own Notas go to the shared draft (`shared`); the rest stays here. Pronto's
- * answer (`settled`) takes the written Notas out of the shared draft. */
-function useGalleryRatingDraft(
-  person: string,
-  shared: boolean,
-  settled: 'written' | 'refused' | undefined,
-  pessoa: string | undefined,
-) {
-  // Leaving Dar notas, or for another Pessoa's, with a draft asks first
-  // (#968); a filter stays on this page and keeps the draft (#1977).
-  const onUnsaved = useLeaveQuestion(
-    GALLERY_RATING.leave,
-    (next) => String(next.avaliar) !== '1' || next.pessoa !== pessoa,
-  )
-  const ratings = useSharedRatings(person, shared)
-  const [local, setLocal] = useState<PendingDraft>({})
-  const [open, setOpen] = useState<Film | null>(null)
-  const sent = useRef(false)
-  useEffect(() => {
-    if (shared && settled)
-      saveDraft(person, settle(loadDraft(person), settled === 'written'))
-  }, [person, shared, settled])
-  const mark = (film: Film, value: number | 'seen' | null) => {
-    const next = { ...local }
-    if (shared && typeof value === 'number') {
-      const drafted = { ...film, year: film.year ?? null }
-      saveDraft(person, withRating(loadDraft(person), drafted, value))
-      delete next[film.id]
-    } else {
-      if (shared) saveDraft(person, withoutRating(loadDraft(person), film.id))
-      if (value === null) delete next[film.id]
-      else next[film.id] = value
-    }
-    setLocal(next)
-    setOpen(null)
-    // What is left to save, told as it changes: her shared Notas (as just
-    // saved) and the rest kept here.
-    const kept = shared ? Object.keys(loadDraft(person).ratings).length : 0
-    onUnsaved(kept + Object.keys(next).length > 0)
-  }
-  const send = () => {
-    sent.current = true
-    if (shared) saveDraft(person, sending(loadDraft(person)))
-    onUnsaved(false)
-  }
-  // What was written leaves the draft kept here: a mark made since stays.
-  const written = (gone: PendingDraft) => {
-    sent.current = false
-    setLocal((now) => without(now, gone))
-  }
-  const draft: PendingDraft = { ...ratings, ...local }
-  const unsaved = Object.keys(draft).length > 0
-  useBeforeUnload(unsaved, sent)
-  useEffect(() => {
-    onUnsaved(unsaved && !sent.current)
-  }, [onUnsaved, unsaved])
-  const given = Object.values(draft).filter((v) => v !== 'seen').length
-  return { draft, given, open, setOpen, mark, send, written }
-}
-
 function Grid({
   films,
   draft,
@@ -1360,7 +1281,7 @@ function Grid({
 }: {
   films: readonly Film[]
   draft: PendingDraft
-  open: Film | null
+  open: RatedFilm | null
   onOpen: (film: Film) => void
   onEnd?: () => void
 }) {
@@ -1390,7 +1311,7 @@ const progressOf = (view: Page, given: number) =>
   GALLERY_RATING.progress(view.rated, view.needed, view.self, given)
 
 /** The one line between the header and the posters (#2970): whose taste,
- * when it is not hers, how many Notas are missing, and the way to bring them
+ * how many Notas are missing, and the way to bring them
  * from another site (#1538), whose page has every source. While something
  * waits for Pronto the count is in the bar at the foot, and here it keeps
  * its room, hidden: with the grid in the first screen (#1596) the page sits
@@ -1400,11 +1321,7 @@ function RatingLine({ view, drafting }: { view: Page; drafting: boolean }) {
   return (
     <div className="flex items-center gap-3 text-caption text-fg-2">
       <div className="min-w-0 flex-1">
-        {!view.self && (
-          <p className="text-control-m text-fg">
-            {GALLERY_RATING.as(view.name)}
-          </p>
-        )}
+        <p className="text-control-m text-fg">{GALLERY_RATING.as(view.name)}</p>
         <p
           className={cx('tabular-nums', drafting && 'invisible')}
           aria-hidden={drafting || undefined}
@@ -1489,35 +1406,29 @@ function AgeAsk({ view }: { view: Page }) {
   )
 }
 
-/** The strip of the open film and the pending count, at the foot. */
 const RatingFilmSheet = lazy(async () => ({
   default: (await import('./film-sheet')).GalleryFilmSheet,
 }))
 
-function Foot({
+/** The stars of the title she tapped, and its sheet. */
+function OpenStars({
   name,
-  state,
-  action,
+  state: { draft, open, setOpen, mark },
   hide,
-  sagaPending,
-  progress,
 }: {
   name: string
-  state: ReturnType<typeof useGalleryRatingDraft>
-  action: string
-  hide: (film: string) => void
-  sagaPending: number
-  /** Her Notas against the ruler's minimum, with the draft's apart. */
-  progress: string
+  state: GalleryRatingDraft
+  /** Takes a "Não vi" out of the list; without it, "Não vi" only takes back
+   * what waits for Pronto. */
+  hide: ((film: string) => void) | undefined
 }) {
-  const { draft, open, setOpen, mark, send, written } = state
-  const [details, setDetails] = useState<string | null>(null)
-  // The bar shows only with something to save, or an open strip (#1558):
-  // no dead Pronto over the grid's last row.
-  const drafting = Object.keys(draft).length > 0 || sagaPending > 0
-  if (!open && !drafting) return null
+  const [details, setDetails] = useState<RatedFilm | null>(null)
+  const skip = (film: RatedFilm) => {
+    mark(film, null)
+    hide?.(film.id)
+  }
   return (
-    <div data-action-bar="" className={FOOT}>
+    <>
       {open && (
         <RatingStrip
           key={open.id}
@@ -1525,17 +1436,63 @@ function Foot({
           value={draft[open.id] ?? open.seen ?? undefined}
           onRate={(n) => mark(open, n)}
           onSeen={() => mark(open, 'seen')}
-          onSkip={() => {
-            mark(open, null)
-            hide(open.id)
-          }}
-          onDetails={() => setDetails(open.id)}
+          onSkip={hide || open.id in draft ? () => skip(open) : undefined}
+          onDetails={() => setDetails(open)}
           onClose={() => setOpen(null)}
         />
       )}
+      <Suspense fallback={null}>
+        {details !== null && (
+          <RatingFilmSheet
+            id={details.id}
+            kind={details.kind}
+            onClose={() => setDetails(null)}
+          />
+        )}
+      </Suspense>
+    </>
+  )
+}
+
+/** The strip of the open film and the pending count, at the foot. */
+function Foot({
+  name,
+  state,
+  action,
+  hide,
+  sagaPending = 0,
+  progress,
+  refusal,
+  onAnswered,
+}: {
+  name: string
+  state: GalleryRatingDraft
+  action: string
+  hide?: (film: string) => void
+  sagaPending?: number
+  /** Her Notas against the ruler's minimum, with the draft's apart. */
+  progress?: string
+  /** Why the last Pronto wrote nothing. */
+  refusal?: ReactNode
+  /** Pronto's answer, once the page has it. */
+  onAnswered?: (gone: PendingDraft, written: boolean) => void
+}) {
+  const { draft, open, send, answered } = state
+  // The bar shows only with something to save, or an open strip (#1558):
+  // no dead Pronto over the grid's last row.
+  const drafting = Object.keys(draft).length > 0 || sagaPending > 0
+  if (!open && !drafting && !refusal) return null
+  return (
+    <div data-action-bar="" className={FOOT}>
+      {refusal}
+      <OpenStars name={name} state={state} hide={hide} />
       {drafting && (
         <PostAnswers
-          onAnswer={(to) => /[?&]feito=/.test(to) && (() => written(draft))}
+          onAnswer={(to) => () => {
+            const written = /[?&]feito=/.test(to)
+            answered(draft, written)
+            onAnswered?.(draft, written)
+          }}
         >
           <RatingPending
             draft={draft}
@@ -1546,12 +1503,64 @@ function Foot({
           />
         </PostAnswers>
       )}
-      <Suspense fallback={null}>
-        {details !== null && (
-          <RatingFilmSheet id={details} onClose={() => setDetails(null)} />
-        )}
-      </Suspense>
     </div>
+  )
+}
+
+/** Pronto posts with the page's address, which it comes back to. */
+const actionOf = (search: ExploreRouteSearch) => {
+  const { feito: _, vistos: __, erro: ___, ...rest } = search
+  const query = exploreHref(rest).split('?')[1]
+  return RATING_MODE_SEND + (query ? `?${query}` : '')
+}
+
+/** The foot of her own Dar notas (#3174), over Explorar's lists: the stars of
+ * the open title, the Pronto bar while something waits, and what Pronto
+ * answered, none of it over the posters. */
+export function RateFoot({
+  owner,
+  search,
+}: {
+  owner: { person: string; name: string }
+  /** The page's address, which also says what Pronto did. */
+  search: ExploreRouteSearch
+}) {
+  const client = useQueryClient()
+  const { marks, setMarks } = use(GridRate)!
+  const state = useGalleryRatingDraft(
+    owner.person,
+    true,
+    [marks, setMarks],
+    (next) => next.pessoa !== undefined,
+  )
+  const [closed, close] = useState(false)
+  return (
+    <>
+      <Foot
+        name={owner.name}
+        state={state}
+        action={actionOf(search)}
+        refusal={
+          search.erro && (
+            <Notice tone="alert">{GALLERY_RATING.refusals[search.erro]}</Notice>
+          )
+        }
+        onAnswered={(gone, written) => {
+          close(false)
+          if (written) stampSeen(client, gone)
+        }}
+      />
+      {search.feito !== undefined && !closed && (
+        <ToastRegion>
+          <Toast
+            tone="ok"
+            message={GALLERY_RATING.written(search.feito, search.vistos)}
+            closeAfter={8000}
+            onClose={() => close(true)}
+          />
+        </ToastRegion>
+      )}
+    </>
   )
 }
 
@@ -1563,7 +1572,7 @@ function Films({
   hasMore,
 }: {
   films: readonly Film[]
-  state: ReturnType<typeof useGalleryRatingDraft>
+  state: GalleryRatingDraft
   more?: MorePages
   hasMore: boolean
 }) {
@@ -1617,13 +1626,11 @@ type RatingPageProps = {
   sagaPending?: number
 }
 
-/** The way back (#1977), only for a page she really came from (Meu gosto) or
- * the Pessoa she rates for: the row's own button leads to Explorar. */
+/** The way back to the page of the Pessoa she rates for (#1102), when the app
+ * does not know the way in. */
 function RatingBack({ view }: Pick<RatingPageProps, 'view'>) {
-  const back = useBack(ratingBack(view))
-  const toExplore =
-    back.href.split(/[?#]/)[0] === BACK_TO_EXPLORE.href && view.self
-  return toExplore ? null : <ScreenBackLink back={back} />
+  const back = useBack({ href: `/pessoas/${view.person}`, label: view.name })
+  return <ScreenBackLink back={back} />
 }
 
 /** Dar notas' addresses for `search` (#1977): its filters, with the
@@ -1692,9 +1699,9 @@ function RatingPage(props: RatingPageProps) {
   const { view, gallery, more, search, sagas, sagaPending = 0 } = props
   const state = useGalleryRatingDraft(
     view.person,
-    view.self,
-    search.feito !== undefined ? 'written' : search.erro && 'refused',
-    search.pessoa,
+    false,
+    useState(NO_MARKS),
+    (next) => String(next.avaliar) !== '1' || next.pessoa !== search.pessoa,
   )
   const [hidden, hide] = useHidden(view.person)
   const drafting = Object.keys(state.draft).length > 0 || sagaPending > 0
@@ -1780,24 +1787,21 @@ function GalleryRatingScreen({
   )
 }
 
-/** Dar notas in Explorar (#1977): its pages, the Sagas shelf and the
- * screen, loaded with this module only in the rating mode. */
+/** Rating for another Pessoa (#1977): its pages, the Sagas shelf and the
+ * screen, loaded with this module only then. */
 export function RatingMode({
   search,
   arrivals,
-  onSearch,
 }: {
   search: RatingModeSearch
   arrivals: boolean
-  onSearch: (next: RatingModeSearch, replace?: boolean) => void
 }) {
+  const navigate = useNavigate({ from: '/explorar' })
   const list = useListPages(ratingModeQuery(search))
   const first = list.pages[0] ?? { kind: 'unavailable' as const }
   // The opened saga's films, counted in the Pronto bar (#1513).
   const [sagaPending, setSagaPending] = useState(0)
-  const sagas = useOwnerSagas(
-    first.kind === 'page' && !first.self ? first.person : undefined,
-  )
+  const sagas = useOwnerSagas(first.kind === 'page' ? first.person : undefined)
   return (
     <GalleryRatingScreen
       arrivals={arrivals}
@@ -1807,13 +1811,15 @@ export function RatingMode({
       )}
       more={list}
       search={search}
-      onSearch={onSearch}
+      onSearch={(next, replace) =>
+        void navigate({ search: { ...next, avaliar: 1 }, replace })
+      }
       sagas={
         first.kind === 'page' && (
           <SagaPicker
             key={first.person}
             {...sagas}
-            name={first.self ? undefined : first.name}
+            name={first.name}
             stayOnPage
             onPending={setSagaPending}
           />

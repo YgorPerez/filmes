@@ -1,6 +1,6 @@
 import type { PlaybackProfile } from '@filmes/engine'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
-import { discoveryGroups } from '@filmes/finder/filter-options'
+import { discoveryGroups } from '@filmes/finder/filter-groups'
 import { gallerySearch } from '@filmes/finder/filter-query'
 import type { TitlePage } from '@filmes/finder/title-page'
 import type { SharedHouseholdView } from '#/content/shared-household'

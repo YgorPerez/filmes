@@ -126,10 +126,13 @@ export function invitationStep(
   return '/participar' + step + '?' + params
 }
 
-export function readInvitation(url: string) {
-  return url.startsWith('finder://')
-    ? invitationPath(url.slice('finder:/'.length))
-    : null
+/** The guest's page a link opens: as `finder://`, or at the site's own
+ * address, from the phone's camera or the scanner (#3038). */
+export function readInvitation(url: string, origin: string) {
+  for (const base of ['finder:/', origin])
+    if (url.startsWith(base + '/'))
+      return invitationPath(url.slice(base.length))
+  return null
 }
 
 export function guestSession(

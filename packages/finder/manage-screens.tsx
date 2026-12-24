@@ -62,6 +62,7 @@ export function administrationPage(
       account={account}
       id={screen.id}
       code={screen.code}
+      approval={screen.approval}
       personal={screen.personal}
       inUse={screen.menu?.back?.chooser.person}
       section={screen.section}
