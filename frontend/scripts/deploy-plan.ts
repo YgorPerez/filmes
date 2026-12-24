@@ -244,6 +244,9 @@ const NODE_USER = '1000:1000'
 /** Goes on the `ssh` command line: only a SHA passes. */
 const SHA = /^[0-9a-f]{7,40}$/
 
+/** The image's digest, on the same command line. */
+const DIGEST = /^sha256:[0-9a-f]{64}$/
+
 /** A database version's name, which becomes `db/<version>.sqlite` on the VPS
  * and goes into the scripts. No dot, so `<version>.sqlite-wal` and
  * `<version>.sqlite.part` belong to it unambiguously. */
@@ -303,19 +306,28 @@ export function prologue(paths: VpsPaths = ON_VPS) {
 
 /** The Nginx reload on the swap. The reload starts new workers, which
  * already talk to the new port, and the old ones finish the requests they
- * had. Waits for their PIDs to exit, up to 30 s, before stopping the old
- * container: stopping before gives 502. */
-function reloadNginx(pid: string) {
-  return `OLD=$(pgrep -P "$(cat ${pid})" || true)
-systemctl reload nginx
-for i in $(seq 1 300); do
-  ALIVE=0
-  for P in $OLD; do
-    if [ -d "/proc/$P" ]; then ALIVE=1; fi
+ * had. `drain_nginx` waits for their PIDs, kept in `draining`, to exit, up to
+ * 30 s, before the old container stops: stopping before gives 502. */
+function nginxHelpers(pid: string) {
+  return String.raw`reload_nginx() {
+  pgrep -P "$(cat ${pid})" >> draining || true
+  systemctl reload nginx
+}
+pass_to_new() {
+  docker update --cpu-shares ${APP_CPU_SHARES.live} "$NEW" >/dev/null || echo "Warning: the live app keeps the CPU weight of the warm-up." >&2
+  reload_nginx
+}
+drain_nginx() {
+  for i in $(seq 1 300); do
+    ALIVE=0
+    for P in $(cat draining 2>/dev/null || true); do
+      if [ -d "/proc/$P" ]; then ALIVE=1; fi
+    done
+    if [ "$ALIVE" = 0 ]; then break; fi
+    sleep 0.1
   done
-  if [ "$ALIVE" = 0 ]; then break; fi
-  sleep 0.1
-done`
+  rm -f draining
+}`
 }
 
 /** The previous image stays, to roll back to it, and the ones before it go.
@@ -329,19 +341,21 @@ const LOCK = String.raw`exec 9>publish.lock
 flock -w 600 9 || { echo "Another deploy has been running on the VPS for 10 min." >&2; exit 1; }`
 
 /** The image, pulled from the registry and tagged `filmes-app:sha-<sha>`,
- * the name the swap, the rollback and `db:publish` know; the registry's tag
- * goes, so `docker images` keeps one name per image. The static assets
+ * the name the swap, the rollback and `db:publish` know. With the digest
+ * `image-ready.ts` checked, only that image is pulled, wherever the tag points
+ * by then. The registry's name goes, so `docker images` keeps one name per image. The static assets
  * Nginx serves come out of it into `upload/public`, for the swap: the image
  * is the only source of what goes live. */
-function pullImage(sha: string) {
+function pullImage(sha: string, digest?: string) {
   const { container, registry, registrySettings } = APP
+  const source = digest ? `${registry}@${digest}` : `${registry}:sha-${sha}`
   return String.raw`${LOCK}
 ARCH=$(uname -m)
 [ "$ARCH" = x86_64 ] || { echo "The image is built for linux/amd64, and the VPS is $ARCH; what was live stays." >&2; exit 1; }
 rm -rf upload/public
-docker pull -q ${registry}:sha-${sha} >/dev/null || { echo "Could not pull ${registry}:sha-${sha}; what was live stays. If the package is private, make it public: ${registrySettings}" >&2; exit 1; }
-docker tag ${registry}:sha-${sha} ${container}:sha-${sha}
-docker rmi ${registry}:sha-${sha} >/dev/null
+docker pull -q ${source} >/dev/null || { echo "Could not pull ${source}; what was live stays. If the package is private, make it public: ${registrySettings}" >&2; exit 1; }
+docker tag ${source} ${container}:sha-${sha}
+docker rmi ${source} >/dev/null
 ASSETS=$(docker create ${container}:sha-${sha})
 docker cp "$ASSETS:/app/public" upload/public
 docker rm "$ASSETS" >/dev/null
@@ -694,11 +708,10 @@ if [ -n "$DB" ]; then
 fi`
 }
 
-function swapConfig(paths: VpsPaths, withConfig: boolean) {
+function swapConfig(paths: VpsPaths) {
   const { vhost, config, sitesEnabled } = paths
   const targets = config.map(([, target]) => `"${target}"`).join(' ')
-  const install = withConfig
-    ? String.raw`install -d -m 755 ${paths.hostFolders.join(' ')}
+  const install = String.raw`install -d -m 755 ${paths.hostFolders.join(' ')}
 if [ -d upload/public ]; then cp -a upload/public/. "${paths.public}/"; fi
 for FILE in ${targets}; do
   if [ -f "$FILE" ]; then cp -a "$FILE" "$FILE.previous"; else rm -f "$FILE.previous"; fi
@@ -707,13 +720,10 @@ ${config.map(([name, target]) => `install -o root -g root -m 644 upload/${name} 
 ln -sfn "${vhost}" ${sitesEnabled}/filmes.conf
 # The temporary vhost from prepare-vps.sh has already done its job.
 rm -f ${sitesEnabled}/filmes-acme.conf`
-    : ''
-  const undo = withConfig
-    ? String.raw`  for FILE in ${targets}; do
+  const undo = String.raw`  for FILE in ${targets}; do
     if [ -f "$FILE.previous" ]; then mv -f "$FILE.previous" "$FILE"; else rm -f "$FILE"; fi
   done
   if [ ! -f "${vhost}" ]; then rm -f ${sitesEnabled}/filmes.conf; fi`
-    : ''
   return { install, undo }
 }
 
@@ -861,14 +871,32 @@ const KEEP_LOG = String.raw`keep_log() {
   ) || echo "Warning: the log of $1 was not kept." >&2
 }`
 
+/** Asks the new container on `$PORT` until it answers, in `$UP`. */
+const WAIT_FOR_NEW = String.raw`wait_for_new() {
+  # With a database, the probe is /saude, which opens it: code of another
+  # schema than the database's says banco-desatualizado and is refused at once.
+  # It says aquecendo while the new app warms up, a minute or more of a held
+  # event loop on the VPS's one vCPU (#1798): Nginx stays on the old one until
+  # ok. Before the first db:publish there is none, and / is enough.
+  PROBE=/saude
+  [ -n "$DB" ] || PROBE=/
+  UP=0
+  for i in $(seq 1 ${PROBE_TRIES}); do
+    ANSWER=$(curl -s -H 'Host: ${APP.host}' -H 'X-Forwarded-Proto: https' -w ' %{http_code}' "http://127.0.0.1:$PORT$PROBE" 2>/dev/null || true)
+    case "$ANSWER" in
+      *' 200') UP=1; break ;;
+      banco-desatualizado*) UP=outdated; break ;;
+    esac
+    sleep 2
+  done
+}`
+
 /** Starts the new container and waits until it is warm. Then it says how long
  * that took and what the engine timed of it, for the deploy's log. */
 function startAndProbe(paths: VpsPaths) {
-  const { container, ports, host } = APP
+  const { container, ports } = APP
   return String.raw`LIVE=$(grep -o '127\.0\.0\.1:[0-9]*' "$INCLUDE" 2>/dev/null | head -n 1 | cut -d: -f2 || true)
 if [ "$LIVE" = "${ports[0]}" ]; then PORT=${ports[1]}; else PORT=${ports[0]}; fi
-NEW=${container}-next
-${KEEP_LOG}
 probe_new_container() {
   docker rm -f "$NEW" >/dev/null 2>&1 || true
   docker network inspect ${ADDONS.network} >/dev/null 2>&1 || docker network create ${ADDONS.network} >/dev/null
@@ -881,22 +909,7 @@ probe_new_container() {
     --cpu-shares ${APP_CPU_SHARES.warming} \
     --network ${ADDONS.network} -v ${paths.data}:/data \
     -p "127.0.0.1:$PORT:3000" "${container}:sha-$SHA" >/dev/null
-  # With a database, the probe is /saude, which opens it: code of another
-  # schema than the database's says banco-desatualizado and is refused at once.
-  # It says aquecendo while the new app warms up, a minute or more of a held
-  # event loop on the VPS's one vCPU (#1798): Nginx stays on the old one until
-  # ok. Before the first db:publish there is none, and / is enough.
-  PROBE=/saude
-  [ -n "$DB" ] || PROBE=/
-  UP=0
-  for i in $(seq 1 ${PROBE_TRIES}); do
-    ANSWER=$(curl -s -H 'Host: ${host}' -H 'X-Forwarded-Proto: https' -w ' %{http_code}' "http://127.0.0.1:$PORT$PROBE" 2>/dev/null || true)
-    case "$ANSWER" in
-      *' 200') UP=1; break ;;
-      banco-desatualizado*) UP=outdated; break ;;
-    esac
-    sleep 2
-  done
+  wait_for_new
 }
 WARMING=$SECONDS
 probe_new_container
@@ -943,11 +956,97 @@ for FILE in ${paths.data}/db/*; do
 done`
 }
 
+/** What a container goes through once Nginx passes to it, and once it no
+ * longer does. */
+const PROMOTE_AND_RETIRE = String.raw`# Nginx already passes to the new container: it takes the app's name and the
+# pointers name its image and database. Each line may be the last one that
+# ran, and all of it runs again then.
+promote() {
+  if docker inspect "$NEW" >/dev/null 2>&1; then
+    if docker inspect ${APP.container} >/dev/null 2>&1; then docker rename ${APP.container} "$OLD"; fi
+    docker rename "$NEW" ${APP.container}
+  fi
+  LIVE_BEFORE=$(cat live 2>/dev/null || true)
+  if [ -n "$LIVE_BEFORE" ] && [ "$LIVE_BEFORE" != "$SHA" ]; then echo "$LIVE_BEFORE" > previous; fi
+  echo "$SHA" > live
+  if [ -n "$DB" ]; then
+    DB_BEFORE=$(cat db-live 2>/dev/null || true)
+    if [ -n "$DB_BEFORE" ] && [ "$DB_BEFORE" != "$DB" ]; then echo "$DB_BEFORE" > db-previous; fi
+    echo "$DB" > db-live
+  fi
+  rm -f switching
+}
+# The container Nginx left goes, once its requests are done.
+retire_old() {
+  docker inspect "$OLD" >/dev/null 2>&1 || return 0
+  drain_nginx
+  docker stop --timeout 30 "$OLD" >/dev/null || true
+  IMAGE=$(docker inspect -f '{{.Config.Image}}' "$OLD" || echo unknown)
+  keep_log "$OLD" "${'$'}{IMAGE#${APP.container}:}, replaced"
+  docker rm -f "$OLD" >/dev/null
+}`
+
+/** What the scripts that touch the app's containers share. */
+function swapHelpers(paths: VpsPaths) {
+  return String.raw`INCLUDE=${paths.include}
+NEW=${APP.container}-next
+OLD=${APP.container}-old
+${KEEP_LOG}
+${nginxHelpers(paths.nginxPid)}
+${WAIT_FOR_NEW}
+# The configuration of before, when Nginx refuses the new one.
+undo_switch() {
+  if [ -f "$INCLUDE.previous" ]; then mv -f "$INCLUDE.previous" "$INCLUDE"; else rm -f "$INCLUDE"; fi
+  if [ "$CONFIG" = 1 ]; then
+${swapConfig(paths).undo}
+  fi
+}
+${PROMOTE_AND_RETIRE}`
+}
+
+/** Ends what a deploy that died left halfway, before anything else touches
+ * the containers. `switching` says which one was going live, on which port:
+ * with the include already on that port, Nginx may pass to it at any reload,
+ * so the switch is finished, or undone when it does not answer or Nginx
+ * refuses it. Without this the next deploy would delete the container the
+ * visitors are on. */
+function settle() {
+  const { container } = APP
+  return String.raw`if [ -f switching ]; then
+  { read -r PORT; read -r CONFIG; read -r SHA; read -r DB; } < switching
+  if grep -q "127\.0\.0\.1:$PORT\$" "$INCLUDE" 2>/dev/null; then
+    UP=1
+    if docker inspect "$NEW" >/dev/null 2>&1; then wait_for_new; fi
+    if [ "$UP" = 1 ] && nginx -t 2>/dev/null; then
+      if docker inspect "$NEW" >/dev/null 2>&1; then pass_to_new; fi
+      promote
+      echo "Finished the swap to sha-$SHA, which another deploy left halfway."
+    else
+      undo_switch
+      if ! docker inspect ${container} >/dev/null 2>&1 && docker inspect "$OLD" >/dev/null 2>&1; then docker rename "$OLD" ${container}; fi
+      if nginx -t; then reload_nginx; drain_nginx; fi
+      keep_log "$NEW" "sha-$SHA, refused"
+      docker rm -f "$NEW" >/dev/null 2>&1 || true
+      echo "Undid the swap to sha-$SHA, which another deploy left halfway."
+    fi
+  fi
+  rm -f switching
+fi
+retire_old`
+}
+
+/** Only settles, before a rollback reads which deploy is the previous one. */
+export const settleScript = (paths: VpsPaths = ON_VPS) =>
+  `${LOCK}\n${swapHelpers(paths)}\n${settle()}\n`
+
 /** The swap with no downtime window. The new container starts on the pair's
  * free port, next to the old one, and Nginx only passes to it after it
- * answers. The old one stops after Nginx's old workers finish the requests
- * they had. If something fails before the reload, what was live stays live,
- * and so do `live` and `db-live`.
+ * answers. The new one then takes the app's name and the pointers, and the
+ * old one stops after Nginx's old workers finish the requests they had: here,
+ * or with `keepOld` in a later step (`retireOld`), so the live site is checked
+ * without waiting for it. If something fails before the reload, what was live
+ * stays live, and so do `live` and `db-live`; a script that dies after it is
+ * finished by the next one (`settle`).
  *
  * Every swap passes the database version: an app deploy keeps the live one
  * (or migrates a copy when `allowMigrate` is set and a migration path exists),
@@ -965,72 +1064,73 @@ function swapApp(
     withConfig,
     allowMigrate = false,
     allowRollbackDb = false,
+    keepOld = false,
   }: {
     image: Image
     database: Database
     withConfig: boolean
     allowMigrate?: boolean
     allowRollbackDb?: boolean
+    keepOld?: boolean
   },
   paths: VpsPaths,
 ) {
-  const { container } = APP
-  const { install, undo } = swapConfig(paths, withConfig)
+  const { container, host } = APP
   const prepareDatabase = allowMigrate
     ? prepareDatabaseForPublish(paths)
     : allowRollbackDb
       ? prepareDatabaseForRollback(paths)
       : ''
   return String.raw`${LOCK}
+${swapHelpers(paths)}
+${settle()}
 ${chooseImage(image)}
 docker image inspect "${container}:sha-$SHA" >/dev/null 2>&1 || { echo "The VPS does not have the image ${container}:sha-$SHA." >&2; exit 1; }
 ${chooseDatabase(database, paths)}
 ${prepareDatabase}
-INCLUDE=${paths.include}
 ${startAndProbe(paths)}
 mkdir -p "$(dirname "$INCLUDE")"
+CONFIG=${withConfig ? 1 : 0}
+printf '%s\n' "$PORT" "$CONFIG" "$SHA" "$DB" > switching.new
+mv -f switching.new switching
 if [ -f "$INCLUDE" ]; then cp -a "$INCLUDE" "$INCLUDE.previous"; else rm -f "$INCLUDE.previous"; fi
-${install}
+${withConfig ? swapConfig(paths).install : ''}
 printf '# 127.0.0.1:%s\nproxy_pass http://filmes_%s;\n' "$PORT" "$PORT" > "$INCLUDE"
 if ! nginx -t 2>${paths.nginxTOutput}; then
   cat ${paths.nginxTOutput} >&2
-  if [ -f "$INCLUDE.previous" ]; then mv -f "$INCLUDE.previous" "$INCLUDE"; else rm -f "$INCLUDE"; fi
-${undo}
+  undo_switch
+  rm -f switching
   keep_log "$NEW" "sha-$SHA, refused"
   docker rm -f "$NEW" >/dev/null
   if [ -n "${'$'}{MIGRATED_DB:-}" ]; then rm -f "${paths.data}/db/$MIGRATED_DB.sqlite"*; fi
   echo "nginx -t refused the new configuration; the old app stays live." >&2
   exit 1
 fi
-docker update --cpu-shares ${APP_CPU_SHARES.live} "$NEW" >/dev/null || echo "Warning: the live app keeps the CPU weight of the warm-up." >&2
-${reloadNginx(paths.nginxPid)}
-${finishSwap(paths)}`
-}
-
-function finishSwap(paths: VpsPaths) {
-  const { container, host } = APP
-  return String.raw`if docker inspect ${container} >/dev/null 2>&1; then
-  docker stop --timeout 30 ${container} >/dev/null || true
-  keep_log ${container} "sha-$(cat live 2>/dev/null || echo unknown), replaced"
-fi
-docker rm -f ${container} >/dev/null 2>&1 || true
-docker rename "$NEW" ${container}
-LIVE_BEFORE=$(cat live 2>/dev/null || true)
-if [ -n "$LIVE_BEFORE" ] && [ "$LIVE_BEFORE" != "$SHA" ]; then echo "$LIVE_BEFORE" > previous; fi
-echo "$SHA" > live
-if [ -n "$DB" ]; then
-  DB_BEFORE=$(cat db-live 2>/dev/null || true)
-  if [ -n "$DB_BEFORE" ] && [ "$DB_BEFORE" != "$DB" ]; then echo "$DB_BEFORE" > db-previous; fi
-  echo "$DB" > db-live
-fi
+pass_to_new
+promote
+echo "App sha-$SHA live on port $PORT${'$'}{DB:+, with the database $DB}, for ${host}."
 if [ -n "${'$'}{MIGRATED_DB:-}" ]; then
 ${pruneOlderDatabasesBody(paths)}
 fi
-${OLDER_IMAGES}
+${keepOld ? '' : `retire_old\n${cleanUp(paths)}`}`
+}
+
+/** The older images, the assets of the upload and the ones no page of the
+ * last month names. `$SHA` is the live one. */
+function cleanUp(paths: VpsPaths) {
+  return String.raw`${OLDER_IMAGES}
 rm -rf upload/public
 find "${paths.public}/assets" -type f -mtime +30 -delete 2>/dev/null || true
-echo "App sha-$SHA live on port $PORT${'$'}{DB:+, with the database $DB}, for ${host}."
 `
+}
+
+/** The end of a swap made with `keepOld`. */
+function retireOld(paths: VpsPaths) {
+  return String.raw`${LOCK}
+${swapHelpers(paths)}
+${settle()}
+SHA=$(cat live)
+${cleanUp(paths)}`
 }
 
 /** Adds Prowlarr's starting indexers, in a throwaway container of Comet's
@@ -1229,11 +1329,12 @@ function checkSha(sha: string) {
 
 /** Publishing the image `deploy.yml` pushed: the upload of the host
  * configuration, the pull, the volume, filmes-dados when its remote and key
- * are given, the swap, which installs the host configuration along with
- * it, and the addons (MediaFusion, then Comet and Prowlarr). The database
- * stays the live one. */
+ * are given, and the swap, which installs the host configuration along with
+ * it. The database stays the live one. The old container still runs at the
+ * end: `finishPlan` retires it, after the live site is checked. */
 export function publishPlan({
   sha,
+  digest,
   dataRepo: data,
   mediafusion,
   addons = {},
@@ -1242,6 +1343,8 @@ export function publishPlan({
   paths = ON_VPS,
 }: {
   sha: string
+  /** The digest of the image of `sha`; without it, what its tag names. */
+  digest?: string
   dataRepo?: DataRepo
   /** The private key the site signs the app's updates with (#2757); without
    * it the VPS keeps the one it has. */
@@ -1256,6 +1359,8 @@ export function publishPlan({
   paths?: VpsPaths
 }): Step[] {
   checkSha(sha)
+  if (digest !== undefined && !DIGEST.test(digest))
+    throw new Error(`"${digest}" is not an image digest.`)
   if (data) checkDataRepo(data)
   checkSettings(addons, mediafusion, updates)
   if (sourceMaps !== undefined && !/^[\w-]{32,}$/.test(sourceMaps))
@@ -1268,7 +1373,7 @@ export function publishPlan({
       upload: UPLOAD,
       script: 'rm -rf upload && mkdir -p upload',
     },
-    { name: 'Pull', script: pullImage(sha) },
+    { name: 'Pull', script: pullImage(sha, digest) },
     {
       name: 'Volume',
       script: volumeStep(paths, addons, mediafusion, sourceMaps),
@@ -1285,10 +1390,20 @@ export function publishPlan({
           database: 'live',
           withConfig: true,
           allowMigrate: true,
+          keepOld: true,
         },
         paths,
       ),
     },
+  ]
+}
+
+/** After `publishPlan`, with the new app live: the old container goes, and
+ * the addons follow (MediaFusion, then Comet and Prowlarr). A deploy that
+ * never gets here leaves the old container to the next swap. */
+export function finishPlan(paths: VpsPaths = ON_VPS): Step[] {
+  return [
+    { name: 'Retire', script: retireOld(paths) },
     { name: 'MediaFusion', script: `${LOCK}\n${mediafusionStep(paths)}` },
     { name: 'Addons', script: addonsStep(paths) },
   ]

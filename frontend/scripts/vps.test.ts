@@ -114,6 +114,8 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
       'Pull took N s.',
       'Volume took N s.',
       'Swap took N s.',
+      'Total: N s.',
+      'Retire took N s.',
       'MediaFusion took N s.',
       'Addons took N s.',
       'Total: N s.',
@@ -139,7 +141,7 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
     expect(kept).not.toContain('/sessoes/nova')
     const calls = vps.calls()
     const reload = calls.indexOf('systemctl reload nginx')
-    const stop = calls.indexOf('docker stop --timeout 30 filmes-app')
+    const stop = calls.indexOf('docker stop --timeout 30 filmes-app-old')
     expect(reload).toBeGreaterThan(-1)
     // The old one only stops after Nginx already passes to the new one.
     expect(stop).toBeGreaterThan(reload)
