@@ -1,8 +1,9 @@
 // How the server learns the Faixas do arquivo (#3314): from the first bytes of
-// a file Real-Debrid opened, else from Real-Debrid's own list. A failure is
-// never logged: its message may carry the link.
+// a file Real-Debrid opened, else from Real-Debrid's own list. Of a
+// failure only its kind is logged: its message may carry the link.
 import { knownTracks, recordTracks, type FileTracks } from './file-tracks'
 import { matroskaTracks, statedLanguage } from './matroska-tracks'
+import { AnswerError, outsideFailed } from './outside-failure'
 import { call, convertedTracks } from './real-debrid'
 
 /** How much of the start of a file is read, whatever its host sends. */
@@ -41,7 +42,7 @@ async function headerTracks(
       reply.headers.get('Content-Range')?.startsWith('bytes 0-'))
   if (!fromStart) {
     await reply.body?.cancel()
-    return undefined
+    throw new AnswerError(reply.status)
   }
   const tracks = matroskaTracks(await firstBytes(reply))
   return tracks && { source: 'header', ...tracks }
@@ -125,20 +126,25 @@ export async function learnTracks(
   const known = knownTracks([fileId]).get(fileId)
   if (known?.source === 'header') return known
   const reading = async (
+    operation: string,
     read: (signal: AbortSignal) => Promise<FileTracks | undefined>,
   ) => {
     const limit = AbortSignal.timeout(READ_MS)
     try {
       return await read(signal ? AbortSignal.any([limit, signal]) : limit)
-    } catch {
+    } catch (error) {
+      // Whoever asked gave up: nothing failed.
+      if (!signal?.aborted) outsideFailed('real-debrid', operation, error)
       return undefined
     }
   }
   const learned =
-    (await reading((limit) => headerTracks(url, limit))) ??
+    (await reading('file start', (limit) => headerTracks(url, limit))) ??
     known ??
     (download
-      ? await reading((limit) => providerTracks(key, download, limit))
+      ? await reading('file tracks', (limit) =>
+          providerTracks(key, download, limit),
+        )
       : undefined)
   if (!learned) return undefined
   if (learned !== known) recordTracks(fileId, learned)

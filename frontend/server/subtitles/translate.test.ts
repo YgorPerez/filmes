@@ -1,3 +1,4 @@
+import { outsideLog } from '../../test/outside-log'
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { forgetSubtitles, subtitleFile } from './index'
@@ -264,6 +265,7 @@ test('a month out of quota falls back to English, which says when translation re
 })
 
 test('DeepL’s 456 while translating gives no file, and the next list falls back to English', async () => {
+  const lines = outsideLog()
   stub('deepl/usage.json', 456)
   const listed = await subtitlesWithTranslation(
     film,
@@ -273,6 +275,7 @@ test('DeepL’s 456 while translating gives no file, and the next list falls bac
     NOW,
   )
   expect(await translatedFile(listed.subtitles[0]!.id)).toBeNull()
+  expect(lines()).toEqual(['outside: deepl translate: status 456'])
 
   const next = await subtitlesWithTranslation(film, 'pt-BR', CASA, withKey, NOW)
   expect(next.translation).toEqual({ quota: true, returns: null })

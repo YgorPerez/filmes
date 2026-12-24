@@ -25,6 +25,7 @@ import {
 } from '../../server/real-debrid'
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
+import { AnswerError, outsideFailed } from '../../server/outside-failure'
 import { asPlay } from '../../server/play-first'
 import { checkTracks } from '../../server/track-check'
 import type { Stream } from '../../server/addons/stremio'
@@ -1170,7 +1171,7 @@ async function keyChange(
   if (check) {
     const read = await engine.run(readHousehold({ household }), as)
     if (read.exitCode !== 0) return read
-    const checked = await checkService(check, clock)
+    const checked = await checkService(service, check, clock)
     if (checked.state !== 'active') return refused(service, checked.state)
   }
   const done = await write()
@@ -3287,8 +3288,11 @@ async function convertedAnswer(
     const file = await asPlay(key, () =>
       convertedFile(key, download, AbortSignal.timeout(10_000)),
     )
-    return file ? response(file) : response({ error: 'no_source' }, 404)
-  } catch {
+    if (file) return response(file)
+    outsideFailed('real-debrid', 'converted file', new AnswerError('empty'))
+    return response({ error: 'no_source' }, 404)
+  } catch (error) {
+    outsideFailed('real-debrid', 'converted file', error)
     return response({ error: 'provider_unavailable' }, 502)
   }
 }

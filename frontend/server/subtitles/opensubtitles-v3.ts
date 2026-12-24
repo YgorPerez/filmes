@@ -1,3 +1,4 @@
+import { successful } from '../outside-failure'
 import { frameRate } from './frame-rate'
 // Stremio's OpenSubtitles v3 addon (map #1932, the first subtitle source):
 // no key, and it matches the file by the OpenSubtitles hash the device
@@ -95,8 +96,7 @@ export async function openSubtitlesV3(
   query: SubtitleQuery,
   signal: AbortSignal,
 ): Promise<Offer[]> {
-  const reply = await fetch(base() + resource(query), { signal })
-  if (!reply.ok) throw new Error('opensubtitles ' + reply.status)
+  const reply = successful(await fetch(base() + resource(query), { signal }))
   const { subtitles } = (await reply.json()) as { subtitles?: Listed[] }
   const offers = (subtitles ?? []).flatMap(
     (s): (Offer & { rank: number })[] => {

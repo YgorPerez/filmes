@@ -6,6 +6,7 @@
 // OpenSubtitles.com file, only for the Casa it was made for (map #2650). It
 // is marked "traduzida". When the Casa's month of DeepL runs out, the player gets the
 // English one, which says when translation returns.
+import { outsideFailed } from '../outside-failure'
 import {
   findSubtitles,
   keepSubtitle,
@@ -165,6 +166,7 @@ async function quotaRefusal(
     if (error instanceof QuotaExceeded)
       return outOfQuota(household, english, null, now)
     // DeepL cannot say (a bad key, DeepL down): English, without a promise.
+    outsideFailed('deepl', 'usage', error)
     return { subtitles: english.map((s) => ({ ...s, note: ENGLISH })) }
   }
 }
@@ -262,7 +264,10 @@ export async function translatedFile(id: string): Promise<string | null> {
       pending.delete(id)
       return vtt
     })
-    .catch(() => null)
+    .catch((error: unknown) => {
+      outsideFailed('deepl', 'translate', error)
+      return null
+    })
     .finally(() => making.delete(id))
   making.set(id, run)
   return run

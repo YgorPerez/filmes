@@ -1,3 +1,8 @@
+import {
+  AnswerError,
+  outsideFailed,
+  successful,
+} from '../../server/outside-failure'
 import { attemptLimit } from './attempt-limit'
 import { devicePage, escapeHtml } from './device-page'
 import { existsSync } from 'node:fs'
@@ -466,16 +471,31 @@ export class GoogleLogin {
           }
         : refusal
     } catch {
-      // Codes, tokens and identity never reach a log.
       return refusal
     }
   }
 
+  /** Google's answer to one step of the sign-in; null when it failed. Codes,
+   * tokens and identity never reach the log: only the step and how. */
+  private async asked(step: string, address: string, init: RequestInit) {
+    try {
+      const reply = await this.fetch(address, {
+        ...init,
+        redirect: 'error',
+        signal: AbortSignal.timeout(10_000),
+      })
+      const answer: unknown = await successful(reply).json()
+      if (!isRecord(answer)) throw new AnswerError('malformed')
+      return answer
+    } catch (error) {
+      outsideFailed('google', step, error)
+      return null
+    }
+  }
+
   private async verifiedIdentity(code: string, verifier: string) {
-    const tokenResponse = await this.fetch(this.endpoints.token, {
+    const token = await this.asked('token', this.endpoints.token, {
       method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
       body: new URLSearchParams({
         code,
         client_id: this.options.clientId,
@@ -485,29 +505,30 @@ export class GoogleLogin {
         code_verifier: verifier,
       }),
     })
-    if (!tokenResponse.ok) return null
-    const token: unknown = await tokenResponse.json()
-    if (!isRecord(token) || typeof token.access_token !== 'string') return null
-    const identityResponse = await this.fetch(this.endpoints.userinfo, {
+    if (!token) return null
+    if (typeof token.access_token !== 'string') {
+      outsideFailed('google', 'token', new AnswerError('empty'))
+      return null
+    }
+    const identity = await this.asked('identity', this.endpoints.userinfo, {
       headers: { authorization: `Bearer ${token.access_token}` },
-      redirect: 'error',
-      signal: AbortSignal.timeout(10_000),
     })
-    if (!identityResponse.ok) return null
-    const identity: unknown = await identityResponse.json()
-    return isRecord(identity) &&
+    if (!identity) return null
+    if (
       identity.email_verified === true &&
       typeof identity.email === 'string' &&
       identity.email.length <= 320 &&
       typeof identity.sub === 'string' &&
       identity.sub !== '' &&
       identity.sub.length <= 255
-      ? {
-          email: normalizeEmail(identity.email),
-          sub: identity.sub,
-          name: nameOf(identity.name),
-        }
-      : null
+    )
+      return {
+        email: normalizeEmail(identity.email),
+        sub: identity.sub,
+        name: nameOf(identity.name),
+      }
+    outsideFailed('google', 'identity', new AnswerError('empty'))
+    return null
   }
 }
 
