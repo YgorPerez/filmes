@@ -133,8 +133,9 @@ export const cachedBackdrops = (ids: ReadonlyArray<string>) =>
 
 /** What TMDB says of a season's episodes, by number. A show it does not know
  * has only the pictures of the same work, each on the episode of the same
- * number and the same name: the releases are cut differently, and the fifth
- * episode of one may be the eighth of the other. */
+ * number and the same name. Neither is enough alone: the fifth episode of
+ * Dragon Ball Z's release joins the seventh and the eighth of the original,
+ * and its "Friends or Foes?" is not the original's episode of that name. */
 export const seasonDetails = (
   show: string,
   season: number,
