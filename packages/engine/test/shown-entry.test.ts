@@ -35,8 +35,8 @@ import {
   watchlistAdd,
   watchlistRemove,
 } from '../src/index.ts'
-import type { Fixture } from './fixture.ts'
-import { CHAPTERS, ORIGINAL, PARTS, RELEASE, useReleases } from './releases.ts'
+import { useFixture, type Fixture } from './fixture.ts'
+import { CHAPTERS, ORIGINAL, PARTS, RELEASE, addReleases } from './releases.ts'
 
 const vera = (film: string) => ({ person: 'vera', film })
 const AS_VERA = { owner: 'vera' }
@@ -44,7 +44,7 @@ const file = (f: Fixture) => f.docs.read('people/vera.md')
 
 describe('a mark on either id is on the entry shown, and stays as it was written', () => {
   test('a Nota: the newest of the two ids counts', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     await f.ok(
       personSeen({ ...vera(RELEASE), rating: '8/10', date: '2026-11-10' }),
     )
@@ -63,7 +63,7 @@ describe('a mark on either id is on the entry shown, and stays as it was written
   })
 
   test('a Já visto: Não vi on the entry shown takes out the one on the release, and Desfazer puts it back', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     await f.ok(personSeen(vera(RELEASE)))
     const before = file(f)
     const seen = { person: 'vera', films: [ORIGINAL] }
@@ -76,7 +76,7 @@ describe('a mark on either id is on the entry shown, and stays as it was written
   })
 
   test('Quero ver: one entry, which either id takes off', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     await f.ok(watchlistAdd(vera(RELEASE)))
     const films = { person: 'vera', films: [ORIGINAL] }
     expect(await f.ok(personWatchlistOf(films))).toEqual({
@@ -89,7 +89,7 @@ describe('a mark on either id is on the entry shown, and stays as it was written
   })
 
   test('a Veto: one per work, which either id takes back', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     const veto = (target: string) =>
       personVeto({ person: 'vera', text: 'nunca mais', target })
     await f.ok(veto(RELEASE))
@@ -101,7 +101,7 @@ describe('a mark on either id is on the entry shown, and stays as it was written
   })
 
   test('a Favorito keeps its id when she edits the list', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     const set = (films: string[]) => favoritesSet({ person: 'vera', films })
     const { favorites } = await f.ok(set([RELEASE]))
     expect(favorites.map((film) => film.film)).toEqual([ORIGINAL])
@@ -113,7 +113,7 @@ describe('a mark on either id is on the entry shown, and stays as it was written
   })
 
   test('a Lista has the work once, and an edit keeps the ids it had', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     const as = <A, E>(effect: Parameters<typeof f.ok<A, E>>[0]) =>
       f.ok(effect, undefined, AS_VERA)
     const created = await as(
@@ -140,7 +140,7 @@ describe('a mark on either id is on the entry shown, and stays as it was written
   })
 
   test('an import that brings the other id lands on the entry shown, in the counts and in a consult', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     const csv = `Const,Your Rating,Date Rated,Title,Title Type\n${RELEASE},9,2026-11-10,Vila Serena,TV Series\n`
     await f.ok(
       importImdb({
@@ -161,7 +161,7 @@ describe('a mark on either id is on the entry shown, and stays as it was written
   })
 
   test('a mark from before the pair counts after the next start, with no document changed', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     f.docs.write(
       'episodes/vera.md',
       `## Episódios vistos\n\n- 2026-11-10 · Finder TV · Vila Serena (${RELEASE}) · T1E1 Parte 1 (${PARTS[0]}) · nota 9\n`,
@@ -182,7 +182,7 @@ describe('Progresso', () => {
     markEpisodes({ person: 'vera', show, episodes, ...(date && { date }) })
 
   test('she continues in the release she watches', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     await f.ok(mark(RELEASE, PARTS.slice(0, 3), '2026-11-10'))
     const { shows } = await f.ok(progress({ person: 'vera' }))
     const ofWork = shows.filter((s) => [ORIGINAL, RELEASE].includes(s.show))
@@ -196,7 +196,7 @@ describe('Progresso', () => {
   })
 
   test('a certain match counts in the other release; the joined episode counts in neither of its two', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     await f.ok(mark(RELEASE, PARTS.slice(0, 3)))
     const marked = await f.ok(mark(ORIGINAL, CHAPTERS.slice(0, 3)))
     expect(marked.already.map((e) => e.episode)).toEqual(CHAPTERS.slice(0, 2))
@@ -208,7 +208,7 @@ describe('Progresso', () => {
   })
 
   test('taking a mark back works from the other release, and gives the ids asked for', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     await f.ok(mark(RELEASE, [PARTS[0]!, PARTS[2]!]))
     const undo = { person: 'vera', episodes: [CHAPTERS[0]!] }
     expect((await f.ok(unmarkEpisodes(undo))).removed).toEqual([CHAPTERS[0]])
@@ -224,7 +224,7 @@ describe('every list has the work once', () => {
       .filter((id) => [ORIGINAL, RELEASE].includes(id))
 
   test('Explorar and its count', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     const request = { q: 'Vila Serena', kind: 'show' } as const
     const page = await f.ok(browseCatalog(request))
     expect(ids(page.films)).toEqual([ORIGINAL])
@@ -235,7 +235,7 @@ describe('every list has the work once', () => {
   })
 
   test('the search, by the name and by either id', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     for (const query of ['Vila Serena', 'vi', ORIGINAL, RELEASE]) {
       expect(ids((await f.ok(searchTitles({ query }))).titles)).toEqual([
         ORIGINAL,
@@ -246,7 +246,7 @@ describe('every list has the work once', () => {
   })
 
   test('the page of a name, and its count in the search', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     const { roles } = await f.ok(namePage({ id: 'Q9050902' }))
     const films = roles.flatMap((role) => role.films)
     expect(ids(films)).toEqual([ORIGINAL])
@@ -257,7 +257,7 @@ describe('every list has the work once', () => {
   })
 
   test('a Recomendação of Séries de TV', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     const { films } = await f.ok(
       recommend({ attendees: ['teo'], kind: 'show', count: 50 }),
     )
@@ -265,7 +265,7 @@ describe('every list has the work once', () => {
   })
 
   test('the Estatísticas count an episode watched in both releases once', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     for (const [show, episodes] of [
       [RELEASE, PARTS.slice(0, 3)],
       [ORIGINAL, CHAPTERS.slice(0, 1)],
@@ -278,7 +278,7 @@ describe('every list has the work once', () => {
 
 describe('the page of each id', () => {
   test('the marks are the same, the episodes are its own, and each links to the other', async () => {
-    const f = useReleases()
+    const f = addReleases(useFixture())
     await f.ok(personSeen({ ...vera(RELEASE), rating: '8/10' }))
     await f.ok(
       markEpisodes({

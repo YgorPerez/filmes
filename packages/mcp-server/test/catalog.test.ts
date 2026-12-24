@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'vite-plus/test'
 import { useFixture, ROOT } from '../../engine/test/fixture.ts'
-import { ORIGINAL, RELEASE, useReleases } from '../../engine/test/releases.ts'
+import { ORIGINAL, RELEASE, addReleases } from '../../engine/test/releases.ts'
 import { connect } from './connect.ts'
 import { RECORDINGS, RECORDED } from '../../engine/test/sources/support.ts'
 import { join } from 'node:path'
@@ -320,7 +320,7 @@ describe('search catalog', () => {
     })
 
     test('a work the IMDb lists twice is found once by either id, and a mark on one is on it (#3377)', async () => {
-      const c = await connect(useReleases(), 'bruno')
+      const c = await connect(addReleases(useFixture()), 'bruno')
       for (const query of ['Vila Serena', ORIGINAL, RELEASE]) {
         const { shows } = await c.ok('search_catalog', { query })
         assert.deepEqual(

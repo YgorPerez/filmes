@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { useFixture, type Fixture } from './fixture.ts'
+import type { Fixture } from './fixture.ts'
 
 /** Vila Serena, the entry shown: episodes 1x1 to 3x1. */
 export const ORIGINAL = 'tt9050701'
@@ -21,7 +21,9 @@ export const CHAPTERS = [
 ]
 
 /** Writes the release and its episodes into the fixture's database, and the pair into its config. */
-export const addReleases = (fixture: Fixture): Fixture => {
+export const addReleases = <F extends Pick<Fixture, 'database' | 'config'>>(
+  fixture: F,
+): F => {
   using db = new DatabaseSync(fixture.database)
   db.prepare(
     `INSERT INTO filmes (id, titulo, ano, ano_fim, votos, nota_imdb, kind, chave_titulo)
@@ -57,6 +59,3 @@ ${PARTS[3]} = "${CHAPTERS[4]}"
   )
   return fixture
 }
-
-/** The fixture with a work the IMDb lists twice. */
-export const useReleases = (): Fixture => addReleases(useFixture())
