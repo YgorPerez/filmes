@@ -372,7 +372,8 @@ type ReleaseCaption = { date: string; originalTitle?: string | null }
  * (#2771, #2940): the year and one score, the Nota prevista in amber stars or,
  * with none, the IMDb rating. The line is there with nothing to say, so a
  * shelf keeps one height, and what does not fit it drops off whole, "pra
- * você" first; a large font drops the year. */
+ * você" first; a large font
+ * gives the score a line of its own, under the year (#3202). */
 function CardFacts({
   film,
   release,
@@ -382,12 +383,12 @@ function CardFacts({
 }) {
   const { fontScale } = useWindowDimensions()
   const { prediction, imdb } = cardInfo(film)
-  const when = release ? release.date : fontScale < 1.3 && film.year
+  const when = release ? release.date : film.year
   const half = prediction !== undefined && nearestHalf(prediction) % 2 === 1
   return (
     <View
       className="flex-row flex-wrap gap-x-2 overflow-hidden"
-      style={{ height: LINE * fontScale }}
+      style={{ height: LINE * fontScale * (fontScale < 1.3 ? 1 : 2) }}
     >
       {!!when && <Text className={facts}>{when}</Text>}
       {prediction !== undefined ? (
