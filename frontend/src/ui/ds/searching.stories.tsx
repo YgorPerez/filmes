@@ -162,6 +162,12 @@ const walks = (
     await type('loop')
     await page.findByRole(found.role, { name: found.name })
     await expect(shapes()).toBe(0)
+    // Back on a text already answered, its answer is there at once.
+    await userEvent.type(await page.findByRole(role), 'x{Backspace}')
+    await expect(shapes()).toBe(0)
+    await expect(
+      page.getByRole(found.role, { name: found.name }),
+    ).toBeInTheDocument()
     await userEvent.type(await page.findByRole(role), 'x')
     await expect(shapes()).toBeGreaterThan(0)
     await expect(page.queryByRole(found.role, { name: found.name })).toBeNull()
