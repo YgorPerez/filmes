@@ -6,12 +6,12 @@ import {
   useRef,
   type ReactNode,
 } from 'react'
+import { Image } from './image'
 import { asset } from './asset'
 import { cn } from './cn'
 import { useColors } from './palette'
 import { light, theme } from './theme'
 import {
-  Image,
   useWindowDimensions,
   Pressable,
   ScrollView,

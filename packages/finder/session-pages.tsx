@@ -17,6 +17,7 @@ export function sessionsPage(
       enter={invitation.enter}
       tv={device.television}
       access={screen.access}
+      visit={screen.visit}
       ask={() =>
         setScreen({
           kind: 'ask',

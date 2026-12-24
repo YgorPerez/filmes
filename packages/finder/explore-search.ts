@@ -5,13 +5,19 @@ import { type ProfilesHome, type ShelfScreen, type Screen } from './app-screens'
 import { type lastShelfMemory } from './app-shelves'
 import { catalogPage } from './catalog-memory'
 import { discoveryViewers, type Profile } from './client'
-import { type Filters } from './discovery'
+import { type Discovery, type Filters } from './discovery'
+import { predictionOrder } from './loading'
 import { viewerFilters } from './filter-fields'
-import { groupShelf } from './home'
+import { groupShelf, returnToShelf } from './home'
 import { screenPath } from './routes'
 import { galleryVisit, type Search } from './title-search'
 import { tvTitleSearch, searchRequest } from './tv-title-search'
 import { type useScreen } from './use-screen'
+
+function newer(shown: Discovery, next: Discovery) {
+  const { results, offered } = predictionOrder(shown, next)
+  return { results, offered, films: results.films }
+}
 
 /** The searches of Buscar and Explorar, over the shelf screen she is on. */
 export function exploreSearch({
@@ -159,5 +165,33 @@ export function exploreSearch({
     }
     finish(loadCatalog())
   }
-  return { liveSearch, openSearch, changeGroup, discoverFilms }
+  /** Explorar as she left it (#3416), its results read again behind: another
+   * order waits for her tap, as when a prediction finishes. */
+  function returnToSearch(shell: ShelfScreen, search: Search) {
+    setSelected(undefined)
+    setScreen({ ...returnToShelf(shell), search })
+    const { filters, results } = search
+    if (!filters || !results) return
+    void client
+      .explore(shell.viewers[0].person, filters)
+      .then((next) =>
+        setScreen((current) =>
+          current.kind === 'shelf' && current.search?.results === results
+            ? {
+                ...current,
+                search: { ...current.search, ...newer(results, next) },
+              }
+            : current,
+        ),
+      )
+      // Read behind the results she sees, which stay; her next visit asks again.
+      .catch(() => undefined)
+  }
+  return {
+    liveSearch,
+    openSearch,
+    changeGroup,
+    discoverFilms,
+    returnToSearch,
+  }
 }

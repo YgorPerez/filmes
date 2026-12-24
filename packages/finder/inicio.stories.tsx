@@ -1,6 +1,6 @@
 import black from '../../frontend/src/ui/fixture-posters/black.svg?url'
 import white from '../../frontend/src/ui/fixture-posters/white.svg?url'
-import { useState, type ComponentProps } from 'react'
+import { useEffect, useState, type ComponentProps } from 'react'
 import type { CardMarks } from './card-marks'
 import { Text, View } from 'react-native'
 import { Choice, label } from './access'
@@ -10,6 +10,7 @@ import { FailureNotice } from './failure-notice'
 import { HomeDownloads } from './home-downloads'
 import { homePlace } from './home-place'
 import type { HomeSession, HomeSessions } from './home-sessions'
+import { keptSessions } from './kept-sessions'
 import { PageSkeleton } from './page-skeleton'
 import { withoutContinue } from './home'
 import { REMOVE_CONTINUE } from './remove-continue'
@@ -72,6 +73,7 @@ function Inicio({
   television,
   shelf = SHELF,
   sessions,
+  answers,
   more,
   ...rest
 }: {
@@ -80,6 +82,8 @@ function Inicio({
   more?: ComponentProps<typeof ScreenFrame>['more']
   shelf?: ShelfData
   sessions?: Partial<HomeSessions>
+  /** Where they come from, else `sessions` at once. */
+  answers?: ComponentProps<typeof Catalog>['sessions']
 } & Pick<
   ComponentProps<typeof Catalog>,
   'dismissInvitation' | 'marks' | 'notice' | 'remove' | 'saved'
@@ -113,7 +117,7 @@ function Inicio({
       <Catalog
         chooser={ANA.name}
         attendees={[ANA.name]}
-        sessions={answer}
+        sessions={answers ?? answer}
         openSession={press}
         ask={press}
         repeatSession={async () => undefined}
@@ -334,6 +338,81 @@ export const PhoneSession = {
 export const TVSession = {
   ...tv,
   render: () => <Inicio television shelf={SESSION} />,
+}
+
+const TONIGHT: HomeSessions = {
+  ...NONE,
+  tonight: {
+    id: 'sessao',
+    date: '2026-11-20',
+    people: ['Ana', 'Iara'],
+    films: [FULL_SHELF[1]!.title],
+  },
+  last: TOLD,
+}
+
+/** A launch that had these Sessões the last time (#3416): on the device's
+ * files, and the same from the server some drawings after the page. */
+function Relaunched({ television }: { television: boolean }) {
+  const [answers, keep] = useState<ComponentProps<typeof Catalog>['sessions']>()
+  useEffect(() => {
+    const page = { page: TONIGHT, savedAt: '2026-11-20T20:00:00Z' }
+    const read = async () => {
+      await new Promise((done) => setTimeout(done, 200))
+      return structuredClone(TONIGHT)
+    }
+    const hers = keptSessions(
+      {
+        read: async () => page,
+        write: async () => document.body.setAttribute('data-answered', ''),
+        clear: async () => undefined,
+        forgetPerson: async () => undefined,
+      },
+      () => new Date('2026-11-20T23:00:00Z'),
+    ).reading({ own: read, casa: read })(ANA.person, false)
+    document.body.removeAttribute('data-answered')
+    void hers.recall().then(() => keep(hers))
+  }, [])
+  return answers && <Inicio television={television} answers={answers} />
+}
+
+/** From its first drawing to after the server's answer, nothing is drawn
+ * again and nothing moves. */
+async function staysStill({ canvasElement }: Room) {
+  const frame = () => new Promise(requestAnimationFrame)
+  const said = () => canvasElement.textContent ?? ''
+  for (let tries = 0; !said().includes('O que vai ser hoje?'); tries++) {
+    if (tries > 100) throw new Error('Início did not come')
+    await frame()
+  }
+  if (!said().includes('Sessão de hoje'))
+    throw new Error('The first drawing has no Sessão de hoje')
+  if (document.body.hasAttribute('data-answered'))
+    throw new Error('The server answered before the page')
+  const places = () =>
+    [...canvasElement.querySelectorAll('*')]
+      .map((at) => Math.round(at.getBoundingClientRect().top))
+      .join()
+  const first = places()
+  for (let tries = 0; !document.body.hasAttribute('data-answered'); tries++) {
+    if (tries > 100) throw new Error('The server did not answer')
+    await frame()
+    if (places() !== first) throw new Error('Início moved')
+  }
+  for (let after = 0; after < 5; after++) await frame()
+  if (places() !== first) throw new Error('Início moved with the answer')
+}
+
+export const PhoneRelaunched = {
+  ...phone,
+  render: () => <Relaunched television={false} />,
+  play: staysStill,
+}
+
+export const TVRelaunched = {
+  ...tv,
+  render: () => <Relaunched television />,
+  play: staysStill,
 }
 
 /** The last Sessão ends the page, after every shelf (#2944). */

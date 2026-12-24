@@ -4,7 +4,8 @@
 // phone, the backdrop from edge to edge with the words over its darkened
 // left.
 import { useEffect, useEffectEvent, useState } from 'react'
-import { Image, TVFocusGuideView, View } from 'react-native'
+import { TVFocusGuideView, View } from 'react-native'
+import { Image } from './image'
 import { asset } from './asset'
 import type { CardMarks } from './card-marks'
 import { TrailerPicture, useHeroTrailer } from './hero-trailer'
@@ -96,8 +97,6 @@ function HeroPicture({
       <Image
         testID={waiting ? 'hero-next' : 'hero-picture'}
         source={{ uri }}
-        // On the TV it takes the place of the one before in one frame.
-        fadeDuration={arrived ? 0 : undefined}
         onLoad={() => waiting && arrived?.()}
         onError={() => {
           fail(true)

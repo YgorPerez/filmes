@@ -2,7 +2,8 @@
 // the phone sends the link by the system's sheet or shows its QR, and the TV shows the QR. A closed Perfil is asked to
 // open first: the phone, signed in as her, opens it; the TV, which anyone in the room holds, says where to.
 import { useState } from 'react'
-import { Image, Share, View } from 'react-native'
+import { Share, View } from 'react-native'
+import { Image } from './image'
 import { Choice } from './access'
 import { FinderDevice } from './device'
 import {

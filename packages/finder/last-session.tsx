@@ -1,7 +1,8 @@
 // O que assistir? and the last Sessão on Início (#2944), as the site draws them
 // (`frontend/src/ui/last-session.tsx`).
 import { useState } from 'react'
-import { Image, View } from 'react-native'
+import { View } from 'react-native'
+import { Image } from './image'
 import { ASK_FILM } from './ask-words'
 import { Attendees } from './attendee-stars'
 import { cn } from './cn'

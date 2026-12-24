@@ -13,7 +13,7 @@ import {
   type SessionRow,
 } from './session-list'
 import { SessionRows } from './session-rows'
-import { Busy, useRead } from './social-parts'
+import { Busy, useRead, useVisit } from './social-parts'
 import type { TellForm } from './tell'
 import { TellScreen } from './tell-session'
 import { Button } from './ui/button'
@@ -32,6 +32,8 @@ export type SessionsScreenProps = {
   ask: () => void
   back: () => void
   open: (id: string) => void
+  /** Another each time she comes to the tab: the list is read again. */
+  visit?: number
 }
 
 export function SessionsScreen({
@@ -41,12 +43,14 @@ export function SessionsScreen({
   back,
   enter,
   open,
+  visit,
 }: SessionsScreenProps) {
   const read = useCallback(
     async () => openFirst((await access.sessions()).map((s) => s.row)),
     [access],
   )
   const list = useRead(read)
+  useVisit(visit, list.revisit)
   const [telling, tell] = useState(false)
   const rows = typeof list.value === 'string' ? [] : list.value
   if (telling)

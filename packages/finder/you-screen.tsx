@@ -153,6 +153,7 @@ export function personalPage(
       }
       key={screen.kind}
       friendsOnly={screen.kind === 'friends'}
+      visit={screen.kind === 'friends' ? screen.visit : undefined}
       viewer={
         screen.kind === 'friends'
           ? screen.back.chooser.person

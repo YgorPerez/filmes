@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Image, Platform, Share, Text, View } from 'react-native'
+import { Platform, Share, Text, View } from 'react-native'
+import { Image } from './image'
 import { FinderDevice } from './device'
 import { Choice, primaryLabel } from './access'
 import { body } from './cinema'

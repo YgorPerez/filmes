@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Image, Platform, Pressable, Text, View } from 'react-native'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import { Platform, Pressable, Text, View } from 'react-native'
+import { Image } from './image'
 import { listRead } from './app-openings'
 import { Choice, label, primaryLabel } from './access'
 import { Artwork, alert, body } from './cinema'
@@ -293,7 +301,30 @@ export function useRead<T>(read: () => Promise<T>) {
     setValue('busy')
     void ask()
   }, [ask])
-  return { value, reload, again, set: setValue }
+  /** She is back on the page (#3416): what it shows stays until the read
+   * brings another, or when it does not come. */
+  const revisit = useCallback(() => {
+    setValue((shown) => (unread(shown) ? 'busy' : shown))
+    void read().then(setValue, () =>
+      setValue((shown) => (unread(shown) ? 'failed' : shown)),
+    )
+  }, [read])
+  return { value, reload, again, revisit, set: setValue }
+}
+
+const unread = (value: unknown) =>
+  value === 'busy' || value === 'failed' || value === 'missing'
+
+/** Runs `again` when she comes back to a page of a tab, which `visit` counts
+ * (#3416): not as the page first opens, whose own read is on its way. */
+export function useVisit(visit: number | undefined, again: () => void) {
+  const seen = useRef(visit)
+  const step = useEffectEvent(again)
+  useEffect(() => {
+    if (seen.current === visit) return
+    seen.current = visit
+    step()
+  }, [visit])
 }
 
 export type Page<T> = { items: readonly T[]; next: string | null }
@@ -323,8 +354,22 @@ export function usePages<T>(
     setStatus('busy')
     fetchPage(pages)
   }
-  return { pages, status, more }
+  /** She is back on the list (#3416): it stays as it is, with the pages she
+   * brought, unless its start changed. */
+  const revisit = () => {
+    if (!pages) return more()
+    void read().then(
+      (page) =>
+        setPages((shown) => (shown && startsWith(shown, page) ? shown : page)),
+      // The list she sees stays; her next visit reads it again.
+      () => undefined,
+    )
+  }
+  return { pages, status, more, revisit }
 }
+
+const startsWith = <T,>(shown: Page<T>, { items }: Page<T>) =>
+  JSON.stringify(shown.items.slice(0, items.length)) === JSON.stringify(items)
 
 /** The foot of a list read by pages: what it waits for, why it stopped, and the way to the next. */
 export function PagesFoot({
