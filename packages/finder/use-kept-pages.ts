@@ -1,60 +1,56 @@
 // What a kept page says while the server does not answer.
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { device, pages } from './app-device'
+import { pageOf, type Screen, type ShelfScreen } from './app-screens'
+import { newerHome } from './app-shelves'
 
 /** When a kept page was saved, while the server does not answer; a newer
  * page reads the screen again, and a refused Casa starts over (#2152). */
 export function useKeptPages(reread: () => Promise<void>, refused: () => void) {
   const [offline, setOffline] = useState<string>()
-  const [shelves, setShelves] = useState<
-    { key: string; savedAt: string; changed?: boolean }[]
-  >([])
-  const clearShelves = useCallback(() => setShelves([]), [])
   useEffect(() => {
     return pages.listen((event) => {
       if (event.kind === 'offline') setOffline(event.savedAt)
       if (
         event.kind === 'refused' ||
         event.kind === 'revoked' ||
-        event.kind === 'profiles'
-      ) {
+        event.kind === 'profiles' ||
+        event.kind === 'online'
+      )
         setOffline(undefined)
-        clearShelves()
-      }
-      if (
-        device.television &&
-        'key' in event &&
-        /^(prateleiras|sessao):/.test(event.key)
-      ) {
-        if (event.kind === 'saved')
-          setShelves((previous) =>
-            [event, ...previous.filter((row) => row.key !== event.key)].slice(
-              0,
-              2,
-            ),
-          )
-        if (event.kind === 'fresh')
-          setShelves((previous) =>
-            previous.map((row) =>
-              row.key === event.key ? { ...row, changed: true } : row,
-            ),
-          )
-        if (event.kind === 'current')
-          setShelves((previous) =>
-            previous.filter((row) => row.key !== event.key),
-          )
-      }
-      if (event.kind === 'online') setOffline(undefined)
       if (event.kind === 'revoked' && !event.key.startsWith('conta:')) refused()
       if (
         event.kind === 'fresh' &&
-        !event.key.startsWith('conta:') &&
         !device.television &&
         /^(prateleiras|sessao):/.test(event.key)
       )
         void reread()
       if (event.kind === 'refused' && !event.personal) refused()
     })
-  }, [reread, refused, clearShelves])
-  return { offline, shelves, clearShelves }
+  }, [reread, refused])
+  return { offline }
+}
+
+/** The TV reads newer shelves each time she comes to Início, `shell`'s, and
+ * shows them the next time (#3422). */
+export function useNewerShelves(screen: Screen, shell?: ShelfScreen) {
+  const home = device.television && !shell?.pending ? shell : undefined
+  const page = pageOf(screen)
+  const session = screen.kind === 'session' ? screen.id : undefined
+  const read = useEffectEvent(() => {
+    if (home) void newerHome.renew(home)
+  })
+  useEffect(() => {
+    // Você asks who is in the Casa, which drops an answer still on its way.
+    if (page === 'shelf' || page === 'menu') read()
+  }, [page])
+  const heard = useEffectEvent(
+    (event: Parameters<typeof newerHome.heard>[0]) => {
+      if (device.television && shell) newerHome.heard(event, shell)
+    },
+  )
+  useEffect(() => pages.listen((event) => heard(event)), [])
+  useEffect(() => {
+    if (session) newerHome.opened(session)
+  }, [session])
 }

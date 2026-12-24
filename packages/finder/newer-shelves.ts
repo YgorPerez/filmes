@@ -1,0 +1,164 @@
+// The TV's Prateleiras renew themselves (#3422): Início shows the ones it has
+// and reads newer ones behind them, which wait here until the next time she
+// comes to it. The phone takes them in place (`reread`, use-screen.ts).
+import type { Screen, ShelfScreen } from './app-screens.ts'
+import type { Profile, ShelfData } from './client.ts'
+import { pageKey, type PageEvent } from './page-cache.ts'
+
+/** The client's reads (`finderClient`). */
+type Reads = {
+  shelf(
+    person: string,
+    attendees?: readonly string[],
+  ): Promise<ShelfData | null>
+  group(attendees: string[], fields: { chooser: string }): Promise<ShelfData>
+}
+type Home = Pick<ShelfScreen, 'household' | 'viewers' | 'chooser'>
+/** What a group has together, from the Sessão the server opened for it. */
+type Group = Pick<ShelfData, 'title' | 'films' | 'session'>
+
+const NOTHING: ShelfData = { title: 'Sem títulos nas Prateleiras', films: [] }
+
+const people = (viewers: readonly Profile[]) => viewers.map((v) => v.person)
+
+const ownerOf = ({ household, viewers, chooser }: Home) =>
+  JSON.stringify([household, people(viewers), chooser.person])
+
+/** A group's home (#1953): its recommendation is Para você, and the other
+ * rows and the progress are the chooser's, within the youngest child's
+ * limit (#1957). */
+function together({ title, films, session }: Group, own: ShelfData): ShelfData {
+  return {
+    ...own,
+    title,
+    films,
+    ...(session && { session }),
+    home: { shelves: own.home?.shelves ?? [], group: films },
+  }
+}
+
+/** Início itself, with no title, search or load over it. */
+const atHome = (screen: Screen): screen is ShelfScreen =>
+  screen.kind === 'shelf' && !screen.film && !screen.search && !screen.pending
+
+/** `shelf` with the Continuar assistindo of a newer one, and every other row
+ * where it was; the same object when nothing changed. */
+export const withContinuing = (
+  shelf: ShelfData,
+  { unfinished = [] }: ShelfData,
+): ShelfData =>
+  JSON.stringify(unfinished) === JSON.stringify(shelf.unfinished ?? [])
+    ? shelf
+    : { ...shelf, unfinished }
+
+/** `kept` answers with the device's copy and asks the server behind; `live`
+ * waits for the server. */
+export function newerShelves({ kept, live }: { kept: Reads; live: Reads }) {
+  let held: { owner: string; own?: ShelfData; group?: Group } | undefined
+  // An answer of an earlier turn is of before she picked who watches, or of
+  // before what she has just watched or taken out.
+  let turn = 0
+  let asking: number | undefined
+  const used = new Set<string>()
+
+  const hold = (owner: string, more: { own?: ShelfData; group?: Group }) => {
+    held = { ...(held?.owner === owner && held), owner, ...more }
+  }
+
+  const ownOf = (reads: Reads, { viewers, chooser }: Home) =>
+    reads.shelf(
+      chooser.person,
+      viewers.length > 1 ? people(viewers) : undefined,
+    )
+
+  /** Reads her rows, or the chooser's in a group, for the next time she comes
+   * to Início. `now`: she has just changed them, so the server says how they
+   * are. Nothing when no answer came. */
+  async function renew(
+    home: Home,
+    now = false,
+  ): Promise<ShelfData | undefined> {
+    // The answer on its way is newer than the kept copy.
+    if (!now && asking !== undefined) return undefined
+    if (now) {
+      asking = ++turn
+      if (held) held = { ...held, own: undefined }
+    }
+    const mine = turn
+    try {
+      const own = (await ownOf(now ? live : kept, home)) ?? NOTHING
+      if (mine !== turn) return undefined
+      hold(ownerOf(home), { own })
+      return own
+    } catch {
+      // What she sees stays. The kept read says why: no connection, or a
+      // Casa that no longer lets her in (`PageEvent`).
+      if (!now || mine !== turn) return undefined
+      asking = undefined
+      await renew(home)
+      return undefined
+    } finally {
+      if (asking === mine) asking = undefined
+    }
+  }
+
+  return {
+    /** The shelves of who she picked, as the device or the server has them. */
+    async read(viewers: Profile[], chooser: Profile): Promise<ShelfData> {
+      if (viewers.length === 1)
+        return (await kept.shelf(viewers[0].person)) ?? NOTHING
+      const [group, own] = await Promise.all([
+        kept.group(people(viewers), { chooser: chooser.person }),
+        // The group still has what it was recommended.
+        kept.shelf(chooser.person, people(viewers)).catch(() => null),
+      ])
+      return own
+        ? together(group, own)
+        : { ...group, home: { shelves: [], group: group.films } }
+    },
+    /** She picks who watches: what was held is of before. */
+    pick() {
+      turn++
+      asking = undefined
+      held = undefined
+    },
+    renew,
+    /** A newer copy came for `home`. Each read of a group's recommendation
+     * opens a Sessão, so it is only taken here, as it comes, and never asked
+     * for again. */
+    heard(event: PageEvent, home: Home) {
+      if (event.kind !== 'fresh') return
+      const attendees = people(home.viewers)
+      const { person } = home.chooser
+      if (attendees.length === 1)
+        return void (
+          event.key === pageKey('prateleiras', { person }) && renew(home)
+        )
+      if (event.key === pageKey('prateleiras', { person, attendees }))
+        return void renew(home)
+      if (event.key !== pageKey('sessao', { chooser: person, attendees }))
+        return
+      const mine = turn
+      void kept.group(attendees, { chooser: person }).then(
+        (group) => {
+          if (mine === turn) hold(ownerOf(home), { group })
+        },
+        // The one she has stays, as when no newer one came.
+        () => undefined,
+      )
+    },
+    /** She went into that Sessão: Início keeps the way back to it. */
+    opened: (session: string) => void used.add(session),
+    /** `next`, with the newer shelves when she is coming to Início. */
+    enter(before: Screen, next: Screen): Screen {
+      if (!held || !atHome(next) || held.owner !== ownerOf(next)) return next
+      if (atHome(before) && ownerOf(before) === held.owner) return next
+      const { shelf } = next
+      if (next.viewers.length === 1)
+        return held.own ? { ...next, shelf: held.own } : next
+      const group =
+        shelf.session && used.has(shelf.session) ? undefined : held.group
+      return { ...next, shelf: together(group ?? shelf, held.own ?? shelf) }
+    },
+  }
+}

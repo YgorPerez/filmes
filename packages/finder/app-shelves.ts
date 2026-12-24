@@ -6,10 +6,12 @@ import {
   account,
   homeSessions,
   liveAccount,
+  liveClient,
 } from './app-device'
 import { type ShelfScreen } from './app-screens'
 import { type Profile, type ShelfData } from './client'
 import { shelfMemory } from './loading'
+import { newerShelves } from './newer-shelves'
 import {
   personalSessions,
   viewerSessions,
@@ -43,18 +45,23 @@ export const signedOut = (person: string) =>
 /** The shelves she last saw with these people, kept for this run (#2148). */
 export const lastShelves = shelfMemory<ShelfData>()
 
+/** The TV's newer shelves, until the next time she comes to Início (#3422). */
+export const newerHome = newerShelves({ kept: client, live: liveClient })
+
 /** Her shelves, or the group's, remembered for the next time she picks them. */
 export async function shelfFor(viewers: Profile[], chooser: Profile) {
-  const people = viewers.map((v) => v.person)
+  newerHome.pick()
   // Her last Sessões come with the shelves: Início's first drawing has both.
-  const [read] = await Promise.all([
-    viewers.length === 1
-      ? client.shelf(people[0])
-      : groupHome(people, chooser.person),
+  const [shelf] = await Promise.all([
+    newerHome.read(viewers, chooser),
     ...[true, false].map((own) => homeSessions(chooser.person, own).recall()),
   ])
-  const shelf = read ?? { title: 'Sem títulos nas Prateleiras', films: [] }
-  if (!device.television) lastShelves.remember(people, chooser.person, shelf)
+  if (!device.television)
+    lastShelves.remember(
+      viewers.map((v) => v.person),
+      chooser.person,
+      shelf,
+    )
   return shelf
 }
 
@@ -66,23 +73,5 @@ export function lastShelfMemory() {
       last = screen
     },
     last: () => last,
-  }
-}
-
-/** A group's home (#1953): its recommendation is Para você, and the other
- * rows and the progress are the chooser's, within the youngest child's
- * limit (#1957). */
-async function groupHome(attendees: string[], chooser: string) {
-  const [group, own] = await Promise.all([
-    client.group(attendees, { chooser }),
-    client.shelf(chooser, attendees).catch(() => null),
-  ])
-  if (!own) return { ...group, home: { shelves: [], group: group.films } }
-  return {
-    ...own,
-    title: group.title,
-    films: group.films,
-    ...(group.session && { session: group.session }),
-    home: { shelves: own.home?.shelves ?? [], group: group.films },
   }
 }

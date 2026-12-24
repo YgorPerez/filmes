@@ -1,3 +1,4 @@
+import type { HomeCard } from './home-place.ts'
 import { youtubeId } from './youtube.ts'
 import { catalogPage, highlightVisit } from './catalog-memory.ts'
 import { estimateProgress } from './page-shape.ts'
@@ -27,9 +28,9 @@ import {
   homeHero,
   homeFeature,
   heroRow,
-  focusRow,
   restoreCard,
   openingTitle,
+  cardMoved,
   shownCard,
   groupShelf,
   returnToShelf,
@@ -357,17 +358,7 @@ void test('Assistir plays a film at once; a series not started opens its page', 
   )
 })
 
-void test('Back restores the same occurrence of a repeated film even after rows move', () => {
-  const rows = ['continuar', 'para-voce', 'mood'].map((key) => ({
-    key,
-    title: key,
-    films: [{ id: 'a' }],
-  }))
-  assert.equal(focusRow(rows, 'a', 'mood'), rows[2])
-  assert.equal(focusRow(rows.slice(1), 'a', 'mood'), rows[2])
-  assert.equal(focusRow(rows, 'a', 'gone'), rows[0])
-  assert.equal(focusRow([], 'a', 'gone'), undefined)
-  assert.equal(focusRow(rows, 'removed', 'mood'), rows[2])
+void test('Back restores the same card, or the one in its place', () => {
   const current = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
   assert.equal(restoreCard(current, 'removed', 1), current[1])
   assert.equal(restoreCard(current, 'removed', 4), current[2])
@@ -894,7 +885,7 @@ await test('Início opens on the title she left, in its shelf (#3327)', () => {
     row('para-voce', ['b', 'a', 'c']),
     row('leve', ['a', 'd']),
   ]
-  const on = (at?: { id: string; row: string; index: number }) => {
+  const on = (at?: HomeCard) => {
     const opens = openingTitle(rows, at)
     return opens && opens.row + '/' + opens.film.id
   }
@@ -902,11 +893,32 @@ await test('Início opens on the title she left, in its shelf (#3327)', () => {
   // você with nothing to continue (#3421).
   assert.equal(on(), 'continuar/a')
   assert.equal(openingTitle(rows.slice(1))?.film.id, 'b')
-  assert.equal(on({ id: 'a', row: 'leve', index: 0 }), 'leve/a')
+  assert.equal(on({ id: 'a', row: 'leve', number: 2, index: 0 }), 'leve/a')
   // The title left its shelf: the one that took its place there.
-  assert.equal(on({ id: 'x', row: 'para-voce', index: 1 }), 'para-voce/a')
-  // The shelf is gone: the title where it still is, or the first card.
-  assert.equal(on({ id: 'd', row: 'gone', index: 7 }), 'leve/d')
-  assert.equal(on({ id: 'x', row: 'gone', index: 7 }), 'continuar/a')
+  assert.equal(
+    on({ id: 'x', row: 'para-voce', number: 1, index: 1 }),
+    'para-voce/a',
+  )
+  // The shelf is gone: the one that took its place, and the last card it has
+  // near the column she was in; never the title in a shelf far from there
+  // (#3422).
+  assert.equal(on({ id: 'd', row: 'gone', number: 1, index: 1 }), 'para-voce/a')
+  assert.equal(on({ id: 'd', row: 'gone', number: 0, index: 7 }), 'continuar/a')
+  assert.equal(on({ id: 'x', row: 'gone', number: 9, index: 7 }), 'leve/d')
   assert.equal(openingTitle([]), undefined)
+})
+
+await test('the focus follows its card only when the new rows moved it (#3422)', () => {
+  const row = (key: string, ...ids: string[]) => ({
+    key,
+    title: key,
+    films: ids.map((id) => ({ id })),
+  })
+  const before = [row('continuar', 'a', 'b'), row('leve', 'b', 'c')]
+  const b = { id: 'b', row: 'leve', number: 1, index: 0 }
+  const moved = (...after: typeof before) => cardMoved(before, after, b)
+  assert.equal(moved(row('continuar', 'b'), row('leve', 'b', 'd')), false)
+  assert.equal(moved(row('leve', 'b', 'c')), true)
+  assert.equal(moved(row('continuar', 'a'), row('leve', 'c', 'b')), true)
+  assert.equal(moved(row('continuar', 'b'), row('leve', 'c')), true)
 })

@@ -3,23 +3,36 @@
 // another page. It is no React state: a step of the remote draws nothing but
 // the hero.
 
-export type HomeCard = { id: string; row: string; index: number }
+export type HomeCard = {
+  id: string
+  row: string
+  /** Where its shelf is on the page. */
+  number: number
+  index: number
+}
 
 /** How long the remote rests on a card before the hero takes it. */
 export const HERO_REST_MS = 250
 
 export function homePlace() {
   let card: HomeCard | undefined
+  let away = false
   let y = 0
   const across = new Map<string, number>()
   const tall = new Map<string, number>()
   const listeners = new Set<(card: HomeCard) => void>()
   return {
     last: () => card,
+    /** The remote went to the menu, or came out of it. */
+    toMenu(there: boolean) {
+      away = there
+    },
+    inMenu: () => away,
     /** She reached a card. */
     onCard(next: HomeCard) {
       const same = card?.id === next.id && card.row === next.row
       card = next
+      away = false
       if (!same) for (const listener of listeners) listener(next)
     },
     down: () => y,
@@ -46,6 +59,7 @@ export function homePlace() {
     /** Another person's Início starts at its top. */
     clear() {
       card = undefined
+      away = false
       y = 0
       across.clear()
       tall.clear()

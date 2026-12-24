@@ -1,16 +1,12 @@
 // Início: the shelves.
-import { Text } from 'react-native'
-import { label } from './access'
-import { button } from './app-buttons'
 import { client, device, network, receiver, homeSessions } from './app-device'
 import { type ShelfScreen } from './app-screens'
-import { sessionAccess, shelfFor } from './app-shelves'
+import { sessionAccess } from './app-shelves'
 import { removeContinue, shelfPlay } from './app-viewing'
 import { Catalog } from './cinema'
 import { FailureNotice } from './failure-notice'
 import { HomeDownloads } from './home-downloads'
 import { pageOpening } from './loading'
-import { savedOn, pageKey } from './page-cache'
 import { type PageFrame } from './page-frame'
 import { PhoneInbox } from './phone-inbox'
 import { seeReports } from './reports-screen'
@@ -20,7 +16,6 @@ import { ViewingChoices } from './viewing-choices'
 /** Início, with her shelves or the group's. */
 export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
   const {
-    clearShelves,
     downloads,
     homeResume,
     household,
@@ -34,7 +29,6 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
     setScreen,
     setSelected,
     setUnanswered,
-    shelves,
     skip,
     skipped,
     unanswered,
@@ -45,17 +39,6 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
   const go = (id: string) =>
     menu.find((item) => 'id' in item && item.id === id)?.go
   const { primary, attendees, view } = shelfPlay(app, screen)
-  const shelfKey = pageKey(
-    'prateleiras',
-    screen.viewers.length === 1
-      ? { person: primary.person }
-      : { person: screen.chooser.person, attendees },
-  )
-  const groupKey =
-    screen.viewers.length > 1 ? pageKey('sessao', { attendees }) : undefined
-  const kept = shelves.filter(
-    (item) => item.key === shelfKey || item.key === groupKey,
-  )
   const openSession = (id: string) => {
     void open(
       async () => ({
@@ -83,27 +66,6 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
       <Catalog
         key={screen.chooser.person}
         frame={frame}
-        saved={
-          kept.length > 0 && (
-            <>
-              <Text className={label}>Salvo em {savedOn(kept[0].savedAt)}</Text>
-              {kept.some((item) => item.changed) &&
-                button('Atualizar Prateleiras', () => {
-                  clearShelves()
-                  void shelfFor(screen.viewers, screen.chooser).then(
-                    (shelf) =>
-                      setScreen((current) =>
-                        current.kind === 'shelf' &&
-                        current.viewers === screen.viewers
-                          ? { ...current, shelf }
-                          : current,
-                      ),
-                    () => undefined,
-                  )
-                })}
-            </>
-          )
-        }
         notice={
           <>
             <FailureNotice
