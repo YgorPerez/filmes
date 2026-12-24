@@ -1,8 +1,12 @@
 import type { ReactNode } from 'react'
 import type { Filters, Group, Option } from '@filmes/finder/discovery'
-import type { FilterPage } from '@filmes/finder/filter-layout'
+import {
+  FILTER_LAYOUT_WORDS,
+  type FilterPage,
+} from '@filmes/finder/filter-layout'
 import { useFilterPage, type FindOptions } from '@filmes/finder/filter-page'
 import { TriChip } from './chip'
+import { SearchingChips, SearchingHeading } from './searching'
 import { TextField } from './field'
 
 // A page of Filtros (#3176): every value of a filter as chips, or of the filters a row holds, each under its heading.
@@ -21,7 +25,8 @@ type PageProps = {
 
 export function FilterPageBody(props: PageProps) {
   const { page } = props
-  const { typed, type, notice, sections } = useFilterPage(props)
+  const { typed, type, notice, searching, shape, sections } =
+    useFilterPage(props)
   return (
     <div className="flex flex-col gap-section">
       {page.search && (
@@ -35,12 +40,7 @@ export function FilterPageBody(props: PageProps) {
           onChange={(event) => type(event.target.value)}
         />
       )}
-      {notice && (
-        <p role="status" className="text-body-m text-fg-2">
-          {notice}
-        </p>
-      )}
-      {sections.map(({ group, named, values }) => (
+      {sections.map(({ group, named, values, searching: more }) => (
         <Section
           key={group.key}
           title={group.title}
@@ -61,8 +61,20 @@ export function FilterPageBody(props: PageProps) {
               }
             />
           ))}
+          {more && <SearchingChips />}
         </Section>
       ))}
+      {shape && (
+        <div>
+          {shape.headed && <SearchingHeading />}
+          <div className="flex flex-wrap gap-2">
+            <SearchingChips />
+          </div>
+        </div>
+      )}
+      <p role="status" className={notice ? 'text-body-m text-fg-2' : 'sr-only'}>
+        {notice ?? (searching && FILTER_LAYOUT_WORDS.searching)}
+      </p>
     </div>
   )
 }

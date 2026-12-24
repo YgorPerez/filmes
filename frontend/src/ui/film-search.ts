@@ -59,7 +59,6 @@ export const CATALOG_SEARCH = {
   /** What an empty film search shows (#1458): an example, with the year
    * that narrows it. */
   placeholder: REQUEST_FIELDS.searchHint,
-  searching: 'Buscando…',
   /** The field's × (#1238). */
   clear: 'Limpar a busca',
   remove: (title: string) => `Tirar ${title}`,
@@ -105,7 +104,7 @@ const IMDB_ID = /^tt\d{7,}$/
 type Landed = { text: string; fill: (text: string) => void }
 
 /** The search of what the Dono types: `answer` for the text `query`,
- * `searching` while one runs, `answered` the text `answer` is for. Only the latest search lands. `search` asks
+ * `searching` from the first letter until it has come, `answered` the text `answer` is for. Only the latest search lands. `search` asks
  * the Catálogo; it may change between renders. */
 export function useLiveSearch(
   on: boolean,
@@ -122,7 +121,6 @@ export function useLiveSearch(
     answer: initial,
     answered: typed.trim(),
   }))
-  const [searching, setSearching] = useState(false)
   const latest = useRef(0)
   const searched = useRef(typed)
   const ask = useEffectEvent(search)
@@ -130,7 +128,6 @@ export function useLiveSearch(
   const fill = (text: string) => {
     latest.current++
     searched.current = text
-    setSearching(false)
     setResult((before) => ({ ...before, answered: text.trim() }))
     setQuery(text)
   }
@@ -142,22 +139,25 @@ export function useLiveSearch(
   useEffect(() => {
     if (!on) return
     const text = query.trim()
-    if (text === searched.current) return
     const run = ++latest.current
+    // Back on the text already answered: an answer on its way is for another.
+    if (text === searched.current.trim()) return
     const land = (found: SearchAnswer | null) => {
       if (run !== latest.current) return
       searched.current = text
       setResult({ answer: found, answered: searched.current })
-      setSearching(false)
       landed(found)
     }
-    if (text.length < MIN_LENGTH) {
+    if (text === '') {
       land(null)
       return
     }
     const timer = setTimeout(
       () => {
-        setSearching(true)
+        if (text.length < MIN_LENGTH) {
+          land({ query: text, refused: 'curta' })
+          return
+        }
         ask(text).then(land, () =>
           land({ query: text, refused: 'indisponivel' }),
         )
@@ -167,6 +167,8 @@ export function useLiveSearch(
     return () => clearTimeout(timer)
   }, [on, query])
 
+  const text = query.trim()
+  const searching = on && text !== '' && text !== result.answered
   return { query, setQuery, fill, ...result, searching }
 }
 
