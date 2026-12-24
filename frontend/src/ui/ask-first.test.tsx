@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The converter gave nothing of a file whose first track is not hers: another
 // is looked for, and she is asked before another language plays (#3319).
+import { receiveFailures } from '@filmes/finder/failure-report'
 import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
@@ -169,6 +170,33 @@ it('looks for another file first, and asks only once there is none', async () =>
   })
   expect(page.chosen()).toBe('waiting')
   expect(page.shown()).toBe(A)
+})
+
+it('the notice is a failure the server hears of, once, with what the converter answered', async () => {
+  const send = vi.fn<(failure: object) => void>()
+  const stop = receiveFailures({ leaves: async () => false, send })
+  const page = await open()
+  page.player().fileStart().note({
+    step: 'conversion',
+    reason: 'failed',
+    origin: 'converter/refused',
+    status: 503,
+  })
+  await page.fails('de')
+  expect(send).not.toHaveBeenCalled()
+  await answer({})
+  await page.fails('de')
+  await answer({})
+  stop()
+  expect(send).toHaveBeenCalledTimes(1)
+  expect(send.mock.lastCall![0]).toMatchObject({
+    operation: 'playback',
+    code: 'converter_failed',
+    file: { id: A },
+    steps: expect.arrayContaining([
+      expect.objectContaining({ origin: 'converter/refused', status: 503 }),
+    ]),
+  })
 })
 
 it('asks too of a file whose tracks nobody could read, when its name has her language', async () => {

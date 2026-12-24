@@ -109,6 +109,27 @@ test('equal failures are one, whatever the title, the Conta and the browser’s 
   expect(await f.ok(failure(one!.id + 1), {}, admin)).toBeNull()
 })
 
+test('a play stopped by the converter keeps its code and what the converter answered', async () => {
+  const f = useFixture()
+  const admin = await asAdmin(f)
+  const step = {
+    step: 'conversion',
+    ago: 900,
+    reason: 'failed',
+    format: 'server',
+    origin: 'converter/refused',
+    status: 503,
+  }
+  const { failure: id } = await keep(f, {
+    code: 'converter_failed',
+    steps: [step],
+  })
+  expect(await f.ok(failure(id), {}, admin)).toMatchObject({
+    code: 'converter_failed',
+    reports: [{ report: { steps: [step] } }],
+  })
+})
+
 test('a failure says whether the server or a Conta ever reported it, or only someone nameless', async () => {
   const f = useFixture()
   const admin = await asAdmin(f)

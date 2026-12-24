@@ -132,6 +132,11 @@ describe.skipIf(NO_BASH)('the next deploys on the VPS', () => {
       app: { image: `filmes-app:sha-${SHA_2}`, port: '3092', running: true },
     })
     expect(vps.read(join(vps.paths.folder, 'previous'))).toBe(`${SHA_1}\n`)
+    // The old one's errors stay (#3406), without its request lines.
+    const kept = vps.read(join(vps.paths.folder, 'logs', 'app.log'))
+    expect(kept).toContain(`== sha-${SHA_1}, replaced\n`)
+    expect(kept).toContain('engine: storage: no answer')
+    expect(kept).not.toContain('/sessoes/nova')
     const calls = vps.calls()
     const reload = calls.indexOf('systemctl reload nginx')
     const stop = calls.indexOf('docker stop --timeout 30 filmes-app')
@@ -304,6 +309,9 @@ describe.skipIf(NO_BASH)('a deploy on the VPS that fails', () => {
     )
     expect(vps.live()).toEqual(before)
     expect(vps.containers()).not.toContain('filmes-app-next')
+    expect(vps.read(join(vps.paths.folder, 'logs', 'app.log'))).toContain(
+      `== sha-${SHA_2}, refused\n`,
+    )
     expect(vps.calls()).not.toContain('systemctl reload nginx')
     expect(vps.read(vps.paths.vhost)).toBe(`filmes.conf ${SHA_1}\n`)
   })

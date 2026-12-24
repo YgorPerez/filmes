@@ -19,6 +19,7 @@ import {
   EmbeddedSwitchError,
   failureOf,
   playable,
+  type ConverterAnswer,
   type EmbeddedFile,
 } from './embedded-file'
 
@@ -113,12 +114,12 @@ export function convertedFile(file: ConvertedFile): EmbeddedFile | undefined {
         stream.stop()
         throw failureOf(error, 'format')
       }
-      stream.lost = (error) => lost?.(error.reason)
+      stream.lost = (error) => lost?.(error.reason, error.converter)
       return stream
     },
     start: async (element, id, time, lost) => {
       const stream = await begin(element, id)
-      stream.lost = (error) => lost(error.reason)
+      stream.lost = (error) => lost(error.reason, error.converter)
       stream.seek(time)
       return stream
     },
@@ -230,6 +231,8 @@ class Pieces {
   private asked = 0
   /** The converter gave some of this film. */
   private works = false
+  /** What it did last, when it gave no film. */
+  private answer: ConverterAnswer = { answer: 'empty' }
   /** Hears a failure once the element plays. */
   lost?: (error: EmbeddedSwitchError) => void
   private readonly stopped = new AbortController()
@@ -312,6 +315,7 @@ class Pieces {
         if (!this.works) converterFailed(this.file)
         throw new EmbeddedSwitchError(
           this.works || !navigator.onLine ? 'connection' : 'converter',
+          this.answer,
         )
       }
       await new Promise((resolve) => window.setTimeout(resolve, RETRY_MS))
@@ -331,13 +335,15 @@ class Pieces {
     }
     try {
       heard(patience)
-      const { body, ok } = await fetch(
+      this.answer = { answer: 'empty' }
+      const { body, ok, status } = await fetch(
         pieceAddress(this.file, this.audio, at),
         {
           signal: AbortSignal.any([signal, silence.signal]),
           referrerPolicy: 'no-referrer',
         },
       )
+      if (!ok) this.answer = { answer: 'refused', status }
       if (!ok || !body) return at
       const reader = body.getReader()
       let first = true
@@ -354,6 +360,7 @@ class Pieces {
       // The network's failures are TypeErrors; the buffer's are not.
       const over = signal.aborted || silence.signal.aborted
       if (!over && !(error instanceof TypeError)) throw error
+      this.answer = { answer: over ? 'silent' : 'unreachable' }
     } finally {
       window.clearTimeout(timer)
     }

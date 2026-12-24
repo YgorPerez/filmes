@@ -57,6 +57,26 @@ function linkAsked(page: Page) {
   return asked
 }
 
+/** Waits for the failure report, which says what the converter answered. */
+async function converterReport(page: Page) {
+  const report = await page.waitForRequest(
+    (request) =>
+      request.url().endsWith('/api/falhas') && request.method() === 'POST',
+  )
+  expect(report.postDataJSON()).toMatchObject({
+    report: {
+      code: 'converter_failed',
+      steps: expect.arrayContaining([
+        expect.objectContaining({
+          step: 'conversion',
+          origin: 'converter/refused',
+          status: 503,
+        }),
+      ]),
+    },
+  })
+}
+
 const notice = (page: Page) =>
   page.getByRole('alertdialog', {
     name: 'Nenhum arquivo toca em alemão agora.',
@@ -75,6 +95,7 @@ test(
     const failed = page.waitForResponse(
       (response) => response.url().includes('t=5') && response.status() === 503,
     )
+    const report = converterReport(page)
     const video = await playFile(page, LINK, {
       ...german,
       position: 5000,
@@ -88,6 +109,8 @@ test(
     answer({})
     await expect(notice(page)).toBeFocused()
     await expect(loading).toHaveCount(0)
+    // What the converter answered reaches the server.
+    await report
     expect(link).toEqual([])
     expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true)
     const phone = info.project.name === 'mobile'

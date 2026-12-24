@@ -1102,7 +1102,7 @@ async function post(
       response.status === 401 &&
       ((await response.json().catch(() => null)) as { error?: string } | null)
     if (reason && reason.error === 'left') throw new LeftHousehold()
-    throw new Error('Playback request failed')
+    throw new Error('Playback request failed', { cause: response.status })
   }
   return response
 }
@@ -2578,7 +2578,11 @@ function useSource(
       language: language(wanted),
       picked,
       find: playAlone,
-      waits: () => timer.drop(),
+      waits: () => {
+        timer.drop()
+        // The play has no film of hers to show: why goes in its steps.
+        tell('converter_failed')
+      },
       gives: () => givesAgain.current,
     })
     if (next === 'another') {
@@ -4116,11 +4120,12 @@ function conversion(
   const { signal } = left
   const about = () => {
     const began = performance.now()
-    const answered = (reason: string) => {
+    const answered = (reason: string, status?: number) => {
       if (signal.aborted) return
       note({
         step: 'conversion',
         reason,
+        status,
         duration: Math.round(performance.now() - began),
       })
     }
@@ -4132,8 +4137,8 @@ function conversion(
         answered('available')
         return { ...file, download, quality: convertedQuality(resolution) }
       })
-      .catch(() => {
-        answered('unavailable')
+      .catch(({ cause }: Error) => {
+        answered('unavailable', typeof cause === 'number' ? cause : undefined)
         asked = undefined
         return undefined
       })
