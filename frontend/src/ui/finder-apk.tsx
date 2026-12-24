@@ -47,3 +47,14 @@ export function ApkLink({
     </a>
   )
 }
+
+/** After the download (#3198): the installed app, which opens on "Continuar
+ * com a minha Conta" while she is not in. The link carries nothing of hers. */
+export const OpenInstalled = () => (
+  <p className="text-center text-body-m text-fg-2">
+    Já instalou?{' '}
+    <a href="finder://conectado" className={buttonClass({ variant: 'quiet' })}>
+      Abrir o Finder
+    </a>
+  </p>
+)

@@ -2,8 +2,8 @@ import { Login } from './access'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
 
-// Entrar on the phone and the TV (#2723): the Casa's identificador and
-// senha, and the way in by the browser (the phone) or by the QR (the TV).
+// Entrar on the phone and the TV (#2723, #3198): her Conta first on the
+// phone and the QR first on the TV, then the Casa's senha and the Sessão's code.
 // Outside her shell, so no tabs.
 
 export default {
@@ -14,7 +14,13 @@ export default {
 
 const press = () => undefined
 
-function Entrar({ television }: { television: boolean }) {
+function Entrar({
+  television,
+  downloads,
+}: {
+  television: boolean
+  downloads?: () => void
+}) {
   return (
     <ScreenFrame television={television} center>
       <Login
@@ -22,11 +28,22 @@ function Entrar({ television }: { television: boolean }) {
         editing={press}
         signIn={press}
         pair={press}
+        continueAccount={press}
+        enterSession={press}
+        downloads={downloads}
+        about={press}
+        report={press}
       />
     </ScreenFrame>
   )
 }
 
 export const Phone = { ...phone, render: () => <Entrar television={false} /> }
+
+/** What she downloaded opens without an account. */
+export const PhoneWithDownloads = {
+  ...phone,
+  render: () => <Entrar television={false} downloads={press} />,
+}
 
 export const TV = { ...tv, render: () => <Entrar television /> }
