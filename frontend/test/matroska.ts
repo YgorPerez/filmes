@@ -9,7 +9,7 @@ const size = (bytes: number) => [
 ]
 const id = (hex: string) => [...Buffer.from(hex, 'hex')]
 
-export function element(hex: string, ...content: (number[] | string)[]) {
+function element(hex: string, ...content: (number[] | string)[]) {
   const body = content.flatMap((part) =>
     typeof part === 'string' ? [...Buffer.from(part)] : part,
   )
