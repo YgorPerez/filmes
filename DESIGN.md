@@ -263,7 +263,7 @@ Verde, vermelho, azul e âmbar valem só aqui (#1340, #1415), porque cada lado p
 
 ### As cores das Pessoas
 
-Seis cores (`person-1` a `person-6`, com a inicial em `on-person`), uma por Pessoa, a mesma no Avatar, no Cartaz e nos gráficos do grupo. A cor vem sempre com a inicial ou o nome ao lado. Um gráfico de uma Pessoa só usa fg-2: o veludo é o que ela escolheu. Num gráfico em que se escolhe uma parte (`ds/tap-chart.tsx`, #3193), as barras são line-strong e a escolhida é brand-ink, com o número em cima e o nome em negrito; o alvo é a coluna inteira.
+Seis cores (`person-1` a `person-6`, com a inicial em `on-person`), uma por Pessoa, a mesma no Avatar, no Cartaz e nos gráficos do grupo. A cor vem sempre com a inicial ou o nome ao lado. Um gráfico de uma Pessoa só usa fg-2: o veludo é o que ela escolheu. Num gráfico em que se escolhe uma parte (`ds/tap-chart.tsx`, #3193), as barras são line-strong e a escolhida é brand-ink, com o número em cima e o nome em negrito; o alvo é a coluna inteira. O progresso de uma lista é um anel (`ds/progress-ring.tsx`, #3194): o arco em brand-ink sobre line, a contagem dentro e o total ao lado do nome, que dizem o mesmo sem a cor. Nas listas, a barra da linha aberta é brand-ink e as outras, line-strong.
 
 ### A Classificação indicativa
 
@@ -342,7 +342,7 @@ Chapado. A folha e o card se separam por tom (canvas, raised, sunken) e por fio 
 ## Shapes
 
 - **xs** 4px: o selo na capa. **sm** 8px: a capa pequena de uma linha. **md** 12px: a capa, botão, campo, segmentado, aviso, nota. **lg** 20px: o topo da folha.
-- **seat** 12px em cima e 5px embaixo: o chip de três estados, o botão Filtros e os chips da faixa. É a poltrona: o encosto redondo, o assento reto. Só os chips de filtro têm essa forma, com os do que contar e do ano nas Estatísticas (#3193).
+- **seat** 12px em cima e 5px embaixo: o chip de três estados, o botão Filtros e os chips da faixa. É a poltrona: o encosto redondo, o assento reto. Só os chips de filtro têm essa forma, com os do que contar, do ano e de qual lista nas Estatísticas (#3193, #3194).
 
 ## Motion
 

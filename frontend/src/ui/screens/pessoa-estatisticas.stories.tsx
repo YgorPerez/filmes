@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, userEvent, within } from 'storybook/test'
+import { STATS_LISTS } from '@filmes/finder/stats-lists'
 import { STATS_PAGE } from '@filmes/finder/stats-page'
 import { smallTapTargets } from '#/platform/storybook/tap-targets'
 import { StatsScreen } from '../stats'
@@ -64,13 +65,9 @@ export const Web: StoryObj<typeof StatsScreen> = {
 export const Ano: StoryObj<typeof StatsScreen> = {
   args: {
     kind: 'anime',
+    year: 2025,
     page: {
       ...BRUNO_STATS,
-      stats: {
-        ...BRUNO_STATS.stats,
-        period: { year: 2025 },
-        tabs: { ...BRUNO_STATS.stats.tabs, years: [2023, 2024, 2025, 2026] },
-      },
       opening: MANY_TITLES('anime', 2025),
     },
   },
@@ -84,6 +81,53 @@ export const Ano: StoryObj<typeof StatsScreen> = {
     await expect(
       canvas.getByRole('button', { name: '16 de novembro: 4 animes' }),
     ).toHaveAttribute('aria-pressed', 'true')
+  },
+}
+
+const listOf = (page: HTMLElement, name: string) =>
+  within(page).findByRole('list', { name })
+
+/** Who appears most, by titles and by Nota, and a ring's two sides; the
+ * whole list opens the posters of one and comes back. */
+export const Listas: StoryObj<typeof StatsScreen> = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement).getByRole('main')
+    const canvas = within(page)
+    await expect(
+      await listOf(
+        page,
+        'Christopher Nolan: 9 títulos, média 4,3 de 5 estrelas',
+      ),
+    ).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: /^Agnès Varda/ }))
+    await expect(
+      await listOf(page, 'Agnès Varda: 7 títulos, média 4,1 de 5 estrelas'),
+    ).toBeVisible()
+    await userEvent.click(canvas.getByRole('button', { name: 'Décadas' }))
+    await expect(
+      canvas.getByRole('button', { name: 'Anos 2010: 71 títulos' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Maiores notas do IMDb: 32 de 250' }),
+    )
+    await expect(
+      await listOf(page, 'Maiores notas do IMDb: faltam 218'),
+    ).toBeVisible()
+    await expect(smallTargets(page)).toEqual([])
+    await userEvent.click(
+      canvas.getByRole('button', { name: STATS_PAGE.allOf('Diretores') }),
+    )
+    const sheet = within(
+      await within(document.body).findByRole('dialog', { name: 'Diretores' }),
+    )
+    await userEvent.click(sheet.getByRole('button', { name: /^Agnès Varda/ }))
+    await expect(
+      await sheet.findByRole('link', { name: STATS_LISTS.gallery }),
+    ).toHaveAttribute('href', expect.stringContaining('com=Q2'))
+    await userEvent.click(sheet.getByRole('button', { name: STATS_LISTS.back }))
+    await expect(
+      sheet.getByRole('button', { name: /^Agnès Varda/ }),
+    ).toHaveFocus()
   },
 }
 

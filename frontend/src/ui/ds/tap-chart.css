@@ -6,8 +6,19 @@
   }
 }
 
+/* A ring of the progress (`progress-ring.tsx`) fills as it appears. */
+@keyframes progress-ring {
+  from {
+    stroke-dasharray: 0 1;
+  }
+}
+
 @layer components {
   @media (prefers-reduced-motion: no-preference) {
+    .progress-ring {
+      animation: progress-ring 400ms var(--ease-house) backwards;
+    }
+
     .tap-bar {
       animation: tap-bar 400ms var(--ease-house) backwards;
       transform-origin: bottom;

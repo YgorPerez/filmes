@@ -759,6 +759,7 @@ export {
   type PublicStats,
   type PublicYearInReviewInput,
   type PublicYearInReview,
+  publicReviewYears,
   publicStats,
   publicYearInReview,
   yearInReview,

@@ -42,10 +42,16 @@ function PublicStatsRoute() {
   const { owner } = Route.useRouteContext()
   const { handle } = Route.useParams()
   const { page } = Route.useLoaderData()
-  const kind = searchKind(Route.useSearch().tipo, 'all')
+  const { ano, tipo } = Route.useSearch()
+  const kind = searchKind(tipo, 'all')
   return (
     <PublicShell owner={owner} handle={handle}>
-      <PublicStatsScreen handle={handle} page={page} kind={kind} />
+      <PublicStatsScreen
+        handle={handle}
+        page={page}
+        year={ano ?? null}
+        kind={kind}
+      />
     </PublicShell>
   )
 }

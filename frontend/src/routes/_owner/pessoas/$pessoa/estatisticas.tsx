@@ -33,12 +33,14 @@ function StatsRoute() {
   const { pessoa } = Route.useParams()
   const { owner } = Route.useRouteContext()
   const { page } = Route.useLoaderData()
-  const kind = searchKind(Route.useSearch().tipo, 'all')
+  const { ano, tipo } = Route.useSearch()
+  const kind = searchKind(tipo, 'all')
   return (
     <StatsScreen
       slug={pessoa}
       own={pessoa === owner.person}
       page={page}
+      year={ano ?? null}
       kind={kind}
     />
   )

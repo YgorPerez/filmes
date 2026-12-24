@@ -1,16 +1,11 @@
 import { listed } from '@filmes/finder/words'
 import type {
   ReportLevel,
-  StatsShows,
-  StatsRanking,
   StatsFilm,
   StatsItem,
   CompareSide,
   CompareStats,
   CompatibilityFilm,
-  CrowdFilm,
-  StatsCrowd,
-  PersonStats,
   ReviewChoice,
   ReviewViewing,
   YearInReview,
@@ -40,7 +35,6 @@ import {
   yearInReviewPath,
   type StatsKind,
   importsPath,
-  filmPath,
   publicStatsPath,
   publicYearInReviewPath,
   publicYearInReviewImagePath,
@@ -49,34 +43,24 @@ import {
   groupStatsPath,
   sessionPath,
 } from '#/content/paths'
-import {
-  createContext,
-  useContext,
-  useState,
-  type ReactNode,
-  type ComponentProps,
-  useSyncExternalStore,
-} from 'react'
+import { useState, type ReactNode, useSyncExternalStore } from 'react'
 import { BarList, Bar, HistogramPair, LineChart } from './ds/bar-list'
-import { ties } from './ds/nota'
 import { Stars } from './ds/stars'
 import { Icon } from './ds/icons'
-import { Segmented } from './ds/segmented'
 import { SegmentedLinks } from './ds/segmented-links'
 import { Halves } from './ds/halves'
 import { Screen } from './ds/page-head'
 import { Panel } from './ds/panel'
-import { Columns, StatTile } from './ds/stat-tile'
+import { StatTile } from './ds/stat-tile'
 import { personColors } from '@filmes/engine/person-colors'
 import { Avatar } from './ds/avatar'
 import { Meta } from './meta-line'
 import { FoldRow } from './ds/fold-row'
 import { CHOSEN_CURRENT, formButtonClass, buttonClass } from './ds/button-class'
 import type {
-  StatsOpening,
+  StatsFaces,
   StatsPosters,
   StatsSitePage,
-  PublicStatsPage,
   PublicYearInReviewPage,
   YearInReviewPage,
   YearInReviewSoon,
@@ -93,79 +77,21 @@ import {
   YEAR_IN_REVIEW_CARD,
 } from './year-in-review-words'
 import { nothingSeen, type StatsScope } from '@filmes/finder/stats-page'
-import { readPublicStatsTitles, readStatsTitles } from '#/content/stats'
-import { StatsChoice, StatsTop } from './stats-opening'
+import type { StatsOrder } from '@filmes/finder/stats-lists'
+import {
+  readPublicStatsEntries,
+  readPublicStatsTitles,
+  readStatsEntries,
+  readStatsTitles,
+} from '#/content/stats'
+import { StatsChoice, StatsSections } from './stats-opening'
 import { FilmCover } from './ds/film-cover'
 import { Alert, Alert as GroupStatsAlert } from './ds/notice'
 import { NewSessionLink } from './session-frame'
 import { householdPath } from '#/content/session-request'
 
-/** A language as the Wikidata labels it ("língua hindi", "língua
- * inglesa"), as one says it (#1044): "hindi", "inglês". */
-const languageName = (label: string) => {
-  const match = /^língua (.+)$/i.exec(label)
-  if (!match?.[1]) return label
-  return match[1]
-    .replace(/esa$/, 'ês')
-    .replace(/ã$/, 'ão')
-    .replace(/ola$/, 'ol')
-    .replace(/(n|c|g|ss|r|i)a$/, '$1o')
-}
-
-/** A ranking worth a list: one where some item has more than one film.
- * Every count at 1 says nothing about her (#1289). */
-const telling = (ranking: StatsRanking) =>
-  ranking.mostWatched.some((item) => item.films > 1)
-
-// One ranking of the Estatísticas (#620): genres, countries, a part of the crew... as bars, the most watched by films
-// or the highest rated by her mean Nota. One switch for the whole page picks which (#1289), the DS segmented control
-// held on top while she scrolls through the lists; each list shows its first five and "Ver todos" for the rest. A
-// list whose values all tie draws no bars (#1362). The crew's lists (Diretores, Elenco, Roteiro...) share one card, a
-// switch over them, so they do not stack nine screens of cards of the same weight (#1455).
-
-type View = 'watched' | 'rated'
-
-const VIEWS: readonly View[] = ['watched', 'rated']
-
 /** How many rows a list shows before "Ver todos" (#1289). */
 const PREVIEW = 5
-
-const ViewContext = createContext<{
-  view: View
-  setView: (view: View) => void
-}>({ view: 'watched', setView: () => undefined })
-
-/** Holds the page's one "Mais vistos / Maior nota" for every ranking in
- * it. */
-function RankingViewProvider({ children }: { children: ReactNode }) {
-  const [view, setView] = useState<View>('watched')
-  return (
-    <ViewContext.Provider value={{ view, setView }}>
-      {children}
-    </ViewContext.Provider>
-  )
-}
-
-/** The page's one switch, above the first ranking, kept in sight while
- * she scrolls past the lists. */
-function RankingViewSwitch() {
-  const { view, setView } = useContext(ViewContext)
-  return (
-    <div className="sticky top-0 z-[5] -mx-4 bg-canvas px-4 py-2 min-[900px]:top-16">
-      <div className="max-w-80">
-        <Segmented
-          label={STATS.toggleLabel}
-          options={VIEWS.map((option) => ({
-            value: option,
-            label: STATS.toggle[option],
-          }))}
-          value={view}
-          onChange={setView}
-        />
-      </div>
-    </div>
-  )
-}
 
 /** The rest of a list past its first `PREVIEW`, folded under "Ver todos
  * os N", the native disclosure with the drawn chevron. */
@@ -237,150 +163,6 @@ function StatsTitles({
         </AppLink>
       )}
     </div>
-  )
-}
-
-const rankingFields = new Map<string, keyof GallerySearch>([
-  ['genres', 'genero'],
-  ['countries', 'pais'],
-  ['languages', 'idioma'],
-  ['themes-tags', 'tag'],
-  ['themes-moods', 'clima'],
-  ['crew-composers', 'compositor'],
-  ['crew-studios', 'estudio'],
-])
-
-const rankingSearch = (id: string, key: string): GallerySearch => {
-  if (id === 'series-generos') return { tipo: 'serie', genero: key }
-  if (id === 'series-criadores') return { tipo: 'serie', com: key }
-  return { [rankingFields.get(id) ?? 'com']: key }
-}
-
-const bars = (id: string, items: readonly StatsItem[], view: View) =>
-  items.map((item) => ({
-    label: item.label,
-    expanded: (
-      <StatsTitles titles={item.titles} search={rankingSearch(id, item.key)} />
-    ),
-    // A mean as it shows, to a tenth of a star, so the ones that read alike tie.
-    value:
-      view === 'watched' ? item.films : Math.round((item.mean ?? 0) * 5) / 5,
-  }))
-
-/** A mean Nota beside its bar: "★ 4,2". */
-const meanNota = (rating: number) => <Stars rating={rating} mean />
-
-/** One ranking: its bars, the first `PREVIEW` and "Ver todos" for the
- * rest, in the page's view. */
-function RankingBars({
-  id,
-  title,
-  ranking,
-  unit = 'filmes',
-}: {
-  id: string
-  title: string
-  ranking: StatsRanking
-  /** What the counts count: "filmes", or "séries" (#629). */
-  unit?: string
-}) {
-  const { view } = useContext(ViewContext)
-  const items = bars(
-    id,
-    view === 'watched' ? ranking.mostWatched : ranking.highestRated,
-    view,
-  )
-  const caption =
-    view === 'watched'
-      ? STATS.watchedCaption(title, unit)
-      : STATS.ratedCaption(title)
-  const max = Math.max(0, ...items.map((item) => item.value))
-  const flat = ties(items)
-  const format = view === 'watched' ? undefined : meanNota
-  const rest = items.slice(PREVIEW)
-  if (items.length === 0) return <p className="text-fg-2">{STATS.fewRated}</p>
-  return (
-    <div className="flex flex-col gap-2">
-      <BarList
-        caption={caption}
-        items={items.slice(0, PREVIEW)}
-        max={max}
-        flat={flat}
-        format={format}
-      />
-      {rest.length > 0 && (
-        <ShowAll count={items.length}>
-          <BarList
-            caption={STATS.restCaption(caption)}
-            items={rest}
-            max={max}
-            flat={flat}
-            start={PREVIEW + 1}
-            format={format}
-          />
-        </ShowAll>
-      )}
-    </div>
-  )
-}
-
-function RankingSlip({
-  id,
-  title,
-  ranking,
-  unit,
-}: {
-  id: string
-  title: string
-  ranking: StatsRanking
-  /** What the counts count: "filmes", or "séries" (#629). */
-  unit?: string
-}) {
-  return (
-    <Panel id={id} title={title}>
-      <RankingBars id={id} title={title} ranking={ranking} unit={unit} />
-    </Panel>
-  )
-}
-
-/** A ranking of the page, by the part of `personStats` it reads. */
-interface ShownRanking {
-  readonly id: string
-  readonly title: string
-  readonly ranking: StatsRanking
-}
-
-/** The crew's lists in one card (#1455): a switch over Diretores,
- * Elenco, Roteiro... and the chosen one's bars. The switch scrolls
- * sideways on a phone rather than squeeze seven names. */
-function CrewSlip({ parts }: { parts: readonly ShownRanking[] }) {
-  const [chosen, setChosen] = useState(parts[0]?.id ?? '')
-  const part = parts.find((one) => one.id === chosen) ?? parts[0]
-  if (part === undefined) return null
-  return (
-    <Panel id="elenco-e-equipe" title={STATS.crewTitle}>
-      <div className="flex flex-col gap-2.5">
-        <div className="scrollbar-pointer -mx-1 overflow-x-auto px-1">
-          <div className="w-max min-w-full">
-            <Segmented
-              label={STATS.crewLabel}
-              options={parts.map((one) => ({
-                value: one.id,
-                label: one.title,
-              }))}
-              value={part.id}
-              onChange={setChosen}
-            />
-          </div>
-        </div>
-        <RankingBars
-          id={part.id}
-          key={part.id}
-          title={part.title}
-          ranking={part.ranking}
-        />
-      </div>
-    </Panel>
   )
 }
 
@@ -902,367 +684,6 @@ function ShareBar({
   )
 }
 
-// Her Notas against IMDb's (#621): the mean difference, the share above, and two strips, the films she rated most
-// above IMDb and most below, each its first five and the rest folded (#1362).
-
-const filmName = (film: CrowdFilm) =>
-  `${film.title}${film.year === null ? '' : ` (${film.year})`}`
-
-function FilmRows({
-  caption,
-  films,
-  start,
-}: {
-  caption: string
-  films: ReadonlyArray<CrowdFilm>
-  start?: number
-}) {
-  return (
-    <ol aria-label={caption} start={start} className="flex flex-col gap-1.5">
-      {films.map((film) => (
-        <li
-          key={film.film}
-          className="flex items-baseline justify-between gap-2 border-b border-line"
-        >
-          <AppLink
-            href={filmPath(film.film)}
-            className="inline-flex min-h-11 min-w-0 items-center wrap-anywhere text-body-m text-fg underline"
-          >
-            {filmName(film)}
-          </AppLink>
-          <span className="shrink-0 text-caption text-fg-2 tabular-nums">
-            <Stars rating={film.rating} /> ·{' '}
-            {STATS.crowd.row(film.imdb, film.difference)}
-          </span>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
-/** Her first five films of a side, the rest folded (#1362). */
-function Strip({
-  title,
-  films,
-}: {
-  title: string
-  films: ReadonlyArray<CrowdFilm>
-}) {
-  if (films.length === 0) return null
-  const rest = films.slice(PREVIEW)
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <h3 className="text-title-s text-fg">{title}</h3>
-      <FilmRows caption={title} films={films.slice(0, PREVIEW)} />
-      {rest.length > 0 && (
-        <ShowAll count={films.length}>
-          <FilmRows
-            caption={STATS.restCaption(title)}
-            films={rest}
-            start={PREVIEW + 1}
-          />
-        </ShowAll>
-      )}
-    </div>
-  )
-}
-
-function CrowdSlip({
-  crowd,
-  who,
-}: {
-  crowd: StatsCrowd
-  /** Whose Notas, by name; null is the one looking (#1428). */
-  who: string | null
-}) {
-  const copy = STATS.crowd
-  if (crowd.mean === null || crowd.shareAbove === null) return null
-  return (
-    <Panel
-      id="imdb"
-      title={copy.title}
-      lead={copy.lead(who, crowd.mean, crowd.shareAbove)}
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Strip title={copy.above} films={crowd.mostAbove} />
-        <Strip title={copy.below} films={crowd.mostBelow} />
-      </div>
-    </Panel>
-  )
-}
-
-// The progress of the Estatísticas (#621), Letterboxd's "n de N": each curated list and the top rated, the winners of
-// each prize, the Séries de filmes she completed or almost did, her watchlist, and her Listas and those of whom she
-// follows (#631). Her Perfil (#627) leaves out the watchlist and the Listas. A row she saw none of says nothing and
-// is left out; each group shows its first five and folds the rest (#1362). "Ver na Galeria" asks Explorar for the
-// films she has not seen, and Explorar reads that of whoever is logged in: on someone else's page the link keeps only
-// the list, and her watchlist has none.
-
-type Progress = Omit<PersonStats['progress'], 'watchlist' | 'filmLists'> &
-  Partial<Pick<PersonStats['progress'], 'watchlist' | 'filmLists'>>
-
-interface Row {
-  readonly key: string
-  readonly titles: Progress['topRated']['titles']
-  readonly search: GallerySearch
-  readonly label: string
-  readonly seen: number
-  readonly total: number
-  /** What follows "n de N": "completa", "falta X". */
-  readonly note?: string
-}
-
-/** The Galeria of a row: the films she has not seen, on her own page. */
-const unseenIn = (search: GallerySearch, own: boolean): GallerySearch =>
-  own ? { ...search, visto: 'nao' } : search
-
-function RowList({
-  caption,
-  rows,
-  start,
-  own,
-}: {
-  caption: string
-  rows: ReadonlyArray<Row>
-  start?: number
-  own: boolean
-}) {
-  return (
-    <ol aria-label={caption} start={start} className="flex flex-col gap-2.5">
-      {rows.map((row) => (
-        <li key={row.key}>
-          <FoldRow
-            rule={false}
-            summary={
-              <span className="flex min-w-0 flex-1 flex-col gap-1">
-                <span className="flex flex-wrap items-baseline justify-between gap-x-2 text-body-m">
-                  <span className="min-w-0 wrap-anywhere text-fg">
-                    {row.label}
-                  </span>
-                  <span className="min-w-0 wrap-anywhere text-caption text-fg-2 tabular-nums">
-                    {STATS.progress.of(row.seen, row.total)}
-                    {row.note === undefined ? '' : ` · ${row.note}`}
-                  </span>
-                </span>
-                <Bar share={row.total > 0 ? row.seen / row.total : 0} />
-              </span>
-            }
-          >
-            <StatsTitles
-              titles={row.titles}
-              search={unseenIn(row.search, own)}
-            />
-          </FoldRow>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
-const anySeen = (rows: ReadonlyArray<Row>) => rows.some((row) => row.seen > 0)
-
-function Rows({
-  title,
-  rows,
-  feminine = true,
-  own,
-}: {
-  title: string
-  rows: ReadonlyArray<Row>
-  own: boolean
-  /** Whether the fold says "Ver todas" ("Listas") or "Ver todos". */
-  feminine?: boolean
-}) {
-  const seen = rows.filter((row) => row.seen > 0)
-  if (seen.length === 0) return null
-  const rest = seen.slice(PREVIEW)
-  return (
-    <div className="flex flex-col gap-2">
-      <h3 className="text-title-s text-fg">{title}</h3>
-      <RowList caption={title} rows={seen.slice(0, PREVIEW)} own={own} />
-      {rest.length > 0 && (
-        <ShowAll
-          count={seen.length}
-          label={STATS.progress.showAll(seen.length, feminine)}
-        >
-          <RowList
-            caption={STATS.restCaption(title)}
-            rows={rest}
-            start={PREVIEW + 1}
-            own={own}
-          />
-        </ShowAll>
-      )}
-    </div>
-  )
-}
-
-/** A label as a sentence starts: "Trilogia X", not "trilogia X". */
-const sentence = (label: string) =>
-  label.charAt(0).toUpperCase() + label.slice(1)
-
-const seriesRows = ({ complete, almostComplete }: Progress['series']) => [
-  ...complete.map((s) => ({
-    ...s,
-    label: sentence(s.label),
-    search: { saga: s.key },
-    note: STATS.progress.complete,
-  })),
-  ...almostComplete.map(({ missing, ...s }) => ({
-    ...s,
-    label: sentence(s.label),
-    search: { saga: s.key },
-    note: STATS.progress.missing(
-      `${missing.title}${missing.year === null ? '' : ` (${missing.year})`}`,
-    ),
-  })),
-]
-
-type ProgressSlipProps = {
-  progress: Progress
-  /** Her slug: a Lista of someone else names its owner. */
-  person: string
-  /** The year shown; null is all time. */
-  year: number | null
-  /** Whether the one looking is she. */
-  own: boolean
-}
-
-function progressRows(progress: Progress, person: string) {
-  const copy = STATS.progress
-  const { topRated } = progress
-  const lists: ReadonlyArray<Row> = [
-    ...progress.lists.map((list) => ({
-      ...list,
-      label: copy.listName(list.label),
-      search: { curadoria: list.key },
-    })),
-    ...(topRated.total > 0
-      ? [
-          {
-            key: 'top-rated',
-            search: { maior_nota: 'sim' as const },
-            label: copy.topRated(topRated.total),
-            ...topRated,
-          },
-        ]
-      : []),
-  ]
-  const awards = progress.awards.map((award) => ({
-    ...award,
-    search: { premio: award.key },
-  }))
-  const series = seriesRows(progress.series)
-  const filmLists: ReadonlyArray<Row> = (progress.filmLists ?? []).map(
-    (list) => ({
-      key: list.id,
-      search: { lista_id: list.id },
-      titles: list.titles,
-      label: list.title,
-      seen: list.seen,
-      total: list.total,
-      ...(list.owner === person ? {} : { note: copy.by(list.ownerName) }),
-    }),
-  )
-  return { lists, awards, series, filmLists }
-}
-
-function ProgressSlip({ progress, person, year, own }: ProgressSlipProps) {
-  const copy = STATS.progress
-  const { watchlist } = progress
-  const { lists, awards, series, filmLists } = progressRows(progress, person)
-  if (
-    ![filmLists, lists, awards, series].some(anySeen) &&
-    (watchlist?.listed ?? 0) === 0
-  )
-    return null
-  return (
-    <Panel id="progresso" title={copy.title} lead={copy.lead(year)}>
-      <Rows title={copy.lists} rows={lists} own={own} />
-      <Rows title={copy.awards} rows={awards} feminine={false} own={own} />
-      <Rows title={copy.series} rows={series} own={own} />
-      <Rows title={copy.filmLists} rows={filmLists} own={own} />
-      {watchlist !== undefined && watchlist.listed > 0 && (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-title-s text-fg">{copy.watchlist}</h3>
-          <FoldRow
-            rule={false}
-            summary={
-              <span className="text-body-m text-fg">
-                {copy.watchlistLead(
-                  watchlist.current,
-                  watchlist.listed,
-                  watchlist.seen,
-                  year,
-                )}
-              </span>
-            }
-          >
-            <StatsTitles
-              titles={watchlist.titles}
-              search={own ? { lista: 'sim', visto: 'nao' } : null}
-            />
-          </FoldRow>
-        </div>
-      )}
-    </Panel>
-  )
-}
-
-type ShowsSectionsProps = {
-  shows: StatsShows
-  /** Whether the page's one "Mais vistos / Maior nota" (#1289) goes above
-   * these rankings. */
-  switchHere?: boolean
-}
-
-// Her Séries de TV in the Estatísticas (#629, map #586), apart from the
-// films: the shows with the most episodes, the creators and the genres (a
-// list where every count is 1 left out, #1289).
-
-function ShowsSections({ shows, switchHere = false }: ShowsSectionsProps) {
-  const copy = STATS.shows
-  const creators = telling(shows.creators)
-  const genres = telling(shows.genres)
-  return (
-    <>
-      {shows.mostWatched.length > 0 && (
-        <Panel id="series-mais-vistas" title={copy.mostWatched}>
-          <BarList
-            caption={copy.mostWatchedCaption}
-            items={shows.mostWatched.map((show) => ({
-              label: copy.label(
-                show.title ?? show.showId,
-                show.year,
-                show.endYear,
-              ),
-              value: show.episodes,
-              href: filmPath(show.showId),
-            }))}
-          />
-        </Panel>
-      )}
-      {switchHere && (creators || genres) && <RankingViewSwitch />}
-      {creators && (
-        <RankingSlip
-          id="series-criadores"
-          title={copy.creators}
-          ranking={shows.creators}
-          unit={copy.unit}
-        />
-      )}
-      {genres && (
-        <RankingSlip
-          id="series-generos"
-          title={copy.genres}
-          ranking={shows.genres}
-          unit={copy.unit}
-        />
-      )}
-    </>
-  )
-}
-
 // Where the Estatísticas lead: the year and the kind are addresses (`?ano=2025&tipo=series`, #621, #629). A year with
 // her Retrospectiva on offer (#624) leads to it at the page's end; in the app every year does, since the Retrospectiva
 // of a year not offered yet says when it opens, and "Sempre" leads to the latest one on offer (#927). On her Perfil
@@ -1373,11 +794,8 @@ export function YearTabs({
   )
 }
 
-// A Pessoa's Estatísticas (#620, map #586), at `/pessoas/<slug>/estatisticas`: what to count and the year, the time,
-// the counts, the calendar and her Notas (`stats-opening.tsx`, #3193), then who appears most and the other rankings
-// under the page's one "Mais vistos / Maior nota" (#1289), the crew's in one card (#1455), her Notas against IMDb's,
-// the films she saw more than once, the progress on the lists and, last, the way to the Retrospectiva. A section the
-// page does not know is skipped, so the engine can add one before the page shows it.
+// A Pessoa's Estatísticas (#620, map #586), at `/pessoas/<slug>/estatisticas`: what to count and the year, every
+// section of it (`stats-opening.tsx`, #3193, #3194) and, last, the way to the Retrospectiva.
 
 type StatsScreenProps = {
   slug: string
@@ -1385,6 +803,8 @@ type StatsScreenProps = {
   own: boolean
   /** Null when the engine cannot run here. */
   page: StatsSitePage | null
+  /** The year shown; all time unless said. */
+  year?: number | null
   /** What the page counts (#629); everything unless said. */
   kind?: StatsKind
 }
@@ -1393,6 +813,7 @@ export function StatsScreen({
   slug,
   own,
   page,
+  year = null,
   kind = 'all',
 }: StatsScreenProps) {
   const name = page?.name ?? slug
@@ -1406,13 +827,15 @@ export function StatsScreen({
         <Alert>{STATS.unavailable}</Alert>
       ) : (
         <StatsBody
-          stats={page.stats}
-          opening={page.opening}
-          reviewYears={page.reviewYears}
-          scope={{ own, name, kind, year: yearOf(page.stats.period) }}
+          slug={slug}
+          page={page}
+          scope={{ own, name, kind, year }}
           links={OWN_LINKS}
-          read={(asked) =>
+          readTitles={(asked) =>
             readStatsTitles({ data: { person: slug, ...asked } })
+          }
+          readEntries={(asked) =>
+            readStatsEntries({ data: { person: slug, ...asked } })
           }
           importing={
             <AppLink href={importsPath(slug, own)} className={buttonClass()}>
@@ -1425,7 +848,7 @@ export function StatsScreen({
   )
 }
 
-type TitlesAsked = {
+type Asked = {
   year: number | null
   kind: StatsKind
   of: string
@@ -1434,55 +857,51 @@ type TitlesAsked = {
 
 /** The page under its title, her own or her Perfil's. */
 function StatsBody({
-  stats,
-  opening,
-  reviewYears,
+  slug,
+  page: { opening, reviewYears },
   scope,
   links,
-  read,
+  readTitles,
+  readEntries,
   importing,
 }: {
-  stats: ShownStats
-  opening: StatsOpening | null
-  reviewYears: ReadonlyArray<number>
+  slug: string
+  page: StatsSitePage
   scope: StatsScope
   links: StatsLinks
-  read: (asked: TitlesAsked) => Promise<StatsPosters | null>
+  readTitles: (asked: Asked) => Promise<StatsPosters | null>
+  readEntries: (
+    asked: Asked & { order: StatsOrder },
+  ) => Promise<StatsFaces | null>
   /** The way out of a page with nothing at all, for a Dono. */
   importing?: ReactNode
 }) {
   const { year, kind } = scope
-  const slug = stats.person
-  const nothing = stats.totals.films === 0 && !hasShows(stats.shows)
   const review = reviewOf(year, reviewYears, links)
   return (
     <>
       <StatsChoice
         kind={kind}
         year={year}
-        years={stats.tabs.years}
+        years={opening.values.periods}
         hrefOf={(y, k) => links.stats(slug, y, k)}
       />
-      {nothing ? (
+      {opening.values.titles === 0 ? (
         <div className="flex flex-col items-start gap-2.5">
           <p className="text-fg-2">{nothingSeen(scope)}</p>
           {year === null && kind === 'all' && importing}
         </div>
       ) : (
-        <>
-          {opening && (
-            <StatsTop
-              key={`${kind} ${year}`}
-              opening={opening}
-              scope={scope}
-              subject={links.stats(slug, null, 'all')}
-              read={(of, offset) => read({ year, kind, of, offset })}
-            />
-          )}
-          <RankingViewProvider>
-            <StatsRest stats={stats} scope={scope} />
-          </RankingViewProvider>
-        </>
+        <StatsSections
+          key={`${kind} ${year}`}
+          opening={opening}
+          scope={scope}
+          subject={links.stats(slug, null, 'all')}
+          readTitles={(of, offset) => readTitles({ year, kind, of, offset })}
+          readEntries={(of, order, offset) =>
+            readEntries({ year, kind, of, order, offset })
+          }
+        />
       )}
       {review !== null && (
         <ReviewLink
@@ -1492,153 +911,6 @@ function StatsBody({
       )}
     </>
   )
-}
-
-const yearOf = (period: PersonStats['period']) =>
-  period === 'all' ? null : period.year
-
-/** The sections a page shows: her own, or her Perfil's (#627), without
- * the watchlist. */
-type ShownStats = Omit<PersonStats, 'list' | 'progress' | 'kind'> & {
-  readonly progress: ComponentProps<typeof ProgressSlip>['progress']
-}
-
-/** What comes after her Notas: the films' sections, then her Séries'. */
-function StatsRest({ stats, scope }: { stats: ShownStats; scope: StatsScope }) {
-  const { own, name, year } = scope
-  const films = stats.totals.films > 0
-  const shows = hasShows(stats.shows)
-  const rankings = films ? rankingsOf(stats) : []
-  return (
-    <>
-      {films && (
-        <>
-          {rankings.length > 0 && <RankingViewSwitch />}
-          <Rankings rankings={rankings} />
-          <Decades decades={stats.decades} />
-          <CrowdSlip crowd={stats.crowd} who={own ? null : name} />
-          <MostWatched films={stats.mostWatchedFilms} />
-        </>
-      )}
-      {shows && (
-        <>
-          {films && (
-            <h2 className="text-title-s text-fg">{STATS.shows.title}</h2>
-          )}
-          <ShowsSections
-            shows={stats.shows}
-            switchHere={rankings.length === 0}
-          />
-        </>
-      )}
-      {films && (
-        <ProgressSlip
-          progress={stats.progress}
-          person={stats.person}
-          year={year}
-          own={own}
-        />
-      )}
-    </>
-  )
-}
-
-/** Whether a ranking is a part of the crew, which share one card. */
-const isCrew = (ranking: ShownRanking) => ranking.id.startsWith('crew-')
-
-/** The rankings in order, the crew's in one card where its first was
- * (#1455); a lone part of the crew keeps its own. */
-function Rankings({ rankings }: { rankings: readonly ShownRanking[] }) {
-  const crew = rankings.filter(isCrew)
-  return rankings.map((one) => {
-    if (crew.length > 1 && isCrew(one))
-      return one === crew[0] ? <CrewSlip key="crew" parts={crew} /> : null
-    return (
-      <RankingSlip
-        key={one.id}
-        id={one.id}
-        title={one.title}
-        ranking={one.ranking}
-      />
-    )
-  })
-}
-
-function Decades({ decades }: { decades: PersonStats['decades'] }) {
-  const copy = STATS.decades
-  if (decades.length === 0) return null
-  return (
-    <Panel id="decadas" title={copy.title}>
-      <Columns
-        caption={copy.caption}
-        head={copy.head}
-        slot={48}
-        items={decades.map((d) => ({
-          label: String(d.decade),
-          value: d.films,
-          details: (
-            <StatsTitles titles={d.titles} search={{ decada: d.decade }} />
-          ),
-        }))}
-      />
-    </Panel>
-  )
-}
-
-function MostWatched({ films }: { films: PersonStats['mostWatchedFilms'] }) {
-  const copy = STATS.mostWatchedFilms
-  if (films.length === 0) return null
-  return (
-    <Panel id="filmes-mais-vistos" title={copy.title}>
-      <BarList
-        caption={copy.caption}
-        items={films.map((film) => ({
-          label: `${film.title ?? film.filmId}${film.year === null ? '' : ` (${film.year})`}`,
-          value: film.viewings,
-          href: filmPath(film.filmId),
-        }))}
-      />
-    </Panel>
-  )
-}
-
-const isRanking = (value: unknown): value is StatsRanking =>
-  typeof value === 'object' &&
-  value !== null &&
-  Array.isArray((value as Partial<StatsRanking>).mostWatched) &&
-  Array.isArray((value as Partial<StatsRanking>).highestRated)
-
-/** The languages as one says them: "hindi", not "língua hindi" (#1044). */
-const spoken = (ranking: StatsRanking): StatsRanking => {
-  const say = (items: StatsRanking['mostWatched']) =>
-    items.map((item) => ({ ...item, label: languageName(item.label) }))
-  return {
-    ...ranking,
-    mostWatched: say(ranking.mostWatched),
-    highestRated: say(ranking.highestRated),
-  }
-}
-
-/** The rankings the copy names that the engine returned with films,
- * without those where every item has one film (#1289). */
-function rankingsOf(stats: ShownStats): ShownRanking[] {
-  const sections: Readonly<Record<string, unknown>> = stats
-  return STATS.rankings.flatMap(({ section, part, title }) => {
-    const value = sections[section]
-    const ranking =
-      part === undefined || typeof value !== 'object' || value === null
-        ? value
-        : (value as Readonly<Record<string, unknown>>)[part]
-    return isRanking(ranking) && telling(ranking)
-      ? [
-          {
-            id: part === undefined ? section : `${section}-${part}`,
-            title,
-            ranking: section === 'languages' ? spoken(ranking) : ranking,
-          },
-        ]
-      : []
-  })
 }
 
 // Her Retrospectiva's image to share (#628): "Compartilhar" opens the system share sheet with the PNG itself where
@@ -2328,11 +1600,14 @@ const PUBLIC_LINKS: StatsLinks = {
 export function PublicStatsScreen({
   handle,
   page,
+  year = null,
   kind = 'all',
 }: {
   handle: string
   /** Null when the engine cannot run here. */
-  page: PublicStatsPage | null
+  page: StatsSitePage | null
+  /** The year shown; all time unless said. */
+  year?: number | null
   /** What the page counts (#629); everything unless said. */
   kind?: StatsKind
 }) {
@@ -2347,13 +1622,15 @@ export function PublicStatsScreen({
         <Alert>{STATS.unavailable}</Alert>
       ) : (
         <StatsBody
-          stats={{ ...page, person: page.handle }}
-          opening={page.opening}
-          reviewYears={page.reviewYears}
-          scope={{ own: false, name, kind, year: yearOf(page.period) }}
+          slug={handle}
+          page={page}
+          scope={{ own: false, name, kind, year }}
           links={PUBLIC_LINKS}
-          read={(asked) =>
+          readTitles={(asked) =>
             readPublicStatsTitles({ data: { handle, ...asked } })
+          }
+          readEntries={(asked) =>
+            readPublicStatsEntries({ data: { handle, ...asked } })
           }
         />
       )}

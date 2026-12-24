@@ -4,7 +4,6 @@ import { PublicStatsScreen } from '../stats'
 import { PublicShell } from '../shell'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 import { MANY_TITLES } from './stats-opening-samples.fixture'
-import { PUBLIC_STATS } from './stats-samples.fixture'
 
 // `/u/$handle/estatisticas`, Olga's Estatísticas on her Perfil (#627): her
 // sections of all time, as anyone who sees her Perfil sees them.
@@ -20,7 +19,11 @@ export default {
   ),
   args: {
     handle: 'olga',
-    page: { ...PUBLIC_STATS, opening: MANY_TITLES('all', null) },
+    page: {
+      name: 'Olga',
+      reviewYears: [2025],
+      opening: MANY_TITLES('all', null, true),
+    },
     kind: 'all',
   },
 } satisfies Meta<typeof PublicStatsScreen>
@@ -33,5 +36,8 @@ export const Web: StoryObj<typeof PublicStatsScreen> = {
       within(page).getByRole('heading', { name: 'Quando Olga assistiu' }),
     ).toBeVisible()
     await expect(within(page).queryByText(/você/i)).toBeNull()
+    await expect(
+      within(page).queryByRole('button', { name: 'Listas no Finder' }),
+    ).toBeNull()
   },
 }

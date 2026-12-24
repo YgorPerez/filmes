@@ -174,9 +174,7 @@ export const rankingsPresent = (
     const present = Object.entries({
       ...RANKING_LINKS,
       themes: ownTags(weights.mood.genome_own_tags),
-    }).map(
-      ([id, links]) => `SELECT '${id}' AS lista WHERE EXISTS (${links})`,
-    )
+    }).map(([id, links]) => `SELECT '${id}' AS lista WHERE EXISTS (${links})`)
     const rows = yield* db.all(
       present.join(' UNION ALL '),
       null,
@@ -306,11 +304,7 @@ const closest = (a: Listed, b: Listed) =>
 
 /** Her progress on every list, the closest to done first; `hers` is null
  * on her Perfil, which shows neither her Listas nor her watchlist. */
-export const progressOf = (
-  db: Connection,
-  notas: Notas,
-  hers: Hers | null,
-) =>
+export const progressOf = (db: Connection, notas: Notas, hers: Hers | null) =>
   Effect.gen(function* () {
     const lists = yield* toSee(db, [...notas.keys()], hers)
     const votes = new Map(

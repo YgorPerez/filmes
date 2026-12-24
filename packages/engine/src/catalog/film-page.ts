@@ -306,7 +306,9 @@ export const peoplePhotos = ({
     const rows = yield* (yield* Sqlite)
       .read((db) => db.all(ACTORS, JSON.stringify(people)))
       .pipe(Effect.orElseSucceed(() => []))
-    const imdb = new Map(rows.map((row) => [text(row, 'item'), text(row, 'imdb')]))
+    const imdb = new Map(
+      rows.map((row) => [text(row, 'item'), text(row, 'imdb')]),
+    )
     const tmdb = yield* Tmdb
     const photos = yield* Effect.forEach(
       people,

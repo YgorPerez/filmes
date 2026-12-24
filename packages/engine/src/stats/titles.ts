@@ -616,9 +616,8 @@ ORDER BY ano
 `
 
 const periodsOf = (db: Connection, { person, audience }: FilmSet) =>
-  Effect.map(
-    db.all(PERIODS, person, audience === 'public' ? 1 : 0),
-    (rows) => rows.flatMap((row) => numOrNull(row, 'ano') ?? []),
+  Effect.map(db.all(PERIODS, person, audience === 'public' ? 1 : 0), (rows) =>
+    rows.flatMap((row) => numOrNull(row, 'ano') ?? []),
   )
 
 const NOTHING: Group = { days: {}, viewings: 0, episodes: 0 }
@@ -872,11 +871,7 @@ const entryTitles = (
     const ids = all.find(({ entry }) => entry.key === key)?.[side] ?? []
     const { of } = request
     if (side === 'left') {
-      const titles = yield* titlesLeft(
-        request,
-        audience,
-        sliceOf(ids, request),
-      )
+      const titles = yield* titlesLeft(request, audience, sliceOf(ids, request))
       return { of, total: ids.length, titles }
     }
     const base = yield* counted(request, audience)

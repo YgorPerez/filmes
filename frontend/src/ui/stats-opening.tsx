@@ -7,9 +7,8 @@ import {
   type StatsCount,
   type StatsKind,
   type StatsPage,
-  type StatsScope,
 } from '@filmes/finder/stats-page'
-import type { StatsOpening } from '#/platform/stats'
+import type { StatsOpening, StatsPoster } from '#/platform/stats'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
@@ -18,10 +17,12 @@ import { Segmented } from './ds/segmented'
 import { TapChart } from './ds/tap-chart'
 import { TmdbImage } from './ds/tmdb-image'
 import { AllTitles, Behind, ROW } from './stats-behind'
-import { useTitles, type TitlesSource } from './stats-titles'
+import { Most, Progress, Rankings } from './stats-lists'
+import { useTitles, type StatsSource } from './stats-titles'
 
-// The top of the Estatísticas (#3193, spec #3166, D26): what to count and the year, the time she spent over her own
-// posters, the counts, when she watched and her Notas. One gesture everywhere: choosing a number, a bar or a day
+// The Estatísticas (#3193, #3194, spec #3166, D26): what to count and the year, the time she spent over her own
+// posters, the counts, when she watched, her Notas, who and what appears most (`stats-lists.tsx`), her Notas against
+// IMDb's, what she saw most and her progress. One gesture everywhere: choosing a number, a bar or a day
 // shows the posters behind it right there, and "Ver todos" opens the whole list. What is on the page and its words
 // come from `packages/finder/stats-page.ts`, which the app reads too; this file only draws it.
 
@@ -32,11 +33,11 @@ function Time({
   source,
 }: {
   time: StatsPage['time']
-  source: TitlesSource
+  source: StatsSource
 }) {
   const [all, setAll] = useState(false)
   const { titles } = useTitles(source, 'total')
-  const wall = titles.flatMap(({ poster }) => poster ?? []).slice(0, ROW)
+  const wall = titles.filter(({ poster }) => poster !== null).slice(0, ROW)
   return (
     <div className="flex flex-col gap-2">
       <button
@@ -46,7 +47,7 @@ function Time({
         data-theme="dark"
         className="relative isolate flex min-h-44 w-full cursor-pointer flex-col items-start justify-end overflow-hidden rounded-md bg-raised p-4 text-left font-ui text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink min-[900px]:min-h-60"
       >
-        {wall.length > 0 && <Wall posters={wall} />}
+        {wall.length > 0 && <Wall titles={wall} />}
         <span className="text-display-wide tabular-nums">{time.value}</span>
         <span className="flex w-full items-center justify-between gap-3 text-body-l">
           {time.label}
@@ -68,17 +69,17 @@ function Time({
 }
 
 /** Her posters behind the time, and the shade its words stand on. */
-function Wall({ posters }: { posters: readonly string[] }) {
+function Wall({ titles }: { titles: readonly StatsPoster[] }) {
   return (
     <>
       <span
         aria-hidden="true"
         className="absolute inset-0 -z-2 flex justify-start"
       >
-        {posters.map((poster) => (
+        {titles.map(({ id, poster }) => (
           <TmdbImage
-            key={poster}
-            src={poster}
+            key={id}
+            src={poster ?? ''}
             alt=""
             kind="poster"
             sizes="160px"
@@ -102,7 +103,7 @@ function Counts({
 }: {
   label: string
   counts: readonly StatsCount[]
-  source: TitlesSource
+  source: StatsSource
   /** Two to a line on a phone, for the longer words. */
   wide?: boolean
 }) {
@@ -220,7 +221,7 @@ function Chart({
 }: {
   id: string
   chart: StatsChart
-  source: TitlesSource
+  source: StatsSource
   children?: ReactNode
 }) {
   const titleId = useId()
@@ -267,25 +268,23 @@ function Chart({
   )
 }
 
-/** The time, the counts, the calendar and the Notas. */
-export function StatsTop({
+/** Every section of the page, in its order. */
+export function StatsSections({
   opening,
-  scope,
-  read,
   subject,
+  ...asking
 }: {
   opening: StatsOpening
-  scope: StatsScope
-  read: TitlesSource['read']
   /** Tells one page's lists from another's: a Pessoa's own from her
    * Perfil's. */
   subject: string
-}) {
+} & Pick<StatsSource, 'scope' | 'readTitles' | 'readEntries'>) {
+  const { scope } = asking
   const page = statsPage(opening.values, scope)
-  const source: TitlesSource = {
+  const source: StatsSource = {
+    ...asking,
     key: [subject, scope.kind, String(scope.year)],
-    first: opening.titles,
-    read,
+    first: opening,
   }
   return (
     <>
@@ -297,7 +296,7 @@ export function StatsTop({
           source={source}
         />
       </div>
-      <div className="grid min-w-0 grid-cols-1 items-start gap-section min-[900px]:grid-cols-2">
+      <div className={SIDE_BY_SIDE}>
         {page.calendar && (
           <Chart id="calendario" chart={page.calendar} source={source}>
             <Counts
@@ -312,9 +311,29 @@ export function StatsTop({
           <Chart id="notas" chart={page.ratings} source={source} />
         )}
       </div>
+      <Rankings page={page} source={source} />
+      {(page.crowd !== null || page.most.length > 0) && (
+        <div className={SIDE_BY_SIDE}>
+          {page.crowd && (
+            <Chart id="imdb" chart={page.crowd} source={source}>
+              <Counts
+                wide
+                label={page.crowd.title}
+                counts={page.sides}
+                source={source}
+              />
+            </Chart>
+          )}
+          <Most most={page.most} source={source} />
+        </div>
+      )}
+      <Progress source={source} />
     </>
   )
 }
+
+const SIDE_BY_SIDE =
+  'grid min-w-0 grid-cols-1 items-start gap-section min-[900px]:grid-cols-2'
 
 function Seat({
   href,

@@ -3,17 +3,28 @@ import { STATS_PAGE } from '@filmes/finder/stats-page'
 import { Button } from './ds/button'
 import { FinderCardSkeleton } from './ds/finder-card'
 import { onDemand, useOnceOpen } from './ds/on-demand'
-import type { AllTitlesProps } from './stats-all-titles'
-import { TitlePoster, useTitles, type TitlesSource } from './stats-titles'
+import type { AllEntriesProps, AllTitlesProps } from './stats-all-titles'
+import { TitlePoster, useTitles, type StatsSource } from './stats-titles'
 
 // What shows under the value she chose in the Estatísticas (#3193): its name, a row of posters and "Ver todos".
 
-const all = onDemand(async () => (await import('./stats-all-titles')).default)
+const all = onDemand(
+  async () => (await import('./stats-all-titles')).AllTitlesSheet,
+)
+const entries = onDemand(
+  async () => (await import('./stats-all-titles')).AllEntriesSheet,
+)
 
 /** The whole list behind a value; nothing until it first opens. */
 export function AllTitles(props: AllTitlesProps) {
   const drawn = useOnceOpen(all, props.open)
   return drawn && all.draw(drawn === 'now', props, null)
+}
+
+/** A whole list of who or what appears most, or of the progress. */
+export function AllEntries(props: AllEntriesProps) {
+  const drawn = useOnceOpen(entries, props.open)
+  return drawn && entries.draw(drawn === 'now', props, null)
 }
 
 /** How many posters stand in a row before "Ver todos". */
@@ -23,11 +34,13 @@ const IN_SIGHT = 3
 const TILE = 'w-20 shrink-0 min-[600px]:w-24'
 
 type Behind = {
-  source: TitlesSource
+  source: StatsSource
   /** The value's key, for the engine. */
   of: string
   caption: string
   detail: string | null
+  /** In place of the caption, where what it says stands right above. */
+  shown?: string
 }
 
 /** The posters behind the value chosen, its name over them. */
@@ -56,7 +69,11 @@ export function Behind(props: Behind) {
           aria-busy={query.isPending}
           className="scrollbar-pointer -mx-1 -my-1 flex gap-2 overflow-x-auto p-1"
         >
-          {query.isPending ? <WaitingRow /> : <PosterRow titles={titles} />}
+          {query.isPending ? (
+            <WaitingRow />
+          ) : (
+            <PosterRow of={of} titles={titles} />
+          )}
         </ul>
       )}
       <AllTitles
@@ -72,6 +89,7 @@ export function Behind(props: Behind) {
 
 function BehindHead({
   caption,
+  shown = caption,
   detail,
   more,
   onAll,
@@ -79,7 +97,7 @@ function BehindHead({
   return (
     <div className="flex min-h-11 items-center justify-between gap-3">
       <p aria-live="polite" className="text-body-m text-fg">
-        {caption}
+        {shown}
         {detail !== null && (
           <span className="block text-caption text-fg-2">{detail}</span>
         )}
@@ -100,13 +118,19 @@ function BehindHead({
 }
 
 function PosterRow({
+  of,
   titles,
 }: {
+  of: string
   titles: ReturnType<typeof useTitles>['titles']
 }) {
   return titles.slice(0, ROW).map((title) => (
     <li key={title.id} className={TILE}>
-      <TitlePoster title={title} sizes="(min-width: 600px) 96px, 80px" />
+      <TitlePoster
+        of={of}
+        title={title}
+        sizes="(min-width: 600px) 96px, 80px"
+      />
     </li>
   ))
 }

@@ -45,6 +45,20 @@ const VALUES: StatsValues = {
       bar(`rating:${i + 1}`, i === 7 ? 3 : i === 8 ? 1 : 0),
     ),
   },
+  decades: [
+    { ...bar('decade:1990', 4), rated: 4, mean: 9 },
+    { ...bar('decade:2000', 0), rated: 0, mean: null },
+    { ...bar('decade:2010', 12), rated: 2, mean: 10 },
+  ],
+  crowd: {
+    count: 5,
+    mean: 1,
+    shareAbove: 0.6,
+    bars: Array.from({ length: 9 }, (_, i) =>
+      bar(`crowd:${i - 4}`, i === 1 || i === 7 ? 1 : i === 4 ? 3 : 0),
+    ),
+  },
+  lists: ['directors', 'genres'],
 }
 
 const OWN = { own: true, name: 'Olga' }
@@ -147,6 +161,38 @@ await test('a year has its days, and another Pessoa her name', () => {
   assert.equal(days?.bars[1]?.caption, '9 de junho: 1 anime')
 })
 
+await test('against IMDb, in stars, open on the furthest above', () => {
+  const { crowd } = statsPage(VALUES, { ...OWN, kind: 'all', year: null })
+
+  assert.equal(
+    crowd?.lead,
+    'Você dá em média 0,5 estrela a mais que o IMDb; em 60% dos títulos, a sua nota é maior. Um 8 do IMDb conta como 4 estrelas.',
+  )
+  const [view] = crowd?.views ?? []
+  assert.equal(view?.chosen, 'crowd:3')
+  assert.deepEqual(
+    [view?.bars[0]?.label, view?.bars[4]?.label, view?.bars[7]?.caption],
+    ['−2', '0', '1,5 estrela acima do IMDb: 1 título'],
+  )
+  assert.equal(
+    view?.bars[0]?.caption,
+    '2 estrelas ou mais abaixo do IMDb: 0 títulos',
+  )
+})
+
+await test('the decades by titles, and by her mean from 3 Notas on', () => {
+  const { decades } = statsPage(VALUES, { ...OWN, kind: 'all', year: null })
+
+  assert.equal(decades?.watched.chosen, 'decade:2010')
+  assert.equal(decades?.watched.bars[2]?.caption, 'Anos 2010: 12 títulos')
+  assert.equal(decades?.rated?.chosen, 'decade:1990')
+  assert.deepEqual(
+    decades?.rated?.bars.map(({ value }) => value),
+    [4.5, 0, 0],
+  )
+  assert.deepEqual(decades?.rated?.rows, [['Anos 1990', 4.5]])
+})
+
 await test('nothing seen, nothing to choose', () => {
   const page = statsPage(
     {
@@ -161,6 +207,9 @@ await test('nothing seen, nothing to choose', () => {
       days: [],
       streak: null,
       ratings: { count: 0, mean: null, bars: [] },
+      decades: [],
+      crowd: { count: 0, mean: null, shareAbove: null, bars: [] },
+      lists: [],
     },
     { ...OWN, kind: 'all', year: null },
   )
@@ -168,6 +217,10 @@ await test('nothing seen, nothing to choose', () => {
   assert.deepEqual(
     [page.counts, page.facts, page.calendar, page.ratings],
     [[], [], null, null],
+  )
+  assert.deepEqual(
+    [page.who, page.what, page.decades, page.crowd, page.most],
+    [[], [], null, null, []],
   )
   assert.equal(
     nothingSeen({ ...OWN, kind: 'shows', year: null }),

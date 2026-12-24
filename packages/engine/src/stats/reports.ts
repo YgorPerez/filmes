@@ -1102,6 +1102,17 @@ export type PublicYearInReview = {
   readonly name: string
 } & YearStory
 
+/** Whose Perfil it is and the years of her Retrospectivas on offer, the
+ * latest first: what its Estatísticas show beside `publicStatsValues`. */
+export const publicReviewYears = (input: {
+  readonly handle: string
+  readonly viewer: Viewer
+}) =>
+  Effect.gen(function* () {
+    const { handle, name } = yield* publicProfile(input)
+    return { handle, name, reviewYears: yield* yearsOnOffer(handle) }
+  })
+
 /** Her Estatísticas of the period, as her Perfil shows them. */
 export const publicStats = (input: PublicStatsInput) =>
   Effect.gen(function* () {

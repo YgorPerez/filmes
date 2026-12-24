@@ -62,14 +62,19 @@ export function TapChart(props: ChartProps) {
 }
 
 /** A bar's least width, in px: the twelve months fit a phone, and years
- * past its width scroll. */
-const SLOT = { years: 44 } as const
+ * and decades past its width scroll. */
+const SLOT = 44
 const LEAST = 26
+const WIDE: ReadonlySet<StatsView['id']> = new Set<StatsView['id']>([
+  'years',
+  'decades',
+  'rated-decades',
+])
 
 function Bars({ view, name, chosen, onChoose }: ChartProps) {
   const { bars } = view
-  const max = Math.max(1, ...bars.map((bar) => bar.value))
-  const slot = view.id === 'years' ? SLOT.years : LEAST
+  const max = view.max ?? Math.max(1, ...bars.map((bar) => bar.value))
+  const slot = WIDE.has(view.id) ? SLOT : LEAST
   const row = useRef<HTMLDivElement>(null)
   // More years than the width holds open where the chosen one is.
   useLayoutEffect(() => {

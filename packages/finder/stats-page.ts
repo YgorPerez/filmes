@@ -1,5 +1,11 @@
 import { MONTH_NAMES, shortDate } from './dates.ts'
 import { HALVES, meanStarsLabel, starsAmount, starsText } from './stars.ts'
+import {
+  listsOf,
+  STATS_LISTS,
+  STATS_NOUNS,
+  type StatsTab,
+} from './stats-lists.ts'
 import { plural } from './words.ts'
 
 // The page of Estatísticas, once for the site, the phone and the TV (#3193, spec #3166, D26): what it counts, its
@@ -71,6 +77,18 @@ export interface StatsValues {
     readonly mean: number | null
     readonly bars: ReadonlyArray<StatsValueBar>
   }
+  readonly decades: ReadonlyArray<
+    StatsValueBar & { readonly rated: number; readonly mean: number | null }
+  >
+  /** Her Notas against IMDb's: `crowd:-4` to `crowd:4`, in points of 10. */
+  readonly crowd: {
+    readonly count: number
+    readonly mean: number | null
+    readonly shareAbove: number | null
+    readonly bars: ReadonlyArray<StatsValueBar>
+  }
+  /** The lists of who and what appears most with something in them. */
+  readonly lists: ReadonlyArray<string>
 }
 
 interface StatsValueBar {
@@ -114,13 +132,23 @@ export interface StatsBar {
 
 /** One way to look at a chart, with the part it opens on. */
 export interface StatsView {
-  readonly id: 'months' | 'years' | 'weekdays' | 'days' | 'ratings'
+  readonly id:
+    | 'months'
+    | 'years'
+    | 'weekdays'
+    | 'days'
+    | 'ratings'
+    | 'decades'
+    | 'rated-decades'
+    | 'crowd'
   readonly label: string
   readonly bars: ReadonlyArray<StatsBar>
   readonly chosen: string
   /** The same values as a table, for a screen reader. */
   readonly head: ReadonlyArray<string>
   readonly rows: ReadonlyArray<readonly [string, ...number[]]>
+  /** What a bar as tall as the chart is worth; the tallest when absent. */
+  readonly max?: number
 }
 
 export interface StatsChart {
@@ -143,16 +171,23 @@ export interface StatsPage {
   /** The numbers the calendar gives, after it. */
   readonly facts: ReadonlyArray<StatsCount>
   readonly ratings: StatsChart | null
+  /** Who appears most: the first is the one it opens on. */
+  readonly who: ReadonlyArray<StatsTab>
+  /** The genres and the rest; `decades` is one of the charts below. */
+  readonly what: ReadonlyArray<StatsTab>
+  readonly decades: {
+    readonly watched: StatsView
+    /** By her mean Nota; null without a decade with enough. */
+    readonly rated: StatsView | null
+  } | null
+  readonly crowd: StatsChart | null
+  /** The numbers of `crowd`, after it. */
+  readonly sides: ReadonlyArray<StatsCount>
+  /** The films she saw again and her Séries, each a row of posters. */
+  readonly most: ReadonlyArray<StatsCount>
 }
 
 type Words = readonly [one: string, many: string]
-
-const NOUNS: Readonly<Record<StatsKind, Words>> = {
-  all: ['título', 'títulos'],
-  films: ['filme', 'filmes'],
-  shows: ['série', 'séries'],
-  anime: ['anime', 'animes'],
-}
 
 const ONE_TITLE: ReadonlySet<string> = new Set([
   'films',
@@ -161,6 +196,8 @@ const ONE_TITLE: ReadonlySet<string> = new Set([
   'finished',
   'released',
   'earlier',
+  'above',
+  'below',
 ])
 
 const wordsOf = (key: string, year: number | null): Words => {
@@ -179,6 +216,8 @@ const wordsOf = (key: string, year: number | null): Words => {
     repeats: ['Reprise', 'Reprises'],
     released: [`lançado em ${year}`, `lançados em ${year}`],
     earlier: ['lançado antes', 'lançados antes'],
+    above: ['acima do IMDb', 'acima do IMDb'],
+    below: ['abaixo do IMDb', 'abaixo do IMDb'],
   }
   return words[key] ?? ['', '']
 }
@@ -226,7 +265,7 @@ const countsOf = (
       label: found.value === 1 ? words[0] : words[1],
       caption: ONE_TITLE.has(key)
         ? said
-        : `${said}: ${plural(found.titles, ...NOUNS[kind])}`,
+        : `${said}: ${plural(found.titles, ...STATS_NOUNS[kind])}`,
       detail:
         key === 'streak' && streak !== null
           ? `De ${shortDate(streak.start)} a ${shortDate(streak.end)}`
@@ -244,6 +283,17 @@ const WEEKDAYS = [
   ['dom', 'Domingo'],
 ] as const
 
+/** A difference from IMDb's of `n` points, in stars. */
+const crowdNames = (n: number): readonly [string, string] => {
+  if (n === 0) return ['0', 'Quase a nota do IMDb']
+  const more = Math.abs(n) === 4 ? ' ou mais' : ''
+  const side = n > 0 ? 'acima' : 'abaixo'
+  return [
+    `${n > 0 ? '+' : '−'}${starsText(Math.abs(n))}`,
+    `${capital(starsAmount(Math.abs(n)))}${more} ${side} do IMDb`,
+  ]
+}
+
 /** Under a bar, and in a sentence. */
 const namesOf = (key: string): readonly [short: string, long: string] => {
   const [kind = '', value = ''] = key.split(':')
@@ -253,6 +303,8 @@ const namesOf = (key: string): readonly [short: string, long: string] => {
     return [name.charAt(0), name]
   }
   if (kind === 'weekday') return WEEKDAYS[n - 1] ?? [value, value]
+  if (kind === 'decade') return [value, `Anos ${value}`]
+  if (kind === 'crowd') return crowdNames(n)
   if (kind === 'rating') return [starsText(n), starsAmount(n)]
   if (kind === 'day') {
     const day = Number(value.slice(8, 10))
@@ -275,6 +327,13 @@ const detailOf = ({ titles, viewings, episodes }: StatsValueBar) =>
 
 const EPISODES: Words = ['episódio', 'episódios']
 
+const CALENDAR: ReadonlySet<StatsView['id']> = new Set<StatsView['id']>([
+  'months',
+  'years',
+  'weekdays',
+  'days',
+])
+
 const viewOf = (
   view: Pick<StatsView, 'id' | 'label'>,
   period: string,
@@ -282,8 +341,9 @@ const viewOf = (
   kind: StatsKind,
 ): StatsView => {
   // A Série alone says little of a month: its bars are of episodes.
-  const byEpisode = kind === 'shows' && view.id !== 'ratings'
-  const noun = NOUNS[kind]
+  const calendar = CALENDAR.has(view.id)
+  const byEpisode = kind === 'shows' && calendar
+  const noun = STATS_NOUNS[kind]
   const drawn = bars.map((bar): StatsBar => {
     const [label, name] = namesOf(bar.key)
     const titles = plural(bar.titles, ...noun)
@@ -294,7 +354,7 @@ const viewOf = (
       caption: byEpisode
         ? `${name}: ${plural(bar.episodes, ...EPISODES)}, ${titles}`
         : `${name}: ${titles}`,
-      detail: byEpisode || view.id === 'ratings' ? null : detailOf(bar),
+      detail: byEpisode || !calendar ? null : detailOf(bar),
     }
   })
   const top =
@@ -330,7 +390,7 @@ const calendarOf = (
     lead:
       values.undated === 0
         ? null
-        : `${plural(values.undated, ...NOUNS[kind])} sem data ${values.undated === 1 ? 'fica' : 'ficam'} fora do calendário.`,
+        : `${plural(values.undated, ...STATS_NOUNS[kind])} sem data ${values.undated === 1 ? 'fica' : 'ficam'} fora do calendário.`,
     views: [
       viewOf({ id: 'months', label: 'Meses' }, 'Mês', values.months, kind),
       ...middle,
@@ -367,6 +427,123 @@ const ratingsOf = (
   }
 }
 
+/** The bar furthest from her usual agreement with IMDb, above on a tie. */
+const furthest = (bars: ReadonlyArray<StatsValueBar>) => {
+  const far = ({ key }: StatsValueBar) => {
+    const n = Number(key.slice(6))
+    return Math.abs(n) + (n > 0 ? 0.5 : 0)
+  }
+  return (
+    bars.filter((bar) => bar.titles > 0).sort((a, b) => far(b) - far(a))[0]
+      ?.key ?? ''
+  )
+}
+
+/** "Você dá em média 0,5 estrela a mais que o IMDb; ..." (#1428). */
+const crowdLead = (
+  { own, name, kind }: StatsScope,
+  mean: number,
+  shareAbove: number,
+) => {
+  const amount = starsAmount(Math.abs(mean))
+  const gives =
+    amount === starsAmount(0)
+      ? 'a mesma nota que o IMDb'
+      : `${amount} a ${mean > 0 ? 'mais' : 'menos'} que o IMDb`
+  const share = `${Math.round(shareAbove * 100)}% ${kind === 'shows' ? 'das' : 'dos'} ${STATS_NOUNS[kind][1]}`
+  return `${own ? 'Você' : name} dá em média ${gives}; em ${share}, ${own ? 'a sua nota' : `a nota de ${name}`} é maior. Um 8 do IMDb conta como 4 estrelas.`
+}
+
+const crowdOf = (
+  { crowd }: StatsValues,
+  scope: StatsScope,
+): StatsChart | null => {
+  if (crowd.mean === null || crowd.shareAbove === null) return null
+  const view = { id: 'crowd', label: 'Contra o IMDb' } as const
+  return {
+    title: view.label,
+    lead: crowdLead(scope, crowd.mean, crowd.shareAbove),
+    views: [
+      {
+        ...viewOf(view, 'Diferença', crowd.bars, scope.kind),
+        chosen: furthest(crowd.bars),
+      },
+    ],
+  }
+}
+
+/** A decade has to have this many Notas to have a mean of its own, as an
+ * entry of a list does (`[stats] min_films_highest_rated`). */
+const FEWEST_RATED = 3
+
+const decadesOf = (
+  { decades }: StatsValues,
+  { kind }: StatsScope,
+): StatsPage['decades'] => {
+  if (decades.length === 0) return null
+  const watched = viewOf(
+    { id: 'decades', label: STATS_LISTS.decades },
+    'Década',
+    decades,
+    kind,
+  )
+  const means = decades.map(({ rated, mean }) =>
+    rated >= FEWEST_RATED && mean !== null ? mean : 0,
+  )
+  const best = Math.max(...means)
+  return {
+    watched,
+    rated:
+      best === 0
+        ? null
+        : {
+            ...watched,
+            id: 'rated-decades',
+            bars: watched.bars.map((bar, i) => ({
+              ...bar,
+              value: Math.round((means[i] ?? 0) * 5) / 10,
+              caption:
+                means[i] === 0
+                  ? bar.caption
+                  : `${bar.caption}, média ${meanStarsLabel(means[i] ?? 0)}`,
+            })),
+            max: 5,
+            chosen: decades[means.lastIndexOf(best)]?.key ?? '',
+            head: ['Década', 'Média em estrelas'],
+            rows: decades.flatMap(({ key }, i) =>
+              means[i] === 0
+                ? []
+                : [
+                    [
+                      namesOf(key)[1],
+                      Math.round((means[i] ?? 0) * 5) / 10,
+                    ] as const,
+                  ],
+            ),
+          },
+  }
+}
+
+/** The films she saw again and her Séries by episode. */
+const mostOf = (
+  { numbers }: StatsValues,
+  { kind }: StatsScope,
+): ReadonlyArray<StatsCount> =>
+  (
+    [
+      [
+        'mostFilms',
+        kind === 'anime' ? 'Animes vistos de novo' : 'Filmes mais vistos',
+      ],
+      ['mostShows', 'Séries mais vistas'],
+    ] as const
+  ).flatMap(([key, caption]) => {
+    const found = numbers.find((number) => number.key === key)
+    if (found === undefined) return []
+    const value = found.value.toLocaleString('pt-BR')
+    return [{ key, value, label: caption, caption, detail: null }]
+  })
+
 /** What the page shows of her `values`. */
 export const statsPage = (
   values: StatsValues,
@@ -392,21 +569,37 @@ export const statsPage = (
       FACTS.filter((key) => !counts.includes(key)),
     ),
     ratings: ratingsOf(values, scope),
+    ...listsOf(values.lists, values.decades.length > 0),
+    decades: decadesOf(values, scope),
+    crowd: crowdOf(values, scope),
+    sides: countsOf(values, scope, ['above', 'below']),
+    most: mostOf(values, scope),
   }
 }
 
 /** What the page says when there is nothing to count. */
 export const nothingSeen = ({ own, name, kind, year }: StatsScope) => {
   const who = own ? 'Você' : name
-  const none = `${kind === 'shows' ? 'nenhuma' : 'nenhum'} ${NOUNS[kind][0]}`
+  const none = `${kind === 'shows' ? 'nenhuma' : 'nenhum'} ${STATS_NOUNS[kind][0]}`
   return year === null
     ? `${who} ainda não tem ${none} no Diário.`
     : `${who} não tem ${none} com data em ${year}.`
 }
 
 /** The values whose titles the page shows as it opens: everything, behind
- * the time, and the chosen part of each chart. */
-export const openingValues = ({ calendar, ratings }: StatsPage) =>
-  ['total', calendar?.views[0].chosen, ratings?.views[0].chosen].filter(
-    (key): key is string => key !== undefined && key !== '',
+ * the time, the chosen part of each chart, and what she saw most. */
+export const openingValues = ({ calendar, ratings, crowd, most }: StatsPage) =>
+  [
+    'total',
+    calendar?.views[0].chosen,
+    ratings?.views[0].chosen,
+    crowd?.views[0].chosen,
+    ...most.map(({ key }) => key),
+  ].filter((key): key is string => key !== undefined && key !== '')
+
+/** The lists the page shows as it opens, the most seen first: the first of
+ * who and of what, and her progress. */
+export const openingLists = ({ who, what }: StatsPage) =>
+  [who[0]?.id, what[0]?.id, 'progress' as const].filter(
+    (id) => id !== undefined && id !== 'decades',
   )

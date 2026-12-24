@@ -700,16 +700,14 @@ export const moodLinks = (
     const found = yield* Effect.forEach(
       vocabulary,
       (mood) =>
-        Effect.map(
-          moodFilms(db, [mood], weights, asJson(films), 'few'),
-          (of) =>
-            films
-              .filter((film) => of.has(film))
-              .map((film) => ({
-                filme_id: film,
-                chave: mood.name,
-                rotulo: mood.name,
-              })),
+        Effect.map(moodFilms(db, [mood], weights, asJson(films), 'few'), (of) =>
+          films
+            .filter((film) => of.has(film))
+            .map((film) => ({
+              filme_id: film,
+              chave: mood.name,
+              rotulo: mood.name,
+            })),
         ),
       { concurrency: 'unbounded' },
     )
@@ -970,12 +968,7 @@ const progress = (
 ) =>
   Effect.all(
     {
-      lists: listsProgress(
-        db,
-        set,
-        curatedLists(db, config),
-        tuning.max_films,
-      ),
+      lists: listsProgress(db, set, curatedLists(db, config), tuning.max_films),
       awards: listsProgress(
         db,
         set,
