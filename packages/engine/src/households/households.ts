@@ -353,6 +353,17 @@ export const enableTorrentio = (
     }),
   )
 
+/** Refuses a service the Finder does not know and a key no service gives. */
+export const checkDebridKey = Effect.fnUntraced(function* (input: {
+  readonly service: DebridService
+  readonly key: string
+}) {
+  if (!(DEBRID_SERVICES as readonly string[]).includes(input.service))
+    return yield* engineError('invalid_usage', 'serviço de debrid inválido')
+  if (input.key.length === 0 || input.key.length > 8192)
+    return yield* engineError('invalid_usage', 'a chave do serviço é inválida')
+})
+
 export const setHouseholdDebrid = Effect.fnUntraced(function* (input: {
   readonly household: string
   readonly service: DebridService
@@ -360,10 +371,7 @@ export const setHouseholdDebrid = Effect.fnUntraced(function* (input: {
 }) {
   const dono = yield* requester
   yield* visible(input.household, dono)
-  if (!(DEBRID_SERVICES as readonly string[]).includes(input.service))
-    return yield* engineError('invalid_usage', 'serviço de debrid inválido')
-  if (input.key.length === 0 || input.key.length > 8192)
-    return yield* engineError('invalid_usage', 'a chave do serviço é inválida')
+  yield* checkDebridKey(input)
   const sealed = seal(yield* encryptionKey, input.key)
   const today = yield* Today
   const configuredOn = yield* today.date

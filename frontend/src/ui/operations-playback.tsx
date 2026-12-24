@@ -2,14 +2,17 @@ import {
   PLAYBACK_TOGGLE_PATH,
   playbackToggleSubmit,
 } from '#/content/session-mutations'
+import type { OperationsNotice, OperationsRefusal } from '#/content/operations'
 import type { PlaybackHousehold } from '#/content/operations-page'
+import { PLATFORM_KEYS_PATH, platformKeySubmit } from '#/content/platform-keys'
 import { shortDate } from './dates'
-import { Submit } from './person-parts'
+import { Alert, Submit } from './person-parts'
 import { Item, Items, Section } from './section-parts'
 import { Meta } from './meta-line'
 import { ValidatedForm } from './post-form'
 
-// Reprodução liberada (#2610): every Casa on Operações, with the switch that lets it play. Off for a new Casa.
+// Reprodução liberada (#2610): every Casa on Operações, with the switch that lets it play, and the one
+// that lets it use the Chaves do Finder (#3448). Both off for a new Casa.
 
 const COPY = {
   title: 'Reprodução nas Casas',
@@ -23,10 +26,22 @@ const COPY = {
   disable: 'Bloquear',
   enabling: 'Liberando…',
   disabling: 'Bloqueando…',
+  lentOn: (day: string) => `Usa a Chave do Finder desde ${shortDate(day)}`,
+  lentOff: 'Sem Chave do Finder',
+  lend: 'Autorizar Chave do Finder',
+  takeBack: 'Tirar Chave do Finder',
+  lending: 'Autorizando…',
+  takingBack: 'Tirando…',
+  lendTo: (casa: string) => `Autorizar ${casa} a usar a Chave do Finder`,
+  takeBackFrom: (casa: string) => `Tirar a Chave do Finder de ${casa}`,
+  notPlaying:
+    'A Casa precisa da reprodução liberada para usar a Chave do Finder.',
   done: {
     liberada: 'Casa liberada para reproduzir.',
     bloqueada: 'A Casa não reproduz mais.',
-  },
+    autorizada: 'Casa autorizada a usar a Chave do Finder.',
+    desautorizada: 'A Casa não usa mais a Chave do Finder.',
+  } as Partial<Record<OperationsNotice, string>>,
 }
 
 function Toggle({ casa }: { casa: PlaybackHousehold }) {
@@ -55,20 +70,64 @@ function Toggle({ casa }: { casa: PlaybackHousehold }) {
   )
 }
 
-/** The Casas and their switch; `households` is null when the list did
+/** Lets a Casa that plays use the Chaves do Finder, or no more. */
+function KeyToggle({ casa }: { casa: PlaybackHousehold }) {
+  const on = casa.platformKeyOn !== null
+  const label = on ? COPY.takeBack : COPY.lend
+  const sendingLabel = on ? COPY.takingBack : COPY.lending
+  return (
+    <ValidatedForm
+      submit={platformKeySubmit}
+      values={{
+        casa: casa.household,
+        acao: on ? 'desautorizar' : 'autorizar',
+      }}
+      action={PLATFORM_KEYS_PATH}
+    >
+      {(sending) => (
+        <Submit
+          disabled={sending}
+          aria-label={(on ? COPY.takeBackFrom : COPY.lendTo)(casa.name)}
+        >
+          {sending ? sendingLabel : label}
+        </Submit>
+      )}
+    </ValidatedForm>
+  )
+}
+
+/** What the Casa has: its members, its playback and, when it plays, whether
+ * it may use the Chaves do Finder. */
+function partsOf(casa: PlaybackHousehold) {
+  const members = COPY.members(casa.members)
+  if (casa.enabledOn === null) return [members, COPY.off]
+  return [
+    members,
+    COPY.on(casa.enabledOn),
+    casa.platformKeyOn === null
+      ? COPY.lentOff
+      : COPY.lentOn(casa.platformKeyOn),
+  ]
+}
+
+/** The Casas and their switches; `households` is null when the list did
  * not load. */
 export function PlaybackSection({
   households,
   notice,
+  refusal,
 }: {
   households: readonly PlaybackHousehold[] | null
-  notice?: 'liberada' | 'bloqueada'
+  notice?: OperationsNotice
+  refusal?: OperationsRefusal
 }) {
+  const done = notice && COPY.done[notice]
   return (
     <Section id="reproducao" title={COPY.title} lead={COPY.lead}>
-      {notice && (
+      {refusal === 'sem-reproducao' && <Alert>{COPY.notPlaying}</Alert>}
+      {done && (
         <p role="status" className="text-caption text-fg-2">
-          {COPY.done[notice]}
+          {done}
         </p>
       )}
       {households === null ? (
@@ -79,15 +138,15 @@ export function PlaybackSection({
             <Item
               key={casa.household}
               id={`reproducao-${casa.household}`}
-              actions={<Toggle casa={casa} />}
+              actions={
+                <div className="flex flex-wrap gap-2">
+                  {casa.enabledOn !== null && <KeyToggle casa={casa} />}
+                  <Toggle casa={casa} />
+                </div>
+              }
             >
               <span className="font-semibold">{casa.name}</span>
-              <Meta
-                parts={[
-                  COPY.members(casa.members),
-                  casa.enabledOn === null ? COPY.off : COPY.on(casa.enabledOn),
-                ]}
-              />
+              <Meta parts={partsOf(casa)} />
             </Item>
           ))}
         </Items>

@@ -48,6 +48,9 @@ export type PlaybackHousehold = {
   members: number
   /** The day an admin let it play; null while it plays nothing. */
   enabledOn: string | null
+  /** The day an admin let it use the Chaves do Finder (#3448); null while
+   * it may not. */
+  platformKeyOn: string | null
 }
 
 /** Every Casa and whether it plays (#2610); null for anyone but an admin. */

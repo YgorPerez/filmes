@@ -89,7 +89,13 @@ test('Operações: an admin stops a Casa from this site; anyone else is refused'
   })
   expect(await fixture.ok(playbackGate(tvCasa))).toBe('off')
   expect(await playbackHouseholdsPage(engine)).toEqual([
-    { household: tvCasa, name: 'Casa do Bruno', members: 3, enabledOn: null },
+    {
+      household: tvCasa,
+      name: 'Casa do Bruno',
+      members: 3,
+      enabledOn: null,
+      platformKeyOn: null,
+    },
   ])
 })
 
