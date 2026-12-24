@@ -937,9 +937,8 @@ function whatIsLeft(
   return {
     remaining:
       options.step || waiting > 0
-        ? remainingFiles(options.step ? compatible : allowed) -
-          rejected.size +
-          toCome(waiting)
+        ? remainingFiles(options.step ? compatible : allowed, toCome(waiting)) -
+          rejected.size
         : undefined,
     choices: rejected.size
       ? allowed.filter((c) => !rejected.has(playbackFile(c)))

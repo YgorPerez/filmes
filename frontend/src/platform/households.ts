@@ -2737,8 +2737,7 @@ async function torrentPlayback(
     step: {
       remaining:
         options.step || found.more
-          ? remainingFiles(options.step ? eligible : choices) +
-            (found.toCome ?? 0)
+          ? remainingFiles(options.step ? eligible : choices, found.toCome)
           : undefined,
       more: found.more,
     },

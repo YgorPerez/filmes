@@ -5388,7 +5388,7 @@ test.describe('the list before the tap (#3241)', () => {
     return asked
   }
 
-  test('the film’s page asks for the list after 1 s, and a tap does not wait for it @layout', async ({
+  test('the film’s page asks for the list after 1 s, and a tap does not wait for it', async ({
     page,
   }) => {
     await loginAsBruno(page)
