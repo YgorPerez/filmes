@@ -46,7 +46,6 @@ import {
   ShelfChips,
 } from './explore-header'
 import { QuickMenu, SeenLink } from './gallery'
-import { GALLERY } from './gallery-query'
 import { ListFilterControls } from './list-filters'
 import { GridRating } from './shared-household-viewer'
 
@@ -258,7 +257,11 @@ function Search({ filters, go }: { filters: Filters; go: Go<Filters>['go'] }) {
         </TitleSearch>
       </div>
       {text !== '' && (
-        <IconButton icon="close" label={GALLERY.clearSearch} onClick={clear} />
+        <IconButton
+          icon="close"
+          label={EXPLORE_WORDS.clearSearch}
+          onClick={clear}
+        />
       )}
     </form>
   )

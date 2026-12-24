@@ -519,12 +519,16 @@ async function pickChip(page: Page, name: string, choice: string) {
   await facet.getByRole('button', { name: /^Ver \d+/ }).click()
 }
 
-/** Filtros, the whole screen on the phone. */
-async function openFilters(page: Page) {
+/** A row of Filtros' Mais filtros, open on its page. */
+async function openFilters(page: Page, row: string) {
   const button = page.getByRole('button', { name: /^Filtros/ })
   await reactHydrated(button)
   await button.click()
-  return page.getByRole('dialog', { name: 'Filtros' })
+  await page
+    .getByRole('dialog', { name: 'Filtros' })
+    .getByRole('button', { name: new RegExp(`^${row}`) })
+    .click()
+  return page.getByRole('dialog', { name: row })
 }
 
 async function exploreTitles(page: Page, info: TestInfo) {
@@ -662,7 +666,7 @@ async function exploreServicesAndGroup(page: Page, info: TestInfo) {
   await expect(
     page.getByRole('link', { name: 'Só o que ninguém viu' }),
   ).toBeVisible()
-  const filters = await openFilters(page)
+  const filters = await openFilters(page, 'Votos e classificação')
   await filters.getByRole('button', { name: '1 mil ou mais' }).click()
   await filters.getByRole('button', { name: /^Ver (até )?\d/ }).click()
   await expect(

@@ -21,7 +21,7 @@ export default {
   ...onScreen('/explorar'),
   args: {
     groups: FILTER_GROUPS,
-    applied: {},
+    initial: {},
     names: () => FILTER_NAMES,
     count,
     words: () => 'Ver 1.284 títulos',
@@ -34,19 +34,19 @@ type Story = StoryObj<typeof FiltersPanel>
 
 export const Web: Story = {}
 
-export const ManyOn: Story = { args: { applied: MANY_ON } }
+export const ManyOn: Story = { args: { initial: MANY_ON } }
 
-export const Genres: Story = { args: { applied: MANY_ON, start: 'genero' } }
+export const Genres: Story = { args: { initial: MANY_ON, start: 'genero' } }
 
 export const AwardsAndLists: Story = {
-  args: { applied: MANY_ON, start: 'premio' },
+  args: { initial: MANY_ON, start: 'premio' },
 }
 
 /** Lançamentos: only its own filters. */
 export const Releases: Story = {
   args: {
     layout: RELEASE_FILTERS,
-    applied: { genero: 'Drama', visto: 'nao' },
+    initial: { genero: 'Drama', visto: 'nao' },
     groups: [
       {
         key: 'visto',

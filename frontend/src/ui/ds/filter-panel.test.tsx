@@ -31,7 +31,7 @@ describe('Filtros', () => {
     render(
       <FiltersPanel
         groups={FILTER_GROUPS}
-        applied={applied}
+        initial={applied}
         names={(filters) =>
           FILTER_NAMES.filter(({ value }) => filters.com === value)
         }

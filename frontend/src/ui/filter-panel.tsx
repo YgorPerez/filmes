@@ -82,7 +82,8 @@ function useTapsLearned(filters: Filters) {
 type PanelProps = {
   layout?: FilterLayout
   groups: readonly Group[]
-  applied: Filters
+  /** What is on as it opens; the draft starts from it. */
+  initial: Filters
   start?: string
   /** The names of the draft's values that no filter lists. */
   names?: (filters: Filters) => readonly Option[]
@@ -103,7 +104,7 @@ const noNames = () => []
 export function FiltersPanel({
   layout = EXPLORE_FILTERS,
   groups,
-  applied,
+  initial,
   start,
   names = noNames,
   hints,
@@ -114,8 +115,8 @@ export function FiltersPanel({
   onLearn,
   onApply,
 }: PanelProps) {
-  const [opened] = useState(applied)
-  const [draft, setDraft] = useState(applied)
+  const [opened] = useState(initial)
+  const [draft, setDraft] = useState(initial)
   const [picked, setPicked] = useState<readonly Option[]>([])
   const [navigation, navigate] = useState(() => openFilters(start))
   const leave = useBackLevels(LEVELS[navigation.level], () =>
@@ -233,7 +234,7 @@ export function GalleryPanel({
   )
   return (
     <FiltersPanel
-      applied={fieldsOf(search)}
+      initial={fieldsOf(search)}
       start={start}
       groups={discoveryGroups(options, []).filter(
         ({ key }) => !visitor || !PERSONAL.includes(key),
@@ -270,7 +271,7 @@ export function CasaPanel({
   return (
     <FiltersPanel
       {...own}
-      applied={filters}
+      initial={filters}
       groups={groups}
       names={namesIn(named)}
       hints={HINTS}
@@ -302,7 +303,7 @@ export function ReleasesPanel<T extends object>({
     <FiltersPanel
       {...own}
       layout={RELEASE_FILTERS}
-      applied={fieldsOf(search)}
+      initial={fieldsOf(search)}
       hints={{ onde: GALLERY.justWatch }}
       count={counted}
       words={(n) => FILTER_SHEET.apply(n, FILMS)}

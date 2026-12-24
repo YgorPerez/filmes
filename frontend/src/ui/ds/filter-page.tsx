@@ -144,9 +144,7 @@ export function FilterPageBody(props: PageProps) {
                     props.onTap(
                       group,
                       value,
-                      answer?.found
-                        .get(group.key)
-                        ?.find((option) => option.value === value),
+                      group.lookup ? { value, label } : undefined,
                     )
                   }
                 />

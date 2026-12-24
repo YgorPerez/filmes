@@ -508,7 +508,6 @@ export const GALLERY = {
   ratingFloor: (votes: number) =>
     `Da maior para a menor nota do IMDb, só filmes com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,
   /** Explorar's search box (#1478). */
-  clearSearch: 'Limpar a busca',
   /** With the search and filters on, nothing left: the search alone. */
   searchWithoutFilters: EXPLORE_WORDS.everywhere,
   searchEmpty: (q: string) => `Nada com “${q}” e esses filtros`,

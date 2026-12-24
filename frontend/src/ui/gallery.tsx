@@ -8,6 +8,7 @@ import {
 import { cardLabel } from '@filmes/finder/home'
 import { titlePath } from '#/content/paths'
 import { TitleSearch } from '@filmes/finder/title-search'
+import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import {
   chipWords,
   chosenOf,
@@ -611,7 +612,11 @@ export function GalleryTitleSearch({
         </TitleSearch>
       </div>
       {text !== '' && (
-        <IconButton icon="close" label={GALLERY.clearSearch} onClick={clear} />
+        <IconButton
+          icon="close"
+          label={EXPLORE_WORDS.clearSearch}
+          onClick={clear}
+        />
       )}
     </form>
   )

@@ -77,7 +77,12 @@ async function openSheet(page: Page, name = 'Filtros') {
  * dialog, with the page's name. */
 async function openPage(page: Page, title: string) {
   await sheet(page)
-    .getByRole('button', { name: new RegExp(`^(Ver todos, )?${title}`) })
+    .getByRole('button', { name: `Ver todos, ${title}`, exact: true })
+    .or(
+      sheet(page)
+        .getByRole('listitem')
+        .getByRole('button', { name: new RegExp(`^${title}`) }),
+    )
     .click()
   const opened = sheet(page, title)
   await expect(opened).toBeVisible()
@@ -1330,11 +1335,10 @@ test(
       const value = where.getByRole('button', { name: new RegExp(`^${name}`) })
       for (let i = 0; i < times; i++) await value.click()
     }
-    const years = await openPage(page, 'Ano')
+    const years = more.getByRole('region', { name: 'Ano' })
     await tap(years, 'Este ano')
     await tap(years, 'anos 2010')
     await tap(years, 'Ano passado', 2)
-    await years.getByRole('button', { name: 'Voltar' }).click()
     const limits = await openPage(page, 'Votos e classificação')
     await tap(limits, '100 mil ou mais', 2)
     await tap(limits, '10 anos', 2)
@@ -1869,20 +1873,21 @@ test(
     await openPage(page, 'Prêmios e listas')
     const award = lists.getByRole('button', { name: /^Palma de Ouro/ })
     await award.click()
-    await expect(award).toHaveAttribute('data-state', 'include')
+    await award.click()
+    await expect(award).toHaveAttribute('data-state', 'exclude')
     await snap(page, info, 'filtros-premios')
     await lists.getByRole('button', { name: 'Voltar' }).click()
     const opener = facets.getByRole('button', { name: /^Prêmios e listas/ })
-    await expect(opener).toContainText('Palma de Ouro')
+    await expect(opener).toHaveAccessibleName(/sem Palma de Ouro/)
     await expect(opener).toBeFocused()
     await facets.getByRole('button', { name: /^Ver \d+ títulos?$/ }).click()
     await expect(facets).toBeHidden()
-    await expect(page).toHaveURL(/\/explorar\?premio=Q179808&ordem=ano$/)
+    await expect(page).toHaveURL(/\/explorar\?sem-premio=Q179808&ordem=ano$/)
     // The levels left no entry behind: one Back is the page before.
     await page.goBack()
     await expect(page).toHaveURL(/\/explorar\?ordem=ano$/)
     await page.goForward()
-    await expect(page).toHaveURL(/\/explorar\?premio=Q179808&ordem=ano$/)
+    await expect(page).toHaveURL(/\/explorar\?sem-premio=Q179808&ordem=ano$/)
   },
 )
 

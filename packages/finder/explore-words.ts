@@ -79,6 +79,7 @@ export const EXPLORE_WORDS = {
   },
   filmList: 'Lista de filmes',
   services: 'Onde assistir',
+  clearSearch: 'Limpar a busca',
   justWatch: 'dados: JustWatch',
   sort: 'Ordem',
   /** The button beside Filtros (#2942) and what it opens: the order, then
