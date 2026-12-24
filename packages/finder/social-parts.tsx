@@ -360,6 +360,7 @@ export function usePages<T>(
     void read().then(
       (page) =>
         setPages((shown) => (shown && startsWith(shown, page) ? shown : page)),
+      // The list she sees stays; her next visit reads it again.
       () => undefined,
     )
   }

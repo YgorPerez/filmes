@@ -184,6 +184,7 @@ export function exploreSearch({
             : current,
         ),
       )
+      // Read behind the results she sees, which stay; her next visit asks again.
       .catch(() => undefined)
   }
   return {

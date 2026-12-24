@@ -667,6 +667,8 @@ export function useApp() {
                 : current,
           )
         })
+        // Asked behind the Você she sees, which stays; still old, it is asked
+        // again on her next visit.
         .catch(() => undefined)
   }
   // Opções › Você › Reprodução in the player (#2053): leaving it, the app
