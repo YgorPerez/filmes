@@ -246,6 +246,8 @@ function Sessao({
         posterWidth={television ? 180 : 150}
         open={press}
         today={today}
+        stage={press}
+        report={press}
       />
     </ScreenFrame>
   )

@@ -18,20 +18,32 @@ const FILLS = [
 export const personFill = ({ color }: Pick<StatsPerson, 'color'>) =>
   FILLS[(color - 1) % FILLS.length]
 
+const SIZES = {
+  line: { disc: 'size-6', initial: 'font-strong text-caption' },
+  header: { disc: 'size-7', initial: 'text-control-s' },
+  tile: { disc: 'size-14', initial: 'text-title-l' },
+  page: { disc: 'size-24', initial: 'text-display' },
+}
+
 /** A screen reader has her name beside it. */
-export function PersonMark({ person }: { person: StatsPerson }) {
+export function PersonMark({
+  person,
+  size = 'line',
+}: {
+  person: Pick<StatsPerson, 'initial' | 'color'>
+  size?: keyof typeof SIZES
+}) {
+  const { disc, initial } = SIZES[size]
   return (
     <View
       accessible={false}
       className={cn(
-        'size-6 shrink-0 items-center justify-center rounded-full',
+        'shrink-0 items-center justify-center rounded-full',
+        disc,
         personFill(person),
       )}
     >
-      <Text
-        className="font-strong text-caption text-on-person"
-        maxFontSizeMultiplier={1}
-      >
+      <Text className={cn(initial, 'text-on-person')} maxFontSizeMultiplier={1}>
         {person.initial}
       </Text>
     </View>
