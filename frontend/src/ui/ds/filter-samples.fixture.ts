@@ -1,6 +1,7 @@
 import type { Filters, Group, Option } from '@filmes/finder/discovery'
 import { discoveryGroups } from '@filmes/finder/filter-groups'
 import type { FindOptions } from '@filmes/finder/filter-page'
+import type { ReadTags } from '@filmes/finder/tag-menu'
 
 // Explorar's filters as Filtros' stories and tests show them (#3176).
 
@@ -106,4 +107,46 @@ export const MANY_ON: Filters = {
   tag: 'heist,time-loop,slow-burn',
   'sem-votos': '10000',
   classificacao: '14',
+}
+
+const TAG_GROUPS: Readonly<Record<string, readonly [string, ...string[]]>> = {
+  themes: [
+    'Temas',
+    ...['violência', 'relacionamentos', 'obsessão', 'solidão', 'amor'],
+    ...['amizade', 'vingança', 'crítica social', 'morte', 'depressão'],
+    ...['corrupção', 'infância', 'política', 'psicologia', 'destino'],
+  ],
+  plots: [
+    'O que acontece',
+    ...['assassinato', 'perseguição', 'tiroteio', 'conspiração', 'fuga'],
+    ...['sobrevivência', 'assalto', 'loop temporal', 'espionagem'],
+    ...['viagem no tempo', 'fim do mundo'],
+  ],
+  characters: [
+    'Personagens',
+    ...['detetive', 'serial killer', 'pai solteiro', 'mentor', 'nerds'],
+  ],
+  places: [
+    'Lugares e países',
+    ...['Japão', 'França', 'cidade pequena', 'colégio', 'Londres'],
+    ...['Nova York', 'hotel', 'ilha', 'deserto', 'trem'],
+  ],
+  other: ['Outras tags', 'corvo', 'farol'],
+}
+
+/** Every tag of the samples, in its group (#3371). */
+export const readSampleTags: ReadTags = async (_, { group, limit }) => {
+  const groups = Object.entries(TAG_GROUPS).map(([id, [title, ...tags]]) => ({
+    id,
+    title,
+    total: tags.length,
+    tags: tags.map((tag) => ({ value: tag, label: tag })),
+  }))
+  return {
+    total: groups.reduce((n, { total }) => n + total, 0),
+    top: groups.flatMap(({ tags }) => tags.slice(0, 3)).slice(0, 12),
+    groups: groups
+      .filter(({ id }) => group === undefined || id === group)
+      .map((each) => ({ ...each, tags: each.tags.slice(0, limit) })),
+  }
 }

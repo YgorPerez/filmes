@@ -10,11 +10,13 @@ import {
 import userEvent from '@testing-library/user-event'
 import type { Filters, Option } from '@filmes/finder/discovery'
 import type { FindOptions } from '@filmes/finder/filter-page'
+import type { ReadTags } from '@filmes/finder/tag-menu'
 import { FiltersPanel } from '../filter-panel'
 import {
   FILTER_GROUPS,
   FILTER_NAMES,
   findSample,
+  readSampleTags,
 } from './filter-samples.fixture'
 
 // Filtros on the site (#3176): what she reads and taps, over a draft.
@@ -29,6 +31,7 @@ describe('Filtros', () => {
     applied: Filters = {},
     count: (filters: Filters) => Promise<number | null> = async () => 12,
     find: FindOptions = findSample,
+    readTags: ReadTags = readSampleTags,
   ) =>
     render(
       <FiltersPanel
@@ -40,6 +43,7 @@ describe('Filtros', () => {
         count={count}
         words={(n) => (n === 0 ? 'Nenhum filme' : `Ver ${n} filmes`)}
         find={find}
+        readTags={readTags}
         onApply={apply}
       />,
     )
@@ -223,5 +227,58 @@ describe('Filtros', () => {
     await userEvent.type(field(), 'dra')
     expect(button('Drama')).toBeTruthy()
     expect(searching()).toBe(false)
+  })
+
+  it('shows every tag in its group, and brings more of one with a tap (#3371)', async () => {
+    open()
+    await tap('Tags')
+    const themes = within(await dialog().findByRole('group', { name: 'Temas' }))
+    expect(dialog().getByText(/^43 tags ao todo/)).toBeTruthy()
+    expect(themes.queryByRole('button', { name: 'psicologia' })).toBeNull()
+    await userEvent.click(
+      themes.getByRole('button', { name: 'Ver mais 7, Temas' }),
+    )
+    await userEvent.click(
+      await themes.findByRole('button', { name: 'psicologia' }),
+    )
+    expect(
+      themes.getByRole('button', { name: /^psicologia\s*, incluído$/ }),
+    ).toBeTruthy()
+    // The keyboard goes on from the first tag that came.
+    expect(themes.queryByRole('button', { name: /^Ver mais/ })).toBeNull()
+  })
+
+  it('asks for the tags under the other filters, and says when none is left', async () => {
+    const read = vi.fn<ReadTags>(async () => ({
+      total: 0,
+      top: [],
+      groups: [],
+    }))
+    open({ genero: 'Drama', tag: 'fuga' }, undefined, undefined, read)
+    await tap(/^Tags/)
+    await waitFor(() =>
+      expect(read).toHaveBeenCalledWith({ genero: 'Drama' }, { limit: 8 }),
+    )
+    // The one on stays, to take off.
+    expect(await dialog().findByRole('button', { name: /^fuga/ })).toBeTruthy()
+    cleanup()
+    open({ genero: 'Drama' }, undefined, undefined, read)
+    await tap('Tags')
+    expect(
+      await dialog().findByText(
+        'Nenhuma tag tem título com os filtros que você escolheu.',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('keeps the most used tags when the rest cannot be read', async () => {
+    open({}, undefined, undefined, async () => {
+      throw new Error('offline')
+    })
+    await tap('Tags')
+    expect(
+      await dialog().findByText('Não deu para carregar todas as tags agora.'),
+    ).toBeTruthy()
+    expect(button('assalto')).toBeTruthy()
   })
 })

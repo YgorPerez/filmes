@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import type { Filters, Group } from './discovery.ts'
 import { discoveryGroups } from './filter-groups.ts'
 import { EXPLORE_FILTERS, filterPage, fitting } from './filter-layout.ts'
-import { pageSections } from './filter-page.ts'
+import { pageSections, partSections } from './filter-page.ts'
+import { tagParts, type TagMenu } from './tag-menu.ts'
 
 // A page of Filtros (#3177, D23 of #3166), read the same way by the site, the
 // phone and the TV: its filters, what her search leaves and what it finds.
@@ -75,6 +76,64 @@ await test('what a search finds shows under the filter it is of', () => {
   assert.deepEqual(sections('com', {}, { text: 'torres', answer }), [
     { key: 'com', named: false, labels: ['Fernanda Torres'] },
   ])
+})
+
+// The page of tags (#3371): the most used, then every group.
+const MENU: TagMenu = {
+  total: 1283,
+  top: [{ value: 'violence', label: 'violência' }],
+  groups: [
+    {
+      id: 'themes',
+      title: 'Temas',
+      total: 266,
+      tags: [
+        { value: 'violence', label: 'violência' },
+        { value: 'love', label: 'amor' },
+      ],
+    },
+    {
+      id: 'places',
+      title: 'Lugares e países',
+      total: 1,
+      tags: [{ value: 'japan', label: 'Japão' }],
+    },
+  ],
+}
+
+const tagsOn = (filters: Filters, opened = filters, narrowed = false) => {
+  const group = GROUPS.find(({ key }) => key === 'tag')!
+  const asked = { opened, found: [] }
+  return partSections(group, tagParts(MENU, narrowed), filters, asked)
+}
+
+await test('the tags open with the most used and how many there are, then their groups', () => {
+  const [top, ...groups] = tagsOn({})
+  assert.equal(top?.title, 'Mais usadas')
+  assert.match(top?.hint ?? '', /^1\.283 tags ao todo/)
+  assert.deepEqual(
+    groups.map(({ title, rest, values }) => [title, rest, values.length]),
+    [
+      ['Temas', 264, 2],
+      ['Lugares e países', 0, 1],
+    ],
+  )
+  assert.match(tagsOn({}, {}, true)[0]?.hint ?? '', /filtros que você escolheu/)
+})
+
+await test('a tag on is said wherever it shows, and comes first when no group shows it', () => {
+  const states = (filters: Filters) =>
+    tagsOn(filters).map(({ values }) =>
+      values
+        .filter(({ state }) => state !== 'none')
+        .map(({ label, state }) => label + ' ' + state),
+    )
+  assert.deepEqual(states({ tag: 'violence', 'sem-tag': 'japan' }), [
+    ['violência include', 'Japão exclude'],
+    ['violência include'],
+    ['Japão exclude'],
+  ])
+  assert.deepEqual(states({ tag: 'heist' })[0], ['heist include'])
 })
 
 await test('a line fits the chips its room holds', () => {

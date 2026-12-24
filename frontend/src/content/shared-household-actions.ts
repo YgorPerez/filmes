@@ -71,8 +71,43 @@ export const changeHistory = createServerFn({ method: 'POST' })
     return householdEpisodeChange(getRequest(), data)
   })
 
+type LookupData = {
+  person: string
+  field: string
+  query: string
+  filters?: Record<string, string>
+}
+
+const smallFilters = (filters: Record<string, string>) => {
+  if (JSON.stringify(filters).length > 8000) throw new Error('Invalid filters')
+  return filters
+}
+
+type TagsData = {
+  person: string
+  filters: Record<string, string>
+  group?: string
+  limit: number
+}
+
+/** Every tag with a title under the filters, in its group (#3371). */
+export const readCasaTags = createServerFn({ method: 'GET' })
+  .validator(({ person, filters, group, limit }: TagsData) => ({
+    person: String(person),
+    filters: smallFilters(filters),
+    limit: Number(limit),
+    ...(typeof group === 'string' && { group }),
+  }))
+  .handler(async ({ data: { person, filters, ...asked } }) => {
+    setResponseHeader('Cache-Control', 'private, no-store')
+    const { sharedTags } = await import('#/platform/households')
+    const tags = await sharedTags(getRequest(), person, filters, asked)
+    if (!tags) throw new Error('unavailable')
+    return tags
+  })
+
 export const lookupOptions = createServerFn({ method: 'GET' })
-  .validator((data: { person: string; field: string; query: string }) => {
+  .validator((data: LookupData) => {
     if (
       typeof data?.person !== 'string' ||
       typeof data.field !== 'string' ||
@@ -83,12 +118,13 @@ export const lookupOptions = createServerFn({ method: 'GET' })
       person: data.person,
       field: data.field,
       query: data.query.slice(0, 120),
+      ...(data.filters && { filters: smallFilters(data.filters) }),
     }
   })
   .handler(async ({ data }) => {
     setResponseHeader('Cache-Control', 'private, no-store')
     const { sharedOptions } = await import('#/platform/households')
-    return sharedOptions(getRequest(), data.person, data.field, data.query)
+    return sharedOptions(getRequest(), data)
   })
 
 const count = createServerFn({ method: 'GET' })

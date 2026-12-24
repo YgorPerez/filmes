@@ -24,6 +24,27 @@ const AWARDS: FilterNavigation = { level: 'facet', facet: 'premio' }
 const PEOPLE: FilterNavigation = { level: 'facet', facet: 'com' }
 const SERVICES: FilterNavigation = { level: 'facet', facet: 'servico' }
 
+const TAGS: FilterNavigation = { level: 'facet', facet: 'tag' }
+
+/** The rest of a group comes under what it shows (#3371). */
+async function moreTags({ canvas, userEvent }: Play) {
+  await userEvent.click(await canvas.findByLabelText('Ver mais 7, Temas'))
+  await userEvent.click(await canvas.findByLabelText('psicologia'))
+  await canvas.findByLabelText('psicologia, incluído')
+}
+
+/** Every tag in its group, the most used first. */
+export const PhoneTags = {
+  ...phone,
+  render: () => <Filtros television={false} start={TAGS} />,
+}
+export const PhoneMoreTags = { ...PhoneTags, play: moreTags }
+export const TVTags = {
+  ...tv,
+  render: () => <Filtros television start={TAGS} />,
+}
+export const TVMoreTags = { ...TVTags, play: moreTags }
+
 /** A row's filters, each under its heading. */
 export const PhoneAwards = {
   ...phone,

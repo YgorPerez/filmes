@@ -181,7 +181,6 @@ import {
   searchFilterItems,
   searchCatalog,
   searchKey,
-  searchTags,
   tvSearch,
   tvEpisodes,
   tvTitles,
@@ -321,6 +320,9 @@ import {
   galleryPage,
   appGalleryCount,
   serviceChoices,
+  tagMenu,
+  tagsFound,
+  type TagsAsked,
   type OnlyOursChoice,
 } from './people'
 import { HISTORY } from '#/ui/household-settings'
@@ -3875,16 +3877,32 @@ const PLAY: Readonly<Record<string, Play>> = {
     return viewingReply(await engine.run(tvSync(token, event)))
   },
   posicao: (engine, token, body) => reportPosition(engine, token, body),
-  explorar: async (engine, token, { person, filters, field, query }) => {
+  explorar: async (
+    engine,
+    token,
+    { person, filters, field, query, ...asked },
+  ) => {
     if (typeof person !== 'string') return invalid()
     const access = await engine.run(tvProfiles(token))
     if (access.exitCode !== 0) return result(access)
     const profile = access.output.profiles.find((p) => p.person === person)
     if (!profile) return invalid()
     if (profile.locked) return forbidden()
+    const search = await tagSearch(engine, person, filters)
     if (typeof field === 'string' && validLookupQuery(query))
-      return response({ options: await discoveryOptions(engine, field, query) })
+      return response({
+        options: await discoveryOptions(engine, {
+          person,
+          field,
+          query,
+          search,
+        }),
+      })
     if (!object(filters)) return invalid()
+    if (field === 'tag')
+      return response({
+        tags: await tagMenu(engine, person, search, tagsAsked(asked)),
+      })
     const page = await discovery(engine, person, filters, access.output)
     return discoveryResponse(page)
   },
@@ -6323,21 +6341,37 @@ function groupResults<T>({
   }
 }
 
-async function discoveryOptions(engine: Engine, field: string, query: string) {
+/** The filters the tags are read under: hers, up to the age of whoever
+ * watches with her. */
+async function tagSearch(engine: Engine, person: string, filters: unknown) {
+  const { grupo, ...own } = object(filters) ? filters : {}
+  const group = typeof grupo === 'string' && grupo ? grupo.split(',') : []
+  return childSearch(engine, [person, ...group], discoverySearch(own))
+}
+
+const tagsAsked = ({ group, limit }: Record<string, unknown>): TagsAsked => ({
+  ...(typeof group === 'string' && { group }),
+  ...(typeof limit === 'number' && { limit }),
+})
+
+type OptionsAsked = {
+  person: string
+  field: string
+  query: string
+  search: GallerySearch
+}
+
+async function discoveryOptions(
+  engine: Engine,
+  { person, field, query, search }: OptionsAsked,
+) {
   const lookup = {
     saga: 'sagas',
     compositor: 'composers',
     estudio: 'studios',
   } as const
-  if (field === 'tag') {
-    const tags = await engine.run(searchTags({ query, limit: 8 }))
-    return tags.exitCode === 0
-      ? tags.output.tags.map((t) => ({
-          value: t.name,
-          label: t.label ?? t.name,
-        }))
-      : []
-  }
+  if (field === 'tag')
+    return (await tagsFound(engine, person, search, query)) ?? []
   if (field === 'com') {
     const names = await engine.run(searchCatalog({ query, kinds: ['person'] }))
     return names.exitCode === 0
@@ -6400,13 +6434,30 @@ export async function sharedCount(
 
 export async function sharedOptions(
   request: Request,
-  person: string,
-  field: string,
-  query: string,
+  {
+    filters,
+    ...asked
+  }: Omit<OptionsAsked, 'search'> & {
+    filters?: Record<string, string>
+  },
 ) {
-  return (await discoveryAccess(request, person))
-    ? discoveryOptions(appEngine(), field, query)
-    : []
+  if (!(await discoveryAccess(request, asked.person))) return []
+  const engine = appEngine()
+  const search = await tagSearch(engine, asked.person, filters)
+  return discoveryOptions(engine, { ...asked, search })
+}
+
+/** Every tag with a title under the Casa's filters, in its group (#3371). */
+export async function sharedTags(
+  request: Request,
+  person: string,
+  filters: Record<string, string>,
+  asked: TagsAsked,
+) {
+  if (!(await discoveryAccess(request, person))) return null
+  const engine = appEngine()
+  const search = await tagSearch(engine, person, filters)
+  return tagMenu(engine, person, search, asked)
 }
 
 function castCode({ season, episode }: PlaybackSource) {
