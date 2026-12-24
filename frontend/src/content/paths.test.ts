@@ -31,6 +31,7 @@ import {
   searchKind,
   searchYear,
 } from '#/content/stats-search'
+import { galleryOf } from './stats-gallery'
 import {
   browseRequestOf,
   filtersOn,
@@ -67,6 +68,7 @@ import {
   groupReviewAddress as groupReview,
   pairOfSlugs,
   statsAddress,
+  entriesPage,
   titlesPage,
   pathYear,
   reviewAddress,
@@ -1351,6 +1353,48 @@ describe('profile', () => {
         offset: 12,
       })
       expect(() => titlesPage({ of: 3 })).toThrow('value required')
+    })
+
+    it('asks for a list, the most seen first unless said (#3194)', () => {
+      expect(entriesPage({ of: 'directors' })).toEqual({
+        of: 'directors',
+        order: 'watched',
+        offset: 0,
+      })
+      expect(entriesPage({ of: 'genres', order: 'rated', offset: 60 })).toEqual(
+        { of: 'genres', order: 'rated', offset: 60 },
+      )
+      expect(() => entriesPage({ of: 'x'.repeat(200) })).toThrow(
+        'list required',
+      )
+    })
+
+    it('opens what a list of the Estatísticas has in the Galeria (#3194)', () => {
+      const hers = { own: true, kind: 'all' } as const
+      const other = { own: false, kind: 'all' } as const
+      expect(galleryOf('directors/Q1', hers)).toEqual({ com: 'Q1' })
+      expect(galleryOf('creators/Q1', hers)).toEqual({
+        tipo: 'serie',
+        com: 'Q1',
+      })
+      expect(galleryOf('genres/Drama', { own: true, kind: 'shows' })).toEqual({
+        tipo: 'serie',
+        genero: 'Drama',
+      })
+      expect(galleryOf('decade:1990', hers)).toEqual({ decada: 1990 })
+      expect(galleryOf('awards/Q2/left', hers)).toEqual({
+        premio: 'Q2',
+        visto: 'nao',
+      })
+      expect(galleryOf('awards/Q2/left', other)).toEqual({ premio: 'Q2' })
+      expect(galleryOf('lists/top-rated/seen', hers)).toEqual({
+        maior_nota: 'sim',
+      })
+      expect(galleryOf('filmLists/watchlist/seen', hers)).toEqual({
+        lista: 'sim',
+      })
+      expect(galleryOf('filmLists/watchlist/seen', other)).toBeNull()
+      expect(galleryOf('month:11', hers)).toBeNull()
     })
 
     it('takes her slug, the year tab, or all time, and the kind', () => {

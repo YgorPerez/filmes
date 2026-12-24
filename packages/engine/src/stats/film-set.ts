@@ -415,7 +415,7 @@ const listTargets = (
 ]
 
 /** The curated lists. */
-export const curatedLists = (db: Connection, config: ProgressConfig) => {
+export const curatedListFilms = (db: Connection, config: ProgressConfig) => {
   const lists = Object.entries(config.curatedLists)
   return listed(
     db,

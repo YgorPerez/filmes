@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import {
   entryRow,
+  longestBar,
   PROGRESS_KINDS,
   progressRing,
   STATS_LISTS,
@@ -10,16 +11,16 @@ import {
   type StatsTab,
 } from '@filmes/finder/stats-lists'
 import { STATS_PAGE, type StatsPage } from '@filmes/finder/stats-page'
+import { ShadcnSkeleton } from './shadcn/skeleton'
 import { Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { ProgressRing } from './ds/progress-ring'
 import { Segmented } from './ds/segmented'
-import { Skeleton } from './ds/skeleton'
 import { TapChart } from './ds/tap-chart'
 import { AllEntries, Behind } from './stats-behind'
-import { EntryRow, RingWords, topOf } from './stats-rows'
+import { EntryRow, RingWords } from './stats-rows'
 import { useEntries, type StatsSource } from './stats-titles'
 
 // The lists of the Estatísticas (#3194, spec #3166, D26): who appears most, with a photo, and what does, one switch
@@ -178,7 +179,6 @@ function Ranking({
   const [all, setAll] = useState(false)
   const tab = tabs.find((one) => one.id === chosen)
   if (tab === undefined) return null
-  const isChart = tab.id === 'decades'
   return (
     <section
       id={id}
@@ -188,7 +188,7 @@ function Ranking({
       <SectionHead
         id={titleId}
         title={title}
-        all={isChart ? null : tab.label}
+        all={tab.id === 'decades' ? null : tab.label}
         onAll={() => setAll(true)}
       />
       <Chips
@@ -197,24 +197,15 @@ function Ranking({
         value={tab.id}
         onChange={choose}
       />
-      {isChart && decades !== null ? (
+      {tab.id === 'decades' && decades !== null ? (
         <Decades key={order} decades={decades} order={order} source={source} />
       ) : (
-        <Rows
+        <List
           key={`${tab.id} ${order}`}
           tab={tab}
           order={order}
           source={source}
-        />
-      )}
-      {!isChart && (
-        <AllEntries
-          key={`all ${tab.id} ${order}`}
-          source={source}
-          of={tab.id}
-          order={order}
-          title={tab.label}
-          open={all}
+          all={all}
           onClose={() => setAll(false)}
         />
       )}
@@ -222,16 +213,31 @@ function Ranking({
   )
 }
 
+type ListProps = { tab: StatsTab; order: StatsOrder; source: StatsSource }
+
+/** The first of a list, and the whole of it under "Ver todos". */
+function List({
+  all,
+  onClose,
+  ...list
+}: ListProps & { all: boolean; onClose: () => void }) {
+  return (
+    <>
+      <Rows {...list} />
+      <AllEntries
+        source={list.source}
+        of={list.tab.id}
+        order={list.order}
+        title={list.tab.label}
+        open={all}
+        onClose={onClose}
+      />
+    </>
+  )
+}
+
 /** The first of a list, the first of them open. */
-function Rows({
-  tab,
-  order,
-  source,
-}: {
-  tab: StatsTab
-  order: StatsOrder
-  source: StatsSource
-}) {
+function Rows({ tab, order, source }: ListProps) {
   const { query, entries } = useEntries(source, tab.id, order)
   /** Null while she chose none; empty once she closed what was open. */
   const [picked, pick] = useState<string | null>(null)
@@ -241,7 +247,7 @@ function Rows({
   if (entries.length === 0)
     return <p className="text-body-m text-fg-2">{STATS_LISTS.fewRated}</p>
   const open = picked ?? entries[0]?.key
-  const top = topOf(entries, order)
+  const top = longestBar(entries, order)
   return (
     <ul aria-label={tab.label} className="flex flex-col">
       {entries.slice(0, ROWS).map((entry) => (
@@ -276,7 +282,7 @@ function WaitingRows() {
   return (
     <div aria-busy="true" className="flex flex-col gap-2">
       {[0, 1, 2, 3, 4].map((n) => (
-        <Skeleton key={n} className="h-12 w-full" />
+        <ShadcnSkeleton key={n} className="h-12 w-full" />
       ))}
     </div>
   )
@@ -292,9 +298,10 @@ function Decades({
   source: StatsSource
 }) {
   const view = decades[order]
-  const [chosen, choose] = useState(view?.chosen ?? '')
+  const [picked, pick] = useState<string | null>(null)
   if (view === null)
     return <p className="text-body-m text-fg-2">{STATS_LISTS.fewRated}</p>
+  const chosen = picked ?? view.chosen
   const bar = view.bars.find(({ key }) => key === chosen)
   return (
     <div className="flex min-w-0 flex-col gap-group">
@@ -302,7 +309,7 @@ function Decades({
         view={view}
         name={STATS_LISTS.decades}
         chosen={chosen}
-        onChoose={choose}
+        onChoose={pick}
       />
       {bar && (
         <Behind

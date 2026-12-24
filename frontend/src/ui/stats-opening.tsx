@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import {
   STATS_KINDS,
   STATS_PAGE,
+  STATS_ROW,
   statsPage,
   type StatsChart,
   type StatsCount,
@@ -16,7 +17,7 @@ import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'
 import { TapChart } from './ds/tap-chart'
 import { TmdbImage } from './ds/tmdb-image'
-import { AllTitles, Behind, ROW } from './stats-behind'
+import { AllTitles, Behind } from './stats-behind'
 import { Most, Progress, Rankings } from './stats-lists'
 import { useTitles, type StatsSource } from './stats-titles'
 
@@ -37,7 +38,9 @@ function Time({
 }) {
   const [all, setAll] = useState(false)
   const { titles } = useTitles(source, 'total')
-  const wall = titles.filter(({ poster }) => poster !== null).slice(0, ROW)
+  const wall = titles
+    .filter(({ poster }) => poster !== null)
+    .slice(0, STATS_ROW)
   return (
     <div className="flex flex-col gap-2">
       <button
@@ -312,23 +315,25 @@ export function StatsSections({
         )}
       </div>
       <Rankings page={page} source={source} />
-      {(page.crowd !== null || page.most.length > 0) && (
-        <div className={SIDE_BY_SIDE}>
-          {page.crowd && (
-            <Chart id="imdb" chart={page.crowd} source={source}>
-              <Counts
-                wide
-                label={page.crowd.title}
-                counts={page.sides}
-                source={source}
-              />
-            </Chart>
-          )}
-          <Most most={page.most} source={source} />
-        </div>
-      )}
+      <Against page={page} source={source} />
       <Progress source={source} />
     </>
+  )
+}
+
+/** Her Notas against IMDb's, beside what she saw most. */
+function Against({ page, source }: { page: StatsPage; source: StatsSource }) {
+  const { crowd, sides, most } = page
+  if (crowd === null && most.length === 0) return null
+  return (
+    <div className={SIDE_BY_SIDE}>
+      {crowd && (
+        <Chart id="imdb" chart={crowd} source={source}>
+          <Counts wide label={crowd.title} counts={sides} source={source} />
+        </Chart>
+      )}
+      <Most most={most} source={source} />
+    </div>
   )
 }
 

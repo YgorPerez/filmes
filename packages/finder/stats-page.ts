@@ -26,6 +26,9 @@ export const STATS_KINDS: ReadonlyArray<{
   { kind: 'anime', label: 'Anime' },
 ]
 
+/** How many posters stand in a row before "Ver todos". */
+export const STATS_ROW = 12
+
 export const STATS_PAGE = {
   kinds: 'O que contar',
   years: 'Período',

@@ -43,6 +43,7 @@ import { isOfPeople } from '@filmes/finder/stats-lists'
 import {
   openingLists,
   openingValues,
+  STATS_ROW,
   statsPage as described,
 } from '@filmes/finder/stats-page'
 import { appEngine, logEngineError } from './engine'
@@ -353,9 +354,6 @@ export interface StatsOpening {
   readonly lists: Readonly<Record<string, StatsFaces>>
 }
 
-/** What a value shows under it before "Ver todos". */
-const FIRST_TITLES = 12
-
 /** What a list shows before "Ver todos": the rings are the most. */
 const FIRST_ENTRIES = 8
 
@@ -482,7 +480,7 @@ async function statsOpening(
     const list = await askTitles(engine, subject, {
       ...asked,
       of,
-      limit: FIRST_TITLES,
+      limit: STATS_ROW,
     })
     return list.exitCode === 0
       ? [[of, await withPosters(engine, list.output, POSTER_WAIT)] as const]

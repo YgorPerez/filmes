@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { STATS_PAGE } from '@filmes/finder/stats-page'
+import { STATS_PAGE, STATS_ROW } from '@filmes/finder/stats-page'
 import { Button } from './ds/button'
 import { FinderCardSkeleton } from './ds/finder-card'
 import { onDemand, useOnceOpen } from './ds/on-demand'
@@ -27,8 +27,6 @@ export function AllEntries(props: AllEntriesProps) {
   return drawn && entries.draw(drawn === 'now', props, null)
 }
 
-/** How many posters stand in a row before "Ver todos". */
-export const ROW = 12
 /** What a phone shows of the row at once. */
 const IN_SIGHT = 3
 const TILE = 'w-20 shrink-0 min-[600px]:w-24'
@@ -124,7 +122,7 @@ function PosterRow({
   of: string
   titles: ReturnType<typeof useTitles>['titles']
 }) {
-  return titles.slice(0, ROW).map((title) => (
+  return titles.slice(0, STATS_ROW).map((title) => (
     <li key={title.id} className={TILE}>
       <TitlePoster
         of={of}

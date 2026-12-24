@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   entryRow,
+  longestBar,
   progressRing,
   STATS_LISTS,
   type StatsOrder,
 } from '@filmes/finder/stats-lists'
-import { STATS_PAGE, type StatsScope } from '@filmes/finder/stats-page'
-import { galleryHref, type GallerySearch } from '#/content/gallery-search'
+import { STATS_PAGE } from '@filmes/finder/stats-page'
+import { galleryHref } from '#/content/gallery-search'
+import { galleryOf } from '#/content/stats-gallery'
 import { AppLink, Button } from './ds/button'
 import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'
 import SheetDialog from './ds/sheet-dialog'
 import { LoadMore, useNearEnd } from './ds/virtual-grid'
 import { usePosterImage } from './poster-grid'
-import { EntryRow, RingRow, topOf } from './stats-rows'
+import { EntryRow, RingRow } from './stats-rows'
 import {
   TitlePoster,
   useEntries,
@@ -104,47 +106,6 @@ function AllList({
       <More query={query} count={titles.length} words={STATS_PAGE.pages} />
     </div>
   )
-}
-
-const FIELDS: Readonly<Record<string, keyof GallerySearch>> = {
-  genres: 'genero',
-  countries: 'pais',
-  languages: 'idioma',
-  themes: 'tag',
-  moods: 'clima',
-  composers: 'compositor',
-  studios: 'estudio',
-  lists: 'curadoria',
-  awards: 'premio',
-  series: 'saga',
-  filmLists: 'lista_id',
-}
-
-const PEOPLE = new Set([
-  'directors',
-  'creators',
-  'cast',
-  'writers',
-  'cinematographers',
-  'producers',
-])
-
-/** The same list in Explorar; null where Explorar has none. It knows what
- * the one looking has seen, so only her own page asks for what is left. */
-const galleryOf = (
-  of: string,
-  { own, kind }: StatsScope,
-): GallerySearch | null => {
-  if (of.startsWith('decade:')) return { decada: Number(of.slice(7)) }
-  const [list = '', id = '', side] = of.split('/')
-  const unseen = own && side === 'left' ? { visto: 'nao' as const } : {}
-  if (of.startsWith('filmLists/watchlist'))
-    return own ? { lista: 'sim', ...unseen } : null
-  if (of.startsWith('lists/top-rated')) return { maior_nota: 'sim', ...unseen }
-  const field = FIELDS[list] ?? (PEOPLE.has(list) ? 'com' : undefined)
-  if (field === undefined) return null
-  const shows = kind === 'shows' || list === 'creators'
-  return { ...(shows && { tipo: 'serie' }), [field]: id, ...unseen }
 }
 
 export type AllEntriesProps = {
@@ -242,7 +203,7 @@ function Entries({
   useEffect(() => {
     if (back) left.current?.focus()
   }, [back])
-  const top = topOf(entries, order)
+  const top = longestBar(entries, order)
   return (
     <div className="flex flex-col gap-4 pb-4">
       <ul aria-label={title} className="flex flex-col">

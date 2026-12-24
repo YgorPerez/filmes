@@ -21,10 +21,6 @@ const ROW_BUTTON =
 const valueOf = ({ titles, mean }: StatsFace, order: StatsOrder) =>
   order === 'watched' ? titles : (mean ?? 0)
 
-/** What the longest bar of a list is worth: its first, or 5 stars. */
-export const topOf = (entries: readonly StatsFace[], order: StatsOrder) =>
-  order === 'rated' ? 10 : Math.max(1, ...entries.map((one) => one.titles))
-
 function Face({ name, photo }: { name: string; photo: string | null }) {
   const look = 'size-11 shrink-0 rounded-full border border-line bg-sunken'
   return photo === null ? (

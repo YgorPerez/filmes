@@ -1,7 +1,6 @@
 import { Effect } from 'effect'
 import type { Connection, Row } from '../sqlite/Sqlite.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
-import { genreInPortuguese, tagLabels } from '../catalog/title.ts'
 import {
   AwardsToml,
   CuratedListsToml,
@@ -10,13 +9,18 @@ import { Environment } from '../runtime/EngineError.ts'
 import {
   asJson,
   awardWinners,
-  curatedLists,
+  curatedListFilms,
   startedSeries,
   topRated,
   watchlistFilms,
   type ListInView,
 } from './film-set.ts'
-import { moodLinks, ownTags, RANKING_LINKS } from './sections/index.ts'
+import {
+  moodLinks,
+  ownTags,
+  RANKING_LINKS,
+  rankingLabels,
+} from './sections/index.ts'
 
 // The whole lists of the Estatísticas (#3194, spec #3166, D26): who and what appears most among the titles she saw,
 // and her progress. Each entry keeps the titles behind it, so its count and the posters it opens are one thing, and no
@@ -140,27 +144,23 @@ const itemsOf = (
   })
 }
 
-const same = (raw: string) => raw
-
 /** Every item of a ranking over the titles, in no order. */
 export const rankingOf = (db: Connection, id: StatsRankingId, notas: Notas) =>
   Effect.gen(function* () {
     const titles = [...notas.keys()]
     const { weights } = yield* Environment
-    if (id === 'moods')
-      return itemsOf(id, yield* moodLinks(db, titles, weights), same, notas)
-    const read = (links: string) => db.allAlone(links, null, asJson(titles))
-    if (id === 'themes') {
-      const { labels } = yield* tagLabels
-      const rows = yield* read(ownTags(weights.mood.genome_own_tags))
-      return itemsOf(id, rows, (tag) => labels.get(tag), notas)
-    }
-    return itemsOf(
-      id,
-      yield* read(RANKING_LINKS[id]),
-      id === 'genres' ? genreInPortuguese : same,
-      notas,
-    )
+    const label = yield* rankingLabels(id)
+    const rows =
+      id === 'moods'
+        ? yield* moodLinks(db, titles, weights)
+        : yield* db.allAlone(
+            id === 'themes'
+              ? ownTags(weights.mood.genome_own_tags)
+              : RANKING_LINKS[id],
+            null,
+            asJson(titles),
+          )
+    return itemsOf(id, rows, label, notas)
   })
 
 /** The rankings with something in them, without computing any: the page
@@ -254,7 +254,7 @@ const toSee = (
         films: best,
         inOrder: true,
       },
-      ...(yield* curatedLists(db, config)).map(({ item, films }) => ({
+      ...(yield* curatedListFilms(db, config)).map(({ item, films }) => ({
         kind: 'lists' as const,
         ...item,
         films,

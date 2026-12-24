@@ -10,7 +10,7 @@ import {
   filmListsProgress,
   type ListInView,
   awardWinners,
-  curatedLists,
+  curatedListFilms,
   listsProgress,
   type ProgressConfig,
   topRatedProgress,
@@ -670,6 +670,18 @@ WHERE g.relevancia >= ${GENOME_MIN_RELEVANCE} AND p.posicao <= ${positions}
   AND g.filme_id IN (SELECT value FROM json_each(?2))
 `
 
+/** How the entries of a ranking are called; a theme without a label is
+ * left out. */
+export const rankingLabels = (id: string) =>
+  id === 'themes'
+    ? Effect.map(
+        tagLabels,
+        ({ labels }) =>
+          (tag: string) =>
+            labels.get(tag),
+      )
+    : Effect.succeed(id === 'genres' ? genreInPortuguese : (raw: string) => raw)
+
 const tags = (
   db: Connection,
   set: FilmSet,
@@ -968,7 +980,12 @@ const progress = (
 ) =>
   Effect.all(
     {
-      lists: listsProgress(db, set, curatedLists(db, config), tuning.max_films),
+      lists: listsProgress(
+        db,
+        set,
+        curatedListFilms(db, config),
+        tuning.max_films,
+      ),
       awards: listsProgress(
         db,
         set,

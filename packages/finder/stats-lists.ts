@@ -183,6 +183,12 @@ export const entryRow = (entry: StatsEntry, scope: StatsScope): StatsRow => {
   }
 }
 
+/** What the longest bar of a list is worth, titles or a Nota of 10. */
+export const longestBar = (
+  entries: ReadonlyArray<StatsEntry>,
+  order: StatsOrder,
+) => (order === 'rated' ? 10 : Math.max(1, ...entries.map((one) => one.titles)))
+
 /** What she saw of a list, or what is left of it. */
 export interface StatsSide {
   readonly key: string
