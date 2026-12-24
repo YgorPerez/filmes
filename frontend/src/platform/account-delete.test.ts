@@ -324,6 +324,78 @@ test('and so do those of a Casa that went with a Pessoa taken out', async () => 
   expect(kept()).toEqual([])
 })
 
+test('a Pessoa taken out is gone even when the subtitles of one of her Casas cannot go', async () => {
+  const fixture = useFixture()
+  const engine = makeEngine(fixture.vars)
+  onTestFinished(() => engine.dispose())
+  const bruno = { owner: 'bruno' }
+  await fixture.ok(personCreate({ name: 'Zeca' }), {}, bruno)
+  const path = join(fixture.root, 'subs.sqlite')
+  const households: string[] = []
+  for (const name of ['Casa A', 'Casa B']) {
+    const { household } = await fixture.ok(
+      createHousehold({ name, members: ['zeca'] }),
+      {},
+      bruno,
+    )
+    const file = `households/${household}.md`
+    fixture.docs.write(
+      file,
+      fixture.docs.read(file).replace('[bruno, zeca]', '[zeca]'),
+    )
+    withSubtitlesOf(path, household)
+    households.push(household)
+  }
+  const db = new DatabaseSync(path)
+  db.exec(
+    `CREATE TRIGGER stop BEFORE DELETE ON subtitle_households WHEN OLD.household = '${households[0]}' BEGIN SELECT RAISE(ABORT, 'stop'); END`,
+  )
+  db.close()
+  const logged = vi.spyOn(console, 'error').mockReturnValue()
+  onTestFinished(() => logged.mockRestore())
+
+  const done = await peopleFromEngine(engine).act(
+    'zeca',
+    { kind: 'delete' },
+    { person: 'bruno', name: 'Bruno', email: 'bruno@example.org' },
+  )
+
+  expect(done).toEqual({ exitCode: 0, output: 'removida' })
+  expect(rows(path, 'SELECT household FROM subtitle_households')).toEqual([
+    { household: households[0] },
+  ])
+  expect(logged).toHaveBeenCalledOnce()
+})
+
+test('a deletion a broken Casa stops says so in the log, with no name', async () => {
+  const { fixture, cookie } = await veraLoggedIn(useFixture())
+  fixture.docs.write(
+    'households/outra.md',
+    '---\nname: [\nmembers: [vera]\n---\n',
+  )
+  vi.resetModules()
+  const logged = vi.spyOn(console, 'error').mockReturnValue()
+  onTestFinished(() => logged.mockRestore())
+  const push = await import('./push')
+  const scope = await import('./server-env')
+
+  const done = await scope.withRequestScope(() =>
+    push.serveAccountDeletion(
+      new Request(ORIGIN, {
+        method: 'POST',
+        headers: { Cookie: cookie, Origin: ORIGIN },
+      }),
+      'vera',
+    ),
+  )
+
+  expect(done.to).toContain('erro=indisponivel')
+  expect(fixture.docs.exists('people/vera.md')).toBe(true)
+  expect(logged.mock.calls).toEqual([
+    ['account deletion: the engine refused it', 'invalid_data'],
+  ])
+})
+
 test('a form from no login goes to the login', async () => {
   const response = await post('', 'vera')
   expect(response.to).toBe('/entrar')

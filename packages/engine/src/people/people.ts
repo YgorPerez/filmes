@@ -906,12 +906,19 @@ const isBlank = (value: YamlValue) =>
   (isSequence(value) && value.length === 0) ||
   (isMapping(value) && value.size === 0)
 
-/** Whether her file has anything of hers besides who she is. A key this does
- * not know counts, so a new one needs nothing here. */
-export const hasContent = (person: Person): boolean =>
-  [...encodePerson(person)].some(
-    ([key, value]) => !IDENTITY.has(key) && !isBlank(value),
-  ) || person.body.split('\n').some((line) => /^(?!#)\S/u.test(line.trim()))
+/** Whether her file has anything of hers besides who she is. It reads the
+ * file as written: what `decodePerson` drops counts too. */
+export const hasContent = (slug: string) =>
+  Effect.map(
+    readMarkdown(personFile(slug)),
+    ({ frontmatter, body }) =>
+      !isMapping(frontmatter) ||
+      [...frontmatter].some(
+        ([key, value]) =>
+          !(typeof key === 'string' && IDENTITY.has(key)) && !isBlank(value),
+      ) ||
+      body.split('\n').some((line) => /^(?!#)\S/u.test(line.trim())),
+  )
 
 /** Every Pessoa, by file name (`pessoas.ler_todas`). Several may be Donos
  * (#131): each logs in to the app and the MCP with her own email. */

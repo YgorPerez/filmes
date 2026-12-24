@@ -241,7 +241,8 @@ export const revokeAccess = (
         email: null,
         admin: false,
       })
-      yield* closeUnownedHouseholds(person.slug)
+      // A Casa that cannot be read never keeps her access.
+      yield* closeUnownedHouseholds(person.slug, 'skip')
       return { person: person.slug, new: true }
     }),
   )

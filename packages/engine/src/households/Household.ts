@@ -435,8 +435,12 @@ export const readHouseholds: Effect.Effect<
 )
 
 /** The Casas to look for the Pessoas in. One that cannot be read is passed
- * over, unless its text names one of them: only then is it theirs to fail. */
-export const householdsAround = (people: ReadonlySet<string>) =>
+ * over, unless its text names one of them: only then is it theirs to fail.
+ * With `named` as `skip`, that one is passed over too. */
+export const householdsAround = (
+  people: ReadonlySet<string>,
+  named: 'fail' | 'skip' = 'fail',
+) =>
   Effect.gen(function* () {
     const store = yield* DataStore
     const found = yield* Effect.forEach(yield* householdSlugs, (slug) =>
@@ -446,7 +450,10 @@ export const householdsAround = (people: ReadonlySet<string>) =>
           (error) =>
             Effect.gen(function* () {
               const text = (yield* store.read(householdFile(slug))) ?? ''
-              if ([...people].some((person) => namesSlug(text, person)))
+              if (
+                named === 'fail' &&
+                [...people].some((person) => namesSlug(text, person))
+              )
                 return yield* error
               // Without its slug, which is made from a name.
               yield* Effect.logWarning('a Casa that cannot be read was skipped')

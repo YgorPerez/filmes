@@ -284,6 +284,22 @@ test.skipIf(!onSqlite).each([
   expect(f.docs.read('people/ana.md')).not.toContain('owner: true')
 })
 
+test.skipIf(!onSqlite).each([
+  ['a field this version does not know', 'future_key: [a, b]'],
+  [
+    'an entry this version cannot use',
+    'playback_positions:\n- {film: tt9000301, position: 60, revision: 1}',
+  ],
+])('%s in her file keeps the old Pessoa of a claim', async (_, more) => {
+  const f = useFixture()
+  const { claim } = await withLink(f)
+  addToFile(f, 'ana', more)
+  expect(f.docs.read('people/ana.md')).toContain(more)
+
+  expect(await claim()).toMatchObject({ output: { kind: 'account' } })
+  expect(f.docs.exists('people/ana.md')).toBe(true)
+})
+
 test.skipIf(!onSqlite)(
   'an old Pessoa whose file cannot be read stops the claim',
   async () => {

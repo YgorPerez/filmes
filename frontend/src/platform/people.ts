@@ -1,5 +1,5 @@
 import { type ProfileFavorite, withPosters } from './favorites'
-import { forgetHouseholdSubtitles } from '../../server/subtitles/index'
+import { forgetGoneHouseholds } from '../../server/subtitles/index'
 import { tasteView } from './taste-view'
 import { titleCards, type CardSource } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
@@ -1254,7 +1254,7 @@ function changeFile(
       return access(run, by, action)
     case 'delete':
       return map(run(personDelete(by)), ({ households }): PersonNotice => {
-        for (const household of households) forgetHouseholdSubtitles(household)
+        forgetGoneHouseholds(households)
         return 'removida'
       })
     case 'dropKeeper':

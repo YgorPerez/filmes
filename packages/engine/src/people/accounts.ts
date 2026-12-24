@@ -747,8 +747,8 @@ const keptByOther = (slug: string, account: string) =>
  * nothing in her file besides who she is, and nothing made. */
 const isEmpty = (person: Person, account: string) =>
   Effect.gen(function* () {
-    if (hasContent(person) || (yield* keptByOther(person.slug, account)))
-      return false
+    if (yield* hasContent(person.slug)) return false
+    if (yield* keptByOther(person.slug, account)) return false
     return !(yield* hasRatings(person)) && !(yield* hasMade(person.slug))
   })
 

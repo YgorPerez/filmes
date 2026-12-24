@@ -512,12 +512,13 @@ const ownedHousehold = (leaving: ReadonlySet<string>) =>
   })
 
 /** Closes the Casas of a Pessoa who stays in them but is no longer Dono,
- * where no one else is. Inside a transaction. */
-export const closeUnownedHouseholds = (slug: string) =>
+ * where no one else is. `named` is for a Casa that cannot be read and names
+ * her, as in `householdsAround`. Inside a transaction. */
+export const closeUnownedHouseholds = (slug: string, named?: 'fail' | 'skip') =>
   Effect.gen(function* () {
     const her = new Set([slug])
     const owned = yield* ownedHousehold(her)
-    for (const casa of yield* householdsAround(her))
+    for (const casa of yield* householdsAround(her, named))
       if (casa.members.includes(slug) && !owned(casa))
         yield* closeHousehold(casa)
   })

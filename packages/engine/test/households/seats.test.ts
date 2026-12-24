@@ -341,6 +341,22 @@ test.skipIf(!onSqlite)(
 )
 
 test.skipIf(!onSqlite)(
+  'a Casa that cannot be read and names her does not keep her access',
+  async () => {
+    const f = useFixture()
+    await signUp(f, 'ana', 'Ana')
+    const text = '---\nname: [\nmembers: [ana]\n---\n'
+    f.docs.write('households/outra.md', text)
+
+    await f.ok(revokeAccess({ person: 'ana' }), {}, { owner: 'bruno' })
+
+    expect(f.docs.read('people/ana.md')).not.toContain('owner: true')
+    expect(f.docs.read('people/ana.md')).not.toContain('email:')
+    expect(f.docs.read('households/outra.md')).toBe(text)
+  },
+)
+
+test.skipIf(!onSqlite)(
   'the remotes a TV remembers go with who brought them',
   async () => {
     const f = useFixture()

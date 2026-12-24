@@ -27,7 +27,7 @@ import {
   type Outcome,
   type RestoreReport,
 } from '@filmes/engine'
-import { forgetHouseholdSubtitles } from '../../server/subtitles/index'
+import { forgetGoneHouseholds } from '../../server/subtitles/index'
 import {
   confirmation,
   currentOwner,
@@ -739,9 +739,11 @@ export async function runAccountDeletion(
     owner: poster.person,
   })
   if (outcome.exitCode !== 0) {
-    const { reason } = outcome.output.error
+    const { code, reason } = outcome.output.error
     if (reason === 'wrong_handle') return back('handle')
     if (reason === 'git_store') return back('indisponivel')
+    // The code only: the message can have a slug.
+    console.error('account deletion: the engine refused it', code)
     return back(failureOf(outcome))
   }
 
@@ -757,12 +759,7 @@ export async function runAccountDeletion(
     people: outcome.output.people,
   })
   await traktDone
-  try {
-    for (const household of outcome.output.households)
-      forgetHouseholdSubtitles(household)
-  } catch (error) {
-    logLeftover(error)
-  }
+  forgetGoneHouseholds(outcome.output.households)
   return { answer: destination(`/entrar?${ACCOUNT_DELETED}`), cookie }
 }
 
