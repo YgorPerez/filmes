@@ -1,0 +1,226 @@
+import type {
+  ClaimRefusal,
+  PhoneFrame,
+  PhoneReply,
+  RemoteFrame,
+  TitleAnswer,
+  TvScreen,
+} from './live.ts'
+import { isTvCode } from './tv-code.ts'
+
+// The side of the TVs' remote (#3035), a phone or a browser (#3040): it
+// follows which TVs that remember it are open, takes one, and takes it again
+// when either side comes back. The one connection is the native socket, or
+// the page's; here is only what to say on it.
+
+export type RemoteTv = { id: string; name: string }
+export type RemoteLinkState = {
+  /** The open TVs that remember this phone; none while not connected. */
+  tvs?: readonly RemoteTv[]
+  /** The one it controls. */
+  tv?: RemoteTv
+  /** The one it controlled, away for now: it takes it again by itself. */
+  lost?: RemoteTv
+  /** What that TV said last. */
+  frame?: RemoteFrame
+  /** Where that TV is, the field on it that takes a text and its volume. */
+  screen?: TvScreen
+  /** What it did with the last title sent to it (#3037). */
+  answer?: { answer: TitleAnswer }
+  /** What the last code or connection came to, for the person to read. */
+  notice?: string
+}
+type Wire = {
+  /** Connects anew, saying this first. */
+  open: (hello: Extract<PhoneFrame, { type: 'claim' | 'watch' }>) => void
+  send: (message: object) => void
+  close: () => void
+}
+/** Why a connection ended; with none, it connects again and says nothing. */
+type Ending = { revoked?: boolean; forgotten?: boolean; taken?: boolean }
+type Viewer = { household: string; person: string }
+
+type Words = Record<ClaimRefusal | 'forgotten' | 'revoked' | 'taken', string>
+
+const PHONE_WORDS: Words = {
+  used: 'Este código já foi usado. Na TV, abra Conectar celular de novo.',
+  expired: 'Este código venceu. Na TV, abra Conectar celular de novo.',
+  household: 'Esta TV está em outra Casa. O celular precisa estar na mesma.',
+  invalid: 'Código não reconhecido. Confira na TV e tente de novo.',
+  forgotten: 'A TV removeu este celular. Leia o QR dela para voltar.',
+  revoked: 'Este celular não tem mais acesso à Casa.',
+  taken: 'Este celular já controla a TV em outra conexão.',
+}
+/** What the site's remote says instead (#3040). */
+export const BROWSER_WORDS: Words = {
+  ...PHONE_WORDS,
+  household: 'Esta TV está em outra Casa. Abra a página da Casa dela.',
+  forgotten: 'A TV removeu este navegador. Digite um código dela para voltar.',
+  revoked: 'Este navegador não tem mais acesso à Casa. Entre de novo no site.',
+  taken: 'Outra aba deste navegador passou a controlar a TV.',
+}
+
+const FIRST_WAIT = 3000
+const LAST_WAIT = 60_000
+
+/** The code as typed: any case, with spaces or hyphens. */
+export const connectCode = (typed: string) => {
+  const code = typed.toUpperCase().replace(/[\s-]/g, '')
+  return isTvCode(code) ? code : undefined
+}
+
+export function remoteLink(
+  wire: Wire,
+  /** Runs it later; what it gives back calls it off. */
+  later: (run: () => void, ms: number) => () => void,
+  words = PHONE_WORDS,
+) {
+  let state: RemoteLinkState = {}
+  let viewer: Viewer | undefined
+  let connected = false
+  let wait = FIRST_WAIT
+  let callOff: (() => void) | undefined
+  /** The TV to take again when it is back. */
+  let wanted: string | undefined
+  /** A code not answered yet: read before the profile was open, or sent on a
+   * connection that fell. */
+  let code: string | undefined
+  const listeners = new Set<() => void>()
+
+  function set(next: RemoteLinkState) {
+    state = next
+    for (const listener of listeners) listener()
+  }
+  function connect() {
+    callOff?.()
+    callOff = undefined
+    if (!viewer) return
+    connected = false
+    wire.open(
+      code === undefined
+        ? { type: 'watch', ...viewer }
+        : { type: 'claim', ...viewer, code },
+    )
+  }
+  function stop() {
+    callOff?.()
+    callOff = undefined
+    connected = false
+    wire.close()
+  }
+  function closed(frame: Ending) {
+    connected = false
+    if (frame.forgotten || frame.taken) wanted = undefined
+    const why = (['revoked', 'forgotten', 'taken'] as const).find(
+      (each) => frame[each],
+    )
+    const again = wanted !== undefined && !frame.revoked
+    const lost = again ? (state.tv ?? state.lost) : undefined
+    set({ lost, notice: why ? words[why] : state.notice })
+    if (!viewer || frame.revoked) return
+    callOff = later(connect, wait)
+    wait = Math.min(wait * 2, LAST_WAIT)
+  }
+  function listed(tvs: readonly RemoteTv[]) {
+    const here = (id?: string) => tvs.find((tv) => tv.id === id)
+    const tv = here(state.tv?.id)
+    if (state.tv && !tv) set({ tvs, lost: state.tv, notice: state.notice })
+    else set({ ...state, tvs, tv })
+    if (wanted !== undefined && !state.tv && here(wanted))
+      wire.send({ type: 'control', id: wanted })
+  }
+  function answered() {
+    connected = true
+    wait = FIRST_WAIT
+  }
+  return {
+    state: () => state,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    /** Follows the TVs as this Pessoa, for as long as her pages are open. */
+    follow(next: Viewer) {
+      if (viewer?.household === next.household && viewer.person === next.person)
+        return
+      if (viewer && viewer.household !== next.household) wanted = undefined
+      viewer = next
+      wait = FIRST_WAIT
+      set({ notice: state.notice })
+      connect()
+    },
+    /** Her pages closed: another profile, or she left the Casa. */
+    leave() {
+      viewer = undefined
+      wanted = undefined
+      stop()
+      set({})
+    },
+    /** The app left the screen. A TV in control keeps its phone: what plays
+     * there as her would end with it. */
+    pause() {
+      if (viewer && !state.tv) stop()
+    },
+    resume() {
+      if (viewer && !connected) connect()
+    },
+    /** Spends the code of a TV's QR, now or once her pages are open. */
+    claim: (next: string) => {
+      code = next
+      set({ ...state, notice: undefined })
+      if (!viewer) return
+      if (connected) wire.send({ type: 'claim', ...viewer, code })
+      else connect()
+    },
+    control: (id: string) => {
+      wanted = id
+      set({ ...state, lost: undefined, notice: undefined })
+      wire.send({ type: 'control', id })
+    },
+    /** Waits for a TV with Finder closed (#3145): takes it once it opens. */
+    expect: (tv: RemoteTv) => {
+      wanted = tv.id
+      set({ ...state, lost: tv, notice: undefined })
+    },
+    /** Stops controlling, still remembered. */
+    release() {
+      wanted = undefined
+      set({ tvs: state.tvs })
+      // The server ties a control to its connection.
+      connect()
+    },
+    send: wire.send,
+    receive(
+      frame:
+        | Exclude<RemoteFrame, { type: 'idle' | 'closed' }>
+        | { type: 'idle' }
+        | PhoneReply
+        | ({ type: 'closed' } & Ending),
+    ) {
+      switch (frame.type) {
+        case 'closed':
+          return closed(frame)
+        case 'tvs':
+          answered()
+          return listed(frame.tvs)
+        case 'refused':
+          answered()
+          code = undefined
+          return set({ ...state, notice: words[frame.reason] })
+        case 'connected':
+          answered()
+          code = undefined
+          wanted = frame.tv
+          return set({ tvs: state.tvs, tv: { id: frame.tv, name: frame.name } })
+        case 'screen':
+          if (state.tv) set({ ...state, screen: frame })
+          return
+        case 'title':
+          if (state.tv) set({ ...state, answer: { answer: frame.answer } })
+          return
+        default:
+          if (state.tv) set({ ...state, frame })
+      }
+    },
+  }
+}

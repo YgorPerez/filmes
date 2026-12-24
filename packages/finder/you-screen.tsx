@@ -23,6 +23,7 @@ function landing(app: App, screen: Menu) {
     downloadsFrom,
     openHousehold,
     report,
+    scanQr,
     setScreen,
     shortcut,
     switchProfile,
@@ -54,6 +55,10 @@ function landing(app: App, screen: Menu) {
         }),
         ...(home.id && {
           household: () => openHousehold(from('household')),
+        }),
+        ...(!device.television && {
+          scan: scanQr,
+          remote: () => setScreen({ kind: 'remote', back: from('remote') }),
         }),
         downloads: () => downloadsFrom(from('downloads')),
         settings: () =>

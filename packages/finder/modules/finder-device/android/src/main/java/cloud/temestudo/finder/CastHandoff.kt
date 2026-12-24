@@ -9,14 +9,18 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
 import android.text.InputType
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
-import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A temporary chooser belongs to one approved connection and never changes the shell's selection. */
+/** A temporary chooser belongs to one phone's connection and never changes the shell's selection. */
 internal class CastHandoff(
     private val tv: ViewingActivity,
     private val token: String,
@@ -29,6 +33,9 @@ internal class CastHandoff(
         if ((0 until length()).none { getString(it) == person }) put(person)
     }
     lateinit var profile: JSONObject
+    /** The title as the server names it. */
+    lateinit var entry: JSONObject
+        private set
     var proof: String? = null
         private set
     private var dialog: AlertDialog? = null
@@ -75,12 +82,14 @@ internal class CastHandoff(
         JSONObject().put("household", household).put("attendees", viewers)
             .put("film", film).put("episodeId", frame.opt("episodeId")), unlock)
 
-    private fun <T> checkAccess(work: () -> T, done: (T) -> Unit) {
+    /** [refused]: the PIN was not taken, and the question stays for another. */
+    private fun <T> checkAccess(work: () -> T, refused: (PinRefused) -> Unit = {}, done: (T) -> Unit) {
         tv.worker.execute {
             val answer = runCatching(work)
             tv.runOnUiThread {
                 if (cancelled || tv.isFinishing || tv.isDestroyed) return@runOnUiThread
                 answer.fold(done) {
+                    if (it is PinRefused) return@fold refused(it)
                     Toast.makeText(tv, "Não foi possível confirmar o perfil ou liberar o título nesta Casa.", Toast.LENGTH_LONG).show()
                     cancel()
                     declined()
@@ -93,12 +102,12 @@ internal class CastHandoff(
         declined = decline
         checkAccess({
             val roster = tv.requests.castRoster(token)
-            check(roster.getBoolean("target") && roster.getString("household") == household)
+            check(roster.getString("household") == household)
             val people = roster.getJSONArray("profiles")
             fun find(id: String) = (0 until people.length()).map { people.getJSONObject(it) }.first { it.getString("person") == id }
             profile = find(person)
             loadAvatar()
-            val entry = title(original.getJSONArray("attendees"), null)
+            entry = title(original.getJSONArray("attendees"), null)
             val item = entry.optJSONObject("item")
             val label = listOfNotNull(entry.getString("title"), item?.getString("code"), item?.getString("title")).joinToString(" · ")
             find(current).getString("name") to label
@@ -106,25 +115,55 @@ internal class CastHandoff(
             val name = profile.getString("name")
             val pin = if (profile.optBoolean("locked")) EditText(tv).apply {
                 hint = "PIN de $name"
+                imeOptions = EditorInfo.IME_ACTION_DONE
                 inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             } else null
-            dialog = AlertDialog.Builder(tv).setIcon(avatar ?: initials(name)).setTitle("Assistir nesta TV como $name?")
+            val wrong = TextView(tv).apply {
+                setTextColor(tv.token(R.color.finder_error))
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                visibility = View.GONE
+            }
+            val question = AlertDialog.Builder(tv).setIcon(avatar ?: initials(name)).setTitle("Assistir nesta TV como $name?")
                 .setMessage("$label\nPerfil atual da TV · $previous\nUsar a posição, as preferências e o histórico de $name até sair.")
                 .apply {
-                    if (pin != null) setView(FrameLayout(tv).apply {
+                    if (pin != null) setView(LinearLayout(tv).apply {
+                        orientation = LinearLayout.VERTICAL
                         setPadding(dp(20), 0, dp(20), 0)
                         addView(pin)
+                        addView(wrong)
                     })
                 }
                 .setNegativeButton("Recusar") { _, _ -> cancel(); declined() }
                 .setOnCancelListener { cancel(); declined() }
-                .setPositiveButton("Assistir como $name") { _, _ ->
-                    val digits = pin?.text?.toString()
-                    checkAccess({
-                        proof = digits?.let { tv.requests.castPin(token, person, it) }
-                        title(audience, proof)
-                    }) { accept() }
-                }.show().cinemaDialog()
+                .setPositiveButton("Assistir como $name", null).show().cinemaDialog()
+            dialog = question
+            val watch = question.getButton(AlertDialog.BUTTON_POSITIVE)
+            var checking = false
+            // The dialog's own listener would close it before the PIN is checked.
+            watch.setOnClickListener {
+                if (checking) return@setOnClickListener
+                checking = true
+                val digits = pin?.text?.toString()
+                checkAccess({
+                    proof = digits?.let { tv.requests.castPin(token, person, it) }
+                    title(audience, proof)
+                }, refused = {
+                    checking = false
+                    wrong.text = if (it.wait) "Muitas tentativas. Tente de novo em um minuto." else "PIN incorreto. Tente de novo."
+                    wrong.visibility = View.VISIBLE
+                    pin?.text?.clear()
+                    pin?.requestFocus()
+                }) {
+                    question.dismiss()
+                    accept()
+                }
+            }
+            // Enviar on the phone, or the keyboard's Enter: the next OK accepts.
+            pin?.setOnEditorActionListener { _, _, _ ->
+                tv.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(pin.windowToken, 0)
+                watch.requestFocusFromTouch()
+                true
+            }
         }
     }
 }

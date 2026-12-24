@@ -11,9 +11,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The DeviceRecords slot of the Entrada pessoal; the Casa's records use 0 to 5. */
-internal const val EDIT_SLOT = 8
-internal const val PERSONAL_SLOT = 6
 private const val DEVICE_GRANT = "urn:ietf:params:oauth:grant-type:device_code"
 private val PERSONAL_READS = setOf(
     "progresso", "perfil", "historico", "listas", "lista", "lista-filmes", "feed", "bloco", "resenhas", "estatisticas",
@@ -35,6 +32,12 @@ private val PERSONAL_QUERY = setOf("antes", "de", "id", "ano", "p", "casa", "ret
 /** The site's pages the phone opens signed in (#2173, `site-pages.ts`): only these. */
 internal val SITE_PATHS = setOf("/estatisticas", "/meu-gosto", "/voce?abrir=retrospectiva", "/meu-gosto/importar", "/meu-gosto/levar", "/casas", "/meu-gosto/dados")
 
+/** And the pages of a Finder QR she read (#3038, `finder-qr.ts`), each with its code: the TV sign-in and an approval. */
+private val QR_PATHS = listOf(
+    Regex("/tv\\?codigo=[A-HJ-NP-Z]{8}"),
+    Regex("/casas/[a-z0-9-]+\\?aparelho=[0-9a-f]{16}&aprovar=(ADM-[0-9A-F]{10}|EU-[0-9A-F]{10}&perfil=[a-z0-9-]+)#tvs"),
+)
+
 /**
  * The Entrada pessoal of a phone (#2102): the person signs in with her own Conta through the site's OAuth device
  * flow, in the system browser, with the `finder` scope only. The tokens live only in the encrypted DeviceRecords and
@@ -55,10 +58,10 @@ internal class PersonalAccount(
     fun edits(input: JSONObject): JSONObject {
         val person = requireNotNull(reader())
         require(person == input.getString("person"))
-        val all = records.read(EDIT_SLOT)?.let(::JSONObject) ?: JSONObject()
+        val all = records.read(DeviceRecord.PERSONAL_EDITS)?.let(::JSONObject) ?: JSONObject()
         input.optJSONArray("rows")?.let { rows ->
             if (rows.length() == 0) all.remove(person) else all.put(person, rows)
-            records.write(EDIT_SLOT, if (all.length() == 0) null else all.toString())
+            records.write(DeviceRecord.PERSONAL_EDITS, if (all.length() == 0) null else all.toString())
         }
         return JSONObject().put("rows", all.optJSONArray(person) ?: JSONArray())
             .put("id", java.util.UUID.randomUUID().toString())
@@ -67,7 +70,7 @@ internal class PersonalAccount(
     // The device code waits in memory only: a restart asks for a new code.
     private var pending: Pair<String, String>? = null
 
-    private fun saved() = records.read(PERSONAL_SLOT)?.let(::JSONObject)
+    private fun saved() = records.read(DeviceRecord.PERSONAL)?.let(::JSONObject)
 
     fun signedIn() = saved() != null
 
@@ -158,7 +161,7 @@ internal class PersonalAccount(
             .put("access", tokens.getString("access_token"))
             .put("refresh", tokens.getString("refresh_token"))
             .put("expires", now() + tokens.getLong("expires_in") * 1000 - 60_000)
-        records.write(PERSONAL_SLOT, record.toString())
+        records.write(DeviceRecord.PERSONAL, record.toString())
     }
 
     /** One read of her screens, refreshing the access token when it ran out or the server refused it. A refused
@@ -201,7 +204,7 @@ internal class PersonalAccount(
     /** A one-use link that signs the browser into her Conta on `path` of the site (#2173), or null when she is out,
      * the server refused or it answered a link to anywhere but this site's sign-in. The caller opens it at once. */
     fun siteLink(path: String): String? {
-        require(path in SITE_PATHS)
+        require(path in SITE_PATHS || QR_PATHS.any { it.matches(path) })
         val (status, body) = authorized { access ->
             post("site", JSONObject().put("path", path).toString(), access)
         }
@@ -218,7 +221,7 @@ internal class PersonalAccount(
         )
         if (status >= 500) throw IOException("Sign-in unavailable")
         if (status != 200) {
-            records.write(PERSONAL_SLOT, null)
+            records.write(DeviceRecord.PERSONAL, null)
             return null
         }
         save(clientId, JSONObject(body))
@@ -232,7 +235,7 @@ internal class PersonalAccount(
         reader = null
         pending = null
         val tokens = saved()
-        records.write(PERSONAL_SLOT, null)
+        records.write(DeviceRecord.PERSONAL, null)
         // Her reports that wait here go with her (#2935).
         WaitingFailures(records).prune()
         if (tokens != null) try {

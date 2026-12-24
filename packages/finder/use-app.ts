@@ -10,6 +10,7 @@ import {
 } from 'react-native'
 import { usePathname, useRouter, useSegments } from 'expo-router'
 import {
+  approvalQr,
   device,
   network,
   openPlayer,
@@ -22,6 +23,7 @@ import {
   home,
   openWeb,
 } from './app-device'
+import { claimRemote, useTitlesFromPhones } from './app-remote'
 import {
   pageOf,
   type ProfilesHome,
@@ -38,7 +40,7 @@ import {
   shelfFor,
   lastShelfMemory,
 } from './app-shelves'
-import { showViewing, playbackDetails } from './app-viewing'
+import { showViewing } from './app-viewing'
 import { avatarImage } from './avatars'
 import { backStep } from './back'
 import { useCardMarks } from './card-marks'
@@ -53,12 +55,7 @@ import {
 } from './client'
 import { usePredictionRetry } from './discovery'
 import { exploreSearch } from './explore-search'
-import {
-  playbackChooser,
-  launchPhoneViewing,
-  listenHandoff,
-  type readHandoff,
-} from './handoff'
+import { launchPhoneViewing, listenHandoff, type readHandoff } from './handoff'
 import { returnToShelf } from './home'
 import { listenLinks } from './incoming-link'
 import { useInvitation } from './invitation-screen'
@@ -77,7 +74,9 @@ import { deadline } from './page-cache'
 import { toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
+import { readQr } from './read-qr'
 import { optionRowLabel } from './player-options'
+import { toast } from './toast'
 import { similarPicks, type Picks } from './request-guide'
 import { placePath, routeMove, screenPath, type Place } from './routes'
 import { type ProfileSection } from './profile-sections'
@@ -98,6 +97,13 @@ import {
 } from './viewport'
 import { useViewport } from './viewport-root'
 
+/** The Termos de reprodução her Casa still has to accept, read again. */
+async function readTerms() {
+  const next = await home()
+  if (next.kind !== 'profiles') throw new Error('No profiles')
+  return next.playbackTerms
+}
+
 /** The step of a failed play that asks the Termos de reprodução (#2611), with
  * the play's household and attendees after it, from the native player. */
 const TERMS_RECOVERY = 'terms '
@@ -117,11 +123,34 @@ function homeResumeState() {
   }
 }
 
+/** Asks for the settings of the Casa, or of the profile `personal`: the
+ * code someone approves, and its QR (#3039). */
+async function startAdministration(id: string, personal?: string) {
+  const { code, path, household } = await network('administrar', {
+    action: 'start',
+    ...(personal && { personal }),
+  })
+  const approval = await approvalQr({
+    household,
+    device: id,
+    code,
+    ...(personal && { person: personal }),
+  })
+  return {
+    kind: 'administration' as const,
+    id,
+    personal,
+    code,
+    path,
+    approval,
+  }
+}
+
 /** Her screen, what she has chosen and every way from one page to another.
  * The pages take it whole, as `app`. */
 export function useApp() {
   useEditSync(account, device.television)
-  const invitation = useInvitation()
+  const invitation = useInvitation(device.origin)
   const {
     screen,
     shelfShell,
@@ -130,7 +159,7 @@ export function useApp() {
     interrupt,
     reread,
     afterDownload,
-  } = useScreen()
+  } = useScreen(device.television ? client.entrance : undefined)
   // The Casa was refused while she saw kept pages: start over, as a launch.
   const [lastShelf] = useState(lastShelfMemory)
   const restart = useCallback(() => {
@@ -149,7 +178,11 @@ export function useApp() {
       }),
     [lastShelf],
   )
-  const playbackTerms = usePlaybackTerms(openPlayer, client.acceptPlaybackTerms)
+  const playbackTerms = usePlaybackTerms(
+    openPlayer,
+    client.acceptPlaybackTerms,
+    readTerms,
+  )
   const { watch, known: knownTerms, ask: askPlaybackTerms } = playbackTerms
   /** The play the player gave back for the terms: who played, asked with
    * the pending list read again. */
@@ -168,17 +201,24 @@ export function useApp() {
   const recovery = screen.kind === 'shelf' ? screen.recovery : undefined
   useEffect(() => {
     if (!recovery) return
-    void recovery.then((result) =>
+    let left = false
+    void recovery.then((result) => {
+      if (result.kind === 'refused') {
+        if (!left) void open(async () => ({ kind: 'login' }))
+        return
+      }
       setScreen((current) => {
         if (current.kind !== 'shelf' || current.recovery !== recovery)
           return current
-        if (result.kind === 'refused') return { kind: 'login' }
         return result.kind === 'ready'
           ? { ...current, recovery: undefined, shelf: result.shelf }
           : { ...current, recovery: undefined, failedShelves: true }
-      }),
-    )
-  }, [recovery, setScreen])
+      })
+    })
+    return () => {
+      left = true
+    }
+  }, [recovery, setScreen, open])
   const [viewingRevision, setViewingRevision] = useState(0)
   const [playback, setPlayback] = useState<PhonePlayback>()
   useEffect(() => {
@@ -338,7 +378,6 @@ export function useApp() {
             films: [],
           },
         )),
-        target: home.target,
         ...(home.playback === false && { playback: home.playback }),
         viewers,
         chooser,
@@ -411,7 +450,6 @@ export function useApp() {
         kind: 'shelf',
         household: next.household,
         shelf: { title: '', films: [] },
-        target: next.target,
         viewers: start.viewers,
         chooser: start.chooser,
         profiles: next.profiles,
@@ -502,7 +540,6 @@ export function useApp() {
   }, [screen, open, setScreen])
   // The pairing screen asks every few seconds whether the Dono approved it,
   // and again when the phone comes back from the browser (#2099).
-  const pairing = useRef<ReturnType<typeof pairingWatch>>(undefined)
   useEffect(() => {
     if (screen.kind !== 'pair') return
     const watch = pairingWatch(screen, client.resume, (next) => {
@@ -512,7 +549,8 @@ export function useApp() {
         })
       else setScreen((current) => (current === screen ? next : current))
     })
-    pairing.current = watch
+    // A QR she comes back to may have ended meanwhile (#3039).
+    void watch.check()
     const timer = setInterval(() => void watch.check(), 5000)
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') void watch.check()
@@ -523,7 +561,6 @@ export function useApp() {
       subscription.remove()
     }
   }, [screen, setScreen, target, open, launchPhone])
-  const checkPairing = () => void pairing.current?.check()
   /** `menu`: the Você she came from, which Back returns to (#2955). */
   async function library(person: string, name: string, menu?: Menu) {
     await open(
@@ -579,16 +616,9 @@ export function useApp() {
               profiles: next.profiles,
               section: 'playback',
             }
-          const { code } = await network('administrar', {
-            action: 'start',
-            personal: person,
-          })
           return {
-            kind: 'administration',
-            id: next.id,
-            personal: person,
+            ...(await startAdministration(next.id, person)),
             section: 'playback',
-            code,
           }
         }),
     )
@@ -648,22 +678,12 @@ export function useApp() {
       household?: Extract<Screen, { kind: 'administration' }>['household']
     },
   ) {
-    void open(async () => {
-      const { code, path } = await network('administrar', {
-        action: 'start',
-        ...(personal && { personal }),
-      })
-      return {
-        kind: 'administration',
-        id,
-        personal,
-        section,
-        code,
-        path,
-        menu,
-        household,
-      }
-    })
+    void open(async () => ({
+      ...(await startAdministration(id, personal)),
+      section,
+      menu,
+      household,
+    }))
   }
   function shortcut(from: Menu, kind: Shortcut) {
     const person = from.back?.chooser.person
@@ -733,6 +753,30 @@ export function useApp() {
     interrupt()
     setSelected(undefined)
     showShelf(returnToShelf(shelfShell))
+  }
+  // Início on the phone's remote (#3036): the native side has left the player
+  // and what was open over the page.
+  const remoteHome = useEffectEvent(() => {
+    invitation.exit()
+    playbackTerms.decline()
+    goHome()
+  })
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener('FinderRemoteHome', () =>
+      remoteHome(),
+    )
+    return () => listener.remove()
+  }, [])
+  useTitlesFromPhones(shelfShell, (body, own) =>
+    (own ? watch : openPlayer)(body),
+  )
+  /** The TV's remote (#3036), over the page she is on. */
+  function openRemote() {
+    interrupt()
+    // A page still on its way would never come: Início is behind instead.
+    const under =
+      screen.kind === 'start' && shelfShell ? returnToShelf(shelfShell) : screen
+    if (screen.kind !== 'remote') setScreen({ kind: 'remote', back: under })
   }
   function switchProfile() {
     // A failed roster refresh or Back must not restore the previous viewer.
@@ -956,6 +1000,8 @@ export function useApp() {
   }
   /** A page a link asks for (#2755), from the site or as `finder://`. One that needs her shelves waits for them. */
   function openPlace(place: Place) {
+    // The TV shows this QR, it never opens one.
+    if (place.page === 'control' && device.television) return
     if (place.page === 'site') {
       // In a browser, never in the app: the site's verified link would come
       // straight back here (#2788).
@@ -969,6 +1015,8 @@ export function useApp() {
     // Início is where her launch lands anyway.
     if (!shell) {
       if (place.page !== 'today') waitingPlace.current = place
+      if (place.page === 'control')
+        toast('Entre na Casa da TV para conectar o celular.')
       return
     }
     if (filters) {
@@ -986,6 +1034,10 @@ export function useApp() {
     switch (place.page) {
       case 'title':
         return openTitle(shell, place.id)
+      case 'control':
+        // The remote says how it went.
+        claimRemote(place.code)
+        return openRemote()
       case 'session':
         return void open(
           async () => ({
@@ -1006,6 +1058,12 @@ export function useApp() {
         return tabActions(shell)[place.page]()
     }
   }
+  /** Ler QR, in Você on the phone (#3038). */
+  const scanQr = () =>
+    void readQr({
+      session: invitation.follow,
+      control: (code) => openPlace({ page: 'control', code }),
+    })
   useEffect(() => {
     if (shownPath && shownPath !== written.current) follow(shownPath)
   })
@@ -1055,37 +1113,14 @@ export function useApp() {
       icon: 'flag',
       go: () => report(),
     }
-    if (!shell.target) return [...entries, problem]
     return [
       ...entries,
       {
-        name: 'Receber do celular',
-        icon: 'receiver',
+        name: 'Conectar celular',
+        icon: 'connect',
         go: () => {
-          const { viewers, chooser, target, shelf } = shell
-          const attendees = viewers.map((v) => v.person)
-          const selected = playbackChooser(attendees, chooser, viewers[0])
-          const films = [
-            ...shelf.films,
-            ...(shelf.rows ?? []).flatMap((row) => row.films),
-          ]
-          watch(
-            JSON.stringify({
-              household,
-              attendees,
-              target,
-              chooser: selected.person,
-              playbackProfile: selected.playbackProfile,
-              films: [
-                ...(shelf.unfinished ?? []).filter(
-                  (f) => !films.some((item) => item.id === f.id),
-                ),
-                ...films,
-              ]
-                .filter((item) => item.kind !== 'show')
-                .map(playbackDetails),
-            }),
-          )
+          interrupt()
+          setScreen({ kind: 'connect', back: shell })
         },
       },
       problem,
@@ -1104,7 +1139,6 @@ export function useApp() {
     back,
     cardWidth,
     changeGroup,
-    checkPairing,
     clearShelves,
     column,
     discoverFilms,
@@ -1130,6 +1164,7 @@ export function useApp() {
     askFilm: (shell: ShelfScreen) => tabActions(shell).ask(),
     offline,
     open,
+    openRemote,
     openSearch,
     openViewers,
     phone,
@@ -1144,6 +1179,7 @@ export function useApp() {
     report,
     returnHome,
     saveOffset,
+    scanQr,
     screen,
     segments,
     selected,

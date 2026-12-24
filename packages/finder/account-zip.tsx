@@ -5,6 +5,8 @@ import { Linking, Text, View } from 'react-native'
 import { FinderDevice } from './device'
 import { label } from './access'
 import { body } from './cinema'
+import { HiddenCode } from './qr-first'
+import { toast } from './toast'
 
 const device: {
   accountZip(json: string, paired: boolean): Promise<string>
@@ -35,7 +37,11 @@ type Preview = { token: string; report: Report }
 type Operation = 'backup' | 'preview'
 type Step =
   | { kind: 'ready' }
-  | { kind: 'identity'; operation: Operation; code?: string }
+  | {
+      kind: 'identity'
+      operation: Operation
+      challenge?: { code: string; url: string }
+    }
   | { kind: 'preview'; preview: Preview }
   | { kind: 'done'; report: Report }
 
@@ -83,6 +89,11 @@ function outcome(value: string) {
     return 'Destino indisponível. Escolha outra pasta ou use Baixar meus dados no site.'
   return 'Transferência interrompida. Confira a conexão e o espaço livre, descarte arquivos incompletos e tente novamente.'
 }
+
+const openPage = (url: string) =>
+  void Linking.openURL(url).catch(() =>
+    toast('Não foi possível abrir o navegador.'),
+  )
 
 export function AccountZip({
   person,
@@ -147,12 +158,12 @@ export function AccountZip({
       if (!paired) void request('clear')
     }
   }
-  async function authorize(operation: Operation, code?: string) {
+  async function authorize(operation: Operation, asked: boolean) {
     if (paired) return select(operation)
-    if (!code) {
+    if (!asked) {
       const reply = await request('start')
       const challenge = JSON.parse(reply) as { code: string; url: string }
-      setStep({ kind: 'identity', operation, code: challenge.code })
+      setStep({ kind: 'identity', operation, challenge })
       await Linking.openURL(challenge.url)
       return
     }
@@ -242,10 +253,24 @@ export function AccountZip({
                     {step.operation === 'backup'
                       ? 'escolher a pasta e salvar o ZIP'
                       : 'escolher o ZIP e ver a prévia'}
-                    . {step.code}
+                    .
                   </Text>
+                  {step.challenge && (
+                    <>
+                      {button(
+                        'Abrir o navegador',
+                        openPage.bind(null, step.challenge.url),
+                      )}
+                      <HiddenCode
+                        television={false}
+                        link="Mostrar o código"
+                        code={step.challenge.code}
+                        help="Confira se o navegador mostra este mesmo código:"
+                      />
+                    </>
+                  )}
                   {button(
-                    step.code
+                    step.challenge
                       ? 'Já confirmei'
                       : 'Confirmar Conta de @' + person,
                     () =>
@@ -253,7 +278,7 @@ export function AccountZip({
                         step.operation === 'backup'
                           ? 'Aguardando autorização e destino para salvar…'
                           : 'Aguardando autorização e escolha do ZIP…',
-                        () => authorize(step.operation, step.code),
+                        () => authorize(step.operation, !!step.challenge),
                       ),
                   )}
                   {button('Cancelar', cancel)}

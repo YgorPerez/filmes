@@ -7,7 +7,7 @@ class EpisodePlayback(private val session: JSONObject) {
     private val episode = session.getJSONObject("episode")
     val id: String get() = episode.getString("episode")
     val code get() = episode.getString("code")
-    val title get() = code + " · " + episode.getString("title")
+    val title get() = listOf(code, episode.getString("title")).filter { it.isNotBlank() }.joinToString(" · ")
 
     fun resolve(from: Int) = JSONObject()
         .put("household", session.getString("household"))

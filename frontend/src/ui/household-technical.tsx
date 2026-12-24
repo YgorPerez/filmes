@@ -1,7 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { useLocation } from '@tanstack/react-router'
 import { ApprovalForm } from '@filmes/finder/approval'
-import { BrowserCasting } from '@filmes/finder/casting'
 import {
   DEBRID_STATUS,
   DEEPL_STATUS,
@@ -21,6 +20,7 @@ import {
 import { householdActionPath } from '#/content/session-request'
 import { householdActionSubmit, tvSubmit } from '#/content/lists'
 import type { HouseholdPage } from '#/platform/households'
+import type { ApprovalRequest } from './approval-request'
 import { shortDate } from './dates'
 import { AppLink, Button } from './ds/button'
 import { buttonClass, FIELD } from './ds/button-class'
@@ -49,6 +49,8 @@ type TechnicalProps = {
   self: string
   /** What the page's last form heard back. */
   answered: string | undefined
+  /** What the QR of a device asks to approve (#3039). */
+  approval?: ApprovalRequest
 }
 
 /** What a form of the devices hears back: none says `tvs`. */
@@ -139,6 +141,7 @@ export function HouseholdForm({
 function QuietSection({
   id,
   answered,
+  asked = false,
   refused = false,
   children,
   ...head
@@ -148,12 +151,14 @@ function QuietSection({
   summary?: string
   /** What the page's last form heard back. */
   answered: string | undefined
+  /** What the page was opened for is in it. */
+  asked?: boolean
   /** The service refused the saved key or login: known only once the live
    * status answers, after the page. */
   refused?: boolean
   children: ReactNode
 }) {
-  const [open] = useState(() => isAnswerOf(id, answered))
+  const [open] = useState(() => asked || isAnswerOf(id, answered))
   const hash = useLocation({ select: (location) => location.hash })
   const linked = hash === id
   useEffect(() => {
@@ -175,21 +180,42 @@ function QuietSection({
   )
 }
 
-function remoteButton(title: string, run: () => void, key = title) {
-  return (
-    <Button key={key} variant="secondary" onClick={run}>
-      {title}
-    </Button>
-  )
-}
-
 const approvalButton = (title: string) => (
   <Button type="submit" variant="secondary">
     {title}
   </Button>
 )
 
-function deviceApprovals(household: HouseholdPage, self: string, id: string) {
+/** Whose approvals the page gives: a member without a Conta of a Dono's,
+ * whose keeper confirms only the PIN. */
+const kept = (household: HouseholdPage, self: string) =>
+  household.members.filter((member) => !member.owner && member.person !== self)
+
+/** Why the approval a QR asked for has no form here (#3039). */
+function approvalProblem(
+  household: HouseholdPage,
+  self: string,
+  { device, person }: ApprovalRequest,
+) {
+  if (!household.tvs) return undefined
+  if (!household.tvs.some(({ id }) => id === device))
+    return 'O aparelho deste QR não está nesta Casa. Peça outro QR no aparelho.'
+  return person === undefined ||
+    person === self ||
+    kept(household, self).some((member) => member.person === person)
+    ? undefined
+    : `Este QR pede a Conta de @${person}. Entre com ela para autorizar.`
+}
+
+function deviceApprovals(
+  household: HouseholdPage,
+  self: string,
+  id: string,
+  asked?: ApprovalRequest,
+) {
+  const mine = asked?.device === id ? asked : undefined
+  const codeOf = (person?: string) =>
+    mine?.person === person ? mine?.code : undefined
   const approval = {
     slug: household.household,
     holder: self,
@@ -198,30 +224,64 @@ function deviceApprovals(household: HouseholdPage, self: string, id: string) {
   }
   return (
     <>
-      <ApprovalForm {...approval} id={id} />
-      <ApprovalForm {...approval} id={id} personal={self} />
-      {household.members
-        .filter((member) => !member.owner && member.person !== self)
-        .map((member) => (
-          <ApprovalForm
-            key={member.person}
-            {...approval}
-            id={id}
-            personal={member.person}
-            keeper
-          />
-        ))}
+      <ApprovalForm {...approval} id={id} code={codeOf()} />
+      <ApprovalForm {...approval} id={id} personal={self} code={codeOf(self)} />
+      {kept(household, self).map((member) => (
+        <ApprovalForm
+          key={member.person}
+          {...approval}
+          id={id}
+          personal={member.person}
+          code={codeOf(member.person)}
+          keeper
+        />
+      ))}
     </>
   )
 }
 
-/** A device: disconnecting it, sending it a title, and what it asks. */
+const TvRemote = lazy(() => import('./tv-remote'))
+
+/** Controlar TV (#3040): the remote of any TV of the Casa with Finder open,
+ * from this browser. */
+function HouseholdRemote({
+  household,
+  self,
+}: {
+  household: string
+  self: string
+}) {
+  const [open, setOpen] = useState<boolean>()
+  const close = () => setOpen(false)
+  if (open)
+    return (
+      <Suspense fallback={<p role="status">Abrindo o controle…</p>}>
+        <TvRemote household={household} person={self} close={close} />
+      </Suspense>
+    )
+  return (
+    <Button
+      variant="secondary"
+      className="self-start"
+      // Fechar was under the focus: the button takes it.
+      ref={(button) => {
+        if (open === false) button?.focus()
+      }}
+      onClick={() => setOpen(true)}
+    >
+      Controlar TV
+    </Button>
+  )
+}
+
+/** A device: disconnecting it, and what it asks. */
 function Device({
   household,
   self,
+  approval,
   device: { id, pairedOn, target, name },
   suffix,
-}: Pick<TechnicalProps, 'household' | 'self'> & {
+}: Pick<TechnicalProps, 'household' | 'self' | 'approval'> & {
   device: NonNullable<HouseholdPage['tvs']>[number]
   suffix: string
 }) {
@@ -242,30 +302,18 @@ function Device({
             <Button type="submit" variant="secondary" disabled={busy}>
               {target ? 'Desconectar TV' : 'Desconectar aparelho'}
             </Button>
-            {target && (
-              <BrowserCasting
-                household={household.household}
-                person={self}
-                viewer={
-                  household.members.find((member) => member.person === self)
-                    ?.name ?? self
-                }
-                id={id}
-                field={FIELD}
-                button={remoteButton}
-              />
-            )}
           </>
         )}
       </ValidatedForm>
-      {deviceApprovals(household, self, id)}
+      {deviceApprovals(household, self, id, approval)}
     </div>
   )
 }
 
-/** The Casa's devices, what each one asks to do for a Dono, and the way to
+/** The remote of its TVs, the Casa's devices, what each one asks to do for a Dono, and the way to
  * connect one more. */
-function HouseholdTvs({ household, self, answered }: TechnicalProps) {
+function HouseholdTvs({ household, self, answered, approval }: TechnicalProps) {
+  const problem = approval && approvalProblem(household, self, approval)
   return (
     <QuietSection
       id="tvs"
@@ -275,7 +323,12 @@ function HouseholdTvs({ household, self, answered }: TechnicalProps) {
           ?.detail
       }
       answered={answered}
+      asked={approval !== undefined}
     >
+      {problem && <Alert>{problem}</Alert>}
+      {household.tvs?.length !== 0 && (
+        <HouseholdRemote household={household.household} self={self} />
+      )}
       {household.tvs === null ? (
         <Alert>Não foi possível consultar os aparelhos desta Casa.</Alert>
       ) : (
@@ -286,6 +339,7 @@ function HouseholdTvs({ household, self, answered }: TechnicalProps) {
               key={id}
               household={household}
               self={self}
+              approval={approval}
               device={{ id, pairedOn, target, name }}
               suffix={suffix}
             />

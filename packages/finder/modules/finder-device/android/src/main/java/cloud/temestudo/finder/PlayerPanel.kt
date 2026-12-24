@@ -193,6 +193,9 @@ internal class PlayerPanel(context: Context, private val television: Boolean = f
         else build(null, focused)
     }
 
+    /** As [renew], for a row whose list may be the one open. */
+    fun renewList(label: String) = if (submenu == label) refresh() else renew(label)
+
     /**
      * Reads the menu's row [label] again when it changes by itself, as a download's progress does.
      * Only that row changes: the scroll, the focus and a press on another row stay.
