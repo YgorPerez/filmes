@@ -1,17 +1,20 @@
 // A screen story's page (#2723, spec #2709 D15): the page in the frame the
 // app gives it (`framed` in `app-pages.tsx`), inside her shell when the page has
-// a tab: the phone's bar under it, the TV's rail beside it. The tabs press
+// a tab: the phone's bar under it, the TV's menu beside it (`TvShell`). The tabs press
 // nothing; the story shows where she is.
-import { useState, type ReactNode } from 'react'
+import { useState, type ComponentProps, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { Brand, Navigation } from './cinema'
 import { pageFrame } from './page-frame'
 import { PageFrameContext } from './use-landing'
 import { deviceDestinations, type Destination } from './navigation'
-import { pageRoom, pageWidth, RAIL_WIDTH, type PageLayout } from './viewport'
+import { TvShell } from './tv-shell'
+import { pageRoom, pageWidth, type PageLayout } from './viewport'
 import { useInsets, useViewport } from './viewport-root'
 
 const press = () => undefined
+
+const PAGE = {}
 
 export function ScreenFrame({
   television,
@@ -21,6 +24,8 @@ export function ScreenFrame({
   scrolls = true,
   stage = false,
   bar,
+  beside = true,
+  more = [],
   children,
 }: {
   television: boolean
@@ -35,6 +40,10 @@ export function ScreenFrame({
   stage?: boolean
   /** Over the phone's tabs: the bar of an open TV (#3037). */
   bar?: ReactNode
+  /** The TV's menu stands beside the page; Início runs under it. */
+  beside?: boolean
+  /** The TV's menu items after the destinations. */
+  more?: ComponentProps<typeof Navigation>['items']
   children: ReactNode
 }) {
   const { width, height } = useViewport()
@@ -49,9 +58,9 @@ export function ScreenFrame({
   const navigation = items && (
     <Navigation
       vertical={television}
-      labels={television}
+      labels={television && beside}
       current={tab}
-      items={items}
+      items={[...items, ...more]}
     />
   )
   const page = scrolls ? (
@@ -88,14 +97,17 @@ export function ScreenFrame({
             : height + bottom + (stage ? top : 0),
       }}
     >
-      <View style={{ flex: 1, flexDirection: 'row' }}>
-        {television && navigation && (
-          <View style={{ width: RAIL_WIDTH, justifyContent: 'center' }}>
-            {navigation}
-          </View>
-        )}
+      {television ? (
+        <TvShell
+          path="/"
+          screen={PAGE}
+          beside={!!tab && beside}
+          draw={() => page}
+          menu={navigation}
+        />
+      ) : (
         <View style={{ flex: 1 }}>{page}</View>
-      </View>
+      )}
       {tab && !television && !stage && bar}
       {!television && !stage && navigation}
     </View>

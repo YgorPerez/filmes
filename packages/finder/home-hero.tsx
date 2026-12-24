@@ -3,7 +3,7 @@
 // Minha lista inside it, over its darkened base; on the TV, and on a wide
 // phone, the backdrop from edge to edge with the words over its darkened
 // left.
-import { useState, type ReactNode } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { Image, TVFocusGuideView, View } from 'react-native'
 import { asset } from './asset'
 import type { CardMarks } from './card-marks'
@@ -59,47 +59,68 @@ function place(film: Film, wide: boolean) {
 /** The middle of the frame, over the whole band. */
 const TRAILER = 'absolute inset-x-0 top-[-50%] aspect-[16/9]'
 
+/** How long the title before it waits for the picture of the next. */
+const PICTURE_LIMIT_MS = 3000
+
+/** What tells a picture from another: a new one is loaded again. */
+export const heroPicture = (film: Film) => film.id + film.poster + film.backdrop
+
+const pictureOf = (film: Film, wide: boolean) => {
+  const poster = film.poster && large(film.poster)
+  return wide ? film.backdrop || poster : poster || film.backdrop
+}
+
 function HeroPicture({
   film,
   wide,
-  trailer,
+  waiting = false,
+  arrived,
 }: {
   film: Film
   wide: boolean
-  /** Over the picture, with the dark on it. */
-  trailer?: ReactNode
+  /** It loads unseen, over the one before it. */
+  waiting?: boolean
+  /** It is here, or will not come. */
+  arrived?: () => void
 }) {
   const [failed, fail] = useState(false)
-  const poster = film.poster && large(film.poster)
-  const uri = wide ? film.backdrop || poster : poster || film.backdrop
-  const alone = wide && !film.backdrop
-  const shade = wide && SHADE
+  const uri = pictureOf(film, wide)
+  const tell = useEffectEvent(() => arrived?.())
+  useEffect(() => {
+    if (!waiting) return
+    const timer = setTimeout(() => tell(), uri ? PICTURE_LIMIT_MS : 0)
+    return () => clearTimeout(timer)
+  }, [waiting, uri])
+  if (uri && !failed)
+    return (
+      <Image
+        testID={waiting ? 'hero-next' : 'hero-picture'}
+        source={{ uri }}
+        // On the TV it takes the place of the one before in one frame.
+        fadeDuration={arrived ? 0 : undefined}
+        onLoad={() => waiting && arrived?.()}
+        onError={() => {
+          fail(true)
+          if (waiting) arrived?.()
+        }}
+        className={place(film, wide)}
+        style={waiting && { opacity: 0 }}
+      />
+    )
+  if (waiting) return null
   return (
-    <>
-      {alone && shade}
-      {uri && !failed ? (
-        <Image
-          source={{ uri }}
-          onError={() => fail(true)}
-          className={place(film, wide)}
-        />
-      ) : (
-        <Image
-          accessible={false}
-          source={asset('cover')}
-          resizeMode="contain"
-          className={
-            'absolute opacity-50 ' +
-            (wide
-              ? 'top-[8%] right-[10%] h-[84%] w-[30%]'
-              : 'inset-x-0 top-[6%] h-[50%]')
-          }
-          style={{ tintColor: theme.color.brand }}
-        />
-      )}
-      {!alone && shade}
-      {trailer}
-    </>
+    <Image
+      accessible={false}
+      source={asset('cover')}
+      resizeMode="contain"
+      className={
+        'absolute opacity-50 ' +
+        (wide
+          ? 'top-[8%] right-[10%] h-[84%] w-[30%]'
+          : 'inset-x-0 top-[6%] h-[50%]')
+      }
+      style={{ tintColor: theme.color.brand }}
+    />
   )
 }
 
@@ -161,6 +182,8 @@ function ListButton({
 export function Hero({
   title,
   film,
+  next,
+  arrived,
   row,
   tv = false,
   marks,
@@ -172,6 +195,10 @@ export function Hero({
   /** The row it leads, over the title: the app's opinion. */
   title?: string
   film: Film
+  /** The TV's title to come (#3327): its picture loads behind this one, and
+   * `arrived` says it can take the hero, words and picture together. */
+  next?: Film
+  arrived?: () => void
   row: string
   tv?: boolean
   /** Hers; none, no Minha lista. */
@@ -188,6 +215,8 @@ export function Hero({
   const facts = titleFacts(film)
   const action = heroAction(film)
   const trailer = useHeroTrailer(film, tv)
+  // A poster alone stands over the dark.
+  const alone = wide && !film.backdrop
   const words = (
     <>
       {!!title && (
@@ -263,23 +292,28 @@ export function Hero({
       }
       style={wide ? { minHeight: height } : { height }}
     >
-      <HeroPicture
-        key={film.id + film.poster + film.backdrop}
-        film={film}
-        wide={wide}
-        trailer={
-          trailer.film && (
-            <TrailerPicture
-              film={trailer.film}
-              loud={trailer.loud}
-              started={trailer.started}
-              className={TRAILER}
-            >
-              {SHADE}
-            </TrailerPicture>
-          )
-        }
-      />
+      {alone && SHADE}
+      {[film, ...(next ? [next] : [])].map((title) => (
+        <HeroPicture
+          key={heroPicture(title)}
+          film={title}
+          wide={wide}
+          waiting={title === next}
+          arrived={arrived}
+        />
+      ))}
+      {wide && !alone && SHADE}
+      {trailer.film && (
+        <TrailerPicture
+          key={heroPicture(film)}
+          film={trailer.film}
+          loud={trailer.loud}
+          started={trailer.started}
+          className={TRAILER}
+        >
+          {SHADE}
+        </TrailerPicture>
+      )}
       {wide ? (
         <View className={tv ? 'py-4 pl-[84px]' : 'px-gutter py-8'}>
           <View className="w-[46%] gap-1.5">{words}</View>

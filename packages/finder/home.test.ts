@@ -29,6 +29,7 @@ import {
   heroRow,
   focusRow,
   restoreCard,
+  openingTitle,
   shownCard,
   groupShelf,
   returnToShelf,
@@ -858,4 +859,30 @@ await test('the card she is on follows its refreshed shelf (#2884)', () => {
   assert.equal(shownCard([row(900, ['tt2', 'tt1'])], shown)?.film.position, 900)
   assert.equal(shownCard([row(900, ['tt2'])], shown), undefined)
   assert.equal(shownCard([row(900, ['tt1'])]), undefined)
+})
+
+await test('Início opens on the title she left, in its shelf (#3327)', () => {
+  const row = (key: string, ids: string[]) => ({
+    key,
+    title: key,
+    films: ids.map((id) => ({ id, title: id })),
+  })
+  const rows = [
+    row('continuar', ['a']),
+    row('para-voce', ['b', 'a', 'c']),
+    row('leve', ['a', 'd']),
+  ]
+  const on = (at?: { id: string; row: string; index: number }) => {
+    const opens = openingTitle(rows, at)
+    return opens && opens.row + '/' + opens.film.id
+  }
+  // The first time, the recommendation.
+  assert.equal(on(), 'para-voce/b')
+  assert.equal(on({ id: 'a', row: 'leve', index: 0 }), 'leve/a')
+  // The title left its shelf: the one that took its place there.
+  assert.equal(on({ id: 'x', row: 'para-voce', index: 1 }), 'para-voce/a')
+  // The shelf is gone: the title where it still is, or the first card.
+  assert.equal(on({ id: 'd', row: 'gone', index: 7 }), 'leve/d')
+  assert.equal(on({ id: 'x', row: 'gone', index: 7 }), 'continuar/a')
+  assert.equal(openingTitle([]), undefined)
 })

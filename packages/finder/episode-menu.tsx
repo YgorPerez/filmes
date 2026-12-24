@@ -18,6 +18,7 @@ import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
 import { Text } from './ui/text'
 import { PageFrameContext } from './use-landing'
+import { RING } from './focus-ring'
 
 /** Vi até aqui on an episode, or what it became once pressed. */
 export type EpisodeHistory = {
@@ -96,7 +97,7 @@ export function EpisodeMenu({
         accessibilityLabel={EPISODE_MENU.more(item.code)}
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(true)}
-        className="-mr-3 -mt-2 min-h-12 min-w-12 items-center justify-center rounded-md border-[3px] border-transparent focus:border-fg"
+        className={`-mr-3 -mt-2 min-h-12 min-w-12 items-center justify-center rounded-md ${RING}`}
       >
         <More bare />
       </Pressable>
