@@ -1980,23 +1980,33 @@ function RefusedPlace({
   return null
 }
 
+/** Who and what the form asks as it stands, once it was read. */
+const nightAsked = (
+  { options }: NewSessionFormProps,
+  { heard, panel, similarLabels }: RequestForm,
+) =>
+  heard.data &&
+  nightOf(heard.data, options, {
+    steps: movedSteps(
+      withListSize(options.sliders, listSizeOf(heard.data)),
+      panel.steps,
+    ),
+    tags: tagsSummary(panel.chips.chips),
+    similar: similarLabels,
+  })
+
 function NewSessionForm(props: NewSessionFormProps) {
-  const { options, note } = props
+  const { note } = props
   const { state, alert, start } = useRequestForm(props)
   const { post, heard, today, choice, pages } = state
   const saver = useDraftSaver(props)
   usePrepare(heard.data)
-  const night =
-    heard.data &&
-    nightOf(heard.data, options, {
-      steps: movedSteps(
-        withListSize(options.sliders, listSizeOf(heard.data)),
-        state.panel.steps,
-      ),
-      tags: tagsSummary(state.panel.chips.chips),
-      similar: state.similarLabels,
-    })
-  const bar = { night, busy: post.busy, today, choice }
+  const bar = {
+    night: nightAsked(props, state),
+    busy: post.busy,
+    today,
+    choice,
+  }
   return (
     <MutationForm
       submit={sessionRequestSubmit}
