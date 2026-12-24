@@ -43,7 +43,7 @@ export async function playsNatively(track: InputAudioTrack) {
   return !!codec && MediaSource.isTypeSupported(`audio/mp4; codecs="${codec}"`)
 }
 
-export type Conversion = {
+export type Encoder = {
   /** The MSE codec of the audio it writes. */
   codec: string
   /** A fresh encoder for one copy run. */
@@ -67,12 +67,9 @@ export async function loadDecoder(track: InputAudioTrack) {
   await loading
 }
 
-/** How this device converts `track`, or undefined when it cannot: no
- * encoder whose output MSE plays, or no decoder. */
-export async function conversion(
-  track: InputAudioTrack,
-): Promise<Conversion | undefined> {
-  const numberOfChannels = Math.min(track.numberOfChannels, 2)
+/** How this device writes a sound that MSE plays; undefined when it cannot. */
+export async function encoder(channels: number): Promise<Encoder | undefined> {
+  const numberOfChannels = Math.min(channels, 2)
   const options = {
     numberOfChannels,
     sampleRate: SAMPLE_RATE,
@@ -88,11 +85,6 @@ export async function conversion(
       break
     }
   if (!output) return undefined
-  try {
-    await loadDecoder(track)
-  } catch {
-    return undefined
-  }
   const [codec, mse] = output
   return {
     codec: mse,
@@ -103,4 +95,17 @@ export async function conversion(
         transform: { numberOfChannels, sampleRate: SAMPLE_RATE },
       }),
   }
+}
+
+/** How this device converts `track`, or undefined when it cannot: no
+ * encoder, or no decoder. */
+export async function conversion(track: InputAudioTrack) {
+  const output = await encoder(track.numberOfChannels)
+  if (!output) return undefined
+  try {
+    await loadDecoder(track)
+  } catch {
+    return undefined
+  }
+  return output
 }

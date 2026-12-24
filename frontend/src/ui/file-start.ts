@@ -11,7 +11,6 @@ import { languageBase } from '@filmes/finder/source-details'
 import type { EmbeddedTrack } from '@filmes/finder/embedded-audio'
 import type { Conversion } from '@filmes/finder/converted-file'
 import { extensionVersion } from '@filmes/finder/extension'
-import { pictureFailed } from '@filmes/finder/picture-conversion'
 import {
   failureOf,
   type EmbeddedFile,
@@ -74,6 +73,7 @@ class Start {
   private playback?: EmbeddedPlayback
   private stopped = false
   private readonly native = new AbortController()
+  private readonly left = new AbortController()
 
   /** An element promoted from its preview keeps its play. */
   kept = true
@@ -163,6 +163,16 @@ class Start {
         signal,
       })
     }
+    // Without the picture's decoder a browser may play the sound alone, and
+    // says nothing of it.
+    if (this.file?.pictureConverts)
+      video.addEventListener(
+        'loadeddata',
+        () => {
+          if (!video.videoWidth) this.fail()
+        },
+        { once: true, signal: this.left.signal },
+      )
     this.plays(this.file?.tracks[0]?.id)
     video.setAttribute('src', this.url)
   }
@@ -193,7 +203,6 @@ class Start {
         time,
         (reason) => {
           this.note('failed', reason)
-          pictureFailed(reason)
           if (!this.leaveConverter(track)) this.fail()
         },
       )
@@ -278,6 +287,7 @@ class Start {
   stop() {
     this.stopped = true
     this.native.abort()
+    this.left.abort()
     this.pause()
     this.file?.dispose()
   }
