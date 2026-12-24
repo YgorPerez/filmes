@@ -10,6 +10,7 @@ import { FinderDevice } from './device'
 import { finderQrUrl } from './finder-qr'
 import { pendingLinks } from './handoff'
 import { keptSessions } from './kept-sessions'
+import { launchMemory } from './launch-shell'
 import { devicePageStore, authorizedPages } from './page-cache'
 import { personalClient } from './personal'
 import { type SitePath } from './site-pages'
@@ -102,6 +103,8 @@ const sessionsKept = keptSessions(
 )
 /** What she has seen stays on the device across launches (#2152). */
 export const pages = authorizedPages(network, sessionsKept.store)
+/** Whether this launch opens in her shell (`launch-shell.ts`). */
+export const lastLaunch = launchMemory(sessionsKept.store)
 export const request = limited(pages.request)
 export const client = finderClient(request)
 

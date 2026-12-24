@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import type { HomeSessions } from './home-sessions.ts'
 import { keptSessions } from './kept-sessions.ts'
-import type { PageStore, SavedPage } from './page-cache.ts'
+import { HERS, type PageStore, type SavedPage } from './page-cache.ts'
 
 const tonight = (id: string, date = '2026-11-20'): HomeSessions => ({
   today: date,
@@ -114,7 +114,7 @@ void test('another profile sees none of it, nor the Casa what is of her Conta', 
 for (const [what, own, forget] of [
   ['another Casa', false, (s: PageStore) => s.clear('')],
   ['another Casa', true, (s: PageStore) => s.clear('')],
-  ['signing out', true, (s: PageStore) => s.clear('conta:')],
+  ['signing out', true, (s: PageStore) => s.clear(HERS)],
   ['leaving the profile', false, (s: PageStore) => s.forgetPerson('ana')],
   ['leaving the profile', true, (s: PageStore) => s.forgetPerson('ana')],
 ] as const)

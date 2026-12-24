@@ -1,0 +1,84 @@
+import { strict as assert } from 'node:assert'
+import { test } from 'node:test'
+import { launchMemory, phoneShell } from './launch-shell.ts'
+import {
+  authorizedPages,
+  type PageStore,
+  type SavedPage,
+} from './page-cache.ts'
+
+function files() {
+  const pages = new Map<string, SavedPage>()
+  return {
+    pages,
+    read: async (key) => pages.get(key) ?? null,
+    write: async (key, page) => void pages.set(key, page),
+    clear: async (prefix) => {
+      for (const key of pages.keys())
+        if (key.startsWith(prefix)) pages.delete(key)
+    },
+    forgetPerson: async () => undefined,
+  } satisfies PageStore & { pages: typeof pages }
+}
+
+const start = { kind: 'start' }
+const none = { screen: start, shell: false, tab: false }
+
+void test('the shell stands still from the first frame of a launch like the last one, and lives once it is known whose it is', () => {
+  assert.equal(phoneShell({ ...none, launching: {} }), 'still')
+  assert.equal(
+    phoneShell({ screen: start, shell: true, tab: true, launching: {} }),
+    'live',
+  )
+})
+
+void test('no shell is expected with nothing kept, on the login, on the picker nor on a change of profile', () => {
+  assert.equal(phoneShell({ ...none, launching: null }), undefined)
+  assert.equal(phoneShell({ ...none, launching: undefined }), undefined)
+  for (const screen of [
+    { kind: 'login' },
+    { kind: 'profiles' },
+    { kind: 'start', switching: true },
+  ])
+    assert.equal(phoneShell({ ...none, screen, launching: {} }), undefined)
+})
+
+void test('a launch in her shell is what the next one expects, until one opens elsewhere', async () => {
+  const store = files()
+  const first = launchMemory(store)
+  assert.equal(await first.ready, null)
+  first.keep({ image: 'bruno.png' })
+  const next = launchMemory(store)
+  assert.equal(next.known(), undefined)
+  await next.ready
+  assert.deepEqual(next.known(), { image: 'bruno.png' })
+  next.keep(null)
+  assert.equal(await launchMemory(store).ready, null)
+})
+
+void test('signing out or leaving the Casa drops it; what she does with her Conta does not', async () => {
+  for (const [body, left] of [
+    [{ op: 'agir', path: 'seguir', body: {} }, true],
+    [{ op: 'sair' }, false],
+    [undefined, false],
+  ] as const) {
+    const store = files()
+    const pages = authorizedPages(
+      async () => ({ profile: { handle: 'ana' } }),
+      store,
+    )
+    await pages.request('conta', { op: 'ler', path: 'perfil' })
+    launchMemory(store).keep({})
+    if (body) await pages.request('conta', body)
+    else await pages.reset()
+    assert.equal(!!(await launchMemory(store).ready), left)
+  }
+})
+
+void test('files that cannot be read open the launch as before', async () => {
+  const broken = {
+    ...files(),
+    read: () => Promise.reject(new Error('disk')),
+  }
+  assert.equal(await launchMemory(broken).ready, null)
+})

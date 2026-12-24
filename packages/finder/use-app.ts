@@ -31,6 +31,7 @@ import {
   liveClient,
   account,
   liveAccount,
+  lastLaunch,
   home,
   openWeb,
 } from './app-device'
@@ -116,6 +117,9 @@ import {
   type PageLayout,
 } from './viewport'
 import { useViewport } from './viewport-root'
+
+const faceOf = ({ avatar }: Profile) =>
+  avatarImage(avatar?.id, 'png', device.origin)
 
 /** The Termos de reprodução her Casa still has to accept, read again. */
 async function readTerms() {
@@ -351,8 +355,8 @@ export function useApp() {
       (screen.kind === 'administration' && !device.television
         ? 'you'
         : undefined))
-  // The phone's bar and the TV's rail stay on every page (#2170).
-  const { tabs, rail } = shellChrome({
+  // The TV's rail stays on every page (#2170), as the phone's bar does.
+  const { rail } = shellChrome({
     tab,
     television: device.television,
     ask: page === 'ask',
@@ -481,6 +485,7 @@ export function useApp() {
       if (isCurrent())
         setVerifiedPerson('verified' in next ? next.verified : undefined)
       // Her Conta without a Casa (#3198): in, with the login under it.
+      if (!start && next.kind !== 'downloads') lastLaunch.keep(null)
       if (next.kind === 'login') {
         const { signedIn, alone } = await account.access()
         return signedIn && alone ? { kind: 'you', back: next } : next
@@ -488,6 +493,8 @@ export function useApp() {
       if (next.kind !== 'profiles') return next
       lastHome.keep(next)
       if (!start) return next
+      const image = faceOf(start.chooser)
+      lastLaunch.keep(image ? { image } : {})
       const load = () => openViewers(next, start.viewers, start.chooser)
       const shell: ShelfScreen = {
         kind: 'shelf',
@@ -500,7 +507,9 @@ export function useApp() {
       }
       if (isCurrent())
         setScreen((current) =>
-          current.kind === 'start' ? { ...current, shell } : current,
+          current.kind === 'start'
+            ? { ...current, tab: 'today', shell }
+            : current,
         )
       return load()
     },
@@ -1293,10 +1302,7 @@ export function useApp() {
         go[id](again)
         if (!device.television && again) toTop()
       },
-      image:
-        id === 'you'
-          ? avatarImage(chooser.avatar?.id, 'png', device.origin)
-          : undefined,
+      image: id === 'you' ? faceOf(chooser) : undefined,
     }))
     if (!device.television) return entries
     const problem = {
@@ -1403,7 +1409,6 @@ export function useApp() {
     switchProfile,
     system,
     tab,
-    tabs,
     target,
     titleFrom,
     tvSearch,
