@@ -6,7 +6,7 @@ import {
   STATS_LISTS,
   type StatsOrder,
 } from '@filmes/finder/stats-lists'
-import { STATS_PAGE } from '@filmes/finder/stats-page'
+import { posterKey, STATS_PAGE } from '@filmes/finder/stats-page'
 import { galleryHref } from '#/content/gallery-search'
 import { galleryOf } from '@filmes/finder/stats-gallery'
 import { AppLink, Button } from './ds/button'
@@ -98,7 +98,7 @@ function AllList({
         className="grid grid-cols-3 gap-3 min-[560px]:grid-cols-4"
       >
         {titles.map((title) => (
-          <li key={title.id} className="min-w-0">
+          <li key={posterKey(title)} className="min-w-0">
             <TitlePoster of={of} title={title} sizes={sizes} day />
           </li>
         ))}

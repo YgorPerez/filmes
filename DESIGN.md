@@ -263,7 +263,7 @@ Verde, vermelho, azul e âmbar valem só aqui (#1340, #1415), porque cada lado p
 
 ### As cores das Pessoas
 
-Seis cores (`person-1` a `person-6`, com a inicial em `on-person`), uma por Pessoa, a mesma no Avatar, no Cartaz e nos gráficos do grupo. A cor vem sempre com a inicial ou o nome ao lado. Um gráfico de uma Pessoa só usa fg-2: o veludo é o que ela escolheu. Num gráfico em que se escolhe uma parte (`ds/tap-chart.tsx`, #3193), as barras são line-strong e a escolhida é brand-ink, com o número em cima e o nome em negrito; o alvo é a coluna inteira. O progresso de uma lista é um anel (`ds/progress-ring.tsx`, #3194): o arco em brand-ink sobre line, a contagem dentro e o total ao lado do nome, que dizem o mesmo sem a cor. Nas listas, a barra da linha aberta é brand-ink e as outras, line-strong.
+Seis cores (`person-1` a `person-6`, com a inicial em `on-person`), uma por Pessoa, a mesma no Avatar, no Cartaz e nos gráficos do grupo. A cor vem sempre com a inicial ou o nome ao lado. Um gráfico de uma Pessoa só usa fg-2: o veludo é o que ela escolheu. Num gráfico em que se escolhe uma parte (`ds/tap-chart.tsx`, #3193), as barras são line-strong e a escolhida é brand-ink, com o número em cima e o nome em negrito; o alvo é a coluna inteira. Com várias Pessoas (#3196), cada uma tem uma barra na cor dela, lado a lado (`ds/person-fill.ts`); o lugar escolhido ganha o fundo brand-tint, e embaixo ficam o Avatar, o nome e o valor de cada uma. O progresso de uma lista é um anel (`ds/progress-ring.tsx`, #3194): o arco em brand-ink sobre line, a contagem dentro e o total ao lado do nome, que dizem o mesmo sem a cor. Nas listas, a barra da linha aberta é brand-ink e as outras, line-strong.
 
 ### A Classificação indicativa
 
@@ -409,7 +409,7 @@ Quatro abas: Hoje, Explorar, Amigos, Você. No celular, presa embaixo, ícone e 
 
 ### Lista de lugares: `link-list.tsx`
 
-O que mora numa aba, uma linha por tela: o nome e a seta. Você e Ajustes são essas listas, sem legenda nem título de grupo (#2972): o nome basta para dizer o que abre. A legenda fica para a lista em que os nomes não bastam (Pessoas). Linha de 56px ou mais, em raised, separada por fio de 1px; o nome do grupo vai em cima, em overline, na mesma margem do título da tela.
+O que mora numa aba, uma linha por tela: o nome e a seta. A seta é sempre o ícone, nunca um caractere: `chevronRight` no site e `Chevron` (`packages/finder/mark-glyph.tsx`) no app, no meio da altura da linha; a linha que abre no lugar usa a seta para baixo, e para cima quando aberta (#3196). Você e Ajustes são essas listas, sem legenda nem título de grupo (#2972): o nome basta para dizer o que abre. A legenda fica para a lista em que os nomes não bastam (Pessoas). Linha de 56px ou mais, em raised, separada por fio de 1px; o nome do grupo vai em cima, em overline, na mesma margem do título da tela.
 
 ### Diário: `diary-grid.tsx`
 

@@ -5,18 +5,25 @@
 import type { ReactNode } from 'react'
 import { Image, Pressable, View } from 'react-native'
 import { cn } from './cn'
+import { Chevron } from './mark-glyph'
 import { SectionTitle } from './page-parts'
+import { PersonMark } from './person-mark'
 import { Behind, Small } from './stats-behind'
 import { TapChart } from './stats-charts'
 import { Most, Progress, Rankings } from './stats-most'
 import {
+  behindBar,
+  nameOfBar,
+  posterKey,
   STATS_PAGE,
   STATS_ROW,
   statsPage,
+  type StatsBar,
   type StatsChart,
   type StatsCount,
   type StatsPage,
   type StatsValues,
+  type StatsView,
 } from './stats-page'
 import { useList, usePick, useStatsPlace, useWayBack } from './stats-place'
 import { Chips } from './stats-rows'
@@ -68,14 +75,25 @@ const SHADE = `linear-gradient(to top, ${raised} 15%, ${raised}cc 45%, ${raised}
 
 /** The time in front of the screen, over the posters she liked most; opens everything she saw. The dark room's in the
  * light theme too, as every picture's words. */
-function Time({ time }: { time: StatsPage['time'] }) {
+export function Time({
+  time,
+  of = 'total',
+  caption = STATS_PAGE.everything,
+}: {
+  time: StatsPage['time']
+  /** What it opens, and its name. */
+  of?: string
+  caption?: string
+}) {
   const { visit, tv } = useStatsPlace()
-  const { items } = useList(visit.titles('total'))
-  const name = 'all/total'
+  const { items } = useList(visit.titles(of))
+  const name = `all/${of}`
   const { hasTVPreferredFocus, onFocus } = useWayBack(name)
   const [node, land] = useLanding(hasTVPreferredFocus)
   const wall = items
-    .flatMap(({ id, poster }) => (poster ? [{ id, poster }] : []))
+    .flatMap((title) =>
+      title.poster ? [{ id: posterKey(title), poster: title.poster }] : [],
+    )
     .slice(0, tv ? STATS_ROW : 6)
   return (
     <View className="gap-1">
@@ -88,12 +106,7 @@ function Time({ time }: { time: StatsPage['time'] }) {
           land()
           onFocus()
         }}
-        onPress={() =>
-          visit.enter(
-            { list: 'titles', of: 'total', caption: STATS_PAGE.everything },
-            name,
-          )
-        }
+        onPress={() => visit.enter({ list: 'titles', of, caption }, name)}
         className="m-[-3px] rounded-md border-[3px] border-transparent focus:border-fg active:opacity-82"
       >
         <View
@@ -121,9 +134,13 @@ function Time({ time }: { time: StatsPage['time'] }) {
             <Text className="shrink text-body-l" style={{ color: fg }}>
               {time.label}
             </Text>
-            <Text variant="control" style={{ color: fg }}>
-              {STATS_PAGE.all} ›
-            </Text>
+            <View className="flex-row items-center gap-1">
+              <Text variant="control" style={{ color: fg }}>
+                {STATS_PAGE.all}
+              </Text>
+              {/* On the dark of the posters in the light theme too. */}
+              <Chevron to="right" color={fg} />
+            </View>
           </View>
         </View>
       </Pressable>
@@ -133,7 +150,7 @@ function Time({ time }: { time: StatsPage['time'] }) {
 }
 
 /** Numbers as tiles, and what is behind the chosen one under them; the same one again closes it. */
-function Counts({
+export function Counts({
   part,
   label,
   counts,
@@ -159,9 +176,12 @@ function Counts({
         {counts.map((count) => (
           <View
             key={count.key}
-            className={cn('p-1', wide ? (tv ? 'w-1/4' : 'w-1/2') : 'grow')}
+            className={cn(
+              'p-1',
+              wide ? (tv ? 'w-1/4' : 'w-1/2') : 'min-w-20 grow basis-0',
+            )}
           >
-            <CountTile
+            <Tile
               count={count}
               wide={wide}
               on={count === open}
@@ -177,17 +197,29 @@ function Counts({
   )
 }
 
+type TileProps = {
+  count: StatsCount
+  wide: boolean
+  on: boolean
+}
+
+/** A number, and what it opens; one that opens nothing is only read. */
+function Tile({ toggle, ...tile }: TileProps & { toggle: () => void }) {
+  if (tile.count.still)
+    return (
+      <View accessible accessibilityLabel={tile.count.caption} className="grow">
+        <TileWords {...tile} />
+      </View>
+    )
+  return <CountTile {...tile} toggle={toggle} />
+}
+
 function CountTile({
   count,
   wide,
   on,
   toggle,
-}: {
-  count: StatsCount
-  wide: boolean
-  on: boolean
-  toggle: () => void
-}) {
+}: TileProps & { toggle: () => void }) {
   return (
     <Pressable
       focusable
@@ -197,27 +229,68 @@ function CountTile({
       onPress={toggle}
       className="m-[-3px] grow rounded-md border-[3px] border-transparent focus:border-fg active:opacity-82"
     >
-      <View
-        className={cn(
-          'min-h-14 grow justify-center rounded-[9px] border-2 py-2',
-          wide
-            ? 'flex-row flex-wrap items-center justify-start gap-x-2 px-3'
-            : 'items-center px-1.5',
-          on ? 'border-brand bg-brand-tint' : 'border-line bg-raised',
-        )}
-      >
-        <Text className="text-title-m">{count.value}</Text>
-        <Small className={cn('shrink', on && 'font-strong text-fg')}>
-          {count.label}
-          {on ? ' ⌃' : ''}
-        </Small>
-      </View>
+      <TileWords count={count} wide={wide} on={on} />
     </Pressable>
   )
 }
 
+/** The number and its name, in the middle of a tile as tall as the tallest
+ * of its line. */
+function TileWords({ count, wide, on }: TileProps) {
+  return (
+    <View
+      className={cn(
+        'min-h-14 grow items-center rounded-[9px] border-2 py-2',
+        wide ? 'flex-row gap-x-2 px-3' : 'justify-center px-1.5',
+        on ? 'border-brand bg-brand-tint' : 'border-line bg-raised',
+      )}
+    >
+      <Text className="text-title-m">{count.value}</Text>
+      <View className="shrink flex-row items-center gap-1">
+        <Small
+          className={cn(
+            'shrink',
+            !wide && 'text-center',
+            on && 'font-strong text-fg',
+          )}
+        >
+          {count.label}
+        </Small>
+        {on && <Chevron to="up" className="border-fg" />}
+      </View>
+    </View>
+  )
+}
+
+/** Whose bars they are and what each has in the chosen one; a screen reader
+ * has it in the bar's name. */
+function Said({
+  people,
+  bar,
+}: {
+  people: NonNullable<StatsView['people']>
+  bar: StatsBar
+}) {
+  return (
+    <View
+      importantForAccessibility="no-hide-descendants"
+      aria-hidden
+      className="flex-row flex-wrap items-center gap-x-4 gap-y-1.5"
+    >
+      <Text className="font-strong">{nameOfBar(bar)}</Text>
+      {people.map((person, i) => (
+        <View key={person.key} className="flex-row items-center gap-1.5">
+          <PersonMark person={person} />
+          <Text>{person.name}</Text>
+          <Text className="font-strong">{bar.parts?.[i]?.said}</Text>
+        </View>
+      ))}
+    </View>
+  )
+}
+
 /** A chart, its ways to look at it, and what is behind the chosen part. */
-function Chart({
+export function Chart({
   part,
   chart,
   children,
@@ -245,14 +318,17 @@ function Chart({
         choose={show}
       />
       <TapChart key={view.id} view={view} chosen={chosen} choose={pick} />
-      {bar && (
-        <Behind
-          of={bar.key}
-          caption={bar.caption}
-          detail={bar.detail}
-          wait={tv}
-        />
-      )}
+      {bar && view.people && <Said people={view.people} bar={bar} />}
+      {bar &&
+        behindBar(bar).map(({ of, caption }) => (
+          <Behind
+            key={of}
+            of={of}
+            caption={caption}
+            detail={bar.detail}
+            wait={tv}
+          />
+        ))}
       {children}
     </View>
   )

@@ -75,7 +75,6 @@ import {
   HISTORY,
   HOUSEHOLDS,
   WANTED_COPY,
-  membersOf,
 } from './household-settings'
 import { PresetFieldsForm } from './preset-fields-form'
 import { presetSummary } from './request-summary'
@@ -85,7 +84,8 @@ import {
   sessionPath,
 } from '#/content/paths'
 import { weekdayDate, shortDate, YOU_BACK } from './dates'
-import { YearTabs, ReviewYears, GroupStatsSections } from './stats'
+import { GroupStatsSections } from './stats-group'
+import { ReviewYears, YearTabs } from './stats-years'
 import {
   Alert as ProgramsAlert,
   PlainNotice as ProgramsPlainNotice,
@@ -1173,12 +1173,7 @@ function HouseholdStatsSection({
       {stats === null ? (
         <Alert>{HOUSEHOLD_STATS.unavailable}</Alert>
       ) : (
-        <GroupStatsSections
-          stats={stats.stats}
-          covers={stats.covers}
-          members={membersOf(stats.people)}
-          names={stats.names}
-        />
+        <GroupStatsSections page={stats} year={year ?? null} />
       )}
     </FoldSection>
   )

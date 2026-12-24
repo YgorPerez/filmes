@@ -108,12 +108,17 @@ describe('a Casa’s page', () => {
 
 describe('a Pessoa’s Retrospectiva', () => {
   const load = (ano: string) =>
-    option(PersonReview, 'loader')({ params: { pessoa: 'ana', ano } })
+    option(
+      PersonReview,
+      'loader',
+    )({ params: { pessoa: 'ana', ano }, deps: { kind: 'films' } })
 
-  it('reads the year of the address', async () => {
+  it('reads the year of the address, and the kind its tab counts', async () => {
     answers.page = { review: {} }
     expect(await load('2026')).toEqual({ page: { review: {} }, year: 2026 })
-    expect(answers.asked).toEqual([{ person: 'ana', year: 2026 }])
+    expect(answers.asked).toEqual([
+      { person: 'ana', year: 2026, kind: 'films' },
+    ])
   })
 
   it('is the 404 for what is not a year, and for an unknown Pessoa', async () => {

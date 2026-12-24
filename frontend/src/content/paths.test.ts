@@ -1474,7 +1474,11 @@ describe('profile', () => {
       expect(reviewAddress({ person: 'bruno', year: 2025 })).toEqual({
         person: 'bruno',
         year: 2025,
+        kind: 'all',
       })
+      expect(
+        reviewAddress({ person: 'bruno', year: 2025, kind: 'shows' }).kind,
+      ).toBe('shows')
       expect(() => reviewAddress({ person: 'bruno', year: '2025' })).toThrow(
         'year required',
       )
@@ -1523,6 +1527,7 @@ describe('profile', () => {
       expect(publicReviewAddress({ handle: 'ana', year: 2024 })).toEqual({
         handle: 'ana',
         year: 2024,
+        kind: 'all',
       })
       expect(() => publicReviewAddress({ handle: 'ana' })).toThrow(
         'year required',

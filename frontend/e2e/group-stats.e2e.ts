@@ -45,31 +45,18 @@ test('the Dono opens the Estatísticas of a told Session’s group', async ({
     'Suas estatísticas com Rosa e Vera',
   )
   const chosen = page.getByRole('region', { name: 'Filmes escolhidos' })
-  await expect(
-    chosen.locator(`a[href="/sessoes/${opened.session.id}"]`),
-  ).toHaveText(film.title)
-  await expect(
-    chosen
-      .getByRole('listitem')
-      .filter({ has: page.locator(`a[href="/sessoes/${opened.session.id}"]`) }),
-  ).toHaveText(/Você 4.*4 de 5 estrelas · Rosa 3.*3 de 5 estrelas/)
+  // The page opens on the busiest month, and the film of the Session is
+  // there with what each one said of it (#3196).
+  const poster = chosen.locator(`a[href="/sessoes/${opened.session.id}"]`)
+  await expect(poster).toBeVisible()
+  await expect(poster).toHaveAccessibleName(
+    new RegExp(`${film.title}.*Você 4 de 5 estrelas, Rosa 3 de 5 estrelas`),
+  )
   // No pair of the fixture shares enough rated films: a grid of "poucos
   // filmes" says nothing, and the section stays out (#1362).
   await expect(
     page.getByRole('region', { name: 'Compatibilidade' }),
   ).toHaveCount(0)
-  // The fixture has no TMDB key: each film's tape is its initial, every
-  // one the same 40×60px whatever the letter (#1105).
-  const tapes = await chosen
-    .locator('.aspect-\\[2\\/3\\]')
-    .evaluateAll((boxes) =>
-      boxes.map((box) => {
-        const { width, height } = box.getBoundingClientRect()
-        return `${Math.round(width)}x${Math.round(height)}`
-      }),
-    )
-  expect(tapes.length).toBeGreaterThan(0)
-  expect(new Set(tapes)).toEqual(new Set(['40x60']))
   await snap(page, info, 'estatisticas-grupo')
 
   await tab(page, 'Sessões').click()
@@ -82,7 +69,7 @@ test('the Dono opens the Estatísticas of a told Session’s group', async ({
     page
       .getByRole('region', { name: 'Filmes escolhidos' })
       .locator(`a[href="/sessoes/${opened.session.id}"]`),
-  ).toHaveText(film.title)
+  ).toBeVisible()
   await snap(page, info, 'estatisticas-sessoes')
 
   await page.goto('/estatisticas/grupo?p=bruno,ninguem')

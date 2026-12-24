@@ -15,8 +15,11 @@ import {
 } from 'react-native'
 import { cn } from './cn'
 import type { ViewNode } from './native-refs'
+import { Chevron } from './mark-glyph'
+import { personFill } from './person-mark'
 import { Small } from './stats-behind'
 import {
+  isEmptyBar,
   monthDays,
   STATS_PAGE,
   turnedMonth,
@@ -104,6 +107,7 @@ const WIDE: ReadonlySet<StatsView['id']> = new Set<StatsView['id']>([
   'years',
   'decades',
   'rated-decades',
+  'sessions',
 ])
 
 function Bars({ view, chosen, choose }: ChartProps) {
@@ -132,7 +136,8 @@ function Bars({ view, chosen, choose }: ChartProps) {
             >
               <Bar
                 bar={bar}
-                share={bar.value / max}
+                max={max}
+                people={view.people}
                 on={bar.key === chosen}
                 grown={grown}
                 hold={hold}
@@ -151,22 +156,24 @@ const TALL = 124
 
 function Bar({
   bar,
-  share,
+  max,
+  people,
   on,
   grown,
   hold,
   choose,
 }: {
   bar: StatsBar
-  /** Of the tallest bar, 0 to 1. */
-  share: number
+  /** What a bar as tall as the chart is worth. */
+  max: number
+  people: StatsView['people']
   on: boolean
   grown: Animated.Value
   hold: (node: ViewNode | null) => void
   choose: () => void
 }) {
   const choosing = useChoosing(on, choose)
-  const empty = bar.value === 0
+  const empty = isEmptyBar(bar)
   return (
     <Pressable
       ref={on ? hold : undefined}
@@ -178,34 +185,11 @@ function Bar({
       {...choosing}
       className={cn('rounded-sm', RING)}
     >
-      <View className="h-[148px] items-center justify-end border-b border-line-strong">
-        {on && (
-          // Wider than its bar: a thousand episodes in a phone's month.
-          <Small
-            className="-mx-4 font-strong text-fg"
-            numberOfLines={1}
-            maxFontSizeMultiplier={1.2}
-          >
-            {bar.value.toLocaleString('pt-BR')}
-          </Small>
-        )}
-        <Animated.View
-          style={{
-            width: '78%',
-            maxWidth: 56,
-            height: empty ? 0 : Math.max(3, TALL * share),
-            transform: [{ scaleY: grown }],
-            transformOrigin: 'bottom',
-          }}
-        >
-          <View
-            className={cn(
-              'flex-1 rounded-t-xs',
-              on ? 'bg-brand-ink' : 'bg-line-strong',
-            )}
-          />
-        </Animated.View>
-      </View>
+      {people ? (
+        <Beside bar={bar} max={max} people={people} on={on} grown={grown} />
+      ) : (
+        <Alone bar={bar} max={max} on={on} grown={grown} />
+      )}
       <Small
         className={cn(
           '-mx-[3px] pt-1 text-center',
@@ -217,6 +201,85 @@ function Bar({
         {bar.label}
       </Small>
     </Pressable>
+  )
+}
+
+type Drawn = {
+  bar: StatsBar
+  max: number
+  on: boolean
+  grown: Animated.Value
+}
+
+const PLOT = 'h-[148px] items-center justify-end border-b border-line-strong'
+
+/** One bar, its number over it while chosen. */
+function Alone({ bar, max, on, grown }: Drawn) {
+  return (
+    <View className={PLOT}>
+      {on && (
+        // Wider than its bar: a thousand episodes in a phone's month.
+        <Small
+          className="-mx-4 font-strong text-fg"
+          numberOfLines={1}
+          maxFontSizeMultiplier={1.2}
+        >
+          {bar.value.toLocaleString('pt-BR')}
+        </Small>
+      )}
+      <Animated.View
+        style={{
+          width: '78%',
+          maxWidth: 56,
+          height: bar.value === 0 ? 0 : Math.max(3, (TALL * bar.value) / max),
+          transform: [{ scaleY: grown }],
+          transformOrigin: 'bottom',
+        }}
+      >
+        <View
+          className={cn(
+            'flex-1 rounded-t-xs',
+            on ? 'bg-brand-ink' : 'bg-line-strong',
+          )}
+        />
+      </Animated.View>
+    </View>
+  )
+}
+
+/** A bar for each Pessoa, in her colour; the chosen place is lit. */
+function Beside({
+  bar,
+  max,
+  people,
+  on,
+  grown,
+}: Drawn & { people: NonNullable<StatsView['people']> }) {
+  return (
+    <View
+      className={cn(
+        'h-[148px] flex-row items-end justify-center gap-0.5 rounded-t-sm border-b border-line-strong px-1',
+        on && 'bg-brand-tint',
+      )}
+    >
+      {people.map((person, i) => {
+        const value = bar.parts?.[i]?.value ?? null
+        return (
+          <Animated.View
+            key={person.key}
+            style={{
+              flex: 1,
+              maxWidth: 20,
+              height: value === null ? 0 : Math.max(3, (TALL * value) / max),
+              transform: [{ scaleY: grown }],
+              transformOrigin: 'bottom',
+            }}
+          >
+            <View className={cn('flex-1 rounded-t-xs', personFill(person))} />
+          </Animated.View>
+        )
+      })}
+    </View>
   )
 }
 
@@ -280,9 +343,8 @@ function MonthHead({
         label={STATS_PAGE.previousMonth}
         to={turnedMonth(month, -1)}
         turn={turn}
-      >
-        ‹
-      </Turn>
+        way="left"
+      />
       <Text
         variant="h3"
         accessibilityLiveRegion="polite"
@@ -290,9 +352,12 @@ function MonthHead({
       >
         {name}
       </Text>
-      <Turn label={STATS_PAGE.nextMonth} to={turnedMonth(month, 1)} turn={turn}>
-        ›
-      </Turn>
+      <Turn
+        label={STATS_PAGE.nextMonth}
+        to={turnedMonth(month, 1)}
+        turn={turn}
+        way="right"
+      />
     </View>
   )
 }
@@ -302,12 +367,12 @@ function Turn({
   label,
   to,
   turn,
-  children,
+  way,
 }: {
   label: string
   to: string | null
   turn: (month: string) => void
-  children: string
+  way: 'left' | 'right'
 }) {
   return (
     <Button
@@ -320,9 +385,10 @@ function Turn({
       }}
       className="items-center"
     >
-      <Text className={cn('text-title-m', to === null && 'text-line-strong')}>
-        {children}
-      </Text>
+      <Chevron
+        to={way}
+        className={to === null ? 'border-line-strong' : 'border-fg'}
+      />
     </Button>
   )
 }
