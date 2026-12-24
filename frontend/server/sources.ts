@@ -7,7 +7,11 @@ import { asKnown, knownSufficient } from './known-sufficient'
 import { withPublicTrackers } from './live-seeds'
 import { timed } from './playback-stages'
 import { playbackFile, rememberListing } from './playback-file'
-import type { PlaybackRoute, Standing } from './playback-aggregates'
+import type {
+  PlaybackContext,
+  PlaybackRoute,
+  Standing,
+} from './playback-aggregates'
 import {
   AddonFailure,
   MAX_TRACKERS,
@@ -143,6 +147,11 @@ export type Ranking = {
   avoidAudio?: string
   /** The device's maximum height; none prefers the highest. */
   cap?: number
+  /** What asks, when it says (#2594): a phone prefers 1080p (#3240). */
+  device?: PlaybackContext['device']
+  /** She picked a quality above 1080p in the player for this play: the
+   * highest leads, whatever would start sooner (#3240). */
+  pickedQuality?: boolean
   /** A browser asks: it opens MP4 and WebM, not MKV or AVI. */
   browser?: boolean
   /** The browser's computer runs the Motor do filmes with ffmpeg, which
@@ -436,6 +445,38 @@ const speaks = (s: Stream, language: string | readonly string[]) =>
         (wanted === 'en' && s.assumedEnglish === true),
     )
 
+/** Whether it is in the language to play in: the requested one, or any but
+ * the one she stopped waiting for. */
+const wanted = (
+  s: Stream,
+  language: string | readonly string[],
+  { avoidAudio }: Ranking,
+) => (avoidAudio ? !speaks(s, avoidAudio) : speaks(s, language))
+
+/** Outside a browser, a file Real-Debrid already holds leads a torrent of
+ * higher quality from 1080p up (#3240). */
+const heldInFullHd = (
+  s: Stream,
+  route: PlaybackRoute,
+  language: string | readonly string[],
+  ranking: Ranking,
+) =>
+  !ranking.browser &&
+  !ranking.pickedQuality &&
+  route === 'debrid' &&
+  (s.resolution ?? 0) >= 1080 &&
+  held(s, ranking) &&
+  wanted(s, language, ranking)
+
+/** The highest first; on a phone 1080p leads, then the highest (#3240). */
+const qualityOrder = (
+  { resolution = 0 }: Stream,
+  { device, pickedQuality }: Ranking,
+) =>
+  device === 'phone' && !pickedQuality && resolution === 1080
+    ? -Infinity
+    : -resolution
+
 /** A browser reaches the BitTorrent peers of few releases (#2638): in the
  * requested language, one that arrives at once leads the rest, a file
  * Real-Debrid already holds over HTTP, or one the device already received.
@@ -492,10 +533,11 @@ type Ranked = Stream & {
 /** The order source choice follows (#2575): plays on this device > audio in
  * the requested language, else the profile's > known to play by itself in it,
  * on the website alone (#3315) > sustainable by what the device
- * saw > for a browser, held by Real-Debrid or already received (#2638) >
- * quality > nothing to convert > the throughput and peers the device
+ * saw > held by Real-Debrid from 1080p up (#3240); for a browser, held at any
+ * quality or already received (#2638) > quality, 1080p first on a phone
+ * (#3240) > nothing to convert > the throughput and peers the device
  * saw > how often and how soon the provider's files played on comparable
- * devices (#2576) > already cached in Real-Debrid, a tie-break only (#2567) >
+ * devices (#2576) > already cached in Real-Debrid, below 1080p a tie-break only (#2567) >
  * more seeds. No provider ranks ahead by itself. Ties keep the addons' order.
  * A stream the device can also play itself on a Casa with Real-Debrid ranks
  * by the better of the two routes, and says when that is its own peers
@@ -503,7 +545,6 @@ type Ranked = Stream & {
  * break it, goes by the device's peers, which need nothing fetched first. */
 export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
   const language = ranking.requestedAudio ?? ranking.language
-  const { avoidAudio } = ranking
   const standing = standingOf(ranking)
   const known = ranking.debrid ? knownSufficient(streams, ranking) : undefined
   const key = (s: Ranked, route: PlaybackRoute, compared = true) => {
@@ -513,15 +554,18 @@ export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
     const seen = ranking.observed?.get(playbackFile(s))
     return [
       last(way === undefined),
-      last(avoidAudio ? speaks(s, avoidAudio) : !speaks(s, language)),
+      last(!wanted(s, language, ranking)),
       last(!alone),
       last(!sustainable(s, seen)),
-      last(!readyInBrowser(s, route, language, ranking, seen)),
-      -(s.resolution ?? 0),
+      last(
+        !heldInFullHd(s, route, language, ranking) &&
+          !readyInBrowser(s, route, language, ranking, seen),
+      ),
+      qualityOrder(s, ranking),
       last(way === 'converted'),
       ...seenOrder(seen),
       ...(compared ? standing(route, s.addons[0] ?? '') : NEUTRAL),
-      // What Real-Debrid already holds only breaks a tie (#2567).
+      // Below 1080p, what Real-Debrid already holds only breaks a tie (#2567).
       last(route !== 'debrid' || !held(s, ranking)),
       -(s.seeds ?? 0),
     ]
