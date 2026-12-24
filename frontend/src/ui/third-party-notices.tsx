@@ -1,4 +1,3 @@
-import { NOTICES } from 'virtual:third-party-notices'
 import type { Notice } from '../../scripts/third-party-notices'
 import { CREDITS_PATH } from '#/content/paths'
 import { AppLink } from './ds/button'
@@ -85,11 +84,15 @@ function Entry({ notice, nested }: { notice: Notice; nested?: boolean }) {
 }
 
 /** The page itself, the column under the bar. */
-export function ThirdPartyNotices() {
+export function ThirdPartyNotices({
+  notices,
+}: {
+  notices: ReadonlyArray<Notice>
+}) {
   return (
     <TextColumn title={PAGE.title} lead={PAGE.lead} back={BACK}>
       <ul aria-label={PAGE.libraries} className={ENTRIES}>
-        {NOTICES.map((notice) => (
+        {notices.map((notice) => (
           <Entry key={notice.name} notice={notice} />
         ))}
       </ul>

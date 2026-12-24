@@ -304,6 +304,8 @@ export function useApp() {
     refresh,
   )
   const { width } = useViewport()
+  /** The Sessão whose vote has the whole page (#3313). */
+  const [stage, setStage] = useState<string>()
   // Her header and tabs stay on every page of the shell, a page on its way
   // included (#2148); the TV keeps its rail while a page opens.
   const tab =
@@ -1202,6 +1204,7 @@ export function useApp() {
     setScreen,
     setSelected,
     setSelectedRow,
+    setStage,
     setUnanswered,
     setViewingRevision,
     settings,
@@ -1214,6 +1217,7 @@ export function useApp() {
     skip,
     skipped,
     snapshot,
+    stage,
     switchProfile,
     system,
     tab,
