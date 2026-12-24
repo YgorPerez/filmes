@@ -2,7 +2,7 @@
 // logs in, so her Conta makes her Perfil, and marks a watch of 2025
 // through the engine. A visitor with no login opens her Retrospectiva of
 // 2025: the link's preview (`og:image`) and "Baixar imagem" point at the
-// PNG the server draws, 1200×630 and 1080×1920. A Perfil that does not
+// PNG the server draws, 1200×630 and 1080×1920, of the kind on the page (#3324). A Perfil that does not
 // exist has no image.
 
 import type { Page } from '@playwright/test'
@@ -216,6 +216,33 @@ async function checkPublicImage(anonymous: Page, review: string, name: string) {
     expect(image.headers()['content-type']).toBe('image/png')
     expect(sizeOf(await image.body())).toEqual(size)
   }
+
+  // Another kind has its own image and preview (#3324), empty or not.
+  for (const [word, told] of [
+    ['filmes', /^1 filme( e \d+ horas?)? em 2025, no Finder$/],
+    ['series', /^Nenhuma série em 2025, no Finder$/],
+    ['anime', /^Nenhum anime em 2025, no Finder$/],
+  ] as const) {
+    await anonymous.goto(`${review}?tipo=${word}`)
+    expect(await tag('og:image')).toMatch(
+      new RegExp(`${review}/imagem\\.png\\?tipo=${word}$`),
+    )
+    expect(await tag('og:url')).toMatch(new RegExp(`${review}\\?tipo=${word}$`))
+    expect(await tag('og:description')).toMatch(told)
+    for (const [query, size] of [
+      [`tipo=${word}`, { width: 1200, height: 630 }],
+      [`formato=story&tipo=${word}`, { width: 1080, height: 1920 }],
+    ] as const) {
+      const image = await anonymous.request.get(`${review}/imagem.png?${query}`)
+      expect(image.status()).toBe(200)
+      expect(sizeOf(await image.body())).toEqual(size)
+    }
+  }
+  await anonymous.goto(`${review}?tipo=filmes`)
+  await expect(download).toHaveAttribute(
+    'href',
+    `${review}/imagem.png?formato=story&tipo=filmes`,
+  )
 
   const nobody = await anonymous.request.get(
     '/u/ninguem/retrospectiva/2025/imagem.png',

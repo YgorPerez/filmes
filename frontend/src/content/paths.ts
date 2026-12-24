@@ -508,13 +508,19 @@ export const publicYearInReviewPath = (
   kind: StatsKind = 'all',
 ) => `/u/${slug(handle)}/retrospectiva/${year}${query(null, kind)}`
 
-/** Her Retrospectiva's share image (#628): the link's preview (`og`) or a phone's story. */
+/** Her Retrospectiva's share image (#628): the link's preview (`og`) or a phone's story, of a kind (#3324). */
 export const publicYearInReviewImagePath = (
   handle: string,
   year: number,
   format: 'og' | 'story',
-) =>
-  `${publicYearInReviewPath(handle, year)}/imagem.png${format === 'story' ? '?formato=story' : ''}`
+  kind: StatsKind = 'all',
+) => {
+  const parts = [
+    ...(format === 'story' ? ['formato=story'] : []),
+    ...(kind === 'all' ? [] : [`tipo=${KIND_PARAM[kind]}`]),
+  ]
+  return `${publicYearInReviewPath(handle, year)}/imagem.png${parts.length === 0 ? '' : `?${parts.join('&')}`}`
+}
 
 /** Her taste beside another Pessoa's (#622). */
 export const comparePath = (person: string, other: string) =>

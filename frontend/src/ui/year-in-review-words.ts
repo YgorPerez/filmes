@@ -1,37 +1,16 @@
-import type { PublicYearInReview, StatsFilm } from '@filmes/engine'
+import { KIND_PARAM, type StatsKind } from '#/content/paths'
 import { yearInReviewTitle } from './page-pending'
 
-const yearInReviewCardFilmsCount = (n: number) => n.toLocaleString('pt-BR')
-
-const yearInReviewCardFilmsFilms = (n: number) =>
-  n === 1 ? '1 filme' : `${yearInReviewCardFilmsCount(n)} filmes`
-
-const hours = (n: number) =>
-  n === 1 ? '1 hora' : `${yearInReviewCardFilmsCount(n)} horas`
-
-export const YEAR_IN_REVIEW_CARD = {
-  heading: 'RETROSPECTIVA',
-  label: (review: PublicYearInReview) =>
-    `Retrospectiva de ${review.year} de ${review.name}: ${yearInReviewCardFilmsFilms(review.totals.films)} e ${hours(Math.round(review.totals.minutes / 60))}.`,
-  films: (n: number) => (n === 1 ? 'filme' : 'filmes'),
-  hours: (n: number) => (n === 1 ? 'hora' : 'horas'),
-  viewings: (n: number) => (n === 1 ? 'vez' : 'vezes'),
-  summary: (filmCount: number, hourCount: number) =>
-    `${yearInReviewCardFilmsFilms(filmCount)} · ${hours(hourCount)}`,
-  top: 'As maiores Notas',
-  firstAndLast: 'O primeiro e o último',
-  /** TMDB's name where its posters are (the credits' rule). */
-  posters: 'Pôsteres: TMDB',
-  share: {
-    share: 'Compartilhar',
-    download: 'Baixar imagem',
-    /** The file the phone saves or shares. */
-    fileName: (handle: string, year: number) =>
-      `retrospectiva-${year}-${handle}.png`,
-    title: yearInReviewTitle,
-    failed:
-      'Não deu para compartilhar a imagem. Tente de novo ou baixe a imagem.',
-  },
+/** The image to share (#628), on the page that shares it. */
+export const YEAR_IN_REVIEW_SHARE = {
+  share: 'Compartilhar',
+  download: 'Baixar imagem',
+  /** The file the phone saves or shares, one for each kind (#3324). */
+  fileName: (handle: string, year: number, kind: StatsKind) =>
+    `retrospectiva-${year}-${handle}${kind === 'all' ? '' : `-${KIND_PARAM[kind]}`}.png`,
+  title: yearInReviewTitle,
+  failed:
+    'Não deu para compartilhar a imagem. Tente de novo ou baixe a imagem.',
 }
 
 export const YEAR_IN_REVIEW = {
@@ -55,25 +34,4 @@ export const YEAR_IN_REVIEW = {
   link: {
     year: (year: number) => `Retrospectiva de ${year}`,
   },
-}
-
-// The films on the Retrospectiva's share image (#628, map #586).
-
-export type CardFormat = 'story' | 'og'
-
-/** The films the card shows: her highest Notas, else the first and the
- * last of the year. */
-export const cardFilms = (
-  review: PublicYearInReview,
-  format: CardFormat,
-): ReadonlyArray<StatsFilm> => {
-  const films =
-    review.top.length > 0
-      ? review.top
-      : [review.first, review.last].filter(
-          (film, i, all): film is NonNullable<typeof film> =>
-            film !== null &&
-            all.findIndex((other) => other?.filmId === film.filmId) === i,
-        )
-  return films.slice(0, format === 'story' ? 5 : 3)
 }
