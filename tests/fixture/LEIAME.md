@@ -441,6 +441,8 @@ Arestas das Séries de TV (#509): O Vale Calado tem Ana Ruiz no roteiro e Rita L
 | O Vale Calado (tt9050702) | 2023 | 18.000, 8,1 | minissérie, 3 episódios (`21`–`23`) |
 | Estação Norte (tt9050703) | 2015– | 9.000, 7,6 | 2 temporadas, ainda passando (`31`–`33`) |
 
+Mil Marés (`tt9347401`, 1999–, 900 votos, #3474) é a série de Temporada longa: a 1 tem 1.180 Episódios (`tt93470001`–`tt93471180`), o tamanho de One Piece, e a 2 tem 100 (`tt93480001`–`tt93480100`), o maior número sem Faixas de episódios. Com menos de 1.000 votos, nunca é Candidata.
+
 `netflix/NetflixViewingHistory.csv` é o "Atividade de visualização" da Netflix (#644), como uma conta brasileira o baixa: `Title,Date`, título em português, data dia/mês/ano. O Farol de Areia duas vezes e "Mare baixa" (Maré Baixa, sem acento) resolvem pelo título; Reprise tem dois filmes e vai para a fila; os dois episódios de Ruas Vazias são série e ficam de fora. Os testes importam para a Vera.
 
 ### Nada violento (#539)

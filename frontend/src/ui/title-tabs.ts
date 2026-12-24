@@ -98,18 +98,25 @@ export function useTitleTabs(
     })
   const tab = open.tab && tabs.includes(open.tab) ? open.tab : tabs[0]!
   const away = tab !== tabs[0]
-  // The browser looked for the section before its tab was open. After that
-  // the router does it, and Back's place comes first.
+  // The browser looked for the section before its tab was open, or before the
+  // episode's range was drawn (#3474). After that the router does it, and
+  // Back's place comes first.
   const landed = useRef(!hydrating)
+  const served = useRef(true)
   useEffect(() => {
-    if (landed.current || !hash) return
+    if (landed.current) return
+    // The page is still as the server sent it, which knows no section.
+    if (!hash) {
+      served.current = document.getElementById(readHash()) !== null
+      return
+    }
     const asked = tabOfAnchor(hash)
     // Parecidos comes once it is read, and she lands on it then.
     if (asked && !tabs.includes(asked)) return
     landed.current = true
     const [visit] = performance.getEntriesByType('navigation')
     if (
-      away &&
+      (away || !served.current) &&
       (visit as PerformanceNavigationTiming | undefined)?.type === 'navigate'
     )
       document.getElementById(hash)?.scrollIntoView()

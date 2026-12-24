@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   caughtUpLabel,
   chooseEpisode,
@@ -55,7 +56,8 @@ export function useShowControls<
             variant={selection[0] ? 'secondary' : 'primary'}
             className="min-h-control-lg grow"
             onClick={() => {
-              selection[1]({ id: play.item.episode })
+              // Drawn first: its card may be of another season or range.
+              flushSync(() => selection[1]({ id: play.item.episode }))
               reveal(play.item.episode)
             }}
           >

@@ -356,7 +356,7 @@ describe('catalog browse', () => {
       const films = await fixture.ok(browseCount({}))
       const all = await fixture.ok(browseCatalog({ kind: 'all' }))
 
-      expect(all.total).toBe(films.total + 4)
+      expect(all.total).toBe(films.total + 5)
     })
 
     test('Anime is the Japanese animation, films and Séries de TV', async () => {
@@ -401,11 +401,11 @@ describe('catalog browse', () => {
         exclude: { kinds: ['film', 'show'] },
       })
 
-      expect(shows.total).toBe(4)
+      expect(shows.total).toBe(5)
       expect(shows.ids).toContain('tt9271302')
-      expect(withoutAnime.total).toBe(3)
+      expect(withoutAnime.total).toBe(4)
       expect(withoutAnime.ids).not.toContain('tt9271302')
-      expect(showsAndAnime.total).toBe(5)
+      expect(showsAndAnime.total).toBe(6)
       expect(showsAndAnime.ids).toContain('tt9271301')
       expect(animeShows.ids).toEqual(['tt9271302'])
       expect([...noFilms.ids].sort()).toEqual([...shows.ids].sort())
