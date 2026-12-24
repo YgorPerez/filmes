@@ -316,19 +316,20 @@ function Rateable({
   const on = search.avaliar === 1
   const list = exploreList(search)
   const next = on ? list : { avaliar: 1 as const, ...list }
+  function handleToggle() {
+    setMarks((now) => ({ ...now, open: null }))
+    void navigate({
+      search: next,
+      state: { catalogEdited: true },
+      resetScroll: false,
+    })
+  }
   return (
     <GridRate
       value={{
         on,
         href: exploreHref(next),
-        toggle: () => {
-          setMarks((now) => ({ ...now, open: null }))
-          void navigate({
-            search: next,
-            state: { catalogEdited: true },
-            resetScroll: false,
-          })
-        },
+        toggle: handleToggle,
         marks,
         setMarks,
         foot: (on ||

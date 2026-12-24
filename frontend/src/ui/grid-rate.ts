@@ -6,6 +6,7 @@ import {
   type ReactNode,
   type SetStateAction,
 } from 'react'
+import { plainClick } from './came-from'
 import { rateHref } from '#/content/explore-search'
 
 // Dar notas as a state of the grid (#3174): the chip in Explorar's header turns it on and off, and while it is on a
@@ -61,15 +62,6 @@ export type GridRateState = {
 
 export const GridRate = createContext<GridRateState | null>(null)
 
-/** A plain click, which the page answers in place; one that asks for a new
- * tab or window (a modifier key, the middle button) is the link's. */
-export const plainClick = (event: MouseEvent) =>
-  event.button === 0 &&
-  !event.metaKey &&
-  !event.ctrlKey &&
-  !event.shiftKey &&
-  !event.altKey
-
 /** The link of a title under Dar notas: `onClick` opens its stars while it
  * is on; off, `otherwise`, or the link itself. */
 export function useRateTap(film: RatedFilm, otherwise?: () => void) {
@@ -87,7 +79,7 @@ export function useRateTap(film: RatedFilm, otherwise?: () => void) {
       'aria-expanded': rate?.on ? open : undefined,
       onClick:
         go &&
-        ((event: MouseEvent) => {
+        ((event: MouseEvent<HTMLAnchorElement>) => {
           if (!plainClick(event)) return
           event.preventDefault()
           go()
