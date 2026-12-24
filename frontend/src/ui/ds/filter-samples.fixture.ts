@@ -1,6 +1,6 @@
 import type { Filters, Group, Option } from '@filmes/finder/discovery'
 import { discoveryGroups } from '@filmes/finder/filter-groups'
-import type { FindOptions } from './filter-page'
+import type { FindOptions } from '@filmes/finder/filter-page'
 
 // Explorar's filters as Filtros' stories and tests show them (#3176).
 

@@ -612,11 +612,13 @@ export const SESSION_QR = {
   /** The head's one way in (#1509): it opens the QR, the code and Compartilhar. */
   call: 'Chamar',
   title: 'Entrem pelo celular',
-  lead: 'Aponte a câmera para o código: cada um toca no seu nome e vota na lista.',
+  lead: 'Aponte a câmera para o QR: cada um toca no seu nome e vota na lista.',
   image: 'QR code do link para os Presentes',
   close: 'Fechar',
-  /** Under the QR (#646): where to type the code, on a TV browser or a phone without a camera. */
-  codeLead: (where: string) => `Sem câmera? Abra ${where} e digite o código:`,
+  /** Under the QR, what shows the code (#3039). */
+  cannotRead: 'Não consigo ler o QR',
+  /** Where to type the code (#646), on a TV browser or a phone without a camera. */
+  codeLead: (where: string) => `Abra ${where} e digite este código:`,
   code: 'Código da Sessão',
 } as const
 

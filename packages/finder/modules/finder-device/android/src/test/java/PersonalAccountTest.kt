@@ -172,7 +172,7 @@ class PersonalAccountTest {
         assertEquals("done", account.poll())
         assertEquals("expired", account.poll())
         assertTrue(account.signedIn())
-        assertFalse(records.read(PERSONAL_SLOT)!!.isEmpty())
+        assertFalse(records.read(DeviceRecord.PERSONAL)!!.isEmpty())
 
         site.routes["/api/pessoal/perfil"] = mutableListOf(200 to """{"person":"bruno"}""")
         assertEquals(200 to """{"person":"bruno"}""", account.read("perfil"))
@@ -412,10 +412,10 @@ class PersonalAccountTest {
     }
 
     /** What a version before the mark left: tokens, and nothing that says whether they may open. */
-    private fun forgetMark() = JSONObject(records.read(PERSONAL_SLOT)!!).let {
+    private fun forgetMark() = JSONObject(records.read(DeviceRecord.PERSONAL)!!).let {
         it.remove("opens")
         it.remove("person")
-        records.write(PERSONAL_SLOT, it.toString())
+        records.write(DeviceRecord.PERSONAL, it.toString())
     }
 
     @Test fun aContaFromAnOlderVersionWaitsWithNoCasa() {
@@ -493,6 +493,28 @@ class PersonalAccountTest {
         assertEquals(1, phone.approvals())
     }
 
+    @Test fun aQrSheReadsOpensTheSiteAsHerOnlyFromHerOwnProfile() {
+        val phone = SharedPhone()
+        val account = phone.account
+        account.read("perfil")
+        val link = "$ORIGIN/auth/app?chave=one-use"
+        phone.site.routes["/api/pessoal/site"] = MutableList(9) { 200 to JSONObject().put("url", link).toString() }
+        val qrs = listOf("/tv?codigo=ABCDEFGH", "/casas/home?aparelho=3f2a9c0d1e4b5a68&aprovar=EU-0123ABCDEF&perfil=bruno#tvs")
+        fun opened() = qrs.map { phone.requests.siteLink(account, it) }
+        phone.manage("bruno")
+        assertEquals(listOf(null, null), opened())
+        phone.choose("caio", pin = false)
+        assertEquals(listOf(null, null), opened())
+        phone.choose("bruno", pin = true)
+        assertEquals(listOf(link, link), opened())
+        assertThrows(IllegalArgumentException::class.java) { phone.requests.siteLink(account, "/auth/logout") }
+        // With no Casa, whoever has the phone is who confirmed the Conta.
+        phone.store.signOut()
+        assertEquals(listOf(null, null), opened())
+        phone.signIn()
+        assertEquals(listOf(link, link), opened())
+    }
+
     @Test fun aConfirmationInTheBrowserApprovesOnlyThePageThatAskedForIt() {
         val phone = SharedPhone()
         phone.site.routes["/api/pessoal/autorizar-perfil"] = MutableList(9) { 200 to """{"ok":true}""" }
@@ -510,7 +532,7 @@ class PersonalAccountTest {
         fun leftWith(person: String?, change: () -> Unit): Boolean {
             val phone = SharedPhone(lockedPerson = null)
             forgetMark()
-            if (person != null) records.write(PERSONAL_SLOT, JSONObject(records.read(PERSONAL_SLOT)!!).put("person", person).toString())
+            if (person != null) records.write(DeviceRecord.PERSONAL, JSONObject(records.read(DeviceRecord.PERSONAL)!!).put("person", person).toString())
             change()
             phone.store.signOut()
             return phone.account.signedIn()
@@ -519,9 +541,9 @@ class PersonalAccountTest {
         // Whose it is, that Casa's people or its PIN not known: it waits.
         assertFalse(leftWith(null) {})
         assertFalse(leftWith("dora") {})
-        assertFalse(leftWith("bruno") { records.write(2, """{"caio":false}""") })
-        assertFalse(leftWith("bruno") { records.write(2, null) })
-        assertFalse(leftWith("bruno") { records.write(3, null) })
+        assertFalse(leftWith("bruno") { records.write(DeviceRecord.LOCKS, """{"caio":false}""") })
+        assertFalse(leftWith("bruno") { records.write(DeviceRecord.LOCKS, null) })
+        assertFalse(leftWith("bruno") { records.write(DeviceRecord.MEMBERS, null) })
     }
 
     @Test fun aPinThePhoneHasNotReadOpensNothing() {
@@ -533,7 +555,7 @@ class PersonalAccountTest {
         assertTrue(phone.account.signedIn())
         // The list is kept before the PINs: between the two, hers is missing.
         for (locks in listOf(null, """{"caio":false}""", """{"bruno":null}""")) {
-            records.write(2, locks)
+            records.write(DeviceRecord.LOCKS, locks)
             assertFalse(phone.account.signedIn())
         }
     }
@@ -708,5 +730,14 @@ class PersonalAccountTest {
         assertEquals(null, account.siteLink("/meu-gosto/dados"))
         assertThrows(IllegalArgumentException::class.java) { account.siteLink("/auth/logout") }
         assertThrows(IllegalArgumentException::class.java) { account.siteLink("//evil.example") }
+        // The pages of a Finder QR, whole and nothing after them (#3038).
+        val approval = "/casas/casa-moreira?aparelho=3f2a9c0d1e4b5a68&aprovar="
+        for (page in listOf("/tv?codigo=ABCDEFGH", "${approval}ADM-0123ABCDEF#tvs", "${approval}EU-0123ABCDEF&perfil=iara#tvs")) {
+            site.routes["/api/pessoal/site"] = mutableListOf(200 to JSONObject().put("url", link).toString())
+            assertEquals(link, account.siteLink(page))
+            assertEquals(page, JSONObject(site.seen.last().third).getString("path"))
+        }
+        for (page in listOf("/tv", "/tv?codigo=ABCDEFGH&voltar=/conta", "${approval}ADM-0123ABCDEF", "/casas/../conta"))
+            assertThrows(IllegalArgumentException::class.java) { account.siteLink(page) }
     }
 }

@@ -4,7 +4,6 @@ import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal const val WAITING_FAILURES = 13
 private const val MOST = 20
 private const val MONTH_MS = 30 * 86_400_000L
 
@@ -24,13 +23,13 @@ internal class WaitingFailures(private val records: DeviceRecords) {
     /** Whose login says who was there. */
     enum class Login { HOUSEHOLD, ACCOUNT, GUEST }
 
-    private fun read() = runCatching { records.read(WAITING_FAILURES)?.let(::JSONObject) }.getOrNull() ?: JSONObject()
+    private fun read() = runCatching { records.read(DeviceRecord.WAITING_FAILURES)?.let(::JSONObject) }.getOrNull() ?: JSONObject()
 
     private fun <T> change(edit: (JSONObject) -> T): T = synchronized(lock) {
         val saved = read()
         val before = saved.toString()
         val result = edit(saved)
-        if (saved.toString() != before) records.write(WAITING_FAILURES, saved.toString())
+        if (saved.toString() != before) records.write(DeviceRecord.WAITING_FAILURES, saved.toString())
         result
     }
 
@@ -40,7 +39,7 @@ internal class WaitingFailures(private val records: DeviceRecords) {
 
     /** What tells one login from the next: the Casa's token, and the number this phone's sign-in got. */
     private fun owner(login: Login) = when (login) {
-        Login.HOUSEHOLD -> records.read(0)?.let { java.security.MessageDigest.getInstance("SHA-256").digest(it.encodeToByteArray()).joinToString("") { b -> "%02x".format(b) } }
+        Login.HOUSEHOLD -> records.read(DeviceRecord.GRANT)?.let { java.security.MessageDigest.getInstance("SHA-256").digest(it.encodeToByteArray()).joinToString("") { b -> "%02x".format(b) } }
         Login.ACCOUNT -> AccountGuard(records).open()?.getString("client")
         Login.GUEST -> ""
     }

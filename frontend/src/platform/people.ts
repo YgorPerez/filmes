@@ -163,7 +163,6 @@ import {
   withListState,
   type GallerySearch,
   parseRatingMode,
-  ratingModeHref,
   ratingModeSearch,
   ratingFilters,
   type RatingModeRefusal,
@@ -176,6 +175,7 @@ import {
   galleryHref,
   visitorSearch,
 } from '#/content/gallery-search'
+import { exploreHref, exploreRouteSearch } from '#/content/explore-search'
 import { spoiledOnFailure, visitorCache } from './open-page'
 import { MY_TASTE, personPath, RATINGS_PATH, movedPart } from '#/content/paths'
 import { appEngine, logEngineError } from './engine'
@@ -746,8 +746,13 @@ async function rateModeAction(
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
   const search = ratingModeSearch(Object.fromEntries(request.search))
+  // Her own goes back to the list she was on, with Dar notas on or off
+  // (#3174).
+  const page = search.pessoa
+    ? { ...search, avaliar: 1 as const }
+    : exploreRouteSearch(Object.fromEntries(request.search))
   const back = (answer: Pick<RatingModeSearch, 'feito' | 'vistos' | 'erro'>) =>
-    destination(ratingModeHref({ ...search, ...answer }))
+    destination(exploreHref({ ...page, ...answer }))
   const draft = parseRatingMode(request.data)
   if (draft === null) return back({ erro: 'pedido' })
   const found = await whoseRating(engine, poster, search.pessoa)

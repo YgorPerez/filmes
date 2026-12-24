@@ -27,10 +27,32 @@ class SourceDetailsTest {
             {"next":4,"audio":["pt-PT"]},{"next":3,"audio":["eng","pt-BR"]},{"next":2,"audio":["es"]}
         ]}""")
         var chosen = 0
-        val rows = requireNotNull(sourceAudioSection(data, listOf(1, 3, 4), 1, null) { chosen = it }).choices
-        assertEquals(listOf("Inglês", "Outras fontes com áudio em Português"), rows.map { it.label })
+        val rows = sourceAudioSection(data, listOf(1, 3, 4), 1, emptyList(), noTracks) { chosen = it }.choices
+        assertEquals(listOf("Inglês", "Português"), rows.map { it.label })
+        assertEquals(listOf(null, null), rows.map { it.note })
         rows.last().pick()
         assertEquals(3, chosen)
+    }
+
+    private val noTracks = audioSection(emptyList()) { _, _ -> }
+
+    @Test fun aBlockedSourceIsGoneAndSoIsALanguageLeftWithNone() {
+        val data = JSONObject("""{"audio":["en"],"sourceDetails":[
+            {"next":1,"fileId":"a","audio":["en"]},{"next":2,"fileId":"b","audio":["ger"]},
+            {"next":3,"fileId":"c","audio":["pt-BR"]},{"next":4,"fileId":"d","audio":["de"]}
+        ]}""")
+        var chosen = 0
+        fun rows(vararg blocked: String) =
+            sourceAudioSection(data, listOf(1, 2, 3, 4), 1, emptyList(), noTracks, blocked.toSet()) { chosen = it }.choices
+        assertEquals(listOf("Inglês", "Alemão", "Português"), rows().map { it.label })
+        val german = rows("b")
+        assertEquals(listOf("Inglês", "Português", "Alemão"), german.map { it.label })
+        german.last().pick()
+        assertEquals(4, chosen)
+        assertEquals(listOf("Inglês", "Português"), rows("b", "d").map { it.label })
+        // What plays stays, even when its own file is blocked now.
+        val alone = rows("a", "b", "c", "d").single()
+        assertEquals("Inglês" to true, alone.label to alone.selected)
     }
 
     @Test fun sourcesGroupByResolutionTheHighestFirstAndTheUnknownLast() {

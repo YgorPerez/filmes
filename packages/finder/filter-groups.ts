@@ -64,7 +64,7 @@ const limit = (
   { include, exclude }: { include: string; exclude: string },
   title: string,
   options: Option[],
-): Group => ({ key: include, exclude, single: true, title, options })
+): Group => ({ key: include, opposite: exclude, title, options })
 
 export function discoveryGroups(
   options: Options,

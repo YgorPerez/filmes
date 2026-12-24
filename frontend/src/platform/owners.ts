@@ -1,3 +1,5 @@
+import { attemptLimit } from './attempt-limit'
+import { devicePage, escapeHtml } from './device-page'
 import { existsSync } from 'node:fs'
 import {
   createHmac,
@@ -6,6 +8,8 @@ import {
   randomInt,
 } from 'node:crypto'
 import {
+  browserLogin,
+  browserRemoteId,
   claimByLink,
   readClaimLink,
   type ClaimByLink,
@@ -244,57 +248,6 @@ export function accountsFromEngine(engine: Engine): AccountDirectory {
       valueOr(await engine.run(accountConsent(account))),
     giveConsent: async (account, answers) =>
       (await engine.run(giveConsent({ account, ...answers }))).exitCode === 0,
-  }
-}
-
-// Wrong attempts per client, in memory: after `max` wrong ones within `windowMs`, the client waits `waitMs` from the
-// last of them. A restart forgets them, which is fine for a brute-force brake. Server only.
-
-export type AttemptLimit = {
-  /** Whether `client` must wait before trying again. */
-  readonly waiting: (client: string, now: number) => boolean
-  /** How long `client` still waits, in ms; 0 when she need not. */
-  readonly waitLeft: (client: string, now: number) => number
-  /** Counts a wrong attempt of `client`. */
-  readonly wrong: (client: string, now: number) => void
-}
-
-export function attemptLimit({
-  max,
-  windowMs,
-  waitMs,
-}: {
-  max: number
-  windowMs: number
-  waitMs: number
-}): AttemptLimit {
-  const misses = new Map<string, number[]>()
-  /** The client's wrong attempts still counting; forgets the stale ones. */
-  const recent = (client: string, now: number) => {
-    const kept = (misses.get(client) ?? []).filter(
-      (at) => now - at < windowMs + waitMs,
-    )
-    if (kept.length === 0) misses.delete(client)
-    else misses.set(client, kept)
-    return kept
-  }
-  const waitLeft = (client: string, now: number) => {
-    const kept = recent(client, now)
-    const last = kept.at(-1)
-    // `max` wrong ones within a window that ends at the last, and the
-    // wait since it has not run out.
-    return last !== undefined &&
-      now - last < waitMs &&
-      kept.filter((at) => last - at < windowMs).length >= max
-      ? waitMs - (now - last)
-      : 0
-  }
-  return {
-    waiting: (client, now) => waitLeft(client, now) > 0,
-    waitLeft,
-    wrong: (client, now) => {
-      misses.set(client, [...recent(client, now), now])
-    },
   }
 }
 
@@ -1769,57 +1722,6 @@ export const ownerOf = (authInfo: AuthInfo | undefined): string | null =>
 export const adminOf = (authInfo: AuthInfo | undefined): boolean =>
   (authInfo?.extra?.owner as Owner | undefined)?.admin === true
 
-const escapeHtml = (text: string) =>
-  text.replace(
-    /[&<>"']/g,
-    (char) =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
-        char
-      ]!,
-  )
-
-/** A small page of its own, outside the app: the device flow is reached
- * from any phone, logged in or not, and needs no script. */
-function devicePage(title: string, body: string, status = 200) {
-  return new Response(
-    `<!doctype html>
-<html lang="pt-BR">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="same-origin">
-<title>${escapeHtml(title)} · Finder</title>
-<style>
-/* System colors, not the app's theme: this page is outside the app and
-   follows the phone's light or dark mode by itself. */
-:root { color-scheme: light dark; }
-body { margin: 0; padding: 32px 16px; background: Canvas; color: CanvasText;
-  font: 17px/1.5 system-ui, sans-serif; }
-main { max-width: 26rem; margin: 0 auto; }
-h1 { font-size: 1.4rem; margin: 0 0 1rem; }
-.code { font: 600 1.8rem/1 ui-monospace, monospace; letter-spacing: .12em; }
-label { display: block; margin-bottom: .75rem; }
-input { display: block; width: 100%; box-sizing: border-box; margin-top: .25rem; padding: .6rem;
-  font: 600 1.3rem ui-monospace, monospace; letter-spacing: .1em; text-transform: uppercase; }
-button { width: 100%; padding: .8rem; border: 0; border-radius: 8px; background: AccentColor;
-  color: AccentColorText; font: inherit; font-weight: 600; }
-</style>
-</head>
-<body><main><h1>${escapeHtml(title)}</h1>${body}</main></body>
-</html>`,
-    {
-      status,
-      headers: {
-        'cache-control': 'no-store',
-        'content-type': 'text/html; charset=utf-8',
-        'content-security-policy':
-          "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'",
-        'x-frame-options': 'DENY',
-      },
-    },
-  )
-}
-
 // The web login and the Dono gate. Any verified Google login is an account (#497, ADR 0010), Dono of her own Pessoa:
 // the first one makes the account and the Pessoa, and lands on the home's setup guide. The gate is the account and
 // runs again on every request: the session keeps the account, and `current` asks the engine for its Pessoa each time
@@ -2034,6 +1936,26 @@ export class Auth {
     const row = db.session(sessionHash, this.now())
     if (!row) return null
     return { email: row.email, account: row.account, hash: sessionHash }
+  }
+
+  /** What a TV remembers of this browser (#3040): the start of its login's
+   * hash, which opens nothing and ends with the login. */
+  browserRemote(request: Request) {
+    const session = this.verifiedSession(request)
+    return session && browserRemoteId(session.hash)
+  }
+
+  /** Whether that login is still in. */
+  hasBrowserRemote(id: string) {
+    const login = browserLogin(id)
+    using db = this.database()
+    return Boolean(
+      db
+        .prepare(
+          'SELECT 1 FROM web_sessions WHERE substr(token_hash, 1, ?) = ? AND expires_at > ?',
+        )
+        .get(login.length, login, this.now()),
+    )
   }
 
   /** Whether the browser brings a login's cookie, live or not. */

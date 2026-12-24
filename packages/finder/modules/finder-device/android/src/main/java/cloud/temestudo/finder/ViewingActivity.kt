@@ -5,7 +5,6 @@ import cloud.temestudo.finder.device.R
 import android.app.Activity
 import android.net.ConnectivityManager
 import android.net.Network
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
@@ -31,7 +30,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** A viewing owns the approvals. Replacing the prepared media keeps that viewing. */
+/** A viewing borrows the TV's connection to its phones. Replacing the prepared media keeps that viewing. */
 open class ViewingActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     internal open val worker = Executors.newSingleThreadExecutor()
@@ -47,9 +46,14 @@ open class ViewingActivity : Activity() {
     private var playerDownload: PlayerDownload? = null
     private val token: String? by lazy { store.deviceToken() }
     internal open val requests by lazy { FinderRequests(LiveSocket.http, store) }
-    private val socket by lazy { LiveSocket(store, receive = ::receive) }
-    private val controllers = mutableMapOf<String, String>()
-    private val pending = mutableMapOf<String, AlertDialog>()
+    /** The TV's phones (#3035); none on a phone. */
+    internal open val host: LiveHost? by lazy { LiveHost.of(this) }
+    private val controlled = object : LiveHost.Viewing {
+        override val attendees get() = original.getJSONArray("attendees")
+        override fun receive(frame: JSONObject) = this@ViewingActivity.receive(frame)
+    }
+    private var remotes = emptyList<Remote>()
+    private var connecting: ConnectPhone? = null
     /** Where the title's Media3 view goes: the phone's [PhoneVideo], or the TV's frame. */
     private lateinit var stage: FrameLayout
     private val phone get() = if (::stage.isInitialized) stage as? PhoneVideo else null
@@ -59,7 +63,6 @@ open class ViewingActivity : Activity() {
     private val offline by lazy { session.optBoolean("offline") }
     /** The backdrop, the title and the step until the first frame, or what failed. */
     private lateinit var loading: PlayerLoading
-    private var receiverCode: String? = null
     private data class Source(val data: JSONObject, val url: String, val next: Int, val choices: List<Int>,
                               val video: VideoCache.Phone? = null, val local: Boolean = false, val manual: Boolean = false) {
         /** What the app's engine holds for this source: the torrent, or the link it relays. */
@@ -222,7 +225,6 @@ open class ViewingActivity : Activity() {
         refreshControls()
         report()
     }
-    private var connected = false
     private var episode: EpisodePlayback? = null
     private var nextButton: Button? = null
     private lateinit var episodesButton: Button
@@ -692,9 +694,14 @@ open class ViewingActivity : Activity() {
         }
         if (offline) return playDownload(session.getString("person"), session.getString("film"))
         if (session.has("film")) play(session.getString("film"))
-        else loading.message("Escolha o filme no celular e peça para controlar esta TV.")
-        if (!session.optBoolean("target")) return
-        connect()
+        else loading.message(if (sent == null) "Escolha o filme no celular conectado a esta TV." else "Abrindo o título do celular…")
+        val host = host ?: return
+        remotes = host.remotes
+        host.attach(controlled)
+        sent?.let {
+            cast(it)
+            leaveUnlessCast()
+        }
         main.post(object : Runnable {
             override fun run() {
                 report()
@@ -801,27 +808,18 @@ open class ViewingActivity : Activity() {
         val view = titleView
         val shown = shownMedia
         val source = prepared
-        sections += trackSections(shown, playback, ::tell, { tracks ->
-            if (source == null || offline || tracks.size > 1) null
-            else sourceAudioSection(source.data, choices, active, tracks.singleOrNull(), ::switchSource)
+        sections += trackSections(shown, playback, ::tell, { tracks, file ->
+            if (source == null || offline) file
+            else sourceAudioSection(source.data, choices, active, tracks, file, blockedFiles, ::switchSource)
         }) {
             view?.let { playback?.style(it) }
             report()
         }
         if (shown == null) for ((key, title) in listOf("audio" to "Voz", "subtitles" to "Legenda"))
             sections += PanelSection(key, title, note = "O vídeo ainda está abrindo.")
-        if (download == null && !offline) sections += audioLanguages(shown)
+        if (download == null && !offline) sections += languageSection(
+            language.picked ?: language.profile?.takeIf { it != "original" }, ::pickAudio)
         return sections
-    }
-
-    /** Idioma do áudio (#2636): what this play asks for, what the file and the other sources speak. */
-    private fun audioLanguages(shown: Player?): PanelSection {
-        val heard = shown?.currentTracks?.available(C.TRACK_TYPE_AUDIO).orEmpty().map { language(it.language) }.toMutableSet()
-        val data = prepared?.data
-        val details = SourceDetail.list(data?.optJSONArray("sourceDetails"))
-        if (heard.isEmpty()) details.find { it.next == active }?.audio?.forEach { heard += language(it) }
-        val offered = details.filter { it.next != active }.flatMap { it.audio }.map(::language).toSet()
-        return languageSection(language.picked ?: language.profile?.takeIf { it != "original" }, heard, offered, ::pickAudio)
     }
 
     /**
@@ -934,7 +932,7 @@ open class ViewingActivity : Activity() {
         val settings = if (online) playbackSettings() else null
         return optionRows(source, sourceSummary(details, active),
             speedPanel(), quality, if (phone == null) appearanceMenu() else null, float, settings,
-            receiverCode?.let { code -> remoteRow(code, controllers.toList()) { decision(it, false) } },
+            host?.let { tv -> { connectPhone(tv) } }, host?.let { tv -> remoteRow(remotes, tv::forget) },
             picture = titleView?.let { picture().section(it) }, download = playerDownload?.row(), report = ::reportProblem)
     }
 
@@ -1004,11 +1002,10 @@ open class ViewingActivity : Activity() {
         online.seekTo(online.currentPosition + delta)
     }
 
-    private fun connect() {
-        if (ended) return
-        val hello = JSONObject().put("type", "host").put("household", session.getString("household"))
-            .put("attendees", session.getJSONArray("attendees"))
-        socket.connect(requireNotNull(token), hello.toString())
+    private fun connectPhone(tv: LiveHost) {
+        overlay.panel.close()
+        connecting?.close()
+        connecting = ConnectPhone(this, tv::invite)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -1099,6 +1096,12 @@ open class ViewingActivity : Activity() {
             else -> controls.state().also {
                 if (controls.player != null) {
                     it.put("sources", org.json.JSONArray(choices))
+                    prepared?.data?.optJSONArray("sourceDetails")?.let { details ->
+                        // Without the number, which the remote says itself.
+                        it.put("sourceNames", org.json.JSONArray(choices.map { next ->
+                            sourceSummary(details, next).orEmpty().removePrefix(sourceNumber(next)).removePrefix(" · ")
+                        }))
+                    }
                     episode?.report(it)
                     titleView?.player?.let { media -> it.put("playing", media.isPlaying) }
                     if (successor != null) it.put("hasNext", true)
@@ -1107,36 +1110,51 @@ open class ViewingActivity : Activity() {
         }
 
     internal open fun report() {
-        if (!ended && connected) socket.send(state().toString())
+        val tv = host?.takeIf { it.open && !ended } ?: return
+        tv.report(controlled, state())
     }
 
-    private fun decision(id: String, approve: Boolean) {
-        socket.send(JSONObject().put("type", if (approve) "approve" else "disconnect")
-            .put("controller", id).toString())
+    /** A phone came, left or was removed. What one asked for ends with its connection. */
+    private fun phonesChanged(next: List<Remote>) {
+        fun here(id: String) = next.any { it.id == id && it.connected }
+        remotes = next
+        if (::overlay.isInitialized) overlay.panel.renewList(PlayerOptions.label("remote"))
+        incoming?.takeIf { !here(it.controller) }?.let {
+            it.cancel()
+            incoming = null
+            report()
+            leaveUnlessCast()
+        }
+        if (handoff?.let { !here(it.controller) } == true) finish()
     }
 
-    private fun clearAccess() {
-        connected = false
-        receiverCode = null
-        pending.values.forEach { it.dismiss() }
-        pending.clear()
-        controllers.clear()
+    /** The title a phone sent with nothing playing (#3037): this player opened only for it. */
+    private val sent by lazy { original.optJSONObject("cast") }
+
+    /** Refused, or its phone left: there is nothing to go back to here. */
+    private fun leaveUnlessCast() {
+        if (sent != null && media == null && incoming == null) finish()
+    }
+
+    private fun playSent(film: String, item: JSONObject?) {
+        play(film, item)
+        item?.let { readSentName(film, it) }
     }
 
     private fun cast(frame: JSONObject) {
         val id = frame.optString("controller")
         val film = frame.getString("film")
         val item = castEpisode(frame)
-        // Older hosts sent no connection identity. They cannot switch profiles.
-        if (id.isEmpty()) return play(film, item)
-        if (id !in controllers || incoming != null) return
+        // Without the phone's identity it cannot switch profiles.
+        if (id.isEmpty()) return playSent(film, item)
+        if (remotes.none { it.id == id && it.connected } || incoming != null) return
         if (handoff != null && handoff?.controller != id) return
-        if (frame.getString("chooser") == chooser) return play(film, item)
+        if (frame.getString("chooser") == chooser) return playSent(film, item)
         val offer = CastHandoff(this, requireNotNull(token), original, frame)
         incoming = offer
         val version = generation
         if (nextEpisode.counting) nextEpisode.cancelCountdown()
-        offer.ask(chooser, decline = { incoming = null; report() }) {
+        offer.ask(chooser, decline = { incoming = null; report(); leaveUnlessCast() }) {
             if (generation != version || replacing) {
                 incoming = null
                 report()
@@ -1151,6 +1169,7 @@ open class ViewingActivity : Activity() {
                 castSession = JSONObject().put("household", original.getString("household"))
                     .put("attendees", JSONArray().put(offer.person)).put("chooser", offer.person)
                     .put("playbackProfile", offer.profile.getJSONObject("playbackProfile"))
+                item?.let { nameSent(film, it, offer.entry) }
                 beginTitle(film, item)
             }
             val current = controls.player
@@ -1160,23 +1179,18 @@ open class ViewingActivity : Activity() {
 
     internal fun receive(frame: JSONObject) {
         if (ended) return
-        val id = frame.optString("controller")
         when (frame.getString("type")) {
-            "hosting" -> {
-                connected = true
-                receiverCode = frame.getString("id").takeLast(4).uppercase()
-                report()
+            "remotes" -> phonesChanged(Remote.list(frame))
+            "opened" -> {
+                phonesChanged(Remote.list(frame))
+                // The last code ended with the connection it came by.
+                connecting?.renew()
             }
-            "request" -> {
-                val label = frame.getString("label") + " · " + id.takeLast(4).uppercase()
-                pending[id] = AlertDialog.Builder(this).setTitle("Permitir controle da TV?")
-                    .setMessage("$label\nConfira o código no aparelho. O acesso continua ao trocar de filme.")
-                    .setNegativeButton("Recusar") { _, _ -> pending.remove(id); decision(id, false) }
-                    .setPositiveButton("Permitir") { _, _ ->
-                        pending.remove(id)
-                        controllers[id] = label
-                        decision(id, true)
-                    }.setOnCancelListener { pending.remove(id); decision(id, false) }.show().cinemaDialog()
+            "invite" -> connecting?.show(frame)
+            "claimed" -> if (connecting?.spent(frame.getString("code")) == true) {
+                connecting?.close()
+                connecting = null
+                tell("${frame.getString("name")} conectado.")
             }
             "start" -> if (acceptsStart) ready.accept(frame, generation)?.let { cast(frame) }
             "source" -> {
@@ -1198,19 +1212,6 @@ open class ViewingActivity : Activity() {
                     "next" -> if (nextEpisode.offered) nextEpisode.start()
                         else if (controls.player != null) requestNext()
                 }
-            }
-            "left" -> {
-                pending.remove(id)?.dismiss()
-                controllers.remove(id)
-                if (incoming?.controller == id) { incoming?.cancel(); incoming = null; report() }
-                if (handoff?.controller == id) finish()
-            }
-            "closed" -> {
-                clearAccess()
-                incoming?.cancel()
-                incoming = null
-                if (handoff != null) return finish()
-                if (!frame.optBoolean("revoked")) main.postDelayed(::connect, 3000)
             }
             else -> if (!replacing) controls.receive(frame)
         }
@@ -1514,8 +1515,30 @@ open class ViewingActivity : Activity() {
         val season = frame.getInt("season")
         val number = frame.getInt("episode")
         return JSONObject().put("episode", frame.getString("episodeId")).put("season", season)
-            .put("number", number).put("title", frame.optString("episodeTitle", frame.getString("film")))
-            .put("code", "T${season}E$number")
+            .put("number", number).put("title", "").put("code", "T${season}E$number")
+    }
+
+    /** The series of the last episode a phone sent, by its id: the phone sends no names (ADR 0014). */
+    private var sentShow: Pair<String, String>? = null
+
+    /** [entry]: what the server calls the episode [item] of [film]. */
+    private fun nameSent(film: String, item: JSONObject, entry: JSONObject) {
+        val name = entry.getString("title")
+        sentShow = film to name
+        entry.optJSONObject("item")?.let { item.put("title", it.optString("title")) }
+        if (ended || titleId != film || episode?.id != item.getString("episode")) return
+        filmTitle = name
+        describeTitle()
+    }
+
+    /** Apart from the play, which does not wait for a name. */
+    private fun readSentName(film: String, item: JSONObject) {
+        val asked = JSONObject().put("household", original.getString("household"))
+            .put("attendees", original.getJSONArray("attendees")).put("film", film).put("episodeId", item.getString("episode"))
+        torrentWorker.execute {
+            val entry = runCatching { requests.castTitle(requireNotNull(token), asked, null) }.getOrNull() ?: return@execute
+            main.post { nameSent(film, item, entry) }
+        }
     }
 
     private fun play(id: String, item: JSONObject? = session.optJSONObject("episode")?.takeIf { id == session.optString("film") }) {
@@ -1547,7 +1570,7 @@ open class ViewingActivity : Activity() {
         filmTitle = if (item == null && isTelevision()) {
             (0 until films.length()).asSequence().map { films.getJSONObject(it) }
                 .firstOrNull { it.getString("id") == id }?.getString("title")
-        } else null
+        } else sentShow?.takeIf { item != null && it.first == id }?.second
         controls.prepared = null
         checkpoint = null
         unsaved = false
@@ -3154,8 +3177,8 @@ open class ViewingActivity : Activity() {
         ++generation
         main.removeCallbacksAndMessages(null)
         runCatching { getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(network) }
-        socket.close()
-        clearAccess()
+        connecting?.close()
+        host?.detach(controlled)
         controls.prepared = null
         worker.shutdown()
         if (::stage.isInitialized) releaseTitle()

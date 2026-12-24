@@ -351,7 +351,6 @@ const tvInput = input({
   household: 'casa',
   code: 'codigo',
   device: 'tv',
-  target: 'receptor',
   // Limpar (#3204): the devices it listed, by comma.
   unused: 'limpar',
 })

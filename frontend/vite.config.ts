@@ -272,7 +272,7 @@ export default defineConfig({
                 {
                   // Keep TV controls and preset fields with the household routes that use them.
                   name: 'household',
-                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|finder\/(?:casting|approval)\.tsx$)/,
+                  test: /\/(?:routes\/_owner\/(?:tv|casas\/(?:index|nova|\$casa\/index))\.tsx\?|ui\/(?:household(?:-deepl|-opensubtitles|-service-status)?|service-site-link|adjust|preset-fields-form)\.tsx$|ui\/approval-request\.ts$|finder\/approval\.tsx$)/,
                   priority: 7,
                 },
                 {
@@ -293,11 +293,11 @@ export default defineConfig({
                   priority: 20,
                 },
                 { name: 'startup', tags: ['$initial'], priority: 10 },
-                // These small server function references all depend only on
-                // the client entry. Avoid a separate request for each one.
+                // These small server function references, and the mark that
+                // follows one on a poster, all depend only on the client entry. Avoid a separate request for each one.
                 {
                   name: 'reads',
-                  test: /\/content\/(?:gallery|film-page|lists|import-actions)\.ts$/,
+                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark)|ui\/gallery-stamp)\.ts$/,
                   minSize: 0,
                 },
                 // Both public account entry points use the same login UI and
@@ -370,6 +370,14 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
+                // The head of a sheet and how it closes: a screen with the rating
+                // strip reads them before any sheet opens.
+                {
+                  name: 'sheet-parts',
+                  test: /\/ui\/ds\/sheet-(?:header\.tsx|behaviour\.ts)$/,
+                  minSize: 0,
+                  priority: 7,
+                },
                 // What Base UI's sheets (the Dialog, in the Friends screen) and the
                 // popovers, menus and comboboxes that load on demand (#2745) share:
                 // a chunk of its own, so a first popover on Início never fetches
@@ -416,9 +424,10 @@ export default defineConfig({
                 },
                 {
                   // The card of the last Sessão is on almost every Início (#2944):
-                  // in the same file, it costs no request of its own.
+                  // in the same file, it costs no request of its own. Nor does the
+                  // visitor's read, one line (#3034).
                   name: 'home',
-                  test: /\/routes\/index\.tsx\?|\/ui\/last-session\.tsx$/,
+                  test: /\/routes\/index\.tsx\?|\/ui\/last-session\.tsx$|\/content\/visitor-home\.ts$/,
                   priority: 8,
                   includeDependenciesRecursively: true,
                 },

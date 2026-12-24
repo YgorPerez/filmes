@@ -4,10 +4,10 @@ import { type ShelfScreen } from './app-screens'
 import { discoveryViewers, type Episode } from './client'
 import {
   playbackChooser,
+  playbackDetails,
   viewingSelection,
   type targetViewing,
 } from './handoff'
-import { type Film } from './screens'
 import { toast } from './toast'
 import { type App } from './use-app'
 
@@ -24,28 +24,6 @@ export function showViewing(
   if (opened.notice) toast(opened.notice)
   if (opened.viewing) watch(JSON.stringify(opened.viewing))
   else if (!opened.notice) toast('Não foi possível encontrar esse episódio.')
-}
-
-export function playbackDetails({
-  id,
-  title,
-  year,
-  synopsis,
-  genres,
-  runtimeMinutes,
-  imdbRating,
-  backdrop,
-}: Film) {
-  return {
-    id,
-    title,
-    year,
-    synopsis,
-    genres,
-    runtimeMinutes,
-    imdbRating,
-    backdrop,
-  }
 }
 
 /** Who watches from a shelf screen, its films and the play of one of them. */
@@ -83,7 +61,6 @@ export function shelfPlay(
     )
     return JSON.stringify({
       household,
-      target: screen.target,
       ...selection,
       downloadName: device.television ? undefined : primary.name,
       film: id,

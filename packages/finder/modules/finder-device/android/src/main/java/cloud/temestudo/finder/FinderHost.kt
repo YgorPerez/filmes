@@ -27,6 +27,9 @@ import java.lang.ref.WeakReference
 object FinderHost {
     @Volatile internal var device: WeakReference<DeviceModule>? = null
 
+    /** The activity in front, which the phone's remote acts on (#3036). */
+    @Volatile internal var shown: WeakReference<Activity>? = null
+
     internal fun reactContext(context: Context): ReactContext? =
         (context.applicationContext as? ReactApplication)?.reactHost?.currentReactContext
 }
@@ -40,7 +43,7 @@ internal class OnScreen(private val tell: (Boolean) -> Unit) : Application.Activ
         if (--shown == 0 && !activity.isChangingConfigurations) tell(false)
     }
     override fun onActivityCreated(activity: Activity, state: Bundle?) {}
-    override fun onActivityResumed(activity: Activity) {}
+    override fun onActivityResumed(activity: Activity) { FinderHost.shown = WeakReference(activity) }
     override fun onActivityPaused(activity: Activity) {}
     override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) {}
     override fun onActivityDestroyed(activity: Activity) {}
@@ -79,6 +82,12 @@ internal class FinderActivity : ReactActivityLifecycleListener {
         // The window's size after the landscape player (#2096): React Native 0.88 reads it from the activity itself.
         if (!activity.isTelevision()) {
             activity.navigationBarFollowsPage(root)
+            val window = activity.window
+            val callback = window.callback
+            window.callback = object : Window.Callback by callback {
+                override fun dispatchKeyEvent(event: KeyEvent) =
+                    VolumeKeys.open?.take(event) == true || callback.dispatchKeyEvent(event)
+            }
             return
         }
         // Android TV may move focus before React subscribes to the first row.

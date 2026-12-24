@@ -1,4 +1,9 @@
-import type { Filters, Group, Option } from './discovery'
+import {
+  excludeOf,
+  type Filters,
+  type Group,
+  type Option,
+} from './discovery.ts'
 import { EXPLORE_WORDS } from './explore-words.ts'
 import {
   clearFacet,
@@ -112,6 +117,14 @@ export const FILTER_LAYOUT_WORDS = {
   searchFailed: 'Não deu para buscar agora.',
 }
 
+/** What a filter says under its heading, on its page. */
+export const FILTER_HINTS: Readonly<Record<string, string>> = {
+  [field('services')]:
+    'Cada filme é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
+  oferta: 'Sem escolher, contam assinatura e grátis.',
+  [AGE_RATING_PARAM.include]: 'Filme sem classificação fica de fora.',
+}
+
 /** The lines with a page of their own; Tipo, Já vi and the Notas are whole
  * where they are. */
 const OPENS: readonly string[] = [
@@ -164,7 +177,7 @@ export function namedValues(
   names: readonly Option[],
 ) {
   const on = new Set(
-    [filters[group.key], group.exclude && filters[group.exclude]].flatMap(
+    [filters[group.key], filters[excludeOf(group) ?? '']].flatMap(
       (values) => values?.split(',') ?? [],
     ),
   )
@@ -303,6 +316,32 @@ export function openingOrder<T>(
     : [...late, ...values.filter((value) => !late.includes(value))]
 }
 
+/** A line as it was laid out: how wide each chip gets, and the room. */
+export type MeasuredLine = {
+  readonly widths: ReadonlyMap<string, number>
+  readonly room: number
+  readonly gap: number
+  /** The most lines the chips take. */
+  readonly lines: number
+}
+
+/** How many of `values`, in that order, the measured line shows. */
+export function fitting(values: readonly string[], measured: MeasuredLine) {
+  const { widths, room, gap, lines } = measured
+  let line = 1
+  let used = 0
+  for (const [i, value] of values.entries()) {
+    const width = widths.get(value) ?? 0
+    if (used > 0 && used + width > room) {
+      line++
+      used = 0
+      if (line > lines) return i
+    }
+    used += width + gap
+  }
+  return values.length
+}
+
 /** A line as Filtros opens, and how many of it are in view: all that is on
  * is, as far as it fits. `fits` says how many of an order do. */
 export function arrangeLine<T>(
@@ -317,6 +356,16 @@ export function arrangeLine<T>(
     if (room <= 0 || !order.slice(fit).some(isOn)) return { values: order, fit }
     room--
   }
+}
+
+/** The filters without the streaming services, which the count leaves out. */
+export function withoutServices(filters: Filters): Filters {
+  const {
+    [field('services')]: _,
+    [GALLERY_PARAMS.services.exclude]: __,
+    ...counted
+  } = filters
+  return counted
 }
 
 /** Whether anything is excluded: from then on, the line that explains the
