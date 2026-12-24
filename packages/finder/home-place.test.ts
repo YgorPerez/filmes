@@ -26,16 +26,6 @@ void test('the hero shows only the card the remote rests on, once (#3327)', (t) 
   assert.deepEqual(shown, ['ela'])
 })
 
-void test('going up to the hero before it rests shows the card she left at once', (t) => {
-  const { place, shown, wait } = hero(t)
-  place.onCard(card('ela'))
-  wait(50)
-  place.onHero(card('irlandes'))
-  assert.deepEqual(shown, ['ela'])
-  wait(1000)
-  assert.deepEqual(shown, ['ela'])
-})
-
 void test('a hero that left the page shows nothing more', (t) => {
   const { place, shown, stop, wait } = hero(t)
   place.onCard(card('ela'))
@@ -55,20 +45,10 @@ void test('Início comes back to the same card, shelf and scroll', () => {
     id: 'ela',
     row: 'leve',
     index: 4,
-    hero: false,
   })
   assert.equal(place.down(), 320)
   assert.equal(place.along('leve'), 210)
   assert.equal(place.along('para-voce'), 0)
-})
-
-void test('Início comes back to Assistir when she left from it, on its title', () => {
-  const place = homePlace()
-  place.onHero(card('irlandes'))
-  assert.deepEqual(place.last(), { ...card('irlandes'), hero: true })
-  place.onCard(card('ela', 3))
-  place.onHero(card('irlandes'))
-  assert.deepEqual(place.last(), { ...card('ela', 3), hero: true })
 })
 
 void test('another person starts at the top', () => {

@@ -898,8 +898,10 @@ await test('Início opens on the title she left, in its shelf (#3327)', () => {
     const opens = openingTitle(rows, at)
     return opens && opens.row + '/' + opens.film.id
   }
-  // The first time, the recommendation.
-  assert.equal(on(), 'para-voce/b')
+  // The first time, the first card of the page: Continuar assistindo, or Para
+  // você with nothing to continue (#3421).
+  assert.equal(on(), 'continuar/a')
+  assert.equal(openingTitle(rows.slice(1))?.film.id, 'b')
   assert.equal(on({ id: 'a', row: 'leve', index: 0 }), 'leve/a')
   // The title left its shelf: the one that took its place there.
   assert.equal(on({ id: 'x', row: 'para-voce', index: 1 }), 'para-voce/a')

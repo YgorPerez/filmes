@@ -8,6 +8,7 @@ import { Pressable, ScrollView, View } from 'react-native'
 import type { CardMarks } from './card-marks'
 import { CARD_MENU, importedFrom } from './card-menu-words'
 import { RING } from './focus-ring'
+import { useTrailerOf, type TrailerSwitch } from './hero-trailer'
 import { cardActions } from './home'
 import type { ViewNode } from './native-refs'
 import { useColors } from './palette'
@@ -19,6 +20,7 @@ import type { Film } from './screens'
 import { StarScale } from './star-scale'
 import { theme } from './theme'
 import { TITLE_PAGE } from './title-page'
+import { TRAILER_PLAY } from './trailer'
 import { landFocus } from './tv-focus'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
@@ -46,6 +48,8 @@ type CardMenuProps = {
   remove?: () => void
   /** None for a profile that cannot mark. */
   marks?: CardMarks
+  /** The trailer in the TV's hero, which has no button (#3421). */
+  trailers?: TrailerSwitch
   /** The card. */
   children: (hold: Hold) => ReactNode
 }
@@ -184,9 +188,11 @@ function Options({
   resume,
   remove,
   marks,
+  trailers,
   close,
 }: OptionsProps) {
   const actions = cardActions(film, row)
+  const trailer = useTrailerOf(film.id, trailers)
   const undo = marks?.undo(film)
   const { busy, notice, say } = useSay()
   const [listing, setListing] = useState(false)
@@ -278,6 +284,12 @@ function Options({
       {remove && (
         <Button focusable onPress={leave(remove)}>
           <Text>{REMOVE_CONTINUE.remove}</Text>
+        </Button>
+      )}
+      {/* The last: it may come with the sheet open, and moves nothing. */}
+      {trailer && (
+        <Button focusable onPress={trailer.toggle}>
+          <Text>{trailer.stopped ? TRAILER_PLAY.on : TRAILER_PLAY.off}</Text>
         </Button>
       )}
       {/* The TV has Back. */}

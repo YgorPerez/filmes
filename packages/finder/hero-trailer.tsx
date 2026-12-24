@@ -1,8 +1,14 @@
 // The trailer in the TV's hero (#2971, map #2937, D6), the site's
 // `ds/hero-trailer.tsx`: over the picture and under the dark, muted, after a
 // still moment, and gone while the player or another app is in front. The
-// remote never lands on it. The phone has none.
-import { useEffect, useState, type ReactNode } from 'react'
+// remote never lands on it: on Início, the card's sheet stops it (#3421). The
+// phone has none.
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { AccessibilityInfo, AppState, View } from 'react-native'
 import { FinderDevice, TrailerView } from './device'
 import { trailerStart } from './home'
@@ -68,6 +74,44 @@ export function useHeroTrailer(film: Film, tv: boolean) {
       ? () => set({ film: film.id, loud: false, stopped: !stopped })
       : undefined,
   }
+}
+
+type HeroTrailer = ReturnType<typeof useHeroTrailer>
+
+/** What Início's hero says of its trailer to the shelves under it, which it
+ * draws nothing of (#3421). */
+export function trailerSwitch() {
+  let now: { id: string; trailer: HeroTrailer } | undefined
+  const listeners = new Set<() => void>()
+  return {
+    now: () => now,
+    say: (id: string, trailer: HeroTrailer) => {
+      now = { id, trailer }
+      for (const listener of listeners) listener()
+    },
+    listen: (listener: () => void) => {
+      listeners.add(listener)
+      return () => {
+        listeners.delete(listener)
+      }
+    },
+  }
+}
+
+export type TrailerSwitch = ReturnType<typeof trailerSwitch>
+
+const silent = () => () => undefined
+const nothing = () => undefined
+
+/** What the sheet of `film` can do with the trailer in the hero: none unless
+ * it is that title's and has played. */
+export function useTrailerOf(film: string, from?: TrailerSwitch) {
+  const hero = useSyncExternalStore(
+    from?.listen ?? silent,
+    from?.now ?? nothing,
+  )
+  if (hero?.id !== film || !hero.trailer.stop) return
+  return { stopped: hero.trailer.stopped, toggle: hero.trailer.stop }
 }
 
 /** The player, unseen until it plays. */
