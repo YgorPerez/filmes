@@ -102,6 +102,8 @@ test(
     await page.keyboard.press('Tab')
     await expect(another(page)).toBeFocused()
     await page.keyboard.press('Enter')
+    // The player has the focus the notice had, with its keys.
+    await expect(video.locator('..')).toBeFocused()
     await expect(video).toHaveAttribute('src', /audio-tracks\.mkv$/)
     await expectMoving(video)
     expect(

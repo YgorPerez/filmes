@@ -9,6 +9,7 @@ import { useCallback, useId } from 'react'
 import { FinderLink } from './continue-in-app'
 import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
+import { frameClass } from './player-frame'
 
 // Before the film plays in another language than hers (#3319): in the picture's place, what happened and what she can do.
 // The frame grows with it on a phone (`ASKING`), so nothing is cut or scrolls inside: the picture's shape is on a box
@@ -53,13 +54,14 @@ export function AskFirstNotice({
         <Backdrop src={backdrop} />
       </div>
       <div className="col-start-1 row-start-1 aspect-video w-full" />
-      <section
+      <dialog
+        open
         ref={focus}
         role="alertdialog"
         aria-labelledby={id + 'title'}
         aria-describedby={id + 'why'}
         tabIndex={-1}
-        className="relative z-40 col-start-1 row-start-1 flex justify-self-center max-w-page flex-col items-center gap-group p-gutter text-center outline-none"
+        className="relative z-40 col-start-1 row-start-1 flex justify-self-center max-w-page flex-col items-center gap-group bg-transparent p-gutter text-center text-fg outline-none"
       >
         <div className="flex flex-col gap-1">
           <h2 id={id + 'title'} className="text-title-m text-balance">
@@ -91,7 +93,41 @@ export function AskFirstNotice({
             </AppLink>
           )}
         </div>
-      </section>
+      </dialog>
     </>
   )
+}
+
+/** What the player shows on its frame while it asks: the notice, in place of
+ * the loading screen and the controls. A preview never asks. */
+export function askingOver(
+  asked: Asked | undefined,
+  {
+    preview,
+    frame,
+    backdrop,
+  }: {
+    preview: boolean
+    frame: HTMLElement | null
+    backdrop?: string | null
+  },
+) {
+  if (preview || !asked) return { frameClass, controls: !preview }
+  return {
+    frameClass: frameClass + ASKING,
+    controls: false,
+    notice: (
+      <AskFirstNotice
+        backdrop={backdrop}
+        asked={{
+          ...asked,
+          choose(choice) {
+            asked.choose(choice)
+            // The notice goes, with the focus it had.
+            frame?.focus({ preventScroll: true })
+          },
+        }}
+      />
+    ),
+  }
 }

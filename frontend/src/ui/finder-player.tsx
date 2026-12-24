@@ -4,8 +4,8 @@ import { FinderLink } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
 import { episodeLine, watchLoading } from './player-loading'
-import { ASKING, AskFirstNotice } from './ask-first-notice'
-import { frameClass, reveal, tap } from './player-frame'
+import { askingOver } from './ask-first-notice'
+import { reveal, tap } from './player-frame'
 import { PlayerLoading, Searching, type Wait } from './player-loading-screen'
 import { openStorage } from './billboard-marks'
 import {
@@ -2518,12 +2518,16 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
   const picture = usePicture(props.film)
   const { source, player, details } = props
   const preview = player.replacement?.source === source
-  const asked = preview ? undefined : player.askedFirst
   const { video, ref } = useVideo(player, source)
   const [frame, setFrame] = useState<HTMLElement | null>(null)
   const styled = useStyledChoice(props, video, source, props.profile)
   const language = styled.styled[styled.chosen ?? -1]?.language
   const look = useLook(props)
+  const asking = askingOver(player.askedFirst, {
+    preview,
+    frame,
+    backdrop: details?.backdrop,
+  })
   const { step, drawing } = useLoading(video)
   useDrawnStart(video, drawing, player.recovered)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
@@ -2545,7 +2549,7 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
           hidden={preview}
           data-player={preview ? undefined : true}
           data-theme="dark"
-          className={asked ? frameClass + ASKING : frameClass}
+          className={asking.frameClass}
         >
           <Media
             {...props}
@@ -2554,20 +2558,8 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
             attach={preview ? preload : ref}
           />
           {drawing && <DrawnCanvas drawing={drawing} picture={picture.value} />}
-          {asked && (
-            <AskFirstNotice
-              backdrop={details?.backdrop}
-              asked={{
-                ...asked,
-                choose(choice) {
-                  asked.choose(choice)
-                  // The notice goes, with the focus it had.
-                  frame?.focus({ preventScroll: true })
-                },
-              }}
-            />
-          )}
-          {!preview && !asked && (
+          {asking.notice}
+          {asking.controls && (
             <>
               <Subtitles
                 video={video}
