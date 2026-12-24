@@ -48,9 +48,6 @@ export const ASK_FILM = {
   rows: ROWS,
   /** The second choice, once Anime is chosen (#3190). */
   animeKind: 'Anime em série ou em filme?',
-  moodHint: 'Toque uma vez para querer, duas para evitar, três para limpar.',
-  /** The TV's: its remote presses OK. */
-  moodRemoteHint: 'OK uma vez para querer, duas para evitar, três para limpar.',
   words: 'Em uma frase',
   /** The chip that opens the minutes field. */
   otherTime: 'outra',

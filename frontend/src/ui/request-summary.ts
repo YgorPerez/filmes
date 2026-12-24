@@ -1,25 +1,15 @@
 import { SAVE_REFUSALS } from '@filmes/finder/words'
-import { DEFAULT_SIZE, sessionListState } from '#/content/request-fields'
+import { sessionListState } from '#/content/request-fields'
 import { LIST_FILTERS } from './gallery-query'
 import type { KeyboardEvent } from 'react'
 import { type FeedbackRefusal } from '#/content/session-request'
-import {
-  DEFAULT_SESSION_OFFERS,
-  PRESENT_CHILD,
-  SESSION_OFFERS,
-  UNSEEN_SHOWN,
-  type SessionOffer,
-  type SessionRequestForm,
-} from '#/content/request-form'
+import type { SessionRequestForm } from '#/content/request-form'
 import {
   SESSION_PARAMS,
   fieldsOf,
-  listStateOf,
-  ORIGIN_GROUPS,
   LIST_GROUPS,
   listFieldsOf,
 } from '#/content/gallery-search'
-import { activeFilters } from './ds/filter-state'
 import { SESSIONS } from './billboard-lines'
 import type {
   PanelSlider,
@@ -27,16 +17,24 @@ import type {
   TagMatch,
   SeenReaction,
 } from '@filmes/engine'
-import { capitalized, DJ_PANEL } from './household-settings'
 import { WATCH } from '@filmes/finder/watch-offers'
+import { ASK_FILM } from '@filmes/finder/ask-words'
+import { CYCLE_WORDS } from '@filmes/finder/filter-cycle'
 import {
-  ASK_FILM,
-  ASK_ROWS,
-  kindLine,
-  kindOfFields,
-  timeOf,
-  type AskRow,
-} from '@filmes/finder/ask-words'
+  OFFER_WORDS,
+  ONLY_MOODS,
+  ONLY_OURS_WORDS,
+} from '@filmes/finder/ask-fields'
+import {
+  askRowLines as rowLines,
+  durationOf,
+  kindIn as kindOf,
+  listSizeOf as sizeOf,
+  movedSteps,
+  requestLine,
+  type NightExtras,
+  type RowContext,
+} from '@filmes/finder/ask-lines'
 import { TELL } from '@filmes/finder/tell'
 import type { SessionLinkView } from '#/platform/session-link'
 import { openStorage } from './billboard-marks'
@@ -44,21 +42,6 @@ import { listed as inWords } from './dates'
 
 // What a Programa (#402) or a Casa's Padrões (#489) mark, in one line, as the bar says the night: "leve, pra rir ·
 // nada assustador · com criança". A Casa's Painel steps (#505) lead it, as the Painel's line has them.
-
-/** The label of each slider's step off its default ("Desconhecido"), in
- * the Painel's order. */
-export function movedSteps(
-  sliders: readonly PanelSlider[],
-  steps: Readonly<Record<string, number>> | undefined,
-): string[] {
-  return sliders.flatMap((slider) => {
-    const step = steps?.[slider.name] ?? slider.defaultStep
-    const label = slider.steps[step - 1]?.label
-    return step === slider.defaultStep || label === undefined
-      ? []
-      : [capitalized(label)]
-  })
-}
 
 /** The fields a Programa or a Casa marks. */
 type PresetSummaryFields = {
@@ -77,15 +60,6 @@ type PresetSummaryFields = {
   readonly onlyOurs?: object
   /** The Painel's steps off the default, by slider (#505). */
   readonly panel?: Readonly<Record<string, number>>
-}
-
-/** "até 2h", "pelo menos 1h30" (#540), "de 1h30 a 2h"; null with no
- * minutes. */
-const durationOf = (max: number | undefined, min?: number) => {
-  const [most, least] = [timeOf(max), timeOf(min)]
-  if (most && least) return `de ${least} a ${most}`
-  if (least) return `pelo menos ${least}`
-  return most && `até ${most}`
 }
 
 /** What a Programa marks, as the bar says the night: the Painel's steps
@@ -172,12 +146,11 @@ export const REQUEST_WORDS = {
   /** The Climas' one list and its switch (#1580). */
   clima: {
     chips: 'Climas',
-    hint: ASK_FILM.moodHint,
+    hint: CYCLE_WORDS.hint,
     stateOf: (mood: string, state: 'include' | 'exclude') =>
       state === 'include' ? mood : `nada de ${mood}`,
-    only: 'Só esses climas',
-    onlyHint: (moods: readonly string[]) =>
-      `Fica só o que for ${inWords(moods, 'ou')}.`,
+    only: ONLY_MOODS.title,
+    onlyHint: ONLY_MOODS.hint,
     /** The line with the switch on: "só leve e pra rir". */
     onlyLine: (moods: readonly string[]) => `só ${inWords(moods)}`,
   },
@@ -187,37 +160,7 @@ export const REQUEST_WORDS = {
   /** "anos 90", "anos 2000": the Galeria's word too (#1556). */
   decade: LIST_FILTERS.decadeOf,
   rating: 'Nota no IMDb',
-  /** The Galeria's filters of Mais ajustes (#1531). */
-  gallery: {
-    offers: 'O que conta no serviço',
-    offersHint:
-      'Vale para os serviços escolhidos acima. Sem escolher, contam assinatura e grátis.',
-    offerNames: {
-      assinatura: 'Assinatura',
-      gratis: 'Grátis ou com anúncios',
-      aluguel: 'Aluguel',
-      compra: 'Compra',
-    },
-    offersLine: (offers: readonly string[]) => {
-      const words: Readonly<Record<string, string>> = {
-        assinatura: 'assinatura',
-        gratis: 'grátis',
-        aluguel: 'aluguel',
-        compra: 'compra',
-      }
-      const said = offers.map((offer) => words[offer] ?? offer)
-      return `conta ${inWords(said)}`
-    },
-    topRated: 'Só os 250 de maior nota no IMDb',
-    topRatedLine: 'os 250 de maior nota',
-    ageRating: 'Classificação indicativa',
-    ageRatingHint: 'Título sem classificação fica de fora.',
-    ageRatingAny: 'Tanto faz',
-    ageRatingOf: (badge: string) =>
-      badge === 'L' ? 'Livre' : `Até ${badge} anos`,
-    ageRatingLine: (badge: string) =>
-      badge === 'L' ? 'só livres' : `classificação até ${badge}`,
-  },
+  gallery: OFFER_WORDS,
 } as const
 
 /** Enter in a field of O que assistir? never opens the Session half filled: in
@@ -239,243 +182,14 @@ export function askEnter(event: KeyboardEvent<HTMLFormElement>) {
       ?.click()
 }
 
-// The Década of O que assistir?'s Gênero e época (#1506, #1531, map #1503) is the list filters' decades
-// (`filters.include.decades` and `exclude`, #988), the Galeria's three-state chips (#1556). Here, how the summary
-// says the ones included.
 
-const short = (decade: number) =>
-  decade < 2000 ? String(decade).slice(2) : String(decade)
 
-/** The decades as the summary says them: "anos 80", "anos 80 e 90",
- * "anos 70, 80 e 2000"; null with none. */
-export function decadesLine(decades: readonly number[]): string | null {
-  const sorted = [...decades].sort((a, b) => a - b)
-  if (sorted.length === 0) return null
-  if (sorted.length === 1) return REQUEST_WORDS.decade(sorted[0] as number)
-  const words = sorted.map(short)
-  return `anos ${inWords(words)}`
-}
 
-const number = (n: number) => n.toLocaleString('pt-BR')
 
-export const ADJUST = {
-  /** A value the filters take out. */
-  excluded: (label: string) => `sem ${label}`,
-  /** What the Grupo holds that the bar's night does not say: how
-   * many films, the Regra and the Série na ordem, off their defaults. */
-  listOf: (n: number) => `lista de ${number(n)}`,
-  rules: { media: 'pela média', de: 'pelo gosto de uma Pessoa' },
-  seriesOrders: {
-    todos: 'série: só com todos os anteriores vistos',
-    'tanto-faz': 'série em qualquer ordem',
-  },
-  /** The people's group. */
-  people: 'Com um diretor ou ator?',
-  /** The services' group, under Só o que temos (#1645): not the step's
-   * question again. */
-  services: 'Só nestes serviços',
-  /** Over groups whose chips only mark and unmark. */
-  includeHint: 'Um toque marca, outro desmarca.',
-} as const
 
-// The Grade de sementes's words (#499, map #455).
-
-/** "A", "A e B", "A, B e C". */
-const joined = (items: readonly string[]) =>
-  items.length <= 1
-    ? (items[0] ?? '')
-    : `${items.slice(0, -1).join(', ')} e ${items.at(-1) ?? ''}`
-
-export const SEED_GRID = {
-  /** The title and who is missing, by what the night is of (#531, #3190). */
-  kinds: {
-    film: {
-      title: 'Filmes como o de hoje',
-      noAttendees: 'Marque quem vai assistir para ver os filmes.',
-    },
-    show: {
-      title: 'Séries como a de hoje',
-      noAttendees: 'Marque quem vai assistir para ver as séries.',
-    },
-    anime: {
-      title: 'Animes como o de hoje',
-      noAttendees: 'Marque quem vai assistir para ver os animes.',
-    },
-  },
-  lead: 'Toque nos que têm a cara da noite: a lista vem parecida com eles.',
-  /** The row of the picks above the grid. */
-  chosen: (count: number) => `Sua escolha · ${count}`,
-  /** The remove badge, for the screen reader. */
-  remove: (label: string) => `Desmarcar ${label}`,
-  /** Under a tile no Presente has seen: "novo pra você" when she is
-   * alone (#966). */
-  newTo: (solo: boolean) => (solo ? 'Novo pra você' : 'Novo pra vocês'),
-  full: (max: number) =>
-    `Você escolheu ${max}, o máximo. Desmarque um para trocar.`,
-  /** The filter row over the grid (#1582), for the screen reader. */
-  filters: 'Filtrar os títulos',
-  /** Já vi's toggle: seen by anyone in Quem. */
-  seenLabel: 'Alguém de quem vai assistir já viu?',
-  /** Já vi's "either" state, short: the row keeps one line (#1646). */
-  seenAny: 'Todos',
-  /** The line over the tiles, by Já vi's state (#1646). */
-  seenHint: {
-    any: 'Vistos ou não por quem vai assistir.',
-    seen: 'O que alguém de quem vai assistir já viu.',
-    unseen: 'O que ninguém de quem vai assistir viu.',
-  },
-  /** A closed Gênero or Década chip: the value on, and how many more
-   * (#1646). */
-  chip: (first: string, more: number) =>
-    more === 0 ? first : `${first} +${more}`,
-  /** No tile with the filters on; `seen` while Já vi is on. */
-  empty: (seen: boolean) =>
-    seen
-      ? 'Ninguém de quem vai assistir viu um título com esses filtros.'
-      : 'Nenhum título com esses filtros.',
-  loading: 'Carregando…',
-  /** The panel's summary line. */
-  summary: (labels: readonly string[]) => `parecidos com ${joined(labels)}`,
-} as const
-
-// The Restrições a request form asks for so far, read from its fields: the night on the bar by Recomendar (#272) and
-// the summary's lines (#1531).
-
-/** A text field's value; a file (none here) is no text. */
-const fieldText = (data: FormData, name: string): string => {
+const text = (data: FormData, name: string) => {
   const value = data.get(name)
-  return typeof value === 'string' ? value : ''
-}
-
-/** The words of a list field ("assustador, tenso"). */
-const listed = (data: FormData, name: string) =>
-  fieldText(data, name)
-    .split(',')
-    .map((word) => word.trim())
-    .filter((word) => word !== '')
-
-/** A filter's value by its name in the sheet, or null when the page does
- * not have it (a person a search found). */
-export type FilterLabel = (group: string, value: string) => string | null
-
-/** The list filters but the Climas: each one named, as the steps say it
- * ("Drama", "sem Terror"), when `label` knows it (#1239), and the rest
- * counted. */
-function filtersOf(
-  lists: ReturnType<typeof listStateOf>,
-  label: FilterLabel | undefined,
-): string[] {
-  const on = activeFilters(lists).filter((f) => f.group !== 'moods')
-  const named: string[] = []
-  let unnamed = 0
-  for (const filter of on) {
-    const name = label?.(filter.group, filter.value) ?? null
-    if (name === null) unnamed += 1
-    else named.push(filter.state === 'exclude' ? ADJUST.excluded(name) : name)
-  }
-  return unnamed > 0 ? [...named, SESSIONS.form.night.filters(unnamed)] : named
-}
-
-/** The Galeria's filters of O que assistir?'s steps (#1531), each as the
- * night says it, or null: the offers that count with a service, "Os 250
- * de maior nota" and the "Classificação indicativa". */
-function galleryParts(data: FormData) {
-  const { gallery } = REQUEST_WORDS
-  const offers = data
-    .getAll('oferta')
-    .map(String)
-    .filter((offer): offer is SessionOffer => offer in SESSION_OFFERS)
-  const service =
-    Object.keys(listStateOf(fieldsOf(data), SESSION_PARAMS).services ?? {})
-      .length > 0
-  const plain =
-    !service ||
-    offers.length === 0 ||
-    offers.join() === DEFAULT_SESSION_OFFERS.join()
-  const rating = fieldText(data, 'classificacao')
-  return {
-    offers: plain ? null : gallery.offersLine(offers),
-    topRated: data.get('maior-nota') === 'sim' ? gallery.topRatedLine : null,
-    ageRating: rating === '' ? null : gallery.ageRatingLine(rating),
-  }
-}
-
-function detailLimits(data: FormData): (string | null)[] {
-  const { night } = SESSIONS.form
-  const filled = (name: string) => fieldText(data, name).trim() !== ''
-  const child = fieldText(data, 'crianca') || fieldText(data, PRESENT_CHILD)
-  const year = (name: string) =>
-    filled(name) ? Number(fieldText(data, name)) : null
-  const [since, until] = [year('desde'), year('ate')]
-  const triggers = listed(data, 'gatilhos')
-  const votes = fieldText(data, 'votos-minimos')
-  return [
-    child === '' ? null : night.child(child),
-    since === null && until === null ? null : night.years(since, until),
-    filled('idioma') ? night.language(fieldText(data, 'idioma').trim()) : null,
-    triggers.length > 0 ? night.triggers(triggers) : null,
-    votes === '' ? null : night.minVotes(Number(votes)),
-    ...Object.values(galleryParts(data)),
-  ]
-}
-
-function viewingLimits(data: FormData) {
-  const { night } = SESSIONS.form
-  return [
-    data.has('sem-lento') ? night.noSlow : null,
-    data.has('sem-violencia') ? night.noViolence : null,
-    data.has('sem-tristeza') ? night.noSad : null,
-    data.has(UNSEEN_SHOWN) && data.get('sem-ja-visto') !== 'sim'
-      ? night.seenToo
-      : null,
-    data.has('so-das-listas') ? night.watchlistOnly : null,
-    data.get('so-o-que-temos') === 'sim' ? night.onlyOurs : null,
-  ]
-}
-
-/** The Restrições the form asks for so far, as the Cartaz's label says
- * them (#272), each one named (#1103); the filters named by `label`, or
- * counted. Without `withLists`, the list filters stay out: the steps
- * name each one themselves (#1531). */
-function limitsOf(
-  data: FormData,
-  {
-    withLists = true,
-    label,
-  }: { withLists?: boolean; label?: FilterLabel } = {},
-): string[] {
-  const { night } = SESSIONS.form
-  const noMoods = data.getAll('sem-climas').map(String)
-  const onlyMoods = data.getAll('so-climas').map(String)
-  const rating = fieldText(data, 'nota-minima')
-  const lists = listStateOf(fieldsOf(data), SESSION_PARAMS)
-  return [
-    rating === '' ? null : night.minRating(Number(rating)),
-    withLists && onlyMoods.length > 0 ? night.onlyMoods(onlyMoods) : null,
-    withLists && noMoods.length > 0 ? night.noMoods(noMoods) : null,
-    ...viewingLimits(data),
-    ...detailLimits(data),
-    ...(withLists ? filtersOf(lists, label) : []),
-  ].filter((item): item is string => item !== null)
-}
-
-// What the request's form says in words: the pieces of the night line by Recomendar and of the summary, read from the
-// form's data.
-
-/** The count, the Regra and the Série na ordem off their defaults. */
-function choicesOf(data: FormData): string[] {
-  const text = (name: string) => {
-    const value = data.get(name)
-    return typeof value === 'string' ? value.trim() : ''
-  }
-  const count = Number(text('quantos'))
-  const rule = text('regra') as keyof typeof ADJUST.rules
-  const series = text('serie') as keyof typeof ADJUST.seriesOrders
-  return [
-    count > 0 && count !== DEFAULT_SIZE ? ADJUST.listOf(count) : null,
-    ADJUST.rules[rule] ?? null,
-    ADJUST.seriesOrders[series] ?? null,
-  ].filter((item): item is string => item !== null)
+  return typeof value === 'string' ? value : undefined
 }
 
 /** The Presentes the form holds: the chips marked, and never the select
@@ -486,204 +200,21 @@ export const presentOf = (data: FormData) =>
     .map(String)
     .filter((slug) => slug !== '')
 
-/** What the night line says besides the form's own fields: the Painel's
- * steps and tags and the films of "Parecido com", which live in the page's
- * state (#1166). */
-export type NightExtras = {
-  steps: readonly string[]
-  tags: readonly string[]
-  similar: readonly string[]
-  /** The list filters' names (#1239); without it, they are counted. */
-  label?: FilterLabel
-}
-
 /** The kind the form asks. */
 export const kindIn = (data: FormData | null) =>
-  data ? kindOfFields(text(data, 'tipo'), text(data, 'anime')) : {}
+  data ? kindOf(fieldsOf(data)) : {}
 
-/** "série", "anime, filme"; null for films, the default. */
-const kindSaid = (data: FormData) => {
-  const asked = kindIn(data)
-  return asked.kind || asked.anime ? kindLine(asked).toLowerCase() : null
-}
+/** The films the form asks: its "Quantos títulos", or the default. */
+export const listSizeOf = (data: FormData | null) =>
+  sizeOf(data ? text(data, 'quantos') : undefined)
 
-/** What the form asks besides who: the kind, the Climas (on the page
- * since #933), the duration, the Painel and the tags off their default and the
- * Restrições, as the request line would say them. */
-export function requestOf(data: FormData, extras: NightExtras): string[] {
-  return [
-    kindSaid(data),
-    ...data.getAll('climas').map(String),
-    durationOf(Number(data.get('duracao')), Number(data.get('duracao-min'))),
-    ...extras.steps,
-    ...extras.tags,
-    extras.similar.length > 0 ? SEED_GRID.summary(extras.similar) : null,
-    ...limitsOf(data, extras.label ? { label: extras.label } : {}),
-    ...choicesOf(data),
-  ].filter((item): item is string => item !== null)
-}
+/** What the form asks besides who, as the request line says it. */
+export const requestOf = (data: FormData, extras: NightExtras) =>
+  requestLine(fieldsOf(data), extras)
 
-/** What the rows' lines need besides the form. */
-type MoreContext = {
-  label?: FilterLabel
-  /** The Painel's steps off their default, as the bar says them. */
-  panel?: readonly string[]
-  /** The tag picker's chips, as the bar says them. */
-  tags?: readonly string[]
-  /** The Programa that filled the request, while it still holds. */
-  preset?: string
-}
-
-const text = (data: FormData, name: string) => {
-  const value = data.get(name)
-  return typeof value === 'string' ? value.trim() : ''
-}
-
-/** The list filters of `groups` as the Galeria names them ("Drama",
- * "sem Terror"); the ones the page has no name for, counted. */
-function filtersIn(
-  data: FormData,
-  groups: readonly string[],
-  context: MoreContext,
-): string[] {
-  const wanted = new Set(groups)
-  const on = activeFilters(listStateOf(fieldsOf(data), SESSION_PARAMS)).filter(
-    (filter) => wanted.has(filter.group),
-  )
-  const named: string[] = []
-  let unnamed = 0
-  for (const filter of on) {
-    const name = context.label?.(filter.group, filter.value) ?? null
-    if (name === null) unnamed += 1
-    else if (filter.group === 'moods')
-      // The Clima's words (#1556): "só leve", "nada de assustador".
-      named.push(LIST_FILTERS.sessionMoodOf(name, filter.state))
-    else named.push(filter.state === 'exclude' ? ADJUST.excluded(name) : name)
-  }
-  return unnamed > 0 ? [...named, SESSIONS.form.night.filters(unnamed)] : named
-}
-
-function limitsLine(data: FormData): string[] {
-  const { night } = SESSIONS.form
-  const child = text(data, 'crianca') || text(data, PRESENT_CHILD)
-  const rating = text(data, 'nota-minima')
-  const votes = text(data, 'votos-minimos')
-  const triggers = text(data, 'gatilhos')
-    .split(',')
-    .map((t) => t.trim())
-    .filter((t) => t !== '')
-  const unseen = data.get('sem-ja-visto') === 'sim'
-  return [
-    // On by default, and named when on (#1556): the line never says
-    // "tanto faz" with a chip on.
-    data.has(UNSEEN_SHOWN) ? (unseen ? night.unseen : night.seenToo) : null,
-    data.has('sem-tristeza') ? night.noSad : null,
-    data.has('sem-lento') ? night.noSlow : null,
-    data.has('sem-violencia') ? night.noViolence : null,
-    child === '' ? null : night.child(child),
-    rating === '' ? null : night.minRating(Number(rating)),
-    votes === '' ? null : night.minVotes(Number(votes)),
-    triggers.length > 0 ? night.triggers(triggers) : null,
-    data.has('so-das-listas') ? night.watchlistOnly : null,
-  ].filter((item): item is string => item !== null)
-}
-
-/** The decades and the years. */
-function eraLine(data: FormData): string[] {
-  const year = (name: string) =>
-    text(data, name) === '' ? null : Number(text(data, name))
-  const [since, until] = [year('desde'), year('ate')]
-  const state = listStateOf(fieldsOf(data), SESSION_PARAMS)
-  const decades = Object.entries(state.decades ?? {})
-    .filter(([, side]) => side === 'include')
-    .map(([decade]) => Number(decade))
-  const excluded = Object.entries(state.decades ?? {})
-    .filter(([, side]) => side === 'exclude')
-    .map(([decade]) => ADJUST.excluded(REQUEST_WORDS.decade(Number(decade))))
-  return [
-    decadesLine(decades),
-    ...excluded,
-    since === null && until === null
-      ? null
-      : SESSIONS.form.night.years(since, until),
-  ].filter((item): item is string => item !== null)
-}
-
-export { ORIGIN_GROUPS }
-
-/** Época, origem e prêmios: the decades and years, country, language, prize, curated list,
- * saga, credits, the top 250 and the Classificação indicativa. */
-function originLine(data: FormData, context: MoreContext): string[] {
-  const { topRated, ageRating } = galleryParts(data)
-  return [
-    ...eraLine(data),
-    ...filtersIn(data, ORIGIN_GROUPS, context),
-    ...[topRated, ageRating].filter((line) => line !== null),
-  ]
-}
-
-/** Frase ou Programa: her words, and the Programa that still holds. */
-function phraseLine(data: FormData, { preset }: MoreContext): string[] {
-  const words = text(data, 'pedido')
-  return [words && `“${words}”`, preset ?? ''].filter((item) => item !== '')
-}
-
-/** What each row holds, as the form has it, an item each. */
-function rowItems(
-  data: FormData,
-  context: MoreContext,
-): Record<AskRow, readonly string[]> {
-  const least = durationOf(undefined, Number(data.get('duracao-min')))
-  return {
-    limites: [...limitsLine(data), ...(least ? [least] : [])],
-    origem: originLine(data, context),
-    tags: [
-      ...(context.tags ?? []),
-      ...filtersIn(data, ['tags'], context).filter((tag) =>
-        tag.startsWith(ADJUST.excluded('')),
-      ),
-    ],
-    ajuste: [...(context.panel ?? []), ...choicesOf(data)],
-    frase: phraseLine(data, context),
-  }
-}
-
-const joinedItems = (items: readonly string[]) =>
-  items.length === 0 ? null : items.join(' · ')
-
-/** The rows of O que assistir? and Editar o pedido (#2956, #3191): what each
- * holds, null with nothing set in it. "Só o que ninguém viu" comes on,
- * so it is said; the shortest time is a limit here. */
-export function askRowLines(
-  data: FormData,
-  context: MoreContext,
-): Record<AskRow, string | null> {
-  const items = rowItems(data, context)
-  return Object.fromEntries(
-    ASK_ROWS.map((row) => [row, joinedItems(items[row])]),
-  ) as Record<AskRow, string | null>
-}
-
-// The tag picker's words (#588). The tags' names and pt-BR labels come from the engine (`searchTags`, `popularTags`),
-// never from here.
-
-export const TAG_PICKER = {
-  label: 'Subgênero ou tag',
-  placeholder: 'assalto, loop temporal, distopia…',
-  /** Under the field: what a tag picked here does. */
-  hint: 'Puxa a ordem.',
-  /** In O que assistir?'s Tags (#1556), over the Tag group of the list
-   * filters, which keeps only a tag or takes one out. */
-  stepHint:
-    'Puxa a ordem. Para ficar só com uma tag, ou tirar uma, toque nela em Tag, logo abaixo.',
-  popular: 'Populares',
-  searching: 'buscando…',
-  none: 'Nenhuma tag com esse nome.',
-  short: 'Digite pelo menos 2 letras.',
-  failed: 'Não deu para buscar as tags agora. Tente de novo daqui a pouco.',
-  add: (label: string) => `Pôr ${label}`,
-  remove: (label: string) => `Tirar ${label}`,
-} as const
+/** The rows of O que assistir? and Editar o pedido, each with what it holds. */
+export const askRowLines = (data: FormData, context: RowContext) =>
+  rowLines(fieldsOf(data), context)
 
 // The tag picker's chips (#588): the tags the Dono chose, as the Painel keeps them (`usePanel`) and the summary line
 // says them.
@@ -721,9 +252,7 @@ export const tagsSummary = (chips: readonly TagChip[]) =>
 
 /** Só o que temos on the forms (#500). */
 export const ONLY_OURS = {
-  chip: 'Só o que temos',
-  /** Over what Só o que temos holds, only while it is on (#1645). */
-  lead: 'Só entra o que esses serviços têm.',
+  ...ONLY_OURS_WORDS,
   /** Instead of `lead`, on the edit of a Session asked with the Casa's
    * Coleção and no service (#656, #2980). */
   collectionLead:
@@ -732,9 +261,6 @@ export const ONLY_OURS = {
    * Bruno". */
   fromHousehold: (services: readonly string[], household: string) =>
     `${onlyOursOpenListed(services)}, da ${household}`,
-  /** Under the chip, with no Casa that has services. */
-  pickLead: 'Marque os serviços que vocês têm. Vale só para esta Sessão.',
-  picker: 'Serviços desta Sessão',
   /** A service TMDB's list does not name now. */
   unknownName: (id: number) => `serviço ${id}`,
   /** TMDB's list did not open, and there is nothing marked to show. */
@@ -1016,36 +542,6 @@ export const PAIRWISE = {
 // de 5 filmes", not "40% de apostas". The engine gives `round(share × films asked)` slots to the Apostas, the half
 // up, and its default step keeps the one Aposta of always; the first step, none, keeps its own words.
 
-/** How many films a Recomendação lists when the request does not say:
- * `[recommendation] size` of config/weights.toml. */
-
-/** The films the form asks: its "Quantos filmes", or the default. */
-export function listSizeOf(data: FormData | null): number {
-  const asked = Number(data?.get('quantos'))
-  return Number.isInteger(asked) && asked > 0 ? asked : DEFAULT_SIZE
-}
-
-/** The sliders with the discovery's steps said for a list of `size`. */
-export function withListSize(
-  sliders: readonly PanelSlider[],
-  size: number,
-): PanelSlider[] {
-  return sliders.map((slider) =>
-    slider.name !== 'discovery'
-      ? slider
-      : {
-          ...slider,
-          steps: slider.steps.map((step, i) => {
-            if (step.value === 0) return step
-            const bets =
-              i + 1 === slider.defaultStep
-                ? 1
-                : Math.floor(step.value * size + 0.5)
-            return { ...step, label: DJ_PANEL.risk(Math.min(bets, size), size) }
-          }),
-        },
-  )
-}
 
 type Film = SessionLinkView['films'][number]
 

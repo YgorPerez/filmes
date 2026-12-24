@@ -1,3 +1,4 @@
+import { changedLine, REQUEST_FIELDS } from '@filmes/finder/ask-fields'
 import { titleWord } from '@filmes/engine/title-word'
 import { SAVE_REFUSALS, listed, plural } from '@filmes/finder/words'
 import type { LineLink } from '@filmes/engine/line-link'
@@ -850,6 +851,7 @@ export const SESSIONS = {
     },
   },
   form: {
+    ...REQUEST_FIELDS,
     title: ASK_FILM.title,
     label: ASK_FILM.title,
     attendees: ASK_FILM.lines.quem,
@@ -881,67 +883,16 @@ export const SESSIONS = {
     },
     ratingModeLabel: (name: string) => `Dar notas como ${name}`,
     ratingModeOwnLabel: 'Dar notas',
-    rule: 'Regra de escolha',
-    rules: {
-      padrao: 'Padrão, favorece quem gostou menos nas últimas Sessões',
-      media: 'Média dos Presentes',
-      de: 'O gosto de uma Pessoa',
-    },
-    by: 'De quem',
-    byHint: 'se a Regra for pelo gosto de uma Pessoa',
-    byNone: 'ninguém',
     /** What a Programa marks, after its chip. */
     presetSummary: {
       since: (year: number) => `desde ${year}`,
       until: (year: number) => `até ${year}`,
       language: (code: string) => `idioma ${code}`,
     },
-    count: 'Quantos títulos',
-    countHint: 'deixe em branco para usar o padrão',
     words: ASK_FILM.words,
     wordsHint: 'opcional. Ler preenche o pedido.',
     wordsPlaceholder: 'algo leve, até 2h',
     read: 'Ler',
-    /** The bar's who while only the Dono is checked (#272). */
-    alone: 'Só você',
-    /** "Para vocês dois", "Para vocês três": the bar's who (#272), as a phrase, not a stray caption (#1298). */
-    together: (n: number) =>
-      `Para vocês ${['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis'][n] ?? n}`,
-    /** "Para Iara": one Presente who is not the Dono (#1298). */
-    forOne: (name: string) => `Para ${name}`,
-    /** The bar's Restrições, as the Cartaz's label says them (#272). */
-    night: {
-      noMoods: (names: readonly string[]) => `nada ${names.join(' nem ')}`,
-      onlyMoods: (names: readonly string[]) => `só ${names.join(' ou ')}`,
-      /** "nota 8+", "nota 7,5+" (#648). */
-      minRating: (rating: number) =>
-        `nota ${String(rating).replace('.', ',')}+`,
-      noSlow: 'nada lento',
-      noViolence: 'nada violento',
-      noSad: 'nada triste',
-      unseen: 'ninguém viu',
-      /** "Só o que ninguém viu" turned off (#996). */
-      seenToo: 'já vistos também',
-      watchlistOnly: 'só das listas',
-      /** As the Cartaz's top says it (#500). */
-      onlyOurs: 'só no que vocês têm',
-      child: (age: string) =>
-        age === '0' ? 'com criança' : `com criança de ${age} anos`,
-      /** The years, the language, the triggers and the votes, each as the Cartaz's label says it (#1103). */
-      years: (since: number | null, until: number | null) =>
-        until === null
-          ? `de ${since} em diante`
-          : since === null
-            ? `até ${until}`
-            : `entre ${since} e ${until}`,
-      language: (code: string) => `idioma original: ${code}`,
-      triggers: (themes: readonly string[]) =>
-        `sem ${themes.map((t) => `“${t}”`).join(', ')}`,
-      minVotes: (votes: number) =>
-        `${votes.toLocaleString('pt-BR')}+ votos no IMDb`,
-      /** The filter sheet's values but the Climas, counted (#1040): a genre she included is a filter, not a limit. */
-      filters: (n: number) => `+ ${n} ${n === 1 ? 'filtro' : 'filtros'}`,
-    },
     reading: {
       understood: (labels: readonly string[]) =>
         `Entendi: ${labels.join(', ')}.`,
@@ -961,10 +912,6 @@ export const SESSIONS = {
         `Qual destes títulos você quis dizer com ${sessionCopyQuoted(words)}?`,
       busy: 'Lendo…',
     },
-    duration: 'Duração máxima',
-    /** The Duração mínima (#540). */
-    minDuration: 'Duração mínima',
-    durationHint: 'em minutos',
     /** Under the other maximum, which takes the time as the chips say it (#1424). */
     durationTyped: ASK_FILM.otherTimeHint,
     /** The chips' "no limit" (#1043). */
@@ -972,12 +919,6 @@ export const SESSIONS = {
     durationOther: ASK_FILM.otherTimeField,
     /** The chip that opens it (#1157). */
     durationOtherChip: ASK_FILM.otherTime,
-    since: 'Lançado desde',
-    until: 'Lançado até',
-    yearHint: 'ano',
-    language: 'Idioma original',
-    languageHint: 'ex.: português',
-    child: 'Criança',
     /** Under a child Programa, as chips (#1103). */
     youngestAge: 'Idade da criança mais nova',
     youngestAgeLead: 'L: só títulos livres. 10 ou 12: até essa idade.',
@@ -992,38 +933,8 @@ export const SESSIONS = {
       { value: 10, label: '10' },
       { value: 12, label: '12' },
     ],
-    childNone: 'sem criança',
-    childNoAge: 'com criança, só títulos livres',
-    childAge: (age: number) => (age === 1 ? '1 ano' : `${age} anos`),
-    triggers: 'Gatilhos a evitar',
-    /** The Does the Dog Die topics, which come in English (#1296). */
-    triggersHint:
-      'Temas do Does the Dog Die, em inglês e separados por vírgula, como a dog dies, jump scares.',
     similar: 'Parecido com',
     similarNone: 'Nenhum título ainda. Busque acima e toque em Usar.',
-    unseen: 'Só o que ninguém viu',
-    noSlow: 'Nada lento',
-    noViolence: 'Nada violento',
-    noSad: 'Nada triste',
-    /** Only films on some Presente's watchlist (#504). */
-    watchlistOnly: 'Só das nossas listas',
-    /** The Nota mínima (#648): its select and choices ("8+"). */
-    minRating: 'Nota mínima no IMDb',
-    minRatingNone: 'Qualquer',
-    minRatingChoice: (rating: number) => `${String(rating).replace('.', ',')}+`,
-    /** The fewest IMDb votes (#648): "50.000+". */
-    minVotes: 'Votos no IMDb',
-    minVotesNone: 'Qualquer',
-    minVotesChoice: (votes: number) => `${votes.toLocaleString('pt-BR')}+`,
-    seriesOrder: 'Série na ordem',
-    seriesOrderLead:
-      'Na opção padrão, a continuação só entra se todo mundo viu o filme anterior. Vale para séries de filmes, não para franquias como Marvel ou Star Wars.',
-    seriesOrders: {
-      anterior: 'Só se viram o anterior',
-      todos: 'Só se viram todos os anteriores',
-      'tanto-faz': 'Tanto faz',
-    },
-    seriesOrderDefault: 'padrão',
     submit: ASK_FILM.submit,
     submitting: ASK_FILM.submitting,
     /** The open Session of today the Dono is in (#548), by the others' names and the hour it opened ("20h05"), so she knows
@@ -1078,15 +989,7 @@ export const SESSION_EDIT = {
   wordsHint: 'opcional. As palavras ficam guardadas com a Sessão.',
   submit: EDIT_REQUEST.submit,
   /** The save bar's line (#1166): what this edit puts in and takes out of the request, against the form as it came. */
-  changed: (added: readonly string[], removed: readonly string[]) =>
-    added.length + removed.length === 0
-      ? 'Nada mudou ainda.'
-      : [
-          added.length > 0 ? `Entra: ${added.join(' · ')}.` : null,
-          removed.length > 0 ? `Sai: ${removed.join(' · ')}.` : null,
-        ]
-          .filter((part) => part !== null)
-          .join(' '),
+  changed: changedLine,
   unknown: 'Não encontrei essa Sessão.',
   closed:
     'Esta Sessão já foi contada: o pedido dela não muda mais. Para mudar quem estava, use Corrigir o que contei.',

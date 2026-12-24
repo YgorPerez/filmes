@@ -1,3 +1,4 @@
+import { PANEL_WORDS } from '@filmes/finder/ask-fields'
 import { ASK_FILM } from '@filmes/finder/ask-words'
 import { SAVE_REFUSALS } from '@filmes/finder/words'
 import { capitalized } from '@filmes/finder/stats-words'
@@ -190,7 +191,7 @@ export const DJ_PANEL = {
   /** The button by the Clima chips that opens the Painel (#933). */
   adjust: 'Ajustar o Painel',
   /** The mark under the default step. */
-  defaultStep: 'padrão',
+  defaultStep: PANEL_WORDS.defaultStep,
   /** Beside "Ajustar o Painel", and on the Cartaz's line, when everything
    * is at its default. */
   allDefault: 'tudo no padrão',
@@ -199,10 +200,6 @@ export const DJ_PANEL = {
   /** The line itself: "Painel: Até 1979" (#966). */
   summary: (summary: string) => `Painel: ${summary}`,
   done: 'Pronto',
-  /** A step of Conhecido do gosto ↔ Descoberta in the list's films
-   * (#1424): "Arriscar: 2 de 5 filmes". */
-  risk: (bets: number, size: number) =>
-    `Arriscar: ${bets} de ${size} ${size === 1 ? 'filme' : 'filmes'}`,
 } as const
 
 /** The step whose label is the Clima `mood`, if a slider has one. */
@@ -214,9 +211,3 @@ export const stepOfMood = (sliders: readonly PanelSlider[], mood: string) => {
   return null
 }
 
-/** The Climas the chips show: every one but those a slider has as a
- * step. */
-export const chipMoods = (
-  sliders: readonly PanelSlider[],
-  moods: readonly string[],
-) => moods.filter((mood) => stepOfMood(sliders, mood) === null)

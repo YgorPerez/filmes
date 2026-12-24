@@ -54,12 +54,9 @@ import {
   useMarkedAtHydration,
 } from './mutation-submit'
 import {
-  ADJUST,
   ONLY_OURS,
   presentOf,
   requestOf,
-  type NightExtras,
-  ORIGIN_GROUPS,
   REQUEST_WORDS,
   askEnter,
   askRowLines,
@@ -75,11 +72,8 @@ import {
   requestDraftClears,
   startingTags,
   tagsSummary,
-  TAG_PICKER,
   kindIn,
   listSizeOf,
-  withListSize,
-  movedSteps,
   presetSummary,
   presetHolds,
   type ChildPerson,
@@ -133,7 +127,15 @@ import {
 } from './adjust'
 import { type Learned, knownLabelIn, listGroups } from './gallery-query'
 import { useLearned } from './list-filters'
-import { chipMoods } from './household-settings'
+import {
+  chipMoods,
+  forWhom,
+  movedSteps,
+  withListSize,
+  type NightExtras,
+} from '@filmes/finder/ask-lines'
+import { ADJUST, MIN_VOTES, TAG_PICKER } from '@filmes/finder/ask-fields'
+import { ORIGIN_GROUPS } from '@filmes/finder/filter-fields'
 import {
   HouseholdChips,
   HouseholdLine,
@@ -676,8 +678,6 @@ const minRatingOptions = (asked: number | undefined) => [
 
 /** The vote counts offered; one asked that is not among them (by the
  * chat) is offered too, so editing keeps it. */
-const MIN_VOTES = [10_000, 50_000, 100_000, 500_000]
-
 const minVotesOptions = (asked: number | undefined) => [
   { value: '', label: SESSIONS.form.minVotesNone },
   ...withAsked(MIN_VOTES, asked).map((votes) => ({
@@ -1388,16 +1388,7 @@ function nightOf(
 ): { who: string | null; request: string[] } {
   const people = presentOf(data)
   const one = options.people.find((p) => p.person === people[0])
-  const who =
-    people.length === 0
-      ? null
-      : people.length === 1
-        ? one?.owner
-          ? SESSIONS.form.alone
-          : one
-            ? SESSIONS.form.forOne(one.name)
-            : null
-        : SESSIONS.form.together(people.length)
+  const who = forWhom(people.length, one?.owner || one?.name)
   // The filters named as the sheet names them (#1239), not "+ 2 filtros".
   const label = labelIn(options.lists, data)
   return {
@@ -3455,16 +3446,6 @@ const askedOf = (
   ...requestOf(data, extras),
 ]
 
-/** What the edit adds to and takes from the request as it came. */
-function changedLine(asked: readonly string[], base: readonly string[]) {
-  const before = new Set(base)
-  const now = new Set(asked)
-  return SESSION_EDIT.changed(
-    asked.filter((item) => !before.has(item)),
-    base.filter((item) => !now.has(item)),
-  )
-}
-
 /** The save bar's line: `data` against `first`, the form as it came, both
  * said with the names the page has now, so a name that arrives late is no
  * change. The list filters the Cartaz filled in are one (#1221). */
@@ -3487,7 +3468,7 @@ function useChanged(
       ...extras,
       label: labelIn(page.lists, form),
     })
-  return changedLine(
+  return SESSION_EDIT.changed(
     said(data, {
       steps: movedSteps(page.sliders, panel.steps),
       tags: tagsSummary(panel.chips.chips),

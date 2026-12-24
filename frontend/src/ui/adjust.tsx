@@ -18,10 +18,7 @@ import {
   type ListState,
 } from '#/content/gallery-search'
 import {
-  ADJUST,
-  SEED_GRID,
   type TagChip,
-  TAG_PICKER,
   labelOf,
 } from './request-summary'
 import { FilterGroupSection, type FilterGroup } from './ds/filter-sheet'
@@ -51,6 +48,15 @@ import {
 } from './shadcn/carousel'
 import { controlValues } from './session-actions'
 import { panelDefaultField, panelField } from '#/content/request-form'
+import { ADJUST, TAG_PICKER } from '@filmes/finder/ask-fields'
+import {
+  insertAfter,
+  LINE_TILES,
+  pickedTiles,
+  SEED_GRID,
+  seedWords,
+  tileLabel,
+} from '@filmes/finder/seed-tiles'
 import { DJ_PANEL, stepOfMood, capitalized } from './household-settings'
 import { AppLink, Button } from './ds/button'
 import { formButtonClass } from './ds/button-class'
@@ -271,37 +277,7 @@ const COVERS_PER_CALL = 6
 /** How many grids the form keeps, the least recently shown going first. */
 const GRIDS_KEPT = 12
 
-/** The picks' label, as the search writes it: "Title (year)". */
-const tileLabel = (tile: Pick<GridTile, 'title' | 'year'>) =>
-  tile.year === null ? tile.title : `${tile.title} (${tile.year})`
-
 type Loaded = { tiles: readonly GridTile[]; maxPicks: number }
-
-/** The picks the grid does not show, as tiles to lead it. */
-const pickedTiles = (
-  chosen: readonly ChosenFilm[],
-  tiles: readonly GridTile[],
-): GridTile[] =>
-  chosen
-    .filter((film) => !tiles.some((tile) => tile.id === film.id))
-    .map((film) => ({
-      id: film.id,
-      title: film.label ?? film.id,
-      year: null,
-      poster: null,
-      newToThem: false,
-    }))
-
-/** `opened` right after the tile `after`, each film once. */
-const insertAfter = (
-  tiles: readonly GridTile[],
-  after: string,
-  opened: readonly GridTile[],
-) => {
-  const fresh = opened.filter((o) => !tiles.some((tile) => tile.id === o.id))
-  const at = tiles.findIndex((tile) => tile.id === after) + 1
-  return [...tiles.slice(0, at), ...fresh, ...tiles.slice(at)]
-}
 
 /** Films or Séries de TV, as the Recomendação the grid seeds (#531), or
  * only the Anime of one of them (#3190). */
@@ -312,10 +288,6 @@ const kindParam = ({ kind, anime }: Kind) => ({
   ...(kind === 'show' && { kind }),
   ...(anime && { anime: true as const }),
 })
-
-/** The grid's words for its kind. */
-const wordsOf = ({ kind, anime }: Kind) =>
-  SEED_GRID.kinds[anime ? 'anime' : kind]
 
 /** A grid as the server answered it: its tiles, or refused. */
 type Grid = Loaded | 'refused'
@@ -892,7 +864,7 @@ function Waiting({
   bare?: boolean
 }) {
   if (state === 'noAttendees')
-    return <p className="text-body-m text-fg-2">{wordsOf(kind).noAttendees}</p>
+    return <p className="text-body-m text-fg-2">{seedWords(kind).noAttendees}</p>
   return (
     <div
       aria-busy="true"
@@ -973,7 +945,7 @@ function Head({
     <div className="flex items-start justify-between gap-2.5">
       <div className="flex flex-col gap-1.5">
         <h3 id={heading} className="text-control-s">
-          {wordsOf(kind).title}
+          {seedWords(kind).title}
         </h3>
         <p className="text-body-m text-fg-2">{SEED_GRID.lead}</p>
       </div>
@@ -1053,9 +1025,6 @@ export function SeedGrid({
     </section>
   )
 }
-
-/** How many covers the line shows. */
-const LINE_TILES = 12
 
 /** Parecido com on the screen (#3191): the same tiles as one line of covers,
  * the picks first, which opens on the highest Notas of who is present.
