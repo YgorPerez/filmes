@@ -68,6 +68,36 @@ function median(rows: readonly Counted[]) {
   return 0
 }
 
+/** Each stage of `rows`, which come sorted, with its median. */
+function measured(rows: Counted[]) {
+  const groups = Object.values(
+    Object.groupBy(rows, (r) =>
+      [r.client, r.device, r.route, r.stage, r.ok].join(' '),
+    ),
+  ) as Counted[][]
+  return groups.map((group): Measured => {
+    const { client, device, route, stage, ok } = group[0]!
+    const count = group.reduce((sum, row) => sum + row.count, 0)
+    const medianMs = median(group)
+    return { client, device, route, stage, ok: ok === 1, count, medianMs }
+  })
+}
+
+/** How many plays each client had: every one ends once, in a first frame or
+ * in a failure. */
+function playsOf(stages: readonly Measured[]) {
+  const plays = new Map<string, Labels & { played: number; failed: number }>()
+  for (const { client, device, route, stage, count } of stages) {
+    if (stage !== 'firstFrame' && stage !== 'failed') continue
+    const key = [client, device, route].join(' ')
+    const known = plays.get(key)
+    const row = known ?? { client, device, route, played: 0, failed: 0 }
+    row[stage === 'failed' ? 'failed' : 'played'] += count
+    plays.set(key, row)
+  }
+  return [...plays.values()]
+}
+
 export function playbackStages(
   path = ':memory:',
   now: () => number = Date.now,
@@ -108,28 +138,8 @@ export function playbackStages(
          ORDER BY client, device, route, stage, ok DESC, step`,
       )
       .all(from, to) as Counted[]
-    const groups = Object.values(
-      Object.groupBy(rows, (r) =>
-        [r.client, r.device, r.route, r.stage, r.ok].join(' '),
-      ),
-    ) as Counted[][]
-    const stages = groups.map((group): Measured => {
-      const { client, device, route, stage, ok } = group[0]!
-      const count = group.reduce((sum, row) => sum + row.count, 0)
-      const medianMs = median(group)
-      return { client, device, route, stage, ok: ok === 1, count, medianMs }
-    })
-    // Each play ends once, in a first frame or in a failure.
-    const plays = new Map<string, Labels & { played: number; failed: number }>()
-    for (const { client, device, route, stage, count } of stages) {
-      if (stage !== 'firstFrame' && stage !== 'failed') continue
-      const key = [client, device, route].join(' ')
-      const known = plays.get(key)
-      const row = known ?? { client, device, route, played: 0, failed: 0 }
-      row[stage === 'failed' ? 'failed' : 'played'] += count
-      plays.set(key, row)
-    }
-    return { plays: [...plays.values()], stages }
+    const stages = measured(rows)
+    return { plays: playsOf(stages), stages }
   }
   return { record, report, close: () => db.close() }
 }
@@ -162,32 +172,38 @@ const record = (value: unknown): value is Record<string, unknown> =>
 const oneOf = (list: readonly string[], value: unknown) =>
   typeof value === 'string' && list.includes(value) ? value : undefined
 
-/** A player's report of one play, from the tap to its first frame or its
- * failure, or none when it is not one. What it says besides is dropped. */
-function playOf(body: unknown) {
-  if (!record(body) || !record(body.stages) || !record(body.context)) return
+/** Who reports a play, and by which route it came; none outside the fixed
+ * categories. */
+function labelsOf(body: Record<string, unknown>): Labels | undefined {
+  const { context } = body
   const client = oneOf(PLAY_CLIENTS, body.client)
-  const device = oneOf(DEVICE_CLASSES, body.context.device)
+  const device = record(context) && oneOf(DEVICE_CLASSES, context.device)
   const route = oneOf(PLAY_ROUTES, body.route)
-  const { stages: said } = body
-  const played = said.firstFrame !== undefined
-  if (!client || !device || !route || played === (said.failed !== undefined))
-    return
-  const stages: Stage[] = []
-  for (const stage of PLAY_STAGES) {
-    const ms = said[stage]
-    if (ms === undefined) continue
-    if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return
-    stages.push({ stage, ms, ok: played })
-  }
-  return { labels: { client, device, route }, stages }
+  return client && device && route ? { client, device, route } : undefined
 }
 
-/** Counts a player's report; false when the body is none. */
+const duration = (ms: unknown): ms is number =>
+  typeof ms === 'number' && Number.isFinite(ms) && ms >= 0
+
+/** The stages a play says, which end in a first frame or in its failure, never
+ * both; none when a time is no time. What it says besides is dropped. */
+function timesOf(said: Record<string, unknown>): Stage[] | undefined {
+  const ok = said.firstFrame !== undefined
+  if (ok === (said.failed !== undefined)) return undefined
+  const times = PLAY_STAGES.filter((stage) => said[stage] !== undefined)
+  if (!times.every((stage) => duration(said[stage]))) return undefined
+  return times.map((stage) => ({ stage, ms: said[stage] as number, ok }))
+}
+
+/** Counts a player's report of one play, from the tap to its first frame or its
+ * failure; false when the body is none. */
 export function recordPlay(body: unknown) {
-  const play = playOf(body)
-  if (play) keep(play.labels, play.stages)
-  return Boolean(play)
+  if (!record(body) || !record(body.stages)) return false
+  const labels = labelsOf(body)
+  const stages = timesOf(body.stages)
+  if (!labels || !stages) return false
+  keep(labels, stages)
+  return true
 }
 
 const resolving = new AsyncLocalStorage<Stage[]>()

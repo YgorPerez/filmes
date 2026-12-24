@@ -3089,6 +3089,29 @@ async function debridPlayback(
     })) ?? viaDebrid
   )
 }
+
+/** A source from the Casa's addons, each part of the search timed (#3236). */
+function dynamicPlayback(
+  engine: Engine,
+  request: PlaybackRequest,
+  body: Record<string, unknown>,
+  credential: PlaybackCredential,
+  authorize: () => Promise<Outcome<PlaybackCredential>>,
+  recovery: PlaybackRecovery,
+) {
+  const key = credential?.torrentio ? credential.key : undefined
+  const route = key === undefined ? 'torrent' : 'debrid'
+  return timeResolver(
+    body,
+    listing(body) ? 'list' : route,
+    recovery.signal,
+    () =>
+      key === undefined
+        ? torrentPlayback(engine, request, body)
+        : debridPlayback(engine, request, body, key, authorize, recovery),
+  )
+}
+
 async function sourceAnswer(
   engine: Engine,
   token: string | BrowserAccess | null,
@@ -3111,26 +3134,15 @@ async function sourceAnswer(
   if (asked.navigationOnly === true)
     return response(await playbackEpisodes(engine, request, access.output))
   const body = { ...asked, originalAudio: await originals(engine, asked) }
-  if (dynamicSources()) {
-    const key = access.output?.torrentio ? access.output.key : undefined
-    const route = key === undefined ? 'torrent' : 'debrid'
-    return timeResolver(
+  if (dynamicSources())
+    return dynamicPlayback(
+      engine,
+      request,
       body,
-      listing(body) ? 'list' : route,
-      recovery.signal,
-      () =>
-        key === undefined
-          ? torrentPlayback(engine, request, body)
-          : debridPlayback(
-              engine,
-              request,
-              body,
-              key,
-              authorizePlayback,
-              recovery,
-            ),
+      access.output,
+      authorizePlayback,
+      recovery,
     )
-  }
   const options = playbackSources(request, request.quality)
   if (!options) return response({ error: 'unavailable' }, 503)
   return curatedPlayback(
