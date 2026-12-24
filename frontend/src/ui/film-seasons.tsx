@@ -300,11 +300,11 @@ function PageEpisodeCard({
 }
 
 /** The episode in the player of her Casa that plays it, when one does. */
-function playerOf(
+export function playerOf(
   page: FilmPage,
   { season, number, code, episode }: PageEpisode,
   episodeTitle: string,
-  current: string | undefined,
+  current?: string,
 ) {
   const playback = page.viewer?.episodePlayback
   const household = current ?? playback?.households[`${season}:${number}`]

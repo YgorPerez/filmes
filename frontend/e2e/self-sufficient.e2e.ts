@@ -218,3 +218,154 @@ test.describe('resuming a title whose last file needed the converter (#3317)', (
     await expect(video).not.toHaveAttribute('src', ALONE)
   })
 })
+
+/** The Conferências the page asks for (#3318), each open until `answer`, and
+ * the ones it gave up on. */
+async function checked(page: Page) {
+  const seen = { asked: [] as CheckBody[], left: 0 }
+  let answer: (found: object) => void = () => {}
+  const held = new Promise<object>((resolve) => (answer = resolve))
+  page.on('requestfailed', (request) => {
+    if (request.url().endsWith('/conferir')) seen.left++
+  })
+  await page.route('**/api/tv/conferir', async (route) => {
+    seen.asked.push(route.request().postDataJSON() as CheckBody)
+    const json = await held
+    await route.fulfill({ json }).catch(() => {})
+  })
+  return { seen, answer: (found: object) => answer(found) }
+}
+type CheckBody = {
+  film: string
+  season?: number
+  episode?: number
+  capabilities: { nativeContainers: string[]; extension: boolean }
+}
+
+test.describe('the check beside the play (#3318)', () => {
+  test('it starts with the page open and the film does not wait for it, nor changes for its answer', async ({
+    page,
+  }) => {
+    const { seen, answer } = await checked(page)
+    await loginAsBruno(page)
+    await page.goto('/filme/tt9000101')
+    await expect.poll(() => seen.asked.length).toBe(1)
+    expect(seen.asked[0]).toMatchObject({
+      film: 'tt9000101',
+      capabilities: {
+        nativeContainers: ['mkv', 'mp4', 'webm'],
+        extension: false,
+      },
+    })
+    // Leaving the page gives it up.
+    await page.getByRole('link', { name: 'Explorar' }).first().click()
+    await expect.poll(() => seen.left).toBe(1)
+    const video = await playFile(page, 'no-cors/audio-tracks.mkv', {
+      language: 'de',
+      converted: ['en', 'de'],
+      remux: true,
+    })
+    await expectMoving(video)
+    const { length } = seen.asked
+    expect(length).toBe(2)
+    const src = await video.getAttribute('src')
+    answer({ fileId: 'c'.repeat(64) })
+    await expectMoving(video)
+    expect(await video.getAttribute('src')).toBe(src)
+    expect(seen.asked).toHaveLength(length)
+  })
+
+  test('once it answered, a resume starts from the file it found, at the saved minute', async ({
+    page,
+  }) => {
+    const { seen, answer } = await checked(page)
+    const left = await leftConverted(page)
+    left.answer()
+    const before = seen.asked.length
+    await page.goto('/filme/tt9000101')
+    const start = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(start)
+    await expect.poll(() => seen.asked.length).toBe(before + 1)
+    const heard = page.waitForResponse('**/api/tv/conferir')
+    answer({ fileId: 'c'.repeat(64) })
+    await (await heard).finished()
+    const kept: string[] = []
+    page.on('request', (request) => {
+      if (request.url().includes('/converted/')) kept.push(request.url())
+    })
+    await start.click()
+    const video = page.getByLabel('Reprodução do filme')
+    await expect(video).toHaveAttribute('src', ALONE)
+    await expectMoving(video)
+    expect(
+      await video.evaluate((v: HTMLVideoElement) => v.currentTime),
+    ).toBeGreaterThanOrEqual(5)
+    expect(kept).toEqual([])
+  })
+
+  test('a series page checks the Episode its main button plays', async ({
+    page,
+  }) => {
+    const { seen } = await checked(page)
+    await loginAsBruno(page)
+    await page.goto('/serie/tt9050703')
+    const main = page.getByRole('button', {
+      name: /^(?:Assistir|Continuar) T\d+E\d+$/,
+    })
+    const [, season, episode] = /T(\d+)E(\d+)/.exec(
+      (await main.first().textContent())!,
+    )!
+    await expect.poll(() => seen.asked.length).toBe(1)
+    expect(seen.asked[0]).toMatchObject({
+      film: 'tt9050703',
+      season: Number(season),
+      episode: Number(episode),
+    })
+  })
+
+  for (const [name, key, value] of [
+    ['the Extension', 'finderExtension', '1.0'],
+    ['the Motor', 'finder-motor', '1'],
+  ] as const)
+    test(`with ${name}, nothing is checked before or during the film`, async ({
+      page,
+    }) => {
+      const { seen } = await checked(page)
+      await page.addInitScript(
+        ([key, value]) => {
+          if (key === 'finder-motor') localStorage.setItem(key, value)
+          else
+            new MutationObserver(() => {
+              document.documentElement.dataset[key] = value
+            }).observe(document, { childList: true })
+        },
+        [key, value] as const,
+      )
+      let motor = 0
+      await page.route('http://127.0.0.1:11471/**', (route) => {
+        motor++
+        return route.fulfill({
+          headers: { 'access-control-allow-origin': '*' },
+          json: { service: 'filmes-motor', ready: true },
+        })
+      })
+      await loginAsBruno(page)
+      await page.clock.install()
+      await page.goto('/filme/tt9000101')
+      const start = page.getByRole('button', {
+        name: /Assistir filme|Continuar de/,
+      })
+      await reactHydrated(start)
+      await page.clock.runFor(5000)
+      if (key === 'finder-motor') await expect.poll(() => motor).toBe(1)
+      await start.click()
+      const video = page.getByLabel('Reprodução do filme')
+      await expect
+        .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+        .toBeGreaterThan(0)
+      await page.clock.runFor(2000)
+      expect(seen.asked).toEqual([])
+    })
+})

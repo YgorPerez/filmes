@@ -44,6 +44,15 @@ import {
   type Conversion,
   type ConvertedFile,
 } from './converted-file'
+import {
+  checkedFile,
+  checkNow,
+  useOpenedCheck,
+  usePlayingCheck,
+  useTitleCheck,
+  type CheckAnswer,
+  type TitleCheck,
+} from './background-check'
 import { extensionVersion, neutralLink, offersExtension } from './extension'
 import { linkCapabilities } from './native-containers'
 import { convertedPictures, DOLBY_VISION } from './picture-conversion'
@@ -759,6 +768,8 @@ export type Source = {
   seasonEpisodes?: ReturnType<typeof playerEpisodes>['seasonEpisodes']
   nextEpisode?: {
     episode: string
+    season?: number | null
+    number?: number | null
     code: string
     title: string
     missing?: { episode: string; code: string }
@@ -994,6 +1005,7 @@ async function post(
     | 'impressao'
     | 'aparencia'
     | 'continuar'
+    | 'conferir'
     | 'conversao'
     | 'desfecho',
   data: object,
@@ -2642,7 +2654,13 @@ function useSource(
     if (mediaFailed) recover('next_file')
     const kept =
       automatic && !from && !avoid && !source && !failure
-        ? resumeLink(browserStorage(), key, previousPlay(props), engine.alone())
+        ? resumeLink(
+            browserStorage(),
+            key,
+            previousPlay(props),
+            engine.alone(),
+            checkedFile(checkOf(props)),
+          )
         : undefined
     if (kept?.fileId && !blocked.current.has(kept.fileId))
       return replay(kept, quality, version, recovery)
@@ -3419,6 +3437,8 @@ function useSource(
       const other = beside.current
       return other?.first.fileId === file ? other?.stays : undefined
     },
+    /** The files this play tried and will not go back to. */
+    failed: () => [...failedFiles.current],
     note: trace.note,
     reached: timer.mark,
     awaitingTap: () => endPlay('awaitingTap'),
@@ -3693,6 +3713,95 @@ function browserCapabilities() {
 type Note = (step: Omit<FailureStep, 'ago'>) => void
 /** Told of a play's stages (#3236). */
 type Reached = ReturnType<typeof playTimer>['mark']
+
+/** The Conferência do arquivo of what `props` would play (#3318), asked as the
+ * play itself asks: nothing beside the Motor or the Extension, which read any
+ * track of a file. */
+function checkOf(
+  props: FilmPlayerProps,
+  requestedAudio?: string,
+  quality = props.profile.maxResolution,
+  failed: () => string[] = () => [],
+): TitleCheck {
+  const audio = props.profile.preferredAudioLanguage
+  const storage = browserStorage()
+  const device = readMaxQuality(storage)
+  const maxResolution = Math.min(device, quality || device)
+  return {
+    title: JSON.stringify(playScope(props)),
+    about: JSON.stringify([audio, requestedAudio, maxResolution]),
+    async ask(signal) {
+      if (
+        extensionVersion() !== undefined ||
+        rememberedRemux(storage) ||
+        (await knownLocalService(storage))
+      )
+        return {}
+      const ofLinks = await linkCapabilities()
+      const body = {
+        audio,
+        requestedAudio,
+        maxResolution,
+        context: browserContext(),
+        browser: true,
+        independent: true,
+        webTorrents: browserTorrents() || undefined,
+        capabilities: { ...browserCapabilities(), ...ofLinks },
+        failedFiles: failed(),
+      }
+      signal.throwIfAborted()
+      const answer = await post(props, 'conferir', body, undefined, signal)
+      return (await answer.json()) as CheckAnswer
+    },
+  }
+}
+
+/** The next Episode, as its own player would have it. */
+function nextOf(props: FilmPlayerProps, next: Source['nextEpisode']) {
+  if (!props.episode || !next?.season || !next.number) return undefined
+  const { episode: episodeId, season, number, code } = next
+  return checkOf({
+    ...props,
+    episode: { episodeId, season, episode: number, code },
+  })
+}
+
+/** What the player of `props` has checked, and when (#3318). */
+function useChecks(
+  props: FilmPlayerProps,
+  {
+    source,
+    pending,
+    selectedLanguage,
+    maxResolution,
+  }: ReturnType<typeof useSource>,
+  /** The files this play tried and will not go back to. */
+  failed: () => string[],
+) {
+  const [started, setStarted] = useState<string>()
+  const own = checkOf(props)
+  useOpenedCheck(props.episode ? undefined : own, Boolean(source) || pending)
+  usePlayingCheck(own, nextOf(props, source?.nextEpisode), {
+    playing: source !== undefined && source.url === started,
+    // A file of hers has nothing to do with the title's.
+    alone: Boolean(source?.selfSufficient || source?.supplied),
+  })
+  return {
+    started: () => setStarted(source?.url),
+    trackCheck: {
+      ...useTitleCheck(own.title),
+      ask: () =>
+        checkNow(checkOf(props, selectedLanguage, maxResolution, failed)),
+    },
+  }
+}
+
+/** On a series' page: the Episode its main button plays, checked once the page
+ * has been open for a moment, unless she `chose` one by then (#3318). */
+export const useOpeningCheck = (
+  main: FilmPlayerProps | undefined,
+  chose: boolean,
+) => useOpenedCheck(main && checkOf(main), chose)
 
 /** The converted version of a Real-Debrid download, asked for once; a failure
  * is asked again. */
@@ -4413,9 +4522,11 @@ export function usePlayer(
     pictured,
     refuseBeside,
     besideOver,
+    failed,
     ...shared
   } = controls
   const { note } = controls
+  const playback = useChecks(props, controls, failed)
   const [line, setLine] = useState<{ left?: string; closed?: boolean }>({})
   // Closing the line says no to it in the next plays; Voz here still has it.
   const [extensionOffered] = useState(() => offersExtension(browserStorage()))
@@ -4697,8 +4808,12 @@ export function usePlayer(
     shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
   return {
     ...shared,
+    /** The Conferência do arquivo of what plays here (#3318): whether one
+     * runs, what the last answered, and a new one to wait for. */
+    trackCheck: playback.trackCheck,
     recovered: () => {
       shared.recovered()
+      playback.started()
       successful.current = current.current
       if (current.current)
         keepPlay(key, fileId, selection.current, current.current)

@@ -527,6 +527,40 @@ test('a tab that closes ends the check, and the account is cleaned', async () =>
   expect(added(rd)).toBe(2)
 })
 
+test('while a play waits for Real-Debrid, the check that runs asks it for nothing more (#3318)', async () => {
+  const { rd, check, post } = await website(
+    useFixture(),
+    ['a', { language: 'eng' }],
+    ['b', { language: 'eng' }],
+    ['c', { language: 'eng' }],
+    ['d', { language: 'ger' }],
+  )
+  const reading = Promise.withResolvers<void>()
+  rd.hooks.set('read', () => reading.promise)
+  const checking = check()
+  await vi.waitFor(() => expect(rd.reads).toHaveLength(2))
+  // The tap: the play opens a file, and does not wait for the check.
+  const opening = Promise.withResolvers<void>()
+  rd.hooks.set('unrestrict/link', () => opening.promise)
+  const playing = post('resolver', { ...film, ...browser, step: true })
+  await vi.waitFor(() =>
+    expect(rd.log.filter((path) => path === 'unrestrict/link')).toHaveLength(3),
+  )
+  const before = [...rd.log]
+  reading.resolve()
+  await vi.waitFor(() =>
+    expect(knownTracks([idOf('a'), idOf('b')]).size).toBe(2),
+  )
+  expect(rd.log).toEqual(before)
+  rd.log.push('the play has its link')
+  opening.resolve()
+  expect((await playing).status).toBe(200)
+  // Then it goes on, and cleans up all but what the play took.
+  expect(await found(await checking)).toBe(idOf('d'))
+  expect(rd.log[before.length]).toBe('the play has its link')
+  await accountIs(rd, [expect.any(String)], [expect.any(String)])
+})
+
 test('a play whose list still shows an entry that was deleted adds its own', async () => {
   const { rd, check, post } = await website(
     useFixture(),

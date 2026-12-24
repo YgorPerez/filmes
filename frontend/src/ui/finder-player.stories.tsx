@@ -83,6 +83,11 @@ const player = {
   note: idle,
   audioChosen: idle,
   awaitingTap: idle,
+  trackCheck: {
+    running: false,
+    answer: undefined,
+    ask: () => Promise.resolve({}),
+  },
 } satisfies ReturnType<typeof usePlayer>
 
 const meta = {
