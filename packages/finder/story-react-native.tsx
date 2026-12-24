@@ -57,13 +57,26 @@ export function TVFocusGuideView({
   return <View {...props} {...says} className={undefined} />
 }
 
+/** What react-native-tvos gives every View to take the remote's focus. */
+Object.assign(HTMLElement.prototype, {
+  requestTVFocus(this: HTMLElement) {
+    this.focus()
+  },
+})
+
 /** A browser starts the focus nowhere: the piece the TV's remote starts on
- * says so, for a story to read (#3421). */
+ * says so, for a story to read (#3421), and so does what a screen reader is
+ * told of a piece, which react-native-web drops (#3423). */
 export function Pressable({
   hasTVPreferredFocus,
   ...props
 }: ComponentProps<typeof WebPressable>) {
-  const says = { dataSet: { tvFocus: hasTVPreferredFocus || undefined } }
+  const says = {
+    dataSet: {
+      tvFocus: hasTVPreferredFocus || undefined,
+      hint: props.accessibilityHint,
+    },
+  }
   return <WebPressable {...props} {...says} />
 }
 

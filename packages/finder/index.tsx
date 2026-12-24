@@ -16,6 +16,7 @@ import { HouseholdLinkScreen } from './household-link-screen'
 import { InvitationScreen } from './invitation-screen'
 import { WaysOut } from './not-opened'
 import { offlineNote } from './page-cache'
+import { holdHint, HOLD_KEY, HOLD_OK } from './hold-hint'
 import { EXIT_HINT } from './last-viewers'
 import { pageFrame } from './page-frame'
 import { Palette } from './palette'
@@ -28,9 +29,15 @@ import { inShellPath } from './routes'
 import { TvBar } from './tv-bar'
 import { TvShell } from './tv-shell'
 import { useApp } from './use-app'
+import { HeldOk, useHoldHint } from './use-hold-hint'
 import { viewerTheme, viewingScreen } from './viewer-theme'
 import { ViewportRoot } from './viewport-root'
 import { tvBar } from './watch-on-tv'
+
+const holding = holdHint({
+  read: () => network('catalogo-local', { key: HOLD_KEY }),
+  write: (memory) => network('catalogo-local', { key: HOLD_KEY, memory }),
+})
 
 /** The app under Expo Router's root layout (#2755): her screen and what it
  * opens over the route tree in `children`, whose routes draw her pages. */
@@ -135,6 +142,17 @@ function Finder({ children }: { children: ReactNode }) {
           shelves: false,
         })
       : onItsWay
+  const covered = !!playbackTerms.asking || invitation.start !== null
+  // Only Início with titles runs under the TV's menu (`beside`).
+  const holds = useHoldHint(
+    holding,
+    rail &&
+      !beside &&
+      screen.kind === 'shelf' &&
+      !covered &&
+      !householdLink.step,
+  )
+  const hint = (exiting && !covered && EXIT_HINT) || (holds && HOLD_OK)
   const note = offline && tab && !voting ? offlineNote(offline) : undefined
   const routes: FinderRoutes = {
     path: shownPath,
@@ -213,19 +231,17 @@ function Finder({ children }: { children: ReactNode }) {
          * system bars: this box is already inside it (#3170). */}
         <View className="flex-1">
           {device.television && (
-            <TvShell
-              path={shownPath}
-              screen={screen}
-              beside={beside}
-              draw={(screen, frame) => framed(app, screen, frame)}
-              menu={rail && shellTabs}
-              offline={note}
-              hint={
-                exiting && !playbackTerms.asking && invitation.start === null
-                  ? EXIT_HINT
-                  : undefined
-              }
-            />
+            <HeldOk value={holding.held}>
+              <TvShell
+                path={shownPath}
+                screen={screen}
+                beside={beside}
+                draw={(screen, frame) => framed(app, screen, frame)}
+                menu={rail && shellTabs}
+                offline={note}
+                hint={hint || undefined}
+              />
+            </HeldOk>
           )}
           <Routes value={routes}>{children}</Routes>
           {transient && !inShell && <Transient>{transient}</Transient>}

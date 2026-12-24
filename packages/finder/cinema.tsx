@@ -1,5 +1,6 @@
 import {
   Fragment,
+  use,
   useMemo,
   useState,
   useEffect,
@@ -54,7 +55,7 @@ import { startsFocus } from './tv-focus'
 import { PageFrameContext, useLanding } from './use-landing'
 import { pageFrame, type PageFrame } from './page-frame'
 import type { CardMarks } from './card-marks'
-import { CardMenu, type Hold } from './card-menu'
+import { CardMenu, DotsBeside, type Hold } from './card-menu'
 import { Stars } from './star-scale'
 import type { SeenMark } from './title-card'
 import { nearestHalf, STAR_SCALE } from './stars'
@@ -456,7 +457,6 @@ export function TitleCard({
   film,
   caption = true,
   lettering = caption,
-  menu = false,
   release,
   seal,
 }: {
@@ -465,14 +465,14 @@ export function TitleCard({
   /** The title on a cover with no picture: the caption's, or its own where
    * the posters stand alone (#2942). */
   lettering?: boolean
-  /** A `CardMenu` stands beside the title: leaves it the room. */
-  menu?: boolean
   release?: ReleaseCaption
   /** Over the poster's upper corner: the one thing the card must not
    * lose (Escolha do app, Novo). */
   seal?: string
 }) {
   const { percent } = cardInfo(film)
+  /** It leaves them their room. */
+  const dots = use(DotsBeside)
   return (
     <View className="gap-1.5">
       <Artwork film={film} lettering={lettering}>
@@ -506,7 +506,7 @@ export function TitleCard({
         <View className="gap-0.5">
           <Text
             numberOfLines={1}
-            className={'text-title-s text-fg ' + (menu ? 'pr-6' : '')}
+            className={'text-title-s text-fg ' + (dots ? 'pr-6' : '')}
           >
             {film.title}
           </Text>
@@ -632,7 +632,11 @@ function ShelfCard({
       ref={node}
       accessibilityRole="button"
       accessibilityLabel={cardLabel(film)}
-      accessibilityHint={play || undefined}
+      accessibilityHint={
+        [play, hold.accessibilityHint].filter(Boolean).join('. ') || undefined
+      }
+      accessibilityActions={hold.accessibilityActions}
+      onAccessibilityAction={hold.onAccessibilityAction}
       focusable
       hasTVPreferredFocus={startsFocus(tv, asks)}
       onFocus={(event) => {
@@ -649,7 +653,7 @@ function ShelfCard({
       )}
       style={{ width }}
     >
-      <TitleCard film={film} menu />
+      <TitleCard film={film} />
     </Pressable>
   )
 }
@@ -797,7 +801,7 @@ function ShelfTrack({
         paddingRight: margin + (films.length - cards.to) * step,
       }}
       // Nor is it the shelf's room under the cards.
-      className={tv ? '-mb-1' : '-mb-2.5'}
+      className={tv ? undefined : '-mb-2.5'}
     >
       {films.slice(cards.from, cards.to).map((item, drawn) => {
         const index = cards.from + drawn

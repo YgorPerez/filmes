@@ -17,10 +17,10 @@ import { withoutContinue } from './home'
 import { newerShelves } from './newer-shelves'
 import { REMOVE_CONTINUE } from './remove-continue'
 import type { Film } from './screens'
-import { evenCards } from './story-cards'
+import { cardsWithoutDots, evenCards } from './story-cards'
 import { FULL_SHELF } from './story-films'
 import { ScreenFrame } from './story-screen'
-import { pinnedLogo } from './story-press'
+import { holdOk, inSheet, pinnedLogo } from './story-press'
 import { framed, framedInBars, phone, tv } from './story-rooms'
 import { ANA, noChoices, SHELF } from './story-titles'
 import { TRAILER_STILL_MS } from './trailer'
@@ -881,7 +881,8 @@ export const PhoneFullShelf = {
 export const TVFullShelf = {
   ...tv,
   render: () => <Inicio television shelf={FULL} />,
-  play: cardsAreEven,
+  play: ({ canvasElement }: Room) =>
+    cardsWithoutDots(canvasElement, '[data-testid^="poster/0/"]'),
 }
 
 /** As many titles as hers: 14 shelves of 20. */
@@ -1057,21 +1058,6 @@ const until = async (what: string, found: () => boolean) => {
     await new Promise(requestAnimationFrame)
   }
 }
-
-/** OK held on `card`, until its sheet is open: react-native-web takes a long
- * press from the pointer alone. */
-async function holdOk(card: HTMLElement) {
-  const hand = (type: string) =>
-    card.dispatchEvent(new MouseEvent(type, { bubbles: true, buttons: 1 }))
-  hand('mousedown')
-  await until('sheet', () => !!inSheet('Ver detalhes'))
-  hand('mouseup')
-}
-
-const inSheet = (words: string) =>
-  [...document.querySelectorAll<HTMLElement>('[role="dialog"] *')].find(
-    (piece) => piece.role === 'button' && piece.textContent === words,
-  )
 
 /** After a still moment the trailer of the card in focus plays over the
  * picture, muted, and the hero has no button (#3421): the card's sheet stops
