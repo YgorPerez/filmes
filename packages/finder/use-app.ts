@@ -450,7 +450,11 @@ export function useApp() {
   }, [])
   const canRestart =
     losesNothing(screen) && invitation.start === null && !playbackTerms.asking
-  useEffect(() => device.updateScreen(canRestart), [canRestart])
+  // In braces: the native call gives back a value, which React would take for
+  // the effect's cleanup.
+  useEffect(() => {
+    device.updateScreen(canRestart)
+  }, [canRestart])
   useEffect(() => {
     if (device.television) {
       void open(() => client.startPhone(), LAUNCH)
