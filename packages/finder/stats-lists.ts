@@ -1,6 +1,7 @@
+import type { StatsKind } from './stats-kind.ts'
 import { meanStars, meanStarsLabel } from './stars.ts'
-import type { StatsKind, StatsScope } from './stats-page.ts'
-import { plural } from './words.ts'
+import type { StatsScope, StatsValues } from './stats-page.ts'
+import { capitalized, plural } from './words.ts'
 
 // The lists of the Estatísticas, once for the site, the phone and the TV (#3194, spec #3166, D26): who and what
 // appears most, and her progress as rings. The page itself is `stats-page.ts`; here are the words of an entry. A list
@@ -44,6 +45,11 @@ export const STATS_ORDERS: ReadonlyArray<{
   { order: 'rated', label: 'Maior nota' },
 ]
 
+type FewestRated = Pick<StatsValues, 'fewestRated'>
+
+/** The Notas the highest mean asks for; what an older server always asked. */
+export const fewestRated = (values?: FewestRated) => values?.fewestRated ?? 3
+
 export const STATS_LISTS = {
   who: 'Quem mais aparece',
   what: 'O que mais aparece',
@@ -52,8 +58,9 @@ export const STATS_LISTS = {
   /** The chips over a list. */
   which: 'Que lista',
   decades: 'Décadas',
-  /** Under the order `rated`. */
-  fewRated: 'A maior nota pede 3 títulos com nota. Aqui ainda não há.',
+  /** Under the order `rated`, with none that has the Notas it asks for. */
+  fewRated: (values?: FewestRated) =>
+    `A maior nota pede ${plural(fewestRated(values), 'título', 'títulos')} com nota. Aqui ainda não há.`,
   /** Beside the posters of an entry. */
   best: 'As maiores notas primeiro',
   most: 'Mais vistos',
@@ -62,6 +69,8 @@ export const STATS_LISTS = {
   back: 'Voltar',
   gallery: 'Ver na Galeria',
   sides: 'Faltam ou vistos',
+  /** The chips over the whole lists of several. */
+  whose: 'De quem',
   pages: {
     more: 'Mais',
     loading: 'Trazendo mais…',
@@ -112,9 +121,12 @@ export interface StatsTab {
   readonly label: string
 }
 
-/** Whether the entries of a list are people, who have a photo. */
-export const isOfPeople = (of: string) =>
-  of !== 'studios' && WHO.some(([id]) => id === of)
+/** Whether the entries of a list are people, who have a photo. A list may
+ * be said to be of one Pessoa of several: `@ana directors`. */
+export const isOfPeople = (of: string) => {
+  const list = of.slice(of.indexOf(' ') + 1)
+  return list !== 'studios' && WHO.some(([id]) => id === list)
+}
 
 /** The lists with something in them, in the page's order. */
 export const listsOf = (present: ReadonlyArray<string>, decades: boolean) => {
@@ -143,8 +155,6 @@ const languageName = (label: string) => {
     .replace(/(n|c|g|ss|r|i)a$/, '$1o')
 }
 
-const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
-
 /** A curated list's label is a line of the film ("na Criterion
  * Collection"); here it names the list. */
 const listName = (label: string) => label.replace(/^n[ao]s? /, '')
@@ -156,8 +166,8 @@ const NAMELESS: Readonly<Record<string, string>> = {
 
 const nameOf = ({ key, label }: StatsEntry) => {
   if (key.startsWith('filmLists/')) return NAMELESS[key] ?? label
-  if (key.startsWith('languages/')) return capital(languageName(label))
-  return NAMELESS[key] ?? capital(listName(label))
+  if (key.startsWith('languages/')) return capitalized(languageName(label))
+  return NAMELESS[key] ?? capitalized(listName(label))
 }
 
 /** A person, a genre, a country: her titles of it and her mean. */

@@ -6,6 +6,7 @@ import {
   statsPage,
   type StatsValues,
 } from './stats-page.ts'
+import { STATS_LISTS } from './stats-lists.ts'
 
 // What Estatísticas shows, on every client (#3193, spec #3166, D26).
 
@@ -62,6 +63,19 @@ const VALUES: StatsValues = {
 }
 
 const OWN = { own: true, name: 'Olga' }
+
+await test('the calendar has only the views with something in them', () => {
+  const views = (year: number | null, more: Partial<StatsValues>) =>
+    statsPage(
+      { ...VALUES, ...more },
+      { ...OWN, kind: 'all', year },
+    ).calendar?.views.map(({ id }) => id)
+  const days = [bar('day:2025-01-06', 2)]
+
+  assert.deepEqual(views(2025, { days }), ['months', 'days', 'weekdays'])
+  assert.deepEqual(views(2025, { weekdays: [], streak: null }), ['months'])
+  assert.deepEqual(views(null, { weekdays: [] }), ['months', 'years'])
+})
 
 await test('the kinds, in order, with Tudo first', () => {
   assert.deepEqual(
@@ -191,6 +205,12 @@ await test('the decades by titles, and by her mean from 3 Notas on', () => {
     [4.5, 0, 0],
   )
   assert.deepEqual(decades?.rated?.rows, [['Anos 1990', 4.5]])
+  // The server says how many; one before it always asked for 3.
+  const all = { ...OWN, kind: 'all', year: null } as const
+  const asks = { ...VALUES, fewestRated: 1000 }
+  assert.equal(statsPage(asks, all).decades?.rated, null)
+  assert.match(STATS_LISTS.fewRated(asks), /pede 1.000 títulos/)
+  assert.match(STATS_LISTS.fewRated(), /pede 3 títulos/)
 })
 
 await test('nothing seen, nothing to choose', () => {

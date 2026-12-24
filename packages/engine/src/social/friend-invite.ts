@@ -33,6 +33,7 @@ import {
   type Viewer,
   type Visibility,
 } from './visibility.ts'
+import { addDays } from '../compat/days.ts'
 
 // Convite de amizade (#3201, spec #3166, D27): a link of hers that makes whoever accepts it and her follow each other.
 // Who accepts with a closed Perfil follows her alone, since she could neither see that follow nor undo it.
@@ -111,11 +112,6 @@ const digest = (token: string) => createHash('sha256').update(token).digest()
 
 const sameToken = (a: string, b: string) =>
   timingSafeEqual(digest(a), digest(b))
-
-const plusDays = (day: string, days: number) =>
-  new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000)
-    .toISOString()
-    .slice(0, 10)
 
 /** Who makes or accepts one: an adult, by her own Conta. */
 const adult = Effect.gen(function* () {
@@ -196,7 +192,7 @@ export const createFriendInvite = (
             return { token: live.token, expiresOn: live.expiresOn }
           const invite = {
             token: randomBytes(32).toString('base64url'),
-            expiresOn: plusDays((yield* Run).today, VALID_DAYS),
+            expiresOn: addDays((yield* Run).today, VALID_DAYS),
           }
           yield* writeInvite(self, { ...invite, accepted: [] })
           return invite

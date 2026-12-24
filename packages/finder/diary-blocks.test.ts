@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { blocksInView, diaryBlocks, readDiary } from './diary-blocks.ts'
+import { blocksInView } from './blocks.ts'
+import { diaryBlocks, readDiary } from './diary-blocks.ts'
 import type { HistoryView } from './social-views.ts'
 
 const entry = (id: number, day: string | null) => ({ id: String(id), day })

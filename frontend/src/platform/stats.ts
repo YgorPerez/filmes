@@ -466,13 +466,15 @@ const behindFirst = ([first]: ReadonlyArray<StatsEntry>) => {
   return first.titles === 0 ? [] : [`${first.key}/left`, `${first.key}/seen`]
 }
 
-/** Null when the engine cannot run here, or she has no such page. `also`
- * names more values whose titles the page opens on. */
+/** Null when the engine cannot run here, or she has no such page. `whole`
+ * brings the lists too; without them the screen opens and asks for each.
+ * `also` names more values whose titles the page opens on. */
 export async function statsOpening(
   engine: Engine,
   subject: StatsSubject,
   year: number | null,
   kind: StatsKind,
+  whole: boolean,
   also: (values: StatsValues) => ReadonlyArray<string> = () => [],
 ): Promise<StatsOpening | null> {
   const asked: Asked = { period: periodOf(year), kind }
@@ -511,7 +513,7 @@ export async function statsOpening(
   }
   const [titles, lists] = await Promise.all([
     Promise.all([...openingValues(page), ...also(values.output)].map(titlesOf)),
-    Promise.all(openingLists(page).map(listOf)),
+    Promise.all((whole ? openingLists(page) : []).map(listOf)),
   ])
   return {
     values: values.output,
@@ -584,10 +586,11 @@ async function publicStatsPage(
   viewer: string | null,
   year: number | null,
   kind: StatsKind,
+  whole: boolean,
 ): Promise<StatsSitePage | 'unknown' | null> {
   const [who, opening] = await Promise.all([
     engine.run(publicReviewYears({ handle, viewer })),
-    statsOpening(engine, { handle, viewer }, year, kind),
+    statsOpening(engine, { handle, viewer }, year, kind, whole),
   ])
   if (who.exitCode !== 0) {
     if (who.output.error.code === 'not_found') return 'unknown'
@@ -660,7 +663,8 @@ export const appPublicStatsPage = (
   viewer: string | null,
   year: number | null,
   kind: StatsKind,
-) => publicStatsPage(appEngine(), handle, viewer, year, kind)
+  whole: boolean,
+) => publicStatsPage(appEngine(), handle, viewer, year, kind, whole)
 
 /** What the share image tells (#3324): the story of the kind, the time and
  * the counts of the same cut, and the posters behind the time. */
@@ -718,9 +722,10 @@ async function withOpening<Page extends object>(
   subject: StatsSubject,
   year: number,
   kind: StatsKind,
+  whole: boolean,
 ): Promise<WithOpening<Page> | null> {
   const [opening, reviewYears] = await Promise.all([
-    statsOpening(engine, subject, year, kind, ({ numbers }) =>
+    statsOpening(engine, subject, year, kind, whole, ({ numbers }) =>
       reviewBehind(numbers),
     ),
     yearsOnOffer(engine, subject),
@@ -756,10 +761,11 @@ export async function publicYearInReviewSitePage(
   viewer: string | null,
   year: number,
   kind: StatsKind,
+  whole = true,
 ) {
   const page = await publicYearInReviewPage(engine, handle, viewer, year, kind)
   if (page === null || page === 'unknown') return page
-  return withOpening(engine, page, { handle, viewer }, year, kind)
+  return withOpening(engine, page, { handle, viewer }, year, kind, whole)
 }
 
 /** The page for the site, on the process's engine. */
@@ -768,7 +774,8 @@ export const appPublicYearInReviewSitePage = (
   viewer: string | null,
   year: number,
   kind: StatsKind,
-) => publicYearInReviewSitePage(appEngine(), handle, viewer, year, kind)
+  whole: boolean,
+) => publicYearInReviewSitePage(appEngine(), handle, viewer, year, kind, whole)
 
 // The Estatísticas page of a Pessoa (#620, map #586): her name and the engine's `personStats` of all time or of a
 // year (#621). Server only.
@@ -819,12 +826,13 @@ export async function appStatsPage(
   person: string,
   year: number | null,
   kind: StatsKind,
+  whole: boolean,
 ): Promise<StatsSitePage | 'unknown' | null> {
   const engine = appEngine()
   const [who, years, opening] = await Promise.all([
     engine.run(resolvePerson(person)),
     engine.run(yearsInReview({ person })),
-    statsOpening(engine, { person }, year, kind),
+    statsOpening(engine, { person }, year, kind, whole),
   ])
   if (who.exitCode !== 0) {
     if (who.output.error.code === 'unknown_person') return 'unknown'
@@ -969,10 +977,11 @@ export async function yearInReviewSitePage(
   person: string,
   year: number,
   kind: StatsKind,
+  whole = true,
 ) {
   const page = await yearInReviewPage(engine, person, year, kind)
   if (page === null || page === 'unknown' || 'soon' in page) return page
-  return withOpening(engine, page, { person }, year, kind)
+  return withOpening(engine, page, { person }, year, kind, whole)
 }
 
 /** The page for the site, on the process's engine. */
@@ -980,4 +989,5 @@ export const appYearInReviewPage = (
   person: string,
   year: number,
   kind: StatsKind,
-) => yearInReviewSitePage(appEngine(), person, year, kind)
+  whole: boolean,
+) => yearInReviewSitePage(appEngine(), person, year, kind, whole)

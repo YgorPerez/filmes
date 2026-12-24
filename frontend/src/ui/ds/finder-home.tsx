@@ -1,4 +1,4 @@
-import { ASK_FILM } from '@filmes/finder/ask-words'
+import { ASK_TITLE } from '@filmes/finder/words'
 import { heroAction } from '@filmes/finder/title-facts'
 import {
   cardActions,
@@ -316,7 +316,7 @@ export function FinderHome({
             size: 'hero',
           })}
         >
-          {ASK_FILM.title}
+          {ASK_TITLE}
         </a>
       </div>
       {rows.map((row, index) => (

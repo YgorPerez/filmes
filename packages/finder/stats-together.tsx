@@ -6,7 +6,7 @@ import { cn } from './cn'
 import { Chevron } from './mark-glyph'
 import { ReadingRow, SectionTitle } from './page-parts'
 import { PersonMark, personFill } from './person-mark'
-import { Behind, Small } from './stats-behind'
+import { Behind, SeeAll, Small } from './stats-behind'
 import { STATS_PAGE, type StatsPerson } from './stats-page'
 import type { StatsLine, StatsPart, StatsPartsPage } from './stats-parts'
 import { usePick, useStatsPlace } from './stats-place'
@@ -66,7 +66,10 @@ function Section({ part }: { part: Exclude<StatsPart, { part: 'chart' }> }) {
   if (part.part === 'lines')
     return (
       <View className="gap-3">
-        {head}
+        <View className="flex-row items-center justify-between gap-3">
+          <View className="flex-1">{head}</View>
+          <EachWhole part={part} />
+        </View>
         <Lines part={part} />
         {part.note !== null && <Small>{part.note}</Small>}
       </View>
@@ -79,6 +82,23 @@ function Section({ part }: { part: Exclude<StatsPart, { part: 'chart' }> }) {
       {head}
       <Behind of={part.of} caption={part.caption} />
     </View>
+  )
+}
+
+/** "Ver todos" of lines that are the first of each Pessoa's list. */
+function EachWhole({
+  part: { id, title, all = [] },
+}: {
+  part: Extract<StatsPart, { part: 'lines' }>
+}) {
+  const { visit } = useStatsPlace()
+  if (all.length === 0) return null
+  return (
+    <SeeAll
+      name={`each/${id}`}
+      of={title}
+      onPress={(name) => visit.enter({ list: 'each', title, all }, name)}
+    />
   )
 }
 

@@ -2000,14 +2000,14 @@ const PHONE_SWIPE = {
   /** The dialogs' name for a screen reader. */
   title: 'Escolher no celular',
   handoff: {
-    title: (name: string) => `Passe o celular para ${name}`,
+    title: (name: string) => sharedVoting.handOff(name),
     /** Her turn (#1529): the list's size, and at least one sim. */
     task: (films: number) =>
       films === 1
         ? 'Vote em 1 título e dê um sim.'
         : `Vote em ${films} títulos e dê pelo menos um sim.`,
     lead: 'Os votos de quem já passou ficam escondidos.',
-    start: (name: string) => `Sou ${name}, começar`,
+    start: sharedVoting.begin,
     away: (name: string) => `${name} não está aqui`,
     awayNote: (name: string) =>
       `${name} fica fora do match de hoje e pode votar depois pelo link da Sessão, no Cartaz.`,

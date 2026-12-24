@@ -73,7 +73,7 @@ test('the TV shows the link to the Dono who confirmed on their own Conta, and ea
   const shown = (await answer.json()) as Answer
   expect(shown).toEqual({
     path: expect.stringMatching(/^\/entrar-na-casa#[\w-]{43}$/),
-    until: '27 nov 2026',
+    until: '26 nov 2026',
     proof: expect.any(String),
   })
   const read = await engine.run(readHouseholdLink(shown.path.split('#')[1]!))

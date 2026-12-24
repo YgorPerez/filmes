@@ -40,7 +40,7 @@ export function useEntrance() {
     const enter = Animated.timing(value, {
       toValue: 1,
       duration: 400,
-      easing: Easing.out((t) => Easing.cubic(t)),
+      easing: Easing.bezier(0.16, 1, 0.3, 1),
       useNativeDriver: true,
     })
     AccessibilityInfo.isReduceMotionEnabled().then(

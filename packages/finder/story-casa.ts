@@ -57,6 +57,6 @@ export const HOUSEHOLD: HouseholdHome = {
 /** Its Link da Casa, with the QR's picture (#3206). */
 export const LINK: DrawnLink = {
   url: `${ORIGIN}/entrar-na-casa#${'k'.repeat(43)}`,
-  until: '27 nov 2026',
+  until: '26 nov 2026',
   qr: QR,
 }

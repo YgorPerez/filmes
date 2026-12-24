@@ -21,7 +21,7 @@ import { Button } from './ui/button'
 import { Text } from './ui/text'
 import { initialsOf } from './words'
 
-/** One choice of a few, in a line that scrolls sideways where it does not fit. */
+/** One choice of a few, or several of them, in a line that scrolls sideways where it does not fit. */
 export function Chips<V extends string>({
   label,
   options,
@@ -30,7 +30,8 @@ export function Chips<V extends string>({
 }: {
   label: string
   options: readonly { readonly id: V; readonly label: string }[]
-  value: V
+  /** What is on: the one, or each of several. */
+  value: V | readonly V[]
   choose: (value: V) => void
 }) {
   if (options.length < 2) return null
@@ -44,7 +45,9 @@ export function Chips<V extends string>({
       contentContainerClassName="gap-2 p-[3px]"
     >
       {options.map((option) => {
-        const on = option.id === value
+        const on = Array.isArray(value)
+          ? value.includes(option.id)
+          : option.id === value
         return (
           <Button
             key={option.id}
@@ -62,6 +65,29 @@ export function Chips<V extends string>({
         )
       })}
     </ScrollView>
+  )
+}
+
+/** The Pessoas she may compare; the ones on, in `value`. */
+export function PeopleChips({
+  people,
+  value,
+  choose,
+}: {
+  people: readonly { readonly slug: string; readonly name: string }[]
+  value: readonly string[]
+  choose: (slug: string) => void
+}) {
+  return (
+    <View className="gap-1">
+      <Text className="text-fg-2">{STATS_PAGE.compare}</Text>
+      <Chips
+        label={STATS_PAGE.people}
+        options={people.map(({ slug, name }) => ({ id: slug, label: name }))}
+        value={value}
+        choose={choose}
+      />
+    </View>
   )
 }
 

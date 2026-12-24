@@ -222,3 +222,28 @@ test('her Perfil tells nothing that is private', async () => {
     })
   }
 })
+
+test('the highest Notas go on as a list, with the last day of each', async () => {
+  const fixture = await withOlga(useFixture())
+  const { ok } = fixture
+  const { top } = await told(fixture, 'all')
+  expect(top.map(({ filmId, day }) => [filmId, day])).toEqual([
+    [LANTERNA, '2025-06-02'],
+    [FAROL, '2025-03-10'],
+    [VILA, '2025-12-20'],
+  ])
+  const list = await ok(
+    statsTitles({
+      person: 'olga',
+      period: { year: 2025 },
+      kind: 'all',
+      of: 'top',
+    }),
+  )
+  expect(list.total).toBe(3)
+  expect(list.titles.map(({ id, rating }) => [id, rating])).toEqual([
+    [LANTERNA, 10],
+    [FAROL, 9],
+    [VILA, 9],
+  ])
+})

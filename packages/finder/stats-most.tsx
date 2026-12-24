@@ -1,10 +1,11 @@
 // The lists of the Estatísticas on the phone and the TV (#3195), as the site's `stats-lists.tsx`: who appears most, with
 // a photo, and what does, under one switch of their order; what she saw most; and her progress, a grid of rings.
+import type { ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
 import { cn } from './cn'
 import type { ViewNode } from './native-refs'
 import { SectionTitle } from './page-parts'
-import { Behind, NotRead, SeeAll } from './stats-behind'
+import { Behind, NotRead, SeeAll, WaitingBehind } from './stats-behind'
 import { ChosenFirst, TapChart, useChoosing } from './stats-charts'
 import {
   entryRow,
@@ -31,12 +32,33 @@ const ROWS = 5
 /** How many rings stand on the page before "Ver todos". */
 const RINGS = 8
 
+/** A list on the way, as tall as it comes: the first of it is open. */
 function WaitingRows() {
   return (
     <View accessibilityState={{ busy: true }} className="gap-2">
-      {[0, 1, 2, 3, 4].map((n) => (
+      <Skeleton className="h-14 w-full" />
+      <WaitingBehind />
+      {Array.from({ length: ROWS - 1 }, (_, n) => (
         <Skeleton key={n} className="h-14 w-full" />
       ))}
+    </View>
+  )
+}
+
+/** The rings on the way, and the posters behind the first. */
+function WaitingRings() {
+  const { tv } = useStatsPlace()
+  return (
+    <View accessibilityState={{ busy: true }} className="gap-2">
+      <View className="-mx-1 flex-row flex-wrap">
+        {Array.from({ length: RINGS }, (_, n) => (
+          <View key={n} className={cn('p-1', tv ? 'w-1/4' : 'w-1/2')}>
+            <Skeleton className="h-20 w-full" />
+          </View>
+        ))}
+      </View>
+      <WaitingBehind />
+      <WaitingBehind />
     </View>
   )
 }
@@ -134,14 +156,16 @@ function Ranking({
 function Unread({
   list,
   failed,
+  waiting,
 }: {
   list: PagedList<StatsFace>
   failed: boolean
+  waiting: ReactNode
 }) {
   return failed ? (
     <NotRead words={STATS_LISTS.pages} again={list.retry} />
   ) : (
-    <WaitingRows />
+    waiting
   )
 }
 
@@ -152,9 +176,20 @@ function Rows({ of, order }: { of: string; order: StatsOrder }) {
   const { items, total, status } = useList(list)
   /** None while she chose none; empty once she closed what was open. */
   const [picked, pick] = usePick(`row/${of}/${order}`)
-  if (total === null) return <Unread list={list} failed={status === 'failed'} />
+  if (total === null)
+    return (
+      <Unread
+        list={list}
+        failed={status === 'failed'}
+        waiting={<WaitingRows />}
+      />
+    )
   if (items.length === 0)
-    return <Text className="text-fg-2">{STATS_LISTS.fewRated}</Text>
+    return (
+      <Text className="text-fg-2">
+        {STATS_LISTS.fewRated(visit.get().page?.opening.values)}
+      </Text>
+    )
   const open = picked ?? items[0]?.key
   const top = longestBar(items, order)
   return (
@@ -187,10 +222,14 @@ function Decades({
 }: {
   view: NonNullable<StatsPage['decades']>['rated']
 }) {
-  const { tv } = useStatsPlace()
+  const { tv, visit } = useStatsPlace()
   const [picked, pick] = usePick(view?.id ?? 'rated-decades')
   if (view === null)
-    return <Text className="text-fg-2">{STATS_LISTS.fewRated}</Text>
+    return (
+      <Text className="text-fg-2">
+        {STATS_LISTS.fewRated(visit.get().page?.opening.values)}
+      </Text>
+    )
   const chosen = picked ?? view.chosen
   const bar = view.bars.find(({ key }) => key === chosen)
   return (
@@ -224,9 +263,10 @@ export function Most({ most }: { most: StatsPage['most'] }) {
 /** Her progress: a ring for each list, the closest to done first. */
 export function Progress() {
   const { visit } = useStatsPlace()
-  const { kinds: has } = useList(visit.entries('progress', 'watched'))
+  const { kinds: has, total } = useList(visit.entries('progress', 'watched'))
   const [picked, pick] = usePick('progress')
-  if (has.length === 0) return null
+  const known = total !== null
+  if (known && has.length === 0) return null
   const kinds = PROGRESS_KINDS.filter(
     ({ kind }) => (kind === 'progress' && has.length > 1) || has.includes(kind),
   )
@@ -239,7 +279,7 @@ export function Progress() {
     <View className="gap-3">
       <SectionHead
         title={STATS_LISTS.progress}
-        list={{ of: kind, order: 'watched', title: label }}
+        list={known ? { of: kind, order: 'watched', title: label } : null}
       />
       <Chips
         label={STATS_LISTS.progressKinds}
@@ -257,7 +297,14 @@ function Rings({ of }: { of: string }) {
   const list = visit.entries(of, 'watched')
   const { items, total, status } = useList(list)
   const [picked, pick] = usePick(`ring/${of}`)
-  if (total === null) return <Unread list={list} failed={status === 'failed'} />
+  if (total === null)
+    return (
+      <Unread
+        list={list}
+        failed={status === 'failed'}
+        waiting={<WaitingRings />}
+      />
+    )
   // The ones with nothing seen wait at the end of "Ver todos".
   const begun = items.filter((entry) => entry.titles > 0)
   const rings = (begun.length > 0 ? begun : items)

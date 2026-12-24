@@ -14,10 +14,6 @@ export const STATS = {
   importLink: 'Importar',
 }
 
-/** A name at the start of a label: "Você", not "você". */
-export const capitalized = (text: string) =>
-  text.charAt(0).toUpperCase() + text.slice(1)
-
 export const COMPARE = {
   /** "Bruno e Quim"; the Dono who looks first, as "Você" (#1096). */
   title: (a: string, b: string, viewer: 'a' | 'b' | null = null) =>

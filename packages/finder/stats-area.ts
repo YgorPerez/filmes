@@ -1,3 +1,4 @@
+import type { StatsKind } from './stats-kind.ts'
 import type {
   HouseholdStats,
   PersonalStats,
@@ -6,8 +7,11 @@ import type {
 } from './personal-stats.ts'
 import { comparePage } from './stats-compare.ts'
 import { groupPage } from './stats-group.ts'
-import type { StatsKind } from './stats-page.ts'
-import { personOfKey, type StatsPartsPage } from './stats-parts.ts'
+import {
+  entriesOfPerson,
+  personOfKey,
+  type StatsPartsPage,
+} from './stats-parts.ts'
 import type { StatsReads } from './stats-reads.ts'
 import {
   reviewPage,
@@ -115,7 +119,18 @@ const severalVisit = (
           ? pages.titles({ ...asked, person: hers.person }, hers.of, offset)
           : noList()
       },
-      entries: noList,
+      entries: async (asked, of, order, offset) => {
+        const hers = personOfKey(of)
+        if (!hers) return noList()
+        const { person } = hers
+        const page = await pages.entries(
+          { ...asked, person },
+          hers.of,
+          order,
+          offset,
+        )
+        return entriesOfPerson(person, page)
+      },
     },
     { year, kind: 'films' },
   )
@@ -135,7 +150,7 @@ const householdVisit = (
       titles: noList,
       entries: noList,
     },
-    { year, kind: 'films' },
+    { year, kind: 'all' },
   )
 
 /** What a story says whatever the kind: a server older than #3323 tells the
@@ -169,7 +184,12 @@ const reviewVisit = ({ pages, review }: AreaReads, target: ReviewTarget) => {
       page: async (asked) => {
         const { kind } = asked
         const year = asked.year ?? target.year
-        const found = await tell(year, kind)
+        const telling = tell(year, kind)
+        // A Pessoa's charts are asked for with her story, not after it.
+        const charts = 'person' in target ? pages.page(asked) : null
+        // Of a year not offered yet, no one waits for them.
+        charts?.catch(() => undefined)
+        const found = await telling
         const none = { years: [], view: null, story: null }
         if ('soon' in found) return { ...here({}), ...none, review: found }
         if (!('totals' in found)) {
@@ -182,7 +202,11 @@ const reviewVisit = ({ pages, review }: AreaReads, target: ReviewTarget) => {
             story: null,
           }
         }
-        const { opening, own, reviewYears: open } = await pages.page(asked)
+        const {
+          opening,
+          own,
+          reviewYears: open,
+        } = await (charts ?? pages.page(asked))
         const { values, titles, lists } = opening
         const scope = { own, name: found.name, kind, year }
         const story = reviewPage(
@@ -193,7 +217,7 @@ const reviewVisit = ({ pages, review }: AreaReads, target: ReviewTarget) => {
           scope,
         )
         return {
-          opening: { lists, titles: { ...titles, ...story.titles } },
+          opening: { values, lists, titles: { ...titles, ...story.titles } },
           review: found,
           // As on the site, a year she may see nothing of is not offered.
           years: reviewYears(

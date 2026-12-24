@@ -262,7 +262,7 @@ export const ENTER_WORDS = {
     'Identificador de 4 a 48 letras sem acentos, números ou hífens. Senha de pelo menos 4 caracteres.',
   ends: 'Salvar tira quem já entrou com a senha ou o link e cancela o link.',
   linkLead: (until: string) =>
-    `Quem abrir entra na Casa sem digitar nada. Vale para quantas pessoas você quiser e deixa de valer em ${until}.`,
+    `Quem abrir entra na Casa sem digitar nada. Vale para quantas pessoas você quiser, até ${until}.`,
   linkOn: (until: string) => `Link ativo até ${until}`,
   linkImage: 'QR do link da Casa',
   shareTitle: 'Entrar na Casa',

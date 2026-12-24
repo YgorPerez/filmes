@@ -3012,10 +3012,21 @@ open class ViewingActivity : Activity() {
             monitoring?.close()
             monitoring = null
             ++resolution
-            if (::stage.isInitialized) stopSource()
+            if (::stage.isInitialized && !holdFrame()) stopSource()
         }
         super.finish()
         if (isTelevision()) cutToPage()
+    }
+
+    /** On the TV the film stops on its last frame until the page is over it: taken away now, she saw the dark behind it.
+     * A TV that was disconnected shows nothing more. */
+    private fun holdFrame(): Boolean {
+        val player = titleView?.player?.takeIf { isTelevision() && !revoked } ?: return false
+        player.pause()
+        ++generation
+        controls.prepared = null
+        report()
+        return true
     }
 
     /** The page comes in one frame, not through Android's fade from dark. */
@@ -3202,6 +3213,8 @@ open class ViewingActivity : Activity() {
         if (phone != null) savePosition()
         super.onStop()
         finish()
+        // The page is over it: another film may need its decoder before Android ends this one.
+        if (isTelevision() && ::stage.isInitialized) releaseTitle()
     }
 
     override fun onDestroy() {

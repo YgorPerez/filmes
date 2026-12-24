@@ -59,7 +59,8 @@ internal class FocusOutline(private val activity: Activity) {
 
 private val View.token get() = (layoutParams as? WindowManager.LayoutParams)?.token
 
-/** The root of every window of the app. */
+/** The root of every window of the app.
+ * Suppressed: before Android 10 (`WindowInspector`) no public call lists the windows, only this private one. */
 @SuppressLint("PrivateApi", "DiscouragedPrivateApi")
 private fun windows(): List<View> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WindowInspector.getGlobalWindowViews()
 else runCatching {

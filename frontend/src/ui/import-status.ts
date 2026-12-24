@@ -858,9 +858,9 @@ const ratingDraftMinutes = (n: number) =>
 export const RATINGS = {
   back: 'Meu gosto',
   title: 'Dar notas',
-  lead: 'Busque um filme que viu e dê nota. Toque em Pronto no fim.',
+  lead: 'Busque um título que viu e dê nota. Toque em Pronto no fim.',
   unavailable: 'Não deu para abrir a tela de Notas. O erro ficou registrado.',
-  queueLabel: 'Filme para dar Nota',
+  queueLabel: 'Título para dar Nota',
   rate: starsLabel,
   /** The scale of a film found, in its own row (#923). */
   scaleOf: (title: string) => `Nota para ${title}`,
@@ -882,7 +882,7 @@ export const RATINGS = {
    * title's (#923). */
   ratingMode: {
     title: 'Dar notas',
-    text: 'Na Galeria, os filmes mais votados que você ainda não marcou: dê nota a muitos de uma vez.',
+    text: 'Na Galeria, os títulos mais votados que você ainda não marcou: dê nota a muitos de uma vez.',
     link: 'Abrir a Galeria para avaliar',
   },
   /** The bar: how many she has, toward the goal until she reaches it. */
@@ -905,7 +905,7 @@ export const RATINGS = {
   done: (n: number) => (n === 0 ? 'Pronto' : `Pronto · ${n}`),
   doneLabel: (n: number) => (n === 0 ? 'Pronto' : `Pronto: gravar ${notas(n)}`),
   /** Pronto with nothing to send. */
-  nothing: 'Dê nota a pelo menos um filme.',
+  nothing: 'Dê nota a pelo menos um título.',
   /** Pronto while its post runs. */
   writing: 'Salvando…',
   written: (n: number) =>
@@ -918,7 +918,7 @@ export const RATINGS = {
   /** The search under the card. */
   searchLead: 'Busque pelo título e dê nota direto.',
   /** The search's field (#924). */
-  searchLabel: 'Filme para dar nota',
+  searchLabel: 'Título para dar nota',
   /** A film she already gave a Nota (#274). */
   yourRating: (rating: number) => `sua nota ${starsLabel(rating)}`,
   /** A film found with a Nota in the draft (#923). */
@@ -928,7 +928,7 @@ export const RATINGS = {
     `Sua nota: ${starsLabel(rating)}. Toque em outra para mudar.`,
   refusals: {
     pedido: 'Não deu para salvar. As Notas continuam aqui; tente de novo.',
-    alvo: 'Um dos filmes não está no Catálogo. Tire-o e tente de novo.',
+    alvo: 'Um dos títulos não está no Catálogo. Tire-o e tente de novo.',
     indisponivel:
       'Não deu para salvar agora. As Notas continuam aqui; tente de novo daqui a pouco.',
     falha: SAVE_REFUSALS.falha,

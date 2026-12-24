@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
-import { expect, fn, within } from 'storybook/test'
+import { expect, within } from 'storybook/test'
 import { Halves } from './halves'
 import { PageHead, PageHeader } from './page-header'
 import { Screen } from './page-head'
@@ -89,27 +89,6 @@ export const PageHeaderLongTitle: PageHeaderStory = {
     title: 'Apichatpong Weerasethakul',
     lead: undefined,
     aside: <span className="text-caption text-fg-2">12 filmes</span>,
-  },
-}
-
-const backLinkMeta = {
-  component: ScreenBackLink,
-  args: { back: { onClick: fn(), label: 'Voltar' } },
-  parameters: { axe: true, tapTargets: true },
-  decorators: [light],
-} satisfies Meta<typeof ScreenBackLink>
-
-/** The way back that is a step of the same page: a button, drawn as the
- * link is. */
-export const BackToTheStepBefore: StoryObj<typeof backLinkMeta> = {
-  render: (args) => <backLinkMeta.component {...args} />,
-  parameters: backLinkMeta.parameters,
-  decorators: backLinkMeta.decorators,
-  args: backLinkMeta.args,
-  play: async ({ canvasElement }) => {
-    await expect(
-      within(canvasElement).getByRole('button', { name: 'Voltar' }),
-    ).toBeVisible()
   },
 }
 
@@ -316,4 +295,24 @@ export const TabBarNoneCurrent: TabBarStory = {
   parameters: tabBarMeta.parameters,
   decorators: tabBarMeta.decorators,
   args: { ...tabBarMeta.args, current: undefined },
+}
+
+const backLinkMeta = {
+  component: ScreenBackLink,
+  args: { back: { href: '/sessoes', label: 'Sessões' } },
+  parameters: { axe: true, tapTargets: true },
+  decorators: [light],
+} satisfies Meta<typeof ScreenBackLink>
+
+/** The way back, by the name of the place it leads to. */
+export const BackLink: StoryObj<typeof backLinkMeta> = {
+  render: (args) => <backLinkMeta.component {...args} />,
+  parameters: backLinkMeta.parameters,
+  decorators: backLinkMeta.decorators,
+  args: backLinkMeta.args,
+  play: async ({ canvasElement }) => {
+    await expect(
+      within(canvasElement).getByRole('link', { name: 'Sessões' }),
+    ).toHaveAttribute('href', '/sessoes')
+  },
 }

@@ -16,6 +16,12 @@ const OFFER_WORDS = {
 
 /** The words of Explorar's chips, the same on the web, the phone and the TV. */
 export const EXPLORE_WORDS = {
+  /** What opens O que assistir? from a title, here and on its page. */
+  similar: {
+    film: 'O que assistir parecido com este?',
+    show: 'O que assistir parecido com esta?',
+    anime: 'O que assistir parecido com este?',
+  },
   /** A filter off, the same word as in O que assistir? (#1556). */
   any: 'Qualquer',
   genre: 'Gênero',

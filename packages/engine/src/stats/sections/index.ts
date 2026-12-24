@@ -1024,8 +1024,9 @@ export interface StatsShow {
 export interface FinishedShowStat {
   readonly showId: string
   readonly title: string | null
-  /** The day she watched its last episode, `YYYY-MM-DD`. */
-  readonly date: string
+  /** The day she watched its last episode, `YYYY-MM-DD`; null on a Perfil
+   * that does not show the Diário. */
+  readonly date: string | null
 }
 
 export interface StatsShows {

@@ -426,10 +426,7 @@ function SessionBody({
           tv={tv}
           header={plain}
           mark={<PersonMark person={voter} size="page" />}
-          title={
-            (tv ? 'Passe o controle para ' : 'Passe o celular para ') +
-            voter.name
-          }
+          title={sharedVoting.handOff(voter.name, tv)}
           lead={sharedVoting.count(turn.films.length)}
         >
           {error}
@@ -438,7 +435,9 @@ function SessionBody({
             preferred
             onPress={() => void act(voter.person, 'begin', film.id)}
           >
-            <Text className={primaryLabel}>Sou {voter.name}, começar</Text>
+            <Text className={primaryLabel}>
+              {sharedVoting.begin(voter.name)}
+            </Text>
           </Choice>
           <Choice onPress={() => train(true)}>
             <Text className={label}>Treinar</Text>

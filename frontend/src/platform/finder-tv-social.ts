@@ -1,4 +1,5 @@
-import { STATS_KINDS, type StatsKind } from '@filmes/finder/stats-page'
+import type { StatsKind } from '@filmes/finder/stats-kind'
+import { STATS_KINDS } from '@filmes/finder/stats-page'
 import { kindSides } from '@filmes/finder/kind-choices'
 import { finderImport } from './finder-import'
 import { randomBytes } from 'node:crypto'

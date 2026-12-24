@@ -102,7 +102,7 @@ export const TRAKT_SCREEN = {
     {
       title: 'O Finder lê do seu Trakt',
       items: [
-        'o histórico, as notas e a watchlist de filmes',
+        'o histórico, as notas e a watchlist, de filmes e séries',
         'a cada Sessão nova, e quando você pedir em Importar',
       ],
     },
@@ -207,7 +207,7 @@ export const MY_DATA_RESTORE = {
 
 export const PUSH_OFFER = {
   title: 'Quer um lembrete amanhã pra dar a nota?',
-  lead: 'Amanhã chega um aviso neste aparelho: você dá a nota do filme em 1 toque.',
+  lead: 'Amanhã chega um aviso neste aparelho: você dá a nota do título em 1 toque.',
   yes: 'Quero',
   later: 'Agora não',
   busy: 'Salvando…',

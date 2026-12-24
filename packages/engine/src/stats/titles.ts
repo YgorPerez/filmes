@@ -1,3 +1,4 @@
+import type { StatsKind } from './kind.ts'
 import { Effect } from 'effect'
 import {
   batchReads,
@@ -11,6 +12,7 @@ import type { TitleKindMark } from '../catalog/title-kind.ts'
 import { resolvePerson } from '../people/people.ts'
 import { cachedRead } from '../runtime/Run.ts'
 import { engineError, Environment } from '../runtime/EngineError.ts'
+import { showsHistory } from '../social/history.ts'
 import { publicProfile } from '../social/profile.ts'
 import type { Viewer } from '../social/visibility.ts'
 import {
@@ -21,7 +23,6 @@ import {
   titleRowsSql,
   type FilmSet,
   type StatsAudience,
-  type StatsKind,
   type StatsPeriod,
 } from './film-set.ts'
 import {
@@ -126,6 +127,9 @@ export interface StatsValues {
   }
   /** `decade:1990`, every one from the oldest to the newest. */
   readonly decades: ReadonlyArray<StatsDecadeBar>
+  /** The Notas an entry or a decade needs under the highest mean
+   * (`[stats] min_films_highest_rated`). */
+  readonly fewestRated: number
   readonly crowd: StatsAgainst
   /** The rankings with something in them. */
   readonly lists: ReadonlyArray<StatsRankingId>
@@ -315,7 +319,7 @@ const groupTitles = (
     const keys = [
       'total',
       kind === 'show' ? 'shows' : 'films',
-      ...(rating === null ? [] : [`rating:${rating}`]),
+      ...(rating === null ? [] : ['top', `rating:${rating}`]),
       ...releaseOf(released, year),
     ]
     for (const key of keys) add(groups, key, id, day)
@@ -339,7 +343,9 @@ const groupCrowd = (
     const difference = differenceOf(title)
     if (difference === null) continue
     apart.push(difference)
-    const bar = Math.max(-FURTHEST, Math.min(FURTHEST, Math.round(difference)))
+    // Half a point goes away from zero on both sides: `Math.round` takes -0,5 to 0.
+    const points = Math.sign(difference) * Math.round(Math.abs(difference))
+    const bar = Math.max(-FURTHEST, Math.min(FURTHEST, points))
     const day = groups['total']?.days[title.id] ?? null
     // `+ 0`: a difference of -0,3 rounds to -0.
     add(groups, `crowd:${bar + 0}`, title.id, day)
@@ -622,6 +628,42 @@ const periodsOf = (db: Connection, { person, audience }: FilmSet) =>
     rows.flatMap((row) => numOrNull(row, 'ano') ?? []),
   )
 
+/** What she has of a day, left out: her Perfil without the Diário keeps the
+ * months and the years (#3166). A title in any group gives no day, so no
+ * list is in the order of her days either. */
+const withoutDays = ({ groups, values, highlights, ...rest }: Counted) => {
+  const named = /^(day|weekday):|^(streak|busy)$/
+  return {
+    ...rest,
+    groups: Object.fromEntries(
+      Object.entries(groups)
+        .filter(([key]) => !named.test(key))
+        .map(([key, group]) => [
+          key,
+          {
+            ...group,
+            days: Object.fromEntries(
+              Object.keys(group.days).map((id) => [id, null]),
+            ),
+          },
+        ]),
+    ),
+    values: {
+      ...values,
+      numbers: values.numbers.filter(({ key }) => !named.test(key)),
+      weekdays: [],
+      days: [],
+      streak: null,
+    },
+    highlights: {
+      top: highlights.top.map((title) => ({ ...title, day: null })),
+      first: null,
+      last: null,
+      milestones: [],
+    },
+  } satisfies Counted
+}
+
 const NOTHING: Group = { days: {}, viewings: 0, episodes: 0 }
 
 /** The numbers above 0: `counts` has the ones that do not count titles. */
@@ -637,6 +679,7 @@ const numbersOf = (
 const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
   Effect.gen(function* () {
     const { year } = set
+    const { weights } = yield* Environment
     const seen = yield* seenIn(db, set, kind)
     const { titles, minutes } = yield* titlesOf(db, set, seen.titles)
     const groups: Groups = {}
@@ -667,6 +710,7 @@ const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
       streak,
       ratings: ratingsOf(groups, titles),
       decades,
+      fewestRated: weights.stats.min_films_highest_rated,
       crowd,
       lists: yield* rankingsPresent(db, seen.titles),
       periods: yield* periodsOf(db, set),
@@ -691,7 +735,8 @@ export interface StatsValuesRequest {
 
 /** A page of the titles of one value. */
 export interface StatsTitlesPage {
-  /** "total", a number's key or a bar's. */
+  /** "total", "top" (the ones she rated, the highest first), a number's key
+   * or a bar's. */
   readonly of: string
   readonly offset?: number
   /** At most `MOST_TITLES`, the default. */
@@ -700,33 +745,49 @@ export interface StatsTitlesPage {
 
 export const MOST_TITLES = 60
 
+/** Who reads the page: her, or anyone, with her days or with only the
+ * months where her Perfil does not show the Diário. */
+export type StatsReader = StatsAudience | 'months'
+
+const audienceOf = (reader: StatsReader): StatsAudience =>
+  reader === 'self' ? 'self' : 'public'
+
+/** How anyone reads the stats of her Perfil, herself too: they show what
+ * the Perfil shows. */
+export const publicReader = (handle: string) =>
+  Effect.map(showsHistory(handle), (shown): StatsReader =>
+    shown ? 'public' : 'months',
+  )
+
 /** Everything of the period in its groups, kept while the data is the
  * same: the page and each tap on it read one count. */
 const counted = (
   { person, period, kind = 'all' }: StatsValuesRequest,
-  audience: StatsAudience,
+  reader: StatsReader,
 ) =>
   cachedRead(
     'statsTitles',
-    { person, period, kind, audience },
+    { person, period, kind, reader },
     { perViewer: true, scope: { people: [person], sessions: true } },
     Effect.gen(function* () {
       const { slug } = yield* resolvePerson(person)
       return yield* (yield* Sqlite).read((connection) =>
         Effect.gen(function* () {
           const db = batchReads(connection)
+          const audience = audienceOf(reader)
           const set = yield* statsSet(db, slug, period, audience, kind)
-          return yield* countSet(db, set, kind)
+          const found = yield* countSet(db, set, kind)
+          return reader === 'months' ? withoutDays(found) : found
         }),
       )
     }),
   )
 
-/** The story of a year for a kind, as `audience` may see it. */
+/** The story of a year for a kind, as `reader` may see it. */
 export const yearHighlights = (
   request: StatsValuesRequest & { readonly period: { readonly year: number } },
-  audience: StatsAudience,
-) => Effect.map(counted(request, audience), ({ highlights }) => highlights)
+  reader: StatsReader,
+) => Effect.map(counted(request, reader), ({ highlights }) => highlights)
 
 type Order = (a: StatsTitle, b: StatsTitle) => number
 
@@ -750,6 +811,8 @@ const RATING_FIRST = [byRating, byDay]
  * and behind an entry of a list; her latest first behind most values. */
 const ordersOf = (of: string): ReadonlyArray<Order> => {
   if (of === 'total' || of.startsWith('decade:')) return RATING_FIRST
+  // As the first of them in the highlights: ties by the name.
+  if (of === 'top') return [byRating]
   if (of === 'mostFilms' || of === 'mostShows') return [byTimes, byRating]
   if (of === 'above') return [byDifference(1), byDay]
   if (of === 'below') return [byDifference(-1), byDay]
@@ -773,7 +836,10 @@ const BAR =
   /^(month:(0[1-9]|1[0-2])|year:\d{4}|weekday:[1-7]|day:\d{4}-\d{2}-\d{2}|rating:([1-9]|10)|decade:\d{3}0|crowd:(-[1-4]|[0-4]))$/
 
 const isValue = (of: string) =>
-  of === 'total' || BAR.test(of) || NUMBERS.some((key) => key === of)
+  of === 'total' ||
+  of === 'top' ||
+  BAR.test(of) ||
+  NUMBERS.some((key) => key === of)
 
 const sliceOf = <A>(
   all: ReadonlyArray<A>,
@@ -807,25 +873,29 @@ const valueTitles = (base: Counted, page: StatsTitlesPage): StatsTitles => {
  * read, whatever kind of it is asked for. */
 const listed = (
   request: StatsValuesRequest,
-  audience: StatsAudience,
+  reader: StatsReader,
   of: StatsListId,
 ) => {
   const { person, period, kind = 'all' } = request
   const list = isRanking(of) ? of : 'progress'
   return cachedRead(
     'statsList',
-    { person, period, kind, audience, list },
-    { perViewer: true, scope: { people: [person], sessions: true } },
+    { person, period, kind, reader, list },
+    // Her progress reads the Listas of whom she follows.
+    {
+      perViewer: true,
+      scope: { people: [person], sessions: true, social: true },
+    },
     withMarkdown(
       ['people', 'lists', 'blocks', 'moderation'],
       Effect.gen(function* () {
         const { slug } = yield* resolvePerson(person)
-        const { titles } = yield* counted(request, audience)
+        const { titles } = yield* counted(request, reader)
         const notas = new Map(
           Object.values(titles).map(({ id, rating }) => [id, rating]),
         )
         const hers =
-          audience === 'self' && !isRanking(list)
+          reader === 'self' && !isRanking(list)
             ? { person: slug, lists: yield* listsInView(slug) }
             : null
         return yield* (yield* Sqlite).read((connection) => {
@@ -859,31 +929,35 @@ const entryOf = (of: string) => {
 /** Titles she did not see, in the order they are given. */
 const titlesLeft = (
   request: StatsValuesRequest,
-  audience: StatsAudience,
+  reader: StatsReader,
   ids: ReadonlyArray<string>,
 ) =>
   Effect.gen(function* () {
     const { slug } = yield* resolvePerson(request.person)
     const { titles } = yield* (yield* Sqlite).read((db) =>
-      titlesOf(db, { audience, person: slug, films: ids }, ids),
+      titlesOf(
+        db,
+        { audience: audienceOf(reader), person: slug, films: ids },
+        ids,
+      ),
     )
     return titles.map((title) => ({ ...title, day: null, times: 0 }))
   })
 
 const entryTitles = (
   request: StatsValuesRequest & StatsTitlesPage,
-  audience: StatsAudience,
+  reader: StatsReader,
   { list, key, side }: NonNullable<ReturnType<typeof entryOf>>,
 ) =>
   Effect.gen(function* () {
-    const all = yield* listed(request, audience, list)
+    const all = yield* listed(request, reader, list)
     const ids = all.find(({ entry }) => entry.key === key)?.[side] ?? []
     const { of } = request
     if (side === 'left') {
-      const titles = yield* titlesLeft(request, audience, sliceOf(ids, request))
+      const titles = yield* titlesLeft(request, reader, sliceOf(ids, request))
       return { of, total: ids.length, titles }
     }
-    const base = yield* counted(request, audience)
+    const base = yield* counted(request, reader)
     const days = base.groups['total']?.days ?? {}
     const seen = ids.flatMap((id) => titleIn(base, id, days[id] ?? null) ?? [])
     return {
@@ -895,17 +969,17 @@ const entryTitles = (
 
 const titlesFor = (
   request: StatsValuesRequest & StatsTitlesPage,
-  audience: StatsAudience,
+  reader: StatsReader,
 ) =>
   Effect.gen(function* () {
     const entry = entryOf(request.of)
-    if (entry !== null) return yield* entryTitles(request, audience, entry)
+    if (entry !== null) return yield* entryTitles(request, reader, entry)
     if (!isValue(request.of))
       return yield* engineError(
         'invalid_usage',
         `as Estatísticas não têm '${request.of}'`,
       )
-    return valueTitles(yield* counted(request, audience), request)
+    return valueTitles(yield* counted(request, reader), request)
   })
 
 /** A page of a list of the Estatísticas. */
@@ -928,7 +1002,7 @@ export interface StatsEntries {
 
 const entriesFor = (
   request: StatsValuesRequest & StatsEntriesPage,
-  audience: StatsAudience,
+  reader: StatsReader,
 ) =>
   Effect.gen(function* () {
     const { of, order = 'watched' } = request
@@ -938,7 +1012,7 @@ const entriesFor = (
         `as Estatísticas não têm a lista '${String(of)}'`,
       )
     const { weights } = yield* Environment
-    const all = yield* listed(request, audience, of)
+    const all = yield* listed(request, reader, of)
     const chosen: ReadonlyArray<Listed> = isRanking(of)
       ? ordered(all, order, weights.stats.min_films_highest_rated)
       : of === 'progress'
@@ -977,12 +1051,16 @@ export interface PublicStatsValuesRequest extends Omit<
   readonly viewer: Viewer
 }
 
-/** `statsValues` as her Perfil shows it, without her "só eu" watches;
+/** `statsValues` as her Perfil shows it, without her "só eu" watches and,
+ * where it does not show the Diário, without a day of hers;
  * `not_found` where she has no Perfil for the viewer. */
 export const publicStatsValues = (request: PublicStatsValuesRequest) =>
   Effect.gen(function* () {
     const { handle } = yield* publicProfile(request)
-    const { values } = yield* counted({ ...request, person: handle }, 'public')
+    const { values } = yield* counted(
+      { ...request, person: handle },
+      yield* publicReader(handle),
+    )
     return values
   })
 
@@ -992,7 +1070,10 @@ export const publicStatsTitles = (
 ) =>
   Effect.gen(function* () {
     const { handle } = yield* publicProfile(request)
-    return yield* titlesFor({ ...request, person: handle }, 'public')
+    return yield* titlesFor(
+      { ...request, person: handle },
+      yield* publicReader(handle),
+    )
   })
 
 /** `statsEntries` as her Perfil shows it, without her Listas and her
@@ -1002,5 +1083,8 @@ export const publicStatsEntries = (
 ) =>
   Effect.gen(function* () {
     const { handle } = yield* publicProfile(request)
-    return yield* entriesFor({ ...request, person: handle }, 'public')
+    return yield* entriesFor(
+      { ...request, person: handle },
+      yield* publicReader(handle),
+    )
   })

@@ -2,7 +2,12 @@ import type { ReactNode } from 'react'
 import { STATS_PAGE } from '@filmes/finder/stats-page'
 import { STATS } from '@filmes/finder/stats-words'
 import { AppLink } from './ds/button'
-import { buttonClass, CHOSEN_CURRENT, formButtonClass } from './ds/button-class'
+import {
+  buttonClass,
+  CHOSEN_CURRENT,
+  formButtonClass,
+  CHIP_STRIP,
+} from './ds/button-class'
 import { Icon } from './ds/icons'
 import { YEAR_IN_REVIEW } from './year-in-review-words'
 
@@ -118,10 +123,6 @@ export function ReviewSoon({
   )
 }
 
-/** More of them than the width holds scroll sideways. */
-export const SEATS =
-  'scrollbar-pointer -mx-gutter -my-1 flex gap-2 overflow-x-auto px-gutter py-1'
-
 export function Seat({
   href,
   on,
@@ -136,11 +137,7 @@ export function Seat({
       href={href}
       data-route
       aria-current={on ? 'page' : undefined}
-      className={buttonClass({
-        size: 'seat',
-        selected: on,
-        className: 'shrink-0',
-      })}
+      className={buttonClass({ size: 'seat', selected: on })}
     >
       {on && <Icon name="check" size={16} />}
       {children}
@@ -162,7 +159,7 @@ export function YearChoice({
   // One period is no choice (#2990).
   if (years.length < 2) return null
   return (
-    <nav aria-label={STATS_PAGE.years} className={SEATS}>
+    <nav aria-label={STATS_PAGE.years} className={CHIP_STRIP}>
       {years.map((one) => (
         <Seat key={one ?? 'all'} href={hrefOf(one)} on={one === year}>
           {one === null ? STATS_PAGE.always : String(one)}

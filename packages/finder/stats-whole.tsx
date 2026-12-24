@@ -4,15 +4,22 @@
 import { useCallback, useMemo } from 'react'
 import { View } from 'react-native'
 import { BlockList } from './block-list'
-import { blocksOf, type DiaryBlock } from './diary-blocks'
+import { blocksOf, type Block } from './blocks'
 import { linkFilters } from './explore-link'
 import { galleryHref } from './filter-query'
 import { Chevron } from './mark-glyph'
 import { BackLink, PageTitle } from './page-parts'
 import { NotRead, Small, titlePiece, TitlePoster } from './stats-behind'
 import { galleryOf } from './stats-gallery'
-import { entryRow, longestBar, progressRing, STATS_LISTS } from './stats-lists'
+import {
+  entryRow,
+  longestBar,
+  progressRing,
+  STATS_LISTS,
+  type StatsOrder,
+} from './stats-lists'
 import { posterKey, STATS_PAGE } from './stats-page'
+import type { StatsWhole } from './stats-parts'
 import { useList, usePick, useStatsPlace, useVisit } from './stats-place'
 import type { StatsFace, StatsPoster } from './stats-reads'
 import { Chips, EntryRow, RingRow } from './stats-rows'
@@ -32,7 +39,8 @@ export function Whole({ whole, from }: { whole: WholeList; from: string }) {
       <BackLink label={from} preferred={landed} onPress={visit.leave} />
       <PageTitle>{titleOf(whole, scope)}</PageTitle>
       {whole.list === 'titles' && <Titles of={whole.of} />}
-      {whole.list === 'entries' && <Entries whole={whole} />}
+      {whole.list === 'entries' && <Entries {...whole} />}
+      {whole.list === 'each' && <Each all={whole.all} />}
       {whole.list === 'sides' && <Sides entry={whole.entry} />}
     </>
   )
@@ -43,7 +51,7 @@ export function titleOf(
   scope: Parameters<typeof progressRing>[1],
 ) {
   if (whole.list === 'titles') return whole.caption
-  if (whole.list === 'entries') return whole.title
+  if (whole.list !== 'sides') return whole.title
   return progressRing(whole.entry, scope).caption
 }
 
@@ -76,7 +84,7 @@ function useMore<T>(list: PagedList<T>, { status, ended }: ListState<T>) {
 
 /** Where in the blocks the piece she left by is. */
 function useLandingBlock<T>(
-  blocks: readonly DiaryBlock<T>[],
+  blocks: readonly Block<T>[],
   nameOf: (item: T) => string,
 ) {
   const { visit } = useStatsPlace()
@@ -106,12 +114,11 @@ function Titles({ of }: { of: string }) {
     32 +
     28 * (first?.said?.length ?? 0)
   const roomOf = useCallback(
-    ({ items }: DiaryBlock<StatsPoster>) =>
-      Math.ceil(items.length / columns) * line,
+    ({ items }: Block<StatsPoster>) => Math.ceil(items.length / columns) * line,
     [columns, line],
   )
   const draw = useCallback(
-    ({ items }: DiaryBlock<StatsPoster>) => (
+    ({ items }: Block<StatsPoster>) => (
       <View className="-mx-1.5 flex-row flex-wrap gap-y-2 pb-2">
         {items.map((title) => (
           <View
@@ -165,13 +172,9 @@ function InGallery({ of }: { of: string }) {
 const ROWS = 12
 const ROW = 78
 
-const roomOfRows = ({ items }: DiaryBlock<StatsFace>) => items.length * ROW
+const roomOfRows = ({ items }: Block<StatsFace>) => items.length * ROW
 
-function Entries({
-  whole: { of, order },
-}: {
-  whole: Extract<WholeList, { list: 'entries' }>
-}) {
+function Entries({ of, order }: { of: string; order: StatsOrder }) {
   const { visit, scope } = useStatsPlace()
   const list = visit.entries(of, order)
   const state = useList(list)
@@ -180,7 +183,7 @@ function Entries({
   const blocks = useMemo(() => blocksOf(items, ROWS), [items])
   const top = longestBar(items, order)
   const draw = useCallback(
-    (block: DiaryBlock<StatsFace>) => (
+    (block: Block<StatsFace>) => (
       <View className="gap-2 pb-2">
         {block.items.map((entry) =>
           entry.progress === null ? (
@@ -217,7 +220,9 @@ function Entries({
   return (
     <>
       {state.ended && items.length === 0 && (
-        <Text className="text-fg-2">{STATS_LISTS.fewRated}</Text>
+        <Text className="text-fg-2">
+          {STATS_LISTS.fewRated(visit.get().page?.opening.values)}
+        </Text>
       )}
       <BlockList
         blocks={blocks}
@@ -227,6 +232,27 @@ function Entries({
         landing={landing}
       />
       <End list={list} state={state} words={STATS_LISTS.pages} />
+    </>
+  )
+}
+
+/** The whole list of each of several, one Pessoa at a time. */
+function Each({ all }: { all: readonly StatsWhole[] }) {
+  const [picked, pick] = usePick(`each/${all[0]?.of}`)
+  const whose = all.find(({ person }) => person.key === picked) ?? all[0]
+  if (!whose) return null
+  return (
+    <>
+      <Chips
+        label={STATS_LISTS.whose}
+        options={all.map(({ person }) => ({
+          id: person.key,
+          label: person.name,
+        }))}
+        value={whose.person.key}
+        choose={pick}
+      />
+      <Entries key={whose.of} of={whose.of} order="watched" />
     </>
   )
 }

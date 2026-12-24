@@ -1,3 +1,4 @@
+import { MAX_CHILD_AGE } from '@filmes/finder/ask-fields'
 import { type FilterState, FILTER_SHEET, cycle } from './ds/filter-state'
 import type { Submit as SubmitAction } from './mutation-submit'
 import { ValidatedForm } from './post-form'
@@ -5,11 +6,7 @@ import { controlValues, STALE_SESSIONS } from './session-actions'
 import { SESSIONS } from './billboard-lines'
 import { useState, type ReactNode, useEffect } from 'react'
 import { type HouseholdDefaults } from '#/content/session-request'
-import {
-  MAX_CHILD_AGE,
-  type Uncounted,
-  type RequestCount,
-} from '#/content/request-form'
+import { type Uncounted, type RequestCount } from '#/content/request-form'
 import type { DefaultsChoices } from '#/platform/households'
 import { DjPanel, PanelButton, usePanel } from './adjust'
 import { chipMoods, movedSteps } from '@filmes/finder/ask-lines'

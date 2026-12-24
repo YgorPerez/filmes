@@ -34,7 +34,7 @@ export const Web: StoryObj<typeof GroupYearInReviewScreen> = {
     const left = (element: Element) => element.getBoundingClientRect().left
     await expect(
       left(
-        canvas.getByRole('region', { name: 'O filme de que mais gostaram' }),
+        canvas.getByRole('region', { name: 'O título de que mais gostaram' }),
       ),
     ).toBe(left(canvas.getByRole('heading', { level: 1 })))
   },

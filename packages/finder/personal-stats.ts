@@ -1,7 +1,7 @@
 // The compact statistics returned by /api/pessoal/estatisticas.
+import type { StatsKind } from './stats-kind.ts'
 import type { CompareValues } from './stats-compare.ts'
 import type { GroupValues } from './stats-group.ts'
-import type { StatsKind } from './stats-page.ts'
 import type { ReviewValues } from './stats-review.ts'
 
 /** An item of a ranking, most watched first. */

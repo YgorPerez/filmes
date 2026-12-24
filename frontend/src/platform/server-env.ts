@@ -126,16 +126,16 @@ export function requestMemo<A>(key: string, compute: () => A): A {
   return memo.get(key) as A
 }
 
-// Whether a form post came from this site, for the Link da Sessão's
-// routes: the group swipe's Votos (#182) and the Perguntas par a par
-// (#181). Server only.
-
 /** Which phone this is (#3204): a hash the app makes, so the same one
  * entering again replaces its entry. An app from before it sends none. */
 export function installationOf(request: Request) {
   const sent = request.headers.get('x-finder-installation') ?? ''
   return /^[a-f0-9]{64}$/.test(sent) ? sent : undefined
 }
+
+// Whether a form post came from this site, for the Link da Sessão's
+// routes: the group swipe's Votos (#182) and the Perguntas par a par
+// (#181). Server only.
 
 /** A form of this site. The link's pages send no referrer
  * (`no-referrer`), so a browser posts their forms with `Origin: null`;

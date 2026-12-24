@@ -1,8 +1,9 @@
 // Estatísticas for the signed-in phone and the TV's active profile (#2367).
+import { visibleTo } from './finder-stats'
+import { STATS_KIND_PARAM, type StatsKind } from '@filmes/finder/stats-kind'
 import {
   listHouseholds,
   yearsInReview,
-  readVisiblePeople,
   type Engine,
   type GroupStats,
   type PersonStats,
@@ -14,8 +15,6 @@ import {
   statsPage,
   groupStatsView,
 } from './stats'
-import type { StatsKind } from '@filmes/finder/stats-page'
-import { KIND_WORDS } from '@filmes/finder/stats-reads'
 import type { ChosenFilm } from '@filmes/finder/personal-stats'
 import {
   compareSideOf,
@@ -88,13 +87,8 @@ function choiceOf({ film, title, date, session }: ChosenFilm): ChosenFilm {
 /** Whom the one who looks may see here: on a TV, only the profiles that are
  * open. Null when the engine cannot say. */
 async function namesFor(engine: Engine, allowed?: ReadonlySet<string>) {
-  const visible = await engine.run(readVisiblePeople)
-  if (visible.exitCode !== 0) return null
-  return new Map(
-    visible.output
-      .filter(({ slug }) => !allowed || allowed.has(slug))
-      .map(({ slug, name }) => [slug, name]),
-  )
+  const visible = await visibleTo(engine, allowed)
+  return visible && new Map(visible.map(({ slug, name }) => [slug, name]))
 }
 
 /** What a device draws of several (#3196): who it may not name is no one's
@@ -211,7 +205,7 @@ export async function readReview(
     ...(person === accountOwner && {
       // The TVs draw a QR of an address with its kind only (`siteQr`,
       // PairingScreen.kt).
-      sharePath: `${publicYearInReviewPath(person, year)}?tipo=${KIND_WORDS[asked ?? 'all']}`,
+      sharePath: `${publicYearInReviewPath(person, year)}?tipo=${STATS_KIND_PARAM[asked ?? 'all']}`,
     }),
   }
 }

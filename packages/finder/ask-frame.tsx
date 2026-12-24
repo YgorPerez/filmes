@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ScrollView, Text, TVFocusGuideView, View } from 'react-native'
 import { heading } from './cinema'
 import { FILTER_SCREEN_WORDS } from './filter-facets'
+import { Chevron } from './mark-glyph'
 import type { ScrollNode } from './native-refs'
 import { BackLink, PageTitle } from './page-parts'
 import { pageFrame } from './page-frame'
@@ -176,13 +177,7 @@ function PageHeader({ title, close }: { title: string; close: () => void }) {
         accessibilityLabel={FILTER_SCREEN_WORDS.back}
         onPress={close}
       >
-        <Text
-          accessible={false}
-          maxFontSizeMultiplier={1.4}
-          className="text-title-l text-fg"
-        >
-          ‹
-        </Text>
+        <Chevron to="left" className="border-fg" />
       </Button>
       <Text
         accessibilityRole="header"

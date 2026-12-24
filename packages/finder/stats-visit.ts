@@ -1,4 +1,5 @@
 import type { StatsOrder } from './stats-lists.ts'
+import type { StatsWhole } from './stats-parts.ts'
 import type {
   AppStatsPage,
   StatsFace,
@@ -47,12 +48,19 @@ export type WholeList =
       readonly order: StatsOrder
       readonly title: string
     }
+  /** The whole list of each of several, one at a time. */
+  | {
+      readonly list: 'each'
+      readonly title: string
+      readonly all: readonly StatsWhole[]
+    }
   /** A list of her progress: what is left of it and what she saw. */
   | { readonly list: 'sides'; readonly entry: StatsFace }
 
 /** What a visit knows of the page it is of: the lists that came with it. */
 export interface VisitPage {
-  readonly opening: Pick<StatsOpening, 'titles' | 'lists'>
+  readonly opening: Pick<StatsOpening, 'titles' | 'lists'> &
+    Partial<Pick<StatsOpening, 'values'>>
 }
 
 export interface VisitState<Page extends VisitPage = VisitPage> {

@@ -9,6 +9,7 @@ import {
   practiceSteps,
   repeatPractice,
   sharedSides,
+  sharedVoting,
   tryPractice,
   type SharedChoice,
 } from './session-view'
@@ -31,7 +32,7 @@ import {
   wordsOf,
 } from './vote-stage'
 
-const EXAMPLE = { id: 'practice', title: 'Título de exemplo' }
+const EXAMPLE = { id: 'practice', title: sharedVoting.practice.card }
 
 type GestureStep = Extract<(typeof practiceSteps)[number], { arrow: string }>
 
@@ -114,11 +115,14 @@ function PracticeHeader({
         maxFontSizeMultiplier={1.6}
         className={tv ? 'text-title-l' : 'text-title-s'}
       >
-        Treino
+        {sharedVoting.practice.title}
       </Text>
       <View
         accessible
-        accessibilityLabel={`Dica ${at + 1} de ${practiceSteps.length}`}
+        accessibilityLabel={sharedVoting.practice.of(
+          at + 1,
+          practiceSteps.length,
+        )}
         className="flex-1 flex-row items-center gap-1.5"
       >
         {practiceSteps.map(({ vote }, place) => (
@@ -138,7 +142,7 @@ function PracticeHeader({
         className="mr-[-9px] ml-0"
       >
         <Text className="text-brand-ink" maxFontSizeMultiplier={1.6}>
-          Pular
+          {sharedVoting.practice.skip}
         </Text>
       </Button>
     </View>

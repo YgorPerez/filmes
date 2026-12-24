@@ -9,6 +9,7 @@ import {
   ONLY_OURS_WORDS,
   REQUEST_FIELDS,
   TAG_PICKER,
+  ONLY_OURS_FIELD,
   UNSEEN_SHOWN,
 } from './ask-fields.ts'
 import {
@@ -63,7 +64,6 @@ export type AskedRequest = {
   words?: string
 }
 
-const OURS = 'so-o-que-temos'
 const BY = 'de:'
 
 /** The fields that hold a list of values; a comma in another is hers. */
@@ -80,7 +80,7 @@ export function draftOf({ fields, labels }: AskedRequest): AskDraft {
   const filters: Filters = {}
   for (const [name, values] of Object.entries(fields))
     if (values.length > 0) filters[name] = values.join(',')
-  if (filters.servico) filters[OURS] = 'sim'
+  if (filters.servico) filters[ONLY_OURS_FIELD] = 'sim'
   return {
     filters,
     found: Object.entries(labels).map(([value, label]) => ({ value, label })),
@@ -115,7 +115,7 @@ export function guideFields({ filters }: AskDraft) {
   for (const [name, value] of Object.entries(filters))
     if (value) fields[name] = LISTS.has(name) ? value.split(',') : [value]
   // Off, the services wait on its page and do not go.
-  if (!fields[OURS]) delete fields.servico
+  if (!fields[ONLY_OURS_FIELD]) delete fields.servico
   if (filters.regra?.startsWith(BY)) {
     fields.de = [filters.regra.slice(BY.length)]
     fields.regra = ['de']

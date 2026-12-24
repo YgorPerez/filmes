@@ -1,7 +1,6 @@
 import type { FoundTitle } from '#/platform/people'
 import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { KIND_WORDS } from '@filmes/finder/kind-choices'
 import { rateModeSubmit, rateSubmit } from '#/content/people-mutations'
 import { MutationForm, PostAnswers } from '#/ui/post-form'
 import {
@@ -112,6 +111,7 @@ import { BRING_TASTE } from './session-actions'
 import { FoldRow } from './ds/fold-row'
 import { openStorage } from './billboard-marks'
 import { CatalogFilters, ResultsHeader, Warnings, FOOT } from './gallery'
+import { titleWords } from './gallery-query'
 import { RatingStrip } from './rating-strip'
 import { EmptyState, Notice } from './ds/notice'
 import { LoadMore, VirtualGrid } from './ds/virtual-grid'
@@ -1279,8 +1279,11 @@ function Grid({
   open,
   onOpen,
   onEnd,
+  label,
 }: {
   films: readonly Film[]
+  /** What the titles on the grid are. */
+  label: string
   draft: PendingDraft
   open: RatedFilm | null
   onOpen: (film: Film) => void
@@ -1293,7 +1296,7 @@ function Grid({
       keyOf={(film) => film.id}
       {...grid}
       onEnd={onEnd}
-      label={KIND_WORDS.filme}
+      label={label}
       className="poster-grid"
       renderItem={(film) => (
         <Poster
@@ -1565,14 +1568,16 @@ export function RateFoot({
   )
 }
 
-/** The grid of the films not hidden, and "Mais filmes". */
+/** The grid of the films not hidden, and "Mais títulos". */
 function Films({
   films,
+  words,
   state,
   more,
   hasMore,
 }: {
   films: readonly Film[]
+  words: ReturnType<typeof titleWords>
   state: GalleryRatingDraft
   more?: MorePages
   hasMore: boolean
@@ -1583,7 +1588,7 @@ function Films({
   const live = useRouterHydrated()
   return (
     <section
-      aria-label={KIND_WORDS.filme}
+      aria-label={words.list}
       className={`flex min-w-0 flex-col gap-4 ${live ? '' : 'invisible'}`}
     >
       {films.length === 0 ? (
@@ -1593,6 +1598,7 @@ function Films({
       ) : (
         <Grid
           films={films}
+          label={words.list}
           draft={state.draft}
           open={state.open}
           onOpen={state.setOpen}
@@ -1605,7 +1611,7 @@ function Films({
           failed={more.failed}
           skeletons={4}
           words={{
-            more: GALLERY.more,
+            more: words.more,
             loading: GALLERY.loadingMore,
             failed: GALLERY.moreFailed,
           }}
@@ -1722,6 +1728,7 @@ function RatingPage(props: RatingPageProps) {
           <Warnings warnings={gallery.warnings ?? []} />
           <Films
             films={gallery.films.filter((film) => !hidden.has(film.id))}
+            words={titleWords(nav.filters)}
             state={state}
             more={more}
             hasMore={gallery.more}

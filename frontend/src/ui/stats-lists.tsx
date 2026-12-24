@@ -10,17 +10,16 @@ import {
   type StatsRing,
   type StatsTab,
 } from '@filmes/finder/stats-lists'
-import { STATS_PAGE, type StatsPage } from '@filmes/finder/stats-page'
+import type { StatsPage } from '@filmes/finder/stats-page'
 import { ShadcnSkeleton } from './shadcn/skeleton'
 import { Button } from './ds/button'
-import { buttonClass } from './ds/button-class'
-import { cx } from './ds/cx'
+import { CHIP_LINE } from './ds/button-class'
 import { Icon } from './ds/icons'
 import { ProgressRing } from './ds/progress-ring'
 import { Segmented } from './ds/segmented'
 import { TapChart } from './ds/tap-chart'
 import { useKeptChoice } from './kept-choice'
-import { AllEntries, Behind } from './stats-behind'
+import { AllEntries, Behind, SeeAll, WaitingBehind } from './stats-behind'
 import { EntryRow, RingWords } from './stats-rows'
 import { useEntries, type StatsSource } from './stats-titles'
 
@@ -48,17 +47,7 @@ function SectionHead({
       <h2 id={id} className="text-title-m text-fg">
         {title}
       </h2>
-      {all !== null && (
-        <Button
-          variant="quiet"
-          aria-haspopup="dialog"
-          aria-label={STATS_PAGE.allOf(all)}
-          onClick={onAll}
-          className="-mr-2 shrink-0"
-        >
-          {STATS_PAGE.all}
-        </Button>
-      )}
+      {all !== null && <SeeAll of={all} onAll={onAll} />}
     </div>
   )
 }
@@ -77,28 +66,20 @@ function Chips<V extends string>({
 }) {
   if (options.length < 2) return null
   return (
-    <div
-      role="group"
-      aria-label={label}
-      className="scrollbar-pointer -mx-gutter -my-1 flex gap-2 overflow-x-auto px-gutter py-1 min-[900px]:mx-0 min-[900px]:flex-wrap min-[900px]:px-0"
-    >
+    <div role="group" aria-label={label} className={CHIP_LINE}>
       {options.map((option) => {
         const on = option.id === value
         return (
-          <button
+          <Button
             key={option.id}
-            type="button"
+            size="seat"
+            selected={on}
             aria-pressed={on}
             onClick={() => onChange(option.id)}
-            className={buttonClass({
-              size: 'seat',
-              selected: on,
-              className: 'shrink-0',
-            })}
           >
             {on && <Icon name="check" size={16} />}
             {option.label}
-          </button>
+          </Button>
         )
       })}
     </div>
@@ -249,7 +230,11 @@ function Rows({ tab, order, source }: ListProps) {
   if (query.isError && entries.length === 0)
     return <Failed onRetry={() => void query.refetch()} />
   if (entries.length === 0)
-    return <p className="text-body-m text-fg-2">{STATS_LISTS.fewRated}</p>
+    return (
+      <p className="text-body-m text-fg-2">
+        {STATS_LISTS.fewRated(source.first.values)}
+      </p>
+    )
   const open = picked ?? entries[0]?.key
   const top = longestBar(entries, order)
   return (
@@ -282,12 +267,39 @@ function Rows({ tab, order, source }: ListProps) {
   )
 }
 
+/** A list on the way, as tall as it comes: the first of it is open. */
 function WaitingRows() {
   return (
-    <div aria-busy="true" className="flex flex-col gap-2">
-      {[0, 1, 2, 3, 4].map((n) => (
-        <ShadcnSkeleton key={n} className="h-12 w-full" />
+    <div aria-busy="true" className="flex flex-col">
+      {Array.from({ length: ROWS }, (_, n) => (
+        <div key={n} className="border-b border-line">
+          <div className="flex h-15 items-center">
+            <ShadcnSkeleton className="h-11 w-full" />
+          </div>
+          {n === 0 && (
+            <div className="pb-3">
+              <WaitingBehind />
+            </div>
+          )}
+        </div>
       ))}
+    </div>
+  )
+}
+
+/** The rings on the way, and the posters behind the first. */
+function WaitingRings() {
+  return (
+    <div aria-busy="true" className="flex flex-col gap-3">
+      <div className={RING_GRID}>
+        {Array.from({ length: RINGS }, (_, n) => (
+          <ShadcnSkeleton key={n} className="h-20 w-full" />
+        ))}
+      </div>
+      <TwoSides>
+        <WaitingBehind />
+        <WaitingBehind />
+      </TwoSides>
     </div>
   )
 }
@@ -304,7 +316,11 @@ function Decades({
   const view = decades[order]
   const [picked, pick] = useKeptChoice<string | null>(`decades ${order}`, null)
   if (view === null)
-    return <p className="text-body-m text-fg-2">{STATS_LISTS.fewRated}</p>
+    return (
+      <p className="text-body-m text-fg-2">
+        {STATS_LISTS.fewRated(source.first.values)}
+      </p>
+    )
   const chosen = picked ?? view.chosen
   const bar = view.bars.find(({ key }) => key === chosen)
   return (
@@ -361,6 +377,7 @@ export function Most({
 
 /** How many rings stand on the page before "Ver todos". */
 const RINGS = 8
+const RING_GRID = 'grid grid-cols-2 gap-2 min-[700px]:grid-cols-4'
 
 /** Her progress: a ring for each list, the closest to done first. */
 export function Progress({ source }: { source: StatsSource }) {
@@ -370,7 +387,8 @@ export function Progress({ source }: { source: StatsSource }) {
     (typeof PROGRESS_KINDS)[number]['kind']
   >('progress', 'progress')
   const [all, setAll] = useState(false)
-  if (every.kinds.length === 0) return null
+  const { isSuccess } = every.query
+  if (isSuccess && every.kinds.length === 0) return null
   const kinds = PROGRESS_KINDS.filter(
     (one) =>
       (one.kind === 'progress' && every.kinds.length > 1) ||
@@ -389,7 +407,7 @@ export function Progress({ source }: { source: StatsSource }) {
       <SectionHead
         id={titleId}
         title={STATS_LISTS.progress}
-        all={label}
+        all={isSuccess ? label : null}
         onAll={() => setAll(true)}
       />
       <Chips
@@ -423,7 +441,7 @@ function Rings({
 }) {
   const { query, entries } = useEntries(source, of, 'watched')
   const [picked, pick] = useKeptChoice<string | null>(`ring ${of}`, null)
-  if (query.isPending) return <WaitingRows />
+  if (query.isPending) return <WaitingRings />
   if (query.isError && entries.length === 0)
     return <Failed onRetry={() => void query.refetch()} />
   // The ones with nothing seen wait at the end of "Ver todos".
@@ -434,10 +452,7 @@ function Rings({
   const chosen = rings.find((ring) => ring.key === picked) ?? rings[0]
   return (
     <>
-      <ul
-        aria-label={label}
-        className="grid grid-cols-2 gap-2 min-[700px]:grid-cols-4"
-      >
+      <ul aria-label={label} className={RING_GRID}>
         {rings.map((ring) => (
           <li key={ring.key} className="flex min-w-0">
             <RingTile
@@ -483,20 +498,17 @@ function RingTile({
   onChoose: () => void
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="card"
       aria-pressed={on}
       aria-label={ring.caption}
       onClick={onChoose}
-      className={cx(
-        'flex min-h-20 w-full min-w-0 cursor-pointer items-center gap-2.5 rounded-md border-(length:--border-width-stroke) p-2.5 text-left font-ui text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink',
-        on
-          ? 'border-brand bg-brand-tint font-bold'
-          : 'border-line bg-raised hover:border-line-strong',
-      )}
+      className="min-h-20"
     >
-      <ProgressRing share={ring.share}>{ring.count}</ProgressRing>
-      <RingWords ring={ring} />
-    </button>
+      <span className="flex w-full min-w-0 items-center gap-2.5 p-2.5">
+        <ProgressRing share={ring.share}>{ring.count}</ProgressRing>
+        <RingWords ring={ring} />
+      </span>
+    </Button>
   )
 }

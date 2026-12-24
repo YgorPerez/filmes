@@ -136,7 +136,7 @@ export const PhoneCompare = {
     await page.findByRole('heading', { name: 'Notas' })
     await userEvent.click(await button(page, /^Iara: 74 filmes/))
     await page.findByRole('heading', { name: 'Sessões do grupo' })
-    await button(page, /^5 filmes escolhidos/)
+    await button(page, /^5 títulos escolhidos/)
   },
 }
 
@@ -210,7 +210,7 @@ export const TVCompare = {
 const openHousehold = async ({ canvas: page, userEvent }: Play) => {
   await userEvent.click(await button(page, /^Casa Moreira/))
   await button(page, /^Retrospectiva de/)
-  await userEvent.click(await button(page, /^Iara: 2 filmes/))
+  await userEvent.click(await button(page, /^Iara: 2 títulos/))
 }
 
 /** The Casa's (#3196): what its Sessões chose. */

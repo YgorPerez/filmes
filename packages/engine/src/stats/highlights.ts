@@ -1,5 +1,5 @@
+import type { StatsKind } from './kind.ts'
 import type { TitleKindMark } from '../catalog/title-kind.ts'
-import type { StatsKind } from './film-set.ts'
 import type { StatsFilm } from './sections/index.ts'
 
 // The highlights of a year (#3321, spec #3290): the story the Retrospectiva tells of a kind, over the same titles and
@@ -13,6 +13,11 @@ const TOP_SIZE = 5
 /** A film or a Série de TV of the year. */
 interface HighlightTitle extends StatsFilm, TitleKindMark {}
 
+/** One of the highest Notas, and the last day of the year she saw it on. */
+export interface HighlightTop extends HighlightTitle {
+  readonly day: string | null
+}
+
 /** A film she saw, or a Série she saw an episode of. */
 export interface HighlightWatch extends HighlightTitle {
   /** Which film of the year it is, 1 for the first, Reprises included; null
@@ -23,8 +28,9 @@ export interface HighlightWatch extends HighlightTitle {
 }
 
 export interface YearHighlights {
-  /** Her 5 titles of the year with the highest Notas, ties by name. */
-  readonly top: ReadonlyArray<HighlightTitle>
+  /** Her 5 titles of the year with the highest Notas, ties by name: the
+   * first of the `top` of `statsTitles`. */
+  readonly top: ReadonlyArray<HighlightTop>
   /** The first and the last she saw with a day; null without any. */
   readonly first: HighlightWatch | null
   readonly last: HighlightWatch | null
@@ -82,6 +88,10 @@ export const highlightsOf = (
   kind: StatsKind,
 ): YearHighlights => {
   const byId = new Map(titles.map((title) => [title.id, highlightOf(title)]))
+  const lastDay = new Map<string, string>()
+  for (const { title, day } of watches)
+    if (day !== null && day > (lastDay.get(title) ?? ''))
+      lastDay.set(title, day)
   let films = 0
   const seen = watches
     .flatMap(({ title, day, episode }) => {
@@ -97,7 +107,10 @@ export const highlightsOf = (
       return { ...found, count: episode ? null : films, date }
     })
   return {
-    top: topOf([...byId.values()]),
+    top: topOf([...byId.values()]).map((title) => ({
+      ...title,
+      day: lastDay.get(title.filmId) ?? null,
+    })),
     first: seen[0] ?? null,
     last: seen.at(-1) ?? null,
     // The anime are a cut: the 50th of them is not the 50th of her year.

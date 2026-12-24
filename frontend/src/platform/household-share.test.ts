@@ -3,9 +3,11 @@ import {
   createHousehold,
   householdTvs,
   makeEngine,
+  readHouseholdAccess,
   setHouseholdLogin,
   tvProfiles,
 } from '@filmes/engine'
+import { sharedAccess } from '../../server/administration'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
   type Fixture,
@@ -86,9 +88,20 @@ test('a Dono signed in to the site is given the password and the link, never kep
   const { url, until, qr } = await link()
   // After the `#`: no browser sends it, so no server's log has it.
   expect(url).toMatch(/^https:\/\/finder\.example\/entrar-na-casa#[\w-]{43}$/)
-  expect(until).toBe('27 nov 2026')
+  expect(until).toBe('26 nov 2026')
   expect(qr).toMatch(/^<svg/)
   expect(url + qr).not.toContain(PASSWORD)
+})
+
+test('the Casa says the last day its link works, not the day it stops', async () => {
+  const { engine, link } = await site(useFixture().vars)
+  await link()
+  const access = sharedAccess(
+    await engine.run(readHouseholdAccess({ household: tvCasa }), {
+      owner: 'bruno',
+    }),
+  )
+  expect(access).toMatchObject({ status: { linkUntil: '26 nov 2026' } })
 })
 
 test('no one else is given them: a visitor, another Casa’s Dono, a device or phone token, another site', async () => {

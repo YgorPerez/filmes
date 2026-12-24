@@ -20,7 +20,12 @@ export const Route = createFileRoute('/u/$handle/retrospectiva/$ano/')({
     const year = pathYear(params.ano)
     if (year === null) throw notFound()
     const page = await readPublicYearInReviewPage({
-      data: { handle: params.handle, year, kind: deps.kind },
+      data: {
+        handle: params.handle,
+        year,
+        kind: deps.kind,
+        whole: import.meta.env.SSR,
+      },
     })
     if (page === 'unknown') throw notFound()
     // Its link preview (#2000): its own PNG (#628), with the description,

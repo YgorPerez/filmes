@@ -6,6 +6,7 @@ import {
   STATS_LISTS,
   type StatsOrder,
 } from '@filmes/finder/stats-lists'
+import type { StatsWhole } from '@filmes/finder/stats-parts'
 import { posterKey, STATS_PAGE } from '@filmes/finder/stats-page'
 import { galleryHref } from '#/content/gallery-search'
 import { galleryOf } from '@filmes/finder/stats-gallery'
@@ -114,6 +115,8 @@ export type AllEntriesProps = {
   of: string
   order: StatsOrder
   title: string
+  /** The same list of each of several, one at a time in place of `of`. */
+  each?: readonly StatsWhole[]
   open: boolean
   onClose: () => void
 }
@@ -124,9 +127,12 @@ export function AllEntriesSheet({
   open,
   onClose,
   title,
+  of,
+  each = [],
   ...list
 }: AllEntriesProps) {
   const [opened, setOpened] = useState<Opened | null>(null)
+  const [whose, choose] = useState(of)
   return (
     <SheetDialog
       open={open}
@@ -144,9 +150,22 @@ export function AllEntriesSheet({
               {opened.body}
             </OneEntry>
           )}
-          <div hidden={opened !== null}>
+          <div hidden={opened !== null} className="flex flex-col gap-3">
+            {each.length > 1 && (
+              <Segmented
+                label={STATS_LISTS.whose}
+                options={each.map((one) => ({
+                  value: one.of,
+                  label: one.person.name,
+                }))}
+                value={whose}
+                onChange={choose}
+              />
+            )}
             <Entries
               {...list}
+              key={whose}
+              of={whose}
               title={title}
               back={opened === null}
               onOpen={setOpened}

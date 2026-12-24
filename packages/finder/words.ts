@@ -13,6 +13,10 @@ export const listed = (items: readonly string[], last: 'e' | 'ou' = 'e') =>
     ? (items[0] ?? '')
     : `${items.slice(0, -1).join(', ')} ${last} ${items.at(-1)}`
 
+/** A name at the start of a label: "Você", not "você". */
+export const capitalized = (text: string) =>
+  text.charAt(0).toUpperCase() + text.slice(1)
+
 /** Why a form was not saved, when it is not what she wrote. */
 export const SAVE_REFUSALS = {
   indisponivel: 'Não deu para salvar agora. Tente de novo daqui a pouco.',
@@ -25,3 +29,7 @@ export const initialsOf = (name: string) => {
   const ends = words.length > 1 ? [words[0]!, words.at(-1)!] : words
   return ends.map((word) => word[0]!.toLocaleUpperCase('pt-BR')).join('')
 }
+
+/** The screen's name, apart from its words (`ask-words.ts`): Início says it
+ * without loading them. */
+export const ASK_TITLE = 'O que assistir?'

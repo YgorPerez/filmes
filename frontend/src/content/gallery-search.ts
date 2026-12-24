@@ -1495,7 +1495,7 @@ export const SAGA_COVERS = 12
 export const isSagaId = (value: unknown): value is string =>
   typeof value === 'string' && /^Q\d+$/u.test(value)
 
-/** "Pedir algo parecido" (#473): the new Sessão with the title as its Parecido, of its kind. */
+/** "O que assistir parecido com este?" (#473): the new Sessão with the title as its Parecido, of its kind. */
 export const similarPath = ({
   id,
   kind,

@@ -1,11 +1,15 @@
-import { describe, expect, test } from 'vite-plus/test'
+import { describe, expect, onTestFinished, test } from 'vite-plus/test'
 import {
   follow,
   listCreate,
+  listDelete,
+  listEdit,
+  makeEngine,
   markEpisodes,
   peoplePhotos,
   personCreate,
   personRate,
+  personStats,
   publicStatsEntries,
   publicStatsTitles,
   statsEntries,
@@ -95,6 +99,8 @@ describe('who and what appears most', () => {
 
     // Rui Tavares has one film, with 10.
     expect(list.entries.map(({ label }) => label)).toEqual(['Helena Prado'])
+    // The page says so from the same number.
+    expect((await fixture.ok(statsValues(olga))).fewestRated).toBe(3)
   })
 
   test('films and Séries count together, and every list adds up', async () => {
@@ -168,6 +174,24 @@ test('her Nota against IMDb, by how far apart', async () => {
   expect(above.titles).toMatchObject([{ id: VILA, rating: 9, imdb: 8.4 }])
 })
 
+test('half a point apart goes to the bar of 1, on either side', async () => {
+  const { ok } = useFixture()
+  await ok(personCreate({ name: 'Olga' }))
+  // Both have 6,5 on IMDb.
+  const ratings = [
+    { film: 'tt9003401', rating: 7 },
+    { film: 'tt9006714', rating: 6 },
+  ]
+  for (const { film, rating } of ratings)
+    await ok(watch('olga', { film, watched: '2024-01-10', rating }))
+
+  const { crowd } = await ok(statsValues(olga))
+
+  expect(crowd.bars.map((bar) => bar.titles)).toEqual([
+    0, 0, 0, 1, 0, 1, 0, 0, 0,
+  ])
+})
+
 test('what she saw most: films again, Séries by episodes', async () => {
   const { ok } = await withOlga(useFixture())
 
@@ -212,6 +236,48 @@ describe('the progress', () => {
     expect(left.titles).toMatchObject([
       { id: FRONTEIRA_II, title: 'Fronteira II', day: null, times: 0 },
     ])
+  })
+
+  test('a Lista counts while who made it shows it', async () => {
+    // One engine for every read, as the app's.
+    const fixture = useFixture()
+    const engine = makeEngine(fixture.vars)
+    onTestFinished(() => engine.dispose())
+    const ok: Fixture['ok'] = async (effect, _, as) => {
+      const outcome = await engine.run(effect, as)
+      if (outcome.exitCode !== 0) throw new Error(JSON.stringify(outcome))
+      return outcome.output
+    }
+    const ana = await signUp(fixture, 'ana', 'Ana')
+    const beto = await signUp(fixture, 'beto', 'Beto')
+    await ok(follow({ handle: 'beto' }), {}, ana.as)
+    await ok(watch('ana', { film: FAROL }), {}, ana.as)
+    const { id } = await ok(listOf('Quase', [FAROL, VIDRO]), {}, beto.as)
+    const asked = { person: 'ana', period: 'all' } as const
+    const read = async () => {
+      const { entries } = await ok(
+        statsEntries({ ...asked, of: 'filmLists' }),
+        {},
+        ana.as,
+      )
+      const left = await ok(
+        statsTitles({ ...asked, of: `filmLists/${id}/left` }),
+        {},
+        ana.as,
+      )
+      const { progress } = await ok(personStats(asked), {}, ana.as)
+      return [entries, left.titles, progress.filmLists].map((l) => l.length)
+    }
+    const show = (visibility: 'public' | 'private') =>
+      ok(listEdit({ id, visibility }), {}, beto.as)
+
+    expect(await read()).toEqual([1, 1, 1])
+    await show('private')
+    expect(await read()).toEqual([0, 0, 0])
+    await show('public')
+    expect(await read()).toEqual([1, 1, 1])
+    await ok(listDelete({ id }), {}, beto.as)
+    expect(await read()).toEqual([0, 0, 0])
   })
 
   test('the closest to done first, then the done, then the untouched', async () => {

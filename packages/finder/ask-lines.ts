@@ -10,6 +10,7 @@ import {
   PANEL_WORDS,
   PRESENT_CHILD,
   REQUEST_FIELDS,
+  ONLY_OURS_FIELD,
   UNSEEN_SHOWN,
 } from './ask-fields.ts'
 import {
@@ -23,8 +24,7 @@ import { ORIGIN_GROUPS } from './filter-fields.ts'
 import { LIST_FILTERS } from './filter-options.ts'
 import { listStateOf, SESSION_PARAMS } from './filter-query.ts'
 import { SEED_GRID } from './seed-tiles.ts'
-import { capitalized } from './stats-words.ts'
-import { listed } from './words.ts'
+import { capitalized, listed } from './words.ts'
 
 const { night } = REQUEST_FIELDS
 
@@ -216,7 +216,7 @@ function limitsOf(data: Fields, label: FilterLabel | undefined): string[] {
     has(data, 'sem-tristeza') && night.noSad,
     seenToo(data) && night.seenToo,
     has(data, 'so-das-listas') && night.watchlistOnly,
-    text(data, 'so-o-que-temos') === 'sim' && night.onlyOurs,
+    text(data, ONLY_OURS_FIELD) === 'sim' && night.onlyOurs,
     childOf(data),
     yearsOf(data),
     language !== '' && night.language(language),

@@ -235,12 +235,8 @@ export function SessionFrame({
   back,
   backTo = '/',
   wide = false,
-  backAction,
   children,
 }: {
-  /** In place of the link: the way back of a step of O que assistir?
-   * (#1480), which goes back one step. */
-  backAction?: ReactNode
   /** From 900px the wide column: the Cartaz, so a card's Evidência reads
    * beside the poster in long lines (#1093), and the Sessões list, in two
    * columns of cards (#1427). */
@@ -251,11 +247,9 @@ export function SessionFrame({
   backTo?: string
   children: ReactNode
 }) {
-  const wayBack =
-    backAction ??
-    (back !== undefined && (
-      <ScreenBackLink back={{ href: backTo, label: back }} />
-    ))
+  const wayBack = back !== undefined && (
+    <ScreenBackLink back={{ href: backTo, label: back }} />
+  )
   return (
     <div
       data-fill=""

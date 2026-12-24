@@ -1,5 +1,6 @@
+import { STATS_KIND_PARAM, type StatsKind, statsKindOf } from './stats-kind.ts'
 import type { ProgressKind, StatsEntry, StatsOrder } from './stats-lists.ts'
-import type { StatsKind, StatsPerson, StatsValues } from './stats-page.ts'
+import type { StatsPerson, StatsValues } from './stats-page.ts'
 
 // How the phone and the TV read the Estatísticas (#3195, spec #3166, D26): the page as it opens, then the titles behind
 // a value and the rest of a list, a page at a time, as the site's own reads (`frontend/src/platform/stats.ts`). Both
@@ -93,19 +94,6 @@ export type StatsAsk = StatsPeriodAsked &
       }
   )
 
-export const KIND_WORDS: Readonly<Record<StatsKind, string>> = {
-  all: 'tudo',
-  films: 'filmes',
-  shows: 'series',
-  anime: 'anime',
-}
-
-/** The kind of a query's `alvo`; undefined for a word that is none. */
-export const kindOfWord = (word: unknown) =>
-  (Object.keys(KIND_WORDS) as StatsKind[]).find(
-    (kind) => KIND_WORDS[kind] === word,
-  )
-
 const PARTS = {
   pagina: { part: 'page' },
   titulos: { part: 'titles' },
@@ -122,7 +110,7 @@ const partWord = (ask: StatsAsk) => {
 /** The query of a read, as both clients send it. */
 export const statsQuery = (ask: StatsAsk): Record<string, string> => ({
   como: partWord(ask),
-  alvo: KIND_WORDS[ask.kind],
+  alvo: STATS_KIND_PARAM[ask.kind],
   ...(ask.year !== null && { ano: String(ask.year) }),
   ...(ask.person !== undefined && { p: ask.person }),
   ...(ask.part !== 'page' && { id: ask.of, antes: String(ask.offset) }),
@@ -144,7 +132,7 @@ export function statsAskOf(
   if (!Object.values(query).every((value) => typeof value === 'string'))
     return null
   const { como = '', alvo, ano, p, id, antes = '0' } = query as Fields
-  const kind = kindOfWord(alvo)
+  const kind = statsKindOf(alvo)
   const year = yearIn(ano)
   if (!Object.hasOwn(PARTS, como) || !kind || year === undefined) return null
   const asked = { year, kind, ...(p !== undefined && { person: p }) }

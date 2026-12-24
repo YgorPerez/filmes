@@ -2,6 +2,7 @@
 // through, and do what they offer (#2155), and the words they say. What `/api/pessoal/*` answers are the site's own
 // view models (`social-views.ts`). The native module keeps the tokens; this only sees the code to confirm and the JSON.
 
+import { STATS_KIND_PARAM } from './stats-kind.ts'
 import type { KindFields } from './kind-choices.ts'
 import { editQueue, type Edit, type Answer } from './edits.ts'
 import { shortDate } from './dates.ts'
@@ -18,7 +19,7 @@ import {
   type ReviewTarget,
   statsOf,
 } from './personal-stats.ts'
-import { KIND_WORDS, statsReads } from './stats-reads.ts'
+import { statsReads } from './stats-reads.ts'
 import { plural } from './words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
@@ -336,7 +337,7 @@ export function personalClient(request: Request, origin = '') {
           ...('person' in target
             ? {
                 p: target.person,
-                alvo: target.kind && KIND_WORDS[target.kind],
+                alvo: target.kind && STATS_KIND_PARAM[target.kind],
               }
             : { casa: target.household }),
         }),

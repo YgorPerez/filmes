@@ -26,6 +26,7 @@ import { Run, type ResultCache } from '../runtime/Run.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 import { watchedTarget } from './target-names.ts'
 import { countOf } from './comments.ts'
+import { addDays } from '../compat/days.ts'
 
 // "Nos Favoritos de" (#1174, map #1173): on a film's page, the Pessoas who have the film among their Favoritos
 // (#660), the ones the viewer follows (Amigos) and everyone. The Favoritos are public with the Perfil: each Pessoa
@@ -316,13 +317,6 @@ interface PublicWriteupsRow {
 
 const text = (value: unknown) => (typeof value === 'string' ? value : null)
 
-/** The day `days` before `day`, both `YYYY-MM-DD`. */
-const daysBefore = (day: string, days: number) => {
-  const date = new Date(`${day}T00:00:00Z`)
-  date.setUTCDate(date.getUTCDate() - days)
-  return date.toISOString().slice(0, 10)
-}
-
 /** Each digit `d` as `9 - d`: a string that sorts the other way. */
 const reversed = (digits: string) =>
   digits.replace(/\d/g, (d) => String(9 - Number(d)))
@@ -406,7 +400,7 @@ const visibleRows = (
   shown: (owner: string) => boolean,
 ) =>
   Effect.gen(function* () {
-    const since = daysBefore(today, POPULAR_DAYS - 1)
+    const since = addDays(today, 1 - POPULAR_DAYS)
     const reactions = yield* reactionsOf(db, rule)
     const recent = (list: readonly Reaction[]) =>
       list.filter((it) => it.on >= since && it.on <= today).length

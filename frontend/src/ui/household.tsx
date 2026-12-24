@@ -84,6 +84,7 @@ import {
   householdYearInReviewPath,
   sessionPath,
 } from '#/content/paths'
+import { REVIEW } from '@filmes/finder/stats-review'
 import { weekdayDate, shortDate, YOU_BACK } from './dates'
 import { GroupStatsSections } from './stats-group'
 import { ReviewYears, YearTabs } from './stats-years'
@@ -583,7 +584,7 @@ function HouseholdHistorySection({
       {history === null ? (
         <Alert>{HISTORY.unavailable}</Alert>
       ) : year !== null && sessions.length === 0 ? (
-        <p>Nenhuma Sessão saiu desta Casa em {year}.</p>
+        <p>{REVIEW.noSessions(year)}</p>
       ) : sessions.length === 0 ? (
         <div className="flex flex-col items-start gap-2.5">
           <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">

@@ -5,7 +5,7 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { BackHandler, ScrollView, View } from 'react-native'
+import { BackHandler, View } from 'react-native'
 import { AnnualReview } from './annual-review'
 import { listRead } from './app-openings'
 import type { Filters } from './discovery'
@@ -33,65 +33,15 @@ import { StatsFrame, Waiting, type StatsLook } from './stats-frame'
 import { GROUP_STATS } from './stats-group'
 import { useVisit } from './stats-place'
 import type { StatsReads } from './stats-reads'
-import { YearChips } from './stats-rows'
+import { REVIEW } from './stats-review'
+import { PeopleChips, YearChips } from './stats-rows'
 import { PartsPage } from './stats-together'
 import type { StatsVisit } from './stats-visit'
 import { STATS_TITLE } from './stats-words'
-import { Button } from './ui/button'
 import { Text } from './ui/text'
 
 /** Whose numbers these are not: several Pessoas' or a Casa's. */
 const NO_ONE = { own: false, name: '' }
-
-/** The Pessoas side by side; taking one off leaves the others. */
-function PeopleChips({
-  people,
-  selected,
-  choose,
-}: {
-  people: NonNullable<PersonalStats['people']>
-  selected: readonly string[]
-  choose: (people: string[]) => void
-}) {
-  return (
-    <View className="gap-1">
-      <Text className="text-fg-2">Selecione as Pessoas para comparar</Text>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        role="group"
-        accessibilityLabel="Pessoas"
-        className="m-[-3px]"
-        contentContainerClassName="gap-2 p-[3px]"
-      >
-        {people.map(({ slug, name }) => {
-          const on = selected.includes(slug)
-          return (
-            <Button
-              key={slug}
-              size="seat"
-              focusable
-              selected={on}
-              accessibilityState={{ selected: on }}
-              onPress={() =>
-                choose(
-                  on
-                    ? selected.filter((one) => one !== slug)
-                    : [...selected, slug],
-                )
-              }
-            >
-              <Text>
-                {on ? '✓ ' : ''}
-                {name}
-              </Text>
-            </Button>
-          )
-        })}
-      </ScrollView>
-    </View>
-  )
-}
 
 type Placed<Page extends SeveralPage | HouseholdPage> = {
   visit: StatsVisit<Page>
@@ -122,8 +72,16 @@ function Several({
         <View className="gap-3">
           <PeopleChips
             people={page.stats.people ?? []}
-            selected={people}
-            choose={(next) => select(next, asked.year)}
+            value={people}
+            // Taking one off leaves the others.
+            choose={(slug) =>
+              select(
+                people.includes(slug)
+                  ? people.filter((one) => one !== slug)
+                  : [...people, slug],
+                asked.year,
+              )
+            }
           />
           <YearChips
             years={page.stats.years}
@@ -184,7 +142,7 @@ function Household({
           <Text className="text-fg-2">
             {asked.year === null
               ? 'Nenhuma Sessão nesta Casa.'
-              : `Nenhuma Sessão saiu desta Casa em ${asked.year}.`}
+              : REVIEW.noSessions(asked.year)}
           </Text>
         ) : (
           <PartsPage page={page.view} />

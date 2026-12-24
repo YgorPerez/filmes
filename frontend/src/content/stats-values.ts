@@ -4,7 +4,6 @@ import type {
   GroupStats,
   GroupYearInReview,
   HighlightWatch,
-  YearHighlights,
   YearInReview,
 } from '@filmes/engine'
 import { personColors } from '@filmes/engine/person-colors'
@@ -279,7 +278,7 @@ export const reviewValuesOf = (
     title,
     rating,
     kind,
-  }: YearHighlights['top'][number]) => ({
+  }: Pick<HighlightWatch, 'filmId' | 'title' | 'rating' | 'kind'>) => ({
     filmId,
     title,
     rating,
@@ -293,7 +292,7 @@ export const reviewValuesOf = (
   })
   const { highlights, favouriteChoice: choice } = review
   return {
-    top: highlights.top.map(rated),
+    top: highlights.top.map((film) => ({ ...rated(film), day: film.day })),
     first: highlights.first && seen(highlights.first),
     last: highlights.last && seen(highlights.last),
     milestones: highlights.milestones.map(seen),

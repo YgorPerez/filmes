@@ -1,4 +1,4 @@
-import type { StatsKind } from '@filmes/finder/stats-page'
+import type { StatsKind } from '@filmes/finder/stats-kind'
 import type { StatsScreen } from '../stats'
 import type { CompareScreen } from '../stats-compare'
 import type { GroupStatsScreen, GroupYearInReviewScreen } from '../stats-group'

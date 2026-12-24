@@ -349,7 +349,7 @@ Chapado. A folha e o card se separam por tom (canvas, raised, sunken) e por fio 
 
 ## Motion
 
-Uma curva (`ease-house`, cubic-bezier(0.16, 1, 0.3, 1)) e duas durações: **state** 120ms (mudança de estado de chip e botão) e **sheet** 200ms (a folha sobe ou entra pela direita, e a sala escurece atrás dela no mesmo tempo). O único momento desenhado é a folha: ela sobe enquanto as luzes baixam, e as duas coisas voltam ao fechar. Dentro de uma folha ou de um diálogo, o que se escolhe muda na hora, sem transição (**state** vale 0 ali). O diálogo pequeno de confirmação aparece de uma vez. O aviso desliza 8px e aparece. O esqueleto pulsa devagar (1,4s).
+Uma curva (`ease-house`, cubic-bezier(0.16, 1, 0.3, 1)) e duas durações: **state** 120ms (mudança de estado de chip e botão) e **sheet** 200ms (a folha sobe ou entra pela direita, e a sala escurece atrás dela no mesmo tempo). O único momento desenhado é a folha: ela sobe enquanto as luzes baixam, e as duas coisas voltam ao fechar. Dentro de uma folha ou de um diálogo, o que se escolhe muda na hora, sem transição (**state** vale 0 ali). O diálogo pequeno de confirmação aparece de uma vez. O aviso desliza 8px e aparece. O esqueleto pulsa devagar (1,4s). Um gráfico que chega à tela cresce uma vez em 400ms, na mesma curva, no site e no app: as barras sobem da base e o anel dá a volta; com menos movimento, aparece pronto.
 
 O swipe (`ui/vote-sides.ts`) é o outro momento: o cartão segue o dedo e, ao votar, voa para o lado do Voto, girando, com a cor do lado e o carimbo; o botão daquele lado cresce e acende. Uma vibração curta, onde o navegador deixa, marca o ponto em que soltar vota.
 
@@ -390,7 +390,7 @@ Tela cheia no celular, uma caixa de 720px no meio a partir de 900px. O que apare
 - **Na TV**, esquerda e direita andam na linha, que rola com o foco e não o deixa sair pelas pontas; cima e baixo trocam de filtro. "Ver todos ›" é a última poltrona da linha, porque ao lado do título o controle não chegaria a ele. Limpar leva o foco à primeira poltrona, já que se desliga.
 - **No app, letra grande** (até 200%) aumenta tudo menos o topo, que para em 140% para o título e o Limpar caberem.
 
-As escolhas ficam num rascunho até o botão do pé. Voltar, Esc e o Voltar do navegador sobem um nível, e o foco volta a quem abriu a página. Nenhum menu suspenso. Lançamentos usa o mesmo desenho, só com os filtros dele. Na Nova Sessão, os mesmos chips ficam no Ajustar (`filter-sheet.tsx`), em grupos com "Limpar" ao lado do título e "Ver todos os N", que abre o resto ali mesmo.
+As escolhas ficam num rascunho até o botão do pé. Voltar, Esc e o Voltar do navegador sobem um nível, e o foco volta a quem abriu a página. Nenhum menu suspenso. Lançamentos usa o mesmo desenho, só com os filtros dele.
 
 ### O que assistir? e Editar o pedido: `new-session.tsx`, `ask-page.tsx`
 

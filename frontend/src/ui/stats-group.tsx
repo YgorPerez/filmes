@@ -1,8 +1,11 @@
 import { useSyncExternalStore } from 'react'
-import { groupPage } from '@filmes/finder/stats-group'
-import { reviewYears } from '@filmes/finder/stats-review'
+import {
+  GROUP_STATS as SHARED_WORDS,
+  groupPage,
+} from '@filmes/finder/stats-group'
+import { REVIEW, reviewYears } from '@filmes/finder/stats-review'
 import { STATS } from '@filmes/finder/stats-words'
-import { listed } from '@filmes/finder/words'
+import { capitalized, listed } from '@filmes/finder/words'
 import {
   groupStatsPath,
   groupYearInReviewPath,
@@ -23,7 +26,7 @@ import { useBack } from './came-from'
 import { YOU_BACK } from './dates'
 import { Alert } from './ds/notice'
 import { Screen } from './ds/page-head'
-import { capitalized, membersOf, YOU, type Member } from './household-settings'
+import { membersOf, YOU, type Member } from './household-settings'
 import { NewSessionLink } from './session-frame'
 import { ShareButton } from './share-button'
 import { StatsParts } from './stats-parts'
@@ -49,7 +52,7 @@ const GROUP_STATS = {
   empty: (names: readonly string[]) =>
     names.length === 1
       ? `${capitalized(names[0] ?? '')} ainda não esteve em nenhuma Sessão.`
-      : `${capitalized(listed(names))} ainda não dividiram uma Sessão.`,
+      : SHARED_WORDS.empty(names, null),
   newSession: 'O que assistir?',
 }
 
@@ -69,15 +72,15 @@ const GROUP_YEAR_IN_REVIEW = {
     'Não deu para ler a Retrospectiva agora. Tente de novo daqui a pouco.',
   empty: (household: string | null, names: readonly string[], year: number) =>
     household === null
-      ? `${listed(names)} não dividiram nenhuma Sessão em ${year}.`
-      : `Nenhuma Sessão saiu desta Casa em ${year}.`,
+      ? SHARED_WORDS.empty(names, year)
+      : REVIEW.noSessions(year),
   /** A year not offered yet (#927). */
   soon: (household: string | null, names: readonly string[], year: number) => ({
     title: `Ainda pouco em ${year}`,
     body:
       household === null
-        ? `A Retrospectiva de ${year} de ${listed(names)} abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`
-        : `A Retrospectiva de ${year} desta Casa abre em 1º de dezembro de ${year}, com o ano quase inteiro para contar.`,
+        ? `A Retrospectiva de ${year} de ${listed(names)} ${REVIEW.soon(year)}, com o ano quase inteiro para contar.`
+        : `A Retrospectiva de ${year} desta Casa ${REVIEW.soon(year)}, com o ano quase inteiro para contar.`,
   }),
 }
 

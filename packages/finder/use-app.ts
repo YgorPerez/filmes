@@ -6,7 +6,6 @@ import {
   Linking,
   BackHandler,
   DeviceEventEmitter,
-  ToastAndroid,
 } from 'react-native'
 import { usePathname, useRouter, useSegments } from 'expo-router'
 import {
@@ -60,7 +59,6 @@ import { homePlace } from './home-place'
 import { listenLinks } from './incoming-link'
 import { useHouseholdLink } from './household-link-screen'
 import { useInvitation } from './invitation-screen'
-import { EXIT_HINT, EXIT_WINDOW_MS, exitGuard } from './last-viewers'
 import {
   screenTab,
   shellChrome,
@@ -82,6 +80,7 @@ import { type ProfileSection } from './profile-sections'
 import { type Film } from './screens'
 import { type MenuRow } from './settings-screens'
 import { useAccountReturn } from './use-account-return'
+import { useExitHint } from './use-exit-hint'
 import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
 import { useKeptPages } from './use-kept-pages'
@@ -839,7 +838,6 @@ export function useApp() {
     setPlayback(undefined)
     void open(home, { switching: true })
   }
-  const [exit] = useState(exitGuard)
   useEffect(() => {
     if (screen.kind === 'shelf') lastShelf.keep(screen)
     else if (['profiles', 'login', 'pair'].includes(screen.kind)) {
@@ -848,27 +846,7 @@ export function useApp() {
     }
   }, [screen, lastShelf, place])
   const atRoot = backStep(screen, !!shelfShell).step === 'exit'
-  const [exiting, setExiting] = useState(false)
-  useEffect(() => {
-    if (!atRoot) return
-    if (device.television) exit.arrive(Date.now())
-    return () => {
-      exit.reset()
-      setExiting(false)
-    }
-  }, [atRoot, exit])
-  useEffect(() => {
-    if (!exiting) return
-    const timer = setTimeout(() => setExiting(false), EXIT_WINDOW_MS)
-    // The player opens over Início, and the hint is Início's.
-    const listener = AppState.addEventListener('change', () =>
-      setExiting(false),
-    )
-    return () => {
-      clearTimeout(timer)
-      listener.remove()
-    }
-  }, [exiting])
+  const { exiting, atHome } = useExitHint(atRoot)
   function leave() {
     const shelf = lastShelf.last()
     if (shelf) showShelf(shelf)
@@ -932,17 +910,6 @@ export function useApp() {
     else if (move === 'reset') router.replace(path)
   }
   const waitingPlace = useRef<Place>(undefined)
-  /** Back at Início: a second one soon after closes the app (#2149). */
-  function atHome() {
-    const press = exit.press(Date.now())
-    if (press === 'exit') return false
-    if (press === 'stay') return true
-    // A toast is the system's: it stayed over the page she opened next, and on
-    // the TV over the player (#3327).
-    if (device.television) setExiting(true)
-    else ToastAndroid.show(EXIT_HINT, ToastAndroid.SHORT)
-    return true
-  }
   function back() {
     const step = backStep(screen, !!shelfShell)
     if ('clearSelection' in step) setSelected(undefined)
@@ -1244,7 +1211,7 @@ export function useApp() {
     downloads,
     downloadsFrom,
     enterHousehold,
-    exiting: exiting && atRoot,
+    exiting,
     forgetTarget,
     goHome,
     homeResume,

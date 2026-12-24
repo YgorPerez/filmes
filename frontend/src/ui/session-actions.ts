@@ -5,7 +5,7 @@ import {
   type ButtonSize,
   type ButtonVariant,
 } from './ds/button-class'
-import { ASK_FILM } from '@filmes/finder/ask-words'
+import { ASK_TITLE } from '@filmes/finder/words'
 import { relativeDay } from '@filmes/finder/relative-day'
 import { cx } from './ds/cx'
 import type { ImportSource } from '#/content/gallery-search'
@@ -222,7 +222,7 @@ const together = (names: readonly string[]) =>
     : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
 
 export const HOME = {
-  request: ASK_FILM.title,
+  request: ASK_TITLE,
   ask: 'O que vai ser hoje?',
   guide: {
     title: 'Para começar',

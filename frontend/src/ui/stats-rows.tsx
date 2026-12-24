@@ -1,3 +1,4 @@
+import { Button } from './ds/button'
 import {
   entryRow,
   isOfPeople,
@@ -14,9 +15,6 @@ import { Stars } from './ds/stars'
 
 // A row of the lists of the Estatísticas (#3194): a person with her photo, or a genre with its bar; and a list of the
 // progress with its ring. On the page a row unfolds its posters; in the whole list it opens them.
-
-const ROW_BUTTON =
-  'flex min-h-14 w-full min-w-0 cursor-pointer items-center gap-3 rounded-sm py-2 text-left font-ui text-fg hover:bg-sunken focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink'
 
 const valueOf = ({ titles, mean }: StatsFace, order: StatsOrder) =>
   order === 'watched' ? titles : (mean ?? 0)
@@ -71,12 +69,11 @@ export function EntryRow({
   const row = entryRow(entry, scope)
   const people = isOfPeople(of)
   return (
-    <button
-      type="button"
+    <Button
+      variant="row"
       aria-label={row.caption}
       aria-expanded={open}
       onClick={(event) => onOpen(event.currentTarget)}
-      className={ROW_BUTTON}
     >
       {people && <Face name={row.name} photo={entry.photo} />}
       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -114,7 +111,7 @@ export function EntryRow({
         size={18}
         className={cx('shrink-0 text-fg-2', open && 'rotate-180')}
       />
-    </button>
+    </Button>
   )
 }
 
@@ -126,16 +123,15 @@ export function RingRow({
   onOpen: (button: HTMLButtonElement) => void
 }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="row"
       aria-label={ring.caption}
       onClick={(event) => onOpen(event.currentTarget)}
-      className={ROW_BUTTON}
     >
       <ProgressRing share={ring.share}>{ring.count}</ProgressRing>
       <RingWords ring={ring} />
       <Icon name="chevronRight" size={18} className="shrink-0 text-fg-2" />
-    </button>
+    </Button>
   )
 }
 

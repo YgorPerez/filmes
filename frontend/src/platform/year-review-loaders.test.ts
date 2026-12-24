@@ -117,7 +117,7 @@ describe('a Pessoa’s Retrospectiva', () => {
     answers.page = { review: {} }
     expect(await load('2026')).toEqual({ page: { review: {} }, year: 2026 })
     expect(answers.asked).toEqual([
-      { person: 'ana', year: 2026, kind: 'films' },
+      { person: 'ana', year: 2026, kind: 'films', whole: true },
     ])
   })
 

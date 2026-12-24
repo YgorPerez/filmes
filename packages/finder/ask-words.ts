@@ -1,6 +1,8 @@
 // O que assistir? as the site, the phone and the TV say it (#2956, map #2937 D28; #3191, spec #3166): what the screen
 // asks open, a line each, and the rows that open the rest, in one order for the three. Client-safe.
 
+import { ASK_TITLE } from './words.ts'
+
 /** What the screen asks open, a line each, in order. */
 export const ASK_LINES = [
   'quem',
@@ -43,7 +45,7 @@ const ROWS = {
 } as const satisfies Record<AskRow, string>
 
 export const ASK_FILM = {
-  title: 'O que assistir?',
+  title: ASK_TITLE,
   lines: LINES,
   rows: ROWS,
   /** The second choice, once Anime is chosen (#3190). */

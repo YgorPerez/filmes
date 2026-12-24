@@ -33,6 +33,7 @@ export {
   pyEmailDate,
   pyIsoInstantUtc,
 } from './compat/text.ts'
+export { addDays } from './compat/days.ts'
 export { pyDecodeUtf8, type Decoded } from './compat/utf8.ts'
 export * from './consult/consult.ts'
 export * from './evidence/ruler.ts'
@@ -1352,10 +1353,10 @@ export {
   type FilmListProgress,
   type FilmSet,
   type StatsAudience,
-  type StatsKind,
   type StatsPeriod,
   type Viewing,
 } from './stats/film-set.ts'
+export type { StatsKind } from './stats/kind.ts'
 export {
   type FinishedShowStat,
   type StatsShow,

@@ -1,3 +1,4 @@
+import type { StatsKind } from './kind.ts'
 import { Effect } from 'effect'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
 import { num, text, numOrNull, textOrNull } from '../sqlite/row.ts'
@@ -23,14 +24,10 @@ import { visibilityFor, type SocialItem } from '../social/visibility.ts'
 // its runtime once there. A Lista (#631) narrows
 // either to its films. The public set (#630) leaves out what only her "só eu" watches give (an app watch's, #1742, a former
 // Diário entry's among them, or a Sessão's she hid, map #1740: `private_facts`): those Assistidas, and the films only they
-// make Já vistos.
+// make Já vistos; a Reprise there is one of the times it shows.
 
 /** The period a stats page covers: all time or one calendar year. */
 export type StatsPeriod = 'all' | { readonly year: number }
-
-/** What a stats page counts: her films, her Séries de TV, the anime among
- * both (#3193), or everything. */
-export type StatsKind = 'films' | 'shows' | 'anime' | 'all'
 
 /** One Assistida of the set. */
 export interface Viewing {
@@ -76,20 +73,31 @@ const SEEN = `SELECT DISTINCT filme_id FROM watch_facts WHERE pessoa = ?1
   AND NOT (?2 AND privada)
   AND ${NOT_SHOW} ORDER BY filme_id`
 
-/** The Assistidas of `?2`'s year (all when null); `?3` is 1 for public. */
-const VIEWINGS = `SELECT filme_id, data, reprise FROM assistidas
+/** Her Assistidas as anyone may see them: as the view, over the watches
+ * that are not "só eu" alone, so what comes before one is a watch the
+ * reader sees too. */
+const PUBLIC_VIEWINGS = `(SELECT pessoa, filme_id, day AS data,
+    max(marcada) = 1 OR row_number() OVER (
+      PARTITION BY filme_id ORDER BY day) > 1 AS reprise
+  FROM watch_facts WHERE pessoa = ?1 AND day IS NOT NULL AND NOT privada
+  GROUP BY filme_id, day)`
+
+/** The Assistidas of `?2`'s year (all when null). */
+const viewingsSql = (audience: StatsAudience) => `
+  SELECT filme_id, data, reprise
+  FROM ${audience === 'self' ? 'assistidas' : PUBLIC_VIEWINGS}
   WHERE pessoa = ?1 AND (?2 IS NULL OR substr(data, 1, 4) = ?2)
-    AND NOT (?3 AND privada) AND ${NOT_SHOW}
+    AND ${NOT_SHOW}
   ORDER BY data, filme_id`
 
 const allViewings = (
   db: Connection,
   person: string,
   year: number | null,
-  open: number,
+  audience: StatsAudience,
 ): Effect.Effect<ReadonlyArray<Viewing>, SqliteError> =>
   Effect.map(
-    db.all(VIEWINGS, person, year === null ? null : String(year), open),
+    db.all(viewingsSql(audience), person, year === null ? null : String(year)),
     (rows) =>
       rows.map((row) => ({
         film: text(row, 'filme_id'),
@@ -117,14 +125,15 @@ export const filmSet = (
 ): Effect.Effect<FilmSet, SqliteError> =>
   Effect.gen(function* () {
     const year = period === 'all' ? null : period.year
-    const open = audience === 'public' ? 1 : 0
-    const viewings = yield* allViewings(db, person, year, open)
+    const viewings = yield* allViewings(db, person, year, audience)
     const base = { person, audience, year, viewings, within: null }
     const dated = byFilm(viewings)
     if (year !== null) return { ...base, ...dated }
-    const films = (yield* db.all(SEEN, person, open)).map((row) =>
-      text(row, 'filme_id'),
-    )
+    const films = (yield* db.all(
+      SEEN,
+      person,
+      audience === 'public' ? 1 : 0,
+    )).map((row) => text(row, 'filme_id'))
     return { ...base, films, repeats: dated.repeats }
   })
 

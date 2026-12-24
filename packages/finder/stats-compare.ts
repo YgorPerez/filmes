@@ -175,22 +175,12 @@ const ratingsPart = ({ sides }: CompareValues): StatsPart => {
   }
 }
 
-/** A decade under this share of everyone's films is left out (#1362): a
- * bar of 0 to 1% says nothing. */
-const MIN_DECADE_SHARE = 0.02
-
 const decadesPart = ({ sides }: CompareValues): StatsPart | null => {
   const inDecade = (decade: number) => (side: CompareSideValues) =>
     side.decades.find((one) => one.decade === decade)?.films ?? 0
   const decades = [
     ...new Set(sides.flatMap((side) => side.decades.map((d) => d.decade))),
-  ]
-    .sort((a, b) => a - b)
-    .filter((decade) =>
-      sides.some(
-        (side) => shareOf(side, inDecade(decade)(side)) >= MIN_DECADE_SHARE,
-      ),
-    )
+  ].sort((a, b) => a - b)
   if (decades.length < 2) return null
   const { id, title } = COMPARE.sections[1]
   const lead = COMPARE.shareLead
@@ -211,7 +201,8 @@ const decadesPart = ({ sides }: CompareValues): StatsPart | null => {
   }
 }
 
-/** The most lines of a ranking, its biggest shares first. */
+/** The most lines of a ranking, its biggest shares first; "Ver todos" has
+ * the whole list of each Pessoa. */
 const MOST_LINES = 5
 /** A share from which a line says something about her films. */
 const NOTABLE_SHARE = 0.1
@@ -260,6 +251,9 @@ const rankedPart = (
     lead: COMPARE.shareLead,
     caption: COMPARE.caption(title),
     note: null,
+    all: sides
+      .filter((side) => side[part].length > 0)
+      .map(({ person }) => ({ of: personKey(person.key, part), person })),
     lines: rows.map(({ key, label, shares }): StatsLine => {
       const said = shares.map((share) =>
         share === null ? COMPARE.outside : COMPARE.share(share),

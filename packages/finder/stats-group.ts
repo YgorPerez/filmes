@@ -16,9 +16,8 @@ import {
   type StatsPerson,
 } from './stats-page.ts'
 import type { StatsPoster, StatsSaid } from './stats-reads.ts'
-import { capitalized } from './stats-words.ts'
 import { meanStarsLabel } from './stars.ts'
-import { listed, plural } from './words.ts'
+import { capitalized, listed, plural } from './words.ts'
 
 // The Estatísticas of a group and of a Casa, and their Retrospectiva, once for the site, the phone and the TV (#3196,
 // spec #3166, D26), as `StatsPartsPage`. What a client may know comes in `GroupValues`: the server leaves out of it
@@ -105,13 +104,14 @@ export const GROUP_STATS = {
       ? `${capitalized(listed(names))} ainda não dividiram uma Sessão.`
       : `${capitalized(listed(names))} não dividiram nenhuma Sessão em ${year}.`,
   chosen: {
-    title: 'Filmes escolhidos',
-    lead: 'O filme de cada Sessão contada.',
-    none: 'Nenhuma Sessão contada ainda. Conte como foi, e o filme escolhido aparece aqui.',
+    title: 'Títulos escolhidos',
+    lead: 'O título de cada Sessão contada.',
+    none: 'Nenhuma Sessão contada ainda. Conte como foi, e o título escolhido aparece aqui.',
   },
   sessions: (n: number) => (n === 1 ? 'Sessão' : 'Sessões'),
   told: (n: number) => (n === 1 ? 'contada' : 'contadas'),
-  films: (n: number) => (n === 1 ? 'filme escolhido' : 'filmes escolhidos'),
+  /** A Sessão chooses a film or a Série. */
+  titles: (n: number) => (n === 1 ? 'título escolhido' : 'títulos escolhidos'),
   /** The lists per Sessão as the redos after the first, in whole numbers
    * (#1428): "4,3 listas por Sessão" was the app's word. */
   redos: (versionsPerSession: number) => {
@@ -122,12 +122,12 @@ export const GROUP_STATS = {
   },
   pickedBy: {
     title: 'Puxou a escolha',
-    lead: 'Quem pôs o filme escolhido em primeiro na Ordem, ou, sem Ordem, quem mais gostava dele. No empate, conta para cada um.',
-    caption: 'Filmes escolhidos que cada um puxou',
+    lead: 'Quem pôs o título escolhido em primeiro na Ordem, ou, sem Ordem, quem mais gostava dele. No empate, conta para cada um.',
+    caption: 'Títulos escolhidos que cada um puxou',
   },
   swapped: {
     title: 'Mais trocados',
-    lead: 'Os filmes trocados em mais Sessões, e por quem.',
+    lead: 'Os títulos trocados em mais Sessões, e por quem.',
   },
   moods: { title: 'Climas pedidos', caption: 'Climas, em quantas Sessões' },
   constraints: {
@@ -155,12 +155,12 @@ export const GROUP_STATS = {
   },
   compatibility: {
     title: 'Compatibilidade',
-    lead: 'Quanto as Notas de cada par concordam, nos filmes a que os dois deram Nota.',
+    lead: 'Quanto as Notas de cada par concordam, nos títulos a que os dois deram Nota.',
     caption: 'Compatibilidade de cada par',
-    few: 'poucos filmes',
+    few: 'poucos títulos',
   },
-  liked: 'O filme de que mais gostaram',
-  divided: 'O filme que mais dividiu',
+  liked: 'O título de que mais gostaram',
+  divided: 'O título que mais dividiu',
   dividedLead: 'A maior distância entre a reação de um e a de outro.',
 } as const
 
@@ -237,7 +237,7 @@ const chosenCalendar = (
       weekdays: barsOf('weekdays', every('weekday', 1, 7)),
       days: barsOf('days', [...new Set(keys.map((one) => one.days))].sort()),
     },
-    { own: false, name: '', kind: 'films', year },
+    { own: false, name: '', kind: 'all', year },
   )
   return (
     chart && {
@@ -299,13 +299,13 @@ const pickedPart = (values: GroupValues, titles: Titles): StatsPart | null => {
     ...GROUP_STATS.pickedBy,
     note: null,
     lines: pickedBy.map(({ name, person, count }, i): StatsLine => {
-      const films = plural(count, 'filme', 'filmes')
-      const caption = `${name}: ${films}`
+      const titlesSaid = plural(count, 'título', 'títulos')
+      const caption = `${name}: ${titlesSaid}`
       return {
         id: person?.key ?? `outro ${i}`,
         name,
         people: person ? [person] : [],
-        value: films,
+        value: titlesSaid,
         bars: [{ person, share: count / most, said: null }],
         caption,
         behind: person ? behind(titles, `picked:${person.key}`, caption) : [],
@@ -478,7 +478,7 @@ const compatibilityPart = ({
   compatibility,
   people,
 }: GroupValues): StatsPart | null => {
-  // Every pair under "poucos filmes" says nothing (#1362).
+  // Every pair under "poucos títulos" says nothing (#1362).
   if (compatibility.length === 0) return null
   const { few, ...words } = GROUP_STATS.compatibility
   return {
@@ -493,7 +493,7 @@ const compatibilityPart = ({
         )
         const name = `${a.name} e ${b.name}`
         const value = pair
-          ? `${percent(pair.agreement)} · ${plural(pair.shared, 'filme', 'filmes')}`
+          ? `${percent(pair.agreement)} · ${plural(pair.shared, 'título', 'títulos')}`
           : few
         return {
           id: `${a.key} ${b.key}`,
@@ -559,18 +559,18 @@ export const groupPage = (
 ): StatsPartsPage => {
   const { chosen, sessions, told, versionsPerSession } = values
   const titles = titlesOf(values)
-  const films = chosen.length
-  const label = GROUP_STATS.films(films)
+  const total = chosen.length
+  const label = GROUP_STATS.titles(total)
   return {
     hero:
-      films === 0
+      total === 0
         ? null
         : {
-            value: films.toLocaleString('pt-BR'),
+            value: total.toLocaleString('pt-BR'),
             label,
             note: null,
             of: 'chosen',
-            caption: plural(films, 'filme escolhido', 'filmes escolhidos'),
+            caption: `${total.toLocaleString('pt-BR')} ${label}`,
           },
     counts: [
       stillCount(

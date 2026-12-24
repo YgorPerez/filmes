@@ -140,10 +140,10 @@ await test('a group counts its Sessões and opens the films behind each value', 
       behind.map(({ of }) => page.titles[of]?.total),
     ]),
     [
-      ['Você: 2 filmes', [3], [2]],
-      ['Rui: 1 filme', [5], [1]],
+      ['Você: 2 títulos', [3], [2]],
+      ['Rui: 1 título', [5], [1]],
       // Someone this client does not name opens nothing.
-      ['Outro Presente: 1 filme', [], []],
+      ['Outro Presente: 1 título', [], []],
     ],
   )
   const moods = partOf(page.parts, 'climas', 'lines').lines
@@ -283,12 +283,44 @@ await test('a comparison is a share of each one’s films, and opens hers', () =
     drama?.behind.map(({ of }) => of),
     ['@ana genres/Drama', '@rui genres/Drama'],
   )
+  // "Ver todos" has the whole list of each.
+  assert.deepEqual(
+    partOf(page.parts, 'generos', 'lines').all?.map(({ of, person }) => [
+      of,
+      person.name,
+    ]),
+    [
+      ['@ana genres', 'Você'],
+      ['@rui genres', 'Rui'],
+    ],
+  )
   // No director in either's most watched: no section that says nothing.
   assert.ok(!page.parts.some(({ id }) => id === 'diretores'))
   assert.equal(page.titles.loved?.titles[0]?.said?.[1]?.rating, 10)
   assert.equal(
     partOf(page.parts, 'discordam', 'words').lead,
     'Aparece a partir de 5 filmes com nota em comum.',
+  )
+})
+
+await test('a comparison keeps every decade, the small ones too', () => {
+  const [ana, rui] = COMPARED.sides
+  const decades = [
+    { decade: 1950, films: 1 },
+    { decade: 1990, films: 99 },
+  ]
+  const page = comparePage({
+    ...COMPARED,
+    sides: [{ ...ana!, decades }, rui!],
+  })
+  const [view] = partOf(page.parts, 'decadas', 'chart').chart.views
+  assert.deepEqual(
+    view.bars.map(({ caption }) => caption),
+    [
+      'Anos 1950: Você 1%, Rui nenhum filme',
+      'Anos 1990: Você 99%, Rui 50%',
+      'Anos 2000: Você nenhum filme, Rui 25%',
+    ],
   )
 })
 
@@ -317,6 +349,12 @@ const REVIEW: ReviewValues = {
   sessions: 1,
   favourite: null,
 }
+
+await test('the highest Notas say how many she rated in the year', () => {
+  const { titles } = reviewParts(REVIEW, 'films', [], 12)
+  assert.equal(titles.top?.titles.length, 1)
+  assert.equal(titles.top?.total, 12)
+})
 
 await test('a year’s story: the best, its marks once each, and the Sessões only when they came', () => {
   const { parts, titles } = reviewParts(REVIEW, 'films')

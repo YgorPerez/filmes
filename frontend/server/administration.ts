@@ -1,7 +1,7 @@
 import { fileTransfer, type Endpoint } from './file-transfer'
 import { accountZip } from './account-zip'
 import { personCsv } from './person-csv'
-import { approvedLink, mayShowLink } from './household-link'
+import { approvedLink, lastLinkDay, mayShowLink } from './household-link'
 import { randomBytes } from 'node:crypto'
 import {
   addToCollection,
@@ -241,7 +241,7 @@ export function sharedAccess(
       ...(identifier && { identifier }),
       ...(configuredOn && { configuredOn: shortDate(configuredOn) }),
       ...(password && { password }),
-      ...(linkUntil && { linkUntil: shortDate(linkUntil) }),
+      ...(linkUntil && { linkUntil: lastLinkDay(linkUntil) }),
     },
   }
 }

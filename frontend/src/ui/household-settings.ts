@@ -1,7 +1,6 @@
 import { PANEL_WORDS } from '@filmes/finder/ask-fields'
 import { ASK_FILM } from '@filmes/finder/ask-words'
 import { SAVE_REFUSALS } from '@filmes/finder/words'
-import { capitalized } from '@filmes/finder/stats-words'
 import type {
   HouseholdDefaultsRefusal,
   HouseholdListNotice,
@@ -75,8 +74,6 @@ export { HOUSEHOLDS } from '@filmes/finder/administration'
 
 /** The Dono who looks, first among the names (#1096). */
 export const YOU = 'você'
-
-export { capitalized }
 
 export const PUBLIC_STATS = {
   back: (name: string) => name,

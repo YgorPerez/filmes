@@ -30,6 +30,7 @@ export function AllEntries(props: AllEntriesProps) {
 /** What a phone shows of the row at once. */
 const IN_SIGHT = 3
 const TILE = 'w-20 shrink-0 min-[600px]:w-24'
+const POSTERS = 'scrollbar-pointer -mx-1 -my-1 flex gap-2 overflow-x-auto p-1'
 /** With what each one said under it. */
 const WIDE_TILE = 'w-28 shrink-0 min-[600px]:w-32'
 
@@ -71,7 +72,7 @@ export function Behind(props: Behind) {
           key={of}
           aria-label={caption}
           aria-busy={query.isPending}
-          className="scrollbar-pointer -mx-1 -my-1 flex gap-2 overflow-x-auto p-1"
+          className={POSTERS}
         >
           {query.isPending ? (
             <WaitingRow />
@@ -88,6 +89,21 @@ export function Behind(props: Behind) {
         onClose={() => setOpen(false)}
       />
     </div>
+  )
+}
+
+/** "Ver todos", by the name of what it opens. */
+export function SeeAll({ of, onAll }: { of: string; onAll: () => void }) {
+  return (
+    <Button
+      variant="quiet"
+      aria-haspopup="dialog"
+      aria-label={STATS_PAGE.allOf(of)}
+      onClick={onAll}
+      className="-mr-2 shrink-0"
+    >
+      {STATS_PAGE.all}
+    </Button>
   )
 }
 
@@ -111,17 +127,7 @@ function BehindHead({
           )}
         </p>
       )}
-      {more && (
-        <Button
-          variant="quiet"
-          aria-haspopup="dialog"
-          aria-label={STATS_PAGE.allOf(caption)}
-          onClick={onAll}
-          className="-mr-2 shrink-0"
-        >
-          {STATS_PAGE.all}
-        </Button>
-      )}
+      {more && <SeeAll of={caption} onAll={onAll} />}
     </div>
   )
 }
@@ -147,6 +153,18 @@ function PosterRow({
       />
     </li>
   ))
+}
+
+/** A row of posters whose value is still on the way, as tall as it. */
+export function WaitingBehind() {
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="min-h-11" />
+      <ul aria-hidden="true" className={POSTERS}>
+        <WaitingRow />
+      </ul>
+    </div>
+  )
 }
 
 function WaitingRow() {

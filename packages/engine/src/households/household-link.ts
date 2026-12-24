@@ -7,6 +7,7 @@ import { digest, inPerson, login, loginDenied, opened } from './access.ts'
 import { readHouseholdFile } from './Household.ts'
 import type { HouseholdAccess } from './history.ts'
 import { seal, sealingKey } from './sealed.ts'
+import { addDays } from '../compat/days.ts'
 
 // The Link da Casa (#3205, spec #3166, D31): whoever has it enters the Casa
 // as with its password, for 7 days and any number of people. A Casa has one
@@ -23,11 +24,6 @@ interface HouseholdLink {
   /** `YYYY-MM-DD`, the first day it no longer works. */
   readonly expiresOn: string
 }
-
-const addDays = (iso: string, days: number) =>
-  new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000)
-    .toISOString()
-    .slice(0, 10)
 
 const WORKING =
   'SELECT token_hash, expires_on, nonce, tag, ciphertext FROM household_links WHERE household = ? AND revision = ? AND expires_on > ?'

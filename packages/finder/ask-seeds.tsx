@@ -118,6 +118,16 @@ function noOne({ draft }: AskView) {
 const pressOf = (view: AskView, tile: SeedTile) => () =>
   view.seed({ id: tile.id, label: tileLabel(tile) })
 
+/** The shape of the covers while they come. */
+const WaitingTiles = ({ count, width }: { count: number; width: number }) =>
+  Array.from({ length: count }, (_, i) => (
+    <View
+      key={i}
+      className="aspect-[2/3] rounded-sm bg-sunken"
+      style={{ width }}
+    />
+  ))
+
 /** The line's covers; nothing where the server has none to suggest. */
 export function SeedLine({ view }: { view: AskView }) {
   const { tv, attendees, seeds } = view
@@ -140,14 +150,7 @@ export function SeedLine({ view }: { view: AskView }) {
             press={pressOf(view, tile)}
           />
         ))}
-        {waits &&
-          Array.from({ length: 5 }, (_, i) => (
-            <View
-              key={i}
-              className="aspect-[2/3] rounded-sm bg-sunken"
-              style={{ width }}
-            />
-          ))}
+        {waits && <WaitingTiles count={5} width={width} />}
       </Row>
     </View>
   )
@@ -159,6 +162,8 @@ export function SeedGrid({ view }: { view: AskView }) {
   const { tiles, chosen, waits } = useTiles(view)
   const full = chosen.length >= seeds.max
   const across = useViewport().width - 2 * theme.spacing.gutter
+  // Three across the phone.
+  const width = tv ? 120 : Math.floor((across - 2 * 12) / 3)
   if (!waits && attendees.length > 0 && tiles.length === 0) return null
   return (
     <View className="gap-3">
@@ -180,9 +185,6 @@ export function SeedGrid({ view }: { view: AskView }) {
         </Text>
       </View>
       {attendees.length === 0 && noOne(view)}
-      {waits && (
-        <Text className="text-body-m text-fg-2">{SEED_GRID.loading}</Text>
-      )}
       <View className="flex-row flex-wrap gap-3">
         {tiles.map((tile) => (
           <Tile
@@ -191,11 +193,11 @@ export function SeedGrid({ view }: { view: AskView }) {
             on={has(chosen, tile.id)}
             full={full}
             solo={attendees.length === 1}
-            // Three across the phone.
-            width={tv ? 120 : Math.floor((across - 2 * 12) / 3)}
+            width={width}
             press={pressOf(view, tile)}
           />
         ))}
+        {waits && <WaitingTiles count={9} width={width} />}
       </View>
     </View>
   )

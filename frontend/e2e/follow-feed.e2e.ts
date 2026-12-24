@@ -372,6 +372,7 @@ test('Adicionar finds someone as she types and follows her on the row @layout', 
 
   // Following from the suggestions brings the Feed in place.
   await page.goto('/amigos?pessoa=')
+  await reactHydrated(field)
   await field.fill(writer)
   await reactHydrated(following)
   await following.click()

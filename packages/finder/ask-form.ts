@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BackHandler } from 'react-native'
-import { askRefusal, type AskPlace, type AskRow } from './ask-words'
+import { askRefusal, type AskPlace } from './ask-words'
 import type { Filters, Option } from './discovery'
 import {
   askedKind,
@@ -18,11 +18,7 @@ import type { SessionAccess } from './session-access'
 // field and the tiles of Parecido com.
 
 /** The lines and the rows with a page of their own. */
-export type AskPageKey =
-  | Extract<AskPlace, 'clima' | 'parecido' | 'genero' | 'onde'>
-  | AskRow
-
-const PAGES: ReadonlySet<AskPlace> = new Set<AskPageKey>([
+const PAGES = [
   'clima',
   'parecido',
   'genero',
@@ -32,9 +28,11 @@ const PAGES: ReadonlySet<AskPlace> = new Set<AskPageKey>([
   'tags',
   'ajuste',
   'frase',
-])
+] as const satisfies readonly AskPlace[]
+export type AskPageKey = (typeof PAGES)[number]
 
-const isPage = (place: AskPlace): place is AskPageKey => PAGES.has(place)
+const isPage = (place: AskPlace): place is AskPageKey =>
+  PAGES.some((page) => page === place)
 
 /** Why it did not go: the code of a refusal, or nothing known. */
 export type Refused = { code?: string }

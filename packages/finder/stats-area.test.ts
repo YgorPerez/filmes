@@ -221,7 +221,7 @@ await test('a server that tells only the films leaves the other kinds without th
 
 await test('a Retrospectiva that did not come is asked for again; one not offered yet has no charts', async () => {
   let failed = false
-  const { area, asked } = visiting({
+  const { area } = visiting({
     review: async ({ year }) => {
       if (!failed) {
         failed = true
@@ -237,7 +237,21 @@ await test('a Retrospectiva that did not come is asked for again; one not offere
   await visit.open(visit.get().asked)
   assert.equal(visit.get().status, 'ready')
   assert.equal(visit.get().page?.story, null)
-  assert.deepEqual(asked, [])
+})
+
+await test("a Retrospectiva's charts are asked for with its story, not after it", async () => {
+  let answer: (story: Review) => void = () => undefined
+  const { area, asked } = visiting({
+    review: () => new Promise((resolve) => (answer = resolve)),
+  })
+  area.review(RUI_2025)
+  const { visit } = front(area, 'review')
+  const opened = visit.open(visit.get().asked)
+  assert.deepEqual(asked, ['page rui all 2025'])
+  const told = { year: 2025, name: 'Rui', kind: 'all', totals: {} }
+  answer({ ...told, values: STORY } as unknown as Review)
+  await opened
+  assert.equal(visit.get().status, 'ready')
 })
 
 await test('two stand side by side, and a bar opens the films of the one it is of', async () => {
@@ -253,6 +267,38 @@ await test('two stand side by side, and a bar opens the films of the one it is o
   front(area, 'whole')
   assert.equal(area.own.get().asked.person, 'rui')
   assert.equal(area.own.get().asked.year, 2024)
+})
+
+await test('"Ver todos" of one of several is her own list, and each line opens her titles', async () => {
+  const reads: string[] = []
+  const { area } = visiting({
+    pages: {
+      page: () => Promise.reject(new Error('not asked')),
+      titles: async ({ person }, of) => {
+        reads.push(`titles ${person} ${of}`)
+        return none
+      },
+      entries: async ({ person }, of, order) => {
+        reads.push(`entries ${person} ${of} ${order}`)
+        const entry = { key: 'directors/Q1', label: 'Ana', titles: 2 }
+        return { total: 1, entries: [entry] } as unknown as Awaited<
+          ReturnType<AreaReads['pages']['entries']>
+        >
+      },
+    },
+  })
+  area.select(['ana', 'rui'], 2024)
+  const { visit } = front(area, 'several')
+  await visit.open(visit.get().asked)
+  const list = visit.entries('@rui directors', 'watched')
+  await list.start()
+  const [line] = list.get().items
+  assert.equal(line?.key, '@rui directors/Q1')
+  await visit.titles(line!.key).start()
+  assert.deepEqual(reads, [
+    'entries rui directors watched',
+    'titles rui directors/Q1',
+  ])
 })
 
 await test('a Casa opens over the page, its Retrospectiva over it, and Back undoes one at a time', async () => {
