@@ -2089,11 +2089,14 @@ function Media({
     Boolean(source.local && !source.file),
     // A container or an audio the browser may not open (#2764), or a link
     // whose first track may not be hers (#2879).
-    source.container === 'direct' || source.converted
+    // The browser alone plays one known to be in her language (#3315).
+    (source.container === 'direct' || source.converted) &&
+      !source.selfSufficient
       ? player.fileStart
       : undefined,
     source.converted,
     player.note,
+    Boolean(source.converted || source.selfSufficient),
   )
   const preview =
     player.replacement?.source === source ? player.replacement : undefined
@@ -2161,12 +2164,12 @@ function useCommittedSource(
   fileStart: ((file?: string) => ReturnType<FileStart>) | undefined,
   converted: Source['converted'],
   note: PlayerControls['note'],
+  unreadable: boolean,
 ) {
   return useCallback(
     (video: HTMLVideoElement | null) => {
       const attached = attach(video)
       if (!video) return attached
-      const unreadable = Boolean(converted)
       const file = { url, fileId, scope, torrent, unreadable, note }
       if (!fileStart) {
         if (video.getAttribute('src') === url) return attached
@@ -2187,7 +2190,17 @@ function useCommittedSource(
         leaveStart(video)
       }
     },
-    [attach, url, fileId, scope, torrent, fileStart, converted, note],
+    [
+      attach,
+      url,
+      fileId,
+      scope,
+      torrent,
+      fileStart,
+      converted,
+      note,
+      unreadable,
+    ],
   )
 }
 

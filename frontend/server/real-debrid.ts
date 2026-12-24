@@ -636,7 +636,7 @@ function candidateFailure(
   return previous
 }
 
-type Candidate = Stream & { next: number; route?: 'torrent' }
+type Candidate = ReturnType<typeof rank>[number] & { next: number }
 
 /** The account listing is just a hint. Inspect existing downloads without
  * touching their selection. Only the chosen file can request a new link. */
@@ -996,13 +996,18 @@ export async function resolveAddon(
       return { independent, next, skipped, remaining, choices, rejectedFiles }
     }
     const { selected, url, skipped } = opened
+    const tracksId = definiteFile(selected, opened.position)
+    // What is known is of that file, and not of another one opened for it.
+    const alone = tracksId !== undefined && selected.selfSufficient === true
     return {
       url,
+      /** It plays by itself for whoever asks: no converter, no Motor (#3315). */
+      selfSufficient: alone || undefined,
       /** The torrent file behind the link, which names it for the
        * Impressão do áudio (#1947): the link itself changes. */
       file: { infoHash: selected.hash, fileIdx: selected.index ?? 0 },
       /** The id its Faixas do arquivo are kept by (#3314), when it has one. */
-      tracksId: definiteFile(selected, opened.position),
+      tracksId,
       linkId: options.step ? opened.linkId : undefined,
       download: opened.download,
       fileId: options.failedFiles && playbackFile(selected),
@@ -1012,7 +1017,7 @@ export async function resolveAddon(
       resolution: selected.resolution,
       audio: selected.audio,
       /** A browser opens it as it is; otherwise it goes through the remux. */
-      native: playsAsItIs(selected, options.capabilities),
+      native: alone || playsAsItIs(selected, options.capabilities),
       remaining,
       choices,
       rejectedFiles,

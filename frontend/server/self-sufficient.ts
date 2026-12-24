@@ -65,21 +65,25 @@ const showsColours = (
 /** Whether the request comes from a page whose best file is a self-sufficient
  * one: the website, without the Motor or the Extension, which read any track.
  * The page has to say it opens files itself and has no Extension: an older one
- * says neither, and keeps the answers it had. */
+ * says neither, and keeps the answers it had. Once she stopped waiting for a
+ * language (`avoidAudio`), no language is left to prove. */
 export const wantsSelfSufficient = ({
   browser,
   motor,
   remux,
+  avoidAudio,
   capabilities,
 }: {
   browser?: boolean
   motor?: boolean
   remux?: boolean
+  avoidAudio?: string
   capabilities?: Capabilities
 }) =>
   browser === true &&
   !motor &&
   !remux &&
+  !avoidAudio &&
   capabilities?.extension === false &&
   Boolean(capabilities.nativeContainers?.length)
 

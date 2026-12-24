@@ -3,6 +3,7 @@
 import { languageBase } from '@filmes/finder/source-details'
 import { addons as listed } from './addons/index'
 import { hdrFormats } from './addons/release'
+import { asKnown, knownSufficient } from './known-sufficient'
 import { withPublicTrackers } from './live-seeds'
 import { timed } from './playback-stages'
 import { playbackFile, rememberListing } from './playback-file'
@@ -482,8 +483,15 @@ const before = (a: readonly number[], b: readonly number[]) => {
   return 0
 }
 
+type Ranked = Stream & {
+  route?: 'torrent'
+  /** Known to play by itself for whoever asks (`known-sufficient.ts`). */
+  selfSufficient?: true
+}
+
 /** The order source choice follows (#2575): plays on this device > audio in
- * the requested language, else the profile's > sustainable by what the device
+ * the requested language, else the profile's > known to play by itself in it,
+ * on the website alone (#3315) > sustainable by what the device
  * saw > for a browser, held by Real-Debrid or already received (#2638) >
  * quality > nothing to convert > the throughput and peers the device
  * saw > how often and how soon the provider's files played on comparable
@@ -493,19 +501,20 @@ const before = (a: readonly number[], b: readonly number[]) => {
  * by the better of the two routes, and says when that is its own peers
  * (`route: 'torrent'`, #2578); a full tie, with nothing Real-Debrid holds to
  * break it, goes by the device's peers, which need nothing fetched first. */
-export function rank(
-  streams: readonly Stream[],
-  ranking: Ranking,
-): (Stream & { route?: 'torrent' })[] {
+export function rank(streams: readonly Stream[], ranking: Ranking): Ranked[] {
   const language = ranking.requestedAudio ?? ranking.language
   const { avoidAudio } = ranking
   const standing = standingOf(ranking)
-  const key = (s: Stream, route: PlaybackRoute, compared = true) => {
-    const way = delivery(s, ranking, route)
+  const known = ranking.debrid ? knownSufficient(streams, ranking) : undefined
+  const key = (s: Ranked, route: PlaybackRoute, compared = true) => {
+    // Only as Real-Debrid's link does the browser open it by itself.
+    const alone = route === 'debrid' && s.selfSufficient === true
+    const way = alone ? 'direct' : delivery(s, ranking, route)
     const seen = ranking.observed?.get(playbackFile(s))
     return [
       last(way === undefined),
       last(avoidAudio ? speaks(s, avoidAudio) : !speaks(s, language)),
+      last(!alone),
       last(!sustainable(s, seen)),
       last(!readyInBrowser(s, route, language, ranking, seen)),
       -(s.resolution ?? 0),
@@ -519,7 +528,7 @@ export function rank(
   }
   /** The better route of a stream both reach. History decides between them
    * only when both routes have it: a route nobody played is not worse. */
-  const routeOf = (s: Stream): PlaybackRoute => {
+  const routeOf = (s: Ranked): PlaybackRoute => {
     const routes = routesOf(s, ranking)
     if (routes.length === 1) return routes[0]!
     const provider = s.addons[0] ?? ''
@@ -536,7 +545,9 @@ export function rank(
     .filter(
       (s) => ranking.cap === undefined || (s.resolution ?? 0) <= ranking.cap,
     )
-    .map((stream) => {
+    .map((listed) => {
+      const heard = known?.get(listed)
+      const stream: Ranked = heard ? asKnown(listed, heard) : listed
       const route = routeOf(stream)
       return { stream, route, key: key(stream, route) }
     })

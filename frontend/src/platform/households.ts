@@ -2421,6 +2421,8 @@ async function addonPlayback(
     fileId: resolved.fileId,
     rejectedFiles: resolved.rejectedFiles,
     ...addonSource(resolved, body),
+    // The page plays the link at once, and asks no converter (#3315).
+    selfSufficient: resolved.selfSufficient,
     // What the page may ask `conversao` for (#2879).
     download: body.browser === true ? resolved.download : undefined,
     audio: resolved.audio,
