@@ -213,7 +213,7 @@ class LiveHostTest {
 
     @Test fun aConnectionThatEndsSaysWhy() {
         val ends = mutableListOf<JSONObject>()
-        val socket = LiveSocket(store, factory) { ends.add(it) }
+        val socket = LiveSocket(store, factory, {}) { ends.add(it) }
         for (code in listOf(1008, 4001, 4002, 4000)) {
             socket.connect("home.secret", """{"type":"open","household":"home"}""")
             closed(code)
