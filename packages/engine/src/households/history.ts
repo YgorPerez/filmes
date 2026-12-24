@@ -1206,7 +1206,12 @@ const digestWithoutPlayback = (viewer: Person) => {
 /** What names a home's rows across a restart (#3429): their input and the
  * last change of users.sqlite that touches what they read. None when the
  * derived database may lack a change: the rows would lack it too. */
-const homeKey = (whose: string, input: unknown, scope: CacheScope) =>
+const homeKey = (
+  person: string,
+  maxRating: ClassIndRating | null,
+  input: unknown,
+  scope: CacheScope,
+) =>
   Effect.gen(function* () {
     const store = yield* DataStore
     if (store.stateFor === undefined) return undefined
@@ -1214,7 +1219,7 @@ const homeKey = (whose: string, input: unknown, scope: CacheScope) =>
     if (state.touched === undefined) return undefined
     if (!(yield* (yield* RestartStore).inSync(state))) return undefined
     const read = JSON.stringify([input, scope, state.users, state.touched])
-    return { whose, read }
+    return { whose: JSON.stringify([person, maxRating]), read }
   })
 
 /** Her Prateleiras and Séries within `limit`, for the site and the app
@@ -1233,11 +1238,8 @@ const homeTitles = Effect.fnUntraced(function* (
     sessions: yield* attendedSessions(person),
     outsideDocument: [person],
   }
-  const input = [
-    person,
-    digestWithoutPlayback(viewer),
-    limit?.maxRating ?? null,
-  ]
+  const maxRating = limit?.maxRating ?? null
+  const input = [person, digestWithoutPlayback(viewer), maxRating]
   return yield* sharedRead(
     'homeTitles',
     input,
@@ -1247,11 +1249,7 @@ const homeTitles = Effect.fnUntraced(function* (
         suggestedShows(
           person,
           limit?.maxRating,
-          yield* homeKey(
-            JSON.stringify([person, limit?.maxRating ?? null]),
-            input,
-            scope,
-          ),
+          yield* homeKey(person, maxRating, input, scope),
         ),
       )
       const result = yield* timedPart(

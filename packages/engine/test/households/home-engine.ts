@@ -5,6 +5,7 @@ import {
   type AdminJobs,
   makeAdminJobs,
   makeEngine,
+  reloadIfBehind,
   type Vars,
 } from '../../src/index.ts'
 import { type Fixture } from '../fixture.ts'
@@ -59,4 +60,21 @@ export const workerHome = (vars: Vars) => {
     },
   })
   return { ...home, asked }
+}
+
+/** What names the engine of an app built by the deploy. */
+export const BUILT = { FILMES_ENGINE_CODE: 'c0ffee1' }
+
+/** The home of an app just started: its start-up reload has run, as before
+ * the warm-up, and nothing is in its memory. */
+export const startedHome = async (f: Fixture, vars: Vars = BUILT) => {
+  await f.ok(reloadIfBehind, vars)
+  return workerHome({ ...f.vars, ...vars })
+}
+
+/** How many jobs bruno's home asks for in an app just started. */
+export const jobsAfterRestart = async (f: Fixture, vars?: Vars) => {
+  const home = await startedHome(f, vars)
+  await home.load('bruno')
+  return home.asked.length
 }

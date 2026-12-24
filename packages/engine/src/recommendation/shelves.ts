@@ -396,6 +396,38 @@ interface KeptHome {
   readonly shelves: BasedShelves | undefined
 }
 
+/** The shows kept before a restart under `key`; her shelves, kept with them,
+ * serve the day again. */
+const showsBefore = (person: string, key: HomeKey) =>
+  Effect.gen(function* () {
+    const { today } = yield* Run
+    const kept = yield* (yield* RestartStore).home(today, key)
+    if (kept === undefined) return undefined
+    const { shows, shelves } = kept as KeptHome
+    const cache = yield* ShelfCache
+    if (shelves && cache.of(person, today) === undefined)
+      cache.set(shelves.shelves, shelves.basis)
+    return shows
+  })
+
+/** The shows from the worker, and whether they may outlive a restart: not
+ * without a source's answer, nor on stale Notas previstas, whose new run
+ * the next start reads. */
+const askShows = (
+  jobs: NonNullable<typeof HomeJobs.Service>,
+  person: string,
+  maxRating: ClassIndRating | undefined,
+) =>
+  Effect.gen(function* () {
+    const { today } = yield* Run
+    const { shows, sourceFailed, stalePredictions } = yield* askJob(jobs, {
+      person,
+      shelves: (yield* ShelfCache).of(person, today) === undefined,
+      shows: maxRating === undefined ? {} : { maxRating },
+    })
+    return { shows: shows ?? [], lasting: !sourceFailed && !stalePredictions }
+  })
+
 /** The Séries para você of a Pessoa (her slug). The job that ranks them
  * brings her Prateleiras along when the day has none yet, so the home's
  * first load costs one thread and reads her taste once (#2795). With
@@ -409,31 +441,18 @@ export const suggestedShows = (
   Effect.gen(function* () {
     const jobs = yield* HomeJobs
     if (jobs === null) return yield* rankShows(person, maxRating)
-    const { today } = yield* Run
-    const cache = yield* ShelfCache
-    const store = yield* RestartStore
-    const before =
-      key === undefined
-        ? undefined
-        : ((yield* store.home(today, key)) as KeptHome | undefined)
-    if (before !== undefined) {
-      const { shelves } = before
-      if (shelves && cache.of(person, today) === undefined)
-        cache.set(shelves.shelves, shelves.basis)
-      return before.shows
+    if (key === undefined)
+      return (yield* askShows(jobs, person, maxRating)).shows
+    const before = yield* showsBefore(person, key)
+    if (before !== undefined) return before
+    const { shows, lasting } = yield* askShows(jobs, person, maxRating)
+    if (lasting) {
+      const { today } = yield* Run
+      const shelves = (yield* ShelfCache).of(person, today)
+      const home: KeptHome = { shows, shelves }
+      yield* (yield* RestartStore).keepHome(today, key, home)
     }
-    const { shows, sourceFailed, stalePredictions } = yield* askJob(jobs, {
-      person,
-      shelves: cache.of(person, today) === undefined,
-      shows: maxRating === undefined ? {} : { maxRating },
-    })
-    // Stale Notas previstas are on their way: the next start reads them.
-    if (key !== undefined && shows && !sourceFailed && !stalePredictions)
-      yield* store.keepHome(today, key, {
-        shows,
-        shelves: cache.of(person, today),
-      } satisfies KeptHome)
-    return shows ?? []
+    return shows
   })
 
 /** What the worker runs for `HomeJobs`. `stalePredictions` says, at the
