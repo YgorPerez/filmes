@@ -599,6 +599,7 @@ class PersonalAccountTest {
         assertEquals(listOf(null, null), opened("caio"))
         assertEquals(listOf(null, null), opened("bruno"))
         phone.choose("bruno", pin = true)
+        phone.site.routes["/api/tv/perfis"] = MutableList(2) { 200 to phone.roster(null) }
         assertEquals(listOf(link, link), opened("bruno"))
         assertThrows(IllegalArgumentException::class.java) { phone.requests.siteLink(account, "/auth/logout") }
         // With no Casa, whoever has the phone is who confirmed the Conta.
@@ -618,11 +619,36 @@ class PersonalAccountTest {
         // The profiles come again, locked: she is still in hers, and a page outside any profile is in nobody's.
         phone.site.routes["/api/tv/perfis"] = mutableListOf(200 to phone.roster("bruno"))
         phone.requests.request("perfis", phone.token)
+        phone.site.routes["/api/tv/perfis"] = MutableList(2) { 200 to phone.roster(null) }
         assertEquals(link, opened("bruno"))
         assertEquals(null, opened(null))
         // Trocar perfil leaves it, whatever page comes next.
         phone.store.selectViewers(JSONObject("""{"people":[],"chooser":"","switching":true}"""))
         assertEquals(null, opened("bruno"))
+    }
+
+    @Test fun aQrOpensTheSiteAsHerOnlyWhileTheSiteSaysThePinStillOpensHerProfile() {
+        val phone = SharedPhone()
+        phone.account.read("perfil")
+        val link = "$ORIGIN/auth/app?chave=one-use"
+        phone.site.routes["/api/pessoal/site"] = MutableList(9) { 200 to JSONObject().put("url", link).toString() }
+        fun opened(path: String = "/tv?codigo=ABCDEFGH") = phone.requests.siteLink(phone.account, path, "bruno")
+        fun lists() = phone.site.seen.filter { it.first == "/api/tv/perfis" }.map { it.second }
+        phone.choose("bruno", pin = true)
+        phone.site.routes["/api/tv/perfis"] = mutableListOf(200 to phone.roster(null))
+        assertEquals(link, opened())
+        assertEquals("Bearer casa.9999999999999.proof", lists().last())
+        // Another PIN, no answer, or out of the Casa: the plain page, and she chooses her profile again.
+        for (answer in listOf(200 to phone.roster("bruno"), 500 to "", 200 to roster("caio").toString())) {
+            phone.choose("bruno", pin = true)
+            phone.site.routes["/api/tv/perfis"] = mutableListOf(answer, 200 to phone.roster(null))
+            assertEquals(null, opened())
+            assertEquals(null, opened())
+        }
+        // A page of the site that is no QR's asks nothing of the profile.
+        val asked = lists().size
+        assertEquals(link, opened("/casas"))
+        assertEquals(asked, lists().size)
     }
 
     /** Approves the page of bruno, with the site's list saying that [locked] is locked for what the phone sends. */

@@ -87,7 +87,7 @@ internal class PersonalAccount(
     /** Whether her Conta is here and may open: the rule is AccountGuard's. */
     fun signedIn() = guard.open() != null
 
-    /** Whose Conta it is, when it may open and this phone knows: only to find her profile in the Casa. */
+    /** Whose Conta it is, when it may open and this phone knows: only to tell which profile of the Casa is hers. */
     fun person(): String? = guard.open()?.optString("person")?.ifEmpty { null }
 
     private var confirmation: PersonalAccount? = null

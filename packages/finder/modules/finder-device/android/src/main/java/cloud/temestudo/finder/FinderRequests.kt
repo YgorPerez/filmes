@@ -56,7 +56,7 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
      */
     fun approveSelf(account: PersonalAccount, device: String, person: String?): Int? {
         val current = proof ?: return 403
-        val hers = person != null && person == editing && store.provenInUse(person) { token, bearer -> opens(token, bearer, person) }
+        val hers = person != null && person == editing && proven(person)
         if (!hers && store.signIn() == signIn) return null
         return account.act("autorizar-perfil", JSONObject().put("device", device).put("proof", current).toString()).first
     }
@@ -64,12 +64,17 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     /**
      * A page of the site signed in as her, or null for the plain one, where she signs in. A QR's page approves a TV or
      * a change to a profile, and Ler QR (#3038) is there for every profile: in a Casa, it opens as her only when
-     * [person], the profile the screens are in, is hers. A page with no profile open names nobody.
+     * [person], the profile the screens are in, is hers and the site says that what opened it still does. A page with no
+     * profile open names nobody.
      */
     fun siteLink(account: PersonalAccount, path: String, person: String? = null): String? {
-        val hers = store.deviceToken() == null || person != null && person == account.person() && store.using(person)
-        return if (isQrPath(path) && !hers) null else account.siteLink(path)
+        val asks = isQrPath(path) && store.deviceToken() != null
+        val hers = !asks || person != null && person == account.person() && proven(person)
+        return if (hers) account.siteLink(path) else null
     }
+
+    /** Whether the screens are in the profile of [person] and the site, asked now, says it still opens. */
+    private fun proven(person: String) = store.provenInUse(person) { token, bearer -> opens(token, bearer, person) }
 
     private fun opens(token: String, bearer: String, person: String): Boolean {
         val (status, data) = send("perfis", token, bearer, null, within = brief)
