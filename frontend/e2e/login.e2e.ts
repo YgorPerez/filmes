@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto'
 import { type Page } from '@playwright/test'
 import { expect, test } from './server-test'
 import {
@@ -253,3 +254,62 @@ test('a Dono goes back to Sobre o Finder from the Termos de uso; a visitor sees 
   await back.click()
   await expect(page).toHaveURL(/\/voce\/sobre$/)
 })
+
+// The phone app's side is a request each: what is asked in the browser is the page. The desktop has no app, so the
+// return stays on its page.
+test(
+  'the app sends her to the site: Google when she is out, one confirmation, and the code is good once',
+  { tag: '@layout' },
+  async ({ page, baseURL }, info) => {
+    const back = `${baseURL}/oauth/app`
+    const verifier = randomBytes(32).toString('base64url')
+    const registered = await page.request.post('/oauth/register', {
+      data: { redirect_uris: [back] },
+    })
+    const { client_id } = (await registered.json()) as { client_id: string }
+    const address = `/oauth/authorize?${new URLSearchParams({
+      response_type: 'code',
+      client_id,
+      redirect_uri: back,
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      code_challenge_method: 'S256',
+      scope: 'finder',
+      state: 'e2e-state',
+    })}`
+
+    await page.goto(address)
+    await page.getByLabel('E-mail').fill('bruno@example.org')
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await pastSignUpStep(page)
+    await expect(
+      page.getByRole('heading', { name: 'Entrar no app do Finder?' }),
+    ).toBeVisible()
+    await expect(page.getByText('como Bruno (@bruno)')).toBeVisible()
+    await snap(page, info, 'app-sign-in')
+
+    // Signed in by now: the same address asks for the confirmation alone.
+    await page.goto(address)
+    await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+    await expect(
+      page.getByRole('heading', { name: 'Volte ao Finder' }),
+    ).toBeVisible()
+    await snap(page, info, 'app-return')
+    const landed = new URL(page.url())
+    expect(landed.pathname).toBe('/oauth/app')
+    expect(landed.searchParams.get('state')).toBe('e2e-state')
+
+    const trade = () =>
+      page.request.post('/oauth/token', {
+        form: {
+          grant_type: 'authorization_code',
+          code: landed.searchParams.get('code')!,
+          client_id,
+          redirect_uri: back,
+          code_verifier: verifier,
+        },
+      })
+    const token = await trade()
+    expect(await token.json()).toMatchObject({ scope: 'finder' })
+    expect((await trade()).status()).toBe(400)
+  },
+)

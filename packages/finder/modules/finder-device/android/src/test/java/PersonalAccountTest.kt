@@ -1,7 +1,11 @@
 package cloud.temestudo.finder
 
+import android.app.Activity
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import javax.crypto.KeyGenerator
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -14,6 +18,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -183,6 +188,82 @@ class PersonalAccountTest {
         assertEquals("1", site.urls.last().queryParameter("blocos"))
         assertEquals(200, account.read("bloco", mapOf("de" to "ana", "id" to "semana-2026-11-16")).first)
         assertThrows(IllegalArgumentException::class.java) { account.read("seguir") }
+    }
+
+    /** The site's return to the app (#3198), with the state this phone asked with. */
+    private fun back(asked: String, code: String = "one-use", state: String? = asked.toHttpUrl().queryParameter("state")) =
+        "$ORIGIN/oauth/app?code=$code&state=$state&iss=$ORIGIN"
+
+    @Test fun signsInWithTheCodeTheBrowserBringsBackEvenAfterAndroidEndedTheApp() {
+        val site = site()
+        site.routes["/oauth/token"] = mutableListOf(200 to tokens(1))
+        val url = PersonalAccount(site.client, records).askBrowser().toHttpUrl()
+        assertEquals("/oauth/authorize", url.encodedPath)
+        assertEquals("$ORIGIN/oauth/app", url.queryParameter("redirect_uri"))
+        assertEquals("finder", url.queryParameter("scope"))
+        assertEquals("S256", url.queryParameter("code_challenge_method"))
+        assertTrue(site.seen[0].third.contains("oauth/app") || site.seen[0].third.contains("oauth\\/app"))
+
+        val restarted = PersonalAccount(site.client, records)
+        assertEquals("done", restarted.comeBack(back(url.toString())))
+        assertTrue(restarted.signedIn())
+        val trade = "$ORIGIN/?${site.seen.last().third}".toHttpUrl()
+        assertEquals("one-use", trade.queryParameter("code"))
+        assertEquals("phone", trade.queryParameter("client_id"))
+        // The proof key never went to the browser, only its SHA-256.
+        val proof = trade.queryParameter("code_verifier")!!
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(proof.toByteArray())
+        assertEquals(url.queryParameter("code_challenge"), java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest))
+        assertFalse(url.toString().contains(proof))
+        // Once: the same link again finds nothing waiting.
+        assertEquals("none", restarted.comeBack(back(url.toString())))
+        assertEquals(2, site.seen.size)
+    }
+
+    @Test fun aReturnThatComesBeforeTheScreensRunIsTheLinkTheyStartFrom() {
+        val activity = Robolectric.buildActivity(Activity::class.java, Intent("launch")).get()
+        val link = back("$ORIGIN/oauth/authorize?state=asked")
+        activity.keepSignInReturn(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+        assertEquals(link, activity.intent.dataString)
+        // Any other link keeps its own way in.
+        activity.keepSignInReturn(Intent(Intent.ACTION_VIEW, Uri.parse("$ORIGIN/filme/tt9000102")))
+        assertEquals(link, activity.intent.dataString)
+    }
+
+    @Test fun aReturnThisPhoneDidNotAskForChangesNothing() {
+        val site = site()
+        site.routes["/oauth/token"] = mutableListOf(200 to tokens(1))
+        val account = PersonalAccount(site.client, records)
+        assertEquals("none", account.comeBack("$ORIGIN/oauth/app?code=theirs&state=theirs"))
+        val url = account.askBrowser()
+        assertEquals("none", account.comeBack(back(url, state = "theirs")))
+        assertEquals("none", account.comeBack("$ORIGIN/oauth/app?code=theirs"))
+        assertEquals("none", account.comeBack(back(url).replace(ORIGIN, "https://evil.example")))
+        assertEquals("none", account.comeBack("not a link"))
+        assertEquals(1, site.seen.size)
+        // Hers still waits.
+        assertEquals("done", account.comeBack(back(url)))
+    }
+
+    @Test fun aReturnThatIsLateOrRefusedSignsNoOneIn() {
+        val site = site()
+        var clock = 0L
+        val account = PersonalAccount(site.client, records) { clock }
+        val late = account.askBrowser()
+        clock += 10 * 60_000L
+        assertEquals("expired", account.comeBack(back(late)))
+        assertEquals(1, site.seen.size)
+
+        site.routes["/oauth/register"] = MutableList(4) { 201 to """{"client_id":"phone"}""" }
+        site.routes["/oauth/token"] = mutableListOf(400 to """{"error":"invalid_grant"}""")
+        assertEquals("expired", account.comeBack(back(account.askBrowser())))
+        val refused = account.askBrowser()
+        assertEquals("expired", account.comeBack(back(refused).replace("code=one-use", "error=access_denied")))
+        // The code typed by hand takes its place.
+        val given = account.askBrowser()
+        account.start()
+        assertEquals("none", account.comeBack(back(given)))
+        assertFalse(account.signedIn())
     }
 
     @Test fun refreshesOnARefusalAndSignsOutWhenTheGrantIsGone() {
