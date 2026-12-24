@@ -295,6 +295,23 @@ const USERS_MIGRATIONS: readonly string[] = [
     ciphertext TEXT NOT NULL
   ) STRICT;
   `,
+  // The Chaves do Finder (#3448, ADR 0020), sealed like the debrid key, and
+  // the Casas an admin authorized to use them. The authorization hangs on
+  // Reprodução liberada: it goes when that is turned off.
+  `
+  CREATE TABLE platform_keys (
+    service TEXT PRIMARY KEY CHECK (service IN ('real-debrid', 'torbox', 'alldebrid', 'premiumize')),
+    position INTEGER NOT NULL,
+    configured_on TEXT NOT NULL,
+    nonce TEXT NOT NULL,
+    tag TEXT NOT NULL,
+    ciphertext TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE household_platform_key (
+    household TEXT PRIMARY KEY REFERENCES household_playback (household) ON DELETE CASCADE,
+    authorized_on TEXT NOT NULL
+  ) STRICT;
+  `,
 ]
 
 // users.sqlite, opened and migrated (#465): the sqlite store's documents and, whichever store is on, the accounts
@@ -987,6 +1004,7 @@ const HOUSEHOLD_TABLES = [
   'household_access',
   'household_passwords',
   'household_links',
+  'household_platform_key',
   'household_playback',
 ]
 

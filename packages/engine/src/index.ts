@@ -656,7 +656,16 @@ export {
   playbackGate,
   playbackHouseholds,
   setHouseholdPlayback,
+  setHouseholdPlatformKey,
 } from './households/playback-gate.ts'
+export {
+  type PlatformKey,
+  platformKeys,
+  platformKeyCredentials,
+  setPlatformKey,
+  movePlatformKey,
+  removePlatformKey,
+} from './households/platform-keys.ts'
 export {
   type HouseholdDeeplStatus,
   readHouseholdDeepl,

@@ -102,6 +102,8 @@ const USERS_TABLES = new Set([
   'household_passwords',
   'household_links',
   'household_playback', // Which Casas an admin let play (#2610).
+  'platform_keys', // The Chaves do Finder (#3448): never copied.
+  'household_platform_key',
   'edit_receipts', // A private retry answer never belongs in an anonymous copy.
   'profile_pins',
   'catalog_additions', // The Filmes acrescentados: films, no one (ADR 0018).

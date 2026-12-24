@@ -331,8 +331,8 @@ _Evitar_: Serviço (é o de streaming), provedor
 **Chave da Casa** [household key, `householdKey`]:
 A chave de um Serviço de debrid que um Dono membro guardou para a Casa dele. A Casa tem no máximo uma por serviço, na ordem que o Dono membro escolhe (#3434).
 
-**Chave do Finder** [platform key, `platformKey`]:
-A chave de um Serviço de debrid que um admin guarda em Operações e várias Casas usam. Só a usa a Casa que um admin autorizou, e só quando ela não tem Chave da Casa ou quando todas as dela foram recusadas, estão sem premium ou fora do ar (#3434).
+**Chave do Finder** [platform key, `platformKey`; a autorização de uma Casa, `household_platform_key`]:
+A chave de um Serviço de debrid que um admin guarda em Operações e várias Casas usam. Só a usa a Casa que um admin autorizou, e só quando ela não tem Chave da Casa ou quando todas as dela foram recusadas, estão sem premium ou fora do ar (#3434). A autorização começa desligada, só vale numa Casa com Reprodução liberada e sai quando a reprodução é bloqueada (#3448).
 _Evitar_: pool, debrid compartilhado, chave do admin
 
 **Coleção** [collection, `household-collections/<slug>.json`; formato [format: disco `disc`, arquivo `file`]]:

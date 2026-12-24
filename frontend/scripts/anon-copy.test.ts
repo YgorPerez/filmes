@@ -18,6 +18,8 @@ vi.hoisted(() => {
 
 import {
   saveEditReceipt,
+  setHouseholdPlatformKey,
+  setPlatformKey,
   createClaimLink,
   follow,
   importLetterboxd,
@@ -36,6 +38,7 @@ import {
   useFixture,
   type Fixture,
 } from '../../packages/engine/test/fixture.ts'
+import { makeAdmin } from '../../packages/engine/test/data/accounts.ts'
 import { signedUp } from '../../packages/engine/test/consent.ts'
 import { zipOf } from '../../packages/engine/test/imports/zip.ts'
 import { watch } from '../../packages/engine/test/social/watch.ts'
@@ -156,6 +159,18 @@ async function production(fixture: Fixture) {
     vera,
   )
   await fixture.ok(createClaimLink({ person: 'teo' }), {}, vera)
+  // A Chave do Finder and a Casa that may use it (#3448).
+  makeAdmin(fixture, 'vera')
+  await fixture.ok(
+    setPlatformKey({ service: 'torbox', key: 'fake-platform-key' }),
+    { FILMES_DEBRID_CHAVE: 'fake-encryption-key-for-tests' },
+    vera,
+  )
+  await fixture.ok(
+    setHouseholdPlatformKey({ household: 'casa-do-bruno', enabled: true }),
+    {},
+    vera,
+  )
   // What the Stremio add-on left in production before it was retired (#1818).
   fixture.docs.write('stremio/vera.json', '{"hash":"x","opened":[]}\n')
 }
@@ -167,6 +182,17 @@ const joinReleases = (fixture: Fixture) =>
     FILMES_TMDB_CHAVE: 'chave-de-teste',
     FILMES_GRAVACOES: join(ROOT, 'tests/fixture/gravacoes'),
   })
+
+const lent = (usersDb: string) => {
+  const db = new DatabaseSync(usersDb, { readOnly: true })
+  try {
+    return ['platform_keys', 'household_platform_key'].map(
+      (table) => db.prepare(`SELECT * FROM ${table}`).all().length,
+    )
+  } finally {
+    db.close()
+  }
+}
 
 /** Every whole-word mention of `word` in the file's bytes, read as UTF-8. */
 const mentions = (text: string, word: string) =>
@@ -193,6 +219,7 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
   await production(fixture)
   await joinReleases(fixture)
   const out = tempFolder('anon-copy')
+  expect(lent(fixture.usersDb)).toEqual([1, 1])
   const counts = await makeCopy({
     raw: { database: fixture.database, usersDb: fixture.usersDb },
     out,
@@ -211,6 +238,7 @@ test('the copy names none of the Pessoas, and the engine still serves it', async
       expect.soft(mentions(text, original), `${original} in ${file}`).toBe(0)
   }
 
+  expect(lent(join(out, 'users.sqlite'))).toEqual([0, 0])
   const users = new DatabaseSync(join(out, 'users.sqlite'), { readOnly: true })
   const accounts = users
     .prepare('SELECT email, google_sub, person FROM accounts ORDER BY email')

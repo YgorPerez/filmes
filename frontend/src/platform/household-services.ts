@@ -113,7 +113,9 @@ export function forgetServiceStatus(household: string, service: Service) {
 /** Forgets every status: for tests. */
 export const forgetServiceStatuses = () => kept.clear()
 
-function cached<Detail>(
+/** The check's answer, or the one of the last AGE: per Casa and service, or
+ * per Chave do Finder (`platform-keys.ts`). */
+export function cachedStatus<Detail>(
   household: string,
   service: Service,
   check: ServiceCheck<Detail>,
@@ -137,7 +139,7 @@ async function statusOf<S extends Service>(
 ): Promise<ServiceStatuses> {
   const check = await CHECKERS[service](engine, household)
   return check
-    ? { [service]: await cached(household, service, check, clock) }
+    ? { [service]: await cachedStatus(household, service, check, clock) }
     : {}
 }
 

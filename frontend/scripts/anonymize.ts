@@ -22,7 +22,8 @@
 //   stay.
 // - What opens something: the push subscriptions and the hashes of the
 //   Stremio add-on (retired in #1818, its documents stay) go; `changes`, the claim links, the erasures and the Casas'
-//   debrid keys are not copied;
+//   debrid keys, the Chaves do Finder and the Casas that may use them are
+//   not copied;
 //   auth.sqlite (logins, MCP grants, the Trakt tokens) is never pulled.
 //
 // After the copy, `leftovers` reads it all back (each ZIP's members too)

@@ -5,10 +5,12 @@ import {
   isOperationsRefusal,
 } from '#/content/operations'
 import { readEvaluationPanel, readReplayJob } from '#/content/operations-page'
+import { readPlatformKeyStatuses } from '#/content/platform-keys'
 import { readFlagsQueue } from '#/content/owner'
 import { moderationSearch } from '#/content/moderation-search'
 import { FailuresSection } from '#/ui/failure-report-screen'
 import { FlagsQueue, Operations } from '#/ui/operations'
+import { PlatformKeysSection } from '#/ui/operations-keys'
 import { PlaybackSection } from '#/ui/operations-playback'
 import { ModerationStatus } from '#/ui/profile'
 
@@ -31,21 +33,23 @@ export const Route = createFileRoute('/_owner/operacoes')({
   loader: async ({ deps }) => {
     const { readFailures, readOperationsPage, readPlaybackHouseholds } =
       await import('#/content/operations-page')
-    const [page, flags, households, failures] = await Promise.all([
+    const { readPlatformKeys } = await import('#/content/platform-keys')
+    const [page, flags, households, failures, keys] = await Promise.all([
       readOperationsPage({ data: deps }),
       readFlagsQueue(),
       readPlaybackHouseholds(),
       readFailures(),
+      readPlatformKeys(),
     ])
-    return { page, flags, households, failures }
+    return { page, flags, households, failures, keys }
   },
   component: OperationsPage,
 })
 
 function OperationsPage() {
   const search = Route.useSearch()
-  const { page, flags, households, failures } = Route.useLoaderData()
-  const { feito } = search
+  const { page, flags, households, failures, keys } = Route.useLoaderData()
+  const loadedAt = Route.useMatch({ select: (match) => match.updatedAt })
   return (
     <Operations
       page={page}
@@ -60,11 +64,17 @@ function OperationsPage() {
       />
       <FailuresSection failures={failures} />
       <FlagsQueue flags={flags} />
+      <PlatformKeysSection
+        keys={keys}
+        loadedAt={loadedAt}
+        readStatuses={readPlatformKeyStatuses}
+        notice={search.feito}
+        refusal={search.erro}
+      />
       <PlaybackSection
         households={households}
-        notice={
-          feito === 'liberada' || feito === 'bloqueada' ? feito : undefined
-        }
+        notice={search.feito}
+        refusal={search.erro}
       />
     </Operations>
   )

@@ -145,21 +145,28 @@ export const requireAdmin = Effect.fnUntraced(function* (refusal: string) {
   if (!person?.admin)
     return yield* engineError('invalid_usage', refusal, 'not_admin')
 })
-const admin = requireAdmin('só um admin libera a reprodução')
+const admin = requireAdmin(
+  'só um admin libera a reprodução e a Chave do Finder',
+)
 
-/** Every Casa and whether it plays, by name, for the admins' Operações. */
+/** The day of each Casa's row in `table`, by its slug. */
+const daysOf = (db: DatabaseSync, table: string, day: string) =>
+  new Map(
+    db
+      .prepare(`SELECT household, ${day} AS day FROM ${table}`)
+      .all()
+      .map((row) => [String(row['household']), String(row['day'])]),
+  )
+
+/** Every Casa, whether it plays and whether it may use the Chaves do Finder
+ * (#3448), by name, for the admins' Operações. */
 export const playbackHouseholds = Effect.gen(function* () {
   yield* admin
   const households = yield* readHouseholds
-  const on = yield* readAccounts(
-    (db) =>
-      new Map(
-        db
-          .prepare('SELECT household, enabled_on FROM household_playback')
-          .all()
-          .map((row) => [String(row['household']), String(row['enabled_on'])]),
-      ),
-  )
+  const { plays, lent } = yield* readAccounts((db) => ({
+    plays: daysOf(db, 'household_playback', 'enabled_on'),
+    lent: daysOf(db, 'household_platform_key', 'authorized_on'),
+  }))
   return [...households]
     .sort(
       (a, b) =>
@@ -170,21 +177,27 @@ export const playbackHouseholds = Effect.gen(function* () {
       household: h.slug,
       name: h.name,
       members: h.members.length,
-      enabledOn: on.get(h.slug) ?? null,
+      enabledOn: plays.get(h.slug) ?? null,
+      platformKeyOn: lent.get(h.slug) ?? null,
     }))
 })
 
-/** An admin turns the Casa's playback on or off. */
+const knownHousehold = Effect.fnUntraced(function* (household: string) {
+  if ((yield* readHouseholdFile(household)) === null)
+    return yield* engineError(
+      'unknown_household',
+      `nenhuma Casa '${household}'`,
+    )
+})
+
+/** An admin turns the Casa's playback on or off. Off, its authorization to
+ * use the Chaves do Finder goes too (`ON DELETE CASCADE`). */
 export const setHouseholdPlayback = Effect.fnUntraced(function* (input: {
   readonly household: string
   readonly enabled: boolean
 }) {
   yield* admin
-  if ((yield* readHouseholdFile(input.household)) === null)
-    return yield* engineError(
-      'unknown_household',
-      `nenhuma Casa '${input.household}'`,
-    )
+  yield* knownHousehold(input.household)
   const { today } = yield* Run
   yield* writeAccounts((db) =>
     input.enabled
@@ -198,4 +211,30 @@ export const setHouseholdPlayback = Effect.fnUntraced(function* (input: {
           .run(input.household),
   )
   return { household: input.household, playback: input.enabled }
+})
+
+/** An admin lets the Casa use the Chaves do Finder (#3448, ADR 0020), or no
+ * more. Only a Casa with Reprodução liberada may be let. */
+export const setHouseholdPlatformKey = Effect.fnUntraced(function* (input: {
+  readonly household: string
+  readonly enabled: boolean
+}) {
+  yield* admin
+  yield* knownHousehold(input.household)
+  const { today } = yield* Run
+  const plays = yield* writeAccounts((db) => {
+    if (!input.enabled) {
+      db.prepare('DELETE FROM household_platform_key WHERE household = ?').run(
+        input.household,
+      )
+      return true
+    }
+    if (enabledOn(db, input.household) === null) return false
+    db.prepare(
+      'INSERT OR IGNORE INTO household_platform_key (household, authorized_on) VALUES (?, ?)',
+    ).run(input.household, today)
+    return true
+  })
+  if (!plays) return yield* playbackRefusal('off')
+  return { household: input.household, platformKey: input.enabled }
 })
