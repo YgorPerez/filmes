@@ -1,7 +1,11 @@
 package cloud.temestudo.finder
 
+import android.app.Activity
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import javax.crypto.KeyGenerator
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -14,6 +18,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -183,6 +188,193 @@ class PersonalAccountTest {
         assertEquals("1", site.urls.last().queryParameter("blocos"))
         assertEquals(200, account.read("bloco", mapOf("de" to "ana", "id" to "semana-2026-11-16")).first)
         assertThrows(IllegalArgumentException::class.java) { account.read("seguir") }
+    }
+
+    /** The site's return to the app (#3198), with the state this phone asked with. */
+    private fun back(asked: String, code: String = "one-use", state: String? = asked.toHttpUrl().queryParameter("state")) =
+        "$ORIGIN/oauth/app?code=$code&state=$state&iss=$ORIGIN"
+
+    @Test fun signsInWithTheCodeTheBrowserBringsBackEvenAfterAndroidEndedTheApp() {
+        val site = site()
+        site.routes["/oauth/token"] = mutableListOf(200 to tokens(1))
+        val url = PersonalAccount(site.client, records).askBrowser().toHttpUrl()
+        assertEquals("/oauth/authorize", url.encodedPath)
+        assertEquals("$ORIGIN/oauth/app", url.queryParameter("redirect_uri"))
+        assertEquals("finder", url.queryParameter("scope"))
+        assertEquals("S256", url.queryParameter("code_challenge_method"))
+        assertTrue(site.seen[0].third.contains("oauth/app") || site.seen[0].third.contains("oauth\\/app"))
+
+        val restarted = PersonalAccount(site.client, records)
+        assertEquals("done", restarted.comeBack(back(url.toString())))
+        assertTrue(restarted.signedIn())
+        val trade = "$ORIGIN/?${site.seen.last().third}".toHttpUrl()
+        assertEquals("one-use", trade.queryParameter("code"))
+        assertEquals("phone", trade.queryParameter("client_id"))
+        // The proof key never went to the browser, only its SHA-256.
+        val proof = trade.queryParameter("code_verifier")!!
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(proof.toByteArray())
+        assertEquals(url.queryParameter("code_challenge"), java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(digest))
+        assertFalse(url.toString().contains(proof))
+        // Once: the same link again finds nothing waiting.
+        assertEquals("none", restarted.comeBack(back(url.toString())))
+        assertEquals(2, site.seen.size)
+    }
+
+    @Test fun aReturnThatComesBeforeTheScreensRunIsTheLinkTheyStartFrom() {
+        val activity = Robolectric.buildActivity(Activity::class.java, Intent("launch")).get()
+        val link = back("$ORIGIN/oauth/authorize?state=asked")
+        activity.keepSignInReturn(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+        assertEquals(link, activity.intent.dataString)
+        // Any other link keeps its own way in.
+        activity.keepSignInReturn(Intent(Intent.ACTION_VIEW, Uri.parse("$ORIGIN/filme/tt9000102")))
+        assertEquals(link, activity.intent.dataString)
+    }
+
+    @Test fun aReturnThisPhoneDidNotAskForChangesNothing() {
+        val site = site()
+        site.routes["/oauth/token"] = mutableListOf(200 to tokens(1))
+        val account = PersonalAccount(site.client, records)
+        assertEquals("none", account.comeBack("$ORIGIN/oauth/app?code=theirs&state=theirs"))
+        val url = account.askBrowser()
+        assertEquals("none", account.comeBack(back(url, state = "theirs")))
+        assertEquals("none", account.comeBack("$ORIGIN/oauth/app?code=theirs"))
+        assertEquals("none", account.comeBack(back(url).replace(ORIGIN, "https://evil.example")))
+        assertEquals("none", account.comeBack("not a link"))
+        assertEquals(1, site.seen.size)
+        // Hers still waits.
+        assertEquals("done", account.comeBack(back(url)))
+    }
+
+    @Test fun aReturnThatIsLateOrRefusedSignsNoOneIn() {
+        val site = site()
+        var clock = 0L
+        val account = PersonalAccount(site.client, records) { clock }
+        val late = account.askBrowser()
+        clock += 10 * 60_000L
+        assertEquals("expired", account.comeBack(back(late)))
+        assertEquals(1, site.seen.size)
+
+        site.routes["/oauth/register"] = MutableList(4) { 201 to """{"client_id":"phone"}""" }
+        site.routes["/oauth/token"] = mutableListOf(400 to """{"error":"invalid_grant"}""")
+        assertEquals("expired", account.comeBack(back(account.askBrowser())))
+        val refused = account.askBrowser()
+        assertEquals("expired", account.comeBack(back(refused).replace("code=one-use", "error=access_denied")))
+        // The code typed by hand takes its place.
+        val given = account.askBrowser()
+        account.start()
+        assertEquals("none", account.comeBack(back(given)))
+        assertFalse(account.signedIn())
+    }
+
+    /** A phone in a Casa where [lockedPerson] has a PIN, with the Conta of bruno signed in (#3198). */
+    private inner class SharedPhone(lockedPerson: String? = "bruno", val token: String = "casa") {
+        val site = site()
+        val store = FinderStore(app, key = { key })
+        val requests = FinderRequests(site.client, store)
+        val account get() = PersonalAccount(site.client, records)
+
+        init {
+            site.routes["/oauth/register"] = MutableList(4) { 201 to """{"client_id":"phone"}""" }
+            site.routes["/oauth/token"] = MutableList(4) { 200 to tokens(it + 1) }
+            site.routes["/oauth/revoke"] = MutableList(4) { 200 to "" }
+            site.routes["/api/pessoal/perfil"] = MutableList(8) { 200 to """{"profile":{"handle":"bruno"}}""" }
+            store.pair(token)
+            site.routes["/api/tv/perfis"] = mutableListOf(200 to roster(lockedPerson))
+            signIn()
+            requests.request("perfis", token)
+        }
+
+        fun roster(lockedPerson: String?) = JSONObject().put("household", "home").put("profiles", org.json.JSONArray(
+            listOf("bruno", "caio").map { JSONObject().put("person", it).put("membership", it).put("locked", it == lockedPerson) },
+        )).toString()
+
+        fun signIn() = account.let { assertEquals("done", it.comeBack(back(it.askBrowser()))) }
+
+        fun assertAsksTheBrowserAgain() {
+            assertFalse(account.signedIn())
+            val asked = site.seen.size
+            val opened = account
+            assertEquals(401, opened.read("perfil").first)
+            assertEquals(401, opened.act("favoritos", "{}").first)
+            assertEquals(null, opened.siteLink("/casas"))
+            assertEquals(null, opened.reader())
+            assertEquals(asked, site.seen.size)
+            signIn()
+            assertTrue(account.signedIn())
+            assertEquals(200, account.read("perfil").first)
+        }
+    }
+
+    @Test fun leavingTheCasaAsksTheBrowserAgainForAContaWhoseProfileHasAPin() {
+        val phone = SharedPhone()
+        assertTrue(phone.account.signedIn())
+        assertEquals(200, phone.account.read("perfil").first)
+        phone.requests.disconnect()
+        phone.assertAsksTheBrowserAgain()
+    }
+
+    @Test fun anAdminDisconnectingThePhoneAsksTheBrowserAgainForAContaWhoseProfileHasAPin() {
+        val phone = SharedPhone()
+        phone.account.read("perfil")
+        phone.site.routes["/api/tv/administrar"] = mutableListOf(200 to """{"signedOut":true}""")
+        phone.requests.request("administrar", phone.token, """{"action":"disconnect"}""")
+        assertEquals(null, phone.store.deviceToken())
+        phone.assertAsksTheBrowserAgain()
+    }
+
+    @Test fun aCasaTokenThatEndedAsksTheBrowserAgainForAContaWhoseProfileHasAPin() {
+        // Her Conta was never read here, so which profile is hers is not known: any PIN in the Casa counts.
+        for (known in listOf(true, false)) {
+            val phone = SharedPhone()
+            if (known) phone.account.read("perfil")
+            phone.site.routes["/api/tv/perfis"] = mutableListOf(401 to "")
+            phone.requests.request("perfis", phone.token)
+            assertEquals(null, phone.store.deviceToken())
+            phone.assertAsksTheBrowserAgain()
+            phone.store.signOut()
+        }
+    }
+
+    @Test fun thePinStillCountsAfterItOpenedHerProfileAndAfterAnotherCasa() {
+        val phone = SharedPhone()
+        phone.account.read("perfil")
+        phone.site.routes["/api/tv/desbloquear"] = mutableListOf(200 to """{"unlock":"9999999999999.proof"}""")
+        phone.requests.request("desbloquear", phone.token, """{"person":"bruno","pin":"1234"}""")
+        phone.store.rememberLocks(phone.token, phone.store.bearer(phone.token), JSONObject(phone.roster(null)))
+        phone.store.signOut()
+        assertFalse(phone.account.signedIn())
+        phone.store.pair("other")
+        phone.store.rememberLocks("other", "other", JSONObject("""{"household":"other","profiles":[{"person":"caio"}]}"""))
+        phone.store.signOut()
+        phone.assertAsksTheBrowserAgain()
+    }
+
+    @Test fun aContaConfirmedInsideTheCasaIsAskedAgainOnceItLeaves() {
+        val phone = SharedPhone()
+        phone.signIn()
+        phone.account.read("perfil")
+        phone.store.signOut()
+        phone.assertAsksTheBrowserAgain()
+        // Confirmed with no Casa around it, it stays.
+        phone.store.signOut()
+        assertTrue(phone.account.signedIn())
+    }
+
+    @Test fun aContaWithNoPinInTheCasaStaysWhenThePhoneLeavesIt() {
+        val phone = SharedPhone(lockedPerson = "caio")
+        phone.account.read("perfil")
+        phone.store.signOut()
+        assertTrue(phone.account.signedIn())
+        assertEquals(200, phone.account.read("perfil").first)
+    }
+
+    @Test fun theCasasListComingMeanwhileLeavesTheSignInWaiting() {
+        val phone = SharedPhone(lockedPerson = null)
+        val asked = phone.account.askBrowser()
+        phone.store.rememberLocks(phone.token, phone.token, JSONObject(phone.roster(null)).put("departure", "exit"))
+        assertTrue(phone.store.hasDeliveryAccess())
+        assertEquals("done", phone.account.comeBack(back(asked)))
+        assertTrue(phone.store.hasDeliveryAccess())
     }
 
     @Test fun refreshesOnARefusalAndSignsOutWhenTheGrantIsGone() {

@@ -12,6 +12,14 @@ import {
   Sqlite,
   type Row,
 } from '../sqlite/Sqlite.ts'
+import { titleWord } from './title-word.ts'
+import {
+  animeOf,
+  animeSql,
+  titleKindOf,
+  titleKindSql,
+  type TitleKindMark,
+} from './title-kind.ts'
 import type { Link } from '../evidence/ruler.ts'
 import {
   Environment,
@@ -58,8 +66,7 @@ const showSeasons = (
 
 /** What a card says of a title's kind (#510): a show's last year and
  * seasons; a film has neither. */
-export interface TitleSpan {
-  readonly kind: 'film' | 'show'
+export interface TitleSpan extends TitleKindMark {
   /** The year a show ended; null for a film or a show still running. */
   readonly endYear: number | null
   /** A show's seasons with episodes, season 0 left out; null for a film. */
@@ -77,31 +84,38 @@ export const titleAndYear = (db: Connection, film: string) =>
     (row) => row && { title: text(row, 'titulo'), year: numOrNull(row, 'ano') },
   )
 
-/** The span of title `id`, of `kind`. */
+/** The span of title `id`, of the kind `title` says. */
 export const titleSpan = (
   db: Connection,
   id: string,
-  kind: 'film' | 'show',
+  title: TitleKindMark,
 ): Effect.Effect<TitleSpan, SqliteError> =>
-  kind === 'film'
-    ? Effect.succeed({ kind, endYear: null, seasons: null })
+  title.kind === 'film'
+    ? Effect.succeed({
+        kind: 'film',
+        ...animeOf(title),
+        endYear: null,
+        seasons: null,
+      })
     : Effect.gen(function* () {
         const row = yield* db.get('SELECT ano_fim FROM filmes WHERE id = ?', id)
         return {
-          kind,
+          kind: 'show',
+          ...animeOf(title),
           endYear: row === undefined ? null : numOrNull(row, 'ano_fim'),
           seasons: yield* showSeasons(db, id),
         }
       })
 
 /** A show as its Cartaz card says it: "série · 3 temporadas · episódios
- * de ~45 min". */
+ * de ~45 min"; an anime says "anime" (#3188). */
 export const showLine = (
   seasons: number,
   episodeMinutes: number | null,
+  anime?: boolean,
 ): string =>
   [
-    'série',
+    titleWord({ kind: 'show', anime }).toLowerCase(),
     ...(seasons > 0
       ? [`${seasons} ${seasons === 1 ? 'temporada' : 'temporadas'}`]
       : []),
@@ -152,6 +166,8 @@ export interface FilmRef {
 }
 
 export interface FilmMatch extends FilmRef {
+  /** Only on an anime (#3188). */
+  readonly anime?: true
   /** The Brazilian title (`filmes.titulo_br`), if the Catálogo has one. */
   readonly brTitle: string | null
   /** IMDb's original title. */
@@ -167,6 +183,8 @@ export interface FilmMatch extends FilmRef {
 
 /** A Série de TV [show]: an IMDb `tvSeries` or `tvMiniSeries`. */
 export interface ShowMatch extends FilmRef {
+  /** Only on an anime (#3188). */
+  readonly anime?: true
   /** The last year; null while it runs. */
   readonly endYear: number | null
   /** Its seasons with episodes, the specials (season 0) left out. */
@@ -262,8 +280,8 @@ interface Found {
   readonly exact: boolean
 }
 
-const FILM_COLUMNS =
-  'id, titulo, ano, ano_fim, votos, nota_imdb, titulo_br, titulo_original'
+const FILM_COLUMNS = `id, titulo, ano, ano_fim, votos, nota_imdb, titulo_br, titulo_original,
+  ${animeSql('filmes')}`
 
 /** All kinds compete for the same eight slots. Within a name tier, forty
  * release years offset a tenfold difference in IMDb votes. Missing years
@@ -286,7 +304,7 @@ export const rankedTitles = (
     return yield* sqlite.read((db) =>
       Effect.gen(function* () {
         const rows = yield* db.all(
-          `SELECT f.id, f.titulo, f.titulo_original, f.ano, f.kind
+          `SELECT f.id, f.titulo, f.titulo_original, f.ano, ${titleKindSql('f')}
          FROM (${source}) hits JOIN filmes f ON f.id=hits.filme_id
          WHERE (?2 IS NULL OR f.ano=?2) AND ${restriction?.sql ?? '1'}
          GROUP BY f.id ORDER BY min(${RANK}),
@@ -304,13 +322,10 @@ export const rankedTitles = (
               ...filmRef(row),
               originalTitle: textOrNull(row, 'titulo_original'),
             }
-            return text(row, 'kind') === 'show'
-              ? {
-                  ...ref,
-                  kind: 'show' as const,
-                  seasons: yield* showSeasons(db, ref.id),
-                }
-              : { ...ref, kind: 'film' as const }
+            const kind = titleKindOf(row)
+            return kind.kind === 'show'
+              ? { ...ref, ...kind, seasons: yield* showSeasons(db, ref.id) }
+              : { ...ref, ...kind }
           }),
         )
       }),
@@ -397,6 +412,7 @@ const searchFilms = (
       directorsOf(db, text(row, 'id')).pipe(
         Effect.map((directors): FilmMatch => ({
           ...filmRef(row),
+          ...animeOf(row),
           brTitle: textOrNull(row, 'titulo_br'),
           originalTitle: textOrNull(row, 'titulo_original'),
           votes: num(row, 'votos'),
@@ -419,6 +435,7 @@ const searchShows = (
       showSeasons(db, text(row, 'id')).pipe(
         Effect.map((seasons): ShowMatch => ({
           ...filmRef(row),
+          ...animeOf(row),
           endYear: numOrNull(row, 'ano_fim'),
           seasons,
           votes: num(row, 'votos'),

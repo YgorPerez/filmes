@@ -5,6 +5,7 @@ import {
   GALLERY_AGE_RATINGS,
   filterPair,
 } from './filter-fields.ts'
+import { kindFields, type KindFields } from './kind-choices.ts'
 
 type ListFilterField = (typeof LIST_GROUPS)[number]
 
@@ -182,30 +183,28 @@ const LIST_KEYS = [
  * `genero=Drama,Comedy&sem-genero=Horror`. An old link's single value
  * (`genero=Drama`, `decada=1990`) is a list of one. A prize ending in
  * `-indicado` asks for its nominees (#658). */
-export type GallerySearch = ListFields & {
-  /** Films, Séries de TV (#531) or Anime (#2713); every kind when absent
-   * (Todos). */
-  readonly tipo?: GalleryKind
-  /** The title search (#1478): the films one of whose titles has it, on
-   * top of every other filter. */
-  readonly q?: string
-  readonly nota?: number
-  readonly votos?: number
-  /** "Classificação até" (#1102): a ClassInd badge, L to 16. */
-  readonly classificacao?: GalleryAgeRating
-  /** With a service on, the offers that count (#1177): a comma list of
-   * `GALLERY_OFFERS`, in their order; absent, assinatura and grátis. */
-  readonly oferta?: string
-  /** "Este ano" or "Ano passado" (#1177), counted from the engine's Today. */
-  readonly ano?: GalleryYear
-  readonly visto?: 'sim' | 'nao'
-  readonly lista?: 'sim'
-  /** A Lista opened from Estatísticas, distinct from the watchlist. */
-  readonly lista_id?: string
-  /** Only "Os 250 de maior nota" (#658). */
-  readonly maior_nota?: 'sim'
-  readonly ordem?: GallerySort
-}
+export type GallerySearch = ListFields &
+  KindFields & {
+    /** The title search (#1478): the films one of whose titles has it, on
+     * top of every other filter. */
+    readonly q?: string
+    readonly nota?: number
+    readonly votos?: number
+    /** "Classificação até" (#1102): a ClassInd badge, L to 16. */
+    readonly classificacao?: GalleryAgeRating
+    /** With a service on, the offers that count (#1177): a comma list of
+     * `GALLERY_OFFERS`, in their order; absent, assinatura and grátis. */
+    readonly oferta?: string
+    /** "Este ano" or "Ano passado" (#1177), counted from the engine's Today. */
+    readonly ano?: GalleryYear
+    readonly visto?: 'sim' | 'nao'
+    readonly lista?: 'sim'
+    /** A Lista opened from Estatísticas, distinct from the watchlist. */
+    readonly lista_id?: string
+    /** Only "Os 250 de maior nota" (#658). */
+    readonly maior_nota?: 'sim'
+    readonly ordem?: GallerySort
+  }
 
 export type GalleryAgeRating = (typeof GALLERY_AGE_RATINGS)[number]
 
@@ -254,30 +253,13 @@ function offers(value: unknown, lists: Readonly<Record<string, unknown>>) {
   return offerField(values)
 }
 
-/** Explorar's kinds besides Todos, the default (#2713), in the order the
- * choice shows them after it. */
-export const GALLERY_KINDS = ['filme', 'serie', 'anime'] as const
-export type GalleryKind = (typeof GALLERY_KINDS)[number]
-
-/** The engine's kind of the browse for the query's: every kind when it
- * names none. */
-export const browseKindOf = (
-  tipo: GalleryKind | undefined,
-): 'all' | 'film' | 'show' | 'anime' =>
-  tipo === undefined
-    ? 'all'
-    : tipo === 'filme'
-      ? 'film'
-      : tipo === 'serie'
-        ? 'show'
-        : 'anime'
-
 export const GALLERY_YEARS = ['este', 'passado'] as const
 type GalleryYear = (typeof GALLERY_YEARS)[number]
 
 /** The keys in the order a link writes them. */
 const KEYS = [
   'tipo',
+  'sem-tipo',
   'q',
   ...LIST_KEYS,
   'nota',
@@ -345,7 +327,7 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
     listQueryOf(listStateOf(search, GALLERY_PARAMS), GALLERY_PARAMS),
   )
   const read: Record<string, unknown> = {
-    tipo: GALLERY_KINDS.find((kind) => kind === search.tipo),
+    ...kindFields(search),
     q: titleQuery(search.q),
     ...lists,
     nota: rating(search.nota),

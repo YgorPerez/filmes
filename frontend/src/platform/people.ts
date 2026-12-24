@@ -392,6 +392,7 @@ export interface GalleryView {
 const scored = (film: {
   readonly id: string
   readonly kind: 'film' | 'show'
+  readonly anime?: true
   readonly title: string
   readonly year: number | null
   readonly rating: number | null
@@ -401,6 +402,7 @@ const scored = (film: {
   id: film.id,
   known: {
     kind: film.kind,
+    ...(film.anime && { anime: true }),
     title: film.title,
     year: film.year,
     imdbRating: film.rating,

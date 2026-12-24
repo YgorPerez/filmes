@@ -12,7 +12,7 @@ import { cachedRead, type ResultCache, Run } from '../runtime/Run.ts'
 import { visibleFilmList } from '../social/lists.ts'
 import { resolvePerson } from '../people/people.ts'
 import { popularTags, readMoods } from '../recommendation/preferences.ts'
-import type { TitleKind } from '../recommendation/candidates.ts'
+import { titleKindOf, titleKindSql, type TitleKindMark } from './title-kind.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
 import type { DataStore } from '../data/DataStore.ts'
 import {
@@ -33,6 +33,7 @@ import {
   type Clause,
   type ListFilter,
   type ListFilters,
+  type FilterKind,
 } from './list-filters.ts'
 import {
   AGE_RATING_SQL,
@@ -144,28 +145,12 @@ export const BROWSE_LIMIT_MAX = 60
 export const BROWSE_KINDS = ['film', 'show', 'all', 'anime'] as const
 export type BrowseKind = (typeof BROWSE_KINDS)[number]
 
-/** Anime (#2713): an IMDb Animation in Japanese or whose País do filme is
- * Japan, by their Wikidata items. */
-const JAPANESE = 'Q5287'
-const JAPAN = 'Q17'
-const ANIME_SQL = `f.id IN (SELECT filme_id FROM generos_imdb WHERE genero = 'Animation')
-  AND (f.id IN (SELECT filme_id FROM idiomas_originais WHERE idioma_id = '${JAPANESE}')
-    OR f.id IN (SELECT film_id FROM main_countries WHERE country_id = '${JAPAN}'))`
-
-/** The kind's test: films when the request names none, as the MCP has
- * always had it; every kind passes `all`'s, which keeps the WHERE of a
- * request with no other filter from being empty. */
-const kindClauses = (kind: BrowseKind = 'film'): Clause[] =>
-  kind === 'all'
-    ? [{ sql: 'TRUE', params: [] }]
-    : kind === 'anime'
-      ? [{ sql: ANIME_SQL, params: [] }]
-      : [{ sql: 'f.kind = ?', params: [kind] }]
-
 export interface BrowseRequest extends ShelfRequest {
   readonly requiredCuratedList?: string
-  /** Films (the default), Séries de TV (#531), every Título (`all`) or
-   * the Anime (#2713); each title on the page says its kind. */
+  /** Films, Séries de TV (#531), every Título (`all`) or the Anime
+   * (#2713); each title on the page says its kind. It joins the kinds of
+   * `include` (#3172). With no kind here, in `include` or in `exclude`, a
+   * page is of films, as the MCP has always had it. */
   readonly kind?: BrowseKind
   /** A title, as the Dono types it (#1477): only the titles one of whose
    * titles (Brazilian, original, akas) has it, folded as `searchCatalog`
@@ -244,7 +229,7 @@ export interface BrowseRequest extends ShelfRequest {
 export const RELEASE_YEARS = ['this', 'last'] as const
 export type ReleaseYear = (typeof RELEASE_YEARS)[number]
 
-export interface BrowseFilm {
+export interface BrowseFilm extends TitleKindMark {
   readonly id: string
   readonly title: string
   readonly year: number | null
@@ -253,8 +238,6 @@ export interface BrowseFilm {
   readonly votes: number
   /** Its IMDb genres, in Portuguese, in the IMDb's order. */
   readonly genres: ReadonlyArray<string>
-  /** A film or a Série de TV (#2713): which page the title opens. */
-  readonly kind: TitleKind
   /** Under the `predicted` order: her Nota prevista, null with none. */
   readonly predicted?: number | null
   /** Under the `predicted` order, with a Nota prevista: how sure it is,
@@ -397,9 +380,10 @@ function filtersOf(
   person: string | null,
   clauses: ReadonlyArray<Clause>,
 ): { where: string[]; params: Array<string | number> } {
-  const all = [...kindClauses(request.kind), ...clauses]
-  const where = all.map((clause) => clause.sql)
-  const params: Array<string | number> = all.flatMap((clause) => clause.params)
+  const where = clauses.map((clause) => clause.sql)
+  const params: Array<string | number> = clauses.flatMap(
+    (clause) => clause.params,
+  )
   if (request.since !== undefined) {
     where.push('f.ano >= ?')
     params.push(request.since)
@@ -435,7 +419,8 @@ function filtersOf(
     )
     params.push(person, person)
   }
-  return { where, params }
+  // A request with no filter at all still has a WHERE.
+  return { where: where.length > 0 ? where : ['TRUE'], params }
 }
 
 /** The offer types and the year shortcut are of their lists (#1177). */
@@ -554,7 +539,7 @@ const rowsAfter =
     return Effect.gen(function* () {
       const rows = yield* (yield* Sqlite).read((db) =>
         db.all(
-          `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind,
+          `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, ${titleKindSql('f')},
                     ${key} AS chave
              FROM filmes f
              ${release ? 'LEFT JOIN estreias rel ON rel.filme_id = f.id' : ''}
@@ -583,10 +568,6 @@ type Params = ReadonlyArray<string | number>
 const sortKeyed = (sort: BrowseSort): Exclude<BrowseSort, 'predicted'> =>
   sort === 'predicted' ? 'votes' : sort
 
-/** A row's kind: a Série de TV, else a film (#2713). */
-const titleKind = (row: SqlRow): TitleKind =>
-  text(row, 'kind') === 'show' ? 'show' : 'film'
-
 /** The page's films, with their IMDb genres. */
 const filmsOf = (rows: ReadonlyArray<Row>) =>
   Effect.gen(function* () {
@@ -603,7 +584,7 @@ const filmsOf = (rows: ReadonlyArray<Row>) =>
       rating: numOrNull(row, 'nota_imdb'),
       votes: num(row, 'votos'),
       genres: genres.get(id) ?? [],
-      kind: titleKind(row),
+      ...titleKindOf(row),
       ...(predicted !== undefined && {
         predicted: predicted?.value ?? null,
         confidence: predicted?.confidence ?? null,
@@ -639,7 +620,7 @@ const NOT_RATED =
   'NOT EXISTS (SELECT 1 FROM notas n WHERE n.pessoa = ? AND n.filme_id = f.id)'
 
 /** The columns of a page's films. */
-const PAGE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind`
+const PAGE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, ${titleKindSql('f')}`
 
 /** The films of her set that pass the filters and she has not rated, by
  * the safe score of her Nota prevista (#1702), the highest first; a tie
@@ -866,6 +847,22 @@ const servicesPage = (
     }
   })
 
+/** The kinds the request's `kind` includes: none for `all`, and films
+ * when it names no kind anywhere. */
+const kindsOf = ({
+  kind,
+  include,
+  exclude,
+}: BrowseRequest): ReadonlyArray<FilterKind> => {
+  if (kind !== undefined) return kind === 'all' ? [] : [kind]
+  return include?.kinds?.length || exclude?.kinds?.length ? [] : ['film']
+}
+
+/** Whether a page of the filters may hold a Série de TV. */
+const holdsShows = ({ include, exclude }: ListFilters) =>
+  !exclude?.kinds?.includes('show') &&
+  !(include?.kinds?.length && include.kinds.every((kind) => kind === 'film'))
+
 /** The request's list filters, the single-value fields joining their
  * field's list to include. */
 const listFiltersOf = (request: BrowseRequest): ListFilters => {
@@ -878,6 +875,7 @@ const listFiltersOf = (request: BrowseRequest): ListFilters => {
   return {
     include: {
       ...include,
+      kinds: join(include.kinds, kindsOf(request)),
       genres: join(include.genres, request.genres),
       moods: join(include.moods, request.moods),
       countries: join(include.countries, one(request.country)),
@@ -949,13 +947,14 @@ const peopleOf = (q: string | undefined) =>
  * services part, which no WHERE can hold. */
 const whereOf = (request: BrowseRequest, person: string | null) =>
   Effect.gen(function* () {
+    const filters = listFiltersOf(request)
     const lists = yield* (yield* Sqlite).read((db) =>
       listFilterClauses(
         db,
-        listFiltersOf(request),
+        filters,
         request.awardStatus,
         // A page that may hold Séries de TV counts their creators as people.
-        (request.kind ?? 'film') === 'film' ? 'film' : 'show',
+        holdsShows(filters) ? 'show' : 'film',
       ),
     )
     const { where, params } = filtersOf(request, person, [

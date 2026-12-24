@@ -1,3 +1,4 @@
+import { animeOf } from '../catalog/title-kind.ts'
 import { Effect } from 'effect'
 import { resolvePerson } from '../people/people.ts'
 import {
@@ -37,7 +38,7 @@ export interface SimilarTitlesRequest {
 
 export type SimilarTitle = Pick<
   Candidate,
-  'id' | 'title' | 'year' | 'imdbRating' | 'kind'
+  'id' | 'title' | 'year' | 'imdbRating' | 'kind' | 'anime'
 >
 
 /** The ids of what is most like `film`. It measures every Candidato, so once
@@ -93,12 +94,13 @@ const computeSimilarTitles = ({
         )
         return [...remaining.values()]
           .slice(0, SHOWN)
-          .map(({ id, title, year, imdbRating, kind }) => ({
+          .map(({ id, title, year, imdbRating, kind, anime }) => ({
             id,
             title,
             year,
             imdbRating,
             kind,
+            ...animeOf({ anime }),
           }))
       }),
     )

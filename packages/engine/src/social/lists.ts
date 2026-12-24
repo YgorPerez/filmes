@@ -1,3 +1,8 @@
+import {
+  titleKindOf,
+  titleKindSql,
+  type TitleKindMark,
+} from '../catalog/title-kind.ts'
 import { randomBytes } from 'node:crypto'
 import { Effect } from 'effect'
 import { DataStore, authorOf } from '../data/DataStore.ts'
@@ -811,11 +816,10 @@ export interface ListWithFilm {
 }
 
 /** Listas com o filme [lists with film]. */
-export interface ListsWithFilm {
+export interface ListsWithFilm extends TitleKindMark {
   readonly film: string
   /** The film's title as the screens show it; null out of the Catálogo. */
   readonly title: string | null
-  readonly kind: 'film' | 'show'
   readonly page: number
   /** How many the viewer may see, over every page. */
   readonly total: number
@@ -888,7 +892,7 @@ export const filmsOfLists = (db: Connection, people: string) =>
 /** The film's title and kind; none out of the Catálogo. */
 const filmOf = (db: Connection, film: string) =>
   db.get(
-    `SELECT ${displayTitleSql('filmes')} AS titulo, kind FROM filmes WHERE id = ?`,
+    `SELECT ${displayTitleSql('filmes')} AS titulo, ${titleKindSql('filmes')} FROM filmes WHERE id = ?`,
     film,
   )
 
@@ -928,7 +932,7 @@ export const listsWithFilm = (
     return {
       film,
       title: row === undefined ? null : String(row['titulo']),
-      kind: row?.['kind'] === 'show' ? 'show' : 'film',
+      ...titleKindOf(row),
       page,
       total: all.length,
       more: start + size < all.length,

@@ -267,6 +267,17 @@ export function personalClient(request: Request, origin = '') {
         throw new Error('Invalid sign-in response')
       return { code, url }
     },
+    /** Opens the site in her browser, where she confirms once (#3198). */
+    async askBrowser(this: void) {
+      await request('conta', { op: 'continuar' })
+    },
+    /** The link the browser came back with: `none` when this phone did not ask for it. */
+    async comeBack(this: void, link: string) {
+      const { status } = (await request('conta', { op: 'voltar', link })) as {
+        status?: string
+      }
+      return status === 'done' || status === 'none' ? status : 'expired'
+    },
     async poll(this: void): Promise<PersonalPoll> {
       const { status } = (await request('conta', { op: 'confirmar' })) as {
         status?: PersonalPoll
@@ -629,14 +640,19 @@ export function writeupDetails(writeup: WriteupView) {
 }
 
 /** Where she stands: out, or in with her Perfil (Favoritos and Listas) and the first page of her Histórico. A refused
- * sign-in (`pair`) is out. */
-export async function signedInState(account: PersonalClient, viewer?: string) {
+ * sign-in (`pair`) is out. `viewer` is the profile in use; `alone`, no Casa is connected, so there is no other. */
+export async function signedInState(
+  account: PersonalClient,
+  viewer?: string,
+  alone = false,
+) {
   try {
     if (!(await account.signedIn())) return { kind: 'out' } as const
-    if (!viewer) return { kind: 'locked' } as const
+    if (!viewer && !alone) return { kind: 'locked' } as const
     // Only the verified profile unlocks this reader's saved history.
     const profile = await account.profile()
-    if (profile.profile.handle !== viewer) return { kind: 'locked' } as const
+    if (viewer && profile.profile.handle !== viewer)
+      return { kind: 'locked' } as const
     const history = await account.history()
     return { kind: 'in', profile, history } as const
   } catch (error) {
