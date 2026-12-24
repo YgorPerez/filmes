@@ -222,6 +222,15 @@ export const PhoneHousehold = {
 
 export const TVHousehold = { ...tv, render: onTv, play: openHousehold }
 
+/** Another year of the Casa's Retrospectiva (#3325), in place. */
+const otherYear = async ({ canvas: page, userEvent }: Play) => {
+  await page.findByRole('heading', { name: 'Retrospectiva de 2026' })
+  await userEvent.click(await button(page, '2025'))
+  await page.findByRole('heading', { name: 'Retrospectiva de 2025' })
+  await button(page, '✓ 2025')
+  await button(page, '2026')
+}
+
 /** The Casa's Retrospectiva. */
 export const PhoneHouseholdReview = {
   ...phone,
@@ -232,6 +241,7 @@ export const PhoneHouseholdReview = {
     await userEvent.click(await button(page, /^Retrospectiva de/))
     await page.findByRole('heading', { name: 'Satisfação no fim do ano' })
     await button(page, 'Compartilhar link')
+    await otherYear(play)
   },
 }
 
@@ -243,5 +253,6 @@ export const TVHouseholdReview = {
     const { canvas: page, userEvent } = play
     await userEvent.click(await button(page, /^Retrospectiva de/))
     await page.findByRole('heading', { name: 'Satisfação no fim do ano' })
+    await otherYear(play)
   },
 }

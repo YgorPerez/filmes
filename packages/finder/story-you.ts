@@ -677,6 +677,7 @@ const HOUSEHOLD_REVIEW: HouseholdReview = {
   mostLiked: CHOSEN[0]!,
   mostDivided: CHOSEN[2]!,
   sharePath: '/casas/casa-moreira/retrospectiva/2026',
+  years: [2026, 2025],
   values: {
     ...IN_CASA,
     versionsPerSession: undefined,

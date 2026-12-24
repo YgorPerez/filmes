@@ -72,6 +72,8 @@ export type HouseholdReview = {
       mostDivided: ChosenFilm | null
       sharePath: string
       values: GroupValues
+      /** The years on offer (#3325); absent from a server older than it. */
+      years?: readonly number[]
     }
 )
 
