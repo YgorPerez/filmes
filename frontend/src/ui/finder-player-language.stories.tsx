@@ -1,10 +1,16 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ComponentProps } from 'react'
 import { expect, within } from 'storybook/test'
 import { dark } from './ds/theme-decorators'
 import { LanguageInVoice, LanguageLine } from './finder-player-language'
 
 // The one line about the language she wanted (#3186), under the picture and over it, and what Voz keeps of it.
+
+/** No story asks the server for the APK. */
+const client = new QueryClient({
+  defaultOptions: { queries: { enabled: false } },
+})
 
 const idle = () => undefined
 const app = {
@@ -30,18 +36,20 @@ function Player({
     <LanguageLine way={way} seen={{ leave: idle, close: idle }} under={under} />
   )
   return (
-    <div className="flex flex-col gap-section font-ui text-fg">
-      <div>
-        <div className="@container relative aspect-video w-full rounded-md bg-sunken">
-          {!under && line}
+    <QueryClientProvider client={client}>
+      <div className="flex flex-col gap-section font-ui text-fg">
+        <div>
+          <div className="@container relative aspect-video w-full rounded-md bg-sunken">
+            {!under && line}
+          </div>
+          {under && line}
         </div>
-        {under && line}
+        <LanguageInVoice
+          way={way}
+          player={{ preferredInApp: way?.app, vlc: undefined }}
+        />
       </div>
-      <LanguageInVoice
-        way={way}
-        player={{ preferredInApp: way?.app, vlc: undefined }}
-      />
-    </div>
+    </QueryClientProvider>
   )
 }
 
