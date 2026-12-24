@@ -73,7 +73,7 @@ export function shellAfter<S extends Screen>(
 
 /** Where her shell shows its tabs (#2170): the phone's bar on every page
  * that lights a tab, and the TV's rail on every one but Início, whose own
- * menu is the rail. */
+ * menu is the rail, and O que assistir?, whose pane is (`catalog`). */
 export function shellChrome({
   tab,
   television,

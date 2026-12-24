@@ -36,11 +36,17 @@ export function FilterPageScreen({
   change,
   find,
   startRef,
+  hints = FILTER_HINTS,
+  starts = true,
 }: PageProps & {
   page: FilterPage
   find: FindOptions
+  /** What a filter says under its heading, by its key. */
+  hints?: Readonly<Record<string, string>>
+  /** The TV's focus lands here as the page opens. */
+  starts?: boolean
   /** The first chip, where Limpar leaves the TV's focus. */
-  startRef: Ref<ViewNode>
+  startRef?: Ref<ViewNode>
 }) {
   const { filters, found } = draft
   const { typed, type, notice, sections } = useFilterPage({
@@ -53,7 +59,9 @@ export function FilterPageScreen({
     values.map(({ value }) => chipSpot(group.key, value)),
   )
   // Where the TV's focus lands as the page opens; a search moves no focus.
-  const [landing, setLanding] = useState(television ? spots[0] : undefined)
+  const [landing, setLanding] = useState(
+    television && starts ? spots[0] : undefined,
+  )
   const press = (group: Group, { value, label }: FacetValue) =>
     change(
       pick(filters, group, value),
@@ -66,7 +74,9 @@ export function FilterPageScreen({
       {page.search && (
         <SearchField
           television={television}
-          preferred={television && landing === undefined && typed === ''}
+          preferred={
+            television && starts && landing === undefined && typed === ''
+          }
           field={{
             label: page.search,
             placeholder: page.search,
@@ -88,7 +98,7 @@ export function FilterPageScreen({
         <Section
           key={group.key}
           title={named ? undefined : group.title}
-          hint={FILTER_HINTS[group.key]}
+          hint={hints[group.key]}
         >
           {values.map((each) => {
             const spot = chipSpot(group.key, each.value)
@@ -109,7 +119,7 @@ export function FilterPageScreen({
   )
 }
 
-function Section({
+export function Section({
   title,
   hint,
   children,
