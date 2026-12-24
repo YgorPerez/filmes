@@ -17,6 +17,7 @@ import {
   SORT_LABELS,
   galleryOffered,
   galleryTitle,
+  isOrigin,
   type ListOptions,
 } from './filter-options.ts'
 import { GALLERY_KINDS, KIND_WORDS } from './kind-choices.ts'
@@ -56,6 +57,7 @@ function listGroups(options: Options): Group[] {
     title: galleryTitle(group),
     options: group === 'services' ? services : lists[group],
     lookup: LOOKUPS.includes(group),
+    ...(isOrigin(group) && { letters: true }),
   }))
 }
 

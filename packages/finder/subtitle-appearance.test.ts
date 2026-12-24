@@ -2,10 +2,12 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   SUBTITLE_PRESETS,
+  appearanceChoices,
   appearanceOf,
   assStyle,
   cueData,
   presetOf,
+  withChoice,
 } from './subtitle-appearance.ts'
 
 const padrao = {
@@ -30,6 +32,31 @@ void test('a profile matches a preset by its look, whatever else it holds; one s
   assert.equal(presetOf(profile)?.label, 'Padrão')
   assert.equal(presetOf({ ...padrao, subtitleFont: 'serif' }), undefined)
   assert.deepEqual(appearanceOf(profile), padrao)
+})
+
+void test('Personalizar offers a height set in the player beside its own three, and no fourth without one', () => {
+  const heights = (subtitlePosition: string) =>
+    appearanceChoices({ ...padrao, subtitlePosition })
+      .find(({ field }) => field === 'subtitlePosition')
+      ?.options.map(([, label]) => label)
+  assert.deepEqual(heights('bottom'), ['Embaixo', 'Um pouco acima', 'No alto'])
+  assert.deepEqual(heights('45%'), [
+    'Embaixo',
+    'Um pouco acima',
+    'No alto',
+    '45%',
+  ])
+})
+
+void test('a choice changes its own field alone, and the background stays a number', () => {
+  assert.deepEqual(withChoice(padrao, 'subtitleSize', 'large'), {
+    ...padrao,
+    subtitleSize: 'large',
+  })
+  assert.deepEqual(withChoice(padrao, 'subtitleBackground', '50'), {
+    ...padrao,
+    subtitleBackground: 50,
+  })
 })
 
 void test('the cue carries its look as data attributes, its size and box as CSS variables', () => {

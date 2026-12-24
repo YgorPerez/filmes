@@ -12,6 +12,7 @@ import {
   Sqlite,
   type Row,
 } from '../sqlite/Sqlite.ts'
+import { isShownSql, shownIdSql } from './shown-entry.ts'
 import { titleWord } from './title-word.ts'
 import {
   ANIME_SQL,
@@ -322,7 +323,7 @@ export const rankedTitles = (
       Effect.gen(function* () {
         const rows = yield* db.all(
           `SELECT f.id, f.titulo, f.titulo_original, f.ano, ${titleKindSql('f')}
-         FROM (${source}) hits JOIN filmes f ON f.id=hits.filme_id
+         FROM (${source}) hits JOIN filmes f ON f.id=${shownIdSql('hits.filme_id')}
          WHERE (?2 IS NULL OR f.ano=?2) AND ${restriction?.sql ?? '1'}
          GROUP BY f.id ORDER BY min(${RANK}),
            log(1+f.votos)+f.ano/CAST(?4 AS REAL) DESC, f.id LIMIT ?3`,
@@ -363,7 +364,8 @@ const bestTitles = (
 ): Effect.Effect<Found[], SqliteError> =>
   Effect.gen(function* () {
     const hits = yield* db.all(
-      `SELECT filme_id, ${RANK} AS posicao FROM (${keysWith('titulos_busca', key)})
+      `SELECT ${shownIdSql('filme_id')} AS filme_id, ${RANK} AS posicao
+       FROM (${keysWith('titulos_busca', key)})
        WHERE (?2 IS NULL OR ano = ?2)
          AND EXISTS (SELECT 1 FROM filmes f WHERE f.id = filme_id AND ${test})
        ORDER BY posicao, votos DESC, filme_id LIMIT ?3`,
@@ -407,7 +409,8 @@ const findTitles = (
     const key = searchKey(matched ? String(matched[1]) : trimmed)
     return FILM_ID.test(trimmed)
       ? (yield* db.all(
-          `SELECT ${FILM_COLUMNS} FROM filmes f WHERE f.id = ? AND ${test}`,
+          `SELECT ${FILM_COLUMNS} FROM filmes f
+           WHERE f.id = shown_title(?) AND ${test}`,
           trimmed,
         )).map((row) => ({
           row,
@@ -540,7 +543,17 @@ const entityMatch = (
        JOIN filmes f ON f.id = a.filme_id
        WHERE a.entidade_id = ?1
          AND a.predicado IN (SELECT value FROM json_each(?2))
+         AND ${isShownSql('f.id')}
        ORDER BY f.votos DESC, f.id LIMIT 2`,
+      id,
+      predicates,
+    )
+    // The index counts every id of the Catálogo.
+    const twice = yield* db.get(
+      `SELECT count(DISTINCT a.filme_id) AS n FROM json_each(other_releases()) j
+       CROSS JOIN arestas a ON a.filme_id = j.value
+       WHERE +a.entidade_id = ?1
+         AND a.predicado IN (SELECT value FROM json_each(?2))`,
       id,
       predicates,
     )
@@ -551,7 +564,8 @@ const entityMatch = (
       links: (Object.keys(LINK_PREDICATE) as Link[]).filter((link) =>
         has.has(link),
       ),
-      filmCount: num(row, 'filmes'),
+      filmCount:
+        num(row, 'filmes') - (twice === undefined ? 0 : num(twice, 'n')),
       knownFor: known.map(filmRef),
       exact: num(row, 'posicao') === 0,
     }
@@ -569,13 +583,13 @@ export const titleClause = (
   if (key.length < SEARCH_MIN_LENGTH) return null
   return key.length >= TRIGRAM
     ? {
-        sql: `f.id IN (SELECT r.filme_id FROM titulos_busca_fts
+        sql: `f.id IN (SELECT ${shownIdSql('r.filme_id')} FROM titulos_busca_fts
                JOIN titulos_busca r ON r.rowid = titulos_busca_fts.rowid
                WHERE titulos_busca_fts MATCH ?)`,
         params: [matchOf(key)],
       }
     : {
-        sql: `f.id IN (SELECT filme_id FROM titulos_busca
+        sql: `f.id IN (SELECT ${shownIdSql('filme_id')} FROM titulos_busca
                WHERE chave >= ? AND chave < ? || char(1114111))`,
         params: [key, key],
       }

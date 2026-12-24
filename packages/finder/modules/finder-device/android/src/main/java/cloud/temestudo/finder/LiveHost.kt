@@ -28,6 +28,8 @@ internal class LiveHost(
     private val context: Context,
     store: () -> FinderStore = { FinderStore(context) },
     factory: WebSocket.Factory = LiveSocket.http,
+    /** As in [LiveSocket]. */
+    confirm: ((String) -> Unit)? = null,
     /** Hands the app's pages a frame about the phones. */
     private val tell: (JSONObject) -> Unit = { frame ->
         FinderHost.reactContext(context)?.emitDeviceEvent("FinderControl", frame.toString())
@@ -46,7 +48,7 @@ internal class LiveHost(
 
     private val main = Handler(Looper.getMainLooper())
     private val store by lazy(store)
-    private val socket by lazy { LiveSocket(this.store, factory, ::receive) }
+    private val socket by lazy { LiveSocket(this.store, factory, confirm ?: { FinderRequests(LiveSocket.http, this.store).confirmAccess(it) }, ::receive) }
     private val again = Runnable(::connect)
     private var wait = FIRST_WAIT
     private var shown = false
@@ -181,8 +183,8 @@ internal class LiveHost(
                 left()
                 tell(frame)
                 viewing?.receive(phones())
-                // A TV without access connects again when it signs in.
-                if (!shown || frame.optBoolean("revoked")) return
+                // A TV without access connects again when it signs in. One closed with its access intact goes on.
+                if (!shown || store.deviceToken() == null) return
                 main.postDelayed(again, wait)
                 wait = minOf(wait * 2, LAST_WAIT)
             }

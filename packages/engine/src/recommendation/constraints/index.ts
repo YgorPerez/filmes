@@ -20,7 +20,13 @@ import {
   type EngineError,
 } from '../../runtime/EngineError.ts'
 import { text, textOrNull } from '../../sqlite/row.ts'
-import type { Connection, SqliteError, Row } from '../../sqlite/Sqlite.ts'
+import {
+  otherReleases,
+  type Connection,
+  type SqliteError,
+  type Row,
+} from '../../sqlite/Sqlite.ts'
+import { isShownSql } from '../../catalog/shown-entry.ts'
 import type { Candidate } from '../candidates.ts'
 import { displayTitleSql, keywordLabels } from '../../catalog/title.ts'
 import {
@@ -74,7 +80,12 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../../data/yaml.ts'
-import { currentVersion, readSession, shownFilms } from '../../sessions/file.ts'
+import {
+  currentVersion,
+  readSession,
+  shownFilms,
+  shownFront,
+} from '../../sessions/file.ts'
 import { gesturedFilms } from '../../sessions/facts.ts'
 import { taggedByGroup } from '../vetoes.ts'
 import type { SQLInputValue } from 'node:sqlite'
@@ -275,7 +286,7 @@ const readSeries = (
          FROM arestas a
          JOIN filmes f ON f.id = a.filme_id
          LEFT JOIN estreias e ON e.filme_id = a.filme_id
-         WHERE a.predicado = 'serie'
+         WHERE a.predicado = 'serie' AND ${isShownSql('f.id')}
            AND a.entidade_id IN (SELECT item FROM series_de_filmes WHERE raiz = ?)
            AND a.entidade_id IN (
              SELECT entidade_id FROM arestas
@@ -950,10 +961,11 @@ const onlyOurs = (
     reach: (weights) => weights.watch_providers.reach,
     evaluate: (_, films) =>
       Effect.gen(function* () {
+        const { shown } = yield* otherReleases
         const owned = new Set(
           household === undefined
             ? []
-            : (yield* readCollection(household)).map((f) => f.film),
+            : (yield* readCollection(household)).map((f) => shown(f.film)),
         )
         const { sourceKeys } = yield* Environment
         const keyless = sourceKeys.FILMES_TMDB_CHAVE === undefined
@@ -1156,7 +1168,8 @@ const outOfSession = (
   }),
   evaluate: (context, films) =>
     Effect.gen(function* () {
-      const { frontmatter: front } = yield* readSession(session)
+      const { frontmatter } = yield* readSession(session)
+      const front = shownFront(context.db.releases(), frontmatter)
       const earlier = front.get('versions')
       const versions = [
         ...(pyTruthy(earlier) && isSequence(earlier)

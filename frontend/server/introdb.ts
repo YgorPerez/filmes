@@ -6,6 +6,7 @@
 // markers: no marker, no button. With `FILMES_GRAVACOES` (tests, e2e), the
 // answers come from `<gravacoes>/introdb/<show>-s<season>e<episode>.json`
 // and never from the network.
+import { outsideFailed, successful } from './outside-failure'
 import { readFile } from 'node:fs/promises'
 
 const INTRODB = 'https://api.introdb.app/segments'
@@ -83,8 +84,7 @@ async function askIntroDB(e: MarkedEpisode) {
     headers: { accept: 'application/json' },
     signal: AbortSignal.timeout(TIMEOUT),
   })
-  if (!response.ok) throw new Error('introdb ' + response.status)
-  return response.json()
+  return successful(response).json()
 }
 
 /** The episode's markers, kept a week (a day when it had none); a failure
@@ -104,7 +104,8 @@ export async function episodeMarkers(
   try {
     markers = markersOf(await askIntroDB(episode))
     life = markers ? KEPT : KEPT_EMPTY
-  } catch {
+  } catch (error) {
+    outsideFailed('introdb', 'markers', error)
     life = KEPT_FAILED
   }
   if (known.size >= 2000) known.delete(known.keys().next().value!)

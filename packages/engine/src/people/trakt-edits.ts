@@ -30,7 +30,7 @@ import type { Connection, SqliteError } from '../sqlite/Sqlite.ts'
 export interface TraktEdit {
   /** The watch's Trakt Fatos (`trakt:...`) when she edited it. */
   readonly facts: readonly string[]
-  /** Its film (tt...). */
+  /** Its film (tt...), under the id her Trakt has. */
   readonly film: string
   /** The watch's new day. */
   readonly day?: string
@@ -116,7 +116,7 @@ export const encodeTraktEdits = (edits: readonly TraktEdit[]): YamlValue[] =>
   )
 
 /** The fato_id of a Nota an edit gave a watch that had none. */
-const editedRatingId = (slug: string, edit: TraktEdit) =>
+export const editedRatingId = (slug: string, edit: TraktEdit) =>
   factId('trakt', 'notas', slug, edit.film, 'edit', edit.on)
 
 const placeholders = (n: number) =>
@@ -163,7 +163,7 @@ const applyOne = (
         ...facts,
       )
       const rated = yield* db.get(
-        "SELECT 1 FROM notas WHERE pessoa = ? AND filme_id = ? AND fato_id LIKE 'trakt:%'",
+        "SELECT 1 FROM notas WHERE pessoa = ? AND filme_id = shown_title(?) AND fato_id LIKE 'trakt:%'",
         slug,
         edit.film,
       )
@@ -171,7 +171,7 @@ const applyOne = (
       if (Number(changed.changes) === 0 && rated === undefined)
         yield* db.run(
           `INSERT INTO notas (fato_id, pessoa, filme_id, fonte, data, nota)
-           VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
+           VALUES (?, ?, shown_title(?), ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
           editedRatingId(slug, edit),
           slug,
           edit.film,

@@ -4,6 +4,7 @@
 // keep only for the Casa that downloaded it (map #2650): its id names the
 // Casa by a random key, so another Casa gets another id and downloads its own
 // copy, and the Casa's copies go when it is deleted.
+import { outsideFailed } from '../outside-failure'
 import {
   openSubtitlesV3,
   resource,
@@ -21,6 +22,8 @@ import {
   keptPerCasa,
   NEXT_SOURCES,
   type NextSource,
+  sourceName,
+  V3,
 } from './sources'
 import {
   defaultPath,
@@ -131,7 +134,8 @@ async function offersOf(
     )
     store().keepLookup(key, JSON.stringify(offers))
     return offers
-  } catch {
+  } catch (error) {
+    outsideFailed(name, 'subtitles', error)
     return null
   }
 }
@@ -139,7 +143,7 @@ async function offersOf(
 /** v3's subtitles in every language, from one request: cached, so asked
  * once for a title. */
 const addonOffers = (query: SubtitleQuery) =>
-  offersOf('v3', query, '*', (signal) => openSubtitlesV3(query, signal))
+  offersOf(V3, query, '*', (signal) => openSubtitlesV3(query, signal))
 
 /** The subtitles in `language` for the file, the closest fit first (by its
  * hash, then by its release name, #2640): v3's, else the first of the next
@@ -234,7 +238,8 @@ export async function subtitleFile(id: string): Promise<string | null> {
     const vtt = toVtt(text)
     if (vtt) store().keepFile(id, vtt)
     return vtt
-  } catch {
+  } catch (error) {
+    outsideFailed(sourceName(file.source), 'subtitle file', error)
     return null
   }
 }

@@ -152,6 +152,9 @@ export function Manage({
   const [manual, setManual] = useState(false)
   const [pairing, setPairing] = useState<PersonalPairing>()
   const checking = useRef(false)
+  /** Her last choice of Reprodução while another is on its way (#3369): it
+   * carries the ones before it, and goes next. */
+  const waiting = useRef<Command>(undefined)
   const [data, setData] = useState<AdminPage | AccountPage>()
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
@@ -189,9 +192,23 @@ export function Manage({
     return () => listener.remove()
   })
   async function change(command: Command, verified = false) {
-    if ((!verified && busy) || !hooks.active()) return
-    hooks.opening()
+    if (!hooks.active()) return
+    if (!verified && busy) {
+      if (command.action === 'playback') waiting.current = command
+      return
+    }
     setBusy(true)
+    let next: Command | undefined = command
+    while (next) {
+      await deliver(next)
+      if (!hooks.active()) return
+      next = waiting.current
+      waiting.current = undefined
+    }
+    setBusy(false)
+  }
+  async function deliver(command: Command) {
+    hooks.opening()
     try {
       const next = await send(command)
       if (!hooks.active()) return
@@ -210,7 +227,8 @@ export function Manage({
       setDeadline(() => Date.now() + 300_000)
       if ('playback' in next && next.saved && command.action === 'playback')
         onTheme(next.person, next.playback.theme ?? 'system')
-      setData(next)
+      // The page keeps the choice that waits, which this answer has not.
+      if (!waiting.current) setData(next)
       const page = ++pages.current
       if (!('person' in next)) void showStatus(page)
     } catch {
@@ -227,7 +245,6 @@ export function Manage({
           'Confira a autorização. Se o código expirou, saia e peça outro.',
         )
     }
-    if (hooks.active()) setBusy(false)
   }
   async function handleApproval(
     result: Awaited<ReturnType<PersonalClient['authorizeProfile']>>,

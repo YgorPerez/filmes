@@ -1,3 +1,4 @@
+import { outsideLog } from '../../test/outside-log'
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
 import {
@@ -277,6 +278,7 @@ test('a kept token OpenSubtitles.com refuses is dropped: the same download logs 
 })
 
 test('a Casa whose account OpenSubtitles.com no longer takes gets no file from there, and spends no anonymous download', async () => {
+  const lines = outsideLog()
   const { paidBy } = stubRefusedToken(() =>
     answer('opensubtitles-com-login-refused.json', 401),
   )
@@ -288,6 +290,7 @@ test('a Casa whose account OpenSubtitles.com no longer takes gets no file from t
   })
   expect(await subtitleFile(first!.id)).toBeNull()
   expect(paidBy()).toEqual(['Bearer fake-recorded-token'])
+  expect(lines()).toEqual(['outside: opensubtitles.com subtitle file: refused'])
 })
 
 test('without a Casa login the download goes on the app key alone', async () => {
@@ -503,6 +506,7 @@ test('with none on Subdl either, SubSource answers by the season: the episode na
 })
 
 test('a source without its key is skipped, and one that fails gives way to the next', async () => {
+  const lines = outsideLog()
   vi.stubEnv('FILMES_OPENSUBTITLES_CHAVE', '')
   const asked = stub((url) =>
     url.host === 'api.subdl.com'
@@ -513,6 +517,7 @@ test('a source without its key is skipped, and one that fails gives way to the n
   expect(found).toHaveLength(2)
   expect(hosts(asked)).not.toContain('api.opensubtitles.com')
   expect(hosts(asked)).toContain('api.subdl.com')
+  expect(lines()).toEqual(['outside: subdl subtitles: status 503'])
 })
 
 test('a login OpenSubtitles refuses is not kept; without the app key it cannot be checked', async () => {

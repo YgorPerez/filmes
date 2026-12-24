@@ -25,6 +25,7 @@ import {
 } from './filter-page-screen'
 import type { ViewNode } from './native-refs'
 import { pageFrame } from './page-frame'
+import type { ReadTags } from './tag-menu'
 import { theme } from './theme'
 import type { FilterDraft } from './title-search'
 import { landFocus } from './tv-focus'
@@ -65,6 +66,8 @@ export type FilterScreenProps = {
   back: () => void
   apply: () => void
   find: FindOptions
+  /** Reads every tag in its group (#3371). */
+  readTags?: ReadTags
 }
 
 export function FilterScreen(props: FilterScreenProps) {

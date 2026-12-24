@@ -1,6 +1,7 @@
 import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
+import { cachedBackdrops, seasonDetails } from '../catalog/same-work.ts'
 import { filmTileMeta } from '../catalog/film-page.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
@@ -84,7 +85,13 @@ import {
   newSalt,
 } from './access.ts'
 import { confirmOpenTonight } from '../sessions/votes.ts'
-import { Sqlite, type Connection, type Row } from '../sqlite/Sqlite.ts'
+import {
+  otherReleases,
+  Sqlite,
+  type Connection,
+  type Row,
+} from '../sqlite/Sqlite.ts'
+import type { OtherReleases } from '../catalog/shown-entry.ts'
 import { offered } from '../stats/reports.ts'
 import {
   type Household,
@@ -620,7 +627,11 @@ export const signInHousehold = Effect.fnUntraced(function* (
 const sharedHousehold = Effect.fnUntraced(function* (access: HouseholdAccess) {
   const h = yield* readHouseholdFile(access.household)
   if (!h || !access.revision || login(h)?.salt !== access.revision)
-    return yield* loginDenied()
+    return yield* engineError(
+      'invalid_usage',
+      'Confira o identificador e a senha da Casa.',
+      'household_access_ended',
+    )
   return h
 })
 
@@ -738,9 +749,7 @@ const homeReleases = releases({}).pipe(
  * page brought (#3178), for the hero and the Continuar assistindo row. */
 const backdrops = Effect.fnUntraced(function* (ids: readonly string[]) {
   const images = yield* (yield* Sqlite).read((db) => storedExtras(db, ids))
-  const shows = yield* (yield* Tmdb).cachedShowBackdrops(
-    ids.filter((id) => !images.has(id)),
-  )
+  const shows = yield* cachedBackdrops(ids.filter((id) => !images.has(id)))
   return <T extends { id: string }>(item: T) => {
     const backdrop = images.get(item.id)?.backdrop ?? shows.get(item.id)
     return backdrop ? { ...item, backdrop } : item
@@ -938,8 +947,9 @@ const addWatchedShows = Effect.fnUntraced(function* (
   positions: Position[],
 ) {
   const { shows } = yield* episodeProgress({ person: person.slug })
+  const { same } = yield* otherReleases
   for (const show of shows) {
-    if (person.playbackPositions?.some((p) => p.film === show.show)) continue
+    if (person.playbackPositions?.some((p) => same(p.film, show.show))) continue
     positions.push({
       film: show.show,
       household,
@@ -990,9 +1000,15 @@ const unfinished = Effect.fnUntraced(function* (
   available?: Availability,
   finderHousehold?: string,
 ) {
-  const positions = (person.playbackPositions ?? []).filter(
+  const { shown } = yield* otherReleases
+  // Saves are prepended: of two releases of a show (#3377), she continues the one she played last.
+  const paused = (person.playbackPositions ?? []).filter(
     (p) => (p.position > 0 || p.episode) && households.has(p.household),
   )
+  const playing = new Map(
+    paused.toReversed().map((p) => [shown(p.film), p.film]),
+  )
+  const positions = paused.filter((p) => playing.get(shown(p.film)) === p.film)
   if (finderHousehold)
     yield* addWatchedShows(person, finderHousehold, positions)
   if (!positions.length) return []
@@ -1527,6 +1543,7 @@ const validRating = ({ rating: n }: TvViewer) =>
 
 /** A later Nota edits the day's Assistida. A retry without it preserves it. */
 const viewing = Effect.fnUntraced(function* (
+  { same }: OtherReleases,
   person: Person,
   film: string,
   label: string,
@@ -1535,7 +1552,7 @@ const viewing = Effect.fnUntraced(function* (
 ) {
   const rating = score === undefined ? null : score / 2
   const previous = (yield* items(person, 'seen')).find(
-    (s) => s.target === film && s.watched === day && s.source === source,
+    (s) => same(s.target, film) && s.watched === day && s.source === source,
   )
   if (previous)
     return rating === null || previous.rating === rating
@@ -1600,7 +1617,14 @@ export const tvWatched = Effect.fnUntraced(function* (
       const label = yield* targetLabel(db, film)
       for (const { person, rating } of viewers) {
         const member = members.find((p) => p.slug === person)!
-        const updated = yield* viewing(member, film, label, watched, rating)
+        const updated = yield* viewing(
+          db.releases(),
+          member,
+          film,
+          label,
+          watched,
+          rating,
+        )
         if (!updated) continue
         const key = film + ':' + watched
         const saved =
@@ -1844,9 +1868,9 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   const catalog = yield* showEpisodes({ show })
   const episodes = catalog.episodes.filter((item) => item.season === season)
   if (!episodes.length) return { ...catalog, episodes }
-  const details = yield* (yield* Tmdb)
-    .season(show, season)
-    .pipe(Effect.orElseSucceed(() => undefined))
+  const details = yield* seasonDetails(show, season, episodes).pipe(
+    Effect.orElseSucceed(() => undefined),
+  )
   const rows = yield* (yield* Sqlite).read((db) =>
     db.all(
       'SELECT id, duracao_min FROM episodios WHERE serie_id = ? AND temporada = ?',
@@ -2029,13 +2053,16 @@ interface PlaybackEvent extends TvViewer {
 }
 
 const manualConflict = Effect.fnUntraced(function* (
+  { same }: OtherReleases,
   viewer: Person,
   event: PlaybackEvent,
 ) {
   if (!event.manual || event.rating === undefined) return
   const current = (yield* items(viewer, 'seen')).find(
     (s) =>
-      s.target === event.film && s.watched === event.day && s.source === source,
+      same(s.target, event.film) &&
+      s.watched === event.day &&
+      s.source === source,
   )?.rating
   const score = current == null ? 0 : current * 2
   if (score !== event.rating && score !== (event.expectedRating ?? 0))
@@ -2058,7 +2085,7 @@ export const tvSync = Effect.fnUntraced(function* (
       const viewer = members.find((p) => p.slug === person)!
       const events = viewer.playbackEvents ?? []
       if (events.includes(id)) return { saved: true }
-      const conflict = yield* manualConflict(viewer, event)
+      const conflict = yield* manualConflict(db.releases(), viewer, event)
       if (conflict !== undefined) return { saved: false, conflict }
       const item = yield* positionTarget(db, film, event.target)
       const at = viewingTime(event, yield* Clock.currentTimeMillis)
@@ -2071,7 +2098,14 @@ export const tvSync = Effect.fnUntraced(function* (
         if (item) yield* recordEpisode(db, [person], film, item, day, rating)
         else {
           const label = yield* targetLabel(db, film)
-          history = yield* viewing(updated, film, label, day, rating)
+          history = yield* viewing(
+            db.releases(),
+            updated,
+            film,
+            label,
+            day,
+            rating,
+          )
         }
       }
       if (history) yield* savePersonAndSync(db, history)

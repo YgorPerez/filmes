@@ -26,7 +26,7 @@ import type {
   TitleYou,
 } from '@filmes/finder/title-page'
 import type { WatchOffers } from '@filmes/finder/watch-offers'
-import { firstNames } from '@filmes/finder/title-page'
+import { firstNames, TITLE_PAGE } from '@filmes/finder/title-page'
 import { ownSourceText } from '#/ui/account-labels'
 import { FILM_ACTIONS } from '#/ui/film-declared'
 import { FILM_DETAILS, foreignRating, ratingCountry } from '#/ui/ficha-words'
@@ -279,6 +279,30 @@ export function catalogDetails(details: FilmDetails) {
   })
 }
 
+/** The link to the work's other release, unless a limite de idade keeps it out. */
+async function otherReleaseOf(
+  engine: Engine,
+  page: FilmPage,
+  person: string | null,
+  allowed: Allowed | undefined,
+): Promise<TitleAbout['otherRelease']> {
+  const other = page.otherRelease
+  if (!other || (allowed && !(await allowed([other.id])).includes(other.id)))
+    return
+  const [card] = await titleCards(engine, person, [
+    {
+      id: other.id,
+      known: {
+        kind: page.kind,
+        title: other.title,
+        year: other.year,
+        imdbRating: null,
+      },
+    },
+  ])
+  return card && { words: TITLE_PAGE.otherRelease(other), card }
+}
+
 async function aboutOf(
   engine: Engine,
   page: FilmPage,
@@ -293,6 +317,7 @@ async function aboutOf(
       votes: page.votes > 0 ? FILM_PAGE.votes(page.votesText) : null,
       trailer: page.trailer,
       related: await relatedOf(engine, page, person, allowed),
+      otherRelease: await otherReleaseOf(engine, page, person, allowed),
       distinctions: [...page.awards, ...page.curatedLists],
       critics: page.critics,
     }),

@@ -1,4 +1,5 @@
 import { installationOf } from './server-env'
+import { accessChanged } from '../../server/access-changes'
 import { viewingGrants } from '../../server/viewing-grants'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import { makeRoom } from './shared-browsers'
@@ -25,6 +26,7 @@ import {
 } from '../../server/real-debrid'
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
+import { AnswerError, outsideFailed } from '../../server/outside-failure'
 import { asPlay } from '../../server/play-first'
 import { checkTracks } from '../../server/track-check'
 import type { Stream } from '../../server/addons/stremio'
@@ -186,7 +188,6 @@ import {
   searchFilterItems,
   searchCatalog,
   searchKey,
-  searchTags,
   tvSearch,
   tvEpisodes,
   tvTitles,
@@ -326,6 +327,10 @@ import {
   galleryPage,
   appGalleryCount,
   serviceChoices,
+  tagMenu,
+  tagsFound,
+  type TagsAsked,
+  type TagsOf,
   type OnlyOursChoice,
 } from './people'
 import { HISTORY } from '#/ui/household-settings'
@@ -1045,7 +1050,10 @@ const isKeyAction = (action: HouseholdAction): action is KeyAction =>
  * #2650). */
 async function deletedHousehold(engine: Engine, household: string, as: As) {
   const done = await engine.run(deleteHousehold({ household }), as)
-  if (done.exitCode === 0) forgetHouseholdSubtitles(household)
+  if (done.exitCode === 0) {
+    forgetHouseholdSubtitles(household)
+    accessChanged(household)
+  }
   return done
 }
 
@@ -1170,7 +1178,7 @@ async function keyChange(
   if (check) {
     const read = await engine.run(readHousehold({ household }), as)
     if (read.exitCode !== 0) return read
-    const checked = await checkService(check, clock)
+    const checked = await checkService(service, check, clock)
     if (checked.state !== 'active') return refused(service, checked.state)
   }
   const done = await write()
@@ -1889,6 +1897,7 @@ export async function tvAction(
       { owner: poster.person },
     )
     if (cleaned.exitCode !== 0) return destination('/tv?erro=casa')
+    accessChanged(household)
     return destination(
       householdTechnicalPath(household) +
         (cleaned.output.disconnected ? '&feito=limpos' : ''),
@@ -1898,6 +1907,7 @@ export async function tvAction(
     const result = await engine.run(revokeTv(household, device), {
       owner: poster.person,
     })
+    if (result.exitCode === 0) accessChanged(household)
     return destination(
       result.exitCode === 0
         ? householdTechnicalPath(household) + '&feito=desconectada'
@@ -3287,8 +3297,11 @@ async function convertedAnswer(
     const file = await asPlay(key, () =>
       convertedFile(key, download, AbortSignal.timeout(10_000)),
     )
-    return file ? response(file) : response({ error: 'no_source' }, 404)
-  } catch {
+    if (file) return response(file)
+    outsideFailed('real-debrid', 'converted file', new AnswerError('empty'))
+    return response({ error: 'no_source' }, 404)
+  } catch (error) {
+    outsideFailed('real-debrid', 'converted file', error)
     return response({ error: 'provider_unavailable' }, 502)
   }
 }
@@ -3944,7 +3957,11 @@ const PLAY: Readonly<Record<string, Play>> = {
     return viewingReply(await engine.run(tvSync(token, event)))
   },
   posicao: (engine, token, body) => reportPosition(engine, token, body),
-  explorar: async (engine, token, { person, filters, field, query }) => {
+  explorar: async (
+    engine,
+    token,
+    { person, filters, field, query, ...asked },
+  ) => {
     if (typeof person !== 'string') return invalid()
     const access = await engine.run(tvProfiles(token))
     if (access.exitCode !== 0) return result(access)
@@ -3952,8 +3969,23 @@ const PLAY: Readonly<Record<string, Play>> = {
     if (!profile) return invalid()
     if (profile.locked) return forbidden()
     if (typeof field === 'string' && validLookupQuery(query))
-      return response({ options: await discoveryOptions(engine, field, query) })
+      return response({
+        options: await discoveryOptions(engine, {
+          person,
+          field,
+          query,
+          filters,
+        }),
+      })
     if (!object(filters)) return invalid()
+    if (field === 'tag')
+      return response({
+        tags: await tagMenu(
+          engine,
+          await tagsOf(engine, person, filters),
+          tagsAsked(asked),
+        ),
+      })
     const page = await discovery(engine, person, filters, access.output)
     return discoveryResponse(page)
   },
@@ -4235,10 +4267,20 @@ async function reportPosition(
     chooser,
     progress.duration,
   )
-  return result(
-    await engine.run(report, owner ? { owner: owner.person } : undefined),
+  const saved = await engine.run(
+    report,
+    owner ? { owner: owner.person } : undefined,
   )
+  return leftHousehold(saved) ? response({ error: 'left' }, 401) : result(saved)
 }
+
+/** Whether the Casa itself refused, having taken out who asks (#3373). A
+ * session a restart forgot never gets here: its 401 says nothing of the
+ * Casa, and the film goes on. */
+const leftHousehold = (done: Outcome<unknown>) =>
+  done.exitCode !== 0 &&
+  (done.output.error.code === 'unknown_household' ||
+    done.output.error.reason === 'household_access_ended')
 
 async function watchEpisode(
   engine: Engine,
@@ -5009,6 +5051,7 @@ export async function serveHouseholdLogin(request: Request, action: string) {
       setHouseholdLogin(household, identifier, password),
       { owner: owner.person },
     )
+    if (saved.exitCode === 0) accessChanged(household)
     return sharedRedirect(
       householdTechnicalPath(household) +
         (saved.exitCode === 0 ? '&feito=acesso' : '&erro=acesso'),
@@ -6434,21 +6477,65 @@ function groupResults<T>({
   }
 }
 
-async function discoveryOptions(engine: Engine, field: string, query: string) {
+/** What the tags are read under: her filters, up to the age of whoever
+ * watches with her, and in a group the titles its Recomendação takes. */
+async function tagsOf(
+  engine: Engine,
+  person: string,
+  filters: unknown,
+): Promise<TagsOf> {
+  const { grupo, ...own } = object(filters) ? filters : {}
+  const group = typeof grupo === 'string' && grupo ? grupo.split(',') : []
+  const search = await childSearch(
+    engine,
+    [person, ...group],
+    discoverySearch(own),
+  )
+  if (group.length === 0) return { person, search }
+  const kind = GROUP_KINDS[groupKind(search)]
+  return {
+    person,
+    search,
+    listed: (request) => ({
+      ...request,
+      kind,
+      candidates: true,
+      ...(own.visto !== 'todos' && { person, seen: 'unseen' as const }),
+      include: {
+        ...ofGroupKind(request.include, kind, 'include'),
+        ...(groupAnime(search) && { kinds: ['anime'] }),
+      },
+      exclude: ofGroupKind(request.exclude, kind, 'exclude'),
+    }),
+  }
+}
+
+const tagsAsked = ({ group, limit }: Record<string, unknown>): TagsAsked => ({
+  ...(typeof group === 'string' && { group }),
+  ...(typeof limit === 'number' && { limit }),
+})
+
+type OptionsAsked = {
+  person: string
+  field: string
+  query: string
+  filters: unknown
+}
+
+async function discoveryOptions(
+  engine: Engine,
+  { person, field, query, filters }: OptionsAsked,
+) {
   const lookup = {
     saga: 'sagas',
     compositor: 'composers',
     estudio: 'studios',
   } as const
-  if (field === 'tag') {
-    const tags = await engine.run(searchTags({ query, limit: 8 }))
-    return tags.exitCode === 0
-      ? tags.output.tags.map((t) => ({
-          value: t.name,
-          label: t.label ?? t.name,
-        }))
-      : []
-  }
+  if (field === 'tag')
+    return (
+      (await tagsFound(engine, await tagsOf(engine, person, filters), query)) ??
+      []
+    )
   if (field === 'com') {
     const names = await engine.run(searchCatalog({ query, kinds: ['person'] }))
     return names.exitCode === 0
@@ -6511,13 +6598,24 @@ export async function sharedCount(
 
 export async function sharedOptions(
   request: Request,
-  person: string,
-  field: string,
-  query: string,
+  asked: Omit<OptionsAsked, 'filters'> & {
+    filters?: Record<string, string>
+  },
 ) {
-  return (await discoveryAccess(request, person))
-    ? discoveryOptions(appEngine(), field, query)
-    : []
+  if (!(await discoveryAccess(request, asked.person))) return []
+  return discoveryOptions(appEngine(), { filters: {}, ...asked })
+}
+
+/** Every tag with a title under the Casa's filters, in its group (#3371). */
+export async function sharedTags(
+  request: Request,
+  person: string,
+  filters: Record<string, string>,
+  asked: TagsAsked,
+) {
+  if (!(await discoveryAccess(request, person))) return null
+  const engine = appEngine()
+  return tagMenu(engine, await tagsOf(engine, person, filters), asked)
 }
 
 function castCode({ season, episode }: PlaybackSource) {

@@ -17,7 +17,8 @@ import {
   type TraktItems,
   type TraktSyncPath,
 } from '../sources/Source.ts'
-import { Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+import { releasesIn, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
+import type { OtherReleases } from '../catalog/shown-entry.ts'
 import {
   required,
   savePersonAndSync,
@@ -118,9 +119,10 @@ const writeHolds = (slug: string, holds: readonly Hold[]) =>
 
 const isDue = (hold: Hold, now: number) => Date.parse(hold.due) <= now
 
-const ownSeen = (person: Person, film: string) =>
+/** Her own Já vistos of the film, under any id of its work (#3377). */
+const ownSeen = (person: Person, film: string, { same }: OtherReleases) =>
   Effect.map(items(person, 'seen'), (all) =>
-    all.filter((seen) => seen.target === film),
+    all.filter((seen) => same(seen.target, film)),
   )
 
 /** Deletes her own Já vistos, Nota and logged watches of the film, in one write. */
@@ -141,7 +143,8 @@ export const unseeFilm = (
           `${person.name} viu ${input.film} por ${elsewhere.join(', ')}: isso não se apaga pela página do filme`,
           'seen_elsewhere',
         )
-      const own = yield* ownSeen(person, input.film)
+      const releases = releasesIn(db)
+      const own = yield* ownSeen(person, input.film, releases)
       if (own.length === 0)
         return yield* engineError(
           'unknown_seen',
@@ -154,7 +157,7 @@ export const unseeFilm = (
         (yield* Clock.currentTimeMillis) + Math.max(0, input.undoMs),
       ).toISOString()
       const holds = yield* readHolds(person.slug)
-      const before = holds.find((hold) => hold.film === input.film)
+      const before = holds.find((hold) => releases.same(hold.film, input.film))
       const lines = own.map(seenLine)
       yield* writeHolds(person.slug, [
         ...holds.filter((hold) => hold !== before),
@@ -194,12 +197,13 @@ export const restoreUnseen = (
       const person = yield* resolvePerson(input.person)
       const now = yield* Clock.currentTimeMillis
       const holds = yield* readHolds(person.slug)
-      const hold = holds.find((h) => h.film === input.film)
+      const { same } = releasesIn(db)
+      const hold = holds.find((h) => same(h.film, input.film))
       const seen = hold?.seen.map(seenOfLine) ?? []
       if (
         hold === undefined ||
         isDue(hold, now) ||
-        !seen.every((s): s is Seen => s !== null && s.target === input.film)
+        !seen.every((s): s is Seen => s !== null && same(s.target, input.film))
       )
         return yield* engineError(
           'invalid_usage',
@@ -268,28 +272,37 @@ const claimDue = (slug: string, now: number) =>
     ),
   )
 
-/** What Trakt made of the removal of `film` from her history and ratings. */
+/** The ids her Já vistos of the film had, which are the ones her Trakt has. */
+const heldIds = (hold: Hold) => {
+  const ids = hold.seen.flatMap((line) => seenOfLine(line)?.target ?? [])
+  return ids.length === 0 ? [hold.film] : [...new Set(ids)]
+}
+
+/** What Trakt made of the hold's removal from her history and ratings. */
 const removalOutcome = (
   slug: string,
   name: string,
-  film: string,
+  hold: Hold,
 ): Effect.Effect<
   Pick<UnseenSent, 'sent' | 'warnings'>,
   EngineError | SqliteError,
   TraktServices
 > =>
   Effect.gen(function* () {
+    const { film } = hold
     const connection = yield* TraktAccess
     if (connection === null) return { sent: false }
     const again = yield* (yield* Sqlite).read((db) =>
       db.get(
-        'SELECT 1 FROM ja_vistos WHERE pessoa = ? AND filme_id = ? LIMIT 1',
+        'SELECT 1 FROM ja_vistos WHERE pessoa = ? AND filme_id = shown_title(?) LIMIT 1',
         slug,
         film,
       ),
     )
     if (again !== undefined) return { sent: false }
-    const body: TraktItems = { movies: [{ ids: { imdb: film } }] }
+    const body: TraktItems = {
+      movies: heldIds(hold).map((imdb) => ({ ids: { imdb } })),
+    }
     const posts: TraktSyncPath[] = ['history/remove', 'ratings/remove']
     const warnings = yield* guardTraktSend(FAILED, (warnings) =>
       Effect.gen(function* () {
@@ -332,7 +345,7 @@ export const sendDueUnseen: Effect.Effect<
       sent.push({
         person: slug,
         film: hold.film,
-        ...(yield* removalOutcome(slug, person.name, hold.film)),
+        ...(yield* removalOutcome(slug, person.name, hold)),
       })
   }
   return { sent, next }

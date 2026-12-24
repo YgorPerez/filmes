@@ -9,6 +9,7 @@ import type { TriState } from './filter-cycle.ts'
 import type { ExploreChrome, QuickChipId } from './explore-chrome.ts'
 import { GALLERY_PARAMS } from './filter-fields.ts'
 import { singleKind } from './kind-choices.ts'
+import { asOn, optionOf } from './option-names.ts'
 import { clearGallery } from './title-search.ts'
 
 // What Filtros knows of one filter, on every client (#2770, spec #2709 D7;
@@ -127,11 +128,12 @@ export function facetValues(
   const { included, excluded } = chosen(group, filters)
   const on = new Set(included)
   const off = new Set(excluded)
-  const options = new Map(group.options.map((o) => [o.value, o.label] as const))
+  const listed = asOn(group.options, [...included, ...excluded])
+  const options = new Map(listed.map((o) => [o.value, o.label] as const))
   for (const o of found)
     if (!options.has(o.value)) options.set(o.value, o.label)
   for (const v of [...included, ...excluded])
-    if (!options.has(v)) options.set(v, v)
+    if (!options.has(v)) options.set(v, optionOf(listed, v)?.label ?? v)
   return [...options]
     .filter(
       ([value]) => !(filters.grupo && group.key === 'nota' && value === '6'),

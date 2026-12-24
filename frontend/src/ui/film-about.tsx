@@ -3,7 +3,7 @@ import { SECTION_IDS } from './film-sections'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { FilmCover } from './ds/film-cover'
-import type { TitleAbout } from '@filmes/finder/title-page'
+import { TITLE_PAGE, type TitleAbout } from '@filmes/finder/title-page'
 import { type WatchOffers as WatchProviders } from '@filmes/finder/watch-offers'
 import { useId, useState } from 'react'
 import {
@@ -15,6 +15,24 @@ import { WatchFoot } from './watch-foot'
 import { ServiceLogo } from './explore-tabs'
 import type { FilmPage, RelatedFilm } from '@filmes/engine'
 import { titlePath } from '#/content/paths'
+
+/** The same work under its other IMDb id (#3377): the other release, or the original from its page. */
+export function OtherRelease({
+  page: { otherRelease, kind },
+}: {
+  page: Pick<FilmPage, 'otherRelease' | 'kind'>
+}) {
+  return (
+    otherRelease && (
+      <AppLink
+        href={titlePath(otherRelease.id, kind)}
+        className={`${buttonClass({ variant: 'quiet' })} -mx-2 self-start`}
+      >
+        {TITLE_PAGE.otherRelease(otherRelease)}
+      </AppLink>
+    )
+  )
+}
 
 /** The film elsewhere: its trailer, the IMDb and, for a film, Letterboxd. */
 export function FilmLinks({

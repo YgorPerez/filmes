@@ -3,8 +3,20 @@ package cloud.temestudo.finder
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.net.Uri
+import androidx.media3.common.C
+import androidx.media3.common.util.MediaFormatUtil
+import androidx.media3.datasource.FileDataSource
+import androidx.media3.exoplayer.MediaExtractorCompat
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.muxer.BufferInfo
+import androidx.media3.muxer.Mp4Muxer
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.ByteBuffer
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -19,8 +31,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowMediaMetadataRetriever
-import org.robolectric.shadows.util.DataSource
 
 /** Frames of a plain colour, one per time asked; [failing] reads fail. */
 internal class FakeFrames(var failing: Boolean = false) : FrameReaders {
@@ -113,33 +123,106 @@ class SeekThumbnailsTest {
         assertEquals(2, folder.root.listFiles()!!.count { it.isDirectory })
     }
 
-    @Test fun theDevicesRetrieverReadsADownloadAndScalesItsFrame() {
-        val file = "/downloads/film.mp4"
-        val frame = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
-        ShadowMediaMetadataRetriever.addScaledFrame(DataSource.toDataSource(file), 35_000_000L,
-            320, 180, Bitmap.createScaledBitmap(frame, 320, 180, false))
-        RetrieverReaders.open(file) { false }.use { reader ->
-            val read = reader.frame(35_000, 320)!!
-            assertEquals(320, read.width)
-            assertEquals(180, read.height)
+    private val film = SeekThumbnailsTest::class.java.classLoader!!.getResourceAsStream("embedded-en.mkv")!!.readBytes()
+
+    /** The film over HTTP by ranges, until it is [gone]. */
+    private fun serve(server: MockWebServer, bytes: ByteArray, gone: () -> Boolean = { false }): String {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                if (gone()) return MockResponse().setResponseCode(502)
+                val (start, end) = request.getHeader("Range")!!.removePrefix("bytes=").split("-").map(String::toInt)
+                val part = bytes.copyOfRange(start, minOf(end + 1, bytes.size))
+                return MockResponse().setResponseCode(206).setBody(Buffer().write(part))
+                    .setHeader("Content-Range", "bytes $start-${start + part.size - 1}/${bytes.size}")
+            }
+        }
+        return server.url("/film.mkv").toString()
+    }
+
+    /** A film whose key frame at 10 s is far past the first bytes read. */
+    private fun longFilm(): ByteArray {
+        val file = File(folder.root, "long.mp4")
+        val short = File(folder.root, "short.mkv").apply { writeBytes(film) }
+        val extractor = MediaExtractorCompat(DefaultExtractorsFactory(), FileDataSource.Factory())
+        extractor.setDataSource(Uri.fromFile(short), 0)
+        val video = MediaFormatUtil.createFormatFromMediaFormat(extractor.getTrackFormat(0))
+        extractor.release()
+        Mp4Muxer.Builder(FileOutputStream(file)).build().use { muxer ->
+            val track = muxer.addTrack(video)
+            for (second in listOf(0L, 10L)) {
+                val sample = byteArrayOf(0, 0, 0, 1, 0x65) + ByteArray(400_000) { 1 }
+                muxer.writeSampleData(track, ByteBuffer.wrap(sample), BufferInfo(second * 1_000_000, sample.size, C.BUFFER_FLAG_KEY_FRAME))
+            }
+        }
+        return file.readBytes()
+    }
+
+    /** What the device is given to decode: the samples of the file's only track. */
+    private fun samples(file: File): List<Pair<Int, ByteArray>> {
+        val extractor = MediaExtractorCompat(DefaultExtractorsFactory(), FileDataSource.Factory())
+        try {
+            extractor.setDataSource(Uri.fromFile(file), 0)
+            assertEquals(1, extractor.trackCount)
+            assertEquals("video/avc", extractor.getTrackFormat(0).getString(MediaFormat.KEY_MIME))
+            extractor.selectTrack(0)
+            return buildList {
+                while (extractor.sampleTime >= 0) {
+                    val bytes = ByteBuffer.allocate(extractor.sampleSize.toInt())
+                    extractor.readSampleData(bytes, 0)
+                    add(extractor.sampleFlags to bytes.array())
+                    extractor.advance()
+                }
+            }
+        } finally {
+            extractor.release()
+        }
+    }
+
+    /** #3410: the device decodes a whole local file with one key frame, never the film's own source. */
+    @Test fun theDeviceIsGivenOneKeyFrameInAFileOfItsOwn() {
+        val given = mutableListOf<File>()
+        val decoded = mutableListOf<List<Pair<Int, ByteArray>>>()
+        val readers = KeyFrameReaders { file, width ->
+            given += file
+            decoded += samples(file)
+            Bitmap.createBitmap(width, 180, Bitmap.Config.ARGB_8888)
+        }
+        val download = File(folder.root, "50% #1.mkv").apply { writeBytes(film) }
+        MockWebServer().use { server ->
+            for (source in listOf(download.path, serve(server, film))) {
+                readers.open(source) { false }.use { assertEquals(320, it.frame(0, 320)!!.width) }
+            }
+        }
+        for (file in decoded) {
+            assertEquals(1, file.size)
+            assertEquals(MediaExtractor.SAMPLE_FLAG_SYNC, file[0].first and MediaExtractor.SAMPLE_FLAG_SYNC)
+        }
+        assertArrayEquals(decoded[0][0].second, decoded[1][0].second)
+        assertTrue(given.none { it.exists() })
+    }
+
+    /** #3410: the end of the reading ends the work too, whether the player closed or the source was lost. */
+    @Test fun aSourceThatGoesAwayGivesTheDeviceNothing() {
+        for (closed in listOf(true, false)) MockWebServer().use { server ->
+            var over = false
+            val readers = KeyFrameReaders { _, _ -> throw AssertionError("nothing to decode") }
+            val url = serve(server, longFilm()) { over && !closed }
+            readers.open(url) { over && closed }.use { reader ->
+                over = true
+                val before = server.requestCount
+                repeat(3) { assertNull(reader.frame(10_000, 320)) }
+                assertTrue(server.requestCount <= before + 1)
+            }
+            assertThrows(IOException::class.java) { readers.open(url) { over } }
         }
     }
 
     /** #2709: Android killed the app in the background, its retriever still waiting for bytes nobody would send. */
-    @Test fun onceStoppedOrOutOfReachTheFileEndsForTheRetriever() {
+    @Test fun onceStoppedOrOutOfReachTheFileEnds() {
         val film = ByteArray(300_000) { (it % 251).toByte() }
         var gone = false
         MockWebServer().use { server ->
-            server.dispatcher = object : Dispatcher() {
-                override fun dispatch(request: RecordedRequest): MockResponse {
-                    if (gone) return MockResponse().setResponseCode(502)
-                    val (start, end) = request.getHeader("Range")!!.removePrefix("bytes=").split("-").map(String::toInt)
-                    val part = film.copyOfRange(start, minOf(end + 1, film.size))
-                    return MockResponse().setResponseCode(206).setBody(Buffer().write(part))
-                        .setHeader("Content-Range", "bytes $start-${start + part.size - 1}/${film.size}")
-                }
-            }
-            val url = server.url("/film.mkv").toString()
+            val url = serve(server, film) { gone }
             var stopped = false
             fun RangeSource.read(at: Int, size: Int = 1_000) = ByteArray(size).let { it.copyOf(maxOf(0, readAt(at.toLong(), it, 0, size))) }
             val source = RangeSource(url, OkHttpClient()) { stopped }

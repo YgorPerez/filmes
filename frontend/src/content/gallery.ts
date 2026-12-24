@@ -87,22 +87,25 @@ export const readExploreLanding = createServerFn({ method: 'GET' })
     return { gallery, arrivals, sessions }
   })
 
+/** The filters, and in the rating mode whom they are about. */
+const countAsked = (value: unknown) => {
+  const { search, pessoa } = (value ?? {}) as {
+    search?: unknown
+    pessoa?: unknown
+  }
+  return {
+    search: gallerySearch((search ?? {}) as Record<string, unknown>),
+    ...(typeof pessoa === 'string' &&
+      /^[a-z0-9][a-z0-9-]{0,63}$/.test(pessoa) && { pessoa }),
+  }
+}
+
 /** How many films the Galeria's filters leave (#989), for the filter
  * sheet's button as she taps: about `pessoa` in the rating mode, the
  * logged-in Dono otherwise, and with no Dono as a visitor (#2061). */
 export const readGalleryCount = createServerFn({ method: 'GET' })
   .middleware([ownerMiddleware])
-  .validator((value: unknown) => {
-    const { search, pessoa } = (value ?? {}) as {
-      search?: unknown
-      pessoa?: unknown
-    }
-    return {
-      search: gallerySearch((search ?? {}) as Record<string, unknown>),
-      ...(typeof pessoa === 'string' &&
-        /^[a-z0-9][a-z0-9-]{0,63}$/.test(pessoa) && { pessoa }),
-    }
-  })
+  .validator(countAsked)
   .handler(async ({ context, data }) => {
     const { appGalleryCount, appVisitorGalleryCount } =
       await import('#/platform/people')
@@ -111,6 +114,47 @@ export const readGalleryCount = createServerFn({ method: 'GET' })
       return appVisitorGalleryCount(data.search)
     }
     return appGalleryCount(context.owner.person, data.search, data.pessoa)
+  })
+
+const filtersAsked = (value: unknown) => {
+  const { query, group, limit } = (value ?? {}) as {
+    query?: unknown
+    group?: unknown
+    limit?: unknown
+  }
+  return {
+    ...countAsked(value),
+    query: searchParam(query) ?? '',
+    ...(typeof group === 'string' && /^[a-z]{1,20}$/.test(group) && { group }),
+    ...(Number.isInteger(limit) && { limit: Number(limit) }),
+  }
+}
+
+/** Every tag with a title under the filters she has on, in its group
+ * (#3371), as the count reads them. */
+export const readTagMenu = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(filtersAsked)
+  .handler(async ({ context, data }) => {
+    const { appTagMenu } = await import('#/platform/people')
+    const { search, pessoa, query: _, ...asked } = data
+    const person = context.owner?.person ?? null
+    const menu = await appTagMenu({ person, search, subject: pessoa }, asked)
+    if (!menu) throw new Error('unavailable')
+    return menu
+  })
+
+/** The tags a search in Filtros finds, under the same filters. */
+export const readTagsFound = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator(filtersAsked)
+  .handler(async ({ context, data }) => {
+    const { appTagsFound } = await import('#/platform/people')
+    const person = context.owner?.person ?? null
+    const { search, pessoa, query } = data
+    const found = await appTagsFound({ person, search, subject: pessoa }, query)
+    if (!found) throw new Error('unavailable')
+    return found
   })
 
 /** The open Sessions where the logged-in Dono is a Presente, for the

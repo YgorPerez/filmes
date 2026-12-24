@@ -6,12 +6,34 @@ import {
   engineError,
 } from '../runtime/EngineError.ts'
 import { num, text, LINK_PREDICATE, numOrNull } from '../sqlite/row.ts'
-import { Sqlite, type SqliteError, type Connection } from '../sqlite/Sqlite.ts'
+import { originOptions, type OriginOption } from './origins.ts'
+import {
+  Sqlite,
+  type SqliteError,
+  type Connection,
+  otherReleases,
+} from '../sqlite/Sqlite.ts'
+import { isShownSql } from './shown-entry.ts'
 import { searchEntities, titleClause } from './search.ts'
 import { cachedRead, type ResultCache, Run } from '../runtime/Run.ts'
 import { visibleFilmList } from '../social/lists.ts'
 import { resolvePerson } from '../people/people.ts'
-import { popularTags, readMoods } from '../recommendation/preferences.ts'
+import { searchKey } from './search-key.ts'
+import { genreFilms, passing } from './tag-films.ts'
+import {
+  backsAny,
+  groupedTags,
+  readTagGroups,
+  type GroupedTag,
+  type BrowseTagGroup,
+} from './tag-groups.ts'
+import {
+  popularTags,
+  readMoods,
+  tagMatch,
+  tagsNamed,
+  type TagMatch,
+} from '../recommendation/preferences.ts'
 import { titleKindOf, titleKindSql, type TitleKindMark } from './title-kind.ts'
 import type { Tmdb } from '../sources/Tmdb.ts'
 import type { DataStore } from '../data/DataStore.ts'
@@ -293,8 +315,8 @@ export interface BrowseOption {
 
 export interface BrowseOptions extends ShelfOptions {
   readonly genres: ReadonlyArray<BrowseOption>
-  readonly countries: ReadonlyArray<BrowseOption>
-  readonly languages: ReadonlyArray<BrowseOption>
+  readonly countries: ReadonlyArray<OriginOption>
+  readonly languages: ReadonlyArray<OriginOption>
   /** The Climas' names, in `moods.toml`'s order (#557). */
   readonly moods: ReadonlyArray<string>
   /** The streaming services the filter offers (#559). */
@@ -436,8 +458,9 @@ function filtersOf(
       where.push(`${not}(${ON_WATCHLIST})`)
       params.push(person, person)
     }
-  // A request with no filter at all still has a WHERE.
-  return { where: where.length > 0 ? where : ['TRUE'], params }
+  // Last, so only the titles the filters keep are tested; and a request with no filter at all still has a WHERE.
+  where.push(isShownSql('f.id'))
+  return { where, params }
 }
 
 /** The offer types are of their list (#1177). */
@@ -993,7 +1016,8 @@ const whereOf = (request: BrowseRequest, person: string | null) =>
     if (request.filmList !== undefined) {
       const list = yield* visibleFilmList(request.filmList)
       where.push('f.id IN (SELECT value FROM json_each(?))')
-      params.push(JSON.stringify(list.items.map((item) => item.film)))
+      const { shown } = yield* otherReleases
+      params.push(JSON.stringify(list.items.map((item) => shown(item.film))))
     }
     const services: ServiceFilter | null =
       lists.services === null || request.offerTypes === undefined
@@ -1094,6 +1118,23 @@ export interface BrowseCountRequest extends Omit<
   readonly candidates?: boolean
 }
 
+/** What the count reads: the filters, with their floors. */
+const countedWhere = (
+  request: BrowseCountRequest,
+  sort: BrowseSort,
+  person: string | null,
+) =>
+  Effect.gen(function* () {
+    const { where, params } = yield* whereOf(request, person)
+    yield* ratingFloor(sort, request, where, params)
+    if (request.candidates === true) {
+      const { catalog } = (yield* Environment).weights
+      where.push('f.votos >= ?', '(f.nota_imdb IS NULL OR f.nota_imdb >= ?)')
+      params.push(catalog.min_votes, catalog.min_imdb_rating)
+    }
+    return { where, params }
+  })
+
 /** How many titles pass the filters, for the live count of the filter
  * sheet (#988): the Galeria's `total`, which leaves the streaming filter
  * out, as it is asked film by film; under the Nota do IMDb order, with its
@@ -1108,13 +1149,7 @@ const computeBrowseCount = (
   Sqlite | DataStore | Environment | Run
 > =>
   Effect.gen(function* () {
-    const { where, params } = yield* whereOf(request, person)
-    yield* ratingFloor(sort, request, where, params)
-    if (request.candidates === true) {
-      const { catalog } = (yield* Environment).weights
-      where.push('f.votos >= ?', '(f.nota_imdb IS NULL OR f.nota_imdb >= ?)')
-      params.push(catalog.min_votes, catalog.min_imdb_rating)
-    }
+    const { where, params } = yield* countedWhere(request, sort, person)
     return { total: yield* countOf(where, params) }
   })
 
@@ -1158,22 +1193,11 @@ const computeBrowseOptions: Effect.Effect<
         const genres = yield* options(
           db,
           `SELECT genero AS id, genero AS rotulo, count(DISTINCT filme_id) AS n
-           FROM generos_imdb GROUP BY genero`,
+           FROM generos_imdb WHERE ${isShownSql('filme_id')} GROUP BY genero`,
           (row) => genreInPortuguese(row.id),
         )
-        const countries = yield* options(
-          db,
-          `SELECT c.id, coalesce(r.pt, e.rotulo) AS rotulo, c.n
-           FROM (SELECT country_id AS id, count(*) AS n
-                 FROM main_countries GROUP BY country_id) c
-           JOIN entidades e ON e.id = c.id
-           LEFT JOIN rotulos_wikidata r ON r.item = c.id`,
-        )
-        const languages = yield* options(
-          db,
-          `SELECT idioma_id AS id, min(rotulo) AS rotulo, count(DISTINCT filme_id) AS n
-           FROM idiomas_originais GROUP BY idioma_id`,
-        )
+        const countries = yield* originOptions(db, 'countries')
+        const languages = yield* originOptions(db, 'languages')
         const shelves = yield* shelfOptions(db)
         return { genres, countries, languages, ...shelves }
       }),
@@ -1182,24 +1206,29 @@ const computeBrowseOptions: Effect.Effect<
   return { ...counted, moods, services }
 })
 
+/** Whether the filters look at what a Pessoa saw or keeps. */
+const readsPerson = (request: BrowseRequest) =>
+  request.seen !== undefined ||
+  request.onWatchlist === true ||
+  request.notOnWatchlist === true
+
 // Resolve the filter once so the SQL and the cache follow the same Pessoa, including aliases and the default Dono
 // when there is no login.
 const browseRead = <A, R>(
-  name: 'browseCatalog' | 'browseCount',
+  name: 'browseCatalog' | 'browseCount' | 'browseTags' | 'findTags',
   request: BrowseRequest,
   compute: (
     page: BrowseWindow,
     person: string | null,
   ) => Effect.Effect<A, EngineError | SqliteError, R>,
+  /** What the read depends on besides the request. */
+  asked: string | null = null,
 ) =>
   Effect.gen(function* () {
     const page = yield* checked(request)
-    const person =
-      request.seen !== undefined ||
-      request.onWatchlist === true ||
-      request.notOnWatchlist === true
-        ? (yield* resolvePerson(request.person ?? 'dono')).slug
-        : null
+    const person = readsPerson(request)
+      ? (yield* resolvePerson(request.person ?? 'dono')).slug
+      : null
     const read = compute(page, person)
     // The prediction store has its own generation key (#1703).
     if (name === 'browseCatalog' && page.sort === 'predicted')
@@ -1207,7 +1236,7 @@ const browseRead = <A, R>(
     const social = request.filmList !== undefined
     return yield* cachedRead(
       name,
-      request,
+      asked === null ? request : [request, asked],
       {
         perViewer: social || person !== null,
         scope: {
@@ -1240,10 +1269,138 @@ export const browseOptions = cachedRead(
   computeBrowseOptions,
 )
 
+export interface BrowseTagsRequest extends BrowseCountRequest {
+  /** Only this group (`BrowseTagGroup.id`). */
+  readonly group?: string
+  /** At most this many tags of each group; `BROWSE_TAGS_LIMIT` when
+   * absent. */
+  readonly limit?: number
+}
+
+export interface BrowseTags {
+  /** How many tags the groups have. */
+  readonly total: number
+  /** The most used of all. */
+  readonly top: ReadonlyArray<GroupedTag>
+  readonly groups: ReadonlyArray<BrowseTagGroup>
+}
+
+export const BROWSE_TAGS_LIMIT = 12
+const BROWSE_TAGS_MAX = 2000
+
+const without = (filter: ListFilter | undefined): ListFilter => {
+  const { tags: _, ...rest } = filter ?? {}
+  return rest
+}
+
+/** Reads the tags of the titles that pass the filters but the tags' own,
+ * kept by the filters and `asked`. */
+const readWithoutTags = <A, R>(
+  name: 'browseTags' | 'findTags',
+  request: BrowseCountRequest,
+  asked: string | null,
+  read: (
+    db: Connection,
+    passes: Uint8Array,
+  ) => Effect.Effect<A, EngineError | SqliteError, R>,
+) => {
+  const filters: BrowseCountRequest = {
+    ...request,
+    include: without(request.include),
+    exclude: without(request.exclude),
+  }
+  return browseRead(
+    name,
+    filters,
+    ({ sort }, person) =>
+      Effect.gen(function* () {
+        const { where, params } = yield* countedWhere(filters, sort, person)
+        return yield* (yield* Sqlite).read((db) =>
+          Effect.flatMap(passing(db, where, params), (passes) =>
+            read(db, passes),
+          ),
+        )
+      }),
+    asked,
+  )
+}
+
+export interface FindTagsRequest extends BrowseCountRequest {
+  readonly query: string
+}
+
+/** How many tags a search in Filtros gives. */
+const FOUND_TAGS = 12
+
+/** `findTags`: the tags whose English name or pt-BR label has the query,
+ * as `searchTags` finds them, but only with a title that passes the other
+ * filters (#3371). None under 2 letters. */
+export const findTags = ({ query, ...request }: FindTagsRequest) =>
+  Effect.gen(function* () {
+    const key = searchKey(query)
+    if (key.length < 2) return []
+    return yield* readWithoutTags('findTags', request, key, (db, passes) =>
+      Effect.gen(function* () {
+        const found: TagMatch[] = []
+        const named = yield* tagsNamed(db, key)
+        for (let at = 0; at < named.length; at += FOUND_TAGS) {
+          const some = named.slice(at, at + FOUND_TAGS)
+          found.push(...(yield* backsAny(db, some, passes)).map(tagMatch))
+          if (found.length >= FOUND_TAGS) break
+        }
+        return found.slice(0, FOUND_TAGS)
+      }),
+    )
+  })
+
+/** `browseTags`: every tag with a title that passes the other filters, in
+ * the groups of `config/tag_groups.toml` (#3371). The tags on do not
+ * count, so she sees the others she could choose. */
+export const browseTags = ({
+  group,
+  limit = BROWSE_TAGS_LIMIT,
+  ...request
+}: BrowseTagsRequest = {}) =>
+  Effect.gen(function* () {
+    if (!Number.isInteger(limit) || limit < 1 || limit > BROWSE_TAGS_MAX)
+      return yield* invalid(
+        `o limite das tags de um grupo vai de 1 a ${BROWSE_TAGS_MAX}`,
+      )
+    if (group !== undefined) {
+      const known = (yield* readTagGroups).map(({ id }) => id)
+      if (!known.includes(group))
+        return yield* invalid(`o grupo de tags é um de: ${known.join(', ')}`)
+    }
+    const groups = yield* readWithoutTags(
+      'browseTags',
+      request,
+      null,
+      (db, passes) =>
+        Effect.gen(function* () {
+          const { genres, awards, curatedLists } = yield* browseOptions
+          return yield* groupedTags(
+            db,
+            passes,
+            [...genres, ...awards, ...curatedLists].map(({ label }) => label),
+          )
+        }),
+    )
+    return {
+      total: groups.reduce((n, { total }) => n + total, 0),
+      top: groups
+        .flatMap(({ tags }) => tags.slice(0, BROWSE_TAGS_LIMIT))
+        .sort((a, b) => b.films - a.films)
+        .slice(0, BROWSE_TAGS_LIMIT),
+      groups: groups
+        .filter(({ id }) => group === undefined || id === group)
+        .map((each) => ({ ...each, tags: each.tags.slice(0, limit) })),
+    } satisfies BrowseTags
+  })
+
 /** What the first Explorar and the filter sheet's live count read first,
  * read once as the app starts (#1085): the options of the Galeria and the
- * tags its first page offers (#3168), both kept by the file, and a count
- * over the whole Catálogo, which brings `filmes` into the page cache. The
+ * tags its first page offers (#3168), both kept by the file, the titles of
+ * each genre, which a search of tags reads (#3371), and a count over the whole Catálogo, which brings `filmes` into the page cache. The
  * first Dono after a restart then reads warm pages instead of the disk.
  * The tags' count reads millions of rows and holds the event loop: left to
  * the first Explorar, it took 6 to 19 s of the VPS's one vCPU, for every
@@ -1251,5 +1408,6 @@ export const browseOptions = cachedRead(
 export const warmGallery = Effect.gen(function* () {
   yield* browseOptions
   yield* popularTags()
+  yield* (yield* Sqlite).read(genreFilms)
   yield* browseCount({})
 })

@@ -1,3 +1,4 @@
+import { outsideLog } from '../../test/outside-log'
 import {
   describe,
   expect,
@@ -1124,11 +1125,13 @@ describe('auth', () => {
 
   describe('the Google login, refusing', () => {
     it('refuses an email Google has not verified', async () => {
+      const lines = outsideLog()
       const { login, setIdentity } = setup()
       setIdentity({ email: 'bruno@example.org', email_verified: false })
       expect((await login())!.headers.get('location')).toBe(
         '/entrar?recusa=google',
       )
+      expect(lines()).toEqual(['outside: google identity: empty'])
     })
 
     it("refuses an identity without Google's id", async () => {
@@ -1140,11 +1143,13 @@ describe('auth', () => {
     })
 
     it('says Google failed when it does not answer', async () => {
+      const lines = outsideLog()
       const { login, setIdentity } = setup()
       setIdentity('down')
       expect((await login())!.headers.get('location')).toBe(
         '/entrar?recusa=google',
       )
+      expect(lines()).toEqual(['outside: google token: failed'])
     })
 
     it('uses an attempt once, and only in the browser that started it', async () => {

@@ -698,6 +698,7 @@ function Shelf({
       : (place.tall(row.key) ?? shelfCardWidth(width, tv) * 1.5 + SHELF_WORDS),
   )
   const spot = useRef<{ y: number; height: number }>(undefined)
+  const whole = useRef<ViewNode>(null)
   // The card the focus lands on stays: the page is not there yet.
   const shown = away === undefined || !!landing
   const look = (offset: number) => {
@@ -713,6 +714,7 @@ function Shelf({
   useEffect(() => page.watch((offset) => follow(offset)), [page])
   return (
     <View
+      ref={whole}
       className="gap-1.5"
       style={!shown && { height: away }}
       onLayout={({ nativeEvent: { layout } }) => {
@@ -734,7 +736,17 @@ function Shelf({
         )}
         track={(cards) => cards}
       >
-        {shown && <ShelfTrack row={row} {...track} />}
+        {shown && (
+          <ShelfTrack
+            row={row}
+            {...track}
+            bring={() => {
+              // With its heading: Android brings the card alone, and on the
+              // way up the heading stayed above the page (#3373).
+              if (tv && whole.current) page.bring(whole.current, 0)
+            }}
+          />
+        )}
       </CinemaRow>
     </View>
   )
@@ -756,7 +768,11 @@ function ShelfTrack({
   marks,
   select,
   resume,
-}: TrackProps) {
+  bring,
+}: TrackProps & {
+  /** Brings the whole shelf onto the page. */
+  bring: () => void
+}) {
   const { width } = useViewport()
   const [along] = useState(() => place.along(row.key))
   // Once the card has had the focus it asks for it no more: a new order of the
@@ -780,7 +796,7 @@ function ShelfTrack({
     const offset = place.along(row.key)
     setLast((was) => cardsNear({ ...size, offset }, was))
   }
-  return (
+  const line = (
     <ScrollView
       horizontal
       contentOffset={{ x: along, y: 0 }}
@@ -832,6 +848,7 @@ function ShelfTrack({
                 width={card}
                 focus={(node) => {
                   page.rest(node)
+                  bring()
                   here()
                 }}
                 press={go(plays ? resume : select)}
@@ -842,6 +859,9 @@ function ShelfTrack({
       })}
     </ScrollView>
   )
+  // Right on the last card stays there: it went to a card of another shelf that
+  // is further to the side (#3373).
+  return tv ? <TVFocusGuideView trapFocusRight>{line}</TVFocusGuideView> : line
 }
 
 export function Catalog({

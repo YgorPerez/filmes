@@ -26,7 +26,14 @@ import {
 import { Run } from '../runtime/Run.ts'
 import { claimedSet, followAcross } from '../social/profile.ts'
 import { profileApproval } from '../people/profile-approval.ts'
-import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
+import {
+  type Connection,
+  otherReleases,
+  releasesIn,
+  type SqliteError,
+  Sqlite,
+} from '../sqlite/Sqlite.ts'
+import type { OtherReleases } from '../catalog/shown-entry.ts'
 import {
   collectionFile,
   readHouseholdOffers,
@@ -639,6 +646,16 @@ const memberOf = (h: Household, dono: Person, person: string | undefined) =>
     return found
   })
 
+/** The Lista da Casa with each work once, as its entry shown (#3377) and as it went on the list first. */
+const listShown = (h: Household, { shown }: OtherReleases) => {
+  const list = new Map<string, Household['list'][number]>()
+  for (const entry of h.list) {
+    const film = shown(entry.film)
+    if (!list.has(film)) list.set(film, { ...entry, film })
+  }
+  return [...list.values()]
+}
+
 const listOf = (
   h: Household,
 ): Effect.Effect<
@@ -650,17 +667,18 @@ const listOf = (
     const names = new Map(
       (yield* readPeople).map((p) => [p.slug, p.name] as const),
     )
+    const list = listShown(h, yield* otherReleases)
     const rows = yield* (yield* Sqlite).read((db) =>
       db.all(
         `SELECT id, ${displayTitleSql('filmes')} AS titulo, ano FROM filmes
           WHERE id IN (SELECT value FROM json_each(?))`,
-        JSON.stringify(h.list.map((e) => e.film)),
+        JSON.stringify(list.map((e) => e.film)),
       ),
     )
     const films = new Map(rows.map((row) => [text(row, 'id'), row]))
     return {
       household: h.slug,
-      films: h.list.toReversed().map((e) => {
+      films: list.toReversed().map((e) => {
         const row = films.get(e.film)
         const year = row?.['ano']
         return {
@@ -712,10 +730,11 @@ export const addToHouseholdList = (
     const h = yield* change(
       input.household,
       `listar ${input.film} em`,
-      (h, dono) =>
+      (h, dono, db) =>
         Effect.gen(function* () {
           const by = yield* memberOf(h, dono, input.person)
-          if (h.list.some((e) => e.film === input.film)) return h
+          const { same } = releasesIn(db)
+          if (h.list.some((e) => same(e.film, input.film))) return h
           const added: Household = {
             ...h,
             list: [
@@ -739,13 +758,14 @@ export const removeFromHouseholdList = (
     const h = yield* change(
       input.household,
       `deslistar ${input.film} de`,
-      (h, dono) =>
+      (h, dono, db) =>
         Effect.gen(function* () {
           yield* memberOf(h, dono, input.person)
-          if (!h.list.some((e) => e.film === input.film)) return h
+          const { same } = releasesIn(db)
+          if (!h.list.some((e) => same(e.film, input.film))) return h
           const removed = {
             ...h,
-            list: h.list.filter((e) => e.film !== input.film),
+            list: h.list.filter((e) => !same(e.film, input.film)),
           }
           yield* writeHousehold(removed)
           return removed
@@ -759,7 +779,11 @@ export const removeFromHouseholdList = (
  * Session already belongs to the Casa. */
 export const householdListFilms = (
   household: string,
-): Effect.Effect<ReadonlyMap<string, string>, EngineError, DataStore> =>
+): Effect.Effect<
+  ReadonlyMap<string, string>,
+  EngineError | SqliteError,
+  DataStore | Sqlite
+> =>
   Effect.gen(function* () {
     const h = yield* readHouseholdFile(household)
     if (h === null || h.list.length === 0) return new Map()
@@ -767,7 +791,9 @@ export const householdListFilms = (
       (yield* readPeople).map((p) => [p.slug, p.name] as const),
     )
     return new Map(
-      h.list.map((e) => [e.film, presenteName(e.addedBy, names)] as const),
+      listShown(h, yield* otherReleases).map(
+        (e) => [e.film, presenteName(e.addedBy, names)] as const,
+      ),
     )
   })
 
@@ -811,10 +837,11 @@ export const householdSeen = (input: {
     )
     const rows = yield* (yield* Sqlite).read((db) =>
       db.all(
-        `SELECT filme_id, pessoa, max(data) AS data FROM ja_vistos
-          WHERE filme_id IN (SELECT value FROM json_each(?1))
-            AND pessoa IN (SELECT value FROM json_each(?2))
-          GROUP BY filme_id, pessoa`,
+        `SELECT asked.value AS filme_id, pessoa, max(data) AS data
+           FROM json_each(?1) asked
+           JOIN ja_vistos ON filme_id = shown_title(asked.value)
+          WHERE pessoa IN (SELECT value FROM json_each(?2))
+          GROUP BY asked.value, pessoa`,
         JSON.stringify(films),
         JSON.stringify(h.members),
       ),
@@ -864,7 +891,7 @@ export const wantedFilms = (household: Household) =>
                ${WANTED}
                  AND w.pessoa IN (SELECT value FROM json_each(?1))
                UNION ALL
-               SELECT NULL, value FROM json_each(?2)
+               SELECT DISTINCT NULL, shown_title(value) FROM json_each(?2)
              ) x JOIN filmes f ON f.id = x.filme_id
             ORDER BY f.id, x.pessoa`,
           JSON.stringify(household.members),
@@ -1103,6 +1130,18 @@ export interface CollectionJson {
   readonly films: ReadonlyArray<CollectionFilmJson>
 }
 
+/** The Coleção with each work once, as its entry shown (#3377). */
+const collectionShown = (
+  stored: StoredCollection,
+  { shown }: OtherReleases,
+): StoredCollection => {
+  const films = new Map<string, StoredCollection[number]>()
+  for (const { film, format } of stored)
+    if (!films.has(shown(film)))
+      films.set(shown(film), { film: shown(film), format })
+  return [...films.values()]
+}
+
 /** The films with their title and year; one the Catálogo lacks is left
  * out. */
 const collectionJson = (
@@ -1111,7 +1150,7 @@ const collectionJson = (
   stored: StoredCollection,
 ): Effect.Effect<CollectionJson, SqliteError> =>
   Effect.map(
-    Effect.forEach(stored, ({ film, format }) =>
+    Effect.forEach(collectionShown(stored, db.releases()), ({ film, format }) =>
       Effect.map(
         db.get(
           `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
@@ -1224,8 +1263,11 @@ export const addToCollection = (input: AddToCollectionInput) =>
               `'${input.film}' não está no Catálogo`,
             )
           const entry = { film: input.film, format: input.format }
-          return films.some((f) => f.film === input.film)
-            ? films.map((f) => (f.film === input.film ? entry : f))
+          const { same } = db.releases()
+          return films.some((f) => same(f.film, input.film))
+            ? films.map((f) =>
+                same(f.film, input.film) ? { ...entry, film: f.film } : f,
+              )
             : [...films, entry]
         }),
     )
@@ -1237,8 +1279,10 @@ export const removeFromCollection = (input: {
   readonly household: string
   readonly film: string
 }) =>
-  changeCollection(input.household, `coleção -${input.film} de`, (films) =>
-    Effect.succeed(films.filter((f) => f.film !== input.film)),
+  changeCollection(input.household, `coleção -${input.film} de`, (films, db) =>
+    Effect.succeed(
+      films.filter((f) => !db.releases().same(f.film, input.film)),
+    ),
   )
 
 // A Casa's Serviços (#494): the streaming services of Brazil it has, TMDB provider ids, which Só o que temos reads

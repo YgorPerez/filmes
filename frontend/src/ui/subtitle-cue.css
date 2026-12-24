@@ -73,3 +73,8 @@ video[data-own-cues]::cue {
     var(--color-subtitle-edge) 50% 100%
   );
 }
+/* Larger than a film's in so small a picture, so one size is told from the
+ * next (#3369). */
+[data-cue-preview] [data-cue] {
+  font-size: calc(clamp(18px, 5cqw, 30px) * var(--cue-scale, 1));
+}

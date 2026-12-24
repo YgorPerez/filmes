@@ -4,6 +4,7 @@ import {
   accountLogin,
   billboard,
   browseCatalog,
+  browseCount,
   feed,
   filmDetails,
   filmTileMeta,
@@ -46,18 +47,22 @@ const operations = {
 const ANIME = (films: string) =>
   `(EXISTS (SELECT 1 FROM generos_imdb WHERE filme_id = ${films}.id AND genero = 'Animation') AND (EXISTS (SELECT 1 FROM idiomas_originais WHERE filme_id = ${films}.id AND idioma_id = 'Q5287') OR EXISTS (SELECT 1 FROM main_countries WHERE film_id = ${films}.id AND country_id = 'Q17'))) AS anime`
 
+/** Only the entries shown (#3377). */
+const SHOWN = (id: string) =>
+  `${id} NOT IN (SELECT value FROM json_each(other_releases()))`
+
 // The fixture already scans the candidate pool, gallery count/page and
 // top-rated films. Allow each exact query once, only on its own path.
 const knownScans: Record<string, string[]> = {
   home: [
-    `SELECT *, ${ANIME('filmes')} FROM filmes WHERE kind = ? AND votos >= ? AND (nota_imdb IS NULL OR nota_imdb >= ?) ORDER BY id`,
+    `SELECT *, ${ANIME('filmes')} FROM filmes WHERE kind = ? AND votos >= ? AND (nota_imdb IS NULL OR nota_imdb >= ?) AND ${SHOWN('id')} ORDER BY id`,
   ],
   gallery: [
-    'SELECT count(*) AS n FROM filmes f WHERE f.kind = ?',
-    `SELECT f.id, COALESCE(f.titulo_br, f.titulo_original, f.titulo) AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind AS kind, ${ANIME('f')}, f.votos AS chave FROM filmes f WHERE f.kind = ? ORDER BY chave DESC, f.id LIMIT ?`,
+    `SELECT count(*) AS n FROM filmes f WHERE f.kind = ? AND ${SHOWN('f.id')}`,
+    `SELECT f.id, COALESCE(f.titulo_br, f.titulo_original, f.titulo) AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind AS kind, ${ANIME('f')}, f.votos AS chave FROM filmes f WHERE f.kind = ? AND ${SHOWN('f.id')} ORDER BY chave DESC, f.id LIMIT ?`,
   ],
   personStats: [
-    "SELECT id FROM filmes WHERE kind = 'film' AND votos >= ?1 AND nota_imdb IS NOT NULL ORDER BY nota_imdb DESC, votos DESC, id LIMIT ?2",
+    `SELECT id FROM filmes WHERE kind = 'film' AND votos >= ?1 AND nota_imdb IS NOT NULL AND ${SHOWN('id')} ORDER BY nota_imdb DESC, votos DESC, id LIMIT ?2`,
   ],
 }
 
@@ -109,7 +114,8 @@ for (const [name, run] of Object.entries(operations)) {
     const { fixture, session } =
       name === 'feed' ? await prepareFeed(useFixture()) : shared()
     const { check, scans } = checkScans(name)
-    // Warm only users.sqlite, keeping the catalog and result cache cold.
+    // Warm only users.sqlite and the works the IMDb lists twice (#3377), read once per database file by the count the
+    // app's start makes (`warmGallery`). The rest of the catalog and the operation's results stay cold.
     // Install the observer before warming so reused statements still count.
     const engine = makeEngine(fixture.vars)
     const ok: Fixture['ok'] = async (effect, _, options) => {
@@ -118,7 +124,10 @@ for (const [name, run] of Object.entries(operations)) {
       return outcome.output
     }
     const counts = await measureQueries(
-      () => ok(accountLogin('budget-probe')),
+      async () => {
+        await ok(accountLogin('budget-probe'))
+        await ok(browseCount({}))
+      },
       () => run({ ...fixture, ok }, session.id),
       check,
     ).finally(engine.dispose)

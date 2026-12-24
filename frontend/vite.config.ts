@@ -182,11 +182,11 @@ export default defineConfig({
                   minSize: 0,
                   priority: 7,
                 },
-                // The phone's filters and the desktop's sheet share their first
-                // screen, and load when Filtros first opens.
+                // What Filtros, O que assistir? and the title search share, and
+                // Explorar and Amigos load without (#3420).
                 {
-                  name: 'filter-panels',
-                  test: /\/ui\/ds\/filter-(?:pages|sections|sheet-panel)\.tsx$/,
+                  name: 'filter-lists',
+                  test: /\/packages\/finder\/(?:discovery|filter-(?:facets|layout)|long-list|typed-search)\.ts$|\/ui\/ds\/searching\.tsx$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -455,7 +455,7 @@ export default defineConfig({
                   // The Casa's fields are built on the ones here, and
                   // `service-ids` names the services they toggle.
                   name: 'social',
-                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|sheet)\.tsx)$)|\/finder\/service-ids\.ts$/,
+                  test: /\/(?:routes\/_owner\/(?:amigos\/index|feed)\.tsx\?|ui\/(?:gallery-query\.ts|(?:list-filters|post-form|household-field)\.tsx|ds\/(?:chip|searching|sheet)\.tsx)$)|\/finder\/service-ids\.ts$/,
                   priority: 6,
                   includeDependenciesRecursively: true,
                 },

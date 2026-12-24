@@ -543,6 +543,10 @@ class SourceTest {
         return { label -> screen.allViews.filterIsInstance<Button>().single { it.isShown && it.text == label } }
     }
 
+    /** The screen says it in words (#3373): the code is for the failure report. */
+    private fun assertNoCode(texts: List<String>) =
+        assertFalse(texts.toString(), texts.any { "HTTP" in it || "Detalhes:" in it || Regex("[a-z]+_[a-z]+") in it })
+
     /** The resolver fails as [answer] sets it up; the loading screen's texts after it (#2147). */
     private fun failedResolution(answer: Intent.() -> Unit): List<String> {
         intent.putExtra("post", true).answer()
@@ -558,7 +562,8 @@ class SourceTest {
             putExtra("status", 451).putExtra("source", """{"error":"file_restricted"}""")
         }
         assertEquals(1, phone.posts.size)
-        assertTrue("Detalhes: file_restricted · HTTP 451" in texts)
+        assertTrue("O Real-Debrid bloqueou o arquivo. Consulte “Onde assistir” na ficha do título para procurar uma opção autorizada." in texts)
+        assertNoCode(texts)
         assertFalse("Tentar novamente" in texts)
         assertFalse("Trocar fonte" in texts)
         shownButton("Voltar").performClick()
@@ -572,7 +577,8 @@ class SourceTest {
             putExtra("status", 502).putExtra("source", """{"error":"provider_unavailable"}""")
         }
         assertEquals(1, phone.posts.size)
-        assertTrue("Detalhes: provider_unavailable · HTTP 502" in texts)
+        assertTrue("O Real-Debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos." in texts)
+        assertNoCode(texts)
         shownButton("Tentar novamente").performClick()
         phone.worker.runAll()
         shadowOf(Looper.getMainLooper()).idle()
@@ -602,7 +608,7 @@ class SourceTest {
         settle()
         assertEquals(2, phone.posts.count { it.first == "resolver" })
         assertTrue(screen.allViews.filterIsInstance<TextView>().any {
-            it.isShown && it.text == "Detalhes: provider_unavailable · HTTP 502"
+            it.isShown && it.text == "O Real-Debrid não respondeu. Não tentamos de novo sozinhos: tente daqui a alguns minutos."
         })
         val retry = shownButton("Tentar novamente")
         if (television) assertTrue(retry.hasFocus())
@@ -620,28 +626,38 @@ class SourceTest {
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun preparingWaitsForTheViewer() {
         val texts = failedResolution { putExtra("status", 409).putExtra("source", """{"error":"preparing"}""") }
-        assertTrue("Detalhes: preparing · HTTP 409" in texts)
+        assertTrue("O Real-Debrid está preparando o arquivo. Tente novamente em instantes." in texts)
+        assertNoCode(texts)
         assertTrue("Tentar novamente" in texts)
         assertEquals(1, phone.posts.size)
+        phone.finish()
+    }
+
+    @Config(shadows = [SilentTitle::class, PlayerEvents::class])
+    @Test fun aCasaWithoutPlaybackSaysWhatToDo() {
+        val texts = failedResolution { putExtra("status", 403).putExtra("source", """{"error":"playback_off"}""") }
+        assertTrue(texts.toString(), "A reprodução não está liberada nesta Casa. Peça a quem cuida do Finder para liberar." in texts)
+        assertNoCode(texts)
         phone.finish()
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun accountDenialDoesNotAdvance() {
         val texts = failedResolution { putExtra("status", 502).putExtra("source", """{"error":"provider_denied"}""") }
-        assertTrue("Detalhes: provider_denied · HTTP 502" in texts)
+        assertTrue("O Real-Debrid recusou o acesso da conta ou da rede. Confira a conta na Casa." in texts)
+        assertNoCode(texts)
         assertTrue("Tentar novamente" in texts)
         assertEquals(1, phone.posts.size)
         phone.finish()
     }
 
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
-    @Test fun aThrottledAddonSaysSoAndShowsItsCodeAndStatus() {
+    @Test fun aThrottledAddonSaysSoWithNoCode() {
         val texts = failedResolution {
             putExtra("status", 502).putExtra("source", """{"error":"addon_throttled"}""")
         }
         assertTrue(texts.toString(), "As fontes de torrent pediram uma pausa por excesso de pedidos. Tente de novo em um minuto." in texts)
-        assertTrue(texts.toString(), "Detalhes: addon_throttled · HTTP 502" in texts)
+        assertNoCode(texts)
         phone.finish()
     }
 
@@ -678,7 +694,7 @@ class SourceTest {
         assertEquals(2, phone.posts.size)
         assertTrue("Tentar novamente" in gateway)
         assertEquals(listOf("start", "retry"), phone.diagnostics().map { it.operation })
-        assertTrue(gateway.toString(), "Detalhes: gateway_error · HTTP 502" in gateway)
+        assertNoCode(gateway)
         assertTrue(gateway.toString(), "Não foi possível obter a fonte agora. Tente novamente." in gateway)
         phone.finish()
     }
@@ -688,7 +704,7 @@ class SourceTest {
         val texts = failedResolution { putExtra("timeout", true) }
         assertEquals(2, phone.posts.size)
         assertTrue("Tentar novamente" in texts)
-        assertTrue(texts.toString(), "Detalhes: network_timeout" in texts)
+        assertNoCode(texts)
         assertTrue(texts.toString(), "O Finder demorou demais para responder. Confira a conexão e tente novamente." in texts)
         phone.finish()
     }

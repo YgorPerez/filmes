@@ -3,12 +3,25 @@ package cloud.temestudo.finder
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.media.MediaDataSource
+import android.media.MediaExtractor
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.util.LruCache
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.MediaFormatUtil
+import androidx.media3.datasource.FileDataSource
+import androidx.media3.exoplayer.MediaExtractorCompat
+import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.muxer.BufferInfo
+import androidx.media3.muxer.Mp4Muxer
 import java.io.Closeable
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentSkipListSet
 import java.util.concurrent.Executor
@@ -30,10 +43,9 @@ internal fun interface FrameReaders {
 }
 
 /**
- * The bytes of [url] for the device's retriever. Reading a URL itself, the retriever cannot be interrupted: with
- * the player closed and the engine or the network gone, it went on trying, and Android, which cannot freeze an app
- * in the middle of a call, killed it some 15 seconds after Home (#2709). Here a read after [stopped], or after one
- * that failed, is the end of the file.
+ * The bytes of [url] for [KeyFrameReaders]. With the player closed, a read ends at once instead of trying on
+ * (#2709): a read after [stopped], or after one that failed, is the end of the file. Never give this to the
+ * platform's own retriever or extractor: MediaTek's asks again after that end, forever, and outlives the app (#3410).
  */
 internal class RangeSource(
     private val url: String, private val http: OkHttpClient, private val stopped: () -> Boolean,
@@ -86,31 +98,83 @@ internal class RangeSource(
     }
 }
 
-/** The device's own retriever: a URL (the engine's for a torrent, a link) or a downloaded file's path. */
-internal object RetrieverReaders : FrameReaders {
-    // A torrent with few peers takes its time over a piece.
-    private val http by lazy { LiveSocket.http.newBuilder().followRedirects(true).readTimeout(60, TimeUnit.SECONDS).build() }
-
+/**
+ * Frames of a URL (the engine's for a torrent, a link) or of a downloaded file's path. Media3 finds each key frame
+ * inside the app, and the device decodes it from a small file of its own that holds nothing else, so the system's
+ * media process never waits on a source that can go away (#3410).
+ */
+internal class KeyFrameReaders(private val decode: (File, Int) -> Bitmap? = ::decodeFrame) : FrameReaders {
     override fun open(url: String, stopped: () -> Boolean): FrameReader {
-        val retriever = MediaMetadataRetriever()
+        val local = BufferedReads(FileDataSource.Factory())
+        val extractor = MediaExtractorCompat(DefaultExtractorsFactory(), local)
         try {
-            if (url.startsWith("/")) retriever.setDataSource(url)
-            else retriever.setDataSource(RangeSource(url, http, stopped))
-        } catch (error: RuntimeException) {
-            retriever.release()
+            if (url.startsWith("/")) extractor.setDataSource(Uri.fromFile(File(url)), 0)
+            else extractor.setDataSource(RangeSource(url, http, stopped))
+            val video = extractor.selectVideo() ?: throw IOException("no video")
+            return object : FrameReader {
+                override fun frame(atMs: Long, width: Int): Bitmap? {
+                    val file = File.createTempFile("key-frame", ".mp4")
+                    try {
+                        return if (extractor.writeKeyFrame(atMs * 1000, video, file) && !stopped()) decode(file, width) else null
+                    } finally {
+                        file.delete()
+                    }
+                }
+
+                override fun close() = extractor.release()
+            }
+        } catch (error: Exception) {
+            extractor.release()
             throw error
         }
-        return object : FrameReader {
-            override fun frame(atMs: Long, width: Int): Bitmap? {
-                val us = atMs * 1000
-                val sync = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
-                if (Build.VERSION.SDK_INT >= 27) return retriever.getScaledFrameAtTime(us, sync, width, width * 9 / 16)
-                val full = retriever.getFrameAtTime(us, sync) ?: return null
-                return Bitmap.createScaledBitmap(full, width, full.height * width / full.width.coerceAtLeast(1), true)
-            }
+    }
 
-            override fun close() = retriever.release()
-        }
+    private companion object {
+        // A torrent with few peers takes its time over a piece.
+        val http by lazy { LiveSocket.http.newBuilder().followRedirects(true).readTimeout(60, TimeUnit.SECONDS).build() }
+    }
+}
+
+/** Selects the video track and gives its format; Dolby Vision's plain HEVC or AVC side when it has one. */
+private fun MediaExtractorCompat.selectVideo(): Format? {
+    val videos = (0 until trackCount).map { it to MediaFormatUtil.createFormatFromMediaFormat(getTrackFormat(it)) }
+        .filter { (_, format) -> MimeTypes.isVideo(format.sampleMimeType) }
+    val (index, format) = videos.firstOrNull { it.second.sampleMimeType != MimeTypes.VIDEO_DOLBY_VISION }
+        ?: videos.firstOrNull() ?: return null
+    selectTrack(index)
+    return format
+}
+
+/** Writes the key frame closest to [atUs] alone into [file]; false when the source ends before one. */
+private fun MediaExtractorCompat.writeKeyFrame(atUs: Long, video: Format, file: File): Boolean {
+    seekTo(atUs, MediaExtractorCompat.SEEK_TO_CLOSEST_SYNC)
+    // A seek in a transport stream lands between key frames.
+    while (sampleTime >= 0 && sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC == 0) if (!advance()) return false
+    val size = sampleSize.toInt()
+    if (size <= 0) return false
+    val sample = ByteBuffer.allocateDirect(size)
+    if (readSampleData(sample, 0) != size) return false
+    Mp4Muxer.Builder(FileOutputStream(file)).build().use { muxer ->
+        val track = muxer.addTrack(video)
+        muxer.writeSampleData(track, sample, BufferInfo(0, size, C.BUFFER_FLAG_KEY_FRAME))
+        muxer.writeSampleData(track, ByteBuffer.allocateDirect(0), BufferInfo(FRAME_US, 0, C.BUFFER_FLAG_END_OF_STREAM))
+    }
+    return true
+}
+
+private const val FRAME_US = 40_000L
+
+/** The only frame of [file], [width] pixels wide. */
+private fun decodeFrame(file: File, width: Int): Bitmap? {
+    val retriever = MediaMetadataRetriever()
+    try {
+        retriever.setDataSource(file.path)
+        val sync = MediaMetadataRetriever.OPTION_CLOSEST_SYNC
+        if (Build.VERSION.SDK_INT >= 27) return retriever.getScaledFrameAtTime(0, sync, width, width * 9 / 16)
+        val full = retriever.getFrameAtTime(0, sync) ?: return null
+        return Bitmap.createScaledBitmap(full, width, full.height * width / full.width.coerceAtLeast(1), true)
+    } finally {
+        retriever.release()
     }
 }
 

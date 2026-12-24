@@ -53,6 +53,7 @@ const player = {
   settle: () => Promise.resolve(),
   video: () => null,
   finished: false,
+  placed: idle,
   loaded: idle,
   ended: false,
   end: idle,
