@@ -1,3 +1,4 @@
+import { plural } from '@filmes/finder/words'
 import { starsLabel, predictedLabel } from '@filmes/finder/stars'
 import { type StatementSide, REWATCH_STATEMENT } from '#/content/person-action'
 import { type FilmNotice } from '#/content/film-search'
@@ -110,13 +111,12 @@ export const FILM_PAGE = {
   youShow: 'Você e esta série',
   /** A show's span (#529): "2015–2022", "2015–" while it runs. */
   years: (from: number, to: number | null) => `${from}–${to ?? ''}`,
+  seasons: (n: number) => plural(n, 'temporada', 'temporadas'),
   episodeLength: (duration: string) => `episódios de ~${duration}`,
   /** Under the IMDb's Nota (#990): "81 mil votos". */
   votes: (count: string) => `${count} votos`,
   /** What a screen reader hears while the page loads (#990). */
   loading: 'Carregando a página…',
-  /** The sheet's title (#990), over the film's own. */
-  sheetTitle: { film: 'Filme', show: 'Série' },
   /** The sheet's link to the film's own page (#990). */
   openPage: 'Abrir página',
   /** The film's page opened from a vote's card (#1585): back to that

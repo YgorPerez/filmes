@@ -390,6 +390,7 @@ export async function titlePageOf(
   return {
     id: page.id,
     ...(page.kind === 'show' && { kind: 'show' as const }),
+    ...(page.anime && { anime: true }),
     title: page.title,
     year: page.year,
     about,

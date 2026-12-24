@@ -1,3 +1,4 @@
+import { titleWord } from '@filmes/engine/title-word'
 import { SAVE_REFUSALS, listed, plural } from '@filmes/finder/words'
 import type { LineLink } from '@filmes/engine/line-link'
 import type { Billboard, BillboardDropped } from '@filmes/engine'
@@ -312,6 +313,15 @@ export const BILLBOARD = {
       ),
   },
 } as const
+
+/** What a card says it is, before its chips: nothing, or an anime's word (#3188) and, of a Série, its seasons and episodes. */
+export const animeFacts = (film: {
+  readonly anime?: boolean
+  readonly show?: string
+}): readonly string[] =>
+  film.anime
+    ? [titleWord(film), ...(film.show?.split(' · ').slice(1) ?? [])]
+    : []
 
 /** Year and length of a card's chips, which the genres follow. */
 export const rowFacts = (chips: readonly string[]) =>

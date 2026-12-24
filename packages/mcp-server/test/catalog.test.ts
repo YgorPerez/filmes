@@ -5,6 +5,7 @@ import { connect } from './connect.ts'
 import { RECORDINGS, RECORDED } from '../../engine/test/sources/support.ts'
 import { join } from 'node:path'
 import { writeFileSync } from 'node:fs'
+import { INSTRUCTIONS } from '../src/index.ts'
 
 describe('browse catalog', () => {
   const ids = (page: { films: Array<{ id: string }> }) =>
@@ -65,6 +66,22 @@ describe('browse catalog', () => {
           ['tt9271301', 'film'],
         ],
       )
+    })
+
+    test('an anime says it is one in the page and in the search, and is called Anime (#3188)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+
+      const page = await c.ok('browse_catalog', { kind: 'anime' })
+      const found = await c.ok('search_catalog', {
+        query: 'Pequenos Espíritos',
+      })
+
+      assert.deepEqual(
+        page.films.map((f: { anime?: true }) => f.anime),
+        [true, true],
+      )
+      assert.equal(found.shows[0].anime, true)
+      assert.match(INSTRUCTIONS, /`anime: true`[^.]*Anime/)
     })
 
     test('kinds combine in `include` and `exclude`: séries without anime (#3172)', async () => {

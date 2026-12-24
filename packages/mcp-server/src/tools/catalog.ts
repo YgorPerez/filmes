@@ -107,7 +107,7 @@ export const browseCatalogTool = defineTool({
     'campos de um valor só acima), e `exclude` tira o filme com qualquer um dos valores ("terror ou suspense, sem os anos 80, fora da Netflix"). ' +
     '`q` busca pelo título (o brasileiro, o original ou outro), sem acento nem maiúscula, junto com os outros filtros; ' +
     'com ele a página traz também `people`, até 6 pessoas que a busca acha ({id Q..., name, role}). ' +
-    'Devolve uma página: `films` ({id tt..., title, year, runtime, rating, votes, genres, kind: film ou show}), `total` (quantos passam ' +
+    'Devolve uma página: `films` ({id tt..., title, year, runtime, rating, votes, genres, kind: film ou show, anime: true só num anime}), `total` (quantos passam ' +
     'nos filtros) e `next`, o cursor da página seguinte (null na última), que vai em `cursor` com os mesmos filtros e ' +
     'a mesma ordem. Serve a qualquer Dono; não grava nada.',
   input: z.object({
@@ -474,7 +474,7 @@ export const searchCatalogTool = defineTool({
     'pedem. Um filme é achado por qualquer título dele: o título brasileiro, o original ou outro conhecido. ' +
     '`films` ({id tt..., title, brTitle, originalTitle, year, votes, rating, directors, exact}), `shows`, as Séries de TV ' +
     '({id tt..., title, year, endYear: null enquanto passa, seasons, votes, rating, exact}), ' +
-    '`people` (diretor, roteirista, ator), ' +
+    'os dois com `anime: true` só num anime, `people` (diretor, roteirista, ator), ' +
     '`genres` e `series`, as séries de filmes ({id Q..., label, links, filmCount, knownFor: os dois filmes mais votados, exact}). ' +
     '`exact` diz que o nome inteiro (num filme, um dos títulos) é a busca (num gênero, o nome dele no IMDb também vale: "Terror"). O nome inteiro ' +
     'vem antes, depois o começo do nome, depois o começo de uma palavra; entre iguais, o mais votado. "Título (ano)" ' +
