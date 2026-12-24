@@ -19,19 +19,6 @@ import type { StatsSource } from './stats-titles'
 // `packages/finder/stats-parts.ts`, which the app reads too; this file only draws it, with the charts and the tap of
 // the Estatísticas.
 
-/** Where the titles of a page that brought all of them come from. */
-export const sourceHere = (
-  key: string,
-  titles: StatsPartsPage['titles'],
-  year: number | null,
-): StatsSource => ({
-  scope: { own: false, name: '', kind: 'films', year },
-  key: [key, String(year)],
-  first: { titles, lists: {} },
-  readTitles: (of) => Promise.resolve(titles[of] ?? null),
-  readEntries: () => Promise.resolve(null),
-})
-
 /** A page of parts, whole. */
 export function StatsParts({
   page,

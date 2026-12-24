@@ -25,7 +25,8 @@ import { Screen } from './ds/page-head'
 import { capitalized, membersOf, YOU, type Member } from './household-settings'
 import { NewSessionLink } from './session-frame'
 import { ShareButton } from './share-button'
-import { sourceHere, StatsParts } from './stats-parts'
+import { StatsParts } from './stats-parts'
+import { sourceHere } from './stats-source'
 import { ReviewSoon, ReviewYears, YearTabs } from './stats-years'
 
 // A group's Estatísticas (#623, map #586), at `/estatisticas/grupo?p=a,b`, and a Casa's, on its page (#626): over the
@@ -209,12 +210,12 @@ function householdNameOf(
  * group's page has no Compartilhar on purpose (#2835): its address names
  * Pessoas, and whoever does not see all of them (#516) gets the 404. */
 function HouseholdShare({ slug, year }: { slug: string; year: number }) {
-  const hydrated = useHydrated()
-  if (!hydrated) return null
+  const origin = useHydrated() ? window.location.origin : null
+  if (origin === null) return null
   return (
     <div className="flex flex-col items-start gap-1.5">
       <ShareButton
-        url={window.location.origin + householdYearInReviewPath(slug, year)}
+        url={origin + householdYearInReviewPath(slug, year)}
         title={'Retrospectiva de ' + year}
         text={'Retrospectiva de ' + year}
       />

@@ -38,7 +38,7 @@ export const HOUSEHOLD_DEFAULTS = {
   },
 }
 
-export const percent = (value: number) => `${Math.round(value * 100)}%`
+const percent = (value: number) => `${Math.round(value * 100)}%`
 
 export const HISTORY = {
   title: 'Sessões da Casa',

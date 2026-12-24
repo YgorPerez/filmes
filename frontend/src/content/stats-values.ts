@@ -21,7 +21,7 @@ import type { ReviewValues } from '@filmes/finder/stats-review'
 /** The Dono who looks, among the names (#1233). */
 const YOU = 'Você'
 /** Someone this client does not name. */
-export const SOMEONE = 'Outro Presente'
+const SOMEONE = 'Outro Presente'
 
 /** Each poster, or null, by the film's id. */
 type Covers = Readonly<Record<string, string | null>>
