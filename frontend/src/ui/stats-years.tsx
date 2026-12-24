@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import { STATS_PAGE } from '@filmes/finder/stats-page'
 import { STATS } from '@filmes/finder/stats-words'
 import { AppLink } from './ds/button'
 import { buttonClass, CHOSEN_CURRENT, formButtonClass } from './ds/button-class'
@@ -113,5 +115,59 @@ export function ReviewSoon({
         </AppLink>
       )}
     </section>
+  )
+}
+
+/** More of them than the width holds scroll sideways. */
+export const SEATS =
+  'scrollbar-pointer -mx-gutter -my-1 flex gap-2 overflow-x-auto px-gutter py-1'
+
+export function Seat({
+  href,
+  on,
+  children,
+}: {
+  href: string
+  on: boolean
+  children: ReactNode
+}) {
+  return (
+    <AppLink
+      href={href}
+      data-route
+      aria-current={on ? 'page' : undefined}
+      className={buttonClass({
+        size: 'seat',
+        selected: on,
+        className: 'shrink-0',
+      })}
+    >
+      {on && <Icon name="check" size={16} />}
+      {children}
+    </AppLink>
+  )
+}
+
+/** The years a page offers, each its own address; null is Sempre. Over a
+ * Retrospectiva, a Pessoa's, a Casa's or a group's, only years (#3325). */
+export function YearChoice({
+  year,
+  years,
+  hrefOf,
+}: {
+  year: number | null
+  years: readonly (number | null)[]
+  hrefOf: (year: number | null) => string
+}) {
+  // One period is no choice (#2990).
+  if (years.length < 2) return null
+  return (
+    <nav aria-label={STATS_PAGE.years} className={SEATS}>
+      {years.map((one) => (
+        <Seat key={one ?? 'all'} href={hrefOf(one)} on={one === year}>
+          {one === null ? STATS_PAGE.always : String(one)}
+        </Seat>
+      ))}
+    </nav>
   )
 }

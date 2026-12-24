@@ -1192,6 +1192,7 @@ export const GROUP_REVIEW: Page<typeof GroupYearInReviewScreen> = {
     ],
   },
   covers: COVERS,
+  reviewYears: [2025, 2024],
 }
 
 export const HOUSEHOLD_REVIEW: Page<typeof GroupYearInReviewScreen> = {
@@ -1447,6 +1448,7 @@ export const HOUSEHOLD_REVIEW: Page<typeof GroupYearInReviewScreen> = {
     ],
   },
   covers: COVERS,
+  reviewYears: [2025, 2024],
 }
 
 export const HOUSEHOLD_STATS: Page<typeof GroupStatsScreen> = {

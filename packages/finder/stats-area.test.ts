@@ -197,6 +197,37 @@ await test('a Casa opens over the page, its Retrospectiva over it, and Back undo
   assert.equal(front(area, 'household').visit, casa.visit)
 })
 
+await test("a Casa's Retrospectiva goes to another year in place, each told once (#3325)", async () => {
+  const asked: ReviewTarget[] = []
+  const { area } = visiting({
+    review: async (target) => {
+      asked.push(target)
+      return {
+        year: target.year,
+        name: 'Casa',
+        sessions: 1,
+        chosen: [],
+        values: GROUP,
+        years: [2025, 2024],
+      } as unknown as Review
+    },
+  })
+  area.review({ household: 'casa-1', year: 2025 })
+  const { visit } = front(area, 'review')
+  await visit.open(visit.get().asked)
+  await visit.open({ ...visit.get().asked, year: 2024 })
+  assert.equal(visit.get().page?.review.year, 2024)
+  await visit.open({ ...visit.get().asked, year: 2025 })
+  assert.equal(visit.get().page?.review.year, 2025)
+  assert.deepEqual(asked, [
+    { household: 'casa-1', year: 2025 },
+    { household: 'casa-1', year: 2024 },
+  ])
+  // Back leaves the Retrospectiva, not the year.
+  area.back()
+  front(area, 'whole')
+})
+
 await test('Retrospectiva opens on the latest year on offer, or on the page when she has none', async () => {
   const { area } = visiting({}, true)
   front(area, 'latest')

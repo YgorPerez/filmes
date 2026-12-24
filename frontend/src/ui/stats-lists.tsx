@@ -19,6 +19,7 @@ import { Icon } from './ds/icons'
 import { ProgressRing } from './ds/progress-ring'
 import { Segmented } from './ds/segmented'
 import { TapChart } from './ds/tap-chart'
+import { useKeptChoice } from './kept-choice'
 import { AllEntries, Behind } from './stats-behind'
 import { EntryRow, RingWords } from './stats-rows'
 import { useEntries, type StatsSource } from './stats-titles'
@@ -123,7 +124,7 @@ export function Rankings({
   page: StatsPage
   source: StatsSource
 }) {
-  const [order, setOrder] = useState<StatsOrder>('watched')
+  const [order, setOrder] = useKeptChoice<StatsOrder>('order', 'watched')
   if (page.who.length + page.what.length === 0) return null
   return (
     <div className="flex min-w-0 flex-col gap-group">
@@ -175,7 +176,7 @@ function Ranking({
   decades?: StatsPage['decades']
 }) {
   const titleId = useId()
-  const [chosen, choose] = useState<StatsTab['id'] | null>(null)
+  const [chosen, choose] = useKeptChoice<StatsTab['id'] | null>(id, null)
   const [all, setAll] = useState(false)
   const tab = tabs.find((one) => one.id === chosen) ?? tabs[0]
   if (tab === undefined) return null
@@ -240,7 +241,10 @@ function List({
 function Rows({ tab, order, source }: ListProps) {
   const { query, entries } = useEntries(source, tab.id, order)
   /** Null while she chose none; empty once she closed what was open. */
-  const [picked, pick] = useState<string | null>(null)
+  const [picked, pick] = useKeptChoice<string | null>(
+    `${tab.id} ${order}`,
+    null,
+  )
   if (query.isPending) return <WaitingRows />
   if (query.isError && entries.length === 0)
     return <Failed onRetry={() => void query.refetch()} />
@@ -298,7 +302,7 @@ function Decades({
   source: StatsSource
 }) {
   const view = decades[order]
-  const [picked, pick] = useState<string | null>(null)
+  const [picked, pick] = useKeptChoice<string | null>(`decades ${order}`, null)
   if (view === null)
     return <p className="text-body-m text-fg-2">{STATS_LISTS.fewRated}</p>
   const chosen = picked ?? view.chosen
@@ -362,8 +366,9 @@ const RINGS = 8
 export function Progress({ source }: { source: StatsSource }) {
   const titleId = useId()
   const every = useEntries(source, 'progress', 'watched')
-  const [kind, setKind] =
-    useState<(typeof PROGRESS_KINDS)[number]['kind']>('progress')
+  const [kind, setKind] = useKeptChoice<
+    (typeof PROGRESS_KINDS)[number]['kind']
+  >('progress', 'progress')
   const [all, setAll] = useState(false)
   if (every.kinds.length === 0) return null
   const kinds = PROGRESS_KINDS.filter(
@@ -417,7 +422,7 @@ function Rings({
   source: StatsSource
 }) {
   const { query, entries } = useEntries(source, of, 'watched')
-  const [picked, pick] = useState<string | null>(null)
+  const [picked, pick] = useKeptChoice<string | null>(`ring ${of}`, null)
   if (query.isPending) return <WaitingRows />
   if (query.isError && entries.length === 0)
     return <Failed onRetry={() => void query.refetch()} />

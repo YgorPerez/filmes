@@ -15,6 +15,7 @@ import { View } from 'react-native'
 import { cn } from '@/cn'
 import { choiceLook } from '../choice-look'
 import { TextClassContext } from './text'
+import { RING } from '@/focus-ring'
 
 type GroupSize = 'default' | 'chip' | 'seat' | 'segment'
 const Size = React.createContext<GroupSize>('default')
@@ -44,7 +45,7 @@ function ToggleGroup({
 
 /** A segment of the track: its box keeps the focus ring, as a button's. */
 const segmentLook = (selected: boolean) => ({
-  box: 'min-h-[50px] flex-1 items-center justify-center rounded-md border-[3px] border-transparent px-1 focus:border-fg active:opacity-82',
+  box: `min-h-[50px] flex-1 items-center justify-center rounded-md px-1 active:opacity-82 ${RING}`,
   face: selected
     ? 'pointer-events-none absolute inset-0 rounded-[9px] bg-lifted'
     : undefined,

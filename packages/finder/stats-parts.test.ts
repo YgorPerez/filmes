@@ -8,10 +8,11 @@ import {
   personOfKey,
   type StatsPart,
 } from './stats-parts.ts'
-import { behindBar, posterName } from './stats-page.ts'
+import { behindBar, posterName, type StatsValues } from './stats-page.ts'
 import {
   reviewFacts,
   reviewLead,
+  reviewPage,
   reviewParts,
   reviewYears,
   type ReviewValues,
@@ -434,4 +435,102 @@ await test('the years are the open ones, the latest first; one alone is no choic
   assert.deepEqual(reviewYears([2025], 2025), [])
   // A year with nothing, by its address, stands among them.
   assert.deepEqual(reviewYears([2025], 1901), [2025, 1901])
+})
+
+const bar = (key: string, titles: number) => ({
+  key,
+  titles,
+  viewings: titles,
+  episodes: 0,
+})
+
+/** A year with something in every section of the Estatísticas. */
+const YEAR: StatsValues = {
+  minutes: 600,
+  withoutDuration: 0,
+  titles: 5,
+  undated: 0,
+  numbers: [
+    ...NUMBERS,
+    { key: 'streak', value: 3, titles: 4 },
+    { key: 'above', value: 2, titles: 2 },
+    { key: 'mostFilms', value: 1, titles: 1 },
+  ],
+  months: [bar('month:03', 2), bar('month:06', 3)],
+  years: [],
+  weekdays: [bar('weekday:6', 5)],
+  days: [bar('day:2025-03-02', 2)],
+  streak: { weeks: 3, start: '2025-03-02', end: '2025-03-20' },
+  ratings: { count: 5, mean: 8, bars: [bar('rating:8', 5)] },
+  decades: [],
+  crowd: { count: 5, mean: 1, shareAbove: 1, bars: [bar('crowd:2', 5)] },
+  lists: ['directors', 'genres'],
+}
+
+const KINDS = ['all', 'films', 'shows', 'anime'] as const
+const scopeOf = (kind: (typeof KINDS)[number], own = true) => ({
+  own,
+  name: 'Ana',
+  kind,
+  year: 2025,
+})
+
+await test('the year’s Estatísticas follow the story, whole and in order, and the Sessões close it', () => {
+  const of = (kind: (typeof KINDS)[number]) =>
+    reviewPage(SHOWS, YEAR, scopeOf(kind)).sections.map(({ id }) => id)
+  const year = [
+    'maiores-notas',
+    'marcos',
+    'comecadas',
+    'terminadas',
+    'calendario',
+    'notas',
+    'listas',
+    'imdb',
+    'mais-vistos',
+    'progresso',
+  ]
+  assert.deepEqual(of('all'), [...year, 'sessoes'])
+  assert.deepEqual(of('films'), [...year, 'sessoes'])
+  assert.deepEqual(of('shows'), year)
+  assert.deepEqual(of('anime'), year)
+})
+
+await test('a Perfil has the same sections, without the Sessões', () => {
+  const { sessions: _, favourite: __, ...open } = SHOWS
+  for (const kind of KINDS) {
+    const hers = reviewPage(SHOWS, YEAR, scopeOf(kind)).sections
+    assert.deepEqual(
+      reviewPage(open, YEAR, scopeOf(kind, false)).sections.map(({ id }) => id),
+      hers.map(({ id }) => id).filter((id) => id !== 'sessoes'),
+    )
+  }
+})
+
+await test('a section with nothing to say is not there, and the calendar opens on its highest bar', () => {
+  const { sections, page } = reviewPage(
+    SHOWS,
+    {
+      ...YEAR,
+      numbers: NUMBERS,
+      ratings: { count: 0, mean: null, bars: [] },
+      crowd: { count: 0, mean: null, shareAbove: null, bars: [] },
+      lists: [],
+    },
+    scopeOf('shows'),
+  )
+  assert.deepEqual(
+    sections.map(({ id }) => id),
+    [
+      'maiores-notas',
+      'marcos',
+      'comecadas',
+      'terminadas',
+      'calendario',
+      'progresso',
+    ],
+  )
+  assert.equal(page.calendar?.views[0].chosen, 'month:06')
+  // The Séries she began are told above it.
+  assert.deepEqual(page.facts, [])
 })

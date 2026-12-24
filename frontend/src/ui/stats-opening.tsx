@@ -6,25 +6,27 @@ import {
   STATS_PAGE,
   STATS_ROW,
   statsPage,
+  statsSections,
   type StatsBar,
   type StatsChart,
   type StatsCount,
   type StatsKind,
   type StatsPage,
+  type StatsSection,
   type StatsView,
 } from '@filmes/finder/stats-page'
 import type { StatsOpening } from '#/platform/stats'
 import { Avatar } from './ds/avatar'
-import { AppLink } from './ds/button'
-import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { Segmented } from './ds/segmented'
 import { TapChart } from './ds/tap-chart'
 import { TmdbImage } from './ds/tmdb-image'
+import { useKeptChoice } from './kept-choice'
 import { AllTitles, Behind } from './stats-behind'
 import { Most, Progress, Rankings } from './stats-lists'
 import { useTitles, type StatsSource } from './stats-titles'
+import { Seat, SEATS, YearChoice } from './stats-years'
 
 // The Estatísticas (#3193, #3194, spec #3166, D26): what to count and the year, the time she spent over her own
 // posters, the counts, when she watched, her Notas, who and what appears most (`stats-lists.tsx`), her Notas against
@@ -124,7 +126,7 @@ export function Counts({
   /** Two to a line on a phone, for the longer words. */
   wide?: boolean
 }) {
-  const [chosen, setChosen] = useState<string | null>(null)
+  const [chosen, setChosen] = useKeptChoice<string | null>(label, null)
   const open = counts.find(({ key }) => key === chosen)
   if (counts.length === 0) return null
   return (
@@ -224,9 +226,12 @@ function CountTile({
 }
 
 /** The view shown and the part chosen in it; each view keeps its own. */
-function useChart(chart: StatsChart) {
-  const [shown, show] = useState<string | null>(null)
-  const [picked, setPicked] = useState<Readonly<Record<string, string>>>({})
+function useChart(id: string, chart: StatsChart) {
+  const [shown, show] = useKeptChoice<string | null>(`${id} view`, null)
+  const [picked, setPicked] = useKeptChoice<Readonly<Record<string, string>>>(
+    id,
+    {},
+  )
   const view = chart.views.find((one) => one.id === shown) ?? chart.views[0]
   const chosen = picked[view.id] ?? view.chosen
   return {
@@ -264,7 +269,7 @@ export function Chart({
   children?: ReactNode
 }) {
   const titleId = useId()
-  const { view, chosen, bar, show, pick } = useChart(chart)
+  const { view, chosen, bar, show, pick } = useChart(id, chart)
   return (
     <section
       id={id}
@@ -356,80 +361,86 @@ export function StatsSections({
   }
   return (
     <>
-      <div className="flex min-w-0 flex-col gap-2">
-        <Time time={page.time} source={source} />
-        <Counts
-          label={STATS_PAGE.counts}
-          counts={page.counts}
-          source={source}
-        />
-      </div>
-      <div className={SIDE_BY_SIDE}>
-        {page.calendar && (
-          <Chart id="calendario" chart={page.calendar} source={source}>
-            <Counts
-              wide
-              label={STATS_PAGE.facts}
-              counts={page.facts}
-              source={source}
-            />
-          </Chart>
-        )}
-        {page.ratings && (
-          <Chart id="notas" chart={page.ratings} source={source} />
-        )}
-      </div>
-      <Rankings page={page} source={source} />
-      <Against page={page} source={source} />
-      <Progress source={source} />
+      <Opening page={page} source={source} />
+      <Sections sections={statsSections(page)} page={page} source={source} />
     </>
   )
 }
 
-/** Her Notas against IMDb's, beside what she saw most. */
-function Against({ page, source }: { page: StatsPage; source: StatsSource }) {
-  const { crowd, sides, most } = page
-  if (crowd === null && most.length === 0) return null
+/** The time over her posters, and the counts under it. */
+export function Opening({
+  page,
+  source,
+}: {
+  page: StatsPage
+  source: StatsSource
+}) {
   return (
-    <div className={SIDE_BY_SIDE}>
-      {crowd && (
-        <Chart id="imdb" chart={crowd} source={source}>
-          <Counts wide label={crowd.title} counts={sides} source={source} />
-        </Chart>
-      )}
-      <Most most={most} source={source} />
+    <div className="flex min-w-0 flex-col gap-2">
+      <Time time={page.time} source={source} />
+      <Counts label={STATS_PAGE.counts} counts={page.counts} source={source} />
     </div>
+  )
+}
+
+/** Charts and what she saw most stand two to a line on a wide page; the
+ * lists and the progress take the whole of it. */
+const isHalf = ({ section }: StatsSection) =>
+  section === 'chart' || section === 'most'
+
+/** The sections in their order, the halves next to each other in pairs. */
+export function Sections({
+  sections,
+  page,
+  source,
+}: {
+  sections: readonly StatsSection[]
+  page: StatsPage
+  source: StatsSource
+}) {
+  const lines: StatsSection[][] = []
+  for (const one of sections) {
+    const line = lines.at(-1)
+    if (line?.[0] && isHalf(line[0]) && isHalf(one)) line.push(one)
+    else lines.push([one])
+  }
+  return lines.map((line) => {
+    const drawn = line.map((one) => (
+      <OneSection key={one.id} one={one} page={page} source={source} />
+    ))
+    const [first] = line
+    return first && isHalf(first) ? (
+      <div key={first.id} className={SIDE_BY_SIDE}>
+        {drawn}
+      </div>
+    ) : (
+      drawn
+    )
+  })
+}
+
+function OneSection({
+  one,
+  page,
+  source,
+}: {
+  one: StatsSection
+  page: StatsPage
+  source: StatsSource
+}) {
+  if (one.section === 'rankings')
+    return <Rankings page={page} source={source} />
+  if (one.section === 'most') return <Most most={page.most} source={source} />
+  if (one.section === 'progress') return <Progress source={source} />
+  return (
+    <Chart id={one.id} chart={one.chart} source={source}>
+      <Counts wide label={one.label} counts={one.counts} source={source} />
+    </Chart>
   )
 }
 
 export const SIDE_BY_SIDE =
   'grid min-w-0 grid-cols-1 items-start gap-section min-[900px]:grid-cols-2'
-
-function Seat({
-  href,
-  on,
-  children,
-}: {
-  href: string
-  on: boolean
-  children: ReactNode
-}) {
-  return (
-    <AppLink
-      href={href}
-      data-route
-      aria-current={on ? 'page' : undefined}
-      className={buttonClass({
-        size: 'seat',
-        selected: on,
-        className: 'shrink-0',
-      })}
-    >
-      {on && <Icon name="check" size={16} />}
-      {children}
-    </AppLink>
-  )
-}
 
 /** Tudo, Filmes, Séries and Anime, then the years, each its own address. */
 export function StatsChoice({
@@ -463,32 +474,5 @@ export function StatsChoice({
         hrefOf={(one) => hrefOf(one, kind)}
       />
     </div>
-  )
-}
-
-/** More of them than the width holds scroll sideways. */
-const SEATS =
-  'scrollbar-pointer -mx-gutter -my-1 flex gap-2 overflow-x-auto px-gutter py-1'
-
-/** The years a page offers, each its own address; null is Sempre. */
-function YearChoice({
-  year,
-  years,
-  hrefOf,
-}: {
-  year: number | null
-  years: readonly (number | null)[]
-  hrefOf: (year: number | null) => string
-}) {
-  // One period is no choice (#2990).
-  if (years.length < 2) return null
-  return (
-    <nav aria-label={STATS_PAGE.years} className={SEATS}>
-      {years.map((one) => (
-        <Seat key={one ?? 'all'} href={hrefOf(one)} on={one === year}>
-          {one === null ? STATS_PAGE.always : String(one)}
-        </Seat>
-      ))}
-    </nav>
   )
 }

@@ -2,11 +2,21 @@
 // logs in, so her Conta makes her Perfil, and marks a watch of 2025
 // through the engine. A visitor with no login opens her Retrospectiva of
 // 2025: the link's preview (`og:image`) and "Baixar imagem" point at the
-// PNG the server draws, 1200×630 and 1080×1920. A Perfil that does not
+// PNG the server draws, 1200×630 and 1080×1920, of the kind on the page (#3324). A Perfil that does not
 // exist has no image.
 
 import type { Page } from '@playwright/test'
-import { snap, addOwner, expect, loginAs, test, writeWatch } from './support'
+import { recommendSession } from '@filmes/engine'
+import {
+  addOwner,
+  engineRun,
+  expect,
+  loginAs,
+  reactHydrated,
+  snap,
+  test,
+  writeWatch,
+} from './support'
 
 /** The Dona of the project: her name, slug and e-mail. */
 const donaOf = (project: string) =>
@@ -69,6 +79,12 @@ test('the kind goes along as she changes the year', async ({ page }, info) => {
   await expect(years.getByRole('link')).toHaveText(['2025', '2024'])
   await kinds.getByRole('link', { name: 'Filmes' }).click()
   await expect(page).toHaveURL(/retrospectiva\/2025\?tipo=filmes$/)
+  // The address changes before the page does: its links have the kind once
+  // the films came.
+  await expect(years.getByRole('link', { name: '2024' })).toHaveAttribute(
+    'href',
+    '/pessoas/xuxu/retrospectiva/2024?tipo=filmes',
+  )
   await years.getByRole('link', { name: '2024' }).click()
   await expect(page).toHaveURL(/retrospectiva\/2024\?tipo=filmes$/)
   await expect(
@@ -89,6 +105,89 @@ test('the kind goes along as she changes the year', async ({ page }, info) => {
   )
 })
 
+test(
+  'the whole year is on it, and Back from a title finds the same bar and place',
+  { tag: '@layout' },
+  async ({ page, browser }, info) => {
+    const dona =
+      info.project.name === 'desktop'
+        ? { name: 'Tomásia', slug: 'tomasia', email: 'tomasia@example.org' }
+        : { name: 'Quitéria', slug: 'quiteria', email: 'quiteria@example.org' }
+    await addOwner(dona.name, dona.email)
+    await loginAs(page, dona.email)
+    for (const watch of [
+      { film: 'tt9000101', watched: '2025-03-02', rating: 9 },
+      { film: 'tt9000401', watched: '2025-06-09', rating: 10 },
+      // The one with a rating of IMDb's.
+      { film: 'tt9000104', watched: '2025-06-20', rating: 9 },
+      { film: 'tt9271301', watched: '2025-06-02', rating: 8 },
+      { film: 'tt9000102', watched: '2025-06-03', rating: 7, private: true },
+    ])
+      await writeWatch(dona.slug, watch)
+    await page.goto(`/pessoas/${dona.slug}/retrospectiva/2025`)
+    const year = [
+      'As maiores Notas',
+      'Marcos do ano',
+      'Quando você assistiu',
+      'Suas notas',
+      'Quem mais aparece',
+      'O que mais aparece',
+      'Contra o IMDb',
+      'Progresso',
+    ]
+    const titles = (shown: Page) => shown.locator('main section h2')
+    await expect(titles(page)).toHaveText([...year, 'Sessões'])
+    await snap(page, info, 'year')
+
+    // Another month and another ring than the ones it opens on.
+    const march = page.getByRole('button', { name: 'Março: 1 título' })
+    await reactHydrated(march)
+    await march.click()
+    const ring = page.getByRole('button', { name: /^Trilogia da Fronteira: / })
+    await expect(ring).toHaveAttribute('aria-pressed', 'false')
+    await ring.click()
+    await expect(ring).toHaveAttribute('aria-pressed', 'true')
+    const seen = page
+      .getByRole('list', { name: /^Trilogia da Fronteira: visto/ })
+      .getByRole('link')
+      .first()
+    await seen.scrollIntoViewIfNeeded()
+    const top = () => seen.evaluate((it) => it.getBoundingClientRect().top)
+    const before = await top()
+    await seen.click()
+    await expect(page).toHaveURL(/\/filme\//)
+    // The film's page itself, not its skeleton.
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Fronteira' }),
+    ).toBeVisible()
+    await expect(ring).toHaveCount(0)
+    await page.goBack()
+    await expect(ring).toHaveAttribute('aria-pressed', 'true')
+    await expect(march).toHaveAttribute('aria-pressed', 'true')
+    await expect
+      .poll(async () => Math.abs((await top()) - before))
+      .toBeLessThan(4)
+
+    const visitor = await browser.newContext({ viewport: page.viewportSize() })
+    try {
+      const anonymous = await visitor.newPage()
+      await anonymous.goto(`/u/${dona.slug}/retrospectiva/2025`)
+      await expect(titles(anonymous)).toHaveText(
+        year.map((title) =>
+          title
+            .replace('você', dona.name)
+            .replace('Suas notas', `Notas de ${dona.name}`),
+        ),
+      )
+      await expect(anonymous.getByText('Watchlist')).toHaveCount(0)
+      await expect(anonymous.getByText('Maré Baixa')).toHaveCount(0)
+      await snap(anonymous, info, 'year-public')
+    } finally {
+      await visitor.close()
+    }
+  },
+)
+
 test('group review keeps the participating people and empty year', async ({
   page,
 }) => {
@@ -104,6 +203,48 @@ test('group review keeps the participating people and empty year', async ({
     .click()
   await expect(link).toBeFocused()
   await expect(page).toHaveURL(/grupo\?p=bruno,iara&ano=1901/)
+})
+
+test('a Casa and a group go from one open year to another (#3325)', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === 'mobile', 'one project writes the Sessions')
+  // 2026 opens on December 1st: today is November 20th.
+  for (const day of ['2024-05-04', '2025-06-07', '2026-02-03'])
+    await engineRun(
+      (engine) =>
+        engine.run(
+          recommendSession({
+            household: 'casa-do-bruno',
+            attendees: ['bruno', 'iara'],
+            count: 1,
+          }),
+          { owner: 'bruno' },
+        ),
+      { FILMES_HOJE: day },
+    )
+  await loginAs(page, 'bruno@example.org')
+  const years = page.getByRole('navigation', { name: 'Período' })
+  for (const address of [
+    (year: number) => `/casas/casa-do-bruno/retrospectiva/${year}`,
+    (year: number) => `/estatisticas/retrospectiva/${year}?p=bruno,iara`,
+  ]) {
+    await page.goto(address(2025))
+    await expect(years.getByRole('link')).toHaveText(['2025', '2024'])
+    await years.getByRole('link', { name: '2024' }).click()
+    await expect(page).toHaveURL(address(2024))
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(
+      'Retrospectiva de 2024',
+    )
+    await expect(years.getByRole('link', { name: '2024' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    // The way back is to the year she is in.
+    await expect(
+      page.getByRole('link', { name: /^(Casa|Estatísticas do grupo)$/ }),
+    ).toHaveAttribute('href', /ano=2024/)
+  }
 })
 
 test(
@@ -176,6 +317,16 @@ test(
         '/casas/casa-do-bruno/retrospectiva/1901',
       )
       expect(denied.status()).toBe(404)
+      // Nor a group she is not in; and a visitor is sent to log in (#3325).
+      const group = '/estatisticas/retrospectiva/2025?p=bruno,iara'
+      expect((await page.request.get(group)).status()).toBe(404)
+      for (const address of [
+        '/casas/casa-do-bruno/retrospectiva/2025',
+        group,
+      ]) {
+        await anonymous.goto(address)
+        await expect(anonymous).toHaveURL(/\/entrar/)
+      }
     } finally {
       await visitor.close()
     }
@@ -216,6 +367,33 @@ async function checkPublicImage(anonymous: Page, review: string, name: string) {
     expect(image.headers()['content-type']).toBe('image/png')
     expect(sizeOf(await image.body())).toEqual(size)
   }
+
+  // Another kind has its own image and preview (#3324), empty or not.
+  for (const [word, told] of [
+    ['filmes', /^1 filme( e \d+ horas?)? em 2025, no Finder$/],
+    ['series', /^Nenhuma série em 2025, no Finder$/],
+    ['anime', /^Nenhum anime em 2025, no Finder$/],
+  ] as const) {
+    await anonymous.goto(`${review}?tipo=${word}`)
+    expect(await tag('og:image')).toMatch(
+      new RegExp(`${review}/imagem\\.png\\?tipo=${word}$`),
+    )
+    expect(await tag('og:url')).toMatch(new RegExp(`${review}\\?tipo=${word}$`))
+    expect(await tag('og:description')).toMatch(told)
+    for (const [query, size] of [
+      [`tipo=${word}`, { width: 1200, height: 630 }],
+      [`formato=story&tipo=${word}`, { width: 1080, height: 1920 }],
+    ] as const) {
+      const image = await anonymous.request.get(`${review}/imagem.png?${query}`)
+      expect(image.status()).toBe(200)
+      expect(sizeOf(await image.body())).toEqual(size)
+    }
+  }
+  await anonymous.goto(`${review}?tipo=filmes`)
+  await expect(download).toHaveAttribute(
+    'href',
+    `${review}/imagem.png?formato=story&tipo=filmes`,
+  )
 
   const nobody = await anonymous.request.get(
     '/u/ninguem/retrospectiva/2025/imagem.png',

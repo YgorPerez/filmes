@@ -1,7 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { posterKey, STATS_PAGE, STATS_ROW } from '@filmes/finder/stats-page'
 import { Button } from './ds/button'
-import { cx } from './ds/cx'
 import { FinderCardSkeleton } from './ds/finder-card'
 import { onDemand, useOnceOpen } from './ds/on-demand'
 import type { AllEntriesProps, AllTitlesProps } from './stats-all-titles'
@@ -102,12 +101,8 @@ function BehindHead({
 }: Behind & { more: boolean; onAll: () => void }) {
   if (head === undefined && shown === null && !more) return null
   return (
-    <div
-      className={cx(
-        'flex items-center justify-between gap-3',
-        (head === undefined || more) && 'min-h-11',
-      )}
-    >
+    // As tall without "Ver todos", so two side by side start on one line.
+    <div className="flex min-h-11 items-center justify-between gap-3">
       {head ?? (
         <p aria-live="polite" className="text-body-m text-fg">
           {shown}

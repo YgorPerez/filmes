@@ -6,18 +6,23 @@ import {
   type StatsPart,
   type StatsPartsPage,
 } from './stats-parts.ts'
-import type {
-  StatsCount,
-  StatsKind,
-  StatsScope,
-  StatsValues,
+import {
+  statsPage,
+  statsSections,
+  type StatsCount,
+  type StatsKind,
+  type StatsPage,
+  type StatsScope,
+  type StatsSection,
+  type StatsValues,
 } from './stats-page.ts'
 import type { StatsPoster } from './stats-reads.ts'
 import { plural } from './words.ts'
 
 // The Retrospectiva of a Pessoa, once for the site, the phone and the TV (#3196, spec #3166, D26): the year's own
 // story, as parts, over the charts of her Estatísticas of that year. A Perfil's comes without her Sessões. Every kind has
-// its story, and the years on offer stand over it (#3321, spec #3290).
+// its story, and the years on offer stand over it (#3321, spec #3290). `reviewPage` is the whole page: the story, then
+// every section of the Estatísticas of the year in their own order, and the Sessões last (#3322).
 
 interface ReviewFilm {
   readonly filmId: string
@@ -97,13 +102,15 @@ const WITH_SESSIONS: ReadonlySet<StatsKind> = new Set<StatsKind>([
   'films',
 ])
 
+const SESSIONS = 'sessoes'
+
 const sessionsPart = ({
   sessions,
   favourite,
 }: ReviewValues): StatsPart | null => {
   if (sessions === undefined) return null
   const head = {
-    id: 'sessoes',
+    id: SESSIONS,
     title: WORDS.sessions,
     lead: WORDS.inYear(sessions),
   }
@@ -174,6 +181,47 @@ export const reviewParts = (
           : [],
       ),
     },
+  }
+}
+
+/** A part of the story, or a section of her Estatísticas. */
+export type ReviewSection =
+  | StatsSection
+  | {
+      readonly section: 'story'
+      readonly id: string
+      readonly part: StatsPart
+    }
+
+export interface ReviewPage {
+  /** Her Estatísticas of the year, the numbers over the sections. */
+  readonly page: StatsPage
+  readonly sections: ReadonlyArray<ReviewSection>
+  /** The titles of the story, by their key. */
+  readonly titles: StatsPartsPage['titles']
+}
+
+/** The page under its choices, whole: `year` is what her Estatísticas of
+ * the same kind and year read. */
+export const reviewPage = (
+  values: ReviewValues,
+  year: StatsValues,
+  scope: StatsScope,
+): ReviewPage => {
+  const whole = statsPage(year, scope)
+  const page = { ...whole, facts: reviewFacts(whole.facts) }
+  const { parts, titles } = reviewParts(values, scope.kind, year.numbers)
+  const told = parts.map(
+    (part) => ({ section: 'story', id: part.id, part }) as const,
+  )
+  return {
+    page,
+    sections: [
+      ...told.filter(({ id }) => id !== SESSIONS),
+      ...statsSections(page),
+      ...told.filter(({ id }) => id === SESSIONS),
+    ],
+    titles,
   }
 }
 

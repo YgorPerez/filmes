@@ -64,6 +64,8 @@ export interface GroupYearInReviewPage {
   readonly review: GroupYearInReview
   /** Each film's poster, or null, by IMDb id. */
   readonly covers: Readonly<Record<string, string | null>>
+  /** The years on offer to the one who looks, the latest first (#3325). */
+  readonly reviewYears: ReadonlyArray<number>
 }
 
 /** A year whose Retrospectiva is not offered yet (#927): the page names
@@ -147,14 +149,16 @@ export async function groupYearInReviewPage(
     logEngineError(review)
     return null
   }
-  const [people, covers] = await Promise.all([
+  const [people, covers, reviewYears] = await Promise.all([
     named(engine, review.output.people),
     engine.run(filmCovers({ films: told(review.output) })),
+    groupReviewYears(engine, who, viewer),
   ])
   return {
     people,
     review: review.output,
     covers: covers.exitCode === 0 ? covers.output : {},
+    reviewYears,
   }
 }
 
@@ -658,13 +662,54 @@ export const appPublicStatsPage = (
   kind: StatsKind,
 ) => publicStatsPage(appEngine(), handle, viewer, year, kind)
 
-/** What the share image of `/u/<handle>/retrospectiva/<ano>` tells: the
- * films, until #3324. */
-export const appPublicYearInReviewPage = (
+/** What the share image tells (#3324): the story of the kind, the time and
+ * the counts of the same cut, and the posters behind the time. */
+interface YearInReviewImagePage extends PublicYearInReviewPage {
+  readonly values: StatsValues
+  /** Of what she saw, the ones she liked most first. */
+  readonly wall: ReadonlyArray<string>
+}
+
+/** What the image of `/u/<handle>/retrospectiva/<ano>` tells of `kind`, only
+ * through her Perfil's reads: `viewer` opens a Perfil or not, and never adds
+ * to it. */
+export async function yearInReviewImagePage(
+  engine: Engine,
   handle: string,
   viewer: string | null,
   year: number,
-) => publicYearInReviewPage(appEngine(), handle, viewer, year, 'films')
+  kind: StatsKind,
+): Promise<YearInReviewImagePage | 'unknown' | null> {
+  const page = await publicYearInReviewPage(engine, handle, viewer, year, kind)
+  if (page === null || page === 'unknown') return page
+  const subject = { handle, viewer }
+  const asked: Asked = { period: periodOf(year), kind }
+  const [values, seen] = await Promise.all([
+    engine.run(publicStatsValues({ ...asked, ...subject })),
+    askTitles(engine, subject, { ...asked, of: 'total', limit: STATS_ROW }),
+  ])
+  if (values.exitCode !== 0) {
+    logEngineError(values)
+    return null
+  }
+  const { titles } =
+    seen.exitCode === 0
+      ? await withPosters(engine, seen.output)
+      : { titles: [] }
+  return {
+    ...page,
+    values: values.output,
+    wall: titles.flatMap(({ poster }) => poster ?? []),
+  }
+}
+
+/** The image for the site, on the process's engine. */
+export const appYearInReviewImagePage = (
+  handle: string,
+  viewer: string | null,
+  year: number,
+  kind: StatsKind,
+) => yearInReviewImagePage(appEngine(), handle, viewer, year, kind)
 
 /** `page` with the charts of the year and the years on offer. */
 async function withOpening<Page extends object>(

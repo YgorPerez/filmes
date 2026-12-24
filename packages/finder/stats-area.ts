@@ -130,21 +130,24 @@ const householdVisit = (
   )
 
 const reviewVisit = ({ pages, review }: AreaReads, target: ReviewTarget) => {
-  const { year } = target
   const person = 'person' in target ? target.person : undefined
-  // Another kind is another cut of the same year.
-  let told: Promise<Review> | null = null
-  const tell = () => {
-    told ??= review(target).catch((error: unknown) => {
-      told = null
+  // Another kind is another cut of the same year, told once.
+  const told = new Map<number, Promise<Review>>()
+  const tell = (year: number) => {
+    const known = told.get(year)
+    if (known) return known
+    const found = review({ ...target, year }).catch((error: unknown) => {
+      told.delete(year)
       throw error
     })
-    return told
+    told.set(year, found)
+    return found
   }
   return statsVisit<ReviewPage>(
     {
       page: async (asked) => {
-        const found = await tell()
+        const year = asked.year ?? target.year
+        const found = await tell(year)
         if ('soon' in found)
           return { ...here({}), review: found, view: null, story: null }
         if (!('totals' in found)) {
@@ -174,7 +177,7 @@ const reviewVisit = ({ pages, review }: AreaReads, target: ReviewTarget) => {
       titles: pages.titles,
       entries: pages.entries,
     },
-    { year, kind: 'films', person },
+    { year: target.year, kind: 'films', person },
   )
 }
 

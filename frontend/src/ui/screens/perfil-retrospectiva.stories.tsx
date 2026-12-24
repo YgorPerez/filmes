@@ -44,6 +44,18 @@ export const Web: StoryObj<typeof PublicYearInReviewScreen> = {
     await expect(
       canvas.getByRole('region', { name: 'Marcos do ano' }),
     ).toBeVisible()
+    await expect(
+      canvas.getByRole('region', { name: 'Notas de Olga' }),
+    ).toBeVisible()
     await expect(canvas.queryByRole('region', { name: 'Sessões' })).toBeNull()
+    // Neither her Listas nor her Watchlist.
+    const progress = canvas.getByRole('region', { name: 'Progresso' })
+    await expect(
+      within(progress).getByRole('button', { name: 'Prêmios' }),
+    ).toBeVisible()
+    await expect(
+      within(progress).queryByRole('button', { name: 'Listas no Finder' }),
+    ).toBeNull()
+    await expect(within(progress).queryByText('Watchlist')).toBeNull()
   },
 }
