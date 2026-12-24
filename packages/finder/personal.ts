@@ -16,6 +16,7 @@ import {
   type ReviewTarget,
   statsOf,
 } from './personal-stats.ts'
+import { statsReads } from './stats-reads.ts'
 import { plural } from './words.ts'
 import { shownSessions } from './home-sessions.ts'
 import type { SessionRow } from './session-list.ts'
@@ -341,6 +342,8 @@ export function personalClient(request: Request, origin = '') {
         }),
       )
     },
+    /** Her whole Estatísticas, a page at a time (#3195). */
+    statsPages: statsReads((asked) => read('estatisticas', asked)),
     async listFilms(this: void, query: string) {
       const result = (await read('lista-filmes', { q: query })) as {
         films: { id: string; title: string; year: number | null }[]

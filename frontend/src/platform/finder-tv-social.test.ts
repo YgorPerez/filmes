@@ -5,6 +5,7 @@ import {
   markEpisodes,
   personRate,
   personStats,
+  statsValues,
   listCreate,
   personSeen,
   avatarSet,
@@ -231,6 +232,53 @@ test('TV: stats match the active profile for all time and an empty year (#2367)'
   }
 })
 
+test("TV: a Casa's profile reads its whole Estatísticas, with or without a Conta, and no locked one (#3195)", async () => {
+  const { api, deviceToken, engine } = await pairedWithLists(useFixture())
+  const tv = finderClient(async (action, body) => {
+    const reply = await api(action, deviceToken, body ?? {})
+    if (!reply.ok) throw new Error(String(reply.status))
+    return reply.json()
+  })
+  const asked = { year: null, kind: 'all' } as const
+  for (const [person, name] of [
+    ['bruno', 'Bruno'],
+    // Iara has no Conta here: her own history, and nobody else's.
+    ['iara', 'Iara'],
+  ] as const) {
+    const reads = tv.socialStatsPages(person)
+    const page = await reads.page(asked)
+    const values = await engine.run(
+      statsValues({ person, period: 'all', kind: 'all' }),
+      { owner: person },
+    )
+    expect(page).toMatchObject({ person, name, own: true })
+    expect(page.opening.values).toEqual(values.output)
+    expect((await reads.titles(asked, 'total', 0)).total).toBe(
+      page.opening.values.titles,
+    )
+  }
+  const other = { ...asked, person: 'iara' }
+  expect(await tv.socialStatsPages('bruno').page(other)).toMatchObject({
+    name: 'Iara',
+    own: false,
+  })
+  await expect(
+    tv.socialStatsPages('iara').page({ ...asked, person: 'bruno' }),
+  ).rejects.toThrow('403')
+  await expect(tv.socialStatsPages('ninguem').page(asked)).rejects.toThrow(
+    '403',
+  )
+  expect(
+    (
+      await api('estatisticas', deviceToken, {
+        person: 'bruno',
+        people: ['bruno'],
+        query: { como: 'pagina', alvo: 'outro' },
+      })
+    ).status,
+  ).toBe(400)
+})
+
 test('TV: the paired Casa and the active Pessoa keep the requested year (#2368)', async () => {
   const { api, deviceToken } = await pairedWithLists(useFixture())
   const read = (extra: object) =>
@@ -372,6 +420,19 @@ test('TV: a locked profile opens neither its Perfil nor its Listas without the P
       (await api(action, partial, { person: 'iara', title: 'Privada' })).status,
     ).toBe(403)
   }
+  for (const [person, asked] of [
+    ['bruno', 'iara'],
+    ['iara', 'iara'],
+  ])
+    expect(
+      (
+        await api('estatisticas', partial, {
+          person,
+          people: [asked],
+          query: { como: 'pagina', alvo: 'tudo', p: asked },
+        })
+      ).status,
+    ).toBe(403)
   const denied = await api('estatisticas', partial, {
     person: 'bruno',
     people: ['bruno', 'iara'],

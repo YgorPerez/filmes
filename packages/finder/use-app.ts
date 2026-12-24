@@ -1121,6 +1121,7 @@ export function useApp() {
     leaveAdministration,
     leaveUnopened,
     openHousehold,
+    openPlace,
     library,
     liveSearch,
     marks,

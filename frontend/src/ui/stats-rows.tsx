@@ -5,12 +5,12 @@ import {
   type StatsRing,
 } from '@filmes/finder/stats-lists'
 import type { StatsScope } from '@filmes/finder/stats-page'
+import { initialsOf } from '@filmes/finder/words'
 import type { StatsFace } from '#/platform/stats'
 import { cx } from './ds/cx'
 import { Icon } from './ds/icons'
 import { ProgressRing } from './ds/progress-ring'
 import { Stars } from './ds/stars'
-import { initialsOf } from './ficha-words'
 
 // A row of the lists of the Estatísticas (#3194): a person with her photo, or a genre with its bar; and a list of the
 // progress with its ring. On the page a row unfolds its posters; in the whole list it opens them.

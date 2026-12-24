@@ -3,6 +3,7 @@ import { Image, Platform, Pressable, Text, View } from 'react-native'
 import { listRead } from './app-openings'
 import { Choice, label, primaryLabel } from './access'
 import { Artwork, alert, body } from './cinema'
+import type { Filters } from './discovery'
 import { FEED_ITEM } from './feed-words'
 import { NotOpened } from './not-opened'
 import { useColors } from './palette'
@@ -59,6 +60,8 @@ export type SocialNav = {
   go: (route: SocialRoute) => void
   /** Opens a title's page, once her shelves are behind it (#2885). */
   openTitle?: OpenTitle
+  /** Opens Explorar with these filters (#3195). */
+  explore?: (filters: Filters) => void
 }
 
 export type OpenTitle = (id: string) => void

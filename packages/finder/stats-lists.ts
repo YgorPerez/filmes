@@ -31,7 +31,7 @@ export interface StatsEntry {
   } | null
 }
 
-type ProgressKind = 'lists' | 'awards' | 'series' | 'filmLists'
+export type ProgressKind = 'lists' | 'awards' | 'series' | 'filmLists'
 
 /** `watched`: the most titles first; `rated`: the highest mean. */
 export type StatsOrder = 'watched' | 'rated'

@@ -1,5 +1,10 @@
 import { NotOpened } from './not-opened'
 import { listRead } from './app-openings'
+import type { Filters } from './discovery'
+import { PersonStats } from './person-stats'
+import type { OpenTitle } from './social-parts'
+import { keptVisit } from './stats-visits'
+import type { StatsReads } from './stats-reads'
 import { ReviewStory, HouseholdTotals } from './annual-review'
 import {
   BackLink,
@@ -51,6 +56,10 @@ type Request = {
   year: number | null
   attempt: number
 }
+
+/** One Pessoa's page, not a Casa's, a Retrospectiva or several of them. */
+const isWhole = ({ review, household, shortcut, people = [] }: Request) =>
+  !review && !household && !shortcut && people.length < 2
 
 /** Rows of a label, a bar as long as its share of the largest, and the count. `name` is the label said whole. */
 function Bars({
@@ -327,20 +336,13 @@ function Group({ stats }: { stats: PersonalStats }) {
 
 function Results({
   stats,
-  open,
-  home,
-  returning,
   pick,
 }: {
   stats: PersonalStats
-  open: (target: ReviewTarget) => void
-  home: (household: string) => void
-  returning?: boolean
   pick: (year: number | null, people?: string[]) => void
 }) {
   const selected = stats.selected ?? []
   const pages = [stats, ...(stats.others ?? [])]
-  const alone = pages.length === 1
   return (
     <>
       {stats.people && stats.people.length > 1 && (
@@ -361,9 +363,7 @@ function Results({
                     pick(
                       stats.year,
                       active
-                        ? selected.length === 1
-                          ? selected
-                          : selected.filter((p) => p !== slug)
+                        ? selected.filter((p) => p !== slug)
                         : [...selected, slug],
                     )
                   }
@@ -378,46 +378,19 @@ function Results({
           </ScrollView>
         </View>
       )}
-      <YearTabs
-        stats={stats}
-        pick={(year) => pick(year, selected.length ? selected : undefined)}
-      />
-      {alone && <Lead stats={stats} year={stats.year} />}
-      {selected.length === 1 &&
-        (stats.year ?? stats.reviewYears?.[0]) !== undefined && (
-          <ListRow
-            title={`Retrospectiva de ${stats.year ?? stats.reviewYears?.[0]}`}
-            preferred={returning}
-            onPress={() =>
-              open({
-                person: selected[0]!,
-                year: stats.year ?? stats.reviewYears![0]!,
-              })
-            }
-          />
-        )}
-      {stats.households?.map((h) => (
-        <ListRow
-          key={h.household}
-          title={h.name}
-          detail="Estatísticas da Casa"
-          onPress={() => home(h.household)}
-        />
-      ))}
+      <YearTabs stats={stats} pick={(year) => pick(year, selected)} />
       {stats.year !== null &&
         pages.some(
           (p) => !p.totals.films && !p.shows.shows && !p.shows.episodes,
         ) && (
-          <Choice
-            onPress={() => pick(null, selected.length ? selected : undefined)}
-          >
+          <Choice onPress={() => pick(null, selected)}>
             <Text className={label}>Ver todos os anos</Text>
           </Choice>
         )}
       <Group stats={stats} />
       {pages.map((page, index) => (
         <View key={selected[index] ?? 'self'} className="gap-2.5">
-          {!alone && <Lead stats={page} year={stats.year} />}
+          <Lead stats={page} year={stats.year} />
           <StatsBody stats={page} />
         </View>
       ))}
@@ -425,18 +398,24 @@ function Results({
   )
 }
 
-/** Same view on a phone and on the TV, scoped to the chosen profile. */
+/** Same view on a phone and on the TV, scoped to the chosen profile: one Pessoa's page whole (`person-stats.tsx`), and
+ * several side by side, a Casa's and a Retrospectiva from the compact read. */
 export function PersonalStatsArea({
   account,
   shortcut,
   tv,
   back,
   from = 'Você',
+  openTitle,
+  explore,
+  place,
 }: {
   account?: PersonalClient
   shortcut?: boolean
   tv?: {
     person: string
+    /** The whole page of one Pessoa (#3195). */
+    pages: (person: string) => StatsReads
     review: (person: string, target: ReviewTarget) => Promise<Review>
     householdStats: (
       person: string,
@@ -452,7 +431,15 @@ export function PersonalStatsArea({
   back: () => void
   /** The page Voltar goes to. */
   from?: string
+  openTitle?: OpenTitle
+  /** Opens Explorar with these filters. */
+  explore?: (filters: Filters) => void
+  /** The screen it is on: the TV draws it again when she is back from a title, and finds what she had open. */
+  place?: object
 }) {
+  const [visit] = useState(() =>
+    keptVisit(place, () => (tv ? tv.pages(tv.person) : account!.statsPages)),
+  )
   const [request, setRequest] = useState<Request>({
     year: null,
     attempt: 0,
@@ -463,7 +450,9 @@ export function PersonalStatsArea({
   const fetchStats = tv?.read
   const fetchReview = tv?.review
   const fetchHousehold = tv?.householdStats
+  const whole = isWhole(request)
   useEffect(() => {
+    if (whole) return
     let live = true
     async function load(): Promise<Read> {
       const { review, household, year, people } = request
@@ -503,6 +492,8 @@ export function PersonalStatsArea({
               review: { person: slug, year },
               shortcut: true,
             })
+          // Nothing to look back on yet: the page, which says so.
+          return setRequest({ year: null, attempt: 0 })
         }
         setRead(next)
       },
@@ -512,7 +503,7 @@ export function PersonalStatsArea({
       live = false
       leave()
     }
-  }, [account, request, fetchStats, fetchReview, fetchHousehold, person])
+  }, [account, request, whole, fetchStats, fetchReview, fetchHousehold, person])
   // Você's Retrospectiva row opens the review itself, so Voltar goes there.
   const direct = Boolean(request.review && request.shortcut)
   const leave = () => {
@@ -540,8 +531,29 @@ export function PersonalStatsArea({
       attempt: 0,
     })
   const shown = read?.request === request ? read : { kind: 'loading' as const }
-  const setYear = (year: number | null, people?: string[]) =>
+  /** Several stand side by side; one has her whole page. */
+  const pick = (year: number | null, people?: string[]) => {
+    const [only, second] = people ?? []
+    if (only && !second)
+      void visit.open({ kind: visit.get().asked.kind, person: only, year })
     setRequest({ year, people, attempt: 0 })
+  }
+  const home = (household: string) =>
+    setRequest({ year: visit.get().asked.year, household, attempt: 0 })
+  if (whole)
+    return (
+      <PersonStats
+        visit={visit}
+        tv={!!tv}
+        back={back}
+        from={from}
+        openTitle={openTitle}
+        explore={explore}
+        compare={(people, year) => pick(year, people)}
+        review={open}
+        home={home}
+      />
+    )
   if (shown.kind === 'error')
     return (
       <NotOpened
@@ -591,19 +603,7 @@ export function PersonalStatsArea({
           className="h-40 bg-sunken rounded-md"
         />
       )}
-      {shown.kind === 'ready' && (
-        <>
-          <Results
-            stats={shown.stats}
-            pick={setYear}
-            returning={request.returning}
-            open={open}
-            home={(household) =>
-              setRequest({ ...request, household, shortcut: false, attempt: 0 })
-            }
-          />
-        </>
-      )}
+      {shown.kind === 'ready' && <Results stats={shown.stats} pick={pick} />}
     </>
   )
 }
