@@ -5,7 +5,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 
-/** How an audio track reads in the panel, as the web names it (#2097): `Faixa 2 · Inglês · 5.1 · AC-3`. */
+/** An audio track's technical name, for Detalhes (#2097, #3185): `Faixa 2 · Inglês · 5.1 · AC-3`. */
 internal fun audioName(format: Format, position: Int): String = audioTrackLabel(position, format.language, format.label,
     format.channelCount.takeIf { it != Format.NO_VALUE }, format.sampleMimeType)
 
@@ -16,7 +16,7 @@ internal fun audioName(format: Format, position: Int): String = audioTrackLabel(
  */
 internal fun trackSections(
     media: Player?, playback: TitlePlayback?, told: (String) -> Unit = {},
-    alternatives: (List<Track>) -> PanelSection? = { null }, picked: () -> Unit
+    voice: (List<Track>, PanelSection) -> PanelSection = { _, file -> file }, picked: () -> Unit
 ): List<PanelSection> {
     if (media == null) return emptyList()
     val tracks = media.currentTracks
@@ -31,11 +31,11 @@ internal fun trackSections(
     }
     val sections = mutableListOf<PanelSection>()
     val audio = tracks.available(C.TRACK_TYPE_AUDIO)
-    sections += alternatives(audio) ?: audioSection(audio) { track, name ->
+    sections += voice(audio, audioSection(audio) { track, name ->
         val already = track.group.isTrackSelected(track.index)
         choose(C.TRACK_TYPE_AUDIO, track)
         if (!already) told(switchNotice(Switch.Audio(name)))
-    }
+    })
     val text = tracks.available(C.TRACK_TYPE_TEXT)
     val showing = text.any { it.group.isTrackSelected(it.index) }
     sections += subtitleSection(text, playback) { track, label ->
@@ -56,8 +56,8 @@ internal fun trackSections(
 
 /**
  * Detalhes › Em reprodução (#2055, #2057), as the web's `playingFacts`: the source [playing], the
- * audio and the subtitle [media] plays, named as Voz and Legenda name them; the audio is the
- * source's when Media3 lists none, and the delay shows when it is not zero.
+ * subtitle [media] plays, named as Legenda names it, and its audio by its technical name (#3185); the
+ * audio is the source's when Media3 lists none, and the delay shows when it is not zero.
  */
 internal fun playingFacts(playing: PlayingDetails, media: Player?, playback: TitlePlayback?): List<PanelFact> {
     val tracks = media?.currentTracks
@@ -83,14 +83,13 @@ internal fun delayLabel(ms: Long): String {
 }
 
 /**
- * Voz, as the web's (#2098): the file's tracks, or, when Media3 lists none
+ * Voz, as the web's (#2098, #3185): the file's tracks by language, or, when Media3 lists none
  * it can play, the one the source plays, so a source without subtitles still shows its audio.
  */
 internal fun audioSection(audio: List<Track>, choose: (Track, String) -> Unit) = PanelSection("audio", "Voz",
-    if (audio.isEmpty()) listOf(PanelChoice("Áudio desta fonte", true) {})
-    else audio.mapIndexed { i, track ->
-        val name = audioName(track.format, i + 1)
-        PanelChoice(name, track.group.isTrackSelected(track.index)) { choose(track, name) }
+    if (audio.isEmpty()) listOf(PanelChoice(SOURCE_AUDIO, true) {})
+    else audio.zip(voiceRows(audio.mapIndexed { i, track -> VoiceTrack.of(track.format, i + 1) })) { track, row ->
+        PanelChoice(row.label, track.group.isTrackSelected(track.index), row.note) { choose(track, row.name) }
     })
 
 /**
