@@ -58,6 +58,7 @@ import {
   convertedRatings,
   type ChildRating,
 } from '../recommendation/constraints/filters.ts'
+import { borrowedBackdrop } from './same-work.ts'
 
 // The TMDB pt-BR titles of the Candidatos (#468): `update` asks TMDB's /find in pt-BR for every film of
 // title.basics with the Candidato's votes and IMDb rating, through the sources' cache (6 months), and pins the
@@ -944,6 +945,7 @@ const catalogCast = (
 const withExtras = (
   details: CatalogDetails,
   extras: FilmDetailsExtras | null,
+  borrowed: string | null,
 ): FilmDetails => {
   const cast =
     extras !== null && extras.cast.length > 0
@@ -951,7 +953,7 @@ const withExtras = (
       : catalogCast(details.cast)
   const certification =
     details.ageRating === null ? (extras?.certificationBr ?? null) : null
-  const backdrop = extras?.backdrop ?? null
+  const backdrop = extras?.backdrop ?? borrowed
   // TMDB's BR certification is ClassInd: no converted one beside it.
   const { convertedRating: _converted, ...withoutConverted } = details
   const fromTmdb =
@@ -1031,8 +1033,10 @@ export const detailsAndTmdbSheets = (request: FilmDetailsRequest) =>
           const sheet = belowFloor
             ? yield* tmdb.detailsByImdbId(details.id)
             : null
+          const backdrop =
+            extras === null ? yield* borrowedBackdrop(details.id) : null
           return {
-            details: fillDetails(withExtras(details, extras), sheet),
+            details: fillDetails(withExtras(details, extras, backdrop), sheet),
             sheet,
           }
         }),
