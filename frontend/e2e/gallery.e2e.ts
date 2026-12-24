@@ -73,7 +73,23 @@ async function openSheet(page: Page, name = 'Filtros') {
   }).toPass()
 }
 
-/** Under 900px the filters are full screens (#2717). */
+/** Opens a row of Mais filtros, or a line's Ver todos (#3176): the same
+ * dialog, with the page's name. */
+async function openPage(page: Page, title: string) {
+  await sheet(page)
+    .getByRole('button', { name: `Ver todos, ${title}`, exact: true })
+    .or(
+      sheet(page)
+        .getByRole('listitem')
+        .getByRole('button', { name: new RegExp(`^${title}`) }),
+    )
+    .click()
+  const opened = sheet(page, title)
+  await expect(opened).toBeVisible()
+  return opened
+}
+
+/** Under 900px the filters cover the screen (#2717). */
 const onPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 900
 
 /** A chip of Explorar's bar opens its menu, whose choice is a link (#1478).
@@ -253,33 +269,37 @@ test('a visitor explores the Catálogo, and Entrar brings her back', async ({
   await expect(page.locator('[aria-label*="Nota prevista"]')).toHaveCount(0)
   await snap(page, info, 'galeria-visitante')
 
-  // The sheet's searches read the Catálogo alone, so they answer her too.
-  await openSheet(page, 'Filtros')
-  const more = sheet(page, 'Filtros')
-  for (const [group, field, text, found] of [
-    ['Diretor ou ator', 'Buscar diretor ou ator', 'Helena', 'Helena Prado'],
-    ['Tag', 'Buscar tag', 'omanc', 'Romance'],
+  // The searches of Filtros read the Catálogo alone, so they answer her too.
+  await openSheet(page)
+  await expect(sheet(page).getByRole('region', { name: 'Já vi' })).toHaveCount(
+    0,
+  )
+  for (const [title, field, text, found] of [
+    [
+      'Pessoas, saga e estúdio',
+      'Buscar pessoa, saga ou estúdio',
+      'Helena',
+      'Helena Prado',
+    ],
+    ['Tags', 'Buscar tag', 'omanc', 'Romance'],
   ] as const) {
-    // On the phone each search is on its facet's own screen (#2717).
-    const facet = onPhone(page) ? sheet(page, group) : more
-    if (onPhone(page))
-      await more.getByRole('button', { name: new RegExp(`^${group}`) }).click()
-    // The server function answers her (a tag the group already lists
-    // shows no new chip, so the answer itself is what is checked).
-    const answer = page.waitForResponse(
-      (response) =>
-        response.url().includes('/_serverFn/') && response.url().includes(text),
-    )
+    const facet = await openPage(page, title)
+    // The server function answers her (a tag the page already lists shows no
+    // new chip, so the answer itself is what is checked).
+    const answers: string[] = []
+    page.on('response', async (response) => {
+      if (response.url().includes('/_serverFn/') && response.ok())
+        answers.push(await response.text().catch(() => ''))
+    })
     await facet.getByRole('searchbox', { name: field }).fill(text)
-    const response = await answer
-    expect(response.ok()).toBe(true)
-    expect(await response.text()).toContain(found)
+    await expect.poll(() => answers.join()).toContain(found)
     if (found === 'Helena Prado')
       await expect(
-        facet.getByRole('button', { name: /Helena Prado/ }),
+        facet
+          .getByRole('group', { name: 'Diretor ou ator' })
+          .getByRole('button', { name: /Helena Prado/ }),
       ).toBeVisible()
-    if (onPhone(page))
-      await facet.getByRole('button', { name: 'Voltar' }).click()
+    await facet.getByRole('button', { name: 'Voltar' }).click()
   }
 
   // What reads a Pessoa leaves her address, and Dar notas goes to Entrar.
@@ -397,15 +417,13 @@ test(
     await expect(
       sheet(page).getByRole('button', { name: `Ver ${shown}` }),
     ).toBeVisible()
-    await sheet(page)
-      .getByRole('button', { name: 'Nota abaixo de 7', exact: true })
-      .click()
-    await expect(seven).toHaveAccessibleName(/^7 ou mais\s*, excluído$/)
+    const below = sheet(page)
+      .getByRole('region', { name: 'Nota do IMDb' })
+      .getByRole('button', { name: /^7\+/ })
+    await expect(below).toHaveAccessibleName(/^7\+\s*, excluído$/)
     await snap(page, info, 'nota-abaixo')
-    await seven.click()
-    await expect(
-      sheet(page).getByRole('button', { name: 'Nota mínima', exact: true }),
-    ).toBeVisible()
+    await below.click()
+    await expect(below).toHaveAccessibleName('7+')
   },
 )
 
@@ -605,15 +623,12 @@ test('a logo turns its service on, and the offer type says what counts', async (
   await pick(page, 'Onde assistir', 'Google Play Filmes')
   await expect(page).toHaveURL(/\/explorar\?servico=3$/)
   await expect(page.getByText('Nenhum título com esses filtros')).toBeVisible()
-  await openSheet(page, 'Filtros')
-  const offers = sheet(page, 'Filtros').getByRole('group', {
-    name: 'O que conta no serviço',
-  })
+  await openSheet(page)
+  const services = await openPage(page, 'Onde assistir')
+  const offers = services.getByRole('group', { name: 'O que conta no serviço' })
   await offers.getByRole('button', { name: /^Aluguel/ }).click()
   await snap(page, info, 'galeria-oferta')
-  await sheet(page, 'Filtros')
-    .getByRole('button', { name: /^Ver até \d+ títulos$/ })
-    .click()
+  await services.getByRole('button', { name: /^Ver até \d+ títulos$/ }).click()
   await expect(page).toHaveURL(
     /\/explorar\?servico=3&oferta=assinatura%2Cgratis%2Caluguel$/,
   )
@@ -782,8 +797,8 @@ test('the rating mode keeps the Pessoa after a filter, and Classificação até 
   await expect(back).toHaveText(name)
 
   // Explorar's bar (#1508): the quick chips and Filtros.
-  await openSheet(page, 'Filtros')
-  const more = sheet(page, 'Filtros')
+  await openSheet(page)
+  const more = await openPage(page, 'Votos e classificação')
   await more.getByRole('button', { name: '12 anos', exact: true }).click()
   await more.getByRole('button', { name: '10 mil ou mais' }).click()
   await more
@@ -1334,36 +1349,34 @@ test(
     await loginAsBruno(page)
     await page.goto('/explorar')
     await openSheet(page, 'Filtros')
-    const more = sheet(page, 'Filtros')
-    // On the phone the values are on the facet's own screen (#2717).
-    const facet = onPhone(page) ? sheet(page, 'Prêmio') : more
-    if (onPhone(page))
-      await more.getByRole('button', { name: /^Prêmio/ }).click()
-    const award = facet.getByRole('button', { name: /^Palma de Ouro/ })
-    await award.click()
-    await expect(award).toHaveAttribute('data-state', 'include')
-    // The browser puts a space before a visually hidden word.
-    await expect(award).toHaveAccessibleName('Palma de Ouro , incluído')
-    await award.click()
-    await expect(award).toHaveAttribute('data-state', 'exclude')
-    await expect(award).toHaveAccessibleName('Palma de Ouro , excluído')
-    await award.click()
-    await expect(award).toHaveAttribute('data-state', 'none')
-    if (onPhone(page))
-      await facet.getByRole('button', { name: 'Voltar' }).click()
-    // Classificação até, Votos and Na minha lista take the same three taps
-    // (#3175); a filter of one value lets the other one go.
-    const threeTaps = async (name: string) => {
-      const value = more.getByRole('button', { name: new RegExp(`^${name}`) })
-      for (const state of ['include', 'exclude', 'none']) {
+    const threeTaps = async (facet: Locator, name: string) => {
+      const value = facet.getByRole('button', { name: new RegExp(`^${name}`) })
+      for (const [state, says] of [
+        ['include', `${name} , incluído`],
+        ['exclude', `${name} , excluído`],
+        ['none', name],
+      ] as const) {
         await value.click()
         await expect(value).toHaveAttribute('data-state', state)
+        // The browser puts a space before a visually hidden word.
+        await expect(value).toHaveAccessibleName(says)
       }
     }
-    await threeTaps('12 anos')
-    await threeTaps('10 mil ou mais')
-    await threeTaps('Na minha lista')
-    await threeTaps('Ano passado')
+    const more = sheet(page)
+    const hint = more.getByText('Um toque inclui, outro exclui')
+    await expect(hint).toBeVisible()
+    await threeTaps(more, 'Ano passado')
+    // The first exclusion on this device puts the line away (#3176).
+    await expect(hint).toHaveCount(0)
+    const lists = await openPage(page, 'Prêmios e listas')
+    await threeTaps(lists, 'Palma de Ouro')
+    await threeTaps(lists, 'Na minha lista')
+    await lists.getByRole('button', { name: 'Voltar' }).click()
+    // A filter of one value lets the other one go (#3175).
+    const limits = await openPage(page, 'Votos e classificação')
+    await threeTaps(limits, '12 anos')
+    await threeTaps(limits, '10 mil ou mais')
+    await limits.getByRole('button', { name: 'Voltar' }).click()
     // Every title, and any Lançamento that joined the Catálogo when another
     // spec read the list (#2459).
     await more.getByRole('button', { name: /^Ver \d+ títulos$/ }).click()
@@ -1381,16 +1394,28 @@ test(
     await page.goto('/explorar?ordem=titulo')
     await openSheet(page, 'Filtros')
     const more = sheet(page, 'Filtros')
-    const tap = async (name: string, times = 1) => {
-      const value = more.getByRole('button', { name: new RegExp(`^${name}`) })
+    const tap = async (where: Locator, name: string, times = 1) => {
+      const value = where.getByRole('button', { name: new RegExp(`^${name}`) })
       for (let i = 0; i < times; i++) await value.click()
     }
-    await tap('Este ano')
-    await tap('anos 2010')
-    await tap('Ano passado', 2)
-    await tap('100 mil ou mais', 2)
-    await tap('10 anos', 2)
-    await tap('Na minha lista', 2)
+    const years = more.getByRole('region', { name: 'Ano' })
+    await tap(years, 'Este ano')
+    await tap(years, 'anos 2010')
+    await tap(years, 'Ano passado', 2)
+    const limits = await openPage(page, 'Votos e classificação')
+    await tap(limits, '100 mil ou mais', 2)
+    await tap(limits, '10 anos', 2)
+    await limits.getByRole('button', { name: 'Voltar' }).click()
+    const lists = await openPage(page, 'Prêmios e listas')
+    await tap(lists, 'Na minha lista', 2)
+    await lists.getByRole('button', { name: 'Voltar' }).click()
+    // Each row says what it has on, the excluded as "sem".
+    await expect(
+      more.getByRole('button', { name: /^Votos e classificação/ }),
+    ).toContainText('Menos de 100 mil votos, Acima de 10 anos')
+    await expect(
+      more.getByRole('button', { name: /^Prêmios e listas/ }),
+    ).toHaveAccessibleName(/sem Na minha lista/)
     await snap(page, info, 'filtros-ano-tres-toques')
     const apply = more.getByRole('button', { name: /^Ver \d+ títulos?$/ })
     const total = (await apply.innerText()).match(/\d+/)![0]
@@ -1682,7 +1707,15 @@ test(
     await openSheet(page)
     const panel = sheet(page)
     await snap(page, info, 'filtros-lancamentos')
-    await panel.getByRole('link', { name: 'Não vi', exact: true }).click()
+    // Only its own, in the same pattern (#3176).
+    await expect(panel.getByRole('heading', { level: 3 })).toHaveText([
+      'Já vi',
+      'Gênero',
+      'Nota prevista',
+      'Onde assistir',
+      'Listas',
+    ])
+    await panel.getByRole('radio', { name: 'Não vi' }).click()
     await panel.getByRole('button', { name: /^Ver \d+/ }).click()
     await expect(page).toHaveURL(/destaque=lancamentos&visto=nao$/)
     await expect(page.getByRole('button', { name: /^Filtros/ })).toContainText(
@@ -1804,39 +1837,44 @@ test(
   },
 )
 
-// #2969: Filtros opens on Rápidos, Nota mínima and Já vi over the draft, and
-// on the main facets' chips; no filter is in both (#3131). One state: what a
-// tap turns on there shows in the row after Ver N títulos, and the row's shows
-// there.
+// #3176: Filtros opens on a line of chips for each main filter, and five rows
+// under Mais filtros. One state with the row over the grid: what a tap turns
+// on there shows in the row after Ver N títulos, and the row's shows there.
 test(
   'Filtros and the row say the same, and two genres and a decade take three taps',
   { tag: '@layout' },
   async ({ page }, info) => {
     await loginAsBruno(page)
     await page.goto('/explorar?ordem=ano')
-    const filters = sheet(page, 'Filtros')
-    const quick = filters.getByRole('region', { name: 'Rápidos' })
+    const filters = sheet(page)
     const row = page.locator('[data-chip-row]')
     const chip = (where: typeof row, name: string) =>
       where.getByRole('button', { name, exact: true })
     const apply = filters.getByRole('button', { name: /^Ver \d+ títulos?$/ })
+    const clear = filters.getByRole('button', { name: 'Limpar' })
     await openSheet(page)
-    await snap(page, info, 'filtros-rapidos')
-    for (const value of ['Drama', 'Comédia', 'anos 2010'])
-      await filters.getByRole('button', { name: value, exact: true }).click()
-    // Rápidos has Nota mínima's menu and Já vi, and no main facet.
-    await expect(quick.getByRole('button')).toHaveText(['Nota mínima'])
-    await expect(quick.getByRole('link')).toHaveText([
-      'Tanto faz',
+    await snap(page, info, 'filtros-nada-ligado')
+    await expect(filters.getByRole('heading', { level: 3 })).toHaveText([
+      'Tipo',
       'Já vi',
-      'Não vi',
+      'Gênero',
+      'Clima',
+      'Nota do IMDb',
+      'Ano',
+      'Onde assistir',
+      'Mais filtros',
     ])
-    await expect(filters.getByText('2 escolhidos')).toBeVisible()
-    // Já vi and a menu change the draft too, and Filtros stays open.
-    await quick.getByRole('link', { name: 'Não vi' }).click()
-    await quick.getByRole('button', { name: 'Nota mínima' }).click()
-    await page.getByRole('menuitem', { name: '6 ou mais', exact: true }).click()
-    await expect(chip(quick, 'Nota 6+')).toBeVisible()
+    await expect(filters.getByRole('listitem')).toHaveText([
+      'Prêmios e listas',
+      'País e idioma',
+      'Pessoas, saga e estúdio',
+      'Tags',
+      'Votos e classificação',
+    ])
+    await expect(clear).toBeDisabled()
+    for (const value of ['Drama', 'Comédia', 'anos 2010', '6+'])
+      await chip(filters, value).click()
+    await filters.getByRole('radio', { name: 'Não vi' }).click()
     await apply.click()
     await expect(filters).toBeHidden()
     await expect(page).toHaveURL(
@@ -1852,74 +1890,65 @@ test(
     await openSheet(page)
     const drama = filters.getByRole('button', { name: /^Drama/ })
     await expect(drama).toHaveAttribute('data-state', 'exclude')
-    await expect(quick.getByRole('link', { name: 'Não vi' })).toHaveAttribute(
-      'aria-current',
-      'true',
-    )
-    await filters.getByRole('button', { name: /^Limpar( tudo)?$/ }).click()
+    await expect(filters.getByRole('radio', { name: 'Não vi' })).toBeChecked()
+    await clear.click()
     await expect(drama).toHaveAttribute('data-state', 'none')
     await apply.click()
     await expect(page).toHaveURL(/\/explorar\?ordem=ano$/)
-    // Neither the menu nor the screens left an entry behind.
+    // The panel left no entry behind.
     await page.goBack()
     await expect(page).toHaveURL(/sem-genero=Drama&visto=nao&ordem=ano$/)
   },
 )
 
-// Spec #2709 D7 (#2717): on the phone the filters are two full screens,
-// the facets with what each has on and one facet with its values; Voltar
-// goes up one level and the foot's Ver N títulos applies the draft. The
-// Gênero chip opens straight into its facet. From 900px the centered sheet
-// stays, with the facets' values in it.
+// Spec #2709 D7 (#2717), #3176: the whole screen on the phone and a box from
+// 900px, each with the same two levels: the lines, and the page a Ver todos or
+// a row opens. Voltar and the browser's Back go up one level, and the foot's
+// Ver N títulos applies the draft from either.
 test(
-  'on the phone the filters open full screen, one screen per facet',
+  'a page of Filtros goes back to the lines, and applies from there',
   { tag: '@layout' },
   async ({ page, isMobile }, info) => {
     await loginAsBruno(page)
     // Not the bare address, which brings back the last filters.
     await page.goto('/explorar?ordem=ano')
-    await openSheet(page, 'Filtros')
-    const facets = sheet(page, 'Filtros')
+    await openSheet(page)
+    const facets = sheet(page)
     const size = page.viewportSize()!
-    const box = await facets.boundingBox()
-    if (!isMobile) {
-      expect(box!.width).toBeLessThan(size.width)
-      await expect(
-        facets.getByRole('button', { name: /^Palma de Ouro/ }),
-      ).toBeVisible()
-      return
-    }
-    expect(box).toEqual({ x: 0, y: 0, width: size.width, height: size.height })
-    await snap(page, info, 'filtros-facetas')
+    const box = (await facets.boundingBox())!
+    if (isMobile)
+      expect(box).toEqual({
+        x: 0,
+        y: 0,
+        width: size.width,
+        height: size.height,
+      })
+    else expect(box.width).toBeLessThan(size.width)
 
     // The browser's Back pops a level too, and stays on Explorar.
-    const all = facets
-      .getByRole('region', { name: 'Gênero' })
-      .getByRole('button', { name: /^Ver todos/ })
-    await all.click()
-    const genre = sheet(page, 'Gênero')
-    await expect(genre).toBeVisible()
+    const lists = await openPage(page, 'Prêmios e listas')
     await page.goBack()
     await expect(facets).toBeVisible()
     await expect(page).toHaveURL(/\/explorar\?ordem=ano$/)
 
-    await all.click()
-    const drama = genre.getByRole('button', { name: /^Drama/ })
-    await drama.click()
-    await expect(drama).toHaveAttribute('data-state', 'include')
-    await snap(page, info, 'filtros-genero')
-    await genre.getByRole('button', { name: 'Voltar' }).click()
-    await expect(
-      facets.getByRole('button', { name: /^Drama/ }),
-    ).toHaveAttribute('data-state', 'include')
+    await openPage(page, 'Prêmios e listas')
+    const award = lists.getByRole('button', { name: /^Palma de Ouro/ })
+    await award.click()
+    await award.click()
+    await expect(award).toHaveAttribute('data-state', 'exclude')
+    await snap(page, info, 'filtros-premios')
+    await lists.getByRole('button', { name: 'Voltar' }).click()
+    const opener = facets.getByRole('button', { name: /^Prêmios e listas/ })
+    await expect(opener).toHaveAccessibleName(/sem Palma de Ouro/)
+    await expect(opener).toBeFocused()
     await facets.getByRole('button', { name: /^Ver \d+ títulos?$/ }).click()
     await expect(facets).toBeHidden()
-    await expect(page).toHaveURL(/\/explorar\?genero=Drama&ordem=ano$/)
+    await expect(page).toHaveURL(/\/explorar\?sem-premio=Q179808&ordem=ano$/)
     // The levels left no entry behind: one Back is the page before.
     await page.goBack()
     await expect(page).toHaveURL(/\/explorar\?ordem=ano$/)
     await page.goForward()
-    await expect(page).toHaveURL(/\/explorar\?genero=Drama&ordem=ano$/)
+    await expect(page).toHaveURL(/\/explorar\?sem-premio=Q179808&ordem=ano$/)
   },
 )
 

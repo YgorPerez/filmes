@@ -1,4 +1,4 @@
-import { useState, type ComponentProps, type ReactNode } from 'react'
+import { useState, type ComponentProps, lazy } from 'react'
 import { TextField } from './ds/field'
 import { FilmIdentity, Shelf, type Film } from '@filmes/finder/screens'
 import { FilmCard, MarkedCards } from './home'
@@ -11,12 +11,12 @@ import {
   releasesHref,
   type ReleasesSearch,
   tmdbFilmUrl,
+  releasesSearch,
 } from '#/content/paths'
 import type { ShelfFilm } from '#/platform/sessions'
 import { buttonClass } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { LoadMore, VirtualGrid, type GridColumns } from './ds/virtual-grid'
-import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { cardLabel } from '@filmes/finder/home'
 import { starsAmount, starsText } from '@filmes/finder/stars'
 import { titleFacts } from '@filmes/finder/title-facts'
@@ -42,6 +42,7 @@ import {
   GridRateLink,
 } from './explore-header'
 import { useVisitorSignIn } from './visitor-sign-in'
+import type { Group } from '@filmes/finder/discovery'
 
 // A shelf's own page (#1479): `/prateleiras/<slug>`, where "Ver todos" of a Hoje row leads. Every film the shelf
 // keeps (up to 100), in her taste order (the Recomendação's), as a grid of posters that grows as it scrolls, as the
@@ -177,6 +178,7 @@ const RELEASES = {
     any: 'Tanto faz',
     atLeast: (n: number) => `${starsAmount(n)} ou mais`,
     predictedChip: (n: number) => `Prevista ${starsText(n)}+ estrelas`,
+    lists: 'Listas',
     list: 'Na minha lista',
     seenAny: 'Tanto faz',
     seenYes: 'Já vi',
@@ -401,48 +403,59 @@ const countReleases = async (search: ReleasesSearch) =>
 
 const NO_LISTS = { listOf: () => ({}), groups: () => [] }
 
-/** The Lançamentos' own Filtros (#2970): the row's quick filters over a
- * draft, as Rápidos; they have no other. */
-function ReleasesSheet({
-  page,
-  search,
-  go,
-  visitor,
-  children,
-}: {
-  page: ReleasesPage | null
-  search: ReleasesSearch
-  go: Go
-  visitor: boolean
-  children: (open: () => void) => ReactNode
-}) {
-  return (
-    <ListFilterControls
-      {...NO_LISTS}
-      applied={search}
-      withList={(value) => value}
-      count={countReleases}
-      onApply={go}
-      onFound={() => undefined}
-      on={releasesOn}
-      clear={({ ordem }) => (ordem === undefined ? {} : { ordem })}
-      sheet={{ title: EXPLORE_WORDS.filters, size: 'center' }}
-      pages
-      inline
-      opener={(open) => children(() => open())}
-      quick={(draft, set) =>
-        page && (
-          <ReleasesFilters
-            page={page}
-            search={draft}
-            go={set}
-            visitor={visitor}
-          />
-        )
-      }
-    />
-  )
+/** The Lançamentos' filters as Filtros takes them (#3176): the ones of the
+ * row, which only take titles in. */
+function releaseGroups(
+  { genres, services }: Pick<ReleasesPage, 'genres' | 'services'>,
+  visitor: boolean,
+): Group[] {
+  const words = RELEASES.filters
+  const genre = {
+    key: 'genero',
+    title: words.genre,
+    many: true,
+    options: genres.map((value) => ({ value, label: value })),
+  }
+  if (visitor) return [genre]
+  return [
+    genre,
+    {
+      key: 'onde',
+      title: words.where,
+      many: true,
+      options: [
+        { value: 'cinema', label: words.cinema },
+        ...services.map((s) => ({ value: String(s.id), label: s.name })),
+      ],
+    },
+    {
+      key: 'prevista',
+      title: words.predicted,
+      options: RELEASE_MINIMUMS.map((n) => ({
+        value: String(n),
+        label: words.atLeast(n),
+      })),
+    },
+    {
+      key: 'lista',
+      title: words.lists,
+      options: [{ value: 'sim', label: words.list }],
+    },
+    {
+      key: 'visto',
+      title: words.seenYes,
+      options: [
+        { value: 'sim', label: words.seenYes },
+        { value: 'nao', label: words.seenNo },
+      ],
+    },
+  ]
 }
+
+/** Filtros (#3176), read when she first opens it. */
+const ReleasesPanel = lazy(async () => ({
+  default: (await import('./filter-panel')).ReleasesPanel<ReleasesSearch>,
+}))
 
 /** The Lançamentos' orders: a visitor's has no Nota prevista (#2062). */
 const ORDERS = ['popularidade', 'data', 'nota'] as const
@@ -716,13 +729,22 @@ export function Releases({
   const visitor = useVisitorSignIn() !== null
   return (
     <>
-      <ReleasesSheet
-        page={page}
-        search={search}
-        go={(next) => onSearch?.(next)}
-        visitor={visitor}
-      >
-        {(open) => (
+      <ListFilterControls
+        {...NO_LISTS}
+        applied={search}
+        withList={(value) => value}
+        onApply={(next) => onSearch?.(next)}
+        panel={(opening) => (
+          <ReleasesPanel
+            {...opening}
+            search={search}
+            groups={page ? releaseGroups(page, visitor) : []}
+            read={releasesSearch}
+            count={countReleases}
+            onApply={(next) => onSearch?.(next)}
+          />
+        )}
+        opener={(open) => (
           <ExploreHeader
             search={
               <>
@@ -738,7 +760,7 @@ export function Releases({
                     onChange={(event) => setQuery(event.currentTarget.value)}
                   />
                 </search>
-                <FiltersButton on={releasesOn(search)} onOpen={open} />
+                <FiltersButton on={releasesOn(search)} onOpen={() => open()} />
                 <ReleasesDisplay
                   search={search}
                   go={onSearch}
@@ -763,7 +785,7 @@ export function Releases({
             }}
           />
         )}
-      </ReleasesSheet>
+      />
       {page === null ? (
         <div role="alert">
           <EmptyState icon="alert" title={RELEASES.failed}>

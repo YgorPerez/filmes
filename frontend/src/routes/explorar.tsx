@@ -352,14 +352,14 @@ function CatalogRoute({ search: address }: { search: RatingModeSearch }) {
       void navigate({ search: saved, replace: true })
   }, [bare, edited, navigate, person])
 
-  function handleSearch(next: GallerySearch, replace = false) {
+  function handleSearch(next: GallerySearch, replace = false, whole = false) {
     if (
       person &&
       galleryHref({ ...next, q: undefined }) !==
         galleryHref({ ...search, q: undefined })
     ) {
       const preferences = catalogPreferences(person)
-      if (kindSlot(next) !== kindSlot(search))
+      if (!whole && kindSlot(next) !== kindSlot(search))
         next = { ...preferences.read(next), q: search.q }
       preferences.save(next)
     }
