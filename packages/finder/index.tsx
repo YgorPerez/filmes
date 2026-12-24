@@ -14,6 +14,7 @@ import { Navigation } from './cinema'
 import { InvitationScreen } from './invitation-screen'
 import { WaysOut } from './not-opened'
 import { offlineNote } from './page-cache'
+import { EXIT_HINT } from './last-viewers'
 import { pageFrame } from './page-frame'
 import { Palette } from './palette'
 import { PhoneHeader } from './phone-header'
@@ -22,6 +23,7 @@ import { Questions } from './questions'
 import { Routes, Transient, type FinderRoutes } from './route-page'
 import { inShellPath } from './routes'
 import { TvBar } from './tv-bar'
+import { TvShell } from './tv-shell'
 import { useApp } from './use-app'
 import { viewerTheme, viewingScreen } from './viewer-theme'
 import { ViewportRoot } from './viewport-root'
@@ -59,10 +61,12 @@ function OpenTvs({ openRemote }: { openRemote: () => void }) {
 function Finder({ children }: { children: ReactNode }) {
   const app = useApp()
   const {
+    beside,
     cardWidth,
     changeGroup,
     discoverFilms,
     downloads,
+    exiting,
     goHome,
     invitation,
     leaveUnopened,
@@ -91,7 +95,10 @@ function Finder({ children }: { children: ReactNode }) {
   const shellTabs = tab && shelfShell && (
     <Navigation
       vertical={rail}
-      labels={rail}
+      labels={beside}
+      // While her first Início comes there is nothing on the page yet: the
+      // remote waits for it, and does not open the menu.
+      still={screen.kind === 'start' && !!screen.shell}
       current={tvSearch ? 'search' : tab}
       items={navigation(shelfShell)}
     />
@@ -100,7 +107,9 @@ function Finder({ children }: { children: ReactNode }) {
   // over the page she is on, in the shell when she is in it (#2148).
   const [transientFrame] = useState(pageFrame)
   const transient =
-    shownPath === undefined && framed(app, screen, transientFrame)
+    !device.television &&
+    shownPath === undefined &&
+    framed(app, screen, transientFrame)
   const inShell = !!shelfShell && segments[0] === '(abas)'
   // The native stack takes a moment to draw her shell after Perfis: until
   // then Perfis' route shows what came last, not its page again (#2709).
@@ -117,6 +126,7 @@ function Finder({ children }: { children: ReactNode }) {
           shelves: false,
         })
       : onItsWay
+  const note = offline && tab ? offlineNote(offline) : undefined
   const routes: FinderRoutes = {
     path: shownPath,
     screen,
@@ -125,14 +135,13 @@ function Finder({ children }: { children: ReactNode }) {
     transient: transient || undefined,
     inShell,
     chrome: {
-      rail: rail && shellTabs,
       tabs: tabs && shellTabs && (
         <>
           <OpenTvs openRemote={openRemote} />
           {shellTabs}
         </>
       ),
-      offline: offline && tab ? offlineNote(offline) : undefined,
+      offline: note,
     },
   }
   return (
@@ -212,6 +221,21 @@ function Finder({ children }: { children: ReactNode }) {
         {/* An absolute page ignores the padding that keeps clear of the
          * system bars: this box is already inside it (#3170). */}
         <View className="flex-1">
+          {device.television && (
+            <TvShell
+              path={shownPath}
+              screen={screen}
+              beside={beside}
+              draw={(screen, frame) => framed(app, screen, frame)}
+              menu={rail && shellTabs}
+              offline={note}
+              hint={
+                exiting && !playbackTerms.asking && invitation.start === null
+                  ? EXIT_HINT
+                  : undefined
+              }
+            />
+          )}
           <Routes value={routes}>{children}</Routes>
           {transient && !inShell && <Transient>{transient}</Transient>}
         </View>

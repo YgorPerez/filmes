@@ -14,8 +14,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native'
-import { cn } from './cn'
-import { RAIL_WIDTH } from './viewport'
 import { pageFrame, showFrame, type PageFrame } from './page-frame'
 import { inShellPath } from './routes'
 
@@ -32,7 +30,7 @@ export type FinderRoutes = {
   transient: ReactNode
   /** Whether that one stands in the shell, under its tabs. */
   inShell: boolean
-  chrome: { rail: ReactNode; tabs: ReactNode; offline: string | undefined }
+  chrome: { tabs: ReactNode; offline: string | undefined }
 }
 
 const Context = createContext<FinderRoutes | null>(null)
@@ -40,9 +38,8 @@ const Context = createContext<FinderRoutes | null>(null)
 export const Routes = Context
 
 /** Her pages, one over the other: on the phone the one under stays as she
- * left it. The TV draws only the page she is on, as before the router: the
- * remote's focus cannot land on a page the native stack has yet to show, so
- * a page that comes back is drawn again and focuses where she was (#2755). */
+ * left it. On the TV the routes only keep her path: `TvShell` draws the page,
+ * in the same commit as the menu beside it (#3327). */
 export function PageStack() {
   if (Platform.isTV) return <Slot />
   return (
@@ -74,12 +71,11 @@ export function RoutePage({ path }: { path: string }) {
   useEffect(() => (here ? showFrame(frame) : undefined), [here, frame])
   const left = inShellPath(path) ? undefined : routes?.onItsWay
   const shown = current ?? left ?? kept
-  if (!shown) return null
+  if (!shown || Platform.isTV) return null
   return <Fragment key={fontScale}>{routes?.framed(shown, frame)}</Fragment>
 }
 
-/** The page on its way, over the one she is on: over the TV's rail in Início
- * too, which floats above its page (#3170). */
+/** The phone's page on its way, over the one she is on. */
 export function Transient({ children }: { children: ReactNode }) {
   return (
     <View style={StyleSheet.absoluteFill} className="z-10 bg-canvas">
@@ -88,38 +84,27 @@ export function Transient({ children }: { children: ReactNode }) {
   )
 }
 
-/** Her shell (#2170): the phone's bar under her pages, the TV's rail beside
- * them. */
+/** Her shell on the phone (#2170): the bar under her pages. The TV's is
+ * `TvShell`. */
 export function ShellLayout() {
   const routes = use(Context)
   const chrome = routes?.chrome
+  if (Platform.isTV) return <PageStack />
   return (
     <>
       {chrome?.offline && (
         <Text
           accessibilityRole="text"
-          className={cn(
-            'px-4 py-1 text-caption text-fg-2',
-            // The TV's pages keep that much free at their top: over it, the
-            // line takes no room from Início's shelves (#2918).
-            Platform.isTV && 'absolute inset-x-0 top-0 z-10 bg-canvas',
-          )}
+          className="px-4 py-1 text-caption text-fg-2"
         >
           {chrome.offline}
         </Text>
       )}
-      <View style={{ flex: 1, flexDirection: 'row' }}>
-        {chrome?.rail && (
-          <View style={{ width: RAIL_WIDTH, justifyContent: 'center' }}>
-            {chrome.rail}
-          </View>
+      <View style={{ flex: 1 }}>
+        <PageStack />
+        {routes?.inShell && routes.transient && (
+          <Transient>{routes.transient}</Transient>
         )}
-        <View style={{ flex: 1 }}>
-          <PageStack />
-          {routes?.inShell && routes.transient && (
-            <Transient>{routes.transient}</Transient>
-          )}
-        </View>
       </View>
       {chrome?.tabs}
     </>

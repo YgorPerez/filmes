@@ -7,6 +7,9 @@ type Measured = {
   ): void
 }
 
+/** What takes the TV's focus. */
+type Focusable = { requestTVFocus(): void }
+
 type Span = { y: number; height: number }
 
 /** What stays clear between a focused piece and the page's edge. */
@@ -29,6 +32,7 @@ export function pageFrame() {
   let node: ScrollNode | null = null
   let last: ScrollNode | null = null
   let offset = 0
+  let rested: Focusable | undefined
   const watchers = new Set<(offset: number) => void>()
   return {
     attach: (next: ScrollNode | null) => {
@@ -48,6 +52,15 @@ export function pageFrame() {
       return () => {
         watchers.delete(watcher)
       }
+    },
+    /** The remote is on `piece`, which the menu gives it back to (#3327). */
+    rest: (piece: Focusable) => {
+      rested = piece
+    },
+    /** Puts the remote where it was on the page, and says whether it was. */
+    land: () => {
+      rested?.requestTVFocus()
+      return !!rested
     },
     /** Brings a part of the page just under its top, clear of `over`, what
      * stays there. */
@@ -118,6 +131,10 @@ export function showFrame(frame: PageFrame) {
     if (shown === frame) shown = undefined
   }
 }
+
+/** The TV's lit item again (#3327): the remote goes back into the page she
+ * sees, which stays as it is. False when nothing on it had the focus yet. */
+export const landShown = () => !!shown?.land()
 
 /** Her lit tab again: the page she sees goes back to its top (#2885). */
 export function toTop() {

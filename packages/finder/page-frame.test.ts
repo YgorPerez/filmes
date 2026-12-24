@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { bringOffset, pageFrame } from './page-frame.ts'
+import { bringOffset, landShown, pageFrame, showFrame } from './page-frame.ts'
 
 const view = { y: 100, height: 400 }
 
@@ -66,4 +66,24 @@ await test('a page past the start of a part goes back up to it, and one above it
   at(900)
   assert.equal(frame.upTo(500), true)
   assert.deepEqual(scrolls, [{ y: 500, animated: false }])
+})
+
+await test('the menu gives the remote back to the piece she was on, of the page she sees (#3327)', () => {
+  const landed: string[] = []
+  const piece = (name: string) => ({
+    requestTVFocus: () => landed.push(name),
+  })
+  assert.equal(landShown(), false)
+  const under = pageFrame()
+  under.rest(piece('Assistir'))
+  const over = pageFrame()
+  const leave = showFrame(over)
+  // Nothing on it had the focus yet.
+  assert.equal(landShown(), false)
+  over.rest(piece('Meu gosto'))
+  over.rest(piece('Diário'))
+  assert.equal(landShown(), true)
+  assert.deepEqual(landed, ['Diário'])
+  leave()
+  assert.equal(landShown(), false)
 })

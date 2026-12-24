@@ -38,6 +38,7 @@ export function useLanding(
   useEffect(() => {
     if (!Platform.isTV || !landing || !node.current) return
     pending.current = true
+    frame?.rest(node.current)
     // Asked again here: Android drops `hasTVPreferredFocus` when the button
     // she pressed leaves in the same commit, or when a piece already on the
     // page becomes the next step (#2709).

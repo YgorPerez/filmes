@@ -7,6 +7,7 @@ import { useState, type ReactNode } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import type { CardMarks } from './card-marks'
 import { CARD_MENU, importedFrom } from './card-menu-words'
+import { RING } from './focus-ring'
 import { cardActions } from './home'
 import type { ViewNode } from './native-refs'
 import { useColors } from './palette'
@@ -89,13 +90,16 @@ export function CardMenu({
   const more = (
     <Pressable
       ref={(node: ViewNode | null) => opener.dots(node)}
-      focusable
+      // On the TV a held OK on the card opens it: the ⋯ under every card
+      // took a second Down from each shelf to the next (#3327).
+      focusable={!tv || inline}
       accessibilityRole="button"
       accessibilityLabel={CARD_MENU.options(film.title)}
       accessibilityState={{ expanded: open }}
       onPress={openFrom('dots')}
       className={
-        'items-center border-[3px] border-transparent focus:border-fg ' +
+        RING +
+        ' items-center ' +
         (inline
           ? 'min-h-12 min-w-12 justify-center rounded-md'
           : // The dots stand on the title's line and end where the

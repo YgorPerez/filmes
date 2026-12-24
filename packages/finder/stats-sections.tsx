@@ -30,6 +30,7 @@ import { Chips } from './stats-rows'
 import { theme } from './theme'
 import { Text } from './ui/text'
 import { useLanding } from './use-landing'
+import { RING } from './focus-ring'
 
 /** Every section of the page, in its order. */
 export function StatsSections({ values }: { values: StatsValues }) {
@@ -107,7 +108,7 @@ export function Time({
           onFocus()
         }}
         onPress={() => visit.enter({ list: 'titles', of, caption }, name)}
-        className="m-[-3px] rounded-md border-[3px] border-transparent focus:border-fg active:opacity-82"
+        className={`m-[-3px] rounded-md active:opacity-82 ${RING}`}
       >
         <View
           className="min-h-44 justify-end overflow-hidden rounded-[9px] p-4"
@@ -227,7 +228,7 @@ function CountTile({
       accessibilityLabel={count.caption}
       accessibilityState={{ expanded: on }}
       onPress={toggle}
-      className="m-[-3px] grow rounded-md border-[3px] border-transparent focus:border-fg active:opacity-82"
+      className={`m-[-3px] grow rounded-md active:opacity-82 ${RING}`}
     >
       <TileWords count={count} wide={wide} on={on} />
     </Pressable>

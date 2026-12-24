@@ -313,6 +313,7 @@ Celular primeiro, 390×844. O ritmo é um só, com um token para cada distância
 - **The One Gap Rule.** A distância entre seções vem do `gap-section` do contêiner; a seção não traz margem nem respiro embaixo. O que só dá lugar ao anel de foco ou a um alvo de 44px é compensado com margem negativa e não entra na conta.
 - **The One Clearance Rule.** O fim da página é da casca: `AppShell`, `OutsideShell` e a página sem rede no site (`tab-room` com as abas, `section` sem elas), `pageRoom` e o Início no app. A página não põe `pb-*` própria. No site, o "Relatar problema" da casca fecha a página, e a folga vem depois dele.
 - Na margem, o que rola de lado sai dela (`-mx-gutter px-gutter`) e o primeiro item continua alinhado com o título.
+- A TV tem um menu só, o mesmo em toda página da casca (`tv-shell.tsx`, #3327): fechado sobre o Início, aberto ao lado das outras. As páginas trocam ao lado dele, uma por vez.
 - O Início da TV é a exceção à margem: os cards ficam ao lado do trilho recolhido, e o anel de foco sai para fora da linha do título.
 
 As telas entram no `section` com o redesenho de cada uma (mapa #2937). Já estão nele: Início, Explorar, Filtros, Você, Ajustes, Sobre o Finder, Contar como foi, Diário, Perfil, Amigos no site, a Casa, Meu gosto, a página do filme e da série e toda tela do `Screen`.
@@ -480,7 +481,7 @@ A imagem em 16:9 por cima, com o disco de reproduzir no meio, e ela inteira é o
 
 ### Card do Finder e menu de opções
 
-O `FinderCard` de `finder-card.tsx` mostra a capa, o progresso, o episódio, o Já vi e a legenda. O `CardMenu` de `card-menu.tsx` envolve o link e põe o ⋯ na legenda, ao lado do título (#2940): os pontos, em fg-2 e sem disco, terminam na borda da capa, e o alvo de 44px começa embaixo dela e tem a altura da legenda. O card dentro dele recebe `menu`, que guarda o lugar dos pontos no título. Na TV, o alvo passa um pouco do pé do card: é assim que o controle o acha ao descer.
+O `FinderCard` de `finder-card.tsx` mostra a capa, o progresso, o episódio, o Já vi e a legenda. O `CardMenu` de `card-menu.tsx` envolve o link e põe o ⋯ na legenda, ao lado do título (#2940): os pontos, em fg-2 e sem disco, terminam na borda da capa, e o alvo de 44px começa embaixo dela e tem a altura da legenda. O card dentro dele recebe `menu`, que guarda o lugar dos pontos no título. Na TV, os pontos de um card só mostram que há opções, e o controle não para neles: o OK segurado no card abre a folha, e cada Para baixo vai à fileira seguinte (#3327). Ao lado de um resultado da busca, o ⋯ continua a receber o foco.
 
 O ⋯ e o toque longo no card (na TV, o OK segurado) abrem a mesma folha (#2968): o `Sheet` no site e o `Dialog` no app, embaixo no celular e no meio na TV. Um card tem uma folha só, com o nome do título e nesta ordem: Assistir, quando dá para ver (o único botão cheio), Já vi, as cinco estrelas, Minha lista, Pôr numa nova Lista (que troca as opções pelo formulário de Listas, #2986), Ver detalhes e as ações da fileira. Cada ação é um botão da largura da folha, e as estrelas ficam no meio (`centred`), nos três clientes (#2947). Já vi, a nota e Minha lista respondem na própria folha e no card atrás dela, e o Desfazer aparece ao lado do nome. O toque longo leva 500ms (`long-press.ts` no site) e não abre o título nem o menu do navegador; quem usa o teclado ou o leitor de tela chega a tudo pelo ⋯. Ao fechar, o foco volta ao que abriu. A visitante vê Ver detalhes e os caminhos para Entrar.
 
@@ -586,7 +587,7 @@ Desenhados à mão no mesmo traço (1,75px, pontas redondas), 24px por padrão; 
 
 ## Browser surfaces
 
-- Foco: anel de 2px em brand-ink, afastado 2px, em todo controle; o campo de texto, um anel de 2px em fg, rente à caixa (#1458).
+- Foco: anel de 2px em brand-ink, afastado 2px, em todo controle; o campo de texto, um anel de 2px em fg, rente à caixa (#1458). Na TV, um anel de 3px em fg, um só na tela, desenhado pelo Android sobre o que o OK apertaria (`FocusOutline.kt`, #3327): o JavaScript não pinta outro.
 - A folha usa o `::backdrop` do `<dialog>` para a sala escurecida.
 - `color-scheme` segue o tema.
 

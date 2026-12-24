@@ -90,12 +90,22 @@ export function launchViewers<P extends { person: string; locked?: boolean }>(
 export const EXIT_WINDOW_MS = 2000
 export const EXIT_HINT = 'Volte de novo para sair'
 
+/** A Back this soon after Início came is one more of those that brought her
+ * there (#3327): the TV's remote gets ahead of the page. */
+const ARRIVAL_MS = 700
+
 /** Back at Início (#2149): the first press warns with `EXIT_HINT`, a
  * second within `EXIT_WINDOW_MS` closes the app. */
 export function exitGuard() {
   let warned: number | undefined
+  let arrived: number | undefined
   return {
-    press(now: number): 'warn' | 'exit' {
+    /** Início is on the screen. */
+    arrive(now: number) {
+      arrived = now
+    },
+    press(now: number): 'warn' | 'exit' | 'stay' {
+      if (arrived !== undefined && now - arrived <= ARRIVAL_MS) return 'stay'
       if (warned !== undefined && now - warned <= EXIT_WINDOW_MS) {
         warned = undefined
         return 'exit'

@@ -1,11 +1,4 @@
-import {
-  Fragment,
-  useMemo,
-  useRef,
-  useState,
-  useEffect,
-  type ReactNode,
-} from 'react'
+import { useMemo, useState, useEffect, type ReactNode } from 'react'
 import { asset } from './asset'
 import { cn } from './cn'
 import { useColors } from './palette'
@@ -16,6 +9,7 @@ import {
   Pressable,
   ScrollView,
   Text,
+  Platform,
   TVFocusGuideView,
   View,
   DeviceEventEmitter,
@@ -31,7 +25,6 @@ import type { HomeSessions } from './home-sessions'
 import { AskFilm, LastSession } from './last-session'
 import type { ShelfData } from './client'
 import {
-  restoreCard,
   cardActions,
   cardInfo,
   cardLabel,
@@ -39,14 +32,19 @@ import {
   heroRow,
   behindHero,
   homeFeature,
-  homeRows,
-  focusRow,
+  openingTitle,
+  shelfRows,
   shownCard,
   START_TASTE,
+  type HomeRow,
 } from './home'
+import { followRest, type HomeCard, type HomePlace } from './home-place'
+import { RING } from './focus-ring'
+import { startsFocus } from './tv-focus'
+import { PageFrameContext, useLanding } from './use-landing'
 import { pageFrame, type PageFrame } from './page-frame'
 import type { CardMarks } from './card-marks'
-import { CardMenu } from './card-menu'
+import { CardMenu, type Hold } from './card-menu'
 import { Stars } from './star-scale'
 import type { SeenMark } from './title-card'
 import { nearestHalf, STAR_SCALE } from './stars'
@@ -54,7 +52,7 @@ import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
 import { SectionTitle } from './page-parts'
-import { Hero } from './home-hero'
+import { Hero, heroPicture } from './home-hero'
 
 // The design system's dark room (theme.ts, #1949): the same tokens as the
 // web. The shared text styles are the site's Tailwind classes, which uniwind
@@ -114,7 +112,7 @@ export function Brand({ onHome }: { onHome?: () => void }) {
       accessibilityLabel={homeLink.label}
       onPress={onHome}
       focusable
-      className="min-h-12 justify-center self-start rounded-sm border-2 border-transparent px-1 focus:border-brand-ink active:opacity-70"
+      className="min-h-12 justify-center self-start rounded-sm border-2 border-transparent px-1 focus:border-brand-ink active:opacity-70 tv:focus:border-transparent"
     >
       {logo}
     </Pressable>
@@ -133,16 +131,16 @@ export function Navigation({
   current,
   vertical = false,
   labels = false,
-  onEnter,
-  onLeave,
+  still = false,
 }: {
   items: Destination[]
   current: string
+  /** The TV's rail (`Rail`): it names each destination while it holds the
+   * focus, and always with `labels`. */
   vertical?: boolean
-  /** The TV's rail names each destination while it holds the focus. */
   labels?: boolean
-  onEnter?: () => void
-  onLeave?: () => void
+  /** The remote does not stop on it. */
+  still?: boolean
 }) {
   const color = useColors()
   const { bottom } = useInsets()
@@ -200,18 +198,14 @@ export function Navigation({
               vertical ? (handles[index + 1] ?? handles[index]) : undefined
             }
             testID={'menu/' + icon}
-            focusable
+            focusable={!still}
             accessibilityRole="tab"
             accessibilityLabel={name}
             accessibilityState={{ selected: here }}
-            onFocus={() => {
-              setActive(icon)
-              onEnter?.()
-            }}
-            onBlur={() => {
-              setActive('')
-              onLeave?.()
-            }}
+            onFocus={() => setActive(icon)}
+            // On the TV, where the focus went tells it (`FinderFocus`): a blur
+            // comes before that, and closed the rail on each step.
+            onBlur={Platform.isTV ? undefined : () => setActive('')}
             onPress={go}
             className={cn(
               'min-h-[52px] items-center rounded-sm active:bg-brand',
@@ -257,10 +251,18 @@ export function Navigation({
   // (#2748), in `line`.
   if (vertical)
     return (
-      <>
+      <View
+        testID="menu"
+        // Over the page and what covers it. Closed, it lets Início's hero run
+        // under it, to the screen's edge.
+        className={
+          'absolute inset-y-0 left-0 z-20 justify-center ' +
+          (named ? 'w-60 bg-canvas' : 'w-[68px]')
+        }
+      >
         <MenuLogo open={named} />
         {bar}
-      </>
+      </View>
     )
   return (
     <View>
@@ -505,9 +507,251 @@ export function TitleCard({
   )
 }
 
+/** A title of a row of Início. */
+type HomeTitle = { film: Film; row: string }
+
+/** The TV's hero: the title the remote rested on (#3327), with its picture.
+ * Until the first, the recommendation, or the title she comes back to. It
+ * follows the remote by itself: a step draws none of the rows. */
+function TvHero({
+  place,
+  rows,
+  first,
+  title,
+  saved,
+  marks,
+  preferred,
+  rest,
+  select,
+  resume,
+}: {
+  place: HomePlace
+  rows: readonly HomeRow<Film>[]
+  /** None while her Sessão takes the hero's place. */
+  first?: HomeTitle
+  /** The row it leads, on the title it opens with. */
+  title?: string
+  saved?: ReactNode
+  marks?: CardMarks
+  /** The remote starts on Assistir. */
+  preferred: boolean
+  rest: (node: ViewNode) => void
+  select: (item: Film, row: string) => void
+  resume: (item: Film, row: string) => void
+}) {
+  const [walked, walk] = useState<HomeCard>()
+  useEffect(() => followRest(place, walk), [place])
+  const wanted = shownCard(rows, walked) ?? first
+  const [kept, keep] = useState<{ id: string; row: string }>()
+  const take = ({ film, row }: HomeTitle) => keep({ id: film.id, row })
+  if (!kept && wanted) take(wanted)
+  const before = shownCard(rows, kept)
+  // The one before stays until the new one's picture is here.
+  const waits =
+    wanted && before && heroPicture(wanted.film) !== heroPicture(before.film)
+  const shown = waits ? before : wanted
+  if (!shown)
+    return saved && <View className="items-start gap-2 px-1.5">{saved}</View>
+  const { film, row } = shown
+  return (
+    <View className="-mt-[22px] -mr-7 -ml-[78px]">
+      <Hero
+        tv
+        title={walked ? undefined : title}
+        film={marks?.film(film) ?? film}
+        next={waits ? wanted.film : undefined}
+        arrived={() => wanted && take(wanted)}
+        row={row}
+        marks={marks}
+        preferred={preferred}
+        focus={(node) => {
+          rest(node)
+          place.onHero({ id: film.id, row, index: columnOf(rows, shown) })
+        }}
+        open={() => select(film, row)}
+        resume={() => resume(film, row)}
+      />
+      {/* At the end of its buttons: a line of its own pushed the first
+          shelf's heading out of the page (#2918). */}
+      {saved && (
+        <View className="absolute right-7 bottom-4 flex-row items-center gap-3 rounded-md bg-canvas p-1.5 pl-3">
+          {saved}
+        </View>
+      )}
+    </View>
+  )
+}
+
+const columnOf = (rows: readonly HomeRow<Film>[], { film, row }: HomeTitle) =>
+  Math.max(
+    0,
+    rows
+      .find(({ key }) => key === row)
+      ?.films.findIndex(({ id }) => id === film.id) ?? 0,
+  )
+
+type ShelfProps = {
+  place: HomePlace
+  page: PageFrame
+  tv: boolean
+  marks?: CardMarks
+  select: (item: Film, row?: string) => void
+  resume: (item: Film, row?: string) => void
+}
+
+/** A card of a shelf. On the TV the native ring alone marks the one the
+ * remote is on (`FocusOutline`), in the frame it gets there (#3327). */
+function ShelfCard({
+  hold,
+  film,
+  testID,
+  play,
+  landing,
+  tv,
+  width,
+  focus,
+  press,
+}: {
+  hold: Hold
+  film: Film
+  testID: string
+  /** Its OK plays it. */
+  play?: string | null
+  /** The TV's focus lands on it as Início opens. */
+  landing: boolean
+  tv: boolean
+  width: number
+  focus: (node: ViewNode) => void
+  press: () => void
+}) {
+  // Once it has had the focus it asks for it no more: a new order of the
+  // shelf attaches it again.
+  const [landed, land] = useState(false)
+  const asks = landing && !landed
+  const [node, bring] = useLanding(asks, hold.ref)
+  return (
+    <Pressable
+      testID={testID}
+      onLongPress={hold.onLongPress}
+      ref={node}
+      accessibilityRole="button"
+      accessibilityLabel={cardLabel(film)}
+      accessibilityHint={play || undefined}
+      focusable
+      hasTVPreferredFocus={startsFocus(tv, asks)}
+      onFocus={(event) => {
+        // The title she finished left Continuar assistindo with its row: the
+        // card that took the focus may be out of sight (#2709).
+        bring()
+        if (asks) land(true)
+        focus(event.currentTarget as ViewNode)
+      }}
+      onPress={press}
+      className={cn(
+        'rounded-[11px] p-[3px] focus:bg-brand-tint active:opacity-74 tv:focus:bg-transparent',
+        RING,
+      )}
+      style={{ width }}
+    >
+      <TitleCard film={film} menu />
+    </Pressable>
+  )
+}
+
+/** A shelf, scrolled to where she left it. */
+function Shelf({
+  row,
+  number,
+  films,
+  landing,
+  place,
+  page,
+  tv,
+  marks,
+  select,
+  resume,
+}: ShelfProps & {
+  row: HomeRow<Film>
+  number: number
+  films: readonly Film[]
+  /** The card the TV's focus lands on as Início opens. */
+  landing?: Film
+}) {
+  const { width } = useViewport()
+  const [along] = useState(() => place.along(row.key))
+  return (
+    <CinemaRow
+      title={row.title}
+      frame={(content) => <View className="gap-1.5">{content}</View>}
+      heading={(heading, actions) => (
+        <>
+          <View className={tv ? 'px-1.5' : 'px-gutter'}>
+            <SectionTitle>{heading}</SectionTitle>
+          </View>
+          {actions}
+        </>
+      )}
+      track={(cards) => (
+        <ScrollView
+          horizontal
+          contentOffset={{ x: along, y: 0 }}
+          onScroll={(event) =>
+            place.scrolledAlong(row.key, event.nativeEvent.contentOffset.x)
+          }
+          showsHorizontalScrollIndicator={false}
+          // A card's ring and room take 6 of the phone's 16.
+          contentContainerClassName={tv ? 'gap-1.5' : 'px-2.5'}
+          // Nor is it the shelf's room under the cards.
+          className={tv ? '-mb-1' : '-mb-2.5'}
+        >
+          {cards}
+        </ScrollView>
+      )}
+    >
+      {films.map((item, index) => {
+        const actions = cardActions(item, row.key)
+        const film = marks?.film(item) ?? item
+        const plays = actions.primary === 'play'
+        const here = () => place.onCard({ id: item.id, row: row.key, index })
+        const go = (open: ShelfProps['select']) => () => {
+          here()
+          open(item, row.key)
+        }
+        return (
+          <CardMenu
+            key={item.id}
+            film={film}
+            marks={marks}
+            row={row.key}
+            tv={tv}
+            select={go(select)}
+            resume={go(resume)}
+          >
+            {(hold) => (
+              <ShelfCard
+                hold={hold}
+                film={film}
+                testID={'poster/' + number + '/' + item.id}
+                play={plays ? actions.play : undefined}
+                landing={item === landing}
+                tv={tv}
+                width={shelfCardWidth(width, tv) + 12}
+                focus={(node) => {
+                  page.rest(node)
+                  here()
+                }}
+                press={go(plays ? resume : select)}
+              />
+            )}
+          </CardMenu>
+        )
+      })}
+    </CinemaRow>
+  )
+}
+
 export function Catalog({
-  offset,
-  saveOffset,
+  place,
   sessions,
   chooser,
   attendees,
@@ -517,22 +761,21 @@ export function Catalog({
   dismissInvitation,
   shelf,
   tv,
-  selected,
-  selectedRow,
   select,
   resume,
   marks,
-  menu,
+  explore,
+  toTell,
   frame,
   notice,
   saved,
 }: {
+  /** Where she was on it, which the app keeps while she is elsewhere. */
+  place: HomePlace
   /** What stands above the rows: the Notas to settle. */
   notice?: ReactNode
   /** When the TV's kept shelves were saved, and the way to newer ones. */
   saved?: ReactNode
-  offset: { x: number; y: number; index: number }
-  saveOffset: (value: { x: number; y: number; index: number }) => void
   /** Tonight's Sessão and the last one: the last answer at once, then read
    * again (#2711). A group has none: its own is `shelf.session`. */
   sessions?: {
@@ -549,54 +792,21 @@ export function Catalog({
   dismissInvitation?: () => void
   shelf: ShelfData
   tv: boolean
-  selected?: string
-  selectedRow?: string
   resume: (item: Film, row?: string) => void
   select: (item: Film, row?: string) => void
   marks?: CardMarks
-  menu: Destination[]
+  explore: () => void
+  /** To the Sessões still to tell. */
+  toTell?: () => void
   /** The route's scroll, which her lit tab brings to the top (#2885). */
   frame?: PageFrame
 }) {
-  const { width } = useViewport()
-  const rows = useMemo(() => {
-    const films = [
-      ...shelf.films,
-      ...(shelf.rows ?? []).flatMap((row) => row.films),
-      ...(shelf.series ?? []),
-    ]
-    const progress = shelf.unfinished ?? []
-    const continuing = progress.map((f) => ({
-      ...films.find((item) => item.id === f.id),
-      ...f,
-    }))
-    // The map's order (#1953): Continuar assistindo, Para você (the group's
-    // in a group), the moods, Da sua lista, Lançamentos and Aposta.
-    return shelf.home
-      ? homeRows({
-          shelves: shelf.home.shelves,
-          unfinished: continuing,
-          group: shelf.home.group,
-          chooser,
-        })
-      : homeRows({
-          shelves: [
-            { slug: 'para-voce', title: shelf.title, films: shelf.films },
-            ...(shelf.rows ?? []),
-            {
-              slug: 'series',
-              title: 'Séries para você',
-              films: shelf.series ?? [],
-            },
-          ],
-          unfinished: continuing,
-        })
-  }, [shelf, chooser])
-  const positions = useRef(new Map<string, number>())
-  const vertical = useRef(offset.y)
+  const rows = useMemo(() => shelfRows(shelf, chooser), [shelf, chooser])
   const [own] = useState(pageFrame)
   const page = frame ?? own
   const { attach, scrolled } = page
+  const [at] = useState(place.last)
+  const [down] = useState(place.down)
   // Her Sessões come from the last answer, so Início does not move when the
   // new one comes (#2711).
   const [read, setRead] = useState(() => sessions?.last())
@@ -621,159 +831,73 @@ export function Catalog({
   )
   const active = feature?.kind === 'session' ? feature : undefined
   const hero = feature?.kind === 'recommendation' ? feature.film : undefined
-  const initial = focusRow(rows, selected, selectedRow)
-  const start = restoreCard(
-    initial?.films ?? [],
-    selected,
-    selectedRow ? offset.index : 0,
-  )
-  const [shown, show] = useState<{ id: string; row: string }>()
-  const preview = shownCard(rows, shown)
-  // The TV opens on the hero's Assistir, and comes back to the card she left.
-  const starts = tv && !!hero && !(selected ?? selectedRow)
-  const [onHero, reachHero] = useState(starts)
-  const [expanded, expand] = useState(false)
-  const last = useRef<ViewNode | null>(null)
-  function restore() {
-    last.current?.requestTVFocus()
-  }
-  // The rows may have moved since she left this card.
-  const returned = tv && !!(selected ?? selectedRow)
-  useEffect(() => {
-    if (returned && last.current) page.bring(last.current)
-  }, [returned, page])
-  useEffect(() => {
-    if (!tv) return
-    const sub = DeviceEventEmitter.addListener('FinderFocus', (key: string) => {
-      expand(key.startsWith('menu/'))
-      const [, index, id] = key.split('/')
-      const row = rows[Number(index)]
-      const item = row?.films.find((f) => f.id === id)
-      if (!row || !item) return
-      show({ id: item.id, row: row.key })
-      reachHero(false)
-    })
-    return () => sub.remove()
-  }, [tv, rows])
-  // The TV's hero is the card the remote is on; until the first, the
-  // recommendation, or the card she comes back to.
   const lead = hero && heroRow(rows)
-  const current =
-    preview ??
-    (starts && lead
-      ? { film: hero, row: lead.key }
-      : initial && start && { film: start, row: initial.key })
-  const tvHero = tv && (!active || !!preview) && !!current
-  const shownHero = current && (marks?.film(current.film) ?? current.film)
-  // Back from the hero lands on the title's card.
-  function leaveHero() {
-    if (!current) return
-    const at = rows
-      .find(({ key }) => key === current.row)
-      ?.films.findIndex(({ id }) => id === current.film.id)
-    saveOffset({
-      index: Math.max(0, at ?? 0),
-      x: positions.current.get(current.row) ?? 0,
-      y: vertical.current,
-    })
-  }
+  const opens = tv ? openingTitle(rows, at) : undefined
+  // The TV opens on the hero's Assistir, and comes back to where she was.
+  const starts = !!hero && (!at || at.hero)
+  const landing = !starts && (!active || at) ? opens : undefined
+  const recommended =
+    opens?.film === hero && opens?.row === lead?.key
+      ? feature?.title
+      : undefined
   const edge = tv ? 'px-1.5' : 'px-gutter'
+  const tracks = { place, page, tv, marks, select, resume }
   return (
-    <View className="flex-1 flex-row bg-canvas">
+    <View
+      className={cn(
+        'flex-1 bg-canvas',
+        tv && 'pt-[22px] pr-7',
+        // Clear of the closed menu, or with nothing under the open one.
+        tv && (rows.length ? 'pl-[78px]' : 'pl-3.5'),
+      )}
+    >
       {tv && (
-        <View
-          className={
-            'absolute inset-y-0 left-0 z-3 justify-center ' +
-            // The hero runs under the narrow rail, to the screen's edge.
-            (expanded || !start ? 'w-60 bg-canvas' : 'w-[68px]')
-          }
-        >
-          <Navigation
-            vertical
-            labels={expanded || !start}
-            current="today"
-            onEnter={() => expand(true)}
-            onLeave={() => expand(false)}
-            items={menu.map((item) =>
-              item.id === 'today' && start ? { ...item, go: restore } : item,
-            )}
-          />
+        <TvHero
+          place={place}
+          rows={rows}
+          first={active && !at ? undefined : opens}
+          title={starts ? recommended : undefined}
+          saved={saved}
+          marks={marks}
+          preferred={starts}
+          rest={page.rest}
+          select={select}
+          resume={resume}
+        />
+      )}
+      {saved && !tv && (
+        <View className={edge + ' items-start gap-2'}>{saved}</View>
+      )}
+      {notice && <View className={edge + ' items-start gap-2'}>{notice}</View>}
+      {!rows.length && !active && (
+        <View className={edge + ' gap-2.5 py-4'}>
+          <Text accessibilityRole="header" className={heading}>
+            Sem títulos por aqui
+          </Text>
+          <Text className={body}>
+            Abra Explorar para buscar filmes, séries e animes ou mude de perfil.
+          </Text>
+          <View className={tv ? 'items-start' : undefined}>
+            {/* With no shelves there is nothing else on the page for the
+                TV's remote to stand on. */}
+            <Button
+              variant="primary"
+              focusable
+              hasTVPreferredFocus={tv}
+              onPress={explore}
+            >
+              <Words>Abrir Explorar</Words>
+            </Button>
+          </View>
         </View>
       )}
-      <View
-        className={cn(
-          'flex-1',
-          tv && 'pt-[22px] pr-7',
-          tv && (start ? 'ml-[78px]' : 'ml-[254px]'),
-        )}
-      >
-        {tvHero && shownHero && (
-          <View className="-mt-[22px] -mr-7 -ml-[78px]">
-            <Hero
-              tv
-              title={preview ? undefined : feature?.title}
-              film={shownHero}
-              row={current.row}
-              marks={marks}
-              preferred={starts}
-              focus={(node) => {
-                last.current = node
-                reachHero(true)
-                expand(false)
-              }}
-              open={() => {
-                leaveHero()
-                select(current.film, current.row)
-              }}
-              resume={() => {
-                leaveHero()
-                resume(current.film, current.row)
-              }}
-            />
-            {/* At the end of its buttons: a line of its own pushed the first
-                shelf's heading out of the page (#2918). */}
-            {saved && (
-              <View className="absolute right-7 bottom-4 flex-row items-center gap-3 rounded-md bg-canvas p-1.5 pl-3">
-                {saved}
-              </View>
-            )}
-          </View>
-        )}
-        {saved && !tvHero && (
-          <View className={edge + ' items-start gap-2'}>{saved}</View>
-        )}
-        {notice && (
-          <View className={edge + ' items-start gap-2'}>{notice}</View>
-        )}
-        {!current && !active && (
-          <View className={edge + ' gap-2.5 py-4'}>
-            <Text accessibilityRole="header" className={heading}>
-              Sem títulos por aqui
-            </Text>
-            <Text className={body}>
-              Abra Explorar para buscar filmes, séries e animes ou mude de
-              perfil.
-            </Text>
-            <View className={tv ? 'items-start' : undefined}>
-              {/* With no shelves there is nothing else on the page for the
-                  TV's remote to stand on. */}
-              <Button
-                variant="primary"
-                focusable
-                hasTVPreferredFocus={tv}
-                onPress={() => menu.find(({ id }) => id === 'explore')?.go()}
-              >
-                <Words>Abrir Explorar</Words>
-              </Button>
-            </View>
-          </View>
-        )}
+      <PageFrameContext value={page}>
         <ScrollView
           ref={attach}
-          contentOffset={{ x: 0, y: selectedRow ? offset.y : 0 }}
+          contentOffset={{ x: 0, y: down }}
           onScroll={(event) => {
             scrolled(event)
-            vertical.current = event.nativeEvent.contentOffset.y
+            place.scrolledDown(event.nativeEvent.contentOffset.y)
           }}
           className="flex-1"
           // The poster keeps the page's margin over it too.
@@ -796,8 +920,7 @@ export function Catalog({
                 <Button
                   variant="primary"
                   focusable
-                  hasTVPreferredFocus={tv && !selected}
-                  onFocus={() => show(undefined)}
+                  hasTVPreferredFocus={tv && !at}
                   onPress={() => openSession(session)}
                 >
                   <Words>{active.action}</Words>
@@ -823,154 +946,35 @@ export function Catalog({
               </View>
             </View>
           )}
-          {!tv && feature && hero && (
+          {!tv && feature && hero && lead && (
             <Hero
               title={feature.title}
               film={marks?.film(hero) ?? hero}
-              row={heroRow(rows)!.key}
+              row={lead.key}
               marks={marks}
               open={() => select(hero)}
               resume={() => resume(hero)}
             />
           )}
           {ask && (
-            <View className={edge}>
-              <AskFilm ask={ask} />
-            </View>
+            <WholeLine tv={tv}>
+              <View className={edge}>
+                <AskFilm ask={ask} />
+              </View>
+            </WholeLine>
           )}
-          {rows.map((row, index) => {
-            return (
-              <Fragment key={row.key}>
-                <CinemaRow
-                  title={row.title}
-                  frame={(content) => (
-                    <View className="gap-1.5">{content}</View>
-                  )}
-                  heading={(heading, actions) => (
-                    <>
-                      <View className={edge}>
-                        <SectionTitle>{heading}</SectionTitle>
-                      </View>
-                      {actions}
-                    </>
-                  )}
-                  track={(cards) => (
-                    <ScrollView
-                      horizontal
-                      contentOffset={{
-                        x: row === initial && selectedRow ? offset.x : 0,
-                        y: 0,
-                      }}
-                      onScroll={(event) => {
-                        positions.current.set(
-                          row.key,
-                          event.nativeEvent.contentOffset.x,
-                        )
-                      }}
-                      showsHorizontalScrollIndicator={false}
-                      // A card's ring and room take 6 of the phone's 16.
-                      contentContainerClassName={tv ? 'gap-1.5' : 'px-2.5'}
-                      // Nor is it the shelf's room under the cards.
-                      className={tv ? '-mb-1' : '-mb-2.5'}
-                    >
-                      {cards}
-                    </ScrollView>
-                  )}
-                >
-                  {(!tv && hero && row.key === lead?.key
-                    ? behindHero(row.films)
-                    : row.films
-                  ).map((item, column) => {
-                    const actions = cardActions(item, row.key)
-                    const card = marks?.film(item) ?? item
-                    // The card the TV's focus lands on, before it says so.
-                    const landing =
-                      tv &&
-                      !starts &&
-                      (!active || !!selected) &&
-                      !preview &&
-                      row === initial &&
-                      item === start
-                    const remember = () =>
-                      saveOffset({
-                        index: column,
-                        x:
-                          positions.current.get(row.key) ??
-                          (row === initial ? offset.x : 0),
-                        y: vertical.current,
-                      })
-
-                    return (
-                      <CardMenu
-                        key={item.id}
-                        film={card}
-                        marks={marks}
-                        row={row.key}
-                        tv={tv}
-                        select={() => {
-                          remember()
-                          select(item, row.key)
-                        }}
-                        resume={() => {
-                          remember()
-                          resume(item, row.key)
-                        }}
-                      >
-                        {(hold) => (
-                          <Pressable
-                            testID={'poster/' + index + '/' + item.id}
-                            onLongPress={hold.onLongPress}
-                            ref={(node) => {
-                              hold.ref(node as ViewNode | null)
-                              if (
-                                node &&
-                                !onHero &&
-                                row.key === current?.row &&
-                                item.id === current.film.id
-                              )
-                                last.current = node as ViewNode
-                            }}
-                            accessibilityRole="button"
-                            accessibilityLabel={cardLabel(card)}
-                            accessibilityHint={
-                              actions.primary === 'play' && actions.play
-                                ? actions.play
-                                : undefined
-                            }
-                            focusable
-                            hasTVPreferredFocus={landing}
-                            onFocus={(event) => {
-                              last.current = event.currentTarget as ViewNode
-                              // The title she finished left Continuar
-                              // assistindo with its row: the card that took
-                              // the focus may be out of sight (#2709).
-                              if (landing) page.bring(last.current)
-                              show({ id: item.id, row: row.key })
-                              reachHero(false)
-                              expand(false)
-                            }}
-                            onPress={() => {
-                              remember()
-                              if (actions.primary === 'play')
-                                resume(item, row.key)
-                              else select(item, row.key)
-                            }}
-                            className={cn(
-                              'rounded-[11px] border-[3px] border-transparent p-[3px] focus:border-fg focus:bg-brand-tint active:opacity-74',
-                              landing && !expanded && 'border-fg',
-                            )}
-                            style={{ width: shelfCardWidth(width, tv) + 12 }}
-                          >
-                            <TitleCard film={card} menu />
-                          </Pressable>
-                        )}
-                      </CardMenu>
-                    )
-                  })}
-                </CinemaRow>
-              </Fragment>
-            )
-          })}
+          {rows.map((row, number) => (
+            <Shelf
+              key={row.key}
+              {...tracks}
+              row={row}
+              number={number}
+              films={
+                !tv && row.key === lead?.key ? behindHero(row.films) : row.films
+              }
+              landing={landing?.row === row.key ? landing.film : undefined}
+            />
+          ))}
           {hers?.last && (
             <View className={edge}>
               <LastSession
@@ -978,12 +982,19 @@ export function Catalog({
                 tv={tv}
                 open={openSession}
                 again={repeatSession}
-                pending={menu.find((item) => item.id === 'sessions')?.go}
+                pending={toTell}
               />
             </View>
           )}
         </ScrollView>
-      </View>
+      </PageFrameContext>
     </View>
   )
+}
+
+/** Up and Down stop on the line from anywhere over or under it, however far
+ * to the side its button is (#3327). */
+function WholeLine({ tv, children }: { tv: boolean; children: ReactNode }) {
+  if (!tv) return children
+  return <TVFocusGuideView autoFocus>{children}</TVFocusGuideView>
 }
