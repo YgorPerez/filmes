@@ -20,6 +20,7 @@ import { type Preview, useSeason } from './season-previews'
 import { runtimeText } from '@filmes/finder/title-card'
 import { EpisodeCard } from './episode-card'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
+import { useEarlySources } from '@filmes/finder/web-player'
 
 type MarkedEpisodes = Extract<ShowDone, { kind: 'marked' }>
 
@@ -370,6 +371,23 @@ function usePageSeason(
   )
 }
 
+/** Looks for the sources of the episode the page's main button plays
+ * (#3241), until one plays. */
+function useMainEpisode(
+  page: FilmPage,
+  { main, selection }: ShowSeasonsProps['show'],
+  resume: string,
+) {
+  const episode = page.seasons
+    .flatMap((s) => s.episodes)
+    .find((e) => e.episode === main)
+  const player = episode && playerOf(page, episode, episode.title, undefined)
+  useEarlySources(
+    player && { ...player, position: 0 },
+    Boolean(selection[0] ?? resume),
+  )
+}
+
 /** The seasons of `page`, a show, with the viewer's place and, with
  * `done`, what her last marking did. */
 export function ShowSeasons({
@@ -382,6 +400,7 @@ export function ShowSeasons({
   const watched = new Set(viewerProgress?.watched ?? progress?.watched ?? [])
   const resume = useEpisodeHash()
   const browse = usePageSeason(page, show, resume)
+  useMainEpisode(page, show, resume)
   const marking = episodeMarking(page, watched, done, browse.stay)
   return (
     <section

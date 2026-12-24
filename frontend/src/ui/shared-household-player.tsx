@@ -15,6 +15,7 @@ import {
   TITLE_PAGE,
   type TitlePage,
 } from '@filmes/finder/title-page'
+import { useEarlySources } from '@filmes/finder/web-player'
 import { useRouter } from '@tanstack/react-router'
 import { useState, type ComponentProps, type ReactNode } from 'react'
 import type {
@@ -307,12 +308,19 @@ function CasaEpisodes({
   ask: SharedHouseholdAsk
 }) {
   const item = playback.details
+  const episodes = seasons.flatMap((s) => s.episodes)
   const show = useShowControls(
-    seasons.flatMap((s) => s.episodes),
+    episodes,
     viewerProgress && {
       ...viewerProgress,
       interrupted: item.position ? item.episode?.episode : undefined,
     },
+  )
+  const main = episodes.find((e) => e.episode === show.main)
+  // Before the tap, what the main button plays (#3241).
+  useEarlySources(
+    main && { ...playback, episode: played(main), position: 0 },
+    Boolean(show.selection[0] ?? resume),
   )
   return (
     <>

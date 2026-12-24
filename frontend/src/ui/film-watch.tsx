@@ -31,6 +31,7 @@ import {
   usePlayer,
   saveSubtitleAppearance,
   useCountdown,
+  useEarlySources,
   useViewing,
   torrentLabel,
   TORRENT_REASONS,
@@ -419,6 +420,11 @@ export function FilmPlayer({
 }: FilmPlayerProps & FilmPlayerSlots & { fullWidth?: boolean }) {
   const viewing = useViewing(props)
   const player = usePlayer(props, viewing.progress, readSpeech)
+  // An episode's player is there only once she picked it: its page looks.
+  useEarlySources(
+    props.episode ? undefined : props,
+    player.pending || player.source !== undefined,
+  )
   const removal = useRemoval(props)
   const { source } = player
   const markers = useAudioMarkers(props, source)

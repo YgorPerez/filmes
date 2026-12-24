@@ -5370,6 +5370,120 @@ test('a film reopened after a reload plays from its link while the resolver is s
   await expect(again).toHaveAttribute('src', src!)
 })
 
+test.describe('the list before the tap (#3241)', () => {
+  test.use({ earlySources: true })
+
+  type Asked = Record<string, unknown>
+  /** Every resolver request; a list stays on its way until the end. */
+  async function resolverRequests(page: Page, api: 'tv' | 'casa' = 'tv') {
+    const asked = { lists: [] as Asked[], plays: [] as Asked[] }
+    await page.route(`**/api/${api}/resolver`, (route) => {
+      const body = route.request().postDataJSON() as Asked
+      if (!body.list) {
+        asked.plays.push(body)
+        return route.continue()
+      }
+      asked.lists.push(body)
+    })
+    return asked
+  }
+
+  test('the film’s page asks for the list after 1 s, and a tap does not wait for it @layout', async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    await isolateEpisodePosition(page)
+    const asked = await resolverRequests(page)
+    await page.goto('/filme/tt9000101')
+    const button = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(button)
+    await expect.poll(() => asked.lists.length).toBe(1)
+    expect(asked.lists[0]).toMatchObject({
+      film: 'tt9000101',
+      attendees: ['bruno'],
+      list: true,
+    })
+    expect(asked.plays).toEqual([])
+    await expect(page.locator('video')).toHaveCount(0)
+    await startFilm(page, button)
+    expect(asked.plays).toHaveLength(1)
+    expect(asked.lists).toHaveLength(1)
+  })
+
+  test('a page left before 1 s asks nothing', async ({ page }) => {
+    await loginAsBruno(page)
+    const asked = await resolverRequests(page)
+    const start = new Date()
+    await page.clock.install({ time: start })
+    await page.clock.pauseAt(new Date(start.getTime() + 1000))
+    await page.goto('/filme/tt9000101')
+    const button = page.getByRole('button', {
+      name: /Assistir filme|Continuar de/,
+    })
+    await reactHydrated(button)
+    await page.clock.runFor(900)
+    // The site goes on in the same document.
+    await page.getByRole('link', { name: 'Início' }).first().click()
+    await expect(button).toHaveCount(0)
+    await page.clock.runFor(5000)
+    expect(asked.lists).toEqual([])
+  })
+
+  test('the page of a series asks for the episode of its main button', async ({
+    page,
+  }) => {
+    await loginAsBruno(page)
+    await isolateEpisodePosition(page)
+    const asked = await resolverRequests(page)
+    await page.goto('/serie/tt9050703')
+    const main = page.getByRole('button', { name: /^(Assistir|Continuar) T/ })
+    const code = /T(\d+)E(\d+)/.exec(await main.innerText())!
+    await expect.poll(() => asked.lists.length).toBe(1)
+    expect(asked.lists[0]).toMatchObject({
+      film: 'tt9050703',
+      season: Number(code[1]),
+      episode: Number(code[2]),
+    })
+    await reactHydrated(main)
+    await main.click()
+    await expect.poll(() => asked.plays.length).toBe(1)
+    expect(asked.plays[0]!.episodeId).toBe(asked.lists[0]!.episodeId)
+  })
+
+  test('in the Casa’s browser, a film and a series ask too', async ({
+    page,
+  }) => {
+    await enterCasa(page)
+    const asked = await resolverRequests(page, 'casa')
+    await page.goto('/perfis?pessoa=bruno&explorar=&filme=tt9000101')
+    await expect.poll(() => asked.lists.length).toBe(1)
+    expect(asked.lists[0]).toMatchObject({
+      film: 'tt9000101',
+      attendees: ['bruno'],
+    })
+    await page.goto('/perfis?pessoa=bruno&filme=tt9050703')
+    await expect.poll(() => asked.lists.length).toBe(2)
+    expect(asked.lists[1]).toMatchObject({
+      film: 'tt9050703',
+      episodeId: expect.any(String),
+    })
+    expect(asked.plays).toEqual([])
+  })
+
+  test('a visitor’s page asks nothing', async ({ page }) => {
+    const asked = await resolverRequests(page)
+    await page.clock.install()
+    await page.goto('/filme/tt9000101')
+    await expect(
+      page.getByRole('link', { name: 'Assistir', exact: true }),
+    ).toBeVisible()
+    await page.clock.runFor(5000)
+    expect(asked.lists).toEqual([])
+  })
+})
+
 // Pausing in the mobile audio tests must leave Bruno's next episode
 // unchanged for the desktop project, which shares the same fixture.
 async function isolateEpisodePosition(page: Page) {
