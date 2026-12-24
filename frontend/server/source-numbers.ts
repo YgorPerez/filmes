@@ -40,7 +40,7 @@ export function sourceNumbers(play?: string, starts = false) {
     number,
     /** Keeps the numbers of the files about to be sent, once an addon or the
      * count of seeds may still change the list (`more`). */
-    keep(files: readonly (Stream & { next: number })[], more: boolean) {
+    keep: (files: readonly (Stream & { next: number })[], more: boolean) => {
       const known = sent()
       if (play === undefined || (!known && !more)) return
       const kept = new Map(known)
