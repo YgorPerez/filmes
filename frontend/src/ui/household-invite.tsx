@@ -2,10 +2,10 @@ import { useState, useSyncExternalStore } from 'react'
 import { INVITE_WORDS as WORDS } from '@filmes/finder/household-page'
 import { useQuery } from '@tanstack/react-query'
 import { askHousehold, type HouseholdInvite } from '#/content/household-share'
-import { Button } from './ds/button'
+import { CardPage } from './card-page'
+import { AppLink, Button } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Alert } from './ds/notice'
-import { AppLink, OutsideShell } from './outside-shell'
 
 // `/entrar-na-casa#<token>`, the page a Link da Casa opens (#3205): the
 // Casa's name and one button. The token stays after the `#`, so the page
@@ -90,21 +90,13 @@ export function HouseholdInviteScreen({
   retry: () => void
 }) {
   return (
-    <OutsideShell>
-      <div className="mx-auto flex w-full max-w-[464px] flex-col gap-section px-gutter pt-8">
-        <section
-          aria-labelledby="convite"
-          aria-busy={!invite && !refused}
-          className="flex min-h-56 flex-col gap-4 rounded-lg border border-line bg-raised p-6"
-        >
-          {refused ? (
-            <Closed why={refused} retry={retry} />
-          ) : (
-            invite && <Invite invite={invite} busy={busy} enter={enter} />
-          )}
-        </section>
-      </div>
-    </OutsideShell>
+    <CardPage title="convite" busy={!invite && !refused}>
+      {refused ? (
+        <Closed why={refused} retry={retry} />
+      ) : (
+        invite && <Invite invite={invite} busy={busy} enter={enter} />
+      )}
+    </CardPage>
   )
 }
 
