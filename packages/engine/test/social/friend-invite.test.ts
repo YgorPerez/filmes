@@ -385,6 +385,25 @@ test('the invite ends with a revoked access, and with the admin’s deletion her
   )
 })
 
+test.each([
+  ['with no token', '---\nexpires_on: soon\n---\n'],
+  ['with a broken frontmatter', '---\ntoken: [\n---\n'],
+])(
+  'an invite that cannot be read, %s, goes and stops no one’s deletion',
+  async (_, broken) => {
+    const { fixture, ana, beto, link } = await invited(useFixture())
+    await fixture.ok(acceptFriendInvite(link), {}, beto.as)
+    await signUp(fixture, 'caio', 'Caio')
+    fixture.docs.write('invites/caio.md', broken)
+    await fixture.ok(revokeAccess({ person: 'beto' }))
+    await fixture.ok(personDelete({ person: 'beto' }))
+    expect(fixture.docs.exists('people/beto.md')).toBe(false)
+    expect(fixture.docs.exists('invites/caio.md')).toBe(false)
+    expect(fixture.docs.read('invites/ana.md')).not.toContain('beto')
+    expect((await fixture.ok(friendInvite, {}, ana.as)).live).not.toBeNull()
+  },
+)
+
 test('the admin’s deletion takes an invite under the slug', async () => {
   const { fixture } = await invited(useFixture())
   const kept = fixture.docs.read('invites/ana.md')

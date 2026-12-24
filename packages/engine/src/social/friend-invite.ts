@@ -333,6 +333,22 @@ export const acceptFriendInvite = (
 export const dropInvite = (slug: string) =>
   Effect.flatMap(DataStore, (store) => store.remove(inviteFile(slug)))
 
+/** Her invite; one that cannot be read goes, since it lives 7 days and she can
+ * make another, and it must stop no one else's deletion. */
+const readOrDrop = (slug: string) =>
+  readInvite(slug).pipe(
+    Effect.catchIf(
+      (error) => error.code === 'invalid_data',
+      () =>
+        Effect.gen(function* () {
+          yield* dropInvite(slug)
+          // Without its slug, which is made from a name.
+          yield* Effect.logWarning('an invite that cannot be read was deleted')
+          return null
+        }),
+    ),
+  )
+
 /** Takes the Pessoas out of who accepted the others' invites (#606); inside
  * the deletion's transaction. */
 export const forgetAccepted = (
@@ -342,7 +358,7 @@ export const forgetAccepted = (
     const store = yield* DataStore
     for (const path of yield* store.list(INVITES_FOLDER)) {
       const slug = path.slice(INVITES_FOLDER.length + 1, -'.md'.length)
-      const invite = slugs.has(slug) ? null : yield* readInvite(slug)
+      const invite = slugs.has(slug) ? null : yield* readOrDrop(slug)
       const kept = invite?.accepted.filter((a) => !slugs.has(a.person)) ?? []
       if (invite !== null && kept.length !== invite.accepted.length)
         yield* writeInvite(slug, { ...invite, accepted: kept })
