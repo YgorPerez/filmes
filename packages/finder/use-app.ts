@@ -911,7 +911,6 @@ export function useApp() {
   }
   const waitingPlace = useRef<Place>(undefined)
   function back() {
-    if (backShown()) return true
     const step = backStep(screen, !!shelfShell)
     if ('clearSelection' in step) setSelected(undefined)
     switch (step.step) {
@@ -942,7 +941,12 @@ export function useApp() {
     }
   }
   useEffect(() => {
-    const listener = BackHandler.addEventListener('hardwareBackPress', back)
+    // A page's own Voltar comes to `back` too, which only leaves it: what is
+    // open inside it is asked here (#3202).
+    const listener = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => backShown() || back(),
+    )
     return () => listener.remove()
   })
   const { liveSearch, openSearch, changeGroup, discoverFilms } = exploreSearch({
