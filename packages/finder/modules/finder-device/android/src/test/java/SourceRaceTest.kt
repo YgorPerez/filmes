@@ -492,7 +492,8 @@ class SourceRaceTest {
         val log = listOf<Long?>(16_500, 24_500, 56_000, 39_000, 31_000) + List(6) { 12_700L } + listOf(null, null)
         // As it was: a quiet one keeps its place, three in all.
         assertEquals(81_900L, startsAt(log, openAtOnce = SourceRace.PREPARED_AT_ONCE).first)
-        assertEquals(16_000L, startsAt(log, openAtOnce = SourceRace.OPEN_AT_ONCE).first)
+        assertEquals(5_500L, startsAt(log, openAtOnce = SourceRace.OPEN_AT_ONCE).first)
+        assertEquals(14_500L, startsAt(log, openAtOnce = SourceRace.OPEN_AT_ONCE_SMALL).first)
     }
 
     @Test fun aQuietTorrentGivesItsPlaceAndMayStillWin() {

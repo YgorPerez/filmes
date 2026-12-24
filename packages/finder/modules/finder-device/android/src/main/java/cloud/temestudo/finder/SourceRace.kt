@@ -354,10 +354,10 @@ internal class SourceRace<C, T>(
         /** Files prepared at once, in each queue: Real-Debrid allows 250 requests a minute. */
         const val PREPARED_AT_ONCE = 3
         /** Torrents open at once, those that sent nothing too, and on a device with little memory. */
-        const val OPEN_AT_ONCE = 8
-        const val OPEN_AT_ONCE_SMALL = 5
+        const val OPEN_AT_ONCE = 12
+        const val OPEN_AT_ONCE_SMALL = 8
         /** One that sent nothing for this long no longer keeps the next from starting. */
-        const val QUIET_MS = 3_000L
+        const val QUIET_MS = 1_500L
         /** A peer lets a new one in within some 10 seconds: before that, none closes for another. */
         const val YIELD_MS = 12_000L
         /** Torrents checked at once. */

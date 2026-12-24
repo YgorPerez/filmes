@@ -367,7 +367,7 @@ internal class TorrentEngine(
     }
 }
 
-/** Whether fewer torrents, with less of each in memory, are kept on this device. */
+/** Whether fewer torrents open at once on this device, with less of them in memory. */
 internal fun Context.hasLittleMemory(): Boolean {
     val activity = getSystemService(ActivityManager::class.java)
     val memory = ActivityManager.MemoryInfo().also { activity.getMemoryInfo(it) }
@@ -380,8 +380,9 @@ internal class NativeEngineServer(private val context: Context, client: OkHttpCl
     private val folder get() = File(context.filesDir, "torrent-engine")
     private val cache get() = File(context.cacheDir, "torrent-engine")
 
-    /** The piece cache stays in memory and bounded, for each torrent (#3245): a read-ahead window of half
-     * the budget per stream, plus the file's head and tail. The disk cache would grow to the whole film in play. */
+    /** The piece cache stays in memory and bounded: this much for the film that plays, half of it ahead of
+     * the player, and twice this for every torrent together (#3245, `engine/within-memory.patch`). The disk
+     * cache would grow to the whole film in play. */
     private fun memoryBudget() = (if (context.hasLittleMemory()) 32L else 64L) shl 20
 
     override fun start(): HttpUrl {
