@@ -1,4 +1,5 @@
 import { openStorage } from './open-storage'
+import { draftKey } from './rating-draft-key'
 
 // The rating screen's draft (#144): the Notas the Dono gave and the films she passed over, kept in the browser (one
 // key per Dono) until Pronto writes them. `sent` holds the films of the Pronto on its way: once the screen hears they
@@ -27,8 +28,6 @@ const emptyDraft = (): Draft => ({
   sent: [],
   history: [],
 })
-
-const storageKey = (person: string) => `filmes-notas:${person}`
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -71,7 +70,7 @@ export function parseDraft(text: string | null): Draft {
 
 /** The stored draft's text, null when there is none or no storage. */
 export const storedDraft = (person: string): string | null =>
-  openStorage()?.getItem(storageKey(person)) ?? null
+  openStorage()?.getItem(draftKey(person)) ?? null
 
 export const loadDraft = (person: string): Draft =>
   parseDraft(storedDraft(person))
@@ -90,6 +89,6 @@ export const subscribeDraft = (changed: () => void) => {
 }
 
 export function saveDraft(person: string, draft: Draft): void {
-  openStorage()?.setItem(storageKey(person), JSON.stringify(draft))
+  openStorage()?.setItem(draftKey(person), JSON.stringify(draft))
   for (const changed of listeners) changed()
 }

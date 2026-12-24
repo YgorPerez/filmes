@@ -1,3 +1,4 @@
+import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { KIND_WORDS } from '@filmes/finder/kind-choices'
 import { rateModeSubmit, rateSubmit } from '#/content/people-mutations'
@@ -15,6 +16,7 @@ import {
   type RatingModeSearch,
   type GallerySearch,
 } from '#/content/gallery-search'
+import { exploreHref, type ExploreRouteSearch } from '#/content/explore-search'
 import {
   digitRating,
   GALLERY_RATING,
@@ -29,6 +31,7 @@ import type { FilmMatch, FilmCard, RatingQueue } from '@filmes/engine'
 import {
   lazy,
   Suspense,
+  use,
   useEffect,
   useRef,
   useState,
@@ -80,11 +83,11 @@ import {
   type GalleryRatingDraft,
 } from './gallery-rating-draft'
 import {
-  useGalleryRatingMarks,
-  type GalleryRatingMarks,
+  GridRate,
+  NO_MARKS,
   type PendingDraft,
   type RatedFilm,
-} from './gallery-rating-marks'
+} from './grid-rate'
 import { stampSeen } from './gallery-stamp'
 import { Chip } from './ds/chip'
 import { PageHeader } from './ds/page-header'
@@ -1504,52 +1507,54 @@ function Foot({
   )
 }
 
+/** Pronto posts with the page's address, which it comes back to. */
+const actionOf = (search: ExploreRouteSearch) => {
+  const { feito: _, vistos: __, erro: ___, ...rest } = search
+  const query = exploreHref(rest).split('?')[1]
+  return RATING_MODE_SEND + (query ? `?${query}` : '')
+}
+
 /** The foot of her own Dar notas (#3174), over Explorar's lists: the stars of
  * the open title, the Pronto bar while something waits, and what Pronto
  * answered, none of it over the posters. */
 export function RateFoot({
-  name,
-  marks,
-  action,
-  said,
-  onWritten,
+  owner,
+  search,
 }: {
-  name: string
-  marks: GalleryRatingMarks
-  action: string
-  /** What the address says Pronto did. */
-  said: Pick<RatingModeSearch, 'feito' | 'vistos' | 'erro'>
-  onWritten: (gone: PendingDraft) => void
+  owner: { person: string; name: string }
+  /** The page's address, which also says what Pronto did. */
+  search: ExploreRouteSearch
 }) {
   const client = useQueryClient()
+  const { marks, setMarks } = use(GridRate)!
   const state = useGalleryRatingDraft(
-    marks,
+    owner.person,
+    true,
+    [marks, setMarks],
     (next) => next.pessoa !== undefined,
   )
   const [closed, close] = useState(false)
   return (
     <>
       <Foot
-        name={name}
+        name={owner.name}
         state={state}
-        action={action}
+        action={actionOf(search)}
         refusal={
-          said.erro && (
-            <Notice tone="alert">{GALLERY_RATING.refusals[said.erro]}</Notice>
+          search.erro && (
+            <Notice tone="alert">{GALLERY_RATING.refusals[search.erro]}</Notice>
           )
         }
         onAnswered={(gone, written) => {
           close(false)
-          if (!written) return
-          stampSeen(client, gone)
-          onWritten(gone)
+          if (written) stampSeen(client, gone)
         }}
       />
-      {said.feito !== undefined && !closed && (
+      {search.feito !== undefined && !closed && (
         <ToastRegion>
           <Toast
             tone="ok"
-            message={GALLERY_RATING.written(said.feito, said.vistos)}
+            message={GALLERY_RATING.written(search.feito, search.vistos)}
             closeAfter={8000}
             onClose={() => close(true)}
           />
@@ -1693,7 +1698,9 @@ function RatingFilters({
 function RatingPage(props: RatingPageProps) {
   const { view, gallery, more, search, sagas, sagaPending = 0 } = props
   const state = useGalleryRatingDraft(
-    useGalleryRatingMarks(view.person, false),
+    view.person,
+    false,
+    useState(NO_MARKS),
     (next) => String(next.avaliar) !== '1' || next.pessoa !== search.pessoa,
   )
   const [hidden, hide] = useHidden(view.person)
@@ -1785,12 +1792,11 @@ function GalleryRatingScreen({
 export function RatingMode({
   search,
   arrivals,
-  onSearch,
 }: {
   search: RatingModeSearch
   arrivals: boolean
-  onSearch: (next: RatingModeSearch, replace?: boolean) => void
 }) {
+  const navigate = useNavigate({ from: '/explorar' })
   const list = useListPages(ratingModeQuery(search))
   const first = list.pages[0] ?? { kind: 'unavailable' as const }
   // The opened saga's films, counted in the Pronto bar (#1513).
@@ -1805,7 +1811,9 @@ export function RatingMode({
       )}
       more={list}
       search={search}
-      onSearch={onSearch}
+      onSearch={(next, replace) =>
+        void navigate({ search: { ...next, avaliar: 1 }, replace })
+      }
       sagas={
         first.kind === 'page' && (
           <SagaPicker

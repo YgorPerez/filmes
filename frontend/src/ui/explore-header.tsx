@@ -4,7 +4,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type ComponentProps,
   type ReactNode,
   type RefObject,
 } from 'react'
@@ -188,13 +187,9 @@ const GROUP = 'flex gap-2 min-[560px]:contents'
 
 /** A chip that leads somewhere: on, on the velvet's tint with a check. One
  * of the cycle has a `state`, which it says after its name; excluded, it is
- * the taken seat, struck through (`TriChip`). It keeps Dar notas on. */
-export function ChipLink(props: ComponentProps<typeof Chip>) {
-  const kept = useRateKept()
-  return <Chip {...props} href={kept(props.href)} />
-}
-
-function Chip({
+ * the taken seat, struck through (`TriChip`). It keeps Dar notas on, but for the
+ * chip of Dar notas itself (`icon`). */
+export function ChipLink({
   href,
   on,
   state,
@@ -205,7 +200,7 @@ function Chip({
 }: {
   href: string
   on: boolean
-  /** Before its words while it is off. */
+  /** Dar notas' own: before its words while it is off. */
   icon?: ReactNode
   /** How it says it is on. The row opens at a `page` (a kind, a Destaque),
    * never at a filter (`true`), which would hide the kinds. */
@@ -216,9 +211,10 @@ function Chip({
   children: ReactNode
 }) {
   const excluded = state === 'exclude'
+  const kept = useRateKept()
   return (
     <AppLink
-      href={href}
+      href={icon ? href : kept(href)}
       aria-current={on ? current : undefined}
       data-on={excluded || undefined}
       onClick={
@@ -500,7 +496,7 @@ function PosterSizes() {
 
 /** Dar notas, first in the chip row (#2970): the star in the velvet of her
  * own Notas, and the look of a filter while it is on (#3174). */
-const STAR = <Icon name="star" size={18} className="text-brand-ink" />
+export const STAR = <Icon name="star" size={18} className="text-brand-ink" />
 
 /** Dar notas as a link to its other state. */
 export function RateLink({
@@ -513,9 +509,9 @@ export function RateLink({
   go?: () => void
 }) {
   return (
-    <Chip href={href} on={on} current="true" icon={STAR} go={go}>
+    <ChipLink href={href} on={on} current="true" icon={STAR} go={go}>
       {EXPLORE_WORDS.rate}
-    </Chip>
+    </ChipLink>
   )
 }
 
@@ -523,30 +519,4 @@ export function RateLink({
 export function GridRateLink() {
   const rate = use(GridRate)
   return rate && <RateLink href={rate.href} on={rate.on} go={rate.toggle} />
-}
-
-/** The same chip in the Casa's Explorar, for the one who chooses (`name`). */
-export function RateToggle({
-  name,
-  rating,
-  onToggle,
-}: {
-  name: string
-  rating: boolean
-  onToggle: () => void
-}) {
-  return (
-    <Button
-      type="button"
-      size="seat"
-      selected={rating}
-      aria-label={`${EXPLORE_WORDS.rate} · ${name}`}
-      aria-pressed={rating}
-      onClick={onToggle}
-      className="whitespace-nowrap"
-    >
-      {rating ? <Icon name="check" size={16} /> : STAR}
-      {EXPLORE_WORDS.rate}
-    </Button>
-  )
 }
