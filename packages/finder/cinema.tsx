@@ -135,7 +135,22 @@ type Destination = {
   name: string
   go: () => void
   image?: string | null
+  /** Something waits for her there (#3425). */
+  waits?: boolean
 }
+/** The mark of a destination where something waits: a sign, not a colour
+ * alone. The item's name says it. */
+function WaitsMark() {
+  return (
+    <View
+      testID="waits"
+      className="absolute -top-1.5 -right-1.5 size-4 items-center justify-center rounded-full bg-fg"
+    >
+      <Text className="text-overline text-canvas">!</Text>
+    </View>
+  )
+}
+
 export function Navigation({
   items,
   current,
@@ -193,7 +208,7 @@ export function Navigation({
       }
       style={vertical ? undefined : { paddingBottom: 5 + bottom }}
     >
-      {items.map(({ name, go, icon, image, id }, index) => {
+      {items.map(({ name, go, icon, image, id, waits }, index) => {
         const here = current === (id ?? icon)
         const focus = active === icon
         const tint = focus ? color.fg : here ? color.brandInk : color.fg2
@@ -210,7 +225,7 @@ export function Navigation({
             testID={'menu/' + icon}
             focusable={!still}
             accessibilityRole="tab"
-            accessibilityLabel={name}
+            accessibilityLabel={waits ? name + ', com algo esperando' : name}
             accessibilityState={{ selected: here }}
             onFocus={() => setActive(icon)}
             // On the TV, where the focus went tells it (`FinderFocus`): a blur
@@ -232,11 +247,21 @@ export function Navigation({
                 style={{ backgroundColor: accent }}
               />
             )}
-            {image ? (
-              <Image source={{ uri: image }} className="size-6 rounded-full" />
-            ) : (
-              <Image source={asset(icon)} tintColor={tint} className="size-6" />
-            )}
+            <View>
+              {image ? (
+                <Image
+                  source={{ uri: image }}
+                  className="size-6 rounded-full"
+                />
+              ) : (
+                <Image
+                  source={asset(icon)}
+                  tintColor={tint}
+                  className="size-6"
+                />
+              )}
+              {waits && <WaitsMark />}
+            </View>
             {named && (
               <Text
                 numberOfLines={1}
@@ -880,7 +905,7 @@ export function Catalog({
 }: {
   /** Where she was on it, which the app keeps while she is elsewhere. */
   place: HomePlace
-  /** What stands above the rows: the Notas to settle. */
+  /** What stands above the phone's rows: the Notas to settle. */
   notice?: ReactNode
   /** When the TV's kept shelves were saved, and the way to newer ones. */
   saved?: ReactNode
@@ -970,8 +995,6 @@ export function Catalog({
     remove,
     trailers,
   }
-  // Whether the notice has anything to say, which only it knows.
-  const [noticed, tellNoticed] = useState(false)
   const invitation = dismissInvitation && (
     <View
       className={
@@ -1011,16 +1034,7 @@ export function Catalog({
       {saved && !tv && (
         <View className={edge + ' items-start gap-2'}>{saved}</View>
       )}
-      {notice && (
-        <View
-          className={edge + ' items-start gap-2'}
-          onLayout={({ nativeEvent }) =>
-            tellNoticed(nativeEvent.layout.height > 0)
-          }
-        >
-          {notice}
-        </View>
-      )}
+      {notice && <View className={edge + ' items-start gap-2'}>{notice}</View>}
       {!rows.length && !active && (
         <View className={edge + ' gap-2.5 py-4'}>
           <Text accessibilityRole="header" className={heading}>
@@ -1111,7 +1125,7 @@ export function Catalog({
                     : row.films
                 }
                 landing={landing?.row === row.key ? landing.film : undefined}
-                highest={!number && !active && !saved && !noticed}
+                highest={!number && !active && !saved}
               />
               {/* Over the first shelf, the TV's page would not open at its
                   top. */}

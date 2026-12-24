@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
+import { Text } from 'react-native'
 import { Choice, label } from './access'
 import { failureReports, type FailureReports } from './app-failure-report'
 import { alert, body } from './cinema'
 import { BackLink, PageTitle } from './page-parts'
+import { PolicyStrip } from './policy-strip'
 import { SETTINGS } from './settings'
 import { PreferenceSwitch } from './settings-screens'
 
 // Relatórios de falha on the phone and the TV (#2930), the site's failure-report-choice.tsx: the strip about the
-// policy on Início, and the switch in Você. Both are of the profile in use, so on a TV they change with it.
+// policy on the phone's Início (the TV's is in Você, you-notices.tsx), and the switch in Você. Both are of the
+// profile in use, so on a TV they change with it.
 
 type Props = {
   person: string
@@ -46,27 +48,7 @@ export function FailureNotice({
     show(null)
     failureReports(request, person, { notice: 'closed' }).catch(() => undefined)
   }
-  return (
-    <View className="my-2 gap-2 self-stretch rounded-md bg-sunken p-4">
-      <Text className={body}>
-        A Política de privacidade mudou: quando algo falha, o Finder manda um
-        relatório para a gente consertar, com o título e o arquivo que você via.
-      </Text>
-      <View className="flex-row flex-wrap gap-2">
-        <Choice
-          onPress={() => {
-            close()
-            see()
-          }}
-        >
-          <Text className={label}>{SETTINGS.reports.see}</Text>
-        </Choice>
-        <Choice onPress={close}>
-          <Text className={label}>{SETTINGS.reports.seen}</Text>
-        </Choice>
-      </View>
-    </View>
-  )
+  return <PolicyStrip see={see} close={close} />
 }
 
 /** The page of the switch, from Você and from the strip. */

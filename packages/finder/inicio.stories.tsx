@@ -28,8 +28,9 @@ import { ViewingChoices } from './viewing-choices'
 // `home-screen.tsx` lays them out. On the phone, the hero over
 // Continuar assistindo, O que assistir? and the rows, the tab bar under them;
 // on the TV, the focused title's preview over the rows, under the closed
-// menu. The Notas to settle come first and there are none; the phone's
-// Pedidos (PhoneInbox) show nothing with no request, so they stay out.
+// menu. On the phone the Notas to settle come first and there are none; its
+// Pedidos (PhoneInbox) show nothing with no request, so they stay out. The
+// TV's notices are in Você (#3425, voce.stories.tsx).
 
 export default {
   title: 'Screens/Inicio',
@@ -75,15 +76,15 @@ function Inicio({
   shelf = SHELF,
   sessions,
   answers,
-  more,
+  waits,
   left,
   ...rest
 }: {
   television: boolean
   /** The card she left Início from. */
   left?: HomeCard
-  /** The menu's items after the destinations, on the TV. */
-  more?: ComponentProps<typeof ScreenFrame>['more']
+  /** Something waits in Você, on the TV. */
+  waits?: boolean
   shelf?: ShelfData
   sessions?: Partial<HomeSessions>
   /** Where they come from, else `sessions` at once. */
@@ -120,9 +121,11 @@ function Inicio({
       scrolls={false}
       // With no title there is no hero for the menu to lie over.
       beside={shelf === NO_SHELF}
-      more={more}
+      waits={waits}
     >
-      <ViewingChoices person={ANA.person} request={noChoices} />
+      {!television && (
+        <ViewingChoices person={ANA.person} request={noChoices} />
+      )}
       <Catalog
         chooser={ANA.name}
         attendees={[ANA.name]}
@@ -335,23 +338,57 @@ async function menuHasLogo({ canvasElement }: Room) {
   const last = items.at(-1)!.getBoundingClientRect()
   if (Math.abs(top - (innerHeight - last.bottom)) > 1)
     throw new Error('The items are not centred')
-  if (items.length !== 7 || top - bottom < 20)
+  const names = items.map((item) => item.getAttribute('aria-label')).join(', ')
+  if (names !== 'Início, Explorar, Sessões, Buscar, Você')
+    throw new Error('The menu has ' + names)
+  if (top - bottom < 20)
     throw new Error('No clear gap between the logo and the first item')
 }
 
-/** Every item the menu can have: a TV the phone can send to has seven. */
+/** Every item the menu has, and no mark while nothing waits. */
 export const TVMenu = {
   ...tv,
-  render: () => (
-    <Inicio
-      television
-      more={[
-        { name: 'Receber do celular', icon: 'receiver', go: press },
-        { name: 'Relatar problema', icon: 'flag', go: press },
-      ]}
-    />
-  ),
-  play: menuHasLogo,
+  render: () => <Inicio television />,
+  play: async (room: Room) => {
+    await menuHasLogo(room)
+    if (room.canvasElement.querySelector('[data-testid="waits"]'))
+      throw new Error('Você has a mark with nothing there')
+  },
+}
+
+/** Something waits in Você (#3425): its item has a sign and says so, in the
+ * closed menu and in the open one, and Início shows only titles. */
+const marked =
+  (open: boolean) =>
+  async ({ canvasElement }: Room) => {
+    const you = canvasElement.querySelector<HTMLElement>(
+      '[data-testid="menu/you"]',
+    )!
+    if (open) you.focus()
+    await until('menu', () => open === !!you.textContent?.includes('Você'))
+    if (you.getAttribute('aria-label') !== 'Você, com algo esperando')
+      throw new Error('Você is called ' + you.getAttribute('aria-label'))
+    const marks = canvasElement.querySelectorAll('[data-testid="waits"]')
+    if (marks.length !== 1 || !you.contains(marks[0]!))
+      throw new Error(marks.length + ' marks in the menu')
+    if (marks[0]!.textContent !== '!')
+      throw new Error('The mark is only colour')
+    const mark = marks[0]!.getBoundingClientRect()
+    const item = you.getBoundingClientRect()
+    if (mark.left < item.left || mark.right > item.right || mark.top < item.top)
+      throw new Error('The mark is cut')
+  }
+
+export const TVWaits = {
+  ...tv,
+  render: () => <Inicio television waits />,
+  play: marked(false),
+}
+
+export const TVWaitsOpen = {
+  ...tv,
+  render: () => <Inicio television waits />,
+  play: marked(true),
 }
 
 /** The policy changed (#2930): the strip above the rows, until she closes it. */
@@ -366,19 +403,6 @@ const policyChanged = (
 export const PhonePolicy = {
   ...phone,
   render: () => <Inicio television={false} notice={policyChanged} />,
-}
-
-/** Until it moves to Você, Up from the first shelf reaches it. */
-export const TVPolicy = {
-  ...tv,
-  render: () => <Inicio television notice={policyChanged} />,
-  play: ({ canvasElement }: Room) =>
-    until(
-      'way up to the strip',
-      () =>
-        !!canvasElement.textContent?.includes('A Política de privacidade') &&
-        !canvasElement.querySelector('[data-trap-up="true"]'),
-    ),
 }
 
 /** Início with Downloads over it (#2955): a title on its way, or no

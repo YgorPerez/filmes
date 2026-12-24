@@ -38,6 +38,8 @@ export type Menu = {
   focus?: MenuRow
   kind: 'menu'
   settings?: true
+  /** Her PIN is asked over Você, for what waits there (#3425). */
+  unlock?: true
   home: ProfilesHome
   back?: ShelfScreen
 }
