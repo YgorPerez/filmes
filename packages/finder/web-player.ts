@@ -18,7 +18,6 @@ import {
   continuationLink,
   continuationPlace,
   finderLinks,
-  holdContinuation,
   playbackLinks,
   playbackTarget,
   type PlaybackResume,
@@ -1520,27 +1519,21 @@ async function continueInApp(
   plain: string,
 ) {
   try {
-    const place = continuationPlace(resume)
-    const answer = await post(props, 'continuar', place)
-    const { handoff: held, expiresAt } = (await answer.json()) as Record<
-      string,
-      unknown
-    >
-    if (typeof held === 'string') {
-      const target = playbackTarget(props)
-      // Kept for the tap on return to this page (#2577).
-      if (typeof expiresAt === 'string')
-        holdContinuation(browserStorage(), target, {
-          handoff: held,
-          expiresAt,
-          place,
-        })
-      return continuationLink(target, held)
-    }
+    const answer = await post(props, 'continuar', continuationPlace(resume))
+    const { handoff: held } = (await answer.json()) as { handoff?: unknown }
+    if (typeof held === 'string')
+      return continuationLink(playbackTarget(props), held)
   } catch {
     /* The title's own link still opens the app. */
   }
   return plain
+}
+
+/** What the browser kept for a card that is gone (#3186). */
+function dropHeldPlaces(storage: Storage | undefined) {
+  if (!storage) return
+  for (const key of Object.keys(storage))
+    if (key.startsWith('finder.continuar.')) storage.removeItem(key)
 }
 
 /** Abrir no Finder after the browser's options ran out (#2577), on an
@@ -1998,6 +1991,7 @@ function useSource(
   function stopSeeking() {
     seeking.current?.stop()
     seeking.current = undefined
+    setOffer(undefined)
   }
   function seekBeside(shown: Source, wanted: string) {
     if (declined.current || !shown.fileId) return
@@ -2006,7 +2000,15 @@ function useSource(
     seeking.current = searchLanguage<string>({
       automatic: onWifi(),
       round: (signal) => languageRound(shown, wanted, signal),
-      show: (next) => setOffer(next && { language: wanted, offer: next }),
+      // The question's time is the line's: Voz still asks it (#3186).
+      show: (next) =>
+        setOffer((now) =>
+          next
+            ? { language: wanted, offer: next }
+            : now?.offer.status === 'ask'
+              ? now
+              : undefined,
+        ),
       // The round let go of it already: a switch opens it again.
       close: () => undefined,
       timers: browserTimers,
@@ -2119,6 +2121,12 @@ function useSource(
   function declineLanguage() {
     declined.current = true
     stopSeeking()
+  }
+  /** Closing the line ends the search, and no other starts here (#2704); what
+   * it found, or its question, stays in Voz (#3186). */
+  function closeOffer() {
+    if (offer?.offer.status === 'searching') declineLanguage()
+    else declined.current = true
   }
   /** Where she stopped, then the source; a failed read keeps the source
    * and waits for her choice, and nothing saved is touched. */
@@ -3095,6 +3103,7 @@ function useSource(
       status: offer.offer.status,
       accept: acceptLanguage,
       decline: declineLanguage,
+      close: closeOffer,
     },
     /** Offered only while an automatic play looks for a language. */
     watchAnotherLanguage: pending && looking ? watchAnotherLanguage : undefined,
@@ -4013,7 +4022,10 @@ export function usePlayer(
   const { found, stalledVideo, languageInApp, tell, wantedAudio, ...shared } =
     controls
   const { note } = controls
-  const [elsewhereClosed, setElsewhereClosed] = useState(false)
+  const [line, setLine] = useState<{ left?: string; closed?: boolean }>({})
+  // Closing the line says no to it in the next plays; Voz here still has it.
+  const [extensionOffered] = useState(() => offersExtension(browserStorage()))
+  useEffect(() => dropHeldPlaces(browserStorage()), [])
   const shown = controls.source
   const fileId = shown?.fileId
   // Once the source plays (its metadata in), the server's subtitles for it;
@@ -4241,27 +4253,17 @@ export function usePlayer(
   const converterOut = Boolean(
     inFile && !languageInApp && !shown?.preferredAudio,
   )
-  /** Abrir no Finder for the profile's language while another stands in for
-   * it in this browser (#2578), on an Android phone: the app gets her place
-   * with that language, never the one playing here. */
-  function preferredInApp(playing?: Source) {
-    const wanted = languageInApp ?? playing?.preferredAudio ?? inFile
-    const app = wanted && finderLinks(playbackTarget(props))[0]
-    if (!playing || !wanted || !app) return undefined
-    return {
-      language: wanted,
-      converter: converterOut,
-      href: app.href,
-      label: app.label,
-      continueInApp: (plain: string) =>
-        continueInApp(
-          props,
-          { ...playbackResume(playing), audio: wanted },
-          plain,
-        ),
-    }
-  }
   const wantedElsewhere = languageInApp ?? shown?.preferredAudio ?? inFile
+  /** Continuar no app with her place, and in the language wanted while another
+   * stands in for it (#2578), never the one playing here. */
+  async function continueHere(plain: string) {
+    if (!shown) return plain
+    const audio = wantedElsewhere && { audio: wantedElsewhere }
+    return continueInApp(props, { ...playbackResume(shown), ...audio }, plain)
+  }
+  // Her own file or link stays in the browser.
+  const link =
+    shown && !shown.supplied ? finderLinks(playbackTarget(props))[0] : undefined
   return {
     ...shared,
     recovered: () => {
@@ -4274,41 +4276,51 @@ export function usePlayer(
     cacheScope: cacheScope(props),
     /** While another language stands in for the profile's, which did not
      * play in this browser: the app, at this place, in that one (#2578). */
-    preferredInApp: preferredInApp(shown),
+    preferredInApp:
+      wantedElsewhere && link
+        ? {
+            language: wantedElsewhere,
+            converter: converterOut,
+            href: link.href,
+            continueInApp: (plain: string) => continueHere(plain),
+          }
+        : undefined,
+    /** Continuar no app, in the player's options on an Android phone (#3186). */
+    inApp: link && {
+      href: link.href,
+      continueInApp: (plain: string) => continueHere(plain),
+    },
     /** The language wanted that the file has and another plays for, with its
      * track once Real-Debrid's converter plays it (#2936). */
     inFile: inFile && {
       language: inFile,
       track: unheard?.track,
-      close: () => setUnheard(undefined),
     },
-    /** The notice over the picture for that language (#2765): the app on a
-     * phone, the extension or the Motor on a computer without it, until she
-     * closes it. */
-    languageElsewhere:
-      wantedElsewhere && !elsewhereClosed
-        ? {
-            language: wantedElsewhere,
-            converter: converterOut,
-            /** The Real-Debrid link that plays, which the page would read
-             * with the extension (#3116). */
-            extension:
-              inFile && shown?.converted && offersExtension(browserStorage())
-                ? shown.url
-                : undefined,
-            motor:
-              shown?.motorless || (inFile && !shown?.local)
-                ? motorInstallers()[0]?.href
-                : undefined,
-            close: () => setElsewhereClosed(true),
-          }
-        : undefined,
-    /** Continuar no app once more (#2577): the server holds the place the
-     * browser kept again, after the last hold expired. */
-    continueAgain: (place: PlaybackResume) => {
-      const plain = finderLinks(playbackTarget(props))[0]?.href
-      return plain ? continueInApp(props, place, plain) : undefined
+    /** The one line about her language (#3186): what it said last and left,
+     * and whether she closed it, until the page opens again. */
+    languageLine: {
+      ...line,
+      leave: (left: string) => setLine((now) => ({ ...now, left })),
+      close: () => setLine({ closed: true }),
     },
+    /** Where that language plays (#2765): the app on a phone, the extension
+     * or the Motor on a computer without it. */
+    languageElsewhere: wantedElsewhere
+      ? {
+          language: wantedElsewhere,
+          converter: converterOut,
+          /** The Real-Debrid link that plays, which the page would read
+           * with the extension (#3116). */
+          extension:
+            inFile && shown?.converted && extensionOffered
+              ? shown.url
+              : undefined,
+          motor:
+            shown?.motorless || (inFile && !shown?.local)
+              ? motorInstallers()[0]?.href
+              : undefined,
+        }
+      : undefined,
     video: () => current.current,
     finished,
     loaded(video: HTMLVideoElement) {

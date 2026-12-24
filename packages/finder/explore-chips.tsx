@@ -26,7 +26,7 @@ import { TriSeat } from './tri-seat'
 // spec #2709 D5): the same row the web draws, in `EXPLORE_ROW`'s order,
 // from the chrome the server sends with the cards: the kind, the
 // Destaques (Lançamentos, then the shelves), the quick filters and the
-// chips of what is on. A facet chip (Gênero, Década, Nota mínima,
+// chips of what is on. A facet chip (Gênero, Ano, Nota mínima,
 // Onde assistir) opens that facet's full screen, as
 // Filtros opens the facets (#2770, spec #2709 D7), and Back from it comes
 // back here; a kind, a Destaque, Já vi (#3173) or a removable chip applies

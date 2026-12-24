@@ -400,6 +400,18 @@ _Evitar_: nota máxima, teto de nota
 A Restrição que tira o filme com menos votos no IMDb do que o pedido, acima do piso de 1.000. Não é o Clima conhecido, que só puxa a ordem.
 _Evitar_: popularidade mínima
 
+**Menos votos que** [below votes, `belowVotes`]:
+O filtro que deixa só o título com menos votos no IMDb do que um número. O sem voto nenhum sai. É o segundo toque num número de Votos em Explorar e nunca vale junto com os Votos mínimos (#3175).
+_Evitar_: votos máximos, teto de votos
+
+**Acima da Classificação** [above age rating, `aboveAgeRating`]:
+O filtro que deixa só o título com classificação maior que uma. O sem classificação sai, como na "Classificação até", e o título adulto do IMDb também. É o segundo toque num valor da Classificação em Explorar (#3175).
+_Evitar_: classificação mínima, só para adultos
+
+**Ano do filtro** [release years, `releaseYears`]:
+"Este ano" (`this`) e "Ano passado" (`last`), contados de Hoje. Com as décadas (`decades`) formam um filtro só, Ano: os incluídos se somam, os excluídos saem (#3175).
+_Evitar_: lançamento (é o que ainda vai estrear), ano corrente
+
 **Com fulano** [with person, `with_person`, `withPeople`]:
 A Restrição que deixa só os filmes com uma das pessoas pedidas ("algo do Kubrick", "um com a Fernanda Torres") na direção, no roteiro, no elenco (qualquer crédito), na fotografia ou na produção. Não é o Parecido, que olha o filme, nem o peso de um Elo em Como o app escolhe, que é gosto.
 _Evitar_: filtro de elenco, filtro de diretor
@@ -487,7 +499,7 @@ O título com que o filme saiu no Brasil, escolhido entre os títulos que as Fon
 O título na língua em que o filme foi feito, o `originalTitle` do IMDb. Não é o título do Catálogo (`titulo`, o `primaryTitle` do IMDb), que costuma ser o inglês.
 
 **Galeria** [gallery, `browseCatalog`]:
-O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, ano, país, idioma original, nota e votos do IMDb, lista curada, prêmio e os 250 de maior nota, que ela também pode tirar (`topRated`, `notTopRated`) (os Destaques da Galeria, #658, que não são Prateleiras) e, para uma Pessoa, visto ou não e na Watchlist. Não é Recomendação: a nota mínima e os votos mínimos dos Candidatos não valem, e a ordem é por votos, nota, ano ou título (#554).
+O Catálogo inteiro para folhear, em páginas, com filtros de gênero do IMDb, ano, país, idioma original, nota e votos do IMDb, lista curada, prêmio e os 250 de maior nota, que ela também pode tirar (`topRated`, `notTopRated`) (os Destaques da Galeria, #658, que não são Prateleiras) e, para uma Pessoa, visto ou não e na Watchlist ou fora dela (`onWatchlist`, `notOnWatchlist`). Não é Recomendação: a nota mínima e os votos mínimos dos Candidatos não valem, e a ordem é por votos, nota, ano ou título (#554).
 _Evitar_: catálogo (é o conjunto, não a tela), vitrine
 
 **Barra de Explorar** [explore chrome, `ExploreChrome`]:

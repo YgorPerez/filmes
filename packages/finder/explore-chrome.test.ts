@@ -2,12 +2,15 @@ import { preferredHighlight } from './title-search.ts'
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
 import {
+  ageRatingChoices,
   exploreChrome,
   EXPLORE_ROW,
   highlightChoices,
   quickOver,
   unfiltered,
   type ExploreOptions,
+  votesChoices,
+  watchlistChoice,
 } from './explore-chrome.ts'
 import { filtersOn, gallerySearch, type GallerySearch } from './filter-query.ts'
 import { groupKind, singleKind } from './kind-choices.ts'
@@ -60,7 +63,7 @@ void test('the quick chips say what is on, and a choice toggles its value', () =
     chrome.quick.map((chip) => [chip.id, chip.text, chip.on]),
     [
       ['genres', 'Gênero: Drama', true],
-      ['decades', 'Década', false],
+      ['decades', 'Ano', false],
       ['rating', 'Nota 7+', true],
       ['services', 'Onde assistir', false],
       ['seen', 'Já vi', false],
@@ -87,7 +90,7 @@ void test('a quick chip says what it leaves out too', () => {
     chrome.quick.slice(0, 2).map((chip) => [chip.text, chip.on]),
     [
       ['Gênero: sem Terror', true],
-      ['Década · 2', true],
+      ['Ano · 2', true],
     ],
   )
 })
@@ -250,6 +253,91 @@ void test('a second tap on a Nota means below it, one bound at a time (#3173)', 
   assert.deepEqual(of({ nota: 7 }, '8').next, { nota: 8 })
   assert.equal(of(below, 'todas').on, false)
   assert.deepEqual(of(below, 'todas').next, {})
+})
+
+void test('Ano is one filter: this year, last year and the decades, each with its three taps (#3175)', () => {
+  const ano = (search: GallerySearch) =>
+    quick(exploreChrome(search, options), 'decades')!
+  assert.deepEqual(
+    ano({})
+      .choices.slice(0, 4)
+      .map((c) => c.label),
+    ['Tanto faz', 'Este ano', 'Ano passado', 'anos 2020'],
+  )
+  const tap = (search: GallerySearch, key: string) =>
+    ano(search).choices.find((c) => c.key === key)!.next
+  const nineties = { decada: 1990 }
+  const both = tap(nineties, 'este')
+  assert.deepEqual(both, { decada: '1990,este' })
+  const without = tap(both, 'este')
+  assert.deepEqual(without, { decada: 1990, 'sem-decada': 'este' })
+  assert.deepEqual(tap(without, 'este'), nineties)
+  // Away from its title, the chip of what is on says which year it is.
+  assert.deepEqual(
+    exploreChrome(
+      { decada: 'este', 'sem-decada': 'passado' },
+      options,
+    ).active.map((chip) => [chip.label, chip.state]),
+    [
+      ['Lançados este ano', 'include'],
+      ['Lançados no ano passado', 'exclude'],
+    ],
+  )
+})
+
+void test("an old link's year joins its decades (#3175)", () => {
+  assert.deepEqual(gallerySearch({ ano: 'este' }), { decada: 'este' })
+  assert.deepEqual(gallerySearch({ ano: 'passado', decada: '1990,2000' }), {
+    decada: '1990,2000,passado',
+  })
+  assert.deepEqual(gallerySearch({ ano: '2024' }), {})
+})
+
+void test('the votes, the Classificação and Na minha lista take three taps (#3175)', () => {
+  const walk = (
+    choice: (search: GallerySearch) => { state: string; next: GallerySearch },
+  ) => {
+    const once = choice({ q: 'Mar' }).next
+    const twice = choice(once).next
+    return [once, twice, choice(twice).next, choice(twice).state]
+  }
+  const of =
+    (key: string, choices: typeof votesChoices) => (search: GallerySearch) =>
+      choices(search).find((c) => c.key === key)!
+  const q = 'Mar'
+  assert.deepEqual(walk(of('10000', votesChoices)), [
+    { q, votos: 10000 },
+    { q, 'sem-votos': 10000 },
+    { q },
+    'exclude',
+  ])
+  assert.deepEqual(walk(of('12', ageRatingChoices)), [
+    { q, classificacao: 12 },
+    { q, 'sem-classificacao': 12 },
+    { q },
+    'exclude',
+  ])
+  assert.deepEqual(walk(watchlistChoice), [
+    { q, lista: 'sim' },
+    { q, 'sem-lista': 'sim' },
+    { q },
+    'exclude',
+  ])
+  // Another number takes the place of the one on, and an address's own
+  // number has a chip to go by.
+  assert.deepEqual(of('1000', votesChoices)({ 'sem-votos': 10000 }).next, {
+    votos: 1000,
+  })
+  assert.equal(of('2500', votesChoices)({ votos: 2500 }).on, true)
+  const labels = exploreChrome(
+    { 'sem-votos': 10000, 'sem-classificacao': 12, 'sem-lista': 'sim' },
+    options,
+  ).active.map((chip) => [chip.label, chip.state])
+  assert.deepEqual(labels, [
+    ['Menos de 10 mil votos', 'single'],
+    ['Acima de 12 anos', 'single'],
+    ['Na minha lista', 'exclude'],
+  ])
 })
 
 void test('an address with both bounds, or both sides of the Top 250, reads as the excluded one (#3173)', () => {

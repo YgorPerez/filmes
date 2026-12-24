@@ -1,6 +1,6 @@
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 import { VlcGuidance } from './vlc-guidance'
-import { FinderLink, PreferredInApp } from './continue-in-app'
+import { FinderLink } from './continue-in-app'
 import { useQuery } from '@tanstack/react-query'
 import { fadeControls } from './player-fade'
 import { cutIdle, type CutPlay } from '@filmes/finder/cut-game'
@@ -83,12 +83,7 @@ import {
   optionRowLabel,
   type PlayerOptionKey,
 } from '@filmes/finder/player-options'
-import { browserStorage, PLAYBACK_QUALITIES } from '@filmes/finder/settings'
-import {
-  awaitExtension,
-  declineExtension,
-  extensionPage,
-} from '@filmes/finder/extension'
+import { PLAYBACK_QUALITIES } from '@filmes/finder/settings'
 import './finder-player.css'
 import {
   DelayStepper,
@@ -104,6 +99,12 @@ import {
 import { EpisodeMenu, PlayerMenu, type MenuRow } from './finder-player-menu'
 import { SourceList } from './finder-player-sources'
 import {
+  LanguageInVoice,
+  useLanguageLine,
+  useLanguageWay,
+  type LanguageWay,
+} from './finder-player-language'
+import {
   audioSources,
   sourceLabel,
   sourceNumber,
@@ -115,12 +116,7 @@ import {
   playingSourceLabel,
 } from '@filmes/finder/source-details'
 import { audioTrackLabel, switchNotice } from '@filmes/finder/play-labels'
-import {
-  languageBackLabels,
-  languageElsewhereLabels,
-  languageOfferLabels,
-  OTHER_LANGUAGE,
-} from '@filmes/finder/playback-recovery'
+import { OTHER_LANGUAGE } from '@filmes/finder/playback-recovery'
 import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { readLink } from '@filmes/finder/link-test'
 import { starsLabel } from '@filmes/finder/stars'
@@ -828,6 +824,7 @@ function optionRows(
   picture: PanelGroup,
   appearance: MenuRow,
   report: MenuRow,
+  app: PlayerControls['inApp'],
 ): MenuRow[] {
   const rows: Record<
     Exclude<PlayerOptionKey, 'remote' | 'download'>,
@@ -857,11 +854,21 @@ function optionRows(
     report,
   }
   // Controles conectados is a TV's that receives from phones, and Baixar the
-  // phone app's: the web has neither.
-  return PLAYER_OPTION_ROWS.flatMap(({ key }) =>
-    key === 'remote' || key === 'download' ? [] : [rows[key]],
-  )
+  // phone app's: the web has neither. Only the web leads to the app.
+  return PLAYER_OPTION_ROWS.flatMap(({ key }) => {
+    if (key === 'remote' || key === 'download') return []
+    return key === 'settings' && app ? [appRow(app), rows[key]] : [rows[key]]
+  })
 }
+
+/** Continuar no app (#3186), at this place, on an Android phone. */
+const appRow = (app: NonNullable<PlayerControls['inApp']>): MenuRow => ({
+  label: 'Continuar no app',
+  icon: <Icon name="install" size={20} />,
+  render: ({ className, children }) => (
+    <FinderLink {...app} label={children} className={className} />
+  ),
+})
 
 /** The rows of Opções that act at once, or leave the player. */
 const ACTION_ROWS = {
@@ -930,6 +937,8 @@ type PanelProps = Pick<
   'source' | 'player' | 'details' | 'episode' | 'advance'
 > & {
   picture: PanelGroup
+  /** What is said of the language she wanted while another plays. */
+  way: LanguageWay
   kind: PanelKind
   video: HTMLVideoElement | null
   embedded: EmbeddedAudio
@@ -972,6 +981,7 @@ function Panel(props: PanelProps) {
       props.picture,
       appearanceRow(look.appearance, look.change, look.preview),
       reportRow(video, props.report),
+      player.inApp,
     )
     return (
       <PlayerMenu
@@ -997,29 +1007,38 @@ function Panel(props: PanelProps) {
       onClose={onClose}
       footer={panelFooter(props, tracks)}
     >
-      {kind === 'voice' && player.vlc && (
+      {kind === 'voice' && <VoiceExtras {...props} />}
+    </PlayerPanel>
+  )
+}
+
+/** What Voz has besides the audios: the language she wanted, and VLC. */
+function VoiceExtras({ way, player, video, styled }: PanelProps) {
+  return (
+    <>
+      <LanguageInVoice way={way} player={player} />
+      {player.vlc && (
         <VlcOptions
           options={player.vlc}
-          app={player.preferredInApp}
-          video={props.video}
+          second={Boolean(player.preferredInApp)}
+          video={video}
           styled={styled.styled[styled.chosen ?? -1]}
         />
       )}
-    </PlayerPanel>
+    </>
   )
 }
 
 function VlcOptions({
   options,
-  app,
+  second,
   video,
   styled,
 }: {
   styled?: StyledSubtitle
   options: NonNullable<PlayerControls['vlc']>
-  /** Files in her language did not play in this browser: the app comes
-   * first, and VLC after it (#2567). */
-  app?: PlayerControls['preferredInApp']
+  /** The app, over these options, comes first (#2567). */
+  second: boolean
   video: HTMLVideoElement | null
 }) {
   const [selected, select] = useState(0)
@@ -1076,7 +1095,6 @@ function VlcOptions({
   }
   return (
     <div className="grid gap-2 rounded-sm border border-line p-3 text-body-m">
-      <PreferredInApp offer={app} primary />
       {file ? (
         <>
           <p>
@@ -1104,7 +1122,7 @@ function VlcOptions({
           <button
             type="button"
             disabled={checking}
-            className={tap + (app ? ' min-h-11' : ' min-h-11 bg-lifted')}
+            className={tap + (second ? ' min-h-11' : ' min-h-11 bg-lifted')}
             onClick={() => void open()}
           >
             Abrir no VLC
@@ -2379,7 +2397,7 @@ function PlaybackControls({
 }: Props &
   Pick<
     PanelProps,
-    'picture' | 'video' | 'styled' | 'look' | 'tell' | 'embedded'
+    'picture' | 'video' | 'styled' | 'look' | 'tell' | 'embedded' | 'way'
   > & {
     frame: HTMLElement | null
   }) {
@@ -2471,9 +2489,10 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
   const step = useLoading(video)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
-  const wanted = useLanguageNotice(frame, {
-    player,
-    embedded,
+  const way = useLanguageWay(player, embedded)
+  const line = useLanguageLine(frame, {
+    way,
+    seen: player.languageLine,
     waits: Boolean(preview || step || player.recovering || notice.text),
   })
   useEffect(() => {
@@ -2524,56 +2543,19 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
                 look={look}
                 tell={notice.tell}
                 embedded={embedded}
+                way={way}
               />
               <SwitchNotice text={notice.text} />
-              {wanted.over}
+              {line.over}
               <Shortcuts />
               <StatusAnnouncer />
             </>
           )}
         </Container>
-        {wanted.under}
+        {line.under}
       </Player>
     </I18nProvider>
   )
-}
-
-/** Below it, the picture has no room for a notice clear of the controls: the
- * container's `@lg`. */
-const ROOMY_PX = 512
-
-/** The player is small and not in fullscreen, so what it says at length goes
- * under the picture (#3004). */
-function useSmallPicture(frame: HTMLElement | null) {
-  const [small, setSmall] = useState(false)
-  useEffect(() => {
-    if (!frame) return
-    const measure = () =>
-      setSmall(frame.clientWidth < ROOMY_PX && !document.fullscreenElement)
-    const resized = new ResizeObserver(measure)
-    resized.observe(frame)
-    document.addEventListener('fullscreenchange', measure)
-    return () => {
-      resized.disconnect()
-      document.removeEventListener('fullscreenchange', measure)
-    }
-  }, [frame])
-  return small
-}
-
-/** The notice of the language she wanted, over the picture or under it; it
- * waits while something else is said there. */
-function useLanguageNotice(
-  frame: HTMLElement | null,
-  {
-    waits,
-    ...props
-  }: { player: PlayerControls; embedded: EmbeddedAudio; waits: boolean },
-) {
-  const under = useSmallPicture(frame)
-  if (waits) return {}
-  const notice = <LanguageNotice {...props} under={under} />
-  return under ? { under: notice } : { over: notice }
 }
 
 const NOTICE_MS = 4000
@@ -2610,186 +2592,6 @@ function useSwitchNotice(source: Source, loading: boolean) {
     return () => clearTimeout(timer)
   }, [text, loading])
   return { text: loading ? null : text, tell: setText }
-}
-
-/** Over the picture, bottom left, or under it on a small player (#3004): the
- * language she wanted, while another plays. A new file in it comes first
- * (#2704), then where it plays besides this browser (#2765). */
-function LanguageNotice({
-  player,
-  embedded,
-  under,
-}: {
-  player: PlayerControls
-  embedded: EmbeddedAudio
-  /** Under the picture, not over it. */
-  under: boolean
-}) {
-  const { languageOffer: offer, languageElsewhere: elsewhere, inFile } = player
-  if (inFile) {
-    const { language, track, close } = inFile
-    const id = embedded.switching ?? embedded.playing
-    const heard = embedded.tracks.find((item) => item.id === id)?.language
-    if (heard && languageBase(heard) === language) return null
-    if (track !== undefined)
-      return (
-        <LanguageOffer
-          labels={languageBackLabels(language)}
-          accept={() => embedded.choose(track, player.audioChosen)}
-          decline={close}
-          under={under}
-        />
-      )
-  }
-  const extension = elsewhere?.extension && EXTENSION
-  const plays = player.preferredInApp ?? (extension || elsewhere?.motor)
-  if (elsewhere && plays && (!offer || offer.status === 'ask'))
-    return (
-      <LanguageElsewhere
-        elsewhere={elsewhere}
-        app={player.preferredInApp}
-        under={under}
-      />
-    )
-  return offer ? (
-    <LanguageOffer
-      labels={languageOfferLabels(offer.language)[offer.status]}
-      accept={offer.accept}
-      decline={offer.decline}
-      searching={offer.status === 'searching'}
-      under={under}
-    />
-  ) : null
-}
-
-function LanguageOffer({
-  labels: { note, action },
-  accept,
-  decline,
-  searching = false,
-  under,
-}: {
-  labels: { note?: string; action?: string }
-  accept: () => void
-  decline: () => void
-  searching?: boolean
-  under: boolean
-}) {
-  return (
-    <LanguageBox
-      under={under}
-      note={note}
-      action={
-        action && (
-          <button type="button" className={languageAction} onClick={accept}>
-            {action}
-          </button>
-        )
-      }
-      dismiss={searching ? 'Cancelar' : 'Agora não'}
-      onDismiss={decline}
-    />
-  )
-}
-
-function LanguageElsewhere({
-  elsewhere,
-  app,
-  under,
-}: {
-  elsewhere: NonNullable<PlayerControls['languageElsewhere']>
-  app: PlayerControls['preferredInApp']
-  under: boolean
-}) {
-  const { language, converter, motor, close } = elsewhere
-  // The app has no way to install it, and the Motor asks for more.
-  const extension = app || !EXTENSION ? undefined : elsewhere.extension
-  const [installing, setInstalling] = useState(false)
-  useEffect(() => {
-    if (!installing || !extension) return
-    // The extension only speaks to a page opened after it.
-    return awaitExtension(extension, () => location.reload())
-  }, [installing, extension])
-  const { note, action } = languageElsewhereLabels(
-    language,
-    app ? 'app' : extension ? 'extension' : 'motor',
-    converter,
-  )
-  const href = extension ? extensionPage(EXTENSION) : motor
-  return (
-    <LanguageBox
-      under={under}
-      note={note}
-      action={
-        app ? (
-          <FinderLink {...app} label={action} className={languageAction} />
-        ) : (
-          href && (
-            <AppLink
-              href={href}
-              rel="noreferrer"
-              className={languageAction}
-              {...(extension && {
-                target: '_blank',
-                onClick: () => setInstalling(true),
-              })}
-            >
-              {action}
-            </AppLink>
-          )
-        )
-      }
-      dismiss="Agora não"
-      onDismiss={() => {
-        if (extension) declineExtension(browserStorage())
-        close()
-      }}
-    />
-  )
-}
-
-/** The extension's ID in the store; empty until it is published (#3116). */
-const EXTENSION = import.meta.env.FINDER_EXTENSION
-
-const languageAction = tap + ' min-h-11 shrink-0 px-4 text-control-m'
-
-function LanguageBox({
-  note,
-  action,
-  dismiss,
-  onDismiss,
-  under,
-}: {
-  note?: string
-  action?: ReactNode
-  dismiss: string
-  onDismiss: () => void
-  under: boolean
-}) {
-  return (
-    <div
-      data-theme="dark"
-      className={
-        'flex flex-wrap items-center gap-x-2 rounded-md px-3 py-2 font-ui text-fg ' +
-        (under
-          ? 'mt-2 w-full bg-sunken'
-          : // A small fullscreen has room under the top bar.
-            'absolute inset-x-2 top-16 z-30 bg-canvas/90 @lg:inset-x-auto @lg:top-auto @lg:bottom-28 @lg:left-4 @lg:max-w-[calc(100%-2rem)]')
-      }
-    >
-      {note && (
-        <p role="status" className="text-body-m">
-          {note}
-        </p>
-      )}
-      <div className={'flex flex-wrap items-center' + (under ? ' -ms-4' : '')}>
-        {action}
-        <button type="button" className={languageAction} onClick={onDismiss}>
-          {dismiss}
-        </button>
-      </div>
-    </div>
-  )
 }
 
 /** The notice over the picture, at the top. */

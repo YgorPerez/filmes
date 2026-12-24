@@ -3,6 +3,7 @@ import { useWindowDimensions, View } from 'react-native'
 import type { Filters, Group } from './discovery'
 import { back, openFacet, type FilterNavigation } from './filter-navigation'
 import { exploreChrome } from './explore-chrome'
+import { GALLERY_YEARS } from './filter-fields'
 import { LIST_FILTERS, SORT_LABELS } from './filter-options'
 import { FilterScreen } from './filter-screens'
 import { DEFAULT_POSTER_SIZE } from './poster-size'
@@ -64,12 +65,18 @@ const GROUPS: Group[] = [
   },
   {
     key: 'decada',
-    title: 'Década',
+    title: LIST_FILTERS.year,
     exclude: 'sem-decada',
-    options: [2020, 2010, 2000, 1990, 1980, 1970].map((year) => ({
-      value: String(year),
-      label: LIST_FILTERS.decadeOf(year),
-    })),
+    options: [
+      ...GALLERY_YEARS.map((value) => ({
+        value,
+        label: LIST_FILTERS.years[value],
+      })),
+      ...[2020, 2010, 2000, 1990, 1980, 1970].map((year) => ({
+        value: String(year),
+        label: LIST_FILTERS.decadeOf(year),
+      })),
+    ],
   },
   {
     key: 'servico',

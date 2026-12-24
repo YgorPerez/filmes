@@ -150,6 +150,133 @@ describe('catalog browse', () => {
       expect(others.ids.some((id) => top.ids.includes(id))).toBe(false)
       expect(others.ids).toContain('tt9050701')
     })
+
+    test('fewer votes than a number leaves that number out, and the two bounds are never on together (#3175)', async () => {
+      const fixture = useFixture()
+      const [most] = (await fixture.ok(browseCatalog({ kind: 'all' }))).films
+      const all = await fixture.ok(browseCount({ kind: 'all' }))
+      const from = await fixture.ok(
+        browseCount({ kind: 'all', minVotes: most!.votes }),
+      )
+      const under = await walk(fixture, {
+        kind: 'all',
+        belowVotes: most!.votes,
+      })
+
+      expect(under.ids).not.toContain(most!.id)
+      expect(under.total).toBe(all.total - from.total)
+      expect(under.total).toBeGreaterThan(0)
+      for (const request of [
+        { minVotes: 1000, belowVotes: 10_000 },
+        { belowVotes: 1.5 },
+        { belowVotes: -1 },
+      ])
+        expect(errorOf(await fixture.run(browseCatalog(request))).code).toBe(
+          'invalid_usage',
+        )
+    })
+
+    test('by Nota do IMDb, fewer votes than a number replaces the floor of votes (#3175)', async () => {
+      const fixture = useFixture()
+      const few = { kind: 'all', belowVotes: 1000 } as const
+
+      expect(await fixture.ok(browseCount({ ...few, sort: 'rating' }))).toEqual(
+        await fixture.ok(browseCount(few)),
+      )
+    })
+
+    test('above a Classificação keeps the higher ones, the titles with none out (#3175)', async () => {
+      const fixture = useFixture()
+      const total = async (request: BrowseRequest) =>
+        (await fixture.ok(browseCount({ kind: 'all', ...request }))).total
+      const upTo12 = await walk(fixture, { kind: 'all', maxAgeRating: '12' })
+      const above12 = await walk(fixture, { kind: 'all', aboveAgeRating: '12' })
+      const rated = await total({ maxAgeRating: '18' })
+
+      expect(above12.total).toBeGreaterThan(0)
+      expect(above12.ids.some((id) => upTo12.ids.includes(id))).toBe(false)
+      expect(above12.total).toBe(rated - upTo12.total)
+      expect(rated).toBeLessThan(await total({}))
+      expect(await total({ aboveAgeRating: '18' })).toBe(0)
+      // A child's limit still holds over it.
+      expect(await total({ maxAgeRating: '12', aboveAgeRating: '12' })).toBe(0)
+      const wrong = await fixture.run(
+        browseCatalog({ aboveAgeRating: '13' as '12' }),
+      )
+      expect(errorOf(wrong).code).toBe('invalid_usage')
+    })
+
+    test('out of her Watchlist is every title Na minha lista does not give (#3175)', async () => {
+      const fixture = useFixture()
+      const about = { kind: 'all', person: 'teo' } as const
+      for (const film of ['tt9000104', 'tt9005605'])
+        await fixture.ok(watchlistAdd({ person: 'teo', film }))
+      // One she saw is no longer on it.
+      await fixture.ok(personSeen({ person: 'teo', film: 'tt9005605' }))
+      const all = await fixture.ok(browseCount({ kind: 'all' }))
+      const on = await walk(fixture, { ...about, onWatchlist: true })
+      const out = await walk(fixture, { ...about, notOnWatchlist: true })
+
+      expect(on.ids).toEqual(['tt9000104'])
+      expect(out.total).toBe(all.total - 1)
+      expect(out.ids).toContain('tt9005605')
+      expect(out.ids).not.toContain('tt9000104')
+      expect(
+        await fixture.ok(browseCount({ ...about, notOnWatchlist: true })),
+      ).toEqual({ total: out.total })
+    })
+  })
+
+  describe('one set of years (#3175)', () => {
+    // The fixture has 2 films of 2023 and 4 of 2022.
+    const TODAY = { FILMES_HOJE: '2023-06-01' }
+    const total = async (fixture: Fixture, request: BrowseRequest) =>
+      (await fixture.ok(browseCount(request), TODAY)).total
+
+    test('this year, last year and the decades add up', async () => {
+      const fixture = useFixture()
+      const noughties = await total(fixture, { include: { decades: [2000] } })
+      const both = await total(fixture, {
+        include: { releaseYears: ['this', 'last'] },
+      })
+      const withDecade = await total(fixture, {
+        include: { releaseYears: ['this'], decades: [2000] },
+      })
+      const one = await total(fixture, {
+        releaseYear: 'this',
+        include: { decades: [2000] },
+      })
+
+      expect(noughties).toBeGreaterThan(0)
+      expect(both).toBe(6)
+      expect(withDecade).toBe(noughties + 2)
+      expect(one).toBe(withDecade)
+    })
+
+    test('a year taken out leaves the decade it is in, and a title with no year stays', async () => {
+      const fixture = useFixture()
+      const all = await total(fixture, {})
+      const twenties = await total(fixture, { include: { decades: [2020] } })
+
+      expect(
+        await total(fixture, {
+          include: { decades: [2020] },
+          exclude: { releaseYears: ['last'] },
+        }),
+      ).toBe(twenties - 4)
+      expect(
+        await total(fixture, {
+          exclude: { releaseYears: ['this'], decades: [2020] },
+        }),
+      ).toBe(all - twenties)
+    })
+
+    test('a shortcut outside the list fails', async () => {
+      const wrong = await useFixture().run(
+        browseCatalog({ include: { releaseYears: ['next' as 'this'] } }),
+      )
+      expect(errorOf(wrong).code).toBe('invalid_usage')
+    })
   })
 
   describe('kind (#531)', () => {
