@@ -1,0 +1,420 @@
+import { useId, useState, type ReactNode } from 'react'
+import {
+  STATS_KINDS,
+  STATS_PAGE,
+  STATS_ROW,
+  statsPage,
+  type StatsChart,
+  type StatsCount,
+  type StatsKind,
+  type StatsPage,
+} from '@filmes/finder/stats-page'
+import type { StatsOpening } from '#/platform/stats'
+import { AppLink } from './ds/button'
+import { buttonClass } from './ds/button-class'
+import { cx } from './ds/cx'
+import { Icon } from './ds/icons'
+import { Segmented } from './ds/segmented'
+import { TapChart } from './ds/tap-chart'
+import { TmdbImage } from './ds/tmdb-image'
+import { AllTitles, Behind } from './stats-behind'
+import { Most, Progress, Rankings } from './stats-lists'
+import { useTitles, type StatsSource } from './stats-titles'
+
+// The Estatísticas (#3193, #3194, spec #3166, D26): what to count and the year, the time she spent over her own
+// posters, the counts, when she watched, her Notas, who and what appears most (`stats-lists.tsx`), her Notas against
+// IMDb's, what she saw most and her progress. One gesture everywhere: choosing a number, a bar or a day
+// shows the posters behind it right there, and "Ver todos" opens the whole list. What is on the page and its words
+// come from `packages/finder/stats-page.ts`, which the app reads too; this file only draws it.
+
+/** The time in front of the screen, over the posters she liked most;
+ * opens everything she saw. */
+function Time({
+  time,
+  source,
+}: {
+  time: StatsPage['time']
+  source: StatsSource
+}) {
+  const [all, setAll] = useState(false)
+  const { titles } = useTitles(source, 'total')
+  const wall = titles
+    .flatMap(({ id, poster }) => (poster ? [{ id, poster }] : []))
+    .slice(0, STATS_ROW)
+  return (
+    <div className="flex flex-col gap-2">
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => setAll(true)}
+        data-theme="dark"
+        className="relative isolate flex min-h-44 w-full cursor-pointer flex-col items-start justify-end overflow-hidden rounded-md bg-raised p-4 text-left font-ui text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink min-[900px]:min-h-60"
+      >
+        {wall.length > 0 && <Wall titles={wall} />}
+        <span className="text-display-wide tabular-nums">{time.value}</span>
+        <span className="flex w-full items-center justify-between gap-3 text-body-l">
+          {time.label}
+          <span className="text-control-m">{STATS_PAGE.all}</span>
+        </span>
+      </button>
+      {time.note !== null && (
+        <p className="text-caption text-fg-2">{time.note}</p>
+      )}
+      <AllTitles
+        source={source}
+        of="total"
+        caption={STATS_PAGE.everything}
+        open={all}
+        onClose={() => setAll(false)}
+      />
+    </div>
+  )
+}
+
+/** Her posters behind the time, and the shade its words stand on. */
+function Wall({
+  titles,
+}: {
+  titles: readonly { id: string; poster: string }[]
+}) {
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        className="absolute inset-0 -z-2 flex justify-start"
+      >
+        {titles.map(({ id, poster }) => (
+          <TmdbImage
+            key={id}
+            src={poster}
+            alt=""
+            kind="poster"
+            sizes="160px"
+            load="eager"
+            className="h-full min-w-20 flex-1 object-cover min-[900px]:min-w-0"
+          />
+        ))}
+      </span>
+      <span aria-hidden="true" className="wall-shade absolute inset-0 -z-1" />
+    </>
+  )
+}
+
+/** Numbers as tiles, and what is behind the chosen one under them; the
+ * same one again closes it. */
+function Counts({
+  label,
+  counts,
+  source,
+  wide = false,
+}: {
+  label: string
+  counts: readonly StatsCount[]
+  source: StatsSource
+  /** Two to a line on a phone, for the longer words. */
+  wide?: boolean
+}) {
+  const [chosen, setChosen] = useState<string | null>(null)
+  const open = counts.find(({ key }) => key === chosen)
+  if (counts.length === 0) return null
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <div
+        role="group"
+        aria-label={label}
+        className={cx(
+          'grid gap-2 font-ui',
+          wide
+            ? 'grid-cols-2 min-[600px]:grid-cols-4 min-[900px]:grid-cols-2'
+            : 'auto-cols-fr grid-flow-col',
+        )}
+      >
+        {counts.map((count) => (
+          <CountTile
+            key={count.key}
+            count={count}
+            wide={wide}
+            on={count.key === chosen}
+            onToggle={() => setChosen(count.key === chosen ? null : count.key)}
+          />
+        ))}
+      </div>
+      {open && (
+        <Behind
+          source={source}
+          of={open.key}
+          caption={open.caption}
+          detail={open.detail}
+        />
+      )}
+    </div>
+  )
+}
+
+function CountTile({
+  count,
+  wide,
+  on,
+  onToggle,
+}: {
+  count: StatsCount
+  wide: boolean
+  on: boolean
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={on}
+      aria-label={count.caption}
+      onClick={onToggle}
+      className={cx(
+        'flex min-h-14 min-w-0 cursor-pointer rounded-md border-(length:--border-width-stroke) border-line bg-raised px-1.5 py-2 text-fg hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-ink aria-expanded:border-brand aria-expanded:bg-brand-tint',
+        wide
+          ? 'items-center gap-2 px-3 text-left'
+          : 'flex-col items-center justify-center gap-0.5 text-center',
+      )}
+    >
+      <span className="text-title-m tabular-nums">{count.value}</span>
+      <span
+        className={cx(
+          'flex min-w-0 items-center gap-1 text-caption',
+          on ? 'font-bold' : 'text-fg-2',
+        )}
+      >
+        {count.label}
+        {on && (
+          <Icon name="chevronDown" size={14} className="shrink-0 rotate-180" />
+        )}
+      </span>
+    </button>
+  )
+}
+
+/** The view shown and the part chosen in it; each view keeps its own. */
+function useChart(chart: StatsChart) {
+  const [shown, show] = useState<string | null>(null)
+  const [picked, setPicked] = useState<Readonly<Record<string, string>>>({})
+  const view = chart.views.find((one) => one.id === shown) ?? chart.views[0]
+  const chosen = picked[view.id] ?? view.chosen
+  return {
+    view,
+    chosen,
+    bar: view.bars.find(({ key }) => key === chosen),
+    show,
+    pick: (key: string) => setPicked({ ...picked, [view.id]: key }),
+  }
+}
+
+function ChartHead({ id, chart }: { id: string; chart: StatsChart }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <h2 id={id} className="text-title-m text-fg">
+        {chart.title}
+      </h2>
+      {chart.lead !== null && (
+        <p className="text-caption text-fg-2">{chart.lead}</p>
+      )}
+    </div>
+  )
+}
+
+/** A chart, its ways to look at it, and what is behind the chosen part. */
+function Chart({
+  id,
+  chart,
+  source,
+  children,
+}: {
+  id: string
+  chart: StatsChart
+  source: StatsSource
+  children?: ReactNode
+}) {
+  const titleId = useId()
+  const { view, chosen, bar, show, pick } = useChart(chart)
+  return (
+    <section
+      id={id}
+      aria-labelledby={titleId}
+      className="flex min-w-0 scroll-mt-4 flex-col gap-group"
+    >
+      <ChartHead id={titleId} chart={chart} />
+      {chart.views.length > 1 && (
+        <div className="max-w-md">
+          <Segmented
+            label={STATS_PAGE.views}
+            options={chart.views.map((one) => ({
+              value: one.id,
+              label: one.label,
+            }))}
+            value={view.id}
+            onChange={show}
+          />
+        </div>
+      )}
+      <TapChart
+        key={view.id}
+        view={view}
+        name={
+          chart.views.length > 1 ? `${chart.title}: ${view.label}` : chart.title
+        }
+        chosen={chosen}
+        onChoose={pick}
+      />
+      {bar && (
+        <Behind
+          source={source}
+          of={bar.key}
+          caption={bar.caption}
+          detail={bar.detail}
+        />
+      )}
+      {children}
+    </section>
+  )
+}
+
+/** Every section of the page, in its order. */
+export function StatsSections({
+  opening,
+  subject,
+  ...asking
+}: {
+  opening: StatsOpening
+  /** Tells one page's lists from another's: a Pessoa's own from her
+   * Perfil's. */
+  subject: string
+} & Pick<StatsSource, 'scope' | 'readTitles' | 'readEntries'>) {
+  const { scope } = asking
+  const page = statsPage(opening.values, scope)
+  const source: StatsSource = {
+    ...asking,
+    key: [subject, scope.kind, String(scope.year)],
+    first: opening,
+  }
+  return (
+    <>
+      <div className="flex min-w-0 flex-col gap-2">
+        <Time time={page.time} source={source} />
+        <Counts
+          label={STATS_PAGE.counts}
+          counts={page.counts}
+          source={source}
+        />
+      </div>
+      <div className={SIDE_BY_SIDE}>
+        {page.calendar && (
+          <Chart id="calendario" chart={page.calendar} source={source}>
+            <Counts
+              wide
+              label={STATS_PAGE.facts}
+              counts={page.facts}
+              source={source}
+            />
+          </Chart>
+        )}
+        {page.ratings && (
+          <Chart id="notas" chart={page.ratings} source={source} />
+        )}
+      </div>
+      <Rankings page={page} source={source} />
+      <Against page={page} source={source} />
+      <Progress source={source} />
+    </>
+  )
+}
+
+/** Her Notas against IMDb's, beside what she saw most. */
+function Against({ page, source }: { page: StatsPage; source: StatsSource }) {
+  const { crowd, sides, most } = page
+  if (crowd === null && most.length === 0) return null
+  return (
+    <div className={SIDE_BY_SIDE}>
+      {crowd && (
+        <Chart id="imdb" chart={crowd} source={source}>
+          <Counts wide label={crowd.title} counts={sides} source={source} />
+        </Chart>
+      )}
+      <Most most={most} source={source} />
+    </div>
+  )
+}
+
+const SIDE_BY_SIDE =
+  'grid min-w-0 grid-cols-1 items-start gap-section min-[900px]:grid-cols-2'
+
+function Seat({
+  href,
+  on,
+  children,
+}: {
+  href: string
+  on: boolean
+  children: ReactNode
+}) {
+  return (
+    <AppLink
+      href={href}
+      data-route
+      aria-current={on ? 'page' : undefined}
+      className={buttonClass({
+        size: 'seat',
+        selected: on,
+        className: 'shrink-0',
+      })}
+    >
+      {on && <Icon name="check" size={16} />}
+      {children}
+    </AppLink>
+  )
+}
+
+/** Tudo, Filmes, Séries and Anime, then Sempre and each year, each its
+ * own address. More years than the width holds scroll sideways. */
+export function StatsChoice({
+  kind,
+  year,
+  years,
+  hrefOf,
+}: {
+  kind: StatsKind
+  year: number | null
+  /** Her years with something seen, in any order. */
+  years: readonly number[]
+  hrefOf: (year: number | null, kind: StatsKind) => string
+}) {
+  const shown = [...new Set([...years, ...(year === null ? [] : [year])])]
+  const line =
+    'scrollbar-pointer -mx-gutter -my-1 flex gap-2 overflow-x-auto px-gutter py-1'
+  return (
+    <div className="flex flex-col gap-2">
+      <nav aria-label={STATS_PAGE.kinds} className={line}>
+        {STATS_KINDS.map((one) => (
+          <Seat
+            key={one.kind}
+            href={hrefOf(year, one.kind)}
+            on={one.kind === kind}
+          >
+            {one.label}
+          </Seat>
+        ))}
+      </nav>
+      {/* One period is no choice (#2990). */}
+      {shown.length > 0 && (
+        <nav aria-label={STATS_PAGE.years} className={line}>
+          <Seat href={hrefOf(null, kind)} on={year === null}>
+            {STATS_PAGE.always}
+          </Seat>
+          {shown
+            .toSorted((a, b) => b - a)
+            .map((one) => (
+              <Seat key={one} href={hrefOf(one, kind)} on={one === year}>
+                {String(one)}
+              </Seat>
+            ))}
+        </nav>
+      )}
+    </div>
+  )
+}

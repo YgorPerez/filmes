@@ -2,6 +2,7 @@ import { Effect } from 'effect'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
 import { num, text, numOrNull, textOrNull } from '../sqlite/row.ts'
 import { displayTitleSql, portugueseLabelSql } from '../catalog/title.ts'
+import { animeSql, titleKindSql } from '../catalog/title-kind.ts'
 import type { RankingTuning } from './sections/index.ts'
 import { casefold } from '../compat/text.ts'
 import type { DataStore } from '../data/DataStore.ts'
@@ -26,6 +27,10 @@ import { visibilityFor, type SocialItem } from '../social/visibility.ts'
 
 /** The period a stats page covers: all time or one calendar year. */
 export type StatsPeriod = 'all' | { readonly year: number }
+
+/** What a stats page counts: her films, her Séries de TV, the anime among
+ * both (#3193), or everything. */
+export type StatsKind = 'films' | 'shows' | 'anime' | 'all'
 
 /** One Assistida of the set. */
 export interface Viewing {
@@ -129,15 +134,60 @@ export const narrowTo = (
   set: FilmSet,
   films: ReadonlyArray<string>,
 ): FilmSet => {
-  const kept = new Set(films)
+  const already = set.within === null ? null : new Set(set.within)
+  const within = films.filter((film) => already?.has(film) ?? true)
+  const kept = new Set(within)
   return {
     ...set,
-    within: films,
+    within,
     films: set.films.filter((film) => kept.has(film)),
     repeats: set.repeats.filter((film) => kept.has(film)),
     viewings: set.viewings.filter((viewing) => kept.has(viewing.film)),
   }
 }
+
+/** Her set with no film, read from nothing: the film sections of a page
+ * that counts only the Séries de TV, whose section reads her episodes. */
+const noFilms = (
+  person: string,
+  period: StatsPeriod,
+  audience: StatsAudience,
+): FilmSet => ({
+  person,
+  audience,
+  year: period === 'all' ? null : period.year,
+  films: [],
+  repeats: [],
+  viewings: [],
+  within: null,
+})
+
+/** The anime among the films and the Séries she saw. */
+const ANIME_SEEN = `SELECT id FROM (
+  SELECT f.id, ${animeSql('f')} FROM filmes f WHERE f.id IN (
+    SELECT filme_id FROM watch_facts WHERE pessoa = ?1
+    UNION SELECT serie_id FROM episodios_vistos WHERE pessoa = ?1)
+) WHERE anime`
+
+/** Her set for what the page counts: no film for the Séries, her anime
+ * alone, films and Séries, for Anime. */
+export const statsSet = (
+  db: Connection,
+  person: string,
+  period: StatsPeriod,
+  audience: StatsAudience,
+  kind: StatsKind,
+): Effect.Effect<FilmSet, SqliteError> =>
+  Effect.gen(function* () {
+    if (kind === 'shows') return noFilms(person, period, audience)
+    const set = yield* filmSet(db, person, period, audience)
+    if (kind !== 'anime') return set
+    const rows = yield* db.all(ANIME_SEEN, person)
+    return narrowTo(
+      set,
+      rows.map((row) => text(row, 'id')),
+    )
+  })
 
 /** `films`, bound as one parameter for `IN (SELECT value FROM
  * json_each(?))`. */
@@ -229,7 +279,7 @@ LIMIT ?2
 /** The films of the list, from the Catálogo alone: kept for as long as
  * the database file is the same (`Connection.memo`, #1085), since the
  * query reads every row of `filmes`. */
-const topRated = (
+export const topRated = (
   db: Connection,
   tuning: RankingTuning,
 ): Effect.Effect<ReadonlyArray<string>, SqliteError> =>
@@ -269,6 +319,13 @@ FROM watchlist w WHERE w.pessoa = ?1
 ORDER BY w.filme_id
 `
 
+/** The films on her watchlists, seen or not, and how many are on it now. */
+export const watchlistFilms = (db: Connection, person: string) =>
+  Effect.map(db.all(WATCHLIST, person), (rows) => ({
+    films: rows.map((row) => text(row, 'filme_id')),
+    current: rows.filter((row) => row['atual'] === 1).length,
+  }))
+
 /** Her watchlist: each source keeps the list of its latest export (#280),
  * so "listed" is every film on those lists. */
 export const watchlistProgress = (
@@ -277,9 +334,7 @@ export const watchlistProgress = (
   maxFilms: number,
 ): Effect.Effect<WatchlistProgress, SqliteError> =>
   Effect.gen(function* () {
-    const rows = yield* db.all(WATCHLIST, set.person)
-    const films = rows.map((row) => text(row, 'filme_id'))
-    const current = rows.filter((row) => row['atual'] === 1).length
+    const { films, current } = yield* watchlistFilms(db, set.person)
     const result = yield* withProgress(db, set, [{ item: {}, films }], maxFilms)
     const { seen, total, titles } = result[0]!
     return { current, listed: total, seen, titles }
@@ -324,23 +379,25 @@ JOIN filmes f ON f.id = a.filme_id
 ORDER BY alvo.chave, a.filme_id
 `
 
-/** Each label's list with its counts, in the order of `labels`; a list
- * without a film in the Catalog is out. */
-const counted = (
+/** A list of the config with its films in the Catalog. */
+export interface ListFilms {
+  readonly item: { readonly key: string; readonly label: string }
+  readonly films: ReadonlyArray<string>
+}
+
+/** Each label's list, in the order of `labels`; a list without a film in
+ * the Catalog is out. */
+const listed = (
   db: Connection,
-  set: FilmSet,
   labels: ReadonlyArray<readonly [string, string]>,
   targets: ReadonlyArray<Target>,
-  maxFilms: number,
-): Effect.Effect<ReadonlyArray<ProgressList>, SqliteError> =>
-  Effect.gen(function* () {
-    const rows = yield* db.all(FILMS, JSON.stringify(targets))
+): Effect.Effect<ReadonlyArray<ListFilms>, SqliteError> =>
+  Effect.map(db.all(FILMS, JSON.stringify(targets)), (rows) => {
     const byKey = Map.groupBy(rows, (row) => text(row, 'chave'))
-    const groups = labels.flatMap(([key, label]) => {
+    return labels.flatMap(([key, label]) => {
       const films = byKey.get(key)?.map((row) => text(row, 'filme_id'))
       return films === undefined ? [] : [{ item: { key, label }, films }]
     })
-    return yield* withProgress(db, set, groups, maxFilms)
   })
 
 const listTargets = (
@@ -358,38 +415,33 @@ const listTargets = (
 ]
 
 /** The curated lists. */
-export const curatedListsProgress = (
-  db: Connection,
-  set: FilmSet,
-  config: ProgressConfig,
-  maxFilms: number,
-) => {
+export const curatedListFilms = (db: Connection, config: ProgressConfig) => {
   const lists = Object.entries(config.curatedLists)
-  return counted(
+  return listed(
     db,
-    set,
     lists.map(([key, list]) => [key, list.label]),
     lists.flatMap(([key, list]) => listTargets(key, list.top_prize)),
-    maxFilms,
   )
 }
 
 /** The winners of each award; a nomination is not a win. */
-export const awardsProgress = (
-  db: Connection,
-  set: FilmSet,
-  config: ProgressConfig,
-  maxFilms: number,
-) => {
+export const awardWinners = (db: Connection, config: ProgressConfig) => {
   const awards = Object.entries(config.awards)
-  return counted(
+  return listed(
     db,
-    set,
     awards.map(([key, award]) => [key, award.win]),
     awards.map(([key]) => [key, 'premio', key]),
-    maxFilms,
   )
 }
+
+/** `lists` with how many of each she saw. */
+export const listsProgress = (
+  db: Connection,
+  set: FilmSet,
+  lists: Effect.Effect<ReadonlyArray<ListFilms>, SqliteError>,
+  maxFilms: number,
+): Effect.Effect<ReadonlyArray<ProgressList>, SqliteError> =>
+  Effect.flatMap(lists, (groups) => withProgress(db, set, groups, maxFilms))
 
 // Her own Listas in the progress (#631, map #586): seen / total for each Lista she made and each one of whom she
 // follows, as Letterboxd gives for any list. A Lista counts only when both she and whoever asks may see it (the
@@ -579,8 +631,10 @@ const progressOf = (series: Series, maxFilms: number): SeriesProgress => ({
   total: series.seen.length + series.missing.length,
 })
 
-const summary = (all: ReadonlyArray<Series>, maxFilms: number): StatsSeries => {
-  const started = all.filter((s) => s.seen.length + s.missing.length > 1)
+const summary = (
+  started: ReadonlyArray<Series>,
+  maxFilms: number,
+): StatsSeries => {
   return {
     complete: started
       .filter((s) => s.missing.length === 0)
@@ -596,12 +650,10 @@ const summary = (all: ReadonlyArray<Series>, maxFilms: number): StatsSeries => {
   }
 }
 
-export const seriesProgress = (
-  db: Connection,
-  set: FilmSet,
-  maxFilms: number,
-): Effect.Effect<StatsSeries, SqliteError> =>
-  Effect.map(db.all(SERIES, asJson(set.films), FILM_SERIES), (rows) => {
+/** The Séries de filmes with a film among `films`, each with all its
+ * films by year. */
+export const startedSeries = (db: Connection, films: ReadonlyArray<string>) =>
+  Effect.map(db.all(SERIES, asJson(films), FILM_SERIES), (rows) => {
     const series = new Map<string, Series>()
     for (const row of rows) {
       const key = text(row, 'serie')
@@ -613,13 +665,30 @@ export const seriesProgress = (
         seen: [],
         missing: [],
       }
-      const films = row['visto'] === 1 ? entry.seen : entry.missing
-      films.push({
+      const found = row['visto'] === 1 ? entry.seen : entry.missing
+      found.push({
         filmId: text(row, 'filme_id'),
         title: text(row, 'titulo'),
         year: numOrNull(row, 'ano'),
       })
       series.set(key, entry)
     }
-    return summary([...series.values()], maxFilms)
+    return [...series.values()].filter(
+      (s) => s.seen.length + s.missing.length > 1,
+    )
   })
+
+export const seriesProgress = (
+  db: Connection,
+  set: FilmSet,
+  maxFilms: number,
+): Effect.Effect<StatsSeries, SqliteError> =>
+  Effect.map(startedSeries(db, set.films), (all) => summary(all, maxFilms))
+
+/** The titles in the JSON list `?2` as the page draws them, with the Nota
+ * of `rating`, which reads the Pessoa from `?1`. */
+export const titleRowsSql = (rating: string) => `
+SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min,
+       f.nota_imdb, ${titleKindSql('f')}, ${rating} AS nota
+FROM json_each(?2) j JOIN filmes f ON f.id = j.value
+`

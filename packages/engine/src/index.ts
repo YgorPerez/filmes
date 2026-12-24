@@ -755,13 +755,13 @@ export {
   personStats,
   type PersonStats,
   type PersonStatsRequest,
-  type StatsKind,
   type StatsList,
   type StatsTabs,
   type PublicStatsInput,
   type PublicStats,
   type PublicYearInReviewInput,
   type PublicYearInReview,
+  publicReviewYears,
   publicStats,
   publicYearInReview,
   yearInReview,
@@ -1332,6 +1332,7 @@ export {
   type FilmListProgress,
   type FilmSet,
   type StatsAudience,
+  type StatsKind,
   type StatsPeriod,
   type Viewing,
 } from './stats/film-set.ts'
@@ -1357,6 +1358,14 @@ export {
   type CrowdFilm,
   type StatsCrowd,
 } from './stats/sections/index.ts'
+export * from './stats/titles.ts'
+export {
+  type StatsEntry,
+  type StatsListId,
+  type StatsListOrder,
+  type StatsProgressId,
+  type StatsRankingId,
+} from './stats/lists.ts'
 export * from './stats/compare.ts'
 export {
   correctEpisode,

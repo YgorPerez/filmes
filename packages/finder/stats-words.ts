@@ -1,5 +1,5 @@
 import { MONTHS, MONTH_NAMES } from './dates.ts'
-import { meanStarsLabel, starsAmount } from './stars.ts'
+import { meanStarsLabel } from './stars.ts'
 
 export const count = (n: number) => n.toLocaleString('pt-BR')
 
@@ -22,13 +22,6 @@ const showsApart = (n: number) =>
     : n === 1
       ? ' A Nota de 1 série fica fora desta conta.'
       : ` As Notas de ${count(n)} séries ficam fora desta conta.`
-
-/** A signed difference of Notas: "+0,6 estrela", "−2 estrelas". */
-const signed = (value: number) =>
-  `${value > 0 ? '+' : value < 0 ? '−' : ''}${starsAmount(Math.abs(value))}`
-
-const statsKindsFilms = (n: number) =>
-  n === 1 ? '1 filme' : `${count(n)} filmes`
 
 export const rankingTitles = {
   genres: 'Gêneros',
@@ -104,49 +97,11 @@ export const STATS = {
     caption: 'Filmes vistos por década de lançamento',
     head: ['Década', 'Filmes'] as const,
   },
-  mostWatchedFilms: {
-    title: 'Filmes mais vistos',
-    caption: 'Filmes vistos mais de uma vez, com quantas vezes',
-  },
-  /** The rankings the page shows, in order: a section of `personStats` that is a ranking, or a part of one that groups them
-   * (the crew, the themes). What the engine returns and this list does not name is left out; so is a ranking without films. */
-  rankings: [
-    { section: 'genres', title: rankingTitles.genres },
-    { section: 'countries', title: rankingTitles.countries },
-    { section: 'languages', title: rankingTitles.languages },
-    { section: 'crew', part: 'directors', title: rankingTitles.directors },
-    { section: 'crew', part: 'cast', title: rankingTitles.cast },
-    { section: 'crew', part: 'writers', title: rankingTitles.writers },
-    {
-      section: 'crew',
-      part: 'cinematographers',
-      title: rankingTitles.cinematographers,
-    },
-    { section: 'crew', part: 'producers', title: rankingTitles.producers },
-    { section: 'crew', part: 'composers', title: rankingTitles.composers },
-    { section: 'crew', part: 'studios', title: rankingTitles.studios },
-    { section: 'themes', part: 'tags', title: rankingTitles.tags },
-    { section: 'themes', part: 'moods', title: rankingTitles.moods },
-  ] as ReadonlyArray<{ section: string; part?: string; title: string }>,
-  toggle: { watched: 'Vistos', rated: 'Nota' },
-  /** The crew's lists in one card, a switch over them (#1455). */
-  crewTitle: 'Elenco e equipe',
-  /** The switch over the crew's lists, for the screen reader. */
-  crewLabel: 'Que parte do elenco e da equipe',
-  /** The page's one switch over every ranking (#1289), for the screen
-   * reader. */
-  toggleLabel: 'Ordem das listas',
   /** A list past its first five (#1289): "Ver todos os 10". */
   showAll: (n: number) => `Ver todos os ${n.toLocaleString('pt-BR')}`,
   /** The list under "Ver todos", for a screen reader: "Gêneros mais
    * vistos, por filmes: os outros". */
   restCaption: (caption: string) => `${caption}: os outros`,
-  watchedCaption: (title: string, unit = 'filmes') =>
-    `${title} mais vistos, por ${unit}`,
-  ratedCaption: (title: string) =>
-    `${title} de maior nota, pela média em estrelas`,
-  /** No item has enough rated films for "Maior nota". */
-  fewRated: 'Ainda faltam filmes com Nota para esta lista.',
   calendar: {
     title: 'Calendário',
     streak: (weeks: number) =>
@@ -199,64 +154,6 @@ export const STATS = {
     ],
     /** Under the films of a bar: back to the calendar, closing them. */
     closeBar: 'Fechar',
-  },
-  crowd: {
-    title: 'Contra o IMDb',
-    /** In the person's words (#1428): how much more or less she gives
-     * than the IMDb, then how often hers is the higher. A mean that rounds
-     * to 0 is the same Nota (#1044). The IMDb's 0 to 10 is read as stars,
-     * half of it (#2966). `who` null is the one looking. */
-    lead: (who: string | null, mean: number, shareAbove: number) => {
-      const amount = starsAmount(Math.abs(mean))
-      const gives =
-        amount === starsAmount(0)
-          ? 'a mesma nota que o IMDb'
-          : `${amount} a ${mean > 0 ? 'mais' : 'menos'} que o IMDb`
-      const share = `${Math.round(shareAbove * 100)}%`
-      return who === null
-        ? `Você dá em média ${gives}; em ${share} dos filmes, a sua nota é maior. Um 8 do IMDb conta como 4 estrelas.`
-        : `${who} dá em média ${gives}; em ${share} dos filmes, a nota de ${who} é maior. Um 8 do IMDb conta como 4 estrelas.`
-    },
-    above: 'Mais acima do IMDb',
-    below: 'Mais abaixo do IMDb',
-    /** After her stars: "IMDb 7,9 · +0,6 estrela". */
-    row: (imdb: number, difference: number) =>
-      `IMDb ${imdb.toLocaleString('pt-BR')} · ${signed(difference)}`,
-  },
-  progress: {
-    title: 'Progresso',
-    lead: (year: number | null) =>
-      year === null
-        ? 'Quantos filmes de cada lista foram vistos.'
-        : `Quantos filmes de cada lista foram vistos em ${year}.`,
-    lists: 'Listas',
-    /** A curated list's label is a line of the film ("na Criterion
-     * Collection"); here it names the list: "Criterion Collection". */
-    listName: (label: string) => {
-      const name = label.replace(/^n[ao]s? /, '')
-      return name.charAt(0).toUpperCase() + name.slice(1)
-    },
-    awards: 'Ganhadores',
-    /** Her Listas and those of whom she follows (#631). */
-    filmLists: 'Listas no Finder',
-    /** A followed Pessoa's Lista: "de Beto". */
-    by: (name: string) => `de ${name}`,
-    topRated: (n: number) => `As ${count(n)} maiores notas do IMDb`,
-    of: (seen: number, total: number) => `${count(seen)} de ${count(total)}`,
-    series: 'Séries de filmes',
-    /** A group past its first five (#1362): "Ver todas as 70". */
-    showAll: (n: number, feminine: boolean) =>
-      feminine ? `Ver todas as ${count(n)}` : `Ver todos os ${count(n)}`,
-    complete: 'completa',
-    missing: (title: string) => `falta ${title}`,
-    watchlist: 'Watchlist',
-    watchlistLead: (
-      current: number,
-      listed: number,
-      seen: number,
-      year: number | null,
-    ) =>
-      `${statsKindsFilms(current)} na lista agora. Dos ${statsKindsFilms(listed)} que já estiveram nela, ${count(seen)} ${seen === 1 ? 'foi visto' : 'foram vistos'}${year === null ? '' : ` em ${year}`}.`,
   },
   /** Her Séries de TV (#629). */
   shows: {
