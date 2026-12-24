@@ -1,7 +1,10 @@
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vite-plus/test'
 import { childBirthYearSet } from '@filmes/engine'
-import { useFixture } from '../../../packages/engine/test/fixture.ts'
+import {
+  useFixture,
+  type Fixture,
+} from '../../../packages/engine/test/fixture.ts'
 import { tempFolder } from '../../../packages/engine/test/temp-folder.ts'
 import { closeCheckEntries } from '../../server/check-entries'
 import { closeFileTracks, knownTracks } from '../../server/file-tracks'
@@ -198,9 +201,9 @@ function stores() {
 
 let keys = 0
 /** Bruno's browser, on a Casa with that account. */
-async function website(...files: [string, Listed][]) {
+async function website(fixture: Fixture, ...files: [string, Listed][]) {
   stores()
-  const { post, engine } = personalPlayback(useFixture())
+  const { post, engine } = personalPlayback(fixture)
   await saveDebrid(engine, 'real-debrid', `track-check-${++keys}`)
   const rd = realDebrid(files)
   const enable = () => post('verificar', { household: tvCasa, enabled: true })
@@ -242,6 +245,7 @@ function checkClock() {
 
 test('the check stops at the first file that plays by itself, and leaves the account as it was', async () => {
   const { rd, check, engine, enable } = await website(
+    useFixture(),
     ['a', { language: 'eng' }],
     ['b', {}],
     ['c', { language: 'ger' }],
@@ -273,6 +277,7 @@ test('the check stops at the first file that plays by itself, and leaves the acc
 test('no more than 5 files are looked at', async () => {
   const letters = ['a', 'b', 'c', 'd', 'e', 'f', '1', '2']
   const { rd, check } = await website(
+    useFixture(),
     ...letters.map((l): [string, Listed] => [l, { language: 'eng' }]),
   )
   expect(await found(await check())).toBeUndefined()
@@ -285,6 +290,7 @@ test('no more than 5 files are looked at', async () => {
 
 test('a refused file and one that is not ready take time, and not a place among the 5', async () => {
   const { rd, check } = await website(
+    useFixture(),
     ['a', { refused: true }],
     ['b', { neverReady: true }],
     ['c', { language: 'eng' }],
@@ -300,6 +306,7 @@ test('a refused file and one that is not ready take time, and not a place among 
 
 test('a refused link leaves the other copies of the release to be tried', async () => {
   const { rd, check } = await website(
+    useFixture(),
     ['a', { language: 'ger' }],
     ['b', { language: 'ger' }],
   )
@@ -313,6 +320,7 @@ test('a refused link leaves the other copies of the release to be tried', async 
 
 test('a name that states a codec this browser does not decode is not opened', async () => {
   const { rd, check } = await website(
+    useFixture(),
     ['a', { language: 'ger', name: 'Filme 1080p DDP5.1 H.264' }],
     ['b', { language: 'ger', name: 'Filme 1080p x265 AAC' }],
     ['c', { language: 'eng', name: 'Filme 1080p x264 AAC' }],
@@ -322,7 +330,7 @@ test('a name that states a codec this browser does not decode is not opened', as
 })
 
 test('after 20 seconds the page has its answer, and what was added on the way is removed', async () => {
-  const { rd, check } = await website(['a', { language: 'ger' }])
+  const { rd, check } = await website(useFixture(), ['a', { language: 'ger' }])
   const timeIsUp = checkClock()
   // Real-Debrid adds the entry and takes its time to answer.
   const slow = Promise.withResolvers<void>()
@@ -349,6 +357,7 @@ test('an outage halfway ends the check, and is cleaned too', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   onTestFinished(() => warn.mockRestore())
   const { rd, check } = await website(
+    useFixture(),
     ['a', { language: 'ger' }],
     ['b', {}],
     ['c', {}],
@@ -364,7 +373,7 @@ test('an outage halfway ends the check, and is cleaned too', async () => {
 test('what a crash left is removed on the next check, and only that', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   onTestFinished(() => warn.mockRestore())
-  const { rd, check } = await website(['a', { language: 'eng' }])
+  const { rd, check } = await website(useFixture(), ['a', { language: 'eng' }])
   rd.torrents.set('OLD', {
     hash: hashOf('9'),
     status: 'downloaded',
@@ -383,6 +392,7 @@ test('what a crash left is removed on the next check, and only that', async () =
 
 test('an entry that existed is only read, and never selects another file', async () => {
   const { rd, check } = await website(
+    useFixture(),
     ['a', { language: 'ger' }],
     ['b', { language: 'ger' }],
   )
@@ -410,7 +420,7 @@ test('an entry that existed is only read, and never selects another file', async
 })
 
 test('an entry added elsewhere since the list was read is not taken for ours', async () => {
-  const { rd, check } = await website(['a', { language: 'ger' }])
+  const { rd, check } = await website(useFixture(), ['a', { language: 'ger' }])
   rd.reuses = true
   rd.hooks.set('torrents/addMagnet', () => {
     rd.torrents.set('HERS', {
@@ -425,7 +435,10 @@ test('an entry added elsewhere since the list was read is not taken for ours', a
 })
 
 test('an entry a play came to use during the check stays', async () => {
-  const { rd, check, post } = await website(['a', { language: 'ger' }])
+  const { rd, check, post } = await website(useFixture(), [
+    'a',
+    { language: 'ger' },
+  ])
   // Real-Debrid answers the play with the entry the check added.
   rd.reuses = true
   const reading = Promise.withResolvers<void>()
@@ -443,7 +456,10 @@ test('an entry a play came to use during the check stays', async () => {
 })
 
 test('a play that gets an entry being deleted waits and adds its own', async () => {
-  const { rd, check, post } = await website(['a', { language: 'ger' }])
+  const { rd, check, post } = await website(useFixture(), [
+    'a',
+    { language: 'ger' },
+  ])
   rd.reuses = true
   const deleting = Promise.withResolvers<void>()
   rd.hooks.set('torrents/delete/T1', () => deleting.promise)
@@ -458,7 +474,7 @@ test('a play that gets an entry being deleted waits and adds its own', async () 
 })
 
 test('a second request joins the check, which ends only when nobody waits for it', async () => {
-  const { rd, check } = await website(['a', { language: 'ger' }])
+  const { rd, check } = await website(useFixture(), ['a', { language: 'ger' }])
   const reading = Promise.withResolvers<void>()
   rd.hooks.set('read', () => reading.promise)
   const first = check()
@@ -477,6 +493,7 @@ test('a second request joins the check, which ends only when nobody waits for it
 
 test('a tab that closes ends the check, and the account is cleaned', async () => {
   const { rd, engine } = await website(
+    useFixture(),
     ['a', { language: 'eng' }],
     ['b', { language: 'ger' }],
     ['c', { language: 'ger' }],
@@ -507,6 +524,7 @@ test('a tab that closes ends the check, and the account is cleaned', async () =>
 
 test('a play whose list still shows an entry that was deleted adds its own', async () => {
   const { rd, check, post } = await website(
+    useFixture(),
     ['b', { refused: true }],
     ['a', { language: 'ger' }],
   )
@@ -526,7 +544,7 @@ test('a play whose list still shows an entry that was deleted adds its own', asy
 })
 
 test('a list of the account that is not all there adds nothing', async () => {
-  const { rd, check } = await website(['a', { language: 'ger' }])
+  const { rd, check } = await website(useFixture(), ['a', { language: 'ger' }])
   const full = Array.from({ length: 5000 }, (_, i) => ({ id: `D${i}` }))
   rd.hooks.set('downloads', () => Response.json(full))
   expect(await found(await check())).toBeUndefined()
@@ -541,13 +559,13 @@ test.each([
     { capabilities: { ...browser.capabilities, extension: true } },
   ],
 ])('with %s nothing is opened', async (_, more) => {
-  const { rd, check } = await website(['a', { language: 'ger' }])
+  const { rd, check } = await website(useFixture(), ['a', { language: 'ger' }])
   expect(await found(await check(more))).toBeUndefined()
   expect(rd.log).toEqual([])
 })
 
 test('a signed-in browser checks only for whoever it may play for', async () => {
-  const { rd, check } = await website(['a', { language: 'ger' }])
+  const { rd, check } = await website(useFixture(), ['a', { language: 'ger' }])
   expect((await check({ attendees: ['iara'] })).status).not.toBe(200)
   expect((await check({ film: 'tt9999999' })).status).toBe(400)
   expect(rd.log).toEqual([])
