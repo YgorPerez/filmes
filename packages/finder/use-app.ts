@@ -381,9 +381,7 @@ export function useApp() {
       const start =
         next.kind === 'profiles' && 'start' in next ? next.start : undefined
       if (isCurrent())
-        setVerifiedPerson(
-          'pinProfile' in next ? next.pinProfile.person : start?.chooser.person,
-        )
+        setVerifiedPerson('verified' in next ? next.verified : undefined)
       // Her Conta without a Casa (#3198): in, with the login under it.
       if (next.kind === 'login') {
         const { signedIn, alone } = await account.access()
@@ -499,7 +497,12 @@ export function useApp() {
         void open((current) => launchPhone(current, next, target), {
           shelves: true,
         })
-      else setScreen((current) => (current === screen ? next : current))
+      else {
+        // A new code keeps the way back of the one that ran out.
+        const shown =
+          next.kind === 'pair' ? { ...next, back: screen.back } : next
+        setScreen((current) => (current === screen ? shown : current))
+      }
     })
     pairing.current = watch
     const timer = setInterval(() => void watch.check(), 5000)
@@ -744,7 +747,11 @@ export function useApp() {
     lastShelf.keep(undefined)
     setSavedThemes({})
     setPlayback(undefined)
-    void open(launchPhone, { switching: true, shelves: true })
+    // A title a link was opening waited for her to sign in (#3199).
+    void open((current) => launchPhone(current, undefined, target), {
+      switching: true,
+      shelves: true,
+    })
   }
   const continueAccount = useAccountReturn({
     screen,

@@ -209,13 +209,44 @@ await test('a Conta that never answers leaves the phone on the picker (#2885)', 
   }
 })
 
+await test('with no answer from the site the phone opens on whom it last read, until her Conta is refused (#3199)', async () => {
+  const client = finderClient(async () => ({
+    household: 'casa',
+    profiles: people,
+  }))
+  for (const { person, refused } of [
+    { person: 'iara', refused: false },
+    { person: 'teo', refused: false },
+    { person: 'vera', refused: false },
+    { person: 'iara', refused: true },
+  ]) {
+    let signedIn = true
+    const account = personalClient(async (_, body) => {
+      if (body.op === 'estado') return { signedIn, person }
+      if (refused) signedIn = false
+      throw new Error('Offline')
+    })
+    const screen = await client.startPhone(account)
+    const start = 'start' in screen ? screen.start : undefined
+    const asked = 'pinProfile' in screen ? screen.pinProfile.person : undefined
+    // Her own pages wait for the site to say it is her.
+    assert.equal('verified' in screen ? screen.verified : undefined, undefined)
+    assert.equal(
+      start?.chooser.person,
+      person === 'iara' && !refused ? 'iara' : undefined,
+    )
+    // Her PIN is still asked.
+    assert.equal(asked, person === 'teo' ? 'teo' : undefined)
+  }
+})
+
 await test('a play link uses the confirmed account and leaves paired-only viewers in the picker', async () => {
   const client = finderClient(async () => ({
     household: 'casa',
     profiles: people,
   }))
   const account = {
-    signedIn: async () => true,
+    access: async () => ({ signedIn: true }),
     profile: async () => ({ profile: { handle: 'iara' } }),
   }
   const target = { film: 'tt9000102' }

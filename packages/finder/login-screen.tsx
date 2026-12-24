@@ -78,6 +78,7 @@ export function pairPage(app: App, screen: Extract<Screen, { kind: 'pair' }>) {
           toast('Não foi possível abrir o navegador.'),
         )
       }
+      from={screen.back && 'Sua Conta'}
       back={back}
     />
   )

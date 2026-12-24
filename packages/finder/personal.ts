@@ -70,6 +70,7 @@ type Request = (
   body: Record<string, unknown>,
 ) => Promise<unknown>
 
+const RETURNS = ['done', 'unpaired', 'none'] as const
 const POLLS: readonly PersonalPoll[] = ['pending', 'done', 'expired', 'denied']
 
 /** The answer as `T` when `valid` says it is one, or the error. */
@@ -104,13 +105,16 @@ export function personalClient(request: Request, origin = '') {
   const queues = new Map<string, ReturnType<typeof editQueue>>()
   const listeners = new Set<(author: string, sent: number) => void>()
   /** Whether her Conta may open here, and whether the phone is in no Casa
-   * (#3198): the native side's word for both (`AccountGuard.kt`). */
+   * (#3198): the native side's word for both (`AccountGuard.kt`). `person`:
+   * whose Conta it was when the site last answered (#3199). */
   async function access() {
     const state = (await request('conta', { op: 'estado' })) as {
       signedIn?: unknown
       casa?: unknown
+      person?: unknown
     } | null
     return {
+      person: typeof state?.person === 'string' ? state.person : undefined,
       signedIn: state?.signedIn === true,
       alone: state?.casa === false,
     }
@@ -279,12 +283,13 @@ export function personalClient(request: Request, origin = '') {
     async askBrowser(this: void) {
       await request('conta', { op: 'continuar' })
     },
-    /** The link the browser came back with: `none` when this phone did not ask for it. */
+    /** The link the browser came back with: `none` when this phone did not ask for it, `unpaired` when she is in and
+     * the Casa she chose is not (#3199). */
     async comeBack(this: void, link: string) {
       const { status } = (await request('conta', { op: 'voltar', link })) as {
         status?: string
       }
-      return status === 'done' || status === 'none' ? status : 'expired'
+      return RETURNS.find((known) => known === status) ?? 'expired'
     },
     async poll(this: void): Promise<PersonalPoll> {
       const { status } = (await request('conta', { op: 'confirmar' })) as {

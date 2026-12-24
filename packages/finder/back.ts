@@ -119,7 +119,8 @@ function nextStep<S extends BackScreen>(
     case 'about':
       return show(screen.back)
     case 'pair':
-      return show({ kind: 'login', from: 'pair' })
+      // From Sua Conta with no Casa (#3199), or from the login.
+      return show(screen.back ?? { kind: 'login', from: 'pair' })
     case 'you':
     case 'friends':
     case 'sessions':

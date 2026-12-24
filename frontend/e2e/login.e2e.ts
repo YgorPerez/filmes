@@ -258,7 +258,7 @@ test('a Dono goes back to Sobre o Finder from the Termos de uso; a visitor sees 
 // The phone app's side is a request each: what is asked in the browser is the page. The desktop has no app, so the
 // return stays on its page.
 test(
-  'the app sends her to the site: Google when she is out, one confirmation, and the code is good once',
+  'the app sends her to the site: Google when she is out, one confirmation for her Conta and her Casa, and the code is good once',
   { tag: '@layout' },
   async ({ page, baseURL }, info) => {
     const back = `${baseURL}/oauth/app`
@@ -275,6 +275,7 @@ test(
       code_challenge_method: 'S256',
       scope: 'finder',
       state: 'e2e-state',
+      casa: 'sim',
     })}`
 
     await page.goto(address)
@@ -285,6 +286,9 @@ test(
       page.getByRole('heading', { name: 'Entrar no app do Finder?' }),
     ).toBeVisible()
     await expect(page.getByText('como Bruno (@bruno)')).toBeVisible()
+    await expect(
+      page.getByText('se conecta à sua Casa, Casa do Bruno'),
+    ).toBeVisible()
     await snap(page, info, 'app-sign-in')
 
     // Signed in by now: the same address asks for the confirmation alone.
@@ -312,8 +316,25 @@ test(
           code_verifier: verifier,
         },
       })
-    const token = await trade()
-    expect(await token.json()).toMatchObject({ scope: 'finder' })
+    const token = (await (await trade()).json()) as {
+      scope: string
+      person: string
+      household: { deviceToken: string; id: string }
+    }
+    expect(token).toMatchObject({ scope: 'finder', person: 'bruno' })
     expect((await trade()).status()).toBe(400)
+
+    // The phone is in her Casa, and in its list of devices, until it is removed there.
+    const { deviceToken, id } = token.household
+    const profiles = async () => {
+      const answer = await page.request.get('/api/tv/perfis', {
+        headers: { authorization: `Bearer ${deviceToken}` },
+      })
+      return answer.status()
+    }
+    expect(await profiles()).toBe(200)
+    await page.goto(`/casas/casa-do-bruno?ajustes=aparelho-${id}`)
+    await page.getByRole('button', { name: 'Desconectar', exact: true }).click()
+    await expect.poll(profiles).toBe(401)
   },
 )

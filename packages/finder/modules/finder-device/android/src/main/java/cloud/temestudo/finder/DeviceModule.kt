@@ -283,6 +283,13 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
         }
     }
 
+    /** Puts this phone or TV in a Casa, by any of the ways in. */
+    private fun enterCasa(access: JSONObject): String {
+        downloads.cancel()
+        pending = null
+        return store.acceptGrant(access)
+    }
+
     /** Sua Conta (#2102): the Entrada pessoal's steps and reads. The tokens stay in PersonalAccount. */
     private fun personal(input: JSONObject, promise: Promise) {
         when (input.getString("op")) {
@@ -294,13 +301,13 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             "edicoes" -> promise.resolve(account.edits(input).toString())
             "leitor" -> promise.resolve(JSONObject().put("person", account.reader()).toString())
             "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn())
-                .put("casa", store.deviceToken() != null).toString())
+                .put("casa", store.deviceToken() != null).put("person", account.person()).toString())
             "entrar" -> promise.resolve(account.start().toString())
             // Never in this app, so the page is where she is signed in; its address has no secret (#3198).
             "continuar" ->
-                if (openBrowser(account.askBrowser())) promise.resolve("{}")
+                if (openBrowser(account.askBrowser(casa = store.canPair()))) promise.resolve("{}")
                 else promise.reject("missing", "No browser")
-            "voltar" -> promise.resolve(JSONObject().put("status", account.comeBack(input.getString("link"))).toString())
+            "voltar" -> promise.resolve(JSONObject().put("status", account.comeBack(input.getString("link")) { enterCasa(it) }).toString())
             "confirmar" -> promise.resolve(JSONObject().put("status", account.poll()).toString())
             "sair" -> {
                 account.signOut()
@@ -767,9 +774,7 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
                             promise.resolve("""{"status":"pending"}""")
                         } else {
                             require(status == 200)
-                            downloads.cancel()
-                            pending = null
-                            promise.resolve(store.acceptGrant(result))
+                            promise.resolve(enterCasa(result))
                         }
                         return@execute
                     }

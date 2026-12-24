@@ -21,8 +21,10 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
     private val settings = FinderQualitySettings(context)
     private val downloads = DownloadStore(context)
     private var activeViewer: String? = null
-    // Who the screens are in, once it opened. Reading the profiles again locks them all, and she is still in hers.
-    private var inUse: String? = null
+    /** Who the screens are in, once it opened: reading the profiles again locks them all, and she is still in hers.
+     * It ends with the proof of the PIN that opened it ([until]) or, opened with none, with the profile having no PIN. */
+    private class InUse(val person: String, val until: Long?)
+    private var inUse: InUse? = null
     private var household: String? = null
 
     // Activities and the bridge share proofs in memory only, scoped to this pairing.
@@ -111,9 +113,11 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         ok
     }
 
+    private fun ends(proof: String) = proof.take(13).toLongOrNull() ?: 0
+
     private fun expireProofs() {
         val time = now()
-        proofs.entries.removeAll { (_, proof) -> (proof.take(13).toLongOrNull() ?: 0) <= time }
+        proofs.entries.removeAll { (_, proof) -> ends(proof) <= time }
     }
 
     fun bearer(token: String) = synchronized(DownloadStore.lock) {
@@ -148,13 +152,15 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
                 playback.put(person, fresh)
             }
             val key = profile.opt("recovery") as? String
-            if (profile.optBoolean("locked")) proofs.remove(person)
+            // The Casa refused the proof it opened with: the PIN changed.
+            if (profile.optBoolean("locked") && proofs.remove(person) != null) leave { it == person }
             if (!profile.optBoolean("locked") && person !in proofs) flags.put(person, false)
             else if (flags.optJSONObject(person) == null) {
                 flags.put(person, key?.takeIf { it.startsWith("local.") } ?: true)
             }
         }
         proofs.keys.removeAll { !members.has(it) }
+        leave { !members.has(it) }
         preferences.write(4, playback.toString())
         guard.changePeople(members)
         preferences.write(3, members.toString())
@@ -304,8 +310,11 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         downloads.clear()
     }
 
+    /** Whether a Casa may take this phone: in none, and with no Downloads of another. */
+    fun canPair() = synchronized(DownloadStore.lock) { deviceToken() == null && downloads.profiles().isEmpty() }
+
     fun pair(token: String) = synchronized(DownloadStore.lock) {
-        check(deviceToken() == null && downloads.profiles().isEmpty()) { "Sign out before replacing this pairing" }
+        check(canPair()) { "Sign out before replacing this pairing" }
         check(downloads.discardInterrupted())
         downloads.saveJobs(emptyList())
         lockProfiles()
@@ -401,13 +410,22 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
             household == choice.optString("household") && member(person) && !locked(person) &&
                 (0 until people.length()).any { people.getString(it) == person }
         }
-        inUse = activeViewer
+        inUse = activeViewer?.let { InUse(it, proofs[it]?.let(::ends)) }
+    }
+
+    private fun leave(gone: (String) -> Boolean) {
+        if (inUse?.let { gone(it.person) } == true) inUse = null
     }
 
     /** Whether the screens are in the profile of [person], which opened with its PIN when it has one. */
     fun using(person: String) = synchronized(DownloadStore.lock) {
-        deviceToken() != null && inUse == person && member(person)
+        val current = inUse?.takeIf { it.person == person }
+        if (current == null || deviceToken() == null || !member(person)) return@synchronized false
+        // Opened with no PIN, it ends when the phone reads that she has one now.
+        if (current.until != null) current.until > now() else noPin(person)
     }
+
+    private fun noPin(person: String) = preferences.read(2)?.let { JSONObject(it).opt(person) } == false
 
     /** Which Conta's sign-in this phone has. */
     fun signIn() = guard.client()

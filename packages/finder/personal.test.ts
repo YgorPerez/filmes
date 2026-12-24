@@ -18,6 +18,7 @@ import {
   signedInState,
   writeupDetails,
 } from './personal.ts'
+import { profileInUse } from './profile-in-use.ts'
 import type {
   FeedItemView,
   HistoryView,
@@ -473,6 +474,19 @@ await test('the phone hears who is in, and a profile it would not approve by its
   ])
 })
 
+void test('the picker passes nobody as the profile in use, whoever is tapped (#3199)', () => {
+  const inside = { back: { chooser: { person: 'ana' } } }
+  // Ajustes, in her own profile.
+  assert.equal(profileInUse({ personal: 'ana', menu: inside }), 'ana')
+  // The picker: before anyone is in, from Você with nobody in, and with
+  // someone else in.
+  assert.equal(profileInUse({ personal: 'ana' }), undefined)
+  assert.equal(profileInUse({ personal: 'ana', menu: {} }), undefined)
+  assert.equal(profileInUse({ personal: 'bruno', menu: inside }), undefined)
+  // The Casa's own page edits nobody's profile.
+  assert.equal(profileInUse({ menu: inside }), undefined)
+})
+
 await test('only the unlocked account chooser can read history after a cancelled PIN or profile switch', async () => {
   const replies: unknown[] = [
     { signedIn: true },
@@ -513,6 +527,7 @@ void test('her Conta comes back from the browser: the link goes to the phone, wh
     {},
     { status: 'none' },
     { status: 'done' },
+    { status: 'unpaired' },
     { status: 'something else' },
   ]
   const account = personalClient(async (action, body) => {
@@ -523,6 +538,8 @@ void test('her Conta comes back from the browser: the link goes to the phone, wh
   await account.askBrowser()
   assert.equal(await account.comeBack(link), 'none')
   assert.equal(await account.comeBack(link), 'done')
+  // She is in, and the Casa she chose is not (#3199).
+  assert.equal(await account.comeBack(link), 'unpaired')
   assert.equal(await account.comeBack(link), 'expired')
   assert.deepEqual(asked.slice(0, 2), [
     ['conta', { op: 'continuar' }],

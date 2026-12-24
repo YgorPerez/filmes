@@ -27,6 +27,8 @@ import {
   type Outcome,
   type SignIn,
   type SignInOptions,
+  listHouseholds,
+  pairTv,
 } from '@filmes/engine'
 import {
   CLAIM_PATH,
@@ -62,6 +64,7 @@ import {
   openAuthDatabase,
   requestMemo,
   setRequestAccount,
+  installationOf,
 } from './server-env'
 import { signingKey } from './session-link'
 import { issueSiteLink, sitePath, takeSiteLink } from './site-sign-in'
@@ -245,6 +248,35 @@ export function accountsFromEngine(engine: Engine): AccountDirectory {
     giveConsent: async (account, answers) =>
       (await engine.run(giveConsent({ account, ...answers }))).exitCode === 0,
   }
+}
+
+/** Her Casas, for the page that signs the phone app in and connects it to one (#3199). */
+export type OwnHouseholds = {
+  /** The Casas she is in; null when they could not be read. */
+  of(person: string): Promise<{ household: string; name: string }[] | null>
+  /** This phone's access to a Casa, as she gives it at `/tv`: null when she is out of it by now. */
+  pair(
+    person: string,
+    household: string,
+    installation?: string,
+  ): Promise<{ deviceToken: string; id: string } | null>
+}
+
+export const ownHouseholds = (engine: Engine): OwnHouseholds => ({
+  of: async (person) =>
+    valueOr(await engine.run(listHouseholds({}), { owner: person }))
+      ?.households ?? null,
+  pair: async (person, household, installation) =>
+    valueOr(
+      await engine.run(pairTv(household, false, installation), {
+        owner: person,
+      }),
+    ),
+})
+
+const NO_HOUSEHOLDS: OwnHouseholds = {
+  of: async () => [],
+  pair: async () => null,
 }
 
 // Wrong attempts per client, in memory: after `max` wrong ones within `windowMs`, the client waits `waitMs` from the
@@ -594,6 +626,8 @@ export type OAuthServerOptions = {
   /** Who is signed in on the site in this browser, past the gate; for the
    * page that signs the phone app in (#3198). */
   onSite: (request: Request) => Promise<Holder | null>
+  /** The Casas the same page may connect the phone to (#3199). */
+  households: OwnHouseholds
   now: () => number
 }
 
@@ -774,6 +808,8 @@ type Pending = {
   codeChallenge: string
   scope: string
   resource: string
+  /** The phone is in no Casa, so the confirmation connects it to hers (#3199). */
+  casa?: boolean
 }
 
 /** The page of the site that signs the app in (#3198), for what it asked. */
@@ -786,6 +822,7 @@ const appAddress = (pending: Pending) =>
     code_challenge_method: 'S256',
     scope: pending.scope,
     ...(pending.state !== undefined && { state: pending.state }),
+    ...(pending.casa && { casa: 'sim' }),
   })}`
 
 type Row = Record<string, unknown>
@@ -1091,6 +1128,7 @@ export class OAuthServer {
       codeChallenge,
       scope,
       resource: this.resource,
+      casa: redirectUri === this.appReturn && single(params, 'casa') === 'sim',
     }
   }
 
@@ -1103,8 +1141,26 @@ export class OAuthServer {
     const holder = await this.options.onSite(request)
     // Not signed in: the web login, which comes back to this page.
     return holder
-      ? appSignInPage(holder.owner, address)
+      ? appSignInPage(
+          holder.owner,
+          address,
+          pending.casa
+            ? await this.options.households.of(holder.owner.person)
+            : [],
+        )
       : this.options.google.start('web', address)
+  }
+
+  /** The Casa her tap named, or null when the page has to come again: she is out of it by now, or did not pick one. */
+  private async chosenHousehold(
+    pending: Pending,
+    person: string,
+    named: string,
+  ) {
+    if (!pending.casa) return { household: undefined }
+    const hers = await this.options.households.of(person)
+    const household = hers?.find((h) => h.household === named)?.household
+    return (named || hers?.length) && !household ? null : { household }
   }
 
   /** The page's button (#3198): a code for whoever the page said she is.
@@ -1121,22 +1177,38 @@ export class OAuthServer {
     const holder = await this.options.onSite(request)
     if (!holder || single(form, 'pessoa') !== holder.owner.person)
       return redirect(appAddress(pending))
+    const chosen = await this.chosenHousehold(
+      pending,
+      holder.owner.person,
+      single(form, 'casa') ?? '',
+    )
+    if (!chosen) return redirect(appAddress(pending))
     return this.toClient(pending.redirectUri, {
-      code: this.issueCode(pending, holder.account, holder.owner.email),
+      code: this.issueCode(
+        pending,
+        holder.account,
+        holder.owner.email,
+        chosen.household,
+      ),
       state: pending.state,
     })
   }
 
-  /** A one-use code of `account` for what the client asked. */
-  private issueCode(pending: Pending, account: string, email: string) {
+  /** A one-use code of `account` for what the client asked, and the Casa the phone goes into with it. */
+  private issueCode(
+    pending: Pending,
+    account: string,
+    email: string,
+    household?: string,
+  ) {
     const code = oauthServerRandom()
     const now = this.options.now()
     this.db((db) => {
       db.prepare('DELETE FROM oauth_codes WHERE expires_at <= ?').run(now)
       db.prepare(
         `INSERT INTO oauth_codes (code_hash, client_id, redirect_uri,
-          code_challenge, scope, resource, email, account, expires_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          code_challenge, scope, resource, email, account, household, expires_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         hash(code),
         pending.clientId,
@@ -1146,6 +1218,7 @@ export class OAuthServer {
         pending.resource,
         email,
         account,
+        household ?? null,
         now + CODE_MS,
       )
     })
@@ -1229,7 +1302,8 @@ export class OAuthServer {
     const form = await this.form(request)
     if (form instanceof Response) return form
     const grantType = single(form, 'grant_type')
-    if (grantType === 'authorization_code') return this.exchange(form)
+    if (grantType === 'authorization_code')
+      return this.exchange(form, installationOf(request))
     if (grantType === 'refresh_token') return this.refresh(form)
     if (grantType === DEVICE_GRANT) return this.deviceToken(form)
     return oauthError(
@@ -1238,7 +1312,7 @@ export class OAuthServer {
     )
   }
 
-  private async exchange(form: URLSearchParams) {
+  private async exchange(form: URLSearchParams, installation?: string) {
     const code = single(form, 'code')
     const verifier = single(form, 'code_verifier')
     const clientId = single(form, 'client_id')
@@ -1267,12 +1341,25 @@ export class OAuthServer {
       return oauthError('invalid_target', 'Unknown resource.')
     const holder = await this.holder(row)
     if (!holder) return dead()
-    return this.grant(clientId, row, holder)
+    if (typeof row.household !== 'string')
+      return this.grant(clientId, row, holder)
+    // Asked again now: she may have left the Casa since her tap. She is in with her Conta all the same.
+    const household = await this.options.households.pair(
+      holder.owner.person,
+      row.household,
+      installation,
+    )
+    return this.grant(clientId, row, holder, { household })
   }
 
   /** A new grant of the client for the account, with the scope and
    * resource of `row` (a code or a device code), and its first tokens. */
-  private grant(clientId: string, row: Row, holder: Holder) {
+  private grant(
+    clientId: string,
+    row: Row,
+    holder: Holder,
+    extra: Record<string, unknown> = {},
+  ) {
     const grantId = oauthServerRandom()
     return this.db((db) => {
       db.prepare(
@@ -1287,7 +1374,12 @@ export class OAuthServer {
         this.options.now(),
         holder.account,
       )
-      return this.issue(db, grantId, String(row.scope))
+      const scope = String(row.scope)
+      // The phone keeps whose Conta it is, for the PIN that guards it.
+      const person = scope.split(' ').includes(FINDER_SCOPE) && {
+        person: holder.owner.person,
+      }
+      return this.issue(db, grantId, scope, { ...person, ...extra })
     })
   }
 
@@ -1529,7 +1621,12 @@ export class OAuthServer {
   }
 
   /** New access and refresh tokens for the grant, in one answer. */
-  private issue(db: AuthDatabase, grantId: string, scope: string) {
+  private issue(
+    db: AuthDatabase,
+    grantId: string,
+    scope: string,
+    extra: Record<string, unknown> = {},
+  ) {
     const access = oauthServerRandom()
     const refresh = oauthServerRandom()
     const now = this.options.now()
@@ -1547,6 +1644,7 @@ export class OAuthServer {
       expires_in: ACCESS_SECONDS,
       refresh_token: refresh,
       scope,
+      ...extra,
     })
   }
 
@@ -1846,6 +1944,8 @@ export type AuthOptions = {
   databasePath: string
   /** The accounts, of the web login and of the MCP connector's (#524). */
   accounts: AccountDirectory
+  /** The Casas the app's sign-in connects a phone to (#3199); without it, none. */
+  households?: OwnHouseholds
   /** The Link de reivindicação's claim (#521); without it, off. */
   claims?: {
     claim(chave: string, identity: GoogleIdentity): Promise<ClaimByLink | null>
@@ -2008,6 +2108,7 @@ export class Auth {
             database: () => this.database(),
             accounts: options.accounts,
             onSite: (request) => this.holder(request, false),
+            households: options.households ?? NO_HOUSEHOLDS,
             now: this.now,
           })
         : null
@@ -2540,6 +2641,7 @@ export function authFromEnvironment(
     clientSecret: env.GOOGLE_CLIENT_SECRET,
     databasePath: env.AUTH_DATABASE_PATH,
     accounts: accountsFromEngine(appEngine()),
+    households: ownHouseholds(appEngine()),
     claims: claimsFromEngine(appLinkEngine(), env.AUTH_DATABASE_PATH),
     finishAsked,
     endpoints: stub,

@@ -13,6 +13,7 @@ export function PairScreen({
   television,
   check,
   openUrl,
+  from = 'Voltar à entrada',
   back,
 }: {
   pairing: Pairing
@@ -20,16 +21,14 @@ export function PairScreen({
   /** The TV's QR, pressed: ask the site again now. */
   check: () => void
   openUrl: (url: string) => void
+  /** The way back's name. */
+  from?: string
   back: () => void
 }) {
   if (television)
     return (
       <>
-        <BackLink
-          label="Voltar à entrada"
-          preferred={!pairing.qr}
-          onPress={back}
-        />
+        <BackLink label={from} preferred={!pairing.qr} onPress={back} />
         <PageTitle>Conectar à Casa</PageTitle>
         <View style={{ flexDirection: 'row', gap: 32 }}>
           {pairing.qr && (
@@ -64,7 +63,7 @@ export function PairScreen({
     )
   return (
     <>
-      <BackLink label="Voltar à entrada" onPress={back} />
+      <BackLink label={from} onPress={back} />
       <PageTitle>Conectar à Casa</PageTitle>
       <Text className={body}>
         Entre no navegador, confira o código e escolha sua Casa. O Finder
