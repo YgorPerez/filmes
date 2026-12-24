@@ -177,14 +177,23 @@ function CardCaption({
 }
 
 /** The card while it loads: the same box, so the grid does not move. */
-export function FinderCardSkeleton({ className }: { className?: string }) {
+export function FinderCardSkeleton({
+  className,
+  caption = true,
+}: {
+  className?: string
+  /** As the card's. */
+  caption?: boolean
+}) {
   return (
     <div aria-hidden="true" className={cx('flex flex-col gap-1.5', className)}>
       <Skeleton shape="md" className="aspect-[2/3]" />
-      <div className="flex flex-col gap-0.5">
-        <SkeletonText width="85%" className="text-title-s" />
-        <SkeletonText width="55%" className="text-caption" />
-      </div>
+      {caption && (
+        <div className="flex flex-col gap-0.5">
+          <SkeletonText width="85%" className="text-title-s" />
+          <SkeletonText width="55%" className="text-caption" />
+        </div>
+      )}
     </div>
   )
 }

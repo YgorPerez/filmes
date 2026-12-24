@@ -31,7 +31,7 @@ export const LIST_FILTERS = {
     composers: 'Compositor',
     studios: 'Estúdio',
   },
-  /** A decade as Explorar and Pedir filme both say it (#1556): "anos 90",
+  /** A decade as Explorar and O que assistir? both say it (#1556): "anos 90",
    * "anos 2000". */
   decadeOf: (year: number) =>
     year < 2000 ? `anos ${String(year).slice(2)}` : `anos ${year}`,
@@ -63,7 +63,7 @@ export const LIST_FILTERS = {
       ? 'Um toque deixa só o Clima, outro tira. Os Climas da página continuam puxando.'
       : `Na página: ${picked.join(', ')}. Os Climas da página continuam puxando; aqui, um toque deixa só o Clima, outro tira.`,
   servicesHint:
-    'Assinatura, grátis ou com anúncios. Cada filme é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
+    'Assinatura, grátis ou com anúncios. Cada título é conferido no serviço depois que você aplica, então a conta é um máximo. Dados: JustWatch.',
 }
 
 // The groups of the list filters' sheet (#989), from the engine's options and what the state has on. No value carries

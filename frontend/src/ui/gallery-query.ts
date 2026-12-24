@@ -16,7 +16,7 @@ import {
 } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
-import { singleKind } from '@filmes/finder/kind-choices'
+import { KIND_WORDS, kindSlot, singleKind } from '@filmes/finder/kind-choices'
 import {
   nominateFromGallerySubmit,
   filmActionSubmit,
@@ -182,20 +182,20 @@ const andNames = (names: readonly string[]) =>
     : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`
 
 export const NOMINATE = {
-  invite: 'Indicar um filme',
+  invite: 'Indicar um título',
   /** The invitation asks; the page's one lead explains (#1298). */
-  inviteLead: 'Tem um filme que você quer ver hoje?',
+  inviteLead: 'Tem algo que você quer ver hoje?',
   /** Once hers is in (#1298): what another one does. */
   invitedLead: (title: string) =>
     `Você indicou ${title}. Outra indicação entra no lugar dela.`,
   inviteAgain: 'Trocar a indicação',
-  title: 'Indicar um filme',
+  title: 'Indicar um título',
   /** The one lead of the Indicação, on the link's page and the Cartaz's
    * sheet (#1298), in one line (#1458): a film that would not enter says
    * why on its row, and the invitation says that a new one replaces hers. */
-  lead: 'O filme entra na lista com o seu nome.',
+  lead: 'O título entra na lista com o seu nome.',
   /** In her words, not the app's (#1357). */
-  label: 'Título do filme',
+  label: 'Título',
   submit: 'Buscar',
   nominate: 'Indicar',
   /** The Indicar's words, and "Não entra" on a film the check refused
@@ -204,7 +204,7 @@ export const NOMINATE = {
   /** The Indicar's name for the reader. */
   buttonName: (title: string, wontEnter: boolean) =>
     wontEnter ? `${title} não entra` : `Indicar ${title}`,
-  none: 'Nenhum filme do Catálogo com esse título.',
+  none: 'Nada no Catálogo com esse título.',
   short: 'Digite pelo menos 2 letras.',
   unavailable: 'Não deu para buscar agora. Tente de novo daqui a pouco.',
   /** The engine's refusal, the same on every screen (#1077): "Não deu
@@ -238,6 +238,7 @@ const WORDS = {
     them: 'Eles saem',
     Many: 'Filmes',
     showOne: 'Mostrar o filme',
+    hideOne: 'Esconder o filme',
   },
   show: {
     one: 'série',
@@ -246,6 +247,16 @@ const WORDS = {
     them: 'Elas saem',
     Many: 'Séries',
     showOne: 'Mostrar a série',
+    hideOne: 'Esconder a série',
+  },
+  anime: {
+    one: 'anime',
+    many: 'animes',
+    the: 'os',
+    them: 'Eles saem',
+    Many: 'Animes',
+    showOne: 'Mostrar o anime',
+    hideOne: 'Esconder o anime',
   },
 } as const
 
@@ -274,7 +285,7 @@ export const SEEN_CHECK = {
   /** The link's open line flips to fold it again (#1291). */
   hideOwn: (count: number, kind: TitleKind = 'film') =>
     count === 1
-      ? `Esconder ${kind === 'show' ? 'a série' : 'o filme'}`
+      ? WORDS[kind].hideOne
       : `Esconder ${WORDS[kind].the} ${WORDS[kind].many}`,
   legend: (name: string, kind: TitleKind = 'film') =>
     `${WORDS[kind].Many} que ${name === VOCE ? 'você' : name} já viu`,
@@ -288,7 +299,7 @@ export const SEEN_CHECK = {
       : `${starsLabel(Number(rating))} · mudar`,
   /** Over the marked films' Notas, under the grid (#1226): a film goes
    * with its Nota only (#1542). */
-  ratingsLead: 'Dê a nota de cada um que marcou: sem nota, o filme não vai.',
+  ratingsLead: 'Dê a nota de cada um que marcou: sem nota, o título não vai.',
   marked: (n: number) =>
     n === 0 ? 'Nenhum marcado' : n === 1 ? '1 marcado' : `${n} marcados`,
   /** A saga's one cover in the grid (#1491): "Saga Trilogia do Cais: 4
@@ -397,7 +408,7 @@ export const GALLERY_RATING = {
       ratings === 0
         ? ''
         : `${notes(ratings)} ${ratings === 1 ? 'salva' : 'salvas'}`
-    const seenText = `${seen === 1 ? '1 filme visto' : `${seen} filmes vistos`} sem nota`
+    const seenText = `${seen === 1 ? '1 título visto' : `${seen} títulos vistos`} sem nota`
     if (seen === 0) return `${saved}.`
     if (ratings === 0) return `${seenText} ${seen === 1 ? 'salvo' : 'salvos'}.`
     return `${saved} e ${seenText}.`
@@ -406,20 +417,20 @@ export const GALLERY_RATING = {
     'As notas ainda não foram salvas. Só o Pronto salva. Sair mesmo assim?',
   refusals: {
     pedido: 'Não deu para salvar. As notas chegaram incompletas.',
-    alvo: 'Um dos filmes não está no Catálogo. Nada foi salvo.',
-    dono: 'Esta Pessoa é Dono e avalia os filmes pela própria conta.',
+    alvo: 'Um dos títulos não está no Catálogo. Nada foi salvo.',
+    dono: 'Esta Pessoa é Dono e dá notas pela própria conta.',
     pessoa: 'Essa Pessoa não existe mais.',
     ...SAVE_REFUSALS,
   },
-  unavailable: 'Não deu para abrir os filmes agora.',
+  unavailable: 'Não deu para abrir os títulos agora.',
   unavailableHint: 'Tente de novo daqui a pouco.',
-  empty: 'Nenhum filme a avaliar com esses filtros.',
+  empty: 'Nenhum título a avaliar com esses filtros.',
   /** A Pessoa with no birth year (#1222): open above the grid (#1278),
    * and "Não é criança" shuts it for an adult guest. */
   ageAsk: {
     summary: (name: string) => `${name} é criança?`,
     lead: (name: string) =>
-      `Diga o ano em que ${name} nasceu, e os filmes daqui começam pelos da idade dela. Toda Sessão com ${name} também.`,
+      `Diga o ano em que ${name} nasceu, e os títulos daqui começam pelos da idade dela. Toda Sessão com ${name} também.`,
     notChild: (name: string) => `${name} não é criança`,
   },
 } as const
@@ -442,10 +453,10 @@ const LOOKED_IN = {
 export const GALLERY = {
   ...EXPLORE_WORDS,
   title: 'Galeria',
-  lead: 'O Catálogo inteiro. Cada capa abre o filme.',
+  lead: 'O Catálogo inteiro. Cada capa abre o título.',
   count: (n: number) => (n === 1 ? '1 título' : `${thousands(n)} títulos`),
   /** The count while a change of filters is on its way (#1040). */
-  counting: 'Contando os filmes…',
+  counting: 'Contando os títulos…',
   moreShows: 'Mais séries',
   /** While the list mixes films and séries (#2713). */
   titles: 'Títulos',
@@ -465,7 +476,7 @@ export const GALLERY = {
   nominees: (award: string) => `${award} (indicados)`,
   /** Under "Classificação até" (#1102): the films with no rating are out,
    * on either side. */
-  ageRatingHint: 'Filme sem classificação fica de fora.',
+  ageRatingHint: 'Título sem classificação fica de fora.',
   seen: 'Já vi?',
   /** The sheet's line under the services (#1177): why the button says
    * "até", in the visitor's words, not the sheet's own labels (#1239). */
@@ -479,7 +490,7 @@ export const GALLERY = {
   looked: (n: number, sort: keyof typeof LOOKED_IN) =>
     `Procurei nos ${thousands(n)} ${LOOKED_IN[sort]} com esses filtros`,
   lookMore: 'Procurar mais',
-  emptySoFar: 'Nenhum filme nesses serviços até aqui',
+  emptySoFar: 'Nenhum título nesses serviços até aqui',
   emptySoFarHint: 'Procure mais adiante, ou tire um serviço.',
   ratingOrder: 'Da maior para a menor nota do IMDb.',
   /** #1702: the order is the safe score, the prediction less its doubt;
@@ -490,7 +501,7 @@ export const GALLERY = {
   predictedComputing: EXPLORE_WORDS.computing,
   /** The default vote floor for sorting by the IMDb rating (#1700). */
   ratingFloor: (votes: number) =>
-    `Da maior para a menor nota do IMDb, só filmes com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,
+    `Da maior para a menor nota do IMDb, só títulos com ${votes >= 1000 && votes % 1000 === 0 ? `${votes / 1000} mil` : thousands(votes)} votos ou mais`,
   /** Explorar's search box (#1478). */
   /** With the search and filters on, nothing left: the search alone. */
   searchWithoutFilters: EXPLORE_WORDS.everywhere,
@@ -506,9 +517,9 @@ export const GALLERY = {
   },
   more: 'Mais filmes',
   /** While the next page comes (#894). */
-  loadingMore: 'Carregando mais filmes…',
+  loadingMore: 'Carregando mais títulos…',
   /** The next page did not come. */
-  moreFailed: 'Não deu para trazer mais filmes.',
+  moreFailed: 'Não deu para trazer mais títulos.',
   /** Why a card's sheet changed nothing. */
   markFailed: SAVE_REFUSALS.indisponivel,
   /** The menu's Indicação (#567): one row per open Session, or a new one
@@ -518,7 +529,6 @@ export const GALLERY = {
     others.length === 0
       ? `Sessão de ${day}`
       : `Sessão de ${day} com ${listed(others)}`,
-  newSessionLike: 'Pedir algo parecido',
   nominated: {
     entrou: (title: string) => `${title} entrou na Sessão.`,
     'na-lista': (title: string) =>
@@ -785,4 +795,30 @@ export const nounOf = (search: GallerySearch) => {
   return kind === 'serie'
     ? { one: 'série', many: 'séries', none: 'Nenhuma série' }
     : { one: 'título', many: 'títulos', none: 'Nenhum título' }
+}
+
+/** The words of the page's kind: films, Séries de TV (#531), or titles
+ * where the kinds on mix both (#2713, #3172). */
+export const titleWords = (search: GallerySearch) => {
+  const kind = singleKind(search)
+  if (kind === 'serie')
+    return {
+      list: KIND_WORDS.serie,
+      more: GALLERY.moreShows,
+      empty: GALLERY.showsEmpty,
+      emptyHint: GALLERY.showsEmptyHint,
+    }
+  if (kind === 'filme')
+    return {
+      list: KIND_WORDS.filme,
+      more: GALLERY.more,
+      empty: GALLERY.empty,
+      emptyHint: GALLERY.emptyHint,
+    }
+  return {
+    list: kindSlot(search) === 'anime' ? KIND_WORDS.anime : GALLERY.titles,
+    more: GALLERY.moreTitles,
+    empty: GALLERY.titlesEmpty,
+    emptyHint: GALLERY.emptyHint,
+  }
 }

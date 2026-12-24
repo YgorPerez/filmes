@@ -64,7 +64,7 @@ export const FirstKey: StoryObj<typeof VoteScreen> = {
   ),
   play: async ({ canvasElement }) => {
     await expect(
-      await within(canvasElement).findByText('Filme 2 de 3'),
+      await within(canvasElement).findByText('Título 2 de 3'),
     ).toBeVisible()
   },
 }

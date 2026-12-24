@@ -13,8 +13,11 @@ import {
   type Billboard,
   type Engine,
   type SessionRequestEdit,
+  tvSeeds,
+  type Outcome,
 } from '@filmes/engine'
 import type { AskedRequest } from '@filmes/finder/request-guide'
+import type { SeedTiles } from '@filmes/finder/seed-tiles'
 import {
   deviceRequestFields,
   parseSessionEdit,
@@ -22,10 +25,12 @@ import {
 } from '#/content/request-form'
 import { SESSION_PARAMS } from '#/content/gallery-search'
 import { invalid, reply } from './app-reply'
+import { object, strings } from './is-object'
+import { withCovers } from './people'
 import { titleCards } from './title-cards'
 
 // Editar o pedido on the phone and the TV (#2980): the current request of a
-// Sessão as Pedir filme's fields, and what the app sends back. A device that
+// Sessão as O que assistir?'s fields, and what the app sends back. A device that
 // opened the filled screen sends every field (`whole`), so one it leaves out
 // is taken off, as on the site; an older app sends only what it changed, and
 // that goes on top of the request (#2359). Who may edit is checked before
@@ -54,6 +59,46 @@ export const deviceCriteria = [
   'panel',
   'filters',
 ] as const
+
+/** What the app asks for the tiles of Parecido com: `film`, the tile she
+ * just picked, asks for the titles like it that are not `shown`. */
+function seedsAsked(body: unknown) {
+  if (!object(body)) return null
+  const { attendees, kind, anime, film, shown = [] } = body
+  if (
+    !strings(attendees) ||
+    attendees.length > 20 ||
+    !strings(shown) ||
+    shown.length > 200 ||
+    (film !== undefined && typeof film !== 'string')
+  )
+    return null
+  return {
+    attendees,
+    ...(kind === 'show' && { kind: 'show' as const }),
+    ...(anime === true && { anime }),
+    ...(film !== undefined && { film, shown }),
+  }
+}
+
+/** The tiles that suggest a Parecido com on the phone and the TV (#3192),
+ * with their covers, for members of the Casa of `token`; null when `body`
+ * asks nothing. */
+export async function deviceSeeds(
+  engine: Engine,
+  token: string,
+  body: unknown,
+): Promise<Outcome<SeedTiles> | null> {
+  const asked = seedsAsked(body)
+  if (!asked) return null
+  const seeds = await engine.run(tvSeeds(token, asked))
+  if (seeds.exitCode !== 0) return seeds
+  const { tiles, maxPicks } = seeds.output
+  return {
+    exitCode: 0,
+    output: { tiles: await withCovers(engine.run, tiles), maxPicks },
+  }
+}
 
 type Named = readonly (readonly [string, string])[]
 
@@ -124,7 +169,9 @@ export async function askedRequest(engine: Engine, model: Billboard) {
   const draft = await engine.run(sessionRequestEditDraft(model.session))
   if (draft.exitCode !== 0) return invalid()
   const { attendees: _people, ...asked } = draft.output
-  const fields = requestGuideOf(asked as SessionRequestEditForm)
+  const fields = requestGuideOf(
+    asked as SessionRequestEditForm & Pick<typeof asked, 'kind' | 'anime'>,
+  )
   return reply({
     ok: true,
     version: model.version,

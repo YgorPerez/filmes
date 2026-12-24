@@ -7,10 +7,13 @@
 import {
   householdDeeplKey,
   listSessions,
+  nameDevice,
+  openDevice,
   pairTv,
   setHouseholdOpenSubtitles,
   tvDebrid,
 } from '@filmes/engine'
+import type { Page } from '@playwright/test'
 import {
   ageLogin,
   callPresente,
@@ -32,6 +35,8 @@ import {
   pastSignUpStep,
   velvets,
 } from './support'
+
+const heading = (page: Page) => page.getByRole('heading', { level: 1 })
 
 test.beforeEach(async ({ page }, info) => {
   if (info.project.name === 'mobile')
@@ -175,27 +180,32 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
   )
   await openTechnical(page)
   await expect(page.getByText('Quem pode mudar: você.')).toBeVisible()
-  const section = page.getByRole('region', { name: 'Serviço de debrid' })
-  await unfold(section)
-  await expect(section).toContainText(
-    'Só um Dono da Casa pode trocar ou remover.',
-  )
+  await expect(page.getByLabel('Chave do serviço')).toHaveCount(0)
+  await snap(page, info, 'casa-tecnicos-desligados')
+  await page.getByRole('link', { name: 'Adicionar Real-Debrid' }).click()
+  await expect(heading(page)).toHaveText('Real-Debrid')
+  const section = page.getByRole('main')
+  await reactHydrated(section.getByLabel('Chave do serviço'))
   await section
     .getByRole('combobox', { name: 'Serviço' })
     .selectOption('torbox')
   await section.getByLabel('Chave do serviço').fill('fake-tv-debrid-token')
   await section.getByRole('button', { name: 'Salvar serviço e chave' }).click()
   await expect(notice(page)).toHaveText('Serviço de debrid salvo.')
+  await expect(heading(page)).toHaveText('TorBox')
   await expect(section).toContainText('TorBox configurado em')
   // TorBox took the key on save, and its badge fills in after the page (#2134).
   await expect(section.locator('[data-service-status]')).toHaveText(
     'TorBox ativo: conta casa-e2e, premium até 20 fev 2027.',
   )
   await expect(section).not.toContainText('fake-tv-debrid-token')
-  await expect(section.getByLabel('Chave do serviço')).toHaveValue('')
   await snap(page, info, 'casa-debrid-configurado')
-  // Opened again, the form picks the saved service, and its link follows.
+  // Opened again, the form waits to be asked for, picks the saved service,
+  // and its link follows.
   await page.reload()
+  await expect(section.getByLabel('Chave do serviço')).toBeHidden()
+  await section.getByText('Trocar serviço ou chave').click()
+  await expect(section.getByLabel('Chave do serviço')).toHaveValue('')
   await expect(section.getByRole('combobox', { name: 'Serviço' })).toHaveValue(
     'torbox',
   )
@@ -218,16 +228,15 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
 
   await section.getByRole('button', { name: 'Remover chave' }).click()
   await expect(notice(page)).toHaveText('Chave do serviço removida.')
-  await expect(section).not.toContainText('TorBox configurado em')
-  await snap(page, info, 'casa-debrid-removido')
-  await section
-    .getByRole('combobox', { name: 'Serviço' })
-    .selectOption('real-debrid')
+  // Removed, it is a line of the list again.
+  await expect(heading(page)).toHaveText('Ajustes técnicos')
+  await page.getByRole('link', { name: 'Adicionar Real-Debrid' }).click()
+  await reactHydrated(section.getByLabel('Chave do serviço'))
   await section.getByLabel('Chave do serviço').fill('fixture-token')
   await section.getByRole('button', { name: 'Salvar serviço e chave' }).click()
   await expect(section).toContainText('Falta verificar')
   await snap(page, info, 'casa-debrid-verificar', section)
-  // A check inside its section, never the Casa's velvet (#2731).
+  // A check inside its page, never the Casa's velvet (#2731).
   await expect(
     section.getByRole('button', {
       name: 'Verificar chave e ativar o Real-Debrid',
@@ -242,6 +251,9 @@ test('a Casa keeps its debrid key write-only and lets a Dono replace or remove i
     .click()
   await expect(section).toContainText('Conta Premium confirmada')
   await expect(section).not.toContainText('fixture-token')
+  await expect(
+    section.getByRole('button', { name: 'Desativar o Real-Debrid' }),
+  ).toBeVisible()
   await snap(page, info, 'real-debrid', section)
 })
 
@@ -272,7 +284,7 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await snap(page, info, 'casa-padroes')
 
   await page.goto('/sessoes/nova')
-  await reactHydrated(page.getByRole('form', { name: 'Pedir filme' }))
+  await reactHydrated(page.getByRole('form', { name: 'O que assistir?' }))
   // The Casa is at the top of "Quem vai assistir?" (#1156).
   const casa = page
     .getByRole('region', { name: 'Quem vai assistir?' })
@@ -296,7 +308,11 @@ test('a Casa’s Padrões fill Nova Sessão, and the Session opens from the Casa
   await expect(
     page.getByText(`${name} preencheu o pedido.`, { exact: false }),
   ).toBeVisible()
-  await expect(casa).toContainText(`Começando da ${name} · leve · até 1h40`)
+  await expect(
+    page
+      .getByRole('region', { name: 'Quem vai assistir?' })
+      .getByText(`Começando da ${name} · leve · até 1h40`, { exact: false }),
+  ).toBeVisible()
   await expect(page.getByRole('checkbox', { name: other })).toBeChecked()
   await expect(
     // The Clima puxa: the step's hidden box (#1580).
@@ -345,10 +361,10 @@ test('a Casa with no Sessão says why and opens Nova Sessão from the Casa', asy
   const slug = await newCasa(page, name, [other])
   const history = page.getByRole('region', { name: 'Sessões da Casa' })
   await expect(history).toContainText(
-    'só aparece aqui se você pedir o filme pela Casa',
+    'só aparece aqui se você marcar a Casa em “O que assistir?”',
   )
   await snap(page, info, 'casa-sem-sessoes')
-  await history.getByRole('link', { name: 'Pedir filme' }).click()
+  await history.getByRole('link', { name: 'O que assistir?' }).click()
   await expect(page).toHaveURL(new RegExp(`/sessoes/nova\\?casa=${slug}$`))
   // Filled from the Casa, the page opens on the summary (#1480).
   await expect(
@@ -425,8 +441,12 @@ test('the TV QR survives Google login and the Casa can disconnect the TV', async
     })
   expect((await profiles()).status()).toBe(200)
   await snap(page, info, 'tv-connected')
-  await page.getByRole('button', { name: 'Desconectar aparelho' }).click()
-  await expect(notice(page)).toHaveText('TV desconectada.')
+  await page
+    .getByRole('region', { name: 'Aparelhos' })
+    .getByRole('link', { name: /^Aparelho/ })
+    .click()
+  await page.getByRole('button', { name: 'Desconectar', exact: true }).click()
+  await expect(notice(page)).toHaveText('Aparelho desconectado.')
   expect((await profiles()).status()).toBe(401)
 })
 
@@ -462,20 +482,20 @@ test('a Casa keeps its DeepL key write-only and lets a Dono remove it (#1944)', 
     [],
   )
   await openTechnical(page)
-  const section = page.getByRole('region', { name: 'Tradução de legendas' })
-  await expect(section).toContainText('com o DeepL Free desta Casa')
-  await unfold(section)
-  // A key DeepL refuses is not kept (#2133).
-  await reactHydrated(section.getByLabel('Chave do DeepL (API Free)'))
-  await section.getByLabel('Chave do DeepL (API Free)').fill('wrong-key:fx')
+  await page.getByRole('link', { name: 'Adicionar DeepL' }).click()
+  const section = page.getByRole('main')
+  const key = section.getByLabel('Chave do DeepL (API Free)')
+  await reactHydrated(key)
+  await key.fill('wrong-key:fx')
   await section.getByRole('button', { name: 'Salvar chave do DeepL' }).click()
+  // A key DeepL refuses is not kept (#2133), and its form stays, with why.
   await expect(page.getByRole('alert')).toContainText(
     'O DeepL recusou essa chave.',
   )
+  await expect(heading(page)).toHaveText('DeepL')
   await expect(section).not.toContainText('Chave do DeepL salva em')
-  await section
-    .getByLabel('Chave do DeepL (API Free)')
-    .fill('fake-e2e-deepl-key:fx')
+  await snap(page, info, 'casa-deepl-recusado')
+  await key.fill('fake-e2e-deepl-key:fx')
   await section.getByRole('button', { name: 'Salvar chave do DeepL' }).click()
   await expect(notice(page)).toHaveText('Chave do DeepL salva.')
   await expect(section).toContainText('Chave do DeepL salva em')
@@ -483,7 +503,8 @@ test('a Casa keeps its DeepL key write-only and lets a Dono remove it (#1944)', 
     'Chave ativa: 1.234 de 500.000 caracteres usados neste mês.',
   )
   await expect(section).not.toContainText('fake-e2e-deepl-key')
-  await expect(section.getByLabel('Chave do DeepL (API Free)')).toHaveValue('')
+  await expect(key).toBeHidden()
+  await expect(key).toHaveValue('')
   await snap(page, info, 'casa-deepl-configurado')
   expect(
     await engineRun((engine) => engine.run(householdDeeplKey(slug)), {
@@ -493,7 +514,9 @@ test('a Casa keeps its DeepL key write-only and lets a Dono remove it (#1944)', 
 
   await section.getByRole('button', { name: 'Remover chave do DeepL' }).click()
   await expect(notice(page)).toHaveText('Chave do DeepL removida.')
-  await expect(section).not.toContainText('Chave do DeepL salva em')
+  await expect(
+    page.getByRole('link', { name: 'Adicionar DeepL' }),
+  ).toBeVisible()
 })
 
 test('a Dono links the Casa OpenSubtitles account and unlinks it; a login that cannot be checked is not kept', async ({
@@ -505,18 +528,20 @@ test('a Dono links the Casa OpenSubtitles account and unlinks it; a login that c
     [],
   )
   await openTechnical(page)
-  const section = page.getByRole('region', {
-    name: 'Legendas do OpenSubtitles',
-  })
-  await unfold(section)
-  await reactHydrated(section.getByLabel('Usuário do OpenSubtitles'))
-  await section.getByLabel('Usuário do OpenSubtitles').fill('casa-e2e')
+  await page.getByRole('link', { name: 'Adicionar OpenSubtitles' }).click()
+  const section = page.getByRole('main')
+  const username = section.getByLabel('Usuário do OpenSubtitles')
+  await reactHydrated(username)
+  await username.fill('casa-e2e')
   await section.getByLabel('Senha').fill('fake-e2e-password')
   await section.getByRole('button', { name: 'Ligar conta' }).click()
-  // The e2e server has no OpenSubtitles key, so the login cannot be checked.
+  // The e2e server has no OpenSubtitles key, so the login cannot be checked:
+  // the form stays, with why and the name she typed, never the password.
   await expect(page.getByRole('alert')).toContainText(
     'O OpenSubtitles não respondeu agora.',
   )
+  await expect(username).toHaveValue('casa-e2e')
+  await expect(section.getByLabel('Senha')).toHaveValue('')
   await expect(section).not.toContainText('ligada em')
 
   await engineRun(
@@ -531,7 +556,11 @@ test('a Dono links the Casa OpenSubtitles account and unlinks it; a login that c
       ),
     { FILMES_DEBRID_CHAVE: 'e2e-debrid-encryption-key' },
   )
-  await page.reload()
+  // The service's old address, on the list and on the Casa's first page.
+  for (const old of ['?ajustes=tecnicos#opensubtitles', '#opensubtitles']) {
+    await page.goto(`/casas/${slug}${old}`)
+    await expect(page).toHaveURL(`/casas/${slug}?ajustes=opensubtitles`)
+  }
   await expect(section).toContainText('Conta casa-e2e ligada em')
   await expect(section).not.toContainText('fake-e2e-password')
   // The live status fills in after the page opens (#2132); with no
@@ -542,61 +571,78 @@ test('a Dono links the Casa OpenSubtitles account and unlinks it; a login that c
   await snap(page, info, 'casa-opensubtitles-ligada')
   await section.getByRole('button', { name: 'Desligar conta' }).click()
   await expect(notice(page)).toHaveText('Conta do OpenSubtitles desligada.')
-  await expect(section).not.toContainText('ligada em')
+  await expect(
+    page.getByRole('link', { name: 'Adicionar OpenSubtitles' }),
+  ).toBeVisible()
 })
 
-test('each service section links to the service’s site, and the debrid link follows the service picked (#2131)', async ({
+test('Limpar lists the devices unused for 30 days, then disconnects those alone', async ({
   page,
 }, info) => {
-  await newCasa(
+  const slug = await newCasa(
+    page,
+    `Limpar ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
+    [],
+  )
+  const pair = (name: string, day: string) =>
+    engineRun(
+      async (engine) => {
+        const paired = await engine.run(pairTv(slug), { owner: 'bruno' })
+        if (paired.exitCode !== 0) return paired
+        const { deviceToken } = paired.output
+        await engine.run(nameDevice(deviceToken, name))
+        await engine.run(openDevice(deviceToken))
+        return paired
+      },
+      { FILMES_HOJE: day },
+    )
+  await pair('Celular antigo', '2026-10-01')
+  await pair('Celular novo', '2026-11-19')
+  await openTechnical(page)
+  const devices = page.getByRole('region', { name: 'Aparelhos' })
+  await expect(devices.getByRole('link', { name: /^Celular/ })).toHaveCount(2)
+  await devices.getByText('Limpar').click()
+  await expect(devices.locator('details')).toContainText('Celular antigo')
+  await expect(devices.locator('details')).not.toContainText('Celular novo')
+  await snap(page, info, 'casa-limpar')
+  await devices.getByRole('button', { name: 'Desconectar 1 aparelho' }).click()
+  await expect(notice(page)).toHaveText('Aparelhos sem uso desconectados.')
+  await expect(devices.getByRole('link', { name: /^Celular/ })).toHaveText(
+    /Celular novo/,
+  )
+  await expect(devices.getByText('Limpar')).toHaveCount(0)
+})
+
+test('each service links to its own site, and the debrid link follows the service picked (#2131)', async ({
+  page,
+}, info) => {
+  const slug = await newCasa(
     page,
     `Links ${info.project.name}${info.retry > 0 ? ` ${info.retry}` : ''}`,
     [],
   )
-  await openTechnical(page)
-  for (const name of [
-    'Legendas do OpenSubtitles',
-    'Tradução de legendas',
-    'Serviço de debrid',
-  ])
-    await unfold(page.getByRole('region', { name }))
-  const outside = async (
-    region: string,
-    name: string,
-    href: string | RegExp,
-  ) => {
-    const link = page
-      .getByRole('region', { name: region })
-      .getByRole('link', { name })
+  const outside = async (name: string, href: string | RegExp) => {
+    const link = page.getByRole('main').getByRole('link', { name })
     await expect(link).toHaveAttribute('href', href)
     await expect(link).toHaveAttribute('target', '_blank')
   }
+  const open = (service: string) =>
+    page.goto(`/casas/${slug}?ajustes=${service}`)
+  await open('opensubtitles')
   await outside(
-    'Legendas do OpenSubtitles',
     'Criar conta no OpenSubtitles.com',
     /^https:\/\/www\.opensubtitles\.com\//,
   )
+  await open('deepl')
+  await outside('Criar conta no DeepL API Free', /^https:\/\/www\.deepl\.com\//)
+  await outside('Ver sua chave no DeepL', /^https:\/\/www\.deepl\.com\//)
+  await open('debrid')
   await outside(
-    'Tradução de legendas',
-    'Criar conta no DeepL API Free',
-    /^https:\/\/www\.deepl\.com\//,
-  )
-  await outside(
-    'Tradução de legendas',
-    'Ver sua chave no DeepL',
-    /^https:\/\/www\.deepl\.com\//,
-  )
-  const debrid = page.getByRole('region', { name: 'Serviço de debrid' })
-  await outside(
-    'Serviço de debrid',
     'Pegar a chave no Real-Debrid',
     'https://real-debrid.com/apitoken',
   )
-  await reactHydrated(debrid.getByRole('combobox', { name: 'Serviço' }))
-  await debrid.getByRole('combobox', { name: 'Serviço' }).selectOption('torbox')
-  await outside(
-    'Serviço de debrid',
-    'Pegar a chave no TorBox',
-    /^https:\/\/torbox\.app\//,
-  )
+  const service = page.getByRole('combobox', { name: 'Serviço' })
+  await reactHydrated(service)
+  await service.selectOption('torbox')
+  await outside('Pegar a chave no TorBox', /^https:\/\/torbox\.app\//)
 })

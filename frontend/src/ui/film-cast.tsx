@@ -1,5 +1,6 @@
 import type { CastMember } from '@filmes/engine'
-import { initialsOf, personHref } from './ficha-words'
+import { initialsOf } from '@filmes/finder/words'
+import { personHref } from './ficha-words'
 import { AppLink } from './ds/button'
 
 // Elenco, a tab of a title's page (#2975): every face at once, in as many columns as fit, never a row to drag.

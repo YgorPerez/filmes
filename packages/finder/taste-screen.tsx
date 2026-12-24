@@ -2,7 +2,7 @@
 // said and whom she agrees with, on one page. Her Notas and a new Veto have a page each, with the search; a title opens
 // with its Nota, its Veto and whether it is a Favorito.
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
-import { BackHandler, Platform, View } from 'react-native'
+import { Platform, View } from 'react-native'
 import { NotOpened } from './not-opened'
 import { Choice } from './access'
 import { Artwork } from './cinema'
@@ -20,6 +20,7 @@ import { Busy, Failed } from './social-parts'
 import { StarScale } from './star-scale'
 import { TASTE_GROUPS, TASTE_WORDS } from './taste-words'
 import { Text } from './ui/text'
+import { usePageBack } from './use-page-back'
 
 type Client = Pick<ReturnType<typeof finderClient>, 'tasteView' | 'search'>
 type Title = { target: string; title: string; poster?: string | null }
@@ -196,14 +197,7 @@ export function TasteScreen({
   const inside = selected !== undefined || page !== 'taste'
   // A title goes back to the page that opened it, and that one to Meu gosto.
   const leave = () => open(selected ? page : 'taste')
-  useEffect(() => {
-    if (!inside) return
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      leave()
-      return true
-    })
-    return () => listener.remove()
-  })
+  usePageBack(inside, leave)
   const from = selected ? PAGE_TITLES[page] : TASTE_WORDS.title
   if (retry && !view) return <NotOpened again={taste.again} />
   return (
@@ -448,8 +442,8 @@ function Titles({
           <SearchField
             television={television}
             field={{
-              label: 'Filme ou série',
-              placeholder: 'Filme ou série',
+              label: 'Filme, série ou anime',
+              placeholder: 'Filme, série ou anime',
               value: query,
               change: setQuery,
               search,
@@ -462,7 +456,9 @@ function Titles({
       </View>
       {rows.length === 0 && (
         <Text className={muted}>
-          {results ? 'Nenhum título encontrado.' : 'Busque um filme ou série.'}
+          {results
+            ? 'Nenhum título encontrado.'
+            : 'Busque um filme, série ou anime.'}
         </Text>
       )}
       {rows.length > 0 && (

@@ -13,7 +13,7 @@ import { NOTHING, shelfOf, type FilmPick } from './film-pick'
 import { FEEDBACK } from './request-summary'
 
 // What they watched, on Contar como foi (#2958, map #2937 D30): the Cartaz's films as posters, then the ones that left
-// it, "Outro filme" and "Não vimos nada". A tap folds the posters into the film chosen, so the stars come right under
+// it, "Outro título" and "Não vimos nada". A tap folds the posters into the film chosen, so the stars come right under
 // it; Trocar brings them back.
 
 /** The film as its poster shows it. */

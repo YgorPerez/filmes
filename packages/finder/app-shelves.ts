@@ -27,7 +27,7 @@ export async function shelfFor(viewers: Profile[], chooser: Profile) {
   const shelf = (viewers.length === 1
     ? await client.shelf(people[0])
     : await groupHome(people, chooser.person)) ?? {
-    title: 'Sem filmes nas Prateleiras',
+    title: 'Sem títulos nas Prateleiras',
     films: [],
   }
   if (!device.television) lastShelves.remember(people, chooser.person, shelf)

@@ -43,11 +43,12 @@ export function appFailures(call: Call, guest: () => boolean) {
 /** "Relatar problema" (#2931) of the page she is on. The sheet is the
  * device's own (ReportSheet.kt), the same the player opens, so it can take a
  * picture of the page under it. `child`: one only the page knows, on a Link
- * da Sessão. */
+ * da Sessão. `secret`: the page shows the Casa's password or its link
+ * (#3206), so the sheet takes no picture of it. */
 export function reportPage(
   call: Call,
   { route, film, watchers, guest }: AppPlace,
-  said: { title?: string; child?: boolean } = {},
+  said: { title?: string; child?: boolean; secret?: boolean } = {},
 ) {
   const report: Failure = { operation: 'page', code: 'reported', route, film }
   void call(

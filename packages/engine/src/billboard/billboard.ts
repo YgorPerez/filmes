@@ -1,3 +1,4 @@
+import { animeOf } from '../catalog/title-kind.ts'
 import { presenteName } from '../sessions/history.ts'
 import {
   likedLine,
@@ -1144,6 +1145,7 @@ const filmCard = (
       id: film.id,
       title: header.title,
       originalTitle: header.originalTitle,
+      ...animeOf(header),
       new: pyTruthy(recorded?.get('new') ?? false),
       bet: pyTruthy(recorded?.get('bet') ?? false),
       ...(isCautiousBet(recorded) && {
@@ -1160,7 +1162,11 @@ const filmCard = (
       votesText: votesText(header.imdbVotes),
       chips,
       ...(isShow && {
-        show: showLine(input.seasons.get(row.id) ?? 0, row.runtimeMinutes),
+        show: showLine(
+          input.seasons.get(row.id) ?? 0,
+          row.runtimeMinutes,
+          row.anime,
+        ),
       }),
       ...recordedLines(recorded),
       ...childRatingOfFilm(film),
@@ -1430,6 +1436,9 @@ export const billboardModel = (
           ...(storedKind(front.get('context')) === 'show' && {
             kind: 'show' as const,
           }),
+          ...(mappings(get(front.get('context'), 'constraints')).some(
+            (item) => get(item, 'name') === 'anime',
+          ) && { anime: true as const }),
           ...(typeof front.get('household') === 'string' && {
             household: front.get('household') as string,
           }),

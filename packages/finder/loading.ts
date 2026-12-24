@@ -13,6 +13,10 @@ type Screen = {
   search?: unknown
   tab?: Tab
   shell?: unknown
+  /** A title on the shelf screen, and the page she opened it from. */
+  film?: unknown
+  from?: unknown
+  fromSession?: unknown
 }
 
 /** The page on its way, in place of the content. */
@@ -51,7 +55,11 @@ const TABS: Readonly<Record<string, Tab>> = {
 
 /** The tab a screen lights; none on a screen without the shell. */
 export function screenTab(screen: Screen): Tab | undefined {
-  if (screen.kind === 'shelf') return screen.search ? 'explore' : 'today'
+  if (screen.kind === 'shelf') {
+    if (screen.film && screen.fromSession) return 'sessions'
+    if (screen.film && screen.from) return screenTab(screen.from as Screen)
+    return screen.search ? 'explore' : 'today'
+  }
   // An error keeps the tab of the page that failed (#2170).
   if (screen.kind === 'start' || screen.kind === 'error') return screen.tab
   return TABS[screen.kind]
@@ -72,18 +80,18 @@ export function shellAfter<S extends Screen>(
 }
 
 /** Where her shell shows its tabs (#2170): the phone's bar on every page
- * that lights a tab, and the TV's rail on every one but Início, whose own
- * menu is the rail. */
+ * that lights a tab, and the TV's one menu (`rail`) on every one, Início
+ * included (#3327), but O que assistir? (`ask`), whose pane stands there. */
 export function shellChrome({
   tab,
   television,
-  catalog,
+  ask,
 }: {
   tab: Tab | undefined | false
   television: boolean
-  catalog: boolean
+  ask: boolean
 }) {
-  return { tabs: !!tab && !television, rail: !!tab && television && !catalog }
+  return { tabs: !!tab && !television, rail: !!tab && television && !ask }
 }
 
 /** The loading screen for a page opened from `current`: the tab she tapped,

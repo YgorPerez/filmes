@@ -39,18 +39,19 @@ export function sessionsPage(
   )
 }
 
-/** Pedir filme (#2956); the Sessão it opens goes back past it. */
+/** O que assistir? (#2956); the Sessão it opens goes back past it. */
 export function askPage(app: App, screen: Extract<Screen, { kind: 'ask' }>) {
-  const { back, setScreen } = app
+  const { back, report, setScreen } = app
   return (
     <AskScreen
+      report={() => report()}
       tv={device.television}
       access={screen.access}
       profiles={screen.back.profiles.filter((p) => !p.locked)}
       viewers={screen.back.viewers.map((v) => v.person)}
       chosen={screen.back.chooser.person}
       back={back}
-      picks={screen.picks}
+      start={screen.start}
       backLabel={
         screen.list ? 'Sessões' : (screen.back.film?.title ?? 'Início')
       }
@@ -64,7 +65,7 @@ export function sessionPage(
   app: App,
   screen: Extract<Screen, { kind: 'session' }>,
 ) {
-  const { back, cardWidth, setScreen } = app
+  const { back, cardWidth, report, setScreen, setStage } = app
   return (
     <SessionScreen
       practiced={hasPracticed()}
@@ -78,6 +79,8 @@ export function sessionPage(
       }
       posterWidth={cardWidth}
       originCard={screen.originCard}
+      stage={setStage}
+      report={() => report()}
       open={(card) =>
         setScreen({
           ...screen.back,

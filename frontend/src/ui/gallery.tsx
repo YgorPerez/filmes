@@ -1,10 +1,5 @@
 import { stateWord } from '@filmes/finder/filter-cycle'
-import {
-  KIND_WORDS,
-  kindFields,
-  kindSlot,
-  singleKind,
-} from '@filmes/finder/kind-choices'
+import { kindFields, singleKind } from '@filmes/finder/kind-choices'
 import { cardLabel } from '@filmes/finder/home'
 import { titlePath } from '#/content/paths'
 import { TitleSearch } from '@filmes/finder/title-search'
@@ -31,8 +26,8 @@ import {
   searchOnly,
   LIST_GROUPS,
   type ListState,
-  newSessionLike,
   type NominationSession,
+  similarPath,
 } from '#/content/gallery-search'
 import { useSorts, useVisitorSignIn } from './visitor-sign-in'
 import { VisitorActions } from './open-page'
@@ -42,6 +37,7 @@ import {
   type Nominations,
   type SendNominate,
   listGroups,
+  titleWords,
 } from './gallery-query'
 import { AppLink, Button, IconButton } from './ds/button'
 import {
@@ -388,10 +384,10 @@ const GalleryPanel = lazy(async () => ({
 }))
 
 // The Galeria's Indicação (#567): in a poster's ⋯ menu, one row per open Session where she is a Presente, which
-// nominates the film for it (#506); with no open Session, "Pedir algo parecido", the form with the Parecido filled
+// nominates the film for it (#506); with no open Session, "O que assistir parecido com este?", the form with the Parecido filled
 // (#473).
 
-/** The menu's rows: a Session each, or "Pedir algo parecido". */
+/** The menu's rows: a Session each, or "O que assistir parecido com este?". */
 function NominateRows({
   film,
   sessions,
@@ -404,8 +400,8 @@ function NominateRows({
 }) {
   if (sessions.length === 0)
     return (
-      <AppLink href={newSessionLike(film.id)} className={CARD_ACTION}>
-        {GALLERY.newSessionLike}
+      <AppLink href={similarPath(film)} className={CARD_ACTION}>
+        {EXPLORE_WORDS.similar[film.anime ? 'anime' : (film.kind ?? 'film')]}
       </AppLink>
     )
   if (!onNominate) return null
@@ -671,32 +667,6 @@ export function useTitleSearch(
 // stays. The bar that sticks takes the whole width, on the canvas, so the
 // posters pass under it.
 
-/** The words of the page's kind: films, Séries de TV (#531), or titles
- * where the kinds on mix both (#2713, #3172). */
-const wordsOf = (search: GallerySearch) => {
-  const kind = singleKind(search)
-  if (kind === 'serie')
-    return {
-      list: KIND_WORDS.serie,
-      more: GALLERY.moreShows,
-      empty: GALLERY.showsEmpty,
-      emptyHint: GALLERY.showsEmptyHint,
-    }
-  if (kind === 'filme')
-    return {
-      list: KIND_WORDS.filme,
-      more: GALLERY.more,
-      empty: GALLERY.empty,
-      emptyHint: GALLERY.emptyHint,
-    }
-  return {
-    list: kindSlot(search) === 'anime' ? KIND_WORDS.anime : GALLERY.titles,
-    more: GALLERY.moreTitles,
-    empty: GALLERY.titlesEmpty,
-    emptyHint: GALLERY.emptyHint,
-  }
-}
-
 /** The anchor of the `n`th poster, from 1: the focus after "Mais filmes". */
 const posterAnchor = (n: number) => `filme-${n}`
 
@@ -848,7 +818,7 @@ function Empty({
   stopped: boolean
   go?: (next: GallerySearch) => void
 }) {
-  const words = wordsOf(search)
+  const words = titleWords(search)
   // A search with filters on, nothing left: the search alone (#1478).
   const searched = search.q !== undefined && filtersOn(search) > 0 && !stopped
   // With no filter to drop, what leaves nothing is the kinds (#3172).
@@ -988,7 +958,7 @@ type ResultsProps = {
 function Results({ gallery, search, go, more }: ResultsProps) {
   const [focusOn, setFocusOn] = useState<number | null>(null)
   const stopped = gallery.streaming?.stopped === true
-  const words = wordsOf(search)
+  const words = titleWords(search)
   // Scrolling asks for the next page, but not past a streaming page that
   // stopped at the reach (each looks up 200 films), nor again after one
   // that failed: those wait for the button.
@@ -1302,7 +1272,7 @@ export function GalleryScreen({
       >
         <div className="flex flex-col gap-3 min-[560px]:gap-4">
           {pending ? (
-            <PendingResults label={wordsOf(search).list} />
+            <PendingResults label={titleWords(search).list} />
           ) : (
             <Results
               gallery={gallery}

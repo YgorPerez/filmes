@@ -1,20 +1,30 @@
 // Estatísticas for the signed-in phone and the TV's active profile (#2367).
+import { visibleTo } from './finder-stats'
+import { STATS_KIND_PARAM, type StatsKind } from '@filmes/finder/stats-kind'
 import {
   listHouseholds,
   yearsInReview,
-  compareStats,
-  readVisiblePeople,
   type Engine,
   type GroupStats,
   type PersonStats,
 } from '@filmes/engine'
 import {
+  comparePage,
   groupYearInReviewPage,
   yearInReviewPage,
   statsPage,
   groupStatsView,
 } from './stats'
 import type { ChosenFilm } from '@filmes/finder/personal-stats'
+import {
+  compareSideOf,
+  groupReviewValuesOf,
+  groupValuesOf,
+  pairValuesOf,
+  personIn,
+  reviewValuesOf,
+  statsPerson,
+} from '#/content/stats-values'
 import {
   householdYearInReviewPath,
   publicYearInReviewPath,
@@ -74,12 +84,32 @@ function choiceOf({ film, title, date, session }: ChosenFilm): ChosenFilm {
   return { film, title, date, session }
 }
 
+/** Whom the one who looks may see here: on a TV, only the profiles that are
+ * open. Null when the engine cannot say. */
+async function namesFor(engine: Engine, allowed?: ReadonlySet<string>) {
+  const visible = await visibleTo(engine, allowed)
+  return visible && new Map(visible.map(({ slug, name }) => [slug, name]))
+}
+
+/** What a device draws of several (#3196): who it may not name is no one's
+ * line, and what each one said of a film stays on the server. */
+const shownTo = (
+  names: ReadonlyMap<string, string>,
+  covers: Readonly<Record<string, string | null>>,
+  viewer?: string,
+) => ({
+  personOf: personIn(Object.fromEntries(names), viewer),
+  covers,
+  reactions: false,
+})
+
 export async function readHouseholdPeriod(
   engine: Engine,
   self: string,
   household: string,
   year: number | null,
   review: boolean,
+  allowed?: ReadonlySet<string>,
 ): Promise<HouseholdReview | HouseholdStats | 'unknown' | null> {
   const as = { owner: self }
   const who = { household }
@@ -89,6 +119,8 @@ export async function readHouseholdPeriod(
   const home = listed.output.households.find((h) => h.household === household)
   if (!home) return 'unknown'
   const name = home.name
+  const names = await namesFor(engine, allowed)
+  if (!names) return null
   if (review) {
     if (year === null) return 'unknown'
     const page = await groupYearInReviewPage(engine, who, year, self)
@@ -105,6 +137,8 @@ export async function readHouseholdPeriod(
       mostLiked: mostLiked && choiceOf(mostLiked),
       mostDivided: mostDivided && choiceOf(mostDivided),
       sharePath: householdYearInReviewPath(household, year),
+      values: groupReviewValuesOf(page.review, shownTo(names, page.covers)),
+      years: page.reviewYears,
     }
   }
   const page = await groupStatsView(
@@ -122,21 +156,27 @@ export async function readHouseholdPeriod(
     sessions,
     withFeedback,
     chosen: chosen.map(choiceOf),
+    values: groupValuesOf(page.stats, shownTo(names, page.covers)),
   }
 }
 
-/** Without a Conta an unlocked TV profile has no Perfil address to share. */
+/** The story of `kind`. An app from before #3323 names none: it reads the
+ * films', and shares the one address its QR takes. Without a Conta an
+ * unlocked TV profile has no Perfil address to share. */
 export async function readReview(
   engine: Engine,
   accountOwner: string | null,
   person: string,
   year: number,
   name: string,
+  asked: StatsKind | null,
 ): Promise<PersonalReview | 'unknown' | null> {
+  const kind = asked ?? 'films'
   const page = await yearInReviewPage(
     engine,
     person,
     year,
+    kind,
     accountOwner ?? person,
   )
   if (!page || page === 'unknown') return page
@@ -160,8 +200,12 @@ export async function readReview(
     })),
     sessions,
     favouriteChoice: favouriteChoice && choiceOf(favouriteChoice),
+    values: reviewValuesOf(page.review, page.covers),
+    kind,
     ...(person === accountOwner && {
-      sharePath: publicYearInReviewPath(person, year, 'all'),
+      // The TVs draw a QR of an address with its kind only (`siteQr`,
+      // PairingScreen.kt).
+      sharePath: `${publicYearInReviewPath(person, year)}?tipo=${STATS_KIND_PARAM[asked ?? 'all']}`,
     }),
   }
 }
@@ -231,26 +275,32 @@ export async function readPersonalStats(
   year: number | null,
   selection: string | null,
   allowed?: ReadonlySet<string>,
-  review = false,
+  /** Of a Retrospectiva: the kind it tells. */
+  review: { readonly kind: StatsKind | null } | null = null,
   pairedHousehold?: string,
 ): Promise<PersonalStats | PersonalReview | 'unknown' | null> {
-  const visible = await engine.run(readVisiblePeople)
-  if (visible.exitCode !== 0) return null
-  const people = visible.output
-    .filter((p) => !allowed || allowed.has(p.slug))
-    .map(({ slug, name }) => ({ slug, name }))
+  const names = await namesFor(engine, allowed)
+  if (!names) return null
+  const people = [...names].map(([slug, name]) => ({ slug, name }))
   const selected = [
     ...new Set(selection === null ? [self] : selection.split(',')),
   ]
-  const names = new Map(people.map((p) => [p.slug, p.name]))
   if (selected.some((slug) => !names.has(slug))) return 'unknown'
   if (review) {
     const person = selected[0]
     if (!person || selected.length !== 1 || year === null) return 'unknown'
-    return readReview(engine, self, person, year, names.get(person)!)
+    return readReview(
+      engine,
+      self,
+      person,
+      year,
+      names.get(person)!,
+      review.kind,
+    )
   }
   const period = year === null ? 'all' : { year }
   const pages = []
+  const sides = []
   for (const person of selected) {
     const result = await statsPage(engine, person, year)
     if (!result || result === 'unknown') return result
@@ -258,6 +308,14 @@ export async function readPersonalStats(
       ...personalStatsOf(result.stats, year),
       name: names.get(person)!,
     })
+    const { totals, crew, ...taste } = result.stats
+    sides.push(
+      compareSideOf(statsPerson(person, names.get(person)!, self), {
+        ...taste,
+        films: totals.films,
+        directors: crew.directors,
+      }),
+    )
   }
   const stats = comparedPages(pages, people, selected)
   if (!stats) return 'unknown'
@@ -270,12 +328,15 @@ export async function readPersonalStats(
     )
     if (!result || result === 'unknown') return result
     stats.group = groupOf(result.stats, names)
+    stats.together = {
+      group: groupValuesOf(result.stats, shownTo(names, result.covers, self)),
+      compare: { sides, pair: null },
+    }
     if (year === null && selected.length === 2) {
-      const pair = await engine.run(
-        compareStats({ a: selected[0]!, b: selected[1]! }),
-      )
-      if (pair.exitCode !== 0) return null
-      const { bothSeen, shared, agreement, minShared } = pair.output
+      const pair = await comparePage(engine, selected[0]!, selected[1]!)
+      if (!pair || pair === 'unknown') return null
+      const { bothSeen, shared, agreement, minShared } = pair
+      stats.together.compare = { sides, pair: pairValuesOf(pair, pair.covers) }
       stats.comparison = { bothSeen, shared, agreement, minShared }
     }
   }

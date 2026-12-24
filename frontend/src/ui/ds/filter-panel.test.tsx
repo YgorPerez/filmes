@@ -48,7 +48,8 @@ describe('Filtros', () => {
   const tap = (name: string | RegExp) => userEvent.click(button(name))
 
   it('says each chip’s own state, and explains the taps until one is excluded', async () => {
-    const hint = 'Um toque inclui, outro exclui, o terceiro tira.'
+    const hint =
+      'Toque uma vez para querer, duas para evitar, três para limpar.'
     open()
     expect(dialog().getByText(hint)).toBeTruthy()
     await tap('Drama')

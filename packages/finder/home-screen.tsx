@@ -30,14 +30,10 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
     navigation,
     offline,
     open,
-    saveOffset,
-    selected,
-    selectedRow,
+    place,
     setScreen,
     setSelected,
-    setSelectedRow,
     setUnanswered,
-    shelfOffset,
     shelves,
     skip,
     skipped,
@@ -45,6 +41,9 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
     verifiedPerson,
   } = app
   const { shelf } = screen
+  const menu = navigation(screen)
+  const go = (id: string) =>
+    menu.find((item) => 'id' in item && item.id === id)?.go
   const { primary, attendees, view } = shelfPlay(app, screen)
   const shelfKey = pageKey(
     'prateleiras',
@@ -149,11 +148,8 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
             ? () => skip((current) => [...current, screen.chooser.person])
             : undefined
         }
-        offset={shelfOffset}
-        saveOffset={saveOffset}
-        selectedRow={selected ? selectedRow : undefined}
-        resume={(item, row) => {
-          setSelectedRow(row)
+        place={place}
+        resume={(item) => {
           homeResume.mark(item.id)
           view(
             item.id,
@@ -163,15 +159,14 @@ export function homePage(app: App, screen: ShelfScreen, frame: PageFrame) {
           )
         }}
         shelf={shelf}
-        selected={selected}
         tv={device.television}
         marks={marks}
-        select={(item, row) => {
-          setSelectedRow(row)
+        select={(item) => {
           setSelected(item.id)
           setScreen({ ...screen, film: item })
         }}
-        menu={navigation(screen)}
+        explore={() => go('explore')?.()}
+        toTell={go('sessions')}
       />
     </>
   )

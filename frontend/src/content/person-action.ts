@@ -558,15 +558,9 @@ const dropKeeper: Reader = (form) => {
 /** The most Favoritos a Pessoa has, as the engine's `FAVORITES_MAX`. */
 export const FAVORITES_MAX = 4
 
-/** Her Favoritos (#660): `filmes`, the list in its new order, and with
- * `adicionar` the film of the add form (`filme`) at the end. */
+/** Her Favoritos (#660): `filmes`, the whole list in its new order. */
 const favorites: Reader = (form) => {
   const films = (form.films?.trim() || '').split(',').filter(Boolean)
-  if (form.add?.trim()) {
-    const film = form.film?.trim() || undefined
-    if (film === undefined) return null
-    films.push(film)
-  }
   if (films.length > FAVORITES_MAX) return null
   return films.every((film) => /^tt\d+$/.test(film))
     ? { kind: 'favorites', films }
@@ -665,12 +659,6 @@ const PROBLEMS: Partial<
     form.remove?.trim() || form.year?.trim()
       ? null
       : { field: 'ano', problem: 'required' },
-  favoritos: (form) => {
-    if (!form.add?.trim()) return null
-    const film = form.film?.trim() || undefined
-    if (!film) return { field: 'filme', problem: 'required' }
-    return /^tt\d+$/.test(film) ? null : { field: 'filme', problem: 'film' }
-  },
 }
 
 /** The first field of the form that its action would refuse, or null: the page marks it and keeps the post (`ActionForm`);

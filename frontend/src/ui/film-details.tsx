@@ -1,4 +1,5 @@
-import { personHref, initialsOf } from './ficha-words'
+import { initialsOf } from '@filmes/finder/words'
+import { personHref } from './ficha-words'
 import { firstNames, moreNames } from '@filmes/finder/title-page'
 import { hasFicha } from './ficha-words'
 import { SECTION_IDS } from './film-sections'

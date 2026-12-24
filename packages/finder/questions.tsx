@@ -41,7 +41,7 @@ export function QuestionDialog({
           <AlertDialogDescription>{question.text}</AlertDialogDescription>
         )}
         {question.answers.map(({ text, danger = false, onPress }, index) => {
-          const primary = index === 0 && !danger
+          const primary = index === 0 && !danger && !question.even
           return (
             <Choice
               key={text}

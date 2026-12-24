@@ -1,3 +1,4 @@
+import { PRESENT_CHILD } from '@filmes/finder/ask-fields'
 import { describe, expect, it } from 'vite-plus/test'
 import {
   guestImportPostPath,
@@ -17,6 +18,10 @@ import {
   releasesAskForAPessoa,
   visitorReleasesSearch,
   groupStatsPath,
+  publicYearInReviewImagePath,
+  publicYearInReviewPath,
+  statsPath,
+  yearInReviewPath,
 } from './paths'
 import { restoreSearch } from '#/content/taste-search'
 import {
@@ -30,6 +35,7 @@ import {
   searchKind,
   searchYear,
 } from '#/content/stats-search'
+import { galleryOf } from '@filmes/finder/stats-gallery'
 import {
   browseRequestOf,
   filtersOn,
@@ -55,7 +61,6 @@ import {
   parseSessionEdit,
   parseRestrictions,
   parseSessionRequest,
-  PRESENT_CHILD,
   PRESENT_CHILD_SHOWN,
   presetChildAge,
 } from './request-form'
@@ -66,6 +71,8 @@ import {
   groupReviewAddress as groupReview,
   pairOfSlugs,
   statsAddress,
+  entriesPage,
+  titlesPage,
   pathYear,
   reviewAddress,
   publicReviewAddress,
@@ -164,6 +171,19 @@ describe('paths', () => {
     for (const page of ['/meu-gosto/importar', '/meu-gosto/dados', '/casas'])
       expect(loginBack(page)).toBe(page)
     for (const other of ['/casas/x', '/meu-gosto/importar?x=1', '/casasx'])
+      expect(loginBack(other)).toBeUndefined()
+  })
+
+  it('takes a Perfil back, never with the code of an invite (#3201)', () => {
+    expect(loginBack('/u/ana-2')).toBe('/u/ana-2')
+    for (const other of [
+      '/u/',
+      '/u/ana/x',
+      '/u/ana?convite=x',
+      '/u/ana#convite=x',
+      '//evil.example/u/ana',
+      '/u/..',
+    ])
       expect(loginBack(other)).toBeUndefined()
   })
 
@@ -1151,14 +1171,12 @@ describe('paths', () => {
     })
 
     describe('Favoritos (#660)', () => {
-      it('reads the new order, with a film added at the end', () => {
+      it('reads the whole list in its new order', () => {
         expect(
           parseAction(
             form({
               acao: 'favoritos',
-              filmes: 'tt9000103,tt9000101',
-              adicionar: 'sim',
-              filme: 'tt9000102',
+              filmes: 'tt9000103,tt9000101,tt9000102',
             }),
           ),
         ).toEqual({
@@ -1175,20 +1193,10 @@ describe('paths', () => {
       })
 
       it.each<Record<string, string>>([
-        { filmes: 'tt1,tt2,tt3,tt4', adicionar: 'sim', filme: 'tt5' },
+        { filmes: 'tt1,tt2,tt3,tt4,tt5' },
         { filmes: 'tt1,Q2' },
-        { filmes: 'tt1', adicionar: 'sim' },
       ])('refuses %o', (fields) => {
         expect(parseAction(form({ acao: 'favoritos', ...fields }))).toBeNull()
-      })
-
-      it('marks the film field when the add form has none', () => {
-        expect(
-          formProblem(form({ acao: 'favoritos', adicionar: 'sim' })),
-        ).toEqual({
-          field: 'filme',
-          problem: 'required',
-        })
       })
     })
 
@@ -1200,11 +1208,6 @@ describe('paths', () => {
         [{ acao: 'nascimento', ano: '2016' }, null],
         [{ acao: 'nascimento', tirar: 'sim' }, null],
         [{ acao: 'favoritos' }, null],
-        [
-          { acao: 'favoritos', adicionar: 'sim', filme: 'Q1' },
-          { field: 'filme', problem: 'film' },
-        ],
-        [{ acao: 'favoritos', adicionar: 'sim', filme: 'tt1' }, null],
         [{ acao: 'responder' }, { field: 'texto', problem: 'required' }],
         [{ acao: 'dar-acesso' }, { field: 'email', problem: 'required' }],
         [
@@ -1393,16 +1396,99 @@ describe('profile', () => {
       expect(searchKind('series')).toBe('shows')
       expect(searchKind('tudo')).toBe('all')
       expect(searchKind('filmes')).toBe('films')
-      expect(searchKind(undefined)).toBe('films')
+      expect(searchKind(undefined)).toBe('all')
       expect(kindSearch('series')).toBe('series')
       expect(kindSearch(undefined)).toBeUndefined()
+    })
+
+    it('counts everything unless the address says, on the Retrospectiva too (#3193, #3321)', () => {
+      expect(searchKind(undefined)).toBe('all')
+      expect(searchKind('novela')).toBe('all')
+      expect(kindSearch('tudo')).toBeUndefined()
+      expect(kindSearch('filmes')).toBe('filmes')
+      expect(statsPath('bruno', 2025)).toBe(
+        '/pessoas/bruno/estatisticas?ano=2025',
+      )
+      expect(statsPath('bruno', null, 'anime')).toBe(
+        '/pessoas/bruno/estatisticas?tipo=anime',
+      )
+      expect(yearInReviewPath('bruno', 2025)).toBe(
+        '/pessoas/bruno/retrospectiva/2025',
+      )
+      expect(yearInReviewPath('bruno', 2025, 'films')).toBe(
+        '/pessoas/bruno/retrospectiva/2025?tipo=filmes',
+      )
+      expect(publicYearInReviewPath('ana', 2025, 'anime')).toBe(
+        '/u/ana/retrospectiva/2025?tipo=anime',
+      )
+      // Each kind's image has an address of its own (#3324), so no cache
+      // gives one for another; everything keeps the one it had.
+      expect(publicYearInReviewImagePath('ana', 2025, 'og')).toBe(
+        '/u/ana/retrospectiva/2025/imagem.png',
+      )
+      expect(publicYearInReviewImagePath('ana', 2025, 'og', 'shows')).toBe(
+        '/u/ana/retrospectiva/2025/imagem.png?tipo=series',
+      )
+      expect(publicYearInReviewImagePath('ana', 2025, 'story')).toBe(
+        '/u/ana/retrospectiva/2025/imagem.png?formato=story',
+      )
+      expect(publicYearInReviewImagePath('ana', 2025, 'story', 'films')).toBe(
+        '/u/ana/retrospectiva/2025/imagem.png?formato=story&tipo=filmes',
+      )
+      expect(titlesPage({ of: 'month:11', offset: 12 })).toEqual({
+        of: 'month:11',
+        offset: 12,
+      })
+      expect(() => titlesPage({ of: 3 })).toThrow('value required')
+    })
+
+    it('asks for a list, the most seen first unless said (#3194)', () => {
+      expect(entriesPage({ of: 'directors' })).toEqual({
+        of: 'directors',
+        order: 'watched',
+        offset: 0,
+      })
+      expect(entriesPage({ of: 'genres', order: 'rated', offset: 60 })).toEqual(
+        { of: 'genres', order: 'rated', offset: 60 },
+      )
+      expect(() => entriesPage({ of: 'x'.repeat(200) })).toThrow(
+        'list required',
+      )
+    })
+
+    it('opens what a list of the Estatísticas has in the Galeria (#3194)', () => {
+      const hers = { own: true, kind: 'all' } as const
+      const other = { own: false, kind: 'all' } as const
+      expect(galleryOf('directors/Q1', hers)).toEqual({ com: 'Q1' })
+      expect(galleryOf('creators/Q1', hers)).toEqual({
+        tipo: 'serie',
+        com: 'Q1',
+      })
+      expect(galleryOf('genres/Drama', { own: true, kind: 'shows' })).toEqual({
+        tipo: 'serie',
+        genero: 'Drama',
+      })
+      expect(galleryOf('decade:1990', hers)).toEqual({ decada: 1990 })
+      expect(galleryOf('awards/Q2/left', hers)).toEqual({
+        premio: 'Q2',
+        visto: 'nao',
+      })
+      expect(galleryOf('awards/Q2/left', other)).toEqual({ premio: 'Q2' })
+      expect(galleryOf('lists/top-rated/seen', hers)).toEqual({
+        maior_nota: 'sim',
+      })
+      expect(galleryOf('filmLists/watchlist/seen', hers)).toEqual({
+        lista: 'sim',
+      })
+      expect(galleryOf('filmLists/watchlist/seen', other)).toBeNull()
+      expect(galleryOf('month:11', hers)).toBeNull()
     })
 
     it('takes her slug, the year tab, or all time, and the kind', () => {
       expect(statsAddress({ person: 'bruno', year: '2025' })).toEqual({
         person: 'bruno',
         year: 2025,
-        kind: 'films',
+        kind: 'all',
       })
       expect(statsAddress({ person: 'bruno', kind: 'shows' })).toEqual({
         person: 'bruno',
@@ -1410,7 +1496,7 @@ describe('profile', () => {
         kind: 'shows',
       })
       expect(statsAddress({ person: 'bruno', kind: 'tudo' })).toMatchObject({
-        kind: 'films',
+        kind: 'all',
       })
       expect(() => statsAddress(undefined)).toThrow('slug required')
       expect(pairOfSlugs({ a: 'bruno', b: 'iara' })).toEqual({
@@ -1427,7 +1513,11 @@ describe('profile', () => {
       expect(reviewAddress({ person: 'bruno', year: 2025 })).toEqual({
         person: 'bruno',
         year: 2025,
+        kind: 'all',
       })
+      expect(
+        reviewAddress({ person: 'bruno', year: 2025, kind: 'shows' }).kind,
+      ).toBe('shows')
       expect(() => reviewAddress({ person: 'bruno', year: '2025' })).toThrow(
         'year required',
       )
@@ -1465,15 +1555,18 @@ describe('profile', () => {
       expect(publicStatsAddress({ handle: 'ana', year: 2024 })).toEqual({
         handle: 'ana',
         year: 2024,
+        kind: 'all',
       })
       expect(publicStatsAddress({ handle: 'ana' })).toEqual({
         handle: 'ana',
         year: null,
+        kind: 'all',
       })
       expect(() => publicStatsAddress(undefined)).toThrow('slug required')
       expect(publicReviewAddress({ handle: 'ana', year: 2024 })).toEqual({
         handle: 'ana',
         year: 2024,
+        kind: 'all',
       })
       expect(() => publicReviewAddress({ handle: 'ana' })).toThrow(
         'year required',

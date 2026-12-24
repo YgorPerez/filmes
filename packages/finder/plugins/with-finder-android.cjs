@@ -8,6 +8,7 @@ const {
   withAndroidStyles,
   withAppBuildGradle,
   withGradleProperties,
+  withMainActivity,
   withProjectBuildGradle,
 } = require('expo/config-plugins')
 
@@ -57,6 +58,30 @@ function withManifest(config) {
     activity.$['android:configChanges'] =
       'keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|fontScale|density|uiMode'
     delete activity.$['android:windowSoftInputMode']
+    return config
+  })
+}
+
+// The browser's return from her sign-in, before Expo is up (#3198): the module
+// says why (`keepSignInReturn`). The Link da Casa comes the same way (#3206).
+const NEW_INTENT = `
+  override fun onNewIntent(intent: android.content.Intent) {
+    keepSignInReturn(intent)
+    keepHouseholdLink(intent)
+    super.onNewIntent(intent)
+  }
+`
+
+function withSignInReturn(config) {
+  return withMainActivity(config, (config) => {
+    const top = 'class MainActivity : ReactActivity() {\n'
+    if (!config.modResults.contents.includes(top))
+      throw new Error(`MainActivity.kt lacks ${top}`)
+    if (!config.modResults.contents.includes(NEW_INTENT))
+      config.modResults.contents = config.modResults.contents.replace(
+        top,
+        `${top}${NEW_INTENT}\n`,
+      )
     return config
   })
 }
@@ -111,4 +136,5 @@ function withGradle(config) {
   })
 }
 
-module.exports = (config) => withGradle(withTheme(withManifest(config)))
+module.exports = (config) =>
+  withGradle(withTheme(withSignInReturn(withManifest(config))))

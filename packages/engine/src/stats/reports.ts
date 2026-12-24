@@ -1,3 +1,4 @@
+import type { StatsKind } from './kind.ts'
 import {
   batchReads,
   Sqlite,
@@ -7,6 +8,7 @@ import {
 import {
   filmSet,
   narrowTo,
+  statsSet,
   type FilmSet,
   type StatsAudience,
   type StatsPeriod,
@@ -16,6 +18,8 @@ import {
   asJson,
   NOT_SHOW,
 } from './film-set.ts'
+import { isMilestone, topOf, type YearHighlights } from './highlights.ts'
+import { publicReader, yearHighlights, type StatsReader } from './titles.ts'
 import { withMarkdown, type DataStore } from '../data/DataStore.ts'
 import { Effect } from 'effect'
 import {
@@ -100,13 +104,11 @@ export interface PersonStatsRequest {
   /** A Lista's id (#631): the set is then its films she saw in the period. */
   readonly list?: string
   /** What the page counts (#1085): `films` leaves her Séries de TV out,
-   * `shows` the films; `all`, the default, counts both. The sections of
+   * `shows` the films, `anime` all but her anime (#3193); `all`, the
+   * default, counts both. The sections of
    * the kind left out are those of a Pessoa who has none of it. */
   readonly kind?: StatsKind
 }
-
-/** What a stats page counts: the films, the Séries de TV, or both. */
-export type StatsKind = 'films' | 'shows' | 'all'
 
 /** What the page's tabs offer, whatever the kind: every year with a film
  * or an episode of hers, the oldest first, and whether she has a Série de
@@ -144,22 +146,6 @@ const reportTimes = (
     }
 }
 
-/** Her set with no film, read from nothing: the film sections of a page
- * that counts only the Séries de TV, whose section reads her episodes. */
-const noFilms = (
-  person: string,
-  period: StatsPeriod,
-  audience: StatsAudience,
-): FilmSet => ({
-  person,
-  audience,
-  year: period === 'all' ? null : period.year,
-  films: [],
-  repeats: [],
-  viewings: [],
-  within: null,
-})
-
 /** Every section of her film set for the period, as `audience` may see
  * it, narrowed to a Lista's films when one is given, with the progress on
  * the Listas in view; the sections of the kind left out are empty. Each
@@ -185,10 +171,10 @@ const statsSections = (
     return yield* (yield* Sqlite).read((connection) =>
       Effect.gen(function* () {
         const db = batchReads(connection)
-        const all =
-          kind === 'shows'
-            ? noFilms(slug, period, audience)
-            : yield* timedPart('filmSet', filmSet(db, slug, period, audience))
+        const all = yield* timedPart(
+          'filmSet',
+          statsSet(db, slug, period, audience, kind),
+        )
         const set = list === null ? all : narrowTo(all, list)
         const sections = filmSections(db, set, tuning, config, filmLists)
         const report = yield* Timing
@@ -268,7 +254,11 @@ export const personStats = (
   cachedRead(
     'personStats',
     request,
-    { perViewer: true, scope: { people: [request.person], sessions: true } },
+    // Its progress reads the Listas of whom she follows.
+    {
+      perViewer: true,
+      scope: { people: [request.person], sessions: true, social: true },
+    },
     withMarkdown(
       ['people', 'lists', 'blocks', 'moderation'],
       computePersonStats(request),
@@ -617,6 +607,10 @@ export interface GroupChosenFilm {
   readonly title: string | null
   readonly reactions: ReadonlyArray<ChosenReaction>
   readonly pickedBy: ReadonlyArray<string>
+  /** The Climas and the Restrições its Session asked, as `moods` and
+   * `constraints` of the stats name them. */
+  readonly moods: ReadonlyArray<string>
+  readonly constraints: ReadonlyArray<string>
 }
 
 export interface GroupSwap {
@@ -736,6 +730,8 @@ const choiceOf = ({ summary, front }: GroupSession): GroupChosenFilm[] => {
         reaction: r.reaction,
       })),
       pickedBy: pickedBy(front, film),
+      moods: askedIn(front, 'moods'),
+      constraints: askedIn(front, 'constraints'),
     },
   ]
 }
@@ -839,10 +835,6 @@ export const groupStats = (request: GroupStatsRequest) =>
 // year (the film set of `{ year }`) and the Sessions she was among the Presentes of. Offered for a past year always
 // and for the current one from December 1st, by `Run.today`.
 
-/** Every this-many Assistidas of the year is a milestone, as Letterboxd. */
-const MILESTONE_EVERY = 50
-/** How many of her films the top of the year has. */
-const TOP_SIZE = 5
 /** The month the current year's Retrospectiva opens in. */
 const OPENS_ON = '-12-01'
 
@@ -850,6 +842,9 @@ export interface YearInReviewRequest {
   /** Slug, name or alias; "dono" is the Dono. */
   readonly person: string
   readonly year: number
+  /** What the highlights tell of (#3321); `all`, the default, tells of films
+   * and Séries together. */
+  readonly kind?: StatsKind
 }
 
 /** One Assistida of the year, with its place in it. */
@@ -894,6 +889,9 @@ export interface YearInReview {
   readonly streak: StatsCalendar['streak']
   /** Her Séries de TV of the year (#629), apart from the films above. */
   readonly shows: StatsShows
+  /** The story of the kind asked for (#3321); everything above is of the
+   * films, whatever the kind. */
+  readonly highlights: YearHighlights
   /** Sessions of the year she was among the Presentes of. */
   readonly sessions: number
   /** The Filme escolhido of the year she liked most; null when she liked
@@ -954,10 +952,6 @@ const viewingsOf = (
 const seenAgain = (item: StatsItem | undefined): StatsItem | null =>
   item !== undefined && item.films >= 2 ? item : null
 
-const byRating = (a: StatsFilm, b: StatsFilm): number =>
-  (b.rating ?? 0) - (a.rating ?? 0) ||
-  (a.title ?? a.filmId).localeCompare(b.title ?? b.filmId, 'pt-BR')
-
 const RUNTIME = `SELECT coalesce(sum(f.duracao_min), 0) AS minutos,
   count(*) - count(f.duracao_min) AS sem_duracao
   FROM json_each(?1) j LEFT JOIN filmes f ON f.id = j.value`
@@ -974,7 +968,7 @@ const fromDatabase = (
   year: number,
   tuning: Parameters<typeof crew>[2],
   audience: StatsAudience,
-): Effect.Effect<YearStory, SqliteError> =>
+): Effect.Effect<Omit<YearStory, 'highlights'>, SqliteError> =>
   Effect.gen(function* () {
     const set = yield* filmSet(db, slug, { year }, audience)
     const rows = yield* filmRows(db, set)
@@ -1000,11 +994,8 @@ const fromDatabase = (
       },
       first: viewings[0] ?? null,
       last: viewings.at(-1) ?? null,
-      milestones: viewings.filter((v) => v.count % MILESTONE_EVERY === 0),
-      top: [...films.values()]
-        .filter((f) => f.rating !== null)
-        .toSorted(byRating)
-        .slice(0, TOP_SIZE),
+      milestones: viewings.filter(({ count }) => isMilestone(count)),
+      top: topOf([...films.values()]),
       director: seenAgain(people.directors.mostWatched[0]),
       actor: seenAgain(people.cast.mostWatched[0]),
       repeats: days.repeats,
@@ -1044,9 +1035,56 @@ const favourite = (
   return best?.choice ?? null
 }
 
-/** Her story of the year as `audience` may see it; `invalid_usage` on a year not
+/** Her Séries as her Perfil shows them without the Diário (`publicReader`):
+ * the finished ones by name, with no day. */
+const showsWithoutDays = <T extends StatsShows>(shows: T) => ({
+  ...shows,
+  finished: shows.finished
+    .map((show) => ({ ...show, date: null }))
+    .toSorted((a, b) =>
+      (a.title ?? a.showId).localeCompare(b.title ?? b.showId, 'pt-BR'),
+    ),
+})
+
+const storyWithoutDays = (story: YearStory): YearStory => ({
+  ...story,
+  first: null,
+  last: null,
+  milestones: [],
+  streak: null,
+  shows: showsWithoutDays(story.shows),
+})
+
+/** The calendar by month and year alone, each one's films by name. */
+const calendarWithoutDays = (calendar: StatsCalendar): StatsCalendar => {
+  const byName = (groups: StatsCalendar['titles']['months']) =>
+    Object.fromEntries(
+      Object.entries(groups).map(([key, films]) => [
+        key,
+        films.toSorted((a, b) =>
+          (a.title ?? a.filmId).localeCompare(b.title ?? b.filmId, 'pt-BR'),
+        ),
+      ]),
+    )
+  const { months, years } = calendar.titles
+  return {
+    ...calendar,
+    weeks: [],
+    weekdays: [],
+    days: [],
+    busyDays: 0,
+    streak: null,
+    titles: { months: byName(months), years: byName(years), weekdays: [] },
+  }
+}
+
+/** Her story of the year as `reader` may see it; `invalid_usage` on a year not
  * offered yet. */
-const yearStory = (slug: string, year: number, audience: StatsAudience) =>
+const yearStory = (
+  slug: string,
+  { year, kind }: Pick<YearInReviewRequest, 'year' | 'kind'>,
+  reader: StatsReader,
+) =>
   Effect.gen(function* () {
     if (!offered(year, (yield* Run).today))
       return yield* engineError(
@@ -1055,9 +1093,21 @@ const yearStory = (slug: string, year: number, audience: StatsAudience) =>
         'not_offered',
       )
     const tuning = (yield* Environment).weights.stats
-    return yield* (yield* Sqlite).read((db) =>
-      fromDatabase(db, slug, year, tuning, audience),
+    const films = yield* (yield* Sqlite).read((db) =>
+      fromDatabase(
+        db,
+        slug,
+        year,
+        tuning,
+        reader === 'self' ? 'self' : 'public',
+      ),
     )
+    const highlights = yield* yearHighlights(
+      { person: slug, period: { year }, kind },
+      reader,
+    )
+    const story: YearStory = { ...films, highlights }
+    return reader === 'months' ? storyWithoutDays(story) : story
   })
 
 /** Her Retrospectiva of the year. Fails `unknown_person` on a name of no
@@ -1066,7 +1116,7 @@ export const yearInReview = (request: YearInReviewRequest) =>
   Effect.gen(function* () {
     const person = yield* resolvePerson(request.person)
     const { year } = request
-    const story = yield* yearStory(person.slug, year, 'self')
+    const story = yield* yearStory(person.slug, request, 'self')
     const group = yield* groupStats({
       people: [person.slug],
       period: { year },
@@ -1090,6 +1140,8 @@ export interface PublicStatsInput {
   /** Quem olha: the logged-in Pessoa, `null` for nobody. */
   readonly viewer: Viewer
   readonly period: StatsPeriod
+  /** What the page counts; films and Séries unless said. */
+  readonly kind?: StatsKind
 }
 
 /** Her sections as her Perfil shows them. */
@@ -1109,6 +1161,8 @@ export interface PublicYearInReviewInput {
   readonly handle: string
   readonly viewer: Viewer
   readonly year: number
+  /** As `YearInReviewRequest`'s. */
+  readonly kind?: StatsKind
 }
 
 export type PublicYearInReview = {
@@ -1116,17 +1170,38 @@ export type PublicYearInReview = {
   readonly name: string
 } & YearStory
 
+/** Whose Perfil it is and the years of her Retrospectivas on offer, the
+ * latest first: what its Estatísticas show beside `publicStatsValues`. */
+export const publicReviewYears = (input: {
+  readonly handle: string
+  readonly viewer: Viewer
+}) =>
+  Effect.gen(function* () {
+    const { handle, name } = yield* publicProfile(input)
+    return { handle, name, reviewYears: yield* yearsOnOffer(handle) }
+  })
+
 /** Her Estatísticas of the period, as her Perfil shows them. */
 export const publicStats = (input: PublicStatsInput) =>
   Effect.gen(function* () {
     const profile = yield* publicProfile(input)
-    const { progress, ...sections } = yield* statsSections(
+    const { progress, ...counted } = yield* statsSections(
       profile.handle,
       input.period,
       'public',
       null,
       [],
+      input.kind,
     )
+    const reader = yield* publicReader(profile.handle)
+    const sections =
+      reader === 'months'
+        ? {
+            ...counted,
+            calendar: calendarWithoutDays(counted.calendar),
+            shows: showsWithoutDays(counted.shows),
+          }
+        : counted
     return {
       handle: profile.handle,
       name: profile.name,
@@ -1148,7 +1223,11 @@ export const publicStats = (input: PublicStatsInput) =>
 export const publicYearInReview = (input: PublicYearInReviewInput) =>
   Effect.gen(function* () {
     const profile = yield* publicProfile(input)
-    const story = yield* yearStory(profile.handle, input.year, 'public')
+    const story = yield* yearStory(
+      profile.handle,
+      input,
+      yield* publicReader(profile.handle),
+    )
     return {
       ...story,
       handle: profile.handle,

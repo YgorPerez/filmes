@@ -1,3 +1,4 @@
+import { HOUSEHOLD_LINK_PATH } from './app-links.ts'
 import { readFinderQr } from './finder-qr.ts'
 import { readInvitation } from './invitation.ts'
 import type { Question } from './question.ts'
@@ -13,6 +14,8 @@ export type ScannedPlace =
   | { opens: 'site'; path: QrPath }
   /** The Link da Sessão, on the app's own screen. */
   | { opens: 'session'; path: string }
+  /** The Link da Casa, on the app's own screen (#3206). */
+  | { opens: 'household'; link: string }
   /** Conectar celular: the phone becomes the TV's remote. */
   | { opens: 'control'; code: string }
 
@@ -25,6 +28,8 @@ export function scannedPlace(
   if (qr?.kind === 'control') return { opens: 'control', code: qr.code }
   if (qr?.kind === 'tv' || qr?.kind === 'admin')
     return { opens: 'site', path: qr.path as QrPath }
+  if (text.startsWith(`${origin}${HOUSEHOLD_LINK_PATH}#`))
+    return { opens: 'household', link: text }
   // The Link da Sessão may also name its Presente, which `readFinderQr`
   // does not read.
   const path = text.startsWith(origin + '/participar?')

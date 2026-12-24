@@ -12,6 +12,14 @@ import {
   Sqlite,
   type Row,
 } from '../sqlite/Sqlite.ts'
+import { titleWord } from './title-word.ts'
+import {
+  ANIME_SQL,
+  animeOf,
+  titleKindOf,
+  titleKindSql,
+  type TitleKindMark,
+} from './title-kind.ts'
 import type { Link } from '../evidence/ruler.ts'
 import {
   Environment,
@@ -58,8 +66,7 @@ const showSeasons = (
 
 /** What a card says of a title's kind (#510): a show's last year and
  * seasons; a film has neither. */
-export interface TitleSpan {
-  readonly kind: 'film' | 'show'
+export interface TitleSpan extends TitleKindMark {
   /** The year a show ended; null for a film or a show still running. */
   readonly endYear: number | null
   /** A show's seasons with episodes, season 0 left out; null for a film. */
@@ -77,31 +84,38 @@ export const titleAndYear = (db: Connection, film: string) =>
     (row) => row && { title: text(row, 'titulo'), year: numOrNull(row, 'ano') },
   )
 
-/** The span of title `id`, of `kind`. */
+/** The span of title `id`, of the kind `title` says. */
 export const titleSpan = (
   db: Connection,
   id: string,
-  kind: 'film' | 'show',
+  title: TitleKindMark,
 ): Effect.Effect<TitleSpan, SqliteError> =>
-  kind === 'film'
-    ? Effect.succeed({ kind, endYear: null, seasons: null })
+  title.kind === 'film'
+    ? Effect.succeed({
+        kind: 'film',
+        ...animeOf(title),
+        endYear: null,
+        seasons: null,
+      })
     : Effect.gen(function* () {
         const row = yield* db.get('SELECT ano_fim FROM filmes WHERE id = ?', id)
         return {
-          kind,
+          kind: 'show',
+          ...animeOf(title),
           endYear: row === undefined ? null : numOrNull(row, 'ano_fim'),
           seasons: yield* showSeasons(db, id),
         }
       })
 
 /** A show as its Cartaz card says it: "série · 3 temporadas · episódios
- * de ~45 min". */
+ * de ~45 min"; an anime says "anime" (#3188). */
 export const showLine = (
   seasons: number,
   episodeMinutes: number | null,
+  anime?: boolean,
 ): string =>
   [
-    'série',
+    titleWord({ kind: 'show', anime }).toLowerCase(),
     ...(seasons > 0
       ? [`${seasons} ${seasons === 1 ? 'temporada' : 'temporadas'}`]
       : []),
@@ -123,13 +137,14 @@ export const showLine = (
 export const SEARCH_KINDS = [
   'film',
   'show',
+  'anime',
   'person',
   'genre',
   'series',
 ] as const
 export type SearchKind = (typeof SEARCH_KINDS)[number]
 /** The kinds a Wikidata entity answers. */
-type EntityKind = Exclude<SearchKind, 'film' | 'show'>
+type EntityKind = Exclude<SearchKind, 'film' | 'show' | 'anime'>
 
 /** Matches per kind when the request names no limit, and the most it may. */
 export const SEARCH_LIMIT = 8
@@ -139,7 +154,8 @@ export const SEARCH_MIN_LENGTH = 2
 
 export interface CatalogSearchRequest {
   readonly query: string
-  /** Every kind when absent or empty. */
+  /** Every kind when absent or empty. `anime` finds the anime alone, each
+   * among the films or the shows (#3189). */
   readonly kinds?: ReadonlyArray<SearchKind>
   /** Per kind, 1 to `SEARCH_LIMIT_MAX`. */
   readonly limit?: number
@@ -152,6 +168,8 @@ export interface FilmRef {
 }
 
 export interface FilmMatch extends FilmRef {
+  /** Only on an anime (#3188). */
+  readonly anime?: true
   /** The Brazilian title (`filmes.titulo_br`), if the Catálogo has one. */
   readonly brTitle: string | null
   /** IMDb's original title. */
@@ -167,6 +185,8 @@ export interface FilmMatch extends FilmRef {
 
 /** A Série de TV [show]: an IMDb `tvSeries` or `tvMiniSeries`. */
 export interface ShowMatch extends FilmRef {
+  /** Only on an anime (#3188). */
+  readonly anime?: true
   /** The last year; null while it runs. */
   readonly endYear: number | null
   /** Its seasons with episodes, the specials (season 0) left out. */
@@ -175,6 +195,18 @@ export interface ShowMatch extends FilmRef {
   readonly rating: number | null
   /** Its title is the whole query, folded, or the query is its id. */
   readonly exact: boolean
+}
+
+/** A Título of any kind, as a title field shows it (#3189). */
+export interface TitleMatch extends FilmMatch, TitleKindMark {
+  readonly anime?: true
+  /** A show's, as `ShowMatch`; null for a film. */
+  readonly seasons: number | null
+}
+
+export interface TitleSearch {
+  readonly query: string
+  readonly titles: ReadonlyArray<TitleMatch>
 }
 
 export interface EntityMatch {
@@ -255,15 +287,18 @@ const directorsOf = (db: Connection, film: string) =>
     )
     .pipe(Effect.map((rows) => rows.map((row) => text(row, 'rotulo'))))
 
-type TitleKind = 'film' | 'show'
+/** Which Títulos a search may find, as a test of `filmes f`. */
+const ANY_TITLE = '1'
+const titlesOf = (kind: 'film' | 'show', animeOnly: boolean) =>
+  `f.kind = '${kind}'${animeOnly ? ` AND ${ANIME_SQL}` : ''}`
 
 interface Found {
   readonly row: Row
   readonly exact: boolean
 }
 
-const FILM_COLUMNS =
-  'id, titulo, ano, ano_fim, votos, nota_imdb, titulo_br, titulo_original'
+const FILM_COLUMNS = `id, titulo, ano, ano_fim, votos, nota_imdb, titulo_br, titulo_original,
+  ${titleKindSql('f')}`
 
 /** All kinds compete for the same eight slots. Within a name tier, forty
  * release years offset a tenfold difference in IMDb votes. Missing years
@@ -286,7 +321,7 @@ export const rankedTitles = (
     return yield* sqlite.read((db) =>
       Effect.gen(function* () {
         const rows = yield* db.all(
-          `SELECT f.id, f.titulo, f.titulo_original, f.ano, f.kind
+          `SELECT f.id, f.titulo, f.titulo_original, f.ano, ${titleKindSql('f')}
          FROM (${source}) hits JOIN filmes f ON f.id=hits.filme_id
          WHERE (?2 IS NULL OR f.ano=?2) AND ${restriction?.sql ?? '1'}
          GROUP BY f.id ORDER BY min(${RANK}),
@@ -304,26 +339,23 @@ export const rankedTitles = (
               ...filmRef(row),
               originalTitle: textOrNull(row, 'titulo_original'),
             }
-            return text(row, 'kind') === 'show'
-              ? {
-                  ...ref,
-                  kind: 'show' as const,
-                  seasons: yield* showSeasons(db, ref.id),
-                }
-              : { ...ref, kind: 'film' as const }
+            const kind = titleKindOf(row)
+            return kind.kind === 'show'
+              ? { ...ref, ...kind, seasons: yield* showSeasons(db, ref.id) }
+              : { ...ref, ...kind }
           }),
         )
       }),
     )
   })
 
-/** The Títulos of one kind with a title that has `key`, each once, by its best-matching
+/** The Títulos that pass `test` with a title that has `key`, each once, by its best-matching
  * title's rank, then votes: the rows come by title, best first, so the
  * first of a film is its best; more are read while films repeat. Ranking
  * every hit without grouping keeps a common word ("the") fast. */
 const bestTitles = (
   db: Connection,
-  kind: TitleKind,
+  test: string,
   key: string,
   year: number | null,
   limit: number,
@@ -333,25 +365,24 @@ const bestTitles = (
     const hits = yield* db.all(
       `SELECT filme_id, ${RANK} AS posicao FROM (${keysWith('titulos_busca', key)})
        WHERE (?2 IS NULL OR ano = ?2)
-         AND EXISTS (SELECT 1 FROM filmes f WHERE f.id = filme_id AND f.kind = ?6)
+         AND EXISTS (SELECT 1 FROM filmes f WHERE f.id = filme_id AND ${test})
        ORDER BY posicao, votos DESC, filme_id LIMIT ?3`,
       key,
       year,
       read,
       null,
       matchOf(key),
-      kind,
     )
     const best = new Map<string, number>()
     for (const hit of hits)
       if (!best.has(text(hit, 'filme_id')))
         best.set(text(hit, 'filme_id'), num(hit, 'posicao'))
     if (best.size < limit && hits.length === read)
-      return yield* bestTitles(db, kind, key, year, limit, read * 4)
+      return yield* bestTitles(db, test, key, year, limit, read * 4)
     const films = [...best].slice(0, limit)
     const rows = yield* db.all(
-      `SELECT ${FILM_COLUMNS} FROM filmes
-       WHERE id IN (SELECT value FROM json_each(?))`,
+      `SELECT ${FILM_COLUMNS} FROM filmes f
+       WHERE f.id IN (SELECT value FROM json_each(?))`,
       JSON.stringify(films.map(([id]) => id)),
     )
     const byId = new Map(rows.map((row) => [text(row, 'id'), row]))
@@ -361,12 +392,12 @@ const bestTitles = (
     })
   })
 
-/** The rows of one kind of Título that match the query: by id, or by
- * its best-matching title. */
+/** The rows of the Títulos that pass `test` and match the query: by id, or
+ * by the best-matching title. */
 const findTitles = (
   db: Connection,
   query: string,
-  kind: TitleKind,
+  test: string,
   limit: number,
 ): Effect.Effect<Found[], SqliteError> =>
   Effect.gen(function* () {
@@ -376,49 +407,56 @@ const findTitles = (
     const key = searchKey(matched ? String(matched[1]) : trimmed)
     return FILM_ID.test(trimmed)
       ? (yield* db.all(
-          `SELECT ${FILM_COLUMNS} FROM filmes WHERE id = ? AND kind = ?`,
+          `SELECT ${FILM_COLUMNS} FROM filmes f WHERE f.id = ? AND ${test}`,
           trimmed,
-          kind,
         )).map((row) => ({
           row,
           exact: true,
         }))
-      : yield* bestTitles(db, kind, key, year, limit)
+      : yield* bestTitles(db, test, key, year, limit)
   })
 
 const searchFilms = (
   db: Connection,
   query: string,
   limit: number,
+  animeOnly: boolean,
 ): Effect.Effect<FilmMatch[], SqliteError> =>
   Effect.gen(function* () {
-    const found = yield* findTitles(db, query, 'film', limit)
-    return yield* Effect.forEach(found, ({ row, exact }) =>
-      directorsOf(db, text(row, 'id')).pipe(
-        Effect.map((directors): FilmMatch => ({
-          ...filmRef(row),
-          brTitle: textOrNull(row, 'titulo_br'),
-          originalTitle: textOrNull(row, 'titulo_original'),
-          votes: num(row, 'votos'),
-          rating: numOrNull(row, 'nota_imdb'),
-          directors,
-          exact,
-        })),
-      ),
-    )
+    const test = titlesOf('film', animeOnly)
+    const found = yield* findTitles(db, query, test, limit)
+    return yield* Effect.forEach(found, (one) => filmMatch(db, one))
   })
+
+/** A Título found, as a film's row; a show has no directors. */
+const filmMatch = (db: Connection, { row, exact }: Found) =>
+  directorsOf(db, text(row, 'id')).pipe(
+    Effect.map((directors): FilmMatch => ({
+      ...filmRef(row),
+      ...animeOf(row),
+      brTitle: textOrNull(row, 'titulo_br'),
+      originalTitle: textOrNull(row, 'titulo_original'),
+      votes: num(row, 'votos'),
+      rating: numOrNull(row, 'nota_imdb'),
+      directors,
+      exact,
+    })),
+  )
 
 const searchShows = (
   db: Connection,
   query: string,
   limit: number,
+  animeOnly: boolean,
 ): Effect.Effect<ShowMatch[], SqliteError> =>
   Effect.gen(function* () {
-    const found = yield* findTitles(db, query, 'show', limit)
+    const test = titlesOf('show', animeOnly)
+    const found = yield* findTitles(db, query, test, limit)
     return yield* Effect.forEach(found, ({ row, exact }) =>
       showSeasons(db, text(row, 'id')).pipe(
         Effect.map((seasons): ShowMatch => ({
           ...filmRef(row),
+          ...animeOf(row),
           endYear: numOrNull(row, 'ano_fim'),
           seasons,
           votes: num(row, 'votos'),
@@ -543,11 +581,9 @@ export const titleClause = (
       }
 }
 
-/** Searches the Catálogo for `query` (a name, "Título (ano)", a tt… or a
- * Q…). Fails `invalid_usage` on a query too short or a limit out of range. */
-export const searchCatalog = (
-  request: CatalogSearchRequest,
-): Effect.Effect<CatalogSearch, EngineError | SqliteError, Sqlite> =>
+/** The query and the limit of a search; `invalid_usage` on a query too
+ * short or a limit out of range. */
+const checked = (request: { query: string; limit?: number }) =>
   Effect.gen(function* () {
     const query = request.query.trim()
     if (searchKey(query).length < SEARCH_MIN_LENGTH)
@@ -561,6 +597,42 @@ export const searchCatalog = (
         'invalid_usage',
         `o limite da busca vai de 1 a ${SEARCH_LIMIT_MAX}`,
       )
+    return { query, limit }
+  })
+
+/** The Títulos with `query` in a title, films, séries and anime in one list
+ * (#3189), the best match first and then the most voted: the search of a
+ * field that takes any title. Fails as `searchCatalog`. */
+export const searchTitles = (request: {
+  readonly query: string
+  readonly limit?: number
+}): Effect.Effect<TitleSearch, EngineError | SqliteError, Sqlite> =>
+  Effect.gen(function* () {
+    const { query, limit } = yield* checked(request)
+    return yield* (yield* Sqlite).read((db) =>
+      Effect.gen(function* () {
+        const found = yield* findTitles(db, query, ANY_TITLE, limit)
+        const titles = yield* Effect.forEach(found, (one) =>
+          Effect.gen(function* () {
+            const kind = titleKindOf(one.row)
+            const film = yield* filmMatch(db, one)
+            const seasons =
+              kind.kind === 'show' ? yield* showSeasons(db, film.id) : null
+            return { ...film, ...kind, seasons } satisfies TitleMatch
+          }),
+        )
+        return { query, titles }
+      }),
+    )
+  })
+
+/** Searches the Catálogo for `query` (a name, "Título (ano)", a tt… or a
+ * Q…). Fails `invalid_usage` on a query too short or a limit out of range. */
+export const searchCatalog = (
+  request: CatalogSearchRequest,
+): Effect.Effect<CatalogSearch, EngineError | SqliteError, Sqlite> =>
+  Effect.gen(function* () {
+    const { query, limit } = yield* checked(request)
     const kinds = new Set<SearchKind>(
       request.kinds === undefined || request.kinds.length === 0
         ? SEARCH_KINDS
@@ -573,10 +645,16 @@ export const searchCatalog = (
           kinds.has(kind)
             ? searchEntities(db, query, kind, limit)
             : Effect.succeed([])
+        const found = (kind: 'film' | 'show') =>
+          kinds.has(kind) || kinds.has('anime')
         return {
           query,
-          films: kinds.has('film') ? yield* searchFilms(db, query, limit) : [],
-          shows: kinds.has('show') ? yield* searchShows(db, query, limit) : [],
+          films: found('film')
+            ? yield* searchFilms(db, query, limit, !kinds.has('film'))
+            : [],
+          shows: found('show')
+            ? yield* searchShows(db, query, limit, !kinds.has('show'))
+            : [],
           people: yield* entities('person'),
           genres: yield* entities('genre'),
           series: yield* entities('series'),

@@ -3,7 +3,7 @@ import { PROFILE_HEADERS } from '#/content/owner'
 import { readPublicYearInReviewPage } from '#/content/stats'
 import { pathYear } from '#/content/stats'
 import { kindSearch, searchKind } from '#/content/stats-search'
-import { PublicYearInReviewScreen } from '#/ui/stats'
+import { PublicYearInReviewScreen } from '#/ui/stats-review'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
 import { pendingShape } from '#/ui/page-pending'
 import { noindexPreviewHead } from '#/ui/route-head'
@@ -15,16 +15,29 @@ import { yearReviewPreviewMeta } from '#/ui/history-preview'
 // share image (#628) is the link's preview (`og:image`).
 export const Route = createFileRoute('/u/$handle/retrospectiva/$ano/')({
   validateSearch: (search) => ({ tipo: kindSearch(search.tipo) }),
-  loader: async ({ params, context }) => {
+  loaderDeps: ({ search }) => ({ kind: searchKind(search.tipo) }),
+  loader: async ({ params, deps, context }) => {
     const year = pathYear(params.ano)
     if (year === null) throw notFound()
     const page = await readPublicYearInReviewPage({
-      data: { handle: params.handle, year },
+      data: {
+        handle: params.handle,
+        year,
+        kind: deps.kind,
+        whole: import.meta.env.SSR,
+      },
     })
     if (page === 'unknown') throw notFound()
     // Its link preview (#2000): its own PNG (#628), with the description,
-    // the url and the alt.
-    const meta = page ? yearReviewPreviewMeta(context.origin, page.review) : []
+    // the url and the alt, of the kind the address names (#3324).
+    const meta = page
+      ? yearReviewPreviewMeta(
+          context.origin,
+          page.review,
+          deps.kind,
+          page.opening.values,
+        )
+      : []
     return { page, year, meta }
   },
   head: noindexPreviewHead,

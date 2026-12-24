@@ -71,6 +71,17 @@ describe('Nova Sessão', () => {
     )
   })
 
+  it('opens on the Anime of the kind the address says (#3190)', () => {
+    expect(search({ tipo: 'anime' })).toMatchObject({
+      tipo: 'anime',
+      anime: undefined,
+    })
+    expect(search({ tipo: 'anime', anime: 'filme' })).toMatchObject({
+      tipo: 'anime',
+      anime: 'filme',
+    })
+  })
+
   it('reads the options, the search and the draft the address asks', async () => {
     const deps = option(
       NewSession,

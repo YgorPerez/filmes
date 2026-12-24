@@ -172,6 +172,35 @@ feedback:
     return { volei, praia, voleiNight, praiaNight }
   }
 
+  test('a Filme escolhido names the Climas and the Restrições its Session asked (#3196)', async () => {
+    const fixture = useFixture()
+    const { session } = await recommend(fixture, {
+      attendees: ['iara', 'bruno'],
+      moods: ['tenso'],
+      maxDuration: 110,
+    })
+    await fixture.ok(
+      recordFeedback({ session: session.id, film: 'Pequenos Milagres' }),
+      undefined,
+      AS_BRUNO,
+    )
+
+    const stats = await fixture.ok(
+      groupStats({ people: ['iara', 'bruno'] }),
+      undefined,
+      AS_BRUNO,
+    )
+
+    const [chosen] = stats.chosen
+    expect(chosen?.moods).toEqual(['tenso'])
+    expect(chosen?.constraints).toHaveLength(1)
+    // The names the stats count them by.
+    expect(stats.moods).toEqual([{ name: 'tenso', count: 1 }])
+    expect(stats.constraints.map(({ name }) => name)).toEqual(
+      chosen?.constraints,
+    )
+  })
+
   test('a member whose Conta sees not every other member still reads the Casa', async () => {
     const fixture = useFixture()
     const household = (

@@ -4,15 +4,15 @@ import { MODEL } from '../billboard.fixture'
 import { NewSession } from '../new-session'
 import { onScreen } from './screen.fixture'
 import {
+  LISTS,
   MOODS,
   PEOPLE,
   POPULAR_TAGS,
   STALE_SESSION,
 } from './session-samples.fixture'
 
-// `/sessoes/nova`, Pedir filme (#2956): who, the kind, the Clima and the time
-// on one screen, the rest under Mais ajustes, with an open Sessão from before
-// today asked about above it (#546).
+// `/sessoes/nova`, O que assistir? (#2956, #3191): seven questions, a line of chips each, and the rows of Mais ajustes,
+// which open a page of their own, with an open Sessão from before today asked about above it (#546).
 
 export default {
   title: 'Screens/NovaSessao',
@@ -26,6 +26,7 @@ export default {
       presets: [],
       sliders: MODEL.panelSliders,
       popularTags: POPULAR_TAGS,
+      lists: LISTS,
       today: null,
     },
     search: null,
@@ -44,18 +45,18 @@ export default {
   },
 } satisfies Meta<typeof NewSession>
 
+/** "+ Alguém" opens the search for who is not a chip. */
 export const Web: StoryObj<typeof NewSession> = {
-  // Its Combobox draws its parts on demand (`ds/combobox.tsx`): the story
-  // ends once they are in (hidden ones too), or they arrive while the next story draws.
   play: async ({ canvasElement }) => {
-    await waitFor(() =>
-      expect(canvasElement.querySelectorAll('[role=combobox]')).toHaveLength(2),
-    )
+    const page = within(canvasElement)
+    await userEvent.click(await page.findByRole('button', { name: 'Alguém' }))
+    await expect(
+      await page.findByRole('combobox', { name: /^Chamar mais alguém/u }),
+    ).toBeVisible()
   },
 }
 
-/** The phrase filled it: the fold it is in stays open, and Mais ajustes
- * says how many are set under it. Open, each group says what it holds. */
+/** The phrase filled it: each row says what it holds. */
 export const Filled: StoryObj<typeof NewSession> = {
   args: {
     draft: {
@@ -68,39 +69,71 @@ export const Filled: StoryObj<typeof NewSession> = {
         count: 3,
         request: 'algo leve com a Iara, até 2h',
       },
-      reading: {
-        understood: ['Iara', 'leve', 'até 2h'],
-        notUnderstood: [],
-        ambiguities: [],
-      },
+      reading: null,
     },
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await userEvent.click(await page.findByText('Mais ajustes'))
-    await waitFor(() => expect(page.getByText('4 ajustes')).toBeVisible())
     await expect(
-      page.getByText('ninguém viu · nada lento', { exact: false }),
+      await page.findByRole('button', { name: /^Limites .*nada lento/u }),
     ).toBeVisible()
-    // Everyone is a chip already: only the catalog's search is a combobox.
-    await waitFor(() =>
-      expect(canvasElement.querySelectorAll('[role=combobox]')).toHaveLength(1),
-    )
+    await expect(
+      page.getByRole('button', { name: /^Ajuste fino da lista lista de 3/u }),
+    ).toBeVisible()
   },
 }
 
-/** Refused for a field inside Mais ajustes: it opens on it. */
+/** A row opens its page, over the rest and with Recomendar in sight; Voltar
+ * goes back to the row, which says what she set. */
+export const Page: StoryObj<typeof NewSession> = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    await userEvent.click(
+      await page.findByRole('button', { name: /^Limites/u }),
+    )
+    const limits = within(await page.findByRole('dialog', { name: 'Limites' }))
+    await expect(
+      limits.getByRole('button', { name: 'Recomendar' }),
+    ).toBeVisible()
+    await userEvent.click(limits.getByRole('checkbox', { name: 'Nada triste' }))
+    await userEvent.click(limits.getByRole('button', { name: 'Voltar' }))
+    const row = await page.findByRole('button', {
+      name: /^Limites .*nada triste/u,
+    })
+    await waitFor(() => expect(row).toHaveFocus())
+    await userEvent.click(row)
+  },
+}
+
+/** Anime asks once more, and starts at Série (#3190). */
+export const Anime: StoryObj<typeof NewSession> = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const kind = await page.findByRole('radiogroup', {
+      name: 'O que vai ser?',
+    })
+    await userEvent.click(within(kind).getByRole('radio', { name: 'Anime' }))
+    const which = await page.findByRole('radiogroup', {
+      name: 'Anime em série ou em filme?',
+    })
+    await expect(
+      within(which).getByRole('radio', { name: 'Série' }),
+    ).toBeChecked()
+    await expect(page.getByText('anime, série', { exact: false })).toBeVisible()
+  },
+}
+
+/** Refused for a field of a row: its page opens on it. */
 export const Refused: StoryObj<typeof NewSession> = {
   args: { refusal: 'anos' },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await waitFor(() =>
-      expect(page.getByLabelText(/^Lançado desde/u)).toHaveFocus(),
+    const era = within(
+      await page.findByRole('dialog', { name: 'Época, origem e prêmios' }),
     )
-    const group = page.getByRole('region', { name: 'Gênero e época' })
-    await expect(within(group).getByRole('alert')).toBeVisible()
     await waitFor(() =>
-      expect(canvasElement.querySelectorAll('[role=combobox]')).toHaveLength(2),
+      expect(era.getByLabelText(/^Lançado desde/u)).toHaveFocus(),
     )
+    await expect(era.getByRole('alert')).toBeVisible()
   },
 }

@@ -251,6 +251,7 @@ test('with "Mostrar meu Histórico no Perfil" off, the others see none of it, he
   expect(await fixture.ok(history({ person: 'beto', viewer: 'ana' }))).toEqual({
     items: [],
     total: 0,
+    kinds: [],
     counts: { films: 0, viewings: 0, shows: 0 },
     next: null,
   })

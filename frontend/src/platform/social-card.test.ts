@@ -96,10 +96,10 @@ const profile = (changes: Partial<PublicProfile> = {}) =>
     public: true,
     counts: { lists: 1, followers: 0, following: 0, watched: 0, history: 0 },
     favorites: [
-      { film: 'tt9000001', title: 'Cais 2', year: 2019 },
-      { film: 'tt9000002', title: 'Sal e Ferrugem', year: 2021 },
-      { film: 'tt9000003', title: 'Deserto Branco', year: 2018 },
-      { film: 'tt9000004', title: 'Maré Baixa', year: 2020 },
+      { film: 'tt9000001', kind: 'film', title: 'Cais 2', year: 2019 },
+      { film: 'tt9000002', kind: 'film', title: 'Sal e Ferrugem', year: 2021 },
+      { film: 'tt9000003', kind: 'film', title: 'Deserto Branco', year: 2018 },
+      { film: 'tt9000004', kind: 'film', title: 'Maré Baixa', year: 2020 },
     ],
     ...changes,
   }) as PublicProfile
@@ -275,7 +275,7 @@ describe('the preview', () => {
     })
     expect(ranked.card.path).toBe('/cartao/lista/ana/0a1b2c3d4e.jpg')
     expect(ranked.description).toBe(
-      'Uma Lista de Ana Ruiz · 6 filmes, numerada',
+      'Uma Lista de Ana Ruiz · 6 títulos, numerada',
     )
     expect(ranked.card.shows.films.map((film) => film.title)).toEqual([
       'Cais 2',
@@ -293,7 +293,7 @@ describe('the preview', () => {
       {},
     )
     expect(own.description).toBe('Para ver com o barulho lá fora.')
-    expect(own.card.shows.count).toBe('6 filmes')
+    expect(own.card.shows.count).toBe('6 títulos')
   })
 })
 

@@ -120,10 +120,10 @@ test('the Dono closes a Session and the next one shows the satisfaction', async 
   ).toContainText('Você: deu 5')
   await snap(page, info, 'feedback-gravado')
   expect(await stillOpen(first)).toBe(false)
-  // "Pedir filme de novo com essa turma" opens Nova Sessão with the group
+  // "O que assistir com essa turma?" opens Nova Sessão with the group
   // (#272): the search survives the server's round-trip.
   await page
-    .getByRole('link', { name: 'Pedir filme de novo com essa turma' })
+    .getByRole('link', { name: 'O que assistir com essa turma?' })
     .click()
   await expect(page).toHaveURL(/\/sessoes\/nova\?presentes=/)
   await expect(page.getByRole('checkbox', { name: 'Rosa' })).toBeChecked()
@@ -171,7 +171,7 @@ test('a relayed Relato, a film by its title, and a refusal in place', async ({
 
   // The search takes the film in place (#924): the posters give way to it.
   const field = page.getByRole('combobox', { name: /^Título ou ID do IMDb/ })
-  const other = page.getByRole('button', { name: 'Outro filme' })
+  const other = page.getByRole('button', { name: 'Outro título' })
   // The form is inert, and takes no key, until the page hydrates.
   await reactHydrated(other)
   await other.click()

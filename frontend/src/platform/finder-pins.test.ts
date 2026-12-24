@@ -170,3 +170,18 @@ test('group resume checks every PIN before reading or committing revisions', asy
     point(900, 2),
   )
 })
+
+test('PINs sent at once are answered up to the limit, and then none', async () => {
+  const { engine, api, deviceToken } = await pairedDevice(useFixture())
+  const person = 'iara'
+  await setFinderPin(engine, person, '0042')
+
+  const pins = [...Array.from({ length: 9 }, (_, i) => `100${i}`), '0042']
+  const answers = await Promise.all(
+    pins.map((pin) => api('desbloquear', deviceToken, { person, pin })),
+  )
+
+  const statuses = answers.map(({ status }) => status)
+  expect(statuses.at(-1)).toBe(429)
+  expect(statuses.filter((status) => status !== 429).length).toBeLessThan(6)
+})

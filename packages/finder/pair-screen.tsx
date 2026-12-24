@@ -12,11 +12,14 @@ import { HiddenCode, QrFirst } from './qr-first'
 export function PairScreen({
   pairing,
   openUrl,
+  backTo = 'Voltar à entrada',
   back,
   password,
 }: {
   pairing: Pairing
   openUrl: (url: string) => void
+  /** The way back's name. */
+  backTo?: string
   back: () => void
   /** The TV's other way in. */
   password: () => void
@@ -47,7 +50,7 @@ export function PairScreen({
     )
   return (
     <>
-      <BackLink label="Voltar à entrada" onPress={back} />
+      <BackLink label={backTo} onPress={back} />
       <PageTitle>Conectar à Casa</PageTitle>
       <Text className={body}>
         Entre no navegador e escolha sua Casa. O Finder continua sozinho quando

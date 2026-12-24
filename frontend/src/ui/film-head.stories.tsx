@@ -20,6 +20,11 @@ export const Film: Story = {}
 /** No poster and no backdrop. */
 export const ShowWithoutArt: Story = { args: { page: SHOW_PAGE } }
 
+/** An anime says Anime, and a series its seasons too (#3188). */
+export const Anime: Story = {
+  args: { page: { ...SHOW_PAGE, title: 'Pequenos Espíritos', anime: true } },
+}
+
 export const LongTitle: Story = {
   args: {
     page: {

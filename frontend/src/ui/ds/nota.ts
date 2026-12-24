@@ -11,10 +11,6 @@ export function formatNota(n: number): string {
 /** A number as the page writes it: pt-BR, "1.234" and "0,5". */
 export const formatNumber = (value: number) => value.toLocaleString('pt-BR')
 
-/** Whether every value is the same, one row included. */
-export const ties = (items: readonly { value: number }[]) =>
-  items.length > 0 && items.every((item) => item.value === items[0]?.value)
-
 /** The length of a title's longest word, as `--cover-word`, so the
  * poster-less cover's type (`cover-title`, `cover-fit`) shrinks until that
  * word fits between the margins instead of running off the edge (#1462). */

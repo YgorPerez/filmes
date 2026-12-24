@@ -2,7 +2,7 @@ import { FilmForm } from './film-form'
 import type { FilmPageViewer } from '@filmes/engine'
 import { StarScale } from './ds/star-scale'
 import { starsLabel } from '@filmes/finder/stars'
-import { FILM_ACTIONS, type Kind, declaredOf } from './film-declared'
+import { FILM_ACTIONS, declaredOf } from './film-declared'
 import { shortDate } from './dates'
 import { derived } from './film-marks'
 import {
@@ -60,13 +60,11 @@ export function RatingForm({
  * after the why, answered or skipped, never beside it (#1592). */
 export function FilmWhy({
   action,
-  kind,
   viewer,
   rating,
   notice,
 }: {
   action: string
-  kind: Kind
   viewer: FilmPageViewer
   rating: number
   notice?: FilmNotice
@@ -85,14 +83,13 @@ export function FilmWhy({
   return (
     <>
       {declared ? (
-        <Declared action={action} kind={kind} declared={declared} />
+        <Declared action={action} declared={declared} />
       ) : (
         (!skipped || !vetoPending) && (
           <div className="flex flex-col gap-3">
             <h3 className="text-title-s">{FILM_ACTIONS.why}</h3>
             <StatementForm
               action={action}
-              kind={kind}
               side={side}
               onSkip={vetoPending ? skipWhy : undefined}
             />
@@ -100,13 +97,12 @@ export function FilmWhy({
         )
       )}
       {/* While the sheet asks, the page's Veto would be the same form twice. */}
-      {showVeto && asked === null && <VetoOffer action={action} kind={kind} />}
+      {showVeto && asked === null && <VetoOffer action={action} />}
       {/* Only while asked: closed, its forms would be the page's twice. */}
       {asked && (
         <WhyAskSheet
           asked={asked}
           action={action}
-          kind={kind}
           side={side}
           skipWhy={skipWhy}
           close={() => setAsked(null)}
@@ -148,14 +144,12 @@ function useWhyAsk(
 function WhyAskSheet({
   asked,
   action,
-  kind,
   side,
   skipWhy,
   close,
 }: {
   asked: 'why' | 'veto'
   action: string
-  kind: Kind
   side: ReturnType<typeof sideOfRating>
   skipWhy: () => void
   close: () => void
@@ -165,19 +159,14 @@ function WhyAskSheet({
     <Sheet
       open
       onClose={why ? skipWhy : close}
-      title={why ? FILM_ACTIONS.why : FILM_ACTIONS.vetoAsk[kind]}
+      title={why ? FILM_ACTIONS.why : FILM_ACTIONS.vetoAsk}
       description={why ? FILM_ACTIONS.whyHint : undefined}
     >
       <div className="flex flex-col gap-5">
         {why ? (
-          <StatementForm
-            action={action}
-            kind={kind}
-            side={side}
-            onSkip={skipWhy}
-          />
+          <StatementForm action={action} side={side} onSkip={skipWhy} />
         ) : (
-          <VetoOffer action={action} kind={kind} onSkip={close} />
+          <VetoOffer action={action} onSkip={close} />
         )}
       </div>
     </Sheet>
@@ -187,11 +176,9 @@ function WhyAskSheet({
 /** The Declarado she wrote, how it counts, and Editar, which opens the form with it. */
 function Declared({
   action,
-  kind,
   declared,
 }: {
   action: string
-  kind: Kind
   declared: NonNullable<ReturnType<typeof declaredOf>>
 }) {
   const side = sideOfReaction(declared.reaction)
@@ -213,7 +200,6 @@ function Declared({
         <div className="pt-2">
           <StatementForm
             action={action}
-            kind={kind}
             side={side}
             text={declared.text}
             replaces={declared.id}
@@ -228,11 +214,9 @@ function Declared({
  * the sheet (`onSkip`), the sheet's title asks it, and "Agora não" closes. */
 function VetoOffer({
   action,
-  kind,
   onSkip,
 }: {
   action: string
-  kind: Kind
   onSkip?: () => void
 }) {
   return (
@@ -243,14 +227,12 @@ function VetoOffer({
     >
       {(busy) => (
         <>
-          {!onSkip && (
-            <p className="text-title-s">{FILM_ACTIONS.vetoAsk[kind]}</p>
-          )}
+          {!onSkip && <p className="text-title-s">{FILM_ACTIONS.vetoAsk}</p>}
           <TextField
             name="texto"
             maxLength={200}
             label={FILM_ACTIONS.vetoText}
-            hint={FILM_ACTIONS.vetoHint[kind]}
+            hint={FILM_ACTIONS.vetoHint}
           />
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={busy} variant="danger">
@@ -273,14 +255,12 @@ function VetoOffer({
  * it, against it or neither (misto). `replaces` edits one she wrote. */
 function StatementForm({
   action,
-  kind,
   side,
   text,
   replaces,
   onSkip,
 }: {
   action: string
-  kind: Kind
   side: StatementSide
   text?: string
   replaces?: string
@@ -299,7 +279,7 @@ function StatementForm({
             required
             rows={2}
             defaultValue={text}
-            label={FILM_ACTIONS.statement[kind]}
+            label={FILM_ACTIONS.statement}
             hint={FILM_ACTIONS.statementHint}
           />
           <StatementSides side={side} />

@@ -1,7 +1,7 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { readComparePage } from '#/content/stats'
 import { UnknownPerson } from '#/ui/people'
-import { CompareScreen } from '#/ui/stats'
+import { CompareScreen } from '#/ui/stats-compare'
 
 // Her taste beside another Pessoa's (#622), from a row of her
 // Compatibilidade. A slug of no one, or the same Pessoa twice, is a 404.

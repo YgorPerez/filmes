@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { readGroupStatsPage } from '#/content/stats'
 import { searchYear, groupSlugs } from '#/content/stats-search'
 import { UnknownPerson } from '#/ui/people'
-import { GroupStatsScreen } from '#/ui/stats'
+import { GroupStatsScreen } from '#/ui/stats-group'
 import { pendingShape } from '#/ui/page-pending'
 
 // A group's Estatísticas (#623), at `/estatisticas/grupo?p=a,b`: from a

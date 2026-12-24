@@ -17,7 +17,7 @@ import { test } from 'node:test'
 import { promisify } from 'node:util'
 import config, { updatesFor } from './app.config.ts'
 import { readHandoff } from './handoff.ts'
-import { LINK_HOST } from './app-links.ts'
+import { HOUSEHOLD_LINK_PATH, LINK_HOST, SIGN_IN_RETURN } from './app-links.ts'
 import { readInvitation } from './invitation.ts'
 import { linkPlace } from './routes.ts'
 
@@ -319,6 +319,11 @@ await test("a link to the site's film, série, name, Sessão and Explorar opens 
   }
 })
 
+await test('the browser hands the app her sign-in over a verified link, on that exact address (#3198)', () => {
+  assert.ok(verified(`https://finder.temestudo.cloud${SIGN_IN_RETURN}`))
+  assert.ok(!verified(`https://finder.temestudo.cloud${SIGN_IN_RETURN}/outro`))
+})
+
 await test('the QRs the app opens are verified links, and the ones the site confirms are not (#3038)', () => {
   const site = 'https://finder.temestudo.cloud'
   const session = '/participar?sessao=noite&chave=' + 'a'.repeat(43)
@@ -338,10 +343,19 @@ await test('the QRs the app opens are verified links, and the ones the site conf
     assert.ok(!verified(site + path), path)
 })
 
+await test('the Link da Casa opens the app by its verified link and by the button of its page (#3206)', () => {
+  const site = 'https://finder.temestudo.cloud'
+  assert.ok(verified(`${site}${HOUSEHOLD_LINK_PATH}#${'a'.repeat(43)}`))
+  assert.ok(!verified(`${site}${HOUSEHOLD_LINK_PATH}/outra`))
+  assert.ok(opened(`finder:/${HOUSEHOLD_LINK_PATH}?chave=${'a'.repeat(43)}`))
+})
+
 await test("the site keeps the pages the app has no route for, and its old name's redirect", () => {
   for (const link of [
     'https://finder.temestudo.cloud/',
     'https://finder.temestudo.cloud/entrar',
+    'https://finder.temestudo.cloud/oauth/authorize',
+    'https://finder.temestudo.cloud/oauth/device',
     'https://finder.temestudo.cloud/downloads',
     'https://finder.temestudo.cloud/voce/contas',
     'https://finder.temestudo.cloud/explorar/x',

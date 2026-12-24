@@ -69,6 +69,7 @@ export const CONSTRAINT_ORDER = [
   'no_violence', // nada violento (#539)
   'min_duration', // duração mínima (#540)
   'list_filters', // filtros de lista, com exclusão (#988)
+  'anime', // só anime (#3190)
   'exceptions', // as Exceções da Sessão (#537)
 ] as const
 export type ConstraintName = (typeof CONSTRAINT_ORDER)[number]

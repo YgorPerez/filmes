@@ -1,3 +1,4 @@
+import { capitalized } from '@filmes/finder/words'
 import { isGalleryYear } from '@filmes/finder/filter-fields'
 import { LIST_FILTERS, galleryOffered } from '@filmes/finder/filter-options'
 import {
@@ -60,9 +61,6 @@ const countOf = (n: number, search: GallerySearch) =>
 /** The kinds on one side by their names. */
 const kindNames = (search: GallerySearch, side: 'include' | 'exclude') =>
   kindsOn(kindStateOf(search), side).map((kind) => KIND_WORDS[kind])
-
-const capitalized = (text: string) =>
-  text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1)
 
 /** "anos 90", "anos 80 e 90", "anos 90 e 2000". */
 const decadesOf = (years: readonly number[]) =>

@@ -44,18 +44,67 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
     private var proof: String? = null
     private var recovery: String? = null
 
-    fun approveSelf(account: PersonalAccount, device: String): Int {
+    // The profile the pending approval edits, and the Conta's sign-in this phone had when the page asked for it.
+    private var editing: String? = null
+    private var signIn: String? = null
+
+    /**
+     * Her Conta approves the page that edits her profile. The Conta alone does not say who has the phone: it approves
+     * when [person], the profile the screens are in, is the one being edited, or when the browser confirmed her Conta
+     * after that page opened. The site says whether the PIN that opened the profile in use is still hers. Null when
+     * neither is so: she confirms in the browser, or uses the code.
+     */
+    fun approveSelf(account: PersonalAccount, device: String, person: String?): Int? {
         val current = proof ?: return 403
+        val hers = person != null && person == editing && proven(person)
+        if (!hers && store.signIn() == signIn) return null
         return account.act("autorizar-perfil", JSONObject().put("device", device).put("proof", current).toString()).first
+    }
+
+    /**
+     * A page of the site signed in as her, or null for the plain one, where she signs in. A QR's page approves a TV or
+     * a change to a profile, and Ler QR (#3038) is there for every profile: in a Casa, it opens as her only when
+     * [person], the profile the screens are in, is hers and the site says that what opened it still does. A page with no
+     * profile open names nobody.
+     */
+    fun siteLink(account: PersonalAccount, path: String, person: String? = null): String? {
+        val asks = isQrPath(path) && store.deviceToken() != null
+        val hers = !asks || person != null && person == account.person() && proven(person)
+        return if (hers) account.siteLink(path) else null
+    }
+
+    /**
+     * Entrar na Casa of the Casa this phone is in (#3206): the password and the Link da Casa, with her own Conta's
+     * token. The Conta alone does not say who has the phone: only when [person], the profile the screens are in, is
+     * hers and the site says that what opened it still does.
+     */
+    fun householdShare(account: PersonalAccount, act: String, casa: String, person: String?): Pair<Int, String> {
+        if (person == null || person != account.person() || !proven(person)) return 403 to ""
+        return account.act("casa", JSONObject().put("acao", act).put("casa", casa).toString())
+    }
+
+    /** Whether the screens are in the profile of [person] and the site, asked now, says it still opens. */
+    private fun proven(person: String) = store.provenInUse(person) { token, bearer -> opens(token, bearer, person) }
+
+    private fun opens(token: String, bearer: String, person: String): Boolean {
+        val (status, data) = send("perfis", token, bearer, null, within = brief)
+        if (status !in 200..299) return false
+        val profiles = JSONObject(data).getJSONArray("profiles")
+        return (0 until profiles.length()).map(profiles::getJSONObject)
+            .any { it.getString("person") == person && !it.optBoolean("locked") }
     }
 
     private fun administer(token: String, body: JSONObject): Pair<Int, String> {
         val action = body.getString("action")
-        if (action == "start") proof = null
+        if (action == "start") {
+            proof = null
+            editing = body.optString("personal").ifEmpty { null }
+            signIn = store.signIn()
+        }
         if (action != "files") recovery = null
         body.put("proof", proof)
         if (action == "exit") proof = null
-        val transfer = action in setOf("files", "exportar", "backup", "preview", "restore", "cancel")
+        val transfer = action in setOf("compartilhar", "files", "exportar", "backup", "preview", "restore", "cancel")
         val bearer = if (transfer) store.bearer(token) else token
         val checking = action == "files" && body.optString("step") == "status"
         if (action == "files" && !checking) {
@@ -112,12 +161,11 @@ internal class FinderRequests(private val client: OkHttpClient, private val stor
 
     fun reporter(token: String) = bearer(token, castProof)
 
-    /** Whose login says who she is: the Casa's of [token] for its profiles, else her own Conta's. A guest's report has
-     * neither, whoever this device belongs to. */
-    fun reporter(guest: Boolean, watchers: List<String>, token: String?, account: PersonalAccount): String? {
+    /** Whose login says who she is: in a Casa, the Casa's of [token], which names no one by itself; with no Casa,
+     * her own Conta's. A guest's report has neither, whoever this device belongs to. */
+    fun reporter(guest: Boolean, token: String?, account: PersonalAccount): String? {
         if (guest) return null
-        val household = token?.let(::reporter)
-        return household?.takeIf { watchers.isNotEmpty() } ?: runCatching { account.reporter() }.getOrNull() ?: household
+        return token?.let(::reporter) ?: runCatching { account.reporter() }.getOrNull()
     }
 
     private fun bearer(token: String, proof: String?) = store.bearer(token) + (proof?.let { ".$it" } ?: "")

@@ -65,7 +65,7 @@ export type FeedbackForm = {
 
 /** Why not, in `?erro=`. */
 const FEEDBACK_REFUSALS = [
-  // No film chosen, or "outro filme" with nothing typed.
+  // No film chosen, or "outro título" with nothing typed.
   'filme',
   // A comment with no Nota or Relato from that Pessoa.
   'comentario',
@@ -145,7 +145,7 @@ function reactionOf(
 }
 
 /** The film chosen: a tt… of the list, "nada" (null) or the search's
- * text. Typing in the search is choosing "outro filme", even with no
+ * text. Typing in the search is choosing "outro título", even with no
  * radio. */
 function filmOf(form: FeedbackInput): Parsed<string | null> {
   const chosen = form.film?.trim() || undefined
@@ -332,6 +332,7 @@ const HOUSEHOLD_NOTICES = [
   'tv',
   'celular',
   'desconectada',
+  'limpos',
   'administracao',
   'acesso',
   'criada',
@@ -486,11 +487,13 @@ export function parseHouseholdAction(
 }
 
 /** The query a Casa page keeps: a notice or a refusal it knows, and its
- * Ajustes técnicos (#2988). */
+ * Ajustes técnicos (#2988), or one service or device of them (#3204). The
+ * screen opens the list for one it does not know, so nothing is checked in
+ * the entry's JavaScript. */
 export const householdSearch = (search: Record<string, unknown>) => ({
   feito: isHouseholdNotice(search.feito) ? search.feito : undefined,
   erro: isHouseholdRefusal(search.erro) ? search.erro : undefined,
-  ajustes: search.ajustes === 'tecnicos' ? search.ajustes : undefined,
+  ajustes: typeof search.ajustes === 'string' ? search.ajustes : undefined,
 })
 
 // The Lista da Casa's forms (#502) and what they hear back. A Dono posts to `POST /casas/<slug>/lista` from the

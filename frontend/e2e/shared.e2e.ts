@@ -58,7 +58,7 @@ async function expectGroupRestored(
       page.getByRole('button', { name, exact: true }),
     ).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('status')).toHaveText(
-    `${chooser} escolhe, e o filme começa de onde parou.`,
+    `${chooser} escolhe, e o título começa de onde parou.`,
   )
   await snap(page, test.info(), `grupo-${chooser}`)
   // Quem escolhe takes the chosen look: the submit is the one velvet (#2731).
@@ -71,7 +71,7 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   ).toBeFocused()
   await page.getByRole('button', { name: 'Assistir em grupo' }).click()
   const status = page.getByRole('status')
-  await expect(status).toHaveText('Comece por quem escolhe o filme.')
+  await expect(status).toHaveText('Comece por quem escolhe o título.')
   // The first one tapped chooses; taking them out passes it to the next.
   const iara = page.getByRole('button', { name: 'Iara', exact: true })
   await iara.click()
@@ -80,13 +80,13 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
   )
   await page.getByRole('button', { name: 'Bruno', exact: true }).click()
   await expect(status).toHaveText(
-    'Iara escolhe, e o filme começa de onde parou.',
+    'Iara escolhe, e o título começa de onde parou.',
   )
   await iara.click()
   await expect(page.getByText('Continuar com 2 pessoas')).toHaveCount(0)
   await iara.click()
   await expect(status).toHaveText(
-    'Bruno escolhe, e o filme começa de onde parou.',
+    'Bruno escolhe, e o título começa de onde parou.',
   )
   await snap(page, info, 'picker-group')
   await page.getByRole('button', { name: 'Continuar com 2 pessoas' }).click()
@@ -98,10 +98,9 @@ async function checkGroupSelection(page: Page, info: TestInfo) {
     page.getByRole('region', { name: 'Sessão de hoje' }),
   ).toContainText('Bruno e Iara')
   await expect(page.getByRole('region', { name: 'Para vocês' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toHaveAttribute(
-    'href',
-    '/perfis',
-  )
+  await expect(
+    page.getByRole('link', { name: 'O que assistir?' }),
+  ).toHaveAttribute('href', '/perfis')
   await snap(page, info, 'recommendations')
   await page.getByRole('link', { name: 'Explorar' }).click()
   await expect(
@@ -161,16 +160,14 @@ async function configureCasa(
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Bruno')
   await snap(page, info, 'household')
   await openTechnical(page)
-  const access = page.getByRole('region', { name: 'Acesso compartilhado' })
+  const access = page.getByRole('region', { name: 'Entrar na Casa' })
   await unfold(access)
   await page.getByLabel('Identificador da Casa').fill(identifier)
   await page.getByLabel('Nova senha da Casa').fill(password)
   await page.getByRole('button', { name: 'Salvar acesso' }).click()
-  await expect(notice(page)).toHaveText('Acesso compartilhado salvo.')
+  await expect(notice(page)).toHaveText('Identificador e senha salvos.')
   expect(await page.content()).not.toContain(password)
-  await expect(access).toContainText(
-    `Ativo: identificador ${identifier}, salvo em 20 nov 2026`,
-  )
+  await expect(access).toContainText(identifier)
 
   await page.goto(casa)
   await checkMembershipChanges(page, info)
@@ -191,7 +188,13 @@ async function configureCasa(
   await unfold(members.getByRole('region', { name: 'Quem está' }))
   await unfold(services.getByRole('region', { name: 'Serviços' }))
   await openTechnical(devices)
-  await unfold(devices.getByRole('region', { name: 'Aparelhos' }))
+  await devices
+    .getByRole('region', { name: 'Aparelhos' })
+    .getByRole('link', { name: /^Aparelho/ })
+    .click()
+  await expect(
+    devices.getByRole('button', { name: 'Desconectar' }),
+  ).toBeVisible()
   await context.clearCookies()
 
   return { slug, casa, identifier, password, members, services, devices }
@@ -233,7 +236,7 @@ async function expectManagementDenied(
   await services.getByRole('checkbox', { name: 'Netflix' }).first().check()
   await services.getByRole('button', { name: 'Salvar serviços' }).click()
   await expect(services).toHaveURL(/\/entrar/)
-  await devices.getByRole('button', { name: 'Desconectar aparelho' }).click()
+  await devices.getByRole('button', { name: 'Desconectar' }).click()
   await expect(devices).toHaveURL(/\/entrar/)
   await page.goto(casa)
   await expect(page).toHaveURL(/\/entrar/)
@@ -343,6 +346,112 @@ test(
     await expect(
       page.getByRole('button', { name: 'Entrar na Casa' }),
     ).toBeVisible()
+  },
+)
+
+/** A new Casa with its password saved, seen and hidden again; its section. */
+async function savePassword(page: Page, info: TestInfo) {
+  const password = ['f', 'i', 'x', 't', 'u', 'r', 'e'].join('')
+  const { household: slug } = await engineRun((engine) =>
+    engine.run(
+      createHousehold({
+        name: `Casa do link, ${info.project.name}`,
+        members: ['iara'],
+      }),
+      { owner: 'bruno' },
+    ),
+  )
+  await page.goto(`/casas/${slug}?ajustes=tecnicos`)
+  const access = page.getByRole('region', { name: 'Entrar na Casa' })
+  await expect(access.getByLabel('Nova senha da Casa')).toBeHidden()
+  await unfold(access)
+  await access.getByLabel('Identificador da Casa').fill(slug)
+  await access.getByLabel('Nova senha da Casa').fill(password)
+  await access.getByRole('button', { name: 'Salvar acesso' }).click()
+  await expect(notice(page)).toHaveText('Identificador e senha salvos.')
+
+  expect(await page.content()).not.toContain(password)
+  await snap(page, info, 'enter-household', access)
+  const show = access.getByRole('button', { name: 'Mostrar senha' })
+  await reactHydrated(show)
+  await show.click()
+  await expect(access.getByText(password, { exact: true })).toBeVisible()
+  await snap(page, info, 'enter-household-shown', access)
+  await access.getByRole('button', { name: 'Esconder senha' }).click()
+  await expect(access.getByText(password, { exact: true })).toHaveCount(0)
+  return access
+}
+
+/** Her own browser opens the link and keeps its Conta. */
+async function openSignedIn(page: Page, info: TestInfo, url: string) {
+  const own = await page.context().newPage()
+  // No Finder intro over the page.
+  await own.emulateMedia({ reducedMotion: 'reduce' })
+  await own.goto(url)
+  await expect(own.locator('body')).toContainText(
+    'Você já entrou com a sua Conta',
+  )
+  await snap(own, info, 'household-link-signed-in')
+  await own.goto('/casas')
+  await expect(own).toHaveURL(/\/casas$/)
+  await own.close()
+}
+
+/** A browser with no Conta enters the Casa by the link, and sends its token
+ * in no address. */
+async function enterByLink(guest: Page, info: TestInfo, url: string) {
+  const asked: string[] = []
+  guest.on('request', (request) => asked.push(request.url()))
+  await guest.goto(url)
+  await expect(guest.getByRole('heading', { level: 1 })).toContainText(
+    'Casa do link',
+  )
+  expect(new URL(guest.url()).hash).toBe('')
+  await snap(guest, info, 'household-link-opened')
+  await guest.getByRole('button', { name: 'Entrar na Casa' }).click()
+  await expect(
+    guest.getByRole('link', { name: 'Iara', exact: true }),
+  ).toBeVisible()
+  await expect(guest).toHaveURL(/\/perfis(\?[^#]*)?$/)
+  // The browser reports the address it is at, and sends none with the token.
+  const token = new URL(url).hash.slice(1)
+  const sent = asked.map((address) => address.split('#')[0]).join(' ')
+  expect(token).toHaveLength(43)
+  expect(sent).not.toContain(token)
+}
+
+test(
+  'a Dono sees the password and gives a link that enters the Casa in another browser',
+  { tag: '@layout' },
+  async ({ page, browser, baseURL }, info) => {
+    await loginAsBruno(page)
+    const access = await savePassword(page, info)
+
+    const answer = page.waitForResponse('**/api/casa/compartilhar')
+    await access.getByRole('button', { name: 'Compartilhar' }).click()
+    const { url } = (await (await answer).json()) as { url: string }
+    await expect(
+      access.getByRole('img', { name: 'QR do link da Casa' }),
+    ).toBeVisible()
+    await snap(page, info, 'household-link', access)
+
+    await openSignedIn(page, info, url)
+    const other = await browser.newContext({
+      baseURL,
+      reducedMotion: 'reduce',
+    })
+    const guest = await other.newPage()
+    await enterByLink(guest, info, url)
+
+    await access.getByRole('button', { name: 'Cancelar link' }).click()
+    await expect(access.getByText(/^Link cancelado/)).toBeVisible()
+    await other.clearCookies()
+    await guest.goto(url)
+    await expect(guest.getByRole('heading', { level: 1 })).toHaveText(
+      'Este link não abre a Casa',
+    )
+    await snap(guest, info, 'household-link-closed')
+    await other.close()
   },
 )
 
@@ -581,9 +690,7 @@ async function exploreTitles(page: Page, info: TestInfo) {
   await reactHydrated(search)
   await expect(search).toHaveValue('zzzzzz')
   await search.press('Enter')
-  await expect(
-    page.getByText('Nenhum filme ou série encontrado.'),
-  ).toBeVisible()
+  await expect(page.getByText('Nenhum título encontrado.')).toBeVisible()
   await snap(page, info, 'no-results')
   await exploreBeforeHydration(page, results)
   await page.getByRole('link', { name: 'Buscar em todo o catálogo' }).click()
@@ -619,9 +726,7 @@ async function exploreBeforeHydration(page: Page, results: string) {
     await expect(drama).toBeVisible()
     await tab.getByRole('link', { name: 'Buscar em todo o catálogo' }).click()
     await expect(tab).not.toHaveURL(page.url())
-    await expect(
-      tab.getByText('Nenhum filme ou série encontrado.'),
-    ).toBeVisible()
+    await expect(tab.getByText('Nenhum título encontrado.')).toBeVisible()
     await expect(drama).toHaveCount(0)
 
     await tab.goto(results, { waitUntil: 'commit' })
@@ -726,10 +831,9 @@ test(
     await loginAsBruno(page)
     await page.goto('/casas/' + slug + '#tvs')
     // The devices are in Ajustes técnicos, and their old address leads there.
-    const panel = page.locator('#tvs details details').filter({
-      hasText: 'Administrar no aparelho ' + tv.id.slice(-4).toUpperCase(),
-    })
     await expect(page).toHaveURL('/casas/' + slug + '?ajustes=tecnicos#tvs')
+    const panel = approval(page, 'Administrar no aparelho')
+    await openApprovals(page)
     await expect(async () => {
       if (!(await panel.getByLabel('Código de administração').isVisible()))
         await panel.locator('summary').click()
@@ -754,10 +858,24 @@ test(
     const current = (await opened.json()) as { proof: string }
     expect((await post('exit', current.proof)).status()).toBe(200)
     expect((await post('open', current.proof)).status()).toBe(403)
-    await checkPersonalApproval(page, info, tv.id, post)
+    await checkPersonalApproval(page, info, post)
   },
 )
 
+/** A form of a device's page that lets it act by a code (#3204). */
+const approval = (page: Page, name: string) =>
+  page.locator('details details').filter({ hasText: name })
+
+/** From the devices to the TV's page, its approvals unfolded. */
+async function openApprovals(page: Page) {
+  await page
+    .getByRole('region', { name: 'Aparelhos' })
+    .getByRole('link', { name: /^TV/ })
+    .click()
+  const fold = page.getByText('Autorizar com código')
+  await reactHydrated(fold)
+  await fold.click()
+}
 test(
   'the QR of an administration opens its approval through the Google login, and only the person approves',
   { tag: '@layout' },
@@ -829,7 +947,6 @@ test(
 async function checkPersonalApproval(
   page: Page,
   info: TestInfo,
-  id: string,
   post: (
     action: string,
     proof?: string,
@@ -839,14 +956,13 @@ async function checkPersonalApproval(
   const account = (await (
     await post('start', undefined, { personal: 'bruno' })
   ).json()) as { proof: string; code: string }
-  const personal = page.locator('#tvs details details').filter({
-    hasText: 'Autorizar minha Conta no aparelho ' + id.slice(-4).toUpperCase(),
-  })
+  const personal = approval(page, 'Autorizar minha Conta no aparelho')
+  await openApprovals(page)
   await personal.locator('summary').click()
   await snap(page, info, 'account-approval', personal)
   await personal.getByLabel('Código da Conta').fill(account.code)
   await personal
-    .getByRole('button', { name: 'Autorizar o celular na minha Conta' })
+    .getByRole('button', { name: 'Autorizar o aparelho na minha Conta' })
     .click()
   await page.waitForLoadState('domcontentloaded')
   await expect(personal.getByLabel('Código da Conta')).toBeHidden()

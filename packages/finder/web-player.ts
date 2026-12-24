@@ -714,6 +714,8 @@ export type FilmPlayerProps = {
   responseSession?: string
   resumeNow?: boolean
   details?: {
+    /** Only on an anime, which Assistir and the picture name (#3189). */
+    anime?: boolean
     title: string
     year?: number | null
     poster?: string | null

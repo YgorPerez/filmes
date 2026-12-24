@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { blocksInView, diaryBlocks, readDiary } from './diary-blocks.ts'
+import { blocksInView } from './blocks.ts'
+import { diaryBlocks, readDiary } from './diary-blocks.ts'
 import type { HistoryView } from './social-views.ts'
 
 const entry = (id: number, day: string | null) => ({ id: String(id), day })
@@ -47,7 +48,7 @@ await test('after a change she still has as much of the Diário as she had read'
       : page(0, '2')
   }
   const again = await readDiary(read, 3)
-  assert.deepEqual(asked, [undefined, '2'])
+  assert.deepEqual(asked, [null, '2'])
   assert.deepEqual(
     again.items.map((item) => item.id),
     ['0', '1', '2', '3'],

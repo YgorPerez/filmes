@@ -18,6 +18,7 @@ import {
   signedInState,
   writeupDetails,
 } from './personal.ts'
+import { profileInUse } from './profile-in-use.ts'
 import type {
   FeedItemView,
   HistoryView,
@@ -61,7 +62,7 @@ await test('a Perfil says since when, its numbers and the follow button (#2155, 
       counts.followers(1),
       counts.following(0),
     ],
-    ['1 filme', '1.234 filmes', '2 Listas', '1 seguidor', '0 seguindo'],
+    ['1 título', '1.234 títulos', '2 Listas', '1 seguidor', '0 seguindo'],
   )
   // The latest of the Diário say the year only when it is another one.
   assert.equal(latestDay('2026-11-18', '2026-11-20'), '18 nov')
@@ -159,10 +160,10 @@ const list: ListJsonView = {
 }
 
 await test('a Lista line says what the site says, and one opens at its owner (#2110, #2155)', async () => {
-  assert.equal(listDetails(list), '1 filme, numerada, privada')
+  assert.equal(listDetails(list), '1 título, numerada, privada')
   assert.equal(
     listDetails({ ...list, ranked: false, visibility: 'public', items: [] }),
-    '0 filmes',
+    '0 títulos',
   )
   const asked: unknown[] = []
   const answers: unknown[] = [
@@ -279,10 +280,10 @@ await test('a Feed item opens with what the site says of it, and names what a Cu
     watch: { ...feedWatch, day: null, source: { kind: 'letterboxd' } },
   }
   assert.equal(feedDetails(imported), 'sem dia, pelo Letterboxd')
-  assert.equal(feedHeadline(block), 'Ana viu 12 filmes')
+  assert.equal(feedHeadline(block), 'Ana viu 12 títulos')
   assert.equal(feedTarget(block), 'watches:ana.import-letterboxd-2026-11-20')
   assert.equal(feedHeadline(changed), 'Ana mudou uma Lista')
-  assert.equal(feedDetails(changed), '1 filme · numerada')
+  assert.equal(feedDetails(changed), '1 título · numerada')
   assert.equal(feedTarget(changed), 'list:a1b2c3d4e5')
   assert.equal(countsText(changed.counts), '2 Curtidas · 1 comentário')
   assert.equal(countsText(undefined), '')
@@ -365,11 +366,11 @@ await test('she opens a page of the site signed in: the native side asks for the
     return {}
   })
   await account.openSite('/meu-gosto/importar')
-  // And the page a QR names, with its code (#3038).
-  await account.openSite('/tv?codigo=ABCDEFGH')
+  // And the page a QR names, with its code (#3038) and the open profile.
+  await account.openSite('/tv?codigo=ABCDEFGH', 'iara')
   assert.deepEqual(asked, [
-    { op: 'site', path: '/meu-gosto/importar' },
-    { op: 'site', path: '/tv?codigo=ABCDEFGH' },
+    { op: 'site', path: '/meu-gosto/importar', person: undefined },
+    { op: 'site', path: '/tv?codigo=ABCDEFGH', person: 'iara' },
   ])
   assert.deepEqual(
     SITE_PAGES.map((page) => [page.path, page.label]),
@@ -456,8 +457,39 @@ await test('opening a profile only uses an existing personal session and require
   assert.equal(await account.authorizeProfile('phone'), 'denied')
   assert.equal(await account.authorizeProfile('phone'), 'approved')
   const state = ['conta', { op: 'estado' }]
-  const approval = ['conta', { op: 'autorizar-perfil', device: 'phone' }]
+  const approval = [
+    'conta',
+    { op: 'autorizar-perfil', device: 'phone', person: undefined },
+  ]
   assert.deepEqual(calls, [state, state, approval, state, approval])
+})
+
+await test('the phone hears who is in, and a profile it would not approve by itself asks the browser', async () => {
+  const calls: unknown[] = []
+  const account = personalClient(async (action, body) => {
+    calls.push([action, body])
+    return (body as { op: string }).op === 'estado'
+      ? { signedIn: true }
+      : { ok: false, confirm: true }
+  })
+  assert.equal(await account.authorizeProfile('phone', 'ana'), 'absent')
+  assert.deepEqual(calls.at(-1), [
+    'conta',
+    { op: 'autorizar-perfil', device: 'phone', person: 'ana' },
+  ])
+})
+
+void test('the picker passes nobody as the profile in use, whoever is tapped (#3199)', () => {
+  const inside = { back: { chooser: { person: 'ana' } } }
+  // Ajustes, in her own profile.
+  assert.equal(profileInUse({ personal: 'ana', menu: inside }), 'ana')
+  // The picker: before anyone is in, from Você with nobody in, and with
+  // someone else in.
+  assert.equal(profileInUse({ personal: 'ana' }), undefined)
+  assert.equal(profileInUse({ personal: 'ana', menu: {} }), undefined)
+  assert.equal(profileInUse({ personal: 'bruno', menu: inside }), undefined)
+  // The Casa's own page edits nobody's profile.
+  assert.equal(profileInUse({ menu: inside }), undefined)
 })
 
 await test('only the unlocked account chooser can read history after a cancelled PIN or profile switch', async () => {
@@ -492,4 +524,47 @@ await test('Voltar names the page under the open one, or the one it all opened o
     'Seguidores',
   )
   assert.equal(backName([{ kind: 'lists' }, profile], 'Você'), 'Listas')
+})
+
+void test('her Conta comes back from the browser: the link goes to the phone, which says how it ended (#3198)', async () => {
+  const asked: unknown[] = []
+  const answers = [
+    {},
+    { status: 'none' },
+    { status: 'done' },
+    { status: 'unpaired' },
+    { status: 'something else' },
+  ]
+  const account = personalClient(async (action, body) => {
+    asked.push([action, body])
+    return answers.shift()
+  })
+  const link = 'https://finder.example/oauth/app?code=c&state=s'
+  await account.askBrowser()
+  assert.equal(await account.comeBack(link), 'none')
+  assert.equal(await account.comeBack(link), 'done')
+  // She is in, and the Casa she chose is not (#3199).
+  assert.equal(await account.comeBack(link), 'unpaired')
+  assert.equal(await account.comeBack(link), 'expired')
+  assert.deepEqual(asked.slice(0, 2), [
+    ['conta', { op: 'continuar' }],
+    ['conta', { op: 'voltar', link }],
+  ])
+})
+
+void test('without a Casa, her own Conta is who uses the phone (#3198)', async () => {
+  let casa: boolean | undefined = false
+  const account = personalClient(async (_, body) => {
+    if (body.op === 'estado') return { signedIn: true, casa }
+    return body.path === 'perfil'
+      ? { profile: { handle: 'ana' }, lists: [] }
+      : { items: [], total: 0, next: null }
+  })
+  assert.equal((await signedInState(account)).kind, 'in')
+  assert.equal((await signedInState(account, 'bruno')).kind, 'locked')
+  // Only the phone says so, never the page it came from.
+  casa = true
+  assert.equal((await signedInState(account)).kind, 'locked')
+  casa = undefined
+  assert.equal((await signedInState(account)).kind, 'locked')
 })

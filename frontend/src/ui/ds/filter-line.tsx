@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { FacetValue } from '@filmes/finder/filter-facets'
 import {
   FILTER_LAYOUT_WORDS,
@@ -8,7 +8,8 @@ import {
 } from '@filmes/finder/filter-layout'
 import { OPEN_VALUES } from '@filmes/finder/filter-navigation'
 import { TriChip } from './chip'
-import { cx } from './cx'
+import { CHIP_LINE } from './button-class'
+import { Icon } from './icons'
 
 // A line of Filtros' first screen (#3176, D23 of #3166): the chips of one filter, on one line that scrolls sideways on
 // the phone and on two at most from 900px. What is on as Filtros opens is in view, first when it would not be; from
@@ -86,8 +87,11 @@ export function FilterLine({
   note,
   onTap,
   onAll,
+  level,
 }: {
   title: string
+  /** The title's heading. */
+  level?: 2 | 3
   values: readonly FacetValue[]
   /** The values on as Filtros opened. */
   opened: ReadonlySet<string>
@@ -104,18 +108,13 @@ export function FilterLine({
     <>
       <LineHead
         title={title}
+        level={level}
         note={out}
         onAll={onAll && (hides || onAll.always) ? onAll.open : undefined}
       />
-      <div
-        ref={ref}
-        className={cx(
-          '-mx-gutter -my-1 flex gap-2 overflow-x-auto px-gutter py-1 [scrollbar-width:none]',
-          'min-[900px]:flex-wrap min-[900px]:overflow-visible',
-        )}
-      >
+      <div ref={ref} className={CHIP_LINE}>
         {shown.map(({ value, label, state }) => (
-          <span key={value} data-value={value} className="flex shrink-0">
+          <span key={value} data-value={value} className="flex">
             <TriChip label={label} state={state} onCycle={() => onTap(value)} />
           </span>
         ))}
@@ -129,14 +128,20 @@ export function LineHead({
   title,
   note,
   onAll,
+  all,
+  level = 3,
 }: {
   title: string
   note?: string
   onAll?: () => void
+  /** What the way to its page says, when not Ver todos. */
+  all?: string
+  level?: 2 | 3
 }) {
+  const Title = `h${level}` as const
   return (
     <div className="-my-1.5 flex min-h-11 items-center gap-3">
-      <h3 className="shrink-0 text-title-s">{title}</h3>
+      <Title className="shrink-0 text-title-s">{title}</Title>
       {note && (
         <span className="min-w-0 truncate text-caption text-brand-ink">
           {note}
@@ -145,13 +150,40 @@ export function LineHead({
       {onAll && (
         <button
           type="button"
-          aria-label={FILTER_LAYOUT_WORDS.showAllOf(title)}
+          aria-label={
+            all ? `${all}, ${title}` : FILTER_LAYOUT_WORDS.showAllOf(title)
+          }
           onClick={onAll}
           className="ml-auto min-h-11 shrink-0 cursor-pointer text-control-s font-normal text-fg-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-brand-ink"
         >
-          {FILTER_LAYOUT_WORDS.showAll} <span aria-hidden="true">›</span>
+          {all ?? FILTER_LAYOUT_WORDS.showAll} <span aria-hidden="true">›</span>
         </button>
       )}
     </div>
+  )
+}
+
+/** A row that opens a page of its own: its title, and what is on in it. */
+export function PageRow({
+  title,
+  onOpen,
+  children,
+}: {
+  title: string
+  onOpen: () => void
+  children?: ReactNode
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex min-h-12 w-full cursor-pointer items-center gap-3 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
+    >
+      <span className="shrink-0 text-control-m">{title}</span>
+      <span className="ml-auto flex min-w-0 items-center gap-2">
+        {children}
+        <Icon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
+      </span>
+    </button>
   )
 }

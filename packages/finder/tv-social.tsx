@@ -1,9 +1,10 @@
-import { useCallback, useState, useMemo, useEffect } from 'react'
-import { BackHandler, Text } from 'react-native'
+import { useCallback, useState, useMemo } from 'react'
+import { Text } from 'react-native'
 import { NotOpened } from './not-opened'
 import { Choice, label } from './access'
 import { DiaryPage, ProfileDiaryScreen } from './diary-screen'
 import { FavoritesScreen } from './favorites-screen'
+import { FindPeopleScreen } from './find-people-screen'
 import type { TvProfile } from './client'
 import { ListEditor } from './list-editor'
 import { NewListHead } from './new-list'
@@ -26,6 +27,7 @@ import { backName } from './page-names'
 import { BackLink, SectionTitle } from './page-parts'
 import { ProfileScreen, FollowsScreen } from './social-screens'
 import type { HistoryView, ListView } from './social-views'
+import { usePageBack } from './use-page-back'
 
 /** `preview` is her own Perfil (`OwnProfile`). */
 export type SocialSection = 'history' | 'lists' | 'preview'
@@ -132,7 +134,7 @@ export function TvSocial({
           openTitle={openTitle}
           television
           person={profile.profile.name}
-          read={(before) => client.diary(person, before)}
+          read={(before, kinds) => client.diary(person, before, true, kinds)}
           edit={(post) => client.editDiary(person, post)}
           removeEpisode={(episode) => client.removeEpisode(person, episode)}
         />
@@ -197,14 +199,7 @@ function useStack() {
   const [stack, setStack] = useState<SocialRoute[]>([])
   const top = stack.at(-1)
   const pop = useCallback(() => setStack((routes) => routes.slice(0, -1)), [])
-  useEffect(() => {
-    if (!top) return
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      pop()
-      return true
-    })
-    return () => listener.remove()
-  }, [top, pop])
+  usePageBack(!!top, pop)
   const go = useCallback(
     (route: SocialRoute) => setStack((routes) => [...routes, route]),
     [],
@@ -262,6 +257,8 @@ function PairedRoute({
       )
     case 'block':
       return <BlockScreen {...page} route={route} />
+    case 'people':
+      return <FindPeopleScreen {...page} />
     case 'list':
       return <ListPage read={readList} back={back} from={from} />
     default:
@@ -335,7 +332,7 @@ export function OwnProfile({
   openTitle,
 }: {
   origin: string
-  client: Pick<ReturnType<typeof finderClient>, 'tasteView' | 'search'> &
+  client: Pick<ReturnType<typeof finderClient>, 'favorites'> &
     Pick<Reads, 'socialProfile'> & {
       friends: (person: string) => PersonalClient
     }
@@ -351,14 +348,8 @@ export function OwnProfile({
   const account = useMemo(() => client.friends(person), [client, person])
   const { stack, top, pop, go } = useStack()
   const [picking, setPicking] = useState(false)
-  useEffect(() => {
-    if (!picking) return
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      setPicking(false)
-      return true
-    })
-    return () => listener.remove()
-  }, [picking])
+  const source = useMemo(() => client.favorites(person), [client, person])
+  usePageBack(picking, () => setPicking(false))
   const read = useCallback(async () => {
     const page = await client.socialProfile(person, true)
     return [page.profile, page.history] as const
@@ -379,8 +370,7 @@ export function OwnProfile({
   if (picking)
     return (
       <FavoritesScreen
-        person={person}
-        client={client}
+        source={source}
         read={readFavorites}
         back={() => setPicking(false)}
       />

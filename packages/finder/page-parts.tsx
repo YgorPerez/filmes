@@ -4,6 +4,7 @@
 // `panel.tsx` and `link-list.tsx`.
 import { Children, isValidElement, type ReactNode, type Ref } from 'react'
 import { Platform, Pressable, View } from 'react-native'
+import { Chevron } from './mark-glyph'
 import type { ViewNode } from './native-refs'
 import { cn } from './cn'
 import { Button } from './ui/button'
@@ -11,6 +12,7 @@ import { Text } from './ui/text'
 import { Stars } from './star-scale'
 import { starsLabel } from './stars'
 import { useLanding } from './use-landing'
+import { NATIVE_RING } from './focus-ring'
 
 /** The way back, first on the page, above its title: "‹ Você". `label` names
  * the page it goes to; without one it says Voltar. */
@@ -65,15 +67,15 @@ export function SectionTitle({ children }: { children: ReactNode }) {
 
 /** What a row ends on: the arrow, which turns while open, or its mark. */
 function RowMark({ mark, expanded }: { mark?: '×' | '+'; expanded?: boolean }) {
+  if (mark === undefined)
+    return (
+      <Chevron
+        to={expanded === undefined ? 'right' : expanded ? 'up' : 'down'}
+      />
+    )
   return (
-    <Text
-      accessible={false}
-      className={cn(
-        'text-title-m text-fg-2',
-        expanded === true && 'rotate-180',
-      )}
-    >
-      {mark ?? (expanded === undefined ? '›' : '⌄')}
+    <Text accessible={false} className="text-title-m text-fg-2">
+      {mark}
     </Text>
   )
 }
@@ -207,7 +209,7 @@ export function ReadingRow({
       focusable
       accessibilityLabel={accessibilityLabel}
       hasTVPreferredFocus={preferred}
-      className={cn(look, 'focus:border-fg')}
+      className={cn(look, 'focus:border-fg', NATIVE_RING)}
     >
       {children}
     </Pressable>

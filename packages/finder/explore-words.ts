@@ -16,12 +16,18 @@ const OFFER_WORDS = {
 
 /** The words of Explorar's chips, the same on the web, the phone and the TV. */
 export const EXPLORE_WORDS = {
-  /** A filter off, the same word as in Pedir filme (#1556). */
+  /** What opens O que assistir? from a title, here and on its page. */
+  similar: {
+    film: 'O que assistir parecido com este?',
+    show: 'O que assistir parecido com esta?',
+    anime: 'O que assistir parecido com este?',
+  },
+  /** A filter off, the same word as in O que assistir? (#1556). */
   any: 'Qualquer',
   genre: 'Gênero',
   /** The decades, with this year and the last (#3175). */
   year: LIST_FILTERS.year,
-  /** Without them, in Pedir filme. */
+  /** Without them, in O que assistir?. */
   decade: LIST_FILTERS.groups.decades,
   /** #1703: until her first stored set is there, the page is Mais votados. */
   computing: 'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
@@ -98,6 +104,9 @@ export const EXPLORE_WORDS = {
   groupKind: {
     filme: 'Em grupo, a lista é de um tipo só: aqui, filmes.',
     serie: 'Em grupo, a lista é de um tipo só: aqui, séries.',
+    /** Anime alone starts at the séries (#3189). */
+    anime:
+      'Em grupo, a lista é de um tipo só: aqui, as séries de anime. Para ver os filmes, exclua Séries.',
   },
   /** The editorial shelves (#658): a row of links, and their filters. */
   shelves: 'Destaques',

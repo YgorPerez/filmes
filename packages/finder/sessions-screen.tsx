@@ -1,8 +1,9 @@
 import { NotOpened } from './not-opened'
 import { BackLink, ListRow, PageTitle } from './page-parts'
-import { useCallback, useEffect, useState } from 'react'
-import { BackHandler, ScrollView, Text, View } from 'react-native'
+import { useCallback, useState } from 'react'
+import { ScrollView, Text, View } from 'react-native'
 import { Choice, label } from './access'
+import { ASK_FILM } from './ask-words'
 import { alert, body } from './cinema'
 import type { SessionAccess } from './session-access'
 import {
@@ -17,16 +18,17 @@ import type { TellForm } from './tell'
 import { TellScreen } from './tell-session'
 import { Button } from './ui/button'
 import { Text as Words } from './ui/text'
+import { usePageBack } from './use-page-back'
 
-// The Sessões on the phone and the TV (#2172, map #2146): the way to Pedir
-// filme (`ask-screen.tsx`), a notice that counts the ones to tell and opens
+// The Sessões on the phone and the TV (#2172, map #2146): the way to O que
+// assistir? (`ask-screen.tsx`), a notice that counts the ones to tell and opens
 // them (#2981), every Sessão by its posters, and the way in with a Código.
 
 export type SessionsScreenProps = {
   enter: () => void
   tv: boolean
   access: SessionAccess
-  /** Opens Pedir filme. */
+  /** Opens O que assistir?. */
   ask: () => void
   back: () => void
   open: (id: string) => void
@@ -70,7 +72,7 @@ export function SessionsScreen({
       {tv && <BackLink preferred={false} label="Início" onPress={back} />}
       <PageTitle>{SESSION_LIST.title}</PageTitle>
       <Button variant="primary" focusable hasTVPreferredFocus onPress={ask}>
-        <Words>+ Pedir filme</Words>
+        <Words>+ {ASK_FILM.title}</Words>
       </Button>
       {notice && <ListRow title={notice} onPress={() => tell(true)} />}
       {list.value === 'busy' ? (
@@ -85,17 +87,6 @@ export function SessionsScreen({
       </Choice>
     </ScrollView>
   )
-}
-
-/** Android's Back takes this step back, not the page's. */
-function useBack(step: () => void) {
-  useEffect(() => {
-    const handler = BackHandler.addEventListener('hardwareBackPress', () => {
-      step()
-      return true
-    })
-    return () => handler.remove()
-  }, [step])
 }
 
 /** What the notice opens: the Sessões still to tell, each a tap from Contar
@@ -117,7 +108,7 @@ function ToTell({
   const [telling, setTelling] = useState<{ id: string; form: TellForm }>()
   const [failed, fail] = useState(false)
   const leave = () => (telling ? setTelling(undefined) : close())
-  useBack(leave)
+  usePageBack(true, leave)
   const open = (id: string) => {
     fail(false)
     access.form(id).then(

@@ -4,12 +4,13 @@ import {
   type Download,
   type Downloads,
   type Home,
+  type Pairing,
   type Profile,
   type ShelfData,
 } from './client'
 import { type HouseholdHome } from './household-page'
 import { type opening, type Opening, type Tab } from './loading'
-import { type Picks } from './request-guide'
+import { type AskDraft } from './request-guide'
 import { type Film } from './screens'
 import { type SessionAccess } from './session-access'
 import { type ProfileSection } from './profile-sections'
@@ -60,6 +61,10 @@ export type Screen =
         kind: 'stats' | 'history' | 'lists'
       }
       back?: Screen
+      /** Her browser is open on the confirmation (#3198). */
+      waiting?: true
+      /** Why the browser's return did not sign her in. */
+      notice?: string
     }
   | { kind: 'friends'; back: ShelfScreen }
   /** Conectar celular on the TV (#3035), from its menu. */
@@ -68,7 +73,7 @@ export type Screen =
   | { kind: 'remote'; back: Screen }
   /** The open Sessões (#2172), back to the home. */
   | SessionsScreen
-  /** Pedir filme (#2956), back to the Sessões it opened from, or the home, or
+  /** O que assistir? (#2956), back to the Sessões it opened from, or the home, or
    * the title it asks for more like (#2978). */
   | {
       kind: 'ask'
@@ -76,7 +81,7 @@ export type Screen =
       back: ShelfScreen
       list?: SessionsScreen
       /** What it asks from the start (#2978). */
-      picks?: Picks
+      start?: AskDraft
     }
   /** A Sessão (#2156), back to the list it opened from, or the home. */
   | {
@@ -127,6 +132,8 @@ export type Screen =
       /** The Casa's page (#2988) and the part of it she opened: the code
        * leads to that part, and leaving goes back to the page. */
       household?: { from: HouseholdScreen; section: string }
+      /** The TV asks it only to show the Link da Casa (#3206). */
+      share?: true
     }
   | HouseholdScreen
   /** `tab`: the page that failed keeps her tabs (#2170). */
@@ -137,7 +144,9 @@ export type Screen =
       waiting?: { load: ScreenLoader; options: OpenOptions }
       tab?: Tab
     }
-  | Exclude<Awaited<ReturnType<typeof client.startPhone>>, Downloads>
+  | Exclude<Awaited<ReturnType<typeof client.startPhone>>, Downloads | Pairing>
+  /** `back`: Sua Conta, which connects the phone to a Casa (#3199). */
+  | (Pairing & { back?: Extract<Screen, { kind: 'you' }> })
   /** Downloads and its pages, back to Você when it opened them (#2955). */
   | (Downloads & { menu?: Menu })
   | { kind: 'unlock'; person: string; name: string; menu?: Menu }

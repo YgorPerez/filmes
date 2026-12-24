@@ -4,7 +4,7 @@ import type { SocialRoute } from './social-parts'
 export const PAGE_NAMES: Readonly<Record<SocialRoute['kind'], string>> = {
   profile: 'Perfil',
   list: 'Lista',
-  block: 'Filmes',
+  block: 'Títulos',
   diary: 'Diário',
   reactions: 'Comentários',
   follows: 'Seguidores',
@@ -13,6 +13,8 @@ export const PAGE_NAMES: Readonly<Record<SocialRoute['kind'], string>> = {
   review: 'Retrospectiva',
   history: 'Diário',
   lists: 'Listas',
+  favorites: 'Favoritos',
+  people: 'Adicionar amigos',
 }
 
 /** Where Voltar goes from the top page of `stack`: the page under it, or

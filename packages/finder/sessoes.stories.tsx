@@ -7,7 +7,7 @@ import { framed, phone, tv } from './story-rooms'
 import { storySessions } from './story-sessions'
 import type { TellFilm } from './tell'
 
-// Sessões on the phone and the TV (#2723): the way to Pedir filme
+// Sessões on the phone and the TV (#2723): the way to O que assistir?
 // (`pedir.stories.tsx`), the notice of the ones to tell, then the Casa's
 // Sessões by their posters, and the way in with a Código. As in the app, the page sits
 // in the frame's own scroll and margin.
@@ -168,7 +168,7 @@ export const PhoneFailed = {
   render: () => <Sessoes television={false} failed />,
   play: async () => {
     await button('Ir para o início')
-    if (buttons().some((node) => nameOf(node).includes('Pedir filme')))
+    if (buttons().some((node) => nameOf(node).includes('O que assistir?')))
       throw new Error('Another button beside the way out')
   },
 }

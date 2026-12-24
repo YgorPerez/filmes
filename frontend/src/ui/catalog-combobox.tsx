@@ -21,7 +21,7 @@ import { InlineIcon } from './ds/icons'
 import { Alert } from './ds/notice'
 
 // The row of a Catálogo search result (#924), the same in every search: the top bar's box, `/buscar`, and each film
-// picker (Diário, the Lista editor, the Casa, Dar notas, Indicar, Parecido com, Outro filme). A film has its small
+// picker (Diário, the Lista editor, the Casa, Dar notas, Indicar, Parecido com, Outro título). A film has its small
 // tape, its title (the Brazilian one, the year and the original when it differs), and the directors and the votes; a
 // name, its roles. Never the raw id.
 

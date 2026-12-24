@@ -1,6 +1,7 @@
 import { fileTransfer, type Endpoint } from './file-transfer'
 import { accountZip } from './account-zip'
 import { personCsv } from './person-csv'
+import { approvedLink, lastLinkDay, mayShowLink } from './household-link'
 import { randomBytes } from 'node:crypto'
 import {
   addToCollection,
@@ -233,14 +234,24 @@ export function sharedAccess(
 ): SharedAccess {
   if (read.exitCode !== 0) return { opened: false }
   if (!read.output) return { opened: true, status: null }
-  const { identifier, configuredOn } = read.output
+  const { identifier, configuredOn, password, linkUntil } = read.output
   return {
     opened: true,
     status: {
       ...(identifier && { identifier }),
       ...(configuredOn && { configuredOn: shortDate(configuredOn) }),
+      ...(password && { password }),
+      ...(linkUntil && { linkUntil: lastLinkDay(linkUntil) }),
     },
   }
+}
+
+/** The status for a device approved by code: only a Dono on her own Conta
+ * sees the password and the link (#3205), so it hears of neither. */
+const deviceAccess = (status: AccessStatus | null) => {
+  if (!status) return null
+  const { password: _password, linkUntil: _link, ...rest } = status
+  return rest
 }
 
 const label = ({ person, name, owner }: HouseholdPerson) => ({
@@ -297,6 +308,12 @@ async function adminPage(
     members: members(h, people.output).map(label),
     others: people.output.filter((p) => !current.has(p.person)).map(label),
     devices: tvs.output.map((tv) => tv.id),
+    tvs: tvs.output.map(({ id, name, target, usedOn }) => ({
+      id,
+      name,
+      target,
+      usedOn,
+    })),
     chosen: options.chosen.map((s) => s.id),
     offered: [...unlisted, ...(offered ?? [])].map(({ id, name }) => ({
       id,
@@ -305,7 +322,7 @@ async function adminPage(
     service: succeeded(debrid)?.service,
     deepl: deepl !== null,
     openSubtitles: Boolean(succeeded(openSubtitles)?.username),
-    ...(access.opened && { access: access.status }),
+    ...(access.opened && { access: deviceAccess(access.status) }),
     ...films,
   } satisfies Omit<AdminPage, 'saved'>
 }
@@ -538,22 +555,77 @@ async function run(
   if (!approved) return forbidden()
   if (entry.personal && entry.personal !== approved.owner.person)
     return keeperPin(entry, approved, entry.personal, body, includes)
-  if (
-    ['files', 'exportar', 'backup', 'preview', 'restore', 'cancel'].includes(
-      String(body.action),
-    )
+  return (
+    confirmedAnswer(state, engine, entry, approved, body, access.output) ??
+    execute(state, engine, entry, approved, id, body)
   )
-    return personalTransfer(
-      entry,
-      approved,
-      body,
-      profiles,
-      state.sessions.values(),
-      deviceLabel(access.output.deviceName) +
-        ' · ' +
-        id.slice(-4).toUpperCase(),
-    )
-  return execute(state, engine, entry, approved, id, body)
+}
+
+const TRANSFERS: readonly unknown[] = [
+  'files',
+  'exportar',
+  'backup',
+  'preview',
+  'restore',
+  'cancel',
+]
+
+/** What only her own approval, confirmed on the site minutes ago, gives:
+ * the Link da Casa and her files; null for the settings themselves. */
+function confirmedAnswer(
+  { sessions }: State,
+  engine: Engine,
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  device: Parameters<typeof mayShowLink>[3] & {
+    id: string
+    deviceName?: string
+  },
+) {
+  if (body.action === 'compartilhar')
+    return tvLink(engine, entry, approved, body, device)
+  if (!TRANSFERS.includes(body.action)) return null
+  return personalTransfer(
+    entry,
+    approved,
+    body,
+    device.profiles,
+    sessions.values(),
+    deviceLabel(device.deviceName) + ' · ' + device.id.slice(-4).toUpperCase(),
+  )
+}
+
+/** The Link da Casa on the TV (#3206): the approval's grant holds before it
+ * is read and again right before it leaves. */
+async function tvLink(
+  engine: Engine,
+  entry: Administration,
+  approved: Approved,
+  body: Body,
+  device: Parameters<typeof mayShowLink>[3],
+) {
+  const { authorized, account, owner, active, verify } = approved
+  if (!mayShowLink(entry, owner.person, body.person, device)) return forbidden()
+  const proof = newProof()
+  entry.proof = proof
+  const as = { owner: owner.person }
+  const link = await approvedLink(
+    engine,
+    entry.household,
+    owner.person,
+    async () =>
+      (await signedIn(authorized, account, owner)) &&
+      (await authorized.run(verify, as)).exitCode === 0 &&
+      active() &&
+      entry.fresh?.() === true &&
+      entry.proof === proof,
+  )
+  if (link === null) return forbidden()
+  if (link !== 'refused') return response({ ...link, proof })
+  // The device keeps the proof it asked with after a refusal.
+  entry.proof = String(body.proof)
+  return response({}, 409)
 }
 
 function nextFileProof(body: Body, previous: string) {

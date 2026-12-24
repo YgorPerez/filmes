@@ -3,7 +3,7 @@ import {
   searchText,
   type SharedHouseholdView,
 } from '#/content/shared-household'
-import { plainClick } from './came-from'
+import { plainClick } from './plain-click'
 
 // Where a title opened from on `/perfis`, to come back to the same card.
 

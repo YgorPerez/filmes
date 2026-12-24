@@ -89,8 +89,10 @@ import {
   forgetSocial,
   underModeration,
 } from '../social/moderation.ts'
+import { dropInvite } from '../social/friend-invite.ts'
 import { readPublicComments } from '../social/comments.ts'
 import { householdsAround } from '../households/Household.ts'
+import { addDays } from '../compat/days.ts'
 
 // What the app's Pessoas screens show beyond a Pessoa's own file (#273): how much the filmes knows of each one (her
 // Notas, her Vetos), the Sessões she was in with her reaction to each, and taking out a Pessoa made by mistake.
@@ -541,11 +543,6 @@ export interface ClaimLinkState {
 const hashOf = (token: string) =>
   createHash('sha256').update(token).digest('base64url')
 
-const addDays = (iso: string, days: number) =>
-  new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000)
-    .toISOString()
-    .slice(0, 10)
-
 interface LinkRow {
   readonly person: string
   readonly expiresOn: string
@@ -810,6 +807,8 @@ const leave = (db: Connection | null, slug: string, account: string) =>
   Effect.gen(function* () {
     if ((yield* (yield* DataStore).read(personFile(slug))) === null) return
     const old = yield* readPersonBySlug(slug)
+    // The Conta's, whether the Pessoa stays or goes: it is not hers to keep.
+    yield* dropInvite(slug)
     if ((yield* isEmpty(old, account)) && !(yield* inSomeSession(slug))) {
       yield* takeOut(db, new Set([slug]))
       return
@@ -1441,12 +1440,6 @@ export const accountAccess = (id: string) =>
  * 30 days). */
 const BACKUP_DAYS = 30
 
-const plusDays = (date: string, days: number) => {
-  const at = new Date(`${date}T00:00:00Z`)
-  at.setUTCDate(at.getUTCDate() + days)
-  return at.toISOString().slice(0, 10)
-}
-
 /** What goes, read for the request's Conta. */
 const plan = Effect.gen(function* () {
   const access = yield* AccountAccess
@@ -1503,7 +1496,7 @@ const plan = Effect.gen(function* () {
     account,
     gone,
     keptGoing: keptGoing.map((p) => p.name),
-    backupsUntil: plusDays(today, BACKUP_DAYS),
+    backupsUntil: addDays(today, BACKUP_DAYS),
   }
 })
 

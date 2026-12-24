@@ -323,10 +323,10 @@ function SharedLogin({ erro }: { erro?: string }) {
   )
 }
 
-/** A profile's tile. The one this browser chose last carries the velvet
- * border, as a chosen button does, until another is picked. */
+/** A profile on the picker: her face and her name, with no box around them;
+ * the ring that marks her is on the face. */
 const TILE =
-  'mb-3 mr-3 h-auto w-32 flex-col gap-2 py-4 align-top data-last:border-brand data-last:bg-brand-tint data-last:font-bold'
+  'h-auto w-33 flex-col justify-start gap-1 p-1 text-center text-fg no-underline hover:no-underline'
 
 function Picker({
   household,
@@ -343,7 +343,7 @@ function Picker({
       profiles={profiles}
       Button={Button}
       tile={TILE}
-      tileLink={buttonClass({ variant: 'choice', className: TILE })}
+      tileLink={buttonClass({ variant: 'quiet', className: TILE })}
       avatar={({ avatar, name }) => (
         <Avatar large person={{ ...avatar, color: avatar.color ?? 0, name }} />
       )}

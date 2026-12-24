@@ -35,7 +35,7 @@ async function acceptDeck(page: Page) {
   await pastTutorial(page)
   for (const [index, name] of ['Quero', 'Topo', 'Topo'].entries()) {
     await expect(
-      page.getByText(`Filme ${index + 1} de 3`, { exact: true }).first(),
+      page.getByText(`Título ${index + 1} de 3`, { exact: true }).first(),
     ).toBeVisible()
     await page.getByRole('button', { name, exact: true }).click()
   }
@@ -50,8 +50,8 @@ test(
     await loginAs(page, host.email)
     await page.goto('/sessoes/nova')
     await callPresente(page, attendee.name)
-    await toStep(page, 'grupo')
-    await page.getByLabel('Quantos filmes').fill('3')
+    await toStep(page, 'ajuste')
+    await page.getByLabel('Quantos títulos').fill('3')
     await recommendNew(page)
 
     const link = await sessionLinkOn(page)
@@ -78,7 +78,7 @@ test(
       await participant
         .getByRole('link', { name: attendee.name, exact: true })
         .click()
-      await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
+      await participant.getByRole('link', { name: 'Votar nos títulos' }).click()
       // The first unanimous yes ends this mixed round immediately.
       await pastTutorial(participant)
       await expect(participant.getByRole('article')).not.toContainText(
@@ -126,7 +126,7 @@ test(
       await snap(page, info, 'mixed-receipt', receipt)
       await participant.reload()
       await expect(
-        participant.getByRole('link', { name: 'Votar nos filmes' }),
+        participant.getByRole('link', { name: 'Votar nos títulos' }),
       ).toHaveCount(0)
       await expect(participant.locator('body')).not.toContainText('deu 4,5')
       await expect(
@@ -147,10 +147,10 @@ async function joinGuest(page: Page, link: string, name: string) {
   await field.fill(name)
   await page.getByRole('button', { name: 'Entrar na noite' }).click()
   await page.getByRole('link', { name: 'Pular', exact: true }).click()
-  await page.getByRole('link', { name: 'Voltar aos filmes' }).click()
+  await page.getByRole('link', { name: 'Voltar à lista' }).click()
   await expect(page.getByText('Você entrou como ' + name)).toBeVisible()
   await expect(
-    page.getByRole('list', { name: 'Filmes da Sessão' }),
+    page.getByRole('list', { name: 'Títulos da Sessão' }),
   ).toBeVisible()
 }
 
@@ -253,7 +253,7 @@ test(
       await participant
         .getByRole('link', { name: removed.name, exact: true })
         .click()
-      const vote = participant.getByRole('link', { name: 'Votar nos filmes' })
+      const vote = participant.getByRole('link', { name: 'Votar nos títulos' })
       await expect(vote).toBeVisible()
       const session = new URL(link).searchParams.get('sessao')!
       await engineRun((engine) =>

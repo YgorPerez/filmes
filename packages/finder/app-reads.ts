@@ -21,7 +21,8 @@ const READS: Readonly<
   // Followed every few seconds from then on: the next question is the repeat.
   'sessao-ler': (body) => !body.revision,
   diario: (body) => !body.entry,
-  gosto: (body) => !body.action,
+  // `favorites` saves the four of them (#3197).
+  gosto: (body) => !body.action && !body.favorites,
   conta: (body) => body.op === 'ler',
   amigos: (body) => body.op === 'ler',
   administrar: (body) => body.action === 'home',

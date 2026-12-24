@@ -1,4 +1,9 @@
-import { DEEPL_STATUS, OPEN_SUBTITLES } from '@filmes/finder/administration'
+import type { ReactNode } from 'react'
+import {
+  DEEPL_STATUS,
+  OPEN_SUBTITLES,
+  type ServiceStatuses,
+} from '@filmes/finder/administration'
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { useQueryClient } from '@tanstack/react-query'
 import { expect, userEvent, waitFor, within } from 'storybook/test'
@@ -86,81 +91,302 @@ export const EditingCollection: Story = {
   },
 }
 
-/** Each part folded, with whether it is on, and who may change it. */
+/** What the services answer, in place of the read after the page. */
+const answering = (statuses: ServiceStatuses) =>
+  function Answering(Story: () => ReactNode) {
+    useQueryClient().setQueryData(
+      ['casa', 'casa-do-bruno', 'servicos'],
+      statuses,
+    )
+    return <Story />
+  }
+
+const WORKING: ServiceStatuses = {
+  debrid: {
+    state: 'active',
+    detail: {
+      service: 'torbox',
+      account: 'casa-do-bruno',
+      premiumUntil: '2027-02-20',
+    },
+  },
+  deepl: { state: 'active', detail: { used: 1234, limit: 500_000 } },
+  opensubtitles: {
+    state: 'active',
+    detail: {
+      username: 'casa-do-bruno',
+      level: 'Free',
+      remaining: 18,
+      allowed: 20,
+    },
+  },
+}
+
+const noForm = async (canvasElement: HTMLElement) => {
+  const boxes = within(canvasElement).queryAllByRole('textbox')
+  for (const box of boxes) await expect(box).not.toBeVisible()
+  for (const secret of canvasElement.querySelectorAll('[type=password]'))
+    await expect(secret).not.toBeVisible()
+}
+
+/** Everything on: a line a service with its state, and each device once.
+ * The two of one name say the end of their ids. */
 export const Technical: Story = {
-  args: { technical: true },
+  args: { technical: 'tecnicos' },
+  decorators: [answering(WORKING)],
   play: async ({ canvasElement }) => {
     await expect(canvasElement).toHaveTextContent('Quem pode mudar: você.')
-    for (const name of [
-      'Acesso compartilhado',
-      'Aparelhos',
-      'Serviço de debrid',
-      'Tradução de legendas',
-      'Legendas do OpenSubtitles',
-    ])
-      await expect(isOpen(canvasElement, name)).toBe(false)
+    await noForm(canvasElement)
+    const services = part(canvasElement, 'Serviços')
+    await expect(
+      services.getByRole('link', { name: /^TorBox/ }),
+    ).toHaveTextContent('premium até 20 fev 2027')
+    await expect(
+      services.getByRole('link', { name: /^DeepL/ }),
+    ).toHaveAttribute('href', '/casas/casa-do-bruno?ajustes=deepl')
+    await expect(services.queryByText('Adicionar')).toBeNull()
+    const devices = part(canvasElement, 'Aparelhos')
+    await expect(
+      devices.getByRole('link', { name: /^TV da sala Último uso em/ }),
+    ).toHaveAttribute(
+      'href',
+      '/casas/casa-do-bruno?ajustes=aparelho-tv-da-sala-4f2a',
+    )
+    await expect(
+      devices.getByRole('link', { name: /^Pixel 8 · 7CA7/ }),
+    ).toBeVisible()
   },
 }
 
-/** A Casa with none of it on. */
+/** Everything off: what each service is for, and the way to add it. */
 export const TechnicalOff: Story = {
-  args: { technical: true, household: HOUSEHOLD },
+  args: { technical: 'tecnicos', household: HOUSEHOLD },
+  play: async ({ canvasElement }) => {
+    await noForm(canvasElement)
+    const services = part(canvasElement, 'Serviços')
+    for (const [name, view] of [
+      ['Real-Debrid', 'debrid'],
+      ['DeepL', 'deepl'],
+      ['OpenSubtitles', 'opensubtitles'],
+    ])
+      await expect(
+        services.getByRole('link', { name: `Adicionar ${name}` }),
+      ).toHaveAttribute('href', `/casas/casa-do-bruno?ajustes=${view}`)
+  },
 }
 
-/** The devices' address leads to them, open. */
+/** Limpar says which devices, before it disconnects any. */
+export const CleaningDevices: Story = {
+  args: { technical: 'tecnicos' },
+  play: async ({ canvasElement }) => {
+    const devices = part(canvasElement, 'Aparelhos')
+    await userEvent.click(devices.getByText('Limpar'))
+    const listed = devices.getByText(/^Sem uso há 30 dias/)
+      .nextElementSibling as HTMLElement
+    await expect(listed).toHaveTextContent('Pixel 8 · B0D1')
+    await expect(listed).not.toHaveTextContent('7CA7')
+    await expect(
+      devices.getByRole('button', { name: 'Desconectar 1 aparelho' }),
+    ).toBeVisible()
+  },
+}
+
+/** A TV's page: the approvals by code are behind one line. */
+export const DevicePage: Story = {
+  args: { technical: 'aparelho-tv-da-sala-4f2a' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByRole('heading', { level: 1, name: 'TV da sala' }),
+    ).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'Desconectar' }),
+    ).toBeVisible()
+    await noForm(canvasElement)
+    await userEvent.click(canvas.getByText('Autorizar com código'))
+    await expect(canvas.getByText('Administrar no aparelho')).toBeVisible()
+    await expect(canvasElement).not.toHaveTextContent('4F2A')
+  },
+}
+
+/** A service that is off: its form, and only its form. */
+export const AddingService: Story = {
+  args: { technical: 'deepl', household: HOUSEHOLD },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(
+      canvas.getByLabelText('Chave do DeepL (API Free)'),
+    ).toBeVisible()
+    await expect(canvas.queryByText('Trocar chave')).toBeNull()
+    await expect(canvas.queryByText('Remover chave do DeepL')).toBeNull()
+  },
+}
+
+/** The debrid's page: its state, and what to know before using it. */
+export const ServicePage: Story = {
+  args: { technical: 'debrid' },
+  decorators: [answering(WORKING)],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement)
+    await expect(canvasElement).toHaveTextContent(
+      'Use apenas conteúdo autorizado',
+    )
+    await noForm(canvasElement)
+    await userEvent.click(canvas.getByText('Trocar serviço ou chave'))
+    await expect(canvas.getByLabelText('Chave do serviço')).toBeVisible()
+    await expect(
+      canvas.getByRole('button', { name: 'Remover chave' }),
+    ).toBeVisible()
+  },
+}
+
+/** The devices' address leads to them. */
 export const LinkedToDevices: Story = {
   ...onScreen('/casas/casa-do-bruno?ajustes=tecnicos#tvs'),
-  args: { technical: true },
+  args: { technical: 'tecnicos' },
   play: async ({ canvasElement }) => {
-    await waitFor(() => expect(isOpen(canvasElement, 'Aparelhos')).toBe(true))
+    const section = within(canvasElement).getByRole('region', {
+      name: 'Aparelhos',
+    })
+    await expect(section).toHaveAttribute('id', 'tvs')
     await expect(
-      part(canvasElement, 'Aparelhos').getByRole('link', {
-        name: 'Conectar uma TV',
-      }),
-    ).toBeVisible()
-    await expect(isOpen(canvasElement, 'Tradução de legendas')).toBe(false)
+      within(section).getByRole('link', { name: 'Conectar' }),
+    ).toHaveAttribute('href', '/tv')
   },
 }
 
-/** A key DeepL refused: its part comes back open, to try again. */
+/** A key DeepL refused on saving: why, over the form that sent it. */
 export const RefusedKey: Story = {
   args: {
-    technical: true,
+    technical: 'deepl',
     household: HOUSEHOLD,
     refusal: 'deepl-recusado',
   },
   play: async ({ canvasElement }) => {
-    await expect(isOpen(canvasElement, 'Tradução de legendas')).toBe(true)
-    await expect(isOpen(canvasElement, 'Legendas do OpenSubtitles')).toBe(false)
+    const canvas = within(canvasElement)
+    await expect(canvas.getAllByRole('alert')).toHaveLength(1)
+    await expect(canvas.getByRole('alert')).toHaveTextContent(
+      'O DeepL recusou essa chave.',
+    )
+    await expect(
+      canvas.getByLabelText('Chave do DeepL (API Free)'),
+    ).toBeVisible()
   },
 }
 
-/** The services refuse what the Casa saved: their parts open by themselves
- * and say so. */
+/** The services refuse what the Casa saved: their rows say so. */
 export const RefusedServices: Story = {
-  args: { technical: true },
+  args: { technical: 'tecnicos' },
   decorators: [
-    function Refused(Story) {
-      useQueryClient().setQueryData(['casa', 'casa-do-bruno', 'servicos'], {
-        deepl: { state: 'refused' },
-        opensubtitles: { state: 'refused' },
-      })
-      return <Story />
-    },
+    answering({
+      ...WORKING,
+      deepl: { state: 'refused' },
+      opensubtitles: { state: 'refused' },
+    }),
   ],
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement)
-    await expect(await canvas.findByText(DEEPL_STATUS.refused)).toBeVisible()
-    await expect(await canvas.findByText(OPEN_SUBTITLES.refused)).toBeVisible()
-    await expect(isOpen(canvasElement, 'Acesso compartilhado')).toBe(false)
+    const services = part(canvasElement, 'Serviços')
+    await expect(services.getAllByText('Recusado')).toHaveLength(2)
+    await expect(services.getByText(DEEPL_STATUS.refused)).toBeVisible()
   },
 }
 
-/** The Acesso compartilhado was not saved: its part comes back open. */
-export const RefusedAccess: Story = {
-  args: { technical: true, refusal: 'acesso' },
+/** The page of a refused account asks to connect it again, its form open. */
+export const RefusedAccount: Story = {
+  args: { technical: 'opensubtitles' },
+  decorators: [answering({ opensubtitles: { state: 'refused' } })],
   play: async ({ canvasElement }) => {
-    await expect(isOpen(canvasElement, 'Acesso compartilhado')).toBe(true)
+    const canvas = within(canvasElement)
+    await expect(await canvas.findByText(OPEN_SUBTITLES.refused)).toBeVisible()
+    await waitFor(() =>
+      expect(canvas.getByLabelText('Usuário do OpenSubtitles')).toBeVisible(),
+    )
+  },
+}
+
+/** The server's answers for Entrar na Casa. */
+const sharing = () => {
+  const real = window.fetch
+  window.fetch = async (input, init) => {
+    const action = /\/api\/casa\/(\w+)$/.exec(
+      input instanceof Request ? input.url : input.toString(),
+    )?.[1]
+    if (action === 'senha')
+      return Response.json({
+        identifier: 'sala-azul',
+        password: 'senha de exemplo',
+      })
+    if (action === 'compartilhar')
+      return Response.json({
+        url: 'https://finder.example/entrar-na-casa#exemplo',
+        until: '26 nov 2026',
+        qr: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4 4"><path d="M1 1h1v1H1zM2 2h1v1H2z"/></svg>',
+      })
+    return action === 'cancelar' ? Response.json({}) : real(input, init)
+  }
+  return () => {
+    window.fetch = real
+  }
+}
+
+/** Entrar na Casa: the password behind Mostrar, no form before Mudar. */
+export const Access: Story = {
+  args: { technical: 'tecnicos' },
+  beforeEach: sharing,
+  play: async ({ canvasElement }) => {
+    const access = part(canvasElement, 'Entrar na Casa')
+    await expect(access.getByText('sala-azul')).toBeVisible()
+    await expect(canvasElement).not.toHaveTextContent('senha de exemplo')
+    await expect(access.getByLabelText('Nova senha da Casa')).not.toBeVisible()
+    await userEvent.click(access.getByRole('button', { name: 'Mostrar senha' }))
+    await expect(await access.findByText('senha de exemplo')).toBeVisible()
+    await userEvent.click(
+      access.getByRole('button', { name: 'Esconder senha' }),
+    )
+    await expect(canvasElement).not.toHaveTextContent('senha de exemplo')
+  },
+}
+
+/** Compartilhar: the QR, the link and the way to cancel it. */
+export const SharingAccess: Story = {
+  args: { technical: 'tecnicos' },
+  beforeEach: sharing,
+  play: async ({ canvasElement }) => {
+    const access = part(canvasElement, 'Entrar na Casa')
+    await userEvent.click(access.getByRole('button', { name: 'Compartilhar' }))
+    await expect(
+      await access.findByRole('img', { name: 'QR do link da Casa' }),
+    ).toBeVisible()
+    await expect(
+      access.getByRole('button', { name: 'Cancelar link' }),
+    ).toBeVisible()
+  },
+}
+
+/** The password was saved before it could be shown. */
+export const OldAccess: Story = {
+  args: {
+    technical: 'tecnicos',
+    household: {
+      ...CONFIGURED_HOUSEHOLD,
+      access: {
+        opened: true,
+        status: { identifier: 'sala-azul', configuredOn: '18 dez 2025' },
+      },
+    },
+  },
+  play: async ({ canvasElement }) => {
+    const access = part(canvasElement, 'Entrar na Casa')
+    await expect(access.getByText(/pode ser a mesma/)).toBeVisible()
+    await expect(access.queryByRole('button', { name: /^Mostrar/ })).toBeNull()
+  },
+}
+
+/** The login was not saved: its form comes back open. */
+export const RefusedAccess: Story = {
+  args: { technical: 'tecnicos', refusal: 'acesso' },
+  play: async ({ canvasElement }) => {
+    await expect(isOpen(canvasElement, 'Entrar na Casa')).toBe(true)
   },
 }
 
@@ -170,7 +396,6 @@ const [PAIRED] = CONFIGURED_HOUSEHOLD.tvs ?? []
  * in, and waits for the Dono (#3039). */
 export const Approval: StoryObj<typeof HouseholdScreen> = {
   args: {
-    technical: true,
     household: CONFIGURED_HOUSEHOLD,
     approval: { device: PAIRED!.id, code: 'ADM-0123ABCDEF' },
   },
@@ -188,7 +413,6 @@ export const Approval: StoryObj<typeof HouseholdScreen> = {
 /** A QR for the Conta of someone else says whose. */
 export const OtherConta: StoryObj<typeof HouseholdScreen> = {
   args: {
-    technical: true,
     household: CONFIGURED_HOUSEHOLD,
     approval: { device: PAIRED!.id, code: 'EU-0123ABCDEF', person: 'ana' },
   },

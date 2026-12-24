@@ -27,6 +27,7 @@ export default {
     diary: {
       items: cards(34),
       counts: { films: 48, viewings: 69, shows: 3 },
+      kinds: ['film', 'show', 'anime'],
       more: false,
     },
     onPosted: fn(),
@@ -102,6 +103,7 @@ export const Empty: Story = {
     diary: {
       items: [],
       counts: { films: 0, viewings: 0, shows: 0 },
+      kinds: [],
       more: false,
     },
   },
@@ -113,6 +115,7 @@ export const Thousand: Story = {
     diary: {
       items: cards(1000, 40),
       counts: { films: 1013, viewings: 1040, shows: 21 },
+      kinds: ['film', 'show', 'anime'],
       more: false,
     },
   },

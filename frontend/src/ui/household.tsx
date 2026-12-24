@@ -7,13 +7,15 @@ import {
   filmCount,
   HOUSEHOLD_PAGE,
   householdTechnicalPath,
+  ENTER_WORDS,
   serviceName,
   technicalLine,
   type OwnedFilm,
   type WantedFilm,
 } from '@filmes/finder/household-page'
 import { PickField } from './household-field'
-import { HouseholdForm, HouseholdTechnical } from './household-technical'
+import { HouseholdForm } from './household-forms'
+import { TechnicalScreen, useOldAddress } from './household-technical'
 import {
   type ReactNode,
   useEffect,
@@ -74,7 +76,6 @@ import {
   HISTORY,
   HOUSEHOLDS,
   WANTED_COPY,
-  membersOf,
 } from './household-settings'
 import { PresetFieldsForm } from './preset-fields-form'
 import { presetSummary } from './request-summary'
@@ -83,8 +84,10 @@ import {
   householdYearInReviewPath,
   sessionPath,
 } from '#/content/paths'
+import { REVIEW } from '@filmes/finder/stats-review'
 import { weekdayDate, shortDate, YOU_BACK } from './dates'
-import { YearTabs, ReviewYears, GroupStatsSections } from './stats'
+import { GroupStatsSections } from './stats-group'
+import { ReviewYears, YearTabs } from './stats-years'
 import {
   Alert as ProgramsAlert,
   PlainNotice as ProgramsPlainNotice,
@@ -98,7 +101,6 @@ import type { HouseholdShowsView } from '#/platform/lists'
 import type { StreamingService } from '@filmes/engine'
 import { ARRIVALS_HREF } from '#/content/paths'
 import { TextField } from './ds/field'
-import { useLocation, useRouter } from '@tanstack/react-router'
 import { useMarkedAtHydration, useMutationSubmit } from './mutation-submit'
 import type { ShowDone } from '#/content/person-action'
 import { ShowListSection } from './stale-sessions'
@@ -263,7 +265,7 @@ function EditedFilm({
 const COLLECTION = {
   title: HOUSEHOLD_PAGE.collection,
   empty:
-    'Os filmes que a Casa tem em disco ou em arquivo. Com “Só o que temos”, eles entram mesmo fora dos streamings.',
+    'Os títulos que a Casa tem em disco ou em arquivo. Com “Só o que temos”, eles entram mesmo fora dos streamings.',
   edit: 'Pôr ou tirar da Coleção',
   /** The Coleção could not be read: the page says so, without the forms. */
   unavailable:
@@ -272,23 +274,23 @@ const COLLECTION = {
   format: 'Como a Casa tem',
   formatChoices: { disco: 'Em disco (DVD, Blu-ray)', arquivo: 'Em arquivo' },
   /** The search's field: the Casa's page has two (#924). */
-  film: 'Filme para a Coleção',
+  film: 'Título para a Coleção',
   add: 'Pôr na Coleção',
   adding: 'Salvando…',
-  addLabel: 'Pôr um filme na Coleção',
+  addLabel: 'Pôr um título na Coleção',
   remove: 'Tirar',
   removing: 'Salvando…',
   removeLabel: (title: string) => `Tirar ${title} da Coleção`,
   titled: (title: string, year: number | null) =>
     year === null ? title : `${title} (${year})`,
   notices: {
-    posto: 'Filme na Coleção.',
-    tirado: 'Filme fora da Coleção.',
+    posto: 'Título na Coleção.',
+    tirado: 'Título fora da Coleção.',
   } satisfies Record<CollectionNotice, string>,
   refusals: {
-    filme: 'Escolha um filme da busca.',
-    catalogo: 'Esse filme não está no Catálogo.',
-    formato: 'Diga se a Casa tem o filme em disco ou em arquivo.',
+    filme: 'Escolha um título da busca.',
+    catalogo: 'Esse título não está no Catálogo.',
+    formato: 'Diga se a Casa tem o título em disco ou em arquivo.',
     ...SAVE_REFUSALS,
   } satisfies Record<CollectionRefusal, string>,
 } as const
@@ -296,7 +298,7 @@ const COLLECTION = {
 const SERVICES = {
   title: HOUSEHOLD_PAGE.services,
   edit: 'Mudar os serviços',
-  lead: 'Os streamings que a Casa tem. “Só o que temos” deixa só os filmes que um deles tem.',
+  lead: 'Os streamings que a Casa tem. “Só o que temos” deixa só os títulos que um deles tem.',
   common: 'Os mais comuns',
   search: 'Outro serviço',
   searchHint: 'busque pelo nome',
@@ -374,7 +376,7 @@ function AddForm({ household }: { household: string }) {
     >
       {(busy) => (
         <>
-          <TargetField name="filme" label={COLLECTION.film} scope="films" />
+          <TargetField name="filme" label={COLLECTION.film} scope="titles" />
           {/* The format and the button on one row (#1461): they wrap
               only where the row is too narrow for both. */}
           <div className="flex flex-wrap items-end justify-between gap-2.5">
@@ -582,7 +584,7 @@ function HouseholdHistorySection({
       {history === null ? (
         <Alert>{HISTORY.unavailable}</Alert>
       ) : year !== null && sessions.length === 0 ? (
-        <p>Nenhuma Sessão saiu desta Casa em {year}.</p>
+        <p>{REVIEW.noSessions(year)}</p>
       ) : sessions.length === 0 ? (
         <div className="flex flex-col items-start gap-2.5">
           <p className="max-w-[60ch] text-body-m text-pretty text-fg-2">
@@ -771,7 +773,7 @@ function HouseholdListAddForm({
           <TargetField
             name="filme"
             label={t.film}
-            scope="films"
+            scope="titles"
             describe={describe}
             onPick={(target) => setPicked(target !== null)}
           />
@@ -1173,12 +1175,7 @@ function HouseholdStatsSection({
       {stats === null ? (
         <Alert>{HOUSEHOLD_STATS.unavailable}</Alert>
       ) : (
-        <GroupStatsSections
-          stats={stats.stats}
-          covers={stats.covers}
-          members={membersOf(stats.people)}
-          names={stats.names}
-        />
+        <GroupStatsSections page={stats} year={year ?? null} />
       )}
     </FoldSection>
   )
@@ -1201,6 +1198,8 @@ type MemberRowProps = {
   color: number
   self: boolean
   last: boolean
+  /** The Casa has a password, and maybe a link. */
+  entered: boolean
 }
 
 /** Her avatar and name, DONO when she is one, and "você". */
@@ -1209,7 +1208,7 @@ function MemberName({
   color,
   self,
   last = false,
-}: Omit<MemberRowProps, 'slug' | 'last'> & { last?: boolean }) {
+}: Omit<MemberRowProps, 'slug' | 'last' | 'entered'> & { last?: boolean }) {
   return (
     <>
       <Avatar
@@ -1231,13 +1230,28 @@ function MemberName({
 /** A member: her avatar and name, DONO when she is one, and "Tirar", but
  * for the last Dono, who stays (the engine refuses it too). Herself:
  * "Sair da Casa", which says what it does and asks first (#1044). */
-function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
+function MemberRow({
+  slug,
+  member,
+  color,
+  self,
+  last,
+  entered,
+}: MemberRowProps) {
+  // She may know the password and have the link (#3205).
+  const goOn = entered && member.owner && (
+    <p className="text-body-m text-pretty text-fg-2">{ENTER_WORDS.goOn}</p>
+  )
   return (
     <li className="flex min-h-control flex-wrap items-center justify-between gap-2 border-line py-1.5 not-first:border-t">
       <span className="flex min-w-0 flex-wrap items-center gap-2">
         <MemberName member={member} color={color} self={self} last={last} />
       </span>
-      {!last && self && <LeaveRow slug={slug} member={member} />}
+      {!last && self && (
+        <LeaveRow slug={slug} member={member}>
+          {goOn}
+        </LeaveRow>
+      )}
       {!last && !self && (
         <RemoveFold label={page.remove} what={member.name}>
           <HouseholdForm
@@ -1248,6 +1262,7 @@ function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
           >
             {(busy) => (
               <>
+                {goOn}
                 <Button
                   type="submit"
                   disabled={busy}
@@ -1272,7 +1287,15 @@ function MemberRow({ slug, member, color, self, last }: MemberRowProps) {
 
 /** Leaving the Casa: a fold that says what leaving does, with the
  * button that leaves in it. */
-function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
+function LeaveRow({
+  slug,
+  member,
+  children,
+}: {
+  slug: string
+  member: HouseholdPerson
+  children: ReactNode
+}) {
   return (
     <details className="w-full">
       <summary
@@ -1295,6 +1318,7 @@ function LeaveRow({ slug, member }: { slug: string; member: HouseholdPerson }) {
             <p className="text-body-m text-pretty text-fg-2">
               {page.leaveLead}
             </p>
+            {children}
 
             <Button type="submit" disabled={busy} variant="danger">
               <BusyLabel
@@ -1350,6 +1374,7 @@ function Members({
   /** Its form came back refused. */
   refused: boolean
 }) {
+  const { access } = household
   const colors = personColors(household.members.map((m) => m.person))
   const colorOf = (person: string) => colors.get(person) ?? 1
   return (
@@ -1377,6 +1402,7 @@ function Members({
               color={colorOf(member.person)}
               self={member.person === self}
               last={last}
+              entered={access.opened && access.status !== null}
             />
           )}
         />
@@ -1547,8 +1573,9 @@ type HouseholdScreenProps = {
   /** What the Lista da Casa's heard (#502), and who saw a film of its
    * search. */
   list?: Omit<ComponentProps<typeof HouseholdListPanel>, 'household' | 'films'>
-  /** Ajustes técnicos (#2988), in the page's place. */
-  technical?: boolean
+  /** Ajustes técnicos (#2988), in the page's place: the list, or a service
+   * or device of it (#3204). */
+  technical?: string
   year?: number
   /** Its Estatísticas (#626), which its route reads apart; null when they
    * did not open. */
@@ -1598,31 +1625,23 @@ function HouseholdHead({
 /** The Casa's page, or its Ajustes técnicos. `household` is null when the
  * engine cannot run on this server; `self` is the logged-in Dono's Pessoa. */
 export function HouseholdScreen(props: HouseholdScreenProps) {
-  const { household, notice, refusal, self } = props
+  const { household, notice, refusal, self, approval } = props
   if (household === null)
     return (
       <Screen title={HOUSEHOLDS.title} back={HOUSEHOLDS_BACK}>
         <Alert>{HOUSEHOLDS.unavailable}</Alert>
       </Screen>
     )
-  if (props.technical)
+  if (props.technical || approval)
     return (
-      <Screen
-        beside
-        title={HOUSEHOLD_PAGE.technical}
-        back={{
-          href: householdPath(household.household),
-          label: household.name,
-        }}
-      >
-        <HouseholdHead notice={notice} refusal={refusal} />
-        <HouseholdTechnical
-          household={household}
-          self={self}
-          approval={props.approval}
-          answered={refusal ?? notice}
-        />
-      </Screen>
+      <TechnicalScreen
+        household={household}
+        self={self}
+        view={props.technical}
+        approval={approval}
+        refusal={refusal}
+        notice={<HouseholdHead notice={notice} />}
+      />
     )
   return (
     <Screen
@@ -1647,19 +1666,8 @@ export function HouseholdScreen(props: HouseholdScreenProps) {
 
 const HOUSEHOLDS_BACK = { href: '/casas', label: page.back }
 
-/** The parts of Ajustes técnicos had their addresses on the first page until
- * #2988: a link saved then still leads to its part. */
-function useOldAddress(slug: string) {
-  const router = useRouter()
-  const hash = useLocation({ select: (location) => location.hash })
-  useEffect(() => {
-    if (/^(acesso|tvs|debrid|deepl|opensubtitles)$/.test(hash))
-      void router.navigate({
-        href: `${householdTechnicalPath(slug)}#${hash}`,
-        replace: true,
-      })
-  }, [router, slug, hash])
-}
+/** Every part of Ajustes técnicos had its address here until #2988. */
+const MOVED = /^(acesso|tvs|debrid|deepl|opensubtitles)$/
 
 type HouseholdPartsProps = HouseholdScreenProps & { household: HouseholdPage }
 
@@ -1674,7 +1682,7 @@ function HouseholdParts({
   list,
 }: HouseholdPartsProps) {
   const slug = household.household
-  useOldAddress(slug)
+  useOldAddress(slug, MOVED)
   const refusedBy = (...of: HouseholdRefusal[]) =>
     refusal !== undefined && of.includes(refusal)
   return (
@@ -2255,7 +2263,7 @@ function TvPairingForm({
           <HouseholdPicker households={households} />
           <p className="text-body-m text-fg-2">
             Quem usar {phone ? 'este celular' : 'esta TV'} poderá ver as
-            sugestões de cada pessoa da Casa e registrar filmes e notas em nome
+            sugestões de cada pessoa da Casa e registrar títulos e notas em nome
             dela. Dá para desconectar nos Ajustes técnicos da Casa.
           </p>
           <Button type="submit" disabled={busy}>

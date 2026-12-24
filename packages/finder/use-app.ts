@@ -6,7 +6,6 @@ import {
   Linking,
   BackHandler,
   DeviceEventEmitter,
-  ToastAndroid,
 } from 'react-native'
 import { usePathname, useRouter, useSegments } from 'expo-router'
 import {
@@ -55,10 +54,11 @@ import {
 import { usePredictionRetry } from './discovery'
 import { exploreSearch } from './explore-search'
 import { launchPhoneViewing, listenHandoff, type readHandoff } from './handoff'
-import { returnToShelf } from './home'
+import { returnToShelf, shelfRows } from './home'
+import { homePlace } from './home-place'
 import { listenLinks } from './incoming-link'
+import { useHouseholdLink } from './household-link-screen'
 import { useInvitation } from './invitation-screen'
-import { EXIT_HINT, exitGuard } from './last-viewers'
 import {
   screenTab,
   shellChrome,
@@ -68,22 +68,25 @@ import {
   homeReturn,
 } from './loading'
 import { deviceDestinations } from './navigation'
-import { toTop } from './page-frame'
+import { backShown, landShown, toTop } from './page-frame'
 import { useKeptPosterSize } from './poster-grid'
 import { usePlaybackTerms } from './playback-terms-screen'
 import { readQr } from './read-qr'
 import { optionRowLabel } from './player-options'
 import { toast } from './toast'
-import { similarPicks, type Picks } from './request-guide'
+import { similarDraft, type AskDraft } from './request-guide'
 import { placePath, routeMove, screenPath, type Place } from './routes'
 import { type ProfileSection } from './profile-sections'
 import { type Film } from './screens'
 import { type MenuRow } from './settings-screens'
+import { useAccountReturn } from './use-account-return'
+import { useExitHint } from './use-exit-hint'
 import { useEditSync } from './use-edit-sync'
 import { inSettings } from './you-words'
 import { useKeptPages } from './use-kept-pages'
 import { useReports } from './use-reports'
 import { connectionBack } from './connection'
+import { losesNothing } from './update-restart'
 import { useScreen } from './use-screen'
 import { type ThemePreference } from './viewer-theme'
 import {
@@ -107,6 +110,7 @@ async function readTerms() {
 const TERMS_RECOVERY = 'terms '
 /** A launch with no answer opens her downloads, when she has some. */
 const LAUNCH = { instead: client.keptDownloads }
+const askHouseholdLink = (body: object) => network('link-da-casa', { ...body })
 function homeResumeState() {
   let pending: string | undefined
   return {
@@ -149,6 +153,7 @@ async function startAdministration(id: string, personal?: string) {
 export function useApp() {
   useEditSync(account, device.television)
   const invitation = useInvitation(device.origin)
+  const householdLink = useHouseholdLink(askHouseholdLink)
   const {
     screen,
     shelfShell,
@@ -224,7 +229,8 @@ export function useApp() {
     void pendingLink.spend()
   }, [])
   const [selected, setSelected] = useState<string>()
-  const [selectedRow, setSelectedRow] = useState<string>()
+  /** Where she is on Início, which it opens on again (#3327). */
+  const [place] = useState(homePlace)
   // A film resumed from a Home card plays at once, and Back from the player
   // goes back to that card, as on Netflix (#2103): only a film that started
   // elsewhere (a phone, the next film) opens its page to be rated.
@@ -246,7 +252,6 @@ export function useApp() {
     )
     return () => listener.remove()
   }, [setScreen, homeResume])
-  const [shelfOffset, saveOffset] = useState({ x: 0, y: 0, index: 0 })
   const [column, rememberColumn] = useState<number>()
   const [snapshot, setSnapshot] = useState<{
     key: string
@@ -303,6 +308,8 @@ export function useApp() {
     refresh,
   )
   const { width } = useViewport()
+  /** The Sessão whose vote has the whole page (#3313). */
+  const [stage, setStage] = useState<string>()
   // Her header and tabs stay on every page of the shell, a page on its way
   // included (#2148); the TV keeps its rail while a page opens.
   const tab =
@@ -316,17 +323,26 @@ export function useApp() {
   const { tabs, rail } = shellChrome({
     tab,
     television: device.television,
-    catalog: page === 'shelf',
+    ask: page === 'ask',
   })
+  const onHome = page === 'shelf' && screen.kind === 'shelf'
+  // The TV's menu runs over Início's hero, and stands open beside a page or
+  // beside an Início with no title.
+  const beside =
+    rail &&
+    !(
+      (screen.kind === 'start' && screen.shape === 'home') ||
+      (onHome && shelfRows(screen.shelf, screen.chooser.name).length > 0)
+    )
   const { cardWidth, posterWidth } = catalogLayout(
-    pageWidth(width, rail),
+    pageWidth(width, beside),
     device.television,
   )
   const kept = useKeptPosterSize()
   /** Explorar's grid, in the size this device keeps (#2942). */
   const posters = {
     ...kept,
-    ...posterGrid(pageWidth(width, rail), device.television, kept.size),
+    ...posterGrid(pageWidth(width, beside), device.television, kept.size),
   }
   /** A phone remembers only the chooser. Its group lives in the open shell. */
   const openViewers = useCallback(
@@ -345,17 +361,32 @@ export function useApp() {
       setHousehold(home.household)
       knownTerms(home.playbackTerms)
       setSelected(undefined)
-      return {
-        kind: 'shelf',
+      const shell = {
+        kind: 'shelf' as const,
         household: home.household,
-        shelf: await shelfFor(viewers, chooser),
         ...(home.playback === false && { playback: home.playback }),
         viewers,
         chooser,
         profiles: home.profiles,
       }
+      // The TV's menu is there from her profile on (#3327).
+      if (device.television)
+        setScreen((current) =>
+          current.kind === 'start' && current.shelves
+            ? {
+                ...current,
+                tab: 'today',
+                shell: {
+                  ...shell,
+                  shelf: { title: '', films: [] },
+                  pending: () => openViewers(home, viewers, chooser),
+                },
+              }
+            : current,
+        )
+      return { ...shell, shelf: await shelfFor(viewers, chooser) }
     },
-    [knownTerms],
+    [knownTerms, setScreen],
   )
   useEffect(() => {
     const listener = DeviceEventEmitter.addListener(
@@ -383,6 +414,7 @@ export function useApp() {
                 id: page.id,
                 title: result.title,
                 kind: page.kind,
+                anime: page.anime,
               },
             }
           },
@@ -411,9 +443,12 @@ export function useApp() {
       const start =
         next.kind === 'profiles' && 'start' in next ? next.start : undefined
       if (isCurrent())
-        setVerifiedPerson(
-          'pinProfile' in next ? next.pinProfile.person : start?.chooser.person,
-        )
+        setVerifiedPerson('verified' in next ? next.verified : undefined)
+      // Her Conta without a Casa (#3198): in, with the login under it.
+      if (next.kind === 'login') {
+        const { signedIn, alone } = await account.access()
+        return signedIn && alone ? { kind: 'you', back: next } : next
+      }
       if (next.kind !== 'profiles') return next
       if (!start) return next
       const load = () => openViewers(next, start.viewers, start.chooser)
@@ -441,9 +476,17 @@ export function useApp() {
     )
     return () => listener.remove()
   }, [])
+  const canRestart =
+    losesNothing(screen) &&
+    !target &&
+    invitation.start === null &&
+    !householdLink.step &&
+    !playbackTerms.asking
+  // In braces: the native call gives back a value, which React would take for
+  // the effect's cleanup.
   useEffect(() => {
-    device.updateScreen(['menu', 'about'].includes(screen.kind))
-  }, [screen.kind])
+    device.updateScreen(canRestart)
+  }, [canRestart])
   useEffect(() => {
     if (device.television) {
       void open(() => client.startPhone(), LAUNCH)
@@ -522,7 +565,12 @@ export function useApp() {
         void open((current) => launchPhone(current, next, target), {
           shelves: true,
         })
-      else setScreen((current) => (current === screen ? next : current))
+      else {
+        // A new code keeps the way back of the one that ran out.
+        const shown =
+          next.kind === 'pair' ? { ...next, back: screen.back } : next
+        setScreen((current) => (current === screen ? shown : current))
+      }
     })
     // A QR she comes back to may have ended meanwhile (#3039).
     void watch.check()
@@ -594,11 +642,13 @@ export function useApp() {
           return {
             ...(await startAdministration(next.id, person)),
             section: 'playback',
+            // She is still in the profile she played from.
+            menu: { kind: 'menu', home: next, back: lastShelf.last() },
           }
         }),
     )
     return () => listener.remove()
-  }, [open])
+  }, [open, lastShelf])
   // The next step of a failed play (#2171), as the web's link: "Abrir a
   // Casa" opens its Ajustes técnicos here (#2988), "Entrar de novo" reads the start again,
   // which asks for the login when this device left the account. "Ver os
@@ -646,11 +696,14 @@ export function useApp() {
       menu,
       section,
       household,
+      share,
     }: {
       personal?: string
       menu?: Menu
       section?: ProfileSection
       household?: Extract<Screen, { kind: 'administration' }>['household']
+      /** The TV shows the Link da Casa, and nothing else (#3206). */
+      share?: true
     },
   ) {
     void open(async () => ({
@@ -658,6 +711,7 @@ export function useApp() {
       section,
       menu,
       household,
+      share,
     }))
   }
   function shortcut(from: Menu, kind: Shortcut) {
@@ -733,6 +787,8 @@ export function useApp() {
     if (!shelfShell || (screen.kind === 'start' && screen.shelves)) return
     interrupt()
     setSelected(undefined)
+    // The phone's Início starts at its top; the TV's, where she left it.
+    if (!device.television) place.clear()
     showShelf(returnToShelf(shelfShell))
   }
   useTitlesFromPhones(shelfShell, (body, own) =>
@@ -749,8 +805,8 @@ export function useApp() {
   function switchProfile() {
     // A failed roster refresh or Back must not restore the previous viewer.
     lastShelf.keep(undefined)
+    void client.leaveProfile().catch(() => undefined)
     setSelected(undefined)
-    setSelectedRow(undefined)
     setPlayback(undefined)
     void open(home, { switching: true })
   }
@@ -759,15 +815,38 @@ export function useApp() {
     lastShelf.keep(undefined)
     setSavedThemes({})
     setPlayback(undefined)
-    void open(launchPhone, { switching: true, shelves: true })
+    // A title a link was opening waited for her to sign in (#3199).
+    void open((current) => launchPhone(current, undefined, target), {
+      switching: true,
+      shelves: true,
+    })
   }
-  const [exit] = useState(exitGuard)
+  const continueAccount = useAccountReturn({
+    screen,
+    setScreen,
+    interrupt,
+    accountChanged,
+  })
+  /** Enters the Casa of the link (#3206): the app starts over, with nothing
+   * kept of the one it left. */
+  async function enterHousehold() {
+    if (!(await householdLink.enter())) return
+    interrupt()
+    void pages.reset().catch(() => undefined)
+    if (!device.television) return accountChanged()
+    lastShelf.keep(undefined)
+    setPlayback(undefined)
+    void open(home, { switching: true })
+  }
   useEffect(() => {
     if (screen.kind === 'shelf') lastShelf.keep(screen)
-    else if (['profiles', 'login', 'pair'].includes(screen.kind))
+    else if (['profiles', 'login', 'pair'].includes(screen.kind)) {
       lastShelf.keep(undefined)
-    if (screen.kind !== 'shelf' || screen.film || screen.search) exit.reset()
-  }, [screen, exit, lastShelf])
+      place.clear()
+    }
+  }, [screen, lastShelf, place])
+  const atRoot = backStep(screen, !!shelfShell).step === 'exit'
+  const { exiting, atHome } = useExitHint(atRoot)
   function leave() {
     const shelf = lastShelf.last()
     if (shelf) showShelf(shelf)
@@ -792,6 +871,7 @@ export function useApp() {
   // and what was open over the page.
   const remoteHome = useEffectEvent(() => {
     invitation.exit()
+    householdLink.close()
     playbackTerms.decline()
     // A page that did not open (#3170) may have no shell to go home to.
     if (screen.kind === 'error' && !shelfShell) returnHome()
@@ -830,12 +910,6 @@ export function useApp() {
     else if (move === 'reset') router.replace(path)
   }
   const waitingPlace = useRef<Place>(undefined)
-  /** Back at Início: a second one soon after closes the app (#2149). */
-  function atHome() {
-    if (exit.press(Date.now()) === 'exit') return false
-    ToastAndroid.show(EXIT_HINT, ToastAndroid.SHORT)
-    return true
-  }
   function back() {
     const step = backStep(screen, !!shelfShell)
     if ('clearSelection' in step) setSelected(undefined)
@@ -867,7 +941,12 @@ export function useApp() {
     }
   }
   useEffect(() => {
-    const listener = BackHandler.addEventListener('hardwareBackPress', back)
+    // A page's own Voltar comes to `back` too, which only leaves it: what is
+    // open inside it is asked here (#3202).
+    const listener = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => backShown() || back(),
+    )
     return () => listener.remove()
   })
   const { liveSearch, openSearch, changeGroup, discoverFilms } = exploreSearch({
@@ -903,14 +982,14 @@ export function useApp() {
   const preference =
     viewer && (savedThemes[viewer.person] ?? viewer.playbackProfile?.theme)
   const phone = !!tab && !device.television
-  /** Pedir filme, back to `back`. */
-  function ask(back: ShelfScreen, picks?: Picks) {
+  /** O que assistir?, back to `back`. */
+  function ask(back: ShelfScreen, start?: AskDraft) {
     void open(
       async () => ({
         kind: 'ask',
         access: await sessionAccess(back),
         back,
-        picks,
+        start,
       }),
       pageOpening('ask', 'text'),
     )
@@ -949,9 +1028,9 @@ export function useApp() {
       },
     }
   }
-  /** Pedir filme for more like the title of `screen`. */
+  /** O que assistir? for more like the title of `screen`. */
   const askSimilar = (screen: ShelfScreen, film: Film) =>
-    ask(screen, similarPicks(film))
+    ask(screen, similarDraft(film))
   /** A title with no card to bring its name: the page itself says it. `from`:
    * the page Back returns to. */
   function openTitle(
@@ -970,6 +1049,7 @@ export function useApp() {
             title: page.title ?? '',
             year: page.year,
             kind: page.kind ?? 'film',
+            anime: page.anime,
           },
         }
       },
@@ -1041,10 +1121,12 @@ export function useApp() {
         return tabActions(shell)[place.page]()
     }
   }
-  /** Ler QR, in Você on the phone (#3038). */
-  const scanQr = () =>
+  /** Ler QR, in Você on the phone (#3038), from `person`'s profile. */
+  const scanQr = (person: string) =>
     void readQr({
+      person,
       session: invitation.follow,
+      household: householdLink.follow,
       control: (code) => openPlace({ page: 'control', code }),
     })
   useEffect(() => {
@@ -1068,6 +1150,8 @@ export function useApp() {
   useEffect(() => {
     if (ready) openWaiting()
   }, [ready])
+  const rootTab =
+    shownPath === '/' ? 'today' : shownPath === '/voce' ? 'you' : undefined
   function navigation(shell: ShelfScreen) {
     const { chooser } = shell
     const go = tabActions(shell)
@@ -1082,6 +1166,8 @@ export function useApp() {
       // Her tab opens its page, and the page its path; her tab again starts
       // it over.
       go: () => {
+        // The TV's menu on the page she is on: the remote goes back into it.
+        if (device.television && id === rootTab && landShown()) return
         go[id]()
         if (!device.television && id === tab) toTop()
       },
@@ -1120,17 +1206,22 @@ export function useApp() {
     administer,
     afterDownload,
     back,
+    beside,
     cardWidth,
     changeGroup,
     clearShelves,
     column,
+    continueAccount,
     discoverFilms,
     downloads,
     downloadsFrom,
+    enterHousehold,
+    exiting,
     forgetTarget,
     goHome,
     homeResume,
     household,
+    householdLink,
     interrupt,
     invitation,
     lastShelf,
@@ -1138,11 +1229,12 @@ export function useApp() {
     leaveAdministration,
     leaveUnopened,
     openHousehold,
+    openPlace,
     library,
     liveSearch,
     marks,
     pageRoom: (layout: PageLayout) =>
-      pageRoom(pageWidth(width, rail), device.television, layout),
+      pageRoom(pageWidth(width, beside), device.television, layout),
     navigation,
     askSimilar,
     askFilm: (shell: ShelfScreen) => tabActions(shell).ask(),
@@ -1152,6 +1244,7 @@ export function useApp() {
     openSearch,
     openViewers,
     phone,
+    place,
     playback,
     playbackTerms,
     posters,
@@ -1162,22 +1255,19 @@ export function useApp() {
     rememberColumn,
     report,
     returnHome,
-    saveOffset,
     scanQr,
     screen,
     segments,
     selected,
-    selectedRow,
     setHousehold,
     setPlayback,
     setSavedThemes,
     setScreen,
     setSelected,
-    setSelectedRow,
+    setStage,
     setUnanswered,
     setViewingRevision,
     settings,
-    shelfOffset,
     shelfShell,
     shelves,
     shortcut,
@@ -1186,6 +1276,7 @@ export function useApp() {
     skip,
     skipped,
     snapshot,
+    stage,
     switchProfile,
     system,
     tab,

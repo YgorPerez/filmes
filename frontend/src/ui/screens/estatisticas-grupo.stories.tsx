@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
 import { expect, within } from 'storybook/test'
-import { GroupStatsScreen } from '../stats'
+import { GroupStatsScreen } from '../stats-group'
 import { GROUP_STATS } from './people-stats-samples.fixture'
 import { onScreen, STORY_OWNER } from './screen.fixture'
 
@@ -27,6 +27,6 @@ export const Web: StoryObj<typeof GroupStatsScreen> = {
       within(canvasElement).getByRole('region', { name: 'Compatibilidade' }),
     ).getAllByRole('listitem')
     await expect(pairs).toHaveLength(1)
-    await expect(pairs[0]).toHaveTextContent('Você e Iara72% · 2 filmes')
+    await expect(pairs[0]).toHaveTextContent('Você e Iara72% · 2 títulos')
   },
 }

@@ -17,7 +17,6 @@ import {
   type FilterLayout,
   type FilterLine as Line,
   type FilterPage,
-  type FilterRow,
 } from '@filmes/finder/filter-layout'
 import {
   back,
@@ -32,9 +31,8 @@ import { pick } from '@filmes/finder/discovery'
 import { Dialog, DialogContent, DialogTitle } from '../shadcn/dialog'
 import { Button, IconButton } from './button'
 import { TriChip } from './chip'
-import { FilterLine, LineHead } from './filter-line'
+import { FilterLine, LineHead, PageRow } from './filter-line'
 import { FilterPageBody } from './filter-page'
-import { Icon } from './icons'
 import { Segmented } from './segmented'
 import { Skeleton } from './skeleton'
 
@@ -226,7 +224,9 @@ function FirstScreen(props: FirstProps) {
           <ul className="flex flex-col divide-y divide-line">
             {rows.map((row) => (
               <li key={row.key}>
-                <Row row={row} onOpen={() => onOpen(row.key)} />
+                <PageRow title={row.title} onOpen={() => onOpen(row.key)}>
+                  {row.summary && <Picks {...row.summary} />}
+                </PageRow>
               </li>
             ))}
           </ul>
@@ -307,23 +307,6 @@ function Written({
         onChange(chooseWritten(group, filters, value === any ? null : value))
       }
     />
-  )
-}
-
-/** A row of Mais filtros: its title and what is on in it. */
-function Row({ row, onOpen }: { row: FilterRow; onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="flex min-h-12 w-full cursor-pointer items-center gap-3 py-2 text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-ink"
-    >
-      <span className="shrink-0 text-control-m">{row.title}</span>
-      <span className="ml-auto flex min-w-0 items-center gap-2">
-        {row.summary && <Picks {...row.summary} />}
-        <Icon name="chevronRight" size={20} className="shrink-0 text-fg-2" />
-      </span>
-    </button>
   )
 }
 

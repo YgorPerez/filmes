@@ -33,7 +33,7 @@ export function ApprovalQr({
   const form = personal
     ? 'Autorizar minha Conta no aparelho'
     : 'Administrar no aparelho'
-  const help = `Na sua Conta pessoal, abra Casas e escolha esta Casa. Em Ajustes técnicos, abra Aparelhos e “${form} ${device.slice(-4).toUpperCase()}” e digite este código:`
+  const help = `Na sua Conta pessoal, abra Casas e escolha esta Casa. Em Ajustes técnicos, abra este aparelho (final ${device.slice(-4).toUpperCase()}), “Autorizar com código” e “${form}” e digite este código:`
   const choices = (
     <>
       <Text className={body}>

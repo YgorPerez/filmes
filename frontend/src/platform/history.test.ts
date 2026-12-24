@@ -138,6 +138,7 @@ describe('historyPage', () => {
         items: [],
         total: 0,
         counts: { films: 0, viewings: 0, shows: 0 },
+        kinds: [],
         next: null,
       })
       const own = await historyPage(engine, 'beto', 'beto')

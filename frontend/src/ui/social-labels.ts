@@ -1,5 +1,5 @@
 import { SAVE_REFUSALS, plural } from '@filmes/finder/words'
-import { FEED_ITEM } from '@filmes/finder/feed-words'
+import { FEED_EMPTY, FEED_ITEM } from '@filmes/finder/feed-words'
 import { shortDate } from './dates'
 import type { ReactionAnswer } from '#/content/reaction-search'
 import { FOLLOW_ROWS } from '@filmes/finder/you-words'
@@ -110,8 +110,7 @@ export const FOLLOW_LIST = {
     following: {
       title: FOLLOW_ROWS.following,
       empty: 'Você ainda não segue ninguém.',
-      emptyHint:
-        'Busque alguém pelo nome ou pelo endereço do Perfil e escolha Seguir.',
+      emptyHint: 'Ache alguém pelo nome e escolha Seguir.',
     },
   },
   total: people,
@@ -127,10 +126,7 @@ export const FOLLOW_LIST = {
 
 export const FEED = {
   title: 'Feed',
-  empty: {
-    title: 'Seu Feed está vazio',
-    body: 'Busque alguém pelo nome, ou abra o link do Perfil da pessoa, e escolha Seguir. O que quem você segue viu e as Listas públicas dela aparecem aqui.',
-  },
+  empty: FEED_EMPTY.feed,
   watched: (name: string) => FEED_ITEM.watched(name),
   rewatched: (name: string) => FEED_ITEM.watched(name, true),
   /** The day she watched, after "viu" (#1108). */
@@ -146,24 +142,6 @@ export const FEED = {
   loading: 'Carregando…',
   failed: 'Não deu para trazer mais.',
   end: 'Isso é tudo por enquanto.',
-} as const
-
-export const PROFILE_SEARCH = {
-  title: 'Encontrar pessoas',
-  label: 'Nome ou endereço do Perfil',
-  submit: 'Buscar',
-  search: 'Buscar pessoas',
-  short: 'Digite pelo menos 2 letras do nome.',
-  none: (query: string) => `Ninguém com Perfil público se chama “${query}”.`,
-  results: 'Perfis encontrados',
-  following: 'você segue',
-  suggestions: {
-    title: 'Das suas Sessões e Casas',
-    lead: 'Quem viu filmes com você e tem Perfil público.',
-    sessions: (n: number) =>
-      `${n.toLocaleString('pt-BR')} ${n === 1 ? 'Sessão' : 'Sessões'} juntos`,
-    household: 'da sua Casa',
-  },
 } as const
 
 /** The words of the Feed's growing list, shared with Resenhas (#1680). */
@@ -192,11 +170,11 @@ export const PROFILE = {
   },
   /** The page of what she watched close together (#2960). */
   watches: {
-    films: 'Filmes',
+    films: 'Títulos',
     private:
-      'Só você vê estes filmes: seu Diário não aparece no Perfil, e ninguém curte nem comenta.',
+      'Só você vê estes títulos: seu Diário não aparece no Perfil, e ninguém curte nem comenta.',
     wrote: 'com Resenha',
-    more: 'Mais filmes',
+    more: 'Mais títulos',
   },
 } as const
 
@@ -244,10 +222,7 @@ export const WRITEUPS = {
   title: 'Resenhas',
   popular: 'Populares da semana',
   recent: 'Recentes',
-  empty: {
-    title: 'Nenhuma Resenha pública ainda',
-    body: 'Quando alguém com Perfil público escreve o que achou de um filme, junto da nota, aparece aqui. Escreva o seu na página do filme, sem marcar “só eu”.',
-  },
+  empty: FEED_EMPTY.writeups,
   end: 'Isso é tudo por enquanto.',
 } as const
 

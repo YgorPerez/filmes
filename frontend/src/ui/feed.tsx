@@ -1,5 +1,5 @@
 import { Stars } from './ds/stars'
-import { Button, AppLink } from './ds/button'
+import { AppLink } from './ds/button'
 import { ReportProblem } from './report-button'
 import { REPORT } from './report-sheet'
 import {
@@ -27,6 +27,7 @@ import { historyWatchPath } from '#/content/history-paths'
 import { isReactionAnswer } from '#/content/reaction-search'
 import { reactionsSubmit } from '#/content/reactions'
 import { blockRow, FEED_ITEM } from '@filmes/finder/feed-words'
+import { FIND_PEOPLE } from '@filmes/finder/find-people'
 import { starsLabel } from '@filmes/finder/stars'
 import { PostAnswers, ValidatedForm } from './post-form'
 import type {
@@ -38,7 +39,7 @@ import type {
 } from '#/platform/lists'
 import { shortDate } from './dates'
 import { TAB_LANDINGS } from './tab-landings'
-import { MENU_ROW } from './ds/button-class'
+import { buttonClass, MENU_ROW } from './ds/button-class'
 import { EmptyState } from './ds/notice'
 import { Poster } from './ds/poster'
 import { Icon } from './ds/icons'
@@ -49,7 +50,6 @@ import {
   FEED_WORDS,
   WATCHED,
   WRITEUPS,
-  PROFILE_SEARCH,
   excerpt,
   SPOILER,
 } from './social-labels'
@@ -63,12 +63,7 @@ import {
   VirtualGrid,
   type GridColumns,
 } from './ds/virtual-grid'
-import type {
-  FeedCompany,
-  FollowSuggestion,
-  ProfileMatch,
-} from '@filmes/engine'
-import { TextField } from './ds/field'
+import type { FeedCompany } from '@filmes/engine'
 import { cx } from './ds/cx'
 import { BESIDE, COLUMN, LEVEL, STAYS } from './ds/page-title'
 import { ScreenBackLink } from './ds/screen-back-link'
@@ -203,118 +198,7 @@ export function LoadMoreFoot({
   )
 }
 
-// Finding Perfis to follow (#929, map #919; on the design system in #993): a GET form to `/amigos`
-// (`?pessoa=`) that searches the public Perfis by name or handle, and, while her
-// Feed is empty, the Perfis of the Pessoas she shared a Sessão or a Casa with. The box is always open: it is the
-// first thing to do on an empty Feed, and one line on a full one. Each name opens the Perfil, where Seguir is. What
-// comes in already passed the Visibilidade: a closed Perfil, a Bloqueio and a Pessoa without a Conta never show.
-
-/** The shortest text the engine searches (`PROFILE_SEARCH_MIN`). */
-const MIN_LETTERS = 2
-
-type ProfileSearchProps = {
-  /** The text searched; '' for none. */
-  query: string
-  results: readonly ProfileMatch[]
-  suggestions: readonly FollowSuggestion[]
-  /** Whether to show the suggestions: only on the empty Feed. */
-  suggest: boolean
-  tab?: FriendsTab
-}
-
 const perfil = (handle: string) => `/u/${encodeURIComponent(handle)}`
-
-export function ProfileSearch({
-  query,
-  results,
-  suggestions,
-  suggest,
-  tab,
-}: ProfileSearchProps) {
-  const t = PROFILE_SEARCH
-  return (
-    <section aria-label={t.title} className="flex flex-col gap-4">
-      <form
-        method="get"
-        action="/amigos"
-        role="search"
-        aria-label={t.search}
-        className="flex items-end gap-2"
-      >
-        {tab === 'resenhas' && <input type="hidden" name="aba" value={tab} />}
-        <div className="min-w-0 flex-1">
-          <TextField
-            type="search"
-            name="pessoa"
-            label={t.label}
-            icon="search"
-            defaultValue={query}
-            required
-            minLength={MIN_LETTERS}
-            autoComplete="off"
-          />
-        </div>
-        <Button type="submit" variant="secondary" className="min-h-12">
-          {t.submit}
-        </Button>
-      </form>
-      {query !== '' && <Results query={query} results={results} />}
-      {suggest && <Suggestions suggestions={suggestions} />}
-    </section>
-  )
-}
-
-/** Perfis from her Sessões and Casas, offered when her Feed is empty. */
-function Suggestions({
-  suggestions,
-}: {
-  suggestions: ProfileSearchProps['suggestions']
-}) {
-  if (suggestions.length === 0) return null
-  const t = PROFILE_SEARCH.suggestions
-  return (
-    <div className="flex flex-col gap-1">
-      <LinkList
-        title={t.title}
-        items={suggestions.map((person) => ({
-          href: perfil(person.handle),
-          label: person.name,
-          hint: [
-            person.sessions > 0 && t.sessions(person.sessions),
-            person.household && t.household,
-          ]
-            .filter(Boolean)
-            .join(' · '),
-        }))}
-      />
-    </div>
-  )
-}
-
-function Results({
-  query,
-  results,
-}: {
-  query: string
-  results: readonly ProfileMatch[]
-}) {
-  const t = PROFILE_SEARCH
-  if (query.replace(/\s/g, '').length < MIN_LETTERS)
-    return <p className="text-body-m text-fg-2">{t.short}</p>
-  if (results.length === 0)
-    return <p className="text-body-m text-fg-2">{t.none(query)}</p>
-  return (
-    <LinkList
-      title={t.results}
-      items={results.map((person) => ({
-        href: perfil(person.handle),
-        label: person.name,
-        hint: `/u/${person.handle}`,
-        ...(person.following && { aside: t.following }),
-      }))}
-    />
-  )
-}
 
 // The frame of every screen under Amigos (#993, map #985): the design system's canvas, the 720px column with the 16px
 // gutter (from 900px the desktop's, with the title beside the screen), the way back on a screen one step down (a
@@ -1068,24 +952,28 @@ export function SiteFooter({
 
 const { friends } = TAB_LANDINGS
 
-/** Amigos opens on the Feed (#1976). The search for a Perfil waits behind
- * the icon in the header; a direct search, the trip back from a Perfil and
- * the empty Feed, whose suggestions are the way in (#929), open it. */
+/** The way to the page that finds someone (#3200), written out: Amigos'
+ * address with the text, or none. */
+export const AddFriend = () => (
+  <AppLink
+    href="/amigos?pessoa="
+    className={buttonClass({ variant: 'secondary', size: 'compact' })}
+  >
+    <Icon name="plus" size={18} />
+    {FIND_PEOPLE.add}
+  </AppLink>
+)
+
+/** Amigos opens on the Feed (#1976), with Adicionar and her follows beside
+ * the title (#3200). */
 export function FriendsLanding({
   person,
-  query,
-  searchOpen,
-  people,
   tabs,
   heading,
   children,
 }: {
   /** Her slug, for her follows. */
   person: string
-  query: string
-  /** The search starts open. */
-  searchOpen: boolean
-  people: ReactNode
   tabs: ReactNode
   heading: string
   children: ReactNode
@@ -1093,13 +981,13 @@ export function FriendsLanding({
   return (
     <Landing
       title={friends.title}
-      search={
+      beside={
         <>
-          <FriendsMenu person={person} />
+          <div className="absolute top-0 right-0 flex items-center gap-1">
+            <FriendsMenu person={person} />
+            <AddFriend />
+          </div>
           <FriendsRows person={person} />
-          <SearchFold key={query} open={searchOpen}>
-            {people}
-          </SearchFold>
         </>
       }
     >
@@ -1130,10 +1018,10 @@ const FriendsRows = ({ person }: { person: string }) => (
   </div>
 )
 
-/** The ⋯ beside the search, where there is no room for the rows. */
+/** The ⋯ beside Adicionar, where there is no room for the rows. */
 function FriendsMenu({ person }: { person: string }) {
   return (
-    <div className="absolute top-0 right-[33px] min-[900px]:hidden">
+    <div className="min-[900px]:hidden">
       <RowMenu label={friends.more}>
         {rowsOf(person).map(({ href, label }) => (
           <AppLink key={href} href={href} className={MENU_ROW}>
@@ -1142,53 +1030,5 @@ function FriendsMenu({ person }: { person: string }) {
         ))}
       </RowMenu>
     </div>
-  )
-}
-
-/** The header's search icon over Amigos' search: opening it puts the
- * focus in the field, Esc or the ✕ close it and bring the focus back to
- * the icon. Only a tap or a key moves the focus: the fold that starts open
- * (a search, the empty Feed) leaves it where it is. */
-function SearchFold({
-  open,
-  children,
-}: {
-  open: boolean
-  children: ReactNode
-}) {
-  const asked = useRef(false)
-  return (
-    <details
-      open={open}
-      className="group"
-      onToggle={({ currentTarget }) => {
-        if (!asked.current) return
-        asked.current = false
-        currentTarget
-          .querySelector<HTMLElement>(
-            currentTarget.open ? 'input[type=search]' : 'summary',
-          )
-          ?.focus()
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !event.currentTarget.open) return
-        event.preventDefault()
-        asked.current = true
-        event.currentTarget.open = false
-      }}
-    >
-      <summary
-        aria-label={PROFILE_SEARCH.search}
-        onClick={() => {
-          asked.current = true
-        }}
-        // The glyph, not its 44px, ends on the margin.
-        className="absolute top-0 -right-[11px] flex size-11 cursor-pointer list-none items-center justify-center rounded-full text-brand-ink transition-colors duration-(--duration-state) hover:bg-sunken focus-visible:outline-2 focus-visible:outline-brand-ink [&::-webkit-details-marker]:hidden"
-      >
-        <Icon name="search" size={22} className="group-open:hidden" />
-        <Icon name="close" size={22} className="hidden group-open:inline" />
-      </summary>
-      <div className="pt-4">{children}</div>
-    </details>
   )
 }

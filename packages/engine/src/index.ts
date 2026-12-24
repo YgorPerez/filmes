@@ -33,6 +33,7 @@ export {
   pyEmailDate,
   pyIsoInstantUtc,
 } from './compat/text.ts'
+export { addDays } from './compat/days.ts'
 export { pyDecodeUtf8, type Decoded } from './compat/utf8.ts'
 export * from './consult/consult.ts'
 export * from './evidence/ruler.ts'
@@ -72,14 +73,23 @@ export {
   SEARCH_LIMIT_MAX,
   SEARCH_MIN_LENGTH,
   searchCatalog,
+  searchTitles,
   type CatalogSearch,
   type CatalogSearchRequest,
   type EntityMatch,
   type FilmMatch,
   type FilmRef,
   type ShowMatch,
+  type TitleMatch,
+  type TitleSearch,
   type SearchKind,
 } from './catalog/search.ts'
+export {
+  titleWord,
+  type KindSides,
+  type TitleKindFields,
+} from './catalog/title-word.ts'
+export type { TitleKindMark } from './catalog/title-kind.ts'
 export {
   searchFilterItems,
   type FilterItemField,
@@ -655,7 +665,14 @@ export {
 export {
   type HouseholdAccessStatus,
   readHouseholdAccess,
+  readHouseholdPassword,
 } from './households/access.ts'
+export {
+  cancelHouseholdLink,
+  readHouseholdLink,
+  shareHousehold,
+  signInHouseholdLink,
+} from './households/household-link.ts'
 export {
   browserLogin,
   browserRemoteId,
@@ -758,13 +775,13 @@ export {
   personStats,
   type PersonStats,
   type PersonStatsRequest,
-  type StatsKind,
   type StatsList,
   type StatsTabs,
   type PublicStatsInput,
   type PublicStats,
   type PublicYearInReviewInput,
   type PublicYearInReview,
+  publicReviewYears,
   publicStats,
   publicYearInReview,
   yearInReview,
@@ -781,6 +798,7 @@ export {
   groupYearInReview,
   groupYearsInReview,
 } from './stats/reports.ts'
+export type { HighlightWatch, YearHighlights } from './stats/highlights.ts'
 export {
   type EngineServices,
   engineLayer,
@@ -941,6 +959,11 @@ export {
   type FavoriteJson,
   type FavoritesSetInput,
 } from './people/people.ts'
+export {
+  favoriteChoices,
+  type FavoriteChoices,
+  type FavoriteSource,
+} from './people/favorite-choices.ts'
 export {
   type PlaybackProfileJson,
   type PlaybackProfileInput,
@@ -1333,6 +1356,7 @@ export {
   type StatsPeriod,
   type Viewing,
 } from './stats/film-set.ts'
+export type { StatsKind } from './stats/kind.ts'
 export {
   type FinishedShowStat,
   type StatsShow,
@@ -1355,6 +1379,14 @@ export {
   type CrowdFilm,
   type StatsCrowd,
 } from './stats/sections/index.ts'
+export * from './stats/titles.ts'
+export {
+  type StatsEntry,
+  type StatsListId,
+  type StatsListOrder,
+  type StatsProgressId,
+  type StatsRankingId,
+} from './stats/lists.ts'
 export * from './stats/compare.ts'
 export {
   correctEpisode,
@@ -1391,6 +1423,19 @@ export {
   type FlagReason,
   type FlagStatus,
 } from './social/visibility.ts'
+export type { FriendInvite } from './social/profile.ts'
+export {
+  type FriendInviteLink,
+  type FriendInviter,
+  type FriendInviteState,
+  type OpenedFriendInvite,
+  acceptFriendInvite,
+  cancelFriendInvite,
+  createFriendInvite,
+  friendInvite,
+  inviterAccount,
+  readFriendInvite,
+} from './social/friend-invite.ts'
 export {
   type PublicProfileInput,
   type PublicProfile,

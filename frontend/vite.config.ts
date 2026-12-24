@@ -157,7 +157,7 @@ export default defineConfig({
                 // The Diário with its entry's sheet, and the comparison pages, share profile controls.
                 {
                   name: 'people-pages',
-                  test: /\/ui\/(?:diary(?:-entry)?|watch-meta)\.tsx$|\/routes\/_owner\/(?:diario\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
+                  test: /\/ui\/(?:(?:diary(?:-entry)?|watch-meta)\.tsx|diary-view\.ts)$|\/routes\/_owner\/(?:diario\/index|pessoas\/\$pessoa\/(?:index|comparar\/\$outra))\.tsx\?/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -295,18 +295,19 @@ export default defineConfig({
                   priority: 20,
                 },
                 { name: 'startup', tags: ['$initial'], priority: 10 },
-                // These small server function references all depend only on
-                // the client entry. Avoid a separate request for each one.
+                // These small server function references, the mark that follows one on a poster
+                // and what was typed before a page was ready: most screens read them, each a few lines.
                 {
                   name: 'reads',
-                  test: /\/content\/(?:gallery|film-page|lists|import-actions)\.ts$/,
+                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark)|ui\/(?:gallery-stamp|ds\/typed-early))\.ts$/,
                   minSize: 0,
                 },
                 // Both public account entry points use the same login UI and
                 // router. Keep the profile shelves out of the login request.
+                // The page of a Link da Casa (#3205) is one too, a few lines.
                 {
                   name: 'sign-in',
-                  test: /\/routes\/(?:entrar|reivindicar)\.tsx\?/,
+                  test: /\/routes\/(?:entrar|entrar-na-casa|reivindicar)\.tsx\?|\/ui\/(?:household-invite|card-page)\.tsx$|\/finder\/household-link-flow\.ts$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -321,7 +322,7 @@ export default defineConfig({
                 // What the title page and the player's own chunks both read while a film opens (#3237).
                 {
                   name: 'opening',
-                  test: /\/ui\/(?:drawn-picture\/drawing|player-loading)\.ts$|\/ui\/next-episode-card\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$/,
+                  test: /\/ui\/(?:drawn-picture\/drawing|player-loading)\.ts$|\/ui\/next-episode-card\.tsx$|\/finder\/(?:cut-game|extension|link-test|play-watch)\.ts$|\/@videojs\/utils\/dist\/(?:object\/deep-equal|predicate\/predicate)\.js$/,
                   minSize: 0,
                   priority: 8,
                 },
@@ -376,6 +377,21 @@ export default defineConfig({
                 {
                   name: 'sheet-dialog',
                   test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|voting-prompt)\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // What the player reads of a file's own tracks: it loads all of it.
+                {
+                  name: 'converted-stream',
+                  test: /\/(?:converted-stream|embedded-(?:audio|file))\.ts$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The head of a sheet and how it closes: a screen with the rating
+                // strip reads them before any sheet opens.
+                {
+                  name: 'sheet-parts',
+                  test: /\/ui\/ds\/sheet-(?:header\.tsx|behaviour\.ts)$/,
                   minSize: 0,
                   priority: 7,
                 },
@@ -451,9 +467,11 @@ export default defineConfig({
                 },
                 // Lists and moderation use the profile controls alone. The
                 // profile routes and people UI already import each other.
+                // Adicionar (#3200) opens from Amigos on a tap and has their
+                // Seguir on its rows: here, Amigos does not load it to open.
                 {
                   name: 'profile-controls',
-                  test: /\/ui\/profile\.tsx$/,
+                  test: /\/(?:ui\/(?:profile|find-people|friend-invite)\.tsx|ui\/share\.ts|content\/(?:follow|friend-invite)\.ts|finder\/friend-invite\.ts)$/,
                   priority: 2,
                 },
                 {
