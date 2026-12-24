@@ -4,14 +4,12 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
 import android.view.Window
 import androidx.core.view.WindowCompat
-import cloud.temestudo.finder.device.R
 import com.facebook.react.uimanager.BackgroundStyleApplicator
 import com.facebook.react.uimanager.style.BorderRadiusProp
 import com.facebook.react.ReactApplication
@@ -90,26 +88,7 @@ internal class FinderActivity : ReactActivityLifecycleListener {
             }
             return
         }
-        // Android TV may move focus before React subscribes to the first row.
-        val density = activity.resources.displayMetrics.density
-        val outline = GradientDrawable().apply {
-            setStroke((3 * density).toInt(), activity.token(R.color.finder_fg))
-        }
-        // React can give a view focus before its first layout or before it becomes clickable.
-        var outlined: View? = null
-        root.viewTreeObserver.addOnPreDrawListener {
-            val focused = activity.currentFocus?.takeIf { it.isFocused && it.isClickable && it.width > 0 }
-            if (focused !== outlined) {
-                outlined?.let { if (it.foreground === outline) it.foreground = null }
-                outlined = focused
-            }
-            if (focused != null) {
-                val corners = focused.cornerRadii(10f, density)
-                if (!corners.contentEquals(outline.cornerRadii)) outline.cornerRadii = corners
-                if (focused.foreground !== outline) focused.foreground = outline
-            }
-            true
-        }
+        FocusOutline(activity).follow(root)
         val rail = RailFocus(root)
         // The rails see a key before the activity, as MainActivity.dispatchKeyEvent did.
         val window = activity.window
@@ -131,21 +110,35 @@ internal fun View.cornerRadii(fallback: Float, density: Float): FloatArray {
         .flatMap { listOf(it, it) }.toFloatArray()
 }
 
-internal class RailFocus(private val root: View) {
+private fun tellFocus(on: View, key: String) {
+    (on.context as? ReactContext)?.emitDeviceEvent("FinderFocus", key)
+}
+
+internal class RailFocus(private val root: View, private val tell: (View, String) -> Unit = ::tellFocus) {
     // Keep the row and film across untagged focus guides. React can remount the card
     // while the rail is open, so look it up in the current screen when she returns.
     private var posterKey: String? = null
     private var keyboardKey = "keyboard/A"
+    private var last: View? = null
 
     init {
-        root.viewTreeObserver.addOnGlobalFocusChangeListener { previous, current ->
-            // The first poster may have received focus before React set its tag.
-            val from = previous?.tag as? String
-            if (from?.startsWith("poster/") == true) posterKey = from
-            if (current == null) return@addOnGlobalFocusChangeListener
-            val key = current.tag as? String ?: ""
-            (current.context as? ReactContext)?.emitDeviceEvent("FinderFocus", key)
+        root.viewTreeObserver.addOnGlobalFocusChangeListener(::moved)
+        // A page that comes with its focus already in it takes it from the menu with no event: the next frame
+        // tells, or the menu stayed open over the page (#3327).
+        root.viewTreeObserver.addOnPreDrawListener {
+            val current = root.findFocus()
+            if (current != null && current !== last) moved(last, current)
+            true
         }
+    }
+
+    private fun moved(previous: View?, current: View?) {
+        // The first poster may have received focus before React set its tag.
+        val from = previous?.tag as? String
+        if (from?.startsWith("poster/") == true) posterKey = from
+        if (current == null) return
+        last = current
+        tell(current, current.tag as? String ?: "")
     }
 
     fun dispatchKeyEvent(event: KeyEvent): Boolean {

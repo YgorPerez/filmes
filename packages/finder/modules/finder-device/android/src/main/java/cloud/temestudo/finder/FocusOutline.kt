@@ -1,0 +1,69 @@
+package cloud.temestudo.finder
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.view.View
+import android.view.WindowManager
+import android.view.inspector.WindowInspector
+import cloud.temestudo.finder.device.R
+import java.util.WeakHashMap
+
+/**
+ * The TV's one focus ring (#3327): it lies on what OK would press, in the frame the remote gets there, whatever
+ * JavaScript is doing. React Native opens its sheets in windows of their own, which take the ring with the focus.
+ */
+internal class FocusOutline(private val activity: Activity) {
+    private val density = activity.resources.displayMetrics.density
+    private val roots = WeakHashMap<View, Unit>()
+
+    /** Android TV may move focus before React subscribes to the first row. */
+    fun follow(root: View) {
+        if (roots.put(root.rootView, Unit) != null) return
+        val outline = GradientDrawable().apply {
+            setStroke((3 * density).toInt(), activity.token(R.color.finder_fg))
+        }
+        // React can give a view focus before its first layout or before it becomes clickable.
+        var outlined: View? = null
+        // Android 9 fails when asked the corners of an outline that has none yet.
+        var drawn: FloatArray? = null
+        root.viewTreeObserver.addOnPreDrawListener {
+            val focused = root.rootView.findFocus()?.takeIf { it.isFocused && it.isClickable && it.width > 0 }
+            if (focused !== outlined) {
+                outlined?.let { if (it.foreground === outline) it.foreground = null }
+                outlined = focused
+            }
+            if (focused != null) {
+                val corners = focused.cornerRadii(10f, density)
+                if (!corners.contentEquals(drawn)) {
+                    outline.cornerRadii = corners
+                    drawn = corners
+                }
+                if (focused.foreground !== outline) focused.foreground = outline
+            }
+            true
+        }
+        // A sheet takes the window's focus as it opens, over the page or over another sheet.
+        root.viewTreeObserver.addOnWindowFocusChangeListener { here ->
+            if (!here) root.post { sheets().forEach(::follow) }
+        }
+    }
+
+    /** The other windows of this activity. The player's belong to its own. */
+    private fun sheets(): List<View> {
+        val page = activity.window.decorView
+        return windows().filter { it !== page && it.token != null && it.token == page.token }
+    }
+}
+
+private val View.token get() = (layoutParams as? WindowManager.LayoutParams)?.token
+
+/** The root of every window of the app. */
+@SuppressLint("PrivateApi", "DiscouragedPrivateApi")
+private fun windows(): List<View> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) WindowInspector.getGlobalWindowViews()
+else runCatching {
+    val manager = Class.forName("android.view.WindowManagerGlobal")
+    val views = manager.getDeclaredField("mViews").apply { isAccessible = true }
+    (views.get(manager.getMethod("getInstance").invoke(null)) as List<*>).filterIsInstance<View>()
+}.getOrDefault(emptyList())

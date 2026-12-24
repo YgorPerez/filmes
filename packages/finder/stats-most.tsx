@@ -24,6 +24,7 @@ import { Chips, EntryRow, Ring, RingWords } from './stats-rows'
 import type { PagedList } from './stats-visit'
 import { Skeleton } from './ui/skeleton'
 import { Text } from './ui/text'
+import { RING } from './focus-ring'
 
 /** How many rows a list shows before "Ver todos". */
 const ROWS = 5
@@ -317,7 +318,7 @@ function RingTile({
       accessibilityState={{ selected: on }}
       focusable
       {...choosing}
-      className="grow rounded-md border-[3px] border-transparent focus:border-fg active:opacity-82"
+      className={`grow rounded-md active:opacity-82 ${RING}`}
     >
       <View
         className={cn(

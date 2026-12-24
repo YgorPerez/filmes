@@ -2992,7 +2992,8 @@ open class ViewingActivity : Activity() {
         stopLanguageSearch()
         if (::loading.isInitialized) {
             cancelOpening()
-            loading.cancel()
+            // The TV shows it until the page is there: hidden now, she saw half a second of dark (#3327).
+            if (!isTelevision()) loading.cancel()
         }
         resultPosition()?.let { position ->
             val state = JSONObject().put("film", session.getString("film"))
@@ -3014,6 +3015,14 @@ open class ViewingActivity : Activity() {
             if (::stage.isInitialized) stopSource()
         }
         super.finish()
+        if (isTelevision()) cutToPage()
+    }
+
+    /** The page comes in one frame, not through Android's fade from dark. */
+    private fun cutToPage() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        else overridePendingTransition(0, 0)
     }
 
     /**
@@ -3196,6 +3205,7 @@ open class ViewingActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (::loading.isInitialized) loading.cancel()
         problem?.dismiss()
         incoming?.cancel()
         playerDownload?.close()

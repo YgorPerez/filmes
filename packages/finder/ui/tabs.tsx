@@ -12,6 +12,7 @@ import { View } from 'react-native'
 import { cn } from '@/cn'
 import { choiceLook } from '../choice-look'
 import { TextClassContext } from './text'
+import { RING } from '@/focus-ring'
 
 function Tabs({ className, ...props }: React.ComponentProps<typeof TabsRoot>) {
   return <TabsRoot className={cn('gap-2', className)} {...props} />
@@ -83,7 +84,7 @@ function LineTrigger({
     >
       <TabsTriggerPrimitive
         focusable
-        className="ml-[-9px] min-h-[50px] justify-center rounded-md border-[3px] border-transparent px-1.5 focus:border-fg active:bg-lifted"
+        className={`ml-[-9px] min-h-[50px] justify-center rounded-md px-1.5 active:bg-lifted ${RING}`}
         {...props}
       >
         {children}

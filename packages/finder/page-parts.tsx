@@ -12,6 +12,7 @@ import { Text } from './ui/text'
 import { Stars } from './star-scale'
 import { starsLabel } from './stars'
 import { useLanding } from './use-landing'
+import { NATIVE_RING } from './focus-ring'
 
 /** The way back, first on the page, above its title: "‹ Você". `label` names
  * the page it goes to; without one it says Voltar. */
@@ -208,7 +209,7 @@ export function ReadingRow({
       focusable
       accessibilityLabel={accessibilityLabel}
       hasTVPreferredFocus={preferred}
-      className={cn(look, 'focus:border-fg')}
+      className={cn(look, 'focus:border-fg', NATIVE_RING)}
     >
       {children}
     </Pressable>

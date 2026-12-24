@@ -72,18 +72,18 @@ export function shellAfter<S extends Screen>(
 }
 
 /** Where her shell shows its tabs (#2170): the phone's bar on every page
- * that lights a tab, and the TV's rail on every one but Início, whose own
- * menu is the rail, and O que assistir?, whose pane is (`catalog`). */
+ * that lights a tab, and the TV's one menu (`rail`) on every one, Início
+ * included (#3327), but O que assistir? (`ask`), whose pane stands there. */
 export function shellChrome({
   tab,
   television,
-  catalog,
+  ask,
 }: {
   tab: Tab | undefined | false
   television: boolean
-  catalog: boolean
+  ask: boolean
 }) {
-  return { tabs: !!tab && !television, rail: !!tab && television && !catalog }
+  return { tabs: !!tab && !television, rail: !!tab && television && !ask }
 }
 
 /** The loading screen for a page opened from `current`: the tab she tapped,

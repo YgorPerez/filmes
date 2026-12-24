@@ -158,6 +158,15 @@ await test('Back at Início warns once, and a second Back soon after closes', ()
   assert.equal(exit.press(13_500), 'warn')
 })
 
+await test('the Back that brought her to Início neither warns nor closes (#3327)', () => {
+  const exit = exitGuard()
+  exit.arrive(1000)
+  assert.equal(exit.press(1400), 'stay')
+  assert.equal(exit.press(1600), 'stay')
+  assert.equal(exit.press(2000), 'warn')
+  assert.equal(exit.press(2300), 'exit')
+})
+
 await test('a signed-in phone launches as herself even after a group watched last', async () => {
   const account = personalClient(async (_, body) =>
     body.op === 'estado'

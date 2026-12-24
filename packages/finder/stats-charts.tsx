@@ -30,6 +30,7 @@ import {
 import { usePick, useStatsPlace } from './stats-place'
 import { Button } from './ui/button'
 import { Text } from './ui/text'
+import { RING } from './focus-ring'
 
 /** From 0 to 1 as a chart appears; at 1 from the start with reduced motion. */
 export function useEntrance() {
@@ -87,8 +88,6 @@ export function useChoosing(on: boolean, choose: () => void) {
     },
   }
 }
-
-const RING = 'border-[3px] border-transparent focus:border-fg active:opacity-82'
 
 type ChartProps = {
   view: StatsView
@@ -183,7 +182,7 @@ function Bar({
       disabled={empty}
       focusable={!empty}
       {...choosing}
-      className={cn('rounded-sm', RING)}
+      className={cn('rounded-sm active:opacity-82', RING)}
     >
       {people ? (
         <Beside bar={bar} max={max} people={people} on={on} grown={grown} />
@@ -441,7 +440,7 @@ function Day({
       accessibilityState={{ selected: on }}
       focusable
       {...choosing}
-      className={cn(box, RING)}
+      className={cn(box, 'active:opacity-82', RING)}
     >
       {on && (
         <View className="absolute inset-0 rounded-[5px] border-2 border-brand bg-brand-tint" />
