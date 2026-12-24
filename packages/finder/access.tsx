@@ -12,10 +12,8 @@ import { useColors } from './palette'
 import { optionRowLabel } from './player-options'
 import { CHOICE_LABEL, choiceVariant } from './choice-look'
 import { Avatar, AvatarFallback, AvatarImage } from './ui/avatar'
-import { Badge } from './ui/badge'
 import { Button } from './ui/button'
 import { Dialog, DialogContent } from './ui/dialog'
-import { Text as Words } from './ui/text'
 import { PageTitle, ReadingRow, SectionTitle } from './page-parts'
 import { StarScale } from './star-scale'
 import { starsLabel } from './stars'
@@ -23,27 +21,20 @@ import { TextField } from './text-field'
 import { ink, body, alert } from './cinema'
 import {
   BackHandler,
-  DeviceEventEmitter,
   ScrollView,
   Text,
   View,
   TVFocusGuideView,
 } from 'react-native'
 import type { ViewNode } from './native-refs'
-import { useViewport } from './viewport-root'
-import { HouseholdSignIn, ProfilePicker, ViewerRating } from './screens'
-import {
-  pinAttempt,
-  chooseViewer,
-  CHILD_BADGE,
-  childDescription,
-  type Profile,
-} from './client'
-import type { LastViewers } from './last-viewers'
+import { HouseholdSignIn, ViewerRating } from './screens'
+import { pinAttempt, chooseViewer, type Profile } from './client'
 import { avatarImage } from './avatars'
+import { cn } from './cn'
+import { personFill } from './person-mark'
 
 /** The person's Avatar where she chose one (#1951), the app's PNG from
- * `origin`, else her initial on a colour. */
+ * `origin`, else her initial on her colour, as on the site. */
 export function ProfileAvatar({
   profile,
   size,
@@ -54,6 +45,8 @@ export function ProfileAvatar({
   origin: string
 }) {
   const image = avatarImage(profile.avatar?.id, 'png', origin)
+  const color = profile.avatar?.color
+  const fill = color ? personFill({ color }) : undefined
   // React Native Reusables' Avatar (#2748): the image, else her initial.
   return (
     <Avatar
@@ -63,26 +56,17 @@ export function ProfileAvatar({
       style={{ width: size, height: size }}
     >
       {image && <AvatarImage source={{ uri: image }} />}
-      <AvatarFallback>
+      <AvatarFallback className={fill}>
         <Text
-          className={ink + ' text-center'}
+          className={cn('text-center', ink, fill && 'text-on-person')}
           style={{ fontSize: size / 2, lineHeight: size }}
+          // Inside its circle, whatever the phone's font size.
+          maxFontSizeMultiplier={1}
         >
           {profile.avatar?.initial ?? profile.name.slice(0, 1).toUpperCase()}
         </Text>
       </AvatarFallback>
     </Avatar>
-  )
-}
-
-/** "Infantil" under a child's name on the picker (#1957): React Native
- * Reusables' Badge (#2748), neutral: the amber is the app's opinion of a
- * film (#2811). */
-function ChildBadge() {
-  return (
-    <Badge accessible={false} variant="secondary">
-      <Words>{CHILD_BADGE}</Words>
-    </Badge>
   )
 }
 
@@ -386,191 +370,6 @@ export function PinPrompt({
         </>
       )}
     </>
-  )
-}
-
-const CONTINUE = 'viewers/continue'
-
-/** Back closes the choice of a group, not the app (#2884). */
-function LeavesGroup({ leave }: { leave: () => void }) {
-  useEffect(() => {
-    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
-      leave()
-      return true
-    })
-    return () => listener.remove()
-  }, [leave])
-  return null
-}
-
-export function Viewers({
-  unlock,
-  television,
-  origin,
-  profiles,
-  last,
-  pinProfile,
-  choose,
-  reveal,
-}: {
-  unlock: (person: string, pin: string) => Promise<void>
-  television: boolean
-  /** The app's address, where the Avatars are (#1951). */
-  origin: string
-  profiles: Profile[]
-  last?: LastViewers
-  pinProfile?: Profile
-  choose: (viewers: Profile[], chooser: Profile) => void
-  // Scrolls the page to its end. On a TV, the native focus scroll leaves the
-  // focused Continuar flush with the screen's edge, outside the safe area.
-  reveal?: () => void
-}) {
-  const color = useColors()
-  useEffect(() => {
-    if (!television || !reveal) return
-    const sub = DeviceEventEmitter.addListener('FinderFocus', (key: string) => {
-      if (key === CONTINUE) reveal()
-    })
-    return () => sub.remove()
-  }, [television, reveal])
-  const [pending, setPending] = useState<
-    | {
-        viewers: Profile[]
-        chooser: Profile
-      }
-    | undefined
-  >(() =>
-    pinProfile ? { viewers: [pinProfile], chooser: pinProfile } : undefined,
-  )
-  const { width, fontScale } = useViewport()
-  const locked = pending?.viewers.find((p) => p.locked)
-  function start(viewers: Profile[], chooser: Profile) {
-    if (viewers.some((p) => p.locked)) setPending({ viewers, chooser })
-    else
-      choose(
-        viewers,
-        viewers.find((p) => p.person === chooser.person) ?? chooser,
-      )
-  }
-  if (locked && pending)
-    return (
-      <PinPrompt
-        key={locked.person}
-        backToPicker
-        profile={locked}
-        unlock={unlock}
-        television={television}
-        cancel={() => setPending(undefined)}
-        done={() =>
-          start(
-            pending.viewers.map((p) =>
-              p === locked ? { ...p, locked: false } : p,
-            ),
-            pending.chooser,
-          )
-        }
-      />
-    )
-
-  return (
-    <ProfilePicker
-      profiles={profiles}
-      last={last}
-      actor={(profile, title, active, select) => (
-        <Choice
-          key={profile.person}
-          accessibilityLabel={title}
-          selected={active}
-          onPress={select}
-          compact
-        >
-          <View className="flex-row items-center gap-2">
-            <ProfileAvatar profile={profile} size={32} origin={origin} />
-            <Text className={label}>
-              {active ? '✓ ' : ''}
-              {profile.name}
-            </Text>
-          </View>
-        </Choice>
-      )}
-      row={(choices, title) => (
-        // Who chooses goes on its title's line, so the TV's first screen
-        // holds Continuar.
-        <View
-          className={
-            'flex-row flex-wrap gap-3' + (title ? ' items-center' : '')
-          }
-        >
-          {title && <SectionTitle>{title}</SectionTitle>}
-          {choices}
-        </View>
-      )}
-      choice={(profile, { selected, chooser, preferred, toggle }) => (
-        <Choice
-          key={profile.person}
-          width={
-            television
-              ? 136
-              : Math.min(152, Math.max(105 * fontScale, (width - 66) / 3))
-          }
-          selected={selected ?? preferred}
-          accessibilityLabel={
-            profile.name +
-            childDescription(profile) +
-            (profile.locked ? ', protegido por PIN' : '') +
-            (chooser ? ', escolhe o título' : '')
-          }
-          preferred={preferred}
-          onPress={
-            selected === undefined ? () => start([profile], profile) : toggle
-          }
-        >
-          <ProfileAvatar profile={profile} size={56} origin={origin} />
-          <Text
-            numberOfLines={2}
-            className={label}
-            style={{ textAlign: 'center' }}
-          >
-            {profile.name}
-            {profile.locked ? ' · PIN' : ''}
-          </Text>
-          {profile.child && <ChildBadge />}
-          {selected !== undefined && (
-            <Text
-              className={body}
-              style={{
-                fontSize: 14,
-                textAlign: 'center',
-                color: selected ? color.brandInk : color.fg2,
-              }}
-            >
-              {chooser ? 'Escolhe' : selected ? '✓ Junto' : 'Incluir'}
-            </Text>
-          )}
-        </Choice>
-      )}
-      hint={(text) => (
-        <Text accessibilityLiveRegion="polite" className={body}>
-          {text}
-        </Text>
-      )}
-      mode={(title, toggle, group) => (
-        <Choice onPress={toggle}>
-          {group && <LeavesGroup leave={toggle} />}
-          <Text className={label}>{title}</Text>
-        </Choice>
-      )}
-      submit={(title, group, chooser, preferred) => (
-        <Choice
-          primary
-          preferred={preferred}
-          testID={CONTINUE}
-          onPress={() => start(group, chooser)}
-        >
-          <Text className={primaryLabel}>{title}</Text>
-        </Choice>
-      )}
-    />
   )
 }
 
