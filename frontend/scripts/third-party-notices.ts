@@ -236,7 +236,7 @@ export const OPTIONAL_MEDIA: Readonly<Record<string, Entry>> = {
 }
 
 /** Code of others in the player's own files, not from a package. */
-export const PORTED: readonly Notice[] = [
+const PORTED: readonly Notice[] = [
   {
     name: 'dovi_tool',
     license: 'MIT',
