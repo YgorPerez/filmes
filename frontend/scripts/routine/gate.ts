@@ -35,7 +35,8 @@ const REFUSED = [
   /^frontend\/server\/(viewing-grants|administration|household-link|debrid-account|failure-link|live|signaling|file-transfer|person-csv|account-zip)\.ts$/,
   // Loaded by the deploy, by the build of the app and by the routine, beside their keys.
   /^frontend\/server\/(source-maps|addons\/release)\.ts$/,
-  /^packages\/finder\/app-links\.ts$/,
+  /^packages\/finder\/(app-links|incoming-link|household-(enter-source|link-flow))\.ts$/,
+  /\/finder\/HouseholdLink\.kt$/,
 ]
 const CONFIG = /(^|\/)(\.[^/]*|[^/]*\.config\.[^/]*|(global-)?setup\.ts)$/
 
