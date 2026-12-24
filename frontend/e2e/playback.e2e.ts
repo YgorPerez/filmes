@@ -1054,21 +1054,19 @@ test.describe('a conversion that says nothing for 2 s (#3242)', () => {
     const { film, asked } = await twoConversions(page)
     const links: string[] = []
     page.on('request', (request) => {
-      if (request.url().includes('/no-cors/')) links.push(request.url())
+      if (request.url().endsWith('/audio-tracks/1.mkv'))
+        links.push(request.url())
     })
     await tapPlay(page)
     await expect(page.locator('video')).toHaveCount(2)
-    const failed = page.waitForEvent('requestfailed')
-    film[0]!.resolve('none')
-    await failed
-    // The page asks three times before it gives the converter up.
-    await expect
-      .poll(() =>
-        page.getByLabel('Reprodução do filme').getAttribute('data-audio-track'),
-      )
-      .toBeNull()
-    film[1]!.resolve('film')
     const video = page.getByLabel('Reprodução do filme')
+    await expect(video).toHaveAttribute('data-audio-track', '2')
+    film[0]!.resolve('none')
+    // The page asks three times before it gives the converter up.
+    await expect(video).not.toHaveAttribute('data-audio-track', {
+      timeout: 10_000,
+    })
+    film[1]!.resolve('film')
     await expect
       .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
       .toBeGreaterThan(0)
