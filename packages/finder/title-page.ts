@@ -3,7 +3,8 @@
 // The server builds it once (frontend/src/platform/title-page.ts); the
 // web's `/filme` and `/serie` and the app's `titulo` return what it built.
 // Each host lays out the header (poster, title, facts) from its own card,
-// and plays the title its own way.
+// which the app fills from the page's `header`, and plays the title its own
+// way.
 
 import { plural } from './words.ts'
 import type { WatchOffers } from './watch-offers.ts'
@@ -176,6 +177,31 @@ export type TitleYou = {
   readonly actions: readonly TitleAction[]
 }
 
+/** What the app's header shows of a title, for a page opened with no card or
+ * with one that lacks some of it (#3457). */
+export type TitleHeaderFacts = {
+  readonly poster?: string
+  readonly originalTitle?: string
+  readonly seasons?: number
+  readonly runtimeMinutes?: number
+  readonly imdbRating?: number
+  readonly genres?: readonly string[]
+  readonly synopsis?: string
+}
+
+/** `film` with what its card lacks taken from the page's header. */
+export function filledFilm<F extends object>(
+  film: F,
+  page?: Pick<TitlePage, 'header'>,
+): F & TitleHeaderFacts {
+  return {
+    ...page?.header,
+    ...(Object.fromEntries(
+      Object.entries(film).filter(([, value]) => value != null),
+    ) as F),
+  }
+}
+
 /** The title page as she sees it. */
 export type TitlePage = {
   readonly viewerProgress?: ShowProgressView
@@ -188,6 +214,8 @@ export type TitlePage = {
    * a page kept from before they came has neither. */
   readonly title?: string
   readonly year?: number | null
+  /** Only in the app's; the web's header reads the engine's page. */
+  readonly header?: TitleHeaderFacts
   readonly about: TitleAbout
   readonly watch?: WatchOffers
   readonly social?: TitleSocial
