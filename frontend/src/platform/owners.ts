@@ -1,5 +1,8 @@
 import { attemptLimit } from './attempt-limit'
-import { devicePage, escapeHtml } from './device-page'
+import { createElement } from 'react'
+import { DeviceLogin } from '#/ui/device-login'
+import { deviceAnswer, deviceConnected } from './device-page'
+import { drawnPage } from './drawn-page'
 import { existsSync } from 'node:fs'
 import {
   createHmac,
@@ -1416,27 +1419,11 @@ export class OAuthServer {
    * asks for the connection and the button that logs in to allow it. */
   private devicePage(code: string | null, unknown = false) {
     const device = code === null ? null : this.waitingDevice(code)
-    if (!device)
-      return devicePage(
-        'Conectar um aplicativo ao Finder',
-        `${code !== null || unknown ? '<p role="alert">Esse código não existe ou já expirou. Peça um novo ao aplicativo.</p>' : ''}
-        <p>Digite o código que o aplicativo mostrou.</p>
-        <form method="get" action="/oauth/device">
-          <label>Código <input name="user_code" autocomplete="one-time-code" autocapitalize="characters" required></label>
-          <button>Continuar</button>
-        </form>`,
-        code !== null || unknown ? 400 : 200,
-      )
-    return devicePage(
+    const refused = !device && (code !== null || unknown)
+    return drawnPage(
       'Conectar um aplicativo ao Finder',
-      `<p><strong>${escapeHtml(device.client)}</strong> ${device.personal ? 'quer entrar com a sua Conta, como no site: ver o seu Perfil, o seu Diário, as suas Listas, Amigos (o Feed e as Resenhas) e as suas Estatísticas.' : 'quer usar o Finder em seu nome: ver e gravar Sessões e o gosto das Pessoas.'}</p>
-      <p>Confira se o código é o mesmo que o aplicativo mostra:</p>
-      <p class="code">${device.shown}</p>
-      <form method="post" action="/oauth/device">
-        <input type="hidden" name="user_code" value="${device.shown}">
-        <button>Entrar com o Google e conectar</button>
-      </form>
-      <p>Se você não pediu isso, feche esta página.</p>`,
+      createElement(DeviceLogin, { device, refused }),
+      { status: refused ? 400 : 200 },
     )
   }
 
@@ -1467,11 +1454,7 @@ export class OAuthServer {
   private approveDevice(signed: SignIn | null, key: string, clear: string) {
     const page = signed
       ? this.deviceAnswer(signed, key)
-      : devicePage(
-          'Não deu para entrar',
-          '<p>Não deu para ler a sua conta agora. Tente de novo daqui a pouco.</p>',
-          503,
-        )
+      : deviceAnswer('unread')
     page.headers.append('set-cookie', clear)
     return page
   }
@@ -1498,34 +1481,10 @@ export class OAuthServer {
             this.options.now(),
           ).changes,
     )
-    if (!changed)
-      return devicePage(
-        'O código expirou',
-        '<p>Peça um novo código ao aplicativo e tente de novo.</p>',
-        400,
-      )
-    if (account)
-      return devicePage(
-        'Pronto, conectado',
-        `<p>O aplicativo agora usa o Finder como ${escapeHtml(account.login.person)}. Feche esta página e volte a ele.</p>`,
-      )
-    if (signed.kind === 'account')
-      return devicePage(
-        'Falta um passo no site',
-        `<p>Antes de conectar, entre no site, declare que tem 18 anos ou mais e aceite os Termos. Depois peça um novo código ao aplicativo.</p><p><a href="${consentPath()}">Abrir o site</a></p>`,
-        403,
-      )
-    return signed.kind === 'limited'
-      ? devicePage(
-          'Muitas contas novas',
-          '<p>Muitas contas novas foram criadas da sua rede na última hora. Tente de novo daqui a uma hora.</p>',
-          429,
-        )
-      : devicePage(
-          'Esta Pessoa precisa ser reivindicada',
-          '<p>Uma Pessoa do Finder já tem o e-mail desta conta do Google. Entre no site para reivindicá-la e depois conecte o aplicativo de novo.</p>',
-          403,
-        )
+    if (!changed) return deviceAnswer('expired')
+    if (account) return deviceConnected(account.login.person)
+    if (signed.kind === 'account') return deviceAnswer('consent')
+    return deviceAnswer(signed.kind === 'limited' ? 'limited' : 'claim')
   }
 
   /** RFC 8628 §3.4–3.5: the client's poll. Pending until the Dono logs in;

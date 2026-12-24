@@ -63,8 +63,7 @@ internal object PlaybackRecovery {
         const val FROM_START = "Começando do início. Esta vez não muda o progresso salvo."
     }
 
-    /** [details] is the "Detalhes" line: the code and the HTTP status (#2147). */
-    data class Recovery(val kind: String, val message: String, val actions: List<String>, val details: String)
+    data class Recovery(val kind: String, val message: String, val actions: List<String>)
 
     private val kinds = mapOf(
         "no_source" to "none",
@@ -104,7 +103,7 @@ internal object PlaybackRecovery {
         "age_rating" to ("Este título passa da classificação do perfil infantil." to emptyList()),
         "unauthorized" to ("Este aparelho saiu da sua conta. Entre de novo para assistir." to listOf("signin")),
         "locked" to ("Este perfil está bloqueado. Desbloqueie o perfil e tente novamente." to listOf("retry")),
-        "playback_off" to ("A reprodução não está liberada nesta Casa." to emptyList()),
+        "playback_off" to ("A reprodução não está liberada nesta Casa. Peça a quem cuida do Finder para liberar." to emptyList()),
         "playback_terms" to ("Quem assiste precisa aceitar os Termos de reprodução antes. Veja os termos neste aparelho." to listOf("terms")),
         "busy" to ("Muitos pedidos em pouco tempo. Espere alguns segundos e tente novamente." to listOf("retry")),
         "unavailable" to ("O Finder não conseguiu liberar a reprodução agora. Tente de novo em alguns minutos." to listOf("retry")),
@@ -126,31 +125,26 @@ internal object PlaybackRecovery {
     /** The code of an answer that carried no error of its own: the one its status stands for, a gateway's page for a 5xx. */
     fun httpFailure(status: Int) = statusCodes[status] ?: if (status >= 500) "gateway_error" else "http_error"
 
-    /** The "Detalhes" line: the code and the HTTP status, as the log has them. */
-    fun details(error: String?, status: Int = 0) = "Detalhes: ${error ?: "unknown"}" + if (status != 0) " · HTTP $status" else ""
-
     private fun noun(episode: Boolean) = if (episode) "episódio" else "título"
     private fun sources(n: Int) = if (n == 1) "1 fonte" else "$n fontes"
 
     /** What the screen says when the resolver answered [error] (null when nothing named the cause). */
     fun resolver(
-        error: String?, episode: Boolean = false, from: Int = 0, tried: Int = 0, others: Boolean = false, status: Int = 0,
+        error: String?, episode: Boolean = false, from: Int = 0, tried: Int = 0, others: Boolean = false,
     ): Recovery {
-        val details = details(error, status)
         val kind = kind(error)
         val pick = if (others) listOf("sources", "retry") else listOf("retry")
-        fixed[error]?.let { (message, actions) -> return Recovery(kind, message, actions, details) }
+        fixed[error]?.let { (message, actions) -> return Recovery(kind, message, actions) }
         return when {
             kind == "preparing" ->
-                Recovery(kind, "O Real-Debrid está preparando o arquivo. Tente novamente em instantes.", pick, details)
-            kind != "none" -> Recovery(kind, "Não foi possível buscar a fonte deste ${noun(episode)}.", listOf("retry"), details)
-            tried > 0 -> Recovery("file", "Tentamos ${sources(tried)} deste ${noun(episode)} e nenhuma abriu.", pick, details)
+                Recovery(kind, "O Real-Debrid está preparando o arquivo. Tente novamente em instantes.", pick)
+            kind != "none" -> Recovery(kind, "Não foi possível buscar a fonte deste ${noun(episode)}.", listOf("retry"))
+            tried > 0 -> Recovery("file", "Tentamos ${sources(tried)} deste ${noun(episode)} e nenhuma abriu.", pick)
             else -> Recovery(
                 kind,
                 if (from != 0) "Não há outra fonte que combine com o áudio, a qualidade e a reprodução do perfil."
                 else "Nenhuma fonte deste ${noun(episode)} combina com o áudio, a qualidade e a reprodução do perfil.",
                 if (others) listOf("sources") else listOf("settings", "retry"),
-                details,
             )
         }
     }

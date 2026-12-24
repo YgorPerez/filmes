@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, type ReactNode } from 'react'
+import { useMemo, useRef, useState, useEffect, type ReactNode } from 'react'
 import { asset } from './asset'
 import { cn } from './cn'
 import { useColors } from './palette'
@@ -685,10 +685,19 @@ function Shelf({
 }) {
   const { width } = useViewport()
   const [along] = useState(() => place.along(row.key))
+  const whole = useRef<ViewNode>(null)
+  const line = (cards: ReactNode) =>
+    // Right on the last card stays there: it went to a card of another shelf
+    // that is further to the side (#3373).
+    tv ? <TVFocusGuideView trapFocusRight>{cards}</TVFocusGuideView> : cards
   return (
     <CinemaRow
       title={row.title}
-      frame={(content) => <View className="gap-1.5">{content}</View>}
+      frame={(content) => (
+        <View ref={whole} className="gap-1.5">
+          {content}
+        </View>
+      )}
       heading={(heading, actions) => (
         <>
           <View className={tv ? 'px-1.5' : 'px-gutter'}>
@@ -697,22 +706,24 @@ function Shelf({
           {actions}
         </>
       )}
-      track={(cards) => (
-        <ScrollView
-          horizontal
-          contentOffset={{ x: along, y: 0 }}
-          onScroll={(event) =>
-            place.scrolledAlong(row.key, event.nativeEvent.contentOffset.x)
-          }
-          showsHorizontalScrollIndicator={false}
-          // A card's ring and room take 6 of the phone's 16.
-          contentContainerClassName={tv ? 'gap-1.5' : 'px-2.5'}
-          // Nor is it the shelf's room under the cards.
-          className={tv ? '-mb-1' : '-mb-2.5'}
-        >
-          {cards}
-        </ScrollView>
-      )}
+      track={(cards) =>
+        line(
+          <ScrollView
+            horizontal
+            contentOffset={{ x: along, y: 0 }}
+            onScroll={(event) =>
+              place.scrolledAlong(row.key, event.nativeEvent.contentOffset.x)
+            }
+            showsHorizontalScrollIndicator={false}
+            // A card's ring and room take 6 of the phone's 16.
+            contentContainerClassName={tv ? 'gap-1.5' : 'px-2.5'}
+            // Nor is it the shelf's room under the cards.
+            className={tv ? '-mb-1' : '-mb-2.5'}
+          >
+            {cards}
+          </ScrollView>,
+        )
+      }
     >
       {films.map((item, index) => {
         const actions = cardActions(item, row.key)
@@ -744,6 +755,9 @@ function Shelf({
                 width={shelfCardWidth(width, tv) + 12}
                 focus={(node) => {
                   page.rest(node)
+                  // With its heading: Android brings the card alone, and on
+                  // the way up the heading stayed above the page (#3373).
+                  if (tv && whole.current) page.bring(whole.current, 0)
                   here()
                 }}
                 press={go(plays ? resume : select)}
