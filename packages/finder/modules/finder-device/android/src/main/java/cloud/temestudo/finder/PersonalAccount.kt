@@ -19,7 +19,7 @@ import org.json.JSONObject
 internal const val EDIT_SLOT = 8
 internal const val PERSONAL_SLOT = 6
 /** The sign-in that waits for the browser (#3198): its proof key and state. */
-private const val RETURN_SLOT = 14
+internal const val RETURN_SLOT = 14
 private const val RETURN_MS = 10 * 60_000L
 /** Where the site sends the browser back to the app (`app-links.ts`). */
 internal const val RETURN_URL = "$ORIGIN/oauth/app"
@@ -79,12 +79,8 @@ internal class PersonalAccount(
     // The device code waits in memory only: a restart asks for a new code.
     private var pending: Pair<String, String>? = null
 
-    private fun saved() = records.read(PERSONAL_SLOT)?.let(::JSONObject)
-
-    /** The tokens to use now: none while the PIN of a Casa this phone left still counts (AccountGuard). */
-    private fun usable() = saved()?.takeUnless { guard.waits(it.optString("person").ifEmpty { null }) }
-
-    fun signedIn() = usable() != null
+    /** Whether her Conta is here and may open: the rule is AccountGuard's. */
+    fun signedIn() = guard.open() != null
 
     private var confirmation: PersonalAccount? = null
     private var approval: String? = null
@@ -223,31 +219,25 @@ internal class PersonalAccount(
         }
     }
 
-    private fun enter(clientId: String, tokens: JSONObject) {
-        save(clientId, tokens)
-        guard.confirmed()
-    }
+    private fun enter(clientId: String, tokens: JSONObject) =
+        guard.confirmed(JSONObject().put("client", clientId).apply { renew(tokens) })
 
-    private fun save(clientId: String, tokens: JSONObject, person: String? = null) {
-        val record = JSONObject().put("client", clientId)
-            .put("access", tokens.getString("access_token"))
-            .put("refresh", tokens.getString("refresh_token"))
-            .put("expires", now() + tokens.getLong("expires_in") * 1000 - 60_000)
-            .put("person", person)
-        records.write(PERSONAL_SLOT, record.toString())
+    private fun JSONObject.renew(tokens: JSONObject) {
+        put("access", tokens.getString("access_token"))
+        put("refresh", tokens.getString("refresh_token"))
+        put("expires", now() + tokens.getLong("expires_in") * 1000 - 60_000)
     }
 
     /** One read of her screens, refreshing the access token when it ran out or the server refused it. A refused
      * refresh (revoked, expired, her Conta gone) signs this phone out: 401. */
     fun read(path: String, query: Map<String, String> = emptyMap()): Pair<Int, String> {
         require(path in PERSONAL_READS && PERSONAL_QUERY.containsAll(query.keys))
-        val client = saved()?.optString("client")
+        val client = guard.open()?.getString("client") ?: return 401 to ""
         return authorized { access -> get(path, query, access) }.also { (status, data) ->
             if (path != "perfil" || query.isNotEmpty() || status != 200) return@also
             reader = JSONObject(data).optJSONObject("profile")?.optString("handle")
-            // Kept with the tokens: once the Casa goes, whose they are decides whether a PIN there still counts.
-            val tokens = saved()?.takeIf { it.optString("client") == client && it.optString("person") != reader }
-            if (tokens != null) records.write(PERSONAL_SLOT, tokens.put("person", reader).toString())
+            // Kept with the tokens: whose they are decides which PIN of a Casa counts.
+            guard.update(client) { put("person", reader) }
         }
     }
 
@@ -264,7 +254,7 @@ internal class PersonalAccount(
 
     /** `call` with a live access token, refreshed when it ran out or the server refused it. */
     private fun authorized(call: (String) -> Pair<Int, String>): Pair<Int, String> {
-        var tokens = usable() ?: return 401 to ""
+        var tokens = guard.open() ?: return 401 to ""
         if (tokens.getLong("expires") <= now()) tokens = refresh(tokens) ?: return 401 to ""
         val first = call(tokens.getString("access"))
         if (first.first != 401) return first
@@ -272,9 +262,9 @@ internal class PersonalAccount(
         return call(tokens.getString("access"))
     }
 
-    /** Her live access token, for a Relatório de falha (#2930); null when she is out. */
+    /** Her live access token, for a Relatório de falha (#2930); null when she is out or her Conta waits. */
     fun reporter(): String? {
-        val tokens = saved() ?: return null
+        val tokens = guard.open() ?: return null
         return (if (tokens.getLong("expires") <= now()) refresh(tokens) else tokens)?.getString("access")
     }
 
@@ -301,8 +291,10 @@ internal class PersonalAccount(
             records.write(PERSONAL_SLOT, null)
             return null
         }
-        save(clientId, JSONObject(body), tokens.optString("person").ifEmpty { null })
-        return saved()
+        val renewed = JSONObject(body)
+        guard.update(clientId) { renew(renewed) }
+        // The Casa may have gone meanwhile.
+        return guard.open()
     }
 
     /** Leaves this phone: the record goes first, then the server ends the grant; offline, the record still goes. */
@@ -312,7 +304,7 @@ internal class PersonalAccount(
         reader = null
         pending = null
         records.write(RETURN_SLOT, null)
-        val tokens = saved()
+        val tokens = records.read(PERSONAL_SLOT)?.let(::JSONObject)
         records.write(PERSONAL_SLOT, null)
         // Her reports that wait here go with her (#2935).
         WaitingFailures(records).prune()

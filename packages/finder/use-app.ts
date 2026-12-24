@@ -407,8 +407,10 @@ export function useApp() {
           'pinProfile' in next ? next.pinProfile.person : start?.chooser.person,
         )
       // Her Conta without a Casa (#3198): in, with the login under it.
-      if (next.kind === 'login' && (await account.signedIn()))
-        return { kind: 'you', back: next }
+      if (next.kind === 'login') {
+        const { signedIn, alone } = await account.access()
+        return signedIn && alone ? { kind: 'you', back: next } : next
+      }
       if (next.kind !== 'profiles') return next
       if (!start) return next
       const load = () => openViewers(next, start.viewers, start.chooser)
@@ -755,6 +757,7 @@ export function useApp() {
     void open(launchPhone, { switching: true, shelves: true })
   }
   const continueAccount = useAccountReturn({
+    screen,
     setScreen,
     interrupt,
     accountChanged,

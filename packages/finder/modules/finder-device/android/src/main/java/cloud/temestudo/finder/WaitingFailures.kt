@@ -41,7 +41,7 @@ internal class WaitingFailures(private val records: DeviceRecords) {
     /** What tells one login from the next: the Casa's token, and the number this phone's sign-in got. */
     private fun owner(login: Login) = when (login) {
         Login.HOUSEHOLD -> records.read(0)?.let { java.security.MessageDigest.getInstance("SHA-256").digest(it.encodeToByteArray()).joinToString("") { b -> "%02x".format(b) } }
-        Login.ACCOUNT -> records.read(PERSONAL_SLOT)?.let { JSONObject(it).getString("client") }
+        Login.ACCOUNT -> AccountGuard(records).open()?.getString("client")
         Login.GUEST -> ""
     }
 

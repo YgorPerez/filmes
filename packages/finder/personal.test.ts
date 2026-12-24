@@ -513,13 +513,18 @@ void test('her Conta comes back from the browser: the link goes to the phone, wh
 })
 
 void test('without a Casa, her own Conta is who uses the phone (#3198)', async () => {
+  let casa: boolean | undefined = false
   const account = personalClient(async (_, body) => {
-    if (body.op === 'estado') return { signedIn: true }
+    if (body.op === 'estado') return { signedIn: true, casa }
     return body.path === 'perfil'
       ? { profile: { handle: 'ana' }, lists: [] }
       : { items: [], total: 0, next: null }
   })
-  assert.equal((await signedInState(account)).kind, 'locked')
+  assert.equal((await signedInState(account)).kind, 'in')
   assert.equal((await signedInState(account, 'bruno')).kind, 'locked')
-  assert.equal((await signedInState(account, undefined, true)).kind, 'in')
+  // Only the phone says so, never the page it came from.
+  casa = true
+  assert.equal((await signedInState(account)).kind, 'locked')
+  casa = undefined
+  assert.equal((await signedInState(account)).kind, 'locked')
 })

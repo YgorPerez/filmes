@@ -154,6 +154,7 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         }
         proofs.keys.removeAll { !members.has(it) }
         preferences.write(4, playback.toString())
+        guard.changePeople(members)
         preferences.write(3, members.toString())
         preferences.write(DELIVERY_ACCESS, if (departure == null) null else deliveries.toString())
         stopRevoked()
@@ -304,6 +305,9 @@ class FinderStore(context: Context, private val now: () -> Long = System::curren
         check(downloads.discardInterrupted())
         downloads.saveJobs(emptyList())
         lockProfiles()
+        guard.joinCasa()
+        // A sign-in the browser has not brought back was asked for with no Casa around it.
+        preferences.write(RETURN_SLOT, null)
         preferences.write(2, null)
         preferences.write(PLAYBACK_EVENTS, null)
         preferences.write(LOCAL_APPEARANCE, null)

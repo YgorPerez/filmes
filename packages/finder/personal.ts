@@ -102,15 +102,19 @@ export type ShowProgress = {
 export function personalClient(request: Request, origin = '') {
   const queues = new Map<string, ReturnType<typeof editQueue>>()
   const listeners = new Set<(author: string, sent: number) => void>()
-  async function signedIn() {
-    const state = await request('conta', { op: 'estado' })
-    return (
-      !!state &&
-      typeof state === 'object' &&
-      'signedIn' in state &&
-      state.signedIn === true
-    )
+  /** Whether her Conta may open here, and whether the phone is in no Casa
+   * (#3198): the native side's word for both (`AccountGuard.kt`). */
+  async function access() {
+    const state = (await request('conta', { op: 'estado' })) as {
+      signedIn?: unknown
+      casa?: unknown
+    } | null
+    return {
+      signedIn: state?.signedIn === true,
+      alone: state?.casa === false,
+    }
   }
+  const signedIn = async () => (await access()).signedIn
   const read = (
     path: string,
     fields: Record<string, string | null | undefined | false> = {},
@@ -257,6 +261,7 @@ export function personalClient(request: Request, origin = '') {
         ? ('approved' as const)
         : ('denied' as const)
     },
+    access,
     signedIn,
     async start(this: void): Promise<PersonalPairing> {
       const { code, url } = (await request('conta', {
@@ -631,14 +636,11 @@ export function writeupDetails(writeup: WriteupView) {
 }
 
 /** Where she stands: out, or in with her Perfil (Favoritos and Listas) and the first page of her Histórico. A refused
- * sign-in (`pair`) is out. `viewer` is the profile in use; `alone`, no Casa is connected, so there is no other. */
-export async function signedInState(
-  account: PersonalClient,
-  viewer?: string,
-  alone = false,
-) {
+ * sign-in (`pair`) is out. `viewer` is the profile in use; with no Casa there is no other. */
+export async function signedInState(account: PersonalClient, viewer?: string) {
   try {
-    if (!(await account.signedIn())) return { kind: 'out' } as const
+    const { signedIn, alone } = await account.access()
+    if (!signedIn) return { kind: 'out' } as const
     if (!viewer && !alone) return { kind: 'locked' } as const
     // Only the verified profile unlocks this reader's saved history.
     const profile = await account.profile()

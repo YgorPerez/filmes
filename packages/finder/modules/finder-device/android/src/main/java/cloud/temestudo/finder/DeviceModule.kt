@@ -289,7 +289,8 @@ class DeviceModule(context: ReactApplicationContext) : ReactContextBaseJavaModul
             }
             "edicoes" -> promise.resolve(account.edits(input).toString())
             "leitor" -> promise.resolve(JSONObject().put("person", account.reader()).toString())
-            "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn()).toString())
+            "estado" -> promise.resolve(JSONObject().put("signedIn", account.signedIn())
+                .put("casa", store.deviceToken() != null).toString())
             "entrar" -> promise.resolve(account.start().toString())
             // Never in this app, so the page is where she is signed in; its address has no secret (#3198).
             "continuar" ->
