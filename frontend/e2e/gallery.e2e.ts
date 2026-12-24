@@ -972,9 +972,9 @@ test('the Séries list the fixture’s shows, and a poster’s stars write a sho
     .getByRole('link', { name: 'Séries' })
     .click()
   await expect(page).toHaveURL(/\/explorar\?tipo=serie$/)
-  await expect(resultCount(page)).toHaveText('4 títulos')
+  await expect(resultCount(page)).toHaveText('5 títulos')
   const shows = page.getByRole('list', { name: 'Séries' }).getByRole('listitem')
-  await expect(shows).toHaveCount(4)
+  await expect(shows).toHaveCount(5)
   const vila = shows.filter({
     has: page.getByRole('link', { name: 'Vila Serena (2019)' }),
   })
@@ -1081,17 +1081,17 @@ test(
       'aria-current',
       'page',
     )
-    await expect(resultCount(page)).toHaveText('4 títulos')
+    await expect(resultCount(page)).toHaveText('5 títulos')
 
     // The union of the included: the anime film comes in.
     await kind('Anime').click()
     await expect(page).toHaveURL(/tipo=serie%2Canime$/)
-    await expect(resultCount(page)).toHaveText('5 títulos')
+    await expect(resultCount(page)).toHaveText('6 títulos')
 
     // Less the excluded, by the keyboard.
     await kind('Anime', ', incluído').press('Enter')
     await expect(page).toHaveURL(/tipo=serie&sem-tipo=anime$/)
-    await expect(resultCount(page)).toHaveText('3 títulos')
+    await expect(resultCount(page)).toHaveText('4 títulos')
     const out = kind('Anime', ', excluído')
     await expect(out.getByText('Anime')).toHaveCSS(
       'text-decoration-line',
@@ -1100,7 +1100,7 @@ test(
     await snap(page, info, 'tipos-serie-sem-anime')
     await openSheet(page, 'Filtros')
     await sheet(page, 'Filtros')
-      .getByRole('button', { name: 'Ver 3 séries' })
+      .getByRole('button', { name: 'Ver 4 séries' })
       .click()
 
     // Remembered: back to the combination, not to one kind.

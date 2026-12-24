@@ -310,6 +310,9 @@ function EpisodePicture({
     >
       {still ? (
         <Image
+          // A list draws another Episódio here: its picture is its own from
+          // the first frame, and one that fails late says so of nobody else.
+          key={still}
           accessible={false}
           source={{ uri: still }}
           onError={() => fail(still)}
