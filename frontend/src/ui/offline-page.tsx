@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react'
 import { NOT_OPENED } from '@filmes/finder/page-read'
 import type { PageShape } from '@filmes/finder/page-shape'
+import { OFFLINE } from '#/content/offline-path'
 import { FormButton } from './shadcn/button'
 import { TAB_HREFS } from './came-from'
 import { buttonClass } from './ds/button-class'
 import { TabBar } from './ds/tab-bar'
-import { OFFLINE, Page } from './lost-page'
+import { Page } from './lost-page'
 import { SkipLink, SkipTarget } from './outside-shell'
 import { PageShapes } from './page-skeleton'
 

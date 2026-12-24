@@ -1,17 +1,17 @@
 import { Link, useLocation, useRouter } from '@tanstack/react-router'
-import { useEffect, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { NOT_OPENED, PAGE_LIMIT_MS } from '@filmes/finder/page-read'
+import { OFFLINE } from '#/content/offline-path'
 import { buttonClass } from './ds/button-class'
 import { PAGE_TITLE } from './ds/page-title'
 
 // The frame of a page for an address that leads nowhere (`outside-shell.tsx`'s 404) and the error of a page that did
 // not open (#3169), apart from the shells so that the open pages (`open-page.tsx`) draw the error in theirs (#2710).
-
-/** The same words on the page the service worker keeps (`offline-page.tsx`). */
-export const OFFLINE = {
-  title: 'Sem conexão',
-  lead: 'A página abre sozinha quando a conexão voltar.',
-} as const
 
 /** A lost page's title, line and ways out. */
 export function Page({
@@ -40,13 +40,21 @@ export function Page({
   )
 }
 
+const isOffline = () => !navigator.onLine
+function onOffline(changed: () => void) {
+  addEventListener('offline', changed)
+  return () => removeEventListener('offline', changed)
+}
+
 /** A page that did not open: the way home alone; with no connection, it
  * waits and opens the page when that returns. */
 export function LoadFailed() {
   const router = useRouter()
   const { pathname } = useLocation()
-  // Node has a `navigator` that does not say.
-  const [offline] = useState(() => navigator.onLine === false)
+  const gone = useSyncExternalStore(onOffline, isOffline, () => false)
+  // Kept until the page opens: the error never shows in between.
+  const [offline, setOffline] = useState(gone)
+  if (gone && !offline) setOffline(true)
   useEffect(() => {
     if (!offline) return
     const again = () => void router.invalidate()

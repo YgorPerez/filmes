@@ -4,7 +4,6 @@ import { openStorage } from '#/ui/billboard-marks'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createElement, type ReactElement } from 'react'
 import { viewingPath } from '@filmes/finder/viewer-theme'
-import { OFFLINE } from '#/ui/lost-page'
 import { OfflinePage, SlowPage } from '#/ui/offline-page'
 
 // The app serves its face and the license under /fonts/.
@@ -136,7 +135,7 @@ const standaloneHtml = (
   `<link rel="icon" type="image/svg+xml" href="${favicon}">` +
   `</head><body>${renderToStaticMarkup(createElement(page))}<script type="module">${script}</script></body></html>`
 
-import { APP_PAGE } from '#/content/offline-path'
+import { APP_PAGE, OFFLINE } from '#/content/offline-path'
 // Nitro's server and public directories are siblings in the image and in e2e.
 function publicAssets() {
   if (!import.meta.env.PROD) return []
