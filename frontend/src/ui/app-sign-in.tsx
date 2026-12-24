@@ -68,7 +68,7 @@ function HouseholdStep({ households }: { households: SignInHouseholds }) {
       )}
       <p className="text-body-m text-pretty text-fg-2">
         Quem usar este celular poderá ver as sugestões de cada pessoa da Casa e
-        registrar filmes e notas em nome dela. Dá para desconectar nos Ajustes
+        registrar títulos e notas em nome dela. Dá para desconectar nos Ajustes
         técnicos da Casa.
       </p>
     </>
