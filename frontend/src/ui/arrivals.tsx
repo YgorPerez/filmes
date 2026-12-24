@@ -214,19 +214,70 @@ type RowProps = {
 }
 
 /** One arrival, under its day when it is the day's first. */
-function Row({ item, newDay, named }: RowProps) {
-  const href = filmPath(item.film)
+/** What a tap on the film of a row does and what its poster says under Dar
+ * notas (#3174). */
+function useRowRate(item: ArrivalCard) {
   const {
     mark,
     written = null,
     open,
     link,
-  } = useRateTap({
-    id: item.film,
-    title: item.title,
-    year: item.year,
-  })
-  const said = mark ?? written
+  } = useRateTap({ id: item.film, title: item.title, year: item.year })
+  return { said: mark ?? written, open, link }
+}
+
+/** The title is the link a screen reader hears, not this one. */
+function RowPoster({ item }: { item: ArrivalCard }) {
+  const { said, open, link } = useRowRate(item)
+  return (
+    <AppLink
+      href={filmPath(item.film)}
+      tabIndex={-1}
+      aria-hidden="true"
+      className="relative block w-16 shrink-0 self-start"
+      onClick={link.onClick}
+    >
+      <Poster
+        src={item.poster}
+        title={item.title}
+        sizes="64px"
+        className={cx(
+          'rounded-sm',
+          open && 'outline-2 outline-offset-2 outline-brand-ink',
+        )}
+      />
+      {said !== null && (
+        <span className="@container absolute inset-x-1 bottom-1">
+          <SeenSeal mark={said} />
+        </span>
+      )}
+    </AppLink>
+  )
+}
+
+function RowTitle({ item }: { item: ArrivalCard }) {
+  const { said, link } = useRowRate(item)
+  return (
+    <h3 className="text-title-s text-balance font-stretch-semi-condensed">
+      <AppLink
+        href={filmPath(item.film)}
+        {...link}
+        className="text-fg underline-offset-3 hover:underline"
+      >
+        {item.title}
+        {said !== null && (
+          <span className="sr-only">{`, ${seenStamp(said)}`}</span>
+        )}
+      </AppLink>
+      {item.year !== null && (
+        <span className="text-fg-2 tabular-nums"> ({item.year})</span>
+      )}
+    </h3>
+  )
+}
+
+function Row({ item, newDay, named }: RowProps) {
+  const href = filmPath(item.film)
   const { name, logo } = item.service
   return (
     <>
@@ -236,45 +287,9 @@ function Row({ item, newDay, named }: RowProps) {
         </h2>
       )}
       <div className="flex gap-3 border-t border-line py-3.5">
-        {/* The title is the link a screen reader hears. */}
-        <AppLink
-          href={href}
-          tabIndex={-1}
-          aria-hidden="true"
-          className="relative block w-16 shrink-0 self-start"
-          onClick={link.onClick}
-        >
-          <Poster
-            src={item.poster}
-            title={item.title}
-            sizes="64px"
-            className={cx(
-              'rounded-sm',
-              open && 'outline-2 outline-offset-2 outline-brand-ink',
-            )}
-          />
-          {said !== null && (
-            <span className="@container absolute inset-x-1 bottom-1">
-              <SeenSeal mark={said} />
-            </span>
-          )}
-        </AppLink>
+        <RowPoster item={item} />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <h3 className="text-title-s text-balance font-stretch-semi-condensed">
-            <AppLink
-              href={href}
-              {...link}
-              className="text-fg underline-offset-3 hover:underline"
-            >
-              {item.title}
-              {said !== null && (
-                <span className="sr-only">{`, ${seenStamp(said)}`}</span>
-              )}
-            </AppLink>
-            {item.year !== null && (
-              <span className="text-fg-2 tabular-nums"> ({item.year})</span>
-            )}
-          </h3>
+          <RowTitle item={item} />
           <p className="flex items-center gap-2 text-body-m">
             {name !== null && (
               <ServiceLogo name={name} logo={logo} className="size-6" />

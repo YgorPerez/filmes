@@ -11,7 +11,7 @@ import {
   useGalleryRatingDraft,
   type PendingDraft,
 } from './gallery-rating-draft'
-import { stampSeen } from './gallery-query'
+import { stampSeen } from './gallery-stamp'
 import { GridRate } from './grid-rate'
 
 // The stars and the Pronto bar come with the rating page's module, once she turns Dar notas on or has Notas waiting:

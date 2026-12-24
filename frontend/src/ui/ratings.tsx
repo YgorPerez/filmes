@@ -1395,11 +1395,55 @@ function AgeAsk({ view }: { view: Page }) {
   )
 }
 
-/** The strip of the open film and the pending count, at the foot. */
 const RatingFilmSheet = lazy(async () => ({
   default: (await import('./film-sheet')).GalleryFilmSheet,
 }))
 
+/** The stars of the title she tapped, and its sheet. */
+function OpenStars({
+  name,
+  state: { draft, open, setOpen, mark },
+  hide,
+}: {
+  name: string
+  state: GalleryRatingDraft
+  /** Takes a "Não vi" out of the list; without it, "Não vi" only takes back
+   * what waits for Pronto. */
+  hide: ((film: string) => void) | undefined
+}) {
+  const [details, setDetails] = useState<RatedFilm | null>(null)
+  const skip = (film: RatedFilm) => {
+    mark(film, null)
+    hide?.(film.id)
+  }
+  return (
+    <>
+      {open && (
+        <RatingStrip
+          key={open.id}
+          title={`${open.title} · ${name}`}
+          value={draft[open.id] ?? open.seen ?? undefined}
+          onRate={(n) => mark(open, n)}
+          onSeen={() => mark(open, 'seen')}
+          onSkip={hide || open.id in draft ? () => skip(open) : undefined}
+          onDetails={() => setDetails(open)}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      <Suspense fallback={null}>
+        {details !== null && (
+          <RatingFilmSheet
+            id={details.id}
+            kind={details.kind}
+            onClose={() => setDetails(null)}
+          />
+        )}
+      </Suspense>
+    </>
+  )
+}
+
+/** The strip of the open film and the pending count, at the foot. */
 function Foot({
   name,
   state,
@@ -1413,8 +1457,6 @@ function Foot({
   name: string
   state: GalleryRatingDraft
   action: string
-  /** Takes a "Não vi" out of the list; without it, "Não vi" only takes back
-   * what waits for Pronto. */
   hide?: (film: string) => void
   sagaPending?: number
   /** Her Notas against the ruler's minimum, with the draft's apart. */
@@ -1424,32 +1466,15 @@ function Foot({
   /** Pronto's answer, once the page has it. */
   onAnswered?: (gone: PendingDraft, written: boolean) => void
 }) {
-  const { draft, open, setOpen, mark, send, answered } = state
-  const [details, setDetails] = useState<RatedFilm | null>(null)
+  const { draft, open, send, answered } = state
   // The bar shows only with something to save, or an open strip (#1558):
   // no dead Pronto over the grid's last row.
   const drafting = Object.keys(draft).length > 0 || sagaPending > 0
   if (!open && !drafting && !refusal) return null
-  const skip = () => {
-    if (!open) return
-    mark(open, null)
-    hide?.(open.id)
-  }
   return (
     <div data-action-bar="" className={FOOT}>
       {refusal}
-      {open && (
-        <RatingStrip
-          key={open.id}
-          title={`${open.title} · ${name}`}
-          value={draft[open.id] ?? open.seen ?? undefined}
-          onRate={(n) => mark(open, n)}
-          onSeen={() => mark(open, 'seen')}
-          onSkip={hide || open.id in draft ? skip : undefined}
-          onDetails={() => setDetails(open)}
-          onClose={() => setOpen(null)}
-        />
-      )}
+      <OpenStars name={name} state={state} hide={hide} />
       {drafting && (
         <PostAnswers
           onAnswer={(to) => () => {
@@ -1467,15 +1492,6 @@ function Foot({
           />
         </PostAnswers>
       )}
-      <Suspense fallback={null}>
-        {details !== null && (
-          <RatingFilmSheet
-            id={details.id}
-            kind={details.kind}
-            onClose={() => setDetails(null)}
-          />
-        )}
-      </Suspense>
     </div>
   )
 }
