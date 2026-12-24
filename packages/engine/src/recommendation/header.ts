@@ -22,7 +22,8 @@ import {
 import { PY_WHITESPACE_CLASS } from '../compat/utf8.ts'
 import type { EngineError } from '../runtime/EngineError.ts'
 import type { Run } from '../runtime/Run.ts'
-import { Tmdb } from '../sources/Tmdb.ts'
+import { cardWithPoster } from '../catalog/same-work.ts'
+import type { Tmdb } from '../sources/Tmdb.ts'
 import type { Candidate } from './candidates.ts'
 import type { TagRemoval } from './constraints.ts'
 import {
@@ -460,14 +461,14 @@ export const filmHeader = (
           'SELECT genero FROM generos_imdb WHERE filme_id = ? ORDER BY ordem',
           film.id,
         )
-    const card = yield* (yield* Tmdb).card(film.id)
+    const card = yield* cardWithPoster(db, film.id)
     return {
       ...animeOf(film),
       imdbUrl: `https://www.imdb.com/title/${film.id}/`,
       genres: genres.map((row) => genreInPortuguese(text(row, 'genero'))),
-      poster: card.poster,
-      ...filmTitles(film, card.titlePt),
-      synopsis: firstSentence(card.overview),
+      poster: card?.poster ?? null,
+      ...filmTitles(film, card?.titlePt ?? null),
+      synopsis: firstSentence(card?.overview ?? null),
       imdbRating: film.imdbRating,
       imdbVotes: film.votes,
     }

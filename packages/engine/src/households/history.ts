@@ -1,6 +1,7 @@
 import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
+import { cachedBackdrops, seasonDetails } from '../catalog/same-work.ts'
 import { filmTileMeta } from '../catalog/film-page.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
 import {
@@ -738,9 +739,7 @@ const homeReleases = releases({}).pipe(
  * page brought (#3178), for the hero and the Continuar assistindo row. */
 const backdrops = Effect.fnUntraced(function* (ids: readonly string[]) {
   const images = yield* (yield* Sqlite).read((db) => storedExtras(db, ids))
-  const shows = yield* (yield* Tmdb).cachedShowBackdrops(
-    ids.filter((id) => !images.has(id)),
-  )
+  const shows = yield* cachedBackdrops(ids.filter((id) => !images.has(id)))
   return <T extends { id: string }>(item: T) => {
     const backdrop = images.get(item.id)?.backdrop ?? shows.get(item.id)
     return backdrop ? { ...item, backdrop } : item
@@ -1844,9 +1843,9 @@ export const seasonPreviews = Effect.fnUntraced(function* (
   const catalog = yield* showEpisodes({ show })
   const episodes = catalog.episodes.filter((item) => item.season === season)
   if (!episodes.length) return { ...catalog, episodes }
-  const details = yield* (yield* Tmdb)
-    .season(show, season)
-    .pipe(Effect.orElseSucceed(() => undefined))
+  const details = yield* seasonDetails(show, season, episodes).pipe(
+    Effect.orElseSucceed(() => undefined),
+  )
   const rows = yield* (yield* Sqlite).read((db) =>
     db.all(
       'SELECT id, duracao_min FROM episodios WHERE serie_id = ? AND temporada = ?',
