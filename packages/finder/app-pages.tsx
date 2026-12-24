@@ -14,9 +14,12 @@ import { errorPage } from './error-screen'
 import { explorePage } from './explore-screen'
 import { editsFilters, filterPage } from './filter-route'
 import { homePage } from './home-screen'
-import { householdPage } from './household-screen'
 import { loginPage, pairPage } from './login-screen'
-import { accountsPage, administrationPage } from './manage-screens'
+import {
+  accountsPage,
+  administrationPage,
+  householdPage,
+} from './manage-screens'
 import { type PageFrame } from './page-frame'
 import { PageSkeleton } from './page-skeleton'
 import { ListRow } from './page-parts'

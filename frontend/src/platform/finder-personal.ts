@@ -24,6 +24,7 @@ import {
 } from './owners'
 import { approveOwnProfile, failureReportSettings } from './households'
 import { personalShowProgress } from './title-page'
+import { phoneHouseholdShare } from './finder-household-share'
 import { reply } from './app-reply'
 import {
   readHouseholdPeriod,
@@ -76,6 +77,7 @@ const READS = { max: 120, windowMs: 60_000, waitMs: 60_000 }
 const WRITES = { max: 30, windowMs: 60_000, waitMs: 60_000 }
 const SITE_LINKS = { max: 10, windowMs: 10 * 60_000, waitMs: 10 * 60_000 }
 const SITE = 'site'
+const HOUSEHOLD = 'casa'
 
 const bearerToken = (request: Request) =>
   /^Bearer ([\w.~+/-]+=*)$/i.exec(
@@ -243,6 +245,7 @@ function isWrite(action: string) {
       'editar',
       'marcar',
       'aparencia',
+      HOUSEHOLD,
       'autorizar-perfil',
       'relatorios',
       SITE,
@@ -297,6 +300,29 @@ async function reportSettings(request: Request, as: Engine, person: string) {
     : reply({ error: 'invalid_request' }, 400)
 }
 
+/** Entrar na Casa of a Casa of hers (#3206). */
+async function sharedHousehold(
+  request: Request,
+  engine: Engine,
+  signed: Holder,
+  { verify }: PersonalDeps,
+) {
+  const { body, status } = await phoneHouseholdShare({
+    engine,
+    person: signed.owner.person,
+    body: await request.json().catch(() => null),
+    live: async () => {
+      const again = await holder(request, verify)
+      return (
+        !(again instanceof Response) &&
+        again.account === signed.account &&
+        again.owner.person === signed.owner.person
+      )
+    },
+  })
+  return reply(body, status)
+}
+
 /** One request of a phone with the Entrada pessoal: a GET reads, a POST does. */
 export async function personalRequest(
   request: Request,
@@ -330,6 +356,7 @@ export async function personalRequest(
       return changeProgress(request, as, signed, cursorKey)
     if (action === 'relatorios')
       return reportSettings(request, as, signed.owner.person)
+    if (action === HOUSEHOLD) return sharedHousehold(request, as, signed, deps)
     if (action === 'aparencia')
       return saveAppearance(request, as, signed.owner.person)
     if (action === 'autorizar-perfil')

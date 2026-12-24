@@ -4,9 +4,11 @@ import {
   householdTvs,
   nameDevice,
   openDevice,
+  pairSignedIn,
   pairTv,
   setHouseholdLogin,
   signInDevice,
+  signInHousehold,
   tvProfiles,
 } from '../../src/index.ts'
 import { useFixture } from '../fixture.ts'
@@ -94,3 +96,23 @@ test('a device whose use was never recorded is not called unused before 30 days 
   expect((await list('2027-01-21'))[0]).not.toHaveProperty('usedOn')
   expect((await list('2027-01-22'))[0]).toHaveProperty('unused', true)
 })
+
+test('past 128 devices by the Casa’s password or link, the one unused for longest leaves, and never one a Dono connected', async () => {
+  const f = useFixture()
+  const access = ['sala-azul', 'uma senha de teste'] as const
+  await asBruno(f, setHouseholdLogin(CASA, ...access))
+  const signedIn = await f.ok(signInHousehold(...access))
+  const enter = (day: string) => f.ok(pairSignedIn(signedIn), on(day))
+  const connected = await asBruno(f, pairTv(CASA))
+  const used = await enter('2026-11-20')
+  const unused = await enter('2026-11-20')
+  await f.ok(openDevice(used.deviceToken), on('2026-11-22'))
+  for (let i = 0; i < 126; i++) await enter('2026-11-21')
+  expect(await asBruno(f, householdTvs(CASA))).toHaveLength(129)
+
+  const last = await enter('2026-11-22')
+  const ids = (await asBruno(f, householdTvs(CASA))).map((d) => d.id)
+  expect(ids).toHaveLength(129)
+  expect(ids).not.toContain(unused.id)
+  expect(ids).toEqual(expect.arrayContaining([connected.id, used.id, last.id]))
+}, 60_000)

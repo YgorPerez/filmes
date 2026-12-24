@@ -28,8 +28,14 @@ void test('Conectar celular and the Sessão open in the app', () => {
     })
 })
 
+void test('the QR of the Link da Casa opens in the app (#3206)', () => {
+  const link = origin + '/entrar-na-casa#' + 'a'.repeat(43)
+  assert.deepEqual(scannedPlace(link, origin), { opens: 'household', link })
+})
+
 void test('any other QR is refused, one of another site above all', () => {
   for (const text of [
+    'https://example.org/entrar-na-casa#' + 'a'.repeat(43),
     'https://example.org/tv?codigo=ABCDEFGH',
     'https://finder.temestudo.cloud.example.org' + session,
     'http://finder.temestudo.cloud' + session,

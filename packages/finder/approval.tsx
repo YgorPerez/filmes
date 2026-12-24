@@ -85,8 +85,9 @@ export function ApprovalForm({
             <p>
               Quem estiver com o aparelho poderá abrir ou fechar seu Perfil (@
               {personal}), mostrar ou ocultar seu Diário e alterar ou remover
-              seu PIN. Confira o aparelho e o código. A autorização termina ao
-              sair ou após 5 minutos sem atividade.
+              seu PIN. Se você é Dono e o aparelho é uma TV, ela também pode
+              mostrar o QR que entra na Casa. Confira o aparelho e o código. A
+              autorização termina ao sair ou após 5 minutos sem atividade.
             </p>
           </>
         ) : (

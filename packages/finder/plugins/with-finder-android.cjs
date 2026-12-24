@@ -63,10 +63,11 @@ function withManifest(config) {
 }
 
 // The browser's return from her sign-in, before Expo is up (#3198): the module
-// says why (`keepSignInReturn`).
+// says why (`keepSignInReturn`). The Link da Casa comes the same way (#3206).
 const NEW_INTENT = `
   override fun onNewIntent(intent: android.content.Intent) {
     keepSignInReturn(intent)
+    keepHouseholdLink(intent)
     super.onNewIntent(intent)
   }
 `

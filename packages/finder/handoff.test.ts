@@ -1,6 +1,12 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import { listenHandoff, pendingLinks, type readHandoff } from './handoff.ts'
+import {
+  householdIntent,
+  listenHandoff,
+  pendingLinks,
+  type readHandoff,
+} from './handoff.ts'
+import { listenHouseholdLinks, redirectSystemPath } from './incoming-link.ts'
 
 const handoff = 'h'.repeat(32)
 const minute = 60_000
@@ -105,4 +111,28 @@ await test('a broken store still opens the link and the plain launch', async () 
     write: async () => {},
   })
   assert.deepEqual((await launch(null, garbage)).targets, [null])
+})
+
+void test('the page of a Link da Casa opens the app on it, or itself without the app (#3206)', () => {
+  const key = 'aB-_'.repeat(10) + 'xyz'
+  const page = 'https://finder.temestudo.cloud/entrar-na-casa'
+  const phone = 'Mozilla/5.0 (Linux; Android 15; Pixel 8) Mobile'
+  const link = householdIntent(key, phone, page)!
+  const [address, extras = ''] = link.split('#Intent;')
+  assert.ok(extras.includes(';package=cloud.temestudo.finder;'))
+  assert.equal(
+    new URLSearchParams(extras.replaceAll(';', '&')).get(
+      'S.browser_fallback_url',
+    ),
+    `${page}#${key}`,
+  )
+  // Android hands the app this address, and the app hears the link in it.
+  const heard: string[] = []
+  const stop = listenHouseholdLinks((path) => heard.push(path))
+  const path = address!.replace('intent:', 'finder:')
+  redirectSystemPath({ path, initial: true })
+  stop()
+  assert.deepEqual(heard, [`finder://entrar-na-casa?chave=${key}`])
+  for (const other of ['Mozilla/5.0 (iPhone)', 'Mozilla/5.0 (Android 12; TV)'])
+    assert.equal(householdIntent(key, other, page), null)
 })

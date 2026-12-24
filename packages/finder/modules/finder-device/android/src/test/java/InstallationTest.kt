@@ -40,6 +40,8 @@ class InstallationTest {
         assertTrue(first.matches(Regex("[a-f0-9]{64}")))
         assertFalse(first.contains("abc123"))
         assertEquals(first, said("$ORIGIN/api/tv/entrar", "abc123"))
+        assertEquals(first, said("$ORIGIN/api/tv/casa-entrar", "abc123"))
+        assertNull(said("$ORIGIN/api/tv/casa-convite", "abc123"))
         assertEquals(first, said("$ORIGIN/api/tv/perfis", "abc123"))
         assertNotEquals(first, said("$ORIGIN/api/tv/codigo", "def456"))
         assertNull(said("$ORIGIN/api/tv/resolver", "abc123"))

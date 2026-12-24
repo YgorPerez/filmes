@@ -8,6 +8,8 @@ import {
   createHousehold,
   deleteHousehold,
   exportMyData,
+  householdTvs,
+  pairSignedIn,
   pairTv,
   readHouseholdAccess,
   readHouseholdLink,
@@ -262,6 +264,19 @@ test('the link: cancelling it stops it, and the next one is another', async () =
   expect(next.token).not.toBe(token)
   expect(await enters(f, next.token)).toBe(true)
   expect(await enters(f, token)).toBe(false)
+})
+
+test('the link: a device enters by it only while it works, up to the moment it is paired', async () => {
+  const f = useFixture()
+  await save(f)
+  const { token } = await share(f)
+  const access = await f.ok(signInHouseholdLink(token))
+  await f.ok(pairSignedIn(access, false, undefined, token), ENV)
+  await f.ok(cancelHouseholdLink(casa), ENV, AS_BRUNO)
+  await refuses(f.run(pairSignedIn(access, false, undefined, token), ENV))
+  await share(f)
+  await refuses(f.run(pairSignedIn(access, false, undefined, token), ENV))
+  expect(await f.ok(householdTvs(CASA), ENV, AS_BRUNO)).toHaveLength(1)
 })
 
 test('the link: saving the password stops it, the same password too', async () => {

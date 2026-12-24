@@ -58,6 +58,15 @@ export function FilmIdentity({
   )
 }
 
+/** The Casa's identifier and password, where they are typed. */
+export const SIGN_IN_WORDS = {
+  identifier: 'Identificador da Casa',
+  password: 'Senha da Casa',
+  newPassword: 'Nova senha da Casa',
+  enter: 'Entrar na Casa',
+  save: 'Salvar acesso',
+} as const
+
 export function HouseholdSignIn({
   setting,
   field,
@@ -69,9 +78,12 @@ export function HouseholdSignIn({
 }) {
   return (
     <ShelfFrame stacked>
-      {field('identificador', 'Identificador da Casa')}
-      {field('senha', setting ? 'Nova senha da Casa' : 'Senha da Casa')}
-      {submit(setting ? 'Salvar acesso' : 'Entrar na Casa')}
+      {field('identificador', SIGN_IN_WORDS.identifier)}
+      {field(
+        'senha',
+        setting ? SIGN_IN_WORDS.newPassword : SIGN_IN_WORDS.password,
+      )}
+      {submit(setting ? SIGN_IN_WORDS.save : SIGN_IN_WORDS.enter)}
     </ShelfFrame>
   )
 }

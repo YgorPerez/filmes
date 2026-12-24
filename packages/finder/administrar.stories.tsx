@@ -1,6 +1,7 @@
 import type { AdminPage } from './administration'
-import { ENTER_WORDS, managersLine } from './household-page'
+import { ENTER_WORDS, managersLine, serviceTitle } from './household-page'
 import { Manage } from './manage'
+import { SIGN_IN_WORDS } from './screens'
 import { FAROL, HOUSEHOLD, MILAGRES } from './story-casa'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
@@ -27,7 +28,15 @@ const CASA: AdminPage = {
     { person: 'teo', name: 'Teo', owner: false },
   ],
   others: [{ person: 'vovo-lucia', name: 'Vó Lúcia', owner: false }],
-  devices: ['aparelho-7f3a', 'aparelho-c21e'],
+  devices: ['3f2a9c0d1e4b7f3a', '8b1d0c2e4f6ac21e'],
+  tvs: [
+    {
+      id: '3f2a9c0d1e4b7f3a',
+      name: 'Pixel 8',
+      usedOn: '2026-11-20',
+    },
+    { id: '8b1d0c2e4f6ac21e', target: true, usedOn: '2026-10-04' },
+  ],
   chosen: [8, 337],
   offered: [
     { id: 8, name: 'Netflix' },
@@ -47,6 +56,7 @@ const CASA: AdminPage = {
 }
 
 const CODE = 'ADM-0123ABCDEF'
+const SUBTITLES = serviceTitle('opensubtitles')
 
 function Administrar({
   television,
@@ -147,6 +157,59 @@ export const TV = {
   render: () => <Administrar television />,
   play: authorize,
 }
+
+/** A part of Ajustes técnicos, open alone after the code (#3206). */
+const technical = (section: string, television = false) => ({
+  ...(television ? tv : phone),
+  render: () => <Administrar television={television} section={section} />,
+  play: authorize,
+})
+/** What is drawn of a button: its face, inside the room of the focus ring. */
+function drawn(element: Element) {
+  const face = element.firstElementChild
+  const inside = face && getComputedStyle(face).position === 'absolute'
+  return (inside ? face : element).getBoundingClientRect()
+}
+
+/** Each field under its own name, as wide as the part, 16 apart and 24 from
+ * the button (DESIGN.md). */
+async function named(play: Play) {
+  await authorize(play)
+  const { canvas, canvasElement } = play
+  const button = (text: string) => {
+    const found = canvas.getByText(text).closest('[role="button"], button')
+    if (!found) throw new Error(`No button ${text}.`)
+    return drawn(found)
+  }
+  const field = (name: string) => {
+    const found = canvasElement.querySelector(`[aria-label="${name}"]`)
+    if (!found) throw new Error(`No field ${name}.`)
+    return {
+      name: canvas.getByText(name).getBoundingClientRect(),
+      box: drawn(found),
+    }
+  }
+  const first = field(SIGN_IN_WORDS.identifier)
+  const second = field(SIGN_IN_WORDS.newPassword)
+  const save = button(SIGN_IN_WORDS.save)
+  const apart = [
+    second.name.top - first.box.bottom,
+    save.top - second.box.bottom,
+  ].map(Math.round)
+  if (apart.join() !== '16,24') throw new Error(`Apart by ${apart.join()}.`)
+  if (first.name.bottom > first.box.top || second.name.bottom > second.box.top)
+    throw new Error('A name is not over its field.')
+  const part = button(ENTER_WORDS.title)
+  if (Math.abs(first.box.width - part.width) > 6)
+    throw new Error('The field is narrower than its part.')
+}
+export const PhoneEnter = { ...technical(ENTER_WORDS.title), play: named }
+export const TVEnter = { ...technical(ENTER_WORDS.title, true), play: named }
+/** The other fields of Administrar look the same. */
+export const PhoneSubtitles = technical(SUBTITLES)
+export const TVSubtitles = technical(SUBTITLES, true)
+export const PhoneDevices = technical('Aparelhos')
+export const TVDevices = technical('Aparelhos', true)
 
 /** Before anyone approves. */
 export const PhoneAsking = { ...Phone, play: undefined }

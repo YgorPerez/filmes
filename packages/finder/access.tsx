@@ -164,6 +164,7 @@ export function Credential({
   secret,
   television,
   preferred = !secret && !value,
+  named = false,
   submit,
 }: {
   limit?: number
@@ -173,13 +174,16 @@ export function Credential({
   secret: boolean
   television: boolean
   preferred?: boolean
+  /** Its name stays over it, as over the site's fields. */
+  named?: boolean
   /** The keyboard's Enter sends the form, as a web form's last field does;
    * none, it moves to the next field. */
   submit?: () => void
 }) {
-  return (
+  const field = (
     <TextField
       label={title}
+      placeholder={named ? '' : undefined}
       television={television}
       preferred={preferred}
       secureTextEntry={secret}
@@ -192,6 +196,37 @@ export function Credential({
       returnKeyType={submit ? 'go' : undefined}
       onSubmitEditing={submit}
     />
+  )
+  if (!named) return field
+  return (
+    <View className="gap-1.5">
+      {/* The field says it itself. */}
+      <Text
+        accessible={false}
+        importantForAccessibility="no"
+        className="text-control-s text-fg"
+      >
+        {title}
+      </Text>
+      {field}
+    </View>
+  )
+}
+
+/** The fields of one change, 16 apart, and its button, 24 from them
+ * (DESIGN.md). */
+export function FieldsForm({
+  children,
+  submit,
+}: {
+  children: ReactNode
+  submit: ReactNode
+}) {
+  return (
+    <View className="gap-6">
+      <View className="gap-4">{children}</View>
+      {submit}
+    </View>
   )
 }
 

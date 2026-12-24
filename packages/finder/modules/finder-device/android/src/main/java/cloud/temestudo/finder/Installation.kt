@@ -9,7 +9,7 @@ import okhttp3.Response
 /**
  * Tells the server which device enters the Casa or opens the app (#3204), so the same one entering again replaces its
  * entry in Aparelhos. It is a hash of Android's own id for this app on this device, which outlives a reinstall, and it
- * leaves on these three requests and on the trade that connects the phone to her Casa ([EntersCasa]) only.
+ * leaves on these requests and on the trade that connects the phone to her Casa ([EntersCasa]) only.
  */
 internal class Installation(context: Context) : Interceptor {
     private val id by lazy {
@@ -29,6 +29,6 @@ internal class Installation(context: Context) : Interceptor {
 
     private companion object {
         const val TRADE = "$ORIGIN/oauth/token"
-        val ENTRIES = setOf("codigo", "entrar", "perfis").map { "$ORIGIN/api/tv/$it" }
+        val ENTRIES = setOf("codigo", "entrar", "casa-entrar", "perfis").map { "$ORIGIN/api/tv/$it" }
     }
 }
