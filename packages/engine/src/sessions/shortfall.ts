@@ -146,6 +146,8 @@ export interface Shortfall {
   /** Only films on the group's services were asked (`only_ours`, #500),
    * which never relaxes: they are the ones that ran out. */
   readonly ours?: true
+  /** Only anime were asked (#3190): they are the ones that ran out. */
+  readonly anime?: true
 }
 
 const titlesOf = (recommendation: Recommendation): ReadonlyArray<string> => {
@@ -190,12 +192,13 @@ export const shortfallOf = (
     ...('only_ours' in recommendation.constraints && {
       ours: true as const,
     }),
+    ...('anime' in recommendation.constraints && { anime: true as const }),
   }
 }
 
 /** The words of the strip for the list's kind: a Session of Séries de
  * TV says "séries" where a film Session says "filmes" (#934, extending
- * #804 to the Falta). */
+ * #804 to the Falta), and one of anime, of either kind, "animes" (#3190). */
 const NOUNS = {
   film: {
     one: 'filme',
@@ -212,6 +215,14 @@ const NOUNS = {
     the: 'as séries',
     asked: 'pedidas',
     of: 'das',
+  },
+  anime: {
+    one: 'anime',
+    many: 'animes',
+    none: 'Nenhum anime',
+    the: 'os animes',
+    asked: 'pedidos',
+    of: 'dos',
   },
 } as const
 
@@ -242,12 +253,12 @@ const withPeopleText = (
 
 /** The strip at the top of the Cartaz: "Acabaram os parecidos com Home
  * Alone; entraram 3 de antes de 1990". `kind` is the list's: a Session of
- * Séries de TV says séries. */
+ * Séries de TV says séries, and one of anime, animes. */
 export const shortfallText = (
   shortfall: Shortfall,
   kind: 'film' | 'show' = 'film',
 ): string => {
-  const n = NOUNS[kind]
+  const n = NOUNS[shortfall.anime ? 'anime' : kind]
   const { asked, found, similar, tags = [], relaxed, people = [] } = shortfall
   const what = [
     ...(similar.length > 0 ? [`os parecidos com ${listText(similar)}`] : []),
@@ -311,6 +322,7 @@ const isStoredShortfall = Schema.is(
     people: Schema.optionalKey(Schema.Unknown),
     lists: Schema.optionalKey(Schema.Unknown),
     ours: Schema.optionalKey(Schema.Unknown),
+    anime: Schema.optionalKey(Schema.Unknown),
   }),
 )
 const isStoredTitles = Schema.is(Schema.Array(Schema.String))
@@ -326,7 +338,7 @@ const isStoredRelaxed = Schema.is(
  * lists, and an incomplete refill entry cannot describe what came in. */
 export const storedShortfall = (value: unknown): Shortfall | undefined => {
   if (!isStoredShortfall(value)) return undefined
-  const { asked, found, similar, tags, relaxed, people, lists, ours } = value
+  const { asked, found, similar, tags, relaxed, people } = value
   return {
     asked,
     found,
@@ -334,8 +346,9 @@ export const storedShortfall = (value: unknown): Shortfall | undefined => {
     ...(isStoredTitles(tags) && tags.length > 0 && { tags }),
     relaxed: Array.isArray(relaxed) ? relaxed.filter(isStoredRelaxed) : [],
     ...(isStoredTitles(people) && people.length > 0 && { people }),
-    ...(lists === true && { lists: true as const }),
-    ...(ours === true && { ours: true as const }),
+    ...(value.lists === true && { lists: true as const }),
+    ...(value.ours === true && { ours: true as const }),
+    ...(value.anime === true && { anime: true as const }),
   }
 }
 

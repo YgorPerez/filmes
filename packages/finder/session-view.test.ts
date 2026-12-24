@@ -145,11 +145,11 @@ void test('practice only advances on the requested action and clears mistakes be
 void test('starter summarizes the real deck without setting an impossible goal', () => {
   assert.equal(
     sharedVoting.plan({ size: 14, goal: 4 }),
-    '14 filmes · meta de 4 aceites',
+    '14 títulos · meta de 4 aceites',
   )
   assert.equal(
     sharedVoting.plan({ size: 1, goal: 3 }),
-    '1 filme · aceite se quiser',
+    '1 título · aceite se quiser',
   )
 })
 
@@ -217,7 +217,7 @@ void test('Por que para nós includes only catalog facts and the shared exceptio
     ),
   )
   assert.deepEqual(groupReasons(film, session), [
-    'Todos toparam este filme.',
+    'Todos toparam este título.',
     'Pedido do grupo · leve',
     'Fora do pedido: de 2020',
     '2020 · 1h45 · Drama',

@@ -269,6 +269,23 @@ describe('sessions', () => {
     })
   })
 
+  describe('parseSessionRequest, the kind (#3190)', () => {
+    it('reads films, Séries, and the Anime of either, which starts at Série', () => {
+      const kind = (...fields: [string, string][]) => {
+        const read = parse(fields)
+        if (!('ok' in read)) throw new Error('refused')
+        return [read.ok.kind, read.ok.anime]
+      }
+      expect(kind(['tipo', 'filme'])).toEqual([undefined, undefined])
+      expect(kind(['tipo', 'serie'])).toEqual(['show', undefined])
+      expect(kind(['tipo', 'anime'])).toEqual(['show', true])
+      expect(kind(['tipo', 'anime'], ['anime', 'filme'])).toEqual([
+        undefined,
+        true,
+      ])
+    })
+  })
+
   describe('parseSessionRequest, the Restrições', () => {
     it('keeps the saga and credit filters when submitting the request', () => {
       expect(

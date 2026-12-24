@@ -228,6 +228,7 @@ const WORDS = {
     them: 'Eles saem',
     Many: 'Filmes',
     showOne: 'Mostrar o filme',
+    hideOne: 'Esconder o filme',
   },
   show: {
     one: 'série',
@@ -236,6 +237,16 @@ const WORDS = {
     them: 'Elas saem',
     Many: 'Séries',
     showOne: 'Mostrar a série',
+    hideOne: 'Esconder a série',
+  },
+  anime: {
+    one: 'anime',
+    many: 'animes',
+    the: 'os',
+    them: 'Eles saem',
+    Many: 'Animes',
+    showOne: 'Mostrar o anime',
+    hideOne: 'Esconder o anime',
   },
 } as const
 
@@ -264,7 +275,7 @@ export const SEEN_CHECK = {
   /** The link's open line flips to fold it again (#1291). */
   hideOwn: (count: number, kind: TitleKind = 'film') =>
     count === 1
-      ? `Esconder ${kind === 'show' ? 'a série' : 'o filme'}`
+      ? WORDS[kind].hideOne
       : `Esconder ${WORDS[kind].the} ${WORDS[kind].many}`,
   legend: (name: string, kind: TitleKind = 'film') =>
     `${WORDS[kind].Many} que ${name === VOCE ? 'você' : name} já viu`,

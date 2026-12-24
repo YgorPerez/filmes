@@ -266,6 +266,7 @@ export async function sessionView(
     id: billboard.session,
     date,
     ...(billboard.kind === 'show' && { kind: 'show' as const }),
+    ...(billboard.anime && { anime: true as const }),
     open: billboard.open,
     ...(source.partial && { partial: true as const }),
     members,

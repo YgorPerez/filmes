@@ -383,6 +383,8 @@ export type SessionEditPage =
       readonly lists?: ListOptions | null
       /** The list's kind, which a redo keeps: shown read-only (#933). */
       readonly kind: 'film' | 'show'
+      /** Only the Anime of that kind (#3190), which a redo keeps too. */
+      readonly anime?: boolean
     }
   | 'unknown'
   | 'closed'
@@ -397,6 +399,7 @@ export interface SessionEdits {
         readonly attendees: readonly string[]
         readonly household?: string
         readonly kind?: 'show'
+        readonly anime?: boolean
       }
     >
   >
@@ -537,6 +540,7 @@ const draftFields = ({
   by: _by,
   household: _household,
   kind: _kind,
+  anime: _anime,
   ...fields
 }: Partial<SessionRequestForm>): SessionRequestEditForm => ({
   moods: [],
@@ -597,7 +601,7 @@ export async function sessionEditPage(
 ): Promise<SessionEditPage | null> {
   const current = await edits.draft(id)
   if (current.exitCode !== 0) return noDraft(current)
-  const { attendees, household, kind, ...asked } = current.output
+  const { attendees, household, kind, anime, ...asked } = current.output
   const { fields, filled } = draft
     ? { fields: asked, filled: undefined }
     : await withFilters(asked, filters, viewer, edits)
@@ -623,6 +627,7 @@ export async function sessionEditPage(
       ? listOptionsOf(browse, moods.output, picker.popularTags)
       : null,
     kind: kind === 'show' ? 'show' : 'film',
+    anime: anime === true,
   }
 }
 
@@ -1987,7 +1992,8 @@ async function submitDeviceRequest(
   const read = await engine.run(
     readRequest({
       text: options.request,
-      fields: deviceCriteria,
+      // A new Sessão has no kind yet: her words may say it.
+      fields: [...deviceCriteria, 'kind'],
     }),
   )
   if (read.exitCode !== 0) return result(read)

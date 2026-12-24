@@ -89,6 +89,27 @@ export const Filled: StoryObj<typeof NewSession> = {
   },
 }
 
+/** Anime asks once more, and starts at Série (#3190). */
+export const Anime: StoryObj<typeof NewSession> = {
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
+    const kind = await page.findByRole('radiogroup', {
+      name: 'Filme, série ou anime?',
+    })
+    await userEvent.click(within(kind).getByRole('radio', { name: 'Anime' }))
+    const which = await page.findByRole('radiogroup', {
+      name: 'Anime em série ou em filme?',
+    })
+    await expect(
+      within(which).getByRole('radio', { name: 'Série' }),
+    ).toBeChecked()
+    await expect(page.getByText('anime, série', { exact: false })).toBeVisible()
+    await waitFor(() =>
+      expect(canvasElement.querySelectorAll('[role=combobox]')).toHaveLength(2),
+    )
+  },
+}
+
 /** Refused for a field inside Mais ajustes: it opens on it. */
 export const Refused: StoryObj<typeof NewSession> = {
   args: { refusal: 'anos' },

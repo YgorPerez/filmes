@@ -348,6 +348,8 @@ export interface Billboard {
   /** Only on a Session of Séries de TV, whose Cartaz says série where a
    * film Session says filme (#804). */
   readonly kind?: 'show'
+  /** Only on a Session that asked for anime (#3190), of either kind. */
+  readonly anime?: true
   /** The Casa the Session is of (#489), by slug: the Cartaz puts a film on
    * its Lista (#502). */
   readonly household?: string

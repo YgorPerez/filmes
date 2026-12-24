@@ -9,10 +9,11 @@ import {
   Time,
   useRefusal,
 } from './ask-parts'
-import { EDIT_REQUEST } from './ask-words'
+import { EDIT_REQUEST, kindLine } from './ask-words'
 import { body } from './cinema'
 import { BackLink, PageTitle } from './page-parts'
 import {
+  askedKind,
   guideFields,
   picksOf,
   type AskedRequest,
@@ -179,7 +180,9 @@ function Form(props: FormProps) {
         <Text className={label}>
           {joinNames(view.members.map(({ name }) => name))}
         </Text>
-        <Text className={body}>Filme · {EDIT_REQUEST.kindFixed}</Text>
+        <Text className={body}>
+          {kindLine(askedKind(state.picks))} · {EDIT_REQUEST.kindFixed}
+        </Text>
       </View>
       <Mood state={state} menu={menu} tv={tv} />
       <Time state={state} />

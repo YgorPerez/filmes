@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { kindOfFields } from '@filmes/finder/ask-words'
 import { isNoteToken } from '#/content/owner'
 import {
   searchFor,
@@ -22,8 +23,14 @@ export const Route = createFileRoute('/_owner/sessoes/nova')({
     parecido: similarParam(search.parecido),
     // The name page's "Pedir filme com" (#650): the people of "Com".
     com: withPeopleParam(search.com),
-    // A show page's "Nova Sessão parecida com esta" (#930): of Séries de TV.
-    tipo: search.tipo === 'serie' ? ('serie' as const) : undefined,
+    // A show page's "Nova Sessão parecida com esta" (#930): of Séries de TV;
+    // an anime's (#3190), of the Anime of its kind, Séries when `anime` is
+    // absent.
+    tipo:
+      search.tipo === 'serie' || search.tipo === 'anime'
+        ? search.tipo
+        : undefined,
+    anime: search.anime === 'filme' ? ('filme' as const) : undefined,
     nota: isNoteToken(search.nota) ? search.nota : undefined,
     // The home's "Refazer com": the form filled as that Sessão asked.
     repetir:
@@ -87,6 +94,7 @@ function NewSessionPage() {
     parecido,
     com,
     tipo,
+    anime,
     nota,
     repetir,
     casa,
@@ -107,7 +115,7 @@ function NewSessionPage() {
       search={search}
       similar={parecido}
       withPeople={com}
-      kind={tipo === 'serie' ? 'show' : undefined}
+      kind={kindOfFields(tipo, anime)}
       attendees={presentes?.split(',')}
       programSaved={programa === 'salvo'}
       added={{ person: pessoa, refusal: personRefusal, typed: personTyped }}
