@@ -15,6 +15,7 @@ import {
   offered,
 } from '@filmes/finder/filter-options'
 export { LIST_FILTERS } from '@filmes/finder/filter-options'
+import type { Filters } from '@filmes/finder/discovery'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { KIND_WORDS, kindSlot, singleKind } from '@filmes/finder/kind-choices'
 import {
@@ -24,6 +25,7 @@ import {
   readNominationSessions,
   readRatingMode,
   readFilterItems,
+  readTagsFound,
   searchTagsFor,
 } from '#/content/gallery'
 import { useState } from 'react'
@@ -32,6 +34,7 @@ import {
   type NominateAnswer,
   type SeenSaid,
   type RatingModeSearch,
+  gallerySearch,
   type GallerySearch,
   LIST_GROUPS,
   NOMINATED,
@@ -100,8 +103,15 @@ export const ITEM_SEARCHES: Readonly<
 }
 
 /** What Filtros finds of a filter too large to list, by its field. */
-export async function findOptions(key: string, text: string) {
-  if (key === GALLERY_PARAMS.tags.include) return findTags(text)
+export async function findOptions(
+  key: string,
+  text: string,
+  filters: Filters = {},
+) {
+  if (key === GALLERY_PARAMS.tags.include)
+    return readTagsFound({
+      data: { search: gallerySearch(filters), query: text },
+    })
   const group = LIST_GROUPS.find((each) => GALLERY_PARAMS[each].include === key)
   return (group && ITEM_SEARCHES[group]?.find(text)) ?? []
 }

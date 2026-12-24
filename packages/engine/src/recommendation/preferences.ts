@@ -46,6 +46,7 @@ import {
   type Row,
 } from '../sqlite/Sqlite.ts'
 import { isShownSql } from '../catalog/shown-entry.ts'
+import { among, noGenomeSql, passing, tagFilms } from '../catalog/tag-films.ts'
 import type { Candidate } from './candidates.ts'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -265,16 +266,8 @@ export const resolveMoods = (
     return { moods, warnings }
   })
 
-// SQL guards of the similarity data of map #1401, one each, for every reader: a TMDB keyword and the plot vector's
-// heavier weight count only on a film with no Tag Genome row (#1404, #1414), and a TMDB recommendation only between
-// films with no MovieLens neighbour row (#1406).
-
-/** SQL, 1 when `film` (a column or a parameter) has a Tag Genome row. */
-export const hasGenomeSql = (film: string): string =>
-  `EXISTS (SELECT 1 FROM genoma g WHERE g.filme_id = ${film})`
-
-/** SQL: `film` has no Tag Genome row. */
-export const noGenomeSql = (film: string): string => `NOT ${hasGenomeSql(film)}`
+// The other SQL guard of the similarity data of map #1401 (`catalog/tag-films.ts` has the genome's): a TMDB
+// recommendation counts only between films with no MovieLens neighbour row (#1406).
 
 /** SQL: none of `films` has a MovieLens neighbour row, as seed or as
  * neighbour, looked up by key in the rebuild's `filmes_na_vizinhanca`
@@ -548,6 +541,25 @@ const rankOf = (tag: Tag, query: string): number | undefined => {
   return found.length > 0 ? Math.min(...found) : undefined
 }
 
+/** The Tags whose English name or pt-BR label has the search key: the whole
+ * name first, then its start. */
+export const tagsNamed = (db: Connection, key: string) =>
+  Effect.map(vocabulary(db), (tags) =>
+    tags
+      .flatMap((tag) => {
+        const rank = rankOf(tag, key)
+        return rank === undefined ? [] : [{ tag, rank }]
+      })
+      .sort((a, b) => a.rank - b.rank)
+      .map(({ tag }) => tag),
+  )
+
+export const tagMatch = (tag: Tag): TagMatch => ({
+  name: tag.name,
+  label: tag.label,
+  sources: sourcesOf(tag),
+})
+
 /** `searchTags`: the Tags whose English name or pt-BR label has the query,
  * accent- and case-insensitive; the whole name first, then its start. */
 export const searchTags = (
@@ -567,20 +579,8 @@ export const searchTags = (
         'invalid_usage',
         `o limite da busca de tags vai de 1 a ${TAG_SEARCH_LIMIT_MAX}`,
       )
-    const tags = yield* (yield* Sqlite).read(vocabulary)
-    const ranked = tags.flatMap((tag) => {
-      const rank = rankOf(tag, key)
-      return rank === undefined ? [] : [{ tag, rank }]
-    })
-    ranked.sort((a, b) => a.rank - b.rank)
-    return {
-      query,
-      tags: ranked.slice(0, limit).map(({ tag }) => ({
-        name: tag.name,
-        label: tag.label,
-        sources: sourcesOf(tag),
-      })),
-    }
+    const found = yield* (yield* Sqlite).read((db) => tagsNamed(db, key))
+    return { query, tags: found.slice(0, limit).map(tagMatch) }
   })
 
 /** The Tags asked for, by English name or pt-BR label, each once in the
@@ -1235,9 +1235,6 @@ export interface PopularTagsRequest {
 export const POPULAR_TAGS_LIMIT = 8
 const POPULAR_TAGS_MAX = 50
 
-const CANDIDATE = `JOIN filmes f ON f.id = p.filme_id AND f.votos >= ?
-  AND (f.nota_imdb IS NULL OR f.nota_imdb >= ?) AND ${isShownSql('f.id')}`
-
 const PopularTagsToml = Schema.Struct({
   lists: Schema.Array(Schema.String),
 })
@@ -1264,35 +1261,29 @@ const leftOut = Effect.gen(function* () {
     (tag.label !== null && named(searchKey(tag.label)))
 })
 
-/** How many Candidatos each tag of a source backs, by its search key. */
+/** How many Candidatos each tag backs, by its search key. */
 const countsOf = (
   db: Connection,
   weights: Weights,
 ): Effect.Effect<ReadonlyMap<string, number>, SqliteError> =>
   Effect.gen(function* () {
-    const { catalog, mood } = weights
-    const rows = yield* db.all(
-      `SELECT p.tag, count(*) AS n FROM posicoes_das_tags p ${CANDIDATE}
-         JOIN genoma g ON g.filme_id = p.filme_id AND g.tag = p.tag AND g.relevancia >= ?
-         WHERE p.fonte = 'genoma' AND p.posicao <= ? GROUP BY p.tag
-       UNION ALL
-       SELECT p.tag, count(*) AS n FROM posicoes_das_tags p ${CANDIDATE}
-         JOIN tags_movielens t ON t.filme_id = p.filme_id AND t.tag = p.tag AND t.usuarios >= ?
-         WHERE p.fonte = 'tags_movielens' AND p.posicao <= ? GROUP BY p.tag`,
-      catalog.min_votes,
-      catalog.min_imdb_rating,
-      GENOME_MIN_RELEVANCE,
-      mood.genome_own_tags,
-      catalog.min_votes,
-      catalog.min_imdb_rating,
-      MOVIELENS_TAG_MIN_USERS,
-      mood.movielens_own_tags,
+    const { genome, movielens } = yield* tagFilms(db, weights)
+    const candidates = yield* passing(
+      db,
+      [
+        'f.votos >= ?',
+        '(f.nota_imdb IS NULL OR f.nota_imdb >= ?)',
+        isShownSql('f.id'),
+      ],
+      [weights.catalog.min_votes, weights.catalog.min_imdb_rating],
     )
     const counts = new Map<string, number>()
-    for (const row of rows) {
-      const key = searchKey(text(row, 'tag'))
-      counts.set(key, Math.max(counts.get(key) ?? 0, num(row, 'n')))
-    }
+    for (const source of [genome, movielens])
+      for (const [key, films] of source)
+        counts.set(
+          key,
+          Math.max(counts.get(key) ?? 0, among(films, candidates)),
+        )
     return counts
   })
 
@@ -1322,6 +1313,22 @@ const rankedTags = (
       return tags
     }),
   )
+
+/** Every Tag Filtros may offer (#3371): with a label, and not one of what
+ * the picker leaves out. */
+export const offeredTags = (
+  db: Connection,
+): Effect.Effect<
+  ReadonlyArray<Tag & { readonly label: string }>,
+  EngineError | SqliteError,
+  Environment
+> =>
+  Effect.gen(function* () {
+    const out = yield* leftOut
+    return (yield* vocabulary(db)).flatMap((tag) =>
+      tag.label === null || out(tag) ? [] : [{ ...tag, label: tag.label }],
+    )
+  })
 
 /** `popularTags`: the tags that back the most Candidatos, most first; on a
  * tie, by name. A tag `tag_labels.toml` hides is left out. */

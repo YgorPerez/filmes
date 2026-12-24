@@ -41,6 +41,7 @@
     "./filter-groups": "./filter-groups.ts",
     "./filter-layout": "./filter-layout.ts",
     "./filter-page": "./filter-page.ts",
+    "./tag-menu": "./tag-menu.ts",
     "./typed-search": "./typed-search.ts",
     "./filter-facets": "./filter-facets.ts",
     "./filter-query": "./filter-query.ts",

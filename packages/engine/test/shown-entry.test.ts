@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vite-plus/test'
 import {
   browseCatalog,
   browseCount,
+  browseTags,
   consult,
   favoritesSet,
   filmPage,
@@ -24,6 +25,7 @@ import {
   personVeto,
   personView,
   personWatchlistOf,
+  popularTags,
   progress,
   recommend,
   reloadData,
@@ -36,7 +38,14 @@ import {
   watchlistRemove,
 } from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
-import { CHAPTERS, ORIGINAL, PARTS, RELEASE, addReleases } from './releases.ts'
+import {
+  CHAPTERS,
+  ORIGINAL,
+  PARTS,
+  RELEASE,
+  addReleases,
+  pairTitles,
+} from './releases.ts'
 
 const vera = (film: string) => ({ person: 'vera', film })
 const AS_VERA = { owner: 'vera' }
@@ -214,6 +223,30 @@ describe('Progresso', () => {
     expect((await f.ok(unmarkEpisodes(undo))).removed).toEqual([CHAPTERS[0]])
     expect(f.docs.read('episodes/vera.md')).not.toContain(PARTS[0])
     expect(f.docs.read('episodes/vera.md')).toContain(PARTS[2])
+  })
+})
+
+describe('the number on a chip is what its list has', () => {
+  test('the number of a tag in Filtros and in the popular ones', async () => {
+    const counts = async (f: Fixture) => {
+      const { groups } = await f.ok(browseTags({ kind: 'all', limit: 100 }))
+      const { tags } = await f.ok(popularTags({ limit: 50 }))
+      return [groups.flatMap((g) => g.tags), tags].map(
+        (list) => list.find((tag) => tag.name === 'road trip')?.films,
+      )
+    }
+    const f = useFixture()
+    const before = await counts(f)
+    // Both have the tag.
+    pairTitles(f, 'tt9006702', 'tt9006713')
+    const [inGroup, popular] = await counts(f)
+
+    expect([inGroup, popular]).toEqual(before.map((films) => films! - 1))
+    const listed = browseCount({
+      kind: 'all',
+      include: { tags: ['road trip'] },
+    })
+    expect((await f.ok(listed)).total).toBe(inGroup)
   })
 })
 

@@ -17,6 +17,7 @@ import {
   type GallerySearch,
   type ListState,
 } from '@filmes/finder/filter-query'
+import type { ReadTags } from '@filmes/finder/tag-menu'
 import { TitleSearch, titleFilters } from '@filmes/finder/title-search'
 import type { ExploreHeadProps } from '@filmes/finder/web-discovery'
 import { useQuery } from '@tanstack/react-query'
@@ -29,7 +30,11 @@ import {
   type ReactNode,
   lazy,
 } from 'react'
-import { countDraft, lookupOptions } from '#/content/shared-household-actions'
+import {
+  countDraft,
+  lookupOptions,
+  readCasaTags,
+} from '#/content/shared-household-actions'
 import { Button, IconButton } from './ds/button'
 import { Icon } from './ds/icons'
 import { TextField } from './ds/field'
@@ -63,8 +68,12 @@ function unlisted(group: Group | FilterGroup, on: object = {}) {
 
 type Names = Readonly<Record<string, Readonly<Record<string, string>>>>
 
-const find = (person: string, field: string, query: string) =>
-  lookupOptions({ data: { person, field, query } })
+const find = (
+  person: string,
+  field: string,
+  query: string,
+  filters?: Filters,
+) => lookupOptions({ data: { person, field, query, filters } })
 
 /** The names of the values on that the page does not list: the ones she
  * just found, and those of the address, asked by their id. */
@@ -431,7 +440,13 @@ export function CasaExploreHead(props: ExploreHeadProps) {
   const { search, count, apply } = casa
   const { named, learn } = useListGroups(person, groups, search)
   const lookup = useCallback(
-    (key: string, text: string) => find(person, key, text),
+    (key: string, text: string, under?: Filters) =>
+      find(person, key, text, under),
+    [person],
+  )
+  const readTags = useCallback<ReadTags>(
+    (under, asked) =>
+      readCasaTags({ data: { person, filters: under, ...asked } }),
     [person],
   )
   return (
@@ -467,6 +482,7 @@ export function CasaExploreHead(props: ExploreHeadProps) {
           onFound={learn}
           count={count}
           find={lookup}
+          readTags={readTags}
           onApply={(next) => open(written(next))}
         />
       )}

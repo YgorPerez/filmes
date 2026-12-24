@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Filters, Group, Option } from '@filmes/finder/discovery'
 import {
   FILTER_LAYOUT_WORDS,
   type FilterPage,
 } from '@filmes/finder/filter-layout'
 import { useFilterPage, type FindOptions } from '@filmes/finder/filter-page'
+import type { ReadTags } from '@filmes/finder/tag-menu'
+import { Button } from './button'
 import { TriChip } from './chip'
 import { SearchingChips, SearchingHeading } from './searching'
 import { TextField } from './field'
@@ -21,6 +23,8 @@ type PageProps = {
   hints: Readonly<Record<string, string>>
   onTap: (group: Group, value: string, option?: Option) => void
   find: FindOptions
+  /** Reads every tag in its group (#3371). */
+  readTags?: ReadTags
 }
 
 export function FilterPageBody(props: PageProps) {
@@ -40,28 +44,36 @@ export function FilterPageBody(props: PageProps) {
           onChange={(event) => type(event.target.value)}
         />
       )}
-      {sections.map(({ group, named, values, searching: more }) => (
+      {sections.map(({ key, group, values, more, ...section }) => (
         <Section
-          key={group.key}
-          title={group.title}
-          named={named}
-          hint={props.hints[group.key]}
+          key={key}
+          title={section.title}
+          named={section.named}
+          hint={section.hint ?? props.hints[group.key]}
+          fresh={section.fresh}
         >
           {values.map(({ value, label, state }) => (
-            <TriChip
-              key={value}
-              label={label}
-              state={state}
-              onCycle={() =>
-                props.onTap(
-                  group,
-                  value,
-                  group.lookup ? { value, label } : undefined,
-                )
-              }
-            />
+            <span key={value} data-value={value} className="contents">
+              <TriChip
+                label={label}
+                state={state}
+                onCycle={() =>
+                  props.onTap(
+                    group,
+                    value,
+                    group.lookup ? { value, label } : undefined,
+                  )
+                }
+              />
+            </span>
           ))}
-          {more && <SearchingChips />}
+          {/* The button that asked stays, with the focus, until they come. */}
+          {more && (
+            <Button variant="quiet" aria-label={more.name} onClick={more.press}>
+              {more.label}
+            </Button>
+          )}
+          {section.searching && <SearchingChips />}
         </Section>
       ))}
       {shape && (
@@ -83,6 +95,7 @@ function Section({
   title,
   named,
   hint,
+  fresh,
   children,
 }: {
   title: string
@@ -90,15 +103,28 @@ function Section({
    * chip. */
   named: boolean
   hint?: string
+  /** The value its button just brought first: the focus goes on from it. */
+  fresh?: string
   children: ReactNode
 }) {
+  const chips = useRef<HTMLDivElement>(null)
+  // In the commit that takes the button away: a moment later, the dialog has
+  // already taken the focus back for itself.
+  useLayoutEffect(() => {
+    if (fresh === undefined) return
+    chips.current
+      ?.querySelector<HTMLElement>(`[data-value="${CSS.escape(fresh)}"] button`)
+      ?.focus({ preventScroll: true })
+  }, [fresh])
   return (
     <fieldset className="m-0 min-w-0 border-0 p-0">
       <legend className={named ? 'sr-only' : 'mb-2 p-0 text-title-s text-fg'}>
         {title}
       </legend>
       {hint && <p className="mb-3 text-caption text-fg-2">{hint}</p>}
-      <div className="flex flex-wrap gap-2">{children}</div>
+      <div ref={chips} className="flex flex-wrap gap-2">
+        {children}
+      </div>
     </fieldset>
   )
 }

@@ -127,6 +127,7 @@ export {
   type ClassIndRating,
 } from './catalog/credits.ts'
 export * from './catalog/browse.ts'
+export type { BrowseTagGroup, GroupedTag } from './catalog/tag-groups.ts'
 export {
   computePredictions,
   type ComputePredictionsRequest,

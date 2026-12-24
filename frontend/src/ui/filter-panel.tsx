@@ -14,13 +14,15 @@ import {
   excludesAny,
   type FilterLayout,
 } from '@filmes/finder/filter-layout'
+import type { FindOptions } from '@filmes/finder/filter-page'
+import type { ReadTags } from '@filmes/finder/tag-menu'
 import { discoveryGroups } from '@filmes/finder/filter-groups'
 import {
   back,
   CLOSED_FILTERS,
   openFilters,
 } from '@filmes/finder/filter-navigation'
-import { readGalleryCount } from '#/content/gallery'
+import { readGalleryCount, readTagMenu } from '#/content/gallery'
 import {
   LIST_GROUPS,
   galleryListState,
@@ -85,7 +87,8 @@ type PanelProps = {
   words: (n: number, filters: Filters) => string
   /** The draft with every filter off. */
   clear?: (filters: Filters) => Filters
-  find?: (key: string, text: string) => Promise<readonly Option[]>
+  find?: FindOptions
+  readTags?: ReadTags
   onLearn?: (group: string, option: Option) => void
   onApply: (next: Filters) => void
 }
@@ -104,6 +107,7 @@ export function FiltersPanel({
   words,
   clear = clearAll,
   find = findNothing,
+  readTags,
   onLearn,
   onApply,
 }: PanelProps) {
@@ -138,6 +142,7 @@ export function FiltersPanel({
       }}
       onClear={some ? () => setDraft(cleared) : undefined}
       find={find}
+      readTags={readTags}
       explain={!tapsLearned && groups.some(excludeOf)}
       result={n === null ? null : { words: words(n, draft), empty: n === 0 }}
       onApply={() => {
@@ -179,6 +184,10 @@ const galleryWords = (n: number, filters: Filters) =>
     upTo: 'servico' in filters || 'sem-servico' in filters,
   })
 const FILMS = { one: 'filme', many: 'filmes' }
+
+/** Every tag with a title under the draft, in its group (#3371). */
+const readTags: ReadTags = (filters, asked) =>
+  readTagMenu({ data: { search: gallerySearch(filters), ...asked } })
 
 type ExplorePanelProps = FilterPanelOpening & {
   /** The page's list filters, with the names she learned. */
@@ -235,6 +244,7 @@ export function GalleryPanel({
         ...(rating && draft.visto && { visto: draft.visto }),
       })}
       find={findOptions}
+      readTags={readTags}
       onLearn={(key, option) => onFound(groupOf(key) ?? key, option)}
       onApply={(next) => onApply(gallerySearch(next))}
     />
@@ -252,6 +262,7 @@ export function CasaPanel({
 }: ExplorePanelProps &
   Pick<PanelProps, 'groups' | 'count' | 'onApply'> & {
     find: NonNullable<PanelProps['find']>
+    readTags: ReadTags
     filters: Filters
   }) {
   return (

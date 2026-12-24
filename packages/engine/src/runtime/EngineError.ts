@@ -587,6 +587,7 @@ export type ConfigName =
   | 'request_reading'
   | 'presets'
   | 'tag_labels'
+  | 'tag_groups'
   | 'genre_labels'
   | 'limits'
   | 'panel'

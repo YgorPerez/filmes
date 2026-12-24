@@ -4,6 +4,8 @@ import {
   type ProfileFavorite,
   withPosters,
 } from './favorites'
+import type { Option } from '@filmes/finder/discovery'
+import type { TagMenu } from '@filmes/finder/tag-menu'
 import type { FavoriteAsk } from '@filmes/finder/favorites'
 import type { SeedTile as SharedTile } from '@filmes/finder/seed-tiles'
 import { forgetGoneHouseholds } from '../../server/subtitles/index'
@@ -100,6 +102,8 @@ import {
   browseCatalog,
   browseCount,
   browseOptions,
+  browseTags,
+  findTags,
   personSeenOf,
   personWatchlistOf,
   popularTags,
@@ -575,6 +579,100 @@ async function galleryCount(
   const count = galleryValueOf(await engine.run(browseCount(request), owner))
   return count?.total ?? null
 }
+
+/** What the page of tags asks for: `limit` of each group, or of one. */
+export type TagsAsked = { readonly group?: string; readonly limit?: number }
+
+const tagOption = ({
+  name,
+  label,
+}: {
+  name: string
+  label: string | null
+}) => ({
+  value: name,
+  label: label ?? name,
+})
+
+/** The filters of `search` the tags are read under, or null when the engine
+ * cannot run here. */
+async function tagFiltersOf(
+  engine: Engine,
+  person: string | null,
+  search: GallerySearch,
+) {
+  const options = galleryValueOf(
+    await engine.run(browseOptions, lookerOf(person)),
+  )
+  return options && browseRequestOf(knownMoods(search, options), person)
+}
+
+/** Every tag with a title under the filters of `search`, in its group
+ * (#3371); null when the engine cannot run here. */
+export async function tagMenu(
+  engine: Engine,
+  person: string | null,
+  search: GallerySearch,
+  asked: TagsAsked,
+): Promise<TagMenu | null> {
+  const filters = await tagFiltersOf(engine, person, search)
+  const menu =
+    filters &&
+    galleryValueOf(
+      await engine.run(browseTags({ ...filters, ...asked }), lookerOf(person)),
+    )
+  return (
+    menu && {
+      total: menu.total,
+      top: menu.top.map(tagOption),
+      groups: menu.groups.map((group) => ({
+        ...group,
+        tags: group.tags.map(tagOption),
+      })),
+    }
+  )
+}
+
+/** The tags a search finds that have a title under the filters. */
+export async function tagsFound(
+  engine: Engine,
+  person: string | null,
+  search: GallerySearch,
+  query: string,
+): Promise<Option[] | null> {
+  const filters = await tagFiltersOf(engine, person, search)
+  const found =
+    filters &&
+    galleryValueOf(
+      await engine.run(findTags({ ...filters, query }), lookerOf(person)),
+    )
+  return found && found.map(tagOption)
+}
+
+/** The tags for the app, as the logged-in Dono looks, or a visitor. */
+export const appTagMenu = (
+  person: string | null,
+  search: GallerySearch,
+  asked: TagsAsked,
+) =>
+  tagMenu(
+    appEngine(),
+    person,
+    person === null ? visitorSearch(search) : search,
+    asked,
+  )
+
+export const appTagsFound = (
+  person: string | null,
+  search: GallerySearch,
+  query: string,
+) =>
+  tagsFound(
+    appEngine(),
+    person,
+    person === null ? visitorSearch(search) : search,
+    query,
+  )
 
 /** What a poster says (#1695): her Já visto and the list it is on. */
 export type PosterMark = Pick<GalleryFilm, 'seen' | 'watchlist'>
