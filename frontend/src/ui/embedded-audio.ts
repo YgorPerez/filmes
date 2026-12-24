@@ -37,6 +37,8 @@ const FAILURES: Record<SwitchFailure, string> = {
   conversion:
     'Este navegador não consegue converter o áudio desta faixa. O áudio anterior continua.',
   slow: 'Este aparelho não converte este vídeo a tempo de trocar o áudio. O áudio anterior continua.',
+  graphics:
+    'O navegador parou de desenhar a imagem ao trocar o áudio. O áudio anterior continua.',
 }
 
 /** A failure once the picture on screen had switched: it plays the file's
