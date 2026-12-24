@@ -1,11 +1,25 @@
 package cloud.temestudo.finder
 
+import android.app.Activity
+import android.content.Intent
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.SilenceMediaSource
+import org.junit.rules.ExternalResource
+import org.robolectric.Robolectric
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.RealObject
+
+/** Opens a test's screens and destroys them with it, as Android does. One left open stays whole in memory for the
+ * rest of the run, held by the store's authorizations and by what its parked worker never ran (#3236). */
+class Screens : ExternalResource() {
+    private val opened = mutableListOf<ActivityController<*>>()
+    fun <T : Activity> open(type: Class<T>, intent: Intent): ActivityController<T> =
+        Robolectric.buildActivity(type, intent).also { opened += it }.setup()
+    override fun after() = opened.filterNot { it.get().isDestroyed }.forEach { it.close() }
+}
 
 /** The server's requests of a viewing that asks it nothing: none leaves the test. */
 internal fun offline(store: FinderStore) = FinderRequests(okhttp3.OkHttpClient.Builder()
