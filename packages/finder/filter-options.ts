@@ -3,8 +3,12 @@ import {
   KIND_PARAM,
   RATING_PARAM,
   TOP_RATED_PARAM,
+  VOTES_PARAM,
+  AGE_RATING_PARAM,
+  WATCHLIST_PARAM,
   LIST_GROUPS,
   GALLERY_AGE_RATINGS,
+  GALLERY_YEARS,
 } from './filter-fields.ts'
 import { GALLERY_KINDS, KIND_WORDS } from './kind-choices.ts'
 type BrowseOption = { id: string; label: string }
@@ -19,7 +23,8 @@ type ListOptions = {
   tags: readonly { name: string; label: string | null }[]
 }
 
-type FilterOption = { value: string; label: string }
+/** `chip` is what the value says away from its filter's title. */
+type FilterOption = { value: string; label: string; chip?: string }
 export const GALLERY_RATINGS = [6, 7, 7.5, 8, 8.5]
 export const GALLERY_VOTES = [1000, 10000, 100000, 500000]
 export const LIST_FILTERS = {
@@ -42,6 +47,11 @@ export const LIST_FILTERS = {
    * "anos 2000". */
   decadeOf: (year: number) =>
     year < 2000 ? `anos ${String(year).slice(2)}` : `anos ${year}`,
+  /** The decades with this year and the last (#3175), in Explorar. */
+  year: 'Ano',
+  years: { este: 'Este ano', passado: 'Ano passado' },
+  /** Alone, "Este ano" read as "watched this year" (#1235). */
+  yearChips: { este: 'Lançados este ano', passado: 'Lançados no ano passado' },
   nominees: (award: string) => `${award} (indicados)`,
   findTag: 'Buscar tag',
   findSaga: 'Buscar saga',
@@ -157,6 +167,24 @@ export function offered(
   }
 }
 
+/** What each group of Explorar's filters offers: the decades come after
+ * this year and the last, one filter, Ano (#3175). */
+export function galleryOffered(
+  options: ListOptions,
+): ReturnType<typeof offered> {
+  const lists = offered(options)
+  const years = GALLERY_YEARS.map((value) => ({
+    value,
+    label: LIST_FILTERS.years[value],
+    chip: LIST_FILTERS.yearChips[value],
+  }))
+  return { ...lists, decades: [...years, ...lists.decades] }
+}
+
+/** A group's title in Explorar's filters. */
+export const galleryTitle = (group: keyof typeof LIST_FILTERS.groups) =>
+  group === 'decades' ? LIST_FILTERS.year : LIST_FILTERS.groups[group]
+
 export const SORT_LABELS = {
   votos: 'Mais votados',
   prevista: 'Nota prevista',
@@ -172,7 +200,7 @@ export function discoveryGroups(
   options: ListOptions & { topRated: { size: number } },
   others: readonly { person: string; name: string }[],
 ) {
-  const lists = offered(options)
+  const lists = galleryOffered(options)
   const single = (
     key: string,
     title: string,
@@ -202,7 +230,7 @@ export function discoveryGroups(
     ...LIST_GROUPS.map((group) => ({
       key: GALLERY_PARAMS[group].include,
       exclude: GALLERY_PARAMS[group].exclude,
-      title: LIST_FILTERS.groups[group],
+      title: galleryTitle(group),
       options: lists[group],
       lookup: ['tags', 'people', 'sagas', 'composers', 'studios'].includes(
         group,
@@ -214,11 +242,25 @@ export function discoveryGroups(
       numbers([...GALLERY_RATINGS, 9, 9.5]),
       RATING_PARAM.exclude,
     ),
-    single('votos', 'Votos no IMDb', numbers([...GALLERY_VOTES, 50_000])),
-    single('classificacao', 'Classificação até', numbers(GALLERY_AGE_RATINGS)),
-    single('ano', 'Lançamento', { este: 'Este ano', passado: 'Ano passado' }),
+    single(
+      'votos',
+      'Votos no IMDb',
+      numbers([...GALLERY_VOTES, 50_000]),
+      VOTES_PARAM.exclude,
+    ),
+    single(
+      'classificacao',
+      'Classificação até',
+      numbers(GALLERY_AGE_RATINGS),
+      AGE_RATING_PARAM.exclude,
+    ),
     single('visto', 'Já vi?', { sim: 'Já vi', nao: 'Não vi' }),
-    single('lista', 'Na minha lista', { sim: 'Sim' }),
+    single(
+      'lista',
+      'Na minha lista',
+      { sim: 'Na minha lista' },
+      WATCHLIST_PARAM.exclude,
+    ),
     single(
       'maior_nota',
       'Maior nota',

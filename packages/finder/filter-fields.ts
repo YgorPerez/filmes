@@ -44,6 +44,12 @@ export const KIND_PARAM = filterPair('tipo')
 export const RATING_PARAM = filterPair('nota')
 export const TOP_RATED_PARAM = filterPair('maior_nota')
 
+/** The least votes, the highest Classificação and her Lista (#3175), each
+ * with the field a second tap fills: fewer votes, above it, not on it. */
+export const VOTES_PARAM = filterPair('votos')
+export const AGE_RATING_PARAM = filterPair('classificacao')
+export const WATCHLIST_PARAM = filterPair('lista')
+
 export const GALLERY_PARAMS = {
   genres: filterPair('genero'),
   moods: filterPair('clima'),
@@ -60,6 +66,13 @@ export const GALLERY_PARAMS = {
   studios: filterPair('estudio'),
 }
 
+/** "Este ano" and "Ano passado" (#1177), counted from the engine's Today:
+ * values of the Ano filter beside the decades (#3175). */
+export const GALLERY_YEARS = ['este', 'passado'] as const
+export type GalleryYear = (typeof GALLERY_YEARS)[number]
+export const isGalleryYear = (value: unknown): value is GalleryYear =>
+  GALLERY_YEARS.some((year) => year === value)
+
 /** The badges "Classificação até" offers (#1102): 18 lets every rated
  * film in, so it is no filter a parent asks for. An age is a number, so
  * the router writes it plainly (`classificacao=12`, not in quotes). */
@@ -73,7 +86,7 @@ export function viewerFilters(
   return others.length ? { grupo: others.join(',') } : {}
 }
 /** These fields apply only to individual discovery. */
-export const INDIVIDUAL_FILTERS = ['ordem', 'lista', 'ano'] as const
+export const INDIVIDUAL_FILTERS = ['ordem', 'lista', 'sem-lista'] as const
 
 export const HIGHLIGHTS = [
   { label: 'Palma de Ouro', group: 'awards', value: 'Q179808' },

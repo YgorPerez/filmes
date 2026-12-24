@@ -1,9 +1,16 @@
 import { nextTriState, type TriState } from './filter-cycle.ts'
-import { HIGHLIGHTS, LIST_GROUPS, MAIN_GROUPS } from './filter-fields.ts'
+import {
+  GALLERY_AGE_RATINGS,
+  HIGHLIGHTS,
+  LIST_GROUPS,
+  MAIN_GROUPS,
+} from './filter-fields.ts'
 import {
   GALLERY_RATINGS,
+  GALLERY_VOTES,
   LIST_FILTERS,
-  offered,
+  galleryOffered,
+  type offered,
   SORT_LABELS,
 } from './filter-options.ts'
 import {
@@ -156,11 +163,15 @@ function cycled(
   })
 }
 
+/** The filters of one value with a second side. */
+type SingleKey = 'nota' | 'maior_nota' | 'votos' | 'classificacao' | 'lista'
+type SingleValue = number | string
+
 /** The state of a filter of one value (#3173): `value` on it, or neither. */
 const singleState = (
   search: GallerySearch,
-  key: 'nota' | 'maior_nota',
-  value: number | 'sim',
+  key: SingleKey,
+  value: SingleValue,
 ): TriState =>
   search[key] === value
     ? 'include'
@@ -171,8 +182,8 @@ const singleState = (
 /** The query with that filter at `state` of `value`, and at nothing else. */
 const withSingle = (
   search: GallerySearch,
-  key: 'nota' | 'maior_nota',
-  value?: number | 'sim',
+  key: SingleKey,
+  value?: SingleValue,
   state: TriState = 'none',
 ) =>
   gallerySearch({
@@ -189,7 +200,7 @@ export function listChoices(
   group: QuickGroup,
 ): ExploreChoice[] {
   const state = galleryListState(search)
-  const listed = offered(options)[group]
+  const listed = galleryOffered(options)[group]
   const missing = Object.keys(state[group] ?? {})
     .filter((value) => !listed.some((o) => o.value === value))
     .map((value) => ({ value, label: value }))
@@ -273,6 +284,46 @@ export const ratingChoices = (search: GallerySearch): ExploreChoice[] => [
     }
   }),
 ]
+
+/** One value of a filter of one value, a step of its cycle ahead. */
+function singleChoice(
+  search: GallerySearch,
+  key: SingleKey,
+  value: SingleValue,
+  label: string,
+) {
+  const state = singleState(search, key, value)
+  return {
+    key: String(value),
+    label,
+    on: state === 'include',
+    state,
+    next: withSingle(search, key, value, nextTriState(state)),
+  }
+}
+
+/** Votos no IMDb (#3175): a second tap on a number means fewer than it.
+ * A number of the address that is none of them has a chip too. */
+export const votesChoices = (search: GallerySearch) =>
+  [...new Set([...GALLERY_VOTES, search.votos, search['sem-votos']])]
+    .filter((n) => n !== undefined)
+    .sort((a, b) => a - b)
+    .map((n) => singleChoice(search, 'votos', n, EXPLORE_WORDS.votesOf(n)))
+
+/** Classificação até (#3175): a second tap on one means above it. */
+export const ageRatingChoices = (search: GallerySearch) =>
+  GALLERY_AGE_RATINGS.map((rating) =>
+    singleChoice(
+      search,
+      'classificacao',
+      rating,
+      EXPLORE_WORDS.ageRatingOf(rating),
+    ),
+  )
+
+/** Na minha lista (#3175): a second tap means not on it. */
+export const watchlistChoice = (search: GallerySearch) =>
+  singleChoice(search, 'lista', 'sim', EXPLORE_WORDS.watchlist)
 
 export const seenChoices = (search: GallerySearch): ExploreChoice[] => {
   const { visto: _, ...rest } = search
@@ -368,23 +419,30 @@ export function chipLabel(
       return chips.below(search['sem-nota'] ?? 0)
     case 'votos':
       return chips.votos(search.votos ?? 0)
+    case 'sem-votos':
+      return chips.fewerVotes(search['sem-votos'] ?? 0)
     case 'classificacao':
       return chips.classificacao(search.classificacao ?? 'L')
+    case 'sem-classificacao':
+      return chips.aboveAgeRating(search['sem-classificacao'] ?? 'L')
     case 'oferta':
       return chips.oferta(offersOf(search))
-    case 'ano':
-      return chips.ano[search.ano ?? 'este']
     case 'visto':
       return EXPLORE_WORDS.seenChip(search.visto === 'sim')
     case 'lista_id':
       return EXPLORE_WORDS.filmList
     case 'lista':
+    case 'sem-lista':
       return EXPLORE_WORDS.watchlist
     case 'maior_nota':
     case 'sem-maior_nota':
       return EXPLORE_WORDS.topRated(topRated)
   }
 }
+
+/** Those whose chip is the name struck through; "Nota abaixo de 7" and the
+ * others say what they leave out by themselves. */
+const STRUCK: readonly OtherFilter[] = ['sem-maior_nota', 'sem-lista']
 
 /** Every filter on that is no list's value, each a chip with the query
  * without it (#1102). With the quick chips, Já vi is in the row already
@@ -401,9 +459,7 @@ export const otherChips = (
     return {
       key,
       label: chipLabel(key, search, topRated),
-      // "Nota abaixo de 7" says it by itself.
-      state:
-        key === 'sem-maior_nota' ? ('exclude' as const) : ('single' as const),
+      state: STRUCK.includes(key) ? ('exclude' as const) : ('single' as const),
       without: without as GallerySearch,
     }
   })
@@ -434,10 +490,11 @@ function listChips(
   search: GallerySearch,
 ): ExploreActiveChip[] {
   const state = galleryListState(search)
-  const lists = offered(options)
+  const lists = galleryOffered(options)
   return LIST_GROUPS.flatMap((group) =>
     Object.entries(state[group] ?? {}).map(([value, side]) => {
-      const label = lists[group].find((o) => o.value === value)?.label ?? value
+      const option = lists[group].find((o) => o.value === value)
+      const label = option?.chip ?? option?.label ?? value
       const { [value]: _gone, ...rest } = state[group] ?? {}
       return {
         key: `${group}:${value}`,
@@ -479,7 +536,7 @@ export function quickOver(
   })
 }
 
-/** The quick chips: Gênero, Década, Nota mínima and, for a Pessoa, Onde
+/** The quick chips: Gênero, Ano, Nota mínima and, for a Pessoa, Onde
  * assistir and Já vi. */
 function quickChips(
   options: ExploreOptions,
@@ -505,7 +562,7 @@ function quickChips(
     withAny(search, group, listChoices(options, search, group))
   return [
     chip('genres', words.genre, list('genres'), false),
-    chip('decades', words.decade, list('decades'), false),
+    chip('decades', words.year, list('decades'), false),
     chip('rating', words.quickRating, ratingChoices(search), true),
     ...(marks
       ? [
@@ -637,13 +694,10 @@ export function shelfChoices(
 
 /** The Top 250, with how many it is. */
 export function topRatedChoice(search: GallerySearch, topRated: number) {
-  const state = singleState(search, 'maior_nota', 'sim')
+  const label = EXPLORE_WORDS.topRated(topRated)
   return {
+    ...singleChoice(search, 'maior_nota', 'sim', label),
     key: 'maior_nota',
-    label: EXPLORE_WORDS.topRated(topRated),
-    on: state === 'include',
-    state,
-    next: withSingle(search, 'maior_nota', 'sim', nextTriState(state)),
   }
 }
 
