@@ -1,19 +1,24 @@
-import { SAMPLE_CUE } from '@filmes/finder/subtitle-appearance'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import {
-  APPEARANCE_CHOICES,
+  APPEARANCE_FIELDS,
+  CUSTOMIZE,
+  PADRAO,
+  SAMPLE_CUE,
   SUBTITLE_PRESETS,
+  appearanceChoices,
   appearanceOf,
   presetOf,
+  withChoice,
   type SubtitleAppearance,
 } from '@filmes/finder/subtitle-appearance'
+import { Button } from './ds/button'
 import { Option } from './ds/option'
-import { InlineIcon } from './ds/icons'
-import { SelectField } from './person-parts'
+import { Sheet } from './ds/sheet'
 import { CueArea, CueLine } from './subtitle-cue'
 
 // Você › Reprodução › Aparência da legenda (#2045, map #2041): the same presets and options as the player's Opções
-// (`finder-player-appearance.tsx`), in the page's form, with the line drawn live over a bright and a dark frame.
+// (`finder-player-appearance.tsx`), in the page's form, with the line drawn live over a bright and a dark frame. Personalizar opens them in a sheet, a
+// dialog on the desktop, with the preview over them (#3369).
 
 /** Each field's name in the form (`audioProfileInput`). */
 const NAMES = {
@@ -25,13 +30,22 @@ const NAMES = {
   subtitlePosition: 'legenda-posicao',
 } as const
 
-function SubtitlePreview({ appearance }: { appearance: SubtitleAppearance }) {
+function SubtitlePreview({
+  appearance,
+  className,
+}: {
+  appearance: SubtitleAppearance
+  className: string
+}) {
   return (
     <div
       data-cue-preview
       role="img"
       aria-label={`Prévia da legenda: ${presetOf(appearance)?.label ?? 'Personalizada'}`}
-      className="@container relative aspect-[5/2] w-full max-w-[560px] sm:aspect-video overflow-hidden rounded-md border border-line"
+      className={
+        '@container relative aspect-[5/2] w-full overflow-hidden rounded-md border border-line ' +
+        className
+      }
     >
       <CueArea appearance={appearance}>
         <CueLine appearance={appearance}>{SAMPLE_CUE}</CueLine>
@@ -74,63 +88,107 @@ function Presets({
   )
 }
 
-function customHeight(field: string, position: string) {
-  return field === 'subtitlePosition' && position.endsWith('%')
-    ? [{ value: position, label: position }]
-    : []
+/** Every choice of a look of her own, one open group each: a closed list
+ * would cover the preview as it opens. */
+function Choices({
+  look,
+  choose,
+}: {
+  look: SubtitleAppearance
+  choose: (look: SubtitleAppearance) => void
+}) {
+  return appearanceChoices(look).map(({ field, title, value, options }) => (
+    <fieldset key={field}>
+      <legend className="mb-2 text-title-s">{title}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map(([id, text]) => (
+          <Option
+            key={id}
+            type="radio"
+            name={'escolha-' + NAMES[field]}
+            value={id}
+            checked={id === value}
+            onChange={() => choose(withChoice(look, field, id))}
+          >
+            {text}
+          </Option>
+        ))}
+      </div>
+    </fieldset>
+  ))
 }
 
-/** The preview and the presets, and every choice of a look of her own folded
- * under Personalizar (#2961), all posted with the form. */
+/** The preview and the presets, and every choice of a look of her own in
+ * Personalizar's sheet (#3369), all posted with the form. */
 export function SubtitleAppearanceFields({
   initial,
+  changed,
+  failure,
 }: {
   initial: SubtitleAppearance
+  /** Saves the form: a button's press is no change of a field. */
+  changed: () => void
+  /** The last save failed, said over the page the sheet covers. */
+  failure: ReactNode
 }) {
   const [look, setLook] = useState(() => appearanceOf(initial))
-  // A preset sets every select at once: they start again from it.
-  const [version, setVersion] = useState(0)
+  const [open, setOpen] = useState(false)
   return (
     <div className="flex flex-col gap-3">
-      <SubtitlePreview appearance={look} />
-      <Presets
+      {APPEARANCE_FIELDS.map((field) => (
+        <input
+          key={field}
+          type="hidden"
+          name={NAMES[field]}
+          value={look[field]}
+        />
+      ))}
+      <SubtitlePreview
         appearance={look}
-        choose={(values) => {
-          setLook(values)
-          setVersion((v) => v + 1)
-        }}
+        className="max-w-[560px] sm:aspect-video"
       />
-      <details className="group">
-        {/* As in the player's Aparência da legenda (#2052). */}
-        <summary className="flex min-h-control cursor-pointer list-none items-center gap-2 py-2 text-control-s">
-          Personalizar
-          <InlineIcon
-            name="chevron"
-            className="size-5 transition-transform group-open:rotate-180"
+      <Presets appearance={look} choose={setLook} />
+      <Button
+        type="button"
+        variant="secondary"
+        className="self-start"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        {CUSTOMIZE.open}
+      </Button>
+      <Sheet
+        open={open}
+        onClose={() => setOpen(false)}
+        size="center"
+        title={CUSTOMIZE.title}
+        action={
+          <Button
+            type="button"
+            variant="quiet"
+            onClick={() => {
+              setLook(PADRAO)
+              changed()
+            }}
+          >
+            {CUSTOMIZE.undo}
+          </Button>
+        }
+        footer={open && failure}
+      >
+        <div className="flex h-full flex-col gap-4">
+          {/* Low on a phone held sideways, where the choices need the room. */}
+          <SubtitlePreview
+            appearance={look}
+            className="max-h-[32dvh] shrink-0"
           />
-        </summary>
-        <div className="mt-2 grid gap-3 sm:grid-cols-2">
-          {APPEARANCE_CHOICES.map(([field, label, options]) => (
-            <SelectField
-              key={`${field}-${version}`}
-              name={NAMES[field]}
-              label={label}
-              options={[
-                ...options.map(([value, text]) => ({ value, label: text })),
-                ...customHeight(field, look.subtitlePosition),
-              ]}
-              defaultValue={String(look[field])}
-              onChange={({ value }) =>
-                setLook((current) => ({
-                  ...current,
-                  [field]:
-                    field === 'subtitleBackground' ? Number(value) : value,
-                }))
-              }
-            />
-          ))}
+          {/* Its own scroll, so nothing that takes the focus goes under the
+              preview. */}
+          <div className="-mx-4 -mb-4 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-4 pb-4">
+            <Choices look={look} choose={setLook} />
+          </div>
         </div>
-      </details>
+      </Sheet>
     </div>
   )
 }

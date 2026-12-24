@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, userEvent, waitFor, within } from 'storybook/test'
 import { PlaybackSettings } from '../audio-profile-page'
 import { onScreen } from './screen.fixture'
 import { PLAYBACK_PROFILE } from './shared-household.fixture'
@@ -17,3 +18,52 @@ export default {
 } satisfies Meta<typeof PlaybackSettings>
 
 export const Web: StoryObj<typeof PlaybackSettings> = {}
+
+const preview = (inside: HTMLElement) =>
+  within(inside).getByRole('img', { name: /^Prévia da legenda/ })
+const cueSize = (picture: HTMLElement) =>
+  Number.parseFloat(
+    getComputedStyle(picture.querySelector('[data-cue]')!).fontSize,
+  )
+
+/** Personalizar (#3369): a sheet on the phone, a dialog on the desktop. The
+ * preview keeps its place while the choices scroll under it, and each one
+ * changes it at once. */
+export const Customize: StoryObj<typeof PlaybackSettings> = {
+  parameters: { axe: true, tapTargets: true },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: 'Personalizar' }),
+    )
+    const dialog = await within(document.body).findByRole('dialog', {
+      name: 'Personalizar legenda',
+    })
+    const sheet = within(dialog)
+    const picture = preview(dialog)
+    await waitFor(() => expect(picture).toBeVisible())
+    const medium = cueSize(picture)
+    const choose = (name: string) =>
+      userEvent.click(sheet.getByRole('radio', { name }))
+    await choose('Muito pequena')
+    // Told apart at a glance: a quarter smaller, and still readable.
+    await expect(cueSize(picture)).toBeCloseTo(medium * 0.75, 0)
+    await choose('Muito grande')
+    await expect(cueSize(picture)).toBeGreaterThanOrEqual(27)
+    await choose('Amarela')
+    await expect(picture.querySelector('[data-cue]')).toHaveStyle({
+      color: 'rgb(255, 235, 59)',
+    })
+    const before = picture.getBoundingClientRect().top
+    const last = sheet.getByRole('radio', { name: 'No alto' })
+    last.scrollIntoView({ block: 'end' })
+    await expect(picture.getBoundingClientRect().top).toBe(before)
+    await expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      window.innerHeight,
+    )
+    await userEvent.click(
+      sheet.getByRole('button', { name: 'Voltar ao Padrão' }),
+    )
+    await expect(picture).toHaveAccessibleName('Prévia da legenda: Padrão')
+    await expect(cueSize(picture)).toBeCloseTo(medium, 0)
+  },
+}

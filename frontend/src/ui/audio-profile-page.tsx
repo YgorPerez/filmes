@@ -51,7 +51,7 @@ export function PlaybackSettings({
       {({ person, profile: values }, title) => (
         <>
           <PreferencesForm key={person} person={person} label={title}>
-            {(changed) => (
+            {(changed, failure) => (
               <Halves
                 className="gap-section"
                 left={
@@ -66,7 +66,11 @@ export function PlaybackSettings({
                       id="aparencia-da-legenda"
                       title="Aparência da legenda"
                     >
-                      <SubtitleAppearanceFields initial={values} />
+                      <SubtitleAppearanceFields
+                        initial={values}
+                        changed={changed}
+                        failure={failure}
+                      />
                     </Panel>
                     <VideoSection values={values} other={other} />
                     <EpisodeSection values={values} />

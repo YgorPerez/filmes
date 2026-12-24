@@ -52,6 +52,7 @@ export function ProfileSections({
         <PlaybackSettings
           person={data.person}
           playback={data.playback}
+          television={props.television}
           save={change}
         />
       ) : (
