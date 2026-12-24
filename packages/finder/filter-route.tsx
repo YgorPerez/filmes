@@ -235,6 +235,7 @@ function FilterRoute({
         profile={profile}
         television={device.television}
         unlock={client.unlock}
+        backToPicker
         cancel={() => leave(draft.filters)}
         done={() => leave(next)}
       />

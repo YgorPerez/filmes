@@ -5,7 +5,13 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { ScrollView, Text, TVFocusGuideView, View } from 'react-native'
+import {
+  ScrollView,
+  Text,
+  TVFocusGuideView,
+  View,
+  type ScrollViewInstance,
+} from 'react-native'
 import type { FacetValue } from './filter-facets'
 import {
   FILTER_LAYOUT_WORDS,
@@ -111,7 +117,7 @@ export function FilterLine({ title, television, ref, ...props }: LineProps) {
         onAll={television ? undefined : more?.open}
       />
       <View ref={line} style={bleed(television)}>
-        <Row television={television}>
+        <Row television={television} atEnd={television && more?.preferred}>
           {shown.map(({ value, label, state }, i) => (
             <View key={value} ref={chip(value)} collapsable={false}>
               <TriSeat
@@ -151,13 +157,26 @@ const bleed = (television: boolean) => ({
  * it, and comes back to the chip it left. */
 function Row({
   television,
+  atEnd,
   children,
 }: {
   television: boolean
+  /** Opens scrolled to its last chip, the one that takes the focus: the
+   * focus a page opens with does not scroll the line by itself. */
+  atEnd?: boolean
   children: ReactNode
 }) {
+  const scroll = useRef<ScrollViewInstance>(null)
+  const moved = useRef(false)
   const chips = (
     <ScrollView
+      ref={scroll}
+      onContentSizeChange={() => {
+        // Once: from then on she moves it.
+        if (!atEnd || moved.current) return
+        moved.current = true
+        scroll.current?.scrollToEnd({ animated: false })
+      }}
       horizontal
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
