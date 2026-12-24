@@ -85,6 +85,7 @@ import { inSettings } from './you-words'
 import { useKeptPages } from './use-kept-pages'
 import { useReports } from './use-reports'
 import { connectionBack } from './connection'
+import { losesNothing } from './update-restart'
 import { useScreen } from './use-screen'
 import { type ThemePreference } from './viewer-theme'
 import {
@@ -447,9 +448,9 @@ export function useApp() {
     )
     return () => listener.remove()
   }, [])
-  useEffect(() => {
-    device.updateScreen(['menu', 'about'].includes(screen.kind))
-  }, [screen.kind])
+  const canRestart =
+    losesNothing(screen) && invitation.start === null && !playbackTerms.asking
+  useEffect(() => device.updateScreen(canRestart), [canRestart])
   useEffect(() => {
     if (device.television) {
       void open(() => client.startPhone(), LAUNCH)
