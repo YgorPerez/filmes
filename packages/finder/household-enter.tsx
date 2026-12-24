@@ -311,11 +311,29 @@ function HouseholdLink({
   )
 }
 
-export const LinkQr = ({ qr }: { qr: string }) => (
-  <Image
-    source={{ uri: qr }}
-    accessible
-    accessibilityLabel={WORDS.linkImage}
-    className="h-[240px] w-[240px] self-center rounded-md"
-  />
-)
+/** Blank while the app is not the one in front: Recents draws the live page, not
+ * the picture `SecretScreen.kt` keeps the link out of (#3202). */
+export function LinkQr({ qr }: { qr: string }) {
+  const [front, setFront] = useState(true)
+  useEffect(() => {
+    const listeners = [
+      AppState.addEventListener('blur', () => setFront(false)),
+      AppState.addEventListener('focus', () => setFront(true)),
+    ]
+    return () => {
+      for (const listener of listeners) listener.remove()
+    }
+  }, [])
+  return (
+    <View className="h-[240px] w-[240px] self-center overflow-hidden rounded-md bg-raised">
+      {front && (
+        <Image
+          source={{ uri: qr }}
+          accessible
+          accessibilityLabel={WORDS.linkImage}
+          className="h-full w-full"
+        />
+      )}
+    </View>
+  )
+}
