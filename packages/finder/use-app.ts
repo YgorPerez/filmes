@@ -735,21 +735,6 @@ export function useApp() {
     setSelected(undefined)
     showShelf(returnToShelf(shelfShell))
   }
-  // Início on the phone's remote (#3036): the native side has left the player
-  // and what was open over the page.
-  const remoteHome = useEffectEvent(() => {
-    invitation.exit()
-    playbackTerms.decline()
-    // A page that did not open (#3170) may have no shell to go home to.
-    if (screen.kind === 'error') leaveUnopened()
-    else goHome()
-  })
-  useEffect(() => {
-    const listener = DeviceEventEmitter.addListener('FinderRemoteHome', () =>
-      remoteHome(),
-    )
-    return () => listener.remove()
-  }, [])
   useTitlesFromPhones(shelfShell, (body, own) =>
     (own ? watch : openPlayer)(body),
   )
@@ -803,6 +788,21 @@ export function useApp() {
       { ...LAUNCH, shelves: !device.television },
     )
   }
+  // Início on the phone's remote (#3036): the native side has left the player
+  // and what was open over the page.
+  const remoteHome = useEffectEvent(() => {
+    invitation.exit()
+    playbackTerms.decline()
+    // A page that did not open (#3170) may have no shell to go home to.
+    if (screen.kind === 'error' && !shelfShell) returnHome()
+    else goHome()
+  })
+  useEffect(() => {
+    const listener = DeviceEventEmitter.addListener('FinderRemoteHome', () =>
+      remoteHome(),
+    )
+    return () => listener.remove()
+  }, [])
   // The router holds the path of the page she sees (#2755): her pages here
   // write it, a link's too (incoming-link.ts).
   const router = useRouter()

@@ -347,7 +347,7 @@ await test('without a QR the TV still opens on the password, and says so', async
 await test('a server that says nothing about the QR leaves time for the password in the page limit', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let asked = 0
-  let answer = (_: object) => undefined as void
+  let answer: ((codigo: object) => void) | undefined
   const client = finderClient((action) => {
     assert.equal(action, 'codigo')
     asked++
@@ -357,7 +357,7 @@ await test('a server that says nothing about the QR leaves time for the password
   t.mock.timers.tick(PAGE_LIMIT_MS / 2)
   assert.deepEqual(await entrance, { kind: 'login', from: 'pair', noQr: true })
   // Asking makes a code: the late one is hers, and nothing asks again.
-  answer({ code: 'ABCDEFGH', url: 'https://finder.example/tv', qr: 'qr' })
+  answer?.({ code: 'ABCDEFGH', url: 'https://finder.example/tv', qr: 'qr' })
   assert.equal((await client.entrance({ kind: 'login' })).kind, 'pair')
   assert.equal(asked, 1)
 })
