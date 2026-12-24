@@ -9,10 +9,11 @@ name: Finder client
       - 'frontend/src/ui/ds/tokens.css'
       - '.github/scripts/run-tests.ts'
       - '.github/workflows/finder.yml'
-  # A push to master or a spec saves the Gradle cache there, which a PR into
-  # that branch can read: GitHub lets a PR read only its own and its base's.
+  # A push to master saves the caches every PR reads. Not one to a spec: its
+  # own PR runs the same commit, and each branch's 2 GB of Gradle pushed the
+  # others out of the repository's 10 GB.
   push:
-    branches: [master, 'spec/**']
+    branches: [master]
     paths:
       - 'packages/finder/**'
       # The site's files the app's tests compare it with.
@@ -34,53 +35,111 @@ jobs:
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Maven Central throttles GitHub's runners (429) when many PRs build at
-    # once: retry with backoff, and download little thanks to the cache.
     env:
-      GRADLE_OPTS: >-
-        -Dorg.gradle.internal.repository.max.retries=5
-        -Dorg.gradle.internal.repository.initial.backoff=2000
       TEST_BASE: ${{ (github.base_ref || inputs.base) && format('origin/{0}', github.base_ref || inputs.base) || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      # ~/.gradle (dependencies and the wrapper), keyed by the build files.
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: pnpm install --frozen-lockfile
-      # The torrent engine (#1937): Go and NDK r27 build it, and the cache
-      # keeps it until its build script or bridge changes.
-      - uses: actions/cache@v4
-        with:
-          path: packages/finder/modules/finder-device/android/build/generated/engine
-          key: torrent-engine-${{ hashFiles('packages/finder/modules/finder-device/android/engine/**') }}
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.27.5'
-          cache: false
-      - name: NDK r27
-        run: ls -d "$ANDROID_HOME"/ndk/27.* || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.1.12297006' > /dev/null
       # A failing test runs again alone, and a flaky one gets an issue
       # (#2999), as in `pr.yml`.
       - run: >-
           node .github/scripts/run-tests.ts node --folder packages/finder
           --name packages/finder --base "$TEST_BASE" --out settled/finder.json
       - run: pnpm --filter @filmes/finder typecheck
+
+      # The rest of the job proves the native app, some 20 minutes of Gradle.
+      # The runtime version says what the APK compiles or carries
+      # (`packages/finder/fingerprint.config.cjs`, #2867); with it, the key has
+      # what else the Kotlin tests read. A key that is there was green already.
+      - name: What the native app is made of
+        id: native
+        working-directory: packages/finder
+        run: |
+          RUNTIME=$(pnpm exec expo-updates runtimeversion:resolve --platform android | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion ?? "")')
+          [ -n "$RUNTIME" ] || { echo "::error::No runtime version."; exit 1; }
+          mkdir -p "$RUNNER_TEMP/native-green"
+          echo "$GITHUB_SHA" > "$RUNNER_TEMP/native-green/commit"
+          echo "runtime=$RUNTIME" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: green
+        with:
+          path: ${{ runner.temp }}/native-green
+          key: native-green-${{ steps.native.outputs.runtime }}-${{ hashFiles('packages/finder/modules/*/android/src/test/**', 'packages/finder/*-golden.json', '.github/workflows/finder.yml') }}
+          lookup-only: true
+      # Without the APK's build, this proves that the app's JS still bundles.
+      - name: The app's JS
+        if: steps.green.outputs.cache-hit == 'true'
+        working-directory: packages/finder
+        run: pnpm exec expo export --platform android --output-dir "$RUNNER_TEMP/bundle"
+
+      - uses: actions/setup-java@v4
+        if: steps.green.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      # ~/.gradle (dependencies, the wrapper and the build cache).
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.green.outputs.cache-hit != 'true'
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+      # The torrent engine (#1937): Go and NDK r27 build it, and the cache
+      # keeps it until its build script or bridge changes.
+      - uses: actions/cache@v4
+        if: steps.green.outputs.cache-hit != 'true'
+        with:
+          path: packages/finder/modules/finder-device/android/build/generated/engine
+          key: torrent-engine-${{ hashFiles('packages/finder/modules/finder-device/android/engine/**') }}
+      - uses: actions/setup-go@v5
+        if: steps.green.outputs.cache-hit != 'true'
+        with:
+          go-version: '1.27.5'
+          cache: false
+      # React Native's C++, which Gradle's own cache does not keep.
+      - uses: actions/cache@v4
+        if: steps.green.outputs.cache-hit != 'true'
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ccache-
+      - name: NDK r27 and ccache
+        if: steps.green.outputs.cache-hit != 'true'
+        run: |
+          ls -d "$ANDROID_HOME"/ndk/27.* || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;27.1.12297006' > /dev/null
+          sudo apt-get install -y --no-install-recommends ccache > /dev/null
       # `expo prebuild --clean` writes android/ (ADR 0019), then Gradle builds
       # the debug APK and runs the module's Kotlin tests.
-      - run: >-
-          node .github/scripts/run-tests.ts android --base "$TEST_BASE"
-          --out settled/android.json
+      - name: The APK and the Kotlin tests
+        if: steps.green.outputs.cache-hit != 'true'
+        # Maven Central throttles GitHub's runners (429) when many PRs build at
+        # once: retry with backoff, and download little thanks to the cache.
+        env:
+          GRADLE_OPTS: >-
+            -Dorg.gradle.caching=true
+            -Dorg.gradle.internal.repository.max.retries=5
+            -Dorg.gradle.internal.repository.initial.backoff=2000
+          CMAKE_C_COMPILER_LAUNCHER: ccache
+          CMAKE_CXX_COMPILER_LAUNCHER: ccache
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          # Each runner installs the NDK again, so the compiler's date, which
+          # ccache checks by default, is always new.
+          CCACHE_COMPILERCHECK: content
+          CCACHE_MAXSIZE: 1G
+          CCACHE_PCH_EXTSUM: 'true'
+          CCACHE_SLOPPINESS: pch_defines,time_macros
+        run: |
+          node .github/scripts/run-tests.ts android --base "$TEST_BASE" --out settled/android.json
+          ccache --show-stats
+      - uses: actions/cache/save@v4
+        if: steps.green.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/native-green
+          key: ${{ steps.green.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
