@@ -19,6 +19,8 @@ fun Context.isTelevision() =
 class LiveSocket(
     private val store: FinderStore,
     private val factory: WebSocket.Factory = http,
+    /** Asks the site whether this device is still in its Casa, and takes it out only if the site says so (#3373). */
+    private val confirm: (String) -> Unit = { FinderRequests(http, store).confirmAccess(it) },
     private val receive: (JSONObject) -> Unit
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -62,8 +64,11 @@ class LiveSocket(
                 }
             }
 
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) =
-                ended(webSocket, code == 1008, code)
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                // The server closes with this code for more than a device taken out: the site has the last word.
+                if (code == REVOKED && socket === webSocket) confirm(token)
+                ended(webSocket, code == REVOKED, code)
+            }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 val status = response?.code
                 if (status != null) store.revokeIfRejected(token, status)
@@ -88,6 +93,7 @@ class LiveSocket(
 
     companion object {
         /** The server's close codes for them (packages/finder/live.ts). */
+        private const val REVOKED = 1008
         private const val FORGOTTEN = 4001
         private const val TAKEN = 4002
         val http = OkHttpClient.Builder().followRedirects(false).pingInterval(20, TimeUnit.SECONDS).build()

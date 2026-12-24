@@ -63,6 +63,11 @@ export type BackStep<S> =
 /** Pages before she is in, which Back leaves behind once she is. */
 const OUTSIDE = new Set(['login', 'profiles', 'pair'])
 
+/** Whether a device the Casa took out leaves this page (#3373): every one but
+ * the way in and Downloads, whose files stay on the phone (ADR 0014). */
+export const leavesWithCasa = (kind: string) =>
+  !['login', 'pair', 'downloads'].includes(kind)
+
 /** What Back does on a screen; `shell`: her shelves are open behind it. */
 export function backStep<S extends BackScreen>(
   screen: S,

@@ -26,6 +26,7 @@ import type { Profile } from './client'
 import type { playerEpisodes } from './player-options'
 import type { SourceDetail, TorrentReason } from './source-details'
 import {
+  LEFT_HOUSEHOLD,
   POSITION_FAILURE,
   httpFailure,
   recoveryKind,
@@ -889,6 +890,13 @@ class TorrentOnly extends Error {
     super('torrent_only')
   }
 }
+/** The Casa took this browser, or this Conta, out of it (#3373): the server
+ * says so. No other failure of a save means it. */
+class LeftHousehold extends Error {
+  constructor() {
+    super('left')
+  }
+}
 /** Who plays has not accepted the Termos de reprodução in force (#2611):
  * the page asks them, and the same play starts once she accepts. */
 class TermsRequired extends Error {
@@ -1039,7 +1047,13 @@ async function post(
     if (code === 'no_source') throw new NoSource(tried, status)
     throw new PlaybackProblem(code, tried, status)
   }
-  if (!response.ok) throw new Error('Playback request failed')
+  if (!response.ok) {
+    const reason =
+      response.status === 401 &&
+      ((await response.json().catch(() => null)) as { error?: string } | null)
+    if (reason && reason.error === 'left') throw new LeftHousehold()
+    throw new Error('Playback request failed')
+  }
   return response
 }
 
@@ -1213,6 +1227,7 @@ function checkpointWriter(
   props: FilmPlayerProps,
   initial: Checkpoint,
   finish: (done: boolean) => void,
+  left: () => void,
 ) {
   let saved = initial
   let pending: (Sample & { checkpoint: string }) | undefined
@@ -1240,7 +1255,8 @@ function checkpointWriter(
       saved = { ...result, completed: sample.completed }
       failed = undefined
       if (props.episode) finish(sample.completed)
-    } catch {
+    } catch (error) {
+      if (error instanceof LeftHousehold) return left()
       if (pending !== writing) return
       failed = writing
     }
@@ -1280,22 +1296,26 @@ function useCheckpoint(props: FilmPlayerProps) {
   // Started from the beginning after the saved position could not be read
   // (#2092): this play reads and writes no position, so the saved one stays.
   const unsaved = useRef(false)
-  async function restore() {
+  /** `left`: the Casa took her out, now or at a save of this play. */
+  async function restore(left: () => void) {
     if (write.current || unsaved.current) return
     const saved = await post(props, 'posicao', {})
     const current = (await saved.json()) as Checkpoint
     position.current = localPosition(props, current) / 1000
-    write.current = checkpointWriter(props, current, setFinished)
+    write.current = checkpointWriter(props, current, setFinished, left)
   }
   /** A play from the kept link starts where this browser stopped (#2889).
    * Gives what reads the server's position meanwhile, and goes to it when
    * another device moved it. */
-  function startHere(live: () => HTMLVideoElement | undefined) {
+  function startHere(
+    live: () => HTMLVideoElement | undefined,
+    left: () => void,
+  ) {
     const at = devicePosition(props) / 1000
     position.current = at
     return async () => {
       if (write.current) return
-      await restore()
+      await restore(left)
       const video = live()
       const now = video?.currentTime ?? at
       const moved =
@@ -1349,8 +1369,6 @@ type Failure = {
   /** The server refuses this play on purpose: nothing broke. */
   refused?: boolean
   message?: string
-  /** The code and HTTP status under the message (#2147). */
-  details?: string
   /** What the screen offers besides (#2092). */
   actions?: RecoveryAction[]
   discoverAgain?: boolean
@@ -1422,14 +1440,13 @@ function failureOf(
         : 'app_error'
   const answered = error instanceof PlaybackProblem || error instanceof NoSource
   const status = answered ? error.status : undefined
-  const { message, actions, details, kind } = resolverRecovery(code, {
+  const { message, actions, kind } = resolverRecovery(code, {
     episode: Boolean(props.episode),
     from,
     tried: (answered ? error.tried : 0) + (mediaFailed ? 1 : 0),
     others: (source?.sources.length ?? 0) > 1,
-    status,
   })
-  console.warn('Playback failed', details)
+  console.warn('Playback failed', code, status)
   // Files this browser could not open may still play in the app (#2577);
   // a refusal, a missing title or a missing audio has nothing to gain there.
   const offer = kind === 'file' ? nativeOffer(props) : {}
@@ -1440,7 +1457,6 @@ function failureOf(
     refused: refuses(error),
     message,
     actions,
-    details,
     ...offer,
   }
 }
@@ -2176,13 +2192,31 @@ function useSource(
     if (offer?.offer.status === 'searching') declineLanguage()
     else declined.current = true
   }
+  /** The Casa took her out: the film ends, and says why. */
+  function leftCasa() {
+    replaying.current = false
+    held.current = undefined
+    controller.current?.abort()
+    stopSeeking()
+    revision.current++
+    forgetLink(browserStorage(), key)
+    setPending(false)
+    setRecovering('')
+    setSource(undefined)
+    fail({
+      mediaFailed: false,
+      refused: true,
+      ...(props.shared ? LEFT_HOUSEHOLD.browser : LEFT_HOUSEHOLD.account),
+    })
+  }
   /** Where she stopped, then the source; a failed read keeps the source
    * and waits for her choice, and nothing saved is touched. */
   async function resume(chosen: Source, quality: number, version: number) {
     try {
-      await restore()
-    } catch {
+      await restore(leftCasa)
+    } catch (error) {
       if (version !== revision.current) return
+      if (error instanceof LeftHousehold) return leftCasa()
       held.current = { chosen, quality }
       // From here the wait is hers.
       timer.drop()
@@ -2223,7 +2257,7 @@ function useSource(
     replaying.current = true
     listed.current = kept
     const shown = engine.reopen(kept)
-    const readPosition = startHere(live)
+    const readPosition = startHere(live, leftCasa)
     show(shown, quality)
     window.setTimeout(
       () => {
@@ -2256,7 +2290,13 @@ function useSource(
       relist(shown, shown.sourceDetails ?? [], answer, fileId)
       setSource((now) => now && { ...now, ...around(answer, fileId) })
     }
-    void untilAnswered(readPosition, current)
+    void untilAnswered(
+      readPosition,
+      current,
+      (error) => !(error instanceof LeftHousehold),
+    ).catch(() => {
+      if (current()) leftCasa()
+    })
     void untilAnswered(confirm, current, serverAway).catch((error: unknown) => {
       if (current()) stop(error)
     })

@@ -1,4 +1,5 @@
 import { installationOf } from './server-env'
+import { accessChanged } from '../../server/access-changes'
 import { viewingGrants } from '../../server/viewing-grants'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
 import { makeRoom } from './shared-browsers'
@@ -1042,7 +1043,10 @@ const isKeyAction = (action: HouseholdAction): action is KeyAction =>
  * #2650). */
 async function deletedHousehold(engine: Engine, household: string, as: As) {
   const done = await engine.run(deleteHousehold({ household }), as)
-  if (done.exitCode === 0) forgetHouseholdSubtitles(household)
+  if (done.exitCode === 0) {
+    forgetHouseholdSubtitles(household)
+    accessChanged(household)
+  }
   return done
 }
 
@@ -1886,6 +1890,7 @@ export async function tvAction(
       { owner: poster.person },
     )
     if (cleaned.exitCode !== 0) return destination('/tv?erro=casa')
+    accessChanged(household)
     return destination(
       householdTechnicalPath(household) +
         (cleaned.output.disconnected ? '&feito=limpos' : ''),
@@ -1895,6 +1900,7 @@ export async function tvAction(
     const result = await engine.run(revokeTv(household, device), {
       owner: poster.person,
     })
+    if (result.exitCode === 0) accessChanged(household)
     return destination(
       result.exitCode === 0
         ? householdTechnicalPath(household) + '&feito=desconectada'
@@ -4184,10 +4190,20 @@ async function reportPosition(
     chooser,
     progress.duration,
   )
-  return result(
-    await engine.run(report, owner ? { owner: owner.person } : undefined),
+  const saved = await engine.run(
+    report,
+    owner ? { owner: owner.person } : undefined,
   )
+  return leftHousehold(saved) ? response({ error: 'left' }, 401) : result(saved)
 }
+
+/** Whether the Casa itself refused, having taken out who asks (#3373). A
+ * session a restart forgot never gets here: its 401 says nothing of the
+ * Casa, and the film goes on. */
+const leftHousehold = (done: Outcome<unknown>) =>
+  done.exitCode !== 0 &&
+  (done.output.error.code === 'unknown_household' ||
+    done.output.error.reason === 'household_access_ended')
 
 async function watchEpisode(
   engine: Engine,
@@ -4957,6 +4973,7 @@ export async function serveHouseholdLogin(request: Request, action: string) {
       setHouseholdLogin(household, identifier, password),
       { owner: owner.person },
     )
+    if (saved.exitCode === 0) accessChanged(household)
     return sharedRedirect(
       householdTechnicalPath(household) +
         (saved.exitCode === 0 ? '&feito=acesso' : '&erro=acesso'),

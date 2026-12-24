@@ -57,7 +57,7 @@ internal class PlayerLoading(context: Context, client: OkHttpClient) : FrameLayo
         setTextColor(token(R.color.finder_fg))
         fontFeatureSettings = "tnum"
     }
-    /** The failure code and HTTP status (#2147). */
+    /** What else a failure says, in words: never its code (#3373). */
     private val details = SteadyText(context).apply {
         typeface = cinemaFont("archivo-regular")
         textToken(if (tv) R.dimen.finder_text_body_l else R.dimen.finder_text_body_m)
