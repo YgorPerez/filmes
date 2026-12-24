@@ -4,14 +4,15 @@ import { MODEL } from '../billboard.fixture'
 import { SessionEditScreen } from '../new-session'
 import { onScreen } from './screen.fixture'
 import {
+  LISTS,
   MOODS,
   OPEN_SESSION,
   PEOPLE,
   POPULAR_TAGS,
 } from './session-samples.fixture'
 
-// `/sessoes/$sessao/pedido`, Editar o pedido on Pedir filme's one screen
-// (#2980): tonight's request, with Bruno and Iara as Presentes.
+// `/sessoes/$sessao/pedido`, Editar o pedido on O que assistir?'s screen
+// (#2980, #3191): tonight's request, with Bruno and Iara as Presentes.
 
 export default {
   title: 'Screens/EditarPedido',
@@ -34,23 +35,25 @@ export default {
       ours: { household: null, offered: null },
       sliders: MODEL.panelSliders,
       popularTags: POPULAR_TAGS,
+      lists: LISTS,
       kind: 'film',
     },
   },
 } satisfies Meta<typeof SessionEditScreen>
 
 export const Web: StoryObj<typeof SessionEditScreen> = {
-  // Its Combobox draws its parts on demand (`ds/combobox.tsx`): the story
-  // ends once they are in (hidden ones too), or they arrive while the next story draws.
   play: async ({ canvasElement }) => {
+    const page = within(canvasElement)
     await waitFor(() =>
-      expect(canvasElement.querySelectorAll('[role=combobox]')).toHaveLength(2),
+      expect(page.getByText('Nada mudou ainda.')).toBeVisible(),
     )
+    await expect(
+      page.getByRole('button', { name: /^Limites .*nota 7\+/u }),
+    ).toBeVisible()
   },
 }
 
-/** One tap on another time: the bar says what goes in and what goes out,
- * and Mais ajustes, untouched, what the request already had. */
+/** One tap on another time: the bar says what goes in and what goes out. */
 export const Changed: StoryObj<typeof SessionEditScreen> = {
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
@@ -61,29 +64,20 @@ export const Changed: StoryObj<typeof SessionEditScreen> = {
     await waitFor(() =>
       expect(page.getByText('Entra: até 1h30. Sai: até 2h05.')).toBeVisible(),
     )
-    await userEvent.click(page.getByText('Mais ajustes'))
-    await expect(page.getByText('1 ajuste')).toBeVisible()
-    await expect(
-      page.getByText('ninguém viu · nota 7+', { exact: false }),
-    ).toBeVisible()
-    await waitFor(() =>
-      expect(canvasElement.querySelectorAll('[role=combobox]')).toHaveLength(2),
-    )
   },
 }
 
-/** Refused for a field inside Mais ajustes: it opens on it. */
+/** Refused for a field of a row: its page opens on it. */
 export const Refused: StoryObj<typeof SessionEditScreen> = {
   args: { refusal: 'quantos' },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement)
-    await waitFor(() =>
-      expect(page.getByLabelText(/^Quantos filmes/u)).toHaveFocus(),
+    const tuning = within(
+      await page.findByRole('dialog', { name: 'Ajuste fino da lista' }),
     )
-    const group = page.getByRole('region', { name: 'Como o grupo escolhe' })
-    await expect(within(group).getByRole('alert')).toBeVisible()
     await waitFor(() =>
-      expect(canvasElement.querySelectorAll('[role=combobox]')).toHaveLength(2),
+      expect(tuning.getByLabelText(/^Quantos títulos/u)).toHaveFocus(),
     )
+    await expect(tuning.getByRole('alert')).toBeVisible()
   },
 }

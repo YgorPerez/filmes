@@ -774,7 +774,7 @@ export const JOIN_CODE = {
   preview: {
     title: 'Tem um código de Sessão?',
     description:
-      'Digite as 6 letras e números do Cartaz e entre na Sessão para votar no filme da noite, sem conta.',
+      'Digite as 6 letras e números do Cartaz e entre na Sessão para votar no que ver, sem conta.',
   },
   lead: 'Digite as 6 letras e números que quem abriu a Sessão vê no Cartaz, junto do QR. Maiúscula ou minúscula, tanto faz.',
   label: 'Código da Sessão',
@@ -894,11 +894,11 @@ export const RATINGS = {
       : `${notas(n)}, contando as que ainda não foram salvas`,
   bar: 'Suas Notas desta vez',
   /** The goal reached: the card waits behind "Continuar dando notas". */
-  goal: (goal: number) => `${goal} Notas. Já dá para pedir filme.`,
+  goal: (goal: number) => `${goal} Notas. Já dá para perguntar o que assistir.`,
   goalLead:
     'Toque em Pronto para gravar as que faltam. Quanto mais Notas, melhor a escolha.',
   more: 'Continuar dando notas',
-  ask: 'Pedir filme',
+  ask: 'O que assistir?',
   draft: 'Ainda não salvas',
   remove: (title: string) => `Tirar a Nota de ${title}`,
   removeLabel: 'Tirar',
@@ -913,7 +913,7 @@ export const RATINGS = {
       ? 'Nada novo: você já tinha essas Notas.'
       : `${notas(n)} salva${n === 1 ? '' : 's'} no seu gosto.`,
   /** After Pronto, in the hand note. */
-  writtenNext: 'Pronto. Já dá para pedir filme.',
+  writtenNext: 'Pronto. Já dá para perguntar o que assistir.',
   moreRatings: 'Dar mais notas',
   /** The search under the card. */
   searchLead: 'Busque pelo título e dê nota direto.',

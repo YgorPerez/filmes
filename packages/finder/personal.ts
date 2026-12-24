@@ -469,7 +469,7 @@ export function personalClient(request: Request, origin = '') {
       )
       return 'same' in view ? null : view
     },
-    /** Her Voto, her Hoje é este or her Pedir filme, as herself (#2172). */
+    /** Her Voto, her Hoje é este or her O que assistir?, as herself (#2172). */
     async sessionAct(this: void, action: SessionAction, body: object) {
       const done = (await request('conta', {
         op: 'agir',

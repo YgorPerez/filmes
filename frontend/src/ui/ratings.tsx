@@ -618,7 +618,7 @@ function Rating(props: RatingProps) {
       />
       {!current && <RatingModeLink />}
       {/* After Pronto, with nothing left to send, the bar goes: its
-          button would be a second velvet one next to "Pedir filme"
+          button would be a second velvet one next to "O que assistir?"
           (#274). */}
       {!(written !== undefined && !sitting.more && rated0(draft)) && (
         <RatingBar

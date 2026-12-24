@@ -918,7 +918,7 @@ export function useApp() {
   const preference =
     viewer && (savedThemes[viewer.person] ?? viewer.playbackProfile?.theme)
   const phone = !!tab && !device.television
-  /** Pedir filme, back to `back`. */
+  /** O que assistir?, back to `back`. */
   function ask(back: ShelfScreen, picks?: Picks) {
     void open(
       async () => ({
@@ -964,7 +964,7 @@ export function useApp() {
       },
     }
   }
-  /** Pedir filme for more like the title of `screen`. */
+  /** O que assistir? for more like the title of `screen`. */
   const askSimilar = (screen: ShelfScreen, film: Film) =>
     ask(screen, similarPicks(film))
   /** A title with no card to bring its name: the page itself says it. `from`:

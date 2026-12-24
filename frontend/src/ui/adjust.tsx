@@ -41,6 +41,7 @@ import { InlineIcon as Icon, InlineIcon } from './ds/icons'
 import type { ChosenFilm } from './film-lookup'
 import { QuickMenu, type Choice } from './gallery'
 import { FinderCardSkeleton } from './ds/finder-card'
+import { Skeleton } from './ds/skeleton'
 import {
   Carousel,
   CarouselContent,
@@ -54,10 +55,10 @@ import { DJ_PANEL, stepOfMood, capitalized } from './household-settings'
 import { AppLink, Button } from './ds/button'
 import { formButtonClass } from './ds/button-class'
 
-// The list filters of Pedir filme and Editar o pedido (#1531, map #1503): the Galeria's filter groups, each in a step
+// The list filters of O que assistir? and Editar o pedido (#1531, map #1503): the Galeria's filter groups, each in a step
 // of its own (the Climas' Só de and Nada de in Clima, the people in Parecido, the services in Onde assistir, the
-// genres and decades in Gênero e época, country, language, prize and curated list in Origem e prêmios, the tags in
-// Tags), with the Galeria's pieces, so a filter looks and works the same in both places. The Ajustar sheet that held
+// genres in Gênero, decade, country, language, prize and curated list in Época, origem e prêmios, the tags in Tags),
+// with the Galeria's pieces, so a filter looks and works the same in both places. The Ajustar sheet that held
 // them went away. One state holds every group and posts it once, as hidden fields under the names it always posted.
 
 const paramNames = Object.values(SESSION_PARAMS).flatMap((p) => [
@@ -197,34 +198,35 @@ export function useRequestFilters({
       }}
     />
   )
-  // The services' group has values to show (#1645).
-  const services = all.some(
-    (group) => group.id === 'services' && group.options.length > 0,
-  )
-  return { state, all, apply, clear, learn, fields, services }
+  return { state, all, apply, clear, learn, fields }
 }
 
 export type RequestFilters = ReturnType<typeof useRequestFilters>
 
-/** Some of the filter groups, by id, in a step: the Galeria's group with
- * its chips and search. A group the options do not have is left out. */
+/** Some of the filter groups, by id, on a page: the Galeria's group with
+ * its chips and search. A group the options do not have is left out. What
+ * a tap does is said over them, in the title's place on a page of one
+ * group's name (`bare`), and not again (`more`) further down it. */
 export function FilterGroups({
   filters,
   ids,
+  as,
 }: {
   filters: RequestFilters
   ids: readonly string[]
+  as?: 'bare' | 'more'
 }) {
   const wanted = new Set(ids)
   const groups = filters.all.filter((group) => wanted.has(group.id))
   if (groups.length === 0) return null
+  const hint = groups.every((group) => group.includeOnly)
+    ? ADJUST.includeHint
+    : FILTER_SHEET.hint
   return (
     <div className="flex flex-col">
-      <p className="mb-2 text-caption text-fg-2">
-        {groups.every((group) => group.includeOnly)
-          ? ADJUST.includeHint
-          : FILTER_SHEET.hint}
-      </p>
+      {as === undefined && (
+        <p className="mb-4 text-caption text-fg-2">{hint}</p>
+      )}
       {groups.map((group) => (
         <FilterGroupSection
           key={group.id}
@@ -232,6 +234,7 @@ export function FilterGroups({
           filters={filters.state}
           onChange={filters.apply}
           onFound={filters.learn}
+          instead={as === 'bare' ? hint : undefined}
         />
       ))}
     </div>
@@ -259,7 +262,7 @@ export function FilterGroups({
 // filters: Já vi (a film anyone in Quem has seen; Não vi, none of them),
 // Gênero and Década, one line, and under it a line that says what Já vi
 // shows (#1646). Each narrows the engine's grid; the picks, the 5
-// maximum and the 3 a pick opens stay as they are. Pedir filme opens on
+// maximum and the 3 a pick opens stay as they are. O que assistir? opens on
 // Já vi, or on Todos when Já vi would leave the grid empty.
 
 /** How many covers one call asks for: a phone's first row and a piece of
@@ -505,7 +508,7 @@ type SeedGridAsk = {
   loaders: SeedLoaders
   /** Films (the default) or Séries de TV (#531). */
   kind?: Kind
-  /** The filters the grid opens with (#1582): Pedir filme's open on the
+  /** The filters the grid opens with (#1582): O que assistir?'s open on the
    * films the group has seen; none when absent. */
   startFilters?: SeedGridFilters
 }
@@ -799,51 +802,64 @@ function Picks({
   )
 }
 
-/** A tile: the cover, a ring and a check once picked, dim when the picks
- * are full; the title under it, and "novo pra vocês" when no Presente has
- * seen it ("novo pra você" when she is alone, #966). */
-function Tile({
-  tile,
-  picked,
-  dim,
-  solo,
-  onToggle,
-}: {
+type TileProps = {
   tile: GridTile
   picked: boolean
   dim: boolean
-  solo: boolean
   onToggle: (tile: GridTile) => void
-}) {
-  const label = tileLabel(tile)
+}
+
+/** A tile's button: the cover, a ring and a check once picked, dim when
+ * the picks are full. Without `children`, its name is the cover's. */
+function TileButton({
+  tile,
+  picked,
+  dim,
+  onToggle,
+  sizes,
+  children,
+}: TileProps & { sizes: string; children?: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={children ? undefined : tileLabel(tile)}
+      aria-pressed={picked}
+      aria-disabled={dim || undefined}
+      onClick={() => !dim && onToggle(tile)}
+      className={`relative flex flex-col gap-1.5 rounded-md text-left ${picked ? 'ring-4 ring-fg ring-offset-2 ring-offset-raised' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
+    >
+      <SessionCover
+        poster={tile.poster}
+        title={tile.title}
+        sizes={sizes}
+        className="w-full"
+      />
+      {picked && (
+        <span
+          aria-hidden
+          className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-fg text-raised"
+        >
+          <Icon name="check" className="size-4" />
+        </span>
+      )}
+      {children}
+    </button>
+  )
+}
+
+/** A tile of the grid: the title under the cover, and "novo pra vocês"
+ * when no Presente has seen it ("novo pra você" when she is alone,
+ * #966). */
+function Tile({ solo, ...props }: TileProps & { solo: boolean }) {
+  const { tile } = props
   return (
     <CarouselItem className="w-[30%] max-w-32 min-w-24">
       <div className="flex flex-col gap-1.5">
-        <button
-          type="button"
-          aria-pressed={picked}
-          aria-disabled={dim || undefined}
-          onClick={() => !dim && onToggle(tile)}
-          className={`relative flex flex-col gap-1.5 rounded-md text-left ${picked ? 'ring-4 ring-fg ring-offset-2 ring-offset-raised' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
-        >
-          <SessionCover
-            poster={tile.poster}
-            title={tile.title}
-            sizes="128px"
-            className="w-full"
-          />
-          {picked && (
-            <span
-              aria-hidden
-              className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-fg text-raised"
-            >
-              <Icon name="check" className="size-4" />
-            </span>
-          )}
+        <TileButton {...props} sizes="128px">
           <span className="text-caption leading-tight font-semibold [overflow-wrap:anywhere]">
-            {label}
+            {tileLabel(tile)}
           </span>
-        </button>
+        </TileButton>
         {tile.newToThem && (
           <span className="text-control-s text-fg-2">
             {SEED_GRID.newTo(solo)}
@@ -854,15 +870,26 @@ function Tile({
   )
 }
 
+/** The cover alone: a tile on the screen's own line (#3191). */
+function BareTile(props: TileProps) {
+  return (
+    <CarouselItem className="flex w-20 min-w-20 flex-col">
+      <TileButton {...props} sizes="80px" />
+    </CarouselItem>
+  )
+}
+
 /** The grid's state as the Dono reads it, before the tiles: why there is
  * none yet, or the row of covers while they come (#1237), with the
  * waiting words only for the screen reader. */
 function Waiting({
   state,
   kind,
+  bare = false,
 }: {
   state: 'noAttendees' | 'loading'
   kind: Kind
+  bare?: boolean
 }) {
   if (state === 'noAttendees')
     return <p className="text-body-m text-fg-2">{wordsOf(kind).noAttendees}</p>
@@ -874,12 +901,16 @@ function Waiting({
       <p role="status" className="sr-only">
         {SEED_GRID.loading}
       </p>
-      {Array.from({ length: 4 }, (_, i) => (
-        <FinderCardSkeleton
-          key={i}
-          className="flex w-[30%] max-w-32 min-w-24 shrink-0 flex-col"
-        />
-      ))}
+      {Array.from({ length: bare ? 8 : 4 }, (_, i) =>
+        bare ? (
+          <Skeleton key={i} shape="md" className="aspect-2/3 w-20 shrink-0" />
+        ) : (
+          <FinderCardSkeleton
+            key={i}
+            className="flex w-[30%] max-w-32 min-w-24 shrink-0 flex-col"
+          />
+        ),
+      )}
     </div>
   )
 }
@@ -896,27 +927,33 @@ function Tiles({
   solo,
   onToggle,
   heading,
+  bare,
 }: {
   tiles: readonly GridTile[]
   chosen: readonly ChosenFilm[]
   full: boolean
   solo: boolean
   onToggle: (tile: GridTile) => void
-  heading: string
+  /** The id of what names the row; none, its section does. */
+  heading?: string
+  bare?: boolean
 }) {
   const picked = new Set(chosen.map((film) => film.id))
   return (
     <CarouselContent aria-labelledby={heading} variant="seeds">
-      {tiles.map((tile) => (
-        <Tile
-          key={tile.id}
-          tile={tile}
-          picked={picked.has(tile.id)}
-          dim={full && !picked.has(tile.id)}
-          solo={solo}
-          onToggle={onToggle}
-        />
-      ))}
+      {tiles.map((tile) => {
+        const shown = {
+          tile,
+          picked: picked.has(tile.id),
+          dim: full && !picked.has(tile.id),
+          onToggle,
+        }
+        return bare ? (
+          <BareTile key={tile.id} {...shown} />
+        ) : (
+          <Tile key={tile.id} {...shown} solo={solo} />
+        )
+      })}
     </CarouselContent>
   )
 }
@@ -1014,6 +1051,37 @@ export function SeedGrid({
         </div>
       </Carousel>
     </section>
+  )
+}
+
+/** How many covers the line shows. */
+const LINE_TILES = 12
+
+/** Parecido com on the screen (#3191): the same tiles as one line of covers,
+ * the picks first, which opens on the highest Notas of who is present.
+ * Nothing, when the engine gave none: the page has the search. */
+export function SeedLine({
+  grid,
+  chosen,
+}: {
+  grid: ReturnType<typeof useSeedGrid>
+  chosen: readonly ChosenFilm[]
+}) {
+  const { state, tiles, maxPicks, kind, solo, onToggle } = grid
+  if (state === 'refused' || (state === 'ready' && tiles.length === 0))
+    return null
+  if (state !== 'ready') return <Waiting state={state} kind={kind} bare />
+  return (
+    <Carousel>
+      <Tiles
+        tiles={tiles.slice(0, LINE_TILES)}
+        chosen={chosen}
+        full={chosen.length >= maxPicks}
+        solo={solo}
+        onToggle={onToggle}
+        bare
+      />
+    </Carousel>
   )
 }
 
@@ -1194,7 +1262,7 @@ type TagPickerProps = {
   chips: TagChips
   /** The tag vocabulary's search (`searchTags`). */
   search: (text: string) => Promise<TagAnswer>
-  /** The line under the field, when not the plain one: Pedir filme's
+  /** The line under the field, when not the plain one: O que assistir?'s
    * Tags group says where the "só" and the "sem" of a tag are. */
   hint?: string
 }

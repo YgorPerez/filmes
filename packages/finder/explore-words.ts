@@ -16,12 +16,12 @@ const OFFER_WORDS = {
 
 /** The words of Explorar's chips, the same on the web, the phone and the TV. */
 export const EXPLORE_WORDS = {
-  /** A filter off, the same word as in Pedir filme (#1556). */
+  /** A filter off, the same word as in O que assistir? (#1556). */
   any: 'Qualquer',
   genre: 'Gênero',
   /** The decades, with this year and the last (#3175). */
   year: LIST_FILTERS.year,
-  /** Without them, in Pedir filme. */
+  /** Without them, in O que assistir?. */
   decade: LIST_FILTERS.groups.decades,
   /** #1703: until her first stored set is there, the page is Mais votados. */
   computing: 'Calculando suas Notas previstas. Enquanto isso, os mais votados.',

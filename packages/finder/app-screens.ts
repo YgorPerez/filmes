@@ -72,7 +72,7 @@ export type Screen =
   | { kind: 'remote'; back: Screen }
   /** The open Sessões (#2172), back to the home. */
   | SessionsScreen
-  /** Pedir filme (#2956), back to the Sessões it opened from, or the home, or
+  /** O que assistir? (#2956), back to the Sessões it opened from, or the home, or
    * the title it asks for more like (#2978). */
   | {
       kind: 'ask'

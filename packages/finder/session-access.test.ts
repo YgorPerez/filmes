@@ -169,13 +169,13 @@ void test('on a phone with her Conta, she reads and votes as herself, and sees h
   )
 })
 
-void test('on the Casa, Pedir filme opens the group’s Sessão with the Presentes (#2172)', async () => {
+void test('on the Casa, O que assistir? opens the group’s Sessão with the Presentes (#2172)', async () => {
   const { request } = recorder(() => ({ films: [], session: 's9' }))
   const access = casaSessions(finderClient(request), 'iara')
   assert.equal(await access.ask(['iara', 'teo']), 's9')
 })
 
-void test('a refused Pedir filme names its field, on the Casa as in her Conta (#2956)', async () => {
+void test('a refused O que assistir? names its field, on the Casa as in her Conta (#2956)', async () => {
   const { request } = recorder(() => ({ films: [], refused: 'anos' }))
   const access = casaSessions(finderClient(request), 'iara')
   await assert.rejects(access.ask(['iara', 'teo'], '', { desde: ['19'] }), {
@@ -183,7 +183,7 @@ void test('a refused Pedir filme names its field, on the Casa as in her Conta (#
   })
 })
 
-void test('Pedir filme waits for enough Presentes (#2172)', () => {
+void test('O que assistir? waits for enough Presentes (#2172)', () => {
   // The Casa opens a Sessão for two or more (ADR 0014); her Conta, for one.
   assert.equal(askHint([], true), 'Escolha quem vai ver.')
   assert.equal(askHint(['iara'], true), null)

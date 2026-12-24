@@ -75,8 +75,8 @@ async function openSessionWithLara(page: Page, dono: Dono) {
     page.getByRole('checkbox', { name: dono.other, exact: true }),
   ).toHaveCount(0)
   await callPresente(page, 'Lara')
-  await toStep(page, 'grupo')
-  await page.getByLabel('Quantos filmes', { exact: false }).fill('3')
+  await toStep(page, 'ajuste')
+  await page.getByLabel('Quantos títulos', { exact: false }).fill('3')
   // The Dono is a Presente here. React commits the dialog after the
   // session marker has been consumed, so wait for the actual deck.
   await recommendNew(page, { swipe: true })
@@ -185,10 +185,10 @@ test('a Dono among the Presentes, not the opener, votes, calls and nominates (#1
   await expect(vote).toHaveAttribute('href', /presente=vera(&|$)/u)
   // The Link para os Presentes, with its QR and code.
   expect(await sessionLinkOn(page)).toContain(`sessao=${id}`)
-  // Indicar um filme is in the ⋯ menu.
+  // Indicar um título is in the ⋯ menu.
   await openSessionMenu(page)
   await expect(
-    page.getByRole('link', { name: 'Indicar um filme' }),
+    page.getByRole('link', { name: 'Indicar um título' }),
   ).toBeVisible()
   await snap(page, info, 'every-dono-votes-vera')
 })
@@ -256,7 +256,9 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
     page.getByRole('region', { name: 'Para você', exact: true }),
   ).toHaveCount(0)
   await expect(guide.getByText('Conector no Claude')).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'O que assistir?' }),
+  ).toBeVisible()
   await snap(page, info, 'home-first-visit')
 
   await page.locator('html').evaluate((root) => {
@@ -280,7 +282,9 @@ test('a new Dono sees the setup guide, and a skipped step stays skipped', async 
   // Skipped with no Nota, the guide leaves the home
   // without a page load, and stays (#1109).
   await expect(guide).toHaveCount(0)
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'O que assistir?' }),
+  ).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('data-setup-guide', 'open')
   await expect(page).toHaveURL(/\/$/)
   await page.reload()
@@ -306,7 +310,9 @@ test('from her first Nota, the home has no guide and no connector (#1223)', asyn
     ),
   )
   await page.reload()
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'O que assistir?' }),
+  ).toBeVisible()
   await expect(guide).toHaveCount(0)
   await expect(page.getByText('Conector no Claude')).toHaveCount(0)
   // No Sessão yet, so no card for the last one (#2944).
@@ -436,7 +442,7 @@ test('a Dona edits an app Programa and restores it, and excludes her own', async
   // Nova Sessão's chips are her list: her Encontro among them.
   await page.goto('/sessoes/nova')
   await sentence(page)
-  const chips = page.locator('#pedir-frase')
+  const chips = page.locator('#pagina-frase')
   await expect(chips.getByRole('button', { name: /^Encontro/u })).toBeVisible()
 
   await page.goto('/meu-gosto?aba=programas')

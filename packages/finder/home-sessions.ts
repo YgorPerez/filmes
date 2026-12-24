@@ -72,11 +72,11 @@ export const LAST_SESSION = {
   /** What they saw, or what is left to say of it. */
   headline({ film, state }: HomeSession) {
     if (film) {
-      const title = film.title ?? 'Um filme fora do Catálogo'
+      const title = film.title ?? 'Um título fora do Catálogo'
       return state === 'to-tell' ? `Como foi ${title}?` : title
     }
     if (state === 'told') return 'Não viram nada'
-    return state === 'to-tell' ? 'Viram algum filme?' : 'Ainda sem filme'
+    return state === 'to-tell' ? 'Viram alguma coisa?' : 'Ainda sem escolha'
   },
   when: ({ date }: Pick<HomeSession, 'date'>, today: string | null) =>
     relativeDay(date, today),

@@ -22,7 +22,7 @@ import { ViewingChoices } from './viewing-choices'
 
 // Início on the phone and the TV (#2723, path `/`): her Prateleiras as
 // `home-screen.tsx` lays them out. On the phone, the hero over
-// Continuar assistindo, Pedir filme and the rows, the tab bar under them;
+// Continuar assistindo, O que assistir? and the rows, the tab bar under them;
 // on the TV, the focused title's preview over the rows, with the Catálogo's
 // own rail. The Notas to settle come first and there are none; the phone's
 // Pedidos (PhoneInbox) show nothing with no request, so they stay out.

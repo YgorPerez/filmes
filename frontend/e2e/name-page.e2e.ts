@@ -52,6 +52,6 @@ test('a visitor reads the grid, with no mark of anyone', async ({ page }) => {
     titles.getByRole('link', { name: /sua nota|já vi/i }),
   ).toHaveCount(0)
   await expect(
-    page.getByRole('link', { name: /^Pedir filme com/ }),
+    page.getByRole('link', { name: /^O que assistir com/ }),
   ).toHaveCount(0)
 })

@@ -31,7 +31,7 @@ export const LIST_FILTERS = {
     composers: 'Compositor',
     studios: 'Estúdio',
   },
-  /** A decade as Explorar and Pedir filme both say it (#1556): "anos 90",
+  /** A decade as Explorar and O que assistir? both say it (#1556): "anos 90",
    * "anos 2000". */
   decadeOf: (year: number) =>
     year < 2000 ? `anos ${String(year).slice(2)}` : `anos ${year}`,
