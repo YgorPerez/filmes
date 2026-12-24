@@ -73,7 +73,7 @@ const server: Record<
   async resolver(body) {
     if (body.list) {
       await late!.arrives
-      return Response.json(listing([...files, late!.file]))
+      return Response.json(listing([...new Set([...files, late!.file])]))
     }
     resolved.push(body)
     const chosen = wantedFile(body)
@@ -224,6 +224,71 @@ it('the files of the addons still searching join the list of the one that took o
   await pass()
   expect(files()).toEqual([B, undefined])
   expect(player().source).toMatchObject({ next: 2, sources: [1, 2, 3, 4] })
+})
+
+it('a file in her language that arrives late is prepared beside a slow one with nothing else in it (#3359)', async () => {
+  files = [file(1, 'a'), file(2, 'b', ['en'])]
+  const { promise, resolve } = Promise.withResolvers<void>()
+  late = { file: file(3, 'c'), arrives: promise }
+  const { files: shown, waits, besideReady } = await open()
+  await waits()
+  await pass(3000)
+  expect(resolved).toHaveLength(1)
+  files.push(late.file)
+  resolve()
+  await pass()
+  // The list is on the page: it is looked at again.
+  await pass()
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, C])
+  expect(shown()).toEqual([A, C])
+  await besideReady()
+  expect(shown()).toEqual([C, undefined])
+})
+
+it('a late file takes its turn after the ones already being prepared, none of them asked for again (#3359)', async () => {
+  files = [file(1, 'a'), file(2, 'b')]
+  const { promise, resolve } = Promise.withResolvers<void>()
+  late = { file: file(3, 'c'), arrives: promise }
+  const { files: shown, waits, besideFails } = await open()
+  await waits()
+  await pass(2000)
+  expect(shown()).toEqual([A, B])
+  files.push(late.file)
+  resolve()
+  await pass()
+  expect(shown()).toEqual([A, B])
+  await besideFails()
+  await pass()
+  expect(shown()).toEqual([A, C])
+  expect(resolved.map((r) => r.expectedFile)).toEqual([undefined, B, C])
+})
+
+it('the one beside is asked for with the quality she picked, as the list was (#3359)', async () => {
+  const profile = { ...film.profile, maxResolution: 2160 as const }
+  let choose: (() => Promise<void>) | undefined
+  const { player, waits } = await open({ ...film, profile }, () => choose?.())
+  choose = () => player().chooseQuality(2160)
+  await act(async () => choose!())
+  await waits()
+  await pass(2000)
+  expect(resolved.map((r) => [r.expectedFile, r.pickedQuality])).toEqual([
+    [undefined, true],
+    [B, true],
+  ])
+  expect(resolved[1]!.play).toBe(resolved[0]!.play)
+})
+
+it('the one beside is asked for without the language she stopped waiting for, as the list was (#3359)', async () => {
+  const { promise } = Promise.withResolvers<void>()
+  holds.set(A, promise)
+  const { player, waits } = await open()
+  holds.clear()
+  await act(async () => player().watchAnotherLanguage?.())
+  await waits()
+  await pass(2000)
+  const [, first, second] = resolved
+  expect(first!.avoidAudio).toBe('pt-BR')
+  expect([second!.expectedFile, second!.avoidAudio]).toEqual([B, 'pt-BR'])
 })
 
 it('a conversion that answers within 2 s asks for nothing else', async () => {

@@ -482,6 +482,39 @@ class SourceRaceTest {
         assertEquals("BDEacfF", race.preparedNames)
     }
 
+    /** #3359, the site's timeline: those of the late add-ons join while the first ones are tried. */
+    @Test fun oneThatTurnsUpLateTakesTheNextPlaceAndWhatIsPreparingGoesOn() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C")))
+        val (play, race) = race(sources, Clock())
+        race.join(listOf(de("D"), de("E")))
+        assertEquals(listOf("A", "B", "C"), sources.started)
+        sources.fail("A")
+        assertEquals(listOf("A", "B", "C", "D"), sources.started)
+        sources.fail("B")
+        sources.fail("C")
+        // The first three failed: the race is not over while a late one is left.
+        assertNull(play.error)
+        // One in the wanted language starts as soon as it is ready (#3243).
+        sources.ready("E")
+        assertEquals("url:E", play.winner)
+        assertEquals(listOf("D"), sources.aborted)
+        // Too late now: nothing starts.
+        race.join(listOf(de("F")))
+        assertEquals(listOf("A", "B", "C", "D", "E"), sources.started)
+    }
+
+    @Test fun oneThatTurnsUpWhileTheWinnerPlaysWaitsUntilItIsNeeded() {
+        val sources = Preparing(listOf(de("A")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.ready("A")
+        race.join(listOf(de("B")))
+        assertEquals(listOf("A"), sources.started)
+        race.lost(Exception("stopped"))
+        assertEquals(listOf("A", "B"), sources.started)
+        sources.ready("B")
+        assertEquals("url:B", play.winner)
+    }
+
     @Test fun noCandidateIsExhaustedAtOnce() {
         val clock = Clock()
         val (play) = race(Preparing(emptyList()), clock)

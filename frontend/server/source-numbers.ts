@@ -3,10 +3,27 @@
 // what a late addon brings is numbered after. Nothing here leaves the process.
 import type { Stream } from './addons/stremio'
 
-type Sent = { next: number; index?: number }
+type Sent = Map<string, { next: number; index?: number }>
 
 const MOST_PLAYS = 500
-const plays = new Map<string, Map<string, Sent>>()
+/** Longer than any film with a pause in it. */
+const KEPT_MS = 12 * 60 * 60_000
+/** The one that asked last at the end. */
+const plays = new Map<string, { files: Sent; asked: number }>()
+
+const numbersOf = (play: string) => {
+  const known = plays.get(play)
+  return known && Date.now() - known.asked < KEPT_MS ? known.files : undefined
+}
+
+function remember(play: string, files: Sent) {
+  plays.delete(play)
+  plays.set(play, { files, asked: Date.now() })
+  for (const [old, { asked }] of plays) {
+    if (plays.size <= MOST_PLAYS && Date.now() - asked < KEPT_MS) break
+    plays.delete(old)
+  }
+}
 
 /** Forgets every play: for tests. */
 export function forgetNumbers() {
@@ -18,7 +35,7 @@ export function forgetNumbers() {
 export function sourceNumbers(play?: string, starts = false) {
   if (play !== undefined && starts) plays.delete(play)
   // Read each time: requests of the play run side by side.
-  const sent = () => (play === undefined ? undefined : plays.get(play))
+  const sent = () => (play === undefined ? undefined : numbersOf(play))
   /** `ranked`, best first, each with its number. */
   function number<S extends Stream>(ranked: readonly S[]) {
     const known = sent()
@@ -46,9 +63,7 @@ export function sourceNumbers(play?: string, starts = false) {
       const kept = new Map(known)
       for (const { hash, next, index } of files)
         if (!kept.has(hash)) kept.set(hash, { next, index })
-      plays.delete(play)
-      plays.set(play, kept)
-      if (plays.size > MOST_PLAYS) plays.delete(plays.keys().next().value!)
+      remember(play, kept)
     },
   }
 }

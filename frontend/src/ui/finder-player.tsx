@@ -844,7 +844,7 @@ function qualityGroup(player: PlayerControls): PanelGroup {
     value: String(player.maxResolution),
     choices: PLAYBACK_QUALITIES,
     empty: '',
-    choose: (value) => void player.play(0, false, Number(value)),
+    choose: (value) => void player.chooseQuality(Number(value)),
   }
 }
 

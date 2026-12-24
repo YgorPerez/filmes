@@ -901,7 +901,7 @@ open class ViewingActivity : Activity() {
     private val qualityLimit get() = qualityCap.takeIf { it >= 0 }
         ?: session.optJSONObject("playbackProfile")?.optInt("maxResolution") ?: 0
     /** She picked a quality above 1080p here: the resolver puts the highest first, and no last file leads it (#3240). */
-    private val pickedQuality get() = qualityCap > 1080
+    private var pickedQuality = false
 
     private fun playbackSettings(): (() -> Unit)? = PlaybackSettingsLink.open?.let { open -> {
         open(chooser)
@@ -928,6 +928,7 @@ open class ViewingActivity : Activity() {
             val another = cap != qualityLimit || higher
             if (!replacing) qualityCap = cap
             if (another && !replacing) {
+                pickedQuality = cap > 1080
                 chosenSource = true
                 outcomes.search()
                 resolve(titleId, 0)
@@ -1175,6 +1176,7 @@ open class ViewingActivity : Activity() {
                 handoff = offer
                 requests.castProof = offer.proof
                 qualityCap = -1
+                pickedQuality = false
                 castSession = JSONObject().put("household", original.getString("household"))
                     .put("attendees", JSONArray().put(offer.person)).put("chooser", offer.person)
                     .put("playbackProfile", offer.profile.getJSONObject("playbackProfile"))
@@ -2155,6 +2157,8 @@ open class ViewingActivity : Activity() {
             }
             if (response?.has("error") == false) stages.mark("list")
             response?.let(::learnLanguage)
+            // They are looked for while the first files are still being tried (#3359).
+            if (response?.optBoolean("more") == true) lateFiles.ask(id)
             if (response != null && (response.has("advance") || response.has("url") || response.has("torrent")))
                 language.offered(body.has("requestedAudio"), response.optJSONArray("audio"))
             response?.optJSONObject("failures")?.let { failures ->
@@ -2247,6 +2251,9 @@ open class ViewingActivity : Activity() {
         language.giveUp()
     }
 
+    /** Names this play in what it asks the resolver, which keeps its files' numbers apart from another device's (#3359). */
+    private val playId = java.util.UUID.randomUUID().toString()
+
     /** What every resolver request of this play says: the title, who watches, what failed and the languages. */
     private fun resolverBody(id: String, from: Int, choice: Int?, manual: Boolean, excluded: Set<String>): JSONObject {
         val body = episode?.resolve(from) ?: JSONObject().put("film", id).put("household", session.getString("household"))
@@ -2271,7 +2278,7 @@ open class ViewingActivity : Activity() {
         language.write(body, asking = !manual && !body.has("preferredFile"))
         body.put("chooser", chooser).put("sources", true)
         body.put("maxResolution", store.quality().limit(qualityLimit))
-        if (pickedQuality) body.put("pickedQuality", true)
+        body.put("pickedQuality", pickedQuality).put("play", playId)
         if (choice != null) body.put("resolution", choice)
         if (torrentEngine != null) body.put("torrents", true).put("check", true)
         body.put("capabilities", capabilities)
@@ -2524,17 +2531,19 @@ open class ViewingActivity : Activity() {
 
     /**
      * The files of [data] get ready side by side ([SourceRace], the web's #2575): from the first one
-     * on (#2699), or after the number [failed] (#2588). The best ready one plays. With none that
+     * on (#2699), or after the number [failed] (#2588), with the late ones joining as they turn up
+     * ([lateFiles]). The best ready one plays. With none that
      * opened, or a failure of the provider as a whole, the resolver's own [step] goes on, and says
-     * what it says; with fewer than two files, [alone] does.
+     * what it says; with one file and no more to come, or none, [alone] does.
      */
     private fun raceFiles(
         id: String, data: JSONObject, failed: Int?, step: () -> Unit, alone: () -> Unit = step, first: String? = null,
     ) {
         val excluded = failedFiles + blockedFiles + preparingFiles
-        val candidates = raceCandidates(data, failed, excluded, store.quality().limit(qualityLimit), language.requested, first)
+        val early = raceCandidates(data, failed, excluded, store.quality().limit(qualityLimit), language.requested, first)
+        val candidates = early + lateFiles.beyond { file -> early.any { it.getString("fileId") == file } }
         // A source still on screen keeps playing while the resolver's step looks for the next.
-        if (candidates.size < 2 || ended || controls.prepared != null) return alone()
+        if (candidates.size < (if (lateFiles.coming(id)) 1 else 2) || ended || controls.prepared != null) return alone()
         race?.cancel()
         raceRequest = ++resolution
         nextEpisode.clear()
@@ -2542,10 +2551,10 @@ open class ViewingActivity : Activity() {
         stopSource()
         val wanted = language.requested
         val before = languageTried
-        fun note(tried: Int) =
+        fun note(tried: Int, files: Int) =
             if (wanted == null) attemptNote()
-            else PlaybackRecovery.languageNote(wanted, before + tried, before + candidates.size)
-        loading.search(note(0))
+            else PlaybackRecovery.languageNote(wanted, before + tried, before + files)
+        loading.search(note(0, candidates.size))
         if (recovering) recoveryActions() else cancelAction()
         val ranked = language.requested ?: language.preferred
         fun speaks(d: JSONObject) = ranked != null && speaksLanguage(d.optJSONArray("audio"), ranked)
@@ -2571,7 +2580,7 @@ open class ViewingActivity : Activity() {
                 failures++
             },
             waiting = { if (current() && controls.prepared == null) loading.note(READY_WAIT) },
-            tried = { if (wanted != null && current() && !self.playing) note(it)?.let(loading::note) },
+            tried = { if (wanted != null && current() && !self.playing) note(it, self.size)?.let(loading::note) },
             finished = { result ->
                 val wantedStill = current()
                 // One that won stays: the others wait beside it.
@@ -2988,28 +2997,60 @@ open class ViewingActivity : Activity() {
         if (episode == null && id == titleId) source.data.optJSONObject("details")?.let { filmDetails = it }
         describeTitle()
         refreshControls()
-        if (source.data.optBoolean("more")) restOfList(id, source)
+        if (source.data.optBoolean("more")) lateFiles.list(id)?.let { join(id, source, it) } ?: lateFiles.ask(id)
     }
 
-    /** The files of the addons that answered after [source] began (#3239) join its list; it plays on. */
-    private fun restOfList(id: String, source: Source) {
-        val version = generation
-        requestAlternative(resolverBody(id, 0, null, false, emptySet()).put("list", true)) { response ->
-            if (ended || version != generation || prepared !== source) return@requestAlternative
-            val details = response.optJSONArray("sourceDetails") ?: return@requestAlternative
-            val file = source.data.optString("fileId")
-            val next = (0 until details.length()).firstNotNullOfOrNull { i ->
-                details.optJSONObject(i)?.takeIf { it.optString("fileId") == file }?.optInt("next")
-            } ?: return@requestAlternative
-            val data = JSONObject(source.data.toString()).put("next", next)
-                .put("sources", response.optJSONArray("sources")).put("sourceDetails", details)
-            data.remove("more")
-            val whole = runCatching { parseSource(data) }.getOrNull() ?: return@requestAlternative
-            val shown = source.copy(data = data, next = next, choices = whole.choices)
-            choices = shown.choices
-            if (playingSource === source) playingSource = shown
-            show(id, shown)
+    /** The files of the addons that answered after [source] began (#3239), in [list], join its own; it plays on. */
+    private fun join(id: String, source: Source, list: JSONObject) {
+        val details = list.getJSONArray("sourceDetails")
+        val file = source.data.optString("fileId")
+        val next = (0 until details.length()).firstNotNullOfOrNull { i ->
+            details.optJSONObject(i)?.takeIf { it.optString("fileId") == file }?.optInt("next")
+        } ?: return
+        val data = JSONObject(source.data.toString()).put("next", next)
+            .put("sources", list.optJSONArray("sources")).put("sourceDetails", details)
+        data.remove("more")
+        val whole = runCatching { parseSource(data) }.getOrNull() ?: return
+        val shown = source.copy(data = data, next = next, choices = whole.choices)
+        choices = shown.choices
+        if (playingSource === source) playingSource = shown
+        show(id, shown)
+    }
+
+    /**
+     * The files of the addons still searching when the resolver answered (#3239), asked for once beside the play:
+     * they join the race for the first picture (#3359), then the list of the source that plays.
+     */
+    private val lateFiles = object {
+        /** What the resolver numbers and ranks the files by: a list asked for with another is not this one's. */
+        private var asked: List<Any?>? = null
+        private var answer: JSONObject? = null
+        private fun question(id: String) = listOf(id, playedTitle(id), chooser, qualityLimit, pickedQuality, language.avoided)
+
+        fun coming(id: String) = asked == question(id) && answer == null
+        fun list(id: String) = answer?.takeIf { asked == question(id) }
+
+        fun ask(id: String) {
+            val question = question(id)
+            if (asked == question) return
+            asked = question
+            answer = null
+            requestAlternative(resolverBody(id, 0, null, false, emptySet()).put("list", true)) { response ->
+                if (ended || asked !== question) return@requestAlternative
+                // The next answer with more to come asks again.
+                if (response.optJSONArray("sourceDetails") == null) return@requestAlternative run { asked = null }
+                answer = response
+                val going = race?.takeIf { raceRequest == resolution }
+                going?.join(beyond { file -> going.has { it.getString("fileId") == file } })
+                val source = prepared ?: return@requestAlternative
+                if (list(id) != null && source.data.optBoolean("more")) join(id, source, response)
+            }
         }
+
+        /** Those that may still be tried, best first, but the ones already [known]. */
+        fun beyond(known: (String) -> Boolean) = list(titleId)?.let {
+            raceCandidates(it, null, failedFiles + blockedFiles + preparingFiles, store.quality().limit(qualityLimit), language.requested)
+        }.orEmpty().filterNot { known(it.getString("fileId")) }
     }
 
     /**

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // A play starts from the first good file, and the files of the addons that
 // answer later join its list (#3239).
-import { usePlayer } from '@filmes/finder/web-player'
+import { usePlayer, type FilmPlayerProps } from '@filmes/finder/web-player'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vite-plus/test'
 import { film } from './film-props.fixture'
@@ -91,4 +91,40 @@ it('asks nothing more of a whole list', async () => {
   const player = open()
   await act(() => player.current.play(0))
   expect(asked).toHaveLength(1)
+})
+
+it('each player names its own play, the same in all it asks, with the quality it is at (#3359)', async () => {
+  const [one, other] = [open(), open()]
+  await act(() => one.current.play(0))
+  await act(() => other.current.play(0))
+  const [first, rest, second] = asked
+  expect(first!.play).toMatch(/^[\w-]{8,64}$/)
+  expect(rest!.play).toBe(first!.play)
+  expect(second!.play).not.toBe(first!.play)
+  expect(first!.pickedQuality).toBe(false)
+})
+
+const atLimit = (maxResolution: 0 | 2160): FilmPlayerProps => ({
+  ...film,
+  profile: { ...film.profile, maxResolution },
+})
+
+it('"Até 4K" is her choice also when the profile allows no more than that (#3359)', async () => {
+  const { result: player } = renderHook(() =>
+    usePlayer(atLimit(2160), () => {}),
+  )
+  await act(() => player.current.play(0))
+  expect(asked.at(-1)).toMatchObject({ maxResolution: 2160 })
+  expect(asked.at(-1)!.pickedQuality).toBe(false)
+  await act(() => player.current.chooseQuality(1080))
+  expect(asked.at(-1)).toMatchObject({ maxResolution: 1080 })
+  expect(asked.at(-1)!.pickedQuality).toBe(false)
+  await act(() => player.current.chooseQuality(2160))
+  const picked = asked.at(-1)!
+  expect(picked).toMatchObject({ maxResolution: 2160, pickedQuality: true })
+  // What it goes on to ask keeps her choice: another file, or one she picks.
+  await act(() => player.current.play(1, true))
+  expect(asked.at(-1)).toMatchObject({ pickedQuality: true })
+  await act(() => player.current.chooseQuality(0))
+  expect(asked.at(-1)!.pickedQuality).toBe(false)
 })
