@@ -126,6 +126,9 @@ import { embeddedLabel } from '@filmes/finder/embedded-audio'
 import { readLink } from '@filmes/finder/link-test'
 import { starsLabel } from '@filmes/finder/stars'
 import { useEmbeddedAudio, type EmbeddedAudio } from './embedded-audio'
+import { DrawnCanvas } from './drawn-picture/drawn-canvas'
+import { followDrawn } from './drawn-picture/drawn-cues'
+import { useDrawing, type Drawing } from './drawn-picture/drawing'
 import { keepsStart, leaveStart, startFile, type FileStart } from './file-start'
 import { Icon, InlineIcon } from './ds/icons'
 import { AppLink } from './outside-shell'
@@ -210,10 +213,14 @@ function styledRenderer(
   video: HTMLVideoElement,
   canvas: HTMLCanvasElement,
   subContent: string,
+  drawn: boolean,
 ) {
   return import('jassub').then(({ default: JASSUB }) => {
     if (!canvas.isConnected) return undefined
-    const renderer = new JASSUB({ video, canvas, subContent })
+    // An element with no picture tells JASSUB neither its size nor its frames.
+    const renderer = new JASSUB(
+      drawn ? { canvas, subContent } : { video, canvas, subContent },
+    )
     const height = Number(/^PlayResY:\s*(\d+)/imu.exec(subContent)?.[1])
     scriptHeights.set(renderer, height || 288)
     return renderer
@@ -277,6 +284,7 @@ function StyledSubtitles({
   delay,
   appearance,
   room,
+  drawn,
 }: {
   video: HTMLVideoElement
   subtitle: StyledSubtitle
@@ -284,6 +292,8 @@ function StyledSubtitles({
   delay: number
   appearance: SubtitleAppearance
   room: CueRoom
+  /** The page draws the picture: the element has none (#3159). */
+  drawn: boolean
 }) {
   const script = useSubtitleScript(subtitle.url)
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
@@ -299,7 +309,9 @@ function StyledSubtitles({
   useEffect(() => {
     if (!canvas || !script) return
     // A JASSUB that fails to load draws nothing: the player plays on.
-    const made = styledRenderer(video, canvas, script).catch(() => undefined)
+    const made = styledRenderer(video, canvas, script, drawn).catch(
+      () => undefined,
+    )
     const stop = new AbortController()
     const attach = async () => {
       const r = await made
@@ -307,6 +319,7 @@ function StyledSubtitles({
       renderer.current = r
       if (!r) return
       r.timeOffset = latest.current
+      if (drawn) followDrawn(r, video, canvas, stop.signal)
       await restyle(r, look.current)
     }
     void attach()
@@ -315,7 +328,7 @@ function StyledSubtitles({
       renderer.current = undefined
       void made.then((r) => r?.destroy())
     }
-  }, [video, canvas, script, look])
+  }, [video, canvas, script, look, drawn])
   return (
     <canvas
       ref={setCanvas}
@@ -324,7 +337,7 @@ function StyledSubtitles({
         translate: lift(appearance, room),
         visibility: room.covered ? 'hidden' : undefined,
       }}
-      className="pointer-events-none absolute inset-0 size-full transition-[translate] duration-200"
+      className="pointer-events-none absolute inset-0 size-full object-contain transition-[translate] duration-200"
     />
   )
 }
@@ -892,6 +905,7 @@ function optionRows(
   appearance: MenuRow,
   report: MenuRow,
   app: PlayerControls['inApp'],
+  floats: boolean,
 ): MenuRow[] {
   const rows: Record<
     Exclude<PlayerOptionKey, 'connect' | 'remote' | 'download'>,
@@ -924,6 +938,7 @@ function optionRows(
   // phone app's: the web has none of them. Only the web leads to the app.
   return PLAYER_OPTION_ROWS.flatMap(({ key }) => {
     if (key === 'connect' || key === 'remote' || key === 'download') return []
+    if (key === 'float' && !floats) return []
     return key === 'settings' && app ? [appRow(app), rows[key]] : [rows[key]]
   })
 }
@@ -1030,6 +1045,7 @@ function Panel(props: PanelProps) {
     tell,
   )
   const speed = useSpeedGroup()
+  const drawn = Boolean(useDrawing(video))
   // The controls stay while the panel is open.
   useEffect(() => store.requestControlsLock(), [store])
   if (kind === 'episodes')
@@ -1049,6 +1065,7 @@ function Panel(props: PanelProps) {
       appearanceRow(look.appearance, look.change, look.preview),
       reportRow(video, props.report),
       player.inApp,
+      !drawn,
     )
     return (
       <PlayerMenu
@@ -2007,14 +2024,14 @@ function DelayHotkeys({ delay, tell }: Parameters<typeof DelayKeys>[0]) {
 }
 
 /** The keys a streaming service answers to, on the focused player. */
-function Shortcuts() {
+function Shortcuts({ floats }: { floats: boolean }) {
   return (
     <>
       <Hotkey keys="Space" action="togglePaused" />
       <Hotkey keys="k" action="togglePaused" />
       <Hotkey keys="m" action="toggleMuted" />
       <Hotkey keys="c" action="toggleSubtitles" />
-      <Hotkey keys="i" action="togglePictureInPicture" />
+      {floats && <Hotkey keys="i" action="togglePictureInPicture" />}
       <Hotkey keys="ArrowLeft" action="seekStep" value={-10} />
       <Hotkey keys="j" action="seekStep" value={-10} />
       <Hotkey keys="ArrowRight" action="seekStep" value={10} />
@@ -2294,7 +2311,10 @@ function useVideo(player: PlayerControls, source: Source) {
 function useLoading(video: HTMLVideoElement | null) {
   const [step, setStep] = useState<string | null>('Conectando')
   useEffect(() => (video ? watchLoading(video, setStep) : undefined), [video])
-  return step
+  const drawing = useDrawing(video)
+  // The element is ready with the sound: the film waits for its first frame.
+  const starting = drawing?.state === 'starting' ? 'Carregando' : null
+  return { step: step ?? starting, drawing }
 }
 
 /** The media events behind useLoading; returns their cleanup. */
@@ -2385,6 +2405,9 @@ function reveal(frame: HTMLElement | null) {
  * game and its hint go on from one to the other (#3181). */
 type Wait = { cut?: CutPlay; setCut: (cut?: CutPlay) => void }
 
+const bufferingClass =
+  'pointer-events-none absolute inset-0 z-10 place-items-center'
+
 /** The loading screen until the first frame, then the buffering spinner. */
 function Loading({
   local,
@@ -2393,11 +2416,13 @@ function Loading({
   episode,
   player,
   wait: { cut, setCut },
+  drawing,
 }: {
   player: PlayerControls
   wait: Wait
   episode?: Props['episode']
   local?: boolean
+  drawing?: Drawing
   step: string | null
   details: Props['details']
 }) {
@@ -2420,9 +2445,15 @@ function Loading({
         {player.recovering && <RecoveryActions player={player} />}
       </LoadingScreen>
     )
+  const spinner = <SpinnerIcon className="size-12 animate-spin text-brand" />
+  // The element has the sound, and does not know the film stands.
+  if (drawing?.state === 'waiting')
+    return <div className={bufferingClass + ' grid'}>{spinner}</div>
   return (
-    <BufferingIndicator className="pointer-events-none absolute inset-0 z-10 hidden place-items-center data-visible:grid">
-      <SpinnerIcon className="size-12 animate-spin text-brand" />
+    <BufferingIndicator
+      className={bufferingClass + ' hidden data-visible:grid'}
+    >
+      {spinner}
     </BufferingIndicator>
   )
 }
@@ -2554,7 +2585,7 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
   const styled = useStyledChoice(props, video, source, props.profile)
   const language = styled.styled[styled.chosen ?? -1]?.language
   const look = useLook(props)
-  const step = useLoading(video)
+  const { step, drawing } = useLoading(video)
   const notice = useSwitchNotice(source, Boolean(step || player.recovering))
   const embedded = useEmbeddedAudio(preview ? null : video, source, notice.tell)
   const way = useLanguageWay(player, embedded)
@@ -2582,6 +2613,7 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
             styledLanguage={language}
             attach={preview ? preload : ref}
           />
+          {drawing && <DrawnCanvas drawing={drawing} picture={picture.value} />}
           {!preview && (
             <>
               <Subtitles
@@ -2595,6 +2627,7 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
               <Loading
                 player={player}
                 wait={props.wait}
+                drawing={drawing}
                 episode={props.episode}
                 local={Boolean(source.local)}
                 // A source swapped on its own, or a start over that saves
@@ -2615,7 +2648,7 @@ function Skin(props: Props & StyledChoice & { wait: Wait }) {
               />
               <SwitchNotice text={notice.text} />
               {line.over}
-              <Shortcuts />
+              <Shortcuts floats={!drawing} />
               <StatusAnnouncer />
             </>
           )}
@@ -2769,10 +2802,12 @@ function Subtitles({
 }) {
   const room = useControlsRoom(frame)
   const { appearance, previewing } = look
+  const drawn = Boolean(useDrawing(video))
   if (video && subtitle)
     return (
       <StyledSubtitles
-        key={subtitle.url}
+        key={subtitle.url + drawn}
+        drawn={drawn}
         video={video}
         subtitle={subtitle}
         delay={delay}

@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test'
-import { expect } from './support'
+import { expect, reactHydrated } from './support'
 
 /** The video's subtitle shown, by language. */
 export const shownSubtitle = (video: Locator) =>
@@ -112,4 +112,16 @@ export async function clearOfControls(page: Page, link: Locator) {
       box.y >= other.y + other.height
     expect(apart, name).toBe(true)
   }
+}
+
+export async function browseSeason(page: Page, number: number) {
+  const choose = page.getByRole('button', { name: /Escolher temporada/ })
+  await reactHydrated(choose)
+  if (await page.getByRole('list', { name: 'Temporada ' + number }).isVisible())
+    return
+  await choose.click()
+  await page
+    .getByRole('button', { name: 'Temporada ' + number, exact: true })
+    .click()
+  await expect(page.locator('video')).toHaveCount(0)
 }

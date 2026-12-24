@@ -251,6 +251,9 @@ importers:
       '@filmes/mcp-server':
         specifier: workspace:*
         version: link:../packages/mcp-server
+      '@hevcjs/core':
+        specifier: 1.9.3
+        version: 1.9.3
       '@hevcjs/mediabunny-plugin':
         specifier: 0.2.0
         version: 0.2.0(mediabunny@1.66.8)

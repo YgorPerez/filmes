@@ -1,14 +1,25 @@
-import { chromium, type BrowserContext, type Page } from '@playwright/test'
+import {
+  chromium,
+  devices,
+  type BrowserContext,
+  type Page,
+} from '@playwright/test'
 import { writeExtension } from '@filmes/extension/build'
 import {
   audioGroup,
+  expectClipColors,
+  expectDolbyFrame,
   expectMoving,
+  expectPictureOf,
   expectTone,
   GERMAN,
   ENGLISH,
   listen,
   pauseAt,
   playFile,
+  slowDecoder,
+  withHevc,
+  withoutHevc,
 } from './embedded-audio-support'
 import { GOOGLE_PORT } from './servers'
 import { expect, loginAsBruno, snap, test as base } from './support'
@@ -33,9 +44,8 @@ async function install(context: BrowserContext, folder: string) {
 const test = base.extend<{ extension: boolean }>({
   extension: [true, { option: true }],
   // Only a browser with a profile on the disk takes extensions.
-  context: async ({ baseURL, extension }, provide, info) => {
-    const { viewport, userAgent, isMobile, hasTouch, deviceScaleFactor } =
-      info.project.use
+  context: async ({ baseURL, extension, userAgent }, provide, info) => {
+    const { viewport, isMobile, hasTouch, deviceScaleFactor } = info.project.use
     const context = await chromium.launchPersistentContext(
       info.outputPath('profile'),
       {
@@ -63,6 +73,8 @@ const test = base.extend<{ extension: boolean }>({
 })
 
 const DOLBY = 'no-cors/dolby-tracks/A%20Film%20(1920).mkv'
+
+const HDR = 'no-cors/hdr-tracks/film.mkv'
 
 /** What the page asks for: the file by its last name, and the converter. */
 function asked(page: Page) {
@@ -125,6 +137,134 @@ test('a Real-Debrid link in DTS plays without the converter (#3128)', async ({
   await expectTone(page, GERMAN)
   await expectMoving(video)
   expect(seen.converter).toBe(0)
+})
+
+test.describe('a Real-Debrid link whose picture the page draws, on a computer', () => {
+  test.use({ userAgent: devices['Desktop Chrome'].userAgent })
+
+  test('a Real-Debrid link in HDR plays in the colours of an ordinary screen without the converter (#3159)', async ({
+    page,
+  }) => {
+    const seen = asked(page)
+    await withoutHevc(page)
+    await loginAsBruno(page)
+    const video = await playFile(page, HDR, {
+      language: 'de',
+      position: 4000,
+      remux: true,
+      converted: ['de', 'en'],
+    })
+    await listen(video)
+    await expectTone(page, GERMAN)
+    await expectMoving(video)
+    await expectClipColors(video)
+    await pauseAt(video, 12, true)
+    await expectPictureOf(video, 12)
+    expect(seen.converter).toBe(0)
+  })
+
+  test('one in Dolby Vision with no base layer plays in the right colours without the converter (#3161)', async ({
+    page,
+  }) => {
+    const seen = asked(page)
+    await withHevc(page)
+    await loginAsBruno(page)
+    const video = await playFile(page, 'no-cors/dv5-tracks/film.mkv', {
+      language: 'de',
+      remux: true,
+      converted: ['de', 'en'],
+    })
+    await listen(video)
+    await expectTone(page, GERMAN)
+    await expectMoving(video)
+    await pauseAt(video, 1, true)
+    await expectDolbyFrame(video, 4.23)
+    expect(seen.converter).toBe(0)
+  })
+
+  test('one in Dolby Vision goes to the converter when its metadata is broken, never to a browser that decodes HEVC (#3160)', async ({
+    page,
+  }) => {
+    const played: string[] = []
+    page.on('request', (request) => {
+      if (request.resourceType() === 'media') played.push(request.url())
+    })
+    await withHevc(page)
+    await loginAsBruno(page)
+    const link = 'no-cors/dv5-broken/film.mkv'
+    const options = { language: 'de', remux: true, converted: ['de', 'en'] }
+    const video = await playFile(page, link, options)
+    await expect(video).toHaveAttribute('src', /^blob:/)
+    await listen(video)
+    await expectTone(page, GERMAN)
+    await expectMoving(video)
+    // With the converter out too, another source plays.
+    await page.route('**/converted/**', (route) => route.abort())
+    const other = await playFile(page, link, {
+      ...options,
+      next: 'fixture.webm',
+    })
+    await expect(other).toHaveAttribute('src', /fixture\.webm$/)
+    expect(played.filter((url) => url.includes('dv5'))).toEqual([])
+  })
+
+  test('an HDR film whose graphics card is lost goes on from the converter, at the same point (#3159)', async ({
+    page,
+    context,
+  }) => {
+    const seen = asked(page)
+    await withoutHevc(page)
+    await loginAsBruno(page)
+    const video = await playFile(page, HDR, {
+      language: 'de',
+      position: 10_000,
+      remux: true,
+      converted: ['de', 'en'],
+    })
+    await expectMoving(video)
+    await expectClipColors(video)
+    expect(seen.converter).toBe(0)
+    const drawn = await video.getAttribute('src')
+    const cdp = await context.browser()!.newBrowserCDPSession()
+    await cdp.send('Browser.crashGpuProcess')
+    await expect(video).not.toHaveAttribute('src', drawn!)
+    await listen(video)
+    await expectTone(page, GERMAN)
+    await expectMoving(video)
+    expect(seen.converter).toBeGreaterThan(0)
+    const time = await video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    expect(time).toBeGreaterThan(10)
+    expect(time).toBeLessThan(20)
+  })
+
+  test('an HDR film the computer cannot keep up with goes on from the converter, at the same point (#3157)', async ({
+    page,
+  }) => {
+    const seen = asked(page)
+    await withoutHevc(page)
+    await slowDecoder(page)
+    await loginAsBruno(page)
+    const video = await playFile(page, HDR.replace('tracks', 'long'), {
+      language: 'de',
+      remux: true,
+      converted: ['de', 'en'],
+    })
+    const drawn = await video.getAttribute('src')
+    const time = () => video.evaluate((v: HTMLVideoElement) => v.currentTime)
+    // It goes on in fits and starts, until the page gives it up.
+    const [start, since] = [await time(), performance.now()]
+    let last = start
+    while ((await video.getAttribute('src')) === drawn)
+      last = Math.max(last, await time())
+    // It had stood for some 4 s in all, however far a busy computer got.
+    const stood = (performance.now() - since) / 1000 - (last - start)
+    expect(stood).toBeGreaterThan(3)
+    expect(last).toBeLessThan(11)
+    await expectMoving(video)
+    expect(seen.converter).toBeGreaterThan(0)
+    expect(await time()).toBeGreaterThan(last)
+    expect(await time()).toBeLessThan(last + 10)
+  })
 })
 
 test('a link the page cannot read goes to the converter, and then to the browser', async ({
