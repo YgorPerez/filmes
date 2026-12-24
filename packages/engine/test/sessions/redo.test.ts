@@ -1282,6 +1282,27 @@ describe('votes', () => {
       expect(deck).not.toContain(f[0])
       expect(deck).toContain(fresh)
     })
+
+    test('a sim on a film that left does not undo her sim on one that stayed (#3277)', async () => {
+      const fixture = useFixture()
+      const { id, f, owner } = await voteLoopOpen(fixture)
+      const deck = f.slice(0, 2)
+      const out = await voteLoopVote(fixture, id, 'teo', [], [f[0]!])
+      await fixture.ok(
+        recommendSession({
+          session: id,
+          attendees: [owner, 'iara', 'teo'],
+          keep: [out.keep.join(',')],
+        }),
+      )
+
+      const both = await voteLoopVote(fixture, id, 'iara', deck, [], deck)
+      expect(both.warnings).toHaveLength(1)
+      expect(both.turnDone).toBe(true)
+      // Only the film that left had her sim: her turn goes on.
+      const gone = await voteLoopVote(fixture, id, 'teo', [f[0]!], [], [f[0]!])
+      expect(gone.turnDone).toBe(false)
+    })
   })
 
   describe('the voting loop, when it ends', () => {

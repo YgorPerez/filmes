@@ -883,8 +883,8 @@ test('with “Série”, the Grade de sementes and the Session are of shows (#53
 /** The Presente of this run of the test alone, slug and name: a guest
  * the fixture has would carry the Votos, Já vi and Trocados of every other
  * test that runs at the same time (#1054). */
-const guestOf = (info: TestInfo) =>
-  ownPerson(info.project.name === 'desktop' ? 'Visita' : 'Conviva')
+const guestOf = (info: TestInfo, owner?: string) =>
+  ownPerson(info.project.name === 'desktop' ? 'Visita' : 'Conviva', owner)
 
 /** Opens a Session as Bruno, through the engine. */
 const openAsBruno = (request: Parameters<typeof recommendSession>[0]) =>
@@ -1187,24 +1187,30 @@ async function brunoSharesWith(page: Page, path: string, person: string) {
   return sessionLinkFor(page, person)
 }
 
-/** Bruno opens a Session of 3 films with this project's Presente and
- * shares her link; `steps` run as her, with her name and the titles. */
+/** A Dono of this test alone opens a Session of 3 films with this project's
+ * Presente and shares her link; `steps` run as her, with who they are and the
+ * titles. Not Bruno: a film that another test says he saw meanwhile leaves
+ * this Session on its next redo (#3277). */
 async function asSharedGuest(
   { page, browser }: { page: Page; browser: Browser },
   info: TestInfo,
   steps: (
     participant: Page,
-    guest: { name: string; titles: string[] },
+    guest: { person: string; name: string; dono: string; titles: string[] },
   ) => Promise<void>,
 ) {
-  const { person, name } = await guestOf(info)
-  const opened = await openAsBruno({ attendees: ['dono', person], count: 3 })
-  const href = await brunoSharesWith(
-    page,
-    `/sessoes/${opened.session.id}`,
-    person,
+  const { person: dono, email } = await ownOwner('Dona')
+  const { person, name } = await guestOf(info, dono)
+  const opened = await engineRun((engine) =>
+    engine.run(recommendSession({ attendees: [dono, person], count: 3 }), {
+      owner: dono,
+    }),
   )
-  const guest = { name, titles: opened.films.map((film) => film.title) }
+  await loginAs(page, email)
+  await page.goto(`/sessoes/${opened.session.id}`)
+  const href = await sessionLinkFor(page, person)
+  const titles = opened.films.map((film) => film.title)
+  const guest = { person, name, dono, titles }
   await asParticipant(browser, href, (participant) => steps(participant, guest))
   return guest
 }
@@ -1782,14 +1788,14 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
   page,
   browser,
 }, info) => {
-  const { person } = await guestOf(info)
-  // Unseen, as the Session is by default (#996): a seen film would not go in.
-  const wider = await engineRun((engine) =>
-    engine.run(
-      recommend({ attendees: ['bruno', person], count: 8, unseen: true }),
-    ),
-  )
   await asSharedGuest({ page, browser }, info, async (participant, guest) => {
+    const { person, dono } = guest
+    // Unseen, as the Session is by default (#996): a seen film would not go in.
+    const wider = await engineRun((engine) =>
+      engine.run(
+        recommend({ attendees: [dono, person], count: 8, unseen: true }),
+      ),
+    )
     const [film, vetoed] = wider.films.filter(
       (f) => !guest.titles.includes(f.title),
     )
