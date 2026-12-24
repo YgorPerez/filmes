@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vite-plus/test'
+import { expect, test } from 'vite-plus/test'
 import {
   acceptFriendInvite,
   block,
@@ -57,392 +57,379 @@ const follows = async (fixture: Fixture, { person }: Conta) =>
 const close = (fixture: Fixture, { person, as }: Conta) =>
   fixture.ok(setProfilePublic({ person, public: false }), {}, as)
 
-describe('a Convite de amizade', () => {
-  test('opened changes nothing, and accepted makes both follow each other', async () => {
-    const { fixture, ana, beto, link } = await invited(useFixture())
+test('opened changes nothing, and accepted makes both follow each other', async () => {
+  const { fixture, ana, beto, link } = await invited(useFixture())
 
-    expect(
-      await fixture.ok(readFriendInvite({ ...link, viewer: null })),
-    ).toEqual({ handle: 'ana', name: 'Ana', closed: false })
-    expect(
-      await fixture.ok(readFriendInvite({ ...link, viewer: 'beto' })),
-    ).toEqual({ handle: 'ana', name: 'Ana', closed: false })
-    expect(await follows(fixture, ana)).toEqual([])
-    expect(await follows(fixture, beto)).toEqual([])
+  expect(await fixture.ok(readFriendInvite({ ...link, viewer: null }))).toEqual(
+    { handle: 'ana', name: 'Ana', closed: false },
+  )
+  expect(
+    await fixture.ok(readFriendInvite({ ...link, viewer: 'beto' })),
+  ).toEqual({ handle: 'ana', name: 'Ana', closed: false })
+  expect(await follows(fixture, ana)).toEqual([])
+  expect(await follows(fixture, beto)).toEqual([])
 
-    expect(await fixture.ok(acceptFriendInvite(link), {}, beto.as)).toEqual({
-      handle: 'ana',
-      name: 'Ana',
-      mutual: true,
-      new: true,
-    })
-    expect(await follows(fixture, ana)).toEqual(['beto'])
-    expect(await follows(fixture, beto)).toEqual(['ana'])
+  expect(await fixture.ok(acceptFriendInvite(link), {}, beto.as)).toEqual({
+    handle: 'ana',
+    name: 'Ana',
+    mutual: true,
+    new: true,
   })
+  expect(await follows(fixture, ana)).toEqual(['beto'])
+  expect(await follows(fixture, beto)).toEqual(['ana'])
+})
 
-  test('works for any number of people, and stays the same link', async () => {
-    const { fixture, ana, beto, link } = await invited(useFixture())
-    const caio = await signUp(fixture, 'caio', 'Caio')
-    await fixture.ok(acceptFriendInvite(link), {}, beto.as)
-    await fixture.ok(acceptFriendInvite(link), {}, caio.as)
+test('works for any number of people, and stays the same link', async () => {
+  const { fixture, ana, beto, link } = await invited(useFixture())
+  const caio = await signUp(fixture, 'caio', 'Caio')
+  await fixture.ok(acceptFriendInvite(link), {}, beto.as)
+  await fixture.ok(acceptFriendInvite(link), {}, caio.as)
 
-    expect((await follows(fixture, ana)).toSorted()).toEqual(['beto', 'caio'])
-    const again = await fixture.ok(createFriendInvite({}), {}, ana.as)
-    expect(again.token).toBe(link.token)
-    expect(await fixture.ok(friendInvite, {}, ana.as)).toEqual({
-      profile: 'open',
-      live: { token: link.token, expiresOn: '2026-11-27' },
-    })
+  expect((await follows(fixture, ana)).toSorted()).toEqual(['beto', 'caio'])
+  const again = await fixture.ok(createFriendInvite({}), {}, ana.as)
+  expect(again.token).toBe(link.token)
+  expect(await fixture.ok(friendInvite, {}, ana.as)).toEqual({
+    profile: 'open',
+    live: { token: link.token, expiresOn: '2026-11-27' },
   })
+})
 
-  test('accepted twice changes nothing, even after one of them stopped following', async () => {
-    const { fixture, ana, beto, link } = await invited(useFixture())
-    await fixture.ok(acceptFriendInvite(link), {}, beto.as)
-    await fixture.ok(unfollow({ handle: 'beto' }), {}, ana.as)
+test('accepted twice changes nothing, even after one of them stopped following', async () => {
+  const { fixture, ana, beto, link } = await invited(useFixture())
+  await fixture.ok(acceptFriendInvite(link), {}, beto.as)
+  await fixture.ok(unfollow({ handle: 'beto' }), {}, ana.as)
 
-    expect(
-      await fixture.ok(acceptFriendInvite(link), {}, beto.as),
-    ).toMatchObject({ new: false })
-    expect(await follows(fixture, ana)).toEqual([])
-    // For him the link now only opens her Perfil.
-    expect(
-      await fixture.ok(readFriendInvite({ ...link, viewer: 'beto' })),
-    ).toBeNull()
+  expect(await fixture.ok(acceptFriendInvite(link), {}, beto.as)).toMatchObject(
+    { new: false },
+  )
+  expect(await follows(fixture, ana)).toEqual([])
+  // For him the link now only opens her Perfil.
+  expect(
+    await fixture.ok(readFriendInvite({ ...link, viewer: 'beto' })),
+  ).toBeNull()
+})
+
+test('works for 7 days, and a new one takes its place after them', async () => {
+  const { fixture, ana, beto, link } = await invited(useFixture())
+  const read = { ...link, viewer: 'beto' }
+
+  expect(
+    await fixture.ok(readFriendInvite(read), on('2026-11-26')),
+  ).not.toBeNull()
+  expect(await fixture.ok(readFriendInvite(read), on('2026-11-27'))).toBeNull()
+  const late = await fail(
+    fixture,
+    acceptFriendInvite(link),
+    on('2026-11-27'),
+    beto.as,
+  )
+  expect(late.reason).toBe('invite_closed')
+
+  const next = await fixture.ok(
+    createFriendInvite({}),
+    on('2026-11-27'),
+    ana.as,
+  )
+  expect(next.token).not.toBe(link.token)
+  expect(next.expiresOn).toBe('2026-12-04')
+  expect(await fixture.ok(readFriendInvite(read), on('2026-11-27'))).toBeNull()
+})
+
+test('stops when she cancels it, and the next one is another', async () => {
+  const { fixture, ana, beto, link } = await invited(useFixture())
+  expect(await fixture.ok(cancelFriendInvite({}), {}, ana.as)).toEqual({
+    cancelled: true,
   })
-
-  test('works for 7 days, and a new one takes its place after them', async () => {
-    const { fixture, ana, beto, link } = await invited(useFixture())
-    const read = { ...link, viewer: 'beto' }
-
-    expect(
-      await fixture.ok(readFriendInvite(read), on('2026-11-26')),
-    ).not.toBeNull()
-    expect(
-      await fixture.ok(readFriendInvite(read), on('2026-11-27')),
-    ).toBeNull()
-    const late = await fail(
-      fixture,
-      acceptFriendInvite(link),
-      on('2026-11-27'),
-      beto.as,
-    )
-    expect(late.reason).toBe('invite_closed')
-
-    const next = await fixture.ok(
-      createFriendInvite({}),
-      on('2026-11-27'),
-      ana.as,
-    )
-    expect(next.token).not.toBe(link.token)
-    expect(next.expiresOn).toBe('2026-12-04')
-    expect(
-      await fixture.ok(readFriendInvite(read), on('2026-11-27')),
-    ).toBeNull()
+  expect(
+    await fixture.ok(readFriendInvite({ ...link, viewer: null })),
+  ).toBeNull()
+  const refused = await fail(fixture, acceptFriendInvite(link), {}, beto.as)
+  expect(refused.reason).toBe('invite_closed')
+  expect(await follows(fixture, ana)).toEqual([])
+  expect(await fixture.ok(cancelFriendInvite({}), {}, ana.as)).toEqual({
+    cancelled: false,
   })
+  const next = await fixture.ok(createFriendInvite({}), {}, ana.as)
+  expect(next.token).not.toBe(link.token)
+})
 
-  test('stops when she cancels it, and the next one is another', async () => {
-    const { fixture, ana, beto, link } = await invited(useFixture())
-    expect(await fixture.ok(cancelFriendInvite({}), {}, ana.as)).toEqual({
-      cancelled: true,
-    })
+test('needs her code: a wrong one, or hers on another Perfil, opens nothing', async () => {
+  const { fixture, beto, link } = await invited(useFixture())
+  const caio = await signUp(fixture, 'caio', 'Caio')
+  const wrong = [
+    { handle: 'ana', token: '' },
+    { handle: 'ana', token: 'x'.repeat(43) },
+    { handle: 'beto', token: link.token },
+    { handle: '../people/ana', token: link.token },
+  ]
+  for (const other of wrong) {
     expect(
-      await fixture.ok(readFriendInvite({ ...link, viewer: null })),
+      await fixture.ok(readFriendInvite({ ...other, viewer: 'caio' })),
     ).toBeNull()
-    const refused = await fail(fixture, acceptFriendInvite(link), {}, beto.as)
+    const refused = await fail(fixture, acceptFriendInvite(other), {}, caio.as)
     expect(refused.reason).toBe('invite_closed')
-    expect(await follows(fixture, ana)).toEqual([])
-    expect(await fixture.ok(cancelFriendInvite({}), {}, ana.as)).toEqual({
-      cancelled: false,
-    })
-    const next = await fixture.ok(createFriendInvite({}), {}, ana.as)
-    expect(next.token).not.toBe(link.token)
-  })
+    // What an error says may reach a log.
+    expect(refused.message).not.toContain(link.token)
+  }
+  expect(link.token).toMatch(/^[\w-]{43}$/)
+  expect(await follows(fixture, beto)).toEqual([])
+})
 
-  test('needs her code: a wrong one, or hers on another Perfil, opens nothing', async () => {
-    const { fixture, beto, link } = await invited(useFixture())
-    const caio = await signUp(fixture, 'caio', 'Caio')
-    const wrong = [
-      { handle: 'ana', token: '' },
-      { handle: 'ana', token: 'x'.repeat(43) },
-      { handle: 'beto', token: link.token },
-      { handle: '../people/ana', token: link.token },
-    ]
-    for (const other of wrong) {
-      expect(
-        await fixture.ok(readFriendInvite({ ...other, viewer: 'caio' })),
-      ).toBeNull()
-      const refused = await fail(
-        fixture,
-        acceptFriendInvite(other),
-        {},
-        caio.as,
-      )
-      expect(refused.reason).toBe('invite_closed')
-      // What an error says may reach a log.
-      expect(refused.message).not.toContain(link.token)
-    }
-    expect(link.token).toMatch(/^[\w-]{43}$/)
-    expect(await follows(fixture, beto)).toEqual([])
-  })
-
-  test('a Bloqueio either way closes it as an ended one is closed', async () => {
-    const { fixture, ana, beto, link } = await invited(useFixture())
-    const caio = await signUp(fixture, 'caio', 'Caio')
-    await fixture.ok(block({ handle: 'beto' }), {}, ana.as)
-    await fixture.ok(block({ handle: 'ana' }), {}, caio.as)
-    const errors = []
-    for (const { person, as } of [beto, caio]) {
-      expect(
-        await fixture.ok(readFriendInvite({ ...link, viewer: person })),
-      ).toBeNull()
-      errors.push(await fail(fixture, acceptFriendInvite(link), {}, as))
-    }
-    await fixture.ok(cancelFriendInvite({}), {}, ana.as)
-    const dani = await signUp(fixture, 'dani', 'Dani')
-    const ended = await fail(fixture, acceptFriendInvite(link), {}, dani.as)
-    expect(errors).toEqual([ended, ended])
-    expect(await follows(fixture, ana)).toEqual([])
-  })
-
-  test('a Bloqueio undone does not bring back who had accepted', async () => {
-    const { fixture, ana, beto, link } = await invited(useFixture())
-    await fixture.ok(acceptFriendInvite(link), {}, beto.as)
-    await fixture.ok(block({ handle: 'beto' }), {}, ana.as)
-    await fixture.ok(unblock({ handle: 'beto' }), {}, ana.as)
-    await fixture.ok(acceptFriendInvite(link), {}, beto.as)
-    expect(await follows(fixture, ana)).toEqual([])
-  })
-
-  test('a closed Perfil makes none and stays closed to who has the link', async () => {
-    const { fixture, ana, beto, link } = await invited(useFixture())
-    await close(fixture, ana)
+test('a Bloqueio either way closes it as an ended one is closed', async () => {
+  const { fixture, ana, beto, link } = await invited(useFixture())
+  const caio = await signUp(fixture, 'caio', 'Caio')
+  await fixture.ok(block({ handle: 'beto' }), {}, ana.as)
+  await fixture.ok(block({ handle: 'ana' }), {}, caio.as)
+  const errors = []
+  for (const { person, as } of [beto, caio]) {
     expect(
-      await fixture.ok(readFriendInvite({ ...link, viewer: 'beto' })),
+      await fixture.ok(readFriendInvite({ ...link, viewer: person })),
     ).toBeNull()
-    expect(
-      (await fail(fixture, acceptFriendInvite(link), {}, beto.as)).reason,
-    ).toBe('invite_closed')
-    expect((await fixture.ok(friendInvite, {}, ana.as)).profile).toBe('closed')
-    expect(
-      (await fail(fixture, createFriendInvite({}), {}, ana.as)).reason,
-    ).toBe('profile_closed')
-  })
+    errors.push(await fail(fixture, acceptFriendInvite(link), {}, as))
+  }
+  await fixture.ok(cancelFriendInvite({}), {}, ana.as)
+  const dani = await signUp(fixture, 'dani', 'Dani')
+  const ended = await fail(fixture, acceptFriendInvite(link), {}, dani.as)
+  expect(errors).toEqual([ended, ended])
+  expect(await follows(fixture, ana)).toEqual([])
+})
 
-  test('a Perfil an admin hid makes none, and the admin accepts none', async () => {
-    const { fixture, ana, link } = await invited(useFixture())
-    const admin = await asAdmin(fixture)
-    await fixture.ok(profileHide({ handle: 'ana', reason: 'spam' }), {}, admin)
-    expect(
-      await fixture.ok(readFriendInvite({ ...link, viewer: 'ana-admin' })),
-    ).toBeNull()
-    expect(
-      (await fail(fixture, createFriendInvite({}), {}, ana.as)).reason,
-    ).toBe('profile_hidden')
-  })
+test('a Bloqueio undone does not bring back who had accepted', async () => {
+  const { fixture, ana, beto, link } = await invited(useFixture())
+  await fixture.ok(acceptFriendInvite(link), {}, beto.as)
+  await fixture.ok(block({ handle: 'beto' }), {}, ana.as)
+  await fixture.ok(unblock({ handle: 'beto' }), {}, ana.as)
+  await fixture.ok(acceptFriendInvite(link), {}, beto.as)
+  expect(await follows(fixture, ana)).toEqual([])
+})
 
-  test('who accepts with a closed Perfil follows alone, even after opening it', async () => {
-    const { fixture, ana, beto, link } = await invited(useFixture())
-    await close(fixture, beto)
-    expect(
-      await fixture.ok(readFriendInvite({ ...link, viewer: 'beto' })),
-    ).toEqual({ handle: 'ana', name: 'Ana', closed: true })
-    expect(
-      await fixture.ok(acceptFriendInvite(link), {}, beto.as),
-    ).toMatchObject({ mutual: false, new: true })
-    expect(await follows(fixture, beto)).toEqual(['ana'])
-    await fixture.ok(
-      setProfilePublic({ person: 'beto', public: true }),
-      {},
-      beto.as,
-    )
-    expect(await follows(fixture, ana)).toEqual([])
-    expect(fixture.docs.exists('follows/ana.md')).toBe(false)
-  })
-
-  test('a Pessoa whose Perfil an admin hid accepts none', async () => {
-    const { fixture, beto, link } = await invited(useFixture())
-    const admin = await asAdmin(fixture)
-    await fixture.ok(profileHide({ handle: 'beto', reason: 'spam' }), {}, admin)
-    expect(
-      await fixture.ok(readFriendInvite({ ...link, viewer: 'beto' })),
-    ).toBeNull()
-    expect(
-      (await fail(fixture, acceptFriendInvite(link), {}, beto.as)).reason,
-    ).toBe('invite_closed')
-    expect(await follows(fixture, beto)).toEqual([])
-  })
-
-  test('without a Conta, or as a child, nobody makes or accepts one; nor she her own', async () => {
-    const { fixture, ana, link } = await invited(useFixture())
-    for (const run of [createFriendInvite({}), acceptFriendInvite(link)])
-      expect((await fail(fixture, run)).reason).toBe('no_account')
-    expect(
-      (await fail(fixture, acceptFriendInvite(link), {}, ana.as)).reason,
-    ).toBe('invite_closed')
-    expect(
-      await fixture.ok(readFriendInvite({ ...link, viewer: 'ana' })),
-    ).toBeNull()
-
-    const kid = await signUp(fixture, 'kid', 'Kid')
-    const file = 'people/kid.md'
-    fixture.docs.write(
-      file,
-      fixture.docs
-        .read(file)
-        .replace(/^(?:dono|owner): true\n/m, '')
-        .replace('---\n', '---\nbirth_year: 2016\n'),
-    )
-    for (const run of [createFriendInvite({}), acceptFriendInvite(link)])
-      expect((await fail(fixture, run, {}, kid.as)).reason).toBe('child')
-  })
-
-  test('stops working when who made it turns out to be a child', async () => {
-    const { fixture, beto, link } = await invited(useFixture())
-    const file = 'people/ana.md'
-    fixture.docs.write(
-      file,
-      fixture.docs.read(file).replace(/^---\n/, '---\nbirth_year: 2015\n'),
-    )
-    expect(
-      await fixture.ok(readFriendInvite({ ...link, viewer: null })),
-    ).toBeNull()
-    expect(
-      (await fail(fixture, acceptFriendInvite(link), {}, beto.as)).reason,
-    ).toBe('invite_closed')
-  })
-
-  test('goes in Baixar meus dados, and only in hers', async () => {
-    const { fixture, ana, beto, link } = await invited(useFixture())
-    await fixture.ok(acceptFriendInvite(link), {}, beto.as)
-    const zipOf = async ({ account }: Conta) =>
-      unzipStored((await fixture.ok(exportMyData({ account }))).content)
-    const mine = (await zipOf(ana)).get('invites/ana.md')
-    expect(new TextDecoder().decode(mine)).toContain('beto')
-    expect((await zipOf(beto)).has('invites/ana.md')).toBe(false)
-  })
-
-  test.skipIf(!onSqlite)(
-    'goes with Excluir minha conta, and so does her name in another’s',
-    async () => {
-      const { fixture, ana, beto, link } = await invited(useFixture())
-      await fixture.ok(acceptFriendInvite(link), {}, beto.as)
-      await fixture.ok(createFriendInvite({}), {}, beto.as)
-      await fixture.ok(deleteMyAccount({ confirm: 'beto' }), {}, beto.as)
-      expect(fixture.docs.exists('invites/beto.md')).toBe(false)
-      expect(fixture.docs.read('invites/ana.md')).not.toContain('beto')
-      await fixture.ok(deleteMyAccount({ confirm: 'ana' }), {}, ana.as)
-      expect(
-        await fixture.ok(readFriendInvite({ ...link, viewer: null })),
-      ).toBeNull()
-    },
+test('a closed Perfil makes none and stays closed to who has the link', async () => {
+  const { fixture, ana, beto, link } = await invited(useFixture())
+  await close(fixture, ana)
+  expect(
+    await fixture.ok(readFriendInvite({ ...link, viewer: 'beto' })),
+  ).toBeNull()
+  expect(
+    (await fail(fixture, acceptFriendInvite(link), {}, beto.as)).reason,
+  ).toBe('invite_closed')
+  expect((await fixture.ok(friendInvite, {}, ana.as)).profile).toBe('closed')
+  expect((await fail(fixture, createFriendInvite({}), {}, ana.as)).reason).toBe(
+    'profile_closed',
   )
 })
 
-// A Pessoa taken out leaves nothing for the next one with her slug.
-describe('the slug of a Pessoa taken out', () => {
-  /** Vera hands Teo over by link to who `sub` is. */
-  const claimTeo = async (fixture: Fixture, sub: string) => {
-    const vera = await fixture.ok(
-      signIn({ sub: 'g-vera', email: 'vera@example.org', name: 'Vera' }),
-    )
-    if (vera.kind !== 'account') throw new Error('no account')
-    const { token } = await fixture.ok(
-      createClaimLink({ person: 'teo' }),
-      {},
-      { account: vera.account, owner: 'vera' },
-    )
-    return fixture.ok(
-      claimByLink({
-        token,
-        identity: { sub, email: 'conta@example.org', name: 'Ana' },
-      }),
-    )
-  }
+test('a Perfil an admin hid makes none, and the admin accepts none', async () => {
+  const { fixture, ana, link } = await invited(useFixture())
+  const admin = await asAdmin(fixture)
+  await fixture.ok(profileHide({ handle: 'ana', reason: 'spam' }), {}, admin)
+  expect(
+    await fixture.ok(readFriendInvite({ ...link, viewer: 'ana-admin' })),
+  ).toBeNull()
+  expect((await fail(fixture, createFriendInvite({}), {}, ana.as)).reason).toBe(
+    'profile_hidden',
+  )
+})
 
-  /** Every document with her slug in its path or its text. */
-  const naming = (fixture: Fixture, slug: string) =>
+test('who accepts with a closed Perfil follows alone, even after opening it', async () => {
+  const { fixture, ana, beto, link } = await invited(useFixture())
+  await close(fixture, beto)
+  expect(
+    await fixture.ok(readFriendInvite({ ...link, viewer: 'beto' })),
+  ).toEqual({ handle: 'ana', name: 'Ana', closed: true })
+  expect(await fixture.ok(acceptFriendInvite(link), {}, beto.as)).toMatchObject(
+    { mutual: false, new: true },
+  )
+  expect(await follows(fixture, beto)).toEqual(['ana'])
+  await fixture.ok(
+    setProfilePublic({ person: 'beto', public: true }),
+    {},
+    beto.as,
+  )
+  expect(await follows(fixture, ana)).toEqual([])
+  expect(fixture.docs.exists('follows/ana.md')).toBe(false)
+})
+
+test('a Pessoa whose Perfil an admin hid accepts none', async () => {
+  const { fixture, beto, link } = await invited(useFixture())
+  const admin = await asAdmin(fixture)
+  await fixture.ok(profileHide({ handle: 'beto', reason: 'spam' }), {}, admin)
+  expect(
+    await fixture.ok(readFriendInvite({ ...link, viewer: 'beto' })),
+  ).toBeNull()
+  expect(
+    (await fail(fixture, acceptFriendInvite(link), {}, beto.as)).reason,
+  ).toBe('invite_closed')
+  expect(await follows(fixture, beto)).toEqual([])
+})
+
+test('without a Conta, or as a child, nobody makes or accepts one; nor she her own', async () => {
+  const { fixture, ana, link } = await invited(useFixture())
+  for (const run of [createFriendInvite({}), acceptFriendInvite(link)])
+    expect((await fail(fixture, run)).reason).toBe('no_account')
+  expect(
+    (await fail(fixture, acceptFriendInvite(link), {}, ana.as)).reason,
+  ).toBe('invite_closed')
+  expect(
+    await fixture.ok(readFriendInvite({ ...link, viewer: 'ana' })),
+  ).toBeNull()
+
+  const kid = await signUp(fixture, 'kid', 'Kid')
+  const file = 'people/kid.md'
+  fixture.docs.write(
+    file,
     fixture.docs
-      .list('')
-      .filter((path) =>
-        new RegExp(`\\b${slug}\\b`).test(`${path}\n${fixture.docs.read(path)}`),
-      )
+      .read(file)
+      .replace(/^(?:dono|owner): true\n/m, '')
+      .replace('---\n', '---\nbirth_year: 2016\n'),
+  )
+  for (const run of [createFriendInvite({}), acceptFriendInvite(link)])
+    expect((await fail(fixture, run, {}, kid.as)).reason).toBe('child')
+})
 
-  test('brings nothing to the next Conta, when she claims another Pessoa', async () => {
+test('stops working when who made it turns out to be a child', async () => {
+  const { fixture, beto, link } = await invited(useFixture())
+  const file = 'people/ana.md'
+  fixture.docs.write(
+    file,
+    fixture.docs.read(file).replace(/^---\n/, '---\nbirth_year: 2015\n'),
+  )
+  expect(
+    await fixture.ok(readFriendInvite({ ...link, viewer: null })),
+  ).toBeNull()
+  expect(
+    (await fail(fixture, acceptFriendInvite(link), {}, beto.as)).reason,
+  ).toBe('invite_closed')
+})
+
+test('goes in Baixar meus dados, and only in hers', async () => {
+  const { fixture, ana, beto, link } = await invited(useFixture())
+  await fixture.ok(acceptFriendInvite(link), {}, beto.as)
+  const zipOf = async ({ account }: Conta) =>
+    unzipStored((await fixture.ok(exportMyData({ account }))).content)
+  const mine = (await zipOf(ana)).get('invites/ana.md')
+  expect(new TextDecoder().decode(mine)).toContain('beto')
+  expect((await zipOf(beto)).has('invites/ana.md')).toBe(false)
+})
+
+test.skipIf(!onSqlite)(
+  'goes with Excluir minha conta, and so does her name in another’s',
+  async () => {
     const { fixture, ana, beto, link } = await invited(useFixture())
-    const caio = await signUp(fixture, 'caio', 'Caio')
     await fixture.ok(acceptFriendInvite(link), {}, beto.as)
     await fixture.ok(createFriendInvite({}), {}, beto.as)
-    await fixture.ok(block({ handle: 'caio' }), {}, ana.as)
-    const before = await fixture.ok(inviterAccount('ana'))
-
-    await claimTeo(fixture, 'ana')
-    expect(fixture.docs.exists('people/ana.md')).toBe(false)
-    // Her own new file has the e-mail of her Conta.
-    expect(naming(fixture, 'ana')).toEqual(['people/teo.md'])
-
-    const next = await signUp(fixture, 'other', 'Ana')
-    expect(next.person).toBe('ana')
-    expect(await fixture.ok(inviterAccount('ana'))).not.toBe(before)
-    expect((await fixture.ok(friendInvite, {}, next.as)).live).toBeNull()
+    await fixture.ok(deleteMyAccount({ confirm: 'beto' }), {}, beto.as)
+    expect(fixture.docs.exists('invites/beto.md')).toBe(false)
+    expect(fixture.docs.read('invites/ana.md')).not.toContain('beto')
+    await fixture.ok(deleteMyAccount({ confirm: 'ana' }), {}, ana.as)
     expect(
-      await fixture.ok(readFriendInvite({ ...link, viewer: 'caio' })),
+      await fixture.ok(readFriendInvite({ ...link, viewer: null })),
     ).toBeNull()
-    expect(await follows(fixture, next)).toEqual([])
-    expect(await follows(fixture, beto)).toEqual([])
-    await fixture.ok(follow({ handle: 'ana' }), {}, caio.as)
-  })
+  },
+)
 
-  test('a Lista or a Casa of hers keeps her Pessoa when she claims another', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-    await fixture.ok(
-      listCreate({ title: 'Para rever', visibility: 'public' }),
-      {},
-      ana.as,
-    )
-    await fixture.ok(createFriendInvite({}), {}, ana.as)
-    await claimTeo(fixture, 'ana')
-    expect(fixture.docs.exists('people/ana.md')).toBe(true)
-    // The invite was of the Conta, which is another Pessoa now.
-    expect(fixture.docs.exists('invites/ana.md')).toBe(false)
-  })
-
-  test('is in no Casa and no Link de reivindicação any more', async () => {
-    const fixture = useFixture()
-    const ana = await signUp(fixture, 'ana', 'Ana')
-    await fixture.ok(personCreate({ name: 'Nico' }), {}, ana.as)
-    const { household } = await fixture.ok(
-      createHousehold({ name: 'Nico', members: ['nico'] }),
-      {},
-      ana.as,
-    )
-    const { token } = await fixture.ok(
-      createClaimLink({ person: 'nico' }),
-      {},
-      ana.as,
-    )
-    await fixture.ok(personDelete({ person: 'nico' }), {}, ana.as)
-
-    // The Casa has the same slug as she had, and stays.
-    expect(household).toBe('nico')
-    expect(
-      (await fixture.ok(readHousehold({ household }), {}, ana.as)).members,
-    ).toEqual(['ana'])
-    await fixture.ok(personCreate({ name: 'Nico' }), {}, ana.as)
-    expect(await fixture.ok(readClaimLink(token))).toEqual({
-      status: 'unknown',
-    })
-  })
-
-  test.skipIf(!onSqlite)(
-    'that is also the name of a folder takes only what is hers',
-    async () => {
-      const fixture = useFixture()
-      await signUp(fixture, 'ana', 'Ana')
-      const { as } = await signUp(fixture, 'people', 'People')
-      await fixture.ok(deleteMyAccount({ confirm: 'people' }), {}, as)
-      expect(fixture.docs.exists('people/people.md')).toBe(false)
-      expect(fixture.docs.exists('people/ana.md')).toBe(true)
-    },
+// A Pessoa taken out leaves nothing for the next one with her slug.
+/** Vera hands Teo over by link to who `sub` is. */
+const claimTeo = async (fixture: Fixture, sub: string) => {
+  const vera = await fixture.ok(
+    signIn({ sub: 'g-vera', email: 'vera@example.org', name: 'Vera' }),
   )
+  if (vera.kind !== 'account') throw new Error('no account')
+  const { token } = await fixture.ok(
+    createClaimLink({ person: 'teo' }),
+    {},
+    { account: vera.account, owner: 'vera' },
+  )
+  return fixture.ok(
+    claimByLink({
+      token,
+      identity: { sub, email: 'conta@example.org', name: 'Ana' },
+    }),
+  )
+}
+
+/** Every document with her slug in its path or its text. */
+const naming = (fixture: Fixture, slug: string) =>
+  fixture.docs
+    .list('')
+    .filter((path) =>
+      new RegExp(`\\b${slug}\\b`).test(`${path}\n${fixture.docs.read(path)}`),
+    )
+
+test('the slug of a Pessoa taken out brings nothing to the next Conta, when she claims another Pessoa', async () => {
+  const { fixture, ana, beto, link } = await invited(useFixture())
+  const caio = await signUp(fixture, 'caio', 'Caio')
+  await fixture.ok(acceptFriendInvite(link), {}, beto.as)
+  await fixture.ok(createFriendInvite({}), {}, beto.as)
+  await fixture.ok(block({ handle: 'caio' }), {}, ana.as)
+  const before = await fixture.ok(inviterAccount('ana'))
+
+  await claimTeo(fixture, 'ana')
+  expect(fixture.docs.exists('people/ana.md')).toBe(false)
+  // Her own new file has the e-mail of her Conta.
+  expect(naming(fixture, 'ana')).toEqual(['people/teo.md'])
+
+  const next = await signUp(fixture, 'other', 'Ana')
+  expect(next.person).toBe('ana')
+  expect(await fixture.ok(inviterAccount('ana'))).not.toBe(before)
+  expect((await fixture.ok(friendInvite, {}, next.as)).live).toBeNull()
+  expect(
+    await fixture.ok(readFriendInvite({ ...link, viewer: 'caio' })),
+  ).toBeNull()
+  expect(await follows(fixture, next)).toEqual([])
+  expect(await follows(fixture, beto)).toEqual([])
+  await fixture.ok(follow({ handle: 'ana' }), {}, caio.as)
 })
+
+test('a Lista or a Casa of hers keeps her Pessoa when she claims another', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await fixture.ok(
+    listCreate({ title: 'Para rever', visibility: 'public' }),
+    {},
+    ana.as,
+  )
+  await fixture.ok(createFriendInvite({}), {}, ana.as)
+  await claimTeo(fixture, 'ana')
+  expect(fixture.docs.exists('people/ana.md')).toBe(true)
+  // The invite was of the Conta, which is another Pessoa now.
+  expect(fixture.docs.exists('invites/ana.md')).toBe(false)
+})
+
+test('the slug of a Pessoa taken out is in no Casa and no Link de reivindicação any more', async () => {
+  const fixture = useFixture()
+  const ana = await signUp(fixture, 'ana', 'Ana')
+  await fixture.ok(personCreate({ name: 'Nico' }), {}, ana.as)
+  const { household } = await fixture.ok(
+    createHousehold({ name: 'Nico', members: ['nico'] }),
+    {},
+    ana.as,
+  )
+  const { token } = await fixture.ok(
+    createClaimLink({ person: 'nico' }),
+    {},
+    ana.as,
+  )
+  await fixture.ok(personDelete({ person: 'nico' }), {}, ana.as)
+
+  // The Casa has the same slug as she had, and stays.
+  expect(household).toBe('nico')
+  expect(
+    (await fixture.ok(readHousehold({ household }), {}, ana.as)).members,
+  ).toEqual(['ana'])
+  await fixture.ok(personCreate({ name: 'Nico' }), {}, ana.as)
+  expect(await fixture.ok(readClaimLink(token))).toEqual({
+    status: 'unknown',
+  })
+})
+
+test.skipIf(!onSqlite)(
+  'a slug that is also the name of a folder takes only what is hers',
+  async () => {
+    const fixture = useFixture()
+    await signUp(fixture, 'ana', 'Ana')
+    const { as } = await signUp(fixture, 'people', 'People')
+    await fixture.ok(deleteMyAccount({ confirm: 'people' }), {}, as)
+    expect(fixture.docs.exists('people/people.md')).toBe(false)
+    expect(fixture.docs.exists('people/ana.md')).toBe(true)
+  },
+)

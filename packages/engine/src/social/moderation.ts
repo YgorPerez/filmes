@@ -542,6 +542,35 @@ const leaveHouseholds = (slugs: ReadonlySet<string>) =>
     return removed
   })
 
+/** Takes the Pessoas, and the targets that go with them, out of the
+ * Denúncias and the Ocultos. Returns the paths it removed. */
+const forgetFlagged = (slugs: ReadonlySet<string>, gone: ReadonlySet<string>) =>
+  Effect.gen(function* () {
+    const store = yield* DataStore
+    const removed: string[] = []
+    for (const flag of yield* readFlags) {
+      if (
+        slugs.has(flag.reporter) ||
+        slugs.has(flag.owner) ||
+        goneTarget(flag.target, slugs, gone)
+      ) {
+        yield* store.remove(flagFile(flag.id))
+        removed.push(flagFile(flag.id))
+      } else if (flag.resolvedBy !== undefined && slugs.has(flag.resolvedBy))
+        yield* writeFlag({ ...flag, resolvedBy: DELETED_SLUG })
+    }
+    const hidden = [...(yield* readHidden).values()]
+    const marks = hidden
+      .filter((m) => !goneTarget(m.target, slugs, gone))
+      .map((m) => ({ ...m, by: anonymous(m.by, slugs) }))
+    if (
+      marks.length !== hidden.length ||
+      marks.some((m, n) => m.by !== hidden[n]?.by)
+    )
+      yield* writeHidden(marks)
+    return removed
+  })
+
 /** Takes the Pessoas out of the social documents of everyone else; inside
  * the deletion's transaction. Returns the paths it removed. */
 export const forgetSocial = (
@@ -591,26 +620,7 @@ export const forgetSocial = (
       const kept = blocks.filter((b) => !slugs.has(b.person))
       if (kept.length !== blocks.length) yield* writeBlocks(blocker, kept)
     }
-    for (const flag of yield* readFlags) {
-      if (
-        slugs.has(flag.reporter) ||
-        slugs.has(flag.owner) ||
-        goneTarget(flag.target, slugs, gone)
-      ) {
-        yield* store.remove(flagFile(flag.id))
-        removed.push(flagFile(flag.id))
-      } else if (flag.resolvedBy !== undefined && slugs.has(flag.resolvedBy))
-        yield* writeFlag({ ...flag, resolvedBy: DELETED_SLUG })
-    }
-    const hidden = [...(yield* readHidden).values()]
-    const marks = hidden
-      .filter((m) => !goneTarget(m.target, slugs, gone))
-      .map((m) => ({ ...m, by: anonymous(m.by, slugs) }))
-    if (
-      marks.length !== hidden.length ||
-      marks.some((m, n) => m.by !== hidden[n]?.by)
-    )
-      yield* writeHidden(marks)
+    removed.push(...(yield* forgetFlagged(slugs, gone)))
     return removed
   })
 

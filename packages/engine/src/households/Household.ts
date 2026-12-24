@@ -61,7 +61,7 @@ import { engineError, type EngineError } from '../runtime/EngineError.ts'
 
 const HOUSEHOLDS_FOLDER = 'households'
 
-export const householdFile = (slug: string): string =>
+const householdFile = (slug: string): string =>
   `${HOUSEHOLDS_FOLDER}/${slug}.md`
 
 /** Every document of the Casa. */
