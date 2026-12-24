@@ -8,6 +8,26 @@
     "narrow": 0.85,
     "minBand": 0.06
   },
+  "idle": {
+    "hintAfterMs": 5000,
+    "startScores": false,
+    "words": {
+      "hint": {
+        "touch": "Toque para jogar",
+        "tv": "OK para jogar"
+      },
+      "prompt": {
+        "touch": "Acertar o corte · Toque na hora certa",
+        "web": "Acertar o corte · Toque ou Espaço na hora certa",
+        "tv": "Acertar o corte · OK na hora certa"
+      }
+    }
+  },
+  "loadingLines": {
+    "searching": "Procurando fonte",
+    "connecting": "Conectando",
+    "preparing": "Preparando vídeo"
+  },
   "taps": [
     {
       "waitMs": 750,

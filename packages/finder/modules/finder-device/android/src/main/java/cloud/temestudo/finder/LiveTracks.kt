@@ -7,16 +7,16 @@ import org.json.JSONObject
 
 /** One-based choices within a prepared source. Read the selection back from the decoder. */
 internal class LiveTracks(private val read: (Boolean) -> List<Option>) {
-    class Option(val selected: Boolean, val language: String?, val choose: (Boolean) -> Unit) {
-        /** The language by its name, or what the file calls the track. */
-        val name: String? get() = language?.takeUnless { it.isBlank() || it == "und" }
-            ?.let { java.util.Locale.forLanguageTag(it).getDisplayLanguage(java.util.Locale.forLanguageTag("pt-BR")).ifBlank { it } }
-    }
+    class Option(val selected: Boolean, val name: String?, val choose: (Boolean) -> Unit)
 
     constructor(media: Player) : this({ audio ->
         val type = if (audio) C.TRACK_TYPE_AUDIO else C.TRACK_TYPE_TEXT
-        media.currentTracks.available(type).map { track ->
-            Option(track.group.isTrackSelected(track.index), track.format.label ?: track.language) { enabled ->
+        val tracks = media.currentTracks.available(type)
+        // An audio is the row Voz shows (#3185); a subtitle, its language or what the file calls it.
+        val names = if (audio) voiceRows(tracks.mapIndexed { i, track -> VoiceTrack.of(track.format, i + 1) }).map { it.name }
+            else tracks.map { subtitleName(it.format.label ?: it.language) }
+        tracks.zip(names) { track, name ->
+            Option(track.group.isTrackSelected(track.index), name) { enabled ->
                 val settings = media.trackSelectionParameters.buildUpon()
                     .clearOverridesOfType(type).setTrackTypeDisabled(type, !enabled)
                 if (enabled) settings.setOverrideForType(track.override())
@@ -62,5 +62,10 @@ internal class LiveTracks(private val read: (Boolean) -> List<Option>) {
             if (!audio && value == 0) choices.filter { it.selected }.forEach { it.choose(false) }
             else choices.getOrNull(value - 1)?.choose(true)
         }
+    }
+
+    private companion object {
+        fun subtitleName(said: String?) = said?.takeUnless { it.isBlank() || it == "und" }
+            ?.let { java.util.Locale.forLanguageTag(it).getDisplayLanguage(java.util.Locale.forLanguageTag("pt-BR")).ifBlank { it } }
     }
 }

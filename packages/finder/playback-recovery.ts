@@ -24,6 +24,9 @@ const inSentence = (code: string) => {
   return name.charAt(0).toLocaleLowerCase('pt-BR') + name.slice(1)
 }
 
+/** With no room for "(Brasil)": "português". */
+const short = (name: string) => name.replace(/ \(.*\)$/, '')
+
 /** The files in the wanted language, searched side by side (#2703, #2801):
  * "Procurando em 15 fontes em alemão ao mesmo tempo · 3 descartadas". */
 export const languageNote = (code: string, tried: number, total: number) => {
@@ -80,17 +83,17 @@ export const languageUnheardNote = (name: string, converter = false) =>
     ? `O áudio em ${name} depende do conversor do Real-Debrid, que não respondeu.`
     : `O áudio em ${name} não abre neste navegador.`
 
-/** While another language plays for the wanted one: where it plays. */
+/** While another language plays for the wanted one: where it plays, as the Voz
+ * panel says it. */
 export const languageElsewhereLabels = (
   code: string,
   way: 'app' | 'extension' | 'motor',
   converter?: boolean,
 ) => {
   const name = inSentence(code)
-  // The button is short: "português", not "português (Brasil)".
-  const short = name.replace(/ \(.*\)$/, '')
   const note = languageUnheardNote(name, converter)
-  if (way === 'app') return { note, action: `Continuar em ${short} no app` }
+  if (way === 'app')
+    return { note, action: `Continuar em ${short(name)} no app` }
   return way === 'extension'
     ? {
         note: note + ' Com a extensão do Finder, o áudio toca aqui.',
@@ -101,6 +104,11 @@ export const languageElsewhereLabels = (
         action: 'Instalar o Motor',
       }
 }
+
+/** The same in the one line under the web player's picture (#3186), which has
+ * room for a few words: why it does not play is in Voz. */
+export const languageLine = (code: string, plays: boolean) =>
+  short(languageName(code)) + (plays ? ' já toca aqui.' : ' não toca aqui.')
 
 /** How long a resolver request waits for the Finder before the play says it
  * took too long (`network_timeout`), on the web and on Android (#2171). */

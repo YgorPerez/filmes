@@ -186,6 +186,21 @@ it('keeps the shelves when the reread fails', async () => {
   expect(row('Antes')).not.toBeNull()
 })
 
+it('keeps the page when the shelves pass 10 s, and draws them if they come (#3166)', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    await open()
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(screen.queryByText('Esta página não abriu')).toBeNull()
+    expect(screen.getByText(/As Prateleiras não vieram agora/u)).toBeTruthy()
+    await answer(0, shelf('Tarde'))
+    await waitFor(() => expect(row('Tarde')).not.toBeNull())
+    expect(screen.queryByText(/não vieram agora/u)).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 it('shows the skeletons after a mutation or for another person', async () => {
   const page = await open()
   await answer(0, shelf('Antes'))

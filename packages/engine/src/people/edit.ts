@@ -1,5 +1,6 @@
 import { Effect } from 'effect'
 import { profileApproval } from './profile-approval.ts'
+import { closeUnownedHouseholds } from '../social/moderation.ts'
 import { requestToday, Run, Owner } from '../runtime/Run.ts'
 import {
   childAgeOn,
@@ -217,7 +218,8 @@ export const grantAccess = (
     }),
   )
 
-/** Takes the e-mail and the Dono mark away; her next request is refused.
+/** Takes the e-mail and the Dono mark away; her next request is refused, and
+ * the Casas she was the only Dono of close.
  * The logged-in Dono never takes her own: she would lock herself out. */
 export const revokeAccess = (
   input: RevokeAccessInput,
@@ -239,6 +241,8 @@ export const revokeAccess = (
         email: null,
         admin: false,
       })
+      // A Casa that cannot be read never keeps her access.
+      yield* closeUnownedHouseholds(person.slug, 'skip')
       return { person: person.slug, new: true }
     }),
   )

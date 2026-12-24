@@ -75,7 +75,7 @@ describe('setup-guide', () => {
       const first = await galleryPage(engine, 'bruno', {})
       const all = await pagesOf(engine, {})
 
-      // Todos (#2713): the fixture's 122 films and its 4 Séries de TV.
+      // Every kind (#2713): the fixture's 122 films and its 4 Séries de TV.
       expect(first?.total).toBe(126)
       expect(first?.films).toHaveLength(24)
       expect(first?.next).not.toBeNull()

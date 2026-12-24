@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Image, Platform, Pressable, Text, View } from 'react-native'
+import { listRead } from './app-openings'
 import { Choice, label, primaryLabel } from './access'
 import { Artwork, alert, body } from './cinema'
 import { FEED_ITEM } from './feed-words'
+import { NotOpened } from './not-opened'
 import { useColors } from './palette'
 import { appendPage, countsText, type PersonalClient } from './personal'
 import {
@@ -266,17 +268,25 @@ export function useAct(account: PersonalClient) {
 /** A read, the first on open and again on `reload`. */
 export function useRead<T>(read: () => Promise<T>) {
   const [value, setValue] = useState<T | 'busy' | 'failed' | 'missing'>('busy')
-  const reload = useCallback(() => {
-    void read().then(setValue, (error: unknown) =>
+  const ask = useCallback(() => {
+    const asked = read()
+    void asked.then(setValue, (error: unknown) =>
       setValue(
         error instanceof Object && 'code' in error && error.code === 'missing'
           ? 'missing'
           : 'failed',
       ),
     )
+    return asked
   }, [read])
-  useEffect(reload, [reload])
-  return { value, reload, set: setValue }
+  useEffect(() => listRead(ask()), [ask])
+  const reload = useCallback(() => void ask(), [ask])
+  /** The read again from its skeleton, for a page that did not open. */
+  const again = useCallback(() => {
+    setValue('busy')
+    void ask()
+  }, [ask])
+  return { value, reload, again, set: setValue }
 }
 
 export type Page<T> = { items: readonly T[]; next: string | null }
@@ -288,22 +298,23 @@ export function usePages<T>(
   const [pages, setPages] = useState<Page<T> | null>(null)
   const [status, setStatus] = useState<'idle' | 'busy' | 'failed'>('busy')
   const fetchPage = useCallback(
-    (shown: Page<T> | null) =>
-      read(shown?.next).then(
+    (shown: Page<T> | null) => {
+      const asked = read(shown?.next)
+      void asked.then(
         (page) => {
           setPages(appendPage(shown, page))
           setStatus('idle')
         },
         () => setStatus('failed'),
-      ),
+      )
+      return listRead(asked)
+    },
     [read],
   )
-  useEffect(() => {
-    void fetchPage(null)
-  }, [fetchPage])
+  useEffect(() => fetchPage(null), [fetchPage])
   const more = () => {
     setStatus('busy')
-    void fetchPage(pages)
+    fetchPage(pages)
   }
   return { pages, status, more }
 }
@@ -317,12 +328,15 @@ export function PagesFoot({
   return (
     <>
       {status === 'busy' && <Busy />}
-      {status === 'failed' && <Failed>Não deu para trazer mais.</Failed>}
-      {status !== 'busy' && (pages === null || pages.next) && (
+      {status === 'failed' &&
+        (pages ? (
+          <Failed>Não deu para trazer mais.</Failed>
+        ) : (
+          <NotOpened again={more} />
+        ))}
+      {status !== 'busy' && pages?.next && (
         <Choice onPress={more}>
-          <Text className={label}>
-            {status === 'failed' ? 'Tentar de novo' : 'Carregar mais'}
-          </Text>
+          <Text className={label}>Carregar mais</Text>
         </Choice>
       )}
     </>

@@ -118,7 +118,7 @@ import { VoteCard } from './vote-card'
 import type { LinkPerson } from '#/platform/session-link'
 import { PosterCover, BlankCover } from './ds/film-cover'
 import { openStorage } from './billboard-marks'
-import { WatchProvidersBlock } from './explore-tabs'
+import { WatchProvidersBlock } from './watch-providers'
 
 const LINK_BUTTON = buttonVariants({ variant: 'link' })
 

@@ -18,6 +18,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import java.util.Locale
@@ -44,8 +45,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     var onShown: (Boolean) -> Unit = {}
     /** The ⓘ of the top bar: Detalhes. */
     var onDetails: () -> Unit = {}
-    /** The quick nudge of the subtitle delay (#2642), at the right of the top bar while a subtitle shows. */
-    val nudge = SubtitleNudge(context, television)
     /** The frame at a point of the title (#1948), shown over the bar while scrubbing; none shows only the time. */
     var thumbnail: (Long) -> Bitmap? = { null }
 
@@ -122,6 +121,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     private val elapsed = clockText()
     private val remaining = clockText()
     private val bar = SeekBar(context)
+    /** The bar's first line: the seek bar between its times. */
+    private val seekRow = LinearLayout(context)
     private val previewFrame = ImageView(context).apply {
         tag = "seek-thumbnail"
         scaleType = ImageView.ScaleType.CENTER_CROP
@@ -179,6 +180,18 @@ internal class PlayerControls(context: Context, private val television: Boolean)
             bands()
         }
 
+    // The TV keeps its bands inside the 5% overscan margin.
+    private val side = if (television) dp(48) else dp(20)
+    private val edge = if (television) dp(27) else dp(10)
+    private var camera = Insets.NONE
+
+    /** Only what she reads and touches clears the camera [cut]: the bands' gradients reach the edges (#3184). */
+    private fun clearCamera(cut: Insets) {
+        camera = cut
+        top.setPadding(side - dp(6) + cut.left, edge + cut.top, side + cut.right, dp(44))
+        bottom.setPadding(side + cut.left, dp(56), side + cut.right, edge)
+    }
+
     init {
         isClickable = true
         isFocusable = false
@@ -191,10 +204,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         }
         addView(dim, LayoutParams(-1, -1))
         addView(chrome, LayoutParams(-1, -1))
-        // The TV keeps its bands inside the 5% overscan margin; the phone clears the camera cutout.
-        val side = if (television) dp(48) else dp(20)
-        val edge = if (television) dp(27) else dp(10)
-        top.setPadding(side - dp(6), edge, side, dp(44))
+        clearCamera(Insets.NONE)
         top.addView(Button(context).apply {
             iconStyle(R.drawable.player_back, dp(48), "Voltar")
             setOnClickListener { onBack() }
@@ -205,7 +215,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
                 setOnClickListener { onDetails() }
             })
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(nudge, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(4) })
         chrome.addView(top, LayoutParams(-1, -2, Gravity.TOP))
 
         chrome.addView(transport, LayoutParams(-2, -2, Gravity.CENTER))
@@ -224,7 +233,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         addView(pauseInfo, LayoutParams(minOf(dp(640), (resources.displayMetrics.widthPixels * .62f).toInt()), -2,
             Gravity.START or Gravity.CENTER_VERTICAL))
 
-        bottom.setPadding(side, dp(56), side, edge)
         bar.apply {
             contentDescription = "Posição de reprodução"
             setPadding(dp(10), 0, dp(10), 0)
@@ -259,7 +267,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
                 }
             })
         }
-        bottom.addView(LinearLayout(context).apply {
+        bottom.addView(seekRow.apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(elapsed)
             addView(bar, LinearLayout.LayoutParams(0, dp(40), 1f))
@@ -273,7 +281,7 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         addView(panel, LayoutParams(dp(panelWidthDp((metrics.widthPixels / metrics.density).toInt(), television)), -1, Gravity.END))
         if (!television) ViewCompat.setOnApplyWindowInsetsListener(this) { _, insets ->
             val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-            chrome.setPadding(cut.left, cut.top, cut.right, 0)
+            clearCamera(cut)
             pauseInfo.translationX = cut.left.toFloat()
             insets
         }
@@ -401,7 +409,6 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         transport.visibility = ready
         bottom.visibility = ready
         topActions.visibility = ready
-        if (prepared) nudge.refresh() else nudge.visibility = GONE
         chrome.background.alpha = if (prepared) 255 else 0
         val on = paused && rested && !reporting && !floating && !shown && pauseTitle.text.isNotBlank()
         dim.visibility = if (on) VISIBLE else GONE
@@ -415,7 +422,26 @@ internal class PlayerControls(context: Context, private val television: Boolean)
     }
 
     val captionInset get() = if (panel.isOpen) panel.layoutParams.width.coerceAtLeast(0) else 0
-    val captionBottom get() = if (shown && height > 0) bottom.height.toFloat() / height else 0f
+
+    /**
+     * What the controls leave of [picture] to the subtitle (#3184), measured on the controls and not
+     * on their gradients; null while they are hidden. The picture of a wide film is shorter than the
+     * screen, so each edge is taken to its own height.
+     */
+    fun captionRoom(picture: View): CaptionRoom? {
+        if (!shown || height == 0 || picture.height == 0) return null
+        val at = IntArray(2)
+        fun View.windowTop() = getLocationInWindow(at).let { at[1] }
+        val start = picture.windowTop()
+        val tall = picture.height.toFloat()
+        val icon = if (television) null else toggle.compoundDrawables[0]
+        return CaptionRoom(
+            top = (top.windowTop() + top.height - top.paddingBottom - start) / tall,
+            bottom = (start + tall - seekRow.windowTop()) / tall,
+            // The disc round play is clear: the icon is what the lines keep off.
+            ceiling = icon?.let { (start + tall - toggle.windowTop() - (toggle.height + it.bounds.height()) / 2 - dp(4)) / tall }
+        )
+    }
     val shown get() = chrome.visibility == VISIBLE
 
     private val hideLater = Runnable { if (prepared && !panel.isOpen && !finished) hide(idle = true) }
@@ -482,8 +508,8 @@ internal class PlayerControls(context: Context, private val television: Boolean)
         }
         val track = bar.width - bar.paddingLeft - bar.paddingRight
         val point = x + bar.paddingLeft + (track.toLong() * at / bar.max.coerceAtLeast(1)).toInt()
-        val room = (chrome.width - chrome.paddingRight - preview.measuredWidth).coerceAtLeast(0)
-        preview.translationX = (point - preview.measuredWidth / 2).coerceIn(0, room).toFloat()
+        val last = (chrome.width - camera.right - preview.measuredWidth).coerceAtLeast(camera.left)
+        preview.translationX = (point - preview.measuredWidth / 2).coerceIn(camera.left, last).toFloat()
         preview.translationY = (y - preview.measuredHeight - dp(4)).toFloat()
     }
 

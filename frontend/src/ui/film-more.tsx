@@ -121,18 +121,20 @@ function useDismiss(open: boolean, close: () => void) {
   return box
 }
 
-/** The ⋯ of the page. Its panel stays in the page while closed, unlike the
+/** A ⋯ and what it opens. Its panel stays in the page while closed, unlike the
  * other popovers: the player's own media live in it, and a file that plays
  * would go with them. */
-export function FilmMore({
-  page,
-  address,
+export function MoreMenu({
   mediaSlot,
+  className,
+  children,
+  ...scope
 }: {
-  page: FilmPage
-  address: string
   mediaSlot: MediaSlot
-}) {
+  className?: string
+  /** The rows over the player's own. */
+  children?: ReactNode
+} & Partial<ReturnType<typeof editScope>>) {
   const [open, setOpen] = useState(false)
   const [close] = useState(() => () => setOpen(false))
   const box = useDismiss(open, close)
@@ -140,7 +142,7 @@ export function FilmMore({
   // It opens what only React shows: until then it takes no tap (#984).
   const waiting = !useHydrated()
   return (
-    <div ref={box} className="relative z-20 ml-auto" {...editScope(page)}>
+    <div ref={box} className={cx('relative z-20', className)} {...scope}>
       <button
         type="button"
         aria-label={TITLE_PAGE.more}
@@ -160,13 +162,30 @@ export function FilmMore({
           'absolute top-full right-0 mt-1 w-[min(22rem,calc(100vw-2rem))]',
         )}
       >
-        <RareActions page={page} address={address} variant="menu" />
+        {children}
         <div
           ref={mediaSlot}
           className="flex flex-col items-stretch empty:hidden"
         />
       </div>
     </div>
+  )
+}
+
+/** The ⋯ of a title, on its page or in a sheet, which has no address. */
+export function FilmMore({
+  page,
+  address,
+  mediaSlot,
+}: {
+  page: FilmPage
+  address?: string
+  mediaSlot: MediaSlot
+}) {
+  return (
+    <MoreMenu mediaSlot={mediaSlot} className="ml-auto" {...editScope(page)}>
+      <RareActions page={page} address={address} variant="menu" />
+    </MoreMenu>
   )
 }
 

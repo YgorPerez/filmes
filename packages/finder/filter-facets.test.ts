@@ -1,21 +1,18 @@
 import { strict as assert } from 'node:assert'
 import { test } from 'node:test'
-import type { Group } from './discovery.ts'
+import { pick, type Group } from './discovery.ts'
 import { exploreChrome, type ExploreOptions } from './explore-chrome.ts'
 import {
   FILTER_SCREEN_WORDS,
-  anyOn,
-  chooseValue,
   clearAll,
   clearFacet,
-  facetRows,
   facetValues,
-  firstScreen,
   shownChip,
 } from './filter-facets.ts'
+import { discoveryGroups } from './filter-groups.ts'
 
-// The app's two filter screens (#2770, spec #2709 D7): the facets with what
-// each has on, and one facet's values, included or excluded.
+// One filter of Filtros on every client (#2770, #3176): its values, included
+// or excluded, and how it goes off.
 
 const GENRES: Group = {
   key: 'genero',
@@ -34,12 +31,6 @@ const ORDER: Group = {
     { value: 'nota', label: 'Maior nota' },
   ],
 }
-const SEEN: Group = {
-  key: 'visto',
-  title: 'Já vistos',
-  options: [{ value: 'sim', label: 'Esconder' }],
-}
-
 const OPTIONS: ExploreOptions = {
   genres: [{ id: 'Drama', label: 'Drama' }],
   moods: [],
@@ -53,141 +44,98 @@ const OPTIONS: ExploreOptions = {
   serviceRow: [],
 }
 
-await test('a facet line says what it includes, then what it leaves out', () => {
-  const [genres] = facetRows([GENRES], {
-    genero: 'Drama',
-    'sem-genero': 'Horror',
-  })
-  assert.deepEqual(genres, {
-    key: 'genero',
-    title: 'Gênero',
-    summary: {
-      picks: [
-        { label: 'Drama', excluded: false },
-        { label: 'Terror', excluded: true },
-      ],
-      rest: 0,
-      text: 'Drama, sem Terror',
-    },
-    on: true,
-  })
-  assert.equal(facetRows([GENRES], {})[0]?.summary, null)
-})
-
-await test('Filtros opens on Rápidos and the main facets, the others under Mais filtros', () => {
-  const group = (key: string): Group => ({
-    key,
-    title: key,
-    exclude: `sem-${key}`,
-    options: [{ value: 'x', label: 'X' }],
-  })
-  const rating: Group = {
-    key: 'nota',
-    title: 'Nota mínima no IMDb',
-    options: [{ value: '7', label: '7' }],
-  }
-  const groups = [
-    GENRES,
-    group('clima'),
-    group('decada'),
-    group('servico'),
-    group('pais'),
-    rating,
-    SEEN,
-    // Ordenar's own button opens it (#2942): no row here.
-    ORDER,
-  ]
-  const chips = exploreChrome({}, OPTIONS).quick
-  const draft = {
-    genero: 'Drama',
-    'sem-clima': 'leve',
-    pais: 'Q155',
-    'sem-pais': 'Q30',
-    nota: '7',
-  }
-  const screen = firstScreen(groups, draft, [], chips)
-  assert.deepEqual(
-    screen.quick.map((chip) => chip.text),
-    ['Nota 7+', 'Já vi'],
-  )
-  assert.deepEqual(
-    screen.main.map((g) => g.key),
-    ['genero', 'clima', 'decada', 'servico'],
-  )
-  assert.deepEqual(
-    screen.rows.map((row) => row.key),
-    ['pais'],
-  )
-  assert.equal(screen.more, 2)
-  // In a group, "Só o que ninguém viu" is a switch, no quick filter.
-  const together = firstScreen(groups, { grupo: 'p2' }, [], chips)
-  assert.deepEqual(
-    together.quick.map((chip) => chip.id),
-    ['rating'],
-  )
-  assert.deepEqual(
-    together.rows.map((row) => row.key),
-    ['pais', 'visto'],
-  )
-})
-
-await test('in a group, Ordenar leaves and Já vistos becomes a switch', () => {
-  const rows = facetRows([GENRES, ORDER, SEEN], { grupo: 'p2' })
-  assert.deepEqual(
-    rows.map((row) => [row.key, row.title, row.toggle ?? false]),
-    [
-      ['genero', 'Gênero', false],
-      ['visto', FILTER_SCREEN_WORDS.nobodySaw, true],
-    ],
-  )
-})
-
 await test('three taps on a value include it, exclude it and take it off', () => {
   const states = (filters: Record<string, string>) =>
     facetValues(GENRES, filters).map((v) => v.state)
   const drama = { genero: 'Drama' }
-  const included = chooseValue(GENRES, drama, 'Horror')
+  const included = pick(drama, GENRES, 'Horror')
   assert.deepEqual(included, { genero: 'Drama,Horror' })
   assert.deepEqual(states(included), ['include', 'include'])
-  const excluded = chooseValue(GENRES, included, 'Horror')
+  const excluded = pick(included, GENRES, 'Horror')
   assert.deepEqual(excluded, { genero: 'Drama', 'sem-genero': 'Horror' })
   assert.deepEqual(states(excluded), ['include', 'exclude'])
-  assert.deepEqual(chooseValue(GENRES, excluded, 'Horror'), drama)
+  assert.deepEqual(pick(excluded, GENRES, 'Horror'), drama)
 })
 
 await test('a facet that excludes nothing stays on and off', () => {
-  const on = chooseValue(ORDER, {}, 'nota')
+  const on = pick({}, ORDER, 'nota')
   assert.deepEqual(on, { ordem: 'nota' })
-  assert.deepEqual(chooseValue(ORDER, on, 'nota'), {})
+  assert.deepEqual(pick(on, ORDER, 'nota'), {})
 })
 
-await test('Tipo starts on Todos, and Todos leads back to it', () => {
-  const kind: Group = {
-    key: 'tipo',
-    title: 'Tipo',
-    options: [
-      { value: 'filme', label: 'Filmes' },
-      { value: 'serie', label: 'Séries' },
-    ],
-  }
-  const states = (filters: Record<string, string>) =>
-    facetValues(kind, filters).map((v) => [v.label, v.state])
-  assert.deepEqual(states({ nota: '7' }), [
-    ['Todos', 'include'],
-    ['Filmes', 'none'],
-    ['Séries', 'none'],
-  ])
-  const films = chooseValue(kind, {}, 'filme')
-  assert.deepEqual(films, { tipo: 'filme' })
-  assert.deepEqual(states(films)[0], ['Todos', 'none'])
-  const all = facetValues(kind, films)[0]
-  assert.ok(all)
-  assert.deepEqual(chooseValue(kind, films, all.value), {})
-  // Todos again keeps what she chose since, whatever the device remembers.
-  const memory = { todos: { genero: 'Drama' } }
-  assert.deepEqual(chooseValue(kind, { nota: '7' }, all.value, { memory }), {
-    nota: '7',
+await test('Nota mínima and the highest rated take the three taps, one Nota at a time (#3173)', () => {
+  const groups = discoveryGroups(OPTIONS, [])
+  const group = (key: string) => groups.find((g) => g.key === key)!
+  const press = (key: string, ...taps: readonly string[]) =>
+    taps.reduce<Record<string, string>>(
+      (filters, value) => pick(filters, group(key), value),
+      { genero: 'Drama' },
+    )
+  const on = { genero: 'Drama' }
+  assert.deepEqual(press('nota', '7'), { ...on, nota: '7' })
+  assert.deepEqual(press('nota', '7', '7'), { ...on, 'sem-nota': '7' })
+  assert.deepEqual(press('nota', '7', '7', '7'), on)
+  assert.deepEqual(press('nota', '7', '7', '8'), { ...on, nota: '8' })
+  assert.deepEqual(press('nota', '7', '8', '8'), { ...on, 'sem-nota': '8' })
+  assert.deepEqual(press('maior_nota', 'sim', 'sim'), {
+    ...on,
+    'sem-maior_nota': 'sim',
   })
+  assert.deepEqual(press('maior_nota', 'sim', 'sim', 'sim'), on)
+  const below = { 'sem-nota': '7' }
+  assert.equal(
+    facetValues(group('nota'), below).find((v) => v.value === '7')?.state,
+    'exclude',
+  )
+  assert.deepEqual(clearFacet(group('nota'), below), {})
+})
+
+await test('Ano, the votes, the Classificação and Na minha lista take the three taps in the app (#3175)', () => {
+  const groups = discoveryGroups(OPTIONS, [])
+  const group = (key: string) => groups.find((g) => g.key === key)!
+  const press = (key: string, ...taps: readonly string[]) =>
+    taps.reduce<Record<string, string>>(
+      (filters, value) => pick(filters, group(key), value),
+      {},
+    )
+  assert.equal(group('decada').title, 'Ano')
+  assert.equal(
+    groups.some((g) => g.key === 'ano'),
+    false,
+  )
+  assert.deepEqual(press('decada', 'este', '1990', 'passado', 'passado'), {
+    decada: 'este,1990',
+    'sem-decada': 'passado',
+  })
+  assert.deepEqual(press('votos', '1000', '1000'), { 'sem-votos': '1000' })
+  assert.deepEqual(press('votos', '1000', '1000', '10000'), { votos: '10000' })
+  assert.deepEqual(press('classificacao', '12', '12'), {
+    'sem-classificacao': '12',
+  })
+  assert.deepEqual(press('lista', 'sim', 'sim'), { 'sem-lista': 'sim' })
+  assert.deepEqual(press('lista', 'sim', 'sim', 'sim'), {})
+  // A group keeps the year, and leaves what is of one person.
+  assert.deepEqual(
+    pick({ grupo: 'p2', 'sem-lista': 'sim' }, group('decada'), 'este'),
+    { grupo: 'p2', decada: 'este' },
+  )
+})
+
+await test('in a group, a Nota takes the same taps (#3173)', () => {
+  const nota = discoveryGroups(OPTIONS, []).find((g) => g.key === 'nota')!
+  const once = pick({ grupo: 'p2' }, nota, '8')
+  assert.deepEqual(pick(once, nota, '8'), {
+    grupo: 'p2',
+    'sem-nota': '8',
+  })
+})
+
+await test('an app from before the second tap still gets one value at a time', () => {
+  // Its `pick` reads `exclude` as a list of values, and the address drops a
+  // list in these filters: the filter went off in silence (#3166).
+  const groups = discoveryGroups(OPTIONS, [])
+  for (const key of ['nota', 'votos', 'classificacao', 'lista', 'maior_nota'])
+    assert.equal(groups.find((g) => g.key === key)!.exclude, undefined, key)
 })
 
 await test('a value a search found stays listed once it is on', () => {
@@ -198,14 +146,10 @@ await test('a value a search found stays listed once it is on', () => {
     options: [],
   }
   const found = [{ value: 'nm1', label: 'Fernanda Montenegro' }]
-  const on = chooseValue(people, {}, 'nm1')
+  const on = pick({}, people, 'nm1')
   assert.deepEqual(facetValues(people, on, found), [
     { value: 'nm1', label: 'Fernanda Montenegro', state: 'include' },
   ])
-  assert.equal(
-    facetRows([people], on, found)[0]?.summary?.text,
-    'Fernanda Montenegro',
-  )
 })
 
 await test('Limpar clears the facet on its screen and every facet on the first', () => {
@@ -217,8 +161,6 @@ await test('Limpar clears the facet on its screen and every facet on the first',
   }
   assert.deepEqual(clearFacet(GENRES, filters), { tipo: 'filme', nota: '7' })
   assert.deepEqual(clearAll(filters), { tipo: 'filme' })
-  assert.equal(anyOn(filters), true)
-  assert.equal(anyOn({ tipo: 'filme', ordem: 'nota' }), false)
 })
 
 await test('the velvet says how many titles the filters leave', () => {
@@ -226,14 +168,27 @@ await test('the velvet says how many titles the filters leave', () => {
   assert.equal(FILTER_SCREEN_WORDS.apply(1), 'Ver 1 título')
   assert.equal(FILTER_SCREEN_WORDS.apply(0), 'Nenhum título com esses filtros')
   assert.equal(FILTER_SCREEN_WORDS.apply(null), 'Ver títulos')
+  const { apply } = FILTER_SCREEN_WORDS
+  assert.equal(apply(9, { tipo: 'filme' }), 'Ver 9 filmes')
+  assert.equal(apply(1, { tipo: 'serie' }, true), 'Ver até 1 série')
+  assert.equal(apply(0, { tipo: 'serie' }), 'Nenhuma série com esses filtros')
+  assert.equal(apply(9, { tipo: 'anime' }), 'Ver 9 títulos')
+  assert.equal(apply(null, { 'sem-tipo': 'serie' }), 'Ver filmes')
 })
 
 await test('the row shows the chip she just picked, else the Destaque on, else the kind (#2970)', () => {
   const anime = exploreChrome({ tipo: 'anime' }, OPTIONS)
   assert.equal(shownChip(anime), 'anime')
+  // One she just excluded is as much on as an included one (#3172).
+  const mixed = { tipo: 'serie', 'sem-tipo': 'anime' }
+  assert.equal(shownChip(exploreChrome(mixed, OPTIONS), 'anime'), 'anime')
   const both = exploreChrome({ maior_nota: 'sim', genero: 'Drama' }, OPTIONS)
   assert.equal(shownChip(both), 'maior_nota')
   assert.equal(shownChip(both, 'genero'), 'genres')
+  // One of the three taps keeps its place when it goes off (#3173).
+  assert.equal(shownChip(both, 'seen'), 'seen')
+  const without = exploreChrome({ 'sem-maior_nota': 'sim' }, OPTIONS)
+  assert.equal(shownChip(without), 'maior_nota')
   // A chip she took out is no longer there to show.
   assert.equal(shownChip(both, 'Q1204187'), 'maior_nota')
   const releases = exploreChrome({}, OPTIONS, { highlight: 'lancamentos' })

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Playback } from './live.ts'
 import type { Question } from './question.ts'
+import { playbackDetails } from './handoff.ts'
 import { remoteLink } from './remote-link.ts'
 import type { PlaybackPreferences } from './settings.ts'
 import { titleFromPhone, tvBar, watchOnTv } from './watch-on-tv.ts'
@@ -215,11 +216,21 @@ void test('the TV opens the title for whoever is chosen on it, or says why not',
     name: person,
     playbackProfile: preferences,
   })
+  const listed = (id: string) => ({
+    id,
+    title: 'Título ' + id,
+    backdrop: 'https://image.example/' + id,
+  })
   const [iara, bruno] = [profile('iara'), profile('bruno')]
   const shell = {
     household: 'casa-do-bruno',
     viewers: [iara, bruno],
     chooser: iara,
+    shelf: {
+      films: [listed('tt9000101')],
+      rows: [{ title: 'Alta', films: [listed('tt9000101')] }],
+      series: [listed('tt9050703')],
+    },
   }
   assert.deepEqual(titleFromPhone(sent, undefined), { answer: 'nobody' })
   assert.deepEqual(titleFromPhone(sent, shell), {
@@ -229,7 +240,8 @@ void test('the TV opens the title for whoever is chosen on it, or says why not',
       attendees: ['iara', 'bruno'],
       chooser: 'iara',
       playbackProfile: preferences,
-      films: [],
+      // What the TV lists has its name and wide image while it opens (#3182).
+      films: [listed('tt9000101'), listed('tt9050703')].map(playbackDetails),
       cast: sent,
     },
   })

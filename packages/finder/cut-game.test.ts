@@ -2,12 +2,18 @@ import { strict as assert } from 'node:assert'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
+  CUT_HINT_MS,
   CUT_RULES,
+  CUT_WORDS,
   cutAttempt,
+  cutHintIn,
+  cutIdle,
   cutPosition,
+  cutPress,
   cutStart,
   cutText,
 } from './cut-game.ts'
+import { LOADING_LINES } from './loading-screen.ts'
 
 // A full trip of the marker takes the period: at a quarter of it the marker
 // is in the middle of the ruler, at half it is at the far end.
@@ -75,31 +81,61 @@ void test('Speed and target stop at their floors', () => {
   assert.equal(round.band, CUT_RULES.minBand)
 })
 
+void test('The game waits for a press, which starts it and is not an attempt', () => {
+  const idle = cutIdle(1000, 4)
+  assert.equal(idle.round, undefined)
+  const started = cutPress(idle, 9000)
+  assert.equal(started.last, undefined)
+  assert.deepEqual([started.round.streak, started.round.record], [0, 4])
+  // The marker leaves from the start of the ruler at that press.
+  assert.equal(cutPosition(started.round, 9000), 0)
+  // The next press, in the middle of the ruler, is the first attempt.
+  const next = cutPress(started, 9750)
+  assert.equal(next.last?.hit, true)
+  assert.equal(next.round.streak, 1)
+})
+
+void test('The hint comes five seconds into the wait, and never once the game started', () => {
+  const idle = cutIdle(1000, 0)
+  assert.equal(cutHintIn(idle, 1000), 5000)
+  assert.equal(cutHintIn(idle, 5999), 1)
+  assert.equal(cutHintIn(idle, 6000), 0)
+  assert.equal(cutHintIn(idle, 60_000), 0)
+  assert.equal(cutHintIn(cutPress(idle, 2000), 60_000), undefined)
+})
+
 const golden = new URL('./cut-game-golden.json', import.meta.url)
 
 /** Taps at fixed times: the Android game plays the same in PlayerLoadingTest. */
 function current() {
   const waits = [0, 750, 1275, 1084, 300, 2000, 750, 1000, 1275, 1084, 921]
-  let round = cutStart(0, 0)
+  // The press that starts it comes before the taps, and is not one of them.
+  let play = cutPress(cutIdle(0, 0), 0)
   let now = 0
   const taps = waits.slice(1).map((wait) => {
     now += wait
-    const result = cutAttempt(round, now)
-    round = result.round
+    play = cutPress(play, now)
+    const { round } = play
     return {
       waitMs: wait,
-      hit: result.hit,
+      hit: play.last!.hit,
       streak: round.streak,
       record: round.record,
       periodMs: round.periodMs,
       band: round.band,
-      text: cutText(result),
+      text: cutText(play.last!),
     }
   })
   return {
     about:
       'Acertar o corte as a streak game, from packages/finder/cut-game.ts; the Android CutGame plays the same (PlayerLoadingTest.kt).',
     rules: CUT_RULES,
+    idle: {
+      hintAfterMs: CUT_HINT_MS,
+      startScores: cutPress(cutIdle(0, 0), 750).last !== undefined,
+      words: CUT_WORDS,
+    },
+    loadingLines: LOADING_LINES,
     taps,
   }
 }

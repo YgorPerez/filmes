@@ -22,7 +22,8 @@ internal data class SourceDetail(
     val audio: List<String> = emptyList(),
     val channels: String? = null,
     val addons: List<String> = emptyList(),
-    val ambiguousAudio: Boolean = false
+    val ambiguousAudio: Boolean = false,
+    val fileId: String? = null
 ) {
     companion object {
         /** The resolver's `sourceDetails`; an entry without its number is skipped. */
@@ -48,7 +49,8 @@ internal data class SourceDetail(
                 audio = texts("audio"),
                 ambiguousAudio = item.optBoolean("ambiguousAudio"),
                 channels = text("channels"),
-                addons = texts("addons")
+                addons = texts("addons"),
+                fileId = text("fileId")
             )
         }
     }
@@ -87,35 +89,33 @@ private fun audioLabel(audio: List<String>, channels: String?): String? {
 private fun providerLabel(detail: SourceDetail): String? =
     detail.addons.joinToString(" + ") { ADDONS[it] ?: it }.ifEmpty { null }
 
-private fun baseLanguage(code: String) = code.lowercase().substringBefore('-')
-
-/** When the file has no switchable tracks, offer one authorized source per other language. */
-internal fun sourceAudioSection(data: JSONObject, choices: List<Int>, active: Int, track: Track?,
-                                switch: (Int) -> Unit): PanelSection? {
-    val details = SourceDetail.list(data.optJSONArray("sourceDetails")).filter { it.next in choices }
-    val playing = details.find { it.next == active }
+/**
+ * Voz over a title with other sources (#3185): the [file]'s own rows, or its source's languages when it
+ * has no [tracks] to switch, then each language it lacks, which plays the best source that has it. A
+ * source known to be [blocked], by its file, does not count, so a language left with none is gone.
+ */
+internal fun sourceAudioSection(data: JSONObject, choices: List<Int>, active: Int, tracks: List<Track>, file: PanelSection,
+                                blocked: Set<String> = emptySet(), switch: (Int) -> Unit): PanelSection {
+    val details = SourceDetail.list(data.optJSONArray("sourceDetails"))
     val tags = data.optJSONArray("audio")
-    val heard = playing?.audio.orEmpty().ifEmpty { List(tags?.length() ?: 0) { tags!!.optString(it) } }
-    val current = spokenLabel(heard, playing?.channels)
+    val said = details.find { it.next == active }?.audio.orEmpty().ifEmpty { List(tags?.length() ?: 0) { tags!!.optString(it) } }
+    val spoken = tracks.mapNotNull { it.format.language }
+    val switchable = tracks.size > 1
+    val heard = if (switchable) spoken else said + spoken
+    val playing = if (switchable) file.choices else listOf(PanelChoice(
+        spokenLabel(said) ?: spoken.map { VoiceTrack(1, it) }.firstOrNull { it.namesLanguage }?.label ?: SOURCE_AUDIO, true) {})
     val seen = heard.map(::language).toMutableSet()
-    track?.language?.let { seen.add(language(it)) }
-    val rows = mutableListOf(PanelChoice(current ?: track?.let { audioName(it.format, 1) } ?: "Áudio desta fonte", true) {})
-    for (detail in details.sortedBy { it.next }) {
-        if (detail.next == active) continue
-        for (code in detail.audio.map(::baseLanguage)) {
-            if (code.isBlank() || !seen.add(language(code))) continue
-            rows += PanelChoice("Outras fontes com áudio em " + languageName(code), false, sourceSummary(detail)) {
-                switch(detail.next)
-            }
+    val others = details.filter { it.next in choices && it.next != active && it.fileId !in blocked }.sortedBy { it.next }.flatMap { detail ->
+        detail.audio.filter { it.isNotBlank() && seen.add(language(it)) }.map { code ->
+            PanelChoice(spokenName(code), false) { switch(detail.next) }
         }
     }
-    if (rows.size == 1 && current == null) return null
-    return PanelSection("audio", "Voz", rows)
+    return PanelSection("audio", "Voz", playing + others)
 }
 
 /** The languages a source speaks, by name, then its channels: `Inglês e Português 7.1`. */
 internal fun spokenLabel(audio: List<String>, channels: String? = null): String? {
-    val names = audio.map(::baseLanguage).distinct().map(::languageName)
+    val names = audio.map(::spokenName).distinct()
     if (names.isEmpty()) return null
     val joined = if (names.size == 1) names[0] else names.dropLast(1).joinToString(", ") + " e " + names.last()
     return listOfNotNull(joined, channels?.takeIf { it.isNotBlank() }).joinToString(" ")

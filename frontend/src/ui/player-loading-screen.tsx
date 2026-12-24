@@ -7,6 +7,7 @@ import type { CutPlay } from '@filmes/finder/cut-game'
 import { OTHER_LANGUAGE } from '@filmes/finder/playback-recovery'
 import { LoadingScreen } from './finder-player-panel'
 import { frameClass, reveal, tap } from './player-frame'
+import { episodeLine } from './player-loading'
 
 // What the player shows from the tap to the first frame (#3237), apart from the player: this small chunk is there while
 // the player's own arrives. The player draws the same screen in the same frame, so one takes the place of the other.
@@ -68,8 +69,8 @@ export function PlayerLoading({
   return (
     <LoadingScreen
       local={local}
-      title={episode?.code ?? details?.title}
-      backdrop={details?.backdrop ?? details?.poster}
+      title={episodeLine({ details, episode }) ?? details?.title}
+      backdrop={details?.backdrop}
       cut={wait.cut}
       onCut={wait.setCut}
       step={status}

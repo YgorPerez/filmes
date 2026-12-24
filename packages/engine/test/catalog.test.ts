@@ -33,7 +33,10 @@ import {
   sagaFilms,
   sagas,
   seedGrid,
+  popularTags,
+  warmGallery,
   warmSeedGrids,
+  Fetch,
   filmPage,
   importLetterboxd,
   personCreate,
@@ -54,6 +57,7 @@ import {
 import { useFixture, type Fixture, ROOT } from './fixture.ts'
 import { RECORDINGS, cacheRows, RECORDED, OFFLINE } from './sources/support.ts'
 import { join } from 'node:path'
+import { Clock, Duration, Effect } from 'effect'
 import {
   tasteWeights,
   engineRecommendation,
@@ -96,6 +100,182 @@ describe('catalog browse', () => {
         'tt9000104',
         'tt9005605',
       ])
+    })
+
+    test('below a rating keeps only titles with a Nota do IMDb, that one out (#3173)', async () => {
+      const fixture = useFixture()
+      const page = await fixture.ok(
+        browseCatalog({ kind: 'all', belowRating: 7, limit: 60 }),
+      )
+      const rated = await fixture.ok(browseCount({ kind: 'all', minRating: 0 }))
+      const from = await fixture.ok(browseCount({ kind: 'all', minRating: 7 }))
+      const [edge] = (
+        await fixture.ok(browseCatalog({ kind: 'all', minRating: 7 }))
+      ).films
+      const belowEdge = await walk(fixture, {
+        kind: 'all',
+        belowRating: edge!.rating!,
+      })
+
+      expect(page.total).toBeGreaterThan(0)
+      expect(page.films.every((f) => f.rating !== null && f.rating < 7)).toBe(
+        true,
+      )
+      expect(page.total).toBe(rated.total - from.total)
+      expect(belowEdge.ids).not.toContain(edge!.id)
+      expect(
+        await fixture.ok(browseCount({ kind: 'all', belowRating: 7 })),
+      ).toEqual({ total: page.total })
+    })
+
+    test('the two bounds of the Nota are never on together, and one is up to 10 (#3173)', async () => {
+      const fixture = useFixture()
+      for (const request of [
+        { minRating: 6, belowRating: 7 },
+        { belowRating: 11 },
+      ])
+        expect(errorOf(await fixture.run(browseCatalog(request))).code).toBe(
+          'invalid_usage',
+        )
+    })
+
+    test('without the 250 de maior nota, every other title stays, the séries too (#3173)', async () => {
+      const fixture = useFixture()
+      const all = await fixture.ok(browseCount({ kind: 'all' }))
+      const top = await walk(fixture, { kind: 'all', topRated: true })
+      const others = await walk(fixture, { kind: 'all', notTopRated: true })
+
+      expect(top.total).toBeGreaterThan(0)
+      expect(others.total).toBe(all.total - top.total)
+      expect(others.ids.some((id) => top.ids.includes(id))).toBe(false)
+      expect(others.ids).toContain('tt9050701')
+    })
+
+    test('fewer votes than a number leaves that number out, and the two bounds are never on together (#3175)', async () => {
+      const fixture = useFixture()
+      const [most] = (await fixture.ok(browseCatalog({ kind: 'all' }))).films
+      const all = await fixture.ok(browseCount({ kind: 'all' }))
+      const from = await fixture.ok(
+        browseCount({ kind: 'all', minVotes: most!.votes }),
+      )
+      const under = await walk(fixture, {
+        kind: 'all',
+        belowVotes: most!.votes,
+      })
+
+      expect(under.ids).not.toContain(most!.id)
+      expect(under.total).toBe(all.total - from.total)
+      expect(under.total).toBeGreaterThan(0)
+      for (const request of [
+        { minVotes: 1000, belowVotes: 10_000 },
+        { belowVotes: 1.5 },
+        { belowVotes: -1 },
+      ])
+        expect(errorOf(await fixture.run(browseCatalog(request))).code).toBe(
+          'invalid_usage',
+        )
+    })
+
+    test('by Nota do IMDb, fewer votes than a number replaces the floor of votes (#3175)', async () => {
+      const fixture = useFixture()
+      const few = { kind: 'all', belowVotes: 1000 } as const
+
+      expect(await fixture.ok(browseCount({ ...few, sort: 'rating' }))).toEqual(
+        await fixture.ok(browseCount(few)),
+      )
+    })
+
+    test('above a Classificação keeps the higher ones, the titles with none out (#3175)', async () => {
+      const fixture = useFixture()
+      const total = async (request: BrowseRequest) =>
+        (await fixture.ok(browseCount({ kind: 'all', ...request }))).total
+      const upTo12 = await walk(fixture, { kind: 'all', maxAgeRating: '12' })
+      const above12 = await walk(fixture, { kind: 'all', aboveAgeRating: '12' })
+      const rated = await total({ maxAgeRating: '18' })
+
+      expect(above12.total).toBeGreaterThan(0)
+      expect(above12.ids.some((id) => upTo12.ids.includes(id))).toBe(false)
+      expect(above12.total).toBe(rated - upTo12.total)
+      expect(rated).toBeLessThan(await total({}))
+      expect(await total({ aboveAgeRating: '18' })).toBe(0)
+      // A child's limit still holds over it.
+      expect(await total({ maxAgeRating: '12', aboveAgeRating: '12' })).toBe(0)
+      const wrong = await fixture.run(
+        browseCatalog({ aboveAgeRating: '13' as '12' }),
+      )
+      expect(errorOf(wrong).code).toBe('invalid_usage')
+    })
+
+    test('out of her Watchlist is every title Na minha lista does not give (#3175)', async () => {
+      const fixture = useFixture()
+      const about = { kind: 'all', person: 'teo' } as const
+      for (const film of ['tt9000104', 'tt9005605'])
+        await fixture.ok(watchlistAdd({ person: 'teo', film }))
+      // One she saw is no longer on it.
+      await fixture.ok(personSeen({ person: 'teo', film: 'tt9005605' }))
+      const all = await fixture.ok(browseCount({ kind: 'all' }))
+      const on = await walk(fixture, { ...about, onWatchlist: true })
+      const out = await walk(fixture, { ...about, notOnWatchlist: true })
+
+      expect(on.ids).toEqual(['tt9000104'])
+      expect(out.total).toBe(all.total - 1)
+      expect(out.ids).toContain('tt9005605')
+      expect(out.ids).not.toContain('tt9000104')
+      expect(
+        await fixture.ok(browseCount({ ...about, notOnWatchlist: true })),
+      ).toEqual({ total: out.total })
+    })
+  })
+
+  describe('one set of years (#3175)', () => {
+    // The fixture has 2 films of 2023 and 4 of 2022.
+    const TODAY = { FILMES_HOJE: '2023-06-01' }
+    const total = async (fixture: Fixture, request: BrowseRequest) =>
+      (await fixture.ok(browseCount(request), TODAY)).total
+
+    test('this year, last year and the decades add up', async () => {
+      const fixture = useFixture()
+      const noughties = await total(fixture, { include: { decades: [2000] } })
+      const both = await total(fixture, {
+        include: { releaseYears: ['this', 'last'] },
+      })
+      const withDecade = await total(fixture, {
+        include: { releaseYears: ['this'], decades: [2000] },
+      })
+      const one = await total(fixture, {
+        releaseYear: 'this',
+        include: { decades: [2000] },
+      })
+
+      expect(noughties).toBeGreaterThan(0)
+      expect(both).toBe(6)
+      expect(withDecade).toBe(noughties + 2)
+      expect(one).toBe(withDecade)
+    })
+
+    test('a year taken out leaves the decade it is in, and a title with no year stays', async () => {
+      const fixture = useFixture()
+      const all = await total(fixture, {})
+      const twenties = await total(fixture, { include: { decades: [2020] } })
+
+      expect(
+        await total(fixture, {
+          include: { decades: [2020] },
+          exclude: { releaseYears: ['last'] },
+        }),
+      ).toBe(twenties - 4)
+      expect(
+        await total(fixture, {
+          exclude: { releaseYears: ['this'], decades: [2020] },
+        }),
+      ).toBe(all - twenties)
+    })
+
+    test('a shortcut outside the list fails', async () => {
+      const wrong = await useFixture().run(
+        browseCatalog({ include: { releaseYears: ['next' as 'this'] } }),
+      )
+      expect(errorOf(wrong).code).toBe('invalid_usage')
     })
   })
 
@@ -167,6 +347,53 @@ describe('catalog browse', () => {
 
       expect(films.total).toBe(4)
       expect(all.total).toBe(5)
+    })
+  })
+
+  describe('kinds that combine (#3172)', () => {
+    test('kinds combine: the union of the included ones minus the excluded ones', async () => {
+      const fixture = useFixture()
+      const shows = await walk(fixture, { include: { kinds: ['show'] } })
+      const withoutAnime = await walk(fixture, {
+        include: { kinds: ['show'] },
+        exclude: { kinds: ['anime'] },
+      })
+      const showsAndAnime = await walk(fixture, {
+        include: { kinds: ['show', 'anime'] },
+      })
+      const animeShows = await walk(fixture, {
+        include: { kinds: ['anime'] },
+        exclude: { kinds: ['film'] },
+      })
+      const noFilms = await walk(fixture, { exclude: { kinds: ['film'] } })
+      const nothing = await walk(fixture, {
+        exclude: { kinds: ['film', 'show'] },
+      })
+
+      expect(shows.total).toBe(4)
+      expect(shows.ids).toContain('tt9271302')
+      expect(withoutAnime.total).toBe(3)
+      expect(withoutAnime.ids).not.toContain('tt9271302')
+      expect(showsAndAnime.total).toBe(5)
+      expect(showsAndAnime.ids).toContain('tt9271301')
+      expect(animeShows.ids).toEqual(['tt9271302'])
+      expect([...noFilms.ids].sort()).toEqual([...shows.ids].sort())
+      expect(nothing.total).toBe(0)
+    })
+
+    test('one kind joins the included ones, and a kind that does not exist is refused', async () => {
+      const fixture = useFixture()
+
+      const films = await fixture.ok(browseCount({}))
+      const without = await fixture.ok(
+        browseCount({ kind: 'film', exclude: { kinds: ['anime'] } }),
+      )
+      const wrong = await fixture.run(
+        browseCatalog({ include: { kinds: ['episode' as 'film'] } }),
+      )
+
+      expect(without.total).toBe(films.total - 1)
+      expect(errorOf(wrong).code).toBe('invalid_usage')
     })
   })
 
@@ -1081,6 +1308,29 @@ describe('catalog search', () => {
     db.close()
   }
 
+  describe('warmGallery', () => {
+    test('counts the tags once after the start, and the first Explorar reads them (#3168)', async () => {
+      const fixture = useFixture()
+      const fresh = await fixture.ok(popularTags())
+      expect(fresh.tags.length).toBeGreaterThan(0)
+      await withEngine(fixture, async (engine) => {
+        expect(await engine.run(warmGallery)).toMatchObject({ exitCode: 0 })
+
+        // The same file without the tags' films: nobody asked for the tags,
+        // and they still have the counts of the warm-up.
+        const db = new DatabaseSync(fixture.database)
+        db.exec('DELETE FROM posicoes_das_tags')
+        db.close()
+        expect(await engine.run(popularTags())).toEqual({
+          exitCode: 0,
+          output: fresh,
+        })
+      })
+      // A fresh engine counts again, and finds none.
+      expect(await fixture.ok(popularTags())).toEqual({ tags: [] })
+    })
+  })
+
   describe('warmSeedGrids', () => {
     test('measures the seeds once after the start, and a group’s grid reads them (#1557)', async () => {
       const fixture = useFixture()
@@ -1370,6 +1620,93 @@ describe('film page', () => {
           0,
         ])
     })
+  })
+})
+
+/** TMDB with the recorded show, whose extras come only once `answered` is. */
+const slowShowExtras = (tconst: string, answered: Promise<void>) =>
+  (async (input: string | URL | Request) => {
+    const { pathname, searchParams } = new URL(
+      input instanceof Request ? input.url : input,
+    )
+    const wide = searchParams.has('append_to_response')
+    if (wide) await answered
+    const key = pathname.includes('/find/')
+      ? `find-${tconst}-pt-BR`
+      : wide && 'extras-tv-9501'
+    return key
+      ? new Response(readFileSync(join(RECORDINGS, 'tmdb', `${key}.json`)))
+      : new Response('', { status: 404 })
+  }) as typeof fetch
+
+/** A clock on which the page's own patience runs out at once; a request's,
+ * never. */
+const impatientClock = () =>
+  Object.create(Effect.runSync(Effect.service(Clock.Clock)), {
+    sleep: {
+      value: (time: Duration.Duration) =>
+        Duration.toSeconds(time) < 5 ? Effect.void : Effect.never,
+    },
+  }) as Clock.Clock
+
+describe('a Série de TV with TMDB (#3178)', () => {
+  const VILA = 'tt9050701'
+  const NINA = 'https://image.tmdb.org/t/p/w185/nInAtElEs.jpg'
+  const WIDE = 'https://image.tmdb.org/t/p/w1280/vIlAfUnDo.jpg'
+
+  test('its page has the cast with photo and character, and the wide image', async () => {
+    const fixture = useFixture()
+
+    const page = await fixture.ok(filmPage({ id: VILA }), RECORDED)
+
+    expect(page.details.cast).toEqual([
+      {
+        id: 'Q9050902',
+        name: 'Nina Teles',
+        photo: NINA,
+        character: 'Dra. Alice',
+      },
+      { id: null, name: 'Otávio Reis', photo: null, character: 'Seu Dário' },
+    ])
+    expect(page.details.backdrop).toBe(WIDE)
+    expect(page.details.attributions).toEqual([TMDB_ATTRIBUTION])
+    const cached = cacheRows(join(fixture.root, 'filmes-cache.sqlite'))
+    expect(cached.map((row) => row['chave'])).toContain('extras-tv-9501')
+  })
+
+  test.each([
+    ['no key', { ...RECORDED, FILMES_TMDB_CHAVE: undefined }, VILA],
+    ['no answer', RECORDED, 'tt9050702'],
+  ])('with %s it keeps the cast of the Catálogo', async (_, vars, id) => {
+    const page = await useFixture().ok(filmPage({ id }), vars)
+
+    expect(page.details.cast.length).toBeGreaterThan(0)
+    for (const member of page.details.cast)
+      expect(member).toMatchObject({ photo: null, character: null })
+    expect(page.details.backdrop).toBeNull()
+  })
+
+  test('a slow answer does not hold the page, and the next one has it', async () => {
+    const slow = Promise.withResolvers<void>()
+    const engine = makeEngine({ ...useFixture().vars, FILMES_TMDB_CHAVE: 'x' })
+    onTestFinished(() => engine.dispose())
+    const read = async (clock?: Clock.Clock) => {
+      const asked = filmPage({ id: VILA }).pipe(
+        Effect.provideService(Fetch, slowShowExtras(VILA, slow.promise)),
+      )
+      const outcome = await engine.run(
+        clock ? Effect.provideService(asked, Clock.Clock, clock) : asked,
+      )
+      if (outcome.exitCode !== 0) throw new Error(outcome.output.error.message)
+      return outcome.output.details
+    }
+
+    const first = await read(impatientClock())
+    expect(first.backdrop).toBeNull()
+    expect(first.cast.map((member) => member.name)).toEqual(['Nina Teles'])
+
+    slow.resolve()
+    await expect.poll(async () => (await read()).backdrop).toBe(WIDE)
   })
 })
 

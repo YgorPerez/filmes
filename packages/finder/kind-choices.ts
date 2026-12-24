@@ -1,19 +1,114 @@
-import type { GallerySearch } from './filter-query.ts'
+import { KIND_PARAM } from './filter-fields.ts'
 
-/** The kinds' names (#531, #2713): the switch at the top (#2182) and the
- * Tipo of Mais filtros (#2714). */
-export const KIND_WORDS = {
-  all: 'Todos',
-  films: 'Filmes',
-  shows: 'Séries',
+// The kinds of title Explorar includes and excludes (#3172, spec #3166 D2),
+// the same on the site, the phone and the TV. The page is the union of the
+// included ones (every kind, with none) minus the excluded ones; Anime is
+// some films and some séries, so "Séries without Anime" is a page.
+// Client-safe.
+
+export const GALLERY_KINDS = ['filme', 'serie', 'anime'] as const
+export type GalleryKind = (typeof GALLERY_KINDS)[number]
+
+/** Each kind's name, in the row and in Filtros. */
+export const KIND_WORDS: Readonly<Record<GalleryKind, string>> = {
+  filme: 'Filmes',
+  serie: 'Séries',
   anime: 'Anime',
-} as const
+}
 
-/** Explorar's kind choice (#2713), the same on the web, the phone and the
- * TV: each label with its `tipo`, Todos (none) first. */
-export const KIND_CHOICES = [
-  [KIND_WORDS.all, undefined],
-  [KIND_WORDS.films, 'filme'],
-  [KIND_WORDS.shows, 'serie'],
-  [KIND_WORDS.anime, 'anime'],
-] as const satisfies ReadonlyArray<readonly [string, GallerySearch['tipo']]>
+/** The kinds that are on; one that is absent is neither. */
+export type KindState = Readonly<
+  Partial<Record<GalleryKind, 'include' | 'exclude'>>
+>
+
+/** An address's or the app's filters, of which only the kinds are read. */
+type Source = Readonly<Record<string, unknown>>
+
+/** The kinds as an address says them, each a comma list. */
+export type KindFields = {
+  readonly tipo?: string
+  readonly 'sem-tipo'?: string
+}
+
+const listed = (value: unknown) =>
+  [value]
+    .flat()
+    .flatMap((v) => (typeof v === 'string' ? v.split(',') : []))
+    .map((v) => v.trim())
+
+/** The kinds `source` says; one on both sides is excluded. */
+export function kindStateOf(source: Source): KindState {
+  const include = listed(source[KIND_PARAM.include])
+  const exclude = listed(source[KIND_PARAM.exclude])
+  const state: Partial<Record<GalleryKind, 'include' | 'exclude'>> = {}
+  for (const kind of GALLERY_KINDS)
+    if (exclude.includes(kind)) state[kind] = 'exclude'
+    else if (include.includes(kind)) state[kind] = 'include'
+  return state
+}
+
+/** The kinds on one side, in their own order. */
+export const kindsOn = (state: KindState, side: 'include' | 'exclude') =>
+  GALLERY_KINDS.filter((kind) => state[kind] === side)
+
+export function kindFieldsOf(state: KindState): KindFields {
+  const include = kindsOn(state, 'include').join(',')
+  const exclude = kindsOn(state, 'exclude').join(',')
+  return {
+    ...(include && { tipo: include }),
+    ...(exclude && { 'sem-tipo': exclude }),
+  }
+}
+
+/** Only the kinds of `source`. */
+export const kindFields = (source: Source) => kindFieldsOf(kindStateOf(source))
+
+/** The one kind of title the page can hold, a film or a Série de TV; none
+ * when it can hold both, as under Anime. */
+export function singleKind(source: Source): 'filme' | 'serie' | undefined {
+  const state = kindStateOf(source)
+  const every = kindsOn(state, 'include').length === 0
+  const holds = (kind: 'filme' | 'serie') =>
+    state[kind] !== 'exclude' &&
+    (every || state[kind] === 'include' || state.anime === 'include')
+  const films = holds('filme')
+  return films === holds('serie') ? undefined : films ? 'filme' : 'serie'
+}
+
+/** The kind of a group's Recomendação, which is of one alone: the page's,
+ * the séries when only they are asked by name, else the films. */
+export function groupKind(source: Source): 'filme' | 'serie' {
+  const { filme, serie } = kindStateOf(source)
+  return (
+    singleKind(source) ??
+    (serie === 'include' && filme !== 'include' ? 'serie' : 'filme')
+  )
+}
+
+/** Where a device keeps the filters of a combination of kinds: `todos`,
+ * `serie`, `serie+sem-anime`. One kind alone keeps the name it had. */
+export type KindSlot =
+  | 'todos'
+  | GalleryKind
+  | `sem-${GalleryKind}`
+  | `${string}+${string}`
+
+export function kindSlot(source: Source): KindSlot {
+  const state = kindStateOf(source)
+  const names = [
+    ...kindsOn(state, 'include'),
+    ...kindsOn(state, 'exclude').map((kind) => `sem-${kind}` as const),
+  ]
+  return (names.join('+') || 'todos') as KindSlot
+}
+
+/** The kinds a slot is of: none for a name this version does not know. */
+export function slotKinds(slot: unknown): KindFields {
+  const names = typeof slot === 'string' ? slot.split('+') : []
+  return kindFields({
+    tipo: names,
+    'sem-tipo': names.flatMap((name) =>
+      name.startsWith('sem-') ? [name.slice(4)] : [],
+    ),
+  })
+}

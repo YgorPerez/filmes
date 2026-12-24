@@ -122,6 +122,7 @@ const known = (report: FailureReport, at: Known): FailureReport => ({
   stack: report.stack?.map((frame) => frameOf(at, frame)),
   waited: report.waited,
   times: report.times,
+  took: report.took,
   version: versionOf(report.version),
   file: report.file && fileOf(report.file),
   position: report.position,

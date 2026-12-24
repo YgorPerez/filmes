@@ -1,11 +1,6 @@
-import {
-  GALLERY_PARAMS,
-  LIST_GROUPS,
-  GALLERY_AGE_RATINGS,
-} from './filter-fields.ts'
-import { KIND_CHOICES } from './kind-choices.ts'
+import { GALLERY_YEARS } from './filter-fields.ts'
 type BrowseOption = { id: string; label: string }
-type ListOptions = {
+export type ListOptions = {
   genres: readonly BrowseOption[]
   moods: readonly string[]
   countries: readonly BrowseOption[]
@@ -16,7 +11,8 @@ type ListOptions = {
   tags: readonly { name: string; label: string | null }[]
 }
 
-type FilterOption = { value: string; label: string }
+/** `chip` is what the value says away from its filter's title. */
+type FilterOption = { value: string; label: string; chip?: string }
 export const GALLERY_RATINGS = [6, 7, 7.5, 8, 8.5]
 export const GALLERY_VOTES = [1000, 10000, 100000, 500000]
 export const LIST_FILTERS = {
@@ -39,6 +35,11 @@ export const LIST_FILTERS = {
    * "anos 2000". */
   decadeOf: (year: number) =>
     year < 2000 ? `anos ${String(year).slice(2)}` : `anos ${year}`,
+  /** The decades with this year and the last (#3175), in Explorar. */
+  year: 'Ano',
+  years: { este: 'Este ano', passado: 'Ano passado' },
+  /** Alone, "Este ano" read as "watched this year" (#1235). */
+  yearChips: { este: 'Lançados este ano', passado: 'Lançados no ano passado' },
   nominees: (award: string) => `${award} (indicados)`,
   findTag: 'Buscar tag',
   findSaga: 'Buscar saga',
@@ -154,6 +155,24 @@ export function offered(
   }
 }
 
+/** What each group of Explorar's filters offers: the decades come after
+ * this year and the last, one filter, Ano (#3175). */
+export function galleryOffered(
+  options: ListOptions,
+): ReturnType<typeof offered> {
+  const lists = offered(options)
+  const years = GALLERY_YEARS.map((value) => ({
+    value,
+    label: LIST_FILTERS.years[value],
+    chip: LIST_FILTERS.yearChips[value],
+  }))
+  return { ...lists, decades: [...years, ...lists.decades] }
+}
+
+/** A group's title in Explorar's filters. */
+export const galleryTitle = (group: keyof typeof LIST_FILTERS.groups) =>
+  group === 'decades' ? LIST_FILTERS.year : LIST_FILTERS.groups[group]
+
 export const SORT_LABELS = {
   votos: 'Mais votados',
   prevista: 'Nota prevista',
@@ -163,69 +182,4 @@ export const SORT_LABELS = {
   curtos: 'Mais curtos',
   longos: 'Mais longos',
   titulo: 'Título (A–Z)',
-}
-
-export function discoveryGroups(
-  options: ListOptions & { topRated: { size: number } },
-  others: readonly { person: string; name: string }[],
-) {
-  const lists = offered(options)
-  const single = (
-    key: string,
-    title: string,
-    labels: Record<string, string>,
-  ) => ({
-    key,
-    title,
-    options: Object.entries(labels).map(([value, label]) => ({ value, label })),
-  })
-  const numbers = (values: readonly (number | string)[]) =>
-    Object.fromEntries(
-      values.map((n) => [n, n === 'L' ? 'Livre' : n.toLocaleString('pt-BR')]),
-    )
-  const groups = [
-    single(
-      'tipo',
-      'Tipo',
-      Object.fromEntries(
-        KIND_CHOICES.flatMap(([label, tipo]) => (tipo ? [[tipo, label]] : [])),
-      ),
-    ),
-    single('ordem', 'Ordem', SORT_LABELS),
-    ...LIST_GROUPS.map((group) => ({
-      key: GALLERY_PARAMS[group].include,
-      exclude: GALLERY_PARAMS[group].exclude,
-      title: LIST_FILTERS.groups[group],
-      options: lists[group],
-      lookup: ['tags', 'people', 'sagas', 'composers', 'studios'].includes(
-        group,
-      ),
-    })),
-    single(
-      'nota',
-      'Nota mínima no IMDb',
-      numbers([...GALLERY_RATINGS, 9, 9.5]),
-    ),
-    single('votos', 'Votos no IMDb', numbers([...GALLERY_VOTES, 50_000])),
-    single('classificacao', 'Classificação até', numbers(GALLERY_AGE_RATINGS)),
-    single('ano', 'Lançamento', { este: 'Este ano', passado: 'Ano passado' }),
-    single('visto', 'Já vi?', { sim: 'Já vi', nao: 'Não vi' }),
-    single('lista', 'Na minha lista', { sim: 'Sim' }),
-    single('maior_nota', 'Maior nota', {
-      sim: 'Os ' + options.topRated.size + ' de maior nota',
-    }),
-    single('oferta', 'Tipo de oferta', {
-      assinatura: 'Assinatura',
-      gratis: 'Grátis ou com anúncios',
-      aluguel: 'Aluguel',
-      compra: 'Compra',
-    }),
-  ]
-  if (others.length)
-    groups.unshift({
-      key: 'grupo',
-      title: 'Assistir com',
-      options: others.map((p) => ({ value: p.person, label: p.name })),
-    })
-  return groups
 }
