@@ -197,6 +197,22 @@ test('a file sent opens while an addon still searches, by its id or its number',
   expect(found.remaining).toBeGreaterThan(1)
 })
 
+test('requests side by side give the late files the same numbers', async () => {
+  const [quick, slow] = [held('quick'), held('slow')]
+  const from = [quick.addon, slow.addon]
+  quick.answer(stream('a'))
+  await play(from)
+  // Each ranks the late files its own way.
+  const failedFiles = new Set([fileOf('a')])
+  const german = { ...pt, failedFiles, requestedAudio: 'de' }
+  const both = [play(from, { ...pt, failedFiles }), play(from, german)]
+  expect(await waits(Promise.race(both))).toBe(true)
+  slow.answer(stream('b'), stream('c', { audio: ['de'] }))
+  const [one, other] = await Promise.all(both)
+  expect(numbers(one!)).toEqual({ a: 1, b: 2, c: 3 })
+  expect(numbers(other!)).toEqual(numbers(one!))
+})
+
 test('a new play ranks everything that came', async () => {
   const [quick, slow] = [held('quick'), held('slow')]
   const from = [quick.addon, slow.addon]
