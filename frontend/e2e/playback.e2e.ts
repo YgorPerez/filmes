@@ -4810,6 +4810,24 @@ test('a paused rewatch takes priority over a caught-up show', async ({
     .toBeGreaterThanOrEqual(23)
 })
 
+/** Holds a film that is playing where it is, with nothing more to play. */
+async function stall(video: Locator) {
+  // The player starts the file once it opens: a pause from before that
+  // holds nothing, and the clock goes on under the stall (#3155).
+  await expect
+    .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
+    .toBeGreaterThan(0)
+  await video.evaluate((element: HTMLVideoElement) => {
+    element.pause()
+    Object.defineProperties(element, {
+      paused: { value: false },
+      readyState: { value: 2 },
+      buffered: { value: { length: 0 } },
+      load: { value: () => {} },
+    })
+  })
+}
+
 for (const replacement of [false, true]) {
   test(`retry after a terminal stall excludes the ${replacement ? 'replacement' : 'only source'} after reordering`, async ({
     page,
@@ -4850,20 +4868,7 @@ for (const replacement of [false, true]) {
       await video.dispatchEvent('error')
       await expect(video).toHaveAttribute('src', /file=b/)
     }
-    // The player starts the file once it opens: a pause from before that
-    // holds nothing, and the clock goes on under the stall (#3155).
-    await expect
-      .poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime))
-      .toBeGreaterThan(0)
-    await video.evaluate((element: HTMLVideoElement) => {
-      element.pause()
-      Object.defineProperties(element, {
-        paused: { value: false },
-        readyState: { value: 2 },
-        buffered: { value: { length: 0 } },
-        load: { value: () => {} },
-      })
-    })
+    await stall(video)
     await page.clock.runFor(replacement ? 16000 : 32000)
     await page.getByRole('button', { name: 'Tentar novamente' }).click()
     await expect.poll(() => requests.length).toBe(replacement ? 3 : 2)
