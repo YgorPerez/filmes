@@ -142,11 +142,7 @@ const TREND = [
   { month: '2025-02', films: 1, shows: 1, episodes: 1 },
 ]
 
-const trendOf = (
-  kind: StatsKind,
-  more: Partial<StatsValues> = {},
-  who = OWN,
-) =>
+const trendOf = (kind: StatsKind, more: Partial<StatsValues> = {}, who = OWN) =>
   statsPage({ ...VALUES, trend: TREND, ...more }, { ...who, kind, year: null })
     .trend
 
