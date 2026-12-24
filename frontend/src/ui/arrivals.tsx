@@ -1,10 +1,18 @@
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { AppLink } from './ds/button'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
 import { ARRIVALS_HREF, filmPath } from '#/content/paths'
 import { rateModeHref } from '#/content/gallery-search'
 import { WATCH } from '@filmes/finder/watch-offers'
 import { ServiceLogo } from './explore-tabs'
-import { GalleryFilters, GalleryTitleSearch, useTitleSearch } from './gallery'
+import {
+  FilmSheetHost,
+  GalleryFilters,
+  GalleryTitleSearch,
+  useTitleSearch,
+} from './gallery'
+import { galleryQuery } from './gallery-query'
 import {
   ExploreHeader,
   FiltersButton,
@@ -100,7 +108,7 @@ type ArrivalsScreenProps = {
  * that searches the Galeria, its Filtros, which lead there too (#2970), the
  * one order it has, the kinds and the Destaques with Chegou on; then the
  * lead and the list. */
-export function ArrivalsScreen({
+function ArrivalsScreen({
   page,
   more,
   onSearch,
@@ -269,5 +277,43 @@ function Row({ item, newDay, named }: RowProps) {
         </div>
       </div>
     </>
+  )
+}
+
+/** Chegou under Explorar's header (#2715): what arrived on the Serviços
+ * of her Casas, a page at a time (#895). */
+export function Arrivals({
+  list,
+  person,
+  onSearch,
+}: {
+  list: MorePages & { pages: readonly (ArrivalsScreenPage | null)[] }
+  person: string | undefined
+  onSearch: (next: GallerySearch) => void
+}) {
+  // Filtros over Chegou are the Galeria's (#2970): their options come with
+  // its first page, read once she opens them.
+  const [filtering, setFiltering] = useState(false)
+  const gallery = useInfiniteQuery({
+    ...galleryQuery({}, person),
+    enabled: filtering,
+  }).data?.pages[0]
+  const read = list.pages.filter((page) => page !== null)
+  const first = read[0]
+  return (
+    <FilmSheetHost>
+      <ArrivalsScreen
+        page={{
+          items: read.flatMap((p) => p.items),
+          next: read.at(-1)?.next ?? null,
+          households: first?.households ?? 0,
+          withServices: first?.withServices ?? 0,
+        }}
+        more={list}
+        onSearch={onSearch}
+        options={gallery?.options}
+        onFilters={() => setFiltering(true)}
+      />
+    </FilmSheetHost>
   )
 }
