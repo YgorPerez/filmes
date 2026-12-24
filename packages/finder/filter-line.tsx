@@ -103,7 +103,7 @@ export function FilterLine({ title, television, ref, ...props }: LineProps) {
   const { line, chip, shown, hides } = useLine(values, opened, television)
   const more = all && (hides || all.always) ? all : undefined
   return (
-    <View className="gap-1">
+    <View className="gap-1.5">
       <LineHead
         title={title}
         note={props.note((value) => shown.some((each) => each.value === value))}
@@ -194,7 +194,7 @@ export function LineHead({
   onAll?: () => void
 }) {
   return (
-    <View className="min-h-control flex-row items-center gap-3">
+    <View className="my-[-8px] min-h-control flex-row items-center gap-3">
       <Text accessibilityRole="header" className="text-title-s text-fg">
         {title}
       </Text>

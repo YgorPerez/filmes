@@ -93,7 +93,7 @@ export function FilterScreen(props: FilterScreenProps) {
           paddingHorizontal: television
             ? theme.spacing.gutterWide
             : theme.spacing.gutter,
-          paddingTop: page ? 16 : 8,
+          paddingTop: 16,
           paddingBottom: theme.spacing.section,
           gap: theme.spacing.section,
         }}
@@ -144,7 +144,11 @@ function Header({
           accessibilityLabel={page ? WORDS.back : WORDS.close}
           onPress={back}
         >
-          <Text accessible={false} className="text-title-l text-fg">
+          <Text
+            accessible={false}
+            maxFontSizeMultiplier={1.4}
+            className={(page ? 'text-title-l' : 'text-title-m') + ' text-fg'}
+          >
             {page ? '‹' : '✕'}
           </Text>
         </Button>
@@ -152,6 +156,7 @@ function Header({
       <Text
         accessibilityRole="header"
         numberOfLines={1}
+        maxFontSizeMultiplier={1.4}
         className={heading + ' min-w-0 flex-1'}
       >
         {facet === SORT_FACET
@@ -170,7 +175,10 @@ function Header({
           change(cleared)
         }}
       >
-        <Words className={cleared ? 'text-brand-ink' : undefined}>
+        <Words
+          maxFontSizeMultiplier={1.4}
+          className={cleared ? 'text-brand-ink' : undefined}
+        >
           {WORDS.clear}
         </Words>
       </Button>
@@ -221,7 +229,7 @@ function Foot({
         {counting ? (
           <View className="h-4 w-40 rounded-xs bg-on-brand/25" />
         ) : (
-          <Words>{WORDS.apply(total, upTo)}</Words>
+          <Words className="text-center">{WORDS.apply(total, upTo)}</Words>
         )}
       </Button>
     </View>

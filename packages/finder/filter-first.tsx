@@ -58,7 +58,7 @@ export function FirstScreen(props: FirstScreenProps) {
           last === allSpot(group.key) || last.startsWith(group.key + ':'),
       ))
   return (
-    <View className="gap-3">
+    <View className="gap-4">
       {lines.map((line, i) => (
         <LineOf
           key={line.group.key}
@@ -176,14 +176,14 @@ function Written({ group, draft, television, change }: OneFilter) {
               `${label}, ${group.title}` + (value === on ? ', ligado' : '')
             }
           >
-            <Words>{label}</Words>
+            <Words className="text-center">{label}</Words>
           </ToggleGroupItem>
         ),
       )}
     </ToggleGroup>
   )
   return (
-    <View className="gap-1">
+    <View className="gap-1.5">
       <LineHead title={group.title} />
       {television ? <Walked>{track}</Walked> : track}
     </View>
@@ -202,7 +202,7 @@ function Unseen({ group, draft, television, change }: OneFilter) {
     </View>
   )
   return (
-    <View className="gap-1">
+    <View className="gap-1.5">
       <LineHead title={group.title} />
       {television ? <Walked>{chip}</Walked> : chip}
     </View>
