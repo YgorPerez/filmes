@@ -24,6 +24,9 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'Voz lista só os idiomas que podem tocar, com nomes simples.',
       'Enquanto o filme carrega, a tela é calma. O jogo de espera só começa quando você toca ou aperta OK.',
       'Uma página lenta mostra o esqueleto dela e, se não chegar, diz o que houve.',
+      'O filme começa na primeira fonte boa no seu idioma, sem esperar as outras. As que chegam depois entram na lista.',
+      'No aplicativo, com Wi-Fi ou cabo, a imagem pode melhorar sozinha no começo do filme.',
+      'Nos dados móveis, o aplicativo não baixa nada do vídeo antes de você tocar em Assistir.',
     ],
   },
   {
