@@ -188,8 +188,8 @@ test('a verified tab can read its saved page but a cold tab cannot', async ({
   const cold = await context.newPage()
   await cold.goto('/voce')
   await expect(cold.getByRole('heading', { name: 'Sem conexão' })).toBeVisible()
+  // The connection's return opens the page by itself (#3169).
   await context.setOffline(false)
-  await cold.goto('/voce')
   await cold.getByRole('button', { name: 'Sair', exact: true }).click()
   await expect(cold).toHaveURL(/\/entrar$/)
   await expect(page.getByText(/Cópia salva/)).toHaveCount(0)
