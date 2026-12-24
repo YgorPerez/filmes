@@ -1,11 +1,11 @@
 // Meu perfil and Reprodução once she authorized the change (#2961): her
 // Avatar, her PIN, who sees her and her files on one page, how she plays on
 // the other. The site's are `my-profile-page.tsx` and `audio-profile-page.tsx`.
+import type { ReactNode } from 'react'
 import { Text, View } from 'react-native'
-import { Choice, label } from './access'
+import { label } from './access'
 import { AccountZip } from './account-zip'
 import { AccountAdministration, type AccountPage } from './administration'
-import { body, codeStyle } from './cinema'
 import { FileTransfer } from './file-transfer'
 import { ListRow, SectionTitle } from './page-parts'
 import { PersonCsv } from './person-csv'
@@ -23,9 +23,8 @@ export const PROFILE_TITLES: Record<ProfileSection, string> = {
 
 type Props = {
   data: Exclude<AccountPage, { keeper: string }>
-  /** The device and the code that authorizes a change of the PIN. */
-  id: string
-  code: string
+  /** How she proves her Conta before a change of the PIN. */
+  confirm: ReactNode
   origin: string
   television: boolean
   picker: (open: boolean) => void
@@ -121,24 +120,14 @@ function Profile({
 
 /** A profile the phone proved by itself still asks for the Conta before the
  * PIN and the files. */
-function ConfirmAccount({ data, id, code, change }: Props) {
+function ConfirmAccount({ data, confirm }: Props) {
   return (
     <View className="gap-4">
       <Text className={label}>
         Confirmar Conta para importar, exportar CSV, usar o ZIP ou alterar o PIN
         de @{data.person}
       </Text>
-      <Text className={body}>
-        Na página da Casa, em Ajustes técnicos, abra Aparelhos, escolha
-        Autorizar minha Conta no aparelho {id.slice(-4).toUpperCase()} e digite
-        o código.
-      </Text>
-      <Text selectable className={codeStyle}>
-        {code}
-      </Text>
-      <Choice onPress={() => change({ action: 'open' })}>
-        <Text className={label}>Já autorizei</Text>
-      </Choice>
+      {confirm}
     </View>
   )
 }

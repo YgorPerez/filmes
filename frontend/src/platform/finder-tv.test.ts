@@ -1,5 +1,5 @@
 import { expect, test, onTestFinished } from 'vite-plus/test'
-import { makeEngine } from '@filmes/engine'
+import { makeEngine, setHouseholdLogin, tvProfiles } from '@filmes/engine'
 import { useFixture } from '../../../packages/engine/test/fixture.ts'
 import {
   tvOrigin,
@@ -290,4 +290,55 @@ test('Finder TV: the season keeps history rows while identifying playable episod
       expect.objectContaining({ episode: 'tt9050713', playable: true }),
     ]),
   })
+})
+
+test('a TV is one by what it says when it asks for its access, by QR or by password', async () => {
+  const fixture = useFixture()
+  const { engine, act, pairing } = tvPairingSetup(fixture)
+  await engine.run(setHouseholdLogin(tvCasa, 'sala-bruno', 'uma senha'), {
+    owner: 'bruno',
+  })
+  const ask = (action: string, device: string, headers = {}, body = {}) =>
+    tvRequest(
+      new Request(tvOrigin + '/api/tv/' + action, {
+        method: 'POST',
+        headers: { 'x-finder-device': device, ...headers },
+        body: JSON.stringify(body),
+      }),
+      action,
+      engine,
+      pairing,
+      tvOrigin,
+    ).then((reply) => reply.json() as Promise<Record<string, string>>)
+  const login = { identifier: 'sala-bruno', password: 'uma senha' }
+  const access = new Map<string, Record<string, string>>()
+  for (const device of ['android-tv', 'android-phone']) {
+    const { code, pollToken } = await ask('codigo', device)
+    await act(code)
+    const bearer = { authorization: 'Bearer ' + pollToken }
+    access.set('QR ' + device, await ask('token', device, bearer))
+    access.set('password ' + device, await ask('entrar', device, {}, login))
+  }
+  for (const [name, { deviceToken }] of access)
+    expect([name, (await engine.run(tvProfiles(deviceToken))).output]).toEqual([
+      name,
+      expect.objectContaining({ target: name.endsWith('android-tv') }),
+    ])
+  const tv = access.get('password android-tv')!
+  const phone = access.get('QR android-phone')!
+  const remotes = (body: object) =>
+    ask(
+      'controles',
+      'android-tv',
+      { authorization: 'Bearer ' + tv.deviceToken },
+      body,
+    )
+  expect(
+    await remotes({ remember: { phone: phone.id, person: 'iara' } }),
+  ).toMatchObject({ remotes: [{ id: phone.id, person: 'iara' }] })
+  expect(await remotes({})).toMatchObject({ id: tv.id, household: tvCasa })
+  expect(
+    await remotes({ remember: { phone: phone.id, person: 'vera' } }),
+  ).toEqual({ error: 'invalid_request' })
+  expect(await remotes({ forget: phone.id })).toMatchObject({ remotes: [] })
 })

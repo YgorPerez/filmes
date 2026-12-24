@@ -352,14 +352,10 @@ export const tonightCaption = (tonight: SessionTonight) =>
       ? 'Hoje é este'
       : 'Hoje é este?'
 
-/** What the device says about joining (Chamar), under the code it shows
- * large: type it, or scan the QR where the screen has one (the TV). */
-export const inviteWords = (invite: SessionInvite, qr: boolean) => {
-  const where = `digite o código em ${new URL(invite.url).host}/participar.`
-  return qr
-    ? 'Leia o QR com o celular ou ' + where
-    : where[0]!.toUpperCase() + where.slice(1)
-}
+/** What the device says about the code of Chamar, over it, once whoever
+ * cannot read the QR asks for it (#3039). */
+export const inviteWords = (invite: SessionInvite) =>
+  `Abra ${new URL(invite.url).host}/participar e digite este código:`
 
 /** Whether the film's night is over, so telling how it went comes before
  * opening the film: the Sessão was told, or is from a day before `today`

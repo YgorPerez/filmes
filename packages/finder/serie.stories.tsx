@@ -36,6 +36,7 @@ import {
 } from './title-page'
 import { TitleHeader } from './title-header'
 import { TitleSections } from './title-sections'
+import { TvAction } from './tv-action'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
@@ -82,10 +83,12 @@ const sendToPhone = phoneDestination(
 /** `ShowEpisodes` of `show-episodes.tsx`, from the story's seasons and her history. */
 function Episodes({
   television,
+  tvOpen,
   viewer,
   layout,
 }: {
   television: boolean
+  tvOpen: boolean
   layout: (parts: {
     play: ReactNode
     under: ReactNode
@@ -114,6 +117,7 @@ function Episodes({
             <PlayLabel>{primary.label}</PlayLabel>
           </Choice>
         )}
+        {tvOpen && <TvAction play={press} />}
         <Choice onPress={press}>
           <Text className={label}>{chooseEpisode}</Text>
         </Choice>
@@ -186,6 +190,7 @@ function Episodes({
                 }
                 more={() => (
                   <>
+                    {tvOpen && <TvAction play={press} />}
                     <DownloadAction
                       client={downloads}
                       mode="single"
@@ -212,7 +217,14 @@ function Episodes({
   })
 }
 
-function Serie({ television }: { television: boolean }) {
+/** `tvOpen`: Finder is open on a TV that remembers this phone (#3037). */
+function Serie({
+  television,
+  tvOpen = false,
+}: {
+  television: boolean
+  tvOpen?: boolean
+}) {
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
     pageWidth(width, television),
@@ -240,6 +252,7 @@ function Serie({ television }: { television: boolean }) {
         {({ page, actions, more, draw }) => (
           <Episodes
             television={television}
+            tvOpen={tvOpen}
             viewer={page?.viewerProgress}
             layout={({ play, under, episodes }) =>
               draw(
@@ -297,5 +310,20 @@ const tvPage = { ...tv, render: () => <Serie television /> }
 
 export const Phone = { ...phonePage, play: episodes }
 export const PhoneMenu = { ...phonePage, play: menu }
+/** Finder is open on a TV that remembers this phone (#3037). */
+const tvOpenPage = {
+  ...phone,
+  render: () => <Serie television={false} tvOpen />,
+}
+export const PhoneTvOpen = { ...tvOpenPage, play: episodes }
+/** The sheet of an episode sends it to that TV. */
+export const PhoneTvOpenMenu = {
+  ...tvOpenPage,
+  play: async (page: Page) => {
+    await episodes(page)
+    await pressing(page.userEvent)('Mais sobre T2:E4')
+    await find('[role=dialog] [role=button]', 'Assistir na TV')
+  },
+}
 export const TV = { ...tvPage, play: episodes }
 export const TVMenu = { ...tvPage, play: menu }

@@ -4,6 +4,7 @@ import { DownloadAction } from './downloads'
 import { EPISODE_MENU } from './episode-marks'
 import { BackLink } from './page-parts'
 import { PlayLabel } from './play-action'
+import { PlayRow } from './play-row'
 import { phoneDestination } from './send-to-phone'
 import { ScreenFrame } from './story-screen'
 import { framed, phone, tv } from './story-rooms'
@@ -21,6 +22,8 @@ import { SuppliedChoice } from './supplied-choice'
 import type { RareActions } from './title-actions'
 import { TitleHeader } from './title-header'
 import { TitleSections } from './title-sections'
+import { TvAction } from './tv-action'
+import { TvBar } from './tv-bar'
 import { catalogLayout, pageRoom, pageWidth } from './viewport'
 import { useViewport } from './viewport-root'
 import { ViewingChoices } from './viewing-choices'
@@ -75,14 +78,30 @@ const rareFor =
     ),
   ]
 
-function Filme({ television }: { television: boolean }) {
+/** `tvOpen`: Finder is open on a TV that remembers this phone (#3037). */
+function Filme({
+  television,
+  tvOpen = false,
+}: {
+  television: boolean
+  tvOpen?: boolean
+}) {
   const { width } = useViewport()
   const { posterWidth } = catalogLayout(
     pageWidth(width, television),
     television,
   )
   return (
-    <ScreenFrame television={television} tab="today" scrolls={false}>
+    <ScreenFrame
+      television={television}
+      tab="today"
+      scrolls={false}
+      bar={
+        tvOpen && (
+          <TvBar title="Controlar a TV" detail="TV da sala" open={press} />
+        )
+      }
+    >
       <TitleSections
         title={FILM.title}
         group={false}
@@ -117,11 +136,16 @@ function Filme({ television }: { television: boolean }) {
                 more={more}
                 actions={actions}
                 play={
-                  <Choice primary preferred onPress={press}>
-                    <PlayLabel>
-                      {television ? 'Assistir nesta TV' : 'Assistir'}
-                    </PlayLabel>
-                  </Choice>
+                  <PlayRow
+                    tv={tvOpen && <TvAction play={press} />}
+                    play={
+                      <Choice primary preferred onPress={press}>
+                        <PlayLabel>
+                          {television ? 'Assistir nesta TV' : 'Assistir'}
+                        </PlayLabel>
+                      </Choice>
+                    }
+                  />
                 }
               />
               <ViewingChoices person={ANA.person} request={noChoices} />
@@ -247,6 +271,16 @@ export const PhoneParecidos = {
     )
     button('Pedir filme parecido com este')
     similar()
+  },
+}
+
+/** Finder is open on a TV that remembers this phone (#3037). */
+export const PhoneTvOpen = {
+  ...phone,
+  render: () => <Filme television={false} tvOpen />,
+  play: async (play: Play) => {
+    await firstScreen(play)
+    button('Assistir na TV')
   },
 }
 

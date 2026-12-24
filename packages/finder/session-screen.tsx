@@ -50,6 +50,7 @@ import {
   type SharedVote,
   voteLines,
 } from './session-view'
+import { HiddenCode, QrFirst } from './qr-first'
 import { ask } from './question'
 
 // The Sessão on the phone and the TV (#2156, map #2146): the same view
@@ -59,7 +60,7 @@ import { ask } from './question'
 // Who votes here (#2172), her Conta on a signed-in phone or the profile
 // chosen on the TV, gives each card her Sim or Não, as the Link's swipe.
 
-/** The invite as the device has it: on the TV, with its QR drawn natively. */
+/** The invite as the device has it, with its QR drawn natively. */
 type DeviceInvite = SessionInvite & { qr?: string }
 
 export type SessionScreenProps = {
@@ -831,6 +832,10 @@ function Members({ view }: { view: SessionView }) {
   )
 }
 
+const INVITE_QR = 'QR para entrar na Sessão'
+const SCAN_INVITE =
+  'Leia o QR com a câmera do celular para entrar na Sessão e votar.'
+
 /** The night: what was asked and who is here. The TV is where the others read
  * the QR (#1533), beside it, so the films still start on the first screen
  * (#2982). */
@@ -851,15 +856,21 @@ function Head({
         <Members view={view} />
         {invite && (
           <View className="mt-2 gap-1">
-            <Text className="text-display text-fg">{invite.code}</Text>
-            <Text className={body}>{inviteWords(invite, !!invite.qr)}</Text>
+            {invite.qr && <Text className={body}>{SCAN_INVITE}</Text>}
+            <HiddenCode
+              television
+              link={invite.qr ? undefined : 'Mostrar o código'}
+              code={invite.code}
+              help={inviteWords(invite)}
+            />
           </View>
         )}
       </View>
       {invite?.qr && (
         <Image
           source={{ uri: invite.qr }}
-          accessibilityLabel={'QR para entrar na Sessão: ' + invite.url}
+          accessible
+          accessibilityLabel={INVITE_QR}
           className="w-50 h-50"
         />
       )}
@@ -867,16 +878,39 @@ function Head({
   )
 }
 
-/** Chamar on the phone, after the films: the Código and the link to share. */
+/** Chamar on the phone, after the films: the link to share, the QR for the
+ * phone beside it, and the Código behind its link (#3039). */
 function Invite({ invite }: { invite: DeviceInvite }) {
+  const { url, code, qr } = invite
+  const help = inviteWords(invite)
+  const share = (
+    <Choice onPress={() => void Share.share({ message: url })}>
+      <Text className={label}>Compartilhar o link</Text>
+    </Choice>
+  )
+  if (!qr)
+    return (
+      <View className="gap-4">
+        {share}
+        <HiddenCode
+          television={false}
+          link="Mostrar o código"
+          code={code}
+          help={help}
+        />
+      </View>
+    )
   return (
-    <View className="gap-2">
-      <Text className="text-display text-fg">{invite.code}</Text>
-      <Text className={body}>{inviteWords(invite, false)}</Text>
-      <Choice onPress={() => void Share.share({ message: invite.url })}>
-        <Text className={label}>Compartilhar o link</Text>
-      </Choice>
-    </View>
+    <QrFirst
+      television={false}
+      qr={qr}
+      label={INVITE_QR}
+      code={code}
+      codeHelp={help}
+    >
+      <Text className={body}>{SCAN_INVITE}</Text>
+      {share}
+    </QrFirst>
   )
 }
 

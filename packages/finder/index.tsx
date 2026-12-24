@@ -6,6 +6,7 @@ import { type ReactNode, useState } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { WatchTogether } from './access'
 import { device, client } from './app-device'
+import { tvLink, useFollowTvs, useTvLink, useTvNotice } from './app-remote'
 import { framed } from './app-pages'
 import { type Screen } from './app-screens'
 import { Navigation } from './cinema'
@@ -13,14 +14,16 @@ import { InvitationScreen } from './invitation-screen'
 import { offlineNote } from './page-cache'
 import { pageFrame } from './page-frame'
 import { Palette } from './palette'
-import { PhoneRemote } from './phone-header'
+import { PhoneHeader } from './phone-header'
 import { PlaybackTermsScreen } from './playback-terms-screen'
 import { Questions } from './questions'
 import { Routes, Transient, type FinderRoutes } from './route-page'
 import { inShellPath } from './routes'
+import { TvBar } from './tv-bar'
 import { useApp } from './use-app'
 import { viewerTheme, viewingScreen } from './viewer-theme'
 import { ViewportRoot } from './viewport-root'
+import { tvBar } from './watch-on-tv'
 
 /** The app under Expo Router's root layout (#2755): her screen and what it
  * opens over the route tree in `children`, whose routes draw her pages. */
@@ -33,6 +36,24 @@ export function FinderApp({ children }: { children: ReactNode }) {
   )
 }
 
+/** The bar of her open TVs. One TV is taken on the way in; with several,
+ * the remote asks which. */
+function OpenTvs({ openRemote }: { openRemote: () => void }) {
+  const bar = tvBar(useTvLink())
+  if (!bar) return null
+  const { title, detail, take } = bar
+  return (
+    <TvBar
+      title={title}
+      detail={detail}
+      open={() => {
+        if (take !== undefined) tvLink.control(take)
+        openRemote()
+      }}
+    />
+  )
+}
+
 function Finder({ children }: { children: ReactNode }) {
   const app = useApp()
   const {
@@ -40,10 +61,10 @@ function Finder({ children }: { children: ReactNode }) {
     changeGroup,
     discoverFilms,
     goHome,
-    household,
     invitation,
     navigation,
     offline,
+    openRemote,
     phone,
     playbackTerms,
     preference,
@@ -60,30 +81,15 @@ function Finder({ children }: { children: ReactNode }) {
     tabs,
     tvSearch,
   } = app
+  const follower = device.television ? undefined : shelfShell
+  useFollowTvs(follower?.household, follower?.chooser.person)
+  useTvNotice(screen.kind === 'remote')
   const shellTabs = tab && shelfShell && (
     <Navigation
       vertical={rail}
       labels={rail}
       current={tvSearch ? 'search' : tab}
       items={navigation(shelfShell)}
-    />
-  )
-  const remote = phone && shelfShell && (
-    <PhoneRemote
-      onHome={goHome}
-      film={
-        screen.kind === 'shelf' && screen.film?.kind !== 'show'
-          ? screen.film
-          : undefined
-      }
-      household={household}
-      closed={shelfShell.playback === false}
-      beforeCast={(cast) =>
-        playbackTerms.ask(household, [shelfShell.chooser.person], cast)
-      }
-      key={shelfShell.chooser.person}
-      person={shelfShell.chooser.person}
-      viewer={shelfShell.chooser.name}
     />
   )
   // A page on its way or one that failed has no path of its own: it stands
@@ -116,7 +122,12 @@ function Finder({ children }: { children: ReactNode }) {
     inShell,
     chrome: {
       rail: rail && shellTabs,
-      tabs: tabs && shellTabs,
+      tabs: tabs && shellTabs && (
+        <>
+          <OpenTvs openRemote={openRemote} />
+          {shellTabs}
+        </>
+      ),
       offline: offline && tab ? offlineNote(offline) : undefined,
     },
   }
@@ -132,7 +143,7 @@ function Finder({ children }: { children: ReactNode }) {
         <InvitationScreen
           key={invitation.start}
           initial={invitation.start}
-          origin={device.origin}
+          browse={(path) => device.call('navegador', JSON.stringify({ path }))}
           send={(data) =>
             device
               .call('convite', JSON.stringify(data))
@@ -157,7 +168,7 @@ function Finder({ children }: { children: ReactNode }) {
           decline={playbackTerms.decline}
         />
       )}
-      {remote}
+      {phone && shelfShell && <PhoneHeader onHome={goHome} />}
       {phone &&
         screen.kind === 'shelf' &&
         screen.profiles.length > 1 &&

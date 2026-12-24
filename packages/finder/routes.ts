@@ -1,7 +1,10 @@
 // The app's pages on the site's paths (#2755, map #2752): Expo Router
 // holds the path of the page she sees, and a link to a path opens it.
 
+import { LINK_HOST } from './app-links.ts'
 import { linkFilters } from './explore-link.ts'
+import { readFinderQr } from './finder-qr.ts'
+import { isTvCode } from './tv-code.ts'
 
 type Shown = {
   kind: string
@@ -21,6 +24,9 @@ type Shown = {
 
 /** The filters' two screens over Explorar (#2770): the facets, then one. */
 const FILTERS_PATH = '/explorar/filtros'
+
+/** The remote of the TV, full screen over her shell (#3036). */
+export const REMOTE_PATH = '/controle-remoto'
 
 /** Her pages under Você that the TV and the avatar menu open. */
 const SECTIONS: Readonly<Record<string, string>> = {
@@ -44,6 +50,8 @@ const PATHS: Readonly<Record<string, string>> = {
   about: '/voce/sobre',
   import: '/voce/importar',
   site: '/voce/no-site',
+  connect: '/voce/conectar-celular',
+  remote: REMOTE_PATH,
   administration: '/voce/administrar',
   downloads: '/downloads',
   login: '/entrar',
@@ -107,6 +115,8 @@ export type Place =
   | { page: 'session'; id: string }
   /** A site page the app has none for: the browser opens it (#2788). */
   | { page: 'site'; path: string }
+  /** Conectar celular's QR (#3038): the TV's code, spent once she is in. */
+  | { page: 'control'; code: string }
 
 const SITES = new Set(['finder.temestudo.cloud', 'cinema.temestudo.cloud'])
 
@@ -153,10 +163,17 @@ function catalogPlace(page: 'explore' | 'search', query: string): Place {
   return Object.keys(filters).length ? { page: 'explore', filters } : { page }
 }
 
+function controlPlace(query: string): Place | null {
+  const code = query.replace(/^codigo=/, '')
+  return query !== code && isTvCode(code) ? { page: 'control', code } : null
+}
+
 /** The page a link opens (#2755): the site's paths, from the site, from a
  * `finder://` link or from the router. The player's, the guest's and the
  * pairing's `finder://` links keep their own handlers. */
 export function linkPlace(link: string): Place | null {
+  const qr = readFinderQr(link, 'https://' + LINK_HOST)
+  if (qr?.kind === 'control') return { page: 'control', code: qr.code }
   const parts = linkParts(link)
   const path = parts && pathParts(parts.pathname)
   if (!path) return null
@@ -164,6 +181,7 @@ export function linkPlace(link: string): Place | null {
   if (rest.length > 1) return null
   const [sub] = rest
   if (second === undefined) {
+    if (first === 'controle') return controlPlace(parts.query)
     const place = PAGES[first] ?? null
     return place?.page === 'explore' || place?.page === 'search'
       ? catalogPlace(place.page, parts.query)
@@ -204,6 +222,9 @@ export function placePath(place: Place) {
       return (place.show ? '/serie/' : '/filme/') + place.id
     case 'site':
       return place.path
+    // Without its code.
+    case 'control':
+      return '/controle'
     case 'session':
       return '/sessoes/' + encodeURIComponent(place.id)
     case 'ask':
@@ -219,7 +240,7 @@ const OUTSIDE = /^\/(entrar|parear|perfis|downloads)(\/|$)/
 /** Whether a path's page stands in her shell: Explorar's filters cover it
  * (#2770). */
 export const inShellPath = (path: string) =>
-  !OUTSIDE.test(path) && !path.startsWith(FILTERS_PATH)
+  !OUTSIDE.test(path) && !path.startsWith(FILTERS_PATH) && path !== REMOTE_PATH
 
 /** How the router reaches the path of the page she sees (#2755): a page she
  * came through is gone back to, kept as she left it (its scroll, Explorar's

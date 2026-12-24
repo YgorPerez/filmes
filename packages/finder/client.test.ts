@@ -167,7 +167,6 @@ await test('returning from Google keeps the code until approval and opens the ch
   approved = true
   assert.deepEqual(await client.resume(start), {
     kind: 'profiles',
-    target: false,
     household: 'casa-do-bruno',
     profiles: [{ person: 'bruno', name: 'Bruno' }],
   })
@@ -181,7 +180,6 @@ await test('the pairing moves on alone once approved, asking one question at a t
   }
   const home = {
     kind: 'profiles' as const,
-    target: true,
     household: 'casa-do-bruno',
     profiles: [],
   }
@@ -271,6 +269,95 @@ await test('returning after expiry offers a fresh challenge', async () => {
   })
   assert.equal(next.kind, 'pair')
   assert.equal(next.code, 'BCDEFGHJ')
+})
+
+/** A TV before its Casa: each QR is a new code, spent by `approve` or
+ * `expire`. */
+function unpairedTv() {
+  let asked = 0
+  let signedIn = false
+  let state: 'pending' | 'expired' | 'busy' = 'pending'
+  const client = finderClient(async (action) => {
+    if (action === 'codigo') {
+      if (state === 'busy')
+        throw Object.assign(new Error(), { code: 'offline' })
+      const code = 'ABCDEFGH'[asked]!.repeat(8)
+      asked++
+      state = 'pending'
+      return { code, url: 'https://finder.example/tv?codigo=' + code, qr: code }
+    }
+    if (action === 'token' && state === 'pending') return { status: 'pending' }
+    if (action === 'entrar') {
+      signedIn = true
+      return {}
+    }
+    if (action === 'perfis' && signedIn)
+      return { household: 'casa-do-bruno', profiles: [] }
+    throw Object.assign(new Error('Pair this device'), { code: 'pair' })
+  })
+  return {
+    client,
+    asked: () => asked,
+    set: (next: typeof state) => (state = next),
+    leave: () => (signedIn = false),
+  }
+}
+
+await test('the TV opens on its QR and keeps the same one until it expires', async () => {
+  const tv = unpairedTv()
+  const first = await tv.client.entrance({ kind: 'login' })
+  assert.equal(first.kind, 'pair')
+  // Back from the password, from Downloads, or a page drawn again.
+  assert.deepEqual(await tv.client.entrance({ kind: 'login' }), first)
+  assert.deepEqual(await tv.client.challenge(), first)
+  assert.deepEqual(await tv.client.resume(first), first)
+  assert.equal(tv.asked(), 1)
+  tv.set('expired')
+  const second = await tv.client.resume(first)
+  assert.equal(second.kind, 'pair')
+  assert.notDeepEqual(second, first)
+  assert.deepEqual(await tv.client.challenge(), second)
+  assert.equal(tv.asked(), 2)
+})
+
+await test('two ways in at once ask for one QR', async () => {
+  const tv = unpairedTv()
+  const [one, two] = await Promise.all([
+    tv.client.entrance({ kind: 'login' }),
+    tv.client.entrance({ kind: 'login' }),
+  ])
+  assert.deepEqual(one, two)
+  assert.equal(tv.asked(), 1)
+})
+
+await test('without a QR the TV still opens on the password, and says so', async () => {
+  const tv = unpairedTv()
+  tv.set('busy')
+  assert.deepEqual(await tv.client.entrance({ kind: 'login' }), {
+    kind: 'login',
+    from: 'pair',
+    noQr: true,
+  })
+  // A later try is not stuck on the failure.
+  tv.set('pending')
+  assert.equal((await tv.client.challenge()).kind, 'pair')
+})
+
+await test('a refused password stays on the form, and Downloads goes back to the QR', async () => {
+  const tv = unpairedTv()
+  const refused = { kind: 'login', refused: true } as const
+  assert.deepEqual(await tv.client.entrance(refused), refused)
+  const back = await tv.client.entrance({ kind: 'login', from: 'downloads' })
+  assert.equal(back.kind === 'pair' && back.from, 'downloads')
+})
+
+await test('a QR is not offered again after the TV entered by the password', async () => {
+  const tv = unpairedTv()
+  await tv.client.challenge()
+  await tv.client.signIn('sala-azul', 'uma senha comprida')
+  tv.leave()
+  await tv.client.entrance({ kind: 'login' })
+  assert.equal(tv.asked(), 2)
 })
 
 await test('a download says Continuar for the film or the episode she left halfway (#2885)', () => {
@@ -498,7 +585,6 @@ await test('a Casa no admin let play comes home without playback; one that plays
     kind: 'profiles',
     household: 'casa',
     profiles,
-    target: false,
     playback: false,
   })
   assert.equal('playback' in (await home(true)), false)
@@ -521,7 +607,6 @@ await test('the Termos de reprodução come home while a profile has to accept t
     kind: 'profiles',
     household: 'casa',
     profiles,
-    target: false,
     playbackTerms: terms,
   })
   await client.acceptPlaybackTerms('casa', 'bruno', 1)
@@ -1021,7 +1106,6 @@ await test('an unpaired installation can enter a Casa before requesting a QR cha
   assert.deepEqual(await client.startPhone(), { kind: 'login' })
   assert.deepEqual(await client.signIn('sala-azul', ' uma senha comprida '), {
     kind: 'profiles',
-    target: false,
     household: 'casa-do-bruno',
     profiles: [{ person: 'iara', name: 'Iara' }],
     id: '1234abcd',
@@ -1074,19 +1158,6 @@ await test('a group opens its own recommendations and records one rating per cho
   })
   assert.deepEqual((await client.group(attendees)).films, [film])
   await client.watched(film.id, attendees, { bruno: 6, iara: 9 })
-})
-
-await test('only an approved receiver gets the TV controls', async () => {
-  for (const target of [false, true]) {
-    const client = finderClient(async () => ({
-      household: 'casa-do-bruno',
-      profiles: [],
-      target,
-    }))
-    const screen = await client.home()
-    assert.equal(screen.kind, 'profiles')
-    assert.equal(screen.target, target)
-  }
 })
 
 await test('a refused password stays on the Casa form without requesting a pairing code', async () => {
@@ -1495,14 +1566,9 @@ await test('confirmation survives a new sample but cannot replace a different ge
   }
   const target = {
     film: 'tt9050703',
-    item: {
-      season: 2,
-      number: 1,
-      episode: 'tt9050733',
-      code: 'T2E1',
-      title: 'Linha Nova',
-    },
-    title: 'Estação Norte',
+    season: 2,
+    episode: 1,
+    episodeId: 'tt9050733',
   }
   remote.receive(state)
   const confirm = remote.cast(target)
@@ -1518,16 +1584,13 @@ await test('confirmation survives a new sample but cannot replace a different ge
     {
       type: 'replace',
       nonce: 'c',
-      film: target.film,
-      season: 2,
-      episode: 1,
-      episodeId: 'tt9050733',
+      ...target,
     },
   ])
 })
 
 await test('buttons from the previous title cannot spend the new nonce', async () => {
-  const { liveController, playbackButtons } = await import('./live.ts')
+  const { liveController, playbackSteps } = await import('./live.ts')
   const sent: object[] = []
   const remote = liveController((frame) => sent.push(frame))
   const first = {
@@ -1540,12 +1603,12 @@ await test('buttons from the previous title cannot spend the new nonce', async (
     duration: 60000,
   }
   remote.receive(first)
-  const advance = playbackButtons(first, remote)[2]!
+  const advance = playbackSteps(first, remote)[2]!
   const second = { ...first, film: 'tt9000101', generation: 2, nonce: 'b' }
   remote.receive(second)
   advance.run()
   assert.deepEqual(sent, [])
-  playbackButtons(second, remote)[2]!.run()
+  playbackSteps(second, remote)[2]!.run()
   assert.deepEqual(sent, [{ type: 'seek', position: 12000, nonce: 'b' }])
 })
 
@@ -1571,7 +1634,7 @@ await test('an episode replacement can be confirmed during the next offer', asyn
 })
 
 await test('remote offers cancellation only during countdown and spends the next command once', async () => {
-  const { liveController, playbackButtons } = await import('./live.ts')
+  const { liveController, playbackSteps } = await import('./live.ts')
   const sent: object[] = []
   const remote = liveController((frame) => sent.push(frame))
   const state = {
@@ -1584,14 +1647,14 @@ await test('remote offers cancellation only during countdown and spends the next
     countdown: true,
   }
   remote.receive(state)
-  const buttons = playbackButtons(state, remote)
+  const buttons = playbackSteps(state, remote)
   assert.deepEqual(
     buttons.map((b) => b.label),
     ['Cancelar contagem', 'Próximo episódio'],
   )
   buttons[0].run()
   remote.receive({ ...state, nonce: 'manual', countdown: false })
-  const manual = playbackButtons({ ...state, countdown: false }, remote)
+  const manual = playbackSteps({ ...state, countdown: false }, remote)
   assert.deepEqual(
     manual.map((b) => b.label),
     ['Próximo episódio'],
@@ -1605,7 +1668,7 @@ await test('remote offers cancellation only during countdown and spends the next
 })
 
 await test('stale buttons leave the same episode’s new controls usable', async () => {
-  const { liveController, playbackButtons } = await import('./live.ts')
+  const { liveController, playbackSteps } = await import('./live.ts')
   const sent: object[] = []
   const remote = liveController((frame) => sent.push(frame))
   const playing = {
@@ -1621,9 +1684,9 @@ await test('stale buttons leave the same episode’s new controls usable', async
   const offer = { ...playing, playing: false, countdown: true, nonce: 'offer' }
   const manual = { ...offer, countdown: false, nonce: 'manual' }
   remote.receive(playing)
-  const buttons = playbackButtons(playing, remote)
+  const buttons = playbackSteps(playing, remote)
   remote.receive(offer)
-  const [cancel, next] = playbackButtons(offer, remote)
+  const [cancel, next] = playbackSteps(offer, remote)
   buttons[1]!.run()
   buttons[2]!.run()
   assert.deepEqual(sent, [])
@@ -1632,7 +1695,7 @@ await test('stale buttons leave the same episode’s new controls usable', async
 
   remote.receive(manual)
   cancel!.run()
-  playbackButtons(manual, remote)[0]!.run()
+  playbackSteps(manual, remote)[0]!.run()
   assert.deepEqual(sent.slice(1), [{ type: 'next', nonce: 'manual' }])
 
   remote.receive({ ...playing, nonce: 'resumed' })

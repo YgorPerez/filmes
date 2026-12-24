@@ -167,7 +167,7 @@ class PersonalAccountTest {
         assertEquals("done", account.poll())
         assertEquals("expired", account.poll())
         assertTrue(account.signedIn())
-        assertFalse(records.read(PERSONAL_SLOT)!!.isEmpty())
+        assertFalse(records.read(DeviceRecord.PERSONAL)!!.isEmpty())
 
         site.routes["/api/pessoal/perfil"] = mutableListOf(200 to """{"person":"bruno"}""")
         assertEquals(200 to """{"person":"bruno"}""", account.read("perfil"))
@@ -313,5 +313,14 @@ class PersonalAccountTest {
         assertEquals(null, account.siteLink("/meu-gosto/dados"))
         assertThrows(IllegalArgumentException::class.java) { account.siteLink("/auth/logout") }
         assertThrows(IllegalArgumentException::class.java) { account.siteLink("//evil.example") }
+        // The pages of a Finder QR, whole and nothing after them (#3038).
+        val approval = "/casas/casa-moreira?aparelho=3f2a9c0d1e4b5a68&aprovar="
+        for (page in listOf("/tv?codigo=ABCDEFGH", "${approval}ADM-0123ABCDEF#tvs", "${approval}EU-0123ABCDEF&perfil=iara#tvs")) {
+            site.routes["/api/pessoal/site"] = mutableListOf(200 to JSONObject().put("url", link).toString())
+            assertEquals(link, account.siteLink(page))
+            assertEquals(page, JSONObject(site.seen.last().third).getString("path"))
+        }
+        for (page in listOf("/tv", "/tv?codigo=ABCDEFGH&voltar=/conta", "${approval}ADM-0123ABCDEF", "/casas/../conta"))
+            assertThrows(IllegalArgumentException::class.java) { account.siteLink(page) }
     }
 }
