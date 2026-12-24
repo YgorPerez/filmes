@@ -1871,7 +1871,7 @@ await test('a phone search keeps each gallery and its order when moving between 
   const shows = { tipo: 'serie', decada: '2010' }
   const next = galleryText(films, 'the body')
   assert.deepEqual(next, { decada: '1990', ordem: 'nota', q: 'the body' })
-  assert.deepEqual(switchKind(next, 'serie', { left: shows }), {
+  assert.deepEqual(switchKind(next, { tipo: 'serie' }, { left: shows }), {
     ...shows,
     q: 'the body',
   })
@@ -1886,20 +1886,20 @@ await test('Explore offers only the kind leading the authorized catalog, indepen
   const { otherKind } = await import('./title-search.ts')
   const film = { id: 'film', title: 'Vento Norte' }
   const show = { id: 'show', title: 'Estação Norte', kind: 'show' as const }
-  assert.equal(otherKind([film, show], 'filme'), undefined)
-  assert.equal(otherKind([show, film], 'serie'), undefined)
-  assert.deepEqual(otherKind([show, film], 'filme'), {
+  assert.equal(otherKind([film, show], { tipo: 'filme' }), undefined)
+  assert.equal(otherKind([show, film], { tipo: 'serie' }), undefined)
+  assert.deepEqual(otherKind([show, film], { tipo: 'filme' }), {
     label: 'Ver em Séries',
     tipo: 'serie',
   })
-  assert.deepEqual(otherKind([film, show], 'serie'), {
+  assert.deepEqual(otherKind([film, show], { tipo: 'serie' }), {
     label: 'Ver em Filmes',
     tipo: 'filme',
   })
-  assert.equal(otherKind([], 'serie'), undefined)
-  // Todos and Anime already hold both kinds (#2714).
-  assert.equal(otherKind([show, film], undefined), undefined)
-  assert.equal(otherKind([show, film], 'anime'), undefined)
+  assert.equal(otherKind([], { tipo: 'serie' }), undefined)
+  // No kind on and Anime already hold both films and series (#2714).
+  assert.equal(otherKind([show, film], {}), undefined)
+  assert.equal(otherKind([show, film], { tipo: 'anime' }), undefined)
 })
 
 await test('phone and TV keep the group, order and search across a switch, clear and Back', async () => {
@@ -1926,7 +1926,7 @@ await test('phone and TV keep the group, order and search across a switch, clear
     }
     const visit = galleryVisit(
       origin,
-      switchKind(filters, destination.tipo, { left: saved }),
+      switchKind(filters, destination, { left: saved }),
     )
     assert.deepEqual(visit.filters, {
       ...destination,
@@ -1945,7 +1945,7 @@ await test('phone and TV keep the group, order and search across a switch, clear
     assert.deepEqual(cleared.back?.filters, filters)
     assert.deepEqual(cleared.back?.films, origin.films)
     assert.deepEqual(
-      switchKind({ q: 'norte' }, destination.tipo, { left: saved }).grupo,
+      switchKind({ q: 'norte' }, destination, { left: saved }).grupo,
       undefined,
     )
   }

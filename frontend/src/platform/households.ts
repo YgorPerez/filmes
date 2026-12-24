@@ -89,6 +89,7 @@ import {
 import { discoveryGroups } from '@filmes/finder/filter-options'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
+import { groupKind, singleKind } from '@filmes/finder/kind-choices'
 import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
 import { randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
@@ -227,6 +228,7 @@ import {
   type Mood,
   type PopularTag,
   type ReadFields,
+  type ListFilter,
 } from '@filmes/engine'
 import {
   parseCollectionAction,
@@ -4649,7 +4651,8 @@ async function openGroup(
   const filters = Object.fromEntries(new URLSearchParams(explore))
   if (
     explore !== undefined &&
-    (filters.grupo !== attendees.slice(1).join(',') || filters.tipo === 'serie')
+    (filters.grupo !== attendees.slice(1).join(',') ||
+      groupKind(filters) === 'serie')
   )
     return null
   const options =
@@ -5009,7 +5012,7 @@ async function browserSeries(
 
 function browserFilters(explore: string, group?: StoredGroup) {
   const filters = Object.fromEntries(new URLSearchParams(explore))
-  if (!group && filters.grupo && filters.tipo !== 'serie') return
+  if (!group && filters.grupo && groupKind(filters) !== 'serie') return
   return filters
 }
 
@@ -5919,7 +5922,7 @@ async function discoveryResults(
     return galleryPage(engine, person, search, {
       cursor: discoveryCursor(filters.cursor),
     })
-  const kind = search.tipo === 'serie' ? ('show' as const) : ('film' as const)
+  const kind = GROUP_KINDS[groupKind(search)]
   const unseen = filters.visto !== 'todos'
   const results = stored
     ? groupResults(stored)
@@ -5931,12 +5934,14 @@ async function discoveryResults(
   return { ...results, films, warnings, total: films.length }
 }
 
-/** Todos and Anime have no Recomendação of their own: a group gets the
- * films', and is told so (#2713). */
+const GROUP_KINDS = { filme: 'film', serie: 'show' } as const
+
+/** A Recomendação is of one kind: a group whose kinds ask for both is told
+ * which it got (#2713). */
 function groupWarnings(warnings: readonly string[], search: GallerySearch) {
-  return search.tipo === undefined || search.tipo === 'anime'
-    ? [...warnings, EXPLORE_WORDS.groupFilms]
-    : warnings
+  return singleKind(search)
+    ? warnings
+    : [...warnings, EXPLORE_WORDS.groupKind[groupKind(search)]]
 }
 
 function groupTitles<T extends { id: string; title?: string | null }>(
@@ -6035,6 +6040,25 @@ async function groupFilms(
   return groupResults(ranked.output)
 }
 
+/** One side of the filters under the group's kind, which the Recomendação
+ * takes apart (#3172): of the kinds, only what still narrows it stays, such
+ * as Séries without Anime. */
+function ofGroupKind(
+  filter: ListFilter | undefined,
+  kind: 'film' | 'show',
+  side: 'include' | 'exclude',
+) {
+  if (!filter?.kinds) return filter
+  const { kinds, ...rest } = filter
+  const narrows =
+    side === 'include'
+      ? kinds.includes(kind)
+        ? []
+        : kinds
+      : kinds.filter((each) => each === kind || each === 'anime')
+  return narrows.length > 0 ? { ...rest, kinds: narrows } : rest
+}
+
 function groupOptions(search: GallerySearch, person: string, unseen: boolean) {
   const {
     include,
@@ -6045,11 +6069,18 @@ function groupOptions(search: GallerySearch, person: string, unseen: boolean) {
     minRating,
     minVotes,
   } = browseRequestOf(search, person)
+  const kind = GROUP_KINDS[groupKind(search)]
   return {
     minRating,
     minVotes,
     unseen,
-    filters: { include, exclude, offerTypes, topRated, maxAgeRating },
+    filters: {
+      include: ofGroupKind(include, kind, 'include'),
+      exclude: ofGroupKind(exclude, kind, 'exclude'),
+      offerTypes,
+      topRated,
+      maxAgeRating,
+    },
   }
 }
 

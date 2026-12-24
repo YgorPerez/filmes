@@ -161,33 +161,42 @@ await test('a facet that excludes nothing stays on and off', () => {
   assert.deepEqual(chooseValue(ORDER, on, 'nota'), {})
 })
 
-await test('Tipo starts on Todos, and Todos leads back to it', () => {
+await test('Tipo goes around the cycle, each combination with its own filters (#3172)', () => {
   const kind: Group = {
     key: 'tipo',
     title: 'Tipo',
+    exclude: 'sem-tipo',
     options: [
       { value: 'filme', label: 'Filmes' },
       { value: 'serie', label: 'Séries' },
+      { value: 'anime', label: 'Anime' },
     ],
   }
   const states = (filters: Record<string, string>) =>
     facetValues(kind, filters).map((v) => [v.label, v.state])
   assert.deepEqual(states({ nota: '7' }), [
-    ['Todos', 'include'],
     ['Filmes', 'none'],
     ['Séries', 'none'],
+    ['Anime', 'none'],
   ])
-  const films = chooseValue(kind, {}, 'filme')
-  assert.deepEqual(films, { tipo: 'filme' })
-  assert.deepEqual(states(films)[0], ['Todos', 'none'])
-  const all = facetValues(kind, films)[0]
-  assert.ok(all)
-  assert.deepEqual(chooseValue(kind, films, all.value), {})
-  // Todos again keeps what she chose since, whatever the device remembers.
-  const memory = { todos: { genero: 'Drama' } }
-  assert.deepEqual(chooseValue(kind, { nota: '7' }, all.value, { memory }), {
-    nota: '7',
+  assert.equal(facetRows([kind], {})[0]?.summary, null)
+  const memory = { 'serie+sem-anime': { genero: 'Drama' } }
+  const both = chooseValue(kind, { tipo: 'serie' }, 'anime', { memory })
+  assert.deepEqual(both, { tipo: 'serie,anime' })
+  const without = chooseValue(kind, both, 'anime', { memory })
+  assert.deepEqual(without, {
+    tipo: 'serie',
+    'sem-tipo': 'anime',
+    genero: 'Drama',
   })
+  assert.equal(
+    facetRows([kind], without)[0]?.summary?.text,
+    'Séries, sem Anime',
+  )
+  assert.deepEqual(chooseValue(kind, without, 'anime', { memory }), {
+    tipo: 'serie',
+  })
+  assert.deepEqual(clearFacet(kind, without), {})
 })
 
 await test('a value a search found stays listed once it is on', () => {
@@ -231,6 +240,9 @@ await test('the velvet says how many titles the filters leave', () => {
 await test('the row shows the chip she just picked, else the Destaque on, else the kind (#2970)', () => {
   const anime = exploreChrome({ tipo: 'anime' }, OPTIONS)
   assert.equal(shownChip(anime), 'anime')
+  // One she just excluded is as much on as an included one (#3172).
+  const mixed = { tipo: 'serie', 'sem-tipo': 'anime' }
+  assert.equal(shownChip(exploreChrome(mixed, OPTIONS), 'anime'), 'anime')
   const both = exploreChrome({ maior_nota: 'sim', genero: 'Drama' }, OPTIONS)
   assert.equal(shownChip(both), 'maior_nota')
   assert.equal(shownChip(both, 'genero'), 'genres')

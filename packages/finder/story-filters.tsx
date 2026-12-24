@@ -17,6 +17,7 @@ const GROUPS: Group[] = [
   {
     key: 'tipo',
     title: 'Tipo',
+    exclude: 'sem-tipo',
     options: [
       { value: 'filme', label: 'Filmes' },
       { value: 'serie', label: 'Séries' },

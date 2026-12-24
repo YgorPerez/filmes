@@ -6,8 +6,11 @@ import {
   EXPLORE_ROW,
   highlightChoices,
   quickOver,
+  unfiltered,
   type ExploreOptions,
 } from './explore-chrome.ts'
+import { gallerySearch, type GallerySearch } from './filter-query.ts'
+import { groupKind, singleKind } from './kind-choices.ts'
 
 // Explorar's chrome (#2154): the sort, the quick chips, the service logos and
 // the removable chips the web, the phone and the TV draw from one query.
@@ -200,20 +203,67 @@ void test('Destaques toggle independently and preserve search, order and ordinar
   assert.deepEqual(shelves(shelves(all)[1]!.next)[3]!.next, both)
 })
 
-void test('Todos, Filmes, Séries and Anime switch the kind and keep the filters, Todos by default', () => {
-  const chrome = exploreChrome({ genero: 'Drama' }, options)
+void test('Filmes, Séries and Anime go around the cycle and combine, keeping the filters (#3172)', () => {
+  const kinds = (search: GallerySearch) =>
+    exploreChrome(search, options).kinds.map((c) => [c.label, c.state, c.next])
+  assert.deepEqual(kinds({ genero: 'Drama' }), [
+    ['Filmes', 'none', { tipo: 'filme', genero: 'Drama' }],
+    ['Séries', 'none', { tipo: 'serie', genero: 'Drama' }],
+    ['Anime', 'none', { tipo: 'anime', genero: 'Drama' }],
+  ])
+  assert.deepEqual(kinds({ tipo: 'serie' }), [
+    ['Filmes', 'none', { tipo: 'filme,serie' }],
+    ['Séries', 'include', { 'sem-tipo': 'serie' }],
+    ['Anime', 'none', { tipo: 'serie,anime' }],
+  ])
+  assert.deepEqual(kinds({ tipo: 'serie', 'sem-tipo': 'anime' }), [
+    ['Filmes', 'none', { tipo: 'filme,serie', 'sem-tipo': 'anime' }],
+    ['Séries', 'include', { 'sem-tipo': 'serie,anime' }],
+    ['Anime', 'exclude', { tipo: 'serie' }],
+  ])
+})
+
+void test('an address names kinds in any order, and one on both sides is excluded (#3172)', () => {
+  assert.deepEqual(gallerySearch({ tipo: 'serie' }), { tipo: 'serie' })
   assert.deepEqual(
-    chrome.kinds.map((c) => [c.label, c.on, c.next]),
-    [
-      ['Todos', true, { genero: 'Drama' }],
-      ['Filmes', false, { tipo: 'filme', genero: 'Drama' }],
-      ['Séries', false, { tipo: 'serie', genero: 'Drama' }],
-      ['Anime', false, { tipo: 'anime', genero: 'Drama' }],
-    ],
+    gallerySearch({ tipo: 'anime,filme,novela', 'sem-tipo': 'serie' }),
+    { tipo: 'filme,anime', 'sem-tipo': 'serie' },
   )
-  const shows = exploreChrome({ tipo: 'serie', nota: 7 }, options)
-  assert.deepEqual(shows.kinds[0]?.next, { nota: 7 })
-  assert.equal(shows.kinds[2]?.on, true)
+  assert.deepEqual(gallerySearch({ tipo: ['serie', 'anime'] }), {
+    tipo: 'serie,anime',
+  })
+  assert.deepEqual(gallerySearch({ tipo: 'anime', 'sem-tipo': 'anime' }), {
+    'sem-tipo': 'anime',
+  })
+})
+
+void test('a page of one kind of title says so, and a group is always of one (#3172)', () => {
+  const rows = [
+    [{}, undefined, 'filme'],
+    [{ tipo: 'anime' }, undefined, 'filme'],
+    [{ tipo: 'serie', 'sem-tipo': 'anime' }, 'serie', 'serie'],
+    [{ 'sem-tipo': 'filme' }, 'serie', 'serie'],
+    [{ tipo: 'anime', 'sem-tipo': 'serie' }, 'filme', 'filme'],
+    [{ tipo: 'serie,anime' }, undefined, 'serie'],
+    [{ tipo: 'filme,serie' }, undefined, 'filme'],
+  ] as const
+  for (const [search, single, group] of rows) {
+    assert.equal(singleKind(search), single)
+    assert.equal(groupKind(search), group)
+  }
+})
+
+void test('Limpar keeps the kinds, excluded ones too (#3172)', () => {
+  assert.deepEqual(
+    unfiltered({ tipo: 'serie', 'sem-tipo': 'anime', nota: 7, ordem: 'ano' }),
+    { tipo: 'serie', 'sem-tipo': 'anime', ordem: 'ano' },
+  )
+})
+
+void test('OK on a kind keeps the focus of the TV on it, on or off (#3172)', () => {
+  const off = exploreChrome({}, options)
+  assert.equal(preferredHighlight(off, 'serie', true), 'serie')
+  assert.equal(preferredHighlight(off, 'serie', false), undefined)
 })
 
 void test('the Destaques show under every kind, none in a group', () => {
@@ -259,7 +309,6 @@ void test('the chip row reads kind, Destaques, quick filters and what is on, wit
     arrivals: true,
   })
   assert.deepEqual(chipRow(chrome), [
-    'kinds:todos',
     'kinds:filme',
     'kinds:serie',
     'kinds:anime',
@@ -301,7 +350,6 @@ void test('with Lançamentos on, the row has the kinds, the Destaques and nothin
     highlight: 'lancamentos',
   })
   assert.deepEqual(chipRow(chrome), [
-    'kinds:todos',
     'kinds:filme',
     'kinds:serie',
     'kinds:anime',
@@ -312,7 +360,7 @@ void test('with Lançamentos on, the row has the kinds, the Destaques and nothin
     'shelves:maior_nota',
   ])
   assert.ok(chrome.kinds.every((choice) => !choice.on))
-  assert.deepEqual(chrome.kinds[1]?.next, { tipo: 'filme' })
+  assert.deepEqual(chrome.kinds[0]?.next, { tipo: 'filme' })
   assert.deepEqual(
     chrome.highlights.map((c) => [c.on, c.next]),
     [[true, {}]],
