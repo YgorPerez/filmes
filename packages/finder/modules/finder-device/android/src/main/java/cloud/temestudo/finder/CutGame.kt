@@ -43,6 +43,8 @@ internal class CutGame(context: Context, private val tv: Boolean) : SteadyText(c
     private val main = Handler(Looper.getMainLooper())
     private val sayHint = Runnable { say(hint, R.dimen.finder_text_caption, R.dimen.finder_text_body_m) }
     private var playing = false
+    /** A panel is open over it: the marker waits where it is, and the Sequência stays. */
+    private var held = false
     private var hintAt = 0L
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG)
     private val unit = resources.displayMetrics.density * if (tv) 1.4f else 1f
@@ -92,6 +94,15 @@ internal class CutGame(context: Context, private val tv: Boolean) : SteadyText(c
         if (mine) main.postAtTime(sayHint, hintAt)
     }
 
+    /** Stops the marker, or lets it go on from where it stopped (#3466). */
+    fun hold(on: Boolean) {
+        if (held == on) return
+        val now = SystemClock.uptimeMillis()
+        if (on) cycleAtStart = cycle(now) else start = now
+        held = on
+        invalidate()
+    }
+
     /** The game and its hint go. */
     fun end() {
         main.removeCallbacks(sayHint)
@@ -101,6 +112,7 @@ internal class CutGame(context: Context, private val tv: Boolean) : SteadyText(c
 
     /** A tap or OK: the first one starts the game and is not scored. */
     fun press() {
+        if (held) return
         if (playing) return attempt()
         main.removeCallbacks(sayHint)
         playing = true
@@ -120,6 +132,7 @@ internal class CutGame(context: Context, private val tv: Boolean) : SteadyText(c
     override fun onTouchEvent(event: MotionEvent) = false
 
     private fun cycle(now: Long): Double {
+        if (held) return cycleAtStart
         val at = cycleAtStart + (now - start).toDouble() / CutRules.period(streak)
         return at - floor(at)
     }
@@ -159,6 +172,6 @@ internal class CutGame(context: Context, private val tv: Boolean) : SteadyText(c
         canvas.drawRect(x - 4 * unit, -12 * unit, x + 4 * unit, 12 * unit, ink)
         ink.color = token(R.color.finder_fg)
         canvas.drawRect(x - 2 * unit, -12 * unit, x + 2 * unit, 12 * unit, ink)
-        postInvalidateOnAnimation()
+        if (!held) postInvalidateOnAnimation()
     }
 }

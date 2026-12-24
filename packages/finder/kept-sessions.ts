@@ -8,16 +8,16 @@ import {
   type HomeSessions,
 } from './home-sessions.ts'
 import { keptAnswer } from './loading.ts'
-import type { PageStore } from './page-cache.ts'
+import { HERS, type PageStore } from './page-cache.ts'
 
 type Read = (person: string) => Promise<HomeSessions>
 
-/** Under `conta:` hers as her own Conta goes when she signs out; the person
+/** Hers as her own Conta goes when she signs out; the person
  * in both is what the store forgets a profile by. */
 const KEYS = {
   casa: (person: string) => `inicio:${JSON.stringify({ person })}`,
   own: (person: string) =>
-    `conta:${JSON.stringify({ path: 'inicio', account: person, person })}`,
+    `${HERS}${JSON.stringify({ path: 'inicio', account: person, person })}`,
 }
 
 /** Her answers, by the Casa and as her own Conta, and the `store` that

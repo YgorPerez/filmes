@@ -37,6 +37,11 @@ export type PageEvent =
    * pages are gone. */
   | { kind: 'refused'; personal: boolean }
 
+/** What starts the key of what the app keeps of her Conta beside its pages:
+ * what she does with it does not change that, and it goes when she signs
+ * out. */
+export const HERS = 'dela:'
+
 /** Her Conta's pages: Você, Histórico, Listas and one Lista. */
 const PERSONAL = new Set(['perfil', 'historico', 'listas', 'lista'])
 
@@ -159,9 +164,13 @@ export function savedPages(
     await store.clear(prefix).catch(() => undefined)
   }
 
+  const forgetAccount = async () => {
+    await Promise.all([forget('conta:'), forget(HERS)])
+  }
+
   async function refused(key: string) {
     const personal = key.startsWith('conta:')
-    await forget(personal ? 'conta:' : '')
+    await (personal ? forgetAccount() : forget(''))
     emit({ kind: 'refused', personal })
   }
 
@@ -210,7 +219,7 @@ export function savedPages(
     },
     clearAccount: () => {
       offline = false
-      return forget('conta:')
+      return forgetAccount()
     },
     forgetTitle(person: string, film: string) {
       viewingRevision++
