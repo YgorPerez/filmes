@@ -210,7 +210,7 @@ export const TVCompare = {
 const openHousehold = async ({ canvas: page, userEvent }: Play) => {
   await userEvent.click(await button(page, /^Casa Moreira/))
   await button(page, /^Retrospectiva de/)
-  await userEvent.click(await button(page, /^Iara: 2 filmes/))
+  await userEvent.click(await button(page, /^Iara: 2 títulos/))
 }
 
 /** The Casa's (#3196): what its Sessões chose. */

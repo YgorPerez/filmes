@@ -1,7 +1,7 @@
 import { Button } from './ds/button'
 import { CHIP_STRIP } from './ds/button-class'
 import type { StatsKind } from '@filmes/finder/stats-kind'
-import { useLocation } from '@tanstack/react-router'
+import { useRouterState } from '@tanstack/react-router'
 import { useId, useState, type ReactNode } from 'react'
 import {
   behindBar,
@@ -466,7 +466,9 @@ export function StatsChoice({
 }) {
   // The page before stays while the next one comes: a choice made meanwhile
   // goes with the one on its way.
-  const going = useLocation({ select: ({ href }) => href })
+  const going = useRouterState({
+    select: ({ isLoading, location }) => (isLoading ? location.href : null),
+  })
   const asked = STATS_KINDS.flatMap((one) =>
     years.map((of) => ({ kind: one.kind, year: of })),
   ).find((cut) => hrefOf(cut.year, cut.kind) === going) ?? { kind, year }
