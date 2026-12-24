@@ -233,6 +233,12 @@ test('follower preview hides the phone viewer’s private history', async () => 
     total: 0,
   })
   expect(await read('historico')).not.toMatchObject({ total: 0 })
+  // Bruno has no anime: the app is not told to offer it (#3189).
+  expect(await read('historico?tipo=anime')).toMatchObject({
+    items: [],
+    total: 0,
+    kinds: expect.not.arrayContaining(['anime']),
+  })
   expect(await read('perfil?como=seguidor')).toMatchObject({
     asFollower: 'open',
   })
@@ -1033,6 +1039,11 @@ test('Entrada pessoal: she makes, edits, copies and deletes Listas from the phon
     films: expect.arrayContaining([
       expect.objectContaining({ id: 'tt9000101' }),
     ]),
+  })
+  // The séries too, anime or not (#3189).
+  const shows = await ask('lista-filmes?q=Pequenos Espíritos', bearer('phone'))
+  expect(await shows.json()).toMatchObject({
+    films: [{ id: 'tt9271302', kind: 'show', anime: true }],
   })
   const created = (await (
     await act(ask, 'lista-criar', { title: 'Faróis' })

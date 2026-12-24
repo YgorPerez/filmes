@@ -73,6 +73,7 @@ import {
   withoutPosterWarning,
   tasteWeights,
 } from './support.ts'
+import { makeAnime } from '../make-anime.ts'
 import { titledCatalog } from '../titled-catalog.ts'
 import { RECORDED } from '../sources/support.ts'
 import { Effect } from 'effect'
@@ -627,6 +628,19 @@ describe('discovery', () => {
   })
 
   describe('what the Dica is asked for', () => {
+    test('an anime is one of the kind asked (#3189)', async () => {
+      const fixture = useFixture()
+      const plain = await fixture.ok(tip({ person: 'bruno' }))
+      makeAnime(fixture, 'tt9050701', plain.film!.id)
+      const asked = { person: 'bruno', anime: true } as const
+
+      const film = await fixture.ok(tip(asked))
+      const show = await fixture.ok(tip({ ...asked, kind: 'show' }))
+
+      expect([film.film?.id, film.left]).toEqual([plain.film!.id, 0])
+      expect([show.film?.id, show.left]).toEqual(['tt9050701', 0])
+    })
+
     test('an unknown Clima is refused', async () => {
       const out = await useFixture().run(tip({ person: 'bruno', mood: 'azul' }))
 

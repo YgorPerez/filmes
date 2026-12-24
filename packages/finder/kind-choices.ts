@@ -146,13 +146,21 @@ export function singleKind(source: Source): 'filme' | 'serie' | undefined {
 }
 
 /** The kind of a group's Recomendação, which is of one alone: the page's,
- * the séries when only they are asked by name, else the films. */
+ * the séries when they or the Anime are asked by name and the films are not
+ * (#3189: most anime are séries), else the films. */
 export function groupKind(source: Source): 'filme' | 'serie' {
-  const { filme, serie } = kindStateOf(source)
+  const { filme, serie, anime } = kindStateOf(source)
+  const shows = serie === 'include' || anime === 'include'
   return (
-    singleKind(source) ??
-    (serie === 'include' && filme !== 'include' ? 'serie' : 'filme')
+    singleKind(source) ?? (shows && filme !== 'include' ? 'serie' : 'filme')
   )
+}
+
+/** Whether the only titles a group asks for by name are the Anime, which
+ * the Recomendação takes as a Restrição (#3190). */
+export function groupAnime(source: Source): boolean {
+  const on = kindsOn(kindStateOf(source), 'include')
+  return on.length === 1 && on[0] === 'anime'
 }
 
 /** Where a device keeps the filters of a combination of kinds: `todos`,

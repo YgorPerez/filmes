@@ -88,6 +88,9 @@ export const EXPLORE_WORDS = {
   groupKind: {
     filme: 'Em grupo, a lista é de um tipo só: aqui, filmes.',
     serie: 'Em grupo, a lista é de um tipo só: aqui, séries.',
+    /** Anime alone starts at the séries (#3189). */
+    anime:
+      'Em grupo, a lista é de um tipo só: aqui, as séries de anime. Para ver os filmes, exclua Séries.',
   },
   /** The editorial shelves (#658): a row of links, and their filters. */
   shelves: 'Destaques',

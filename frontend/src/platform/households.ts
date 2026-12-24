@@ -89,7 +89,11 @@ import {
 import { discoveryGroups } from '@filmes/finder/filter-options'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
-import { groupKind, singleKind } from '@filmes/finder/kind-choices'
+import {
+  groupAnime,
+  groupKind,
+  singleKind,
+} from '@filmes/finder/kind-choices'
 import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
 import { randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
@@ -5986,9 +5990,9 @@ const GROUP_KINDS = { filme: 'film', serie: 'show' } as const
 /** A Recomendação is of one kind: a group whose kinds ask for both is told
  * which it got (#2713). */
 function groupWarnings(warnings: readonly string[], search: GallerySearch) {
-  return singleKind(search)
-    ? warnings
-    : [...warnings, EXPLORE_WORDS.groupKind[groupKind(search)]]
+  if (singleKind(search)) return warnings
+  const said = groupAnime(search) ? 'anime' : groupKind(search)
+  return [...warnings, EXPLORE_WORDS.groupKind[said]]
 }
 
 function groupTitles<T extends { id: string; title?: string | null }>(
@@ -6088,8 +6092,8 @@ async function groupFilms(
 }
 
 /** One side of the filters under the group's kind, which the Recomendação
- * takes apart (#3172): of the kinds, only what still narrows it stays, such
- * as Séries without Anime. */
+ * takes apart (#3172), as it takes Anime alone (#3190): of the kinds, only
+ * what still narrows it stays, such as Séries without Anime. */
 function ofGroupKind(
   filter: ListFilter | undefined,
   kind: 'film' | 'show',
@@ -6099,9 +6103,7 @@ function ofGroupKind(
   const { kinds, ...rest } = filter
   const narrows =
     side === 'include'
-      ? kinds.includes(kind)
-        ? []
-        : kinds
+      ? []
       : kinds.filter((each) => each === kind || each === 'anime')
   return narrows.length > 0 ? { ...rest, kinds: narrows } : rest
 }
@@ -6125,6 +6127,7 @@ function groupOptions(search: GallerySearch, person: string, unseen: boolean) {
     minRating,
     minVotes,
     unseen,
+    ...(groupAnime(search) && { anime: true }),
     filters: {
       include: ofGroupKind(include, kind, 'include'),
       exclude: ofGroupKind(exclude, kind, 'exclude'),
