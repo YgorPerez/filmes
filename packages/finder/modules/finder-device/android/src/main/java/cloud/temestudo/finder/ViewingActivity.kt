@@ -201,7 +201,7 @@ open class ViewingActivity : Activity() {
     /** The [resolution] the race answers to: another one started since, and its answers are late. */
     private var raceRequest = 0
     /** Reads the frames of the seek-bar thumbnails (#1948) on this device. */
-    internal open val frameReaders: FrameReaders = RetrieverReaders
+    internal open val frameReaders: FrameReaders = KeyFrameReaders()
     internal open val thumbnailWorker: java.util.concurrent.Executor by lazy {
         Executors.newSingleThreadExecutor { job ->
             Thread(job, "seek-thumbnails").apply {
