@@ -1,8 +1,12 @@
 import { Effect } from 'effect'
-import { batchReads, Sqlite, type Connection } from '../sqlite/Sqlite.ts'
+import {
+  batchReads,
+  Sqlite,
+  type Connection,
+  type Row,
+} from '../sqlite/Sqlite.ts'
 import { numOrNull, text } from '../sqlite/row.ts'
-import { displayTitleSql } from '../catalog/title.ts'
-import { titleKindOf, titleKindSql } from '../catalog/title-kind.ts'
+import { titleKindOf } from '../catalog/title-kind.ts'
 import type { TitleKindMark } from '../catalog/title-kind.ts'
 import { resolvePerson } from '../people/people.ts'
 import { cachedRead } from '../runtime/Run.ts'
@@ -12,6 +16,7 @@ import type { Viewer } from '../social/visibility.ts'
 import {
   asJson,
   statsSet,
+  titleRowsSql,
   type FilmSet,
   type StatsAudience,
   type StatsKind,
@@ -147,12 +152,6 @@ interface Counted {
   readonly values: StatsValues
 }
 
-const PERIOD_TITLES = (set: Pick<FilmSet, 'audience'>) => `
-SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min,
-       ${titleKindSql('f')}, ${scaleRatingOf(set, 'f.id')} AS nota
-FROM json_each(?2) j JOIN filmes f ON f.id = j.value
-`
-
 const LINKED = `
 SELECT DISTINCT filme_id, predicado AS ligacao, entidade_id AS chave
 FROM arestas WHERE predicado IN ('diretor', 'criador')
@@ -195,6 +194,13 @@ const tally = (group: Group, watch: Watch) => {
   else group.viewings += 1
 }
 
+/** The first time she saw a film, or a Reprise; only with a day. */
+const timeOf = ({ episode, day, repeat }: Watch) => {
+  if (episode) return ['episodes']
+  if (day === null) return []
+  return [repeat ? 'repeats' : 'first']
+}
+
 /** Each watch in the groups of its day and of what it is. */
 const groupWatches = (
   groups: Groups,
@@ -203,24 +209,21 @@ const groupWatches = (
 ) => {
   for (const watch of watches) {
     const { title, day } = watch
-    const keys = ['total', ...(day === null ? [] : barsOfDay(day, year))]
-    if (watch.episode) keys.push('episodes')
-    else if (day !== null) keys.push(watch.repeat ? 'repeats' : 'first')
-    for (const key of keys) tally(add(groups, key, title, day), watch)
+    const bars = day === null ? [] : barsOfDay(day, year)
+    for (const key of ['total', ...bars, ...timeOf(watch)])
+      tally(add(groups, key, title, day), watch)
   }
-  // Her days with two titles or more, once every day is counted.
-  const days = Map.groupBy(
-    watches.filter((watch) => watch.day !== null),
-    (watch) => watch.day!,
-  )
-  let busy = 0
-  for (const [day, seen] of days) {
-    const titles = new Set(seen.map((watch) => watch.title))
-    if (titles.size < 2) continue
-    busy += 1
+}
+
+/** Her days with two titles or more, and how many they were. */
+const groupBusy = (groups: Groups, watches: ReadonlyArray<Watch>) => {
+  const days: Record<string, Set<string>> = {}
+  for (const { title, day } of watches)
+    if (day !== null) (days[day] ??= new Set()).add(title)
+  const busy = Object.entries(days).filter(([, titles]) => titles.size > 1)
+  for (const [day, titles] of busy)
     for (const title of titles) add(groups, 'busy', title, day)
-  }
-  return busy
+  return busy.length
 }
 
 /** Her longest run of weeks, with what she saw in it. */
@@ -238,6 +241,12 @@ const groupStreak = (groups: Groups, watches: ReadonlyArray<Watch>) => {
   return streak
 }
 
+/** Whether a title came out in the year she saw it or before. */
+const releaseOf = (released: number | null, year: number | null) => {
+  if (year === null || released === null || released > year) return []
+  return [released === year ? 'released' : 'earlier']
+}
+
 /** Each title in the groups of its kind, its Nota and its release. */
 const groupTitles = (
   groups: Groups,
@@ -246,10 +255,12 @@ const groupTitles = (
 ) => {
   for (const { id, kind, rating, year: released } of titles) {
     const day = groups['total']?.days[id] ?? null
-    const keys = ['total', kind === 'show' ? 'shows' : 'films']
-    if (rating !== null) keys.push(`rating:${rating}`)
-    if (year !== null && released !== null && released <= year)
-      keys.push(released === year ? 'released' : 'earlier')
+    const keys = [
+      'total',
+      kind === 'show' ? 'shows' : 'films',
+      ...(rating === null ? [] : [`rating:${rating}`]),
+      ...releaseOf(released, year),
+    ]
     for (const key of keys) add(groups, key, id, day)
   }
 }
@@ -341,53 +352,57 @@ const seenIn = (db: Connection, set: FilmSet, kind: StatsKind) =>
     return { ...seen, episodes: shows.all }
   })
 
+const titleOf = (row: Row): TitleRow => {
+  const rating = numOrNull(row, 'nota')
+  return {
+    id: text(row, 'id'),
+    ...titleKindOf(row),
+    title: text(row, 'titulo'),
+    year: numOrNull(row, 'ano'),
+    rating: rating === null ? null : outOfTen(rating),
+  }
+}
+
 const titlesOf = (db: Connection, set: FilmSet, ids: ReadonlyArray<string>) =>
-  Effect.map(db.all(PERIOD_TITLES(set), set.person, asJson(ids)), (rows) => {
-    const minutes = new Map(
-      rows.map((row) => [text(row, 'id'), numOrNull(row, 'duracao_min')]),
-    )
-    const found = new Map(
-      rows.map((row): [string, TitleRow] => {
-        const rating = numOrNull(row, 'nota')
-        return [
-          text(row, 'id'),
-          {
-            id: text(row, 'id'),
-            ...titleKindOf(row),
-            title: text(row, 'titulo'),
-            year: numOrNull(row, 'ano'),
-            rating: rating === null ? null : outOfTen(rating),
-          },
-        ]
-      }),
-    )
-    const films = new Set(set.films)
-    const titles = ids.map(
-      (id): TitleRow =>
-        found.get(id) ?? {
-          id,
-          kind: films.has(id) ? 'film' : 'show',
-          title: null,
-          year: null,
-          rating: null,
-        },
-    )
-    return { titles, minutes }
-  })
+  Effect.map(
+    db.all(titleRowsSql(scaleRatingOf(set, 'f.id')), set.person, asJson(ids)),
+    (rows) => {
+      const minutes = new Map(
+        rows.map((row) => [text(row, 'id'), numOrNull(row, 'duracao_min')]),
+      )
+      const found = new Map(rows.map((row) => [text(row, 'id'), titleOf(row)]))
+      const films = new Set(set.films)
+      const outside = (id: string): TitleRow => ({
+        id,
+        kind: films.has(id) ? 'film' : 'show',
+        title: null,
+        year: null,
+        rating: null,
+      })
+      return { titles: ids.map((id) => found.get(id) ?? outside(id)), minutes }
+    },
+  )
+
+type Episodes = Effect.Success<ReturnType<typeof herShows>>['all']
+
+/** Each Série with the day of her first episode of it. */
+const startedOn = (episodes: Episodes) => {
+  const started: Record<string, string> = {}
+  for (const { show, date, undated } of episodes)
+    if (!undated) started[show] ??= date
+  return Object.entries(started)
+}
 
 /** The Séries she started and finished in the period, in the groups. */
 const groupShows = (
   db: Connection,
   groups: Groups,
-  episodes: Effect.Success<ReturnType<typeof herShows>>['all'],
+  episodes: Episodes,
   year: number | null,
 ) =>
   Effect.gen(function* () {
     const within = (day: string) => year === null || day.startsWith(`${year}-`)
-    const started = new Map<string, string>()
-    for (const { show, date, undated } of episodes)
-      if (!undated && !started.has(show)) started.set(show, date)
-    for (const [show, day] of started)
+    for (const [show, day] of startedOn(episodes))
       if (within(day)) add(groups, 'started', show, day)
     const shows = [...new Set(episodes.map((episode) => episode.show))]
     for (const { show, seen } of yield* finishedOn(db, shows, episodes))
@@ -409,7 +424,12 @@ const groupLinks = (
       ;(found[key] ??= new Set()).add(text(row, 'chave'))
       add(groups, key, id, groups['total']?.days[id] ?? null)
     }
-    return (key: string) => found[key]?.size ?? 0
+    const count = (key: string) => found[key]?.size ?? 0
+    return {
+      directors: count('directors'),
+      creators: count('creators'),
+      countries: count('countries'),
+    }
   })
 
 const NUMBERS: ReadonlyArray<StatsNumberKey> = [
@@ -429,43 +449,59 @@ const NUMBERS: ReadonlyArray<StatsNumberKey> = [
   'earlier',
 ]
 
+/** The time watching, and how many watches have no known runtime. */
+const timeSpent = (
+  watches: ReadonlyArray<Watch>,
+  minutes: ReadonlyMap<string, number | null>,
+) => {
+  const lengths = watches.map((watch) =>
+    watch.episode ? watch.minutes : (minutes.get(watch.title) ?? null),
+  )
+  const known = lengths.filter((length) => length !== null)
+  return {
+    minutes: known.reduce((sum, length) => sum + length, 0),
+    withoutDuration: lengths.length - known.length,
+  }
+}
+
+const NOTHING: Group = { days: {}, viewings: 0, episodes: 0 }
+
+/** The numbers above 0: `counts` has the ones that do not count titles. */
+const numbersOf = (
+  groups: Readonly<Groups>,
+  counts: Partial<Record<StatsNumberKey, number>>,
+) =>
+  NUMBERS.map((key) => {
+    const titles = size(groups, key)
+    return { key, value: counts[key] ?? titles, titles }
+  }).filter(({ value }) => value > 0)
+
 const countSet = (db: Connection, set: FilmSet, kind: StatsKind) =>
   Effect.gen(function* () {
     const { year } = set
     const seen = yield* seenIn(db, set, kind)
     const { titles, minutes } = yield* titlesOf(db, set, seen.titles)
     const groups: Groups = {}
-    const busy = groupWatches(groups, seen.watches, year)
+    groupWatches(groups, seen.watches, year)
+    const busy = groupBusy(groups, seen.watches)
     const streak = groupStreak(groups, seen.watches)
     groupTitles(groups, titles, year)
     const linked = yield* groupLinks(db, groups, seen.titles)
     yield* groupShows(db, groups, seen.episodes, year)
-    const lengths = seen.watches.map((watch) =>
-      watch.episode ? watch.minutes : (minutes.get(watch.title) ?? null),
-    )
-    const total = groups['total']
-    const counts: Partial<Record<StatsNumberKey, number>> = {
-      episodes: total?.episodes ?? 0,
-      directors: linked('directors'),
-      creators: linked('creators'),
-      countries: linked('countries'),
-      streak: streak?.weeks ?? 0,
-      busy,
-      first: groups['first']?.viewings ?? 0,
-      repeats: groups['repeats']?.viewings ?? 0,
-    }
+    const { total = NOTHING, first = NOTHING, repeats = NOTHING } = groups
     const values: StatsValues = {
-      minutes: lengths.reduce<number>((sum, n) => sum + (n ?? 0), 0),
-      withoutDuration: lengths.filter((length) => length === null).length,
+      ...timeSpent(seen.watches, minutes),
       titles: size(groups, 'total'),
-      viewings: total?.viewings ?? 0,
-      undated: Object.values(total?.days ?? {}).filter((day) => day === null)
-        .length,
-      numbers: NUMBERS.map((key) => ({
-        key,
-        value: counts[key] ?? size(groups, key),
-        titles: size(groups, key),
-      })).filter(({ value }) => value > 0),
+      viewings: total.viewings,
+      undated: Object.values(total.days).filter((day) => day === null).length,
+      numbers: numbersOf(groups, {
+        ...linked,
+        episodes: total.episodes,
+        streak: streak?.weeks ?? 0,
+        busy,
+        first: first.viewings,
+        repeats: repeats.viewings,
+      }),
       ...calendarOf(groups, year),
       streak,
       ratings: ratingsOf(groups, titles),

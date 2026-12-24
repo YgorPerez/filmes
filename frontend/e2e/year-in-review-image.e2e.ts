@@ -42,9 +42,7 @@ test(
       .first()
       .click()
     await expect(link).toBeFocused()
-    await expect(page).toHaveURL(
-      /estatisticas\?ano=1901(#|$)/,
-    )
+    await expect(page).toHaveURL(/estatisticas\?ano=1901(#|$)/)
   },
 )
 
@@ -122,9 +120,7 @@ test(
       await expect(
         anonymous.getByRole('link', { name: /Retrospectiva de 1901/ }),
       ).toBeFocused()
-      await expect(anonymous).toHaveURL(
-        /estatisticas\?ano=1901(#|$)/,
-      )
+      await expect(anonymous).toHaveURL(/estatisticas\?ano=1901(#|$)/)
       const denied = await page.request.get(
         '/casas/casa-do-bruno/retrospectiva/1901',
       )

@@ -2,7 +2,7 @@ import { Effect } from 'effect'
 import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
 import { num, text, numOrNull, textOrNull } from '../sqlite/row.ts'
 import { displayTitleSql, portugueseLabelSql } from '../catalog/title.ts'
-import { animeSql } from '../catalog/title-kind.ts'
+import { animeSql, titleKindSql } from '../catalog/title-kind.ts'
 import type { RankingTuning } from './sections/index.ts'
 import { casefold } from '../compat/text.ts'
 import type { DataStore } from '../data/DataStore.ts'
@@ -673,3 +673,11 @@ export const seriesProgress = (
     }
     return summary([...series.values()], maxFilms)
   })
+
+/** The titles in the JSON list `?2` as the page draws them, with the Nota
+ * of `rating`, which reads the Pessoa from `?1`. */
+export const titleRowsSql = (rating: string) => `
+SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, f.duracao_min,
+       ${titleKindSql('f')}, ${rating} AS nota
+FROM json_each(?2) j JOIN filmes f ON f.id = j.value
+`
