@@ -5693,7 +5693,8 @@ async function resolveShared(
     )
     if (confirmed.exitCode !== 0) return result(confirmed)
   }
-  entry.playing.set(key, selection.binding)
+  // A list starts nothing: what plays in another tab goes on (#3241).
+  if (!listing(body)) entry.playing.set(key, selection.binding)
   return source
 }
 
