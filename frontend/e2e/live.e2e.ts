@@ -172,20 +172,18 @@ async function castFromBrowser(tv: Receiver, page: Page, info: TestInfo) {
   const { id } = await tv.next()
   await loginAsBruno(page)
   await page.goto('/casas/casa-do-bruno?ajustes=tecnicos#tvs')
-  const panel = page.getByRole('region', { name: 'Aparelhos' })
-  await panel
-    .getByRole('button', {
-      name: 'Controlar TV ' + String(id).slice(-4).toUpperCase(),
-    })
+  await page
+    .getByRole('region', { name: 'Aparelhos' })
+    .locator(`a[href$="aparelho-${String(id)}"]`)
     .click()
+  const panel = page.getByRole('main')
+  await panel.getByRole('button', { name: 'Controlar TV' }).click()
   const request = await tv.next()
   expect(request.label).toBe('Navegador · bruno')
   await expect(panel).toContainText(
     String(request.controller).slice(-4).toUpperCase(),
   )
-  await expect(panel).toContainText(
-    'Transmitir como Bruno · TV ' + String(id).slice(-4).toUpperCase(),
-  )
+  await expect(panel).toContainText('Transmitir como Bruno · TV')
   await snap(page, info, 'request', panel)
   tv.send({ type: 'approve', controller: request.controller })
   tv.send({ type: 'ready', generation: 0, sample: 1 })

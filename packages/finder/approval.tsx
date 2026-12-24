@@ -26,9 +26,7 @@ export function ApprovalForm({
       : 'Administrar no aparelho'
   return (
     <details>
-      <summary className="cursor-pointer py-2 underline">
-        {label} {id.slice(-4).toUpperCase()}
-      </summary>
+      <summary className="cursor-pointer py-2 underline">{label}</summary>
       <form
         onSubmit={async (event) => {
           event.preventDefault()
