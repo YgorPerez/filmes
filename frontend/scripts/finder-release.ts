@@ -3,6 +3,7 @@
 //   pnpm finder:release status
 //   pnpm finder:release lock <who>              # for a release made by hand; `unlock <who>` at its end
 //   pnpm finder:release publish <sha> <who>     # that commit in teste and then in estavel; the lock must be <who>'s
+//   pnpm finder:release empty-cache             # what the builds keep for the next one (`finder-build-cache.ts`)
 //
 // `FINDER_RELEASE_NOTES` says what is new in `versions.json`, one note a line; without it, that a failure was fixed.
 //
@@ -33,6 +34,7 @@ import {
   type Execute,
   type Repository,
 } from './routine/workspace.ts'
+import { cacheFor, emptyCache, type BuildCache } from './finder-build-cache.ts'
 import { discard, HOME, runInSandbox } from './routine/sandbox.ts'
 import { keyFile } from './ssh-key.ts'
 import { overSsh, targetFrom, type Vps } from './vps.ts'
@@ -46,6 +48,8 @@ const SCRIPT = resolve(
 const FILES = ['Finder.apk', 'index.html', 'versions.json', 'source.tar.gz']
 /** Of its own folders, how many stay: each has about 1 GB. */
 const KEPT = 2
+/** How the lock names the Falhas routine's releases. */
+export const ROUTINE = 'failure '
 const NOTES = 'Correção de uma falha relatada pelo app.'
 
 export type Version = { code: number; name: string }
@@ -70,6 +74,9 @@ export type ReleaseWorld = {
   execute: Execute
   /** Builds the commit in the folder's `src` into its `unsigned`. */
   build: typeof buildApk
+  /** Whether the owner, or a session of the owner's, runs this: only then
+   * may a build leave something for the next (`finder-build-cache.ts`). */
+  owners: boolean
   now: () => Date
 }
 
@@ -205,6 +212,22 @@ function tidy(world: ReleaseWorld, folder: string) {
     rmSync(path, { recursive: true, force: true })
 }
 
+/** Gradle's settings for the cache: its folder, and the torrent engine in it,
+ * which Gradle does not keep unless told. Its task names all it reads but
+ * the compilers, named here. In the module's own `build.gradle` this would
+ * change the runtime version, and the installed APKs would get no updates. */
+const CACHE = `beforeSettings { settings ->
+  settings.buildCache { local { directory = new File('/cache') } }
+}
+allprojects {
+  tasks.matching { it.name == 'torrentEngine' }.configureEach {
+    inputs.property('go', new File('/opt/go/VERSION').with { it.exists() ? it.text : '' })
+    inputs.property('ndk', new File(System.getenv('ANDROID_HOME'), 'ndk').list().sort().join(' '))
+    outputs.cacheIf { true }
+  }
+}
+`
+
 /** The build as the sandbox runs it. Gradle asks for a key: it gets one made
  * there, which `release.sh sign` replaces. No pnpm: it may be installed under
  * a home, which the sandbox does not have. */
@@ -214,7 +237,9 @@ export FINDER_RELEASE_STORE_PASSWORD=throwaway FINDER_RELEASE_KEY_PASSWORD=throw
 keytool -genkeypair -alias throwaway -keyalg RSA -dname CN=throwaway -storetype PKCS12 \\
   -keystore "$FINDER_RELEASE_STORE_FILE" -storepass throwaway
 node --run prebuild
-(cd android && ./gradlew --offline --no-daemon --no-build-cache --max-workers=6 assembleRelease)
+cat > "$HOME/cache.gradle" <<'GRADLE'
+${CACHE}GRADLE
+(cd android && ./gradlew --offline --no-daemon --build-cache --init-script "$HOME/cache.gradle" --max-workers=6 assembleRelease)
 cp android/app/build/outputs/apk/release/Finder-release.apk /out/Finder.apk
 node_modules/.bin/expo-updates runtimeversion:resolve --platform android |
   node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).runtimeVersion)' > /out/runtime
@@ -222,8 +247,8 @@ node_modules/.bin/expo-updates runtimeversion:resolve --platform android |
 
 /** Builds `src` of a release's folder into `unsigned/`, where the commit's
  * code finds no key, no login and no network: what it needs of others is
- * what this PC already downloaded. */
-export async function buildApk(folder: string) {
+ * what this PC already downloaded, and what `cache` kept of other builds. */
+export async function buildApk(folder: string, cache: BuildCache) {
   const layer = join(folder, 'box')
   const out = join(folder, 'unsigned')
   for (const old of [layer, out]) discard(old)
@@ -231,12 +256,16 @@ export async function buildApk(folder: string) {
   const go = join(homedir(), '.local', 'go1.27.5')
   const modules = join(homedir(), 'go', 'pkg', 'mod')
   const { code, output, errors } = await runInSandbox(
-    { checkout: join(folder, 'src'), layer },
+    // One path for every release: what the cache keeps is found by it.
+    { checkout: join(folder, 'src'), layer, at: '/release' },
     {
       cwd: 'packages/finder',
       command: ['bash', '-c', BUILD],
       env: {
         PATH: '/opt/node:/opt/go/bin:/usr/bin',
+        // `pnpm run` would see that the packages were installed at another
+        // path, remove them and wait for a network that is not there.
+        pnpm_config_verify_deps_before_run: 'false',
         GOPROXY: 'off',
         GOFLAGS: '-buildvcs=false',
         GOTOOLCHAIN: 'local',
@@ -244,8 +273,16 @@ export async function buildApk(folder: string) {
         GONOSUMDB: '*',
       },
       readable: existsSync(go) ? [[go, '/opt/go']] : [],
-      layered: existsSync(modules) ? [[modules, `${HOME}/go/pkg/mod`]] : [],
-      writable: [[out, '/out']],
+      layered: [
+        ...(existsSync(modules)
+          ? [[modules, `${HOME}/go/pkg/mod`] as const]
+          : []),
+        ...(cache.writes ? [] : [[cache.files, '/cache'] as const]),
+      ],
+      writable: [
+        [out, '/out'],
+        ...(cache.writes ? [[cache.files, '/cache'] as const] : []),
+      ],
       timeoutMs: 85 * 60_000,
     },
   ).finally(() => discard(layer))
@@ -284,7 +321,9 @@ async function publish(world: ReleaseWorld, commit: string, who: string) {
   if (!ready) {
     await step('check')
     await step('prepare', commit)
-    await world.build(folder)
+    // One the routine began stays the routine's, whoever ends it.
+    const writes = world.owners && !who.startsWith(ROUTINE)
+    await world.build(folder, await cacheFor(world, commit, writes))
     await step('sign')
     await step('test')
   }
@@ -330,7 +369,10 @@ async function publishedNow() {
   return { teste: teste!, estavel: estavel!.code }
 }
 
-const worldHere = (workspace: ReleaseWorld['workspace']): ReleaseWorld => ({
+const worldHere = (
+  workspace: ReleaseWorld['workspace'],
+  owners: boolean,
+): ReleaseWorld => ({
   folder:
     process.env.FINDER_RELEASES_DIR ??
     join(homedir(), '.local', 'share', 'finder-releases'),
@@ -339,11 +381,13 @@ const worldHere = (workspace: ReleaseWorld['workspace']): ReleaseWorld => ({
   vps: serverHere,
   execute: run,
   build: buildApk,
+  owners,
   now: () => new Date(),
 })
 
+/** For the Falhas routine. */
 export const releaseHere = (workspace: ReleaseWorld['workspace']) =>
-  makeRelease(worldHere(workspace))
+  makeRelease(worldHere(workspace, false))
 
 if (import.meta.main) {
   const [command, first, second] = process.argv.slice(2)
@@ -352,6 +396,7 @@ if (import.meta.main) {
     new Workspace(checkout, async () =>
       (await run('gh', ['auth', 'token', '--user', 'YgorPerez'])).stdout.trim(),
     ),
+    true,
   )
   if (command === 'status')
     console.log(
@@ -364,9 +409,13 @@ if (import.meta.main) {
   } else if (command === 'unlock' && first) free(world, first)
   else if (command === 'publish' && first && second)
     await publish(world, first, second)
-  else {
+  else if (command === 'empty-cache') {
+    // A build that is on reads it.
+    if (holder(world) !== null) throw new Error('a release is on')
+    emptyCache(world.folder)
+  } else {
     console.error(
-      'pnpm finder:release status | lock <who> | unlock <who> | publish <sha> <who>',
+      'pnpm finder:release status | lock <who> | unlock <who> | publish <sha> <who> | empty-cache',
     )
     process.exitCode = 2
   }

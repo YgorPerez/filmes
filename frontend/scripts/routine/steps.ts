@@ -19,7 +19,7 @@ import {
 import { evidenceOf } from './evidence.ts'
 import { OWNER, type GitHub, type Published } from './github.ts'
 import type { Proof } from './proof.ts'
-import type { Release } from '../finder-release.ts'
+import { ROUTINE, type Release } from '../finder-release.ts'
 import { discard } from './sandbox.ts'
 import type { Job, State } from './state.ts'
 import type { Repository } from './workspace.ts'
@@ -92,7 +92,7 @@ const tell = (
   )
 
 /** How the release's lock names it. */
-const holderOf = ({ failure }: Job) => `failure ${failure}`
+const holderOf = ({ failure }: Job) => `${ROUTINE}${failure}`
 
 /** Leaves it with the owner: it waits by its PR, when there is one. */
 async function toOwner(world: World, job: Job): Promise<Next> {

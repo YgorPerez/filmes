@@ -86,10 +86,11 @@ function useMarker(
   root: RefObject<HTMLDivElement | null>,
   round: CutRound | undefined,
   now: () => number,
+  paused: boolean,
 ) {
   const clock = useEffectEvent(now)
   useEffect(() => {
-    if (!round) return
+    if (!round || paused) return
     let frame = 0
     const draw = () => {
       root.current?.style.setProperty(
@@ -100,7 +101,7 @@ function useMarker(
     }
     draw()
     return () => cancelAnimationFrame(frame)
-  }, [root, round])
+  }, [root, round, paused])
 }
 
 /** True once the wait is long enough to say the game is there. */
@@ -149,24 +150,27 @@ const clockNow = () => performance.now()
 
 /** The game: its hint while it waits, then the ruler, the target and the
  * moving marker, in the same room. `now` gives the clock in milliseconds; a
- * story fixes it. A caller that outlives this keeps the game in `kept`. */
+ * story fixes it. A caller that outlives this keeps the game in `kept`, and
+ * holds it with `paused` (#3466): it hears nothing, and the marker stands. */
 export function CutGame({
   record,
   now = clockNow,
   kept,
   onPlay,
+  paused = false,
 }: {
   record: CutRecord
   now?: () => number
   kept?: CutPlay
   onPlay?: (play: CutPlay) => void
+  paused?: boolean
 }) {
   const reduced = useReducedMotion()
   const [own, setOwn] = useState(() => cutIdle(now(), record.read()))
   const play = kept ?? own
   const root = useRef<HTMLDivElement>(null)
   const hint = useHint(play, now)
-  useMarker(root, reduced ? undefined : play.round, now)
+  useMarker(root, reduced ? undefined : play.round, now, paused)
 
   const press = () => {
     const next = cutPress(play, now())
@@ -174,7 +178,7 @@ export function CutGame({
     setOwn(next)
     onPlay?.(next)
   }
-  useCutInput(root, press, reduced)
+  useCutInput(root, press, reduced || paused)
 
   if (reduced) return null
   return (
@@ -189,7 +193,7 @@ export function CutGame({
       <div className="h-6 w-full">
         {play.round && <CutRuler band={play.round.band} />}
       </div>
-      {hint && (
+      {hint && !paused && (
         <button
           type="button"
           className="absolute inset-0 m-auto h-11 w-fit rounded-full px-4 text-caption focus-visible:outline-2 focus-visible:outline-fg"

@@ -692,6 +692,62 @@ test('Space starts the game of the loading screen, and it goes on when the sourc
   await expect(page.getByText(CUT_PROMPT)).toHaveCount(0)
 })
 
+const OPENING_BUTTONS = ['Detalhes', 'Voz', 'Legenda', 'Opções']
+
+/** Where each button of the loading screen, or of the player, is in the
+ * picture: a phone's sheet scrolls the page. */
+const buttonPlaces = (page: Page) =>
+  Promise.all(
+    OPENING_BUTTONS.map((name) =>
+      page.getByRole('button', { name, exact: true }).evaluate((button) => {
+        const frame = button.closest('[data-theme]')!.getBoundingClientRect()
+        const { x, y } = button.getBoundingClientRect()
+        return [Math.round(x - frame.x), Math.round(y - frame.y)]
+      }),
+    ),
+  )
+
+test('the player’s buttons answer while the title opens and stay in place as the film shows, and Ver mais detalhes goes back to its page @layout', async ({
+  page,
+}, info) => {
+  const answer = await heldLoading(page)
+  const media = Promise.withResolvers<void>()
+  await page.route('**/fixture.webm*', async (route) => {
+    await media.promise
+    await route.continue()
+  })
+  const area = page.locator('[data-cut-area]')
+  await snap(page, info, 'opening', area.locator('..'))
+  const before = await buttonPlaces(page)
+  answer()
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Conectando' }),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Legenda', exact: true }).click()
+  const panel = page.getByRole('dialog', { name: 'Legenda', exact: true })
+  await panel.getByRole('radio', { name: 'Desligada' }).check()
+  await snap(page, info, 'opening-subtitles')
+  media.resolve()
+  // The film shows, and the same panel has its file's subtitles.
+  await expect(area).toHaveCount(0)
+  await expect(panel).toBeVisible()
+  await expect(panel.getByRole('radio', { name: 'Desligada' })).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Fechar' }).click()
+  expect(await buttonPlaces(page)).toEqual(before)
+
+  await page.getByRole('button', { name: 'Detalhes', exact: true }).click()
+  await snap(page, info, 'details')
+  await page
+    .getByRole('dialog', { name: 'Detalhes' })
+    .getByRole('button', { name: 'Ver mais detalhes' })
+    .click()
+  await expect(page.getByLabel('Reprodução do filme')).toHaveCount(0)
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'O Farol de Areia' }),
+  ).toBeFocused()
+  await snap(page, info, 'title-page')
+})
+
 test('reduced motion has no game and no hint', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const answer = await heldLoading(page)
@@ -6213,6 +6269,8 @@ for (const outcome of [
     const attempts: number[] = []
     const release = Promise.withResolvers<void>()
     let first: object = {}
+    /** Fonte 6 was asked for, and waits. */
+    const held = Promise.withResolvers<void>()
     const sent = Promise.withResolvers<void>()
     await page.route('**/api/tv/resolver', async (route) => {
       const { from, refresh, expectedFile } = route
@@ -6266,7 +6324,10 @@ for (const outcome of [
             failures: { 4: 'file_restricted' },
           },
         })
-      if (next === 6) await release.promise
+      if (next === 6) {
+        held.resolve()
+        await release.promise
+      }
       if (next === 6 && outcome === 'denied')
         return route.fulfill({
           status: 502,
@@ -6338,8 +6399,11 @@ for (const outcome of [
         if (info.project.name === 'mobile') await end.tap()
         else await end.press('Enter')
       }
-      if (outcome === 'cancel')
+      if (outcome === 'cancel') {
+        // Cancelled before it is asked for, Fonte 6 would never answer late.
+        await held.promise
         await panel.getByRole('button', { name: 'Cancelar' }).click()
+      }
     } finally {
       release.resolve()
     }
