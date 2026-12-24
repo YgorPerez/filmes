@@ -2765,7 +2765,9 @@ test('someone else, a Clima and a time go to Recomendar with no page change (#29
   // A Dono of this run alone: nobody opened a Session of today with hers.
   const { person: dono, email } = await ownOwner('Dora')
   await loginAs(page, email)
-  await page.goto('/sessoes/nova')
+  // The Dono is on from the first paint: nothing there asks who comes.
+  const served = await page.goto('/sessoes/nova')
+  expect(await served?.text()).not.toContain('Marque quem vai assistir')
   await newSessionReady(page)
   const pages = new Set([page.url()])
   page.on('framenavigated', (frame) => pages.add(frame.url()))

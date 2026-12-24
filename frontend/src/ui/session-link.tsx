@@ -32,7 +32,7 @@ import { JOIN_CODE_ACTION, type JoinCodeRefusal } from '#/content/paths'
 import { JOIN_CODE, GUEST_IMPORT } from './import-status'
 import { GuestTasteInvite } from './guest-link'
 import { BusyLabel, Button } from './ds/button'
-import { CHIP_LINE } from './ds/filter-line'
+import { CHIP_LINE } from './ds/chip-line'
 import { attendeeEditSubmit } from '#/content/session-mutations'
 import { RATING_MODE_PATH, ratingModeFor } from '#/content/gallery-search'
 import type { PersonCreateRefusal } from '#/content/new-person-search'
@@ -715,10 +715,6 @@ type AttendeeOptionsProps = {
   add?: PersonAdded
   /** "Acrescentar" is running. */
   busy?: boolean
-  /** On O que assistir? (#3191), whose question is the title: one line of
-   * chips, the Casas' first, and "+ Alguém" at its end, which opens the
-   * search for somebody else. */
-  line?: boolean
 }
 
 /** The chips of who comes, each a checkbox of the form. */
@@ -727,13 +723,13 @@ function PersonChips({
   people,
   starts,
   onChange,
-  line = false,
+  line,
 }: {
   chips: RefObject<HTMLDivElement | null>
   people: readonly SessionPerson[]
   starts: (person: SessionPerson) => boolean
   onChange: (event: FormEvent<HTMLDivElement>) => void
-  line?: boolean
+  line: boolean
 }) {
   return (
     <div
@@ -756,23 +752,19 @@ function PersonChips({
 /** "Quem vai assistir?" (#1156): the chips are the Dono, the members of
  * the Casa chosen (`chips`), who was already marked and whoever the
  * combobox gave; everyone else of `people` waits in the combobox.
- * `household` is the Casas' chips, at the start. */
-export function AttendeeOptions({
+ * `household` is the Casas' chips, at the start. `line` draws the chips
+ * into the row of O que assistir?. */
+function useAttendees({
   people,
   selected,
   chips: members = [],
-  household,
-  note,
   add,
   busy = false,
-  line = false,
-}: AttendeeOptionsProps) {
+  line,
+}: AttendeeOptionsProps & { line: boolean }) {
   const { starts, checked, onChange } = useChecked(people, selected)
   const { picked, chips, pick } = usePicked()
   const [creating, setCreating] = useState<string | null>(null)
-  const [calling, call] = useState(
-    add?.refusal !== undefined || people.length === 1,
-  )
   const fixed = new Set([...members, ...(selected ?? [])])
   if (add?.person) fixed.add(add.person)
   const { shown, rest } = splitPeople(people, fixed, picked)
@@ -780,49 +772,80 @@ export function AttendeeOptions({
   // account has only herself (#971).
   const asksName =
     add && (creating !== null || add.refusal || rest.length === 0)
-  const chosen = (
-    <PersonChips
-      chips={chips}
-      people={shown}
-      starts={starts}
-      onChange={onChange}
-      line={line}
-    />
-  )
-  const others = (
-    <>
-      {rest.length > 0 && (
-        <AttendeeCombobox
-          options={rest}
-          onPick={pick}
-          onCreate={add && ((typed) => setCreating(typed))}
-        />
-      )}
-      {asksName && (
-        <AddPerson
-          key={creating ?? ''}
-          add={add}
-          typed={creating ?? undefined}
-          focus={creating !== null}
-          busy={busy}
-        />
-      )}
-    </>
-  )
-  const said = (
-    <>
-      {add && <Added people={people} add={add} />}
-      <FewRatings
-        people={people.filter((p) => p.ratingMode && checked.has(p.person))}
+  return {
+    chosen: (
+      <PersonChips
+        chips={chips}
+        people={shown}
+        starts={starts}
+        onChange={onChange}
+        line={line}
       />
-    </>
+    ),
+    /** Whether there is someone to call. */
+    callable: rest.length > 0 || add !== undefined,
+    others: (
+      <>
+        {rest.length > 0 && (
+          <AttendeeCombobox
+            options={rest}
+            onPick={pick}
+            onCreate={add && ((typed) => setCreating(typed))}
+          />
+        )}
+        {asksName && (
+          <AddPerson
+            key={creating ?? ''}
+            add={add}
+            typed={creating ?? undefined}
+            focus={creating !== null}
+            busy={busy}
+          />
+        )}
+      </>
+    ),
+    said: (
+      <>
+        {add && <Added people={people} add={add} />}
+        <FewRatings
+          people={people.filter((p) => p.ratingMode && checked.has(p.person))}
+        />
+      </>
+    ),
+  }
+}
+
+/** The people of a Session made, in a section of its own. */
+function AttendeeOptions(
+  props: Pick<AttendeeOptionsProps, 'people' | 'selected'>,
+) {
+  const { chosen, others, said } = useAttendees({ ...props, line: false })
+  return (
+    <Section id="presentes" title={SESSIONS.form.attendees}>
+      {chosen}
+      {others}
+      {said}
+    </Section>
   )
-  return line ? (
+}
+
+/** The people on O que assistir? (#3191), whose question is the title: one
+ * line of chips, and the search behind "+ Alguém". */
+export function AttendeeLine(props: AttendeeOptionsProps) {
+  const { people, add, household, note } = props
+  const { chosen, callable, others, said } = useAttendees({
+    ...props,
+    line: true,
+  })
+  const [calling, call] = useState(
+    add?.refusal !== undefined || people.length === 1,
+  )
+  return (
     <div className="flex flex-col gap-3">
       <div className={CHIP_LINE}>
         {household}
         {chosen}
-        {(rest.length > 0 || add) && (
+        {callable && (
           <CallOthers calling={calling} onCall={() => call(!calling)} />
         )}
       </div>
@@ -830,13 +853,6 @@ export function AttendeeOptions({
       {note}
       {said}
     </div>
-  ) : (
-    <Section id="presentes" title={SESSIONS.form.attendees}>
-      {household}
-      {chosen}
-      {others}
-      {said}
-    </Section>
   )
 }
 

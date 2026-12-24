@@ -67,7 +67,7 @@ function usePageFocus(open: boolean, field: string | undefined) {
     if (target) {
       target.scrollIntoView({ block: 'center' })
       target.focus({ preventScroll: true })
-    } else node.querySelector('button')?.focus()
+    } else node.querySelector<HTMLElement>('header button')?.focus()
     return () => {
       answers()
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
@@ -96,25 +96,28 @@ export function AskPage<Page extends string>({
   const open = pages.at?.page === page
   const ref = usePageFocus(open, open ? pages.at?.field : undefined)
   return (
-    <div
-      ref={ref}
-      hidden={!open}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) pages.close()
-      }}
-      onKeyDown={(event) => {
-        // A list open over the page takes its own Esc.
-        if (event.key !== 'Escape' || event.defaultPrevented) return
-        if (event.currentTarget.contains(event.target as Node)) pages.close()
-      }}
-      className="fixed inset-0 z-50 flex bg-scrim"
-    >
-      <div
+    <div ref={ref} hidden={!open} className="fixed inset-0 z-50 flex">
+      {/* The room around the box, from 900px: a tap there goes back too. */}
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-hidden="true"
+        onClick={pages.close}
+        className="absolute inset-0 cursor-default bg-scrim"
+      />
+      {/* Never `showModal`: the lists it opens draw in a portal, under
+          the top layer. */}
+      <dialog
         id={id}
-        role="dialog"
+        open
         aria-modal="true"
         aria-labelledby={heading}
-        className="flex h-dvh w-full flex-col bg-raised min-[900px]:m-auto min-[900px]:h-[min(90dvh,860px)] min-[900px]:w-180 min-[900px]:overflow-hidden min-[900px]:rounded-lg"
+        onKeyDown={(event) => {
+          // A list open over the page takes its own Esc.
+          if (event.key !== 'Escape' || event.defaultPrevented) return
+          if (event.currentTarget.contains(event.target as Node)) pages.close()
+        }}
+        className="relative m-0 flex h-dvh max-h-none w-full max-w-none flex-col border-0 bg-raised p-0 text-fg min-[900px]:m-auto min-[900px]:h-[min(90dvh,860px)] min-[900px]:w-180 min-[900px]:overflow-hidden min-[900px]:rounded-lg"
       >
         <header className="flex min-h-14 shrink-0 items-center gap-1 border-b border-line px-1 py-1">
           <IconButton
@@ -133,7 +136,7 @@ export function AskPage<Page extends string>({
         <footer className="shrink-0 border-t border-line bg-raised px-gutter pt-3 pb-sheet-foot">
           {foot}
         </footer>
-      </div>
+      </dialog>
     </div>
   )
 }

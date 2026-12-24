@@ -3,19 +3,12 @@ import type { FacetValue } from '@filmes/finder/filter-facets'
 import { FILTER_LAYOUT_WORDS, arrangeLine } from '@filmes/finder/filter-layout'
 import { OPEN_VALUES } from '@filmes/finder/filter-navigation'
 import { TriChip } from './chip'
-import { cx } from './cx'
+import { CHIP_LINE } from './chip-line'
 import { Icon } from './icons'
 
 // A line of Filtros' first screen (#3176, D23 of #3166): the chips of one filter, on one line that scrolls sideways on
 // the phone and on two at most from 900px. What is on as Filtros opens is in view, first when it would not be; from
 // then on no chip changes place, so the order is worked out once, from the width of each chip.
-
-/** One line of chips: it scrolls sideways on the phone, to the screen's
- * edges, and wraps from 900px. */
-export const CHIP_LINE = cx(
-  '-mx-gutter -my-1 flex gap-2 overflow-x-auto px-gutter py-1 [scrollbar-width:none] *:shrink-0',
-  'min-[900px]:mx-0 min-[900px]:flex-wrap min-[900px]:overflow-visible min-[900px]:px-0',
-)
 
 /** What a chip grows by when it goes on: the icon, its gap and the bold. */
 const GROWTH = 30

@@ -802,65 +802,79 @@ function Picks({
   )
 }
 
-/** A tile: the cover, a ring and a check once picked, dim when the picks
- * are full; the title under it, and "novo pra vocês" when no Presente has
- * seen it ("novo pra você" when she is alone, #966). */
-function Tile({
-  tile,
-  picked,
-  dim,
-  solo,
-  onToggle,
-  bare = false,
-}: {
+type TileProps = {
   tile: GridTile
   picked: boolean
   dim: boolean
-  solo: boolean
   onToggle: (tile: GridTile) => void
-  /** The cover alone: a line of the screen (#3191). */
-  bare?: boolean
-}) {
-  const label = tileLabel(tile)
+}
+
+/** A tile's button: the cover, a ring and a check once picked, dim when
+ * the picks are full. Without `children`, its name is the cover's. */
+function TileButton({
+  tile,
+  picked,
+  dim,
+  onToggle,
+  sizes,
+  children,
+}: TileProps & { sizes: string; children?: ReactNode }) {
   return (
-    <CarouselItem
-      className={bare ? 'w-20 min-w-20' : 'w-[30%] max-w-32 min-w-24'}
+    <button
+      type="button"
+      aria-label={children ? undefined : tileLabel(tile)}
+      aria-pressed={picked}
+      aria-disabled={dim || undefined}
+      onClick={() => !dim && onToggle(tile)}
+      className={`relative flex flex-col gap-1.5 rounded-md text-left ${picked ? 'ring-4 ring-fg ring-offset-2 ring-offset-raised' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
     >
-      <div className="flex flex-col gap-1.5">
-        <button
-          type="button"
-          aria-label={bare ? label : undefined}
-          aria-pressed={picked}
-          aria-disabled={dim || undefined}
-          onClick={() => !dim && onToggle(tile)}
-          className={`relative flex flex-col gap-1.5 rounded-md text-left ${picked ? 'ring-4 ring-fg ring-offset-2 ring-offset-raised' : ''} ${dim ? 'cursor-not-allowed opacity-40' : 'cursor-pointer'}`}
+      <SessionCover
+        poster={tile.poster}
+        title={tile.title}
+        sizes={sizes}
+        className="w-full"
+      />
+      {picked && (
+        <span
+          aria-hidden
+          className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-fg text-raised"
         >
-          <SessionCover
-            poster={tile.poster}
-            title={tile.title}
-            sizes={bare ? '80px' : '128px'}
-            className="w-full"
-          />
-          {picked && (
-            <span
-              aria-hidden
-              className="absolute top-1 right-1 grid size-7 place-items-center rounded-full bg-fg text-raised"
-            >
-              <Icon name="check" className="size-4" />
-            </span>
-          )}
-          {!bare && (
-            <span className="text-caption leading-tight font-semibold [overflow-wrap:anywhere]">
-              {label}
-            </span>
-          )}
-        </button>
-        {!bare && tile.newToThem && (
+          <Icon name="check" className="size-4" />
+        </span>
+      )}
+      {children}
+    </button>
+  )
+}
+
+/** A tile of the grid: the title under the cover, and "novo pra vocês"
+ * when no Presente has seen it ("novo pra você" when she is alone,
+ * #966). */
+function Tile({ solo, ...props }: TileProps & { solo: boolean }) {
+  const { tile } = props
+  return (
+    <CarouselItem className="w-[30%] max-w-32 min-w-24">
+      <div className="flex flex-col gap-1.5">
+        <TileButton {...props} sizes="128px">
+          <span className="text-caption leading-tight font-semibold [overflow-wrap:anywhere]">
+            {tileLabel(tile)}
+          </span>
+        </TileButton>
+        {tile.newToThem && (
           <span className="text-control-s text-fg-2">
             {SEED_GRID.newTo(solo)}
           </span>
         )}
       </div>
+    </CarouselItem>
+  )
+}
+
+/** The cover alone: a tile on the screen's own line (#3191). */
+function BareTile(props: TileProps) {
+  return (
+    <CarouselItem className="flex w-20 min-w-20 flex-col">
+      <TileButton {...props} sizes="80px" />
     </CarouselItem>
   )
 }
@@ -927,17 +941,19 @@ function Tiles({
   const picked = new Set(chosen.map((film) => film.id))
   return (
     <CarouselContent aria-labelledby={heading} variant="seeds">
-      {tiles.map((tile) => (
-        <Tile
-          key={tile.id}
-          tile={tile}
-          picked={picked.has(tile.id)}
-          dim={full && !picked.has(tile.id)}
-          solo={solo}
-          onToggle={onToggle}
-          bare={bare}
-        />
-      ))}
+      {tiles.map((tile) => {
+        const shown = {
+          tile,
+          picked: picked.has(tile.id),
+          dim: full && !picked.has(tile.id),
+          onToggle,
+        }
+        return bare ? (
+          <BareTile key={tile.id} {...shown} />
+        ) : (
+          <Tile key={tile.id} {...shown} solo={solo} />
+        )
+      })}
     </CarouselContent>
   )
 }

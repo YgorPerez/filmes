@@ -144,7 +144,7 @@ import { SessionFrame, SessionCover } from './session-frame'
 import { SaveProgram } from './household'
 import { askPhoneSwipe } from './vote-sides'
 import { InlineIcon } from './ds/icons'
-import { AttendeeOptions, type PersonAdded } from './session-link'
+import { AttendeeLine, type PersonAdded } from './session-link'
 import {
   ChosenFilms,
   PickFilm,
@@ -160,7 +160,8 @@ import {
   type FilterState,
   type TriState,
 } from './ds/filter-state'
-import { CHIP_LINE, FilterLine, LineHead, PageRow } from './ds/filter-line'
+import { CHIP_LINE } from './ds/chip-line'
+import { FilterLine, LineHead, PageRow } from './ds/filter-line'
 import type { FacetValue } from '@filmes/finder/filter-facets'
 import { AskPage, useAskPages, type AskPages } from './ask-page'
 import { useTapsLearned } from './taps-learned'
@@ -731,7 +732,11 @@ function ListCount({ asked }: { asked: Asked }) {
 function ListsOnly({ asked }: { asked: Asked }) {
   return (
     <div className={requestFieldsPills}>
-      <Option name="so-das-listas" defaultChecked={asked.watchlistOnly}>
+      <Option
+        shape="seat"
+        name="so-das-listas"
+        defaultChecked={asked.watchlistOnly}
+      >
         {SESSIONS.form.watchlistOnly}
       </Option>
     </div>
@@ -887,11 +892,12 @@ function OfferTypes({ asked }: { asked: Asked }) {
   )
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className={CHOICE_TITLE}>{gallery.offers}</legend>
+      <legend className={`mb-2 ${CHOICE_TITLE}`}>{gallery.offers}</legend>
       <p className="text-caption text-fg-2">{gallery.offersHint}</p>
       <div className={requestFieldsPills}>
         {(Object.keys(SESSION_OFFERS) as SessionOffer[]).map((offer) => (
           <Option
+            shape="seat"
             key={offer}
             name="oferta"
             value={offer}
@@ -910,7 +916,7 @@ function OfferTypes({ asked }: { asked: Asked }) {
 function TopRated({ on }: { on: boolean }) {
   return (
     <div className={requestFieldsPills}>
-      <Option name="maior-nota" defaultChecked={on}>
+      <Option shape="seat" name="maior-nota" defaultChecked={on}>
         {REQUEST_WORDS.gallery.topRated}
       </Option>
     </div>
@@ -1130,6 +1136,7 @@ function PresentChild({
         <>
           <div ref={controlValues({ [PRESENT_CHILD_SHOWN]: 'sim' })}>
             <Option
+              shape="seat"
               key={youngest.age}
               name={PRESENT_CHILD}
               value={String(youngest.age)}
@@ -1564,7 +1571,9 @@ const startingFields = (
  * the bar by Recomendar (#272). */
 function useNight(asked: NewSessionAsked) {
   const [data, setData] = useState<FormData | null>(null)
-  const [attendees, setAttendees] = useState<readonly string[]>([])
+  const [attendees, setAttendees] = useState<readonly string[]>(
+    asked.attendees ?? [],
+  )
   const [kind, setKind] = useState<NightKind>(asked)
   // The fields as the form holds them, for the Programa that still holds
   // (#1103); a field refused mid-typing keeps the last ones.
@@ -1714,7 +1723,7 @@ function Who({
 }) {
   const households = options.households ?? []
   return (
-    <AttendeeOptions
+    <AttendeeLine
       people={options.people}
       selected={asked.attendees}
       chips={households.find((h) => h.household === asked.household)?.members}
@@ -1737,7 +1746,6 @@ function Who({
       }
       add={added}
       busy={busy === 'acrescentar-pessoa'}
-      line
     />
   )
 }
@@ -2238,9 +2246,9 @@ const ASK_COLUMN = 'flex min-w-0 flex-col gap-5'
 function TonightLines({ form, moods }: AskView) {
   const { asked, refused, pages } = form
   const learned = useTapsLearned(
-    Object.values(form.filters.state).some((sides) =>
-      Object.values(sides).includes('exclude'),
-    ),
+    Object.values(form.filters.state)
+      .flatMap((sides) => Object.values(sides))
+      .includes('exclude'),
   )
   return (
     <>
@@ -2349,7 +2357,7 @@ function AskRows({ form }: { form: AskForm }) {
 /** The pages, each in the form also while it is closed: its fields post
  * from there. What posts nothing is drawn only on the page open. */
 function AskPagesOf(view: AskView) {
-  const { pages, refused, foot } = view.form
+  const { pages, refused, foot, filters } = view.form
   return [...LINE_PAGES, ...ASK_ROWS].map((page) => {
     const open = pages.at?.page === page
     return (
@@ -2362,7 +2370,12 @@ function AskPagesOf(view: AskView) {
         foot={open && foot}
       >
         <RefusedHere place={page} refused={refused} />
-        {pageOf(page, view, open)}
+        {PAGE_FIELDS[page]({
+          ...view,
+          open,
+          groups: (ids, as) =>
+            open && <FilterGroups filters={filters} ids={ids} as={as} />,
+        })}
       </AskPage>
     )
   })
@@ -2370,68 +2383,67 @@ function AskPagesOf(view: AskView) {
 
 const LINE_PAGES = ['clima', 'parecido', 'genero', 'onde'] as const
 
-/** The fields of a page. */
-function pageOf(page: AskPageKey, view: AskView, open: boolean): ReactNode {
-  const { form, moods, ours } = view
-  const { options, asked, filters, panel } = form
-  const lists = (
-    ids: readonly string[],
-    as?: ComponentProps<typeof FilterGroups>['as'],
-  ) => open && <FilterGroups filters={filters} ids={ids} as={as} />
-  switch (page) {
-    case 'clima':
-      return open && <MoodPage moods={moods} />
-    case 'parecido':
-      return (
-        <>
-          <Similar form={form} open={open} />
-          {lists(['people'])}
-        </>
-      )
-    case 'genero':
-      return lists(['genres'], 'bare')
-    case 'onde':
-      return (
-        <>
-          <OnlyOurs
-            ours={ours}
-            choice={form.ours}
-            sendHousehold={form.sendHousehold}
-            asked={asked.onlyOurs}
-            listed={valuesOf(filters, 'services').length > 0}
+/** The groups of a page's list, which post from the screen: drawn only on
+ * the page open. */
+type PageGroups = (
+  ids: readonly string[],
+  as?: ComponentProps<typeof FilterGroups>['as'],
+) => ReactNode
+
+type PageProps = AskView & { open: boolean; groups: PageGroups }
+
+/** The fields of each page. */
+const PAGE_FIELDS: Record<AskPageKey, (props: PageProps) => ReactNode> = {
+  clima: ({ open, moods }) => open && <MoodPage moods={moods} />,
+  parecido: ({ form, open, groups }) => (
+    <>
+      <Similar form={form} open={open} />
+      {groups(['people'])}
+    </>
+  ),
+  genero: ({ groups }) => groups(['genres'], 'bare'),
+  onde: ({ form, ours, groups }) => (
+    <>
+      <OnlyOurs
+        ours={ours}
+        chip={
+          <TriChip
+            label={ONLY_OURS.chip}
+            state={ours.on ? 'include' : 'none'}
+            onCycle={ours.toggle}
           />
-          {lists(['services'])}
-          <OfferTypes asked={asked} />
-        </>
-      )
-    case 'limites':
-      return <Limits asked={asked}>{form.child}</Limits>
-    case 'origem':
-      return (
-        <>
-          {lists(['decades'])}
-          <ExactYears asked={asked} filters={filters} />
-          {lists(ORIGIN_GROUPS, 'more')}
-          <OriginExtras asked={asked} />
-        </>
-      )
-    case 'tags':
-      return (
-        <>
-          <TagPicker
-            popular={options.popularTags}
-            chips={panel.chips}
-            search={searchTagsFor}
-            hint={TAG_PICKER.stepHint}
-          />
-          {lists(['tags'])}
-        </>
-      )
-    case 'ajuste':
-      return <Tuning form={form} />
-    case 'frase':
-      return form.phrase
-  }
+        }
+        choice={form.ours}
+        sendHousehold={form.sendHousehold}
+        asked={form.asked.onlyOurs}
+        listed={valuesOf(form.filters, 'services').length > 0}
+      />
+      {groups(['services'])}
+      <OfferTypes asked={form.asked} />
+    </>
+  ),
+  limites: ({ form }) => <Limits asked={form.asked}>{form.child}</Limits>,
+  origem: ({ form, groups }) => (
+    <>
+      {groups(['decades'])}
+      <ExactYears asked={form.asked} filters={form.filters} />
+      {groups(ORIGIN_GROUPS, 'more')}
+      <OriginExtras asked={form.asked} />
+    </>
+  ),
+  tags: ({ form, groups }) => (
+    <>
+      <TagPicker
+        popular={form.options.popularTags}
+        chips={form.panel.chips}
+        search={searchTagsFor}
+        hint={TAG_PICKER.stepHint}
+      />
+      {groups(['tags'])}
+    </>
+  ),
+  ajuste: ({ form }) => <Tuning form={form} />,
+  frase: ({ form }) => form.phrase,
 }
 
 /** Ajuste fino da lista: the Painel, and how the group chooses. */
@@ -2551,16 +2563,24 @@ function FilledBy({ filled }: { filled: FormFilled }) {
 function NightNo({ asked }: { asked: NewSessionAsked }) {
   return (
     <div className={pills} ref={controlValues({ [UNSEEN_SHOWN]: 'sim' })}>
-      <Option name="sem-ja-visto" defaultChecked={asked.unseen !== false}>
+      <Option
+        shape="seat"
+        name="sem-ja-visto"
+        defaultChecked={asked.unseen !== false}
+      >
         {SESSIONS.form.unseen}
       </Option>
-      <Option name="sem-tristeza" defaultChecked={asked.noSad}>
+      <Option shape="seat" name="sem-tristeza" defaultChecked={asked.noSad}>
         {SESSIONS.form.noSad}
       </Option>
-      <Option name="sem-lento" defaultChecked={asked.noSlow}>
+      <Option shape="seat" name="sem-lento" defaultChecked={asked.noSlow}>
         {SESSIONS.form.noSlow}
       </Option>
-      <Option name="sem-violencia" defaultChecked={asked.noViolence}>
+      <Option
+        shape="seat"
+        name="sem-violencia"
+        defaultChecked={asked.noViolence}
+      >
         {SESSIONS.form.noViolence}
       </Option>
     </div>
@@ -3083,13 +3103,14 @@ function ChildAge({ age, youngest, optional }: ChildAgeProps) {
           <>
             {/* Unchecked, the age is off tonight, as the box's (#1116). */}
 
-            <Option type="radio" name="crianca" value="">
+            <Option shape="seat" type="radio" name="crianca" value="">
               {form.childNone}
             </Option>
           </>
         )}
         {ages.map(({ value, label }) => (
           <Option
+            shape="seat"
             key={value}
             type="radio"
             name="crianca"
@@ -3570,7 +3591,7 @@ const editAskOf = (
   sendHousehold: true,
   pages: state.pages,
   refused: post.said,
-  who: <AttendeeOptions people={page.people} selected={page.attendees} line />,
+  who: <AttendeeLine people={page.people} selected={page.attendees} />,
   kind: <FixedKind asked={page} />,
   child: <EditChild page={page} />,
   phrase: (

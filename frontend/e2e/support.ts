@@ -425,7 +425,7 @@ const askForm = (page: Page) =>
 
 /** The page open over the screen; none, no element. */
 const openAskPage = (page: Page) =>
-  page.locator('[role="dialog"][id^="pagina-"]').filter({ visible: true })
+  page.locator('dialog[id^="pagina-"]').filter({ visible: true })
 
 /** Voltar from the page open, if one is. */
 async function closeAskPage(page: Page) {

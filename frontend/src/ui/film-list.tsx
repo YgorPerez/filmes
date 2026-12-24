@@ -114,7 +114,6 @@ import { controlValues } from './session-actions'
 import type { SessionHouseholdChoice } from '#/platform/sessions'
 import { HOUSEHOLD_DEFAULTS } from './household-settings'
 import { presetSummary, ONLY_OURS } from './request-summary'
-import { TriChip } from './ds/chip'
 import { asHeld } from '@filmes/finder/service-ids'
 import { ServiceLogo } from './explore-tabs'
 
@@ -2111,12 +2110,15 @@ export function useOnlyOurs(
  * `sendHousehold` posts the Casa's services with it. */
 export function OnlyOurs({
   ours,
+  chip,
   choice,
   asked,
   sendHousehold = false,
   listed = false,
 }: {
   ours: ReturnType<typeof useOnlyOurs>
+  /** Só o que temos itself, on or off. */
+  chip: ReactNode
   choice: OnlyOursChoice
   asked?: { readonly services?: readonly number[] }
   sendHousehold?: boolean
@@ -2130,13 +2132,7 @@ export function OnlyOurs({
   return (
     <div className="flex flex-col gap-3">
       {ours.radios}
-      <div className="flex">
-        <TriChip
-          label={ONLY_OURS.chip}
-          state={ours.on ? 'include' : 'none'}
-          onCycle={ours.toggle}
-        />
-      </div>
+      <div className="flex">{chip}</div>
       <div
         ref={controlValues({
           servico: sendHousehold
