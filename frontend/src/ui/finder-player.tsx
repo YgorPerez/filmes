@@ -438,6 +438,17 @@ function AudioFile({
   )
 }
 
+/** The source she tried for a language, when it is the one that just failed. */
+function failedSource(
+  player: PlayerControls,
+  language: string,
+  source: number | undefined,
+): number | undefined {
+  const tried =
+    player.selectedLanguage === language && player.selectedSource === source
+  return player.failure && tried ? source : undefined
+}
+
 function AudioFiles({
   files,
   language,
@@ -450,21 +461,19 @@ function AudioFiles({
   const [open, setOpen] = useState(false)
   const [manual, setManual] = useState<number>()
   const name = spokenLabel([language])?.toLocaleLowerCase('pt-BR')
-  const tryOthers = player.failure &&
-    manual !== undefined &&
-    player.selectedLanguage === language &&
-    player.selectedSource === manual && (
-      <button
-        type="button"
-        className={tap + ' min-h-11 px-4 underline'}
-        onClick={() => {
-          setManual(undefined)
-          void player.chooseSource(manual, language, 'others')
-        }}
-      >
-        Tentar outras
-      </button>
-    )
+  const failed = failedSource(player, language, manual)
+  const tryOthers = failed !== undefined && (
+    <button
+      type="button"
+      className={tap + ' min-h-11 px-4 underline'}
+      onClick={() => {
+        setManual(undefined)
+        void player.chooseSource(failed, language, 'others')
+      }}
+    >
+      Tentar outras
+    </button>
+  )
   return (
     <div className="ml-6 border-l border-line pl-1">
       <button
