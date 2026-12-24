@@ -1,5 +1,6 @@
 import {
   acceptFriendInvite,
+  addDays,
   cancelFriendInvite,
   createFriendInvite,
   friendInvite,
@@ -80,11 +81,6 @@ async function verifiedToken(
     : null
 }
 
-const dayBefore = (day: string) =>
-  new Date(Date.parse(`${day}T00:00:00Z`) - 86_400_000)
-    .toISOString()
-    .slice(0, 10)
-
 /** Her invite with its address; null when the server cannot give one. */
 async function liveOf(
   engine: Engine,
@@ -98,7 +94,7 @@ async function liveOf(
   const code = `${token}.${sign(holder, token, key)}`
   return {
     url: new URL(friendInvitePath(person, code), origin).href,
-    lastDay: dayBefore(expiresOn),
+    lastDay: addDays(expiresOn, -1),
   }
 }
 

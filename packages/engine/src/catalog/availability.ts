@@ -75,6 +75,7 @@ import {
   type ReleaseList,
   TMDB_ATTRIBUTION,
 } from '../sources/Tmdb.ts'
+import { addDays } from '../compat/days.ts'
 
 // `catalogo/review.py`: the GroupLens dumps behind the Review Signals. From ml-32m, the item-item neighbourhood of
 // the 4+ ratings, the tags counted by distinct user and every rating counted by value (the population's scale the
@@ -1179,12 +1180,6 @@ export interface Releases {
 const LISTS: ReadonlyArray<ReleaseList> = ['now_playing', 'upcoming']
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
-const shift = (day: string, days: number) => {
-  const date = new Date(`${day}T00:00:00Z`)
-  date.setUTCDate(date.getUTCDate() + days)
-  return date.toISOString().slice(0, 10)
-}
-
 const checkDate = (name: string, value: string | undefined) =>
   value === undefined || (DATE.test(value) && !Number.isNaN(Date.parse(value)))
     ? Effect.void
@@ -1192,8 +1187,8 @@ const checkDate = (name: string, value: string | undefined) =>
 
 /** The window: `Today`'s, narrowed by the request. */
 const windowOf = (request: ReleasesRequest, today: string) => {
-  const from = shift(today, -RELEASES_BEFORE)
-  const to = shift(today, RELEASES_AFTER)
+  const from = addDays(today, -RELEASES_BEFORE)
+  const to = addDays(today, RELEASES_AFTER)
   return {
     from:
       request.from !== undefined && request.from > from ? request.from : from,
