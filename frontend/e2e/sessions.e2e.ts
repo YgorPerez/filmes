@@ -844,7 +844,7 @@ test('with “Série”, the Grade de sementes and the Session are of shows (#53
   await newSessionReady(page)
   await toStep(page, 'tipo')
   await page
-    .getByRole('radiogroup', { name: 'Filme ou série?' })
+    .getByRole('radiogroup', { name: 'Filme, série ou anime?' })
     .getByRole('radio', { name: 'Série' })
     .check()
   await toStep(page, 'parecido')
@@ -1378,7 +1378,7 @@ test(
  * hydrates is sent with no recap nor Ordem (#1054): the next tap waits
  * for the script's buttons. */
 async function firstYes(page: Page, total: number) {
-  const first = page.getByText(`Filme 1 de ${total}`, { exact: true })
+  const first = page.getByText(`Título 1 de ${total}`, { exact: true })
   const yes = page.getByRole('button', { name: 'Topo', exact: true })
   await pastTutorial(page)
   await expect(first).toBeVisible()
@@ -1447,7 +1447,7 @@ async function returnToLinkList(
   await participant.getByRole('link', { name: 'Sair e ver a lista' }).click()
   await participant.getByRole('link', { name: 'Votar nos filmes' }).click()
   await expect(
-    participant.getByText('Filme 1 de 3', { exact: true }),
+    participant.getByText('Título 1 de 3', { exact: true }),
   ).toBeVisible()
 }
 
@@ -1502,7 +1502,7 @@ async function voteYesNoYes(
   await expect(participant.getByRole('heading', { name: second })).toHaveCount(
     0,
   )
-  await participant.getByRole('button', { name: 'Mais sobre o filme' }).click()
+  await participant.getByRole('button', { name: 'Mais sobre o título' }).click()
   await participant
     .getByRole('dialog', { name: 'Filme' })
     .getByRole('button', { name: 'Topo', exact: true })
@@ -1552,7 +1552,7 @@ async function sendVotesSwapping(
   await expect(newcomer).toHaveCount(1)
   await expect(newcomer).not.toContainText(deckTitle(second) ?? '')
   await expect(
-    participant.getByText('Filme 1 de 1', { exact: true }),
+    participant.getByText('Título 1 de 1', { exact: true }),
   ).toBeVisible()
   await snap(participant, info, 'sessao-votos-enviados')
 }
@@ -1604,7 +1604,7 @@ test('a guest opens a name from the film sheet and Back lands on the same card',
     await expect(async () => {
       if ((await sheet.count()) === 0)
         await participant
-          .getByRole('button', { name: 'Mais sobre o filme' })
+          .getByRole('button', { name: 'Mais sobre o título' })
           .click()
       await expect(sheet.getByRole('heading', { name: first })).toBeVisible({
         timeout: 1000,
@@ -1658,12 +1658,12 @@ test('a Presente votes card by card and her no swaps the film', async ({
         participant.getByRole('heading', { name: deckTitle(first) }),
       ).toBeVisible()
       await expect(
-        participant.getByText('Filme 1 de 3', { exact: true }),
+        participant.getByText('Título 1 de 3', { exact: true }),
       ).toBeVisible()
       await snap(participant, info, 'sessao-votar-por-carta')
       await yes.click()
       await expect(
-        participant.getByText('Filme 2 de 3', { exact: true }),
+        participant.getByText('Título 2 de 3', { exact: true }),
       ).toBeVisible()
       await expect(
         participant.getByRole('heading', { name: deckTitle(second) }),
@@ -1672,7 +1672,7 @@ test('a Presente votes card by card and her no swaps the film', async ({
         .getByRole('button', { name: 'Não', exact: true })
         .click()
       await expect(
-        participant.getByText('Filme 3 de 3', { exact: true }),
+        participant.getByText('Título 3 de 3', { exact: true }),
       ).toBeVisible()
       // The deck advances optimistically. Verify the live swap (#1586)
       // before submitting the remaining votes, which must not redo it.
@@ -1728,22 +1728,25 @@ test(
       else await pastTutorial(participant)
       for (let n = 2; n <= position; n++) {
         await expect(
-          participant.getByText(`Filme ${n} de ${total}`, { exact: true }),
+          participant.getByText(`Título ${n} de ${total}`, { exact: true }),
         ).toBeVisible()
         await participant
           .getByRole('button', { name: 'Topo', exact: true })
           .click()
       }
-      const place = participant.getByText(`Filme ${position + 1} de ${total}`, {
-        exact: true,
-      })
+      const place = participant.getByText(
+        `Título ${position + 1} de ${total}`,
+        {
+          exact: true,
+        },
+      )
       await expect(place).toBeVisible()
       await expect(
         participant.getByRole('heading', { name: title }),
       ).toBeVisible()
 
       await participant
-        .getByRole('button', { name: 'Mais sobre o filme' })
+        .getByRole('button', { name: 'Mais sobre o título' })
         .click()
       const sheet = participant.getByRole('dialog', { name: 'Filme' })
       await expect(participant.locator('iframe')).toHaveCount(0)
@@ -1839,7 +1842,9 @@ test('a guest nominates a film on the link and the Cartaz says who did (#506)', 
     expect(await pastTutorial(participant)).toBe(true)
     await kept
     await firstYes(participant, total)
-    const second = participant.getByText(`Filme 2 de ${total}`, { exact: true })
+    const second = participant.getByText(`Título 2 de ${total}`, {
+      exact: true,
+    })
     await expect(second).toBeVisible()
     // A reload mid-swipe comes back to the card she was on (#967).
     await participant.reload()

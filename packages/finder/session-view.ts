@@ -62,7 +62,7 @@ export function groupReasons(
   const rating = film.imdbRatingText
   return [
     ...(session.tonight?.allYes?.includes(film.id)
-      ? ['Todos toparam este filme.']
+      ? ['Todos toparam este título.']
       : []),
     ...(parts.length ? ['Pedido do grupo · ' + parts.join(' · ')] : []),
     film.outsideRequest
@@ -270,6 +270,8 @@ export type SessionView = {
   date: string
   /** `show` for a Sessão of Séries de TV. */
   kind?: 'show'
+  /** Only the Anime of its kind (#3190). */
+  anime?: true
   /** No Feedback yet. */
   open: boolean
   /** Only Como foi told it, a Presente at a time: Contar como foi is still
@@ -385,8 +387,17 @@ export const cardNotes = ({
 ]
 
 /** "Iara e Teo: sem fato sobre este filme". */
-export const withoutFactLine = (names: readonly string[], show = false) =>
-  `${joinNames(names)}: sem fato sobre ${show ? 'esta série' : 'este filme'}`
+export const withoutFactLine = (
+  names: readonly string[],
+  of: Pick<SessionView, 'kind' | 'anime'> = {},
+) => `${joinNames(names)}: sem fato sobre ${thisTitle(of)}`
+
+/** A title of the Sessão: "este filme", "esta série", "este anime". */
+export const thisTitle = ({
+  kind,
+  anime,
+}: Pick<SessionView, 'kind' | 'anime'>) =>
+  anime ? 'este anime' : kind === 'show' ? 'esta série' : 'este filme'
 
 /** The line after the list that opens what was taken out (#2957). */
 export const removedLine = (count: number) =>
@@ -418,14 +429,14 @@ export const sharedVoting = {
   refresh: 'Atualizar votação',
   results: 'Todos toparam',
   choose: 'Hoje é este',
-  discuss: 'Escolham juntos qual filme ver hoje.',
+  discuss: 'Escolham juntos qual título ver hoje.',
   title: 'Quem começa?',
   plan: ({ size, goal }: SharedPlan) =>
     size === 0
-      ? 'Nenhum filme atende ao pedido para a votação.'
+      ? 'Nenhum título atende ao pedido para a votação.'
       : size < goal
-        ? `${size === 1 ? '1 filme' : size + ' filmes'} · aceite se quiser`
-        : `${size} filmes · meta de ${goal} aceites`,
+        ? `${size === 1 ? '1 título' : size + ' títulos'} · aceite se quiser`
+        : `${size} títulos · meta de ${goal} aceites`,
   passQuestion: ({ accepted, goal }: Pick<SharedTurn, 'accepted' | 'goal'>) =>
     goal && accepted < goal
       ? `Passar a vez com só ${accepted} ${accepted === 1 ? 'opção' : 'opções'}?`
@@ -433,22 +444,23 @@ export const sharedVoting = {
   continueVoting: 'Continuar votando',
   passAnyway: 'Passar mesmo assim',
   pass: 'Passar a vez',
-  lost: 'Nenhum filme em comum',
+  lost: 'Nenhum título em comum',
   pause: (
     turn: SharedTurn,
     members: readonly { person: string; name: string }[],
   ) => {
     const starters = members.filter((m) => turn.retry?.includes(m.person))
     const lead = !starters.length
-      ? 'Não há mais filmes que atendam ao pedido. Voltem ao Cartaz para mudar o pedido.'
+      ? 'Não há mais títulos que atendam ao pedido. Voltem ao Cartaz para mudar o pedido.'
       : starters.length < members.length
-        ? 'Nenhum filme teve o sim de todos. Quem ficou sem votar pode começar a próxima rodada.'
-        : 'Nenhum filme teve o sim de todos. Escolham quem começa se quiserem tentar de novo.'
+        ? 'Nenhum título teve o sim de todos. Quem ficou sem votar pode começar a próxima rodada.'
+        : 'Nenhum título teve o sim de todos. Escolham quem começa se quiserem tentar de novo.'
     return { lead, starters }
   },
   retry: (name: string) => 'Tentar de novo com ' + name,
-  count: (n: number) => (n === 1 ? '1 filme em comum' : n + ' filmes em comum'),
-  help: 'Neste aparelho, cada pessoa vota na sua vez. Comecem por quem é mais seletivo. A votação pode incluir filmes extras sem mudar o Cartaz. Se alguém for votar em outro aparelho, escolham “Votar por link”.',
+  count: (n: number) =>
+    n === 1 ? '1 título em comum' : n + ' títulos em comum',
+  help: 'Neste aparelho, cada pessoa vota na sua vez. Comecem por quem é mais seletivo. A votação pode incluir títulos extras sem mudar o Cartaz. Se alguém for votar em outro aparelho, escolham “Votar por link”.',
   individual: 'Votar por link',
   start: (name: string) => 'Começar com ' + name,
 }

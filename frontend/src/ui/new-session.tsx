@@ -22,9 +22,6 @@ import {
   readSessionContext,
   UNSEEN_SHOWN,
   fillFromHousehold,
-  DEFAULT_KIND_CHOICE,
-  KIND_CHOICES,
-  type KindChoice,
   MIN_RATINGS,
   SESSION_AGE_RATINGS,
   SESSION_OFFERS,
@@ -77,6 +74,7 @@ import {
   startingTags,
   tagsSummary,
   TAG_PICKER,
+  kindIn,
   oursOpen,
   listSizeOf,
   withListSize,
@@ -156,15 +154,20 @@ import { COLUMN, COLUMNS, PAGE_TITLE } from './ds/page-title'
 import { ScreenBackLink } from './ds/screen-back-link'
 import { TriChip } from './ds/chip'
 import {
+  ANIME_KINDS,
   ASK_FILM,
   ASK_GROUPS,
+  ASK_KINDS,
   askRefusal,
+  kindFields,
+  kindLine,
   minutesOf,
   moreSet,
   TIME_CHIPS,
   timeOf,
   type AskGroup,
   type AskPlace,
+  type AskedKind,
 } from '@filmes/finder/ask-words'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
@@ -332,40 +335,77 @@ function MoodStep({
   )
 }
 
-const KINDS = (Object.keys(KIND_CHOICES) as KindChoice[]).map((value) => ({
-  value,
-  label: SESSIONS.form.kinds[value],
-}))
-
-/** Films or Séries de TV (#512): the whole list is one kind. `fixed`, the
- * kind is the Session's, shown as words: a redo cannot change it. */
-function Kind({ kind, fixed }: { kind: 'film' | 'show'; fixed: boolean }) {
-  const { form } = SESSIONS
-  const asked: KindChoice = kind === 'show' ? 'serie' : DEFAULT_KIND_CHOICE
-  if (fixed)
-    return (
-      <p>
-        <span className="font-semibold">{form.kinds[asked]}</span>
-        <span className="text-caption text-fg-2">
-          {' · '}
-          {SESSION_EDIT.kindFixed}
-        </span>
-      </p>
-    )
+/** Films, Séries de TV (#512) or the Anime of one of them (#3190): the
+ * whole list is one kind. Anime asks once more, Série or Filme. */
+function Kind({ asked }: { asked: AskedKind }) {
+  const start = kindFields(asked)
+  const [chosen, choose] = useState(start.tipo)
   return (
-    <div role="radiogroup" aria-label={form.kind} className="flex gap-2">
-      {KINDS.map(({ value, label }) => (
+    <div className="flex flex-col gap-2.5">
+      <KindOptions
+        name="tipo"
+        label={ASK_FILM.kind}
+        kinds={ASK_KINDS}
+        chosen={start.tipo}
+        choose={choose}
+      />
+      {chosen === 'anime' && (
+        <KindOptions
+          name="anime"
+          label={ASK_FILM.animeKind}
+          kinds={ANIME_KINDS}
+          chosen={start.anime ?? 'serie'}
+        />
+      )}
+    </div>
+  )
+}
+
+function KindOptions({
+  name,
+  label,
+  kinds,
+  chosen,
+  choose,
+}: {
+  name: string
+  label: string
+  kinds: readonly (typeof ASK_KINDS)[number][]
+  chosen: string
+  choose?: (kind: string) => void
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className="flex flex-wrap gap-2"
+      onChange={(event) => choose?.((event.target as HTMLInputElement).value)}
+    >
+      {kinds.map((kind) => (
         <Option
-          key={value}
+          key={kind.value}
           type="radio"
-          name="tipo"
-          value={value}
-          defaultChecked={value === asked}
+          name={name}
+          value={kind.value}
+          defaultChecked={kind.value === chosen}
         >
-          {label}
+          {kind.label}
         </Option>
       ))}
     </div>
+  )
+}
+
+/** The Session's kind, in words: a redo cannot change it. */
+function FixedKind({ asked }: { asked: AskedKind }) {
+  return (
+    <p>
+      <span className="font-semibold">{kindLine(asked)}</span>
+      <span className="text-caption text-fg-2">
+        {' · '}
+        {SESSION_EDIT.kindFixed}
+      </span>
+    </p>
   )
 }
 
@@ -1369,9 +1409,9 @@ type NewSessionProps = {
   /** The people of "Com" to start with (`?com=`, the name page's "Nova
    * Sessão com", #650): QIDs by comma. */
   withPeople?: string
-  /** Séries de TV to start with (`?tipo=serie`, a show page's "Nova
-   * Sessão parecida com esta", #930). */
-  kind?: 'show'
+  /** The kind to start with (`?tipo=serie`, a show page's "Nova Sessão
+   * parecida com esta", #930; `?tipo=anime`, an anime's, #3190). */
+  kind?: NightKind
   draft?: NewSessionDraft | null
   note?: string
   /** The Presentes to start with: "Pedir filme de novo com essa turma"
@@ -1489,16 +1529,19 @@ export function NewSession(props: NewSessionProps) {
   )
 }
 
+/** What the night is of, as the form holds it. */
+type NightKind = Pick<NewSessionAsked, 'kind' | 'anime'>
+
 /** The form's fields to start with: the draft's, or the Presentes asked
  * for. */
 const startingFields = (
   draft: NewSessionDraft | null,
   attendees: readonly string[] | undefined,
-  kind: 'show' | undefined,
+  kind: NightKind | undefined,
 ): NewSessionAsked =>
   draft?.fields ?? {
     ...(attendees && { attendees: [...attendees] }),
-    ...(kind && { kind }),
+    ...kind,
   }
 
 /** The night the form asks for so far, kept as the Dono changes it: on
@@ -1506,9 +1549,7 @@ const startingFields = (
 function useNight(asked: NewSessionAsked) {
   const [data, setData] = useState<FormData | null>(null)
   const [attendees, setAttendees] = useState<readonly string[]>([])
-  const [kind, setKind] = useState<'film' | 'show'>(
-    asked.kind === 'show' ? 'show' : 'film',
-  )
+  const [kind, setKind] = useState<NightKind>(asked)
   // The fields as the form holds them, for the Programa that still holds
   // (#1103); a field refused mid-typing keeps the last ones.
   const [fields, setFields] = useState<NewSessionAsked>(asked)
@@ -1516,7 +1557,7 @@ function useNight(asked: NewSessionAsked) {
     setData(data)
     const now = readSessionContext(data)
     if (now !== null) setFields(now)
-    setKind(data.get('tipo') === 'serie' ? 'show' : 'film')
+    setKind(kindIn(data))
     const people = presentOf(data)
     setAttendees((now) => (now.join() === people.join() ? now : people))
   }, [])
@@ -1536,7 +1577,7 @@ type NewSessionFormProps = {
   options: RequestOptions
   similar?: string
   withPeople?: string
-  kind?: 'show'
+  kind?: NightKind
   draft: NewSessionDraft | null
   search: SearchAnswer | null
   note?: string
@@ -1702,7 +1743,7 @@ function useRequestForm(props: NewSessionFormProps) {
     take: films.take,
     drop: films.drop,
     loaders: seedLoaders,
-    kind: heard.kind,
+    kind: { kind: heard.kind.kind ?? 'film', anime: heard.kind.anime },
     // Pedir filme opens on the films the group has seen (#1582).
     startFilters: SEED_START,
   })
@@ -2046,7 +2087,7 @@ function Questions({ form, state }: AskProps) {
           filled={form.draft?.filled}
         />
       </Question>
-      <Kind kind={asked.kind === 'show' ? 'show' : 'film'} fixed={false} />
+      <Kind asked={asked} />
       <Question id="pedir-clima" title={ASK_FILM.mood}>
         <MoodStep
           moods={chipMoods(options.sliders, options.moods)}
@@ -3412,11 +3453,7 @@ function SessionEditForm({
             saved={programSaved}
             busy={post.busy !== null}
           />
-          <PassingCount
-            data={state.data}
-            path={`${path}/contar`}
-            show={page.kind === 'show'}
-          />
+          <PassingCount data={state.data} path={`${path}/contar`} kind={page} />
         </div>
       </div>
       <SaveBar line={line} busy={post.busy} />
@@ -3449,7 +3486,7 @@ function EditQuestions({
       >
         <AttendeeOptions people={page.people} selected={page.attendees} bare />
       </Question>
-      <Kind kind={page.kind} fixed />
+      <FixedKind asked={page} />
       <Question id="pedir-clima" title={ASK_FILM.mood}>
         <MoodStep
           moods={chipMoods(page.sliders, page.moods)}
