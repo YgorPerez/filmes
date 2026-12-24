@@ -322,6 +322,8 @@ class EarlyUpgradeTest {
         viewing.watch(4)
         viewing.gotReady(fourK)
         assertEquals(fourK.url, viewing.player().url)
+        // What it loads while opening counts as progress, and would start the wait again (#3360).
+        viewing.player().settle()
         Waiting.stuck = true
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(9))
         Waiting.stuck = false
