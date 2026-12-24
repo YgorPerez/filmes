@@ -367,14 +367,21 @@ export const insertAgeRating = (db: Connection, rating: RatingFact) => {
   )
 }
 
-/** The film's age by the stored `child` chain is at most `?`: the ClassInd
+/** The film's age by the stored `child` chain against `?`: the ClassInd
  * rows' when it has any, else every row's highest; none is NULL, so out. */
-export const AGE_RATING_SQL = `f.id NOT IN (SELECT filme_id FROM adultos)
+const ageRatingSql = (
+  bound: '<=' | '>',
+) => `f.id NOT IN (SELECT filme_id FROM adultos)
   AND coalesce(
     (SELECT max(x.idade) FROM faixas_etarias x
      WHERE x.filme_id = f.id AND x.propriedade IN (${[...CLASSIND_PROPERTIES].map(() => '?').join(', ')})),
     (SELECT max(x.idade) FROM faixas_etarias x WHERE x.filme_id = f.id)
-  ) <= ?`
+  ) ${bound} ?`
+
+/** At most the badge, and above it (#3175); both take
+ * `CLASSIND_PROPERTIES`, then the badge's age. */
+export const AGE_RATING_SQL = ageRatingSql('<=')
+export const ABOVE_AGE_RATING_SQL = ageRatingSql('>')
 
 // `catalogo/imdb.py`: the films with 100+ votes in the IMDb's published TSVs, with the genres of title.basics; an
 // adult title is a Fato of `adultos` instead of a film. The TV series and miniseries go in too, as Séries de TV

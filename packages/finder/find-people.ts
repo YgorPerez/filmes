@@ -11,8 +11,7 @@ export const FIND_PEOPLE = {
   results: 'Perfis encontrados',
   suggestions: 'Das suas Sessões e Casas',
   none: (query: string) => `Ninguém com Perfil público se chama “${query}”.`,
-  failed: 'Não deu para buscar agora. Tente de novo.',
-  retry: 'Tentar de novo',
+  failed: 'A busca não abriu.',
   follow: 'Seguir',
   following: 'Seguindo',
   /** What the row's button is called: what it does, and to whom. */

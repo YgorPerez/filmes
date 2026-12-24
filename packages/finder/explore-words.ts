@@ -1,5 +1,5 @@
 import { listed } from './words.ts'
-import { SORT_LABELS } from './filter-options.ts'
+import { LIST_FILTERS, SORT_LABELS } from './filter-options.ts'
 
 // The words of Explorar's chips (#2154), apart from their builder so a
 // page's entry chunk can say them without it. Client-safe.
@@ -19,7 +19,10 @@ export const EXPLORE_WORDS = {
   /** A filter off, the same word as in Pedir filme (#1556). */
   any: 'Qualquer',
   genre: 'Gênero',
-  decade: 'Década',
+  /** The decades, with this year and the last (#3175). */
+  year: LIST_FILTERS.year,
+  /** Without them, in Pedir filme. */
+  decade: LIST_FILTERS.groups.decades,
   /** #1703: until her first stored set is there, the page is Mais votados. */
   computing: 'Calculando suas Notas previstas. Enquanto isso, os mais votados.',
   /** No title is left. */
@@ -33,26 +36,35 @@ export const EXPLORE_WORDS = {
   /** The chips of the filters that are not a list (#1102). */
   chips: {
     nota: (n: number) => `Nota ${n.toLocaleString('pt-BR')}+`,
+    below: (n: number) => `Nota abaixo de ${n.toLocaleString('pt-BR')}`,
     votos: (n: number) =>
       n >= 1000
         ? `${thousands(n / 1000)} mil+ votos`
         : `${thousands(n)}+ votos`,
+    fewerVotes: (n: number) =>
+      `Menos de ${n >= 1000 ? `${thousands(n / 1000)} mil` : thousands(n)} votos`,
     classificacao: (rating: string | number) =>
       rating === 'L' ? 'Livre' : `Até ${rating} anos`,
+    aboveAgeRating: (rating: string | number) =>
+      rating === 'L' ? 'Acima de livre' : `Acima de ${rating} anos`,
     /** The offers that count, when not the default (#1177). */
     oferta: (offers: readonly (keyof typeof OFFER_WORDS)[]) =>
       `Conta: ${listed(offers.map((offer) => OFFER_WORDS[offer]))}`,
-    /** Away from the sheet's "Lançamento" (#1235), the chip names it. */
-    ano: { este: 'Lançados este ano', passado: 'Lançados no ano passado' },
   },
   seenAny: 'Tanto faz',
-  /** Gênero's and Década's quick menus, first: the group off (#1556). */
+  /** Gênero's and Ano's quick menus, first: the group off (#1556). */
   listAny: 'Tanto faz',
   seenYes: 'Já vi',
   seenNo: 'Não vi',
   /** The removable chip of "Já vi?" (#1977): Dar notas starts at "Não". */
   seenChip: (seen: boolean) => (seen ? 'Já vi? Sim' : 'Já vi? Não'),
   watchlist: 'Na minha lista',
+  votes: 'Votos no IMDb',
+  votesOf: (n: number) =>
+    `${n >= 1000 ? `${thousands(n / 1000)} mil` : thousands(n)} ou mais`,
+  ageRating: 'Classificação até',
+  ageRatingOf: (rating: string | number) =>
+    rating === 'L' ? 'Livre' : `${rating} anos`,
   filmList: 'Lista de filmes',
   services: 'Onde assistir',
   justWatch: 'dados: JustWatch',

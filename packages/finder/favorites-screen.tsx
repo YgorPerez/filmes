@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react'
 import { Platform, View } from 'react-native'
+import { NotOpened, PartNotOpened } from './not-opened'
 import { Choice } from './access'
 import { Artwork } from './cinema'
 import {
@@ -48,10 +49,11 @@ export function FavoritesScreen({
   from?: string
   television?: boolean
 }) {
-  const { value } = useRead(read)
+  const { value, again } = useRead(read)
   const frame = use(PageFrameContext)
   // Editar is down the page in Sua Conta, and this one starts on her places.
   useEffect(() => void frame?.upTo(0), [frame])
+  if (value === 'failed') return <NotOpened again={again} />
   return (
     <>
       <BackLink label={from} onPress={back} />
@@ -60,9 +62,7 @@ export function FavoritesScreen({
         <Text className="text-body-m text-fg-2">{words.lead}</Text>
       </View>
       {value === 'busy' && <Busy />}
-      {(value === 'failed' || value === 'missing') && (
-        <Failed>Não deu para abrir os Favoritos. Tente de novo.</Failed>
-      )}
+      {value === 'missing' && <Failed>Não deu para abrir os Favoritos.</Failed>}
       {typeof value === 'object' && (
         <Editor initial={value} source={source} television={television} />
       )}
@@ -356,7 +356,11 @@ function Titles({
         ))}
       </View>
       <View {...end} />
-      <PagesFoot list={list} />
+      {list.status === 'failed' && !list.pages ? (
+        <PartNotOpened again={list.more}>{words.unread}</PartNotOpened>
+      ) : (
+        <PagesFoot list={list} />
+      )}
     </>
   )
 }

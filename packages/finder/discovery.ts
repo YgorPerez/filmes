@@ -12,6 +12,8 @@ export type Group = {
   key: string
   title: string
   exclude?: string
+  /** One value at a time, though it can be excluded (#3173). */
+  single?: boolean
   lookup?: boolean
   options: Option[]
 }
@@ -89,6 +91,10 @@ export function pick(filters: Filters, group: Group, value: string) {
     // A link may name a value on both sides: it reads as excluded.
     const excluded = values(next[exclude]).includes(value)
     const state = nextTriState(excluded ? 'exclude' : had ? 'include' : 'none')
+    if (group.single) {
+      delete next[key]
+      delete next[exclude]
+    }
     write(key, state === 'include')
     write(exclude, state === 'exclude')
   } else if (key === 'grupo' || key === 'oferta') {
@@ -101,7 +107,8 @@ export function pick(filters: Filters, group: Group, value: string) {
   if (next.grupo) {
     for (const field of INDIVIDUAL_FILTERS) delete next[field]
     if (next.visto === 'sim') delete next.visto
-    if (next.nota === '6') delete next.nota
+    for (const field of ['nota', 'sem-nota'])
+      if (next[field] === '6') delete next[field]
   }
   return next
 }

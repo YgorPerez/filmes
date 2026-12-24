@@ -1,4 +1,5 @@
 // Which file draws each screen.
+import { AfterPage } from './not-opened'
 import { type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { ABOUT } from './about-words'
@@ -138,25 +139,31 @@ export function framed(app: App, screen: Screen, frame: PageFrame) {
         <Brand onHome={screen.kind === 'shelf' ? goHome : undefined} />
       )}
       <View key={page} style={{ gap: 16 }}>
-        <PageFrameContext value={frame}>
-          {show(app, screen, frame)}
-        </PageFrameContext>
-        {/* Before her profile there is no Você to reach it from. */}
-        {['pair', 'error'].includes(screen.kind) && (
-          <ListRow
-            title={ABOUT.title}
-            onPress={() => app.setScreen({ kind: 'about', back: screen })}
-          />
-        )}
-        {/* The TV's rail has it, and Você is a row of it (#2931). */}
-        {!rail &&
-          screen.kind !== 'login' &&
-          (screen.kind !== 'menu' || screen.settings) && (
+        <AfterPage
+          after={
+            // The TV's rail has it, and Você is a row of it (#2931).
+            !rail &&
+            screen.kind !== 'start' &&
+            screen.kind !== 'login' &&
+            (screen.kind !== 'menu' || screen.settings) && (
+              <ListRow
+                title={optionRowLabel('report')}
+                onPress={() => report()}
+              />
+            )
+          }
+        >
+          <PageFrameContext value={frame}>
+            {show(app, screen, frame)}
+          </PageFrameContext>
+          {/* Before her profile there is no Você to reach it from. */}
+          {screen.kind === 'pair' && (
             <ListRow
-              title={optionRowLabel('report')}
-              onPress={() => report()}
+              title={ABOUT.title}
+              onPress={() => app.setScreen({ kind: 'about', back: screen })}
             />
           )}
+        </AfterPage>
       </View>
     </ScrollView>
   )

@@ -692,7 +692,12 @@ export const storedFilters = (stored: StoredConstraint): ListFilters => {
   const include = storedSide(stored['include'])
   const exclude = storedSide(stored['exclude'])
   const offers = stored['offerTypes']
-  const age = stored['maxAgeRating']
+  const number = (key: 'belowRating' | 'belowVotes') =>
+    typeof stored[key] === 'number' && { [key]: stored[key] }
+  const badge = (key: 'maxAgeRating' | 'aboveAgeRating') =>
+    typeof stored[key] === 'string' && {
+      [key]: stored[key] as ListFilters['maxAgeRating'],
+    }
   return {
     ...(include !== undefined && { include }),
     ...(exclude !== undefined && { exclude }),
@@ -700,9 +705,11 @@ export const storedFilters = (stored: StoredConstraint): ListFilters => {
       offerTypes: offers as ListFilters['offerTypes'],
     }),
     ...(stored['topRated'] === true && { topRated: true }),
-    ...(typeof age === 'string' && {
-      maxAgeRating: age as ListFilters['maxAgeRating'],
-    }),
+    ...(stored['notTopRated'] === true && { notTopRated: true }),
+    ...number('belowRating'),
+    ...badge('maxAgeRating'),
+    ...badge('aboveAgeRating'),
+    ...number('belowVotes'),
   }
 }
 

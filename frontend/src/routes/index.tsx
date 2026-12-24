@@ -10,7 +10,13 @@ import { openPageHeaders } from '#/content/open-page'
 import { adminPushAlert } from '#/content/push-alert'
 import { SITE } from '#/ui/link-preview'
 import { Home } from '#/ui/home'
-import { homeSends, keptShelves, useLastShelves } from '#/ui/last-shelves'
+import {
+  homeSends,
+  keptShelves,
+  useLastShelves,
+  useShelvesOver,
+} from '#/ui/last-shelves'
+import { LoadFailed } from '#/ui/lost-page'
 import { OpenPage, OpenPageFailed, OpenPagePending } from '#/ui/open-page'
 import { PageSkeleton } from '#/ui/page-skeleton'
 
@@ -98,12 +104,11 @@ function HomePage() {
   const data = Route.useLoaderData()
   const { owner, queryClient } = Route.useRouteContext()
   const search = Route.useSearch()
-  const lastShelves = useLastShelves(
-    queryClient,
-    owner?.person ?? '',
-    data.visitor === null ? data.shelves : undefined,
-  )
+  const coming = data.visitor === null ? data.shelves : undefined
+  const lastShelves = useLastShelves(queryClient, owner?.person ?? '', coming)
+  const over = useShelvesOver(coming)
   if (data.visitor !== null || !owner) return null
+  if (over && !lastShelves) return <LoadFailed />
   const { home, shows, shelves, unfinished, fractions } = data
   return (
     <Home

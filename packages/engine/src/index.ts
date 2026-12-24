@@ -110,6 +110,8 @@ export {
   type SagaFilmsRequest,
   type Sagas,
   type SagasRequest,
+  RELEASE_YEARS,
+  type ReleaseYear,
 } from './catalog/list-filters.ts'
 export {
   personIds,

@@ -250,8 +250,13 @@ function Titles({
   pick,
   query,
 }: OfferedProps & { query: string }) {
-  const { list, failed, retry } = useFavoriteTitles(slug, source, query)
-  if (failed) return <Unread retry={retry} />
+  const { list, failed } = useFavoriteTitles(slug, source, query)
+  if (failed)
+    return (
+      <p role="alert" className="text-body-m text-fg-2">
+        {words.unread}
+      </p>
+    )
   const pages = list?.pages.filter((page) => page !== null) ?? []
   const first = pages[0]
   if (!list || !first) return <Waiting />
@@ -274,17 +279,6 @@ function Titles({
       <Posters titles={titles} pick={pick} />
       {pages.at(-1)?.next && <Growing key={pages.length} list={list} />}
     </section>
-  )
-}
-
-function Unread({ retry }: { retry: () => void }) {
-  return (
-    <div className="flex flex-col items-start gap-3">
-      <Alert>{words.unread}</Alert>
-      <Button variant="secondary" onClick={retry}>
-        {words.retry}
-      </Button>
-    </div>
   )
 }
 
@@ -365,8 +359,7 @@ function Growing({
         words={{
           more: words.more,
           loading: words.loading,
-          failed: words.unread,
-          retry: words.retry,
+          failed: words.moreFailed,
         }}
         onMore={more}
         skeletons={0}

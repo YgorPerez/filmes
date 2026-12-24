@@ -6,6 +6,10 @@ import {
   moreOn,
   otherChips,
   quickOver,
+  ageRatingChoices,
+  topRatedChoice,
+  votesChoices,
+  watchlistChoice,
   unfiltered,
   type ExploreChoice,
   type ExploreChrome,
@@ -41,10 +45,9 @@ import {
 import { countDraft, lookupOptions } from '#/content/shared-household-actions'
 import { TriChip } from './ds/chip'
 import { IconButton } from './ds/button'
-import { Select, TextField } from './ds/field'
+import { TextField } from './ds/field'
 import { useTypedEarly } from './ds/typed-early'
 import type { FilterGroup, FilterOption } from './ds/filter-sheet'
-import { Segmented } from './ds/segmented'
 import {
   ChipLink,
   ExploreHeader,
@@ -56,7 +59,7 @@ import {
   RateToggle,
   ShelfChips,
 } from './explore-header'
-import { QuickMenu } from './gallery'
+import { ChoiceChip, QuickMenu, ScaleChips, SeenLink } from './gallery'
 import { GALLERY, nounOf } from './gallery-query'
 import { ListFilterControls, TriToggle } from './list-filters'
 import { GridRating } from './shared-household-viewer'
@@ -189,52 +192,29 @@ type Draft = {
 /** The sheet's controls that are no list, from the server's groups. A
  * group watches without the ones of a single person. */
 function Extras({ groups, draft, set, alone }: Draft & { alone: boolean }) {
-  const change = (patch: Record<string, unknown>) =>
-    set(gallerySearch({ ...draft, ...patch }))
   const groupOf = (key: string) => groups.find((group) => group.key === key)
-  const select = (key: 'votos' | 'classificacao') => {
-    const group = groupOf(key)
-    return (
-      group && (
-        <Select
-          label={group.title}
-          clearOnReselect
-          value={String(draft[key] ?? '')}
-          options={[{ value: '', label: EXPLORE_WORDS.any }, ...group.options]}
-          onChange={(event) => change({ [key]: event.target.value })}
-        />
-      )
-    )
-  }
-  const toggle = (key: 'lista' | 'maior_nota', label?: string) =>
-    label && (
-      <TriChip
-        label={label}
-        state={draft[key] === 'sim' ? 'include' : 'none'}
-        onCycle={() =>
-          change({ [key]: draft[key] === 'sim' ? undefined : 'sim' })
-        }
-      />
-    )
-  const year = alone ? groupOf('ano') : undefined
+  const topLabel = groupOf('maior_nota')?.options[0]?.label
   return (
     <>
-      {select('votos')}
-      {select('classificacao')}
+      <ScaleChips
+        title={GALLERY.votes}
+        choices={votesChoices(draft)}
+        set={set}
+      />
+      <ScaleChips
+        title={GALLERY.ageRating}
+        choices={ageRatingChoices(draft)}
+        set={set}
+      />
       <div className="flex flex-wrap gap-2">
-        {alone && toggle('lista', groupOf('lista')?.title)}
-        {toggle('maior_nota', groupOf('maior_nota')?.options[0]?.label)}
+        {alone && <ChoiceChip choice={watchlistChoice(draft)} set={set} />}
+        {topLabel && (
+          <ChoiceChip
+            choice={{ ...topRatedChoice(draft, 0), label: topLabel }}
+            set={set}
+          />
+        )}
       </div>
-      {year && (
-        <Segmented
-          label={year.title}
-          showLabel
-          options={[{ value: '', label: EXPLORE_WORDS.any }, ...year.options]}
-          value={draft.ano ?? ''}
-          onReselect={() => change({ ano: undefined })}
-          onChange={(value) => change({ ano: value })}
-        />
-      )}
       {serviceOn(draft) && <Offers groups={groups} draft={draft} set={set} />}
     </>
   )
@@ -316,7 +296,8 @@ function GroupChips({
   )
 }
 
-/** The quick filters: Já vi is the toggle of three states, the rest a menu
+/** The quick filters: Já vi goes around in place in the row (`next`,
+ * #3173) and is written out in Filtros, the rest a menu
  * each; Gênero opens its own screen on the phone. */
 function QuickChips({
   quick,
@@ -329,7 +310,16 @@ function QuickChips({
   openFacet?: (facet: string) => void
 }) {
   return quick.map((chip) =>
-    chip.id === 'seen' ? (
+    chip.next ? (
+      <SeenLink
+        key={chip.id}
+        text={chip.text}
+        on={chip.on}
+        next={chip.next}
+        hrefOf={hrefOf}
+        go={go}
+      />
+    ) : chip.id === 'seen' ? (
       <TriToggle
         key={chip.id}
         label={chip.name}
@@ -512,7 +502,8 @@ function casaChips(
   const topRated = groups.find((group) => group.key === 'maior_nota')
     ?.options[0]?.label
   return otherChips(applied, 0, alone).map((chip) =>
-    chip.key === 'maior_nota' && topRated !== undefined
+    ['maior_nota', 'sem-maior_nota'].includes(chip.key) &&
+    topRated !== undefined
       ? { ...chip, label: topRated }
       : chip,
   )

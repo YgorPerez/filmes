@@ -49,9 +49,9 @@ export const PROFILE_WORDS = {
       search: 'Encontrados',
     },
     none: 'Nenhum título com esse nome.',
-    unread: 'Não deu para trazer os títulos. Tente de novo.',
-    retry: 'Tentar de novo',
+    unread: 'Os títulos não abriram.',
     more: 'Mais títulos',
+    moreFailed: 'Não deu para trazer mais títulos.',
     loading: 'Trazendo mais títulos…',
   },
   /** Her Listas past the first `LISTS_OPEN`. */

@@ -11,6 +11,7 @@ export const LIST_FILTER_FIELDS = [
   'countries',
   'languages',
   'decades',
+  'releaseYears',
   'services',
   'awards',
   'curatedLists',

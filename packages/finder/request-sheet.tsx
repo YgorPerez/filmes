@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Modal, ScrollView, Text, View } from 'react-native'
+import { PartNotOpened } from './not-opened'
 import { Choice, label } from './access'
 import { ASK_FILM } from './ask-words'
 import { body } from './cinema'
@@ -30,7 +31,7 @@ import { BarRoom } from './viewport-root'
 /** The guide as `useRead` gives it. */
 export type GuideRead = {
   value: RequestGuide | 'busy' | 'failed' | 'missing'
-  reload: () => void
+  again: () => void
 }
 
 type SheetProps = {
@@ -113,11 +114,9 @@ export function RequestSheet(props: SheetProps) {
           ) : menu.value === 'busy' ? (
             <Busy />
           ) : (
-            <Choice onPress={menu.reload}>
-              <Text className={label}>
-                Não deu para ler as opções. Tentar de novo
-              </Text>
-            </Choice>
+            <PartNotOpened again={menu.again}>
+              As opções não abriram.
+            </PartNotOpened>
           )}
         </ScrollView>
       </BarRoom>

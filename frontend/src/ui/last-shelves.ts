@@ -3,7 +3,8 @@
 // chunk.
 
 import type { QueryClient } from '@tanstack/react-query'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { PAGE_LIMIT_MS } from '@filmes/finder/page-read'
 import type { readHomeShelves } from '#/content/gallery'
 import { ownerQuery } from '#/content/owner'
 import type { CardFacts, CardSends } from './card-marks'
@@ -46,6 +47,22 @@ export function useLastShelves(
     })
   }, [client, person, shelves])
   return keptShelves(client, person)
+}
+
+/** Whether `shelves` did not come within a page's time (#3169). A read of the
+ * browser ends by itself; the ones the server streams into the page do not. */
+export function useShelvesOver(
+  shelves: Promise<HomeShelves> | HomeShelves | undefined,
+) {
+  const [over, setOver] = useState<unknown>()
+  useEffect(() => {
+    if (!(shelves instanceof Promise)) return
+    const timer = setTimeout(() => setOver(shelves), PAGE_LIMIT_MS)
+    const stop = () => clearTimeout(timer)
+    shelves.then(stop, stop)
+    return stop
+  }, [shelves])
+  return over !== undefined && over === shelves
 }
 
 /** What Início's cards and its hero post (#2943, #2968), as Explorar's do,

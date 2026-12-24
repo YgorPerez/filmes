@@ -263,7 +263,11 @@ function Band<T>({
       onRemoveOther={(key) => {
         const chip = otherChips.find((other) => other.key === key)
         if (chip === undefined) return
-        onRemoved(LIST_FILTERS.removed(chip.label))
+        onRemoved(
+          chip.state === 'exclude'
+            ? LIST_FILTERS.removedExcluded(chip.label)
+            : LIST_FILTERS.removed(chip.label),
+        )
         onApply(chip.without)
       }}
     />

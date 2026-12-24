@@ -350,18 +350,13 @@ open class ViewingActivity : Activity() {
         if (failed && isTelevision()) loading.action.requestFocus()
     }
 
-    /**
-     * The step before the first frame: once the source opened, how much of the buffer Media3
-     * wants before it plays (its default 2.5 s) is in.
-     */
+    /** The step before the first frame: once the source opened, whether the buffer has begun to fill. */
     private fun loadingStep() {
         if (!loading.loading || controls.prepared != null || download != null) return
         val player = titleView?.player ?: return
         if (player.playbackState != Player.STATE_BUFFERING) return
-        val ahead = (player.bufferedPosition - player.currentPosition).coerceAtLeast(0)
-        val percent = (ahead * 100 / androidx.media3.exoplayer.DefaultLoadControl.DEFAULT_BUFFER_FOR_PLAYBACK_MS).coerceIn(0, 99)
         if (recovering) return
-        if (ahead > 0) loading.buffer(percent.toInt(), sourceNote)
+        if (player.bufferedPosition > player.currentPosition) loading.buffer(sourceNote)
         else loading.connect(sourceNote)
         cancelAction()
     }
@@ -579,6 +574,8 @@ open class ViewingActivity : Activity() {
         picture().applyTo(view)
         titleView = view
         placeCues(view)
+        // The picture takes its shape once the video says it, under controls that stay where they are.
+        view.subtitleView?.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> if (titleView === view) placeCues(view) }
         val phone = phone
         if (phone != null) phone.show(view) else stage.addView(view, 0, FrameLayout.LayoutParams(-1, -1))
     }
@@ -627,8 +624,6 @@ open class ViewingActivity : Activity() {
         overlay.thumbnail = { at -> thumbnails.frameAt(at) }
         overlay.onBack = ::finish
         overlay.onDetails = ::openDetails
-        overlay.nudge.delay = { media?.takeIf { titleView?.player?.showsSubtitle() == true }?.subtitleDelayMs }
-        overlay.nudge.onNudge = { step -> media?.shiftSubtitles(step) }
         // Subtitles keep clear of the bars while they show.
         overlay.onShown = { titleView?.let(::placeCues) }
         overlay.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> titleView?.let(::placeCues) }
@@ -859,9 +854,9 @@ open class ViewingActivity : Activity() {
     /** The cues of [view] in the Aparência da legenda, clear of the controls while they show. */
     private fun placeCues(view: PlayerView) {
         val playback = media ?: return
-        playback.controlsShown = overlay.shown
-        playback.captionBottom = overlay.captionBottom
-        view.subtitleView?.setPadding(0, 0, overlay.captionInset, 0)
+        val captions = view.subtitleView ?: return
+        playback.captionRoom = overlay.captionRoom(captions)
+        captions.setPadding(0, 0, overlay.captionInset, 0)
         playback.style(view)
     }
 
@@ -948,7 +943,7 @@ open class ViewingActivity : Activity() {
         val local = download
         val original = titleId == session.optString("film") && local == null
         val card = (if (original) session.optJSONObject("details") else null)
-            ?: (0 until films.length()).asSequence().map { films.getJSONObject(it) }.firstOrNull { it.optString("id") == titleId }
+            ?: listed()
         // A downloaded episode is saved as "série · código · nome": the bar names each once.
         val code = local?.takeIf { it.show != null }?.let { "T${it.season}E${it.number}" }
         val at = code?.let { local.title.indexOf(" · $it") } ?: -1
@@ -959,15 +954,19 @@ open class ViewingActivity : Activity() {
         return FilmFacts.of(title, details, card) to subtitle
     }
 
+    /** The title on screen, as the list of the group knows it. */
+    private fun listed() = (0 until films.length()).asSequence().map { films.getJSONObject(it) }.firstOrNull { it.optString("id") == titleId }
+
     private fun describeTitle() {
         if (!::overlay.isInitialized) return
         val (film, subtitle) = currentFilm()
         overlay.describe(film, subtitle)
-        val card = session.optJSONObject("details")?.takeIf { titleId == session.optString("film") && download == null }
-        val title = episode?.let {
-            if (film.title == it.title) it.title else "${film.title} · ${it.code}"
-        } ?: listOfNotNull(film.title, subtitle).joinToString(" · ")
-        loading.describe(title, card?.optString("backdrop")?.takeIf { it.startsWith("https://") })
+        // A TV that got the title from a phone has it in its own list.
+        val card = if (download != null) null
+            else session.optJSONObject("details")?.takeIf { titleId == session.optString("film") } ?: listed()
+        // An episode is its code and its name, as on the site.
+        val line = episode?.title ?: subtitle.takeIf { download?.show != null } ?: film.title
+        loading.describe(line, card?.optString("backdrop")?.takeIf { it.startsWith("https://") })
     }
 
     /** Detalhes (#2055, #2057): what is playing (the source, the audio, the subtitle), then the film. */
@@ -1014,8 +1013,8 @@ open class ViewingActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!::overlay.isInitialized) return super.dispatchKeyEvent(event)
-        // The game asks for OK while it shows, before the choice that holds the focus; an arrow
-        // ends the game and hands OK back, and Back leaves.
+        // OK starts the game, then plays it, unless a control has the focus; an arrow ends the
+        // game and hands OK to the choice, and Back leaves.
         if (loading.startupKey(event, overlay.panel.isOpen || nextEpisode.offered)) return true
         if (loading.isShown && (loading.action.hasFocus() || loading.alternative.hasFocus()) &&
             event.keyCode in listOf(KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER))
@@ -1225,6 +1224,8 @@ open class ViewingActivity : Activity() {
     /** Sources of this play that did not open on the device (#2092). */
     private val failedFiles = mutableSetOf<String>()
     private var deviceTried = 0
+    /** Which try this is, from the second on: the first one is just the step, as on the site. */
+    private fun attemptNote() = if (deviceTried == 0) null else PlaybackRecovery.attemptNote(deviceTried + 1)
     private var remaining = Int.MAX_VALUE
     private var attemptedLinks = JSONArray()
     @Volatile private var opening: okhttp3.Call? = null
@@ -1417,7 +1418,7 @@ open class ViewingActivity : Activity() {
     private var settledFile: String? = null
     @Volatile private var playedShare: Double? = null
 
-    /** What the loading screen says before its step: the switch the play made on its own, or the start over. */
+    /** What the loading screen says in the place of its step: the switch the play made on its own, or the start over. */
     private var sourceNote: String? = null
     /** The callbacks for a pair of choices on the loading screen. */
     private var loadingChoice: Pair<() -> Unit, (() -> Unit)?>? = null
@@ -1930,7 +1931,7 @@ open class ViewingActivity : Activity() {
         if (controls.prepared == null) {
             showTransport()
             stopSource()
-            loading.search(PlaybackRecovery.attemptNote(deviceTried + 1))
+            loading.search(attemptNote())
             cancelAction()
         }
         val excluded = if (manual) emptySet() else failedFiles + preparingFiles
@@ -2171,7 +2172,7 @@ open class ViewingActivity : Activity() {
         }
         if (controls.prepared == null) {
             loading.sourceType = "torrent"
-            loading.connect(PlaybackRecovery.attemptNote(deviceTried + 1))
+            loading.connect(attemptNote())
             cancelAction()
         }
         val version = resolution
@@ -2366,7 +2367,7 @@ open class ViewingActivity : Activity() {
         val wanted = language.requested
         val before = languageTried
         fun note(tried: Int) =
-            if (wanted == null) PlaybackRecovery.attemptNote(deviceTried + 1)
+            if (wanted == null) attemptNote()
             else PlaybackRecovery.languageNote(wanted, before + tried, before + candidates.size)
         loading.search(note(0))
         if (recovering) recoveryActions() else cancelAction()
@@ -2394,7 +2395,7 @@ open class ViewingActivity : Activity() {
                 failures++
             },
             waiting = { if (current() && controls.prepared == null) loading.note(READY_WAIT) },
-            tried = { if (wanted != null && current() && !self.playing) loading.note(note(it)) },
+            tried = { if (wanted != null && current() && !self.playing) note(it)?.let(loading::note) },
             finished = { result ->
                 val wantedStill = current()
                 // One that won stays: the others wait beside it.
