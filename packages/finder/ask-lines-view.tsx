@@ -307,6 +307,7 @@ function SimilarLine({ view }: { view: AskView }) {
             hasTVPreferredFocus={pages.last === 'parecido'}
             accessibilityLabel={`${ASK_FILM.search}, ${title}`}
             onPress={open}
+            className="flex-row items-center gap-2"
           >
             <Words>{ASK_FILM.search}</Words>
             <Chevron to="right" />
