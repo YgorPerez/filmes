@@ -320,6 +320,24 @@ test('Finder gives every tag in its group, only with a title under the filters (
   ).toEqual([])
 })
 
+test("Finder: a group's tags come from the titles its list takes (#3371)", async () => {
+  const { api, deviceToken, explore } = await pairedDevice(useFixture())
+  const tagsOf = async (filters: object) => {
+    const asked = { person: 'bruno', field: 'tag', limit: 2000, filters }
+    const answer = await api('explorar', deviceToken, asked)
+    const { tags } = (await answer.json()) as { tags: TagMenu }
+    return tags.groups.flatMap((g) => g.tags.map((tag) => tag.value))
+  }
+  const own = await tagsOf({})
+  const films = await tagsOf({ grupo: 'iara' })
+  const shows = await tagsOf({ grupo: 'iara', tipo: 'serie' })
+  expect(films.length).toBeGreaterThan(0)
+  expect(films.length).toBeLessThan(own.length)
+  expect(shows).not.toEqual(films)
+  const page = await explore({ grupo: 'iara', tag: films[0] })
+  expect(((await page.json()) as { films: unknown[] }).films).not.toEqual([])
+})
+
 test('Finder: a child profile explores and plays only what her age allows (#1957)', async () => {
   const { engine, api, deviceToken, explore } = await pairedDevice(useFixture())
   // Born in 2013: 12 on the fixture's day; "Classificação até 12".

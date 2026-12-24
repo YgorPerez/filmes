@@ -185,10 +185,6 @@ const galleryWords = (n: number, filters: Filters) =>
   })
 const FILMS = { one: 'filme', many: 'filmes' }
 
-/** Every tag with a title under the draft, in its group (#3371). */
-const readTags: ReadTags = (filters, asked) =>
-  readTagMenu({ data: { search: gallerySearch(filters), ...asked } })
-
 type ExplorePanelProps = FilterPanelOpening & {
   /** The page's list filters, with the names she learned. */
   named: (state: ListState) => readonly FilterGroup[]
@@ -227,6 +223,23 @@ export function GalleryPanel({
       }),
     [rating],
   )
+  /** Every tag with a title under the draft, in its group (#3371). */
+  const readTags: ReadTags = useCallback(
+    (draft, asked) =>
+      readTagMenu({
+        data: {
+          search: gallerySearch(draft),
+          ...(rating && { pessoa: rating }),
+          ...asked,
+        },
+      }),
+    [rating],
+  )
+  const find = useCallback(
+    (key: string, text: string, draft?: Filters) =>
+      findOptions(key, text, draft, rating),
+    [rating],
+  )
   return (
     <FiltersPanel
       initial={fieldsOf(search)}
@@ -243,7 +256,7 @@ export function GalleryPanel({
         ...clearAll(draft),
         ...(rating && draft.visto && { visto: draft.visto }),
       })}
-      find={findOptions}
+      find={find}
       readTags={readTags}
       onLearn={(key, option) => onFound(groupOf(key) ?? key, option)}
       onApply={(next) => onApply(gallerySearch(next))}

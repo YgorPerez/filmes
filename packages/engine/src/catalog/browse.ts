@@ -19,7 +19,7 @@ import { cachedRead, type ResultCache, Run } from '../runtime/Run.ts'
 import { visibleFilmList } from '../social/lists.ts'
 import { resolvePerson } from '../people/people.ts'
 import { searchKey } from './search-key.ts'
-import { passing } from './tag-films.ts'
+import { genreFilms, passing } from './tag-films.ts'
 import {
   backsAny,
   groupedTags,
@@ -1399,8 +1399,8 @@ export const browseTags = ({
 
 /** What the first Explorar and the filter sheet's live count read first,
  * read once as the app starts (#1085): the options of the Galeria and the
- * tags its first page offers (#3168), both kept by the file, and a count
- * over the whole Catálogo, which brings `filmes` into the page cache. The
+ * tags its first page offers (#3168), both kept by the file, the titles of
+ * each genre, which a search of tags reads (#3371), and a count over the whole Catálogo, which brings `filmes` into the page cache. The
  * first Dono after a restart then reads warm pages instead of the disk.
  * The tags' count reads millions of rows and holds the event loop: left to
  * the first Explorar, it took 6 to 19 s of the VPS's one vCPU, for every
@@ -1408,5 +1408,6 @@ export const browseTags = ({
 export const warmGallery = Effect.gen(function* () {
   yield* browseOptions
   yield* popularTags()
+  yield* (yield* Sqlite).read(genreFilms)
   yield* browseCount({})
 })

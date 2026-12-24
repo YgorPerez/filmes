@@ -163,8 +163,12 @@ const TITLES: Readonly<Record<OriginField, string>> = {
               WHERE ${isShownSql('m.film_id')}`,
 }
 
-/** What a filter offers, the ones with the most titles first. */
+/** What a filter offers, the ones with the most titles first; read once per
+ * database file, as it counts every title. */
 export const originOptions = (db: Connection, field: OriginField) =>
+  db.memo(`origins:${field}`, readOptions(db, field))
+
+const readOptions = (db: Connection, field: OriginField) =>
   Effect.gen(function* () {
     const { wholeOf, nameOf, leftOut, idsOf } = yield* readOrigins(field)
     const known = new Map(

@@ -109,10 +109,15 @@ export async function findOptions(
   key: string,
   text: string,
   filters: Filters = {},
+  rating?: string,
 ) {
   if (key === GALLERY_PARAMS.tags.include)
     return readTagsFound({
-      data: { search: gallerySearch(filters), query: text },
+      data: {
+        search: gallerySearch(filters),
+        query: text,
+        ...(rating && { pessoa: rating }),
+      },
     })
   const group = LIST_GROUPS.find((each) => GALLERY_PARAMS[each].include === key)
   return (group && ITEM_SEARCHES[group]?.find(text)) ?? []
