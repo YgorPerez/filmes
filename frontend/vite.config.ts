@@ -293,11 +293,11 @@ export default defineConfig({
                   priority: 20,
                 },
                 { name: 'startup', tags: ['$initial'], priority: 10 },
-                // These small server function references all depend only on
-                // the client entry. Avoid a separate request for each one.
+                // These small server function references, and the mark that
+                // follows one on a poster, all depend only on the client entry. Avoid a separate request for each one.
                 {
                   name: 'reads',
-                  test: /\/content\/(?:gallery|film-page|lists|import-actions)\.ts$/,
+                  test: /\/(?:content\/(?:gallery|film-page|lists|import-actions|poster-mark)|ui\/gallery-stamp)\.ts$/,
                   minSize: 0,
                 },
                 // Both public account entry points use the same login UI and
@@ -367,6 +367,14 @@ export default defineConfig({
                 {
                   name: 'sheet-dialog',
                   test: /\/ui\/(?:ds\/(?:sheet-dialog|modal-dialog|card-options)|voting-prompt)\.tsx$/,
+                  minSize: 0,
+                  priority: 7,
+                },
+                // The head of a sheet and how it closes: a screen with the rating
+                // strip reads them before any sheet opens.
+                {
+                  name: 'sheet-parts',
+                  test: /\/ui\/ds\/sheet-(?:header\.tsx|behaviour\.ts)$/,
                   minSize: 0,
                   priority: 7,
                 },

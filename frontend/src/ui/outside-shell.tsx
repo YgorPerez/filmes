@@ -6,7 +6,8 @@ import { buttonClass } from './ds/button-class'
 import { Logo } from './ds/logo'
 import { Page } from './lost-page'
 import { ReportProblem } from './report-button'
-import { SHELL, goesBack, plainClick } from './came-from'
+import { SHELL, goesBack } from './came-from'
+import { plainClick } from './plain-click'
 import { Link, useRouter } from '@tanstack/react-router'
 
 type Props = ComponentProps<'a'> & {
