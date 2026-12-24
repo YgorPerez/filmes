@@ -34,6 +34,7 @@ import type {
   servicesOf,
   HouseholdPerson,
 } from '#/platform/households'
+import { valueOrCode } from '#/platform/engine-log'
 import type { Owner } from '#/platform/owners'
 import { shortDate } from '#/ui/dates'
 import type {
@@ -334,7 +335,7 @@ async function adminPage(
     })),
     service: keys[0]?.service,
     debridKeys: keys,
-    platformKey: succeeded(platformKey) ?? false,
+    platformKey: valueOrCode('platform key', platformKey) ?? false,
     deepl: deepl !== null,
     openSubtitles: Boolean(succeeded(openSubtitles)?.username),
     ...(access.opened && { access: deviceAccess(access.status) }),

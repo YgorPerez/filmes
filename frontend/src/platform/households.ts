@@ -283,6 +283,7 @@ import {
   type HouseholdShareAction,
 } from '#/content/household-share'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
+import { valueOrCode } from './engine-log'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
 import { sessionResponse } from './session-response'
@@ -1487,7 +1488,7 @@ async function householdPage(
   return {
     ...home,
     ...technical,
-    platformKey: succeeded(platformKey) ?? false,
+    platformKey: valueOrCode('platform key', platformKey) ?? false,
     createdBy: presenteName(
       h.createdBy,
       new Map(people.map((p) => [p.person, p.name])),
