@@ -17,6 +17,9 @@ import { searchKey } from './search-key.ts'
 // the whole run. The total alone does not prove the order, since the IMDb lists some shows as they were produced and
 // TMDB as they aired: a season with one name that TMDB gives to an episode in another place has no certain place, and
 // neither has an episode of another year. What is left is the episode with the same name.
+//
+// With another total, as in a show still on air, a season is the one of the same number when its own names, or its
+// years when it has no names, speak for it.
 
 interface Episode {
   readonly season: number
@@ -136,6 +139,60 @@ const inAnotherOrder = (
   )
 }
 
+/** How many of a name's words another one has. The short ones are in too many names to tell them apart. */
+const sharedWords = (name: string, title: string | undefined) => {
+  const words = new Set(searchKey(title ?? '').split(' '))
+  return [...new Set(name.split(' '))].filter(
+    (word) => word.length > 3 && words.has(word),
+  ).length
+}
+
+/** What each name says of its place in TMDB's season of the same number: that it is the `same`, that it shares the most
+ * words with the episode there (`near`) or with another one (`elsewhere`), or nothing (`unknown`). A name that only
+ * counts, on either side, is left out. */
+const nameVotes = (
+  episodes: ReadonlyArray<Episode>,
+  candidates: ReadonlyArray<Candidate>,
+  titles: ReadonlyArray<string | undefined>,
+) =>
+  episodes.flatMap((episode, n) => {
+    const { name } = episode
+    const candidate = candidates[n]!
+    if (COUNTED.test(name)) return []
+    if (sameName(episode, candidate)) return ['same']
+    if (COUNTED.test(searchKey(candidate.en?.title ?? ''))) return []
+    const here = Math.max(
+      sharedWords(name, candidate.pt?.title),
+      sharedWords(name, candidate.en?.title),
+    )
+    if (titles.some((title) => sharedWords(name, title) > here))
+      return ['elsewhere']
+    return [here > 0 ? 'near' : 'unknown']
+  })
+
+/** Whether TMDB's season of the same number is this one (#3397): half of the names are the same in their place, or half
+ * are alike and none is more like another's. Without names the years decide, when none differs; one that a side does not
+ * know, as of an episode to come, says nothing. Names alike in fewer places are in another language, and then the years
+ * decide only when there are two, since a single one does not show the order. */
+const speakForIt = (
+  episodes: ReadonlyArray<Episode>,
+  candidates: ReadonlyArray<Candidate>,
+  titles: ReadonlyArray<string | undefined>,
+) => {
+  const votes = nameVotes(episodes, candidates, titles)
+  const half = (...kinds: ReadonlyArray<string>) =>
+    votes.filter((vote) => kinds.includes(vote)).length * 2 >= votes.length
+  const years = candidates.flatMap(({ pt }) => pt?.year ?? [])
+  const yearsAgree = episodes.every((episode, n) => {
+    const { pt } = candidates[n]!
+    return pt === undefined || sameYear(episode, pt)
+  })
+  if (votes.length === 0) return yearsAgree
+  if (half('same')) return true
+  if (votes.includes('elsewhere')) return false
+  return half('same', 'near') || (yearsAgree && new Set(years).size > 1)
+}
+
 /** The seasons of TMDB, in both languages: the Catálogo's names are the IMDb's, most of them English. */
 const listSeasons = (show: string, seasons: ReadonlyArray<number>) =>
   Effect.gen(function* () {
@@ -187,10 +244,18 @@ const placed = (
       }
     })
     const certain =
-      (byPlace || sameSplit(sizesOf(run), sizes, season)) &&
+      (byPlace ||
+        sameSplit(sizesOf(run), sizes, season) ||
+        speakForIt(
+          episodes,
+          candidates,
+          [...lists.values()].flatMap(({ pt, en }) =>
+            [...pt.values(), ...en.values()].map(({ title }) => title),
+          ),
+        )) &&
       [...lists].every(
         ([listed, { pt, en }]) =>
-          pt.size === sizes.get(listed) && en.size === pt.size,
+          en.size === pt.size && (!byPlace || pt.size === sizes.get(listed)),
       ) &&
       !inAnotherOrder(
         episodes,

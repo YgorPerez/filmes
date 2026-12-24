@@ -159,19 +159,125 @@ test('an episode of another year is not the one in the same place', async () => 
   expect(await shown(fixture, vars, 2)).toEqual(both('inverno', null))
 })
 
-test('with another total, only the same season, number and name are certain', async () => {
+/** Gives the episodes of a season other names, by number. */
+const rename = (fixture: Fixture, season: number, names: string[]) => {
+  using db = new DatabaseSync(fixture.database)
+  names.forEach((name, n) =>
+    db
+      .prepare(
+        'UPDATE episodios SET titulo = ? WHERE serie_id = ? AND temporada = ? AND numero = ?',
+      )
+      .run(name, ORIGINAL, season, n + 1),
+  )
+}
+
+const NOVO = { picture: 'novo', year: 2019, en: 'Brand New' }
+
+test('with another total, a season keeps its numbers when half of its names match, and TMDB may have more at the end', async () => {
   const fixture = useFixture()
   const vars = split(fixture, [
-    [CHEGADA, MARE, INVERNO],
-    [
-      { ...INVERNO, picture: 'outro' },
-      { ...FAROL, pt: 'O farol!' },
-    ],
+    [{ ...CHEGADA, pt: 'Chegada' }, MARE, NOVO],
+    [INVERNO, FAROL],
+    [DESPEDIDA],
+  ])
+  expect(await shown(fixture, vars, 1)).toEqual(both('chegada', 'mare'))
+})
+
+test('with another total, an episode TMDB added after the split was cached drops nothing', async () => {
+  const fixture = useFixture()
+  const seasons = (...first: ReadonlyArray<Listed>) => [
+    [{ ...CHEGADA, pt: 'Chegada' }, MARE, ...first],
+    [INVERNO, FAROL],
+    [DESPEDIDA],
+  ]
+  await fixture.ok(
+    filmDetails({ films: [ORIGINAL] }),
+    split(fixture, seasons(NOVO)),
+  )
+  const later = split(fixture, seasons(NOVO, NOVO))
+  expect(await shown(fixture, later, 1)).toEqual(both('chegada', 'mare'))
+})
+
+test('with another total, a season with fewer names that match shows only those', async () => {
+  const fixture = useFixture()
+  using db = new DatabaseSync(fixture.database)
+  db.prepare(
+    "INSERT INTO episodios VALUES ('tt9050799', ?, 1, 3, 'A Ponte', 2019, 40)",
+  ).run(ORIGINAL)
+  const vars = split(fixture, [
+    [{ ...CHEGADA, pt: 'Chegada' }, MARE, NOVO, NOVO],
+    [INVERNO, FAROL],
+    [DESPEDIDA],
+  ])
+  expect(await shown(fixture, vars, 1)).toEqual(both('chegada', null, null))
+  expect(await shown(fixture, vars, 3)).toEqual(both(null))
+})
+
+test('with another total, a name in another place leaves only the same names', async () => {
+  const fixture = useFixture()
+  const vars = split(fixture, [
+    [{ ...CHEGADA, pt: 'Chegada' }, NOVO, { ...MARE, en: 'A Maré Volta' }],
+    [INVERNO, FAROL],
+    [DESPEDIDA],
+  ])
+  expect(await shown(fixture, vars, 1)).toEqual(both('chegada', null))
+})
+
+test('with another total, names written another way count by the words they share', async () => {
+  const fixture = useFixture()
+  rename(fixture, 1, ['Vila Serena: The Arrival', 'The Tide Turns/Storm Bells'])
+  const vars = split(fixture, [
+    [CHEGADA, MARE, NOVO],
+    [INVERNO, FAROL],
+    [DESPEDIDA],
+  ])
+  expect(await shown(fixture, vars, 1)).toEqual(both('chegada', 'mare'))
+})
+
+test('with another total, a season whose double episodes TMDB has in halves has no certain place', async () => {
+  const fixture = useFixture()
+  rename(fixture, 1, ['The Arrival/Brand New', 'The Tide Turns/Storm Bells'])
+  const vars = split(fixture, [
+    [CHEGADA, NOVO, MARE, { ...NOVO, en: 'Storm Bells' }],
+    [INVERNO, FAROL],
     [DESPEDIDA],
   ])
   expect(await shown(fixture, vars, 1)).toEqual(both(null, null))
-  expect(await shown(fixture, vars, 2)).toEqual(both(null, 'farol'))
-  expect(await shown(fixture, vars, 3)).toEqual(both(null))
+})
+
+test('with another total, names in another language leave it to the years, when there are two', async () => {
+  const fixture = useFixture()
+  rename(fixture, 1, ['Touchaku', 'Shio no Nagare'])
+  rename(fixture, 2, ['Fuyu ga Kuru', 'Toudai'])
+  using db = new DatabaseSync(fixture.database)
+  db.prepare(
+    'UPDATE episodios SET ano = 2021 WHERE serie_id = ? AND temporada = 2 AND numero = 2',
+  ).run(ORIGINAL)
+  const vars = split(fixture, [
+    [CHEGADA, MARE, NOVO],
+    [INVERNO, { ...FAROL, year: 2021 }],
+    [DESPEDIDA],
+  ])
+  expect(await shown(fixture, vars, 1)).toEqual(both(null, null))
+  expect(await shown(fixture, vars, 2)).toEqual(both('inverno', 'farol'))
+})
+
+test('with another total and no name to judge by, the years decide', async () => {
+  const fixture = useFixture()
+  rename(fixture, 1, ['Episode #1.1', 'Episode #1.2'])
+  rename(fixture, 2, ['Episode #2.1', 'Episode #2.2'])
+  rename(fixture, 3, ['Episode #3.1'])
+  using db = new DatabaseSync(fixture.database)
+  db.prepare('UPDATE episodios SET ano = NULL WHERE id = ?').run('tt9050715')
+  const vars = split(fixture, [
+    [CHEGADA, MARE, NOVO],
+    [INVERNO, { ...FAROL, year: 2021 }],
+    [DESPEDIDA],
+  ])
+  expect(await shown(fixture, vars, 1)).toEqual(both('chegada', 'mare'))
+  expect(await shown(fixture, vars, 2)).toEqual(both(null, null))
+  // The Catálogo does not know the year of this one, which says nothing against it.
+  expect(await shown(fixture, vars, 3)).toEqual(both('despedida'))
 })
 
 test('with another total, a season TMDB splits as the IMDb, up to it, keeps what it has', async () => {
