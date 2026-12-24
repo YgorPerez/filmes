@@ -3,6 +3,7 @@ import { isIsoDate, factId } from '../compat/text.ts'
 import { DataStore } from '../data/DataStore.ts'
 import { engineError, type EngineError } from '../runtime/EngineError.ts'
 import { Sqlite, type Connection } from '../sqlite/Sqlite.ts'
+import type { OtherReleases } from '../catalog/shown-entry.ts'
 
 // The episode history [episode history] of a Pessoa (#513): her file `episodes/<slug>.md` on the DataStore, one
 // line per watched Episódio under `## Episódios vistos`, in Portuguese like the Pessoa's body:
@@ -244,6 +245,28 @@ export interface ImportedEpisode extends Omit<
   readonly undated?: boolean
 }
 
+/** Finds her line of an episode: the one with its id, else the newest under another id of the work (#3377). `add` puts a
+ * new line at the end of `lines`. */
+export const episodeLines = (
+  { shownEpisode }: OtherReleases,
+  lines: WatchedEpisode[],
+) => {
+  const exact = new Map<string, number>()
+  const newest = new Map<string, number>()
+  const index = (line: WatchedEpisode, at: number) => {
+    exact.set(line.episode, at)
+    const work = shownEpisode(line.episode)
+    if (line.date >= (lines[newest.get(work) ?? -1]?.date ?? ''))
+      newest.set(work, at)
+  }
+  lines.forEach(index)
+  return {
+    at: (episode: string) =>
+      exact.get(episode) ?? newest.get(shownEpisode(episode)),
+    add: (line: WatchedEpisode) => index(line, lines.push(line) - 1),
+  }
+}
+
 /** Merges the episodes into her history and syncs her episode rows (and
  * her derived Notas, which a show Nota of the import may now replace). */
 export const mergeImportedEpisodes = Effect.fnUntraced(function* (
@@ -254,15 +277,13 @@ export const mergeImportedEpisodes = Effect.fnUntraced(function* (
 ) {
   const lines = [...(yield* readHistory(slug))]
   // An episode she has under another release's id (#3377) is there already.
-  const { shownEpisode } = db.releases()
-  const at = new Map(lines.map((line, i) => [shownEpisode(line.episode), i]))
+  const held = episodeLines(db.releases(), lines)
   let added = 0
   let rated = 0
   for (const e of episodes) {
-    const i = at.get(shownEpisode(e.episode))
+    const i = held.at(e.episode)
     if (i === undefined) {
-      at.set(shownEpisode(e.episode), lines.length)
-      lines.push({ ...e, source, undated: e.undated ?? false })
+      held.add({ ...e, source, undated: e.undated ?? false })
       added += 1
       if (e.rating !== null) rated += 1
       continue

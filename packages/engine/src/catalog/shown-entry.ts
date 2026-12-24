@@ -35,6 +35,8 @@ export interface OtherReleases {
   readonly shownEpisode: (episode: string) => string
   /** The Episódio and, when the match is certain, the same one under the work's other id. */
   readonly episodeIds: (episode: string) => ReadonlyArray<string>
+  /** Whether the Título's episodes were matched by hand: one with no match is then surely another cut, not a doubt. */
+  readonly matched: (title: string) => boolean
 }
 
 /** Where there is no database, every id is a work of its own. */
@@ -45,6 +47,7 @@ export const NO_RELEASES: OtherReleases = {
   same: (a, b) => a === b,
   shownEpisode: (episode) => episode,
   episodeIds: (episode) => [episode],
+  matched: () => false,
 }
 
 /** The same source work, studio and original language, in years that meet, and no third title of the name (#3368).
@@ -88,6 +91,9 @@ export const readOtherReleases = (
   const episodes = new Map(
     works.flatMap((work) => Object.entries(work.episodes ?? {})),
   )
+  const matched = new Set(
+    works.filter((w) => w.episodes !== undefined).map((w) => w.original),
+  )
   const releases = new Map([...originals].map(([r, o]) => [o, r]))
   const others = new Map([...episodes].map(([r, o]) => [o, r]))
   const shown = (title: string) => originals.get(title) ?? title
@@ -103,7 +109,31 @@ export const readOtherReleases = (
     shownEpisode,
     episodeIds: (episode) =>
       both(shownEpisode(episode), others.get(shownEpisode(episode))),
+    matched: (title) => matched.has(shown(title)),
   }
+}
+
+/** The ids a document keeps of a list she saved, which names the entries shown: a work that was there stays under the ids it
+ * had, `before`. The first of them goes where she put the work; another one stays behind the item it came after. */
+export const keptIds = (
+  { same }: OtherReleases,
+  before: readonly string[],
+  given: readonly string[],
+): string[] => {
+  const kept = [
+    ...new Set(
+      given.map((id) => before.find((other) => same(other, id)) ?? id),
+    ),
+  ]
+  for (const [n, id] of before.entries()) {
+    const first = kept.findIndex((other) => same(other, id))
+    if (first === -1 || kept.includes(id)) continue
+    const previous = before
+      .slice(0, n)
+      .findLast((other) => kept.includes(other))
+    kept.splice(Math.max(first, kept.indexOf(previous ?? '')) + 1, 0, id)
+  }
+  return kept
 }
 
 /** What a target names (`seen:olga.tt0214341`, `Q42`, `tt0214341`), with the entry shown in the place of a Título's

@@ -15,6 +15,7 @@ import {
   tvShelves,
 } from '../src/index.ts'
 import { useFixture, type Fixture } from './fixture.ts'
+import { pairTitles } from './releases.ts'
 import { viewingFixture } from './households/support.ts'
 import { RECORDED } from './sources/support.ts'
 
@@ -190,4 +191,29 @@ test('an episode cut differently shows no picture of another one', async () => {
   const { episodes } = await fixture.ok(seasonPreviews(RELEASE, 2), RECORDED)
   expect(episodes).toMatchObject([{ title: 'A Partida' }])
   expect(episodes[0]).not.toHaveProperty('still')
+})
+
+test('with the episodes matched, each has the picture of its own, whatever its season, number and name', async () => {
+  const fixture = useFixture()
+  // Only the table says it is the same work.
+  addRelease(fixture, { source: 'Q93368011' })
+  using db = new DatabaseSync(fixture.database)
+  const add = db.prepare(
+    'INSERT INTO episodios VALUES (?, ?, ?, ?, ?, 2021, 45)',
+  )
+  add.run('tt9336811', RELEASE, 1, 5, 'A nova casa')
+  add.run('tt9336812', RELEASE, 1, 6, 'A chegada')
+  add.run('tt9336813', RELEASE, 2, 1, 'O inverno chega')
+  pairTitles(fixture, ORIGINAL, RELEASE, { tt9336811: 'tt9050713' })
+  const season = async (n: number) =>
+    (await fixture.ok(seasonPreviews(RELEASE, n), RECORDED)).episodes
+  const [matched, unmatched] = await season(1)
+  expect(matched).toMatchObject({
+    still: expect.stringContaining('/winter.jpg'),
+  })
+  expect(matched).not.toHaveProperty('synopsis')
+  expect(unmatched).not.toHaveProperty('still')
+  // Its number and its name are the original's, and it is not that episode.
+  expect((await season(2))[0]).not.toHaveProperty('still')
+  expect(await posterOf(fixture)).toContain(POSTER)
 })

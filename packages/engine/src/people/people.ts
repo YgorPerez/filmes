@@ -61,7 +61,7 @@ import {
   type SqliteError,
   Sqlite,
 } from '../sqlite/Sqlite.ts'
-import type { OtherReleases } from '../catalog/shown-entry.ts'
+import { keptIds, type OtherReleases } from '../catalog/shown-entry.ts'
 
 import {
   type Person,
@@ -1348,28 +1348,39 @@ export const reloadFavorites: Effect.Effect<
 > = Effect.flatMap(Sqlite, (sqlite) => sqlite.write(loadFavorites))
 
 /** What a package's Favoritos (#928) add to hers: the films she lacks,
- * after hers, while there is room under `FAVORITES_MAX`. `file` is her new
+ * after hers, while there is room under `FAVORITES_MAX`. Two ids of a work (#3377) take one place. `file` is her new
  * `favorites/<slug>.json`, null when none is added, and `films` its list;
  * `kept` counts the ones she already had. */
-export const mergedFavorites = (slug: string, from: string, text: string) =>
+export const mergedFavorites = (
+  { shown }: OtherReleases,
+  slug: string,
+  from: string,
+  text: string,
+) =>
   Effect.gen(function* () {
     const incoming = yield* parseFavorites(favoritesPath(from), text)
     const own = yield* readFavorites(slug)
+    const hers = new Set(own.map(shown))
+    const works = new Set(hers)
     const films = [...own]
-    for (const film of incoming)
+    for (const film of incoming) {
       if (
-        films.length < FAVORITES_MAX &&
-        !films.includes(film) &&
-        /^tt\d+$/.test(film)
+        works.size >= FAVORITES_MAX ||
+        works.has(shown(film)) ||
+        !/^tt\d+$/.test(film)
       )
-        films.push(film)
+        continue
+      works.add(shown(film))
+      films.push(film)
+    }
     const added = films.length - own.length
     return {
       path: favoritesPath(slug),
       films,
       file: added > 0 ? `${JSON.stringify(films, null, 2)}\n` : null,
       added,
-      kept: incoming.filter((film) => own.includes(film)).length,
+      kept: [...new Set(incoming.map(shown))].filter((film) => hers.has(film))
+        .length,
     }
   })
 
@@ -1397,21 +1408,6 @@ const favoritesJson = (
     ),
   )
 
-/** What her document keeps of the Favoritos she chose, which are entries shown (#3377): one she had under another id of the
- * same work stays under it. */
-const keptFavorites = (
-  { same }: OtherReleases,
-  own: readonly string[],
-  films: readonly string[],
-) => [
-  ...new Set(
-    films.flatMap((film) => {
-      const kept = own.filter((other) => same(other, film))
-      return kept.length === 0 ? [film] : kept
-    }),
-  ),
-]
-
 /** Her Favoritos for her page, in her order; one that left the Catálogo
  * is not shown. */
 export const favoritesOf = (
@@ -1434,10 +1430,8 @@ const refused = (message: string, tooMany = false) =>
     ),
   )
 
-/** Refuses more than `FAVORITES_MAX`, a film twice, or one not a tconst. */
+/** Refuses a film twice, or one not a tconst. */
 const checkFilms = (films: ReadonlyArray<string>) => {
-  if (films.length > FAVORITES_MAX)
-    return refused(`no máximo ${FAVORITES_MAX} Favoritos`, true)
   if (new Set(films).size !== films.length)
     return refused('o mesmo filme duas vezes nos Favoritos')
   const bad = films.find((film) => !/^tt\d+$/.test(film))
@@ -1471,8 +1465,11 @@ export const favoritesSet = (input: FavoritesSetInput) =>
               'missing_database',
               'os Favoritos precisam do banco para achar os filmes',
             )
-          const favorites = yield* favoritesJson(db, shownOnce(db, input.films))
-          const films = keptFavorites(
+          const shown = shownOnce(db, input.films)
+          if (shown.length > FAVORITES_MAX)
+            return yield* refused(`no máximo ${FAVORITES_MAX} Favoritos`, true)
+          const favorites = yield* favoritesJson(db, shown)
+          const films = keptIds(
             db.releases(),
             yield* readFavorites(person.slug),
             input.films,

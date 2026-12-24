@@ -99,7 +99,8 @@ export const favoritedBy = (
   DataStore | Environment | Sqlite
 > =>
   Effect.gen(function* () {
-    const { film, viewer } = input
+    const { viewer } = input
+    const film = (yield* otherReleases).shown(input.film)
     const rule = yield* visibilityFor(viewer)
     const sqlite = yield* Sqlite
     const all = yield* sqlite.read((db) =>
@@ -565,8 +566,10 @@ export const watchedMark = (
   Effect.gen(function* () {
     const rule = yield* visibilityFor(input.viewer)
     const films = yield* profileWatchedMarks(rule, input.handle)
-    const found = films.find((film) => film.film === input.film)
-    const target = watchedTarget(input.handle, input.film)
+    // A link from before the pair names the other id (#3377).
+    const shown = (yield* otherReleases).shown(input.film)
+    const found = films.find((film) => film.film === shown)
+    const target = watchedTarget(input.handle, shown)
     if (
       found === undefined ||
       !rule.canSee({

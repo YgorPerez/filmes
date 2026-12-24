@@ -33,6 +33,7 @@ import {
 import { type Connection, Sqlite, type SqliteError } from '../sqlite/Sqlite.ts'
 import { waitingList } from './history.ts'
 import { searchKey, displayTitleSql } from '../catalog/title.ts'
+import type { OtherReleases } from '../catalog/shown-entry.ts'
 import {
   sessionVersions,
   shownFilms,
@@ -731,15 +732,18 @@ const historyBesides = (person: string, source: string) =>
     lines.filter((line) => line.source !== source),
   )
 
-/** The episode after the furthest one every history has; the last one
+/** The episode after the furthest one every history has, under any id of the work (#3377); the last one
  * when they all finished; null for a show with no episodes. */
 const startOf = (
+  { shownEpisode }: OtherReleases,
   ordered: readonly EpisodeJson[],
   histories: readonly (readonly WatchedEpisode[])[],
 ): EpisodeJson | null => {
-  const seen = histories.map((h) => new Set(h.map((line) => line.episode)))
+  const seen = histories.map(
+    (h) => new Set(h.map((line) => shownEpisode(line.episode))),
+  )
   const at = ordered.findLastIndex((e) =>
-    seen.every((episodes) => episodes.has(e.episode)),
+    seen.every((episodes) => episodes.has(shownEpisode(e.episode))),
   )
   return ordered[at + 1] ?? ordered.at(-1) ?? null
 }
@@ -763,7 +767,7 @@ const episodesToTell = (
       const episodes = yield* orderedEpisodes(db, show)
       out[show] = {
         episodes,
-        start: startOf(episodes, histories)?.episode ?? null,
+        start: startOf(db.releases(), episodes, histories)?.episode ?? null,
       }
     }
     return out
@@ -853,10 +857,12 @@ export const writeNightEpisodes = (
         lines.filter((line) => line.source !== source),
       ]),
     )
+    const { shownEpisode } = db.releases()
     let marked: readonly EpisodeJson[] = []
     if (night !== null) {
       const ordered = yield* orderedEpisodes(db, night.show.id)
       const start = startOf(
+        db.releases(),
         ordered,
         input.attendees.map((p) => kept.get(p) ?? []),
       )
@@ -869,7 +875,9 @@ export const writeNightEpisodes = (
       const added: WatchedEpisode[] = []
       if (night !== null && input.attendees.includes(person))
         for (const e of marked) {
-          if (lines.some((line) => line.episode === e.episode)) continue
+          const episode = shownEpisode(e.episode)
+          if (lines.some((line) => shownEpisode(line.episode) === episode))
+            continue
           const rating =
             e === marked.at(-1) ? (night.ratings.get(person) ?? null) : null
           const line = lineOf(night, e, date, source, rating)
@@ -879,13 +887,13 @@ export const writeNightEpisodes = (
       if (lines.length === old.length && added.length === 0) continue
       yield* writeHistory(person, lines)
       yield* syncEpisodes(db, person)
-      const had = new Map(old.map((line) => [line.episode, line]))
+      const had = new Map(old.map((line) => [shownEpisode(line.episode), line]))
       due.set(person, {
-        history: added.filter((line) => !had.has(line.episode)),
+        history: added.filter((line) => !had.has(shownEpisode(line.episode))),
         ratings: added.filter(
           (line) =>
             line.rating !== null &&
-            had.get(line.episode)?.rating !== line.rating,
+            had.get(shownEpisode(line.episode))?.rating !== line.rating,
         ),
       })
     }

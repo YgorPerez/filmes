@@ -28,7 +28,7 @@ import {
   type Connection,
   type SqliteError,
 } from '../sqlite/Sqlite.ts'
-import type { OtherReleases } from '../catalog/shown-entry.ts'
+import { keptIds, type OtherReleases } from '../catalog/shown-entry.ts'
 import { casefold, pyStrip } from '../compat/text.ts'
 import type { GitError } from '../data/git.ts'
 import { readPersonBySlug, resolvePerson } from '../people/people.ts'
@@ -528,19 +528,26 @@ export const shownItems = (
   return [...shown.values()]
 }
 
-/** What the document keeps of the items an edit gives, which name the entries shown: the items of the same work already in
- * the Lista stay under their ids, in the place and with the note the edit says. */
+/** What the document keeps of the items an edit gives, which name the entries shown: a work already in the Lista stays under
+ * its ids, and its first item takes the note the edit says. */
 const keptItems = (
   releases: OtherReleases,
   before: readonly FilmListItem[],
   given: readonly FilmListItem[],
-) =>
-  given.flatMap(({ film, note }) => {
-    const works = releases.idsOf(film)
-    const kept = before.filter((item) => works.includes(item.film))
-    const [first, ...others] = kept
-    return [{ film: first?.film ?? film, note }, ...others]
+) => {
+  const old = new Map(before.map((item) => [item.film, item.note]))
+  const notes = new Map(given.map((i) => [releases.shown(i.film), i.note]))
+  return keptIds(
+    releases,
+    before.map((item) => item.film),
+    given.map((item) => item.film),
+  ).map((film): FilmListItem => {
+    const work = releases.shown(film)
+    const note = notes.get(work) ?? null
+    if (!notes.delete(work)) return { film, note: old.get(film) ?? null }
+    return { film, note }
   })
+}
 
 /** The Lista as the edges show it; read through `rule`, with its Oculto
  * notice. */

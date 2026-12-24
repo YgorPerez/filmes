@@ -12,6 +12,7 @@ import {
 } from '../sources/Source.ts'
 import {
   type WatchedEpisode,
+  episodeLines,
   syncEpisodes,
   readHistory,
   writeHistory,
@@ -479,29 +480,28 @@ function replayMark(episodes: readonly EpisodeJson[], prior: string[]) {
 }
 
 function addMarks(
-  { shownEpisode }: OtherReleases,
+  releases: OtherReleases,
   lines: WatchedEpisode[],
   episodes: readonly EpisodeJson[],
   rating: number | null,
   entry: Omit<WatchedEpisode, 'episode' | 'episodeLabel' | 'rating'>,
 ) {
+  const held = episodeLines(releases, lines)
   const marked: EpisodeJson[] = []
   const already: EpisodeJson[] = []
   const history: WatchedEpisode[] = []
   const ratings: WatchedEpisode[] = []
   for (const e of episodes) {
-    const at = lines.findIndex(
-      (h) => shownEpisode(h.episode) === shownEpisode(e.episode),
-    )
+    const at = held.at(e.episode)
     let line: WatchedEpisode
-    if (at === -1) {
+    if (at === undefined) {
       line = {
         ...entry,
         rating,
         episode: e.episode,
         episodeLabel: episodeLabel(e),
       }
-      lines.push(line)
+      held.add(line)
       marked.push(e)
       history.push(line)
     } else {
@@ -659,17 +659,17 @@ const unmarkIn = (
         by.receipt ? (book.entries[by.receipt] ?? []) : episodes,
       )
       const undone = episodes.filter((id) => allowed.has(id))
-      // The line may be under another release's id (#3377).
+      // The line may be under another release's id (#3377), but not the one a receipt marked.
       const { episodeIds } = db.releases()
-      const gone = new Set(undone.flatMap(episodeIds))
-      if (
-        personal &&
-        !history.some((h) => gone.has(h.episode) && editableEpisode(h.source))
+      const ids = new Set(by.receipt ? undone : undone.flatMap(episodeIds))
+      const lines = history.filter(
+        (h) => ids.has(h.episode) && (!personal || editableEpisode(h.source)),
       )
+      if (personal && lines.length === 0)
         return yield* invalidUsage(
           'Não é possível desmarcar este episódio aqui.',
         )
-      const lines = history.filter((h) => gone.has(h.episode))
+      const gone = new Set(lines.map((h) => h.episode))
       const removed = [
         ...new Set(
           lines.flatMap((h) =>

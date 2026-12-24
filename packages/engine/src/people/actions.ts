@@ -525,10 +525,15 @@ export const personView = (
             ? s
             : { ...s, target: shown(s.target), label: title }
         }
+        // Two ids of a work are one Veto: the newest.
+        const vetoes = new Map<string, VetoJson>()
+        for (const veto of view.vetoes.map(titled))
+          if (veto.date >= (vetoes.get(veto.target)?.date ?? ''))
+            vetoes.set(veto.target, veto)
         return {
           ...view,
           watched,
-          vetoes: view.vetoes.map(titled),
+          vetoes: [...vetoes.values()],
           stated: statements.map(titled),
           reports: reports.map(titled),
           seen: seen.map((s) => ({

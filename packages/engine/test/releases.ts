@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { Fixture } from './fixture.ts'
@@ -44,18 +44,31 @@ export const addReleases = <F extends Pick<Fixture, 'database' | 'config'>>(
      UPDATE rotulos_busca SET filmes = filmes + 1 WHERE entidade_id IN (
        SELECT entidade_id FROM arestas WHERE filme_id = '${RELEASE}')`,
   )
-  const path = join(fixture.config, 'other_releases.toml')
-  writeFileSync(
-    path,
-    `${readFileSync(path, 'utf8')}
-[[works]]
-original = "${ORIGINAL}"
-release = "${RELEASE}"
-[works.episodes]
-${PARTS[0]} = "${CHAPTERS[0]}"
-${PARTS[1]} = "${CHAPTERS[1]}"
-${PARTS[3]} = "${CHAPTERS[4]}"
-`,
-  )
+  pairTitles(fixture, ORIGINAL, RELEASE, {
+    [PARTS[0]!]: CHAPTERS[0]!,
+    [PARTS[1]!]: CHAPTERS[1]!,
+    [PARTS[3]!]: CHAPTERS[4]!,
+  })
   return fixture
 }
+
+/** Pairs two titles of the fixture's database: `release` is hidden behind `original`. `episodes` are the certain matches,
+ * release to original. */
+export const pairTitles = (
+  fixture: Pick<Fixture, 'config'>,
+  original: string,
+  release: string,
+  episodes: Readonly<Record<string, string>> = {},
+) =>
+  appendFileSync(
+    join(fixture.config, 'other_releases.toml'),
+    [
+      '',
+      '[[works]]',
+      `original = "${original}"`,
+      `release = "${release}"`,
+      '[works.episodes]',
+      ...Object.entries(episodes).map(([from, to]) => `${from} = "${to}"`),
+      '',
+    ].join('\n'),
+  )

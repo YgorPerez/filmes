@@ -666,6 +666,16 @@ const personTraktRows = (
     }
   })
 
+const playId = (slug: string, film: string, instant: string) =>
+  factId(TRAKT_KIND, 'ja_visto', slug, film, instant)
+
+const ratingId = (
+  slug: string,
+  film: string,
+  instant: string,
+  rating: number,
+) => factId(TRAKT_KIND, 'notas', slug, film, instant, pyFloat(rating))
+
 const insertFact = (
   db: Connection,
   slug: string,
@@ -689,7 +699,7 @@ const insertFact = (
     return db.run(
       `INSERT INTO ja_visto (fato_id, pessoa, filme_id, fonte, data, tipo, assistida)
        VALUES (?, ?, shown_title(?), ?, ?, 'declarado', ?) ON CONFLICT(fato_id) DO NOTHING`,
-      factId(TRAKT_KIND, 'ja_visto', slug, film, row.instant),
+      playId(slug, film, row.instant),
       slug,
       film,
       source,
@@ -699,7 +709,7 @@ const insertFact = (
   return db.run(
     `INSERT INTO notas (fato_id, pessoa, filme_id, fonte, data, nota)
      VALUES (?, ?, shown_title(?), ?, ?, ?) ON CONFLICT(fato_id) DO NOTHING`,
-    factId(TRAKT_KIND, 'notas', slug, film, row.instant, pyFloat(row.rating)),
+    ratingId(slug, film, row.instant, row.rating),
     slug,
     film,
     source,
@@ -715,12 +725,19 @@ export interface TraktPlay {
   readonly play: bigint | null
 }
 
-/** Her Trakt plays (history rows, films and shows), by the fato_id of the Já visto each loads as. */
-export const traktPlays = (
+/** What her Trakt has, films and shows, by the fato_id each row loads as. A film is under the id Trakt gave, which may be
+ * another release of the entry shown (#3377). */
+export interface TraktFacts {
+  readonly plays: ReadonlyMap<string, TraktPlay>
+  /** The film of each Nota. */
+  readonly rated: ReadonlyMap<string, string>
+}
+
+export const traktFacts = (
   db: Connection,
   person: Person,
 ): Effect.Effect<
-  ReadonlyMap<string, TraktPlay>,
+  TraktFacts,
   EngineError | SqliteError,
   Environment | DataStore
 > =>
@@ -729,17 +746,18 @@ export const traktPlays = (
     const films = yield* resolveTraktRows(db, rows.films)
     const shows = yield* resolveShowRows(db, rows.shows)
     const plays = new Map<string, TraktPlay>()
-    for (const [row, [film]] of [...films.found, ...shows.found])
-      if (!row.watchlist && row.rating === null)
-        plays.set(
-          factId(TRAKT_KIND, 'ja_visto', person.slug, film, row.instant),
-          {
-            film,
-            instant: row.instant,
-            play: row.play ?? null,
-          },
-        )
-    return plays
+    const rated = new Map<string, string>()
+    for (const [row, [film]] of [...films.found, ...shows.found]) {
+      if (row.watchlist) continue
+      if (row.rating === null)
+        plays.set(playId(person.slug, film, row.instant), {
+          film,
+          instant: row.instant,
+          play: row.play ?? null,
+        })
+      else rated.set(ratingId(person.slug, film, row.instant, row.rating), film)
+    }
+    return { plays, rated }
   })
 
 /** A film the Catalog could not resolve, as the report shows it. */

@@ -80,7 +80,12 @@ import {
   type YamlMapping,
   type YamlValue,
 } from '../../data/yaml.ts'
-import { currentVersion, readSession, shownFilms } from '../../sessions/file.ts'
+import {
+  currentVersion,
+  readSession,
+  shownFilms,
+  shownFront,
+} from '../../sessions/file.ts'
 import { gesturedFilms } from '../../sessions/facts.ts'
 import { taggedByGroup } from '../vetoes.ts'
 import type { SQLInputValue } from 'node:sqlite'
@@ -1163,7 +1168,8 @@ const outOfSession = (
   }),
   evaluate: (context, films) =>
     Effect.gen(function* () {
-      const { frontmatter: front } = yield* readSession(session)
+      const { frontmatter } = yield* readSession(session)
+      const front = shownFront(context.db.releases(), frontmatter)
       const earlier = front.get('versions')
       const versions = [
         ...(pyTruthy(earlier) && isSequence(earlier)

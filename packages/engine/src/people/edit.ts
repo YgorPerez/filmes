@@ -799,8 +799,10 @@ const editStatement = (
       (s) => s.target,
       releasesIn(db),
     )
-    const target =
+    const asked =
       input.target === undefined ? item.target : input.target || null
+    // The entry shown of the film it is about is no other film (#3377).
+    const target = releasesIn(db).same(asked, item.target) ? item.target : asked
     const reaction =
       input.reaction === undefined
         ? target === null
@@ -834,7 +836,30 @@ const editStatement = (
     }
   })
 
-/** The edit of a Veto. */
+/** The Veto the id names: its fato_id or its target, else the first on the same work (#3377). */
+const pickVeto = (
+  person: Person,
+  id: string,
+  releases: OtherReleases,
+): Effect.Effect<Veto, EngineError> => {
+  const entries = person.vetoes.map((item) => ({
+    item,
+    json: vetoJson(person.slug, item),
+  }))
+  const exact = entries.filter(
+    ({ item, json }) => json.factId === id || item.target === id,
+  )
+  const found =
+    exact.length > 0
+      ? exact
+      : entries.filter(({ item }) => releases.same(item.target, id)).slice(0, 1)
+  return Effect.map(
+    pick(person, 'veto', id, found, (v) => v.target, releases),
+    ({ item }) => item,
+  )
+}
+
+/** The edit of a Veto, on every id of the work she has it under. */
 const editVeto = (
   person: Person,
   input: EditInput,
@@ -842,39 +867,38 @@ const editVeto = (
   today: string,
 ) =>
   Effect.gen(function* () {
-    const entries = person.vetoes.map((item) => ({
-      item,
-      json: vetoJson(person.slug, item),
-    }))
-    const { item } = yield* pick(
-      person,
-      'veto',
-      input.id,
-      entries,
-      (v) => v.target,
-      releasesIn(db),
-    )
-    const target = input.target ?? item.target
-    const next: Veto = {
-      text: input.text == null ? item.text : yield* textOf(input.text),
-      target,
-      label: target === item.target ? item.label : yield* vetoLabel(db, target),
-      date: item.date,
-      edited: today,
+    const releases = releasesIn(db)
+    const item = yield* pickVeto(person, input.id, releases)
+    const text = input.text == null ? undefined : yield* textOf(input.text)
+    const moved =
+      input.target != null && !releases.same(input.target, item.target)
+        ? { target: input.target, label: yield* vetoLabel(db, input.target) }
+        : undefined
+    const nextOf = (veto: Veto): Veto => {
+      const next = {
+        ...veto,
+        ...moved,
+        text: text ?? veto.text,
+        edited: today,
+      }
+      return sameContent(next, veto) ? veto : next
     }
-    if (sameContent(next, item))
-      return { json: vetoJson(person.slug, item), changed: false, person }
-    // One Veto per target.
+    const next = nextOf(item)
+    const json = vetoJson(person.slug, next)
+    // One Veto per work.
     if (
-      person.vetoes.some(
-        (v) => v !== item && releasesIn(db).same(v.target, target),
-      )
+      moved !== undefined &&
+      person.vetoes.some((v) => releases.same(v.target, moved.target))
     )
       return yield* duplicate(person, 'veto')
+    const vetoes = person.vetoes.flatMap((v) => {
+      if (!releases.same(v.target, item.target)) return [v]
+      return moved === undefined || v === item ? [nextOf(v)] : []
+    })
     return {
-      json: vetoJson(person.slug, next),
-      changed: true,
-      person: yield* replaceItem(person, 'vetoes', item, next),
+      json,
+      changed: vetoes.some((v) => !person.vetoes.includes(v)),
+      person: { ...person, vetoes },
     }
   })
 
