@@ -308,11 +308,12 @@ function Sharing() {
         </li>
         <li>
           <strong>O serviço de debrid do Finder</strong> (fora do Brasil): uma
-          Casa sem chave própria pode usar a conta que o Finder tem num desses
-          serviços, se o administrador a autorizar. Os arquivos que ela assiste
-          ou baixa são abertos por essa conta. O serviço fica sabendo qual
-          arquivo foi aberto e vê o IP do aparelho que o recebe. O Finder não
-          diz a ele qual é a Casa nem quem está assistindo.
+          Casa que o administrador autorizar pode usar a conta que o Finder tem
+          num desses serviços, quando não tem chave própria ou quando as chaves
+          dela falham. Os arquivos que ela assiste ou baixa desse jeito são
+          abertos por essa conta. O serviço fica sabendo qual arquivo foi aberto
+          e vê o IP do aparelho que o recebe. O Finder não diz a ele qual é a
+          Casa nem quem está assistindo.
         </li>
         <li>
           <strong>Assistentes de inteligência artificial</strong> (o Claude, da
@@ -488,9 +489,9 @@ function Changes() {
         IP e o endereço completo também passou a ficar guardada por 14 dias.
       </p>
       <p>
-        <strong>Versão 7:</strong> uma Casa sem chave de debrid, se o
-        administrador a autorizar, abre os arquivos pela conta do Finder no
-        serviço de debrid.
+        <strong>Versão 7:</strong> uma Casa que o administrador autorizar abre
+        os arquivos pela conta do Finder no serviço de debrid, quando não tem
+        chave própria ou quando as chaves dela falham.
       </p>
     </>
   )
