@@ -24,8 +24,8 @@ describe('browse catalog', () => {
       const variant = await c.ok('browse_catalog', {
         language: 'Inglês Americano',
       })
-      expect(whole.total).toBeGreaterThan(1)
-      expect(variant.total).toBe(whole.total)
+      assert.ok(whole.total > 1)
+      assert.equal(variant.total, whole.total)
     })
 
     test('sorts by IMDb rating above 25,000 votes unless minVotes replaces the floor', async () => {

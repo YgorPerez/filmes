@@ -33,7 +33,7 @@ const OriginsToml = Schema.Struct({
 })
 
 /** The table of one field. */
-export interface Origins {
+interface Origins {
   /** The value an id counts for: its join's, or itself. */
   readonly wholeOf: (id: string) => string
   /** Every id of its join; itself alone with none. */

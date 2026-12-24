@@ -15,7 +15,11 @@ const VARIANTS: Readonly<Record<string, readonly string[]>> = {
 }
 
 /** Names in the order of their titles, as the Catálogo gives them. */
-const named = (names: string) => same(...names.split(', '))
+const named = (names: string) =>
+  same(...names.split(', ')).map((option, at) => ({
+    ...option,
+    films: 1000 - at,
+  }))
 
 export const SAMPLE_COUNTRIES = named(
   'Estados Unidos, Índia, Reino Unido, Japão, França, Itália, Canadá, Alemanha, Coreia do Sul, Espanha, Austrália, Brasil, Turquia, Rússia, Hong Kong, China, Suécia, México, Bélgica, Argentina, Dinamarca, Polônia, Irã, Finlândia, Egito, Noruega, Grécia, Hungria, Tailândia, Israel, Áustria, Tchéquia, Irlanda, Romênia, Suíça, Portugal, Chile, Colômbia, Ucrânia, Nigéria, Vietnã, Uruguai',
