@@ -2089,7 +2089,7 @@ function useCommittedSource(
   fileId: string | undefined,
   scope: string,
   torrent: boolean,
-  fileStart: FileStart | undefined,
+  fileStart: ((file?: string) => ReturnType<FileStart>) | undefined,
   converted: Source['converted'],
   note: PlayerControls['note'],
 ) {
@@ -2109,7 +2109,9 @@ function useCommittedSource(
       }
       const stop = keepsStart(video, url)
         ? undefined
-        : afterWorker(file, () => startFile(video, url, fileStart, converted))
+        : afterWorker(file, () =>
+            startFile(video, url, () => fileStart(fileId), converted),
+          )
       return () => {
         stop?.()
         attached?.()

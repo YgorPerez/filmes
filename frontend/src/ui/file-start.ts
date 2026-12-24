@@ -28,6 +28,11 @@ export type FileStart = () => {
   unheard?: (language: string, track?: number) => void
   /** Hears the language of the track that starts, when it is known. */
   plays?: (language?: string) => void
+  /** Hears that the film waits for the server's converter, and that it no
+   * longer does (#3242). */
+  converting?: (on: boolean) => void
+  /** Settles once no source in her language prepares beside this one. */
+  besideOver?: () => Promise<void> | undefined
   /** Hears each step of the page's own reading (#2926). */
   note?: (step: {
     step: string
@@ -82,8 +87,18 @@ class Start {
     private readonly video: HTMLVideoElement,
     readonly url: string,
     private readonly from: FileStart,
-    private readonly converted?: Conversion,
-  ) {}
+    converted?: Conversion,
+  ) {
+    this.converted = converted && {
+      ...converted,
+      ask: () => {
+        this.from().converting?.(true)
+        return converted.ask()
+      },
+    }
+  }
+
+  private readonly converted?: Conversion
 
   async open() {
     // Likely in her language: the browser has it while the server answers.
@@ -106,15 +121,16 @@ class Start {
   private async openAtOnce({ ask }: Conversion) {
     let refused = false
     const reading = ask()
-    this.asItIs(() => {
+    this.setSource(() => {
       refused = true
       void this.read().then((read) =>
         read ? this.takeOver(read.track) : this.fail(),
       )
     })
-    if (!(await reading) || refused || this.stopped) return
-    const read = await this.read()
-    if (!read?.needed || refused || this.stopped) return
+    const file = await reading
+    const read = file && !refused && !this.stopped && (await this.read())
+    if (refused || this.stopped) return
+    if (!read || !read.needed) return this.from().converting?.(false)
     this.native.abort()
     if (!(await this.play(read.track))) this.asItIs()
   }
@@ -146,6 +162,11 @@ class Start {
   /** The browser plays the file; `refused` hears that it cannot. */
   private asItIs(refused?: () => void) {
     if (this.stopped) return
+    this.from().converting?.(false)
+    this.setSource(refused)
+  }
+
+  private setSource(refused?: () => void) {
     if (this.file?.wrongColours) return this.fail()
     const { video } = this
     const { signal } = this.native
@@ -241,9 +262,18 @@ class Start {
     delete video.dataset.audioTrack
     const wanted = file.tracks.find(({ id }) => id === track)?.language
     if (wanted && languageBase(wanted) !== languageBase(first.language ?? ''))
-      void this.waitFor(track, languageBase(wanted))
-    this.asItIs()
+      void this.inAnother(track, languageBase(wanted))
+    else this.asItIs()
     return true
+  }
+
+  /** The link plays in another language than hers, unless a source in hers
+   * that prepares beside it opens first (#3242). */
+  private async inAnother(track: number, language: string) {
+    await this.from().besideOver?.()
+    if (this.stopped) return
+    this.asItIs()
+    await this.waitFor(track, language)
   }
 
   /** While the link plays in another language, asks the converter for hers
