@@ -68,3 +68,27 @@ test('offline choices stay local to the displayed author and exclude conflicts',
     keys.forEach((key) => localStorage.removeItem(key))
   }
 })
+
+test('a discard holds while the connection is still coming up (#3129)', async () => {
+  const keys = ['mine', 'conflict'].map((id) => 'finder.edits.v1.' + id)
+  const rows = [
+    { person: 'ana', id: 'mine' },
+    { person: 'ana', id: 'conflict', conflict: 'stamp', current: '7' },
+  ]
+  keys.forEach((key, index) =>
+    localStorage.setItem(key, JSON.stringify(rows[index])),
+  )
+  // The browser says online, and the first requests still fail.
+  vi.spyOn(ownerQuery, 'queryFn').mockRejectedValue(new Error('offline'))
+  try {
+    await discardEdit('ana', 'mine')
+    expect(localStorage.getItem(keys[0]!)).toBeNull()
+    await expect(discardEdit('ana', 'conflict', 'stamp')).rejects.toThrow(
+      'Author required',
+    )
+    expect(localStorage.getItem(keys[1]!)).toBeTruthy()
+  } finally {
+    vi.restoreAllMocks()
+    keys.forEach((key) => localStorage.removeItem(key))
+  }
+})
