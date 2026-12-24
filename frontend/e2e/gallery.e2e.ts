@@ -1332,7 +1332,7 @@ test(
     const apply = more.getByRole('button', { name: /^Ver \d+ títulos?$/ })
     const total = (await apply.innerText()).match(/\d+/)![0]
     await apply.click()
-    await expect(page).toHaveURL(/[?&]decada=este%2C2010&sem-decada=passado/)
+    await expect(page).toHaveURL(/[?&]decada=2010%2Ceste&sem-decada=passado/)
     await expect(page).toHaveURL(/[?&]sem-votos=100000(&|$)/)
     await expect(page).toHaveURL(/[?&]sem-classificacao=10(&|$)/)
     await expect(page).toHaveURL(/[?&]sem-lista=sim(&|$)/)
@@ -1342,7 +1342,7 @@ test(
     for (const name of [
       'Tirar Menos de 100 mil votos',
       'Tirar Acima de 10 anos',
-      'Tirar Na minha lista',
+      'Tirar sem Na minha lista',
     ])
       await expect(page.getByRole('button', { name })).toBeVisible()
     await snap(page, info, 'explorar-ano-tres-toques')

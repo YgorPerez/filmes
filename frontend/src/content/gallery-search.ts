@@ -40,11 +40,7 @@ import {
   isGalleryYear,
   type GalleryYear,
 } from '@filmes/finder/filter-fields'
-export {
-  LIST_GROUPS,
-  GALLERY_AGE_RATINGS,
-  ORIGIN_GROUPS,
-} from '@filmes/finder/filter-fields'
+export { LIST_GROUPS, ORIGIN_GROUPS } from '@filmes/finder/filter-fields'
 import type {
   BrowseRequest,
   BrowseSort,
