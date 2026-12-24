@@ -27,8 +27,12 @@ import {
   openValues,
   type FacetSummary,
 } from './filter-navigation'
-import { Seat } from './explore-chips'
-import { EXPLORE_WORDS, type ExploreQuickChip } from './explore-chrome'
+import { filtersOf, Seat } from './explore-chips'
+import {
+  EXPLORE_WORDS,
+  type ExploreChoice,
+  type ExploreQuickChip,
+} from './explore-chrome'
 import { SearchField } from './search-field'
 import { TriSeat } from './tri-seat'
 import type { FilterDraft } from './title-search'
@@ -49,7 +53,7 @@ import {
 // The filters on the phone and the TV (#2770, spec #2709 D7): two full
 // screens, each a route of its own over Explorar (`/explorar/filtros` and
 // `/explorar/filtros/<faceta>`). The first (#2969) opens on Rápidos,
-// Nota mínima and Já vi, then the main facets as chips, then Mais filtros, a
+// Nota mínima and Já vi written out (#3173), then the main facets as chips, then Mais filtros, a
 // row per facet left with what it has on; a facet's screen has its values as chips, each press a
 // step of the cycle (#2941: include, exclude, off), and a field that narrows
 // a long list or finds what a large one does not list (people, tags). Back
@@ -148,7 +152,7 @@ export function FilterScreen(props: FilterScreenProps) {
 /** The first screen (#2969): Rápidos, the main facets open as chips, and
  * Mais filtros, a row per facet left. */
 function Facets(props: FilterScreenProps) {
-  const { groups, draft, quick, television, open } = props
+  const { groups, draft, quick, television, open, change } = props
   const screen = firstScreen(groups, draft.filters, draft.found, quick)
   // The TV comes back to what she left: a chip of Rápidos, an open facet's
   // Ver todos, or a row.
@@ -167,6 +171,15 @@ function Facets(props: FilterScreenProps) {
           <View className="flex-row flex-wrap gap-2">
             {screen.quick.map((chip) => {
               const facet = QUICK_FACETS[chip.id]
+              if (chip.id === 'seen')
+                return (
+                  <SeenChoice
+                    key={chip.id}
+                    chip={chip}
+                    preferred={starts(quickSpot(facet))}
+                    change={(next) => change(filtersOf(next, draft.filters))}
+                  />
+                )
               return (
                 <Seat
                   key={chip.id}
@@ -198,6 +211,45 @@ function Facets(props: FilterScreenProps) {
         <FacetRows {...props} rows={screen.rows} starts={starts} />
       </View>
     </>
+  )
+}
+
+/** Já vi written out (#3173): Tanto faz, Já vi and Não vi, side by side. */
+function SeenChoice({
+  chip,
+  preferred,
+  change,
+}: {
+  chip: ExploreQuickChip
+  preferred: boolean
+  change: (next: ExploreChoice['next']) => void
+}) {
+  const on = chip.choices.find((choice) => choice.on)
+  return (
+    <ToggleGroup
+      type="single"
+      size="seat"
+      aria-label={chip.name}
+      value={on?.key ?? ''}
+      // Pressing the one that is on takes it off.
+      onValueChange={(key) => {
+        const choice = chip.choices.find((each) => each.key === key) ?? on
+        if (choice) change(choice.next)
+      }}
+    >
+      {chip.choices.map((choice, i) => (
+        <ToggleGroupItem
+          key={choice.key}
+          value={choice.key}
+          hasTVPreferredFocus={preferred && i === 0}
+          accessibilityLabel={
+            `${choice.label}, ${chip.name}` + (choice.on ? ', ligado' : '')
+          }
+        >
+          <Words>{(choice.on ? '✓ ' : '') + choice.label}</Words>
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   )
 }
 

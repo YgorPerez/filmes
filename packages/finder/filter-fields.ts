@@ -39,6 +39,11 @@ export const filterPair = (include: string) => ({
  * reads them. */
 export const KIND_PARAM = filterPair('tipo')
 
+/** The least Nota do IMDb and the 250 of the highest (#3173), each with the
+ * field a second tap fills: below that Nota, and without the 250. */
+export const RATING_PARAM = filterPair('nota')
+export const TOP_RATED_PARAM = filterPair('maior_nota')
+
 export const GALLERY_PARAMS = {
   genres: filterPair('genero'),
   moods: filterPair('clima'),

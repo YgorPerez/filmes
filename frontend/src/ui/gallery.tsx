@@ -17,7 +17,9 @@ import {
   moreOn,
   otherChips,
   shelfChoices,
+  topRatedChoice,
   ratingChoices,
+  seenChip,
   seenChoices,
   serviceChoices,
   listChoices,
@@ -190,8 +192,8 @@ function GalleryOfferFilters({
 }
 
 // Explorar's five most used filters (#1478): Gênero, Década, Nota mínima, Onde assistir, each a chip that opens a
-// small menu under it (`Menu`, shadcn's DropdownMenu, #2745), and Já vi, the toggle triplo right in the row (#1543:
-// Tanto faz · Já vi · Não vi, one tap, no menu). Every choice is a link to the Galeria with it (a list value one step
+// small menu under it (`Menu`, shadcn's DropdownMenu, #2745), and Já vi, a chip that goes around in place (#3173: Já
+// vi, Não vi, off). Every choice is a link to the Galeria with it (a list value one step
 // along the cycle, #2941, a minimum, a mark); a tap (`go`) stays on the page and closes the menu. A chip with its filter on is on the
 // velvet's tint and says what is on. The rating mode (#1508) has the same chips, its links to its own page (`hrefOf`),
 // without Onde assistir and Já vi (`marks`): it shows only the films not seen, and the services would ask TMDB of
@@ -420,8 +422,34 @@ function GalleryQuickFilters({
           foot={GALLERY.justWatch}
         />
       )}
-      {marks && <SeenToggle search={search} {...place} />}
+      {marks && <SeenLink {...seenChip(search)} {...place} />}
     </>
+  )
+}
+
+/** Já vi as one chip of the row (#3173): each tap goes on to the next of
+ * "Já vi", "Não vi" and off, and its words change with it. */
+export function SeenLink({
+  text,
+  on,
+  next,
+  go,
+  hrefOf = galleryHref,
+}: Omit<ReturnType<typeof seenChip>, 'next'> & {
+  next: GallerySearch
+  go?: (next: GallerySearch) => void
+  hrefOf?: HrefOf
+}) {
+  return (
+    <ChipLink
+      href={hrefOf(next)}
+      on={on}
+      state={on ? 'include' : 'none'}
+      current="true"
+      go={go && (() => go(next))}
+    >
+      {text}
+    </ChipLink>
   )
 }
 
@@ -449,7 +477,7 @@ const DraftQuickFilters = ({
   </>
 )
 
-/** Já vi as the toggle triplo (#1543). */
+/** Já vi in Filtros, written out: the toggle triplo (#1543). */
 function SeenToggle({ search, go, hrefOf = galleryHref }: OwnQuick) {
   const choices = seenChoices(search)
   return (
@@ -557,15 +585,7 @@ function Extras({
 }) {
   const change = (patch: Record<string, unknown>) =>
     set(gallerySearch({ ...search, ...patch }))
-  const toggle = (name: 'lista' | 'maior_nota', label: string) => (
-    <TriChip
-      label={label}
-      state={search[name] === 'sim' ? 'include' : 'none'}
-      onCycle={() =>
-        change({ [name]: search[name] === 'sim' ? undefined : 'sim' })
-      }
-    />
-  )
+  const top = topRatedChoice(search, marks.topRated)
   return (
     <>
       <Select
@@ -584,8 +604,20 @@ function Extras({
         {...selectProps(search, 'classificacao', change)}
       />
       <div className="flex flex-wrap gap-2">
-        {marks.marks && toggle('lista', GALLERY.watchlist)}
-        {toggle('maior_nota', GALLERY.topRated(marks.topRated))}
+        {marks.marks && (
+          <TriChip
+            label={GALLERY.watchlist}
+            state={search.lista === 'sim' ? 'include' : 'none'}
+            onCycle={() =>
+              change({ lista: search.lista === 'sim' ? undefined : 'sim' })
+            }
+          />
+        )}
+        <TriChip
+          label={GALLERY.topRated(marks.topRated)}
+          state={top.state}
+          onCycle={() => set(top.next)}
+        />
       </div>
     </>
   )
@@ -1477,7 +1509,9 @@ function catalogRow({
         )}
         <ShelfChips
           choices={shelfChoices(search, options.topRated.size).map(
-            (choice) => ({ ...choice, on: !sagas && choice.on }),
+            // Over the Sagas no filter is on.
+            (choice) =>
+              sagas ? { ...choice, on: false, state: undefined } : choice,
           )}
           hrefOf={hrefOf}
           go={onSearch}

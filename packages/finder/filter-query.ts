@@ -189,6 +189,8 @@ export type GallerySearch = ListFields &
      * top of every other filter. */
     readonly q?: string
     readonly nota?: number
+    /** Below this Nota do IMDb (#3173), never with `nota`. */
+    readonly 'sem-nota'?: number
     readonly votos?: number
     /** "Classificação até" (#1102): a ClassInd badge, L to 16. */
     readonly classificacao?: GalleryAgeRating
@@ -203,6 +205,8 @@ export type GallerySearch = ListFields &
     readonly lista_id?: string
     /** Only "Os 250 de maior nota" (#658). */
     readonly maior_nota?: 'sim'
+    /** Every title but those (#3173). */
+    readonly 'sem-maior_nota'?: 'sim'
     readonly ordem?: GallerySort
   }
 
@@ -263,6 +267,7 @@ const KEYS = [
   'q',
   ...LIST_KEYS,
   'nota',
+  'sem-nota',
   'votos',
   'classificacao',
   'oferta',
@@ -271,6 +276,7 @@ const KEYS = [
   'visto',
   'lista',
   'maior_nota',
+  'sem-maior_nota',
   'ordem',
 ] as const satisfies ReadonlyArray<keyof GallerySearch>
 
@@ -320,6 +326,15 @@ const plainly = (lists: Readonly<Record<string, string>>) =>
     ]),
   )
 
+const yes = (value: unknown) => (value === 'sim' ? value : undefined)
+
+/** A filter of one value (#3173), included or excluded: on both sides it
+ * is excluded, as a list's value is. */
+const oneSide = <T>(key: string, include: T, exclude: T) => ({
+  [key]: exclude === undefined ? include : undefined,
+  [`sem-${key}`]: exclude,
+})
+
 /** The Galeria's query from the address; a value that is not a filter's
  * is dropped, so a broken link opens the plain Galeria. */
 export function gallerySearch(search: Record<string, unknown>): GallerySearch {
@@ -330,7 +345,7 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
     ...kindFields(search),
     q: titleQuery(search.q),
     ...lists,
-    nota: rating(search.nota),
+    ...oneSide('nota', rating(search.nota), rating(search['sem-nota'])),
     votos: votes(search.votos),
     classificacao: ageRating(search.classificacao),
     oferta: offers(search.oferta, lists),
@@ -346,7 +361,11 @@ export function gallerySearch(search: Record<string, unknown>): GallerySearch {
         ? String(search.lista_id)
         : undefined,
     lista: search.lista === 'sim' ? 'sim' : undefined,
-    maior_nota: search.maior_nota === 'sim' ? 'sim' : undefined,
+    ...oneSide(
+      'maior_nota',
+      yes(search.maior_nota),
+      yes(search['sem-maior_nota']),
+    ),
     ordem: sort(search.ordem),
   }
   return Object.fromEntries(
@@ -399,6 +418,7 @@ export const VISITOR_SORTS = GALLERY_SORTS.filter((sort) => sort !== 'prevista')
  * chip in the band). */
 export const OTHER_FILTERS = [
   'nota',
+  'sem-nota',
   'votos',
   'classificacao',
   'oferta',
@@ -407,6 +427,7 @@ export const OTHER_FILTERS = [
   'visto',
   'lista',
   'maior_nota',
+  'sem-maior_nota',
 ] as const satisfies ReadonlyArray<keyof GallerySearch>
 export type OtherFilter = (typeof OTHER_FILTERS)[number]
 

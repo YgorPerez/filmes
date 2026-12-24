@@ -444,6 +444,14 @@ describe('paths', () => {
       })
     })
 
+    describe('below a Nota and without the Top 250 (#3173)', () => {
+      it('asks the engine for the upper bound and for the others', () => {
+        expect(
+          browseRequestOf({ 'sem-nota': 7, 'sem-maior_nota': 'sim' }, null),
+        ).toMatchObject({ belowRating: 7, notTopRated: true })
+      })
+    })
+
     describe('galleryHref', () => {
       it('links saga, composer and studio filters by QID on both sides', () => {
         const search = gallerySearch({

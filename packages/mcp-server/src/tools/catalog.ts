@@ -139,6 +139,14 @@ export const browseCatalogTool = defineTool({
       .max(10)
       .optional()
       .describe('nota mínima no IMDb, de 0 a 10'),
+    belowRating: z
+      .number()
+      .min(0)
+      .max(10)
+      .optional()
+      .describe(
+        'só os títulos com nota no IMDb abaixo desta, de 0 a 10, sem contar a própria; não vai junto com `minRating`',
+      ),
     minVotes: z
       .number()
       .int()
@@ -184,6 +192,10 @@ export const browseCatalogTool = defineTool({
       .describe(
         'true: só os 250 de maior nota no IMDb do Catálogo, entre os filmes com 25.000 votos ou mais; com sort rating, em ordem',
       ),
+    notTopRated: z
+      .boolean()
+      .optional()
+      .describe('true: tira os 250 de `topRated` e deixa todo o resto'),
     offerTypes: z
       .array(z.enum(OFFER_TYPES))
       .optional()

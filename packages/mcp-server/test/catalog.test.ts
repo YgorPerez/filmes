@@ -67,6 +67,29 @@ describe('browse catalog', () => {
       )
     })
 
+    test('the second tap of a Nota and of the top 250: below it, and without them (#3173)', async () => {
+      const c = await connect(useFixture(), 'bruno')
+      const total = async (input: Record<string, unknown>) =>
+        (await c.ok('browse_catalog', { kind: 'all', ...input })).total
+      const all = await total({})
+
+      const below = await c.ok('browse_catalog', {
+        kind: 'all',
+        belowRating: 7,
+      })
+
+      assert.ok(below.total > 0)
+      assert.ok(below.films.every((f: { rating: number }) => f.rating < 7))
+      assert.equal(
+        below.total,
+        (await total({ minRating: 0 })) - (await total({ minRating: 7 })),
+      )
+      assert.equal(
+        await total({ notTopRated: true }),
+        all - (await total({ topRated: true })),
+      )
+    })
+
     test('kinds combine in `include` and `exclude`: séries without anime (#3172)', async () => {
       const c = await connect(useFixture(), 'bruno')
 

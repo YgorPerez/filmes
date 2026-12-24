@@ -387,6 +387,9 @@ test('Finder discovery ranks groups like a new Session', async () => {
     { minVotes: 50000 },
     { unseen: false },
     { filters: { include: { genres: ['Drama'] } } },
+    // A second tap (#3173).
+    { filters: { belowRating: 8 } },
+    { filters: { notTopRated: true } },
   ]) {
     const group = await engine.run(
       recommendSession({
@@ -400,7 +403,9 @@ test('Finder discovery ranks groups like a new Session', async () => {
     const page = await (
       await explore({
         grupo: 'iara',
-        genero: thresholds.filters?.include.genres.join(','),
+        genero: thresholds.filters?.include?.genres.join(','),
+        'sem-nota': thresholds.filters?.belowRating,
+        'sem-maior_nota': thresholds.filters?.notTopRated ? 'sim' : undefined,
         visto: thresholds.unseen === false ? 'todos' : undefined,
         nota: thresholds.minRating,
         votos: thresholds.minVotes,
