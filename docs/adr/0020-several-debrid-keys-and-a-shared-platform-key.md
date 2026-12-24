@@ -1,0 +1,28 @@
+# Several debrid keys per Casa, and a shared platform key
+
+A Casa keeps one debrid key today, and only Real-Debrid resolves sources on the server. When that account fails, the Casa loses its debrid. A Casa whose members never open a debrid account has none at all (#3434, map #3432).
+
+## Decision
+
+Each debrid service is a `DebridClient`: what an account holds, open a file, add a torrent, remove what was added, and what the service can do (convert for a browser, check a cache in bulk). The ranking stays one list of files for every key. The name avoids "provider", which the glossary rules out for a debrid service.
+
+A Casa keeps at most one key per service. An admin may also keep one **platform key** (Chave do Finder) per service, shared by the Casas an admin authorizes. It serves a Casa with no key, or one whose keys are all refused, without premium or down. It opens only what the service already has cached, so one Casa never fills the download slots the others share.
+
+Platform keys are sealed like the Casa's (`FILMES_DEBRID_CHAVE`), in a table of their own. No key, of a Casa or of the platform, leaves the server: `GET /api/tv/debrid` is retired.
+
+## The risk the Owner accepted
+
+Sharing one account among Casas goes against the terms of all four services, read on 2026-12-24. [Real-Debrid](https://real-debrid.com/terms), [AllDebrid](https://alldebrid.com/tos/) and [Premiumize](https://www.premiumize.me/legal) allow only the account's holder. [TorBox](https://torbox.app/terms) forbids sharing a key without written permission, though a [help article](https://support.torbox.app/en/articles/9836406-can-i-use-my-account-with-many-different-ip-s) allows friends and family. A ban takes the key from every authorized Casa at once. The Owner chose this knowing it. The code does not try to hide the sharing from the services.
+
+## Alternatives
+
+- **One platform account per Casa, TorBox only.** A ban would reach one Casa, at about US$3 a month each. This was the agent's recommendation. The Owner preferred one shared key.
+- **The TorBox partner programme.** It creates an account per user under an approved plan. It needs approval and an existing user base. It is the way out if the shared key is banned.
+- **Only the Casa's own keys.** No terms problem, but every Casa would need someone to open a debrid account.
+- **Exhaust one key's files before the next key.** Simpler, but a 720p file on the first key would beat a dubbed 1080p file cached on the second.
+
+## Consequences
+
+Real-Debrid has no usable cache check, so its platform key adds a torrent to learn whether it is cached and removes it when it is not. That spends requests from a limit every authorized Casa shares. There is no cap per Casa: Operações counts opens per Casa and day, and an admin withdraws the authorization by hand.
+
+TorBox returns its link from a call that carries the key in the query. Before the TorBox client ships, a test with a real account must show that the final link does not contain the key. If it does, the link cannot go to a device.
