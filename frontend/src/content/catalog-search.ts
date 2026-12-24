@@ -3,11 +3,11 @@ import { sessionLinkSearch } from './paths'
 import { countOf, isQueueNotice, isQueueRefusal } from './gallery-search'
 
 /** What a Catálogo search field may look for: films only (Parecido com,
- * Outro filme), people only (Com, #650), or films and the entities a
+ * an import's row), titles of any kind (#3189), people only (Com, #650), or titles and the entities a
  * Declarado or Veto targets (the Pessoa's page). */
-export type CatalogScope = 'films' | 'people' | 'all'
+export type CatalogScope = 'films' | 'titles' | 'people' | 'all'
 
-const SCOPES: readonly CatalogScope[] = ['films', 'people', 'all']
+const SCOPES: readonly CatalogScope[] = ['films', 'titles', 'people', 'all']
 
 /** The search a page's `?buscar=` asks for: the text, trimmed, or
  * undefined when there is none. */

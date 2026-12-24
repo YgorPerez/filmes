@@ -166,7 +166,9 @@ function RouteScreen({
           <DiaryPage
             history={state.history}
             change={change}
-            read={nav.account.history}
+            read={(before, kinds) =>
+              nav.account.history(before, null, false, kinds)
+            }
             removeEpisode={(episode) =>
               nav.account.removeEpisode(nav.me, episode)
             }

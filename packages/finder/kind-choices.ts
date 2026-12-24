@@ -1,3 +1,10 @@
+import {
+  keepsKind,
+  type KindSides,
+  type TitleKindFields,
+  type TitleKindName,
+} from '@filmes/engine/title-word'
+import { nextTriState, type TriState } from './filter-cycle.ts'
 import { KIND_PARAM } from './filter-fields.ts'
 
 // The kinds of title Explorar includes and excludes (#3172, spec #3166 D2),
@@ -15,6 +22,9 @@ export const KIND_WORDS: Readonly<Record<GalleryKind, string>> = {
   serie: 'Séries',
   anime: 'Anime',
 }
+
+/** A list of its own (#3189) with no title of the kinds that are on. */
+export const NONE_OF_KINDS = 'Nenhum título desses tipos aqui.'
 
 /** The kinds that are on; one that is absent is neither. */
 export type KindState = Readonly<
@@ -59,6 +69,66 @@ export function kindFieldsOf(state: KindState): KindFields {
     ...(exclude && { 'sem-tipo': exclude }),
   }
 }
+
+/** Each kind as the engine names it. */
+const ENGINE_KINDS = {
+  filme: 'film',
+  serie: 'show',
+  anime: 'anime',
+} as const satisfies Record<GalleryKind, TitleKindName>
+
+/** The kinds of `source` as the engine's reads take them. */
+export function kindSides(source: Source): KindSides {
+  const state = kindStateOf(source)
+  const side = (of: 'include' | 'exclude') =>
+    kindsOn(state, of).map((kind) => ENGINE_KINDS[kind])
+  return { include: side('include'), exclude: side('exclude') }
+}
+
+/** The titles that the kinds of `source` keep. */
+export const ofKinds = <T extends TitleKindFields>(
+  titles: readonly T[],
+  source: Source,
+): readonly T[] => {
+  const sides = kindSides(source)
+  return titles.filter((title) => keepsKind(title, sides))
+}
+
+/** A kind over a list: its state, and the kinds one step along its cycle
+ * leads to. */
+export type KindChoice = {
+  readonly key: GalleryKind
+  readonly label: string
+  readonly on: boolean
+  readonly state: TriState
+  readonly next: KindFields
+}
+
+/** The kinds as three taps (#3172), the others as they are. Over a list of
+ * its own (#3189), only the ones `held` there, and any that is on. */
+export function kindRow(
+  state: KindState,
+  held?: readonly TitleKindName[],
+): KindChoice[] {
+  return GALLERY_KINDS.filter(
+    (kind) => state[kind] || !held || held.includes(ENGINE_KINDS[kind]),
+  ).map((kind) => {
+    const { [kind]: now = 'none', ...others } = state
+    const next = nextTriState(now)
+    return {
+      key: kind,
+      label: KIND_WORDS[kind],
+      on: now === 'include',
+      state: now,
+      next: kindFieldsOf(
+        next === 'none' ? others : { ...others, [kind]: next },
+      ),
+    }
+  })
+}
+
+/** Whether any kind of `source` is on. */
+export const anyKind = (source: Source) => kindSlot(source) !== 'todos'
 
 /** Only the kinds of `source`. */
 export const kindFields = (source: Source) => kindFieldsOf(kindStateOf(source))

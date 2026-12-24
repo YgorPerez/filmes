@@ -17,6 +17,8 @@ import {
 } from '#/ui/history-watch-page'
 import { PageSkeleton } from '#/ui/page-skeleton'
 import { ProfileDiary } from '#/ui/profile-diary'
+import { kindFields } from '@filmes/finder/kind-choices'
+import { kindSearch } from '#/ui/kind-row'
 import { followerIn, WHOLE } from '#/ui/profile-top'
 import { loadProfile } from '#/ui/social-queries'
 import { PublicNotFound, PublicShell } from '#/ui/shell'
@@ -105,12 +107,22 @@ function EntryRoute() {
   const { page, reactions } = Route.useLoaderData()
   const { handle } = Route.useParams()
   const search = Route.useSearch()
+  const navigate = Route.useNavigate()
   if (page === null)
     return (
       <PublicShell owner={owner} handle={handle}>
         <ProfileDiary
           handle={handle}
           asFollower={owner?.person === handle && followerIn(search)}
+          kinds={kindFields(search)}
+          go={(next) =>
+            void navigate({
+              // `como`, which no validated search names, stays.
+              search: kindSearch(next),
+              replace: true,
+              resetScroll: false,
+            })
+          }
         />
       </PublicShell>
     )

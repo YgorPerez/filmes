@@ -17,7 +17,9 @@ import { LATEST, latestDay, PROFILE_WORDS } from '@filmes/finder/profile-words'
 import type { SeenCounts } from '@filmes/finder/seen-words'
 import type { HistorySeries } from '@filmes/finder/social-views'
 import { watchPagePath } from '#/content/person-action'
-import type { HistoryCard } from '#/platform/lists'
+import { anyKind, NONE_OF_KINDS } from '@filmes/finder/kind-choices'
+import type { HistoryCard, HistoryScreenPage } from '#/platform/lists'
+import { KindRow, kindsHref, type KindCut } from './kind-row'
 import { AppLink } from './ds/button'
 import { Icon } from './ds/icons'
 import { SeenSeal } from './ds/finder-card'
@@ -38,8 +40,50 @@ export type DiaryView = {
   series?: readonly HistorySeries[]
   items: readonly HistoryCard[]
   counts: SeenCounts
+  /** The kinds worth offering over it (#3189). */
+  kinds: HistoryScreenPage['kinds']
   /** Whether a page comes after the last one read. */
   more: boolean
+}
+
+/** The pages of a Diário read so far, as one; null with none. */
+export function diaryOf(
+  pages: ReadonlyArray<HistoryScreenPage | null> = [],
+): DiaryView | null {
+  const read = pages.filter((page) => page !== null)
+  const [first] = read
+  return first === undefined
+    ? null
+    : {
+        items: read.flatMap((page) => page.items),
+        series: first.series,
+        counts: first.counts,
+        kinds: first.kinds,
+        more: read.at(-1)?.next != null,
+      }
+}
+
+/** The kinds over a Diário's posters (#3189), and what they left when it is
+ * nothing. */
+export function DiaryKinds({
+  diary,
+  kinds,
+  path,
+  go,
+}: KindCut & { diary: DiaryView; path: string }) {
+  return (
+    <>
+      <KindRow
+        kinds={kinds}
+        held={diary.kinds}
+        hrefOf={(next) => kindsHref(path, next)}
+        go={go}
+      />
+      {diary.items.length === 0 && anyKind(kinds) && (
+        <p className="text-body-m text-fg-2">{NONE_OF_KINDS}</p>
+      )}
+    </>
+  )
 }
 
 /** What a poster opens: the entry's sheet, or its page. */

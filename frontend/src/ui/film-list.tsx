@@ -1,3 +1,7 @@
+import type { FoundTitle } from '#/platform/people'
+import { kindsHeld } from '@filmes/engine/title-word'
+import { NONE_OF_KINDS, ofKinds } from '@filmes/finder/kind-choices'
+import { KindRow, kindsHref, type KindCut } from './kind-row'
 import { Checkbox } from './shadcn/checkbox'
 import { saveEdit } from '#/content/edits'
 import { listVersion, newList } from '@filmes/finder/edits'
@@ -8,7 +12,6 @@ import type {
   ListsWithFilm,
   PublicCommentJson,
   WatchedMarkPage,
-  FilmMatch,
   PanelSlider,
 } from '@filmes/engine'
 import {
@@ -110,6 +113,7 @@ import {
   filmItem,
   foundTitle,
   searchFilms,
+  searchTitles,
 } from './film-search'
 import { controlValues } from './session-actions'
 import type { SessionHouseholdChoice } from '#/platform/sessions'
@@ -415,6 +419,7 @@ function Editor({
                   name={SEARCH_FIELD}
                   label={text.add.label}
                   answer={null}
+                  search={searchTitles}
                   onPick={add}
                 />
               </Panel>
@@ -763,7 +768,9 @@ export function FilmListScreen({
   covers,
   viewer,
   reactions,
-}: {
+  kinds = {},
+  go = () => undefined,
+}: Partial<KindCut> & {
   fractions?: Record<string, number>
   list: FilmListJson
   /** Her name. */
@@ -778,6 +785,11 @@ export function FilmListScreen({
     href: `/u/${encodeURIComponent(list.owner)}#listas`,
     label: FILM_LIST.back(viewer === 'owner' ? null : name),
   })
+  // Each keeps its place in the whole Lista, whatever kinds are on (#3189).
+  const kept = new Set(ofKinds(list.items, kinds))
+  const shown = list.items
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => kept.has(item))
   return (
     <SocialPage
       wide
@@ -794,58 +806,71 @@ export function FilmListScreen({
           {FILM_LIST.emptyHint}
         </EmptyState>
       ) : (
-        // The Galeria's scale (#924): 3 posters on a phone, 4 from 560px.
-        <ol
-          className={cx(
-            'grid grid-cols-3 gap-x-3 gap-y-5 font-ui min-[560px]:grid-cols-4',
-            POSTERS,
+        <>
+          <KindRow
+            kinds={kinds}
+            held={kindsHeld(list.items)}
+            hrefOf={(next) =>
+              kindsHref(publicListPath(list.owner, list.id), next)
+            }
+            go={go}
+          />
+          {shown.length === 0 && (
+            <p className="font-ui text-body-m text-fg-2">{NONE_OF_KINDS}</p>
           )}
-        >
-          {list.items.map((item, index) => (
-            <li key={item.film} className="flex min-w-0 flex-col gap-1.5">
-              <div className="relative">
-                <ListPoster
-                  item={item}
-                  visitor={viewer === 'visitor'}
-                  src={covers[item.film]}
-                  fraction={fractions[item.film]}
-                  priority={index === 0}
-                  badge={list.ranked}
-                />
-                {list.ranked && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-1.5 left-1.5 rounded-xs bg-excluded px-1.5 py-0.5 text-caption text-on-excluded tabular-nums"
-                  >
-                    {FILM_LIST.position(index + 1)}
-                  </span>
+          {/* The Galeria's scale (#924): 3 posters on a phone, 4 from 560px. */}
+          <ol
+            className={cx(
+              'grid grid-cols-3 gap-x-3 gap-y-5 font-ui min-[560px]:grid-cols-4',
+              POSTERS,
+            )}
+          >
+            {shown.map(({ item, index }, at) => (
+              <li key={item.film} className="flex min-w-0 flex-col gap-1.5">
+                <div className="relative">
+                  <ListPoster
+                    item={item}
+                    visitor={viewer === 'visitor'}
+                    src={covers[item.film]}
+                    fraction={fractions[item.film]}
+                    priority={at === 0}
+                    badge={list.ranked}
+                  />
+                  {list.ranked && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1.5 left-1.5 rounded-xs bg-excluded px-1.5 py-0.5 text-caption text-on-excluded tabular-nums"
+                    >
+                      {FILM_LIST.position(index + 1)}
+                    </span>
+                  )}
+                </div>
+                <h2 className="text-control-s text-balance break-words">
+                  {list.ranked && (
+                    <span className="sr-only">
+                      {FILM_LIST.position(index + 1)}{' '}
+                    </span>
+                  )}
+                  {viewer === 'visitor' ? (
+                    filmYear(item)
+                  ) : (
+                    <AppLink
+                      href={titlePath(item.film, item.kind)}
+                      className="tap-target text-fg no-underline underline-offset-4 hover:underline"
+                    >
+                      {filmYear(item)}
+                    </AppLink>
+                  )}
+                </h2>
+                {item.note !== null && (
+                  <p className="text-caption text-pretty break-words whitespace-pre-line text-fg-2">
+                    {item.note}
+                  </p>
                 )}
-              </div>
-              <h2 className="text-control-s text-balance break-words">
-                {list.ranked && (
-                  <span className="sr-only">
-                    {FILM_LIST.position(index + 1)}{' '}
-                  </span>
-                )}
-                {viewer === 'visitor' ? (
-                  filmYear(item)
-                ) : (
-                  <AppLink
-                    href={filmPath(item.film)}
-                    className="tap-target text-fg no-underline underline-offset-4 hover:underline"
-                  >
-                    {filmYear(item)}
-                  </AppLink>
-                )}
-              </h2>
-              {item.note !== null && (
-                <p className="text-caption text-pretty break-words whitespace-pre-line text-fg-2">
-                  {item.note}
-                </p>
-              )}
-            </li>
-          ))}
-        </ol>
+              </li>
+            ))}
+          </ol>
+        </>
       )}
       {reactions && <div className="max-w-page">{reactions}</div>}
     </SocialPage>
@@ -883,7 +908,7 @@ function ListPoster({
   // The title below is the link a screen reader hears.
   return (
     <AppLink
-      href={filmPath(item.film)}
+      href={titlePath(item.film, item.kind)}
       tabIndex={-1}
       aria-hidden="true"
       className="block"
@@ -1754,7 +1779,7 @@ function Suggestion({
 /** The Catálogo search for this film: the combobox (#924), then the film
  * picked with its "É este". */
 function FindInCatalog({ item, title }: { item: QueueEntry; title: string }) {
-  const [picked, setPicked] = useState<FilmMatch | null>(null)
+  const [picked, setPicked] = useState<FoundTitle | null>(null)
   return (
     <search
       aria-label={QUEUE.searchLabel(title)}
@@ -1778,7 +1803,7 @@ function FindInCatalog({ item, title }: { item: QueueEntry; title: string }) {
 }
 
 /** A film found, with "É este". */
-function FoundFilm({ item, film }: { item: QueueEntry; film: FilmMatch }) {
+function FoundFilm({ item, film }: { item: QueueEntry; film: FoundTitle }) {
   const covers = useSearchCovers([film.id])
   const label = QUEUE.item(foundTitle(film).title, film.year)
   const directors = film.directors.join(', ')

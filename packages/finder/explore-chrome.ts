@@ -30,10 +30,8 @@ import {
 } from './filter-query.ts'
 import { EXPLORE_WORDS } from './explore-words.ts'
 import {
-  GALLERY_KINDS,
-  KIND_WORDS,
   kindFields,
-  kindFieldsOf,
+  kindRow,
   kindStateOf,
   type KindState,
 } from './kind-choices.ts'
@@ -708,22 +706,15 @@ export const kindChoices = (
   search: GallerySearch,
   kinds: KindState = kindStateOf(search),
 ): ExploreChoice[] =>
-  GALLERY_KINDS.map((kind) => {
-    const { [kind]: state = 'none', ...others } = kinds
-    const next = nextTriState(state)
-    return {
-      key: kind,
-      label: KIND_WORDS[kind],
-      on: state === 'include',
-      state,
-      next: gallerySearch({
-        ...search,
-        tipo: undefined,
-        'sem-tipo': undefined,
-        ...kindFieldsOf(next === 'none' ? others : { ...others, [kind]: next }),
-      }),
-    }
-  })
+  kindRow(kinds).map((choice) => ({
+    ...choice,
+    next: gallerySearch({
+      ...search,
+      tipo: undefined,
+      'sem-tipo': undefined,
+      ...choice.next,
+    }),
+  }))
 
 /** Lançamentos and Chegou as Destaques (#2715): each leads to Explorar
  * with its list, and a second tap back to the plain one. Chegou only when

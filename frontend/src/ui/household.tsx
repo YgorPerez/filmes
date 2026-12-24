@@ -373,7 +373,7 @@ function AddForm({ household }: { household: string }) {
     >
       {(busy) => (
         <>
-          <TargetField name="filme" label={COLLECTION.film} scope="films" />
+          <TargetField name="filme" label={COLLECTION.film} scope="titles" />
           {/* The format and the button on one row (#1461): they wrap
               only where the row is too narrow for both. */}
           <div className="flex flex-wrap items-end justify-between gap-2.5">
@@ -770,7 +770,7 @@ function HouseholdListAddForm({
           <TargetField
             name="filme"
             label={t.film}
-            scope="films"
+            scope="titles"
             describe={describe}
             onPick={(target) => setPicked(target !== null)}
           />

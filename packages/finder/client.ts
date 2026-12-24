@@ -1,3 +1,4 @@
+import type { KindFields } from './kind-choices.ts'
 import type { HouseholdHome } from './household-page.ts'
 import { shownSessions } from './home-sessions.ts'
 import { personalClient, type SessionListed } from './personal.ts'
@@ -886,11 +887,17 @@ export function finderClient(request: Request) {
       return page
     },
     /** The page of her Diário after `before`; the first without it. */
-    async diary(person: string, before?: string | null, personal = true) {
+    async diary(
+      person: string,
+      before?: string | null,
+      personal = true,
+      kinds?: KindFields,
+    ) {
       const page = (await request('diario', {
         person,
         ...(personal && { personal }),
         ...(before && { before }),
+        ...kinds,
       })) as HistoryView
       if (!Array.isArray(page?.items)) throw new Error('Invalid diary response')
       return page

@@ -1,3 +1,4 @@
+import { kindSides } from '@filmes/finder/kind-choices'
 import { finderImport } from './finder-import'
 import { randomBytes } from 'node:crypto'
 import {
@@ -324,7 +325,8 @@ export const TV_SOCIAL = {
     return answer(history) ?? json({ profile, history })
   },
   /** A page of her Diário after `before`, or, with `entry`, the edit or the removal of one (#2983). */
-  diario: async (engine, token, { person, personal, before, entry }) => {
+  diario: async (engine, token, body) => {
+    const { person, personal, before, entry } = body
     const shown = await shownProfile(engine, token, person)
     if (typeof shown !== 'string') return shown
     if (entry !== undefined)
@@ -333,7 +335,15 @@ export const TV_SOCIAL = {
         : invalid()
     if (!isDiaryCursor(before)) return invalid()
     const as = personal === true ? 'self' : 'follower'
-    const page = await historyPage(engine, shown, shown, before, as, true)
+    const page = await historyPage(
+      engine,
+      shown,
+      shown,
+      before,
+      as,
+      true,
+      kindSides(body),
+    )
     return answer(page) ?? json(page)
   },
   amigos: friends,

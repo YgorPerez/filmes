@@ -72,15 +72,22 @@ export {
   SEARCH_LIMIT_MAX,
   SEARCH_MIN_LENGTH,
   searchCatalog,
+  searchTitles,
   type CatalogSearch,
   type CatalogSearchRequest,
   type EntityMatch,
   type FilmMatch,
   type FilmRef,
   type ShowMatch,
+  type TitleMatch,
+  type TitleSearch,
   type SearchKind,
 } from './catalog/search.ts'
-export { titleWord, type TitleKindFields } from './catalog/title-word.ts'
+export {
+  titleWord,
+  type KindSides,
+  type TitleKindFields,
+} from './catalog/title-word.ts'
 export type { TitleKindMark } from './catalog/title-kind.ts'
 export {
   searchFilterItems,

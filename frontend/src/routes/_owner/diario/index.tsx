@@ -1,9 +1,11 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { kindFields, type KindFields } from '@filmes/finder/kind-choices'
 import { filmParam } from '#/content/catalog-search'
 import { isHistoryNotice } from '#/content/person-action'
 import { FILM_RATING_ID } from '#/content/paths'
 import { DiaryScreen } from '#/ui/diary'
-import { useListPages, myHistoryQuery } from '#/ui/social-queries'
+import { diaryOf } from '#/ui/diary-grid'
+import { useKeptListPages, myHistoryQuery } from '#/ui/social-queries'
 import { pendingShape } from '#/ui/page-pending'
 
 // Her Diário (#2983, map #2937 D31): every watch, newest first by the day, from every source, a page of the engine's
@@ -19,8 +21,10 @@ export const Route = createFileRoute('/_owner/diario/')({
       statusCode: 301,
     })
   },
-  loader: async ({ context }) => {
-    await context.queryClient.ensureInfiniteQueryData(myHistoryQuery())
+  loader: async ({ context, location }) => {
+    await context.queryClient.ensureInfiniteQueryData(
+      myHistoryQuery(kindFields(location.search)),
+    )
   },
   component: DiaryRoute,
   pendingComponent: pendingShape('grid'),
@@ -28,33 +32,25 @@ export const Route = createFileRoute('/_owner/diario/')({
 
 function DiaryRoute() {
   // Read here, not in a `validateSearch`: the entry chunk would carry it.
-  const { feito } = Route.useSearch() as { feito?: unknown }
+  const search: { feito?: unknown } = Route.useSearch()
+  const { feito } = search
+  const kinds = kindFields(search)
   const { queryClient } = Route.useRouteContext()
   const navigate = Route.useNavigate()
-  const query = myHistoryQuery()
-  const list = useListPages(query)
-  const first = list.pages[0] ?? null
-  const read = list.pages.filter((page) => page !== null)
-  const diary =
-    first === null
-      ? null
-      : {
-          items: read.flatMap((page) => page.items),
-          series: first.series,
-          counts: first.counts,
-          more: read.at(-1)?.next != null,
-        }
+  const { list } = useKeptListPages(myHistoryQuery(kinds))
+  const goTo = (next: KindFields) =>
+    void navigate({ search: next, replace: true, resetScroll: false })
   return (
     <DiaryScreen
-      diary={diary}
+      diary={diaryOf(list?.pages)}
+      kinds={kinds}
+      go={goTo}
       notice={isHistoryNotice(feito) ? feito : undefined}
-      more={list}
+      more={list ?? undefined}
       onPosted={() =>
-        void queryClient.invalidateQueries({ queryKey: query.queryKey })
+        void queryClient.invalidateQueries({ queryKey: ['historico'] })
       }
-      onNoticeSeen={() =>
-        void navigate({ search: {}, replace: true, resetScroll: false })
-      }
+      onNoticeSeen={() => goTo(kinds)}
     />
   )
 }

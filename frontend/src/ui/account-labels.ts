@@ -681,7 +681,6 @@ export const PERSON = {
   groupsLabel: 'ou um grupo',
   targetChip: (label: string, kind: string) => `${label} · ${kind}`,
   film: 'Filme',
-  filmKind: 'filme',
   clearTarget: (label: string) => `Trocar ${label}`,
   reaction: 'Reação',
   noReaction: 'só menciona',

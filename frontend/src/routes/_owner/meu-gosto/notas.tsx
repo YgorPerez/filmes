@@ -27,7 +27,7 @@ export const Route = createFileRoute('/_owner/meu-gosto/notas')({
   loader: async ({ deps }) => {
     const [queue, search, picked] = await Promise.all([
       readRatingQueue(),
-      searchFor(deps.buscar, 'films'),
+      searchFor(deps.buscar, 'titles'),
       // "Mudar" on Meu gosto opens a film no search found (#274).
       deps.filme ? readFilmCard({ data: { id: deps.filme } }) : null,
     ])

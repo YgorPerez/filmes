@@ -1480,6 +1480,7 @@ const refusedIn = (
       minimums: r.weights,
       names: yield* allNames(r.db),
       catalog: r.weights.catalog,
+      kind: r.options.kind ?? 'film',
     }
     for (const [id, people] of nominated) {
       const cause = removed.get(id)

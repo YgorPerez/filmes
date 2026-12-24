@@ -300,13 +300,16 @@ export const LIST: FilmListJson = {
     {
       film: 'tt9000101',
       title: 'O Farol de Areia',
+      kind: 'film',
       year: 2012,
       note: 'O primeiro, sempre.',
     },
-    { film: 'tt9000301', title: 'Cais', year: 2008, note: null },
+    { film: 'tt9000301', title: 'Cais', kind: 'film', year: 2008, note: null },
     {
       film: 'tt9000601',
       title: 'Milagres de Domingo',
+      kind: 'show',
+      anime: true,
       year: 2019,
       note: null,
     },
