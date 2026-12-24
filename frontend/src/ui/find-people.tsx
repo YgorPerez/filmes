@@ -2,7 +2,6 @@ import {
   FIND_PEOPLE,
   MAX_LETTERS,
   sharedWith,
-  suggests,
   typing,
 } from '@filmes/finder/find-people'
 import type { ProfileSearchView } from '@filmes/finder/social-views'
@@ -140,8 +139,7 @@ function Suggestions({
   )
 }
 
-/** The suggestions over the Feed, while she follows few. Following from here
- * does not take them away: they are counted as she arrives. */
+/** The suggestions over the Feed, while she follows few (`suggests`). */
 export function FeedSuggestions({
   view,
   onFollow,
@@ -149,12 +147,11 @@ export function FeedSuggestions({
   view: ProfileSearchView
   onFollow: OnFollow
 }) {
-  const [shown] = useState(() => suggests(view))
-  return shown ? (
+  return (
     <div className="pt-2 pb-4">
       <Suggestions view={view} onFollow={onFollow} />
     </div>
-  ) : null
+  )
 }
 
 /** Someone to follow: her name to her Perfil, and Seguir beside it. */

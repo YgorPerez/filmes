@@ -1,10 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
-import type { ReactNode } from 'react'
-import { FIND_PEOPLE } from '@filmes/finder/find-people'
+import { lazy, useState, type ReactNode } from 'react'
+import { FIND_PEOPLE, suggests } from '@filmes/finder/find-people'
 import { profileQueryText } from '#/content/owner'
 import { FeedList, FriendsTabs, WriteupsList, type FriendsTab } from '#/ui/feed'
 import { pendingShape } from '#/ui/page-pending'
-import { FeedSuggestions, FindPeopleScreen } from '#/ui/find-people'
 import { WRITEUPS } from '#/ui/social-labels'
 import { TAB_LANDINGS } from '#/ui/tab-landings'
 import {
@@ -18,6 +17,19 @@ import {
 } from '#/ui/social-queries'
 import { FriendsLanding } from '#/ui/feed'
 import { noindexHead } from '#/ui/route-head'
+
+// Adicionar loads on its page, or with suggestions to show (#3200): the plain
+// Amigos keeps within its network budget.
+const FindPeopleScreen = import.meta.env.SSR
+  ? (await import('#/ui/find-people')).FindPeopleScreen
+  : lazy(async () => ({
+      default: (await import('#/ui/find-people')).FindPeopleScreen,
+    }))
+const FeedSuggestions = import.meta.env.SSR
+  ? (await import('#/ui/find-people')).FeedSuggestions
+  : lazy(async () => ({
+      default: (await import('#/ui/find-people')).FeedSuggestions,
+    }))
 
 // Amigos (#987) opens on the Feed (#1456, #1976): Seguindo, the Feed, and
 // Resenhas (`?aba=resenhas`, #1680). Her follows, the Pessoas and Bloqueados
@@ -99,9 +111,11 @@ function Feed() {
   const { page, list } = useFeedPages()
   const { view } = usePeople('')
   const onFollow = useFollowed()
+  // Counted as she arrives: following from here does not take them away.
+  const [few] = useState(() => view !== null && suggests(view))
   return (
     <>
-      {view && <FeedSuggestions view={view} onFollow={onFollow} />}
+      {few && view && <FeedSuggestions view={view} onFollow={onFollow} />}
       <FeedList page={page} more={list} onHeart={useHearted()} />
     </>
   )
