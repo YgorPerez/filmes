@@ -86,7 +86,7 @@ export const Roles: Story = {
   },
 }
 
-/** TMDB has none of them: a title left out would be asked again. */
+/** Each title is read and has no poster: one missing from the answer was not read, and is asked again. */
 const askCovers = fn(async (films: readonly string[]) =>
   Object.fromEntries(films.map((film) => [film, null])),
 )

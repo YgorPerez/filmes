@@ -637,8 +637,8 @@ export const claimKeeperSearch = (search: Record<string, unknown>) => ({
 })
 
 /** Why the login did not claim: the engine's reasons, in the page's words. `notas`: her own Pessoa has Notas; `email`:
- * another Pessoa has the Google e-mail. */
-const CLAIM_REFUSALS = ['notas', 'email'] as const
+ * another Pessoa has the Google e-mail; `mudou`: another claim of hers went first. */
+const CLAIM_REFUSALS = ['notas', 'email', 'mudou'] as const
 export type ClaimRefusal = (typeof CLAIM_REFUSALS)[number]
 
 export const claimSearch = (search: Record<string, unknown>) => ({

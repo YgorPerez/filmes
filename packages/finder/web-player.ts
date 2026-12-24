@@ -45,7 +45,7 @@ import {
   type ConvertedFile,
 } from './converted-file'
 import { extensionVersion, neutralLink, offersExtension } from './extension'
-import { convertedPictures } from './picture-conversion'
+import { convertedPictures, DOLBY_VISION } from './picture-conversion'
 import { browserStorage, readMaxQuality } from './settings'
 import { forgetLink, keepLink, keptLink, type KeptSource } from './kept-links'
 import { browserTimers, Exhausted, raceSources } from './source-race'
@@ -59,7 +59,9 @@ import {
   browserContext,
   onWifi,
   outcomeAttempt,
+  playTimer,
   type OutcomeAttempt,
+  type PlayEnd,
   watchConnection,
 } from './playback-outcome'
 import {
@@ -990,7 +992,8 @@ async function post(
             }),
       }),
       signal,
-      keepalive: action === 'posicao',
+      // Both are sent on the way out of the page.
+      keepalive: action === 'posicao' || action === 'desfecho',
     },
   ).catch((error: unknown) => {
     trace?.(
@@ -1664,7 +1667,8 @@ function useSource(
   /** The Relatório de falha of a play that ended without a film (#2924).
    * Nothing about a file or link of her own ever leaves. */
   function reportFailed(failed: Failure, chosen?: number) {
-    if (failed.terms || failed.refused) return
+    if (failed.terms || failed.refused) return timer.drop()
+    endPlay('failed')
     tell(failed.code ?? lastMedia.current, { status: failed.status }, chosen)
   }
   /** This play as it is now, `code` being what went wrong. */
@@ -1747,7 +1751,27 @@ function useSource(
     props.profile.maxResolution,
   )
   const [trace] = useState(playbackTrace)
-  const engine = useLocalEngine(props, trace.note)
+  /** This play from the tap to its first frame, its failure or her leaving
+   * (#3236). */
+  const [timer] = useState(playTimer)
+  function endPlay(stage: PlayEnd) {
+    const play = timer.end(stage)
+    const context = browserContext()
+    if (!play || !context) return
+    const report = { client: 'site', context, ...play }
+    void post(props, 'desfecho', report).catch(() => undefined)
+  }
+  const leavePlay = useEffectEvent(() => endPlay('left'))
+  useEffect(() => {
+    // Leaving the site unmounts nothing.
+    const leave = () => leavePlay()
+    window.addEventListener('pagehide', leave)
+    return () => {
+      window.removeEventListener('pagehide', leave)
+      leave()
+    }
+  }, [])
+  const engine = useLocalEngine(props, trace.note, timer.mark)
   /** When this play began, and the file shown for it until it plays or
    * fails: reported once to the anonymous aggregates (#2576). */
   const began = useRef(0)
@@ -1880,6 +1904,7 @@ function useSource(
       setRecovering('')
       return
     }
+    endPlay('left')
     if (!choose) {
       failedFiles.current.clear()
       links.current = []
@@ -1922,6 +1947,16 @@ function useSource(
             : 'automatic',
       format: chosen.container,
     })
+    if (chosen.supplied) timer.drop()
+    timer.via(
+      replaying.current
+        ? 'kept'
+        : chosen.linkId
+          ? 'debrid'
+          : chosen.local
+            ? 'torrent'
+            : 'none',
+    )
     if (attempt.current?.fileId !== chosen.fileId) {
       const next = outcomeAttempt(chosen)
       attempt.current = next && { ...next, began: began.current }
@@ -2138,6 +2173,8 @@ function useSource(
     } catch {
       if (version !== revision.current) return
       held.current = { chosen, quality }
+      // From here the wait is hers.
+      timer.drop()
       setFailure({
         mediaFailed: false,
         position: true,
@@ -2149,7 +2186,8 @@ function useSource(
   }
   /** Playing from the kept link (#2889), and no frame showed yet. */
   const replaying = useRef(false)
-  const [again, setAgain] = useState(0)
+  /** Between a kept link that did not play and the search that follows. */
+  const [again, setAgain] = useState(false)
   /** The kept link does not play: the title is searched for as if it had
    * never been kept, its file included. */
   function leaveReplay(failed?: Source) {
@@ -2161,7 +2199,7 @@ function useSource(
     revision.current++
     attempt.current = undefined
     setSource(undefined)
-    setAgain((n) => n + 1)
+    setAgain(true)
   }
   function replay(
     kept: KeptSource,
@@ -2260,6 +2298,8 @@ function useSource(
     setLanguageInApp(undefined)
     setEndSearch(undefined)
     began.current = performance.now()
+    // A switch from one that plays is no wait for a first frame.
+    if ((!source || failure) && !mediaFailed) timer.start()
     if (mode !== 'others') setAudioResults(restrictions(source))
     setSelectedLanguage(requestedAudio)
     setSelectedSource(manual ? from + 1 : undefined)
@@ -2321,6 +2361,7 @@ function useSource(
       requestedAudio,
       avoidAudio: avoided.current,
       listed: (found: Listing) => {
+        timer.mark('list')
         listed.current = {
           sourceDetails: found.sourceDetails ?? listed.current.sourceDetails,
           originalAudio: found.originalAudio ?? listed.current.originalAudio,
@@ -2363,6 +2404,7 @@ function useSource(
     )
       return replay(kept, quality, version, recovery)
     setPending(true)
+    setAgain(false)
     setFailure(undefined)
     held.current = undefined
     if (failure?.mediaFailed) setSource(undefined)
@@ -2940,14 +2982,16 @@ function useSource(
     }
     if (version !== revision.current) return
     stalled.current = 0
-    setRecovering('')
     setLooking(undefined)
     for (const file of chosen.rejectedFiles ?? []) failedFiles.current.add(file)
     if (validate) {
       setReplacement(undefined)
       show(chosen, quality, false, requestedAudio)
     } else await resume(chosen, quality, version)
-    if (version === revision.current) setPending(false)
+    if (version !== revision.current) return
+    // Until the new source shows: the wait it ends is still on (#3237).
+    setRecovering('')
+    setPending(false)
   }
   /** After a failed read: "Tentar de novo" reads it again, "Começar do
    * início" plays from 0 and saves no position in this play. */
@@ -3080,7 +3124,7 @@ function useSource(
         : audioResults,
     replacement,
     source,
-    pending,
+    pending: pending || again,
     failure,
     torrents,
     /** Puts a failure away with nothing tried: she declined the terms. */
@@ -3096,6 +3140,8 @@ function useSource(
     maxResolution,
     stalledVideo,
     note: trace.note,
+    reached: timer.mark,
+    awaitingTap: () => endPlay('awaitingTap'),
     tell,
     wantedAudio,
     recovering,
@@ -3117,6 +3163,7 @@ function useSource(
       if (!pending) setRecovering('')
       setTorrents(undefined)
       if (attempt.current?.fileId === source?.fileId) report(true)
+      endPlay('firstFrame')
       if (!pending) seekPreferred()
     },
   }
@@ -3201,7 +3248,7 @@ const besideMotor = ({ remux }: LocalService) => ({
  * torrent for a Casa without Real-Debrid, or a remux for a file the browser
  * cannot open (#1940). Nothing listening is asked again on the next play, so
  * an engine installed meanwhile is found. */
-function useEngineService() {
+function useEngineService(reached: Reached) {
   const service = useRef<Promise<LocalService | null>>(null)
   const opened = useRef(new Map<string, () => void>())
   useEffect(() => {
@@ -3250,7 +3297,7 @@ function useEngineService() {
   /** A torrent in this browser (#2573), its peers kept, as an engine's
    * source is, until a replacement plays or she leaves. */
   async function openBrowser(torrent: BrowserTorrent, signal: AbortSignal) {
-    const played = await openBrowserTorrent(torrent, signal)
+    const played = await openBrowserTorrent(torrent, signal, reached)
     if (signal.aborted) {
       played.close()
       signal.throwIfAborted()
@@ -3319,6 +3366,7 @@ const DECODED: [name: string, type: string, kind: 'video' | 'audio'][] = [
   ['H.264', 'video/mp4; codecs="avc1.640028"', 'video'],
   ['HEVC', 'video/mp4; codecs="hvc1.1.6.L120.90"', 'video'],
   ['AV1', 'video/mp4; codecs="av01.0.08M.08"', 'video'],
+  ['DV', `video/mp4; codecs="${DOLBY_VISION}"`, 'video'],
   ['AC-3', 'audio/mp4; codecs="ac-3"', 'audio'],
   ['E-AC-3', 'audio/mp4; codecs="ec-3"', 'audio'],
 ]
@@ -3333,6 +3381,9 @@ function browserCapabilities() {
   const video = of('video')
   const audio = of('audio')
   if (typeof MediaSource === 'undefined') return { video, audio }
+  // A Real-Debrid link nobody can read goes to the browser's own decoder,
+  // which shows some Dolby Vision in the wrong colours (#3160).
+  const blind = extensionVersion() === undefined && video.includes('HEVC')
   return {
     video,
     audio,
@@ -3342,7 +3393,9 @@ function browserCapabilities() {
     // the page does it (#3116).
     convertLinks: extensionVersion() !== undefined || !converterRests(),
     // The picture too, where it has the threads for it (#2878).
-    convertVideo: convertedPictures().filter((codec) => !video.includes(codec)),
+    convertVideo: convertedPictures().filter(
+      (codec) => !video.includes(codec) && !(blind && codec === 'DV'),
+    ),
     convertAudio:
       typeof AudioEncoder === 'undefined'
         ? []
@@ -3353,6 +3406,8 @@ function browserCapabilities() {
 }
 
 type Note = (step: Omit<FailureStep, 'ago'>) => void
+/** Told of a play's stages (#3236). */
+type Reached = ReturnType<typeof playTimer>['mark']
 
 /** The converted version of a Real-Debrid download, asked for once; a failure
  * is asked again. */
@@ -3402,8 +3457,8 @@ function conversion(
 /** The source to play from `from` on: from the server, as the browser plays
  * it or through the engine's remux; or, once the Casa turned out to play
  * only torrents and this computer has an engine, a torrent in it. */
-function useLocalEngine(props: FilmPlayerProps, note: Note) {
-  const engine = useEngineService()
+function useLocalEngine(props: FilmPlayerProps, note: Note, reached: Reached) {
+  const engine = useEngineService(reached)
   const torrentOnly = useRef(false)
   const motor = useRef<ReturnType<typeof besideMotor>>(undefined)
   // Fixed for the play: the server numbers the sources in this order.
@@ -3664,6 +3719,8 @@ function useLocalEngine(props: FilmPlayerProps, note: Note) {
         { torrent: chosen.torrent },
         recovery.signal,
       )
+      // The Motor answers once a peer gave it the list of files.
+      reached('firstPeer')
       return ownPlay(chosen, url)
     } catch (error) {
       recovery.signal.throwIfAborted()
@@ -4021,8 +4078,15 @@ export function usePlayer(
     },
     () => current.current?.error?.code,
   )
-  const { found, stalledVideo, languageInApp, tell, wantedAudio, ...shared } =
-    controls
+  const {
+    found,
+    stalledVideo,
+    languageInApp,
+    tell,
+    wantedAudio,
+    reached,
+    ...shared
+  } = controls
   const { note } = controls
   const [line, setLine] = useState<{ left?: string; closed?: boolean }>({})
   // Closing the line says no to it in the next plays; Voz here still has it.
@@ -4197,10 +4261,16 @@ export function usePlayer(
         persist()
       }
       const retry = () => save(video)
+      const opened = () => reached('firstBytes')
+      const ready = () => reached('playerReady')
+      video.addEventListener('loadedmetadata', opened)
+      video.addEventListener('canplay', ready)
       window.addEventListener('beforeunload', exit)
       window.addEventListener('pagehide', exit)
       window.addEventListener('online', retry)
       return () => {
+        video.removeEventListener('loadedmetadata', opened)
+        video.removeEventListener('canplay', ready)
         window.removeEventListener('beforeunload', exit)
         window.removeEventListener('pagehide', exit)
         window.removeEventListener('online', retry)
@@ -4211,7 +4281,7 @@ export function usePlayer(
         detach()
       }
     },
-    [profile, save, key, fileId, initialTracks],
+    [profile, save, key, fileId, initialTracks, reached],
   )
   const original = shown?.originalAudio?.join()
   /** The file has her language and only another of its tracks plays here:
@@ -4329,7 +4399,12 @@ export function usePlayer(
       note({ step: 'link', reason: 'opened' })
       resuming.current = position.current
       video.currentTime = position.current
-      if (resume.current) void video.play().catch(() => video.focus())
+      if (!resume.current) return
+      void video.play().catch((error: unknown) => {
+        video.focus()
+        if ((error as Error).name === 'NotAllowedError')
+          whenReady(video, controls.awaitingTap)
+      })
     },
     ended,
     end(video: HTMLVideoElement) {
@@ -4352,6 +4427,15 @@ export function usePlayer(
     subtitleDelay,
     subtitleSync,
   }
+}
+
+/** `then`, once `video` has enough to start, unless it started meanwhile. */
+function whenReady(video: HTMLVideoElement, then: () => void) {
+  if (video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return then()
+  const ready = () => {
+    if (video.paused) then()
+  }
+  video.addEventListener('canplay', ready, { once: true })
 }
 
 export function useViewing(props: FilmPlayerProps) {

@@ -5,6 +5,7 @@ import {
   withPosters,
 } from './favorites'
 import type { FavoriteAsk } from '@filmes/finder/favorites'
+import { forgetGoneHouseholds } from '../../server/subtitles/index'
 import { tasteView } from './taste-view'
 import { titleCards, type CardSource } from './title-cards'
 import type { TitleCard } from '@filmes/finder/title-card'
@@ -1295,7 +1296,10 @@ function changeFile(
     case 'revoke':
       return access(run, by, action)
     case 'delete':
-      return map(run(personDelete(by)), (): PersonNotice => 'removida')
+      return map(run(personDelete(by)), ({ households }): PersonNotice => {
+        forgetGoneHouseholds(households)
+        return 'removida'
+      })
     case 'dropKeeper':
       return map(
         run(removeKeeper({ person: by.person, keeper: action.keeper })),
