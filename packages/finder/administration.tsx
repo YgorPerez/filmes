@@ -267,7 +267,7 @@ export type AccessStatus = {
   configuredOn?: string
   /** The password can be shown (#3205): to her on her own Conta only. */
   password?: true
-  /** The day its Link da Casa stops; absent without one. */
+  /** The last day its Link da Casa works; absent without one. */
   linkUntil?: string
 }
 

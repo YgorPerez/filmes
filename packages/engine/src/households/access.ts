@@ -25,7 +25,7 @@ export interface HouseholdAccessStatus {
   /** The password can be shown (`readHouseholdPassword`); absent for one
    * saved before #3205, which has to be saved again. */
   readonly password?: true
-  /** `YYYY-MM-DD`, the day its Link da Casa stops; absent without one. */
+  /** `YYYY-MM-DD`, the first day its Link da Casa no longer works; absent without one. */
   readonly linkUntil?: string
 }
 

@@ -673,7 +673,7 @@ export function useTitleSearch(
 
 /** The words of the page's kind: films, Séries de TV (#531), or titles
  * where the kinds on mix both (#2713, #3172). */
-const wordsOf = (search: GallerySearch) => {
+export const titleWords = (search: GallerySearch) => {
   const kind = singleKind(search)
   if (kind === 'serie')
     return {
@@ -848,7 +848,7 @@ function Empty({
   stopped: boolean
   go?: (next: GallerySearch) => void
 }) {
-  const words = wordsOf(search)
+  const words = titleWords(search)
   // A search with filters on, nothing left: the search alone (#1478).
   const searched = search.q !== undefined && filtersOn(search) > 0 && !stopped
   // With no filter to drop, what leaves nothing is the kinds (#3172).
@@ -988,7 +988,7 @@ type ResultsProps = {
 function Results({ gallery, search, go, more }: ResultsProps) {
   const [focusOn, setFocusOn] = useState<number | null>(null)
   const stopped = gallery.streaming?.stopped === true
-  const words = wordsOf(search)
+  const words = titleWords(search)
   // Scrolling asks for the next page, but not past a streaming page that
   // stopped at the reach (each looks up 200 films), nor again after one
   // that failed: those wait for the button.
@@ -1302,7 +1302,7 @@ export function GalleryScreen({
       >
         <div className="flex flex-col gap-3 min-[560px]:gap-4">
           {pending ? (
-            <PendingResults label={wordsOf(search).list} />
+            <PendingResults label={titleWords(search).list} />
           ) : (
             <Results
               gallery={gallery}

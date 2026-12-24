@@ -3,6 +3,7 @@ import { accountZip } from './account-zip'
 import { personCsv } from './person-csv'
 import { randomBytes } from 'node:crypto'
 import {
+  addDays,
   addToCollection,
   addToHouseholdList,
   removeFromCollection,
@@ -240,7 +241,7 @@ export function sharedAccess(
       ...(identifier && { identifier }),
       ...(configuredOn && { configuredOn: shortDate(configuredOn) }),
       ...(password && { password }),
-      ...(linkUntil && { linkUntil: shortDate(linkUntil) }),
+      ...(linkUntil && { linkUntil: shortDate(addDays(linkUntil, -1)) }),
     },
   }
 }

@@ -389,8 +389,8 @@ export const FEEDBACK = {
      * the form counts (#1074), so her Nota goes. `film` is the film she
      * rated, when the shelf has it; `chosen`, what the form records. */
     dropsTheirOwn: TELL.dropsTheirOwn,
-    /** What the form records when no title is at hand: "outro filme". */
-    anotherFilm: 'outro filme',
+    /** What the form records when no title is at hand: "outro título". */
+    anotherFilm: 'outro título',
     ratingLabel: (name: string) => `Nota de ${name}`,
     reports: 'Relato',
     comment: 'Comentário',

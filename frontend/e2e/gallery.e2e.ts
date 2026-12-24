@@ -663,7 +663,9 @@ test('the rating mode writes five Notas in one Pronto', async ({
   await expect(
     page.getByText('Mais 20 notas e a gente começa a acertar'),
   ).toBeVisible()
-  const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
+  const buttons = page
+    .getByRole('list', { name: 'Títulos' })
+    .getByRole('button')
   const titles: string[] = []
   // Tapped before the page hydrates, a poster does nothing: tap again.
   for (const [i, key] of ['4', '3', '5', '2', '1'].entries()) {
@@ -841,7 +843,9 @@ test('the rating mode asks before a tab takes the draft away', async ({
   await addPerson(name)
   await loginAsBruno(page)
   await page.goto(`/galeria/avaliar?pessoa=${slug}`)
-  const buttons = page.getByRole('list', { name: 'Filmes' }).getByRole('button')
+  const buttons = page
+    .getByRole('list', { name: 'Títulos' })
+    .getByRole('button')
   const strip = page.getByRole('dialog', { name: /^Nota de / })
   await expect(async () => {
     await buttons.nth(1).click()
