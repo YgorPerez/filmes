@@ -11,6 +11,8 @@ import { HomeDownloads } from './home-downloads'
 import { homePlace } from './home-place'
 import type { HomeSession, HomeSessions } from './home-sessions'
 import { PageSkeleton } from './page-skeleton'
+import { withoutContinue } from './home'
+import { REMOVE_CONTINUE } from './remove-continue'
 import type { Film } from './screens'
 import { evenCards } from './story-cards'
 import { FULL_SHELF } from './story-films'
@@ -80,7 +82,7 @@ function Inicio({
   sessions?: Partial<HomeSessions>
 } & Pick<
   ComponentProps<typeof Catalog>,
-  'dismissInvitation' | 'marks' | 'notice' | 'saved'
+  'dismissInvitation' | 'marks' | 'notice' | 'remove' | 'saved'
 >) {
   const [listed, list] = useState(false)
   const [place] = useState(homePlace)
@@ -350,6 +352,37 @@ function endsWithSession({ canvasElement }: Room) {
   canvasElement
     .querySelector('[aria-label^="Ver: Sessão"]')
     ?.scrollIntoView({ block: 'end' })
+}
+
+/** Continuar assistindo, whose cards' sheet takes a title out (#3464). */
+function Continuing({ television }: { television: boolean }) {
+  const [shelf, setShelf] = useState(SHELF)
+  return (
+    <Inicio
+      television={television}
+      shelf={shelf}
+      remove={({ id }) => setShelf((now) => withoutContinue(now, id))}
+    />
+  )
+}
+
+export const PhoneRemoveContinue = {
+  ...phone,
+  render: () => <Continuing television={false} />,
+  play: async ({ canvasElement }: Room) => {
+    const { id } = SHELF.unfinished![0]!
+    const card = () =>
+      canvasElement.querySelector<HTMLElement>(`[data-testid="poster/0/${id}"]`)
+    if (!card()) throw new Error('No title to continue')
+    buttonOf(card()!.parentElement!, 'Opções').click()
+    const sheet = () =>
+      [...document.querySelectorAll<HTMLElement>('[role="button"]')].find(
+        (node) => node.textContent === REMOVE_CONTINUE.remove,
+      )
+    await until('removal in the sheet', () => !!sheet())
+    sheet()!.click()
+    await until('shelf without the title', () => !card() && !sheet())
+  },
 }
 
 export const PhoneToTell = {

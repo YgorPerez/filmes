@@ -35,7 +35,9 @@ import {
   returnToShelf,
   homeRows,
   trailerStart,
+  withoutContinue,
 } from './home.ts'
+import { phoneAction } from './client.ts'
 
 void test('Explorar opens on its cards on the phone, and Buscar on the keyboard', () => {
   assert.equal(searchEntry({ filters: {}, query: '' }, false), 'field')
@@ -234,6 +236,26 @@ void test('film thresholds, dismissal and episode progress apply across poster r
   assert.deepEqual(
     rows[1]?.films.map((f) => cardInfo(f).percent),
     [2, 3, 95, 96, 0, 50],
+  )
+})
+
+void test('a title she removed leaves Continuar assistindo and starts over', () => {
+  const card = { title: 'Cais', position: 50, lengthMs: 100 }
+  const shelf = {
+    unfinished: [
+      { ...card, id: 'a' },
+      { ...card, id: 'b' },
+    ],
+  }
+  const { unfinished } = withoutContinue(shelf, 'a')
+  const [row] = homeRows({ unfinished, shelves: [] })
+  assert.deepEqual(
+    row?.films.map(({ id }) => id),
+    ['b'],
+  )
+  assert.equal(
+    phoneAction(undefined, 'ana', 'a', unfinished),
+    'Assistir neste celular',
   )
 })
 
