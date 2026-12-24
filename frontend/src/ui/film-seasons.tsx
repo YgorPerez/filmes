@@ -19,6 +19,7 @@ import { MarkAction, type MarkPlace } from './episode-menu'
 import { type Preview, useSeason } from './season-previews'
 import { runtimeText } from '@filmes/finder/title-card'
 import { EpisodeCard } from './episode-card'
+import { playerOf } from './episode-player'
 import { EpisodePicker as FinderEpisodePicker } from '@filmes/finder/screens'
 
 type MarkedEpisodes = Extract<ShowDone, { kind: 'marked' }>
@@ -297,27 +298,6 @@ function PageEpisodeCard({
       mark={mark}
     />
   )
-}
-
-/** The episode in the player of her Casa that plays it, when one does. */
-function playerOf(
-  page: FilmPage,
-  { season, number, code, episode }: PageEpisode,
-  episodeTitle: string,
-  current: string | undefined,
-) {
-  const playback = page.viewer?.episodePlayback
-  const household = current ?? playback?.households[`${season}:${number}`]
-  if (!page.viewer || !playback || !household) return undefined
-  if (!season || !number || !code) return undefined
-  return {
-    household,
-    film: page.id,
-    details: { ...page, backdrop: page.details.backdrop, episodeTitle },
-    person: page.viewer.person,
-    profile: playback.profile,
-    episode: { season, episode: number, code, episodeId: episode },
-  }
 }
 
 function episodeMarking(

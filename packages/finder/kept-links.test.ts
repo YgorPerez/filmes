@@ -14,7 +14,7 @@ const keptLink = (
   key: string,
   now?: number,
   fileId = 'a',
-) => resumeLink(from, key, { fileId }, true, now)
+) => resumeLink(from, key, { fileId }, true, undefined, now)
 
 function storage() {
   const values = new Map<string, string>()
@@ -111,4 +111,16 @@ void test('a file that plays by itself is kept as one, for the pages the rule is
   assert.equal(resumeLink(kept, 'film', last, true)?.selfSufficient, undefined)
   keepBetter(kept, 'film', { ...link('a'), selfSufficient: true })
   assert.equal(resumeLink(kept, 'film', last, true)?.selfSufficient, true)
+})
+
+void test('a file the check found, and this page has no link of, leaves the resume to the server (#3318)', () => {
+  const kept = storage()
+  const resumed = (picked?: boolean) =>
+    resumeLink(kept, 'film', { fileId: 'a', picked }, true, 'found')?.fileId
+  keepLink(kept, 'film', link('a'))
+  assert.equal(resumed(), undefined)
+  assert.equal(resumed(true), 'a')
+  // A link that plays by itself needs no other.
+  keepLink(kept, 'film', { ...link('a'), selfSufficient: true })
+  assert.equal(resumed(), 'a')
 })

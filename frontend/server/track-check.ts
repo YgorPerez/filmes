@@ -18,6 +18,7 @@ import { directLink } from './direct-link'
 import { knownTracks } from './file-tracks'
 import { knownSufficient } from './known-sufficient'
 import { learnTracks } from './learn-tracks'
+import { afterPlays } from './play-first'
 import { definiteFile, playbackFile } from './playback-file'
 import {
   addToCheck,
@@ -143,7 +144,9 @@ class Check {
       const left = leftEntries(this.account)
       if (!left) return
       await this.#cleanUp(left)
-      if (!this.files.length || !this.running) return
+      if (!this.files.length) return
+      await this.#turn()
+      if (!this.running) return
       const before = await accountBefore(this.key, this.#signal)
       if (before) await this.#look(before)
     } catch (error) {
@@ -153,12 +156,19 @@ class Check {
     }
   }
 
+  /** A play of the account goes first (#3318). */
+  #turn() {
+    return afterPlays(this.key, this.#signal)
+  }
+
   /** `AT_ONCE` files at a time, never more than `MAX_FILES` opened. */
   async #look(before: Before) {
     const queue = [...this.files]
     let left = MAX_FILES
     const look = async () => {
-      while (this.running && left > 0) {
+      while (left > 0) {
+        await this.#turn()
+        if (!this.running || left <= 0) return
         const file = queue.shift()
         if (!file) return
         left--
@@ -199,6 +209,7 @@ class Check {
       ? await inspectHeld(source, had, this.key, this.#signal)
       : await this.#added(source, before)
     if (!files || !links || !file) return undefined
+    await this.#turn()
     this.#signal.throwIfAborted()
     // Not cancelled once sent, as in `addToCheck`.
     const sending = AbortSignal.timeout(10_000)
@@ -236,6 +247,8 @@ class Check {
 
   /** Deletes the entries. It has its own time: the check's is over. */
   async #cleanUp(entries: readonly Entry[]) {
+    // Before any is marked as being deleted: a play would wait for that one.
+    await afterPlays(this.key, AbortSignal.timeout(CLEANUP_MS))
     const signal = AbortSignal.timeout(CLEANUP_MS)
     const remove = async (entry: Entry) => {
       try {

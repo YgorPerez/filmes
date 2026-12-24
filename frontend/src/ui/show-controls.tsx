@@ -5,14 +5,22 @@ import {
   showAction,
   type ShowProgressView,
 } from '@filmes/finder/title-page'
+import {
+  useOpeningCheck,
+  type FilmPlayerProps,
+} from '@filmes/finder/web-player'
 import { Button } from './ds/button'
 import { HEAD_COLUMN } from './ds/button-class'
 import { cx } from './ds/cx'
 import { PlayIcon } from './ds/icons'
 
 /** The header and the episode rows share a single player selection. */
-export function useShowControls(
-  available: readonly { episode: string; code: string | null }[],
+export function useShowControls<
+  T extends { episode: string; code: string | null },
+>(
+  available: readonly T[],
+  /** What the player of an episode gets. */
+  player: (episode: T) => FilmPlayerProps | undefined,
   viewerProgress?: ShowProgressView,
   /** Opens the part of the page the episodes are in. */
   open?: () => void,
@@ -20,6 +28,7 @@ export function useShowControls(
   const seasons = useId()
   const selection = useState<{ id: string; household?: string }>()
   const { play, caughtUp } = showAction(available, viewerProgress)
+  useOpeningCheck(play && player(play.item), Boolean(selection[0]))
   function reveal(episode?: string) {
     open?.()
     const section = document.querySelector<HTMLElement>(

@@ -23,6 +23,7 @@ import {
 } from '../../server/real-debrid'
 import { learnBeside } from '../../server/learn-tracks'
 import { directLink } from '../../server/direct-link'
+import { asPlay } from '../../server/play-first'
 import { checkTracks } from '../../server/track-check'
 import type { Stream } from '../../server/addons/stremio'
 import {
@@ -2365,11 +2366,8 @@ async function addonPlayback(
       response(playbackOptions(found.choices, body, undefined))
     )
   }
-  const resolved = await resolveAddon(
-    request,
-    key,
-    { ...sourceOptions(body), ...recovery },
-    check,
+  const resolved = await asPlay(key, () =>
+    resolveAddon(request, key, { ...sourceOptions(body), ...recovery }, check),
   )
   if (resolved instanceof Response) return resolved
   if (resolved.advance)
@@ -3192,10 +3190,9 @@ async function convertedAnswer(
   if (credential?.service !== 'real-debrid')
     return response({ error: 'no_source' }, 404)
   try {
-    const file = await convertedFile(
-      credential.key,
-      download,
-      AbortSignal.timeout(10_000),
+    const { key } = credential
+    const file = await asPlay(key, () =>
+      convertedFile(key, download, AbortSignal.timeout(10_000)),
     )
     return file ? response(file) : response({ error: 'no_source' }, 404)
   } catch {

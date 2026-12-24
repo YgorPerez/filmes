@@ -43,13 +43,27 @@ const hashOf = (letter: string) => letter.repeat(40)
 const idOf = (letter: string) =>
   playbackFile({ hash: hashOf(letter), index: 0 })
 
-function header(language?: string) {
-  return new Response(
-    matroska([
-      videoTrack('V_MPEG4/ISO/AVC', 1920, 800),
-      audioTrack({ codec: 'A_AAC', language, channels: 2 }),
-    ]),
+/** The start of a file; `over` is called once it was read. */
+function header(language: string | undefined, over: () => void) {
+  const bytes = matroska([
+    videoTrack('V_MPEG4/ISO/AVC', 1920, 800),
+    audioTrack({ codec: 'A_AAC', language, channels: 2 }),
+  ])
+  let sent = false
+  const body = new ReadableStream<Uint8Array>(
+    {
+      pull(stream) {
+        if (sent) {
+          stream.close()
+          over()
+        } else stream.enqueue(new Uint8Array(bytes))
+        sent = true
+      },
+      cancel: over,
+    },
+    { highWaterMark: 0 },
   )
+  return new Response(body)
 }
 
 const rejected = (status: number, error_code: number) =>
@@ -68,7 +82,46 @@ function realDebrid(listed: [string, Listed][]) {
     () => Promise<Response | void> | Response | void
   >()
   let made = 0
+  let opened = 0
+  const looks = new Set<() => void>()
+  const changed = () => {
+    for (const look of looks) look()
+  }
+  /** Resolves once it holds, looked at with every request and change. */
+  const when = (holds: () => boolean) => {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    const look = () => {
+      if (!holds()) return
+      looks.delete(look)
+      resolve()
+    }
+    looks.add(look)
+    look()
+    return promise
+  }
+  const held = new Set<() => void>()
+  /** What a hook waits for; the end of the test releases it too. */
+  const gate = () => {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    held.add(resolve)
+    return { promise, release: resolve }
+  }
   const rd = {
+    when,
+    gate,
+    /** Holds the answers to `path` until released. */
+    hold(path: string) {
+      const { promise, release } = gate()
+      hooks.set(path, () => promise)
+      return release
+    },
+    releaseAll() {
+      for (const release of held) release()
+    },
+    /** Once no start of a file is being read. */
+    readsOver: () => when(() => opened === 0),
+    /** The files the addon lists. */
+    listed,
     torrents,
     downloads,
     log,
@@ -145,11 +198,17 @@ function realDebrid(listed: [string, Listed][]) {
   }
   const cdn = async (letter: string) => {
     reads.push(letter)
-    return (await hooks.get('read')?.()) ?? header(files[letter]?.language)
+    opened++
+    changed()
+    await hooks.get('read')?.()
+    return header(files[letter]?.language, () => {
+      opened--
+      changed()
+    })
   }
   const listing = () =>
     Response.json({
-      streams: listed.map(([letter, { name }]) => ({
+      streams: rd.listed.map(([letter, { name }]) => ({
         name: 'Torrentio 1080p',
         title: name ?? 'Filme 1080p',
         infoHash: hashOf(letter),
@@ -171,8 +230,12 @@ function realDebrid(listed: [string, Listed][]) {
       return new Response(null, { status: 503 })
     const path = url.pathname.replace('/rest/1.0/', '')
     if (path !== 'user') log.push(path)
+    changed()
     const instead = await hooks.get(path)?.()
-    return instead ?? answer(path, new URLSearchParams(init.body as string))
+    const reply =
+      instead ?? answer(path, new URLSearchParams(init.body as string))
+    changed()
+    return reply
   })
   onTestFinished(() => {
     vi.unstubAllGlobals()
@@ -205,51 +268,77 @@ function stores() {
 }
 
 let keys = 0
-/** Bruno's browser, on a Casa with that account. */
+/** Bruno's browser, on a Casa with that account. The test ends once nothing it
+ * started goes on: a check left behind would ask the next test's Real-Debrid. */
 async function website(fixture: Fixture, ...files: [string, Listed][]) {
   stores()
-  const { post, engine } = personalPlayback(fixture)
+  const { post: send, engine } = personalPlayback(fixture)
   await saveDebrid(engine, 'real-debrid', `track-check-${++keys}`)
   const rd = realDebrid(files)
+  const asked: Promise<Response>[] = []
+  const post = (action: string, data: object) => {
+    const answer = send(action, data)
+    asked.push(answer)
+    return answer
+  }
   const enable = () => post('verificar', { household: tvCasa, enabled: true })
-  await enable()
   const check = (more: object = {}) =>
     post('conferir', { ...film, ...browser, ...more })
-  return { rd, check, post, engine, enable }
+  /** Once the check that answered is over and has cleaned the account: the
+   * title's next one waits for that. This one has no file to open. */
+  const over = async () => {
+    const { listed } = rd
+    rd.listed = [['0', { name: 'Filme 1080p DDP5.1 H.264' }]]
+    forgetAddonAnswers()
+    const answer = await send('conferir', { ...film, ...browser })
+    expect([answer.status, await answer.json()]).toEqual([200, {}])
+    rd.listed = listed
+    forgetAddonAnswers()
+  }
+  /** The account ends as `torrents` and `downloads`. */
+  const accountIs = async (
+    torrents: string[] = [],
+    downloads: string[] = [],
+  ) => {
+    await over()
+    expect([[...rd.torrents.keys()], [...rd.downloads]]).toEqual([
+      torrents,
+      downloads,
+    ])
+  }
+  onTestFinished(async () => {
+    rd.releaseAll()
+    await Promise.allSettled(asked)
+    await rd.readsOver()
+    await over()
+  })
+  await enable()
+  return { rd, check, post, engine, enable, over, accountIs }
 }
 
 const found = async (answer: Response) => {
   expect(answer.status).toBe(200)
   return ((await answer.json()) as { fileId?: string }).fileId
 }
-/** The account ends as `torrents` and `downloads`, once the check cleaned. */
-const accountIs = (
-  rd: ReturnType<typeof realDebrid>,
-  torrents: string[] = [],
-  downloads: string[] = [],
-) =>
-  vi.waitFor(() =>
-    expect([[...rd.torrents.keys()], [...rd.downloads]]).toEqual([
-      torrents,
-      downloads,
-    ]),
-  )
 const added = ({ log }: { log: string[] }) =>
   log.filter((path) => path.endsWith('addMagnet')).length
 
-/** The clock of the check: its 20 seconds end when the test says. */
+/** The clock of the check: its 20 seconds end when the test says. A later check
+ * has its own. */
 function checkClock() {
   const end = new AbortController()
   const timeout = AbortSignal.timeout.bind(AbortSignal)
   const spy = vi
     .spyOn(AbortSignal, 'timeout')
-    .mockImplementation((ms) => (ms === 20_000 ? end.signal : timeout(ms)))
+    .mockImplementation((ms) =>
+      ms === 20_000 && !end.signal.aborted ? end.signal : timeout(ms),
+    )
   onTestFinished(() => spy.mockRestore())
   return () => end.abort(new DOMException('', 'TimeoutError'))
 }
 
 test('the check stops at the first file that plays by itself, and leaves the account as it was', async () => {
-  const { rd, check, engine, enable } = await website(
+  const { rd, accountIs, check, engine, enable } = await website(
     useFixture(),
     ['a', { language: 'eng' }],
     ['b', {}],
@@ -266,7 +355,7 @@ test('the check stops at the first file that plays by itself, and leaves the acc
   rd.downloads.add('OLDDOWNLOAD')
   const fileId = await found(await check())
   expect([idOf('c'), idOf('d')]).toContain(fileId)
-  await accountIs(rd, ['OLD'], ['OLDDOWNLOAD'])
+  await accountIs(['OLD'], ['OLDDOWNLOAD'])
   // Best first, two at a time.
   expect(added(rd)).toBeLessThanOrEqual(4)
   expect(knownTracks([idOf('a')]).get(idOf('a'))?.audio[0]?.language).toBe('en')
@@ -281,12 +370,12 @@ test('the check stops at the first file that plays by itself, and leaves the acc
 
 test('no more than 5 files are looked at', async () => {
   const letters = ['a', 'b', 'c', 'd', 'e', 'f', '1', '2']
-  const { rd, check } = await website(
+  const { rd, accountIs, check } = await website(
     useFixture(),
     ...letters.map((l): [string, Listed] => [l, { language: 'eng' }]),
   )
   expect(await found(await check())).toBeUndefined()
-  await accountIs(rd)
+  await accountIs()
   expect([...rd.reads].sort()).toEqual(['a', 'b', 'c', 'd', 'e'])
   // The next one goes on with the others.
   expect(await found(await check())).toBeUndefined()
@@ -294,7 +383,7 @@ test('no more than 5 files are looked at', async () => {
 })
 
 test('a refused file and one that is not ready take time, and not a place among the 5', async () => {
-  const { rd, check } = await website(
+  const { rd, accountIs, check } = await website(
     useFixture(),
     ['a', { refused: true }],
     ['b', { neverReady: true }],
@@ -305,12 +394,12 @@ test('a refused file and one that is not ready take time, and not a place among 
     ['1', { language: 'ger' }],
   )
   expect(await found(await check())).toBe(idOf('1'))
-  await accountIs(rd)
+  await accountIs()
   expect(new Set(rd.reads)).toEqual(new Set(['c', 'd', 'e', 'f', '1']))
 })
 
 test('a refused link leaves the other copies of the release to be tried', async () => {
-  const { rd, check } = await website(
+  const { rd, accountIs, check } = await website(
     useFixture(),
     ['a', { language: 'ger' }],
     ['b', { language: 'ger' }],
@@ -320,7 +409,7 @@ test('a refused link leaves the other copies of the release to be tried', async 
     ++refusals === 1 ? rejected(451, 35) : undefined,
   )
   expect(await found(await check())).toBeDefined()
-  await accountIs(rd)
+  await accountIs()
 })
 
 test('a name that states a codec this browser does not decode is not opened', async () => {
@@ -335,10 +424,13 @@ test('a name that states a codec this browser does not decode is not opened', as
 })
 
 test('after 20 seconds the page has its answer, and what was added on the way is removed', async () => {
-  const { rd, check } = await website(useFixture(), ['a', { language: 'ger' }])
+  const { rd, accountIs, check } = await website(useFixture(), [
+    'a',
+    { language: 'ger' },
+  ])
   const timeIsUp = checkClock()
   // Real-Debrid adds the entry and takes its time to answer.
-  const slow = Promise.withResolvers<void>()
+  const slow = rd.gate()
   rd.hooks.set('torrents/addMagnet', async () => {
     const id = 'SLOW'
     rd.torrents.set(id, {
@@ -350,18 +442,18 @@ test('after 20 seconds the page has its answer, and what was added on the way is
     return Response.json({ id })
   })
   const checking = check()
-  await vi.waitFor(() => expect(rd.torrents.has('SLOW')).toBe(true))
+  await rd.when(() => rd.log.includes('torrents/addMagnet'))
   timeIsUp()
   expect(await found(await checking)).toBeUndefined()
   expect(rd.torrents.has('SLOW')).toBe(true)
-  slow.resolve()
-  await accountIs(rd)
+  slow.release()
+  await accountIs()
 })
 
 test('an outage halfway ends the check, and is cleaned too', async () => {
   const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
   onTestFinished(() => warn.mockRestore())
-  const { rd, check } = await website(
+  const { rd, accountIs, check } = await website(
     useFixture(),
     ['a', { language: 'ger' }],
     ['b', {}],
@@ -371,14 +463,20 @@ test('an outage halfway ends the check, and is cleaned too', async () => {
   const answer = await check()
   expect(answer.status).toBe(502)
   expect(await answer.json()).toEqual({ error: 'provider_unavailable' })
-  await accountIs(rd)
+  await accountIs()
   expect(added(rd)).toBeLessThanOrEqual(2)
 })
 
 test('what a crash left is removed on the next check, and only that', async () => {
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const warned = Promise.withResolvers<void>()
+  const warn = vi
+    .spyOn(console, 'warn')
+    .mockImplementation(() => warned.resolve())
   onTestFinished(() => warn.mockRestore())
-  const { rd, check } = await website(useFixture(), ['a', { language: 'eng' }])
+  const { rd, accountIs, check } = await website(useFixture(), [
+    'a',
+    { language: 'eng' },
+  ])
   rd.torrents.set('OLD', {
     hash: hashOf('9'),
     status: 'downloaded',
@@ -386,17 +484,17 @@ test('what a crash left is removed on the next check, and only that', async () =
   })
   rd.hooks.set('torrents/delete/T1', () => rejected(503, 25))
   await check()
-  await vi.waitFor(() => expect(warn).toHaveBeenCalled())
+  await warned.promise
   expect([...rd.torrents.keys()]).toEqual(['OLD', 'T1'])
   // The process is another one; the store is the same.
   closeCheckEntries()
   rd.hooks.clear()
   await check()
-  await accountIs(rd, ['OLD'])
+  await accountIs(['OLD'])
 })
 
 test('an entry that existed is only read, and never selects another file', async () => {
-  const { rd, check } = await website(
+  const { rd, over, accountIs, check } = await website(
     useFixture(),
     ['a', { language: 'ger' }],
     ['b', { language: 'ger' }],
@@ -417,15 +515,17 @@ test('an entry that existed is only read, and never selects another file', async
   expect(rd.torrents.get('WAITING')?.selected).toEqual([])
   // With the file selected, it is opened through her entry.
   rd.torrents.get('HERS')!.selected = [1, 2]
-  await vi.waitFor(async () =>
-    expect(await found(await check())).toBe(idOf('a')),
-  )
-  await accountIs(rd, ['HERS', 'WAITING'])
+  await over()
+  expect(await found(await check())).toBe(idOf('a'))
+  await accountIs(['HERS', 'WAITING'])
   expect(added(rd)).toBe(0)
 })
 
 test('an entry added elsewhere since the list was read is not taken for ours', async () => {
-  const { rd, check } = await website(useFixture(), ['a', { language: 'ger' }])
+  const { rd, accountIs, check } = await website(useFixture(), [
+    'a',
+    { language: 'ger' },
+  ])
   rd.reuses = true
   rd.hooks.set('torrents/addMagnet', () => {
     rd.torrents.set('HERS', {
@@ -435,28 +535,28 @@ test('an entry added elsewhere since the list was read is not taken for ours', a
     })
   })
   expect(await found(await check())).toBeUndefined()
-  await accountIs(rd, ['HERS'])
+  await accountIs(['HERS'])
   expect(rd.torrents.get('HERS')?.selected).toEqual([2])
 })
 
 test('an entry a play came to use during the check stays', async () => {
-  const { rd, check, post } = await website(useFixture(), [
+  const { rd, over, check, post } = await website(useFixture(), [
     'a',
     { language: 'ger' },
   ])
   // Real-Debrid answers the play with the entry the check added.
   rd.reuses = true
-  const reading = Promise.withResolvers<void>()
-  rd.hooks.set('read', () => reading.promise)
+  const read = rd.hold('read')
   const checking = check()
-  await vi.waitFor(() => expect(rd.reads).toEqual(['a']))
+  await rd.when(() => rd.reads.length === 1)
   const [entry] = rd.torrents.keys()
   const play = await post('resolver', film)
   expect(play.status).toBe(200)
-  reading.resolve()
+  read()
   expect(await found(await checking)).toBe(idOf('a'))
   // Only the download the check asked for goes; the play's stays.
-  await vi.waitFor(() => expect(rd.downloads.size).toBe(1))
+  await over()
+  expect(rd.downloads.size).toBe(1)
   expect([...rd.torrents.keys()]).toEqual([entry])
 })
 
@@ -466,45 +566,43 @@ test('a play that gets an entry being deleted waits and adds its own', async () 
     { language: 'ger' },
   ])
   rd.reuses = true
-  const deleting = Promise.withResolvers<void>()
-  rd.hooks.set('torrents/delete/T1', () => deleting.promise)
+  const remove = rd.hold('torrents/delete/T1')
   expect(await found(await check())).toBe(idOf('a'))
-  await vi.waitFor(() => expect(rd.log).toContain('torrents/delete/T1'))
+  await rd.when(() => rd.log.includes('torrents/delete/T1'))
   const playing = post('resolver', film)
-  await vi.waitFor(() => expect(added(rd)).toBe(2))
-  deleting.resolve()
+  await rd.when(() => added(rd) === 2)
+  remove()
   expect((await playing).status).toBe(200)
   expect(rd.torrents.has('T1')).toBe(false)
   expect(rd.torrents.size).toBe(1)
 })
 
 test('a second request joins the check, which ends only when nobody waits for it', async () => {
-  const { rd, check } = await website(useFixture(), ['a', { language: 'ger' }])
-  const reading = Promise.withResolvers<void>()
-  rd.hooks.set('read', () => reading.promise)
+  const { rd, accountIs, check } = await website(useFixture(), [
+    'a',
+    { language: 'ger' },
+  ])
+  const read = rd.hold('read')
   const first = check()
-  await vi.waitFor(() => expect(rd.reads).toEqual(['a']))
+  await rd.when(() => rd.reads.length === 1)
   // The second asks for another language, and is answered for it.
   const second = check({ audio: 'en' })
-  await vi.waitFor(() =>
-    expect(rd.log.filter((path) => path === 'torrents')).toHaveLength(3),
-  )
-  reading.resolve()
+  await rd.when(() => rd.log.filter((path) => path === 'torrents').length === 3)
+  read()
   expect(await found(await first)).toBe(idOf('a'))
   expect(await found(await second)).toBeUndefined()
   expect(added(rd)).toBe(1)
-  await accountIs(rd)
+  await accountIs()
 })
 
 test('a tab that closes ends the check, and the account is cleaned', async () => {
-  const { rd, engine } = await website(
+  const { rd, accountIs, engine } = await website(
     useFixture(),
     ['a', { language: 'eng' }],
     ['b', { language: 'ger' }],
     ['c', { language: 'ger' }],
   )
-  const reading = Promise.withResolvers<void>()
-  rd.hooks.set('read', () => reading.promise)
+  const read = rd.hold('read')
   const tab = new AbortController()
   const checking = tvRequest(
     new Request(tvOrigin + '/api/tv/conferir', {
@@ -519,32 +617,65 @@ test('a tab that closes ends the check, and the account is cleaned', async () =>
     tvOrigin,
     tvOwner,
   )
-  await vi.waitFor(() => expect(rd.reads).toHaveLength(2))
+  await rd.when(() => rd.reads.length === 2)
   tab.abort()
   await checking
-  reading.resolve()
-  await accountIs(rd)
+  read()
+  await accountIs()
   expect(added(rd)).toBe(2)
 })
 
+test('while a play waits for Real-Debrid, the check that runs asks it for nothing more (#3318)', async () => {
+  const { rd, accountIs, check, post } = await website(
+    useFixture(),
+    ['a', { language: 'eng' }],
+    ['b', { language: 'eng' }],
+    ['c', { language: 'eng' }],
+    ['d', { language: 'ger' }],
+  )
+  const read = rd.hold('read')
+  const checking = check()
+  await rd.when(() => rd.reads.length === 2)
+  // The tap: the play opens a file, and does not wait for the check.
+  const open = rd.hold('unrestrict/link')
+  const playing = post('resolver', { ...film, ...browser, step: true })
+  await rd.when(
+    () => rd.log.filter((path) => path === 'unrestrict/link').length === 3,
+  )
+  const before = [...rd.log]
+  read()
+  // Nothing asks Real-Debrid now, so no request tells when they are kept.
+  await vi.waitFor(() =>
+    expect(knownTracks([idOf('a'), idOf('b')]).size).toBe(2),
+  )
+  expect(rd.log).toEqual(before)
+  rd.log.push('the play has its link')
+  open()
+  expect((await playing).status).toBe(200)
+  // Then it goes on, and cleans up all but what the play took.
+  expect(await found(await checking)).toBe(idOf('d'))
+  expect(rd.log[before.length]).toBe('the play has its link')
+  await accountIs([expect.any(String)], [expect.any(String)])
+})
+
 test('a play whose list still shows an entry that was deleted adds its own', async () => {
-  const { rd, check, post } = await website(
+  const { rd, over, check, post } = await website(
     useFixture(),
     ['b', { refused: true }],
     ['a', { language: 'ger' }],
   )
-  const deleting = Promise.withResolvers<void>()
-  rd.hooks.set('torrents/delete/T1', () => deleting.promise)
+  const remove = rd.hold('torrents/delete/T1')
   expect(await found(await check())).toBe(idOf('a'))
-  await vi.waitFor(() => expect(rd.log).toContain('torrents/delete/T1'))
+  await rd.when(() => rd.log.includes('torrents/delete/T1'))
   const play = await post('resolver', {
     ...film,
     step: true,
     failedFiles: [idOf('b')],
   })
   expect(play.status).toBe(200)
-  deleting.resolve()
-  await vi.waitFor(() => expect([...rd.torrents.keys()]).toHaveLength(1))
+  remove()
+  await over()
+  expect(rd.torrents.size).toBe(1)
   expect(rd.torrents.has('T1')).toBe(false)
 })
 
@@ -577,16 +708,15 @@ test('a signed-in browser checks only for whoever it may play for', async () => 
 })
 
 test('the shared Casa page checks before it plays, for who may', async () => {
-  stores()
-  const { post, engine } = personalPlayback(useFixture())
-  await saveDebrid(engine, 'real-debrid', `track-check-${++keys}`)
-  const rd = realDebrid([['a', { language: 'ger' }]])
-  await post('verificar', { household: tvCasa, enabled: true })
+  const { accountIs, engine } = await website(useFixture(), [
+    'a',
+    { language: 'ger' },
+  ])
   const { casa, playing } = await casaBrowser(engine)
   const request = { ...playing, ...browser }
   const answer = await casa('conferir', request)
   expect(await found(answer)).toBe(idOf('a'))
-  await accountIs(rd)
+  await accountIs()
   // It is no play: the page still has nothing to report on.
   const place = { ...playing, position: 1000, paused: true }
   expect((await casa('posicao', place)).status).toBe(400)
@@ -618,7 +748,7 @@ async function knowsTheLast(fixture: Fixture, name?: string) {
     ['c', { language: 'ger' }],
   )
   expect(await found(await site.check())).toBe(idOf('c'))
-  await accountIs(site.rd)
+  await site.accountIs()
   const play = async (more: object = {}) => {
     const answer = await site.post('resolver', {
       ...film,
@@ -687,7 +817,7 @@ test('a last file that plays by itself stays, whatever other one does too (#3317
   )
   for (const failedFiles of [[], [idOf('a')]])
     await found(await site.check({ failedFiles }))
-  await accountIs(site.rd)
+  await site.accountIs()
   const answer = await site.post('resolver', {
     ...film,
     ...browser,
