@@ -21,9 +21,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -35,6 +35,7 @@ import org.robolectric.annotation.Implements
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, shadows = [SilentTitle::class, FailureReportTest.Played::class])
 class FailureReportTest {
+    @get:Rule val screens = Screens()
     /** A player the test moves by hand. */
     @Implements(className = "androidx.media3.exoplayer.ExoPlayerImpl", isInAndroidSdk = false)
     class Played {
@@ -100,7 +101,7 @@ class FailureReportTest {
         "playbackProfile":{"preferredAudioLanguage":"pt","fallbackAudioLanguage":"en","subtitleLanguage":"pt",
         "subtitlesOnlyWhenAudioDiffers":false,"subtitleSize":"medium","subtitleStyle":"white"}}"""
     private val screen by lazy {
-        Robolectric.buildActivity(Screen::class.java, Intent().putExtra("viewing", viewing)).setup().get()
+        screens.open(Screen::class.java, Intent().putExtra("viewing", viewing)).get()
     }
     private val file = "ab".repeat(32)
 

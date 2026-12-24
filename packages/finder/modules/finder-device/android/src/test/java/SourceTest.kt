@@ -17,9 +17,9 @@ import androidx.media3.ui.PlayerView
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.json.JSONObject
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -31,6 +31,7 @@ import kotlin.time.TimeSource
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = Application::class, shadows = [EpisodeDownloadTest.AtomicRename::class])
 class SourceTest {
+    @get:Rule val screens = Screens()
     @Config(shadows = [SilentTitle::class, PlayerEvents::class])
     @Test fun savedPreferencesDownloadOnlyTheSuccessorForThePrimaryViewer() {
         finishEpisode()
@@ -277,7 +278,7 @@ class SourceTest {
 
     private fun source(n: Int) = JSONObject("""{"url":"https://fixture.test/$n","next":$n,"sources":[1,2]}""")
     private val intent = Intent().putExtra("viewing", """{"film":"tt9000101","household":"home","attendees":["bruno"]}""")
-    private val controller by lazy { Robolectric.buildActivity(Phone::class.java, intent).setup() }
+    private val controller by lazy { screens.open(Phone::class.java, intent) }
     private val phone by lazy { controller.get() }
     private val screen by lazy { phone.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup }
     private val views get() = screen.allViews.filterIsInstance<PlayerView>().toList()
