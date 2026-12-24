@@ -58,6 +58,18 @@ export function playbackFile(
   return id
 }
 
+/** The id under which the tracks of a torrent's file are kept, given the
+ * place in the torrent (`position`) of the file that was opened. None when the
+ * listing does not say which file it is, or says another one: one id would
+ * then stand for two files. */
+export const definiteFile = (
+  source: { hash: string; index?: number },
+  position: number | undefined,
+) =>
+  source.index !== undefined && source.index === position
+    ? playbackFile(source)
+    : undefined
+
 export function remainingFiles(
   files: readonly Parameters<typeof playbackFile>[0][],
 ) {

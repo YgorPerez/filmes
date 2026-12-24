@@ -45,6 +45,8 @@ import {
 } from '../../test/finder'
 import { tvPairing, tvRequest } from './households'
 import { closeFingerprints } from '../../server/fingerprints'
+import { closeFileTracks, knownTracks } from '../../server/file-tracks'
+import { audioTrack, matroska, videoTrack } from '../../test/matroska'
 import { processSignaling } from '../../server/signaling'
 import { fingerprints, uploaded } from '../../test/fingerprints'
 import { join } from 'node:path'
@@ -1514,6 +1516,135 @@ test("A browser gets the converted version of a Real-Debrid link, for whoever ma
     (await post('conversao', { ...request, attendees: ['iara'] })).status,
   ).not.toBe(200)
   expect(asked).toHaveLength(before)
+})
+
+/** A Casa with Real-Debrid, whose link's host answers what a test says. The
+ * addon lists the file as `listed` does. */
+async function playedFile(
+  fixture: ReturnType<typeof useFixture>,
+  key: string,
+  host: (init: RequestInit) => Promise<Response>,
+  listed: { filename?: string; fileIdx?: number } = {},
+) {
+  vi.stubEnv(
+    'FILMES_FILE_TRACKS',
+    join(tempFolder('file-tracks'), 'file-tracks.sqlite'),
+  )
+  onTestFinished(closeFileTracks)
+  const { post, engine } = personalPlayback(fixture)
+  const { household } = playback
+  await saveDebrid(engine, 'real-debrid', key)
+  const { account } = stubRealDebrid(key)
+  account.valid = true
+  const provider = fetch as unknown as (
+    input: string,
+    init: RequestInit,
+  ) => Promise<Response>
+  let reads = 0
+  vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
+    const url = new URL(input)
+    if (url.host === 'cdn.example') {
+      reads++
+      return host(init)
+    }
+    if (url.host !== 'torrentio.test') return provider(input, init)
+    const { filename, fileIdx } = listed
+    return Response.json({
+      streams: [
+        {
+          name: 'Torrentio 1080p',
+          infoHash: 'a'.repeat(40),
+          fileIdx,
+          behaviorHints: { filename },
+        },
+      ],
+    })
+  })
+  await post('verificar', { household, enabled: true })
+  const play = (more: object = { browser: true }) =>
+    post('resolver', {
+      household,
+      film: 'tt9000102',
+      attendees: ['bruno'],
+      ...more,
+    })
+  const id = playbackFile({ hash: 'a'.repeat(40), index: listed.fileIdx })
+  return { play, reads: () => reads, known: () => knownTracks([id]).get(id) }
+}
+const germanFirst = () =>
+  new Response(
+    matroska([
+      videoTrack('V_MPEG4/ISO/AVC', 1920, 800),
+      audioTrack({ codec: 'A_AAC', language: 'ger', channels: 2 }),
+      audioTrack({ codec: 'A_AAC', language: 'eng', channels: 2 }),
+    ]),
+  )
+
+test("a play on the website answers before the file's tracks are read, and they are kept for every Casa (#3314)", async () => {
+  const start = Promise.withResolvers<Response>()
+  const { play, reads, known } = await playedFile(
+    useFixture(),
+    'tracks-website',
+    () => start.promise,
+    { fileIdx: 1 },
+  )
+  // The host has not answered yet, and the play has.
+  const answer = await play()
+  expect(answer.status).toBe(200)
+  expect(await answer.json()).toMatchObject({
+    url: 'https://cdn.example/movie.mp4',
+  })
+  expect(reads()).toBe(1)
+  expect(known()).toBeUndefined()
+  start.resolve(germanFirst())
+  await vi.waitFor(() =>
+    expect(known()?.audio.map((t) => t.language)).toEqual(['de', 'en']),
+  )
+  // What is known is not read again.
+  expect((await play()).status).toBe(200)
+  expect(reads()).toBe(1)
+})
+
+test('neither a failed read nor a broken store changes a play (#3314)', async () => {
+  const { play, reads, known } = await playedFile(
+    useFixture(),
+    'tracks-broken',
+    () => Promise.reject(new TypeError('https://cdn.example/movie.mp4')),
+    { fileIdx: 1 },
+  )
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  onTestFinished(() => warn.mockRestore())
+  const answer = await (await play()).json()
+  expect(reads()).toBe(1)
+  expect(known()).toBeUndefined()
+  vi.stubEnv('FILMES_FILE_TRACKS', '/nowhere/at/all.sqlite')
+  const again = await play()
+  expect(again.status).toBe(200)
+  expect(await again.json()).toEqual(answer)
+  expect(JSON.stringify(warn.mock.calls)).not.toContain('cdn.example')
+})
+
+test.each([
+  ['the app', { fileIdx: 1 }, {}],
+  [
+    'a listing without the place of the file',
+    { filename: 'film.mp4' },
+    { browser: true },
+  ],
+  [
+    'a listing whose place is another file',
+    { filename: 'film.mp4', fileIdx: 0 },
+    { browser: true },
+  ],
+])('no track is learnt from %s (#3314)', async (name, listed, more) => {
+  const { play, reads } = await playedFile(
+    useFixture(),
+    'tracks-none-' + name,
+    async () => germanFirst(),
+    listed,
+  )
+  expect((await play(more)).status).toBe(200)
+  expect(reads()).toBe(0)
 })
 
 /** 20 plays per provider and route on phones on mobile data: files played
