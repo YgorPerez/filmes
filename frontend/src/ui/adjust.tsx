@@ -17,10 +17,7 @@ import {
   type ListOptions,
   type ListState,
 } from '#/content/gallery-search'
-import {
-  type TagChip,
-  labelOf,
-} from './request-summary'
+import { type TagChip, labelOf } from './request-summary'
 import { FilterGroupSection, type FilterGroup } from './ds/filter-sheet'
 import { FILTER_SHEET, clearGroup, type FilterState } from './ds/filter-state'
 import { LIST_FILTERS, listGroups, GALLERY } from './gallery-query'
@@ -864,7 +861,9 @@ function Waiting({
   bare?: boolean
 }) {
   if (state === 'noAttendees')
-    return <p className="text-body-m text-fg-2">{seedWords(kind).noAttendees}</p>
+    return (
+      <p className="text-body-m text-fg-2">{seedWords(kind).noAttendees}</p>
+    )
   return (
     <div
       aria-busy="true"

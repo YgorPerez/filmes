@@ -9,6 +9,7 @@ import {
 } from './personal-stats.ts'
 import { statsReads } from './stats-reads.ts'
 import type { RequestGuide } from './request-guide'
+import type { SeedTiles } from './seed-tiles'
 import type { TitleCard } from './title-card.ts'
 import type { TitleAction, TitleActionDone, TitlePage } from './title-page.ts'
 import type { AccountPage, AdminPage, DeviceStatuses } from './administration'
@@ -1022,6 +1023,23 @@ export function finderClient(request: Request) {
     },
     async guide(this: void) {
       return (await request('sessao', { guide: true })) as RequestGuide
+    },
+    /** The tiles that suggest a Parecido com for who is watching (#3192);
+     * with `film`, the titles like it that are not `shown`. An older server
+     * refuses it. */
+    async seeds(
+      this: void,
+      asked: {
+        attendees: readonly string[]
+        kind?: 'show'
+        anime?: true
+        film?: string
+        shown?: readonly string[]
+      },
+    ) {
+      const seeds = (await request('sessao', { seeds: asked })) as SeedTiles
+      if (!Array.isArray(seeds?.tiles)) throw new Error('Invalid seeds')
+      return seeds
     },
     async group(
       attendees: string[],

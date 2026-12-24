@@ -891,7 +891,6 @@ export const SESSIONS = {
     },
     words: ASK_FILM.words,
     wordsHint: 'opcional. Ler preenche o pedido.',
-    wordsPlaceholder: 'algo leve, até 2h',
     read: 'Ler',
     reading: {
       understood: (labels: readonly string[]) =>
@@ -949,7 +948,6 @@ export const SESSIONS = {
     todayAsk: 'Continuar nela ou abrir outra?',
     continueToday: 'Continuar nela',
     another: 'Abrir outra',
-    searchLabel: 'Buscar um título',
   },
 
   refusals: {

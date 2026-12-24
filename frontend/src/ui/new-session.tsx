@@ -827,7 +827,7 @@ function ExactYears({
     if (typed) filters.clear(['decades'])
   }
   return (
-    <AdjustSection title={REQUEST_WORDS.exactYear}>
+    <AdjustSection title={SESSIONS.form.exactYear}>
       <YearFields asked={asked} since={since} until={until} onInput={read} />
     </AdjustSection>
   )

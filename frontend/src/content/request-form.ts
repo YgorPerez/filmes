@@ -277,7 +277,6 @@ export const SESSION_OFFERS = {
 
 export type SessionOffer = keyof typeof SESSION_OFFERS
 
-
 /** The badges of "Classificação indicativa" (#1531), as the Galeria's
  * "Classificação até". */
 export const SESSION_AGE_RATINGS = ['L', '10', '12', '14', '16'] as const
@@ -295,8 +294,7 @@ function galleryFiltersOf(
     (offer) => asked.has(offer),
   )
   const service = Object.keys(state.services ?? {}).length > 0
-  const plain =
-    offers.length === 0 || offers.join() === DEFAULT_OFFERS
+  const plain = offers.length === 0 || offers.join() === DEFAULT_OFFERS
   const rating = SESSION_AGE_RATINGS.find(
     (badge) => badge === field(form, 'classificacao'),
   )

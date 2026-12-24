@@ -196,7 +196,11 @@ await test('cn keeps a size and a colour of the site scale together', () => {
 const SCREENS = [
   'about-parts.tsx',
   'ask-screen.tsx',
-  'request-sheet.tsx',
+  'ask-form.ts',
+  'ask-frame.tsx',
+  'ask-lines-view.tsx',
+  'ask-pages.tsx',
+  'ask-seeds.tsx',
   'about-screen.tsx',
   'access.tsx',
   'card-menu.tsx',

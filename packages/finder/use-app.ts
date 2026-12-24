@@ -74,7 +74,7 @@ import { usePlaybackTerms } from './playback-terms-screen'
 import { readQr } from './read-qr'
 import { optionRowLabel } from './player-options'
 import { toast } from './toast'
-import { similarPicks, type Picks } from './request-guide'
+import { similarDraft, type AskDraft } from './request-guide'
 import { placePath, routeMove, screenPath, type Place } from './routes'
 import { type ProfileSection } from './profile-sections'
 import { type Film } from './screens'
@@ -317,7 +317,8 @@ export function useApp() {
   const { tabs, rail } = shellChrome({
     tab,
     television: device.television,
-    catalog: page === 'shelf',
+    // What sends the request stands in the rail's place (#3192).
+    catalog: page === 'shelf' || page === 'ask',
   })
   const { cardWidth, posterWidth } = catalogLayout(
     pageWidth(width, rail),
@@ -919,13 +920,13 @@ export function useApp() {
     viewer && (savedThemes[viewer.person] ?? viewer.playbackProfile?.theme)
   const phone = !!tab && !device.television
   /** O que assistir?, back to `back`. */
-  function ask(back: ShelfScreen, picks?: Picks) {
+  function ask(back: ShelfScreen, start?: AskDraft) {
     void open(
       async () => ({
         kind: 'ask',
         access: await sessionAccess(back),
         back,
-        picks,
+        start,
       }),
       pageOpening('ask', 'text'),
     )
@@ -966,7 +967,7 @@ export function useApp() {
   }
   /** O que assistir? for more like the title of `screen`. */
   const askSimilar = (screen: ShelfScreen, film: Film) =>
-    ask(screen, similarPicks(film))
+    ask(screen, similarDraft(film))
   /** A title with no card to bring its name: the page itself says it. `from`:
    * the page Back returns to. */
   function openTitle(

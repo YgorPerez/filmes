@@ -210,4 +210,3 @@ export const stepOfMood = (sliders: readonly PanelSlider[], mood: string) => {
   }
   return null
 }
-

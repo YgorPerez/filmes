@@ -112,13 +112,14 @@ export const EDIT_REQUEST = {
   /** After the kind: a redo keeps it (#512). */
   kindFixed: 'para trocar, abra outra Sessão',
   words: 'O pedido',
+  /** Under the words, in the app: what they already say was read. */
+  wordsHint: 'Se você mudar as palavras, o que elas pedem entra por cima.',
+  preset: 'Programa',
+  presetHint: 'Entra por cima do pedido.',
+  discard: 'Descartar edição',
   submit: 'Salvar e refazer',
   submitting: 'Refazendo a lista…',
 } as const
-
-/** "3 ajustes" beside Mais ajustes; null with none set. */
-export const moreSet = (n: number) =>
-  n === 0 ? null : n === 1 ? '1 ajuste' : `${n} ajustes`
 
 /** The longest time's common answers, a chip each. */
 export const TIME_CHIPS: readonly { minutes: string; label: string }[] = [

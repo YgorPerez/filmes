@@ -273,7 +273,10 @@ export const requestLine = (data: Fields, extras: NightExtras): string[] =>
   said([
     kindSaid(data),
     ...(data.climas ?? []),
-    durationOf(Number(text(data, 'duracao')), Number(text(data, 'duracao-min'))),
+    durationOf(
+      Number(text(data, 'duracao')),
+      Number(text(data, 'duracao-min')),
+    ),
     ...extras.steps,
     ...extras.tags,
     extras.similar.length > 0 && SEED_GRID.summary(extras.similar),

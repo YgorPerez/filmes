@@ -9,7 +9,7 @@ import {
 } from './client'
 import { type HouseholdHome } from './household-page'
 import { type opening, type Opening, type Tab } from './loading'
-import { type Picks } from './request-guide'
+import { type AskDraft } from './request-guide'
 import { type Film } from './screens'
 import { type SessionAccess } from './session-access'
 import { type ProfileSection } from './profile-sections'
@@ -80,7 +80,7 @@ export type Screen =
       back: ShelfScreen
       list?: SessionsScreen
       /** What it asks from the start (#2978). */
-      picks?: Picks
+      start?: AskDraft
     }
   /** A Sessão (#2156), back to the list it opened from, or the home. */
   | {

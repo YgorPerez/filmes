@@ -30,12 +30,18 @@ export const PRESENT_CHILD = 'crianca-presente'
 
 /** Each field's name and choices. */
 export const REQUEST_FIELDS = {
+  wordsPlaceholder: 'algo leve, até 2h',
+  /** Parecido com's search of the Catálogo. */
+  searchLabel: 'Buscar um título',
+  searchHint: 'Ex.: Central do Brasil (1998)',
   rule: 'Regra de escolha',
   rules: {
     padrao: 'Padrão, favorece quem gostou menos nas últimas Sessões',
     media: 'Média dos Presentes',
     de: 'O gosto de uma Pessoa',
   },
+  /** One Presente's taste as a Regra of its own, in the app. */
+  byOne: (name: string) => `O gosto de ${name}`,
   by: 'De quem',
   byHint: 'se a Regra for pelo gosto de uma Pessoa',
   byNone: 'ninguém',
@@ -53,8 +59,7 @@ export const REQUEST_FIELDS = {
     noMoods: (names: readonly string[]) => `nada ${names.join(' nem ')}`,
     onlyMoods: (names: readonly string[]) => `só ${names.join(' ou ')}`,
     /** "nota 8+", "nota 7,5+" (#648). */
-    minRating: (rating: number) =>
-      `nota ${String(rating).replace('.', ',')}+`,
+    minRating: (rating: number) => `nota ${String(rating).replace('.', ',')}+`,
     noSlow: 'nada lento',
     noViolence: 'nada violento',
     noSad: 'nada triste',
@@ -88,6 +93,7 @@ export const REQUEST_FIELDS = {
   since: 'Lançado desde',
   until: 'Lançado até',
   yearHint: 'ano',
+  exactYear: 'Ano exato',
   language: 'Idioma original',
   languageHint: 'ex.: português',
   child: 'Criança',
@@ -206,7 +212,8 @@ export const ONLY_OURS_WORDS = {
 /** The Clima's page: the switch that keeps only the Climas that puxam. */
 export const ONLY_MOODS = {
   title: 'Só esses climas',
-  hint: (moods: readonly string[]) => `Fica só o que for ${listed(moods, 'ou')}.`,
+  hint: (moods: readonly string[]) =>
+    `Fica só o que for ${listed(moods, 'ou')}.`,
 } as const
 
 /** The Painel's words by its sliders. */

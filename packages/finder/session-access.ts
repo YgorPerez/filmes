@@ -81,6 +81,8 @@ export type SessionAccess = ReturnType<typeof telling> & {
   confirmTonight: (session: string, film: string) => Promise<void>
   /** What O que assistir? offers. */
   guide: FinderClient['guide']
+  /** The tiles of Parecido com. */
+  seeds: FinderClient['seeds']
   lookup: FinderClient['options']
   search: FinderClient['search']
   /** Asks again as Sessão `session` was asked; the new one's id. */
@@ -127,6 +129,7 @@ export function casaSessions(
     personal: false,
     ...telling((body) => client.tell(voter, body)),
     guide: client.guide,
+    seeds: client.seeds,
     lookup: client.options,
     search: client.search,
     sessions: client.sessions,
@@ -161,6 +164,7 @@ export function personalSessions(
     personal: true,
     ...telling((body) => account.sessionAct('sessao-contar', body)),
     guide: client.guide,
+    seeds: client.seeds,
     lookup: client.options,
     search: client.search,
     async sessions() {
