@@ -5,7 +5,7 @@ import type { CardSends } from './card-marks'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { Icon } from './ds/icons'
-import { similarPath } from './film-marks'
+import { similarPath } from '#/content/gallery-search'
 import { FilmCard, MarkedCards } from './home'
 import { usePosterImage } from './poster-grid'
 

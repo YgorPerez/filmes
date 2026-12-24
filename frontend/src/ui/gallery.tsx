@@ -43,8 +43,8 @@ import {
   LIST_GROUPS,
   type ListState,
   type NominationSession,
+  similarPath,
 } from '#/content/gallery-search'
-import { similarPath } from './film-marks'
 import { useSorts, useVisitorSignIn } from './visitor-sign-in'
 import { VisitorActions } from './open-page'
 import { Segmented } from './ds/segmented'

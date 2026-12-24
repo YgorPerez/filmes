@@ -28,22 +28,6 @@ export const onOwnList = ({ watchlist }: FilmPageViewer) =>
 export const ownVetoes = (viewer: FilmPageViewer | null) =>
   viewer?.vetoes.filter((veto) => veto.onFilm) ?? []
 
-/** The new Sessão with the title as its Parecido, of its kind. */
-export const similarPath = ({
-  id,
-  kind,
-  anime,
-}: {
-  readonly id: string
-  readonly kind?: 'film' | 'show' | undefined
-  readonly anime?: boolean | undefined
-}) => {
-  const own = kind === 'show' ? 'serie' : 'filme'
-  return `/sessoes/nova?parecido=${encodeURIComponent(id)}${
-    anime ? `&tipo=anime&anime=${own}` : own === 'serie' ? '&tipo=serie' : ''
-  }`
-}
-
 /** Whether the page's rare actions are enough for a ⋯: Compartilhar,
  * Nunca mais (or one Tirar o Veto each), and what a film that plays adds, her
  * own media and the download. A sheet has none. */
