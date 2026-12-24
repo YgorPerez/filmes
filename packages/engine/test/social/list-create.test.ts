@@ -44,3 +44,21 @@ test('a short ID collision or a different owner cannot claim the created Lista',
   )
   expect(await fixture.ok(listCreate(input), {}, ana.as)).toEqual(original)
 })
+
+test.each([
+  ['digits alone', '7555127170'],
+  ['an exponent in range', '1234567e12'],
+  ['an exponent out of range', '12e4567890'],
+  ['a zero with an exponent', '0e12345678'],
+])(
+  'a Lista whose key starts with %s has an id no address reads as a number',
+  async (_, start) => {
+    const fixture = useFixture()
+    const { as } = await signUp(fixture, 'ana', 'Ana')
+    const input = { title: 'Faróis', operationKey: start.padEnd(64, 'a') }
+    const list = await fixture.ok(listCreate(input), {}, as)
+    expect(list.id).toMatch(/^[0-9a-f]{10}$/)
+    expect(Number(list.id)).toBeNaN()
+    expect(await fixture.ok(listCreate(input), {}, as)).toEqual(list)
+  },
+)
