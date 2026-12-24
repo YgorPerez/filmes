@@ -719,6 +719,12 @@ const decodeParts = (
 
 const integer = (value: YamlValue | undefined) =>
   isPyInt(value) && typeof value.int === 'number' ? value.int : undefined
+/** Where she stopped. A title removed before #3464 kept it: it starts over. */
+const decodePlace = (entry: YamlMapping) =>
+  entry.get('dismissed') === true
+    ? { position: 0, dismissed: true }
+    : { position: integer(entry.get('position')), dismissed: undefined }
+
 function decodePlayback(frontmatter: YamlMapping) {
   const times = frontmatter.get('playback_ratings')
   const playbackRatings = new Map<string, number>()
@@ -733,9 +739,7 @@ function decodePlayback(frontmatter: YamlMapping) {
     if (!isMapping(entry)) return []
     const film = entry.get('film')
     const household = entry.get('household')
-    const dismissed = entry.get('dismissed') === true || undefined
-    // A title removed before #3464 kept where she stopped.
-    const position = dismissed ? 0 : integer(entry.get('position'))
+    const { position, dismissed } = decodePlace(entry)
     const episode = entry.get('episode')
     const revision = integer(entry.get('revision')) ?? 0
     if (typeof film !== 'string' || typeof household !== 'string') return []
