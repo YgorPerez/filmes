@@ -365,9 +365,7 @@ async function savePassword(page: Page, info: TestInfo) {
   const access = page.getByRole('region', { name: 'Entrar na Casa' })
   await expect(access.getByLabel('Nova senha da Casa')).toBeHidden()
   await unfold(access)
-  await access
-    .getByLabel('Identificador da Casa')
-    .fill(`sala-link-${info.project.name}`)
+  await access.getByLabel('Identificador da Casa').fill(slug)
   await access.getByLabel('Nova senha da Casa').fill(password)
   await access.getByRole('button', { name: 'Salvar acesso' }).click()
   await expect(notice(page)).toHaveText('Identificador e senha salvos.')
@@ -387,11 +385,12 @@ async function savePassword(page: Page, info: TestInfo) {
 /** Her own browser opens the link and keeps its Conta. */
 async function openSignedIn(page: Page, info: TestInfo, url: string) {
   const own = await page.context().newPage()
+  // No Finder intro over the page.
+  await own.emulateMedia({ reducedMotion: 'reduce' })
   await own.goto(url)
   await expect(own.locator('body')).toContainText(
     'Você já entrou com a sua Conta',
   )
-  await expect(own.locator('#intro')).toBeHidden()
   await snap(own, info, 'household-link-signed-in')
   await own.goto('/casas')
   await expect(own).toHaveURL(/\/casas$/)
@@ -407,7 +406,6 @@ async function enterByLink(guest: Page, info: TestInfo, url: string) {
   await expect(guest.getByRole('heading', { level: 1 })).toContainText(
     'Casa do link',
   )
-  await expect(guest.locator('#intro')).toBeHidden()
   await snap(guest, info, 'household-link-opened')
   await guest.getByRole('button', { name: 'Entrar na Casa' }).click()
   await expect(
@@ -437,7 +435,10 @@ test(
     await snap(page, info, 'household-link', access)
 
     await openSignedIn(page, info, url)
-    const other = await browser.newContext({ baseURL })
+    const other = await browser.newContext({
+      baseURL,
+      reducedMotion: 'reduce',
+    })
     const guest = await other.newPage()
     await enterByLink(guest, info, url)
 
