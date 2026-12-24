@@ -1889,6 +1889,8 @@ function useSource(
   /** Files in her language that did not play by themselves in this play, nor
    * through the server's converter. */
   const unconverted = useRef(new Set<string>())
+  /** Asks the converter again for the last film it did not give (#3391). */
+  const givesAgain = useRef<() => Promise<boolean>>(undefined)
   /** She chose the file that plays, not only its language. */
   const onlyThis = useRef(false)
   /** What was prepared beside the source on the screen and would not play in
@@ -2543,6 +2545,7 @@ function useSource(
       picked,
       find: playAlone,
       waits: () => timer.drop(),
+      gives: () => givesAgain.current,
     })
     if (next === 'another') {
       avoided.current = wanted
@@ -2776,6 +2779,7 @@ function useSource(
       preferredRefreshed.current = false
       avoided.current = avoid
       unconverted.current.clear()
+      givesAgain.current = undefined
       onlyThis.current = manual && (!requestedAudio || mode === 'only')
     }
     // Preparation is temporary. Keep confirmed failures across explicit retries.
@@ -3611,6 +3615,10 @@ function useSource(
     supply,
     askedFirst: asking.asked,
     another,
+    /** How to ask the converter again for what it did not give (#3391). */
+    converterFailed: (gives: () => Promise<boolean>) => {
+      givesAgain.current = gives
+    },
     vlc: vlc && {
       ...vlc,
       files: vlc.files.filter(
@@ -4825,6 +4833,7 @@ export function usePlayer(
     refuseBeside,
     besideOver,
     another,
+    converterFailed,
     askedFirst,
     ...shared
   } = controls
@@ -5058,7 +5067,13 @@ export function usePlayer(
   }>()
   const inFile =
     shown && unheard?.file === fileId ? unheard?.language : undefined
-  const told = { converting, refuseBeside, besideOver, another }
+  const told = {
+    converting,
+    refuseBeside,
+    besideOver,
+    another,
+    converterFailed,
+  }
   const waits = useRef(told)
   useEffect(() => {
     waits.current = told
@@ -5085,6 +5100,8 @@ export function usePlayer(
         },
         besideOver: () => waits.current.besideOver(file),
         another: (own?: string) => waits.current.another(file, own, languages),
+        unconverted: (gives: () => Promise<boolean>) =>
+          waits.current.converterFailed(gives),
         note,
       }
     },

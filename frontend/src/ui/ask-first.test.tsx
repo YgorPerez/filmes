@@ -138,13 +138,12 @@ async function open(play?: (player: ReturnType<typeof usePlayer>) => unknown) {
     chosen: () => chosen,
     /** The converter gave nothing: German is one of the file's tracks, or
      * (`undefined`) nobody could read which it has. */
-    async fails(language?: string) {
+    async fails(language?: string, gives?: () => Promise<boolean>) {
       chosen = 'waiting'
       await act(async () => {
-        void player()
-          .fileStart()
-          .another(language)
-          .then((next) => (chosen = next))
+        const start = player().fileStart()
+        if (gives) start.unconverted(gives)
+        void start.another(language).then((next) => (chosen = next))
       })
       await pass()
     },
@@ -296,6 +295,77 @@ it('"Tentar de novo" starts the search over, then follows the same order', async
   expect(checks).toHaveLength(2)
   await answer({})
   expect(page.player().askedFirst?.language).toBe('de')
+})
+
+/** A converter that is down until `back`, and how often it was asked. */
+function converter() {
+  let works = false
+  const gives = vi.fn<() => Promise<boolean>>(async () => works)
+  return { gives, back: () => (works = true) }
+}
+
+it('the video starts by itself once the converter is back (#3391)', async () => {
+  const page = await open()
+  const { gives, back } = converter()
+  await page.fails('de', gives)
+  await answer({})
+  expect(page.player().askedFirst).toMatchObject({ waiting: true })
+  const before = resolved.length
+  await pass(10_000)
+  expect(gives).toHaveBeenCalledTimes(1)
+  expect(page.player().askedFirst?.language).toBe('de')
+  back()
+  await pass(20_000)
+  expect(gives).toHaveBeenCalledTimes(2)
+  expect(page.player().askedFirst).toBeUndefined()
+  expect(resolved).toHaveLength(before + 1)
+  expect(page.shown()).toBe(A)
+  await pass(600_000)
+  expect(gives).toHaveBeenCalledTimes(2)
+})
+
+it('a file she picked by hand starts by itself too', async () => {
+  const page = await open((player) => player.chooseSource(2))
+  const { gives, back } = converter()
+  await page.fails('de', gives)
+  back()
+  await pass(10_000)
+  expect(page.chosen()).toBe('again')
+  expect(page.shown()).toBe(B)
+})
+
+it('a hidden page does not ask the converter', async () => {
+  const page = await open()
+  const { gives, back } = converter()
+  await page.fails('de', gives)
+  await answer({})
+  back()
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+  await pass(10_000)
+  expect(gives).not.toHaveBeenCalled()
+  hidden.mockReturnValue(false)
+  await pass(20_000)
+  expect(page.player().askedFirst).toBeUndefined()
+})
+
+it.each<[string, (page: Awaited<ReturnType<typeof open>>) => unknown]>([
+  ['her choice', (page) => page.choose('another')],
+  ['leaving', (page) => act(async () => page.player().stopRecovery(false))],
+])('%s ends the asking', async (_, ends) => {
+  const page = await open()
+  const { gives } = converter()
+  await page.fails('de', gives)
+  await answer({})
+  await ends(page)
+  await pass(600_000)
+  expect(gives).not.toHaveBeenCalled()
+})
+
+it('nothing says it starts by itself when no converter is asked again', async () => {
+  const page = await open()
+  await page.fails()
+  await answer({})
+  expect(page.player().askedFirst).toMatchObject({ waiting: false })
 })
 
 it('a file she picked by hand is asked about, never swapped', async () => {
