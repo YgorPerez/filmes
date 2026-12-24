@@ -12,6 +12,14 @@ type Page = {
 const people = (page: Page) =>
   JSON.stringify(page.viewers?.map((viewer) => viewer.person))
 
+/** Whose pages the kept ones are: another Casa, profile or Conta starts
+ * over. */
+export const pageOwner = (
+  household: string,
+  person: string,
+  account: string | undefined,
+) => JSON.stringify([household, person, account])
+
 /** Explorar as she left it, for whoever `owner` says is there: another
  * profile, Casa or Conta starts over, and so does another group. */
 export function exploreMemory<S extends Page>() {

@@ -92,7 +92,7 @@ import {
   type Place,
 } from './routes'
 import { casaSessions } from './session-access'
-import { exploreMemory, homeMemory } from './tab-pages'
+import { exploreMemory, homeMemory, pageOwner } from './tab-pages'
 import { FRESH_MS } from './page-cache'
 import { type ProfileSection } from './profile-sections'
 import { type Film } from './screens'
@@ -933,11 +933,7 @@ export function useApp() {
   // write it, a link's too (incoming-link.ts).
   const owner =
     shelfShell &&
-    JSON.stringify([
-      shelfShell.household,
-      shelfShell.chooser.person,
-      verifiedPerson,
-    ])
+    pageOwner(shelfShell.household, shelfShell.chooser.person, verifiedPerson)
   useEffect(() => {
     if (screen.kind === 'shelf') lastExplore.see(owner, screen)
   }, [screen, owner, lastExplore])

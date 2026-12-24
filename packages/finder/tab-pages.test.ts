@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { exploreMemory, homeMemory, sameView } from './tab-pages.ts'
+import { exploreMemory, homeMemory, pageOwner, sameView } from './tab-pages.ts'
 
 const results = (films: unknown, more: object = {}) => ({
   kind: 'shelf',
@@ -59,4 +59,21 @@ void test('a page is the same whatever is under it and however often she came (#
   assert.equal(sameView(page, { ...page, back: {}, visit: 2 }), true)
   assert.equal(sameView(page, { ...page, kind: 'sessions' }), false)
   assert.equal(sameView(page, { ...page, film: 'a' }), false)
+})
+
+void test('Explorar is dropped on another profile, Casa or Conta (#3416)', () => {
+  const ana = pageOwner('casa', 'ana', 'ana')
+  const left = results(['a'])
+  for (const other of [
+    pageOwner('casa', 'teo', 'ana'),
+    pageOwner('outra', 'ana', 'ana'),
+    pageOwner('casa', 'ana', 'teo'),
+    pageOwner('casa', 'ana', undefined),
+  ]) {
+    const memory = exploreMemory()
+    memory.see(ana, left)
+    assert.equal(memory.last(other, left), undefined)
+    memory.see(other, { kind: 'friends' })
+    assert.equal(memory.last(ana, left), undefined)
+  }
 })
