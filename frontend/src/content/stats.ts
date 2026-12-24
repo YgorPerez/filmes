@@ -1,7 +1,8 @@
 import { createServerFn } from '@tanstack/react-start'
 import { ownerMiddleware, requireOwner, pathSlug } from './owner'
 import { searchYear } from './stats-search'
-import type { StatsKind } from './paths'
+import { KIND_PARAM, type StatsKind } from './paths'
+import type { StatsListId, StatsListOrder } from '@filmes/engine'
 
 export function slugList(value: unknown): string[] {
   if (!Array.isArray(value) || !value.every((v) => typeof v === 'string'))
@@ -52,6 +53,42 @@ export const readGroupYearInReviewPage = createServerFn({ method: 'GET' })
     return appGroupYearInReviewPage(data.who, data.year, context.owner.person)
   })
 
+const kindOf = (value: unknown): StatsKind =>
+  typeof value === 'string' && Object.hasOwn(KIND_PARAM, value)
+    ? (value as StatsKind)
+    : 'all'
+
+/** The longest key of the page: a kind of list, an id and a side. */
+const MOST_KEY = 120
+
+const offsetOf = (value: unknown) =>
+  Number.isSafeInteger(value) ? Math.max(0, Number(value)) : 0
+
+/** Which titles are asked for, of which value (#3193). */
+export function titlesPage(value: unknown): { of: string; offset: number } {
+  const { of, offset } = (value ?? {}) as Record<string, unknown>
+  if (typeof of !== 'string' || of.length > MOST_KEY)
+    throw new Error('value required')
+  return { of, offset: offsetOf(offset) }
+}
+
+/** Which list is asked for, in which order (#3194); the engine refuses
+ * one the page does not have. */
+export function entriesPage(value: unknown): {
+  of: StatsListId
+  order: StatsListOrder
+  offset: number
+} {
+  const { of, order, offset } = (value ?? {}) as Record<string, unknown>
+  if (typeof of !== 'string' || of.length > MOST_KEY)
+    throw new Error('list required')
+  return {
+    of: of as StatsListId,
+    order: order === 'rated' ? 'rated' : 'watched',
+    offset: offsetOf(offset),
+  }
+}
+
 export function statsAddress(value: unknown): {
   person: string
   year: number | null
@@ -61,7 +98,7 @@ export function statsAddress(value: unknown): {
   return {
     person: pathSlug(person),
     year: searchYear(year),
-    kind: kind === 'shows' || kind === 'all' ? kind : 'films',
+    kind: kindOf(kind),
   }
 }
 
@@ -76,6 +113,35 @@ export const readStatsPage = createServerFn({ method: 'GET' })
     requireOwner(context.owner)
     const { appStatsPage } = await import('#/platform/stats')
     return appStatsPage(data.person, data.year, data.kind)
+  })
+
+/** More titles behind a value of that page (#3193); null when they cannot
+ * be read. */
+export const readStatsTitles = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => ({
+    ...statsAddress(value),
+    page: titlesPage(value),
+  }))
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appStatsTitles } = await import('#/platform/stats')
+    const { person, year, kind, page } = data
+    return appStatsTitles({ person }, year, kind, page)
+  })
+
+/** More of a list of that page (#3194); null when it cannot be read. */
+export const readStatsEntries = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => ({
+    ...statsAddress(value),
+    page: entriesPage(value),
+  }))
+  .handler(async ({ context, data }) => {
+    requireOwner(context.owner)
+    const { appStatsEntries } = await import('#/platform/stats')
+    const { person, year, kind, page } = data
+    return appStatsEntries({ person }, year, kind, page)
   })
 
 /** The two slugs of `/pessoas/<a>/comparar/<b>`. */
@@ -129,9 +195,14 @@ export const readYearInReviewPage = createServerFn({ method: 'GET' })
 export function publicStatsAddress(value: unknown): {
   handle: string
   year: number | null
+  kind: StatsKind
 } {
-  const { handle, year } = (value ?? {}) as Record<string, unknown>
-  return { handle: pathSlug(handle), year: searchYear(year) }
+  const { handle, year, kind } = (value ?? {}) as Record<string, unknown>
+  return {
+    handle: pathSlug(handle),
+    year: searchYear(year),
+    kind: kindOf(kind),
+  }
 }
 
 /** What `/u/<handle>/estatisticas` shows: `'unknown'` where she has no
@@ -145,7 +216,37 @@ export const readPublicStatsPage = createServerFn({ method: 'GET' })
       data.handle,
       context.owner?.person ?? null,
       data.year,
+      data.kind,
     )
+  })
+
+/** More titles behind a value of that page (#3193), as who looks sees
+ * them; null when they cannot be read. */
+export const readPublicStatsTitles = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => ({
+    ...publicStatsAddress(value),
+    page: titlesPage(value),
+  }))
+  .handler(async ({ context, data }) => {
+    const { appStatsTitles } = await import('#/platform/stats')
+    const viewer = context.owner?.person ?? null
+    const { handle, year, kind, page } = data
+    return appStatsTitles({ handle, viewer }, year, kind, page)
+  })
+
+/** More of a list of that page (#3194), as who looks sees it. */
+export const readPublicStatsEntries = createServerFn({ method: 'GET' })
+  .middleware([ownerMiddleware])
+  .validator((value: unknown) => ({
+    ...publicStatsAddress(value),
+    page: entriesPage(value),
+  }))
+  .handler(async ({ context, data }) => {
+    const { appStatsEntries } = await import('#/platform/stats')
+    const viewer = context.owner?.person ?? null
+    const { handle, year, kind, page } = data
+    return appStatsEntries({ handle, viewer }, year, kind, page)
   })
 
 export function publicReviewAddress(value: unknown): {
