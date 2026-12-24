@@ -147,27 +147,33 @@ const sharedWords = (name: string, title: string | undefined) => {
   ).length
 }
 
-/** What each name says of its place in TMDB's season of the same number: that it is the `same`, that it shares the most
- * words with the episode there (`near`) or with another one (`elsewhere`), or nothing (`unknown`). A name that only
- * counts, on either side, is left out. */
+/** What a name says of its place in TMDB's season of the same number: that it shares the most words with the episode
+ * there (`near`) or with another one (`elsewhere`), or nothing (`unknown`). */
+const likeness = (
+  { name }: Episode,
+  { pt, en }: Candidate,
+  titles: ReadonlyArray<string | undefined>,
+) => {
+  const shared = (title: string | undefined) => sharedWords(name, title)
+  const here = Math.max(shared(pt?.title), shared(en?.title))
+  if (titles.some((title) => shared(title) > here)) return 'elsewhere'
+  return here > 0 ? 'near' : 'unknown'
+}
+
+/** What each name of a season says, `same` when it is the one there. A name that only counts, on either side, is left
+ * out. */
 const nameVotes = (
   episodes: ReadonlyArray<Episode>,
   candidates: ReadonlyArray<Candidate>,
   titles: ReadonlyArray<string | undefined>,
 ) =>
   episodes.flatMap((episode, n) => {
-    const { name } = episode
     const candidate = candidates[n]!
-    if (COUNTED.test(name)) return []
+    if (COUNTED.test(episode.name)) return []
     if (sameName(episode, candidate)) return ['same']
-    if (COUNTED.test(searchKey(candidate.en?.title ?? ''))) return []
-    const here = Math.max(
-      sharedWords(name, candidate.pt?.title),
-      sharedWords(name, candidate.en?.title),
-    )
-    if (titles.some((title) => sharedWords(name, title) > here))
-      return ['elsewhere']
-    return [here > 0 ? 'near' : 'unknown']
+    return COUNTED.test(searchKey(candidate.en?.title ?? ''))
+      ? []
+      : [likeness(episode, candidate, titles)]
   })
 
 /** Whether TMDB's season of the same number is this one (#3397): half of the names are the same in their place, or half
