@@ -117,7 +117,7 @@ export function TitleSections({
   television: boolean
   /** Opens the page of another title, from a card on this one. */
   open: (card: TitleCard) => void
-  /** Opens Pedir filme with the title as its Parecido. */
+  /** Opens O que assistir? with the title as its Parecido. */
   askSimilar: () => void
 }) {
   const [personal, setPersonal] = useState(false)
@@ -258,7 +258,7 @@ export function TitleSections({
         <TitlePart name="similar">
           <SimilarTitles
             titles={similar}
-            show={show}
+            kind={page?.anime ? 'anime' : show ? 'show' : 'film'}
             television={television}
             ask={askSimilar}
             open={open}

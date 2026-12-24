@@ -48,7 +48,7 @@ type Story = StoryObj<typeof meta>
 export const ThreeFilms: Story = {
   play: async ({ canvasElement }) => {
     const card = within(canvasElement).getByRole('img', {
-      name: 'Bruno chamou você pra escolher o filme: 3 filmes na lista',
+      name: 'Bruno chamou você pra escolher o que ver: 3 títulos na lista',
     })
     await expect(card).toHaveAttribute('viewBox', '0 0 1200 630')
     await expect(card.querySelectorAll('rect[rx="6"]')).toHaveLength(3)
@@ -60,7 +60,7 @@ export const TenFilms: Story = {
   args: { count: PARTICIPATION.cardCount(10), films: films(10) },
   play: async ({ canvasElement }) => {
     const card = within(canvasElement).getByRole('img', {
-      name: /: 10 filmes na lista$/u,
+      name: /: 10 títulos na lista$/u,
     })
     await expect(card.querySelectorAll('rect[rx="6"]')).toHaveLength(5)
     const more = [...card.querySelectorAll('text')].find(
@@ -81,7 +81,7 @@ export const WithoutOwner: Story = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('img', {
-        name: /^Escolha o filme da noite: /u,
+        name: /^Escolha o que vocês vão ver: /u,
       }),
     ).toBeVisible()
   },

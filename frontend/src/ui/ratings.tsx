@@ -1,6 +1,6 @@
+import type { FoundTitle } from '#/platform/people'
 import { useNavigate } from '@tanstack/react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { KIND_WORDS } from '@filmes/finder/kind-choices'
 import { rateModeSubmit, rateSubmit } from '#/content/people-mutations'
 import { MutationForm, PostAnswers } from '#/ui/post-form'
 import {
@@ -27,7 +27,7 @@ import {
 import { useListPages } from './social-queries'
 import { useOwnerSagas } from './my-taste-queries'
 import { Button, AppLink } from './ds/button'
-import type { FilmMatch, FilmCard, RatingQueue } from '@filmes/engine'
+import type { FilmCard, RatingQueue } from '@filmes/engine'
 import {
   lazy,
   Suspense,
@@ -51,7 +51,7 @@ import {
   useSearchCovers,
   filmItem,
   foundTitle,
-  searchFilms,
+  searchTitles,
 } from './film-search'
 import { SagaPicker } from './film-lookup'
 import { CatalogCombobox, SearchResultRow } from './catalog-combobox'
@@ -111,6 +111,7 @@ import { BRING_TASTE } from './session-actions'
 import { FoldRow } from './ds/fold-row'
 import { openStorage } from './billboard-marks'
 import { CatalogFilters, ResultsHeader, Warnings, FOOT } from './gallery'
+import { titleWords } from './gallery-query'
 import { RatingStrip } from './rating-strip'
 import { EmptyState, Notice } from './ds/notice'
 import { LoadMore, VirtualGrid } from './ds/virtual-grid'
@@ -245,7 +246,7 @@ function RatingSearch({
 }: RatingSearchProps) {
   const [shown, setShown] = useState(() => shownFilms(initial))
   const rated = useRated(loadRatings, given, shown)
-  const [picked, setPicked] = useState<FilmMatch | null>(null)
+  const [picked, setPicked] = useState<FoundTitle | null>(null)
   const field = useRef<HTMLInputElement>(null)
   return (
     <section
@@ -265,7 +266,7 @@ function RatingSearch({
         // The field keeps the text: the list opens again on it, each film
         // with the Nota just given (#924).
         keep
-        search={searchFilms}
+        search={searchTitles}
         optionsOf={(answer) =>
           filmOptions(answer).map((option) => ({
             ...option,
@@ -291,7 +292,7 @@ function RatingSearch({
   )
 }
 
-function searchedFilm(film: FilmMatch): SearchedFilm {
+function searchedFilm(film: FoundTitle): SearchedFilm {
   return { id: film.id, title: foundTitle(film).title, year: film.year }
 }
 
@@ -314,7 +315,7 @@ function PickedFilm({
   pending,
   onRate,
 }: {
-  film: FilmMatch
+  film: FoundTitle
   rated: number | undefined
   pending: number | undefined
   onRate: (rating: number) => void
@@ -618,7 +619,7 @@ function Rating(props: RatingProps) {
       />
       {!current && <RatingModeLink />}
       {/* After Pronto, with nothing left to send, the bar goes: its
-          button would be a second velvet one next to "Pedir filme"
+          button would be a second velvet one next to "O que assistir?"
           (#274). */}
       {!(written !== undefined && !sitting.more && rated0(draft)) && (
         <RatingBar
@@ -1278,8 +1279,11 @@ function Grid({
   open,
   onOpen,
   onEnd,
+  label,
 }: {
   films: readonly Film[]
+  /** What the titles on the grid are. */
+  label: string
   draft: PendingDraft
   open: RatedFilm | null
   onOpen: (film: Film) => void
@@ -1292,7 +1296,7 @@ function Grid({
       keyOf={(film) => film.id}
       {...grid}
       onEnd={onEnd}
-      label={KIND_WORDS.filme}
+      label={label}
       className="poster-grid"
       renderItem={(film) => (
         <Poster
@@ -1564,14 +1568,16 @@ export function RateFoot({
   )
 }
 
-/** The grid of the films not hidden, and "Mais filmes". */
+/** The grid of the films not hidden, and "Mais títulos". */
 function Films({
   films,
+  words,
   state,
   more,
   hasMore,
 }: {
   films: readonly Film[]
+  words: ReturnType<typeof titleWords>
   state: GalleryRatingDraft
   more?: MorePages
   hasMore: boolean
@@ -1582,7 +1588,7 @@ function Films({
   const live = useRouterHydrated()
   return (
     <section
-      aria-label={KIND_WORDS.filme}
+      aria-label={words.list}
       className={`flex min-w-0 flex-col gap-4 ${live ? '' : 'invisible'}`}
     >
       {films.length === 0 ? (
@@ -1592,6 +1598,7 @@ function Films({
       ) : (
         <Grid
           films={films}
+          label={words.list}
           draft={state.draft}
           open={state.open}
           onOpen={state.setOpen}
@@ -1604,7 +1611,7 @@ function Films({
           failed={more.failed}
           skeletons={4}
           words={{
-            more: GALLERY.more,
+            more: words.more,
             loading: GALLERY.loadingMore,
             failed: GALLERY.moreFailed,
           }}
@@ -1721,6 +1728,7 @@ function RatingPage(props: RatingPageProps) {
           <Warnings warnings={gallery.warnings ?? []} />
           <Films
             films={gallery.films.filter((film) => !hidden.has(film.id))}
+            words={titleWords(nav.filters)}
             state={state}
             more={more}
             hasMore={gallery.more}

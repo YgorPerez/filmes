@@ -93,6 +93,6 @@ export const SESSION_LIST = {
   more: (count: number) => `e mais ${count} na lista`,
   /** The site's; a device asks for the connection instead. */
   unavailable: 'Não deu para abrir as Sessões. O erro ficou registrado.',
-  outside: 'Um filme fora do Catálogo',
+  outside: 'Um título fora do Catálogo',
   householdDeleted: 'Casa excluída',
 }

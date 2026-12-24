@@ -176,7 +176,7 @@ describe('delete', () => {
 
   // Prepare
 
-  // Pedir filme's Resumo prepares the Recomendação (#1583): a dry run that
+  // O que assistir?'s Resumo prepares the Recomendação (#1583): a dry run that
   // writes nothing, whose list the open of the same request on the same data
   // takes instead of computing another.
 

@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from 'node:crypto'
 import { type Page } from '@playwright/test'
 import { expect, test } from './server-test'
 import {
@@ -114,7 +115,7 @@ test('a visitor reads the privacy policy from Entrar, with no account', async ({
   await expect(
     page.getByRole('heading', { level: 1, name: 'Política de privacidade' }),
   ).toBeVisible()
-  await expect(page.getByText(/^Versão 3, em vigor desde /)).toBeVisible()
+  await expect(page.getByText(/^Versão 4, em vigor desde /)).toBeVisible()
   await expect(page.getByText(/CNPJ 60\.431\.991\/0001-99/)).toBeVisible()
   await expect(page).toHaveTitle('Política de privacidade · Finder')
 })
@@ -142,14 +143,16 @@ test('a new e-mail signs up: her own Pessoa, the guide, no Sessions', async ({
     `Nina Souza ${project.charAt(0).toUpperCase()}${project.slice(1)}`,
   )
   // Before her first Nota, the guide leaves the catalog and requests available.
-  await expect(page.getByRole('link', { name: 'Pedir filme' })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: 'O que assistir?' }),
+  ).toBeVisible()
   await expect(guide.getByText('Conector no Claude')).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Última Sessão' })).toHaveCount(
     0,
   )
   await expect(guide.getByRole('link', { name: 'Dar notas' })).toBeVisible()
   await snap(page, info, 'primeira-visita')
-  // The guide's call is the one velvet: Pedir filme is an outline (#2731).
+  // The guide's call is the one velvet: O que assistir? is an outline (#2731).
   await expect(velvets(page)).toHaveText(['Dar notas'])
   // After the name, "Traga o seu gosto": a card per source, each opening
   // its row of the import page (#1512).
@@ -253,3 +256,102 @@ test('a Dono goes back to Sobre o Finder from the Termos de uso; a visitor sees 
   await back.click()
   await expect(page).toHaveURL(/\/voce\/sobre$/)
 })
+
+/** The phone is in her Casa, and in its list of devices, until it is removed there (#3199). */
+async function leavesHerCasa(
+  page: Page,
+  { deviceToken, id }: { deviceToken: string; id: string },
+) {
+  const profiles = async () => {
+    const answer = await page.request.get('/api/tv/perfis', {
+      headers: { authorization: `Bearer ${deviceToken}` },
+    })
+    return answer.status()
+  }
+  expect(await profiles()).toBe(200)
+  await page.goto(`/casas/casa-do-bruno?ajustes=aparelho-${id}`)
+  await page.getByRole('button', { name: 'Desconectar', exact: true }).click()
+  await expect.poll(profiles).toBe(401)
+}
+
+/** What the phone app opens in her browser, in no Casa yet. */
+async function phoneAsks(page: Page, baseURL = '') {
+  const back = `${baseURL}/oauth/app`
+  const verifier = randomBytes(32).toString('base64url')
+  const registered = await page.request.post('/oauth/register', {
+    data: { redirect_uris: [back] },
+  })
+  const { client_id } = (await registered.json()) as { client_id: string }
+  const address = `/oauth/authorize?${new URLSearchParams({
+    response_type: 'code',
+    client_id,
+    redirect_uri: back,
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+    code_challenge_method: 'S256',
+    scope: 'finder',
+    state: 'e2e-state',
+    casa: 'sim',
+  })}`
+  return { back, verifier, client_id, address }
+}
+
+// The phone app's side is a request each: what is asked in the browser is the page. The desktop has no app, so the
+// return stays on its page.
+test(
+  'the app sends her to the site: Google when she is out, one confirmation for her Conta and her Casa, and the code is good once',
+  { tag: '@layout' },
+  async ({ page, baseURL }, info) => {
+    const { back, verifier, client_id, address } = await phoneAsks(
+      page,
+      baseURL,
+    )
+
+    await page.goto(address)
+    await page.getByLabel('E-mail').fill('bruno@example.org')
+    await page.getByRole('button', { name: 'Continuar' }).click()
+    await pastSignUpStep(page)
+    await expect(
+      page.getByRole('heading', { name: 'Entrar no app do Finder?' }),
+    ).toBeVisible()
+    await expect(page.getByText('como Bruno (@bruno)')).toBeVisible()
+    await expect(
+      page.getByText('se conecta à sua Casa, Casa do Bruno'),
+    ).toBeVisible()
+    await snap(page, info, 'app-sign-in')
+
+    // Signed in by now: the same address asks for the confirmation alone.
+    await page.goto(address)
+    const returning = page.waitForRequest(
+      (request) => new URL(request.url()).pathname === '/oauth/app',
+    )
+    await page.getByRole('button', { name: 'Continuar', exact: true }).click()
+    const returned = new URL((await returning).url()).searchParams
+    expect(returned.get('state')).toBe('e2e-state')
+    await expect(
+      page.getByRole('heading', { name: 'Volte ao Finder' }),
+    ).toBeVisible()
+    await snap(page, info, 'app-return')
+    // The code does not stay in the address.
+    await expect(page).toHaveURL(`${baseURL}/oauth/voltar`)
+
+    const trade = () =>
+      page.request.post('/oauth/token', {
+        form: {
+          grant_type: 'authorization_code',
+          code: returned.get('code')!,
+          client_id,
+          redirect_uri: back,
+          code_verifier: verifier,
+        },
+      })
+    const token = (await (await trade()).json()) as {
+      scope: string
+      person: string
+      household: { deviceToken: string; id: string }
+    }
+    expect(token).toMatchObject({ scope: 'finder', person: 'bruno' })
+    expect((await trade()).status()).toBe(400)
+
+    await leavesHerCasa(page, token.household)
+  },
+)

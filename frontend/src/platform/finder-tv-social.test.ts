@@ -5,16 +5,26 @@ import {
   markEpisodes,
   personRate,
   personStats,
+  statsValues,
   listCreate,
   personSeen,
   avatarSet,
+  setProfilePublic,
 } from '@filmes/engine'
 import {
   useFixture,
   type Fixture,
 } from '../../../packages/engine/test/fixture.ts'
 import { signedUp } from '../../../packages/engine/test/consent.ts'
-import { tvCasa, pairedDevice, protectedPair, tvOwner } from '../../test/finder'
+import {
+  linkKeys,
+  tvCasa,
+  pairedDevice,
+  protectedPair,
+  toldSession,
+  tvOwner,
+} from '../../test/finder'
+import type { HouseholdStats } from '@filmes/finder/personal-stats'
 import type {
   HistoryView,
   ListView,
@@ -230,6 +240,53 @@ test('TV: stats match the active profile for all time and an empty year (#2367)'
   }
 })
 
+test("TV: a Casa's profile reads its whole Estatísticas, with or without a Conta, and no locked one (#3195)", async () => {
+  const { api, deviceToken, engine } = await pairedWithLists(useFixture())
+  const tv = finderClient(async (action, body) => {
+    const reply = await api(action, deviceToken, body ?? {})
+    if (!reply.ok) throw new Error(String(reply.status))
+    return reply.json()
+  })
+  const asked = { year: null, kind: 'all' } as const
+  for (const [person, name] of [
+    ['bruno', 'Bruno'],
+    // Iara has no Conta here: her own history, and nobody else's.
+    ['iara', 'Iara'],
+  ] as const) {
+    const reads = tv.socialStatsPages(person)
+    const page = await reads.page(asked)
+    const values = await engine.run(
+      statsValues({ person, period: 'all', kind: 'all' }),
+      { owner: person },
+    )
+    expect(page).toMatchObject({ person, name, own: true })
+    expect(page.opening.values).toEqual(values.output)
+    expect((await reads.titles(asked, 'total', 0)).total).toBe(
+      page.opening.values.titles,
+    )
+  }
+  const other = { ...asked, person: 'iara' }
+  expect(await tv.socialStatsPages('bruno').page(other)).toMatchObject({
+    name: 'Iara',
+    own: false,
+  })
+  await expect(
+    tv.socialStatsPages('iara').page({ ...asked, person: 'bruno' }),
+  ).rejects.toThrow('403')
+  await expect(tv.socialStatsPages('ninguem').page(asked)).rejects.toThrow(
+    '403',
+  )
+  expect(
+    (
+      await api('estatisticas', deviceToken, {
+        person: 'bruno',
+        people: ['bruno'],
+        query: { como: 'pagina', alvo: 'outro' },
+      })
+    ).status,
+  ).toBe(400)
+})
+
 test('TV: the paired Casa and the active Pessoa keep the requested year (#2368)', async () => {
   const { api, deviceToken } = await pairedWithLists(useFixture())
   const read = (extra: object) =>
@@ -254,6 +311,68 @@ test('TV: the paired Casa and the active Pessoa keep the requested year (#2368)'
   const withoutAccount = await read({ person: 'iara', people: ['iara'] })
   expect(withoutAccount.status).toBe(200)
   expect(await withoutAccount.json()).not.toHaveProperty('sharePath')
+})
+
+test("TV: a profile without a Conta reads its own story of a kind, and nobody else's (#3323)", async () => {
+  const { api, deviceToken } = await pairedWithLists(useFixture())
+  const read = (person: string, extra: object) =>
+    api('estatisticas', deviceToken, {
+      person,
+      people: [person],
+      year: 2024,
+      review: true,
+      ...extra,
+    })
+  for (const kind of ['all', 'films', 'shows', 'anime']) {
+    const own = await read('iara', { kind })
+    expect(own.status).toBe(200)
+    const answer = await own.json()
+    expect(answer).toMatchObject({ name: 'Iara', year: 2024, kind })
+    expect(answer).not.toHaveProperty('sharePath')
+  }
+  expect((await read('iara', { kind: 'all', people: ['bruno'] })).status).toBe(
+    403,
+  )
+  expect(await (await read('bruno', { kind: 'anime' })).json()).toMatchObject({
+    sharePath: '/u/bruno/retrospectiva/2024?tipo=anime',
+  })
+  expect((await read('bruno', { kind: 'outro' })).status).toBe(400)
+})
+
+test("TV: a locked profile has no line in the Casa's Estatísticas until its PIN (#3196)", async () => {
+  const { api, engine, partial, complete } = await protectedPair(useFixture())
+  await toldSession(engine, { owner: 'bruno' })
+  const read = async (token: string, extra = {}) => {
+    const reply = await api('estatisticas', token, {
+      person: 'bruno',
+      people: ['bruno'],
+      household: tvCasa,
+      ...extra,
+    })
+    expect(reply.status).toBe(200)
+    return ((await reply.json()) as HouseholdStats).values
+  }
+  const names = (values: HouseholdStats['values']) =>
+    values.people.map(({ name }) => name)
+  const closed = await read(partial)
+  expect(names(closed)).toEqual(['Bruno', 'Teo'])
+  // The Session counts, and its film shows; how she took it does not.
+  expect(closed).toMatchObject({
+    told: 1,
+    chosen: [{ title: 'Pequenos Milagres', reactions: [] }],
+    satisfaction: [{ disagreement: null }],
+    compatibility: [],
+  })
+  // The id of a Session is its address, as the app always had it.
+  const { session } = closed.chosen[0]!
+  expect(JSON.stringify(closed).replaceAll(session, '')).not.toMatch(/iara/i)
+  const open = await read(await complete('0456'))
+  expect(names(open)).toEqual(['Bruno', 'Iara', 'Teo'])
+  expect(Object.keys(open.satisfaction[0]!.people).sort()).toEqual([
+    'bruno',
+    'iara',
+    'teo',
+  ])
 })
 
 test('only personal history groups episodes and accepts corrections from local sources', async () => {
@@ -371,6 +490,19 @@ test('TV: a locked profile opens neither its Perfil nor its Listas without the P
       (await api(action, partial, { person: 'iara', title: 'Privada' })).status,
     ).toBe(403)
   }
+  for (const [person, asked] of [
+    ['bruno', 'iara'],
+    ['iara', 'iara'],
+  ])
+    expect(
+      (
+        await api('estatisticas', partial, {
+          person,
+          people: [asked],
+          query: { como: 'pagina', alvo: 'tudo', p: asked },
+        })
+      ).status,
+    ).toBe(403)
   const denied = await api('estatisticas', partial, {
     person: 'bruno',
     people: ['bruno', 'iara'],
@@ -451,7 +583,7 @@ async function pairedFriends(fixture: Fixture) {
     kind: 'account',
     login: { person: 'iara' },
   })
-  return { api, deviceToken, engine, hidden, friends }
+  return { api, deviceToken, engine, hidden, friends, as }
 }
 
 test('her chosen Avatar comes with her own view of her Perfil, and with no one else’s (#2984)', async () => {
@@ -531,4 +663,74 @@ test('Amigos follows the unlocked Pessoa, including after switching profiles', a
     await (await friends('iara', 'pessoas', { q: 'Bruno' })).json(),
   ).toMatchObject({ results: [] })
   expect((await change('lista-excluir', { id: '0123456789' })).status).toBe(400)
+})
+
+test('Adicionar suggests who shares her Casa until she follows them, and counts her follows (#3200)', async () => {
+  const { api, deviceToken, engine, friends, as } =
+    await pairedFriends(useFixture())
+  const people = async (query: Record<string, string> = {}) =>
+    (await friends('iara', 'pessoas', query)).json()
+  const bruno = { handle: 'bruno', name: 'Bruno' }
+  expect(await people()).toMatchObject({
+    follows: 0,
+    results: [],
+    suggestions: [{ ...bruno, household: true }],
+  })
+  // A search answers only what it asked: the suggestions are read once.
+  expect(await people({ q: 'bru' })).toMatchObject({
+    results: [{ ...bruno, following: false }],
+    suggestions: [],
+  })
+  const followed = await api('amigos', deviceToken, {
+    person: 'iara',
+    op: 'agir',
+    path: 'seguir',
+    body: { handle: 'bruno', on: true },
+  })
+  expect(followed.status).toBe(200)
+  expect(await people()).toMatchObject({ follows: 1, suggestions: [] })
+  const closed = await engine.run(
+    setProfilePublic({
+      person: 'bruno',
+      public: false,
+      author: { name: 'Bruno', email: 'bruno@example.org' },
+    }),
+    as,
+  )
+  expect(closed.exitCode).toBe(0)
+  expect(await people({ q: 'bru' })).toMatchObject({ results: [] })
+})
+
+test('the TV makes and cancels her invite, and never opens a closed Perfil (#3201)', async () => {
+  const { api, deviceToken, engine, friends, as } = await pairedFriends(
+    linkKeys(useFixture()),
+  )
+  const act = async (path: string, body: object = {}) =>
+    api('amigos', deviceToken, { person: 'bruno', op: 'agir', path, body })
+  const read = async () => (await friends('bruno', 'convite')).json()
+  expect(await read()).toEqual({ profile: 'open', live: null })
+  const made: unknown = await (
+    await act('convite-criar', { open: true })
+  ).json()
+  const url: unknown = expect.stringMatching(
+    /\/u\/bruno#convite=[\w-]{43}\.[\w-]{43}$/,
+  )
+  expect(made).toMatchObject({ invite: { live: { url } } })
+  expect(await read()).toMatchObject({ profile: 'open', live: { url } })
+  expect((await act('convite-cancelar')).status).toBe(200)
+  expect(await read()).toEqual({ profile: 'open', live: null })
+
+  const closed = await engine.run(
+    setProfilePublic({
+      person: 'bruno',
+      public: false,
+      author: { name: 'Bruno', email: 'bruno@example.org' },
+    }),
+    as,
+  )
+  expect(closed.exitCode).toBe(0)
+  expect(
+    await (await act('convite-criar', { open: true })).json(),
+  ).toMatchObject({ invite: { profile: 'closed', live: null } })
+  expect(await read()).toEqual({ profile: 'closed', live: null })
 })

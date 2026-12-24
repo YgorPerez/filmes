@@ -167,6 +167,7 @@ export type ReadFields = Partial<
     RecommendRequest,
     | 'attendees'
     | 'kind'
+    | 'anime'
     | 'moods'
     | 'count'
     | 'rule'

@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AppState, BackHandler, Linking, Text, View } from 'react-native'
 import {
   DebridFields,
-  DeviceList,
   type AccountPage,
   MemberList,
   DEEPL_STATUS,
@@ -14,14 +13,29 @@ import {
   statusLine,
   SERVICE_SITES,
   type DebridService,
+  type PairedDevice,
   type DeviceStatuses,
 } from './administration'
 import { HouseholdFilms } from './household-films'
-import { HOUSEHOLD_PAGE } from './household-page'
+import {
+  DEVICE_WORDS,
+  ENTER_WORDS,
+  HOUSEHOLD_PAGE,
+  lastUse,
+  namedDevices,
+  SERVICE_WORDS,
+  serviceTitle,
+} from './household-page'
 import type { Search } from './list-editor'
-import { BackLink, ListRow, PageTitle, SectionTitle } from './page-parts'
+import {
+  BackLink,
+  ListRow,
+  PageTitle,
+  RowGroup,
+  SectionTitle,
+} from './page-parts'
 import { administrationExit } from './client'
-import { HouseholdSignIn } from './screens'
+import { SIGN_IN_WORDS } from './screens'
 import { heading, body } from './cinema'
 import { ApprovalQr, type Approval } from './approval-qr'
 import { HiddenCode } from './qr-first'
@@ -29,6 +43,7 @@ import {
   Choice,
   Credential,
   dangerLabel,
+  FieldsForm,
   label,
   link,
   primaryLabel,
@@ -43,6 +58,7 @@ import { PinSettings } from './settings-screens'
 
 import type { PersonalClient, PersonalPairing } from './personal'
 import { ask } from './question'
+import { useBroughtIn } from './use-landing'
 import { toast } from './toast'
 
 type Command = Record<string, unknown>
@@ -61,6 +77,8 @@ type Props = {
   /** Films for the Coleção and Queremos ver, as her profile searches. */
   search?: Search
   personal?: string
+  /** The profile in use, which Ajustes opened this from; none from the picker. */
+  inUse?: string
   /** What of her profile the page is about (#2961). */
   section?: ProfileSection
   /** Meu perfil also leads to Reprodução, under the same authorization. */
@@ -77,6 +95,10 @@ type Props = {
 }
 
 const page = HOUSEHOLDS.page
+/** The debrid's part, by the name of the one in use, which may change while
+ * its form is open. */
+const DEBRID_TITLES: readonly string[] = Object.values(page.debridServices)
+const HERE = (device: string) => `${device} (este aparelho)`
 function button(
   title: string,
   press: () => void,
@@ -114,6 +136,7 @@ export function Manage({
   managers,
   search,
   personal,
+  inUse,
   section = 'profile',
   both = false,
   origin,
@@ -241,7 +264,7 @@ export function Manage({
         return
       }
     }
-    await handleApproval(await account.authorizeProfile(id), false)
+    await handleApproval(await account.authorizeProfile(id, inUse), false)
   }
   async function verifySelf() {
     if (checking.current || !hooks.active()) return
@@ -272,7 +295,7 @@ export function Manage({
     if (!checkingSession || checking.current) return
     checking.current = true
     void account
-      .authorizeProfile(id)
+      .authorizeProfile(id, inUse)
       .then((result) => {
         if (mounted.current) return handleApproval(result, true)
       })
@@ -466,6 +489,37 @@ export function Manage({
   )
 }
 
+/** A part of the Casa under its row. The one open before it folds, which can
+ * take the row she pressed off the page: it comes back into view (#3202). */
+function Fold({
+  title,
+  preferred,
+  open,
+  onPress,
+  children,
+}: {
+  title: string
+  preferred: boolean
+  open: boolean
+  onPress: () => void
+  children: ReactNode
+}) {
+  const { ref, onLayout } = useBroughtIn()
+  return (
+    <View className="gap-2.5" onLayout={open ? onLayout : undefined}>
+      <View ref={ref} collapsable={false}>
+        <ListRow
+          title={title}
+          preferred={preferred}
+          expanded={open}
+          onPress={onPress}
+        />
+      </View>
+      {open && children}
+    </View>
+  )
+}
+
 function Settings({
   data,
   id,
@@ -482,7 +536,8 @@ function Settings({
   television: boolean
   save: (cmd: Command) => void
 }) {
-  const [section, setSection] = useState(asked)
+  const opens = DEBRID_TITLES.includes(asked) ? 'debrid' : asked
+  const [section, setSection] = useState(opens)
   const [every, setEvery] = useState(!asked)
   const [name, setName] = useState(data.name)
   const [identifier, setIdentifier] = useState('')
@@ -491,19 +546,19 @@ function Settings({
   const [deeplKey, setDeeplKey] = useState('')
   const [subtitleUser, setSubtitleUser] = useState('')
   const [subtitlePassword, setSubtitlePassword] = useState('')
-  const [service, setService] = useState(data.service ?? 'premiumize')
+  const [service, setService] = useState(data.service ?? 'real-debrid')
   const [chosen, setChosen] = useState(data.chosen)
-  function fold(title: string, children: ReactNode) {
+  function fold(title: string, children: ReactNode, part = title) {
     return (
-      <View key={title} className="gap-2.5">
-        <ListRow
-          title={title}
-          preferred={asked === title}
-          expanded={section === title}
-          onPress={() => setSection(section === title ? '' : title)}
-        />
-        {section === title && children}
-      </View>
+      <Fold
+        key={part}
+        title={title}
+        preferred={opens === part}
+        open={section === part}
+        onPress={() => setSection(section === part ? '' : part)}
+      >
+        {children}
+      </Fold>
     )
   }
   /** A change for the whole Casa, after a question; `danger` takes something
@@ -513,10 +568,13 @@ function Settings({
     command: Command,
     clear?: () => void,
     danger = false,
+    more?: string,
   ) {
     ask({
       title: title + '?',
-      text: 'A mudança vale para toda a Casa · ' + data.name,
+      text: ['A mudança vale para toda a Casa · ' + data.name, more]
+        .filter(Boolean)
+        .join('\n\n'),
       answers: [
         {
           text: 'Confirmar',
@@ -548,6 +606,7 @@ function Settings({
         value={value}
         change={change}
         secret={secret}
+        named
         television={television}
       />
     )
@@ -555,10 +614,11 @@ function Settings({
   const household = [
     fold(
       page.rename,
-      <>
+      <FieldsForm
+        submit={confirm(page.renameSubmit, { action: 'renomear', name })}
+      >
         {field(page.renameField, name, setName)}
-        {confirm(page.renameSubmit, { action: 'renomear', name })}
-      </>,
+      </FieldsForm>,
     ),
     fold(
       page.members,
@@ -585,6 +645,8 @@ function Settings({
                     { action: 'tirar', person: member.person },
                     undefined,
                     true,
+                    // She may know the password and have the link (#3205).
+                    member.owner && data.access ? ENTER_WORDS.goOn : undefined,
                   )
                 }
               />
@@ -647,50 +709,36 @@ function Settings({
     fold(
       HOUSEHOLD_PAGE.access,
       <>
-        <Text className={label}>
-          Use de 4 a 48 letras sem acentos, números ou hífens e senha de pelo
-          menos 4 caracteres. Salvar encerra os acessos por senha.
-        </Text>
-        {data.access !== undefined && (
-          <Text className={body}>{page.access(data.access)}</Text>
+        {data.access === null && (
+          <Text className={body}>{ENTER_WORDS.none}</Text>
         )}
-        <HouseholdSignIn
-          setting
-          field={(item, title) =>
-            item === 'senha'
-              ? field(title, password, setPassword, true)
-              : field(title, identifier, setIdentifier)
-          }
-          submit={(title) =>
-            confirm(title, { action: 'login', identifier, password }, () => {
+        {data.access?.identifier && (
+          <Text className={body}>
+            {ENTER_WORDS.identifier}: {data.access.identifier}
+          </Text>
+        )}
+        <Text className={body}>
+          {ENTER_WORDS.rules} {data.access && ENTER_WORDS.ends}
+        </Text>
+        <FieldsForm
+          submit={confirm(
+            SIGN_IN_WORDS.save,
+            { action: 'login', identifier, password },
+            () => {
               setPassword('')
               setIdentifier('')
-            })
-          }
-        />
+            },
+          )}
+        >
+          {field(SIGN_IN_WORDS.identifier, identifier, setIdentifier)}
+          {field(SIGN_IN_WORDS.newPassword, password, setPassword, true)}
+        </FieldsForm>
       </>,
     ),
     fold(
-      HOUSEHOLD_PAGE.devices,
-      <DeviceList
-        devices={data.devices.map((id) => ({ id }))}
-        row={(_, suffix, command) => (
-          <View key={command.device}>
-            {confirm(
-              'Desconectar ' +
-                suffix +
-                (command.device === id ? ' (este aparelho)' : ''),
-              command,
-              undefined,
-              true,
-            )}
-          </View>
-        )}
-      />,
-    ),
-    fold(
-      page.debrid,
+      serviceTitle('debrid', data.service as DebridService | undefined),
       <>
+        <Text className={body}>{SERVICE_WORDS.debrid.lead}</Text>
         {site(SERVICE_SITES.debrid(service as DebridService))}
         {data.status?.debrid && (
           <Text className={body}>
@@ -709,12 +757,20 @@ function Settings({
               ),
             )
           }
-          secret={(title, limit) => field(title, key, setKey, true, limit)}
-          submit={(title) =>
-            confirm(title, { action: 'debrid', service, key }, () => {
-              setKey('')
-            })
-          }
+          secret={(title, limit) => (
+            <FieldsForm
+              submit={confirm(
+                page.debridSave,
+                { action: 'debrid', service, key },
+                () => {
+                  setKey('')
+                },
+              )}
+            >
+              {field(title, key, setKey, true, limit)}
+            </FieldsForm>
+          )}
+          submit={() => null}
         />
         {data.service &&
           confirm(
@@ -724,10 +780,12 @@ function Settings({
             true,
           )}
       </>,
+      'debrid',
     ),
     fold(
-      page.deepl,
+      serviceTitle('deepl'),
       <>
+        <Text className={body}>{SERVICE_WORDS.deepl.lead}</Text>
         {site(SERVICE_SITES.deepl.signUp)}
         {site(SERVICE_SITES.deepl.key)}
         {data.status?.deepl && (
@@ -735,10 +793,17 @@ function Settings({
             {statusLine(data.status.deepl, DEEPL_STATUS)}
           </Text>
         )}
-        {field(page.deeplKey, deeplKey, setDeeplKey, true, 200)}
-        {confirm(page.deeplSave, { action: 'deepl', key: deeplKey }, () => {
-          setDeeplKey('')
-        })}
+        <FieldsForm
+          submit={confirm(
+            page.deeplSave,
+            { action: 'deepl', key: deeplKey },
+            () => {
+              setDeeplKey('')
+            },
+          )}
+        >
+          {field(page.deeplKey, deeplKey, setDeeplKey, true, 200)}
+        </FieldsForm>
         {data.deepl &&
           confirm(
             page.deeplRemove,
@@ -749,9 +814,9 @@ function Settings({
       </>,
     ),
     fold(
-      OPEN_SUBTITLES.title,
+      serviceTitle('opensubtitles'),
       <>
-        <Text className={body}>{OPEN_SUBTITLES.lead}</Text>
+        <Text className={body}>{SERVICE_WORDS.opensubtitles.lead}</Text>
         {site(SERVICE_SITES.openSubtitles)}
         {data.openSubtitles && (
           <Text className={body}>Conta do OpenSubtitles ligada.</Text>
@@ -765,32 +830,35 @@ function Settings({
             })}
           </Text>
         )}
-        {field(
-          OPEN_SUBTITLES.username,
-          subtitleUser,
-          setSubtitleUser,
-          false,
-          256,
-        )}
-        {field(
-          OPEN_SUBTITLES.password,
-          subtitlePassword,
-          setSubtitlePassword,
-          true,
-          256,
-        )}
-        {confirm(
-          OPEN_SUBTITLES.link,
-          {
-            action: 'opensubtitles',
-            username: subtitleUser,
-            password: subtitlePassword,
-          },
-          () => {
-            setSubtitleUser('')
-            setSubtitlePassword('')
-          },
-        )}
+        <FieldsForm
+          submit={confirm(
+            OPEN_SUBTITLES.link,
+            {
+              action: 'opensubtitles',
+              username: subtitleUser,
+              password: subtitlePassword,
+            },
+            () => {
+              setSubtitleUser('')
+              setSubtitlePassword('')
+            },
+          )}
+        >
+          {field(
+            OPEN_SUBTITLES.username,
+            subtitleUser,
+            setSubtitleUser,
+            false,
+            256,
+          )}
+          {field(
+            OPEN_SUBTITLES.password,
+            subtitlePassword,
+            setSubtitlePassword,
+            true,
+            256,
+          )}
+        </FieldsForm>
         {data.openSubtitles &&
           confirm(
             OPEN_SUBTITLES.unlink,
@@ -800,11 +868,39 @@ function Settings({
           )}
       </>,
     ),
+    fold(
+      HOUSEHOLD_PAGE.devices,
+      <RowGroup>
+        {namedDevices(data.tvs ?? data.devices.map((id) => ({ id }))).map(
+          (device: PairedDevice & { label: string }) => {
+            const title = device.id === id ? HERE(device.label) : device.label
+            const leave = `${DEVICE_WORDS.disconnect} ${title}`
+            return (
+              <ListRow
+                key={device.id}
+                title={title}
+                detail={data.tvs && lastUse(device)}
+                mark="×"
+                accessibilityLabel={leave}
+                onPress={() =>
+                  confirmed(
+                    leave,
+                    { action: 'disconnect', device: device.id },
+                    undefined,
+                    true,
+                  )
+                }
+              />
+            )
+          },
+        )}
+      </RowGroup>,
+    ),
   ]
   if (!every)
     return (
       <>
-        {[...household, ...technical].find(({ key }) => key === asked)}
+        {[...household, ...technical].find(({ key }) => key === opens)}
         <ListRow
           title="Outros ajustes da Casa"
           expanded={false}

@@ -1,0 +1,86 @@
+package cloud.temestudo.finder
+
+import android.app.Activity
+import android.app.Application
+import android.app.Dialog
+import android.os.Looper
+import android.view.View.MeasureSpec
+import android.widget.Button
+import android.widget.LinearLayout
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
+
+/** The TV's ring is on what OK would press, on one piece, with no JavaScript in it (#3327). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28, 35], application = Application::class)
+class FocusOutlineTest {
+    private val screen = Robolectric.buildActivity(Activity::class.java).setup().visible()
+    private val activity = screen.get()
+    private val page = LinearLayout(activity).also { activity.setContentView(it) }
+
+    private fun item(on: LinearLayout) = Button(activity).apply {
+        isFocusableInTouchMode = true
+        on.addView(this, LinearLayout.LayoutParams(100, 50))
+    }
+
+    /** What the next frame does before it draws. */
+    private fun LinearLayout.frame() {
+        shadowOf(Looper.getMainLooper()).idle()
+        rootView.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(540, MeasureSpec.EXACTLY))
+        rootView.layout(0, 0, 960, 540)
+        viewTreeObserver.dispatchOnPreDraw()
+    }
+
+    private val Button.ringed get() = foreground != null
+
+    @Test fun theRingIsOnOnePieceInTheFrameTheRemoteGetsThere() {
+        val cards = List(3) { item(page) }
+        FocusOutline(activity).follow(page)
+        for (on in cards) {
+            assertTrue(on.requestFocus())
+            page.frame()
+            assertEquals(listOf(on), cards.filter { it.ringed })
+        }
+    }
+
+    @Test fun aSheetInItsOwnWindowTakesTheRing() {
+        val card = item(page)
+        FocusOutline(activity).follow(page)
+        card.requestFocus()
+        page.frame()
+        val sheet = LinearLayout(activity)
+        val buttons = List(2) { item(sheet) }
+        val dialog = Dialog(activity).apply { setContentView(sheet) }
+        dialog.show()
+        ReflectionHelpers.callInstanceMethod<Unit>(page.viewTreeObserver, "dispatchOnWindowFocusChange",
+            ReflectionHelpers.ClassParameter.from(Boolean::class.javaPrimitiveType, false))
+        for (on in buttons) {
+            on.requestFocus()
+            sheet.frame()
+            assertEquals(listOf(on), buttons.filter { it.ringed })
+        }
+        dialog.dismiss()
+        page.frame()
+        assertTrue(card.ringed)
+    }
+
+    /** A link from another app opens its sheet as the app comes back, before the page has the window's focus (#3202). */
+    @Test fun aSheetOverAPageWithNoFocusToLoseTakesTheRing() {
+        FocusOutline(activity).follow(page)
+        screen.windowFocusChanged(false)
+        page.frame()
+        val sheet = LinearLayout(activity)
+        val button = item(sheet)
+        Dialog(activity).apply { setContentView(sheet) }.show()
+        page.frame()
+        button.requestFocus()
+        sheet.frame()
+        assertTrue(button.ringed)
+    }
+}

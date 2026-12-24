@@ -201,7 +201,7 @@ void test('her other pages go back to where they opened, else to Início', () =>
     step: 'show',
     to: list,
   })
-  // Pedir filme (#2956), from the Sessões or from Início.
+  // O que assistir? (#2956), from the Sessões or from Início.
   assert.deepEqual(backStep({ kind: 'ask', back: home, list }, true), {
     step: 'show',
     to: list,
@@ -264,6 +264,12 @@ void test('Back never returns to the login or the picker once she is in', () => 
     step: 'show',
     // The login opens on Entrar com QR, where she left it.
     to: { ...login, from: 'pair' },
+  })
+  // Sua Conta connects the phone to a Casa (#3199), and is what Back returns to.
+  const you = { kind: 'you', back: login }
+  assert.deepEqual(backStep({ kind: 'pair', back: you }, false), {
+    step: 'show',
+    to: you,
   })
   // The TV opens on the pairing's QR (#3039): Back closes the app there, and
   // leaves the password for it.

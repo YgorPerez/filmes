@@ -91,6 +91,7 @@ import { Item, Items, Section } from './section-parts'
 import { Meta } from './meta-line'
 import { OwnerTag } from './owner-tag'
 import { FavoritesEditor } from './favorites-editor'
+import { siteFavorites } from './favorites-source'
 import { PROFILE_WORDS } from '@filmes/finder/profile-words'
 import { Breakable } from './ds/avatar'
 import { RowArrow } from './ds/row-arrow'
@@ -123,7 +124,7 @@ import { TASTE_WORDS } from '@filmes/finder/taste-words'
 import { FavoritePosters } from './favorite-posters'
 import { seenText } from '@filmes/finder/seen-words'
 import { TargetField, type Target } from './film-lookup'
-import { useHydrated } from '@tanstack/react-router'
+import { useHydrated, useRouter } from '@tanstack/react-router'
 import type { PushSettingsView } from '#/platform/push'
 import type { ShowsView } from '#/platform/film-page'
 import { ShowProgress } from './stale-sessions'
@@ -602,7 +603,7 @@ function ChildAgeSlip({
 }
 
 const FAVORITES = {
-  lead: 'Até 4 filmes, na ordem escolhida. Não mexem na Recomendação.',
+  lead: 'Até 4 filmes, séries ou animes, na ordem escolhida. Não mexem na Recomendação.',
   empty: 'Nenhum Favorito ainda.',
 } as const
 
@@ -618,23 +619,20 @@ const KEEPERS = {
   busy: 'Tirando…',
 } as const
 
-// Favoritos on the Pessoa page (#660): up to 4 films she picked, in her order, as posters (#2834). "Editar Favoritos" folds the
+// Favoritos on the Pessoa page (#660): up to 4 titles she picked, in her order, as posters (#2834). "Editar Favoritos" folds the
 // editor (`favorites-editor.tsx`), the one her Perfil opens in a sheet (#2984). Meu gosto has none (#2985); a Pessoa
 // someone keeps has no Perfil, so her page keeps it.
 
 function FavoritesSlip({
   slug,
   favorites,
-  open,
-  status,
 }: {
   slug: string
   favorites: PersonPage['favorites']
-  /** The editor open from the start: a post of it came back here. */
-  open?: boolean
-  /** What the last post of this slip did. */
-  status?: ReactNode
 }) {
+  const router = useRouter()
+  /** Its titles are read only once she opens it. */
+  const [editing, setEditing] = useState(false)
   return (
     <Panel
       id="favoritos"
@@ -642,14 +640,22 @@ function FavoritesSlip({
       aside={`${favorites.length}/${FAVORITES_MAX}`}
       lead={FAVORITES.lead}
     >
-      {status}
       {favorites.length === 0 ? (
         <p className="text-fg-2">{FAVORITES.empty}</p>
       ) : (
         <FavoritePosters favorites={favorites} />
       )}
-      <FoldRow summary={PROFILE_WORDS.favorites.editLabel} open={open}>
-        <FavoritesEditor slug={slug} favorites={favorites} />
+      <FoldRow
+        summary={PROFILE_WORDS.favorites.editLabel}
+        onOpen={() => setEditing(true)}
+      >
+        {editing && (
+          <FavoritesEditor
+            slug={slug}
+            favorites={favorites}
+            source={siteFavorites(slug, () => void router.invalidate())}
+          />
+        )}
       </FoldRow>
     </Panel>
   )
@@ -1030,12 +1036,7 @@ function PersonColumns({
     <>
       <div className="grid gap-section min-[900px]:grid-cols-2 min-[900px]:items-start min-[900px]:gap-x-6">
         <div className={column}>
-          <FavoritesSlip
-            slug={slug}
-            favorites={page.favorites}
-            open={posted === 'favoritos' || undefined}
-            status={<SpotStatus id="favoritos" />}
-          />
+          <FavoritesSlip slug={slug} favorites={page.favorites} />
           {!page.owner && (
             <ChildAgeSlip
               slug={slug}
@@ -2315,7 +2316,7 @@ function AddSeen({ slug }: { slug: string }) {
   return (
     <FoldRow summary={seen.add} open={refused !== null || undefined}>
       <ActionForm slug={slug} action="visto" label={seen.add} problem={refused}>
-        <TargetField name="filme" label={PERSON.film} scope="films" />
+        <TargetField name="filme" label={PERSON.film} scope="titles" />
         <StarScale
           name="nota"
           formValue={(n) => `${n}/10`}

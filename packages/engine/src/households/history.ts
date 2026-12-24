@@ -1,3 +1,4 @@
+import { animeOf, animeSql } from '../catalog/title-kind.ts'
 import { timedPart } from '../runtime/Engine.ts'
 import { storedExtras } from '../catalog/film-details.ts'
 import { filmTileMeta } from '../catalog/film-page.ts'
@@ -73,7 +74,15 @@ import {
 } from '../sessions/participation.ts'
 import { recommendSession } from '../sessions/redo.ts'
 import { delayToHour, sleepWithoutHolding } from '../data/transfer.ts'
-import { digest, identifierHash, keepAccessIdentifier } from './access.ts'
+import {
+  derive,
+  digest,
+  identifierHash,
+  keepAccess,
+  login,
+  loginDenied,
+  newSalt,
+} from './access.ts'
 import { confirmOpenTonight } from '../sessions/votes.ts'
 import { Sqlite, type Connection, type Row } from '../sqlite/Sqlite.ts'
 import { offered } from '../stats/reports.ts'
@@ -88,6 +97,7 @@ import {
   withTvGrants,
   writeHousehold,
 } from './Household.ts'
+import { linked } from './household-link.ts'
 import {
   change,
   debridCredentialOf,
@@ -191,6 +201,10 @@ export interface TvDevice {
   readonly target?: boolean
   readonly id: string
   readonly pairedOn: string
+  /** The last day it opened (#3204); absent when none was recorded. */
+  readonly usedOn?: string
+  /** Not used for `UNUSED_DAYS`: the ones Limpar offers to disconnect. */
+  readonly unused?: true
 }
 
 const signedIn = Effect.gen(function* () {
@@ -198,34 +212,91 @@ const signedIn = Effect.gen(function* () {
     return yield* engineError('invalid_usage', 'Entre para cuidar da TV.')
 })
 
-export function pairedDevices(h: Household) {
-  return [...tvGrants(h)].map(([id, { pairedOn, target, name }]): TvDevice => ({
-    ...(name && { name }),
-    ...(target ? { target } : {}),
-    id,
-    pairedOn,
-  }))
+const UNUSED_DAYS = 30
+/** The day the last use began to be recorded (#3204). A device with none
+ * counts from here, so one in use is not called unused for its old pairing. */
+const USE_RECORDED_SINCE = '2026-12-23'
+
+function isUnused({ pairedOn, usedOn }: TvGrant, today: string) {
+  const since =
+    usedOn ?? (pairedOn > USE_RECORDED_SINCE ? pairedOn : USE_RECORDED_SINCE)
+  return (Date.parse(today) - Date.parse(since)) / 86400000 >= UNUSED_DAYS
+}
+
+/** `today` for what is unused by then; without it, nothing is said of it. */
+export function pairedDevices(h: Household, today?: string) {
+  return [...tvGrants(h)].map(([id, grant]): TvDevice => {
+    const { pairedOn, usedOn, target, name } = grant
+    return {
+      ...(name && { name }),
+      ...(target ? { target } : {}),
+      id,
+      pairedOn,
+      ...(usedOn && { usedOn }),
+      ...(today && isUnused(grant, today) && { unused: true }),
+    }
+  })
 }
 
 export const householdTvs = Effect.fnUntraced(function* (household: string) {
   yield* signedIn
   const h = yield* visible(household, yield* requester)
-  return pairedDevices(h)
+  return pairedDevices(h, yield* requestToday)
 })
+
+/** The hash kept of what a phone says it is: a SHA-256 in hex, never kept as
+ * it came. */
+const installationHash = (value: string) =>
+  /^[a-f0-9]{64}$/.test(value)
+    ? Effect.succeed(digest(value))
+    : engineError('invalid_usage', 'Confira o aparelho.')
+
+type Entering = {
+  readonly target: boolean
+  readonly shared: boolean
+  readonly installation?: string
+}
+
+/** How many devices may be in a Casa by its password or its link, as many as
+ * the browsers. */
+const SHARED_DEVICES = 128
+
+/** Lets one more of those in: past the limit, the one unused for longest
+ * leaves. One a Conta or a Dono connected never does. */
+function makeRoom(grants: Map<string, TvGrant>) {
+  const byUse = [...grants]
+    .filter(([, { shared }]) => shared)
+    .map(([id, { usedOn, pairedOn }]) => ({ id, since: usedOn ?? pairedOn }))
+    .toSorted((a, b) => a.since.localeCompare(b.since))
+  for (const { id } of byUse.slice(0, -(SHARED_DEVICES - 1))) grants.delete(id)
+}
 
 const issueDevice = Effect.fnUntraced(function* (
   h: Household,
   today: string,
-  kind: { readonly target: boolean; readonly shared: boolean },
+  { target, shared, installation }: Entering,
 ) {
   const deviceToken =
     h.slug + '.' + crypto.randomBytes(32).toString('base64url')
   const id = crypto.randomBytes(8).toString('hex')
   const grants = tvGrants(h)
+  const phone = installation && (yield* installationHash(installation))
+  // The same phone again: its old entry goes, and the name she gave it stays.
+  let name: string | undefined
+  for (const [device, grant] of grants) {
+    if (!phone || grant.installation !== phone) continue
+    name = grant.name ?? name
+    grants.delete(device)
+  }
+  if (shared) makeRoom(grants)
   grants.set(id, {
     hash: digest(deviceToken),
     pairedOn: today,
-    ...kind,
+    target,
+    shared,
+    ...(name && { name }),
+    ...(phone && { installation: phone }),
+    // Each remote is brought again (#3035), to the TV and by the phone alike.
     remotes: new Map(),
   })
   yield* writeHousehold(withTvGrants(h, grants))
@@ -235,11 +306,12 @@ const issueDevice = Effect.fnUntraced(function* (
 export const pairTv = Effect.fnUntraced(function* (
   household: string,
   target = false,
+  installation?: string,
 ) {
   yield* signedIn
   const today = yield* requestToday
   return yield* change(household, 'pair TV', (h) =>
-    issueDevice(h, today, { target, shared: false }),
+    issueDevice(h, today, { target, shared: false, installation }),
   )
 })
 
@@ -249,6 +321,28 @@ export const revokeTv = Effect.fnUntraced(function* (
 ) {
   yield* signedIn
   yield* change(household, 'revoke TV', (h) => removeGrant(h, id))
+})
+
+/** Limpar (#3204): disconnects the devices she was shown, but for one used
+ * since then. */
+export const disconnectUnused = Effect.fnUntraced(function* (
+  household: string,
+  ids: readonly string[],
+) {
+  yield* signedIn
+  const today = yield* requestToday
+  return yield* change(household, 'disconnect unused devices', (h) =>
+    Effect.gen(function* () {
+      const grants = tvGrants(h)
+      const before = grants.size
+      for (const id of ids) {
+        const grant = grants.get(id)
+        if (grant && isUnused(grant, today)) grants.delete(id)
+      }
+      yield* writeHousehold(withTvGrants(h, grants))
+      return { disconnected: before - grants.size }
+    }),
+  )
 })
 
 function removeGrant(h: Household, id: string) {
@@ -295,6 +389,35 @@ export const signOutDevice = Effect.fnUntraced(function* (token: string) {
       const { h, id } = yield* paired(token)
       yield* removeGrant(h, id)
       return { signedOut: true }
+    }),
+  )
+})
+
+/** The device opened the app (#3204): the day, once a day, and which phone it
+ * is, for one connected before it said so. */
+export const openDevice = Effect.fnUntraced(function* (
+  token: string,
+  installation?: string,
+) {
+  const today = yield* requestToday
+  const phone = installation && (yield* installationHash(installation))
+  const known = (grant: TvGrant | undefined) =>
+    grant?.usedOn === today && (!phone || grant.installation === phone)
+  const { h: seen, id: device } = yield* paired(token)
+  if (known(tvGrants(seen).get(device))) return
+  yield* (yield* DataStore).transactionFiles(
+    { author: ENGINE_AUTHOR, message: 'open Casa device' },
+    Effect.fnUntraced(function* () {
+      const { h, id } = yield* paired(token)
+      const grants = tvGrants(h)
+      const grant = grants.get(id)
+      if (!grant || known(grant)) return
+      grants.set(id, {
+        ...grant,
+        usedOn: today,
+        ...(phone && { installation: phone }),
+      })
+      yield* writeHousehold(withTvGrants(h, grants))
     }),
   )
 })
@@ -430,32 +553,6 @@ export const tvProfiles = Effect.fnUntraced(function* (token: string) {
   }
 })
 
-const loginDenied = () =>
-  engineError('invalid_usage', 'Confira o identificador e a senha da Casa.')
-const newSalt = () => crypto.randomBytes(16).toString('hex')
-const derive = (password: string, salt: string) =>
-  Effect.promise(
-    () =>
-      new Promise<Buffer>((resolve, reject) => {
-        crypto.scrypt(
-          password,
-          salt,
-          32,
-          { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 },
-          (error, key) => (error ? reject(error) : resolve(key)),
-        )
-      }),
-  )
-
-const login = (h: Household) => {
-  const saved = h.rest.get('household_login')
-  if (typeof saved !== 'string') return null
-  const [identifier, salt, hash] = saved.split('.')
-  return identifier && salt && hash && /^[a-f0-9]{64}$/.test(hash)
-    ? { identifier, salt, hash }
-    : null
-}
-
 export const setHouseholdLogin = Effect.fnUntraced(function* (
   household: string,
   identifier: string,
@@ -488,7 +585,7 @@ export const setHouseholdLogin = Effect.fnUntraced(function* (
       yield* writeHousehold(withTvGrants({ ...h, rest }, grants))
     }),
   )
-  yield* keepAccessIdentifier(household, identifier)
+  yield* keepAccess(household, { identifier, password, revision: salt })
 })
 
 // Only the server keeps this reference. A reset or a recreated Casa gets a fresh salt.
@@ -527,21 +624,39 @@ const sharedHousehold = Effect.fnUntraced(function* (access: HouseholdAccess) {
   return h
 })
 
-export const signInDevice = Effect.fnUntraced(function* (
-  identifier: string,
-  password: string,
+/** Pairs the device of who proved the identifier and the password, or opened
+ * `link`, the token of the Link da Casa, which must still work now. */
+export const pairSignedIn = Effect.fnUntraced(function* (
+  access: HouseholdAccess,
   target = false,
+  installation?: string,
+  link?: string,
 ) {
-  const access = yield* signInHousehold(identifier, password)
   const today = yield* requestToday
   return yield* (yield* DataStore).transactionFiles(
     { author: ENGINE_AUTHOR, message: 'sign in Casa device' },
     Effect.fnUntraced(function* () {
       const h = yield* sharedHousehold(access)
-      return yield* issueDevice(h, today, { target, shared: true })
+      if (link !== undefined && (yield* linked(link))?.slug !== h.slug)
+        return yield* loginDenied()
+      return yield* issueDevice(h, today, {
+        target,
+        shared: true,
+        installation,
+      })
     }),
   )
 })
+
+export const signInDevice = (
+  identifier: string,
+  password: string,
+  target = false,
+  installation?: string,
+) =>
+  Effect.flatMap(signInHousehold(identifier, password), (access) =>
+    pairSignedIn(access, target, installation),
+  )
 
 export const sharedProfiles = Effect.fnUntraced(function* (
   access: HouseholdAccess,
@@ -595,7 +710,7 @@ function profileList(
  * empty, never the home. */
 const homeReleases = releases({}).pipe(
   Effect.map(({ items }) =>
-    items.flatMap((item) =>
+    items.flatMap<ReturnType<typeof card>>((item) =>
       item.filmId === null
         ? []
         : [
@@ -663,6 +778,7 @@ const card = (film: RecommendedFilm) => ({
   runtimeMinutes: film.runtimeMinutes,
   genres: film.genres,
   imdbRating: film.imdbRating,
+  ...animeOf(film),
 })
 
 /** Her Nota prevista on a card (#2151): the value and how sure it is,
@@ -793,7 +909,7 @@ const yearAndRuntime = Effect.fnUntraced(function* (
   ids: readonly string[],
 ) {
   const rows = yield* db.all(
-    'SELECT id, ano, duracao_min FROM filmes WHERE id IN (SELECT value FROM json_each(?))',
+    `SELECT id, ano, duracao_min, ${animeSql('filmes')} FROM filmes WHERE id IN (SELECT value FROM json_each(?))`,
     JSON.stringify(ids),
   )
   return new Map(rows.map((row) => [text(row, 'id'), row]))
@@ -808,6 +924,7 @@ function cardProgress(p: Position, row: Row | undefined) {
     (!p.completed && p.duration) || (minutes ? minutes * 60000 : undefined)
   return {
     year: row && numOrNull(row, 'ano'),
+    ...animeOf(row ?? {}),
     lengthMs,
     dismissed: p.dismissed,
   }
@@ -853,6 +970,20 @@ const episodeCredentials = Effect.fnUntraced(function* (
   return credentials
 })
 
+/** A title she stopped in the middle of. */
+interface Unfinished {
+  id: string
+  title: string
+  household: string
+  position: number
+  year?: number | null
+  anime?: true
+  lengthMs?: number
+  dismissed?: boolean
+  kind?: 'show'
+  episode?: EpisodeJson & { code: string }
+}
+
 const unfinished = Effect.fnUntraced(function* (
   person: Person,
   households: ReadonlySet<string>,
@@ -875,17 +1006,7 @@ const unfinished = Effect.fnUntraced(function* (
       const byId = yield* yearAndRuntime(db, ids)
       const shows = positions.filter((p) => p.episode).map((p) => p.film)
       const read = yield* episodeCatalog(db, shows)
-      return positions.flatMap<{
-        id: string
-        title: string
-        household: string
-        position: number
-        year?: number | null
-        lengthMs?: number
-        dismissed?: boolean
-        kind?: 'show'
-        episode?: EpisodeJson & { code: string }
-      }>((p) => {
+      return positions.flatMap<Unfinished>((p) => {
         const { film: id, household, position } = p
         const title = titles.get(id)
         if (!title) return []

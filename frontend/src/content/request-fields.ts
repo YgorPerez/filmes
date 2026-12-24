@@ -1,5 +1,7 @@
 // A request written back as its form's fields (#2980): out of
 // `session-request.ts`, which every page loads for its refusals.
+import { DEFAULT_SIZE, UNSEEN_SHOWN } from '@filmes/finder/ask-fields'
+import { kindFields, type AskedKind } from '@filmes/finder/ask-words'
 import {
   SESSION_PARAMS,
   listFieldsOf,
@@ -9,7 +11,6 @@ import {
 import {
   SERIES_ORDER_CHOICES,
   SESSION_OFFERS,
-  UNSEEN_SHOWN,
   panelField,
   type SessionRequestEditForm,
   type SessionRequestForm,
@@ -43,9 +44,6 @@ export function sessionListState(asked: ListsAsked): ListState {
   put('moods', asked.noMoods, 'exclude')
   return state
 }
-
-/** The list a Sessão gives with no size asked. */
-export const DEFAULT_SIZE = 5
 
 const keyOf = <K extends string, V>(choices: Record<K, V>, value: V) =>
   (Object.keys(choices) as K[]).find((key) => choices[key] === value)
@@ -86,14 +84,18 @@ function textFields(
   }
 }
 
-/** The request `asked` as the fields a device sends (`deviceRequestFields`). */
+/** The request `asked` as the fields a device sends (`deviceRequestFields`),
+ * with the kind an open Sessão keeps, for the screen to say it. */
 export function requestGuideOf(
-  asked: SessionRequestEditForm,
+  asked: SessionRequestEditForm & AskedKind,
 ): Record<string, string[]> {
   const fields: Record<string, string[]> = {}
   const put = (name: string, value: string | number) =>
     (fields[name] ??= []).push(String(value))
-  for (const [name, value] of Object.entries(textFields(asked)))
+  for (const [name, value] of [
+    ...Object.entries(textFields(asked)),
+    ...Object.entries(kindFields(asked)),
+  ])
     if (value !== undefined && value !== false && value !== '') put(name, value)
   for (const mood of asked.moods) put('climas', mood)
   for (const film of asked.similar ?? []) put('parecido', film)

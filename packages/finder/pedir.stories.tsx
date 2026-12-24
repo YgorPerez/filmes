@@ -1,12 +1,13 @@
 import { AskScreen } from './ask-screen'
+import { ASK_FILM } from './ask-words'
 import { find, press, type Play } from './story-press'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
 import { storySessions } from './story-sessions'
 
-// Pedir filme on the phone and the TV (#2956, path `/sessoes/nova`): Ana and
-// Iara in the room, then who, Filme or Série, the Clima, the time, Mais
-// ajustes and Recomendar on one screen.
+// O que assistir? on the phone and the TV (#2956, path `/sessoes/nova`): Ana and
+// Iara in the room, then a line for each question, the rows of Mais ajustes,
+// each with its page, and Recomendar always there (#3192).
 
 export default {
   title: 'Screens/Pedir',
@@ -32,7 +33,11 @@ function Pedir({
   refused?: string
 }) {
   return (
-    <ScreenFrame television={television} tab="sessions">
+    <ScreenFrame
+      television={television}
+      tab={television ? undefined : 'sessions'}
+      scrolls={false}
+    >
       <AskScreen
         tv={television}
         access={storySessions({ refused })}
@@ -47,43 +52,107 @@ function Pedir({
   )
 }
 
-/** Someone else, a Clima and a time, with no page change before Recomendar
+/** Someone else, a Clima and a time, with no page before Recomendar
  * (#2956). */
 async function choose({ userEvent }: Play) {
   const click = press(userEvent)
   await click('Teo')
   await click('leve')
   await click('tenso')
-  await click('tenso, puxando')
+  await click('tenso, incluído')
   await click('2h')
-  await find('[role=button]', 'tenso, nada de')
+  await find('[role=button]', 'tenso, excluído')
   const submit = await find('[role=button]', 'Recomendar')
   if (submit.getAttribute('aria-disabled') === 'true')
     throw new Error('Recomendar waits')
+  says('Para vocês três · leve · até 2h · nada tenso')
 }
 
-/** Refused for the years: Mais ajustes opens on them, saying why. */
-async function refuse({ userEvent }: Play) {
-  await find('[role=button]', 'leve')
-  await press(userEvent)('Recomendar')
-  await find('[role=heading]', 'Desde o ano')
-  if (!document.body.textContent?.includes('Use anos de quatro dígitos'))
-    throw new Error('The refusal is not said on its field')
+/** What the foot, or the TV's pane, says of the request. */
+function says(words: string) {
+  if (!document.body.textContent?.includes(words))
+    throw new Error('It does not say ' + words)
 }
 
-/** A limit set in Mais ajustes is counted on the screen's row. */
-async function openMore({ userEvent }: Play) {
+/** Anime asks once more, and starts at Série (#3190). */
+async function chooseAnime({ userEvent }: Play) {
   const click = press(userEvent)
-  await find('[role=button]', 'leve')
-  await click('Mais ajustes')
-  await userEvent.click(await find('[role=checkbox]', 'Nada lento'))
-  await click('Quantos títulos')
-  await click('5')
-  await click('Voltar para Mais ajustes')
-  await find('[role=button]', 'Quantos títulos, 5')
-  await click('Voltar ao pedido')
-  await click('Mais ajustes, 2 ajustes')
+  await click('Anime')
+  await find('[role=heading]', 'Anime em série ou em filme?')
+  await find('[role=button]', 'Série, incluído')
 }
+
+/** On the TV, Limpar comes over Recomendar, in line with it, and Recomendar
+ * stays in its place. */
+async function chooseOnTV(context: Play) {
+  const at = async (name: string) =>
+    (await find('[role=button]', name)).getBoundingClientRect()
+  const before = await at('Recomendar')
+  await choose(context)
+  const [after, undo] = [await at('Recomendar'), await at('Limpar')]
+  if (after.top !== before.top || after.left !== before.left)
+    throw new Error(`Recomendar moved from ${before.top} to ${after.top}`)
+  if (undo.left !== after.left || undo.width !== after.width)
+    throw new Error('Limpar is not in line with Recomendar')
+}
+
+/** The remote has no touch: the TV's pages say OK. */
+async function similarOnTV(context: Play) {
+  await similar(context)
+  says('Aperte OK nos que têm a cara da noite')
+}
+
+/** Refused for the years: their page opens, saying why, with Recomendar
+ * still there. */
+async function refuse({ userEvent }: Play) {
+  await press(userEvent)('leve')
+  await press(userEvent)('Recomendar')
+  await find('[role=heading]', 'Ano exato')
+  says('Use anos de quatro dígitos')
+  await find('[role=button]', 'Recomendar')
+}
+
+const openPage =
+  (button: string, heading: string) =>
+  async ({ userEvent }: Play) => {
+    await press(userEvent)(button)
+    await find('[role=heading]', heading)
+    await find('[role=button]', 'Recomendar')
+  }
+
+/** A limit set on its page is said on its row. */
+async function limits({ userEvent }: Play) {
+  const click = press(userEvent)
+  await click('Limites, ninguém viu')
+  await click('Nada lento')
+  await click('8+')
+  await click('Voltar')
+  await find('[role=button]', 'Limites, ninguém viu · nada lento · nota 8+')
+}
+
+/** A cover taken brings one like it, and the page says how many. */
+async function similar(context: Play) {
+  await openPage('Buscar, Parecido com', 'Buscar um título')(context)
+  await press(context.userEvent)('Fronteira (2008)')
+  await find('[role=button]', 'Fronteira (2008), escolhido')
+  await find('[role=heading]', 'Sua escolha · 1')
+  await find('[role=button]', 'Estrada de Terra (2005)')
+}
+
+/** With no service marked, Só o que temos opens the page that has them. */
+async function ours({ userEvent }: Play) {
+  await press(userEvent)('Só o que temos')
+  await find('[role=heading]', 'Serviços desta Sessão')
+}
+
+const page = (
+  room: typeof phone | typeof tv,
+  play: (context: Play) => Promise<void>,
+) => ({
+  ...room,
+  render: () => <Pedir television={room === tv} />,
+  play,
+})
 
 export const Phone = { ...phone, render: () => <Pedir television={false} /> }
 
@@ -95,7 +164,31 @@ export const PhoneAlone = {
   render: () => <Pedir television={false} viewers={['ana']} />,
 }
 
-export const PhoneMore = { ...Phone, play: openMore }
+export const PhoneAnime = page(phone, chooseAnime)
+/** "Só esses climas" shows once one pulls. */
+export const PhoneMood = page(phone, async (context) => {
+  await press(context.userEvent)('leve')
+  const { clima } = ASK_FILM.lines
+  await openPage(`Ver todos, ${clima}`, clima)(context)
+  await find('[role=switch]', 'Só esses climas')
+})
+export const PhoneSimilar = page(phone, similar)
+export const PhoneGenre = page(phone, openPage('Ver todos, Gênero', 'Gênero'))
+export const PhoneWhere = page(phone, ours)
+export const PhoneLimits = page(phone, limits)
+export const PhoneOrigin = page(
+  phone,
+  openPage('Época, origem e prêmios', 'Década'),
+)
+export const PhoneTags = page(phone, openPage('Tags', 'Subgênero ou tag'))
+export const PhoneTuning = page(
+  phone,
+  openPage('Ajuste fino da lista', 'Como o grupo escolhe'),
+)
+export const PhoneWords = page(
+  phone,
+  openPage('Frase ou Programa', 'Em uma frase'),
+)
 
 export const PhoneRefused = {
   ...phone,
@@ -103,21 +196,34 @@ export const PhoneRefused = {
   play: refuse,
 }
 
-/** Its one way back is to the request, where Recomendar is (#2982). */
+/** Its one way back is to the request, as she left it (#2982, #3192). */
 export const PhoneRefusedBack = {
   ...PhoneRefused,
   play: async (context: Play) => {
     await refuse(context)
-    await press(context.userEvent)('Voltar ao pedido')
+    await press(context.userEvent)('Voltar')
+    await find('[role=button]', 'leve, incluído')
     await find('[role=button]', 'Recomendar')
-    if (document.body.textContent?.includes('Desde o ano'))
-      throw new Error('It went back to Mais ajustes')
   },
 }
 
 export const TV = { ...tv, render: () => <Pedir television /> }
 
-export const TVMore = { ...TV, play: openMore }
+export const TVChosen = page(tv, chooseOnTV)
+export const TVAnime = page(tv, chooseAnime)
+export const TVSimilar = page(tv, similarOnTV)
+export const TVWhere = page(tv, ours)
+export const TVLimits = page(tv, openPage('Limites, ninguém viu', 'Criança'))
+export const TVOrigin = page(tv, openPage('Época, origem e prêmios', 'Década'))
+/** The hint over the tags says OK too. */
+export const TVTags = page(tv, async (context) => {
+  await openPage('Tags', 'Subgênero ou tag')(context)
+  says('aperte OK nela em Tag')
+})
+export const TVTuning = page(
+  tv,
+  openPage('Ajuste fino da lista', 'Como o grupo escolhe'),
+)
 
 export const TVRefused = {
   ...tv,

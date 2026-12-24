@@ -13,6 +13,7 @@ import {
   personState,
   personView,
   Sqlite,
+  favoriteChoices,
   favoritesSet,
   personDelete,
   filmCard,
@@ -178,6 +179,92 @@ describe('actions', () => {
       await fixture.ok(personDelete({ person: 'zeca' }))
 
       expect(fixture.docs.exists('favorites/zeca.json')).toBe(false)
+    })
+
+    test('offers her Notas, the highest first and then the newest (#3197)', async () => {
+      const fixture = useFixture()
+
+      const { source, titles, next } = await fixture.ok(
+        favoriteChoices({ person: 'bruno' }),
+      )
+
+      expect(source).toBe('ratings')
+      expect(titles.slice(0, 5).map((t) => t.film)).toEqual([
+        FAROL, // 5, in 2025
+        'tt9000401', // 5, in 2019
+        'tt9000201', // 4.5, in November of 2024
+        'tt9000102', // 4.5, in February of 2024
+        'tt9000202', // 4, in 2025
+      ])
+      expect(titles[0]).toEqual({
+        film: FAROL,
+        title: 'O Farol de Areia',
+        year: 2012,
+        kind: 'film',
+      })
+      expect(next).toBeNull()
+    })
+
+    test('a series she rated is offered, and may be a Favorito (#3197)', async () => {
+      const fixture = useFixture()
+      const series = 'tt9050701'
+      await fixture.ok(
+        personRate({ person: 'teo', ratings: [{ film: series, rating: 9 }] }),
+      )
+
+      const { titles } = await fixture.ok(favoriteChoices({ person: 'teo' }))
+      expect(titles).toEqual([
+        { film: series, title: 'Vila Serena', year: 2019, kind: 'show' },
+      ])
+
+      const saved = await fixture.ok(
+        favoritesSet({ person: 'teo', films: [series] }),
+      )
+      expect(saved.favorites).toEqual(titles)
+    })
+
+    test('without a Nota to offer, the most voted titles, page by page (#3197)', async () => {
+      const fixture = useFixture()
+
+      const first = await fixture.ok(favoriteChoices({ person: 'teo' }))
+      expect(first.source).toBe('votes')
+      // 80, 70, 61 and 52 thousand votes; the last is a series.
+      expect(first.titles.slice(0, 4).map((t) => t.film)).toEqual([
+        'tt9000601',
+        'tt9000701',
+        'tt9000103',
+        'tt9050701',
+      ])
+      const second = await fixture.ok(
+        favoriteChoices({ person: 'teo', after: first.next! }),
+      )
+      expect(second.source).toBe('votes')
+      expect(second.titles.length).toBeGreaterThan(0)
+      const seen = new Set(first.titles.map((t) => t.film))
+      expect(second.titles.filter((t) => seen.has(t.film))).toEqual([])
+
+      // Her only Nota is a Favorito already: nothing of hers is left to offer.
+      await fixture.ok(
+        personRate({ person: 'teo', ratings: [{ film: FAROL, rating: 9 }] }),
+      )
+      await fixture.ok(favoritesSet({ person: 'teo', films: [FAROL] }))
+      expect(
+        (await fixture.ok(favoriteChoices({ person: 'teo' }))).source,
+      ).toBe('votes')
+    })
+
+    test('a name finds films and series alike (#3197)', async () => {
+      const fixture = useFixture()
+      const found = async (query: string) => {
+        const page = await fixture.ok(
+          favoriteChoices({ person: 'bruno', query }),
+        )
+        expect(page).toMatchObject({ source: 'search', next: null })
+        return page.titles.map((t) => [t.film, t.kind])
+      }
+      expect(await found('farol de areia')).toEqual([[FAROL, 'film']])
+      expect(await found('vila serena')).toEqual([['tt9050701', 'show']])
+      expect(await found('v')).toEqual([])
     })
   })
 

@@ -5,9 +5,11 @@ import type { Discovery, Filters, Option } from './discovery'
 import { type CatalogMemory, restoreCatalog } from './catalog-memory.ts'
 import {
   GALLERY_KINDS,
+  type GalleryKind,
+  KIND_WORDS,
   kindFields,
   kindSlot,
-  singleKind,
+  ofKinds,
 } from './kind-choices.ts'
 import type { Film } from './screens'
 
@@ -133,19 +135,16 @@ export const searchable = (text: string): string[] =>
 export const searchesCatalog = (chars: string[]) => chars.length >= 2
 
 /** The shortcut to the kind of the title leading the Catálogo, when the
- * page is of the other one: Filmes and Séries trade places; a page that
- * may hold both has none (#2714). */
+ * page leaves it out (#2714): an anime's is Anime (#3189). A page that holds
+ * the title has none. */
 export function otherKind(
   results: readonly Film[],
   filters: Filters,
-): { label: string; tipo: 'filme' | 'serie' } | undefined {
+): { label: string; tipo: GalleryKind } | undefined {
   const [best] = results
-  const tipo = singleKind(filters)
-  if (!best || !tipo) return
-  if ((best.kind === 'show') === (tipo === 'serie')) return
-  return tipo === 'serie'
-    ? { label: 'Ver em Filmes', tipo: 'filme' }
-    : { label: 'Ver em Séries', tipo: 'serie' }
+  if (!best || ofKinds([best], filters).length) return
+  const tipo = best.anime ? 'anime' : best.kind === 'show' ? 'serie' : 'filme'
+  return { label: `Ver em ${KIND_WORDS[tipo]}`, tipo }
 }
 
 /** The query a search leads to: the Galeria's, so a search from a

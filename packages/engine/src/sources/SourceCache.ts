@@ -4,6 +4,7 @@ import { DatabaseSync, type StatementSync } from 'node:sqlite'
 import { Context, Effect, Layer } from 'effect'
 import { Environment, type EngineError } from '../runtime/EngineError.ts'
 import { SqliteError } from '../sqlite/Sqlite.ts'
+import { addDays } from '../compat/days.ts'
 
 // The on-demand sources' answers, with an expiry, in a SQLite file of their own (`filmes/sob_demanda/cache.py`). It
 // lives outside the derived database: `reconstruir` and the blue/green swap replace that file, and must not drop
@@ -45,13 +46,6 @@ export interface CachedAnswer {
 }
 
 type CacheError = EngineError | SqliteError
-
-/** `iso` plus `days`, as `YYYY-MM-DD`. */
-const addDays = (iso: string, days: number): string => {
-  const date = new Date(`${iso}T00:00:00Z`)
-  date.setUTCDate(date.getUTCDate() + days)
-  return date.toISOString().slice(0, 10)
-}
 
 const fail = (cause: unknown): SqliteError =>
   new SqliteError({

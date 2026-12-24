@@ -1,6 +1,7 @@
 import {
   repeatPractice,
   sharedSides,
+  sharedVoting,
   type SharedStage,
 } from '@filmes/finder/session-view'
 import { PARTICIPATION } from './billboard-lines'
@@ -35,22 +36,22 @@ export const VOTES = {
   unknownTaste: 'Ainda não sabemos do seu gosto',
   /** Opens the film's full sheet (#377): the card's "i" button and the
    * "i" key (#939). */
-  more: 'Mais sobre o filme',
+  more: 'Mais sobre o título',
   /** The "?" in the deck's bar (#420), which opens the tutorial again
    * (#1341). */
   help: 'Como votar',
   tutorial: {
-    of: (n: number, total: number) => `Dica ${n} de ${total}`,
-    card: 'Filme de exemplo',
-    skip: 'Pular',
+    of: sharedVoting.practice.of,
+    card: sharedVoting.practice.card,
+    skip: sharedVoting.practice.skip,
   },
   /** The Cartaz's order, rating first (#1238); the public card has no
    * votes to add. */
   imdb: (rating: string) => `${rating} IMDb`,
-  of: (n: number, total: number) => `Filme ${n} de ${total}`,
+  of: sharedVoting.of,
   /** What a screen reader hears when the card changes. */
   now: (n: number, total: number, title: string) =>
-    `Filme ${n} de ${total}: ${title}`,
+    `${sharedVoting.of(n, total)}: ${title}`,
   wentBack: (title: string) => `Voltou: ${title}`,
   no: 'Não',
   yes: 'Sim',
@@ -79,7 +80,7 @@ export const VOTES = {
   kept: 'Seus votos de antes estão marcados. Mude o que quiser e envie.',
   /** What a screen reader hears after the last card. The count is the
    * recap's own line, never said twice (#1043). */
-  end: 'Fim dos filmes. Revise e envie.',
+  end: 'Fim dos títulos. Revise e envie.',
   /** The name of a recap row's switch. */
   voteOn: (title: string) => `Voto em ${title}`,
   /** A recap row shows only her answer; this opens the four (#1457). */
@@ -98,9 +99,9 @@ export const VOTES = {
   sent: 'Votos enviados',
   /** Her next round, right after she sent one (#1529, #1530). */
   nextRound:
-    'Seus votos contaram. Mais uma rodada: primeiro os filmes a que os outros deram sim.',
+    'Seus votos contaram. Mais uma rodada: primeiro os títulos a que os outros deram sim.',
   /** Her round had no sim: more films, in the same turn. */
-  moreFilms: 'Nenhum sim ainda: mais filmes. Dê pelo menos um sim.',
+  moreFilms: 'Nenhum sim ainda: mais títulos. Dê pelo menos um sim.',
   /** The title over a failure she cannot fix. */
   stuck: {
     falha: 'Seus votos não foram contados',
@@ -111,7 +112,7 @@ export const VOTES = {
    * follows is optional, so no "nothing else to do" before it (#1288). */
   after: 'A lista ainda pode mudar com os votos dos outros.',
   revote: 'Mudar votos',
-  list: 'Voltar aos filmes',
+  list: 'Voltar aos títulos',
   /** Short enough to stay on one line of the pill at 390px, with "1 min"
    * kept whole (pass 4 F5). */
   questions: 'Responder perguntas (1\u00a0min)',
@@ -124,7 +125,7 @@ export const VOTES = {
     atualizada: 'Pronto, seus votos contaram e a lista da noite já mudou.',
     /** The line under the list names what her não took out (pass 5 F3). */
     regerada: 'Pronto, seus votos contaram e a lista da noite foi refeita.',
-    mais: 'Nenhum sim ainda: mais filmes para você.',
+    mais: 'Nenhum sim ainda: mais títulos para você.',
     pedido: 'Pronto, a lista foi refeita com o seu pedido.',
   },
   refusals: {
@@ -139,14 +140,14 @@ export const VOTES = {
 
 export const VOTE_ASK = {
   title: 'Nada agradou? O que você quer hoje?',
-  lead: 'Nenhum sim nos filmes que vieram. Diga o que você quer e a lista é refeita.',
+  lead: 'Nenhum sim nos títulos que vieram. Diga o que você quer e a lista é refeita.',
   moods: 'Clima',
   moodsHint: 'outro Clima refaz a lista inteira',
   request: 'Pedido',
   requestHint: '“algo leve pra rir”, “só 1h30”, “nada de terror”',
   send: 'Pedir outra lista',
   /** While her batch is on its way. */
-  dealing: 'Nenhum sim ainda: buscando mais 5 filmes…',
+  dealing: 'Nenhum sim ainda: buscando mais 5 títulos…',
 } as const
 
 // The colour of each side of the swipe (#1340, DESIGN.md "Os quatro lados do swipe"): the screen's tint, the card's

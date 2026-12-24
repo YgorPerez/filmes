@@ -1,5 +1,7 @@
+import { installationOf } from './server-env'
 import { viewingGrants } from '../../server/viewing-grants'
 import { attemptLimit, type AttemptLimit } from './attempt-limit'
+import { makeRoom } from './shared-browsers'
 import { downloadExchange } from './paired-download'
 import { changeEpisodes, episodeKey } from './episode-marks'
 import { rankedRecovery } from '../../server/ranked-recovery'
@@ -92,7 +94,7 @@ import {
 import { discoveryGroups } from '@filmes/finder/filter-groups'
 import { exploreChrome } from '@filmes/finder/explore-chrome'
 import { EXPLORE_WORDS } from '@filmes/finder/explore-words'
-import { groupKind, singleKind } from '@filmes/finder/kind-choices'
+import { groupAnime, groupKind, singleKind } from '@filmes/finder/kind-choices'
 import { type GallerySearch, browseRequestOf } from '#/content/gallery-search'
 import { randomBytes, randomInt } from 'node:crypto'
 import { renderSVG } from 'uqr'
@@ -117,7 +119,7 @@ import {
   unlockProfile,
   setProfilePin,
   signInHousehold,
-  signInDevice,
+  pairSignedIn,
   signOutDevice,
   forgetRemote,
   isBrowserRemote,
@@ -151,6 +153,8 @@ import {
   groupMembers,
   type TvDevice,
   type TvViewer,
+  disconnectUnused,
+  openDevice,
   pairTv,
   revokeTv,
   nameDevice,
@@ -263,6 +267,10 @@ import {
   type SessionRequestForm,
 } from '#/content/request-form'
 import { homeRows, type ShelfRow } from './shelf-context'
+import {
+  isHouseholdShareAction,
+  type HouseholdShareAction,
+} from '#/content/household-share'
 import { appEngine, appLinkEngine, logEngineError } from './engine'
 import { importBody } from './finder-upload'
 import { reply as response } from './app-reply'
@@ -287,7 +295,7 @@ import { makeUnseenSends } from './unsee'
 import { CASA_MARKS } from '#/content/person-action'
 import { withMarks, withTitleCards } from './title-cards'
 import { editBillboard } from './billboard-actions'
-import { deviceCriteria } from './device-request'
+import { deviceCriteria, deviceSeeds } from './device-request'
 import type { SessionPerson } from './session-item'
 import { sessionPeople } from './session-people'
 import {
@@ -304,7 +312,9 @@ import {
   confirmation,
   finderSigningKey,
   clientIpHash,
+  clientNetworkHash,
   readCookie,
+  requestLimit,
   type Owner,
 } from './owners'
 import {
@@ -316,7 +326,7 @@ import {
 } from './people'
 import { HISTORY } from '#/ui/household-settings'
 import type { ListOptions } from '#/content/gallery-search'
-import { object } from './is-object'
+import { object, strings } from './is-object'
 
 // Editing an open Session's request and Restrições on the web (#372, map #369): the page is the form filled with the
 // current version (`sessionRequestEditDraft`), and saving redoes the Session with every film on the screen kept where
@@ -384,6 +394,8 @@ export type SessionEditPage =
       readonly lists?: ListOptions | null
       /** The list's kind, which a redo keeps: shown read-only (#933). */
       readonly kind: 'film' | 'show'
+      /** Only the Anime of that kind (#3190), which a redo keeps too. */
+      readonly anime?: boolean
     }
   | 'unknown'
   | 'closed'
@@ -398,6 +410,7 @@ export interface SessionEdits {
         readonly attendees: readonly string[]
         readonly household?: string
         readonly kind?: 'show'
+        readonly anime?: boolean
       }
     >
   >
@@ -538,6 +551,7 @@ const draftFields = ({
   by: _by,
   household: _household,
   kind: _kind,
+  anime: _anime,
   ...fields
 }: Partial<SessionRequestForm>): SessionRequestEditForm => ({
   moods: [],
@@ -598,7 +612,7 @@ export async function sessionEditPage(
 ): Promise<SessionEditPage | null> {
   const current = await edits.draft(id)
   if (current.exitCode !== 0) return noDraft(current)
-  const { attendees, household, kind, ...asked } = current.output
+  const { attendees, household, kind, anime, ...asked } = current.output
   const { fields, filled } = draft
     ? { fields: asked, filled: undefined }
     : await withFilters(asked, filters, viewer, edits)
@@ -624,6 +638,7 @@ export async function sessionEditPage(
       ? listOptionsOf(browse, moods.output, picker.popularTags)
       : null,
     kind: kind === 'show' ? 'show' : 'film',
+    anime: anime === true,
   }
 }
 
@@ -1591,9 +1606,18 @@ const NOTICES: Record<
   'opensubtitles-remove': 'opensubtitles-removido',
 }
 
-/** A form of Ajustes técnicos (#2988), which hears back there. */
-const isTechnical = (action: string | undefined) =>
-  /^(debrid|deepl|opensubtitles)/.test(action ?? '')
+/** Where a form of a Casa hears back: a service's own, on that service's
+ * page of Ajustes técnicos (#3204); one that removed it, on their list. */
+function answerPage(household: string, action = '') {
+  const [service] = /^(debrid|deepl|opensubtitles)/.exec(action) ?? []
+  if (!service) return householdPath(household) + '?'
+  return (
+    householdTechnicalPath(
+      household,
+      action.endsWith('-remover') ? undefined : service,
+    ) + '&'
+  )
+}
 
 /** `POST /casas/<slug>/acao`: runs the form's action on the Casa as the
  * logged-in Dono and goes back to its page with what happened. A deleted
@@ -1608,9 +1632,7 @@ async function householdAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const page = isTechnical(request.data.action)
-    ? householdTechnicalPath(household) + '&'
-    : householdPath(household) + '?'
+  const page = answerPage(household, request.data.action)
   const back = (query: string) => destination(page + query)
   const action = parseHouseholdAction(request.data)
   if (typeof action === 'string') return back(`erro=${action}`)
@@ -1702,6 +1724,7 @@ type Pending = {
   expires: number
   pollToken: string
   confirming: boolean
+  installation: string | undefined
   grant?: { deviceToken: string; id: string }
 }
 
@@ -1733,6 +1756,7 @@ function start(
   origin: string,
   client: string,
   device: string | null,
+  installation: string | undefined,
 ) {
   prune(exchange)
   const { pending, now } = exchange
@@ -1749,6 +1773,7 @@ function start(
     expires: now() + lifetime * 1000,
     pollToken,
     confirming: false,
+    installation,
   })
   const url = origin + '/tv?codigo=' + code + (phone ? '&celular=sim' : '')
   return response({
@@ -1790,9 +1815,10 @@ async function confirm(
   // Reserve synchronously before yielding to the Casa write.
   entry.confirming = true
   try {
-    const paired = await engine.run(pairTv(household, entry.target), {
-      owner: owner.person,
-    })
+    const paired = await engine.run(
+      pairTv(household, entry.target, entry.installation),
+      { owner: owner.person },
+    )
     if (paired.exitCode !== 0) return destination('/tv?erro=casa')
     entry.grant = paired.output
     return destination(
@@ -1825,8 +1851,12 @@ export function tvPairing(
       servicesOf,
       householdMembers,
     ),
-    start: (origin: string, client: string, device: string | null = null) =>
-      start(exchange, origin, client, device),
+    start: (
+      origin: string,
+      client: string,
+      device: string | null = null,
+      installation?: string,
+    ) => start(exchange, origin, client, device, installation),
     poll: (token: string) => poll(exchange, token),
     confirm: (code: string, household: string, owner: Owner, engine: Engine) =>
       confirm(exchange, { code, household }, owner, engine),
@@ -1846,9 +1876,20 @@ export async function tvAction(
 ): Promise<Result> {
   const poster = authorize(request, owner, origin)
   if (isResult(poster)) return poster
-  const { code, household, device } = request.data
+  const { code, household, device, unused } = request.data
   if (!household || !/^[a-z0-9-]+$/.test(household))
     return destination('/tv?erro=casa')
+  if (unused) {
+    const cleaned = await engine.run(
+      disconnectUnused(household, unused.split(',')),
+      { owner: poster.person },
+    )
+    if (cleaned.exitCode !== 0) return destination('/tv?erro=casa')
+    return destination(
+      householdTechnicalPath(household) +
+        (cleaned.output.disconnected ? '&feito=limpos' : ''),
+    )
+  }
   if (device) {
     const result = await engine.run(revokeTv(household, device), {
       owner: poster.person,
@@ -1894,6 +1935,10 @@ async function deviceFilmRequest(
   token: string,
   body: Record<string, unknown>,
 ) {
+  if (body.seeds !== undefined) {
+    const seeds = await deviceSeeds(engine, token, body.seeds)
+    return seeds ? result(seeds) : invalid()
+  }
   if (typeof body.repeat === 'string')
     return result(await deviceRepeat(engine, token, body.repeat))
   if (
@@ -1950,7 +1995,8 @@ async function submitDeviceRequest(
   const read = await engine.run(
     readRequest({
       text: options.request,
-      fields: deviceCriteria,
+      // A new Sessão has no kind yet: her words may say it.
+      fields: [...deviceCriteria, 'kind'],
     }),
   )
   if (read.exitCode !== 0) return result(read)
@@ -1991,8 +2037,6 @@ const viewer = (v: unknown): v is TvViewer =>
   object(v) &&
   typeof v.person === 'string' &&
   (v.rating === undefined || typeof v.rating === 'number')
-const strings = (v: unknown): v is string[] =>
-  Array.isArray(v) && v.every((a) => typeof a === 'string')
 
 function exposesKey(value: string, key?: string) {
   if (!key) return false
@@ -4443,9 +4487,8 @@ async function personalWatch(
 }
 
 async function deviceLogin(request: Request, engine: Engine) {
-  const client = clientIpHash(request)
-  if (attempts.waiting(client, Date.now()))
-    return response({ error: 'busy' }, 429)
+  const client = clientNetworkHash(request)
+  if (entryWaits(client)) return response({ error: 'busy' }, 429)
   const body: unknown = await request.json().catch(() => null)
   if (
     !object(body) ||
@@ -4454,17 +4497,52 @@ async function deviceLogin(request: Request, engine: Engine) {
   )
     return invalid()
   const login = await engine.run(
-    signInDevice(
-      body.identifier,
-      body.password,
-      request.headers.get('x-finder-device') === 'android-tv',
-    ),
+    signInHousehold(body.identifier, body.password),
   )
-  if (login.exitCode !== 0 && login.output.error.code === 'invalid_usage') {
+  // As in `signInBrowser`: checked again, and no await until it is counted.
+  if (entryWaits(client)) return response({ error: 'busy' }, 429)
+  if (login.exitCode !== 0) {
+    if (login.output.error.code !== 'invalid_usage') return result(login)
     attempts.wrong(client, Date.now())
     return response({ error: 'unauthorized' }, 401)
   }
-  return result(login)
+  entries.count(client, Date.now())
+  return result(
+    await engine.run(
+      pairSignedIn(
+        login.output,
+        request.headers.get('x-finder-device') === 'android-tv',
+        installationOf(request),
+      ),
+    ),
+  )
+}
+
+/** The Casa's link in the app (#3206). Only the app asks: a page always
+ * says where it is from, and a browser enters by `/api/casa`. */
+async function deviceLink(request: Request, action: string, engine: Engine) {
+  const { answerDeviceLink, isHouseholdLinkAction } =
+    await import('./household-share')
+  if (
+    !isHouseholdLinkAction(action) ||
+    ['origin', 'cookie', 'authorization'].some((name) =>
+      request.headers.has(name),
+    )
+  )
+    return forbidden()
+  const { status, body } = await answerDeviceLink({
+    engine,
+    action,
+    body: await request.json().catch(() => null),
+    client: clientNetworkHash(request),
+    device: {
+      target: request.headers.get('x-finder-device') === 'android-tv',
+      installation: installationOf(request),
+    },
+    passwords: attempts,
+    entries,
+  })
+  return response(body, status)
 }
 
 export async function tvRequest(
@@ -4483,12 +4561,14 @@ export async function tvRequest(
       ? exchange.admin.approve(request, engine, owner)
       : forbidden()
   if (action === 'entrar') return deviceLogin(request, engine)
+  if (action.startsWith('casa-')) return deviceLink(request, action, engine)
   if (action === 'codigo')
     return origin
       ? exchange.start(
           origin,
           clientIpHash(request),
           request.headers.get('x-finder-device'),
+          installationOf(request),
         )
       : response({ error: 'unavailable' }, 503)
   if (
@@ -4546,6 +4626,9 @@ async function deviceProfiles(
   delivery: ReturnType<typeof viewingGrants>,
   token: string,
 ) {
+  // The day of its last use (#3204). A write that fails takes nothing from
+  // who is opening the app; a revoked token is refused right below.
+  await engine.run(openDevice(token, installationOf(request)))
   const roster = await engine.run(tvProfiles(token))
   if (roster.exitCode !== 0 || !request.headers.has('x-finder-delivery'))
     return result(roster)
@@ -4733,6 +4816,12 @@ export async function serveTv(request: Request, action: string) {
 
 // Shared browser sessions (#1845).
 const attempts = attemptLimit({ max: 10, windowMs: 60_000, waitMs: 60_000 })
+/** Entries that worked, by the password or the link. */
+const entries = requestLimit({ max: 20, windowMs: 60_000, waitMs: 60_000 })
+/** Whether `client` waits before the identifier and the password, on the site
+ * and on a device. */
+const entryWaits = (client: string) =>
+  attempts.waiting(client, Date.now()) || entries.waiting(client, Date.now())
 const cookie = 'finder_casa'
 const sharedLifetime = 86400
 // Like pending TV pairings, these disappear on restart. No shared token is a Conta or TV token.
@@ -4859,12 +4948,12 @@ function sharedRedirect(location: string, token?: string, secure = false) {
     'cache-control': 'private, no-store',
   })
   if (token !== undefined)
-    headers.set(
-      'set-cookie',
-      `${cookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? sharedLifetime : 0}${secure ? '; Secure' : ''}`,
-    )
+    headers.set('set-cookie', browserCookie(token, secure))
   return new Response(null, { status: 303, headers })
 }
+
+const browserCookie = (token: string, secure: boolean) =>
+  `${cookie}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${token ? sharedLifetime : 0}${secure ? '; Secure' : ''}`
 
 export async function serveHouseholdLogin(request: Request, action: string) {
   const { owner, origin } = await identity(request)
@@ -4874,6 +4963,8 @@ export async function serveHouseholdLogin(request: Request, action: string) {
     request.headers.has('authorization')
   )
     return forbidden()
+  if (isHouseholdShareAction(action))
+    return serveShare(request, action, owner, origin)
   const secure = origin.startsWith('https:')
   const previous = readCookie(request, cookie)
   if (action === 'sair') {
@@ -4915,25 +5006,77 @@ async function signInBrowser(
   secure: boolean,
   previous: ReturnType<typeof readCookie>,
 ) {
-  const now = Date.now()
-  const client = clientIpHash(request)
-  if (attempts.waiting(client, now))
-    return sharedRedirect('/perfis?erro=limite')
+  const client = clientNetworkHash(request)
+  if (entryWaits(client)) return sharedRedirect('/perfis?erro=limite')
   const result = await appEngine().run(signInHousehold(identifier, password))
+  // Others of hers were answered while this one was checked. No await from
+  // here on, so the counts below are the ones just read.
+  if (entryWaits(client)) return sharedRedirect('/perfis?erro=limite')
   if (result.exitCode !== 0) {
     if (result.output.error.code === 'invalid_usage')
       attempts.wrong(client, Date.now())
     return sharedRedirect('/perfis?erro=entrada')
   }
+  entries.count(client, Date.now())
   if (previous) sessions.delete(previous)
-  return sharedRedirect('/perfis', startSession(result.output, now), secure)
+  return sharedRedirect('/perfis', startSession(result.output), secure)
 }
 
-function startSession(access: HouseholdAccess, now: number) {
+/** Entrar na Casa (#3205): its answer, and the Casa opened in this browser by
+ * its link, in place of the one it had. */
+async function serveShare(
+  request: Request,
+  action: HouseholdShareAction,
+  owner: Owner | null,
+  origin: string,
+) {
+  const client = clientNetworkHash(request)
+  const busy = () =>
+    action === 'aceitar' && entries.waiting(client, Date.now())
+      ? response({ error: 'busy' }, 429)
+      : null
+  const early = busy()
+  if (early) return early
+  const [{ answerHouseholdShare, linkEnded }, asked] = await Promise.all([
+    import('./household-share'),
+    request.json().catch((): unknown => null),
+  ])
+  const { status, body, access } = await answerHouseholdShare({
+    engine: appEngine(),
+    action,
+    body: asked,
+    owner,
+    origin,
+    client,
+    open: sharedSession(request)?.access.household,
+  })
+  const answered = response(body, status)
+  if (!access) return answered
+  // As in `signInBrowser`: checked again, and no await until it is counted.
+  const late = busy()
+  if (late) return late
+  entries.count(client, Date.now())
+  const token = startSession(access)
+  // Read once more with the session there: one cancelled before it is over.
+  const ended = await linkEnded(appEngine(), asked)
+  if (ended) {
+    sessions.delete(token)
+    return response(ended.body, ended.status)
+  }
+  const previous = readCookie(request, cookie)
+  if (previous) sessions.delete(previous)
+  answered.headers.set(
+    'set-cookie',
+    browserCookie(token, origin.startsWith('https:')),
+  )
+  return answered
+}
+
+function startSession(access: HouseholdAccess) {
+  const now = Date.now()
   for (const [id, entry] of sessions)
     if (entry.expires <= now) sessions.delete(id)
-  const first = sessions.keys().next().value
-  if (sessions.size >= 4096 && first) sessions.delete(first)
+  makeRoom(sessions, access.household, { each: 128, all: 4096 })
   const token = randomBytes(32).toString('base64url')
   sessions.set(token, {
     access: { ...access, browser: token, proofs: new Map() },
@@ -5724,6 +5867,8 @@ async function resolveShared(
 
 const forbidden = () => new Response(null, { status: 403 })
 const pinAttempts = attemptLimit({ max: 5, windowMs: 60_000, waitMs: 60_000 })
+/** Whether `client` waits before another PIN, on the site and on a device. */
+const pinWaits = (client: string) => pinAttempts.waiting(client, Date.now())
 async function checkPin(
   engine: Engine,
   access: HouseholdAccess | string,
@@ -5732,12 +5877,15 @@ async function checkPin(
   request: Request,
 ) {
   if (typeof person !== 'string' || typeof pin !== 'string') return invalid()
-  const client = clientIpHash(request)
-  if (pinAttempts.waiting(client, Date.now()))
-    return response({ error: 'busy' }, 429)
+  const client = clientNetworkHash(request)
+  if (pinWaits(client)) return response({ error: 'busy' }, 429)
   const checked = await engine.run(unlockProfile(access, person, pin))
-  if (checked.exitCode !== 0) pinAttempts.wrong(client, Date.now())
-  return checked.exitCode === 0 ? checked.output.unlock : result(checked)
+  // As in `signInBrowser`: checked again, and no await until it is counted.
+  if (pinWaits(client)) return response({ error: 'busy' }, 429)
+  if (checked.exitCode === 0) return checked.output.unlock
+  if (checked.output.error.code === 'invalid_usage')
+    pinAttempts.wrong(client, Date.now())
+  return result(checked)
 }
 
 async function profileAction(
@@ -6060,9 +6208,9 @@ const GROUP_KINDS = { filme: 'film', serie: 'show' } as const
 /** A Recomendação is of one kind: a group whose kinds ask for both is told
  * which it got (#2713). */
 function groupWarnings(warnings: readonly string[], search: GallerySearch) {
-  return singleKind(search)
-    ? warnings
-    : [...warnings, EXPLORE_WORDS.groupKind[groupKind(search)]]
+  if (singleKind(search)) return warnings
+  const said = groupAnime(search) ? 'anime' : groupKind(search)
+  return [...warnings, EXPLORE_WORDS.groupKind[said]]
 }
 
 function groupTitles<T extends { id: string; title?: string | null }>(
@@ -6162,8 +6310,8 @@ async function groupFilms(
 }
 
 /** One side of the filters under the group's kind, which the Recomendação
- * takes apart (#3172): of the kinds, only what still narrows it stays, such
- * as Séries without Anime. */
+ * takes apart (#3172), as it takes Anime alone (#3190): of the kinds, only
+ * what still narrows it stays, such as Séries without Anime. */
 function ofGroupKind(
   filter: ListFilter | undefined,
   kind: 'film' | 'show',
@@ -6173,9 +6321,7 @@ function ofGroupKind(
   const { kinds, ...rest } = filter
   const narrows =
     side === 'include'
-      ? kinds.includes(kind)
-        ? []
-        : kinds
+      ? []
       : kinds.filter((each) => each === kind || each === 'anime')
   return narrows.length > 0 ? { ...rest, kinds: narrows } : rest
 }
@@ -6199,6 +6345,7 @@ function groupOptions(search: GallerySearch, person: string, unseen: boolean) {
     minRating,
     minVotes,
     unseen,
+    ...(groupAnime(search) && { anime: true }),
     filters: {
       include: ofGroupKind(include, kind, 'include'),
       exclude: ofGroupKind(exclude, kind, 'exclude'),

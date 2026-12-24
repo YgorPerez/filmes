@@ -1,3 +1,4 @@
+import { CYCLE_WORDS } from './filter-cycle'
 import { FILTER_LAYOUT_WORDS } from './filter-layout'
 import type { FilterNavigation } from './filter-navigation'
 import { Filtros, MANY, TOGETHER } from './story-filters'
@@ -77,7 +78,7 @@ async function threeTaps({ canvas, userEvent }: Play) {
   const now = drama(', excluído').getBoundingClientRect()
   same([now.left, now.top], [left, top])
   // She knows how: the foot stops saying it.
-  if (canvas.queryByText('Um toque inclui, outro exclui, o terceiro tira.'))
+  if (canvas.queryByText(CYCLE_WORDS.hint))
     throw new Error('The rule of the taps is still there')
   await userEvent.click(drama(', excluído'))
   drama('')

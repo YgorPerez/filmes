@@ -1,3 +1,4 @@
+import { Chevron } from './mark-glyph'
 import { ABOUT } from './about-words'
 import {
   BackLink,
@@ -19,7 +20,14 @@ import { Switch } from './ui/switch'
 import { type ReactNode, useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { avatarGroups, avatarOf } from './avatars'
-import { Choice, Credential, dangerLabel, label, ProfileAvatar } from './access'
+import {
+  Choice,
+  Credential,
+  FieldsForm,
+  dangerLabel,
+  label,
+  ProfileAvatar,
+} from './access'
 import { body, heading } from './cinema'
 import { MAX_QUALITIES, SETTINGS, optionLabel } from './settings'
 import { ask } from './question'
@@ -101,9 +109,7 @@ export function YouMenuPage({
             <TextClassContext value={undefined}>
               <View className="flex-1">{title}</View>
             </TextClassContext>
-            <Text accessible={false} className="text-title-m text-fg-2">
-              ›
-            </Text>
+            <Chevron to="right" />
           </View>
         </Button>
       ) : (
@@ -223,9 +229,7 @@ export function ChoiceField({
             <Text className={hint}>{title}</Text>
             <Text className={label}>{current}</Text>
           </View>
-          <Text accessible={false} className={label}>
-            ⌄
-          </Text>
+          <Chevron to="down" />
         </View>
       </Choice>
       {open && (
@@ -401,23 +405,29 @@ export function PinSettings({
           : SETTINGS.withoutPin}
       </Text>
       <Text className={hint}>{SETTINGS.pinAccess}</Text>
-      <Credential
-        limit={4}
-        title={pin ? 'Novo PIN' : 'PIN de quatro dígitos'}
-        value={value}
-        change={(next) => setValue(next.replace(/\D/g, ''))}
-        secret
-        television={television}
-      />
-      <Choice
-        onPress={() => {
-          if (!valid) return toast('Use quatro números.')
-          save({ action: 'pin', person, pin: value })
-          setValue('')
-        }}
+      <FieldsForm
+        submit={
+          <Choice
+            onPress={() => {
+              if (!valid) return toast('Use quatro números.')
+              save({ action: 'pin', person, pin: value })
+              setValue('')
+            }}
+          >
+            <Text className={label}>{pin ? 'Trocar PIN' : 'Criar PIN'}</Text>
+          </Choice>
+        }
       >
-        <Text className={label}>{pin ? 'Trocar PIN' : 'Criar PIN'}</Text>
-      </Choice>
+        <Credential
+          limit={4}
+          title={pin ? 'Novo PIN' : 'PIN de quatro dígitos'}
+          value={value}
+          change={(next) => setValue(next.replace(/\D/g, ''))}
+          secret
+          named
+          television={television}
+        />
+      </FieldsForm>
       {pin && (
         <Choice
           danger

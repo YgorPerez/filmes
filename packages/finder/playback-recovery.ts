@@ -330,7 +330,7 @@ type Context = {
   status?: number
 }
 
-const noun = (episode?: boolean) => (episode ? 'episódio' : 'filme')
+const noun = (episode?: boolean) => (episode ? 'episódio' : 'título')
 const sources = (n: number) => (n === 1 ? '1 fonte' : `${n} fontes`)
 
 /** The "Detalhes" line: the code and the HTTP status, as the log has them. */

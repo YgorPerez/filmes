@@ -28,14 +28,43 @@ class PairingTest {
 
     @Test fun annualReviewQrOnlyOpensTheRecipientsOwnView() {
         val context = RuntimeEnvironment.getApplication()
-        for (path in listOf("/u/bruno/retrospectiva/2025?tipo=tudo", "/casas/casa-do-bruno/retrospectiva/1901")) {
+        val kinds = listOf("tudo", "filmes", "series", "anime").map { "/u/bruno/retrospectiva/2025?tipo=$it" }
+        for (path in kinds + "/casas/casa-do-bruno/retrospectiva/1901") {
             val screen = siteQr(path, context)
             assertEquals("$ORIGIN$path", screen.getString("url"))
             assertTrue(screen.getString("qr").startsWith("data:image/png;base64,"))
         }
-        for (path in listOf("/pessoas/bruno/retrospectiva/2025", "/casas/sala/retrospectiva/2025?token=private")) {
+        for (path in listOf("/pessoas/bruno/retrospectiva/2025", "/u/bruno/retrospectiva/2025?tipo=outro", "/u/bruno/retrospectiva/2025?tipo=filmes&token=private", "/casas/sala/retrospectiva/2025?token=private")) {
             assertThrows(IllegalArgumentException::class.java) { siteQr(path, context) }
         }
+    }
+
+    @Test fun theInviteQrScansToHerPerfilWithTheCodeAfterTheHash() {
+        val context = RuntimeEnvironment.getApplication()
+        val code = "a".repeat(43) + "." + "B-_4".repeat(10) + "xyz"
+        val screen = siteQr("/u/ana#convite=$code", context)
+        val bytes = Base64.decode(screen.getString("qr").substringAfter(','), Base64.DEFAULT)
+        val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        val pixels = IntArray(image.width * image.height)
+        image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+        val source = RGBLuminanceSource(image.width, image.height, pixels)
+        assertEquals("$ORIGIN/u/ana#convite=$code", QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text)
+        for (path in listOf("/u/ana?convite=$code", "/u/ana#convite=short", "/u/ana/..#convite=$code"))
+            assertThrows(IllegalArgumentException::class.java) { siteQr(path, context) }
+    }
+
+    @Test fun theCasasLinkScansToItsPageOnThisSiteOnly() {
+        val context = RuntimeEnvironment.getApplication()
+        val path = "/entrar-na-casa#" + "aB-_".repeat(10) + "xyz"
+        val screen = householdLinkScreen(JSONObject().put("path", path).put("until", "27 nov 2026").put("proof", "secret"), context)
+        assertEquals("$ORIGIN$path", screen.getString("url"))
+        assertEquals("27 nov 2026", screen.getString("until"))
+        assertEquals("$ORIGIN$path", scanned(screen))
+        assertFalse(screen.has("proof"))
+        for (other in listOf(".evil.example$path", "@evil.example$path", "/entrar-na-casa#short", "$path/x", "/entrar"))
+            assertThrows(IllegalArgumentException::class.java) {
+                householdLinkScreen(JSONObject().put("path", other).put("until", "27 nov 2026"), context)
+            }
     }
 
     @Test fun theTvCodeScansToThePublicApprovalPageWithoutThePollToken() {

@@ -304,6 +304,7 @@ describe('constraints', () => {
       'no_violence',
       'min_duration',
       'list_filters',
+      'anime',
       'exceptions',
     ])
   })
@@ -898,7 +899,7 @@ describe('list filters', () => {
 
   // List filters gallery
 
-  // The Galeria's filters that Pedir filme's steps ask through the list
+  // The Galeria's filters that O que assistir?'s steps ask through the list
   // filters (#1531, map #1503): "Os 250 de maior nota" (`topRated`), the
   // "Classificação até" (`maxAgeRating`) and the offers that count with a
   // service (`offerTypes`). Each keeps the films the Galeria's own filter

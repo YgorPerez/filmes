@@ -34,9 +34,7 @@ export function ApprovalForm({
       : 'Administrar no aparelho'
   return (
     <details ref={form} open={Boolean(code)}>
-      <summary className="cursor-pointer py-2 underline">
-        {label} {id.slice(-4).toUpperCase()}
-      </summary>
+      <summary className="cursor-pointer py-2 underline">{label}</summary>
       <form
         onSubmit={async (event) => {
           event.preventDefault()
@@ -87,8 +85,9 @@ export function ApprovalForm({
             <p>
               Quem estiver com o aparelho poderá abrir ou fechar seu Perfil (@
               {personal}), mostrar ou ocultar seu Diário e alterar ou remover
-              seu PIN. Confira o aparelho e o código. A autorização termina ao
-              sair ou após 5 minutos sem atividade.
+              seu PIN. Se você é Dono e o aparelho é uma TV, ela também pode
+              mostrar o QR que entra na Casa. Confira o aparelho e o código. A
+              autorização termina ao sair ou após 5 minutos sem atividade.
             </p>
           </>
         ) : (
@@ -120,7 +119,7 @@ export function ApprovalForm({
             personal
               ? keeper
                 ? 'Autorizar somente o PIN'
-                : 'Autorizar o celular na minha Conta'
+                : 'Autorizar o aparelho na minha Conta'
               : 'Autorizar administração',
           )
         )}

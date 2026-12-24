@@ -1,3 +1,8 @@
+import {
+  titleKindOf,
+  titleKindSql,
+  type TitleKindMark,
+} from '../catalog/title-kind.ts'
 import { Effect, Schema } from 'effect'
 import {
   isDeletedSlug,
@@ -50,7 +55,13 @@ import {
   personSlug,
   pyStrip,
 } from '../compat/text.ts'
-import { type Connection, type SqliteError, Sqlite } from '../sqlite/Sqlite.ts'
+import {
+  type Connection,
+  type Row,
+  type SqliteError,
+  Sqlite,
+} from '../sqlite/Sqlite.ts'
+
 import {
   type Person,
   LEVELS,
@@ -1239,7 +1250,7 @@ export const savePerson = (
     )
   })
 
-// Favorito [favorite] (#660): up to 4 films a Pessoa picks, in her order, in filmes-dados as
+// Favorito [favorite] (#660): up to 4 titles a Pessoa picks (films, series and anime, #3197), in her order, in filmes-dados as
 // `favorites/<slug>.json` (a list of tconsts). They show on her page and nowhere in the Recomendação: no Fato, no
 // Evidência, no semente, and a Favorito without a Nota is no Já visto. The derived table `favorites` mirrors the
 // files (the rebuild step, the start-up reload and each write), for "Nos Favoritos de" on the film page (#1174).
@@ -1255,11 +1266,19 @@ const FAVORITES_FOLDER = 'favorites'
 const Stored = Schema.Array(Schema.String)
 
 /** A Favorito as her page shows it. */
-export interface FavoriteJson {
+export interface FavoriteJson extends TitleKindMark {
   readonly film: string
   readonly title: string
   readonly year: number | null
 }
+
+/** A row of `filmes` (`id`, `titulo`, `ano`, `kind`) as a Favorito. */
+export const favoriteJson = (row: Row): FavoriteJson => ({
+  film: String(row.id),
+  title: String(row.titulo),
+  year: row.ano === null ? null : Number(row.ano),
+  ...titleKindOf(row),
+})
 
 /** The ids of a Favoritos file's text; `path` names it in an error. */
 const parseFavorites = (
@@ -1348,20 +1367,13 @@ export const mergedFavorites = (slug: string, from: string, text: string) =>
     }
   })
 
+/** The columns `favoriteJson` reads. */
+export const FAVORITE_COLUMNS = `f.id, ${displayTitleSql('f')} AS titulo, f.ano, ${titleKindSql('f')}`
+
 const favoriteOf = (db: Connection, film: string) =>
   Effect.map(
-    db.get(
-      `SELECT ${displayTitleSql('filmes')} AS titulo, ano FROM filmes WHERE id = ?`,
-      film,
-    ),
-    (row): FavoriteJson | null =>
-      row === undefined
-        ? null
-        : {
-            film,
-            title: String(row.titulo),
-            year: row.ano === null ? null : Number(row.ano),
-          },
+    db.get(`SELECT ${FAVORITE_COLUMNS} FROM filmes f WHERE f.id = ?`, film),
+    (row) => (row === undefined ? null : favoriteJson(row)),
   )
 
 /** The films with their title and year, in the order given; a film the

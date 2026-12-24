@@ -77,7 +77,7 @@ test('an id out of the Catálogo is a 404 in Portuguese', async ({ page }) => {
 
   expect(response?.status()).toBe(404)
   await expect(
-    page.getByRole('heading', { name: 'Não achamos este filme' }),
+    page.getByRole('heading', { name: 'Não achamos este título' }),
   ).toBeVisible()
 })
 
@@ -89,7 +89,7 @@ test('Bruno wants a film from its page, rates it, and Meu gosto → Notas has it
   // Porão Escuro: a film Bruno never saw.
   await page.goto('/filme/tt9001801')
 
-  const you = page.getByRole('region', { name: 'Você e este filme' })
+  const you = page.getByRole('region', { name: 'Você e este título' })
   const seen = you.getByRole('button', { name: 'Já vi' })
   await expect(seen).toHaveAttribute('aria-pressed', 'false')
   const list = you.getByRole('button', { name: 'Minha lista' })
@@ -106,12 +106,12 @@ test('Bruno wants a film from its page, rates it, and Meu gosto → Notas has it
   await expect(veto).toBeVisible()
   await expect(page.getByRole('button', { name: 'Compartilhar' })).toBeVisible()
   // It is over the Parecidos (#2978).
-  await expect(page.getByText(/^Pedir filme parecido/)).toBeHidden()
+  await expect(page.getByText(/^O que assistir parecido/)).toBeHidden()
   await page.keyboard.press('Escape')
   await expect(veto).toBeHidden()
 
   const actions = page.getByRole('region', {
-    name: 'O que fazer com este filme',
+    name: 'O que fazer com este título',
   })
   await actions
     .getByRole('button', { name: '3,5 de 5 estrelas', exact: true })
@@ -138,9 +138,9 @@ test('Não vi: Já vi taps off a seen film, and Desfazer brings it back', async 
   await loginAsBruno(page)
   // A Volta do Mar: a film Bruno never saw.
   await page.goto('/filme/tt9000403')
-  const you = page.getByRole('region', { name: 'Você e este filme' })
+  const you = page.getByRole('region', { name: 'Você e este título' })
   const actions = page.getByRole('region', {
-    name: 'O que fazer com este filme',
+    name: 'O que fazer com este título',
   })
   const vi = you.getByRole('button', { name: 'Já vi' })
   await reactHydrated(vi)
@@ -191,7 +191,7 @@ test('Não vi: a Já visto from an import stays, and the page names it', async (
   // O Farol de Areia: Bruno's Letterboxd rated it.
   await page.goto('/filme/tt9000101')
   const vi = page
-    .getByRole('region', { name: 'Você e este filme' })
+    .getByRole('region', { name: 'Você e este título' })
     .getByRole('button', { name: 'Já vi' })
   await expect(page.getByText(/Você viu por Letterboxd do Bruno/)).toBeVisible()
   await expect(vi).toHaveAttribute('aria-pressed', 'true')
@@ -275,7 +275,7 @@ test('an action in the Galeria sheet shows on the page it opens, which goes back
   await sheet.getByRole('link', { name: 'Abrir página' }).click()
 
   await expect(page).toHaveURL(/\/filme\/tt9000601$/)
-  const you = page.getByRole('region', { name: 'Você e este filme' })
+  const you = page.getByRole('region', { name: 'Você e este título' })
   await expect(
     you.getByRole('button', { name: 'Minha lista' }),
   ).toHaveAttribute('aria-pressed', 'true')
@@ -463,7 +463,7 @@ test(
     const order = [/Tinta e Papel/, /Mesa de Domingo/, /Rascunho/]
     await expect(films).toHaveText(order)
     const ask = page.getByRole('link', {
-      name: 'Pedir filme parecido com este',
+      name: 'O que assistir parecido com este?',
     })
     await expect(ask).toHaveCount(0)
 
@@ -543,7 +543,7 @@ test('a visitor reads the Catálogo’s part, and an action leads to Entrar and 
   await snap(page, info, 'filme-visitante')
 
   await page
-    .getByRole('region', { name: 'Você e este filme' })
+    .getByRole('region', { name: 'Você e este título' })
     .getByRole('link', { name: 'Já vi', exact: true })
     .click()
   await expect(page).toHaveURL(/\/entrar\?voltar=%2Ffilme%2Ftt9000101$/)

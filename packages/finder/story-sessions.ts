@@ -2,6 +2,7 @@
 // from memory, with no server, and the Presentes of one Sessão.
 import type { SessionListed } from './personal'
 import type { AskedRequest, RequestGuide } from './request-guide'
+import { MAX_SEEDS, type SeedTile } from './seed-tiles'
 import type { SessionAccess } from './session-access'
 import type { TellFilm } from './tell'
 import type { SessionMember, SessionView } from './session-view'
@@ -18,16 +19,29 @@ const ruler = (name: string, label: string, steps: string[]) => ({
   steps: steps.map((step) => ({ label: step })),
 })
 
-/** What Pedir filme offers in the stories. */
+/** What O que assistir? offers in the stories. */
 const GUIDE: RequestGuide = {
   lists: {
-    genres: browse('Aventura', 'Comédia', 'Drama', 'Suspense', 'Terror'),
+    genres: browse(
+      'Aventura',
+      'Comédia',
+      'Drama',
+      'Suspense',
+      'Terror',
+      'Animação',
+      'Documentário',
+      'Romance',
+      'Ficção científica',
+    ),
     moods: ['leve', 'pra rir', 'tenso', 'pra chorar', 'romântico'],
     countries: browse('Brasil', 'França', 'Japão'),
     languages: browse('português', 'inglês'),
     services: [
       { id: 8, name: 'Netflix' },
       { id: 119, name: 'Prime Video' },
+      { id: 337, name: 'Disney+' },
+      { id: 307, name: 'Globoplay' },
+      { id: 11, name: 'Mubi' },
     ],
     awards: browse('Oscar de Melhor Filme', 'Palma de Ouro'),
     curatedLists: browse('Melhores do cinema brasileiro'),
@@ -70,6 +84,32 @@ const ASKED: AskedRequest = {
   words: 'algo leve pra hoje',
 }
 
+/** The tiles of Parecido com, no one's Nota on them. */
+const SEEDS: SeedTile[] = [
+  ['Central do Brasil', 1998],
+  ['O Farol de Areia', 2012],
+  ['Fronteira', 2008],
+  ['Ponte Aérea', 2016],
+  ['Maré Baixa', 2003],
+  ['A Casa de Vidro', 2019],
+  ['Noite Curta', 2021],
+].map(([title, year], i) => ({
+  id: `tt900010${i}`,
+  title: String(title),
+  year: Number(year),
+  poster: null,
+  newToThem: i === 2,
+}))
+
+/** The one more like a pick. */
+const LIKE: SeedTile = {
+  id: 'tt9000200',
+  title: 'Estrada de Terra',
+  year: 2005,
+  poster: null,
+  newToThem: true,
+}
+
 const tellFilm = ({ id, title, year, poster }: TellFilm): TellFilm => ({
   id,
   title,
@@ -92,7 +132,7 @@ export function storySessions({
 }: {
   listed?: SessionListed[]
   view?: SessionView
-  /** Pedir filme or Editar o pedido is refused with this code. */
+  /** O que assistir? or Editar o pedido is refused with this code. */
   refused?: string
 }): SessionAccess {
   return {
@@ -121,8 +161,17 @@ export function storySessions({
     vote: done,
     confirmTonight: done,
     guide: async () => GUIDE,
-    lookup: async () => [],
-    search: async () => [],
+    seeds: async ({ film }) => ({
+      tiles: film ? [LIKE] : SEEDS,
+      maxPicks: MAX_SEEDS,
+    }),
+    lookup: async (_person, field) =>
+      field === 'com'
+        ? [{ value: 'Q36970', label: 'Fernanda Montenegro' }]
+        : [],
+    search: async () => [
+      { id: 'tt0317248', title: 'Cidade de Deus', year: 2002 },
+    ],
     again: async () => 'sessao-nova',
     ask: async () => {
       if (refused) throw new Error(refused)

@@ -389,72 +389,92 @@ export async function pastTutorial(page: Page): Promise<boolean> {
   return true
 }
 
-/** The questions of Pedir filme's screen (#2956), Editar o pedido's too
- * (#2980), by the name of each. */
-const QUESTIONS = {
+/** The lines of O que assistir? (#2956, #3191), Editar o pedido's too
+ * (#2980), that need no page of their own, by the name of each. */
+const LINES = {
   quem: 'Quem vai assistir?',
   clima: 'Qual o clima de hoje?',
   tempo: 'Quanto tempo vocês têm?',
 } as const
 
-/** The groups of Mais ajustes. */
-const MORE = {
-  parecido: 'Parecido com',
-  onde: 'Onde assistir',
-  limites: 'Limites',
-  genero: 'Gênero e época',
-  origem: 'Origem e prêmios',
-  tags: 'Tags',
-  painel: 'Painel',
-  grupo: 'Como o grupo escolhe',
+/** The pages of the screen: what opens each, and its title. */
+const PAGES = {
+  clima: [/^Ver todos, Qual o clima/u, 'Qual o clima de hoje?'],
+  parecido: [/^Buscar, Parecido com$/u, 'Parecido com'],
+  genero: [/^Ver todos, Gênero$/u, 'Gênero'],
+  onde: [/^Ver todos, Onde assistir$/u, 'Onde assistir'],
+  limites: [/^Limites/u, 'Limites'],
+  origem: [/^Época, origem e prêmios/u, 'Época, origem e prêmios'],
+  tags: [/^Tags/u, 'Tags'],
+  ajuste: [/^Ajuste fino da lista/u, 'Ajuste fino da lista'],
+  frase: [/^Frase ou Programa/u, 'Frase ou Programa'],
 } as const
 
 /** A place of the screen: `tipo` and `resumo` are the form itself. */
 type NewSessionStep =
-  | keyof typeof QUESTIONS
-  | keyof typeof MORE
+  | keyof typeof LINES
+  | keyof typeof PAGES
   | 'tipo'
   | 'resumo'
 
-/** Opens a fold of the page once: its summary closes an open one. */
-async function openFold(fold: Locator) {
-  if ((await fold.getAttribute('open')) === null)
-    await fold.locator('> summary').click()
+/** The form of O que assistir? or of Editar o pedido. */
+const askForm = (page: Page) =>
+  page.getByRole('form', {
+    name: /^(O que assistir\?|Editar o pedido da Sessão)$/u,
+  })
+
+/** The page open over the screen; none, no element. */
+const openAskPage = (page: Page) =>
+  page.locator('dialog[id^="pagina-"]').filter({ visible: true })
+
+/** Voltar from the page open, if one is. */
+async function closeAskPage(page: Page) {
+  const open = openAskPage(page)
+  if ((await open.count()) === 0) return
+  await open.getByRole('button', { name: 'Voltar', exact: true }).click()
+  await expect(open).toHaveCount(0)
 }
 
-/** The sentence of Pedir filme, its fold open over the Programas too. */
+/** Opens the page of `name` over the screen, and gives it. */
+export async function toPage(page: Page, name: keyof typeof PAGES) {
+  const [way, title] = PAGES[name]
+  const form = askForm(page)
+  await reactHydrated(form)
+  const wanted = page.getByRole('dialog', { name: title, exact: true })
+  if (await wanted.isVisible()) return wanted
+  await closeAskPage(page)
+  await form.getByRole('button', { name: way }).click()
+  await expect(wanted).toBeVisible()
+  return wanted
+}
+
+/** The sentence of O que assistir?, on the page it shares with the
+ * Programas. */
 export async function sentence(page: Page) {
-  const field = page.getByLabel('Em uma frase', { exact: false })
-  await openFold(page.locator('details').filter({ has: field }))
-  return field
+  return (await toPage(page, 'frase')).getByLabel('Em uma frase', {
+    exact: false,
+  })
 }
 
-/** Whether the page asks for a film: Pedir filme (#2956), or Editar o
- * pedido (#2980). */
+/** Whether the page asks what to watch: O que assistir? (#2956), or Editar
+ * o pedido (#2980). */
 export const onSteps = (page: Page) =>
   /^\/sessoes\/(nova|[^/]+\/pedido)$/u.test(new URL(page.url()).pathname)
 
-/** What asks `step` on the one screen of Pedir filme (#2956) and Editar o
- * pedido (#2980): its question, or its group with Mais ajustes open over
- * it. */
+/** What asks `step` on the screen of O que assistir? (#2956, #3191) and
+ * Editar o pedido (#2980): its line, with no page over it, or its page. */
 export async function toStep(page: Page, step: NewSessionStep) {
-  const form = page.getByRole('form', {
-    name: /^(Pedir filme|Editar o pedido da Sessão)$/u,
-  })
+  if (step !== 'tipo' && step !== 'resumo' && !(step in LINES))
+    return toPage(page, step as keyof typeof PAGES)
+  const form = askForm(page)
   await reactHydrated(form)
-  if (step === 'tipo' || step === 'resumo') return form
-  if (step in QUESTIONS)
-    return page.getByRole('region', {
-      name: QUESTIONS[step as keyof typeof QUESTIONS],
-      exact: true,
-    })
-  await openFold(page.locator('#mais-ajustes'))
-  const group = page.getByRole('region', {
-    name: MORE[step as keyof typeof MORE],
-    exact: true,
-  })
-  await openFold(group.locator('> details'))
-  return group
+  await closeAskPage(page)
+  return step in LINES
+    ? page.getByRole('region', {
+        name: LINES[step as keyof typeof LINES],
+        exact: true,
+      })
+    : form
 }
 
 /** Marks `name` among the Presentes of Nova Sessão or of an edit: her
@@ -468,11 +488,24 @@ export async function callPresente(page: Page, name: string) {
   await chip.check()
 }
 
+/** The combobox of "Chamar mais alguém", which "+ Alguém" shows on O que
+ * assistir? (#3191). */
+export async function otherField(page: Page) {
+  const field = page.getByRole('combobox', { name: /^Chamar mais alguém/ })
+  const more = page.getByRole('button', { name: 'Alguém', exact: true })
+  await expect(field.or(more).first()).toBeVisible()
+  if (!(await field.isVisible())) {
+    await reactHydrated(more)
+    await more.click()
+  }
+  await reactHydrated(field)
+  return field
+}
+
 /** Opens the combobox of "Chamar mais alguém" and takes `option` of its
  * list. */
 export async function pickOther(page: Page, option: Locator) {
-  const field = page.getByRole('combobox', { name: /^Chamar mais alguém/ })
-  await reactHydrated(field)
+  const field = await otherField(page)
   await field.click()
   await page
     .getByRole('listbox', { name: 'Pessoas para chamar' })
@@ -501,8 +534,9 @@ export async function recommendNew(page: Page, { swipe = false } = {}) {
       .waitFor()
       .then(() => false),
   ])
-  await page
-    .locator('[data-action-bar]')
+  // From the page open, whose foot has it too (#3191), or from the bar.
+  const over = openAskPage(page)
+  await ((await over.count()) > 0 ? over : page.locator('[data-action-bar]'))
     .getByRole('button', { name: 'Recomendar', exact: true })
     .click()
   const another = page.getByRole('button', { name: 'Abrir outra' })

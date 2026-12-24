@@ -60,3 +60,28 @@ export async function leaveAccount(edits: ExitEdits, leave: () => void) {
     ],
   })
 }
+
+export type HouseholdEdits = (
+  action: string,
+  data: Record<string, unknown>,
+) => Promise<{ pending: boolean }>
+
+/** Before this device leaves its Casa, by Sair or by the link of another
+ * (#3206): what `person` changed and has not left yet. */
+export function leaveHousehold(
+  person: string | undefined,
+  network: HouseholdEdits,
+  leave: () => void,
+) {
+  // No active profile at the picker: never query or disclose anyone's edits.
+  if (!person) return leave()
+  const edits = (op: string) => network('edicoes-casa', { person, op })
+  void leaveAccount(
+    {
+      pending: async () => (await edits('pending')).pending,
+      sync: () => edits('sync'),
+      discard: () => edits('discard'),
+    },
+    leave,
+  ).catch(storageFailed)
+}

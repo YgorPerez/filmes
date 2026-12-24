@@ -1,3 +1,8 @@
+import {
+  titleKindOf,
+  titleKindSql,
+  type TitleKindMark,
+} from '../catalog/title-kind.ts'
 import { randomBytes } from 'node:crypto'
 import { Effect } from 'effect'
 import { DataStore, authorOf } from '../data/DataStore.ts'
@@ -345,7 +350,7 @@ export const reloadFilmLists: Effect.Effect<
 // its rows (`list-tables.ts`).
 
 /** A film on a Lista, as the edges show it. */
-export interface FilmListItemJson {
+export interface FilmListItemJson extends TitleKindMark {
   readonly film: string
   /** The Catálogo's title, or the id when the film left it. */
   readonly title: string
@@ -479,8 +484,8 @@ const catalog = (films: readonly string[]) =>
   Effect.flatMap(Sqlite, (sqlite) =>
     sqlite.read((db) =>
       db.all(
-        `SELECT id, ${displayTitleSql('filmes')} AS titulo, ano FROM filmes
-          WHERE id IN (SELECT value FROM json_each(?))`,
+        `SELECT f.id, ${displayTitleSql('f')} AS titulo, f.ano, ${titleKindSql('f')}
+           FROM filmes f WHERE f.id IN (SELECT value FROM json_each(?))`,
         JSON.stringify(films),
       ),
     ),
@@ -517,6 +522,7 @@ const toJson = (list: FilmList, rule?: Visibility) =>
           film: i.film,
           title: row === undefined ? i.film : rowText(row, 'titulo'),
           year: typeof year === 'number' ? year : null,
+          ...titleKindOf(row),
           note: i.note,
         }
       }),
@@ -820,11 +826,10 @@ export interface ListWithFilm {
 }
 
 /** Listas com o filme [lists with film]. */
-export interface ListsWithFilm {
+export interface ListsWithFilm extends TitleKindMark {
   readonly film: string
   /** The film's title as the screens show it; null out of the Catálogo. */
   readonly title: string | null
-  readonly kind: 'film' | 'show'
   readonly page: number
   /** How many the viewer may see, over every page. */
   readonly total: number
@@ -897,7 +902,7 @@ export const filmsOfLists = (db: Connection, people: string) =>
 /** The film's title and kind; none out of the Catálogo. */
 const filmOf = (db: Connection, film: string) =>
   db.get(
-    `SELECT ${displayTitleSql('filmes')} AS titulo, kind FROM filmes WHERE id = ?`,
+    `SELECT ${displayTitleSql('filmes')} AS titulo, ${titleKindSql('filmes')} FROM filmes WHERE id = ?`,
     film,
   )
 
@@ -937,7 +942,7 @@ export const listsWithFilm = (
     return {
       film,
       title: row === undefined ? null : String(row['titulo']),
-      kind: row?.['kind'] === 'show' ? 'show' : 'film',
+      ...titleKindOf(row),
       page,
       total: all.length,
       more: start + size < all.length,

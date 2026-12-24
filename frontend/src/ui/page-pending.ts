@@ -42,7 +42,7 @@ const numbered = (name: string, key: string) => (data: unknown) => {
 const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/': 'Início',
   '/explorar': 'Explorar',
-  '/_owner/amigos': 'Amigos',
+  '/_owner/amigos/': (data) => text(read(data, 'title')),
   '/_owner/voce': 'Você',
   '/_owner/voce_/ajustes': 'Ajustes',
   '/_owner/voce_/perfil': 'Meu perfil',
@@ -53,7 +53,7 @@ const TITLES: Record<string, string | ((data: unknown) => string | null)> = {
   '/confirmar': 'Confirmar com o Google',
   '/exemplo': 'Um exemplo de Cartaz',
   '/_owner/sessoes/': 'Sessões',
-  '/_owner/sessoes/nova': 'Pedir filme',
+  '/_owner/sessoes/nova': 'O que assistir?',
   '/_owner/sessoes/$sessao/': (data) => {
     const date = text(read(data, 'page', 'session', 'date'))
     return date && `Sessão de ${weekdayDate(date)}`

@@ -554,3 +554,36 @@ export const OptionChosenHintInk: OptionStory = {
     }
   },
 }
+
+/** The boxes that hold more than words: a number or a ring in its card,
+ * chosen or open, a line of a list, and a picture whole. */
+export const ButtonBlocks: ButtonStory = {
+  render: () => (
+    <div className="flex max-w-80 flex-col gap-3">
+      <Button variant="card" aria-pressed={false} className="min-h-14">
+        <span className="p-2.5">Na Criterion</span>
+      </Button>
+      <Button variant="card" aria-pressed className="min-h-14">
+        <span className="p-2.5">Vencedores do Oscar</span>
+      </Button>
+      <Button variant="row" aria-expanded={false}>
+        Helena Prado
+      </Button>
+      <Button variant="cover">
+        <span className="flex min-h-24 w-full items-end rounded-md bg-sunken p-3">
+          612 h na frente da tela
+        </span>
+      </Button>
+    </div>
+  ),
+  parameters: buttonMeta.parameters,
+  decorators: buttonMeta.decorators,
+  play: async ({ canvasElement }) => {
+    const buttons = within(canvasElement).getAllByRole('button')
+    const [plain, chosen] = buttons.map((one) => getComputedStyle(one))
+    await expect(chosen?.backgroundColor).not.toBe(plain?.backgroundColor)
+    // Each is as wide as its place.
+    for (const one of buttons)
+      await expect(one.offsetWidth).toBe(one.parentElement!.offsetWidth)
+  },
+}

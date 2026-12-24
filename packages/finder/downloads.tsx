@@ -170,7 +170,7 @@ export function Library({
       <Text className={body}>
         {films.length
           ? 'Assista sem internet aos títulos já baixados.'
-          : 'Você ainda não baixou nada. Abra um filme ou uma série no catálogo para baixar.'}
+          : 'Você ainda não baixou nada. Abra um filme, série ou anime no catálogo para baixar.'}
       </Text>
       {children}
       {Array.from(libraryGroups(films), ([key, group]) => (

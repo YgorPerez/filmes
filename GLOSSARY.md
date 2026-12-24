@@ -112,6 +112,10 @@ _Evitar_: watchlist (é a lista de para ver de um serviço), lista curada (é a 
 Uma Pessoa passar a acompanhar o Perfil público de outra, sem pedir licença e sem que a outra a siga de volta. Só se segue um Perfil público, e só com a própria Conta.
 _Evitar_: amizade, adicionar
 
+**Convite de amizade** [friend invite, `FriendInvite`]:
+O link, ou o QR dele, que uma Pessoa manda para que as duas passem a se Seguir. Abrir só mostra quem convida; Aceitar faz as duas seguirem, ou só quem aceita, se o Perfil dela continua fechado. Vale por 7 dias, para quantas pessoas ela quiser, até ela cancelar. Só um Perfil aberto convida (#3201).
+_Evitar_: convite (sozinho é o Aviso da Sessão), pedido de amizade
+
 **Feed** [feed, `feed`; item do Feed [feed item, `FeedItem`]]:
 O que chega de quem a Pessoa segue: as vezes do Diário, no dia em que ela viu (#1746), as Listas públicas, no dia em que foram criadas ou mudaram pela última vez, e as Escolhas da Sessão, no dia da Sessão, das mais novas para as mais velhas; embaixo, os outros vistos dela, sem dia (#1677). Do que acontece numa Sessão, só entra o filme de cada um.
 _Evitar_: timeline, mural
@@ -343,7 +347,7 @@ _Evitar_: preferências, configurações, peso da Pessoa
 Pergunta de gosto que o Claude fez sobre um Presente e ele pulou ("a Ana curte terror psicológico?"). Fica no arquivo da Pessoa com o assunto (entidade do Catálogo ou grupo de tags), a data e quantas vezes foi pulada; volta uma vez, quando o assunto aparece na tela, e pulada duas vezes, sai. Não é Fato: a resposta, quando vem, vira Declarado ou Relato.
 
 **Guia de início** [setup guide, `SetupGuide`; passo [setup step, `SetupStep`: `taste`, `import`, `connector`]]:
-Os três passos que a home mostra ao Dono que ainda não terminou de começar: Meu gosto (feito com as Notas do mínimo da régua, `[rating_percentile] min_ratings`, ou um import), Importar do Letterboxd ou do Trakt (feito com um import) e Conector no Claude (feito quando o Claude se conectou ao Finder com o e-mail dele). Nunca bloqueia: pedir filme vale desde o primeiro dia. Some quando cada passo está feito ou pulado (mapa #140).
+Os três passos que a home mostra ao Dono que ainda não terminou de começar: Meu gosto (feito com as Notas do mínimo da régua, `[rating_percentile] min_ratings`, ou um import), Importar do Letterboxd ou do Trakt (feito com um import) e Conector no Claude (feito quando o Claude se conectou ao Finder com o e-mail dele). Nunca bloqueia: O que assistir? vale desde o primeiro dia. Some quando cada passo está feito ou pulado (mapa #140).
 _Evitar_: onboarding, tutorial, cadastro
 
 **Meu gosto** [my taste, `MY_TASTE`]:
@@ -457,6 +461,10 @@ _Evitar_: tags da IA, tags geradas
 O enredo de um filme (o da Wikipedia em inglês, senão a sinopse do TMDB, com as palavras-chave do TMDB) como um vetor de 1024 números, que um modelo aberto escreve fora do motor, numa máquina com GPU (#1412). Os filmes de enredo parecido têm vetores próximos, mesmo sem genoma nem vizinhos. Não é Fato nem Evidência. O motor nunca chama o modelo; o arquivo é gerado fora dele.
 _Evitar_: embedding (sozinho, na tela), vetor da IA
 
+**O que assistir?** [ask, `ASK_FILM`]:
+Pedir uma Recomendação, e a tela em que se pede (`/sessoes/nova`): quem vai assistir, Filme, Série ou Anime, o Clima, o tempo, Parecido com, Gênero e Onde assistir, e o resto em Mais ajustes. Recomendar abre a Sessão. Mudar o pedido de uma Sessão aberta é Editar o pedido, na mesma tela (#3191).
+_Evitar_: Pedir filme, Nova Sessão (na tela)
+
 **Programa** [preset, `Preset`]:
 Um nome com Climas e Restrições, para uma noite que se repete: um fixo de `config/presets.toml` ("Noite com as crianças", "Encontro") ou um que a própria Pessoa salvou (Programa pessoal [`programSave`], em `programs/<slug>.json` do filmes-dados, que só ela vê e usa, depois dos fixos). Na nova Sessão, o chip do Programa marca os dele por cima do que o Dono já marcou; a Leitura do pedido lê o nome. Um dela com o nome de um fixo é a versão dela, que fica no lugar do fixo só para ela, e ela esconde um fixo que não quer; "Restaurar padrões" desfaz os dois (#1154). Não fica gravado na Sessão: o que vale são os Climas e as Restrições que ele marcou.
 _Evitar_: preset, modelo, atalho
@@ -483,8 +491,8 @@ _Evitar_: obra, item
 Um `tvSeries` ou `tvMiniSeries` do IMDb, com o mesmo mínimo de votos de um filme. Não é a série de filmes da Série na ordem (`series`, do Wikidata). Telefilme, especial e curta de TV ficam fora (#507).
 _Evitar_: seriado (no código), programa
 
-**Anime** [anime, `FilterKind` `anime`]:
-Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês ou do Japão (o País do filme). É um dos três tipos do Explorar, com Filmes e Séries, que se incluem, se excluem e se combinam (#3172).
+**Anime** [anime, `FilterKind` `anime`, `titleWord`]:
+Um Título, filme ou Série de TV, que o IMDb diz animação (`Animation`) e que é em japonês ou do Japão (o País do filme). É um dos três tipos do Explorar, com Filmes e Séries, que se incluem, se excluem e se combinam (#3172). O motor diz `anime: true` em cada Título que devolve e o é, e o `kind` dele continua `film` ou `show`: ele se chama Anime em todo cliente, e conta e aparece também entre os filmes ou as séries (#3188). A regra mora só em `packages/engine/src/catalog/title-kind.ts`, e a palavra, em `titleWord`. Pedir um anime é a Restrição `anime`, sobre uma lista toda de séries ou toda de filmes (#3190). O Diário, as Listas e a página do nome se cortam pelos três tipos com `KindSides`: os incluídos somados, menos os excluídos (#3189).
 _Evitar_: animação japonesa (no código)
 
 **Episódio** [episode, `Episode`]:
@@ -713,7 +721,7 @@ O toque no Vi de um filme que a Pessoa já viu, na página do filme: apaga numa 
 _Evitar_: desmarcar, desver
 
 **Favorito** [favorite, `favoritesSet`]:
-Um dos até 4 filmes que uma Pessoa escolhe como os seus, na ordem dela, em `favorites/<slug>.json` do filmes-dados. Aparece na página dela e não mexe na Recomendação: não é Fato, Evidência nem semente, e um Favorito sem Nota não é Já visto (#660). É público com o Perfil dela, e a página do filme diz quem o tem entre os Favoritos (#1174).
+Um dos até 4 títulos (filmes, séries ou animes) que uma Pessoa escolhe como os seus, na ordem dela, em `favorites/<slug>.json` do filmes-dados. Aparece na página dela e não mexe na Recomendação: não é Fato, Evidência nem semente, e um Favorito sem Nota não é Já visto (#660). É público com o Perfil dela, e a página do título diz quem o tem entre os Favoritos (#1174).
 _Evitar_: preferido, top 4
 
 **Já vi, mas reveria** [rewatch, `rewatch`; `reveria:` no texto do Cartaz]:
@@ -921,7 +929,7 @@ As contagens e médias que o motor tira, na hora do pedido, das Notas, dos Filme
 _Evitar_: análise, métricas, relatório
 
 **Retrospectiva** [year in review, `yearInReview`]:
-As Estatísticas de um ano de uma Pessoa, de um grupo ou de uma Casa, contadas pelas Assistidas daquele ano, com as Reprises, numa página que se lê de cima a baixo. O Já visto sem data fica fora (mapa #586).
+As Estatísticas de um ano de uma Pessoa, de um grupo ou de uma Casa, contadas pelas Assistidas e pelos Episódios vistos daquele ano, com as Reprises, numa página que se lê de cima a baixo. O que foi visto sem data fica fora (mapa #586). A de uma Pessoa conta Tudo, Filmes, Séries ou Anime (#3321) e abre com a história do ano: as maiores Notas, o primeiro, o último e os **Marcos do ano** [year highlights, `YearHighlights`], o 50º, o 100º filme e assim por diante. A do grupo e a da Casa contam Sessões e não têm tipos.
 _Evitar_: wrapped, resumo do ano, balanço
 
 **Puxou a escolha** [picked by, `pickedBy`]:
@@ -929,7 +937,11 @@ O Presente que levou a Sessão ao Filme escolhido: o que pôs o filme em primeir
 _Evitar_: quem escolheu, vencedor, culpado
 
 **Acesso compartilhado** [household login, `HouseholdAccess`]:
-O identificador e a senha que um Dono membro define para entrar na Casa sem entrar numa Conta pessoal. Quem entra assim escolhe entre os membros atuais e vê suas Prateleiras. Trocar o acesso encerra as entradas anteriores. Os Donos membros veem de volta o identificador e quando foi salvo; a senha, nunca.
+O identificador e a senha que um Dono membro define para entrar na Casa sem entrar numa Conta pessoal. Quem entra assim escolhe entre os membros atuais e vê suas Prateleiras. Trocar o acesso encerra as entradas anteriores. Os Donos membros veem de volta o identificador e, com a própria Conta, no site ou no próprio perfil no celular, a senha. Nas telas, a parte se chama Entrar na Casa.
+
+**Link da Casa** [household link, `HouseholdLink`]:
+O endereço, também em QR, que um Dono membro dá para entrar na Casa, no navegador ou no app, sem digitar o identificador e a senha. Dá o mesmo que o Acesso compartilhado, vale 7 dias para quantas pessoas quiserem, e acaba quando é cancelado ou a senha é salva de novo. A Casa tem um por vez.
+_Evitar_: convite, Link da Sessão (é de uma Sessão)
 
 **PIN do perfil** [profile PIN, `profilePin`]:
 Quatro algarismos que a Pessoa ou quem cuida dela define pela Conta pessoal. No acesso compartilhado, cada Pessoa protegida precisa desbloquear o próprio perfil antes de assistir, inclusive em grupo.

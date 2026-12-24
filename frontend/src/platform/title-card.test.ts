@@ -197,6 +197,36 @@ describe('the preview', () => {
     expect(card.shows.facts).toEqual(['2019–2022', '3 temporadas'])
   })
 
+  it('of an anime says Anime, a film or a series with its seasons (#3188)', () => {
+    const movie = titlePreview(film({ anime: true }))
+    const show = titlePreview(
+      film({
+        kind: 'show',
+        anime: true,
+        year: 2020,
+        endYear: 2021,
+        seasons: [{ number: 1, episodes: [] }],
+        synopsis: null,
+      }),
+    )
+    const bare = titlePreview(
+      film({
+        anime: true,
+        year: null,
+        directors: [],
+        imdbRatingText: null,
+        synopsis: null,
+      }),
+    )
+
+    expect(movie.card.path).toBe('/cartao/filme/tt2543164.jpg')
+    expect(movie.card.shows.facts).toEqual(['Anime', '2016', '1h56'])
+    expect(show.card.path).toBe('/cartao/serie/tt2543164.jpg')
+    expect(show.card.shows.facts).toEqual(['Anime', '2020–2021', '1 temporada'])
+    expect(show.description).toMatch(/^Anime · 2020–2021 · /)
+    expect(bare.description).toBe('Um anime no Finder')
+  })
+
   it('is the same for a logged-in Pessoa as for a visitor', () => {
     const viewer = {
       person: 'bruno',

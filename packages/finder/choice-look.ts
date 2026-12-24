@@ -8,6 +8,8 @@
 // reads as focused on the TV whatever its face, and a selected one (the
 // velvet outline over the light velvet, as `chosen.ts`) never does (#2804).
 
+import { NATIVE_RING } from './focus-ring.ts'
+
 export type ChoiceVariant = 'primary' | 'secondary' | 'quiet' | 'danger'
 
 export type ChoiceKind = {
@@ -105,6 +107,7 @@ export function choiceLook(kind: ChoiceKind): {
       corners.box,
       roomOf(kind),
       kind.excluded ? 'focus:border-brand' : 'focus:border-fg',
+      NATIVE_RING,
       face ? 'active:opacity-82' : 'focus:bg-lifted active:bg-lifted',
     ].join(' '),
     face: face && `${FACE} ${corners.face} ${face}`,

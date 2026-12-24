@@ -3,6 +3,7 @@ import { Image, Platform, Pressable, Text, View } from 'react-native'
 import { listRead } from './app-openings'
 import { Choice, label, primaryLabel } from './access'
 import { Artwork, alert, body } from './cinema'
+import type { Filters } from './discovery'
 import { FEED_ITEM } from './feed-words'
 import { NotOpened } from './not-opened'
 import { useColors } from './palette'
@@ -42,6 +43,10 @@ export type SocialRoute =
   | { kind: 'import'; name: string }
   | { kind: 'stats' }
   | { kind: 'review' }
+  /** Where her own Favoritos change (#3197). */
+  | { kind: 'favorites' }
+  /** Adicionar amigos (#3200). */
+  | { kind: 'people' }
   | { kind: 'history' | 'lists' }
 
 /** What a screen needs to read, act and open another. */
@@ -55,6 +60,8 @@ export type SocialNav = {
   go: (route: SocialRoute) => void
   /** Opens a title's page, once her shelves are behind it (#2885). */
   openTitle?: OpenTitle
+  /** Opens Explorar with these filters (#3195). */
+  explore?: (filters: Filters) => void
 }
 
 export type OpenTitle = (id: string) => void
@@ -224,7 +231,7 @@ export function Field({
 const REFUSALS: Readonly<Record<string, string>> = {
   name_required: 'Dê um título à Lista.',
   name_too_long: 'O título passa de 100 letras.',
-  too_many_films: 'Uma Lista tem no máximo 500 filmes.',
+  too_many_films: 'Uma Lista tem no máximo 500 títulos.',
   text_required: 'Escreva alguma coisa.',
   text_too_long: 'O texto passou do tamanho.',
   rate_limited: 'Muitas ações seguidas. Espere um pouco.',

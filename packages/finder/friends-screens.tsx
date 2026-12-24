@@ -1,9 +1,7 @@
-import { PartNotOpened } from './not-opened'
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
-import { useCallback, useState, type ReactNode } from 'react'
-import { Image, Platform, Pressable, Text, View } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { Platform, Pressable, Text, View } from 'react-native'
 import { Choice, label } from './access'
-import { asset } from './asset'
 import { More } from './card-menu'
 import { Artwork, body } from './cinema'
 import { cn } from './cn'
@@ -15,21 +13,19 @@ import {
   writeupDetails,
 } from './personal'
 import {
-  Busy,
   Cover,
   EntryCard,
-  Field,
   HeartLine,
   PagesFoot,
   titled,
   usePages,
-  useRead,
   type Page,
   type SocialNav,
 } from './social-parts'
 import { BlockRow, blockWhen } from './feed-block'
-import { BLOCK_ROW } from './feed-words'
-import { useColors } from './palette'
+import { FIND_PEOPLE } from './find-people'
+import { FeedSuggestions } from './find-people-screen'
+import { BLOCK_ROW, FEED_EMPTY } from './feed-words'
 import { useWideRow } from './use-wide-row'
 import { Dialog, DialogContent } from './ui/dialog'
 import { FOLLOW_ROWS } from './you-words'
@@ -40,7 +36,7 @@ type ListItem = Extract<FeedItemView, { kind: 'list' }>
 type SingleItem = Exclude<FeedItemView, BlockItem>
 
 // Amigos on a phone (#2111, #2155): Seguindo, her Feed, and the Resenhas, as the site shows them, with posters, the
-// Curtidas and comments of each; whom she follows and "Encontrar pessoas" wait beside the title (#2987). A name opens that Perfil (Seguir, Denunciar, Bloquear), a
+// Curtidas and comments of each; whom she follows and Adicionar (`find-people-screen.tsx`) wait beside the title (#2987, #3200). A name opens that Perfil (Seguir, Denunciar, Bloquear), a
 // Lista item opens the Lista. The engine decides what she sees (who she follows, Bloqueio, Oculto, `canSee`).
 
 /** What an item is about: the film, or the Lista's own title. */
@@ -226,21 +222,12 @@ function WriteupCard({
 
 type Tab = 'feed' | 'writeups'
 
-const EMPTY: Record<Tab, string> = {
-  feed: 'Seu Feed está vazio. Encontre alguém e siga: o que quem você segue viu e as Listas públicas dela aparecem aqui.',
-  writeups:
-    'Nenhuma Resenha pública ainda. Quando alguém com Perfil público escreve o que achou de um filme, aparece aqui.',
-}
-
 function TabList<T>({
   tab,
   read,
   render,
-  empty,
 }: {
   tab: Tab
-  /** What the empty list offers, under its words. */
-  empty?: ReactNode
   read: (before?: string | null) => Promise<Page<T>>
   render: (item: T, index: number) => ReactNode
 }) {
@@ -249,10 +236,9 @@ function TabList<T>({
   return (
     <>
       {pages?.items.length === 0 && (
-        <>
-          <Text className={body}>{EMPTY[tab]}</Text>
-          {empty}
-        </>
+        <Text className={body}>
+          {FEED_EMPTY[tab].title}. {FEED_EMPTY[tab].body}
+        </Text>
       )}
       {pages?.items.map(render)}
       <PagesFoot list={list} />
@@ -260,64 +246,9 @@ function TabList<T>({
   )
 }
 
-/** "Encontrar pessoas": the Perfis a name finds, or, without one, the ones she shares a Sessão or a Casa with. */
-function FindPeople({ nav }: { nav: SocialNav }) {
-  const [text, setText] = useState('')
-  const [asked, setAsked] = useState('')
-  const read = useCallback(
-    () => nav.account.people(asked),
-    [nav.account, asked],
-  )
-  const { value, reload } = useRead(read)
-  const found =
-    typeof value === 'object'
-      ? asked.trim()
-        ? value.results
-        : value.suggestions
-      : []
-  return (
-    <View style={{ gap: 8 }}>
-      <Field
-        title="Encontrar pessoas"
-        value={text}
-        change={setText}
-        limit={64}
-      />
-      <Choice onPress={() => (text === asked ? reload() : setAsked(text))}>
-        <Text className={label}>Buscar</Text>
-      </Choice>
-      {value === 'busy' && <Busy />}
-      {value === 'failed' && (
-        <PartNotOpened again={reload}>A busca não abriu.</PartNotOpened>
-      )}
-      {asked.trim() !== '' &&
-        typeof value === 'object' &&
-        found.length === 0 && (
-          <Text className={body}>Ninguém com esse nome.</Text>
-        )}
-      {found.map((person) => (
-        <ListRow
-          key={person.handle}
-          title={person.name}
-          onPress={() => nav.go({ kind: 'profile', handle: person.handle })}
-        />
-      ))}
-    </View>
-  )
-}
-
-/** The title, and beside it whom she follows and the search for another,
- * out of the Feed's way as on the site. */
-function FriendsHead({
-  nav,
-  searching,
-  search,
-}: {
-  nav: SocialNav
-  searching: boolean
-  search: () => void
-}) {
-  const colors = useColors()
+/** The title, and beside it whom she follows and Adicionar (#3200), as on
+ * the site. */
+function FriendsHead({ nav }: { nav: SocialNav }) {
   const [open, setOpen] = useState(false)
   return (
     <>
@@ -335,21 +266,12 @@ function FriendsHead({
         >
           <More bare />
         </Choice>
-        {/* The glyph, not its target, ends on the margin. */}
-        <View className="-mr-[9px]">
-          <Choice
-            quiet
-            accessibilityLabel="Buscar pessoas"
-            expanded={searching}
-            onPress={search}
-          >
-            <Image
-              source={asset('search')}
-              tintColor={colors.brandInk}
-              className="size-6"
-            />
-          </Choice>
-        </View>
+        <Choice
+          accessibilityLabel={FIND_PEOPLE.add}
+          onPress={() => nav.go({ kind: 'people' })}
+        >
+          <Text className={label}>+ {FIND_PEOPLE.add}</Text>
+        </Choice>
       </View>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent side={Platform.isTV ? 'center' : 'bottom'}>
@@ -377,18 +299,14 @@ function FriendsHead({
   )
 }
 
-/** Amigos: Seguindo (her Feed) or the Resenhas; the search opens over them, and under a Feed with nothing yet. */
+/** Amigos: Seguindo (her Feed), under whom to follow while she follows few, or the Resenhas. */
 export function FriendsSection({ nav }: { nav: SocialNav }) {
   const [tab, setTab] = useState<Tab>('feed')
-  const [searching, setSearching] = useState(false)
+  /** Each follow from the suggestions reads the Feed again. */
+  const [follows, setFollows] = useState(0)
   return (
     <>
-      <FriendsHead
-        nav={nav}
-        searching={searching}
-        search={() => setSearching(!searching)}
-      />
-      {searching && <FindPeople nav={nav} />}
+      <FriendsHead nav={nav} />
       <Tabs
         value={tab}
         onValueChange={(value) =>
@@ -407,15 +325,20 @@ export function FriendsSection({ nav }: { nav: SocialNav }) {
         </TabsList>
       </Tabs>
       {tab === 'feed' ? (
-        <TabList
-          key="feed"
-          tab="feed"
-          read={nav.account.feed}
-          empty={!searching && <FindPeople nav={nav} />}
-          render={(item, index) => (
-            <FeedCard key={`${item.at}-${index}`} item={item} nav={nav} />
-          )}
-        />
+        <>
+          <FeedSuggestions
+            nav={nav}
+            onFollow={() => setFollows((n) => n + 1)}
+          />
+          <TabList
+            key={`feed-${follows}`}
+            tab="feed"
+            read={nav.account.feed}
+            render={(item, index) => (
+              <FeedCard key={`${item.at}-${index}`} item={item} nav={nav} />
+            )}
+          />
+        </>
       ) : (
         <TabList
           key="writeups"

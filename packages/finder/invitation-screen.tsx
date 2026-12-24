@@ -19,12 +19,22 @@ import {
   type GuestAnswer,
   type GuestResponse,
 } from './invitation'
-import { CardVote, Practice } from './session-screen'
-import { sharedQuestion } from './session-view'
+import { ask, type Answer } from './question'
+import { sharedAnswer, type SharedChoice } from './session-view'
 import { StarScale } from './star-scale'
 import { starsLabel } from './stars'
 import { BarRoom } from './viewport-root'
 import { toast } from './toast'
+import { Practice } from './vote-practice'
+import {
+  ReactionDeck,
+  StageHeader,
+  LEAVES,
+  StageNotice,
+  StageProgress,
+  VoteDeck,
+  type VotedCard,
+} from './vote-stage'
 
 export function useInvitation(origin: string) {
   const [start, set] = useState<string | null>(null)
@@ -113,7 +123,7 @@ function useGuest({ send, initial, exit }: Props) {
     },
   }
 }
-type Page = Pick<Props, 'posterWidth' | 'tv'> & {
+type Page = Pick<Props, 'tv'> & {
   view: Invitation
   post: (data: object) => void
   go: (step: InvitationStep) => void
@@ -150,6 +160,41 @@ export function InvitationScreen(props: Props) {
       <NotOpened again={() => post({ path: props.initial })} />
     </WaysOut>
   )
+  const browserWords = 'Continuar no navegador'
+  const leave = 'Sair do convite'
+  // Her Votos have the whole screen, as the Sessão's (#3313).
+  if (view && !page && voting(view))
+    return (
+      <Modal visible onRequestClose={back}>
+        <View
+          className={props.tv ? 'flex-1 bg-canvas py-7' : 'flex-1 bg-canvas'}
+        >
+          <View
+            className={
+              props.tv ? 'w-full max-w-[720px] flex-1 self-center' : 'flex-1'
+            }
+          >
+            <Round
+              key={view.selected! + view.version}
+              view={view}
+              post={post}
+              go={go}
+              tv={props.tv}
+              busy={busy}
+              error={error}
+              ways={[
+                { text: browserWords, onPress: browser },
+                { text: leave, onPress: close },
+                {
+                  text: optionRowLabel('report'),
+                  onPress: () => props.report(view.child),
+                },
+              ]}
+            />
+          </View>
+        </View>
+      </Modal>
+    )
   return (
     <Modal visible onRequestClose={back}>
       <BarRoom className="bg-canvas">
@@ -166,10 +211,7 @@ export function InvitationScreen(props: Props) {
           {page || (
             <>
               {!!view?.step && (
-                <BackLink
-                  label="Voltar aos meus filmes"
-                  onPress={() => go('')}
-                />
+                <BackLink label="Voltar à lista" onPress={() => go('')} />
               )}
               <PageTitle>{view?.selected || 'Entrar pelo convite'}</PageTitle>
               {!!error && (
@@ -188,7 +230,6 @@ export function InvitationScreen(props: Props) {
                   go={go}
                   post={post}
                   tv={props.tv}
-                  posterWidth={props.posterWidth}
                 />
               ) : (
                 !busy &&
@@ -198,11 +239,11 @@ export function InvitationScreen(props: Props) {
               )}
               {!expired && !!(view || props.initial) && (
                 <Choice quiet onPress={browser}>
-                  <Text className={link}>Continuar no navegador</Text>
+                  <Text className={link}>{browserWords}</Text>
                 </Choice>
               )}
               <Choice quiet onPress={close}>
-                <Text className={link}>Sair do convite</Text>
+                <Text className={link}>{leave}</Text>
               </Choice>
               <Choice quiet onPress={() => props.report(view?.child)}>
                 <Text className={link}>{optionRowLabel('report')}</Text>
@@ -289,7 +330,8 @@ function Step(page: Page) {
         />
       </>
     )
-  if (view.step === '/votar' && !view.confirmed) return <Round {...page} />
+  if (view.step === '/votar' && !view.confirmed)
+    return button('Votos enviados • ver a lista', () => page.go(''))
   if (view.questions) return <Questions {...page} />
   if (view.step === '/indicar') return <Nominate {...page} />
   if (view.step === '/importar' && view.guest)
@@ -328,7 +370,7 @@ function Films({ view, go, post }: Page) {
             button('Mudar meus votos', () =>
               post({ path: invitationStep(view.path, '/votar') + '&mudar=1' }),
             )}
-          {button('Indicar um filme', () => go('/indicar'))}
+          {button('Indicar um título', () => go('/indicar'))}
         </>
       )}
       {view.rating === undefined &&
@@ -370,7 +412,7 @@ function Nominate({ view, post, tv }: Page) {
   return (
     <>
       <Field
-        placeholder="Título do filme"
+        placeholder="Título"
         action="Buscar"
         tv={tv}
         submit={(title) =>
@@ -383,7 +425,7 @@ function Nominate({ view, post, tv }: Page) {
         }
       />
       {view.results?.length === 0 && (
-        <Text className={body}>Nenhum filme encontrado.</Text>
+        <Text className={body}>Nenhum título encontrado.</Text>
       )}
       {view.results?.map((f) =>
         button(
@@ -420,7 +462,7 @@ function Questions({ view, post, go }: Page) {
         )}
       </>
     )
-  if (!pair) return button('Concluído • ver meus filmes', () => go(''))
+  if (!pair) return button('Concluído • ver a lista', () => go(''))
   const choose = (choice: string) =>
     post({ action: 'answer', first: pair[0]!.id, second: pair[1]!.id, choice })
   return (
@@ -434,61 +476,135 @@ function Questions({ view, post, go }: Page) {
   )
 }
 
-function Round({ view, post, tv, posterWidth, go }: Page) {
+/** She has titles to vote on, and nothing was chosen yet. */
+const voting = (view: Invitation) =>
+  !!view.selected &&
+  view.rating == null &&
+  view.step === '/votar' &&
+  !view.confirmed &&
+  view.films.length > 0
+
+/** Her turn over the titles, kept here until she sends it whole. */
+function Round({
+  view,
+  post,
+  go,
+  tv,
+  busy,
+  error,
+  ways,
+}: Page & {
+  busy: boolean
+  error: string
+  /** Behind the •••. */
+  ways: readonly Answer[]
+}) {
   const [answers, set] = useState<GuestAnswer[]>([])
-  const [stage, ask] = useState<'vote' | 'reaction' | 'rewatch'>('vote')
-  const card = view.films[answers.length]
-  if (!view.films.length)
-    return button('Votos enviados • ver meus filmes', () => go(''))
+  const [stage, question] = useState<'vote' | 'reaction' | 'rewatch'>('vote')
+  const film = view.films[answers.length]
   if (view.tutorial)
+    return <Practice tv={tv} close={() => post({ action: 'practice' })} />
+  const seen = !!film && stage !== 'vote'
+  const back = () => {
+    question('vote')
+    set(answers.slice(0, -1))
+  }
+  const header = (
+    <StageHeader
+      tv={tv}
+      back={seen ? () => question('vote') : () => go('')}
+      backLabel={seen ? 'Voltar à votação' : 'Voltar à lista'}
+      title={film && view.selected}
+      more={{
+        label: 'Mais ações',
+        open: () =>
+          ask({ title: view.selected ?? 'Votação', even: true, answers: ways }),
+      }}
+    />
+  )
+  const notice = !!error && (
+    <Text className={alert} accessibilityRole="alert">
+      {error}
+    </Text>
+  )
+  if (!film)
     return (
-      <Practice
+      <StageNotice
         tv={tv}
-        posterWidth={posterWidth}
-        close={() => post({ action: 'practice' })}
-      />
-    )
-  if (!card)
-    return (
-      <>
+        header={header}
+        title="Pronto para enviar"
+        lead={
+          busy
+            ? 'Aguarde…'
+            : answers.length === 1
+              ? 'Você votou no único título.'
+              : `Você votou nos ${answers.length} títulos.`
+        }
+      >
+        {notice}
         {main('Enviar meus votos', () =>
           post({ action: 'vote', answers, version: view.version }),
         )}
         {button('Revisar desde o início', () => set([]))}
-      </>
+      </StageNotice>
     )
-  return (
-    <>
-      <Text className={body}>
-        {answers.length + 1} de {view.films.length} •{' '}
-        {stage === 'vote' ? 'Quer ver hoje?' : sharedQuestion(stage)}
-      </Text>
-      <CardVote
-        key={card.id}
-        card={{
-          id: card.id,
-          title: card.title,
-          number: card.position,
-          poster: card.card?.poster ?? undefined,
-          year: card.card?.year ?? undefined,
-        }}
-        shared={{
-          tv,
-          posterWidth,
-          stage: stage === 'reaction' ? 'proposal' : stage,
-          ask,
-        }}
-        vote={async (film, vote) => {
-          set([...answers, { film, vote }])
-          ask('vote')
-        }}
+  const top = (
+    <View>
+      {header}
+      <StageProgress
+        tv={tv}
+        at={answers.length + 1}
+        total={view.films.length}
+        undo={!seen && answers.length > 0 ? back : undefined}
       />
-      {stage !== 'vote' && button('Cancelar reação', () => ask('vote'))}
-      {answers.length > 0 &&
-        button('Voltar um filme', () => {
-          ask('vote')
-          set(answers.slice(0, -1))
-        })}
-    </>
+    </View>
+  )
+  const answer = (choice: SharedChoice) => {
+    const vote = sharedAnswer(stage, choice)
+    if (vote === 'reaction' || vote === 'rewatch') {
+      question(vote)
+      return
+    }
+    question('vote')
+    return new Promise<void>((done) => {
+      // The card leaves the screen before the next one takes its place.
+      setTimeout(done, stage === 'vote' && !tv ? LEAVES : 0)
+    }).then(() => set([...answers, { film: film.id, vote }]))
+  }
+  const card = cardOf(film)
+  if (stage !== 'vote')
+    return (
+      <ReactionDeck
+        tv={tv}
+        stage={stage === 'reaction' ? 'proposal' : stage}
+        film={card}
+        header={top}
+        notice={notice}
+        press={(choice) => void answer(choice)}
+      />
+    )
+  const next = view.films[answers.length + 1]
+  return (
+    <VoteDeck
+      key={film.id}
+      tv={tv}
+      film={card}
+      next={next && cardOf(next)}
+      last={!next}
+      header={top}
+      notice={notice}
+      answer={answer}
+    />
   )
 }
+
+const cardOf = ({
+  id,
+  title,
+  card,
+}: Invitation['films'][number]): VotedCard => ({
+  id,
+  title,
+  poster: card?.poster ?? undefined,
+  year: card?.year ?? undefined,
+})

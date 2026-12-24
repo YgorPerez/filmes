@@ -514,7 +514,7 @@ open class ViewingActivity : Activity() {
             override fun onPlayerError(error: PlaybackException) {
                 if (titleView !== view) return
                 tellDownload(error)
-                loading.message("Não foi possível reproduzir o filme baixado.")
+                loading.message("Não foi possível reproduzir o título baixado.")
                 showTransport()
             }
 
@@ -698,7 +698,7 @@ open class ViewingActivity : Activity() {
         }
         if (offline) return playDownload(session.getString("person"), session.getString("film"))
         if (session.has("film")) play(session.getString("film"))
-        else loading.message(if (sent == null) "Escolha o filme no celular conectado a esta TV." else "Abrindo o título do celular…")
+        else loading.message(if (sent == null) "Escolha o título no celular conectado a esta TV." else "Abrindo o título do celular…")
         val host = host ?: return
         remotes = host.remotes
         host.attach(controlled)
@@ -3221,7 +3221,8 @@ open class ViewingActivity : Activity() {
         stopImproving()
         if (::loading.isInitialized) {
             cancelOpening()
-            loading.cancel()
+            // The TV shows it until the page is there: hidden now, she saw half a second of dark (#3327).
+            if (!isTelevision()) loading.cancel()
         }
         resultPosition()?.let { position ->
             val state = JSONObject().put("film", session.getString("film"))
@@ -3240,9 +3241,28 @@ open class ViewingActivity : Activity() {
             monitoring?.close()
             monitoring = null
             ++resolution
-            if (::stage.isInitialized) stopSource()
+            if (::stage.isInitialized && !holdFrame()) stopSource()
         }
         super.finish()
+        if (isTelevision()) cutToPage()
+    }
+
+    /** On the TV the film stops on its last frame until the page is over it: taken away now, she saw the dark behind it.
+     * A TV that was disconnected shows nothing more. */
+    private fun holdFrame(): Boolean {
+        val player = titleView?.player?.takeIf { isTelevision() && !revoked } ?: return false
+        player.pause()
+        ++generation
+        controls.prepared = null
+        report()
+        return true
+    }
+
+    /** The page comes in one frame, not through Android's fade from dark. */
+    private fun cutToPage() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        else overridePendingTransition(0, 0)
     }
 
     /**
@@ -3422,9 +3442,12 @@ open class ViewingActivity : Activity() {
         if (phone != null) savePosition()
         super.onStop()
         finish()
+        // The page is over it: another film may need its decoder before Android ends this one.
+        if (isTelevision() && ::stage.isInitialized) releaseTitle()
     }
 
     override fun onDestroy() {
+        if (::loading.isInitialized) loading.cancel()
         problem?.dismiss()
         incoming?.cancel()
         playerDownload?.close()

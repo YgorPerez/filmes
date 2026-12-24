@@ -1,3 +1,4 @@
+import { titleWord } from '@filmes/engine/title-word'
 import { type FilmViewProps, FilmViewSkeleton, FilmView } from './film-view'
 import { type FilmViewData, answerOf, filmViewQuery } from './my-taste-queries'
 import { useRouter } from '@tanstack/react-router'
@@ -111,11 +112,11 @@ function FilmViewSheet({
   after?: After
 }) {
   const page = state.status === 'ready' ? state.data.page : null
-  const shown = page !== null && page !== 'unknown' ? page.kind : kind
+  const title = page !== null && page !== 'unknown' ? page : { kind }
   return (
     <TitleSheet
       id={id}
-      shown={shown}
+      title={title}
       open={open}
       onClose={onClose}
       kept={() => ({ film: id })}
@@ -129,7 +130,7 @@ function FilmViewSheet({
  * goes on playing when the page opens. */
 export function TitleSheet({
   id,
-  shown,
+  title,
   open = true,
   onClose,
   dark,
@@ -139,7 +140,8 @@ export function TitleSheet({
   children,
 }: {
   id: string
-  shown: Kind
+  /** What the title is, for the sheet's name and its page. */
+  title: { readonly kind: Kind; readonly anime?: boolean }
   open?: boolean
   onClose: () => void
   dark?: boolean
@@ -157,11 +159,11 @@ export function TitleSheet({
       onClose={playback.close}
       size={playback.expanded ? 'page' : 'tall'}
       dark={dark}
-      title={FILM_PAGE.sheetTitle[shown]}
+      title={titleWord(title)}
       action={
         !playback.expanded && (
           <AppLink
-            href={titlePath(id, shown)}
+            href={titlePath(id, title.kind)}
             onClick={(event) => {
               if (!playback.open(event) && vote) keepOnOpen(kept)(event)
             }}

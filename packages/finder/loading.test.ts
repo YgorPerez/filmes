@@ -66,6 +66,20 @@ void test('switching profiles drops the viewer before the new roster loads or fa
   assert.equal(shellAfter(cleared, { kind: 'error' }), undefined)
 })
 
+void test('a title lights the tab of the page it was opened from (#3202)', () => {
+  const film = { id: 'tt1' }
+  const stats = { kind: 'social' }
+  const opened = { kind: 'shelf', film, from: stats }
+  assert.equal(screenTab(opened), 'you')
+  assert.equal(screenTab({ kind: 'shelf', film, from: opened }), 'you')
+  assert.equal(
+    screenTab({ kind: 'shelf', film, fromSession: { kind: 'session' } }),
+    'sessions',
+  )
+  assert.equal(screenTab({ kind: 'shelf', film }), 'today')
+  assert.equal(screenTab({ kind: 'shelf', film, search: {} }), 'explore')
+})
+
 void test('each page lights its own tab', () => {
   assert.equal(screenTab({ kind: 'shelf' }), 'today')
   assert.equal(screenTab({ kind: 'shelf', search: {} }), 'explore')
@@ -156,31 +170,30 @@ void test('newer shelves of other people, or another page, leave hers', () => {
 })
 
 void test('the phone keeps its tabs on every page of the shell, the title page and Filtros included (#2170)', () => {
-  for (const catalog of [true, false])
-    assert.deepEqual(
-      shellChrome({ tab: 'today', television: false, catalog }),
-      {
-        tabs: true,
-        rail: false,
-      },
-    )
+  for (const ask of [true, false])
+    assert.deepEqual(shellChrome({ tab: 'today', television: false, ask }), {
+      tabs: true,
+      rail: false,
+    })
   assert.deepEqual(
-    shellChrome({ tab: undefined, television: false, catalog: false }),
+    shellChrome({ tab: undefined, television: false, ask: false }),
     { tabs: false, rail: false },
   )
 })
 
-void test('the TV keeps its rail on every page but Início, whose own menu is the rail (#2170)', () => {
+void test('the TV has one menu on every page of the shell, Início included (#3327)', () => {
+  for (const tab of ['you', 'today'] as const)
+    assert.deepEqual(shellChrome({ tab, television: true, ask: false }), {
+      tabs: false,
+      rail: true,
+    })
+  // What sends the request stands in its place (#3192).
   assert.deepEqual(
-    shellChrome({ tab: 'you', television: true, catalog: false }),
-    { tabs: false, rail: true },
-  )
-  assert.deepEqual(
-    shellChrome({ tab: 'today', television: true, catalog: true }),
+    shellChrome({ tab: 'sessions', television: true, ask: true }),
     { tabs: false, rail: false },
   )
   assert.deepEqual(
-    shellChrome({ tab: undefined, television: true, catalog: false }),
+    shellChrome({ tab: undefined, television: true, ask: false }),
     { tabs: false, rail: false },
   )
 })

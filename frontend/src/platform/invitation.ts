@@ -174,7 +174,7 @@ async function nominate(guest: Guest) {
   const data = { ...command.data, film: text(guest.body.film) }
   const result = await anonymousLink.nominate({ ...command, data })
   if (!result.value || !('next' in result.value))
-    return { error: 'Este filme não entrou na Sessão. Tente outro.' }
+    return { error: 'Este título não entrou na Sessão. Tente outro.' }
   return next(guest, result.value.next)
 }
 
@@ -223,7 +223,7 @@ async function vote(guest: Guest) {
   if (!deck || deck.closed) return expired
   if (deck.version !== body.version)
     return {
-      error: 'A lista mudou. Volte aos filmes e abra a votação de novo.',
+      error: 'A lista mudou. Volte à lista e abra a votação de novo.',
     }
   const data = voteForm(body.answers, round(path, deck), deck.version)
   if (!data) return refused

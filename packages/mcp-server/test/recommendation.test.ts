@@ -3,6 +3,7 @@ import { panelSliders, readMoods } from '@filmes/engine'
 import { describe, test } from 'vite-plus/test'
 import { MOODS, PANEL } from '../src/tools/recommendation.ts'
 import { useFixture } from '../../engine/test/fixture.ts'
+import { makeAnime } from '../../engine/test/make-anime.ts'
 import { connect, failureText } from './connect.ts'
 
 describe('recommend', () => {
@@ -52,6 +53,33 @@ describe('recommend', () => {
         assert.equal(refused.error.code, 'invalid_usage')
         assert.match(refused.error.message, /vai de 1 a 5|não tem a régua/)
       }
+    })
+
+    test('anime is only anime, of the kind asked, and a redo keeps it (#3190)', async () => {
+      const { ok, fixture } = await connect(useFixture())
+      const [show, film] = ['tt9050702', 'tt9000101'] as const
+      makeAnime(fixture, show, film)
+      const ids = (output: { films: Film[] }) => output.films.map((f) => f.id)
+      const asked = { attendees: ['dono'], unseen: false }
+
+      assert.deepEqual(ids(await ok('recommend', { ...asked, anime: true })), [
+        film,
+      ])
+      const shows = await ok('recommend', {
+        ...asked,
+        anime: true,
+        kind: 'show',
+      })
+      assert.deepEqual(ids(shows), [show])
+      assert.equal(shows.shortfall.anime, true)
+      const session = shows.session.id
+      assert.deepEqual(ids(await ok('recommend', { ...asked, session })), [
+        show,
+      ])
+      const edit = { session, moods: [], unseen: false }
+      assert.deepEqual(ids(await ok('edit_session_request', edit)), [show])
+      const off = { ...edit, anime: false, count: 3 }
+      assert.ok(ids(await ok('edit_session_request', off)).length > 1)
     })
 
     test('the Climas in the description are the engine vocabulary', async () => {
@@ -281,6 +309,18 @@ describe('tip', () => {
     assert.deepEqual(again, first)
     assert.notEqual(other.film.id, first.film.id)
     assert.equal(other.left, first.left - 1)
+  })
+
+  test('an anime, when she asks for one (#3189)', async () => {
+    const fixture = useFixture()
+    makeAnime(fixture, 'tt9050701')
+    const connected = await connect(fixture, 'iara')
+
+    const out = await connected.ok('tip', { kind: 'show', anime: true })
+
+    assert.equal(out.film.id, 'tt9050701')
+    assert.equal(out.film.anime, true)
+    assert.equal(out.left, 0)
   })
 
   test('a Casa with no Serviço and no Coleção has no Dica', async () => {

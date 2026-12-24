@@ -97,7 +97,7 @@ import {
 } from './session-link'
 import { fromThisSite, serverEnv } from './server-env'
 import { sessionOwner } from './push'
-import { chipMoods } from '#/ui/household-settings'
+import { chipMoods } from '@filmes/finder/ask-lines'
 import {
   YOUR_NOMINATION,
   type LinkNominateReply,
@@ -1374,7 +1374,7 @@ async function nominateAnswer(
     viewer,
   )
   if (!link?.selected) return null
-  return catalogSearch(engine.run, search.buscar, 'films')
+  return catalogSearch(engine.run, search.buscar, 'titles')
 }
 
 /** Film → why it would not enter if `person` nominated it for

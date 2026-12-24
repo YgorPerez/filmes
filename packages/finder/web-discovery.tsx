@@ -3,6 +3,7 @@ import { canExpand, catalogSearch, clearGallery } from './title-search'
 import { viewerFilters } from './filter-fields'
 import { groupKind } from './kind-choices'
 import {
+  Fragment,
   type ComponentProps,
   type ComponentType,
   type ReactNode,
@@ -13,9 +14,14 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react'
-import { ProfilePicker, type Film } from './screens'
+import type { Film } from './screens'
+import { actorTitle, useViewerChoice } from './viewer-choice'
 import { START_TASTE, withProgress, homeRows, type HomeRow } from './home'
-import { readLastViewers, rememberedViewers } from './last-viewers'
+import {
+  readLastViewers,
+  rememberedViewers,
+  type LastViewers,
+} from './last-viewers'
 import { CHILD_BADGE, childRating, ratingWords, type Profile } from './client'
 import {
   discoveryStatus,
@@ -162,22 +168,14 @@ type HostButton = ComponentType<
   }
 >
 
-export function WebProfilePicker<
-  T extends {
-    person: string
-    name: string
-    locked?: boolean
-    child?: Profile['child']
-  },
->({
-  household,
-  profiles,
-  avatar,
-  Button,
-  tile,
-  tileLink,
-  children,
-}: {
+type PickerProfile = {
+  person: string
+  name: string
+  locked?: boolean
+  child?: Profile['child']
+}
+
+type PickerProps<T> = {
   household: string
   profiles: readonly T[]
   avatar: (profile: T) => ReactNode
@@ -187,9 +185,14 @@ export function WebProfilePicker<
   tile: string
   tileLink: string
   children: ReactNode
-}) {
+}
+
+export function WebProfilePicker<T extends PickerProfile>({
+  household,
+  children,
+  ...look
+}: PickerProps<T>) {
   const last = useLastViewers(household)
-  const hydrated = useHydrated()
   const form = useRef<HTMLFormElement>(null)
   useEffect(() => {
     if (!last) return
@@ -205,122 +208,215 @@ export function WebProfilePicker<
       className="flex flex-col items-start gap-4"
     >
       {children}
-      <ProfilePicker
-        key={last ? 'restored' : 'plain'}
-        profiles={profiles}
-        last={last}
-        actor={(profile, title, active, select) => (
-          // An outline that takes the chosen look when pressed, so the
-          // group's submit stays the one velvet (#2731).
-          <Button
-            key={profile.person}
-            variant="choice"
-            className="self-start"
-            aria-label={title}
-            aria-pressed={active}
-            onClick={select}
-          >
-            {active ? '✓ ' : ''}
-            {profile.name}
-          </Button>
-        )}
-        choice={(profile, { selected, chooser, preferred, toggle }) => {
-          const { person, name, locked } = profile
-          const content = (
-            <>
-              <span aria-hidden="true">{avatar(profile)}</span>
-              <span>
-                {name}
-                {locked ? ' · PIN' : ''}
-              </span>
-              {profile.child && <ChildBadge rating={profile.child.maxRating} />}
-              {selected !== undefined && (
-                <span
-                  aria-hidden="true"
-                  className={
-                    chooser
-                      ? 'rounded-full bg-brand px-2 text-caption text-on-brand'
-                      : selected
-                        ? 'text-caption text-brand-ink'
-                        : 'text-caption text-fg-2'
-                  }
-                >
-                  {chooser ? 'Escolhe' : selected ? '✓ Junto' : 'Incluir'}
-                </span>
-              )}
-            </>
+      <Choices key={last ? 'restored' : 'plain'} last={last} {...look} />
+    </form>
+  )
+}
+
+/** The faces, the action that changes them and, in a group, who chooses. */
+function Choices<T extends PickerProfile>({
+  profiles,
+  last,
+  avatar,
+  Button,
+  tile,
+  tileLink,
+}: Omit<PickerProps<T>, 'household' | 'children'> & {
+  last?: LastViewers
+}) {
+  const { title, group, restored, focus, toggle, hint, ready, mode } =
+    useViewerChoice(profiles, last)
+  const hydrated = useHydrated()
+  const before = last?.people.length === 1 ? last.people[0] : undefined
+  return (
+    <>
+      <h1 className="text-display font-stretch-condensed sm:self-center">
+        {title}
+      </h1>
+      <div
+        className="flex flex-wrap justify-center gap-x-3 gap-y-5 self-center data-pairs:max-w-[17.75rem] sm:data-pairs:max-w-none"
+        data-pairs={profiles.length <= 4 ? '' : undefined}
+      >
+        {profiles.map((profile) => {
+          const { person } = profile
+          const selected = group?.some((p) => p.person === person)
+          const face = (
+            <FaceWords
+              profile={profile}
+              avatar={avatar(profile)}
+              last={person === before}
+              place={
+                group &&
+                (group[0]?.person === person
+                  ? 'chooser'
+                  : selected
+                    ? 'in'
+                    : 'out')
+              }
+            />
           )
-          return selected === undefined ? (
+          return group ? (
+            <Button
+              key={person}
+              variant="quiet"
+              className={tile}
+              aria-pressed={selected}
+              onClick={() => toggle(profile)}
+            >
+              {face}
+            </Button>
+          ) : (
             <a
               key={person}
               className={tileLink}
               data-reload
-              data-last={preferred && last ? '' : undefined}
+              data-last={focus === person && last ? '' : undefined}
               href={address(person)}
             >
-              {content}
+              {face}
             </a>
-          ) : (
-            <Button
-              key={person}
-              variant="choice"
-              className={tile}
-              aria-pressed={selected}
-              onClick={toggle}
-            >
-              {content}
-            </Button>
           )
-        }}
-        hint={(text) => (
+        })}
+      </div>
+      {mode && (
+        // Only the page answers this one: a press before it hydrates would
+        // be lost, with nothing said (#3100).
+        <Button
+          variant="secondary"
+          className="self-center"
+          disabled={!hydrated}
+          onClick={mode.toggle}
+        >
+          {mode.title}
+        </Button>
+      )}
+      {group && (
+        <div className="sticky bottom-0 flex flex-col gap-3 self-stretch border-t border-line bg-canvas py-3 sm:items-center">
+          {ready && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="pr-1 text-body-m text-fg-2">Quem escolhe</span>
+              {ready.actors.map((profile) => (
+                // An outline that takes the chosen look when pressed, so the
+                // group's submit stays the one velvet (#2731).
+                <Button
+                  key={profile.person}
+                  variant="choice"
+                  aria-label={actorTitle(profile)}
+                  aria-pressed={profile === ready.chooser}
+                  onClick={() => ready.choose(profile)}
+                >
+                  {profile === ready.chooser ? '✓ ' : ''}
+                  {profile.name}
+                </Button>
+              ))}
+            </div>
+          )}
           <p role="status" className="text-body-m text-fg-2">
-            {text}
+            {hint}
           </p>
-        )}
-        mode={(title, toggle) => (
-          // Only the page answers this one: a press before it hydrates would
-          // be lost, with nothing said (#3100).
-          <Button
-            variant="quiet"
-            className="self-start"
-            disabled={!hydrated}
-            onClick={toggle}
+          {ready && (
+            <>
+              <GroupFields
+                attendees={group.map((p) => p.person)}
+                chooser={ready.chooser.person}
+              />
+              <Button type="submit" data-last={restored ? '' : undefined}>
+                {ready.submit}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
+/** A profile's face with her name under it, as in the app
+ * (`profile-face.tsx`): a ring for last time's and for the group, and one
+ * quiet line for the rest. */
+function FaceWords({
+  profile,
+  avatar,
+  last,
+  place,
+}: {
+  profile: PickerProfile
+  avatar: ReactNode
+  last: boolean
+  place?: 'out' | 'in' | 'chooser'
+}) {
+  const marked = place ? place !== 'out' : last
+  // The page says who chooses, and last time's link takes the focus: a
+  // screen reader hears those there.
+  const facts = [
+    place === 'chooser' && (
+      <span key="chooser" aria-hidden="true" className="text-brand-ink">
+        Escolhe
+      </span>
+    ),
+    profile.child && (
+      <span key="child">
+        {CHILD_BADGE}
+        <span className="sr-only">
+          , classificação {ratingWords(profile.child.maxRating)}
+        </span>
+      </span>
+    ),
+    profile.locked && <span key="pin">PIN</span>,
+    last && !place && (
+      <span key="last" aria-hidden="true">
+        Última vez
+      </span>
+    ),
+  ].filter((fact) => !!fact)
+  return (
+    <>
+      <span
+        aria-hidden="true"
+        className={
+          'relative rounded-full border-[3px] p-[3px] ' +
+          (marked ? 'border-brand' : 'border-transparent')
+        }
+      >
+        <span className={place === 'out' ? 'block opacity-60' : 'block'}>
+          {avatar}
+        </span>
+        {place && (
+          <span
+            className={
+              'absolute right-0 bottom-0 flex size-7 items-center justify-center rounded-full border-2 text-title-s ' +
+              (marked
+                ? 'border-brand bg-brand-tint text-fg'
+                : 'border-line-strong bg-canvas')
+            }
           >
-            {title}
-          </Button>
+            {marked && '✓'}
+          </span>
         )}
-        submit={(title, group, chooser, preferred) => (
-          <>
-            <GroupFields
-              attendees={group.map((p) => p.person)}
-              chooser={chooser.person}
-            />
-            <Button
-              type="submit"
-              className="self-start"
-              data-last={preferred ? '' : undefined}
-            >
-              {title}
-            </Button>
-          </>
-        )}
-      />
-    </form>
+      </span>
+      <span className="text-title-s text-fg wrap-anywhere">{profile.name}</span>
+      {facts.length > 0 && (
+        <span className="text-caption text-fg-2">
+          {facts.map((fact, index) => (
+            <Fragment key={fact.key}>
+              {index > 0 && <span aria-hidden="true"> · </span>}
+              {fact}
+            </Fragment>
+          ))}
+        </span>
+      )}
+    </>
   )
 }
 
 type HomeFilm = Film & { position?: number; trailer?: string | null }
 
-/** "Infantil" by a child's name (#1957), neutral as in the app: amber is
- * what the app thinks of a film. On the picker the reader also hears her
- * limit. */
-function ChildBadge({ rating }: { rating?: string }) {
+/** "Infantil" over a child's page (#1957), neutral as in the app: amber is
+ * what the app thinks of a film. */
+function ChildBadge() {
   return (
     <span className="rounded-sm bg-sunken px-2 text-overline text-fg">
       {CHILD_BADGE}
-      {rating && (
-        <span className="sr-only">, classificação {ratingWords(rating)}</span>
-      )}
     </span>
   )
 }
@@ -525,7 +621,7 @@ export function createWebDiscovery({
           empty={
             <p>
               {session
-                ? 'Não encontramos filmes para este grupo.'
+                ? 'Não encontramos títulos para este grupo.'
                 : 'Ainda não há Prateleiras para este perfil.'}
               <a data-reload href={path} className={secondary}>
                 Tentar novamente

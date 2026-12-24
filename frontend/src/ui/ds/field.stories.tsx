@@ -153,7 +153,7 @@ export const FieldArea: FieldStory = {
   args: fieldMeta.args,
   render: () => (
     <TextArea
-      label="O que você acha deste filme?"
+      label="O que você acha deste título?"
       hint="Fica no seu gosto e pesa nas próximas Sessões."
       name="texto"
     />
@@ -161,7 +161,7 @@ export const FieldArea: FieldStory = {
   play: async ({ canvasElement }) => {
     await expect(
       within(canvasElement).getByRole('textbox', {
-        name: 'O que você acha deste filme?',
+        name: 'O que você acha deste título?',
       }),
     ).toHaveAttribute('rows', '3')
   },

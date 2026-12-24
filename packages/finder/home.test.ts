@@ -29,6 +29,7 @@ import {
   heroRow,
   focusRow,
   restoreCard,
+  openingTitle,
   shownCard,
   groupShelf,
   returnToShelf,
@@ -278,6 +279,26 @@ void test('one pt-BR formatting for the IMDb, the runtime and the facts line', (
   assert.equal(
     titleFacts({ kind: 'show', year: 2020, seasons: 2, imdbRating: 8.1 }),
     'Série · 2020 · 2 temporadas · IMDb 8,1',
+  )
+})
+
+void test('an anime is called Anime, a film or a series, with its seasons (#3188)', () => {
+  assert.equal(
+    titleFacts({ kind: 'film', anime: true, year: 2018, runtimeMinutes: 95 }),
+    'Anime · 2018 · 1h35',
+  )
+  assert.equal(
+    titleFacts({ kind: 'show', anime: true, year: 2020, seasons: 2 }),
+    'Anime · 2020 · 2 temporadas',
+  )
+  assert.equal(
+    cardLabel({
+      title: 'Pequenos Espíritos',
+      year: 2020,
+      anime: true,
+      seasonCount: 1,
+    }),
+    'Pequenos Espíritos (2020), Anime, 1 temporada',
   )
 })
 
@@ -838,4 +859,30 @@ await test('the card she is on follows its refreshed shelf (#2884)', () => {
   assert.equal(shownCard([row(900, ['tt2', 'tt1'])], shown)?.film.position, 900)
   assert.equal(shownCard([row(900, ['tt2'])], shown), undefined)
   assert.equal(shownCard([row(900, ['tt1'])]), undefined)
+})
+
+await test('Início opens on the title she left, in its shelf (#3327)', () => {
+  const row = (key: string, ids: string[]) => ({
+    key,
+    title: key,
+    films: ids.map((id) => ({ id, title: id })),
+  })
+  const rows = [
+    row('continuar', ['a']),
+    row('para-voce', ['b', 'a', 'c']),
+    row('leve', ['a', 'd']),
+  ]
+  const on = (at?: { id: string; row: string; index: number }) => {
+    const opens = openingTitle(rows, at)
+    return opens && opens.row + '/' + opens.film.id
+  }
+  // The first time, the recommendation.
+  assert.equal(on(), 'para-voce/b')
+  assert.equal(on({ id: 'a', row: 'leve', index: 0 }), 'leve/a')
+  // The title left its shelf: the one that took its place there.
+  assert.equal(on({ id: 'x', row: 'para-voce', index: 1 }), 'para-voce/a')
+  // The shelf is gone: the title where it still is, or the first card.
+  assert.equal(on({ id: 'd', row: 'gone', index: 7 }), 'leve/d')
+  assert.equal(on({ id: 'x', row: 'gone', index: 7 }), 'continuar/a')
+  assert.equal(openingTitle([]), undefined)
 })

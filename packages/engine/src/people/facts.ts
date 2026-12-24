@@ -68,16 +68,34 @@ export const ownRatingCounts = (
     (rows) => new Map(rows.map((r) => [text(r, 'pessoa'), num(r, 'n')])),
   )
 
-const OWN = `
-SELECT nota, count(*) AS quantidade FROM notas_vigentes
+/** Whether a reader is she herself, or someone who sees no "só eu" watch of
+ * hers. */
+export type FactReader = 'self' | 'public'
+
+/** The Notas in force as `reader` may see them: `notas_vigentes`, or the
+ * same over the Fatos that are not "só eu". */
+export const ratingsInForce = (reader: FactReader): string =>
+  reader === 'self'
+    ? 'notas_vigentes'
+    : `(SELECT * FROM (
+        SELECT *, row_number() OVER (
+          PARTITION BY pessoa, filme_id ORDER BY data DESC, fato_id) AS ordem
+        FROM notas WHERE fato_id NOT IN (SELECT fato_id FROM private_facts)
+      ) WHERE ordem = 1)`
+
+const ownSql = (reader: FactReader) => `
+SELECT nota, count(*) AS quantidade FROM ${ratingsInForce(reader)}
 WHERE pessoa = ? AND tipo = 'nota' AND NOT par_a_par GROUP BY nota
 `
 
 const counts = (rows: ReadonlyArray<Row>): Map<number, number> =>
   new Map(rows.map((row) => [num(row, 'nota'), num(row, 'quantidade')]))
 
-const ownCounts = (db: Connection, person: string) =>
-  Effect.map(db.all(OWN, person), counts)
+const ownCounts = (
+  db: Connection,
+  person: string,
+  reader: FactReader = 'self',
+) => Effect.map(db.all(ownSql(reader), person), counts)
 
 /** How many Notas of her own `person` has on her scale. */
 export const ownRatingCount = (
@@ -102,14 +120,16 @@ export const hasFewRatings = (
     (n) => n < weights.rating_percentile.min_ratings,
   )
 
-/** The scale of `person` in `db`, with the cuts of `weights`. */
+/** The scale of `person` in `db`, with the cuts of `weights`, over the Notas
+ * `reader` may see. */
 export const readRatingScale = (
   db: Connection,
   person: string,
   weights: Pick<Weights, 'rating_percentile'>,
+  reader: FactReader = 'self',
 ): Effect.Effect<RatingScale, SqliteError> =>
   Effect.gen(function* () {
-    const own = yield* ownCounts(db, person)
+    const own = yield* ownCounts(db, person, reader)
     const population = counts(
       yield* db.all('SELECT nota, quantidade FROM notas_movielens'),
     )

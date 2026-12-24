@@ -16,10 +16,18 @@ export const Route = createFileRoute('/u/$handle/estatisticas')({
     ano: searchYear(search.ano) ?? undefined,
     tipo: kindSearch(search.tipo),
   }),
-  loaderDeps: ({ search }) => ({ year: search.ano ?? null }),
+  loaderDeps: ({ search }) => ({
+    year: search.ano ?? null,
+    kind: searchKind(search.tipo),
+  }),
   loader: async ({ params, deps }) => {
     const page = await readPublicStatsPage({
-      data: { handle: params.handle, year: deps.year },
+      data: {
+        handle: params.handle,
+        year: deps.year,
+        kind: deps.kind,
+        whole: import.meta.env.SSR,
+      },
     })
     if (page === 'unknown') throw notFound()
     return { page }
@@ -39,10 +47,16 @@ function PublicStatsRoute() {
   const { owner } = Route.useRouteContext()
   const { handle } = Route.useParams()
   const { page } = Route.useLoaderData()
-  const kind = searchKind(Route.useSearch().tipo)
+  const { ano, tipo } = Route.useSearch()
+  const kind = searchKind(tipo)
   return (
     <PublicShell owner={owner} handle={handle}>
-      <PublicStatsScreen handle={handle} page={page} kind={kind} />
+      <PublicStatsScreen
+        handle={handle}
+        page={page}
+        year={ano ?? null}
+        kind={kind}
+      />
     </PublicShell>
   )
 }

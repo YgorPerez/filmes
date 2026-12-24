@@ -192,6 +192,7 @@ export const recommendTool = defineTool({
     'Presentes por slug, nome ou apelido; "dono" é o Dono. ' +
     'Com `kind: "show"`, a lista é só de Séries de TV (a resposta traz `kind: "show"`): a duração vale para o episódio (o tempo de episódio do IMDb, ' +
     'ou a mediana dos episódios), a Série na ordem não vale, e o resto (Restrições, Vetos, Climas, Aposta) vale como para filmes. ' +
+    'Com `anime: true`, fica só o anime desse tipo. ' +
     'Restrições opcionais (duração máxima e mínima, ano de lançamento, idioma, criança, gatilhos, sem Já visto, nada triste, nada lento, nada violento, parecido) tiram filmes antes da ordenação; ' +
     '`constraints` diz o que cada uma tirou. Cada filme que passa traz em `filmLines` as linhas das Restrições, do Clima, de grupo ou sozinho, ' +
     'da nota do IMDb acima de 7, de prêmios e indicações do Wikidata, das listas curadas (Criterion Collection, competição de Cannes, Berlim ou Veneza), da nota da crítica (Rotten Tomatoes e Metacritic, pelo OMDb, só nos 50 primeiros) ' +
@@ -248,6 +249,14 @@ export const recommendTool = defineTool({
       .describe(
         'film (o padrão) ou show: "uma série", "um seriado", "uma série pra começar" é show. ' +
           'A lista é toda de um tipo, nunca mistura filme e Série de TV. Com session, o refazer sem kind continua com o tipo da Sessão',
+      ),
+    anime: z
+      .boolean()
+      .optional()
+      .describe(
+        'fica só anime (animação em japonês ou do Japão), do tipo de kind: "um anime" é anime: true com kind: "show", e "um filme de anime", ' +
+          'anime: true com kind: "film". Sem kind, a lista é de filmes, como sempre. Nunca afrouxa: se faltar, `shortfall.anime` diz. ' +
+          'Com session, todo refazer continua só com anime; anime: false tira',
       ),
     rule: z
       .enum(['default', 'average', 'by'])
@@ -727,12 +736,12 @@ export const tipTool = defineTool({
     openWorldHint: true,
   },
   description:
-    'A Dica: um filme só para uma Pessoa, fora de uma Sessão ("me dá uma dica", "o que eu vejo hoje?", sem ninguém junto). ' +
+    'A Dica: um título só (filme, série ou anime) para uma Pessoa, fora de uma Sessão ("me dá uma dica", "o que eu vejo hoje?", sem ninguém junto). ' +
     'É a Recomendação com ela sozinha e sem o que ela já viu, com os Vetos dela, o Clima pedido (`mood`, que puxa a ordem e deixa só os filmes dele) ' +
     'e onde assistir pela regra do Só o que temos: `services` (ids de provedor do TMDB) ou `household` (os Serviços e a Coleção de uma Casa dela); sem os dois, tanto faz. ' +
     'O filme é sorteado entre as 12 primeiras posições, a posição k pesando 1/k, como o Surpreenda-me. O sorteio depende só da Pessoa, do dia e de `after`: ' +
     'a mesma pergunta dá o mesmo filme, e nada é gravado (nem Sessão, nem Fato). Para "Outra", chame de novo com `after` com todos os filmes que já saíram; nenhum se repete. ' +
-    'Devolve `film` ({id, title, year, predicted (Nota prevista de 1 a 10, ou null), lines (as Evidências mais fortes dela), filmLines, ' +
+    'Devolve `film` ({id, title, year, `anime: true` só num anime, predicted (Nota prevista de 1 a 10, ou null), lines (as Evidências mais fortes dela), filmLines, ' +
     'watchProviders (onde assistir no Brasil; ao citar, diga "dados: JustWatch")}, ou null quando nada passou ou todos já saíram), ' +
     '`reason` (o Motivo: `kind` e `name`, ou null) e `left` (quantos o "Outra" ainda pode sortear). ' +
     'Se ela quiser o filme, `person` com `watchlist_add` o põe na lista dela; para ver com alguém, abra uma Sessão com `recommend` e o filme em `similar`.',
@@ -744,6 +753,12 @@ export const tipTool = defineTool({
       .enum(['film', 'show'])
       .optional()
       .describe('filme (o padrão) ou Série de TV'),
+    anime: z
+      .boolean()
+      .optional()
+      .describe(
+        'só anime, do tipo de `kind`: "me indica um anime" é anime: true com kind: "show", e "um filme de anime", anime: true com kind: "film"',
+      ),
     mood: z
       .string()
       .optional()
@@ -781,6 +796,7 @@ export const tipTool = defineTool({
                 id: film.id,
                 title: film.title,
                 year: film.year,
+                ...(film.anime && { anime: true }),
                 predicted: film.predictedRating?.[out.person]?.value ?? null,
                 lines: (film.evidence[out.person] ?? [])
                   .slice(0, TipLINES)

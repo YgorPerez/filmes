@@ -31,6 +31,8 @@ import {
   type Outcome,
   type SignIn,
   type SignInOptions,
+  listHouseholds,
+  pairTv,
 } from '@filmes/engine'
 import {
   CLAIM_PATH,
@@ -66,9 +68,17 @@ import {
   openAuthDatabase,
   requestMemo,
   setRequestAccount,
+  installationOf,
 } from './server-env'
-import { signingKey } from './session-link'
+import { signingKey } from './signing-key'
 import { issueSiteLink, sitePath, takeSiteLink } from './site-sign-in'
+import { SIGN_IN_RETURN } from '@filmes/finder/app-links'
+import {
+  appReturnPage,
+  appSignInPage,
+  leaveCode,
+  RETURN_PAGE,
+} from './app-sign-in'
 import {
   OAuthError,
   OAuthErrorCode,
@@ -246,6 +256,35 @@ export function accountsFromEngine(engine: Engine): AccountDirectory {
   }
 }
 
+/** Her Casas, for the page that signs the phone app in and connects it to one (#3199). */
+export type OwnHouseholds = {
+  /** The Casas she is in; null when they could not be read. */
+  of(person: string): Promise<{ household: string; name: string }[] | null>
+  /** This phone's access to a Casa, as she gives it at `/tv`: null when she is out of it by now. */
+  pair(
+    person: string,
+    household: string,
+    installation?: string,
+  ): Promise<{ deviceToken: string; id: string } | null>
+}
+
+export const ownHouseholds = (engine: Engine): OwnHouseholds => ({
+  of: async (person) =>
+    valueOr(await engine.run(listHouseholds({}), { owner: person }))
+      ?.households ?? null,
+  pair: async (person, household, installation) =>
+    valueOr(
+      await engine.run(pairTv(household, false, installation), {
+        owner: person,
+      }),
+    ),
+})
+
+const NO_HOUSEHOLDS: OwnHouseholds = {
+  of: async () => [],
+  pair: async () => null,
+}
+
 /** Requests per client, the same brake as `attemptLimit`, where every request counts, not only a wrong one: the
  * reads of a phone, the device codes a network asks for. */
 export type RequestLimit = {
@@ -318,9 +357,9 @@ export type GoogleResult =
     }
   /** `expired`: no live attempt for this state and browser (old tab, second
    * use, another browser). `google`: Google refused or did not answer, or
-   * the email is not verified; `purpose` is what the login was for. */
+   * the email is not verified; `purpose` and `payload` are what the login was for. */
   | { ok: false; reason: 'expired' }
-  | { ok: false; reason: 'google'; purpose: string }
+  | { ok: false; reason: 'google'; purpose: string; payload: string }
 
 const ATTEMPT_MS = 10 * 60_000
 const random = () => randomBytes(32).toString('base64url')
@@ -410,7 +449,8 @@ export class GoogleLogin {
     }
     if (!attempt) return { ok: false, reason: 'expired' }
     const purpose = String(attempt.purpose)
-    const refusal = { ok: false, reason: 'google', purpose } as const
+    const payload = String(attempt.payload)
+    const refusal = { ok: false, reason: 'google', purpose, payload } as const
     if (!code) return refusal
     try {
       const identity = await this.verifiedIdentity(
@@ -422,7 +462,7 @@ export class GoogleLogin {
             ok: true,
             ...identity,
             purpose,
-            payload: String(attempt.payload),
+            payload,
           }
         : refusal
     } catch {
@@ -499,6 +539,13 @@ export function readCookie(request: Request, name: string) {
 //   GET  /oauth/authorize   authorization code with PKCE S256; the login is
 //                           the web login's Google flow, which makes the
 //                           account at the first one, as the web does
+//                           For the phone app (#3198), a page of the site
+//                           instead, with her web session: who she is and
+//                           one confirmation
+//   POST /oauth/authorize   that page's button: the code, back to the app
+//   GET  /oauth/app         where the code goes. Android opens the app on
+//                           it; the browser leaves the code behind
+//   GET  /oauth/voltar      the page it shows then, which no app claims
 //   POST /oauth/token       code exchange and refresh with rotation
 //   POST /oauth/revoke      RFC 7009: ends the grant of a token
 //   POST /oauth/device_authorization   the device flow (RFC 8628, #433):
@@ -532,6 +579,11 @@ export type OAuthServerOptions = {
   /** The web login's accounts (`owners.ts`): the login makes one, and the
    * gate asks for her own Pessoa on each use. */
   accounts: AccountDirectory
+  /** Who is signed in on the site in this browser, past the gate; for the
+   * page that signs the phone app in (#3198). */
+  onSite: (request: Request) => Promise<Holder | null>
+  /** The Casas the same page may connect the phone to (#3199). */
+  households: OwnHouseholds
   now: () => number
 }
 
@@ -696,6 +748,14 @@ class ParamError extends Error {
   }
 }
 
+/** The return address of a request: the one it names, if registered, or the
+ * only one there is. */
+function redirectFor(registered: readonly string[], asked: string | undefined) {
+  if (asked === undefined)
+    return registered.length === 1 ? registered[0] : undefined
+  return registered.some((uri) => sameRedirect(uri, asked)) ? asked : undefined
+}
+
 /** What `/oauth/authorize` hands the Google flow, back at the callback. */
 type Pending = {
   clientId: string
@@ -704,12 +764,28 @@ type Pending = {
   codeChallenge: string
   scope: string
   resource: string
+  /** The phone is in no Casa, so the confirmation connects it to hers (#3199). */
+  casa?: boolean
 }
+
+/** The page of the site that signs the app in (#3198), for what it asked. */
+const appAddress = (pending: Pending) =>
+  `/oauth/authorize?${new URLSearchParams({
+    response_type: 'code',
+    client_id: pending.clientId,
+    redirect_uri: pending.redirectUri,
+    code_challenge: pending.codeChallenge,
+    code_challenge_method: 'S256',
+    scope: pending.scope,
+    ...(pending.state !== undefined && { state: pending.state }),
+    ...(pending.casa && { casa: 'sim' }),
+  })}`
 
 type Row = Record<string, unknown>
 
-/** The registration's fields we keep, or the RFC 7591 error to answer. */
-function clientMetadata(text: string | null) {
+/** The registration's fields we keep, or the RFC 7591 error to answer.
+ * `appReturn`: the phone app's own redirect. */
+function clientMetadata(text: string | null, appReturn: string) {
   const invalid = (description: string) =>
     oauthError('invalid_client_metadata', description)
   if (text === null) return invalid('The body is too big.')
@@ -733,7 +809,10 @@ function clientMetadata(text: string | null) {
     !Array.isArray(uris) ||
     (uris.length === 0 && !deviceOnly) ||
     uris.length > MAX_REDIRECTS ||
-    !uris.every((uri) => typeof uri === 'string' && allowedRedirect(uri))
+    !uris.every(
+      (uri) =>
+        typeof uri === 'string' && (uri === appReturn || allowedRedirect(uri)),
+    )
   )
     return oauthError(
       'invalid_redirect_uri',
@@ -799,12 +878,15 @@ export class OAuthServer {
   private readonly options: OAuthServerOptions
   /** The connector URL, the `resource` of every token. */
   readonly resource: string
+  /** Where a code for the phone app goes (#3198), and no other client's. */
+  private readonly appReturn: string
   /** The device codes each client IP asked for, in this process. */
   private readonly deviceStarts = requestLimit(DEVICE_STARTS)
 
   constructor(options: OAuthServerOptions) {
     this.options = options
     this.resource = `${options.origin}/mcp`
+    this.appReturn = options.origin + SIGN_IN_RETURN
   }
 
   /** RFC 8414. claude.ai uses DCR: CIMD is not advertised. */
@@ -835,8 +917,10 @@ export class OAuthServer {
   > = {
     'GET /.well-known/oauth-authorization-server': () => json(this.metadata()),
     'POST /oauth/register': (request) => this.register(request),
-    'GET /oauth/authorize': (request) =>
-      this.authorize(new URL(request.url).searchParams),
+    'GET /oauth/authorize': (request) => this.authorize(request),
+    'POST /oauth/authorize': (request) => this.confirmApp(request),
+    [`GET ${SIGN_IN_RETURN}`]: () => leaveCode(this.options.origin),
+    [`GET ${RETURN_PAGE}`]: () => appReturnPage(),
     'POST /oauth/token': (request) => this.token(request),
     'POST /oauth/revoke': (request) => this.revoke(request),
     'POST /oauth/device_authorization': (request) =>
@@ -877,7 +961,7 @@ export class OAuthServer {
   }
 
   private async register(request: Request) {
-    const metadata = clientMetadata(await readBody(request))
+    const metadata = clientMetadata(await readBody(request), this.appReturn)
     if (metadata instanceof Response) return metadata
     const { uris, name, grants } = metadata
     const clientId = oauthServerRandom()
@@ -947,7 +1031,9 @@ export class OAuthServer {
     )
   }
 
-  private authorize(params: URLSearchParams) {
+  /** What a client asked `/oauth/authorize` for, or the answer that refuses
+   * it. */
+  private pending(params: URLSearchParams): Pending | Response {
     const clientId = single(params, 'client_id')
     const registered = this.client(clientId)
     // Until the client and the redirect are known, the error stays here:
@@ -957,15 +1043,7 @@ export class OAuthServer {
         400,
         'Este aplicativo não está registrado no Finder. Conecte o Finder de novo no seu chat.',
       )
-    const asked = single(params, 'redirect_uri')
-    const redirectUri =
-      asked === undefined
-        ? registered.length === 1
-          ? registered[0]!
-          : undefined
-        : registered.some((uri) => sameRedirect(uri, asked))
-          ? asked
-          : undefined
+    const redirectUri = redirectFor(registered, single(params, 'redirect_uri'))
     if (redirectUri === undefined)
       return plain(
         400,
@@ -988,19 +1066,119 @@ export class OAuthServer {
     )
       return back('invalid_request', 'PKCE with S256 is required.')
     const scope = this.scope(single(params, 'scope'))
-    if (scope === null) return back('invalid_scope', 'Unknown scope.')
+    // The app's own screens for the app, and for no other client: a `finder`
+    // token elsewhere comes only from the code typed by hand.
+    if (
+      scope === null ||
+      scope.split(' ').includes(FINDER_SCOPE) !==
+        (redirectUri === this.appReturn)
+    )
+      return back('invalid_scope', 'Unknown scope.')
     const resource = single(params, 'resource')
     if (!this.sameResource(resource))
       return back('invalid_target', 'Unknown resource.')
-    const pending: Pending = {
+    return {
       clientId: clientId!,
       redirectUri,
       state,
       codeChallenge,
       scope,
       resource: this.resource,
+      casa: redirectUri === this.appReturn && single(params, 'casa') === 'sim',
     }
-    return this.options.google.start('mcp', JSON.stringify(pending))
+  }
+
+  private async authorize(request: Request) {
+    const pending = this.pending(new URL(request.url).searchParams)
+    if (pending instanceof Response) return pending
+    if (pending.redirectUri !== this.appReturn)
+      return this.options.google.start('mcp', JSON.stringify(pending))
+    const address = appAddress(pending)
+    const holder = await this.options.onSite(request)
+    // Not signed in: the web login, which comes back to this page.
+    return holder
+      ? appSignInPage(
+          holder.owner,
+          address,
+          pending.casa
+            ? await this.options.households.of(holder.owner.person)
+            : [],
+        )
+      : this.options.google.start('web', address)
+  }
+
+  /** The Casa her tap named, or null when the page has to come again: she is out of it by now, or did not pick one. */
+  private async chosenHousehold(
+    pending: Pending,
+    person: string,
+    named: string,
+  ) {
+    if (!pending.casa) return { household: undefined }
+    const hers = await this.options.households.of(person)
+    const household = hers?.find((h) => h.household === named)?.household
+    return (named || hers?.length) && !household ? null : { household }
+  }
+
+  /** The page's button (#3198): a code for whoever the page said she is.
+   * Someone else signed in meanwhile, or no one, sees the page again. */
+  private async confirmApp(request: Request) {
+    if (!fromThisSite(request, this.options.origin))
+      return plain(403, 'Pedido de outro site.')
+    const pending = this.pending(new URL(request.url).searchParams)
+    if (pending instanceof Response) return pending
+    if (pending.redirectUri !== this.appReturn)
+      return plain(404, 'Página não encontrada.')
+    const form = await this.form(request)
+    if (form instanceof Response) return form
+    const holder = await this.options.onSite(request)
+    if (!holder || single(form, 'pessoa') !== holder.owner.person)
+      return redirect(appAddress(pending))
+    const chosen = await this.chosenHousehold(
+      pending,
+      holder.owner.person,
+      single(form, 'casa') ?? '',
+    )
+    if (!chosen) return redirect(appAddress(pending))
+    return this.toClient(pending.redirectUri, {
+      code: this.issueCode(
+        pending,
+        holder.account,
+        holder.owner.email,
+        chosen.household,
+      ),
+      state: pending.state,
+    })
+  }
+
+  /** A one-use code of `account` for what the client asked, and the Casa the phone goes into with it. */
+  private issueCode(
+    pending: Pending,
+    account: string,
+    email: string,
+    household?: string,
+  ) {
+    const code = oauthServerRandom()
+    const now = this.options.now()
+    this.db((db) => {
+      db.prepare('DELETE FROM oauth_codes WHERE expires_at <= ?').run(now)
+      db.prepare(
+        `INSERT INTO oauth_codes (code_hash, client_id, redirect_uri,
+          code_challenge, scope, resource, email, account, household, expires_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        hash(code),
+        pending.clientId,
+        pending.redirectUri,
+        pending.codeChallenge,
+        pending.scope,
+        pending.resource,
+        email,
+        account,
+        household ?? null,
+        now + CODE_MS,
+      )
+    })
+    return code
   }
 
   /** A 303 back to the client with `values` in the query and the issuer
@@ -1045,26 +1223,8 @@ export class OAuthServer {
         [clear],
       )
     if (Array.isArray(signed)) return refuse(...signed)
-    const code = oauthServerRandom()
-    const now = this.options.now()
-    this.db((db) => {
-      db.prepare('DELETE FROM oauth_codes WHERE expires_at <= ?').run(now)
-      db.prepare(
-        `INSERT INTO oauth_codes (code_hash, client_id, redirect_uri,
-          code_challenge, scope, resource, email, account, expires_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        hash(code),
-        pending.clientId,
-        pending.redirectUri,
-        pending.codeChallenge,
-        pending.scope,
-        pending.resource,
-        signed.login.email,
-        signed.account,
-        now + CODE_MS,
-      )
-    })
+    const { account, login } = signed
+    const code = this.issueCode(pending, account, login.email)
     return this.toClient(pending.redirectUri, { code, state: pending.state }, [
       clear,
     ])
@@ -1098,7 +1258,8 @@ export class OAuthServer {
     const form = await this.form(request)
     if (form instanceof Response) return form
     const grantType = single(form, 'grant_type')
-    if (grantType === 'authorization_code') return this.exchange(form)
+    if (grantType === 'authorization_code')
+      return this.exchange(form, installationOf(request))
     if (grantType === 'refresh_token') return this.refresh(form)
     if (grantType === DEVICE_GRANT) return this.deviceToken(form)
     return oauthError(
@@ -1107,7 +1268,7 @@ export class OAuthServer {
     )
   }
 
-  private async exchange(form: URLSearchParams) {
+  private async exchange(form: URLSearchParams, installation?: string) {
     const code = single(form, 'code')
     const verifier = single(form, 'code_verifier')
     const clientId = single(form, 'client_id')
@@ -1136,12 +1297,25 @@ export class OAuthServer {
       return oauthError('invalid_target', 'Unknown resource.')
     const holder = await this.holder(row)
     if (!holder) return dead()
-    return this.grant(clientId, row, holder)
+    if (typeof row.household !== 'string')
+      return this.grant(clientId, row, holder)
+    // Asked again now: she may have left the Casa since her tap. She is in with her Conta all the same.
+    const household = await this.options.households.pair(
+      holder.owner.person,
+      row.household,
+      installation,
+    )
+    return this.grant(clientId, row, holder, { household })
   }
 
   /** A new grant of the client for the account, with the scope and
    * resource of `row` (a code or a device code), and its first tokens. */
-  private grant(clientId: string, row: Row, holder: Holder) {
+  private grant(
+    clientId: string,
+    row: Row,
+    holder: Holder,
+    extra: Record<string, unknown> = {},
+  ) {
     const grantId = oauthServerRandom()
     return this.db((db) => {
       db.prepare(
@@ -1156,7 +1330,12 @@ export class OAuthServer {
         this.options.now(),
         holder.account,
       )
-      return this.issue(db, grantId, String(row.scope))
+      const scope = String(row.scope)
+      // The phone keeps whose Conta it is, for the PIN that guards it.
+      const person = scope.split(' ').includes(FINDER_SCOPE) && {
+        person: holder.owner.person,
+      }
+      return this.issue(db, grantId, scope, { ...person, ...extra })
     })
   }
 
@@ -1398,7 +1577,12 @@ export class OAuthServer {
   }
 
   /** New access and refresh tokens for the grant, in one answer. */
-  private issue(db: AuthDatabase, grantId: string, scope: string) {
+  private issue(
+    db: AuthDatabase,
+    grantId: string,
+    scope: string,
+    extra: Record<string, unknown> = {},
+  ) {
     const access = oauthServerRandom()
     const refresh = oauthServerRandom()
     const now = this.options.now()
@@ -1416,6 +1600,7 @@ export class OAuthServer {
       expires_in: ACCESS_SECONDS,
       refresh_token: refresh,
       scope,
+      ...extra,
     })
   }
 
@@ -1664,6 +1849,8 @@ export type AuthOptions = {
   databasePath: string
   /** The accounts, of the web login and of the MCP connector's (#524). */
   accounts: AccountDirectory
+  /** The Casas the app's sign-in connects a phone to (#3199); without it, none. */
+  households?: OwnHouseholds
   /** The Link de reivindicação's claim (#521); without it, off. */
   claims?: {
     claim(chave: string, identity: GoogleIdentity): Promise<ClaimByLink | null>
@@ -1774,8 +1961,16 @@ function redirect(location: string, cookies: string[] = []) {
   return new Response(null, { status: 303, headers })
 }
 
-const refused = (refusal: LoginRefusal, cookies: string[] = []) =>
-  redirect(`/entrar?recusa=${refusal}`, cookies)
+/** `back`: what the login that failed was for, so the next try still goes there. */
+const refused = (
+  refusal: LoginRefusal,
+  cookies: string[] = [],
+  back?: string,
+) =>
+  redirect(
+    `/entrar?recusa=${refusal}${back ? `&voltar=${encodeURIComponent(back)}` : ''}`,
+    cookies,
+  )
 
 const authPlain = (status: number, message: string) =>
   new Response(message, {
@@ -1825,6 +2020,8 @@ export class Auth {
             google: this.google,
             database: () => this.database(),
             accounts: options.accounts,
+            onSite: (request) => this.holder(request, false),
+            households: options.households ?? NO_HOUSEHOLDS,
             now: this.now,
           })
         : null
@@ -1912,15 +2109,23 @@ export class Auth {
     )
   }
 
-  private async sessionOwner(request: Request, beforeConsent: boolean) {
+  private async holder(
+    request: Request,
+    beforeConsent: boolean,
+  ): Promise<Holder | null> {
     const login = this.verifiedSession(request)
-    if (!login) return null
-    const account = await this.accountOf(login)
+    const account = login && (await this.accountOf(login))
     if (!account) return null
     const owner = await this.options.accounts.login(account, beforeConsent)
+    return owner && { account, owner }
+  }
+
+  private async sessionOwner(request: Request, beforeConsent: boolean) {
+    const holder = await this.holder(request, beforeConsent)
+    if (!holder) return null
     // The rest of the request runs as her Conta (#516).
-    if (owner) setRequestAccount(account)
-    return owner
+    setRequestAccount(holder.account)
+    return holder.owner
   }
 
   /** The answer for a `/auth/*` request, or null for any other path. */
@@ -2149,7 +2354,11 @@ export class Auth {
     if (result.reason === 'google')
       return result.purpose === 'confirm'
         ? redirect(confirmPath('google'), [clear])
-        : refused('google', [clear])
+        : refused(
+            'google',
+            [clear],
+            result.purpose === 'web' ? loginBack(result.payload) : undefined,
+          )
     return this.verifiedSession(request)
       ? redirect(confirmPath('expirou'), [clear])
       : refused('expirou', [clear])
@@ -2179,11 +2388,12 @@ export class Auth {
     if (result.purpose === 'confirm')
       return this.finishAsked(request, result, clear)
     if (result.purpose !== 'web') return refused('expirou', [clear])
-    const signed = await signIn(result)
-    if (!signed) return refused('indisponivel', [clear])
-    if (signed.kind === 'claim') return refused('reivindicar', [clear])
-    if (signed.kind === 'limited') return refused('muitas-contas', [clear])
     const back = loginBack(result.payload)
+    const signed = await signIn(result)
+    if (!signed) return refused('indisponivel', [clear], back)
+    if (signed.kind === 'claim') return refused('reivindicar', [clear], back)
+    if (signed.kind === 'limited')
+      return refused('muitas-contas', [clear], back)
     return redirect(signed.consentPending ? consentPath(back) : (back ?? '/'), [
       this.createSession(request, signed.login.email, signed.account, true),
       clear,
@@ -2369,6 +2579,7 @@ export function authFromEnvironment(
     clientSecret: env.GOOGLE_CLIENT_SECRET,
     databasePath: env.AUTH_DATABASE_PATH,
     accounts: accountsFromEngine(appEngine()),
+    households: ownHouseholds(appEngine()),
     claims: claimsFromEngine(appLinkEngine(), env.AUTH_DATABASE_PATH),
     finishAsked,
     endpoints: stub,

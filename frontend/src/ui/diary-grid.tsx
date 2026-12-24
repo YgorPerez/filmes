@@ -1,11 +1,4 @@
-import {
-  memo,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react'
+import { memo, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import {
   DIARY,
   dayMark,
@@ -14,15 +7,17 @@ import {
   type DiaryMonth,
 } from '@filmes/finder/diary'
 import { LATEST, latestDay, PROFILE_WORDS } from '@filmes/finder/profile-words'
-import type { SeenCounts } from '@filmes/finder/seen-words'
-import type { HistorySeries } from '@filmes/finder/social-views'
 import { watchPagePath } from '#/content/person-action'
+import { anyKind, NONE_OF_KINDS } from '@filmes/finder/kind-choices'
 import type { HistoryCard } from '#/platform/lists'
+import { type KindCut, kindsHref } from '#/content/kinds-address'
+import type { DiaryView } from './diary-view'
+import { KindRow } from './kind-row'
 import { AppLink } from './ds/button'
 import { Icon } from './ds/icons'
 import { SeenSeal } from './ds/finder-card'
 import { Poster } from './ds/poster'
-import { LoadMore } from './ds/virtual-grid'
+import { LoadMore, useNearEnd } from './ds/virtual-grid'
 import type { MorePages } from './feed'
 import { usePosterImage } from './poster-grid'
 import { HEAD_ACTION, LATEST_GRID } from './profile-top'
@@ -33,13 +28,27 @@ import { HEAD_ACTION, LATEST_GRID } from './profile-top'
 // are. An entry far from the screen keeps its place and is not drawn (`content-visibility`), so a Diário of thousands
 // scrolls as one of ten, and stays one list to the keyboard and to a search in the page.
 
-/** The pages read so far, as one. */
-export type DiaryView = {
-  series?: readonly HistorySeries[]
-  items: readonly HistoryCard[]
-  counts: SeenCounts
-  /** Whether a page comes after the last one read. */
-  more: boolean
+/** The kinds over a Diário's posters (#3189), and what they left when it is
+ * nothing. */
+export function DiaryKinds({
+  diary,
+  kinds,
+  path,
+  onKinds,
+}: KindCut & { diary: DiaryView; path: string }) {
+  return (
+    <>
+      <KindRow
+        kinds={kinds}
+        held={diary.kinds}
+        hrefOf={(next) => kindsHref(path, next)}
+        onKinds={onKinds}
+      />
+      {diary.items.length === 0 && anyKind(kinds) && (
+        <p className="text-body-m text-fg-2">{NONE_OF_KINDS}</p>
+      )}
+    </>
+  )
 }
 
 /** What a poster opens: the entry's sheet, or its page. */
@@ -159,26 +168,6 @@ function DrawnMonth({
       </ul>
     </section>
   )
-}
-
-/** How far from the screen the end calls the next page: a few lines of posters, so scrolling seldom meets it. */
-const AHEAD = '1600px'
-
-/** Calls `ask` when the element the ref is on is near the screen. */
-function useNearEnd(ask: (() => void) | undefined) {
-  const [end, setEnd] = useState<Element | null>(null)
-  useEffect(() => {
-    if (!end || !ask) return
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) ask()
-      },
-      { rootMargin: `${AHEAD} 0px` },
-    )
-    observer.observe(end)
-    return () => observer.disconnect()
-  }, [end, ask])
-  return setEnd
 }
 
 /** The months, and the foot that brings the next page as she nears it. `opens` keeps its identity between draws. */

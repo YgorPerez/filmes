@@ -8,6 +8,7 @@ import {
   deleteMyAccount,
   addToHouseholdList,
   listHouseholds,
+  openDevice,
   pairTv,
   personCreate,
   personDelete,
@@ -361,7 +362,11 @@ test.skipIf(!onSqlite)(
   async () => {
     const f = useFixture()
     const { ana, beto, casa } = await pair(f)
-    const { id } = await f.ok(pairTv(casa.household, true), ENV, beto)
+    const { id, deviceToken } = await f.ok(
+      pairTv(casa.household, true),
+      ENV,
+      beto,
+    )
     const path = `households/${casa.household}.md`
     const remote = (letter: string, person: string) =>
       `browser-${letter.repeat(16)}: {person: ${person}, added_on: '2026-11-20'}`
@@ -374,8 +379,15 @@ test.skipIf(!onSqlite)(
       ),
     )
     expect(doc(f, casa.household)).toContain('person: ana')
+    await f.ok(openDevice(deviceToken, 'a'.repeat(64)), ENV)
+    const installation = /installation: \w+/u.exec(doc(f, casa.household))?.[0]
+    expect(installation).toBeDefined()
 
     await leaves(f, ana)
+
+    // What the TV said of itself (#3204) stays with it.
+    expect(doc(f, casa.household)).toContain(installation)
+    expect(doc(f, casa.household)).toContain('used_on:')
 
     expect(doc(f, casa.household)).toContain(id)
     expect(doc(f, casa.household)).toContain('person: beto')

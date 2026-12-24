@@ -1,3 +1,6 @@
+import { kindsHeld } from '@filmes/engine/title-word'
+import { NONE_OF_KINDS, ofKinds, type KindFields } from './kind-choices'
+import { KindSeats } from './kind-seats'
 import { NotOpened } from './not-opened'
 import { editResult, storageFailed } from './edit-feedback'
 import { listVersion, newList } from './edits'
@@ -26,7 +29,7 @@ import {
   useRead,
   type SocialNav,
 } from './social-parts'
-import type { ListJsonView, ListView } from './social-views'
+import type { ListItemView, ListJsonView, ListView } from './social-views'
 
 // The Listas on the phone (#2110, #2155), as "Suas Listas" and the Lista page of the site: hers, which she makes,
 // orders, opens to others and deletes here; another's, which she copies and hearts. Who may see what is the engine's.
@@ -301,26 +304,51 @@ export function ListPage({
   )
 }
 
-/** The films of a Lista she only reads; the TV's remote stops on each. */
+/** The titles of a Lista she only reads, cut by the kinds it has (#3189), each with its place in the whole; the TV's
+ * remote stops on each. */
 function ListFilms({ view: { list, covers } }: { view: ListView }) {
+  const [kinds, setKinds] = useState<KindFields>({})
   if (list.items.length === 0)
-    return <Text className={body}>Esta Lista ainda não tem filmes.</Text>
-  return list.items.map((item, index) => (
-    <ReadingRow
-      key={item.film}
-      accessible={false}
-      className={cn(card, 'p-[9px]')}
-    >
-      <Cover film={item.film} title={item.title} poster={covers[item.film]} />
+    return <Text className={body}>Esta Lista ainda não tem títulos.</Text>
+  const shown = ofKinds(list.items, kinds)
+  return (
+    <>
+      <KindSeats kinds={kinds} held={kindsHeld(list.items)} go={setKinds} />
+      {shown.length === 0 && <Text className={body}>{NONE_OF_KINDS}</Text>}
+      {shown.map((item) => (
+        <ListedTitle
+          key={item.film}
+          item={item}
+          place={list.ranked ? list.items.indexOf(item) + 1 : null}
+          poster={covers[item.film]}
+        />
+      ))}
+    </>
+  )
+}
+
+function ListedTitle({
+  item,
+  place,
+  poster,
+}: {
+  item: ListItemView
+  /** Its place in a numbered Lista. */
+  place: number | null
+  poster: string | null | undefined
+}) {
+  return (
+    <ReadingRow accessible={false} className={cn(card, 'p-[9px]')}>
+      <Cover film={item.film} title={item.title} poster={poster} />
       <View className="flex-1 gap-1">
         <Text className={label}>
-          {list.ranked ? `${index + 1}. ` : ''}
+          {place === null ? '' : `${place}. `}
           {titled(item)}
         </Text>
         {item.note && <Text className={body}>{item.note}</Text>}
       </View>
     </ReadingRow>
-  ))
+  )
 }
 
 /** One Lista opened at its owner's Perfil, on the phone. */

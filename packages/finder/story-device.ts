@@ -1,11 +1,19 @@
 import { createElement, useEffect, type ComponentProps } from 'react'
 import { View, type NativeModules } from 'react-native'
 import type { TrailerView as Native } from './device'
+import { QR } from './story-qr'
 
 // `./device` for a finder story: the browser has no FinderDeviceModule, and
 // the `expo` that device.ts reads it through does not build for the web. No
-// story calls a native operation.
-export const FinderDevice: (typeof NativeModules)[string] = {}
+// story calls a native operation, but Sua Conta clears her ZIP as it closes and
+// the Convite de amizade draws its QR (#3201).
+export const FinderDevice: (typeof NativeModules)[string] = {
+  accountZip: async () => null,
+  call: async (action: string) => {
+    if (action !== 'site-qr') throw new Error('No story answer for ' + action)
+    return JSON.stringify({ qr: QR })
+  },
+}
 
 /** The hero's trailer without YouTube: a flat picture that says at once
  * that it plays (#2971). */

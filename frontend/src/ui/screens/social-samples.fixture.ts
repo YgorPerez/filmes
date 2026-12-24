@@ -1,14 +1,14 @@
 // The social screens' sample data for their Web stories (#2723): Bruno's
 // friends Olga and Caio, their watches, Listas and comments, with the
 // fixture posters. Made up; the shapes are the engine's and the platform's.
+import type { ProfileSearchView } from '@filmes/finder/social-views'
+import type { FavoritesSource, FavoriteTitle } from '@filmes/finder/favorites'
 import farol from '../fixture-posters/tt9000101.svg?url'
 import milagres from '../fixture-posters/tt9000601.svg?url'
 import type {
   BlockedPerson,
   FilmListJson,
-  FollowSuggestion,
   HistoryItem,
-  ProfileMatch,
   PublicCommentJson,
   PublicProfile,
   WatchedMarkPage,
@@ -200,15 +200,24 @@ export const SAMPLE_FEED: readonly FeedCard[] = [
   },
 ]
 
-export const PROFILE_RESULTS: readonly ProfileMatch[] = [
-  { handle: 'olga', name: 'Olga', following: true },
-  { handle: 'olivia', name: 'Olívia', following: false },
-]
+export const PEOPLE_FOUND: ProfileSearchView = {
+  query: 'ol',
+  results: [
+    { handle: 'olga', name: 'Olga', following: true },
+    { handle: 'olivia', name: 'Olívia', following: false },
+  ],
+  suggestions: [],
+}
 
-export const SUGGESTIONS: readonly FollowSuggestion[] = [
-  { handle: 'caio', name: 'Caio', sessions: 4, household: true },
-  { handle: 'dora', name: 'Dora', sessions: 1, household: false },
-]
+export const PEOPLE_SUGGESTED: ProfileSearchView = {
+  query: '',
+  results: [],
+  suggestions: [
+    { handle: 'caio', name: 'Caio', sessions: 4, household: true },
+    { handle: 'dora', name: 'Dora', sessions: 1, household: false },
+  ],
+  follows: 2,
+}
 
 export const BLOCKED: readonly BlockedPerson[] = [
   { handle: 'zeca', name: 'Zeca', since: '2026-09-02' },
@@ -229,8 +238,13 @@ export const SAMPLE_PROFILE: PublicProfile = {
     shows: 6,
   },
   favorites: [
-    { film: 'tt9000101', title: 'O Farol de Areia', year: 2012 },
-    { film: 'tt9000601', title: 'Milagres de Domingo', year: 2019 },
+    { film: 'tt9000101', kind: 'film', title: 'O Farol de Areia', year: 2012 },
+    {
+      film: 'tt9000601',
+      kind: 'film',
+      title: 'Milagres de Domingo',
+      year: 2019,
+    },
   ],
 }
 
@@ -239,6 +253,37 @@ export const FAVORITES: readonly ProfileFavorite[] =
     ...favorite,
     poster: POSTERS[favorite.film] ?? null,
   }))
+
+/** What Bruno picks his Favoritos from (#3197), by `source`: what Caio saw, and a series. */
+export const favoriteSource = (
+  source: 'ratings' | 'votes' = 'ratings',
+): FavoritesSource => {
+  const titles: FavoriteTitle[] = [
+    ...FAVORITES,
+    {
+      film: 'tt9000711',
+      kind: 'show',
+      title: 'Vila Serena',
+      year: 2021,
+      poster: milagres,
+    },
+    ...WEEK_WATCHES.slice(2).map(({ film, title, year, poster }) => ({
+      film,
+      kind: 'film' as const,
+      title,
+      year,
+      poster,
+    })),
+  ]
+  return {
+    choices: async ({ query }) => ({
+      source: query ? 'search' : source,
+      titles: titles.filter(({ title }) => title.includes(query ?? '')),
+      next: null,
+    }),
+    save: async () => undefined,
+  }
+}
 
 /** A Lista of Olga's. */
 export const LIST: FilmListJson = {
@@ -255,13 +300,16 @@ export const LIST: FilmListJson = {
     {
       film: 'tt9000101',
       title: 'O Farol de Areia',
+      kind: 'film',
       year: 2012,
       note: 'O primeiro, sempre.',
     },
-    { film: 'tt9000301', title: 'Cais', year: 2008, note: null },
+    { film: 'tt9000301', title: 'Cais', kind: 'film', year: 2008, note: null },
     {
       film: 'tt9000601',
       title: 'Milagres de Domingo',
+      kind: 'show',
+      anime: true,
       year: 2019,
       note: null,
     },

@@ -91,8 +91,8 @@ function HouseholdRoute() {
       self={owner.person}
       notice={feito}
       refusal={erro}
+      technical={ajustes}
       // The QR of a device opens Ajustes técnicos, on what it asks (#3039).
-      technical={ajustes !== undefined || approval !== undefined}
       approval={approval}
       defaults={{
         choices,

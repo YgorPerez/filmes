@@ -102,6 +102,8 @@ type GroupProps = {
   filters: FilterState
   onChange: (filters: FilterState) => void
   onFound?: (group: string, option: FilterOption) => void
+  /** Said in the title's place, where the page already has the title. */
+  instead?: string
 }
 
 /** A group's head: its title, how many values are on and "Limpar". */
@@ -109,14 +111,16 @@ function GroupHead({
   group,
   filters,
   onChange,
+  instead,
   id,
 }: GroupProps & { id: string }) {
   const on = activeCount(filters, group.id)
   return (
-    <div className="mb-3 flex min-h-11 items-center gap-2">
-      <h4 id={id} className="text-title-s">
+    <div className="-mt-2 mb-1 flex min-h-11 items-center gap-2">
+      <h3 id={id} className={instead ? 'sr-only' : 'text-title-s'}>
         {group.title}
-      </h4>
+      </h3>
+      {instead && <p className="text-caption text-fg-2">{instead}</p>}
       {on > 0 && (
         <span className="text-caption text-fg-2">
           {FILTER_SHEET.groupCount(
@@ -254,8 +258,7 @@ function AllButton({
   )
 }
 
-/** One group of Nova Sessão's Ajustar (#1157): its title, an `h4` under
- * the section's `h3`, its chips and its search. */
+/** One group of a page of O que assistir? (#1157, #3191): its title, its chips and its search. */
 export function FilterGroupSection(props: GroupProps) {
   const { group, filters, onChange } = props
   const [all, setAll] = useState(false)
@@ -269,10 +272,10 @@ export function FilterGroupSection(props: GroupProps) {
       )
   const heading = `filtro-${group.id}`
   return (
-    <section aria-labelledby={heading} className="py-4 first:pt-0">
+    <section aria-labelledby={heading} className="not-last:mb-5">
       <GroupHead {...props} id={heading} />
       {group.hint && (
-        <p className="-mt-2 mb-3 text-caption text-fg-2">{group.hint}</p>
+        <p className="-mt-1 mb-3 text-caption text-fg-2">{group.hint}</p>
       )}
       <ValueChips
         group={group}

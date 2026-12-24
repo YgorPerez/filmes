@@ -36,9 +36,9 @@ await test('Como chegamos nisso says each step, and one sentence without neighbo
     },
   }
   assert.deepEqual(breakdownLines(breakdown).slice(0, 5), [
-    '2 de 6 pessoas de gosto parecido deram nota a este filme.',
+    '2 de 6 pessoas de gosto parecido deram nota a este título.',
     'Na sua escala, dariam de 3 a 4 estrelas; no meio, 3,5.',
-    'Cada uma tem por volta de 12 filmes em comum com você.',
+    'Cada uma tem por volta de 12 títulos em comum com você.',
     'Com só duas pessoas, a confiança fica baixa: elas não dizem quanto as outras discordariam.',
     'Antes da Calibração: 3,6 · depois: 3,4, que arredondamos para 3,5 estrelas.',
   ])

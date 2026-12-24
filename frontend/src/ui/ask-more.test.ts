@@ -1,8 +1,6 @@
+import { UNSEEN_SHOWN } from '@filmes/finder/ask-fields'
 import { describe, expect, it } from 'vite-plus/test'
-import { askMore } from './request-summary'
-import { UNSEEN_SHOWN } from '#/content/request-form'
-
-const CONTEXT = { services: [], similar: [] }
+import { askRowLines } from './request-summary'
 
 const form = (fields: readonly (readonly [string, string])[]) => {
   const data = new FormData()
@@ -12,34 +10,48 @@ const form = (fields: readonly (readonly [string, string])[]) => {
   return data
 }
 
-describe('Mais ajustes of Pedir filme (#2956)', () => {
-  it('counts nothing on a new form, though its default is said', () => {
-    const more = askMore(form([]), CONTEXT)
-    expect(more.set).toBe(0)
-    expect(more.lines.limites).toBe('ninguém viu')
-    expect(more.lines.grupo).toBeNull()
+describe('the rows of O que assistir? (#2956, #3191)', () => {
+  it('says only the default of a new form', () => {
+    expect(askRowLines(form([]), {})).toEqual({
+      limites: 'ninguém viu',
+      origem: null,
+      tags: null,
+      ajuste: null,
+      frase: null,
+    })
   })
 
-  it('counts each choice under it, the shortest time too, and none of the screen’s', () => {
-    const more = askMore(
+  it('says each choice on its row, and none of the screen’s', () => {
+    const lines = askRowLines(
       form([
         ['climas', 'leve'],
         ['duracao', '120'],
         ['duracao-min', '80'],
         ['sem-lento', 'sim'],
+        ['decada', '1990'],
+        ['ate', '1999'],
+        ['premio', 'Q102427'],
+        ['sem-tags', 'heist'],
         ['quantos', '3'],
+        ['pedido', 'algo leve'],
       ]),
-      CONTEXT,
+      {
+        label: (_, value) => (value === 'heist' ? 'assalto' : 'Oscar'),
+        panel: ['Desconhecido'],
+        tags: ['praia'],
+        preset: 'Noite de terror',
+      },
     )
-    expect(more.set).toBe(3)
-    expect(more.lines.limites).toBe(
-      'ninguém viu · nada lento · pelo menos 1h20',
-    )
-    expect(more.lines.grupo).toBe('lista de 3')
+    expect(lines).toEqual({
+      limites: 'ninguém viu · nada lento · pelo menos 1h20',
+      origem: 'anos 90 · até 1999 · Oscar',
+      tags: 'praia · sem assalto',
+      ajuste: 'Desconhecido · lista de 3',
+      frase: '“algo leve” · Noite de terror',
+    })
   })
-  it('counts no list of the size every list has (#2980)', () => {
-    const more = askMore(form([['quantos', '5']]), CONTEXT)
-    expect(more.set).toBe(0)
-    expect(more.lines.grupo).toBeNull()
+
+  it('says no list of the size every list has (#2980)', () => {
+    expect(askRowLines(form([['quantos', '5']]), {}).ajuste).toBeNull()
   })
 })

@@ -29,6 +29,7 @@ import { Dialog, DialogContent } from './ui/dialog'
 import { Text } from './ui/text'
 import { PageFrameContext } from './use-landing'
 import { useViewport } from './viewport-root'
+import { RING } from './focus-ring'
 
 const quiet = 'text-body-m text-fg-2'
 
@@ -372,7 +373,7 @@ export function RareMenu({
         accessibilityLabel={TITLE_PAGE.more}
         accessibilityState={{ expanded: open }}
         onPress={() => setOpen(true)}
-        className="min-h-12 min-w-12 items-center justify-center rounded-md border-[3px] border-transparent focus:border-fg"
+        className={`min-h-12 min-w-12 items-center justify-center rounded-md ${RING}`}
       >
         <More bare />
       </Pressable>

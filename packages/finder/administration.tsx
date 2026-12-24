@@ -87,15 +87,6 @@ export const HOUSEHOLDS = {
     deeplSave: 'Salvar chave do DeepL',
     deeplRemove: 'Remover chave do DeepL',
     deeplConfigured: (date: string) => `Chave do DeepL salva em ${date}`,
-    /** The Acesso compartilhado's status (#2135); never the password. */
-    access: (status: AccessStatus | null | undefined) =>
-      !status
-        ? 'Sem acesso compartilhado'
-        : status.identifier && status.configuredOn
-          ? `Ativo: identificador ${status.identifier}, salvo em ${status.configuredOn}`
-          : status.configuredOn
-            ? `Ativo desde ${status.configuredOn}`
-            : 'Ativo',
     debridServices: {
       'real-debrid': 'Real-Debrid',
       torbox: 'TorBox',
@@ -108,8 +99,9 @@ export const HOUSEHOLDS = {
     tv: 'TV conectada.',
     celular: 'Celular conectado.',
     administracao: 'Administração autorizada. Volte ao aparelho.',
-    desconectada: 'TV desconectada.',
-    acesso: 'Acesso compartilhado salvo.',
+    desconectada: 'Aparelho desconectado.',
+    limpos: 'Aparelhos sem uso desconectados.',
+    acesso: 'Identificador e senha salvos.',
     renomeada: 'Nome salvo.',
     posta: 'Pessoa posta na Casa.',
     tirada: 'Pessoa tirada da Casa.',
@@ -261,7 +253,22 @@ export function statusLine<Detail>(
 
 /** The Acesso compartilhado as a Dono member sees it, the date already
  * written for the page. */
-export type AccessStatus = { identifier?: string; configuredOn?: string }
+export type AccessStatus = {
+  identifier?: string
+  configuredOn?: string
+  /** The password can be shown (#3205): to her on her own Conta only. */
+  password?: true
+  /** The last day its Link da Casa works; absent without one. */
+  linkUntil?: string
+}
+
+/** A device of Aparelhos; `usedOn` is `YYYY-MM-DD`. */
+export type PairedDevice = {
+  id: string
+  name?: string
+  target?: boolean
+  usedOn?: string
+}
 
 export type Member = { person: string; name: string; owner: boolean }
 export type AdminPage = {
@@ -269,6 +276,9 @@ export type AdminPage = {
   members: Member[]
   others: Member[]
   devices: string[]
+  /** The same ones, by name and last use (#3206); absent from an older
+   * server. */
+  tvs?: PairedDevice[]
   chosen: number[]
   offered: { id: number; name: string }[]
   /** Its Coleção and Lista da Casa (#2988); null for one that did not
@@ -364,29 +374,6 @@ export function AccountAdministration({
         on={showHistory}
         description="Quem abre o seu Perfil ou segue você vê os filmes que você viu e as suas notas, também os importados. O que está como “só eu” continua privado."
       />
-    </>
-  )
-}
-
-export function DeviceList<T extends { id: string }>({
-  devices,
-  row,
-}: {
-  devices: readonly T[]
-  row: (
-    device: T,
-    suffix: string,
-    command: { action: 'disconnect'; device: string },
-  ) => ReactNode
-}) {
-  return (
-    <>
-      {devices.map((device) =>
-        row(device, device.id.slice(-4).toUpperCase(), {
-          action: 'disconnect',
-          device: device.id,
-        }),
-      )}
     </>
   )
 }

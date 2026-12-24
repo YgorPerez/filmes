@@ -52,16 +52,16 @@ export function useSimilarTitles({
 
 export function SimilarTitles({
   titles,
-  show,
+  kind,
   television,
   ask,
   open,
 }: {
   titles: readonly TitleCard[]
-  /** They are like a series. */
-  show: boolean
+  /** What the title they are like is. */
+  kind: keyof typeof TITLE_PAGE.similar
   television: boolean
-  /** Opens Pedir filme with the title as its Parecido. */
+  /** Opens O que assistir? with the title as its Parecido. */
   ask: () => void
   open: (card: TitleCard) => void
 }) {
@@ -69,9 +69,7 @@ export function SimilarTitles({
     <View className="gap-3">
       <View className="flex-row">
         <Choice onPress={ask}>
-          <Text className={label}>
-            {TITLE_PAGE.similar[show ? 'show' : 'film']}
-          </Text>
+          <Text className={label}>{TITLE_PAGE.similar[kind]}</Text>
         </Choice>
       </View>
       <View className="mx-[-6px] flex-row flex-wrap gap-y-4">

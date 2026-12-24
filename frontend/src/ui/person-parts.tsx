@@ -27,7 +27,6 @@ import {
 import { FieldLabel } from './ds/chip'
 import { InlineIcon as Icon } from './ds/icons'
 import { Alert, PlainNotice, PostFailed } from './ds/notice'
-import { IconButton } from './ds/button'
 import { FormButton as Button, ShadcnButton } from './shadcn/button'
 import { NativeSelect, NativeSelectOption } from './shadcn/native-select'
 
@@ -554,18 +553,5 @@ export function Submit({
     >
       {posting ?? children}
     </Button>
-  )
-}
-
-/** The submit of a form that is one of a row of icons: it keeps its face while the form posts. */
-export function IconSubmit(
-  props: Omit<ComponentProps<typeof IconButton>, 'type' | 'disabled'>,
-) {
-  return (
-    <IconButton
-      type="submit"
-      disabled={useContext(Posting) !== null}
-      {...props}
-    />
   )
 }

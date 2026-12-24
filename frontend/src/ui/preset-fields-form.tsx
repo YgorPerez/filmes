@@ -1,3 +1,4 @@
+import { MAX_CHILD_AGE } from '@filmes/finder/ask-fields'
 import { type FilterState, FILTER_SHEET, cycle } from './ds/filter-state'
 import type { Submit as SubmitAction } from './mutation-submit'
 import { ValidatedForm } from './post-form'
@@ -5,18 +6,15 @@ import { controlValues, STALE_SESSIONS } from './session-actions'
 import { SESSIONS } from './billboard-lines'
 import { useState, type ReactNode, useEffect } from 'react'
 import { type HouseholdDefaults } from '#/content/session-request'
-import {
-  MAX_CHILD_AGE,
-  type Uncounted,
-  type RequestCount,
-} from '#/content/request-form'
+import { type Uncounted, type RequestCount } from '#/content/request-form'
 import type { DefaultsChoices } from '#/platform/households'
 import { DjPanel, PanelButton, usePanel } from './adjust'
-import { chipMoods, HOUSEHOLD_DEFAULTS } from './household-settings'
+import { chipMoods, movedSteps } from '@filmes/finder/ask-lines'
+import { HOUSEHOLD_DEFAULTS } from './household-settings'
 import { TriChip } from './ds/chip'
 import { Option } from './ds/option'
 import { SelectField, ActionTextField } from './person-parts'
-import { movedSteps, ONLY_OURS, listSizeOf } from './request-summary'
+import { kindIn, ONLY_OURS, listSizeOf } from './request-summary'
 import { Button, BusyLabel, AppLink } from './ds/button'
 import {
   sessionCountSubmit,
@@ -27,7 +25,7 @@ import { Icon } from './ds/icons'
 import type { StaleSession } from '@filmes/engine'
 import { PENDING_FEEDBACK_PATH, feedbackPath } from '#/content/paths'
 import { listed } from './dates'
-import { ASK_FILM } from '@filmes/finder/ask-words'
+import { ASK_FILM, type AskedKind } from '@filmes/finder/ask-words'
 
 // The form of what a Programa marks: a Casa's Padrões (#489) and a
 // Programa on Meu gosto (#1154) are the same fields.
@@ -337,7 +335,15 @@ const SHOWS: Noun = {
   few: 'poucas séries',
 }
 
-const nounOf = (show: boolean) => (show ? SHOWS : FILMS)
+const ANIMES: Noun = {
+  one: 'anime',
+  many: 'animes',
+  none: 'Nenhum anime',
+  few: 'poucos animes',
+}
+
+const nounOf = ({ kind, anime }: AskedKind) =>
+  anime ? ANIMES : kind === 'show' ? SHOWS : FILMS
 
 /** "A, B ou C", for the steps to loosen. */
 const either = (items: readonly string[]) => listed(items, 'ou')
@@ -363,7 +369,7 @@ const LIVE_COUNT = {
     similar: 'o Parecido',
   } satisfies Record<Uncounted, string>,
   /** The count the engine could not give. */
-  unknown: 'Não deu para contar os filmes agora.',
+  unknown: 'Não deu para contar os títulos agora.',
   /** Few pass: fewer than the list asks, or under the floor. */
   few: (n: number, asked: number, noun: Noun) =>
     n === 0
@@ -376,7 +382,7 @@ const LIVE_COUNT = {
     steps.length === 0 ? '' : ` Afrouxe ${either(steps)}.`,
 } as const
 
-// Pedir filme's live count (#1634): the form, as it is now, posted to `/sessoes/nova/contar` a beat after the last
+// O que assistir?'s live count (#1634): the form, as it is now, posted to `/sessoes/nova/contar` a beat after the last
 // tap, while a screen that shows the count is open. The last answer stays while the next comes (`stale`), so the line
 // goes italic instead of spinning.
 
@@ -444,7 +450,7 @@ function useLiveCount(data: FormData | null, path?: string) {
   }
 }
 
-// Pedir filme's live count (#1634, map #1503): over the bar, how many
+// O que assistir?'s live count (#1634, map #1503): over the bar, how many
 // films pass with what is set so far, and the warning when few do, with what to loosen. It came back from the
 // Ajustar sheet (#1424) that the steps (#1531) took away. No spinner: the last count stays, in italics, while the
 // next comes.
@@ -454,26 +460,31 @@ function useLiveCount(data: FormData | null, path?: string) {
 const FEW_FLOOR = 20
 
 /** Where the screen asks what the count reads, by the names it shows. */
-const COUNTED = { ...ASK_FILM.groups, clima: 'Clima', tempo: 'Tempo' }
+const COUNTED = {
+  ...ASK_FILM.lines,
+  ...ASK_FILM.rows,
+  clima: 'Clima',
+  tempo: 'Tempo',
+}
 
 /** The warning of few: how many, and what to loosen. */
 function Few({
   count,
   total,
   asked,
-  show,
+  kind,
 }: {
   count: RequestCount
   total: number
   asked: number
-  show: boolean
+  kind: AskedKind
 }) {
   const places = count.narrowing.map((place) => COUNTED[place])
   return (
     <p className="flex items-start gap-2.5 rounded-md border border-error bg-raised px-3.5 py-3 text-body-m text-pretty text-fg">
       <Icon name="alert" size={20} className="mt-px shrink-0 text-error" />
       <span className="min-w-0">
-        {LIVE_COUNT.few(total, asked, nounOf(show))}
+        {LIVE_COUNT.few(total, asked, nounOf(kind))}
         {LIVE_COUNT.loosen(places)}
       </span>
     </p>
@@ -487,7 +498,7 @@ function LiveCount({
   count,
   stale,
   asked,
-  show,
+  kind,
 }: {
   /** The last answer; null before the first. */
   count: RequestCount | null
@@ -495,8 +506,8 @@ function LiveCount({
   stale: boolean
   /** How many films the list asks. */
   asked: number
-  /** Séries de TV: the line counts series. */
-  show: boolean
+  /** What the line counts: films, series or animes. */
+  kind: AskedKind
 }) {
   const total = count?.total ?? null
   return (
@@ -513,29 +524,29 @@ function LiveCount({
         <p className="text-caption text-fg-2">
           {total === null
             ? LIVE_COUNT.unknown
-            : `${LIVE_COUNT.passing(total, nounOf(show))}${LIVE_COUNT.without(count.uncounted)}.`}
+            : `${LIVE_COUNT.passing(total, nounOf(kind))}${LIVE_COUNT.without(count.uncounted)}.`}
         </p>
       )}
       {count !== null &&
         total !== null &&
         total < Math.max(asked, FEW_FLOOR) && (
-          <Few count={count} total={total} asked={asked} show={show} />
+          <Few count={count} total={total} asked={asked} kind={kind} />
         )}
     </div>
   )
 }
 
 /** The count of the form as `data` holds it. Editar o pedido (#1640) asks
- * its own `path` and says the Session's kind (`show`), which its form does
- * not post. */
+ * its own `path` and says the Session's kind, which its form does not
+ * post. */
 export function PassingCount({
   data,
   path,
-  show,
+  kind,
 }: {
   data: FormData | null
   path?: string
-  show?: boolean
+  kind?: AskedKind
 }) {
   const { count, stale } = useLiveCount(data, path)
   return (
@@ -543,12 +554,12 @@ export function PassingCount({
       count={count}
       stale={stale}
       asked={listSizeOf(data)}
-      show={show ?? data?.get('tipo') === 'serie'}
+      kind={kind ?? kindIn(data)}
     />
   )
 }
 
-// Como foi? on Pedir filme (#1655): one thin line. One Sessão asks how it went and leads to its Feedback;
+// Como foi? on O que assistir? (#1655): one thin line. One Sessão asks how it went and leads to its Feedback;
 // more lead to the Sessões left to tell.
 
 const LINK =

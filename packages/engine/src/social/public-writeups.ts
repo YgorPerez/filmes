@@ -1,3 +1,8 @@
+import {
+  titleKindOf,
+  titleKindSql,
+  type TitleKindMark,
+} from '../catalog/title-kind.ts'
 import { Effect } from 'effect'
 import type { DataStore } from '../data/DataStore.ts'
 import { readPersonBySlug } from '../people/people.ts'
@@ -21,6 +26,7 @@ import { Run, type ResultCache } from '../runtime/Run.ts'
 import { displayTitleSql } from '../catalog/title.ts'
 import { watchedTarget } from './target-names.ts'
 import { countOf } from './comments.ts'
+import { addDays } from '../compat/days.ts'
 
 // "Nos Favoritos de" (#1174, map #1173): on a film's page, the Pessoas who have the film among their Favoritos
 // (#660), the ones the viewer follows (Amigos) and everyone. The Favoritos are public with the Perfil: each Pessoa
@@ -257,14 +263,13 @@ export interface PublicWriteupsInput {
 }
 
 /** A watch with what she wrote of it. */
-export interface WriteupWatch {
+export interface WriteupWatch extends TitleKindMark {
   /** The Diário entry's id for a former entry (#1744), else the watch's Fato: what its page names. */
   readonly id: string
   readonly film: string
   /** The Catálogo's title, or the id of a film that left it. */
   readonly title: string
   readonly year: number | null
-  readonly kind: 'film' | 'show'
   /** The day she watched it; `null`: "não lembro". */
   readonly watched: string | null
   /** 1 to 10. */
@@ -311,13 +316,6 @@ interface PublicWriteupsRow {
 }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : null)
-
-/** The day `days` before `day`, both `YYYY-MM-DD`. */
-const daysBefore = (day: string, days: number) => {
-  const date = new Date(`${day}T00:00:00Z`)
-  date.setUTCDate(date.getUTCDate() - days)
-  return date.toISOString().slice(0, 10)
-}
 
 /** Each digit `d` as `9 - d`: a string that sorts the other way. */
 const reversed = (digits: string) =>
@@ -387,7 +385,7 @@ const WRITTEN_SQL = `
     SELECT fato_id, pessoa, filme_id, data, assistida, nota FROM notas
   )
   SELECT x.fato_id, w.entry, x.pessoa AS person, x.filme_id AS film,
-         ${displayTitleSql('f')} AS title, f.ano AS year, f.kind,
+         ${displayTitleSql('f')} AS title, f.ano AS year, ${titleKindSql('f')},
          x.assistida AS watched, x.nota AS rating, w.rewatched, w.writeup,
          w.spoiler, x.data AS created
     FROM watch_notes w JOIN fatos x ON x.fato_id = w.fato_id
@@ -402,7 +400,7 @@ const visibleRows = (
   shown: (owner: string) => boolean,
 ) =>
   Effect.gen(function* () {
-    const since = daysBefore(today, POPULAR_DAYS - 1)
+    const since = addDays(today, 1 - POPULAR_DAYS)
     const reactions = yield* reactionsOf(db, rule)
     const recent = (list: readonly Reaction[]) =>
       list.filter((it) => it.on >= since && it.on <= today).length
@@ -445,7 +443,7 @@ const visibleRows = (
               film: String(row['film']),
               title: String(row['title'] ?? row['film']),
               year: typeof row['year'] === 'number' ? row['year'] : null,
-              kind: row['kind'] === 'show' ? 'show' : 'film',
+              ...titleKindOf(row),
               watched: text(row['watched']),
               rating:
                 typeof rating === 'number'
