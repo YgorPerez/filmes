@@ -178,6 +178,7 @@ export function keptAnswer<T>(
       },
       async recall() {
         if (!disk || last !== undefined) return
+        // Not read, the page waits for the server's answer, as with none kept.
         const saved = await disk.read(person).catch(() => undefined)
         if (held()) last ??= saved
       },
