@@ -454,11 +454,7 @@ test('an HDR film goes on after its sound ends, and to the end of a sound that i
   await pauseAt(video, 60.5, true)
   await expectPictureOf(video, 60.5)
   // A track is tried at a point where only it has sound.
-  await (
-    await audioGroup(page)
-  )
-    .getByRole('radio', { name: /^Alemão/ })
-    .click()
+  await (await audioGroup(page)).getByRole('radio', { name: /^Alemão/ }).click()
   await page.keyboard.press('Escape')
   await video.evaluate((v: HTMLVideoElement) => v.play())
   await expectTone(page, GERMAN)
