@@ -1,13 +1,21 @@
-import { Text } from 'react-native'
-import { Choice, label, Viewers, WatchTogether } from './access'
-import { HOUSEHOLD } from './story-household'
+import { useState } from 'react'
+import { WatchTogether } from './access'
+import type { Profile } from './client'
+import type { LastViewers } from './last-viewers'
+import { pageFrame } from './page-frame'
+import { ListRow } from './page-parts'
+import { ProfilesView } from './profiles-view'
+import { HOUSEHOLD, householdOf, LONG_NAMES } from './story-household'
+import { FontScale } from './story-react-native'
 import { framed, phone, tv } from './story-rooms'
 import { ScreenFrame } from './story-screen'
+import { pageRoom } from './viewport'
+import { useViewport } from './viewport-root'
 
-// Perfis on the phone and the TV (#2723): "Quem está assistindo?" over the
-// Casa's profiles, one under a PIN and one Infantil, with Ana and Iara
-// marked as last time; then the session code and Gerenciar perfis, as
-// `profiles-screen.tsx` draws them. Outside her shell.
+// "Quem vai assistir?" on the phone and the TV (#2723, #3312): the page
+// `profiles-screen.tsx` draws, for each number of profiles, with one under a
+// PIN and one Infantil. Ana watched last, or Ana and Iara together. Outside
+// her shell.
 
 export default {
   title: 'Screens/Perfis',
@@ -16,33 +24,104 @@ export default {
 }
 
 const press = () => undefined
+const ALONE: LastViewers = { people: ['ana'], chooser: 'ana' }
+const TOGETHER: LastViewers = { people: ['ana', 'iara'], chooser: 'ana' }
 
-function Perfis({ television }: { television: boolean }) {
+function Perfis({
+  television,
+  profiles = HOUSEHOLD,
+  last = ALONE,
+  target = false,
+}: {
+  television: boolean
+  profiles?: Profile[]
+  last?: LastViewers
+  target?: boolean
+}) {
+  const { width } = useViewport()
+  const [frame] = useState(pageFrame)
   return (
-    <ScreenFrame television={television}>
-      <Viewers
+    <ScreenFrame television={television} scrolls={false}>
+      <ProfilesView
+        frame={frame}
+        room={pageRoom(width, television, television ? 'wide' : 'compact')}
         unlock={async () => undefined}
         television={television}
         origin="https://finder.temestudo.cloud"
-        profiles={HOUSEHOLD}
-        last={{ people: ['ana', 'iara'], chooser: 'ana' }}
+        profiles={profiles}
+        last={last}
         choose={press}
-      />
-      <Choice onPress={press}>
-        <Text className={label}>Tenho um código de Sessão</Text>
-      </Choice>
-      <Choice onPress={press}>
-        <Text className={label}>Gerenciar perfis</Text>
-      </Choice>
+        cancelTarget={target ? press : undefined}
+        report={press}
+      >
+        <ListRow title="Tenho um código de Sessão" onPress={press} />
+        <ListRow title="Gerenciar perfis" onPress={press} />
+        {!television && <ListRow title="Sua Conta" onPress={press} />}
+      </ProfilesView>
     </ScreenFrame>
   )
 }
 
-export const Phone = { ...phone, render: () => <Perfis television={false} /> }
+type Look = Omit<Parameters<typeof Perfis>[0], 'television'>
+
+const onPhone = (look: Look = {}) => ({
+  ...phone,
+  render: () => <Perfis television={false} {...look} />,
+})
+const onTV = (look: Look = {}) => ({
+  ...tv,
+  render: () => <Perfis television {...look} />,
+})
+const largeText = (scale: number, look?: Look) => ({
+  ...phone,
+  render: () => (
+    <FontScale value={scale}>
+      <Perfis television={false} {...look} />
+    </FontScale>
+  ),
+})
+
+export const Phone = onPhone()
+export const PhoneOne = onPhone({ profiles: householdOf(1) })
+export const PhoneTwo = onPhone({ profiles: householdOf(2) })
+export const PhoneThree = onPhone({ profiles: householdOf(3) })
+export const PhoneFive = onPhone({ profiles: householdOf(5) })
+export const PhoneSeven = onPhone({ profiles: householdOf(7) })
+export const PhoneLongNames = onPhone({ profiles: LONG_NAMES })
+/** The group of last time, back as it was: Continuar is one tap away. */
+export const PhoneGroup = onPhone({ last: TOGETHER })
+export const PhoneGroupSeven = onPhone({
+  profiles: householdOf(7),
+  last: { people: ['ana', 'iara', 'teo', 'bia', 'caio'], chooser: 'teo' },
+})
+export const PhoneTarget = onPhone({ target: true })
+export const PhoneLargeText = largeText(1.3)
+export const PhoneLargestText = largeText(2, { profiles: LONG_NAMES })
+export const PhoneLargestTextGroup = largeText(2, { last: TOGETHER })
 
 type Play = {
   canvas: { findByText: (text: string) => Promise<HTMLElement> }
   userEvent: { click: (element: Element) => Promise<void> }
+}
+
+/** Teo's profile is locked: his PIN comes before anything of his. */
+const askPin = async ({ canvas, userEvent }: Play) => {
+  await userEvent.click(await canvas.findByText('Teo'))
+  await canvas.findByText('PIN de Teo')
+}
+export const PhoneLocked = { ...onPhone(), play: askPin }
+
+/** From alone to a group, in place: the first one tapped chooses. */
+export const PhoneGroupStart = {
+  ...onPhone(),
+  play: async ({ canvas, userEvent }: Play) => {
+    await userEvent.click(await canvas.findByText('Assistir em grupo'))
+    await canvas.findByText('Comece por quem escolhe o título.')
+    await userEvent.click(await canvas.findByText('Iara'))
+    await canvas.findByText('Iara escolhe. Inclua quem vai assistir junto.')
+    await userEvent.click(await canvas.findByText('Bia'))
+    await canvas.findByText('Continuar com 2 pessoas')
+  },
 }
 
 /** Assistir junto, the shared sheet over the page (#2885). */
@@ -65,4 +144,12 @@ export const PhoneTogether = {
   },
 }
 
-export const TV = { ...tv, render: () => <Perfis television /> }
+export const TV = onTV()
+export const TVOne = onTV({ profiles: householdOf(1) })
+export const TVTwo = onTV({ profiles: householdOf(2) })
+export const TVThree = onTV({ profiles: householdOf(3) })
+export const TVFive = onTV({ profiles: householdOf(5) })
+export const TVSeven = onTV({ profiles: householdOf(7) })
+export const TVLongNames = onTV({ profiles: LONG_NAMES })
+export const TVGroup = onTV({ last: TOGETHER })
+export const TVLocked = { ...onTV(), play: askPin }
