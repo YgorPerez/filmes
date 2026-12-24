@@ -7,7 +7,8 @@ import {
   type ComponentProps,
   type ReactNode,
 } from 'react'
-import { Image, ScrollView, Share, Text, View } from 'react-native'
+import { ScrollView, Share, Text, View } from 'react-native'
+import { Image } from './image'
 import { listRead } from './app-openings'
 import type { TellForm } from './tell'
 import { TellButton, TellScreen } from './tell-session'

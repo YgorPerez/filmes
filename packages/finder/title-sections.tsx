@@ -6,11 +6,12 @@
 // header (title-header.tsx). On the TV each row is focusable in D-pad order:
 // the actions, the tabs, then what the open one holds.
 
+import { Image } from './image'
 import { WATCH, offerGroups } from './watch-offers'
 import type { PersonalClient } from './personal'
 import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
 import { cn } from './cn'
-import { Image, Linking, ScrollView, Text, View } from 'react-native'
+import { Linking, ScrollView, Text, View } from 'react-native'
 import { listRead } from './app-openings'
 import { PartNotOpened } from './not-opened'
 import { pageKey, savedOn, type PageEvent } from './page-cache'

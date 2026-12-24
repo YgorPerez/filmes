@@ -6,7 +6,8 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { Image, Platform, Pressable, Text, View } from 'react-native'
+import { Platform, Pressable, Text, View } from 'react-native'
+import { Image } from './image'
 import { listRead } from './app-openings'
 import { Choice, label, primaryLabel } from './access'
 import { Artwork, alert, body } from './cinema'

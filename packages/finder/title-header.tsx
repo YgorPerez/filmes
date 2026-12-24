@@ -2,7 +2,8 @@
 // still, the poster beside the title, its facts and its two notes, then the play
 // and what she does with it (title-actions.tsx).
 import type { ReactNode } from 'react'
-import { Image, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
+import { Image } from './image'
 import { TitleCard as Poster } from './cinema'
 import { TrailerPicture, useHeroTrailer } from './hero-trailer'
 import { useColors } from './palette'

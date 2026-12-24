@@ -3,13 +3,13 @@
 // in and goes out as the stored 1 to 10, half a star each.
 import { useRef, useState, type ComponentRef } from 'react'
 import {
-  Image,
   Platform,
   Pressable,
   Text,
   View,
   type GestureResponderEvent,
 } from 'react-native'
+import { Image } from './image'
 import { CHOICE_LABEL } from './choice-look'
 import { cn } from './cn'
 import { useColors } from './palette'
