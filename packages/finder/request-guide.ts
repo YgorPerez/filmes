@@ -12,6 +12,7 @@ import {
   ONLY_OURS_FIELD,
   UNSEEN_SHOWN,
 } from './ask-fields.ts'
+import { optionOf } from './option-names.ts'
 import {
   askRowLines,
   chipMoods,
@@ -38,7 +39,7 @@ import {
   ORIGIN_GROUPS,
 } from './filter-fields.ts'
 import type { FilterPage } from './filter-layout.ts'
-import { LIST_FILTERS, offered } from './filter-options.ts'
+import { isOrigin, LIST_FILTERS, offered } from './filter-options.ts'
 import { SESSION_PARAMS } from './filter-query.ts'
 import { MAX_SEEDS } from './seed-tiles.ts'
 
@@ -155,6 +156,7 @@ export function askGroups(guide: RequestGuide) {
       exclude,
       options: menu[name],
       ...(LOOKUPS[include] && { lookup: true }),
+      ...(isOrigin(name) && { letters: true }),
     }
   }
   const { exclude: _, ...services } = listOf('services', ADJUST.services)
@@ -395,9 +397,8 @@ export const listsPage = (
 const labelIn = (guide: RequestGuide, found: readonly Option[]) => {
   const menu = offered(guide.lists)
   return (group: string, value: string) =>
-    [...(menu[group as ListName] ?? []), ...found].find(
-      (option) => option.value === value,
-    )?.label ?? null
+    optionOf([...(menu[group as ListName] ?? []), ...found], value)?.label ??
+    null
 }
 
 /** The request in words: the line by Recomendar and what each row holds, as

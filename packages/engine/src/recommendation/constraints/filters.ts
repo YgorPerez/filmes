@@ -1,3 +1,4 @@
+import { joinedLanguage } from '../../catalog/origins.ts'
 import { noGenomeSql } from '../../catalog/tag-films.ts'
 import { Effect } from 'effect'
 import {
@@ -145,6 +146,9 @@ const language = (asked: string): Constraint => ({
   evaluate: (context, films) =>
     Effect.gen(function* () {
       const target = casefold(asked)
+      // A dialect counts for its language (#3372): "en" and "inglês" take
+      // the film that has only "inglês americano".
+      const joined = new Set(yield* joinedLanguage(context.db, target))
       const verdicts = new Map<string, Pass>()
       for (const row of yield* context.db.all(
         `SELECT * FROM idiomas_originais
@@ -159,7 +163,7 @@ const language = (asked: string): Constraint => ({
           text(row, 'rotulo'),
           text(row, 'idioma_id'),
         ].map(casefold)
-        if (names.includes(target))
+        if (names.includes(target) || joined.has(text(row, 'idioma_id')))
           verdicts.set(
             filmId,
             pass([

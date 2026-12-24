@@ -7,6 +7,30 @@ import type { ReadTags } from '@filmes/finder/tag-menu'
 
 const same = (...names: string[]) => names.map((id) => ({ id, label: id }))
 
+const VARIANTS: Readonly<Record<string, readonly string[]>> = {
+  inglês: ['inglês americano', 'inglês britânico'],
+  português: ['português brasileiro', 'português europeu'],
+  holandês: ['neerlandês', 'flamengo'],
+  'chinês (mandarim)': ['Putonghua', 'mandarim taiwanês'],
+}
+
+/** Names in the order of their titles, as the Catálogo gives them. */
+const named = (names: string) => same(...names.split(', '))
+
+export const SAMPLE_COUNTRIES = named(
+  'Estados Unidos, Índia, Reino Unido, Japão, França, Itália, Canadá, Alemanha, Coreia do Sul, Espanha, Austrália, Brasil, Turquia, Rússia, Hong Kong, China, Suécia, México, Bélgica, Argentina, Dinamarca, Polônia, Irã, Finlândia, Egito, Noruega, Grécia, Hungria, Tailândia, Israel, Áustria, Tchéquia, Irlanda, Romênia, Suíça, Portugal, Chile, Colômbia, Ucrânia, Nigéria, Vietnã, Uruguai',
+)
+/** The languages of `config/origins.toml` come with their variants. */
+export const SAMPLE_LANGUAGES = named(
+  'inglês, francês, japonês, espanhol, alemão, italiano, hindi, russo, coreano, turco, chinês (mandarim), português, tâmil, malaiala, sueco, árabe, holandês, cantonês, persa (farsi), polonês, bengali, grego, dinamarquês, finlandês, tcheco, norueguês, hebraico, romeno, tailandês, húngaro, sérvio, croata, catalão, galego, basco, quíchua, zulu, língua de sinais americana',
+).map((language) => ({
+  ...language,
+  variants: (VARIANTS[language.id] ?? []).map((label) => ({
+    id: label,
+    label,
+  })),
+}))
+
 export const FILTER_GROUPS: readonly Group[] = discoveryGroups(
   {
     genres: same(
@@ -44,8 +68,8 @@ export const FILTER_GROUPS: readonly Group[] = discoveryGroups(
       'surreal',
       'épico',
     ],
-    countries: same('Brasil', 'Estados Unidos', 'França', 'Japão', 'Coreia'),
-    languages: same('português', 'inglês', 'francês', 'japonês'),
+    countries: SAMPLE_COUNTRIES,
+    languages: SAMPLE_LANGUAGES,
     services: [
       { id: 8, name: 'Netflix' },
       { id: 119, name: 'Prime Video' },

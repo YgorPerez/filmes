@@ -132,6 +132,12 @@ export const FILTER_LAYOUT_WORDS = {
   /** Under a group: how many more it has. */
   more: (n: number) => `Ver mais (${number(n)})`,
   moreOf: (n: number, title: string) => `Ver mais ${number(n)}, ${title}`,
+  /** Under País and Idioma, over the common ones (#3372). */
+  inAll: (n: number) => `${number(n)} ao todo. Aqui, os que têm mais títulos.`,
+  all: (n: number) => `Ver todos (${number(n)})`,
+  allOf: (n: number, title: string) => `Ver todos ${number(n)}, ${title}`,
+  byLetter: 'De A a Z',
+  letterOf: (letter: string, title: string) => `${title}, letra ${letter}`,
   /** For the screen reader alone: the page shows it in shapes. */
   searching: 'Buscando…',
 }

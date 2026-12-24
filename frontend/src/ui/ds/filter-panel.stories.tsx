@@ -157,6 +157,34 @@ export const PageOfTagsLoading: Story = {
   },
 }
 
+/** País and Idioma apart, each with its common ones first; Ver todos brings
+ * every letter, and the focus goes to the first (#3372). */
+export const PageOfOrigin: Story = {
+  args: { navigation: openFilters('pais') },
+  play: async () => {
+    await userEvent.click(
+      panel().getByRole('button', { name: 'Ver todos 42, País' }),
+    )
+    await waitFor(() =>
+      expect(panel().getByRole('group', { name: 'País, A' })).toContainElement(
+        document.activeElement as HTMLElement,
+      ),
+    )
+  },
+}
+
+/** The language's name, by one of its variants. */
+export const PageFindsVariant: Story = {
+  args: { navigation: openFilters('pais') },
+  play: async () => {
+    await userEvent.type(
+      panel().getByRole('searchbox', { name: 'Buscar país ou idioma' }),
+      'americano',
+    )
+    await expect(panel().getByRole('button', { name: 'inglês' })).toBeVisible()
+  },
+}
+
 /** A page's own search with nothing to show. */
 export const PageFindsNothing: Story = {
   render: (args) => (

@@ -1,4 +1,5 @@
 import { nextTriState, type TriState } from './filter-cycle.ts'
+import { optionOf } from './option-names.ts'
 import {
   GALLERY_AGE_RATINGS,
   HIGHLIGHTS,
@@ -491,7 +492,7 @@ function listChips(
   const lists = galleryOffered(options)
   return LIST_GROUPS.flatMap((group) =>
     Object.entries(state[group] ?? {}).map(([value, side]) => {
-      const option = lists[group].find((o) => o.value === value)
+      const option = optionOf(lists[group], value)
       const label = option?.chip ?? option?.label ?? value
       const { [value]: _gone, ...rest } = state[group] ?? {}
       return {

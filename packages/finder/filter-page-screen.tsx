@@ -105,6 +105,8 @@ export function FilterPageScreen({
         <Section
           key={key}
           title={section.named ? undefined : section.title}
+          under={section.under}
+          letters={section.letters}
           hint={section.hint ?? hints[group.key]}
         >
           {values.map((each) => {
@@ -175,11 +177,17 @@ function SearchingChips() {
 
 export function Section({
   title,
+  under,
   hint,
+  letters,
   children,
 }: {
   title?: string
+  /** The filter a letter's part is of: the reader hears both. */
+  under?: string
   hint?: string
+  /** The TV's letters, over the values of the one on. */
+  letters?: ReturnType<typeof useFilterPage>['sections'][number]['letters']
   children: React.ReactNode
 }) {
   return (
@@ -187,11 +195,38 @@ export function Section({
       {(title || hint) && (
         <View className="gap-1">
           {title && (
-            <Text accessibilityRole="header" className="text-title-s text-fg">
+            <Text
+              accessibilityRole="header"
+              accessibilityLabel={under && `${under}, ${title}`}
+              className={
+                under ? 'text-control-s text-fg-2' : 'text-title-s text-fg'
+              }
+            >
               {title}
             </Text>
           )}
           {hint && <Text className="text-caption text-fg-2">{hint}</Text>}
+        </View>
+      )}
+      {letters && (
+        <View className="flex-row flex-wrap gap-2">
+          {letters.map(({ letter, on, starts, press }) => (
+            <Button
+              key={letter}
+              selected={on}
+              size="seat"
+              focusable
+              hasTVPreferredFocus={starts}
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={FILTER_LAYOUT_WORDS.letterOf(
+                letter,
+                under ?? '',
+              )}
+              onPress={press}
+            >
+              <Words>{letter}</Words>
+            </Button>
+          ))}
         </View>
       )}
       <View className="flex-row flex-wrap gap-2">{children}</View>

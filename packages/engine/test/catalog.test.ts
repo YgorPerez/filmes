@@ -70,6 +70,35 @@ import { awardCatalog, titledCatalog } from './titled-catalog.ts'
 import { DatabaseSync } from 'node:sqlite'
 import { zipOf } from './imports/zip.ts'
 
+/** The fixture with titles under variants, repeated items and values
+ * that are no language or country. */
+function useVariants() {
+  const fixture = useFixture()
+  const db = new DatabaseSync(fixture.database)
+  const speak = db.prepare(
+    `INSERT INTO idiomas_originais (fato_id, filme_id, idioma_id, codigo, rotulo, fonte, data)
+     VALUES (?, ?, ?, NULL, ?, 'Wikidata', '2026-11-20')`,
+  )
+  speak.run('t1', 'tt9000302', 'Q7976', 'inglês americano')
+  speak.run('t2', 'tt9000201', 'Q7976', 'inglês americano')
+  speak.run('t3', 'tt9000301', 'Q9307', 'galego')
+  speak.run('t4', 'tt9000101', 'Q252', 'Indonésia')
+  const place = db.prepare('INSERT INTO entidades (id, rotulo) VALUES (?, ?)')
+  const from = db.prepare(
+    'UPDATE main_countries SET country_id = ? WHERE film_id = ?',
+  )
+  for (const [id, label, film] of [
+    ['Q39', 'Suíça', 'tt9000101'],
+    ['Q80282', 'Switzerland', 'tt9000102'],
+    ['Q46', 'Europa', 'tt9000103'],
+  ] as const) {
+    place.run(id, label)
+    from.run(id, film)
+  }
+  db.close()
+  return fixture
+}
+
 describe('catalog browse', () => {
   const errorOf = (outcome: { exitCode: number; output: unknown }) =>
     (outcome.output as { error: { code: string; message: string } }).error
@@ -713,6 +742,66 @@ describe('catalog filters', () => {
     expect(new Set(options.services.map((s) => s.id)).size).toBe(
       options.services.length,
     )
+  })
+
+  describe('País and Idioma (#3372)', () => {
+    const titles = async (
+      fixture: Fixture,
+      field: 'languages' | 'countries',
+      value: string,
+      side: 'include' | 'exclude' = 'include',
+    ) =>
+      (
+        await fixture.ok(
+          browseCatalog({ kind: 'all', [side]: { [field]: [value] } }),
+        )
+      ).films
+        .map((film) => film.id)
+        .sort()
+
+    test('offers a language once, with the titles of its variants', async () => {
+      const { languages } = await useVariants().ok(browseOptions)
+      const english = languages.find((each) => each.id === 'Q1860')
+
+      expect(english?.label).toBe('inglês')
+      // tt9000201 has both, and counts once; tt9000302 has the variant alone.
+      expect(english?.films).toBe(6)
+      expect(english?.variants).toContainEqual({
+        id: 'Q7976',
+        label: 'inglês americano',
+      })
+      expect(languages.map((each) => each.id)).not.toContain('Q7976')
+    })
+
+    test('keeps galego apart from português, and leaves out what is no language or country', async () => {
+      const { languages, countries } = await useVariants().ok(browseOptions)
+      const ids = languages.map((each) => each.id)
+
+      expect(ids).toEqual(expect.arrayContaining(['Q9307', 'Q5146']))
+      expect(ids).not.toContain('Q252')
+      expect(countries.map((each) => each.id)).not.toContain('Q46')
+      expect(countries.find((each) => each.id === 'Q39')?.films).toBe(2)
+      for (const { films } of [...languages, ...countries])
+        expect(films).toBeGreaterThan(0)
+    })
+
+    test('finds the titles of the whole language by its name or by any variant of an old link', async () => {
+      const fixture = useVariants()
+      const english = await titles(fixture, 'languages', 'Q1860')
+
+      expect(english).toContain('tt9000302')
+      expect(english).toHaveLength(6)
+      expect(await titles(fixture, 'languages', 'Q7976')).toEqual(english)
+      expect(await titles(fixture, 'countries', 'Q80282')).toEqual([
+        'tt9000101',
+        'tt9000102',
+      ])
+      expect(
+        await titles(fixture, 'languages', 'Q7976', 'exclude'),
+      ).not.toContain('tt9000302')
+      // Not offered, and an old link to it still finds its title.
+      expect(await titles(fixture, 'languages', 'Q252')).toEqual(['tt9000101'])
+    })
   })
 
   // Watch providers
