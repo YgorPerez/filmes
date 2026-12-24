@@ -146,6 +146,7 @@ class Start {
   /** The browser plays the file; `refused` hears that it cannot. */
   private asItIs(refused?: () => void) {
     if (this.stopped) return
+    if (this.file?.wrongColours) return this.fail()
     const { video } = this
     const { signal } = this.native
     if (refused) {
@@ -222,6 +223,7 @@ class Start {
       !first ||
       first.converts ||
       file.pictureConverts ||
+      file.wrongColours ||
       video.readyState !== HTMLMediaElement.HAVE_NOTHING
     )
       return false

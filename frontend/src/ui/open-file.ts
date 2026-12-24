@@ -71,12 +71,16 @@ function byPosition(file: EmbeddedFile): EmbeddedFile {
 class LinkFile implements EmbeddedFile {
   private disposed = false
   private changing?: Promise<boolean>
+  /** What the page read of the link holds when the converter plays it. */
+  readonly wrongColours?: boolean
 
   constructor(
     private readonly url: string,
     private file: EmbeddedFile,
     private readonly converted: Conversion,
-  ) {}
+  ) {
+    this.wrongColours = file.wrongColours
+  }
 
   get reader() {
     return this.file.reader

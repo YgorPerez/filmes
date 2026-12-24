@@ -5,6 +5,7 @@ import { HEVCDecoder, type HEVCFrame } from '@hevcjs/core/decoder'
 // The package exports no path to its WebAssembly build (package.json has it).
 import decoderModule from '#hevc/hevc-decode.js'
 import wasmBinaryUrl from '#hevc/hevc-decode.wasm?url'
+import { hevcUnits, pictureUnits } from './hevc-units'
 import type { Frame, FromLane, ToLane } from './messages'
 
 const tell = (message: FromLane, transfer: Transferable[] = []) =>
@@ -38,18 +39,9 @@ function packed(decoded: HEVCFrame): Frame {
   return { luma, chroma, width, height, chromaWidth, chromaHeight }
 }
 
-/** The packet's NAL units after start codes, as the decoder takes them. */
+/** The packet's picture after start codes, as the decoder takes it. */
 function annexB(data: Uint8Array, lengthSize: number) {
-  if (!lengthSize) return data
-  const units: Uint8Array[] = []
-  for (let at = 0; at + lengthSize <= data.length;) {
-    let size = 0
-    for (let i = 0; i < lengthSize; i++) size = size * 256 + data[at + i]!
-    at += lengthSize
-    if (at + size > data.length) throw new Error('A NAL unit past its packet')
-    units.push(data.subarray(at, at + size))
-    at += size
-  }
+  const units = pictureUnits(hevcUnits(data, lengthSize))
   const out = new Uint8Array(
     units.reduce((sum, unit) => sum + 4 + unit.length, 0),
   )

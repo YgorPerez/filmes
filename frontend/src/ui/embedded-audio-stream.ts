@@ -13,7 +13,8 @@
 // device (embedded-audio-convert.ts, #2572). The video is copied, except an
 // HEVC picture the browser cannot decode: converted to H.264
 // (embedded-video-convert.ts, #2878) or, in HDR, drawn over the element, which
-// then plays the sound alone (drawn-picture/, #3159).
+// then plays the sound alone (drawn-picture/, #3159). Dolby Vision without a
+// base layer is refused before any of that (#3160).
 
 import {
   AppendOnlyStreamTarget,
@@ -36,8 +37,13 @@ import {
   type InputVideoTrack,
 } from 'mediabunny'
 import { audioRole } from '@filmes/finder/embedded-audio'
-import { pictureWay } from '@filmes/finder/picture-conversion'
-import { DrawnPicture, pictureFormat } from './drawn-picture/page'
+import {
+  DOLBY_VISION,
+  pictureFailed,
+  pictureWay,
+  type DolbyVision,
+} from '@filmes/finder/picture-conversion'
+import { dolbyVision, DrawnPicture, pictureFormat } from './drawn-picture/page'
 import type { PictureFormat } from './drawn-picture/messages'
 import {
   attach,
@@ -68,6 +74,9 @@ const CACHE_BYTES = 16 * 1024 * 1024
  * watch, so the stream goes on soon after the connection is back, as the
  * browser's own does for a direct file. */
 const RECONNECT_SECONDS = Array.from({ length: 15 }, () => 1)
+/** The start of a file, where what it says of its tracks is. */
+const HEAD_BYTES = 256 * 1024
+
 /** Seconds behind the latest copied packet that may not be in the buffer
  * yet: the fragment being written. */
 const IN_FLIGHT = 5
@@ -149,9 +158,36 @@ class Reader {
     return { ...pair, video, audio: sound }
   }
 
+  /** Whether the file says it is in Dolby Vision, in the record a browser
+   * looks for: `dvcC` or `dvvC`, by either container's name for it. */
+  async tellsDolbyVision() {
+    const headers = { range: `bytes=0-${HEAD_BYTES - 1}` }
+    const answer = await fetch(this.url, { headers })
+    const head = new TextDecoder('latin1').decode(await answer.arrayBuffer())
+    return /dv[cv]C/.test(head)
+  }
+
   dispose() {
     this.input.dispose()
   }
+}
+
+/** Whether the browser plays Dolby Vision without a base layer by itself: it
+ * takes a file that does not say so for ordinary HEVC. */
+const decodesDolbyVision = async (reader: Reader) =>
+  MediaSource.isTypeSupported(`video/mp4; codecs="${DOLBY_VISION}"`) &&
+  (await reader.tellsDolbyVision())
+
+/** What the picture is, and whether the browser shows it from the file. */
+async function pictureOf(reader: Reader, video: InputVideoTrack) {
+  const [decoded, dolby] = await Promise.all([
+    playsPicture(video),
+    dolbyVision(video),
+  ])
+  if (dolby !== 'metadata') return { dolby, plays: decoded, wrong: false }
+  const plays = await decodesDolbyVision(reader)
+  if (!plays) pictureFailed('dolby-vision')
+  return { dolby, plays, wrong: !plays }
 }
 
 /** How long the file says it is: finding its last packet takes a read of its
@@ -172,12 +208,12 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
       return undefined
     }
     // Together: each may wait on a read of its own (#3116).
-    const [converts, pictureConverts, length] = await Promise.all([
+    const [converts, picture, length] = await Promise.all([
       Promise.all(audio.map(async (track) => !(await playsNatively(track)))),
-      playsPicture(video).then((plays) => !plays),
+      pictureOf(reader, video),
       duration(reader.input),
     ])
-    const chosen = async (id: number) => {
+    const chosen = async (id: number): Promise<Chosen> => {
       // The reader may have opened the file again since.
       const current = await reader.tracks()
       const index = current.audio.findIndex((track) => track.id === id)
@@ -186,11 +222,13 @@ export async function openFile(url: string): Promise<EmbeddedFile | undefined> {
         video: current.video,
         audio: current.audio[index]!,
         convert: converts[index]!,
+        dolby: picture.dolby,
       }
     }
     return {
       reader: 'page',
-      pictureConverts,
+      pictureConverts: !picture.plays,
+      wrongColours: picture.wrong,
       tracks: audio.map((track, index) => ({
         id: track.id,
         position: index + 1,
@@ -242,15 +280,20 @@ type Pair = {
   drawn?: PictureFormat
 }
 
+/** The tracks to play, and what the page learned of them. */
+type Chosen = {
+  video: InputVideoTrack
+  audio: InputAudioTrack
+  /** The browser cannot play the audio. */
+  convert: boolean
+  dolby?: DolbyVision
+}
+
 /** The pair, with how to convert its audio when the browser cannot play it.
  * The video goes first: when MSE refuses it, no decoder is loaded and the
  * player can look for another source. */
-async function prepare(
-  video: InputVideoTrack,
-  audio: InputAudioTrack,
-  convert: boolean,
-) {
-  const { codec: picture, pictures, drawn } = await picturePlay(video)
+async function prepare({ video, audio, convert, dolby }: Chosen) {
+  const { codec: picture, pictures, drawn } = await picturePlay(video, dolby)
   const converted = convert ? await convertedAudio(audio) : undefined
   const sound = converted?.codec ?? (await audio.getCodecParameterString())
   const type = drawn
@@ -274,20 +317,24 @@ async function playsPicture(video: InputVideoTrack) {
  * it to; or how the page draws it. */
 async function picturePlay(
   video: InputVideoTrack,
+  dolby: DolbyVision | undefined,
 ): Promise<Pick<Pair, 'pictures' | 'drawn'> & { codec?: string }> {
-  if (await playsPicture(video))
-    return { codec: (await video.getCodecParameterString())! }
-  const [hdr, { transfer }] = await Promise.all([
+  const [decoded, hdr, { transfer }] = await Promise.all([
+    playsPicture(video),
     video.hasHighDynamicRange(),
     video.getColorSpace(),
   ])
   const plan = pictureWay({
     codec: video.codec,
+    decoded,
     height: video.codedHeight,
     rotation: video.rotation,
     hdr,
     transfer,
+    dolbyVision: dolby,
   })
+  if (plan?.way === 'copied')
+    return { codec: (await video.getCodecParameterString())! }
   if (plan?.way === 'drawn')
     return { drawn: await pictureFormat(video, plan.transfer) }
   const pictures = plan && (await pictureConversion(video))
@@ -306,14 +353,10 @@ async function convertedAudio(audio: InputAudioTrack) {
 async function begin(
   element: HTMLVideoElement,
   reader: Reader,
-  tracks: { video: InputVideoTrack; audio: InputAudioTrack; convert: boolean },
+  tracks: Chosen,
   duration: number,
 ) {
-  const { type, pair } = await prepare(
-    tracks.video,
-    tracks.audio,
-    tracks.convert,
-  )
+  const { type, pair } = await prepare(tracks)
   const media = new MediaSource()
   const stream = new Stream(element, media, reader, pair)
   try {
