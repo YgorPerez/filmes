@@ -1070,6 +1070,63 @@ test('What the device saw beats what Real-Debrid already holds; the cache only b
   ).toEqual(['faster.mp4', 'held.mp4'])
 })
 
+// What starts soon comes first (#3240).
+const heights = [
+  { name: '2160p', title: 'Film 🇩🇪 👤 900', file: 'de-2160.mkv' },
+  { name: '720p', title: 'Film 🇩🇪 👤 500', file: 'de-720.mkv' },
+  { name: '1080p', title: 'Film 🇩🇪 👤 90', file: 'de-1080.mkv' },
+  { name: '1080p', title: 'Film 🇬🇧 👤 900', file: 'en-1080.mkv' },
+]
+/** The app beside Real-Debrid: it plays any torrent itself (#2578). */
+const app = { ...pt, requestedAudio: 'de', independent: () => true }
+
+test('A file Real-Debrid holds from 1080p up comes before a 4K torrent, and below it does not pass a 1080p one', async () => {
+  const highest = ['de-2160.mkv', 'de-1080.mkv', 'de-720.mkv', 'en-1080.mkv']
+  expect(await ranking(heights, app)).toEqual(highest)
+  expect(await ranking(heights, app, [hashOf(2)])).toEqual([
+    'de-1080.mkv',
+    'de-2160.mkv',
+    'de-720.mkv',
+    'en-1080.mkv',
+  ])
+  expect(await ranking(heights, app, [hashOf(1)])).toEqual(highest)
+  // Neither one in another language nor one the device does not decode.
+  expect(await ranking(heights, app, [hashOf(3)])).toEqual(highest)
+  const hevc = { ...heights[2]!, title: 'Film 🇩🇪 x265 👤 90' }
+  const decodes = { ...app, capabilities: { video: ['H.264'] } }
+  expect((await ranking([heights[0]!, hevc], decodes, [hashOf(1)]))[0]).toBe(
+    'de-2160.mkv',
+  )
+  // Any language but the one she gave up is wanted.
+  const gaveUp = { ...pt, language: 'en', avoidAudio: 'en' }
+  expect((await ranking(heights, gaveUp, [hashOf(2)]))[0]).toBe('de-1080.mkv')
+})
+
+test('A phone gets 1080p before 4K, in the wanted language; a TV, a tablet and a client that does not say get 4K', async () => {
+  for (const device of ['tv', 'tablet', 'desktop', undefined] as const)
+    expect((await ranking(heights, { ...app, device }))[0]).toBe('de-2160.mkv')
+  const phone = { ...app, device: 'phone' as const }
+  expect(await ranking(heights, phone)).toEqual([
+    'de-1080.mkv',
+    'de-2160.mkv',
+    'de-720.mkv',
+    'en-1080.mkv',
+  ])
+  // A 4K file Real-Debrid holds starts sooner than a torrent, not than a
+  // 1080p file it holds too.
+  expect((await ranking(heights, phone, [hashOf(0)]))[0]).toBe('de-2160.mkv')
+  expect((await ranking(heights, phone, [hashOf(0), hashOf(2)]))[0]).toBe(
+    'de-1080.mkv',
+  )
+  // Under her limit, the highest it allows.
+  expect((await ranking(heights, { ...phone, cap: 720 }))[0]).toBe('de-720.mkv')
+})
+
+test('A quality above 1080p she picked in the player comes first, whatever starts sooner', async () => {
+  const picked = { ...app, device: 'phone' as const, pickedQuality: true }
+  expect((await ranking(heights, picked, [hashOf(2)]))[0]).toBe('de-2160.mkv')
+})
+
 test('A 1080p the device cannot sustain gives way to 720p; a faster file wins a tie', async () => {
   const streams = [
     { name: '1080p', title: 'Film 🇩🇪 👤 300', file: 'slow-1080.mp4' },

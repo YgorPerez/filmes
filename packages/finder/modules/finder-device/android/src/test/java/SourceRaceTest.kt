@@ -7,7 +7,11 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The timelines of packages/finder/source-race.test.ts, replayed on a clock that moves only when the test says. */
+/**
+ * The timelines of packages/finder/source-race.test.ts, replayed on a clock that moves only when the test says.
+ * The app parts from the site in one thing (#3243): a file in the language the play wants, German here, starts
+ * as soon as it is ready. The site's waits are the ones of a file in another language.
+ */
 class SourceRaceTest {
     private class Clock : RaceTimers {
         var now = 0L
@@ -32,6 +36,7 @@ class SourceRaceTest {
 
     private data class Candidate(val name: String, val language: String)
     private fun de(name: String) = Candidate(name, "de")
+    private fun en(name: String) = Candidate(name, "en")
 
     /** Candidates whose preparation the test answers by hand. */
     private class Preparing(val candidates: List<Candidate>) {
@@ -67,7 +72,7 @@ class SourceRaceTest {
     ): Pair<Play, SourceRace<Candidate, String>> {
         val play = Play(clock)
         val race = SourceRace(sources.candidates, sources.prepare, { a, b -> a.language == b.language }, clock,
-            fatal, failed, waiting, play.finished, keepsOthers = keepsOthers)
+            fatal, failed, waiting, play.finished, keepsOthers = keepsOthers, wanted = { it.language == "de" })
         race.start()
         return play to race
     }
@@ -118,6 +123,39 @@ class SourceRaceTest {
         sources.fail("D")
         assertTrue(play.error is RaceExhausted)
         assertFalse(race.lost(Exception("stopped")))
+    }
+
+    /** #3251: a better one ready beside the winner takes its place, and the winner waits in its turn. */
+    @Test fun theWinnerGivesItsPlaceToAnotherAndStaysReadyBesideIt() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.ready("B")
+        assertEquals(listOf("A" to null, "C" to null), race.beside().map { it.first.name to it.second })
+        assertFalse(race.swap { it.name == "A" })
+        sources.ready("A")
+        assertEquals(listOf("A" to "url:A", "C" to null), race.beside().map { it.first.name to it.second })
+        assertTrue(race.swap { it.name == "A" })
+        assertEquals(listOf("B" to "url:B", "C" to null), race.beside().map { it.first.name to it.second })
+        // Nobody is told again, and nothing closed.
+        assertEquals("url:B", play.winner)
+        assertTrue(sources.aborted.isEmpty())
+        race.lost(Exception("stopped"))
+        assertEquals("url:B", play.winner)
+        assertEquals(listOf("A"), sources.aborted)
+    }
+
+    @Test fun oneThatDidNotPlayBesideTheWinnerIsDroppedForGood() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.ready("B")
+        sources.ready("A")
+        race.drop { it.name == "A" }
+        assertEquals(listOf("A"), sources.aborted)
+        assertEquals(listOf("C"), race.beside().map { it.first.name })
+        race.lost(Exception("stopped"))
+        sources.ready("C")
+        assertEquals("url:C", play.winner)
+        assertEquals(listOf("A", "B", "C"), sources.started)
     }
 
     @Test fun aWinnerThatPlaysWellKeepsTheTwoBestBesideIt() {
@@ -190,9 +228,53 @@ class SourceRaceTest {
         assertEquals(listOf("B"), sources.aborted)
     }
 
+    @Test fun aSourceReadyInTheWantedLanguageStartsWithoutWaitingForABetterOne() {
+        val clock = Clock()
+        val sources = Preparing(listOf(de("A"), de("B"), de("C")))
+        val told = mutableListOf<String>()
+        val (play) = race(sources, clock, waiting = { told += it.name })
+        clock.advance(1000)
+        sources.ready("C")
+        assertEquals("url:C", play.winner)
+        assertEquals(1000L, play.at)
+        assertEquals(emptyList<String>(), told)
+        // What lost is let go, and its late answer changes nothing.
+        assertEquals(listOf("A", "B"), sources.aborted)
+        sources.ready("A")
+        clock.advance(10_000)
+        assertEquals("url:C", play.winner)
+        assertEquals(1000L, play.at)
+    }
+
+    @Test fun theBetterOneReadyLateStaysBesideTheOneThatStartedAtOnce() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.ready("C")
+        assertEquals("url:C", play.winner)
+        sources.ready("A")
+        assertEquals("url:C", play.winner)
+        assertTrue(race.ready)
+        race.cancel()
+        assertEquals(listOf("A", "B"), sources.aborted)
+    }
+
+    @Test fun aSourceInTheWantedLanguageStartsBeforeOnesInAnotherThatRankAboveIt() {
+        val clock = Clock()
+        val sources = Preparing(listOf(en("A"), en("B"), de("C")))
+        val (play) = race(sources, clock)
+        // Ready first, and waiting for the better one.
+        sources.ready("B")
+        assertNull(play.winner)
+        clock.advance(1000)
+        sources.ready("C")
+        assertEquals("url:C", play.winner)
+        assertEquals(1000L, play.at)
+        assertEquals(listOf("A", "B"), sources.aborted)
+    }
+
     @Test fun aWorseSourceReadyInTheSameLanguageWaitsForTheBetterOneAtMostFiveSeconds() {
         val clock = Clock()
-        val sources = Preparing(listOf(de("A"), de("B")))
+        val sources = Preparing(listOf(en("A"), en("B")))
         val told = mutableListOf<String>()
         val (play) = race(sources, clock, waiting = { told += it.name })
         clock.advance(1000)
@@ -212,7 +294,7 @@ class SourceRaceTest {
 
     @Test fun theBetterSourceAnsweringWithinTheFiveSecondsWins() {
         val clock = Clock()
-        val sources = Preparing(listOf(de("A"), de("B")))
+        val sources = Preparing(listOf(en("A"), en("B")))
         val (play) = race(sources, clock)
         sources.ready("B")
         clock.advance(3000)
@@ -224,7 +306,7 @@ class SourceRaceTest {
 
     @Test fun theBetterSourceFailingStartsTheReadyOneSooner() {
         val clock = Clock()
-        val sources = Preparing(listOf(de("A"), de("B"), de("C"), de("D")))
+        val sources = Preparing(listOf(en("A"), en("B"), en("C"), en("D")))
         val (play) = race(sources, clock)
         sources.ready("B")
         clock.advance(1200)
@@ -237,7 +319,7 @@ class SourceRaceTest {
 
     @Test fun aBetterSourceInAnotherLanguageIsNeverCutShortByTheFiveSeconds() {
         val clock = Clock()
-        val sources = Preparing(listOf(de("A"), Candidate("B", "en")))
+        val sources = Preparing(listOf(de("A"), en("B")))
         val (play) = race(sources, clock)
         sources.ready("B")
         clock.advance(20_000)
@@ -275,7 +357,7 @@ class SourceRaceTest {
 
     @Test fun cancellingThePlayCancelsWhatIsPreparingAndIgnoresLaterAnswers() {
         val clock = Clock()
-        val sources = Preparing(listOf(de("A"), de("B")))
+        val sources = Preparing(listOf(de("A"), en("B")))
         val (play, race) = race(sources, clock)
         sources.ready("B")
         race.cancel()
@@ -317,7 +399,7 @@ class SourceRaceTest {
                 checked += c.name
                 cancel.onCancel { closed += c.name }
                 answers[c.name] = done
-            }, later = { it is TorrentQuiet }).also { it.start() }
+            }, later = { it is TorrentQuiet }, wanted = { it.language == "de" }).also { it.start() }
         fun shared(name: String) = answers.getValue(name)(Result.success(Unit))
         val checkedNames get() = checked.joinToString("")
         val preparedNames get() = prepared.started.joinToString("")
@@ -334,7 +416,6 @@ class SourceRaceTest {
         race.prepared.fail("e")
         assertEquals("echb", race.preparedNames)
         race.prepared.ready("b")
-        race.clock.advance(SourceRace.GRACE_MS)
         assertEquals("url:b", race.play.winner)
         // Every torrent that lost closes; the winner stays open.
         assertEquals("abcdefghijklmn".filter { it != 'b' }, race.closed.sorted().joinToString(""))
@@ -352,7 +433,6 @@ class SourceRaceTest {
         assertEquals("abcdefghijklm" + "abcdefghijkl", race.checkedNames)
         race.shared("d")
         race.prepared.ready("d")
-        race.clock.advance(SourceRace.GRACE_MS)
         assertEquals("url:d", race.play.winner)
     }
 
@@ -400,6 +480,39 @@ class SourceRaceTest {
         assertEquals("BDEacf", race.preparedNames)
         race.prepared.fail("D")
         assertEquals("BDEacfF", race.preparedNames)
+    }
+
+    /** #3359, the site's timeline: those of the late add-ons join while the first ones are tried. */
+    @Test fun oneThatTurnsUpLateTakesTheNextPlaceAndWhatIsPreparingGoesOn() {
+        val sources = Preparing(listOf(de("A"), de("B"), de("C")))
+        val (play, race) = race(sources, Clock())
+        race.join(listOf(de("D"), de("E")))
+        assertEquals(listOf("A", "B", "C"), sources.started)
+        sources.fail("A")
+        assertEquals(listOf("A", "B", "C", "D"), sources.started)
+        sources.fail("B")
+        sources.fail("C")
+        // The first three failed: the race is not over while a late one is left.
+        assertNull(play.error)
+        // One in the wanted language starts as soon as it is ready (#3243).
+        sources.ready("E")
+        assertEquals("url:E", play.winner)
+        assertEquals(listOf("D"), sources.aborted)
+        // Too late now: nothing starts.
+        race.join(listOf(de("F")))
+        assertEquals(listOf("A", "B", "C", "D", "E"), sources.started)
+    }
+
+    @Test fun oneThatTurnsUpWhileTheWinnerPlaysWaitsUntilItIsNeeded() {
+        val sources = Preparing(listOf(de("A")))
+        val (play, race) = race(sources, Clock(), keepsOthers = true)
+        sources.ready("A")
+        race.join(listOf(de("B")))
+        assertEquals(listOf("A"), sources.started)
+        race.lost(Exception("stopped"))
+        assertEquals(listOf("A", "B"), sources.started)
+        sources.ready("B")
+        assertEquals("url:B", play.winner)
     }
 
     @Test fun noCandidateIsExhaustedAtOnce() {

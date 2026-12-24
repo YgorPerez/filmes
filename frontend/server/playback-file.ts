@@ -58,10 +58,12 @@ export function playbackFile(
   return id
 }
 
+/** How many files are left besides the one answered, with those `toCome`. */
 export function remainingFiles(
   files: readonly Parameters<typeof playbackFile>[0][],
+  toCome = 0,
 ) {
-  return Math.max(0, new Set(files.map(playbackFile)).size - 1)
+  return Math.max(0, new Set(files.map(playbackFile)).size - 1) + toCome
 }
 
 /** Keep the original cursors for manual selection. Only eligible files

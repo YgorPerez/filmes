@@ -194,6 +194,76 @@ class LanguageOrderTest {
         assertEquals(1, viewing.asked.size)
     }
 
+    @Test fun phoneStartsTheFirstReadyInHerLanguage() = firstReadyInHerLanguage(false)
+
+    @Test fun tvStartsTheFirstReadyInHerLanguage() = firstReadyInHerLanguage(true)
+
+    /** #3243: with a better German file still on its way, the one that is ready plays. */
+    private fun firstReadyInHerLanguage(tv: Boolean) {
+        val viewing = open(tv = tv)
+        val files = listed(german to "de", english to "de", secondGerman to "de")
+        viewing.reply(source(1, german, "de").put("sourceDetails", files))
+        ready()
+        error()
+        assertEquals(listOf(english, secondGerman), viewing.beside.map { it.first.getString("expectedFile") })
+        viewing.beside[1].second(source(3, secondGerman, "de").put("sourceDetails", files))
+        // The game stays until the picture (#3238).
+        assertTrue(viewing.screen().allViews.filterIsInstance<CutGame>().single().isShown)
+        idle()
+        assertEquals("https://fixture.test/3", viewing.player().url)
+        assertFalse(viewing.shown(READY_WAIT))
+        // The better one answers late: it waits beside, and the video goes on.
+        viewing.beside[0].second(source(2, english, "de").put("sourceDetails", files))
+        idle()
+        assertEquals("https://fixture.test/3", viewing.player().url)
+    }
+
+    /** #3240: the higher quality she picked keeps the wait a ready 1080p would skip. */
+    @Test fun aReadySourceWaitsForTheHigherQualityShePicked() {
+        val viewing = open()
+        val files = listed(german to "de", english to "de", secondGerman to "de")
+        viewing.reply(source(1, german, "de").put("sourceDetails", files))
+        ready()
+        fun tap(what: (android.view.View) -> Boolean) {
+            viewing.screen().allViews.first { it.isShown && what(it) }.performClick()
+            idle()
+        }
+        tap { it.contentDescription == "Opções" }
+        tap { it.tag == "menu:Qualidade" }
+        tap { it is Button && it.text == "Até 4K" }
+        assertTrue(viewing.asked.last().getBoolean("pickedQuality"))
+        // The file it finds does not play: the one from before comes back, and then fails too.
+        viewing.reply(source(1, "b".repeat(64), "de"))
+        ready()
+        error()
+        ready()
+        error()
+        assertEquals(listOf(english, secondGerman), viewing.beside.map { it.first.getString("expectedFile") })
+        viewing.beside[1].second(source(3, secondGerman, "de").put("sourceDetails", files))
+        idle()
+        assertTrue(viewing.shown(READY_WAIT))
+        viewing.beside[0].second(source(2, english, "de").put("sourceDetails", files))
+        idle()
+        assertEquals("https://fixture.test/2", viewing.player().url)
+    }
+
+    @Test fun theLanguageSheStoppedWaitingForDoesNotPassInFront() {
+        val viewing = open()
+        viewing.button("Assistir em outro idioma")!!.performClick()
+        idle()
+        val files = listed("b".repeat(64) to "en", english to "en", german to "de")
+        viewing.reply(source(1, "b".repeat(64), "en").put("sourceDetails", files))
+        ready()
+        error()
+        assertEquals(listOf(english, german), viewing.beside.map { it.first.getString("expectedFile") })
+        viewing.beside[1].second(source(3, german, "de").put("sourceDetails", files))
+        idle()
+        assertTrue(viewing.shown(READY_WAIT))
+        viewing.beside[0].second(source(2, english, "en").put("sourceDetails", files))
+        idle()
+        assertEquals("https://fixture.test/2", viewing.player().url)
+    }
+
     @Test fun phoneOffersAnotherLanguageWhileItLooksForHers() = anotherLanguage(false)
 
     @Test fun tvOffersAnotherLanguageWhileItLooksForHers() = anotherLanguage(true)

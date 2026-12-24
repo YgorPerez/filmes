@@ -35,6 +35,8 @@ export type Conversion = {
   /** The addons name one language: the browser's first track is likely the
    * one she wants, so the play need not wait for the answer. */
   oneLanguage: boolean
+  /** Its source is dropped: a question still on its way ends unheard. */
+  leave: () => void
 }
 
 /** How long the page leaves what the converter gave nothing of: it refuses

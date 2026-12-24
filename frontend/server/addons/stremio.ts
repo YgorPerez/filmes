@@ -292,6 +292,9 @@ function until<T>(work: Promise<T>, signal: AbortSignal) {
   })
 }
 
+/** The most streams taken from one answer. */
+export const MOST_STREAMS = 100
+
 export type AddonOptions = {
   /** How long resolution waits for the answer, in milliseconds: 8 s unless
    * given. Slower is a failure. */
@@ -320,7 +323,7 @@ export function stremioAddon(
     const data: unknown = await reply.json()
     if (!record(data) || !Array.isArray(data.streams))
       throw new AddonFailure('addon_unavailable')
-    return data.streams.slice(0, 100).flatMap((s) => parse(s, name))
+    return data.streams.slice(0, MOST_STREAMS).flatMap((s) => parse(s, name))
   }
   return {
     name,

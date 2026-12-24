@@ -845,7 +845,7 @@ function qualityGroup(player: PlayerControls): PanelGroup {
     value: String(player.maxResolution),
     choices: PLAYBACK_QUALITIES,
     empty: '',
-    choose: (value) => void player.play(0, false, Number(value)),
+    choose: (value) => void player.chooseQuality(Number(value)),
   }
 }
 
@@ -2163,7 +2163,7 @@ function useCommittedSource(
   fileId: string | undefined,
   scope: string,
   torrent: boolean,
-  fileStart: FileStart | undefined,
+  fileStart: ((file?: string) => ReturnType<FileStart>) | undefined,
   converted: Source['converted'],
   note: PlayerControls['note'],
 ) {
@@ -2183,7 +2183,9 @@ function useCommittedSource(
       }
       const stop = keepsStart(video, url)
         ? undefined
-        : afterWorker(file, () => startFile(video, url, fileStart, converted))
+        : afterWorker(file, () =>
+            startFile(video, url, () => fileStart(fileId), converted),
+          )
       return () => {
         stop?.()
         attached?.()

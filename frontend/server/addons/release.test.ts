@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test'
-import { discover, forgetAddonAnswers } from '../sources'
+import { discoverUntil, forgetAddonAnswers } from '../sources'
 import { cometAt } from './comet'
 import { mediafusionAt } from './mediafusion'
 import { stremioAddon } from './stremio'
@@ -46,7 +46,7 @@ function stub(film: string) {
 
 async function found(film: string) {
   stub(film)
-  const streams = await discover(
+  const { streams } = await discoverUntil(
     { film, from: 0 },
     AbortSignal.timeout(15000),
     [torrentio, mediafusion, comet as NonNullable<typeof comet>],

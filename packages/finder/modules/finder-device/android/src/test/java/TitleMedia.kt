@@ -18,6 +18,8 @@ class Screens : ExternalResource() {
     private val opened = mutableListOf<ActivityController<*>>()
     fun <T : Activity> open(type: Class<T>, intent: Intent): ActivityController<T> =
         Robolectric.buildActivity(type, intent).also { opened += it }.setup()
+    /** Leaves a screen before the test ends. */
+    fun close(screen: Activity) = opened.single { it.get() === screen }.close()
     override fun after() = opened.filterNot { it.get().isDestroyed }.forEach { it.close() }
 }
 
