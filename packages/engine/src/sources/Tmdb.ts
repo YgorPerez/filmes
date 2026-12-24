@@ -152,12 +152,14 @@ const personOf = (pt: unknown, en: unknown): TmdbPerson => {
 //     sinopse-tv-<id>-en-US        GET /tv/<id>?language=en-US
 //     temporada-<id>-<season>-pt-BR GET /tv/<id>/season/<season>?language=pt-BR
 //     temporada-<id>-<season>-en-US the same in English, whose names place a borrowed
-//                                  episode picture (#3368)
+//                                  episode picture (#3368) and prove the order of a show
+//                                  TMDB splits in other seasons (#3397)
 //     classificacao-tv-<id>        GET /tv/<id>/content_ratings, for the `child` Restrição
 //     extras-tv-<id>               GET /tv/<id>?language=pt-BR&append_to_response=credits,images
 //                                  &include_image_language=pt,null,en, for the Ficha técnica's
 //                                  cast photos and backdrop (#3178); `credits` is the cast of
-//                                  the latest season
+//                                  the latest season; its `seasons` say how TMDB splits the
+//                                  show (#3397)
 //
 // A TV Time backup names a show by its TheTVDB id (#517); when Wikidata's P4835 does not place it, the import asks
 // the same SEARCH profile:
@@ -759,8 +761,34 @@ export interface EpisodeDetails {
   readonly still?: string
 }
 
-function episodeDetails(body: unknown, season: number) {
-  const details = new Map<number, EpisodeDetails>()
+/** An episode in TMDB's list of a season. */
+export interface ListedEpisode extends EpisodeDetails {
+  /** The year it aired. */
+  readonly year?: number
+}
+
+/** How many episodes each regular season has, in order. */
+export type SeasonSizes = ReadonlyMap<number, number>
+
+/** `undefined` with no answer or no season. */
+const seasonSizesOf = (
+  answer: CachedAnswer | undefined,
+): SeasonSizes | undefined => {
+  const sizes = list(field(answer?.body, 'seasons'))
+    .map(
+      (row) =>
+        [
+          Number(field(row, 'season_number')),
+          Number(field(row, 'episode_count')),
+        ] as const,
+    )
+    .filter(([season, size]) => season > 0 && size > 0)
+    .toSorted(([a], [b]) => a - b)
+  return sizes.length === 0 ? undefined : new Map(sizes)
+}
+
+function listedEpisodes(body: unknown, season: number) {
+  const details = new Map<number, ListedEpisode>()
   for (const row of list(field(body, 'episodes'))) {
     const number = field(row, 'episode_number')
     if (field(row, 'season_number') !== season || typeof number !== 'number')
@@ -768,6 +796,7 @@ function episodeDetails(body: unknown, season: number) {
     const title = jsonText(field(row, 'name')).trim()
     const synopsis = jsonText(field(row, 'overview')).trim()
     const still = jsonText(field(row, 'still_path'))
+    const year = Number(jsonText(field(row, 'air_date')).slice(0, 4))
     details.set(number, {
       ...(title && { title }),
       ...(synopsis && { synopsis }),
@@ -775,6 +804,7 @@ function episodeDetails(body: unknown, season: number) {
         // As wide as the episode's card, which leads with it (#2976).
         still: 'https://image.tmdb.org/t/p/w780' + still,
       }),
+      ...(year > 0 && { year }),
     })
   }
   return details
@@ -787,7 +817,17 @@ export class Tmdb extends Context.Service<
       show: string,
       season: number,
       language?: 'pt-BR' | 'en-US',
-    ) => Effect.Effect<ReadonlyMap<number, EpisodeDetails>, SourceError, Run>
+    ) => Effect.Effect<ReadonlyMap<number, ListedEpisode>, SourceError, Run>
+    /** How TMDB splits a Série de TV; `undefined` with no answer. The
+     * answer is the one the extras come from. */
+    readonly seasonSizes: (
+      show: string,
+    ) => Effect.Effect<SeasonSizes | undefined, SourceError, Run>
+    /** `seasonSizes` when an earlier request cached it; never asks TMDB nor
+     * creates the cache. */
+    readonly cachedSeasonSizes: (
+      show: string,
+    ) => Effect.Effect<SeasonSizes | undefined, SourceError, Run>
     /** The film search's results; `undefined` when TMDB is out. */
     readonly movies: (
       title: string,
@@ -1111,14 +1151,30 @@ export class Tmdb extends Context.Service<
             const found = foundOf(yield* find(show))
             const id = idOf(found)
             if (found?.path !== '/tv' || id === undefined)
-              return new Map<number, EpisodeDetails>()
+              return new Map<number, ListedEpisode>()
             const answer = yield* ask(
               POSTERS,
               `temporada-${id}-${season}-${language}`,
               `/tv/${id}/season/${season}`,
               { language },
             )
-            return episodeDetails(answer?.body, season)
+            return listedEpisodes(answer?.body, season)
+          }),
+        seasonSizes: (show) =>
+          Effect.gen(function* () {
+            const found = foundOf(yield* find(show))
+            const id = idOf(found)
+            if (found?.path !== '/tv' || id === undefined) return undefined
+            return seasonSizesOf(yield* ask(...showExtrasRequest(id)))
+          }),
+        cachedSeasonSizes: (show) =>
+          Effect.gen(function* () {
+            const { today } = yield* Run
+            const peek = (key: string) => cache.peek(POSTERS.folder, key, today)
+            const found = foundOf(yield* peek(`find-${show}-pt-BR`))
+            const id = idOf(found)
+            if (found?.path !== '/tv' || id === undefined) return undefined
+            return seasonSizesOf(yield* peek(`extras-tv-${id}`))
           }),
         contentRating: (tconst) =>
           Effect.gen(function* () {
