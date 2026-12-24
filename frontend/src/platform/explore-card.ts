@@ -130,6 +130,10 @@ const searchHead = (q: string) => `Busca por “${q}”`
 const SCALARS: ReadonlyArray<(search: GallerySearch) => string | null> = [
   (s) =>
     s.nota === undefined ? null : `nota ${number(s.nota)} ou mais no IMDb`,
+  (s) =>
+    s['sem-nota'] === undefined
+      ? null
+      : `nota abaixo de ${number(s['sem-nota'])} no IMDb`,
   (s) => (s.votos === undefined ? null : `${number(s.votos)} votos ou mais`),
   (s) =>
     s.classificacao === undefined
@@ -144,6 +148,8 @@ const SCALARS: ReadonlyArray<(search: GallerySearch) => string | null> = [
         ? 'deste ano'
         : 'do ano passado',
   (s) => (s.maior_nota === undefined ? null : 'entre os 250 de maior nota'),
+  (s) =>
+    s['sem-maior_nota'] === undefined ? null : 'fora dos 250 de maior nota',
 ]
 
 /** What the description adds to the count: the search, the other groups'

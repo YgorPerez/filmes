@@ -1844,6 +1844,49 @@ test('the kinds combine in the Casa’s Explorar too (#3172)', async ({
   await snap(page, info, 'casa-tipos')
 })
 
+test('Já vi, the Notas and the Destaques take three taps in the Casa’s Explorar too (#3173)', async ({
+  page,
+}, info) => {
+  await enterCasa(page)
+  await page.goto(
+    '/perfis?' + new URLSearchParams({ pessoa: 'bruno', explorar: '' }),
+  )
+  const row = page.locator('[data-chip-row]')
+  const seen = (name: string) => row.getByRole('link', { name })
+  await reactHydrated(row.getByRole('link', { name: 'Já vi', exact: true }))
+  await seen('Já vi').click()
+  await expect(seen('Já vi')).toHaveAttribute('aria-current', 'true')
+  await seen('Já vi').click()
+  await expect(seen('Não vi')).toHaveAttribute('aria-current', 'true')
+
+  const top = row.getByRole('link', { name: /^Top 250/ })
+  await top.click()
+  await expect(top).toHaveAccessibleName(/, incluído$/)
+  await top.click()
+  await expect(top).toHaveAccessibleName(/, excluído$/)
+
+  for (const chip of ['Nota mínima', 'Nota 7+']) {
+    await row.getByRole('button', { name: chip, exact: true }).click()
+    await page.getByRole('menuitem', { name: /^7 ou mais/ }).click()
+    await expect(page.getByRole('menu')).toHaveCount(0)
+  }
+  await expect(
+    row.getByRole('button', { name: 'Nota abaixo de 7', exact: true }),
+  ).toBeVisible()
+  await snap(page, info, 'casa-tres-toques')
+
+  await page.getByRole('button', { name: /^Filtros/ }).click()
+  const filters = page.getByRole('dialog', { name: 'Filtros' })
+  const written = filters.getByRole('group', { name: 'Já vi' })
+  await expect(
+    written.getByRole('link', { name: 'Não vi', exact: true }),
+  ).toHaveAttribute('aria-current', 'true')
+  await written.getByRole('link', { name: 'Tanto faz' }).click()
+  await expect(
+    written.getByRole('link', { name: 'Tanto faz' }),
+  ).toHaveAttribute('aria-current', 'true')
+})
+
 async function expectTitleBeforeEpisodes(page: Page, start: Locator) {
   const actions = page.getByRole('region', { name: 'Sobre o título' })
   await expect(

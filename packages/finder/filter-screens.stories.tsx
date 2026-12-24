@@ -81,6 +81,29 @@ export const PhoneKind = {
   },
 }
 
+/** Já vi is written out over the draft, and a second tap on a Nota means
+ * below it (#3173). */
+async function seenAndBelow({ canvas, userEvent }: Play) {
+  canvas.getByLabelText('Tanto faz, Já vi, ligado')
+  await userEvent.click(canvas.getByLabelText('Não vi, Já vi'))
+  canvas.getByLabelText('Não vi, Já vi, ligado')
+  await userEvent.click(canvas.getByText('Nota 7+ ›'))
+  await userEvent.click(canvas.getByLabelText('7 ou mais, incluído'))
+  canvas.getByLabelText('7 ou mais, excluído')
+}
+
+export const PhoneSeenAndBelow = {
+  ...phone,
+  render: () => <Filtros television={false} start={FACETS} />,
+  play: seenAndBelow,
+}
+
+export const TVSeenAndBelow = {
+  ...tv,
+  render: () => <Filtros television start={FACETS} />,
+  play: seenAndBelow,
+}
+
 export const TV = {
   ...tv,
   render: () => <Filtros television start={FACETS} />,

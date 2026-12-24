@@ -33,6 +33,7 @@ export const EXPLORE_WORDS = {
   /** The chips of the filters that are not a list (#1102). */
   chips: {
     nota: (n: number) => `Nota ${n.toLocaleString('pt-BR')}+`,
+    below: (n: number) => `Nota abaixo de ${n.toLocaleString('pt-BR')}`,
     votos: (n: number) =>
       n >= 1000
         ? `${thousands(n / 1000)} mil+ votos`

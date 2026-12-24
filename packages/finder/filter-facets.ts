@@ -135,7 +135,9 @@ export function shownChip(
   { kinds, highlights, shelves, quick }: ExploreChrome,
   picked?: string,
 ) {
-  const lists = [...highlights, ...shelves]
+  const lists = [...highlights, ...shelves].filter(
+    (chip) => chip.on || chip.state === 'exclude',
+  )
   const kind = (key?: string) =>
     kinds?.find(
       (chip) =>
@@ -143,12 +145,14 @@ export function shownChip(
         (key === undefined || chip.key === key),
     )?.key
   const find = (key?: string) =>
-    lists.find((chip) => chip.on && chip.key === key)?.key ??
+    lists.find((chip) => chip.key === key)?.key ??
+    // One that goes around in place stays in sight as it goes off (#3173).
+    quick.find((chip) => chip.next && chip.id === key)?.id ??
     quick.find((chip) => chip.on && QUICK_FACETS[chip.id] === key)?.id
   return (
     find(picked) ??
     (picked === undefined ? undefined : kind(picked)) ??
-    lists.find((chip) => chip.on)?.key ??
+    lists[0]?.key ??
     kind()
   )
 }
