@@ -6269,6 +6269,8 @@ for (const outcome of [
     const attempts: number[] = []
     const release = Promise.withResolvers<void>()
     let first: object = {}
+    /** Fonte 6 was asked for, and waits. */
+    const held = Promise.withResolvers<void>()
     const sent = Promise.withResolvers<void>()
     await page.route('**/api/tv/resolver', async (route) => {
       const { from, refresh, expectedFile } = route
@@ -6322,7 +6324,10 @@ for (const outcome of [
             failures: { 4: 'file_restricted' },
           },
         })
-      if (next === 6) await release.promise
+      if (next === 6) {
+        held.resolve()
+        await release.promise
+      }
       if (next === 6 && outcome === 'denied')
         return route.fulfill({
           status: 502,
@@ -6394,8 +6399,11 @@ for (const outcome of [
         if (info.project.name === 'mobile') await end.tap()
         else await end.press('Enter')
       }
-      if (outcome === 'cancel')
+      if (outcome === 'cancel') {
+        // Cancelled before it is asked for, Fonte 6 would never answer late.
+        await held.promise
         await panel.getByRole('button', { name: 'Cancelar' }).click()
+      }
     } finally {
       release.resolve()
     }
