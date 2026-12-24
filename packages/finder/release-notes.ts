@@ -14,7 +14,7 @@ export type ReleaseNote = {
 export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
   {
     date: '2026-12-24',
-    title: 'Filtros por toque',
+    title: 'Filtros por toque e telas novas',
     notes: [
       'Nos Filtros, toque uma vez para incluir, duas para excluir e três para limpar. Os rápidos do Explorar também estão lá.',
       'Filmes, Séries e Anime combinam entre si, e Ano é um filtro só.',
@@ -24,6 +24,15 @@ export const RELEASE_NOTES: readonly [ReleaseNote, ...ReleaseNote[]] = [
       'Voz lista só os idiomas que podem tocar, com nomes simples.',
       'Enquanto o filme carrega, a tela é calma. O jogo de espera só começa quando você toca ou aperta OK.',
       'Uma página lenta mostra o esqueleto dela e, se não chegar, diz o que houve.',
+      '“O que assistir?” é o novo nome de Pedir filme: cabe numa tela só, e Parecido com mostra pôsteres.',
+      '“Quem vai assistir?” é um toque: o rosto entra direto, e Assistir em grupo escolhe vários.',
+      'Na votação, arraste o cartaz para votar, no celular também, com um treino e um desfazer.',
+      'As Estatísticas têm gráficos e pôsteres que você toca, com Tudo, Filmes, Séries e Anime.',
+      'A Retrospectiva conta o ano inteiro, com os mesmos tipos e outros anos à mão.',
+      'A Casa tem um link e um QR para entrar sem digitar nada. Fica nos Ajustes técnicos dela.',
+      'Um link seu faz um amigo e você se seguirem com um toque, em Amigos.',
+      'No aplicativo do celular, entrar com a sua Conta abre o Google e volta sozinho.',
+      'Na TV, o menu e o destaque acompanham o controle, e Voltar devolve ao mesmo título.',
     ],
   },
   {
