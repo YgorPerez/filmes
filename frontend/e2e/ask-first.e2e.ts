@@ -184,6 +184,29 @@ test(
   },
 )
 
+test('German starts by itself once the converter is back (#3391)', async ({
+  page,
+}) => {
+  const link = linkAsked(page)
+  await loginAsBruno(page)
+  const back = await converterOut(page)
+  const video = await playFile(page, LINK, {
+    ...german,
+    position: 5000,
+    starts: false,
+  })
+  await expect(notice(page)).toContainText('o vídeo começa sozinho')
+  back()
+  await page.waitForResponse(
+    (response) => response.url().includes('/converted/') && response.ok(),
+  )
+  await expect(video).toHaveAttribute('src', /^blob:/)
+  await expect(notice(page)).toHaveCount(0)
+  await listen(video)
+  await expectTone(page, GERMAN)
+  expect(link).toEqual([])
+})
+
 test('a file whose tracks the server could not read is asked about too', async ({
   page,
 }) => {
