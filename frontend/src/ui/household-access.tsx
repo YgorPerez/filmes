@@ -193,18 +193,8 @@ function CopyButton({
   )
 }
 
-/** Compartilhar: the Link da Casa and its QR, once she asks for them. */
-function HouseholdLink({
-  slug,
-  name,
-  until,
-  readable,
-}: {
-  slug: string
-  name: string
-  until: string | undefined
-  readable: boolean
-}) {
+/** The link while it is on screen, and what she asks about it. */
+function useHouseholdLink(slug: string) {
   const [link, setLink] = useState<HouseholdLinkShown | null>(null)
   const [state, setState] = useState<'ready' | 'busy' | 'failed' | 'cancelled'>(
     'ready',
@@ -221,6 +211,22 @@ function HouseholdLink({
     setLink(null)
     setState('cancelled')
   }
+  return { link, state, share, cancel }
+}
+
+/** Compartilhar: the Link da Casa and its QR, once she asks for them. */
+function HouseholdLink({
+  slug,
+  name,
+  until,
+  readable,
+}: {
+  slug: string
+  name: string
+  until: string | undefined
+  readable: boolean
+}) {
+  const { link, state, share, cancel } = useHouseholdLink(slug)
   const status = {
     ready: !link && until ? WORDS.linkOn(until) : '',
     busy: '',
