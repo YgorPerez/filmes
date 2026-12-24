@@ -32,6 +32,7 @@ import {
   SESSION_EDIT,
   titleKind,
   rowFacts,
+  animeFacts,
 } from './billboard-lines'
 import {
   chosenMoods,
@@ -1154,7 +1155,9 @@ function RowFacts({
   const mine = film.predictedRatings.find((p) => p.person === you)
   return (
     <p className="text-caption text-fg-2 tabular-nums">
-      {rowFacts(film.chips).map((fact) => `${fact} · `)}
+      {[...animeFacts(film).slice(0, 1), ...rowFacts(film.chips)].map(
+        (fact) => `${fact} · `,
+      )}
       {mine ? (
         <Stars
           rating={mine.value}
@@ -1221,7 +1224,7 @@ function BillboardCardFacts({ film }: { film: BillboardFilm }) {
   const { card } = BILLBOARD
   return (
     <p className="text-caption text-fg-2 tabular-nums wrap-anywhere">
-      {film.chips.map((fact) => `${fact} · `)}
+      {[...animeFacts(film), ...film.chips].map((fact) => `${fact} · `)}
       <AppLink
         href={film.imdbUrl}
         target="_blank"

@@ -1,3 +1,4 @@
+import { titleWord } from '@filmes/engine/title-word'
 import { searchFor, type CatalogScope } from '#/content/catalog-search'
 import type { SearchAnswer, SearchRefusal } from '#/platform/people'
 import type { Link, EntityMatch, FilmMatch } from '@filmes/engine'
@@ -228,10 +229,14 @@ export function foundTitle(film: FilmMatch): {
   return { title, original: fold(original) === fold(title) ? null : original }
 }
 
-/** "Lia Couto · 12 mil votos": what a found film's row says under the
- * title, the same in every Catálogo search (#924). */
+/** "Lia Couto · 12 mil votos", after "Anime" on one (#3188): what a found
+ * film's row says under the title, the same in every Catálogo search (#924). */
 const filmMeta = (film: FilmMatch) =>
-  [film.directors.join(', '), CATALOG_SEARCH.votes(film.votes)]
+  [
+    film.anime ? titleWord(film) : '',
+    film.directors.join(', '),
+    CATALOG_SEARCH.votes(film.votes),
+  ]
     .filter((part) => part !== '')
     .join(' · ')
 

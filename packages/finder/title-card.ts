@@ -3,6 +3,7 @@
 // (frontend/src/platform/title-cards.ts) and every host reads the same
 // fields, so a field added here reaches the three together.
 
+import { titleWord } from '@filmes/engine/title-word'
 import { predictedLabel, starsLabel } from './stars.ts'
 
 /** Her Já vi on a title: her Nota, 1 to 10, or `seen` for a Já visto
@@ -18,6 +19,8 @@ export type TitleCard = {
   id: string
   /** `show` for a series; a film has none. */
   kind?: 'show'
+  /** Only on an anime (#3188), a film or a series. */
+  anime?: boolean
   /** The Portuguese title when there is one, else the Catálogo's. */
   title: string
   originalTitle?: string
@@ -63,6 +66,7 @@ export type CardProgress = {
   /** How much of it she played, 0 to 1, where no position came. */
   progress?: number
   year?: number | null
+  anime?: boolean
 }
 
 /** 104 is "1h44", 120 is "2h", 45 is "45min": as the Cartaz and the film
@@ -106,12 +110,13 @@ export function cardInfo(film: CardProgress) {
 export const decimalText = (value: number) => value.toFixed(1).replace('.', ',')
 
 /** What a title card says to a screen reader: "Título (ano)", as the rest
- * of the app names a film, then her Já vi, the episode to watch and how
+ * of the app names a film, Anime for one (#3188), then her Já vi, the episode to watch and how
  * much of it she saw. */
 export function cardLabel(film: CardProgress & { title: string }) {
   const { percent, length, imdb } = cardInfo(film)
   return [
     film.year ? `${film.title} (${film.year})` : film.title,
+    film.anime && titleWord(film),
     length,
     film.predicted && predictedLabel(film.predicted),
     imdb,

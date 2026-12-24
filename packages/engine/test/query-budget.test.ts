@@ -42,15 +42,19 @@ const operations = {
   },
 }
 
+/** Whether each title is an anime (#3188), looked up by its id. */
+const ANIME = (films: string) =>
+  `(EXISTS (SELECT 1 FROM generos_imdb WHERE filme_id = ${films}.id AND genero = 'Animation') AND (EXISTS (SELECT 1 FROM idiomas_originais WHERE filme_id = ${films}.id AND idioma_id = 'Q5287') OR EXISTS (SELECT 1 FROM main_countries WHERE film_id = ${films}.id AND country_id = 'Q17'))) AS anime`
+
 // The fixture already scans the candidate pool, gallery count/page and
 // top-rated films. Allow each exact query once, only on its own path.
 const knownScans: Record<string, string[]> = {
   home: [
-    'SELECT * FROM filmes WHERE kind = ? AND votos >= ? AND (nota_imdb IS NULL OR nota_imdb >= ?) ORDER BY id',
+    `SELECT *, ${ANIME('filmes')} FROM filmes WHERE kind = ? AND votos >= ? AND (nota_imdb IS NULL OR nota_imdb >= ?) ORDER BY id`,
   ],
   gallery: [
     'SELECT count(*) AS n FROM filmes f WHERE f.kind = ?',
-    'SELECT f.id, COALESCE(f.titulo_br, f.titulo_original, f.titulo) AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind, f.votos AS chave FROM filmes f WHERE f.kind = ? ORDER BY chave DESC, f.id LIMIT ?',
+    `SELECT f.id, COALESCE(f.titulo_br, f.titulo_original, f.titulo) AS titulo, f.ano, f.duracao_min, f.nota_imdb, f.votos, f.kind AS kind, ${ANIME('f')}, f.votos AS chave FROM filmes f WHERE f.kind = ? ORDER BY chave DESC, f.id LIMIT ?`,
   ],
   personStats: [
     "SELECT id FROM filmes WHERE kind = 'film' AND votos >= ?1 AND nota_imdb IS NOT NULL ORDER BY nota_imdb DESC, votos DESC, id LIMIT ?2",

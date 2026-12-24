@@ -281,6 +281,26 @@ void test('one pt-BR formatting for the IMDb, the runtime and the facts line', (
   )
 })
 
+void test('an anime is called Anime, a film or a series, with its seasons (#3188)', () => {
+  assert.equal(
+    titleFacts({ kind: 'film', anime: true, year: 2018, runtimeMinutes: 95 }),
+    'Anime · 2018 · 1h35',
+  )
+  assert.equal(
+    titleFacts({ kind: 'show', anime: true, year: 2020, seasons: 2 }),
+    'Anime · 2020 · 2 temporadas',
+  )
+  assert.equal(
+    cardLabel({
+      title: 'Pequenos Espíritos',
+      year: 2020,
+      anime: true,
+      seasonCount: 1,
+    }),
+    'Pequenos Espíritos (2020), Anime, 1 temporada',
+  )
+})
+
 void test('the hero goes on from where she stopped, as the Continuar card does', () => {
   const play = { resume: false, playsAtOnce: true }
   assert.deepEqual(heroAction({}), { label: 'Assistir', ...play })

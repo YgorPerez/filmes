@@ -351,6 +351,7 @@ export function useApp() {
                 id: page.id,
                 title: result.title,
                 kind: page.kind,
+                anime: page.anime,
               },
             }
           },
@@ -931,6 +932,7 @@ export function useApp() {
             title: page.title ?? '',
             year: page.year,
             kind: page.kind ?? 'film',
+            anime: page.anime,
           },
         }
       },

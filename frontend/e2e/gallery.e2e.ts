@@ -953,6 +953,28 @@ test('with no kind on, films and séries mix, each poster opens its own page, an
   ).toHaveAttribute('href', '/filme/tt9271301')
 })
 
+// An anime is called Anime on its card and its page, a series with its
+// seasons (#3188); its page is still a film's or a series'.
+test('an anime says Anime on its card and on its page', async ({ page }) => {
+  await loginAsBruno(page)
+  await page.goto('/explorar?tipo=anime')
+  await expect(
+    posters(page).getByRole('link', {
+      name: 'Lanterna do Vale (2018), Anime, 1h35',
+    }),
+  ).toBeVisible()
+  await expect(
+    posters(page).getByRole('link', {
+      name: /^Pequenos Espíritos \(2020\), Anime/,
+    }),
+  ).toBeVisible()
+
+  await page.goto('/filme/tt9271301')
+  await expect(page.getByText(/^Anime · 2018 · 1h35/)).toBeVisible()
+  await page.goto('/serie/tt9271302')
+  await expect(page.getByText(/^Anime · .*2020–2021/)).toBeVisible()
+})
+
 // Three taps per kind, and the kinds combine (#3172): the fixture has 4
 // séries, and an anime film and an anime show.
 test(
