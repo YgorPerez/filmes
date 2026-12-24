@@ -20,7 +20,10 @@ declare module 'webtorrent/dist/webtorrent.min.js' {
     downloadSpeed: number
     /** Bytes verified so far. */
     downloaded: number
-    once(event: 'ready' | 'download' | 'error', listener: Listener): void
+    once(
+      event: 'ready' | 'download' | 'wire' | 'error',
+      listener: Listener,
+    ): void
     off(event: 'ready' | 'download' | 'error', listener: Listener): void
     destroy(
       options?: { destroyStore?: boolean },

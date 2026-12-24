@@ -5,6 +5,9 @@
 # before its PR into `master`. An open spec is a `spec/*` branch not yet
 # merged into `master`.
 #
+# A branch that did not move since its own last green night is left out
+# (`.github/scripts/nightly-branches.ts`).
+#
 # A red night opens one issue with the label `nightly`, or comments on the
 # open one; the first green night closes it
 # (`.github/scripts/nightly-issue.ts`, #1192).
@@ -30,7 +33,11 @@ jobs:
   branches:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
+      heads: ${{ steps.list.outputs.heads }}
       branches: ${{ steps.list.outputs.branches }}
     steps:
       - name: Checkout
@@ -38,21 +45,28 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Master and the open specs
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Master and the open specs that moved
         id: list
         env:
+          GH_TOKEN: ${{ github.token }}
           ONE: ${{ inputs.branch }}
         run: |
           if [ -n "$ONE" ]; then
-            branches=$(jq -nc --arg one "$ONE" '[$one]')
-          else
-            branches=$(git branch -r --no-merged origin/master --format='%(refname:lstrip=3)' 'origin/spec/*' \
-              | jq -Rnc '["master"] + [inputs | select(length > 0)]')
+            jq -nrc --arg one "$ONE" '"branches=\([$one])"' | tee -a "$GITHUB_OUTPUT"
+            exit
           fi
-          echo "branches=$branches" | tee -a "$GITHUB_OUTPUT"
+          LAST=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=nightly-green&per_page=1" --jq '.artifacts[0].workflow_run.id // empty')
+          [ -z "$LAST" ] || gh run download "$LAST" -n nightly-green -D "$RUNNER_TEMP/last" || true
+          node .github/scripts/nightly-branches.ts plan "$RUNNER_TEMP/last/green.json" | tee -a "$GITHUB_OUTPUT"
 
   suite:
     needs: branches
+    if: needs.branches.outputs.branches != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -68,6 +82,38 @@ jobs:
     with:
       ref: ${{ matrix.branch }}
       complete: true
+
+  # What the next night may leave out.
+  green:
+    needs: [branches, suite]
+    if: ${{ !cancelled() && inputs.branch == '' && needs.branches.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: The commits that are green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          HEADS: ${{ needs.branches.outputs.heads }}
+          BRANCHES: ${{ needs.branches.outputs.branches }}
+        run: node .github/scripts/nightly-branches.ts record green/green.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nightly-green
+          path: green/green.json
 
   # The night's issue: opened or commented when a job failed, closed on the
   # first green night.

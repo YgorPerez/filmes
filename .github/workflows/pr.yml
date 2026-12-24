@@ -10,7 +10,7 @@
 #
 # `plan` decides that; then the jobs in parallel, each on its own runner:
 # `check-app`, `check-engine`, `stories`, `build` and, in the whole suite,
-# `e2e 1/3` to `e2e 3/3`.
+# `e2e 1/10` to `e2e 10/10` (three at night).
 #
 # Each suite runs through `.github/scripts/run-tests.ts`, which runs a failing
 # test again alone: a flaky one, or one the base branch fails too, gets an
@@ -520,7 +520,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        # Ten after a merge, for a quick answer. The night runs every open
+        # branch, and ten each would fill the account's 20 runners.
+        shard: ${{ fromJSON(inputs.complete && '[1,2,3]' || '[1,2,3,4,5,6,7,8,9,10]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -562,6 +564,11 @@ jobs:
         env:
           SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
           E2E_BUILT: '1'
+          # The share of the tests each of the ten takes: the slow ones sit
+          # together (`sustained-playback`, `shared`), so equal shares leave
+          # one running twice as long. From the times of a run on `master`; an
+          # old number only makes a shard slower.
+          PWTEST_SHARD_WEIGHTS: ${{ !inputs.complete && '59:61:41:51:94:113:118:94:52:35' || '' }}
         run: |
           node .github/scripts/run-tests.ts e2e --name "e2e $SHARD" \
             --out "settled/e2e-${SHARD%/*}.json" -- --shard="$SHARD"
