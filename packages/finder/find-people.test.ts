@@ -67,9 +67,9 @@ await test('the finder shows the answer of the last search, whatever comes first
     (query) => new Promise((resolve) => answers.set(query, resolve)),
   )
   const settle = () => new Promise(setImmediate)
-  finder.search('')
-  finder.search('an')
-  finder.search('ana')
+  void finder.search('')
+  void finder.search('an')
+  void finder.search('ana')
   assert.equal(finder.read().status, 'busy')
   const ana = { handle: 'ana', name: 'Ana', following: false }
   answers.get('ana')?.(view('ana', { results: [ana] }))
@@ -90,10 +90,10 @@ await test('a search that fails says so and keeps what was on the screen', async
     if (fail) throw new Error('offline')
     return view(query, {})
   })
-  finder.search('')
+  void finder.search('')
   await new Promise(setImmediate)
   fail = true
-  finder.search('ana')
+  void finder.search('ana')
   await new Promise(setImmediate)
   assert.deepEqual(finder.read(), { status: 'failed', view: view('', {}) })
 })

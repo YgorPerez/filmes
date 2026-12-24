@@ -1,8 +1,7 @@
 import { Tabs, TabsList, TabsTrigger } from './ui/tabs'
-import { useCallback, useState, type ReactNode } from 'react'
-import { Image, Platform, Pressable, Text, View } from 'react-native'
+import { useState, type ReactNode } from 'react'
+import { Platform, Pressable, Text, View } from 'react-native'
 import { Choice, label } from './access'
-import { asset } from './asset'
 import { More } from './card-menu'
 import { Artwork, body } from './cinema'
 import { cn } from './cn'
@@ -14,16 +13,12 @@ import {
   writeupDetails,
 } from './personal'
 import {
-  Busy,
   Cover,
   EntryCard,
-  Failed,
-  Field,
   HeartLine,
   PagesFoot,
   titled,
   usePages,
-  useRead,
   type Page,
   type SocialNav,
 } from './social-parts'
@@ -31,7 +26,6 @@ import { BlockRow, blockWhen } from './feed-block'
 import { FIND_PEOPLE } from './find-people'
 import { FeedSuggestions } from './find-people-screen'
 import { BLOCK_ROW } from './feed-words'
-import { useColors } from './palette'
 import { useWideRow } from './use-wide-row'
 import { Dialog, DialogContent } from './ui/dialog'
 import { FOLLOW_ROWS } from './you-words'

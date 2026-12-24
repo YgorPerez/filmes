@@ -58,7 +58,8 @@ export function FindPeopleScreen({
         role="search"
         onSubmit={(event) => {
           event.preventDefault()
-          typed.now(String(new FormData(event.currentTarget).get('pessoa')))
+          const text = new FormData(event.currentTarget).get('pessoa')
+          typed.now(typeof text === 'string' ? text : '')
         }}
       >
         <SearchField
