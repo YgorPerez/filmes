@@ -984,6 +984,52 @@ test('a poster nominates a film for her open Session', async ({
   await expect(page.getByText('indicado por você')).toBeVisible()
 })
 
+test.describe('before the page wakes up', () => {
+  // The service worker would answer the scripts past the test's hold.
+  test.use({ serviceWorkers: 'block' })
+
+  test(
+    'the chips she scrolled stay where she left them',
+    { tag: '@layout' },
+    async ({ page, isMobile }) => {
+      test.skip(
+        !isMobile,
+        'the chips are one row that scrolls on the phone only',
+      )
+      await loginAsBruno(page)
+      const scripts = Promise.withResolvers<void>()
+      await page.route('**/assets/*.js', async (route) => {
+        await scripts.promise
+        await route.continue()
+      })
+      await page.goto('/explorar?ordem=nota', { waitUntil: 'commit' })
+      const row = page.locator('[data-chip-row]')
+      const top = row.getByRole('link', { name: 'Top 250' })
+      // The row only scrolls once its styles are here.
+      const scrolled = () => row.evaluate((node) => node.scrollLeft)
+      await expect(async () => {
+        await top.scrollIntoViewIfNeeded()
+        expect(await scrolled()).toBeGreaterThan(0)
+      }).toPass()
+      const left = await scrolled()
+      // Every place the row passes by: one it leaves at once still loses a tap.
+      const places = await row.evaluateHandle((node) => {
+        const seen: number[] = []
+        node.addEventListener('scroll', () => seen.push(node.scrollLeft))
+        return seen
+      })
+
+      scripts.resolve()
+      await reactHydrated(top)
+      await top.click()
+      await expect(page).toHaveURL(/\/explorar\?maior_nota=sim&ordem=nota$/)
+      await expect(top).toHaveAttribute('aria-current', 'page')
+      const seen = await places.jsonValue()
+      expect(Math.min(left, ...seen)).toBe(left)
+    },
+  )
+})
+
 test('Avaliar records a saga and refreshes the child’s Nota count', async ({
   page,
 }, info) => {
