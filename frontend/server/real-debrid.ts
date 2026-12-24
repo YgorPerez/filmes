@@ -498,10 +498,12 @@ export async function readyFile(
   return fail('preparing')
 }
 /** The hashes of the torrents the account already downloaded: Real-Debrid
- * answers them at once. Nothing is known when the list does not come. */
+ * answers them at once, and a play opens its file from them (#3390), so all
+ * of them count: 5000 is the most it lists. Nothing is known when the list
+ * does not come. */
 async function held(key: string, signal: AbortSignal) {
   try {
-    const reply = await fetch(api + 'torrents?limit=100', {
+    const reply = await fetch(api + 'torrents?limit=5000', {
       signal,
       redirect: 'error',
       headers: { Authorization: 'Bearer ' + key },
@@ -788,6 +790,29 @@ async function heldForPlay(
     : undefined
 }
 
+/** Opens a file from the entry the account has, and adds its torrent only
+ * without one that opens (#3390): the entry may lack the file, be gone since
+ * the list was read, or have links that no longer work. */
+async function openFile(
+  selected: Candidate,
+  id: string | undefined,
+  key: string,
+  signal: AbortSignal,
+  attempted: Set<string>,
+) {
+  const held = await inspectHeld(selected, id, key, signal)
+    .then((ready) => heldForPlay(ready, id))
+    .catch(() => signal.throwIfAborted())
+  if (held)
+    try {
+      return await unrestricted(key, signal, held, attempted)
+    } catch (error) {
+      const refused = error instanceof ProviderFailure && restrictedFile(error)
+      if (reason(error) !== 'no_source' || refused) throw error
+    }
+  return readLink(selected, key, signal, attempted)
+}
+
 async function recoveryOpening(
   candidates: Candidate[],
   key: string,
@@ -885,6 +910,7 @@ async function firstOpening(
   key: string,
   signal: AbortSignal,
   options: SourceOptions,
+  cached: Map<string, string>,
 ) {
   const attempted = new Set<string>(options.links)
   const rejected = new Set<string>()
@@ -894,7 +920,8 @@ async function firstOpening(
     if (selected.route === 'torrent')
       return { independent: selected, skipped, rejected }
     try {
-      const opened = await readLink(selected, key, signal, attempted)
+      const id = cached.get(selected.hash)
+      const opened = await openFile(selected, id, key, signal, attempted)
       return { ...opened, selected, skipped, rejected }
     } catch (error) {
       failure = candidateFailure(error, selected, rejected, failure)
@@ -1033,6 +1060,7 @@ function openRanked(
             key,
             signal,
             options,
+            cached,
           ),
     (opened) => 'url' in opened,
   )

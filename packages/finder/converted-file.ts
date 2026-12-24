@@ -61,6 +61,25 @@ export function converterRests(download?: string) {
   )
 }
 
+/** The waits before the converter is asked again for what it did not give, the
+ * last one repeated: most of its failures pass in seconds, and an outage lasts
+ * hours. */
+const AGAIN_MS = [10_000, 20_000, 60_000, 120_000, 300_000]
+
+/** Asks the converter again now and then (`gives`), while the page is seen,
+ * until it gives film; false once `wanted` says that nobody waits for it. */
+export async function converterBack(
+  gives: () => Promise<boolean>,
+  wanted: () => boolean,
+) {
+  for (let tries = 0; ; tries++) {
+    const wait = AGAIN_MS[Math.min(tries, AGAIN_MS.length - 1)]
+    await new Promise((resolve) => setTimeout(resolve, wait))
+    if (!wanted()) return false
+    if (!document.hidden && (await gives())) return wanted()
+  }
+}
+
 /** Above 1080p the converter would not keep up with the film. */
 export const convertedQuality = (resolution = 0) =>
   resolution > 1080 ? '1080p_8mbps' : undefined

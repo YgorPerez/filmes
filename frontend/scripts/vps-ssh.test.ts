@@ -260,6 +260,14 @@ describe('overSsh connection retries (#1835)', () => {
     expect(sshLogPath('ssh', calls[0]?.args ?? [])).toBeDefined()
   })
 
+  it('gives a sign of life while a command says nothing', () => {
+    const { vps, calls } = scriptedVps([{ status: 0, stdout: 'ok\n' }])
+
+    vps.run('sleep 120')
+
+    expect(calls[0]?.args).toContain('ServerAliveInterval=15')
+  })
+
   it('retries a failed ssh connection up to 3 times with growing waits and succeeds on the 4th attempt', () => {
     const { vps, calls, waits, log, err } = scriptedVps([
       {

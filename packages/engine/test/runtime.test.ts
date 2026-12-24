@@ -957,10 +957,10 @@ describe('movielens', () => {
 })
 
 // What outlives a restart of the app (#1800): the seed rankings of the Grade de sementes and the start-up reload's
-// mark, in the cache file, kept only under the commit the code was built from. Each `fixture.ok` is a fresh engine,
+// mark, in the cache file, kept only under the engine's code. Each `fixture.ok` is a fresh engine,
 // as a restarted process is.
 
-const BUILT = { FILMES_COMMIT: 'c0ffee1' }
+const BUILT = { FILMES_ENGINE_CODE: 'c0ffee1' }
 
 /** Takes every source of the Parecença but the director out of the file,
  * in place: a ranking measured now differs from the one before. */
@@ -985,7 +985,7 @@ describe('the seed rankings across a restart', () => {
     expect(await fixture.ok(seedGrid(group), BUILT)).toEqual(fresh)
   })
 
-  test('another commit measures them again', async () => {
+  test('another engine code measures them again', async () => {
     const fixture = useFixture()
     const fresh = await fixture.ok(seedGrid(group), BUILT)
     await fixture.ok(warmSeedGrids, BUILT)
@@ -993,11 +993,11 @@ describe('the seed rankings across a restart', () => {
     dropSeedSimilarity(fixture.database)
 
     expect(
-      await fixture.ok(seedGrid(group), { FILMES_COMMIT: 'deadbee' }),
+      await fixture.ok(seedGrid(group), { FILMES_ENGINE_CODE: 'deadbee' }),
     ).not.toEqual(fresh)
   })
 
-  test('without a commit nothing is kept', async () => {
+  test('without it nothing is kept', async () => {
     const fixture = useFixture()
     const fresh = await fixture.ok(seedGrid(group))
     await fixture.ok(warmSeedGrids)
@@ -1047,11 +1047,13 @@ describe.skipIf(process.env.FILMES_ENGINE_TEST_STORE !== 'sqlite')(
       expect(await skipped(fixture)).toBe(true)
     })
 
-    test('another commit, or none, always reloads', async () => {
+    test('another engine code, or none, always reloads', async () => {
       const fixture = useFixture()
       await fixture.ok(reloadIfBehind, BUILT)
 
-      expect(await skipped(fixture, { FILMES_COMMIT: 'deadbee' })).toBe(false)
+      expect(await skipped(fixture, { FILMES_ENGINE_CODE: 'deadbee' })).toBe(
+        false,
+      )
       expect(await skipped(fixture, {})).toBe(false)
     })
   },
