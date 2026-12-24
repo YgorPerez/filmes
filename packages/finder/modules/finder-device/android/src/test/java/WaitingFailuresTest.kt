@@ -129,7 +129,7 @@ class WaitingFailuresTest {
     }
 
     @Test fun hersWaitsWhenHerLoginCannotBeRenewedInsteadOfLeavingAsAVisitors() {
-        DeviceRecords(app) { key }.write(PERSONAL_SLOT, """{"client":"phone"}""")
+        DeviceRecords(app) { key }.write(PERSONAL_SLOT, """{"client":"phone","opens":true}""")
         val hers = Viewers(null, emptyList(), WaitingFailures.Login.ACCOUNT)
         assertEquals(FailureReports.Answer.LATER, failures().tell(app, hers, JSONObject().put("code", "render")))
         assertEquals(emptyList<String>(), codes())
@@ -148,7 +148,7 @@ class WaitingFailuresTest {
 
     @Test fun thoseOfALoginThatEndedAreDeleted() {
         val records = DeviceRecords(app) { key }
-        fun signIn(client: String) = records.write(PERSONAL_SLOT, """{"client":"$client"}""")
+        fun signIn(client: String) = records.write(PERSONAL_SLOT, """{"client":"$client","opens":true}""")
         online = false
         fail("of_the_casa")
         store.waiting.keep(WaitingFailures.Login.ACCOUNT, emptyList(), JSONObject().put("code", "of_the_conta"))
@@ -167,7 +167,7 @@ class WaitingFailuresTest {
         val records = DeviceRecords(app) { key }
         online = false
         fail("of_the_casa")
-        records.write(PERSONAL_SLOT, """{"client":"phone","refresh":"r","access":"a","expires":0}""")
+        records.write(PERSONAL_SLOT, """{"client":"phone","refresh":"r","access":"a","expires":0,"opens":true}""")
         store.waiting.keep(WaitingFailures.Login.ACCOUNT, emptyList(), JSONObject().put("code", "hers"))
         PersonalAccount(client, records).signOut()
         assertFalse(records.read(WAITING_FAILURES)!!.contains("hers"))
@@ -285,7 +285,7 @@ class WaitingFailuresTest {
         val again = reopened()
         val (people, guest) = again.waiting.watching()
         val crash = AppCrashes.collect(app).single()
-        again.waiting.keep(again.waiting.loginOf(people, guest), people, failures(again).reportOf(app, crash))
+        again.waiting.keep(again.waiting.loginOf(guest), people, failures(again).reportOf(app, crash))
         online = true
         flush(again)
         assertEquals("tv", sent.single().getJSONObject("report").getString("client"))

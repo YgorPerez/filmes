@@ -283,7 +283,6 @@ export function PersonalArea({
   from,
   initial,
   viewer,
-  alone = false,
   waiting = false,
   notice,
   friendsOnly,
@@ -299,8 +298,6 @@ export function PersonalArea({
   /** The page the way back opens, when it has a name. */
   from?: string
   viewer?: string
-  /** No Casa on this phone: her Conta is who uses it (#3198). */
-  alone?: boolean
   /** Entrar has just opened her browser (#3198). */
   waiting?: boolean
   /** Why the browser's return did not sign her in. */
@@ -317,9 +314,9 @@ export function PersonalArea({
 }) {
   const [state, setState] = useState<State>({ kind: 'loading' })
   const read = useCallback(async (): Promise<State> => {
-    const next = await signedInState(account, viewer, alone)
+    const next = await signedInState(account, viewer)
     return next.kind === 'out' && waiting ? { kind: 'browser' } : next
-  }, [account, viewer, alone, waiting])
+  }, [account, viewer, waiting])
   const load = useCallback(() => {
     setState({ kind: 'loading' })
     void read().then(setState)

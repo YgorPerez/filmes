@@ -152,7 +152,6 @@ export function personalPage(
             : undefined
       }
       {...(screen.kind === 'you' && {
-        alone: screen.back?.kind === 'login',
         waiting: screen.waiting,
         notice: screen.notice,
       })}
