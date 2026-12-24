@@ -230,7 +230,7 @@ async function session(login: OpenSubtitlesLogin, signal: AbortSignal) {
   const known = tokens.get(tokenKey(login))
   if (known && known.until > Date.now()) return known
   const done = await logIn(login, signal)
-  if (done === 'refused') throw new AnswerError(401)
+  if (done === 'refused') throw new AnswerError('refused')
   return done
 }
 

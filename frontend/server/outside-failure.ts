@@ -4,9 +4,10 @@
 import { ProviderFailure } from './real-debrid'
 
 /** A service answered with a status that is not a success, with a body
- * nothing can be read from, or with nothing of what was asked. */
+ * nothing can be read from, with nothing of what was asked, or refusing the
+ * login. */
 export class AnswerError extends Error {
-  constructor(readonly said: number | 'malformed' | 'empty') {
+  constructor(readonly said: number | 'malformed' | 'empty' | 'refused') {
     super(`answer ${said}`)
   }
 }
