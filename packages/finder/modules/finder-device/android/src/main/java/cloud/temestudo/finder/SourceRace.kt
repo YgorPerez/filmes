@@ -10,12 +10,12 @@ import org.json.JSONObject
  * Real-Debrid file) has a queue of its own, as long. One nobody answered for, or that may open [later],
  * gets a second check once every other failed.
  *
- * The best ready source starts; a worse one ready in the same language waits at most [GRACE_MS] for a
- * better one still on its way, and starts sooner if that one fails. What lost is cancelled, and a late
- * answer changes nothing. With [keepsOthers] the ones already preparing stay beside the winner, the best
- * [BESIDE] of them for as long as it plays ([settle]). When the winner stops moving, [hurry] looks for
- * more beside it, and [lost] goes on with the one that is ready (#2780, #2819). SourceRaceTest replays
- * the web's timelines (packages/finder/source-race.ts).
+ * A source in the language the play wants ([wanted]) starts as soon as it is ready (#3243). Without one,
+ * the best ready source starts: it waits for a better one in another language, and at most [GRACE_MS] for
+ * one that is not, less if that one fails. What lost is cancelled, and a late answer
+ * changes nothing. With [keepsOthers] the ones already preparing stay beside the winner, the best [BESIDE] of
+ * them for as long as it plays ([settle]). When the winner stops moving, [hurry] looks for more beside it, and [lost] goes on with the one that is ready (#2780, #2819). SourceRaceTest replays
+ * the web's timelines (packages/finder/source-race.ts), where every ready source waits.
  *
  * Single-threaded: [start], [cancel], each `prepare` answer and each timer run on one thread (the
  * main looper in the player).
@@ -43,6 +43,8 @@ internal class SourceRace<C, T>(
     private val keepsOthers: Boolean = false,
     /** A failure to prepare that a second try may mend. */
     private val later: (Throwable) -> Boolean = { false },
+    /** Speaks the language the play wants: it starts as soon as it is ready (#3243). */
+    private val wanted: (C) -> Boolean = { false },
 ) {
     /** The first stage: which candidates [needs] it, and [run], which answers once somebody shares the file. */
     class Check<C>(
@@ -241,6 +243,8 @@ internal class SourceRace<C, T>(
 
     private fun decide() {
         if (done || playing) return
+        val spoken = states.indices.firstOrNull { states[it] is State.Ready && wanted(candidates[it]) }
+        if (spoken != null) return finish(spoken, null)
         val ready = states.indexOfFirst { it is State.Ready }
         if (ready < 0) {
             if (states.any { it == State.Idle || stopOf(it) != null }) return
@@ -261,7 +265,7 @@ internal class SourceRace<C, T>(
     }
 
     companion object {
-        /** How long a ready source waits for a better one in its language. */
+        /** How long a ready source not in the wanted language waits for a better one like it. */
         const val GRACE_MS = 5_000L
         /** Files prepared at once, in each queue: Real-Debrid allows 250 requests a minute. */
         const val PREPARED_AT_ONCE = 3

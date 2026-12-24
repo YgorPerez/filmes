@@ -1725,7 +1725,7 @@ class SourceTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(file(5), phone.alternatives[3].first.getString("expectedFile"))
         assertTrue(phone.alternatives[3].first.getJSONArray("failedFiles").toString().contains(file(2)))
-        // A worse file ready in the same language waits five seconds for the better one.
+        // This play says no language it wants: a worse file ready waits five seconds for the better one.
         val answered = android.os.SystemClock.uptimeMillis()
         phone.alternatives[3].second(answer(5))
         idleUntil(answered + SourceRace.GRACE_MS - 1)

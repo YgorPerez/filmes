@@ -2453,6 +2453,8 @@ open class ViewingActivity : Activity() {
             check = SourceRace.Check({ it.has("torrent") }) { d, cancel, done -> checkTorrent(d, cancel, ::current, done) },
             keepsOthers = true,
             later = { it is TorrentQuiet },
+            // The language she stopped waiting for (#2703) goes behind the others.
+            wanted = { language.avoided == null && speaks(it) },
         )
         race = self
         self.start()
