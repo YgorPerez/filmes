@@ -47,6 +47,7 @@ await test('a page scrolls to where a part of it is kept, back from under anothe
   })
   const node = {
     getNativeScrollRef: () => at(100),
+    getInnerViewRef: () => at(-600),
     scrollTo: (to: unknown) => scrolls.push(to),
   } as unknown as Parameters<ReturnType<typeof pageFrame>['attach']>[0]
   const frame = pageFrame()
@@ -113,12 +114,34 @@ await test('a page that comes back scrolled brings a piece from where it is, not
     {
       scrollTo: (to: unknown) => scrolls.push(to),
       getNativeScrollRef: () => box(200, 300),
+      getInnerViewRef: () => box(-200, 900),
     } as unknown as Parameters<typeof frame.attach>[0],
     400,
   )
   // Its foot is 20 under the page's.
   frame.bring(box(270, 250))
   assert.deepEqual(scrolls, [{ y: 445, animated: false }])
+})
+
+await test('a piece comes into view from where the page is, before any event tells it moved (#3202)', () => {
+  const frame = pageFrame()
+  const scrolls: unknown[] = []
+  const box = (y: number, height: number) => ({
+    measureInWindow: (
+      back: (x: number, y: number, width: number, height: number) => void,
+    ) => back(0, y, 900, height),
+  })
+  frame.attach({
+    scrollTo: (to: unknown) => scrolls.push(to),
+    getNativeScrollRef: () => box(0, 540),
+    getInnerViewRef: () => box(0, 1422),
+  } as unknown as Parameters<typeof frame.attach>[0])
+  frame.scrolled({
+    nativeEvent: { contentOffset: { x: 0, y: 593 } },
+  } as Parameters<typeof frame.scrolled>[0])
+  // Android took the page to its top as the field got the focus.
+  frame.bring(box(818, 58))
+  assert.deepEqual(scrolls, [{ y: 577, animated: false }])
 })
 
 await test('Back closes what is innermost on the page she sees, whatever drew last (#3202)', () => {
