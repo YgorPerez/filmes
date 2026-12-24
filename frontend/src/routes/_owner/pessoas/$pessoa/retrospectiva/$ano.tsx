@@ -17,7 +17,12 @@ export const Route = createFileRoute(
     const year = pathYear(params.ano)
     if (year === null) throw notFound()
     const page = await readYearInReviewPage({
-      data: { person: params.pessoa, year, kind: deps.kind, whole: import.meta.env.SSR },
+      data: {
+        person: params.pessoa,
+        year,
+        kind: deps.kind,
+        whole: import.meta.env.SSR,
+      },
     })
     if (page === 'unknown') throw notFound()
     return { page, year }

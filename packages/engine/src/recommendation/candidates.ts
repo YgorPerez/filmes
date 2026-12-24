@@ -1089,18 +1089,22 @@ const seedsOf = (pool: Pool, person: string): GridEffect<ReadonlyArray<Seed>> =>
   Effect.gen(function* () {
     const { db, weights, reader } = pool
     const scale = yield* readRatingScale(db, person, weights, reader)
-    const rated = (yield* db.all(ratingsSql(reader), person)).map((row): Seed => ({
-      id: text(row, 'filme_id'),
-      origin: 'rating',
-      percentile: ratingPercentile(scale, num(row, 'nota')),
-      date: text(row, 'data'),
-    }))
-    const listed = (yield* db.all(watchlistSql(reader), person)).map((row): Seed => ({
-      id: text(row, 'filme_id'),
-      origin: 'watchlist',
-      percentile: weights.rating_percentile.moderate,
-      date: text(row, 'data'),
-    }))
+    const rated = (yield* db.all(ratingsSql(reader), person)).map(
+      (row): Seed => ({
+        id: text(row, 'filme_id'),
+        origin: 'rating',
+        percentile: ratingPercentile(scale, num(row, 'nota')),
+        date: text(row, 'data'),
+      }),
+    )
+    const listed = (yield* db.all(watchlistSql(reader), person)).map(
+      (row): Seed => ({
+        id: text(row, 'filme_id'),
+        origin: 'watchlist',
+        percentile: weights.rating_percentile.moderate,
+        date: text(row, 'data'),
+      }),
+    )
     return [...rated, ...listed]
       .filter((seed) => pool.candidates.has(seed.id))
       .sort(

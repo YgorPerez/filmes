@@ -26,7 +26,7 @@ const VILA = 'tt9050701'
 
 const AUTHOR = { name: 'Ana', email: 'ana@example.org' }
 
-const withAna = async (...watches: TestWatch[]) => {
+const useAna = async (...watches: TestWatch[]) => {
   const fixture = useFixture()
   const { as } = await signUp(fixture, 'ana', 'Ana')
   for (const one of watches) await fixture.ok(watch('ana', one), {}, as)
@@ -39,7 +39,7 @@ const number = (values: StatsValues, key: string) =>
 const open = { handle: 'ana', viewer: null } as const
 
 test('a Perfil numbers the times over the ones it shows, and she over all of hers', async () => {
-  const { fixture, as } = await withAna({
+  const { fixture, as } = await useAna({
     film: FAROL,
     watched: '2024-05-02',
     private: true,
@@ -82,7 +82,7 @@ test('a Perfil numbers the times over the ones it shows, and she over all of her
 
 describe('with the Diário off the Perfil', () => {
   const hiding = async () => {
-    const { fixture, as } = await withAna(
+    const { fixture, as } = await useAna(
       { film: FAROL, watched: '2025-03-10', rating: 8 },
       { film: MARE, watched: '2025-03-10', rating: 6 },
       { film: VIDRO, watched: '2025-03-21', rating: 9 },

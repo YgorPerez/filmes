@@ -22,7 +22,12 @@ export const Route = createFileRoute('/u/$handle/estatisticas')({
   }),
   loader: async ({ params, deps }) => {
     const page = await readPublicStatsPage({
-      data: { handle: params.handle, year: deps.year, kind: deps.kind, whole: import.meta.env.SSR },
+      data: {
+        handle: params.handle,
+        year: deps.year,
+        kind: deps.kind,
+        whole: import.meta.env.SSR,
+      },
     })
     if (page === 'unknown') throw notFound()
     return { page }
