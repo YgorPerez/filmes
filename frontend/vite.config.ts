@@ -304,9 +304,10 @@ export default defineConfig({
                 },
                 // Both public account entry points use the same login UI and
                 // router. Keep the profile shelves out of the login request.
+                // The page of a Link da Casa (#3205) is one too, a few lines.
                 {
                   name: 'sign-in',
-                  test: /\/routes\/(?:entrar|reivindicar)\.tsx\?/,
+                  test: /\/routes\/(?:entrar|entrar-na-casa|reivindicar)\.tsx\?|\/ui\/(?:household-invite|card-page)\.tsx$/,
                   minSize: 0,
                   priority: 7,
                 },
