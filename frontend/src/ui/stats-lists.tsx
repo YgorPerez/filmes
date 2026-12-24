@@ -175,9 +175,9 @@ function Ranking({
   decades?: StatsPage['decades']
 }) {
   const titleId = useId()
-  const [chosen, choose] = useState(tabs[0]?.id)
+  const [chosen, choose] = useState<StatsTab['id'] | null>(null)
   const [all, setAll] = useState(false)
-  const tab = tabs.find((one) => one.id === chosen)
+  const tab = tabs.find((one) => one.id === chosen) ?? tabs[0]
   if (tab === undefined) return null
   return (
     <section

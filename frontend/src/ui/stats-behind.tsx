@@ -18,13 +18,13 @@ const entries = onDemand(
 /** The whole list behind a value; nothing until it first opens. */
 export function AllTitles(props: AllTitlesProps) {
   const drawn = useOnceOpen(all, props.open)
-  return drawn && all.draw(drawn === 'now', props, null)
+  return <>{drawn && all.draw(drawn === 'now', props, null)}</>
 }
 
 /** A whole list of who or what appears most, or of the progress. */
 export function AllEntries(props: AllEntriesProps) {
   const drawn = useOnceOpen(entries, props.open)
-  return drawn && entries.draw(drawn === 'now', props, null)
+  return <>{drawn && entries.draw(drawn === 'now', props, null)}</>
 }
 
 /** What a phone shows of the row at once. */

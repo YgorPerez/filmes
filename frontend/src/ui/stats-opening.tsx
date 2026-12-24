@@ -9,7 +9,7 @@ import {
   type StatsKind,
   type StatsPage,
 } from '@filmes/finder/stats-page'
-import type { StatsOpening, StatsPoster } from '#/platform/stats'
+import type { StatsOpening } from '#/platform/stats'
 import { AppLink } from './ds/button'
 import { buttonClass } from './ds/button-class'
 import { cx } from './ds/cx'
@@ -39,7 +39,7 @@ function Time({
   const [all, setAll] = useState(false)
   const { titles } = useTitles(source, 'total')
   const wall = titles
-    .filter(({ poster }) => poster !== null)
+    .flatMap(({ id, poster }) => (poster ? [{ id, poster }] : []))
     .slice(0, STATS_ROW)
   return (
     <div className="flex flex-col gap-2">
@@ -72,7 +72,11 @@ function Time({
 }
 
 /** Her posters behind the time, and the shade its words stand on. */
-function Wall({ titles }: { titles: readonly StatsPoster[] }) {
+function Wall({
+  titles,
+}: {
+  titles: readonly { id: string; poster: string }[]
+}) {
   return (
     <>
       <span
@@ -82,7 +86,7 @@ function Wall({ titles }: { titles: readonly StatsPoster[] }) {
         {titles.map(({ id, poster }) => (
           <TmdbImage
             key={id}
-            src={poster ?? ''}
+            src={poster}
             alt=""
             kind="poster"
             sizes="160px"
